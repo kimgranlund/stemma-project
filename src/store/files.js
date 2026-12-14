@@ -26,6 +26,7 @@
 // the person: a browser download in the page, a callback in tests.
 
 import { keepProposals } from './savedProposals.js';
+import { keepReferences } from './savedReferences.js';
 import { createDerive } from './derivedStyles.js';
 import { checkpointTools } from './checkpointFiles.js';
 import { saveState } from './fileSave.js';
@@ -52,6 +53,7 @@ export function createFileService({ store, session, download = () => {}, now = (
   const proof = proofSamples({ session, store, projectId, dirty });
   // Hook order matters: saved proposals, then feature code and traced images, then proof samples.
   keepProposals({ session, store, now, hooks });
+  keepReferences({ session, store, hooks });
   const opening = openingTools({ store, session, now, newSessionId, attachments, hooks, saved, proof, projectId });
   proof.register(hooks);
   const exporting = exportTools({ store, session, download, now, saved, proof, projectId });

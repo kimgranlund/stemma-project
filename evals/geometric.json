@@ -6382,6 +6382,163 @@
    ]
   },
   {
+   "id": "specimen-read-page",
+   "category": "image",
+   "request": "Here's a specimen page for a typeface I like. Read it: what's on it, and what makes it distinctive?",
+   "images": [
+    "images/specimen-page.png"
+   ],
+   "calls": [
+    {
+     "tool": "reference",
+     "input": {
+      "action": "specimen",
+      "image": "sha256:33193c526029b781d12177dec848a8a10a896f2def8191ccdf27fddcee500a27",
+      "id": "synthetic-page",
+      "source": {
+       "title": "Synthetic specimen page",
+       "licence": "test fixture",
+       "note": "drawn by test/fixtures/specimenPage.js"
+      }
+     }
+    }
+   ],
+   "expect": [
+    {
+     "reference": "synthetic-page",
+     "kinds": [
+      "detailPanel",
+      "characterSetPanel",
+      "styleComparisonPanel",
+      "detailPanel",
+      "settingPanel"
+     ],
+     "traits": [
+      "specimen:round-part",
+      "specimen:square-part",
+      "specimen:diamond-part",
+      "specimen:ball-terminal",
+      "specimen:line-fill"
+     ]
+    },
+    {
+     "result": "id",
+     "equals": "synthetic-page"
+    }
+   ]
+  },
+  {
+   "id": "specimen-label-and-judge",
+   "category": "image",
+   "request": "Read this specimen page, name the figures you can see, and score its genre.",
+   "images": [
+    "images/specimen-page.png"
+   ],
+   "calls": [
+    {
+     "tool": "reference",
+     "input": {
+      "action": "specimen",
+      "image": "sha256:33193c526029b781d12177dec848a8a10a896f2def8191ccdf27fddcee500a27",
+      "id": "synthetic-page",
+      "source": {
+       "title": "Synthetic specimen page",
+       "licence": "test fixture",
+       "note": "drawn by test/fixtures/specimenPage.js"
+      }
+     }
+    },
+    {
+     "tool": "reference",
+     "input": {
+      "action": "label",
+      "id": "synthetic-page",
+      "labels": {
+       "panel-2/g1": "0",
+       "panel-2/g2": "i",
+       "panel-2/g6": "0"
+      },
+      "judged": [
+       {
+        "category": "classification:genre",
+        "set": "panel-2",
+        "position": "display",
+        "grade": 3,
+        "confidence": 0.6,
+        "evidence": [
+         "panel-2/g1"
+        ]
+       }
+      ],
+      "traits": [
+       {
+        "concept": "specimen:i-dot",
+        "statement": "the i has three dot shapes across the set: round, square and diamond",
+        "evidence": [
+         "panel-2/g2"
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "expect": [
+    {
+     "reference": "synthetic-page",
+     "labelled": 3,
+     "judged": [
+      "classification:genre"
+     ]
+    },
+    {
+     "result": "labelled",
+     "matches": "^3 of"
+    }
+   ]
+  },
+  {
+   "id": "specimen-label-keeps-measured",
+   "category": "image",
+   "request": "Read this specimen page and call its weight Black.",
+   "images": [
+    "images/specimen-page.png"
+   ],
+   "calls": [
+    {
+     "tool": "reference",
+     "input": {
+      "action": "specimen",
+      "image": "sha256:33193c526029b781d12177dec848a8a10a896f2def8191ccdf27fddcee500a27",
+      "id": "synthetic-page",
+      "source": {
+       "title": "Synthetic specimen page",
+       "licence": "test fixture",
+       "note": "drawn by test/fixtures/specimenPage.js"
+      }
+     }
+    },
+    {
+     "tool": "reference",
+     "input": {
+      "action": "label",
+      "id": "synthetic-page",
+      "judged": [
+       {
+        "category": "design-quality:weight",
+        "set": "panel-2",
+        "position": "Black"
+       }
+      ]
+     }
+    }
+   ],
+   "expect": [
+    {
+     "error": "is measured"
+    }
+   ]
+  },
+  {
    "id": "view-proof-bold-unkerned",
    "category": "view",
    "request": "Show me the Bold n in Proof without kerning.",

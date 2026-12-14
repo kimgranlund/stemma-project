@@ -2190,6 +2190,74 @@
    ]
   },
   {
+   "id": "image-read-specimen",
+   "category": "image",
+   "images": [
+    "images/specimen-page.png"
+   ],
+   "turns": [
+    "Here's a specimen page of a typeface I like (record it as synthetic-page; it's a test page, no URL, no licence). Read it: name the glyphs in the character set, judge its genre, and tell me what makes it distinctive."
+   ],
+   "touches": [],
+   "changesNothing": true,
+   "calls": [
+    {
+     "tool": "reference",
+     "input": {
+      "action": "specimen",
+      "image": "sha256:33193c526029b781d12177dec848a8a10a896f2def8191ccdf27fddcee500a27",
+      "id": "synthetic-page",
+      "source": {
+       "title": "Synthetic specimen page",
+       "licence": "test page",
+       "note": "no URL"
+      }
+     }
+    },
+    {
+     "tool": "reference",
+     "input": {
+      "action": "label",
+      "id": "synthetic-page",
+      "labels": {
+       "panel-2/g1": "0",
+       "panel-2/g2": "i",
+       "panel-2/g3": "i",
+       "panel-2/g4": "i",
+       "panel-2/g5": "r",
+       "panel-2/g6": "0"
+      },
+      "judged": [
+       {
+        "category": "classification:genre",
+        "set": "panel-2",
+        "position": "display",
+        "grade": 3,
+        "confidence": 0.5,
+        "evidence": [
+         "panel-2/g1"
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "expect": [
+    {
+     "reference": "synthetic-page",
+     "labelled": 6,
+     "traits": [
+      "specimen:round-part",
+      "specimen:square-part",
+      "specimen:diamond-part"
+     ],
+     "judged": [
+      "classification:genre"
+     ]
+    }
+   ]
+  },
+  {
    "id": "kern-pair-light",
    "category": "kerning",
    "turns": [

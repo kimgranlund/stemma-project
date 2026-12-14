@@ -34,6 +34,7 @@ import { axesOf } from '../src/core/designspace.js';
 import { inflateSync } from 'node:zlib';
 import { decodePNGSync } from '../src/reference/png.js';
 import { readReference, matchReference } from '../src/reference/index.js';
+import { createImageShelf, makeAttachment } from '../src/agent/images.js';
 
 // Operation contracts from the prototype's sourced ontology, as snapshotted in
 // test/fixtures/prototype/operations.json (scripts/export-prototype-fixtures.py).
@@ -393,6 +394,19 @@ export function assertOne(a, ctx) {
     for (const [k, v] of Object.entries(a.user ?? {})) if (!close(t.userLocation[k], v, tol)) return `${a.instance} is at user ${k} ${t.userLocation[k]}, expected ${v}`;
     return null;
   }
+  if ('reference' in a) {
+    // { reference: 'id', kinds: [...], labelled: n, traits: ['specimen:round-part'], judged: ['classification:genre'] }:
+    // a reference record the reference tool made: its panel kinds in order, how many glyphs carry a
+    // character, the trait concepts it holds and the categories judged with a position or a grade.
+    const rec = session.state.references?.get(a.reference);
+    if (!rec) return `no reference record ${a.reference} (records: ${[...(session.state.references?.keys() ?? [])].join(', ') || 'none'})`;
+    if (a.kinds && JSON.stringify(rec.panels.map((p) => p.kind)) !== JSON.stringify(a.kinds)) return `${a.reference} panels are ${rec.panels.map((p) => p.kind).join(', ')}, expected ${a.kinds.join(', ')}`;
+    const labelled = rec.glyphs.filter((g) => g.character != null).length;
+    if ('labelled' in a && labelled < a.labelled) return `${a.reference}: ${labelled} glyphs labelled, expected at least ${a.labelled}`;
+    for (const t of a.traits ?? []) if (!rec.traits.some((x) => x.concept === t)) return `${a.reference} has no ${t} trait (traits: ${rec.traits.map((x) => x.concept).join(', ')})`;
+    for (const c of a.judged ?? []) if (!rec.scores.some((x) => x.category === c && x.basis === 'judged' && (x.position != null || x.grade != null))) return `${a.reference}: ${c} is not judged yet`;
+    return null;
+  }
   if ('backgroundImage' in a) {
     // { backgroundImage: 'n/Light', image: 'sha256:…', x, y, height, opacity }: where the layer's image to trace over sits; none: true when it has none
     const { layer } = locate(font, a.backgroundImage + '/');
@@ -522,6 +536,12 @@ export async function runCase(c, { beforeCall, afterCall, afterCase } = {}) {
     }
   }
   const session = createSession({ font, glyph: c.glyph ?? 'n' });
+  // Images the request sends (evals/images/…), as the chat would: the calls name them by sha256.
+  if (c.images?.length) {
+    const shelf = createImageShelf();
+    session.useImages(shelf);
+    for (const f of c.images) shelf.keep(await makeAttachment({ bytes: new Uint8Array(readFileSync(here(`./${f}`))), width: 0, height: 0, name: f }));
+  }
   // Save, checkpoint, restore and export run on a project store in memory; exported files are dropped.
   createFileService({ store: createProjectStore(createMemoryFS()), session, download: () => {} });
   // Setup the request assumes has happened (an intermediate layer to put in view), run before the master is set and not scored.

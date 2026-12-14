@@ -3,8 +3,11 @@
 // trace adds its outlines as paths; compare scores the outline against it and returns a diff
 // image the model reads; brief measures its style. The measuring is src/reference/; every change
 // to the font goes through edit as ordinary steps (addImage, setImage, deletePath, addPath).
+// specimen and label read a whole specimen page into a reference record (docs/design/specimen-
+// ingestion.md): code measures, the model names (characters, genre, terminals), and the record says
+// which is which. Records are the project's (s.references), saved as references/<id>.json.
 
-import { decodeImage, readReference, calibrate, traceReference, compareReference, briefReference, scoreReference, DIFF_LEGEND } from '../reference/index.js';
+import { decodeImage, readReference, calibrate, traceReference, compareReference, briefReference, scoreReference, DIFF_LEGEND, ingestSpecimen, checkRecord, RUBRIC, encodePalettePNG } from '../reference/index.js';
 import { masterById, masterOfTarget, resolveTarget } from '../core/model.js';
 import { imageHash } from '../core/backgroundImage.js';
 import { toBase64 } from './images.js';
@@ -56,6 +59,8 @@ export function referenceTools(shared) {
 
   async function reference(input) {
     const { action } = input;
+    if (action === 'specimen') return specimen(input);
+    if (action === 'label') return label(input);
     const { glyph, g, master, layer } = target(input);
     const hash = imageOf(input, layer);
     const r = await referenceFor(hash, { invert: input.invert ?? null, threshold: input.threshold ?? null });
@@ -121,7 +126,97 @@ export function referenceTools(shared) {
       return { ...where, action, ...m, verdict: m.off.length ? `${m.matched} of ${m.scored} facets match; off: ${m.off.join(', ')}` : `all ${m.scored} measured facets match` };
     }
 
-    throw new Error(`reference: action is calibrate, trace, compare, brief or score, not ${action}`);
+    throw new Error(`reference: action is calibrate, trace, compare, brief, score, specimen or label, not ${action}`);
+  }
+
+  /** The project's reference records, by id. */
+  function records() {
+    s.references ??= new Map();
+    return /** @type {Map<string, any>} */ (s.references);
+  }
+
+  /**
+   * Read a specimen page into a record: panels, every example glyph, traits and measured scores;
+   * then show the model each character-set and detail panel, with its glyphs in reading order, so
+   * it can label them.
+   */
+  async function specimen(input) {
+    const hash = input.image != null ? imageHash(input.image) : null;
+    if (!hash) throw new Error('reference specimen: name the page image as the chat does (image: "sha256:…").');
+    const att = s.images?.get(hash);
+    if (!att) throw new Error(`reference specimen: no image sha256:${hash} in this chat or this project. Send it in the chat first.`);
+    const id = input.id ?? `specimen-${hash.slice(0, 8)}`;
+    const today = new Date().toISOString().slice(0, 10);
+    const source = { url: null, title: id, captured: today, how: 'image sent in the chat', licence: 'not stated', note: 'source not given; ask the person for the page address, designer and licence', ...(input.source ?? {}) };
+    const img = await decodeImage(att.bytes);
+    const rec = ingestSpecimen(img, { id, source, hash: `sha256:${hash}` });
+    records().set(id, rec);
+    s.referencesDirty = true;
+    const shown = rec.panels.filter((p) => p.kind === 'characterSetPanel' || p.kind === 'detailPanel' || p.kind === 'styleComparisonPanel').slice(0, 6);
+    const byId = new Map(rec.glyphs.map((g) => [g.id, g]));
+    const panels = rec.panels.map((p) => ({ id: p.id, kind: p.kind, tags: p.tags, glyphs: p.glyphs.length }));
+    const crops = [];
+    for (const p of shown) crops.push({ panel: p.id, kind: p.kind, ...(await cropOf(img, p.box, p.glyphs.map((g) => byId.get(g)))) });
+    const text = {
+      action: 'specimen', id, panels, traits: rec.traits.map((t) => t.statement),
+      scores: rec.scores.filter((c) => c.position || c.grade != null).map((c) => ({ set: c.set, category: c.category, position: c.position?.label ?? c.position?.value ?? null, grade: c.grade, confidence: c.confidence })),
+      toJudge: [...new Set(rec.scores.filter((c) => c.basis === 'judged').map((c) => c.category))],
+      images: crops.map((c) => ({ panel: c.panel, kind: c.kind, size: `${c.width}×${c.height} px`, lines: c.lines })),
+      next: 'label: name each glyph (labels, by id; the lines list ids left to right), confirm or correct panel kinds, and give the judged scores and any trait code cannot measure',
+    };
+    return { toolContent: text, toolImages: crops.map((c) => ({ media_type: 'image/png', data: toBase64(c.png) })) };
+  }
+
+  /** A panel's crop, grey, at most 768 px wide, and its glyph ids by line, left to right. */
+  async function cropOf(/** @type {any} */ img, /** @type {number[]} */ box, /** @type {any[]} */ glyphs) {
+    const [x0, y0, x1, y1] = box;
+    const k = Math.min(1, 768 / (x1 - x0));
+    const w = Math.max(1, Math.round((x1 - x0) * k)), h = Math.max(1, Math.round((y1 - y0) * k));
+    const idx = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const o = ((y0 + Math.floor(y / k)) * img.width + x0 + Math.floor(x / k)) * 4;
+      idx[y * w + x] = Math.round(0.299 * img.rgba[o] + 0.587 * img.rgba[o + 1] + 0.114 * img.rgba[o + 2]);
+    }
+    const png = await encodePalettePNG(w, h, idx, Array.from({ length: 256 }, (_, i) => [i, i, i]));
+    /** @type {Map<number, string[]>} */
+    const lines = new Map();
+    for (const g of [...glyphs].sort((a, b) => a.line - b.line || a.box[0] - b.box[0])) lines.set(g.line, [...(lines.get(g.line) ?? []), g.id]);
+    return { png, width: w, height: h, lines: [...lines.values()] };
+  }
+
+  /**
+   * The model's judgement on a record: glyph labels, corrected panel kinds, judged scores and
+   * traits, each marked judged. Measured values are never overwritten.
+   */
+  function label(input) {
+    const rec = records().get(input.id);
+    if (!rec) throw new Error(`reference label: no record ${input.id}; records: ${[...records().keys()].join(', ') || 'none (run reference specimen first)'}`);
+    const next = structuredClone(rec);
+    const glyphs = new Map(next.glyphs.map((/** @type {any} */ g) => [g.id, g]));
+    const unknown = Object.keys(input.labels ?? {}).filter((g) => !glyphs.has(g));
+    if (unknown.length) throw new Error(`reference label: no glyph ${unknown.slice(0, 5).join(', ')} in ${input.id}; use the ids the specimen action listed`);
+    for (const [g, ch] of Object.entries(input.labels ?? {})) Object.assign(glyphs.get(g), { character: String(ch), judged: ['character', 'style'] });
+    for (const [p, kind] of Object.entries(input.kinds ?? {})) {
+      const panel = next.panels.find((/** @type {any} */ x) => x.id === p);
+      if (!panel) throw new Error(`reference label: no panel ${p} in ${input.id}`);
+      if (panel.kind !== kind) Object.assign(panel, { measuredKind: panel.kind, kind, basis: 'judged' });
+    }
+    for (const j of input.judged ?? []) {
+      if (!RUBRIC.includes(j.category)) throw new Error(`reference label: ${j.category} is not a rubric category; one of ${RUBRIC.join(', ')}`);
+      const at = next.scores.findIndex((/** @type {any} */ c) => c.category === j.category && c.set === (j.set ?? c.set));
+      const old = next.scores[at];
+      if (old && old.basis === 'measured' && old.position != null && j.position != null) throw new Error(`reference label: ${j.category} in ${old.set} is measured (${old.position.label ?? old.position.value}); give a grade or a note, not a new position`);
+      const score = { category: j.category, set: j.set ?? old?.set ?? 'all', position: j.position != null ? { value: j.position, scale: 'judged from the crops' } : old?.position ?? null, grade: j.grade ?? old?.grade ?? null, confidence: j.confidence ?? null, basis: old?.basis === 'measured' && j.position == null ? 'measured' : 'judged', evidence: j.evidence ?? old?.evidence ?? [], note: [old?.note, j.note].filter(Boolean).join('; ') || undefined };
+      if (at >= 0) next.scores[at] = score; else next.scores.push(score);
+    }
+    for (const t of input.traits ?? []) next.traits.push({ concept: t.concept, statement: t.statement, basis: 'judged', evidence: t.evidence ?? [] });
+    const bad = checkRecord(next);
+    if (bad.length) throw new Error(`reference label: the record would not be sound: ${bad.join('; ')}`);
+    records().set(input.id, next);
+    s.referencesDirty = true;
+    const labelled = next.glyphs.filter((/** @type {any} */ g) => g.character != null).length;
+    const open = [...new Set(next.scores.filter((/** @type {any} */ c) => c.basis === 'judged' && c.position == null && c.grade == null).map((/** @type {any} */ c) => c.category))];
+    return { action: 'label', id: input.id, labelled: `${labelled} of ${next.glyphs.length} glyphs`, stillToJudge: open, saved: 'with the project, as references/' + input.id + '.json' };
   }
 
   /** What an edit did, in a line the model can use. */
