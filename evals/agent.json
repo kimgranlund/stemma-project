@@ -3133,6 +3133,302 @@
      "undoDepth": 0
     }
    ]
+  },
+  {
+   "id": "skill-fix-overshoots-o",
+   "category": "skill",
+   "glyph": "o",
+   "master": "Light",
+   "setup": [
+    "edit [{\"op\":\"moveNodes\",\"glyph\":\"o\",\"master\":\"Light\",\"args\":{\"ids\":[\"n8\"],\"dx\":0,\"dy\":-10}}] -- Flat-topped o (setup)",
+    "edit setMaster master=Light zones.xHeight=10 zones.baseline=-10 -- Light zones (setup)"
+   ],
+   "turns": [
+    "/fix-overshoots on the o in Light"
+   ],
+   "touches": [
+    "o/Light"
+   ],
+   "calls": [
+    "edit [{\"op\":\"moveNodes\",\"glyph\":\"o\",\"master\":\"Light\",\"args\":{\"ids\":[\"n8\"],\"dx\":0,\"dy\":10}}] -- o top into the x-height zone"
+   ],
+   "expect": [
+    {
+     "point": "o/Light/n8",
+     "yAtLeast": 506,
+     "yAtMost": 510
+    },
+    {
+     "point": "o/Light/n2",
+     "y": -10
+    }
+   ]
+  },
+  {
+   "id": "skill-harmonize-o",
+   "category": "skill",
+   "glyph": "o",
+   "master": "Light",
+   "setup": [
+    "edit [{\"op\":\"moveHandle\",\"glyph\":\"o\",\"master\":\"Light\",\"args\":{\"id\":\"h3\",\"dx\":40,\"dy\":0}}] -- Uneven curve (setup)"
+   ],
+   "turns": [
+    "/harmonize-curves on the o"
+   ],
+   "touches": [
+    "o"
+   ],
+   "calls": [
+    "edit [{\"op\":\"setNodeType\",\"glyph\":\"o\",\"args\":{\"ids\":[\"n2\",\"n5\"],\"type\":\"g2\"}}] -- Harmonize the o"
+   ],
+   "expect": [
+    {
+     "measure": "continuity",
+     "at": "o/Light/n2",
+     "equals": "G2"
+    },
+    {
+     "measure": "continuity",
+     "at": "o/Light/n5",
+     "equals": "G2"
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "skill-make-condensed",
+   "category": "skill",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "/make-condensed: a Condensed master from Light, 0.8 of the width, at wdth 75 on a new width axis from 75 to 100"
+   ],
+   "touches": [
+    "n/Condensed",
+    "o/Condensed",
+    "v/Condensed"
+   ],
+   "fontTouches": [
+    "designspace",
+    "master:Condensed",
+    "master:Light",
+    "master:Bold"
+   ],
+   "calls": [
+    "edit [{\"op\":\"addAxis\",\"args\":{\"tag\":\"wdth\",\"minimum\":75,\"default\":100,\"maximum\":100}},{\"op\":\"addMaster\",\"args\":{\"name\":\"Condensed\",\"location\":{\"wght\":300,\"wdth\":75},\"from\":\"Light\"}}] -- Width axis and Condensed master",
+    "edit [{\"op\":\"offsetPaths\",\"glyph\":\"n\",\"master\":\"Condensed\",\"args\":{\"horizontal\":5,\"vertical\":0}},{\"op\":\"transformPoints\",\"glyph\":\"n\",\"master\":\"Condensed\",\"args\":{\"matrix\":[0.8,0,0,1,0,0]}},{\"op\":\"offsetPaths\",\"glyph\":\"o\",\"master\":\"Condensed\",\"args\":{\"horizontal\":5,\"vertical\":0}},{\"op\":\"transformPoints\",\"glyph\":\"o\",\"master\":\"Condensed\",\"args\":{\"matrix\":[0.8,0,0,1,0,0]}},{\"op\":\"offsetPaths\",\"glyph\":\"v\",\"master\":\"Condensed\",\"args\":{\"horizontal\":5,\"vertical\":0}},{\"op\":\"transformPoints\",\"glyph\":\"v\",\"master\":\"Condensed\",\"args\":{\"matrix\":[0.8,0,0,1,0,0]}}] -- Condensed outlines, stems kept",
+    "edit [{\"op\":\"setSidebearings\",\"glyph\":\"n\",\"master\":\"Condensed\",\"args\":{\"left\":64,\"right\":64}},{\"op\":\"setSidebearings\",\"glyph\":\"o\",\"master\":\"Condensed\",\"args\":{\"left\":40,\"right\":40}}] -- Condensed sidebearings"
+   ],
+   "expect": [
+    {
+     "master": "Condensed",
+     "location": {
+      "wdth": 75
+     }
+    },
+    {
+     "ink": "n/Condensed",
+     "y": 200,
+     "widths": [
+      40,
+      40
+     ],
+     "tolerance": 1.5
+    },
+    {
+     "metrics": "n/Condensed",
+     "left": 64,
+     "right": 64,
+     "tolerance": 1.5
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "skill-vertical-metrics",
+   "category": "skill",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "/vertical-metrics with no line gap, from the master ascender and descender"
+   ],
+   "touches": [],
+   "fontTouches": [
+    "master:Light",
+    "master:Bold"
+   ],
+   "calls": [
+    "edit setLineMetrics typoAscender=750 typoDescender=-250 typoLineGap=0 hheaAscender=750 hheaDescender=-250 hheaLineGap=0 winAscent=750 winDescent=250 useTypoMetrics=true -- Line metrics"
+   ],
+   "expect": [
+    {
+     "fontInfo": {
+      "openTypeOS2TypoAscender": 750,
+      "openTypeOS2TypoDescender": -250,
+      "openTypeOS2TypoLineGap": 0,
+      "openTypeHheaAscender": 750,
+      "openTypeHheaDescender": -250,
+      "openTypeHheaLineGap": 0,
+      "openTypeOS2Selection": [
+       7
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "skill-stylistic-set-v",
+   "category": "skill",
+   "glyph": "v",
+   "master": "Light",
+   "setup": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"v.alt\"}},{\"op\":\"addComponent\",\"glyph\":\"v.alt\",\"args\":{\"base\":\"v\",\"useWidth\":true}}] -- v.alt (setup)"
+   ],
+   "turns": [
+    "/stylistic-set: put v.alt in stylistic set 1, called Alternate v"
+   ],
+   "touches": [
+    "v.alt",
+    "v.ss01"
+   ],
+   "fontTouches": [
+    "master:Light",
+    "master:Bold"
+   ],
+   "calls": [
+    "edit renameGlyph glyph=v.alt to=v.ss01 -- v.alt into ss01",
+    "edit setFeaturesFromNames tags=[\"ss01\"] add=true -- Write ss01 from names"
+   ],
+   "expect": [
+    {
+     "glyph": "v.ss01",
+     "exists": true
+    },
+    {
+     "glyph": "v.alt",
+     "exists": false
+    },
+    {
+     "featuresFromNames": [
+      "ss01"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "skill-case-hyphen",
+   "category": "skill",
+   "glyph": "n",
+   "master": "Light",
+   "setup": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"hyphen\",\"char\":\"-\",\"width\":280}},{\"op\":\"addRectangle\",\"glyph\":\"hyphen\",\"args\":{\"x\":40,\"y\":230,\"width\":200,\"height\":60}}] -- hyphen (setup)"
+   ],
+   "turns": [
+    "/case-punctuation"
+   ],
+   "touches": [
+    "hyphen.case"
+   ],
+   "fontTouches": [
+    "master:Light",
+    "master:Bold"
+   ],
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"hyphen.case\"}},{\"op\":\"addComponent\",\"glyph\":\"hyphen.case\",\"args\":{\"base\":\"hyphen\",\"y\":90,\"useWidth\":true}}] -- Case hyphen",
+    "edit setFeaturesFromNames tags=[\"case\"] add=true -- Write case from names"
+   ],
+   "expect": [
+    {
+     "component": "hyphen.case/Light",
+     "base": "hyphen",
+     "x": 0,
+     "y": 90
+    },
+    {
+     "component": "hyphen.case/Bold",
+     "base": "hyphen",
+     "y": 90
+    },
+    {
+     "featuresFromNames": [
+      "case"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "skill-kern-audit",
+   "category": "skill",
+   "glyph": "n",
+   "master": "Light",
+   "setup": [
+    "edit [{\"op\":\"setKerningPair\",\"args\":{\"first\":\"v\",\"second\":\"o\",\"value\":-20,\"masters\":[\"Light\"]}}] -- Kern v o in Light only (setup)"
+   ],
+   "turns": [
+    "/kern-audit"
+   ],
+   "changesNothing": true,
+   "touches": [],
+   "calls": [
+    {
+     "tool": "kerning",
+     "input": {}
+    }
+   ],
+   "expect": [
+    {
+     "undoDepth": 0
+    },
+    {
+     "kerning": "v/o",
+     "master": "Light",
+     "value": -20
+    },
+    {
+     "kerning": "v/o",
+     "master": "Bold",
+     "value": 0
+    }
+   ]
+  },
+  {
+   "id": "skill-compare-masters",
+   "category": "skill",
+   "glyph": "o",
+   "master": "Light",
+   "turns": [
+    "/compare-masters"
+   ],
+   "changesNothing": true,
+   "touches": [],
+   "calls": [
+    {
+     "tool": "check",
+     "input": {
+      "glyphs": "all"
+     }
+    },
+    {
+     "tool": "interpolate",
+     "input": {
+      "glyph": "o",
+      "at": [
+       "wght=300",
+       "wght=500",
+       "wght=700"
+      ]
+     }
+    }
+   ],
+   "expect": [
+    {
+     "undoDepth": 0
+    }
+   ]
   }
  ]
 }

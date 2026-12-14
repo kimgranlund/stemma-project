@@ -7,7 +7,7 @@
 import { makeLayer } from '../core/model.js';
 import { applyFields } from '../core/projectFields.js';
 import { mustBeValid } from './master.js';
-import { FEATURES_FROM_NAMES_KEY, NAME_FEATURES, NAME_FEATURE_TAG } from '../core/nameFeatures.js';
+import { FEATURES_FROM_NAMES_KEY, NAME_FEATURES, NAME_FEATURE_TAG, featuresFromNamesOf } from '../core/nameFeatures.js';
 /** @import { Registry } from '../core/registry.js' */
 /** @import { Master } from '../core/types.js' */
 
@@ -195,6 +195,7 @@ export function register(registry) {
       type: 'object',
       properties: {
         tags: { type: ['array', 'null'], items: { type: 'string' }, description: 'Feature tags such as ["smcp", "c2sc", "liga"], ["all"], or null for none' },
+        add: { type: 'boolean', description: 'Add the tags to those already on instead of replacing them' },
       },
       required: ['tags'],
       additionalProperties: false,
@@ -202,7 +203,11 @@ export function register(registry) {
     effects: { idempotent: true },
     masters: 'all',
     example: { tags: ['all'] },
-    run(font, { tags }, ctx) {
+    run(font, { tags, add = false }, ctx) {
+      if (add && tags != null) {
+        const on = featuresFromNamesOf(font) ?? [];
+        tags = on.includes('all') ? on : [...on, ...tags];
+      }
       if (tags != null) {
         const bad = tags.filter((/** @type {string} */ t) => t !== 'all' && !NAME_FEATURE_TAG.test(t));
         if (bad.length) return ctx.fail(`setFeaturesFromNames: ${bad.join(', ')} ${bad.length === 1 ? 'is' : 'are'} not a feature Stemma writes from names. Tags: ${NAME_FEATURES.join(', ')}, ss01 to ss20, or "all"`);

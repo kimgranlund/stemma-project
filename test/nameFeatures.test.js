@@ -90,6 +90,9 @@ test('setFeaturesFromNames: a list, all, off, and a tag it does not write is ref
   assert.equal(featuresFromNamesOf(font), null);
   assert.ok(font.masters.every((m) => !(FEATURES_FROM_NAMES_KEY in (m.ufo?.lib ?? {}))));
   assert.throws(() => turnOn(font, ['kern']), /kern is not a feature Stemma writes from names/);
+  const add = (f, tags) => registry.apply(f, { op: 'setFeaturesFromNames', args: { tags, add: true } }).font;
+  font = add(add(font, ['tnum']), ['case', 'tnum']);
+  assert.deepEqual(featuresFromNamesOf(font), ['tnum', 'case'], 'add keeps what is on and adds the rest once');
 });
 
 test('setLineMetrics writes every master\'s font info and the export uses it', async () => {

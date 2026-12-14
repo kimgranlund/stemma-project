@@ -4393,6 +4393,55 @@
    ]
   },
   {
+   "id": "skill-change-contrast-o",
+   "category": "skill",
+   "request": "Use the change-contrast skill: the Light o's hairlines from 40 to 30.",
+   "glyph": "o",
+   "calls": [
+    {
+     "tool": "skill",
+     "input": {
+      "name": "change-contrast"
+     }
+    },
+    "edit [{\"op\":\"offsetPaths\",\"glyph\":\"o\",\"master\":\"Light\",\"args\":{\"horizontal\":0,\"vertical\":-5}},{\"op\":\"transformPoints\",\"glyph\":\"o\",\"master\":\"Light\",\"args\":{\"matrix\":[1,0,0,1.019608,0,-4.901961]}}] -- Thinner hairlines, heights kept"
+   ],
+   "expect": [
+    {
+     "ink": "o/Light",
+     "x": 280,
+     "widths": [
+      31,
+      31
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "o/Light",
+     "y": 250,
+     "widths": [
+      40,
+      40
+     ],
+     "tolerance": 0.5
+    },
+    {
+     "point": "o/Light/n8",
+     "x": 280,
+     "y": 510
+    },
+    {
+     "point": "o/Light/n2",
+     "y": -10
+    },
+    {
+     "onlyChanged": [
+      "o/Light"
+     ]
+    }
+   ]
+  },
+  {
    "id": "skill-write-commit-refused",
    "category": "teaching",
    "request": "Save the skill yourself.",

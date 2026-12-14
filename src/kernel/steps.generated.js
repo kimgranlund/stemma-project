@@ -75,7 +75,7 @@
 /** @typedef {{ master: string }} SetDefaultMasterArgs */
 /** @typedef {{ target: string, recipe: { enabled?: boolean, angle: number, overlap?: "remove" | "keep", styleName?: string, styleMapStyleName?: "italic" | "bold italic", postscriptFontName?: string, swaps?: Array<Array<string>> } | null }} SetDerivedStyleArgs */
 /** @typedef {{ familyName: string }} SetFamilyNameArgs */
-/** @typedef {{ tags: Array<string> | null }} SetFeaturesFromNamesArgs */
+/** @typedef {{ tags: Array<string> | null, add?: boolean }} SetFeaturesFromNamesArgs */
 /** @typedef {{ glyph: string, name: string, rename?: string, min?: number, max?: number }} SetGlyphAxisArgs */
 /** @typedef {{ x?: number, y?: number, height?: number, opacity?: number }} SetImageArgs */
 /** @typedef {{ instance: string, styleName?: string, familyName?: string, location?: Record<string, any>, space?: "user" | "design", linkedMaster?: string | null }} SetInstanceArgs */
