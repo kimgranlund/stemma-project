@@ -17,8 +17,10 @@ Design docs. Each covers one area, says why, cites its sources with dates, and e
 |---|---|
 | `agent-evals.md` | > Exported from the live design doc: https://claude.ai/artifact/G3nXTZMs6RuAHg1aX4usHn |
 | `agent-tool-api.md` | > Exported from the live design doc: https://claude.ai/artifact/NPSKJowryk3L8mejaX6ccL |
+| `app-as-cli.md` | Every interface becomes a client |
 | `bezier-editor-spec.md` | > Exported from the live design doc: https://claude.ai/artifact/1c6GzSCCxvzPB7x8k9L4Ss |
 | `chat-images.md` | 12 December 2026 · Kim Granlund |
+| `cli-ideas.md` | > Exported from the live design doc: https://claude.ai/artifact/7xLPuLSvgvRD5xGZinGpyZ |
 | `code-rubric.md` | > Exported from the live design doc: https://claude.ai/artifact/776jwKuDJ5cdP2HFfRPsxG |
 | `glyph-creation.md` | > Exported from the live design doc: https://claude.ai/artifact/RWg36e4gxe1kxRWULLiw81 |
 | `glyphs-study.md` | > Exported from the live design doc: https://claude.ai/artifact/6V18yvyABXMcUy8xxdH4er |
