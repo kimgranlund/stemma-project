@@ -199,6 +199,7 @@ test('the Fab Figures page gives the record kept in evals/references', { skip: !
   assert.deepEqual(now.panels.map((p) => p.kind), kept.panels.map((p) => p.kind));
   const pos = (/** @type {any} */ r) => r.scores.map((s) => `${s.set} ${s.category} ${s.position?.label ?? s.position?.value ?? '-'} ${s.grade}`);
   assert.deepEqual(pos(now), pos(kept));
+  assert.deepEqual(now.traits.map((t) => t.statement), kept.traits.map((t) => t.statement), 'the traits too, so the outlier gate is exercised');
 });
 
 test('the kept Fab Figures record is sound and shows what the page shows', () => {
