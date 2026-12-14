@@ -15,6 +15,7 @@
 import { validate } from '../core/schema.js';
 import { EXPORT_FORMATS } from '../export/formats.js';
 import { TICKET_KINDS } from '../diag/tickets.js';
+import { refusal } from '../surfaces/index.js';
 /** @import { Schema } from '../core/schema.js' */
 
 export const MAX_RESULT_CHARS = 16000;
@@ -637,8 +638,13 @@ function specs(registry) {
   ];
 }
 
-/** The tool table for a registry: definitions, runners and CLI spellings, by name. */
-export function createModelTools(registry) {
+/**
+ * The tool table for a registry: definitions, runners and CLI spellings, by name.
+ * @param {any} registry
+ * @param {{ needs?: Record<string, string[]> }} [options] needs: needs that stand in for what a tool's spec
+ *   declares, so a test can show a refusal while no tool declares one
+ */
+export function createModelTools(registry, { needs: standIn = {} } = {}) {
   const list = specs(registry);
   const byName = new Map(list.map((t) => [t.name, t]));
 
@@ -656,6 +662,9 @@ export function createModelTools(registry) {
   function checkInput(name, input) {
     const t = byName.get(name);
     if (!t) return `Unknown tool ${JSON.stringify(name)}. Tools: ${[...byName.keys()].join(', ')}.`;
+    // The surface first: a tool it cannot run is refused before it starts, whatever the input (src/surfaces/).
+    const no = refusal(name, needs(name));
+    if (no) return no.problem;
     if (input === null || typeof input !== 'object' || Array.isArray(input)) return `${name}: input must be a JSON object.`;
     const problems = validate(/** @type {Schema} */ (t.input_schema), input, 'input');
     return problems.length ? `${name}: ${problems.join('; ')}` : null;
@@ -725,7 +734,7 @@ export function createModelTools(registry) {
    */
   const needs = (n) => {
     // A tool spec declares needs beside its effect when it has any; read through unknown, since most specs have none.
-    const list = /** @type {{ needs?: unknown } | undefined} */ (/** @type {unknown} */ (byName.get(n)))?.needs;
+    const list = Object.hasOwn(standIn, n) ? standIn[n] : /** @type {{ needs?: unknown } | undefined} */ (/** @type {unknown} */ (byName.get(n)))?.needs;
     if (list === undefined) return [];
     if (!Array.isArray(list) || !list.every((x) => typeof x === 'string')) throw new Error(`tool ${n}: needs is a list of surface capabilities, as ["images:all"], not ${JSON.stringify(list)}`);
     return [...list];

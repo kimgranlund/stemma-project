@@ -1,11 +1,13 @@
 // The surface manifests and needs (src/surfaces/, docs/design/foundation-gaps.md, "Surface manifest").
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CAPABILITIES, SURFACES, needProblem, manifestProblems, vocabularyProblems, missingNeeds, surfacesWith } from '../src/surfaces/index.js';
+import { CAPABILITIES, SURFACES, needProblem, manifestProblems, vocabularyProblems, missingNeeds, surfacesWith, activeSurface, useSurface, refusal } from '../src/surfaces/index.js';
 import { readFileSync } from 'node:fs';
 import { registry } from '../src/kernel/index.js';
 import { createModelTools } from '../src/tools/modelTools.js';
-import { createRegistry } from '../src/core/registry.js';
+import { createRegistry, OperationError, SurfaceRefusal } from '../src/core/registry.js';
+import { createSampleFont } from '../src/data/sampleFont.js';
+import { createSession } from '../src/agent/session.js';
 
 test('every surface the design names has a manifest that says something valid about every capability', () => {
   assert.deepEqual(Object.keys(SURFACES).sort(), ['claude-code', 'mcp', 'node', 'web', 'webmcp']);
@@ -77,4 +79,92 @@ test('an op and a model tool declare needs beside their effects; none is declare
   assert.throws(() => r.define({ name: 'stringNeeds', run: () => ({ ok: true }), needs: /** @type {any} */ ('workers') }), /needs is a list of surface capabilities, as \["images:all"\], not "workers"/);
   // The model's tool list is built from named fields only, so a need never reaches what the model sees.
   for (const d of tools.definitions()) assert.deepEqual(Object.keys(d), ['name', 'description', 'input_schema', 'eager_input_streaming'], d.name);
+});
+
+test('the tests run on the node surface, and only an entry point names another', () => {
+  assert.equal(activeSurface().name, 'node');
+  assert.throws(() => useSurface('moon'), /"moon" is not a surface; the surfaces are claude-code, mcp, node, web, webmcp/);
+  assert.equal(activeSurface().name, 'node', 'a refused name leaves the surface as it was');
+  const was = useSurface('web');
+  try { assert.equal(was, 'node'); assert.equal(activeSurface().name, 'web'); } finally { useSurface(was); }
+  assert.equal(refusal('plainOp', []), null);
+  assert.equal(refusal('exporter', ['export']), null);
+});
+
+test('an op the surface cannot serve is refused before it runs, saying what is missing and where it runs', () => {
+  let ran = 0;
+  const r = createRegistry({ gate: refusal });
+  r.define({ name: 'readPicture', args: { type: 'object', properties: { n: { type: 'number' } }, required: ['n'] }, run: () => { ran += 1; return { ok: true }; }, needs: ['images:all', 'export'] });
+  const layer = { paths: [], components: [], anchors: [], width: 500 };
+  assert.throws(() => r.apply(layer, { op: 'readPicture', args: { n: 1 } }), SurfaceRefusal);
+  /** @type {any} */
+  let caught;
+  try { r.apply(layer, { op: 'readPicture', args: {} }); } catch (e) { caught = e; }
+  // Refused whole: the surface is asked before the arguments, and the op never ran.
+  assert.ok(caught instanceof SurfaceRefusal && caught instanceof OperationError);
+  assert.deepEqual(caught.missing, ['images:all']);
+  assert.equal(caught.message, 'readPicture: readPicture needs images:all, which the node surface does not have (its images is png); it runs on web, webmcp. describe("surface") says what this one has.');
+  assert.equal(ran, 0);
+  const was = useSurface('web');
+  try { assert.equal(r.apply(layer, { op: 'readPicture', args: { n: 1 } }).info.ok, true); } finally { useSurface(was); }
+  assert.equal(ran, 1);
+  assert.doesNotThrow(() => createRegistry().define({ name: 'ungated', run: () => ({}), needs: ['workers'] })(/** @type {any} */ ({ paths: [] })), 'a registry with no gate refuses nothing');
+});
+
+test('every op\'s example on the node surface either runs or is refused up front, never failing midway', () => {
+  const font = createSampleFont();
+  const glyph = font.glyphs.n;
+  const master = font.masters[0].id;
+  const tally = { ran: 0, refused: 0 };
+  for (const name of registry.names()) {
+    const d = registry.get(name);
+    const step = { op: name, args: structuredClone(d.example ?? {}) };
+    try {
+      if (d.scope === 'font') registry.apply(font, step, { font });
+      else registry.apply(glyph.layers[master], step, { font, glyph, master });
+      tally.ran += 1;
+    } catch (e) {
+      // A refusal is an OperationError: the op named, what is wrong, nothing changed. Anything else
+      // (a TypeError, a missing platform API) is an op failing midway on this surface.
+      assert.ok(e instanceof OperationError, `${name}: ${e instanceof Error ? `${e.name}: ${e.message}` : String(e)}`);
+      if (missingNeeds('node', d.needs).length) assert.ok(e instanceof SurfaceRefusal, `${name} needs what node lacks, so the surface refuses it`);
+      tally.refused += 1;
+    }
+  }
+  assert.equal(tally.ran + tally.refused, registry.names().length);
+  assert.ok(tally.ran > 30, `most examples run on the sample font (${tally.ran} ran)`);
+});
+
+test('a tool the surface cannot serve is refused before it runs, and nothing is recorded', async () => {
+  const s = createSession({ font: createSampleFont() });
+  const tools = createModelTools(registry, { needs: { metrics: ['workers'] } });
+  assert.equal(tools.checkInput('metrics', {}), 'metrics needs workers, which the node surface does not have (no workers); it runs on web, webmcp. describe("surface") says what this one has.');
+  // The surface comes before the input: a refused tool is not asked to fix its arguments.
+  assert.match(tools.checkInput('metrics', /** @type {any} */ ('x')) ?? '', /needs workers/);
+  const out = await tools.dispatch(s, 'metrics', {});
+  assert.equal(out.isError, true);
+  assert.equal(out.cli, null);
+  assert.throws(() => tools.act(s, 'metrics', {}), /metrics needs workers/);
+  assert.equal(s.scriptText(), '', 'a refused call writes no line, not even a failed one');
+  const was = useSurface('web');
+  try { assert.equal(tools.checkInput('metrics', {}), null); } finally { useSurface(was); }
+  assert.equal(createModelTools(registry).checkInput('metrics', {}), null, 'the stand-in is only for this table');
+});
+
+test('describe("surface") gives the agent the manifest of the surface it runs on', () => {
+  const s = createSession({ font: createSampleFont() });
+  const page = s.tools.describe('surface');
+  assert.equal(page.surface, 'node');
+  assert.deepEqual(page.capabilities, SURFACES.node.capabilities);
+  assert.deepEqual(page.others, ['claude-code', 'mcp', 'web', 'webmcp']);
+  assert.match(page.refuses, /refused before it starts/);
+  assert.match(s.tools.describe().more, /describe\("surface"\)/);
+  const was = useSurface('web');
+  try { assert.equal(s.tools.describe('surfaces').surface, 'web'); } finally { useSurface(was); }
+});
+
+// Last, because it adds an op to the shared registry for the rest of this file.
+test('the shared kernel asks the surface before an op with needs runs', () => {
+  registry.define({ name: 'surfaceProbe', run: () => ({ ok: true }), needs: ['render:svg'] });
+  assert.throws(() => registry.apply({ paths: [], components: [], anchors: [], width: 0 }, { op: 'surfaceProbe', args: {} }), /surfaceProbe needs render:svg, which the node surface does not have \(its render is none\); it runs on web, webmcp/);
 });

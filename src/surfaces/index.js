@@ -2,12 +2,15 @@
 // tool declares against them (docs/design/foundation-gaps.md, "Surface manifest"). A need is a flag
 // capability ("workers") or a valued one with the values that satisfy it ("images:all",
 // "storage:opfs|files"). The kernel refuses a call whose needs the active surface does not meet
-// before it starts, rather than failing partway (a later step; today the needs are declared and checked).
+// before it starts, rather than failing partway (refusal). The active surface is set by the entry
+// point that starts Stemma (useSurface), never by a caller; with none set it is node under Node and
+// web anywhere else (a page or its workers).
 //
 //   SURFACES.node.capabilities.images        'png'
 //   needProblem('images:jpeg')               'images has no value jpeg; its values are all, png'
 //   missingNeeds('node', ['images:all'])     ['images:all']
 //   surfacesWith('images:all')               ['web', 'webmcp']
+//   refusal('reference', ['images:all'])     on node: 'reference needs images:all, which the node surface does not have (its images is png); it runs on web, webmcp. describe("surface") says what this one has.'
 
 import capabilities from './capabilities.json' with { type: 'json' };
 import { manifests } from './manifests.generated.js';
@@ -126,4 +129,56 @@ export function surfacesWith(need) {
   const problem = needProblem(need);
   if (problem) throw new Error(problem);
   return Object.values(SURFACES).filter((s) => meets(s, need)).map((s) => s.name);
+}
+
+/** The surface this process runs on when no entry point names one: node under Node, web in a page or a worker. */
+function detected() {
+  const proc = /** @type {{ process?: { versions?: { node?: unknown } } }} */ (/** @type {unknown} */ (globalThis)).process;
+  return typeof proc?.versions?.node === 'string' ? 'node' : 'web';
+}
+
+let active = detected();
+
+/** The manifest of the surface Stemma is running on. @returns {Surface} */
+export function activeSurface() {
+  return SURFACES[active];
+}
+
+/**
+ * Name the surface Stemma runs on. Only the entry point that starts it calls this (the binary, an MCP
+ * server, a test); a caller never names its own. Returns the surface it replaces, so a test can put it back.
+ * @param {string} name
+ * @returns {string}
+ */
+export function useSurface(name) {
+  if (!Object.hasOwn(SURFACES, name)) throw new Error(`"${name}" is not a surface; the surfaces are ${Object.keys(SURFACES).join(', ')} (src/surfaces/manifests/)`);
+  const was = active;
+  active = name;
+  return was;
+}
+
+/** What a surface has for a need's capability, as a phrase: "no workers", "its images is png". @param {Surface} surface @param {string} need */
+function hasPhrase(surface, need) {
+  const { name } = partsOf(need);
+  const has = surface.capabilities[name];
+  return typeof has === 'boolean' ? (has ? name : `no ${name}`) : `its ${name} is ${has}`;
+}
+
+/**
+ * Why the active surface cannot run something, or null when it meets every need: what is missing, what
+ * this surface has instead, and which surfaces meet them all (C2). The kernel and the tool list ask
+ * before a call starts, so a call is refused whole rather than failing partway.
+ * @param {string} what the op or tool, for the message
+ * @param {readonly string[]} [needs]
+ * @returns {{ problem: string, missing: string[] } | null}
+ */
+export function refusal(what, needs = []) {
+  if (!needs.length) return null;
+  const missing = missingNeeds(active, needs);
+  if (!missing.length) return null;
+  const surface = SURFACES[active];
+  const where = Object.keys(SURFACES).filter((n) => missingNeeds(n, missing).length === 0);
+  const runs = where.length ? `it runs on ${where.join(', ')}` : 'no surface has that yet';
+  const problem = `${what} needs ${missing.join(' and ')}, which the ${active} surface does not have (${missing.map((n) => hasPhrase(surface, n)).join('; ')}); ${runs}. describe("surface") says what this one has.`;
+  return { problem, missing };
 }

@@ -123,7 +123,31 @@ export class OperationError extends Error {
  * Calling an op by an old name, or with an old argument name, works and adds a 'renamed' warning to the step's result,
  * so saved transcripts and skills replay while they are updated.
  */
-export function createRegistry() {
+/**
+ * An op refused before it runs because the surface lacks what it needs (src/surfaces/): nothing was
+ * changed, and the message says what is missing and where the op would run.
+ */
+export class SurfaceRefusal extends OperationError {
+  /**
+   * @param {string} op
+   * @param {string} problem
+   * @param {string[]} missing the needs the surface does not meet
+   */
+  constructor(op, problem, missing) {
+    super(op, [problem]);
+    this.missing = missing;
+  }
+}
+
+/**
+ * @typedef {(op: string, needs: readonly string[]) => { problem: string, missing: string[] } | null} SurfaceGate
+ * Asked before an op with needs runs; null lets it run. The kernel passes the surfaces' refusal (src/surfaces/).
+ */
+
+/**
+ * @param {{ gate?: SurfaceGate }} [options] gate: asked before every op that declares needs
+ */
+export function createRegistry({ gate } = {}) {
   /** @type {Map<string, RegisteredOp>} */
   const defs = new Map();
   /** @type {Map<string, { to: string, args: Record<string, string> }>} */
@@ -171,6 +195,13 @@ export function createRegistry() {
       warn(code, message, ids = []) { warnings.push({ code, message, ids, op: full.name }); },
       fail(message) { throw new OperationError(full.name, [message], full.example); },
     });
+    // The surface is asked before anything else, so an op it cannot run is refused whole, never midway.
+    // An op with no needs (most) costs nothing here.
+    const admit = () => {
+      if (!full.needs.length || !gate) return;
+      const no = gate(full.name, full.needs);
+      if (no) throw new SurfaceRefusal(full.name, no.problem, no.missing);
+    };
     /** @type {RegisteredOp} */
     let registered;
     if (full.scope === 'font') {
@@ -182,6 +213,7 @@ export function createRegistry() {
       const fn = (font, args = {}, env) => {
         /** @type {OpWarning[]} */
         const warnings = [];
+        admit();
         args = upgrade(args, warnings);
         check(args);
         const draft = { ...font, glyphs: { ...font.glyphs } };
@@ -197,6 +229,7 @@ export function createRegistry() {
       const fn = (layer, args = {}, env) => {
         /** @type {OpWarning[]} */
         const warnings = [];
+        admit();
         args = upgrade(args, warnings);
         check(args);
         const draft = clone(layer);
