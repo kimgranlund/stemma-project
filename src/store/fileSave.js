@@ -44,6 +44,8 @@ export function saveState({ store, session, now, newSessionId, attachments, hook
 
   /** Save to the browser store, then sync the linked folder. extra: { extraFiles, removeFiles } from parts B and C. */
   async function save({ extraFiles = {}, removeFiles = [] } = {}) {
+    // A save that changes the font (an edit, an undo) rewrites the script; a save with nothing new does not.
+    const changed = dirty();
     ensureGlyphIds(session.font);
     // The revision being written: an edit that lands while the save awaits stays unsaved.
     const rev = session.font.rev;
@@ -51,6 +53,15 @@ export function saveState({ store, session, now, newSessionId, attachments, hook
     sessionId ??= newSessionId();
     const extra = { extraFiles: { ...extraFiles }, removeFiles: [...removeFiles] };
     for (const fn of hooks.beforeSave) await fn(extra);
+    // The session script, saved whole with each save that changes the font: the copy git keeps, without
+    // the designer's own request text, in history/scripts/, and the full one in vocab/scripts/, which
+    // stays local (docs/design/foundation-gaps.md, "Saved, versioned scripts"). A save with nothing new
+    // leaves it, so the lines read or typed since (the save itself) never make a save write.
+    const script = pending.length || changed ? await session.scriptFile?.({ project: projectId() }) : null;
+    if (script) {
+      extra.extraFiles[`history/scripts/${sessionId}.stemma-script`] = script.committed;
+      extra.extraFiles[`vocab/scripts/${sessionId}.stemma-script`] = script.text;
+    }
     const attached = attachments?.pending(backgroundImageHashes(session.font)) ?? {};
     Object.assign(extra.extraFiles, attached);
     const words = session.words;

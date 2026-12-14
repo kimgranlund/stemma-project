@@ -231,8 +231,8 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
             const q = parent && parent !== '.' ? (p.startsWith(parent + '/') ? p.slice(parent.length + 1) : p) : p;
             const inRoot = q.startsWith(basename(root) + '/');
             const rel = inRoot ? q.slice(basename(root).length + 1) : null;
-            // History, checkpoint objects, saved proposals and build receipts stay with the original.
-            if (rel != null && (/^(history|objects|proposals)\//.test(rel) || rel === 'stemma.json' || rel === 'proof/builds.json')) continue;
+            // History, session scripts, checkpoint objects, saved proposals and build receipts stay with the original.
+            if (rel != null && (/^(history|objects|proposals|vocab\/scripts)\//.test(rel) || rel === 'stemma.json' || rel === 'proof/builds.json')) continue;
             await fs.write(rel != null ? join(newRoot, rel) : q, d);
           }
           await fs.write(join(newRoot, 'stemma.json'), new TextEncoder().encode(JSON.stringify(next, null, 2) + '\n'));

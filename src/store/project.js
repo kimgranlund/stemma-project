@@ -8,7 +8,9 @@
 //     settings/font.json, agent.json, treatments.json
 //     history/index.jsonl         one line per change, kept
 //     history/sessions/*.jsonl    full detail per session, dropped after keepSessionsDays
+//     history/scripts/*.stemma-script  the session script without "# request:" lines, kept (fileSave.js writes it)
 //     vocab/unknown.json          words the vocabulary did not know, with their requests
+//     vocab/scripts/*.stemma-script  the session script whole, request text included; stays local
 //     skills/*.md                 the project's own chat skills; read on open; a save writes one only for an accepted skill proposal
 //     cache/                      disposable; holds the save journal; never zipped or committed
 //     .gitignore                  cache/ and vocab/

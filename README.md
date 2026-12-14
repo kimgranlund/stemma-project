@@ -164,10 +164,12 @@ Atlas.stemma/
   settings/font.json, agent.json, treatments.json
   history/index.jsonl         one line per change (committed to git)
   history/sessions/*.jsonl    full detail per session, dropped after 90 days
+  history/scripts/*.stemma-script  the session's script, without the request text (committed; kept with the index)
   history/checkpoints/*.json  named checkpoints: glyph ids, names, order, a hash per master layer, a hash of the project fields
   objects/ab/cdef….glif       content-addressed layer snapshots the checkpoints point at (….json: the project fields)
   proposals/*.json            open proposals, saved as their steps
   vocab/unknown.json          words the vocabulary did not know, with the requests they came from
+  vocab/scripts/*.stemma-script  the session's script with the request text (stays local)
   skills/*.md                 the project's own chat skills (read on open; written only when you save a skill proposal)
   attachments/<sha256>.png    images sent in the chat or traced over, named by the hash of their bytes
   cache/                      disposable: save journal, linked-folder hashes; never zipped or committed

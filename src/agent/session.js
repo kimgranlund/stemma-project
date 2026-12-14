@@ -112,7 +112,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
   }
 
   const script = scriptRecorder(s, { masterName });
-  const { normalizeSteps, stepMasters, diffGlyphs, kerningPreview, applyGlyphChanges, newlyBrokenComponents, componentRefusal, metaDiff, metaStale, staleReads, fieldRecord } = changeHelpers(s, { masterName, mintId: script.mint });
+  const { normalizeSteps, stepMasters, diffGlyphs, kerningPreview, applyGlyphChanges, newlyBrokenComponents, componentRefusal, metaDiff, metaStale, staleReads, fieldRecord } = changeHelpers(s, { masterName, mintId: script.mint, useOps: script.useOps });
 
   /**
    * Run a worker job until its answer is for the font as it is now: a job carries the font
@@ -142,12 +142,14 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
 
   const counters = { $c: 0, $p: 0, $q: 0 };
   const nextId = (prefix) => `${prefix}${++counters[prefix]}`;
+  /** A font opened: handles count from 1 again, as on the fresh session a saved script replays on. */
+  const resetIds = () => { for (const k of Object.keys(counters)) counters[/** @type {keyof typeof counters} */ (k)] = 0; };
   // What the tool families and the canvas side share. tools and api are set below.
   const shared = {
     whileCurrent, occurrenceInView, applyGlyphChanges, componentRefusal, currentGlyph, designspaceContext, diffGlyphs, emit, ensureView, finish, glyphsInView, viewIdEpoch, highlightSet, proofRuns, proofGapNow, inferredEndings, inkOf, keepMasterInView, kerningPreview, liveOf, masterName, metaDiff, metaStale, staleReads, fieldRecord, newlyBrokenComponents, normalizeSteps, parseQueued, pruneSelection, referents, replaceGlyph, resolveIds, s, stepMasters, summarizeWarnings,
     screenNow, screenManifest, screenNote,
     script,
-    nextId, tools: null, api: null,
+    nextId, resetIds, tools: null, api: null,
   };
   const families = { ...readTools(shared), ...outlineTools(shared), ...textTools(shared), ...editTools(shared), ...commitTools(shared), ...tuneTools(shared), ...projectTools(shared), ...questionTools(shared), ...viewTools(shared), ...referenceTools(shared) };
   const tools = Object.fromEntries(['context', 'find', 'inspect', 'measure', 'metrics', 'uses', 'spacing', 'kerning', 'interpolate', 'landmarks', 'anatomy', 'edit', 'apply', 'cuts', 'tune', 'recipes', 'draw', 'render', 'check', 'commit', 'history', 'project', 'derive', 'sample', 'skill', 'writeSkill', 'ask', 'answer', 'describe', 'view', 'words', 'reference'].map((name) => [name, families[name]]));

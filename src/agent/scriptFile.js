@@ -15,6 +15,7 @@
 //   scriptHeader({ registry, used, project, from })   the header lines, joined
 //   readScriptHeader(text)                             what a script's header says, or null
 //   opsDrift(header, registry)                         the used ops whose version changed or that are gone
+//   replayScript(text, { registry, run })              replay it line by line, with that warning
 
 /** @typedef {{ format: number, ops: { version: string, used: Record<string, string> } | null, font: string | null, from: string | null }} ScriptHeader */
 
@@ -108,4 +109,29 @@ export function opsDrift(header, registry) {
     warning = 'This script was saved by another version of Stemma, and its header does not say which operations it used. A line may fail: replay, then fix the line it stops on.';
   }
   return { same, changed, gone, warning };
+}
+
+/**
+ * Replay a saved script, line by line, through run (runCommand on a session opened at the font the
+ * script starts from, with record: false). Header and other comments run nothing, "# ids" lines give
+ * the next act its ids, and a "# failed" line must fail again. Stops at the first line that fails
+ * when it ran live. Returns the drift warning (opsDrift) and what did not replay.
+ * @param {string} text
+ * @param {{ registry: Parameters<typeof opsDrift>[1], run: (line: string) => Promise<unknown> }} opts
+ * @returns {Promise<{ warning: string | null, failures: string[] }>}
+ */
+export async function replayScript(text, { registry, run }) {
+  const { warning } = opsDrift(readScriptHeader(text), registry);
+  /** @type {string[]} */
+  const failures = [];
+  for (const raw of text.split('\n')) {
+    const failed = raw.match(/^#\s*failed \([^)]*\):\s*(.*)$/);
+    const line = failed ? failed[1] : raw;
+    /** @type {any} */
+    let err = null;
+    try { await run(line); } catch (x) { err = x; }
+    if (err && !failed) { failures.push(`${line} failed on replay: ${err?.message ?? err}`); break; }
+    if (!err && failed) failures.push(`${line} failed when it was saved but ran on replay`);
+  }
+  return { warning, failures };
 }

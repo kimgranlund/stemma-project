@@ -13,14 +13,32 @@
 //   rec.text()                             // the script, one line each, view lines included
 //   rec.mint(name, taken)                  // a created glyph's id: a queued one, else a new ULID
 //   rec.queueIds('K=01JF…, L=01JF…')       // replay: the ids the next act reuses
+//   rec.useOps(['moveNodes'])              // ops an act ran, for the saved file's "# ops" line
+//   rec.restart()                          // another font opened: the saved file starts here
+//   await rec.file({ registry, project })  // the saved file: header and the acts since restart
 
 import { settingsOf } from '../core/model.js';
 import { ulid } from '../core/ids.js';
+import { modelDigest } from '../core/digest.js';
+import { scriptHeader } from './scriptFile.js';
+
+/** A line as one line: an act's text (a why the model wrote) can hold a newline, and a replay must never run what follows it. @param {string} line */
+const oneLine = (line) => line.replace(/\s*[\r\n]+\s*/g, ' ');
+
+/**
+ * The digest of the font a saved file starts from, without its project record (folder and manifest,
+ * which a save fills in); null for a font that is not plain JSON, so a save never fails on it.
+ * @param {any} font @returns {Promise<string | null>}
+ */
+const digestOf = (font) => {
+  // modelDigest refuses a value JSON cannot hold before it hashes, so the refusal can come at once.
+  try { return modelDigest({ ...font, project: null }).catch(() => null); } catch { return Promise.resolve(null); }
+};
 
 /** One "name=ULID" piece of a "# ids" line: the name runs up to the last "=", and the ULID is Crockford base 32. */
 const ID_PAIR = /^\s*(.+)=\s*([0-9A-HJKMNP-TV-Z]{26})\s*$/i;
 
-/** @typedef {{ line: string, by: 'agent' | 'person' | 'view', error?: string }} ScriptEntry */
+/** @typedef {{ line: string, by: 'agent' | 'person' | 'view', error?: string, step?: 'file' }} ScriptEntry */
 
 /**
  * @param {any} s the session state (sessionState.js)
@@ -33,13 +51,22 @@ export function scriptRecorder(s, { masterName }) {
   let minted = [];
   /** On replay, the ids a "# ids" line named, by glyph name, for the act after it. */
   const queued = new Map();
+  /** Where the saved file starts: the script's length when the session began or last opened a font. */
+  let startAt = s.script.length;
+  /** The digest of the font it starts from, taken when it starts (later id fills mutate shared glyph records). */
+  let from = digestOf(s.font);
+  /** The ops acts ran since then, for the saved file's "# ops" line. */
+  let used = new Set();
+  /** Bumped by restart(): an act that began before it opened the font, so its line ends the old chain. */
+  let epoch = 0;
 
   /** What a fresh session on this font starts with for the all-masters mode (the font's own setting). */
   const defaultAllMasters = () => !!settingsOf(s.font).font.moveInAllMasters;
 
-  /** The parts of the view a later act reads, as the script spells them. */
+  /** The parts of the view a later act reads, as the script spells them, and the chain it was read in. */
   function viewNow() {
     return {
+      epoch,
       scene: s.scene,
       split: s.split ?? null,
       focus: s.focus ?? 'main',
@@ -86,30 +113,43 @@ export function scriptRecorder(s, { masterName }) {
      * Write one act. before: what begin() returned before it ran (default: the view now). An act
      * that failed is written as a comment, so the script stays honest and still replays.
      * @param {string | null | undefined} line
-     * @param {{ by?: 'agent' | 'person', before?: ReturnType<typeof viewNow>, error?: string }} [opts]
+     * step: 'file' for an act on the project store (save, checkpoint, restore…), which the saved file
+     * writes as a comment, since a replay has no store to act on.
+     * @param {{ by?: 'agent' | 'person', before?: ReturnType<typeof viewNow>, error?: string, step?: 'file' }} [opts]
      */
-    record(line, { by = 'person', before = viewNow(), error } = {}) {
+    record(line, { by = 'person', before = viewNow(), error, step } = {}) {
       // The ids belong to this act; whatever a replay queued for it is spent either way, even when
       // the act has no line (a tool that writes none).
       const ids = minted;
       minted = [];
       queued.clear();
       if (!line) return;
+      line = oneLine(line);
       const idsLine = ids.length ? { line: `# ids ${ids.map(([name, id]) => `${name}=${id}`).join(', ')}`, by } : null;
       // A failed act that still created a glyph keeps its ids, so the replayed failure mints the same.
       if (error) { if (idsLine) s.script.push(idsLine); s.script.push({ line, by, error }); return; }
       for (const v of viewLines(seen, before)) s.script.push({ line: v, by: 'view' });
       if (idsLine) s.script.push(idsLine);
-      s.script.push({ line, by });
+      s.script.push({ line, by, ...(step ? { step } : {}) });
+      // An act that opened a font (open, new, save --as) belongs to the chain it began in: the new one starts after it.
+      if (before.epoch !== epoch) { startAt = s.script.length; seen = null; return; }
       // Replaying the act leaves the replaying session where this one is now.
       seen = viewNow();
     },
     /**
      * A comment line, such as the image a request carried ("# image sha256:…"): no view lines, since it changes nothing.
      * at: where in the script it goes (default the end), such as ahead of the acts of the request it came with.
-     * @param {string | null | undefined} line @param {number} [at]
+     * before: begin() taken before the act the note stands for, when it is one (a step that is not replayed).
+     * @param {string | null | undefined} line @param {number} [at] @param {ReturnType<typeof viewNow>} [before]
      */
-    note(line, at = s.script.length) { if (line) s.script.splice(at, 0, { line: line.startsWith('#') ? line : `# ${line}`, by: 'person' }); },
+    note(line, at = s.script.length, before) {
+      if (!line) return;
+      line = oneLine(line);
+      s.script.splice(at, 0, { line: line.startsWith('#') ? line : `# ${line}`, by: 'person' });
+      // A note put before the saved file's start (a request made before a font opened), or the note of
+      // an act that opened the font (before: begin() taken before it ran), stays out of the new file.
+      if (at < startAt || (before && before.epoch !== epoch && at <= startAt)) startAt += 1;
+    },
     /**
      * The id for a glyph an edit created: the one a replayed "# ids" line queued for its name, unless
      * taken already holds it, else a new ULID. Either way the next line's "# ids" names it.
@@ -138,6 +178,30 @@ export function scriptRecorder(s, { masterName }) {
         else if (piece.includes('=')) name = '';
         else name += `${piece},`;
       }
+    },
+    /** @param {Iterable<string>} names ops an act ran (an edit's steps), for the saved file's "# ops" line */
+    useOps(names) { for (const n of names) if (n) used.add(n); },
+    /**
+     * Another font opened: the saved file starts at the next line, from that font, and the next act
+     * writes its view lines whole, as on a fresh session.
+     */
+    restart() { startAt = s.script.length; from = digestOf(s.font); used = new Set(); seen = null; minted = []; queued.clear(); epoch++; },
+    /**
+     * The saved file (docs/design/foundation-gaps.md, "Saved, versioned scripts"): the header, then
+     * every line since the session began or last opened a font. committed: the same with the
+     * "# request:" lines taken out, for the copy git keeps (the designer's own words stay local).
+     * Null when no act has been written since.
+     * @param {{ registry: Parameters<typeof scriptHeader>[0]['registry'], project?: string | null }} opts
+     * @returns {Promise<{ text: string, committed: string } | null>}
+     */
+    async file({ registry, project = null }) {
+      const entries = s.script.slice(startAt);
+      if (!entries.some((e) => e.by !== 'view' && !e.line.startsWith('#'))) return null;
+      const header = scriptHeader({ registry, used: [...used], project, from: await from });
+      const lines = entries.map((e) => (e.error ? `# failed (${e.by}): ${e.line}` : e.step === 'file' ? `# ${e.line} (a project file step, not replayed)` : e.line));
+      const text = [header, ...lines].join('\n') + '\n';
+      const committed = [header, ...lines.filter((l) => !/^#\s*request:/.test(l))].join('\n') + '\n';
+      return { text, committed };
     },
     /** After an act that recorded no line (a replay, a step that is not replayed): its ids are spent. */
     spendIds() { minted = []; queued.clear(); },
