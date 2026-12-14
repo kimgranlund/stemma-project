@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Open and export time budget in the browser (GitHub issue #190,
-// docs/design/stemma-project-folder.md). Needs Playwright with Chromium (not a
-// dependency of this repo). Start the server first: npm start
+// docs/design/stemma-project-folder.md). Needs Playwright's Chromium (npx
+// playwright install chromium). Start the server first (npm start), or run
+// npm run smoke:timing, which starts it
 //   node scripts/perf-smoke.cjs [url] [glyphCount] [file.glyphs]
 // With no file it builds a family the size of Work Sans: every outline glyph of
 // test/fixtures/glyphs/GlyphsUnitTestSans3.glyphs (three masters) cloned under
