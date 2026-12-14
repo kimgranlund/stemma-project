@@ -336,7 +336,7 @@ export const COMMAND_TABLE = {
   help: ({ t, rest }) => t.describe(rest || undefined),
   describe: (c) => COMMAND_TABLE.help(c),
   man: (c) => COMMAND_TABLE.help(c),
-  explain: ({ session, rest }) => explainLine(session, rest, (scratch, line) => runCommand(scratch, line, { record: false })),
+  explain: ({ session, rest }) => explainLine(session, rest, (scratch, line) => runCommand(scratch, line, { record: false }), parseApply),
   define: ({ t, rest }) => t.describe(rest),
   apply({ t, rest, plan }) {
     const [treatment, target, params, options] = parseApply(rest);

@@ -77,3 +77,23 @@ test('review fixes: words keep their definitions, after draws the --on glyph, se
   await runCommand(s, "explain --selector 'corner[wobbly]' --on n").catch(() => {});
   assert.ok(JSON.stringify(s.words?.list?.() ?? s.tools.words()).includes('wobbly'), 'an unknown word is queued in the session');
 });
+
+test('second review: what apply, edit and find take, explain takes; mixes it cannot show are refused', async () => {
+  const s = fresh();
+  const words = await runCommand(s, 'explain ink traps --on n');
+  assert.equal(words.explain, 'ink traps', 'a treatment of several words is found as apply finds it');
+  assert.equal(words.diff.glyphs[0].masters[0].treatments.added[0].type, 'inkTrap');
+  const lex = await runCommand(s, "explain --selector 'glyphs(n).masters(all).corners(side=concave)'");
+  assert.equal(lex.count, 4, 'a lexicon selector keeps its own scope');
+  await assert.rejects(runCommand(s, "explain inkTrap --selector 'corner[sharp]' --on n"), /--selector shows matches only/);
+  await assert.rejects(runCommand(s, "explain --selector 'corner[sharp]' -- why"), /--selector shows matches only/);
+  const json = await runCommand(s, 'explain [{"op":"nudgeNodes","args":{"ids":["n2"],"dx":5,"dy":0}}] --on n');
+  assert.equal(json.diff.glyphs[0].masters[0].moved[0].id, 'n2', 'a JSON step body goes to edit as written');
+  await assert.rejects(runCommand(s, 'explain nudgeNodes ids=n2 dx=1 dy=0 --glyph o'), /name the glyph with --on/);
+  const t = createSession({ font: createSampleFont(), glyph: 'o' });
+  t.tools.edit([{ op: 'addIntermediate', args: { glyph: 'o', master: 'Light', location: { wght: 400 } } }], { why: 'Brace o' });
+  t.canvas.setMaster(`${t.font.masters.find((m) => m.name === 'Light').id}~i1`);
+  assert.ok((await runCommand(t, 'explain nudgeNodes ids=n2 dx=1 dy=0 --on n')).diff, 'a glyph with no intermediate layer is shown in its master');
+  const marked = await runCommand(t, "explain --selector 'node'");
+  assert.equal(marked.svg.split('<circle').length - 1, marked.count, 'marks come from the layer in view');
+});

@@ -4348,6 +4348,27 @@
    ]
   },
   {
+   "id": "teaching-explain-treatment-in-words",
+   "category": "teaching",
+   "request": "What would ink traps do to n? Don't change it.",
+   "calls": [
+    "explain ink traps --on n"
+   ],
+   "expect": [
+    {
+     "result": "diff.glyphs.0.masters.0.treatments.added.0.target",
+     "equals": "n19"
+    },
+    {
+     "result": "diff.glyphs.0.masters.0.treatments.added.0.type",
+     "equals": "inkTrap"
+    },
+    {
+     "unchanged": true
+    }
+   ]
+  },
+  {
    "id": "teaching-explain-selector",
    "category": "teaching",
    "request": "Which points of n count as sharp inside corners?",

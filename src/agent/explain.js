@@ -12,7 +12,7 @@
 import { registry } from '../kernel/index.js';
 import { vocab } from '../vocab/index.js';
 import { treatments } from '../treatments/index.js';
-import { parseAddress } from '../core/model.js';
+import { parseAddress, layerInView, masterOfTarget } from '../core/model.js';
 import { createSession } from './session.js';
 import { splitWhy } from './pipeline.js';
 
@@ -53,40 +53,49 @@ function markPoints(svg, layer, ids) {
  * @param {any} session
  * @param {string} rest the words after explain
  * @param {(scratch: any, line: string) => Promise<any>} run runCommand on the scratch session, not recorded
+ * @param {(rest: string) => any[]} treatmentOf apply's own parser (cli.js parseApply): its first value is the treatment as typed
  * @returns {Promise<Record<string, any>>}
  */
-export async function explainLine(session, rest, run) {
+export async function explainLine(session, rest, run, treatmentOf) {
   const on = takeValue(rest, 'on');
   const master = takeValue(on.rest, 'master');
   const selector = takeValue(master.rest, 'selector');
   const { body: words, why, has } = splitWhy(selector.rest.trim());
   if (/(^|\s)--(plan|propose|json)(\s|$)/.test(words)) throw new Error('explain: it always plans on a copy and keeps nothing; leave out --plan, --propose and --json.');
+  if (/(^|\s)--glyph(\s|=|$)/.test(words)) throw new Error('explain: name the glyph with --on, as in explain inkTrap --on o; explain draws that glyph.');
+  if (selector.value && (words || has)) throw new Error('explain: --selector shows matches only; explain an op or a treatment on its own line, without --selector.');
   const glyph = on.value ?? session.state.glyph;
   if (!session.font.glyphs[glyph]) throw new Error(`explain: no glyph ${glyph} in this font. Name one with --on, as in explain insertNode segment=s7 --on n.`);
   // The same font (never changed in place), the session's sets and word queue, and its selection when it is in this glyph.
   const scratch = createSession({ font: session.font, glyph, unknownWords: session.words });
   for (const [k, v] of session.state.sets?.entries?.() ?? []) scratch.state.sets.set(k, v);
   if (master.value) await run(scratch, `master ${master.value}`);
-  else if (session.state.master) scratch.canvas.setMaster(session.state.master);
+  // An intermediate layer in view is kept only for a glyph that has it; otherwise its master.
+  else if (session.state.master) scratch.canvas.setMaster(layerInView(session.font.glyphs[glyph], session.state.master) ? session.state.master : masterOfTarget(session.state.master));
   if (glyph === session.state.glyph && scratch.state.master === session.state.master && session.state.selection?.size) scratch.canvas.setSelection([...session.state.selection]);
   const masterName = (await run(scratch, 'master')).master;
   const before = scratch.tools.render();
   if (selector.value) {
-    // A selector with its own scope (n >> …, n / Bold >> …) runs as written; an element part alone runs on this glyph and master.
-    const sel = selector.value.includes('>>') ? selector.value : `${glyph} / ${masterName} >> ${selector.value}`;
+    // A selector with its own scope (n >> …, n / Bold >> …, glyphs(…).…) runs as written; an element part alone runs on this glyph and master.
+    const scoped = selector.value.includes('>>') || /^glyphs\(/i.test(selector.value.trim());
+    const sel = scoped ? selector.value : `${glyph} / ${masterName} >> ${selector.value}`;
     const found = await run(scratch, `find '${sel.replace(/'/g, '"')}'`);
     const set = scratch.state.sets.get(found.handle);
     const here = set.ids.map(parseAddress).filter((a) => a.glyph === glyph && a.master === masterName).map((a) => a.id ?? a.path);
-    return { explain: 'selector', selector: sel, reading: found.reading, count: found.count, matches: set.ids, on: glyph, master: masterName, svg: markPoints(before, scratch.font.glyphs[glyph].layers[scratch.state.master], here) };
+    return { explain: 'selector', selector: sel, reading: found.reading, count: found.count, matches: set.ids, on: glyph, master: masterName, svg: markPoints(before, layerInView(scratch.font.glyphs[glyph], scratch.state.master), here) };
   }
   if (!words) throw new Error('explain: name an op or a treatment, as in explain insertNode segment=s7 at.arc=0.5 --on n, or a selector with --selector \'corner[sharp]\'.');
-  const first = words.split(/\s+/)[0];
-  const treatment = treatments[vocab.resolve(first) ?? first] ? 'apply' : null;
-  const cmd = treatment ?? (registry.has(first) ? 'edit' : null);
+  // A JSON step body goes to edit as written; a treatment is found as apply finds it (several words, as in ink traps); else an op.
+  const json = /^[[{]/.test(words);
+  const named = json ? null : String(treatmentOf(words)[0]);
+  const first = json ? 'steps' : words.split(/\s+/)[0];
+  const isTreatment = named !== null && Boolean(treatments[vocab.resolve(named) ?? named]);
+  const cmd = json ? 'edit' : isTreatment ? 'apply' : registry.has(first) ? 'edit' : null;
   if (!cmd) throw new Error(`explain: ${first} is neither an op nor a treatment. help lists the ops; man <name> describes one.`);
+  const label = isTreatment ? /** @type {string} */ (named) : first;
   const line = (/** @type {string} */ flags) => `${cmd} ${words} ${flags}${has ? ` -- ${why}` : ''}`;
   const plan = await run(scratch, line('--plan --json'));
-  if (!plan?.planned) return { explain: first, on: glyph, master: masterName, note: plan?.note ?? 'nothing would change', ...(plan?.skipped ? { skipped: plan.skipped } : {}), before };
+  if (!plan?.planned) return { explain: label, on: glyph, master: masterName, note: plan?.note ?? 'nothing would change', ...(plan?.skipped ? { skipped: plan.skipped } : {}), before };
   // The same edit kept in the scratch session only, so the glyph named with --on is drawn as it would be.
   const shown = await run(scratch, line('--propose'));
   if (shown?.proposal) await run(scratch, `accept ${shown.proposal}`);
@@ -94,5 +103,5 @@ export async function explainLine(session, rest, run) {
   const others = (plan.diff?.glyphs ?? []).map((/** @type {any} */ g) => g.glyph).filter((/** @type {string} */ g) => g !== glyph);
   // The plan's first line tells how to run it for real; explain never does, so it leaves that line out.
   const text = String(plan.text).split('\n').slice(1).join('\n');
-  return { explain: first, on: glyph, master: masterName, text, diff: plan.diff, ...(plan.wouldPropose ? { wouldPropose: plan.wouldPropose } : { wouldApply: true }), before, after, ...(others.length ? { alsoChanges: others } : {}) };
+  return { explain: label, on: glyph, master: masterName, text, diff: plan.diff, ...(plan.wouldPropose ? { wouldPropose: plan.wouldPropose } : { wouldApply: true }), before, after, ...(others.length ? { alsoChanges: others } : {}) };
 }
