@@ -128,3 +128,32 @@ test('with taper on, the pieces of one tapered stem cut by a crossbar group as o
   assert.equal(got[0].pieces, 2);
   assert.equal(got[0].direction, 'vertical');
 });
+
+test('the anatomy tool passes taper and flatTol from the CLI and the session (#316 follow-up)', async () => {
+  const { createSession } = await import('../src/agent/session.js');
+  const { runCommand } = await import('../src/agent/cli.js');
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  await runCommand(s, 'edit createGlyph glyph=I width=300 -- New I');
+  await runCommand(s, 'edit [{"op":"addPath","glyph":"I","args":{"points":[[90,0],[190,0],[155,700],[125,700]],"closed":true},"allMasters":true}] -- Tapered stem');
+  assert.deepEqual((await runCommand(s, 'anatomy I')).perMaster.Light.stems, []);
+  const [st] = (await runCommand(s, 'anatomy I --taper 6')).perMaster.Light.stems;
+  assert.equal(st.width, 65);
+  assert.equal(st.taper, 5.7);
+  assert.equal(s.tools.anatomy('I', { taper: 6 }).perMaster.Bold.stems.length, 1);
+  // A stem found without taper reports none.
+  assert.ok(s.tools.anatomy('n').perMaster.Light.stems.every((x) => !('taper' in x)));
+  await runCommand(s, 'edit createGlyph glyph=l width=400 -- New l');
+  await runCommand(s, 'edit [{"op":"addPath","glyph":"l","args":{"points":[[100,0],[200,0],[205,233,"o"],[205,467,"o"],[200,700],[100,700],[95,467,"o"],[95,233,"o"]],"closed":true},"allMasters":true}] -- Traced stem');
+  assert.equal(s.tools.anatomy('l').perMaster.Light.stems.length, 0);
+  assert.equal((await runCommand(s, 'anatomy l --flat-tol 6')).perMaster.Light.stems[0].width, 100);
+  assert.throws(() => s.tools.anatomy('I', { taper: -1 }), /taper is a number from 0 to 45/);
+  // The options change which stems are listed, never which endings are (review of PR 337).
+  const ends = (r) => r.perMaster.Light.endings.map((e) => e.segment);
+  assert.deepEqual(ends(s.tools.anatomy('I', { taper: 6 })), ends(s.tools.anatomy('I')));
+  assert.deepEqual(ends(s.tools.anatomy('I')), ['I/Light/p1/s3', 'I/Light/p1/s5']);
+  assert.throws(() => s.tools.anatomy('I', { tag: true, taper: 6 }), /call anatomy with tag alone/);
+  await assert.rejects(async () => runCommand(s, 'anatomy I --taper'), /--taper takes a number/);
+  await assert.rejects(async () => runCommand(s, 'anatomy --taper I'), /not "I"/);
+  await assert.rejects(async () => runCommand(s, 'anatomy I --flat-tol abc'), /not "abc"/);
+  assert.throws(() => s.tools.anatomy('I', { flatTol: Number.NaN }), /flatTol is a number from 0 to 100 \(font units\), not NaN/);
+});

@@ -1,0 +1,129 @@
+{
+ "run": "2026-12-14T19:06:03.854Z",
+ "model": "claude-opus-5-5",
+ "git": "0777b94",
+ "dirty": false,
+ "config": "9224233d15a7",
+ "system": "7d23bcad169b",
+ "tools": "f5074a1363af",
+ "skills": "957723cfa1bf",
+ "casesFile": "evals/agent.json",
+ "cases": "fd02e6683610",
+ "effort": "medium",
+ "repeats": [
+  {
+   "repeat": 1,
+   "summary": {
+    "cases": 2,
+    "scored": 2,
+    "infraErrors": 0,
+    "passed": 2,
+    "byCategory": {
+     "anatomy": [
+      2,
+      2
+     ]
+    },
+    "askedWhenVague": "0/0",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 11,
+    "toolErrors": 0,
+    "modelCalls": 11,
+    "medianSeconds": 11.106,
+    "medianCost": 0.1514584,
+    "totalCost": 0.3029168,
+    "outputTokens": 1604
+   },
+   "records": [
+    {
+     "id": "anatomy-width-from-tapered-stem",
+     "category": "anatomy",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 6,
+     "toolErrors": 0,
+     "modelCalls": 6,
+     "usage": {
+      "input_tokens": 14,
+      "cache_creation_input_tokens": 23608,
+      "cache_read_input_tokens": 109948,
+      "output_tokens": 824
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "At half its height (y 350), the I's stem is 65 units wide, from x 107.5 to 172.5. It narrows from 100 units at the baseline to 30 at the top. Four times 65 is 260, so I set the advance width to 260 in Light and Bold. It was 300.\n\nThe outline didn't move: it still runs from x 90 to 190, and the left sidebearing is still 90. The right sidebearing went from 110 to 70."
+     ],
+     "ms": 9231,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Set I width to 4× its mid-height stem (65 → 260)"
+     ],
+     "script": [
+      "# request: The I's stem tapers toward the top. Find how wide it is at the middle of its height and set the I's advance width to four times that, in both masters, keeping the outline where it is.",
+      "glyph I",
+      "master Light",
+      "status",
+      "anatomy I --taper 10",
+      "find I / all >> node",
+      "inspect $c1",
+      "edit [{\"op\":\"setWidth\",\"args\":{\"width\":260},\"master\":\"Light\"},{\"op\":\"setWidth\",\"args\":{\"width\":260},\"master\":\"Bold\"}] --glyph I --master Light -- Set I width to 4× its mid-height stem (65 → 260)",
+      "metrics I",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "anatomy-width-from-traced-stem",
+     "category": "anatomy",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 5,
+     "toolErrors": 0,
+     "modelCalls": 5,
+     "usage": {
+      "input_tokens": 12,
+      "cache_creation_input_tokens": 22675,
+      "cache_read_input_tokens": 86641,
+      "output_tokens": 780
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "The l's stem is **100 units** wide in both Light and Bold. I measured it allowing 6 units of bend in the sides, to cover the wobble from the scan. So I set the advance width to **300** in both masters.\n\n- The outline didn't move. The left sidebearing is still 96.25, and the right sidebearing went from 196.25 to 96.25, so the spacing is now even on both sides.\n- The outline's box is 107.5 wide, wider than the 100 stem, because of the bent sides from the scan.\n- The Bold stem measures the same 100 as the Light. If the Bold is meant to be heavier, its l may not have been drawn bolder yet.\n\nYou can take it back in one undo step: \"Set l width to three stem widths\"."
+     ],
+     "ms": 12981,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Set l width to three stem widths"
+     ],
+     "script": [
+      "# request: The l was traced from a scan, so its sides bend a few units. Find its stem width and set the l's advance width to three stem widths in both masters, keeping the outline where it is.",
+      "glyph l",
+      "master Light",
+      "status",
+      "anatomy l --flat-tol 6",
+      "help setWidth",
+      "edit [{\"op\":\"setWidth\",\"args\":{\"width\":300},\"master\":\"Light\",\"glyph\":\"l\"},{\"op\":\"setWidth\",\"args\":{\"width\":300},\"master\":\"Bold\",\"glyph\":\"l\"}] --glyph l --master Light -- Set l width to three stem widths",
+      "metrics l",
+      "# end of request"
+     ],
+     "unknownWords": []
+    }
+   ]
+  }
+ ]
+}

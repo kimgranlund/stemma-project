@@ -111,12 +111,22 @@ export function outlineTools(shared) {
      * Endings are inferred square stroke ends; endingTags are the designer's confirmed ones.
      * tag: true proposes the inferred endings as the glyph's tags (tagEndings), which only the
      * designer can accept; nothing else changes.
+     * taper (degrees, 0 by default) also pairs converging sides as one tapered stem, which then
+     * reports its taper; flatTol (font units, 1 by default) is how far a side may bend and still
+     * count as straight, as a traced outline's sides do (issue #316).
      * @param {string} [glyphName]
-     * @param {{ horizontal?: boolean, tag?: boolean, why?: string }} [opts]
+     * @param {{ horizontal?: boolean, tag?: boolean, why?: string, taper?: number, flatTol?: number }} [opts]
      */
-    anatomy(glyphName = s.glyph, { horizontal = false, tag = false, why } = {}) {
+    anatomy(glyphName = s.glyph, { horizontal = false, tag = false, why, taper, flatTol } = {}) {
       const g = s.font.glyphs[glyphName];
       if (!g) throw noGlyph(s.font, glyphName);
+      const tuning = {};
+      for (const [k, v, max] of /** @type {const} */ ([['taper', taper, 45], ['flatTol', flatTol, 100]])) {
+        if (v === undefined) continue;
+        if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > max) throw new Error(`anatomy: ${k} is a number from 0 to ${max}${k === 'taper' ? ' (degrees)' : ' (font units)'}, not ${typeof v === "number" ? v : JSON.stringify(v)}`);
+        tuning[k] = v;
+      }
+      if (tag && Object.keys(tuning).length) throw new Error('anatomy: tag proposes the inferred endings, and taper and flatTol do not change them; call anatomy with tag alone');
       if (tag) {
         const found = inferredEndings(g);
         const r = shared.tools.edit([{ op: 'tagEndings', args: { glyph: g.name, endings: found.map((e) => ({ segment: e.segment })) } }], {
@@ -132,11 +142,12 @@ export function outlineTools(shared) {
         const mname = masterName(mid);
         const at = (path, id) => `${g.name}/${mname}/${path}${id ? `/${id}` : ''}`;
         const italicAngle = masterById(s.font, mid)?.metrics?.italicAngle ?? 0;
-        const a = anatomyOf(layer, { upm: unitsPerEmOf(s.font), italicAngle, horizontal });
+        const a = anatomyOf(layer, { upm: unitsPerEmOf(s.font), italicAngle, horizontal, ...tuning });
         perMaster[mname] = {
           counters: a.counters.found.map((c) => ({ path: at(c.path), enclosing: at(c.enclosing), area: round(c.area) })),
           stems: a.stems.map((st) => ({
             direction: st.direction, width: round(st.width), overlap: round(st.overlap), pieces: st.pieces,
+            ...(st.taper === undefined ? {} : { taper: st.taper }),
             sides: [st.a, st.b].map((sd) => [at(sd.path, sd.from), at(sd.path, sd.to)]),
           })),
           reports: a.counters.reports.map((r) => ({ path: at(r.path), reason: r.reason })),
