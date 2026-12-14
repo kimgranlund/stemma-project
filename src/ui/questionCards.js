@@ -159,7 +159,7 @@ export function mountQuestionCards({ session, chatRoot, pin, send, tag, onShow =
       ${choices}
       ${Object.keys(q.fields).length ? `<div class="fields">${Object.entries(d.fields).map(([k, v]) => `
         <label class="small">${esc(k)} <input type="text" data-field="${esc(k)}" value="${esc(v)}"></label>`).join('')}</div>` : ''}
-      <textarea class="comment small" data-comment rows="1" aria-label="Comment, or your own answer" placeholder="${plain(q) ? 'Or answer in your own words, then press Enter' : 'Comment, or your own answer (Enter sends)'}">${esc(d.comment)}</textarea>
+      <textarea class="comment small" data-comment rows="1" aria-label="Comment, or your own answer" placeholder="${plain(q) ? 'Or answer in your own words, then press Enter' : q.variants.length ? 'Comment' : 'Comment, or your own answer'}">${esc(d.comment)}</textarea>
       <div class="warn small" data-error></div>
       <div class="actions">
         <button type="button" class="primary" data-act="answer" ${canAnswer(d) ? '' : 'disabled'}>${useLabel(q, d)}</button>
@@ -181,7 +181,7 @@ export function mountQuestionCards({ session, chatRoot, pin, send, tag, onShow =
       <div class="decision-kicker muted small">${esc(q.id)}</div>
       <div class="why small">${esc(q.question)}</div>
       ${strip(q, d)}
-      <textarea class="comment small" data-comment rows="1" aria-label="Comment, or your own answer" placeholder="Comment, or your own answer">${esc(d.comment)}</textarea>
+      <textarea class="comment small" data-comment rows="1" aria-label="Comment" placeholder="Comment">${esc(d.comment)}</textarea>
       <div class="actions">
         <button type="button" class="primary" data-act="answer" ${canAnswer(d) ? '' : 'disabled'}>${useLabel(q, d)}</button>
         <button type="button" class="link-btn" data-act="tag">Tag in chat</button>
@@ -207,7 +207,13 @@ export function mountQuestionCards({ session, chatRoot, pin, send, tag, onShow =
       for (const r of [root, other]) { const b = /** @type {HTMLButtonElement | null} */ (r?.querySelector('[data-act="answer"]') ?? null); if (b) b.disabled = !canAnswer(d); }
     }, { signal });
     // Enter sends, as in the composer; Shift-Enter is a new line.
-    if (c) c.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); answer(id); } }, { signal });
+    // Only where it cannot pick for them: a plain question, or no choice made yet. With variants a
+    // variant is always picked, so Enter there stays a new line and Use B is the click that accepts.
+    if (c) c.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+      if (!plain(session.state.questions.get(id)) && d.choice >= 0) return;
+      e.preventDefault(); answer(id);
+    }, { signal });
     root.querySelector('[data-act="answer"]')?.addEventListener('click', () => answer(id), { signal });
     root.querySelector('[data-act="tag"]')?.addEventListener('click', () => tag(id, d.comment.trim()), { signal });
   }

@@ -386,7 +386,10 @@ function rejectDecision(id) {
   catch (err) { statusMsg = err.message; updateStatus(); tellAgent(asked, 'reject', null, err.message); }
 }
 // Accepting an export writes a file: the click is the person's own, so the download is allowed.
+const exporting = new Set(); // a second click while the file is written neither writes it again nor tells the agent twice
 async function acceptExport(id) {
+  if (exporting.has(id)) return;
+  exporting.add(id);
   const asked = agentProposal(session, id);
   try {
     const r = await session.tools.project({ action: 'accept', id }, { by: 'person' });
@@ -395,6 +398,7 @@ async function acceptExport(id) {
     statusMsg = r.skill ? `${r.action === 'delete' ? 'Deleted' : 'Saved'} skill ${r.skill}${r.note ? `. ${r.note}` : ''}` : `Exported ${r.exported}`;
     tellAgent(asked, 'accept', r);
   } catch (err) { statusMsg = err.message; tellAgent(asked, 'accept', null, err.message); }
+  finally { exporting.delete(id); }
   updateStatus();
 }
 
@@ -599,7 +603,7 @@ questions = mountQuestionCards({
     const input = /** @type {HTMLTextAreaElement} */ ($('chat').querySelector('form.composer textarea'));
     // The words typed in the card come along, ahead of any draft already in the composer.
     const rest = input.value.replace(/^\/\$?q\d+\s*/i, '');
-    input.value = `/${id} ${[words, rest].filter(Boolean).join(' ')}`;
+    input.value = `/${id} ${[rest.startsWith(words) ? '' : words, rest].filter(Boolean).join(' ')}`;
     input.focus();
   },
   onShow(id) { shownVariant = id; requestRender(); },

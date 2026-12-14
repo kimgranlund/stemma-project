@@ -493,7 +493,10 @@ export const COMMAND_TABLE = {
   },
   answer({ t, rest }) {
     // answer [$qN] [CHOICE] [Field=value …] [-- comment]: the person's answer; CHOICE is a number or the start of a label.
-    const [head, comment] = rest.split(/\s--\s/);
+    // The first " -- " (or a leading "-- ") starts the comment; any later one stays in it.
+    const at = rest.search(/(?:^|\s)--(?:\s|$)/);
+    const head = at < 0 ? rest : rest.slice(0, at);
+    const comment = at < 0 ? undefined : rest.slice(at).replace(/^\s*--/, '');
     const toks = tokenize(head ?? '');
     const id = toks[0]?.startsWith('$q') ? toks.shift() : undefined;
     const fields = Object.fromEntries(toks.filter((x) => x.includes('=')).map((x) => [x.slice(0, x.indexOf('=')), x.slice(x.indexOf('=') + 1)]));

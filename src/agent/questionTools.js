@@ -12,8 +12,10 @@ export function questionTools(shared) {
    * went wrong: an address is glyph/master/[path/]point, and the first part is a glyph name.
    */
   function addressError(a, r, g, m, id) {
-    const inView = `${s.glyph}/${masterName(s.master)}/${id ?? 'n4'}`;
-    const how = `An address is glyph/master/point (the path is optional), such as ${inView}, or the point id alone (${id ?? 'n4'}) for ${s.glyph} in view.`;
+    // The example is a real point of the glyph in view, never the id that just failed.
+    const g0 = s.font.glyphs[s.glyph];
+    const real = (g0 && layerInView(g0, s.master)?.paths.flatMap((p) => p.points).find((p) => p.kind === 'node')?.id) ?? 'n4';
+    const how = `An address is glyph/master/point (the path is optional), such as ${s.glyph}/${masterName(s.master)}/${real}, or the point id alone (${real}) for ${s.glyph} in view.`;
     if (!g) return `ask: ${a} names glyph "${r.glyph}", which the font does not have. ${how}`;
     if (!m) return `ask: ${a} names master "${r.master}", which the font does not have. ${how}`;
     const where = `${r.glyph ?? s.glyph} in ${masterName(m)}`;

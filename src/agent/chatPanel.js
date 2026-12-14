@@ -192,7 +192,8 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     waitingLine.textContent = `Sends when the agent finishes: ${waiting.join(' ')}`;
   }
 
-  async function submit(fromCard = null) {
+  /** quiet: a queued message flushed at a turn's end, which must not shrink a card the agent just made. */
+  async function submit(fromCard = null, { quiet = false } = {}) {
     const text = fromCard ?? input.value.trim();
     if ((!text && !images?.draft.size) || chat.busy) return;
     // A message tagged /$q1 (or /q1) is about that question: its thread goes with it as context.
@@ -205,7 +206,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     const sent = command || fromCard ? [] : images?.draft.take() ?? [];
     if (!text && !sent.length) return;
     if (!fromCard) input.value = '';
-    onSubmit(text);
+    if (!quiet) onSubmit(text);
     if (text) line('user', text);
     if (sent.length) imageLine(sent);
     diagnostics?.chat.user(text, sent.map(imageInfo));
@@ -220,6 +221,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
         const at = diagnostics?.chat.tool({ cli, isError: true, result: err.message });
         diagnostics?.record({ source: 'tool', message: err.message, cli, ...at });
       }
+      sendWaiting(true);
       return;
     }
     turnPick = settings.pick();
@@ -241,16 +243,28 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     // layer now traces over stays either way, so the canvas can draw it and a save writes it.
     images?.shelf.settle(sent, { kept, used: backgroundImageHashes(session.font) });
     if (!kept) for (const att of sent) { try { images?.draft.add(att); } catch { /* the draft filled up meanwhile; the person sees the error above */ } }
-    sendWaiting();
+    sendWaiting(kept);
   }
 
-  /** The turn ended: what the cards sent meanwhile goes now, as one message. */
-  function sendWaiting() {
+  /**
+   * The turn ended: what the cards sent meanwhile goes now, one message at a time, so a queued
+   * command or /$q tag keeps its own first line. After a stopped or failed turn nothing starts on
+   * its own: the waiting words move into the composer, after any draft, for the person to send.
+   */
+  function sendWaiting(kept) {
     if (!waiting.length || chat.busy || signal.aborted) return;
-    const text = waiting.splice(0).join('\n');
-    waitingLine?.remove();
-    waitingLine = null;
-    submit(text);
+    if (!kept) {
+      input.value = [input.value.trim(), ...waiting.splice(0)].filter(Boolean).join('\n');
+      waitingLine?.remove();
+      waitingLine = null;
+      return;
+    }
+    const text = waiting.shift();
+    if (waitingLine) {
+      if (waiting.length) waitingLine.textContent = `Sends when the agent finishes: ${waiting.join(' ')}`;
+      else { waitingLine.remove(); waitingLine = null; }
+    }
+    submit(text, { quiet: true });
   }
 
   // The selection as a chip in the composer: it goes with the next message, updates as the
