@@ -665,10 +665,23 @@ export async function runCommand(session, line, { record = true } = {}) {
     // --plan runs the line as a dry run: its diff, nothing kept, and a comment in the script, since replaying it changes nothing.
     if (Object.hasOwn(commandSpec(cmd).flags ?? {}, 'plan')) {
       const taken = takeFlags(rest, ['plan', 'json']);
-      if (taken.found.has('json') && !taken.found.has('plan')) throw new Error(`${cmd}: --json prints a plan as data; give it with --plan, as in ${cmd} … --plan --json`);
+      const refuse = (/** @type {string} */ message) => {
+        if (record) session.recordLine?.(text, { by: 'person', before: session.scriptBegin?.(), error: message });
+        throw new Error(message);
+      };
+      // Words after a lone -- are the why; a --plan there would be read as words and the edit would run for real.
+      const late = rest.split(/\s+--\s+/).slice(1).join(' -- ').match(/(?:^|\s)--(plan|json)(?=\s|$)/);
+      if (late) refuse(`${cmd}: --${late[1]} goes before the -- why, as in ${cmd} … --${late[1]} -- why; after it, it would be part of the why and the edit would run.`);
+      if (taken.found.has('json') && !taken.found.has('plan')) refuse(`${cmd}: --json prints a plan as data; give it with --plan, as in ${cmd} … --plan --json`);
       if (taken.found.has('plan')) {
-        const r = await COMMAND_TABLE[cmd]({ session, t: session.tools, rest: taken.rest, cmd, plan: true });
-        if (record) session.noteLine?.(`# plan: ${text}`);
+        let r;
+        try {
+          r = await COMMAND_TABLE[cmd]({ session, t: session.tools, rest: taken.rest, cmd, plan: true });
+        } catch (err) {
+          refuse(String(/** @type {any} */ (err)?.message ?? err));
+        }
+        // One comment line, so a body written over several lines stays commented.
+        if (record) session.noteLine?.(`# plan: ${text.replace(/\s*\n\s*/g, ' ')}`);
         return taken.found.has('json') || typeof r?.text !== 'string' ? r : r.text;
       }
     }

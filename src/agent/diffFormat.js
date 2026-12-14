@@ -19,7 +19,9 @@
  * @property {Move[]} [moved] points (nodes and handles) that kept their id and moved
  * @property {string[]} [added] point ids added to paths that were already there
  * @property {string[]} [removed] point ids removed from paths that are still there
- * @property {{ added?: string[], removed?: string[] }} [paths] whole paths, by id
+ * @property {{ id: string, before: string, after: string }[]} [retyped] points whose node type or kind changed
+ * @property {string[]} [reordered] paths whose points run in another order (reversed, or a new start node)
+ * @property {{ added?: string[], removed?: string[], changed?: string[] }} [paths] whole paths, by id; changed: differs in a way listed nowhere else (closed, names)
  * @property {{ added?: string[], removed?: string[], moved?: Move[], changed?: string[] }} [components] by id; moved: the offset only changed
  * @property {{ added?: string[], removed?: string[], moved?: Move[] }} [anchors] by name
  * @property {{ added?: TreatmentRef[], removed?: TreatmentRef[], changed?: TreatmentRef[] }} [treatments] by id, with the type and what it sits on
@@ -29,7 +31,8 @@
 /**
  * @typedef {object} GlyphDiff
  * @property {string} glyph
- * @property {'created' | 'deleted' | 'edited'} change
+ * @property {'created' | 'deleted' | 'edited' | 'renamed'} change
+ * @property {string} [from] for a renamed glyph, its name before
  * @property {MasterDiff[]} [masters] the masters whose layer changed; for a created glyph, what each master's layer holds
  * @property {string[]} [fields] glyph fields that changed (unicodes, category, anatomy, intermediates, …)
  */
@@ -61,19 +64,28 @@ const GLYPH_SKIP = new Set(['layers', 'name', 'id']);
  */
 export function layerDiff(a, b) {
   const pa = ids(a.paths), pb = ids(b.paths);
-  const moved = [], added = [], removed = [];
+  const moved = [], added = [], removed = [], retyped = [], reordered = [], pathChanged = [];
+  const typeOf = (/** @type {any} */ q) => q.nodeType ?? q.ufoType ?? q.kind;
   for (const [pid, path] of pb) {
     const was = pa.get(pid);
     if (!was || was === path) continue;
     const old = ids(was.points);
     const now = ids(path.points);
+    const before = moved.length + added.length + removed.length + retyped.length;
     for (const [id, q] of now) {
       const o = old.get(id);
       if (!o) { added.push(id); continue; }
       const dx = r3(q.x - o.x), dy = r3(q.y - o.y);
       if (dx || dy) moved.push({ id, dx, dy });
+      if (typeOf(o) !== typeOf(q)) retyped.push({ id, before: typeOf(o), after: typeOf(q) });
     }
     for (const id of old.keys()) if (!now.has(id)) removed.push(id);
+    // The same points in another order: reversed, or a new start node.
+    const kept = (/** @type {any[]} */ list, /** @type {Map<string, any>} */ other) => list.map((q) => q.id).filter((id) => other.has(id)).join(' ');
+    const order = kept(was.points, now) !== kept(path.points, old);
+    if (order) reordered.push(pid);
+    const listed = order || moved.length + added.length + removed.length + retyped.length > before;
+    if (!listed && !same(was, path)) pathChanged.push(pid);
   }
   const ca = ids(a.components), cb = ids(b.components);
   const cMoved = [], cChanged = [];
@@ -97,8 +109,8 @@ export function layerDiff(a, b) {
   const ref = (/** @type {any} */ t) => ({ id: t.id, type: t.type, target: Object.values(t.target ?? {}).join(' ') });
   const keysOnly = (/** @type {Map<string, any>} */ x, /** @type {Map<string, any>} */ y) => [...x.keys()].filter((k) => !y.has(k));
   return nonEmpty(/** @type {Omit<MasterDiff, 'master'>} */ ({
-    moved, added, removed,
-    paths: nonEmpty({ added: keysOnly(pb, pa), removed: keysOnly(pa, pb) }),
+    moved, added, removed, retyped, reordered,
+    paths: nonEmpty({ added: keysOnly(pb, pa), removed: keysOnly(pa, pb), changed: pathChanged }),
     components: nonEmpty({ added: keysOnly(cb, ca), removed: keysOnly(ca, cb), moved: cMoved, changed: cChanged }),
     anchors: nonEmpty({ added: keysOnly(ab, aa), removed: keysOnly(aa, ab), moved: aMoved }),
     treatments: nonEmpty({
@@ -114,16 +126,21 @@ export function layerDiff(a, b) {
 /**
  * The diff of an edit: glyphs before and after (changes.js diffGlyphs), plus what the proposal carries.
  * @param {{ before: Record<string, any>, after: Record<string, any>, masterName: (id: string) => string,
- *   kerning?: any, fields?: any[], meta?: string[], warnings?: string[], skipped?: any[] }} input
+ *   renamed?: Record<string, string>, kerning?: any, fields?: any[], meta?: string[], warnings?: string[], skipped?: any[] }} input
  * @returns {EditDiff}
  */
-export function editDiff({ before, after, masterName, kerning, fields, meta, warnings, skipped }) {
+export function editDiff({ before, after, masterName, renamed = {}, kerning, fields, meta, warnings, skipped }) {
   /** @type {GlyphDiff[]} */
   const glyphs = [];
   const touched = new Set();
   let moved = 0;
+  // A rename shows as the old name gone and the new one made: read it as one glyph, compared with itself.
+  const renamedTo = new Map(Object.entries(renamed ?? {}));
+  const renamedFrom = new Map([...renamedTo].map(([from, to]) => [to, from]));
   for (const name of Object.keys(after)) {
-    const a = before[name], b = after[name];
+    if (renamedTo.has(name) && !after[name]) continue;
+    const from = renamedFrom.get(name);
+    const a = from ? before[from] : before[name], b = after[name];
     if (!a && !b) continue;
     if (!a) {
       // A created glyph lists what each master's layer holds, as additions to an empty layer of the same width.
@@ -146,7 +163,9 @@ export function editDiff({ before, after, masterName, kerning, fields, meta, war
       masters.push({ master: masterName(mid), ...d });
     }
     const fieldsChanged = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => !GLYPH_SKIP.has(k) && !same(a[k], b[k])).sort();
-    glyphs.push(nonEmpty(/** @type {GlyphDiff} */ ({ glyph: name, change: 'edited', masters, fields: fieldsChanged })));
+    // A glyph the steps touched but left as it was (a move by 0, nothing to remove) is not a change.
+    if (!from && !masters.length && !fieldsChanged.length) continue;
+    glyphs.push(nonEmpty(/** @type {GlyphDiff} */ ({ glyph: name, change: from ? 'renamed' : 'edited', from, masters, fields: fieldsChanged })));
   }
   /** @type {EditDiff} */
   const out = { counts: { glyphs: glyphs.length, masters: touched.size, moved }, glyphs };
@@ -181,12 +200,15 @@ export function diffText(d) {
   for (const g of d.glyphs) {
     if (g.change === 'deleted' || (g.change === 'created' && !g.masters?.length)) { lines.push(`${g.glyph}: ${g.change}`); continue; }
     if (g.change === 'created') lines.push(`${g.glyph}: created`);
+    if (g.change === 'renamed') lines.push(`${g.glyph}: renamed from ${g.from}`);
     if (g.fields?.length) lines.push(`${g.glyph}: changed ${g.fields.join(', ')}`);
     for (const m of g.masters ?? []) {
       const parts = [];
       if (m.moved?.length) parts.push(`moved ${moveText(m.moved)}`);
       if (m.added?.length) parts.push(`added ${m.added.join(' ')}`);
       if (m.removed?.length) parts.push(`removed ${m.removed.join(' ')}`);
+      if (m.retyped?.length) parts.push(m.retyped.map((x) => `${x.id} ${x.before} → ${x.after}`).join(', '));
+      if (m.reordered?.length) parts.push(`reordered ${m.reordered.join(' ')}`);
       for (const [k, w] of /** @type {const} */ ([['paths', 'path'], ['components', 'component'], ['anchors', 'anchor'], ['treatments', 'treatment']])) {
         const x = /** @type {any} */ (m)[k];
         if (!x) continue;
@@ -201,7 +223,12 @@ export function diffText(d) {
       lines.push(`${g.glyph} ${m.master}: ${parts.join('; ') || 'changed'}`);
     }
   }
-  if (d.kerning?.pairs) lines.push(`kerning: ${plural(d.kerning.pairs, 'pair')} change`);
+  if (d.kerning?.pairs) {
+    lines.push(`kerning: ${plural(d.kerning.pairs, 'pair')} change`);
+    for (const [master, list] of Object.entries(d.kerning.masters ?? {})) {
+      for (const k of /** @type {any[]} */ (list)) lines.push(`kerning ${master}: ${k.pair.join(' ')} ${num(k.before)} → ${num(k.after)}`);
+    }
+  }
   if (d.meta?.length) lines.push(`font: changed ${d.meta.join(', ')}`);
   for (const f of d.fields ?? []) lines.push(`field: ${typeof f === 'string' ? f : f.label ?? f.path ?? JSON.stringify(f)}`);
   for (const w of d.warnings ?? []) lines.push(`warning: ${w}`);

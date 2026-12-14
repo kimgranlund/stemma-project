@@ -113,3 +113,33 @@ test('takeFlags takes bare flags only, never a quoted word or one after the why'
   assert.deepEqual(takeFlags('[{"op":"x","args":{"why":"--plan"}}] --json --plan -- --plan', ['plan', 'json']), { rest: '[{"op":"x","args":{"why":"--plan"}}] -- --plan', found: new Set(['plan', 'json']) });
   assert.deepEqual(takeFlags('moveNodes "--plan"', ['plan']).found, new Set());
 });
+
+test('--plan after the -- why is refused, never read as the why while the edit runs', async () => {
+  const s = fresh();
+  const before = JSON.stringify(s.font);
+  const [a] = nodes(s);
+  await assert.rejects(runCommand(s, `edit moveNodes ids=${a.id} dx=10 dy=0 -- Nudge --plan`), /--plan goes before the -- why/);
+  assert.equal(JSON.stringify(s.font), before);
+  assert.equal(s.state.undoStack.length, 0);
+  assert.match(s.scriptText(), /^# failed \(person\): edit moveNodes/, 'recorded as a failed line, as other refused lines are');
+});
+
+test('the diff reports edits that move no coordinates: order, node types, renames, kerning values', async () => {
+  const s = fresh();
+  assert.match(await runCommand(s, 'edit reversePath path=p1 --plan'), /n Light: reordered p1/);
+  assert.match(await runCommand(s, `edit setStartNode id=${nodes(s)[2].id} --plan`), /n Light: reordered p1/);
+  assert.match(await runCommand(s, `edit setNodeType ids=${nodes(s)[2].id} type=smooth --plan`), new RegExp(`${nodes(s)[2].id} corner → (smooth|tangent)`));
+  const ren = await runCommand(s, 'edit renameGlyph glyph=o to=oo --plan --json');
+  assert.deepEqual(ren.diff.glyphs, [{ glyph: 'oo', change: 'renamed', from: 'o' }]);
+  assert.match(await runCommand(s, 'edit setKerningPair first=n second=o value=-20 --plan'), /kerning Light: n o 0 → -20/);
+  assert.match(await runCommand(s, `edit moveNodes ids=${nodes(s)[0].id} dx=0 dy=0 --plan`), /^.*\n0 glyphs, 0 masters/, 'a glyph touched but left as it was is not a change');
+});
+
+test('apply --plan with nothing to place answers as a plan, with every skipped target, and logs nothing', async () => {
+  const s = fresh();
+  const r = await runCommand(s, "apply inkTrap 'n / all >> corner[convex]' --depth 30 --plan --json");
+  assert.equal(r.planned, true);
+  assert.equal(r.wouldApply, false);
+  assert.ok(r.diff.skipped.length > 0);
+  assert.equal(s.state.log.length, 0);
+});

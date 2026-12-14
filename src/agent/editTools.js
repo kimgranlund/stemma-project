@@ -289,7 +289,7 @@ export function editTools(shared) {
           : local ? (local.op === 'renamePoints' ? 'renamePoints changes which point each id names in one master; check the pairs before accepting' : local.op === 'setLayerFrom' ? `setLayerFrom replaces ${local.args?.to ?? 'one master'}'s drawing with ${local.args?.from ?? 'another master'}'s; check the sidebearings and compatibility before accepting` : `${local.op} changes the structure of one master only; check compatibility before accepting`)
             : proposeReason ?? (propose ? 'asked to propose' : glyphCount > limit ? `touches ${glyphCount} glyphs, more than ${limit}` : pairCount > limit ? `changes ${pairCount} kerning pairs, more than ${limit}` : null);
       if (plan) {
-        const diff = editDiff({ before, after, masterName, kerning: proposal.kerning, fields: extra.fields, meta: extra.changes, warnings: warningText, skipped });
+        const diff = editDiff({ before, after, masterName, renamed: r.renamed, kerning: proposal.kerning, fields: extra.fields, meta: extra.changes, warnings: warningText, skipped });
         const direct = !propose && glyphCount <= limit && pairCount <= limit;
         const head = `Plan (nothing changed): ${proposal.why}. ${direct ? 'Run without --plan, it applies as one undo step.' : `Run without --plan, it becomes a proposal: ${reason}.`}`;
         return { planned: true, why: proposal.why, ...(direct ? { wouldApply: true } : { wouldPropose: reason }), diff, text: `${head}\n${diffText(diff)}`, ...extra, masters, steps: steps.length, warnings: warningText };
@@ -408,6 +408,12 @@ export function editTools(shared) {
         ...(collected.ranIn ? { ranIn: collected.ranIn } : {}),
         dryRunIn: dryRanIn,
       };
+      if (!steps.length && plan) {
+        // A plan with nothing to place still answers in the plan's shape, with every skipped target and its reason.
+        const diff = editDiff({ before: {}, after: {}, masterName, skipped });
+        const head = `Plan (nothing changed): ${skipped.length ? 'every target was skipped' : 'no targets matched'}, so nothing would be placed.`;
+        return { ...summary, planned: true, wouldApply: false, diff, text: `${head}\n${diffText(diff)}` };
+      }
       if (!steps.length) {
         s.log.push({ tool: 'apply', treatment: type, placed: 0, skipped: skipped.length });
         return { ...summary, applied: false, note: skipped.length ? 'every target was skipped; see skipped for the reasons' : 'no targets matched' };
