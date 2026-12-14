@@ -192,7 +192,13 @@ export function measureGlyph(mask, width, g) {
     const own = (parts.find((q) => q.box.x0 === 0 && q.box.y0 === 0 && q.box.x1 === crop.width && q.box.y1 === crop.height) ?? parts[0])?.label;
     for (let i = 0; i < crop.mask.length; i++) crop.mask[i] = labels[i] === own ? crop.mask[i] : 0;
   }
-  const fill = lineFillOf(crop.mask, crop.width, crop.height);
+  const read = lineFillOf(crop.mask, crop.width, crop.height);
+  // A fused glyph holds whole words, and a word drawn in monoline or brush strokes packs its
+  // strokes as closely as a fill packs its lines. A fill's lines are fine against the shape
+  // they fill (under 2% of its height on the hatched lettering and the op-art figures read so
+  // far); a lettering stroke is 3% of a word's height or more. So a fused glyph is a line-fill
+  // only when its lines are under 2.5% of its height.
+  const fill = g.fused && read.lineFill && read.weight >= 0.025 * crop.height ? { ...read, lineFill: false, envelope: null } : read;
   const solid = fill.lineFill && fill.envelope ? { ...crop, mask: fill.envelope } : crop;
   const whole = { x0: 0, y0: 0, x1: solid.width, y1: solid.height };
   // Floor 1: a specimen's hairlines can be a pixel wide, and contrast is read from them.

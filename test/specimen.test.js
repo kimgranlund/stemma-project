@@ -307,3 +307,88 @@ test('a wedge-cut stroke end is not a ball, a round one is (PR 317 review)', asy
   assert.equal(balls.length, 1);
   assert.ok(Math.abs(balls[0].r - 12) <= 1.5, `r ${balls[0].r}`);
 });
+
+// Lettering compositions (five hand-lettered pieces Kim shared, kept local: someone else's
+// artwork): words drawn as interlocking shapes that do not sit on lines.
+/**
+ * Seven words drawn as diagonal bands of parallel strokes joined at one end, side by side: they
+ * never touch, and each one's box holds most of the others, as interlocking lettering does.
+ * @param {number} n strokes per band @param {number} weight @param {number} pitch
+ */
+function bands(n, weight, pitch) {
+  const W = 400, H = 400, R = Math.SQRT1_2, half = ((n - 1) * pitch) / 2 + weight / 2, step = 2 * half + 16;
+  const unit = (/** @type {number} */ k) => (/** @type {number} */ x, /** @type {number} */ y) => {
+    const px = x - W / 2, py = y - H / 2, t = (px + py) * R, s = (px - py) * R - (k - 3) * step;
+    if (Math.abs(s) >= half || t < -100 || t >= 100) return false;
+    if (t < -94) return true;
+    for (let i = 0; i < n; i++) if (Math.abs(s - (i * pitch - ((n - 1) * pitch) / 2)) < weight / 2) return true;
+    return false;
+  };
+  return { mask: maskOf(W, H, Array.from({ length: 7 }, (_, k) => unit(k))), W, H };
+}
+
+test('a lettering composition reads as its shapes, each one fused, and as a setting tagged lettering', async () => {
+  const { panelKind } = await import('../src/reference/kinds.js');
+  const { partsOf } = await import('../src/reference/bitmap.js');
+  const { mask, W, H } = bands(3, 6, 14);
+  assert.equal(partsOf(mask, W, H).parts.length, 7, 'seven shapes that do not touch');
+  const gs = glyphsOf(mask, W, H);
+  assert.equal(gs.length, 7, 'not one glyph: each shape is its own');
+  assert.ok(gs.every((g) => g.fused), 'each may hold several letters');
+  const k = panelKind({ width: W, height: H, glyphs: gs, measures: gs.map((g) => measureGlyph(mask, W, g)), mask });
+  assert.equal(k.kind, 'settingPanel');
+  assert.ok(k.tags.includes('lettering'));
+  assert.equal(k.specimen.length, 7);
+});
+
+test('a fused shape is a line-fill only when its lines are fine against it: monoline lettering is not', async () => {
+  const { lineFillOf } = await import('../src/reference/linefill.js');
+  // Vertical strokes, joined by a bar across the top, as one connected shape.
+  const comb = (/** @type {number} */ n, /** @type {number} */ weight, /** @type {number} */ pitch, /** @type {number} */ tall) => {
+    const shapes = [box(10, 10, 10 + (n - 1) * pitch + weight, 10 + weight)];
+    for (let i = 0; i < n; i++) shapes.push(box(10 + i * pitch, 10, 10 + i * pitch + weight, 10 + tall));
+    const w = 20 + (n - 1) * pitch + weight, h = tall + 20;
+    return { mask: maskOf(w, h, shapes), w, h, g: { id: 'g1', line: 1, box: { x0: 10, y0: 10, x1: w - 10, y1: h - 10 }, parts: [], pixels: 0, fused: true } };
+  };
+  // Six 6 px strokes 7 px apart, 160 px tall: 3% of the shape's height, a word drawn in monoline.
+  const mono = comb(6, 6, 13, 160);
+  assert.equal(lineFillOf(mono.mask, mono.w, mono.h).lineFill, true, 'the fill rule alone calls it a line-fill');
+  assert.equal(measureGlyph(mono.mask, mono.w, mono.g).lineFill, null, 'a fused shape: lettering strokes');
+  assert.ok(measureGlyph(mono.mask, mono.w, { ...mono.g, fused: false }).lineFill, 'one glyph: still a fill');
+  // Twelve 3 px lines 3 px apart, 260 px tall: 1% of its height, a hatched fill.
+  const fine = comb(12, 3, 6, 260);
+  assert.ok(measureGlyph(fine.mask, fine.w, fine.g).lineFill);
+});
+
+test('in a lettering composition, words of different colours that touch stay apart; a two-tone letter stays whole', async () => {
+  const { panelInk } = await import('../src/reference/specimen.js');
+  /** An RGBA image, white, with each shape painted its colour. */
+  const paint = (/** @type {number} */ W, /** @type {number} */ H, /** @type {[(x: number, y: number) => boolean, number[]][]} */ shapes) => {
+    const rgba = new Uint8ClampedArray(W * H * 4).fill(255);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) for (const [s, c] of shapes) if (s(x + 0.5, y + 0.5)) { rgba.set([...c, 255], (y * W + x) * 4); break; }
+    return { width: W, height: H, rgba };
+  };
+  const RED = [220, 40, 40], BLUE = [40, 80, 220];
+  // Nine diagonal words, red and blue in turn; two pairs touch where a red word's stroke runs on.
+  const W = 480, H = 480, R = Math.SQRT1_2;
+  const word = (/** @type {number} */ k) => (/** @type {number} */ x, /** @type {number} */ y) => {
+    const px = x - W / 2, py = y - H / 2, t = (px + py) * R, s = (px - py) * R - (k - 4) * 50;
+    if (t < -90 || t >= 90) return false;
+    if ((k === 2 || k === 6) && Math.abs(t) < 5 && s >= 0 && s < 34) return true; // the stroke that runs on into the next word
+    if (Math.abs(s) >= 17) return false;
+    return t < -84 || Math.abs(s) < 3 || Math.abs(s - 14) < 3 || Math.abs(s + 14) < 3;
+  };
+  const img = paint(W, H, Array.from({ length: 9 }, (_, k) => [word(k), k % 2 ? BLUE : RED]));
+  const ink = panelInk(img, { x0: 0, y0: 0, x1: W, y1: H }, [255, 255, 255]);
+  assert.ok(ink.classes, 'two inks');
+  assert.equal(glyphsOf(ink.mask, W, H).length, 7, 'by ink alone, the touching pairs are one shape each');
+  const gs = glyphsOf(ink.mask, W, H, { classes: ink.classes });
+  assert.equal(gs.filter((g) => g.fused).length, 9, 'by colour, every word is its own');
+  // Six letters in a row, each red on its left and blue on its right: letters on a line, so
+  // colour is not used, and no letter is cut in two.
+  const letters = [];
+  for (let i = 0; i < 6; i++) letters.push(/** @type {[(x: number, y: number) => boolean, number[]]} */ ([box(20 + i * 50, 20, 40 + i * 50, 80), RED]), /** @type {[(x: number, y: number) => boolean, number[]]} */ ([box(40 + i * 50, 20, 60 + i * 50, 80), BLUE]));
+  const two = paint(330, 100, letters);
+  const ink2 = panelInk(two, { x0: 0, y0: 0, x1: 330, y1: 100 }, [255, 255, 255]);
+  assert.equal(glyphsOf(ink2.mask, 330, 100, { classes: ink2.classes }).length, 6);
+});

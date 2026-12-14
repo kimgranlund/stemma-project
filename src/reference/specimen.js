@@ -250,11 +250,32 @@ export function panelInk(img, box, background) {
     }
   }
   const hueBins = [...hues.entries()].filter(([, n]) => chromatic && n >= 0.1 * chromatic).map(([k]) => k * 30 + 15);
+  // Inks of several colours (a lettering piece with a colour per word, ribbons that cross): each
+  // ink pixel's colour class, 1 for grey and 2 on for the nearest of the panel's hues, so parts
+  // of different colours stay apart where they touch. Only when the panel has two inks or more.
+  let classes = null;
+  const greyShare = ink ? 1 - chromatic / ink : 0;
+  if (hueBins.length + (greyShare >= 0.1 ? 1 : 0) >= 2 && chromatic >= 0.1 * ink) {
+    classes = new Uint8Array(W * H);
+    for (let p = 0; p < mask.length; p++) {
+      if (!mask[p]) continue;
+      const x = p % W, y = (p - x) / W;
+      const i = ((y + box.y0) * width + x + box.x0) * 4;
+      const r = rgba[i], g = rgba[i + 1], b = rgba[i + 2];
+      const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+      if (mx - mn <= 48) { classes[p] = 1; continue; }
+      let h = mx === r ? ((g - b) / (mx - mn)) % 6 : mx === g ? (b - r) / (mx - mn) + 2 : (r - g) / (mx - mn) + 4;
+      h = (h * 60 + 360) % 360;
+      let best = 0, far = Infinity;
+      hueBins.forEach((c, k) => { const d = Math.min(Math.abs(h - c), 360 - Math.abs(h - c)); if (d < far) { far = d; best = k; } });
+      classes[p] = 2 + best;
+    }
+  }
   // Rules between cells are often hairlines in a light grey that Otsu's threshold, set between
   // the card and the glyphs' black, reads as paper: a faint mask at a quarter of it keeps them.
   const faint = new Uint8Array(W * H);
   for (let p = 0; p < faint.length; p++) faint[p] = dark[p] >= Math.max(16, t / 4) ? 1 : 0;
-  return { width: W, height: H, mask, faint, threshold: t, inkShare: ink / (W * H || 1), colour: { chromaticShare: ink ? chromatic / ink : 0, hues: hueBins } };
+  return { width: W, height: H, mask, faint, classes, threshold: t, inkShare: ink / (W * H || 1), colour: { chromaticShare: ink ? chromatic / ink : 0, hues: hueBins } };
 }
 
 
@@ -335,19 +356,96 @@ function isSpanning(p, all, median, labels, width) {
 }
 
 /**
+ * A lettering composition (a hand-lettered quote, a poster): words drawn as connected shapes
+ * that interlock, overlap in height and do not sit on lines. Gathered by lines, nearly every
+ * shape is merged with another, and the page comes back as one glyph. When 60% or more of the
+ * substantial parts (5% of the largest's pixels or more, 6 of them at least) were merged with
+ * another, each substantial part stands as a glyph of its own, marked fused (a shape that may
+ * hold several letters, labelled with all of them), and measured on its own ink. A smaller part
+ * joins the substantial part whose ink comes within 4 pixels of it (a flourish's broken end, a
+ * speck on a brush stroke's edge); one that touches none stands alone when it has 1% of the
+ * largest's pixels or more (a quote mark, a dot, a piece of a letter cut by a shadow), and a
+ * speck smaller than that joins the substantial part whose box holds its centre (the smallest
+ * such box), or stands alone outside every box (a caption's letter). Rows group shapes whose heights overlap by half. Returns null when the
+ * lines read the page well, which is the case for specimen sheets.
+ * @param {Part[]} kept @param {SpecimenGlyph[]} glyphs as gathered by lines
+ * @param {Int32Array | Uint32Array | number[]} labels @param {number} width @param {number} height
+ * @returns {SpecimenGlyph[] | null}
+ */
+function composition(kept, glyphs, labels, width, height) {
+  const most = Math.max(0, ...kept.map((p) => p.pixels));
+  const big = kept.filter((p) => p.pixels >= 0.05 * most);
+  if (big.length < 6) return null;
+  const set = new Set(big);
+  const holding = glyphs.filter((g) => g.parts.some((p) => set.has(p))).length;
+  if (1 - holding / big.length < 0.6) return null;
+  /** @type {{ box: PixelBox, parts: Part[], fused: boolean }[]} */
+  const units = big.map((p) => ({ box: { ...p.box }, parts: [p], fused: true }));
+  const inside = (/** @type {PixelBox} */ b, /** @type {number} */ x, /** @type {number} */ y) => x >= b.x0 && x < b.x1 && y >= b.y0 && y < b.y1;
+  const unitOf = new Map(big.map((p, i) => [p.label, units[i]]));
+  /** The substantial part whose ink comes within 4 pixels of p's box most often, if any. */
+  const touching = (/** @type {Part} */ p) => {
+    /** @type {Map<any, number>} */
+    const hits = new Map();
+    const { x0, y0, x1, y1 } = p.box;
+    for (let y = Math.max(0, y0 - 4); y < Math.min(height, y1 + 4); y++) {
+      for (let x = Math.max(0, x0 - 4); x < Math.min(width, x1 + 4); x++) {
+        const u = unitOf.get(labels[y * width + x]);
+        if (u) hits.set(u, (hits.get(u) ?? 0) + 1);
+      }
+    }
+    return [...hits].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+  };
+  for (const p of kept) {
+    if (set.has(p)) continue;
+    const cx = (p.box.x0 + p.box.x1) / 2, cy = (p.box.y0 + p.box.y1) / 2;
+    const holder = touching(p) ?? (p.pixels >= 0.01 * most ? null : units.filter((u) => u.fused && inside(u.parts[0].box, cx, cy)).sort((a, b) => area(a.parts[0].box) - area(b.parts[0].box))[0]);
+    if (holder) { holder.parts.push(p); holder.box = union(holder.box, p.box); } else units.push({ box: { ...p.box }, parts: [p], fused: false });
+  }
+  /** @type {{ y0: number, y1: number }[]} */
+  const rows = [];
+  const rowOf = (/** @type {PixelBox} */ b) => {
+    const h = b.y1 - b.y0;
+    let r = rows.findIndex((r) => overlap(b.y0, b.y1, r.y0, r.y1) >= 0.5 * Math.min(h, r.y1 - r.y0));
+    if (r < 0) { rows.push({ y0: b.y0, y1: b.y1 }); r = rows.length - 1; }
+    return r;
+  };
+  const ordered = [...units].sort((a, b) => a.box.y0 - b.box.y0 || a.box.x0 - b.box.x0);
+  const rowIdx = ordered.map((u) => rowOf(u.box));
+  const byTop = rows.map((r, i) => [r.y0, i]).sort((a, b) => a[0] - b[0]).map(([, i]) => i);
+  return ordered.map((u, k) => ({ id: '', line: byTop.indexOf(rowIdx[k]) + 1, box: u.box, parts: [...u.parts].sort((a, b) => b.pixels - a.pixels), pixels: u.parts.reduce((s, p) => s + p.pixels, 0), ...(u.fused ? { fused: true } : {}) }));
+}
+
+/**
  * Isolate the glyphs in a mask: connected parts, less specks, gathered into lines by how their
  * heights overlap, then into glyphs: within a line, parts whose spans overlap by half the
  * narrower one's width are one glyph (a dot over its stem, an accent over its letter, the
  * pieces of a stencil or a broken ball terminal). Glyphs run left to right in lines top to bottom;
  * rules follow them, marked rule, in line 0.
  * @param {Uint8Array} mask @param {number} width @param {number} height
- * @param {{ minPart?: number, prefix?: string, faint?: Uint8Array | null }} [o] minPart: the smallest part kept, as a share of
- *   the largest's pixels; faint: a lighter mask (panelInk's) in which to look for hairline rules
+ * @param {{ minPart?: number, prefix?: string, faint?: Uint8Array | null, classes?: Uint8Array | null }} [o] minPart: the smallest part kept, as a share of
+ *   the largest's pixels; faint: a lighter mask (panelInk's) in which to look for hairline rules;
+ *   classes: panelInk's colour classes, so inks of different colours are separate parts
  * @returns {SpecimenGlyph[]}
  */
-export function glyphsOf(mask, width, height, { minPart = 0.002, prefix = 'g', faint = null } = {}) {
-  const { parts, labels } = partsOf(mask, width, height);
-  if (!parts.length) return [];
+export function glyphsOf(mask, width, height, { minPart = 0.002, prefix = 'g', faint = null, classes = null } = {}) {
+  const plain = gather(mask, width, height, { minPart, prefix, faint }, mask);
+  // Colour keeps touching inks apart only in a lettering composition (a colour per word,
+  // ribbons that cross); elsewhere a letter's own shading or a gradient would cut it in slivers.
+  if (!classes || !plain.lettering) return plain.glyphs;
+  const coloured = gather(mask, width, height, { minPart, prefix, faint }, classes);
+  return coloured.lettering ? coloured.glyphs : plain.glyphs;
+}
+
+/**
+ * glyphsOf over the parts of one partition of the ink: the mask itself, or its colour classes.
+ * @param {Uint8Array} mask @param {number} width @param {number} height
+ * @param {{ minPart: number, prefix: string, faint: Uint8Array | null }} o @param {Uint8Array} partition
+ * @returns {{ glyphs: SpecimenGlyph[], lettering: boolean }}
+ */
+function gather(mask, width, height, { minPart, prefix, faint }, partition) {
+  const { parts, labels } = partsOf(partition, width, height);
+  if (!parts.length) return { glyphs: [], lettering: false };
   const floor = Math.max(4, parts[0].pixels * minPart);
   const all = hatchedTogether(mask, width, height, labels, parts).filter((p) => p.pixels >= floor);
   // Rules (thin straight lines that divide a panel) are no glyph's part and set no line: at
@@ -436,8 +534,10 @@ export function glyphsOf(mask, width, height, { minPart = 0.002, prefix = 'g', f
       }
     }
   }
+  const read = composition(kept, glyphs, labels, width, height);
+  if (read) glyphs.splice(0, glyphs.length, ...read);
   glyphs.sort((a, b) => a.line - b.line || a.box.x0 - b.box.x0);
   glyphs.forEach((g, i) => { g.id = `${prefix}${i + 1}`; });
   for (const r of rules.sort((a, b) => a.box.y0 - b.box.y0 || a.box.x0 - b.box.x0)) glyphs.push({ id: `${prefix}${glyphs.length + 1}`, line: 0, box: r.box, parts: [r], pixels: r.pixels, rule: true });
-  return glyphs;
+  return { glyphs, lettering: !!read };
 }
