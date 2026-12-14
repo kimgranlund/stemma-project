@@ -7,7 +7,7 @@
 // ingestion.md): code measures, the model names (characters, genre, terminals), and the record says
 // which is which. Records are the project's (s.references), saved as references/<id>.json.
 
-import { decodeImage, readReference, calibrate, traceReference, compareReference, briefReference, scoreReference, DIFF_LEGEND, ingestSpecimen, checkRecord, RUBRIC, PANEL_KINDS, encodePalettePNG, encodeRGBPNG } from '../reference/index.js';
+import { decodeImage, readReference, calibrate, traceReference, compareReference, briefReference, scoreReference, DIFF_LEGEND, ingestSpecimen, checkRecord, RUBRIC, PANEL_KINDS, encodePalettePNG, encodeRGBPNG, referenceLetter, outlineLetter, letterFacets, scoreLetter } from '../reference/index.js';
 import { vocab } from '../vocab/index.js';
 import { masterById, masterOfTarget, resolveTarget } from '../core/model.js';
 import { imageHash } from '../core/backgroundImage.js';
@@ -70,6 +70,7 @@ export function referenceTools(shared) {
     const { action } = input;
     if (action === 'specimen') return specimen(input);
     if (action === 'label') return label(input);
+    if (action === 'letter') return letter(input);
     const { glyph, g, master, layer } = target(input);
     const hash = imageOf(input, layer);
     const r = await referenceFor(hash, { invert: input.invert ?? null, threshold: input.threshold ?? null });
@@ -135,7 +136,38 @@ export function referenceTools(shared) {
       return { ...where, action, ...m, verdict: m.off.length ? `${m.matched} of ${m.scored} facets match; off: ${m.off.join(', ')}` : `all ${m.scored} measured facets match` };
     }
 
-    throw new Error(`reference: action is calibrate, trace, compare, brief, score, specimen or label, not ${action}`);
+    throw new Error(`reference: action is calibrate, trace, compare, brief, score, letter, specimen or label, not ${action}`);
+  }
+
+  /**
+   * Measure one letter as a designer reads it, in pens (the letter's own stroke): stems, counters,
+   * bars and their spurs, round or not. With region, the letter is the reference's ink there (pixels,
+   * y down, as the image is seen); with glyph and no region, it is the glyph's outline; with both a
+   * glyph and against: { image, region }, the glyph is scored against the reference's letter,
+   * facet by facet. pen (pixels) reads the reference in the piece's pooled pen rather than the
+   * letter's own. CLI and API only until a keyed run adds it to the model's tool (rule X10).
+   * @param {{ image?: string, region?: number[], glyph?: string, master?: string, against?: { image?: string, region: number[], pen?: number }, pen?: number, invert?: boolean, threshold?: number }} input
+   */
+  async function letter(input) {
+    const piece = async (/** @type {string | undefined} */ image, /** @type {number[]} */ region) => {
+      const hash = image != null ? imageHash(image) : null;
+      if (!hash) throw new Error('reference letter: name the image as the chat does (image: "sha256:…") with the letter\'s region [x0, y0, x1, y1] in pixels');
+      const r = await referenceFor(hash, { invert: input.invert ?? null, threshold: input.threshold ?? null });
+      return referenceLetter(r, region, null, input.pen ?? input.against?.pen ?? null);
+    };
+    if (input.region && !input.against) {
+      const m = await piece(input.image, input.region);
+      return { action: 'letter', of: 'the reference', ...m, facets: letterFacets(m) };
+    }
+    const { glyph, master, layer } = target(input);
+    if (!layer) throw new Error(`reference letter: no glyph ${glyph}; draw it first, or give a region to measure the reference`);
+    const ink = inkOf(layer, master.id).layer;
+    const m = outlineLetter(ink.paths, master.metrics?.capHeight ?? 700);
+    const drawn = { action: 'letter', of: glyph, master: master.name, ...m, facets: letterFacets(m) };
+    if (!input.against) return drawn;
+    const ref = await piece(input.against.image, input.against.region);
+    const score = scoreLetter(drawn.facets, letterFacets(ref));
+    return { action: 'letter', glyph, master: master.name, ...score, verdict: score.scored ? `${score.matched} of ${score.scored} facets within tolerance; error ${score.error} (under 1 is within)` : 'no facet to compare: the drawing and the reference read as different structures', ...(score.missing.length || score.extra.length ? { structure: { onlyInReference: score.missing, onlyInDrawing: score.extra } } : {}) };
   }
 
   /** The project's reference records, by id. */

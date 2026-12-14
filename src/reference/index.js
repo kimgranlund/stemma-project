@@ -24,6 +24,7 @@ import { measureGlyph, outliersOf } from './traits.js';
 import { panelKind } from './kinds.js';
 import { scoreSet, fullHeight, hairlinesOf } from './rubric.js';
 import { traitsOf, checkRecord, RECORD_SCHEMA } from './record.js';
+import { measureLetter, letterFacets, scoreLetter } from './letter.js';
 import { polygonArea, bboxOf } from '../core/geometry.js';
 /** @import { RGBAImage } from './png.js' */
 /** @import { PixelBox } from './bitmap.js' */
@@ -31,7 +32,7 @@ import { polygonArea, bboxOf } from '../core/geometry.js';
 /** @import { Vec } from '../core/types.js' */
 /** @typedef {{ width: number, height: number, ink: Uint8Array, threshold: number, inverted: boolean, mask: Uint8Array }} Reference */
 
-export { PASS_IOU, DIFF_LEGEND, transformOf };
+export { PASS_IOU, DIFF_LEGEND, transformOf, letterFacets, scoreLetter };
 export { MATRIX_FACETS } from './matrix.js';
 export { encodePalettePNG, encodeRGBPNG } from './png.js';
 export { RUBRIC, GRADE_ANCHORS } from './rubric.js';
@@ -371,4 +372,31 @@ export function ingestSpecimen(img, { id, source, family = null, hash = null }) 
   const bad = checkRecord(rec);
   if (bad.length) throw new Error(`the record is not sound: ${bad.join('; ')}`);
   return rec;
+}
+
+/**
+ * One letter of the reference, measured as a designer reads it (letter.js): pen, stems, counters,
+ * bars with their spurs, round or not. region is a pixel box [x0, y0, x1, y1] (y down) as the image
+ * is seen, or font units when place is given.
+ * pen is the piece's pen in pixels, pooled over its letters, so each letter is read in the same unit.
+ * @param {Reference} r @param {number[]} region @param {Placement | null} [place] @param {number | null} [pen]
+ */
+export function referenceLetter(r, region, place = null, pen = null) {
+  const box = regionBox(r, region, place);
+  return measureLetter(r.mask, r.width, r.height, box, place ? transformOf(place, r).scale : null, pen);
+}
+
+/**
+ * A drawn letter measured the same way: its outline filled on a grid of about 400 pixels to the
+ * height, so its facets compare with a reference letter's.
+ * @param {Parameters<typeof polygonsOf>[0]} paths @param {number} height the letter's height in units, the grid's scale
+ */
+export function outlineLetter(paths, height) {
+  const polys = polygonsOf(paths, 32);
+  const all = polys.flat();
+  if (!all.length) throw new Error('the outline is empty; draw the letter first');
+  const k = 400 / height, x0 = Math.min(...all.map((p) => p.x)), y1 = Math.max(...all.map((p) => p.y)), y0 = Math.min(...all.map((p) => p.y)), x1 = Math.max(...all.map((p) => p.x));
+  const pad = 4, W = Math.ceil((x1 - x0) * k) + 2 * pad, H = Math.ceil((y1 - y0) * k) + 2 * pad;
+  const mask = fillPolygons(polys.map((p) => p.map((q) => ({ x: (q.x - x0) * k + pad, y: (y1 - q.y) * k + pad }))), W, H);
+  return measureLetter(mask, W, H, { x0: 0, y0: 0, x1: W, y1: H }, 1 / k);
 }

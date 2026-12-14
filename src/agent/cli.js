@@ -29,7 +29,7 @@
 //   interpolate n wght=550         interpolate n instances --outline      (a glyph at designspace places, read-only)
 //   interpolate --text IIII wdth=62.5 Condensed                           (a line of text at each place, read-only)
 //   landmarks n --reference Light   (which point pairs with which across masters, and one-master repairs; read-only)
-//   reference {"action":"trace","mode":"polygon"}   (a reference image: calibrate, trace, compare, brief; the model tool's input as JSON)
+//   reference {"action":"trace","mode":"polygon"}   (a reference image: calibrate, trace, compare, brief, letter; the model tool's input as JSON)
 //   uses o --master Light          (the glyphs that draw o through components, direct and nested)
 //   undo  redo  history  status  check  help [name]  man [name]  define <word>  select <selector>
 //   explain insertNode segment=s7 at.arc=0.5 --on n     explain inkTrap --depth 0.5stem --on n --master Bold     explain --selector 'corner[sharp]' --on n

@@ -1,0 +1,160 @@
+// One letter of a reference, measured as a type designer reads it (docs/design/glyph-creation.md,
+// "Drawing lettering from seed glyphs"): its height and width, the stems it stands on, the bars that
+// cross it and how far each bar runs past its stems (the spur), and whether it is round. Values are
+// in font units and as shares of the height, so they go straight into a system spec or a skeleton.
+// Pure functions over the reference's ink mask in a pixel box.
+
+import { maskBounds } from './bitmap.js';
+import { strokeWidths, quantile } from './brief.js';
+/** @import { PixelBox } from './bitmap.js' */
+
+/** Runs of ink along a row (dx = 1) or a column, as [start, end) pixel pairs. */
+function runs(/** @type {Uint8Array} */ mask, /** @type {number} */ width, /** @type {number} */ fixed, /** @type {number} */ a0, /** @type {number} */ a1, /** @type {boolean} */ row) {
+  /** @type {[number, number][]} */
+  const out = [];
+  let s = -1;
+  for (let a = a0; a <= a1; a++) {
+    const on = a < a1 && (row ? mask[fixed * width + a] : mask[a * width + fixed]);
+    if (on && s < 0) s = a;
+    if (!on && s >= 0) { out.push([s, a]); s = -1; }
+  }
+  return out;
+}
+
+/** The most common value of a list of numbers (ties go to the first seen). */
+function mode(/** @type {number[]} */ v) {
+  const n = new Map();
+  for (const x of v) n.set(x, (n.get(x) ?? 0) + 1);
+  return [...n.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+}
+
+/**
+ * Measure one letter in a pixel box. Lengths come back in the pen (the median width of its stems and bars), the
+ * unit a lettering system is built in, and in font units when scale is given.
+ * @param {Uint8Array} mask the ink, whole image
+ * @param {number} width @param {number} height the image's size in pixels
+ * @param {PixelBox} box the letter's region; ink outside it is not counted
+ * @param {number | null} [scale] font units per pixel, when the image is calibrated
+ * @param {number | null} [penPx] the pen in pixels, pooled over the whole piece; by default the letter's own stems and bars,
+ *   which at a 6 px pen can be a pixel off for one letter
+ */
+export function measureLetter(mask, width, height, box, scale = null, penPx = null) {
+  const ink = maskBounds(mask, width, box);
+  if (!ink) throw new Error('no ink in the region; check the region, or pass invert when the marks are light on dark');
+  const W = ink.x1 - ink.x0, H = ink.y1 - ink.y0;
+  /** @type {number | null} */
+  let pen = penPx;
+  const r2 = (/** @type {number} */ v) => Math.round(v * 100) / 100;
+  /** A length in pixels as { pen, units? }: pens to two places, units rounded. */
+  const len = (/** @type {number} */ px) => ({ pens: pen ? r2(px / pen) : null, ...(scale ? { units: Math.round(px * scale) } : {}) });
+  const share = (/** @type {number} */ px) => Math.round((px / H) * 1000) / 1000;
+
+  // Stems: the vertical strokes a row through the letter crosses. Rows from a quarter to three
+  // quarters of the height, skipping rows a bar fills; the run count seen most often wins.
+  const rows = [];
+  for (let y = ink.y0 + Math.floor(H * 0.25); y < ink.y0 + Math.ceil(H * 0.75); y++) rows.push({ y, r: runs(mask, width, y, ink.x0, ink.x1, true).filter(([a, b]) => b - a >= 2) });
+  const count = mode(rows.map((x) => x.r.length).filter((n) => n > 0)) ?? 0;
+  const stemRows = rows.filter((x) => x.r.length === count);
+  const stemPx = Array.from({ length: count }, (_, i) => ({ x0: quantile(stemRows.map((x) => x.r[i][0]), 0.5), x1: quantile(stemRows.map((x) => x.r[i][1]), 0.5) }));
+
+  // Bars: horizontal strokes, read down the middle of each counter, or just past the stem when the
+  // letter has one (E's arms, F's, L's foot). A run is a bar when the row through its middle runs
+  // on at least twice its thickness.
+  const cols = count >= 2
+    ? stemPx.slice(1).map((st, i) => Math.round((stemPx[i].x1 + st.x0) / 2))
+    : [count === 1 ? Math.min(ink.x1 - 1, Math.round(stemPx[0].x1) + 1) : Math.round(ink.x0 + W / 2)];
+  /** @type {{ y: number, thickness: number, x0: number, x1: number }[]} */
+  const barsPx = [];
+  for (const cx of cols) {
+    for (const [a, b] of runs(mask, width, cx, ink.y0, ink.y1, false)) {
+      const mid = Math.floor((a + b) / 2);
+      const across = runs(mask, width, mid, ink.x0, ink.x1, true).find(([s, e]) => s <= cx && e > cx);
+      if (!across || across[1] - across[0] < 2 * (b - a)) continue;
+      if (barsPx.some((q) => Math.abs(q.y - mid) <= 1)) continue;
+      barsPx.push({ y: mid, thickness: b - a, x0: across[0], x1: across[1] });
+    }
+  }
+  barsPx.sort((p, q) => q.y - p.y);
+  // The pen: the median of the stems' and bars' own widths, counted in whole pixels along a row or
+  // a column. The distance transform's ridge reads an even width a pixel thin, so it is the
+  // fallback only, for a letter with no stem or bar.
+  if (pen === null) {
+    const direct = [...stemPx.map((st) => st.x1 - st.x0), ...barsPx.map((b) => b.thickness)];
+    const sw = direct.length ? direct : strokeWidths(mask, width, height, ink, 1, { floor: 1 });
+    pen = sw.length ? quantile(sw, 0.5) : null;
+  }
+  const stems = stemPx.map((st) => ({ at: share(st.x0 - ink.x0), width: len(st.x1 - st.x0) }));
+  const counters = stemPx.slice(1).map((st, i) => len(st.x0 - stemPx[i].x1));
+  const first = stemPx[0], last = stemPx[stemPx.length - 1];
+  const bars = barsPx.map((b) => ({
+    at: share(ink.y1 - b.y - 0.5), thickness: len(b.thickness), length: len(b.x1 - b.x0),
+    ...(first && count >= 2 ? { spur: [len(Math.max(0, first.x0 - b.x0)), len(Math.max(0, b.x1 - last.x1))] } : {}),
+    ...(first && count === 1 ? { reach: len(b.x1 - first.x1) } : {}),
+  }));
+
+  // How much of its box the ink's outer shape fills. A circle's disc fills π/4 of its square.
+  let outer = 0;
+  for (let y = ink.y0; y < ink.y1; y++) {
+    const r = runs(mask, width, y, ink.x0, ink.x1, true);
+    if (r.length) outer += r[r.length - 1][1] - r[0][0];
+  }
+  const fill = outer / (W * H);
+  const aspect = W / H;
+  // Round: the outer shape fills about π/4 of its box, with two sides and a top and bottom, nothing between.
+  const round = fill < 0.86 && fill > 0.7 && count === 2 && barsPx.length === 2 && share(ink.y1 - barsPx[0].y) < 0.15 && share(ink.y1 - barsPx[1].y) > 0.85 ? (Math.abs(aspect - 1) <= 0.08 ? 'circle' : 'oval') : null;
+  return {
+    pen: pen === null ? null : { pixels: r2(pen), ...(scale ? { units: Math.round(pen * scale) } : {}) },
+    height: len(H), width: len(W), widthToHeight: r2(aspect),
+    ...(round ? { sides: stems.map((x) => x.width), counter: counters[0] } : { stems, counters, bars }), round,
+    box: [ink.x0, ink.y0, ink.x1, ink.y1],
+  };
+}
+
+/** A measured letter's numbers, flattened to name: value in pens (and shares of the height), for scoring one measurement against another. */
+export function letterFacets(/** @type {ReturnType<typeof measureLetter>} */ m) {
+  /** @typedef {{ pens: number | null }} Pens */
+  const r = /** @type {{ sides?: Pens[], counter?: Pens, stems?: { width: Pens }[], counters?: Pens[], bars?: { at: number, length: Pens, spur?: Pens[], reach?: Pens }[] }} */ (m);
+  /** @type {Record<string, number>} */
+  const f = { height: m.height.pens ?? NaN, width: m.width.pens ?? NaN };
+  if (m.round) {
+    // A round's width grows with the line's height, so it is scored as a proportion instead.
+    delete f.width;
+    f['width to height'] = m.widthToHeight;
+    (r.sides ?? []).forEach((s, i) => { f[`side ${i + 1}`] = s.pens ?? NaN; });
+    if (r.counter) f.counter = r.counter.pens ?? NaN;
+    return f;
+  }
+  (r.stems ?? []).forEach((s, i) => { f[`stem ${i + 1}`] = s.width.pens ?? NaN; });
+  (r.counters ?? []).forEach((c, i) => { f[`counter ${i + 1}`] = c.pens ?? NaN; });
+  (r.bars ?? []).forEach((b, i) => {
+    f[`bar ${i + 1} height`] = b.at;
+    f[`bar ${i + 1} length`] = b.length.pens ?? NaN;
+    if (b.spur) { f[`bar ${i + 1} spur left`] = b.spur[0].pens ?? NaN; f[`bar ${i + 1} spur right`] = b.spur[1].pens ?? NaN; }
+    if (b.reach) f[`bar ${i + 1} reach`] = b.reach.pens ?? NaN;
+  });
+  return f;
+}
+
+/** How far a facet may be off before it counts against the drawing: shares of the height and lengths in pens. */
+const TOLERANCE = { share: 0.03, pens: 0.25 };
+/** Facets that depend on the line the letter was set in, not on the system: left out of the score. */
+const PER_LINE = new Set(['height']);
+
+/**
+ * Score a drawn letter against the reference's: each facet both have, its difference and whether it
+ * is within tolerance, and the mean error in tolerances (0 is a perfect match; under 1 is within).
+ * @param {Record<string, number>} drawn @param {Record<string, number>} piece facets from letterFacets
+ */
+export function scoreLetter(drawn, piece) {
+  const rows = [];
+  for (const [k, want] of Object.entries(piece)) {
+    if (PER_LINE.has(k) || !(k in drawn) || !Number.isFinite(want) || !Number.isFinite(drawn[k])) continue;
+    const tol = / height$/.test(k) ? TOLERANCE.share : TOLERANCE.pens;
+    const off = Math.round((drawn[k] - want) * 100) / 100;
+    rows.push({ facet: k, piece: want, drawn: drawn[k], off, within: Math.abs(off) <= tol, error: Math.abs(off) / tol });
+  }
+  const missing = Object.keys(piece).filter((k) => !PER_LINE.has(k) && !(k in drawn));
+  const extra = Object.keys(drawn).filter((k) => !PER_LINE.has(k) && !(k in piece));
+  const error = rows.length ? Math.round((rows.reduce((n, r) => n + Math.min(r.error, 4), 0) / rows.length) * 100) / 100 : null;
+  return { error, matched: rows.filter((r) => r.within).length, scored: rows.length, rows, missing, extra };
+}
