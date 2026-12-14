@@ -100,7 +100,13 @@ export function issueText(r, { maxErrors = Infinity, withScript = true, maxExpec
   const L = [];
   const cut = (/** @type {string} */ s, /** @type {number} */ n) => (s.length > n ? `${s.slice(0, n)}…` : s);
   // A cut that stops inside a code fence would swallow what follows: close it.
-  const cutDetails = (/** @type {string} */ s) => { const c = cut(s, maxDetails); return (c.match(/^```/gm)?.length ?? 0) % 2 ? `${c}\n\`\`\`` : c; };
+  // Fences are matched by their own run of backticks, so a longer fence (ticketBody's, around a ``` in the text) closes as it opened.
+  const cutDetails = (/** @type {string} */ s) => {
+    const c = cut(s, maxDetails);
+    let open = '';
+    for (const [, run] of c.matchAll(/^(`{3,})/gm)) { if (!open) open = run; else if (run.length >= open.length) open = ''; }
+    return open ? `${c}\n${open}` : c;
+  };
   // A ticket drafted from its kind's fields ("### Label" sections) is the issue body as it stands, as a
   // GitHub issue form writes it; so is any feature request or question. A plain problem report keeps its headings.
   const drafted = !!r.details && /^### /.test(r.details);
@@ -110,7 +116,8 @@ export function issueText(r, { maxErrors = Infinity, withScript = true, maxExpec
     L.push('### What happened', redactOutline(r.title), '');
     if (r.details) L.push('### Details', redactOutline(cutDetails(r.details)), '');
   }
-  if (r.expected) L.push('### Expected', redactOutline(cut(r.expected, maxExpected)), '');
+  // A drafted ticket's Expected is one of its fields; what was typed in the form's box goes once, under its own name.
+  if (r.expected) L.push(drafted ? '### Also expected' : '### Expected', redactOutline(cut(r.expected, maxExpected)), '');
   if (withScript && r.script && !drafted) L.push('### Steps (the chat\'s tool calls; points reduced to counts)', '```', redactOutline(r.script), '```', '');
   if (r.errors?.length) {
     const shown = maxErrors > 0 ? r.errors.slice(-maxErrors) : []; // slice(-0) would keep them all

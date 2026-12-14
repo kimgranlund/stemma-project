@@ -165,3 +165,14 @@ test('a draft\'s details and labels are redacted like the rest: no key, no disk 
   // Negative control: with outlines on, the points stay in the JSON.
   assert.ok(JSON.stringify(buildReport({ title: d.title, details, outlines: true })).includes('[10,10]'));
 });
+
+test('a cut inside a longer fence closes with that fence, and a draft\'s Expected is not repeated', () => {
+  const steps = [...Array.from({ length: 300 }, (_, i) => `edit nudgeNodes ids=n${i} dx=1`), 'a ``` b'].join('\n');
+  const d = checkTicket({ kind: 'bug', title: 't', fields: { 'what-happened': 'x', steps, expected: 'Only Bold.' } });
+  const r = buildReport({ title: d.title, details: ticketBody(d.kind, d.fields), expected: 'typed in the box' });
+  const body = new URL(issueUrl(r)).searchParams.get('body');
+  assert.match(body, /…\n````\n\n/, 'the four-backtick fence is closed before the JSON block');
+  const text = issueText(r);
+  assert.equal(text.match(/^### Expected$/gm).length, 1);
+  assert.match(text, /### Also expected\ntyped in the box/);
+});

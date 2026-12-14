@@ -128,7 +128,7 @@ async function run(browser, scheme, schemaCheck) {
 
   // A ticket the agent drafted: its card opens the form filled in, focus on the title, nothing opened.
   const draft = { kind: 'feature', title: 'Line-fill treatment', fields: { problem: 'Strands are drawn by hand.', proposal: 'A live lineFill treatment.' }, labels: ['area:treatments'] };
-  await page.evaluate(() => { window.__opened = 0; window.open = () => { window.__opened++; return null; }; });
+  await page.evaluate(() => { window.__opened = 0; window.__open = window.open; window.open = () => { window.__opened++; return null; }; });
   await page.evaluate((d) => stemma.run(`ticket ${JSON.stringify(d)}`), draft);
   await page.evaluate(() => stemma.layout.selectTab('chat'));
   await page.locator('#chat button', { hasText: 'Review and file…' }).last().click();
@@ -141,6 +141,7 @@ async function run(browser, scheme, schemaCheck) {
   });
   if (filled.type !== 'feature' || filled.title !== draft.title || !filled.details.startsWith('### Problem') || filled.labels !== 'enhancement, area:treatments' || filled.chat || filled.expectedShown || !filled.focus || filled.opened) fail(`${scheme}: the draft's form: ${JSON.stringify(filled)}`);
   else ok(`${scheme}: a drafted ticket opens the form filled in, focus on the title, nothing sent`);
+  await page.evaluate(() => { window.open = window.__open; });
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => !document.querySelector('#report-dialog').open);
   // The next plain report gets the person's boxes back.

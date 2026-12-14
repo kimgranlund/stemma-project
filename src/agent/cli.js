@@ -17,7 +17,7 @@
 //   view --scene proof --proof HOH --kerning off --glyph o --master Bold --pane zones --zoom fit   (the model's view tool)
 //   view --offer open-folder --why "To bring in your UFOs"   (a button in the chat the person clicks; a file picker needs their click)
 //   report            diagnostics export   (the Report a problem form and the diagnostics bundle; browser steps, never replayed)
-//   ticket {"kind":"feature","title":"…","body":"…","labels":["enhancement"]}   (a drafted ticket: a card in the chat opens the Report form filled in; nothing is sent)
+//   ticket {"kind":"feature","title":"…","fields":{"problem":"…","proposal":"…"},"labels":["area:treatments"]}   (a drafted ticket: a card in the chat opens the Report form filled in; nothing is sent)
 //   select --ids n2,n4    select --none     (the selection by id, as the session script writes it)
 //   gesture [{"op":"moveNodes","args":{"ids":["n4"],"dx":0,"dy":8}}] -- Drag   (a canvas gesture, as the script writes it)
 //   metrics o,n --master Bold      (advance width, sidebearings and bounds of any glyph)
@@ -544,7 +544,7 @@ export const COMMAND_TABLE = {
   ticket({ t, rest }) {
     // ticket {json}: draft a bug report or feature request, the model tool's input; a card in the chat opens the Report form filled in.
     let input;
-    try { input = JSON.parse(rest); } catch { throw new Error('ticket: give the draft as JSON, such as ticket {"kind":"feature","title":"Line-fill treatment","body":"What it should do…","labels":["enhancement"]}'); }
+    try { input = JSON.parse(rest); } catch { throw new Error('ticket: give the draft as JSON, such as ticket {"kind":"feature","title":"Line-fill treatment","fields":{"problem":"…","proposal":"…"},"labels":["area:treatments"]}'); }
     return t.ticket(input);
   },
   diagnostics({ session, rest }) {
