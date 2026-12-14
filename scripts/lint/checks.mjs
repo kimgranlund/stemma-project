@@ -767,10 +767,11 @@ const decisions = {
 };
 
 // X10: every op is exercised by at least one geometric eval case. The cases run with each op's
-// function wrapped, so an op counts however a case reaches it (edit, propose then commit, tune, derive,
-// anatomy --tag, a restore). Only cases that pass, end without a refusal and leave a step on the undo
-// stack count: a case that checks a refusal, a proposal left open or an undo pins no op's geometry. Today's gaps are in the
-// baseline; a new op must arrive with a case (rule X10).
+// function wrapped, so an op counts however a case reaches it (edit, propose then commit, tune,
+// derive, anatomy --tag, a restore). An op counts only if a call that ran it, or the commit that
+// accepted its proposal, pushed an undo step that is still on the stack when the case ends, and only in a case that passes and ends without a
+// refusal: a refusal, a proposal left open or an undone edit pins no op's geometry. Setup lines do
+// not count. Today's gaps are in the baseline; a new op must arrive with a case (rule X10).
 const opEvals = {
   name: 'op-evals',
   criteria: 'X10',
@@ -790,29 +791,46 @@ const opEvals = {
     const cases = [];
     try {
       for (const c of loadCases()) {
-        const ran = new Set();
-        seen = null;
-        const r = await runCase(c, { beforeCalls: () => { seen = ran; } });
-        cases.push({ id: c.id, pass: r.pass, refused: r.refused, committed: r.committed, ops: [...ran] });
+        /** @type {{ ops: Set<string>, pushed: any[] }[]} */
+        const calls = [];
+        let before = new Set();
+        const r = await runCase(c, {
+          beforeCall: (session) => { seen = new Set(); before = new Set(session.state.undoStack); },
+          afterCall: (session) => { calls.push({ ops: seen ?? new Set(), pushed: session.state.undoStack.filter((e) => !before.has(e)) }); seen = null; },
+        });
+        const kept = new Set(r.session.state.undoStack);
+        cases.push({ id: c.id, pass: r.pass, refused: r.refused,
+          calls: calls.map((k) => ({ ops: [...k.ops], pushed: k.pushed.length, kept: k.pushed.some((e) => kept.has(e)) })) });
       }
     } finally { seen = null; for (const f of restore) f(); }
     return { ops, cases };
   },
   scan({ ops, cases }) {
-    const covered = new Set(cases.filter((c) => c.pass && !c.refused && c.committed).flatMap((c) => c.ops));
+    const covered = new Set();
+    for (const c of cases.filter((x) => x.pass && !x.refused)) {
+      // A commit runs no op itself: it keeps what the calls since the last commit proposed, so it takes their ops.
+      let proposed = [];
+      for (const k of c.calls) {
+        if (!k.pushed) { proposed.push(...k.ops); continue; }
+        if (k.kept) for (const o of k.ops.length ? k.ops : proposed) covered.add(o);
+        if (!k.ops.length) proposed = [];
+      }
+    }
     return ops.filter((o) => !covered.has(o))
-      .map((o) => ({ key: o, message: `${o}: no passing case in evals/geometric.json runs this op and commits; add one that checks its geometry (rule X10)` }));
+      .map((o) => ({ key: o, message: `${o}: no passing case in evals/geometric.json runs this op and keeps it on the undo stack; add one that checks its geometry (rule X10)` }));
   },
   bad: {
-    ops: ['insertNode', 'closePath', 'deleteNodes', 'moveNodes', 'setWidth'],
+    ops: ['insertNode', 'closePath', 'deleteNodes', 'moveNodes', 'setWidth', 'addPath', 'removeOverlap', 'reversePath'],
     cases: [
-      { id: 'good', pass: true, refused: false, committed: true, ops: ['insertNode'] },
-      { id: 'fails', pass: false, refused: false, committed: true, ops: ['closePath'] },
-      { id: 'refused-after-an-edit', pass: true, refused: true, committed: true, ops: ['deleteNodes'] },
-      { id: 'open-proposal', pass: true, refused: false, committed: false, ops: ['moveNodes'] },
+      { id: 'edit', pass: true, refused: false, calls: [{ ops: ['insertNode'], pushed: 1, kept: true }] },
+      { id: 'fails', pass: false, refused: false, calls: [{ ops: ['closePath'], pushed: 1, kept: true }] },
+      { id: 'refused-after-an-edit', pass: true, refused: true, calls: [{ ops: ['deleteNodes'], pushed: 1, kept: true }] },
+      { id: 'two-edits-one-undone', pass: true, refused: false, calls: [{ ops: ['moveNodes'], pushed: 1, kept: false }, { ops: ['setWidth'], pushed: 1, kept: true }, { ops: [], pushed: 0, kept: false }] },
+      { id: 'proposal-accepted', pass: true, refused: false, calls: [{ ops: ['addPath'], pushed: 0, kept: false }, { ops: [], pushed: 1, kept: true }] },
+      { id: 'proposal-left-open', pass: true, refused: false, calls: [{ ops: ['removeOverlap'], pushed: 0, kept: false }, { ops: ['reversePath'], pushed: 1, kept: false }] },
     ],
   },
-  expect: ['closePath', 'deleteNodes', 'moveNodes', 'setWidth'],
+  expect: ['closePath', 'deleteNodes', 'moveNodes', 'removeOverlap', 'reversePath'],
 };
 
 export const CHECKS = [layers, modules, opNames, argNames, opEffects, opPairs, cliParity, uniqueExports, duplicates,
