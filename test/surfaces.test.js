@@ -9,8 +9,7 @@ import { createRegistry, OperationError, SurfaceRefusal } from '../src/core/regi
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { forAllMasters, runStepsOnFont } from '../src/core/compose.js';
-import { runCommand, commandRefusal, toolOfCommand } from '../src/agent/cli.js';
-import { COMMANDS } from '../src/tools/commands.js';
+import { runCommand } from '../src/agent/cli.js';
 
 test('every surface the design names has a manifest that says something valid about every capability', () => {
   assert.deepEqual(Object.keys(SURFACES).sort(), ['claude-code', 'mcp', 'node', 'web', 'webmcp']);
@@ -160,29 +159,28 @@ test('a tool the surface cannot serve is refused before it runs, and nothing is 
   // A malformed need answers as a tool error; dispatch never throws.
   const broken = createModelTools(registry, { needs: { metrics: ['pixels'] } });
   assert.match((await broken.dispatch(s, 'metrics', {})).content, /"pixels" is not a capability/);
-  // The command line asks the same: a line spelled as a tool needs what the tool needs.
-  assert.equal(commandRefusal('metrics', tools)?.message, 'metrics: needs workers, which the node surface does not have (no workers); it runs on web, webmcp. describe("surface") says what this one has.');
-  assert.ok(commandRefusal('metrics', tools) instanceof SurfaceRefusal);
-  assert.equal(commandRefusal('metrics'), null);
-  assert.equal(commandRefusal('gesture', tools), null, 'a command that is no tool has no needs');
-  // Every tool is reached by its own spelling on the command line, including the lines cliLine writes
-  // for it, so a replay of a gated call is gated too.
-  const names = tools.names();
-  const reached = new Set(COMMANDS.map((c) => toolOfCommand(c, names)).filter(Boolean));
-  assert.deepEqual(names.filter((n) => !reached.has(n)), [], 'every tool has a command that spells it');
-  for (const [cmd, tool] of [['status', 'context'], ['help', 'describe'], ['man', 'describe'], ['accept', 'commit'], ['commit', 'commit'], ['reject', 'commit'], ['undo', 'history'], ['redo', 'history'], ['save', 'project'], ['export', 'project'], ['restore', 'project'], ['writeskill', 'writeSkill'], ['skills', 'skill'], ['find', 'find']]) {
-    assert.equal(toolOfCommand(cmd, names), tool, cmd);
-  }
-  const all = createModelTools(registry, { needs: Object.fromEntries(names.map((n) => [n, ['workers']])) });
-  for (const c of COMMANDS) if (toolOfCommand(c, names)) assert.ok(commandRefusal(c, all), `${c} is refused when its tool needs workers`);
-  const out = await tools.dispatch(s, 'metrics', {});
-  assert.equal(out.isError, true);
-  assert.equal(out.cli, null);
   assert.throws(() => tools.act(s, 'metrics', {}), /metrics: needs workers/);
   assert.equal(s.scriptText(), '', 'a refused call writes no line, not even a failed one');
   const was = useSurface('web');
   try { assert.equal(tools.checkInput('metrics', {}), null); } finally { useSurface(was); }
   assert.equal(createModelTools(registry).checkInput('metrics', {}), null, 'the stand-in is only for this table');
+});
+
+test('a session tool that needs what the surface lacks is refused under every spelling, and writes nothing', async () => {
+  const s = createSession({ font: createSampleFont(), toolNeeds: { project: ['storage:opfs|files'], describe: ['render:svg'], find: ['workers'] } });
+  // The project tool is reached by many commands; each line it writes, and the ones it does not, ask the surface.
+  for (const line of ['save', 'projects', 'storage', 'new Fresh', 'checkpoints', 'delete Old', 'export ufo --propose']) {
+    await assert.rejects(runCommand(s, line), (e) => e instanceof SurfaceRefusal && /^project: needs storage:opfs\|files, which the node surface does not have \(its storage is memory\); it runs on claude-code, mcp, web, webmcp/.test(e.message), line);
+  }
+  for (const line of ['help edit', 'man edit', 'define stem', 'describe surface']) await assert.rejects(runCommand(s, line), /describe: needs render:svg/, line);
+  // A pipeline stage and a --plan are refused the same way.
+  await assert.rejects(runCommand(s, 'find all / all >> corner | inspect'), /find: needs workers/);
+  assert.throws(() => s.tools.find({ selector: 'n' }), SurfaceRefusal, 'refused before the tool starts, so synchronously');
+  assert.equal(s.scriptText(), '', 'a refused line writes no line, not even a failed one');
+  // A tool with no stand-in runs as before.
+  assert.equal(typeof (await runCommand(s, 'status')), 'object');
+  const was = useSurface('web');
+  try { assert.doesNotThrow(() => s.tools.describe('surface')); } finally { useSurface(was); }
 });
 
 test('describe("surface") gives the agent the manifest of the surface it runs on', () => {
@@ -214,5 +212,6 @@ test('the shared kernel asks the surface before an op with needs runs, on every 
   // A typed line reaches the same refusal and writes nothing in the script.
   const s = createSession({ font: createSampleFont() });
   await assert.rejects(runCommand(s, 'edit surfaceProbe'), message);
+  await assert.rejects(runCommand(s, 'edit surfaceProbe --plan'), (e) => e instanceof SurfaceRefusal);
   assert.equal(s.scriptText(), '');
 });

@@ -66,8 +66,7 @@ import { COMMANDS } from '../tools/commands.js';
 import { commandSpec, unknownFlags, unknownFlagError, takeFlags } from './commandSpecs.js';
 import { commandParts, runPipeline, expandSetAlgebra, splitWhy } from './pipeline.js';
 import { explainLine } from './explain.js';
-import { VIEW_FLAGS, createModelTools } from '../tools/modelTools.js';
-import { refusal } from '../surfaces/index.js';
+import { VIEW_FLAGS } from '../tools/modelTools.js';
 import { SurfaceRefusal } from '../core/registry.js';
 import { SCENES, sceneById } from '../core/scenes.js';
 import { namesForText, defaultProofText } from '../core/text.js';
@@ -713,7 +712,8 @@ async function runAct(session, text, record) {
       if (record) session.recordLine?.(text, { by: 'person', before });
       return r;
     } catch (err) {
-      if (record) session.recordLine?.(text, { by: 'person', before, error: String(/** @type {any} */ (err)?.message ?? err) });
+      // A stage the surface refused ran nothing, so the pipeline writes no line.
+      if (record && !(err instanceof SurfaceRefusal)) session.recordLine?.(text, { by: 'person', before, error: String(/** @type {any} */ (err)?.message ?? err) });
       throw err;
     }
   }
@@ -745,55 +745,11 @@ async function runAct(session, text, record) {
 /** A counter for the sets set algebra makes, so two in one line never share a name. */
 let lineSets = 0;
 
-/** The model tools, for the needs a command that is a tool's spelling declares (src/surfaces/). */
-const TOOLS = createModelTools(registry);
-
-/**
- * The model tool a command is a spelling of, where its name is not the tool's: the lines cliLine writes
- * for those tools (status, help x, commit $p1, undo, save, export ufo --propose), so a replay of a
- * tool's call asks what the call asked.
- */
-const TOOL_OF_COMMAND = {
-  status: 'context', help: 'describe', man: 'describe', accept: 'commit', reject: 'commit',
-  undo: 'history', redo: 'history', save: 'project', projects: 'project', open: 'project',
-  export: 'project', checkpoint: 'project', checkpoints: 'project', restore: 'project', skills: 'skill',
-};
-
-/**
- * The model tool a command spells, or null: the table above, else the tool of the same name in any case
- * (writeskill is writeSkill).
- * @param {string} cmd @param {string[]} names the tool names
- */
-export function toolOfCommand(cmd, names) {
-  const lower = cmd.toLowerCase();
-  const canonical = commandSpec(lower).name.toLowerCase();
-  const mapped = /** @type {Record<string, string>} */ (TOOL_OF_COMMAND)[lower] ?? /** @type {Record<string, string>} */ (TOOL_OF_COMMAND)[canonical];
-  if (mapped && names.includes(mapped)) return mapped;
-  return names.find((n) => n.toLowerCase() === lower || n.toLowerCase() === canonical) ?? null;
-}
-
-/**
- * Why the surface cannot run a command, or null: a command that spells a model tool needs what the tool
- * needs. Asked before the line runs, so a typed line, a pipeline stage or a replay is refused whole.
- * @param {string} cmd @param {{ names(): string[], needs(n: string): string[] }} [tools] the tool table; a test passes one with needs
- * @returns {SurfaceRefusal | null}
- */
-export function commandRefusal(cmd, tools = TOOLS) {
-  const name = toolOfCommand(cmd, tools.names());
-  if (!name) return null;
-  const no = refusal(tools.needs(name));
-  return no ? new SurfaceRefusal(cmd, no.problem, no.missing) : null;
-}
-
 /**
  * One command, known to the table, with its words as typed (text) and after set algebra (rest).
  * @param {any} session @param {string} text @param {string} cmd @param {string} rest @param {boolean} record
  */
 async function runOne(session, text, cmd, rest, record) {
-  // The surface first: a line it cannot run is refused before anything runs, and writes no line, so a
-  // replay on a surface that has what it needs runs it.
-  const no = commandRefusal(cmd);
-  if (no) throw no;
   // A flag the command doesn't take is refused before anything runs, never read as a glyph name or a parameter.
   const bad = unknownFlags(cmd, rest);
   if (bad.length) {
