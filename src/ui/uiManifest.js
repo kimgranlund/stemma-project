@@ -9,12 +9,22 @@
 import { SCENES } from '../core/scenes.js';
 import { RAIL_ITEMS, RAIL_INFO, TAB_INFO, TABS } from './layout.js';
 
-/** The canvas tools in the tool palette, with their keys. app.js draws the palette from this list. */
+/**
+ * The canvas tools in the tool palette, with their keys as in Glyphs (docs/design/bezier-editor-spec.md,
+ * "Keyboard shortcuts"). shift: the key is pressed with Shift (the Lasso is Shift-V; pressed again it
+ * goes back to Select). app.js draws the palette from this list.
+ */
 export const TOOLS = [
   { id: 'select', key: 'v', label: 'Select', title: 'Select, drag and nudge points, handles and components' },
+  { id: 'lasso', key: 'v', shift: true, label: 'Lasso', title: 'Select by drawing a free-form outline around points; otherwise as Select' },
   { id: 'pen', key: 'p', label: 'Pen', title: 'Draw a new path: click for corners, drag for curves' },
   { id: 'measure', key: 'l', label: 'Measure', title: 'Drag a line to read distances and the crossings with the outline' },
+  { id: 'hand', key: 'h', label: 'Hand', title: 'Drag to move the view; Space held does the same with any tool' },
+  { id: 'zoom', key: 'z', label: 'Zoom', title: 'Click to zoom in, Option-click to zoom out, drag a rectangle to fill the view with it' },
 ];
+
+/** The key a tool shows in its title and in the manifest: "V", or "Shift-V" for the Lasso. */
+export const toolKey = (/** @type {{ key: string, shift?: boolean }} */ t) => `${t.shift ? 'Shift-' : ''}${t.key.toUpperCase()}`;
 
 /**
  * The view modes the context reports when on: each is a switch in the session state that changes
@@ -64,7 +74,7 @@ export function uiManifest(panels) {
       ...panels.map((p) => pane(p.id, p.label, p.title)),
     ],
     tabs: TABS.map((id) => ({ id, ...TAB_INFO[id] })),
-    tools: TOOLS.map(({ id, key, label, title }) => ({ id, key: key.toUpperCase(), label, title })),
+    tools: TOOLS.map((t) => ({ id: t.id, key: toolKey(t), label: t.label, title: t.title })),
     modes: VIEW_MODES.map((m) => ({ ...m })),
   };
 }

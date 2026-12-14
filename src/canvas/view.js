@@ -31,7 +31,8 @@ export function createView({ zoom = 0.6, tx = 100, ty = 600 } = {}) {
     /** Fit a box in font units into a w x h screen area. */
     fit(box, w, h, margin = 60) {
       const bw = box.xMax - box.xMin, bh = box.yMax - box.yMin;
-      v.zoom = Math.min((w - 2 * margin) / bw, (h - 2 * margin) / bh);
+      // The same 0.05 to 20 range as zoomAt, so a tiny box (a short Zoom-tool drag) cannot zoom past it.
+      v.zoom = Math.min(20, Math.max(0.05, Math.min((w - 2 * margin) / bw, (h - 2 * margin) / bh)));
       v.tx = (w - bw * v.zoom) / 2 - box.xMin * v.zoom;
       v.ty = (h + bh * v.zoom) / 2 + box.yMin * v.zoom;
     },

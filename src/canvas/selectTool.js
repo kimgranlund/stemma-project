@@ -8,9 +8,9 @@
 import { runOnGlyph } from '../core/compose.js';
 import { findPoint, segmentsOf, segmentById, segmentCubic, segIdFor, layerInView, targetSpelling, sourceTargets, targetLabel } from '../core/model.js';
 import { handleOwner } from '../ops/util.js';
-import { hitTest, pointsInRect, hitTreatment, hitAnchor } from './hittest.js';
+import { hitTest, pointsInRect, pointsInPolygon, hitTreatment, hitAnchor } from './hittest.js';
 import { runsAsSteps } from '../core/runs.js';
-import { selectedClosedPaths, cornerAction, nextPoint } from './selectionActions.js';
+import { selectedClosedPaths, cornerAction, nextPoint, fitCurveSegments, fitCurveTension, invertSelection } from './selectionActions.js';
 import { canvasKey } from './keymap.js';
 
 
@@ -18,9 +18,11 @@ import { canvasKey } from './keymap.js';
  * isActive: false while another tool (Pen, Measure) has the pointer; panning,
  * zooming and undo work whatever the tool. hasKeys: false while this stage's
  * half of a split is not the focused one, so one key press acts once, in the
- * focused half (two stages each hold a Select tool).
+ * focused half (two stages each hold a Select tool). lasso: true while the Lasso
+ * (Shift-V) is in hand, so a drag on empty canvas draws a free-form outline. onZoom:
+ * a zoom key (in, out, fit, actual) for the half this tool's stage is in.
  */
-export function createSelectTool({ session, view, input, requestRender, onStatus, onEmptyClick, isActive = () => true, hasKeys = () => true }) {
+export function createSelectTool({ session, view, input, requestRender, onStatus, onEmptyClick, isActive = () => true, hasKeys = () => true, lasso = () => false, onZoom = (/** @type {string} */ _to) => {} }) {
   const ac = new AbortController(); // P7: dispose() takes every listener and subscription with it
   const { signal } = ac;
   let drag = null; // { kind, start, startGlyph, hit, step, moved, ... }
@@ -102,8 +104,8 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
 
     if (!hit) {
       if (!e.shiftKey) session.canvas.setSelection([]);
-      drag = { kind: 'marquee', start: p, base: e.shiftKey ? new Set(sel()) : new Set() };
-      ui.marquee = { a: p, b: p };
+      drag = { kind: 'marquee', start: p, base: e.shiftKey ? new Set(sel()) : new Set(), poly: lasso() ? [p] : null };
+      ui.marquee = drag.poly ? { poly: drag.poly } : { a: p, b: p };
       return;
     }
 
@@ -148,6 +150,18 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     if (drag.kind === 'pan') {
       view.pan(e.clientX - drag.last.x, e.clientY - drag.last.y);
       drag.last = { x: e.clientX, y: e.clientY };
+      requestRender();
+      return;
+    }
+    if (drag.kind === 'marquee' && drag.poly) {
+      // The Lasso: a point every 2 screen pixels is enough to follow the hand.
+      const last = drag.poly[drag.poly.length - 1];
+      if (Math.hypot(p.x - last.x, p.y - last.y) < view.units(2)) return;
+      // The polygon is tested again only when it gains a point.
+      drag.poly.push(p);
+      ui.marquee = { poly: drag.poly };
+      const ids = pointsInPolygon(layer(), drag.poly, { onlyNodes: e.altKey });
+      session.canvas.setSelection([...new Set([...drag.base, ...ids])]);
       requestRender();
       return;
     }
@@ -237,6 +251,8 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     if (!k) return;
     // Undo and the master in view work whatever the tool.
     if (k.cmd === 'undo' || k.cmd === 'redo') { e.preventDefault(); session.recorded(k.cmd, () => session.tools.history(k.cmd)); return; }
+    // Zooming, like panning, works whatever the tool.
+    if (k.cmd === 'zoom') { e.preventDefault(); onZoom(k.to); return; }
     if (k.cmd === 'master') {
       const m = session.font.masters[k.index];
       if (m) { e.preventDefault(); if (m.id !== session.state.master) session.canvas.setMaster(m.id); } // from an intermediate layer, its master's key goes back to the master
@@ -264,6 +280,16 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
       case 'nudge': e.preventDefault(); nudge(k.dx, k.dy, k.keepCurvature); return;
       case 'nextPoint': { e.preventDefault(); const id = nextPoint(layer(), sel(), k.dir); if (id) session.canvas.setSelection([id]); return; }
       case 'deselectAll': e.preventDefault(); session.canvas.setSelection([]); return;
+      case 'invertSelection': e.preventDefault(); session.canvas.setSelection(invertSelection(layer(), sel())); return;
+      case 'fitCurve': {
+        e.preventDefault();
+        const segments = fitCurveSegments(layer(), sel());
+        const tension = fitCurveTension(k.index);
+        if (!segments.length) { onStatus?.({ error: 'Fit Curve: select a handle of a curve, or both its nodes' }); return; }
+        const r = session.canvas.commitSteps([{ op: 'setTension', args: { segments, tension } }], `Fit curve ${Math.round(tension * 100)}%`);
+        onStatus?.({ warnings: r.warnings });
+        return;
+      }
       case 'selectAll': e.preventDefault(); session.canvas.setSelection(layer().paths.flatMap((p) => p.points.map((q) => q.id))); return;
       case 'correctDirection': e.preventDefault(); session.canvas.commitSteps([{ op: 'correctDirection', args: {} }], 'Correct path direction'); return;
       case 'tidyPaths': e.preventDefault(); session.canvas.commitSteps([{ op: 'tidyPaths', args: {} }], 'Tidy up paths'); return;
@@ -360,7 +386,10 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
   function onWheel(e) {
     e.preventDefault();
     const r = input.ownerSVGElement.getBoundingClientRect();
-    if (e.ctrlKey || e.metaKey) view.zoomAt(Math.exp(-e.deltaY * 0.01), e.clientX - r.left, e.clientY - r.top);
+    // Option with the scroll wheel zooms in Glyphs (Glyphs 4 Handbook, Zooming, read 2026-12-13); Ctrl is what a trackpad pinch sends.
+    if (e.ctrlKey || e.metaKey || e.altKey) view.zoomAt(Math.exp(-e.deltaY * 0.01), e.clientX - r.left, e.clientY - r.top);
+    // Shift with the wheel scrolls sideways (Handbook, Panning, read 2026-12-13); macOS turns it into deltaX itself.
+    else if (e.shiftKey && !e.deltaX) view.pan(-e.deltaY, 0);
     else view.pan(-e.deltaX, -e.deltaY);
     requestRender();
   }

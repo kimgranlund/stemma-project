@@ -10,6 +10,9 @@
 //   resizeStep(layer, selection, { width, height, pivot }) -> { op, args } | { error }
 //   cornerAction(layer, selection)        -> { op, args } | { error } | null   (split or rejoin)
 //   nextPoint(layer, selection, dir)      -> id | null   (Tab and Shift-Tab)
+//   fitCurveSegments(layer, selection)    -> segment ids   (Fit Curve, Option-Ctrl-1 to 8)
+//   fitCurveTension(index)                -> tension of Fit Curve button 1 to 8
+//   invertSelection(layer, selection)     -> ids           (Cmd-Option-Shift-I)
 
 import { segmentsOf, segmentCubic, findPoint, segIdFor, layerInView, targetLabel } from '../core/model.js';
 import { tunni, cubicBBox, bboxOf } from '../core/geometry.js';
@@ -214,4 +217,43 @@ export function nextPoint(layer, selection, dir) {
   }
   const nodes = paths[0].points.filter((/** @type {any} */ q) => q.kind === 'node');
   return (dir > 0 ? nodes.at(0) : nodes.at(-1))?.id ?? null;
+}
+
+/**
+ * Fit Curve's eight buttons run from 20 % to 100 % in even steps, the range the Glyphs Handbook shows
+ * (Palette > Fit Curve, read 13 December 2026); Glyphs lets the two ends be typed, Stemma keeps them fixed for now.
+ */
+const FIT_CURVE = { min: 0.2, max: 1 };
+
+/** The handle tension (Tunni ratio) of Fit Curve button index, 0 to 7. @param {number} index */
+export const fitCurveTension = (index) => Math.round((FIT_CURVE.min + ((FIT_CURVE.max - FIT_CURVE.min) * index) / 7) * 1000) / 1000;
+
+/**
+ * The curves Fit Curve sets: each cubic segment with one of its handles selected, or both of its nodes.
+ * "Fit Curve always works on both handles of a segment, even if only one is selected" (same section).
+ * @param {any} layer @param {Set<string>} selection
+ * @returns {string[]}
+ */
+export function fitCurveSegments(layer, selection) {
+  const out = [];
+  for (const path of layer.paths) {
+    const ids = path.points.map((/** @type {any} */ q) => q.id);
+    for (const seg of segmentsOf(path)) {
+      if (seg.type !== 'cubic') continue;
+      const handle = seg.handles.some((i) => selection.has(ids[i]));
+      if (handle || (selection.has(ids[seg.start]) && selection.has(ids[seg.end]))) out.push(seg.id);
+    }
+  }
+  return out;
+}
+
+/**
+ * Edit > Invert Selection in Glyphs (Handbook, Selecting Nodes and Paths): every point of the layer not selected,
+ * nodes and handles alike, and the anchors likewise.
+ * @param {any} layer @param {Set<string>} selection
+ * @returns {string[]}
+ */
+export function invertSelection(layer, selection) {
+  const all = [...layer.paths.flatMap((/** @type {any} */ p) => p.points.map((/** @type {any} */ q) => q.id)), ...(layer.anchors ?? []).map((/** @type {any} */ a) => a.id)];
+  return all.filter((id) => !selection.has(id));
 }

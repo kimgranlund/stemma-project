@@ -137,7 +137,7 @@ function setHTML(stage, id, html) {
  *
  * st: { view, layer, live: treated layer|null, metrics, selection:Set, agentSelection, highlight:Set, ghost: layer|null, notes: [{ question, n, x, y }] (numbered marks),
  *       ghostMoved:Set, context: [{ layer, offset }], drag: { segment points for the triangle } | null,
- *       marquee: { a, b } | null, overlay: tool overlay items (overlay.js) | null, width, anchors: false hides the layer's anchors,
+ *       marquee: { a, b } | { poly } | null, overlay: tool overlay items (overlay.js) | null, width, anchors: false hides the layer's anchors,
  *       zones: the master in view ({ zones, metrics }) to draw its overshoot zones and mark nodes against them | null,
  *       guides: the Masters scene inspector's guides (inspectGuides.js), drawn with #context, never hit,
  *       background: the layer's background image to trace over (backgroundMarkup) | null }
@@ -303,7 +303,10 @@ export function renderFrame(stage, st) {
   }
   // The active tool's overlay: the Pen's draft, the Measure tool's slice.
   if (st.overlay?.length) sl.push(overlayMarkup(st.overlay, local));
-  if (st.marquee) {
+  if (st.marquee?.poly) {
+    // The Lasso's outline, closed back to where it started.
+    sl.push(`<polygon class="marquee" points="${st.marquee.poly.map((q) => { const v = local(q.x, q.y); return `${f1(v.x)},${f1(v.y)}`; }).join(' ')}"/>`);
+  } else if (st.marquee) {
     const a = local(st.marquee.a.x, st.marquee.a.y), b = local(st.marquee.b.x, st.marquee.b.y);
     sl.push(`<rect class="marquee" x="${f1(Math.min(a.x, b.x))}" y="${f1(Math.min(a.y, b.y))}" width="${f1(Math.abs(a.x - b.x))}" height="${f1(Math.abs(a.y - b.y))}"/>`);
   }

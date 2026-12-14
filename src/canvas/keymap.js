@@ -35,8 +35,15 @@ export function canvasKey(e, { mac = IS_MAC } = {}) {
 
   if (cmd && k === 'z') return { cmd: shift ? 'redo' : 'undo' };
   // Cmd-1 to Cmd-9: the first nine masters, as in Glyphs. By key code, so a layout whose digits need Shift still works.
+  // Zoom In and Out first, by the character: on AZERTY "-" sits on the 6 key, and the zoom key wins there.
+  if (cmd && !alt && (k === '+' || k === '=' || code === 'Equal')) return { cmd: 'zoom', to: 'in' };
+  if (cmd && !alt && (k === '-' || code === 'Minus')) return { cmd: 'zoom', to: 'out' };
   const digit = /^Digit([1-9])$/.exec(code);
   if (cmd && digit && !alt && !shift) return { cmd: 'master', index: Number(digit[1]) - 1 };
+  // Fit Curve, Option-Ctrl-1 to 8 (Glyphs 4 Handbook, Palette > Fit Curve, read 2026-12-13). Off the Mac this is Ctrl-Alt with a digit.
+  if (ctrl && alt && !shift && !(mac && e.metaKey) && /^Digit[1-8]$/.test(code)) return { cmd: 'fitCurve', index: Number(code.slice(5)) - 1 };
+  // View > Zoom In, Zoom Out, Zoom to Active Layer (Cmd-0) and Zoom to Actual Size (Cmd-Option-0), Handbook, Zooming, read 2026-12-13.
+  if (cmd && code === 'Digit0') return { cmd: 'zoom', to: alt ? 'actual' : 'fit' };
   if (cmd && !shift && !alt && k === 'c') return { cmd: 'copy' };
   if (cmd && !shift && !alt && k === 'v') return { cmd: 'paste' };
   // Remove Overlap in Glyphs; Option there means all masters, which Stemma's union always is (Kim, 13 December 2026).
@@ -57,6 +64,8 @@ export function canvasKey(e, { mac = IS_MAC } = {}) {
   if (cmd && !alt && k === 'a') return { cmd: 'selectAll' };
   // Edit > Deselect All in Glyphs. By key code: Option-A types "å" on a Mac.
   if (cmd && alt && !shift && (k === 'a' || code === 'KeyA')) return { cmd: 'deselectAll' };
+  // Edit > Invert Selection, Cmd-Option-Shift-I (Handbook, Selecting Nodes and Paths, read 2026-12-13).
+  if (cmd && alt && shift && code === 'KeyI') return { cmd: 'invertSelection' };
   // Correct Path Direction and Tidy Up Paths, and Glyphs' all-masters spellings with Option. Stemma runs both in every
   // master either way, and Cmd-Option-Shift-T is the one that reaches the page in a Chrome tab, which keeps Cmd-Shift-T.
   if (cmd && shift && code === 'KeyR') return { cmd: 'correctDirection' };

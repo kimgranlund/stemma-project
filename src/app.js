@@ -23,7 +23,7 @@ import { replayTransport } from './agent/chat.js';
 import { previewConfig, loadPreview } from './preview.js';
 import { mountLayout } from './ui/layout.js';
 import { PANELS } from './ui/panels/index.js';
-import { TOOLS, uiManifest } from './ui/uiManifest.js';
+import { TOOLS, toolKey, uiManifest } from './ui/uiManifest.js';
 import { mountDecisionCards } from './ui/decisionCards.js';
 import { mountQuestionCards } from './ui/questionCards.js';
 import { layerToSVG } from './core/svgpath.js';
@@ -79,7 +79,7 @@ function onStatus({ pointer: p, warnings, error }) {
   updateStatus();
 }
 
-// The tool palette: Select (V), Pen (P) and Measure (L). The tool in hand is canvas
+// The tool palette (TOOLS in src/ui/uiManifest.js): Select V, Lasso Shift-V, Pen P, Measure L, Hand H, Zoom Z. The tool in hand is canvas
 // state, not font state; every tool edits through the same operations.
 let activeTool = 'select';
 
@@ -87,7 +87,7 @@ let activeTool = 'select';
 // the split half session.state.split, each on its own stage with its own zoom and tools. Both read and
 // edit the one session, so they share the font, the history, the glyph, the master and the selection.
 const editingScene = (id) => (sceneById(id)?.canvas ? sceneById(id).id : null);
-const halfOptions = { session, tool: () => activeTool, requestRender, onStatus, onEmptyClick: switchInScene };
+const halfOptions = { session, tool: () => activeTool, requestRender, onStatus, onEmptyClick: switchInScene, onFit: (half) => fit(half) };
 const halves = {
   main: createStageHalf({ ...halfOptions, name: 'main', svg: /** @type {SVGSVGElement} */ (/** @type {unknown} */ ($('stage'))), scene: () => editingScene(session.state.scene), focused: () => workHalf() === halves.main }),
   split: createStageHalf({ ...halfOptions, name: 'split', svg: /** @type {SVGSVGElement} */ (/** @type {unknown} */ ($('stage-split'))), scene: () => editingScene(session.state.split), focused: () => workHalf() === halves.split }),
@@ -107,33 +107,42 @@ function workHalf() {
 const tension = mountTensionControl({ session, root: $('tension-control'), onStatus });
 const bounds = mountBoundsControl({ session, root: $('bounds-control'), onStatus });
 
+const TOOL_HINTS = {
+  measure: 'Measure: move over the glyph for a horizontal slice, Option for vertical; click pins it',
+  lasso: 'Lasso: drag around points to select them (Shift adds, Option takes nodes only); Shift-V goes back to Select',
+  hand: 'Hand: drag to move the view',
+  zoom: 'Zoom: click to zoom in, Option-click to zoom out, drag a rectangle to fill the view',
+};
 function setTool(id) {
   if (id === activeTool) return;
   for (const h of [halves.main, halves.split]) {
     if (activeTool === 'pen') h.pen.cancel();
     if (activeTool === 'measure') h.measure.reset();
   }
-  // Treatment editing mode belongs to the Select tool's clicks.
-  if (id !== 'select' && session.state.cutMode) session.canvas.setCutMode(false);
+  // Treatment editing mode belongs to the Select tool's clicks (the Lasso is the Select tool with another drag).
+  if (id !== 'select' && id !== 'lasso' && session.state.cutMode) session.canvas.setCutMode(false);
   activeTool = id;
   session.canvas.setUi({ tool: id });
   $('scene-area').dataset.tool = id;
   for (const b of $('tool-palette').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.tool === id));
-  statusMsg = id === 'pen' ? halves.main.pen.hint() : id === 'measure' ? 'Measure: move over the glyph for a horizontal slice, Option for vertical; click pins it' : '';
+  statusMsg = id === 'pen' ? halves.main.pen.hint() : TOOL_HINTS[id] ?? '';
   updateStatus();
   requestRender();
 }
 
 // The agent reads the screen from the same lists that build it (src/ui/uiManifest.js); the pane and tab follow below.
 session.canvas.setUi({ manifest: uiManifest(PANELS), tool: activeTool });
-$('tool-palette').innerHTML = TOOLS.map((t) => `<button type="button" data-tool="${t.id}" aria-pressed="${t.id === activeTool}" title="${t.label} (${t.key.toUpperCase()})">${t.label}</button>`).join('');
+$('tool-palette').innerHTML = TOOLS.map((t) => `<button type="button" data-tool="${t.id}" aria-pressed="${t.id === activeTool}" title="${t.label} (${toolKey(t)})">${t.label}</button>`).join('');
 for (const b of $('tool-palette').querySelectorAll('button')) b.onclick = () => setTool(b.dataset.tool);
 window.addEventListener('keydown', (e) => {
   const el = /** @type {HTMLElement | null} */ (e.target instanceof HTMLElement ? e.target : null);
   if (e.metaKey || e.ctrlKey || e.altKey || (el && (/INPUT|TEXTAREA|SELECT/.test(el.tagName) || el.isContentEditable))) return;
   if (!workHalf().scene() || halves.main.pen.drawing || halves.split.pen.drawing) return;
-  const t = TOOLS.find((x) => x.key === e.key.toLowerCase());
-  if (t) { e.preventDefault(); setTool(t.id); }
+  // A tool key with Shift picks the Shift tool when there is one (Shift-V, the Lasso), else the plain tool.
+  const letter = e.key.toLowerCase();
+  const t = (e.shiftKey && TOOLS.find((x) => x.key === letter && x.shift)) || TOOLS.find((x) => x.key === letter && !x.shift);
+  // Shift-V again goes back from the Lasso to Select, as Glyphs cycles the two (Glyphs 4 Handbook, "Free-form Selections", read 2026-12-13).
+  if (t) { e.preventDefault(); setTool(t.id === 'lasso' && activeTool === 'lasso' ? 'select' : t.id); }
 });
 
 // ---------------------------------------------------------------- render loop
