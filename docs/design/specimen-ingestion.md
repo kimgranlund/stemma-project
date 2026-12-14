@@ -30,7 +30,7 @@ Ingestion runs in seven steps. Steps 1 to 5 are pure code in `src/reference/` (l
 
 ## Record schema
 
-One JSON record per reference, `specimen-record/1`, stored in the project folder at `references/<id>.json` (recommended on a decision card; awaiting Kim). Every value carries its **basis**: `measured` (code, from pixels), `judged` (the model, from the crop) or `stated` (the source says so).
+One JSON record per reference, `specimen-record/1`, stored in the project folder at `references/<id>.json` (Kim, on a decision card). Every value carries its **basis**: `measured` (code, from pixels), `judged` (the model, from the crop) or `stated` (the source says so).
 
 | Field | Holds | Basis |
 | --- | --- | --- |
@@ -88,10 +88,11 @@ Kim chose a synthetic page in the repository and the real screenshot kept local.
 
 ## Open questions
 
-- Where records live: the project folder (recommended, and built: `references/<id>.json`) or one library for all projects. Waiting on Kim's card; a shared library would read the same files from one place.
+- None open.
 
 ## Decisions
 
+- **2026-12-14. Reference records live in each project folder (Kim, on a decision card: "In each project folder").** One `references/<id>.json` per record, saved and opened with the project; there is no shared library across projects.
 - **2026-12-14. The screenshot stays out of the public repository (Kim, on a decision card).** Tests use a synthetic page; the real page runs as a local eval.
 - **2026-12-14. Each rubric category gives a position and a quality grade (Kim, on a decision card).** Positions are checkable; grades are measured as consistency where possible and marked judged otherwise.
 - **2026-12-14. Panels are found by paired straight edges, not by gutters.** A gutter cut splits a card at its own blank rows and fails where a page has margins of a second colour; a prototype with paired edges found every card on the Fab Figures screenshot.
@@ -101,7 +102,7 @@ Kim chose a synthetic page in the repository and the real screenshot kept local.
 
 - **2026-12-14. A measured grade uses a robust spread.** The interquartile range over 1.349 stands for the standard deviation and the median for the mean, so one glyph that is meant to differ (a 1 among figures) does not sink a set's grade. The bands stay as above.
 - **2026-12-14. A lapse caps a grade (review of PR 305).** A robust spread alone hid one or two glyphs far off, which is what a consistency grade is for; such glyphs now cap the grade at 2 and are named. Contrast is thin over thick everywhere in the record, and specimen strokes are measured down to one pixel.
-- **2026-12-14. The agent reads specimens through the reference tool (Kim, on a decision card: "Wire it into the agent").** Two actions, `specimen` and `label`, on the existing `reference` tool rather than a new tool, so the tool list grows by a few properties (the tool-text budget rises from 38,400 to 39,200 characters). Records are kept in the project folder as `references/<id>.json`, the recommended answer to the open card, written by a save when one changed and read on open. The model never overwrites a measured position.
+- **2026-12-14. The agent reads specimens through the reference tool (Kim, on a decision card: "Wire it into the agent").** Two actions, `specimen` and `label`, on the existing `reference` tool rather than a new tool, so the tool list grows by a few properties (the tool-text budget rises from 38,400 to 39,200 characters). Records are kept in the project folder as `references/<id>.json`, written by a save when one changed and read on open. The model never overwrites a measured position.
 - **2026-12-14. Unsaved records make the project unsaved, and open checks every record (review of PR 310).** The store reads the records and tells the session through `loadReferences` and `referencesSaved` (P1); a change counts in the file service's `dirty()`, and it counts as saved only once the store has written it. On open the session loads a file only if `checkRecord` passes and its id is its file name, and a save writes only kebab-case ids, so no record names a path outside `references/`. A record file of the wrong shape is refused, never thrown on, so one bad file cannot break an open. Each change emits a `references` session event, so the save indicator sees it; the model may change a grade or position it gave itself on a measured score, never a measured one. Shrunk screenshots are not yet tested: the chat sends images at most 1,568 px on the long edge (`src/agent/images.js`), and a long page arrives smaller than the sizes this doc's figures are for.
 - **2026-12-14. Alignment reads the lines of main-height glyphs; contrast outliers follow the contrast grade (second review of PR 305).** A line of symbols, whose brackets and dashes differ in height by design, no longer lowers the alignment grade. Contrast outliers are read only over glyphs with a hairline and not at the resolution floor, with the same rule as the contrast grade (`hairlinesOf`).
 - **2026-12-14. Weight reads each glyph's thick stroke; contrast reads the glyphs that have a thin stroke.** The stem is the 90th percentile stroke width, as PANOSE reads E's stem, over the glyphs at the set's main height that show one. Contrast is thin over thick over the glyphs that have a hairline, and its grade is how alike those ratios are: a 1 with no hairline is the design, not a lapse. When the hairlines are 3 pixels or less, one pixel moves the ratio by a band, so the grade is withheld and the confidence falls.
