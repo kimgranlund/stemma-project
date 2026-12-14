@@ -468,7 +468,7 @@ resized.observe($('split-half'));
 ui.effect(() => [ui.font(), ui.glyph(), ui.master()], () => { fillPickers(); });
 // The view fell back from an intermediate layer the glyph has no drawing for: say so once, on the status line (#251).
 // A component base that cannot be blended at the intermediate layer in view is drawn as in its master: say that too.
-ui.effect(() => [ui.glyph(), ui.master()], () => {
+ui.effect(() => [ui.font(), ui.glyph(), ui.master()], () => {
   const s = session.state;
   const layer = layerInView(s.font.glyphs[s.glyph], s.master);
   const blend = componentsAt(s.font, s.master, layer).problems;

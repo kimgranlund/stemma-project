@@ -9,6 +9,7 @@
 // (src/ops/metrics.js) and are addressed by id, never by name.
 
 import { newId, layerBounds } from '../core/model.js';
+import { componentsAt } from '../core/interpolate.js';
 import { valueFor } from './shape.js';
 import { perMasterNumber } from './util.js';
 /** @import { Registry } from '../core/registry.js' */
@@ -159,7 +160,8 @@ export function register(registry) {
       const master = font.masters.find((m) => m.id === layer.masterId);
       const have = new Set((layer.anchors ?? []).map((a) => a.name));
       const created = [];
-      for (const d of defaultAnchors(glyph, layer, master, font)) {
+      // Centred on the ink as drawn at this layer: components on an intermediate layer as the font draws them there.
+      for (const d of defaultAnchors(glyph, layer, master, componentsAt(font, ctx.env.target, layer).font)) {
         if (have.has(d.name)) continue;
         const a = { id: newId(layer, 'a'), name: d.name, x: d.x, y: d.y };
         (layer.anchors ??= []).push(a);

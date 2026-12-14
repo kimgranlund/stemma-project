@@ -440,3 +440,28 @@ test('intermediates: render draws a fallback master with its own components; unk
   assert.match(r.problems.join(), /Light~i1: x cannot be blended at \{500\}/);
   assert.equal((await s2.tools.metrics('ss,s', { master: 'Light~i1' })).problems.length, 1, 'the pooled path reports it too');
 });
+
+test('intermediates: decompose, useWidth and default anchors at {500} use the bases as drawn there; a component only a base intermediate places is drawn', () => {
+  const s = createSession({ font: compositeFont(), glyph: 'ss' });
+  const xsOf = (layer) => layer.paths.map((p) => p.points.map((q) => Math.round(q.x)).join(','));
+  // Decomposing keeps what the canvas showed in each layer: s's {500} drawing at {500}, Light's in Light.
+  s.tools.edit([{ op: 'decomposeComponents', glyph: 'ss', args: {} }], { why: 'Flatten' });
+  assert.deepEqual(xsOf(s.font.glyphs.ss.intermediates.i1), ['50,140,140,50', '500,590,590,500']);
+  assert.deepEqual(xsOf(s.font.glyphs.ss.layers.Light), ['50,110,110,50', '500,560,560,500']);
+  // useWidth at {500} takes the base's width there (s is 450 at {500}, 400 in Light).
+  const s2 = createSession({ font: compositeFont(), glyph: 'os' });
+  s2.tools.edit([{ op: 'addComponent', glyph: 'os', master: 'Light~i1', args: { base: 's', useWidth: true } }], { why: 'Take s' });
+  assert.equal(s2.font.glyphs.os.intermediates.i1.width, 450);
+  // Default anchors at {500} centre on the ink as drawn there: ss ink 50 to 590, so top at 320.
+  const s3 = createSession({ font: compositeFont(), glyph: 'ss' });
+  s3.tools.edit([{ op: 'addMissingAnchors', glyph: 'ss', args: {} }], { why: 'Anchors' });
+  assert.equal(s3.font.glyphs.ss.intermediates.i1.anchors.find((a) => a.name === 'top').x, 320);
+  assert.equal(s3.font.glyphs.ss.layers.Light.anchors.find((a) => a.name === 'top').x, 305);
+  // s's {500} drawing places dot, which no master of s places: ss at {500} draws it too, as dot is drawn there (blended to 750).
+  const f4 = compositeFont();
+  f4.glyphs.dot = { name: 'dot', layers: { Light: makeLayer('dot', 'Light', 100, [rect(700, 0, 20, 20)]), Bold: makeLayer('dot', 'Bold', 100, [rect(800, 0, 20, 20)]) } };
+  f4.glyphs.s.intermediates.i1 = { ...f4.glyphs.s.intermediates.i1, components: [{ id: 'c1', base: 'dot', transform: [1, 0, 0, 1, 0, 0] }] };
+  const s4 = createSession({ font: f4, glyph: 'ss' });
+  s4.canvas.setMaster('Light~i1');
+  assert.deepEqual(xsOf(s4.live().layer), ['50,140,140,50', '750,770,770,750', '500,590,590,500', '1200,1220,1220,1200']);
+});

@@ -210,12 +210,22 @@ export function componentsAt(font, target, layer) {
   const glyphs = { ...font.glyphs };
   /** @type {string[]} */
   const problems = [];
-  for (const name of names) {
+  // A worklist, not the closure alone: componentClosure walks master layers, and a base's drawing at this
+  // location (its own intermediate) can place a glyph no master places (a at {500} placing ogonek).
+  const queue = [...names];
+  /** @param {string} base */
+  const reach = (base) => {
+    for (const n of [base, ...componentClosure(font, base)]) if (!names.has(n)) { names.add(n); queue.push(n); }
+  };
+  while (queue.length) {
+    const name = /** @type {string} */ (queue.shift());
     const g = font.glyphs[name];
     if (!g || isSmart(g)) continue; // a smart part keeps its own drawing at the placement's values
     const r = glyphAt(font, name, location, { axes });
-    if (r.layer) glyphs[name] = { ...g, layers: { ...g.layers, [mid]: { ...r.layer, masterId: mid } } };
-    else problems.push(`${name} cannot be blended at ${im.name ?? sid} (${r.problem}), so it is drawn as in its master`);
+    if (r.layer) {
+      glyphs[name] = { ...g, layers: { ...g.layers, [mid]: { ...r.layer, masterId: mid } } };
+      for (const c of r.layer.components ?? []) reach(c.base);
+    } else problems.push(`${name} cannot be blended at ${im.name ?? sid} (${r.problem}), so it is drawn as in its master`);
   }
   const view = { font: { ...font, glyphs }, problems };
   views.set(key, view);
