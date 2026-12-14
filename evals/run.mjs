@@ -498,9 +498,10 @@ export function assertOne(a, ctx) {
 
 /**
  * @param {any} c
- * @param {{ beforeCall?: (session: any) => void, afterCall?: (session: any) => void }} [hooks] run around each scored call (not the setup)
+ * @param {{ beforeCall?: (session: any) => void, afterCall?: (session: any) => void, afterCase?: (session: any) => void }} [hooks]
+ *   beforeCall and afterCall run around each scored call (not the setup); afterCase once the calls are done
  */
-export async function runCase(c, { beforeCall, afterCall } = {}) {
+export async function runCase(c, { beforeCall, afterCall, afterCase } = {}) {
   const font = createSampleFont();
   if (c.settings) font.settings = { ...font.settings, ...c.settings };
   // offGrid: { glyph, by } moves every point of a glyph off the grid in every
@@ -525,6 +526,7 @@ export async function runCase(c, { beforeCall, afterCall } = {}) {
     catch (err) { error = err; break; }
     finally { afterCall?.(session); }
   }
+  afterCase?.(session);
   const failures = [];
   for (const a of c.expect) {
     let msg;
@@ -533,7 +535,7 @@ export async function runCase(c, { beforeCall, afterCall } = {}) {
     if (msg) failures.push(msg);
   }
   // refused lets a caller tell a case that checks an edit from one that checks a refusal (op-evals).
-  return { id: c.id, category: c.category, pass: failures.length === 0, failures, refused: error !== null, session };
+  return { id: c.id, category: c.category, pass: failures.length === 0, failures, refused: error !== null };
 }
 
 async function main() {

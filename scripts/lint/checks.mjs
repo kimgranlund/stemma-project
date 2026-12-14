@@ -793,12 +793,20 @@ const opEvals = {
       for (const c of loadCases()) {
         /** @type {{ ops: Set<string>, pushed: any[] }[]} */
         const calls = [];
+        // Entries any call has pushed: a redo pushes one back, which is not a new commit.
+        const known = new Set();
         let before = new Set();
+        let kept = new Set();
         const r = await runCase(c, {
           beforeCall: (session) => { seen = new Set(); before = new Set(session.state.undoStack); },
-          afterCall: (session) => { calls.push({ ops: seen ?? new Set(), pushed: session.state.undoStack.filter((e) => !before.has(e)) }); seen = null; },
+          afterCall: (session) => {
+            const pushed = session.state.undoStack.filter((e) => !before.has(e) && !known.has(e));
+            for (const e of pushed) known.add(e);
+            calls.push({ ops: seen ?? new Set(), pushed });
+            seen = null;
+          },
+          afterCase: (session) => { kept = new Set(session.state.undoStack); },
         });
-        const kept = new Set(r.session.state.undoStack);
         cases.push({ id: c.id, pass: r.pass, refused: r.refused,
           calls: calls.map((k) => ({ ops: [...k.ops], pushed: k.pushed.length, kept: k.pushed.some((e) => kept.has(e)) })) });
       }
@@ -809,6 +817,7 @@ const opEvals = {
     const covered = new Set();
     for (const c of cases.filter((x) => x.pass && !x.refused)) {
       // A commit runs no op itself: it keeps what the calls since the last commit proposed, so it takes their ops.
+      // It takes them all, not only the proposal it accepted, and a redo never counts (input drops re-pushed entries).
       let proposed = [];
       for (const k of c.calls) {
         if (!k.pushed) { proposed.push(...k.ops); continue; }
@@ -827,7 +836,8 @@ const opEvals = {
       { id: 'refused-after-an-edit', pass: true, refused: true, calls: [{ ops: ['deleteNodes'], pushed: 1, kept: true }] },
       { id: 'two-edits-one-undone', pass: true, refused: false, calls: [{ ops: ['moveNodes'], pushed: 1, kept: false }, { ops: ['setWidth'], pushed: 1, kept: true }, { ops: [], pushed: 0, kept: false }] },
       { id: 'proposal-accepted', pass: true, refused: false, calls: [{ ops: ['addPath'], pushed: 0, kept: false }, { ops: [], pushed: 1, kept: true }] },
-      { id: 'proposal-left-open', pass: true, refused: false, calls: [{ ops: ['removeOverlap'], pushed: 0, kept: false }, { ops: ['reversePath'], pushed: 1, kept: false }] },
+      { id: 'proposal-left-open', pass: true, refused: false, calls: [{ ops: ['removeOverlap'], pushed: 0, kept: false }, { ops: ['addPath'], pushed: 1, kept: true }, { ops: [], pushed: 0, kept: false }] },
+      { id: 'proposal-committed-then-undone', pass: true, refused: false, calls: [{ ops: ['reversePath'], pushed: 0, kept: false }, { ops: [], pushed: 1, kept: false }, { ops: [], pushed: 1, kept: true }] },
     ],
   },
   expect: ['closePath', 'deleteNodes', 'moveNodes', 'removeOverlap', 'reversePath'],
