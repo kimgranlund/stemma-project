@@ -12,6 +12,7 @@
 //   tuneTools.js      recipes, spacing and tune: adjust what is drawn, through edit
 //   projectTools.js   project, skill, writeSkill
 //   questionTools.js  ask, answer
+//   ticketTools.js    ticket
 //   viewTools.js      view: what the canvas and the page show (scene, glyph and master in view, selection, modes, panes)
 //   canvasSide.js     what the canvas calls while the person edits
 //   changes.js        what an edit changes: step addresses, diffs, undo entries, broken components
@@ -47,6 +48,7 @@ import { commitTools } from './commitTools.js';
 import { tuneTools } from './tuneTools.js';
 import { projectTools } from './projectTools.js';
 import { questionTools } from './questionTools.js';
+import { ticketTools } from './ticketTools.js';
 import { viewTools } from './viewTools.js';
 import { referenceTools } from './referenceTools.js';
 import { canvasSide } from './canvasSide.js';
@@ -152,8 +154,8 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     script,
     nextId, resetIds, tools: null, api: null,
   };
-  const families = { ...readTools(shared), ...outlineTools(shared), ...textTools(shared), ...editTools(shared), ...commitTools(shared), ...tuneTools(shared), ...projectTools(shared), ...questionTools(shared), ...viewTools(shared), ...referenceTools(shared) };
-  const tools = Object.fromEntries(['context', 'find', 'inspect', 'measure', 'metrics', 'uses', 'spacing', 'kerning', 'interpolate', 'landmarks', 'anatomy', 'edit', 'apply', 'cuts', 'tune', 'recipes', 'draw', 'render', 'check', 'commit', 'history', 'project', 'derive', 'sample', 'skill', 'writeSkill', 'ask', 'answer', 'describe', 'view', 'words', 'reference'].map((name) => [name, families[name]]));
+  const families = { ...readTools(shared), ...outlineTools(shared), ...textTools(shared), ...editTools(shared), ...commitTools(shared), ...tuneTools(shared), ...projectTools(shared), ...questionTools(shared), ...ticketTools(shared), ...viewTools(shared), ...referenceTools(shared) };
+  const tools = Object.fromEntries(['context', 'find', 'inspect', 'measure', 'metrics', 'uses', 'spacing', 'kerning', 'interpolate', 'landmarks', 'anatomy', 'edit', 'apply', 'cuts', 'tune', 'recipes', 'draw', 'render', 'check', 'commit', 'history', 'project', 'derive', 'sample', 'skill', 'writeSkill', 'ask', 'answer', 'describe', 'view', 'words', 'reference', 'ticket'].map((name) => [name, families[name]]));
   shared.tools = tools;
 
 

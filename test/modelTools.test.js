@@ -13,14 +13,14 @@ const fresh = () => createSession({ font: createSampleFont(), glyph: 'n' });
 
 test('the tool list comes from the session tools and the registry', () => {
   const defs = tools.definitions();
-  assert.deepEqual(defs.map((d) => d.name), ['context', 'metrics', 'uses', 'find', 'inspect', 'measure', 'anatomy', 'edit', 'draw', 'apply', 'check', 'commit', 'history', 'describe', 'project', 'skill', 'writeSkill', 'ask', 'cuts', 'tune', 'interpolate', 'recipes', 'sample', 'kerning', 'spacing', 'landmarks', 'derive', 'reference', 'view', 'words']);
+  assert.deepEqual(defs.map((d) => d.name), ['context', 'metrics', 'uses', 'find', 'inspect', 'measure', 'anatomy', 'edit', 'draw', 'apply', 'check', 'commit', 'history', 'describe', 'project', 'skill', 'writeSkill', 'ask', 'cuts', 'tune', 'interpolate', 'recipes', 'sample', 'kerning', 'spacing', 'landmarks', 'derive', 'reference', 'view', 'words', 'ticket']);
   const s = fresh();
   for (const d of defs) {
     assert.ok(typeof s.tools[d.name] === 'function', `${d.name} is a session tool`);
     assert.equal(d.input_schema.type, 'object');
     assert.equal(d.input_schema.additionalProperties, false, `${d.name} takes no unknown keys`);
     assert.equal(d.eager_input_streaming, true);
-    assert.match(d.description, /Effect: (read-only|edits|changes the font|changes the view|proposes a project change)\.$/);
+    assert.match(d.description, /Effect: (read-only|edits|changes the font|changes the view|proposes a project change|sends nothing)\.$/);
   }
   const edit = defs.find((d) => d.name === 'edit');
   assert.deepEqual(edit.input_schema.properties.steps.items.properties.op.enum, registry.names());

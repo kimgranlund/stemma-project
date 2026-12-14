@@ -6446,6 +6446,66 @@
    ]
   },
   {
+   "id": "ticket-drafts-a-feature-request",
+   "category": "ticket",
+   "request": "Write a ticket for a line-fill treatment so I can file it on GitHub.",
+   "calls": [
+    "ticket {\"kind\": \"feature\", \"title\": \"Line-fill treatment: fill glyphs with lines that follow the stroke\", \"fields\": {\"problem\": \"Line-fill display styles need dozens of hand-drawn strands per glyph, which break when the outline changes.\", \"proposal\": \"A live lineFill treatment like inkTrap: flow and concentric modes, count, weight and inset, the same strands in every master, baked at export.\", \"touches\": \"treatments, export\"}, \"labels\": [\"enhancement\", \"area:treatments\", \"area:export\"]}"
+   ],
+   "expect": [
+    {
+     "ticket": "feature",
+     "fields": [
+      "problem",
+      "proposal",
+      "touches"
+     ],
+     "labels": [
+      "area:export"
+     ]
+    },
+    {
+     "result": "kind",
+     "equals": "Feature request"
+    },
+    {
+     "result": "labels",
+     "equals": [
+      "enhancement",
+      "area:treatments",
+      "area:export"
+     ]
+    },
+    {
+     "unchanged": true
+    },
+    {
+     "undoDepth": 0
+    }
+   ]
+  },
+  {
+   "id": "ticket-needs-the-kinds-fields",
+   "category": "ticket",
+   "request": "File a feature request: make it nicer.",
+   "calls": [
+    "ticket {\"kind\": \"feature\", \"title\": \"Make it nicer\", \"fields\": {\"summary\": \"nicer\"}}"
+   ],
+   "expect": [
+    {
+     "error": "no field summary"
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    },
+    {
+     "undoDepth": 0,
+     "afterError": true
+    }
+   ]
+  },
+  {
    "id": "variation-offset-derives-bold",
    "category": "variation",
    "request": "Derive the Bold bolt M from the Light one by making it 15 units bolder all round.",

@@ -220,7 +220,7 @@ test('case 7: the GitHub link stays under the limit, even for a full buffer and 
   const url = issueUrl(r);
   assert.ok(url.length <= MAX_URL, `${url.length}`);
   const q = new URL(url).searchParams;
-  assert.equal(q.get('labels'), 'report');
+  assert.equal(q.get('labels'), 'bug'); // the bug kind's labels (src/diag/ticketKinds.json), as its GitHub form gives
   assert.ok(q.get('title').length > 0);
   assert.ok(q.get('body').includes('Paste the JSON'));
   // A small report keeps everything.

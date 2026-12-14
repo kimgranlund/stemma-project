@@ -12,6 +12,7 @@
   "public": [
     "capture.js",
     "hooks.js",
-    "report.js"
+    "report.js",
+    "tickets.js"
   ]
 }
