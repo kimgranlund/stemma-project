@@ -1,0 +1,56 @@
+// Reference records kept in the project's references/ folder (docs/design/specimen-ingestion.md):
+// a specimen page read by the reference tool, its measured values and the model's judgement, one
+// specimen-record/1 per file. Written by a save when a record changed, read back on open. Split
+// from files.js, whose save and open hooks it extends. A record holds no pixels; the page itself
+// is an attachment. The session owns the records (P1): this file reads them and tells the session
+// when they are saved or loaded.
+
+const DIR = 'references/';
+const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+/** @typedef {{ beforeSave: Array<(extra: any) => Promise<void>>, afterSave: Array<(extra: any) => void>, afterOpen: Array<(out: any, opened: any) => Promise<void>>, dirty: Array<() => boolean> }} SaveHooks */
+
+/**
+ * Register the save and open hooks that keep reference records on disk, over the file service's
+ * session, store and hooks. Unsaved records make the project dirty; they count as saved only once
+ * the store has written them.
+ * @param {{ session: any, store: any, hooks: SaveHooks }} parts
+ */
+export function keepReferences({ session, store, hooks }) {
+  const unsaved = () => (session.state.referencesRev ?? 0) !== (session.state.referencesSavedRev ?? 0);
+  hooks.dirty.push(unsaved);
+  hooks.beforeSave.push(async (extra) => {
+    const records = session.state.references;
+    if (!unsaved() || !records) return;
+    for (const [id, rec] of records) {
+      // An id becomes a file name: only a kebab-case one is written, so no record reaches outside references/.
+      if (!ID.test(id) || rec?.id !== id) continue;
+      extra.extraFiles[`${DIR}${id}.json`] = `${JSON.stringify(rec, null, 1)}\n`;
+    }
+    // The revision rides on this save's own extra, so overlapping saves each mark only what they wrote.
+    extra.referencesRev = session.state.referencesRev;
+    extra.referencesProject = session.font.project?.manifest?.id ?? null;
+  });
+  hooks.afterSave.push((extra) => {
+    // A save that lands after another project opened marks nothing in the new one.
+    if (extra.referencesRev != null && extra.referencesProject === (session.font.project?.manifest?.id ?? null)) session.referencesSaved(extra.referencesRev);
+  });
+
+  hooks.afterOpen.push(async (out, { projectId: id }) => {
+    /** @type {Array<[string, any]>} */
+    const entries = [];
+    const problem = (/** @type {string} */ name, /** @type {string} */ why) => out.problems.push({ file: `${DIR}${name}.json`, problem: why, fix: 'Fix or delete the file; the reference record is not loaded.' });
+    if (id && store.readFiles) {
+      const saved = await store.readFiles({ projectId: id, prefix: DIR });
+      if ((session.font.project?.manifest?.id ?? null) !== id) return; // another project opened meanwhile
+      for (const [path, text] of saved.filter(([p]) => p.endsWith('.json')).sort()) {
+        const name = path.slice(DIR.length, -'.json'.length);
+        try { entries.push([name, JSON.parse(text)]); } catch { problem(name, 'not valid JSON'); }
+      }
+    }
+    // The session checks each record and keeps the sound ones (P1).
+    for (const r of session.loadReferences(entries)) problem(r.name, r.problem);
+    const records = session.state.references;
+    if (records.size) out.notes.push(`${records.size} reference record${records.size === 1 ? '' : 's'}: ${[...records.keys()].join(', ')}`);
+  });
+}

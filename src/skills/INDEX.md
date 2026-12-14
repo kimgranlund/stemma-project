@@ -20,6 +20,7 @@ Chat skills: the built-in Markdown files in `builtin/`, their generated `registr
 | `ink-traps.md` | Add ink traps to the sharp inside corners of a glyph, live, so the joins stay open at small sizes. |
 | `make-skill.md` | Write, change or delete a project skill, from what was just done or from a description; it is saved only when the designer accepts the proposal. |
 | `outline-review.md` | Review a glyph's outlines without changing them - direction, compatibility, open paths, handles and missing extremes. |
+| `read-specimen.md` | Read a type specimen page (a Behance or foundry page, a long screenshot) into a reference record - panels, every example glyph, traits and rubric scores - then label the glyphs … |
 | `spacing-from-sides.md` | Set a glyph's sidebearings from the font's straight and round sides, one master at a time. |
 
 <!-- end of generated part -->
