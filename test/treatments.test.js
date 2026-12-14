@@ -548,7 +548,7 @@ test('#295: bake and OTF export keep the lines; a glyph the pattern cannot fill 
     { points: [[100, 350], [100, 500], [500, 500], [500, 350]] },
   ]);
   assert.match(plan(two).reason, /has 2 counters/);
-  assert.match(plan(two, 'shape:*', { count: 5, pattern: 'flow' }).reason, /flow pattern is not built yet/);
+  assert.match(plan(two, 'shape:*', { count: 5, pattern: 'flow' }).reason, /has a counter/);
   assert.match(plan(two, 'shape:p99').reason, /no closed path p99/);
   // A glyph with only components has no shape of its own: the op refuses '*' there.
   const c = createSession({ font: createSampleFont(), glyph: 'o' });
@@ -591,4 +591,49 @@ test('#295 review: a path target takes its counters, a counter alone is refused,
   const res = await runCommand(u, `apply fillLines o/Light/${outer.id} --count 3`);
   assert.equal(res.applied, true);
   assert.deepEqual(res.glyphs, ['o']);
+});
+
+test('#295 slice 2: flow strands run end to end along one stroke, fan with it and match across masters', () => {
+  // A stem that flares at the foot, wider in Bold; and an arch with flat cut ends.
+  const light = makeLayer('I', 'm-light', 300, [{ points: [[50, 0], [250, 0], [190, 700], [110, 700]] }]);
+  const bold = makeLayer('I', 'm-bold', 400, [{ points: [[40, 0], [360, 0], [260, 700], [140, 700]] }]);
+  const plans = [light, bold].map((l) => fillLines.plan(l, 'shape:*', { pattern: 'flow', count: 6, weight: 8 }, {}));
+  for (const r of plans) {
+    assert.equal(r.ok, true, r.reason);
+    assert.equal(r.contours, 6);
+    assert.deepEqual([...r.replace], ['p1']);
+  }
+  // The same contours with the same point counts in both masters, so they interpolate.
+  assert.deepEqual(plans[0].lines.map(([e]) => e.length), plans[1].lines.map(([e]) => e.length));
+  // Each strand reaches both caps, and the strands spread where the stem is wide.
+  /** @param {any[]} e @param {number} y */
+  const xsAt = (e, y) => {
+    const xs = [];
+    for (let i = 0; i < e.length; i++) { const a = e[i], b = e[(i + 1) % e.length]; if ((a.y - y) * (b.y - y) < 0) xs.push(a.x + ((y - a.y) / (b.y - a.y)) * (b.x - a.x)); }
+    return xs.sort((p, q) => p - q);
+  };
+  for (const [e] of plans[0].lines) {
+    const ys = e.map((p) => p.y);
+    assert.ok(Math.min(...ys) <= 0.01 && Math.max(...ys) >= 699.99, 'a strand runs from the foot to the top');
+    assert.ok(Math.abs(polygonArea(e)) > 0 && polygonArea(e) * polygonArea(flattenPath(light.paths[0], 4)) > 0, 'a strand turns the outline\'s way');
+  }
+  const centres = (/** @type {number} */ y) => plans[0].lines.map(([e]) => { const xs = xsAt(e, y); return (xs[0] + xs[xs.length - 1]) / 2; }).sort((p, q) => p - q);
+  const gap = (/** @type {number[]} */ c) => (c[c.length - 1] - c[0]) / (c.length - 1);
+  assert.ok(Math.abs(gap(centres(20)) - (200 - 2 * 20 * 60 / 700) / 6) < 0.5, 'at the foot the strands sit a sixth of the width apart');
+  assert.ok(gap(centres(20)) > 2 * gap(centres(680)), 'the strands fan out where the stem widens');
+  // An arch: the strands follow the curve, each ending on both cut ends.
+  const pts = [];
+  for (let i = 0; i <= 16; i++) { const t = (Math.PI * i) / 16; pts.push([300 + 300 * Math.cos(t), 300 * Math.sin(t)]); }
+  for (let i = 16; i >= 0; i--) { const t = (Math.PI * i) / 16; pts.push([300 + 220 * Math.cos(t), 220 * Math.sin(t)]); }
+  const arch = fillLines.plan(makeLayer('c', 'm', 600, [{ points: pts.reverse() }]), 'shape:*', { pattern: 'flow', count: 4, weight: 6 }, {});
+  assert.equal(arch.ok, true, arch.reason);
+  for (const [e] of arch.lines) {
+    const low = e.filter((p) => p.y < 1);
+    assert.ok(low.some((p) => p.x < 80) && low.some((p) => p.x > 520), 'a strand ends on both cut ends of the arch');
+  }
+  // What flow does not draw yet says why.
+  const font = createSampleFont();
+  assert.match(fillLines.plan(font.glyphs.o.layers['m-light'], 'shape:*', { pattern: 'flow' }, {}).reason, /has a counter/);
+  assert.match(fillLines.plan(font.glyphs.n.layers['m-light'], 'shape:*', { pattern: 'flow' }, {}).reason, /leaves the shape/);
+  assert.match(fillLines.plan(light, 'shape:*', { pattern: 'flow', inset: 90 }, {}).reason, /leaves no room/);
 });
