@@ -74,14 +74,14 @@ export function parsePredicate(body, element) {
     if (i > 0) {
       const name = text.slice(0, i).trim();
       const value = parseValue(text.slice(i + op.length));
-      return resolvePredicate({ name, op, value });
+      return resolvePredicate({ name, op, value, element });
     }
   }
   return resolveBareWord(text, element);
 }
 
-/** @param {{ name: string, op: string, value: any }} p @returns {{ prop: string, op: string, value: any }} */
-function resolvePredicate({ name, op, value }) {
+/** @param {{ name: string, op: string, value: any, element?: string }} p @returns {{ prop: string, op: string, value: any }} */
+function resolvePredicate({ name, op, value, element }) {
   const M = /** @type {Record<string, any>} */ (measures);
   const id = vocab.resolve(name, { log: false, expect: 'property' }) ?? (M[name] ? name : null);
   if (!id || !M[id]) {
@@ -89,12 +89,14 @@ function resolvePredicate({ name, op, value }) {
   }
   // Enumerated values resolve through the vocabulary too: [side=inside] -> concave.
   if (typeof value === 'string') value = normalizeEnumValue(id, value);
-  const values = /** @type {string[] | undefined} */ (M[id].values);
+  // A node's type and a segment's type are different lists; a corner or an extremum is a node.
+  const kind = element === 'corner' || element === 'extremum' ? 'node' : element === 'inflection' ? 'segment' : element;
+  const values = /** @type {string[] | undefined} */ ((kind && M[id].valuesOf?.[kind]) ?? M[id].values);
   if (values && (op === '=' || op === '!=')) {
     const word = String(value).toLowerCase();
     const known = values.find((v) => v.toLowerCase() === word) ?? M[id].aliases?.[word];
     // A value no element can have would match nothing (or everything, with !=) without a word: refuse it instead.
-    if (!known) throw new SelectorError(`[${name}${op}${value}]: ${id} is one of ${values.join(', ')}.`, /\sor\s|\|/.test(String(value)) ? `One value per predicate; for either of two, run two finds and combine them.` : '');
+    if (!known) throw new SelectorError(`[${name}${op}${value}]: ${id} is one of ${values.join(', ')}, as in [${id}=${values[0]}].`, /\sor\s|\||,/.test(String(value)) ? `One value per predicate; for either of two, run two finds and combine them.` : '');
     value = known;
   }
   return { prop: id, op, value };
@@ -264,9 +266,12 @@ function glyphError(message, hint) { throw new SelectorError(message, hint); }
 function glyphFilterValue(key, value) {
   const scheme = GLYPH_FILTERS[key];
   if (!scheme) return value;
-  if (vocab.resolve(value, { log: false, expect: scheme })) return value;
+  // The canonical notation, so case=Lower matches the glyphs case=lower does.
   const notations = vocab.enumOf(scheme);
-  if (notations.some((/** @type {string} */ n) => n.toLowerCase() === value.toLowerCase())) return value;
+  const exact = notations.find((/** @type {string} */ n) => n.toLowerCase() === value.toLowerCase());
+  if (exact) return exact;
+  const c = vocab.resolve(value, { log: false, expect: scheme });
+  if (c && vocab.get(c).scheme === scheme) return vocab.get(c).notation ?? value;
   return glyphError(`glyphs(${key}=${value}): ${key} is one of ${notations.join(', ')}.`, '');
 }
 
@@ -282,6 +287,7 @@ function parseGlyphScope(text) {
   if (parts.some((part) => part.includes('=') || part.includes('('))) {
     const filter = /** @type {Record<string, any>} */ ({});
     for (const part of parts) {
+      if (part === 'letters') { filter.category = 'Letter'; continue; }
       const eq = part.indexOf('=');
       if (eq < 0 || part.includes('(')) glyphFilterKey(eq < 0 ? part : part.slice(0, eq).trim(), part);
       const key = glyphFilterKey(part.slice(0, eq).trim(), part);

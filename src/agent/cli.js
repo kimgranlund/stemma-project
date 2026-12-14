@@ -413,7 +413,6 @@ export const COMMAND_TABLE = {
     for (let i = 0; i < toks.length; i++) {
       if (toks[i] === '--discard') opts.discard = true;
       else if (FLAGS[toks[i]]) { if (toks[i + 1] === undefined) throw new Error(`new: ${toks[i]} needs a value`); opts[FLAGS[toks[i]]] = toks[++i]; }
-      else if (toks[i].startsWith('--')) throw new Error(`new: unknown option ${toks[i]}; use --master, --upm, --chars or --discard`);
       else words.push(toks[i]);
     }
     return t.project({ action: 'new', name: words.join(' '), ...opts }, PERSON);
@@ -426,8 +425,6 @@ export const COMMAND_TABLE = {
   delete({ t, rest }) {
     // delete Atlas [--permanently]: the person's step; the agent's project tool has no delete
     const toks = tokenize(rest);
-    const bad = toks.find((t) => t.startsWith('--') && t !== '--permanently');
-    if (bad) throw new Error(`delete: unknown option ${bad}; use --permanently to free its room now instead of moving it to the trash`);
     return t.project({ action: 'delete', project: toks.filter((x) => x !== '--permanently').join(' ') || undefined, permanently: toks.includes('--permanently') }, PERSON);
   },
   storage({ t, rest }) {
@@ -633,7 +630,7 @@ export const COMMAND_TABLE = {
  * @param {any} session @param {string} cmd @param {string} rest @returns {string | null}
  */
 function notReplayed(session, cmd, rest) {
-  return commandSpec(cmd).once?.(tokenize(rest), session) ?? null;
+  return commandSpec(cmd).once?.(tokenize(rest), session, cmd) ?? null;
 }
 
 /**
@@ -655,7 +652,7 @@ export async function runCommand(session, line, { record = true } = {}) {
   const rest = sp < 0 ? '' : text.slice(sp + 1).trim();
   if (Object.hasOwn(COMMAND_TABLE, cmd)) {
     // A flag the command doesn't take is refused before anything runs, never read as a glyph name or a parameter.
-    const bad = unknownFlags(cmd, tokenize(rest));
+    const bad = unknownFlags(cmd, rest);
     if (bad.length) {
       const err = unknownFlagError(cmd, bad);
       if (record) session.recordLine?.(text, { by: 'person', before: session.scriptBegin?.(), error: err.message });

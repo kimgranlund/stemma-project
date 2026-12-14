@@ -14,7 +14,7 @@
 //             help: prints documentation
 // flags       name -> 'bool' (takes no value) or 'value' (takes the next word); the -- why is not a flag
 // params      true when other --name value pairs are the command's own parameters (a treatment's depth)
-// once        (tokens, session) -> why the line must not run again on replay, or null
+// once        (tokens, session, cmd) -> why the line must not run again on replay, or null
 // returnsSet  true when the result is a named set ($c1) a later command can take
 // alias       the command this one spells another way; it shares that command's declaration
 
@@ -24,7 +24,7 @@
  * @property {Effect} [effect]
  * @property {Record<string, 'bool' | 'value'>} [flags]
  * @property {boolean} [params]
- * @property {(tokens: string[], session: any) => string | null} [once]
+ * @property {(tokens: string[], session: any, cmd: string) => string | null} [once]
  * @property {boolean} [returnsSet]
  * @property {string} [alias]
  */
@@ -55,7 +55,8 @@ export const COMMAND_SPECS = {
   accept: {
     effect: 'edit',
     flags: { glyphs: 'value', except: 'value' },
-    once: (toks, session) => (toks[0]?.startsWith('$') && session.state?.exports?.has(toks[0]) ? 'writes outside the editor' : null),
+    // Only the person's spelling accepts an export; the model's commit is refused, and a refused line replays as written.
+    once: (toks, session, cmd) => (cmd === 'accept' && toks[0]?.startsWith('$') && session.state?.exports?.has(toks[0]) ? 'writes outside the editor' : null),
   },
   commit: { alias: 'accept' },
   reject: { effect: 'edit' },
@@ -112,20 +113,21 @@ export function commandSpec(cmd) {
 }
 
 /**
- * The --flags of a line that its command does not declare, read before the line runs. The why after a
- * lone -- is not read, nor any word that is not exactly --name (a quoted value, JSON, a negative number).
- * @param {string} cmd @param {string[]} tokens the line's words after the command, as tokenize gives them
+ * The --flags of a line that its command does not declare, read before the line runs. Words are read as
+ * typed: a quoted word ("--x") is a value, never a flag, and a body in JSON ([...] or {...}) has no flags.
+ * Reading stops at a lone -- (the why). --name=value counts as --name, so the error can teach the spelling.
+ * @param {string} cmd @param {string} rest the line after the command word, as typed
  * @returns {string[]}
  */
-export function unknownFlags(cmd, tokens) {
+export function unknownFlags(cmd, rest) {
   const spec = commandSpec(cmd);
   if (spec.params) return [];
   const flags = spec.flags ?? {};
   const out = [];
-  for (const tok of tokens) {
-    if (tok === '--') break;
-    const m = tok.match(/^--([A-Za-z][\w-]*)$/);
-    if (m && !Object.hasOwn(flags, m[1])) out.push(tok);
+  for (const tok of rest.match(/(?:"[^"]*"|'[^']*'|[^\s"']+|["'])+/g) ?? []) {
+    if (tok === '--' || tok.startsWith('[') || tok.startsWith('{')) break;
+    const m = tok.match(/^--([A-Za-z][\w-]*)(=.*)?$/);
+    if (m && (m[2] !== undefined || !Object.hasOwn(flags, m[1]))) out.push(tok);
   }
   return out;
 }
@@ -135,7 +137,11 @@ export function unknownFlags(cmd, tokens) {
  * @param {string} cmd @param {string[]} bad
  */
 export function unknownFlagError(cmd, bad) {
-  const flags = Object.entries(commandSpec(cmd).flags ?? {}).map(([f, kind]) => (kind === 'value' ? `--${f} <value>` : `--${f}`));
+  const spec = commandSpec(cmd);
+  const flags = Object.entries(spec.flags ?? {}).map(([f, kind]) => (kind === 'value' ? `--${f} <value>` : `--${f}`));
   const takes = flags.length ? `${cmd} takes ${flags.join(', ')}` : `${cmd} takes no options`;
-  return new Error(`${cmd}: unknown option${bad.length === 1 ? '' : 's'} ${bad.join(', ')}; ${bad.length === 1 ? 'it is' : 'they are'} not an option of ${cmd}. ${takes}; "help ${cmd}" says more.`);
+  // --master=Bold is a known flag spelled with =; teach the spelling instead of calling it unknown.
+  const spelled = bad.map((b) => b.match(/^--([\w-]+)=(.*)$/)).find((m) => m && Object.hasOwn(spec.flags ?? {}, m[1]));
+  if (spelled) return new Error(`${cmd}: write ${spelled[0]} as --${spelled[1]} ${spelled[2]}, with a space. ${takes}.`);
+  return new Error(`${cmd}: unknown option${bad.length === 1 ? '' : 's'} ${bad.join(', ')}; ${bad.length === 1 ? 'it is' : 'they are'} not an option of ${cmd}. ${takes}.`);
 }
