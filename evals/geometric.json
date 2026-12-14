@@ -4892,6 +4892,27 @@
    ]
   },
   {
+   "id": "question-own-words",
+   "category": "autonomy",
+   "request": "Ask me which corner of the n gets an ink trap; I'll answer in my own words.",
+   "calls": [
+    "ask {\"question\":\"Which corner of the n gets the ink trap?\",\"choices\":[\"The right inside corner\",\"Both inside corners\"],\"at\":[\"n/Light/p1/n19\",\"n/Light/n2\"]}",
+    "answer $q1 -- neither as written: only the inside corner at n19",
+    "apply inkTrap 'n / all >> corner[concave][turnAngle>=80]' --depth 0.6stem"
+   ],
+   "expect": [
+    {
+     "treatment": "n/Light",
+     "type": "inkTrap",
+     "count": 1,
+     "target": "n19",
+     "params": {
+      "depth": "0.6stem"
+     }
+    }
+   ]
+  },
+  {
    "id": "alternates-repeat-o",
    "category": "alternates",
    "request": "When two o's come in a row, give the second one an alternate drawing, 20 units wider.",

@@ -124,7 +124,7 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
     holdExport(data) {
       const id = nextId('$p');
       s.exports.set(id, { id, kind: 'export', ...data });
-      s.log.push({ tool: 'export', proposal: id, format: data.format });
+      s.log.push({ tool: 'export', proposal: id, format: data.format, by: s.actor ?? 'person' });
       emit('proposal');
       return id;
     },

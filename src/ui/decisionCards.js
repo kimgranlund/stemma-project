@@ -4,6 +4,8 @@
 // to the same session calls the Decisions tab and the CLI use.
 
 import { createDecisionTracker } from './decisions.js';
+// What the agent hears when the person settles its proposal from a card or the Decisions tab.
+export { agentProposal, decisionReply } from './decisions.js';
 import { skillProposalHtml, skillButtonLabel } from './skillProposal.js';
 import { escapeHtml } from '../core/html.js';
 

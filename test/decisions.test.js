@@ -141,3 +141,19 @@ test('pane widths are clamped and the saved layout is checked field by field', (
   storage.setItem('stemma.layout.v1', JSON.stringify({ rail: 'nope', tab: 'nope' }));
   assert.deepEqual(readLayout(storage), { left: 240, right: 360, rail: 'glyphs', tab: 'chat' });
 });
+
+test('settling the agent\'s own proposal tells the agent what happened; the person\'s own proposals tell it nothing', async () => {
+  const { agentProposal, decisionReply } = await import('../src/ui/decisions.js');
+  const { session } = fresh();
+  const mine = session.tools.edit(nudge(), { why: 'Mine', propose: true });
+  assert.equal(agentProposal(session, mine.proposal), null);
+  const p = session.asAgent(() => session.tools.edit(nudge(6), { why: 'Widen the stem', propose: true }));
+  const asked = agentProposal(session, p.proposal);
+  assert.deepEqual(asked, { id: p.proposal, why: 'Widen the stem', kind: 'edit', confirm: false });
+  const r = session.tools.commit(p.proposal, { byPerson: true });
+  assert.equal(decisionReply(asked, 'accept', r), `I accepted ${p.proposal} (Widen the stem): applied to n.`);
+  assert.equal(decisionReply(asked, 'reject', { rejected: p.proposal }), `I rejected ${p.proposal} (Widen the stem).`);
+  assert.equal(decisionReply(asked, 'accept', null, 'it is stale'), `I tried to accept ${p.proposal} (Widen the stem), but it failed: it is stale`);
+  assert.equal(decisionReply({ ...asked, kind: 'export' }, 'accept', { exported: 'Sample-Light.otf' }), `I accepted ${p.proposal} (Widen the stem): exported Sample-Light.otf.`);
+  assert.equal(decisionReply({ ...asked, confirm: true }, 'accept', { accepted: ['n'], stale: ['o'] }), `I confirmed ${p.proposal} (Widen the stem): applied to n; left out o, which changed after the proposal.`);
+});

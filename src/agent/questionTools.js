@@ -7,12 +7,26 @@ import { parseAddress, masterById, findPoint, resolveTarget, layerInView } from 
 export function questionTools(shared) {
   const { s, emit, masterName } = shared;
 
+  /**
+   * Why an address in at names no point, read back part by part, so the model can see which part
+   * went wrong: an address is glyph/master/[path/]point, and the first part is a glyph name.
+   */
+  function addressError(a, r, g, m, id) {
+    const inView = `${s.glyph}/${masterName(s.master)}/${id ?? 'n4'}`;
+    const how = `An address is glyph/master/point (the path is optional), such as ${inView}, or the point id alone (${id ?? 'n4'}) for ${s.glyph} in view.`;
+    if (!g) return `ask: ${a} names glyph "${r.glyph}", which the font does not have. ${how}`;
+    if (!m) return `ask: ${a} names master "${r.master}", which the font does not have. ${how}`;
+    const where = `${r.glyph ?? s.glyph} in ${masterName(m)}`;
+    return `ask: ${a} is not a point: ${where} has no point ${id}.${r.glyph && r.glyph !== s.glyph ? ` The glyph in view is ${s.glyph}; the first part of an address is the glyph name.` : ''} ${how}`;
+  }
+
   return {
     /**
      * Ask the person a question with choices, and wait for their answer. Nothing changes in the font.
      *   question   one line
      *   choices    2 to 6 short labels; with variants, one per variant (default A, B, C, D)
-     *   at         point addresses the question is about (n/Bold/n19): numbered on the canvas;
+     *   at         point addresses the question is about (glyph/master/point, such as A/Bold/n19, or
+     *              n19 for the glyph in view): numbered on the canvas;
      *              with one address per choice, label i marks choice i
      *   fields     editable values the person can change before answering: { Depth: '0.6stem' }
      *   variants   2 to 4 open proposal handles ($p2 ...): the question becomes a thread on the
@@ -36,7 +50,7 @@ export function questionTools(shared) {
         const g = s.font.glyphs[r.glyph ?? s.glyph];
         const m = r.master ? resolveTarget(s.font, r.master) : s.master;
         const id = r.id ?? r.path;
-        if (!g || !m || !findPoint(layerInView(g, m), id)) throw new Error(`ask: ${a} is not a point; use an address such as ${s.glyph}/${masterName(s.master)}/n4.`);
+        if (!g || !m || !findPoint(layerInView(g, m), id)) throw new Error(addressError(a, r, g, m, id));
       }
       const fs = fields && typeof fields === 'object' ? Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, String(v)])) : {};
       const id = shared.nextId('$q');
@@ -44,11 +58,11 @@ export function questionTools(shared) {
       s.questions.set(id, q);
       s.log.push({ tool: 'ask', question: id });
       emit('question');
-      return { question: id, choices: cs.map((c, i) => `${i + 1}. ${c}`), ...(vs.length ? { thread: `shown on the canvas with ${vs.length} variants` } : {}), next: 'End your turn: the answer arrives as the person\'s next message.' };
+      return { question: id, choices: cs.map((c, i) => `${i + 1}. ${c}`), ...(vs.length ? { thread: `shown on the canvas with ${vs.length} variants` } : {}), next: 'End your turn: the answer arrives as the person\'s next message, a choice or their own words.' };
     },
     /**
      * The person's answer to a question: choice by number (1-based) or label, fields changed,
-     * an optional comment. With variants, the chosen proposal is accepted and the others rejected.
+     * an optional comment. A comment with no choice is an answer in their own words (choice null). With variants, the chosen proposal is accepted and the others rejected.
      * Returns { text }, the answer as a line for the chat.
      * @param {string} [id]
      * @param {{ choice?: number | string, fields?: Record<string, string | number>, comment?: string }} [input]
@@ -60,24 +74,27 @@ export function questionTools(shared) {
         throw new Error(`No question ${id ?? ''}`.trim() + (open.length ? `. Open questions: ${open.join(', ')}.` : '. No question is open: ask makes one.'));
       }
       if (q.status !== 'open') throw new Error(`${q.id} is already answered: ${q.answer.text}`);
-      let i = typeof choice === 'number' || /^\d+$/.test(String(choice)) ? Number(choice) - 1 : q.choices.findIndex((c) => c.toLowerCase().startsWith(String(choice).toLowerCase()));
-      if (!(i >= 0 && i < q.choices.length)) throw new Error(`${q.id}: choose 1 to ${q.choices.length} (${q.choices.join(' | ')})`);
+      // No choice, only words: the person's own answer ("none of these; I meant …").
+      const own = (choice == null || choice === '') && typeof comment === 'string' && comment.trim() !== '';
+      let i = own ? -1 : typeof choice === 'number' || /^\d+$/.test(String(choice)) ? Number(choice) - 1 : q.choices.findIndex((c) => c.toLowerCase().startsWith(String(choice).toLowerCase()));
+      if (!own && !(i >= 0 && i < q.choices.length)) throw new Error(`${q.id}: choose 1 to ${q.choices.length} (${q.choices.join(' | ')}), or answer in your own words with a comment only`);
       const vals = { ...q.fields };
       for (const [k, v] of Object.entries(fields ?? {})) { if (!(k in q.fields)) throw new Error(`${q.id} has no field ${k}; fields: ${Object.keys(q.fields).join(', ') || 'none'}`); vals[k] = String(v); }
       let applied = null;
-      if (q.variants.length) {
+      if (q.variants.length && !own) {
         q.variants.forEach((v, j) => { if (j !== i && s.proposals.has(v)) shared.tools.commit(v, { reject: true }); });
         if (s.proposals.has(q.variants[i])) applied = shared.tools.commit(q.variants[i], { byPerson: true });
       }
       const changed = Object.entries(vals).filter(([k, v]) => v !== q.fields[k]);
-      const text = `Answer to ${q.id} (${q.question}): ${i + 1}. ${q.choices[i]}` +
+      const text = `Answer to ${q.id} (${q.question}): ${own ? `none of the choices${q.variants.length ? ' (the variants are still open)' : ''}; in my own words: ${comment.trim()}` : `${i + 1}. ${q.choices[i]}`}` +
         (Object.keys(vals).length ? `; ${Object.entries(vals).map(([k, v]) => `${k} ${v}`).join(', ')}${changed.length ? ' (changed by me)' : ''}` : '') +
-        (applied ? `; I accepted ${q.variants[i]}` : '') + (comment ? `. ${comment}` : '');
+        (applied ? `; I accepted ${q.variants[i]}` : '') + (comment && !own ? `. ${comment}` : '');
       q.status = 'answered';
-      q.answer = { choice: i + 1, fields: vals, comment: comment ?? null, text };
-      s.log.push({ tool: 'answer', question: q.id, choice: i + 1 });
+      const picked = own ? null : i + 1;
+      q.answer = { choice: picked, fields: vals, comment: comment ?? null, text };
+      s.log.push({ tool: 'answer', question: q.id, choice: picked });
       emit('question');
-      return { question: q.id, choice: i + 1, label: q.choices[i], fields: vals, ...(applied ? { accepted: q.variants[i] } : {}), text };
+      return { question: q.id, choice: picked, label: own ? null : q.choices[i], fields: vals, ...(applied ? { accepted: q.variants[i] } : {}), text };
     },
   };
 }

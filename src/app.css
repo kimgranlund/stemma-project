@@ -199,6 +199,10 @@ select { border: 1px solid var(--line); background: var(--panel); border-radius:
 /* Questions with choices, and the canvas thread (questionCards.js). */
 .question .choices { display: grid; gap: 2px; margin: 6px 0; }
 .question .choice { display: flex; gap: 6px; align-items: baseline; cursor: pointer; }
+.question .choice-btn { text-align: left; padding: 5px 10px; }
+.question .choice-btn:hover, .question .choice-btn:focus-visible { border-color: var(--accent); }
+/* Answer waits for a choice or words: it reads as waiting, not as a button that does nothing. */
+.question button.primary:disabled, .thread-pin button.primary:disabled { background: var(--panel); border-color: var(--line); color: var(--muted); cursor: not-allowed; }
 .question .fields { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 4px 0; }
 .question .fields input { width: 7em; }
 .question .comment, .thread-pin .comment { width: 100%; box-sizing: border-box; resize: vertical; margin-top: 4px; }

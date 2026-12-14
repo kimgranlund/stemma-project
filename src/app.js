@@ -26,6 +26,7 @@ import { mountLayout } from './ui/layout.js';
 import { PANELS } from './ui/panels/index.js';
 import { TOOLS, toolKey, uiManifest } from './ui/uiManifest.js';
 import { mountDecisionCards } from './ui/decisionCards.js';
+import { agentProposal, decisionReply } from './ui/decisionCards.js';
 import { mountQuestionCards } from './ui/questionCards.js';
 import { layerToSVG } from './core/svgpath.js';
 import { createDiagnostics } from './diag/capture.js';
@@ -367,22 +368,33 @@ function renderGlyphList() {
 
 
 // Accepting and rejecting, shared by the Decisions tab and the chat's cards.
+// A decision taken on the agent's own proposal, from a card or the Decisions tab, goes to the
+// agent as the person's next message, so it carries on at once (decisionReply in src/ui/decisions.js).
+function tellAgent(asked, action, result, error) {
+  if (asked) chat.deliver(decisionReply(asked, action, result, error));
+}
 function acceptDecision(id) {
   if (session.state.exports.has(id)) return acceptExport(id);
+  const asked = agentProposal(session, id);
   // A click here is the person's own accept, which anatomy tags (tagEndings) need.
-  try { session.recorded(`accept ${id}`, () => session.tools.commit(id, { byPerson: true })); } catch (err) { statusMsg = err.message; updateStatus(); }
+  try { tellAgent(asked, 'accept', session.recorded(`accept ${id}`, () => session.tools.commit(id, { byPerson: true }))); }
+  catch (err) { statusMsg = err.message; updateStatus(); tellAgent(asked, 'accept', null, err.message); }
 }
 function rejectDecision(id) {
-  try { session.recorded(`reject ${id}`, () => session.tools.commit(id, { reject: true })); } catch (err) { statusMsg = err.message; updateStatus(); }
+  const asked = agentProposal(session, id);
+  try { tellAgent(asked, 'reject', session.recorded(`reject ${id}`, () => session.tools.commit(id, { reject: true }))); }
+  catch (err) { statusMsg = err.message; updateStatus(); tellAgent(asked, 'reject', null, err.message); }
 }
 // Accepting an export writes a file: the click is the person's own, so the download is allowed.
 async function acceptExport(id) {
+  const asked = agentProposal(session, id);
   try {
     const r = await session.tools.project({ action: 'accept', id }, { by: 'person' });
     // Writing a file is never replayed: the script keeps a comment that says it happened.
     session.noteLine(`# accepted ${id}: ${r.skill ? `skill ${r.skill}` : `exported ${r.exported}`} (not replayed)`);
     statusMsg = r.skill ? `${r.action === 'delete' ? 'Deleted' : 'Saved'} skill ${r.skill}${r.note ? `. ${r.note}` : ''}` : `Exported ${r.exported}`;
-  } catch (err) { statusMsg = err.message; }
+    tellAgent(asked, 'accept', r);
+  } catch (err) { statusMsg = err.message; tellAgent(asked, 'accept', null, err.message); }
   updateStatus();
 }
 
@@ -582,21 +594,22 @@ const cmdk = mountCmdk({
 questions = mountQuestionCards({
   session, ui, chatRoot: $('chat'), pin: $('thread-pin'),
   send: sendToChat,
-  tag(id) {
+  tag(id, words) {
     layout.selectTab('chat');
     const input = /** @type {HTMLTextAreaElement} */ ($('chat').querySelector('form.composer textarea'));
-    input.value = `/${id} ${input.value.replace(/^\/\$?q\d+\s*/i, '')}`;
+    // The words typed in the card come along, ahead of any draft already in the composer.
+    const rest = input.value.replace(/^\/\$?q\d+\s*/i, '');
+    input.value = `/${id} ${[words, rest].filter(Boolean).join(' ')}`;
     input.focus();
   },
   onShow(id) { shownVariant = id; requestRender(); },
 });
 
 /** Send a line through the chat's own composer, as if the person typed it. */
+// An answer from a card or ⌘K goes straight to the agent (queued while a turn runs), leaving the composer's draft alone.
 function sendToChat(text) {
   layout.selectTab('chat');
-  const form = /** @type {HTMLFormElement} */ ($('chat').querySelector('form.composer'));
-  /** @type {HTMLTextAreaElement} */ (form.querySelector('textarea')).value = text;
-  form.requestSubmit();
+  chat.deliver(text);
 }
 page.stemma = { ui, requestRender, cmdk, questions, session, tools: session.tools, run: (line) => runCommand(session, line), chat, view: halves.main.view, halves, pool, frames, files, layout, decisions, diagnostics, problems };
 
