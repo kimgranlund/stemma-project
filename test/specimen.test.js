@@ -456,3 +456,17 @@ test('a lettering composition finds a line of small captions beside a tall shape
   assert.equal(k.captions.length, 4);
   assert.equal(k.specimen.length, 7);
 });
+
+test('a letter hatched with diagonal strands beside interlocking lettering stays one glyph, not a fused glyph per strand (second review of PR 324)', () => {
+  const { mask: words, W, H } = bands(3, 6, 14);
+  // The seven interlocking words, and to their right a square hatched with eight diagonal strands.
+  const strand = (/** @type {number} */ k) => (/** @type {number} */ x, /** @type {number} */ y) => x >= 430 && x < 550 && y >= 140 && y < 260 && Math.abs((x - 490) - (y - 200) - k * 11 * Math.SQRT2) < 1.5 * Math.SQRT2;
+  const mask = maskOf(W + 180, H, [(x, y) => x < W && words[Math.floor(y) * W + Math.floor(x)] === 1, ...[-4, -3, -2, -1, 0, 1, 2, 3].map(strand)]);
+  const r = readPanelGlyphs(mask, W + 180, H);
+  assert.ok(r.lettering);
+  const gs = r.glyphs.filter((g) => !g.rule);
+  assert.equal(gs.filter((g) => g.fused).length, 7, 'the seven words, not the strands');
+  const hatch = gs.filter((g) => g.box.x0 >= 420);
+  assert.equal(hatch.length, 1, 'the hatched letter is one glyph');
+  assert.ok(!hatch[0].fused && hatch[0].parts.length >= 8);
+});

@@ -445,15 +445,15 @@ function composition(kept, glyphs, labels, width, height) {
   // tenth of its spread along it.
   const shapes = big.filter((p) => !isStrand(p, labels, width));
   if (shapes.length < 6) return null;
-  const set = new Set(big);
-  const holding = glyphs.filter((g) => g.parts.some((p) => shapes.includes(p))).length;
+  const set = new Set(shapes);
+  const holding = glyphs.filter((g) => g.parts.some((p) => set.has(p))).length;
   if (1 - holding / shapes.length < 0.6) return null;
   /** @type {{ box: PixelBox, parts: Part[], fused: boolean }[]} */
-  const units = big.map((p) => ({ box: { ...p.box }, parts: [p], fused: true }));
+  const units = shapes.map((p) => ({ box: { ...p.box }, parts: [p], fused: true }));
   const inside = (/** @type {PixelBox} */ b, /** @type {number} */ x, /** @type {number} */ y) => x >= b.x0 && x < b.x1 && y >= b.y0 && y < b.y1;
   /** @type {Map<number, typeof units[number]>} */
   const unitOf = new Map();
-  big.forEach((p, i) => { for (const l of membersOf(p)) unitOf.set(l, units[i]); });
+  shapes.forEach((p, i) => { for (const l of membersOf(p)) unitOf.set(l, units[i]); });
   /**
    * The substantial part with the most ink within 4 pixels of p's own ink, if any: a window of
    * 9 × 9 pixels round each of p's pixels.
@@ -477,11 +477,20 @@ function composition(kept, glyphs, labels, width, height) {
     }
     return [...hits].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
   };
+  // Strands that touch no shape (a letter hatched with diagonal strands, beside the lettering)
+  // keep the glyph the lines gathered them into.
+  /** @type {Map<SpecimenGlyph, typeof units[number]>} */
+  const strandGlyph = new Map();
   for (const p of kept) {
     if (set.has(p)) continue;
     const cx = (p.box.x0 + p.box.x1) / 2, cy = (p.box.y0 + p.box.y1) / 2;
-    const holder = touching(p) ?? (p.pixels >= 0.01 * most ? null : units.filter((u) => u.fused && inside(u.parts[0].box, cx, cy)).sort((a, b) => area(a.parts[0].box) - area(b.parts[0].box))[0]);
-    if (holder) { holder.parts.push(p); holder.box = union(holder.box, p.box); } else units.push({ box: { ...p.box }, parts: [p], fused: false });
+    const near = touching(p);
+    const lined = near ? null : big.includes(p) ? glyphs.find((g) => g.parts.includes(p)) : null;
+    const holder = near ?? (lined ? strandGlyph.get(lined) : null) ?? (p.pixels >= 0.01 * most || lined ? null : units.filter((u) => u.fused && inside(u.parts[0].box, cx, cy)).sort((a, b) => area(a.parts[0].box) - area(b.parts[0].box))[0]);
+    if (holder) { holder.parts.push(p); holder.box = union(holder.box, p.box); continue; }
+    const unit = { box: { ...p.box }, parts: [p], fused: false };
+    units.push(unit);
+    if (lined) strandGlyph.set(lined, unit);
   }
   /** @type {{ y0: number, y1: number }[]} */
   const rows = [];
