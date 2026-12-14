@@ -23,11 +23,12 @@ import { add, sub, scale, len, norm, dot, cross, dist, lerp, signedTurn, lineInt
 /** A skeleton segment as a cubic, between nodes a and b. @typedef {{ type: 'line' | 'cubic', c: Vec[], a: number, b: number }} SkeletonSegment */
 /** One side's offset of a segment. @typedef {{ type: 'line' | 'cubic', p0: Vec, p3: Vec, t0: Vec, t1: Vec, c1?: Vec | null, c2?: Vec | null }} Piece */
 /** @typedef {'merge' | 'intersect' | 'pivot' | 'round' | 'bevel' | 'miter'} JoinKind */
-/** The structural choices, passed from one master to the others. @typedef {{ joins: { left: JoinKind, right: JoinKind }[], caps: string[] | null }} StrokePlan */
+/** The structural choices, passed from one master to the others. capTurns: for a round cap, the turns in degrees from its first side at which it has a node, so its extremes are nodes. @typedef {{ joins: { left: JoinKind, right: JoinKind }[], caps: string[] | null, capTurns?: (number[] | null)[] | null }} StrokePlan */
 /** @typedef {{ points: SkeletonPoint[], closed?: boolean }} Skeleton */
 
 const MITER_LIMIT = 4; // a miter longer than 4 stroke widths becomes a bevel
 const SMOOTH_TURN = 1; // degrees: a turn this small joins without a corner
+const CAP_NODE_GAP = 3; // degrees: a round cap's level or plumb point this close to a side is left to the side's node
 
 /** @param {number} x @param {number} y @returns {Vec} */
 const P = (x, y) => ({ x, y });
@@ -184,7 +185,18 @@ export function strokePlan(skeleton, { cap = ['butt', 'butt'], join = 'miter' } 
     const across = want === 'horizontal' ? Math.abs(t.y) : Math.abs(t.x);
     return across > 0.2 ? want : 'butt';
   });
-  return { joins, caps };
+  // A round cap turns half a circle from the right side of its outward direction to the left. Its nodes go
+  // where that arc is level or plumb, so the cap's extremes are nodes on a slanted end as on a square one.
+  const capTurns = caps && caps.map((c, k) => {
+    if (c !== 'round') return null;
+    const t = tangent(k === 0 ? segs[0].c : segs[n - 1].c, k === 0 ? 0 : 1);
+    const u = k === 0 ? scale(t, -1) : t;
+    const a0 = Math.atan2(-u.x, u.y) * 180 / Math.PI;
+    const turns = [];
+    for (let m = Math.ceil((a0 + CAP_NODE_GAP) / 90) * 90; m < a0 + 180 - CAP_NODE_GAP; m += 90) turns.push(Math.round((m - a0) * 1000) / 1000);
+    return turns.length ? turns : [90];
+  });
+  return { joins, caps, capTurns };
 }
 
 /**
@@ -283,9 +295,10 @@ export function expandStroke(skeleton, { widths, cap = ['butt', 'butt'], join = 
   applyCut(right, 'start', capStart, startNode, tStart);
   applyCut(leftSide, 'start', capStart, startNode, tStart);
   const points = [...right];
-  points.push(...capPoints(capEnd, endNode, tEnd, half[nodes.length - 1], right[right.length - 1], leftSide[leftSide.length - 1]));
+  const [turnsStart, turnsEnd] = thePlan.capTurns ?? [null, null];
+  points.push(...capPoints(capEnd, endNode, tEnd, half[nodes.length - 1], right[right.length - 1], leftSide[leftSide.length - 1], turnsEnd));
   points.push(...reverseSide(leftSide));
-  points.push(...capPoints(capStart, startNode, scale(tStart, -1), half[0], leftSide[0], right[0]));
+  points.push(...capPoints(capStart, startNode, scale(tStart, -1), half[0], leftSide[0], right[0], turnsStart));
   return { paths: orient([{ closed: true, points }]), plan: thePlan };
 }
 
@@ -328,18 +341,34 @@ function applyCut(side, which, cap, at, t) {
  * @param {number} h
  * @param {OutlinePoint} fromPt
  * @param {OutlinePoint} toPt
+ * @param {number[] | null} [turns] a round cap's node turns from fromPt, in degrees (strokePlan); a plan without them puts one node at the tip
  * @returns {OutlinePoint[]}
  */
-function capPoints(cap, at, t, h, fromPt, toPt) {
+function capPoints(cap, at, t, h, fromPt, toPt, turns = null) {
   if (cap === 'square') {
     const a = add(P(fromPt[0], fromPt[1]), scale(t, h)), b = add(P(toPt[0], toPt[1]), scale(t, h));
     return [[a.x, a.y, 'corner'], [b.x, b.y, 'corner']];
   }
   if (cap === 'round') {
     const from = P(fromPt[0], fromPt[1]), to = P(toPt[0], toPt[1]);
-    const tip = add(at, scale(t, h));
-    const [a1, a2] = arc(at, from, tip), [b1, b2] = arc(at, tip, to);
-    return [[a1.x, a1.y, 'o'], [a2.x, a2.y, 'o'], [tip.x, tip.y, 'smooth'], [b1.x, b1.y, 'o'], [b2.x, b2.y, 'o']];
+    if (!turns) {
+      const tip = add(at, scale(t, h));
+      const [a1, a2] = arc(at, from, tip), [b1, b2] = arc(at, tip, to);
+      return [[a1.x, a1.y, 'o'], [a2.x, a2.y, 'o'], [tip.x, tip.y, 'smooth'], [b1.x, b1.y, 'o'], [b2.x, b2.y, 'o']];
+    }
+    const r = sub(from, at), len = Math.hypot(r.x, r.y) || h;
+    const a0 = Math.atan2(r.y, r.x);
+    const stops = [...turns.map((d) => { const a = a0 + d * Math.PI / 180; return add(at, P(len * Math.cos(a), len * Math.sin(a))); }), to];
+    /** @type {OutlinePoint[]} */
+    const out = [];
+    let prev = from;
+    stops.forEach((q, i) => {
+      const [c1, c2] = arc(at, prev, q);
+      out.push([c1.x, c1.y, 'o'], [c2.x, c2.y, 'o']);
+      if (i < stops.length - 1) out.push([q.x, q.y, 'smooth']);
+      prev = q;
+    });
+    return out;
   }
   return []; // butt, horizontal, vertical: a straight line across
 }
