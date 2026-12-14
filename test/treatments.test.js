@@ -505,7 +505,7 @@ test('#295: each line sits where its share of the way across the stroke says, an
   for (const m of font.masters) {
     const layer = font.glyphs.o.layers[m.id];
     const count = 4;
-    const r = fillLines.plan(layer, 'shape:*', { count, weight: 6 }, { unitsPerEm: 1000 });
+    const r = fillLines.plan(layer, 'shape:*', { pattern: 'concentric', count, weight: 6 }, { unitsPerEm: 1000 });
     assert.equal(r.ok, true, r.reason);
     const [outer, counter] = layer.paths.map((p) => flattenPath(p, 64)).sort((a, b) => Math.abs(polygonArea(b)) - Math.abs(polygonArea(a)));
     const dist = (p, poly) => Math.min(...poly.map((a, i) => { const b = poly[(i + 1) % poly.length]; const dx = b.x - a.x, dy = b.y - a.y; const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy))); return Math.hypot(a.x + dx * t - p.x, a.y + dy * t - p.y); }));
@@ -528,7 +528,7 @@ test('#295: each line sits where its share of the way across the stroke says, an
 test('#295: bake and OTF export keep the lines; a glyph the pattern cannot fill is skipped with its reason', async () => {
   const { compileFonts } = await import('../src/export/compile.js');
   const s = createSession({ font: createSampleFont(), glyph: 'o' });
-  await runCommand(s, 'apply fillLines o n --count 5');
+  await runCommand(s, 'apply fillLines o n --pattern concentric --count 5');
   const n = s.font.glyphs.n.layers['m-light'];
   assert.equal(n.treatments, undefined, 'n was skipped in every master, so it carries nothing');
   const otf = await compileFonts(s.font, { format: 'otf' });
@@ -541,7 +541,7 @@ test('#295: bake and OTF export keep the lines; a glyph the pattern cannot fill 
     assert.equal(layer.paths.length, 10);
   }
   // The refusals say why.
-  const plan = (layer, target = 'shape:*', params = { count: 5 }) => fillLines.plan(layer, target, params, {});
+  const plan = (layer, target = 'shape:*', params = { pattern: 'concentric', count: 5 }) => fillLines.plan(layer, target, params, {});
   assert.match(plan(createSampleFont().glyphs.n.layers['m-light']).reason, /waist or a hollow/);
   const two = makeLayer('B', 'm', 600, [
     { points: [[0, 0], [600, 0], [600, 600], [0, 600]] },
@@ -564,19 +564,19 @@ test('#295 review: a path target takes its counters, a counter alone is refused,
   const o = font.glyphs.o.layers['m-light'];
   const [outer, counter] = [...o.paths].sort((a, b) => Math.abs(polygonArea(flattenPath(b, 16))) - Math.abs(polygonArea(flattenPath(a, 16))));
   // The outer path brings its counter: the lines go round it and the counter is replaced, not left as a stray contour.
-  const r = fillLines.plan(o, `shape:${outer.id}`, { count: 3 }, {});
+  const r = fillLines.plan(o, `shape:${outer.id}`, { pattern: 'concentric', count: 3 }, {});
   assert.equal(r.ok, true, r.reason);
   assert.deepEqual([...r.replace].sort(), [outer.id, counter.id].sort());
   assert.equal(r.contours, 6);
-  assert.match(fillLines.plan(o, `shape:${counter.id}`, { count: 3 }, {}).reason, /is a counter/);
+  assert.match(fillLines.plan(o, `shape:${counter.id}`, { pattern: 'concentric', count: 3 }, {}).reason, /is a counter/);
   // An inset of half the stroke or more leaves no room.
-  assert.match(fillLines.plan(o, 'shape:*', { count: 3, inset: 200 }, {}).reason, /leaves no room/);
+  assert.match(fillLines.plan(o, 'shape:*', { pattern: 'concentric', count: 3, inset: 200 }, {}).reason, /leaves no room/);
   // A weight past the bend of the line makes its edges cross: refused, not drawn tangled.
-  assert.match(fillLines.plan(o, 'shape:*', { count: 1, weight: 900 }, {}).reason, /too tight|edges would cross/);
+  assert.match(fillLines.plan(o, 'shape:*', { pattern: 'concentric', count: 1, weight: 900 }, {}).reason, /too tight|edges would cross/);
   // The lines take the place of the first path they replace.
   const s = createSession({ font: createSampleFont(), glyph: 'n' });
   const sq = makeLayer('sq', 'm-light', 600, [{ points: [[0, 0], [400, 0], [400, 400], [0, 400]] }, { points: [[500, 0], [600, 0], [600, 100], [500, 100]] }]);
-  const plan2 = fillLines.plan(sq, `shape:${sq.paths[0].id}`, { count: 2 }, {});
+  const plan2 = fillLines.plan(sq, `shape:${sq.paths[0].id}`, { pattern: 'concentric', count: 2 }, {});
   assert.equal(plan2.ok, true, plan2.reason);
   const draft = structuredClone(sq);
   fillLines.apply(draft, `shape:${sq.paths[0].id}`, plan2);
@@ -586,11 +586,11 @@ test('#295 review: a path target takes its counters, a counter alone is refused,
   edit({ type: 'inkTrap', target: { node: 'n19' }, params: { depth: 20 } });
   assert.throws(() => edit({ type: 'fillLines', target: { shape: '*' } }), /t1 \(inkTrap\) already sits on p\d+, which this fillLines replaces; detach or bake t1 first/);
   const t = createSession({ font: createSampleFont(), glyph: 'o' });
-  t.tools.edit([{ op: 'attachTreatment', args: { type: 'fillLines', target: { shape: '*' }, params: { count: 3 } } }], { why: 'lines' });
+  t.tools.edit([{ op: 'attachTreatment', args: { type: 'fillLines', target: { shape: '*' }, params: { pattern: 'concentric', count: 3 } } }], { why: 'lines' });
   assert.throws(() => t.tools.edit([{ op: 'attachTreatment', args: { type: 'fillLines', target: { shape: outer.id } } }], { why: 'again' }), /already sits on/);
   // A glyph/master/path address names the glyph and the path.
   const u = createSession({ font: createSampleFont(), glyph: 'n' });
-  const res = await runCommand(u, `apply fillLines o/Light/${outer.id} --count 3`);
+  const res = await runCommand(u, `apply fillLines o/Light/${outer.id} --pattern concentric --count 3`);
   assert.equal(res.applied, true);
   assert.deepEqual(res.glyphs, ['o']);
 });
@@ -758,7 +758,7 @@ test('#295 slice 3: live flow strands through the n interpolate, bake and export
 
 // #295 slice 4: tune, cut mode and result sets.
 test('#295 slice 4: a result set takes one undo step; tune changes count and weight live; the Cuts pane and cut mode show the strands', async () => {
-  const { movedIds } = await import('../src/canvas/render.js');
+  const { movedPoints } = await import('../src/canvas/render.js');
   const { treatmentsModel } = await import('../src/ui/panels/treatments.js');
   const s = createSession({ font: createSampleFont(), glyph: 'n' });
   const found = await runCommand(s, 'find all / all >> path');
@@ -775,7 +775,9 @@ test('#295 slice 4: a result set takes one undo step; tune changes count and wei
   assert.equal(tuned.applied, true);
   assert.equal(tuned.undoLabel, `Tune n ${t}: count 2`);
   assert.deepEqual(strands('n'), [6, 6]);
-  assert.deepEqual(tuned.placements[0].perMaster.Bold, { drawn: true, count: 2, weight: 4, inset: 0, contours: 6, stem: tuned.placements[0].perMaster.Bold.stem });
+  const { stem, ...bold } = tuned.placements[0].perMaster.Bold;
+  assert.deepEqual(bold, { drawn: true, pattern: 'flow', count: 2, weight: 4, inset: 0, contours: 6 });
+  assert.ok(stem > 100 && stem < 140, `Bold stem ${stem}`);
   const heavy = await runCommand(s, `tune ${t} --weight 30`);
   assert.equal(heavy.rejected, true, 'two strands 30 wide do not fit the Light stem');
   assert.match(heavy.skippedMasters[0].reason, /need 60, but a stroke is 40 wide/);
@@ -787,15 +789,65 @@ test('#295 slice 4: a result set takes one undo step; tune changes count and wei
   assert.deepEqual(model.rows.find((x) => x.id === t)?.where, '*');
   assert.deepEqual(model.params.map((p) => p.name), ['pattern', 'count', 'weight', 'inset']);
   assert.deepEqual(model.params[0].choices, ['concentric', 'flow']);
-  assert.match(model.masters[0].facts, /^count 2, weight 4, inset 0, contours 6/);
+  assert.match(model.masters[0].facts, /^pattern flow, count 2, weight 4, inset 0, contours 6/);
   // Cut mode: a click on the glyph's marker picks the line-fill.
   const at = cuts.targets.find((x) => x.target.shape === '*');
   assert.equal(pickTarget(treatmentTargets(s.font.glyphs.n.layers['m-light']), { x: at.x + 2, y: at.y }, 8)?.hit?.treatment, t);
 
-  // A preview's ghost marks moved points, not every point of strands it draws anew.
+  // A preview's ghost marks the source points that moved or are new, where the live ghost draws them.
+  const ghostOf = (/** @type {any} */ sess, /** @type {string} */ id, /** @type {string} */ g) => {
+    const after = sess.state.proposals.get(id).after[g].layers['m-light'];
+    return { after, live: liveLayer(after, treatmentEnv(sess.font, 'm-light')).layer };
+  };
   const base = s.font.glyphs.n.layers['m-light'];
-  const live = liveLayer(base, treatmentEnv(s.font, 'm-light')).layer;
-  assert.equal(movedIds(base, live).size, 0);
-  const moved = { ...base, paths: [{ ...base.paths[0], points: base.paths[0].points.map((p, i) => (i === 0 ? { ...p, x: p.x + 5 } : p)) }] };
-  assert.deepEqual([...movedIds(base, moved)], [base.paths[0].points[0].id]);
+  // A tune preview redraws every strand with fresh ids, and marks nothing.
+  const prev = await runCommand(s, `tune ${t} --count 3 --preview`);
+  let gh = ghostOf(s, prev.proposal, 'n');
+  assert.deepEqual(movedPoints(base, gh.after, gh.live), []);
+  s.tools.commit(prev.proposal, { reject: true });
+  // A bake preview writes the strands as real paths with new ids: the outline shows them, not markers.
+  const bake = s.tools.edit([{ op: 'bakeTreatments', glyph: 'n', args: {} }], { why: 'Bake', propose: true });
+  gh = ghostOf(s, bake.proposal, 'n');
+  assert.ok(gh.after.paths.length > 5);
+  assert.deepEqual(movedPoints(base, gh.after, gh.live), []);
+  s.tools.commit(bake.proposal, { reject: true });
+  // A node moved under the live strands is marked, at its stored place (the live ghost has no such point).
+  const p0 = base.paths[0].points.find((/** @type {any} */ p) => p.kind === 'node');
+  const nudge = s.tools.edit([{ op: 'moveNodes', glyph: 'n', args: { ids: [p0.id], dx: 0, dy: 20 } }], { why: 'Nudge', propose: true });
+  gh = ghostOf(s, nudge.proposal, 'n');
+  assert.ok(movedPoints(base, gh.after, gh.live).some((m) => m.x === p0.x && m.y === p0.y + 20));
+  s.tools.commit(nudge.proposal, { reject: true });
+  // Under an ink trap the marker sits where the live ghost draws the node, on the dashed outline.
+  const trapped = createSession({ font: createSampleFont(), glyph: 'n' });
+  const trap = await trapped.tools.apply('inkTrap', ['n4'], { depth: 20 });
+  assert.equal(trap.traps, 1);
+  const tb = trapped.font.glyphs.n.layers['m-light'];
+  const moved = trapped.tools.edit([{ op: 'moveNodes', glyph: 'n', args: { ids: ['n4'], dx: 0, dy: 10 } }], { why: 'Nudge', propose: true });
+  gh = ghostOf(trapped, moved.proposal, 'n');
+  const drawnAt = findPoint(gh.live, 'n4').point;
+  assert.notEqual(drawnAt.x, findPoint(gh.after, 'n4').point.x, 'the trap moves n4 off its stored place');
+  assert.ok(movedPoints(tb, gh.after, gh.live).some((m) => m.x === drawnAt.x && m.y === drawnAt.y));
+  // Remove overlap rebuilds the contours: they keep markers.
+  const ov = createSession({ font: overlapFont(), glyph: 'h' });
+  const ro = ov.tools.edit([{ op: 'removeOverlap', glyph: 'h', args: {} }], { why: 'Remove overlap', propose: true });
+  gh = ghostOf(ov, ro.proposal, 'h');
+  assert.ok(movedPoints(ov.font.glyphs.h.layers['m-light'], gh.after, gh.live).length > 0, 'a remove-overlap preview is marked');
+});
+
+test('#295: flow is the default pattern, from the vocabulary and in the plan', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  const r = await runCommand(s, 'apply fillLines n --count 5 --weight 6');
+  assert.equal(r.params.pattern, 'flow');
+  assert.ok(r.fromFontDefaults.includes('pattern'));
+  assert.equal(fillLines.plan(s.font.glyphs.n.layers['m-light'], 'shape:*', { count: 5, weight: 6 }, {}).pattern, 'flow');
+  // The pattern used is stored with the placement, so a later change of the default never redraws it.
+  const placed = s.font.glyphs.n.layers['m-light'].treatments[0];
+  assert.equal(placed.params.pattern, 'flow');
+  // A line-fill saved before flow was the default holds no pattern: it reopens as the concentric lines it was.
+  const { readGlif, writeGlif } = await import('../src/store/glif.js');
+  const old = { ...s.font.glyphs.n.layers['m-light'], treatments: [{ ...placed, params: { count: 5 } }] };
+  const back = readGlif(writeGlif(s.font.glyphs.n, old), 'm-light');
+  assert.deepEqual(back.layer.treatments[0].params, { count: 5, pattern: 'concentric' });
+  const again = readGlif(writeGlif(s.font.glyphs.n, s.font.glyphs.n.layers['m-light']), 'm-light');
+  assert.equal(again.layer.treatments[0].params.pattern, 'flow');
 });
