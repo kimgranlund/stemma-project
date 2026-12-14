@@ -16,8 +16,8 @@
 // skills, hashed by evals/modelView.mjs) without adding a clean run recorded with the new ones
 // (Kim, 13 December 2026).
 //
-// What it cannot show: that a model wrote the script. A session can hand-write one; only a
-// run recorded by a keyed job outside the session closes that.
+// What it cannot show: that a model wrote the script. A session can hand-write one; the keyed
+// Agent live workflow (evals/live-ci.mjs) runs the same cases again with the model to close that.
 
 import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -39,7 +39,7 @@ const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8'
 const gitShow = (ref, path) => { try { return git('show', `${ref}:${path}`); } catch { return null; } };
 
 /** The model view of the tree at ref (HEAD: the working tree), from a temporary worktree; throws with the reason. */
-function viewAt(ref) {
+export function viewAt(ref) {
   const view = (dir) => {
     try { return JSON.parse(execFileSync(process.execPath, [VIEW_SCRIPT, dir], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })); } catch (err) { const lines = String(err.stderr || err.message).split('\n').map((l) => l.trim()).filter(Boolean); throw new Error(lines.find((l) => /\b\w*Error\b/.test(l)) ?? lines[0] ?? 'no output'); }
   };
