@@ -17,6 +17,7 @@ import { transformOf, detectLines, placementFor } from './calibrate.js';
 import { polygonsOf, fillPolygons } from './raster.js';
 import { compareMasks, diffImage, DIFF_LEGEND, PASS_IOU } from './compare.js';
 import { styleBrief } from './brief.js';
+import { lineFillOf } from './linefill.js';
 import { scoringMatrix } from './matrix.js';
 import { splitPanels, panelInk, glyphsOf } from './specimen.js';
 import { measureGlyph, outliersOf } from './traits.js';
@@ -77,6 +78,60 @@ function regionBox(/** @type {Reference} */ r, /** @type {number[] | null | unde
   return box;
 }
 
+/** Silhouettes already read, per reference and box, so a fix-and-compare loop detects once. @type {WeakMap<object, Map<string, { mask: Uint8Array, fill: any } | null>>} */
+const silhouettes = new WeakMap();
+
+/** A line-fill's envelope has at most this many sizeable parts; text or a page of shapes has more. */
+const ENVELOPE_PARTS = 3;
+
+/**
+ * The reference as its silhouette where its ink is a line-fill (issue #299): the lines closed
+ * into the envelope they fill, so a figure drawn in hairlines measures, traces and compares as
+ * the letterform, not as a monoline sans of strands. Detection runs on the ink's own bounds
+ * inside the box, and only one glyph-like shape counts: when the closed ink falls into more than
+ * three sizeable parts (a line of text, a sheet of sketches), the ink is read as drawn. Elsewhere
+ * the ink is as read. fill: the lines in font units (weight, gap, pitch), how many cross a stroke
+ * and which way they run; null when the ink is solid. asDrawn keeps the strands.
+ * @param {Reference} r @param {PixelBox} box @param {number} scale font units per pixel
+ * @param {{ asDrawn?: boolean }} [opts]
+ * @returns {{ ref: Reference, fill: Record<string, any> | null }}
+ */
+export function silhouetteOf(r, box, scale, { asDrawn = false } = {}) {
+  if (asDrawn) return { ref: r, fill: null };
+  const ink = maskBounds(r.mask, r.width, box);
+  if (!ink || ink.x1 - ink.x0 < 8 || ink.y1 - ink.y0 < 8) return { ref: r, fill: null };
+  const key = `${ink.x0},${ink.y0},${ink.x1},${ink.y1}`;
+  let byBox = silhouettes.get(r);
+  if (!byBox) silhouettes.set(r, (byBox = new Map()));
+  if (!byBox.has(key)) byBox.set(key, readSilhouette(r, ink));
+  const hit = byBox.get(key);
+  if (!hit) return { ref: r, fill: null };
+  const u = (/** @type {number | null} */ v) => (v == null ? null : Math.round(v * scale * 10) / 10);
+  return {
+    ref: { ...r, mask: hit.mask, ink: hit.mask.map((v) => (v ? 255 : 0)), threshold: 127.5, inverted: false },
+    fill: {
+      weight: u(hit.fill.weight), gap: u(hit.fill.gap), pitch: u(hit.fill.pitch), strands: hit.fill.strands,
+      direction: hit.fill.direction?.mode ?? null, angle: hit.fill.direction?.angle ?? null, regularity: hit.fill.regularity ?? null,
+      note: 'looks like line-fill: measured on the envelope the lines fill',
+    },
+  };
+}
+
+/** The whole-image mask with the ink in box closed to its envelope, and the fill; null when it is no line-fill. */
+function readSilhouette(/** @type {Reference} */ r, /** @type {PixelBox} */ box) {
+  const w = box.x1 - box.x0, h = box.y1 - box.y0;
+  const crop = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) crop.set(r.mask.subarray((y + box.y0) * r.width + box.x0, (y + box.y0) * r.width + box.x1), y * w);
+  const lf = lineFillOf(crop, w, h);
+  if (!lf.lineFill || !lf.envelope) return null;
+  const { parts } = partsOf(lf.envelope, w, h);
+  const total = parts.reduce((n, p) => n + p.pixels, 0);
+  if (parts.filter((p) => p.pixels >= 0.02 * total).length > ENVELOPE_PARTS) return null;
+  const mask = r.mask.slice();
+  for (let y = 0; y < h; y++) mask.set(lf.envelope.subarray(y * w, (y + 1) * w), (y + box.y0) * r.width + box.x0);
+  return { mask, fill: lf };
+}
+
 /**
  * Calibrate: the placement that maps the reference's pixels to font units. Rows default to the
  * ink in the region: its lowest row is the baseline and its highest the top, which stands for
@@ -112,14 +167,16 @@ function loopsIn(/** @type {Reference} */ r, /** @type {PixelBox} */ box, /** @t
 
 /**
  * Trace the ink in a region to addPath points in font units, with its landmarks.
- * @param {Reference} r @param {Placement} place
- * @param {{ region?: number[] | null, mode?: 'curves' | 'polygon', tolerance?: number, maxPoints?: number, minArea?: number, minTurn?: number }} [opts]
+ * @param {Reference} r0 @param {Placement} place
+ * @param {{ region?: number[] | null, mode?: 'curves' | 'polygon', tolerance?: number, maxPoints?: number, minArea?: number, minTurn?: number, asDrawn?: boolean }} [opts]
  *   region in font units; tolerance in font units; maxPoints per contour (polygon); minArea in square units
  */
-export function traceReference(r, place, { region = null, mode = 'curves', tolerance, maxPoints = Infinity, minArea, minTurn = 40 } = {}) {
-  const tf = transformOf(place, r);
-  const box = regionBox(r, region, place);
+export function traceReference(r0, place, { region = null, mode = 'curves', tolerance, maxPoints = Infinity, minArea, minTurn = 40, asDrawn = false } = {}) {
+  const tf = transformOf(place, r0);
+  const box = regionBox(r0, region, place);
   const s = tf.scale;
+  // A line-fill traces as its silhouette unless asDrawn, so the strands never become hundreds of paths.
+  const { ref: r, fill } = silhouetteOf(r0, box, s, { asDrawn });
   const loops = loopsIn(r, box, tf, (minArea ?? 400) / (s * s));
   if (!loops.length) throw new Error('no ink to trace in the region; check the region, the placement, or invert');
   const reach = Math.max(3 * s, 8);
@@ -139,20 +196,25 @@ export function traceReference(r, place, { region = null, mode = 'curves', toler
       nodes: paths[i].points.filter((p) => p[2] !== 'o').length,
     };
   });
-  return { paths, landmarks, window: tf.boxToUnits(box), tolerance: tol, mode };
+  return { paths, landmarks, window: tf.boxToUnits(box), tolerance: tol, mode, ...(fill ? { silhouette: true, lineFill: fill } : {}) };
 }
 
 /**
  * Measure how an outline (a layer's paths, in font units) matches the reference's ink, with no
  * image, so the evals grade it synchronously. The window is the region, else the outline's bounds
  * widened to every part of the reference ink it touches.
- * @param {Reference} r @param {Placement} place @param {Parameters<typeof polygonsOf>[0]} paths
- * @param {{ region?: number[] | null }} [opts]
+ * @param {Reference} r0 @param {Placement} place @param {Parameters<typeof polygonsOf>[0]} paths
+ * @param {{ region?: number[] | null, asDrawn?: boolean }} [opts]
  */
-export function matchReference(r, place, paths, { region = null } = {}) {
-  const tf = transformOf(place, r);
+export function matchReference(r0, place, paths, { region = null, asDrawn = false } = {}) {
+  const tf = transformOf(place, r0);
   const polys = polygonsOf(paths).map((p) => p.map(tf.toPixels));
-  const drawn = fillPolygons(polys, r.width, r.height);
+  const drawn = fillPolygons(polys, r0.width, r0.height);
+  // A line-fill reference is compared as its silhouette: the outline draws the letterform the lines
+  // fill. The silhouette is read first, on the region or on the whole image's ink, so the window
+  // below grows by the envelope's parts and a strand the drawing misses still counts.
+  const sil = silhouetteOf(r0, region ? regionBox(r0, region, place) : whole(r0), tf.scale, { asDrawn });
+  const r = sil.ref;
   let win;
   if (region) win = regionBox(r, region, place);
   else {
@@ -166,17 +228,17 @@ export function matchReference(r, place, paths, { region = null } = {}) {
     const pad = Math.round(0.04 * Math.max(win.x1 - win.x0, win.y1 - win.y0)) + 2;
     win = { x0: Math.max(0, win.x0 - pad), y0: Math.max(0, win.y0 - pad), x1: Math.min(r.width, win.x1 + pad), y1: Math.min(r.height, win.y1 + pad) };
   }
-  return { result: { ...compareMasks(r.mask, drawn, r.width, r.height, win, tf), passAt: PASS_IOU }, drawn, win, tf };
+  return { result: { ...compareMasks(r.mask, drawn, r.width, r.height, win, tf), passAt: PASS_IOU, ...(sil.fill ? { lineFill: sil.fill } : {}) }, drawn, win, tf, ref: r };
 }
 
 /**
  * Compare an outline with the reference's ink: the numbers of matchReference and, by default,
  * the diff image the agent reads.
- * @param {Reference} r @param {Placement} place @param {Parameters<typeof polygonsOf>[0]} paths
- * @param {{ region?: number[] | null, image?: boolean }} [opts]
+ * @param {Reference} r0 @param {Placement} place @param {Parameters<typeof polygonsOf>[0]} paths
+ * @param {{ region?: number[] | null, image?: boolean, asDrawn?: boolean }} [opts]
  */
-export async function compareReference(r, place, paths, { region = null, image = true } = {}) {
-  const { result, drawn, win, tf } = matchReference(r, place, paths, { region });
+export async function compareReference(r0, place, paths, { region = null, image = true, asDrawn = false } = {}) {
+  const { result, drawn, win, tf, ref: r } = matchReference(r0, place, paths, { region, asDrawn });
   const baselineRow = Math.round(tf.toPixels({ x: 0, y: 0 }).y);
   const diff = image ? await diffImage(r.mask, drawn, r.width, win, { baselineRow }) : null;
   return { ...result, diff };
@@ -185,11 +247,11 @@ export async function compareReference(r, place, paths, { region = null, image =
 /**
  * The scoring matrix: the reference's style brief beside the drawing's, over the window compare
  * uses, one row per measurable facet (matrix.js).
- * @param {Reference} r @param {Placement} place @param {Parameters<typeof polygonsOf>[0]} paths
- * @param {{ region?: number[] | null, capHeight?: number }} [opts]
+ * @param {Reference} r0 @param {Placement} place @param {Parameters<typeof polygonsOf>[0]} paths
+ * @param {{ region?: number[] | null, capHeight?: number, asDrawn?: boolean }} [opts]
  */
-export function scoreReference(r, place, paths, { region = null, capHeight } = {}) {
-  const { win, drawn, tf } = matchReference(r, place, paths, { region });
+export function scoreReference(r0, place, paths, { region = null, capHeight, asDrawn = false } = {}) {
+  const { win, drawn, tf, ref: r, result } = matchReference(r0, place, paths, { region, asDrawn });
   const window = tf.boxToUnits(win);
   /** @type {Reference} */
   const outline = { ...r, mask: drawn, ink: drawn.map((v) => (v ? 255 : 0)), threshold: 127.5, inverted: false };
@@ -199,9 +261,10 @@ export function scoreReference(r, place, paths, { region = null, capHeight } = {
   const minArea = 400 * tf.scale * tf.scale;
   // Flattened finely: at 16 steps a quarter circle's near-vertical chords lean about 3°, which would read as slant.
   const loops = orient(polygonsOf(paths, 64).filter((p) => Math.abs(polygonArea(p)) >= minArea).map((p) => resample(p, tf.scale)));
-  const reference = briefReference(r, place, { region: window, capHeight, fixed: true, side: 'the reference' });
-  const drawing = briefReference(outline, place, { region: window, capHeight, fixed: true, loops, side: 'the outline' });
-  return { window, ...scoringMatrix(reference, drawing) };
+  // r is already the silhouette where the reference is a line-fill, so both briefs read solid shapes.
+  const reference = briefReference(r, place, { region: window, capHeight, fixed: true, side: 'the reference', asDrawn: true });
+  const drawing = briefReference(outline, place, { region: window, capHeight, fixed: true, loops, side: 'the outline', asDrawn: true });
+  return { window, ...scoringMatrix(reference, drawing), ...(result.lineFill ? { lineFill: result.lineFill } : {}) };
 }
 
 /** A closed polygon with a point at least every step units along it, its corners kept. */
@@ -218,19 +281,21 @@ function resample(/** @type {Vec[]} */ poly, /** @type {number} */ step) {
 
 /**
  * The style brief of the ink in a region: stroke widths, contrast, slant, corners, weight, letters and spacing.
- * @param {Reference} r @param {Placement} place
- * @param {{ region?: number[] | null, capHeight?: number, fixed?: boolean, loops?: Vec[][] | null, side?: string | null }} [opts]
- *   fixed measures over the region, not the ink's bounds; loops (font units) replace the traced ones; side names the ink in errors
+ * @param {Reference} r0 @param {Placement} place
+ * @param {{ region?: number[] | null, capHeight?: number, fixed?: boolean, loops?: Vec[][] | null, side?: string | null, asDrawn?: boolean }} [opts]
+ *   asDrawn measures a line-fill's lines as strokes rather than its envelope; fixed measures over the region, not the ink's bounds; loops (font units) replace the traced ones; side names the ink in errors
  */
-export function briefReference(r, place, { region = null, capHeight, fixed = false, loops: given = null, side = null } = {}) {
-  const tf = transformOf(place, r);
-  const box0 = regionBox(r, region, place);
+export function briefReference(r0, place, { region = null, capHeight, fixed = false, loops: given = null, side = null, asDrawn = false } = {}) {
+  const tf = transformOf(place, r0);
+  const box0 = regionBox(r0, region, place);
+  // A line-fill is measured as its envelope, with the lines reported beside it (#299).
+  const { ref: r, fill } = silhouetteOf(r0, box0, tf.scale, { asDrawn: asDrawn || given != null });
   const inked = maskBounds(r.mask, r.width, box0);
   if (!inked) throw new Error(`no ink in the region${side ? ` for ${side}` : ''}`);
   // fixed: measure over the region itself rather than the ink's own bounds, so two briefs compare.
   const box = fixed ? box0 : inked;
   const loops = given ?? loopsIn(r, box0, tf, 400 / (tf.scale * tf.scale));
-  return { window: tf.boxToUnits(box), ...styleBrief({ mask: r.mask, width: r.width, height: r.height, box, scale: tf.scale, loops, capHeight }) };
+  return { window: tf.boxToUnits(box), ...styleBrief({ mask: r.mask, width: r.width, height: r.height, box, scale: tf.scale, loops, capHeight }), ...(fill ? { lineFill: fill } : {}) };
 }
 
 /** A panel with more glyphs than this is running text, and its glyphs are not measured one by one. */

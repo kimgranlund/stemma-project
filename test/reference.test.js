@@ -190,3 +190,50 @@ test('review fixes: a tRNS key colour is transparent, a deflate bomb stops at th
   const nodes = t.paths[0].points.filter((p) => p[2] !== 'o');
   assert.ok(nodes.some(([x, y, type]) => x >= 595 && Math.abs(y - 350) <= 6 && type === 'smooth'), `a smooth node at the bowl's right extreme: ${JSON.stringify(nodes)}`);
 });
+
+// Issue #299: a line-fill reads as the letterform its lines fill, not as a monoline sans of strands.
+test('line-fill (#299): brief, trace and compare read the envelope, and asDrawn keeps the strands', async () => {
+  const { zero, hatched } = await import('./fixtures/specimenPage.js');
+  const W = 300, H = 360;
+  const image = (/** @type {any} */ shape) => {
+    const rgba = new Uint8Array(W * H * 4).fill(255);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (shape.inside(x + 0.5, y + 0.5)) rgba.fill(0, (y * W + x) * 4, (y * W + x) * 4 + 3);
+    return { width: W, height: H, rgba };
+  };
+  const shape = zero(150, 180, 300, 0.17, 0.06);
+  const solid = readReference(image(shape)), lines = readReference(image(hatched(shape, 7, 3)));
+  const place = calibrate(solid, { topUnits: 700 }).placement;
+  const a = briefReference(solid, place, { capHeight: 700 }), b = briefReference(lines, place, { capHeight: 700 });
+  assert.equal(a.lineFill, undefined, 'a solid 0 is no line-fill');
+  assert.ok(b.lineFill, 'the hatched 0 is a line-fill');
+  assert.equal(b.lineFill.direction, 'parallel');
+  assert.ok(Math.abs(b.lineFill.pitch - 7 * 700 / 300) < 3, `pitch ${b.lineFill.pitch} units`);
+  assert.ok(Math.abs(b.contrast - a.contrast) <= 0.5, `contrast ${b.contrast} against ${a.contrast}`);
+  assert.ok(Math.abs(b.stroke.thick - a.stroke.thick) / a.stroke.thick < 0.15, `thick ${b.stroke.thick} against ${a.stroke.thick}`);
+  // The negative control: as drawn, each hairline is a stroke, which is what the issue reported.
+  const drawn = briefReference(lines, place, { capHeight: 700, asDrawn: true });
+  assert.equal(drawn.contrast, 1);
+  assert.equal(drawn.stroke.thin, drawn.stroke.thick);
+  const t = traceReference(lines, place);
+  assert.equal(t.mode, 'curves');
+  assert.equal(t.silhouette, true);
+  assert.deepEqual(t.landmarks.map((l) => l.role), ['outer', 'counter']);
+  assert.ok(traceReference(lines, place, { asDrawn: true }).paths.length > 20, 'as drawn, every strand is a path');
+  const paths = t.paths.map((p) => ({ closed: true, points: p.points.map(([x, y, k]) => ({ x, y, kind: k === 'o' ? 'offcurve' : 'node' })) }));
+  const c = await compareReference(lines, place, paths, { image: false });
+  assert.ok(c.pass && c.lineFill, `IoU ${c.iou} against the envelope`);
+  assert.ok(!(await compareReference(lines, place, paths, { image: false, asDrawn: true })).pass, 'against the strands it cannot pass');
+  // Half the 0 drawn: the strands it misses still count, since the window grows by the envelope.
+  const left = paths.map((p) => ({ ...p, points: p.points.map((q) => ({ ...q, x: Math.min(q.x, 350) })) }));
+  const half = await compareReference(lines, place, left, { image: false });
+  assert.ok(!half.pass, `half a 0 must not pass, IoU ${half.iou}`);
+});
+
+test('line-fill (#299, review): text and solid sketches are read as drawn', async () => {
+  for (const f of ['n-width-spec.png', 'n-sketch.png', 'bolt-m.png']) {
+    const r = readReference(await decodeImage(new Uint8Array(readFileSync(new URL(`../evals/images/${f}`, import.meta.url)))));
+    const place = calibrate(r, { topUnits: 700 }).placement;
+    assert.equal(briefReference(r, place, { capHeight: 700 }).lineFill, undefined, `${f} is no line-fill`);
+    assert.equal(traceReference(r, place).silhouette, undefined, `${f} traces as drawn`);
+  }
+});

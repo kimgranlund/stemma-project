@@ -33,6 +33,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `make-export-fixture.py` | Regenerates test/fixtures/export: a five-master, two-axis designspace written by fontTools for the OTF and TTF export tests, then builds it with fontmake and writes what fontmake … |
 | `make-features-fixture.py` | Regenerates test/fixtures/features/expected.json: the feature-compiler fixture (test/support/features.js) built by Stemma and by fontmake from the same UFO sources, shaped by … |
 | `make-glyphs-fixture.py` |  |
+| `make-hatched-zero.mjs` | Writes evals/images/hatched-zero.png: a 0 with contrast drawn as horizontal hairlines filling its shape (a line-fill, issue #299), for the eval case that traces a line-fill as its … |
 | `make-specimen-page.mjs` | Writes evals/images/specimen-page.png: the synthetic specimen page of test/fixtures/specimenPage.js as a palette PNG, for the read-specimen eval cases … |
 | `make-ufo-fixture.py` | Regenerates test/fixtures/external: two UFO 3 masters and a designspace written by fontTools, with components, anchors, guidelines, a qcurve, a background layer, an axis map, an … |
 | `make-variable-fixture.py` | Writes test/fixtures/export/expected-variable.json: what fontmake's variable font of test/fixtures/export (the designspace scripts/make-export-fixture.py writes) holds, for … |
