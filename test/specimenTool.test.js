@@ -240,10 +240,6 @@ test('a lettering composition is shown to the model, with each shape\'s box in t
 
 test('a lettering crop keeps its colour; a type specimen crop stays grey', async () => {
   const { encodePalettePNG, decodeImage } = await import('../src/reference/index.js');
-  const { colourIndex, COLOUR_PALETTE } = await import('../src/agent/referenceTools.js');
-  assert.equal(COLOUR_PALETTE.length, 256);
-  assert.deepEqual(COLOUR_PALETTE[colourIndex(200, 30, 40)], [204, 51, 51]);
-  assert.deepEqual(COLOUR_PALETTE[colourIndex(120, 122, 118)], [118, 118, 118]);
   // The seven diagonal words again, red and blue in turn: the crop the model sees shows both.
   const W = 400, H = 400, R = Math.SQRT1_2, idx = new Uint8Array(W * H).fill(2);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -271,10 +267,40 @@ test('a lettering crop keeps its colour; a type specimen crop stays grey', async
     }
     return { red, blue };
   };
-  const shown = await hues(/** @type {any[]} */ (r.content).find((b) => b.type === 'image'));
+  const block = /** @type {any[]} */ (r.content).find((b) => b.type === 'image');
+  const shown = await hues(block);
   assert.ok(shown.red > 500 && shown.blue > 500, JSON.stringify(shown));
+  // In full colour, not a palette: the red is the red that was drawn.
+  const crop = await decodeImage(Uint8Array.from(atob(block.source.data), (c) => c.charCodeAt(0)));
+  const reds = new Set();
+  for (let i = 0; i < crop.rgba.length; i += 4) if (crop.rgba[i] > crop.rgba[i + 2] + 80) reds.add(crop.rgba.slice(i, i + 3).join());
+  assert.deepEqual([...reds], ['200,20,30']);
   // A type specimen page is read in grey, as before.
   const { call, att: page } = await setup();
   const s = await call({ action: 'specimen', image: page.ref, id: 'page', source: { title: 'Page', licence: 'test' } });
   for (const b of /** @type {any[]} */ (s.content).filter((b) => b.type === 'image')) assert.deepEqual(await hues(b), { red: 0, blue: 0 });
+});
+
+test('a transparent image is cropped onto white, not black', async () => {
+  const { encodeRGBPNG, decodeImage } = await import('../src/reference/index.js');
+  // A grey letter block on clear pixels stored as black (0,0,0,0): the crop's paper must read white.
+  const W = 200, H = 120, rgba = new Uint8Array(W * H * 4);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const ink = (x >= 40 && x < 60 && y >= 20 && y < 100) || (x >= 120 && x < 140 && y >= 20 && y < 100) || (y >= 20 && y < 36 && x >= 40 && x < 140);
+    if (ink) rgba.set([20, 20, 20, 255], (y * W + x) * 4);
+  }
+  const bytes = await encodeRGBPNG(W, H, rgba);
+  const session = createSession({ font: createSampleFont(), glyph: 'n' });
+  const shelf = createImageShelf();
+  session.useImages(shelf);
+  const att = await makeAttachment({ bytes, width: W, height: H, name: 'clear.png' });
+  shelf.keep(att);
+  const r = await tools.dispatch(session, 'reference', { action: 'specimen', image: att.ref, id: 'clear', source: { title: 'Clear', licence: 'test' } });
+  assert.equal(r.isError, false, String(r.content));
+  const images = /** @type {any[]} */ (r.content).filter((b) => b.type === 'image');
+  assert.ok(images.length, 'a crop is shown');
+  for (const b of images) {
+    const crop = await decodeImage(Uint8Array.from(atob(b.source.data), (c) => c.charCodeAt(0)));
+    assert.equal(crop.rgba[0], 255, 'the corner is paper, white');
+  }
 });
