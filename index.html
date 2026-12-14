@@ -113,14 +113,13 @@
             <div class="composer-context" data-chat-images role="group" aria-label="Images sent with your next message" aria-live="polite" hidden></div>
             <textarea rows="2" spellcheck="true" aria-label="Message the agent" placeholder="Ask the agent; /name runs a skill or a command"></textarea>
             <div class="composer-row">
-              <button type="button" data-chat-image title="Add an image to the message (or paste or drop one)">Image…</button>
+              <button type="button" class="ghost-btn" data-chat-image aria-label="Add an image" title="Add an image to the message (or paste or drop one)"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="1.75" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="5.5" cy="6.25" r="1.25" fill="currentColor"/><path d="M2.5 12.25 6.25 8.5l2.5 2.5 2-2 2.75 2.75" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg></button>
               <span class="spacer"></span>
               <span class="pickers" data-chat-pickers hidden>
                 <select data-chat-model aria-label="Model"></select>
                 <select data-chat-effort aria-label="Effort"></select>
               </span>
-              <button type="button" data-chat-stop>Stop</button>
-              <button class="primary" type="submit">Send</button>
+              <button class="primary send-stop" type="submit" data-chat-send title="Send (Enter)"><span class="send-label">Send</span><svg class="stop-mark" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><circle class="stop-track" cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2"/><circle class="stop-ring" cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" pathLength="100" stroke-dasharray="28 72"/><rect x="7" y="7" width="6" height="6" rx="1" fill="currentColor"/></svg></button>
             </div>
           </form>
         </div>
