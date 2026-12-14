@@ -174,3 +174,34 @@ test('open refuses a reference file that is not a sound record or whose id is no
   assert.deepEqual(out.problems.map((/** @type {any} */ p) => p.file.split('/').pop()).sort(), ['crash.json', 'empty.json', 'evil.json', 'junk.json', 'nullglyph.json', 'other.json']);
   assert.ok((await rootFS.list('')).every((p) => !p.endsWith('/evil.json') || p.startsWith(dir)), 'nothing is written outside references/');
 });
+
+test('a fused glyph is named in the specimen output and takes a label of every letter it holds (#313)', async () => {
+  const { encodePalettePNG } = await import('../src/reference/index.js');
+  // A swash round two rows of four letters, black on white.
+  const W = 300, H = 300, idx = new Uint8Array(W * H).fill(1);
+  const ink = (/** @type {number} */ x0, /** @type {number} */ y0, /** @type {number} */ x1, /** @type {number} */ y1) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) idx[y * W + x] = 0; };
+  // An open ring, like a C, with no straight edge a panel could be read from.
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const r = Math.hypot(x - 150, y - 150), a = Math.abs(Math.atan2(y - 150, x - 150));
+    if (r >= 120 && r <= 132 && a > 0.5) idx[y * W + x] = 0;
+  }
+  for (const top of [90, 170]) for (let i = 0; i < 4; i++) ink(70 + i * 45, top, 88 + i * 45, top + 40);
+  const bytes = await encodePalettePNG(W, H, idx, [[0, 0, 0], [255, 255, 255]]);
+  const session = createSession({ font: createSampleFont(), glyph: 'n' });
+  const shelf = createImageShelf();
+  session.useImages(shelf);
+  const att = await makeAttachment({ bytes, width: W, height: H, name: 'lockup.png' });
+  shelf.keep(att);
+  const call = async (/** @type {any} */ input) => tools.dispatch(session, 'reference', input);
+  const r = await call({ action: 'specimen', image: att.ref, id: 'lockup', source: { title: 'Lockup', licence: 'test' } });
+  assert.equal(r.isError, false, String(r.content));
+  const text = JSON.parse(/** @type {any[]} */ (r.content).find((b) => b.type === 'text').text);
+  assert.equal(text.fused.length, 1);
+  const rec = session.state.references.get('lockup');
+  const other = rec.glyphs.find((/** @type {any} */ g) => !g.fused);
+  assert.ok(other, 'the letters inside the swash are in the record, not dropped as captions');
+  const ok = await call({ action: 'label', id: 'lockup', labels: { [text.fused[0]]: 'Lubalin' } });
+  assert.equal(ok.isError, false, String(ok.content));
+  const no = await call({ action: 'label', id: 'lockup', labels: { [other.id]: 'Lubalin' } });
+  assert.equal(no.isError, true, 'a single glyph still takes one to four characters');
+});

@@ -12,7 +12,7 @@ import { closeMask } from './linefill.js';
 /** @typedef {[number, number, number]} RGB */
 /**
  * A part of a glyph: a connected piece of ink, in the panel's pixels.
- * @typedef {{ box: PixelBox, pixels: number }} Part
+ * @typedef {{ box: PixelBox, pixels: number, label?: number }} Part
  */
 /**
  * An isolated glyph: its parts, the largest first, and its box.
@@ -278,8 +278,8 @@ function hatchedTogether(mask, width, height, labels, parts) {
   };
   const strands = parts.filter((p) => thin(p.box));
   const inHatch = new Set(strands.filter((p) => strands.filter((o) => o !== p && near(p.box, o.box)).length >= 2).map((p) => p.label));
-  const plain = parts.filter((p) => !inHatch.has(p.label)).map((p) => ({ box: p.box, pixels: p.pixels }));
-  if (inHatch.size < 6) return parts.map((p) => ({ box: p.box, pixels: p.pixels }));
+  const plain = parts.filter((p) => !inHatch.has(p.label)).map((p) => ({ box: p.box, pixels: p.pixels, label: p.label }));
+  if (inHatch.size < 6) return parts.map((p) => ({ box: p.box, pixels: p.pixels, label: p.label }));
   const only = new Uint8Array(width * height);
   for (let i = 0; i < only.length; i++) if (labels[i] && inHatch.has(labels[i])) only[i] = 1;
   const thickest = Math.max(...strands.filter((p) => inHatch.has(p.label)).map((p) => Math.min(p.box.x1 - p.box.x0, p.box.y1 - p.box.y0)));
@@ -298,18 +298,32 @@ function hatchedTogether(mask, width, height, labels, parts) {
 }
 
 /**
- * Whether a part spans several lines of other parts: over 2.5 times as tall as the median part,
- * on a panel of 6 parts or more, with the centres of other parts inside its box falling in two
- * or more rows (rows: parts whose heights overlap by half).
- * @param {Part} p @param {Part[]} all
+ * Whether a part swashes round lines of other parts (issue #313): over 2.5 times as tall as the
+ * median part, on a panel of 6 parts or more, with 3 or more other parts enclosed by its ink in
+ * two or more rows (rows: parts whose heights overlap by half). Enclosed: going out from a
+ * part's centre to the left, right, up and down, the spanning part's own ink is met on at least
+ * three of the four sides, as letters inside a swash are. A box alone is not enough: the two
+ * circles of a % sign lie in its slash's box, but the slash is on one side of each.
+ * @param {Part} p @param {Part[]} all @param {number} median the median part height
+ * @param {Int32Array | Uint32Array | number[]} labels @param {number} width
  */
-function isSpanning(p, all) {
-  if (all.length < 6) return false;
-  const hs = all.map((q) => q.box.y1 - q.box.y0).sort((a, b) => a - b);
-  const h = p.box.y1 - p.box.y0;
-  if (h < 2.5 * hs[Math.floor(hs.length / 2)]) return false;
-  const inside = all.filter((q) => q !== p && (q.box.x0 + q.box.x1) / 2 > p.box.x0 && (q.box.x0 + q.box.x1) / 2 < p.box.x1
-    && (q.box.y0 + q.box.y1) / 2 > p.box.y0 && (q.box.y0 + q.box.y1) / 2 < p.box.y1);
+function isSpanning(p, all, median, labels, width) {
+  if (all.length < 6 || p.label === undefined) return false;
+  if (p.box.y1 - p.box.y0 < 2.5 * median) return false;
+  const { x0, y0, x1, y1 } = p.box;
+  const own = (/** @type {number} */ x, /** @type {number} */ y) => labels[y * width + x] === p.label;
+  const enclosed = (/** @type {Part} */ q) => {
+    const cx = Math.round((q.box.x0 + q.box.x1) / 2), cy = Math.round((q.box.y0 + q.box.y1) / 2);
+    if (cx <= x0 || cx >= x1 - 1 || cy <= y0 || cy >= y1 - 1) return false;
+    let sides = 0;
+    for (let x = cx; x >= x0; x--) if (own(x, cy)) { sides++; break; }
+    for (let x = cx; x < x1; x++) if (own(x, cy)) { sides++; break; }
+    for (let y = cy; y >= y0; y--) if (own(cx, y)) { sides++; break; }
+    for (let y = cy; y < y1; y++) if (own(cx, y)) { sides++; break; }
+    return sides >= 3;
+  };
+  const inside = all.filter((q) => q !== p && enclosed(q));
+  if (inside.length < 3) return false;
   /** @type {{ y0: number, y1: number }[]} */
   const rows = [];
   for (const q of inside) {
@@ -367,7 +381,9 @@ export function glyphsOf(mask, width, height, { minPart = 0.002, prefix = 'g', f
   // other parts inside its box; left to seed a line, it takes every part in reach and the page
   // comes back as one glyph. It stands as a glyph of its own, marked fused, and the rest are
   // isolated as usual. A big figure beside its small captions holds none of them, so it stays.
-  const spanning = new Set(kept.filter((p) => isSpanning(p, kept)));
+  const heights = kept.map((q) => q.box.y1 - q.box.y0).sort((a, b) => a - b);
+  const median = heights[Math.floor(heights.length / 2)] ?? 0;
+  const spanning = new Set(kept.filter((p) => isSpanning(p, kept, median, labels, width)));
   // Lines: seed with the tallest parts, so a dot or a comma joins the line of the letters it sits among.
   const byHeight = [...kept].filter((p) => !spanning.has(p)).sort((a, b) => (b.box.y1 - b.box.y0) - (a.box.y1 - a.box.y0));
   /** @type {{ y0: number, y1: number, parts: Part[] }[]} */

@@ -3083,6 +3083,14 @@
    "evidence": ["panel-4/g63", "panel-4/g63", "panel-5/g62", "panel-5/g62", "panel-6/g61", "panel-6/g61", "panel-7/g57", "panel-7/g57"]
   },
   {
+   "concept": "specimen:ball-terminal",
+   "statement": "ball terminals on 7 glyphs, about 6.4 times the stem across",
+   "value": 6.4,
+   "unit": "ball over stem",
+   "basis": "measured",
+   "evidence": ["panel-5/g37", "panel-5/g39", "panel-5/g41", "panel-5/g45", "panel-5/g56", "panel-6/g38", "panel-6/g55"]
+  },
+  {
    "concept": "specimen:line-fill",
    "statement": "11 glyphs drawn as lines filling an envelope, pitch 11 px, the lines following the form",
    "value": 11,
@@ -3291,11 +3299,15 @@
   {
    "category": "specimen:terminal-shape",
    "set": "panel-5",
-   "position": null,
+   "position": {
+    "value": "specimen:ball-terminal",
+    "label": "ball terminals on 5 of 37 glyphs",
+    "scale": "terminal shape"
+   },
    "grade": null,
    "confidence": null,
    "basis": "judged",
-   "evidence": [],
+   "evidence": ["panel-5/g37", "panel-5/g39", "panel-5/g41", "panel-5/g45", "panel-5/g56"],
    "note": "balls are counted; the class and the finish are judged from the crops"
   },
   {
@@ -3432,11 +3444,15 @@
   {
    "category": "specimen:terminal-shape",
    "set": "panel-6",
-   "position": null,
+   "position": {
+    "value": "specimen:ball-terminal",
+    "label": "ball terminals on 2 of 37 glyphs",
+    "scale": "terminal shape"
+   },
    "grade": null,
    "confidence": null,
    "basis": "judged",
-   "evidence": [],
+   "evidence": ["panel-6/g38", "panel-6/g55"],
    "note": "balls are counted; the class and the finish are judged from the crops"
   },
   {

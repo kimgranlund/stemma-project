@@ -116,7 +116,7 @@ function strandsOf(mask, envelope, width, height) {
 /**
  * Is this ink a line-fill, and if so its envelope and its fill. Line-fill when, once the gaps
  * between the lines are closed, four or more lines lie across a stroke (three when the lines cover under 55% of the envelope), and the
- * lines leave much of the envelope to paper, and the lines share one weight. Widths are in pixels; the caller scales them.
+ * lines leave much of the envelope to paper, and the gaps between the lines are at most 2.2 times their weight. Widths are in pixels; the caller scales them.
  * @param {Uint8Array} mask @param {number} width @param {number} height
  * @returns {LineFill}
  */
@@ -145,14 +145,12 @@ export function lineFillOf(mask, width, height) {
   // glyph meets one. A hairline Didone closes up too, but each of its strokes is still one run.
   // Spirals and curls (a curly ball terminal) also give two or three runs across, but their
   // lines are most of the envelope; a fill's lines leave half of it or more to paper.
-  // And a fill's lines are drawn with one pen, so they share one weight: calligraphic lettering
-  // whose flourishes run parallel (a swash lockup) has thick and thin strokes, and is no fill
-  // (issue #314). Uniform: the interquartile range of the stroke widths is at most half the
-  // median, or 2 pixels where the lines are so thin that one pixel is half their weight. Read
-  // down to strokes a pixel wide, so hairlines count.
-  const all = strokeWidths(mask, width, height, whole, 1, { floor: 1 });
-  const uniform = quantile(all, 0.75) - quantile(all, 0.25) <= Math.max(0.5 * quantile(all, 0.5), 2);
-  const lineFill = share > 0.1 && uniform && (strands >= 4 ? share <= 0.62 : strands >= 3 && share <= 0.55);
+  // And a fill's lines lie close: the paper between two lines is about as wide as a line, up to
+  // twice. Calligraphic lettering whose flourishes run parallel (a swash lockup) also crosses the
+  // envelope several times, but its strokes stand three or more of their widths apart (issue
+  // #314). The lines' weights may vary: op-art figures swell and thin their lines (Fab Figures).
+  const dense = gap <= 2.2 * weight;
+  const lineFill = share > 0.1 && dense && (strands >= 4 ? share <= 0.62 : strands >= 3 && share <= 0.55);
   if (!lineFill) return { ...no, gap, strands: Math.round(strands * 10) / 10, inkShare: Math.round(share * 100) / 100, envWidth };
   // The spread of the pitch says how regular the lines are.
   const spreadGap = gaps.length ? (quantile(gaps, 0.75) - quantile(gaps, 0.25)) / (gap || 1) : null;

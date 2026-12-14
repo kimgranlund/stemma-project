@@ -2,7 +2,7 @@
 // Read-only; nothing here changes a layer.
 //
 //   counters(layer) -> { found: [{ path, enclosing, area }], reports: [{ path, reason }] }
-//   stems(layer, { italicAngle, upm, horizontal }) -> [{ a, b, direction, width, overlap, pieces }]
+//   stems(layer, { italicAngle, upm, horizontal, taper }) -> [{ a, b, direction, width, overlap, pieces, taper? }]
 //
 // Ported from geom.counters and geom.stems in kimgranlund/stemma-prototype (tools/svg/geom.py,
 // specified in docs/guides/anatomy-detectors.md, commit 505cec7 of 11 December 2026), and
@@ -12,8 +12,8 @@
 // Counters: a closed path is a counter when an odd number of other paths contain it and it
 // runs opposite to the smallest of them. Open counters (c, u), crossing overlaps and
 // components are not handled. Stems: pairs of straight, antiparallel sides whose gap is
-// filled (nonzero rule), at least as long as they are wide. Curved and tapered stems are
-// not found.
+// filled (nonzero rule), at least as long as they are wide. Curved stems are not found;
+// tapered stems are found only with the taper option (degrees), which is off by default.
 
 import { segmentsOf, segmentCubic, pathCubics, pathDirection, pathArea, pathProbe, layerBounds } from '../core/model.js';
 import { sub, add, scale, dot, cross, len, lerp, windingNumber, rad } from '../core/geometry.js';
@@ -192,9 +192,25 @@ export function stems(layer, opts = {}) {
   const kept = cands.filter((c) => best.get(c.i) === c || best.get(c.j) === c);
   // One stem split into pieces (an H stem cut by its crossbar) shares a side and a width.
   const groups = [];
+  // A tapered stem's pieces differ in width, so with taper on they go by the line instead: one
+  // side shared, and the others collinear (review of PR 317).
+  const cosMerge = Math.cos(rad(o.angleTol));
+  const collinear = (/** @type {any} */ s, /** @type {any} */ t) => {
+    const u = unit(sub(s.b, s.a)), v = unit(sub(t.b, t.a));
+    return Math.abs(dot(u, v)) >= cosMerge && Math.abs(cross(u, sub(t.a, s.a))) <= Math.max(1, o.flatTol) && Math.abs(cross(u, sub(t.b, s.a))) <= Math.max(1, o.flatTol);
+  };
+  const samePiece = (/** @type {any} */ x, /** @type {any} */ c) => {
+    if (o.taper > 0) {
+      if (x.i === c.i) return collinear(x.B, c.B);
+      if (x.j === c.j) return collinear(x.A, c.A);
+      if (x.i === c.j) return collinear(x.B, c.A);
+      if (x.j === c.i) return collinear(x.A, c.B);
+      return false;
+    }
+    return Math.abs(x.width - c.width) <= 1e-6 && [x.i, x.j].some((k) => k === c.i || k === c.j);
+  };
   for (const c of kept) {
-    const g = groups.find((gr) => gr[0].direction === c.direction && Math.abs(gr[0].width - c.width) <= 1e-6
-      && gr.some((x) => [x.i, x.j].some((k) => k === c.i || k === c.j)));
+    const g = groups.find((gr) => gr[0].direction === c.direction && gr.some((x) => samePiece(x, c)));
     if (g) g.push(c); else groups.push([c]);
   }
   const side = (s) => ({ path: s.path, from: s.from, to: s.to, a: s.a, b: s.b });

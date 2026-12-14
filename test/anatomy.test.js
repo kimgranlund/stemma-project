@@ -117,3 +117,14 @@ test('a tapered stem pairs only with taper, read across its axis (#316)', async 
   // A taper wider than the option is still refused.
   assert.deepEqual(stems(layer, { taper: 3 }), []);
 });
+
+test('with taper on, the pieces of one tapered stem cut by a crossbar group as one stem (PR 317 review)', async () => {
+  const { makeLayer } = await import('../src/core/model.js');
+  // A tapered stem whose inner side is cut by a crossbar: the two inner pieces lie on one line
+  // but meet the outer side at different widths.
+  const layer = makeLayer('H', 'm', 500, [{ closed: true, points: [[100, 0], [200, 0], [185, 300], [400, 300], [400, 400], [180, 400], [165, 700], [135, 700]] }]);
+  const got = stems(layer, { taper: 6 });
+  assert.equal(got.length, 1, JSON.stringify(got.map((s) => s.width)));
+  assert.equal(got[0].pieces, 2);
+  assert.equal(got[0].direction, 'vertical');
+});

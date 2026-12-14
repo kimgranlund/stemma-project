@@ -282,15 +282,18 @@ export function ingestSpecimen(img, { id, source, family = null, hash = null }) 
     const sms = ms.filter((x) => spec.has(x.id));
     all.push(...sms);
     if (k.kind === 'characterSetPanel') {
-      const set = glyphs.filter((g) => spec.has(g.id));
-      scores.push(...scoreSet(p.id, set, sms));
-      sets.push(...sms);
+      // A fused glyph is several letters as one shape: it stays out of the set's statistics.
+      const set = glyphs.filter((g) => spec.has(g.id) && !g.fused);
+      const one = new Set(set.map((g) => g.id));
+      const solo = sms.filter((x) => one.has(x.id));
+      scores.push(...scoreSet(p.id, set, solo));
+      sets.push(...solo);
       // Contrast only (a 1 is narrow and a % wide in any face), over the glyphs at the set's main
       // height that have a hairline (one with none is the design), and not at the resolution floor,
       // where the rubric withholds the contrast grade for the same reason.
       const isFull = fullHeight(set);
       const full = new Set(set.filter(isFull).map((g) => g.id));
-      const h = hairlinesOf(sms.filter((x) => full.has(x.id)));
+      const h = hairlinesOf(solo.filter((x) => full.has(x.id)));
       if (h.lined && !h.floor) outliers.push(...outliersOf(h.glyphs).filter((o) => o.measure === 'contrast'));
     }
   }

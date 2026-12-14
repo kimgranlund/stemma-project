@@ -146,7 +146,9 @@ function arcsOn(p, f, N, ink, d, width) {
  * wide arc or in two. What still sets it apart is further out: of the arcs at 1.4R, exactly one
  * goes on to a ring at 2.2R (an arm; a spur stops short of it), and there that arm is thinner
  * than the ball, at most 0.7R from its middle to paper. A stroke passing through goes on both
- * ways; a stem's end goes on as thick as the disc.
+ * ways; a stem's end goes on as thick as the disc. And the ball must be round on the side away
+ * from its arm, which a flared or wedge-cut end is not. A ball that a curl wraps round tightly
+ * at low resolution fails that too: precision is kept over recall.
  * @param {{ x: number, y: number, r: number }} p @param {(x: number, y: number) => boolean} ink
  * @param {Float32Array | Float64Array | number[]} d distance to paper @param {number} width
  */
@@ -160,7 +162,18 @@ function swellingBall(p, ink, d, width) {
   const arms = near.filter((a) => far.some((b) => apart(a.mid, b.mid) <= 8));
   if (arms.length !== 1) return false;
   const out = far.filter((b) => apart(arms[0].mid, b.mid) <= 8);
-  return Math.max(...out.map((b) => b.thick)) <= 0.7 * p.r;
+  if (Math.max(...out.map((b) => b.thick)) > 0.7 * p.r) return false;
+  // Round, not cut: away from the arm (beyond 90 degrees of it), the ball's edge lies close to
+  // its disc, so going out from the centre half the directions or more reach paper by 1.15R. A
+  // flat or wedge-cut end has corners standing out past the disc, and fails this (review of PR 317).
+  let n = 0, round = 0;
+  for (let k = 0; k < N; k++) {
+    if (apart(k, arms[0].mid) < 18) continue;
+    n++;
+    const a = (2 * Math.PI * k) / N;
+    for (let s = 0.8; s <= 1.15 + 1e-9; s += 0.05) if (!ink(p.x + s * p.r * Math.cos(a), p.y + s * p.r * Math.sin(a))) { round++; break; }
+  }
+  return round >= 0.5 * n;
 }
 
 /**
@@ -173,9 +186,10 @@ function swellingBall(p, ink, d, width) {
 export function measureGlyph(mask, width, g) {
   const crop = cropMask(mask, width, g.box);
   // A fused glyph's box holds other letters' ink: measure its own part only (issue #313).
+  // Its own part spans the whole crop, as its box is that part's box; a letter inside does not.
   if (g.fused) {
     const { labels, parts } = partsOf(crop.mask, crop.width, crop.height);
-    const own = parts[0]?.label;
+    const own = (parts.find((q) => q.box.x0 === 0 && q.box.y0 === 0 && q.box.x1 === crop.width && q.box.y1 === crop.height) ?? parts[0])?.label;
     for (let i = 0; i < crop.mask.length; i++) crop.mask[i] = labels[i] === own ? crop.mask[i] : 0;
   }
   const fill = lineFillOf(crop.mask, crop.width, crop.height);

@@ -252,19 +252,24 @@ test('a tall glyph with small captions under it is not fused (#313)', () => {
   assert.ok(gs.length >= 7 && !gs.some((g) => g.fused));
 });
 
-test('parallel flourishes with thick and thin strokes are not a line-fill, though they cross an envelope several times (#314)', async () => {
+test('parallel flourishes set far apart are not a line-fill, though they cross an envelope several times (#314)', async () => {
   const { lineFillOf } = await import('../src/reference/linefill.js');
-  // Bands across a 120 px stroke, thick and thin in turn, 5 px apart: lettering with contrast.
-  const bands = [];
-  let y = 10;
-  for (let i = 0; i < 7; i++) { const t = i % 2 ? 2 : 6; bands.push(box(10, y, 130, y + t)); y += t + 5; }
-  const lf = lineFillOf(maskOf(140, y + 10, bands), 140, y + 10);
+  const bandsOf = (/** @type {number[]} */ weights, /** @type {number} */ gap) => {
+    const out = [];
+    let y = 10;
+    for (const t of weights) { out.push(box(10, y, 130, y + t)); y += t + gap; }
+    return { shapes: out, h: y + 10 };
+  };
+  // Flourishes with contrast, 13 px apart: three of their widths and more.
+  const far = bandsOf([6, 3, 6, 3, 6, 3, 6], 13);
+  const lf = lineFillOf(maskOf(140, far.h, far.shapes), 140, far.h);
   assert.ok(lf.strands >= 3 && lf.inkShare <= 0.55, `the crossing rule alone would call it a fill (strands ${lf.strands}, share ${lf.inkShare})`);
-  assert.equal(lf.lineFill, false, 'its lines are not of one weight');
-  // The same bands at one weight are a fill.
-  const even = [];
-  for (let i = 0, yy = 10; i < 7; i++, yy += 8) even.push(box(10, yy, 130, yy + 3));
-  assert.equal(lineFillOf(maskOf(140, 76, even), 140, 76).lineFill, true);
+  assert.equal(lf.lineFill, false, 'its strokes stand too far apart for a fill');
+  // Lines that swell and thin, close together, are a fill (op-art figures, as in Fab Figures' patterned styles).
+  const near = bandsOf([6, 2, 6, 2, 6, 2, 6, 2, 6], 4);
+  assert.equal(lineFillOf(maskOf(140, near.h, near.shapes), 140, near.h).lineFill, true);
+  const even = bandsOf([3, 3, 3, 3, 3, 3, 3], 5);
+  assert.equal(lineFillOf(maskOf(140, even.h, even.shapes), 140, even.h).lineFill, true);
 });
 
 test('a ball the stroke swells into, with a spur, is a ball terminal (#315)', async () => {
@@ -286,4 +291,19 @@ test('a ball the stroke swells into, with a spur, is a ball terminal (#315)', as
   // A stroke as thick as the ball going on is a stem's end, not a ball.
   const stem = { mask: maskOf(140, 140, [ball, box(38, 50, 62, 140)]), width: 140, height: 140 };
   assert.deepEqual(ballTerminals(stem), []);
+});
+
+test('a wedge-cut stroke end is not a ball, a round one is (PR 317 review)', async () => {
+  const { ballTerminals } = await import('../src/reference/traits.js');
+  // A stroke along +x ending flat at x = 40, half as wide as hw(s) at s px from its end.
+  const stroke = (/** @type {(s: number) => number} */ hw) => (/** @type {number} */ x, /** @type {number} */ y) => x >= 40 && Math.abs(y - 80) <= hw(x - 40);
+  const crop = (/** @type {any[]} */ shapes) => ({ mask: maskOf(160, 160, shapes), width: 160, height: 160 });
+  // Swells into its end like a ball would, but the end is cut straight.
+  assert.deepEqual(ballTerminals(crop([stroke((s) => Math.max(4, 12 - 0.4 * s))])), []);
+  assert.deepEqual(ballTerminals(crop([stroke((s) => Math.max(3, 12 - 0.6 * s))])), []);
+  // The same stroke with a round end is a ball.
+  const round = (/** @type {number} */ x, /** @type {number} */ y) => (x - 40) ** 2 + (y - 80) ** 2 <= 144;
+  const balls = ballTerminals(crop([stroke((s) => Math.max(3, 12 - 0.3 * s)), round]));
+  assert.equal(balls.length, 1);
+  assert.ok(Math.abs(balls[0].r - 12) <= 1.5, `r ${balls[0].r}`);
 });
