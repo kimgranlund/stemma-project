@@ -1,0 +1,214 @@
+// The behaviour of the chrome's controls (docs/design/ui-components.md), as light-DOM custom elements: their children
+// stay the app's own native buttons and details, styled by the recipes in src/app.css, and the element adds only the
+// keyboard the WAI-ARIA Authoring Practices give the pattern (APG, https://www.w3.org/WAI/ARIA/apg/patterns/, checked
+// 2026-12-15). Exports `nextIndex` (where an arrow key, Home or End moves focus) and defines `<ui-segmented>` (a group
+// of toggle buttons, the APG toolbar's keyboard, one tab stop) and `<ui-menu-button>` (a details menu with the APG menu
+// button's keyboard).
+// Tabs keep their own APG keyboard in src/ui/layout.js, which uses `nextIndex` too. A group's arrows apply only when it
+// was reached by the keyboard: a designer who clicks a tool keeps the arrows for nudging on the canvas.
+
+/** The keys that move focus, and where to: an index into the enabled items, or null for a key that does not move. */
+const MOVES = {
+  horizontal: { ArrowRight: 1, ArrowLeft: -1 },
+  vertical: { ArrowDown: 1, ArrowUp: -1 },
+};
+
+/**
+ * The index focus moves to from `at` among `count` items for a key, wrapping at the ends; null when the key does not move.
+ * @param {string} key
+ * @param {number} at
+ * @param {number} count
+ * @param {'horizontal' | 'vertical'} [orientation]
+ * @returns {number | null}
+ */
+export function nextIndex(key, at, count, orientation = 'horizontal') {
+  if (count === 0) return null;
+  if (key === 'Home') return 0;
+  if (key === 'End') return count - 1;
+  const step = /** @type {Record<string, number>} */ (MOVES[orientation])[key];
+  if (step === undefined) return null;
+  return ((at < 0 ? (step > 0 ? -1 : 0) : at) + step + count) % count;
+}
+
+/**
+ * Arrow keys, Home and End move focus among a container's items, and only one of them is a tab stop: the chosen one
+ * (`current(item)`), else the one focused last, else the first. Disabled items are skipped.
+ * @param {HTMLElement} container
+ * @param {{ items: string, orientation?: 'horizontal' | 'vertical', current?: (item: HTMLElement) => boolean, signal: AbortSignal }} options
+ * @returns {{ sync: () => void }} `sync` resets the tab stop after the items change
+ */
+function rovingFocus(container, { items, orientation = 'horizontal', current = () => false, signal }) {
+  const list = () => /** @type {HTMLElement[]} */ ([...container.querySelectorAll(items)]).filter((el) => !el.matches(':disabled, [aria-disabled="true"]'));
+  /** @type {HTMLElement | null} */
+  let last = null;
+  function sync() {
+    const all = list();
+    const stop = all.find(current) ?? (last && all.includes(last) ? last : all[0]);
+    for (const el of container.querySelectorAll(items)) /** @type {HTMLElement} */ (el).tabIndex = el === stop ? 0 : -1;
+  }
+  container.addEventListener('keydown', (e) => {
+    const all = list();
+    const at = all.indexOf(/** @type {HTMLElement} */ (e.target));
+    // Only a group reached by the keyboard takes the arrows: after a click on a tool, the arrows still nudge on the canvas.
+    if (at < 0 || all[at].dataset.focusBy === 'pointer') return;
+    const to = nextIndex(e.key, at, all.length, orientation);
+    if (to === null) return;
+    e.preventDefault();
+    all[to].focus();
+  }, { signal });
+  container.addEventListener('focusin', (e) => {
+    const el = /** @type {HTMLElement} */ (e.target);
+    if (!list().includes(el)) return;
+    last = el;
+    for (const other of container.querySelectorAll(items)) /** @type {HTMLElement} */ (other).tabIndex = other === el ? 0 : -1;
+  }, { signal });
+  // Leaving the group puts the tab stop back on the chosen item, so Tab returns to it.
+  container.addEventListener('focusout', (e) => { if (!container.contains(/** @type {Node | null} */ (e.relatedTarget))) sync(); }, { signal });
+  sync();
+  return { sync };
+}
+
+/**
+ * A group of toggle buttons, one of them pressed (a scene, a tool, a master): `<ui-segmented role="group" aria-label="Tool">`
+ * holding `<button aria-pressed>`s. Left and Right move focus, Home and End go to the ends, Space and Enter press, and
+ * the pressed button is the group's one tab stop. The app may replace the buttons at any time; the element follows, and
+ * when it replaced the one that had focus, focus goes to the pressed button so the keyboard is not dropped on the page.
+ */
+// A page has HTMLElement; Node, which imports this file for `nextIndex` in tests, gets a stand-in it never constructs.
+const Base = /** @type {typeof HTMLElement} */ (globalThis.HTMLElement ?? class {});
+
+class UISegmented extends Base {
+  /** @type {AbortController | null} */
+  #ac = null;
+  connectedCallback() {
+    this.#ac = new AbortController();
+    const { signal } = this.#ac;
+    const roving = rovingFocus(this, { items: 'button', current: (b) => b.getAttribute('aria-pressed') === 'true', signal });
+    // Whether focus is in the group, kept across a redraw: a removed button takes focus with it and fires no focusout
+    // that says where focus went, so a focusout to nowhere counts as leaving only when its button is still in the page.
+    let inside = false;
+    // How focus came into the group ("pointer" or "keyboard"), so a button that replaces the focused one keeps its
+    // mark: the page's focusin would stamp the refocus by the last input, and after a click and an arrow that is the
+    // keyboard, which would hand every later arrow to the group instead of the canvas.
+    /** @type {string | undefined} */
+    let mark;
+    let refocusing = false;
+    this.addEventListener('focusin', (e) => {
+      inside = true;
+      const el = /** @type {HTMLElement} */ (e.target);
+      if (refocusing && mark) el.dataset.focusBy = mark;
+      else mark = el.dataset?.focusBy;
+    }, { signal });
+    // A click on the button that already has focus re-marks it without a focusin.
+    this.addEventListener('pointerdown', () => { mark = 'pointer'; }, { signal });
+    this.addEventListener('focusout', (e) => {
+      const from = /** @type {Element} */ (e.target);
+      if (e.relatedTarget) inside = this.contains(/** @type {Node} */ (e.relatedTarget));
+      else queueMicrotask(() => { if (from.isConnected) inside = false; });
+    }, { signal });
+    const observer = new MutationObserver(() => {
+      if (this.contains(document.activeElement)) return;
+      roving.sync();
+      if (inside && (document.activeElement === document.body || !document.activeElement)) {
+        refocusing = true;
+        try { /** @type {HTMLElement | null} */ (this.querySelector('button[tabindex="0"]'))?.focus(); } finally { refocusing = false; }
+      }
+    });
+    observer.observe(this, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-pressed', 'disabled'] });
+    signal.addEventListener('abort', () => observer.disconnect());
+  }
+  disconnectedCallback() { this.#ac?.abort(); }
+}
+
+/**
+ * A menu button over a `<details>` whose `<summary>` opens a `[role="menu"]` of `[role="menuitem"]` buttons
+ * (APG menu button): Enter, Space or Down on the trigger opens the menu on its first item, Up on its last; in the menu
+ * Up and Down move and wrap, Home and End go to the ends, Escape closes and returns focus to the trigger, and choosing an
+ * item closes. Tab and Shift-Tab move as they do anywhere, through a field in the menu too (a name to save under), and
+ * the menu closes once focus leaves it. Up and Down also leave that field for the items around it.
+ */
+class UIMenuButton extends Base {
+  /** @type {AbortController | null} */
+  #ac = null;
+  connectedCallback() {
+    this.#ac = new AbortController();
+    const { signal } = this.#ac;
+    const details = /** @type {HTMLDetailsElement | null} */ (this.querySelector('details'));
+    const summary = details?.querySelector('summary');
+    if (!details || !summary) return;
+    summary.setAttribute('aria-haspopup', 'menu');
+    /** Items and fields in their order on the page, the ones that can take focus now. */
+    const stops = () => /** @type {HTMLElement[]} */ ([...details.querySelectorAll('[role="menuitem"], [role="menu"] input')])
+      .filter((el) => !el.matches(':disabled, [aria-disabled="true"]') && /** @type {HTMLElement} */ (el).offsetParent !== null);
+    const items = () => stops().filter((el) => el.matches('[role="menuitem"]'));
+    const close = (/** @type {boolean} */ refocus) => { details.open = false; if (refocus) summary.focus(); };
+    summary.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && details.open) { e.preventDefault(); close(true); return; }
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      e.preventDefault();
+      details.open = true;
+      const all = items();
+      all[e.key === 'ArrowUp' ? all.length - 1 : 0]?.focus();
+    }, { signal });
+    // Enter and Space toggle a summary natively; when that opens the menu from the keyboard, focus its first item.
+    let byKey = false;
+    summary.addEventListener('keydown', (e) => { byKey = e.key === 'Enter' || e.key === ' '; }, { signal });
+    summary.addEventListener('pointerdown', () => { byKey = false; }, { signal });
+    details.addEventListener('toggle', () => { if (details.open && byKey) items()[0]?.focus(); byKey = false; }, { signal });
+    details.addEventListener('keydown', (e) => {
+      if (e.target === summary || !details.open) return;
+      if (e.key === 'Escape') { e.preventDefault(); close(true); return; }
+      const all = stops();
+      const at = all.indexOf(/** @type {HTMLElement} */ (e.target));
+      if (at < 0) return;
+      // In a field, Home and End move the caret; only Up and Down leave it.
+      const field = /** @type {HTMLElement} */ (e.target).matches('input');
+      if (field && e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+      const to = nextIndex(e.key, at, all.length, 'vertical');
+      if (to === null) return;
+      e.preventDefault();
+      all[to].focus();
+    }, { signal });
+    // Focus leaving the menu (Tab past its end, a click elsewhere) closes it.
+    details.addEventListener('focusout', (e) => {
+      if (details.open && e.relatedTarget && !details.contains(/** @type {Node} */ (e.relatedTarget))) close(false);
+    }, { signal });
+    details.addEventListener('click', (e) => {
+      const item = /** @type {HTMLElement} */ (e.target).closest?.('[role="menuitem"]');
+      if (item && item.getAttribute('type') !== 'submit') close(true);
+    }, { signal });
+  }
+  disconnectedCallback() { this.#ac?.abort(); }
+}
+
+// How each control got focus, as `data-focus-by` ("pointer" or "keyboard") on the focused control, and where the last
+// press landed, as `data-pointer-in` ("canvas" or "chrome") on the page. The input that came last decides: a key press
+// means the keyboard, a press of the pointer the pointer; Chromium matches :focus-visible on any key press, so it can't
+// tell a clicked tool from a tabbed-to one once a key is down. Focus coming back with the window keeps its mark. The
+// canvas reads both to keep the arrows, Space and Tab after a click (src/canvas/selectTool.js).
+let lastInput = /** @type {'pointer' | 'keyboard'} */ ('keyboard');
+let away = false;
+const CONTROLS = 'button, summary, a[href], [role="tab"], [role="menuitem"], [tabindex]';
+
+// Defined once, in a page; Node imports this file for `nextIndex` only.
+if (globalThis.customElements && !customElements.get('ui-segmented')) {
+  // These watch the whole page for as long as it lives; the controller is the page's, never aborted.
+  const { signal } = new AbortController();
+  document.addEventListener('keydown', () => { lastInput = 'keyboard'; }, { capture: true, signal });
+  document.addEventListener('pointerdown', (e) => {
+    lastInput = 'pointer';
+    const target = /** @type {Element} */ (e.target);
+    document.documentElement.dataset.pointerIn = target.closest?.('.stage') ? 'canvas' : 'chrome';
+    // A click on the control that already has focus moves no focus, so mark it here too.
+    const el = /** @type {HTMLElement | null} */ (target.closest?.(CONTROLS));
+    if (el && el === document.activeElement) el.dataset.focusBy = 'pointer';
+  }, { capture: true, signal });
+  window.addEventListener('blur', () => { away = true; }, { signal });
+  document.addEventListener('focusin', (e) => {
+    const el = /** @type {HTMLElement} */ (e.target);
+    if (away) { away = false; if (el?.dataset?.focusBy) return; }
+    if (el?.matches?.(CONTROLS)) el.dataset.focusBy = lastInput;
+  }, { capture: true, signal });
+  customElements.define('ui-segmented', UISegmented);
+  customElements.define('ui-menu-button', UIMenuButton);
+}

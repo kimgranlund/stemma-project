@@ -37,14 +37,15 @@ Measured from `src/colors.css` (`node scripts/build-colors.mjs --report`), APCA 
 | `--muted` on `--bg` | 60 (75) | 86.6 | 74.4 | 91.2 | 88.7 |
 | `--subtle` on `--panel` | 45 (60) | 80.3 | 61.7 | 90.2 | 70.4 |
 | `--accent-ink` on `--accent` | 60 (75) | 77.6 | 75.7 | 78.3 | 77 |
-| `--accent-ink` on `--accent-hover` | 60 (75) | 84 | 60.8 | 87.5 | 85.1 |
-| `--accent-ink` on `--accent-active` | 60 (75) | 90.1 | 88.3 | 96.1 | 93.2 |
-| `--agent-ink` on `--agent-solid` | 60 (75) | 68.3 | 62 | 77.8 | 77.2 |
+| `--accent-ink` on `--accent-hover` | 60 (75) | 84 | 88.3 | 87.5 | 85.1 |
+| `--accent-ink` on `--accent-active` | 60 (75) | 90.1 | 79 | 96.1 | 93.2 |
+| `--agent-ink` on `--agent-solid` | 60 (75) | 77.9 | 78.2 | 77.8 | 77.2 |
 | `--ink` on `--accent-subtle` | 75 (90) | 88 | 90.9 | 93.2 | 90.1 |
 | `--ink` on `--panel-hover` | 75 (90) | 92.1 | 88.7 | 97.4 | 91.4 |
+| `--ink` on `--panel-active` | 75 (90) | 77.3 | 79.4 | 89.9 | 87.7 |
 | `--muted` on `--panel-hover` | 60 (75) | 80.6 | 68.6 | 90.4 | 85.5 |
 | `--accent-text` on `--panel` | 60 (75) | 92.5 | 66.1 | 99.4 | 93.6 |
-| `--alert-ink` on `--alert` | 60 (75) | 63.4 | 66.1 | 77.4 | 78.9 |
+| `--alert-ink` on `--alert` | 60 (75) | 74.7 | 84.2 | 77.4 | 78.9 |
 | `--alert-text` on `--panel` | 60 (75) | 87.5 | 70.9 | 98.8 | 94.2 |
 | `--warn` on `--panel` | 60 (75) | 88.3 | 71.7 | 99.4 | 94.1 |
 | `--warn` on `--bg` | 60 (75) | 82.4 | 73 | 93.5 | 95.4 |
@@ -104,4 +105,7 @@ The generator is not in this repo, so CI never runs it. `--from` refuses an outp
 - **2026-12-15. One ΔE floor for every distinct pair.** The first floors (12, 15, 20) were fitted to what the first system measured; every pair now holds ten, five JNDs, and the two that miss in dark with more contrast are listed with their values.
 - **2026-12-15. Labels on solids solved for 78 in the contrast modes.** The generator's tone-based APCA read 75 where APCA-W3 read 73.9 and 74.8; asking it for 78 clears 75 by both, and both entries left `KNOWN`.
 - **2026-12-15. The dark accent pinned darker, and the browser smokes read any colour.** The browser smokes (`scripts/layout-smoke.cjs` and the others that share `scripts/smoke-contrast.cjs`) parsed only `rgb()`, and the computed colours of this system are `oklch()`, so every smoke stopped at its first contrast report. The helper now draws each colour on a 1 × 1 canvas and reads back sRGB bytes. Running them again showed the dark accent's white label at 3.35:1 by WCAG 2, under the 4.5:1 those smokes hold text to (APCA Lc 62.8, over Stemma's floor of 60): the generated dark solid sat lighter than the light one. The primary anchor now pins dark to #3460d8, so the dark solid's label reads 5.05:1 and the smokes pass in both schemes.
+- **2026-12-15. A held neutral face, and states per delineation.** The components pass (issue #380) adds `--panel-active` (`bg-muted-active`; surface step 3 in the contrast modes) for a neutral button or row held down, with its ink as a text pair. `STATES` now says under which delineation its faces are painted: the neutral button's three faces under fill, and under line (the contrast modes) the page against the held fill, since hover there is a ring. The held ink reaches Lc 89.9 and 87.7 in the contrast modes against 90; both are in `KNOWN`, because the next surface step that clears 90 sits within ΔE 4 of the page and a held face lasts only while the pointer is down.
+- **2026-12-15. Dark hover goes deeper.** A pressed segment now shows its hover (the components pass), and dark's hover was step 8, which puts the white label at 3.16:1 by WCAG 2, under the browser smokes' 4.5:1. Dark's hover is now the darkest solid (8.48:1) and its press step 6 (5.59:1), told apart by chroma; light and the contrast modes are unchanged.
+- **2026-12-15. Small solids take the deeper step.** The repaired browser smokes found the problem count's white on the critical solid at 3.53:1 in light and 3.80:1 in dark, and the agent's note numbers at 4.0 and 3.33:1, under their 4.5:1 (APCA passed at 60). `--alert` and `--agent-solid` now take the family's hover step in light and its active step in dark (5.02 and 7.19:1; 5.56 and 5.72:1); the contrast modes keep step 9, which already passes.
 

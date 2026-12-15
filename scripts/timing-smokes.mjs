@@ -16,7 +16,9 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const port = process.env.SMOKE_PORT ?? '5174';
 const url = `http://127.0.0.1:${port}/`;
-const SMOKES = [['scripts/browser-smoke.cjs', url], ['scripts/perf-smoke.cjs', url]];
+// controls-smoke.cjs is not a timing smoke, but it needs the same server and browser, and the controls' keyboard and
+// states have no other guard in CI (docs/design/ui-components.md).
+const SMOKES = [['scripts/browser-smoke.cjs', url], ['scripts/perf-smoke.cjs', url], ['scripts/controls-smoke.cjs', url]];
 
 const env = { ...process.env };
 delete env.ANTHROPIC_API_KEY;
