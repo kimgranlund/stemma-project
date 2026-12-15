@@ -11,7 +11,7 @@ import { CALLER_KINDS } from '../core/policy.js';
 const DOOR_CALLERS = CALLER_KINDS.filter((k) => k === 'mcp' || k === 'web');
 
 /** The options an export request may carry (fileExport.js, exportFont); a saved record asks for these and nothing else. */
-const EXPORT_OPTIONS = /** @type {const} */ (['only', 'masters', 'keepOverlaps', 'omitSkipped']);
+const EXPORT_OPTIONS = /** @type {const} */ (['only', 'masters', 'keepOverlaps', 'omitSkipped', 'autohint']);
 
 /**
  * Register the save and open hooks that keep open proposals on disk, over the file service's session,

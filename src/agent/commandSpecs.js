@@ -97,7 +97,7 @@ export const COMMAND_SPECS = {
   checkpoint: { tools: ['project'], effect: 'file' },
   checkpoints: { tools: ['project'], effect: 'file' },
   restore: { tools: ['project'], effect: 'file' },
-  export: { tools: ['project'], effect: 'file', flags: { propose: 'bool', only: 'value', masters: 'bool', 'keep-overlaps': 'bool', 'omit-skipped': 'bool' } },
+  export: { tools: ['project'], effect: 'file', flags: { propose: 'bool', only: 'value', masters: 'bool', 'keep-overlaps': 'bool', 'omit-skipped': 'bool', autohint: 'bool' } },
   words: { tools: ['words'], effect: 'read' },
   skill: { tools: ['skill'], effect: 'help' },
   skills: { tools: ['skill'], effect: 'help', freeText: true },
