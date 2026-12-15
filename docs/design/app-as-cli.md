@@ -32,7 +32,7 @@ _Diagram: one kernel, five doors · three built, two sketched (see the live doc)
 
 Every door sends commands into the same session; only L0 operations change state, and every act lands in one script.
 
-In Stemma today the agent sees 29 tools and the command line has 59 commands, and both end in `{ op, args }` steps on that one registry. Only the web app's own chat is built as a door so far. A shell binary, an MCP server and WebMCP are sketched as adapters of a few dozen lines each over code that already exists, which is itself the point: when the kernel is right, a new interface is a small job.
+In Stemma the agent's tools and the command line's commands both end in `{ op, args }` steps on that one registry. Besides the web app's own chat, a shell binary, an MCP server and WebMCP were built as doors (`bin/`, `src/doors/`, #355): thin adapters over code that already existed, which is itself the point: when the kernel is right, a new interface is a small job.
 
 ## Four properties you get for free
 

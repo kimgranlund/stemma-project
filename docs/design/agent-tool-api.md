@@ -27,7 +27,7 @@ Eight rules shape the API. The first five come from current guidance on tools fo
 
 | Principle | What it means for Stemma | Source |
 |---|---|---|
-| Few tools, many operations | Expose about 12 tools to the model. The 60+ kernel operations are arguments to `edit`, not separate tools, so the model picks a verb once and an operation name inside it. | [Writing effective tools for agents](https://anthropic.com/engineering/writing-tools-for-agents) |
+| Few tools, many operations | Expose few tools to the model. The kernel operations are arguments to `edit`, not separate tools, so the model picks a verb once and an operation name inside it. | [Writing effective tools for agents](https://anthropic.com/engineering/writing-tools-for-agents) |
 | Load tool detail on demand | Treatment and operation docs are listed by name and loaded only when the agent searches for them. Deferred loading cut tool context from about 77K to 8.7K tokens in Anthropic's tests. | [Advanced tool use](https://anthropic.com/engineering/advanced-tool-use) |
 | Return high-signal, concise results | `find` returns a count, a per-glyph breakdown and a handle, not 400 coordinates. A `detail: 'concise' or 'full'` flag asks for more. | [Writing effective tools for agents](https://anthropic.com/engineering/writing-tools-for-agents) |
 | Code for composition | Loops over glyphs and conditional logic run as a JavaScript script in a sandboxed Web Worker, so intermediate geometry never passes through the model's context. | [Code execution with MCP](https://www.anthropic.com/engineering/code-execution-with-mcp) |
@@ -110,7 +110,7 @@ Ink traps go where strokes meet, and in an overlapping-stroke design those junct
 
 ## Tool catalog
 
-The model sees 31 tools (`src/tools/modelTools.js`); the table lists the main ones, and `describe` documents each. `test/replayAll.test.js` holds one replay case per tool and fails when a tool has none. Operation and treatment names are arguments, listed by `describe` and loaded on demand.
+The model sees every tool in `src/tools/modelTools.js` (`test/modelTools.test.js` lists them in order); the table lists the main ones, and `describe` documents each. `test/replayAll.test.js` holds one replay case per tool and fails when a tool has none. Operation and treatment names are arguments, listed by `describe` and loaded on demand.
 
 | Tool | Does | Effect | CLI spelling |
 |---|---|---|---|
