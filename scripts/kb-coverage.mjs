@@ -14,10 +14,10 @@
 // snapshot's commit, so a stale snapshot is seen (issue #420); refresh it with
 // scripts/export-prototype-fixtures.py.
 
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, realpathSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { schemes } from '../src/vocab/index.js';
 
 /**
@@ -45,7 +45,8 @@ export function snapshotWarning(r, commit) {
   return null;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) main();
+// Run as a script, through any path or symlink; imported (by a test), it only exports.
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) main();
 
 function main() {
   const snap = JSON.parse(readFileSync(new URL('../test/fixtures/prototype/operations.json', import.meta.url), 'utf8'));

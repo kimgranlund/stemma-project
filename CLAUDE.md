@@ -35,6 +35,7 @@ node bin/stemma.mjs Font.stemma -e 'check all'   # the stemma binary on a .stemm
 
 - What is open lives on GitHub, not in the repo: the [pull requests](https://github.com/kimgranlund/stemma-project/pulls) and [issues](https://github.com/kimgranlund/stemma-project/issues). Kim's settled decisions are in [docs/INDEX.md](docs/INDEX.md); reopen one only if Kim asks.
 - Fable reviews every plan before it is built and every PR before it merges. A PR merges once Fable approves and the required `check` job is green; the keyed `live` job is advisory.
+- Assign each PR to Kim. Replies to Kim are plain full sentences that lead with the result.
 - Batch open questions for Kim into one set (a worksheet or decision cards) and keep working on the recommended option meanwhile. Design docs start as Claude Docs and land in `docs/design/` by PR.
 - Live evals and the agent take the key from `STEMMA_ANTHROPIC_API_KEY` in a Claude Code cloud environment (`docs/design/model-gateway.md`). On a new account, connect GitHub with access to this repo and stemma-prototype, and install the Claude GitHub App on both.
 
