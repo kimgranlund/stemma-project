@@ -1,6 +1,8 @@
 // The outside doors: the stemma binary and its Node host on a .stemma folder, the MCP handler, and
 // WebMCP registration (src/doors/, bin/). Each door is judged by the font afterwards: an MCP client's or
-// a web page's edit leaves the glyph as it was and opens a proposal; the shell's lands.
+// a web page's edit leaves the glyph as it was and opens a proposal; the shell's lands. The MCP server's
+// render tool is judged by its pixels: the PNG is read back with node:zlib and nothing of Stemma's, and the
+// n's stem, found from its own points, is ink where its counter is paper.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,6 +12,7 @@ import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync, spawn } from 'node:child_process';
+import { inflateSync, crc32 } from 'node:zlib';
 import { registry } from '../src/kernel/index.js';
 import { createModelTools } from '../src/tools/modelTools.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
@@ -18,8 +21,10 @@ import { runCommand } from '../src/agent/cli.js';
 import { saveProject } from '../src/store/project.js';
 import { landsChanges } from '../src/agent/commitTools.js';
 import { CALLER_KINDS } from '../src/core/policy.js';
-import { useSurface } from '../src/surfaces/index.js';
+import { useSurface, SURFACES } from '../src/surfaces/index.js';
 import { createMcpServer, MODERN_VERSIONS, LEGACY_VERSIONS, CACHE_HINTS, annotationsOf, mcpContent } from '../src/doors/mcp.js';
+import { createRenderTool } from '../src/doors/renderTool.js';
+import { renderOutlines } from '../src/reference/index.js';
 import { registerWebMcp, WEBMCP_OUTPUT, webAnnotationsOf } from '../src/doors/webmcp.js';
 import { createNodeFS, openHost } from '../bin/host.mjs';
 
@@ -612,6 +617,172 @@ test('MCP content keeps text and turns a Messages API image block into an MCP im
   assert.deepEqual(mcpContent([{ type: 'text', text: 'a' }, { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AAA' } }]), [{ type: 'text', text: 'a' }, { type: 'image', data: 'AAA', mimeType: 'image/png' }]);
 });
 
+/**
+ * A PNG read with nothing of Stemma's: the signature, each chunk's CRC against node:zlib's, the header,
+ * and 8-bit truecolour rows (filters None and Sub, the two the writer uses) inflated with node:zlib.
+ * @param {Uint8Array} bytes
+ */
+function readPNG(bytes) {
+  const b = Buffer.from(bytes);
+  assert.deepEqual([...b.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 'the PNG signature');
+  let width = 0, height = 0;
+  /** @type {Buffer[]} */
+  const idat = [];
+  const types = [];
+  for (let i = 8; i < b.length;) {
+    const n = b.readUInt32BE(i), type = b.toString('latin1', i + 4, i + 8), data = b.subarray(i + 8, i + 8 + n);
+    assert.equal(b.readUInt32BE(i + 8 + n), crc32(b.subarray(i + 4, i + 8 + n)), `${type}: the chunk's CRC`);
+    types.push(type);
+    if (type === 'IHDR') {
+      width = data.readUInt32BE(0); height = data.readUInt32BE(4);
+      assert.deepEqual([...data.subarray(8)], [8, 2, 0, 0, 0], '8-bit truecolour, not interlaced');
+    } else if (type === 'IDAT') idat.push(data);
+    i += 12 + n;
+  }
+  assert.equal(types[0], 'IHDR');
+  assert.equal(types.at(-1), 'IEND');
+  const raw = inflateSync(Buffer.concat(idat)), row = width * 3;
+  assert.equal(raw.length, height * (row + 1));
+  const rgb = new Uint8Array(height * row);
+  for (let y = 0; y < height; y++) {
+    const f = raw[y * (row + 1)];
+    assert.ok(f === 0 || f === 1, `row ${y}: filter ${f}`);
+    for (let x = 0; x < row; x++) rgb[y * row + x] = (raw[y * (row + 1) + 1 + x] + (f === 1 && x >= 3 ? rgb[y * row + x - 3] : 0)) & 255;
+  }
+  return { width, height, rgb, /** The colour at a pixel. @param {number} c @param {number} r */ at: (c, r) => [...rgb.subarray((r * width + c) * 3, (r * width + c) * 3 + 3)] };
+}
+
+/** The pixel of a panel that holds a font-unit point, from the text beside the image. @param {any} info @param {{ x: number, y: number }} p @param {number} [panel] */
+const pixelOf = (info, p, panel = 0) => ({
+  c: panel * (info.panel.width + info.panel.gap) + Math.floor((p.x - info.panel.left) / info.panel.unitsPerPixel),
+  r: Math.floor((info.panel.top - p.y) / info.panel.unitsPerPixel),
+});
+
+/**
+ * Where the n's ink and its white are, read from its own points: the anatomy tool names the two sides of
+ * each vertical stem by point id, so the middle of the first stem is ink and the point midway between the
+ * two stems, at the same height, is the counter.
+ * @param {any} session @param {string} masterName
+ */
+async function stemAndCounterOf(session, masterName) {
+  const master = session.font.masters.find((/** @type {any} */ m) => m.name === masterName);
+  const layer = session.font.glyphs.n.layers[master.id];
+  const point = (/** @type {string} */ id) => layer.paths.flatMap((/** @type {any} */ p) => p.points).find((/** @type {any} */ q) => q.id === id.split('/').pop());
+  const stems = (await session.tools.anatomy('n')).perMaster[masterName].stems.filter((/** @type {any} */ st) => st.direction === 'vertical');
+  assert.equal(stems.length, 2, 'the n has two stems');
+  const mid = stems.map((/** @type {any} */ st) => {
+    const pts = st.sides.flat().map(point);
+    return { x: pts.reduce((/** @type {number} */ sum, /** @type {any} */ q) => sum + q.x, 0) / pts.length, y: Math.min(...st.sides.map((/** @type {string[]} */ side) => Math.max(...side.map((id) => point(id).y)))) / 2 };
+  }).sort((/** @type {any} */ a, /** @type {any} */ b) => a.x - b.x);
+  const y = Math.min(mid[0].y, mid[1].y);
+  return { stem: { x: mid[0].x, y }, counter: { x: (mid[0].x + mid[1].x) / 2, y }, between: mid[1].x - mid[0].x };
+}
+
+const isInk = (/** @type {number[]} */ rgb) => rgb.every((v) => v < 64);
+const isPaper = (/** @type {number[]} */ rgb) => rgb.every((v) => v > 190);
+
+test('render is offered to MCP hosts only: tools/list has it after the model tools, and the chat\'s tool list is as it was', async () => {
+  const chat = JSON.stringify(createModelTools(registry).definitions());
+  const server = createMcpServer({ session: fresh(), tools, extraTools: [createRenderTool()] });
+  const list = /** @type {any} */ (await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: META })).result.tools;
+  assert.deepEqual(list.map((/** @type {any} */ t) => t.name), [...tools.names(), 'render']);
+  const render = list.at(-1);
+  assert.deepEqual(render.annotations, annotationsOf('read-only'));
+  assert.deepEqual(Object.keys(render.inputSchema.properties), ['glyph', 'master', 'size', 'proposal']);
+  assert.ok(!tools.names().includes('render'), 'render is not a model tool');
+  assert.equal(JSON.stringify(tools.definitions()), chat, 'the chat\'s tool list is unchanged');
+  assert.equal(JSON.stringify(createModelTools(registry).definitions()), chat);
+  // Without the extra tool the server has no render, so a door that does not pass it (WebMCP) offers none.
+  const plain = createMcpServer({ session: fresh(), tools });
+  assert.ok(!plain.tools.some((t) => t.name === 'render'));
+  assert.match(/** @type {any} */ (await plain.handle({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { ...META, name: 'render', arguments: {} } })).error.message, /Unknown tool: render/);
+  // An extra tool skips dispatch and so the caller policy: only a read-only one is taken, and none may hide a model tool.
+  assert.throws(() => createMcpServer({ session: fresh(), tools, extraTools: [/** @type {any} */ ({ ...createRenderTool(), effect: 'changes the font' })] }), /must be read-only/);
+  assert.throws(() => createMcpServer({ session: fresh(), tools, extraTools: [{ ...createRenderTool(), name: 'edit' }] }), /would hide a tool of that name/);
+  assert.equal(SURFACES.mcp.capabilities.render, 'png');
+  assert.equal(SURFACES['claude-code'].capabilities.render, 'none');
+});
+
+test('render returns a PNG of the glyph as MCP image content: the n\'s stem is ink and its counter is not', async () => {
+  const session = fresh();
+  const server = createMcpServer({ session, tools, extraTools: [createRenderTool()] });
+  const call = async (/** @type {any} */ args) => /** @type {any} */ (await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { ...META, name: 'render', arguments: args } })).result;
+  const before = nJSON(session);
+  for (const [master, size] of /** @type {const} */ ([['Light', 256], ['Bold', 96]])) {
+    const r = await call({ glyph: 'n', master, size });
+    assert.equal(r.isError, false, r.content[0].text);
+    assert.deepEqual(r.content.map((/** @type {any} */ c) => c.type), ['text', 'image']);
+    assert.equal(r.content[1].mimeType, 'image/png');
+    const info = JSON.parse(r.content[0].text);
+    const png = readPNG(Buffer.from(r.content[1].data, 'base64'));
+    assert.deepEqual([png.width, png.height], [info.image.width, info.image.height]);
+    assert.equal(png.height, size);
+    assert.deepEqual(info.panels, ['outline']);
+    const spots = await stemAndCounterOf(session, master);
+    const stem = pixelOf(info, spots.stem), counter = pixelOf(info, spots.counter);
+    assert.ok(isInk(png.at(stem.c, stem.r)), `${master}: the stem at ${JSON.stringify(spots.stem)} is ink, got ${png.at(stem.c, stem.r)}`);
+    assert.ok(isPaper(png.at(counter.c, counter.r)), `${master}: the counter at ${JSON.stringify(spots.counter)} is white, got ${png.at(counter.c, counter.r)}`);
+    assert.ok(isPaper(png.at(0, 0)), 'the corner is paper');
+    // Anti-aliased: the arch's edge leaves pixels partly covered, darker than a guide line and lighter than ink.
+    assert.ok(png.rgb.some((v) => v > 80 && v < 180), 'some edge pixels are grey');
+  }
+  // Negative control: the same two questions asked of the n moved half way to its other stem get the
+  // opposite answers, so the check reads where the ink is, not that a picture exists.
+  const spots = await stemAndCounterOf(session, 'Light');
+  const layer = session.font.glyphs.n.layers['m-light'];
+  const moved = layer.paths.map((/** @type {any} */ p) => ({ ...p, points: p.points.map((/** @type {any} */ q) => ({ ...q, x: q.x + spots.between / 2 })) }));
+  const box = { xMin: 0, xMax: layer.width, yMin: -250, yMax: 750 };
+  for (const [paths, stemIsInk] of /** @type {const} */ ([[layer.paths, true], [moved, false]])) {
+    const pic = await renderOutlines({ outlines: [paths], box, size: 256 });
+    const png = readPNG(pic.png);
+    const info = { panel: { ...pic.frame, gap: 0 } };
+    const stem = pixelOf(info, spots.stem), counter = pixelOf(info, spots.counter);
+    assert.equal(isInk(png.at(stem.c, stem.r)), stemIsInk, 'the stem spot');
+    assert.equal(isPaper(png.at(counter.c, counter.r)), stemIsInk, 'the counter spot');
+  }
+  assert.equal(nJSON(session), before, 'render changes nothing');
+  assert.equal(session.state.script.length, 0, 'and writes nothing to the session script');
+  // Mistakes are tool errors that say what to give.
+  for (const [args, want] of /** @type {const} */ ([[{ glyph: 'zzz' }, /no glyph zzz/], [{ master: 'Black' }, /no master Black\. Masters: Light, Bold/], [{ size: 5000 }, /whole number from 32 to 1024/], [{ scale: 2 }, /no argument scale; it takes glyph, master, size, proposal/], [{ proposal: '$p9' }, /no open proposal \$p9/]])) {
+    const r = await call(args);
+    assert.equal(r.isError, true, JSON.stringify(args));
+    assert.match(r.content[0].text, want);
+  }
+});
+
+test('render with a proposal draws before, after and the difference, so an MCP host can judge its own edit', async () => {
+  const session = fresh();
+  const server = createMcpServer({ session, tools, extraTools: [createRenderTool()] });
+  const call = async (/** @type {string} */ name, /** @type {any} */ args) => /** @type {any} */ (await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { ...META, name, arguments: args } })).result;
+  // Lean the Light n's right stem: its two bottom nodes move right by a stem's width.
+  const layer = session.font.glyphs.n.layers['m-light'];
+  const foot = layer.paths[0].points.filter((/** @type {any} */ q) => q.kind === 'node' && q.y === 0).sort((/** @type {any} */ a, /** @type {any} */ b) => b.x - a.x).slice(0, 2);
+  const stemWidth = foot[0].x - foot[1].x;
+  const edit = await call('edit', { steps: [{ op: 'moveNodes', glyph: 'n', master: 'Light', args: { ids: foot.map((/** @type {any} */ q) => `n/Light/p1/${q.id}`), dx: stemWidth, dy: 0 } }], why: 'Lean the right stem' });
+  assert.equal(edit.isError, false, edit.content[0].text);
+  const id = JSON.parse(edit.content[0].text).proposal;
+  const r = await call('render', { proposal: id, master: 'Light' });
+  assert.equal(r.isError, false, r.content[0].text);
+  const info = JSON.parse(r.content[0].text);
+  assert.equal(info.glyph, 'n');
+  assert.deepEqual(info.panels, ['before', 'after', 'difference']);
+  const png = readPNG(Buffer.from(r.content[1].data, 'base64'));
+  assert.equal(png.width, 3 * info.panel.width + 2 * info.panel.gap);
+  // Just above the baseline, half a stem right of where the stem's right edge was: white before, ink after.
+  const spot = { x: foot[0].x + stemWidth / 2, y: 2 * info.panel.unitsPerPixel };
+  const [was, now, diff] = [0, 1, 2].map((k) => { const p = pixelOf(info, spot, k); return png.at(p.c, p.r); });
+  assert.ok(isPaper(was), `before: ${was}`);
+  assert.ok(isInk(now), `after: ${now}`);
+  assert.ok(diff[0] > 180 && diff[1] < 110 && diff[2] < 110, `difference: added ink is red, got ${diff}`);
+  // The left stem did not move: ink in both, dark grey in the difference.
+  const spots = await stemAndCounterOf(session, 'Light');
+  const same = [0, 1, 2].map((k) => { const p = pixelOf(info, spots.stem, k); return png.at(p.c, p.r); });
+  assert.ok(isInk(same[0]) && isInk(same[1]), 'the left stem is ink before and after');
+  assert.deepEqual(same[2], [64, 64, 64]);
+  assert.equal(session.state.proposals.size, 1, 'the proposal is still open');
+  assert.match((await call('render', { proposal: id, glyph: 'o' })).content[0].text, /does not change o\. It changes n/);
+});
+
 test('stemma mcp answers over stdio, one JSON-RPC message per line', async () => {
   const folder = await sampleProject();
   const child = spawn(process.execPath, [BIN, 'mcp', folder], { stdio: ['pipe', 'pipe', 'pipe'] });
@@ -621,13 +792,18 @@ test('stemma mcp answers over stdio, one JSON-RPC message per line', async () =>
     { jsonrpc: '2.0', id: 1, method: 'server/discover', params: META },
     { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { ...META, name: 'edit', arguments: WIDEN } },
     { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { ...META, name: 'project', arguments: { action: 'save' } } },
+    { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { ...META, name: 'render', arguments: { proposal: '$p1', size: 64 } } },
   ];
   child.stdin.end(msgs.map((m) => JSON.stringify(m)).join('\n') + '\n');
   await new Promise((r) => child.on('close', r));
   const answers = out.trim().split('\n').map((l) => JSON.parse(l));
-  assert.deepEqual(answers.map((a) => a.id), [1, 2, 3]);
+  assert.deepEqual(answers.map((a) => a.id), [1, 2, 3, 4]);
   assert.match(answers[1].result.content[0].text, /"proposal":"\$p1"/);
   assert.equal(answers[2].result.isError, false, answers[2].result.content[0].text);
+  // The binary's server has the render tool: the proposal comes back as a picture.
+  assert.equal(answers[3].result.isError, false, answers[3].result.content[0].text);
+  assert.equal(answers[3].result.content[1].mimeType, 'image/png');
+  assert.equal(readPNG(Buffer.from(answers[3].result.content[1].data, 'base64')).height, 64);
   // The proposal is saved with the project for the designer; the n on disk is unchanged.
   assert.ok((await readdir(folder)).includes('proposals'));
   assert.doesNotMatch(await readFile(join(folder, 'sources/StemmaTest-Light.ufo/glyphs/n.glif'), 'utf8'), /<advance width="640"/);

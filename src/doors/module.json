@@ -1,7 +1,11 @@
 {
   "id": "doors",
   "layer": "app",
-  "mayImport": [],
+  "mayImport": [
+    "core",
+    "reference",
+    "agent"
+  ],
   "runsIn": [
     "page",
     "node"
@@ -9,7 +13,8 @@
   "dom": false,
   "public": [
     "mcp.js",
+    "renderTool.js",
     "webmcp.js"
   ],
-  "note": "The outside doors to the one session: protocol adapters that take a session and the model tool table and decide nothing. The Node-only parts (the stemma binary, its folder adapter and the stdio transport) are in bin/."
+  "note": "The outside doors to the one session: protocol adapters that take a session and the model tool table and decide nothing. renderTool.js is the one tool only an MCP host gets (a PNG of a glyph), hence the imports. The Node-only parts (the stemma binary, its folder adapter and the stdio transport) are in bin/."
 }

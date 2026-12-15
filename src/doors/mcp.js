@@ -8,6 +8,9 @@
 //
 // Every call runs through tools.dispatch as the mcp caller, so the caller policy (src/core/policy.js)
 // holds an MCP client's edits and exports as proposals the designer accepts; this file decides nothing.
+// extraTools are tools only an MCP host gets, beside the model tools and never in the chat's list (render,
+// src/doors/renderTool.js: a picture of a glyph). They do not go through dispatch, so each must be
+// read-only: one with any other effect is refused when the server is made.
 // Calls run one at a time, in the order they arrive: the held mark compares the open proposals before and
 // after a call, and the session is one font.
 //
@@ -69,11 +72,18 @@ export function mcpContent(content) {
 }
 
 /**
+ * A tool offered to MCP hosts only. run answers with Messages API content (a string, or text and image
+ * blocks), which mcpContent maps; a throw is a tool execution error.
+ * @typedef {{ name: string, description: string, inputSchema: object, effect: 'read-only', run: (session: any, input: any) => Promise<unknown> }} ExtraTool
+ */
+
+/**
  * The handler. session: a Stemma session (src/agent/session.js) with a project attached; tools: the
  * model tool table (createModelTools). name and version name the server in discover and initialize.
- * @param {{ session: any, tools: { names: () => string[], definitions: (o?: { eagerInputStreaming?: boolean }) => { name: string, description: string, input_schema: object }[], effect: (n: string) => string | undefined, dispatch: (session: any, name: string, input: any, o?: { by?: string }) => Promise<{ isError: boolean, content: unknown, cli: string | null }> }, name?: string, version?: string, log?: (line: string) => void }} options
+ * extraTools: read-only tools for MCP hosts only (ExtraTool), listed after the model tools.
+ * @param {{ session: any, tools: { names: () => string[], definitions: (o?: { eagerInputStreaming?: boolean }) => { name: string, description: string, input_schema: object }[], effect: (n: string) => string | undefined, dispatch: (session: any, name: string, input: any, o?: { by?: string }) => Promise<{ isError: boolean, content: unknown, cli: string | null }> }, name?: string, version?: string, log?: (line: string) => void, extraTools?: ExtraTool[] }} options
  */
-export function createMcpServer({ session, tools, name = 'stemma', version = '0.1.0', log = () => {} }) {
+export function createMcpServer({ session, tools, name = 'stemma', version = '0.1.0', log = () => {}, extraTools = [] }) {
   /** The legacy revision an initialize agreed, for this process; null until one does. */
   let legacy = null;
   let queue = Promise.resolve();
@@ -85,6 +95,15 @@ export function createMcpServer({ session, tools, name = 'stemma', version = '0.
     annotations: annotationsOf(tools.effect(d.name)),
   }));
   const known = new Set(toolList.map((t) => t.name));
+  /** @type {Map<string, ExtraTool>} */
+  const extras = new Map();
+  for (const t of extraTools) {
+    if (known.has(t.name)) throw new Error(`createMcpServer: an extra tool named ${t.name} would hide a tool of that name`);
+    if (t.effect !== 'read-only') throw new Error(`createMcpServer: the extra tool ${t.name} must be read-only; a tool that changes anything is a model tool, so the caller policy judges it`);
+    known.add(t.name);
+    extras.set(t.name, t);
+    toolList.push({ name: t.name, description: t.description, inputSchema: t.inputSchema, annotations: annotationsOf(t.effect) });
+  }
 
   const ok = (/** @type {any} */ id, /** @type {any} */ result) => ({ jsonrpc: '2.0', id, result });
   /** A JSON-RPC error. @param {any} id @param {number} code @param {string} message @param {any} [data] */
@@ -94,6 +113,18 @@ export function createMcpServer({ session, tools, name = 'stemma', version = '0.
 
   /** One tool call, as the mcp caller. */
   async function call(/** @type {any} */ params, /** @type {boolean} */ modern) {
+    const extra = extras.get(params.name);
+    if (extra) {
+      try {
+        const content = await extra.run(session, params.arguments ?? {});
+        log(`→ ${extra.name} ${JSON.stringify(params.arguments ?? {})}`);
+        return done({ content: mcpContent(content), isError: false }, modern);
+      } catch (err) {
+        const message = String(/** @type {any} */ (err)?.message ?? err);
+        log(`✗ ${extra.name}: ${message}`);
+        return done({ content: mcpContent(message), isError: true }, modern);
+      }
+    }
     const r = await tools.dispatch(session, params.name, params.arguments ?? {}, { by: 'mcp' });
     if (r.cli) log(`${r.isError ? '✗' : '→'} ${r.cli}`);
     return done({ content: mcpContent(r.content), isError: !!r.isError }, modern);

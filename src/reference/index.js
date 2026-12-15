@@ -36,6 +36,7 @@ export { PASS_IOU, DIFF_LEGEND, transformOf, letterFacets, scoreLetter, facetTol
 export { MATRIX_FACETS } from './matrix.js';
 export { poolLetter, median } from './pool.js';
 export { encodePalettePNG, encodeRGBPNG } from './png.js';
+export { renderOutlines, PICTURE_SIZE, CHANGE_LEGEND } from './picture.js';
 export { RUBRIC, GRADE_ANCHORS } from './rubric.js';
 export { checkRecord, RECORD_SCHEMA };
 export { PANEL_KINDS } from './kinds.js';
