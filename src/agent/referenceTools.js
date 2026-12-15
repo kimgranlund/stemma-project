@@ -9,7 +9,8 @@
 
 import { decodeImage, readReference, calibrate, traceReference, compareReference, briefReference, scoreReference, DIFF_LEGEND, ingestSpecimen, checkRecord, RUBRIC, PANEL_KINDS, encodePalettePNG, encodeRGBPNG, referenceLetter, outlineLetter, letterFacets, scoreLetter, letterOverlap } from '../reference/index.js';
 import { vocab } from '../vocab/index.js';
-import { masterById, masterOfTarget, resolveTarget } from '../core/model.js';
+import { masterById, masterOfTarget, resolveTarget, unitsPerEmOf } from '../core/model.js';
+import { outlineQuality } from '../measure/quality.js';
 import { imageHash } from '../core/backgroundImage.js';
 import { toBase64 } from './images.js';
 import { measureFont } from '../draw/measure.js';
@@ -134,10 +135,31 @@ export function referenceTools(shared) {
       const place = placementOf(layer, hash, 'score');
       const ink = inkOf(layer, master.id).layer;
       const m = scoreReference(r, place, ink.paths, { region: input.region ?? null, capHeight: master.metrics?.capHeight, asDrawn: !!input.asDrawn });
-      return { ...where, action, ...m, verdict: m.off.length ? `${m.matched} of ${m.scored} facets match; off: ${m.off.join(', ')}` : `all ${m.scored} measured facets match` };
+      // Type quality first, fidelity second (#339): the drawing's own outline is judged as type before
+      // it is compared with the image. The quality rows read the glyph's own paths, so their ids are the glyph's.
+      const { stem } = systemStem(glyph, master.id);
+      const quality = outlineQuality(layer, { upm: unitsPerEmOf(s.font), italicAngle: master.metrics?.italicAngle ?? 0, stem });
+      const fidelity = m.off.length ? `${m.matched} of ${m.scored} facets match; off: ${m.off.join(', ')}` : `all ${m.scored} measured facets match`;
+      const skipped = quality.rows.filter((q) => q.pass === null).map((q) => `${q.check} not judged: ${q.note}`);
+      const typeLine = !layer.paths.length ? 'type quality: not judged, the glyph has no outline of its own (only components)'
+        : quality.failing.length
+          ? `type quality: ${quality.passed} of ${quality.judged} checks pass. Fix these before fidelity: ${quality.rows.filter((q) => q.pass === false).map((q) => `${q.check}${q.at.length ? ` at ${q.at.slice(0, 6).join(', ')}${q.at.length > 6 ? ' …' : ''}` : ''}${q.check === 'stems' ? ` (${q.note})` : ''}`).join('; ')}`
+          : `type quality: all ${quality.judged} checks pass`;
+      return { ...where, action, quality, ...m, verdict: `${typeLine}${skipped.length ? ` (${skipped.join('; ')})` : ''}. Fidelity: ${fidelity}` };
     }
 
     throw new Error(`reference: action is calibrate, trace, compare, brief, score, letter, specimen or label, not ${action}`);
+  }
+
+  /**
+   * The system's stem for a glyph in a master: the case its skeleton was drawn in, else lowercase for a glyph
+   * whose name starts with a lowercase letter, else uppercase.
+   * @param {string} glyph @param {string} masterId
+   * @returns {{ kase: string, stem: number | null }}
+   */
+  function systemStem(glyph, masterId) {
+    const kase = /** @type {any} */ (s.font.glyphs[glyph])?.skeleton?.skeleton?.case ?? (/^[a-z]/.test(glyph) ? 'lower' : 'upper');
+    return { kase, stem: /** @type {any} */ (measureFont(s.font, masterId))[kase]?.stem ?? null };
   }
 
   /**
@@ -169,8 +191,8 @@ export function referenceTools(shared) {
     // the system's stem, so a diagonal or a lone stem cannot shift the drawing's unit (a V or a W has
     // no upright stem to take a pen from).
     const pooled = input.pen ?? input.against?.pen ?? null;
-    const kase = /** @type {any} */ (s.font.glyphs[glyph])?.skeleton?.skeleton?.case ?? 'upper';
-    const stem = pooled != null ? /** @type {any} */ (measureFont(s.font, master.id))[kase]?.stem ?? null : null;
+    const { kase, stem: systemsStem } = systemStem(glyph, master.id);
+    const stem = pooled != null ? systemsStem : null;
     const m = outlineLetter(ink.paths, master.metrics?.capHeight ?? 700, stem);
     const drawn = { action: 'letter', of: glyph, master: master.name, ...m, ...(stem ? { penFrom: `the system's ${kase}case stem` } : {}), facets: letterFacets(m) };
     if (!input.against) return drawn;

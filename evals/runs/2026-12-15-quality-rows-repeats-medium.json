@@ -1,0 +1,343 @@
+{
+ "run": "2026-12-15T17:15:36.647Z",
+ "model": "claude-opus-5-5",
+ "git": "e94c4bf",
+ "dirty": false,
+ "config": "9224233d15a7",
+ "system": "7d23bcad169b",
+ "tools": "9c59516bd691",
+ "skills": "fcb10ceba92b",
+ "casesFile": "evals/agent.json",
+ "cases": "6168ac37ada1",
+ "effort": "medium",
+ "repeats": [
+  {
+   "repeat": 1,
+   "summary": {
+    "cases": 2,
+    "scored": 2,
+    "infraErrors": 0,
+    "passed": 2,
+    "byCategory": {
+     "image": [
+      2,
+      2
+     ]
+    },
+    "askedWhenVague": "0/0",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 7,
+    "toolErrors": 1,
+    "modelCalls": 8,
+    "medianSeconds": 17.514,
+    "medianCost": 0.0577191,
+    "totalCost": 0.1154382,
+    "outputTokens": 2494
+   },
+   "records": [
+    {
+     "id": "image-trace-sketch",
+     "category": "image",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 3,
+     "toolErrors": 0,
+     "modelCalls": 3,
+     "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 4061,
+      "cache_read_input_tokens": 65854,
+      "output_tokens": 972
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I've placed the sketch behind the n in the Light master, the one on screen, so you can trace over it.\n\n- **Scale:** I lined up the sketch's own guides with the font: its baseline sits on 0 and its dashed x-height line on 500. That works out to about 1.92 font units per pixel.\n- **Position:** the left edge of the drawing sits at x = 80, the n's current left sidebearing.\n- **What I left out:** I fitted only the letter, not the \"x-height\" and \"baseline\" labels or the \"n, rough\" caption.\n\nThe drawn n runs from x = 80 to x = 582, which is past the n's current width of 560. Its right stem will hang a little over the right edge, so you may want to widen the n once you've traced it.\n\nThe sketch isn't behind the Bold n yet. I can put it there too, lined up with Bold's left sidebearing of 50."
+     ],
+     "ms": 13319,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Put the n sketch behind the n"
+     ],
+     "script": [
+      "# request: Put this sketch behind the n so I can trace over it.",
+      "# image sha256:5a1a855f10163b3cd6b89333a482721a90a34aed9e2f59ee5038baa592522d77 attachments/5a1a855f10163b3cd6b89333a482721a90a34aed9e2f59ee5038baa592522d77.png 480x640",
+      "glyph n",
+      "master Light",
+      "skill draw-from-reference",
+      "status",
+      "reference {\"action\":\"calibrate\",\"image\":\"sha256:5a1a855f10163b3cd6b89333a482721a90a34aed9e2f59ee5038baa592522d77\",\"glyph\":\"n\",\"master\":\"Light\",\"region\":[110,250,372,526],\"baseline\":520,\"top\":259,\"height\":500,\"left\":80,\"why\":\"Put the n sketch behind the n\"}",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "image-read-lettering",
+     "category": "image",
+     "turnsSent": 1,
+     "asked": true,
+     "calls": 4,
+     "toolErrors": 1,
+     "modelCalls": 5,
+     "usage": {
+      "input_tokens": 12,
+      "cache_creation_input_tokens": 2015,
+      "cache_read_input_tokens": 109637,
+      "output_tokens": 1522
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I used the read-specimen skill and recorded the poster as **poster**, with no URL and no licence.\n\n- **Shapes:** Stemma read the image as one lettering panel with 7 shapes. Each shape is a narrow upside-down U drawn in outline, and they sit side by side on a 45° diagonal.\n- **Labels:** I labelled all 7 by colour. From the bottom-left one to the top-right one: red, blue, red, blue, red, blue, red. That makes 4 red and 3 blue.\n- **Trait:** I added one note on the style, covering all 7 shapes: the outlines alternate red and blue, the turns have square corners, and the line stays the same thickness all the way.\n- **Scores:** Stemma left nothing to grade, so the record has no scores.\n\nThe record is kept for now and is written to `references/poster.json` when you save the project."
+     ],
+     "ms": 21709,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "# request: This is a hand-lettered poster I love, drawn in two colours (record it as poster; it's a test image, no URL, no licence). It's abstract, so don't try to read letters: label each shape you find with its colour, as one plain colour word, like green or orange.",
+      "# image sha256:61d9c3a2336261ed41a213d2414ea37de3f0e0af4791825cad278e790a25d654 attachments/61d9c3a2336261ed41a213d2414ea37de3f0e0af4791825cad278e790a25d654.png 400x400",
+      "glyph n",
+      "master Light",
+      "skill read-specimen",
+      "reference {\"action\":\"specimen\",\"image\":\"sha256:61d9c3a2336261ed41a213d2414ea37de3f0e0af4791825cad278e790a25d654\",\"id\":\"poster\",\"source\":{\"title\":\"poster\",\"note\":\"Hand-lettered poster in two colours; test image, no URL, no licence.\"}}",
+      "# failed (agent): reference {\"action\":\"label\",\"id\":\"poster\",\"labels\":{\"panel-1/g7\":\"red\",\"panel-1/g4\":\"blue\",\"panel-1/g5\":\"red\",\"panel-1/g6\":\"blue\",\"panel-1/g1\":\"red\",\"panel-1/g2\":\"blue\",\"panel-1/g3\":\"red\"},\"traits\":[{\"concept\":\"specimen:trait\",\"statement\":\"Abstract lettering: seven parallel hairpin (inverted-U) outline strokes set on a 45° diagonal, alternating red and blue, with square-cornered turns and an even monoline stroke.\",\"evidence\":\"panel-1/g1 panel-1/g2 panel-1/g3 panel-1/g4 panel-1/g5 panel-1/g6 panel-1/g7\"}]}",
+      "reference {\"action\":\"label\",\"id\":\"poster\",\"labels\":{\"panel-1/g7\":\"red\",\"panel-1/g4\":\"blue\",\"panel-1/g5\":\"red\",\"panel-1/g6\":\"blue\",\"panel-1/g1\":\"red\",\"panel-1/g2\":\"blue\",\"panel-1/g3\":\"red\"},\"traits\":[{\"concept\":\"specimen:trait\",\"statement\":\"Abstract lettering: seven parallel hairpin (inverted-U) outline strokes set on a 45° diagonal, alternating red and blue, with square-cornered turns and an even monoline stroke.\",\"evidence\":[\"panel-1/g1\",\"panel-1/g2\",\"panel-1/g3\",\"panel-1/g4\",\"panel-1/g5\",\"panel-1/g6\",\"panel-1/g7\"]}]}",
+      "# end of request"
+     ],
+     "unknownWords": []
+    }
+   ]
+  },
+  {
+   "repeat": 2,
+   "summary": {
+    "cases": 2,
+    "scored": 2,
+    "infraErrors": 0,
+    "passed": 2,
+    "byCategory": {
+     "image": [
+      2,
+      2
+     ]
+    },
+    "askedWhenVague": "0/0",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 6,
+    "toolErrors": 0,
+    "modelCalls": 7,
+    "medianSeconds": 13.9985,
+    "medianCost": 0.050567299999999996,
+    "totalCost": 0.10113459999999999,
+    "outputTokens": 1931
+   },
+   "records": [
+    {
+     "id": "image-trace-sketch",
+     "category": "image",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 3,
+     "toolErrors": 0,
+     "modelCalls": 3,
+     "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 4062,
+      "cache_read_input_tokens": 65903,
+      "output_tokens": 1007
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I put the sketch behind the n in the Light master (I used the draw-from-reference skill). The sketch's baseline guide (pixel row 520) sits on the baseline, and its x-height guide (row 260) sits at 500. That works out to 1.923 units per pixel. The left edge of the ink lines up with the n's left sidebearing at 80. I left out the caption and the guide labels.\n\nTwo things to know as you trace:\n- **The sketch is wider than your n.** Its ink runs from x 80 to 590, about 510 units. The current Light n has an advance width of 560 with sidebearings of 80, which leaves about 400 units for the outline. If you follow the sketch, you'll need to widen the n or space it again.\n- **The image is only behind the Light master.** Tell me if you want it behind Bold too.\n\nOnce you've traced, I can compare your outline against the stem edges and arch in the sketch. Or I can rebuild the n from it as clean type for you."
+     ],
+     "ms": 13836,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Put the n sketch behind the n"
+     ],
+     "script": [
+      "# request: Put this sketch behind the n so I can trace over it.",
+      "# image sha256:5a1a855f10163b3cd6b89333a482721a90a34aed9e2f59ee5038baa592522d77 attachments/5a1a855f10163b3cd6b89333a482721a90a34aed9e2f59ee5038baa592522d77.png 480x640",
+      "glyph n",
+      "master Light",
+      "skill draw-from-reference",
+      "status",
+      "reference {\"action\":\"calibrate\",\"image\":\"sha256:5a1a855f10163b3cd6b89333a482721a90a34aed9e2f59ee5038baa592522d77\",\"glyph\":\"n\",\"master\":\"Light\",\"region\":[110,250,375,525],\"baseline\":520,\"top\":260,\"height\":500,\"left\":80,\"why\":\"Put the n sketch behind the n\"}",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "image-read-lettering",
+     "category": "image",
+     "turnsSent": 1,
+     "asked": true,
+     "calls": 3,
+     "toolErrors": 0,
+     "modelCalls": 4,
+     "usage": {
+      "input_tokens": 10,
+      "cache_creation_input_tokens": 2370,
+      "cache_read_input_tokens": 85510,
+      "output_tokens": 924
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I used the read-specimen skill and recorded the image as **poster**. The source says it's a hand-lettered test poster in two colours, with no URL and no licence.\n\nThe page was read as one panel holding 7 shapes. Each is a long, narrow U-shaped outline, all tilted the same way. I labelled them by colour only, from bottom-left to top-right:\n\n- g7 red\n- g4 blue\n- g5 red\n- g6 blue\n- g1 red\n- g2 blue\n- g3 red\n\nThat makes 4 red shapes and 3 blue ones, alternating. The scan found no traits, and there were no scores or categories to judge, so the record holds nothing else. It's kept in this session and will be written to `references/poster.json` when you save the project."
+     ],
+     "ms": 14161,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "# request: This is a hand-lettered poster I love, drawn in two colours (record it as poster; it's a test image, no URL, no licence). It's abstract, so don't try to read letters: label each shape you find with its colour, as one plain colour word, like green or orange.",
+      "# image sha256:61d9c3a2336261ed41a213d2414ea37de3f0e0af4791825cad278e790a25d654 attachments/61d9c3a2336261ed41a213d2414ea37de3f0e0af4791825cad278e790a25d654.png 400x400",
+      "glyph n",
+      "master Light",
+      "skill read-specimen",
+      "reference {\"action\":\"specimen\",\"image\":\"sha256:61d9c3a2336261ed41a213d2414ea37de3f0e0af4791825cad278e790a25d654\",\"id\":\"poster\",\"source\":{\"title\":\"poster\",\"note\":\"Hand-lettered test poster, two colours; no URL, no licence.\"}}",
+      "reference {\"action\":\"label\",\"id\":\"poster\",\"labels\":{\"panel-1/g7\":\"red\",\"panel-1/g4\":\"blue\",\"panel-1/g5\":\"red\",\"panel-1/g6\":\"blue\",\"panel-1/g1\":\"red\",\"panel-1/g2\":\"blue\",\"panel-1/g3\":\"red\"}}",
+      "# end of request"
+     ],
+     "unknownWords": []
+    }
+   ]
+  },
+  {
+   "repeat": 3,
+   "summary": {
+    "cases": 2,
+    "scored": 2,
+    "infraErrors": 0,
+    "passed": 2,
+    "byCategory": {
+     "image": [
+      2,
+      2
+     ]
+    },
+    "askedWhenVague": "0/0",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 6,
+    "toolErrors": 0,
+    "modelCalls": 7,
+    "medianSeconds": 13.209499999999998,
+    "medianCost": 0.0503918,
+    "totalCost": 0.1007836,
+    "outputTokens": 1909
+   },
+   "records": [
+    {
+     "id": "image-trace-sketch",
+     "category": "image",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 3,
+     "toolErrors": 0,
+     "modelCalls": 3,
+     "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 4029,
+      "cache_read_input_tokens": 65826,
+      "output_tokens": 940
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I've put the sketch behind the **Light n** (the master in view), sized so you can trace over it:\n\n- **Heights:** I lined the sketch's guide lines up with the font. Its baseline is at 0 and its x-height line at 500, the same as the font's x-height.\n- **Scale and position:** 1 pixel is about 1.92 units. The ink starts at x = 80, which matches the current left sidebearing.\n- **Left out:** the guide labels and the \"n, rough\" caption.\n\nThe n in the sketch is wider than the current glyph. Its ink runs from x = 80 to 590, past the 560 advance width, so the right stem will sit outside the current width. Change the width once you've redrawn it.\n\nThe Bold master doesn't have the sketch yet. I can put it there too, or rebuild the n from the sketch as clean outlines instead of you tracing by hand."
+     ],
+     "ms": 11594,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Put the n sketch behind the n"
+     ],
+     "script": [
+      "# request: Put this sketch behind the n so I can trace over it.",
+      "# image sha256:5a1a855f10163b3cd6b89333a482721a90a34aed9e2f59ee5038baa592522d77 attachments/5a1a855f10163b3cd6b89333a482721a90a34aed9e2f59ee5038baa592522d77.png 480x640",
+      "glyph n",
+      "master Light",
+      "skill draw-from-reference",
+      "status",
+      "reference {\"action\":\"calibrate\",\"image\":\"sha256:5a1a855f10163b3cd6b89333a482721a90a34aed9e2f59ee5038baa592522d77\",\"glyph\":\"n\",\"master\":\"Light\",\"region\":[110,250,375,525],\"baseline\":520,\"top\":260,\"height\":500,\"left\":80,\"why\":\"Put the n sketch behind the n\"}",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "image-read-lettering",
+     "category": "image",
+     "turnsSent": 1,
+     "asked": true,
+     "calls": 3,
+     "toolErrors": 0,
+     "modelCalls": 4,
+     "usage": {
+      "input_tokens": 10,
+      "cache_creation_input_tokens": 2421,
+      "cache_read_input_tokens": 85582,
+      "output_tokens": 969
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I used the read-specimen skill and recorded the poster as **poster**. The source is \"Hand-lettered poster (two colours)\" with a note that it's a test image with no URL and no licence.\n\nThe record has one panel of lettering. It found 7 separate shapes, each a long thin closed loop tilted at 45°. I labelled each one with its colour, starting at the lower left and moving up and right:\n\n- g7: red\n- g4: blue\n- g5: red\n- g6: blue\n- g1: red\n- g2: blue\n- g3: red\n\nThat's 4 red and 3 blue, alternating. All 7 shapes are labelled and there were no scores left to judge. The record is written to `references/poster.json` when you save the project."
+     ],
+     "ms": 14825,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "# request: This is a hand-lettered poster I love, drawn in two colours (record it as poster; it's a test image, no URL, no licence). It's abstract, so don't try to read letters: label each shape you find with its colour, as one plain colour word, like green or orange.",
+      "# image sha256:61d9c3a2336261ed41a213d2414ea37de3f0e0af4791825cad278e790a25d654 attachments/61d9c3a2336261ed41a213d2414ea37de3f0e0af4791825cad278e790a25d654.png 400x400",
+      "glyph n",
+      "master Light",
+      "skill read-specimen",
+      "reference {\"action\":\"specimen\",\"id\":\"poster\",\"image\":\"sha256:61d9c3a2336261ed41a213d2414ea37de3f0e0af4791825cad278e790a25d654\",\"source\":{\"title\":\"Hand-lettered poster (two colours)\",\"note\":\"Test image supplied by the designer; no URL, no licence.\"}}",
+      "reference {\"action\":\"label\",\"id\":\"poster\",\"labels\":{\"panel-1/g7\":\"red\",\"panel-1/g4\":\"blue\",\"panel-1/g5\":\"red\",\"panel-1/g6\":\"blue\",\"panel-1/g1\":\"red\",\"panel-1/g2\":\"blue\",\"panel-1/g3\":\"red\"}}",
+      "# end of request"
+     ],
+     "unknownWords": []
+    }
+   ]
+  }
+ ]
+}
