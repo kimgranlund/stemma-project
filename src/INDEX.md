@@ -23,7 +23,7 @@ The app's code, one folder per layer or job. Lower folders never import higher o
 | [`ops/`](ops/INDEX.md) | The L0 operations: the only code that changes geometry. |
 | [`pathops/`](pathops/INDEX.md) | Path booleans and curve fitting behind one interface, with a pure-JS backend in `js/`. |
 | `preview.js` | Static previews: the same app, published per pull request on a static host with no gateway and never a key (scripts/build-preview.mjs writes them). |
-| [`reference/`](reference/INDEX.md) | Reference images: read a picture, calibrate it to font units, trace it to polygons or cubics with its landmarks, compare an outline with it (IoU, edge gap, a diff image) and … |
+| [`reference/`](reference/INDEX.md) | Reference images: read a picture, calibrate it to font units, trace it to polygons or cubics with its landmarks, read the strokes it was drawn with, compare an outline with it … |
 | [`select/`](select/INDEX.md) | The selector language: where words meet geometry. |
 | [`skills/`](skills/INDEX.md) | Chat skills: the built-in Markdown files in `builtin/`, their generated `registry.json`, and the parser and checker. |
 | [`store/`](store/INDEX.md) | Saving and opening: UFO 3 and the designspace, the .stemma project folder, zip, .glyphs import and export, and the OPFS store worker. |
