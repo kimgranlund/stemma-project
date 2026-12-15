@@ -2,7 +2,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { decide, stricter, POLICY, CALLER_KINDS } from '../src/core/policy.js';
+import { decide, stricter, noLooser, POLICY, CALLER_KINDS } from '../src/core/policy.js';
 import { settingsOf } from '../src/core/model.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 
@@ -86,4 +86,26 @@ test('decide fails closed: an act or a caller it cannot read is an error, never 
   assert.throws(() => decide('agent', { glyphs: 1 }, { ...settings, reviewThreshold: /** @type {any} */ ({}) }), /reviewThreshold.glyphs must be a number/);
   assert.throws(() => decide('agent', /** @type {any} */ (undefined), settings), /give the act/);
   assert.throws(() => decide('agent', { glyphs: 1 }, /** @type {any} */ (undefined)), /settings.agent/);
+});
+
+test('noLooser: a row is at least as strict as another only when it is in every column', () => {
+  // Each caller with the callers whose "# by" mark may put its act under their row.
+  const want = {
+    person: ['person', 'agent', 'shell', 'mcp', 'web', 'ci'],
+    agent: ['agent', 'mcp', 'web'],
+    shell: ['person', 'agent', 'shell', 'mcp', 'web', 'ci'],
+    mcp: ['mcp', 'web'],
+    web: ['web'],
+    ci: ['ci'],
+  };
+  for (const running of CALLER_KINDS) assert.deepEqual(CALLER_KINDS.filter((marked) => noLooser(marked, running)), want[running], running);
+  // By the table, not by the list above: wherever a mark is allowed, no column of it is looser.
+  const RANK = { direct: 0, propose: 1, refuse: 2 };
+  for (const a of CALLER_KINDS) for (const b of CALLER_KINDS) {
+    assert.equal(noLooser(a, b), Object.keys(POLICY[b]).every((c) => RANK[POLICY[a][c]] >= RANK[POLICY[b][c]]), `${a} ${b}`);
+  }
+  // A kind the table does not have is never at least as strict, either way round.
+  assert.equal(noLooser(/** @type {any} */ ('root'), 'person'), false);
+  assert.equal(noLooser('ci', /** @type {any} */ ('root')), false);
+  assert.equal(noLooser(/** @type {any} */ ('constructor'), 'person'), false);
 });

@@ -9,6 +9,7 @@
 //     -> { verdict: 'refuse', column: 'edit', reason: 'CI may not edit the font; ...' }
 //   callerLabel('mcp') -> 'an MCP client'
 //   stricter('direct', 'propose') -> 'propose'
+//   noLooser('agent', 'person') -> true; noLooser('shell', 'ci') -> false
 //
 // The font's settings.agent (reviewThreshold.glyphs, alwaysPropose) sets where the columns split;
 // the table says what each caller gets in each column. The verdict is the strictest of the columns an
@@ -72,6 +73,19 @@ const RANK = Object.freeze({ direct: 0, propose: 1, refuse: 2 });
  */
 export function stricter(a, b) {
   return RANK[b] > RANK[a] ? b : a;
+}
+
+/**
+ * Whether one caller's row is at least as strict as another's in every column. A "# by <caller>" line in
+ * a script may put the next act under the marked caller's row only when this holds for the marked caller
+ * against the one running (runCommand in src/agent/cli.js), so a mark can tighten and never loosen: a CI
+ * run that reads "# by shell" stays CI. A kind the table does not have is never at least as strict.
+ * @param {CallerKind} caller the row asked about @param {CallerKind} than the row it is held against
+ * @returns {boolean}
+ */
+export function noLooser(caller, than) {
+  if (!Object.hasOwn(POLICY, caller) || !Object.hasOwn(POLICY, than)) return false;
+  return Object.keys(POLICY[than]).every((column) => RANK[POLICY[caller][/** @type {PolicyColumn} */ (column)]] >= RANK[POLICY[than][/** @type {PolicyColumn} */ (column)]]);
 }
 
 /** A count decide was given, or an error that names it. @param {string} what @param {unknown} n @param {string} example @returns {number} */

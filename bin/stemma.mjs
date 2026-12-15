@@ -12,7 +12,7 @@
 //   stemma mcp Brisa.stemma                   an MCP server over stdio
 //   stemma Brisa.stemma --ci -e 'check all --strict'   every line as the ci caller: reads, checks and exports only
 //   stemma init --ci [DIR]                    write a GitHub Actions workflow for the fonts in a repository
-//   stemma eval Brisa.stemma                  the project's own eval cases (eval/cases/*.json), as ci
+//   stemma eval Brisa.stemma [--out DIR]      the project's own eval cases (eval/cases/*.json), as ci
 //   stemma proof Brisa.stemma --against base/Brisa.stemma --out proof    SVG specimens of what differs, as ci
 //
 // The shell acts as the shell caller (src/core/policy.js: everything direct, like the designer at the
@@ -37,7 +37,7 @@ const USAGE = `Usage:
   stemma mcp FOLDER.stemma [--new "Family Name" | --from FONT]
   stemma FOLDER.stemma --ci [-e LINE]... [--script FILE] [--json] [--out DIR]
   stemma init --ci [DIR] [--force]                          (write ${WORKFLOW_PATH})
-  stemma eval FOLDER.stemma [--json]                        (the cases in eval/cases/*.json)
+  stemma eval FOLDER.stemma [--out DIR] [--json]            (the cases in eval/cases/*.json)
   stemma proof FOLDER.stemma --against BASE.stemma [--out DIR] [--json]
 
 Lines come from -e, then --script, then stdin; with none and a terminal, a prompt.
@@ -46,7 +46,9 @@ Nothing is written to the folder until a save line or --save; --save is skipped
 when a line failed, and --save-anyway saves regardless.
 --ci runs every line as CI: it reads, checks (check all --strict fails on any
 warning) and exports into --out, and is refused whatever would change the font.
-eval and proof run as CI too; none of the three writes the .stemma folder.`;
+An export that builds only some of its fonts fails under --ci and writes none.
+eval and proof run as CI too; none of the three writes the .stemma folder.
+What an eval case exports goes into --out, or a temporary folder without it.`;
 
 /** Print why, then the usage, and exit 2. @param {string} why @returns {never} */
 function usageError(why) {
@@ -90,23 +92,25 @@ const ci = !!values.ci || verb === 'eval' || verb === 'proof';
 if (values.ci && mcp) usageError('--ci goes with command lines, not with mcp: an MCP client already only proposes');
 if (ci) for (const flag of ['save', 'save-anyway', 'new', 'from']) if (values[flag]) usageError(`--${flag} writes the folder, which ${verb ?? '--ci'} never does; leave it out`);
 
-/** Run one of the CI verbs and exit: 0, 1 when an eval case failed, 2 for a usage error. */
+/** Run one of the CI verbs and exit: 0, 1 when an eval case failed, 2 for a usage error (a folder that is missing or no project included). */
 async function runVerb() {
   try {
     if (verb === 'init') {
       if (!values.ci) usageError('init writes a CI workflow; say stemma init --ci [DIR]');
       const r = await initCi(folder ?? '.', { force: !!values.force });
       if (values.json) process.stdout.write(`${JSON.stringify(r)}\n`);
-      else process.stdout.write(`wrote ${r.wrote}\n${r.fonts.map((f) => `  ${f.path}: check --strict, evals, export otf ttf${f.variable ? ' variable' : ''}, proof`).join('\n')}\nRead it, change what you like, and commit it.\n`);
+      else process.stdout.write(`wrote ${r.wrote}\n${r.fonts.map((f) => `  ${f.path}: check --strict, evals, export otf ttf${f.variable ? ' variable' : ''}, proof`).join('\n')}\nStemma pinned to ${r.stemmaRef}; pushes to ${r.branch} run it.\nRead it, change what you like, and commit it.\n`);
+      for (const note of r.notes) process.stderr.write(`stemma: ${note}\n`);
       process.exit(0);
     }
     if (verb === 'eval') {
-      const r = await runProjectEvals(folder);
+      const r = await runProjectEvals(folder, { out: values.out ?? null });
       if (values.json) for (const x of r.results) process.stdout.write(`${JSON.stringify(x)}\n`);
       else {
         for (const x of r.results) if (!x.pass) process.stdout.write(`FAIL ${x.id} (${x.file})\n  ${x.failures.join('\n  ')}\n`);
         process.stdout.write(r.cases ? `Project evals: ${r.cases - r.failed}/${r.cases} pass\n` : `Project evals: no cases in ${folder}/eval/cases; add one as eval/cases/NAME.json\n`);
       }
+      for (const p of r.exported) process.stderr.write(`wrote ${p}\n`);
       process.exit(r.failed ? 1 : 0);
     }
     if (!values.against) usageError('proof needs the folder to compare with: --against BASE.stemma (a second checkout, of the base branch)');

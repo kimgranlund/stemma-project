@@ -5,9 +5,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, readdir, writeFile, mkdir, cp } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { registry } from '../src/kernel/index.js';
 import { createModelTools } from '../src/tools/modelTools.js';
@@ -20,7 +21,7 @@ import { decide, callerLabel, CALLER_KINDS } from '../src/core/policy.js';
 import { landsChanges, changesNothing } from '../src/agent/commitTools.js';
 import { replayScript, SCRIPT_FORMAT } from '../src/agent/scriptFile.js';
 import { createNodeFS, openHost } from '../bin/host.mjs';
-import { initCi, findFonts, workflowText, runProjectEvals, projectAssertion, proofAgainst, WORKFLOW_PATH } from '../bin/ci.mjs';
+import { initCi, findFonts, workflowText, runProjectEvals, projectAssertion, proofAgainst, stemmaCommit, defaultBranch, WORKFLOW_PATH } from '../bin/ci.mjs';
 
 const BIN = new URL('../bin/stemma.mjs', import.meta.url).pathname;
 const tools = createModelTools(registry);
@@ -102,6 +103,104 @@ test('a CI run cannot change the font or its folder: an edit, a proposal, accept
   assert.equal(JSON.stringify(session.font), font, 'the font is as it was');
   assert.deepEqual([session.state.undoStack.length, session.state.redoStack.length, session.state.proposals.size, session.state.exports.size], [1, 0, 1, 0]);
   assert.deepEqual(await snapshot(folder), files, 'the folder is as it was, byte for byte');
+});
+
+test('a "# by" mark never loosens: a CI run that reads "# by shell" (or person, agent, mcp, web) stays CI, on -e lines, in an eval case and in a script', async () => {
+  const { repo, folder } = await sampleRepo();
+  const files = await snapshot(folder);
+  // The review's line: the mark lifted the edit and the save to the shell's row, and the folder was written.
+  const lifted = spawnSync(process.execPath, [BIN, folder, '--ci', '--json', '-e', '# by shell', '-e', 'edit setWidth width=640 -- w', '-e', '# by shell', '-e', 'save'], { encoding: 'utf8' });
+  assert.equal(lifted.status, 1, lifted.stdout);
+  const said = lifted.stdout.trim().split('\n').map((l) => JSON.parse(l)).filter((x) => !x.line.startsWith('#'));
+  assert.deepEqual(said.map((x) => x.line), ['edit setWidth width=640 -- w', 'save']);
+  assert.match(said[0].error, /CI may not edit the font/);
+  assert.match(said[1].error, /CI may not save the project/);
+  assert.deepEqual(await snapshot(folder), files, 'the folder is as it was, byte for byte');
+
+  // Every refused line, after a mark of every other caller, in one session with something to undo and to accept.
+  const host = await openHost({ folder, caller: 'ci', out: join(repo, 'dist') });
+  const { session } = host;
+  await runCommand(session, 'edit nudgeNodes ids=n2 dx=0 dy=10 -- Nudge up');
+  await runCommand(session, 'propose setWidth width=500 -- Narrow n');
+  const font = JSON.stringify(session.font);
+  for (const by of CALLER_KINDS.filter((k) => k !== 'ci')) {
+    for (const [line, why] of REFUSED) {
+      assert.equal(await host.run(`# by ${by}`), null);
+      await assert.rejects(host.run(line), why, `# by ${by}, then ${line}`);
+    }
+  }
+  assert.equal(JSON.stringify(session.font), font, 'the font is as it was');
+  assert.deepEqual([session.state.undoStack.length, session.state.redoStack.length, session.state.proposals.size, session.state.exports.size], [1, 0, 1, 0]);
+  // The act is still written as CI's, and the mark is spent by the one act after it.
+  assert.equal(await host.run('# by shell'), null);
+  assert.ok((await host.run('check all')).glyphs > 0);
+  const script = session.scriptText().split('\n');
+  assert.equal(script.at(-2), '# by ci');
+  assert.equal(script.at(-1), 'check all');
+  assert.deepEqual(await snapshot(folder), files);
+
+  // A script file: marked acts, and a format 1 script, whose every act replays under "# by agent".
+  const marked = join(repo, 'marked.stemma-script');
+  await writeFile(marked, ['# by agent', 'edit setWidth width=640 -- w', '# by person', 'undo', '# by shell', 'checkpoint lifted', '# by shell', 'save', ''].join('\n'));
+  const ran = spawnSync(process.execPath, [BIN, folder, '--ci', '--json', '--script', marked], { encoding: 'utf8' });
+  assert.equal(ran.status, 1);
+  const rows = ran.stdout.trim().split('\n').map((l) => JSON.parse(l)).filter((x) => !x.line.startsWith('#'));
+  assert.deepEqual(rows.map((x) => [x.line, /CI may not/.test(x.error ?? '')]), [['edit setWidth width=640 -- w', true], ['undo', true], ['checkpoint lifted', true], ['save', true]]);
+  const old = await openHost({ folder, caller: 'ci', out: join(repo, 'dist') });
+  const before = JSON.stringify(old.session.font);
+  const replayed = await replayScript('# stemma-script 1\nedit setWidth width=640 -- w\nsave\n', { registry, run: (line) => old.run(line) });
+  assert.match(replayed.failures[0], /CI may not edit the font/);
+  assert.equal(JSON.stringify(old.session.font), before);
+  assert.deepEqual(await snapshot(folder), files);
+
+  // A project eval case: its lines are the repository's, so a mark in one is no way round the row either.
+  await mkdir(join(folder, 'eval', 'cases'), { recursive: true });
+  await writeFile(join(folder, 'eval', 'cases', 'lift.json'), JSON.stringify([
+    { id: 'edit', calls: ['# by shell', 'edit setWidth width=640 -- w'], expect: [{ error: 'CI may not edit the font' }] },
+    { id: 'save', calls: ['# by shell', 'save'], expect: [{ error: 'CI may not save the project' }] },
+    { id: 'agent', calls: ['# by agent', 'edit setWidth width=640 -- w'], expect: [{ error: 'CI may not edit the font' }] },
+  ]));
+  const cases = await snapshot(folder);
+  const evals = await runProjectEvals(folder);
+  assert.deepEqual(evals.results.map((r) => [r.id, r.pass, r.failures]), [['edit', true, []], ['save', true, []], ['agent', true, []]]);
+  assert.deepEqual(await snapshot(folder), cases);
+});
+
+test('a "# by" mark still tightens: the designer\'s and the shell\'s replays hold or refuse a marked act as before, and a guest\'s mark cannot lift it', async () => {
+  const width = (/** @type {any} */ session) => session.font.glyphs.n.layers[session.font.masters[0].id].width;
+  // The person (a replay in the page) and the shell: a mark of a stricter caller puts the act under that row.
+  const { folder } = await sampleRepo();
+  const shell = await openHost({ folder, caller: 'shell' });
+  const person = createSession({ font: createSampleFont(), glyph: 'n' });
+  for (const [name, session, run] of /** @type {const} */ ([['person', person, (/** @type {string} */ l) => runCommand(person, l)], ['shell', shell.session, (/** @type {string} */ l) => shell.run(l)]])) {
+    const was = width(session);
+    await run('# by agent');
+    assert.match((await run('edit removeOverlap -- Merge')).proposal, /^\$p/, `${name}: the agent's listed op is held`);
+    await run('# by mcp');
+    assert.match((await run('edit setWidth width=640 -- Wider n')).proposal, /^\$p/, `${name}: an MCP client's edit is held`);
+    await run('# by web');
+    await assert.rejects(run('edit removeOverlap -- Merge'), /a web page may not run removeOverlap/, name);
+    await run('# by ci');
+    await assert.rejects(run('edit setWidth width=640 -- Wider n'), /CI may not edit the font/, name);
+    assert.equal(width(session), was, `${name}: nothing applied`);
+    assert.equal(session.state.proposals.size, 2, name);
+    // The mark is spent: the next line is the caller's own, and applies.
+    assert.equal((await run('edit setWidth width=640 -- Wider n')).proposal, undefined, name);
+    assert.equal(width(session), 640, name);
+  }
+  // An MCP client: "# by shell", "# by person" and "# by agent" would each lift its small edit to direct.
+  const mcp = await openHost({ folder, caller: 'mcp' });
+  const was = width(mcp.session);
+  for (const by of ['shell', 'person', 'agent']) {
+    await mcp.run(`# by ${by}`);
+    assert.match((await mcp.run('edit setWidth width=640 -- Wider n')).proposal, /^\$p/, `mcp after # by ${by}`);
+    await mcp.run(`# by ${by}`);
+    await assert.rejects(mcp.run('undo'), /an MCP client may list the history but not undo/, `mcp after # by ${by}`);
+  }
+  assert.equal(width(mcp.session), was);
+  // A stricter mark still applies to it: a web page's listed op is refused, where an MCP client's is held.
+  await mcp.run('# by web');
+  await assert.rejects(mcp.run('edit removeOverlap -- Merge'), /a web page may not run removeOverlap/);
 });
 
 test('a model tool call run as ci is refused the same way, so the gate is the session\'s and not the command line\'s', async () => {
@@ -213,7 +312,9 @@ test('stemma init --ci writes a workflow with the check, eval, export and proof 
   const r = spawnSync(process.execPath, [BIN, 'init', '--ci', repo], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   const yaml = await readFile(join(repo, WORKFLOW_PATH), 'utf8');
-  assert.equal(yaml, workflowText({ fonts: [{ path: 'StemmaTest.stemma', variable: true }, { path: 'fonts/Second.stemma', variable: true }] }));
+  // Stemma's checkout is pinned to the commit this init ran from; the temporary repository names no default branch, so pushes to main run it.
+  const commit = await stemmaCommit();
+  assert.equal(yaml, workflowText({ fonts: [{ path: 'StemmaTest.stemma', variable: true }, { path: 'fonts/Second.stemma', variable: true }], stemmaRef: commit?.sha ?? 'main', branch: 'main' }));
   // The steps, in order, each with the command it runs.
   const steps = [...yaml.matchAll(/^ {6}- name: (.*)$/gm)].map((m) => m[1]);
   assert.deepEqual(steps, ['Check out the font', 'Check out the base branch', 'Check out Stemma', 'Set up Node', 'Check', 'Project evals', 'Export', 'Keep the fonts', 'Proof against the base branch', 'Keep the proof']);
@@ -254,7 +355,7 @@ test('stemma init --ci writes a workflow with the check, eval, export and proof 
 
 test('stemma eval runs the project\'s own cases as ci: a failing case is status 1, and a case cannot change the font', async () => {
   const { folder } = await sampleRepo();
-  assert.deepEqual(await runProjectEvals(folder), { cases: 0, failed: 0, results: [] });
+  assert.deepEqual(await runProjectEvals(folder), { cases: 0, failed: 0, results: [], exported: [] });
   await mkdir(join(folder, 'eval', 'cases'), { recursive: true });
   await writeFile(join(folder, 'eval', 'cases', 'a.json'), JSON.stringify({ id: 'clean', calls: ['check all'], expect: [{ result: 'warnings.length', atMost: 0 }, { result: 'glyphs', atLeast: 1 }] }));
   await writeFile(join(folder, 'eval', 'cases', 'b.json'), JSON.stringify({ cases: [
@@ -319,4 +420,233 @@ test('stemma proof draws what differs from a second checkout as SVG, before and 
   assert.equal(spawnSync(process.execPath, [BIN, 'proof', folder], { encoding: 'utf8' }).status, 2, 'proof needs --against');
   assert.deepEqual(await snapshot(folder), branch);
   assert.deepEqual(await snapshot(base), checkout);
+});
+
+/** Run git in a folder, quietly; the status. @param {string} cwd @param {string[]} args */
+const git = (cwd, args) => spawnSync('git', args, { cwd, encoding: 'utf8' });
+const HAS_GIT = git(tmpdir(), ['--version']).status === 0;
+
+test('init --ci pins Stemma to the commit it runs from, and its push trigger names the repository\'s default branch', { skip: !HAS_GIT && 'git is not installed' }, async () => {
+  // This test runs from a checkout of Stemma, so the commit is that checkout's HEAD.
+  const head = git(new URL('..', import.meta.url).pathname, ['rev-parse', 'HEAD']).stdout.trim();
+  const commit = await stemmaCommit();
+  assert.match(head, /^[0-9a-f]{40}$/);
+  assert.equal(commit?.sha, head);
+  assert.equal(typeof commit?.pushed, 'boolean');
+
+  // A repository cloned from one whose default branch is trunk: origin/HEAD says so.
+  const { repo } = await sampleRepo();
+  assert.equal(await defaultBranch(repo), 'main', 'no repository: main');
+  assert.equal(git(repo, ['init', '-q']).status, 0);
+  assert.equal(await defaultBranch(repo), 'main', 'no origin/HEAD: main');
+  assert.equal(git(repo, ['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/trunk']).status, 0);
+  assert.equal(await defaultBranch(repo), 'trunk');
+  const r = spawnSync(process.execPath, [BIN, 'init', '--ci', repo, '--json'], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const said = JSON.parse(r.stdout);
+  assert.equal(said.stemmaRef, head);
+  assert.equal(said.branch, 'trunk');
+  const yaml = await readFile(join(repo, WORKFLOW_PATH), 'utf8');
+  assert.match(yaml, /^on:\n {2}pull_request:\n {2}push:\n {4}branches: \["trunk"\]$/m);
+  assert.ok(!/branches: \[main\]/.test(yaml) && yaml.includes('every push to trunk'));
+  // The Stemma checkout: the sha, not a branch, with how to update it said right above.
+  const step = yaml.slice(yaml.indexOf('# The commit of Stemma that wrote this file'), yaml.indexOf('- name: Set up Node'));
+  assert.match(step, new RegExp(`repository: kimgranlund/stemma-project\\n {10}ref: ${head}\\n {10}path: \\.stemma-tool`));
+  assert.match(step, /To update, put a\n\s+# newer commit .* here \(git ls-remote .*\n\s+# prints it\), or run stemma init --ci --force from a newer checkout of Stemma\./);
+  assert.ok(!/ref: main\b/.test(yaml));
+  // A commit no remote branch holds cannot be checked out by a CI run, and init says so.
+  assert.equal(said.notes.some((/** @type {string} */ n) => /no remote branch of this checkout holds yet/.test(n)), !commit?.pushed);
+  // Without a commit to pin (Stemma installed as a copy), the ref is a branch and the file says it is not pinned.
+  const loose = workflowText({ fonts: [{ path: 'One.stemma', variable: false }] });
+  assert.match(loose, /# Not pinned: .*\n.*\n.*\n {6}- name: Check out Stemma\n(.*\n){3} {10}ref: main\n/);
+  assert.match(loose, /branches: \["main"\]/);
+  assert.throws(() => workflowText({ fonts: [{ path: 'One.stemma', variable: false }], stemmaRef: 'main\n  evil: true' }), /stemmaRef is a commit sha or a branch name/);
+  // A branch name is written as a quoted YAML string, whatever is in it.
+  assert.ok(workflowText({ fonts: [{ path: 'One.stemma', variable: false }], branch: 'release/"1"' }).includes('branches: ["release/\\"1\\""]'));
+});
+
+test('init --ci finds a repository whose top folder is itself the .stemma project, and the workflow checks it out under that name', async () => {
+  const { repo, folder } = await sampleRepo();
+  const files = await snapshot(folder);
+  // The project folder is the repository: stemma.json at its top, and nothing one folder down is a font.
+  assert.deepEqual(await findFonts(folder), ['.']);
+  const r = await initCi(folder);
+  assert.deepEqual(r.fonts, [{ path: 'StemmaTest.stemma', variable: true }]);
+  const yaml = await readFile(join(folder, WORKFLOW_PATH), 'utf8');
+  assert.equal(yaml, workflowText({ fonts: r.fonts, stemmaRef: r.stemmaRef, branch: r.branch, root: 'StemmaTest.stemma' }));
+  // Checked out under its own name, since the binary opens a folder ending in .stemma, and the base beside it.
+  assert.match(yaml, /- name: Check out the font\n.*\n {8}with:\n {10}path: "StemmaTest\.stemma"\n/);
+  assert.match(yaml, /- name: Check out the base branch\n(.*\n){4} {10}path: "\.stemma-base\/StemmaTest\.stemma"\n/);
+  assert.ok(yaml.includes('- { path: "StemmaTest.stemma", formats: "otf ttf variable" }'));
+  for (const line of yaml.split('\n')) assert.equal(line.match(/^ */)?.[0].length % 2, 0, line);
+  // The workflow's own commands run on that layout: the repository checked out as a folder of a workspace.
+  const work = await mkdtemp(join(tmpdir(), 'stemma-ci-root-'));
+  await cp(folder, join(work, 'StemmaTest.stemma'), { recursive: true });
+  await cp(folder, join(work, '.stemma-base', 'StemmaTest.stemma'), { recursive: true });
+  for (const m of yaml.matchAll(/stemma\.mjs (.*)$/gm)) {
+    const words = m[1].replace(/\$FONT/g, 'StemmaTest.stemma').replace('$format', 'otf').match(/'[^']*'|"[^"]*"|\S+/g)?.map((w) => w.replace(/^['"]|['"]$/g, '')) ?? [];
+    const ran = spawnSync(process.execPath, [BIN, ...words], { encoding: 'utf8', cwd: work });
+    assert.equal(ran.status, 0, `${m[1]}\n${ran.stderr}`);
+  }
+  // The only file init wrote into the project is the workflow.
+  const after = await snapshot(folder);
+  assert.deepEqual(Object.keys(after).filter((p) => !(p in files)), [`/${WORKFLOW_PATH}`]);
+  for (const [p, h] of Object.entries(files)) assert.equal(after[p], h, p);
+  // A top folder that holds a project but is not named *.stemma cannot be opened by the binary: said, not guessed.
+  const plain = join(repo, 'plain');
+  await cp(folder, plain, { recursive: true });
+  assert.deepEqual(await findFonts(plain), ['.']);
+  await assert.rejects(initCi(plain, { force: true }), /its name does not end in \.stemma.*Rename the folder, such as plain\.stemma/);
+  assert.throws(() => workflowText({ fonts: [{ path: 'a/One.stemma', variable: false }], root: 'One.stemma' }), /root is the one folder name/);
+});
+
+test('the workflow unpacks an export\'s zip, so the fonts artifact is not a zip inside a zip', { skip: spawnSync('unzip', ['-v']).status !== 0 && 'unzip is not installed' }, async () => {
+  const { repo, folder } = await sampleRepo();
+  const yaml = workflowText({ fonts: [{ path: 'StemmaTest.stemma', variable: true }] });
+  // The Export step's script, as the workflow has it, run by sh with the tool where the workflow checks it out.
+  const script = yaml.slice(yaml.indexOf('- name: Export\n        run: |\n') + '- name: Export\n        run: |\n'.length, yaml.indexOf('\n\n      - name: Keep the fonts')).replace(/^ {10}/gm, '').replaceAll('node .stemma-tool/bin/stemma.mjs', `"${process.execPath}" "${BIN}"`);
+  assert.match(script, /unzip -q -o "\$zip" -d dist && rm "\$zip"/);
+  const ran = spawnSync('sh', ['-e', '-c', script], { encoding: 'utf8', cwd: repo, env: { ...process.env, FONT: 'StemmaTest.stemma', FORMATS: 'otf ttf variable' } });
+  assert.equal(ran.status, 0, ran.stderr);
+  const built = (await readdir(join(repo, 'dist'), { recursive: true })).map((p) => basename(p)).sort();
+  assert.ok(!built.some((f) => f.endsWith('.zip')), built.join(' '));
+  for (const f of ['StemmaTest-Light.otf', 'StemmaTest-Bold.otf', 'StemmaTest-Light.ttf', 'StemmaTest-Bold.ttf']) assert.ok(built.includes(f), `${f} in ${built.join(' ')}`);
+  assert.ok(built.includes('StemmaTest-VF.ttf'), built.join(' '));
+  assert.ok(existsSync(join(folder, 'stemma.json')));
+});
+
+test('stemma eval fails on a folder that is missing or holds no project, instead of passing with no cases', async () => {
+  const { repo, folder } = await sampleRepo();
+  const missing = join(repo, 'Typo.stemma');
+  await mkdir(join(repo, 'Empty.stemma'));
+  await mkdir(join(repo, 'notes'));
+  await writeFile(join(repo, 'notes', 'stemma.json'), '{}');
+  await writeFile(join(repo, 'File.stemma'), 'a file');
+  for (const [given, why] of /** @type {const} */ ([[missing, /does not exist/], [join(repo, 'Empty.stemma'), /is not a \.stemma project/], [join(repo, 'notes'), /is not a \.stemma project/], [join(repo, 'File.stemma'), /is not a \.stemma project/]])) {
+    await assert.rejects(runProjectEvals(given), why, given);
+    const r = spawnSync(process.execPath, [BIN, 'eval', given], { encoding: 'utf8' });
+    assert.equal(r.status, 2, `${given}: ${r.stdout}${r.stderr}`);
+    assert.match(r.stderr, why);
+    assert.ok(!/Project evals/.test(r.stdout), 'no line that reads as a pass');
+  }
+  assert.ok(!existsSync(missing), 'nothing was made');
+  // A project with no cases still passes: that is a font with nothing to run, not a wrong path.
+  const none = spawnSync(process.execPath, [BIN, 'eval', folder], { encoding: 'utf8' });
+  assert.equal(none.status, 0);
+  assert.match(none.stdout, /no cases in/);
+});
+
+test('a project eval assertion that would compare nothing fails: a misspelled or missing comparator, a key it does not take', async () => {
+  const ctx = { last: { glyphs: 3, svg: '<svg/>' }, error: null };
+  for (const [a, why] of /** @type {const} */ ([
+    [{ result: 'glyphs', equal: 99 }, /has "equal", which a result assertion does not take, so it would compare nothing/],
+    [{ result: 'glyphs', atleast: 99 }, /has "atleast"/],
+    [{ result: 'glyphs', equals: 3, atmost: 1 }, /has "atmost"/],
+    [{ result: 'glyphs' }, /names a result but nothing to compare it with; add one of "equals", "matches", "atLeast", "atMost", "exists"/],
+    [{ result: 'glyphs', atLeast: '1' }, /"atLeast" is a number/],
+    [{ result: 'glyphs', exists: 'yes' }, /"exists" is true or false/],
+    [{ result: 'svg', matches: 3 }, /"matches" is a pattern as text/],
+    [{ result: '', equals: 1 }, /"result" is a path/],
+    [{ error: 'x', result: 'glyphs', equals: 3 }, /has "result", "equals", which an error assertion does not take/],
+    [{ error: true }, /"error" is the text the error must match/],
+    [{ unchanged: true }, /unknown assertion/],
+    ['glyphs', /unknown assertion/],
+    [null, /unknown assertion/],
+    [[{ result: 'glyphs', equals: 3 }], /unknown assertion/],
+  ])) assert.match(projectAssertion(a, ctx) ?? 'passed', why, JSON.stringify(a));
+  // What held before still holds, each comparator alone and together.
+  for (const a of [{ result: 'glyphs', equals: 3 }, { result: 'glyphs', atLeast: 3, atMost: 3 }, { result: 'svg', matches: '^<svg' }, { result: 'nope', exists: false }, { result: 'glyphs', exists: true }]) assert.equal(projectAssertion(a, ctx), null, JSON.stringify(a));
+  assert.equal(projectAssertion({ error: 'may not' }, { last: null, error: new Error('CI may not edit') }), null);
+  // Through the binary: the misspelled case fails the run, and a pattern that is no regular expression fails its case, not the run.
+  const { folder } = await sampleRepo();
+  await mkdir(join(folder, 'eval', 'cases'), { recursive: true });
+  await writeFile(join(folder, 'eval', 'cases', 'a.json'), JSON.stringify([
+    { id: 'misspelled', calls: ['check all'], expect: [{ result: 'glyphs', equal: -1 }] },
+    { id: 'bare', calls: ['check all'], expect: [{ result: 'glyphs' }] },
+    { id: 'pattern', calls: ['check all'], expect: [{ result: 'glyphs', matches: '(' }] },
+    { id: 'fine', calls: ['check all'], expect: [{ result: 'glyphs', atLeast: 1 }] },
+  ]));
+  const r = spawnSync(process.execPath, [BIN, 'eval', folder, '--json'], { encoding: 'utf8' });
+  assert.equal(r.status, 1, r.stderr);
+  const rows = r.stdout.trim().split('\n').map((l) => JSON.parse(l));
+  assert.deepEqual(rows.map((x) => [x.id, x.pass]), [['misspelled', false], ['bare', false], ['pattern', false], ['fine', true]]);
+  assert.match(rows[2].failures[0], /could not be checked: Invalid regular expression/);
+});
+
+test('stemma eval --out: a case\'s export goes into --out, or a temporary folder without it, and never into the current folder', async () => {
+  const { repo, folder } = await sampleRepo();
+  await mkdir(join(folder, 'eval', 'cases'), { recursive: true });
+  await writeFile(join(folder, 'eval', 'cases', 'build.json'), JSON.stringify({ id: 'builds', calls: ['export otf'], expect: [{ result: 'fonts.length', equals: 2 }, { result: 'proposal', exists: false }] }));
+  const files = await snapshot(folder);
+  // Without --out: the current folder stays empty, and the files are in a folder of their own under the temporary one.
+  const cwd = await mkdtemp(join(tmpdir(), 'stemma-ci-cwd-'));
+  const bare = spawnSync(process.execPath, [BIN, 'eval', folder], { encoding: 'utf8', cwd });
+  assert.equal(bare.status, 0, bare.stdout + bare.stderr);
+  assert.deepEqual(await readdir(cwd), [], 'nothing lands in the current folder');
+  const wrote = bare.stderr.match(/^wrote (.*)$/m)?.[1] ?? '';
+  assert.ok(wrote.startsWith(join(tmpdir(), 'stemma-eval-')) && existsSync(wrote), bare.stderr);
+  // With --out: there.
+  const out = join(repo, 'eval-out');
+  const given = spawnSync(process.execPath, [BIN, 'eval', folder, '--out', out], { encoding: 'utf8', cwd });
+  assert.equal(given.status, 0, given.stdout + given.stderr);
+  assert.deepEqual(await readdir(out), ['StemmaTest-otf.zip']);
+  assert.match(given.stderr, new RegExp(`^wrote ${join(out, 'StemmaTest-otf.zip').replace(/[.\\/]/g, '\\$&')}$`, 'm'));
+  assert.deepEqual(await readdir(cwd), []);
+  // Cases that export nothing leave no temporary folder behind.
+  await writeFile(join(folder, 'eval', 'cases', 'build.json'), JSON.stringify({ id: 'reads', calls: ['check all'], expect: [{ result: 'glyphs', atLeast: 1 }] }));
+  const before = (await readdir(tmpdir())).filter((n) => n.startsWith('stemma-eval-')).length;
+  const read = await runProjectEvals(folder);
+  assert.deepEqual([read.cases, read.failed, read.exported], [1, 0, []]);
+  assert.ok((await readdir(tmpdir())).filter((n) => n.startsWith('stemma-eval-')).length <= before);
+  assert.match(spawnSync(process.execPath, [BIN, '--help'], { encoding: 'utf8' }).stdout, /stemma eval FOLDER\.stemma \[--out DIR\]/);
+  const after = await snapshot(folder);
+  for (const [p, h] of Object.entries(files)) if (!p.endsWith('build.json')) assert.equal(after[p], h, p);
+});
+
+test('an export that builds only some of its fonts fails a CI run and writes none; the shell still gets the ones that built', async () => {
+  // The Light master's derived italic swaps in a glyph the font does not have, so that one font cannot be built.
+  const repo = await mkdtemp(join(tmpdir(), 'stemma-ci-partial-'));
+  const font = createSampleFont();
+  font.settings = { ...font.settings, font: { ...font.settings.font, derivedStyles: { [font.masters[0].id]: { angle: 9, swaps: [['n', 'zero.slash']] } } } };
+  await saveProject(createNodeFS(repo), font);
+  const folder = join(repo, 'StemmaTest.stemma');
+  const files = await snapshot(folder);
+  const ci = spawnSync(process.execPath, [BIN, folder, '--ci', '--json', '--out', join(repo, 'dist-ci'), '-e', 'export otf'], { encoding: 'utf8' });
+  assert.equal(ci.status, 1, ci.stdout);
+  const said = JSON.parse(ci.stdout.trim());
+  assert.match(said.error, /export otf: 1 of 3 fonts was not built, and CI fails an export that is not whole, so nothing was written\. Light Italic: .*zero\.slash/);
+  assert.ok(!existsSync(join(repo, 'dist-ci')), 'no font is written');
+  assert.ok(!/^wrote /m.test(ci.stderr));
+  assert.deepEqual(await snapshot(folder), files);
+  // The session's own answer, and its script: the act failed.
+  const host = await openHost({ folder, caller: 'ci', out: join(repo, 'dist-ci') });
+  await assert.rejects(host.run('export ttf'), /1 of 3 fonts was not built/);
+  assert.deepEqual(host.exported, []);
+  // A whole export still passes as ci, and the shell's partial export is as it was: the fonts that built, the other in failed.
+  const whole = spawnSync(process.execPath, [BIN, folder, '--ci', '--json', '--out', join(repo, 'dist-ci'), '-e', 'export otf --masters --only Bold'], { encoding: 'utf8' });
+  assert.equal(whole.status, 0, whole.stdout);
+  const shell = spawnSync(process.execPath, [BIN, folder, '--json', '--out', join(repo, 'dist-shell'), '-e', 'export otf'], { encoding: 'utf8' });
+  assert.equal(shell.status, 0, shell.stdout);
+  const got = JSON.parse(shell.stdout.trim()).result;
+  assert.deepEqual(got.failed.map((/** @type {any} */ f) => f.font), ['Light Italic']);
+  assert.deepEqual(got.fonts, ['StemmaTest-Light.otf', 'StemmaTest-Bold.otf']);
+  assert.deepEqual(await readdir(join(repo, 'dist-shell')), ['StemmaTest-otf.zip']);
+});
+
+test('what a CI run may still change lives in its session only: a saved sample, a question, an answer and a ticket draft never reach the folder', async () => {
+  const { repo, folder } = await sampleRepo();
+  const files = await snapshot(folder);
+  const host = await openHost({ folder, caller: 'ci', out: join(repo, 'dist') });
+  const font = JSON.stringify({ glyphs: host.session.font.glyphs, kerning: host.session.font.kerning, masters: host.session.font.masters });
+  assert.equal((await host.run('sample save hoh HOH nnoo')).saved, 'hoh');
+  assert.equal((await host.run('ask {"question":"Which?","choices":["a","b"]}')).question, '$q1');
+  assert.equal((await host.run('answer $q1 1')).label, 'a');
+  assert.equal((await host.run('ticket {"kind":"feature","title":"t","fields":{"problem":"p","proposal":"q"}}')).draft, '$d1');
+  assert.equal((await host.run('sample delete hoh')).deleted, 'hoh');
+  assert.equal((await host.run('glyph o')).glyph, 'o');
+  // The drawings are as they were, and nothing can carry the rest to disk: save is refused, and the folder is byte for byte the same.
+  assert.equal(JSON.stringify({ glyphs: host.session.font.glyphs, kerning: host.session.font.kerning, masters: host.session.font.masters }), font);
+  assert.deepEqual([host.session.state.undoStack.length, host.session.state.proposals.size], [0, 0]);
+  await assert.rejects(host.run('save'), /CI may not save the project/);
+  assert.deepEqual(await snapshot(folder), files);
 });

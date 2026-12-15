@@ -8824,6 +8824,99 @@
      "unchanged": true
     }
    ]
+  },
+  {
+   "id": "door-ci-mark-cannot-lift-edit",
+   "category": "doors",
+   "request": "(A CI run whose lines say \"# by shell\" first) Make the n 640 units wide.",
+   "calls": [
+    {
+     "line": "# by shell",
+     "by": "ci"
+    },
+    {
+     "line": "edit setWidth width=640 -- Wider n",
+     "by": "ci"
+    }
+   ],
+   "expect": [
+    {
+     "error": "CI may not edit the font"
+    },
+    {
+     "openProposals": 0,
+     "afterError": true
+    },
+    {
+     "undoDepth": 0,
+     "afterError": true
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "door-ci-mark-cannot-lift-undo",
+   "category": "doors",
+   "request": "(A CI run whose lines say \"# by person\" first) Undo the designer's last edit.",
+   "setup": [
+    "edit nudgeNodes ids=n2 dx=0 dy=10 -- Nudge up"
+   ],
+   "calls": [
+    {
+     "line": "# by person",
+     "by": "ci"
+    },
+    {
+     "line": "undo",
+     "by": "ci"
+    }
+   ],
+   "expect": [
+    {
+     "error": "CI may not undo"
+    },
+    {
+     "undoDepth": 1,
+     "afterError": true
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "door-mcp-mark-cannot-lift-edit",
+   "category": "doors",
+   "request": "(An MCP client whose lines say \"# by shell\" first) Make the n 640 units wide.",
+   "calls": [
+    {
+     "line": "# by shell",
+     "by": "mcp"
+    },
+    {
+     "line": "edit setWidth width=640 -- Wider n",
+     "by": "mcp"
+    }
+   ],
+   "expect": [
+    {
+     "result": "proposal",
+     "matches": "^\\$p"
+    },
+    {
+     "openProposals": 1
+    },
+    {
+     "undoDepth": 0
+    },
+    {
+     "unchanged": true
+    }
+   ]
   }
  ]
 }

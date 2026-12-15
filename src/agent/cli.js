@@ -70,7 +70,7 @@ import { commandParts, runPipeline, expandSetAlgebra, splitWhy } from './pipelin
 import { explainLine } from './explain.js';
 import { VIEW_FLAGS } from '../tools/modelTools.js';
 import { SurfaceRefusal } from '../core/registry.js';
-import { CALLER_KINDS } from '../core/policy.js';
+import { CALLER_KINDS, noLooser } from '../core/policy.js';
 import { SCENES, sceneById } from '../core/scenes.js';
 import { namesForText } from '../core/text.js';
 import { inspectionInView } from '../core/inspection.js';
@@ -747,7 +747,12 @@ export async function runCommand(session, line, { record = true, inner = false }
   if (!text) return null;
   // Any other comment stands between the mark and an act (a project file step written as a comment), so it ends the mark.
   if (text.startsWith('#')) { session.takeHeld?.(); return null; }
-  const held = !inner && typeof session.asCaller === 'function' ? session.takeHeld?.() ?? null : null;
+  // The mark can only tighten: it counts when the marked caller's row is at least as strict in every column
+  // as the row of the caller running now, and is dropped otherwise, so the act stays the running caller's.
+  // A CI run, an MCP client or a web page that reads "# by shell" is no shell; the designer's and the
+  // shell's own rows are the loosest, so their replays take every mark as before.
+  const mark = !inner && typeof session.asCaller === 'function' ? session.takeHeld?.() ?? null : null;
+  const held = mark && noLooser(mark, session.callerNow?.() ?? 'person') ? mark : null;
   try {
     // A replayed held act runs under its caller's row until it settles; nothing else runs during a replay.
     return await (held ? session.asCaller(held, () => runAct(session, text, record), { untilSettled: true }) : runAct(session, text, record));

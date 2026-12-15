@@ -111,7 +111,10 @@ export function exportTools({ store, session, download, now, saved, proof, proje
    * ran before the build: accept follows its proposal through a save that read a changed folder again.
    * keep: false for a caller that may not write the project (a CI run): nothing is saved before or
    * after, so no build receipt goes into proof/, and the result carries each font's digest straight
-   * from the build.
+   * from the build. For that caller an export that built only some of its fonts is a failure, and
+   * nothing is handed over: a CI run has nobody to read "Not built" in a result, and half the fonts in
+   * its artifact would pass for all of them. Any other caller gets the fonts that were built, with the
+   * ones that were not in `failed`, as before.
    * @param {string} format @param {Record<string, any>} [options]
    * @param {{ keep?: boolean, onSave?: (r: any, before: boolean) => void }} [opts]
    */
@@ -119,6 +122,10 @@ export function exportTools({ store, session, download, now, saved, proof, proje
     if (keep && (!projectId() || dirty())) onSave(await save(), true);
     else if (!keep && (!projectId() || dirty())) throw new Error('export: CI builds from the project as it is saved, and this session has none saved to build from. Run it on a .stemma folder: stemma Font.stemma --ci -e "export otf".');
     const { bytes, fileName, files, notes, fonts, failed, builds } = await store.exportFile({ projectId: projectId(), format, options });
+    if (!keep && failed?.length) {
+      const built = fonts?.length ?? 0;
+      throw new Error(`export ${format}: ${failed.length} of ${built + failed.length} fonts ${failed.length === 1 ? 'was' : 'were'} not built, and CI fails an export that is not whole, so nothing was written. ${failed.map((/** @type {{ font: string, reason: string }} */ f) => `${f.font}: ${f.reason}`).join(' ')} Fix ${failed.length === 1 ? 'it' : 'them'} in Stemma, or with the stemma binary without --ci, and commit the result.`);
+    }
     await download(bytes, fileName);
     session.record({ tool: 'export', format, fileName });
     let receipts = null;
