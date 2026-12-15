@@ -95,3 +95,86 @@ test('stroke: rounding on commit keeps a round cap level at its lowest point, of
   const found = checkGlyph(s.font.glyphs.slant).filter((w) => w.code === 'missingExtremum' || w.code === 'zeroHandle');
   assert.deepEqual(found, []);
 });
+
+/** An open arc of radius r around (400, 400) from angle a0 to a1 in degrees, one cubic. */
+function arc(r, a0, a1) {
+  const A = (a0 * Math.PI) / 180, B = (a1 * Math.PI) / 180, k = (4 / 3) * Math.tan((B - A) / 4);
+  const p0 = [400 + r * Math.cos(A), 400 + r * Math.sin(A)], p3 = [400 + r * Math.cos(B), 400 + r * Math.sin(B)];
+  return [p0, [p0[0] - k * r * Math.sin(A), p0[1] + k * r * Math.cos(A), 'o'], [p3[0] + k * r * Math.sin(B), p3[1] - k * r * Math.cos(B), 'o'], p3];
+}
+
+/** Check codes on a glyph drawn from one stroke in the sample font, after addExtremes and rounding on commit. */
+async function strokeFindings(args) {
+  const { createSampleFont } = await import('../src/data/sampleFont.js');
+  const { createSession } = await import('../src/agent/session.js');
+  const { checkGlyph } = await import('../src/core/checks.js');
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  s.tools.edit([{ op: 'createGlyph', args: { glyph: 'g' } }, { op: 'addStroke', glyph: 'g', args }, { op: 'addExtremes', glyph: 'g', args: {} }], { why: 'One stroke' });
+  return checkGlyph(s.font.glyphs.g).map((w) => w.code);
+}
+
+test('stroke: a tight curve whose width changes keeps every handle in its triangle (#339)', async () => {
+  // Widths 30 to 120 round a radius of 80: with the skeleton's end tangents, both handles on the outer side reached past their crossing.
+  assert.deepEqual(await strokeFindings({ points: arc(80, 10, 100), widths: [30, 120] }), []);
+  assert.deepEqual(await strokeFindings({ points: arc(300, 20, 110), widths: [40, 160] }), []);
+});
+
+test('stroke: a side whose width changes leaves its nodes along the exact offset tangent', () => {
+  const sk = arc(300, 20, 110), widths = [40, 160];
+  const { paths } = expandStroke({ points: sk }, { widths, cap: ['butt', 'butt'] });
+  const c = sk.map(([x, y]) => ({ x, y }));
+  /** The exact left offset at t, half-width linear from 20 to 80. */
+  const offset = (t) => {
+    const p = cubicAt(c, t), e = 1e-6, q = cubicAt(c, Math.min(1, t + e)), r = cubicAt(c, Math.max(0, t - e));
+    const d = Math.hypot(q.x - r.x, q.y - r.y), h = 20 + 60 * t;
+    return { x: p.x - ((q.y - r.y) / d) * h, y: p.y + ((q.x - r.x) / d) * h };
+  };
+  const a = offset(0), b = offset(1e-4), want = Math.atan2(b.y - a.y, b.x - a.x);
+  const pts = paths[0].points, i = pts.findIndex(([x, y]) => Math.hypot(x - a.x, y - a.y) < 1e-3);
+  assert.ok(i >= 0, 'the left side starts on the exact offset');
+  const n = pts.length, prev = pts[(i - 1 + n) % n], next = pts[(i + 1) % n];
+  const h = prev[2] === 'o' ? prev : next;
+  // The handle's line, either way along it, against the offset's tangent.
+  const turn = Math.abs(Math.atan2(h[1] - a.y, h[0] - a.x) - want) % Math.PI, diff = Math.min(turn, Math.PI - turn);
+  assert.ok(diff < 1e-3, `handle off the offset tangent by ${diff} rad`);
+});
+
+test('stroke: a level or plumb skeleton tangent stays so on both sides, though the width changes, so the extremes stay on nodes', () => {
+  const { paths } = expandStroke({ points: arc(300, 0, 90) }, { widths: [40, 160] });
+  const toLayer = (pts) => ({ paths: [{ id: 'p1', closed: true, points: pts.map(([x, y, t], i) => ({ id: `n${i}`, x, y, kind: t === 'o' ? 'offcurve' : 'curve', smooth: t === 'smooth' })) }] });
+  assert.deepEqual(checkExtremes(toLayer(paths[0].points)), []);
+});
+
+test('stroke: a curve tighter than half its width folds on the inside without a hole, and its handles stay off their nodes', async () => {
+  const { cubicAt: at } = await import('../src/core/geometry.js');
+  const flat = (pts) => {
+    const out = [];
+    for (let i = 0; i < pts.length;) {
+      const n = pts.length;
+      if (pts[(i + 1) % n][2] === 'o') { const q = [0, 1, 2, 3].map((k) => ({ x: pts[(i + k) % n][0], y: pts[(i + k) % n][1] })); for (let t = 0; t < 1; t += 0.02) { const p = at(q, t); out.push([p.x, p.y]); } i += 3; } else { out.push(pts[i]); i++; }
+    }
+    return out;
+  };
+  const wind = (poly, x, y) => poly.reduce((w, [ax, ay], i) => {
+    const [bx, by] = poly[(i + 1) % poly.length], side = (bx - ax) * (y - ay) - (x - ax) * (by - ay);
+    return ay <= y ? (by > y && side > 0 ? w + 1 : w) : (by <= y && side < 0 ? w - 1 : w);
+  }, 0);
+  for (const r of [30, 40, 60]) {
+    const sk = arc(r, 20, 110), w = 100;
+    const { paths } = expandStroke({ points: sk }, { widths: [w, w] });
+    const polys = paths.map((p) => flat(p.points)), c = sk.map(([x, y]) => ({ x, y }));
+    const along = Array.from({ length: 501 }, (_, k) => at(c, k / 500));
+    let holes = 0, spill = 0;
+    // Off the arc's centre by half a unit: both butt caps' lines run through it, so it is on the outline.
+    for (let x = 250.5; x < 550; x += 3) for (let y = 250.5; y < 550; y += 3) {
+      let best = Infinity, bi = 0;
+      along.forEach((p, k) => { const d = Math.hypot(p.x - x, p.y - y); if (d < best) { best = d; bi = k; } });
+      if (bi < 3 || bi > along.length - 4) continue; // beside a butt cap, the swept disc is not the stroke
+      const ink = polys.reduce((s, p) => s + wind(p, x, y), 0) !== 0;
+      if (best < w / 2 - 2 && !ink) holes++;
+      if (best > w / 2 + 2 && ink) spill++;
+    }
+    assert.deepEqual({ r, holes, spill }, { r, holes: 0, spill: 0 });
+    assert.deepEqual((await strokeFindings({ points: sk, width: w })).filter((code) => code === 'zeroHandle'), [], `radius ${r}`);
+  }
+});

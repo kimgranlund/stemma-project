@@ -3093,6 +3093,31 @@
    ]
   },
   {
+   "id": "stroke-open-contrast-tight",
+   "category": "shape",
+   "request": "Draw a tight open arch as one stroke, thin at its ends and thick at the top, then check it.",
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"hook\"}},{\"op\":\"addStroke\",\"args\":{\"points\":[[480,400,\"smooth\"],[480,444,\"o\"],[444,480,\"o\"],[400,480,\"smooth\"],[356,480,\"o\"],[320,444,\"o\"],[320,400]],\"widths\":[{\"Light\":20,\"Bold\":40},{\"Light\":90,\"Bold\":140},{\"Light\":20,\"Bold\":40}]}}] -- Hook",
+    "check"
+   ],
+   "expect": [
+    {
+     "checks": "hook",
+     "none": [
+      "missingExtremum",
+      "handleTriangle",
+      "zeroHandle",
+      "wrongDirection",
+      "zeroArea",
+      "openPath"
+     ]
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
    "id": "stroke-joins-same-in-every-master",
    "category": "shape",
    "request": "A zigzag stroke whose turns differ between masters keeps the same structure in both.",
