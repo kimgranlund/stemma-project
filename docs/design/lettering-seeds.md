@@ -122,6 +122,7 @@ Each has a recommendation, and work goes ahead on it until Kim decides otherwise
 - [x] **Does `draw` read the spec or keep measuring the font?** Decided 14 December 2026 (#344): it reads the spec when there is one and measures only to fill a value the spec leaves open, and reports which values came from where.
 - [ ] **How is curve shape written?** Recommended: one superellipse exponent per font (2 is round, 4 is nearly square), with a per-part override. Skeleton curves then place their handles from it.
 - [ ] **What does iteration compare against?** Recommended: the reference for heights and stem positions, and the designer's eye for everything else. A rebuild that matches the reference pixel for pixel is not the goal.
+- [ ] **Is the Happy a single-storey?** Recommended until Kim answers: single-storey, as p mirrored with its stem cut at the baseline (a guess; the piece's own a was not available). A double-storey a changes the recipe in `test/fixtures/lettering/create-happy.json` and its assertions in `test/letterRecipeSet.test.js`, and nothing in `src/`.
 - [ ] **When does the agent get these tools?** The new spec and derivation commands are CLI and API first. The model gets them once the API key has credit for the keyed eval run that rule X10 requires.
 
 ## Decisions
