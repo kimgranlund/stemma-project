@@ -1,4 +1,4 @@
-// glyph namespace: createGlyph, deleteGlyph, renameGlyph, setUnicodes, restoreGlyphs.
+// glyph namespace: createGlyph, createGlyphs, deleteGlyph, renameGlyph, restoreGlyphs, setUnicodes, setSkeleton.
 //
 // These are font operations (scope 'font'): they run on a copy of the font
 // whose glyphs map is new, and they always cover every master. A glyph object
@@ -8,6 +8,7 @@ import { makeLayer, componentUsers, unitsPerEmOf } from '../core/model.js';
 import { glyphNameFor, codePointForName, parseCodePoint, guessCategory, glyphNameProblem, planGlyphSet } from '../core/unicode.js';
 import { mustGlyph } from './util.js';
 import { renameInKerning, deleteFromKerning } from '../core/kerning.js';
+import { skeletonShapeProblem, heldValuesProblem, drawnOutlines } from '../core/skeleton.js';
 /** @import { Registry } from '../core/registry.js' */
 
 /** Apply a change to every master's kerning groups and pairs, replacing only the masters it changes. */
@@ -259,5 +260,41 @@ export function register(registry) {
       return { unicodes: cps };
     },
   });
-}
 
+  registry.define({
+    name: 'setSkeleton',
+    namespace: 'glyph',
+    scope: 'font',
+    // CLI and API only until a keyed run adds it to the model's tool list (rule X10).
+    agent: false,
+    summary: 'Keep the skeleton draw built a glyph from, so a system spec change can redraw it; null forgets it. No outline moves.',
+    args: {
+      type: 'object',
+      properties: {
+        glyph: glyphName,
+        skeleton: { type: ['object', 'null'], description: 'The skeleton as draw takes it: { case, width, sides, strokes }; null forgets it' },
+        values: { type: 'object', description: 'By master id, the values draw used ({ "m-light": { "stem": 40, "factor": 1.2 } }), so a redraw keeps them unless the system spec sets them' },
+      },
+      required: ['glyph', 'skeleton'],
+      additionalProperties: false,
+    },
+    effects: { idempotent: true },
+    masters: 'all',
+    example: { glyph: 'I', skeleton: { case: 'upper', width: 'stem', sides: ['straight', 'straight'], strokes: [{ points: [['stem/2', 0], ['stem/2', 'H']], width: 'stem', cap: 'horizontal' }] } },
+    run(font, { glyph: name, skeleton, values }, ctx) {
+      const g = mustGlyph(font, name, ctx);
+      if (skeleton === null) {
+        const { skeleton: _gone, ...rest } = g;
+        font.glyphs[name] = rest;
+        return { cleared: Boolean(g.skeleton) };
+      }
+      const problem = skeletonShapeProblem(skeleton);
+      if (problem) return ctx.fail(`${problem}. Example: ${JSON.stringify({ case: 'upper', width: 'stem', sides: ['straight', 'straight'], strokes: [{ points: [['stem/2', 0], ['stem/2', 'H']], width: 'stem' }] })}`);
+      const bad = values === undefined ? null : heldValuesProblem(values);
+      if (bad) return ctx.fail(bad);
+      const drawn = drawnOutlines(g, font);
+      font.glyphs[name] = { ...g, skeleton: { skeleton: structuredClone(skeleton), ...(values ? { values: structuredClone(values) } : {}), drawn } };
+      return { drawn };
+    },
+  });
+}

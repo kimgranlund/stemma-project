@@ -10,9 +10,11 @@ The app's code, one folder per layer or job. Lower folders never import higher o
 | `app.css` |  |
 | `app.js` | Stemma prototype: boots the session, the worker pool and the SVG canvas, and wires the panels. |
 | [`canvas/`](canvas/INDEX.md) | The SVG editing surface: viewport, rendering, hit testing, the Select tool and the scenes. |
+| `colors.css` |  |
 | [`core/`](core/INDEX.md) | The model and the machinery every other folder builds on: plain-data font model, geometry, the operation registry, composition, schema checks, ids, interpolation. |
 | [`data/`](data/INDEX.md) | Fixtures the app and tests start from. |
 | [`diag/`](diag/INDEX.md) | The problems buffer and the problem report. |
+| [`doors/`](doors/INDEX.md) | The outside doors to the one session: thin protocol adapters that take a session and the model tool table (`createModelTools`) and run every call through `dispatch` under the … |
 | [`draw/`](draw/INDEX.md) | `draw`: letters built from skeletons and the font's own measurements (L3 and L4). |
 | [`export/`](export/INDEX.md) | Font binaries from a Stemma font: static OTF and TTF per master and instance, and one variable TTF. |
 | [`formats/`](formats/INDEX.md) | File syntaxes with no model and no I/O: XML, plist (OpenStep and XML), designspace axis mapping, UFO file names and the OpenType feature file (`fea.js`). |
@@ -21,11 +23,12 @@ The app's code, one folder per layer or job. Lower folders never import higher o
 | [`ops/`](ops/INDEX.md) | The L0 operations: the only code that changes geometry. |
 | [`pathops/`](pathops/INDEX.md) | Path booleans and curve fitting behind one interface, with a pure-JS backend in `js/`. |
 | `preview.js` | Static previews: the same app, published per pull request on a static host with no gateway and never a key (scripts/build-preview.mjs writes them). |
-| [`reference/`](reference/INDEX.md) | Reference images: read a picture, calibrate it to font units, trace it to polygons or cubics with its landmarks, read the strokes it was drawn with, compare an outline with it … |
+| [`reference/`](reference/INDEX.md) | Reference images: read a picture, calibrate it to font units, trace it to polygons or cubics with its landmarks, compare an outline with it (IoU, edge gap, a diff image) and … |
 | [`select/`](select/INDEX.md) | The selector language: where words meet geometry. |
 | [`skills/`](skills/INDEX.md) | Chat skills: the built-in Markdown files in `builtin/`, their generated `registry.json`, and the parser and checker. |
 | [`store/`](store/INDEX.md) | Saving and opening: UFO 3 and the designspace, the .stemma project folder, zip, .glyphs import and export, and the OPFS store worker. |
 | [`surfaces/`](surfaces/INDEX.md) | The surfaces Stemma runs on: one JSON manifest per deployment in `manifests/` (`web`, `node`, `claude-code`, `mcp`, `webmcp`), each saying what it has in the vocabulary of … |
+| `tokens.css` |  |
 | [`tools/`](tools/INDEX.md) | The tool surface every caller shares: the tool list the model sees (`modelTools.js`) and the CLI command table (`commands.js`). |
 | [`treatments/`](treatments/INDEX.md) | L2 treatments: named, parametric design moves (ink trap, serif) that stay live until baked. |
 | [`ui/`](ui/INDEX.md) | Page chrome outside the canvas: layout, the File menu, decision cards, problems, ⌘K, scene views. |

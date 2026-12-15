@@ -2,6 +2,7 @@
 // choices or variants, and only the person answers.
 
 import { parseAddress, masterById, findPoint, resolveTarget, layerInView } from '../core/model.js';
+import { landsChanges } from './commitTools.js';
 
 /** shared: the session's state and helpers, built by createSession in session.js. */
 export function questionTools(shared) {
@@ -42,6 +43,14 @@ export function questionTools(shared) {
       const vs = variants == null ? [] : Array.isArray(variants) ? variants : [variants];
       if (vs.length && (vs.length < 2 || vs.length > 4)) throw new Error(`ask: give 2 to 4 variants, not ${vs.length}.`);
       for (const v of vs) if (!s.proposals.has(v)) throw new Error(`ask: ${v} is not an open proposal. Make each variant with propose (or apply/edit with propose: true) first.`);
+      // The designer's pick accepts a variant as theirs, so a caller that only proposes offers only its own,
+      // under labels made from each proposal's why: it cannot dress up someone else's change.
+      const who = shared.callerNow();
+      if (vs.length && !landsChanges(who)) {
+        const others = vs.filter((v) => s.proposals.get(v).by !== who);
+        if (others.length) throw new Error(`ask: ${others.join(', ')} ${others.length === 1 ? 'is' : 'are'} not a proposal you made; offer only your own as variants.`);
+        if (choices != null) throw new Error('ask: leave choices out when you give variants; each is labelled with its proposal\'s why.');
+      }
       let cs = choices == null ? [] : Array.isArray(choices) ? choices.map(String) : [String(choices)];
       if (vs.length && !cs.length) cs = vs.map((v, i) => `${'ABCD'[i]} · ${s.proposals.get(v).why ?? v}`);
       if (vs.length && cs.length !== vs.length) throw new Error(`ask: ${cs.length} choices for ${vs.length} variants; give one choice per variant, or none.`);

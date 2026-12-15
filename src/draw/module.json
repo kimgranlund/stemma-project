@@ -12,6 +12,7 @@
   ],
   "dom": false,
   "public": [
-    "index.js"
+    "index.js",
+    "measure.js"
   ]
 }

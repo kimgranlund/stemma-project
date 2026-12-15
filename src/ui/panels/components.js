@@ -31,7 +31,7 @@ export default {
   id: 'components',
   label: 'Components',
   railLabel: 'Comp.',
-  icon: '⧉',
+  icon: 'puzzle-piece',
   title: 'Components: where this glyph is used, and its own placements',
   mount: solidPanel(Pane),
 };

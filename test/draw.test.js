@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { evaluate } from '../src/draw/expr.js';
+import { evaluate } from '../src/core/expr.js';
 import { measureFont } from '../src/draw/measure.js';
 import { inkRuns, runWidths } from '../src/measure/ink.js';
 import { pathDirection, pathRoles, masterById } from '../src/core/model.js';
@@ -148,4 +148,119 @@ test('component offsets round on commit like points do', async () => {
   ])} -- Place o`);
   const [c] = layerOf(s.font, 'o.copy', 'Light').components;
   assert.deepEqual(c.transform.slice(4), [100, -21]);
+});
+
+test('setSystem: draw reads the system spec before measuring, null clears a value, and bad values are refused', async () => {
+  const session = createSession({ font: createSampleFont(), glyph: 'n' });
+  await runCommand(session, 'edit [{"op":"setSystem","args":{"case":"lower","master":"Bold","values":{"stem":90}}}] -- Lighter Bold stems');
+  const drawn = /** @type {any} */ (await runCommand(session, 'draw l'));
+  assert.equal(drawn.measurements.Bold.stem, 90, 'Bold reads the spec');
+  assert.notEqual(drawn.measurements.Light.stem, 90, 'Light still measures the font');
+  await runCommand(session, 'edit [{"op":"setSystem","args":{"case":"lower","master":"Bold","values":{"stem":null}}}] -- Measure again');
+  assert.equal(session.font.settings.font.system, undefined, 'clearing the last value clears the spec');
+  await assert.rejects(runCommand(session, 'edit [{"op":"setSystem","args":{"values":{"stem":-4}}}]'), /0 or more/);
+  await assert.rejects(runCommand(session, 'edit [{"op":"setSystem","args":{"curve":0.9}}]'), /0.45 to 0.75/);
+  await assert.rejects(runCommand(session, 'edit [{"op":"setSystem","args":{"values":{"factor":0}}}]'), /more than 0/);
+  await runCommand(session, 'undo');
+  assert.equal(session.font.settings.font.system?.masters?.['m-bold']?.lower?.stem, 90, 'undo brings the spec back');
+});
+
+test('setSystem: a terminal caps free ends only; level cuts and ends inside another stroke keep their own cut', async () => {
+  const session = createSession({ font: createSampleFont(), glyph: 'n' });
+  const bounds = (/** @type {string} */ g) => {
+    const pts = session.font.glyphs[g].layers['m-light'].paths.flatMap((/** @type {any} */ p) => p.points);
+    return { xMax: Math.max(...pts.map((/** @type {any} */ q) => q.x)), yMin: Math.min(...pts.map((/** @type {any} */ q) => q.y)), yMax: Math.max(...pts.map((/** @type {any} */ q) => q.y)), n: pts.length };
+  };
+  const drawAll = async (/** @type {string} */ t) => {
+    await runCommand(session, `edit [{"op":"setSystem","args":{"case":"upper","values":{"stem":60,"thin":60,"diag":60},"terminal":"${t}"}}] -- ${t} ends`);
+    for (const g of ['H', 'L', 'E', 'V']) await runCommand(session, `draw ${g}${session.font.glyphs[g] ? ' --replace' : ''}`);
+    return Object.fromEntries(['H', 'L', 'E', 'V'].map((g) => [g, bounds(g)]));
+  };
+  const butt = await drawAll('butt');
+  const round = await drawAll('round');
+  for (const g of ['H', 'L', 'E', 'V']) assert.deepEqual([round[g].yMin, round[g].yMax], [0, 700], `${g} stands on the baseline and reaches the cap height`);
+  assert.equal(round.V.n, butt.V.n, 'the apex and the feet keep their cuts');
+  assert.equal(round.L.xMax, butt.L.xMax + 30, "L's free bar end takes the round terminal");
+  assert.equal(round.E.n, butt.E.n + 3 * 5, "each of E's three arms rounds its free end only, not the end inside the stem");
+});
+
+test('the system spec follows the masters: a new master takes its donor\'s, a deleted master\'s goes with it', async () => {
+  const session = createSession({ font: createSampleFont(), glyph: 'n' });
+  await runCommand(session, 'edit [{"op":"setSystem","args":{"case":"upper","master":"Bold","values":{"stem":150}}}] -- Bold spec');
+  session.tools.edit([{ op: 'addMaster', args: { name: 'Black', location: { wght: 900 }, from: 'Bold' } }], { why: 'Black' });
+  const sys = () => /** @type {any} */ (session.font.settings?.font?.system);
+  const black = session.font.masters.find((m) => m.name === 'Black');
+  assert.equal(sys().masters[black.id].upper.stem, 150);
+  session.tools.edit([{ op: 'deleteMaster', args: { master: 'Bold' } }], { why: 'Drop Bold' });
+  assert.equal(sys().masters['m-bold'], undefined);
+  assert.equal(sys().masters[black.id].upper.stem, 150);
+});
+
+test('setSystem spur: a skeleton can run a bar past its stem by the spec\'s spur, 0 when the spec sets none', async () => {
+  const sk = { case: 'upper', width: 0.41, sides: ['straight', 'straight'], strokes: [{ points: [['stem/2', 0], ['stem/2', 'H']], width: 'stem', cap: 'horizontal' }, { points: [['W - stem/2', 0], ['W - stem/2', 'H']], width: 'stem', cap: 'horizontal' }, { points: [['0 - spur', 'H*0.47'], ['W - stem/2', 'H*0.47']], width: 'thin', cap: 'butt' }] };
+  const inkWidth = async (/** @type {string} */ edit) => {
+    const session = createSession({ font: createSampleFont(), glyph: 'n' });
+    if (edit) await runCommand(session, edit);
+    await runCommand(session, `draw H --skeleton '${JSON.stringify(sk)}'`);
+    const xs = session.font.glyphs.H.layers['m-light'].paths.flatMap((/** @type {any} */ p) => p.points.map((/** @type {any} */ q) => q.x));
+    return Math.max(...xs) - Math.min(...xs);
+  };
+  const none = await inkWidth('');
+  const spur = await inkWidth('edit [{"op":"setSystem","args":{"case":"upper","values":{"spur":60}}}] -- Bars run 60 past their stem');
+  assert.equal(spur - none, 60);
+});
+
+test('setSystem counter: a straight letter written as stems plus a counter keeps its white when the pen changes', async () => {
+  const sk = { case: 'upper', width: '2*stem + counter', sides: ['straight', 'straight'], strokes: [{ points: [['stem/2', 0], ['stem/2', 'H']], width: 'stem', cap: 'horizontal' }, { points: [['W - stem/2', 0], ['W - stem/2', 'H']], width: 'stem', cap: 'horizontal' }] };
+  const gap = async (/** @type {string} */ values) => {
+    const session = createSession({ font: createSampleFont(), glyph: 'n' });
+    await runCommand(session, `edit [{"op":"setSystem","args":{"case":"upper","values":${values}}}] -- pen`);
+    await runCommand(session, `draw H --skeleton '${JSON.stringify(sk)}'`);
+    const xs = session.font.glyphs.H.layers['m-light'].paths.map((/** @type {any} */ p) => p.points.map((/** @type {any} */ q) => q.x)).map((v) => [Math.min(...v), Math.max(...v)]).sort((a, b) => a[0] - b[0]);
+    return xs[1][0] - xs[0][1];
+  };
+  assert.equal(await gap('{"stem":100}'), 180, 'by default the counter is 1.8 stems');
+  assert.equal(await gap('{"stem":100,"counter":250}'), 250);
+  assert.equal(await gap('{"stem":140,"counter":250}'), 250, 'a heavier pen keeps the counter');
+});
+
+test('setSkeleton: draw keeps its skeleton with the glyph, undo takes it back with the strokes, and it saves and reloads', async () => {
+  const { createMemoryFS } = await import('../src/store/fs.js');
+  const { saveProject, loadProject } = await import('../src/store/project.js');
+  const { glyphFileName } = await import('../src/store/glif.js');
+  const { parseXML } = await import('../src/formats/xml.js');
+  const session = createSession({ font: createSampleFont(), glyph: 'n' });
+  await runCommand(session, 'draw H');
+  const rec = /** @type {any} */ (session.font.glyphs.H.skeleton);
+  assert.equal(rec.skeleton.case, 'upper', 'the built-in skeleton is kept');
+  assert.deepEqual(Object.keys(rec.drawn).sort(), session.font.masters.map((m) => m.id).sort(), 'an outline hash per master');
+  assert.equal(rec.values['m-bold'].stem, 110, 'the values draw used, per master, so a redraw can keep them');
+  await assert.rejects(runCommand(session, `edit [{"op":"setSkeleton","args":{"glyph":"H","skeleton":${JSON.stringify(rec.skeleton)},"values":{"m-light":{"stem":"wide"}}}}]`), /values\.m-light\.stem is a number/);
+  await runCommand(session, 'undo');
+  assert.equal(session.font.glyphs.H, undefined, 'one undo step takes the glyph and its skeleton back');
+  await runCommand(session, 'redo');
+  assert.deepEqual(session.font.glyphs.H.skeleton, rec);
+
+  const fs = createMemoryFS();
+  await saveProject(fs, session.font);
+  const glif = (await fs.list()).find((p) => p.endsWith(glyphFileName('H')) && !p.includes('Bold'));
+  assert.ok(glif, 'H has a glif');
+  const text = new TextDecoder().decode(await fs.read(/** @type {string} */ (glif)));
+  assert.match(text, /com\.stemma\.skeleton/, 'the skeleton is in the glyph lib');
+  // An editor that does not know the key still reads the outline: the contours are ordinary GLIF.
+  assert.ok(parseXML(text).children.some((/** @type {any} */ el) => el.name === 'outline'));
+  assert.match(text, /<contour/);
+  const { font: back } = await loadProject(fs);
+  assert.deepEqual(back.glyphs.H.skeleton, rec, 'the skeleton and its hashes come back as they were saved');
+});
+
+test('setSkeleton: a given skeleton is kept as given, null forgets it, and a malformed one is refused', async () => {
+  const session = createSession({ font: createSampleFont(), glyph: 'n' });
+  const sk = { case: 'upper', width: 'stem', sides: ['straight', 'straight'], strokes: [{ points: [['stem/2', 0], ['stem/2', 'H']], width: 'stem', cap: 'horizontal' }] };
+  await runCommand(session, `draw I --skeleton '${JSON.stringify(sk)}'`);
+  assert.deepEqual(/** @type {any} */ (session.font.glyphs.I.skeleton).skeleton, sk);
+  await runCommand(session, 'edit [{"op":"setSkeleton","args":{"glyph":"I","skeleton":null}}] -- Forget');
+  assert.equal(session.font.glyphs.I.skeleton, undefined);
+  assert.ok(session.font.glyphs.I.layers['m-light'].paths.length, 'forgetting the skeleton leaves the outline');
+  await assert.rejects(runCommand(session, 'edit [{"op":"setSkeleton","args":{"glyph":"I","skeleton":{"case":"upper"}}}]'), /strokes/);
 });

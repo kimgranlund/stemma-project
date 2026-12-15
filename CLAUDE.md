@@ -13,6 +13,7 @@ An agentic type design editor, modelled on Glyphs, that runs in the browser. Eve
 | Folder | What lives there | Read first |
 |---|---|---|
 | `src/` | The app: the model, the ops, measures, treatments, the agent, the canvas, the store and export | [src/INDEX.md](src/INDEX.md) |
+| `bin/` | The `stemma` binary and its Node host: the shell and MCP doors on a .stemma folder | [bin/INDEX.md](bin/INDEX.md) |
 | `docs/` | Design docs, one per area, each with dated decisions | [docs/INDEX.md](docs/INDEX.md) |
 | `evals/` | Geometric eval cases and the agent request sets | [evals/INDEX.md](evals/INDEX.md) |
 | `gateway/` | The local model gateway: system prompt, config, replay | [gateway/INDEX.md](gateway/INDEX.md) |
@@ -24,9 +25,10 @@ An agentic type design editor, modelled on Glyphs, that runs in the browser. Eve
 ```sh
 npm start              # http://localhost:5173 (npm start -- --replay gateway/replay needs no key)
 npm test               # unit tests
-npm run validate       # vocabulary, vendored Solid, skills, entry files, lint and types; only violations newer than scripts/lint/baseline.json fail
+npm run validate       # vocabulary, vendored Solid, skills, UI tokens, entry files, lint and types; only violations newer than scripts/lint/baseline.json fail
 npm run eval           # geometric eval cases
 npm run check          # everything that needs no key
+node bin/stemma.mjs Font.stemma -e 'check all'   # the stemma binary on a .stemma folder; `stemma mcp Font.stemma` is the MCP server
 ```
 
 ## Rules

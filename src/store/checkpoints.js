@@ -34,11 +34,14 @@ const projectObjectPath = (hash) => `objects/${hash.slice(0, 2)}/${hash.slice(2)
 
 /** The checkpoint format this Stemma writes; 1 (no version field) held glyphs only. */
 const CHECKPOINT_VERSION = 2;
-const PROJECT_KEYS = ['familyName', 'defaultMaster', 'designspace', 'derivedStyles'];
+const PROJECT_KEYS = ['familyName', 'defaultMaster', 'designspace', 'derivedStyles', 'system'];
 
 /** The project fields as stored JSON text and its hash: { text, hash, record }. An absent field is null. */
 async function snapshotProject(font) {
+  /** @type {Record<string, any>} */
   const record = { masters: font.masters, ...Object.fromEntries(PROJECT_KEYS.map((k) => [k, PROJECT_FIELDS[k].get(font) ?? null])) };
+  // The system spec came later: left out when there is none, so older checkpoints keep their hash.
+  if (record.system == null) delete record.system;
   const text = JSON.stringify(record, null, 2) + '\n';
   return { text, hash: await sha256Hex(text), record };
 }
@@ -136,7 +139,11 @@ export async function planRestore(font, checkpoint, readObjects) {
     const path = projectObjectPath(checkpoint.project);
     const text = (await readObjects([path])).get(path);
     if (text == null) throw new Error(`restore: the checkpoint's project fields are missing from objects/ (${path})`);
-    if ((await snapshotProject(font)).hash !== checkpoint.project) project = JSON.parse(text);
+    if ((await snapshotProject(font)).hash !== checkpoint.project) {
+      project = JSON.parse(text);
+      // A checkpoint with no system spec had none, so restoring it clears the spec.
+      project.system ??= null;
+    }
   }
   // Masters come back with the project: every glyph is restored whole when the master set differs.
   const sameMasters = !project || project.masters.map((m) => m.id).join('\n') === ids.join('\n');
@@ -188,6 +195,9 @@ export async function proposalRecord(font, p, { now = Date.now() } = {}) {
     id: p.fileId, why: p.why, created: p.createdAt ?? new Date(now).toISOString().replace(/\.\d+Z$/, 'Z'),
     steps: p.steps, master: p.master, ...(p.allMasters !== undefined ? { allMasters: p.allMasters } : {}), defaultGlyph: p.defaultGlyph,
     glyphs, base, warnings: p.warnings,
+    // Who proposed it (the caller kind), so a reopened proposal is still that caller's: an MCP client may
+    // reject its own after a restart, and the person's stays the person's.
+    ...(typeof p.by === 'string' ? { by: p.by } : {}),
     // Version 2 (issue #60): the project leaves the proposal writes, each with a hash of the value it
     // read, so a proposal reopened after an independent change to one of them is found stale.
     ...(p.reads && Object.keys(p.reads).length ? { version: 2, fieldHash: FIELD_HASH, reads: p.reads, fields: p.fields.map((f) => f.key) } : {}),

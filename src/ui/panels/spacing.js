@@ -14,7 +14,7 @@ import { sourceTargets } from '../../core/model.js';
 export default {
   id: 'spacing',
   label: 'Spacing',
-  icon: '↔',
+  icon: 'arrows-out-line-horizontal',
   title: 'Spacing: the occurrence in the line, its neighbours, sidebearings and width',
   mount: solidPanel(Pane),
 };

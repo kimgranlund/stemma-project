@@ -74,7 +74,7 @@ test('a header reads back as written, and a script with one still replays', asyn
   // No header: null. A newer format: refused, saying what to do.
   assert.equal(readScriptHeader('glyph n\nedit createGlyph glyph=K'), null);
   assert.throws(() => readScriptHeader(`# stemma-script ${SCRIPT_FORMAT + 1}`), /Update Stemma/);
-  assert.throws(() => readScriptHeader('# stemma-script 1.0'), /the first line of a saved script is "# stemma-script 2"/);
+  assert.throws(() => readScriptHeader('# stemma-script 1.0'), /the first line of a saved script is "# stemma-script 3"/);
 });
 
 test('the header is the lines right after "# stemma-script", read once each, and no comment after it', () => {

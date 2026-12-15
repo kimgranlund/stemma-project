@@ -848,6 +848,120 @@ const decisions = {
   expect: ['docs/design/a.md undated decision', 'docs/design/b.md no decisions'],
 };
 
+// U1: every length of the chrome is a token from src/tokens.css (docs/design/ui-geometry.md), so a stray px can't
+// drift from the system again. Scanned: every .css file under src/ but the generated tokens.css and vendor/, and the
+// inline styles (a line with style and a px value) in index.html and src/. Negative lengths count. Not flagged:
+// comments, the condition of an @media rule (var() is valid only in a property value: CSS Custom Properties Level 1,
+// https://www.w3.org/TR/css-variables-1/#using-variables, checked 2026-12-15), though a one-line rule's body is, and a line whose own comment starts "raw px:" and says why. The canvas
+// draws its marks in unitless SVG stroke widths, so font space never trips it.
+const PX = /(?<![\w-])-?\d*\.?\d+px\b/;
+/** Lines of CSS outside comments, each with its line text for the "raw px:" escape. @param {string} text */
+function cssLines(text) {
+  const out = [];
+  let inComment = false;
+  for (const line of text.split('\n')) {
+    let code = '';
+    for (let i = 0; i < line.length; i++) {
+      if (inComment) { if (line.startsWith('*/', i)) { inComment = false; i++; } continue; }
+      if (line.startsWith('/*', i)) { inComment = true; i++; continue; }
+      code += line[i];
+    }
+    out.push({ code, line });
+  }
+  return out;
+}
+const rawPx = {
+  name: 'raw-px',
+  criteria: 'U1',
+  input: (root) => [
+    ...walk(join(root, 'src'), { ext: /\.(css|js|mjs)$/ }).filter((f) => !/\/(vendor)\/|\/src\/tokens\.css$/.test(f))
+      .map((f) => ({ file: relative(root, f).split('\\').join('/'), text: readFileSync(f, 'utf8') })),
+    { file: 'index.html', text: readFileSync(join(root, 'index.html'), 'utf8') },
+  ],
+  scan: (files) => files.flatMap(({ file, text }) => {
+    const css = file.endsWith('.css');
+    const lines = css ? cssLines(text) : text.split('\n').map((line) => ({ code: /\bstyle\b/.test(line) ? line : '', line }));
+    return lines.map(({ code, line }) => ({ code: code.replace(/@media[^{]*/, ''), line }))
+      .filter(({ code, line }) => PX.test(code) && !/raw px:/.test(line))
+      .map(({ code }) => ({ key: file, message: `${file}: a raw px length (${code.match(PX)?.[0]}); use a token from src/tokens.css, or add a "raw px:" comment saying why (rule U1)` }));
+  }),
+  bad: [
+    { file: 'src/a.css', text: '/* 4px in a comment */\n.a { padding: 4px; }\n@media (max-width: 720px) { .b { gap: var(--inset); } }\n.c { width: 1px; /* raw px: why */ }\n.d { gap: var(--inset); }\n' },
+    { file: 'src/b.js', text: "const t = `<div style=\"gap: 8px\">`;\nconst s = '12px is not a style';\n" },
+    { file: 'src/c.css', text: '.e { margin-top: -2px; }\n.f { --gap-2px: var(--inset); }\n' },
+    { file: 'src/d.css', text: '@media (max-width: 860px) { .g { padding: 3px 6px; } }\n' },
+    { file: 'index.html', text: '<div style="height: var(--control-h)"></div>\n' },
+  ],
+  exact: true,
+  expect: ['src/a.css', 'src/b.js', 'src/c.css', 'src/d.css'],
+};
+
+// U4: every colour of the chrome and the canvas is a token (docs/design/ui-colors.md): a role of the generated system in
+// src/colors.css, named in src/ui/uiColors.js and written into src/tokens.css. A literal colour anywhere else fails, so
+// a colour can't drift from the system or miss its contrast check: a hex, a colour function (rgb(), hsl(), hwb(), lab(),
+// lch(), oklab(), oklch(), color()), a colour the browser derives (color-mix(), light-dark()), which no contrast check
+// sees, or a CSS named colour, in any case. Scanned: every declaration of the stylesheets under src/ but the two
+// generated files and vendor/, joined across lines (CSS Color Level 4, named colours, https://www.w3.org/TR/css-color-4/#named-colors,
+// checked 2026-12-15); in index.html and src/ scripts, style attributes, fill and stroke attributes, setAttribute of
+// them, canvas fillStyle and strokeStyle, and element.style assignments. A named colour counts only in a property that
+// paints (so `white-space`, an animation's name or a font called Black never trips it); a hex inside url(#id) is an id.
+// Not flagged: comments, currentColor, transparent, the system colours forced colours use (Canvas, CanvasText,
+// Highlight…), and a declaration or line with a "raw colour:" comment saying why.
+const NAMED = 'aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown burlywood cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan darkgoldenrod darkgray darkgreen darkgrey darkkhaki darkmagenta darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen darkslateblue darkslategray darkslategrey darkturquoise darkviolet deeppink deepskyblue dimgray dimgrey dodgerblue firebrick floralwhite forestgreen fuchsia gainsboro ghostwhite gold goldenrod gray green greenyellow grey honeydew hotpink indianred indigo ivory khaki lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan lightgoldenrodyellow lightgray lightgreen lightgrey lightpink lightsalmon lightseagreen lightskyblue lightslategray lightslategrey lightsteelblue lightyellow lime limegreen linen magenta maroon mediumaquamarine mediumblue mediumorchid mediumpurple mediumseagreen mediumslateblue mediumspringgreen mediumturquoise mediumvioletred midnightblue mintcream mistyrose moccasin navajowhite navy oldlace olive olivedrab orange orangered orchid palegoldenrod palegreen paleturquoise palevioletred papayawhip peachpuff peru pink plum powderblue purple rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown seagreen seashell sienna silver skyblue slateblue slategray slategrey snow springgreen steelblue tan teal thistle tomato turquoise violet wheat white whitesmoke yellow yellowgreen';
+const NAMED_RE = new RegExp(`(?<![\\w-])(?:${NAMED.split(' ').join('|')})(?![\\w-])`, 'i');
+const COLOR_FN = /#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix|light-dark)\(/i;
+const PAINTS = /^(?:color|background(?:-color)?|border(?:-[a-z]+)*|outline(?:-color)?|box-shadow|text-shadow|text-decoration(?:-color)?|caret-color|accent-color|column-rule(?:-color)?|fill|stroke|stop-color|flood-color|lighting-color|scrollbar-color|--[\w-]+)$/i;
+/** The colour literal in a value, if any: a hex or colour function anywhere (but a url()), a name where it paints. */
+function colourIn(/** @type {string} */ value, /** @type {boolean} */ paints) {
+  const v = value.replace(/url\([^)]*\)/gi, '');
+  return v.match(COLOR_FN)?.[0] ?? (paints ? v.match(NAMED_RE)?.[0] : undefined);
+}
+/** Every declaration of a stylesheet, joined across lines, its comments dropped but a "raw colour:" one kept as a mark. */
+function cssDeclarations(/** @type {string} */ text) {
+  const code = text.replace(/\/\*[\s\S]*?\*\//g, (c) => (/raw colou?r:/.test(c) ? ' RAW_COLOUR ' : ' '));
+  return [...code.matchAll(/(?<![\w-])([a-z-]+|--[\w-]+)\s*:\s*([^;{}]*)/gi)].map((m) => ({ prop: m[1], value: m[2] }));
+}
+/** The colour values a script writes: style attributes, fill and stroke, setAttribute, canvas styles, element.style. */
+function scriptColours(/** @type {string} */ line) {
+  const found = [];
+  for (const m of line.matchAll(/\bstyle=(["'`])(.*?)\1/g)) for (const d of cssDeclarations(m[2])) found.push({ ...d, paints: PAINTS.test(d.prop) });
+  for (const m of line.matchAll(/\b(fill|stroke|stop-color|color)=(["'`])(.*?)\2/g)) found.push({ prop: m[1], value: m[3], paints: true });
+  for (const m of line.matchAll(/setAttribute\(\s*['"](fill|stroke|color)['"]\s*,\s*(['"`])(.*?)\2/g)) found.push({ prop: m[1], value: m[3], paints: true });
+  for (const m of line.matchAll(/\b(fillStyle|strokeStyle|shadowColor)\s*=\s*(['"`])(.*?)\2/g)) found.push({ prop: m[1], value: m[3], paints: true });
+  for (const m of line.matchAll(/\.style\.([a-zA-Z]+)\s*=\s*(['"`])(.*?)\2/g)) found.push({ prop: m[1].replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`), value: m[3], paints: PAINTS.test(m[1].replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)) });
+  return found;
+}
+const rawColor = {
+  name: 'raw-color',
+  criteria: 'U4',
+  input: (root) => [
+    ...walk(join(root, 'src'), { ext: /\.(css|js|mjs)$/ }).filter((f) => !/\/(vendor)\/|\/src\/(tokens|colors)\.css$/.test(f))
+      .map((f) => ({ file: relative(root, f).split('\\').join('/'), text: readFileSync(f, 'utf8') })),
+    { file: 'index.html', text: readFileSync(join(root, 'index.html'), 'utf8') },
+  ],
+  scan: (files) => files.flatMap(({ file, text }) => {
+    const found = file.endsWith('.css')
+      ? cssDeclarations(text).filter((d) => !d.value.includes('RAW_COLOUR')).map((d) => colourIn(d.value, PAINTS.test(d.prop)))
+      : text.split('\n').filter((l) => !/raw colou?r:/.test(l)).flatMap((l) => scriptColours(l).map((d) => colourIn(d.value, d.paints)));
+    return found.filter(Boolean).map((c) => ({ key: file, message: `${file}: a literal colour (${c}); use a colour token from src/tokens.css (src/ui/uiColors.js), or add a "raw colour:" comment saying why (rule U4)` }));
+  }),
+  bad: [
+    { file: 'src/a.css', text: '/* #fff in a comment */\n.a { color: #fff; }\n.b { white-space: nowrap; background: var(--panel); animation-name: red; font-family: Inter, Black; }\n.c { color: white; /* raw colour: why */ }\n.h { mask: url(#abc); }\n' },
+    { file: 'src/b.css', text: '.d { box-shadow:\n  0 0 0 1px rgba(0, 0, 0, 0.4); }\n' },
+    { file: 'src/c.css', text: '@media (forced-colors: active) { .e { color: CanvasText; border-color: currentColor; } }\n.f { --gray-text: var(--muted); }\n' },
+    { file: 'src/d.js', text: "const t = `<div style=\"color: oklch(0.5 0.1 200)\">`;\nconst s = 'red is a word';\n" },
+    { file: 'src/e.css', text: '.g { background: color-mix(in srgb, var(--accent) 35%, transparent); }\n' },
+    { file: 'src/f.css', text: '.k { border-color: Tomato; }\n' },
+    { file: 'src/g.js', text: "ctx.fillStyle = '#fff';\n" },
+    { file: 'src/h.js', text: "el.setAttribute('fill', 'navy');\n" },
+    { file: 'src/i.js', text: 'const m = `<circle stroke="#e5484d"/>`;\n' },
+    { file: 'src/j.js', text: "el.style.backgroundColor = 'silver';\nel.style.whiteSpace = 'nowrap';\nctx.fillStyle = '#000'; // raw colour: a picture for the model, not the chrome\n" },
+    { file: 'index.html', text: '<div style="color: var(--ink)"></div>\n' },
+  ],
+  exact: true,
+  expect: ['src/a.css', 'src/b.css', 'src/d.js', 'src/e.css', 'src/f.css', 'src/g.js', 'src/h.js', 'src/i.js', 'src/j.js'],
+};
+
 // X10: every op is exercised by at least one geometric eval case. The cases run with each op's
 // function wrapped, so an op counts however a case reaches it (edit, propose then commit, tune,
 // derive, anatomy --tag, a restore). An op counts only if a call that ran it, or the commit that
@@ -935,4 +1049,4 @@ const opEvals = {
 
 export const CHECKS = [layers, modules, opNames, argNames, opEffects, opPairs, cliParity, uniqueExports, duplicates,
   unusedExports, deps, silentCatch, noIndexAddress, noDirectGeometry, signalWrites, listenerSignal, glossary,
-  fontWriters, policyReaders, surfaceNeeds, eventSwitch, modelTypedefs, promptBudget, citations, decisions, opEvals];
+  fontWriters, policyReaders, surfaceNeeds, eventSwitch, modelTypedefs, promptBudget, citations, decisions, rawPx, rawColor, opEvals];

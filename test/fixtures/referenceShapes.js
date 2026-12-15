@@ -52,3 +52,39 @@ export async function renderPNG(contours, { width, height, k, ox, oy, reversed =
   }
   return encodePalettePNG(width, height, idx, Array.from({ length: 256 }, (_, i) => [i, i, i]));
 }
+
+/**
+ * Fill contours (font units) into a 0/1 ink mask, as their union whatever their direction: a pixel
+ * is ink when its centre lies inside any contour. Units map as in renderPNG.
+ * @param {number[][][]} contours @param {{ width: number, height: number, k: number, ox: number, oy: number }} o
+ */
+export function inkMask(contours, { width, height, k, ox, oy }) {
+  const polys = contours.map((c) => c.map(([x, y]) => ({ x: x * k + ox, y: oy - y * k })));
+  const mask = new Uint8Array(width * height);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    if (polys.some((poly) => pointInPolygon({ x: x + 0.5, y: y + 0.5 }, poly))) mask[y * width + x] = 1;
+  }
+  return mask;
+}
+
+/** A contour turned counterclockwise in font units, so overlapping contours add up under nonzero filling. */
+export function counterclockwise(/** @type {number[][]} */ c) {
+  let a = 0;
+  for (let i = 0; i < c.length; i++) { const p = c[i], q = c[(i + 1) % c.length]; a += p[0] * q[1] - q[0] * p[1]; }
+  return a < 0 ? [...c].reverse() : c;
+}
+
+/** A band of a circle between two radii, from angle a0 to a1 (radians), as one contour: the bowls of C, G and S. */
+export function arcBand(/** @type {number} */ cx, /** @type {number} */ cy, /** @type {number} */ outer, /** @type {number} */ inner, /** @type {number} */ a0, /** @type {number} */ a1, n = 90) {
+  const at = (/** @type {number} */ r, /** @type {number} */ i) => { const a = a0 + ((a1 - a0) * i) / n; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; };
+  return [...Array.from({ length: n + 1 }, (_, i) => at(outer, i)), ...Array.from({ length: n + 1 }, (_, i) => at(inner, n - i))];
+}
+
+/**
+ * A straight stroke from (x0, y0) to (x1, y1), `width` wide measured square to it, with horizontal
+ * ends: the diagonal of an N, V, W or Z as a skeleton with horizontal caps draws it.
+ */
+export function slab(/** @type {number} */ x0, /** @type {number} */ y0, /** @type {number} */ x1, /** @type {number} */ y1, /** @type {number} */ width) {
+  const h = (width / 2) * Math.hypot(x1 - x0, y1 - y0) / Math.abs(y1 - y0);
+  return counterclockwise([[x0 - h, y0], [x0 + h, y0], [x1 + h, y1], [x1 - h, y1]]);
+}

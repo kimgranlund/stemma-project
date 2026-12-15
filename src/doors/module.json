@@ -1,0 +1,20 @@
+{
+  "id": "doors",
+  "layer": "app",
+  "mayImport": [
+    "core",
+    "reference",
+    "surfaces"
+  ],
+  "runsIn": [
+    "page",
+    "node"
+  ],
+  "dom": false,
+  "public": [
+    "mcp.js",
+    "pictureTool.js",
+    "webmcp.js"
+  ],
+  "note": "The outside doors to the one session: protocol adapters that take a session and the model tool table and decide nothing. pictureTool.js is the one tool only an MCP host gets (a PNG of a glyph), hence the imports: the model for a master, reference for the drawing, surfaces for its render:png need. The Node-only parts (the stemma binary, its folder adapter and the stdio transport) are in bin/."
+}

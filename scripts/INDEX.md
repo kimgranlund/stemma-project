@@ -9,17 +9,20 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `alternates-smoke.cjs` | Alternates smoke test (the Alternates pane and the Proof's calt simulation). |
 | `bench-ink-outline.mjs` | Times the ink-outline pass: the union of every layer's paths, on 200 glyphs in 2 masters drawn as overlapping strokes (stems, bowls, arches, bars). |
 | `browser-smoke.cjs` | Browser smoke test and frame-budget check. |
+| `build-colors.mjs` | Brings the colour system into the repo and checks it (docs/design/ui-colors.md). |
 | `build-feature-fonts.mjs` | Writes the feature-compiler fixture (test/support/features.js) to a folder for scripts/make-features-fixture.py: Stemma's OTF and TTF of each font, its UFO sources under … |
 | `build-indexes.mjs` | Builds the file lists in the folders' INDEX.md entry files, and checks every entry file's routes. |
 | `build-issue-forms.mjs` | Writes the GitHub issue forms, .github/ISSUE_TEMPLATE/<kind>.yml, from the ticket kinds in src/diag/ticketKinds.json (their one home), so a ticket filed by hand on GitHub has the … |
 | `build-preview.mjs` | Build one static preview of the app from a source tree: the page, its modules and the recorded model run, with no gateway and never a key. |
 | `build-registries.mjs` | Builds the generated registry modules (rule R1, R2): each list of things that code looks up is read from where its items are declared, so no hand-typed second list can fall out of … |
 | `build-skills.mjs` | Builds the built-in skills registry: reads src/skills/builtin/*.md, checks each strictly (tags are vocabulary concept ids, tools and ops exist, names don't clash with commands or … |
+| `build-tokens.mjs` | Writes src/tokens.css from three tables: the UI's lengths in src/ui/uiGeometry.js (docs/design/ui-geometry.md), its colour tokens, the roles named in src/ui/uiColors.js … |
 | `chat-composer-smoke.cjs` | The chat composer's buttons, in the browser (docs/design/screen-layout.md, "The composer"). |
 | `chat-images-smoke.cjs` | Images in the chat, in the browser (docs/design/chat-images.md). |
 | `chat-run.mjs` | Run chat requests headlessly through the real gateway and the real chat loop, against the sample font, and print what happened: the model's progress notes, every tool call with … |
 | `check-fonts.py` | Check exported fonts with the tools browsers and font builders use: - OTS (opentype-sanitizer), the sanitiser Chrome and Firefox run on every web font; - fontTools: every table … |
 | `check-marks.mjs` | Shapes a base and combining marks with HarfBuzz (harfbuzzjs, test/support/harfbuzz.js) and prints where each mark lands relative to the base, to check the mark and mkmk features … |
+| `controls-smoke.cjs` | The chrome's controls in the browser (docs/design/ui-components.md). |
 | `drawing-smoke.cjs` | Drawing tools smoke test (docs/design/bezier-editor-spec.md, Decisions of 12 December 2026). |
 | `export-fonts.mjs` | Build OTF, TTF or variable TTF files from a designspace on disk, for checking by hand: node scripts/export-fonts.mjs path/to/Font.designspace --format otf\|ttf\|variable --out … |
 | `export-prototype-fixtures.py` | Regenerates test/fixtures/prototype: JSON snapshots of the knowledge in kimgranlund/stemma-prototype that this repo tests against. |
@@ -54,6 +57,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `timing-smokes.mjs` | The browser timing smokes, run against a dev server this script starts and stops: the 4 ms frame budget (browser-smoke.cjs: a 20-node drag and a pan on a 500-node glyph) and the … |
 | `validate-vocab.mjs` | Validates the vocabulary files. |
 | `vendor-solid.mjs` | Vendor Solid 2.0 into src/vendor/solid/ from the npm registry, so the page, workers and Node tests load it as plain ES modules with no build step. |
+| `webmcp-smoke.cjs` | WebMCP smoke test (issue #363, docs/design/agent-tool-api.md "Doors"): the page offers its model tools on the browser's real WebMCP model context, and a browser agent's calls run … |
 
 ### `lint/`
 

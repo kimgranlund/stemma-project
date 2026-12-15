@@ -1,6 +1,7 @@
 // The browser timing smokes, run against a dev server this script starts and stops: the 4 ms
 // frame budget (browser-smoke.cjs: a 20-node drag and a pan on a 500-node glyph) and the open
-// and export limits (perf-smoke.cjs: open under 5 s, each export under 10 s). CI runs it on
+// and export limits (perf-smoke.cjs: open under 5 s, each export under 10 s), and the WebMCP
+// door on the browser's real model context (webmcp-smoke.cjs, issue #363). CI runs it on
 // every pull request as its own job (docs/design/code-rubric.md, decision of 13 December 2026).
 //
 //   npm run smoke:timing                 needs Playwright's Chromium: npx playwright install chromium
@@ -16,7 +17,10 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const port = process.env.SMOKE_PORT ?? '5174';
 const url = `http://127.0.0.1:${port}/`;
-const SMOKES = [['scripts/browser-smoke.cjs', url], ['scripts/perf-smoke.cjs', url]];
+// controls-smoke.cjs is not a timing smoke, but it needs the same server and browser, and the controls' keyboard and
+// states have no other guard in CI (docs/design/ui-components.md). The WebMCP smoke rides along too: it needs the same
+// server and the same Chromium, launched with the WebMCP switch.
+const SMOKES = [['scripts/browser-smoke.cjs', url], ['scripts/perf-smoke.cjs', url], ['scripts/controls-smoke.cjs', url], ['scripts/webmcp-smoke.cjs', url]];
 
 const env = { ...process.env };
 delete env.ANTHROPIC_API_KEY;

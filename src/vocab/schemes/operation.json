@@ -1676,6 +1676,41 @@
       ]
     },
     {
+      "id": "operation:set-skeleton", "code": "setSkeleton",
+      "prefLabel": "set skeleton",
+      "definition": "Keep the skeleton draw built a glyph from, so a system spec change can redraw it; null forgets it. No outline moves.",
+      "namespace": "glyph",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true
+      },
+      "masters": "all",
+      "altLabel": [
+        "store skeleton",
+        "drawn from skeleton"
+      ]
+    },
+    {
+      "id": "operation:set-system", "code": "setSystem",
+      "prefLabel": "set system spec",
+      "definition": "Set the system spec that draw builds letters from: stem, thin, round stem, diagonal, overshoot, width factor and sidebearings per case and master, plus curve fullness and terminal. null clears a value, so draw measures it again. No outline moves.",
+      "namespace": "font",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true
+      },
+      "masters": "all",
+      "altLabel": [
+        "system spec",
+        "design system values",
+        "seed values"
+      ]
+    },
+    {
       "id": "operation:set-line-metrics", "code": "setLineMetrics",
       "prefLabel": "set line metrics",
       "definition": "Set the typo, hhea and win line metrics and the Use Typo Metrics flag in every master's font info; null goes back to the export's default. No outline moves.",

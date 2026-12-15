@@ -13,6 +13,7 @@ import { clone, makeLayer, defaultMasterOf } from '../core/model.js';
 import { axesOf, designspaceProblems, designToUser, freeId, designAxesOf } from '../core/designspace.js';
 import { mastersAt, blendLayers, weightedSources } from '../core/interpolate.js';
 import { kerningMembership, isGroupKey } from '../core/kerning.js';
+import { applyFields } from '../core/projectFields.js';
 /** @import { Registry } from '../core/registry.js' */
 
 const METRICS = ['ascender', 'capHeight', 'xHeight', 'baseline', 'descender'];
@@ -276,6 +277,9 @@ export function register(registry) {
       }
       font.glyphs = glyphs;
       font.masters = [...font.masters, master];
+      // The new master draws from its donor's system spec until it is given its own.
+      const sys = /** @type {any} */ (font.settings?.font?.system);
+      if (sys?.masters?.[donor.id]) Object.assign(font, applyFields(font, { system: { ...sys, masters: { ...sys.masters, [id]: structuredClone(sys.masters[donor.id]) } } }));
       font.designspace = withAxes(font);
       mustBeValid(font, ctx);
       const list = (/** @type {string[]} */ xs) => `${xs.slice(0, 20).join(', ')}${xs.length > 20 ? `, and ${xs.length - 20} more` : ''}`;
@@ -315,6 +319,13 @@ export function register(registry) {
         const { [m.id]: _gone, ...layers } = g.layers;
         const next = { ...g, layers };
         if (g.smartLayers?.[m.id]) { const { [m.id]: _s, ...sl } = g.smartLayers; next.smartLayers = sl; }
+        // A stored skeleton's values and outline hash for the master go with it, so a master added later
+        // under the same id does not inherit them (src/core/skeleton.js).
+        if (g.skeleton && (g.skeleton.values?.[m.id] || g.skeleton.drawn?.[m.id])) {
+          const { [m.id]: _v, ...values } = g.skeleton.values ?? {};
+          const { [m.id]: _d, ...drawn } = g.skeleton.drawn ?? {};
+          next.skeleton = { ...g.skeleton, ...(g.skeleton.values ? { values } : {}), drawn };
+        }
         if (g.intermediates && goneIntermediates.size) {
           const kept = Object.fromEntries(Object.entries(g.intermediates).filter(([id]) => !goneIntermediates.has(id)));
           if (Object.keys(kept).length) next.intermediates = kept; else delete next.intermediates;
@@ -325,6 +336,13 @@ export function register(registry) {
       // Its intermediate layers live in its UFO, so they go with it.
       if (goneIntermediates.size) font.designspace = { ...font.designspace, intermediates: (font.designspace?.intermediates ?? []).filter((/** @type {any} */ im) => im.master !== m.id) };
       font.masters = font.masters.filter((x) => x.id !== m.id);
+      const sys = /** @type {any} */ (font.settings?.font?.system);
+      if (sys?.masters?.[m.id]) {
+        const { [m.id]: _sys, ...kept } = sys.masters;
+        const next = { ...sys, masters: kept };
+        if (!Object.keys(kept).length) delete next.masters;
+        Object.assign(font, applyFields(font, { system: Object.keys(next).length ? next : undefined }));
+      }
       mustBeValid(font, ctx);
       return { deleted: [], master: { id: m.id, name: m.name } };
     },

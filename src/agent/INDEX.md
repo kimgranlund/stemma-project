@@ -38,6 +38,8 @@ The session and everything that talks to the model: the session tools, the CLI a
 | `sessionState.js` | The session's state: one plain object that the tools, the canvas side and the API read and write, and the find highlight kept by result-set handle. |
 | `sessionView.js` | What the session shows and points at: the glyphs in view and the occurrence being edited, what "this" and "these" mean, the selection's summary, the Proof text's runs and its … |
 | `stream.js` | The Messages API event stream, read without an SDK: an incremental parser for server-sent events and a Turn that rebuilds each content block from its events, so the assistant … |
+| `systemFit.js` | system fit (docs/design/lettering-seeds.md, "Score and fit"): propose system spec values that draw the letters closest to a lettering piece, judged on letters the fit did not see. |
+| `systemTools.js` | The session's system tool: the system spec draw builds letters from, made live (docs/design/glyph-creation.md, "The system command"). |
 | `textTools.js` | The session's read-only tools about text: kerning (pairs, groups and why a pair has the value it has) and sample (saved proof samples, their text and the fonts built for them). |
 | `ticketTools.js` | The session's ticket tool (docs/design/problems-and-diagnostics.md, "Tickets the agent drafts"): the agent drafts a ticket of one of the kinds in src/diag/ticketKinds.json (bug, … |
 | `toolOutput.js` | Shared text and number formatting for the session's tools: examples the teaching errors quote, and how numbers and step lists print. |

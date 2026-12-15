@@ -1,6 +1,5 @@
 {
   "name": "mcp",
-  "description": "The binary as an MCP server, on a folder of files.",
-  "note": "Intended: the MCP server is not built yet.",
-  "capabilities": { "storage": "files", "render": "none", "images": "png", "workers": false, "export": true, "gateway": false }
+  "description": "The binary as an MCP server over stdio on a .stemma folder (stemma mcp, src/doors/mcp.js); its picture tool returns a glyph as a PNG image.",
+  "capabilities": { "storage": "files", "render": "png", "images": "png", "workers": false, "export": true, "gateway": false }
 }

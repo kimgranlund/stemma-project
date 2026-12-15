@@ -1,4 +1,4 @@
-// font namespace: setFamilyName, setDerivedStyle, setLineMetrics, setFeaturesFromNames, restoreProject.
+// font namespace: setFamilyName, setDerivedStyle, setSystem, setLineMetrics, setFeaturesFromNames, restoreProject.
 //
 // Font operations (scope 'font') on typed project fields (src/core/projectFields.js, issue #60):
 // no outline moves, so they are reviewed, undone, saved and checkpointed like any edit even when
@@ -7,6 +7,8 @@
 import { makeLayer } from '../core/model.js';
 import { applyFields } from '../core/projectFields.js';
 import { mustBeValid } from './master.js';
+import { partProblem, namesProblem, BUILTIN_PARTS, expandParts, skeletonPartsOf } from '../core/parts.js';
+import { recipeProblem, compileRecipe } from '../core/letterRecipes.js';
 import { FEATURES_FROM_NAMES_KEY, NAME_FEATURES, NAME_FEATURE_TAG, featuresFromNamesOf } from '../core/nameFeatures.js';
 /** @import { Registry } from '../core/registry.js' */
 /** @import { Master } from '../core/types.js' */
@@ -48,6 +50,16 @@ const masterRecord = {
 const glyphsVFName = (/** @type {string} */ family, /** @type {string} */ vfName) => `${family}${vfName !== 'Regular' ? `-${vfName}` : ''}VF`.replace(/ /g, '');
 const xmlText = (/** @type {string} */ s) => s.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 const xmlAttr = (/** @type {string} */ s) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+
+/** The system spec's values: what draw reads instead of measuring (src/draw/measure.js). */
+const SYSTEM_KEYS = /** @type {[string, string][]} */ ([
+  ['stem', 'straight stem width'], ['thin', 'thin stroke: bars and the top and bottom of rounds'], ['roundStem', 'the side of a round letter'],
+  ['diag', 'diagonal stroke, measured square to the stroke'], ['os', 'overshoot of rounds past the baseline and height'],
+  ['factor', 'width factor: 1 is regular, 0.8 condensed'], ['sbStraight', 'sidebearing of a straight side'],
+  ['sbRound', 'sidebearing of a round side'], ['sbDiagonal', 'sidebearing of a diagonal side'],
+  ['spur', 'how far a bar runs past the stem it crosses, the spur of a lettering bar; 0 by default'],
+  ['counter', 'the width of a straight letter\'s counter, the white between two stems; 1.8 stems by default'],
+]);
 
 /** setLineMetrics' arguments: the UFO font info key each writes and what it is. */
 const LINE_METRICS = /** @type {Record<string, [string, string]>} */ ({
@@ -149,6 +161,127 @@ export function register(registry) {
   });
 
   registry.define({
+    name: 'setSystem',
+    namespace: 'font',
+    scope: 'font',
+    // CLI and API only until a keyed run adds it to the model's tool list (rule X10).
+    agent: false,
+    summary: 'Set the system spec that draw builds letters from: stem, thin, round stem, diagonal, overshoot, spur, counter, width factor and sidebearings per case and master, plus curve fullness, terminal, named parts, named values (heights and widths letters share) and letter recipes. null clears a value, so draw measures it again. No outline moves.',
+    args: {
+      type: 'object',
+      properties: {
+        case: { enum: ['upper', 'lower', 'both'], description: 'Which letters the values are for; both by default' },
+        master: { type: 'string', description: 'One master by name or id; every master by default' },
+        values: {
+          type: 'object',
+          properties: Object.fromEntries(SYSTEM_KEYS.map(([k, d]) => [k, { type: ['number', 'null'], description: d }])),
+          additionalProperties: false,
+        },
+        curve: { type: ['number', 'null'], description: 'How full round strokes are: the handle length as a share of the radius, 0.45 to 0.75 (0.552 is a circle)' },
+        terminal: { enum: ['round', 'butt', 'square', null], description: 'The cap draw puts on every stroke end, or null for each skeleton\'s own caps' },
+        names: {
+          type: 'object',
+          description: 'Named heights and widths for the case, which skeletons and parts use by name: a number in font units or an expression in the spec\'s names ("H*0.52", "2*stem + counter*0.8"); null drops one',
+          additionalProperties: { type: ['number', 'string', 'null'] },
+        },
+        parts: {
+          type: 'object',
+          description: 'Named parts skeletons refer to ({ part: "bar", y: "H*0.52", from: "stem/2", to: "W" }), by name: a definition adds or replaces one, null goes back to the built-in one or drops it',
+          additionalProperties: {
+            type: ['object', 'null'],
+            properties: {
+              concept: { type: 'string', description: 'The anatomy term it draws, such as anatomy:bar' },
+              params: { type: 'object', additionalProperties: { type: ['number', 'string'] }, description: 'Optional arguments and their defaults, in the skeleton\'s names' },
+              required: { type: 'array', items: { type: 'string' }, description: 'Arguments with no default' },
+              strokes: { type: 'array', items: { type: 'object' }, minItems: 1, description: 'Skeleton strokes in the skeleton\'s names and the arguments' },
+            },
+            required: ['strokes'],
+            additionalProperties: false,
+          },
+        },
+        letters: {
+          type: 'object',
+          description: 'Letter recipes by glyph name: the parts a letter is built from at named positions (s1, s2, left, right, desc), and its relation to another letter (like, with, add, turn, mirror); null drops one (src/core/letterRecipes.js)',
+          additionalProperties: { type: ['object', 'null'] },
+        },
+      },
+      additionalProperties: false,
+    },
+    effects: { idempotent: true },
+    masters: 'all',
+    example: { case: 'upper', values: { stem: 120, thin: 120, roundStem: 120, diag: 120 }, terminal: 'butt' },
+    run(font, { case: kase = 'both', master, values = {}, curve, terminal, parts, names, letters }, ctx) {
+      const masters = master === undefined ? font.masters : font.masters.filter((m) => m.id === master || String(m.name).toLowerCase() === String(master).toLowerCase());
+      if (!masters.length) return ctx.fail(`setSystem: no master ${master}. Masters: ${font.masters.map((m) => m.name).join(', ')}`);
+      for (const [k, v] of Object.entries(values)) if (v !== null && !(Number.isFinite(v) && v >= 0)) return ctx.fail(`setSystem: ${k} is a length in font units, 0 or more, or null to clear it; got ${v}`);
+      if (values.factor != null && !(values.factor > 0)) return ctx.fail(`setSystem: factor is a width factor more than 0 (1 is regular, 0.8 condensed), or null to clear it; got ${values.factor}`);
+      if (curve != null && !(curve >= 0.45 && curve <= 0.75)) return ctx.fail(`setSystem: curve is the handle length as a share of the radius, from 0.45 to 0.75 (0.552 is a circle); got ${curve}`);
+      /** @type {any} */
+      const now = structuredClone(font.settings?.font?.system ?? {});
+      now.masters ??= {};
+      const cases = kase === 'both' ? ['upper', 'lower'] : [kase];
+      if (names) {
+        if (master !== undefined) return ctx.fail('setSystem: named values are for every master, as expressions in each master\'s values; leave out master, and write a value that differs by master as an expression, such as "stem*1.4"');
+        now.names ??= {};
+        for (const c of cases) {
+          const cur = { ...(now.names[c] ?? {}) };
+          for (const [n, v] of Object.entries(names)) { if (v === null) delete cur[n]; else cur[n] = v; }
+          const problem = namesProblem(cur, now.names[c] ?? {});
+          if (problem) return ctx.fail(`setSystem: ${c}case ${problem}`);
+          if (Object.keys(cur).length) now.names[c] = cur; else delete now.names[c];
+        }
+        if (!Object.keys(now.names).length) delete now.names;
+      }
+      const named = [...new Set(Object.values(now.names ?? {}).flatMap((x) => Object.keys(/** @type {object} */ (x))))];
+      // A recipe may use the named values as they stand after this change; its case is checked when it compiles below.
+      for (const [name, def] of Object.entries(letters ?? {})) {
+        const problem = def === null ? null : recipeProblem(name, def, named);
+        if (problem) return ctx.fail(`setSystem: ${problem}`);
+      }
+      // Every part in force after the change is checked against every named value after it, so a name
+      // that an existing part's argument already uses is refused whichever is set first.
+      const ownAfter = { ...(now.parts ?? {}) };
+      for (const [name, def] of Object.entries(parts ?? {})) { if (def === null) delete ownAfter[name]; else ownAfter[name] = def; }
+      for (const [name, def] of Object.entries({ ...BUILTIN_PARTS, ...ownAfter })) {
+        // A part this change does not set was checked when it was stored: only the names are new to it.
+        const problem = partProblem(name, def, named, { kept: !Object.hasOwn(parts ?? {}, name) });
+        if (problem) return ctx.fail(`setSystem: ${problem}${Object.hasOwn(ownAfter, name) ? '' : ' (a built-in part)'}`);
+      }
+      for (const m of masters) for (const c of cases) {
+        const cur = { ...(now.masters[m.id]?.[c] ?? {}) };
+        for (const [k, v] of Object.entries(values)) { if (v === null) delete cur[k]; else cur[k] = v; }
+        now.masters[m.id] = { ...(now.masters[m.id] ?? {}), [c]: cur };
+        if (!Object.keys(cur).length) delete now.masters[m.id][c];
+        if (!Object.keys(now.masters[m.id]).length) delete now.masters[m.id];
+      }
+      if (curve !== undefined) { if (curve === null) delete now.curve; else now.curve = curve; }
+      if (terminal !== undefined) { if (terminal === null) delete now.terminal; else now.terminal = terminal; }
+      if (parts) {
+        now.parts ??= {};
+        for (const [name, def] of Object.entries(parts)) { if (def === null) delete now.parts[name]; else now.parts[name] = def; }
+        if (!Object.keys(now.parts).length) delete now.parts;
+      }
+      if (letters) {
+        now.letters ??= {};
+        for (const [name, def] of Object.entries(letters)) { if (def === null) delete now.letters[name]; else now.letters[name] = def; }
+        if (!Object.keys(now.letters).length) delete now.letters;
+      }
+      // Every recipe is compiled against the letters, parts and named values as they now stand, so a cycle,
+      // a missing like, an unknown part or argument, a recipe dropped while others are like it, or a named
+      // value a recipe uses dropped or missing from its case, is refused here and not at a redraw across many letters.
+      if ((letters || parts || names) && now.letters) {
+        const inForce = skeletonPartsOf({ settings: { font: { system: now } } });
+        for (const name of Object.keys(now.letters)) {
+          try { expandParts(compileRecipe(name, now.letters, now.names ?? {}).strokes, inForce); } catch (err) { return ctx.fail(`setSystem: letter ${name}: ${/** @type {Error} */ (err).message}`); }
+        }
+      }
+      if (!Object.keys(now.masters).length) delete now.masters;
+      Object.assign(font, applyFields(font, { system: Object.keys(now).length ? now : undefined }));
+      return { system: font.settings?.font?.system ?? null };
+    },
+  });
+
+  registry.define({
     name: 'setLineMetrics',
     namespace: 'font',
     scope: 'font',
@@ -225,7 +358,7 @@ export function register(registry) {
     name: 'restoreProject',
     namespace: 'font',
     scope: 'font',
-    summary: 'Put the masters (metrics, zones, locations, kerning), family name, default master, axes, instances and derived italics back as a checkpoint holds them. The restore command makes this step before restoreGlyphs.',
+    summary: 'Put the masters (metrics, zones, locations, kerning), family name, default master, axes, instances, derived italics and system spec back as a checkpoint holds them. The restore command makes this step before restoreGlyphs.',
     args: {
       type: 'object',
       properties: {
@@ -234,6 +367,7 @@ export function register(registry) {
         defaultMaster: { type: ['string', 'null'] },
         designspace: { type: ['object', 'null'], properties: { axes: { type: 'array' }, instances: { type: 'array' } }, description: 'The axes and instances, as a checkpoint holds them; null when the font had none' },
         derivedStyles: { type: ['object', 'null'], additionalProperties: recipe, description: 'Derived italic recipes by upright id; null for none' },
+        system: { type: ['object', 'null'], description: 'The system spec draw builds from (setSystem); null for none' },
       },
       required: ['masters'],
       additionalProperties: false,
@@ -261,7 +395,7 @@ export function register(registry) {
       font.masters = args.masters;
       // null in a saved checkpoint means the field was absent then.
       const fields = /** @type {Record<string, any>} */ ({});
-      for (const k of ['familyName', 'defaultMaster', 'designspace', 'derivedStyles']) if (k in args) fields[k] = args[k] ?? undefined;
+      for (const k of ['familyName', 'defaultMaster', 'designspace', 'derivedStyles', 'system']) if (k in args) fields[k] = args[k] ?? undefined;
       Object.assign(font, applyFields(font, fields));
       for (const k of Object.keys(fields)) if (fields[k] === undefined) delete /** @type {Record<string, any>} */ (font)[k];
       mustBeValid(font, ctx);

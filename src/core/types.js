@@ -112,6 +112,7 @@
  * @property {Record<string, Layer>} [intermediates] intermediate (Glyphs brace) layers, by intermediate id (font.designspace.intermediates)
  * @property {Record<string, { glyph: string, mode: string }>} [alternates] by feature tag (calt)
  * @property {{ left?: SpacingRule, right?: SpacingRule }} [metricsKeys] spacing links (src/core/spacing.js)
+ * @property {{ skeleton: Record<string, any>, values?: Record<string, Record<string, number>>, drawn: Record<string, string> }} [skeleton] the skeleton draw built it from, the values it used and its outline hash, per master id (src/core/skeleton.js)
  */
 
 /**

@@ -30,6 +30,7 @@ import { canonicalJSON, textHash } from './digest.js';
  * @property {string} [inverse]
  * @property {(string | { name: string, args?: Record<string, string> })[]} [aliases]
  * @property {Record<string, string>} [formerArgs] old argument names of this op that still work for one release: old -> new
+ * @property {boolean} [agent] false keeps the op out of the model's tool list until a keyed run (rule X10) adds it; the CLI, the API and the canvas still run it
  */
 
 /**

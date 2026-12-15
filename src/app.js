@@ -5,6 +5,9 @@
 import { createSampleFont } from './data/sampleFont.js';
 import { createSession } from './agent/session.js';
 import { runCommand } from './agent/cli.js';
+import { registerWebMcp } from './doors/webmcp.js';
+import { createModelTools } from './tools/modelTools.js';
+import { registry } from './kernel/index.js';
 import { mountChat } from './agent/chatPanel.js';
 import { createImageDraft, createImageShelf } from './agent/images.js';
 import { mountChatImages } from './ui/chatImages.js';
@@ -620,13 +623,25 @@ function sendToChat(text) {
 }
 page.stemma = { ui, requestRender, cmdk, questions, session, tools: session.tools, run: (line) => runCommand(session, line), chat, view: halves.main.view, halves, pool, frames, files, layout, decisions, diagnostics, problems };
 
+// WebMCP: offer the model tools to an agent in the browser, where the browser has the API (secure contexts only):
+// window.toolManager (Chrome's WebMCPv2), else document.modelContext (Chrome's WebMCP, the one
+// chrome://flags/#enable-webmcp-testing turns on; sources in src/doors/webmcp.js). Its calls run
+// as the web caller, so its edits are proposals on the canvas and its exports are refused (src/doors/webmcp.js).
+const webMcpManager = /** @type {any} */ (window).toolManager ?? /** @type {any} */ (document).modelContext ?? null;
+if (webMcpManager && isSecureContext) {
+  registerWebMcp({ manager: webMcpManager, session, tools: createModelTools(registry) })
+    .then((names) => { page.stemma.webmcp = names; })
+    .catch((err) => console.warn(`WebMCP: the tools were not offered: ${err.message}`));
+}
+
 /** What a problem report needs from the page: the chat as seen, the script, the session log, where and what this is. */
 function reportInputs(chatMode) {
   const s = session.state;
   const ua = navigator.userAgent;
   const browser = (ua.match(/(Edg|Chrome|Firefox|Version)\/(\d+)/) ?? []).slice(1, 3).join(' ').replace(/^Version/, 'Safari').replace(/^Edg/, 'Edge');
   const os = /Mac OS X/.test(ua) ? 'macOS' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : 'other';
-  const dark = document.documentElement.dataset.theme ? document.documentElement.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+  // The app follows the OS scheme only (docs/design/ui-colors.md).
+  const dark = matchMedia('(prefers-color-scheme: dark)').matches;
   return {
     turns: diagnostics.chat.turns,
     chatImages: () => chatImages.shelf.all(),

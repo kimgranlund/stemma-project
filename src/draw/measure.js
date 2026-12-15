@@ -87,6 +87,13 @@ export function measureFont(font, masterId) {
   const out = { from: {}, assumed: [] };
   const lower = measureCase(font, masterId, 'lower', out);
   const upper = measureCase(font, masterId, 'upper', out);
+  // The system spec (setSystem) wins over what the font shows: it is what the designer set.
+  const spec = font.settings?.font?.system?.masters?.[masterId] ?? {};
+  /** @type {any} */
+  const sides = { lower, upper }, from = /** @type {any} */ (out.from);
+  for (const kase of ['lower', 'upper']) {
+    for (const [k, v] of Object.entries(spec[kase] ?? {})) { sides[kase][k] = v; from[`${kase} ${k}`] = 'system spec'; }
+  }
   const fill = (k, fallback, why) => {
     for (const [name, c, other] of [['lower', lower, upper], ['upper', upper, lower]]) {
       if (c[k] !== undefined) continue;
@@ -109,5 +116,6 @@ export function measureFont(font, masterId) {
     const mine = borrowed.filter((a) => a.startsWith(kase));
     if (mine.length >= 5) out.assumed = [...out.assumed.filter((a) => !mine.includes(a)), `${kase === 'upper' ? 'capitals' : 'lowercase'}: measured on the ${kase === 'upper' ? 'lowercase' : 'capitals'} (the font has no ${kase === 'upper' ? 'H, O or V' : 'n, o or v'})`];
   }
-  return { lower, upper, xh: m.xHeight, cap: m.capHeight, asc: m.ascender, desc: m.descender, upm, from: out.from, assumed: [...new Set(out.assumed)] };
+  const sys = font.settings?.font?.system ?? {};
+  return { lower, upper, curve: sys.curve, terminal: sys.terminal, xh: m.xHeight, cap: m.capHeight, asc: m.ascender, desc: m.descender, upm, from: out.from, assumed: [...new Set(out.assumed)] };
 }

@@ -2,7 +2,7 @@
 
 A left-rail panel is one file in this folder and one line in `index.js`. Nothing else changes: the rail button, the pane section, the saved layout and mounting come from the list.
 
-1. Copy `layers.js` to `<id>.js`. Keep a pure model function (`layersModel`) that tests can call without a DOM, and a default export with `id`, `label`, `icon`, `title` and `mount(el, ctx)`.
+1. Copy `layers.js` to `<id>.js`. Keep a pure model function (`layersModel`) that tests can call without a DOM, and a default export with `id`, `label`, `icon`, `title` and `mount(el, ctx)`. `icon` is a Phosphor icon's name: copy its SVG into `src/vendor/phosphor/` and add its `.icon-<name>` rule to the Icons section of `src/app.css` (`src/vendor/phosphor/README.md`).
 2. Write the pane as a Solid component and set `mount: solidPanel(Component)` (`solid.js`); it returns the disposer from `render`. Build markup with `tpl` from `solid.js`, never by importing Solid's `html` module yourself: it needs `document` as it loads, and `solid.js` loads it only in the page, so the panel file still loads in Node tests. Read state only through `ctx.ui` accessors and `createMemo` (or `ctx.ui.effect(compute, apply)`, returning its disposer). Self-close void elements (`<input ... />`); the template parser halts otherwise.
 3. Change the font only through `ctx.session.tools` or `ctx.session.canvas`, so every change is an op with undo and a CLI spelling.
 4. Add the panel to `PANELS` in `index.js`. The rail shows panels after Glyphs, in list order.

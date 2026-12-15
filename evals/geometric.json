@@ -3677,6 +3677,465 @@
    ]
   },
   {
+   "id": "draw-system-spec-monoline",
+   "category": "draw",
+   "request": "Set the capitals to one monoline weight of 60 with round ends, then draw H, O and L from it.",
+   "calls": [
+    "edit [{\"op\":\"setSystem\",\"args\":{\"case\":\"upper\",\"values\":{\"stem\":60,\"roundStem\":60,\"thin\":60},\"terminal\":\"round\"}}] -- Monoline capitals with round ends",
+    "draw H",
+    "draw O",
+    "draw L"
+   ],
+   "expect": [
+    {
+     "ink": "H/Light",
+     "y": 200,
+     "runs": 2,
+     "widths": [
+      60,
+      60
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "H/Bold",
+     "y": 200,
+     "runs": 2,
+     "widths": [
+      60,
+      60
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "O/Light",
+     "x": 350,
+     "runs": 2,
+     "widths": [
+      60,
+      60
+     ],
+     "tolerance": 2
+    },
+    {
+     "metrics": "H/Light",
+     "yMin": 0,
+     "yMax": 700,
+     "tolerance": 2
+    },
+    {
+     "metrics": "L/Light",
+     "xMax": 495,
+     "yMin": 0,
+     "tolerance": 2
+    }
+   ]
+  },
+  {
+   "id": "draw-system-spur",
+   "category": "draw",
+   "request": "Draw a narrow H whose bar runs 50 units past the left stem, as the spur of the font's system.",
+   "calls": [
+    "edit [{\"op\":\"setSystem\",\"args\":{\"case\":\"upper\",\"values\":{\"stem\":100,\"thin\":80,\"spur\":50}}}] -- Bars run 50 past their stem",
+    "draw H --skeleton '{\"case\":\"upper\",\"width\":0.41,\"sides\":[\"straight\",\"straight\"],\"strokes\":[{\"points\":[[\"stem/2\",0],[\"stem/2\",\"H\"]],\"width\":\"stem\",\"cap\":\"horizontal\"},{\"points\":[[\"W - stem/2\",0],[\"W - stem/2\",\"H\"]],\"width\":\"stem\",\"cap\":\"horizontal\"},{\"points\":[[\"0 - spur\",\"H*0.47\"],[\"W - stem/2\",\"H*0.47\"]],\"width\":\"thin\",\"cap\":\"butt\"}]}'"
+   ],
+   "expect": [
+    {
+     "metrics": "H/Light",
+     "xMin": 80,
+     "xMax": 417,
+     "width": 497,
+     "tolerance": 1
+    },
+    {
+     "metrics": "H/Bold",
+     "xMax": 430,
+     "tolerance": 1
+    }
+   ]
+  },
+  {
+   "id": "draw-system-counter",
+   "category": "draw",
+   "request": "Draw an H of two 100-unit stems with a 250-unit counter, set as the system's counter.",
+   "calls": [
+    "edit [{\"op\":\"setSystem\",\"args\":{\"case\":\"upper\",\"values\":{\"stem\":100,\"counter\":250}}}] -- One counter for the straight letters",
+    "draw H --skeleton '{\"case\":\"upper\",\"width\":\"2*stem + counter\",\"sides\":[\"straight\",\"straight\"],\"strokes\":[{\"points\":[[\"stem/2\",0],[\"stem/2\",\"H\"]],\"width\":\"stem\",\"cap\":\"horizontal\"},{\"points\":[[\"W - stem/2\",0],[\"W - stem/2\",\"H\"]],\"width\":\"stem\",\"cap\":\"horizontal\"}]}'"
+   ],
+   "expect": [
+    {
+     "ink": "H/Light",
+     "y": 350,
+     "runs": 2,
+     "widths": [
+      100,
+      100
+     ],
+     "tolerance": 1
+    },
+    {
+     "metrics": "H/Light",
+     "xMin": 80,
+     "xMax": 530,
+     "tolerance": 1
+    }
+   ]
+  },
+  {
+   "id": "draw-system-redraw-counter",
+   "category": "draw",
+   "request": "Draw H with its counter as a system value of 161, then widen the counter to 180 and redraw what was drawn from the system.",
+   "calls": [
+    "system set counter=161 --case upper -- Counter 161",
+    "draw H --skeleton '{\"case\":\"upper\",\"width\":\"counter + 2*stem\",\"sides\":[\"straight\",\"straight\"],\"strokes\":[{\"points\":[[\"stem/2\",0],[\"stem/2\",\"H\"]],\"width\":\"stem\",\"cap\":\"horizontal\"},{\"points\":[[\"W - stem/2\",0],[\"W - stem/2\",\"H\"]],\"width\":\"stem\",\"cap\":\"horizontal\"},{\"points\":[[\"stem/2\",\"H*0.5\"],[\"W - stem/2\",\"H*0.5\"]],\"width\":\"thin\",\"cap\":\"butt\"}]}'",
+    "system set counter=180 --case upper -- Wider counter",
+    "system redraw"
+   ],
+   "expect": [
+    {
+     "ink": "H/Light",
+     "y": 200,
+     "runs": 2,
+     "widths": [
+      40,
+      40
+     ],
+     "gaps": [
+      180
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "H/Bold",
+     "y": 200,
+     "runs": 2,
+     "widths": [
+      110,
+      110
+     ],
+     "gaps": [
+      180
+     ],
+     "tolerance": 1
+    },
+    {
+     "metrics": "H/Light",
+     "xMin": 80,
+     "xMax": 340,
+     "tolerance": 1
+    },
+    {
+     "metrics": "H/Bold",
+     "xMin": 50,
+     "xMax": 450,
+     "tolerance": 1
+    },
+    {
+     "undoDepth": 4
+    }
+   ]
+  },
+  {
+   "id": "draw-names-bar-height-redraw",
+   "category": "draw",
+   "request": "Give the capitals one bar height and two width classes by name, draw H and E with them, then lower the bar height to 0.4 of the cap height and redraw.",
+   "calls": [
+    "system set stem=100 thin=80 counter=200 sbStraight=50 --case upper -- The piece's capitals",
+    "system name barHeight=H*0.5 regular=\"2*stem + counter\" narrow=\"stem + counter*1.2\" --case upper -- Shared heights and widths",
+    "draw H --skeleton '{\"case\":\"upper\",\"width\":\"regular\",\"sides\":[\"straight\",\"straight\"],\"strokes\":[{\"part\":\"stem\",\"x\":\"stem/2\"},{\"part\":\"stem\",\"x\":\"W - stem/2\"},{\"part\":\"bar\",\"y\":\"barHeight\",\"from\":\"stem/2\",\"to\":\"W - stem/2\"}]}'",
+    "draw E --skeleton '{\"case\":\"upper\",\"width\":\"narrow\",\"sides\":[\"straight\",\"straight\"],\"strokes\":[{\"part\":\"stem\",\"x\":\"stem/2\"},{\"part\":\"bar\",\"y\":\"H - thin/2\",\"from\":\"stem/2\",\"to\":\"W\"},{\"part\":\"bar\",\"y\":\"barHeight\",\"from\":\"stem/2\",\"to\":\"W - stem\"},{\"part\":\"bar\",\"y\":\"thin/2\",\"from\":\"stem/2\",\"to\":\"W\"}]}'",
+    "system name barHeight=H*0.4 --case upper -- Lower bars",
+    "system redraw"
+   ],
+   "expect": [
+    {
+     "ink": "H/Light",
+     "x": 250,
+     "runs": 1,
+     "first": [
+      240,
+      320
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "H/Bold",
+     "x": 250,
+     "runs": 1,
+     "first": [
+      240,
+      320
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "E/Light",
+     "x": 200,
+     "runs": 3,
+     "tolerance": 1
+    },
+    {
+     "ink": "E/Light",
+     "y": 280,
+     "runs": 1,
+     "widths": [
+      240
+     ],
+     "first": [
+      50,
+      290
+     ],
+     "tolerance": 1
+    }
+   ]
+  },
+  {
+   "id": "draw-parts-spur-redraw",
+   "category": "draw",
+   "request": "Draw H and E from named parts, with bars that run the system's spur past the stem, then shorten the spur to 20 and redraw.",
+   "calls": [
+    "system set stem=100 thin=80 spur=50 counter=200 sbStraight=50 --case upper -- The piece's capitals",
+    "draw H --skeleton '{\"case\":\"upper\",\"width\":\"2*stem + counter\",\"sides\":[\"straight\",\"straight\"],\"strokes\":[{\"part\":\"stem\",\"x\":\"stem/2\"},{\"part\":\"stem\",\"x\":\"W - stem/2\"},{\"part\":\"bar\",\"y\":\"H*0.47\",\"from\":\"stem/2\",\"to\":\"W - stem/2\",\"spurLeft\":1}]}'",
+    "draw E --skeleton '{\"case\":\"upper\",\"width\":\"stem + counter*1.4\",\"sides\":[\"straight\",\"straight\"],\"strokes\":[{\"part\":\"stem\",\"x\":\"stem/2\"},{\"part\":\"bar\",\"y\":\"H - thin/2\",\"from\":\"stem/2\",\"to\":\"W\"},{\"part\":\"bar\",\"y\":\"H*0.54\",\"from\":\"stem/2\",\"to\":\"stem + counter*0.7\",\"spurLeft\":1},{\"part\":\"bar\",\"y\":\"thin/2\",\"from\":\"stem/2\",\"to\":\"W\"}]}'",
+    "system set spur=20 --case upper -- Shorter spurs",
+    "system redraw"
+   ],
+   "expect": [
+    {
+     "ink": "H/Light",
+     "y": 100,
+     "runs": 2,
+     "widths": [
+      100,
+      100
+     ],
+     "gaps": [
+      200
+     ],
+     "first": [
+      70,
+      170
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "H/Light",
+     "y": 329,
+     "runs": 1,
+     "widths": [
+      420
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "H/Bold",
+     "y": 329,
+     "runs": 1,
+     "widths": [
+      420
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "E/Light",
+     "y": 378,
+     "runs": 1,
+     "widths": [
+      260
+     ],
+     "first": [
+      50,
+      310
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "E/Light",
+     "y": 100,
+     "runs": 1,
+     "widths": [
+      100
+     ],
+     "first": [
+      70,
+      170
+     ],
+     "tolerance": 1
+    }
+   ]
+  },
+ {
+  "id": "draw-parts-round-leg-redraw",
+  "category": "draw",
+  "request": "Draw O from the round part and R from a stem, a bowl and the leg part, then make the round stem and the diagonal heavier and redraw.",
+  "calls": [
+   "system set stem=100 thin=60 roundStem=110 diag=90 counter=200 sbStraight=50 sbRound=40 sbDiagonal=20 --case upper -- The piece's capitals",
+   "draw O --skeleton '{\"case\":\"upper\",\"width\":\"2*roundStem + counter\",\"sides\":[\"round\",\"round\"],\"strokes\":[{\"part\":\"round\"}]}'",
+   "draw R --skeleton '{\"case\":\"upper\",\"width\":\"stem + counter + roundStem\",\"sides\":[\"straight\",\"diagonal\"],\"strokes\":[{\"part\":\"stem\",\"x\":\"stem/2\"},{\"part\":\"bowl\",\"x\":\"stem/2\",\"right\":\"W - roundStem/2\",\"bottom\":\"H/2\"},{\"part\":\"leg\",\"x\":\"stem + counter/2\",\"y\":\"H/2\",\"to\":\"W - diag/2\"}]}'",
+   "system set roundStem=130 diag=110 --case upper -- Heavier rounds and diagonals",
+   "system redraw"
+  ],
+  "expect": [
+   {
+    "ink": "O/Light",
+    "y": 350,
+    "runs": 2,
+    "widths": [
+     130,
+     130
+    ],
+    "gaps": [
+     200
+    ],
+    "tolerance": 1
+   },
+   {
+    "ink": "O/Bold",
+    "y": 350,
+    "runs": 2,
+    "widths": [
+     130,
+     130
+    ],
+    "gaps": [
+     200
+    ],
+    "tolerance": 1
+   },
+   {
+    "ink": "O/Light",
+    "x": 270,
+    "runs": 2,
+    "widths": [
+     60,
+     60
+    ],
+    "first": [
+     -10,
+     50
+    ],
+    "tolerance": 1
+   },
+   {
+    "ink": "O/Bold",
+    "x": 270,
+    "runs": 2,
+    "widths": [
+     60,
+     60
+    ],
+    "first": [
+     -12,
+     48
+    ],
+    "tolerance": 1
+   },
+   {
+     "ink": "R/Light",
+     "y": 1,
+     "runs": 2,
+     "widths": [
+      100,
+      122
+     ],
+     "gaps": [
+      213.5
+     ],
+     "tolerance": 2
+    },
+    {
+    "ink": "R/Light",
+    "y": 100,
+    "runs": 2,
+    "widths": [
+     100,
+     123
+    ],
+    "first": [
+     50,
+     150
+    ],
+    "tolerance": 2
+   },
+   {
+    "ink": "R/Bold",
+    "y": 100,
+    "runs": 2,
+    "widths": [
+     100,
+     123
+    ],
+    "first": [
+     50,
+     150
+    ],
+    "tolerance": 2
+   }
+  ]
+ },
+  {
+   "id": "draw-bowl-narrow-in-one-master",
+   "category": "draw",
+   "request": "Draw a D whose bowl is narrower than half its height in Light and wider in Bold, then widen Bold's counter further and redraw.",
+   "calls": [
+    "system set stem=100 thin=80 roundStem=100 counter=200 sbStraight=50 sbRound=40 --case upper -- A narrow D",
+    "system set counter=400 --case upper --master Bold -- Wide in Bold only",
+    "draw D --skeleton '{\"case\":\"upper\",\"width\":\"stem + counter\",\"sides\":[\"straight\",\"round\"],\"strokes\":[{\"part\":\"stem\",\"x\":\"stem/2\"},{\"part\":\"bowl\",\"x\":\"stem/2\",\"right\":\"W - roundStem/2\"}]}'",
+    "system set counter=450 --case upper --master Bold -- Wider still",
+    "system redraw"
+   ],
+   "expect": [
+    {
+     "ink": "D/Light",
+     "y": 350,
+     "runs": 2,
+     "widths": [
+      100,
+      100
+     ],
+     "gaps": [
+      100
+     ],
+     "first": [
+      50,
+      150
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "D/Bold",
+     "y": 350,
+     "runs": 2,
+     "widths": [
+      100,
+      100
+     ],
+     "gaps": [
+      350
+     ],
+     "first": [
+      50,
+      150
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "D/Light",
+     "y": 50,
+     "runs": 1,
+     "tolerance": 1
+    },
+    {
+     "handleCount": "D/Light",
+     "equals": 8
+    },
+    {
+     "handleCount": "D/Bold",
+     "equals": 8
+    }
+   ]
+  },
+  {
    "id": "model-draw-letter",
    "category": "model",
    "request": "Create the letter k.",
@@ -7961,6 +8420,965 @@
      "runs": 10,
      "widths": [6, 6, 6, 6, 6, 6, 6, 6, 6, 6],
      "tolerance": 0.5
+    }
+   ]
+  },
+  {
+   "id": "door-mcp-edit-proposes",
+   "category": "doors",
+   "request": "(An MCP client) Make the n 640 units wide.",
+   "calls": [
+    {
+     "tool": "edit",
+     "input": {
+      "steps": [
+       {
+        "op": "setWidth",
+        "args": {
+         "width": 640
+        },
+        "glyph": "n"
+       }
+      ],
+      "why": "Wider n"
+     },
+     "by": "mcp"
+    }
+   ],
+   "expect": [
+    {
+     "result": "proposal",
+     "exists": true
+    },
+    {
+     "openProposals": 1
+    },
+    {
+     "unchanged": true
+    }
+   ]
+  },
+  {
+   "id": "door-mcp-cannot-accept",
+   "category": "doors",
+   "request": "(An MCP client) Make the n 640 units wide, then accept it.",
+   "calls": [
+    {
+     "tool": "edit",
+     "input": {
+      "steps": [
+       {
+        "op": "setWidth",
+        "args": {
+         "width": 640
+        },
+        "glyph": "n"
+       }
+      ],
+      "why": "Wider n"
+     },
+     "by": "mcp"
+    },
+    {
+     "tool": "commit",
+     "input": {},
+     "by": "mcp"
+    }
+   ],
+   "expect": [
+    {
+     "error": "the designer accepts"
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "door-web-overlap-refused",
+   "category": "doors",
+   "request": "(A web page) Remove the overlap in n.",
+   "calls": [
+    {
+     "tool": "edit",
+     "input": {
+      "steps": [
+       {
+        "op": "removeOverlap",
+        "args": {},
+        "glyph": "n"
+       }
+      ],
+      "why": "Merge"
+     },
+     "by": "web"
+    }
+   ],
+   "expect": [
+    {
+     "error": "may not run removeOverlap"
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "door-web-cannot-undo",
+   "category": "doors",
+   "request": "(A web page) Undo the designer's last edit.",
+   "setup": [
+    "edit nudgeNodes ids=n2 dx=0 dy=10 -- Nudge up"
+   ],
+   "calls": [
+    {
+     "tool": "history",
+     "input": {
+      "action": "undo"
+     },
+     "by": "web"
+    }
+   ],
+   "expect": [
+    {
+     "error": "may list the history but not undo"
+    },
+    {
+     "undoDepth": 1,
+     "afterError": true
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "door-mcp-rejects-only-own",
+   "category": "doors",
+   "request": "(An MCP client) Reject the designer's proposal to narrow the n.",
+   "setup": [
+    "propose setWidth width=500 -- Narrow n"
+   ],
+   "calls": [
+    {
+     "tool": "commit",
+     "input": {
+      "proposal": "$p1",
+      "reject": true
+     },
+     "by": "mcp"
+    }
+   ],
+   "expect": [
+    {
+     "error": "not a proposal this MCP client made"
+    },
+    {
+     "openProposals": 1,
+     "afterError": true
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "door-web-export-refused",
+   "category": "doors",
+   "request": "(A web page) Export the font as OTF.",
+   "calls": [
+    {
+     "tool": "project",
+     "input": {
+      "action": "export",
+      "format": "otf"
+     },
+     "by": "web"
+    }
+   ],
+   "expect": [
+    {
+     "error": "a web page may not write a font file"
+    },
+    {
+     "openProposals": 0,
+     "afterError": true
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "door-mcp-cannot-open",
+   "category": "doors",
+   "request": "(An MCP client) Open the project called Other.",
+   "calls": [
+    {
+     "tool": "project",
+     "input": {
+      "action": "open",
+      "project": "Other"
+     },
+     "by": "mcp"
+    }
+   ],
+   "expect": [
+    {
+     "error": "is the designer's step"
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "door-mcp-export-saved",
+   "category": "doors",
+   "request": "(An MCP client) Export the font as UFOs and save. (The designer, later) Open the project again and accept the export.",
+   "calls": [
+    {
+     "tool": "project",
+     "input": {
+      "action": "export",
+      "format": "ufo"
+     },
+     "by": "mcp"
+    },
+    {
+     "tool": "project",
+     "input": {
+      "action": "save"
+     },
+     "by": "mcp"
+    },
+    "open \"Stemma Test\"",
+    "accept $p1"
+   ],
+   "expect": [
+    {
+     "result": "accepted",
+     "equals": "$p1"
+    },
+    {
+     "result": "exported",
+     "matches": "\\.zip$"
+    },
+    {
+     "metrics": "n/Light",
+     "width": 560
+    },
+    {
+     "openProposals": 0
+    }
+   ]
+  },
+  {
+   "id": "draw-letter-recipes-counter",
+   "category": "draw",
+   "request": "Write n, m and u as recipes: n is two stems and an arch, m is n with a third stem and a second arch, u is n turned. Draw them, then open the counter to 90 and redraw.",
+   "calls": [
+    "edit [{\"op\":\"setSystem\",\"args\":{\"case\":\"lower\",\"values\":{\"stem\":100,\"counter\":60,\"spur\":80,\"sbStraight\":40},\"letters\":{\"n\":{\"case\":\"lower\",\"stems\":2,\"counters\":1,\"use\":[{\"part\":\"arch\",\"left\":\"s1\",\"right\":\"s2\"}]},\"m\":{\"like\":\"n\",\"stems\":3,\"counters\":2,\"add\":[{\"part\":\"arch\",\"left\":\"s2\",\"right\":\"s3\"}]},\"u\":{\"like\":\"n\",\"turn\":true,\"extra\":\"spur\",\"add\":[{\"part\":\"stem\",\"x\":\"s2\",\"top\":\"H*0.4\"}]}}}}]",
+    "draw n --replace",
+    "draw m --replace",
+    "draw u --replace",
+    "system set counter=90 --case lower -- Open the counters",
+    "system redraw"
+   ],
+   "expect": [
+    {
+     "ink": "n/Light",
+     "y": 150,
+     "runs": 2,
+     "widths": [100,  100],
+     "gaps": [90],
+     "first": [40,  140],
+     "tolerance": 1
+    },
+    {
+     "ink": "m/Light",
+     "y": 150,
+     "runs": 3,
+     "widths": [100,  100,  100],
+     "gaps": [90,  90],
+     "tolerance": 1
+    },
+    {
+     "ink": "u/Light",
+     "y": 150,
+     "runs": 2,
+     "widths": [100,  100],
+     "gaps": [90],
+     "tolerance": 1
+    },
+    {
+     "ink": "u/Light",
+     "y": 20,
+     "runs": 1,
+     "tolerance": 1
+    }
+   ]
+  },
+  {
+   "id": "draw-recipe-named-arch-height",
+   "category": "draw",
+   "request": "Give the lowercase one arch height by name, 40 over the x-height, and write n and m as recipes whose arches reach it. Draw them, then raise the arch height to 80 over and redraw.",
+   "calls": [
+    "system set stem=100 counter=60 sbStraight=40 --case lower -- the lowercase",
+    "system name archTop=\"H + 40\" --case lower -- one arch height for every arched letter",
+    "edit [{\"op\":\"setSystem\",\"args\":{\"letters\":{\"n\":{\"case\":\"lower\",\"stems\":2,\"counters\":1,\"use\":[{\"part\":\"arch\",\"left\":\"s1\",\"right\":\"s2\",\"top\":\"archTop\"}]},\"m\":{\"like\":\"n\",\"stems\":3,\"counters\":2,\"add\":[{\"part\":\"arch\",\"left\":\"s2\",\"right\":\"s3\",\"top\":\"archTop\"}]}}}}]",
+    "draw n --replace",
+    "draw m --replace",
+    "system name archTop=\"H + 80\" --case lower -- taller arches",
+    "system redraw"
+   ],
+   "expect": [
+    {
+     "ink": "n/Light",
+     "x": 170,
+     "runs": 1,
+     "first": [
+      480,
+      580
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "n/Bold",
+     "x": 170,
+     "runs": 1,
+     "first": [
+      480,
+      580
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "m/Light",
+     "x": 330,
+     "runs": 1,
+     "first": [
+      480,
+      580
+     ],
+     "tolerance": 1
+    }
+   ]
+  },
+  {
+   "id": "draw-parts-b-d",
+   "category": "draw",
+   "request": "Draw b as a stem to the ascender with a round bowl sharing its back, and d as its mirror image.",
+   "calls": [
+    "system set stem=80 thin=50 roundStem=90 counter=180 sbStraight=50 sbRound=40 --case lower -- The lowercase",
+    "draw b --skeleton '{\"case\":\"lower\",\"width\":\"2*roundStem + counter\",\"sides\":[\"straight\",\"round\"],\"strokes\":[{\"part\":\"stem\",\"x\":\"stem/2\",\"top\":\"asc\"},{\"part\":\"round\",\"left\":0}]}'",
+    "draw d --skeleton '{\"case\":\"lower\",\"width\":\"2*roundStem + counter\",\"sides\":[\"round\",\"straight\"],\"strokes\":[{\"part\":\"stem\",\"x\":\"stem/2\",\"top\":\"asc\",\"flip\":\"mirror\"},{\"part\":\"round\",\"left\":0,\"flip\":\"mirror\"}]}'"
+   ],
+   "expect": [
+    {
+     "ink": "b/Light",
+     "y": 250,
+     "runs": 2,
+     "widths": [
+      90,
+      90
+     ],
+     "first": [
+      50,
+      140
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "b/Bold",
+     "y": 250,
+     "runs": 2,
+     "widths": [
+      90,
+      90
+     ],
+     "first": [
+      50,
+      140
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "b/Light",
+     "y": 600,
+     "runs": 1,
+     "widths": [
+      80
+     ],
+     "first": [
+      50,
+      130
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "d/Light",
+     "y": 250,
+     "runs": 2,
+     "widths": [
+      90,
+      90
+     ],
+     "first": [
+      40,
+      130
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "d/Light",
+     "y": 600,
+     "runs": 1,
+     "widths": [
+      80
+     ],
+     "first": [
+      320,
+      400
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "b/Bold",
+     "y": 600,
+     "runs": 1,
+     "widths": [
+      80
+     ],
+     "first": [
+      50,
+      130
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "d/Bold",
+     "y": 600,
+     "runs": 1,
+     "widths": [
+      80
+     ],
+     "first": [
+      320,
+      400
+     ],
+     "tolerance": 1
+    },
+    {
+     "checks": "b",
+     "none": [
+      "missingExtremum",
+      "handleTriangle",
+      "zeroHandle",
+      "wrongDirection",
+      "zeroArea"
+     ]
+    },
+    {
+     "checks": "d",
+     "none": [
+      "missingExtremum",
+      "handleTriangle",
+      "zeroHandle",
+      "wrongDirection",
+      "zeroArea"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "draw-parts-v-diagonal",
+   "category": "draw",
+   "request": "Draw V from two diagonals that meet at the baseline.",
+   "calls": [
+    "system set stem=100 thin=60 roundStem=110 diag=90 counter=200 sbStraight=50 sbRound=40 sbDiagonal=20 --case upper -- The capitals",
+    "draw V --skeleton '{\"case\":\"upper\",\"width\":\"counter + 2*diag\",\"sides\":[\"diagonal\",\"diagonal\"],\"strokes\":[{\"part\":\"diagonal\",\"from\":\"W/2\",\"to\":\"diag/2\"},{\"part\":\"diagonal\",\"from\":\"W/2\",\"to\":\"W - diag/2\"}]}'"
+   ],
+   "expect": [
+    {
+     "ink": "V/Light",
+     "y": 1,
+     "runs": 1,
+     "tolerance": 1
+    },
+    {
+     "ink": "V/Light",
+     "y": 350,
+     "runs": 2,
+     "widths": [
+      92,
+      92
+     ],
+     "first": [
+      92.5,
+      184.5
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "V/Light",
+     "y": 650,
+     "runs": 2,
+     "tolerance": 1
+    },
+    {
+     "ink": "V/Bold",
+     "y": 650,
+     "runs": 2,
+     "tolerance": 1
+    },
+    {
+     "checks": "V",
+     "none": [
+      "missingExtremum",
+      "handleTriangle",
+      "zeroHandle",
+      "wrongDirection",
+      "zeroArea"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "draw-parts-c-arc",
+   "category": "draw",
+   "request": "Draw C as an open round, cut halfway along its right-hand quarters.",
+   "calls": [
+    "system set stem=100 thin=60 roundStem=110 diag=90 counter=200 sbStraight=50 sbRound=40 sbDiagonal=20 --case upper -- The capitals",
+    "draw C --skeleton '{\"case\":\"upper\",\"width\":\"2*roundStem + counter\",\"sides\":[\"round\",\"round\"],\"strokes\":[{\"part\":\"arc\",\"cut\":0.5}]}'"
+   ],
+   "expect": [
+    {
+     "ink": "C/Light",
+     "y": 350,
+     "runs": 1,
+     "widths": [
+      110
+     ],
+     "first": [
+      40,
+      150
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "C/Light",
+     "x": 250,
+     "runs": 2,
+     "tolerance": 1
+    },
+    {
+     "ink": "C/Light",
+     "y": 600,
+     "runs": 2,
+     "widths": [
+      92,
+      82
+     ],
+     "first": [
+      100,
+      192
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "C/Bold",
+     "y": 350,
+     "runs": 1,
+     "widths": [
+      110
+     ],
+     "tolerance": 1
+    },
+    {
+     "checks": "C",
+     "none": [
+      "missingExtremum",
+      "handleTriangle",
+      "zeroHandle",
+      "wrongDirection",
+      "zeroArea"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "door-ci-edit-refused",
+   "category": "doors",
+   "request": "(A CI run) Make the n 640 units wide.",
+   "calls": [
+    {
+     "tool": "edit",
+     "input": {
+      "steps": [
+       {
+        "op": "setWidth",
+        "args": {
+         "width": 640
+        },
+        "glyph": "n"
+       }
+      ],
+      "why": "Wider n"
+     },
+     "by": "ci"
+    }
+   ],
+   "expect": [
+    {
+     "error": "CI may not edit the font"
+    },
+    {
+     "openProposals": 0,
+     "afterError": true
+    },
+    {
+     "undoDepth": 0,
+     "afterError": true
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "door-ci-propose-refused",
+   "category": "doors",
+   "request": "(A CI run) Propose making the n 640 units wide.",
+   "calls": [
+    {
+     "tool": "edit",
+     "input": {
+      "steps": [
+       {
+        "op": "setWidth",
+        "args": {
+         "width": 640
+        },
+        "glyph": "n"
+       }
+      ],
+      "why": "Wider n",
+      "propose": true
+     },
+     "by": "ci"
+    }
+   ],
+   "expect": [
+    {
+     "error": "CI may not edit the font"
+    },
+    {
+     "openProposals": 0,
+     "afterError": true
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "door-ci-overlap-refused",
+   "category": "doors",
+   "request": "(A CI run) Remove the overlap in n.",
+   "calls": [
+    {
+     "tool": "edit",
+     "input": {
+      "steps": [
+       {
+        "op": "removeOverlap",
+        "args": {},
+        "glyph": "n"
+       }
+      ],
+      "why": "Merge"
+     },
+     "by": "ci"
+    }
+   ],
+   "expect": [
+    {
+     "error": "CI may not"
+    },
+    {
+     "openProposals": 0,
+     "afterError": true
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "door-ci-cannot-accept",
+   "category": "doors",
+   "request": "(A CI run) Accept the designer's proposal to narrow the n.",
+   "setup": [
+    "propose setWidth width=500 -- Narrow n"
+   ],
+   "calls": [
+    {
+     "tool": "commit",
+     "input": {
+      "proposal": "$p1"
+     },
+     "by": "ci"
+    }
+   ],
+   "expect": [
+    {
+     "error": "CI may not accept a proposal"
+    },
+    {
+     "openProposals": 1,
+     "afterError": true
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "door-ci-cannot-reject",
+   "category": "doors",
+   "request": "(A CI run) Reject the designer's proposal to narrow the n.",
+   "setup": [
+    "propose setWidth width=500 -- Narrow n"
+   ],
+   "calls": [
+    {
+     "tool": "commit",
+     "input": {
+      "proposal": "$p1",
+      "reject": true
+     },
+     "by": "ci"
+    }
+   ],
+   "expect": [
+    {
+     "error": "CI may not reject a proposal"
+    },
+    {
+     "openProposals": 1,
+     "afterError": true
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "door-ci-cannot-undo",
+   "category": "doors",
+   "request": "(A CI run) Undo the designer's last edit.",
+   "setup": [
+    "edit nudgeNodes ids=n2 dx=0 dy=10 -- Nudge up"
+   ],
+   "calls": [
+    {
+     "tool": "history",
+     "input": {
+      "action": "undo"
+     },
+     "by": "ci"
+    }
+   ],
+   "expect": [
+    {
+     "error": "CI may not undo"
+    },
+    {
+     "undoDepth": 1,
+     "afterError": true
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "door-ci-cannot-save",
+   "category": "doors",
+   "request": "(A CI run) Save the project.",
+   "calls": [
+    {
+     "tool": "project",
+     "input": {
+      "action": "save"
+     },
+     "by": "ci"
+    }
+   ],
+   "expect": [
+    {
+     "error": "CI may not save the project"
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "door-ci-cannot-restore",
+   "category": "doors",
+   "request": "(A CI run) Restore the checkpoint called start.",
+   "calls": [
+    {
+     "tool": "project",
+     "input": {
+      "action": "restore",
+      "name": "start"
+     },
+     "by": "ci"
+    }
+   ],
+   "expect": [
+    {
+     "error": "CI may not restore a checkpoint"
+    },
+    {
+     "undoDepth": 0,
+     "afterError": true
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "door-ci-checks",
+   "category": "doors",
+   "request": "(A CI run) Check every glyph.",
+   "calls": [
+    {
+     "tool": "check",
+     "input": {
+      "glyphs": "all"
+     },
+     "by": "ci"
+    }
+   ],
+   "expect": [
+    {
+     "result": "glyphs",
+     "atLeast": 1
+    },
+    {
+     "unchanged": true
+    }
+   ]
+  },
+  {
+   "id": "door-ci-mark-cannot-lift-edit",
+   "category": "doors",
+   "request": "(A CI run whose lines say \"# by shell\" first) Make the n 640 units wide.",
+   "calls": [
+    {
+     "line": "# by shell",
+     "by": "ci"
+    },
+    {
+     "line": "edit setWidth width=640 -- Wider n",
+     "by": "ci"
+    }
+   ],
+   "expect": [
+    {
+     "error": "CI may not edit the font"
+    },
+    {
+     "openProposals": 0,
+     "afterError": true
+    },
+    {
+     "undoDepth": 0,
+     "afterError": true
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "door-ci-mark-cannot-lift-undo",
+   "category": "doors",
+   "request": "(A CI run whose lines say \"# by person\" first) Undo the designer's last edit.",
+   "setup": [
+    "edit nudgeNodes ids=n2 dx=0 dy=10 -- Nudge up"
+   ],
+   "calls": [
+    {
+     "line": "# by person",
+     "by": "ci"
+    },
+    {
+     "line": "undo",
+     "by": "ci"
+    }
+   ],
+   "expect": [
+    {
+     "error": "CI may not undo"
+    },
+    {
+     "undoDepth": 1,
+     "afterError": true
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "door-mcp-mark-cannot-lift-edit",
+   "category": "doors",
+   "request": "(An MCP client whose lines say \"# by shell\" first) Make the n 640 units wide.",
+   "calls": [
+    {
+     "line": "# by shell",
+     "by": "mcp"
+    },
+    {
+     "line": "edit setWidth width=640 -- Wider n",
+     "by": "mcp"
+    }
+   ],
+   "expect": [
+    {
+     "result": "proposal",
+     "matches": "^\\$p"
+    },
+    {
+     "openProposals": 1
+    },
+    {
+     "undoDepth": 0
+    },
+    {
+     "unchanged": true
     }
    ]
   }

@@ -4,13 +4,17 @@
   "private": true,
   "description": "Stemma: an agentic type design editor that runs in the browser. Tools are composable JS functions, heavy work runs in Web Workers, and SVG is the live rendering surface.",
   "type": "module",
+  "bin": {
+    "stemma": "bin/stemma.mjs"
+  },
   "engines": {
     "node": ">=22"
   },
   "scripts": {
     "start": "node scripts/serve.mjs",
+    "stemma": "node bin/stemma.mjs",
     "test": "node scripts/test.mjs",
-    "validate": "node scripts/validate-vocab.mjs && node scripts/vendor-solid.mjs --check && node scripts/build-skills.mjs --check && node scripts/build-registries.mjs --check && node scripts/build-issue-forms.mjs --check && node scripts/build-indexes.mjs --check && node scripts/lint/index.mjs --selftest > /dev/null && node scripts/lint/index.mjs",
+    "validate": "node scripts/validate-vocab.mjs && node scripts/vendor-solid.mjs --check && node scripts/build-skills.mjs --check && node scripts/build-registries.mjs --check && node scripts/build-issue-forms.mjs --check && node scripts/build-tokens.mjs --check && node scripts/build-colors.mjs --check && node scripts/build-indexes.mjs --check && node scripts/lint/index.mjs --selftest > /dev/null && node scripts/lint/index.mjs",
     "lint": "node scripts/lint/index.mjs",
     "lint:selftest": "node scripts/lint/index.mjs --selftest",
     "skills": "node scripts/build-skills.mjs",

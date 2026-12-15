@@ -3,7 +3,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canvasKey } from '../src/canvas/keymap.js';
+import { canvasKey, yieldsToControl, onKeyboardControl } from '../src/canvas/keymap.js';
 import { nextPoint, fitCurveSegments, fitCurveTension, invertSelection } from '../src/canvas/selectionActions.js';
 import { pointsInPolygon } from '../src/canvas/hittest.js';
 import { zoomBox } from '../src/canvas/navTool.js';
@@ -181,4 +181,22 @@ test("The tool keys are Glyphs': V Select, Shift-V Lasso, P Pen, L Measure, H Ha
 test("The agent's view tool can pick every tool in the palette", () => {
   const view = createModelTools(registry).definitions().find((t) => t.name === 'view');
   assert.deepEqual(view.input_schema.properties.tool.enum, TOOLS.map((t) => t.id));
+});
+
+test('a control reached by the keyboard keeps Enter, Delete and the bare arrows; modified keys stay the canvas’s (issue #396)', () => {
+  const k = (/** @type {any} */ e) => /** @type {Record<string, any>} */ (canvasKey(e, { mac: true }));
+  for (const e of [{ key: 'Enter' }, { key: 'Backspace' }, { key: 'Delete' }, { key: 'Backspace', metaKey: true }, { key: 'ArrowUp' }, { key: 'ArrowLeft', shiftKey: true }]) {
+    assert.equal(yieldsToControl(k(e), e), true, JSON.stringify(e));
+  }
+  for (const e of [{ key: 'ArrowRight', metaKey: true }, { key: 'ArrowRight', ctrlKey: true, altKey: true }, { key: 'ArrowLeft', altKey: true }, { key: 'z', metaKey: true }, { key: 'Escape' }, { key: 'j' }, { key: 'a', metaKey: true }]) {
+    assert.equal(yieldsToControl(k(e), e), false, JSON.stringify(e));
+  }
+  const doc = { body: {}, documentElement: {} };
+  const control = (/** @type {string | undefined} */ focusBy, inStage = false) => ({ ownerDocument: doc, dataset: { focusBy }, closest: (/** @type {string} */ s) => (s === '.stage' && inStage ? {} : null) });
+  assert.equal(onKeyboardControl(control('keyboard')), true);
+  assert.equal(onKeyboardControl(control('pointer')), false);
+  assert.equal(onKeyboardControl(control(undefined)), false);
+  assert.equal(onKeyboardControl(control('keyboard', true)), false, 'a key on the canvas is the canvas’s');
+  assert.equal(onKeyboardControl(doc.body), false);
+  assert.equal(onKeyboardControl(null), false);
 });

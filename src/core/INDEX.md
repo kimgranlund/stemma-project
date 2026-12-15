@@ -14,22 +14,26 @@ The model and the machinery every other folder builds on: plain-data font model,
 | `correspondence.js` | Which point of one master pairs with which point of another: the landmark report behind master compatibility (GitHub issues #58 and #65). |
 | `designspace.js` | Masters, axes and instances as editable records: the pure logic the master and designspace operations (src/ops/master.js, src/ops/designspace.js) and the designspace reader and … |
 | `digest.js` | Digests of bytes and text: the SHA-256 of some bytes, as 'sha256:<64 hex>', through Web Crypto, so it runs in the page, a worker and Node 22 (names a built font, issue #86), a … |
+| `expr.js` | Arithmetic for skeletons: numbers, named measurements, + - * / and parentheses, and the functions max(a, b, …) and min(a, b, …). |
 | `geometry.js` | Pure Bezier and vector math. |
 | `html.js` | Text placed into HTML or SVG markup. |
 | `ids.js` | Stable ids for glyphs, and the lookups between a glyph's id and its name. |
 | `inspection.js` | What the Masters scene's inspector shows for one glyph (GitHub issue #65): two sources side by side as interpolation pairs them, read-only. |
 | `interpolate.js` | A glyph blended at any designspace location from its masters, and read-only reports of it for scrubbing and comparing instances. |
 | `kerning.js` | Kerning in the font model: each master's groups and pairs, as UFO 3 holds them. |
+| `letterRecipes.js` | Letter recipes: a letter as parts at named positions, and as a relation to other letters, so a lettering system is data a person and the agent can read and change … |
 | `model.js` | The font model is plain data: JSON-shaped objects with no classes, methods or DOM references, so any part of it can be structured-cloned to a worker. |
 | `module.json` | The folder's manifest: layer foundation, may import nothing in src; runs in page, worker, node. |
 | `nameFeatures.js` | OpenType features written from glyph names, as Glyphs writes its automatic feature code: a.sc gives smcp and c2sc, .case gives case, .tf .osf .lf .tosf give tnum onum lnum pnum, … |
+| `parts.js` | Named parts for skeletons: the shapes a lettering system repeats (a stem, a bar with its spur, an arch, a bowl, a diagonal leg, a diagonal, a closed round, an open round, the G's … |
 | `pathEdit.js` | Structural edits on a path, shared by the L0 operations (src/ops/) and the treatments that rebuild an outline (src/treatments/): split a segment at t, and replace the points … |
-| `policy.js` | Who may change the font directly: one table, keyed by the kind of caller and by what an act does, so every surface (the canvas, the chat, the shell, an MCP client, a web page) is … |
+| `policy.js` | Who may change the font directly: one table, keyed by the kind of caller and by what an act does, so every surface (the canvas, the chat, the shell, an MCP client, a web page, a … |
 | `projectFields.js` | Typed project fields: the font-level data an edit can change besides glyphs (issue #60). |
 | `registry.js` | The operation registry. |
 | `runs.js` | Runs of a selection: the pieces of outline that copy and paste carry. |
 | `scenes.js` | Scenes: what the canvas shows (docs/design/screen-layout.md). |
 | `schema.js` | A small JSON Schema subset validator, enough for operation arguments. |
+| `skeleton.js` | A glyph's stored skeleton: the skeleton `draw` built it from, kept so a change to the system spec can draw it again (docs/design/glyph-creation.md, decision of 15 December 2026). |
 | `smart.js` | Live smart components: a part glyph with axes, smart layers at locations on them, and placements (components) with values. |
 | `spacing.js` | Spacing links: a sidebearing that follows another glyph's (Glyphs calls these metrics keys). |
 | `stroke.js` | Stroke expansion: a skeleton (an open or closed path of lines and cubics) expanded to an outline of a given width, with caps and joins. |

@@ -8,11 +8,12 @@
 // ingestion.md): code measures, the model names (characters, genre, terminals), and the record says
 // which is which. Records are the project's (s.references), saved as references/<id>.json.
 
-import { decodeImage, readReference, calibrate, traceReference, strokesReference, compareReference, briefReference, scoreReference, DIFF_LEGEND, ingestSpecimen, checkRecord, RUBRIC, PANEL_KINDS, encodePalettePNG, encodeRGBPNG } from '../reference/index.js';
+import { decodeImage, readReference, calibrate, traceReference, strokesReference, compareReference, briefReference, scoreReference, DIFF_LEGEND, ingestSpecimen, checkRecord, RUBRIC, PANEL_KINDS, encodePalettePNG, encodeRGBPNG, referenceLetter, outlineLetter, letterFacets, scoreLetter, letterOverlap } from '../reference/index.js';
 import { vocab } from '../vocab/index.js';
 import { masterById, masterOfTarget, resolveTarget } from '../core/model.js';
 import { imageHash } from '../core/backgroundImage.js';
 import { toBase64 } from './images.js';
+import { measureFont } from '../draw/measure.js';
 
 /** @import { SpecimenRecord } from '../reference/record.js' */
 
@@ -87,6 +88,7 @@ export function referenceTools(shared) {
     const { action } = input;
     if (action === 'specimen') return specimen(input);
     if (action === 'label') return label(input);
+    if (action === 'letter') return letter(input);
     const { glyph, g, master, layer } = target(input);
     const hash = imageOf(input, layer);
     const r = await referenceFor(hash, { invert: input.invert ?? null, threshold: input.threshold ?? null });
@@ -159,7 +161,50 @@ export function referenceTools(shared) {
       return { ...where, action, ...m, verdict: m.off.length ? `${m.matched} of ${m.scored} facets match; off: ${m.off.join(', ')}` : `all ${m.scored} measured facets match` };
     }
 
-    throw new Error(`reference: action is calibrate, trace, strokes, compare, brief, score, specimen or label, not ${action}`);
+    throw new Error(`reference: action is calibrate, trace, strokes, compare, brief, score, letter, specimen or label, not ${action}`);
+  }
+
+  /**
+   * Measure one letter as a designer reads it, in pens (the median of its stems, or of stems and bars for a letter with one stem; the same rule on both sides unless pen is given): stems, counters,
+   * bars and their spurs, round or not. With region, the letter is the reference's ink there (pixels,
+   * y down, as the image is seen); with glyph and no region, it is the glyph's outline; with both a
+   * glyph and against: { image, region }, the glyph is scored against the reference's letter,
+   * facet by facet. pen (pixels) reads the reference in the piece's pooled pen rather than the
+   * letter's own, and then the drawing is read in the system's stem. A score also gives both sides'
+   * facets and the ink overlap of the drawing set over the piece's letter, as a guide. CLI and API only until a keyed run adds it to the model's tool (rule X10).
+   * @param {{ image?: string, region?: number[], glyph?: string, master?: string, against?: { image?: string, region: number[], pen?: number }, pen?: number, invert?: boolean, threshold?: number }} input
+   */
+  async function letter(input) {
+    const piece = async (/** @type {string | undefined} */ image, /** @type {number[]} */ region) => {
+      const hash = image != null ? imageHash(image) : null;
+      if (!hash) throw new Error('reference letter: name the image as the chat does (image: "sha256:…") with the letter\'s region [x0, y0, x1, y1] in pixels');
+      const r = await referenceFor(hash, { invert: input.invert ?? null, threshold: input.threshold ?? null });
+      return referenceLetter(r, region, null, input.pen ?? input.against?.pen ?? null);
+    };
+    if (input.region && input.glyph && !input.against) throw new Error('reference letter: give region to measure the reference, glyph to measure the drawing, or glyph with against: {image, region} to score one against the other; region and glyph alone would leave one of them unread');
+    if (input.region && !input.against) {
+      const m = await piece(input.image, input.region);
+      return { action: 'letter', of: 'the reference', ...m, facets: letterFacets(m) };
+    }
+    const { glyph, master, layer } = target(input);
+    if (!layer) throw new Error(`reference letter: no glyph ${glyph}; draw it first, or give a region to measure the reference`);
+    const ink = inkOf(layer, master.id).layer;
+    // A piece read in its pooled pen is scored against a drawing read in the pen it was built with,
+    // the system's stem, so a diagonal or a lone stem cannot shift the drawing's unit (a V or a W has
+    // no upright stem to take a pen from).
+    const pooled = input.pen ?? input.against?.pen ?? null;
+    const kase = /** @type {any} */ (s.font.glyphs[glyph])?.skeleton?.skeleton?.case ?? 'upper';
+    const stem = pooled != null ? /** @type {any} */ (measureFont(s.font, master.id))[kase]?.stem ?? null : null;
+    const m = outlineLetter(ink.paths, master.metrics?.capHeight ?? 700, stem);
+    const drawn = { action: 'letter', of: glyph, master: master.name, ...m, ...(stem ? { penFrom: `the system's ${kase}case stem` } : {}), facets: letterFacets(m) };
+    if (!input.against) return drawn;
+    const ref = await piece(input.against.image, input.against.region);
+    const pieceFacets = letterFacets(ref);
+    const score = scoreLetter(drawn.facets, pieceFacets);
+    // Ink overlap is a guide beside the facets, never the score (lettering-seeds.md, 2026-12-14).
+    const hash = /** @type {string} */ (imageHash(/** @type {string} */ (input.against.image)));
+    const overlap = letterOverlap(await referenceFor(hash, { invert: input.invert ?? null, threshold: input.threshold ?? null }), input.against.region, ink.paths);
+    return { action: 'letter', glyph, master: master.name, ...score, overlap, facets: { piece: pieceFacets, drawn: drawn.facets }, verdict: score.scored ? `${score.matched} of ${score.scored} facets within tolerance; error ${score.error} (under 1 is within)` : 'no facet to compare: the drawing and the reference read as different structures', ...(score.missing.length || score.extra.length ? { structure: { onlyInReference: score.missing, onlyInDrawing: score.extra } } : {}) };
   }
 
   /** The project's reference records, by id. */
@@ -318,6 +363,13 @@ export function referenceTools(shared) {
     return { label, proposal: proposal ?? null, applied: applied ?? true, glyphs: glyphs ?? changed ?? null };
   }
 
+  // For system fit: the ink overlap of an outline that is not in the font (a fit's candidate drawing)
+  // set over a piece's letter, read from the same decoded image as reference letter.
+  shared.overlapOnPiece = async (/** @type {string} */ image, /** @type {number[]} */ region, /** @type {any[]} */ paths, /** @type {boolean | null} */ invert = null) => {
+    const hash = imageHash(image);
+    if (!hash) throw new Error(`reference: image must be sha256: and 64 hex digits, as the chat names an image, not ${image}`);
+    return letterOverlap(await referenceFor(hash, { invert }), region, paths);
+  };
   return { reference };
 }
 

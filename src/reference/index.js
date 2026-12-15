@@ -26,6 +26,7 @@ import { measureGlyph, outliersOf } from './traits.js';
 import { panelKind } from './kinds.js';
 import { scoreSet, fullHeight, hairlinesOf } from './rubric.js';
 import { traitsOf, checkRecord, RECORD_SCHEMA } from './record.js';
+import { measureLetter, letterFacets, scoreLetter, facetTolerance } from './letter.js';
 import { polygonArea, bboxOf } from '../core/geometry.js';
 /** @import { RGBAImage } from './png.js' */
 /** @import { PixelBox } from './bitmap.js' */
@@ -33,9 +34,12 @@ import { polygonArea, bboxOf } from '../core/geometry.js';
 /** @import { Vec } from '../core/types.js' */
 /** @typedef {{ width: number, height: number, ink: Uint8Array, threshold: number, inverted: boolean, mask: Uint8Array }} Reference */
 
-export { PASS_IOU, DIFF_LEGEND, transformOf };
+export { PASS_IOU, DIFF_LEGEND, transformOf, letterFacets, scoreLetter, facetTolerance };
 export { MATRIX_FACETS } from './matrix.js';
+export { poolLetter, median } from './pool.js';
 export { encodePalettePNG, encodeRGBPNG } from './png.js';
+export { toBase64, fromBase64 } from './base64.js';
+export { renderOutlines, PICTURE_SIZE, PICTURE_LONG_EDGE, CHANGE_LEGEND } from './picture.js';
 export { RUBRIC, GRADE_ANCHORS } from './rubric.js';
 export { checkRecord, RECORD_SCHEMA };
 export { PANEL_KINDS } from './kinds.js';
@@ -395,4 +399,63 @@ export function ingestSpecimen(img, { id, source, family = null, hash = null }) 
   const bad = checkRecord(rec);
   if (bad.length) throw new Error(`the record is not sound: ${bad.join('; ')}`);
   return rec;
+}
+
+/**
+ * One letter of the reference, measured as a designer reads it (letter.js): pen, stems, counters,
+ * bars with their spurs, round or not. region is a pixel box [x0, y0, x1, y1] (y down) as the image
+ * is seen, or font units when place is given.
+ * pen is the piece's pen in pixels, pooled over its letters, so each letter is read in the same unit.
+ * @param {Reference} r @param {number[]} region @param {Placement | null} [place] @param {number | null} [pen]
+ */
+export function referenceLetter(r, region, place = null, pen = null) {
+  const box = regionBox(r, region, place);
+  return measureLetter(r.mask, r.width, r.height, box, place ? transformOf(place, r).scale : null, pen);
+}
+
+/**
+ * A drawn letter measured the same way: its outline filled on a grid of about 400 pixels to the
+ * height, so its facets compare with a reference letter's.
+ * penUnits, when given, is the pen in font units (the system's stem), so the drawing is read in the
+ * unit it was built in, as a reference read in its piece's pooled pen is; by default the drawing's
+ * own stems give the pen.
+ * @param {Parameters<typeof polygonsOf>[0]} paths @param {number} height the letter's height in units, the grid's scale
+ * @param {number | null} [penUnits]
+ */
+export function outlineLetter(paths, height, penUnits = null) {
+  const polys = polygonsOf(paths, 32);
+  const all = polys.flat();
+  if (!all.length) throw new Error('the outline is empty; draw the letter first');
+  const k = 400 / height, x0 = Math.min(...all.map((p) => p.x)), y1 = Math.max(...all.map((p) => p.y)), y0 = Math.min(...all.map((p) => p.y)), x1 = Math.max(...all.map((p) => p.x));
+  const pad = 4, W = Math.ceil((x1 - x0) * k) + 2 * pad, H = Math.ceil((y1 - y0) * k) + 2 * pad;
+  const mask = fillPolygons(polys.map((p) => p.map((q) => ({ x: (q.x - x0) * k + pad, y: (y1 - q.y) * k + pad }))), W, H);
+  return measureLetter(mask, W, H, { x0: 0, y0: 0, x1: W, y1: H }, 1 / k, penUnits ? penUnits * k : null);
+}
+
+/**
+ * How much of a copy's ink a drawn letter covers, set over it as a guide: the drawing scaled to the
+ * copy's ink height and put on its baseline at its left edge, then intersection over union, pixel
+ * by pixel, inside the box both cover. A guide only: at a 6 px pen one pixel of drift moves it more
+ * than any design decision does, so the facets are what a fit is judged on.
+ * @param {Reference} r @param {number[]} region @param {Parameters<typeof polygonsOf>[0]} paths
+ * @returns {number | null} null when the region has no ink or the drawing is empty
+ */
+export function letterOverlap(r, region, paths) {
+  const box = regionBox(r, region, null);
+  const ink = maskBounds(r.mask, r.width, box);
+  const polys = polygonsOf(paths, 32);
+  const all = polys.flat();
+  if (!ink || !all.length) return null;
+  const x0 = Math.min(...all.map((p) => p.x)), y0 = Math.min(...all.map((p) => p.y)), y1 = Math.max(...all.map((p) => p.y)), x1 = Math.max(...all.map((p) => p.x));
+  const k = (ink.y1 - ink.y0) / (y1 - y0 || 1);
+  const W = Math.max(ink.x1 - ink.x0, Math.ceil((x1 - x0) * k)) + 2, H = ink.y1 - ink.y0 + 2;
+  const drawn = fillPolygons(polys.map((p) => p.map((q) => ({ x: (q.x - x0) * k, y: (y1 - q.y) * k }))), W, H);
+  let both = 0, either = 0;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const px = ink.x0 + x, py = ink.y0 + y;
+    const a = px < ink.x1 && py < ink.y1 ? r.mask[py * r.width + px] === 1 : false, b = drawn[y * W + x] === 1;
+    if (a && b) both++;
+    if (a || b) either++;
+  }
+  return either ? Math.round((both / either) * 1000) / 1000 : null;
 }

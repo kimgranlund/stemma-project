@@ -54,7 +54,7 @@ export function kerningModel(font, gap, { kerningShown = true } = {}) {
 export default {
   id: 'kerning',
   label: 'Kerning',
-  icon: '⇹',
+  icon: 'arrows-in-line-horizontal',
   title: 'Kerning: where the picked gap\'s value comes from',
   mount: solidPanel(Pane),
 };

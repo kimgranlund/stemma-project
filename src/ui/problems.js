@@ -175,7 +175,7 @@ export function mountProblems({ diagnostics, layout, inputs, download, status = 
     shotRow.replaceChildren(...shots.map((att) => {
       const chip = document.createElement('span');
       chip.className = 'context-chip image-chip';
-      chip.innerHTML = `<span class="context-label">${escapeHtml(`${att.name || 'Screenshot'} · ${att.width}×${att.height}`)}</span><button type="button" class="context-remove" aria-label="Remove this screenshot">×</button>`;
+      chip.innerHTML = `<span class="context-label">${escapeHtml(`${att.name || 'Screenshot'} · ${att.width}×${att.height}`)}</span><button type="button" class="context-remove" aria-label="Remove this screenshot"><span class="icon icon-x" aria-hidden="true"></span></button>`;
       chip.querySelector('button').addEventListener('click', () => { shots = shots.filter((a) => a !== att); renderShots(); renderPreview(); }, { signal });
       return chip;
     }));

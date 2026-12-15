@@ -45,13 +45,17 @@ const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 const modelTools = createModelTools(registry);
 
 /**
- * One call: a CLI line, or a model tool call { tool, input } run through the
- * same dispatcher the chat agent uses (src/tools/modelTools.js). A tool error
- * fails the call the way a thrown CLI error does.
+ * One call: a CLI line (the person's), a CLI line as a door's caller { line, by }, as the stemma
+ * binary runs each of its lines, or a model tool call { tool, input, by } run through the
+ * same dispatcher the chat agent uses (src/tools/modelTools.js). by is the caller
+ * a door runs it as: the agent (the default), mcp for the MCP server or web for
+ * WebMCP (src/doors/). A tool error fails the call the way a thrown CLI error does.
  */
 async function runCall(session, call) {
   if (typeof call === 'string') return runCommand(session, call);
-  const r = await modelTools.dispatch(session, call.tool, call.input ?? {});
+  // { line, by }: a CLI line as a door's caller runs it (bin/host.mjs), such as a CI run's or an MCP client's.
+  if (typeof call.line === 'string') return session.asCaller(call.by ?? 'shell', () => runCommand(session, call.line), { untilSettled: true });
+  const r = await modelTools.dispatch(session, call.tool, call.input ?? {}, { by: call.by ?? 'agent' });
   if (r.isError) throw new Error(r.content);
   // Most tools return JSON; the skill tool returns its text as is; reference compare returns text and image blocks.
   const text = Array.isArray(r.content) ? r.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n') : r.content;
@@ -534,7 +538,7 @@ export function assertOne(a, ctx) {
     return null;
   }
   if ('ink' in a) {
-    // { ink: 'K/Light', y: 350 (or x), runs: 2, widths: [40, 40], first: [80, 120] }: the runs of ink a
+    // { ink: 'K/Light', y: 350 (or x), runs: 2, widths: [40, 40], gaps: [180], first: [80, 120] }: the runs of ink a
     // horizontal or vertical line crosses, by nonzero winding, so stem widths and stroke joins are graded.
     // live: true reads the outline as drawn, with its live treatments (ink traps, serifs) applied.
     const loc = locate(font, a.ink + '/');
@@ -546,6 +550,11 @@ export function assertOne(a, ctx) {
     if ('runs' in a && runs.length !== a.runs) return `${a.ink} at ${at} has ${runs.length} runs of ink ${shown}, expected ${a.runs}`;
     if ('widths' in a) {
       if (runs.length !== a.widths.length || runs.some(([p, q], i) => !close(q - p, a.widths[i], tol))) return `${a.ink} at ${at} has runs ${shown}, expected widths ${JSON.stringify(a.widths)}`;
+    }
+    // gaps: the white between neighbouring runs, such as the counter between H's two stems.
+    if ('gaps' in a) {
+      const gaps = runs.slice(1).map(([p], i) => p - runs[i][1]);
+      if (gaps.length !== a.gaps.length || gaps.some((g, i) => !close(g, a.gaps[i], tol))) return `${a.ink} at ${at} has runs ${shown}, so gaps ${JSON.stringify(gaps.map((g) => Math.round(g * 10) / 10))}, expected ${JSON.stringify(a.gaps)}`;
     }
     if ('first' in a && !(runs[0] && close(runs[0][0], a.first[0], tol) && close(runs[0][1], a.first[1], tol))) return `${a.ink} at ${at}: first run is ${shown}, expected ${JSON.stringify(a.first)}`;
     return null;
