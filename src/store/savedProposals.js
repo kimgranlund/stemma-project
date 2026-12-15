@@ -54,20 +54,27 @@ export function keepProposals({ session, store, now, hooks, exportFont }) {
    */
   const callerOf = (rec) => (DOOR_CALLERS.includes(rec.by) ? rec.by : 'person');
 
-  /** Ask for a saved export again, as its caller; the proposal is of the font as it is now. @param {any} rec */
-  async function reopenExport(rec) {
+  /**
+   * The id of a proposal file is its name: the id its record gives is not trusted, so a record with none,
+   * or with one that names another path (../stemma), is still the file it was read from, and closes.
+   * @param {string} path
+   */
+  const fileIdOf = (path) => path.replace(/^proposals\//, '').replace(/\.json$/, '');
+
+  /** Ask for a saved export again, as its caller; the proposal is of the font as it is now. @param {any} rec @param {string} id the file's id */
+  async function reopenExport(rec, id) {
     const options = Object.fromEntries(EXPORT_OPTIONS.filter((k) => rec.options?.[k] != null).map((k) => [k, rec.options[k]]));
     const r = await exportFont({ ...options, format: rec.format, propose: true, caller: callerOf(rec) });
     const p = session.state.exports.get(r.proposal);
-    p.fileId = rec.id; p.createdAt = rec.created;
+    p.fileId = id; p.createdAt = rec.created;
     return { proposal: r.proposal, why: p.why, export: rec.format };
   }
 
-  /** Run a saved edit proposal's steps again, held, on the font as it is now. @param {any} rec */
-  async function reopenEdit(rec) {
+  /** Run a saved edit proposal's steps again, held, on the font as it is now. @param {any} rec @param {string} id the file's id */
+  async function reopenEdit(rec, id) {
     const r = session.tools.edit(rec.steps, { why: rec.why, propose: true, proposeReason: 'saved proposal', caller: callerOf(rec), master: rec.master, allMasters: rec.allMasters, glyph: rec.defaultGlyph });
     const p = session.state.proposals.get(r.proposal);
-    p.fileId = rec.id; p.createdAt = rec.created;
+    p.fileId = id; p.createdAt = rec.created;
     // The leaves as they were when it was proposed, not as the re-run read them: a field changed
     // since is then stale, and commit refuses it rather than overwrite the change (issue #60).
     if (rec.reads && rec.fieldHash === FIELD_HASH) p.reads = { ...p.reads, ...rec.reads };
@@ -95,19 +102,24 @@ export function keepProposals({ session, store, now, hooks, exportFont }) {
       let rec;
       try { rec = JSON.parse(text); } catch { problems.push({ file: path, problem: 'not valid JSON', fix: 'Fix or delete the file.' }); continue; }
       try {
-        proposals.push(rec.kind === 'export' ? await reopenExport(rec) : await reopenEdit(rec));
-        knownProposalFiles.add(rec.id);
+        const id = fileIdOf(path);
+        proposals.push(rec.kind === 'export' ? await reopenExport(rec, id) : await reopenEdit(rec, id));
+        knownProposalFiles.add(id);
       } catch (err) {
-        problems.push({ file: path, problem: `the saved proposal "${rec.why}" no longer applies: ${err.message}`, fix: 'It is left on disk; delete the file to drop it.' });
+        problems.push({ file: path, problem: `the saved proposal "${rec?.why ?? path}" no longer applies: ${err.message}`, fix: 'It is left on disk; delete the file to drop it.' });
       }
     }
     return { proposals, problems };
   }
 
-  hooks.afterOpen.push(async (out, { projectId: id }) => {
+  hooks.afterOpen.push(async (out, { projectId: id, closedProposals = [] }) => {
     knownProposalFiles.clear();
     if (!id || !store.readFiles) return;
-    const r = await reopen(await store.readFiles({ projectId: id, prefix: 'proposals/' }));
+    // A file of a proposal this session closed (the Node host read the folder again after a refused save):
+    // not rebuilt, and known, so the next save removes it.
+    const closed = new Set(closedProposals);
+    for (const path of closed) knownProposalFiles.add(fileIdOf(path));
+    const r = await reopen((await store.readFiles({ projectId: id, prefix: 'proposals/' })).filter(([p]) => !closed.has(p)));
     out.problems.push(...r.problems);
     if (r.proposals.length) out.proposals = r.proposals;
   });

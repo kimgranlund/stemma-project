@@ -4,7 +4,9 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, writeFile, readFile, symlink, readdir, stat, mkdir } from 'node:fs/promises';
+import fsp, { mkdtemp, writeFile, readFile, symlink, readdir, stat, mkdir, rm } from 'node:fs/promises';
+import { writeFileSync, readFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync, spawn } from 'node:child_process';
@@ -226,6 +228,189 @@ test('an MCP client\'s export proposal is saved with the project, and the design
   assert.match(written[0], /\.zip$/);
   assert.ok((await stat(join(out, written[0]))).size > 0);
   assert.deepEqual(await readdir(join(folder, 'proposals')).catch(() => []), []);
+  useSurface('node');
+});
+
+test('a file that changes on disk while a save runs is a conflict, even when the folder had changed elsewhere (#364 review)', async () => {
+  const folder = await sampleProject();
+  const host = await openHost({ folder });
+  await host.run(`edit ${JSON.stringify(WIDEN.steps)} -- Wider n`);
+  await writeFile(join(folder, 'README.txt'), 'unrelated'); // the folder changed, in no file this save writes
+  const nPath = join(folder, 'sources/StemmaTest-Light.ufo/glyphs/n.glif');
+  // The app saves n between this save's reading of the folder (the first read of n) and the sync's own (the second).
+  const realRead = fsp.readFile;
+  let reads = 0;
+  /** @type {any} */ (fsp).readFile = async (/** @type {any[]} */ ...a) => {
+    if (String(a[0]) === nPath && ++reads === 2) writeFileSync(nPath, readFileSync(nPath, 'utf8').replace('<advance', '<!-- app --><advance'));
+    return /** @type {any} */ (realRead)(...a);
+  };
+  syncBuiltinESMExports();
+  try {
+    await assert.rejects(host.run('save'), /n\.glif changed on disk.*this session changed it too, so nothing was written.*dropped: Wider n/s);
+  } finally {
+    /** @type {any} */ (fsp).readFile = realRead;
+    syncBuiltinESMExports();
+  }
+  assert.ok(reads >= 2, 'the file changed during the save');
+  assert.match(await readFile(nPath, 'utf8'), /<!-- app --><advance width="5\d\d"/, 'the app\'s n stays');
+  assert.equal((await readdir(folder)).includes('history'), false, 'no history or script records an edit that is not in the folder');
+  assert.doesNotMatch(nJSON(host.session), /"width":640/, 'the session holds the folder\'s n');
+  useSurface('node');
+});
+
+test('a folder that lost its stemma.json is refused before anything is written, stays linked, and saves once it is back (#364 review)', async () => {
+  const folder = await sampleProject();
+  const { host, call } = await serverOn(folder);
+  await call('edit', WIDEN_O);
+  await runCommand(host.session, `edit ${JSON.stringify(WIDEN.steps)} -- Wider n`);
+  const manifest = await readFile(join(folder, 'stemma.json'));
+  const nPath = join(folder, 'sources/StemmaTest-Light.ufo/glyphs/n.glif');
+  await rm(join(folder, 'stemma.json'));
+  const before = await readdir(folder, { recursive: true });
+  for (let i = 0; i < 2; i++) {
+    const refused = await call('project', { action: 'save' });
+    assert.equal(refused.isError, true, refused.text);
+    assert.match(refused.text, /no longer holds a stemma\.json.*nothing was written/s);
+    assert.deepEqual(await readdir(folder, { recursive: true }), before, 'nothing was written');
+    assert.equal(host.files.linked?.name, 'StemmaTest.stemma', 'the session is still linked to the folder');
+    assert.match(nJSON(host.session), /"width":640/, 'and keeps its font and edits');
+  }
+  // The refused saves did not move the baseline: with the manifest back, the save writes what they would have.
+  await writeFile(join(folder, 'stemma.json'), manifest);
+  const saved = await call('project', { action: 'save' });
+  assert.equal(saved.isError, false, saved.text);
+  assert.match(await readFile(nPath, 'utf8'), /<advance width="640"/, 'the edit is in the folder');
+  assert.match(await readFile(join(folder, 'history/index.jsonl'), 'utf8'), /Wider n/);
+  assert.equal((await readdir(join(folder, 'proposals'))).length, 1);
+  useSurface('node');
+});
+
+test('a save that read the folder again reports the project as it is now (#364 review)', async () => {
+  const folder = await sampleProject();
+  const { host, call } = await serverOn(folder);
+  await call('edit', WIDEN_O);
+  // Another project's manifest is checked out into the folder: the same font under another id.
+  const manifest = JSON.parse(await readFile(join(folder, 'stemma.json'), 'utf8'));
+  const id = manifest.id.slice(0, -1) + (manifest.id.endsWith('0') ? '1' : '0');
+  await writeFile(join(folder, 'stemma.json'), JSON.stringify({ ...manifest, id }, null, 2) + '\n');
+  const save = await call('project', { action: 'save' });
+  assert.equal(save.isError, false, save.text);
+  assert.equal(host.files.projectId, id);
+  assert.equal(JSON.parse(save.text).projectId, id, 'not the id the session had before it read the folder again');
+  assert.equal((await call('project', { action: 'save' })).isError, false);
+  useSurface('node');
+});
+
+test('a proposal the client rejected stays rejected after a refused save (#364 review)', async () => {
+  const folder = await sampleProject();
+  const { host, call } = await serverOn(folder);
+  await call('edit', WIDEN_O);
+  assert.equal((await call('project', { action: 'save' })).isError, false);
+  assert.deepEqual(JSON.parse((await call('commit', { proposal: '$p1', reject: true })).text), { rejected: '$p1' });
+  await runCommand(host.session, `edit ${JSON.stringify(WIDEN.steps)} -- Wider n`);
+  const designer = shell(folder, '-e', `edit ${JSON.stringify([{ op: 'setWidth', args: { width: 600 }, glyph: 'n' }])} -- Narrower n`, '--save');
+  assert.equal(designer.status, 0, designer.stderr);
+  // The designer's shell opened the proposal and kept it; this session's save is refused over n.
+  const refused = await call('project', { action: 'save' });
+  assert.equal(refused.isError, true, refused.text);
+  assert.match(refused.text, /nothing was written/);
+  assert.doesNotMatch(refused.text, /Wider o/, 'the rejected proposal is not offered again');
+  assert.deepEqual([...host.session.state.proposals.keys()], []);
+  // The next save takes its file out of the folder.
+  const again = await call('project', { action: 'save' });
+  assert.equal(again.isError, false, again.text);
+  assert.deepEqual(await readdir(join(folder, 'proposals')).catch(() => []), []);
+  useSurface('node');
+});
+
+test('accepting an export settles it when its save reads a changed folder again, and says so (#365 review)', async () => {
+  const folder = await sampleProject();
+  const out = await mkdtemp(join(tmpdir(), 'stemma-out-'));
+  const mcp = await serverOn(folder, out);
+  await mcp.call('project', { action: 'export', format: 'otf' });
+  await mcp.call('project', { action: 'save' });
+  const host = await openHost({ folder, out });
+  assert.deepEqual([...host.session.state.exports.keys()], ['$p1']);
+  // The folder changes under the shell: the client saves another proposal.
+  await mcp.call('edit', WIDEN_O);
+  assert.equal((await mcp.call('project', { action: 'save' })).isError, false);
+  const r = await host.run('accept $p1');
+  assert.equal(r.accepted, '$p1');
+  assert.deepEqual(await readdir(out), ['StemmaTest-otf.zip']);
+  assert.match(r.reloaded.note, /had changed on disk/, 'the answer says the folder was read again');
+  assert.deepEqual([...host.session.state.exports.keys()], [], 'the export is closed, under whatever handle the reload gave it');
+  assert.deepEqual([...host.session.state.proposals.values()].map((/** @type {any} */ p) => p.why), ['Wider o']);
+  await host.run('save');
+  assert.equal((await readdir(join(folder, 'proposals'))).length, 1, 'only the edit proposal is left in the folder');
+  assert.deepEqual([...(await openHost({ folder, out })).session.state.exports.keys()], [], 'and it is not offered on the next open');
+  // A font that changed on disk is not what was reviewed: the accept is refused and names the new handle.
+  await mcp.call('project', { action: 'export', format: 'ufo' });
+  assert.equal((await mcp.call('project', { action: 'save' })).isError, false);
+  const second = await openHost({ folder, out });
+  const held = [...second.session.state.exports.keys()];
+  assert.equal(held.length, 1);
+  const third = await openHost({ folder, out });
+  // Something kept beside the font is unsaved in each (a reference record, say), so the accept saves before it builds.
+  for (const h of [second, third]) h.files.hooks.dirty.push(() => true);
+  const designer = shell(folder, '-e', `edit ${JSON.stringify(WIDEN.steps)} -- Wider n`, '--save');
+  assert.equal(designer.status, 0, designer.stderr);
+  await assert.rejects(second.run(`accept ${held[0]}`), /is stale: .*n\.glif.* changed on disk.*accept \$p\d/s);
+  assert.deepEqual(await readdir(out), ['StemmaTest-otf.zip'], 'nothing more was exported');
+  assert.equal(second.session.state.exports.size, 1, 'it is still open, on the font as it is now');
+  // And one rejected in the folder meanwhile is not built at all.
+  const rejecting = shell(folder, '-e', `reject ${held[0]}`, '--save');
+  assert.equal(rejecting.status, 0, rejecting.stderr);
+  await assert.rejects(third.run(`accept ${held[0]}`), /is no longer open: .*accepted or rejected there\. Nothing was exported/s);
+  assert.deepEqual(await readdir(out), ['StemmaTest-otf.zip']);
+  useSurface('node');
+});
+
+test('accepting a skill across a reload saves it once and does not report it dropped (#365 review)', async () => {
+  const folder = await sampleProject();
+  const host = await openHost({ folder });
+  const skill = '---\nname: slab-serifs\ndescription: Add square slab serifs to the stem ends of a glyph.\ntags: [serifPart]\ntools: [find, inspect, edit, check]\n---\n1. Find the stem ends with find.\n2. Add the serif with edit.\n3. Check.\n';
+  const held = await tools.dispatch(host.session, 'writeSkill', { action: 'create', text: skill, why: 'Slab serifs as a skill' });
+  assert.equal(held.isError, false, held.content);
+  await writeFile(join(folder, 'README.txt'), 'unrelated');
+  const r = await host.run('accept $p1');
+  assert.equal(r.accepted, '$p1');
+  assert.doesNotMatch(r.reloaded.note, /dropped/);
+  assert.equal(await readFile(join(folder, 'skills/slab-serifs.md'), 'utf8'), skill);
+  assert.equal(host.session.skills.get('slab-serifs')?.source, 'project');
+  assert.equal(host.session.state.exports.size, 0);
+  useSurface('node');
+});
+
+test('a saved proposal is known by its file name, whatever id its record claims (#365 review)', async () => {
+  const folder = await sampleProject();
+  const out = await mkdtemp(join(tmpdir(), 'stemma-out-'));
+  await mkdir(join(folder, 'proposals'));
+  await writeFile(join(folder, 'proposals/forged.json'), JSON.stringify({ id: '../stemma', kind: 'export', by: 'mcp', format: 'zip' }));
+  await writeFile(join(folder, 'proposals/noid.json'), JSON.stringify({ kind: 'export', by: 'shell', format: 'ufo' }));
+  const manifest = await readFile(join(folder, 'stemma.json'), 'utf8');
+  const host = await openHost({ folder, out });
+  assert.deepEqual([...host.session.state.exports.values()].map((/** @type {any} */ p) => p.fileId).sort(), ['forged', 'noid']);
+  for (const id of [...host.session.state.exports.keys()]) await host.run(`accept ${id}`);
+  await host.run('save');
+  assert.deepEqual(await readdir(join(folder, 'proposals')), [], 'both files close');
+  assert.equal(await readFile(join(folder, 'stemma.json'), 'utf8'), manifest, 'and the manifest is untouched');
+  useSurface('node');
+});
+
+test('a folder that cannot be read again names the file and says what was written (#364 review)', async () => {
+  const folder = await sampleProject();
+  const { host, call } = await serverOn(folder);
+  await call('edit', WIDEN_O);
+  await writeFile(join(folder, 'sources/StemmaTest-Light.ufo/glyphs/n.glif'), '<<<<<<< HEAD\nbroken');
+  const refused = await call('project', { action: 'save' });
+  assert.equal(refused.isError, true);
+  assert.match(refused.text, /1 file was written.*proposals\/\w+\.json.*could not be read again: \S*sources\/StemmaTest-Light\.ufo\/glyphs\/n\.glif: XML.*still holds the font as it was/s);
+  assert.deepEqual([...host.session.state.proposals.keys()], ['$p1'], 'the session is as it was');
+  // With the file repaired the next save reads the folder and goes ahead.
+  await writeFile(join(folder, 'sources/StemmaTest-Light.ufo/glyphs/n.glif'), await readFile(join(folder, 'sources/StemmaTest-Bold.ufo/glyphs/n.glif')));
+  const saved = await call('project', { action: 'save' });
+  assert.equal(saved.isError, false, saved.text);
+  assert.equal((await readdir(join(folder, 'proposals'))).length, 1);
   useSurface('node');
 });
 
