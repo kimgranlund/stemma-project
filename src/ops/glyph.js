@@ -289,9 +289,9 @@ export function register(registry) {
         return { cleared: Boolean(g.skeleton) };
       }
       const problem = skeletonShapeProblem(skeleton);
-      if (problem) return ctx.fail(`setSkeleton: ${problem}. Example: ${JSON.stringify({ case: 'upper', width: 'stem', sides: ['straight', 'straight'], strokes: [{ points: [['stem/2', 0], ['stem/2', 'H']], width: 'stem' }] })}`);
+      if (problem) return ctx.fail(`${problem}. Example: ${JSON.stringify({ case: 'upper', width: 'stem', sides: ['straight', 'straight'], strokes: [{ points: [['stem/2', 0], ['stem/2', 'H']], width: 'stem' }] })}`);
       const bad = values === undefined ? null : heldValuesProblem(values);
-      if (bad) return ctx.fail(`setSkeleton: ${bad}`);
+      if (bad) return ctx.fail(bad);
       const drawn = drawnOutlines(g, font);
       font.glyphs[name] = { ...g, skeleton: { skeleton: structuredClone(skeleton), ...(values ? { values: structuredClone(values) } : {}), drawn } };
       return { drawn };

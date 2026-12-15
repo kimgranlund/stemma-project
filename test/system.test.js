@@ -159,3 +159,26 @@ test('system redraw --plan changes nothing; with nothing drawn it says so', asyn
   await runCommand(s, 'system redraw --plan');
   assert.equal(outline(s, 'I'), before);
 });
+
+test('a kept skeleton survives a save and reopen with rounding off, drops null fields, and loses a deleted master', async () => {
+  const { createMemoryFS } = await import('../src/store/fs.js');
+  const { saveProject, loadProject } = await import('../src/store/project.js');
+  const { editedSinceDrawn } = await import('../src/core/skeleton.js');
+  const f = /** @type {any} */ (createSampleFont());
+  const s = createSession({ font: { ...f, settings: { ...f.settings, font: { ...f.settings?.font, rounding: { enabled: false, grid: 1 } } } }, glyph: 'n' });
+  for (const g of ['A', 'O', 'V']) await runCommand(s, `draw ${g}`);
+  const fs = createMemoryFS();
+  await saveProject(fs, s.font);
+  const { font: back } = await loadProject(fs);
+  for (const g of ['A', 'O', 'V']) assert.deepEqual(editedSinceDrawn(back.glyphs[g], back), [], `${g} is still as drawn after reopening`);
+
+  const t = fresh();
+  const sk = { case: 'upper', width: 'stem', top: null, sides: ['straight', 'straight'], strokes: [{ points: [['stem/2', 0], ['stem/2', 'H']], width: 'stem', cap: null }] };
+  await runCommand(t, `draw I --skeleton '${JSON.stringify(sk)}'`);
+  const kept = /** @type {any} */ (t.font.glyphs.I.skeleton);
+  assert.equal('top' in kept.skeleton, false);
+  assert.equal('cap' in kept.skeleton.strokes[0], false);
+  t.tools.edit([{ op: 'deleteMaster', args: { master: 'Bold' } }], { why: 'Drop Bold' });
+  const after = /** @type {any} */ (t.font.glyphs.I.skeleton);
+  assert.deepEqual([Object.keys(after.values), Object.keys(after.drawn)], [['m-light'], ['m-light']]);
+});

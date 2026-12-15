@@ -13,6 +13,7 @@ import { vocab } from '../vocab/index.js';
 import { validate } from '../core/schema.js';
 import { treatments, treatmentEnv, treatmentDefaults, targetId } from '../treatments/index.js';
 import { compileSkeleton, SKELETONS } from '../draw/index.js';
+import { withoutNulls } from '../core/skeleton.js';
 import { glyphNameFor, codePointForName } from '../core/unicode.js';
 import { labelledFields } from '../core/projectFields.js';
 import { EXAMPLES, fmtLength, kerningSummary, describeSteps, noGlyph } from './toolOutput.js';
@@ -48,7 +49,7 @@ export function drawSteps(font, name, sk, { master, codePoint = null, held } = {
   }
   const { [name]: _self, ...others } = font.glyphs;
   const compiled = compileSkeleton({ ...font, glyphs: others }, sk, { glyph: name, held });
-  steps.push(...compiled.steps, { op: 'setSkeleton', args: { glyph: name, skeleton: sk, values: compiled.used } });
+  steps.push(...compiled.steps, { op: 'setSkeleton', args: { glyph: name, skeleton: withoutNulls(sk), values: compiled.used } });
   return { steps, compiled };
 }
 

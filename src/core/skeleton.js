@@ -49,9 +49,12 @@ function holdsNull(v) {
 function outlineHash(layer, font) {
   const { rounding } = settingsOf(font).font;
   // With rounding on, both a point and the left edge are on the grid once committed, so the step is
-  // measured between grid values; with it off, the offset is read first, so a fractional respacing cancels.
+  // measured between grid values; with it off, the offset is read before the thousandths, so a fractional
+  // respacing cancels.
+  // With it off, a coordinate is read as a glif writes it (six decimals, formats/xml.js), so the hash is
+  // the same before a save and after reopening.
   const grid = rounding.enabled ? rounding.grid : 0;
-  const snap = (/** @type {number} */ v) => (grid ? Math.round(v / grid) * grid : v);
+  const snap = (/** @type {number} */ v) => (grid ? Math.round(v / grid) * grid : Math.round(v * 1e6) / 1e6);
   const fine = (/** @type {number} */ v) => Math.round(v * 1000) / 1000;
   const xs = layer.paths.flatMap((p) => p.points.map((n) => snap(n.x)));
   const left = xs.length ? Math.min(...xs) : 0;
@@ -98,4 +101,16 @@ export function editedSinceDrawn(glyph, font) {
   if (!glyph || !rec?.skeleton) return null;
   const drawn = rec.drawn ?? {};
   return font.masters.filter((m) => glyph.layers[m.id] && outlineHash(glyph.layers[m.id], font) !== drawn[m.id]).map((m) => m.name);
+}
+
+/**
+ * A copy of a skeleton without its null fields: draw reads a null as a field left out, and a glyph
+ * lib (a property list) cannot store one.
+ * @param {unknown} v
+ * @returns {any}
+ */
+export function withoutNulls(v) {
+  if (Array.isArray(v)) return v.map(withoutNulls);
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).filter(([, x]) => x !== null).map(([k, x]) => [k, withoutNulls(x)]));
+  return v;
 }
