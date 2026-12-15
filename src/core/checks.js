@@ -180,6 +180,24 @@ export function zonesOf(master) {
     .filter((z) => Number.isFinite(z.line));
 }
 
+/** The metrics whose zones are BlueValues; the descender's zone is an OtherBlues pair. */
+export const BLUE_METRICS = ['baseline', 'xHeight', 'capHeight', 'ascender'];
+
+/**
+ * A master's zones as postscriptBlueValues and postscriptOtherBlues, each a flat list of
+ * bottom, top pairs from low to high (the UFO 3 fontinfo.plist keys; the store writes them, and
+ * the CFF autohinter puts them in the Private DICT).
+ * @param {ZoneMaster} m
+ * @returns {{ postscriptBlueValues: number[], postscriptOtherBlues: number[] }}
+ */
+export function zonesToBlues(m) {
+  /** @param {string} k */
+  const pair = (k) => { const at = k === 'baseline' ? (m.metrics?.baseline ?? 0) : m.metrics?.[k]; const z = m.zones?.[k]; return at == null || z == null ? null : [Math.min(at, at + z), Math.max(at, at + z)]; };
+  /** @param {string[]} ks */
+  const flat = (ks) => ks.map(pair).filter((p) => p !== null).sort((p, q) => p[0] - q[0]).flat();
+  return { postscriptBlueValues: flat(BLUE_METRICS), postscriptOtherBlues: flat(['descender']) };
+}
+
 /**
  * Where each node of a layer sits against its master's overshoot zones (issue #78): `on` the
  * metric line, `inside` the zone (from the line to the zone's edge, both ends included), or

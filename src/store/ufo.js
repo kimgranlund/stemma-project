@@ -31,6 +31,7 @@ import { mapToDesign } from '../formats/designspace.js';
 // The agent reads axes, instances and places through the store, which owns the designspace.
 export { designAxes, readInstances, resolveLocation, mapToUser } from '../formats/designspace.js';
 import { guessCategory } from '../core/unicode.js';
+import { zonesToBlues, BLUE_METRICS } from '../core/checks.js';
 import { defaultMasterOf } from '../core/model.js';
 import { userToDesign, axesOf, DESIGNSPACE_LIB_KEY } from '../core/designspace.js';
 import { fromElement, toPlistLines } from '../formats/plist.js';
@@ -44,7 +45,6 @@ const METRIC_KEYS = ['ascender', 'descender', 'xHeight', 'capHeight'];
 
 /** Where <instances> sat among the designspace's other top-level elements. */
 const INSTANCES_SLOT = '<!-- stemma:instances -->';
-const BLUE_METRICS = ['baseline', 'xHeight', 'capHeight', 'ascender'];
 
 // ---------------------------------------------------------------- write
 
@@ -245,13 +245,6 @@ function writeInstances(font, axes, instances) {
   }
   lines.push('  </instances>');
   return lines.join('\n');
-}
-
-/** A master's zones as postscriptBlueValues and postscriptOtherBlues (the descender zone is an other blue). */
-function zonesToBlues(m) {
-  const pair = (k) => { const at = k === 'baseline' ? (m.metrics?.baseline ?? 0) : m.metrics?.[k]; const z = m.zones[k]; return at == null || z == null ? null : [Math.min(at, at + z), Math.max(at, at + z)]; };
-  const flat = (ks) => ks.map(pair).filter(Boolean).sort((p, q) => p[0] - q[0]).flat();
-  return { postscriptBlueValues: flat(BLUE_METRICS), postscriptOtherBlues: flat(['descender']) };
 }
 
 /** Zones from postscriptBlueValues and postscriptOtherBlues when each pair has one end on a metric; else null (kept as written). */
