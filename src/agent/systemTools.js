@@ -5,6 +5,12 @@
 //   system set stem=118 counter=161 --case upper   the same setSystem step as edit [{"op":"setSystem",...}]
 //   system redraw [glyphs]                         draw every glyph with a stored skeleton again, from the
 //                                                  spec as it is now, as one undo step
+//   system score --piece '{"image":"sha256:…","letters":{"E":[[x0,y0,x1,y1],…]}}' [--master Bold]
+//                                                  pool every copy of each letter in a piece and score the
+//                                                  drawing against the pool, facet by facet; changes nothing
+//   system fit --piece '{…}' [--case upper] [--master Bold]
+//                                                  propose spec values from the piece, judged on letters held
+//                                                  out of the fit, as a system set line; changes nothing
 //
 // set is a thin spelling of the setSystem op; redraw makes the steps draw makes (drawSteps) from each
 // glyph's stored skeleton and the values it was drawn with, the spec's values taking their place, and
@@ -21,10 +27,13 @@ import { editedSinceDrawn } from '../core/skeleton.js';
 import { drawSteps } from './editTools.js';
 import { BUILTIN_PARTS, skeletonPartsOf, partsUsedBy } from '../core/parts.js';
 import { compileRecipe, recipesOf, recipeMatrix } from '../core/letterRecipes.js';
+import { poolLetter, median } from '../reference/index.js';
+import { pieceOf, piecePen, fitSystem } from './systemFit.js';
+/** @import { Piece } from './systemFit.js' */
 
 const CASES = ['upper', 'lower'];
 /** The options system takes, so a misspelt one is refused rather than ignored. */
-const OPTIONS = ['case', 'master', 'values', 'curve', 'terminal', 'glyphs', 'why', 'propose', 'plan'];
+const OPTIONS = ['case', 'master', 'values', 'curve', 'terminal', 'glyphs', 'why', 'propose', 'plan', 'piece'];
 
 /** Which glyph each measured value is read from, by measureFont's `from` key. */
 const MEASURED_ON = /** @type {Record<string, string>} */ ({
@@ -87,9 +96,10 @@ export function systemTools(shared) {
   const { s } = shared;
   return {
     /**
-     * The system spec: show it, set values in it, or redraw the glyphs drawn from it.
-     * @param {'show' | 'set' | 'redraw'} [action]
-     * @param {{ case?: string, master?: string, values?: Record<string, number | null>, curve?: number | null, terminal?: string | null, glyphs?: string[] | string, why?: string, propose?: boolean, plan?: boolean }} [options]
+     * The system spec: show it, set values in it, redraw the glyphs drawn from it, or score the
+     * drawing against a piece's letters, or fit spec values to them (score and fit answer with a promise).
+     * @param {'show' | 'set' | 'redraw' | 'score' | 'fit'} [action]
+     * @param {{ case?: string, master?: string, values?: Record<string, number | null>, curve?: number | null, terminal?: string | null, glyphs?: string[] | string, why?: string, propose?: boolean, plan?: boolean, piece?: Piece | string }} [options]
      */
     system(action = 'show', options = {}) {
       options ??= {};
@@ -101,6 +111,9 @@ export function systemTools(shared) {
       if (!Array.isArray(glyphs) || !glyphs.every((g) => typeof g === 'string')) throw new Error('system: glyphs is a list of glyph names, such as ["H", "O"], or one string "H O"');
       if (kase !== undefined && ![...CASES, 'both'].includes(kase)) throw new Error(`system: --case is upper, lower or both; got ${kase}`);
       if (action === 'show') return show(kase);
+      if (action === 'score') return score(options.piece, master);
+      if (action === 'fit') return fitSystem(shared, { piece: options.piece, master, kase: kase === undefined ? 'upper' : kase });
+      if (options.piece !== undefined) throw new Error(`system ${action}: --piece belongs to system score and system fit`);
       if (action === 'set') {
         if (!(values && Object.keys(values).length) && curve === undefined && terminal === undefined) throw new Error('system set: give at least one name=value, such as system set stem=118 --case upper');
         // The step is spelled as the raw edit is, so both make the same history entry.
@@ -118,9 +131,53 @@ export function systemTools(shared) {
         if (master !== undefined) throw new Error('system redraw: --master does not apply; a redraw draws every master, as draw does. Limit it with --case or by naming glyphs.');
         return redraw(glyphs, { why, plan, kase: kase === 'both' ? undefined : kase });
       }
-      throw new Error(`system: no action ${action}. Actions: show, set, redraw`);
+      throw new Error(`system: no action ${action}. Actions: show, set, redraw, score, fit`);
     },
   };
+
+  /**
+   * Score the drawing against every copy of each letter in a piece (src/reference/pool.js). The pen
+   * is the piece's, given or pooled as the median of each copy's own; each copy is read in it, and
+   * each drawn letter in the system's stem. Nothing changes and nothing goes on the undo stack.
+   * @param {Piece | string | undefined} given
+   * @param {string | undefined} master
+   */
+  async function score(given, master) {
+    const piece = pieceOf(given, 'score');
+    const { pen, from, read } = await piecePen(shared, piece, master);
+    const regions = Object.entries(piece.letters);
+    /** @type {Record<string, any>} */
+    const letters = {};
+    const systemOff = [];
+    let masterName = null;
+    for (const [glyph, boxes] of regions) {
+      const drawnHere = !!s.font.glyphs[glyph];
+      const copies = [], overlaps = [];
+      /** @type {Record<string, number> | null} */
+      let drawn = null;
+      for (const region of boxes) {
+        if (drawnHere) {
+          const r = await read({ image: undefined, glyph, against: { image: piece.image, region, pen } });
+          masterName ??= r.master;
+          copies.push(r.facets.piece);
+          drawn ??= r.facets.drawn;
+          if (r.overlap != null) overlaps.push(r.overlap);
+        } else copies.push((await read({ region, pen })).facets);
+      }
+      const pooled = poolLetter(copies, drawn);
+      letters[glyph] = {
+        ...(drawnHere ? {} : { drawn: false, note: `no glyph ${glyph} yet: the piece is pooled, nothing is scored` }),
+        ...pooled,
+        ...(overlaps.length ? { overlap: { copies: overlaps, median: Math.round(median(overlaps) * 1000) / 1000, note: 'ink overlap, a guide only' } } : {}),
+      };
+      for (const f of pooled.facets) if (f.kind === 'system' && f.within === false) systemOff.push(`${glyph} ${f.facet}: ${f.off > 0 ? '+' : ''}${f.off} pens`);
+    }
+    const judged = Object.values(letters).filter((l) => l.scored);
+    const verdict = !judged.length ? 'nothing drawn to score; draw the letters, then score again'
+      : systemOff.length ? `${systemOff.length} system facet${systemOff.length > 1 ? 's' : ''} off beyond the copies' own spread: ${systemOff.join('; ')}`
+        : 'every system facet is within the tolerance or the copies\' spread';
+    return { action: 'score', master: masterName, pen: { pixels: pen, from }, letters, systemOff, verdict, changed: 'nothing; system fit proposes spec values' };
+  }
 
   /** @param {string | undefined} kase */
   function show(kase) {

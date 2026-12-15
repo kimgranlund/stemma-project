@@ -11,6 +11,7 @@ Reference images: read a picture, calibrate it to font units, trace it to polygo
 | `calibrate.js` | Calibration: how a reference image's pixels map to font units. |
 | `compare.js` | Render and compare: the reference's ink against an outline filled on the same pixel grid. |
 | `contours.js` | Contours of a reference image: marching squares over ink darkness, with the crossing placed between pixel centres by linear interpolation, so an anti-aliased edge is read to a … |
+| `diagonals.js` | Straight strokes of one letter, upright and slanted (docs/design/reference-images.md, item 10, "Letter"): the diagonals of N, V, W and Z, and the upright stems beside them, read … |
 | `index.js` | Reference images: measure a picture, trace it in font units, and compare an outline with it (docs/design/reference-images.md, issue #270). |
 | `kinds.js` | Panel kinds: what a specimen panel shows, named from a closed set by explicit rules over its measures, with unclassified as a real answer (docs/design/specimen-ingestion.md). |
 | `letter.js` | One letter of a reference, measured as a type designer reads it (docs/design/reference-images.md, item 10, "Letter"): its height and width, the stems it stands on, the bars that … |
@@ -18,6 +19,7 @@ Reference images: read a picture, calibrate it to font units, trace it to polygo
 | `matrix.js` | The scoring matrix (docs/design/reference-images.md): the reference's style brief beside the drawing's, one row per measurable facet, each named by its concept in the … |
 | `module.json` | The folder's manifest: layer L1, may import core, pathops; runs in page, worker, node. |
 | `png.js` | PNG read and write in plain JS, for reference images (docs/design/reference-images.md). |
+| `pool.js` | Several copies of each letter in a lettering piece, pooled and scored against the drawing (docs/design/lettering-seeds.md, "Score and fit"). |
 | `raster.js` | Rasterizing an outline onto a reference image's pixel grid, so the two can be compared pixel for pixel. |
 | `record.js` | The reference record, specimen-record/1 (docs/design/specimen-ingestion.md): what a specimen page shows, as data with its provenance. |
 | `rubric.js` | Rubric scoring for a specimen (docs/design/specimen-ingestion.md): each category gives a position on its scale (what the design is) and a quality grade from 0 to 4 (how well it is … |

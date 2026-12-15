@@ -86,7 +86,7 @@ export const COMMAND_SPECS = {
   tune: { tools: ['tune'], effect: 'edit', flags: { glyph: 'value', clear: 'value', preview: 'bool' }, params: true },
   recipes: { tools: ['recipes'], effect: 'edit', flags: { ...PLAN_FLAGS, build: 'bool', replace: 'bool', propose: 'bool' } },
   draw: { tools: ['draw'], effect: 'edit', flags: { ...PLAN_FLAGS, replace: 'bool', propose: 'bool', skeleton: 'value' } },
-  system: { tools: ['system'], effect: 'edit', flags: { ...PLAN_FLAGS, case: 'value', master: 'value', propose: 'bool' } },
+  system: { tools: ['system'], effect: 'edit', flags: { ...PLAN_FLAGS, case: 'value', master: 'value', propose: 'bool', piece: 'value' } },
   project: { tools: ['project'], effect: 'file', params: true },
   save: { tools: ['project'], effect: 'file', flags: { as: 'value' } },
   projects: { tools: ['project'], effect: 'file' },

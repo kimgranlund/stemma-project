@@ -7,6 +7,7 @@ import { glyphIdOf, glyphNameOf } from '../core/ids.js';
 import { readField, fieldChanges, fieldLabel, labelledFields } from '../core/projectFields.js';
 import { designspacePreview, designspaceLines } from './designspacePreview.js';
 import { layerInView, masterOfTarget } from '../core/model.js';
+import { POLICY } from '../core/policy.js';
 
 
 /**
@@ -85,6 +86,17 @@ function namedPathsChanged(p, name, now) {
   return Object.keys({ ...was.layers, ...now.layers }).some((mid) => pick(was.layers[mid]) !== pick(now.layers[mid]));
 }
 
+/**
+ * Whether a caller may land changes itself: accept a proposal or undo and redo. A caller whose row of
+ * the caller policy proposes even a small edit (an MCP client, a web page) only proposes; the designer
+ * accepts, undoes and redoes (docs/design/agent-tool-api.md, "Doors"). Read from the table, so no list
+ * of callers can fall out of step with it.
+ * @param {import('../core/policy.js').CallerKind} caller
+ */
+export function landsChanges(caller) {
+  return POLICY[caller]?.edit === 'direct';
+}
+
 /** shared: the session's state and helpers, built by createSession in session.js. */
 export function commitTools(shared) {
   const { s, emit, finish, diffGlyphs, applyGlyphChanges, newlyBrokenComponents, componentRefusal, metaDiff, metaStale, staleReads, keepMasterInView, ensureView, pruneSelection, viewIdEpoch } = shared;
@@ -93,10 +105,25 @@ export function commitTools(shared) {
     /**
      * Accept a proposal (whole or by glyph), or reject it. Changes the font.
      * byPerson: the person's own accept (a button or the CLI's accept), which anatomy tags need.
+     * caller: who asks, as edit takes it (a tool that waited passes the caller it took first); else the
+     * running caller. A caller that may not land changes (landsChanges) may not accept, and may reject
+     * only the proposals it made.
      * @param {string} id
-     * @param {{ reject?: boolean, glyphs?: string[], exceptGlyphs?: string[], byPerson?: boolean }} [opts]
+     * @param {{ reject?: boolean, glyphs?: string[], exceptGlyphs?: string[], byPerson?: boolean, caller?: import('../core/policy.js').CallerKind }} [opts]
      */
-    commit(id, { reject = false, glyphs, exceptGlyphs, byPerson = false } = {}) {
+    commit(id, { reject = false, glyphs, exceptGlyphs, byPerson = false, caller } = {}) {
+      const who = caller ?? shared.callerNow();
+      const guest = !byPerson && !landsChanges(who);
+      if (guest && !reject) {
+        throw new Error(`commit: ${who === 'web' ? 'a web page' : 'an MCP client'} proposes; the designer accepts. Leave ${id ?? 'the proposal'} open (save the project to keep it) and ask them to accept it in Stemma.`);
+      }
+      if (guest) {
+        // Only its own: with no id, the newest proposal this caller made, never the designer's or another's.
+        const own = (/** @type {string} */ k) => (s.proposals.get(k)?.by ?? s.exports.get(k)?.caller) === who;
+        const target = id ?? [...s.proposals.keys(), ...s.exports.keys()].filter(own).pop();
+        if (!target || !own(target)) throw new Error(`commit: ${target ?? id ?? 'nothing'} is not a proposal ${who === 'web' ? 'this web page' : 'this MCP client'} made; it may reject only its own. Open ones it made: ${[...s.proposals.keys(), ...s.exports.keys()].filter(own).join(', ') || 'none'}.`);
+        id = target;
+      }
       if (id && s.exports.has(id)) {
         const what = s.exports.get(id).kind === 'skill' ? 'a skill file' : 'an export';
         if (!reject) throw new Error(`${id} is ${what}. The person accepts it with the button or the command "accept ${id}"; commit cannot write files.`);
@@ -245,6 +272,8 @@ export function commitTools(shared) {
     /** Undo, redo, list. Changes the font. */
     history(action = 'list') {
       if (action === 'undo' || action === 'redo') {
+        const who = shared.callerNow();
+        if (!landsChanges(who)) throw new Error(`history: ${who === 'web' ? 'a web page' : 'an MCP client'} may list the history but not ${action}: that changes the font directly, so the designer does it in Stemma. To take back your own open proposal, reject it.`);
         const from = action === 'undo' ? s.undoStack : s.redoStack;
         const to = action === 'undo' ? s.redoStack : s.undoStack;
         const entry = from.pop();
