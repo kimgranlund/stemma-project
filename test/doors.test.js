@@ -524,6 +524,12 @@ test('the MCP handler serves both eras: discover and per-request versions, or in
       assert.match(r.error.message, new RegExp(`protocolVersion.*a string.*\\(${got[i]}\\)`));
     }
   }
+  // server/discover is the probe method; it is refused the same way. An empty string is a string: -32022.
+  const probe = /** @type {any} */ (await createMcpServer({ session: fresh(), tools }).handle({ jsonrpc: '2.0', id: 60, method: 'server/discover', params: { _meta: { [CC]: {} } } }));
+  assert.equal(probe.error.code, -32602);
+  assert.equal(probe.error.data.field, VK);
+  const empty = /** @type {any} */ (await server.handle({ jsonrpc: '2.0', id: 61, method: 'tools/list', params: { _meta: { [VK]: '', [CC]: {} } } }));
+  assert.equal(empty.error.code, -32022);
   // A legacy request may carry other _meta keys (progressToken, or an extension's io.modelcontextprotocol/* key):
   // after initialize it is still served as legacy.
   const other = /** @type {any} */ (await initialized.handle({ jsonrpc: '2.0', id: 50, method: 'tools/list', params: { _meta: { progressToken: 'p1', 'io.modelcontextprotocol/related-task': { taskId: 't1' } } } }));
