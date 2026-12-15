@@ -23,7 +23,7 @@ The model and the machinery every other folder builds on: plain-data font model,
 | `kerning.js` | Kerning in the font model: each master's groups and pairs, as UFO 3 holds them. |
 | `letterRecipes.js` | Letter recipes: a letter as parts at named positions, and as a relation to other letters, so a lettering system is data a person and the agent can read and change … |
 | `model.js` | The font model is plain data: JSON-shaped objects with no classes, methods or DOM references, so any part of it can be structured-cloned to a worker. |
-| `module.json` | The folder's manifest: layer foundation, may import nothing in src; runs in page, worker, node. |
+| `module.json` | The folder's manifest: tier foundation, may import nothing in src; runs in page, worker, node. |
 | `nameFeatures.js` | OpenType features written from glyph names, as Glyphs writes its automatic feature code: a.sc gives smcp and c2sc, .case gives case, .tf .osf .lf .tosf give tnum onum lnum pnum, … |
 | `parts.js` | Named parts for skeletons: the shapes a lettering system repeats (a stem, a bar with its spur, an arch, a bowl, a diagonal leg, a diagonal, a closed round, an open round, the G's … |
 | `pathEdit.js` | Structural edits on a path, shared by the L0 operations (src/ops/) and the treatments that rebuild an outline (src/treatments/): split a segment at t, and replace the points … |

@@ -54,7 +54,7 @@ An analogy earns its place only if it predicts something, and each one below als
 | Command (GoF, 1994) | An edit is `{ op, args }`; each op that adds something names its inverse, so undo is another command | GoF commands are objects with an `execute()` method. Here they are inert data that a registry interprets, which is what makes them serialisable, loggable and safe to accept from a model |
 | Memento (GoF, 1994) | `apply` returns the new layer with its undo record; a font-wide job is one undo step | Mementos are opaque snapshots. These records are readable steps with a label, so history doubles as an explanation |
 | Event Sourcing (Fowler, 2005) | The session script logs every act; a fresh session replays it to the same state | Event sourcing logs facts that happened. The script logs commands, which re-run logic, so a changed operation can replay differently. That is why CI replays recorded runs and fails a pass it can't reproduce |
-| Interpreter (GoF, 1994) | One grammar parses CLI lines and the selector language; higher layers compile down to L0 operations | The top layer, intent, is interpreted by a language model, which is not deterministic. So it must emit L0 data a person or a test can inspect, never act on its own |
+| Interpreter (GoF, 1994) | One grammar parses CLI lines and the selector language; higher tiers compile down to L0 operations | The top tier, intent, is interpreted by a language model, which is not deterministic. So it must emit L0 data a person or a test can inspect, never act on its own |
 | Facade (GoF, 1994) | `session.tools` and `dispatch(name, input)` give every caller one surface over the model, history and proposals | A facade usually hides a messy subsystem. Here the face is the contract, and the subsystem is shaped to fit it |
 | Ports and Adapters (Cockburn, 2005) | GUI, chat, a shell binary, an MCP server and WebMCP are adapters over one session | Ports assume adapters are interchangeable. Doors here differ on purpose: opening a file needs a person's click, and some steps are refused to any agent |
 | Pipes and Filters (McIlroy, 1964; Unix, 1973) | `glyphs(all) / masters(all) >> corner[concave][turnAngle>=80]` filters step by step; `pipe` runs steps as one undo record | Unix streams text between stages. Stemma passes named handles (`$traps`), so 300 ids never cross the model's context window |
@@ -73,7 +73,7 @@ The approach costs something in four places. None is a reason not to do it, but 
 
 **Granularity drifts both ways.** Commands that are too fine (move one point) flood the model's context and the history. Commands that are too coarse (make it bolder) hide the geometry and can't be checked. Stemma answers with layers: L0 operations are the only code that changes geometry; measures, treatments, font-wide jobs and intent all compile down to L0. The model sees about 30 tools, and the 60-odd L0 operations are arguments to one `edit` tool rather than tools of their own.
 
-_Diagram: five layers · one writes (see the live doc)._
+_Diagram: five tiers · one writes (see the live doc)._
 
 The model can work at any level, but whatever it asks for arrives at the bottom as L0 steps a person or a test can read.
 

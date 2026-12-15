@@ -18,7 +18,7 @@ In scope: splitting a page into panels, naming what each panel shows, isolating 
 
 ## Pipeline
 
-Ingestion runs in seven steps. Steps 1 to 5 are pure code in `src/reference/` (layer L1, page, worker or Node, no dependency): `specimen.js` (panels and glyphs), `linefill.js`, `traits.js`, `kinds.js`, `rubric.js` and `record.js`. Step 6 is the model's judgement, recorded as judged. Step 7 combines both.
+Ingestion runs in seven steps. Steps 1 to 5 are pure code in `src/reference/` (tier L1, page, worker or Node, no dependency): `specimen.js` (panels and glyphs), `linefill.js`, `traits.js`, `kinds.js`, `rubric.js` and `record.js`. Step 6 is the model's judgement, recorded as judged. Step 7 combines both.
 
 1. **Intake.** One image or a set of images, each with its provenance: source URL, the date it was captured, how it was captured (screenshot, download, scan), and the designer, foundry and licence notes the page states. The bytes are stored once, by hash, in the project's `attachments/`, as chat images are.
 2. **Panels.** `splitPanels` finds the rectangles of one flat colour that stand apart from their surroundings (the cards of a Behance page, the sheets of a PDF specimen). A panel shows as a pair of long straight edges: a colour run that starts at the same x in row after row, and one that ends there. Both directions are tried, so a panel whose glyphs bleed off its sides is still found by its top and bottom. A rectangle that mostly holds other rectangles is a container (a white column of cards) and gives way to them. On the Fab Figures screenshot it finds all 11 specimen panels, plus the page's own chrome. Bands of a panel's own colour split only by thin lines are a panel ruled across (a setting, a style grid), not cards, so the panel stays whole.

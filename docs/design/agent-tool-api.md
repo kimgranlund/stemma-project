@@ -8,7 +8,7 @@
 
 Stemma's agent should drive type design through about a dozen consolidated tools that sit on one shared operation kernel, one selector language and one proposal-based transaction model. The same kernel serves the canvas, the chat and a CLI, so a drag, a typed command and an agent step are the same operation with the same name.
 
-- **Five layers, one kernel.** L0 operations (insert a node, move a handle) and L1 measurements are the only code that touches geometry. L2 treatments (ink trap, round corner, chamfer), L3 font-wide jobs and L4 language intent all compile down to L0 operations.
+- **Five tiers, one kernel.** L0 operations (insert a node, move a handle) and L1 measurements are the only code that touches geometry. L2 treatments (ink trap, round corner, chamfer), L3 font-wide jobs and L4 language intent all compile down to L0 operations.
 - **Selectors are the bridge from language to geometry.** "Sharp corners 80 degrees or more" becomes `corner[concave][turn``Angle``>=80]`, a query the agent runs, counts and highlights before it changes anything.
 - **Nothing lands without a proposal.** Every edit tool returns a proposal: a diff, a ghost preview on the canvas, check warnings and a one-line why. Accepting is one undo step, and accepting a subset (per glyph, per master) is allowed.
 - **Code mode for composition.** When no treatment fits, the agent writes a short JavaScript script against the same SDK, run in a sandboxed Web Worker. The script can only emit operations into a proposal, so it gets the same preview, checks and undo as anything else.
@@ -41,7 +41,7 @@ The chat is a shell and the agent is its operator. The harness holds session sta
 
 _Diagram: Stemma agent architecture · 3 callers, 5 layers, 1 transaction path (see the live doc)._
 
-Higher layers never touch geometry directly; each compiles to the layer below, and only L0 changes the model. Agent and CLI edits pass through a proposal before they land. Canvas drags call L0 directly and commit one undo step on release, as the Bezier spec already defines.
+Higher tiers never touch geometry directly; each compiles to the tier below, and only L0 changes the model. Agent and CLI edits pass through a proposal before they land. Canvas drags call L0 directly and commit one undo step on release, as the Bezier spec already defines.
 
 | Layer | Answers | Examples | Exposed to the model as |
 |---|---|---|---|
@@ -351,7 +351,7 @@ Kim Granlund decided these on 11 December 2026.
 - **2026-12-11. Treatments:** they are live by default.
 - **2026-12-11. Anatomy tags:** the agent infers them from geometry, and the person confirms them once per glyph.
 - **2026-12-11. Review threshold:** 20 glyphs to start, tuned later.
-- **2026-12-11. Test set:** about 50 requests across the five layers, each with a geometric check. It is built with the prototype and runs on every API change.
+- **2026-12-11. Test set:** about 50 requests across the five tiers, each with a geometric check. It is built with the prototype and runs on every API change.
 
 Added on 11 December 2026, with Kim's approval of the glyph creation plan ([glyph creation](glyph-creation.md)):
 

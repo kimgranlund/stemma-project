@@ -1,4 +1,4 @@
-# UI materials: how the chrome's surfaces are painted
+# UI materials: how the chrome parts are painted
 
 A material is how a part is painted, never how big it is. Stemma's chrome is **Flat**: no light, opaque overlays, filled faces, in colour. Under `prefers-contrast: more` and in forced colours its delineation turns to **line**: every neutral face takes the page, every edge the strong line, and nothing casts. The system comes from the ui-materials skill (Claude design plugin, read 15 December 2026); its tokens live in `src/ui/uiMaterial.js` and `scripts/build-tokens.mjs` writes them into `src/tokens.css`. Issue #379.
 
@@ -8,7 +8,7 @@ An editor of outlines reads by its marks: the outline, nodes, handles and metric
 
 ## The parts
 
-Each surface has three attributes (the skill's taxonomy): its **layer** (base, or an overlay above the content), its **relief** (ground, raised, etched, recessed) and its **face** (neutral, solid, emissive, display). `PARTS` in `src/ui/uiMaterial.js` lists every one with the rule in `src/app.css` that paints it.
+Each chrome part has three attributes (the skill's taxonomy): its **material layer** (base, or an overlay above the content), its **relief** (ground, raised, etched, recessed) and its **face** (neutral, solid, emissive, display). `PARTS` in `src/ui/uiMaterial.js` lists every one with the rule in `src/app.css` that paints it.
 
 | Part | Layer | Relief | Face | Paint |
 |---|---|---|---|---|

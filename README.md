@@ -77,7 +77,7 @@ src/
   workers/     snapshot (typed arrays, transferable), pool, worker entry, font-wide jobs
   diag/        problems: the buffer, redaction, the stemma.report/1 report and its schema, ticket kinds, page hooks
   skills/      chat skills: the built-in Markdown files, their generated registry, the parser and checker
-  tools/       the tool surface every caller shares: the model's tool list and the CLI command table
+  tools/       the tool table every caller shares: the model's tool list and the CLI command table
   doors/       the outside doors: the MCP server's JSON-RPC handler and the WebMCP registration, each running the model tools as its own caller, and the picture tool only an MCP host gets (a PNG of a glyph)
   agent/       session (shared state; tools in one file per family: read, edit, project, questions), the CLI and the chat loop
   canvas/      view, render layers, hit testing, Select tool

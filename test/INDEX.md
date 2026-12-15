@@ -109,7 +109,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `splitCanvas.test.js` | The split half as a second editing canvas (docs/design/screen-layout.md, "Split"): both halves read one session, so an edit in either shows in both and is one undo step; the … |
 | `store.test.js` | Tests `src/formats/xml.js`, `src/formats/plist.js`, `src/store/glif.js`. |
 | `stroke.test.js` | Tests `src/core/stroke.js`, `src/kernel/index.js`, `src/core/model.js`. |
-| `surfaceGate.test.js` | The tool surface gate reaches every path (issue #307, docs/design/foundation-gaps.md, "Surface manifest"): each command declares the tools it runs, a pipeline asks about all its … |
+| `surfaceGate.test.js` | The surface gate reaches every path (issue #307, docs/design/foundation-gaps.md, "Surface manifest"): each command declares the tools it runs, a pipeline asks about all its stages … |
 | `surfaces.test.js` | The surface manifests and needs (src/surfaces/, docs/design/foundation-gaps.md, "Surface manifest"). |
 | `system.test.js` | The system command: show, set and redraw the system spec draw builds from (src/agent/systemTools.js). |
 | `systemFit.test.js` | system fit (src/agent/systemFit.js): spec values proposed from a piece, judged on letters held out of the fit, never applied. |

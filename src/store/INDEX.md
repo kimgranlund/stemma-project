@@ -16,7 +16,7 @@ Saving and opening: UFO 3 and the designspace, the .stemma project folder, zip, 
 | `files.js` | The files service: save, open and export, shared by the header, the CLI and the agent. |
 | `fs.js` | File system adapters with one small async interface, so the project code runs the same on OPFS, a folder the person linked, and memory (tests): list(prefix) every file path under … |
 | `glif.js` | .glif (UFO 3 glyph format 2) <-> one Stemma layer. |
-| `module.json` | The folder's manifest: layer io, may import core, vocab, export, formats, vendor; runs in page, worker, node. |
+| `module.json` | The folder's manifest: tier io, may import core, vocab, export, formats, vendor; runs in page, worker, node. |
 | `project.js` | The .stemma project folder: save and load a font with its settings and history, on any adapter from fs.js. |
 | `proofSamples.js` | Saved proof samples and the receipts of built fonts, in the files service: the sample book (samples.js) of the open project, the bytes of the last build kept in memory, the sample … |
 | `samples.js` | Saved proof samples and the receipts of built fonts (issue #86). |

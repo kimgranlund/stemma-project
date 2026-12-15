@@ -12,7 +12,7 @@ The SVG editing surface: viewport, rendering, hit testing, the Select tool and t
 | `keyed.js` | A keyed element pool for one SVG group. |
 | `keymap.js` | The canvas keyboard map: which key press means which canvas command. |
 | `measureTool.js` | The Measure tool (L): a slice across the ink at the pointer, horizontal by default and vertical with Option held. |
-| `module.json` | The folder's manifest: layer ui, may import core, ops, measure, treatments, pathops, vocab, vendor; runs in page, node; touches the DOM. |
+| `module.json` | The folder's manifest: tier ui, may import core, ops, measure, treatments, pathops, vocab, vendor; runs in page, node; touches the DOM. |
 | `navTool.js` | The Hand tool (H) and the Zoom tool (Z), as in Glyphs (Glyphs 4 Handbook, "Panning" and "Zooming", read 2026-12-13): with the Hand, a drag moves the view; with the Zoom tool, a … |
 | `overlay.js` | Tool overlays: what a tool draws over the glyph while it works (the Pen's draft, the Measure tool's slice). |
 | `penDraft.js` | The Pen's draft: the path being drawn, in font units, before it exists. |

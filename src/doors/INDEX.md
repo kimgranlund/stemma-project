@@ -7,7 +7,7 @@ The outside doors to the one session: thin protocol adapters that take a session
 | File | What it is |
 |---|---|
 | `mcp.js` | The MCP door: Stemma's model tools offered to any MCP host (Claude Code, Claude Desktop, an IDE) as a JSON-RPC handler with no transport and no dependency … |
-| `module.json` | The folder's manifest: layer app, may import core, reference, surfaces; runs in page, node. |
+| `module.json` | The folder's manifest: tier app, may import core, reference, surfaces; runs in page, node. |
 | `pictureTool.js` | The picture tool: a picture of a glyph for an MCP host, which has no canvas to look at (docs/design/agent-tool-api.md, "Doors"; issue #362). |
 | `webmcp.js` | The WebMCP door: the open page offers Stemma's model tools to an agent in the browser, through the draft WebMCP API (docs/design/agent-tool-api.md, "Doors"). |
 

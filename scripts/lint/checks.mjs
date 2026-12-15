@@ -102,7 +102,7 @@ function importCycles(mods) {
   return [...out.values()];
 }
 
-/** R3: every src folder has a well-formed module.json, and its mayImport names real folders and its public list names real files. A3: no folder lists one of a higher layer, and the lists hold no cycle. */
+/** R3: every src folder has a well-formed module.json, and its mayImport names real folders and its public list names real files. A3: no folder lists one of a higher tier, and the lists hold no cycle. */
 const modules = {
   name: 'modules',
   criteria: 'R3 A3',
@@ -658,6 +658,93 @@ function dedupe(list) {
   return list.filter((v) => { const k = `${v.key}|${v.message}`; if (seen.has(k)) return false; seen.add(k); return true; });
 }
 
+// ------------------------------------------------------------ N9: the engineering glossary (issue #416)
+
+/**
+ * The rows of docs/glossary.md's table: { term, home, aliases, retired }. Aliases in backticks are code
+ * spellings (a JSON key, a CSS property) that live in their home file, so they are kept apart from words.
+ */
+export function glossaryRows(text) {
+  const rows = text.split('\n').filter((l) => /^\|/.test(l) && !/^\|\s*-/.test(l)).map((l) => l.replace(/^\|\s*|\s*\|\s*$/g, '').split(/\s*\|\s*/));
+  if (!rows.length) return [];
+  const head = rows[0].map((h) => h.toLowerCase());
+  const col = (name) => head.indexOf(name);
+  const list = (cell = '') => cell.split(/[;,]\s*/).map((s) => s.trim()).filter(Boolean);
+  return rows.slice(1).map((r) => {
+    const aliases = list(r[col('aliases')]);
+    return {
+      term: (r[col('term')] ?? '').trim().toLowerCase(),
+      home: (r[col('home')] ?? '').replace(/`/g, '').trim(),
+      words: aliases.filter((a) => !a.startsWith('`')).map((a) => a.toLowerCase()),
+      code: aliases.filter((a) => a.startsWith('`')),
+      retired: list(r[col('retired')]).map((a) => a.toLowerCase()),
+    };
+  });
+}
+
+// Where a retired phrase must not come back: the code, the scripts, the tests and every doc an agent reads.
+const TERM_FOLDERS = ['src', 'scripts', 'test', 'docs', 'evals', 'gateway', 'bin', '.claude/rules'];
+const TERM_FILES = ['README.md', 'CLAUDE.md', 'AGENTS.md', 'index.html'];
+const TERM_SKIP = /^(docs\/glossary\.md|scripts\/lint\/checks\.mjs)$/;
+
+const terms = {
+  name: 'terms',
+  criteria: 'N9',
+  input: async (root) => {
+    const { schemes } = await import('../../src/vocab/index.js');
+    const designer = new Set();
+    for (const s of schemes) for (const c of [s, ...(s.concepts ?? [])])
+      for (const l of [c.prefLabel, ...(c.altLabel ?? []), ...(c.hiddenLabel ?? [])].filter(Boolean)) designer.add(l.toLowerCase());
+    const files = [...TERM_FOLDERS.flatMap((f) => walk(join(root, f), { ext: /\.(m?js|cjs|md|json|css|html)$/, skip: /\/(vendor|node_modules|fixtures|runs|replay)\// })), ...TERM_FILES.map((f) => join(root, f))]
+      .map((p) => relative(root, p).split('\\').join('/')).filter((f) => !TERM_SKIP.test(f))
+      .flatMap((file) => { try { return [{ file, text: readFileSync(join(root, file), 'utf8') }]; } catch { return []; } }); // a listed root file may be absent
+    return { rows: glossaryRows(readFileSync(join(root, 'docs', 'glossary.md'), 'utf8')), designer: [...designer.keys()], files };
+  },
+  scan: ({ rows, designer, files }) => {
+    const out = [];
+    const owner = new Map(); // word -> the term it means
+    const claim = (word, term) => {
+      if (owner.has(word) && owner.get(word) !== term) out.push({ key: `two senses: ${word}`, message: `docs/glossary.md: "${word}" means both ${owner.get(word)} and ${term}; give one of them another word and retire the old phrase` });
+      else owner.set(word, term);
+    };
+    const seen = new Set();
+    for (const r of rows) {
+      if (seen.has(r.term)) out.push({ key: `twice: ${r.term}`, message: `docs/glossary.md: "${r.term}" has two rows; one term, one meaning` });
+      seen.add(r.term);
+      for (const w of [r.term, ...r.words]) claim(w, r.term);
+      for (const w of [r.term, ...r.words]) if (designer.includes(w) && !r.home.startsWith('src/vocab/schemes/'))
+        out.push({ key: `designer word: ${w}`, message: `docs/glossary.md: "${w}" is a designer word in src/vocab/schemes/; keep its designer sense and name the scheme as its home, or call the engineering thing something else` });
+    }
+    const retired = rows.flatMap((r) => r.retired.map((p) => ({ p, term: r.term, re: new RegExp(`(^|[^\\w-])${p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/'/g, "['’]")}(?![\\w-])`, 'i') })));
+    for (const { file, text } of files) text.split('\n').forEach((line, i) => {
+      for (const { p, term, re } of retired) if (re.test(line))
+        out.push({ key: `retired in ${file}`, message: `${file}:${i + 1}: "${p}" is a retired sense; say it as docs/glossary.md says (${term} keeps its one meaning)` });
+    });
+    return out;
+  },
+  bad: {
+    rows: glossaryRows([
+      '| Term | Meaning | Home | Aliases | Retired |', '|---|---|---|---|---|',
+      '| surface | a deployment | `src/surfaces/` | | tool surface |',
+      '| surface | a painted pane | `src/ui/` | | |',
+      '| tool table | the tools | `src/tools/` | shared tools | |',
+      '| tool list | the model tools | `src/tools/` | shared tools | |',
+      '| layer | a module rank | `src/*/module.json` | | |',
+      // Good parts, which exact keeps unflagged: a code alias shared by two rows, a designer word homed at its scheme.
+      '| tier | a module rank | `src/*/module.json` | `layer` | |',
+      '| material layer | base or overlay | `src/ui/uiMaterial.js` | `layer` | |',
+      '| part | an anatomy part | `src/vocab/schemes/anatomy.json` | | |',
+    ].join('\n')),
+    designer: ['layer', 'part'],
+    files: [
+      { file: 'src/tools/INDEX.md', text: 'The tool surface every caller shares.\n' },
+      { file: 'src/ui/uiMaterial.js', text: '// a material layer, base or overlay; the surface manifest; a tool-surface-ish word\nconst x = { layer: "base" };\n' },
+    ],
+  },
+  exact: true,
+  expect: ['twice: surface', 'two senses: shared tools', 'designer word: layer', 'retired in src/tools/INDEX.md'],
+};
+
 // ------------------------------------------------------------ A6, P2, T2, X4, C7, F5 (decision of 13 December 2026)
 
 // A6: a session tool produces L0 steps and runs them through edit. Only the commit path
@@ -1048,5 +1135,5 @@ const opEvals = {
 };
 
 export const CHECKS = [layers, modules, opNames, argNames, opEffects, opPairs, cliParity, uniqueExports, duplicates,
-  unusedExports, deps, silentCatch, noIndexAddress, noDirectGeometry, signalWrites, listenerSignal, glossary,
+  unusedExports, deps, silentCatch, noIndexAddress, noDirectGeometry, signalWrites, listenerSignal, glossary, terms,
   fontWriters, policyReaders, surfaceNeeds, eventSwitch, modelTypedefs, promptBudget, citations, decisions, rawPx, rawColor, opEvals];
