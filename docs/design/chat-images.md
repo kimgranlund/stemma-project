@@ -1,5 +1,8 @@
 # Images in the chat
 
+Status: spec.
+Purpose: Images in the chat: pasting, dropping or picking one, and how it reaches the model.
+
 12 December 2026 · Kim Granlund
 
 You can paste an image into the chat's message box, drop one on the composer, or pick one with the **Image** button (the picture icon at the composer's bottom left). It waits as a thumbnail chip beside the selection chip, with × to leave it out, and goes with your next message. Use it for a sketch or a specimen scan ("draw a g like this one", "match this terminal"), a reference glyph to compare with the canvas, or a screenshot. The Problems report form takes pasted screenshots too.

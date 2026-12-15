@@ -1,5 +1,8 @@
 # Design the app as a CLI
 
+Status: study.
+Purpose: Why an app should give every action a command line that the screen, the agent and the shell all call.
+
 *Every interface becomes a client*
 
 > Exported from the live design doc: https://claude.ai/artifact/AzG3Bwg5ucjqMPmPwBcsBU
@@ -61,7 +64,7 @@ An analogy earns its place only if it predicts something, and each one below als
 | Strategy (GoF, 1994) | Path booleans and curve fitting sit behind one interface, pure JS first, WebAssembly to be benchmarked; treatments are parametric strategies on a corner | Holds well. The only strain is that a treatment can stay live and re-apply on every edit, which makes it closer to a constraint than a one-off algorithm choice |
 | Observer (GoF, 1994), as signals | The session copies a few coarse roots (font, glyph, selection, scene) into Solid signals; each panel redraws from the roots it reads | Classic observers watch the model itself. Here signals are a projection; the session stays synchronous and is the source of truth, so a tool always reads its own writes |
 | CQRS (Greg Young, via Fowler, 2011) | Read tools (`find`, `measure`, `inspect`; 17 of 29 tools are read-only) never change the font; L1 measures are computed, never stored | There is one model, not separate read and write models. It is command-query separation at the tool boundary, which is the part worth keeping; Fowler himself warns against full CQRS across a whole system |
-| Proxy (GoF, 1994), as an approval gate | An agent edit over 20 glyphs, or on the always-propose list, comes back as a proposal instead of landing | A proxy is meant to be transparent. This gate changes the result's type (applied versus proposed), so every caller has to understand it. It is closer to a policy decision point than a proxy |
+| Proxy (GoF, 1994), as an approval gate | An agent edit over the review threshold, or on the always-propose list (settled decision SD3, `docs/INDEX.md`), comes back as a proposal instead of landing | A proxy is meant to be transparent. This gate changes the result's type (applied versus proposed), so every caller has to understand it. It is closer to a policy decision point than a proxy |
 
 The pattern that matters most is the plainest one: Command, taken literally as data. Most of the others fall out of it.
 

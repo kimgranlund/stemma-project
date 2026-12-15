@@ -1,5 +1,8 @@
 # Masters, axes and named instances
 
+Status: spec.
+Purpose: Masters, axes and named instances: the model, the operations and the designspace mapping.
+
 Issues #66 (create or duplicate a master, edit its metrics) and #67 (author axes, mappings and named instances). The logic, the agent and the CLI are built; the master and designspace panels wait for the Solid migration.
 
 ## Model

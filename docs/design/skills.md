@@ -1,5 +1,8 @@
 # Skills in the chat
 
+Status: spec.
+Purpose: Chat skills: short Markdown how-tos the model loads by name, built-in or a project's own.
+
 A skill is a short how-to guide for a common request, written as one Markdown file. The chat model sees only each
 skill's name and description; it loads a skill's full text with the `skill` tool when a request matches, and the
 designer can call one directly with `/name`. Built-in skills ship with the app; a project's own skills live in its
@@ -76,8 +79,8 @@ the font without a separate tag.
 
 The limits are a guard rail that keeps the model on the skill's steps, not a security boundary: loading another skill
 widens them, and a project skill may list any tool. The safety line is unchanged and applies to every call, with or
-without a skill: an edit is one undo step labelled with its why, and an edit over 20 glyphs, or one using an
-operation in `alwaysPropose` (overlap removal, export), comes back as a proposal. The CLI and the eval runners call
+without a skill: an edit is one undo step labelled with its why, and an edit over the review threshold, or one using an
+operation in `alwaysPropose`, comes back as a proposal (settled decision SD3, `docs/INDEX.md`). The CLI and the eval runners call
 tools directly and are not limited.
 
 ## Built-in skills

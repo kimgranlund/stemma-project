@@ -1,5 +1,8 @@
 # UI colours: one generated system for the chrome and the canvas
 
+Status: spec.
+Purpose: The chrome's colours: one generated colour system of roles, its modes and the contrast floors it is held to.
+
 Every colour outside a built font's own pixels is a token, and every token is a role of one colour system. The system is generated, not picked: `src/colors.css` comes out of the ui-colors design skill (Claude design plugin, `scripts/system.mjs`, read 15 December 2026) from the request in `src/ui/colors.request.json`. The app names its colours as roles of that system in `src/ui/uiColors.js`, and `scripts/build-tokens.mjs` writes them into `src/tokens.css` beside the lengths. `src/app.css` reads only the tokens; the lint check `raw-color` (rule U4) fails a literal colour anywhere else. Issue #378.
 
 ## The system

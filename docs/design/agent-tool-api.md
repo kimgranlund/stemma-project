@@ -1,5 +1,8 @@
 # Stemma agent tool API
 
+Status: spec.
+Purpose: The agent tool API: the tiers, the consolidated tools, the selector language and the proposal model every caller shares.
+
 > Exported from the live design doc: https://claude.ai/artifact/NPSKJowryk3L8mejaX6ccL
 
 2026-12-11 · Kim Granlund
@@ -204,7 +207,7 @@ Rules:
 
 1. **Partial accept.** `commit` takes the whole proposal or a subset by glyph, master or step, so "yes, but not the a" needs no new proposal. A subset that would leave a component without its base glyph (in any master) or in a loop is refused before anything changes: the error names the host, placement id, base, masters and the glyphs to include, and the proposal stays open. A component that was already broken before the proposal does not block it.
 1. **One undo step per accept.** Undo is labelled with the why. A font job on 200 glyphs is still one undo step, and `history` can also undo it glyph by glyph.
-1. **Checkpoints before big jobs.** The harness creates a named checkpoint before any proposal that touches more than 20 glyphs, so the person can restore the whole font in one move.
+1. **Checkpoints before big jobs.** The harness creates a named checkpoint before any proposal that touches more glyphs than the review threshold (settled decision SD3, `docs/INDEX.md`), so the person can restore the whole font in one move.
 1. **Compatibility is part of the proposal.** A structural treatment either runs in every master with the same node structure or reports which masters it would break before accept, never after.
 1. **Live or baked.** A live treatment is stored on the corner id with its params and re-applied on each change, like a Glyphs corner component; baking turns it into ordinary nodes. Export always bakes. A treatment whose target is gone stays attached and is reported: a bake that includes it is refused before any layer changes, and font export (and the .glyphs export, which draws treatments in) refuses the affected files unless the omission is explicit (`--omit-skipped`), in which case each one left out is named in the result.
 1. **Auto-accept is narrow.** Only steps that keep geometry and are fully reversible, such as `correctDirection` and `setStartNode`, may skip the click, and only when the person turns that on. Delete, decompose, overlap removal, export and anything over the checkpoint threshold always wait.

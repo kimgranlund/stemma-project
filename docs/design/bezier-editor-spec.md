@@ -1,5 +1,8 @@
 # Stemma Bezier path editor spec
 
+Status: spec.
+Purpose: The path editor: node types, the typed operations on nodes, handles and segments, and the SVG view that draws the model.
+
 > Exported from the live design doc: https://claude.ai/artifact/1c6GzSCCxvzPB7x8k9L4Ss
 
 2026-12-11 · Kim Granlund

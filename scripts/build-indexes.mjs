@@ -47,9 +47,23 @@ function leadingComment(text, mark) {
   return out.join(' ');
 }
 
+/** A design doc's status and purpose lines (issue #417): { status, purpose }, either one null when absent. */
+export function docStatus(text) {
+  const head = text.split('\n').slice(0, 8).join('\n');
+  return { status: head.match(/^Status: (.+?)\.?$/m)?.[1] ?? null, purpose: head.match(/^Purpose: (.+)$/m)?.[1] ?? null };
+}
+const STATUSES = /^(study|spec|superseded by \S.*)$/;
+
 /** What a file is, from its own header. */
 export function describe(path) {
   const ext = extname(path);
+  if (ext === '.png' && /[\\/]docs[\\/][^\\/]+$/.test(path)) {
+    // An image says where it is shown, found by its name in the README and the docs.
+    const name = path.split(/[\\/]/).pop();
+    const root = join(dirname(path), '..');
+    const users = ['README.md', 'docs/INDEX.md'].filter((f) => existsSync(join(root, f)) && readFileSync(join(root, f), 'utf8').split(BEGIN)[0].includes(name));
+    return users.length ? `An image shown in ${users.map((u) => `\`${u}\``).join(' and ')}.` : 'An image nothing shows yet.';
+  }
   let text;
   try { text = readFileSync(path, 'utf8'); } catch { return ''; }
   if (/\.(m?js|cjs|mts)$/.test(path)) {
@@ -74,6 +88,8 @@ export function describe(path) {
     return '';
   }
   if (ext === '.md') {
+    const { status, purpose } = docStatus(text);
+    if (purpose) return `${status ? `(${status}) ` : ''}${firstSentence(purpose)}`;
     const fm = text.match(/^---\n([\s\S]*?)\n---/);
     const desc = fm?.[1].match(/^description:\s*(.+)$/m);
     if (desc) return firstSentence(desc[1]);
@@ -188,8 +204,38 @@ export function check(root = ROOT) {
       if (!existsSync(fromBase) && !existsSync(fromRoot)) problems.push(`${file} names ${p}, which does not exist`);
     }
   }
+  // Design docs (issues #417, #419): a status and a purpose line under the title, and every written path resolves.
+  const design = join(root, 'docs', 'design');
+  if (existsSync(design)) for (const name of readdirSync(design).filter((n) => n.endsWith('.md')).sort()) {
+    const file = `docs/design/${name}`;
+    const text = readFileSync(join(design, name), 'utf8');
+    const { status, purpose } = docStatus(text);
+    if (!status) problems.push(`${file} has no "Status:" line under its title (study, spec, or superseded by <doc>)`);
+    else if (!STATUSES.test(status)) problems.push(`${file} has status "${status}"; use study, spec, or superseded by <doc>`);
+    if (!purpose) problems.push(`${file} has no "Purpose:" line under its title: one sentence on what it is for`);
+    const isDir = (p) => [join(design, p), join(root, p)].some((d) => existsSync(d) && statSync(d).isDirectory());
+    for (const p of namedPaths(text, isDir)) {
+      const clean = p.replace(/\/$/, '').replace(/^\.\//, '').replace(/:\d+(-\d+)?$/, '');
+      if (/[<*{]/.test(clean) || /^(\.stemma|com\.)/.test(clean) || ELSEWHERE.some((e) => e.test(clean))) continue;
+      if (!existsSync(join(design, clean)) && !existsSync(join(root, clean))) problems.push(`${file} names ${p}, which does not exist`);
+    }
+  }
   return problems;
 }
+
+/**
+ * Paths a design doc may name that are not in this repo, each with its reason. Anything else a design doc
+ * names in a link or a code span whose first folder exists here must exist.
+ */
+const ELSEWHERE = [
+  /^docs\/guides\//, // stemma-prototype's guides (agent-tool-api.md cites its anatomy detectors)
+  /^\.github\/workflows\/stemma-font\.yml$/, // a proposed workflow for a font's own repository (cli-ideas.md)
+  /^test\/spec\.txt$/, // the GFM spec's test file in github/cmark-gfm (screen-layout.md)
+  /^evals\/references\/local\//, // git-ignored local copies of reference images (specimen-ingestion.md)
+  /^\.\.\/sources\//, // a linked project's sources folder, outside the .stemma folder (stemma-project-folder.md)
+  /^scripts\/system\.mjs$/, // the ui-colors design skill's generator, not this repo's (ui-colors.md)
+  /^src\/types\/?$/, // the rubric's planned types folder, never built: folded into src/core/types.js (code-rubric.md)
+];
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   if (process.argv.includes('--check')) {

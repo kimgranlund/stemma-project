@@ -1,5 +1,8 @@
 # Stemma model gateway
 
+Status: spec.
+Purpose: The local model gateway: how a chat turn flows, who owns the key, safety rules, and the live, replay and test modes.
+
 > Exported from the live design doc: https://claude.ai/artifact/BLybMBWEArfK4Ne4SdkN1x
 
 2026-12-11 · Kim Granlund

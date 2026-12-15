@@ -1,5 +1,8 @@
 # Stemma lexicon, taxonomy and ontology
 
+Status: spec.
+Purpose: The designer vocabulary: SKOS-style schemes, the ontology of the font model, and how a word in a request resolves to an id.
+
 > Exported from the live design doc: https://claude.ai/artifact/NkyTa6VNcfjKBbiSDQLD4S
 
 2026-12-11 · Kim Granlund

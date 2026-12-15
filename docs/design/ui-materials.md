@@ -1,5 +1,8 @@
 # UI materials: how the chrome parts are painted
 
+Status: spec.
+Purpose: How the chrome parts are painted: the Flat material, line for more contrast, and the parts table.
+
 A material is how a part is painted, never how big it is. Stemma's chrome is **Flat**: no light, opaque overlays, filled faces, in colour. Under `prefers-contrast: more` and in forced colours its delineation turns to **line**: every neutral face takes the page, every edge the strong line, and nothing casts. The system comes from the ui-materials skill (Claude design plugin, read 15 December 2026); its tokens live in `src/ui/uiMaterial.js` and `scripts/build-tokens.mjs` writes them into `src/tokens.css`. Issue #379.
 
 ## Why Flat

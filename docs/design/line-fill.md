@@ -1,5 +1,8 @@
 # Line-fill treatment (#295)
 
+Status: spec.
+Purpose: The line-fill treatment: a glyph drawn as thin lines following its skeleton, or as concentric rings, built in slices.
+
 > Exported from the live design doc: https://claude.ai/artifact/Kpg78B2ZseaDyQ3fENS7GU
 
 14 December 2026 · Kim Granlund. Built in slices: slice 0 (the shape target kind) is PR 321; slice 1 (the concentric pattern) is `src/treatments/fillLines.js`; slice 2 (flow along one stroke) is `src/treatments/flowLines.js`; slice 3 (the skeleton: junctions, terminals and counters) is `src/treatments/skeleton.js`. Slice 4 (tune, cut mode and result sets) adds a line-fill's own facts to `tune` and the Cuts pane, and a ghost that outlines new strands rather than marking each point.

@@ -1,5 +1,8 @@
 # Glyph creation in Stemma
 
+Status: spec.
+Purpose: Creating glyphs with draw: skeletons expanded to the font's measured weights, the system spec, parts and stored skeletons.
+
 > Exported from the live design doc: https://claude.ai/artifact/RWg36e4gxe1kxRWULLiw81
 
 2026-12-11 · Kim Granlund

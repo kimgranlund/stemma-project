@@ -1,5 +1,8 @@
 # Stemma foundation gaps: ids, scripts, policy, surfaces
 
+Status: spec.
+Purpose: Four foundations the CLI-first plan needs: stable glyph ids, a saved session script, a caller policy table and surface manifests.
+
 > Exported from the live design doc: https://claude.ai/artifact/PRpDWpQ4Ku8AYwpxE5B22K
 
 2026-12-14 · Kim Granlund
@@ -56,7 +59,7 @@ Move the permission policy into one table, keyed by caller kind and by what an a
 
 Defaults, approved by Kim on 14 December 2026:
 
-| Caller | Read | Edit, 20 glyphs or fewer | Edit, more than 20 | Ops in alwaysPropose | Export |
+| Caller | Read | Edit, up to the review threshold (SD3, `docs/INDEX.md`) | Edit, past it | Ops in alwaysPropose | Export |
 | --- | --- | --- | --- | --- | --- |
 | Person (canvas, pane, typed line) | direct | direct | direct | direct | direct |
 | Agent (chat) | direct | direct | propose | propose | propose |

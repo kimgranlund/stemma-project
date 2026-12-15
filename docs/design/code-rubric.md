@@ -1,5 +1,8 @@
 # Stemma code rubric
 
+Status: spec.
+Purpose: The reasons, options weighed and history behind the code rules in .claude/rules/, and the cleanup slices that applied them.
+
 > Exported from the live design doc: https://claude.ai/artifact/776jwKuDJ5cdP2HFfRPsxG
 
 Kim Granlund, 12 December 2026. The rules it produces are in `.claude/rules/`, one file per group.
@@ -61,8 +64,8 @@ JSDoc wins because the project rule is that what we write is what the browser ru
 
 ### How it works
 
-1. **Shared types in declaration files.** `src/types/*.d.ts` holds the model (`Font`, `Glyph`, `Layer`, `Path`, `Point`), steps (`Step`, `StepResult`), addresses and the session's tool results. A `.d.ts` file holds only types, so it is never loaded at runtime. Code pulls them in with `/** @import { Layer, Step } from '../types/model' */`.
-2. **Types from the registries, not by hand.** Each op's JSON Schema already describes its arguments. `scripts/build-types.mjs` writes `src/types/ops.generated.d.ts`, with one argument type per op, so `registry.apply(layer, { op: 'moveNodes', args })` is checked against the schema. The same goes for vocabulary ids (a union type per scheme) and model tool inputs. `--check` fails when the generated file is out of date, like `build-skills.mjs --check` today.
+1. **Shared types in declaration files.** A types folder (built as `src/core/types.js`, see Decisions) holds the model (`Font`, `Glyph`, `Layer`, `Path`, `Point`), steps (`Step`, `StepResult`), addresses and the session's tool results. A `.d.ts` file holds only types, so it is never loaded at runtime. Code pulls them in with `/** @import { Layer, Step } from '../types/model' */`.
+2. **Types from the registries, not by hand.** Each op's JSON Schema already describes its arguments. `scripts/build-registries.mjs` writes `src/kernel/steps.generated.js` (planned as a separate types builder), with one argument type per op, so `registry.apply(layer, { op: 'moveNodes', args })` is checked against the schema. The same goes for vocabulary ids (a union type per scheme) and model tool inputs. `--check` fails when the generated file is out of date, like `build-skills.mjs --check` today.
 3. **One `tsconfig.json`**: `allowJs`, `checkJs`, `noEmit`, `module: nodenext`, `target: es2024`, the `dom` and `webworker` libraries, and `skipLibCheck`. `src/vendor/` is left out.
 4. **Strict in steps.** `include` starts with the folders that already pass, and each cleanup slice adds folders. The order goes up the stack: `core`, `ops`, `measure`, `treatments`, `select`, `workers`, `store`, `export`, `agent`, `ui`. A folder joins `strict: true` once it passes without errors.
 5. **Run by `npm run validate`.** It runs `tsc -p .` and fails on any error in an included folder.
@@ -86,7 +89,7 @@ Every list of things that code, the agent or the CLI looks up (ops, treatments, 
 | Ops (L0) | `registry.define` in `src/ops/*.js` | runtime only (`registry.list()`) | `operation.json`, by `scripts/validate-vocab.mjs` |
 | Treatments (L2) | each treatment's module, `export const <file name>` | `src/treatments/registry.generated.js`, with `--check` | `treatment.json` (a concept per treatment) |
 | Measures (L1) | `measures` in `src/measure/index.js` | none | `property.json`, partly |
-| Model tools | `src/agent/modelTools.js` | none | none |
+| Model tools | `src/tools/modelTools.js` (then in `src/agent/`) | none | none |
 | CLI commands | the keys of `COMMAND_TABLE` in `src/agent/cli.js` | `src/tools/commands.generated.js`, with `--check` | model tools (`cli-parity`), skill names |
 | Skills | `src/skills/builtin/*.md` front matter | `src/skills/registry.json`, generated, with `--check` | tools and ops |
 | Vocabulary | `src/vocab/schemes/*.json` | `src/vocab/schemes.generated.js`, with `--check`; concepts built in memory | the validator |
@@ -219,7 +222,7 @@ The question is which reactive core holds the view state and drives the panels. 
 
 |  | Hand-rolled core | Solid 2.0 signals only | Solid 2.0 with its DOM layer |
 | --- | --- | --- | --- |
-| What it is | About 150 lines in `src/core/reactive.js`: `signal`, `memo`, `effect`, `batch`, `untrack`, `onCleanup`, `root` | `@solidjs/signals` 2.0.5 vendored, used from plain JS | `solid-js` 2.0.5, `@solidjs/web` and `@solidjs/html` for panels written as tagged templates |
+| What it is | About 150 lines in a new `reactive.js` in core: `signal`, `memo`, `effect`, `batch`, `untrack`, `onCleanup`, `root` | `@solidjs/signals` 2.0.5 vendored, used from plain JS | `solid-js` 2.0.5, `@solidjs/web` and `@solidjs/html` for panels written as tagged templates |
 | Runtime dependency | None | One, needs Kim's approval | Four, need Kim's approval |
 | Size the page loads, no build step | Under 5 KB | About 650 KB of unminified ES modules | About 800 KB, plus `seroval` if any import pulls it in |
 | Maturity | Ours; tested here | 2.0.0 shipped 17 November 2026; five patch releases since | Same |
@@ -227,7 +230,7 @@ The question is which reactive core holds the view state and drives the panels. 
 | Effects | One per render edge, run once per animation frame | Two phases (compute, then effect), flushed on a microtask | Same, plus render effects for the DOM |
 | Templates | Today's DOM code, per panel | Today's DOM code, per panel | `html` templates; JSX would need a compiler, so a build step |
 | Canvas | Keyed pool inside one effect | Same | Same; Solid's templates would be slower than the keyed pool for thousands of points |
-| Migration | One slice: replace the 14 reasons and 4 subscribers | One slice, plus vendoring and an import map | Several slices: every panel in `src/ui/`, `src/agent/chatPanel.js` and `src/store/ui.js` rewritten as components |
+| Migration | One slice: replace the 14 reasons and 4 subscribers | One slice, plus vendoring and an import map | Several slices: every panel in `src/ui/`, `src/agent/chatPanel.js` and the store's panel (then `store/ui.js`) rewritten as components |
 
 **Decision (12 December 2026): full Solid 2.0 with `html` templates.** Kim chose it over the recommended hand-rolled core. This approves four runtime dependencies: `solid-js`, `@solidjs/signals`, `@solidjs/web` and `@solidjs/html`, pinned to exact versions. How it fits the rest of Stemma:
 
@@ -262,9 +265,9 @@ The rules of this group, with their severity, examples and checks, are in [`.cla
 
 ## Mechanical checks for npm run validate
 
-Thirteen checks cover 23 of the first 44 criteria; sections T, R, F and X add `tsc`, `registries`, `entry-files` and a changed-paths check for their 15. They go in `scripts/lint/`, each a plain Node script with no dependencies, and run from one entry, `scripts/lint/index.mjs`, which `npm run validate` calls. The counts are today's violations from my reading of main, and they become the starting baseline.
+As planned on 12 December 2026, about a dozen checks covered half of the first criteria, and sections T, R, F and X added `tsc`, `registries`, `entry-files` and a changed-paths check; `node scripts/lint/index.mjs --selftest` names every check there is now. They go in `scripts/lint/`, each a plain Node script with no dependencies, and run from one entry, `scripts/lint/index.mjs`, which `npm run validate` calls. The counts are today's violations from my reading of main, and they become the starting baseline.
 
-| Check | Criteria | How it works | Today |
+| Check | Criteria | How it works | Violations on 12 December 2026 |
 | --- | --- | --- | --- |
 | `layers` | A3, A4, A7, A8, M3 | A table of the folders each folder may import from, plus cycle detection on the import graph, plus DOM globals refused outside the UI folders | 5 |
 | `no-direct-geometry` | A1 | Assignments to geometry fields outside `src/ops/`, `src/store/` and `src/treatments/` | 0 |
@@ -405,3 +408,4 @@ Updated 12 December 2026, when this doc landed in the repo.
 - **2026-12-15. U5: one material for the chrome parts.** The surfaces pass (issue #379) paints every pane, field, control, card and overlay with the Flat material's tokens, turning to line under more contrast; `test/uiMaterial.test.js` holds each part's rule to its tokens. Reasons in `docs/design/ui-materials.md`.
 - **2026-12-15. U6: every control's states and keyboard.** The components pass (issue #380) styles every state of each control from one recipe with component tokens, keeps states in forced colours, and gives the segmented control and the menu button the APG keyboard as light-DOM custom elements. Reasons in `docs/design/ui-components.md`.
 - **2026-12-15. Rule text has one home, `.claude/rules/` (issue #414).** The context review found the rubric's criteria tables restating 86 rule rows that had drifted from the rule files (X9 a CI failure here and a warning there, validate's time, N1's folders, F5's check, and an F3 for a `CONTEXT.md` that was never built). The tables are gone, and so are the group intros that copied the rule files' own; each group names its rule file, and the X practices keep their sources and reasons. The `rubric-rules` lint check fails a rubric table row keyed by a rule id, a rule's opening words (read until eight words) or a rule file's intro copied into the rubric; a paraphrase is left to review.
+- **2026-12-15. Design docs carry a status and a purpose, and their paths are checked (issues #417, #419).** The context review found half the docs opening with an export banner, which became their row in `docs/INDEX.md`, no doc saying whether it is a study or a spec, 17 written paths that named no file, and inventory counts typed into prose that had drifted. Each doc now opens with `Status:` and `Purpose:` lines, which `build-indexes.mjs` reads for the index and `--check` requires; F2's path check covers `docs/design/`, with a short reasoned list of paths that live elsewhere; the repo copy of a doc is canonical once it lands; Kim's settled decisions are listed once, with ids, in `docs/INDEX.md`, and docs cite them instead of repeating the review threshold; counts in the README now come from the command that prints them.

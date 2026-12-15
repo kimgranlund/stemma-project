@@ -46,3 +46,21 @@ test('a current route table passes; a stale or missing one fails', () => {
     assert.equal(stale(check(missing)), true);
   } finally { for (const r of [current, edited, missing]) rmSync(r, { recursive: true }); }
 });
+
+test('a design doc needs a known status, a purpose, and paths that exist (issues #417, #419)', () => {
+  const root = fixture((r) => `\n${BEGIN}\n\n${ruleRoutes(r)}\n\n${END}\n`);
+  try {
+    mkdirSync(join(root, 'docs', 'design'));
+    const doc = (name, head, body = '') => writeFileSync(join(root, 'docs', 'design', name), `# ${name}\n\n${head}\n\n${body}\n## Decisions\n`);
+    doc('good.md', 'Status: spec.\nPurpose: A doc that passes.', 'It names `src/core/` and [the index](../INDEX.md).\n');
+    doc('bare.md', 'No lines here.');
+    doc('odd.md', 'Status: draft.\nPurpose: An unknown status.');
+    doc('lost.md', 'Status: study.\nPurpose: Names a missing file.', 'See `src/core/gone.js`.\n');
+    const problems = check(root);
+    const about = (f) => problems.filter((p) => p.startsWith(`docs/design/${f}`));
+    assert.deepEqual(about('good.md'), []);
+    assert.equal(about('bare.md').length, 2, about('bare.md').join('\n'));
+    assert.match(about('odd.md').join('\n'), /status "draft"/);
+    assert.match(about('lost.md').join('\n'), /names src\/core\/gone\.js, which does not exist/);
+  } finally { rmSync(root, { recursive: true }); }
+});

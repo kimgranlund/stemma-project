@@ -1,5 +1,8 @@
 # The .stemma project folder
 
+Status: spec.
+Purpose: The .stemma project folder: what goes in the UFO sources and what in .stemma, by one rule.
+
 > Exported from the live design doc: https://claude.ai/artifact/Bm7v8ruX6dDvjnJbAg417f
 
 2026-12-11 · Kim Granlund
@@ -110,7 +113,7 @@ Existing UFO repositories can be opened in linked mode. There, `stemma.json` poi
 | Smart components | glyph lib `com.stemma.glyphAxes` (default master), `com.stemma.glyphLocation`, `com.stemma.componentValues`; smart layers in UFO layers `com.stemma.smart.N` | plist in .glif |
 | Contextual alternates (calt) | glyph lib `com.stemma.alternates` of each default glyph, default master: `{ calt: { glyph: <alternate's glyph id>, mode } }` | plist in .glif |
 
-`settings/font.json` holds `rounding`, `sharpCornerTurn` (85) and `moveInAllMasters` (off). `settings/agent.json` holds `autonomy`, `reviewThreshold.glyphs` (20), `autoAccept` and `alwaysPropose` (`removeOverlap`, `export`). In the model, the two files are read as `font.settings = { font, agent }`, and the treatment defaults as `font.settings.font.treatments`.
+`settings/font.json` holds `rounding`, `sharpCornerTurn` (85) and `moveInAllMasters` (off). `settings/agent.json` holds `autonomy`, `reviewThreshold.glyphs`, `autoAccept` and `alwaysPropose` (their defaults are settled decision SD3, `docs/INDEX.md`). In the model, the two files are read as `font.settings = { font, agent }`, and the treatment defaults as `font.settings.font.treatments`.
 
 A history index line looks like this:
 
@@ -313,7 +316,7 @@ Not done yet: no shaping engine runs, so the comparison is a sequence of advance
 - **A variable italic slants every master by the default master's recipe (12 December 2026).** A variable font interpolates its masters, so they must share one slant and one set of swaps; the default master's recipe is the one a designer sets first and the one the static italic of the default style uses. It is a second file, `Family-Italic-VF.ttf`, not a `slnt` axis, matching how the static export pairs an italic with its upright.
 - **The sample and recipe controls are rail panes for now (12 December 2026).** The Samples and Italic panes are two files on the panel host, so they land without waiting for decision 5 (UI now or after the Solid port) and move with the other panes if that decision changes them. The Proof scene keeps its text field; an in-scene comparison comes when the Proof scene itself moves to Solid.
 - **Stepping lives in the Proof bar (12 December 2026).** Kim asked for everything finished overnight, so stepping between occurrences went into the Proof scene as it is today (one underline per master and size, Previous and Next in the bar) rather than waiting for its Solid move. It reads one new view-state root, `proofOccurrence`, set only by the files service's sample actions.
-- **Static fonts position marks from anchors (12 December 2026)**, in `mark` and `mkmk` lookups, one per anchor name, after `kern` in the lookup list (issue #82). The tests read the tables back with their own reader (`test/support/gpos.js`) and place the stack. `scripts/check-marks.py` shapes the same fonts with HarfBuzz; it is a script beside the tests and not inside them, because the shaper question (decision 4) is still open. HarfBuzz through uharfbuzz 0.57.0 gave U at (0,0), the dieresis at (200,700) and the acute at (260,820). With mkmk off, the acute went to (260,700), and with the dieresis top anchor moved +12 it went to (272,820). OTS and fontTools 4.69.1 accept the OTF and the TTF.
+- **Static fonts position marks from anchors (12 December 2026)**, in `mark` and `mkmk` lookups, one per anchor name, after `kern` in the lookup list (issue #82). The tests read the tables back with their own reader (`test/support/gpos.js`) and place the stack. `scripts/check-marks.mjs` shapes the same fonts with HarfBuzz; it is a script beside the tests and not inside them, because the shaper question (decision 4) is still open. HarfBuzz through uharfbuzz 0.57.0 gave U at (0,0), the dieresis at (200,700) and the acute at (260,820). With mkmk off, the acute went to (260,700), and with the dieresis top anchor moved +12 it went to (272,820). OTS and fontTools 4.69.1 accept the OTF and the TTF.
 
 Kim Granlund decided these on 11 December 2026.
 
