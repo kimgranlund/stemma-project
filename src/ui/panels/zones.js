@@ -12,7 +12,7 @@ import { zonesModel } from './zonesModel.js';
 export default {
   id: 'zones',
   label: 'Zones',
-  icon: '⊟',
+  icon: 'align-top',
   title: 'Zones: nodes on, inside or outside each master\'s overshoot zones',
   mount: solidPanel(Pane),
 };

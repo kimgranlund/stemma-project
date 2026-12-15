@@ -35,6 +35,8 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
   const sel = () => session.state.selection;
 
   const modelPoint = (e) => view.eventToModel(e, input);
+  /** The pointer target in px, --target in src/tokens.css (WCAG 2.2, 2.5.8); 24 where no stylesheet is loaded (tests). */
+  const pointerTarget = () => parseFloat(globalThis.getComputedStyle?.(input).getPropertyValue('--target') ?? '') || 24;
 
   /** The selected ids that are points on this layer: anchors move with their own op, and an id an undo removed is left out. */
   function selectedPoints() {
@@ -86,6 +88,7 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     if (session.state.cutMode) { pickCut(p); return; }
     let hit = hitTest(layer(), p, { r: view.units(6), rs: view.units(4), selection: sel() });
     // Anchors come after nodes and handles, before segments: an anchor on a node leaves the node grabbable.
+    // A point's wider pointer target (--target) comes after both, so it never takes an anchor under the pointer.
     if (!hit || hit.kind === 'segment') {
       const a = hitAnchor(layer(), p, view.units(6));
       if (a) {
@@ -96,6 +99,7 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
         return;
       }
     }
+    hit ??= hitTest(layer(), p, { r: view.units(6), rs: view.units(4), reach: view.units(pointerTarget() / 2), selection: sel() });
     const now = performance.now();
     const isDouble = hit && lastClick.id === hit.id && now - lastClick.time < 350;
     lastClick = { time: now, id: hit?.id ?? null };

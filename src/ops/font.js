@@ -226,7 +226,7 @@ export function register(registry) {
         for (const c of cases) {
           const cur = { ...(now.names[c] ?? {}) };
           for (const [n, v] of Object.entries(names)) { if (v === null) delete cur[n]; else cur[n] = v; }
-          const problem = namesProblem(cur);
+          const problem = namesProblem(cur, now.names[c] ?? {});
           if (problem) return ctx.fail(`setSystem: ${c}case ${problem}`);
           if (Object.keys(cur).length) now.names[c] = cur; else delete now.names[c];
         }
@@ -243,7 +243,8 @@ export function register(registry) {
       const ownAfter = { ...(now.parts ?? {}) };
       for (const [name, def] of Object.entries(parts ?? {})) { if (def === null) delete ownAfter[name]; else ownAfter[name] = def; }
       for (const [name, def] of Object.entries({ ...BUILTIN_PARTS, ...ownAfter })) {
-        const problem = partProblem(name, def, named);
+        // A part this change does not set was checked when it was stored: only the names are new to it.
+        const problem = partProblem(name, def, named, { kept: !Object.hasOwn(parts ?? {}, name) });
         if (problem) return ctx.fail(`setSystem: ${problem}${Object.hasOwn(ownAfter, name) ? '' : ' (a built-in part)'}`);
       }
       for (const m of masters) for (const c of cases) {
