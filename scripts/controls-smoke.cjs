@@ -54,6 +54,44 @@ async function keyboard(page) {
   await page.keyboard.press('ArrowRight');
   check(await focused() === 'select', 'after a click, Right is the canvas’s (nudge), not the group’s');
 
+  // Issue #396. A dialog that hands focus back keeps the click's mark: click Select, ⌘K, Escape, and Right still nudges.
+  await page.keyboard.press('ControlOrMeta+z');
+  await page.mouse.click(st.x + 20, st.y + st.height - 20);
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.click('#tool-palette [data-tool="select"]');
+  await page.keyboard.press('ControlOrMeta+k');
+  await page.waitForFunction(() => document.querySelector('dialog[open]'), null, { timeout: 2000 }).catch(() => {});
+  await page.keyboard.press('Escape');
+  const beforeDialog = await undoDepth();
+  await page.keyboard.press('ArrowRight');
+  check(await focused() === 'select' && await undoDepth() === beforeDialog + 1, `after ⌘K and Escape, a clicked tool still leaves Right to the canvas (${await focused()}, ${(await undoDepth()) - beforeDialog} edits)`);
+  await page.keyboard.press('ControlOrMeta+z');
+  // A tool reached by the keyboard keeps Enter, Backspace and Up: none of them edits the selection from there.
+  await page.focus('#tool-palette [data-tool="lasso"]');
+  await page.keyboard.press('ArrowLeft');
+  check(await page.evaluate(() => document.activeElement?.dataset.focusBy) === 'keyboard', 'the arrow put focus on Select by the keyboard');
+  const beforeKeys = await undoDepth();
+  for (const key of ['Enter', 'Backspace', 'ArrowUp']) await page.keyboard.press(key);
+  check(await undoDepth() === beforeKeys, `on a tool reached by the keyboard, Enter, Backspace and Up do not edit the selection (${(await undoDepth()) - beforeKeys} edits)`);
+  // And Enter presses it: Right to the Lasso, Enter, then back to Select.
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  check(await page.evaluate(() => document.querySelector('#tool-palette [data-tool="lasso"]').getAttribute('aria-pressed')) === 'true' && await undoDepth() === beforeKeys, 'Enter on a tool reached by the keyboard presses it');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('Enter');
+  // A modified arrow is no move in the group: Ctrl-Right (Cmd-Right on a Mac) nudges by 100 and focus stays.
+  await page.focus('#tool-palette [data-tool="select"]');
+  await page.keyboard.press('ControlOrMeta+ArrowRight');
+  check(await focused() === 'select' && await undoDepth() === beforeKeys + 1, `a modified arrow passes the group to the canvas (${await focused()}, ${(await undoDepth()) - beforeKeys} edits)`);
+  await page.keyboard.press('ControlOrMeta+z');
+  // Enter on a tool focused by a click is the canvas's alone: it toggles smooth once and does not press the tool too.
+  await page.click('#tool-palette [data-tool="lasso"]');
+  await page.click('#tool-palette [data-tool="select"]');
+  const beforeEnter = await undoDepth();
+  await page.keyboard.press('Enter');
+  check(await undoDepth() === beforeEnter + 1, `Enter on a clicked tool toggles smooth on the canvas (${(await undoDepth()) - beforeEnter} edits)`);
+  await page.keyboard.press('ControlOrMeta+z');
+
   // Pressing a master by the keyboard keeps focus in the group, though the app redraws its buttons.
   if (await page.evaluate(() => document.querySelectorAll('#master-axis button').length > 1)) {
     await page.focus('#master-axis [aria-pressed="true"]');
@@ -130,7 +168,27 @@ async function keyboard(page) {
   check(await page.evaluate(() => document.activeElement?.matches('[data-menu="app"] [role="menuitem"]:last-of-type, [data-menu="app"] [role="menuitem"]') && document.querySelector('[data-menu="app"]').open), 'Up opens the menu on an item');
   await page.keyboard.press('Escape');
 
+  // A menu opened by a click and used by arrows comes back marked keyboard, so Enter opens it again (with every node
+  // selected, Enter must not toggle smooth instead).
+  await page.mouse.click(st.x + 20, st.y + st.height - 20);
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.click('[data-menu="app"] > summary');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Escape');
+  const beforeMenu = await undoDepth();
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(100);
+  check(await page.evaluate(() => document.querySelector('[data-menu="app"]').open) && await undoDepth() === beforeMenu, 'a clicked menu used by arrows reopens with Enter after Escape');
+  await page.keyboard.press('Escape');
+
+  // A tab chosen by a click leaves the arrows to the canvas, as a clicked tool does.
+  await page.click('#tab-chat');
+  await page.keyboard.press('ArrowRight');
+  check(await page.evaluate(() => document.activeElement?.id === 'tab-chat' && document.activeElement.getAttribute('aria-selected') === 'true'), 'after a click on a tab, Right does not switch tabs');
   // Tabs: Right selects the next tab and focuses it; Left wraps; Home goes back.
+  // Then reached by the keyboard (a focus that follows a key, after the clicked tab let go of it), it takes them.
+  await page.evaluate(() => document.activeElement.blur());
+  await page.keyboard.press('Tab');
   await page.focus('#tab-chat');
   await page.keyboard.press('ArrowRight');
   check(await page.evaluate(() => document.activeElement?.id === 'tab-decisions' && document.activeElement.getAttribute('aria-selected') === 'true'), 'Right selects the next tab');

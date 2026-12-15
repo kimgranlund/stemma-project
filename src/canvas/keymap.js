@@ -4,6 +4,8 @@
 //
 //   canvasKey(e, { mac })  -> { cmd, ...params } | null
 //   cmdKey(e, mac)         Cmd on a Mac, Ctrl elsewhere
+//   yieldsToControl(k, e)  whether a command leaves the key to a control reached by the keyboard
+//   onKeyboardControl(t)   whether a key's target is a chrome control focused by the keyboard
 //
 // The letters follow Glyphs where its Handbook names them; the comparison,
 // the sources with dates and Stemma's own choices are in the Keyboard
@@ -74,4 +76,29 @@ export function canvasKey(e, { mac = IS_MAC } = {}) {
   if (k === 'Enter') return { cmd: 'nodeType', type: shift && alt ? 'g2' : 'toggle' };
   if (k === 'Backspace' || k === 'Delete') return { cmd: 'delete', breakPath: shift, handlesOnly: cmd };
   return null;
+}
+
+/**
+ * Whether a canvas command leaves its key to a control that has focus by the keyboard (issue #396): Enter presses the
+ * control, and Backspace, Delete and a bare or Shift arrow mean nothing to it, so editing the selection from there
+ * would surprise a keyboard user who is on a button, not on the drawing. Commands with Cmd, Ctrl or Option (undo, zoom,
+ * the masters, Cmd-Arrow nudges) still act, since no control takes them, and so do Escape and J, which no control
+ * takes either. A control focused by a click keeps every canvas key (src/ui/controls.js, data-focus-by).
+ * @param {Record<string, any>} k a command from canvasKey
+ * @param {KeyLike} e
+ */
+export function yieldsToControl(k, e) {
+  if (k.cmd === 'nodeType' || k.cmd === 'delete') return true;
+  if (k.cmd === 'nudge') return !e.metaKey && !e.ctrlKey && !e.altKey;
+  return false;
+}
+
+/**
+ * Whether a key landed on a control of the chrome that has focus by the keyboard (data-focus-by, which
+ * src/ui/controls.js sets), not on the canvas or the page. Reads only the target's fields, so tests pass a stand-in.
+ * @param {any} t the key event's target
+ */
+export function onKeyboardControl(t) {
+  const doc = t?.ownerDocument;
+  return Boolean(t && t !== doc?.body && t !== doc?.documentElement && t.dataset?.focusBy === 'keyboard' && !t.closest?.('.stage'));
 }
