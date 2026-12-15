@@ -623,8 +623,9 @@ function sendToChat(text) {
 }
 page.stemma = { ui, requestRender, cmdk, questions, session, tools: session.tools, run: (line) => runCommand(session, line), chat, view: halves.main.view, halves, pool, frames, files, layout, decisions, diagnostics, problems };
 
-// WebMCP: offer the model tools to an agent in the browser, where the browser has the draft API
-// (window.toolManager, or the model context Chrome documents, document.modelContext; secure contexts only). Its calls run
+// WebMCP: offer the model tools to an agent in the browser, where the browser has the API (secure contexts only):
+// window.toolManager (Chrome's WebMCPv2), else document.modelContext (Chrome's WebMCP, the one
+// chrome://flags/#enable-webmcp-testing turns on; sources in src/doors/webmcp.js). Its calls run
 // as the web caller, so its edits are proposals on the canvas and its exports are refused (src/doors/webmcp.js).
 const webMcpManager = /** @type {any} */ (window).toolManager ?? /** @type {any} */ (document).modelContext ?? null;
 if (webMcpManager && isSecureContext) {
