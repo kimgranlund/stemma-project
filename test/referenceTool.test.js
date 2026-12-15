@@ -170,7 +170,7 @@ test('score sets the reference style beside the outline facet by facet, and name
   await runCommand(session, `edit [{"op":"insertNode","glyph":"M.alt","master":"Light","args":{"segment":"s${b.id.slice(1)}","at":{"arc":0.5}}}] -- An extra node`);
   m = await call({ action: 'score', glyph: 'M.alt' });
   assert.ok(m.quality.failing.includes('nodes'), JSON.stringify(m.quality.rows));
-  assert.match(m.verdict, /^type quality: .* fix nodes at n/);
+  assert.match(m.verdict, /^type quality: .* Fix these before fidelity: nodes at n/);
   await runCommand(session, 'undo');
   m = await call({ action: 'score', glyph: 'M.alt' });
   const stroke = m.rows.find((r) => r.facet === 'design-quality:stroke-width');

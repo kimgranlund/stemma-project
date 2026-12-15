@@ -36,6 +36,22 @@ test('every built-in letter, drawn in both masters, passes every quality row', a
   }
 });
 
+test('the stems of the built-in n, h, m and u are judged in both masters, not skipped', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  for (const g of ['n', 'h', 'm', 'u']) {
+    await runCommand(s, `draw ${g}${s.font.glyphs[g] ? ' --replace' : ''}`);
+    for (const m of Object.keys(s.font.glyphs[g].layers)) assert.equal(row(s.font.glyphs[g].layers[m], 'stems')?.pass, true, `${g} in ${m}: ${JSON.stringify(row(s.font.glyphs[g].layers[m], 'stems'))}`);
+  }
+});
+
+test('a short arch stem 30 units heavier than its ascender stem fails, and names its nodes; 40 beside 41 passes', () => {
+  const tall = rect(0, 0, 110, 750), arch = rect(300, 0, 440, 300);
+  const r = row(layer(tall, arch), 'stems');
+  assert.equal(r?.pass, false);
+  assert.ok(r?.at.length && r.at.every((id) => arch.some((p) => p.id === id) || tall.some((p) => p.id === id)), JSON.stringify(r));
+  assert.equal(row(layer(rect(0, 0, 40, 700), rect(300, 0, 341, 700)), 'stems')?.pass, true, 'one unit apart is rounding');
+});
+
 test('two matching stems pass; one stem 25% heavier fails stems; one stem is not judged', () => {
   assert.equal(row(layer(rect(0, 0, 80, 700), rect(300, 0, 380, 700)), 'stems')?.pass, true);
   const heavy = row(layer(rect(0, 0, 80, 700), rect(300, 0, 400, 700)), 'stems');
@@ -84,4 +100,21 @@ test('a short step in an edge between corners that turn opposite ways is a notch
   assert.equal(r?.pass, false);
   assert.equal(r?.value, 4, 'both corners of each short edge of the step');
   assert.equal(row(layer(step(8)), 'notches', { stem: 20 })?.pass, true, 'under a quarter of a 20-unit stem it is 5 units: an 8-unit step is drawn on purpose');
+});
+
+test('a node where a curve runs on straight (zero curvature on one side) is an inflection, not an extra node', () => {
+  // A curve that ends running straight along a slant (its last two handles in line with the node), then a
+  // curve that bends on from there: no extreme at the node, and zero curvature on its incoming side.
+  const mid = node(200, 300, 'smooth');
+  const s = [node(0, 0), handle(160, 180), handle(180, 240), mid, handle(220, 360), handle(400, 500), node(400, 600), node(0, 600)];
+  assert.ok(!row(layer(s), 'nodes')?.at.includes(mid.id), JSON.stringify(row(layer(s), 'nodes')));
+});
+
+test('a smooth node with short handles rounded to whole units is not a kink', () => {
+  // Handles 15 and 40 units long, each rounded off its line by under a unit: about 3.5 degrees of turn.
+  const n0 = node(100, 100, 'smooth');
+  const s = [node(0, 0), handle(40, 30), handle(89, 89), n0, handle(111, 110), handle(150, 200), node(200, 200), node(0, 200)];
+  assert.ok(!row(layer(s), 'smoothness')?.at.includes(n0.id), JSON.stringify(row(layer(s), 'smoothness')));
+  const bent = [node(0, 0), handle(40, 30), handle(80, 80), n0, handle(130, 105), handle(150, 200), node(200, 200), node(0, 200)];
+  assert.ok(row(layer(bent), 'smoothness')?.at.includes(n0.id), 'a real kink still fails');
 });
