@@ -5,7 +5,7 @@
 //
 //   stemma Brisa.stemma -e 'find n / all >> corner[concave][sharp] --as $traps' -e 'apply inkTrap $traps --depth 0.5stem' -e save
 //   stemma Brisa.stemma --script fix.stemma-script --json
-//   echo 'measure stems n' | stemma Brisa.stemma
+//   echo 'check all' | stemma Brisa.stemma
 //   stemma Brisa.stemma                       a prompt, when stdin is a terminal
 //   stemma New.stemma --new "New Family" -e save
 //   stemma Brisa.stemma --from Brisa.glyphs -e save
@@ -13,7 +13,8 @@
 //
 // The shell acts as the shell caller (src/core/policy.js: everything direct, like the designer at the
 // keyboard); an MCP client as the mcp caller, whose edits and exports are proposals. Past making a new folder, nothing is written to
-// the folder until a save (a `save` line, or --save at the end). Exit status: 0, or 1 when a line failed.
+// the folder until a save (a `save` line, or --save at the end; --save is skipped when a line failed, unless
+// --save-anyway). Exit status: 0; 1 when a line failed; 2 for a usage error (an unknown flag, a missing script).
 
 import { parseArgs } from 'node:util';
 import { readFile } from 'node:fs/promises';
@@ -24,27 +25,40 @@ import { createModelTools } from '../src/tools/modelTools.js';
 import { registry } from '../src/kernel/index.js';
 
 const USAGE = `Usage:
-  stemma FOLDER.stemma [-e LINE]... [--script FILE] [--json] [--save] [--out DIR]
+  stemma FOLDER.stemma [-e LINE]... [--script FILE] [--json] [--save | --save-anyway] [--out DIR]
   stemma FOLDER.stemma --new "Family Name" | --from FONT   (make the folder)
   stemma mcp FOLDER.stemma [--new "Family Name" | --from FONT]
 
 Lines come from -e, then --script, then stdin; with none and a terminal, a prompt.
 A line is a Stemma command: help lists them, man <op or command> explains one.
-Nothing is written to the folder until a save line or --save.`;
+Nothing is written to the folder until a save line or --save; --save is skipped
+when a line failed, and --save-anyway saves regardless.`;
 
-const { values, positionals } = parseArgs({
-  allowPositionals: true,
-  options: {
-    eval: { type: 'string', short: 'e', multiple: true },
-    script: { type: 'string' },
-    json: { type: 'boolean' },
-    save: { type: 'boolean' },
-    out: { type: 'string' },
-    new: { type: 'string' },
-    from: { type: 'string' },
-    help: { type: 'boolean', short: 'h' },
-  },
-});
+/** Print why, then the usage, and exit 2. @param {string} why @returns {never} */
+function usageError(why) {
+  process.stderr.write(`stemma: ${why}\n${USAGE}\n`);
+  process.exit(2);
+}
+
+/** @type {any} */
+let parsed;
+try {
+  parsed = parseArgs({
+    allowPositionals: true,
+    options: {
+      eval: { type: 'string', short: 'e', multiple: true },
+      script: { type: 'string' },
+      json: { type: 'boolean' },
+      save: { type: 'boolean' },
+      'save-anyway': { type: 'boolean' },
+      out: { type: 'string' },
+      new: { type: 'string' },
+      from: { type: 'string' },
+      help: { type: 'boolean', short: 'h' },
+    },
+  });
+} catch (err) { usageError(/** @type {Error} */ (err).message); }
+const { values, positionals } = parsed;
 
 const mcp = positionals[0] === 'mcp';
 const folder = mcp ? positionals[1] : positionals[0];
@@ -59,6 +73,13 @@ function show(line, r, error) {
   if (error) { process.stderr.write(`✗ ${line}\n  ${error}\n`); return; }
   if (r == null) return;
   process.stdout.write(`${typeof r === 'string' ? r : JSON.stringify(r, null, 2)}\n`);
+}
+
+// The script is read before the folder is opened, so a missing one is a usage error that touches nothing.
+/** @type {string[]} */
+let scriptLines = [];
+if (values.script) {
+  try { scriptLines = (await readFile(values.script, 'utf8')).split('\n'); } catch (err) { usageError(`--script ${values.script}: ${/** @type {any} */ (err).code === 'ENOENT' ? 'no such file' : /** @type {Error} */ (err).message}`); }
 }
 
 let host;
@@ -89,7 +110,7 @@ if (mcp) {
     try { show(line, await host.run(line), null); } catch (err) { failed = true; show(line, null, String(/** @type {any} */ (err)?.message ?? err)); }
   };
   const lines = [...(values.eval ?? [])];
-  if (values.script) lines.push(...(await readFile(values.script, 'utf8')).split('\n'));
+  lines.push(...scriptLines);
   if (lines.length) for (const l of lines) await one(l);
   else if (process.stdin.isTTY) {
     const rl = createInterface({ input: process.stdin, output: process.stdout, prompt: 'stemma> ' });
@@ -99,7 +120,8 @@ if (mcp) {
   } else {
     for await (const l of createInterface({ input: process.stdin, crlfDelay: Infinity })) await one(l);
   }
-  if (values.save) await one('save');
+  if (values['save-anyway'] || (values.save && !failed)) await one('save');
+  else if (values.save) process.stderr.write('stemma: --save skipped because a line failed; fix it and run again, or use --save-anyway.\n');
   if (host.files.dirty()) process.stderr.write(`stemma: unsaved changes in ${host.folder} were not written; add a save line or --save.\n`);
   for (const p of host.exported) process.stderr.write(`wrote ${p}\n`);
   process.exit(failed ? 1 : 0);

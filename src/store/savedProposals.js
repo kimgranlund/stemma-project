@@ -5,6 +5,7 @@
 import { proposalRecord, proposalPath, snapshotGlyph, sameHash } from './checkpoints.js';
 import { ulid } from '../core/ids.js';
 import { FIELD_HASH } from '../core/projectFields.js';
+import { CALLER_KINDS } from '../core/policy.js';
 
 /** Register the save and open hooks that keep open proposals on disk, over the file service's session, store, clock and hooks. */
 export function keepProposals({ session, store, now, hooks }) {
@@ -32,7 +33,10 @@ export function keepProposals({ session, store, now, hooks }) {
       let rec;
       try { rec = JSON.parse(text); } catch { out.problems.push({ file: path, problem: 'not valid JSON', fix: 'Fix or delete the file.' }); continue; }
       try {
-        const r = session.tools.edit(rec.steps, { why: rec.why, propose: true, proposeReason: 'saved proposal', caller: 'person', master: rec.master, allMasters: rec.allMasters, glyph: rec.defaultGlyph });
+        // Rebuilt as the caller that made it, when the file says and the kind is known; a file from before
+        // `by` was saved, or with a kind this build does not know, reopens as the person's.
+        const by = CALLER_KINDS.includes(rec.by) ? rec.by : 'person';
+        const r = session.tools.edit(rec.steps, { why: rec.why, propose: true, proposeReason: 'saved proposal', caller: by, master: rec.master, allMasters: rec.allMasters, glyph: rec.defaultGlyph });
         const p = session.state.proposals.get(r.proposal);
         p.fileId = rec.id; p.createdAt = rec.created;
         // The leaves as they were when it was proposed, not as the re-run read them: a field changed
