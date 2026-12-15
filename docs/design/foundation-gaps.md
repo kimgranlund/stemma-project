@@ -63,6 +63,7 @@ Defaults, approved by Kim on 14 December 2026:
 | Shell (`stemma` binary) | direct | direct | direct | direct | direct |
 | MCP client | direct | propose | propose | propose | propose |
 | Web page (WebMCP) | direct | propose | propose | refuse | refuse |
+| CI (`stemma FOLDER --ci`) | direct | refuse | refuse | refuse | direct |
 
 **Check.** One eval per row and column, by geometry (the font is unchanged, or a proposal exists). A lint check refuses any other code path that reads `alwaysPropose` or `reviewThreshold`.
 

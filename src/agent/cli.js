@@ -151,6 +151,9 @@ export function parseApply(rest) {
   return [treatment, ids ?? (target.length ? target.join(' ') : undefined), params, options];
 }
 
+/** How many warnings a failed check --strict prints before it counts the rest. */
+const STRICT_SHOWN = 40;
+
 /** A typed line is the person's: the one file method, tools.project (rubric S4), lets them do what the agent may not. */
 const PERSON = /** @type {const} */ ({ by: 'person' });
 
@@ -351,7 +354,18 @@ export const COMMAND_TABLE = {
   undo: ({ t, cmd }) => t.history(cmd),
   redo: (c) => COMMAND_TABLE.undo(c),
   history: ({ t }) => t.history('list'),
-  check: ({ t, rest }) => t.check(rest || undefined),
+  async check({ t, rest }) {
+    // check [glyphs | all | $p1] [--strict]: --strict makes every warning a failure, so a CI run stops on one.
+    const strict = takeFlags(rest, ['strict']);
+    const r = await t.check(strict.rest || undefined);
+    if (!strict.found.has('strict')) return r;
+    /** @type {{ glyph: string, master?: string, code: string, message: string }[]} */
+    const warnings = Array.isArray(r) ? r : r.warnings;
+    if (!warnings.length) return r;
+    const shown = warnings.slice(0, STRICT_SHOWN).map((w) => `  ${w.glyph}${w.master ? ` (${w.master})` : ''} ${w.code}: ${w.message}`);
+    const more = warnings.length > STRICT_SHOWN ? [`  and ${warnings.length - STRICT_SHOWN} more; run check without --strict for the whole list`] : [];
+    throw new Error(`check --strict: ${warnings.length} ${warnings.length === 1 ? 'warning' : 'warnings'}, and --strict fails on any. Fix ${warnings.length === 1 ? 'it' : 'them'}, or run check without --strict to list them without failing.\n${[...shown, ...more].join('\n')}`);
+  },
   render: ({ t, rest }) => ({ svg: t.render(rest || undefined) }),
   help: ({ t, rest }) => t.describe(rest || undefined),
   describe: (c) => COMMAND_TABLE.help(c),
@@ -727,6 +741,7 @@ export async function runCommand(session, line, { record = true, inner = false }
   if (ids) { session.queueIds?.(ids[1]); return null; }
   // "# by agent" (or mcp, web): the next act was that caller's and the caller policy held it live, so it
   // runs under that caller's row and is held again; the person's own line would apply directly (src/core/policy.js).
+  // "# by ci" marks every act of a CI run, so what it was refused is refused again.
   const by = text.match(/^#\s*by (\w+)$/)?.[1];
   if (by && /** @type {readonly string[]} */ (CALLER_KINDS).includes(by)) { session.queueHeld?.(by); return null; }
   if (!text) return null;

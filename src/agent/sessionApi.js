@@ -10,6 +10,7 @@ import { ensureGlyphIds } from '../core/ids.js';
 import { skillsFor } from '../skills/index.js';
 import { createModelTools } from '../tools/modelTools.js';
 import { checkRecord } from '../reference/index.js';
+import { changesNothing } from './commitTools.js';
 
 const modelTools = createModelTools(registry);
 
@@ -174,8 +175,15 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
      * gestures write to it; nothing else needs to.
      */
     scriptBegin: () => script.begin(),
-    /** @param {string | null | undefined} line @param {{ by?: 'agent' | 'person', before?: any, error?: string, step?: 'file' }} [opts] */
-    recordLine: (line, opts) => script.record(line, opts),
+    /** @param {string | null | undefined} line @param {{ by?: import('../core/policy.js').CallerKind, before?: any, error?: string, step?: 'file', held?: boolean }} [opts] */
+    recordLine: (line, opts) => {
+      // A caller that changes nothing (a CI run) has its acts marked, whoever's spelling the line used: "# by ci"
+      // goes before each, so the script says CI ran it and a replay runs it under CI's row again.
+      const who = shared.callerNow();
+      return script.record(line, changesNothing(who) ? { ...opts, by: who, held: true } : opts);
+    },
+    /** The caller whose call is running now (asCaller), else the person. @returns {import('../core/policy.js').CallerKind} */
+    callerNow: () => shared.callerNow(),
     /** @param {string | null | undefined} line a comment line (# …) @param {number} [at] where it goes; scriptLength() taken earlier @param {any} [before] scriptBegin() taken before the act it stands for */
     noteLine: (line, at, before) => script.note(line, at, before),
     scriptLength: () => script.length,

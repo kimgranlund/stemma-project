@@ -24,6 +24,7 @@ test('every caller gets what the approved table says, in every column, with a re
     shell: ['direct', 'direct', 'direct', 'direct', 'direct'],
     mcp: ['direct', 'propose', 'propose', 'propose', 'propose'],
     web: ['direct', 'propose', 'propose', 'refuse', 'refuse'],
+    ci: ['direct', 'refuse', 'refuse', 'refuse', 'direct'],
   };
   assert.deepEqual([...CALLER_KINDS], Object.keys(want));
   for (const caller of CALLER_KINDS) {
