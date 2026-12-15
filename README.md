@@ -1,8 +1,8 @@
 # Stemma
 
-Stemma is an agentic type design editor that runs in the web browser. This is the first prototype: one operation kernel shared by the canvas, the agent and Web Workers; the vocabulary (lexicon, taxonomy and ontology) as runtime JSON; and an SVG canvas for node and handle editing.
+Stemma is an agentic type design editor that runs in the web browser. Built so far: one operation kernel shared by the canvas, the agent and Web Workers; the vocabulary (lexicon, taxonomy and ontology) as runtime JSON; and an SVG canvas for node and handle editing.
 
-![Stemma prototype: the n with the ink-trap selector highlighted and a proposal ghost](docs/prototype.png)
+![Stemma: the n with the ink-trap selector highlighted and a proposal ghost](docs/editor.png)
 
 ## Run it
 
@@ -20,7 +20,7 @@ node evals/agent-run.mjs --reference   # the agent request set: every case solva
 npm run eval:agent -- --effort medium  # score the live agent on 58 plain-language requests (needs a key)
 npm run eval:agent -- --cases evals/agent-hard.json  # 12 multi-step requests, built to separate effort levels
 npm run check      # all of the above that need no key
-npm run kb-coverage   # which operations link to the prototype's sourced ontology, both ways
+npm run kb-coverage   # which operations link to stemma-prototype's sourced ontology, both ways
 node bin/stemma.mjs Font.stemma -e 'check all'   # the stemma binary on a .stemma folder (see Drive it from outside)
 ```
 
@@ -295,11 +295,11 @@ A preview is the same app with no gateway and no key: the chat replays the recor
 
 `turnAngle` is the size of the turn (0 to 180°), `signedTurn` keeps its sign (-180 to 180°, positive bends toward the ink) and `cornerAngle` is the opening (180 minus the turn). `[concave]` or `[convex]` carries the side. "Sharp corners 80° or more" means corners turning at least 80°: a number in the request is a parameter, never a fixed value. With no number, `[sharp]` and "sharp corners" use the font's `sharpCornerTurn`, which defaults to a turn of 85°. `[acute corner]` is the strict geometric term, an opening under 85°; acute, right-angle (85° to 95°) and obtuse corners do not overlap.
 
-## The prototype's knowledge
+## The knowledge base: stemma-prototype
 
 [stemma-prototype](https://github.com/kimgranlund/stemma-prototype) is the sourced knowledge base: a registry of FontLab, Glyphs and RoboFont features, a tool-neutral ontology with operation contracts, and reference geometry in Python. This repo tests against it without running Python or needing the prototype:
 
-- **Snapshots.** `test/fixtures/prototype/` holds JSON exported from one prototype commit (505cec7, 11 December 2026): the operation concepts with their contracts, every concept id, `geom.py` outputs on fixed curves and contours, and the counter and stem detectors' outputs on test shapes and the prototype's letters. Regenerate with `python3 scripts/export-prototype-fixtures.py ../stemma-prototype`; it refuses a dirty checkout and stamps the commit, so the same commit gives the same bytes.
+- **Snapshots.** `test/fixtures/prototype/` holds JSON exported from one prototype commit (505cec7, 11 December 2026): the operation concepts with their contracts, every concept id, `geom.py` outputs on fixed curves and contours, and the counter and stem detectors' outputs on test shapes and the prototype's letters. `npm run kb-coverage` warns when a `../stemma-prototype` checkout has moved past that commit. Regenerate with `python3 scripts/export-prototype-fixtures.py ../stemma-prototype`; it refuses a dirty checkout and stamps the commit, so the same commit gives the same bytes.
 - **Crosswalk.** An operation's `kb` field names the prototype concept it implements, the same job or a narrower one (`moveNodes` is `operation:move-points`). `npm run validate` checks every `kb` id against the snapshot, and `npm run kb-coverage` lists which of our operations are linked and which prototype operations are not built yet.
 - **Contracts.** `test/contracts.test.js` runs each linked operation on 24 seeded random layers and the sample font, with arguments that plant its precondition, and checks every unconditional invariant the contract says is preserved (point count, order, start point, segment types, direction, shape, positions, sidebearings, tangent continuity) and the effects that must happen. Evals can assert a contract too: `{ "contract": "operation:insert-point", "layer": "n/Light" }`.
 - **Geometry.** `test/geometry-parity.test.js` checks `src/core/geometry.js` against `geom.py` function by function, with the tolerance and the deliberate differences written in the test. Contour area is now exact (Green's theorem on the curves, not a flattened polygon), a closed path with no area has no direction (`zeroArea` in check), and containment casts a ray against the curves from a point inside the longest segment.
@@ -316,7 +316,7 @@ A preview is the same app with no gateway and no key: the chat replays the recor
 
 The design documents behind Stemma are in `docs/design/`, each with a status, a purpose and its dated decisions; [docs/INDEX.md](docs/INDEX.md) lists them, with Kim's settled decisions.
 
-## Not in this prototype yet
+## Not built yet
 
 - L2 treatments other than inkTrap, serif and cornerComponent (roundCorner, chamfer) and code mode (`script`) return an error that says so. Serifs go on square endings only: flared, round and angled endings are not found or tagged yet, and serifs drawn as corner components are not built. Corner components fit straight host sides only.
 - The knife `cut` operation and dragging anchors on the canvas; kerning has no editing panel or canvas tool yet (Proof explains a pair; edit through the chat and the command line), and spacing links have none, and checkpoints restore glyphs, not kerning. Components cannot be selected or dragged on the canvas yet; edit them with `edit` steps.

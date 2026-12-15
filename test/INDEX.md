@@ -58,6 +58,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `images.test.js` | Images in the chat (docs/design/chat-images.md): the pure helpers, the chat's image blocks and script lines, the gateway's checks, the save to attachments/ and the problem report. |
 | `inspection.test.js` | The Masters scene's inspector (GitHub issue #65): the read-only report, its CLI spelling, the guides the stage draws, and the pane's text. |
 | `intermediates.test.js` | Intermediate layers (Glyphs brace layers, designspace sparse layer sources), issue #234: the model and store round trip, blending through them, static instances, deleting their … |
+| `kbSnapshot.test.js` | The prototype snapshot warning (scripts/kb-coverage.mjs, issue #420): a sibling stemma-prototype checkout that has moved past the snapshot's commit is reported, and one that … |
 | `kerning.test.js` | Kerning groups and pairs in the session model (issue #73) and spacing links (issue #71). |
 | `keyed.test.js` | Tests `src/canvas/keyed.js`. |
 | `keymap.test.js` | The canvas keyboard map (src/canvas/keymap.js) against Glyphs' shortcuts, as compared in the Keyboard shortcuts section of docs/design/bezier-editor-spec.md: no DOM, a key event's … |

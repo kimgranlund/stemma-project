@@ -1,6 +1,6 @@
 # docs/
 
-Design docs. Each covers one area, says why, cites its sources with dates, and ends with a dated Decisions section. Each opens with a `Status:` line (study: research that decides nothing by itself; spec: what Stemma builds, its decisions hold; superseded by another doc) and a `Purpose:` line, which the table below shows; `node scripts/build-indexes.mjs --check` (part of `npm run validate`) fails a doc without them, or one that names a path that does not exist. Many docs started as a Claude Doc and still carry its link; once a doc lands here, **the repo copy is canonical** and the Claude Doc is where it started. The code rubric's reasons are `design/code-rubric.md`; the rules themselves are in `.claude/rules/`. `glossary.md` is the engineering glossary: the code's own words, one meaning each, checked by the `terms` lint check. `HANDOFF.md` is the state of the project on 15 December 2026, for a fresh session picking it up.
+Design docs. Each covers one area, says why, cites its sources with dates, and ends with a dated Decisions section. Each opens with a `Status:` line (study: research that decides nothing by itself; spec: what Stemma builds, its decisions hold; superseded by another doc) and a `Purpose:` line, which the table below shows; `node scripts/build-indexes.mjs --check` (part of `npm run validate`) fails a doc without them, or one that names a path that does not exist. Many docs started as a Claude Doc and still carry its link; once a doc lands here, **the repo copy is canonical** and the Claude Doc is where it started. The code rubric's reasons are `design/code-rubric.md`; the rules themselves are in `.claude/rules/`. `glossary.md` is the engineering glossary: the code's own words, one meaning each, checked by the `terms` lint check.
 
 ## Settled decisions
 
@@ -22,11 +22,10 @@ Kim's settled decisions, from the project instructions; reopen one only if Kim a
 
 | File | What it is |
 |---|---|
-| `HANDOFF.md` | Written 15 December 2026, about 05:00 UTC, and refreshed later the same day after #368 to #406 merged, so that a fresh Claude session (possibly on another account) can pick Stemma … |
 | `chat.png` | An image shown in `README.md`. |
+| `editor.png` | An image shown in `README.md`. |
 | `glossary.md` | The words the code and its docs use about themselves, one meaning each. |
 | `ink-traps.png` | An image shown in `README.md`. |
-| `prototype.png` | An image shown in `README.md`. |
 | `screen.png` | An image shown in `README.md`. |
 
 ### `design/`

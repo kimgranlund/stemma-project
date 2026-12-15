@@ -31,6 +31,14 @@ npm run check          # everything that needs no key
 node bin/stemma.mjs Font.stemma -e 'check all'   # the stemma binary on a .stemma folder; `stemma mcp Font.stemma` is the MCP server
 ```
 
+## Working with Kim
+
+- What is open lives on GitHub, not in the repo: the [pull requests](https://github.com/kimgranlund/stemma-project/pulls) and [issues](https://github.com/kimgranlund/stemma-project/issues). Kim's settled decisions are in [docs/INDEX.md](docs/INDEX.md); reopen one only if Kim asks.
+- Fable reviews every plan before it is built and every PR before it merges. A PR merges once Fable approves and the required `check` job is green; the keyed `live` job is advisory.
+- Assign each PR to Kim. Replies to Kim are plain full sentences that lead with the result.
+- Batch open questions for Kim into one set (a worksheet or decision cards) and keep working on the recommended option meanwhile. Design docs start as Claude Docs and land in `docs/design/` by PR.
+- Live evals and the agent take the key from `STEMMA_ANTHROPIC_API_KEY` in a Claude Code cloud environment (`docs/design/model-gateway.md`). On a new account, connect GitHub with access to this repo and stemma-prototype, and install the Claude GitHub App on both.
+
 ## Rules
 
 The code rule files are in `.claude/rules/`, one per group; the reasons and history are in [docs/design/code-rubric.md](docs/design/code-rubric.md). Claude Code loads each rule file by itself for the paths its front matter names, and `entry-files.md` (branches, PRs, checks, evals, citations) always. Any other host, or an agent that arrived through `AGENTS.md`, reads the rule file this table names before editing a matching path (generated from the rules' `paths:` by `npm run indexes`):
