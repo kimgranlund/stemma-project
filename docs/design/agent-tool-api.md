@@ -9,7 +9,7 @@ Purpose: The agent tool API: the tiers, the consolidated tools, the selector lan
 
 ## Summary
 
-Stemma's agent should drive type design through about a dozen consolidated tools that sit on one shared operation kernel, one selector language and one proposal-based transaction model. The same kernel serves the canvas, the chat and a CLI, so a drag, a typed command and an agent step are the same operation with the same name.
+Stemma's agent should drive type design through a small set of consolidated tools that sit on one shared operation kernel, one selector language and one proposal-based transaction model. The same kernel serves the canvas, the chat and a CLI, so a drag, a typed command and an agent step are the same operation with the same name.
 
 - **Five tiers, one kernel.** L0 operations (insert a node, move a handle) and L1 measurements are the only code that touches geometry. L2 treatments (ink trap, round corner, chamfer), L3 font-wide jobs and L4 language intent all compile down to L0 operations.
 - **Selectors are the bridge from language to geometry.** "Sharp corners 80 degrees or more" becomes `corner[concave][turn``Angle``>=80]`, a query the agent runs, counts and highlights before it changes anything.

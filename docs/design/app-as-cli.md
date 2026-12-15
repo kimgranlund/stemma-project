@@ -28,7 +28,7 @@ Two rules carry the whole design.
 
 Once those hold, the interfaces stop being separate apps. The GUI turns pointer gestures into commands. The chat turns a sentence into commands, through a model. A script is commands in a file. A protocol adapter such as an MCP server, or a web page that offers its tools to the browser's agent through the draft WebMCP API, turns a wire format into commands. Each is a thin front door to one kernel.
 
-_Diagram: one kernel, five doors · three built, two sketched (see the live doc)._
+_Diagram: one kernel, five doors (see the live doc; drawn when two were still sketched)._
 
 Every door sends commands into the same session; only L0 operations change state, and every act lands in one script.
 
