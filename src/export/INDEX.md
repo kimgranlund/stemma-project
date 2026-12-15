@@ -6,6 +6,7 @@ Font binaries from a Stemma font: static OTF and TTF per master and instance, an
 
 | File | What it is |
 |---|---|
+| `cff.js` | The CFF table of a static OpenType font (CFF 1, Type 2 charstrings), written by Stemma so that a font can carry PostScript hints: stems, hint replacement (hintmask) and the … |
 | `compile.js` | Build static OpenType fonts (CFF-flavoured .otf, TrueType .ttf) from a Stemma font: one per master and one per designspace instance. |
 | `cu2qu.js` | Cubic to quadratic conversion for TrueType outlines: a port of cu2qu as it ships in fontTools (fontTools/cu2qu/cu2qu.py, fontTools 4.69.1, Apache License 2.0, read 11 December … |
 | `data.js` | Data tables for the OpenType writers, generated from fontTools 4.69.1 on 11 December 2026 (fontTools.ttLib.tables.O_S_2f_2.OS2_UNICODE_RANGES and … |

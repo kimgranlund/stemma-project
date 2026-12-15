@@ -4,8 +4,7 @@
 //   const { fonts, notes, problems } = await compileFonts(font, { format: 'otf' | 'ttf', tree, srcDir, only, masters, keepOverlaps, now })
 //   fonts: [{ fileName, bytes, target, glyphs }]
 //
-// Every table but CFF is written by src/export/tables.js. The CFF table is
-// built by opentype.js (src/vendor/opentype), loaded on first use.
+// Every table but CFF is written by src/export/tables.js; the CFF table by src/export/cff.js.
 
 import { exportTargets, resolveExportTarget, skipExportGlyphs, selectTargets, instanceTwins, fileNameClashes, skippedTreatments, featuresSource, featureSyntaxProblem, fileStemOf, targetNameInfo } from './sources.js';
 import { staticScalars } from './feaScalars.js';
@@ -17,7 +16,8 @@ import { caltRule, caltFeatureText, feaDefinesCalt } from '../core/alternates.js
 import { featuresFromNamesOf, unicodesByName } from '../core/nameFeatures.js';
 import { markAttachment } from './marks.js';
 import { derivedTargets, shearLayers, swapLayers, italicAngleOf, STYLE_MAP, titleCase } from './derive.js';
-import { writeSfnt, readSfnt } from './sfnt.js';
+import { writeSfnt } from './sfnt.js';
+import { cffTable } from './cff.js';
 import { num } from '../formats/plist.js';
 import { defaultMasterOf, unitsPerEmOf } from '../core/model.js';
 
@@ -257,32 +257,6 @@ function buildGlyphs(font, resolved, flavor, { keepOverlaps, maxErr }, notes) {
 
 const EMPTY_BOX = { xMin: 0, yMin: 0, xMax: 0, yMax: 0 };
 
-async function cffTable(glyphs, info) {
-  const ot = await loadOpentype();
-  const otGlyphs = glyphs.map((g) => {
-    const path = new ot.Path();
-    for (const c of g.cubic ?? []) {
-      if (!c.length) continue;
-      path.moveTo(c[0].pts[0].x, c[0].pts[0].y);
-      for (const s of c) {
-        if (s.type === 'line') path.lineTo(s.pts[1].x, s.pts[1].y);
-        else path.curveTo(s.pts[1].x, s.pts[1].y, s.pts[2].x, s.pts[2].y, s.pts[3].x, s.pts[3].y);
-      }
-      path.close();
-    }
-    // Only the CFF table is kept (cmap is Stemma's own), so opentype.js gets no code points: it
-    // refuses U+0000 on any glyph not named .null, and older Glyphs fonts encode a NULL glyph so.
-    return new ot.Glyph({ name: g.name, unicodes: [], advanceWidth: g.advance, path });
-  });
-  const f = new ot.Font({
-    familyName: info.names[1], styleName: info.names[2], fullName: info.fullName, postScriptName: info.psName,
-    unitsPerEm: info.upm, ascender: info.typoAscender, descender: info.typoDescender, glyphs: otGlyphs,
-    version: info.names[5], copyright: info.names[0], trademark: info.names[7],
-  });
-  const { tables } = readSfnt(new Uint8Array(f.toArrayBuffer()));
-  return tables.get('CFF ');
-}
-
 function fontBBox(glyphs) {
   const b = glyphs.filter((g) => g.bounds).map((g) => g.bounds);
   if (!b.length) return { xMin: 0, yMin: 0, xMax: 0, yMax: 0 };
@@ -387,7 +361,7 @@ export async function compileTarget(font, target, { format, tree = null, srcDir 
   };
   const bbox = fontBBox(glyphs);
   if (flavor === 'cff') {
-    tables['CFF '] = await cffTable(glyphs, info);
+    tables['CFF '] = cffTable({ psName: info.psName, version: info.names[5], fullName: info.fullName, familyName: info.names[1], weight: info.names[2], fontBBox: [bbox.xMin, bbox.yMin, bbox.xMax, bbox.yMax], unitsPerEm: info.upm, glyphs });
     tables.head = makeHead(headInfo, bbox, false);
   } else {
     const { glyf, loca, long } = makeGlyfLoca(glyphs, { overlaps: keep });
