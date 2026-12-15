@@ -35,7 +35,6 @@ const VERSION_KEY = 'io.modelcontextprotocol/protocolVersion';
 const SERVER_INFO_KEY = 'io.modelcontextprotocol/serverInfo';
 const CAPABILITIES_KEY = 'io.modelcontextprotocol/clientCapabilities';
 
-/** JSON-RPC and MCP error codes this door answers with. */
 /** Marks a line that is not JSON. */
 const PARSE_ERROR = Symbol('parse error');
 
@@ -45,6 +44,7 @@ const PARSE_ERROR = Symbol('parse error');
  */
 export const CACHE_HINTS = Object.freeze({ ttlMs: 3_600_000, cacheScope: 'public' });
 
+/** JSON-RPC and MCP error codes this door answers with. */
 const ERR = Object.freeze({ parse: -32700, request: -32600, method: -32601, params: -32602, internal: -32603, version: -32022 });
 
 const INSTRUCTIONS = [
@@ -171,10 +171,11 @@ export function createMcpServer({ session, tools, name = 'stemma', version = '0.
       // The versions a request may name in _meta; the legacy ones are reached through initialize.
       return fail(id, ERR.version, 'Unsupported protocol version', { supported: [...MODERN_VERSIONS], requested });
     }
+    // After the version check: a client naming an unserved version learns which are served, whatever else it sent.
     if (modern) {
       const caps = params._meta[CAPABILITIES_KEY];
       if (caps === null || typeof caps !== 'object' || Array.isArray(caps)) {
-        return fail(id, ERR.params, `Invalid params: a ${requested} request names its client capabilities in _meta["${CAPABILITIES_KEY}"], an object (${caps === undefined ? 'missing' : `got ${JSON.stringify(caps)}`}); send {} when the client declares none`, { field: CAPABILITIES_KEY });
+        return fail(id, ERR.params, `Invalid params: a ${requested} request names its client capabilities in _meta["${CAPABILITIES_KEY}"], an object (${caps === undefined ? 'missing' : `got ${caps === null ? 'null' : Array.isArray(caps) ? 'an array' : `a ${typeof caps}`}`}); send {} when the client declares none`, { field: CAPABILITIES_KEY });
       }
     }
     if (!modern && !legacy && method !== 'ping') {
