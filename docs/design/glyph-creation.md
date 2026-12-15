@@ -101,6 +101,8 @@ Recipes (`src/agent/recipes.js`) use Glyphs' recipe form, `U+dieresiscomb+acutec
 
 ## Draw letter
 
+Drawing a lettering piece as a system, from seed glyphs and a saved spec, is its own workflow: [lettering-seeds.md](lettering-seeds.md).
+
 `draw` is a session tool (L3 and L4) like `apply`: it changes nothing itself and emits one edit of L0 steps, so it lands as one undo step labelled with the numbers it used.
 
 1. **Measure the font, per master** (L1). Rays across the ink, counting overlaps by nonzero winding, give: the stem (a horizontal ray through n, l, i, H or I), the round stem and the thin stroke (rays through the middle of o or O), the diagonal (two rays through v or V, turned into a width square to the stroke), the overshoot (how far o or O goes past the baseline and x-height) and the sidebearings of straight, round and diagonal sides (n, o, v). Heights come from the master's metrics. Anything the font cannot show falls back to a ratio of the em and is reported as assumed.
