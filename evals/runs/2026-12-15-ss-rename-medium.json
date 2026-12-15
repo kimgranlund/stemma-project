@@ -1,0 +1,580 @@
+{
+ "run": "2026-12-15T16:33:28.403Z",
+ "model": "claude-opus-5-5",
+ "git": "fa7a487",
+ "dirty": false,
+ "config": "9224233d15a7",
+ "system": "7d23bcad169b",
+ "tools": "f5074a1363af",
+ "skills": "d193b476f3a2",
+ "casesFile": "evals/agent.json",
+ "cases": "6168ac37ada1",
+ "effort": "medium",
+ "repeats": [
+  {
+   "repeat": 1,
+   "summary": {
+    "cases": 2,
+    "scored": 2,
+    "infraErrors": 0,
+    "passed": 2,
+    "byCategory": {
+     "glyph": [
+      1,
+      1
+     ],
+     "skill": [
+      1,
+      1
+     ]
+    },
+    "askedWhenVague": "0/0",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 6,
+    "toolErrors": 0,
+    "modelCalls": 8,
+    "medianSeconds": 5.7865,
+    "medianCost": 0.035515599999999994,
+    "totalCost": 0.07103119999999999,
+    "outputTokens": 1001
+   },
+   "records": [
+    {
+     "id": "glyph-rename",
+     "category": "glyph",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 2,
+     "toolErrors": 0,
+     "modelCalls": 3,
+     "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 1256,
+      "cache_read_input_tokens": 61965,
+      "output_tokens": 433
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I renamed **o** to **o.ss01** in both masters, Light and Bold, using the stylistic-set skill. No kerning pairs had to change.\n\nThe renamed glyph keeps its Unicode value, so typing \"o\" still shows it. But there is no plain **o** in the font now, so ss01 has no default glyph to replace. If you want this to work as a stylistic set, I can:\n- create a new default **o**, for example as a component of o.ss01 that you redraw later\n- turn on the ss01 feature\n\nShould I do either?"
+     ],
+     "ms": 5023,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Rename the o to o.ss01"
+     ],
+     "script": [
+      "# request: Rename the o to o.ss01.",
+      "glyph n",
+      "master Light",
+      "skill stylistic-set",
+      "edit [{\"op\":\"renameGlyph\",\"args\":{\"glyph\":\"o\",\"to\":\"o.ss01\"}}] --glyph n --master Light -- Rename the o to o.ss01",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "skill-stylistic-set-v",
+     "category": "skill",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 4,
+     "toolErrors": 0,
+     "modelCalls": 5,
+     "usage": {
+      "input_tokens": 12,
+      "cache_creation_input_tokens": 2199,
+      "cache_read_input_tokens": 106316,
+      "output_tokens": 568
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I used the stylistic-set skill. v.alt is now in stylistic set 1 (ss01).\n\n- **Rename:** v.alt is now **v.ss01**, and the check found no problems with it.\n- **Feature:** ss01 is turned on in both Light and Bold. When it's on in the exported font, v.ss01 replaces v.\n- **Set name:** Stemma can't save a stylistic set's name in the font yet, so \"Alternate v\" isn't stored anywhere. Keep a note of it.\n- **Drawing still needed:** v.ss01 is only a copy of v placed as a component (a reference to v's outline), so for now it looks exactly like v. You'll need to draw the alternate before switching on ss01 changes anything you can see."
+     ],
+     "ms": 6550,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Put v.alt in stylistic set 1 (Alternate v)"
+     ],
+     "script": [
+      "# request: /stylistic-set: put v.alt in stylistic set 1, called Alternate v",
+      "glyph v.alt",
+      "master Light",
+      "skill stylistic-set",
+      "status",
+      "edit [{\"op\":\"renameGlyph\",\"args\":{\"glyph\":\"v.alt\",\"to\":\"v.ss01\"}},{\"op\":\"setFeaturesFromNames\",\"args\":{\"tags\":[\"ss01\"],\"add\":true}}] --glyph v.alt --master Light -- Put v.alt in stylistic set 1 (Alternate v)",
+      "check v.ss01",
+      "# end of request"
+     ],
+     "unknownWords": []
+    }
+   ]
+  },
+  {
+   "repeat": 2,
+   "summary": {
+    "cases": 2,
+    "scored": 2,
+    "infraErrors": 0,
+    "passed": 2,
+    "byCategory": {
+     "glyph": [
+      1,
+      1
+     ],
+     "skill": [
+      1,
+      1
+     ]
+    },
+    "askedWhenVague": "0/0",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 6,
+    "toolErrors": 0,
+    "modelCalls": 8,
+    "medianSeconds": 5.2775,
+    "medianCost": 0.0309418,
+    "totalCost": 0.0618836,
+    "outputTokens": 931
+   },
+   "records": [
+    {
+     "id": "glyph-rename",
+     "category": "glyph",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 2,
+     "toolErrors": 0,
+     "modelCalls": 3,
+     "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 1264,
+      "cache_read_input_tokens": 61973,
+      "output_tokens": 422
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I used the stylistic-set skill and renamed **o** to **o.ss01** in both masters (Light and Bold). It's one undo step. No kerning pairs used the old name, and there were no warnings.\n\nThe glyph keeps its code point, so typing \"o\" still gives you this drawing. That also means the font no longer has a plain **o**, so ss01 has no default to swap out. If you want, I can make a new **o** (for example, a component copy to redraw) and turn on the ss01 feature."
+     ],
+     "ms": 4979,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Rename the o to o.ss01"
+     ],
+     "script": [
+      "# request: Rename the o to o.ss01.",
+      "glyph n",
+      "master Light",
+      "skill stylistic-set",
+      "edit [{\"op\":\"renameGlyph\",\"args\":{\"glyph\":\"o\",\"to\":\"o.ss01\"}}] --glyph n --master Light -- Rename the o to o.ss01",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "skill-stylistic-set-v",
+     "category": "skill",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 4,
+     "toolErrors": 0,
+     "modelCalls": 5,
+     "usage": {
+      "input_tokens": 12,
+      "cache_creation_input_tokens": 579,
+      "cache_read_input_tokens": 107870,
+      "output_tokens": 509
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I used the stylistic-set skill. Stylistic set 1 now holds one glyph: v.ss01, which replaces v when ss01 is turned on.\n\n- **Rename:** v.alt is now v.ss01, in both Light and Bold. It's still a component of v at the same position, so it draws exactly like v until you redraw it.\n- **Feature:** ss01 is turned on in both masters, and the export writes it from the glyph names.\n- **Check:** the outline check found no problems.\n- **Name:** Stemma can't store a stylistic set's display name in the font yet, so \"Alternate v\" isn't saved anywhere. Keep a note of it so you can add it later."
+     ],
+     "ms": 5576,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Put v.alt in stylistic set 1 (Alternate v)"
+     ],
+     "script": [
+      "# request: /stylistic-set: put v.alt in stylistic set 1, called Alternate v",
+      "glyph v.alt",
+      "master Light",
+      "skill stylistic-set",
+      "status",
+      "edit [{\"op\":\"renameGlyph\",\"args\":{\"glyph\":\"v.alt\",\"to\":\"v.ss01\"}},{\"op\":\"setFeaturesFromNames\",\"args\":{\"tags\":[\"ss01\"],\"add\":true}}] --glyph v.alt --master Light -- Put v.alt in stylistic set 1 (Alternate v)",
+      "check v.ss01",
+      "# end of request"
+     ],
+     "unknownWords": []
+    }
+   ]
+  },
+  {
+   "repeat": 3,
+   "summary": {
+    "cases": 2,
+    "scored": 2,
+    "infraErrors": 0,
+    "passed": 2,
+    "byCategory": {
+     "glyph": [
+      1,
+      1
+     ],
+     "skill": [
+      1,
+      1
+     ]
+    },
+    "askedWhenVague": "0/0",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 6,
+    "toolErrors": 0,
+    "modelCalls": 7,
+    "medianSeconds": 5.398,
+    "medianCost": 0.030414300000000002,
+    "totalCost": 0.060828600000000004,
+    "outputTokens": 1084
+   },
+   "records": [
+    {
+     "id": "glyph-rename",
+     "category": "glyph",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 2,
+     "toolErrors": 0,
+     "modelCalls": 3,
+     "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 1298,
+      "cache_read_input_tokens": 62007,
+      "output_tokens": 501
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I renamed **o** to **o.ss01** in both masters (Light and Bold), using the stylistic-set skill. There were no warnings. None of the kerning pairs used the o, so no kerning changed. The glyph keeps its Unicode value, so typing \"o\" still gives you this drawing.\n\nThere's no plain **o** in the font now, so a stylistic set ss01 would have nothing to swap out. If you want, I can add a new default **o** (to start with, a copy of o.ss01 placed as a component, for you to redraw) and turn on the ss01 feature."
+     ],
+     "ms": 5077,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Rename the o to o.ss01"
+     ],
+     "script": [
+      "# request: Rename the o to o.ss01.",
+      "glyph n",
+      "master Light",
+      "skill stylistic-set",
+      "edit [{\"op\":\"renameGlyph\",\"args\":{\"glyph\":\"o\",\"to\":\"o.ss01\"}}] --glyph n --master Light -- Rename the o to o.ss01",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "skill-stylistic-set-v",
+     "category": "skill",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 4,
+     "toolErrors": 0,
+     "modelCalls": 4,
+     "usage": {
+      "input_tokens": 10,
+      "cache_creation_input_tokens": 619,
+      "cache_read_input_tokens": 85451,
+      "output_tokens": 583
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I used the stylistic-set skill. I renamed **v.alt** to **v.ss01** and turned on **ss01** in both Light and Bold, as one undo step. The check on v.ss01 found no problems.\n\n- **The set:** ss01 holds one glyph, v.ss01, which replaces v when ss01 is on.\n- **The name:** Stemma can't store a set's name in the font yet, so \"Alternate v\" isn't saved anywhere. Keep a note of it.\n- **It looks the same as v for now:** v.ss01 is still just a component of **v**, so turning ss01 on won't change anything you can see until you draw the alternate shape in it."
+     ],
+     "ms": 5719,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Put v.alt in stylistic set 1 (Alternate v)"
+     ],
+     "script": [
+      "# request: /stylistic-set: put v.alt in stylistic set 1, called Alternate v",
+      "glyph v.alt",
+      "master Light",
+      "skill stylistic-set",
+      "status",
+      "edit [{\"op\":\"renameGlyph\",\"args\":{\"glyph\":\"v.alt\",\"to\":\"v.ss01\"}},{\"op\":\"setFeaturesFromNames\",\"args\":{\"tags\":[\"ss01\"],\"add\":true}}] --glyph v.alt --master Light -- Put v.alt in stylistic set 1 (Alternate v)",
+      "check v.ss01",
+      "# end of request"
+     ],
+     "unknownWords": []
+    }
+   ]
+  },
+  {
+   "repeat": 4,
+   "summary": {
+    "cases": 2,
+    "scored": 2,
+    "infraErrors": 0,
+    "passed": 2,
+    "byCategory": {
+     "glyph": [
+      1,
+      1
+     ],
+     "skill": [
+      1,
+      1
+     ]
+    },
+    "askedWhenVague": "0/0",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 6,
+    "toolErrors": 0,
+    "modelCalls": 8,
+    "medianSeconds": 5.4435,
+    "medianCost": 0.0315864,
+    "totalCost": 0.0631728,
+    "outputTokens": 990
+   },
+   "records": [
+    {
+     "id": "glyph-rename",
+     "category": "glyph",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 2,
+     "toolErrors": 0,
+     "modelCalls": 3,
+     "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 1257,
+      "cache_read_input_tokens": 61966,
+      "output_tokens": 463
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I renamed **o** to **o.ss01** in both masters (Light and Bold), using the stylistic-set skill. It was one undo step and gave no warnings. No kerning pairs needed updating, and the glyph keeps its Unicode value, so typing \"o\" still gives you this drawing.\n\nThere's no plain **o** in the font now, so ss01 has no default glyph to swap out. If you'd like, I can:\n- **Make a new default o**: either a copy you redraw, or a glyph built from a component.\n- **Turn on the ss01 feature**, so o.ss01 replaces o when ss01 is on."
+     ],
+     "ms": 4937,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Rename the o to o.ss01"
+     ],
+     "script": [
+      "# request: Rename the o to o.ss01.",
+      "glyph n",
+      "master Light",
+      "skill stylistic-set",
+      "edit [{\"op\":\"renameGlyph\",\"args\":{\"glyph\":\"o\",\"to\":\"o.ss01\"}}] --glyph n --master Light -- Rename the o to o.ss01",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "skill-stylistic-set-v",
+     "category": "skill",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 4,
+     "toolErrors": 0,
+     "modelCalls": 5,
+     "usage": {
+      "input_tokens": 12,
+      "cache_creation_input_tokens": 607,
+      "cache_read_input_tokens": 107898,
+      "output_tokens": 527
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I used the stylistic-set skill. **v.alt** is now **v.ss01**, and the ss01 feature is on in both masters (Light and Bold). When ss01 is on, it replaces v. The check found no problems.\n\n- **Set name:** Stemma can't store the name \"Alternate v\" in the font yet, so keep a note of it and add it when you export.\n- **v.ss01 is still only a copy of v:** it's built from a component of v, so ss01 will look the same as the plain v until you redraw it. You can decompose it and draw over it.\n- No contextual alternates rule used v.alt, so the rename doesn't affect any other rule."
+     ],
+     "ms": 5950,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Put v.alt in stylistic set 1 (Alternate v)"
+     ],
+     "script": [
+      "# request: /stylistic-set: put v.alt in stylistic set 1, called Alternate v",
+      "glyph v.alt",
+      "master Light",
+      "skill stylistic-set",
+      "status",
+      "edit [{\"op\":\"renameGlyph\",\"args\":{\"glyph\":\"v.alt\",\"to\":\"v.ss01\"}},{\"op\":\"setFeaturesFromNames\",\"args\":{\"tags\":[\"ss01\"],\"add\":true}}] --glyph v.alt --master Light -- Put v.alt in stylistic set 1 (Alternate v)",
+      "check v.ss01",
+      "# end of request"
+     ],
+     "unknownWords": []
+    }
+   ]
+  },
+  {
+   "repeat": 5,
+   "summary": {
+    "cases": 2,
+    "scored": 2,
+    "infraErrors": 0,
+    "passed": 2,
+    "byCategory": {
+     "glyph": [
+      1,
+      1
+     ],
+     "skill": [
+      1,
+      1
+     ]
+    },
+    "askedWhenVague": "0/0",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 6,
+    "toolErrors": 0,
+    "modelCalls": 8,
+    "medianSeconds": 5.92,
+    "medianCost": 0.030985199999999997,
+    "totalCost": 0.061970399999999995,
+    "outputTokens": 1060
+   },
+   "records": [
+    {
+     "id": "glyph-rename",
+     "category": "glyph",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 2,
+     "toolErrors": 0,
+     "modelCalls": 3,
+     "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 1319,
+      "cache_read_input_tokens": 62028,
+      "output_tokens": 513
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I renamed **o** to **o.ss01** in both masters, Light and Bold, as one undo step (I followed the stylistic-set skill). It still has its Unicode value, so it still comes up when you type o. No kerning pairs needed updating.\n\nThe font no longer has a plain **o**, so stylistic set 1 (ss01) has no default glyph to swap out for o.ss01. If you'd like, I can:\n- add a new **o** as a placeholder that uses o.ss01 as a component, for you to redraw, and\n- turn on the ss01 feature, which the export builds from the glyph names."
+     ],
+     "ms": 5719,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Rename the o to o.ss01"
+     ],
+     "script": [
+      "# request: Rename the o to o.ss01.",
+      "glyph n",
+      "master Light",
+      "skill stylistic-set",
+      "edit [{\"op\":\"renameGlyph\",\"args\":{\"glyph\":\"o\",\"to\":\"o.ss01\"}}] --glyph n --master Light -- Rename the o to o.ss01",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "skill-stylistic-set-v",
+     "category": "skill",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 4,
+     "toolErrors": 0,
+     "modelCalls": 5,
+     "usage": {
+      "input_tokens": 12,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 108449,
+      "output_tokens": 547
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I used the stylistic-set skill and made one undo step.\n\n- **Rename:** v.alt is now **v.ss01**.\n- **Feature:** ss01 is turned on, in both Light and Bold, so when ss01 is active, v.ss01 replaces v.\n- **Check:** the outline check on v.ss01 found no problems.\n\n**Name:** Stemma can't store a stylistic set's name in the font yet, so \"Alternate v\" isn't saved anywhere. Keep it for when you add the name in your feature code or export tool.\n\n**The drawing is still just v:** v.ss01 has no outline of its own, only a component of v. Switching ss01 on won't change how anything looks until you redraw it."
+     ],
+     "ms": 6121,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Put v.alt in stylistic set 1 (Alternate v)"
+     ],
+     "script": [
+      "# request: /stylistic-set: put v.alt in stylistic set 1, called Alternate v",
+      "glyph v.alt",
+      "master Light",
+      "skill stylistic-set",
+      "status",
+      "edit [{\"op\":\"renameGlyph\",\"args\":{\"glyph\":\"v.alt\",\"to\":\"v.ss01\"}},{\"op\":\"setFeaturesFromNames\",\"args\":{\"tags\":[\"ss01\"],\"add\":true}}] --glyph v.alt --master Light -- Put v.alt in stylistic set 1 (Alternate v)",
+      "check v.ss01",
+      "# end of request"
+     ],
+     "unknownWords": []
+    }
+   ]
+  }
+ ]
+}
