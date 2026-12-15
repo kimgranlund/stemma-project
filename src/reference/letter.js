@@ -64,15 +64,15 @@ export function measureLetter(mask, width, height, box, scale = null, penPx = nu
   const cols = count >= 2
     ? stemPx.slice(1).map((st, i) => Math.round((stemPx[i].x1 + st.x0) / 2))
     : [count === 1 ? Math.min(ink.x1 - 1, Math.round(stemPx[0].x1) + 1) : Math.round(ink.x0 + W / 2)];
-  /** @type {{ y: number, thickness: number, x0: number, x1: number }[]} */
+  /** @type {{ row: number, y: number, thickness: number, x0: number, x1: number }[]} */
   const barsPx = [];
   for (const cx of cols) {
     for (const [a, b] of runs(mask, width, cx, ink.y0, ink.y1, false)) {
       const mid = Math.floor((a + b) / 2);
       const across = runs(mask, width, mid, ink.x0, ink.x1, true).find(([s, e]) => s <= cx && e > cx);
       if (!across || across[1] - across[0] < 2 * (b - a)) continue;
-      if (barsPx.some((q) => Math.abs(q.y - mid) <= 1)) continue;
-      barsPx.push({ y: (a + b) / 2, thickness: b - a, x0: across[0], x1: across[1] });
+      if (barsPx.some((q) => Math.abs(q.row - mid) <= 1)) continue;
+      barsPx.push({ row: mid, y: (a + b) / 2, thickness: b - a, x0: across[0], x1: across[1] });
     }
   }
   barsPx.sort((p, q) => q.y - p.y);
