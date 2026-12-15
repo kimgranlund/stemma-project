@@ -91,7 +91,7 @@ export const BUILTIN_PARTS = {
 };
 
 /** Every identifier an expression uses. @param {unknown} expr @returns {string[]} */
-function namesIn(expr) {
+export function namesIn(expr) {
   return typeof expr === 'string' ? tokensOf(expr).filter((t) => /^[A-Za-z_]/.test(t)) : [];
 }
 

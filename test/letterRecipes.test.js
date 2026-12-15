@@ -163,3 +163,15 @@ test('flip boxes are compared by value, not by how they are written', () => {
   const N = { n: { case: 'lower', width: 'regular', use: [{ part: 'arch', left: 's1', right: 's2' }] }, x: { like: 'n', mirror: true, stems: 2, counters: 1 }, y: { like: 'x', mirror: true } };
   assert.deepEqual(compileRecipe('y', N, named).strokes.map((st) => st.flip ?? null), [null]);
 });
+
+test('the name check reads only expressions: point types, joins and 1e3 are not names', () => {
+  const t = { case: 'lower', stems: 2, counters: 1, strokes: [{ points: [['s1', 'base'], ['s1', 'H*0.6', 'smooth'], ['s1', 'H', 'o'], ['s2', 'H', 'o'], ['s2', 'H*0.6', 'smooth'], ['s2', '1e3', 'corner']], width: 'stem', cap: 'horizontal', join: 'round' }] };
+  assert.equal(compileRecipe('n', { n: t }).strokes[0].join, 'round');
+  assert.equal(compileRecipe('o', { o: { case: 'lower', use: [{ part: 'stem', x: 's1', top: '1e3' }] } }).strokes[0].top, '1e3');
+  assert.equal(recipeProblem('o', { case: 'lower', use: [{ part: 'stem', x: 's1', top: '1e3' }] }), null);
+});
+
+test('a named value that cannot be worked out does not make boxes that do not use it differ', () => {
+  const L = { n: { case: 'lower', width: 'counter + 2*stem', use: [{ part: 'arch', left: 's1', right: 's2' }] }, x: { like: 'n', mirror: true, stems: 2, counters: 1 }, y: { like: 'x', mirror: true } };
+  assert.deepEqual(compileRecipe('y', L, { lower: { bad: '1/(stem - stem)' } }).strokes.map((st) => st.flip ?? null), [null]);
+});

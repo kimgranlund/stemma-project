@@ -32,7 +32,7 @@
 // so draw, setSkeleton and system redraw work as they do. The skeleton keeps recipe: name, so system
 // redraw compiles the letter's current recipe again.
 
-import { SKELETON_NAMES, POSITIONS, namedOrder } from './parts.js';
+import { SKELETON_NAMES, POSITIONS, namedOrder, namesIn } from './parts.js';
 import { evaluate } from './expr.js';
 
 const FIELDS = ['case', 'like', 'use', 'add', 'with', 'stems', 'counters', 'extra', 'width', 'sides', 'top', 'turn', 'mirror', 'strokes'];
@@ -45,12 +45,16 @@ function positionOf(p) {
   return { left: '(stem/2)', right: '(W - stem/2)', base: '0', desc: '(H - asc)' }[p] ?? p;
 }
 
-/** Every string in a plain stroke but its cap: the expressions it uses. @param {any} v @returns {string[]} */
-function exprsIn(v) {
-  if (typeof v === 'string') return [v];
-  if (Array.isArray(v)) return v.flatMap(exprsIn);
-  if (v && typeof v === 'object') return Object.entries(v).flatMap(([k, x]) => (k === 'cap' || k === 'closed' ? [] : exprsIn(x)));
-  return [];
+/**
+ * The expressions in a plain stroke: each point's x and y, width, widths and the ellipse's centre and
+ * radii. A point's type (smooth, o), cap, join and closed are words, not expressions.
+ * @param {any} st @returns {unknown[]}
+ */
+function exprsIn(st) {
+  if (!st || typeof st !== 'object') return [];
+  const e = st.ellipse && typeof st.ellipse === 'object' ? ['cx', 'cy', 'rx', 'ry'].map((k) => st.ellipse[k]) : [];
+  const pts = Array.isArray(st.points) ? st.points.flatMap((/** @type {any} */ p) => (Array.isArray(p) ? [p[0], p[1]] : [])) : [];
+  return [...pts, st.width, ...(Array.isArray(st.widths) ? st.widths : []), ...e];
 }
 
 /** Every expression in a plain stroke with its positions written out. @param {any} v @returns {any} */
@@ -110,7 +114,7 @@ export function recipeProblem(name, def, named = /** @type {string[]} */ ([])) {
   /** @param {unknown} e @param {string} where */
   const badNames = (e, where) => {
     if (typeof e !== 'string') return null;
-    const bad = (e.match(/[A-Za-z_][A-Za-z0-9_]*/g) ?? []).filter((w) => !names.includes(w));
+    const bad = namesIn(e).filter((w) => !names.includes(w));
     return bad.length ? `recipe ${name}: ${where} uses ${bad.join(', ')}; expressions use ${SKELETON_NAMES.join(', ')}, the positions ${POSITIONS.join(', ')}${named.length ? ` and the font's named values (${named.join(', ')})` : ' and the font\'s named values (system name; it has none)'}` : null;
   };
   for (const k of ['use', 'add']) for (const [i, r] of (d[k] ?? []).entries()) for (const [a, e] of Object.entries(r)) { if (a === 'part') continue; const p = badNames(e, `${k}[${i}].${a}`); if (p) return p; }
@@ -182,7 +186,11 @@ export function resolveRecipe(name, letters, names = {}, seen = []) {
  */
 function sameValue(a, b, named) {
   if (a === b) return true;
-  const order = namedOrder(named);
+  // Only the named values the two boxes reach are worked out, so one that cannot be, elsewhere in the
+  // case, does not make every box differ.
+  const reached = new Set(), todo = [...namesIn(place(a)), ...namesIn(place(b))];
+  while (todo.length) { const n = /** @type {string} */ (todo.pop()); if (!Object.hasOwn(named, n) || reached.has(n)) continue; reached.add(n); todo.push(...namesIn(named[n])); }
+  const order = namedOrder(Object.fromEntries(Object.entries(named).filter(([n]) => reached.has(n))));
   if (typeof order === 'string') return false;
   return PROBES.every((probe) => {
     /** @type {Record<string, number>} */
@@ -228,7 +236,7 @@ export function compileRecipe(name, letters, names = {}) {
   const named = Object.keys(names[r.case] ?? {});
   const known = [...SKELETON_NAMES, ...POSITIONS, ...named];
   const used = [...r.uses.flatMap((/** @type {any} */ u) => Object.entries(u).filter(([k]) => k !== 'part' && k !== 'flip').map(([, e]) => e)), r.width, r.extra, ...r.strokes.flatMap(exprsIn)];
-  const unknown = [...new Set(used.flatMap((e) => (typeof e === 'string' ? e.match(/[A-Za-z_][A-Za-z0-9_]*/g) ?? [] : [])).filter((w) => !known.includes(w)))];
+  const unknown = [...new Set(used.flatMap(namesIn).filter((w) => !known.includes(w)))];
   if (unknown.length) throw new Error(`recipe ${name}${r.chain.length ? ` (like ${r.chain.join(' like ')})` : ''} uses ${unknown.join(', ')}, which ${unknown.length > 1 ? 'are' : 'is'} not a named value of ${r.case}case${named.length ? ` (${named.join(', ')})` : ', which has none'}; name ${unknown.length > 1 ? 'them' : 'it'} with system name --case ${r.case}`);
   const width = countOf(r);
   /** @type {any[]} */
