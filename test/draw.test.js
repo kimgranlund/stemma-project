@@ -234,6 +234,8 @@ test('setSkeleton: draw keeps its skeleton with the glyph, undo takes it back wi
   const rec = /** @type {any} */ (session.font.glyphs.H.skeleton);
   assert.equal(rec.skeleton.case, 'upper', 'the built-in skeleton is kept');
   assert.deepEqual(Object.keys(rec.drawn).sort(), session.font.masters.map((m) => m.id).sort(), 'an outline hash per master');
+  assert.equal(rec.values['m-bold'].stem, 110, 'the values draw used, per master, so a redraw can keep them');
+  await assert.rejects(runCommand(session, `edit [{"op":"setSkeleton","args":{"glyph":"H","skeleton":${JSON.stringify(rec.skeleton)},"values":{"m-light":{"stem":"wide"}}}}]`), /values\.m-light\.stem is a number/);
   await runCommand(session, 'undo');
   assert.equal(session.font.glyphs.H, undefined, 'one undo step takes the glyph and its skeleton back');
   await runCommand(session, 'redo');

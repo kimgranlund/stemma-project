@@ -1,14 +1,18 @@
 // A glyph's stored skeleton: the skeleton `draw` built it from, kept so a change to the system spec
 // can draw it again (docs/design/glyph-creation.md, decision of 15 December 2026).
 //
-//   glyph.skeleton = { skeleton, drawn }   glif lib com.stemma.skeleton, in the default master's glif
+//   glyph.skeleton = { skeleton, values, drawn }   glif lib com.stemma.skeleton, in the default master's glif
 //     skeleton   the skeleton as draw took it (src/draw/skeletons.js): { case, width, sides, strokes }
+//     values     per master id, the case's values draw used ({ stem: 40, factor: 1.2, ... }), so a redraw
+//                draws with them and only the system spec changes them: it never measures letters that
+//                were themselves redrawn, which made redraws depend on their order and drift
 //     drawn      per master id, a short hash of the outline the skeleton gave, so a later reader can
 //                tell a glyph that is still as drawn from one edited by hand since
 //
 // The hash reads paths (point kinds, node types and coordinates) and components (base and transform). Coordinates
 // go on the font's rounding grid first, as a commit puts them, and x is read from the outline's left
-// edge, so spacing the glyph again does not count as an edit of its drawing.
+// edge, so spacing the glyph again does not count as an edit of its drawing. A master that has a layer
+// but no hash (one added since the glyph was drawn) counts as edited: nobody can say it is as drawn.
 
 import { textHash } from './digest.js';
 import { settingsOf } from './model.js';
@@ -44,10 +48,14 @@ function holdsNull(v) {
  */
 function outlineHash(layer, font) {
   const { rounding } = settingsOf(font).font;
-  const snap = (/** @type {number} */ v) => (rounding.enabled ? Math.round(v / rounding.grid) * rounding.grid : Math.round(v * 1000) / 1000);
+  // With rounding on, both a point and the left edge are on the grid once committed, so the step is
+  // measured between grid values; with it off, the offset is read first, so a fractional respacing cancels.
+  const grid = rounding.enabled ? rounding.grid : 0;
+  const snap = (/** @type {number} */ v) => (grid ? Math.round(v / grid) * grid : v);
+  const fine = (/** @type {number} */ v) => Math.round(v * 1000) / 1000;
   const xs = layer.paths.flatMap((p) => p.points.map((n) => snap(n.x)));
   const left = xs.length ? Math.min(...xs) : 0;
-  const paths = layer.paths.map((p) => [p.closed ? 1 : 0, ...p.points.map((n) => `${n.kind[0]}${n.nodeType ?? ''}:${snap(n.x) - left},${snap(n.y)}`)].join(' '));
+  const paths = layer.paths.map((p) => [p.closed ? 1 : 0, ...p.points.map((n) => `${n.kind[0]}${n.nodeType ?? ''}:${fine(snap(n.x) - left)},${fine(snap(n.y))}`)].join(' '));
   const comps = (layer.components ?? []).map((c) => `${c.base}:${c.transform.join(',')}`);
   return /** @type {string} */ (textHash([...paths, '|', ...comps].join('\n')));
 }
@@ -60,4 +68,19 @@ function outlineHash(layer, font) {
  */
 export function drawnOutlines(glyph, font) {
   return Object.fromEntries(font.masters.filter((m) => glyph.layers[m.id]).map((m) => [m.id, outlineHash(glyph.layers[m.id], font)]));
+}
+
+/**
+ * Why a value cannot be stored as the values a glyph was drawn with, or null: by master id, names to
+ * finite numbers.
+ * @param {unknown} values
+ * @returns {string | null}
+ */
+export function heldValuesProblem(values) {
+  if (!values || typeof values !== 'object' || Array.isArray(values)) return 'values is an object by master id: { "m-light": { "stem": 40 } }';
+  for (const [mid, v] of Object.entries(values)) {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return `values.${mid} is an object of names to numbers, such as { "stem": 40 }`;
+    for (const [k, x] of Object.entries(v)) if (!Number.isFinite(x)) return `values.${mid}.${k} is a number in font units; got ${JSON.stringify(x)}`;
+  }
+  return null;
 }

@@ -522,7 +522,7 @@ export function editTools(shared) {
       steps.push(...compiled.steps);
       // The skeleton is kept with the glyph in the same edit, so undo takes both back and a change to
       // the system spec can draw it again (system redraw).
-      steps.push({ op: 'setSkeleton', args: { glyph: name, skeleton: sk } });
+      steps.push({ op: 'setSkeleton', args: { glyph: name, skeleton: sk, values: compiled.used } });
       const list = (k) => s.font.masters.map((m) => compiled.report[m.name][k]).join('/');
       const label = why ?? `Draw ${name} from ${skeleton ? 'a given' : 'its'} skeleton: stem ${list('stem')}, diagonal ${list('diagonal')}, thin ${list('thin')}`;
       const r = shared.tools.edit(steps, { why: label, glyph: name, propose, plan });

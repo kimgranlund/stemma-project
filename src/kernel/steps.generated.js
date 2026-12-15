@@ -89,7 +89,7 @@
 /** @typedef {{ glyph: string, side: "left" | "right", key: { glyph: string, side?: "left" | "right", factor?: number, offset?: number } | { value: number } | null, master?: string }} SetMetricsKeyArgs */
 /** @typedef {{ ids: Array<string>, type: "corner" | "smooth" | "g2" | "toggle", keepShape?: boolean }} SetNodeTypeArgs */
 /** @typedef {{ left?: number, right?: number }} SetSidebearingsArgs */
-/** @typedef {{ glyph: string, skeleton: Record<string, any> | null }} SetSkeletonArgs */
+/** @typedef {{ glyph: string, skeleton: Record<string, any> | null, values?: Record<string, any> }} SetSkeletonArgs */
 /** @typedef {{ glyph: string, id: string, location: Record<string, any> }} SetSmartLayerLocationArgs */
 /** @typedef {{ id: string }} SetStartNodeArgs */
 /** @typedef {{ case?: "upper" | "lower" | "both", master?: string, values?: { stem?: number | null, thin?: number | null, roundStem?: number | null, diag?: number | null, os?: number | null, factor?: number | null, sbStraight?: number | null, sbRound?: number | null, sbDiagonal?: number | null, spur?: number | null, counter?: number | null }, curve?: number | null, terminal?: "round" | "butt" | "square" | null }} SetSystemArgs */
