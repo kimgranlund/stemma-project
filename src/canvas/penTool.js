@@ -9,7 +9,7 @@
 
 import { findPoint } from '../core/model.js';
 import { startDraft, addNode, dragNode, closeTarget, lastNode, toStep, previewRows } from './penDraft.js';
-import { cmdKey } from './keymap.js';
+import { cmdKey, onKeyboardControl } from './keymap.js';
 
 /** Open-path end nodes, for resuming: [{ id, x, y, other }]. */
 function openEnds(layer) {
@@ -123,7 +123,8 @@ export function createPenTool({ session, view, input, requestRender, onStatus, i
     if (!draft) return;
     // The Pen answers first: Enter and Escape mean something else to the Select tool.
     if (e.key === 'Escape') { e.stopImmediatePropagation(); e.preventDefault(); cancel('Pen: draft cancelled'); }
-    else if (e.key === 'Enter') { e.stopImmediatePropagation(); e.preventDefault(); finish(false); }
+    // Enter on a control reached by the keyboard presses the control (issue #396); the draft waits.
+    else if (e.key === 'Enter' && !onKeyboardControl(e.target)) { e.stopImmediatePropagation(); e.preventDefault(); finish(false); }
   }
 
   input.addEventListener('pointerdown', onPointerDown, { signal });

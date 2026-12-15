@@ -1,7 +1,9 @@
 // The behaviour of the chrome's controls (docs/design/ui-components.md), as light-DOM custom elements: their children
 // stay the app's own native buttons and details, styled by the recipes in src/app.css, and the element adds only the
 // keyboard the WAI-ARIA Authoring Practices give the pattern (APG, https://www.w3.org/WAI/ARIA/apg/patterns/, checked
-// 2026-12-15). Exports `nextIndex` (where an arrow key, Home or End moves focus) and defines `<ui-segmented>` (a group
+// 2026-12-15). Exports `nextIndex` (where an arrow key, Home or End moves focus), `modified` (a key with Alt, Ctrl
+// or Meta, which no pattern here moves focus on) and `restoresMark` (whether a focus keeps the mark it left with),
+// and defines `<ui-segmented>` (a group
 // of toggle buttons, the APG toolbar's keyboard, one tab stop) and `<ui-menu-button>` (a details menu with the APG menu
 // button's keyboard).
 // Tabs keep their own APG keyboard in src/ui/layout.js, which uses `nextIndex` too. A group's arrows apply only when it
@@ -31,6 +33,28 @@ export function nextIndex(key, at, count, orientation = 'horizontal') {
 }
 
 /**
+ * A key pressed with Alt, Ctrl or Meta: never a move between items (the APG patterns define no modified arrows), so it
+ * passes on to the canvas or the browser (Cmd-Arrow nudges by 100, Ctrl-Option-Arrow keeps the curvature). Shift is
+ * not counted: Shift-Tab and Shift-Arrow are no moves here either, and nextIndex already ignores them.
+ * @param {{ altKey?: boolean, ctrlKey?: boolean, metaKey?: boolean }} e
+ */
+export const modified = (e) => Boolean(e.altKey || e.ctrlKey || e.metaKey);
+
+/** Keys that choose where focus goes: a focus that follows one is the keyboard's, whatever mark the control had. */
+const MOVES_FOCUS = new Set(['Tab', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown']);
+
+/**
+ * Whether a control taking focus keeps the mark it had when it lost focus, instead of being stamped by the last input:
+ * only when focus comes back to the control that last lost focus with a pointer mark (a dialog or a menu closing and
+ * returning focus to its opener), after a key that does not choose where focus goes (Escape, Enter, ⌘K). A Tab, an
+ * arrow or a press of the pointer always stamps afresh, so a mark from an old click never outlives them.
+ * @param {{ returning: boolean, lastInput: 'pointer' | 'keyboard', lastKey: string }} o
+ */
+export function restoresMark({ returning, lastInput, lastKey }) {
+  return returning && lastInput === 'keyboard' && !MOVES_FOCUS.has(lastKey);
+}
+
+/**
  * Arrow keys, Home and End move focus among a container's items, and only one of them is a tab stop: the chosen one
  * (`current(item)`), else the one focused last, else the first. Disabled items are skipped.
  * @param {HTMLElement} container
@@ -50,7 +74,7 @@ function rovingFocus(container, { items, orientation = 'horizontal', current = (
     const all = list();
     const at = all.indexOf(/** @type {HTMLElement} */ (e.target));
     // Only a group reached by the keyboard takes the arrows: after a click on a tool, the arrows still nudge on the canvas.
-    if (at < 0 || all[at].dataset.focusBy === 'pointer') return;
+    if (at < 0 || all[at].dataset.focusBy === 'pointer' || modified(e)) return;
     const to = nextIndex(e.key, at, all.length, orientation);
     if (to === null) return;
     e.preventDefault();
@@ -144,7 +168,7 @@ class UIMenuButton extends Base {
     const close = (/** @type {boolean} */ refocus) => { details.open = false; if (refocus) summary.focus(); };
     summary.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && details.open) { e.preventDefault(); close(true); return; }
-      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      if ((e.key !== 'ArrowDown' && e.key !== 'ArrowUp') || modified(e)) return;
       e.preventDefault();
       details.open = true;
       const all = items();
@@ -163,7 +187,7 @@ class UIMenuButton extends Base {
       if (at < 0) return;
       // In a field, Home and End move the caret; only Up and Down leave it.
       const field = /** @type {HTMLElement} */ (e.target).matches('input');
-      if (field && e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+      if ((field && e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || modified(e)) return;
       const to = nextIndex(e.key, at, all.length, 'vertical');
       if (to === null) return;
       e.preventDefault();
@@ -185,8 +209,19 @@ class UIMenuButton extends Base {
 // press landed, as `data-pointer-in` ("canvas" or "chrome") on the page. The input that came last decides: a key press
 // means the keyboard, a press of the pointer the pointer; Chromium matches :focus-visible on any key press, so it can't
 // tell a clicked tool from a tabbed-to one once a key is down. Focus coming back with the window keeps its mark. The
-// canvas reads both to keep the arrows, Space and Tab after a click (src/canvas/selectTool.js).
+// canvas reads both to keep the arrows, Space and Tab after a click (src/canvas/selectTool.js). Focus handed back by
+// code after a key that moves no focus (Escape closing ⌘K or a menu) keeps the pointer mark its control left with
+// (`restoresMark`, issue #396), so a clicked tool still nudges after ⌘K and Escape; ⌘K's field is no control, so
+// typing in it forgets nothing.
 let lastInput = /** @type {'pointer' | 'keyboard'} */ ('keyboard');
+let lastKey = '';
+/**
+ * The control that last lost focus with a pointer mark, the one a dialog or menu may hand focus back to. Forgotten once
+ * another control takes focus by the keyboard: whoever moved on by keys inside the menu or dialog keeps working by
+ * keys, so the opener comes back marked keyboard. A pointer press or a Tab never restores a mark (`restoresMark`).
+ */
+/** @type {HTMLElement | null} */
+let returnTo = null;
 let away = false;
 const CONTROLS = 'button, summary, a[href], [role="tab"], [role="menuitem"], [tabindex]';
 
@@ -194,7 +229,10 @@ const CONTROLS = 'button, summary, a[href], [role="tab"], [role="menuitem"], [ta
 if (globalThis.customElements && !customElements.get('ui-segmented')) {
   // These watch the whole page for as long as it lives; the controller is the page's, never aborted.
   const { signal } = new AbortController();
-  document.addEventListener('keydown', () => { lastInput = 'keyboard'; }, { capture: true, signal });
+  document.addEventListener('keydown', (e) => {
+    lastInput = 'keyboard';
+    lastKey = e.key;
+  }, { capture: true, signal });
   document.addEventListener('pointerdown', (e) => {
     lastInput = 'pointer';
     const target = /** @type {Element} */ (e.target);
@@ -204,10 +242,17 @@ if (globalThis.customElements && !customElements.get('ui-segmented')) {
     if (el && el === document.activeElement) el.dataset.focusBy = 'pointer';
   }, { capture: true, signal });
   window.addEventListener('blur', () => { away = true; }, { signal });
+  document.addEventListener('focusout', (e) => {
+    const el = /** @type {HTMLElement} */ (e.target);
+    if (el?.matches?.(CONTROLS) && el.dataset.focusBy === 'pointer') returnTo = el;
+  }, { capture: true, signal });
   document.addEventListener('focusin', (e) => {
     const el = /** @type {HTMLElement} */ (e.target);
     if (away) { away = false; if (el?.dataset?.focusBy) return; }
-    if (el?.matches?.(CONTROLS)) el.dataset.focusBy = lastInput;
+    if (!el?.matches?.(CONTROLS)) return;
+    if (restoresMark({ returning: el === returnTo, lastInput, lastKey })) return;
+    el.dataset.focusBy = lastInput;
+    if (lastInput === 'keyboard' && el !== returnTo) returnTo = null;
   }, { capture: true, signal });
   customElements.define('ui-segmented', UISegmented);
   customElements.define('ui-menu-button', UIMenuButton);
