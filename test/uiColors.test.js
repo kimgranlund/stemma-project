@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { COLORS, PAIRS, DISTINCT, DIMMED, STATES, KNOWN, roleIn, modesOf, resolve, apcaLc, deltaE, colorsCss, pairProblems } from '../src/ui/uiColors.js';
+import { COLORS, PAIRS, DISTINCT, DIMMED, STATES, KNOWN, ENVIRONMENTS, roleIn, modesOf, environmentsOf, rulesOf, cascade, p3Leaks, p3Patch, PATCH_MARK, resolve, apcaLc, deltaE, colorsCss, pairProblems } from '../src/ui/uiColors.js';
 
 const css = readFileSync(new URL('../src/colors.css', import.meta.url), 'utf8');
 const hex = (/** @type {string} */ h) => /** @type {[number, number, number]} */ ([1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255));
@@ -71,8 +71,9 @@ test('src/tokens.css carries the colour tokens as they are named, and a dark mod
 });
 
 test('a known miss that worsens fails, and so does a new one', () => {
-  // Negative control: pull the agent's colour onto the selection's in the dark contrast mode only.
-  const dc = css.indexOf('\n.dark.contrast-more {\n');
+  // Negative control: pull the agent's colour onto the selection's in the dark contrast mode only (its sRGB media rule,
+  // the one the page reads; the forcing class .dark.contrast-more is never on the root).
+  const dc = css.indexOf('\n@media (prefers-color-scheme: dark) and (prefers-contrast: more) {\n');
   const end = css.indexOf('\n}', dc + 1);
   const block = css.slice(dc, end).replace(/(--colors-secondary-9:)\s*[^;]+;/, (_, k) => `${k} ${css.slice(dc, end).match(/--colors-primary-9:\s*([^;]+);/)[1]};`);
   const { problems } = pairProblems(css.slice(0, dc) + block + css.slice(end));
@@ -120,4 +121,85 @@ test('a label on a solid holds 4.5:1 by WCAG 2 too, the browser smokes’ floor,
 test('a neutral control’s held face is a state of its own', () => {
   assert.ok(STATES.some(({ faces, when }) => when === 'fill' && faces.join() === '--panel,--panel-hover,--panel-active'));
   assert.ok(STATES.some(({ faces, when }) => when === 'line' && faces.includes('--panel-active')));
+});
+
+// Issue #395: the cascade the page resolves, on an sRGB and on a Display P3 screen.
+const at = css.indexOf(PATCH_MARK);
+const body = css.slice(css.indexOf('\n') + 1, at);
+
+test('the cascade: specificity first, then order, and a forcing class never applies', () => {
+  // Hand-written fixture, independent of the generated file.
+  const fixture = [
+    ':where(:root) { --a: oklch(1 0 0); --b: oklch(1 0 0); }',
+    '.dark { --a: oklch(0.5 0 0); }',
+    '@media (prefers-color-scheme: dark) {',
+    ':where(:root):not(.light):not(.dark) { --a: oklch(0.2 0 0); --b: oklch(0.2 0 0); }',
+    '}',
+    '@media (color-gamut: p3) {',
+    '@media (prefers-color-scheme: dark) {',
+    ':where(:root):not(.light):not(.dark) { --b: oklch(0.3 0.2 30); }',
+    '}',
+    ':where(:root) { --a: oklch(0.9 0.2 30); }',
+    '}',
+  ].join('\n');
+  const rules = rulesOf(fixture);
+  const env = (/** @type {string} */ name) => /** @type {any} */ (ENVIRONMENTS.find((e) => e.name === name));
+  const get = (/** @type {string} */ name, /** @type {string} */ v) => cascade(rules, env(name)).get(v)?.value;
+  assert.equal(get('light', '--a'), 'oklch(1 0 0)');
+  assert.equal(get('dark', '--a'), 'oklch(0.2 0 0)', 'the .dark class is never on the root');
+  assert.equal(get('light p3', '--a'), 'oklch(0.9 0.2 30)', 'a later rule of equal specificity wins');
+  assert.equal(get('dark p3', '--a'), 'oklch(0.2 0 0)', 'a :where(:root) upgrade loses to (0,2,0) whatever its order');
+  assert.equal(get('dark p3', '--b'), 'oklch(0.3 0.2 30)', 'nested @media blocks both apply');
+  assert.equal(get('dark-contrast', '--b'), 'oklch(0.2 0 0)', 'a contrast environment matches its scheme query too');
+  assert.throws(() => rulesOf('@supports (color: red) { :root { --a: red; } }'), /not read/);
+  assert.throws(() => rulesOf('body { --a: red; }'), /not read/);
+  assert.equal(ENVIRONMENTS.length, 8);
+});
+
+test('the generated body alone shows the dark contrast mode in plain dark on a P3 screen', () => {
+  // Negative control: the file as main had it before #395.
+  const leaks = p3Leaks(body);
+  assert.equal(leaks.filter((l) => l.env === 'dark-contrast p3').length, 87);
+  assert.deepEqual([...new Set(leaks.map((l) => l.env))], ['dark-contrast p3'], 'light with more contrast does not leak: its P3 scheme rule has specificity 0');
+  const { problems } = pairProblems(body);
+  assert.ok(problems.some((p) => p.startsWith('dark-contrast p3: 87 variables resolve to another mode')), problems.join('\n'));
+  assert.ok(problems.some((p) => p.includes('dark-contrast p3: --metric on --bg is Lc 28.8, under its floor 30')), problems.join('\n'));
+});
+
+test('the P3 patch: derived from the body, it ends every leak, and a dropped line leaks again', () => {
+  assert.ok(at > 0, 'src/colors.css carries the P3 patch');
+  assert.equal(css.slice(at), p3Patch(body), 'the patch in the file is the one derived from the body');
+  assert.deepEqual(p3Leaks(css), []);
+  const patch = p3Patch(body);
+  assert.match(patch, /^@media \(color-gamut: p3\) and \(prefers-color-scheme: dark\) and \(prefers-contrast: more\) \{$/m);
+  assert.doesNotMatch(patch, /prefers-color-scheme: light/, 'light needs none');
+  // Every patched value is the sRGB dark-contrast value, which is what the generator left out as unchanged.
+  const darkMore = modesOf(body)['dark-contrast'];
+  for (const m of patch.matchAll(/^ {2}(--[\w-]+): ([^;]+);$/gm)) assert.equal(m[2], darkMore.get(m[1]), m[1]);
+  // Negative control: drop one line of the patch.
+  const dropped = css.slice(0, at) + css.slice(at).replace(/^ {2}--colors-cyan-1: [^;]+;\n/m, '');
+  assert.notEqual(dropped, css);
+  assert.deepEqual(p3Leaks(dropped).map((l) => `${l.env} ${l.name}`), ['dark-contrast p3 --colors-cyan-1']);
+  assert.throws(() => p3Patch(css), /without its patch/);
+  // A P3 contrast rule the generator left out entirely is patched as well: every variable of the P3 dark rule then.
+  const head = '@media (prefers-color-scheme: dark) and (prefers-contrast: more) {\n';
+  const p3At = body.indexOf('@media (color-gamut: p3)');
+  const from = body.indexOf(head, p3At);
+  const noRule = body.slice(0, from) + body.slice(body.indexOf('\n}\n}\n', from) + 5);
+  assert.ok(p3Leaks(noRule).length > 87, 'the negative control leaks more');
+  assert.deepEqual(p3Leaks(noRule + p3Patch(noRule)), []);
+});
+
+test('a P3 screen is measured in P3: luminance by P3 weights, ΔE through XYZ', () => {
+  // The same encoded triple is a more saturated colour in P3, so its luminance and its OKLab position move.
+  const green = /** @type {[number, number, number]} */ ([0, 1, 0]);
+  const black = /** @type {[number, number, number]} */ ([0, 0, 0]);
+  assert.notEqual(apcaLc(green, black, 'p3').toFixed(1), apcaLc(green, black).toFixed(1));
+  // A pair of encoded triples is further apart as P3 colours than as sRGB ones: P3's primaries are wider.
+  const red = /** @type {[number, number, number]} */ ([1, 0, 0]);
+  assert.ok(deltaE(green, red, 'p3') > deltaE(green, red) + 5, `${deltaE(green, red, 'p3')} vs ${deltaE(green, red)}`);
+  // White is white in both: the two spaces share D65 and the transfer function.
+  assert.equal(apcaLc(hex('#000000'), hex('#ffffff'), 'p3').toFixed(1), '106.0');
+  const p3 = environmentsOf(css).find((e) => e.name === 'dark-contrast p3');
+  assert.ok(p3 && resolve(p3.vars, '--metric', 'dark-contrast', 'p3').rgb.every((c) => c >= 0 && c <= 1));
 });
