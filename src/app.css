@@ -1,51 +1,16 @@
 :root {
-  --bg: #f6f5f2;
-  --panel: #ffffff;
-  --ink: #1b1b1f;
-  --muted: #6b6b73;
-  --line: #e2e0da;
-  --accent: #2f5bd3;
-  --accent-text: #2f5bd3; /* accent used as text: 5.6:1 on the panel */
-  /* Canvas selection (selected points, marquee, handle triangle). The same blue
-     as --accent in light mode; dark mode lightens it without touching --accent,
-     which the Send button keeps under white text. */
-  --selection: #2f5bd3;
-  --selection-fill: rgba(47, 91, 211, 0.08);
-  --agent: #b04ad8;
-  --warn: #c2410c; /* 5.2:1 on the panel; #d9480f was 4.3:1 under the chat's error lines */
-  --outline-fill: rgba(27, 27, 31, 0.08);
-  --outline-stroke: #1b1b1f;
-  --metric: #c9c6be;
-  --node: #ffffff;
-  --node-stroke: #1b1b1f;
-  --handle: #8a8a93;
-  --highlight: #f08c00;
-  /* Problems: a count on the bell and the Problems tab. #c2410c under white is 5.2:1. */
-  --alert: #c2410c; --alert-ink: #ffffff;
-  /* Native controls (checkboxes, scrollbars, select popups, the textarea's
-     default text colour) follow the theme only if the page declares both. */
-  color-scheme: light dark;
+  /* Colours are roles of the generated system (src/colors.css), named in src/ui/uiColors.js and written into
+     src/tokens.css (docs/design/ui-colors.md); light, dark and the two higher-contrast modes switch there.
+     Native controls (checkboxes, scrollbars, select popups, the textarea's default text colour) follow the
+     scheme because src/colors.css sets color-scheme in every mode. */
   accent-color: var(--accent);
   font: var(--n)/var(--line-body) system-ui, -apple-system, "Segoe UI", sans-serif;
   color: var(--ink);
   background: var(--bg);
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #17171a; --panel: #212126; --ink: #ececef; --muted: #9a9aa3; --line: #34343b;
-    --outline-fill: rgba(236, 236, 239, 0.08); --outline-stroke: #ececef; --metric: #45454d;
-    --node: #212126; --node-stroke: #ececef; --handle: #8a8a93;
-    --warn: #f76b3c; /* #d9480f is 3.7:1 on the dark panel; this is 5.4:1 */
-    --accent-text: #8fa9ff; /* #2f5bd3 is 2.6:1 on the dark panel as text; this is 7:1 */
-    /* #2f5bd3 is 3.0:1 on the dark canvas; this is 6.6:1. --accent stays, so
-       the Send button's white text keeps 5.9:1 (it would drop to 2.7:1). */
-    --selection: #6b9bff; --selection-fill: rgba(107, 155, 255, 0.12);
-    --alert: #f76b3c; --alert-ink: #17171a; /* 6.4:1 */
-  }
-}
 * { box-sizing: border-box; }
 body { margin: 0; height: 100vh; display: flex; flex-direction: column; }
-.bar { display: flex; gap: var(--gap-grouped); align-items: center; height: var(--header-h); padding: 0 var(--text-edge); border-bottom: var(--border) solid var(--line); background: var(--panel); }
+.bar { display: flex; gap: var(--gap-grouped); align-items: center; height: var(--header-h); padding: 0 var(--text-edge); border-bottom: var(--border) solid var(--ground-edge); background: var(--ground-face); }
 .bar label { display: flex; gap: var(--inset); align-items: center; color: var(--muted); }
 .brand { font-size: var(--text-title); letter-spacing: 0.02em; }
 .spacer { flex: 1; }
@@ -57,19 +22,47 @@ body { margin: 0; height: 100vh; display: flex; flex-direction: column; }
 .project-name { color: var(--muted); }
 /* An icon-only button is a square control, h × h, with its icon at a.md. */
 .icon-btn { display: inline-grid; place-items: center; inline-size: var(--control-h); padding: 0; }
+/* Controls (docs/design/ui-components.md): one recipe per kind of control, every state styled. A control paints with
+   its component tokens (--button-face, --button-edge, --button-ink and their -hover, -active and -disabled forms), each
+   falling back to the material's (src/ui/uiMaterial.js); a variant or a context sets the component tokens and never
+   repeats a state rule. A state rule is written button:where(…), so a family that paints its own face with a class
+   (rows, cells, links) is never reached by the neutral hover or press. */
 /* Form controls don't inherit colour by default: without textarea here its text
    stays the UA's black, unreadable on the dark field. */
 button, select, input, textarea { font: inherit; color: inherit; }
-::placeholder { color: var(--muted); opacity: 1; }
+/* <ui-menu-button> adds keys, not a box (src/ui/controls.js). */
+ui-menu-button { display: contents; }
+::placeholder { color: var(--subtle); opacity: 1; }
 /* Text fields are controls too: h tall, their text at T, the border inside both. */
-input:is(:not([type]), [type="text"], [type="number"], [type="search"]), textarea { min-block-size: var(--control-h); padding: calc(var(--inset) - var(--border)) calc(var(--text-edge) - var(--border)); border: var(--border) solid var(--line); border-radius: var(--radius); background: var(--panel); }
+input:is(:not([type]), [type="text"], [type="number"], [type="search"]), textarea { min-block-size: var(--control-h); padding: calc(var(--inset) - var(--border)) calc(var(--text-edge) - var(--border)); border: var(--border) solid var(--field-edge); border-radius: var(--radius); background: var(--field-face); }
+:is(input, textarea):where(:hover:not(:disabled, :focus-visible)) { border-color: var(--field-hover-edge); }
+:is(input, textarea, select):disabled { color: var(--subtle); cursor: default; }
+input[type="checkbox"], input[type="radio"] { accent-color: var(--solid-face); }
 /* Every control is h = S + 2I tall: a line of body text (S) and I above and below, the border inside it.
    Text buttons leave the preset's empty end; fields start their text at T. */
-button { min-block-size: var(--control-h); border: var(--border) solid var(--line); background: var(--panel); border-radius: var(--radius); padding: calc(var(--inset) - var(--border)) calc(var(--button-end) - var(--border)); cursor: pointer; }
-:focus-visible { outline: var(--focus-w) solid var(--accent-text); outline-offset: var(--focus-o); }
-button:hover { border-color: var(--muted); }
-button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-select { min-block-size: var(--control-h); padding: calc(var(--inset) - var(--border)) calc(var(--text-edge) - var(--border)); border: var(--border) solid var(--line); background: var(--panel); border-radius: var(--radius); }
+button { min-block-size: var(--control-h); border: var(--border) solid var(--button-edge, var(--raised-edge)); background: var(--button-face, var(--raised-face)); color: var(--button-ink, inherit); border-radius: var(--radius); padding: calc(var(--inset) - var(--border)) calc(var(--button-end) - var(--border)); cursor: pointer; }
+button:where(:hover:not(:disabled)) { background: var(--button-face-hover, var(--raised-hover-face)); border-color: var(--button-edge-hover, var(--raised-hover-edge)); }
+button:where(:active:not(:disabled)) { background: var(--button-face-active, var(--pressed-face)); border-color: var(--button-edge-active, var(--button-edge-hover, var(--raised-hover-edge))); }
+button:where(:disabled) { background: var(--button-face-disabled, var(--raised-face)); border-color: var(--button-edge-disabled, var(--raised-edge)); color: var(--subtle); cursor: default; }
+/* The focus ring is the accent outside the box. On a solid face it would merge with the face, so a ring of the
+   surface it sits on is drawn inside the border: ring, gap, face, read as two tones on any fill. */
+:focus-visible { outline: var(--focus-w) solid var(--focus); outline-offset: var(--focus-o); }
+button:where(.primary, .segmented [aria-pressed="true"], .split-toggle[aria-pressed="true"]):focus-visible { box-shadow: inset 0 0 0 var(--focus-w) var(--focus-gap, var(--raised-face)); }
+/* Solid: a primary button, and a toggle that is on. Disabled drops the solid to the neutral face (ui-materials rule 5). */
+button.primary { --button-face: var(--solid-face); --button-edge: var(--solid-face); --button-ink: var(--on-solid); --button-face-hover: var(--solid-hover-face); --button-edge-hover: var(--solid-hover-face); --button-face-active: var(--solid-pressed-face); --button-edge-active: var(--solid-pressed-face); --button-edge-disabled: var(--line); }
+.split-toggle[aria-pressed="true"] { --button-face: var(--solid-face); --button-edge: var(--solid-face); --button-ink: var(--on-solid); --button-face-hover: var(--solid-hover-face); --button-edge-hover: var(--solid-hover-face); --button-face-active: var(--solid-pressed-face); --button-edge-active: var(--solid-pressed-face); }
+select { min-block-size: var(--control-h); padding: calc(var(--inset) - var(--border)) calc(var(--text-edge) - var(--border)); border: var(--border) solid var(--raised-edge); background: var(--raised-face); border-radius: var(--radius); }
+select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); border-color: var(--raised-hover-edge); }
+/* Forced colours (CSS Color Adjustment Level 1, https://www.w3.org/TR/css-color-adjust-1/#forced, checked 2026-12-15):
+   the browser repaints faces and edges in system colours, which drops every state told by a fill. Solid faces are
+   painted Highlight in the block before the icons; here hover becomes a heavier ring in ButtonText, disabled takes
+   GrayText and the focus ring is Highlight; the chosen tab and a disabled solid are in the block before the icons, after
+   the rules they override. */
+@media (forced-colors: active) {
+  button:where(:hover:not(:disabled)), select:where(:hover:not(:disabled)), .menu > summary:hover { outline: calc(2 * var(--border)) solid ButtonText; outline-offset: calc(-2 * var(--border)); }
+  button:disabled, select:disabled, input:disabled { forced-color-adjust: auto; color: GrayText; border-color: GrayText; }
+  :focus-visible, button:where(:hover):focus-visible { outline: var(--focus-w) solid Highlight; outline-offset: var(--focus-o); }
+}
 /* The screen layout (docs/design/screen-layout.md): rail | left pane | canvas | right pane.
    Pane widths are set by src/ui/layout.js from the saved layout. */
 .layout { position: relative; --left-pane: var(--pane-left); --right-pane: var(--pane-right); flex: 1; display: grid; grid-template-columns: var(--rail-w) auto minmax(0, 1fr) var(--right-pane); min-height: 0; }
@@ -79,14 +72,14 @@ select { min-block-size: var(--control-h); padding: calc(var(--inset) - var(--bo
 .canvas-wrap { position: relative; min-width: 0; overflow: hidden; }
 .status { position: absolute; left: var(--text-edge); top: var(--text-edge); right: var(--text-edge); pointer-events: none; color: var(--muted); font-size: var(--text-small); line-height: var(--line-small); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-.rail { display: flex; flex-direction: column; gap: var(--gap-hosted); padding: var(--inset); border-right: var(--border) solid var(--line); background: var(--panel); }
+.rail { display: flex; flex-direction: column; gap: var(--gap-hosted); padding: var(--inset); border-right: var(--border) solid var(--ground-edge); background: var(--ground-face); }
 .rail button { display: flex; flex-direction: column; align-items: center; gap: var(--composite-edge); border: 0; border-radius: var(--radius); padding: var(--inset) 0; color: var(--muted); }
 .rail button .icon { inline-size: var(--icon-lg); block-size: var(--icon-lg); }
 .rail button .rail-label { font-size: var(--text-kicker); line-height: var(--line-kicker); letter-spacing: 0.01em; }
-.rail button:hover { color: var(--ink); background: var(--bg); }
-.rail button[aria-expanded="true"] { color: var(--ink); background: var(--bg); box-shadow: inset var(--composite-edge) 0 0 var(--accent); }
+.rail button:hover { color: var(--ink); background: var(--row-hover-face); box-shadow: inset 0 0 0 var(--border) var(--row-hover-edge); }
+.rail button[aria-expanded="true"] { color: var(--ink); background: var(--row-hover-face); box-shadow: inset var(--composite-edge) 0 0 var(--accent); }
 
-.left-pane { position: relative; width: var(--left-pane); display: flex; flex-direction: column; min-height: 0; border-right: var(--border) solid var(--line); background: var(--panel); }
+.left-pane { position: relative; width: var(--left-pane); display: flex; flex-direction: column; min-height: 0; border-right: var(--border) solid var(--ground-edge); background: var(--ground-face); }
 .left-pane[hidden] { display: none; }
 .pane-body { flex: 1; overflow: auto; padding: var(--text-edge) var(--panel-inset); min-height: 0; }
 .pane h2, .tab-panel h2 { font-size: var(--text-label); line-height: var(--line-label); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: var(--inset) 0 var(--text-edge); }
@@ -104,22 +97,25 @@ select { min-block-size: var(--control-h); padding: calc(var(--inset) - var(--bo
 .resizer { position: absolute; top: 0; bottom: 0; width: var(--text-edge); z-index: 5; cursor: col-resize; touch-action: none; }
 .left-pane > .resizer { right: calc(-1 * var(--inset)); }
 .right-pane > .resizer { left: calc(-1 * var(--inset)); }
-.resizer:hover, .resizer:focus-visible { background: color-mix(in srgb, var(--accent) 35%, transparent); outline: none; }
+.resizer:hover, .resizer:focus-visible { background: var(--selection); outline: none; }
 
 /* A floating bar hosts whole controls, so it pads d_c and its corner is r + d_c, concentric with theirs. */
-.axis-bar { position: absolute; left: 50%; bottom: var(--text-edge); transform: translateX(-50%); display: flex; gap: var(--gap-grouped); align-items: center; padding: calc(var(--frame-pad) - var(--border)); background: var(--panel); border: var(--border) solid var(--line); border-radius: calc(var(--radius) + var(--frame-pad)); box-shadow: var(--shadow-floating); white-space: nowrap; }
+.axis-bar { position: absolute; left: 50%; bottom: var(--text-edge); transform: translateX(-50%); display: flex; gap: var(--gap-grouped); align-items: center; padding: calc(var(--frame-pad) - var(--border)); background: var(--overlay-face); border: var(--border) solid var(--overlay-edge); border-radius: calc(var(--radius) + var(--frame-pad)); box-shadow: var(--overlay-shadow-floating); white-space: nowrap; }
 .axis-bar label { display: flex; gap: var(--inset); align-items: center; color: var(--muted); }
 /* A segmented control is one control height: segments of h − 2d_c inside a d_c inset, each corner r_row = r − d_c.
    A segment is a button, so its text keeps the button end from the host edge. */
-.segmented { display: inline-flex; align-items: center; block-size: var(--control-h); padding: calc(var(--frame-pad) - var(--border)); border: var(--border) solid var(--line); border-radius: var(--radius); background: var(--panel); }
-.segmented button { min-block-size: var(--segment-row); border: 0; border-radius: var(--radius-row); padding: 0 calc(var(--button-end) - var(--frame-pad)); }
-.segmented button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+.segmented { display: inline-flex; align-items: center; block-size: var(--control-h); padding: calc(var(--frame-pad) - var(--border)); border: var(--border) solid var(--recessed-edge); border-radius: var(--radius); background: var(--recessed-face); }
+/* A segment is a hosted control: no face and no edge at rest, the tray is its shape; under the pointer a row's
+   hover, held the pressed face; the chosen one solid. Arrow keys move between segments (src/ui/controls.js). */
+.segmented button { --button-face: transparent; --button-edge: transparent; --button-face-hover: var(--row-hover-face); --button-edge-hover: var(--row-hover-edge); --button-edge-active: transparent; --button-face-disabled: transparent; --button-edge-disabled: transparent; --focus-gap: var(--recessed-face); min-block-size: var(--segment-row); border-radius: var(--radius-row); padding: 0 calc(var(--button-end) - var(--frame-pad) - var(--border)); }
+.segmented button[aria-pressed="true"] { --button-face: var(--solid-face); --button-edge: var(--solid-face); --button-ink: var(--on-solid); --button-face-hover: var(--solid-hover-face); --button-edge-hover: var(--solid-hover-face); --button-face-active: var(--solid-pressed-face); --button-edge-active: var(--solid-pressed-face); }
 
-.right-pane { position: relative; display: flex; flex-direction: column; min-height: 0; border-left: var(--border) solid var(--line); background: var(--panel); }
+.right-pane { position: relative; display: flex; flex-direction: column; min-height: 0; border-left: var(--border) solid var(--ground-edge); background: var(--ground-face); }
 .tabs { display: flex; gap: var(--composite-edge); padding: 0 var(--text-edge); border-bottom: var(--border) solid var(--line); }
-.tabs [role="tab"] { border: 0; border-radius: 0; padding: var(--text-edge) var(--text-edge) calc(var(--text-edge) - var(--composite-edge)); color: var(--muted); border-bottom: var(--composite-edge) solid transparent; display: inline-flex; gap: var(--inset); align-items: center; }
-.tabs [role="tab"][aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
-.badge { min-width: var(--badge); padding: 0 var(--inset); border-radius: calc(var(--badge) / 2); background: var(--accent); color: #fff; font-size: var(--text-label); line-height: var(--badge); text-align: center; }
+.tabs [role="tab"] { background: transparent; border: 0; border-radius: 0; padding: var(--text-edge) var(--text-edge) calc(var(--text-edge) - var(--composite-edge)); color: var(--muted); border-bottom: var(--composite-edge) solid transparent; display: inline-flex; gap: var(--inset); align-items: center; }
+.tabs [role="tab"]:hover { color: var(--ink); }
+.tabs [role="tab"][aria-selected="true"] { color: var(--ink); border-bottom-color: var(--solid-face); }
+.badge { min-width: var(--badge); padding: 0 var(--inset); border-radius: calc(var(--badge) / 2); background: var(--accent); color: var(--accent-ink); font-size: var(--text-label); line-height: var(--badge); text-align: center; }
 .badge.dot { min-width: var(--badge-dot); width: var(--badge-dot); height: var(--badge-dot); padding: 0; }
 .badge[hidden] { display: none; }
 .tab-panel { flex: 1; overflow: auto; padding: var(--text-edge) var(--panel-inset) var(--gap-groups); min-height: 0; }
@@ -132,6 +128,8 @@ select { min-block-size: var(--control-h); padding: calc(var(--inset) - var(--bo
 .undo-list [aria-current] { font-weight: 600; }
 .link-btn { min-block-size: 0; border: 0; background: none; padding: 0 var(--composite-edge); color: var(--accent-text); text-decoration: underline; text-underline-offset: 0.15em; }
 .link-btn:hover { color: var(--ink); }
+.link-btn:active { color: var(--muted); }
+.link-btn:disabled { color: var(--subtle); text-decoration: none; cursor: default; }
 .placement-row .placement-edit { display: inline-flex; gap: var(--inset); align-items: center; margin-left: var(--inset); }
 .placement-row input { width: 4.5em; text-align: right; font-variant-numeric: tabular-nums; }
 .extract-row { display: flex; gap: var(--gap-grouped); align-items: center; }
@@ -144,32 +142,31 @@ select { min-block-size: var(--control-h); padding: calc(var(--inset) - var(--bo
 .stage { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: default; }
 .muted { color: var(--muted); margin: 0; }
 .small { font-size: var(--text-small); line-height: var(--line-small); }
-.out { background: var(--bg); border-radius: var(--radius); padding: var(--text-edge); margin: var(--inset) 0 0; max-height: var(--scroll-sm); overflow: auto; white-space: pre-wrap; word-break: break-word; font: var(--text-code)/var(--line-code) ui-monospace, SFMono-Regular, Menlo, monospace; }
+.out { background: var(--recessed-face); border-radius: var(--radius); padding: var(--text-edge); margin: var(--inset) 0 0; max-height: var(--scroll-sm); overflow: auto; white-space: pre-wrap; word-break: break-word; font: var(--text-code)/var(--line-code) ui-monospace, SFMono-Regular, Menlo, monospace; }
 .out:empty { display: none; }
-#cli-input { width: 100%; min-block-size: var(--control-h); padding: calc(var(--inset) - var(--border)) calc(var(--text-edge) - var(--border)); border: var(--border) solid var(--line); border-radius: var(--radius); background: var(--bg); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--text-code); }
+#cli-input { width: 100%; min-block-size: var(--control-h); padding: calc(var(--inset) - var(--border)) calc(var(--text-edge) - var(--border)); border: var(--border) solid var(--field-edge); border-radius: var(--radius); background: var(--field-face); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--text-code); }
 .examples { display: flex; flex-wrap: wrap; gap: var(--gap-hosted); margin-top: var(--inset); }
 .examples button { min-block-size: var(--control-h); font-size: var(--text-small); line-height: var(--line-small); padding: 0 calc(var(--inset) - var(--border)); }
 .keys { padding-left: var(--slot); margin: 0; color: var(--muted); }
 .info-grid { display: grid; grid-template-columns: auto 1fr; gap: var(--inset) var(--gap-grouped); align-items: center; }
-.info-grid input { width: 7em; min-block-size: var(--control-h-inline); border: var(--border) solid var(--line); border-radius: var(--radius-inner); padding: 0 calc(var(--inset) - var(--border)); background: var(--bg); font-variant-numeric: tabular-nums; }
+.info-grid input { width: 7em; min-block-size: var(--control-h-inline); border: var(--border) solid var(--field-edge); border-radius: var(--radius-inner); padding: 0 calc(var(--inset) - var(--border)); background: var(--field-face); font-variant-numeric: tabular-nums; }
 .smart-head { font-weight: 400; margin: var(--text-edge) 0 var(--inset); }
 .smart-grid { grid-template-columns: auto minmax(0, 1fr); }
 .smart-slider { display: flex; align-items: center; gap: var(--gap-grouped); }
 .info-grid .smart-slider input { width: auto; flex: 1; min-width: 0; padding: 0; border: 0; background: none; }
 .smart-slider output { min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; }
 /* Cards pad d and round R = h/2 (affine: the corner does not grow with the padding). */
-.proposal { border: var(--border) solid var(--line); border-radius: var(--radius-card); padding: calc(var(--card-pad) - var(--border)); margin-bottom: var(--gap-blocks); }
+.proposal { border: var(--border) solid var(--card-edge); background: var(--card-face); border-radius: var(--radius-card); padding: calc(var(--card-pad) - var(--border)); margin-bottom: var(--gap-blocks); }
 .proposal .why { font-weight: 600; }
 .proposal .actions { display: flex; gap: var(--gap-grouped); margin-top: var(--gap-blocks); }
 .proposal .warn { color: var(--warn); }
 
 .chat-log { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--inset); }
 .msg { white-space: pre-wrap; word-break: break-word; border-radius: var(--radius); padding: var(--inset) var(--text-edge); }
-.msg code { font: var(--text-code)/var(--line-code) ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--bg); border-radius: var(--radius-inner); padding: 0 var(--composite-edge); }
-/* The person's own lines: the Send button's accent with white text, 5.9:1 in both themes
-   (--accent is not lightened in dark mode, so the pair holds). */
-.msg.user { background: var(--accent); color: #fff; align-self: flex-end; max-width: 90%; }
-.msg.user::selection { background: #fff; color: var(--accent); }
+.msg code { font: var(--text-code)/var(--line-code) ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--recessed-face); border-radius: var(--radius-inner); padding: 0 var(--composite-edge); }
+/* The person's own lines: a tint of the accent under body text (a pair held in src/ui/uiColors.js); the solid
+   accent under 13 px body text missed the body-text floor in dark. */
+.msg.user { background: var(--accent-subtle); color: var(--ink); align-self: flex-end; max-width: 90%; }
 .msg.tool, .msg.step { color: var(--muted); font: var(--text-code)/var(--line-code) ui-monospace, SFMono-Regular, Menlo, monospace; padding: 0 var(--text-edge); }
 .msg.offer { padding: 0 var(--text-edge); } .msg.offer button { margin-left: var(--inset); }
 .msg.tool.cut { cursor: pointer; }
@@ -187,7 +184,7 @@ select { min-block-size: var(--control-h); padding: calc(var(--inset) - var(--bo
 .msg.assistant :is(ul, ol) { padding-left: var(--slot); }
 .msg.assistant li > :is(ul, ol, pre, p) { margin: var(--composite-edge) 0; }
 .msg.assistant li + li { margin-top: var(--composite-edge); }
-.msg.assistant pre { white-space: pre; overflow-x: auto; padding: var(--inset) var(--text-edge); background: var(--bg); border: var(--border) solid var(--line); border-radius: var(--radius); }
+.msg.assistant pre { white-space: pre; overflow-x: auto; padding: var(--inset) var(--text-edge); background: var(--recessed-face); border: var(--border) solid var(--recessed-edge); border-radius: var(--radius); }
 .msg.assistant pre code { background: none; padding: 0; }
 .msg.assistant blockquote { padding-left: var(--text-edge); border-left: var(--composite-edge) solid var(--line); color: var(--muted); }
 .msg.assistant hr { border: 0; border-top: var(--border) solid var(--line); margin: var(--text-edge) 0; }
@@ -195,18 +192,18 @@ select { min-block-size: var(--control-h); padding: calc(var(--inset) - var(--bo
 /* A wide table scrolls on its own rather than widening the pane. */
 .msg.assistant table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .msg.assistant :is(th, td) { border: var(--border) solid var(--line); padding: var(--composite-edge) var(--text-edge); text-align: left; vertical-align: top; }
-.msg.assistant th { font-weight: 600; background: var(--bg); }
+.msg.assistant th { font-weight: 600; background: var(--recessed-face); }
 .msg.assistant .md-center { text-align: center; }
 .msg.assistant .md-right { text-align: right; }
 
 /* Decision cards in the chat (src/ui/decisionCards.js): full when they arrive, a one-line link once the talk moves on. */
 .decision { border-radius: var(--radius-card); }
-.decision.full { border: var(--border) solid var(--accent); padding: calc(var(--card-pad) - var(--border)); margin: var(--composite-edge) 0; }
+.decision.full { border: var(--border) solid var(--accent); background: var(--card-face); padding: calc(var(--card-pad) - var(--border)); margin: var(--composite-edge) 0; }
 .decision.full .why { font-weight: 600; }
 .decision.full .actions { display: flex; gap: var(--gap-grouped); margin-top: var(--gap-blocks); align-items: center; }
 .decision.full .warn { color: var(--warn); }
 .decision-kicker { text-transform: uppercase; letter-spacing: 0.06em; font-size: var(--text-label); line-height: var(--line-label); }
-.decision.link { display: flex; gap: var(--inset); align-items: baseline; padding: var(--composite-edge) var(--text-edge); border-left: var(--composite-edge) solid var(--accent); background: var(--bg); }
+.decision.link { display: flex; gap: var(--inset); align-items: baseline; padding: var(--composite-edge) var(--text-edge); border-left: var(--composite-edge) solid var(--accent); background: var(--recessed-face); }
 .decision.link .decision-line { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .decision.link:not(.open) { border-left-color: var(--line); }
 .decision.link:not(.open) .decision-line { color: var(--muted); }
@@ -216,43 +213,43 @@ select { min-block-size: var(--control-h); padding: calc(var(--inset) - var(--bo
 .question .choice-btn { text-align: left; padding-inline: calc(var(--text-edge) - var(--border)); }
 .question .choice-btn:hover, .question .choice-btn:focus-visible { border-color: var(--accent); }
 /* Answer waits for a choice or words: it reads as waiting, not as a button that does nothing. */
-.question button.primary:disabled, .thread-pin button.primary:disabled { background: var(--panel); border-color: var(--line); color: var(--muted); cursor: not-allowed; }
 .question .fields { display: flex; flex-wrap: wrap; gap: var(--gap-hosted) var(--gap-grouped); margin: var(--inset) 0; }
 .question .fields input { width: 7em; }
 .question .comment, .thread-pin .comment { width: 100%; box-sizing: border-box; resize: vertical; margin-top: var(--gap-label); }
 .question [data-error]:empty { display: none; }
-.note-num { display: inline-grid; place-items: center; min-width: var(--mark); height: var(--mark); border-radius: calc(var(--mark) / 2); background: var(--agent); color: var(--bg); font-size: var(--text-label); }
+.note-num { display: inline-grid; place-items: center; min-width: var(--mark); height: var(--mark); border-radius: calc(var(--mark) / 2); background: var(--agent-solid); color: var(--agent-ink); font-size: var(--text-label); }
 .variant-strip { display: flex; gap: var(--gap-hosted); margin: var(--inset) 0; }
-.variant { flex: 1 1 0; min-width: 0; display: grid; justify-items: center; gap: var(--composite-edge); padding: var(--inset); border: var(--border) solid var(--line); border-radius: var(--radius); background: var(--bg); }
+.variant { flex: 1 1 0; min-width: 0; display: grid; justify-items: center; gap: var(--composite-edge); padding: var(--inset); border: var(--border) solid var(--recessed-edge); border-radius: var(--radius); background: var(--recessed-face); }
 .variant[aria-checked="true"] { border-color: var(--agent); box-shadow: inset 0 0 0 var(--border) var(--agent); }
 .variant-thumb { width: 100%; height: var(--thumb-sm); }
 .variant-thumb path { fill: currentColor; }
-.thread-pin { position: absolute; z-index: 3; width: var(--panel-w); background: var(--panel, var(--bg)); box-shadow: var(--shadow-floating); }
+/* The pinned thread is a decision card lifted over the canvas: an overlay, so its card border takes the overlay edge. */
+.decision.full.thread-pin { position: absolute; z-index: 3; width: var(--panel-w); border-color: var(--overlay-edge); background: var(--overlay-face); box-shadow: var(--overlay-shadow-floating); }
 .thread-pin .variant-thumb { height: var(--thumb-sm); }
 .note-mark circle { fill: var(--agent); }
 .note-mark text { fill: var(--bg); font-size: var(--text-label); text-anchor: middle; font-weight: 600; }
 .skill-text { margin-top: var(--inset); }
-.skill-text pre { max-height: var(--scroll-sm); overflow: auto; margin: var(--inset) 0 0; padding: var(--inset) var(--text-edge); background: var(--bg); border: var(--border) solid var(--line); border-radius: var(--radius); font: var(--text-code)/var(--line-code) ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; }
+.skill-text pre { max-height: var(--scroll-sm); overflow: auto; margin: var(--inset) 0 0; padding: var(--inset) var(--text-edge); background: var(--recessed-face); border: var(--border) solid var(--recessed-edge); border-radius: var(--radius); font: var(--text-code)/var(--line-code) ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; }
 .open-chips { display: flex; gap: var(--gap-hosted); margin-top: var(--inset); }
 .open-chips:empty { display: none; }
 .chip { min-block-size: var(--control-h-inline); border-radius: calc(var(--control-h-inline) / 2); padding: 0 calc(var(--text-edge) - var(--border)); font-size: var(--text-small); line-height: var(--line-small); border-color: var(--accent); color: var(--accent-text); }
 /* The composer: one rounded box, the message on top and a row under it with the
    model and effort pickers and Send at the bottom right. */
 /* The composer hosts controls in a d_c inset, so its corner is r + d_c, concentric with Send's. */
-.composer { margin-top: var(--inset); border: var(--border) solid var(--line); border-radius: calc(var(--radius) + var(--frame-pad)); background: var(--bg); padding: calc(var(--frame-pad) - var(--border)) calc(var(--frame-pad) - var(--border)) calc(var(--frame-pad) - var(--border)) calc(var(--text-edge) - var(--border)); }
+.composer { margin-top: var(--inset); border: var(--border) solid var(--field-edge); border-radius: calc(var(--radius) + var(--frame-pad)); background: var(--field-face); padding: calc(var(--frame-pad) - var(--border)) calc(var(--frame-pad) - var(--border)) calc(var(--frame-pad) - var(--border)) calc(var(--text-edge) - var(--border)); }
 .composer:focus-within { border-color: var(--accent-text); }
 .chat .composer textarea { font: inherit; width: 100%; border: 0; padding: var(--composite-edge) 0; background: transparent; resize: vertical; outline: none; }
 /* The selection chip: what the next message carries as context ("16 points selected · n / Light"). */
 .composer-context { display: flex; flex-wrap: wrap; gap: var(--gap-hosted); margin-bottom: var(--inset); }
 .composer-context[hidden] { display: none; }
 /* The chip is the remove button's target tall, so the × keeps a 24 px target inside a small chip. */
-.context-chip { display: inline-flex; align-items: center; gap: var(--composite-edge); max-width: 100%; border: var(--border) solid var(--accent-text); border-radius: calc(var(--target) / 2); padding: 0 0 0 calc(var(--text-edge) - var(--border)); font-size: var(--text-small); line-height: calc(var(--target) - 2 * var(--border)); color: var(--accent-text); background: var(--panel); }
+.context-chip { display: inline-flex; align-items: center; gap: var(--composite-edge); max-width: 100%; border: var(--border) solid var(--accent-text); border-radius: calc(var(--target) / 2); padding: 0 0 0 calc(var(--text-edge) - var(--border)); font-size: var(--text-small); line-height: calc(var(--target) - 2 * var(--border)); color: var(--accent-text); background: var(--card-face); }
 .context-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .context-remove { display: inline-grid; place-items: center; min-block-size: 0; inline-size: calc(var(--target) - 2 * var(--border)); block-size: calc(var(--target) - 2 * var(--border)); padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--ink); cursor: pointer; }
-.context-remove:hover { background: var(--bg); }
-.context-remove:focus-visible { outline: var(--focus-w) solid var(--accent-text); outline-offset: var(--focus-o); }
+.context-remove:hover { background: var(--row-hover-face); }
+.context-remove:focus-visible { outline: var(--focus-w) solid var(--focus); outline-offset: var(--focus-o); }
 .image-chip { padding-left: var(--composite-edge); }
-.image-thumb { inline-size: var(--icon-lg); block-size: var(--icon-lg); object-fit: cover; border-radius: 50%; background: #fff; flex: none; }
+.image-thumb { inline-size: var(--icon-lg); block-size: var(--icon-lg); object-fit: cover; border-radius: 50%; background: var(--image-backdrop); flex: none; }
 .image-busy { line-height: var(--target); }
 .composer.drop-target { outline: var(--focus-w) dashed var(--accent-text); outline-offset: var(--focus-w); }
 .msg.images { display: flex; flex-wrap: wrap; gap: var(--inset); justify-content: flex-end; }
@@ -265,14 +262,14 @@ select { min-block-size: var(--control-h); padding: calc(var(--inset) - var(--bo
 .pickers[hidden] { display: none; }
 .pickers select { min-block-size: var(--control-h); border: var(--border) solid transparent; background: transparent; border-radius: var(--radius); padding: 0 calc(var(--inset) - var(--border)); cursor: pointer; max-width: 9em; text-overflow: ellipsis; field-sizing: content; }
 .pickers select:hover { border-color: var(--line); }
-.pickers select:focus-visible { outline: var(--focus-w) solid var(--accent-text); outline-offset: var(--focus-o); }
+.pickers select:focus-visible { outline: var(--focus-w) solid var(--focus); outline-offset: var(--focus-o); }
 .pickers [data-chat-model] { color: var(--ink); }
 .pickers [data-chat-effort] { color: var(--muted); }
-.pickers option { color: var(--ink); background: var(--panel); }
+.pickers option { color: var(--ink); background: var(--overlay-face); }
 /* Image is a ghost icon button: no face until hovered, the picture icon in the muted ink. */
 .ghost-btn { display: inline-grid; place-items: center; inline-size: var(--control-h); block-size: var(--control-h); padding: 0; border-color: transparent; background: transparent; color: var(--muted); }
-.ghost-btn:hover { border-color: transparent; background: var(--panel); color: var(--ink); }
-.ghost-btn:focus-visible { outline: var(--focus-w) solid var(--accent-text); outline-offset: var(--focus-o); }
+.ghost-btn:hover { border-color: var(--row-hover-edge); background: var(--row-hover-face); color: var(--ink); }
+.ghost-btn:focus-visible { outline: var(--focus-w) solid var(--focus); outline-offset: var(--focus-o); }
 /* Send and Stop are one button in one place: "Send" while the agent is idle, and while it
    works a stop square inside a turning ring, the same width so nothing beside it moves. */
 /* The label and the mark share one grid cell and only swap visibility, so the button is as wide as the wider of
@@ -292,7 +289,7 @@ select { min-block-size: var(--control-h); padding: calc(var(--inset) - var(--bo
 
 /* SVG render layers */
 .metric { stroke: var(--metric); stroke-width: 1; }
-.metric.baseline { stroke: var(--muted); }
+.metric.baseline { stroke: var(--metric-strong); }
 .sidebearing { stroke: var(--metric); stroke-width: 1; stroke-dasharray: 4 4; }
 .context { fill: var(--ink); opacity: 0.18; }
 .context.solid { opacity: 0.82; }
@@ -303,9 +300,9 @@ select { min-block-size: var(--control-h); padding: calc(var(--inset) - var(--bo
 .insp-arrow { fill: none; stroke: var(--accent-text); stroke-width: 1.5; }
 .insp-order { fill: var(--accent-text); font-size: var(--text-label); font-weight: 600; }
 .insp-seg { fill: none; stroke-width: 3; opacity: 0.7; }
-.insp-line { stroke: #1c7ed6; }
-.insp-cubic { stroke: #2f9e44; }
-.insp-quadratic { stroke: #ae3ec9; stroke-dasharray: 4 3; }
+.insp-line { stroke: var(--segment-line); }
+.insp-cubic { stroke: var(--segment-cubic); }
+.insp-quadratic { stroke: var(--segment-quadratic); stroke-dasharray: 4 3; }
 .insp-displaced { fill: none; stroke: var(--highlight); stroke-width: 2.5; stroke-dasharray: 3 2; }
 .insp-omitted { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 5 4; }
 .context.midpoint { opacity: 0.5; }
@@ -317,6 +314,10 @@ select { min-block-size: var(--control-h); padding: calc(var(--inset) - var(--bo
 .outline.source { fill: none; stroke: var(--outline-stroke); stroke-width: 1; }
 .handle-line { stroke: var(--handle); stroke-width: 1; }
 .handle-line.faint, .handle.faint { opacity: 0.25; }
+/* More contrast asked for: marks dimmed only for quiet take their full colour (src/ui/uiColors.js, DIMMED › more). */
+@media (prefers-contrast: more) {
+  .context.solid, .context.midpoint, .insp-seg, [data-layer="selection"] .pen-handle-line { opacity: 1; }
+}
 .handle { fill: var(--node); stroke: var(--handle); stroke-width: 1.2; }
 .node { fill: var(--node); stroke: var(--node-stroke); stroke-width: 1.3; }
 .node.tangent-half { fill: var(--node-stroke); stroke: none; }
@@ -331,40 +332,44 @@ select { min-block-size: var(--control-h); padding: calc(var(--inset) - var(--bo
 /* The background image to trace over (src/core/backgroundImage.js): its own opacity fades it; a missing one is a dashed square. */
 .bg-image.missing rect { fill: none; stroke: var(--muted); stroke-dasharray: 6 4; }
 .bg-image.missing text { fill: var(--muted); }
-.zone-miss { fill: none; stroke: var(--warn, var(--highlight)); stroke-width: 2; }
+.zone-miss { fill: none; stroke: var(--warn); stroke-width: 2; }
 .zone-in { fill: var(--highlight); stroke: none; }
 .cut { fill: none; stroke: var(--highlight); stroke-width: 1.5; }
 .cut.placed { fill: var(--highlight); fill-opacity: 0.35; }
 .cut.picked { stroke: var(--selection); stroke-width: 3; }
-.cut.ambiguous { stroke: var(--warn, var(--highlight)); stroke-width: 3; stroke-dasharray: 3 2; }
+.cut.ambiguous { stroke: var(--warn); stroke-width: 3; stroke-dasharray: 3 2; }
 .ghost { fill: none; stroke: var(--agent); stroke-width: 1.5; stroke-dasharray: 6 4; }
 .ghost-point { fill: none; stroke: var(--agent); stroke-width: 1.5; }
 /* Anchors (src/canvas/render.js anchorMarks): a filled diamond and its name; attaching anchors (_top) hollow. */
-.anchor path { fill: var(--anchor, #d9480f); stroke: var(--anchor, #d9480f); stroke-width: 1.2; }
-.anchor.attach path { fill: var(--panel, #fff); }
+.anchor path { fill: var(--anchor); stroke: var(--anchor); stroke-width: 1.2; }
+.anchor.attach path { fill: var(--panel); }
 .anchor.selected path { fill: var(--selection); stroke: var(--selection); }
 .recipe-input { width: 100%; box-sizing: border-box; font: var(--text-code)/var(--line-code) ui-monospace, monospace; }
 .recipes .recipe { margin: var(--inset) 0; }
 .recipes .recipe code { overflow-wrap: anywhere; }
-.recipe-error, .recipe.blocked .recipe-status { color: var(--warn, var(--highlight)); }
+.recipe-error, .recipe.blocked .recipe-status { color: var(--warn); }
 .recipe.ready .recipe-status { color: var(--muted); }
 .recipe-preview { display: block; height: var(--thumb-md); max-width: 100%; margin: var(--inset) 0; }
 .recipe-preview path { fill: var(--ink); }
 .recipe-baseline { stroke: var(--line); stroke-width: 4; }
-.anchor text { fill: var(--anchor, #d9480f); font-size: var(--text-label); pointer-events: none; }
+.anchor text { fill: var(--anchor); font-size: var(--text-label); pointer-events: none; }
 
 /* File controls: Save, Open and Export menus (src/store/ui.js). Kept self-contained so the header can be redesigned around them. */
 .file-controls { display: flex; gap: var(--gap-grouped); align-items: center; white-space: nowrap; }
 .menu { position: relative; }
-.menu > summary { display: inline-flex; align-items: center; gap: var(--inset); min-block-size: var(--control-h); list-style: none; border: var(--border) solid var(--line); background: var(--panel); border-radius: var(--radius); padding: calc(var(--inset) - var(--border)) calc(var(--text-edge) - var(--border)) calc(var(--inset) - var(--border)) calc(var(--button-end) - var(--border)); cursor: pointer; }
+.menu > summary { display: inline-flex; align-items: center; gap: var(--inset); min-block-size: var(--control-h); list-style: none; border: var(--border) solid var(--raised-edge); background: var(--raised-face); border-radius: var(--radius); padding: calc(var(--inset) - var(--border)) calc(var(--text-edge) - var(--border)) calc(var(--inset) - var(--border)) calc(var(--button-end) - var(--border)); cursor: pointer; }
 .menu > summary::-webkit-details-marker { display: none; }
 .menu > summary::after { content: ""; inline-size: var(--icon-sm); block-size: var(--icon-sm); background: var(--muted); mask: url(vendor/phosphor/caret-down.svg) center / contain no-repeat; }
-.menu[open] > summary, .menu > summary:hover { border-color: var(--muted); }
+.menu > summary:hover { background: var(--raised-hover-face); border-color: var(--field-hover-edge); }
+.menu[open] > summary, .menu > summary:active { background: var(--pressed-face); border-color: var(--field-hover-edge); }
 /* A menu pads d_c, its rows are h − 2d_c, so one row and its padding is one control height, and a row's
    corner r_row sits concentric inside the menu's r_frame. Text in a row starts at T from the menu's edge. */
-.menu-items { position: absolute; z-index: 10; top: calc(100% + var(--frame-pad)); left: 0; min-width: var(--panel-w); display: flex; flex-direction: column; gap: 0; padding: calc(var(--frame-pad) - var(--border)); background: var(--panel); border: var(--border) solid var(--line); border-radius: var(--radius-frame); box-shadow: var(--shadow-popup); }
-.menu-items button { min-block-size: var(--control-h); border: 0; text-align: left; padding: 0 calc(var(--text-edge) - var(--frame-pad)); border-radius: var(--radius-row); }
-.menu-items button:hover, .menu-items button:focus-visible { background: var(--bg); }
+.menu-items { position: absolute; z-index: 10; top: calc(100% + var(--frame-pad)); left: 0; min-width: var(--panel-w); display: flex; flex-direction: column; gap: 0; padding: calc(var(--frame-pad) - var(--border)); background: var(--overlay-face); border: var(--border) solid var(--overlay-edge); border-radius: var(--radius-frame); box-shadow: var(--overlay-shadow-popup); }
+.menu-items button { min-block-size: var(--control-h); border: 0; text-align: left; padding: 0 calc(var(--text-edge) - var(--frame-pad)); border-radius: var(--radius-row); background: transparent; }
+.menu-items button:hover, .menu-items button:focus-visible { background: var(--row-hover-face); box-shadow: inset 0 0 0 var(--border) var(--row-hover-edge); }
+.menu-items button:focus-visible { outline-offset: calc(-1 * var(--focus-w)); }
+.menu-items button:active:not(:disabled) { background: var(--pressed-face); }
+.menu-items button:disabled { background: transparent; color: var(--subtle); box-shadow: none; }
 .menu-items button[aria-current] { font-weight: 600; }
 .menu-items hr { border: 0; border-top: var(--border) solid var(--line); margin: var(--frame-pad) 0; width: 100%; }
 .menu-group { display: flex; flex-direction: column; gap: 0; }
@@ -374,7 +379,7 @@ select { min-block-size: var(--control-h); padding: calc(var(--inset) - var(--bo
 .save-state { min-width: 8ch; display: inline-flex; align-items: center; gap: var(--inset); }
 .save-state:empty { display: none; }
 .save-state::before { content: ""; width: var(--badge-dot); height: var(--badge-dot); border-radius: 50%; background: var(--muted); }
-.save-state[data-state="saved"]::before { background: #2f9e44; }
+.save-state[data-state="saved"]::before { background: var(--ok); }
 .save-state[data-state="unsaved"]::before, .save-state[data-state="new"]::before { background: var(--warn); }
 
 /* Problems (src/ui/problems.js, docs/design/problems-and-diagnostics.md) */
@@ -384,12 +389,12 @@ select { min-block-size: var(--control-h); padding: calc(var(--inset) - var(--bo
 .bell .badge { position: absolute; top: calc(-1 * var(--inset)); right: calc(-1 * var(--inset)); font-size: var(--text-label); line-height: var(--mark); min-width: var(--mark); padding: 0 var(--composite-edge); }
 /* The notice floats one gap above the axis bar (its edge, its padded control height). */
 .problem-notice { position: absolute; left: 50%; bottom: calc(2 * var(--text-edge) + var(--control-h) + 2 * var(--frame-pad)); transform: translateX(-50%); z-index: 5; display: flex; align-items: center; gap: var(--gap-hosted);
-  max-width: calc(100% - 2 * var(--page-inset)); padding: var(--frame-pad) var(--frame-pad) var(--frame-pad) var(--text-edge); border-radius: calc(var(--radius) + var(--frame-pad)); background: var(--ink); color: var(--bg); box-shadow: var(--shadow-floating); white-space: nowrap; }
+  max-width: calc(100% - 2 * var(--page-inset)); padding: var(--frame-pad) var(--frame-pad) var(--frame-pad) var(--text-edge); border-radius: calc(var(--radius) + var(--frame-pad)); background: var(--toast-face); color: var(--toast-ink); outline: var(--border) solid var(--toast-edge); outline-offset: calc(-1 * var(--border)); box-shadow: var(--overlay-shadow-floating); white-space: nowrap; }
 .problem-notice[hidden] { display: none; }
 .problem-notice [data-text] { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .problem-notice button { border: 0; background: none; color: inherit; font-weight: 600; padding: 0 var(--text-edge); }
 .problem-notice .icon-btn { padding: 0; }
-.problem-notice button:hover { background: color-mix(in srgb, var(--bg) 18%, transparent); }
+.problem-notice button:hover { text-decoration: underline; }
 .tab-panel.problems { display: flex; flex-direction: column; padding: 0; }
 .tab-panel.problems[hidden] { display: none; }
 .problems-list { list-style: none; margin: 0; padding: 0 var(--panel-inset); flex: 1; overflow: auto; }
@@ -399,16 +404,16 @@ select { min-block-size: var(--control-h); padding: calc(var(--inset) - var(--bo
 .problem-row:disabled { cursor: default; opacity: 1; }
 .problem-row .when { color: var(--muted); font: var(--text-code)/var(--line-code) ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; }
 .problem-row .source { color: var(--muted); font: var(--text-code)/var(--line-code) ui-monospace, SFMono-Regular, Menlo, monospace; border: var(--border) solid var(--line); border-radius: var(--radius-inner); padding: 0 var(--inset); }
-.problem.error .message { color: var(--alert); }
+.problem.error .message { color: var(--alert-text); }
 .problem-row .repeats { color: var(--muted); font-size: var(--text-small); font-variant-numeric: tabular-nums; }
-.problem .trace { margin: var(--inset) 0; background: var(--bg); border-radius: var(--radius); padding: var(--inset) var(--text-edge); font: var(--text-code)/var(--line-code) ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-word; color: var(--muted); }
+.problem .trace { margin: var(--inset) 0; background: var(--recessed-face); border-radius: var(--radius); padding: var(--inset) var(--text-edge); font: var(--text-code)/var(--line-code) ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-word; color: var(--muted); }
 .problem .link-btn { margin-left: var(--composite-edge); }
 #problems-hidden { padding: 0 var(--panel-inset); }
 #problems-hidden:empty { display: none; }
 .problems-foot { display: flex; gap: var(--gap-grouped); padding: var(--text-edge) var(--panel-inset); border-top: var(--border) solid var(--line); }
 .problems-foot .spacer { flex: 1; }
-.report-dialog { width: min(var(--dialog-wide), calc(100vw - 2 * var(--page-inset))); max-height: calc(100vh - 2 * var(--page-inset)); padding: 0; border: var(--border) solid var(--line); border-radius: var(--radius-dialog); background: var(--panel); color: var(--ink); box-shadow: var(--shadow-modal); }
-.report-dialog::backdrop { background: rgba(0, 0, 0, 0.4); }
+.report-dialog { width: min(var(--dialog-wide), calc(100vw - 2 * var(--page-inset))); max-height: calc(100vh - 2 * var(--page-inset)); padding: 0; border: var(--border) solid var(--overlay-edge); border-radius: var(--radius-dialog); background: var(--overlay-face); color: var(--ink); box-shadow: var(--overlay-shadow-modal); }
+.report-dialog::backdrop { background: var(--overlay-backdrop); }
 .report-dialog form { display: grid; grid-template-rows: auto 1fr auto; max-height: calc(100vh - 2 * var(--page-inset) - 2 * var(--border)); }
 .report-dialog header, .report-dialog footer { display: flex; align-items: center; gap: var(--gap-grouped); padding: var(--gap-fields) var(--dialog-pad); }
 .report-dialog header { justify-content: space-between; border-bottom: var(--border) solid var(--line); }
@@ -419,7 +424,7 @@ select { min-block-size: var(--control-h); padding: calc(var(--inset) - var(--bo
 .report-fields { padding: var(--gap-fields) var(--dialog-pad); display: grid; gap: var(--gap-fields); align-content: start; border-right: var(--border) solid var(--line); overflow: auto; }
 .report-fields > label { display: grid; gap: var(--gap-label); color: var(--muted); }
 .report-fields > label[hidden] { display: none; } /* the Type menu hides "What did you expect?" for a kind that is not a bug */
-.report-fields input:not([type]), .report-fields select, .report-fields textarea { width: 100%; min-block-size: var(--control-h); padding: calc(var(--inset) - var(--border)) calc(var(--text-edge) - var(--border)); border: var(--border) solid var(--line); border-radius: var(--radius); background: var(--bg); color: var(--ink); resize: vertical; }
+.report-fields input:not([type]), .report-fields select, .report-fields textarea { width: 100%; min-block-size: var(--control-h); padding: calc(var(--inset) - var(--border)) calc(var(--text-edge) - var(--border)); border: var(--border) solid var(--field-edge); border-radius: var(--radius); background: var(--field-face); color: var(--ink); resize: vertical; }
 .report-fields fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: var(--gap-hosted); }
 .report-fields legend { color: var(--muted); padding: 0; margin-bottom: var(--gap-label); }
 .report-fields fieldset label { display: flex; gap: var(--gap-hosted); align-items: center; }
@@ -434,12 +439,12 @@ select { min-block-size: var(--control-h); padding: calc(var(--inset) - var(--bo
 .canvas-wrap:not([data-scene="letter"]):not([data-scene="line"]):not([data-scene="masters"]) > .status { display: none; }
 .line-bar { position: absolute; top: calc(var(--text-edge) + var(--line-small) + var(--inset)); left: 50%; transform: translateX(-50%); width: min(var(--dialog-w), calc(100% - 2 * var(--page-inset))); }
 .line-bar[hidden] { display: none; }
-.line-bar input { width: 100%; min-block-size: var(--control-h); padding: calc(var(--inset) - var(--border)) calc(var(--text-edge) - var(--border)); border: var(--border) solid var(--line); border-radius: var(--radius); background: var(--panel); color: var(--ink); font-size: var(--text-title); line-height: var(--line-title); box-shadow: var(--shadow-raised); }
+.line-bar input { width: 100%; min-block-size: var(--control-h); padding: calc(var(--inset) - var(--border)) calc(var(--text-edge) - var(--border)); border: var(--border) solid var(--field-edge); border-radius: var(--radius); background: var(--field-face); color: var(--ink); font-size: var(--text-title); line-height: var(--line-title); }
 .line-bar input:invalid { border-color: var(--warn); }
-.scene-view { position: absolute; inset: 0; overflow: auto; background: var(--bg); }
+.scene-view { position: absolute; inset: 0; overflow: auto; background: var(--recessed-face); }
 .scene-view[hidden] { display: none; }
-.proof-bar { position: sticky; top: 0; z-index: 1; display: flex; gap: var(--gap-grouped); align-items: center; padding: var(--text-edge) var(--page-inset); background: var(--bg); border-bottom: var(--border) solid var(--line); }
-.proof-bar input { flex: 0 1 var(--popover-w); min-width: 0; min-block-size: var(--control-h); padding: calc(var(--inset) - var(--border)) calc(var(--text-edge) - var(--border)); border: var(--border) solid var(--line); border-radius: var(--radius); background: var(--panel); color: var(--ink); }
+.proof-bar { position: sticky; top: 0; z-index: 1; display: flex; gap: var(--gap-grouped); align-items: center; padding: var(--text-edge) var(--page-inset); background: var(--recessed-face); border-bottom: var(--border) solid var(--recessed-edge); }
+.proof-bar input { flex: 0 1 var(--popover-w); min-width: 0; min-block-size: var(--control-h); padding: calc(var(--inset) - var(--border)) calc(var(--text-edge) - var(--border)); border: var(--border) solid var(--field-edge); border-radius: var(--radius); background: var(--field-face); color: var(--ink); }
 .proof-bar span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 svg.proof { display: block; margin: var(--text-edge) var(--page-inset) var(--page-inset); overflow: visible; }
 .proof-glyph { fill: var(--ink); cursor: pointer; }
@@ -448,11 +453,9 @@ svg.proof { display: block; margin: var(--text-edge) var(--page-inset) var(--pag
 .alternates-form label { display: block; margin: var(--inset) 0; }
 .alternates-form input, .alternates-form select, [data-alt-trace-text] { width: 100%; }
 [data-pane="alternates"] .warn { color: var(--warn); }
-.alternates-form button:disabled { color: var(--muted); cursor: not-allowed; }
-.alternates-form button.primary:disabled { background: var(--panel); border-color: var(--line); }
 .alternates-form .suffix { display: flex; gap: var(--gap-grouped); align-items: center; margin: 0; }
 .alternates-form .suffix input { width: 7em; }
-.alternates-pairs li[data-review] { color: var(--warn, var(--accent-text)); }
+.alternates-pairs li[data-review] { color: var(--warn); }
 .alternates-trace-wrap { overflow-x: auto; }
 .alternates-trace { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .alternates-trace td:last-child, .alternates-trace th:last-child { text-align: right; }
@@ -470,29 +473,29 @@ svg.proof { display: block; margin: var(--text-edge) var(--page-inset) var(--pag
 .proof-occurrence-bar { margin: var(--inset) var(--page-inset) 0; display: flex; gap: var(--gap-grouped); align-items: baseline; }
 .kern-candidates { border-collapse: collapse; width: 100%; }
 .kern-candidates th, .kern-candidates td { padding: var(--composite-edge) var(--inset); text-align: left; }
-.kern-candidates tr.win { background: var(--panel); font-weight: 600; }
+.kern-candidates tr.win { background: var(--card-face); font-weight: 600; }
 .scene-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--thumb-lg), 1fr)); gap: var(--gutter); padding: var(--page-inset); }
 .grid-bar { padding: var(--gap-fields) var(--page-inset) 0; display: flex; flex-direction: column; gap: var(--inset); }
 .grid-bar-row, .grid-bar-new { display: flex; flex-wrap: wrap; gap: var(--gap-grouped); align-items: center; }
 .grid-bar-list { margin: var(--inset) 0 0; max-height: 6em; overflow: auto; font-variant-numeric: tabular-nums; }
 .grid-bar [data-grid-bar-message]:empty { display: none; }
-.grid-cell { display: grid; grid-template-rows: 1fr auto auto; justify-items: center; gap: var(--composite-edge); padding: var(--inset); border-radius: var(--radius); background: var(--panel); }
+.grid-cell { display: grid; grid-template-rows: 1fr auto auto; justify-items: center; gap: var(--composite-edge); padding: var(--inset); border-radius: var(--radius); background: var(--raised-face); }
 .grid-cell svg { width: 100%; height: var(--thumb-md); color: var(--ink); }
 .grid-name { font-size: var(--text-small); line-height: var(--line-small); }
 .grid-code { font-size: var(--text-small); line-height: var(--line-small); color: var(--muted); font-variant-numeric: tabular-nums; }
 .grid-cell[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 var(--border) var(--accent); }
 .scene-table-wrap { padding: var(--text-edge) var(--page-inset); }
-.scene-table { border-collapse: collapse; width: 100%; background: var(--panel); }
+.scene-table { border-collapse: collapse; width: 100%; background: var(--card-face); }
 /* A table row is a control height: a line of text, I above and below, and the rule. */
 .scene-table th, .scene-table td { text-align: start; padding: var(--inset) var(--text-edge) calc(var(--inset) - var(--border)); border-bottom: var(--border) solid var(--line); white-space: nowrap; }
-.scene-table thead th { position: sticky; top: 0; background: var(--panel); color: var(--muted); font-weight: 600; }
+.scene-table thead th { position: sticky; top: 0; background: var(--card-face); color: var(--muted); font-weight: 600; }
 .scene-table tbody th { font-weight: 600; }
 .scene-table .num { font-variant-numeric: tabular-nums; }
 .scene-table tr[data-glyph] { cursor: pointer; }
 .scene-table tr[aria-selected="true"] { background: var(--selection-fill); box-shadow: inset var(--composite-edge) 0 0 var(--accent); }
 .scene-table tr.empty td { color: var(--muted); }
 .scene-table .ok { color: var(--ink); }
-.scene-table tr:focus-visible { outline: var(--focus-w) solid var(--accent-text); outline-offset: calc(-1 * var(--focus-w)); }
+.scene-table tr:focus-visible { outline: var(--focus-w) solid var(--focus); outline-offset: calc(-1 * var(--focus-w)); }
 .scene-table .warn { color: var(--warn); }
 
 /* Split (docs/design/screen-layout.md): the main half and the split half at 55% and 45%; the half the
@@ -511,15 +514,14 @@ svg.proof { display: block; margin: var(--text-edge) var(--page-inset) var(--pag
 .split-half:not([data-scene="letter"]):not([data-scene="line"]):not([data-scene="masters"]) > .stage { display: none; }
 .scene-area.split[data-focus="main"] > .canvas-wrap::after,
 .scene-area.split[data-focus="split"] > .split-half::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 var(--composite-edge) var(--accent); pointer-events: none; z-index: 4; }
-.split-label { position: absolute; left: var(--text-edge); bottom: var(--text-edge); z-index: 3; padding: var(--composite-edge) var(--text-edge); font-size: var(--text-small); line-height: var(--line-small); color: var(--muted); background: var(--panel); border: var(--border) solid var(--line); border-radius: var(--radius-inner); pointer-events: none; }
-.split-toggle[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+.split-label { position: absolute; left: var(--text-edge); bottom: var(--text-edge); z-index: 3; padding: var(--composite-edge) var(--text-edge); font-size: var(--text-small); line-height: var(--line-small); color: var(--muted); background: var(--overlay-face); border: var(--border) solid var(--overlay-edge); border-radius: var(--radius-inner); pointer-events: none;  box-shadow: var(--overlay-shadow-floating); }
 
 /* ⌘K (docs/design/screen-layout.md): small in the header, a dialog when open. */
 .cmdk-open { display: inline-flex; gap: var(--inset); align-items: center; color: var(--muted); }
 .cmdk-open kbd { font: inherit; font-size: var(--text-small); color: var(--ink); }
 .cmdk-open-label { font-size: var(--text-small); }
-.cmdk { width: min(var(--palette-w), calc(100vw - 2 * var(--page-inset))); margin-top: 12vh; padding: 0; border: var(--border) solid var(--line); border-radius: var(--radius-dialog); background: var(--panel); color: var(--ink); box-shadow: var(--shadow-modal); }
-.cmdk::backdrop { background: rgba(0, 0, 0, 0.25); }
+.cmdk { width: min(var(--palette-w), calc(100vw - 2 * var(--page-inset))); margin-top: 12vh; padding: 0; border: var(--border) solid var(--overlay-edge); border-radius: var(--radius-dialog); background: var(--overlay-face); color: var(--ink); box-shadow: var(--overlay-shadow-modal); }
+.cmdk::backdrop { background: var(--overlay-backdrop); }
 /* ⌘K's field, list rows and foot all start their text at d_c + T, one left edge. */
 .cmdk > input { width: 100%; box-sizing: border-box; border-radius: 0; padding: var(--gap-fields) calc(var(--frame-pad) + var(--text-edge)); border: 0; border-bottom: var(--border) solid var(--line); background: transparent; font-size: var(--text-title); line-height: var(--line-title); outline: none; }
 .cmdk-list { list-style: none; margin: 0; padding: var(--frame-pad); max-height: var(--scroll-md); overflow: auto; }
@@ -534,11 +536,11 @@ svg.proof { display: block; margin: var(--text-edge) var(--page-inset) var(--pag
    (48 + 240 + 360 + 400). The panes then float over the canvas instead of taking its width, and the
    right pane opens from the Agent button in the header. */
 .agent-toggle { display: none; }
-.agent-toggle[aria-expanded="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+.agent-toggle[aria-expanded="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .layout.narrow { grid-template-columns: var(--rail-w) 0 minmax(0, 1fr) 0; }
 .layout.narrow > .left-pane, .layout.narrow > .right-pane { grid-column: auto; } /* an absolute grid item placed in a column would size to that 0 px column */
-.layout.narrow > .left-pane { position: absolute; top: 0; bottom: 0; left: var(--rail-w); z-index: 20; box-shadow: var(--shadow-floating); }
-.layout.narrow > .right-pane { position: absolute; top: 0; bottom: 0; right: 0; width: min(var(--right-pane), calc(100% - var(--rail-w))); z-index: 20; box-shadow: var(--shadow-floating); }
+.layout.narrow > .left-pane { position: absolute; top: 0; bottom: 0; left: var(--rail-w); z-index: 20; background: var(--overlay-face); border-color: var(--overlay-edge); box-shadow: var(--overlay-shadow-floating); }
+.layout.narrow > .right-pane { position: absolute; top: 0; bottom: 0; right: 0; width: min(var(--right-pane), calc(100% - var(--rail-w))); z-index: 20; background: var(--overlay-face); border-color: var(--overlay-edge); box-shadow: var(--overlay-shadow-floating); }
 .layout.narrow:not(.agent-open) > .right-pane { display: none; }
 body:has(.layout.narrow) .agent-toggle { display: inline-flex; gap: var(--inset); align-items: center; }
 body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-label { display: none; }
@@ -560,15 +562,15 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
 [data-pane="masters"] .scrub-compare { display: flex; flex-wrap: wrap; gap: var(--gap-grouped); }
 [data-pane="masters"] .scrub-compare figure { margin: 0; text-align: center; }
 [data-pane="masters"] .scrub-compare .scrub-shape { height: var(--thumb-md); width: auto; }
-[data-pane="masters"] .scrub-compare .scrub-empty { width: var(--thumb-sm); margin: 0 auto; border: var(--border) dashed var(--muted, currentColor); }
-[data-pane="masters"] .scrub-compare [data-slot="failed"] .scrub-empty { border-style: solid; border-color: var(--warn, currentColor); }
+[data-pane="masters"] .scrub-compare .scrub-empty { width: var(--thumb-sm); margin: 0 auto; border: var(--border) dashed var(--muted); }
+[data-pane="masters"] .scrub-compare [data-slot="failed"] .scrub-empty { border-style: solid; border-color: var(--warn); }
 
 /* Tool overlays (src/canvas/overlay.js), in the screen layer. */
-[data-layer="selection"] .pen-draft { fill: none; stroke: var(--accent); stroke-width: 1.5; }
-[data-layer="selection"] .pen-handle-line { stroke: var(--accent); stroke-width: 1; opacity: 0.6; }
-[data-layer="selection"] .pen-handle { fill: var(--panel); stroke: var(--accent); stroke-width: 1; }
-[data-layer="selection"] .pen-node { fill: var(--accent); }
-[data-layer="selection"] .pen-close { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 2 2; }
+[data-layer="selection"] .pen-draft { fill: none; stroke: var(--selection); stroke-width: 1.5; }
+[data-layer="selection"] .pen-handle-line { stroke: var(--selection); stroke-width: 1; opacity: 0.6; }
+[data-layer="selection"] .pen-handle { fill: var(--panel); stroke: var(--selection); stroke-width: 1; }
+[data-layer="selection"] .pen-node { fill: var(--selection); }
+[data-layer="selection"] .pen-close { fill: none; stroke: var(--selection); stroke-width: 1.5; stroke-dasharray: 2 2; }
 [data-layer="selection"] .probe-line { stroke: var(--warn); stroke-width: 1; stroke-dasharray: 4 3; opacity: 0.7; }
 [data-layer="selection"] .probe-run { stroke: var(--warn); stroke-width: 2.5; }
 [data-layer="selection"] .probe-end { fill: var(--warn); }
@@ -578,7 +580,7 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
 .scene-area[data-tool="hand"] [data-layer="input"] { cursor: grab; }
 .scene-area[data-tool="zoom"] [data-layer="input"] { cursor: zoom-in; }
 .canvas-controls { position: absolute; top: var(--text-edge); right: var(--text-edge); display: flex; flex-direction: column; align-items: flex-end; gap: var(--inset); }
-.tension-control { display: flex; gap: var(--gap-grouped); align-items: center; padding: calc(var(--frame-pad) - var(--border)) calc(var(--text-edge) - var(--border)); background: var(--panel); border: var(--border) solid var(--line); border-radius: calc(var(--radius) + var(--frame-pad)); box-shadow: var(--shadow-floating); font-size: var(--text-small); color: var(--muted); }
+.tension-control { display: flex; gap: var(--gap-grouped); align-items: center; padding: calc(var(--frame-pad) - var(--border)) calc(var(--text-edge) - var(--border)); background: var(--overlay-face); border: var(--border) solid var(--overlay-edge); border-radius: calc(var(--radius) + var(--frame-pad)); box-shadow: var(--overlay-shadow-floating); font-size: var(--text-small); color: var(--muted); }
 .tension-control[hidden] { display: none; }
 .tension-control label { display: flex; gap: var(--inset); align-items: center; }
 .tension-control input[hidden] { display: none; }
@@ -586,7 +588,7 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
 .bounds-control input { width: 6ch; font-variant-numeric: tabular-nums; }
 .bounds-control select { font-size: var(--text-small); }
 [data-layer="selection"] .bounds-points { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
-[data-layer="selection"] .bounds-ink { stroke: var(--accent); stroke-width: 1; opacity: 0.7; }
+[data-layer="selection"] .bounds-ink { stroke: var(--selection); stroke-width: 1; opacity: 0.7; }
 /* The Cuts pane (src/ui/panels/treatments.js). */
 .cut-row.picked { font-weight: 600; }
 .cut-row.failed .link-btn { color: var(--warn); }
@@ -598,6 +600,22 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
 .cuts-pane .warn, .proposal.warn { color: var(--warn); }
 .visually-hidden { position: absolute; width: 1px; height: 1px; /* raw px: the standard visually-hidden box, not a length of the system */ overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .cut-params select { min-width: 6.5em; }
+
+/* Forced colours (CSS Color Adjustment Level 1, https://www.w3.org/TR/css-color-adjust-1/#forced, checked 2026-12-15):
+   the browser repaints every face, edge and text in system colours and drops shadows, so a state told by a fill or an
+   inset ring disappears. Selected, pressed and open parts are painted Highlight by hand; a row under the pointer takes
+   an outline, which survives. The components pass (#380) styles each control's remaining states. */
+@media (forced-colors: active) {
+  .segmented button[aria-pressed="true"], .split-toggle[aria-pressed="true"], .agent-toggle[aria-expanded="true"], button.primary,
+  .cmdk-list li[aria-selected="true"], .scene-table tr[aria-selected="true"], .rail button[aria-expanded="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight; }
+  .glyph-cell[aria-pressed="true"], .grid-cell[aria-pressed="true"] { outline: calc(2 * var(--border)) solid Highlight; outline-offset: calc(-2 * var(--border)); }
+  .menu-items button:hover, .rail button:hover, .ghost-btn:hover { outline: var(--border) solid ButtonText; outline-offset: calc(-1 * var(--border)); }
+  /* A disabled solid is not chosen: it drops Highlight for the system's disabled text. */
+  button.primary:disabled { forced-color-adjust: auto; background: ButtonFace; color: GrayText; border-color: GrayText; }
+  /* The chosen tab is Highlight with its underline; the others CanvasText on Canvas, their underline unseen. */
+  .tabs [role="tab"] { forced-color-adjust: none; color: CanvasText; background: Canvas; border-bottom-color: Canvas; }
+  .tabs [role="tab"][aria-selected="true"] { color: Highlight; border-bottom-color: Highlight; }
+}
 
 /* Icons: Phosphor, regular weight (src/vendor/phosphor/README.md). An icon is a mask over currentColor, so it
    takes the text colour; its size is a.md in a control and a.lg in the rail. One rule per icon names its file;

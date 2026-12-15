@@ -10,6 +10,7 @@ The app's code, one folder per layer or job. Lower folders never import higher o
 | `app.css` |  |
 | `app.js` | Stemma prototype: boots the session, the worker pool and the SVG canvas, and wires the panels. |
 | [`canvas/`](canvas/INDEX.md) | The SVG editing surface: viewport, rendering, hit testing, the Select tool and the scenes. |
+| `colors.css` |  |
 | [`core/`](core/INDEX.md) | The model and the machinery every other folder builds on: plain-data font model, geometry, the operation registry, composition, schema checks, ids, interpolation. |
 | [`data/`](data/INDEX.md) | Fixtures the app and tests start from. |
 | [`diag/`](diag/INDEX.md) | The problems buffer and the problem report. |

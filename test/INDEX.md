@@ -22,6 +22,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `commandSpecs.test.js` | The command table's declarations (src/agent/commandSpecs.js) and the strict selector errors: every command is declared, an unknown flag is refused before anything runs, and a … |
 | `components.test.js` | Tests `src/core/model.js`, `src/core/checks.js`, `src/store/glif.js`. |
 | `contracts.test.js` | The prototype's operation contracts as property tests. |
+| `controls.test.js` | The keyboard of the chrome's controls (src/ui/controls.js, docs/design/ui-components.md): where an arrow key, Home or End moves focus among a group's items. |
 | `cornerComponent.test.js` | Corner components (#84): one designer-drawn open profile fitted live to corners of several glyphs. |
 | `correspondence.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/kernel/index.js`. |
 | `cuts.test.js` | Live cuts on the canvas (#83): pick a treatment target, change one param, see every master. |
@@ -72,7 +73,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `nameFeatures.test.js` | Features written from glyph names (src/core/nameFeatures.js): off by default, turned on with setFeaturesFromNames, compiled into the exported fonts and shaped by HarfBuzz, so each … |
 | `ops.test.js` | Tests `src/kernel/index.js`, `src/core/model.js`, `src/core/geometry.js`. |
 | `panels.test.js` | The panel host (src/ui/panels/): every panel is a well-formed module, the saved layout accepts panel ids, and the Layers panel's markup is pure. |
-| `parts.test.js` | Named parts in skeletons (src/core/parts.js, docs/design/glyph-creation.md "Parts"): a skeleton refers to a stem, a bar with its spur, an arch, a bowl or the G's turn-in by name, … |
+| `parts.test.js` | Named parts in skeletons (src/core/parts.js, docs/design/glyph-creation.md "Parts"): a skeleton refers to a stem, a bar with its spur, an arch, a bowl, a diagonal leg, a closed … |
 | `pathops.test.js` | Tests `src/core/model.js`, `src/core/geometry.js`, `src/core/checks.js`. |
 | `pipeline.test.js` | Pipes, sequences and set algebra on the command line (src/agent/pipeline.js, docs/design/cli-ideas.md section 2). |
 | `plan.test.js` | --plan and the diff format (docs/design/cli-ideas.md, section 3): a plan runs the line, prints what it would change by stable id and keeps nothing: no $p number, no undo step, no … |
@@ -116,8 +117,10 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `tickets.test.js` | Tickets the agent drafts (tools.ticket) and the ticket kinds they follow (src/diag/ticketKinds.json): a draft is checked against its kind, kept in the session, offered to the page … |
 | `toolFamilies.test.js` | The session's tools come from one file per family (src/agent/*Tools.js), and every tool has a CLI spelling, so a chat transcript replays as a script. |
 | `treatments.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/core/checks.js`. |
+| `uiColors.test.js` | The UI's colours (docs/design/ui-colors.md): APCA and OKLab are computed as their references give them, every app token names a role the generated system has in every mode, every … |
 | `uiContext.test.js` | What the chat agent sees of the screen: the UI manifest (src/ui/uiManifest.js), context.view, describe("ui") and the view note the chat sends when the view changed … |
 | `uiGeometry.test.js` | The UI's lengths (docs/design/ui-geometry.md): the table in src/ui/uiGeometry.js holds the system's identities, matches the ui-geometry skill's affine preset at 13 px, and agrees … |
+| `uiMaterial.test.js` | The chrome's material (docs/design/ui-materials.md): every surface is classified by the ui-materials skill's rules, its rule in src/app.css paints with the tokens its attributes … |
 | `uiPanels.test.js` | The Info, Log and Changes panels' pure models (src/ui/infoModel.js, src/ui/logModel.js), read on a deep-frozen font: a panel only reads. |
 | `variable-features.test.js` | Variable features (issue #233): Glyphs' condition, #ifdef VARIABLE and variable positions, converted as glyphsLib 6.17.2 converts them, and feaLib's conditionset, variation blocks … |
 | `variable-fonts.test.js` | Every variable font a designspace describes (issue #236): a <variable-fonts> element, as in Mutator Sans (LettError/mutatorSans), and one font per value of a discrete axis, each … |

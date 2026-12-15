@@ -87,3 +87,137 @@
     --shadow-modal: 0 0.5px 1px rgb(0 0 0 / 0.1646), 0 1px 2px rgb(0 0 0 / 0.1234), 0 2px 4px rgb(0 0 0 / 0.0926), 0 4px 8px rgb(0 0 0 / 0.0694);
   }
 }
+/* Colour tokens: roles of the colour system in src/colors.css, named in src/ui/uiColors.js (docs/design/ui-colors.md). */
+:root {
+  --bg:                var(--colors-bg); /* the page and the canvas: ground 1 */
+  --panel:             var(--colors-surface); /* panes, bars, menus, fields: the surface on the page */
+  --panel-hover:       var(--colors-bg-muted); /* a row or a quiet button under the pointer: a step lighter in the contrast modes, so its text keeps its raised floor */
+  --panel-active:      var(--colors-bg-muted-active); /* a neutral button or row held down: a step past its hover */
+  --scrim:             var(--colors-scrim); /* behind a modal dialog */
+  --ink:               var(--colors-fg); /* body text */
+  --muted:             var(--colors-fg-muted); /* secondary text, labels, captions */
+  --subtle:            var(--colors-fg-subtle); /* placeholders and hints */
+  --line:              var(--colors-border); /* dividers and quiet edges */
+  --line-strong:       var(--colors-control-border); /* the edge of a control a person operates */
+  --inverse:           var(--colors-bg-inverse); /* a notice that floats over the canvas */
+  --inverse-ink:       var(--colors-fg-inverse); /* text on the inverse */
+  --image-backdrop:    var(--colors-white); /* behind an image thumbnail, so a transparent picture reads as it will on paper */
+  --accent:            var(--colors-primary-solid); /* primary buttons, pressed toggles, badges */
+  --accent-hover:      var(--colors-primary-solid-hover); /* a primary button under the pointer: darker in dark too, so its white label keeps 4.5:1 */
+  --accent-active:     var(--colors-primary-solid-active); /* a primary button held down: in dark a quieter step past the hover, which already took the darkest solid */
+  --accent-ink:        var(--colors-primary-on-solid); /* text on the accent */
+  --accent-text:       var(--colors-primary-fg); /* the accent as text and as a thin mark */
+  --accent-subtle:     var(--colors-primary-subtle); /* a tint of the accent: the person’s own chat lines */
+  --focus:             var(--colors-focus-ring); /* the focus ring */
+  --agent:             var(--colors-secondary-10); /* what the agent drew or proposes, as a mark: ghosts, its selection */
+  --agent-solid:       var(--colors-secondary-solid-hover); /* the agent as a fill: its note numbers */
+  --agent-ink:         var(--colors-secondary-on-solid); /* text on the agent’s fill */
+  --warn:              var(--colors-warning-fg); /* warnings as text and as marks */
+  --alert:             var(--colors-critical-solid-hover); /* the count on the Problems bell */
+  --alert-ink:         var(--colors-critical-on-solid); /* text on the alert */
+  --alert-text:        var(--colors-critical-fg); /* an error as text */
+  --ok:                var(--colors-success-solid); /* saved, passed */
+  --outline-stroke:    var(--colors-fg); /* the outline being edited */
+  --outline-fill:      var(--colors-outline-fill); /* the filled preview inside the outline */
+  --node:              var(--colors-surface); /* the inside of an on-curve node and an off-curve handle */
+  --node-stroke:       var(--colors-fg); /* an on-curve node’s ring */
+  --handle:            var(--colors-neutral-10); /* off-curve handles and their lines */
+  --metric:            var(--colors-neutral-7); /* metric lines and sidebearings */
+  --metric-strong:     var(--colors-fg-muted); /* the baseline */
+  --selection:         var(--colors-primary-10); /* selected nodes, the marquee, the pen’s marks, linked marks: a ramp step chosen per mode so it never reads as the outline */
+  --selection-fill:    var(--colors-selection-fill); /* the marquee’s inside, a selected row */
+  --highlight:         var(--colors-warning-solid); /* zones, cuts, a displaced point: marks that ask for a look */
+  --anchor:            var(--colors-critical-fg); /* anchors and their names */
+  --segment-line:      var(--colors-cyan-10); /* a line segment */
+  --segment-cubic:     var(--colors-grass-10); /* a cubic segment */
+  --segment-quadratic: var(--colors-amber-10); /* a quadratic segment (also dashed): amber, never the agent’s purple */
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --accent-hover:      var(--colors-primary-solid-active);
+    --accent-active:     var(--colors-primary-6);
+    --agent-solid:       var(--colors-secondary-solid-active);
+    --alert:             var(--colors-critical-solid-active);
+    --selection:         var(--colors-primary-11);
+  }
+}
+@media (prefers-color-scheme: light) and (prefers-contrast: more) {
+  :root {
+    --panel-hover:       var(--colors-surface-2);
+    --panel-active:      var(--colors-surface-3);
+    --accent-subtle:     var(--colors-primary-2);
+    --agent-solid:       var(--colors-secondary-solid);
+    --alert:             var(--colors-critical-solid);
+  }
+}
+@media (prefers-color-scheme: dark) and (prefers-contrast: more) {
+  :root {
+    --panel-hover:       var(--colors-surface-2);
+    --panel-active:      var(--colors-surface-3);
+    --accent-hover:      var(--colors-primary-solid-hover);
+    --accent-active:     var(--colors-primary-solid-active);
+    --agent:             var(--colors-secondary-9);
+    --agent-solid:       var(--colors-secondary-solid);
+    --alert:             var(--colors-critical-solid);
+    --handle:            var(--colors-neutral-9);
+    --selection:         var(--colors-primary-9);
+    --segment-line:      var(--colors-cyan-9);
+    --segment-cubic:     var(--colors-grass-9);
+    --segment-quadratic: var(--colors-amber-9);
+  }
+}
+/* Material tokens: flat, from src/ui/uiMaterial.js (docs/design/ui-materials.md). Delineation turns to line under (prefers-contrast: more), (forced-colors: active). */
+:root {
+  --ground-face:             var(--panel); /* the chrome itself: the bar, the rail, the panes */
+  --ground-edge:             var(--line); /* where one region of the chrome meets another */
+  --recessed-face:           var(--bg); /* cut into the chrome: the canvas, the scene views, wells of code and output */
+  --recessed-edge:           var(--line); /* a well’s ring */
+  --field-face:              var(--bg); /* a field a person types into: a recess that holds */
+  --field-edge:              var(--line-strong); /* a field’s ring: an operable boundary */
+  --raised-face:             var(--panel); /* a control: a button, a select, a menu’s trigger */
+  --raised-edge:             var(--line-strong); /* a control’s ring: an operable boundary */
+  --raised-hover-face:       var(--panel-hover); /* a control under the pointer: a step past its face; under line the face stays and the ring carries it */
+  --raised-hover-edge:       var(--muted); /* a control under the pointer: its ring darkens a step past the strong line; under line it goes to the ink */
+  --pressed-face:            var(--panel-active); /* a neutral control held down */
+  --solid-face:              var(--accent); /* a solid face: a primary button, a pressed toggle, a chosen segment */
+  --solid-hover-face:        var(--accent-hover); /* a solid face under the pointer */
+  --solid-pressed-face:      var(--accent-active); /* a solid face held down */
+  --on-solid:                var(--accent-ink); /* text and icons on a solid face */
+  --field-hover-edge:        var(--muted); /* a field or a menu trigger under the pointer */
+  --card-face:               var(--panel); /* a card in a pane: a decision, a proposal, a question */
+  --card-edge:               var(--line); /* a card’s ring: its fill is the pane’s, so the ring is what separates it */
+  --overlay-face:            var(--panel); /* a layer above the content: menus, floating bars, ⌘K, dialogs */
+  --overlay-edge:            var(--line); /* an overlay’s ring */
+  --overlay-shadow-popup:    var(--shadow-popup); /* the cast of a menu or a popover */
+  --overlay-shadow-floating: var(--shadow-floating); /* the cast of a floating bar or a pane over the canvas */
+  --overlay-shadow-modal:    var(--shadow-modal); /* the cast of a dialog */
+  --overlay-backdrop:        var(--scrim); /* behind a modal dialog */
+  --toast-face:              var(--inverse); /* a notice in the ink’s fill floating over the canvas */
+  --toast-ink:               var(--inverse-ink); /* text on that notice */
+  --toast-edge:              transparent; /* under line, the notice’s ring */
+  --row-hover-face:          var(--panel-hover); /* a menu row or list row under the pointer */
+  --row-hover-edge:          transparent; /* under line, a row under the pointer takes a ring instead of a fill */
+}
+@media (prefers-contrast: more), (forced-colors: active) {
+  :root {
+    --ground-face:             var(--bg);
+    --ground-edge:             var(--line-strong);
+    --recessed-edge:           var(--line-strong);
+    --raised-face:             var(--bg);
+    --raised-hover-face:       var(--bg);
+    --raised-hover-edge:       var(--ink);
+    --field-hover-edge:        var(--ink);
+    --card-face:               var(--bg);
+    --card-edge:               var(--line-strong);
+    --overlay-face:            var(--bg);
+    --overlay-edge:            var(--line-strong);
+    --overlay-shadow-popup:    none;
+    --overlay-shadow-floating: none;
+    --overlay-shadow-modal:    none;
+    --toast-face:              var(--bg);
+    --toast-ink:               var(--ink);
+    --toast-edge:              var(--line-strong);
+    --row-hover-face:          var(--bg);
+    --row-hover-edge:          var(--line);
+  }
+}

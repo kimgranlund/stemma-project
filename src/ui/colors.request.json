@@ -1,0 +1,75 @@
+{
+  "neutrals": {},
+  "anchors": [
+    {
+      "role": "ground",
+      "value": "#f6f5f2",
+      "dark": "#ececef"
+    },
+    {
+      "role": "ink",
+      "value": "#1b1b1f",
+      "dark": "#17171a"
+    },
+    {
+      "role": "surface",
+      "value": "#ffffff",
+      "dark": "#212126"
+    },
+    {
+      "role": "primary",
+      "value": "#2f5bd3",
+      "dark": "#3460d8"
+    },
+    {
+      "role": "secondary",
+      "value": "#b04ad8"
+    }
+  ],
+  "roles": {
+    "secondary": "purple",
+    "critical": "red",
+    "warning": "orange",
+    "success": "green",
+    "info": "cyan"
+  },
+  "extraModes": [
+    {
+      "id": "light-contrast",
+      "scheme": "light",
+      "contrast": true
+    },
+    {
+      "id": "dark-contrast",
+      "scheme": "dark",
+      "contrast": true
+    }
+  ],
+  "apca": {
+    "text": 60,
+    "contrast": {
+      "solid": 78,
+      "text": 75
+    }
+  },
+  "alpha": false,
+  "tonal": false,
+  "dtcg": false,
+  "series": false,
+  "translucent": {
+    "outline-fill": {
+      "of": "fg",
+      "alpha": 0.08
+    },
+    "selection-fill": {
+      "of": "primary-9",
+      "alpha": 0.1,
+      "darkAlpha": 0.16
+    },
+    "scrim": {
+      "of": "#000000",
+      "alpha": 0.32,
+      "darkAlpha": 0.56
+    }
+  }
+}
