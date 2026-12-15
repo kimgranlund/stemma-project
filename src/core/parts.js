@@ -22,6 +22,9 @@ export const SKELETON_NAMES = ['W', 'H', 'stem', 'roundStem', 'thin', 'diag', 'o
 
 /** The stroke keys a part's stroke may have: a skeleton stroke's, never another part. */
 const STROKE_KEYS = ['points', 'width', 'widths', 'cap', 'join', 'closed', 'ellipse'];
+// The caps addStroke takes (src/ops/shape.js) and the kinds of skeleton point (src/core/stroke.js).
+const CAPS = ['butt', 'square', 'round', 'horizontal', 'vertical'];
+const POINT_TYPES = ['corner', 'smooth', 'o'];
 
 // The half of a span and the middle of two heights, written out: a part's expressions have no local names.
 const half = (/** @type {string} */ a, /** @type {string} */ b) => `((${b}) - (${a}))/2`;
@@ -56,12 +59,14 @@ export const BUILTIN_PARTS = {
     };
   })(),
   // A bowl from a stem at x out to a round whose centre line reaches right, between the centre lines
-  // top and bottom: D's bowl with bottom thin/2, R's and P's above a bar. right sets the width; the
-  // round is a half circle of half the bowl's height, joined to the stem by straight runs.
+  // top and bottom: D's bowl by default, R's and P's above a bar. The stroke is roundStem wide, so the
+  // defaults put its outer edges on the baseline and the cap height. right sets the width; the round
+  // is a half circle of half the bowl's height, joined to the stem by straight runs, so right - x is
+  // at least half of top - bottom (a narrower bowl folds back on itself).
   bowl: (() => {
     const rr = half('bottom', 'top'), mid = `((bottom) + ${rr})`, turn = `(right - ${rr})`;
     return {
-      concept: 'anatomy:bowl', params: { top: 'H - thin/2', bottom: 'thin/2' }, required: ['x', 'right'],
+      concept: 'anatomy:bowl', params: { top: 'H - roundStem/2', bottom: 'roundStem/2' }, required: ['x', 'right'],
       strokes: [{
         points: [
           ['x', 'top'], [turn, 'top', 'smooth'], [`${turn} + k*${rr}`, 'top', 'o'], ['right', `${mid} + k*${rr}`, 'o'],
@@ -134,6 +139,12 @@ export function partProblem(name, def) {
     if (extra.length) return `part ${name}: strokes[${i}] has no field ${extra.join(', ')}`;
     if (!st.ellipse && (!Array.isArray(st.points) || st.points.length < 2)) return `part ${name}: strokes[${i}].points needs at least two [x, y] points`;
     if (!st.ellipse && st.width === undefined && st.widths === undefined) return `part ${name}: strokes[${i}] needs width or widths`;
+    const caps = Array.isArray(st.cap) ? st.cap : st.cap === undefined ? [] : [st.cap];
+    if ((Array.isArray(st.cap) && st.cap.length !== 2) || caps.some((/** @type {unknown} */ c) => !CAPS.includes(/** @type {string} */ (c)))) return `part ${name}: strokes[${i}].cap is one of ${CAPS.join(', ')}, or [start, end]`;
+    for (const [j, pt] of (st.points ?? []).entries()) {
+      if (!Array.isArray(pt) || pt.length < 2 || pt.length > 3) return `part ${name}: strokes[${i}].points[${j}] is [x, y] or [x, y, type]`;
+      if (pt[2] !== undefined && !POINT_TYPES.includes(pt[2])) return `part ${name}: strokes[${i}].points[${j}] has type ${JSON.stringify(pt[2])}; a point is ${POINT_TYPES.join(', ')} or has no type (a corner)`;
+    }
     for (const [expr, where] of expressionsOf(st)) {
       if (typeof expr !== 'number' && typeof expr !== 'string') return `part ${name}: strokes[${i}].${where} is a number or an expression`;
       const bad = namesIn(expr).filter((n) => !SKELETON_NAMES.includes(n) && !args.includes(n));
@@ -166,7 +177,7 @@ export function expandParts(strokes, parts) {
   for (const [i, st] of strokes.entries()) {
     if (!st || typeof st !== 'object' || st.part === undefined) { out.push(st); continue; }
     if (st.flip !== undefined && !FLIPS.includes(st.flip)) throw new Error(`strokes[${i}] (part ${st.part}): flip is ${FLIPS.join(', ')}; got ${JSON.stringify(st.flip)}`);
-    const def = parts[st.part];
+    const def = typeof st.part === 'string' && Object.hasOwn(parts, st.part) ? parts[st.part] : undefined;
     if (!def) throw new Error(`strokes[${i}] refers to part ${st.part}, which this font does not have. Parts: ${Object.keys(parts).join(', ')}. A skeleton saved in another project needs that project's parts (setSystem parts).`);
     const { part, flip, box, ...args } = st;
     const known = [...Object.keys(def.params ?? {}), ...(def.required ?? [])];
