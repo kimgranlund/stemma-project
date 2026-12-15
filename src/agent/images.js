@@ -17,6 +17,10 @@
 // visual tokens, and an image costs ⌈width / 28⌉ × ⌈height / 28⌉ visual tokens.
 
 import { stripThinkingFrom } from './history.js';
+import { toBase64, fromBase64 } from '../reference/index.js';
+
+// Bytes as base64 and back: one copy, in src/reference/base64.js, where the folders below this one reach it.
+export { toBase64, fromBase64 };
 
 /**
  * An image ready to send: the bytes the page sends, named by their SHA-256.
@@ -64,21 +68,6 @@ export function fitSize(width, height, longEdge = IMAGE_LIMITS.longEdge) {
 
 /** What one image costs the model, in visual tokens (28 × 28 px patches). */
 export const visualTokens = (width, height) => Math.ceil(width / 28) * Math.ceil(height / 28);
-
-/** Bytes as base64, with no line breaks (the API refuses them). btoa and atob are in browsers and Node 22. */
-export function toBase64(bytes) {
-  let s = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(s);
-}
-
-/** base64 text back to bytes. */
-export function fromBase64(text) {
-  const s = atob(text);
-  const out = new Uint8Array(s.length);
-  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
-  return out;
-}
 
 /** SHA-256 of the bytes, as 64 hex digits (Web Crypto: in browsers and in Node 22). src/formats/filePaths.js has the same, out of this folder's reach. */
 async function digestHex(bytes) {

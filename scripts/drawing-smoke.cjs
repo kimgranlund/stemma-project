@@ -95,7 +95,7 @@ const check = (cond, msg) => (cond ? ok(msg) : fail(msg));
   // ---- Space-drag pans with the Pen in hand and places no node
   const panPaths = await counts('n');
   const tx0 = await page.evaluate(() => window.stemma.view.tx);
-  const a = await screen(700, 300);
+  const a = await screen(600, 300); // clear of the right pane's resizer at 1280 px wide
   await page.keyboard.down(' ');
   await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move(a.x + 40, a.y + 10); await page.mouse.up();
   await page.keyboard.up(' ');

@@ -25,6 +25,7 @@ Page chrome outside the canvas: layout, the File menu, decision cards, problems,
 | `redraw.js` | Listeners on markup that is thrown away and drawn again (P7; recipe in src/ui/INSTRUCTIONS.md). |
 | `sceneViews.js` | The scene buttons in the header and the three scenes that are views of the font rather than the editing stage: Proof, Grid and Table (docs/design/screen-layout.md). |
 | `skillProposal.js` | The body of a skill proposal, shared by the chat's decision card and the Decisions tab: what the person approves, shown before they click. |
+| `uiGeometry.js` | The lengths of Stemma's chrome (docs/design/ui-geometry.md): every padding, height, radius, gap, icon and type size outside the glyph canvas, as a line a·n + b in the root font … |
 | `uiManifest.js` | The UI manifest: every part of the screen the designer can point at (scenes, left-rail panes, right-pane tabs, canvas tools and view modes), as plain data the chat agent reads … |
 | `viewState.js` | The view state as Solid signals, set from the session one way. |
 

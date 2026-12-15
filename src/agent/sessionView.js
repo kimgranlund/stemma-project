@@ -173,19 +173,21 @@ export function viewHelpers(s, { masterName }) {
   }
 
   /** The live outline of a layer: its treatments applied. Cached per layer. */
-  function liveOf(layer, masterId = s.master) {
+  function liveOf(layer, masterId = s.master, font = s.font) {
     // An intermediate layer is drawn with its master's treatment defaults.
-    return liveLayer(layer, treatmentEnv(s.font, masterOfTarget(masterId)));
+    return liveLayer(layer, treatmentEnv(font, masterOfTarget(masterId)));
   }
 
   /**
    * What a layer draws: its live outline plus its components, flattened (ids prefixed c3:...). On an
    * intermediate layer the components draw their bases as the font draws them there (componentsAt).
+   * font: the font whose glyphs the components and the treatments read, the session's by default; a
+   * proposal's before or after state is the session's font with the proposal's glyphs in place.
    */
-  function inkOf(layer, masterId = s.master) {
-    const live = liveOf(layer, masterId);
+  function inkOf(layer, masterId = s.master, font = s.font) {
+    const live = liveOf(layer, masterId, font);
     if (!layer.components?.length) return live;
-    return { ...live, layer: { ...live.layer, paths: [...live.layer.paths, ...componentPaths(layer, componentsAt(s.font, masterId, layer).font)] } };
+    return { ...live, layer: { ...live.layer, paths: [...live.layer.paths, ...componentPaths(layer, componentsAt(font, masterId, layer).font)] } };
   }
 
   /**

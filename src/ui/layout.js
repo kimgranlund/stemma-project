@@ -72,7 +72,7 @@ function addPanels(root, panels) {
     b.setAttribute('aria-controls', 'left-pane');
     b.setAttribute('aria-expanded', 'false');
     b.title = p.title;
-    const icon = doc.createElement('span'); icon.setAttribute('aria-hidden', 'true'); icon.textContent = p.icon;
+    const icon = doc.createElement('span'); icon.setAttribute('aria-hidden', 'true'); icon.className = `icon icon-${p.icon}`;
     const label = doc.createElement('span'); label.className = 'rail-label'; label.textContent = p.railLabel ?? p.label;
     b.append(icon, label);
     afterButton.after(b); afterButton = b;

@@ -848,6 +848,54 @@ const decisions = {
   expect: ['docs/design/a.md undated decision', 'docs/design/b.md no decisions'],
 };
 
+// U1: every length of the chrome is a token from src/tokens.css (docs/design/ui-geometry.md), so a stray px can't
+// drift from the system again. Scanned: every .css file under src/ but the generated tokens.css and vendor/, and the
+// inline styles (a line with style and a px value) in index.html and src/. Negative lengths count. Not flagged:
+// comments, the condition of an @media rule (var() is valid only in a property value: CSS Custom Properties Level 1,
+// https://www.w3.org/TR/css-variables-1/#using-variables, checked 2026-12-15), though a one-line rule's body is, and a line whose own comment starts "raw px:" and says why. The canvas
+// draws its marks in unitless SVG stroke widths, so font space never trips it.
+const PX = /(?<![\w-])-?\d*\.?\d+px\b/;
+/** Lines of CSS outside comments, each with its line text for the "raw px:" escape. @param {string} text */
+function cssLines(text) {
+  const out = [];
+  let inComment = false;
+  for (const line of text.split('\n')) {
+    let code = '';
+    for (let i = 0; i < line.length; i++) {
+      if (inComment) { if (line.startsWith('*/', i)) { inComment = false; i++; } continue; }
+      if (line.startsWith('/*', i)) { inComment = true; i++; continue; }
+      code += line[i];
+    }
+    out.push({ code, line });
+  }
+  return out;
+}
+const rawPx = {
+  name: 'raw-px',
+  criteria: 'U1',
+  input: (root) => [
+    ...walk(join(root, 'src'), { ext: /\.(css|js|mjs)$/ }).filter((f) => !/\/(vendor)\/|\/src\/tokens\.css$/.test(f))
+      .map((f) => ({ file: relative(root, f).split('\\').join('/'), text: readFileSync(f, 'utf8') })),
+    { file: 'index.html', text: readFileSync(join(root, 'index.html'), 'utf8') },
+  ],
+  scan: (files) => files.flatMap(({ file, text }) => {
+    const css = file.endsWith('.css');
+    const lines = css ? cssLines(text) : text.split('\n').map((line) => ({ code: /\bstyle\b/.test(line) ? line : '', line }));
+    return lines.map(({ code, line }) => ({ code: code.replace(/@media[^{]*/, ''), line }))
+      .filter(({ code, line }) => PX.test(code) && !/raw px:/.test(line))
+      .map(({ code }) => ({ key: file, message: `${file}: a raw px length (${code.match(PX)?.[0]}); use a token from src/tokens.css, or add a "raw px:" comment saying why (rule U1)` }));
+  }),
+  bad: [
+    { file: 'src/a.css', text: '/* 4px in a comment */\n.a { padding: 4px; }\n@media (max-width: 720px) { .b { gap: var(--inset); } }\n.c { width: 1px; /* raw px: why */ }\n.d { gap: var(--inset); }\n' },
+    { file: 'src/b.js', text: "const t = `<div style=\"gap: 8px\">`;\nconst s = '12px is not a style';\n" },
+    { file: 'src/c.css', text: '.e { margin-top: -2px; }\n.f { --gap-2px: var(--inset); }\n' },
+    { file: 'src/d.css', text: '@media (max-width: 860px) { .g { padding: 3px 6px; } }\n' },
+    { file: 'index.html', text: '<div style="height: var(--control-h)"></div>\n' },
+  ],
+  exact: true,
+  expect: ['src/a.css', 'src/b.js', 'src/c.css', 'src/d.css'],
+};
+
 // X10: every op is exercised by at least one geometric eval case. The cases run with each op's
 // function wrapped, so an op counts however a case reaches it (edit, propose then commit, tune,
 // derive, anatomy --tag, a restore). An op counts only if a call that ran it, or the commit that
@@ -935,4 +983,4 @@ const opEvals = {
 
 export const CHECKS = [layers, modules, opNames, argNames, opEffects, opPairs, cliParity, uniqueExports, duplicates,
   unusedExports, deps, silentCatch, noIndexAddress, noDirectGeometry, signalWrites, listenerSignal, glossary,
-  fontWriters, policyReaders, surfaceNeeds, eventSwitch, modelTypedefs, promptBudget, citations, decisions, opEvals];
+  fontWriters, policyReaders, surfaceNeeds, eventSwitch, modelTypedefs, promptBudget, citations, decisions, rawPx, opEvals];

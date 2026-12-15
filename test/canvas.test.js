@@ -15,6 +15,23 @@ test('hit priority: node before handle before segment', () => {
   assert.equal(hitTest(L, { x: 300, y: 250 }, { r: 6, rs: 4 }), null);
 });
 
+test('a node is a 24 px pointer target in open space, never over a nearer curve', () => {
+  const L = ovalLayer();
+  // 10 units right of n5, off the curve: out of the drawn radius, inside the 12 unit reach (half of --target).
+  assert.equal(hitTest(L, { x: 511, y: 251 }, { r: 6, rs: 4 }), null);
+  assert.equal(hitTest(L, { x: 511, y: 251 }, { r: 6, rs: 4, reach: 12 })?.id, 'n5');
+  // On the curve near a node the segment still wins, so Option-drag on a curve keeps working.
+  assert.equal(hitTest(L, { x: 163, y: 432 }, { r: 6, rs: 4, reach: 12 })?.kind, 'segment');
+});
+
+test('inside the pointer reach the nearest point wins, whatever its kind', () => {
+  const L = { paths: [{ id: 'p1', closed: false, points: [
+    { id: 'n1', x: 0, y: 0, kind: 'node', nodeType: 'corner' }, { id: 'h1', x: 16, y: 0, kind: 'handle' },
+    { id: 'h2', x: 100, y: 84, kind: 'handle' }, { id: 'n2', x: 100, y: 100, kind: 'node', nodeType: 'corner' }] }] };
+  // 8.5 units from h1 and 11.7 from n1: both outside r, both inside the reach; the nearer handle is the target.
+  assert.equal(hitTest(L, { x: 10, y: -6 }, { r: 6, rs: 4, reach: 12 })?.id, 'h1');
+});
+
 test('handles of unselected nodes outside the focused path cannot be hit', () => {
   const L = ovalLayer();
   L.paths.push({ id: 'p99', closed: true, points: [{ id: 'n90', x: 1000, y: 0, kind: 'node', nodeType: 'corner' }, { id: 'n91', x: 1100, y: 0, kind: 'node', nodeType: 'corner' }, { id: 'n92', x: 1100, y: 100, kind: 'node', nodeType: 'corner' }] });

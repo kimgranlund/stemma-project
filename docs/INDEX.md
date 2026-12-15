@@ -38,5 +38,6 @@ Design docs. Each covers one area, says why, cites its sources with dates, and e
 | `smart-components.md` | 11 December 2026 · Kim Granlund. |
 | `specimen-ingestion.md` | Ingesting a type specimen page: panels, isolated glyphs, distinctive traits and rubric scores with provenance. |
 | `stemma-project-folder.md` | > Exported from the live design doc: https://claude.ai/artifact/Bm7v8ruX6dDvjnJbAg417f |
+| `ui-geometry.md` | Every padding, height, radius, gap, icon and type size outside the glyph canvas is a line a·n + b in one root font size, n = 13 px. |
 
 <!-- end of generated part -->

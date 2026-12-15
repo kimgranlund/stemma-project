@@ -63,7 +63,7 @@ test('a wider counter widens each letter by its count of counters, capitals and 
   await run('system set counter=191 --case upper -- wider capitals');
   await run('system set counter=191 --case lower -- wider lowercase');
   await run('system redraw');
-  // counters in each recipe, after like: H A F E L 1, T D R O 2, I 0; n h u 1, m 2, p a 1.5, o 2.
+  // counters in each recipe, after like: H A F E L 1, T D R O 2, I 0; n h u 1, m 2, p a 1.5, o 1.
   const counts = { I: 0, H: 1, F: 1, E: 1, L: 1, T: 2, A: 1, D: 2, R: 2, O: 2, n: 1, m: 2, h: 1, u: 1, o: 1, p: 1.5, a: 1.5 };
   // R's leg ends on a horizontal cut, which is wider the flatter the leg runs, so a wider R gains a unit more.
   for (const g of LETTERS) {

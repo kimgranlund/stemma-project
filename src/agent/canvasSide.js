@@ -9,6 +9,7 @@ import { SCENES, sceneById } from '../core/scenes.js';
 import { glyphIdOf } from '../core/ids.js';
 import { kerningGaps } from '../core/kerning.js';
 import { PAGE_ACTIONS } from '../tools/modelTools.js';
+import { changesNothing, readOnlyRefusal } from './commitTools.js';
 /** @import { TicketCard } from '../diag/tickets.js' */
 
 /** shared: the session's state and helpers, built by createSession in session.js. */
@@ -31,6 +32,8 @@ export function canvasSide(shared) {
      * @param {any[]} steps @param {string} label @param {{ allMasters?: boolean, record?: boolean }} [opts]
      */
     commitSteps(steps, label, { allMasters = s.allMasters || undefined, record = true } = {}) {
+      // A gesture writes the glyph directly, so a caller that changes nothing (a CI run replaying one) is refused here.
+      if (changesNothing(shared.callerNow())) throw readOnlyRefusal('gesture', shared.callerNow(), 'run a canvas gesture');
       const before = shared.script.begin();
       const given = label;
       const g = currentGlyph();

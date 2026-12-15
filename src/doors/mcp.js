@@ -8,6 +8,9 @@
 //
 // Every call runs through tools.dispatch as the mcp caller, so the caller policy (src/core/policy.js)
 // holds an MCP client's edits and exports as proposals the designer accepts; this file decides nothing.
+// extraTools are tools only an MCP host gets, beside the model tools and never in the chat's list (picture,
+// src/doors/pictureTool.js: a PNG of a glyph). They do not go through dispatch, so each must be
+// read-only: one with any other effect is refused when the server is made.
 // Calls run one at a time, in the order they arrive: the held mark compares the open proposals before and
 // after a call, and the session is one font.
 //
@@ -16,8 +19,9 @@
 // the server is. Legacy (2025-11-25 and earlier): initialize, then notifications/initialized. Sources,
 // checked 15 December 2026: https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning,
 // …/server/discover, …/server/tools, …/server/utilities/caching (a complete server/discover and tools/list
-// result MUST carry ttlMs, >= 0, and cacheScope, "public" or "private"; SEP-2549), and …/basic (a request
-// id is a string or an integer and MUST NOT be null).
+// result MUST carry ttlMs, >= 0, and cacheScope, "public" or "private"; SEP-2549), …/basic (a request
+// id is a string or an integer and MUST NOT be null; servers SHOULD put io.modelcontextprotocol/serverInfo
+// in every result's _meta), and …/changelog (major change 5: ping is removed; SEP-2575).
 
 /** The modern revisions served, newest first. */
 export const MODERN_VERSIONS = Object.freeze(['2026-07-28']);
@@ -43,7 +47,8 @@ const INSTRUCTIONS = [
   'Stemma is a type design editor. These tools work on one font project, the folder this server opened.',
   'Things are addressed by stable id (n/Light/p1/n4) or by selector (find), never by point index; describe explains any op, tool or word.',
   'Every edit you make comes back as a proposal ($p1, $p2…) that the designer accepts in Stemma; you may reject your own. Exports are proposals too.',
-  'project with action save writes the folder, open proposals included, so the designer can review them.',
+  'project with action save writes the folder, open proposals and exports included, so the designer can review and accept them.',
+  'If the folder changed on disk meanwhile (the designer accepted and saved), save reads it again: the answer says what changed and gives your open proposals their new handles.',
 ].join(' ');
 
 /**
@@ -68,11 +73,20 @@ export function mcpContent(content) {
 }
 
 /**
+ * A tool offered to MCP hosts only. run answers with Messages API content (a string, or text and image
+ * blocks), which mcpContent maps; a throw is a tool execution error.
+ * needs: the surface capabilities it cannot run without (src/surfaces/); the tool itself refuses a call
+ * on a surface that lacks one, so the refusal holds whoever calls it.
+ * @typedef {{ name: string, description: string, inputSchema: object, effect: 'read-only', needs?: readonly string[], run: (session: any, input: any) => Promise<unknown> }} ExtraTool
+ */
+
+/**
  * The handler. session: a Stemma session (src/agent/session.js) with a project attached; tools: the
  * model tool table (createModelTools). name and version name the server in discover and initialize.
- * @param {{ session: any, tools: { names: () => string[], definitions: (o?: { eagerInputStreaming?: boolean }) => { name: string, description: string, input_schema: object }[], effect: (n: string) => string | undefined, dispatch: (session: any, name: string, input: any, o?: { by?: string }) => Promise<{ isError: boolean, content: unknown, cli: string | null }> }, name?: string, version?: string, log?: (line: string) => void }} options
+ * extraTools: read-only tools for MCP hosts only (ExtraTool), listed after the model tools.
+ * @param {{ session: any, tools: { names: () => string[], definitions: (o?: { eagerInputStreaming?: boolean }) => { name: string, description: string, input_schema: object }[], effect: (n: string) => string | undefined, dispatch: (session: any, name: string, input: any, o?: { by?: string }) => Promise<{ isError: boolean, content: unknown, cli: string | null }> }, name?: string, version?: string, log?: (line: string) => void, extraTools?: ExtraTool[] }} options
  */
-export function createMcpServer({ session, tools, name = 'stemma', version = '0.1.0', log = () => {} }) {
+export function createMcpServer({ session, tools, name = 'stemma', version = '0.1.0', log = () => {}, extraTools = [] }) {
   /** The legacy revision an initialize agreed, for this process; null until one does. */
   let legacy = null;
   let queue = Promise.resolve();
@@ -84,15 +98,41 @@ export function createMcpServer({ session, tools, name = 'stemma', version = '0.
     annotations: annotationsOf(tools.effect(d.name)),
   }));
   const known = new Set(toolList.map((t) => t.name));
+  /** @type {Map<string, ExtraTool>} */
+  const extras = new Map();
+  for (const t of extraTools) {
+    if (known.has(t.name)) throw new Error(`createMcpServer: an extra tool named ${t.name} would hide a tool of that name`);
+    if (t.effect !== 'read-only') throw new Error(`createMcpServer: the extra tool ${t.name} must be read-only; a tool that changes anything is a model tool, so the caller policy judges it`);
+    known.add(t.name);
+    extras.set(t.name, t);
+    toolList.push({ name: t.name, description: t.description, inputSchema: t.inputSchema, annotations: annotationsOf(t.effect) });
+  }
 
   const ok = (/** @type {any} */ id, /** @type {any} */ result) => ({ jsonrpc: '2.0', id, result });
   /** A JSON-RPC error. @param {any} id @param {number} code @param {string} message @param {any} [data] */
   const fail = (id, code, message, data) => ({ jsonrpc: '2.0', id, error: { code, message, ...(data === undefined ? {} : { data }) } });
-  /** A modern result says it is complete; a legacy one has no resultType. */
-  const done = (/** @type {any} */ result, /** @type {boolean} */ modern) => (modern ? { resultType: 'complete', ...result } : result);
+  /**
+   * A modern result says it is complete and names the server in its _meta (a client cannot learn it from a
+   * handshake); a legacy one has neither, since initialize named the server.
+   */
+  const done = (/** @type {any} */ result, /** @type {boolean} */ modern) => (modern
+    ? { resultType: 'complete', ...result, _meta: { ...result._meta, [SERVER_INFO_KEY]: serverInfo } }
+    : result);
 
   /** One tool call, as the mcp caller. */
   async function call(/** @type {any} */ params, /** @type {boolean} */ modern) {
+    const extra = extras.get(params.name);
+    if (extra) {
+      try {
+        const content = await extra.run(session, params.arguments ?? {});
+        log(`→ ${extra.name} ${JSON.stringify(params.arguments ?? {})}`);
+        return done({ content: mcpContent(content), isError: false }, modern);
+      } catch (err) {
+        const message = String(/** @type {any} */ (err)?.message ?? err);
+        log(`✗ ${extra.name}: ${message}`);
+        return done({ content: mcpContent(message), isError: true }, modern);
+      }
+    }
     const r = await tools.dispatch(session, params.name, params.arguments ?? {}, { by: 'mcp' });
     if (r.cli) log(`${r.isError ? '✗' : '→'} ${r.cli}`);
     return done({ content: mcpContent(r.content), isError: !!r.isError }, modern);
@@ -131,17 +171,19 @@ export function createMcpServer({ session, tools, name = 'stemma', version = '0.
       return fail(id, ERR.request, `Send initialize first, or name the protocol version in _meta["${VERSION_KEY}"]; supported: ${[...MODERN_VERSIONS, ...LEGACY_VERSIONS].join(', ')}`);
     }
     switch (method) {
-      case 'ping': return ok(id, modern ? done({}, true) : {});
+      // ping is a legacy method: the 2026-07-28 revision removed it, so a modern ping is an unknown method.
+      case 'ping': if (!modern) return ok(id, {}); break;
       case 'server/discover':
-        return ok(id, done({ supportedVersions: [...MODERN_VERSIONS], capabilities: { tools: { listChanged: false } }, _meta: { [SERVER_INFO_KEY]: serverInfo }, instructions: INSTRUCTIONS, ...CACHE_HINTS }, true));
+        return ok(id, done({ supportedVersions: [...MODERN_VERSIONS], capabilities: { tools: { listChanged: false } }, instructions: INSTRUCTIONS, ...CACHE_HINTS }, true));
       case 'tools/list': return ok(id, done(modern ? { tools: toolList, ...CACHE_HINTS } : { tools: toolList }, modern));
       case 'tools/call': {
         if (typeof params.name !== 'string' || !known.has(params.name)) return fail(id, ERR.params, `Unknown tool: ${params.name}. Tools: ${[...known].join(', ')}`);
         if (params.arguments !== undefined && (params.arguments === null || typeof params.arguments !== 'object' || Array.isArray(params.arguments))) return fail(id, ERR.params, `${params.name}: arguments must be a JSON object`);
         return ok(id, await call(params, modern));
       }
-      default: return fail(id, ERR.method, `Method not found: ${method}. This server offers tools only: server/discover, tools/list, tools/call, ping`);
+      default: break;
     }
+    return fail(id, ERR.method, `Method not found: ${method}. This server offers tools only: ${modern ? 'server/discover, tools/list, tools/call' : 'server/discover, tools/list, tools/call, ping'}`);
   }
 
   return {

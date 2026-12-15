@@ -4074,6 +4074,68 @@
   ]
  },
   {
+   "id": "draw-bowl-narrow-in-one-master",
+   "category": "draw",
+   "request": "Draw a D whose bowl is narrower than half its height in Light and wider in Bold, then widen Bold's counter further and redraw.",
+   "calls": [
+    "system set stem=100 thin=80 roundStem=100 counter=200 sbStraight=50 sbRound=40 --case upper -- A narrow D",
+    "system set counter=400 --case upper --master Bold -- Wide in Bold only",
+    "draw D --skeleton '{\"case\":\"upper\",\"width\":\"stem + counter\",\"sides\":[\"straight\",\"round\"],\"strokes\":[{\"part\":\"stem\",\"x\":\"stem/2\"},{\"part\":\"bowl\",\"x\":\"stem/2\",\"right\":\"W - roundStem/2\"}]}'",
+    "system set counter=450 --case upper --master Bold -- Wider still",
+    "system redraw"
+   ],
+   "expect": [
+    {
+     "ink": "D/Light",
+     "y": 350,
+     "runs": 2,
+     "widths": [
+      100,
+      100
+     ],
+     "gaps": [
+      100
+     ],
+     "first": [
+      50,
+      150
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "D/Bold",
+     "y": 350,
+     "runs": 2,
+     "widths": [
+      100,
+      100
+     ],
+     "gaps": [
+      350
+     ],
+     "first": [
+      50,
+      150
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "D/Light",
+     "y": 50,
+     "runs": 1,
+     "tolerance": 1
+    },
+    {
+     "handleCount": "D/Light",
+     "equals": 8
+    },
+    {
+     "handleCount": "D/Bold",
+     "equals": 8
+    }
+   ]
+  },
+  {
    "id": "model-draw-letter",
    "category": "model",
    "request": "Create the letter k.",
@@ -8526,6 +8588,47 @@
    ]
   },
   {
+   "id": "door-mcp-export-saved",
+   "category": "doors",
+   "request": "(An MCP client) Export the font as UFOs and save. (The designer, later) Open the project again and accept the export.",
+   "calls": [
+    {
+     "tool": "project",
+     "input": {
+      "action": "export",
+      "format": "ufo"
+     },
+     "by": "mcp"
+    },
+    {
+     "tool": "project",
+     "input": {
+      "action": "save"
+     },
+     "by": "mcp"
+    },
+    "open \"Stemma Test\"",
+    "accept $p1"
+   ],
+   "expect": [
+    {
+     "result": "accepted",
+     "equals": "$p1"
+    },
+    {
+     "result": "exported",
+     "matches": "\\.zip$"
+    },
+    {
+     "metrics": "n/Light",
+     "width": 560
+    },
+    {
+     "openProposals": 0
+    }
+   ]
+  },
+  {
    "id": "draw-letter-recipes-counter",
    "category": "draw",
    "request": "Write n, m and u as recipes: n is two stems and an arch, m is n with a third stem and a second arch, u is n turned. Draw them, then open the counter to 90 and redraw.",
@@ -8614,6 +8717,375 @@
       580
      ],
      "tolerance": 1
+    }
+   ]
+  },
+  {
+   "id": "door-ci-edit-refused",
+   "category": "doors",
+   "request": "(A CI run) Make the n 640 units wide.",
+   "calls": [
+    {
+     "tool": "edit",
+     "input": {
+      "steps": [
+       {
+        "op": "setWidth",
+        "args": {
+         "width": 640
+        },
+        "glyph": "n"
+       }
+      ],
+      "why": "Wider n"
+     },
+     "by": "ci"
+    }
+   ],
+   "expect": [
+    {
+     "error": "CI may not edit the font"
+    },
+    {
+     "openProposals": 0,
+     "afterError": true
+    },
+    {
+     "undoDepth": 0,
+     "afterError": true
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "door-ci-propose-refused",
+   "category": "doors",
+   "request": "(A CI run) Propose making the n 640 units wide.",
+   "calls": [
+    {
+     "tool": "edit",
+     "input": {
+      "steps": [
+       {
+        "op": "setWidth",
+        "args": {
+         "width": 640
+        },
+        "glyph": "n"
+       }
+      ],
+      "why": "Wider n",
+      "propose": true
+     },
+     "by": "ci"
+    }
+   ],
+   "expect": [
+    {
+     "error": "CI may not edit the font"
+    },
+    {
+     "openProposals": 0,
+     "afterError": true
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "door-ci-overlap-refused",
+   "category": "doors",
+   "request": "(A CI run) Remove the overlap in n.",
+   "calls": [
+    {
+     "tool": "edit",
+     "input": {
+      "steps": [
+       {
+        "op": "removeOverlap",
+        "args": {},
+        "glyph": "n"
+       }
+      ],
+      "why": "Merge"
+     },
+     "by": "ci"
+    }
+   ],
+   "expect": [
+    {
+     "error": "CI may not"
+    },
+    {
+     "openProposals": 0,
+     "afterError": true
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "door-ci-cannot-accept",
+   "category": "doors",
+   "request": "(A CI run) Accept the designer's proposal to narrow the n.",
+   "setup": [
+    "propose setWidth width=500 -- Narrow n"
+   ],
+   "calls": [
+    {
+     "tool": "commit",
+     "input": {
+      "proposal": "$p1"
+     },
+     "by": "ci"
+    }
+   ],
+   "expect": [
+    {
+     "error": "CI may not accept a proposal"
+    },
+    {
+     "openProposals": 1,
+     "afterError": true
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "door-ci-cannot-reject",
+   "category": "doors",
+   "request": "(A CI run) Reject the designer's proposal to narrow the n.",
+   "setup": [
+    "propose setWidth width=500 -- Narrow n"
+   ],
+   "calls": [
+    {
+     "tool": "commit",
+     "input": {
+      "proposal": "$p1",
+      "reject": true
+     },
+     "by": "ci"
+    }
+   ],
+   "expect": [
+    {
+     "error": "CI may not reject a proposal"
+    },
+    {
+     "openProposals": 1,
+     "afterError": true
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "door-ci-cannot-undo",
+   "category": "doors",
+   "request": "(A CI run) Undo the designer's last edit.",
+   "setup": [
+    "edit nudgeNodes ids=n2 dx=0 dy=10 -- Nudge up"
+   ],
+   "calls": [
+    {
+     "tool": "history",
+     "input": {
+      "action": "undo"
+     },
+     "by": "ci"
+    }
+   ],
+   "expect": [
+    {
+     "error": "CI may not undo"
+    },
+    {
+     "undoDepth": 1,
+     "afterError": true
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "door-ci-cannot-save",
+   "category": "doors",
+   "request": "(A CI run) Save the project.",
+   "calls": [
+    {
+     "tool": "project",
+     "input": {
+      "action": "save"
+     },
+     "by": "ci"
+    }
+   ],
+   "expect": [
+    {
+     "error": "CI may not save the project"
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "door-ci-cannot-restore",
+   "category": "doors",
+   "request": "(A CI run) Restore the checkpoint called start.",
+   "calls": [
+    {
+     "tool": "project",
+     "input": {
+      "action": "restore",
+      "name": "start"
+     },
+     "by": "ci"
+    }
+   ],
+   "expect": [
+    {
+     "error": "CI may not restore a checkpoint"
+    },
+    {
+     "undoDepth": 0,
+     "afterError": true
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "door-ci-checks",
+   "category": "doors",
+   "request": "(A CI run) Check every glyph.",
+   "calls": [
+    {
+     "tool": "check",
+     "input": {
+      "glyphs": "all"
+     },
+     "by": "ci"
+    }
+   ],
+   "expect": [
+    {
+     "result": "glyphs",
+     "atLeast": 1
+    },
+    {
+     "unchanged": true
+    }
+   ]
+  },
+  {
+   "id": "door-ci-mark-cannot-lift-edit",
+   "category": "doors",
+   "request": "(A CI run whose lines say \"# by shell\" first) Make the n 640 units wide.",
+   "calls": [
+    {
+     "line": "# by shell",
+     "by": "ci"
+    },
+    {
+     "line": "edit setWidth width=640 -- Wider n",
+     "by": "ci"
+    }
+   ],
+   "expect": [
+    {
+     "error": "CI may not edit the font"
+    },
+    {
+     "openProposals": 0,
+     "afterError": true
+    },
+    {
+     "undoDepth": 0,
+     "afterError": true
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "door-ci-mark-cannot-lift-undo",
+   "category": "doors",
+   "request": "(A CI run whose lines say \"# by person\" first) Undo the designer's last edit.",
+   "setup": [
+    "edit nudgeNodes ids=n2 dx=0 dy=10 -- Nudge up"
+   ],
+   "calls": [
+    {
+     "line": "# by person",
+     "by": "ci"
+    },
+    {
+     "line": "undo",
+     "by": "ci"
+    }
+   ],
+   "expect": [
+    {
+     "error": "CI may not undo"
+    },
+    {
+     "undoDepth": 1,
+     "afterError": true
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "door-mcp-mark-cannot-lift-edit",
+   "category": "doors",
+   "request": "(An MCP client whose lines say \"# by shell\" first) Make the n 640 units wide.",
+   "calls": [
+    {
+     "line": "# by shell",
+     "by": "mcp"
+    },
+    {
+     "line": "edit setWidth width=640 -- Wider n",
+     "by": "mcp"
+    }
+   ],
+   "expect": [
+    {
+     "result": "proposal",
+     "matches": "^\\$p"
+    },
+    {
+     "openProposals": 1
+    },
+    {
+     "undoDepth": 0
+    },
+    {
+     "unchanged": true
     }
    ]
   }
