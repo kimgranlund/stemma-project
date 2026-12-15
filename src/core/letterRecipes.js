@@ -1,0 +1,197 @@
+// Letter recipes: a letter as parts at named positions, and as a relation to other letters, so a
+// lettering system is data a person and the agent can read and change (docs/design/lettering-seeds.md,
+// "Letters as a system: parts and recipes").
+//
+//   recipe = { case?, like?, use?, add?, with?, stems?, counters?, extra?, width?, sides?, top?, turn?, mirror?, strokes? }
+//     case      'upper' or 'lower' (from like when it has one)
+//     like      another letter's recipe to start from; the relation is kept, so a change to that
+//               letter reaches this one at the next draw or system redraw
+//     use       part references (src/core/parts.js), arguments as expressions in the skeleton's names
+//               and the positions below; replaces like's
+//     add       more part references, placed after like's (and after its turn or mirror)
+//     with      { "part.arg": expr } changes one argument of the first use of that part, or
+//               "part@2.arg" of its second
+//     stems, counters   how many stems and counters the letter is wide; width = stems*stem + counters*counter + extra
+//     extra     an expression added to the width, such as spur where a tail runs out
+//     width     the body width as draw takes it, in place of the count
+//     sides     [left, right] sidebearing kinds; [straight, straight] by default
+//     top       'asc' for letters that reach the ascender
+//     turn      true: like's parts turned half a turn in the box (n's arch becomes u's bowl)
+//     mirror    true: like's parts mirrored left to right in the box (b becomes d)
+//     strokes   plain skeleton strokes with coordinates: allowed, and counted as bespoke
+//
+// Positions, written in expressions and replaced when the recipe compiles:
+//   s1 s2 … s9   the centre line of the first, second, … stem: stem/2, then a stem and a counter on each time
+//   left right  the centre lines of the outer stems: stem/2 and W - stem/2
+//   base desc   the baseline (0) and the descender, as far below the baseline as the ascender is above H
+//
+// A recipe compiles to an ordinary skeleton (src/draw/skeletons.js) whose strokes are part references,
+// so draw, setSkeleton and system redraw work as they do. The skeleton keeps recipe: name, so system
+// redraw compiles the letter's current recipe again.
+
+import { SKELETON_NAMES } from './parts.js';
+
+const FIELDS = ['case', 'like', 'use', 'add', 'with', 'stems', 'counters', 'extra', 'width', 'sides', 'top', 'turn', 'mirror', 'strokes'];
+const SIDES = ['straight', 'round', 'diagonal'];
+const POSITIONS = ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8', 's9', 'left', 'right', 'base', 'desc'];
+
+/** A position as an expression in the skeleton's names. @param {string} p @returns {string} */
+function positionOf(p) {
+  const m = /^s([1-9])$/.exec(p);
+  if (m) return Number(m[1]) === 1 ? '(stem/2)' : `(stem/2 + ${Number(m[1]) - 1}*(stem + counter))`;
+  return { left: '(stem/2)', right: '(W - stem/2)', base: '0', desc: '(H - asc)' }[p] ?? p;
+}
+
+/** An expression with its positions written out. @param {unknown} e @returns {unknown} */
+function place(e) {
+  return typeof e === 'string' ? e.replace(/[A-Za-z_][A-Za-z0-9_]*/g, (w) => (POSITIONS.includes(w) ? positionOf(w) : w)) : e;
+}
+
+/**
+ * Why a value cannot be a recipe, or null. Checks the shape and the names its expressions use; the
+ * parts and their arguments are checked when it compiles.
+ * @param {string} name
+ * @param {unknown} def
+ * @returns {string | null}
+ */
+export function recipeProblem(name, def) {
+  if (typeof name !== 'string' || !name) return 'a recipe is named by its glyph, such as n or m.alt';
+  if (!def || typeof def !== 'object' || Array.isArray(def)) return `recipe ${name} is an object: { like?, use?, add?, with?, stems?, counters?, sides? }`;
+  const d = /** @type {any} */ (def);
+  const extra = Object.keys(d).filter((k) => !FIELDS.includes(k));
+  if (extra.length) return `recipe ${name} has no field ${extra.join(', ')}; it takes ${FIELDS.join(', ')}`;
+  if (d.like !== undefined && (typeof d.like !== 'string' || d.like === name)) return `recipe ${name}: like names another letter's recipe, such as "n"`;
+  if (d.case !== undefined && !['upper', 'lower'].includes(d.case)) return `recipe ${name}: case is upper or lower`;
+  if (d.like === undefined && d.case === undefined) return `recipe ${name}: give case (upper or lower), or like another letter`;
+  if (d.like === undefined && !(Array.isArray(d.use) && d.use.length) && !(Array.isArray(d.strokes) && d.strokes.length)) return `recipe ${name}: use lists the parts it is built from, such as [{ "part": "stem", "x": "s1" }]`;
+  for (const k of ['use', 'add', 'strokes']) {
+    if (d[k] === undefined) continue;
+    if (!Array.isArray(d[k])) return `recipe ${name}: ${k} is a list`;
+    for (const [i, r] of d[k].entries()) {
+      if (!r || typeof r !== 'object' || Array.isArray(r)) return `recipe ${name}: ${k}[${i}] is an object`;
+      if (k !== 'strokes' && typeof r.part !== 'string') return `recipe ${name}: ${k}[${i}] names a part, such as { "part": "arch", "left": "s1", "right": "s2" }; plain strokes go in strokes`;
+      if (k === 'strokes' && r.part !== undefined) return `recipe ${name}: strokes[${i}] is a plain stroke; part references go in use or add`;
+    }
+  }
+  if (d.with !== undefined) {
+    if (!d.with || typeof d.with !== 'object' || Array.isArray(d.with)) return `recipe ${name}: with is { "part.argument": expression }, such as { "stem.top": "asc" }`;
+    for (const k of Object.keys(d.with)) if (!/^[A-Za-z][A-Za-z0-9]*(@[1-9][0-9]*)?\.[A-Za-z_][A-Za-z0-9_]*$/.test(k)) return `recipe ${name}: with.${k} is part.argument or part@2.argument, such as stem.top`;
+  }
+  for (const k of ['stems', 'counters']) if (d[k] !== undefined && !(typeof d[k] === 'number' && d[k] >= 0)) return `recipe ${name}: ${k} is a count, 0 or more (2.1 counters is allowed)`;
+  if (d.width !== undefined && typeof d.width !== 'number' && typeof d.width !== 'string') return `recipe ${name}: width is a ratio of the height or an expression`;
+  if (d.extra !== undefined && typeof d.extra !== 'number' && typeof d.extra !== 'string') return `recipe ${name}: extra is an expression, such as "spur"`;
+  if (d.sides !== undefined && !(Array.isArray(d.sides) && d.sides.length === 2 && d.sides.every((/** @type {string} */ x) => SIDES.includes(x)))) return `recipe ${name}: sides is [left, right], each ${SIDES.join(', ')}`;
+  if (d.top !== undefined && d.top !== 'asc') return `recipe ${name}: top is "asc" or left out`;
+  for (const k of ['turn', 'mirror']) if (d[k] !== undefined && typeof d[k] !== 'boolean') return `recipe ${name}: ${k} is true or false`;
+  if (d.turn && d.mirror) return `recipe ${name}: turn and mirror together is a flip top to bottom; give one`;
+  const names = [...SKELETON_NAMES, ...POSITIONS];
+  /** @param {unknown} e @param {string} where */
+  const badNames = (e, where) => {
+    if (typeof e !== 'string') return null;
+    const bad = (e.match(/[A-Za-z_][A-Za-z0-9_]*/g) ?? []).filter((w) => !names.includes(w));
+    return bad.length ? `recipe ${name}: ${where} uses ${bad.join(', ')}; expressions use ${SKELETON_NAMES.join(', ')} and the positions ${POSITIONS.join(', ')}` : null;
+  };
+  for (const k of ['use', 'add']) for (const [i, r] of (d[k] ?? []).entries()) for (const [a, e] of Object.entries(r)) { if (a === 'part' || a === 'flip' || a === 'box') continue; const p = badNames(e, `${k}[${i}].${a}`); if (p) return p; }
+  for (const [a, e] of Object.entries(d.with ?? {})) { const p = badNames(e, `with.${a}`); if (p) return p; }
+  for (const k of ['width', 'extra']) { const p = badNames(d[k], k); if (p) return p; }
+  if (typeof d.width === 'string' && /\bW\b/.test(d.width)) return `recipe ${name}: width defines W, so it cannot use W`;
+  return null;
+}
+
+/**
+ * A recipe with its like chain followed: { case, uses, stems, counters, extra, width, sides, top, strokes, chain }.
+ * uses are part references with positions still named, each with flip when like's turn or mirror applies.
+ * @param {string} name
+ * @param {Record<string, any>} letters
+ * @param {string[]} [seen]
+ * @returns {any}
+ */
+export function resolveRecipe(name, letters, seen = []) {
+  const d = letters[name];
+  if (!d) throw new Error(`there is no recipe for ${name}${seen.length ? ` (${[...seen, name].join(' like ')})` : ''}. Recipes: ${Object.keys(letters).join(', ') || 'none'}`);
+  if (seen.includes(name)) throw new Error(`recipes go round in a circle: ${[...seen, name].join(' like ')}`);
+  const base = d.like ? resolveRecipe(d.like, letters, [...seen, name]) : { uses: [], stems: 2, counters: 1, sides: ['straight', 'straight'], strokes: [], chain: [] };
+  /** @type {any[]} */
+  let uses = d.use ? d.use.map((/** @type {any} */ r) => ({ ...r })) : base.uses.map((/** @type {any} */ r) => ({ ...r }));
+  const flip = d.turn ? 'turn' : d.mirror ? 'mirror' : null;
+  // Flipped in like's box, not this letter's: a part added after (u's tail) widens the letter without moving them.
+  if (flip) { const box = d.like ? countOf(base) : undefined; uses = uses.map((r) => { const f = flipThen(r.flip, flip); return { ...r, flip: f, box: f ? r.box ?? box : undefined }; }); }
+  for (const [key, e] of Object.entries(d.with ?? {})) {
+    const m = /^([A-Za-z][A-Za-z0-9]*)(?:@([0-9]+))?\.(.+)$/.exec(key);
+    const [, part, nth, arg] = /** @type {RegExpExecArray} */ (m);
+    const hits = uses.filter((r) => r.part === part);
+    const target = hits[(Number(nth) || 1) - 1];
+    if (!target) throw new Error(`recipe ${name}: with.${key}: ${name}${d.like ? ` (like ${d.like})` : ''} uses ${hits.length ? `only ${hits.length} ${part}` : `no ${part}`}; it uses ${[...new Set(uses.map((r) => r.part))].join(', ') || 'no parts'}`);
+    target[arg] = e;
+  }
+  uses.push(...(d.add ?? []).map((/** @type {any} */ r) => ({ ...r })));
+  return {
+    case: d.case ?? base.case,
+    uses,
+    stems: d.stems ?? base.stems,
+    counters: d.counters ?? base.counters,
+    extra: d.extra ?? (d.like && d.stems === undefined && d.counters === undefined ? base.extra : undefined),
+    width: d.width ?? (d.like && d.stems === undefined && d.counters === undefined && d.extra === undefined ? base.width : undefined),
+    sides: d.sides ?? base.sides,
+    top: d.top ?? base.top,
+    strokes: [...(d.strokes ?? (d.like ? base.strokes : []))],
+    chain: [...(d.like ? [d.like, ...base.chain] : [])],
+  };
+}
+
+/** A resolved recipe's body width as an expression: its own width, or its count of stems and counters and its extra. @param {any} r @returns {string} */
+function countOf(r) {
+  if (r.width !== undefined) return String(place(r.width));
+  return [r.stems ? `${r.stems}*stem` : '', r.counters ? `${r.counters}*counter` : '', r.extra !== undefined ? `(${r.extra})` : ''].filter(Boolean).join(' + ') || '0';
+}
+
+/** Two flips one after the other: turn then turn is none, mirror then turn is a flip top to bottom (kept as both). */
+function flipThen(/** @type {string | undefined} */ was, /** @type {string} */ now) {
+  if (!was) return now;
+  if (was === now) return undefined;
+  return 'both';
+}
+
+/**
+ * Compile a letter's recipe to a skeleton draw takes: part references with positions written out,
+ * width counted from stems and counters, and recipe: name kept so a redraw compiles it again.
+ * @param {string} name
+ * @param {Record<string, any>} letters
+ * @returns {any}
+ */
+export function compileRecipe(name, letters) {
+  const r = resolveRecipe(name, letters);
+  const width = countOf(r);
+  /** @type {any[]} */
+  const strokes = r.uses.map((/** @type {any} */ u) => Object.fromEntries(Object.entries(u).filter(([, v]) => v !== undefined).map(([k, v]) => [k, k === 'part' || k === 'flip' ? v : place(v)])));
+  strokes.push(...r.strokes.map((/** @type {any} */ s) => structuredClone(s)));
+  return { case: r.case, width, sides: r.sides, ...(r.top ? { top: r.top } : {}), strokes, recipe: name };
+}
+
+/**
+ * The font's recipes: font.settings.font.system.letters.
+ * @param {any} font
+ * @returns {Record<string, any>}
+ */
+export function recipesOf(font) {
+  return font?.settings?.font?.system?.letters ?? {};
+}
+
+/**
+ * The letter-by-part matrix of a font's recipes: for each letter, the parts it uses (with how many
+ * times), the letter it is like, and how many bespoke strokes it has.
+ * @param {Record<string, any>} letters
+ * @returns {Record<string, { like: string | null, chain: string[], parts: Record<string, number>, bespoke: number, flip: string | null } | { error: string }>}
+ */
+export function recipeMatrix(letters) {
+  return Object.fromEntries(Object.keys(letters).map((n) => {
+    try {
+      const r = resolveRecipe(n, letters);
+      /** @type {Record<string, number>} */
+      const parts = {};
+      for (const u of r.uses) parts[u.part] = (parts[u.part] ?? 0) + 1;
+      const d = letters[n];
+      return [n, { like: d.like ?? null, chain: r.chain, parts, bespoke: r.strokes.length, flip: d.turn ? 'turn' : d.mirror ? 'mirror' : null }];
+    } catch (err) { return [n, { error: /** @type {Error} */ (err).message }]; }
+  }));
+}

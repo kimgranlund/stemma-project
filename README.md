@@ -127,6 +127,8 @@ edit [{"op":"createGlyph","args":{"glyph":"nacute","unicodes":["U+0144"]}},{"op"
 2. **Skeleton.** A skeleton is data: the centre lines of the letter's strokes, with coordinates and widths written as expressions in `W`, `H`, `stem`, `roundStem`, `thin`, `diag`, `os`, `xh`, `cap`, `asc`, `k` (curve fullness), `spur` and `counter`. The expressions are parsed by hand and never run as code.
 3. **Compile.** The skeleton compiles to `createGlyph`, one `addStroke` per stroke with one value per master, and `setSidebearings` per master. These are the same L0 operations an edit uses.
 
+A font can also write its letters as recipes, parts at named positions and relations to other letters (`{"like":"n","stems":3,"counters":2,"add":[{"part":"arch","left":"s2","right":"s3"}]}` is an m), set with `setSystem { letters }`; `draw m` then draws from the recipe, `system redraw` follows a change to n into every letter like it, and `system show` lists which parts each letter uses (docs/design/glyph-creation.md, "Letter recipes").
+
 Skeletons are built in for H I L T E F K V A X Y Z N O and l i v x z k o n h m u r. `help skeleton` (or the model's `describe("skeleton")`) gives the format and an example, and `help draw` describes the tool. Any other letter needs a skeleton passed in. A glyph that already has an outline is redrawn only with `--replace`.
 
 ```sh

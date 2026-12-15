@@ -96,6 +96,24 @@ Both stay out of the model's view until a keyed run (X10).
 
 **After this,** in order: parts as data in skeletons (stem, bar, arch, bowl, the G's turn-in); `score` and `system fit` in the repo, judged on letters the fit did not tune; then a corner-radius term. Before more terms land, decide whether the spec stores ratios to the pen with a height per style, so that a taller line at the same pen, such as THING, is one number.
 
+## Letters as a system: parts and recipes
+
+Kim saw the stroke rebuild of "Such a great idea" on 14 December 2026 and said the letters were still not expressed as any kind of system. Four layers make one, each a level of data the next uses:
+
+1. **Values.** The spec: the pen (stem, thin, round stem), the counter, the spur, the heights (glyph-creation.md, "The system spec").
+2. **Parts.** Named strokes that take positions and use the values: stem, bar, arch, bowl, turn-in, and a font's own (glyph-creation.md, "Parts").
+3. **Letters.** Recipes: parts at named positions (`s1`, `s2`, `left`, `right`, `desc`), widths counted in stems and counters, and relations to other letters (`like`, `with`, `add`, `turn`, `mirror`). Strokes a letter needs and no part covers are allowed and counted as bespoke (glyph-creation.md, "Letter recipes").
+4. **Report.** `system show` lists, for each part, the letters that use it, and for each letter, the parts it is built from: a font whose letters are mostly bespoke is not yet a system.
+
+```json
+{ "n": { "case": "lower", "stems": 2, "counters": 1, "use": [{ "part": "arch", "left": "s1", "right": "s2" }] },
+  "m": { "like": "n", "stems": 3, "counters": 2, "add": [{ "part": "arch", "left": "s2", "right": "s3" }] },
+  "h": { "like": "n", "top": "asc", "add": [{ "part": "stem", "x": "s1", "top": "asc" }] },
+  "u": { "like": "n", "turn": true, "extra": "spur", "add": [{ "part": "tail", "x": "s2" }] } }
+```
+
+A change then moves many letters at once: a counter of 80 in place of 54 widens n, h and u by 26 units and m by 52; a taller arch in n reaches m, h and u. The next steps are to write the Create capitals (E F H I L T A D R O) and the Happy lowercase (m n h u o a p) as recipes, and to show the parts sheet and the letter-by-part matrix on the lettering page.
+
 ## Open questions
 
 Each has a recommendation, and work goes ahead on it until Kim decides otherwise.
@@ -114,3 +132,4 @@ Each has a recommendation, and work goes ahead on it until Kim decides otherwise
 - **2026-12-14. Score by facets, not pixel overlap.** At a 7 px pen one pixel moves overlap more than any design decision does. A fit changes only spec numbers; a letter's structure comes from reading the piece.
 - **2026-12-14. The live system comes before parts and fit.** Kim chose it on a decision card after a Fable review of next steps: without stored skeletons and a redraw, parts and fit would each be another script.
 - **2026-12-15. Parts first, as data in skeletons.** Kim asked to build the next steps together; parts land first as their own small PR because the skeleton format is a shared contract (rule X9). Score, fit and the diagonal facet build on it.
+- **2026-12-15. Letters are recipes over parts.** After Kim said the letters were still not a system, a letter is written as parts at named positions and as a relation to other letters, its width counted in stems and counters (glyph-creation.md has the format and the reasons).
