@@ -56,7 +56,7 @@ function bow(/** @type {[number, number][]} */ pts) {
  * right by their centre at mid-height. A letter with no diagonal gives diagonals: [], and its
  * stems are best read the usual way (letter.js); these stems are for letters that have diagonals.
  * @param {Uint8Array} mask @param {number} width @param {PixelBox} ink
- * @returns {{ stems: Span[], diagonals: DiagonalPx[] }}
+ * @returns {{ stems: Span[], diagonals: DiagonalPx[], slant: number | null }} slant: the lean, in degrees, when the strokes say the piece is slanted
  */
 export function strokesOf(mask, width, ink) {
   const H = ink.y1 - ink.y0, y0 = ink.y0 + Math.floor(H * 0.25), y1 = ink.y0 + Math.ceil(H * 0.75);
@@ -88,27 +88,46 @@ export function strokesOf(mask, width, ink) {
     const R = rights
       .filter((r) => Math.abs(leanOf(r) - leanOf(L)) <= 4 && xAt(r, ym) - xAt(L, ym) >= 2)
       .filter((r) => {
-        // Ink down the middle of the pair on most of the band's rows.
-        let on = 0;
-        for (let y = y0; y < y1; y++) on += at(Math.floor((xAt(L, y) + xAt(r, y)) / 2), y) ? 1 : 0;
-        return on >= 0.8 * band;
+        // Ink all the way across the pair on most of the band's rows: an O's outer left and right
+        // edges run parallel too, with its counter between them.
+        let full = 0;
+        for (let y = y0; y < y1; y++) {
+          const a = Math.ceil(xAt(L, y + 0.5) - 0.5), b = Math.floor(xAt(r, y + 0.5) - 0.5);
+          let on = 0;
+          for (let x = a; x <= b; x++) on += at(x, y) ? 1 : 0;
+          if (b < a || on >= 0.9 * (b - a + 1)) full++;
+        }
+        return full >= 0.8 * band;
       })
       .sort((p, q) => xAt(p, ym) - xAt(q, ym))[0];
     if (R && !strokes.some((s) => s.R === R)) strokes.push({ L, R });
   }
+  // A stroke is at least half as wide, across, as the letter's runs usually are: an S's spine, where
+  // its two rounds meet at a tangent, is a straight sliver a pen thin only at 6 or 7 px a pen.
+  const widths = rows.flatMap((r) => r.left.map((x, i) => (r.right[i] ?? x) - x)).filter((w) => w > 0).sort((p, q) => p - q);
+  const usual = widths.length ? widths[Math.floor(widths.length / 2)] : 0;
   /** @type {Span[]} */
   const stems = [];
   /** @type {DiagonalPx[]} */
   const diagonals = [];
+  /** Leans of strokes between upright and diagonal: a slanted piece's stems. @type {number[]} */
+  const between = [];
   for (const { L, R } of strokes) {
     const b = (L.b + R.b) / 2, lean = -Math.atan(b) * 180 / Math.PI;
     if (Math.abs(lean) < UPRIGHT) stems.push({ x0: xAt(L, ym), x1: xAt(R, ym) });
-    else if (Math.abs(lean) >= MIN_LEAN) {
+    else if (Math.abs(lean) < MIN_LEAN) between.push(Math.round(lean * 10) / 10);
+    // and no wider than a stroke can be: a filled dot or disc has parallel outer edges too.
+    else if (Math.abs(lean) >= MIN_LEAN && xAt(R, ym) - xAt(L, ym) >= 0.5 * usual && xAt(R, ym) - xAt(L, ym) <= 0.45 * H) {
       const horizontal = xAt(R, ym) - xAt(L, ym);
       diagonals.push({ lean: Math.round(lean * 10) / 10, width: horizontal * Math.cos(Math.atan(b)), travel: Math.abs(b) * H, x: (xAt(L, ym) + xAt(R, ym)) / 2, left: L, right: R });
     }
   }
-  return { stems: stems.sort((p, q) => p.x0 - q.x0), diagonals: diagonals.sort((p, q) => p.x - q.x) };
+  diagonals.sort((p, q) => p.x - q.x);
+  // A slanted piece: strokes that lean but too little for a diagonal, or no upright stem and every
+  // diagonal leaning the same way by about the same angle (an H sheared 12° reads as two diagonals).
+  const same = !stems.length && diagonals.length >= 2 && diagonals.every((d) => Math.sign(d.lean) === Math.sign(diagonals[0].lean) && Math.abs(d.lean - diagonals[0].lean) <= 3);
+  const slant = between.length ? between[0] : same ? diagonals[0].lean : null;
+  return { stems: stems.sort((p, q) => p.x0 - q.x0), diagonals, slant };
 }
 
 /**

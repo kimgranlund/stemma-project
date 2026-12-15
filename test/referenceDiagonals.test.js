@@ -131,3 +131,38 @@ test('a V whose diagonals travel further than the piece\'s is flagged on its tra
   assert.equal(travel.length, 2);
   for (const t of travel) assert.ok(!t.within && t.off > 0.5, JSON.stringify(t));
 });
+
+test('at 5.5 to 7.5 px a pen, over pixel phases, rings, an S and a filled dot read no diagonal, and N, V, W, Z read the right count', () => {
+  const ell = (/** @type {number} */ rx, /** @type {number} */ ry, /** @type {number} */ cx = 250, /** @type {number} */ cy = 350) => Array.from({ length: 120 }, (_, i) => [cx + rx * Math.cos((2 * Math.PI * i) / 120), cy + ry * Math.sin((2 * Math.PI * i) / 120)]);
+  /** @type {Record<string, [number[][][], number]>} */
+  const cases = {
+    O: [[arcBand(350, 350, 350, 250, 0, 2 * Math.PI, 180)], 0],
+    // A narrow O as one contour with a slit, so its counter stays open under the union fill.
+    'narrow O': [[[...ell(250, 350), ...ell(150, 250).reverse()]], 0],
+    S: [ROUNDS.S, 0],
+    dot: [[ell(250, 350)], 0],
+    N: [LETTERS.N.contours, 1], V: [LETTERS.V.contours, 2], W: [LETTERS.W.contours, 4], Z: [LETTERS.Z.contours, 1],
+  };
+  for (const [name, [contours, want]] of Object.entries(cases)) {
+    const wrong = [];
+    for (let k = 0.055; k <= 0.0751; k += 0.005) for (const ox of [5, 5.25, 5.5, 5.75]) for (const dy of [0, 0.5]) {
+      const width = Math.ceil(900 * k) + 12, height = Math.ceil(700 * k) + 12;
+      const mask = inkMask(contours, { width, height, k, ox, oy: height - 5 - dy });
+      const ink = /** @type {import('../src/reference/bitmap.js').PixelBox} */ (maskBounds(mask, width, { x0: 0, y0: 0, x1: width, y1: height }));
+      const n = strokesOf(mask, width, ink).diagonals.length;
+      if (n !== want) wrong.push(`${(k * 100).toFixed(2)} px/${ox}/${dy}: ${n}`);
+    }
+    assert.deepEqual(wrong, [], `${name} should read ${want} diagonal${want === 1 ? '' : 's'}`);
+  }
+});
+
+test('a slanted piece is named, not read as upright: an H sheared 12° and an N sheared 5°', () => {
+  const shear = (/** @type {number[][][]} */ cs, /** @type {number} */ deg) => cs.map((c) => c.map(([x, y]) => [x + y * Math.tan(deg * DEG), y]));
+  for (const [name, contours] of /** @type {[string, number[][][]][]} */ ([['H', shear([rect(0, 0, 100, 700), rect(400, 0, 500, 700), rect(100, 300, 400, 400)], 12)], ['N', shear(LETTERS.N.contours, 5)]])) {
+    const { mask, width, ink } = maskFor(contours, 0.1);
+    const m = /** @type {any} */ (measureLetter(mask, width, 1, ink));
+    assert.match(m.warning ?? '', /slanted; .*deslant it first/, `${name}: ${JSON.stringify(m.warning)}`);
+  }
+  const { mask, width, ink } = maskFor(LETTERS.V.contours, 0.1);
+  assert.equal(/** @type {any} */ (measureLetter(mask, width, 1, ink)).warning, undefined, 'a V leans both ways: not slanted');
+});
