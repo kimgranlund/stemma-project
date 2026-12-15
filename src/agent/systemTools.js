@@ -138,7 +138,7 @@ export function systemTools(shared) {
     // Each part in force, where its definition comes from and the glyphs drawn with it: what a change to it would redraw.
     const own = sys.parts ?? {};
     const parts = Object.fromEntries(Object.entries(skeletonPartsOf(s.font)).map(([name, def]) => [name, {
-      from: own[name] ? (BUILTIN_PARTS[name] ? "the font's, in place of the built-in one" : "the font's") : 'built in',
+      from: Object.hasOwn(own, name) ? (Object.hasOwn(BUILTIN_PARTS, name) ? "the font's, in place of the built-in one" : "the font's") : 'built in',
       arguments: [...(def.required ?? []), ...Object.keys(def.params ?? {}).map((k) => `${k}=${def.params[k]}`)],
       usedBy: drawnGlyphs.filter((/** @type {any} */ g) => partsUsedBy(g.skeleton.skeleton).includes(name)).map((/** @type {any} */ g) => g.name),
     }]));
