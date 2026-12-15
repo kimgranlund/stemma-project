@@ -161,6 +161,18 @@ test('score sets the reference style beside the outline facet by facet, and name
   let m = await call({ action: 'score', glyph: 'M.alt' });
   assert.deepEqual(m.off, [], JSON.stringify(m.rows));
   assert.equal(m.matched, m.scored);
+  // Type quality comes first (#339): six rows of the glyph's own outline, and the verdict leads with them.
+  assert.deepEqual(m.quality.rows.map((/** @type {any} */ r) => r.check), ['extremes', 'handles', 'smoothness', 'stems', 'nodes', 'notches']);
+  assert.match(m.verdict, /^type quality: .*\. Fidelity: /);
+  // A node added on a straight edge is over the node budget: the quality rows name it, fidelity is unchanged.
+  const path = session.font.glyphs['M.alt'].layers[session.font.masters[0].id].paths[0];
+  const [, b] = path.points.filter((/** @type {any} */ p) => p.kind === 'node');
+  await runCommand(session, `edit [{"op":"insertNode","glyph":"M.alt","master":"Light","args":{"segment":"s${b.id.slice(1)}","at":{"arc":0.5}}}] -- An extra node`);
+  m = await call({ action: 'score', glyph: 'M.alt' });
+  assert.ok(m.quality.failing.includes('nodes'), JSON.stringify(m.quality.rows));
+  assert.match(m.verdict, /^type quality: .* fix nodes at n/);
+  await runCommand(session, 'undo');
+  m = await call({ action: 'score', glyph: 'M.alt' });
   const stroke = m.rows.find((r) => r.facet === 'design-quality:stroke-width');
   assert.ok(Math.abs(stroke.reference - 100) <= 3 && stroke.match, JSON.stringify(stroke));
   // 15 units bolder all round: the strokes are 30 units thicker, and the matrix says so.

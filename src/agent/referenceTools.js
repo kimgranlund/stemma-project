@@ -9,7 +9,8 @@
 
 import { decodeImage, readReference, calibrate, traceReference, compareReference, briefReference, scoreReference, DIFF_LEGEND, ingestSpecimen, checkRecord, RUBRIC, PANEL_KINDS, encodePalettePNG, encodeRGBPNG, referenceLetter, outlineLetter, letterFacets, scoreLetter, letterOverlap } from '../reference/index.js';
 import { vocab } from '../vocab/index.js';
-import { masterById, masterOfTarget, resolveTarget } from '../core/model.js';
+import { masterById, masterOfTarget, resolveTarget, unitsPerEmOf } from '../core/model.js';
+import { outlineQuality } from '../measure/quality.js';
 import { imageHash } from '../core/backgroundImage.js';
 import { toBase64 } from './images.js';
 import { measureFont } from '../draw/measure.js';
@@ -134,7 +135,16 @@ export function referenceTools(shared) {
       const place = placementOf(layer, hash, 'score');
       const ink = inkOf(layer, master.id).layer;
       const m = scoreReference(r, place, ink.paths, { region: input.region ?? null, capHeight: master.metrics?.capHeight, asDrawn: !!input.asDrawn });
-      return { ...where, action, ...m, verdict: m.off.length ? `${m.matched} of ${m.scored} facets match; off: ${m.off.join(', ')}` : `all ${m.scored} measured facets match` };
+      // Type quality first, fidelity second (#339): the drawing's own outline is judged as type before
+      // it is compared with the image. The quality rows read the glyph's own paths, so their ids are the glyph's.
+      const kase = /** @type {any} */ (s.font.glyphs[glyph])?.skeleton?.skeleton?.case ?? 'upper';
+      const stem = /** @type {any} */ (measureFont(s.font, master.id))[kase]?.stem ?? null;
+      const quality = outlineQuality(layer, { upm: unitsPerEmOf(s.font), italicAngle: master.metrics?.italicAngle ?? 0, stem });
+      const fidelity = m.off.length ? `${m.matched} of ${m.scored} facets match; off: ${m.off.join(', ')}` : `all ${m.scored} measured facets match`;
+      const typeLine = quality.failing.length
+        ? `type quality: ${quality.passed} of ${quality.judged} checks pass; fix ${quality.rows.filter((q) => q.pass === false).map((q) => `${q.check}${q.at.length ? ` at ${q.at.slice(0, 6).join(', ')}${q.at.length > 6 ? ' …' : ''}` : ''}`).join('; ')} first`
+        : `type quality: all ${quality.judged} checks pass`;
+      return { ...where, action, quality, ...m, verdict: `${typeLine}. Fidelity: ${fidelity}` };
     }
 
     throw new Error(`reference: action is calibrate, trace, compare, brief, score, letter, specimen or label, not ${action}`);
