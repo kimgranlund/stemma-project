@@ -140,7 +140,7 @@ export function referenceTools(shared) {
   }
 
   /**
-   * Measure one letter as a designer reads it, in pens (the letter's own stroke): stems, counters,
+   * Measure one letter as a designer reads it, in pens (the median of its stems, or of stems and bars for a letter with one stem; the same rule on both sides unless pen is given): stems, counters,
    * bars and their spurs, round or not. With region, the letter is the reference's ink there (pixels,
    * y down, as the image is seen); with glyph and no region, it is the glyph's outline; with both a
    * glyph and against: { image, region }, the glyph is scored against the reference's letter,
