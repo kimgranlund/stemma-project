@@ -11,7 +11,7 @@ import { handleOwner } from '../ops/util.js';
 import { hitTest, pointsInRect, pointsInPolygon, hitTreatment, hitAnchor } from './hittest.js';
 import { runsAsSteps } from '../core/runs.js';
 import { selectedClosedPaths, cornerAction, nextPoint, fitCurveSegments, fitCurveTension, invertSelection } from './selectionActions.js';
-import { canvasKey } from './keymap.js';
+import { canvasKey, yieldsToControl, onKeyboardControl } from './keymap.js';
 
 
 /**
@@ -267,6 +267,8 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     if (!hasKeys()) return;
     const k = canvasKey(e);
     if (!k) return;
+    // A control reached by the keyboard keeps Enter, Delete and the arrows (keymap.js, yieldsToControl; issue #396).
+    if (onKeyboardControl(e.target) && yieldsToControl(k, e)) return;
     // Undo and the master in view work whatever the tool.
     if (k.cmd === 'undo' || k.cmd === 'redo') { e.preventDefault(); session.recorded(k.cmd, () => session.tools.history(k.cmd)); return; }
     // Zooming, like panning, works whatever the tool.
@@ -314,7 +316,8 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
       case 'nodeType': {
         if (!sel().size) return;
         const ids = [...sel()].filter((id) => findPoint(layer(), id)?.point.kind === 'node');
-        if (ids.length) session.canvas.commitSteps([{ op: 'setNodeType', args: { ids, type: k.type } }], k.type === 'g2' ? 'Make super-smooth' : 'Toggle smooth');
+        // On a control focused by a click, Enter is the canvas's alone: the control is not pressed as well.
+        if (ids.length) { e.preventDefault(); session.canvas.commitSteps([{ op: 'setNodeType', args: { ids, type: k.type } }], k.type === 'g2' ? 'Make super-smooth' : 'Toggle smooth'); }
         return;
       }
       case 'delete': if (sel().size) { e.preventDefault(); deleteSelected(k.breakPath, k.handlesOnly); } return;
