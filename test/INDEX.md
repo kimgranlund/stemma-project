@@ -107,6 +107,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `surfaces.test.js` | The surface manifests and needs (src/surfaces/, docs/design/foundation-gaps.md, "Surface manifest"). |
 | `system.test.js` | The system command: show, set and redraw the system spec draw builds from (src/agent/systemTools.js). |
 | `systemFit.test.js` | system fit (src/agent/systemFit.js): spec values proposed from a piece, judged on letters held out of the fit, never applied. |
+| `systemFitPieces.test.js` | system fit (src/agent/systemFit.js) on synthetic lettering pieces with known true values (docs/design/lettering-seeds.md, Decisions, "system fit on synthetic pieces"): what the … |
 | `systemNames.test.js` | Named values in the system spec (src/core/parts.js namesProblem, src/draw/index.js variables, system name and show): heights and widths letters share by name, so one change moves … |
 | `systemScore.test.js` | system score (src/agent/systemTools.js, src/reference/pool.js): every copy of each letter in a piece pooled by structure and median, and the drawing scored against the pool facet … |
 | `tickets.test.js` | Tickets the agent drafts (tools.ticket) and the ticket kinds they follow (src/diag/ticketKinds.json): a draft is checked against its kind, kept in the session, offered to the page … |
