@@ -11,8 +11,8 @@
 // travel are the letters' own and do not count.
 //
 // The descent runs from the spec and from the pooled facets of the letters it fits (never a held-out
-// letter's), keeps the better, and moves one value at a time by a quarter stem, halving the step when neither way helps,
-// until it is under 0.05 stem, inside optical bounds. Each letter is held out in turn (leave one
+// letter's), keeps the better, and moves one value at a time by a quarter stem, halving the step when neither way helps
+// (walking on across a plateau first, where both ways cost the same), until it is under 0.05 stem, inside optical bounds. Each letter is held out in turn (leave one
 // letter out): the values fitted on the others are judged on it, so a fit that only bends the
 // spec to the letters it saw shows as no better on the held-out ones. stem is the unit the piece is
 // read in, so it is not fitted.
@@ -202,16 +202,41 @@ export async function fitSystem(shared, { piece: given, master, kase = 'upper' }
       for (const k of own) {
         if (step[k] < STOP * stem) continue;
         let moved = false;
+        /** The directions whose first step cost exactly what standing still does: a plateau, not a rise. */
+        const flat = [];
         for (const dir of [1, -1]) {
           const cand = { ...v, [k]: clamp(k, Math.round(v[k] + dir * step[k])) };
           if (cand[k] === v[k]) continue;
           const e = total(set, cand);
           if (e < best - 1e-9) { Object.assign(v, cand); best = e; moved = true; break; }
+          if (Math.abs(e - best) <= 1e-9) flat.push(dir);
+        }
+        // On a plateau halving only searches nearer, where nothing changes either, and the descent
+        // stops where it started (a D that reads as a round when drawn and as stems in the piece shares
+        // no facet until roundStem crosses the reader's round threshold, issue #381). Walk on across
+        // it, doubling the stride, to the first value that costs something else; keep it only if lower.
+        if (!moved) {
+          for (const dir of flat) {
+            const walked = walk(set, v, k, dir, step[k], best);
+            if (walked) { Object.assign(v, walked.values); best = walked.error; moved = true; break; }
+          }
         }
         if (!moved) step[k] /= 2;
       }
     }
     return { values: v, error: best };
+  };
+  /**
+   * From a plateau, strides of twice, four times… the step in one direction, to the bound or the first
+   * value that costs other than the plateau: that value when it is lower, else null.
+   */
+  const walk = (/** @type {string[]} */ set, /** @type {Record<string, number>} */ v, /** @type {string} */ k, /** @type {number} */ dir, /** @type {number} */ step, /** @type {number} */ plateau) => {
+    for (let stride = 2 * step; ; stride *= 2) {
+      const cand = { ...v, [k]: clamp(k, Math.round(v[k] + dir * stride)) };
+      const e = total(set, cand);
+      if (e < plateau - 1e-9) return { values: cand, error: e };
+      if (e > plateau + 1e-9 || cand[k] === clamp(k, dir * Infinity)) return null;
+    }
   };
 
   // Each letter held out in turn: fitted on the others, judged on it.
@@ -249,6 +274,16 @@ export async function fitSystem(shared, { piece: given, master, kase = 'upper' }
   const unjudged = changed.filter((k) => report[k].judged !== 'judged');
   const line = changed.length ? `system set ${changed.map((k) => `${k}=${all.values[k]}`).join(' ')} --case ${kase} --master ${m.name} -- fit to ${letters.join(' ')} of the piece` : null;
 
+  // The letters whose drawing, at the values proposed, has facets the piece does not (or the other way):
+  // no spec value reaches those, so the error they leave says the skeleton, not the spec, is off.
+  /** @type {Record<string, { onlyInPiece: string[], onlyInDrawing: string[] }>} */
+  const differs = {};
+  for (const g of letters) {
+    const d = drawn(g, all.values);
+    const sd = d ? /** @type {any} */ (poolLetter(copies[g], d)).structureDiffers : null;
+    if (sd) differs[g] = sd;
+  }
+
   // Ink overlap of every copy, drawn as now and as proposed: a guide beside the error, never the aim.
   const overlap = async (/** @type {Record<string, number>} */ values) => {
     const vals = [];
@@ -263,10 +298,25 @@ export async function fitSystem(shared, { piece: given, master, kase = 'upper' }
     values: report, error: { before, after, note: 'mean miss over the system facets of every letter, in tolerances (under 1 is within)' },
     heldOut: { letters: heldOut, before: hb, after: ha }, verdict,
     overlap: { before: await overlap(current), after: await overlap(all.values), note: 'median ink overlap over every copy, a guide only' },
-    line, ...(line ? { then: `system redraw --case ${kase}`, ...(!better ? { caution: 'the held-out letters do not confirm it; weigh it before running the line' } : unjudged.length ? { caution: `no held-out letter tests ${unjudged.join(', ')}; the verdict speaks only for the rest` } : {}) } : { note: 'the spec already fits as well as the fit can tell' }),
+    line, ...(line ? { then: `system redraw --case ${kase}`, ...(!better ? { caution: 'the held-out letters do not confirm it; weigh it before running the line' } : unjudged.length ? { caution: `no held-out letter tests ${unjudged.join(', ')}; the verdict speaks only for the rest` } : {}) } : { note: noLineNote(after, differs) }),
+    ...(Object.keys(differs).length ? { structureDiffers: differs } : {}),
     unfitted: 'stem: it is the unit the piece is read in; widths, bar heights and diagonal travel: each letter\'s own',
     changed: 'nothing; run the line to set the values, then redraw',
   };
 }
 
 const r2 = (/** @type {number} */ v) => Math.round(v * 100) / 100;
+/** Over this mean miss, in tolerances, a fit that moved nothing has not found a fit: it is stuck (issue #381). */
+const FITS = 1;
+
+/**
+ * What a fit that offers no line says: that the spec fits only when the letters are within their
+ * tolerances, else that it is stuck, and why when the drawing and the piece differ in structure.
+ * @param {number} after @param {Record<string, { onlyInPiece: string[], onlyInDrawing: string[] }>} differs
+ */
+function noLineNote(after, differs) {
+  if (after <= FITS) return 'the spec already fits as well as the fit can tell';
+  const why = Object.entries(differs).map(([g, d]) => `${g} has ${[d.onlyInDrawing.length ? `${d.onlyInDrawing.join(', ')} only in the drawing` : '', d.onlyInPiece.length ? `${d.onlyInPiece.join(', ')} only in the piece` : ''].filter(Boolean).join(' and ')}`);
+  return `no value the fit tries draws the letters closer to the piece, yet they still miss it by ${after} tolerances, so the spec does not fit`
+    + (why.length ? `: the drawing and the piece differ in structure (${why.join('; ')}), which no spec value changes; check the skeletons against the piece` : '; check the piece\'s letter boxes and pen, and the skeletons');
+}

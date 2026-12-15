@@ -193,25 +193,41 @@ test('round letters: O and D recover a roundStem heavier than the stem, each con
   assert.match(r.line, /^system set roundStem=\d+ --case upper --master Light -- fit to O D of the piece$/);
 });
 
-// A limit found with piece 4, asserted as it is today. The reader calls a letter round only when its
-// outer shape fills under 0.86 of its box (src/reference/letter.js, `round`). This D is
-// stem + counter + roundStem wide: at roundStem 140 it is 540 wide and fills 0.861, so the piece's D
-// reads as two stems and two bars, while the drawing at 100, 500 wide, reads as a round. No facet is
-// shared, every candidate up to 130 costs the most a miss can (4), the first step of a quarter stem
-// lands on 125, and the descent stops where it started. The fit then offers nothing and its note
-// says the spec already fits, at an error of 4. With O in the piece the O's sides seed the value and
-// the fit finds 144; alone, the D is stuck. About 0.5 s.
-test('a D that reads as a round when drawn and as stems and bars in the piece leaves the fit stuck, and the note says the spec fits', async () => {
+// Found with piece 4 (issue #381). The reader calls a letter round only when its outer shape fills
+// under 0.86 of its box (src/reference/letter.js, `round`). This D is stem + counter + roundStem wide:
+// at roundStem 140 it is 540 wide and fills 0.861, so the piece's D reads as two stems and two bars,
+// while the drawing at 100, 500 wide, reads as a round. No facet is shared and every candidate up to
+// 130 costs the most a miss can (4): a plateau. The descent used to halve its step there and stop
+// where it started, with a note that the spec already fits. It now walks on across the plateau,
+// doubling its stride, finds 150 shares the piece's structure, and descends from there. Measured:
+// roundStem 144 (copies 140 and 137), error 4 → 0.05. About 0.6 s.
+test('a D that reads as a round when drawn and as stems and bars in the piece: the descent walks across the plateau and finds the round stem', async () => {
   const { run, piece, fit } = await build({ pen: 10, slot: 900, setup: [ROUND_START], skeletons: { D: ROUNDS.D }, copies: [['D', D(140, 300)], ['D', D(137, 304)]] });
   const inPiece = (await run(`reference {"action":"letter","image":"${piece.image}","region":${JSON.stringify(piece.letters.D[0])},"pen":10}`)).facets;
   assert.ok('stem 2' in inPiece && !('side 2' in inPiece), 'the piece\'s D reads as stems and bars');
   const sc = await run(`system score --piece '${JSON.stringify(piece)}'`);
   assert.ok(sc.letters.D.structureDiffers.onlyInDrawing.includes('side 2'), 'the drawn D reads as a round');
   const r = await fit();
-  assert.deepEqual(r.error, { ...r.error, before: 4, after: 4 });
-  assert.equal(r.values.roundStem.to, 100, 'true 140: not recovered');
+  assert.equal(r.error.before, 4, 'it starts on the plateau');
+  assert.ok(r.error.after <= 0.5, `error after ${r.error.after}`);
+  near(r.values.roundStem.to, 140, 10, 'roundStem');
+  assert.match(r.line, /^system set roundStem=\d+ --case upper --master Light -- fit to D of the piece$/);
+  assert.ok(!('structureDiffers' in r), 'at the values proposed the drawing and the piece agree');
+});
+
+// When nothing the fit moves can lower the error, it must not say the spec fits (issue #381). An H
+// whose piece has no bar, at the spec's own counter: the drawing's bar is a facet only the drawing
+// has, which no spec value takes away, so every candidate costs the same and no line is offered. The
+// note says the spec does not fit and names the bar; a negative control above (piece 2) keeps
+// "already fits" for a piece the spec does fit. About 0.4 s.
+test('a fit stuck on a structure no value changes says the spec does not fit, and names what differs', async () => {
+  const { fit } = await build({ pen: 10, setup: [START], skeletons: only('H'), copies: [['H', H(180, 100, false)], ['H', H(180, 100, false)]] });
+  const r = await fit();
   assert.equal(r.line, null);
-  assert.match(r.note, /already fits/, 'misleading at an error of 4; see the findings');
+  assert.ok(r.error.after > 1, `error after ${r.error.after}`);
+  assert.doesNotMatch(r.note, /already fits/);
+  assert.match(r.note, /spec does not fit: the drawing and the piece differ in structure \(H has bar 1 [^)]*only in the drawing\)/);
+  assert.ok(r.structureDiffers.H.onlyInDrawing.some((/** @type {string} */ f) => /^bar 1 /.test(f)), JSON.stringify(r.structureDiffers));
 });
 
 // Piece 5. The capitals of piece 1 without noise at 6.5 px a pen, no pen given, copies 47.45 px
