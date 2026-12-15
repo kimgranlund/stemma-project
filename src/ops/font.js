@@ -7,7 +7,7 @@
 import { makeLayer } from '../core/model.js';
 import { applyFields } from '../core/projectFields.js';
 import { mustBeValid } from './master.js';
-import { partProblem, expandParts, skeletonPartsOf } from '../core/parts.js';
+import { partProblem, namesProblem, BUILTIN_PARTS, expandParts, skeletonPartsOf } from '../core/parts.js';
 import { recipeProblem, compileRecipe } from '../core/letterRecipes.js';
 import { FEATURES_FROM_NAMES_KEY, NAME_FEATURES, NAME_FEATURE_TAG, featuresFromNamesOf } from '../core/nameFeatures.js';
 /** @import { Registry } from '../core/registry.js' */
@@ -166,7 +166,7 @@ export function register(registry) {
     scope: 'font',
     // CLI and API only until a keyed run adds it to the model's tool list (rule X10).
     agent: false,
-    summary: 'Set the system spec that draw builds letters from: stem, thin, round stem, diagonal, overshoot, spur, counter, width factor and sidebearings per case and master, plus curve fullness, terminal, named parts and letter recipes. null clears a value, so draw measures it again. No outline moves.',
+    summary: 'Set the system spec that draw builds letters from: stem, thin, round stem, diagonal, overshoot, spur, counter, width factor and sidebearings per case and master, plus curve fullness, terminal, named parts, named values (heights and widths letters share) and letter recipes. null clears a value, so draw measures it again. No outline moves.',
     args: {
       type: 'object',
       properties: {
@@ -179,6 +179,11 @@ export function register(registry) {
         },
         curve: { type: ['number', 'null'], description: 'How full round strokes are: the handle length as a share of the radius, 0.45 to 0.75 (0.552 is a circle)' },
         terminal: { enum: ['round', 'butt', 'square', null], description: 'The cap draw puts on every stroke end, or null for each skeleton\'s own caps' },
+        names: {
+          type: 'object',
+          description: 'Named heights and widths for the case, which skeletons and parts use by name: a number in font units or an expression in the spec\'s names ("H*0.52", "2*stem + counter*0.8"); null drops one',
+          additionalProperties: { type: ['number', 'string', 'null'] },
+        },
         parts: {
           type: 'object',
           description: 'Named parts skeletons refer to ({ part: "bar", y: "H*0.52", from: "stem/2", to: "W" }), by name: a definition adds or replaces one, null goes back to the built-in one or drops it',
@@ -205,16 +210,12 @@ export function register(registry) {
     effects: { idempotent: true },
     masters: 'all',
     example: { case: 'upper', values: { stem: 120, thin: 120, roundStem: 120, diag: 120 }, terminal: 'butt' },
-    run(font, { case: kase = 'both', master, values = {}, curve, terminal, parts, letters }, ctx) {
+    run(font, { case: kase = 'both', master, values = {}, curve, terminal, parts, names, letters }, ctx) {
       const masters = master === undefined ? font.masters : font.masters.filter((m) => m.id === master || String(m.name).toLowerCase() === String(master).toLowerCase());
       if (!masters.length) return ctx.fail(`setSystem: no master ${master}. Masters: ${font.masters.map((m) => m.name).join(', ')}`);
       for (const [k, v] of Object.entries(values)) if (v !== null && !(Number.isFinite(v) && v >= 0)) return ctx.fail(`setSystem: ${k} is a length in font units, 0 or more, or null to clear it; got ${v}`);
       if (values.factor != null && !(values.factor > 0)) return ctx.fail(`setSystem: factor is a width factor more than 0 (1 is regular, 0.8 condensed), or null to clear it; got ${values.factor}`);
       if (curve != null && !(curve >= 0.45 && curve <= 0.75)) return ctx.fail(`setSystem: curve is the handle length as a share of the radius, from 0.45 to 0.75 (0.552 is a circle); got ${curve}`);
-      for (const [name, def] of Object.entries(parts ?? {})) {
-        const problem = def === null ? null : partProblem(name, def);
-        if (problem) return ctx.fail(`setSystem: ${problem}`);
-      }
       for (const [name, def] of Object.entries(letters ?? {})) {
         const problem = def === null ? null : recipeProblem(name, def);
         if (problem) return ctx.fail(`setSystem: ${problem}`);
@@ -223,6 +224,27 @@ export function register(registry) {
       const now = structuredClone(font.settings?.font?.system ?? {});
       now.masters ??= {};
       const cases = kase === 'both' ? ['upper', 'lower'] : [kase];
+      if (names) {
+        if (master !== undefined) return ctx.fail('setSystem: named values are for every master, as expressions in each master\'s values; leave out master, and write a value that differs by master as an expression, such as "stem*1.4"');
+        now.names ??= {};
+        for (const c of cases) {
+          const cur = { ...(now.names[c] ?? {}) };
+          for (const [n, v] of Object.entries(names)) { if (v === null) delete cur[n]; else cur[n] = v; }
+          const problem = namesProblem(cur);
+          if (problem) return ctx.fail(`setSystem: ${c}case ${problem}`);
+          if (Object.keys(cur).length) now.names[c] = cur; else delete now.names[c];
+        }
+        if (!Object.keys(now.names).length) delete now.names;
+      }
+      const named = [...new Set(Object.values(now.names ?? {}).flatMap((x) => Object.keys(/** @type {object} */ (x))))];
+      // Every part in force after the change is checked against every named value after it, so a name
+      // that an existing part's argument already uses is refused whichever is set first.
+      const ownAfter = { ...(now.parts ?? {}) };
+      for (const [name, def] of Object.entries(parts ?? {})) { if (def === null) delete ownAfter[name]; else ownAfter[name] = def; }
+      for (const [name, def] of Object.entries({ ...BUILTIN_PARTS, ...ownAfter })) {
+        const problem = partProblem(name, def, named);
+        if (problem) return ctx.fail(`setSystem: ${problem}${Object.hasOwn(ownAfter, name) ? '' : ' (a built-in part)'}`);
+      }
       for (const m of masters) for (const c of cases) {
         const cur = { ...(now.masters[m.id]?.[c] ?? {}) };
         for (const [k, v] of Object.entries(values)) { if (v === null) delete cur[k]; else cur[k] = v; }

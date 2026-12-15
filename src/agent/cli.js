@@ -75,7 +75,7 @@ import { SCENES, sceneById } from '../core/scenes.js';
 import { namesForText } from '../core/text.js';
 import { inspectionInView } from '../core/inspection.js';
 import { isInkAddress, masterOfTarget } from '../core/model.js';
-import { parseSystemValues } from './systemTools.js';
+import { parseSystemValues, parseSystemNames } from './systemTools.js';
 
 export { COMMANDS };
 
@@ -420,7 +420,7 @@ export const COMMAND_TABLE = {
     return t.draw(target, opts);
   },
   system({ t, rest, plan }) {
-    // system show [--case upper] | system set name=value ... [--case upper] [--master Bold] [--propose] [-- why] | system redraw [glyphs] [--plan] [-- why] | system score --piece '{...}' [--master Bold]
+    // system show [--case upper] | system set name=value ... [--case upper] [--master Bold] [--propose] [-- why] | system name name=expr ... [--case upper] [-- why] | system redraw [glyphs] [--plan] [-- why] | system score --piece '{...}' [--master Bold]
     const [body, why] = rest.split(/\s+--\s+/);
     const toks = tokenize(body ?? '');
     const action = toks.shift() ?? 'show';
@@ -439,6 +439,7 @@ export const COMMAND_TABLE = {
       } else words.push(toks[i]);
     }
     if (action === 'set') Object.assign(opts, parseSystemValues(words));
+    else if (action === 'name') opts.names = parseSystemNames(words);
     else if (action === 'redraw') opts.glyphs = words;
     else if (words.length) throw new Error(`system ${action}: unexpected ${words.join(' ')}. Example: system show --case upper`);
     return t.system(action, opts);
