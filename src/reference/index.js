@@ -8,6 +8,7 @@
 //   const t = traceReference(ref, cal.placement, { mode: 'curves' });  // addPath points, landmarks
 //   const c = await compareReference(ref, cal.placement, layer.paths); // IoU, edge gap, diff PNG
 //   const b = briefReference(ref, cal.placement, { capHeight: 700 });  // style measurements
+//   const k = strokesReference(ref, cal.placement);                 // addStroke skeletons and width rules
 //   const rec = ingestSpecimen(await decodeImage(bytes), { id, source }); // a specimen page's record
 
 import { decodePNG, isPNG } from './png.js';
@@ -18,6 +19,7 @@ import { polygonsOf, fillPolygons } from './raster.js';
 import { compareMasks, diffImage, DIFF_LEGEND, PASS_IOU } from './compare.js';
 import { styleBrief } from './brief.js';
 import { lineFillOf } from './linefill.js';
+import { readStrokes } from './strokes.js';
 import { scoringMatrix } from './matrix.js';
 import { splitPanels, panelInk, readPanelGlyphs } from './specimen.js';
 import { measureGlyph, outliersOf } from './traits.js';
@@ -201,6 +203,28 @@ export function traceReference(r0, place, { region = null, mode = 'curves', tole
     };
   });
   return { paths, landmarks, window: tf.boxToUnits(box), tolerance: tol, mode, ...(fill ? { silhouette: true, lineFill: fill } : {}) };
+}
+
+/**
+ * The strokes a letterer drew, read from the ink (src/reference/strokes.js, issue #339): one
+ * addStroke skeleton per stroke in font units, with nodes at its ends, corners and extremes and the
+ * width of its rule, plus the rules (the widths that repeat). The ink is read as drawn: lettering of
+ * parallel monoline strokes looks like a line-fill to lineFillOf, so the silhouette is read only
+ * when asDrawn is false. Nothing is drawn; the session turns the strokes into addStroke steps.
+ * @param {Reference} r0 @param {Placement} place
+ * @param {{ region?: number[] | null, maxHole?: number, minInk?: number, asDrawn?: boolean, reach?: [boolean, boolean] }} [opts]
+ *   maxHole and minInk in font units squared: paper holes filled, ink specks dropped; reach carries
+ *   a free start or end out to the ink's edge (for a cap cut at its node; round and square caps reach past it)
+ */
+export function strokesReference(r0, place, { region = null, maxHole, minInk, asDrawn = true, reach = [false, false] } = {}) {
+  const tf = transformOf(place, r0);
+  const box = regionBox(r0, region, place);
+  const s = tf.scale;
+  const { ref: r, fill } = silhouetteOf(r0, box, s, { asDrawn });
+  const area = (/** @type {number | undefined} */ v, /** @type {number} */ px) => (v == null ? px : Math.max(1, Math.round(v / (s * s))));
+  const read = readStrokes(r.mask, r.width, r.height, box, tf, { maxHole: area(maxHole, 60), minInk: area(minInk, 80), reach });
+  if (!read.strokes.length) throw new Error('no strokes in the region; check the region, the placement, or invert');
+  return { window: tf.boxToUnits(box), ...read, ...(fill ? { silhouette: true, lineFill: fill } : {}) };
 }
 
 /**

@@ -1,13 +1,14 @@
 // The session's reference tool: draw from a reference image (docs/design/reference-images.md,
 // issue #270). calibrate places the image behind the glyph so its pixels map to font units;
-// trace adds its outlines as paths; compare scores the outline against it and returns a diff
+// trace adds its outlines as paths; strokes reads the strokes a letterer drew and draws them with
+// addStroke, nodes at extremes and one width per rule (issue #339); compare scores the outline against it and returns a diff
 // image the model reads; brief measures its style. The measuring is src/reference/; every change
 // to the font goes through edit as ordinary steps (addImage, setImage, deletePath, addPath).
 // specimen and label read a whole specimen page into a reference record (docs/design/specimen-
 // ingestion.md): code measures, the model names (characters, genre, terminals), and the record says
 // which is which. Records are the project's (s.references), saved as references/<id>.json.
 
-import { decodeImage, readReference, calibrate, traceReference, compareReference, briefReference, scoreReference, DIFF_LEGEND, ingestSpecimen, checkRecord, RUBRIC, PANEL_KINDS, encodePalettePNG, encodeRGBPNG, referenceLetter, outlineLetter, letterFacets, scoreLetter, letterOverlap } from '../reference/index.js';
+import { decodeImage, readReference, calibrate, traceReference, strokesReference, compareReference, briefReference, scoreReference, DIFF_LEGEND, ingestSpecimen, checkRecord, RUBRIC, PANEL_KINDS, encodePalettePNG, encodeRGBPNG, referenceLetter, outlineLetter, letterFacets, scoreLetter, letterOverlap } from '../reference/index.js';
 import { vocab } from '../vocab/index.js';
 import { masterById, masterOfTarget, resolveTarget, unitsPerEmOf } from '../core/model.js';
 import { outlineQuality } from '../measure/quality.js';
@@ -66,6 +67,22 @@ export function referenceTools(shared) {
     return p;
   }
 
+  /**
+   * The deletePath steps that clear a glyph's paths before trace or strokes draws, refused unless
+   * replace is given. addPath and deletePath run in every master, so every master's paths count,
+   * and the masters must hold the same path ids for one step to clear them all.
+   * @param {any} g @param {string} glyph @param {any} input @param {string} action @param {string} over @param {string} what
+   */
+  function clearing(g, glyph, input, action, over, what) {
+    const layers = s.font.masters.map((m) => ({ name: m.name, l: g?.layers[m.id] })).filter((x) => x.l);
+    const drawn = layers.filter((x) => x.l.paths?.length);
+    if (!drawn.length) return [];
+    if (!input.replace) throw new Error(`reference ${action}: ${glyph} already has paths (in ${drawn.map((x) => x.name).join(', ')}); pass replace: true to ${over} (undo brings them back), or apply: false to read ${what} only.`);
+    const ids = (/** @type {any} */ l) => (l.paths ?? []).map((/** @type {any} */ p) => p.id).sort().join(' ');
+    if (new Set(layers.map((x) => ids(x.l))).size > 1) throw new Error(`reference ${action}: ${glyph}'s masters hold different paths (${layers.map((x) => `${x.name}: ${ids(x.l) || 'none'}`).join('; ')}), so replace cannot clear them in one step; delete them in each master first, or make the masters compatible.`);
+    return drawn[0].l.paths.map((/** @type {any} */ p) => ({ op: 'deletePath', glyph, args: { path: p.id } }));
+  }
+
   async function reference(input) {
     // Taken before the image is decoded: by the time an edit runs, another caller's line may be running.
     const caller = shared.callerNow();
@@ -99,19 +116,26 @@ export function referenceTools(shared) {
       const t = traceReference(r, place, { region: input.region ?? null, mode: input.mode ?? 'curves', tolerance: input.tolerance, maxPoints: input.points ?? Infinity, minArea: input.minArea, asDrawn: !!input.asDrawn });
       const result = { ...where, action, mode: t.mode, tolerance: t.tolerance, window: t.window, outlines: t.landmarks, ...(t.lineFill ? { silhouette: true, lineFill: t.lineFill } : {}) };
       if (input.apply === false) return { ...result, points: t.paths.map((p) => p.points), applied: null };
-      const steps = [];
-      // addPath and deletePath run in every master, so every master's paths count, not only this one's.
-      const layers = s.font.masters.map((m) => ({ name: m.name, l: g?.layers[m.id] })).filter((x) => x.l);
-      const drawn = layers.filter((x) => x.l.paths?.length);
-      if (drawn.length) {
-        if (!input.replace) throw new Error(`reference trace: ${glyph} already has paths (in ${drawn.map((x) => x.name).join(', ')}); pass replace: true to trace over them (undo brings them back), or apply: false to read the points only.`);
-        const ids = (/** @type {any} */ l) => (l.paths ?? []).map((/** @type {any} */ p) => p.id).sort().join(' ');
-        if (new Set(layers.map((x) => ids(x.l))).size > 1) throw new Error(`reference trace: ${glyph}'s masters hold different paths (${layers.map((x) => `${x.name}: ${ids(x.l) || 'none'}`).join('; ')}), so replace cannot clear them in one step; delete them in each master first, or make the masters compatible.`);
-        for (const p of drawn[0].l.paths) steps.push({ op: 'deletePath', glyph, args: { path: p.id } });
-      }
+      const steps = clearing(g, glyph, input, 'trace', 'trace over them', 'the points');
       for (const p of t.paths) steps.push({ op: 'addPath', glyph, args: { points: p.points, closed: true } });
       const applied = shared.tools.edit(steps, { why: input.why ?? `Trace the reference into ${glyph}`, glyph, caller });
       return { ...result, applied: summary(applied), next: 'compare it now; the paths are in every master, so derive the others (offsetPaths in that master) once it passes' };
+    }
+
+    if (action === 'strokes') {
+      // CLI and API only for now: the model's schema gains strokes with a keyed run (rule X10).
+      const place = placementOf(layer, hash, 'strokes');
+      const cap = input.cap ?? 'butt';
+      const k = strokesReference(r, place, { region: input.region ?? null, maxHole: input.maxHole, minInk: input.minInk, asDrawn: input.asDrawn ?? true, reach: /** @type {[boolean, boolean]} */ ([0, 1].map((e) => !['round', 'square'].includes(Array.isArray(cap) ? cap[e] : cap))) });
+      const strokes = k.strokes.map(({ points, width, widths, closed }) => ({ points, ...(width != null ? { width } : { widths }), ...(closed ? { closed } : { cap }) }));
+      const result = { ...where, action, window: k.window, rules: k.rules, snapped: k.snapped, varying: k.varying, count: strokes.length, ...(k.lineFill ? { silhouette: true, lineFill: k.lineFill } : {}) };
+      if (input.apply === false) return { ...result, strokes, applied: null };
+      const steps = clearing(g, glyph, input, 'strokes', 'draw over them', 'the strokes');
+      for (const st of strokes) steps.push({ op: 'addStroke', glyph, args: st });
+      // A stroke whose width changes along a curve can bow past its nodes; a node goes at each such extreme.
+      steps.push({ op: 'addExtremes', glyph, args: {} });
+      const applied = shared.tools.edit(steps, { why: input.why ?? `Draw ${glyph} from the strokes of the reference`, glyph, caller });
+      return { ...result, applied: summary(applied), next: 'check it, then compare it; each stroke is its own path, so remove overlap only when the designer asks' };
     }
 
     if (action === 'compare') {
@@ -148,7 +172,7 @@ export function referenceTools(shared) {
       return { ...where, action, quality, ...m, verdict: `${typeLine}${skipped.length ? ` (${skipped.join('; ')})` : ''}. Fidelity: ${fidelity}` };
     }
 
-    throw new Error(`reference: action is calibrate, trace, compare, brief, score, letter, specimen or label, not ${action}`);
+    throw new Error(`reference: action is calibrate, trace, strokes, compare, brief, score, letter, specimen or label, not ${action}`);
   }
 
   /**

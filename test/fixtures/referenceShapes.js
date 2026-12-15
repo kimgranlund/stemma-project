@@ -14,6 +14,15 @@ export function ring(cx = 250, cy = 350, outer = 330, inner = 230, n = 180) {
   return [circle(outer, 1), circle(inner, -1)];
 }
 
+/** A rectangle as a contour. */
+export const rect = (/** @type {number} */ x0, /** @type {number} */ y0, /** @type {number} */ x1, /** @type {number} */ y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+
+/** A monoline H: stems 80 wide at x 0 and 320, a bar between them; the ink spans 0–400 × 0–700. */
+export const MONO_H = [rect(0, 0, 80, 700), rect(320, 0, 400, 700), rect(80, 310, 320, 390)];
+
+/** Monoline lettering for the strokes eval (evals/images/monoline-ho.png): the H, then an O 80 wide centred at (850, 350). */
+export const MONO_HO = [...MONO_H, ...ring(850, 350, 350, 270)];
+
 /**
  * Render contours (font units) into a PNG of width × height pixels, units mapped by
  * px = x * k + ox, py = oy - y * k.

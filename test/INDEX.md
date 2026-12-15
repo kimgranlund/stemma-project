@@ -87,6 +87,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `reference.test.js` | Reference images (src/reference/, docs/design/reference-images.md, issue #270): PNG read and write, the ink and its threshold, calibration, tracing to polygons and cubics, compare … |
 | `referenceDiagonals.test.js` | Diagonals in reference letter (src/reference/diagonals.js, docs/design/reference-images.md item 10): N, V, W and Z read their diagonals' lean, width and travel, an O, C, G or S … |
 | `referenceLetter.test.js` | reference letter (src/reference/letter.js, docs/design/reference-images.md): a letter measured in pens, on the piece and on the drawing, and the drawing scored against the piece … |
+| `referenceStrokes.test.js` | reference strokes (src/reference/strokes.js, src/agent/referenceTools.js, issue #339): the reader rebuilds lettering as the strokes a letterer drew, one addStroke per stroke, with … |
 | `referenceTool.test.js` | The session's reference tool (src/agent/referenceTools.js, docs/design/reference-images.md): calibrate places the image, trace adds compatible paths in every master, compare … |
 | `referents.test.js` | "This", "these" and "it" with and without a selection, and the selection as chat context. |
 | `registries.test.js` | The generated registries (scripts/build-registries.mjs): each list is read from where its items are declared, and the committed modules match what the builder would write now. |
