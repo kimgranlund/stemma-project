@@ -67,6 +67,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `nameFeatures.test.js` | Features written from glyph names (src/core/nameFeatures.js): off by default, turned on with setFeaturesFromNames, compiled into the exported fonts and shaped by HarfBuzz, so each … |
 | `ops.test.js` | Tests `src/kernel/index.js`, `src/core/model.js`, `src/core/geometry.js`. |
 | `panels.test.js` | The panel host (src/ui/panels/): every panel is a well-formed module, the saved layout accepts panel ids, and the Layers panel's markup is pure. |
+| `parts.test.js` | Named parts in skeletons (src/core/parts.js, docs/design/glyph-creation.md "Parts"): a skeleton refers to a stem, a bar with its spur, an arch, a bowl or the G's turn-in by name, … |
 | `pathops.test.js` | Tests `src/core/model.js`, `src/core/geometry.js`, `src/core/checks.js`. |
 | `pipeline.test.js` | Pipes, sequences and set algebra on the command line (src/agent/pipeline.js, docs/design/cli-ideas.md section 2). |
 | `plan.test.js` | --plan and the diff format (docs/design/cli-ideas.md, section 3): a plan runs the line, prints what it would change by stable id and keeps nothing: no $p number, no undo step, no … |

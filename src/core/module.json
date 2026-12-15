@@ -25,6 +25,7 @@
     "kerning.js",
     "model.js",
     "nameFeatures.js",
+    "parts.js",
     "pathEdit.js",
     "policy.js",
     "projectFields.js",

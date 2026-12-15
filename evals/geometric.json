@@ -3836,6 +3836,81 @@
    ]
   },
   {
+   "id": "draw-parts-spur-redraw",
+   "category": "draw",
+   "request": "Draw H and E from named parts, with bars that run the system's spur past the stem, then shorten the spur to 20 and redraw.",
+   "calls": [
+    "system set stem=100 thin=80 spur=50 counter=200 sbStraight=50 --case upper -- The piece's capitals",
+    "draw H --skeleton '{\"case\":\"upper\",\"width\":\"2*stem + counter\",\"sides\":[\"straight\",\"straight\"],\"strokes\":[{\"part\":\"stem\",\"x\":\"stem/2\"},{\"part\":\"stem\",\"x\":\"W - stem/2\"},{\"part\":\"bar\",\"y\":\"H*0.47\",\"from\":\"stem/2\",\"to\":\"W - stem/2\",\"spurLeft\":1}]}'",
+    "draw E --skeleton '{\"case\":\"upper\",\"width\":\"stem + counter*1.4\",\"sides\":[\"straight\",\"straight\"],\"strokes\":[{\"part\":\"stem\",\"x\":\"stem/2\"},{\"part\":\"bar\",\"y\":\"H - thin/2\",\"from\":\"stem/2\",\"to\":\"W\"},{\"part\":\"bar\",\"y\":\"H*0.54\",\"from\":\"stem/2\",\"to\":\"stem + counter*0.7\",\"spurLeft\":1},{\"part\":\"bar\",\"y\":\"thin/2\",\"from\":\"stem/2\",\"to\":\"W\"}]}'",
+    "system set spur=20 --case upper -- Shorter spurs",
+    "system redraw"
+   ],
+   "expect": [
+    {
+     "ink": "H/Light",
+     "y": 100,
+     "runs": 2,
+     "widths": [
+      100,
+      100
+     ],
+     "gaps": [
+      200
+     ],
+     "first": [
+      70,
+      170
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "H/Light",
+     "y": 329,
+     "runs": 1,
+     "widths": [
+      420
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "H/Bold",
+     "y": 329,
+     "runs": 1,
+     "widths": [
+      420
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "E/Light",
+     "y": 378,
+     "runs": 1,
+     "widths": [
+      260
+     ],
+     "first": [
+      50,
+      310
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "E/Light",
+     "y": 100,
+     "runs": 1,
+     "widths": [
+      100
+     ],
+     "first": [
+      70,
+      170
+     ],
+     "tolerance": 1
+    }
+   ]
+  },
+  {
    "id": "model-draw-letter",
    "category": "model",
    "request": "Create the letter k.",

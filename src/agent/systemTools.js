@@ -25,6 +25,7 @@ import { settingsOf } from '../core/model.js';
 import { measureFont } from '../draw/measure.js';
 import { editedSinceDrawn } from '../core/skeleton.js';
 import { drawSteps } from './editTools.js';
+import { BUILTIN_PARTS, skeletonPartsOf, partsUsedBy } from '../core/parts.js';
 import { poolLetter, median } from '../reference/index.js';
 import { pieceOf, piecePen, fitSystem } from './systemFit.js';
 /** @import { Piece } from './systemFit.js' */
@@ -189,12 +190,21 @@ export function systemTools(shared) {
         return [k, { value: v === undefined ? null : Math.round(v * 10) / 10, from: sourceOf(meas, c, k) }];
       }))]))];
     }));
-    const drawn = Object.values(s.font.glyphs).filter((/** @type {any} */ g) => g.skeleton?.skeleton).map((/** @type {any} */ g) => g.name);
+    const drawnGlyphs = Object.values(s.font.glyphs).filter((/** @type {any} */ g) => g.skeleton?.skeleton);
+    const drawn = drawnGlyphs.map((/** @type {any} */ g) => g.name);
+    // Each part in force, where its definition comes from and the glyphs drawn with it: what a change to it would redraw.
+    const own = sys.parts ?? {};
+    const parts = Object.fromEntries(Object.entries(skeletonPartsOf(s.font)).map(([name, def]) => [name, {
+      from: Object.hasOwn(own, name) ? (Object.hasOwn(BUILTIN_PARTS, name) ? "the font's, in place of the built-in one" : "the font's") : 'built in',
+      arguments: [...(def.required ?? []), ...Object.keys(def.params ?? {}).map((k) => `${k}=${def.params[k]}`)],
+      usedBy: drawnGlyphs.filter((/** @type {any} */ g) => partsUsedBy(g.skeleton.skeleton).includes(name)).map((/** @type {any} */ g) => g.name),
+    }]));
     return {
       masters,
       curve: { value: sys.curve ?? 0.56, from: sys.curve === undefined ? 'default' : 'system spec' },
       terminal: { value: sys.terminal ?? null, from: sys.terminal === undefined ? "each skeleton's own caps" : 'system spec' },
       drawnFromSkeletons: drawn,
+      parts,
     };
   }
 
