@@ -18,6 +18,7 @@
 import { createStoreClient, readDirectoryHandle, readFileList } from '../store/client.js';
 import { createFileService } from '../store/files.js';
 import { escapeHtml } from '../core/html.js';
+import './controls.js'; // <ui-menu-button>, around the app menu
 
 /**
  * extraItems: [{ label, act, run }] added at the foot of the menu (the Problems commands); run is called on click.
@@ -39,7 +40,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
   const project = (req) => session.tools.project(req, { by: 'person' });
 
   el.innerHTML = `
-    <details class="menu app-menu" data-menu="app">
+    <ui-menu-button><details class="menu app-menu" data-menu="app">
       <summary class="brand" title="File: save, open and export (Cmd-S saves)">Stemma</summary>
       <div class="menu-items" role="menu">
         <button type="button" role="menuitem" data-act="save" title="Save to this browser; also writes to the linked folder">Save <kbd>⌘S</kbd></button>
@@ -63,7 +64,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
         <div data-act="formats" class="menu-group"></div>
         ${extraItems.length ? `<hr>${extraItems.map((it) => `<button type="button" role="menuitem" data-extra="${escapeHtml(it.act)}">${escapeHtml(it.label)}</button>`).join('')}` : ''}
       </div>
-    </details>
+    </details></ui-menu-button>
     <span class="save-state muted small" data-act="save-state" aria-live="polite"></span>
     <input type="file" data-act="zip-input" accept=".zip,application/zip" hidden>
     <input type="file" data-act="glyphs-input" accept=".glyphs,.zip" hidden>

@@ -5,6 +5,7 @@
 // The pure helpers (clampWidth, readLayout, writeLayout) run in Node tests.
 
 import { childController } from './redraw.js';
+import { nextIndex } from './controls.js';
 
 export const PANES = {
   left: { min: 160, max: 360, start: 240 },
@@ -216,11 +217,10 @@ export function mountLayout({ root = document, storage = globalThis.localStorage
     t.addEventListener('click', () => selectTab(t.dataset.tab), { signal });
     // Arrow keys move between tabs (WAI-ARIA tabs pattern, automatic activation).
     t.addEventListener('keydown', (/** @type {KeyboardEvent} */ e) => {
-      const i = tabs.indexOf(t);
-      const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
-      if (next == null) return;
+      const next = nextIndex(e.key, tabs.indexOf(t), tabs.length);
+      if (next === null) return;
       e.preventDefault();
-      selectTab(tabs[(next + tabs.length) % tabs.length].dataset.tab, { focus: true });
+      selectTab(tabs[next].dataset.tab, { focus: true });
     }, { signal });
   }
 

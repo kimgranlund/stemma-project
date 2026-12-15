@@ -10,6 +10,7 @@ Page chrome outside the canvas: layout, the File menu, decision cards, problems,
 | `chatImages.js` | Images in the chat composer (docs/design/chat-images.md): paste an image into the message box, drop one on the composer, or pick one with the Image button. |
 | `cmdk.js` | ⌘K, "Go, do or ask" (docs/design/screen-layout.md): one field that goes to a glyph or a scene, runs a command, or asks the agent. |
 | `colors.request.json` |  |
+| `controls.js` | The behaviour of the chrome's controls (docs/design/ui-components.md), as light-DOM custom elements: their children stay the app's own native buttons and details, styled by the … |
 | `decisionCards.js` | Decision cards in the chat log: a full card when a decision arrives, a one-line link once the talk moves on, and "Decided … Undo" once answered. |
 | `decisions.js` | Decision cards: the state behind the chat's cards that shrink (docs/design/screen-layout.md, "A decision's states in the chat"). |
 | `fileMenu.js` | File controls in the top bar: one menu under the Stemma name (Kim's pick in the round 3 screens exploration) holding Save, Open and Export, and the save state beside it. |

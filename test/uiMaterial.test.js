@@ -9,7 +9,7 @@ import { PARTS, TOKENS, MATERIAL, tokensFor, partProblems, materialCss } from '.
 
 const app = readFileSync(new URL('../src/app.css', import.meta.url), 'utf8');
 /** The one-line rule in app.css whose selector is exactly this one. */
-const ruleOf = (/** @type {string} */ selector) => app.split('\n').filter((l) => l.startsWith(`${selector} {`) && /background|border|box-shadow/.test(l));
+const ruleOf = (/** @type {string} */ selector) => app.split('\n').filter((l) => l.startsWith(`${selector} {`) && /background|border|box-shadow|--button-face/.test(l));
 
 test('every part follows the skill’s rules, and each rule fails a part that breaks it', () => {
   assert.deepEqual(partProblems(PARTS), []);
@@ -34,6 +34,11 @@ test('every part’s rule in app.css paints with the tokens its attributes name'
     const rules = ruleOf(part.selector);
     assert.equal(rules.length, 1, `${part.selector}: one rule in src/app.css`);
     for (const token of tokensFor(part)) assert.ok(rules[0].includes(`var(${token})`), `${part.selector} reads ${token}`);
+    // A solid part paints its face and its ink with the solid tokens, as a component token or directly.
+    if (part.face === 'solid') {
+      assert.match(rules[0], /(--button-face|background): var\(--solid-face\)/, `${part.selector}: its face is --solid-face`);
+      assert.match(rules[0], /(--button-ink|color): var\(--on-solid\)/, `${part.selector}: its ink is --on-solid`);
+    }
   }
 });
 

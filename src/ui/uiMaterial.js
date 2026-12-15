@@ -52,7 +52,15 @@ export const TOKENS = [
   ['--field-edge', 'var(--line-strong)', 'var(--line-strong)', 'a field’s ring: an operable boundary'],
   ['--raised-face', 'var(--panel)', 'var(--bg)', 'a control: a button, a select, a menu’s trigger'],
   ['--raised-edge', 'var(--line-strong)', 'var(--line-strong)', 'a control’s ring: an operable boundary'],
+  ['--raised-hover-face', 'var(--panel-hover)', 'var(--bg)', 'a control under the pointer: a step past its face; under line the face stays and the ring carries it'],
   ['--raised-hover-edge', 'var(--muted)', 'var(--ink)', 'a control under the pointer: its ring darkens a step past the strong line; under line it goes to the ink'],
+  // Pressed: raised → recessed while held, keeping its face (ui-materials rule 5); a state fill, so line keeps it.
+  ['--pressed-face', 'var(--panel-active)', 'var(--panel-active)', 'a neutral control held down'],
+  ['--solid-face', 'var(--accent)', 'var(--accent)', 'a solid face: a primary button, a pressed toggle, a chosen segment'],
+  ['--solid-hover-face', 'var(--accent-hover)', 'var(--accent-hover)', 'a solid face under the pointer'],
+  ['--solid-pressed-face', 'var(--accent-active)', 'var(--accent-active)', 'a solid face held down'],
+  ['--on-solid', 'var(--accent-ink)', 'var(--accent-ink)', 'text and icons on a solid face'],
+  ['--field-hover-edge', 'var(--muted)', 'var(--ink)', 'a field or a menu trigger under the pointer'],
   ['--card-face', 'var(--panel)', 'var(--bg)', 'a card in a pane: a decision, a proposal, a question'],
   ['--card-edge', 'var(--line)', 'var(--line-strong)', 'a card’s ring: its fill is the pane’s, so the ring is what separates it'],
   ['--overlay-face', 'var(--panel)', 'var(--bg)', 'a layer above the content: menus, floating bars, ⌘K, dialogs'],
@@ -96,6 +104,8 @@ export const PARTS = [
   { selector: 'select', layer: 'base', relief: 'raised', face: 'neutral', level: 'raised', operable: true, what: 'a select: pressed to open a list, so a control' },
   { selector: '.menu > summary', layer: 'base', relief: 'raised', face: 'neutral', level: 'raised', operable: true, what: 'a menu’s trigger' },
   { selector: 'button.primary', layer: 'base', relief: 'raised', face: 'solid', level: 'raised', operable: true, what: 'a primary button' },
+  { selector: '.segmented button[aria-pressed="true"]', layer: 'base', relief: 'raised', face: 'solid', level: 'raised', operable: true, what: 'the chosen segment: selected is a solid face that stays raised (rule 5)' },
+  { selector: '.split-toggle[aria-pressed="true"]', layer: 'base', relief: 'raised', face: 'solid', level: 'raised', operable: true, what: 'the split toggle when on' },
   { selector: '.proposal', layer: 'base', relief: 'raised', face: 'neutral', level: 'popup', what: 'an edit proposal in the Decisions tab' },
   { selector: '.decision.full', layer: 'base', relief: 'raised', face: 'neutral', level: 'popup', what: 'a decision card in the chat (its edge is the accent: it asks for a decision)' },
   { selector: '.menu-items', layer: 'overlay', relief: 'ground', face: 'neutral', level: 'popup', what: 'a menu’s list' },
@@ -116,7 +126,7 @@ export const PARTS = [
  * @returns {string[]}
  */
 export function tokensFor(part) {
-  if (part.face === 'solid') return ['--accent'];
+  if (part.face === 'solid') return ['--solid-face', '--on-solid'];
   if (part.layer === 'overlay') {
     const cast = part.level === 'floating' || part.level === 'modal' ? `--overlay-shadow-${part.level}` : '--overlay-shadow-popup';
     return ['--overlay-face', '--overlay-edge', cast];
