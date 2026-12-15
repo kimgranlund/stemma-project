@@ -15,7 +15,7 @@
   <header class="bar">
     <span id="file-controls" class="file-controls"></span>
     <span id="project-name" class="project-name" title="The open font"></span>
-    <span id="scenes" class="segmented scenes" role="group" aria-label="Scene"></span>
+    <ui-segmented id="scenes" class="segmented scenes" role="group" aria-label="Scene"></ui-segmented>
     <button id="split-toggle" type="button" class="split-toggle" aria-pressed="false" aria-controls="split-half" title="Split: a second half beside the canvas, a proof at first. Click a half, then a scene button, to change that half; Letter, Line and Masters edit in either half">Split</button>
     <span class="spacer"></span>
     <button id="cmdk-open" type="button" class="cmdk-open" aria-haspopup="dialog" aria-controls="cmdk" title="Go to a glyph or scene, run a command, or ask the agent (Cmd-K, Ctrl-K)"><kbd>⌘K</kbd><span class="cmdk-open-label">Go, do or ask</span></button>
@@ -85,8 +85,8 @@
       </div>
       <div class="canvas-controls"><div id="tension-control" class="tension-control" role="group" aria-label="Curve tension" hidden></div><div id="bounds-control" class="tension-control bounds-control" role="group" aria-label="Selection size" hidden></div></div>
       <div class="axis-bar" role="toolbar" aria-label="Tools and masters">
-        <span id="tool-palette" class="segmented" role="group" aria-label="Tool"></span>
-        <span id="master-axis" class="segmented" role="group" aria-label="Master"></span>
+        <ui-segmented id="tool-palette" class="segmented" role="group" aria-label="Tool"></ui-segmented>
+        <ui-segmented id="master-axis" class="segmented" role="group" aria-label="Master"></ui-segmented>
         <label class="toggle" title="Opt-in: drags, nudges and node edits apply to every master at once"><input id="all-masters" type="checkbox"> All masters</label>
         <button id="fit" type="button" title="Fit the glyph in the window">Fit</button>
       </div>
@@ -186,9 +186,9 @@
           <p class="muted small">The API key and file paths on your disk are never included. Outline points become counts unless you include outlines.</p>
         </div>
         <div class="report-preview">
-          <div class="segmented" role="group" aria-label="Preview as">
+          <ui-segmented class="segmented" role="group" aria-label="Preview as">
             <button type="button" data-view="json" aria-pressed="true">JSON</button><button type="button" data-view="issue" aria-pressed="false">Issue text</button>
-          </div>
+          </ui-segmented>
           <pre data-preview class="out" tabindex="0" aria-label="Report preview"></pre>
         </div>
       </div>

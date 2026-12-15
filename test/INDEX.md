@@ -21,6 +21,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `commandSpecs.test.js` | The command table's declarations (src/agent/commandSpecs.js) and the strict selector errors: every command is declared, an unknown flag is refused before anything runs, and a … |
 | `components.test.js` | Tests `src/core/model.js`, `src/core/checks.js`, `src/store/glif.js`. |
 | `contracts.test.js` | The prototype's operation contracts as property tests. |
+| `controls.test.js` | The keyboard of the chrome's controls (src/ui/controls.js, docs/design/ui-components.md): where an arrow key, Home or End moves focus among a group's items. |
 | `cornerComponent.test.js` | Corner components (#84): one designer-drawn open profile fitted live to corners of several glyphs. |
 | `correspondence.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/kernel/index.js`. |
 | `cuts.test.js` | Live cuts on the canvas (#83): pick a treatment target, change one param, see every master. |

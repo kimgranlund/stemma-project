@@ -9,7 +9,7 @@ import { PARTS, TOKENS, MATERIAL, tokensFor, partProblems, materialCss } from '.
 
 const app = readFileSync(new URL('../src/app.css', import.meta.url), 'utf8');
 /** The one-line rule in app.css whose selector is exactly this one. */
-const ruleOf = (/** @type {string} */ selector) => app.split('\n').filter((l) => l.startsWith(`${selector} {`) && /background|border|box-shadow/.test(l));
+const ruleOf = (/** @type {string} */ selector) => app.split('\n').filter((l) => l.startsWith(`${selector} {`) && /background|border|box-shadow|--button-face/.test(l));
 
 test('every part follows the skill’s rules, and each rule fails a part that breaks it', () => {
   assert.deepEqual(partProblems(PARTS), []);

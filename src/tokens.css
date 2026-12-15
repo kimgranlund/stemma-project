@@ -92,6 +92,7 @@
   --bg:                var(--colors-bg); /* the page and the canvas: ground 1 */
   --panel:             var(--colors-surface); /* panes, bars, menus, fields: the surface on the page */
   --panel-hover:       var(--colors-bg-muted); /* a row or a quiet button under the pointer: a step lighter in the contrast modes, so its text keeps its raised floor */
+  --panel-active:      var(--colors-bg-muted-active); /* a neutral button or row held down: a step past its hover */
   --scrim:             var(--colors-scrim); /* behind a modal dialog */
   --ink:               var(--colors-fg); /* body text */
   --muted:             var(--colors-fg-muted); /* secondary text, labels, captions */
@@ -102,17 +103,17 @@
   --inverse-ink:       var(--colors-fg-inverse); /* text on the inverse */
   --image-backdrop:    var(--colors-white); /* behind an image thumbnail, so a transparent picture reads as it will on paper */
   --accent:            var(--colors-primary-solid); /* primary buttons, pressed toggles, badges */
-  --accent-hover:      var(--colors-primary-solid-hover); /* a primary button under the pointer */
-  --accent-active:     var(--colors-primary-solid-active); /* a primary button held down */
+  --accent-hover:      var(--colors-primary-solid-hover); /* a primary button under the pointer: darker in dark too, so its white label keeps 4.5:1 */
+  --accent-active:     var(--colors-primary-solid-active); /* a primary button held down: in dark a quieter step past the hover, which already took the darkest solid */
   --accent-ink:        var(--colors-primary-on-solid); /* text on the accent */
   --accent-text:       var(--colors-primary-fg); /* the accent as text and as a thin mark */
   --accent-subtle:     var(--colors-primary-subtle); /* a tint of the accent: the person’s own chat lines */
   --focus:             var(--colors-focus-ring); /* the focus ring */
   --agent:             var(--colors-secondary-10); /* what the agent drew or proposes, as a mark: ghosts, its selection */
-  --agent-solid:       var(--colors-secondary-solid); /* the agent as a fill: its note numbers */
+  --agent-solid:       var(--colors-secondary-solid-hover); /* the agent as a fill: its note numbers */
   --agent-ink:         var(--colors-secondary-on-solid); /* text on the agent’s fill */
   --warn:              var(--colors-warning-fg); /* warnings as text and as marks */
-  --alert:             var(--colors-critical-solid); /* the count on the Problems bell */
+  --alert:             var(--colors-critical-solid-hover); /* the count on the Problems bell */
   --alert-ink:         var(--colors-critical-on-solid); /* text on the alert */
   --alert-text:        var(--colors-critical-fg); /* an error as text */
   --ok:                var(--colors-success-solid); /* saved, passed */
@@ -133,21 +134,31 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --accent-hover:      var(--colors-primary-8);
+    --accent-hover:      var(--colors-primary-solid-active);
+    --accent-active:     var(--colors-primary-6);
+    --agent-solid:       var(--colors-secondary-solid-active);
+    --alert:             var(--colors-critical-solid-active);
     --selection:         var(--colors-primary-11);
   }
 }
 @media (prefers-color-scheme: light) and (prefers-contrast: more) {
   :root {
     --panel-hover:       var(--colors-surface-2);
+    --panel-active:      var(--colors-surface-3);
     --accent-subtle:     var(--colors-primary-2);
+    --agent-solid:       var(--colors-secondary-solid);
+    --alert:             var(--colors-critical-solid);
   }
 }
 @media (prefers-color-scheme: dark) and (prefers-contrast: more) {
   :root {
     --panel-hover:       var(--colors-surface-2);
+    --panel-active:      var(--colors-surface-3);
     --accent-hover:      var(--colors-primary-solid-hover);
+    --accent-active:     var(--colors-primary-solid-active);
     --agent:             var(--colors-secondary-9);
+    --agent-solid:       var(--colors-secondary-solid);
+    --alert:             var(--colors-critical-solid);
     --handle:            var(--colors-neutral-9);
     --selection:         var(--colors-primary-9);
     --segment-line:      var(--colors-cyan-9);
@@ -165,7 +176,14 @@
   --field-edge:              var(--line-strong); /* a field’s ring: an operable boundary */
   --raised-face:             var(--panel); /* a control: a button, a select, a menu’s trigger */
   --raised-edge:             var(--line-strong); /* a control’s ring: an operable boundary */
+  --raised-hover-face:       var(--panel-hover); /* a control under the pointer: a step past its face; under line the face stays and the ring carries it */
   --raised-hover-edge:       var(--muted); /* a control under the pointer: its ring darkens a step past the strong line; under line it goes to the ink */
+  --pressed-face:            var(--panel-active); /* a neutral control held down */
+  --solid-face:              var(--accent); /* a solid face: a primary button, a pressed toggle, a chosen segment */
+  --solid-hover-face:        var(--accent-hover); /* a solid face under the pointer */
+  --solid-pressed-face:      var(--accent-active); /* a solid face held down */
+  --on-solid:                var(--accent-ink); /* text and icons on a solid face */
+  --field-hover-edge:        var(--muted); /* a field or a menu trigger under the pointer */
   --card-face:               var(--panel); /* a card in a pane: a decision, a proposal, a question */
   --card-edge:               var(--line); /* a card’s ring: its fill is the pane’s, so the ring is what separates it */
   --overlay-face:            var(--panel); /* a layer above the content: menus, floating bars, ⌘K, dialogs */
@@ -186,7 +204,9 @@
     --ground-edge:             var(--line-strong);
     --recessed-edge:           var(--line-strong);
     --raised-face:             var(--bg);
+    --raised-hover-face:       var(--bg);
     --raised-hover-edge:       var(--ink);
+    --field-hover-edge:        var(--ink);
     --card-face:               var(--bg);
     --card-edge:               var(--line-strong);
     --overlay-face:            var(--bg);
