@@ -1,8 +1,10 @@
 // The Node host for the outside doors: a Stemma session on a .stemma folder on disk, for the stemma
 // binary and the MCP server (docs/design/agent-tool-api.md, "Doors"). It reuses the browser's own path
 // for a linked folder: the folder is read into a project store held in memory and opened linked, so a
-// save writes only the files Stemma changed, and a file changed on disk since it was read is a conflict,
-// never overwritten. Unlike the browser, a save with a conflict writes nothing at all.
+// save writes only the files Stemma changed, and a file changed on disk since it was read is never
+// overwritten. Unlike the browser, a save that finds the folder changed on disk reads it again: when no
+// file Stemma would write changed there it saves, and otherwise it writes nothing at all; either way the
+// session then holds the font as it is on disk, with its open proposals rebuilt on it (issue #364).
 //
 //   const host = await openHost({ folder: 'Brisa.stemma', surface: 'claude-code', caller: 'shell' })
 //   await host.run('apply inkTrap n --depth 0.5stem')   // one command line, as that caller
@@ -19,6 +21,8 @@ import { createProjectStore } from '../src/store/store.js';
 import { createMemoryFS } from '../src/store/fs.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { useSurface } from '../src/surfaces/index.js';
+import { hashBytes } from '../src/formats/filePaths.js';
+import { findProjectRoot } from '../src/store/project.js';
 
 /**
  * The six-method file system adapter (src/store/fs.js) over a folder on disk. Every path stays inside
@@ -109,36 +113,165 @@ async function exists(p) {
 function bufferedFS(disk) {
   /** @type {Map<string, string | Uint8Array | null>} */
   const pending = new Map();
+  /** @type {Map<string, string | null>} */
+  const seen = new Map();
+  const bytesOf = (/** @type {string | Uint8Array} */ d) => (typeof d === 'string' ? new TextEncoder().encode(d) : d);
   return {
     list: disk.list, rename: disk.rename, removeTree: disk.removeTree,
+    /** Each file the sync read from disk, with its hash as read then (null: not there). */
+    seen,
     /** @param {string} p */
-    async read(p) { if (pending.has(p)) { const d = pending.get(p); return d == null ? null : typeof d === 'string' ? new TextEncoder().encode(d) : d; } return disk.read(p); },
+    async read(p) {
+      if (pending.has(p)) { const d = pending.get(p); return d == null ? null : bytesOf(d); }
+      const d = await disk.read(p);
+      seen.set(p, d ? hashBytes(d) : null);
+      return d;
+    },
     /** @param {string} p @param {string | Uint8Array} d */
     async write(p, d) { pending.set(p, d); },
     /** @param {string} p */
     async remove(p) { pending.set(p, null); },
-    async flush() { for (const [p, d] of pending) await (d == null ? disk.remove(p) : disk.write(p, d)); pending.clear(); },
+    /**
+     * Write what was held, except the paths skip names; returns each path written or removed, with the hash
+     * of what was written (null: removed).
+     * @param {(p: string) => boolean} [skip]
+     * @returns {Promise<Array<[string, string | null]>>}
+     */
+    async flush(skip = () => false) {
+      /** @type {Array<[string, string | null]>} */
+      const done = [];
+      for (const [p, d] of pending) { if (skip(p)) continue; await (d == null ? disk.remove(p) : disk.write(p, d)); done.push([p, d == null ? null : hashBytes(bytesOf(d))]); }
+      pending.clear();
+      return done;
+    },
   };
 }
 
-/** A store whose linked folder is a Node fs, as the store worker wraps a browser handle. @param {any} store */
-function linkingStore(store) {
-  let broken = false;
+/**
+ * What a save found when the folder had changed on disk since this session read it, and what the reload
+ * made of the session: sent with the save's result, or as the refusal's text.
+ * @typedef {{ changed: string[], proposals: { proposal: string, was?: string, why: string, changedSince?: string[], again?: boolean }[], closed: { was: string, why: string }[], dropped: { was: string, why: string, problem: string }[], edits: string[], note?: string }} Reloaded
+ */
+
+/**
+ * A store whose linked folder is a Node fs, as the store worker wraps a browser handle. Before a sync it
+ * compares the folder with the baseline (the files as this session last read or wrote them). When the
+ * folder changed (the designer saved in the app or the shell, git checked out), each changed file is one
+ * of three things: changed there only, changed the same way by both, or changed differently by both. Only
+ * the last is a conflict. With none, the files Stemma changed are written; with any, nothing is. Then
+ * link.reload reads the folder again, so the session, the store's copy and the baseline are the folder as
+ * it is: a later save can never write this session's older copy of a file over a newer one.
+ * A save that is refused, or whose reload fails, leaves the baseline saying what is in the folder: as it
+ * was, plus the files this save did write. The store's sync alone would record every file it meant to write.
+ * @param {any} store
+ * @param {{ list: (prefix?: string) => Promise<string[]>, write: (path: string, data: string) => Promise<void> }} mem the file system the store keeps its projects in
+ * @param {{ reload: null | ((found: { changed: string[], conflicts: string[], baseline: Record<string, string> }) => Promise<Reloaded>), synced: () => void }} link set by openHost once the session exists
+ */
+function linkingStore(store, mem, link) {
+  /** Write the baseline of a project in the store. @param {string} projectId @param {Record<string, string>} state */
+  const setBaseline = async (projectId, state) => {
+    const root = findProjectRoot(await mem.list(`projects/${projectId}/`));
+    if (root != null) await mem.write(`${root}/cache/linked.json`, JSON.stringify(state));
+  };
   return {
     ...store,
     /** @param {{ projectId: string, handle: ReturnType<typeof createNodeFS> }} args */
     async syncLinked({ projectId, handle }) {
-      if (broken) throw new Error(`${handle.root} changed on disk while this session had it open, and nothing was written to it. Open the folder again and redo the change; this session's work is not in the folder.`);
+      /** @type {Record<string, string>} */
+      const baseline = JSON.parse((await store.readFiles({ projectId, paths: ['cache/linked.json'] }))[0]?.[1] ?? '{}');
+      const onDisk = new Map((await readFolder(handle)).map(([p, d]) => [p, hashBytes(d)]));
       const buffer = bufferedFS(handle);
       const r = await store.syncLinked({ projectId, linkedFS: buffer });
-      if (r.conflicts.length) {
-        broken = true;
-        throw new Error(`Not saved to ${handle.root}: ${r.conflicts.join(', ')} changed on disk since this session read the folder (the app or git, say), so nothing was written. Open the folder again and redo the change.`);
+      // The sync read each file it compares after the folder was read above. Where one changed in that
+      // moment, the later reading is the one that counts, so such a file is compared like any other.
+      for (const [p, h] of buffer.seen) { if (h == null) onDisk.delete(p); else onDisk.set(p, h); }
+      const changed = [...new Set([...Object.keys(baseline), ...onDisk.keys()])].filter((p) => (onDisk.get(p) ?? null) !== (baseline[p] ?? null)).sort();
+      if (!link.reload) { await buffer.flush(); link.synced(); return r; } // the folder as openHost just made it
+      // A folder without its manifest is not a project: reading it again would open it as a font to copy,
+      // unlinked, so it is refused before anything is written, and the baseline stays as it was.
+      if (!onDisk.has('stemma.json')) { await setBaseline(projectId, baseline); throw new Error(noProjectText(handle.root)); }
+      if (!changed.length) {
+        // The folder is as this session left it; a sync conflict then cannot be, and is refused all the same.
+        if (r.conflicts.length) { await setBaseline(projectId, baseline); throw new Error(`Not saved to ${handle.root}: ${r.conflicts.join(', ')} changed on disk while this save ran, so nothing was written. Save again.`); }
+        await buffer.flush();
+        link.synced();
+        return r;
       }
-      await buffer.flush();
-      return r;
+      // The store's copy of each changed file, as this save left it: the same as the baseline when Stemma did not touch it.
+      const ours = new Map((await store.readFiles({ projectId, paths: changed, bytes: true })).map((/** @type {[string, Uint8Array]} */ [p, d]) => [p, hashBytes(d)]));
+      const differs = changed.filter((p) => { const mine = ours.get(p) ?? null; return mine !== (onDisk.get(p) ?? null) && mine !== (baseline[p] ?? null); });
+      // A file the sync would not write that is not among the changed ones cannot be; it counts as a conflict too.
+      const conflicts = [...new Set([...differs, ...r.conflicts.filter((/** @type {string} */ p) => !changed.includes(p))])].sort();
+      // With no conflict, Stemma's own changes are written; a file changed on disk alone is left as it is there
+      // (the sync would write the store's older copy back where the designer deleted a file).
+      const flushed = conflicts.length ? [] : await buffer.flush((p) => changed.includes(p));
+      const written = flushed.map(([p]) => p);
+      const state = { ...baseline };
+      for (const [p, h] of flushed) { if (h == null) delete state[p]; else state[p] = h; }
+      await setBaseline(projectId, state);
+      if (!conflicts.length) link.synced();
+      let reloaded;
+      try {
+        reloaded = await link.reload({ changed, conflicts, baseline });
+      } catch (err) {
+        // The store took the folder's files before one failed to parse, and lost its baseline with them.
+        await setBaseline(projectId, state);
+        await store.freeStorage().catch(() => {});
+        throw new Error(unreadText(handle.root, { changed, conflicts, written }, /** @type {Error} */ (err)));
+      }
+      // Reading the folder again moved the store's older copy of the project to its trash (importFiles):
+      // empty it, so a server that runs for days does not keep one copy per reload.
+      await store.freeStorage().catch(() => {});
+      if (conflicts.length) throw new Error(conflictText(handle.root, conflicts, reloaded));
+      return { ...r, written, conflicts: [], reloaded };
     },
   };
+}
+
+/** A short list for a message: the first few, then how many more. @param {string[]} items @param {number} [most] */
+const some = (items, most = 8) => (items.length > most ? `${items.slice(0, most).join(', ')} and ${items.length - most} more` : items.join(', '));
+
+/** The lines that say what a reload made of the open proposals. @param {Reloaded} r */
+function proposalLines(r) {
+  const out = [];
+  const moved = r.proposals.filter((p) => p.was);
+  if (moved.length) out.push(`Open proposals, rebuilt on the font as it is on disk: ${moved.map((p) => `${p.was} is now ${p.proposal} (${p.why})`).join('; ')}.`);
+  const added = r.proposals.filter((p) => !p.was && !p.again);
+  if (added.length) out.push(`Proposals saved in the folder meanwhile: ${added.map((p) => `${p.proposal} (${p.why})`).join('; ')}.`);
+  const again = r.proposals.filter((p) => !p.was && p.again);
+  if (again.length) out.push(`Still open in the folder, so open here again (an accept here that was not saved is undone with the session's edits): ${again.map((p) => `${p.proposal} (${p.why})`).join('; ')}.`);
+  if (r.closed.length) out.push(`Accepted or rejected elsewhere, so closed here: ${r.closed.map((p) => `${p.was} (${p.why})`).join('; ')}.`);
+  if (r.dropped.length) out.push(`No longer apply and were dropped: ${r.dropped.map((p) => `${p.was} (${p.why}): ${p.problem}`).join('; ')}.`);
+  return out;
+}
+
+/** Why a save with a conflict wrote nothing, and where the session stands now. @param {string} root @param {string[]} conflicts @param {Reloaded} r */
+function conflictText(root, conflicts, r) {
+  return [
+    `Not saved to ${root}: ${some(conflicts)} changed on disk since this session read the folder (the app, the shell or git, say) and this session changed ${conflicts.length === 1 ? 'it' : 'them'} too, so nothing was written.`,
+    'The session now holds the font as it is on disk.',
+    r.edits.length ? `Its edits since the last save are not in the folder and were dropped: ${some(r.edits)}. Redo them on the font as it is now.` : '',
+    ...proposalLines(r),
+    'Handles from before ($c sets, $q questions) are gone. Save again to write the open proposals.',
+  ].filter(Boolean).join(' ');
+}
+
+/** Why a folder that lost its manifest is not saved to or read again. @param {string} root */
+function noProjectText(root) {
+  return `Not saved: ${root} no longer holds a stemma.json (the folder was emptied, moved or checked out without it), so it is not a Stemma project and nothing was written. The session keeps its font, its edits and its open proposals. Put the folder back as it was (git checkout, say) and save again.`;
+}
+
+/**
+ * A save whose reload failed: what was and was not written, the file that could not be read, and where the session stands.
+ * @param {string} root @param {{ changed: string[], conflicts: string[], written: string[] }} found @param {Error} err
+ */
+function unreadText(root, { changed, conflicts, written }, err) {
+  const wrote = conflicts.length
+    ? `Not saved to ${root}: ${some(conflicts)} changed on disk since this session read the folder and this session changed ${conflicts.length === 1 ? 'it' : 'them'} too, so nothing was written.`
+    : written.length
+      ? `${written.length} file${written.length === 1 ? ' was' : 's were'} written to ${root} (${some(written)}), and nothing else.`
+      : `Nothing needed writing to ${root}.`;
+  return `${wrote} The folder had changed on disk (${some(changed)}) and could not be read again: ${err.message}. The session still holds the font as it was before the save, with its edits and open proposals, and not what changed on disk. Fix that file and save again.`;
 }
 
 /** The files of a folder as [path, bytes] pairs, relative to it, cache/ left out. @param {ReturnType<typeof createNodeFS>} fs @param {string} [prefix] */
@@ -153,6 +286,8 @@ async function readFolder(fs, prefix = '') {
  *   folder: the .stemma folder. If it does not exist, from (a UFO, a designspace's folder, a .glyphs file,
  *   a .glyphspackage or a .stemma.zip) or family (a new family's name) makes it.
  *   surface: the surface this door is (src/surfaces/manifests/); caller: who its lines run as.
+ *   A CI run (caller 'ci') keeps the shell's surface: it is the same host with the same capabilities, and
+ *   only the caller differs, whose row of the caller policy refuses what would change the font.
  *   out: where an export writes its files (default the current folder).
  * @param {{ folder: string, from?: string | null, family?: string | null, surface?: string, caller?: import('../src/core/policy.js').CallerKind, out?: string }} options
  */
@@ -160,7 +295,10 @@ export async function openHost({ folder, from = null, family = null, surface = '
   useSurface(surface);
   const target = resolve(folder);
   if (!target.endsWith('.stemma')) throw new Error(`${folder}: give a .stemma folder, such as Brisa.stemma; to bring in a UFO or a .glyphs file, give it with --from`);
-  const store = linkingStore(createProjectStore(createMemoryFS(), { locks: null }));
+  /** @type {Parameters<typeof linkingStore>[1]} */
+  const link = { reload: null, synced: () => {} };
+  const mem = createMemoryFS();
+  const store = linkingStore(createProjectStore(mem, { locks: null }), mem, link);
   const session = createSession({ font: createSampleFont(), glyph: 'n' });
   /** @type {string[]} */
   const exported = [];
@@ -175,6 +313,8 @@ export async function openHost({ folder, from = null, family = null, surface = '
   });
   files.markSaved();
   const disk = createNodeFS(target);
+  // The file service's own open, kept before the lines that open another project are refused below.
+  const openFolder = files.openFiles;
   let opened;
   if (await exists(target) && !(await stat(target)).isDirectory()) throw new Error(`${folder} is a file; give a .stemma folder`);
   if (await exists(join(target, 'stemma.json'))) {
@@ -195,6 +335,57 @@ export async function openHost({ folder, from = null, family = null, surface = '
   for (const [method, say] of /** @type {const} */ ([['open', 'open another project'], ['openFiles', 'open another folder'], ['openGlyphs', 'open a .glyphs file'], ['openZip', 'open a zip'], ['newFamily', 'start a new family'], ['saveAs', 'save a copy'], ['remove', 'delete a project'], ['freeStorage', 'free storage']])) {
     /** @type {any} */ (files)[method] = async () => { throw new Error(`The stemma binary works on one folder, ${target}; to ${say}, run stemma on that folder instead (--new "Family" or --from FONT makes one).`); };
   }
+  // The undo steps a save has written to the folder, so a refused save can name the ones that were not.
+  const inFolder = new WeakSet();
+  // The file each proposal was saved in, by handle, kept after the proposal closes: a rejected one is found by it.
+  /** @type {Map<string, string>} */
+  const fileOf = new Map();
+  const noteFiles = () => { for (const p of [...session.state.proposals.values(), ...session.state.exports.values()]) if (/** @type {any} */ (p).fileId) fileOf.set(p.id, /** @type {any} */ (p).fileId); };
+  link.synced = () => { for (const e of session.state.undoStack) inFolder.add(e); noteFiles(); };
+  link.synced();
+  /**
+   * The folder changed on disk: read it again into the session (issue #364). The open proposals come back
+   * from their files, each as its caller's, under new handles (old ones never name another proposal); one
+   * this session had not yet written to the folder is rebuilt from the record the save made of it; one whose
+   * file is gone from the folder was accepted or rejected there, and is closed here too. One this session
+   * rejected whose file a refused save left in the folder stays rejected: it is not rebuilt, and the next
+   * save removes its file.
+   */
+  link.reload = async ({ changed, conflicts, baseline }) => {
+    const state = session.state;
+    const before = [...state.proposals.values(), ...state.exports.values()].map((/** @type {any} */ p) => ({ was: p.id, why: p.why, file: p.fileId ?? null, skill: p.kind === 'skill', settling: !!p.settling }));
+    const edits = state.undoStack.filter((/** @type {any} */ e) => !inFolder.has(e)).map((/** @type {any} */ e) => e.label);
+    /** @type {Array<[string, string]>} */
+    const records = files.projectId ? await store.readFiles({ projectId: files.projectId, prefix: 'proposals/' }) : [];
+    const folderFiles = await readFolder(disk);
+    const there = new Set(folderFiles.map(([p]) => p));
+    if (!there.has('stemma.json')) throw new Error(`${target} no longer holds a stemma.json`);
+    noteFiles();
+    const rejected = state.log.filter((/** @type {any} */ e) => e.tool === 'commit' && e.rejected && fileOf.has(e.proposal)).map((/** @type {any} */ e) => `proposals/${fileOf.get(e.proposal)}.json`);
+    const again = await openFolder({ files: folderFiles, handle: disk, name: disk.name, discard: true, keepHandles: true, closedProposals: rejected.filter((p) => there.has(p)) });
+    // Proposals this session had not written to the folder: lost with a refused save, so rebuilt here.
+    const unsaved = await files.reopenProposals(records.filter(([p]) => !there.has(p) && !(p in baseline)));
+    const now = new Map([...state.proposals.values(), ...state.exports.values()].map((/** @type {any} */ p) => [p.fileId, p]));
+    const notes = new Map([...(again.proposals ?? []), ...unsaved.proposals].map((/** @type {any} */ p) => [p.proposal, p]));
+    const problems = [...again.problems, ...unsaved.problems];
+    /** @type {Reloaded} */
+    const out = { changed, proposals: [], closed: [], dropped: [], edits: conflicts.length ? edits : [] };
+    const carried = new Set();
+    for (const b of before) {
+      if (b.settling && !conflicts.length) continue; // the skill this very save wrote (fileExport.js, acceptSkill): accepted, not dropped
+      const p = b.file ? now.get(b.file) : null;
+      const path = `proposals/${b.file}.json`;
+      if (p) { carried.add(p.id); out.proposals.push({ proposal: p.id, was: b.was, why: p.why, ...(notes.get(p.id)?.changedSince ? { changedSince: notes.get(p.id).changedSince } : {}) }); }
+      else if (b.skill) out.dropped.push({ was: b.was, why: b.why, problem: 'a skill proposal is not kept when the folder is read again; propose it again' });
+      else if (path in baseline && !there.has(path)) out.closed.push({ was: b.was, why: b.why });
+      else out.dropped.push({ was: b.was, why: b.why, problem: problems.find((x) => x.file === path)?.problem ?? 'it could not be rebuilt on the font as it is on disk' });
+    }
+    // One open in the folder that was not open here: saved there meanwhile, or in the folder all along (accepted here, and the accept not saved).
+    for (const p of now.values()) if (!carried.has(p.id)) out.proposals.push({ proposal: p.id, why: p.why, ...(`proposals/${p.fileId}.json` in baseline ? { again: true } : {}) });
+    noteFiles();
+    if (!conflicts.length) out.note = [`${target} had changed on disk since this session read it (${some(changed)}), in no file this save writes, so the save went ahead and the session now holds the font as it is on disk; undo starts again from here, and handles from before ($c sets, $q questions) are gone.`, ...proposalLines(out)].join(' ');
+    return out;
+  };
   return {
     session, files, opened, exported, folder: target,
     /**

@@ -70,7 +70,7 @@ import { commandParts, runPipeline, expandSetAlgebra, splitWhy } from './pipelin
 import { explainLine } from './explain.js';
 import { VIEW_FLAGS } from '../tools/modelTools.js';
 import { SurfaceRefusal } from '../core/registry.js';
-import { CALLER_KINDS } from '../core/policy.js';
+import { CALLER_KINDS, noLooser } from '../core/policy.js';
 import { SCENES, sceneById } from '../core/scenes.js';
 import { namesForText } from '../core/text.js';
 import { inspectionInView } from '../core/inspection.js';
@@ -150,6 +150,9 @@ export function parseApply(rest) {
   if (why && options.why === undefined) options.why = why;
   return [treatment, ids ?? (target.length ? target.join(' ') : undefined), params, options];
 }
+
+/** How many warnings a failed check --strict prints before it counts the rest. */
+const STRICT_SHOWN = 40;
 
 /** A typed line is the person's: the one file method, tools.project (rubric S4), lets them do what the agent may not. */
 const PERSON = /** @type {const} */ ({ by: 'person' });
@@ -351,7 +354,18 @@ export const COMMAND_TABLE = {
   undo: ({ t, cmd }) => t.history(cmd),
   redo: (c) => COMMAND_TABLE.undo(c),
   history: ({ t }) => t.history('list'),
-  check: ({ t, rest }) => t.check(rest || undefined),
+  async check({ t, rest }) {
+    // check [glyphs | all | $p1] [--strict]: --strict makes every warning a failure, so a CI run stops on one.
+    const strict = takeFlags(rest, ['strict']);
+    const r = await t.check(strict.rest || undefined);
+    if (!strict.found.has('strict')) return r;
+    /** @type {{ glyph: string, master?: string, code: string, message: string }[]} */
+    const warnings = Array.isArray(r) ? r : r.warnings;
+    if (!warnings.length) return r;
+    const shown = warnings.slice(0, STRICT_SHOWN).map((w) => `  ${w.glyph}${w.master ? ` (${w.master})` : ''} ${w.code}: ${w.message}`);
+    const more = warnings.length > STRICT_SHOWN ? [`  and ${warnings.length - STRICT_SHOWN} more; run check without --strict for the whole list`] : [];
+    throw new Error(`check --strict: ${warnings.length} ${warnings.length === 1 ? 'warning' : 'warnings'}, and --strict fails on any. Fix ${warnings.length === 1 ? 'it' : 'them'}, or run check without --strict to list them without failing.\n${[...shown, ...more].join('\n')}`);
+  },
   render: ({ t, rest }) => ({ svg: t.render(rest || undefined) }),
   help: ({ t, rest }) => t.describe(rest || undefined),
   describe: (c) => COMMAND_TABLE.help(c),
@@ -727,12 +741,18 @@ export async function runCommand(session, line, { record = true, inner = false }
   if (ids) { session.queueIds?.(ids[1]); return null; }
   // "# by agent" (or mcp, web): the next act was that caller's and the caller policy held it live, so it
   // runs under that caller's row and is held again; the person's own line would apply directly (src/core/policy.js).
+  // "# by ci" marks every act of a CI run, so what it was refused is refused again.
   const by = text.match(/^#\s*by (\w+)$/)?.[1];
   if (by && /** @type {readonly string[]} */ (CALLER_KINDS).includes(by)) { session.queueHeld?.(by); return null; }
   if (!text) return null;
   // Any other comment stands between the mark and an act (a project file step written as a comment), so it ends the mark.
   if (text.startsWith('#')) { session.takeHeld?.(); return null; }
-  const held = !inner && typeof session.asCaller === 'function' ? session.takeHeld?.() ?? null : null;
+  // The mark can only tighten: it counts when the marked caller's row is at least as strict in every column
+  // as the row of the caller running now, and is dropped otherwise, so the act stays the running caller's.
+  // A CI run, an MCP client or a web page that reads "# by shell" is no shell; the designer's and the
+  // shell's own rows are the loosest, so their replays take every mark as before.
+  const mark = !inner && typeof session.asCaller === 'function' ? session.takeHeld?.() ?? null : null;
+  const held = mark && noLooser(mark, session.callerNow?.() ?? 'person') ? mark : null;
   try {
     // A replayed held act runs under its caller's row until it settles; nothing else runs during a replay.
     return await (held ? session.asCaller(held, () => runAct(session, text, record), { untilSettled: true }) : runAct(session, text, record));
