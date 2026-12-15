@@ -54,16 +54,18 @@ function outlineHash(layer, font) {
   /** @type {number} */
   let left;
   if (rounding.enabled) {
-    // A committed point and the left edge are both on the grid, so their difference is exact.
+    // A committed point and the left edge are both on the grid; their difference is read in grid steps,
+    // whole numbers, since a grid such as 0.1 times a step is not exact in floating point.
     const g = rounding.grid;
-    q = (v) => Math.round(v / g) * g;
+    q = (v) => Math.round(v / g);
     left = xs.length ? q(Math.min(...xs)) : 0;
   } else {
     // Off the grid, the offset from the left edge is taken in full precision, so a translation cancels,
     // and then read to the whole unit, so the six decimals a glif keeps (formats/xml.js) cannot change
     // it. The cut sits 0.318 of a unit off the half, where drawn geometry rarely lands (a stem/2 often
     // ends in .5): reading to a thousandth flipped about one diagonal letter in ten on a fractional
-    // respacing. A hand edit under half a unit goes unseen.
+    // respacing. The price: a point on a whole unit can move up to 0.82 down or left, or 0.18 up or right,
+    // unseen.
     q = (v) => Math.round(v + 0.318);
     left = xs.length ? Math.min(...xs) : 0;
   }

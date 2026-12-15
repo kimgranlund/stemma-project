@@ -182,7 +182,9 @@ export function systemTools(shared) {
     // A plan changes nothing, so any caller may see one.
     const policy = decide(shared.callerNow(), { glyphs: redrawn.length, pairs: 0, ops: [...new Set(steps.map((st) => st.op))] }, settingsOf(s.font).agent);
     if (!plan && policy.verdict !== 'direct') {
-      const held = policy.column === 'large' ? ' Name fewer glyphs, or limit it with --case.' : ' The designer can run it.';
+      // Fewer glyphs help only a caller whose small edits run directly.
+      const small = decide(shared.callerNow(), { glyphs: 1, pairs: 0, ops: [...new Set(steps.map((st) => st.op))] }, settingsOf(s.font).agent);
+      const held = small.verdict === 'direct' ? ' Name fewer glyphs, or limit it with --case.' : ' The designer can run it.';
       throw new Error(`system redraw: ${policy.reason}, so it would be ${policy.verdict === 'refuse' ? 'refused' : 'held as a proposal, which could draw over a hand edit made before it is accepted'}.${held}`);
     }
     const label = why ?? `Redraw ${redrawn.join(' ')} from the system spec`;

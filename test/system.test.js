@@ -194,7 +194,7 @@ test('system redraw never becomes a proposal: a caller the policy would hold is 
   const before = outline(s, 'H');
   const logged = s.state.log.length;
   // An MCP client's edits are held for review (src/core/policy.js).
-  await assert.rejects(Promise.resolve().then(() => s.asCaller('mcp', () => s.tools.system('redraw'))), /held as a proposal/);
+  await assert.rejects(Promise.resolve().then(() => s.asCaller('mcp', () => s.tools.system('redraw'))), /held as a proposal.*The designer can run it/);
   assert.equal(outline(s, 'H'), before);
   assert.equal(s.state.log.length, logged, 'a refused redraw logs nothing');
   assert.equal(s.state.proposals.size, 0);
@@ -221,4 +221,16 @@ test('system redraw --case limits it; bad flags and options are refused', async 
   assert.match(/** @type {any} */ (await runCommand(s, 'system redraw H --case lower')).note, /no lowercase glyph named has a stored skeleton/);
   const named = /** @type {any} */ (s.tools.system('redraw', { glyphs: 'H l' }));
   assert.deepEqual(named.redrawn, ['H', 'l'], 'glyphs as a string is a list of names');
+});
+
+test('with a grid of 0.1, respacing is not an edit of the drawing', async () => {
+  const { editedSinceDrawn } = await import('../src/core/skeleton.js');
+  const f = /** @type {any} */ (createSampleFont());
+  const t = createSession({ font: { ...f, settings: { ...f.settings, font: { ...f.settings?.font, rounding: { enabled: true, grid: 0.1 } } } }, glyph: 'n' });
+  const letters = ['O', 'V', 'A', 'v', 'x'];
+  for (const g of letters) await runCommand(t, `draw ${g}${t.font.glyphs[g] ? ' --replace' : ''}`);
+  for (const left of ['33.3', '7.1', '12.4', '61.7']) {
+    for (const g of letters) await runCommand(t, `edit setSidebearings left=${left} --glyph ${g} -- Respace`);
+    for (const g of letters) assert.deepEqual(editedSinceDrawn(t.font.glyphs[g], t.font), [], `${g} respaced to ${left} on a 0.1 grid is not an edit`);
+  }
 });
