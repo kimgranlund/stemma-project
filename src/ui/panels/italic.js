@@ -60,7 +60,7 @@ export function recipeInput(target, fields) {
 export default {
   id: 'italic',
   label: 'Italic',
-  icon: '⁄',
+  icon: 'text-italic',
   title: 'Italic: derive a slanted sibling from a master or instance at export',
   mount: solidPanel(Pane),
 };
@@ -151,7 +151,7 @@ function Pane({ session, ui }) {
       <Show when=${shown}>
         <section class="small" data-preview>
           <h3>${() => { const p = shown(); return p ? `${p.glyph} from ${p.from} at ${p.angle}°` : ''; }}</h3>
-          <div style="display: flex; gap: 8px; height: 120px">${() => { const p = shown(); return p ? [svgNode(p.svg.upright), svgNode(p.svg.derived)] : []; }}</div>
+          <div style="display: flex; gap: var(--gap-grouped); height: var(--preview-h)">${() => { const p = shown(); return p ? [svgNode(p.svg.upright), svgNode(p.svg.derived)] : []; }}</div>
           <p class="muted">${() => shown()?.note}</p>
         </section>
       </Show>

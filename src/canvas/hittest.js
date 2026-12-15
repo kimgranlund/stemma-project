@@ -26,22 +26,34 @@ export function activeHandles(layer, selection) {
 }
 
 /**
- * pt: model point. r: point radius in font units, rs: segment radius in font units.
+ * pt: model point. r: point radius in font units, rs: segment radius in font units. reach: the radius of a point's
+ * pointer target (half of --target, 24 px; docs/design/ui-geometry.md), tried last: when no point is within r and no
+ * segment within rs, the nearest point within reach wins, whatever its kind. So a node or handle is a 24 px target in
+ * open space, and never steals a click from a nearer point or from the curve under the pointer.
  * Returns { kind: 'node'|'handle'|'segment', id, segment, path, t, distance } or null.
+ * @param {any} layer @param {{ x: number, y: number }} pt
+ * @param {{ r: number, rs: number, reach?: number, selection?: Set<string> }} opts
  */
-export function hitTest(layer, pt, { r, rs, selection = new Set() }) {
+export function hitTest(layer, pt, { r, rs, reach = r, selection = new Set() }) {
   const handles = activeHandles(layer, selection);
-  let best = null;
   const rank = (p) => (selection.has(p.id) ? 0 : p.kind === 'node' ? 1 : 2);
-  for (const path of layer.paths) {
-    for (const p of path.points) {
-      if (p.kind === 'handle' && !handles.has(p.id)) continue;
-      const d = dist(p, pt);
-      if (d > r) continue;
-      const cand = { kind: p.kind, id: p.id, path: path.id, distance: d, rank: rank(p) };
-      if (!best || cand.rank < best.rank || (cand.rank === best.rank && d < best.distance)) best = cand;
+  /** The best point within a radius: ranked, the selection first, then nodes, then handles, the nearest within a rank;
+   * else the nearest. @param {number} radius @param {boolean} ranked */
+  const pointWithin = (radius, ranked) => {
+    let best = null;
+    for (const path of layer.paths) {
+      for (const p of path.points) {
+        if (p.kind === 'handle' && !handles.has(p.id)) continue;
+        const d = dist(p, pt);
+        if (d > radius) continue;
+        const cand = { kind: p.kind, id: p.id, path: path.id, distance: d, rank: ranked ? rank(p) : 0 };
+        if (!best || cand.rank < best.rank || (cand.rank === best.rank && d < best.distance)) best = cand;
+      }
     }
-  }
+    return best;
+  };
+  /** @type {any} */
+  let best = pointWithin(r, true);
   if (best) return best;
   for (const path of layer.paths) {
     for (const seg of segmentsOf(path)) {
@@ -54,7 +66,7 @@ export function hitTest(layer, pt, { r, rs, selection = new Set() }) {
       }
     }
   }
-  return best;
+  return best ?? (reach > r ? pointWithin(reach, false) : null);
 }
 
 /** Points inside a model-space rectangle; onlyNodes for Option-marquee. */

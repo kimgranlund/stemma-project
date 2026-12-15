@@ -59,7 +59,7 @@ function Layers({ session, ui }) {
 export default {
   id: 'layers',
   label: 'Layers',
-  icon: '≡',
+  icon: 'stack',
   title: 'Layers: masters, paths and live treatments',
   mount: solidPanel(Layers),
 };
