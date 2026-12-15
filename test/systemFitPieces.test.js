@@ -4,7 +4,7 @@
 // built from rectangles, slabs and circular bands, never from the drawing code, and rendered like a
 // scan; the spec starts away from the truth and the letters are drawn from skeletons or recipes.
 // Where the fit cannot recover something, the test asserts what it does today and says why.
-// Runtimes measured on Node 22, one run: 0.5 to 4.7 s a test, 26 s the file; rendering the piece is about a third of each.
+// Runtimes measured on Node 22, one run: 0.2 to 6.6 s a test, 40 s the file (26 s before the plateau walk of issue #381); rendering the piece is a part of each.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createSession } from '../src/agent/session.js';
@@ -67,7 +67,7 @@ const near = (/** @type {number} */ got, /** @type {number} */ want, /** @type {
 
 // Piece 1. True thin 80, counter 240, diag 90; the spec starts at 100, 180, 100. Copies differ by a
 // few units; one H's counter is 60 wider (a value outlier) and one E has no middle arm (a structure
-// outlier). Measured: thin 81, counter 237, diag 94, held-out 0.38 → 0.05. About 4.5 s.
+// outlier). Measured: thin 81, counter 237, diag 94, held-out 0.38 → 0.05. About 6.6 s.
 test('capitals with letterer\'s noise and two outliers: thin, counter and diag come back within 10 units, confirmed on held-out letters', async () => {
   const { run, piece, fit } = await build({
     pen: 10, setup: [START], skeletons: CAPITALS,
@@ -98,7 +98,7 @@ test('capitals with letterer\'s noise and two outliers: thin, counter and diag c
 
 // Piece 2, the negative control: drawn at the starting spec, once exactly and once with copies a
 // few units either side of it. The fit must offer no line. Measured: held-out 0.01 → 0.01 and
-// 0.04 → 0.04, every value within 1 unit of where it started. About 3.5 s for the two.
+// 0.04 → 0.04, every value within 1 unit of where it started. About 4.3 s for the two.
 test('negative control: a piece drawn at the starting spec gets no line, exact or with a few units of noise', async () => {
   const exact = /** @type {[string, Contours][]} */ ([['H', H(180, 100)], ['H', H(180, 100)], ['E', E(100)], ['E', E(100)], ['F', F(100)], ['L', L(100)], ['T', T(100)], ['N', N(180, 100)], ['N', N(180, 100)]]);
   const noisy = /** @type {[string, Contours][]} */ ([['H', H(180, 100)], ['H', H(184, 96)], ['H', H(176, 102)], ['E', E(100)], ['E', E(104)], ['F', F(100)], ['F', F(97)],
@@ -119,7 +119,7 @@ test('negative control: a piece drawn at the starting spec gets no line, exact o
 // reads an arch letter as stems with a counter between them and the crown as a bar one pen thick.
 // That is enough for counter (measured 237, held-out 0.53 → 0.10), and only counter: nothing in
 // these letters answers to thin, so the crown's "bar thickness" seeds nothing, and the fit could
-// not tell an arch whose crown is thinner, higher or squarer from this one. About 2.7 s.
+// not tell an arch whose crown is thinner, higher or squarer from this one. About 2.9 s.
 const arch = (/** @type {number} */ l, /** @type {number} */ r, top = 500) => {
   const R = (r - l) / 2, spring = top - 50 - R;
   return [rect(l - 50, 0, l + 50, spring), rect(r - 50, 0, r + 50, spring), counterclockwise(arcBand(l + R, spring, R + 50, R - 50, 0, Math.PI, 16))];
@@ -161,7 +161,7 @@ test('lowercase from arches: the fit reads n m h u as stems and a counter and re
 // Piece 4. A circular O and a D from the stem and bowl parts, true roundStem 120 (copies 120 and
 // 124, 120 and 117), spec roundStem 100; counter 300 is true and stays. Both letters read as rounds
 // (side 1, side 2, counter), so O and D each test the value fitted on the other. Measured:
-// roundStem 124, held-out 0.86 → 0.24. About 1.5 s.
+// roundStem 124, held-out 0.86 → 0.24. About 1.9 s.
 const O = (/** @type {number} */ rs) => ring(350, 350, 350, 350 - rs, 64);
 const D = (/** @type {number} */ rs, /** @type {number} */ c) => {
   const turn = 100 + c + rs - 350;
@@ -200,7 +200,7 @@ test('round letters: O and D recover a roundStem heavier than the stem, each con
 // 130 costs the most a miss can (4): a plateau. The descent used to halve its step there and stop
 // where it started, with a note that the spec already fits. It now walks on across the plateau,
 // doubling its stride, finds 150 shares the piece's structure, and descends from there. Measured:
-// roundStem 144 (copies 140 and 137), error 4 → 0.05. About 0.6 s.
+// roundStem 144 (copies 140 and 137), error 4 → 0.04. About 0.8 s.
 test('a D that reads as a round when drawn and as stems and bars in the piece: the descent walks across the plateau and finds the round stem', async () => {
   const { run, piece, fit } = await build({ pen: 10, slot: 900, setup: [ROUND_START], skeletons: { D: ROUNDS.D }, copies: [['D', D(140, 300)], ['D', D(137, 304)]] });
   const inPiece = (await run(`reference {"action":"letter","image":"${piece.image}","region":${JSON.stringify(piece.letters.D[0])},"pen":10}`)).facets;
@@ -219,7 +219,7 @@ test('a D that reads as a round when drawn and as stems and bars in the piece: t
 // whose piece has no bar, at the spec's own counter: the drawing's bar is a facet only the drawing
 // has, which no spec value takes away, so every candidate costs the same and no line is offered. The
 // note says the spec does not fit and names the bar; a negative control above (piece 2) keeps
-// "already fits" for a piece the spec does fit. About 0.4 s.
+// "already fits" for a piece the spec does fit. About 0.2 s.
 test('a fit stuck on a structure no value changes says the spec does not fit, and names what differs', async () => {
   const { fit } = await build({ pen: 10, setup: [START], skeletons: only('H'), copies: [['H', H(180, 100, false)], ['H', H(180, 100, false)]] });
   const r = await fit();
@@ -230,11 +230,45 @@ test('a fit stuck on a structure no value changes says the spec does not fit, an
   assert.ok(r.structureDiffers.H.onlyInDrawing.some((/** @type {string} */ f) => /^bar 1 /.test(f)), JSON.stringify(r.structureDiffers));
 });
 
+// The review of #381 found that a walk which took the first value to cross a structure threshold
+// could take the wrong one: roundStem is tried before counter, so a D whose true counter is wide
+// (340) and whose round stem is the spec's (100) came back roundStem 144, counter 288. Every flat value
+// and direction is now walked and descended from, and the lowest wins, so key order does not decide.
+// Measured: counter 338, roundStem 100, error 4 → 0.07. About 0.9 s.
+test('a D whose counter, not its round stem, crosses the round threshold: the fit moves the counter', async () => {
+  const { fit } = await build({ pen: 10, slot: 900, setup: [ROUND_START], skeletons: { D: ROUNDS.D }, copies: [['D', D(100, 340)], ['D', D(100, 344)]] });
+  const r = await fit();
+  near(r.values.counter.to, 342, 10, 'counter');
+  near(r.values.roundStem.to, 100, 8, 'roundStem');
+  assert.ok(r.error.after <= 0.3, `error after ${r.error.after}`);
+});
+
+// A walk ends at the bound, not at the first ripple: an N alone whose counter (520) is far from the
+// spec (180) costs about the same, with small ripples, until the drawing's counter nears the piece's.
+// Measured: counter 517, error 1.07 → 0.07. About 0.8 s.
+test('a counter far from the spec across a rippled plateau: the walk reaches it', async () => {
+  const { fit } = await build({ pen: 10, slot: 900, setup: [START], skeletons: only('N'), copies: [['N', N(520, 100)], ['N', N(516, 100)]] });
+  const r = await fit();
+  near(r.values.counter.to, 518, 12, 'counter');
+});
+
+// A mean over many letters can hide one that differs in structure: nine capitals at the spec, both
+// H's drawn without their bar, keep the mean miss under 1 tolerance. The note must still name the
+// bar rather than say the spec fits. Measured: error 0.55, unchanged. About 2.8 s.
+test('a structure difference in one letter of many is named even when the mean miss is small', async () => {
+  const copies = /** @type {[string, Contours][]} */ ([['H', H(180, 100, false)], ['H', H(180, 100, false)], ['E', E(100)], ['E', E(100)], ['F', F(100)], ['L', L(100)], ['T', T(100)], ['N', N(180, 100)], ['N', N(180, 100)]]);
+  const r = await (await build({ pen: 10, setup: [START], skeletons: CAPITALS, copies })).fit();
+  assert.ok(r.error.after <= 1, `error after ${r.error.after}`);
+  assert.equal(r.line, null);
+  assert.doesNotMatch(r.note, /already fits/);
+  assert.match(r.note, /^the values fit as well as the fit can tell, but the drawing and the piece differ in structure \(H has bar 1 only in the drawing\)/);
+});
+
 // Piece 5. The capitals of piece 1 without noise at 6.5 px a pen, no pen given, copies 47.45 px
 // apart so each lands on a different pixel phase. Measured: the copies' pens read H 7 7, E 6 6,
 // F 6 6, L 6 7, T 6 7, N 7 7, the pooled pen 6.5, counter 236. thin comes back 92, not 80: an
 // 80-unit bar is 5.2 px and reads as 6 whole pixels, 0.92 pen, in most copies, so at this size thin
-// moves the right way and stops a pixel short. diag comes back 93 for the same reason. About 3.5 s.
+// moves the right way and stops a pixel short. diag comes back 93 for the same reason. About 5.2 s.
 const CLEAN = /** @type {Record<string, Contours>} */ ({ H: H(240, 80), E: E(80), F: F(80), L: L(80), T: T(80), N: N(240, 90) });
 const twoEach = (/** @type {string} */ letters) => /** @type {[string, Contours][]} */ ([...letters].flatMap((g) => [[g, CLEAN[g]], [g, CLEAN[g]]]));
 test('a 6.5 px pen, pooled: the pen and the counter come back; thin stops a pixel short of its true 80', async () => {
@@ -254,7 +288,7 @@ test('a 6.5 px pen, pooled: the pen and the counter come back; thin stops a pixe
 // and F pull the pool down: with one stem their pen is the median of stem and bars, and the bars are
 // thin. With H and N only the pen is 7, and the counter, read in a pen 8% too wide, comes back 212
 // for a true 240. The verdict is still "better": every letter is read in the same pen, so held-out
-// letters cannot see a wrong unit. About 2.2 s.
+// letters cannot see a wrong unit. About 3.2 s.
 test('a 6.5 px pen pooled from two-stem letters alone reads 7, and the counter comes back 12% short with a "better" verdict', async () => {
   const r = await (await build({ k: 0.065, slot: 730, setup: [START], skeletons: only('HN'), copies: twoEach('HN') })).fit();
   assert.equal(r.pen.pixels, 7);
@@ -267,7 +301,7 @@ test('a 6.5 px pen pooled from two-stem letters alone reads 7, and the counter c
 
 // The same bias at 10 px, where stems are exact: piece 1 without its pen pools to under 10, because
 // E and F (one stem, arms 8 px) read a pen of 8. The counter then comes back about 4% wide (249).
-// About 3.4 s.
+// About 5.0 s.
 test('thin arms pull a pooled pen down: the clean capitals at 10 px pool to under 10 and the counter comes back wide', async () => {
   const r = await (await build({ setup: [START], skeletons: CAPITALS, copies: twoEach('HEFLTN') })).fit();
   assert.ok(r.pen.pixels < 9.9 && r.pen.pixels >= 9.4, `pen ${r.pen.pixels}`);
@@ -279,7 +313,7 @@ test('thin arms pull a pooled pen down: the clean capitals at 10 px pool to unde
 // N's say 240, and calls it better. With two H's of different structure (one has no bar) H has no
 // agreed structure: it costs 4 whatever the values, so the full fit is right (counter 237, thin 80)
 // but held-out H stays at 4, held-out N is fitted on letters that cannot move counter, and the
-// verdict is "no better than the noise" with a caution. About 4 s for the two.
+// verdict is "no better than the noise" with a caution. About 5.5 s for the two.
 test('two copies that disagree: a value outlier drags the counter half way, a structure tie hides a right fit behind the verdict', async () => {
   const rest = /** @type {[string, Contours][]} */ ([['E', E(80)], ['E', E(80)], ['N', N(240, 90)], ['N', N(240, 90)]]);
   const value = await (await build({ pen: 10, setup: [START], skeletons: only('HEN'), copies: [['H', H(240, 80)], ['H', H(300, 80)], ...rest] })).fit();

@@ -11,8 +11,8 @@
 // travel are the letters' own and do not count.
 //
 // The descent runs from the spec and from the pooled facets of the letters it fits (never a held-out
-// letter's), keeps the better, and moves one value at a time by a quarter stem, halving the step when neither way helps
-// (walking on across a plateau first, where both ways cost the same), until it is under 0.05 stem, inside optical bounds. Each letter is held out in turn (leave one
+// letter's), keeps the better, and moves one value at a time by a quarter stem, halving the step when neither way helps,
+// until it is under 0.05 stem, then walks out across any plateau and descends again from there, inside optical bounds. Each letter is held out in turn (leave one
 // letter out): the values fitted on the others are judged on it, so a fit that only bends the
 // spec to the letters it saw shows as no better on the held-out ones. stem is the unit the piece is
 // read in, so it is not fitted.
@@ -193,7 +193,28 @@ export async function fitSystem(shared, { piece: given, master, kase = 'upper' }
     const runs = [current, ...(own.some((k) => seeds[k] !== current[k]) ? [{ ...current, ...Object.fromEntries(own.map((k) => [k, seeds[k]])) }] : [])].map((from) => descendFrom(set, own, from));
     return runs.sort((p, q) => p.error - q.error)[0];
   };
+  /**
+   * The descent from one start, then out of where it settles across any plateau: each value and
+   * direction whose first step costs about what standing still does (within NOISE) is walked to its
+   * bound, and the descent runs again from the lowest value each walk passed; the lowest result wins.
+   * Every flat value and direction is tried, not the first, so which value crosses a structure
+   * threshold first does not decide the fit (issue #381, review). Walks start only from where a
+   * descent settles, and a descent that started from a walk does not walk again.
+   */
   const descendFrom = (/** @type {string[]} */ set, /** @type {string[]} */ own, /** @type {Record<string, number>} */ from) => {
+    const settled = settle(set, own, from);
+    /** @type {{ values: Record<string, number>, error: number }[]} */
+    const results = [settled];
+    for (const k of own) {
+      for (const dir of [1, -1]) {
+        const landing = walk(set, settled.values, k, dir, settled.error);
+        if (landing) results.push(settle(set, own, landing));
+      }
+    }
+    return results.sort((p, q) => p.error - q.error)[0];
+  };
+  /** Coordinate descent: a quarter stem first, halving when neither way helps, to under STOP. */
+  const settle = (/** @type {string[]} */ set, /** @type {string[]} */ own, /** @type {Record<string, number>} */ from) => {
     const v = { ...from };
     let best = total(set, v);
     /** @type {Record<string, number>} */
@@ -202,24 +223,11 @@ export async function fitSystem(shared, { piece: given, master, kase = 'upper' }
       for (const k of own) {
         if (step[k] < STOP * stem) continue;
         let moved = false;
-        /** The directions whose first step cost exactly what standing still does: a plateau, not a rise. */
-        const flat = [];
         for (const dir of [1, -1]) {
           const cand = { ...v, [k]: clamp(k, Math.round(v[k] + dir * step[k])) };
           if (cand[k] === v[k]) continue;
           const e = total(set, cand);
           if (e < best - 1e-9) { Object.assign(v, cand); best = e; moved = true; break; }
-          if (Math.abs(e - best) <= 1e-9) flat.push(dir);
-        }
-        // On a plateau halving only searches nearer, where nothing changes either, and the descent
-        // stops where it started (a D that reads as a round when drawn and as stems in the piece shares
-        // no facet until roundStem crosses the reader's round threshold, issue #381). Walk on across
-        // it, doubling the stride, to the first value that costs something else; keep it only if lower.
-        if (!moved) {
-          for (const dir of flat) {
-            const walked = walk(set, v, k, dir, step[k], best);
-            if (walked) { Object.assign(v, walked.values); best = walked.error; moved = true; break; }
-          }
         }
         if (!moved) step[k] /= 2;
       }
@@ -227,15 +235,22 @@ export async function fitSystem(shared, { piece: given, master, kase = 'upper' }
     return { values: v, error: best };
   };
   /**
-   * From a plateau, strides of twice, four times… the step in one direction, to the bound or the first
-   * value that costs other than the plateau: that value when it is lower, else null.
+   * Across a plateau in one direction. Halving only searches nearer, where nothing changes either (a D
+   * that reads as a round when drawn and as stems in the piece shares no facet until roundStem crosses
+   * the reader's round threshold, issue #381). When the first step costs within NOISE of standing
+   * still, stride on, doubling, to the bound and return the lowest value passed if it is lower than
+   * where the walk began; a ripple on the way does not end it. A rise at the first step is a real
+   * slope, not a plateau: null.
    */
-  const walk = (/** @type {string[]} */ set, /** @type {Record<string, number>} */ v, /** @type {string} */ k, /** @type {number} */ dir, /** @type {number} */ step, /** @type {number} */ plateau) => {
-    for (let stride = 2 * step; ; stride *= 2) {
+  const walk = (/** @type {string[]} */ set, /** @type {Record<string, number>} */ v, /** @type {string} */ k, /** @type {number} */ dir, /** @type {number} */ base) => {
+    const first = { ...v, [k]: clamp(k, Math.round(v[k] + dir * FIRST_STEP * stem)) };
+    if (first[k] === v[k] || total(set, first) > base + NOISE) return null;
+    let low = null, lowError = base;
+    for (let stride = 2 * FIRST_STEP * stem; ; stride *= 2) {
       const cand = { ...v, [k]: clamp(k, Math.round(v[k] + dir * stride)) };
       const e = total(set, cand);
-      if (e < plateau - 1e-9) return { values: cand, error: e };
-      if (e > plateau + 1e-9 || cand[k] === clamp(k, dir * Infinity)) return null;
+      if (e < lowError - 1e-9) { low = cand; lowError = e; }
+      if (cand[k] === clamp(k, dir * Infinity)) return low;
     }
   };
 
@@ -298,7 +313,7 @@ export async function fitSystem(shared, { piece: given, master, kase = 'upper' }
     values: report, error: { before, after, note: 'mean miss over the system facets of every letter, in tolerances (under 1 is within)' },
     heldOut: { letters: heldOut, before: hb, after: ha }, verdict,
     overlap: { before: await overlap(current), after: await overlap(all.values), note: 'median ink overlap over every copy, a guide only' },
-    line, ...(line ? { then: `system redraw --case ${kase}`, ...(!better ? { caution: 'the held-out letters do not confirm it; weigh it before running the line' } : unjudged.length ? { caution: `no held-out letter tests ${unjudged.join(', ')}; the verdict speaks only for the rest` } : {}) } : { note: noLineNote(after, differs) }),
+    line, ...(line ? { then: `system redraw --case ${kase}`, ...cautionOf(better, unjudged, after, differs) } : { note: noLineNote(after, differs) }),
     ...(Object.keys(differs).length ? { structureDiffers: differs } : {}),
     unfitted: 'stem: it is the unit the piece is read in; widths, bar heights and diagonal travel: each letter\'s own',
     changed: 'nothing; run the line to set the values, then redraw',
@@ -306,17 +321,39 @@ export async function fitSystem(shared, { piece: given, master, kase = 'upper' }
 }
 
 const r2 = (/** @type {number} */ v) => Math.round(v * 100) / 100;
-/** Over this mean miss, in tolerances, a fit that moved nothing has not found a fit: it is stuck (issue #381). */
+/** Over this mean miss, in tolerances, the letters do not fit: a fit that moved nothing is stuck (issue #381). */
 const FITS = 1;
 
+/** The parts the drawing or the piece has alone, per letter, each named once ("bar 1", not its five facets). @param {Record<string, { onlyInPiece: string[], onlyInDrawing: string[] }>} differs */
+function structureWords(differs) {
+  const parts = (/** @type {string[]} */ names) => [...new Set(names.map((n) => n.match(/^[a-z]+ \d+/)?.[0] ?? n))].join(', ');
+  return Object.entries(differs).map(([g, d]) => `${g} has ${[d.onlyInDrawing.length ? `${parts(d.onlyInDrawing)} only in the drawing` : '', d.onlyInPiece.length ? `${parts(d.onlyInPiece)} only in the piece` : ''].filter(Boolean).join(' and ')}`).join('; ');
+}
+
 /**
- * What a fit that offers no line says: that the spec fits only when the letters are within their
- * tolerances, else that it is stuck, and why when the drawing and the piece differ in structure.
+ * What a fit that offers no line says. "Already fits" only when the letters are within their
+ * tolerances and agree in structure with the piece; a structure difference is named either way, since
+ * no spec value changes it and a mean over many letters can hide one.
  * @param {number} after @param {Record<string, { onlyInPiece: string[], onlyInDrawing: string[] }>} differs
  */
 function noLineNote(after, differs) {
-  if (after <= FITS) return 'the spec already fits as well as the fit can tell';
-  const why = Object.entries(differs).map(([g, d]) => `${g} has ${[d.onlyInDrawing.length ? `${d.onlyInDrawing.join(', ')} only in the drawing` : '', d.onlyInPiece.length ? `${d.onlyInPiece.join(', ')} only in the piece` : ''].filter(Boolean).join(' and ')}`);
-  return `no value the fit tries draws the letters closer to the piece, yet they still miss it by ${after} tolerances, so the spec does not fit`
-    + (why.length ? `: the drawing and the piece differ in structure (${why.join('; ')}), which no spec value changes; check the skeletons against the piece` : '; check the piece\'s letter boxes and pen, and the skeletons');
+  const structure = Object.keys(differs).length ? `the drawing and the piece differ in structure (${structureWords(differs)}), which no spec value changes; check those skeletons against the piece` : '';
+  if (after <= FITS) return structure ? `the values fit as well as the fit can tell, but ${structure}` : 'the spec already fits as well as the fit can tell';
+  return `no value the fit tries draws the letters closer to the piece, yet they still miss it by ${after} tolerances, so the spec does not fit${structure ? `: ${structure}` : '; check the piece\'s letter boxes and pen, and the skeletons'}`;
+}
+
+/**
+ * The caution beside a line, if any: held-out letters that do not confirm it, values none of them
+ * tests, and letters still far off or differing in structure at the values proposed.
+ * @param {boolean} better @param {string[]} unjudged @param {number} after
+ * @param {Record<string, { onlyInPiece: string[], onlyInDrawing: string[] }>} differs
+ * @returns {{ caution?: string }}
+ */
+function cautionOf(better, unjudged, after, differs) {
+  const parts = [
+    !better ? 'the held-out letters do not confirm it; weigh it before running the line' : unjudged.length ? `no held-out letter tests ${unjudged.join(', ')}; the verdict speaks only for the rest` : '',
+    after > FITS ? `the letters still miss the piece by ${after} tolerances at these values` : '',
+    Object.keys(differs).length ? `the drawing and the piece differ in structure (${structureWords(differs)}), which no spec value changes` : '',
+  ].filter(Boolean);
+  return parts.length ? { caution: parts.join('; ') } : {};
 }
