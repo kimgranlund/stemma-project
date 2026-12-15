@@ -303,9 +303,10 @@ export function handlesInTriangle(p0, d0, a, p3, d1, b, { margin = 0.02, gap = 1
       if (!r || r.s <= 0 || r.u <= 0) return 0;
       return r.s < 1 - 1e-6 ? 1 : r.u < 1 - 1e-6 ? 2 : 0;
     };
-    for (let k = 0, w = past(ra, rb); w && k < 12; k++, w = past(ra, rb)) {
-      if (w === 1 && ra * 0.9 >= floor) ra *= 0.9;
-      else if (w === 2 && rb * 0.9 >= floor) rb *= 0.9;
+    // Each step takes a tenth off, so the floor is reached in a few dozen steps; one still past then counts as short.
+    for (let w = past(ra, rb), k = 0; w; w = past(ra, rb), k++) {
+      if (k < 200 && w === 1 && ra * 0.9 >= floor) ra *= 0.9;
+      else if (k < 200 && w === 2 && rb * 0.9 >= floor) rb *= 0.9;
       else { short++; break; }
     }
   }

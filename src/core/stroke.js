@@ -280,12 +280,17 @@ export function expandStroke(skeleton, { widths, cap = ['butt', 'butt'], join = 
     const ends = segs.map((seg) => offsetEnds(seg, sign, half[seg.a], half[seg.b]));
     // A smooth skeleton node stays a smooth outline node: the pieces on either side of a merged join take
     // one tangent there, before their handles are solved. A line cannot turn, so a curve beside it takes
-    // the line's direction; two curves take the mean of theirs.
+    // the line's direction; two curves take the mean of theirs. Two exceptions keep each piece's own: a
+    // level or plumb skeleton node, whose curve keeps the skeleton's direction so the extreme stays on
+    // the node, and a side that folds on one piece only, where the two tangents point apart and a mean
+    // would turn the unfolded piece round.
     thePlan.joins.forEach((jn, j) => {
       if (jn[side] !== 'merge') return;
-      const a = ends[j], b = ends[(j + 1) % segs.length];
-      const lineA = segs[j].type === 'line', lineB = segs[(j + 1) % segs.length].type === 'line';
+      const k = (j + 1) % segs.length, a = ends[j], b = ends[k];
+      const lineA = segs[j].type === 'line', lineB = segs[k].type === 'line';
       if (lineA && lineB) return;
+      const T = lineA ? tangent(segs[k].c, 0) : tangent(segs[j].c, 1);
+      if (Math.abs(T.x) < LEVEL || Math.abs(T.y) < LEVEL || dot(a.t1, b.t0) <= 0) return;
       const mean = lineA ? a.t1 : lineB ? b.t0 : (len(add(a.t1, b.t0)) > 1e-9 ? norm(add(a.t1, b.t0)) : a.t1);
       if (!lineA) a.t1 = mean;
       if (!lineB) b.t0 = mean;
