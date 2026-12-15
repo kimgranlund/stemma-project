@@ -21,7 +21,7 @@ import { defaultMasterOf } from '../core/model.js';
 
 /** A receipt for each built font: its file name, the SHA-256 of its exact bytes and the target it came from. */
 async function buildsOf(fonts, format) {
-  return Promise.all(fonts.map(async (f) => ({ fileName: f.fileName, digest: await digestOf(f.bytes), targetId: f.target?.id ?? null, styleName: f.target?.styleName ?? null, format, bytes: f.bytes })));
+  return Promise.all(fonts.map(async (f) => ({ fileName: f.fileName, digest: await digestOf(f.bytes), targetId: f.target?.id ?? null, styleName: f.target?.styleName ?? null, format, ...(f.hinted ? { hinted: true } : {}), bytes: f.bytes })));
 }
 
 /**
@@ -44,7 +44,7 @@ export async function zipProject(fs, projectId) {
  * Returns { bytes, fileName, files }.
  * @param {any} fs the project's folder in the store
  * @param {string} projectId
- * @param {{ format?: string, options?: { only?: string, masters?: boolean, keepOverlaps?: boolean, omitSkipped?: boolean } }} req
+ * @param {{ format?: string, options?: { only?: string, masters?: boolean, keepOverlaps?: boolean, omitSkipped?: boolean, autohint?: boolean } }} req
  */
 export async function buildExportFile(fs, projectId, { format = 'zip', options = {} }) {
   if (format === 'zip') { const r = await zipProject(fs, projectId); return { ...r, files: null }; }
@@ -81,7 +81,7 @@ export async function buildExportFile(fs, projectId, { format = 'zip', options =
   }
   if (format === 'otf' || format === 'ttf') {
     const { font } = await loadProject(saved);
-    const r = await compileFonts(font, { format, tree, srcDir, only: options.only ?? null, masters: !!options.masters, keepOverlaps: !!options.keepOverlaps, omitSkipped: !!options.omitSkipped });
+    const r = await compileFonts(font, { format, tree, srcDir, only: options.only ?? null, masters: !!options.masters, keepOverlaps: !!options.keepOverlaps, omitSkipped: !!options.omitSkipped, autohint: !!options.autohint });
     if (!r.fonts.length) throw new Error(`export: no font was built. ${r.failed.map((f) => `${f.font}: ${f.reason}`).join(' ')}`);
     const notes = [...r.failed.map((f) => `Not built: ${f.font}: ${f.reason}`), ...r.notes];
     const fonts = r.fonts.map((f) => f.fileName);

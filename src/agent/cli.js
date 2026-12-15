@@ -48,6 +48,7 @@
 //   checkpoint "before serifs" -- why      checkpoints      restore "before serifs"
 //   export zip|ufo|glyphs|glyphspackage|otf|ttf|variable [--propose]   (writes the file; --propose holds it until accept $p3)
 //     otf and ttf: [--only STYLE|ID] one master or instance, [--masters] no instances, [--keep-overlaps]
+//     otf: [--autohint] CFF stem hints from Stemma's autohinter (src/export/autohint.js)
 //     variable: [--only NAME] one of the variable fonts the designspace describes (<variable-fonts>, or one per discrete axis value)
 //     otf, ttf, variable, glyphs and glyphspackage: [--omit-skipped] build without live treatments whose target is gone or ambiguous, naming each
 //   skills [words]    skill ink-traps     (list or match skills; print one)
@@ -521,7 +522,7 @@ export const COMMAND_TABLE = {
     const only = at >= 0 ? toks[at + 1] : null;
     if (at >= 0 && (!only || only.startsWith('--'))) throw new Error('export: --only needs a master or instance name, as in: export otf --only Bold (or, for export variable, a variable font name)');
     const format = toks.find((x, i) => !x.startsWith('--') && (at < 0 || i !== at + 1)) ?? 'zip';
-    return t.project({ action: 'export', format, propose, only, masters: toks.includes('--masters'), keepOverlaps: toks.includes('--keep-overlaps'), omitSkipped: toks.includes('--omit-skipped') }, PERSON);
+    return t.project({ action: 'export', format, propose, only, masters: toks.includes('--masters'), keepOverlaps: toks.includes('--keep-overlaps'), omitSkipped: toks.includes('--omit-skipped'), autohint: toks.includes('--autohint') }, PERSON);
   },
   words({ t, rest }) {
     // The unknown-word queue: open words by default, every word with "words all".

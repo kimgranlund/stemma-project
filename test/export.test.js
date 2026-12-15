@@ -412,3 +412,166 @@ test('export: usWeightClass for a wght axis with and without a map (GlyphsUnitTe
   assert.equal(weightRule([{ tag: 'wdth', inner: '', min: 75, max: 100, default: 100 }]).kind, 'none');
   assert.deepEqual(['Extra Light', 'SemiBold', 'Bold Italic', 'Black', 'Web'].map(weightClassFromName), [200, 600, 700, 900, 400]);
 });
+
+// ---------------------------------------------------------------- CFF autohinting (issue #87)
+
+/**
+ * The stem hints of every glyph of an OTF, read by a Type 2 reader written here from TN 5176 and
+ * 5177 (not src/export/cff.js): { name: { h: [[lo, hi]], v: [[lo, hi]], ops: [operator] } } with
+ * ghosts as their edge pairs, and the Private DICT's raw operands by operator.
+ */
+function hintsOf(bytes) {
+  const b = readSfnt(bytes).tables.get('CFF ');
+  const index = (at) => {
+    const n = (b[at] << 8) | b[at + 1];
+    if (!n) return { items: [], end: at + 2 };
+    const os = b[at + 2], off = (i) => { let v = 0; for (let k = 0; k < os; k++) v = v * 256 + b[at + 3 + i * os + k]; return v; };
+    const base = at + 2 + (n + 1) * os;
+    return { items: Array.from({ length: n }, (_, i) => b.slice(base + off(i), base + off(i + 1))), end: base + off(n) };
+  };
+  const dict = (d) => {
+    const out = {}; let ops = [];
+    for (let i = 0; i < d.length;) {
+      const v = d[i];
+      if (v <= 21) { const op = v === 12 ? 1200 + d[++i] : v; i++; out[op] = ops; ops = []; }
+      else if (v === 28) { ops.push((d[i + 1] << 24 >> 16) | d[i + 2]); i += 3; }
+      else if (v === 29) { ops.push((d[i + 1] << 24) | (d[i + 2] << 16) | (d[i + 3] << 8) | d[i + 4]); i += 5; }
+      else if (v === 30) { while ((d[i] & 15) !== 15 && (d[i] >> 4) !== 15) i++; i++; ops.push('real'); }
+      else if (v <= 246) { ops.push(v - 139); i++; }
+      else if (v <= 250) { ops.push((v - 247) * 256 + d[i + 1] + 108); i += 2; }
+      else { ops.push(-(v - 251) * 256 - d[i + 1] - 108); i += 2; }
+    }
+    return out;
+  };
+  const names = index(b[2]), top = index(names.end), strings = index(top.end);
+  const td = dict(top.items[0]);
+  const charStrings = index(td[17][0]).items;
+  const priv = dict(b.slice(td[18][1], td[18][1] + td[18][0]));
+  const f = opentype.parse(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+  void strings;
+  const glyphs = {};
+  charStrings.forEach((cs, gid) => {
+    const stack = [], ops = [], h = [], v = [];
+    for (let i = 0; i < cs.length;) {
+      const x = cs[i];
+      if (x === 28) { stack.push((cs[i + 1] << 24 >> 16) | cs[i + 2]); i += 3; continue; }
+      if (x >= 32) { if (x <= 246) { stack.push(x - 139); i++; } else if (x <= 250) { stack.push((x - 247) * 256 + cs[i + 1] + 108); i += 2; } else if (x <= 254) { stack.push(-(x - 251) * 256 - cs[i + 1] - 108); i += 2; } else { i += 5; stack.push(0); } continue; }
+      const op = x === 12 ? 1200 + cs[i + 1] : x;
+      i += x === 12 ? 2 : 1;
+      ops.push(op);
+      if (op === 1 || op === 3) {
+        const args = stack.length % 2 ? stack.slice(1) : stack;
+        let end = 0;
+        for (let k = 0; k < args.length; k += 2) {
+          const pos = end + args[k], w = args[k + 1];
+          (op === 1 ? h : v).push(w === -21 ? [pos + w, pos + w] : w === -20 ? [pos, pos] : [pos, pos + w]);
+          end = pos + w;
+        }
+      }
+      stack.length = 0;
+      if (op === 21 || op === 22 || op === 4) { ops.push('...'); break; }
+    }
+    glyphs[f.glyphs.get(gid).name] = { h, v, ops };
+  });
+  return { glyphs, priv };
+}
+
+/** Stems of one direction, as encoded (ghosts as their 20- or 21-unit band): sorted and none overlapping. */
+function stemsInOrder(stems) {
+  return stems.every((s, i) => i === 0 || s[0] > stems[i - 1][1]);
+}
+
+async function hintedSample({ zones = true, lib = null } = {}) {
+  const font = createSampleFont();
+  if (zones) for (const m of font.masters) m.zones = { baseline: -12, xHeight: 12, capHeight: 12, ascender: 12, descender: -12 };
+  if (lib) Object.values(font.glyphs.n.layers)[0].lib = lib;
+  return font;
+}
+
+test('autohint: the sample font gets the stems and Private DICT fontTools reads in the fixture, and the same font without autohint has none', async () => {
+  const expected = JSON.parse(await readFile(join(FIXTURE, 'autohint-expected.json'), 'utf8'));
+  const font = await hintedSample();
+  const on = await compileFonts(font, { format: 'otf', masters: true, autohint: true, now: Date.UTC(2026, 11, 15) });
+  const off = await compileFonts(font, { format: 'otf', masters: true, now: Date.UTC(2026, 11, 15) });
+  assert.deepEqual(on.failed, []);
+  for (const f of on.fonts) {
+    const master = f.target.styleName;
+    const want = expected.stemma[master];
+    const got = hintsOf(f.bytes);
+    for (const [name, prog] of Object.entries(want.glyphs)) {
+      // fontTools' program: hstem operands, then vstem operands, as relative pairs.
+      const ops = prog.filter((t) => typeof t === 'string');
+      assert.deepEqual(got.glyphs[name].ops.filter((o) => o !== '...').map((o) => ({ 1: 'hstem', 3: 'vstem', 21: 'rmoveto', 22: 'hmoveto', 4: 'vmoveto' })[o]), ops, `${master} ${name}`);
+    }
+    assert.deepEqual(got.priv[6], want.private.BlueValues.map((v, i, a) => (i ? v - a[i - 1] : v)), 'BlueValues, as deltas');
+    assert.deepEqual(got.priv[11], [want.private.StdVW]);
+    assert.deepEqual(got.priv[10], [want.private.StdHW]);
+    // The ghosts: a bottom ghost on the baseline and a top ghost at the x-height in v.
+    assert.deepEqual(got.glyphs.v.h, [[0, 0], [500, 500]]);
+    assert.deepEqual(got.glyphs.o.h.length, 2);
+  }
+  // o's stems are where its drawing puts them: the outer and inner extremes of the bowl.
+  const bold = hintsOf(on.fonts.find((f) => f.target.styleName === 'Bold').bytes).glyphs.o;
+  assert.deepEqual(bold.h, [[-12, 95], [405, 512]]);
+  assert.deepEqual(bold.v, [[40, 160], [440, 560]]);
+  // The negative control: without autohint no glyph has a hint operator and the Private DICT is empty.
+  for (const f of off.fonts) {
+    const got = hintsOf(f.bytes);
+    for (const g of Object.values(got.glyphs)) assert.ok(!g.ops.some((o) => [1, 3, 18, 19, 20, 23].includes(o)));
+    assert.deepEqual(got.priv, {});
+  }
+});
+
+test('autohint: advances, cmap and every outline stay as they were; only CFF changes, and the build is deterministic', async () => {
+  const font = await hintedSample();
+  const now = Date.UTC(2026, 11, 15);
+  const on = await compileFonts(font, { format: 'otf', masters: true, autohint: true, now });
+  const again = await compileFonts(font, { format: 'otf', masters: true, autohint: true, now });
+  const off = await compileFonts(font, { format: 'otf', masters: true, now });
+  for (let i = 0; i < on.fonts.length; i++) {
+    const a = readSfnt(on.fonts[i].bytes).tables, b = readSfnt(off.fonts[i].bytes).tables;
+    for (const t of ['hmtx', 'cmap', 'hhea', 'OS/2', 'name', 'post', 'maxp']) assert.deepEqual(a.get(t), b.get(t), t);
+    assert.notDeepEqual(a.get('CFF '), b.get('CFF '));
+    const [dOn, dOff] = [describe(on.fonts[i].bytes), describe(off.fonts[i].bytes)];
+    assert.deepEqual(dOn.order, dOff.order);
+    assert.deepEqual(dOn.glyphs, dOff.glyphs);
+    assert.deepEqual(on.fonts[i].bytes, again.fonts[i].bytes);
+    assert.equal(on.fonts[i].hinted, true);
+  }
+});
+
+test('autohint: every glyph of the five-master fixture gets stems sorted and apart, as Type 2 asks without hint replacement; the order check fails an overlap', async () => {
+  const { tree } = await loadFixture();
+  const { font } = readSources(tree, 'src/Exp.designspace');
+  for (const m of font.masters) m.zones = { baseline: -15, xHeight: 15, capHeight: 15, ascender: 15, descender: -15 };
+  const r = await compileFonts(font, { format: 'otf', tree, srcDir: 'src', autohint: true, now: Date.UTC(2026, 11, 15) });
+  assert.deepEqual(r.failed, []);
+  assert.ok(r.fonts.length >= 5);
+  let stems = 0;
+  for (const f of r.fonts) {
+    for (const [name, g] of Object.entries(hintsOf(f.bytes).glyphs)) {
+      assert.ok(stemsInOrder(g.h) && stemsInOrder(g.v), `${f.fileName} ${name}`);
+      stems += g.h.length + g.v.length;
+    }
+  }
+  assert.ok(stems > 20, `${stems} stems`);
+  // The check bites: overlapping or unsorted stems fail it.
+  assert.equal(stemsInOrder([[0, 100], [90, 150]]), false);
+  assert.equal(stemsInOrder([[200, 250], [0, 100]]), false);
+});
+
+test('autohint: a font without zones, hints drawn by hand, or a TrueType export is refused with what to do next; other fonts still build', async () => {
+  const none = await compileFonts(await hintedSample({ zones: false }), { format: 'otf', masters: true, autohint: true });
+  assert.equal(none.fonts.length, 0);
+  assert.match(none.failed[0].reason, /no overshoot zones.*setMaster.*Export without autohint/);
+  const manual = await compileFonts(await hintedSample({ lib: { 'public.postscript.hints': { formatVersion: '1' } } }), { format: 'otf', masters: true, autohint: true });
+  assert.ok(manual.failed.length >= 1);
+  assert.match(manual.failed[0].reason, /hints drawn by hand \(n\).*Export without autohint/);
+  await assert.rejects(compileFonts(await hintedSample(), { format: 'ttf', autohint: true }), /export otf only.*#44/);
+  // One master with zones builds hinted; the other fails with its reason, and nothing else changes.
+  const mixed = await hintedSample();
+  delete mixed.masters[1].zones;
+  const r = await compileFonts(mixed, { format: 'otf', masters: true, autohint: true });
+  assert.deepEqual(r.fonts.map((f) => f.target.styleName), [mixed.masters[0].name]);
+  assert.deepEqual(r.failed.map((f) => f.font), [mixed.masters[1].name]);
+});

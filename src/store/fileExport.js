@@ -73,6 +73,7 @@ export function exportTools({ store, session, download, now, saved, proof, proje
       }
       out.notes.push(...plan.refused);
       if (options.keepOverlaps) out.keepOverlaps = true;
+      if (options.autohint) { out.autohint = true; out.notes.push('Each font gets CFF stem hints from Stemma\'s autohinter (no hint replacement yet); a font that cannot be hinted is not built, and the reason says why.'); }
     }
     if (f.variable) {
       if (font.masters.length < 2) throw new Error('export variable: a variable font needs at least two masters; this font has one. Export otf or ttf instead.');
@@ -150,14 +151,15 @@ export function exportTools({ store, session, download, now, saved, proof, proje
    * held, never let through. direct: true is the person's own click in the header; it counts only
    * for the person, and a refusal stands whatever the flags.
    * omitSkipped builds a font binary or a .glyphs file without live treatments whose target is gone or ambiguous, naming each.
-   * @param {{ format?: string, propose?: boolean, direct?: boolean, caller?: import('../core/policy.js').CallerKind, only?: string | null, masters?: boolean, keepOverlaps?: boolean, omitSkipped?: boolean }} [req]
+   * @param {{ format?: string, propose?: boolean, direct?: boolean, caller?: import('../core/policy.js').CallerKind, only?: string | null, masters?: boolean, keepOverlaps?: boolean, omitSkipped?: boolean, autohint?: boolean }} [req]
    */
-  async function exportFont({ format = 'zip', propose = false, direct = false, caller = 'agent', only = null, masters = false, keepOverlaps = false, omitSkipped = false } = {}) {
+  async function exportFont({ format = 'zip', propose = false, direct = false, caller = 'agent', only = null, masters = false, keepOverlaps = false, omitSkipped = false, autohint = false } = {}) {
+    if (autohint && format !== 'otf') throw new Error(`export ${format}: --autohint adds CFF hints, so it is for export otf only; TrueType hinting is not built yet (issue #44).`);
     if (formats[format]?.variable && (masters || keepOverlaps)) throw new Error('export variable builds its fonts from every master, with overlaps kept; --masters and --keep-overlaps are for otf and ttf.');
     if (formats[format]?.variable && only && variableFontPlan(session.font).single) throw new Error('export variable --only picks one of the variable fonts a designspace describes (<variable-fonts>, or one per discrete axis value); this one describes a single variable font, so export variable without --only.');
     const binary = formats[format]?.fonts || formats[format]?.variable;
     const drawsTreatments = binary || format === 'glyphs' || format === 'glyphspackage';
-    const options = binary ? { ...(only ? { only } : {}), ...(masters ? { masters: true } : {}), ...(keepOverlaps ? { keepOverlaps: true } : {}), ...(omitSkipped ? { omitSkipped: true } : {}) } : drawsTreatments && omitSkipped ? { omitSkipped: true } : {};
+    const options = binary ? { ...(only ? { only } : {}), ...(masters ? { masters: true } : {}), ...(keepOverlaps ? { keepOverlaps: true } : {}), ...(omitSkipped ? { omitSkipped: true } : {}), ...(autohint ? { autohint: true } : {}) } : drawsTreatments && omitSkipped ? { omitSkipped: true } : {};
     const summary = exportSummary(format, options);
     const policy = decide(caller, { export: true }, settingsOf(session.font).agent);
     if (policy.verdict === 'refuse') throw new Error(`export: ${policy.reason}`);

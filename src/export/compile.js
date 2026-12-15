@@ -18,6 +18,7 @@ import { featuresFromNamesOf, unicodesByName } from '../core/nameFeatures.js';
 import { markAttachment } from './marks.js';
 import { derivedTargets, shearLayers, swapLayers, italicAngleOf, STYLE_MAP, titleCase } from './derive.js';
 import { writeSfnt, readSfnt } from './sfnt.js';
+import { autohintTarget } from './autohint.js';
 import { num } from '../formats/plist.js';
 import { defaultMasterOf, unitsPerEmOf } from '../core/model.js';
 
@@ -257,6 +258,9 @@ function buildGlyphs(font, resolved, flavor, { keepOverlaps, maxErr }, notes) {
 
 const EMPTY_BOX = { xMin: 0, yMin: 0, xMax: 0, yMax: 0 };
 
+/** The refusal for autohint on anything but a static otf. */
+const AUTOHINT_TTF = 'autohint adds CFF hints, so it is for export otf only; TrueType hinting is not built yet (issue #44). Export otf --autohint, or ttf without it.';
+
 async function cffTable(glyphs, info) {
   const ot = await loadOpentype();
   const otGlyphs = glyphs.map((g) => {
@@ -325,10 +329,12 @@ export function caltForExport(font, gidOf, fea) {
  * One font file for one target.
  * @param {any} font
  * @param {any} target
- * @param {{ format?: 'otf' | 'ttf', tree?: Map<string, string> | null, srcDir?: string, keepOverlaps?: boolean, omitSkipped?: boolean, now?: number, axes?: ReturnType<typeof designAxes> }} [options]
+ * autohint adds CFF stem hints to an otf (src/export/autohint.js); a target that cannot be hinted fails.
+ * @param {{ format?: 'otf' | 'ttf', tree?: Map<string, string> | null, srcDir?: string, keepOverlaps?: boolean, omitSkipped?: boolean, autohint?: boolean, now?: number, axes?: ReturnType<typeof designAxes> }} [options]
  */
-export async function compileTarget(font, target, { format, tree = null, srcDir = '', keepOverlaps = false, omitSkipped = false, now = Date.now(), axes = designAxes(font) } = {}) {
+export async function compileTarget(font, target, { format, tree = null, srcDir = '', keepOverlaps = false, omitSkipped = false, autohint = false, now = Date.now(), axes = designAxes(font) } = {}) {
   const flavor = format === 'otf' ? 'cff' : 'ttf';
+  if (autohint && flavor !== 'cff') throw new Error(AUTOHINT_TTF);
   let resolved = resolveExportTarget(font, target.kind === 'derived' ? target.source : target, { tree, srcDir, axes });
   // A derived italic (src/export/derive.js): its own copy of the source's layers, decomposed,
   // overlaps handled once and sheared; the masters are never touched. Overlap removal is not
@@ -388,6 +394,11 @@ export async function compileTarget(font, target, { format, tree = null, srcDir 
   const bbox = fontBBox(glyphs);
   if (flavor === 'cff') {
     tables['CFF '] = await cffTable(glyphs, info);
+    if (autohint) {
+      const hinted = autohintTarget(font, target, resolved, glyphs, tables['CFF '], unitsPerEmOf(font));
+      tables['CFF '] = hinted.bytes;
+      hinted.notes.forEach((n) => notes.add(n));
+    }
     tables.head = makeHead(headInfo, bbox, false);
   } else {
     const { glyf, loca, long } = makeGlyfLoca(glyphs, { overlaps: keep });
@@ -396,7 +407,7 @@ export async function compileTarget(font, target, { format, tree = null, srcDir 
   const bytes = writeSfnt(tables, flavor === 'cff' ? 'OTTO' : 'ttf');
   const own = fileStemOf(target);
   if (own && 'problem' in own) throw new Error(`${target.styleName}: ${own.problem}`);
-  return { fileName: `${own && 'stem' in own ? own.stem : info.psName}.${format}`, bytes, target: { kind: target.kind, id: target.id, styleName: target.styleName, ...(target.kind === 'derived' ? { from: target.source.id, angle: target.recipe.angle } : {}) }, glyphs: glyphs.length, kernPairs, caltPairs: calt?.count ?? 0, notes: [...notes] };
+  return { fileName: `${own && 'stem' in own ? own.stem : info.psName}.${format}`, bytes, target: { kind: target.kind, id: target.id, styleName: target.styleName, ...(target.kind === 'derived' ? { from: target.source.id, angle: target.recipe.angle } : {}) }, glyphs: glyphs.length, kernPairs, caltPairs: calt?.count ?? 0, hinted: autohint, notes: [...notes] };
 }
 
 /**
@@ -423,10 +434,11 @@ export function clashMessage(clashes) {
  * Fonts for every master and instance (or `only` one, by style name), with
  * notes and the targets that could not be built.
  * @param {any} font
- * @param {{ format?: 'otf' | 'ttf', tree?: Map<string, string> | null, srcDir?: string, only?: string | null, masters?: boolean, keepOverlaps?: boolean, omitSkipped?: boolean, now?: number }} [options]
+ * @param {{ format?: 'otf' | 'ttf', tree?: Map<string, string> | null, srcDir?: string, only?: string | null, masters?: boolean, keepOverlaps?: boolean, omitSkipped?: boolean, autohint?: boolean, now?: number }} [options]
  */
-export async function compileFonts(font, { format, tree = null, srcDir = '', only = null, masters = false, keepOverlaps = false, omitSkipped = false, now = Date.now() } = {}) {
+export async function compileFonts(font, { format, tree = null, srcDir = '', only = null, masters = false, keepOverlaps = false, omitSkipped = false, autohint = false, now = Date.now() } = {}) {
   if (format !== 'otf' && format !== 'ttf') throw new Error(`compileFonts: format is otf or ttf, not ${format}`);
+  if (autohint && format !== 'otf') throw new Error(AUTOHINT_TTF);
   const { axes, targets: own, problems } = exportTargets(font);
   const derived = derivedTargets(font, own);
   problems.push(...derived.problems);
@@ -447,7 +459,7 @@ export async function compileFonts(font, { format, tree = null, srcDir = '', onl
   for (const t of chosen) {
     if (feaProblem) { failed.push({ font: t.styleName, reason: feaProblem }); continue; }
     try {
-      const f = await compileTarget(font, t, { format, tree, srcDir, keepOverlaps, omitSkipped, now, axes });
+      const f = await compileTarget(font, t, { format, tree, srcDir, keepOverlaps, omitSkipped, autohint, now, axes });
       f.notes.forEach((n) => notes.add(n));
       fonts.push(f);
     } catch (err) {
