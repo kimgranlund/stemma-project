@@ -1,5 +1,5 @@
 // Named parts for skeletons: the shapes a lettering system repeats (a stem, a bar with its spur, an
-// arch, a bowl, a diagonal leg, a closed round, the G's turn-in), as data, so one change reaches every letter that uses them
+// arch, a bowl, a diagonal leg, a diagonal, a closed round, an open round, the G's turn-in), as data, so one change reaches every letter that uses them
 // (docs/design/lettering-seeds.md, step 4; docs/design/glyph-creation.md, "Parts").
 //
 // A skeleton stroke may be a reference, { part: 'bar', y: 'H*0.52', from: 'stem/2', to: 'W - stem/2', spurLeft: 1 },
@@ -95,6 +95,14 @@ export const BUILTIN_PARTS = {
     concept: 'anatomy:leg', params: { bottom: 0 }, required: ['x', 'y', 'to'],
     strokes: [{ points: [['x', 'y'], ['to', 'bottom']], width: 'diag', cap: 'horizontal' }],
   },
+  // A diagonal stroke between two heights: from is its centre line at bottom, to at top, cut level at both
+  // (V's and N's diagonals, A's legs, Z's and X's strokes). diag wide, like leg; a level end is diag over the
+  // sine of the slope wide, so it reaches past from and to by more than diag/2. Unlike leg it is not tied to
+  // the baseline or to a bowl, and it is tagged anatomy:diagonal (#391).
+  diagonal: {
+    concept: 'anatomy:diagonal', params: { bottom: 0, top: 'H' }, required: ['from', 'to'],
+    strokes: [{ points: [['from', 'bottom'], ['to', 'top']], width: 'diag', cap: 'horizontal' }],
+  },
   // A closed round between outer edges left and right, bottom and top: O and o, and later the bowls
   // of b d p q. Its sides are roundStem wide and its top and bottom thin (a monoline round sets thin
   // to roundStem in the spec); by default it fills the letter's width and overshoots the baseline and
@@ -115,6 +123,47 @@ export const BUILTIN_PARTS = {
           [xl, cy, 'smooth'], [xl, `${cy} - k*${ry}`, 'o'], [`${cx} - k*${rx}`, yb, 'o'],
         ],
         widths: ['thin', 'roundStem', 'thin', 'roundStem'],
+      }],
+    };
+  })(),
+  // An open round: the round above with its right side cut away, for C c e and G (with turnIn). Same box
+  // (left, right, bottom, top as outer edges) and widths, and the same four quarters, but the two quarters
+  // on the right stop at the terminals: cut is how far along each right-hand quarter (from the top or the
+  // bottom extreme towards the right side) the stroke runs, 1 the whole quarter and near 0 a terminal at the
+  // extreme. The kept piece of a quarter is that quarter's cubic split at cut (de Casteljau), so it stays
+  // on the round's curve with no new function in the expression grammar. Terminals are cut square to the
+  // stroke (butt). Their width runs from thin towards roundStem with the square of cut: with cut itself, the
+  // width grows so fast along a short piece that the stroke outliner puts handles outside their triangles
+  // (at 2:1 contrast for cuts of 0.3 and under, at 4:1 up to 0.7). That is a workaround for the outliner,
+  // not a rule of type. flip: 'mirror' opens it to the left. Only the centre line stays on the round's curve:
+  // the thinner terminal's edges sit inside the O's. Five nodes: upper terminal, top, left, bottom,
+  // lower terminal (#391).
+  arc: (() => {
+    const xl = '(left + roundStem/2)', xr = '(right - roundStem/2)', yb = '(bottom + thin/2)', yt = '(top - thin/2)';
+    const cx = `((${xl} + ${xr})/2)`, cy = `((${yb} + ${yt})/2)`, rx = half(xl, xr), ry = half(yb, yt);
+    const t = '(max(0.05, min(1, cut)))', u = `(1 - ${t})`;
+    // A right-hand quarter from (cx, y0) through handles (cx + k*rx, y0) and (xr, cy + s*k*ry) to (xr, cy),
+    // s = 1 on top and -1 at the bottom. Its piece from the extreme to cut: A1, A2 and the end A3.
+    const quarter = (/** @type {string} */ y0, /** @type {number} */ sgn) => {
+      const p = [[cx, y0], [`(${cx} + k*${rx})`, y0], [xr, `(${cy} + ${sgn}*k*${ry})`], [xr, cy]];
+      const mix = (/** @type {number} */ j, /** @type {string[]} */ w) => w.map((c, i) => `${c}*${p[i][j]}`).join(' + ');
+      const a1 = [0, 1].map((j) => mix(j, [u, t]));
+      const a2 = [0, 1].map((j) => mix(j, [`${u}*${u}`, `2*${t}*${u}`, `${t}*${t}`]));
+      const a3 = [0, 1].map((j) => mix(j, [`${u}*${u}*${u}`, `3*${t}*${u}*${u}`, `3*${t}*${t}*${u}`, `${t}*${t}*${t}`]));
+      return { a1, a2, a3 };
+    };
+    const up = quarter(yt, 1), down = quarter(yb, -1);
+    const end = `(thin + (roundStem - thin)*${t}*${t})`;
+    return {
+      concept: 'anatomy:stroke', params: { left: 0, right: 'W', bottom: '-os', top: 'H + os', cut: 0.5 }, required: [],
+      strokes: [{
+        points: [
+          [...up.a3], [...up.a2, 'o'], [...up.a1, 'o'],
+          [cx, yt, 'smooth'], [`${cx} - k*${rx}`, yt, 'o'], [xl, `${cy} + k*${ry}`, 'o'],
+          [xl, cy, 'smooth'], [xl, `${cy} - k*${ry}`, 'o'], [`${cx} - k*${rx}`, yb, 'o'],
+          [cx, yb, 'smooth'], [...down.a1, 'o'], [...down.a2, 'o'], [...down.a3],
+        ],
+        widths: [end, 'thin', 'roundStem', 'thin', end], cap: 'butt',
       }],
     };
   })(),
