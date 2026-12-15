@@ -1,7 +1,7 @@
 // The outside doors: the stemma binary and its Node host on a .stemma folder, the MCP handler, and
 // WebMCP registration (src/doors/, bin/). Each door is judged by the font afterwards: an MCP client's or
 // a web page's edit leaves the glyph as it was and opens a proposal; the shell's lands. The MCP server's
-// render tool is judged by its pixels: the PNG is read back with node:zlib and nothing of Stemma's, and the
+// picture tool is judged by its pixels: the PNG is read back with node:zlib and nothing of Stemma's, and the
 // n's stem, found from its own points, is ink where its counter is paper.
 
 import { test } from 'node:test';
@@ -23,8 +23,8 @@ import { landsChanges } from '../src/agent/commitTools.js';
 import { CALLER_KINDS } from '../src/core/policy.js';
 import { useSurface, SURFACES } from '../src/surfaces/index.js';
 import { createMcpServer, MODERN_VERSIONS, LEGACY_VERSIONS, CACHE_HINTS, annotationsOf, mcpContent } from '../src/doors/mcp.js';
-import { createRenderTool } from '../src/doors/renderTool.js';
-import { renderOutlines } from '../src/reference/index.js';
+import { createPictureTool } from '../src/doors/pictureTool.js';
+import { renderOutlines, PICTURE_LONG_EDGE } from '../src/reference/index.js';
 import { registerWebMcp, WEBMCP_OUTPUT, webAnnotationsOf } from '../src/doors/webmcp.js';
 import { createNodeFS, openHost } from '../bin/host.mjs';
 
@@ -679,34 +679,97 @@ async function stemAndCounterOf(session, masterName) {
 }
 
 const isInk = (/** @type {number[]} */ rgb) => rgb.every((v) => v < 64);
+const isRed = (/** @type {number[]} */ rgb) => rgb[0] > 180 && rgb[1] < 110 && rgb[2] < 110;
+const isBlue = (/** @type {number[]} */ rgb) => rgb[2] > 180 && rgb[0] < 110;
+
+/**
+ * Run a test's body as the MCP server does, on the mcp surface (the only one with render: png), and put
+ * the surface back afterwards.
+ * @param {() => Promise<void>} body
+ */
+async function onMcp(body) {
+  const was = useSurface('mcp');
+  try { await body(); } finally { useSurface(was); }
+}
+
+/** A server with the picture tool on a session, and a call that answers with the tool result. @param {any} session */
+function pictureServer(session) {
+  const server = createMcpServer({ session, tools, extraTools: [createPictureTool()] });
+  return async (/** @type {string} */ name, /** @type {any} */ args) => /** @type {any} */ (await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { ...META, name, arguments: args } })).result;
+}
+
+/** A picture call's answer, read: the JSON beside the image and the PNG's pixels. @param {any} r */
+function seen(r) {
+  assert.equal(r.isError, false, r.content[0].text);
+  const info = JSON.parse(r.content[0].text), png = readPNG(Buffer.from(r.content[1].data, 'base64'));
+  assert.deepEqual([png.width, png.height], [info.image.width, info.image.height]);
+  return { info, png, /** The colour at a font-unit point of a panel. @param {{ x: number, y: number }} p @param {number} [panel] */ at: (p, panel = 0) => { const q = pixelOf(info, p, panel); return png.at(q.c, q.r); } };
+}
 const isPaper = (/** @type {number[]} */ rgb) => rgb.every((v) => v > 190);
 
-test('render is offered to MCP hosts only: tools/list has it after the model tools, and the chat\'s tool list is as it was', async () => {
+test('picture is offered to MCP hosts only: tools/list has it after the model tools, and the chat\'s tool list is as it was', async () => {
   const chat = JSON.stringify(createModelTools(registry).definitions());
-  const server = createMcpServer({ session: fresh(), tools, extraTools: [createRenderTool()] });
+  const server = createMcpServer({ session: fresh(), tools, extraTools: [createPictureTool()] });
   const list = /** @type {any} */ (await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: META })).result.tools;
-  assert.deepEqual(list.map((/** @type {any} */ t) => t.name), [...tools.names(), 'render']);
-  const render = list.at(-1);
-  assert.deepEqual(render.annotations, annotationsOf('read-only'));
-  assert.deepEqual(Object.keys(render.inputSchema.properties), ['glyph', 'master', 'size', 'proposal']);
-  assert.ok(!tools.names().includes('render'), 'render is not a model tool');
+  assert.deepEqual(list.map((/** @type {any} */ t) => t.name), [...tools.names(), 'picture']);
+  const picture = list.at(-1);
+  assert.deepEqual(picture.annotations, annotationsOf('read-only'));
+  assert.deepEqual(Object.keys(picture.inputSchema.properties), ['glyph', 'master', 'size', 'proposal']);
+  assert.ok(!tools.names().includes('picture'), 'picture is not a model tool');
+  // render is the session's tool and command line that answer with SVG text; the PNG tool does not take its name (M5).
+  assert.ok(typeof fresh().tools.render === 'function' && !list.some((/** @type {any} */ t) => t.name === 'render'));
   assert.equal(JSON.stringify(tools.definitions()), chat, 'the chat\'s tool list is unchanged');
   assert.equal(JSON.stringify(createModelTools(registry).definitions()), chat);
-  // Without the extra tool the server has no render, so a door that does not pass it (WebMCP) offers none.
+  // Without the extra tool the server has no picture, so a door that does not pass it (WebMCP) offers none.
   const plain = createMcpServer({ session: fresh(), tools });
-  assert.ok(!plain.tools.some((t) => t.name === 'render'));
-  assert.match(/** @type {any} */ (await plain.handle({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { ...META, name: 'render', arguments: {} } })).error.message, /Unknown tool: render/);
+  assert.ok(!plain.tools.some((t) => t.name === 'picture'));
+  assert.match(/** @type {any} */ (await plain.handle({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { ...META, name: 'picture', arguments: {} } })).error.message, /Unknown tool: picture/);
   // An extra tool skips dispatch and so the caller policy: only a read-only one is taken, and none may hide a model tool.
-  assert.throws(() => createMcpServer({ session: fresh(), tools, extraTools: [/** @type {any} */ ({ ...createRenderTool(), effect: 'changes the font' })] }), /must be read-only/);
-  assert.throws(() => createMcpServer({ session: fresh(), tools, extraTools: [{ ...createRenderTool(), name: 'edit' }] }), /would hide a tool of that name/);
+  assert.throws(() => createMcpServer({ session: fresh(), tools, extraTools: [/** @type {any} */ ({ ...createPictureTool(), effect: 'changes the font' })] }), /must be read-only/);
+  assert.throws(() => createMcpServer({ session: fresh(), tools, extraTools: [{ ...createPictureTool(), name: 'edit' }] }), /would hide a tool of that name/);
   assert.equal(SURFACES.mcp.capabilities.render, 'png');
   assert.equal(SURFACES['claude-code'].capabilities.render, 'none');
 });
 
-test('render returns a PNG of the glyph as MCP image content: the n\'s stem is ink and its counter is not', async () => {
+test('the doors stay below the agent: the picture tool takes base64 from reference, and the chat uses the same copy', async () => {
+  const manifest = JSON.parse(await readFile(new URL('../src/doors/module.json', import.meta.url), 'utf8'));
+  assert.deepEqual(manifest.mayImport, ['core', 'reference', 'surfaces'], 'no folder above the doors, the agent least of all');
+  for (const file of ['mcp.js', 'pictureTool.js', 'webmcp.js']) {
+    const from = [...(await readFile(new URL(`../src/doors/${file}`, import.meta.url), 'utf8')).matchAll(/^import .* from '\.\.\/([a-z]+)\//gm)].map((m) => m[1]);
+    assert.deepEqual(from.filter((folder) => !manifest.mayImport.includes(folder)), [], file);
+  }
+  const reference = await import('../src/reference/index.js'), images = await import('../src/agent/images.js');
+  assert.equal(images.toBase64, reference.toBase64, 'one toBase64');
+  assert.equal(images.fromBase64, reference.fromBase64, 'one fromBase64');
+  const bytes = Uint8Array.from({ length: 70000 }, (_, i) => (i * 31) & 255);
+  assert.equal(reference.toBase64(bytes), Buffer.from(bytes).toString('base64'));
+  assert.deepEqual([...reference.fromBase64(reference.toBase64(bytes))], [...bytes]);
+});
+
+test('picture runs only on a surface whose manifest says render: png, and is refused everywhere else', async () => {
+  const tool = createPictureTool();
+  assert.deepEqual(tool.needs, ['render:png']);
+  const session = fresh(), call = pictureServer(session);
+  const start = useSurface('node');
+  try {
+    for (const name of Object.keys(SURFACES)) {
+      useSurface(name);
+      const r = await call('picture', { glyph: 'n', size: 32 });
+      // The manifest decides, not a list in the test: the tool draws exactly where the capability is png.
+      assert.equal(r.isError, SURFACES[name].capabilities.render !== 'png', `${name}: ${r.content[0].text}`);
+      if (r.isError) assert.match(r.content[0].text, new RegExp(`^picture: needs render:png, which the ${name} surface does not have \\(its render is ${SURFACES[name].capabilities.render}\\); it runs on mcp\\.`));
+      else assert.equal(r.content[1].mimeType, 'image/png');
+      // The tool refuses for itself, so a caller that skips the server gets the same answer.
+      if (r.isError) await assert.rejects(tool.run(session, { glyph: 'n' }), /needs render:png/);
+    }
+    assert.deepEqual(Object.keys(SURFACES).filter((n) => SURFACES[n].capabilities.render === 'png'), ['mcp'], 'one surface draws PNG pictures today');
+  } finally { useSurface(start); }
+});
+
+test('picture returns a PNG of the glyph as MCP image content: the n\'s stem is ink and its counter is not', () => onMcp(async () => {
   const session = fresh();
-  const server = createMcpServer({ session, tools, extraTools: [createRenderTool()] });
-  const call = async (/** @type {any} */ args) => /** @type {any} */ (await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { ...META, name: 'render', arguments: args } })).result;
+  const server = createMcpServer({ session, tools, extraTools: [createPictureTool()] });
+  const call = async (/** @type {any} */ args) => /** @type {any} */ (await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { ...META, name: 'picture', arguments: args } })).result;
   const before = nJSON(session);
   for (const [master, size] of /** @type {const} */ ([['Light', 256], ['Bold', 96]])) {
     const r = await call({ glyph: 'n', master, size });
@@ -740,19 +803,20 @@ test('render returns a PNG of the glyph as MCP image content: the n\'s stem is i
     assert.equal(isInk(png.at(stem.c, stem.r)), stemIsInk, 'the stem spot');
     assert.equal(isPaper(png.at(counter.c, counter.r)), stemIsInk, 'the counter spot');
   }
-  assert.equal(nJSON(session), before, 'render changes nothing');
+  assert.equal(nJSON(session), before, 'picture changes nothing');
   assert.equal(session.state.script.length, 0, 'and writes nothing to the session script');
   // Mistakes are tool errors that say what to give.
   for (const [args, want] of /** @type {const} */ ([[{ glyph: 'zzz' }, /no glyph zzz/], [{ master: 'Black' }, /no master Black\. Masters: Light, Bold/], [{ size: 5000 }, /whole number from 32 to 1024/], [{ scale: 2 }, /no argument scale; it takes glyph, master, size, proposal/], [{ proposal: '$p9' }, /no open proposal \$p9/]])) {
     const r = await call(args);
     assert.equal(r.isError, true, JSON.stringify(args));
     assert.match(r.content[0].text, want);
+    assert.match(r.content[0].text, /^picture: /);
   }
-});
+}));
 
-test('render with a proposal draws before, after and the difference, so an MCP host can judge its own edit', async () => {
+test('picture with a proposal draws before, after and the difference, so an MCP host can judge its own edit', () => onMcp(async () => {
   const session = fresh();
-  const server = createMcpServer({ session, tools, extraTools: [createRenderTool()] });
+  const server = createMcpServer({ session, tools, extraTools: [createPictureTool()] });
   const call = async (/** @type {string} */ name, /** @type {any} */ args) => /** @type {any} */ (await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { ...META, name, arguments: args } })).result;
   // Lean the Light n's right stem: its two bottom nodes move right by a stem's width.
   const layer = session.font.glyphs.n.layers['m-light'];
@@ -761,7 +825,7 @@ test('render with a proposal draws before, after and the difference, so an MCP h
   const edit = await call('edit', { steps: [{ op: 'moveNodes', glyph: 'n', master: 'Light', args: { ids: foot.map((/** @type {any} */ q) => `n/Light/p1/${q.id}`), dx: stemWidth, dy: 0 } }], why: 'Lean the right stem' });
   assert.equal(edit.isError, false, edit.content[0].text);
   const id = JSON.parse(edit.content[0].text).proposal;
-  const r = await call('render', { proposal: id, master: 'Light' });
+  const r = await call('picture', { proposal: id, master: 'Light' });
   assert.equal(r.isError, false, r.content[0].text);
   const info = JSON.parse(r.content[0].text);
   assert.equal(info.glyph, 'n');
@@ -780,8 +844,165 @@ test('render with a proposal draws before, after and the difference, so an MCP h
   assert.ok(isInk(same[0]) && isInk(same[1]), 'the left stem is ink before and after');
   assert.deepEqual(same[2], [64, 64, 64]);
   assert.equal(session.state.proposals.size, 1, 'the proposal is still open');
-  assert.match((await call('render', { proposal: id, glyph: 'o' })).content[0].text, /does not change o\. It changes n/);
+  assert.match((await call('picture', { proposal: id, glyph: 'o' })).content[0].text, /^picture: \$p1 does not change o, nor anything o draws in Light\. It changes n\.$/);
+  assert.match((await call('picture', { proposal: id, glyph: 'zzz' })).content[0].text, /no glyph zzz, before or after \$p1\. It changes n\./);
+  // A proposal is found without its $ too, and so is an export proposal, which the answer names as one.
+  assert.equal((await call('picture', { proposal: id.slice(1), size: 32 })).isError, false);
+}));
+
+test('picture says an export proposal changes no glyph, named with or without its $', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'stemma-mcp-'));
+  const host = await openHost({ folder: join(dir, 'M.stemma'), family: 'M', surface: 'mcp', caller: 'mcp', out: dir });
+  try {
+    const exp = await tools.dispatch(host.session, 'project', { action: 'export', format: 'otf' }, { by: 'mcp' });
+    const id = String(exp.content).match(/\$p\d+/)?.[0];
+    assert.ok(id, String(exp.content));
+    const call = pictureServer(host.session);
+    for (const name of [id, id.slice(1)]) {
+      const r = await call('picture', { proposal: name });
+      assert.equal(r.isError, true);
+      assert.match(r.content[0].text, new RegExp(`^picture: \\${id} is an export proposal, which changes no glyph\\. Open proposals that change glyphs: none\\.$`), name);
+    }
+    assert.match((await call('picture', { proposal: 'p9' })).content[0].text, /^picture: no open proposal p9\./);
+  } finally { useSurface('node'); }
 });
+
+test('picture draws a composite from its bases as the proposal leaves them, not as the font has them', () => onMcp(async () => {
+  const session = fresh(), call = pictureServer(session);
+  // The designer's own composite: nn is one n, placed as a component in both masters.
+  const made = await tools.dispatch(session, 'edit', { steps: [{ op: 'createGlyph', args: { glyph: 'nn' } }, { op: 'addComponent', glyph: 'nn', args: { base: 'n' } }], why: 'A composite of n' }, { by: 'shell' });
+  assert.equal(made.isError, false, String(made.content));
+  assert.deepEqual([session.font.glyphs.nn.layers['m-light'].paths.length, session.font.glyphs.nn.layers['m-light'].components.length], [0, 1], 'nn has no outline of its own');
+  const spots = await stemAndCounterOf(session, 'Light');
+  // Out of a proposal: the component is drawn in, so the n's stem is ink in nn and its counter paper.
+  const live = seen(await call('picture', { glyph: 'nn', master: 'Light' }));
+  assert.ok(isInk(live.at(spots.stem)) && isPaper(live.at(spots.counter)), `nn draws its n: ${live.at(spots.stem)} ${live.at(spots.counter)}`);
+  assert.equal(live.info.note, undefined);
+
+  // An MCP client moves the Light n half way to its other stem, so the two spots swap; nn is not named.
+  const layer = session.font.glyphs.n.layers['m-light'];
+  const move = { op: 'moveNodes', glyph: 'n', master: 'Light', args: { ids: layer.paths[0].points.filter((/** @type {any} */ q) => q.kind === 'node').map((/** @type {any} */ q) => `n/Light/p1/${q.id}`), dx: spots.between / 2, dy: 0 } };
+  const base = await call('edit', { steps: [move], why: 'Move the n' });
+  assert.equal(base.isError, false, base.content[0].text);
+  const p1 = JSON.parse(base.content[0].text).proposal;
+  assert.deepEqual(Object.keys(session.state.proposals.get(p1).after), ['n'], 'the proposal changes the base only');
+  const swapped = (/** @type {ReturnType<typeof seen>} */ pic, /** @type {string} */ what) => {
+    assert.deepEqual(pic.info.panels, ['before', 'after', 'difference']);
+    assert.ok(isInk(pic.at(spots.stem, 0)) && isPaper(pic.at(spots.counter, 0)), `${what}, before: the n where the font has it`);
+    assert.ok(isPaper(pic.at(spots.stem, 1)) && isInk(pic.at(spots.counter, 1)), `${what}, after: the n where the proposal puts it, got ${pic.at(spots.stem, 1)} ${pic.at(spots.counter, 1)}`);
+    assert.ok(isBlue(pic.at(spots.stem, 2)) && isRed(pic.at(spots.counter, 2)), `${what}, difference: ink removed is blue and ink added red, got ${pic.at(spots.stem, 2)} ${pic.at(spots.counter, 2)}`);
+  };
+  // The base itself, then the composite built from it: the same change shows in both.
+  swapped(seen(await call('picture', { proposal: p1, glyph: 'n', master: 'Light' })), 'n');
+  const composite = seen(await call('picture', { proposal: p1, glyph: 'nn', master: 'Light' }));
+  swapped(composite, 'nn');
+  assert.equal(composite.info.note, `${p1} does not change nn itself: it changes a glyph nn is built from.`);
+  // The Bold n is untouched, so the Bold nn draws the same before and after, and the answer says so.
+  assert.equal((await call('picture', { proposal: p1, glyph: 'nn', master: 'Bold' })).content[0].text, `picture: ${p1} does not change nn, nor anything nn draws in Bold. It changes n.`);
+
+  // A proposal that changes the base and the composite at once: the after panel still takes the n from the proposal.
+  const both = await call('edit', { steps: [move, { op: 'setWidth', glyph: 'nn', master: 'Light', args: { width: 700 } }], why: 'Move the n and widen nn' });
+  const p2 = JSON.parse(both.content[0].text).proposal;
+  assert.deepEqual(Object.keys(session.state.proposals.get(p2).after).sort(), ['n', 'nn']);
+  const wide = seen(await call('picture', { proposal: p2, glyph: 'nn', master: 'Light' }));
+  swapped(wide, 'nn in a proposal that names it');
+  assert.deepEqual(wide.info.advanceWidth, { before: session.font.glyphs.nn.layers['m-light'].width, after: 700 });
+  // Nothing was applied: the font's nn still draws the n where it was.
+  const still = seen(await call('picture', { glyph: 'nn', master: 'Light' }));
+  assert.ok(isInk(still.at(spots.stem)) && isPaper(still.at(spots.counter)));
+  assert.equal(session.state.proposals.size, 2);
+}));
+
+test('picture draws a live treatment in: a serif shows in a proposal\'s after panel, and in the glyph once it is accepted', () => onMcp(async () => {
+  const session = fresh(), call = pictureServer(session);
+  const stored = () => session.font.glyphs.n.layers['m-light'];
+  const left = (/** @type {any} */ layer) => Math.min(...layer.paths.flatMap((/** @type {any} */ p) => p.points.map((/** @type {any} */ q) => q.x)));
+  // Just above the baseline, a little left of the left stem's foot: paper on a sans n, ink where a serif reaches.
+  const spot = { x: left(stored()) - 8, y: 3 };
+  assert.ok(isPaper(seen(await call('picture', { glyph: 'n', master: 'Light' })).at(spot)), 'the n has no serif yet');
+  const applied = await call('apply', { treatment: 'serif' });
+  assert.equal(applied.isError, false, applied.content[0].text);
+  const id = JSON.parse(applied.content[0].text).proposal;
+  assert.ok(id, 'an MCP client\'s treatment is a proposal');
+  const held = session.state.proposals.get(id).after.n.layers['m-light'];
+  assert.ok(held.treatments.some((/** @type {any} */ t) => t.type === 'serif'), 'the serif is a live treatment');
+  assert.equal(left(held), left(stored()), 'which leaves the stored outline as it was');
+  const pic = seen(await call('picture', { proposal: id, master: 'Light' }));
+  assert.ok(isPaper(pic.at(spot, 0)), `before: ${pic.at(spot, 0)}`);
+  assert.ok(isInk(pic.at(spot, 1)), `after: the serif is drawn, got ${pic.at(spot, 1)}`);
+  assert.ok(isRed(pic.at(spot, 2)), `difference: ${pic.at(spot, 2)}`);
+  // Still a proposal: the glyph without it has no serif.
+  assert.ok(isPaper(seen(await call('picture', { glyph: 'n', master: 'Light' })).at(spot)));
+  // The designer accepts; the picture of the glyph now has the serif, though no stored point moved.
+  await runCommand(session, `accept ${id}`);
+  assert.ok(stored().treatments.some((/** @type {any} */ t) => t.type === 'serif'));
+  assert.equal(left(stored()), spot.x + 8);
+  assert.ok(isInk(seen(await call('picture', { glyph: 'n', master: 'Light' })).at(spot)), 'the accepted serif is drawn');
+}));
+
+test('a picture\'s longer edge is capped: a wide glyph or a proposal\'s three panels come out less tall than asked', () => onMcp(async () => {
+  assert.equal(PICTURE_LONG_EDGE, 2048);
+  const P = (/** @type {number[][]} */ pts) => ({ closed: true, points: pts.map(([x, y]) => ({ x, y, kind: 'node' })) });
+  // A bar 10,000 units wide and 100 tall, with a block in its last tenth.
+  const block = P([[9000, 0], [10000, 0], [10000, 100], [9000, 100]]);
+  const box = { xMin: 0, xMax: 10000, yMin: 0, yMax: 100 };
+  for (const size of [1024, 256, 32]) {
+    const one = await renderOutlines({ outlines: [[block]], box, size });
+    const png = readPNG(one.png);
+    assert.deepEqual([png.width, png.height], [one.width, one.height]);
+    assert.equal(one.width, PICTURE_LONG_EDGE, `size ${size}: as wide as the cap`);
+    assert.ok(one.height < size && one.fitted, `size ${size}: less tall than asked (${one.height})`);
+    // The grid the answer gives still finds the ink: the block's middle is black and the bar's start white.
+    const info = { panel: { ...one.frame, gap: 0 } };
+    const inBlock = pixelOf(info, { x: 9500, y: 50 }), outside = pixelOf(info, { x: 4000, y: 50 });
+    assert.ok(isInk(png.at(inBlock.c, inBlock.r)) && isPaper(png.at(outside.c, outside.r)), `size ${size}`);
+    const two = await renderOutlines({ outlines: [[block], [block]], box, size });
+    assert.equal(two.width, 3 * two.frame.width + 2 * two.gap);
+    assert.ok(two.width <= PICTURE_LONG_EDGE && two.width > PICTURE_LONG_EDGE - 3, `size ${size}: three panels fill the cap, got ${two.width}`);
+    assert.equal(readPNG(two.png).width, two.width);
+  }
+  // A picture that fits is exactly as tall as asked, and is not marked as fitted.
+  const square = await renderOutlines({ outlines: [[P([[0, 0], [100, 0], [100, 100], [0, 100]])]], box: { xMin: 0, xMax: 100, yMin: 0, yMax: 100 }, size: 1024 });
+  assert.deepEqual([square.height, square.fitted, square.width <= PICTURE_LONG_EDGE], [1024, false, true]);
+
+  // Through the tool: a proposal that widens the n to 2,000 units, asked for at 1,024 pixels tall.
+  const session = fresh(), call = pictureServer(session);
+  const edit = await call('edit', { steps: [{ op: 'setWidth', args: { width: 2000 }, glyph: 'n', master: 'Light' }], why: 'A very wide n' });
+  const id = JSON.parse(edit.content[0].text).proposal;
+  const pic = seen(await call('picture', { proposal: id, master: 'Light', size: 1024 }));
+  assert.ok(pic.png.width <= PICTURE_LONG_EDGE && pic.png.width > PICTURE_LONG_EDGE - 3, `the whole picture is ${pic.png.width} wide`);
+  assert.ok(pic.png.height < 1024);
+  assert.match(pic.info.note, new RegExp(`At 1024 pixels tall the picture would be wider than 2048 pixels, so it is scaled down to ${pic.png.width} × ${pic.png.height}\\.`));
+  const spots = await stemAndCounterOf(session, 'Light');
+  for (const k of [0, 1]) assert.ok(isInk(pic.at(spots.stem, k)) && isPaper(pic.at(spots.counter, k)), `panel ${k}: the scaled grid still maps font units to pixels`);
+  // The same glyph alone at the default size fits, so it is as tall as asked and says nothing.
+  const plain = seen(await call('picture', { glyph: 'n', master: 'Light' }));
+  assert.deepEqual([plain.png.height, plain.info.note], [256, undefined]);
+  assert.match(createPictureTool().inputSchema.properties.size.description, /The height asked for, in pixels\. .* wider than 2048 pixels/);
+}));
+
+test('a coordinate that is not a finite number is refused in plain words, not by the PNG encoder', () => onMcp(async () => {
+  const P = (/** @type {number[][]} */ pts) => ({ closed: true, points: pts.map(([x, y]) => ({ x, y, kind: 'node' })) });
+  const box = { xMin: 0, xMax: 100, yMin: 0, yMax: 100 };
+  for (const bad of [NaN, Infinity, -Infinity]) {
+    await assert.rejects(renderOutlines({ outlines: [[P([[0, 0], [bad, 0], [50, 100]])]], box }), /^Error: renderOutlines: the outline has a point at \((NaN|-?Infinity), 0\), which is not a finite position, so it cannot be drawn$/);
+    await assert.rejects(renderOutlines({ outlines: [[], [P([[0, 0], [100, bad], [50, 100]])]], box }), /the after outline has a point at/);
+    await assert.rejects(renderOutlines({ outlines: [[]], box: { ...box, xMax: bad } }), /the box's xMax is (NaN|-?Infinity), not a finite number/);
+  }
+  await assert.rejects(renderOutlines({ outlines: [[P([[-1e308, 0], [1e308, 0], [0, 100]])]], box }), /spans more font units than a number holds/);
+  // Control: the same triangle with a finite corner draws.
+  assert.equal((await renderOutlines({ outlines: [[P([[0, 0], [100, 0], [50, 100]])]], box, size: 32 })).height, 32);
+  // Through the tool, the answer names the glyph, the master and the path.
+  const font = structuredClone(createSampleFont());
+  const path = font.glyphs.n.layers['m-light'].paths[0];
+  path.points[0].x = NaN;
+  const call = pictureServer(createSession({ font, glyph: 'n' }));
+  const r = await call('picture', { glyph: 'n', master: 'Light' });
+  assert.equal(r.isError, true);
+  assert.equal(r.content[0].text, `picture: n cannot be drawn in Light: path ${path.id} has a point whose position is not a finite number. inspect shows its points.`);
+  assert.equal((await call('picture', { glyph: 'n', master: 'Bold', size: 32 })).isError, false, 'the Bold n, which is sound, still draws');
+}));
+
 
 test('stemma mcp answers over stdio, one JSON-RPC message per line', async () => {
   const folder = await sampleProject();
@@ -792,7 +1013,7 @@ test('stemma mcp answers over stdio, one JSON-RPC message per line', async () =>
     { jsonrpc: '2.0', id: 1, method: 'server/discover', params: META },
     { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { ...META, name: 'edit', arguments: WIDEN } },
     { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { ...META, name: 'project', arguments: { action: 'save' } } },
-    { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { ...META, name: 'render', arguments: { proposal: '$p1', size: 64 } } },
+    { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { ...META, name: 'picture', arguments: { proposal: '$p1', size: 64 } } },
   ];
   child.stdin.end(msgs.map((m) => JSON.stringify(m)).join('\n') + '\n');
   await new Promise((r) => child.on('close', r));
@@ -800,7 +1021,7 @@ test('stemma mcp answers over stdio, one JSON-RPC message per line', async () =>
   assert.deepEqual(answers.map((a) => a.id), [1, 2, 3, 4]);
   assert.match(answers[1].result.content[0].text, /"proposal":"\$p1"/);
   assert.equal(answers[2].result.isError, false, answers[2].result.content[0].text);
-  // The binary's server has the render tool: the proposal comes back as a picture.
+  // The binary's server has the picture tool: the proposal comes back as a picture.
   assert.equal(answers[3].result.isError, false, answers[3].result.content[0].text);
   assert.equal(answers[3].result.content[1].mimeType, 'image/png');
   assert.equal(readPNG(Buffer.from(answers[3].result.content[1].data, 'base64')).height, 64);

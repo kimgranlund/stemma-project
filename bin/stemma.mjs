@@ -21,7 +21,7 @@ import { readFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 import { openHost } from './host.mjs';
 import { createMcpServer } from '../src/doors/mcp.js';
-import { createRenderTool } from '../src/doors/renderTool.js';
+import { createPictureTool } from '../src/doors/pictureTool.js';
 import { createModelTools } from '../src/tools/modelTools.js';
 import { registry } from '../src/kernel/index.js';
 
@@ -94,8 +94,8 @@ if (!values.json && !mcp) process.stderr.write(`${host.opened.opened}: ${host.op
 
 if (mcp) {
   // One process, one session: $c and $p handles last as long as the server. An MCP host has no canvas, so
-  // it also gets render, a picture of a glyph (src/doors/renderTool.js); the chat's tool list does not.
-  const server = createMcpServer({ session: host.session, tools: createModelTools(registry), extraTools: [createRenderTool()], log: (l) => process.stderr.write(`${l}\n`) });
+  // it also gets picture, a PNG of a glyph (src/doors/pictureTool.js); the chat's tool list does not.
+  const server = createMcpServer({ session: host.session, tools: createModelTools(registry), extraTools: [createPictureTool()], log: (l) => process.stderr.write(`${l}\n`) });
   const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
   rl.on('line', async (line) => {
     const out = await server.handleLine(line);

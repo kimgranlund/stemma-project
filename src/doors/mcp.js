@@ -8,8 +8,8 @@
 //
 // Every call runs through tools.dispatch as the mcp caller, so the caller policy (src/core/policy.js)
 // holds an MCP client's edits and exports as proposals the designer accepts; this file decides nothing.
-// extraTools are tools only an MCP host gets, beside the model tools and never in the chat's list (render,
-// src/doors/renderTool.js: a picture of a glyph). They do not go through dispatch, so each must be
+// extraTools are tools only an MCP host gets, beside the model tools and never in the chat's list (picture,
+// src/doors/pictureTool.js: a PNG of a glyph). They do not go through dispatch, so each must be
 // read-only: one with any other effect is refused when the server is made.
 // Calls run one at a time, in the order they arrive: the held mark compares the open proposals before and
 // after a call, and the session is one font.
@@ -74,7 +74,9 @@ export function mcpContent(content) {
 /**
  * A tool offered to MCP hosts only. run answers with Messages API content (a string, or text and image
  * blocks), which mcpContent maps; a throw is a tool execution error.
- * @typedef {{ name: string, description: string, inputSchema: object, effect: 'read-only', run: (session: any, input: any) => Promise<unknown> }} ExtraTool
+ * needs: the surface capabilities it cannot run without (src/surfaces/); the tool itself refuses a call
+ * on a surface that lacks one, so the refusal holds whoever calls it.
+ * @typedef {{ name: string, description: string, inputSchema: object, effect: 'read-only', needs?: readonly string[], run: (session: any, input: any) => Promise<unknown> }} ExtraTool
  */
 
 /**

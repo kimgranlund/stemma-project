@@ -34,8 +34,28 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
     get glyph() { return s.preview?.data ?? currentGlyph(); },
     /** The layer in view: a master layer, or the intermediate layer s.master names ('m1~i1'). */
     get layer() { return layerInView(s.preview?.data ?? currentGlyph(), s.master); },
-    /** The live outline (treatments applied) of a layer, the current one by default. */
-    live(layer = layerInView(s.preview?.data ?? currentGlyph(), s.master), masterId = s.master) { return inkOf(layer, masterId); },
+    /**
+     * The live outline (treatments applied, components drawn in) of a layer, the current one by default.
+     * font: the font the components and treatments read their glyphs from, the session's by default;
+     * proposalFonts gives a proposal's two.
+     */
+    live(layer = layerInView(s.preview?.data ?? currentGlyph(), s.master), masterId = s.master, font = s.font) { return inkOf(layer, masterId, font); },
+    /**
+     * The font as an open edit proposal found it and as it would leave it: the session's font with the
+     * proposal's glyphs (and its masters, when it changes them) in place, so a glyph the proposal does not
+     * name is drawn from the bases the proposal changes. Nothing is applied. null for no such proposal.
+     * @param {string} id @returns {{ before: any, after: any } | null}
+     */
+    proposalFonts(id) {
+      const p = s.proposals.get(id);
+      if (!p) return null;
+      const side = (/** @type {'before' | 'after'} */ which) => {
+        const glyphs = { ...s.font.glyphs };
+        for (const [name, g] of Object.entries(p[which] ?? {})) { if (g) glyphs[name] = g; else delete glyphs[name]; }
+        return { ...s.font, glyphs, ...(p.masters ? { masters: p.masters[which] } : {}) };
+      };
+      return { before: side('before'), after: side('after') };
+    },
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     /**
      * Where the images a layer can trace over are found: { get(hash) } (the chat's image shelf,
