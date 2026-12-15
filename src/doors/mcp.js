@@ -19,8 +19,9 @@
 // the server is. Legacy (2025-11-25 and earlier): initialize, then notifications/initialized. Sources,
 // checked 15 December 2026: https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning,
 // …/server/discover, …/server/tools, …/server/utilities/caching (a complete server/discover and tools/list
-// result MUST carry ttlMs, >= 0, and cacheScope, "public" or "private"; SEP-2549), and …/basic (a request
-// id is a string or an integer and MUST NOT be null).
+// result MUST carry ttlMs, >= 0, and cacheScope, "public" or "private"; SEP-2549), …/basic (a request
+// id is a string or an integer and MUST NOT be null; servers SHOULD put io.modelcontextprotocol/serverInfo
+// in every result's _meta), and …/changelog (major change 5: ping is removed; SEP-2575).
 
 /** The modern revisions served, newest first. */
 export const MODERN_VERSIONS = Object.freeze(['2026-07-28']);
@@ -110,8 +111,13 @@ export function createMcpServer({ session, tools, name = 'stemma', version = '0.
   const ok = (/** @type {any} */ id, /** @type {any} */ result) => ({ jsonrpc: '2.0', id, result });
   /** A JSON-RPC error. @param {any} id @param {number} code @param {string} message @param {any} [data] */
   const fail = (id, code, message, data) => ({ jsonrpc: '2.0', id, error: { code, message, ...(data === undefined ? {} : { data }) } });
-  /** A modern result says it is complete; a legacy one has no resultType. */
-  const done = (/** @type {any} */ result, /** @type {boolean} */ modern) => (modern ? { resultType: 'complete', ...result } : result);
+  /**
+   * A modern result says it is complete and names the server in its _meta (a client cannot learn it from a
+   * handshake); a legacy one has neither, since initialize named the server.
+   */
+  const done = (/** @type {any} */ result, /** @type {boolean} */ modern) => (modern
+    ? { resultType: 'complete', ...result, _meta: { ...result._meta, [SERVER_INFO_KEY]: serverInfo } }
+    : result);
 
   /** One tool call, as the mcp caller. */
   async function call(/** @type {any} */ params, /** @type {boolean} */ modern) {
@@ -165,17 +171,19 @@ export function createMcpServer({ session, tools, name = 'stemma', version = '0.
       return fail(id, ERR.request, `Send initialize first, or name the protocol version in _meta["${VERSION_KEY}"]; supported: ${[...MODERN_VERSIONS, ...LEGACY_VERSIONS].join(', ')}`);
     }
     switch (method) {
-      case 'ping': return ok(id, modern ? done({}, true) : {});
+      // ping is a legacy method: the 2026-07-28 revision removed it, so a modern ping is an unknown method.
+      case 'ping': if (!modern) return ok(id, {}); break;
       case 'server/discover':
-        return ok(id, done({ supportedVersions: [...MODERN_VERSIONS], capabilities: { tools: { listChanged: false } }, _meta: { [SERVER_INFO_KEY]: serverInfo }, instructions: INSTRUCTIONS, ...CACHE_HINTS }, true));
+        return ok(id, done({ supportedVersions: [...MODERN_VERSIONS], capabilities: { tools: { listChanged: false } }, instructions: INSTRUCTIONS, ...CACHE_HINTS }, true));
       case 'tools/list': return ok(id, done(modern ? { tools: toolList, ...CACHE_HINTS } : { tools: toolList }, modern));
       case 'tools/call': {
         if (typeof params.name !== 'string' || !known.has(params.name)) return fail(id, ERR.params, `Unknown tool: ${params.name}. Tools: ${[...known].join(', ')}`);
         if (params.arguments !== undefined && (params.arguments === null || typeof params.arguments !== 'object' || Array.isArray(params.arguments))) return fail(id, ERR.params, `${params.name}: arguments must be a JSON object`);
         return ok(id, await call(params, modern));
       }
-      default: return fail(id, ERR.method, `Method not found: ${method}. This server offers tools only: server/discover, tools/list, tools/call, ping`);
+      default: break;
     }
+    return fail(id, ERR.method, `Method not found: ${method}. This server offers tools only: ${modern ? 'server/discover, tools/list, tools/call' : 'tools/list, tools/call, ping'}`);
   }
 
   return {
