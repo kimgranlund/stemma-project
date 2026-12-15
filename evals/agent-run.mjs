@@ -175,6 +175,7 @@ async function runLive(c, { url }) {
     },
   });
   const startView = viewKey(session);
+  const startQuestions = session.state.questions.size;
   const t0 = Date.now();
   // A case's images go with its first turn, as the composer's image chips send them.
   let images = await Promise.all((c.images ?? []).map(loadCaseImage));
@@ -189,9 +190,12 @@ async function runLive(c, { url }) {
     return ok;
   };
   let ok = await send(c.turns[0]);
-  // Did the agent stop to ask? Nothing changed and nothing proposed after the first turn.
-  // A view request changes the screen, not the font, so a changed view is not asking either.
-  rec.asked = ok && session.font === startFont && session.state.proposals.size === 0 && viewKey(session) === startView;
+  // Did the agent stop to ask? Nothing changed and nothing proposed after the first turn, and either it
+  // put a question to the designer or the view is as it was. A view request changes the screen, not the
+  // font, so a changed view with no question is not asking; a question asked while pointing at the
+  // candidates (a selection) is (#398).
+  const questioned = session.state.questions.size > startQuestions;
+  rec.asked = ok && session.font === startFont && session.state.proposals.size === 0 && (questioned || viewKey(session) === startView);
   if (ok && rec.asked && c.followUp) ok = await send(c.followUp);
   for (const t of c.turns.slice(1)) if (ok) ok = await send(t);
   rec.ms = Date.now() - t0;
