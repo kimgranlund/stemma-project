@@ -5,6 +5,8 @@
 3. Write the file with `json.dumps(indent=1, ensure_ascii=True)` (or keep its formatting) so the diff shows only your case.
 4. `npm run eval`.
 
+A call is a CLI line (the person's), a model tool call `{ "tool", "input", "by" }`, or a CLI line run as a door's caller, `{ "line": "edit …", "by": "ci" }`, as the `stemma` binary runs each of its lines (`runCall` in `run.mjs`).
+
 A case whose calls must be refused asserts `error`, and can check what the refusal left behind by adding `"afterError": true` to a font assertion (`unchanged`, `point`, `undoDepth`); without it, every other assertion fails once a call has failed.
 
 A recorded live run (`node evals/agent-run.mjs --json evals/runs/<date>-<topic>-<effort>.json`) is graded again in CI by `grade-runs.mjs`, which replays its scripts against the base branch's cases. Run `node evals/grade-runs.mjs evals/runs/<file>.json` before you push to see the same verdict. Record the run on a clean tree, after committing the change, so its `system`, `config`, `tools` and `skills` hashes (`node evals/modelView.mjs` prints them) match what the model was given. A change that alters any of the four fails CI without such a run.

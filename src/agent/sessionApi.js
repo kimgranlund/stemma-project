@@ -10,6 +10,7 @@ import { ensureGlyphIds } from '../core/ids.js';
 import { skillsFor } from '../skills/index.js';
 import { createModelTools } from '../tools/modelTools.js';
 import { checkRecord } from '../reference/index.js';
+import { changesNothing } from './commitTools.js';
 
 const modelTools = createModelTools(registry);
 
@@ -34,8 +35,28 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
     get glyph() { return s.preview?.data ?? currentGlyph(); },
     /** The layer in view: a master layer, or the intermediate layer s.master names ('m1~i1'). */
     get layer() { return layerInView(s.preview?.data ?? currentGlyph(), s.master); },
-    /** The live outline (treatments applied) of a layer, the current one by default. */
-    live(layer = layerInView(s.preview?.data ?? currentGlyph(), s.master), masterId = s.master) { return inkOf(layer, masterId); },
+    /**
+     * The live outline (treatments applied, components drawn in) of a layer, the current one by default.
+     * font: the font the components and treatments read their glyphs from, the session's by default;
+     * proposalFonts gives a proposal's two.
+     */
+    live(layer = layerInView(s.preview?.data ?? currentGlyph(), s.master), masterId = s.master, font = s.font) { return inkOf(layer, masterId, font); },
+    /**
+     * The font as an open edit proposal found it and as it would leave it: the session's font with the
+     * proposal's glyphs (and its masters, when it changes them) in place, so a glyph the proposal does not
+     * name is drawn from the bases the proposal changes. Nothing is applied. null for no such proposal.
+     * @param {string} id @returns {{ before: any, after: any } | null}
+     */
+    proposalFonts(id) {
+      const p = s.proposals.get(id);
+      if (!p) return null;
+      const side = (/** @type {'before' | 'after'} */ which) => {
+        const glyphs = { ...s.font.glyphs };
+        for (const [name, g] of Object.entries(p[which] ?? {})) { if (g) glyphs[name] = g; else delete glyphs[name]; }
+        return { ...s.font, glyphs, ...(p.masters ? { masters: p.masters[which] } : {}) };
+      };
+      return { before: side('before'), after: side('after') };
+    },
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     /**
      * Where the images a layer can trace over are found: { get(hash) } (the chat's image shelf,
@@ -106,9 +127,11 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
     /**
      * Replace the font with one opened from a file. Clears undo, proposals, sets and selection; the unknown-word queue becomes the project's.
      * @param {any} font
-     * @param {{ glyph?: string, unknownWords?: any, skills?: { path: string, text: string }[] }} [opts]
+     * keepHandles: the handle counters go on from where they are, so a handle from before the load ($p2)
+     * never comes to name another proposal (the Node host's reload of a folder changed on disk).
+     * @param {{ glyph?: string, unknownWords?: any, skills?: { path: string, text: string }[], keepHandles?: boolean }} [opts]
      */
-    loadFont(font, { glyph, unknownWords = null, skills = [] } = {}) {
+    loadFont(font, { glyph, unknownWords = null, skills = [], keepHandles = false } = {}) {
       s.font = font;
       ensureGlyphIds(s.font);
       s.words = createWordQueue(unknownWords, { vocab });
@@ -119,7 +142,7 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
       s.selection.clear(); s.sets.clear(); s.proposals.clear(); s.exports.clear(); s.questions.clear();
       s.undoStack = []; s.redoStack = []; s.preview = null; s.highlight = null; s.lastFind = null; s.line = null; s.lineText = null; s.occurrence = null; s.proofText = null; s.proofGap = null; s.proofOccurrence = null; s.proofFeatures = { calt: true }; s.featureCode = null; s.selectionInChat = true;
       s.allMasters = settingsOf(font).font.moveInAllMasters;
-      shared.resetIds?.(); // handles ($p1, $q1) count from 1, as on a fresh session
+      if (!keepHandles) shared.resetIds?.(); // handles ($p1, $q1) count from 1, as on a fresh session
       script.restart(); // the saved script starts from this font
       s.log.push({ tool: 'open', font: font.familyName });
       emit('font');
@@ -152,8 +175,15 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
      * gestures write to it; nothing else needs to.
      */
     scriptBegin: () => script.begin(),
-    /** @param {string | null | undefined} line @param {{ by?: 'agent' | 'person', before?: any, error?: string, step?: 'file' }} [opts] */
-    recordLine: (line, opts) => script.record(line, opts),
+    /** @param {string | null | undefined} line @param {{ by?: import('../core/policy.js').CallerKind, before?: any, error?: string, step?: 'file', held?: boolean }} [opts] */
+    recordLine: (line, opts) => {
+      // A caller that changes nothing (a CI run) has its acts marked, whoever's spelling the line used: "# by ci"
+      // goes before each, so the script says CI ran it and a replay runs it under CI's row again.
+      const who = shared.callerNow();
+      return script.record(line, changesNothing(who) ? { ...opts, by: who, held: true } : opts);
+    },
+    /** The caller whose call is running now (asCaller), else the person. @returns {import('../core/policy.js').CallerKind} */
+    callerNow: () => shared.callerNow(),
     /** @param {string | null | undefined} line a comment line (# …) @param {number} [at] where it goes; scriptLength() taken earlier @param {any} [before] scriptBegin() taken before the act it stands for */
     noteLine: (line, at, before) => script.note(line, at, before),
     scriptLength: () => script.length,

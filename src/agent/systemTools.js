@@ -145,7 +145,7 @@ export function systemTools(shared) {
           const after = { ...(sys.names?.[c] ?? {}) };
           for (const [n, v] of Object.entries(names)) { if (v === null) delete after[n]; else after[n] = v; }
           const trial = { ...s.font, settings: { ...s.font.settings, font: { ...s.font.settings?.font, system: { ...sys, names: { ...(sys.names ?? {}), [c]: after } } } } };
-          if (namesProblem(after)) continue; // setSystem refuses these, with its own message
+          if (namesProblem(after, sys.names?.[c] ?? {})) continue; // setSystem refuses these, with its own message
           for (const m of s.font.masters) {
             try { namedValuesIn(trial, m.id, c); } catch (err) { throw new Error(`system name: in ${m.name}, ${c}case: ${/** @type {Error} */ (err).message}`); }
           }
