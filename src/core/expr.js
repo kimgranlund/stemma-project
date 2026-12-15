@@ -59,8 +59,13 @@ export function evaluate(src, vars) {
   function values(name) {
     i++;
     if (peek() === ')') fail(`${name}() needs at least one value, such as ${name}(a, b),`);
+    if (peek() === ',') fail(`${name}( has a comma with no value before it; write ${name}(a, b), with a value on each side of every comma,`);
     const out = [expr()];
-    while (peek() === ',') { i++; out.push(expr()); }
+    while (peek() === ',') {
+      i++;
+      if (peek() === ')' || peek() === ',' || peek() === undefined) fail(`${name}( has a comma with no value after it; write ${name}(a, b), with a value on each side of every comma,`);
+      out.push(expr());
+    }
     if (toks[i++] !== ')') fail(`missing ) after ${name}(`);
     return out;
   }
@@ -72,9 +77,13 @@ export function evaluate(src, vars) {
     if (/^\d*\.?\d+/.test(t)) return Number(t);
     if (/^[A-Za-z_]/.test(t)) {
       if (FUNCTIONS.includes(t)) {
-        if (peek() !== '(') fail(`${t} is a function and takes its values in parentheses, such as ${t}(a, b),`);
+        // A font saved before max and min were functions may still have a value or an argument of that name.
+        if (peek() !== '(') fail(`${t} is a function and takes its values in parentheses, such as ${t}(a, b)${Object.hasOwn(vars, t) ? `; the value or argument called ${t} was named before ${t} was a function and needs another name, such as ${t}Width` : ''},`);
         const vs = values(t);
-        return t === 'max' ? Math.max(...vs) : Math.min(...vs);
+        // A loop, not Math.max(...vs): spreading a very long list overflows the call stack.
+        let best = vs[0];
+        for (const v of vs) best = t === 'max' ? Math.max(best, v) : Math.min(best, v);
+        return best;
       }
       if (peek() === '(') fail(`${t} is not a function (the functions are ${FUNCTIONS.join(' and ')})`);
       if (!Object.hasOwn(vars, t)) fail(`unknown name ${t} (known: ${Object.keys(vars).join(', ')})`);

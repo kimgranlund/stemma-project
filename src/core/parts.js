@@ -130,11 +130,13 @@ export function syntaxProblem(expr) {
       if (toks[i] !== '(') return `${t} is a function and takes its values in parentheses, such as ${t}(a, b)`;
       i++;
       if (toks[i] === ')') return `${t}() needs at least one value, such as ${t}(a, b)`;
+      if (toks[i] === ',') return `${t}( has a comma with no value before it; write ${t}(a, b), with a value on each side of every comma`;
       for (;;) {
         const e = sum();
         if (e) return e;
         if (toks[i] !== ',') break;
         i++;
+        if (toks[i] === ')' || toks[i] === ',' || toks[i] === undefined) return `${t}( has a comma with no value after it; write ${t}(a, b), with a value on each side of every comma`;
       }
       return toks[i++] === ')' ? null : `the ( of ${t} is not closed`;
     }
@@ -163,9 +165,16 @@ function expressionsOf(st) {
  * @param {string} name
  * @param {unknown} def
  * @param {string[]} [named] the font's named values (setSystem names), which a part may use too
+ * @param {{ kept?: boolean }} [opts] kept: the part was stored before this change and is only checked against
+ *   the names as they now stand. An argument called max or min, from before those were functions, and the
+ *   expressions that say it, are left alone, so a change to something else is not refused for them; a letter
+ *   that uses such a part says what to rename when it is drawn (src/core/expr.js).
  * @returns {string | null}
  */
-export function partProblem(name, def, named = /** @type {string[]} */ ([])) {
+export function partProblem(name, def, named = /** @type {string[]} */ ([]), { kept = false } = {}) {
+  // An argument a kept part already calls max or min, which its expressions may then say bare.
+  /** @type {(e: unknown, args: string[]) => string | null} */
+  const syntaxOf = (e, args) => (kept && namesIn(e).some((n) => FUNCTIONS.includes(n) && args.includes(n)) ? null : syntaxProblem(e));
   if (!/^[A-Za-z][A-Za-z0-9]*$/.test(name)) return `part name ${JSON.stringify(name)} is letters and digits, starting with a letter, such as bar or turnIn`;
   if (!def || typeof def !== 'object' || Array.isArray(def)) return `part ${name} is an object: { params?, required?, strokes }`;
   const d = /** @type {any} */ (def);
@@ -182,12 +191,12 @@ export function partProblem(name, def, named = /** @type {string[]} */ ([])) {
     if (SKELETON_NAMES.includes(a)) return `part ${name}: argument ${a} is a skeleton name (${SKELETON_NAMES.join(', ')}); call it something else`;
     if (named.includes(a)) return `part ${name}: argument ${a} is one of the font's named values; call it something else`;
     if (a === 'part') return `part ${name}: "part" names the part, so it cannot be an argument`;
-    if (FUNCTIONS.includes(a)) return `part ${name}: argument ${a} is a function of the expressions (${FUNCTIONS.join(', ')}); call it something else`;
+    if (FUNCTIONS.includes(a) && !kept) return `part ${name}: argument ${a} is a function of the expressions (${FUNCTIONS.join(', ')}); call it something else`;
   }
   if (new Set(args).size !== args.length) return `part ${name}: an argument is both in params and in required`;
   for (const [a, v] of Object.entries(params)) {
     if (typeof v !== 'number' && typeof v !== 'string') return `part ${name}: the default of ${a} is a number or an expression`;
-    const syntax = syntaxProblem(v);
+    const syntax = syntaxOf(v, args);
     if (syntax) return `part ${name}: the default of ${a}: ${syntax}`;
     const bad = namesIn(v).filter((n) => !SKELETON_NAMES.includes(n) && !named.includes(n));
     if (bad.length) return `part ${name}: the default of ${a} uses ${bad.join(', ')}; a default is in the skeleton's names (${SKELETON_NAMES.join(', ')}) and the font's named values only`;
@@ -208,7 +217,7 @@ export function partProblem(name, def, named = /** @type {string[]} */ ([])) {
     }
     for (const [expr, where] of expressionsOf(st)) {
       if (typeof expr !== 'number' && typeof expr !== 'string') return `part ${name}: strokes[${i}].${where} is a number or an expression`;
-      const syntax = syntaxProblem(expr);
+      const syntax = syntaxOf(expr, args);
       if (syntax) return `part ${name}: strokes[${i}].${where}: ${syntax}`;
       const bad = namesIn(expr).filter((n) => !SKELETON_NAMES.includes(n) && !args.includes(n) && !named.includes(n));
       if (bad.length) return `part ${name}: strokes[${i}].${where} uses ${bad.join(', ')}, which is neither an argument (${args.join(', ') || 'none'}), a skeleton name nor one of the font's named values`;
@@ -286,11 +295,18 @@ const NAMED_FROM = SKELETON_NAMES.filter((n) => n !== 'W');
  * value is a number or an expression in the spec's names and the other named values, and no value
  * refers to itself through others.
  * @param {Record<string, unknown>} names the case's named values after the change
+ * @param {Record<string, unknown>} [before] the case's named values before it. A value called max or min
+ *   that was there already, from before those were functions, is left alone with the values that say it,
+ *   so a change to another value is not refused for them; drawing with one says what to rename.
  * @returns {string | null}
  */
-export function namesProblem(names) {
+export function namesProblem(names, before = {}) {
   const all = Object.keys(names);
+  /** A value this change leaves as it was. @param {string} n */
+  const kept = (n) => Object.hasOwn(before, n) && before[n] === names[n];
+  const old = FUNCTIONS.filter((f) => kept(f));
   for (const [name, v] of Object.entries(names)) {
+    if (kept(name) && (old.includes(name) || namesIn(v).some((n) => old.includes(n)))) continue;
     if (!/^[A-Za-z][A-Za-z0-9]*$/.test(name)) return `named value ${JSON.stringify(name)} is letters and digits, starting with a letter, such as barHeight or narrow`;
     if (SKELETON_NAMES.includes(name)) return `named value ${name} is already a skeleton name (${SKELETON_NAMES.join(', ')}); call it something else`;
     if (POSITIONS.includes(name)) return `named value ${name} is a position letter recipes use (${POSITIONS.join(', ')}); call it something else`;

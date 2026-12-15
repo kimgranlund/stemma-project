@@ -98,7 +98,7 @@ test('system name refuses a value that divides by zero in a master, before setti
 test('a named value may use max and min: a width with a floor, worked out per master and used by a letter', async () => {
   assert.equal(namesProblem({ floor: 'max(2*stem, min(counter, H/2))', wide: 'max(floor, 300) + stem' }), null);
   assert.match(namesProblem({ bad: 'max()' }) ?? '', /bad: "max\(\)" is not an expression: max\(\) needs at least one value/);
-  assert.match(namesProblem({ bad: 'max(stem, )' }) ?? '', /\) is out of place/);
+  assert.match(namesProblem({ bad: 'max(stem, )' }) ?? '', /max\( has a comma with no value after it; write max\(a, b\)/);
   assert.match(namesProblem({ bad: 'max(stem, nope)' }) ?? '', /bad uses nope/);
   assert.match(namesProblem({ a: 'max(b, 1)', b: 'min(a, 2)' }) ?? '', /circle/);
   const { session, run } = await setup();
@@ -109,4 +109,44 @@ test('a named value may use max and min: a width with a floor, worked out per ma
   await run('system name regular="min(2*stem + counter, 450)" --case upper -- never wider than 450');
   await run('system redraw H');
   assert.equal(session.font.glyphs.H.layers['m-light'].width, 500);
+});
+
+test('a font that already has a value or an argument called max keeps taking unrelated changes', async () => {
+  // Such a font was saved before max and min were functions: setSystem refuses the name now, so it is put in the settings directly.
+  const legacy = () => {
+    const session = createSession({ font: createSampleFont(), glyph: 'n' });
+    session.font.settings = { ...session.font.settings, font: { ...session.font.settings?.font, system: {
+      names: { upper: { max: 'stem*2', wide: 'max + counter', barHeight: 'H*0.5' } },
+      parts: { rail: { params: { min: 0 }, required: ['y', 'railEnd'], strokes: [{ points: [['min', 'y'], ['railEnd', 'y']], width: 'thin' }] } },
+    } } };
+    return { session, run: async (/** @type {string} */ line) => runCommand(session, line) };
+  };
+  const { session, run } = legacy();
+  const sys = () => session.font.settings.font.system;
+  // Unrelated changes go through: a spec value, a new part, a new named value, a change to another one.
+  await run('system set stem=110 --case upper -- unrelated');
+  assert.equal(sys().masters['m-light'].upper.stem, 110);
+  await run('edit [{"op":"setSystem","args":{"case":"upper","names":{"armReach":"counter*1.2","barHeight":"H*0.52"}}}]');
+  await run(`edit [{"op":"setSystem","args":{"parts":{"arm":${JSON.stringify(ARM)}}}}]`);
+  assert.ok(sys().parts.arm && sys().parts.rail);
+  assert.equal(sys().names.upper.barHeight, 'H*0.52');
+  assert.equal(sys().names.upper.max, 'stem*2', 'the old value is left as it was');
+  // The change itself may not bring such a name in, or set the old one again, or write a new value on it.
+  await assert.rejects(run('edit [{"op":"setSystem","args":{"case":"upper","names":{"min":100}}}]'), /named value min is a function/);
+  await assert.rejects(run('edit [{"op":"setSystem","args":{"case":"upper","names":{"max":"stem*3"}}}]'), /named value max is a function/);
+  await assert.rejects(run('edit [{"op":"setSystem","args":{"case":"upper","names":{"wider":"max + 2*counter"}}}]'), /max is a function and takes its values in parentheses/);
+  await assert.rejects(run(`edit [{"op":"setSystem","args":{"parts":{"rail":${JSON.stringify(sys().parts.rail)}}}}]`), /part rail: argument min is a function/);
+  await assert.rejects(run('edit [{"op":"setSystem","args":{"parts":{"rail2":{"required":["min","y"],"strokes":[{"points":[[0,"y"],["min","y"]],"width":"thin"}]}}}}]'), /part rail2: argument min is a function/);
+  // A kept part is still checked against the names: a new named value may not take its argument's name.
+  await assert.rejects(run('edit [{"op":"setSystem","args":{"case":"upper","names":{"railEnd":300}}}]'), /part rail: argument railEnd is one of the font's named values/);
+  // Drawing with the old names says what to rename, and renaming them is one change.
+  const sk = { case: 'upper', width: 'wide', sides: ['straight', 'straight'], strokes: [{ part: 'stem', x: 'stem/2' }] };
+  await assert.rejects(run(`draw I --skeleton '${JSON.stringify(sk)}'`), /named value wide: max is a function.*the value or argument called max was named before max was a function and needs another name, such as maxWidth/);
+  await run('edit [{"op":"setSystem","args":{"case":"upper","names":{"max":null,"maxWidth":"stem*2","wide":"maxWidth + counter"}}}]');
+  await run(`draw I --skeleton '${JSON.stringify(sk)}'`);
+  assert.equal(session.font.glyphs.I.layers['m-light'].paths.length, 1, 'drawn, once the names are new');
+  // Negative control: the same checks with no `before` and no `kept` refuse the old names, as an unrelated change did.
+  assert.match(namesProblem({ max: 'stem*2', barHeight: 'H*0.5' }) ?? '', /named value max is a function/);
+  assert.equal(namesProblem({ max: 'stem*2', wide: 'max + counter', barHeight: 'H*0.52' }, { max: 'stem*2', wide: 'max + counter', barHeight: 'H*0.5' }), null);
+  assert.match(namesProblem({ max: 'stem*3' }, { max: 'stem*2' }) ?? '', /named value max is a function/, 'a changed value is checked in full');
 });

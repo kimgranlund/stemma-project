@@ -206,18 +206,66 @@ test('a bowl narrower than half its height is a half ellipse from the stem: it r
   assert.equal(Math.max(...xs), 350, 'the round reaches right');
   assert.deepEqual(layer.paths, s.font.glyphs.D.layers['m-bold'].paths, 'the same spec in both masters gives the same bowl');
 
-  // Known limit: masters must agree on which side of half the bowl is. Narrow in Light only, the straight run is
-  // empty there and not in Bold, so the node cannot be dropped, and addStroke refuses it (as it did at exactly half).
-  await runCommand(s, 'system set counter=400 --case upper --master Bold -- wide in Bold only');
-  await assert.rejects(runCommand(s, `draw Thorn --skeleton '${JSON.stringify(narrow('bowl'))}'`), /two skeleton nodes in a row are at the same place/);
-  await runCommand(s, 'system set counter=200 --case upper --master Bold -- as before');
-
   // Negative control: the bowl without the bound, same letter. It folds back, and the same checks say so.
   await runCommand(s, `edit [{"op":"setSystem","args":{"parts":{"foldingBowl":${JSON.stringify(FOLDING_BOWL)}}}}]`);
   await runCommand(s, `draw Eth --skeleton '${JSON.stringify(narrow('foldingBowl'))}'`);
   const bad = wrong('Eth');
   assert.ok(bad.some((w) => /crosses itself/.test(w)), `the unbounded bowl crosses itself (${bad.join('; ') || 'nothing found'})`);
   assert.ok(bad.length >= 2, `and its ink is not where a D's is (${bad.join('; ')})`);
+});
+
+test('a bowl narrow in one master and wide in another draws, with the same nodes in both', async () => {
+  const s = fresh();
+  await runCommand(s, SPEC);
+  await runCommand(s, 'system set counter=400 --case upper --master Bold -- wide in Bold only');
+  // Light: 200 wide, under half of 600, so the run from the stem to the round is empty. Bold: 400 wide, with a run of 100.
+  const D = { case: 'upper', width: 'stem + counter', sides: ['straight', 'round'], strokes: [{ part: 'stem', x: 'stem/2' }, { part: 'bowl', x: 'stem/2', right: 'W - roundStem/2' }] };
+  // The run is kept one unit long where it would be empty, so the stroke has nine points in both masters; the ends stay on the stem.
+  const pts = compileSkeleton(s.font, D, { glyph: 'D' }).steps.filter((/** @type {any} */ st) => st.op === 'addStroke')[1].args.points;
+  assert.deepEqual(pts.map((/** @type {any[]} */ p) => p[0]), [50, { Light: 51, Bold: 150 }, { Light: 162, Bold: 318 }, { Light: 250, Bold: 450 }, { Light: 250, Bold: 450 }, { Light: 250, Bold: 450 }, { Light: 162, Bold: 318 }, { Light: 51, Bold: 150 }, 50]);
+  await runCommand(s, `draw D --skeleton '${JSON.stringify(D)}'`);
+  const light = s.font.glyphs.D.layers['m-light'], bold = s.font.glyphs.D.layers['m-bold'];
+  assert.deepEqual(light.paths.map((/** @type {any} */ p) => p.points.map((/** @type {any} */ q) => q.type)), bold.paths.map((/** @type {any} */ p) => p.points.map((/** @type {any} */ q) => q.type)), 'the masters have the same paths, point for point');
+  assert.deepEqual(runsAt(s, 'D', 350), [[50, 150], [250, 350]], 'Light: the stem, and the round\'s side with its outer edge on W');
+  assert.deepEqual(runsAt(s, 'D', 350, 'm-bold'), [[50, 150], [450, 550]], 'Bold: the same, 200 further out');
+  assert.deepEqual([selfCrossings(light), selfCrossings(bold)], [0, 0], 'neither folds back');
+  const xs = light.paths.flatMap((/** @type {any} */ p) => p.points.map((/** @type {any} */ q) => q.x));
+  assert.deepEqual([Math.min(...xs), Math.max(...xs)], [50, 350], 'Light stays between the stem and right');
+  assert.deepEqual((await runCommand(s, 'check D')).warnings ?? [], [], 'and the checks find nothing in it');
+
+  // Exactly half in one master only (300 wide in Light) is the same case.
+  await runCommand(s, 'system set counter=300 --case upper --master Light -- exactly half');
+  await runCommand(s, `draw Eth --skeleton '${JSON.stringify(D)}'`);
+  assert.deepEqual(runsAt(s, 'Eth', 350), [[50, 150], [350, 450]]);
+
+  // Mirrored, the kept run points the other way: the turn is one unit left of the stem's place in the box.
+  const flipped = compileSkeleton(s.font, { ...D, strokes: [{ ...D.strokes[1], flip: 'mirror' }] }, { glyph: 'D' }).steps.filter((/** @type {any} */ st) => st.op === 'addStroke')[0].args.points;
+  assert.deepEqual([flipped[0][0], flipped[1][0], flipped[7][0], flipped[8][0]], [{ Light: 350, Bold: 450 }, { Light: 349, Bold: 350 }, { Light: 349, Bold: 350 }, { Light: 350, Bold: 450 }]);
+
+  // Negative control: the same points as a plain stroke, not a part, are left as written, and addStroke refuses them.
+  const plain = { ...D, strokes: [{ points: pts.map((/** @type {any[]} */ p, /** @type {number} */ k) => [k === 1 || k === 7 ? 'max(50, W - 350)' : typeof p[0] === 'number' ? p[0] : `${p[0].Light} + (W - 300)*${(p[0].Bold - p[0].Light) / 200}`, typeof p[1] === 'number' ? p[1] : p[1].Light, ...p.slice(2)]), width: 'roundStem' }] };
+  await runCommand(s, 'system set counter=200 --case upper --master Light -- narrow again');
+  await assert.rejects(runCommand(s, `draw Thorn --skeleton '${JSON.stringify(plain)}'`), /two skeleton nodes in a row are at the same place/);
+});
+
+test('system redraw follows a bowl from narrow in every master to wide in one', async () => {
+  const s = fresh();
+  await runCommand(s, SPEC);
+  const bowl = { case: 'upper', width: 'stem + counter', sides: ['straight', 'round'], strokes: [{ part: 'stem', x: 'stem/2' }, { part: 'bowl', x: 'stem/2', right: 'W - roundStem/2' }] };
+  await runCommand(s, `draw D --skeleton '${JSON.stringify(bowl)}'`);
+  await runCommand(s, `draw P --skeleton '${JSON.stringify(bowl)}'`);
+  await runCommand(s, `draw H --skeleton '${JSON.stringify(H)}'`);
+  // Narrow in both masters, the empty run's node is dropped in both: fourteen points round the bowl.
+  assert.equal(s.font.glyphs.D.layers['m-bold'].paths[1].points.length, 14);
+  await runCommand(s, 'system set counter=400 --case upper --master Bold -- wide in Bold only');
+  const out = await runCommand(s, 'system redraw');
+  assert.deepEqual(out.glyphs, ['D', 'P', 'H'], 'every letter is redrawn; none stops the others');
+  for (const g of ['D', 'P']) {
+    const [light, bold] = ['m-light', 'm-bold'].map((m) => s.font.glyphs[g].layers[m]);
+    assert.deepEqual(light.paths.map((/** @type {any} */ p) => p.points.length), bold.paths.map((/** @type {any} */ p) => p.points.length), `${g}: the masters still match`);
+    assert.deepEqual([runsAt(s, g, 350), runsAt(s, g, 350, 'm-bold')], [[[50, 150], [250, 350]], [[50, 150], [450, 550]]]);
+  }
+  assert.deepEqual(runsAt(s, 'H', 100, 'm-bold'), [[100, 200], [600, 700]], 'H follows the wider counter in Bold');
 });
 
 test('a bowl at or wider than half its height draws as it did without the bound', async () => {

@@ -193,3 +193,24 @@ test('a recipe may use max and min: positions inside a call are written out, and
   const H = s.font.masters[0].metrics?.xHeight ?? 500;
   assert.deepEqual(runsAt(s, 'b', (Math.min(H, H - 20)) / 2), [[40, 140], [440, 540]], 'the stem, then the bowl\'s side at s2 (400 on from s1), which is past left + H/2');
 });
+
+test('a box that calls max or min is the same box only when written the same', () => {
+  // n has a box of w1; x is n mirrored in it, with a width of w2; y, x mirrored, flips n's arch again in a box of w2.
+  const L = (/** @type {string} */ w1, /** @type {string} */ w2) => ({ n: { case: 'lower', width: w1, use: [{ part: 'arch', left: 's1', right: 's2' }] }, x: { like: 'n', mirror: true, width: w2 }, y: { like: 'x', mirror: true } });
+  const same = (/** @type {string} */ w1, /** @type {string} */ w2, named = {}) => { try { compileRecipe('y', L(w1, w2), { lower: named }); return true; } catch (err) { assert.match(String(err), /already flipped in a box of/); return false; } };
+  // Each pair agrees wherever the spec's values stand in one order, and differs in a font where they do not.
+  for (const [w1, w2] of [['2*stem + counter', 'max(2*stem + counter, 600)'], ['counter', 'max(stem, counter)'], ['H', 'max(W, H)'], ['stem', 'min(stem, counter)'], ['xh', 'max(xh, 500)'],
+    ['2*stem + counter', 'max(2*stem + counter, 3*stem)'], ['2*stem + counter', 'min(2*stem + counter, 2000)']]) {
+    assert.equal(same(w1, w2), false, `${w1} and ${w2} are not one box`);
+    assert.equal(same(w2, w1), false, `${w2} and ${w1} are not one box`);
+  }
+  // Through a named value too: regular is a max, so it is not the box it happens to equal at the probes.
+  assert.equal(same('2*stem + counter', 'regular', { regular: 'max(2*stem + counter, 600)' }), false);
+  assert.equal(same('regular', 'wide', { regular: 'max(2*stem + counter, 600)', wide: 'regular' }), false, 'by text, so even a name for the same value differs');
+  // Written the same, spaces aside, a box with a function is one box; and plain arithmetic is still compared by value.
+  assert.equal(same('max(2*stem + counter, 600)', 'max( 2*stem+counter,600 )'), true);
+  assert.equal(same('regular', 'regular', { regular: 'max(2*stem + counter, 600)' }), true);
+  assert.equal(same('counter + 2*stem', '2*stem + counter'), true);
+  assert.equal(same('regular', 'counter + stem*2', { regular: '2*stem + counter', floor: 'max(stem, 50)' }), true, 'a named value with a function that neither box reaches changes nothing');
+  assert.equal(same('2*stem + counter', '2*stem + counter + 1'), false);
+});

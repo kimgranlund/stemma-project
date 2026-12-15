@@ -35,8 +35,12 @@ test('max and min take one or more values, nest, and sit anywhere a value can', 
 
 test('a call that is not one says what to write', () => {
   assert.throws(() => evaluate('max()', V), /max\(\) needs at least one value, such as max\(a, b\)/);
-  assert.throws(() => evaluate('max(1, 2,)', V), /unexpected \)/);
-  assert.throws(() => evaluate('max(, 1)', V), /unexpected ,/);
+  // A comma with nothing on one side says what to write, not which token surprised the parser.
+  assert.throws(() => evaluate('max(1, 2,)', V), /max\( has a comma with no value after it; write max\(a, b\), with a value on each side of every comma, in "max\(1, 2,\)"/);
+  assert.throws(() => evaluate('min(1,,2)', V), /min\( has a comma with no value after it; write min\(a, b\)/);
+  assert.throws(() => evaluate('max(,1)', V), /max\( has a comma with no value before it; write max\(a, b\)/);
+  assert.throws(() => evaluate('max(1,', V), /max\( has a comma with no value after it/);
+  assert.throws(() => evaluate('max(, 1)', V), /max\( has a comma with no value before it/);
   assert.throws(() => evaluate('max(1 2)', V), /missing \) after max\(/);
   assert.throws(() => evaluate('max(1, 2', V), /missing \) after max\(/);
   assert.throws(() => evaluate('max', V), /max is a function and takes its values in parentheses/);
@@ -79,7 +83,9 @@ test('syntaxProblem accepts and refuses what evaluate does', () => {
   assert.match(String(syntaxProblem('max')), /max is a function and takes its values in parentheses/);
   assert.match(String(syntaxProblem('pow(2, 3)')), /pow is not a function \(the functions are max and min\)/);
   assert.match(String(syntaxProblem('max(1, 2')), /the \( of max is not closed/);
-  assert.match(String(syntaxProblem('max(1, 2,)')), /\) is out of place/);
+  assert.match(String(syntaxProblem('max(1, 2,)')), /max\( has a comma with no value after it; write max\(a, b\), with a value on each side of every comma/);
+  assert.match(String(syntaxProblem('min(1,,2)')), /min\( has a comma with no value after it; write min\(a, b\)/);
+  assert.match(String(syntaxProblem('max(,1)')), /max\( has a comma with no value before it; write max\(a, b\)/);
 });
 
 test('namesIn reports the values an expression uses, not the functions it calls', () => {
@@ -89,4 +95,17 @@ test('namesIn reports the values an expression uses, not the functions it calls'
   // Not a call: reported, so the name checks refuse it as a name nothing has.
   assert.deepEqual(namesIn('max + 1'), ['max']);
   assert.deepEqual(namesIn('pow(2, x)'), ['pow', 'x'], 'an unknown function is reported, and so refused as an unknown name');
+});
+
+test('max and min of a very long list are worked out, not a stack overflow', () => {
+  // Math.max(...values) throws a RangeError past the engine's argument limit; 300000 values is past it.
+  const many = Array(300000).fill('1').join(',');
+  assert.equal(evaluate(`max(${many},7)`, {}), 7);
+  assert.equal(evaluate(`min(${many},-7)`, {}), -7);
+  assert.ok(Object.is(evaluate('max(-0, 0)', {}), 0) && Object.is(evaluate('min(0, -0)', {}), -0), 'signed zeros as Math.max and Math.min order them');
+});
+
+test('a value still called max, from before it was a function, says to rename it', () => {
+  assert.throws(() => evaluate('max + 1', { max: 200 }), /max is a function and takes its values in parentheses, such as max\(a, b\); the value or argument called max was named before max was a function and needs another name, such as maxWidth/);
+  assert.throws(() => evaluate('max + 1', {}), /such as max\(a, b\), in "max \+ 1"/, 'with no such value the message is the plain one');
 });
