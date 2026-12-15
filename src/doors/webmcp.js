@@ -25,7 +25,7 @@
 //   digits, _ - and ., at most 128 characters. execute's result reaches the agent as JSON.stringify of it, and
 //   a throw reaches it only as "Tool execution failed", so a refusal is returned as { isError, content }.
 // Each tool carries both forms, since a WebIDL dictionary ignores members it does not define. Run, not just
-// read: Playwright's Chromium (Chrome for Testing 158.0.8127.88) with --enable-blink-features=WebMCP registers
+// read: Playwright 1.63's Chromium (Chrome for Testing 158.0.8127.88) with --enable-blink-features=WebMCP registers
 // every tool on the document's modelContext and executeTool runs them (scripts/webmcp-smoke.cjs); that build has no
 // WebMCPv2, so the toolManager path is checked against the IDL only.
 
