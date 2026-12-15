@@ -1,8 +1,8 @@
 // A lettering system written wholly as recipes (src/core/letterRecipes.js): the Create capitals
 // (E F H I L T A D R O) and the Happy lowercase (m n h u o a p), in the spec the fit loop reached on
 // the Create piece (docs/design/lettering-seeds.md). The fixture is test/fixtures/lettering/create-happy.json.
-// Every letter draws clean from its recipe; the letter-by-part matrix shows which strokes are still
-// bespoke; and one change to a value or a named height reaches every letter that uses it.
+// Every letter draws clean from its recipe; the letter-by-part matrix shows every letter is parts only
+// (R's leg and the rounds O and o since the leg and round parts, issue #382); and one change to a value or a named height reaches every letter that uses it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -41,11 +41,14 @@ test('every letter of the set draws from its recipe, in every master, with a cle
   }
 });
 
-test('the letter-by-part matrix: only R\'s leg and the rounds are bespoke, and the relations are kept', async () => {
+test('the letter-by-part matrix: every letter is parts only, and the relations are kept', async () => {
   const { run } = await setup();
   const { letters } = await run('system show');
   const bespoke = LETTERS.filter((g) => letters[g].bespoke);
-  assert.deepEqual(bespoke.sort(), ['O', 'R', 'o']);
+  assert.deepEqual(bespoke, [], 'no letter has a stroke of its own');
+  assert.deepEqual(letters.R.parts, { stem: 1, bowl: 1, leg: 1 });
+  assert.deepEqual(letters.O.parts, { round: 1 });
+  assert.deepEqual(letters.o.chain, ['O']);
   assert.deepEqual(letters.E.chain, ['F']);
   assert.deepEqual(letters.a.chain, ['p', 'D']);
   assert.equal(letters.u.flip, 'turn');

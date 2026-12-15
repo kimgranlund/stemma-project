@@ -30,7 +30,7 @@ import { createNodeFS, openHost } from '../bin/host.mjs';
 
 const BIN = new URL('../bin/stemma.mjs', import.meta.url).pathname;
 const tools = createModelTools(registry);
-const META = { _meta: { 'io.modelcontextprotocol/protocolVersion': MODERN_VERSIONS[0] } };
+const META = { _meta: { 'io.modelcontextprotocol/protocolVersion': MODERN_VERSIONS[0], 'io.modelcontextprotocol/clientCapabilities': {} } };
 const WIDEN = { steps: [{ op: 'setWidth', args: { width: 640 }, glyph: 'n' }], why: 'Wider n' };
 
 /** A folder holding the sample font as a .stemma project; returns the project folder's path. */
@@ -489,6 +489,21 @@ test('the MCP handler serves both eras: discover and per-request versions, or in
   assert.equal(nullId.error.code, -32600);
   assert.ok(!('id' in nullId), 'an id that could not be used is left out');
   assert.equal(nullId.result, undefined);
+  // clientCapabilities is a required request field in 2026-07-28 (basic, per-request fields): a modern request
+  // without it, or with one that is not an object, is malformed and refused with -32602, whatever the method.
+  const CC = 'io.modelcontextprotocol/clientCapabilities';
+  const v = { 'io.modelcontextprotocol/protocolVersion': MODERN_VERSIONS[0] };
+  for (const [i, [method, _meta]] of /** @type {[string, any][]} */ ([['server/discover', v], ['tools/list', v], ['tools/call', v], ['tools/list', { ...v, [CC]: null }], ['tools/list', { ...v, [CC]: [] }], ['tools/list', { ...v, [CC]: 'all' }]]).entries()) {
+    const r = /** @type {any} */ (await server.handle({ jsonrpc: '2.0', id: 20 + i, method, params: { _meta, name: 'measure', arguments: {} } }));
+    assert.equal(r.error?.code, -32602, `${method} with clientCapabilities ${JSON.stringify(_meta[CC])}`);
+    assert.equal(r.id, 20 + i);
+    assert.match(r.error.message, new RegExp(`clientCapabilities.*an object \\(${['missing', 'missing', 'missing', 'got null', 'got an array', 'got a string'][i]}\\).*send \\{\\}`));
+    assert.equal(r.error.data.field, CC);
+  }
+  const declared = /** @type {any} */ (await server.handle({ jsonrpc: '2.0', id: 30, method: 'tools/list', params: { _meta: { ...v, [CC]: { elicitation: {} } } } }));
+  assert.ok(declared.result.tools.length, 'any declared capabilities are accepted: the server relies on none');
+  // The version is checked first: an unserved version with no capabilities gets -32022, so the client learns the
+  // versions served. Keep this request without clientCapabilities; it pins that order.
   const bad = /** @type {any} */ (await server.handle({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: { _meta: { 'io.modelcontextprotocol/protocolVersion': '1999-01-01' } } }));
   assert.equal(bad.error.code, -32022);
   assert.deepEqual(bad.error.data.supported, [...MODERN_VERSIONS], 'a request names a modern version; the legacy ones come through initialize');
@@ -505,6 +520,9 @@ test('the MCP handler serves both eras: discover and per-request versions, or in
   assert.equal(list.result.ttlMs, undefined, 'nor caching hints');
   assert.equal(list.result._meta, undefined, 'nor serverInfo: initialize named the server');
   const legacyCall = /** @type {any} */ (await legacy.handle({ jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'measure', arguments: {} } }));
+  // initialize does not excuse a modern request: one that names 2026-07-28 still needs its capabilities.
+  const afterInit = /** @type {any} */ (await legacy.handle({ jsonrpc: '2.0', id: 8, method: 'tools/list', params: { _meta: { 'io.modelcontextprotocol/protocolVersion': MODERN_VERSIONS[0] } } }));
+  assert.equal(afterInit.error.code, -32602);
   assert.equal(legacyCall.result._meta, undefined, 'a legacy call carries no serverInfo either');
   assert.deepEqual((/** @type {any} */ (await legacy.handle({ jsonrpc: '2.0', id: 6, method: 'ping' }))).result, {}, 'a legacy ping is answered');
   assert.deepEqual((/** @type {any} */ (await createMcpServer({ session: fresh(), tools }).handle({ jsonrpc: '2.0', id: 1, method: 'ping' }))).result, {}, 'and so is one before initialize');

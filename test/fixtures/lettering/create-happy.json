@@ -1,5 +1,5 @@
 {
- "_comment": "A lettering system as recipes: the Create capitals (E F H I L T A D R O) and the Happy lowercase (m n h u o a p), in the spec the fit loop reached on the Create piece (docs/design/lettering-seeds.md). Used by test/letterRecipeSet.test.js.",
+ "_comment": "A lettering system as recipes: the Create capitals (E F H I L T A D R O) and the Happy lowercase (m n h u o a p), in the spec the fit loop reached on the Create piece (docs/design/lettering-seeds.md). Used by test/letterRecipeSet.test.js. Every letter is parts only: R's leg is the leg part and O (and o, which is O at the x-height) the round part.",
  "values": {
   "stem": 118,
   "counter": 161,
@@ -170,22 +170,12 @@
      "x": "s1",
      "right": "W - roundStem/2 - spur",
      "bottom": "barHeight"
-    }
-   ],
-   "strokes": [
+    },
     {
-     "points": [
-      [
-       "stem + counter",
-       "barHeight"
-      ],
-      [
-       "W - 0.55*diag",
-       0
-      ]
-     ],
-     "width": "diag",
-     "cap": "horizontal"
+     "part": "leg",
+     "x": "stem + counter",
+     "y": "barHeight",
+     "to": "W - 0.55*diag"
     }
    ],
    "sides": [
@@ -202,77 +192,9 @@
     "round",
     "round"
    ],
-   "strokes": [
+   "use": [
     {
-     "closed": true,
-     "points": [
-      [
-       "W/2",
-       "H/2 - (H/2 + os - thin/2)",
-       "smooth"
-      ],
-      [
-       "W/2 + k*(W/2 - roundStem/2)",
-       "H/2 - (H/2 + os - thin/2)",
-       "o"
-      ],
-      [
-       "W/2 + (W/2 - roundStem/2)",
-       "H/2 - k*(H/2 + os - thin/2)",
-       "o"
-      ],
-      [
-       "W/2 + (W/2 - roundStem/2)",
-       "H/2",
-       "smooth"
-      ],
-      [
-       "W/2 + (W/2 - roundStem/2)",
-       "H/2 + k*(H/2 + os - thin/2)",
-       "o"
-      ],
-      [
-       "W/2 + k*(W/2 - roundStem/2)",
-       "H/2 + (H/2 + os - thin/2)",
-       "o"
-      ],
-      [
-       "W/2",
-       "H/2 + (H/2 + os - thin/2)",
-       "smooth"
-      ],
-      [
-       "W/2 - k*(W/2 - roundStem/2)",
-       "H/2 + (H/2 + os - thin/2)",
-       "o"
-      ],
-      [
-       "W/2 - (W/2 - roundStem/2)",
-       "H/2 + k*(H/2 + os - thin/2)",
-       "o"
-      ],
-      [
-       "W/2 - (W/2 - roundStem/2)",
-       "H/2",
-       "smooth"
-      ],
-      [
-       "W/2 - (W/2 - roundStem/2)",
-       "H/2 - k*(H/2 + os - thin/2)",
-       "o"
-      ],
-      [
-       "W/2 - k*(W/2 - roundStem/2)",
-       "H/2 - (H/2 + os - thin/2)",
-       "o"
-      ]
-     ],
-     "widths": [
-      "thin",
-      "roundStem",
-      "thin",
-      "roundStem"
-     ]
+     "part": "round"
     }
    ]
   },
