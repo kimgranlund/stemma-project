@@ -8,7 +8,8 @@
 //   strokes [{ points, width | widths, cap, join, closed }] as addStroke takes them,
 //           or { ellipse: { cx, cy, rx, ry } } for a dot
 // Coordinates and widths are numbers or expressions in W, H, stem, roundStem,
-// thin, diag, os, xh, cap and asc, and the system spec's k (curve), spur and counter, with + - * / and parentheses. The box runs
+// thin, diag, os, xh, cap and asc, and the system spec's k (curve), spur and counter, with + - * /, parentheses, and max(a, b, …)
+// and min(a, b, …) (src/core/expr.js). The box runs
 // from x = 0 to W; sidebearings are set after drawing, from the font.
 
 /** A closed oval stroke (handles k of the radius: 0.56, or the system spec's curve): four smooth nodes (bottom, right, top, left), thin at top and bottom. */

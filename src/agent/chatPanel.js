@@ -299,7 +299,10 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     remove.className = 'context-remove';
     remove.setAttribute('aria-label', `Remove "${c.label}" from the message`);
     remove.title = 'Leave the selection out of the message';
-    remove.textContent = '×';
+    const x = document.createElement('span');
+    x.className = 'icon icon-x';
+    x.setAttribute('aria-hidden', 'true');
+    remove.append(x);
     chip.append(label, remove);
     contextRow.append(chip);
   }

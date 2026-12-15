@@ -3,6 +3,7 @@
 // derived italic recipes; skill reads one skill; writeSkill proposes a project skill.
 
 import { vocab } from '../vocab/index.js';
+import { changesNothing, readOnlyRefusal } from './commitTools.js';
 import { registry } from '../kernel/index.js';
 import { createModelTools } from '../tools/modelTools.js';
 import { skillsFor, skillText, checkWrittenSkill, textHash, lineChanges, lineDiff, LIMITS as SKILL_LIMITS, ALWAYS_ALLOWED } from '../skills/index.js';
@@ -119,6 +120,14 @@ export function projectTools(shared) {
       // A tool call is the agent's unless a door runs it as an MCP client or a web page (src/doors/), whose rows are stricter.
       const running = shared.callerNow();
       const caller = person || running !== 'person' ? running : 'agent';
+      // A caller that changes nothing (a CI run) reads the store and exports; every other file act writes the
+      // font, its folder or the session's project, and is refused whoever's spelling the line uses.
+      const readOnly = changesNothing(running);
+      if (readOnly && !['list', 'storage', 'checkpoints', 'export'].includes(String(action))) {
+        const what = { save: 'save the project', copy: 'save a copy', open: 'open another project', new: 'start a new family', delete: 'delete a project', free: 'free storage', accept: 'accept an export', checkpoint: 'make a checkpoint', restore: 'restore a checkpoint' }[String(action)];
+        if (what) throw readOnlyRefusal('project', running, what);
+      }
+      if (readOnly && action === 'export' && propose) throw readOnlyRefusal('project', running, 'hold an export as a proposal (leave out --propose: its export writes the files into the --out folder)');
       // Opening, starting or copying a project replaces the session's font, undo and proposals: the designer's step for a guest.
       if (!person && (caller === 'mcp' || caller === 'web') && (action === 'open' || action === 'new' || action === 'copy')) {
         throw new Error(`project: ${caller === 'web' ? 'a web page' : 'an MCP client'} works on the project that is open; ${{ open: 'opening another', new: 'starting a new one', copy: 'copying it' }[action]} is the designer's step.`);
@@ -144,7 +153,8 @@ export function projectTools(shared) {
           format, only, keepOverlaps, omitSkipped,
           ...(masters ? { masters } : {}),
           // The agent's export waits for the person; the person's can be direct (the File menu) or a proposal (--propose).
-          ...(person ? { caller: 'person', propose: !!propose, ...(direct ? { direct } : {}) } : { caller, propose: true }),
+          // A CI run's export is judged on its own row, which writes the files with no proposal (src/core/policy.js).
+          ...(readOnly ? { caller: running } : person ? { caller: 'person', propose: !!propose, ...(direct ? { direct } : {}) } : { caller, propose: true }),
         });
         case 'accept': return f.accept(id);
         case 'checkpoint': return f.checkpoint({ name, why });
@@ -219,6 +229,8 @@ export function projectTools(shared) {
      * @param {{ text?: string, name?: string, why?: string }} [opts]
      */
     writeSkill(action, { text, name, why } = {}) {
+      // A skill proposal is a file the designer accepts; a caller that changes nothing (a CI run) has nobody to accept it.
+      if (['create', 'update', 'delete'].includes(action) && changesNothing(shared.callerNow())) throw readOnlyRefusal('writeSkill', shared.callerNow(), `${action} a skill file`);
       const set = s.skills;
       const projectFile = (n) => s.projectSkills.find((f) => f.path.replace(/^.*\//, '') === `${n}.md`) ?? null;
       if (action === 'draft') return skillDraft(name);

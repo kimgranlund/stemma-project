@@ -16,6 +16,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `canvas.test.js` | Tests `src/canvas/hittest.js`, `src/canvas/view.js`, `src/core/svgpath.js`. |
 | `chat.test.js` | Tests `src/agent/session.js`, `src/agent/chat.js`, `src/agent/stream.js`. |
 | `chatSettings.test.js` | Tests `src/agent/chatSettings.js`, `src/agent/chat.js`. |
+| `ci.test.js` | The ci caller (docs/design/cli-ideas.md, section 5): a font repo's CI run reads, checks and exports into a folder, and is refused whatever would change the font or its folder. |
 | `cmdk.test.js` | ⌘K's choices (src/ui/cmdk.js): no DOM. |
 | `collapse.test.js` | Export guard for contours that collapse between masters (fixture G3, #58): the masters start a contour at different points, so it blends to nothing; static and variable export … |
 | `commandSpecs.test.js` | The command table's declarations (src/agent/commandSpecs.js) and the strict selector errors: every command is declared, an unknown flag is refused before anything runs, and a … |
@@ -37,6 +38,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `export-rules.test.js` | Designspace rules (#189): GSUB feature variations in variable fonts and glyph swaps in static instances, checked against fontmake 3.12.2 (fontTools 4.69.1, ufo2ft 3.11.0) on the … |
 | `export-variable.test.js` | Variable font export. |
 | `export.test.js` | OTF and TTF export. |
+| `expr.test.js` | The skeleton expression language (src/core/expr.js; docs/design/glyph-creation.md, "Fill the skeleton"): numbers, names, + - * /, parentheses, and max and min. |
 | `faces.test.js` | The faces measure: which white space each segment looks onto (counter or outside), and the tools that surface it to the agent (anatomy, inspect, find), metrics for any glyph, … |
 | `features.test.js` | The feature compiler (src/formats/fea.js, src/export/feaBuild.js, src/export/layout.js): features.fea compiled into the fonts Stemma exports, merged with its own kern, mark, mkmk … |
 | `files.test.js` | The files service and its commands: save, projects, open, export, accept. |
@@ -49,6 +51,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `glyphsfile.test.js` | .glyphs and .glyphspackage import and export (Glyphs 2 and 3), checked against glyphsLib 6.17.2's reading of the same files. |
 | `gradeRuns.test.js` | The independent grader for recorded agent runs (evals/grade-runs.mjs, rule X10): it replays a record's script and scores it, and a recorded verdict that the replay does not … |
 | `helpers.js` |  |
+| `icons.test.js` | Icons are Phosphor SVGs vendored in src/vendor/phosphor/ (Kim's choice, 2026-12-15). |
 | `ids.test.js` | Stable glyph ids: references made before a rename still point at the same glyph after it. |
 | `images.test.js` | Images in the chat (docs/design/chat-images.md): the pure helpers, the chat's image blocks and script lines, the gateway's checks, the save to attachments/ and the problem report. |
 | `inspection.test.js` | The Masters scene's inspector (GitHub issue #65): the read-only report, its CLI spelling, the guides the stage draws, and the pane's text. |
@@ -114,6 +117,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `toolFamilies.test.js` | The session's tools come from one file per family (src/agent/*Tools.js), and every tool has a CLI spelling, so a chat transcript replays as a script. |
 | `treatments.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/core/checks.js`. |
 | `uiContext.test.js` | What the chat agent sees of the screen: the UI manifest (src/ui/uiManifest.js), context.view, describe("ui") and the view note the chat sends when the view changed … |
+| `uiGeometry.test.js` | The UI's lengths (docs/design/ui-geometry.md): the table in src/ui/uiGeometry.js holds the system's identities, matches the ui-geometry skill's affine preset at 13 px, and agrees … |
 | `uiPanels.test.js` | The Info, Log and Changes panels' pure models (src/ui/infoModel.js, src/ui/logModel.js), read on a deep-frozen font: a panel only reads. |
 | `variable-features.test.js` | Variable features (issue #233): Glyphs' condition, #ifdef VARIABLE and variable positions, converted as glyphsLib 6.17.2 converts them, and feaLib's conditionset, variation blocks … |
 | `variable-fonts.test.js` | Every variable font a designspace describes (issue #236): a <variable-fonts> element, as in Mutator Sans (LettError/mutatorSans), and one font per value of a discrete axis, each … |

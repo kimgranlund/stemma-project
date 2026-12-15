@@ -175,3 +175,42 @@ test('a named value that cannot be worked out does not make boxes that do not us
   const L = { n: { case: 'lower', width: 'counter + 2*stem', use: [{ part: 'arch', left: 's1', right: 's2' }] }, x: { like: 'n', mirror: true, stems: 2, counters: 1 }, y: { like: 'x', mirror: true } };
   assert.deepEqual(compileRecipe('y', L, { lower: { bad: '1/(stem - stem)' } }).strokes.map((st) => st.flip ?? null), [null]);
 });
+
+test('a recipe may use max and min: positions inside a call are written out, and the call is not a name', async () => {
+  const L = { b: { case: 'lower', stems: 2, counters: 1, use: [{ part: 'stem', x: 's1', top: 'asc' }, { part: 'bowl', x: 's1', right: 'max(s2, left + min(H/2, 1e3))', top: 'min(H, archTop) - roundStem/2' }] } };
+  assert.equal(recipeProblem('b', L.b, ['archTop']), null);
+  const sk = compileRecipe('b', L, { lower: { archTop: 'H - 20' } });
+  assert.equal(sk.strokes[1].right, 'max((stem/2 + 1*(stem + counter)), (stem/2) + min(H/2, 1e3))', 'max and min stay; s2 and left are written out');
+  assert.equal(sk.strokes[1].top, 'min(H, archTop) - roundStem/2');
+  // Not a call, or not a function: refused as a name nothing has, when the recipe is checked and when it compiles.
+  assert.match(String(recipeProblem('b', { case: 'lower', use: [{ part: 'stem', x: 'max' }] })), /use\[0\]\.x uses max/);
+  assert.match(String(recipeProblem('b', { case: 'lower', use: [{ part: 'stem', x: 'pow(s1, 2)' }] })), /use\[0\]\.x uses pow/);
+  assert.throws(() => compileRecipe('b', { b: { case: 'lower', use: [{ part: 'stem', x: 'min + 1' }] } }), /uses min, which is not a named value of lowercase/);
+  // Set in a font and drawn: the bowl's side stands where the larger value puts it.
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  await runCommand(s, `edit [{"op":"setSystem","args":{"case":"lower","values":{"stem":100,"roundStem":100,"counter":300,"sbStraight":40,"sbRound":40},"names":{"archTop":"H - 20"},"letters":${JSON.stringify(L)}}}]`);
+  await runCommand(s, 'draw b --replace');
+  const H = s.font.masters[0].metrics?.xHeight ?? 500;
+  assert.deepEqual(runsAt(s, 'b', (Math.min(H, H - 20)) / 2), [[40, 140], [440, 540]], 'the stem, then the bowl\'s side at s2 (400 on from s1), which is past left + H/2');
+});
+
+test('a box that calls max or min is the same box only when written the same', () => {
+  // n has a box of w1; x is n mirrored in it, with a width of w2; y, x mirrored, flips n's arch again in a box of w2.
+  const L = (/** @type {string} */ w1, /** @type {string} */ w2) => ({ n: { case: 'lower', width: w1, use: [{ part: 'arch', left: 's1', right: 's2' }] }, x: { like: 'n', mirror: true, width: w2 }, y: { like: 'x', mirror: true } });
+  const same = (/** @type {string} */ w1, /** @type {string} */ w2, named = {}) => { try { compileRecipe('y', L(w1, w2), { lower: named }); return true; } catch (err) { assert.match(String(err), /already flipped in a box of/); return false; } };
+  // Each pair agrees wherever the spec's values stand in one order, and differs in a font where they do not.
+  for (const [w1, w2] of [['2*stem + counter', 'max(2*stem + counter, 600)'], ['counter', 'max(stem, counter)'], ['H', 'max(W, H)'], ['stem', 'min(stem, counter)'], ['xh', 'max(xh, 500)'],
+    ['2*stem + counter', 'max(2*stem + counter, 3*stem)'], ['2*stem + counter', 'min(2*stem + counter, 2000)']]) {
+    assert.equal(same(w1, w2), false, `${w1} and ${w2} are not one box`);
+    assert.equal(same(w2, w1), false, `${w2} and ${w1} are not one box`);
+  }
+  // Through a named value too: regular is a max, so it is not the box it happens to equal at the probes.
+  assert.equal(same('2*stem + counter', 'regular', { regular: 'max(2*stem + counter, 600)' }), false);
+  assert.equal(same('regular', 'wide', { regular: 'max(2*stem + counter, 600)', wide: 'regular' }), false, 'by text, so even a name for the same value differs');
+  // Written the same, spaces aside, a box with a function is one box; and plain arithmetic is still compared by value.
+  assert.equal(same('max(2*stem + counter, 600)', 'max( 2*stem+counter,600 )'), true);
+  assert.equal(same('regular', 'regular', { regular: 'max(2*stem + counter, 600)' }), true);
+  assert.equal(same('counter + 2*stem', '2*stem + counter'), true);
+  assert.equal(same('regular', 'counter + stem*2', { regular: '2*stem + counter', floor: 'max(stem, 50)' }), true, 'a named value with a function that neither box reaches changes nothing');
+  assert.equal(same('2*stem + counter', '2*stem + counter + 1'), false);
+});

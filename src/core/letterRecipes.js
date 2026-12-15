@@ -26,14 +26,14 @@
 //   base desc   the baseline (0) and the descender, as far below the baseline as the ascender is above H
 //
 // Expressions may also use the font's named values for the letter's case (setSystem names, src/core/parts.js),
-// so a recipe says barHeight or narrow rather than a number.
+// so a recipe says barHeight or narrow rather than a number, and may call max and min (src/core/expr.js).
 //
 // A recipe compiles to an ordinary skeleton (src/draw/skeletons.js) whose strokes are part references,
 // so draw, setSkeleton and system redraw work as they do. The skeleton keeps recipe: name, so system
 // redraw compiles the letter's current recipe again.
 
 import { SKELETON_NAMES, POSITIONS, namedOrder, namesIn } from './parts.js';
-import { evaluate } from './expr.js';
+import { evaluate, tokens, FUNCTIONS } from './expr.js';
 
 const FIELDS = ['case', 'like', 'use', 'add', 'with', 'stems', 'counters', 'extra', 'width', 'sides', 'top', 'turn', 'mirror', 'strokes'];
 const SIDES = ['straight', 'round', 'diagonal'];
@@ -65,7 +65,11 @@ function placeDeep(v) {
   return v;
 }
 
-/** An expression with its positions written out. @param {unknown} e @returns {unknown} */
+/**
+ * An expression with its positions written out. Only the position words are replaced, so a function
+ * (max, min) stays as written, and neither can be a position or a named value (namesProblem).
+ * @param {unknown} e @returns {unknown}
+ */
 function place(e) {
   return typeof e === 'string' ? e.replace(/[A-Za-z_][A-Za-z0-9_]*/g, (w) => (POSITIONS.includes(w) ? positionOf(w) : w)) : e;
 }
@@ -148,7 +152,7 @@ export function resolveRecipe(name, letters, names = {}, seen = []) {
     // A part flipped before in a narrower box (u is n turned, then widened by its tail) would land
     // shifted by the difference if flipped again in this one, and draw has no shift: refused for now.
     // Boxes are compared by value, not by how they are written: n's box 2*stem + counter and a width of
-    // counter + 2*stem are one box.
+    // counter + 2*stem are one box. A box that calls max or min is compared as written (sameValue).
     const kase = d.case ?? base.case;
     const off = uses.find((r) => r.flip && r.box !== undefined && (box === undefined || !sameValue(r.box, box, names[kase] ?? {})));
     if (off) throw new Error(`recipe ${name}: ${flip} would flip ${d.like}'s ${off.part}, which ${d.like} already flipped in a box of ${off.box}, in a box of ${box}; give ${name} its own use`);
@@ -178,18 +182,24 @@ export function resolveRecipe(name, letters, names = {}, seen = []) {
 }
 
 /**
- * Whether two expressions have the same value whatever the spec's values are: each is worked out at a few
+ * Whether two expressions have the same value whatever the spec's values are. Each is worked out at a few
  * sets of probe values for the skeleton's names (and the named values from them), so expressions written
  * differently but equal, such as 2*stem + counter and counter + stem*2, are the same, and two that only
- * happen to agree in one master are not. One that does not evaluate is compared by its text.
+ * happen to agree in one master are not. That holds for + - * / only: a max or a min takes one branch at
+ * a probe, so counter and max(stem, counter) agree at every probe where counter is the larger and differ
+ * in a font where it is not. So when either expression, or a named value either reaches, calls a function,
+ * the two are the same only when written the same (positions written out, spaces aside). One that does
+ * not evaluate is compared by its text too.
  * @param {unknown} a @param {unknown} b @param {Record<string, number | string>} named
  */
 function sameValue(a, b, named) {
   if (a === b) return true;
+  const pa = place(a), pb = place(b);
   // Only the named values the two boxes reach are worked out, so one that cannot be, elsewhere in the
   // case, does not make every box differ.
-  const reached = new Set(), todo = [...namesIn(place(a)), ...namesIn(place(b))];
+  const reached = new Set(), todo = [...namesIn(pa), ...namesIn(pb)];
   while (todo.length) { const n = /** @type {string} */ (todo.pop()); if (!Object.hasOwn(named, n) || reached.has(n)) continue; reached.add(n); todo.push(...namesIn(named[n])); }
+  if ([pa, pb, ...[...reached].map((n) => named[n])].some(calls)) return typeof pa === 'string' && typeof pb === 'string' && tokens(pa).join(' ') === tokens(pb).join(' ');
   const order = namedOrder(Object.fromEntries(Object.entries(named).filter(([n]) => reached.has(n))));
   if (typeof order === 'string') return false;
   return PROBES.every((probe) => {
@@ -197,10 +207,15 @@ function sameValue(a, b, named) {
     const v = { ...probe };
     try {
       for (const n of order) v[n] = evaluate(named[n], v);
-      const x = evaluate(/** @type {any} */ (place(a)), v), y = evaluate(/** @type {any} */ (place(b)), v);
+      const x = evaluate(/** @type {any} */ (pa), v), y = evaluate(/** @type {any} */ (pb), v);
       return Math.abs(x - y) <= 1e-9 * Math.max(1, Math.abs(x), Math.abs(y));
     } catch { return false; }
   });
+}
+
+/** Whether an expression calls a function (max or min). @param {unknown} e */
+function calls(e) {
+  return typeof e === 'string' && tokens(e).some((t) => FUNCTIONS.includes(t));
 }
 
 /** Probe values for the skeleton's names: unrelated irrational numbers, so no two different sums of them agree by chance. */

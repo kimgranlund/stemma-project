@@ -62,6 +62,45 @@ export function namedValuesIn(font, masterId, kase) {
   return Object.fromEntries(Object.keys(named).map((n) => [n, Math.round(v[n] * 10) / 10]));
 }
 
+/** The shortest straight run a part keeps in a master where it would be empty, in font units: one unit, so it is still there after rounding. */
+const SHORTEST_RUN = 1;
+
+/**
+ * A part's points with its empty straight runs settled, so the stroke has the same nodes in every master.
+ * A run can come out empty, such as the one from the stem to the round of a bowl half its height wide or
+ * narrower (its round starts at the stem). A node that sits on the node before it in every master goes.
+ * One that does so in some masters only cannot go, or the masters would not match: there the run is kept
+ * SHORTEST_RUN long, in the direction it has in a master where it is not empty. The stroke's two ends stay
+ * where they are, so it is the node between them that moves.
+ * @param {any[][]} points [x, y, type?] with x and y one number or one per master name
+ * @param {string[]} names the masters' names
+ * @returns {any[][]}
+ */
+function withoutEmptyRuns(points, names) {
+  const at = (/** @type {any} */ v, /** @type {string} */ m) => (typeof v === 'number' ? v : v[m]);
+  /** @type {any[][]} */
+  const out = [];
+  const lastNode = points.findLastIndex((p) => p[2] !== 'o');
+  points.forEach((p, k) => {
+    const prev = out[out.length - 1];
+    if (!prev || p[2] === 'o' || prev[2] === 'o') { out.push(p); return; }
+    const gap = (/** @type {string} */ m) => [at(p[0], m) - at(prev[0], m), at(p[1], m) - at(prev[1], m)];
+    const empty = names.filter((m) => Math.hypot(...gap(m)) < 1e-9);
+    if (empty.length === names.length) return;
+    if (!empty.length) { out.push(p); return; }
+    const [dx, dy] = gap(/** @type {string} */ (names.find((m) => !empty.includes(m))));
+    const len = Math.hypot(dx, dy), ux = dx / len * SHORTEST_RUN, uy = dy / len * SHORTEST_RUN;
+    // The last node is the stroke's end and stays: the node before it steps back instead.
+    const moveBack = k === lastNode && out.length > 1;
+    const [node, sx, sy] = moveBack ? [prev, -ux, -uy] : [p, ux, uy];
+    const moved = [0, 1].map((c) => perMaster(Object.fromEntries(names.map((m) => [m, at(node[c], m) + (empty.includes(m) ? (c ? sy : sx) : 0)]))));
+    const next = [...moved, ...node.slice(2)];
+    if (moveBack) out[out.length - 1] = next; else { out.push(next); return; }
+    out.push(p);
+  });
+  return out;
+}
+
 /** One value per master as { Light: 40, Bold: 110 }, or a plain number when every master agrees. */
 function perMaster(byMaster) {
   const vals = Object.values(byMaster);
@@ -138,11 +177,8 @@ export function compileSkeleton(font, sk, { glyph, held } = {}) {
       const p = [each(X(x), `${at} points[${k}] x`, sc), each(Y(y), `${at} points[${k}] y`, sc)];
       return t ? [...p, t] : p;
     });
-    // A part's straight run can come out empty, such as a bowl exactly half its height wide (its
-    // round starts at the stem): a node in every master where the node before it is goes.
     /** @type {any} */
-    const args = { points: !st.from || st.widths ? evaluated : evaluated.filter((/** @type {any[]} */ p, /** @type {number} */ k, /** @type {any[][]} */ all) =>
-      k === 0 || p[2] === 'o' || all[k - 1][2] === 'o' || JSON.stringify(p.slice(0, 2)) !== JSON.stringify(all[k - 1].slice(0, 2))) };
+    const args = { points: !st.from || st.widths ? evaluated : withoutEmptyRuns(evaluated, masters.map((/** @type {any} */ m) => m.name)) };
     if (st.widths) args.widths = st.widths.map((w, k) => each(w, `${at} widths[${k}]`, sc));
     else args.width = each(st.width, `${at} width`, sc);
     if (st.cap) args.cap = st.cap;

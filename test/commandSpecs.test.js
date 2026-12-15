@@ -31,7 +31,9 @@ test('a flag the command does not take is refused before anything changes', asyn
   const s = fresh();
   const before = JSON.stringify(s.font);
   await assert.rejects(runCommand(s, 'edit moveNodes ids=n4 dx=10 --propse -- typo'), /edit: unknown option --propse; it is not an option of edit\. edit takes .*--propose, .*--glyph <value>/);
-  await assert.rejects(runCommand(s, 'check --strict'), /check: unknown option --strict.*check takes no options/);
+  await assert.rejects(runCommand(s, 'render --strict'), /render: unknown option --strict.*render takes no options/);
+  // check takes --strict (issue #361), and still refuses a misspelling of it.
+  await assert.rejects(runCommand(s, 'check --stict'), /check: unknown option --stict.*check takes .*--strict/);
   await assert.rejects(runCommand(s, 'metrics n --masters Bold'), /--master <value>/);
   await assert.rejects(runCommand(s, 'metrics n --master=Bold'), /write --master=Bold as --master Bold, with a space/);
   await assert.rejects(runCommand(s, 'edit moveNodes ids=n4 dx=10 --propose=true'), /--propose takes no value; write --propose alone/);
