@@ -13,6 +13,7 @@ Reference images: read a picture, calibrate it to font units, trace it to polygo
 | `contours.js` | Contours of a reference image: marching squares over ink darkness, with the crossing placed between pixel centres by linear interpolation, so an anti-aliased edge is read to a … |
 | `index.js` | Reference images: measure a picture, trace it in font units, and compare an outline with it (docs/design/reference-images.md, issue #270). |
 | `kinds.js` | Panel kinds: what a specimen panel shows, named from a closed set by explicit rules over its measures, with unclassified as a real answer (docs/design/specimen-ingestion.md). |
+| `letter.js` | One letter of a reference, measured as a type designer reads it (docs/design/glyph-creation.md, "Drawing lettering from seed glyphs"): its height and width, the stems it stands … |
 | `linefill.js` | Line-fill: a letterform drawn as lines that fill its shape (hatching, engraved display type), measured as an envelope plus a fill (docs/design/specimen-ingestion.md, issue #299). |
 | `matrix.js` | The scoring matrix (docs/design/reference-images.md): the reference's style brief beside the drawing's, one row per measurable facet, each named by its concept in the … |
 | `module.json` | The folder's manifest: layer L1, may import core, pathops; runs in page, worker, node. |
