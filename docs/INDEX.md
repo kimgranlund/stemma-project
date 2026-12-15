@@ -25,6 +25,7 @@ Design docs. Each covers one area, says why, cites its sources with dates, and e
 | `foundation-gaps.md` | > Exported from the live design doc: https://claude.ai/artifact/PRpDWpQ4Ku8AYwpxE5B22K |
 | `glyph-creation.md` | > Exported from the live design doc: https://claude.ai/artifact/RWg36e4gxe1kxRWULLiw81 |
 | `glyphs-study.md` | > Exported from the live design doc: https://claude.ai/artifact/6V18yvyABXMcUy8xxdH4er |
+| `lettering-seeds.md` | > Exported from the live design doc: https://claude.ai/artifact/5ZpxUGmjiePysaMbRBe56z |
 | `lexicon-taxonomy-ontology.md` | > Exported from the live design doc: https://claude.ai/artifact/NkyTa6VNcfjKBbiSDQLD4S |
 | `line-fill.md` | > Exported from the live design doc: https://claude.ai/artifact/Kpg78B2ZseaDyQ3fENS7GU |
 | `masters-and-axes.md` | Issues #66 (create or duplicate a master, edit its metrics) and #67 (author axes, mappings and named instances). |
