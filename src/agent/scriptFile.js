@@ -23,8 +23,11 @@
  * The format this module writes. A reader refuses a newer one. Format 2 marks an agent act the caller
  * policy held with a "# by agent" line before it. Format 3 marks a held act of any caller that
  * proposes ("# by mcp", "# by web"), so a format 2 reader, which would read that line as a plain comment
- * and apply the act directly, refuses the file instead. Format 1 was written while every caller was judged
- * as the agent is now, so replayScript runs each of its acts under the agent's row.
+ * and apply the act directly, refuses the file instead. A CI run's "# by ci" marks made no format 4: a
+ * CI run cannot save, so no saved file holds one, and a bump would only have made every other caller's
+ * file unreadable to a format 3 reader (docs/design/cli-ideas.md, the decision of 15 December 2026).
+ * Format 1 was written while every caller was judged as the agent is now, so replayScript runs each of
+ * its acts under the agent's row.
  */
 export const SCRIPT_FORMAT = 3;
 
