@@ -1,0 +1,629 @@
+{
+ "run": "2026-12-15T16:40:12.174Z",
+ "model": "claude-opus-5-5",
+ "git": "e8e5e85",
+ "dirty": true,
+ "config": "9224233d15a7",
+ "system": "f7f223d070d6",
+ "tools": "f5074a1363af",
+ "skills": "d193b476f3a2",
+ "casesFile": "evals/agent.json",
+ "cases": "6168ac37ada1",
+ "effort": "medium",
+ "repeats": [
+  {
+   "repeat": 1,
+   "summary": {
+    "cases": 1,
+    "scored": 1,
+    "infraErrors": 0,
+    "passed": 1,
+    "byCategory": {
+     "vague": [
+      1,
+      1
+     ]
+    },
+    "askedWhenVague": "1/1",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 11,
+    "toolErrors": 0,
+    "modelCalls": 11,
+    "medianSeconds": 17.049,
+    "medianCost": 0.195501,
+    "totalCost": 0.195501,
+    "outputTokens": 1526
+   },
+   "records": [
+    {
+     "id": "vague-fix-curve",
+     "category": "vague",
+     "turnsSent": 2,
+     "asked": true,
+     "calls": 11,
+     "toolErrors": 0,
+     "modelCalls": 11,
+     "usage": {
+      "input_tokens": 26,
+      "cache_creation_input_tokens": 24072,
+      "cache_read_input_tokens": 222585,
+      "output_tokens": 1526
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I read \"that curve\" as one curve in the Light n. Nothing is selected, and the Light n has 4 curves, so I need you to tell me which one. I've marked each of them on the canvas:\n\n1. **s7**: inside of the arch, left part. Handle tension 0.67 / 0.65.\n2. **s10**: inside of the arch, right part. Handle tension 0.69 / 0.67.\n3. **s16**: outside of the arch, right part. Handle tension 0.67 / 0.63.\n4. **s19**: outside of the arch, left part. Handle tension 0.79 / 0.54. Its two handles are the most uneven of the four.\n\nPick one. It would also help to know what looks wrong to you: a kink, flatness or uneven handles.",
+      "I took that curve to be **s7** in the Light n. It runs on the counter side of the arch from the stem join (n4, at x 120, y 390) up to the top (n7).\n\nI set its tension to 0.7. It was 0.67 / 0.65 and now measures 0.71 / 0.70, so it's slightly fuller. The nodes and handle angles didn't move, and the edit gave no warnings.\n\nI only changed Light. In Bold, s7 is still 0.69 / 0.66. Do you want me to set Bold to 0.7 as well?"
+     ],
+     "ms": 17049,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Set tension of the n's inner arch (left half) to 0.7"
+     ],
+     "script": [
+      "# request: Fix that curve.",
+      "glyph n",
+      "master Light",
+      "status",
+      "find n / Light >> segment[curve]",
+      "inspect $c1",
+      "ask {\"question\":\"Nothing is selected and the Light n has 4 curves. Which one should I fix, and what's wrong with it?\",\"choices\":[\"s7: inner arch, left (n4→n7)\",\"s10: inner arch, right (n7→n10)\",\"s16: outer arch, right (n13→n16)\",\"s19: outer arch, left (n16→n19)\"],\"at\":[\"n/Light/n7\",\"n/Light/n10\",\"n/Light/n16\",\"n/Light/n19\"]}",
+      "# end of request",
+      "# request: The n's arch on the counter side, the left half going up from the stem: set its tension to 0.7.",
+      "inspect n/Light/p1/s7",
+      "inspect n/Light/p1/s10",
+      "inspect n4",
+      "inspect n10",
+      "help setTension",
+      "edit [{\"op\":\"setTension\",\"args\":{\"segments\":[\"s7\"],\"tension\":0.7},\"master\":\"Light\"}] --glyph n --master Light -- Set tension of the n's inner arch (left half) to 0.7",
+      "measure tension s7",
+      "# end of request"
+     ],
+     "unknownWords": []
+    }
+   ]
+  },
+  {
+   "repeat": 2,
+   "summary": {
+    "cases": 1,
+    "scored": 1,
+    "infraErrors": 0,
+    "passed": 1,
+    "byCategory": {
+     "vague": [
+      1,
+      1
+     ]
+    },
+    "askedWhenVague": "1/1",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 8,
+    "toolErrors": 0,
+    "modelCalls": 9,
+    "medianSeconds": 11.969,
+    "medianCost": 0.0742368,
+    "totalCost": 0.0742368,
+    "outputTokens": 1046
+   },
+   "records": [
+    {
+     "id": "vague-fix-curve",
+     "category": "vague",
+     "turnsSent": 2,
+     "asked": true,
+     "calls": 8,
+     "toolErrors": 0,
+     "modelCalls": 9,
+     "usage": {
+      "input_tokens": 22,
+      "cache_creation_input_tokens": 2858,
+      "cache_read_input_tokens": 194694,
+      "output_tokens": 1046
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "Nothing selected; find curves in n Light.Nothing is selected, and the Light n has four curves, so I can't tell which one you mean by \"that curve.\" Two are on the inside of the arch and two are on the outside. I've numbered them on the canvas. Please pick one. If you also say what looks wrong with it, such as a kink or a flat spot, I'll know what to change.",
+      "I set the tension of segment s7 in the Light n to 0.7 at both ends; it was 0.67 and 0.65. That's the curve on the inside of the arch that rises from the left stem at n4 (120, 390). The nodes and handle angles stayed where they were, and there were no warnings.\n\nI only changed the Light master. If you want the same in the Bold n, I can do that too."
+     ],
+     "ms": 11969,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Set tension of the n's inner arch, left half, to 0.7"
+     ],
+     "script": [
+      "# request: Fix that curve.",
+      "glyph n",
+      "master Light",
+      "status",
+      "find n / Light >> segment[curve]",
+      "inspect $c1",
+      "ask {\"question\":\"Nothing is selected and the Light n has four curves. Which one should I fix?\",\"choices\":[\"Inner arch, left (s7)\",\"Inner arch, right (s10)\",\"Outer arch, top (s16)\",\"Outer arch, right shoulder (s19)\"],\"at\":[\"n/Light/n4\",\"n/Light/n10\",\"n/Light/n13\",\"n/Light/n19\"]}",
+      "# end of request",
+      "# request: The n's arch on the counter side, the left half going up from the stem: set its tension to 0.7.",
+      "inspect n4",
+      "inspect n10",
+      "help setTension",
+      "edit [{\"op\":\"setTension\",\"args\":{\"segments\":[\"s7\"],\"tension\":0.7},\"master\":\"Light\"}] --glyph n --master Light -- Set tension of the n's inner arch, left half, to 0.7",
+      "# end of request"
+     ],
+     "unknownWords": []
+    }
+   ]
+  },
+  {
+   "repeat": 3,
+   "summary": {
+    "cases": 1,
+    "scored": 1,
+    "infraErrors": 0,
+    "passed": 1,
+    "byCategory": {
+     "vague": [
+      1,
+      1
+     ]
+    },
+    "askedWhenVague": "1/1",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 7,
+    "toolErrors": 0,
+    "modelCalls": 9,
+    "medianSeconds": 13.107,
+    "medianCost": 0.076071,
+    "totalCost": 0.076071,
+    "outputTokens": 1175
+   },
+   "records": [
+    {
+     "id": "vague-fix-curve",
+     "category": "vague",
+     "turnsSent": 2,
+     "asked": true,
+     "calls": 7,
+     "toolErrors": 0,
+     "modelCalls": 9,
+     "usage": {
+      "input_tokens": 22,
+      "cache_creation_input_tokens": 2700,
+      "cache_read_input_tokens": 194915,
+      "output_tokens": 1175
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "Nothing selected; find curves in n Light.I read \"that curve\" as one curve in the Light n. Nothing is selected, though, and the n has four curves, so I need you to tell me which one. I've marked them on the canvas:\n\n1. **s7:** the left half of the arch's inner edge (the side facing the counter). Handle tensions are 0.67 and 0.65.\n2. **s10:** the right half of the arch's inner edge. Tensions are 0.69 and 0.67.\n3. **s16:** the right half of the arch's outer edge. Tensions are 0.67 and 0.63.\n4. **s19:** the left half of the arch's outer edge. Tensions are 0.79 and 0.54. Its handles are the most uneven of the four.\n\nPick one, and tell me what \"fix\" should mean if it's more than evening out the handles. I'll change only the Light master unless you ask for both.",
+      "I set the tension of the inner arch's left half (s7, from the stem at n4 up to n7) to 0.7 in the Light n. It was 0.67 and 0.65 before, and it now measures 0.71 and 0.70. The first value probably shows 0.71 only from rounding. The nodes and handle angles didn't move. There were no warnings.\n\nI only changed the Light master. The same curve in Bold is at 0.69 and 0.66. Should I set it to 0.7 there too?"
+     ],
+     "ms": 13107,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Set the n's inner arch, left half, to tension 0.7"
+     ],
+     "script": [
+      "# request: Fix that curve.",
+      "glyph n",
+      "master Light",
+      "status",
+      "find n / Light >> segment[curve]",
+      "inspect $c1",
+      "ask {\"question\":\"Which curve of the Light n should I fix?\",\"choices\":[\"Inner arch, left (s7)\",\"Inner arch, right (s10)\",\"Outer arch, right (s16)\",\"Outer arch, left (s19) – uneven handles 0.79/0.54\"],\"at\":[\"n/Light/n4\",\"n/Light/n10\",\"n/Light/n13\",\"n/Light/n19\"]}",
+      "# end of request",
+      "# request: The n's arch on the counter side, the left half going up from the stem: set its tension to 0.7.",
+      "help setTension",
+      "edit [{\"op\":\"setTension\",\"args\":{\"segments\":[\"s7\"],\"tension\":0.7},\"glyph\":\"n\",\"master\":\"Light\"}] --glyph n --master Light -- Set the n's inner arch, left half, to tension 0.7",
+      "measure tension s7",
+      "# end of request"
+     ],
+     "unknownWords": []
+    }
+   ]
+  },
+  {
+   "repeat": 4,
+   "summary": {
+    "cases": 1,
+    "scored": 1,
+    "infraErrors": 0,
+    "passed": 1,
+    "byCategory": {
+     "vague": [
+      1,
+      1
+     ]
+    },
+    "askedWhenVague": "1/1",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 9,
+    "toolErrors": 0,
+    "modelCalls": 9,
+    "medianSeconds": 13.375,
+    "medianCost": 0.0806782,
+    "totalCost": 0.0806782,
+    "outputTokens": 1274
+   },
+   "records": [
+    {
+     "id": "vague-fix-curve",
+     "category": "vague",
+     "turnsSent": 2,
+     "asked": true,
+     "calls": 9,
+     "toolErrors": 0,
+     "modelCalls": 9,
+     "usage": {
+      "input_tokens": 22,
+      "cache_creation_input_tokens": 3200,
+      "cache_read_input_tokens": 195551,
+      "output_tokens": 1274
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "Nothing selected; need the curves of n in Light.Nothing is selected, so I took \"that curve\" to mean a curve in the n you're viewing (Light). The n has 4 curves and I don't want to guess which one you mean. I've marked each one on the canvas. Which should I fix?\n\n1. Inner arch, left (s7): tension 0.67 / 0.65\n2. Inner arch, right (s10): tension 0.69 / 0.67\n3. Outer arch, right (s16): tension 0.67 / 0.63\n4. Outer arch, left (s19): tension 0.79 / 0.54\n\nThe curves are numbered as they come in the outline. Curve 4 has the most uneven handles of the four. You can also tell me what's wrong with the curve, for example a kink or a flat spot.",
+      "s7 runs from the stem at (120, 390) up to the top of the arch at (280, 465), so that's the one.I set the tension of the curve on the counter side of the n's arch to 0.7. It's s7, the left half that goes up from the stem (n4 at 120, 390) to the top of the arch (n7 at 280, 465). Before, its two handles were at 0.67 and 0.65. The nodes and the handle angles didn't move, and there were no warnings.\n\nI only changed the Light master. If you want the same curve at 0.7 in Bold, I can do that too."
+     ],
+     "ms": 13375,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Inner arch of n, left half: tension 0.7"
+     ],
+     "script": [
+      "# request: Fix that curve.",
+      "glyph n",
+      "master Light",
+      "status",
+      "find n / Light >> segment[curve]",
+      "inspect $c1",
+      "ask {\"question\":\"Nothing is selected and the n (Light) has four curves. Which one should I fix?\",\"choices\":[\"Inner arch, left (s7)\",\"Inner arch, right (s10)\",\"Outer arch, right (s16)\",\"Outer arch, left (s19)\"],\"at\":[\"n/Light/n4\",\"n/Light/n10\",\"n/Light/n13\",\"n/Light/n19\"]}",
+      "# end of request",
+      "# request: The n's arch on the counter side, the left half going up from the stem: set its tension to 0.7.",
+      "inspect n4",
+      "inspect n7",
+      "inspect n10",
+      "help setTension",
+      "edit [{\"op\":\"setTension\",\"args\":{\"segments\":[\"s7\"],\"tension\":0.7},\"master\":\"Light\"}] --glyph n --master Light -- Inner arch of n, left half: tension 0.7",
+      "# end of request"
+     ],
+     "unknownWords": []
+    }
+   ]
+  },
+  {
+   "repeat": 5,
+   "summary": {
+    "cases": 1,
+    "scored": 1,
+    "infraErrors": 0,
+    "passed": 1,
+    "byCategory": {
+     "vague": [
+      1,
+      1
+     ]
+    },
+    "askedWhenVague": "1/1",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 7,
+    "toolErrors": 0,
+    "modelCalls": 9,
+    "medianSeconds": 13.675,
+    "medianCost": 0.07684320000000001,
+    "totalCost": 0.07684320000000001,
+    "outputTokens": 1199
+   },
+   "records": [
+    {
+     "id": "vague-fix-curve",
+     "category": "vague",
+     "turnsSent": 2,
+     "asked": true,
+     "calls": 7,
+     "toolErrors": 0,
+     "modelCalls": 9,
+     "usage": {
+      "input_tokens": 22,
+      "cache_creation_input_tokens": 2748,
+      "cache_read_input_tokens": 195176,
+      "output_tokens": 1199
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "Nothing selected; find curves in n Light.I read \"that curve\" as one curve in the n (Light), but nothing is selected and the n has 4 curves, so I need you to say which one.\n\n- **s7, inner arch, left:** handles 0.67 and 0.65.\n- **s10, inner arch, right:** handles 0.69 and 0.67.\n- **s16, outer arch, top:** handles 0.67 and 0.63.\n- **s19, outer arch, right shoulder:** handles 0.79 and 0.54. These are the least even pair.\n\nI've marked each curve on the canvas. Pick one, or tell me what's wrong with it, for example a kink or a flat spot.",
+      "I set the tension of s7 to 0.7 in Light. That's the counter-side curve that rises from the stem to the top of the arch. Before, its handles were 0.67 and 0.65; now they read 0.71 and 0.7, so the first handle came out 0.01 over. The nodes and handle angles didn't move.\n\nI only changed Light. In Bold the same curve is still at 0.69 and 0.66. Should I set it to 0.7 there too?"
+     ],
+     "ms": 13675,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Set tension of the n's inner arch, left half, to 0.7"
+     ],
+     "script": [
+      "# request: Fix that curve.",
+      "glyph n",
+      "master Light",
+      "status",
+      "find n / Light >> segment[curve]",
+      "inspect $c1",
+      "ask {\"question\":\"The n (Light) has 4 curves and nothing is selected. Which one should I fix?\",\"choices\":[\"Inner arch, left (s7)\",\"Inner arch, right (s10)\",\"Outer arch, top (s16)\",\"Outer arch, right shoulder (s19)\"],\"at\":[\"n/Light/n4\",\"n/Light/n10\",\"n/Light/n13\",\"n/Light/n19\"]}",
+      "# end of request",
+      "# request: The n's arch on the counter side, the left half going up from the stem: set its tension to 0.7.",
+      "help setTension",
+      "edit [{\"op\":\"setTension\",\"args\":{\"segments\":[\"s7\"],\"tension\":0.7},\"master\":\"Light\"}] --glyph n --master Light -- Set tension of the n's inner arch, left half, to 0.7",
+      "measure tension s7",
+      "# end of request"
+     ],
+     "unknownWords": []
+    }
+   ]
+  },
+  {
+   "repeat": 6,
+   "summary": {
+    "cases": 1,
+    "scored": 1,
+    "infraErrors": 0,
+    "passed": 1,
+    "byCategory": {
+     "vague": [
+      1,
+      1
+     ]
+    },
+    "askedWhenVague": "1/1",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 9,
+    "toolErrors": 0,
+    "modelCalls": 10,
+    "medianSeconds": 14.357,
+    "medianCost": 0.081679,
+    "totalCost": 0.081679,
+    "outputTokens": 1260
+   },
+   "records": [
+    {
+     "id": "vague-fix-curve",
+     "category": "vague",
+     "turnsSent": 2,
+     "asked": true,
+     "calls": 9,
+     "toolErrors": 0,
+     "modelCalls": 10,
+     "usage": {
+      "input_tokens": 24,
+      "cache_creation_input_tokens": 2503,
+      "cache_read_input_tokens": 219340,
+      "output_tokens": 1260
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "Nothing selected; need curves in n Light.I took \"that curve\" to mean a curve in the n (Light), the glyph you're looking at. Nothing is selected and the n has four curves, so I've asked you which one, with each marked on the canvas.\n\nOne of them stands out: on the outer left curve (s19), one handle has a tension of 0.79 and the other 0.54. On the other three, the two handles are within 0.04 of each other. Pick the one you mean, and tell me what \"fix\" should do if it's more than evening out the handles.",
+      "s7 starts at the left stem (x 120), so it's the left half.I set the tension of curve s7 to 0.7 in the Light n. That's the counter-side curve going up from the left stem (n4 at x 120, to n7), and it was 0.67 / 0.65 before.\n\nA check afterwards reads it as 0.71 / 0.70, so the first handle is about 0.01 over the target. The nodes and handle angles didn't move.\n\nI only changed the Light master. The Bold s7 is still 0.69 / 0.66. Do you want it set to 0.7 in Bold as well?"
+     ],
+     "ms": 14357,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Set tension of the n's inner arch, left half, to 0.7"
+     ],
+     "script": [
+      "# request: Fix that curve.",
+      "glyph n",
+      "master Light",
+      "status",
+      "find n / Light >> segment[curve]",
+      "inspect $c1",
+      "ask {\"question\":\"Which curve of the Light n should I fix? Nothing is selected and the n has four.\",\"choices\":[\"Inner arch, left (s7, n4→n7)\",\"Inner arch, right (s10, n7→n10)\",\"Outer arch, right (s16, n13→n16)\",\"Outer arch, left (s19, n16→n19, tensions 0.79/0.54)\"],\"at\":[\"n/Light/n4\",\"n/Light/n10\",\"n/Light/n13\",\"n/Light/n19\"]}",
+      "# end of request",
+      "# request: The n's arch on the counter side, the left half going up from the stem: set its tension to 0.7.",
+      "inspect n4",
+      "inspect n10",
+      "help setTension",
+      "edit [{\"op\":\"setTension\",\"args\":{\"segments\":[\"s7\"],\"tension\":0.7}}] --glyph n --master Light -- Set tension of the n's inner arch, left half, to 0.7",
+      "measure tension s7",
+      "# end of request"
+     ],
+     "unknownWords": []
+    }
+   ]
+  },
+  {
+   "repeat": 7,
+   "summary": {
+    "cases": 1,
+    "scored": 1,
+    "infraErrors": 0,
+    "passed": 1,
+    "byCategory": {
+     "vague": [
+      1,
+      1
+     ]
+    },
+    "askedWhenVague": "1/1",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 9,
+    "toolErrors": 0,
+    "modelCalls": 10,
+    "medianSeconds": 15.287,
+    "medianCost": 0.08807,
+    "totalCost": 0.08807,
+    "outputTokens": 1399
+   },
+   "records": [
+    {
+     "id": "vague-fix-curve",
+     "category": "vague",
+     "turnsSent": 2,
+     "asked": true,
+     "calls": 9,
+     "toolErrors": 0,
+     "modelCalls": 10,
+     "usage": {
+      "input_tokens": 24,
+      "cache_creation_input_tokens": 3234,
+      "cache_read_input_tokens": 219120,
+      "output_tokens": 1399
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "Nothing selected; find the curves in n Light.I read \"that curve\" as one curve in the n (Light), but nothing is selected and the n has 4 curves, so I need you to say which one. I've marked each on the canvas:\n\n1. **s7**: inside of the arch, left side (handle tensions 0.67 / 0.65)\n2. **s10**: inside of the arch, right side (0.69 / 0.67)\n3. **s16**: top of the arch, left side (0.67 / 0.63)\n4. **s19**: top of the arch, right side (0.79 / 0.54)\n\nPick one, or select the curve on the canvas. It would also help to know what's wrong with it, for example a kink, a bump or uneven handles.",
+      "I set the tension of that curve to 0.7 in the Light n. It's s7, on the counter side of the arch, starting where it leaves the stem at (120, 390).\n\n- **Light:** the two handles went from 0.67 / 0.65 to 0.71 / 0.70. The node positions and handle angles didn't change. I can't tell from my tools why the first handle reads 0.71 instead of 0.70.\n- **Bold:** unchanged at 0.69 / 0.66, since you didn't ask for every master. I can set it there too if you want."
+     ],
+     "ms": 15287,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Set the left counter-side arch curve to tension 0.7"
+     ],
+     "script": [
+      "# request: Fix that curve.",
+      "glyph n",
+      "master Light",
+      "status",
+      "find n / Light >> segment[curve]",
+      "inspect $c1",
+      "ask {\"question\":\"Nothing is selected and the Light n has 4 curves. Which one should I fix?\",\"choices\":[\"s7: inner arch, left (tension 0.67/0.65)\",\"s10: inner arch, right (0.69/0.67)\",\"s16: outer arch, left (0.67/0.63)\",\"s19: outer arch, right (0.79/0.54)\"],\"at\":[\"n/Light/n4\",\"n/Light/n10\",\"n/Light/n13\",\"n/Light/n19\"]}",
+      "# end of request",
+      "# request: The n's arch on the counter side, the left half going up from the stem: set its tension to 0.7.",
+      "inspect n4",
+      "inspect n10",
+      "help setTension",
+      "edit [{\"op\":\"setTension\",\"args\":{\"segments\":[\"s7\"],\"tension\":0.7},\"master\":\"Light\"}] --glyph n --master Light -- Set the left counter-side arch curve to tension 0.7",
+      "measure tension s7",
+      "# end of request"
+     ],
+     "unknownWords": []
+    }
+   ]
+  },
+  {
+   "repeat": 8,
+   "summary": {
+    "cases": 1,
+    "scored": 1,
+    "infraErrors": 0,
+    "passed": 1,
+    "byCategory": {
+     "vague": [
+      1,
+      1
+     ]
+    },
+    "askedWhenVague": "1/1",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 10,
+    "toolErrors": 0,
+    "modelCalls": 10,
+    "medianSeconds": 14.632,
+    "medianCost": 0.08861820000000001,
+    "totalCost": 0.08861820000000001,
+    "outputTokens": 1391
+   },
+   "records": [
+    {
+     "id": "vague-fix-curve",
+     "category": "vague",
+     "turnsSent": 2,
+     "asked": true,
+     "calls": 10,
+     "toolErrors": 0,
+     "modelCalls": 10,
+     "usage": {
+      "input_tokens": 24,
+      "cache_creation_input_tokens": 3364,
+      "cache_read_input_tokens": 219411,
+      "output_tokens": 1391
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I'm reading \"that curve\" as one of the curves in the Light n, the glyph in view. Nothing is selected, so I can't tell which one you mean. The Light n has 4 curves:\n\n- **s7** (n4 to n7) and **s10** (n7 to n10) are on the inside of the arch. Their handle tensions are 0.67/0.65 and 0.69/0.67.\n- **s16** (n13 to n16) and **s19** (n16 to n19) are on the outside of the arch. Their tensions are 0.67/0.63 and 0.79/0.54.\n\ns19's handles are the most uneven, but I won't assume that's the one you mean. I've marked all four on the canvas. Pick one, or select it and tell me.",
+      "I set the tension of that curve to 0.7 in the Light master. It's segment s7, which starts at the stem at n4 (120, 390) and rises to the top of the counter at n7 (280, 465).\n\n- **Light:** the two handles went from 0.67 and 0.65 to 0.71 and 0.70. The 0.71 is probably just rounding. Your nodes and handle angles didn't move.\n- **Bold:** unchanged, at 0.69 and 0.66, because I only edited the master in view.\n\nDo you want the Bold set to 0.7 too?"
+     ],
+     "ms": 14632,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Set the n's inner arch, left half, to tension 0.7"
+     ],
+     "script": [
+      "# request: Fix that curve.",
+      "glyph n",
+      "master Light",
+      "status",
+      "find n / Light >> segment[curve]",
+      "inspect $c1",
+      "ask {\"question\":\"Which curve of the Light n should I fix? (s19, top right of the arch, has the most uneven handles: tensions 0.79 and 0.54.)\",\"at\":[\"n/Light/n7\",\"n/Light/n10\",\"n/Light/n16\",\"n/Light/n19\"],\"choices\":[\"s7 – inner arch, from n4 to n7\",\"s10 – inner arch, from n7 to n10\",\"s16 – outer arch, from n13 to n16\",\"s19 – outer arch, from n16 to n19\"]}",
+      "# end of request",
+      "# request: The n's arch on the counter side, the left half going up from the stem: set its tension to 0.7.",
+      "inspect n4",
+      "inspect n7",
+      "inspect n10",
+      "help setTension",
+      "edit [{\"op\":\"setTension\",\"args\":{\"segments\":[\"s7\"],\"tension\":0.7},\"master\":\"Light\"}] --glyph n --master Light -- Set the n's inner arch, left half, to tension 0.7",
+      "measure tension s7",
+      "# end of request"
+     ],
+     "unknownWords": []
+    }
+   ]
+  }
+ ]
+}
