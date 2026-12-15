@@ -7,7 +7,8 @@
 import { makeLayer } from '../core/model.js';
 import { applyFields } from '../core/projectFields.js';
 import { mustBeValid } from './master.js';
-import { partProblem } from '../core/parts.js';
+import { partProblem, expandParts, skeletonPartsOf } from '../core/parts.js';
+import { recipeProblem, compileRecipe } from '../core/letterRecipes.js';
 import { FEATURES_FROM_NAMES_KEY, NAME_FEATURES, NAME_FEATURE_TAG, featuresFromNamesOf } from '../core/nameFeatures.js';
 /** @import { Registry } from '../core/registry.js' */
 /** @import { Master } from '../core/types.js' */
@@ -165,7 +166,7 @@ export function register(registry) {
     scope: 'font',
     // CLI and API only until a keyed run adds it to the model's tool list (rule X10).
     agent: false,
-    summary: 'Set the system spec that draw builds letters from: stem, thin, round stem, diagonal, overshoot, spur, counter, width factor and sidebearings per case and master, plus curve fullness, terminal and named parts. null clears a value, so draw measures it again. No outline moves.',
+    summary: 'Set the system spec that draw builds letters from: stem, thin, round stem, diagonal, overshoot, spur, counter, width factor and sidebearings per case and master, plus curve fullness, terminal, named parts and letter recipes. null clears a value, so draw measures it again. No outline moves.',
     args: {
       type: 'object',
       properties: {
@@ -193,13 +194,18 @@ export function register(registry) {
             additionalProperties: false,
           },
         },
+        letters: {
+          type: 'object',
+          description: 'Letter recipes by glyph name: the parts a letter is built from at named positions (s1, s2, left, right, desc), and its relation to another letter (like, with, add, turn, mirror); null drops one (src/core/letterRecipes.js)',
+          additionalProperties: { type: ['object', 'null'] },
+        },
       },
       additionalProperties: false,
     },
     effects: { idempotent: true },
     masters: 'all',
     example: { case: 'upper', values: { stem: 120, thin: 120, roundStem: 120, diag: 120 }, terminal: 'butt' },
-    run(font, { case: kase = 'both', master, values = {}, curve, terminal, parts }, ctx) {
+    run(font, { case: kase = 'both', master, values = {}, curve, terminal, parts, letters }, ctx) {
       const masters = master === undefined ? font.masters : font.masters.filter((m) => m.id === master || String(m.name).toLowerCase() === String(master).toLowerCase());
       if (!masters.length) return ctx.fail(`setSystem: no master ${master}. Masters: ${font.masters.map((m) => m.name).join(', ')}`);
       for (const [k, v] of Object.entries(values)) if (v !== null && !(Number.isFinite(v) && v >= 0)) return ctx.fail(`setSystem: ${k} is a length in font units, 0 or more, or null to clear it; got ${v}`);
@@ -207,6 +213,10 @@ export function register(registry) {
       if (curve != null && !(curve >= 0.45 && curve <= 0.75)) return ctx.fail(`setSystem: curve is the handle length as a share of the radius, from 0.45 to 0.75 (0.552 is a circle); got ${curve}`);
       for (const [name, def] of Object.entries(parts ?? {})) {
         const problem = def === null ? null : partProblem(name, def);
+        if (problem) return ctx.fail(`setSystem: ${problem}`);
+      }
+      for (const [name, def] of Object.entries(letters ?? {})) {
+        const problem = def === null ? null : recipeProblem(name, def);
         if (problem) return ctx.fail(`setSystem: ${problem}`);
       }
       /** @type {any} */
@@ -226,6 +236,20 @@ export function register(registry) {
         now.parts ??= {};
         for (const [name, def] of Object.entries(parts)) { if (def === null) delete now.parts[name]; else now.parts[name] = def; }
         if (!Object.keys(now.parts).length) delete now.parts;
+      }
+      if (letters) {
+        now.letters ??= {};
+        for (const [name, def] of Object.entries(letters)) { if (def === null) delete now.letters[name]; else now.letters[name] = def; }
+        if (!Object.keys(now.letters).length) delete now.letters;
+      }
+      // Every recipe is compiled against the letters and parts as they now stand, so a cycle, a missing
+      // like, an unknown part or argument, or a recipe dropped while others are like it, is refused here
+      // and not at a redraw across many letters.
+      if ((letters || parts) && now.letters) {
+        const inForce = skeletonPartsOf({ settings: { font: { system: now } } });
+        for (const name of Object.keys(now.letters)) {
+          try { expandParts(compileRecipe(name, now.letters).strokes, inForce); } catch (err) { return ctx.fail(`setSystem: letter ${name}: ${/** @type {Error} */ (err).message}`); }
+        }
       }
       if (!Object.keys(now.masters).length) delete now.masters;
       Object.assign(font, applyFields(font, { system: Object.keys(now).length ? now : undefined }));
