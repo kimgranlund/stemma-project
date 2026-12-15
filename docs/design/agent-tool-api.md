@@ -146,7 +146,7 @@ The model sees 31 tools (`src/tools/modelTools.js`); the table lists the main on
 
 ### L0 operations, by namespace
 
-Namespaces keep 60+ operations findable. The `path` and `node` names are exactly the 22 operations in the Bezier spec, so a gesture log replays as agent steps.
+Namespaces keep the operations findable (`describe()` lists them by namespace). The `path` and `node` names are exactly the operations in the Bezier spec, so a gesture log replays as agent steps.
 
 | Namespace | Operations |
 |---|---|

@@ -212,6 +212,10 @@ export function check(root = ROOT) {
     const { status, purpose } = docStatus(text);
     if (!status) problems.push(`${file} has no "Status:" line under its title (study, spec, or superseded by <doc>)`);
     else if (!STATUSES.test(status)) problems.push(`${file} has status "${status}"; use study, spec, or superseded by <doc>`);
+    else if (status.startsWith('superseded by ')) {
+      const by = status.slice('superseded by '.length).replace(/[`\[\]]/g, '').replace(/\(.*\)$/, '').trim();
+      if (![join(design, by), join(root, by)].some((p) => existsSync(p))) problems.push(`${file} is superseded by ${by}, which does not exist`);
+    }
     if (!purpose) problems.push(`${file} has no "Purpose:" line under its title: one sentence on what it is for`);
     const isDir = (p) => [join(design, p), join(root, p)].some((d) => existsSync(d) && statSync(d).isDirectory());
     for (const p of namedPaths(text, isDir)) {

@@ -1,6 +1,6 @@
 # CLI ideas: seven mini-specs
 
-Status: study.
+Status: spec.
 Purpose: Seven extensions of the one command line (pipes, dry runs, man and explain, the stemma binary and more), each a mini-spec.
 
 > Exported from the live design doc: https://claude.ai/artifact/7xLPuLSvgvRD5xGZinGpyZ

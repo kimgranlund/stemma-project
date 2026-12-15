@@ -56,11 +56,15 @@ test('a design doc needs a known status, a purpose, and paths that exist (issues
     doc('bare.md', 'No lines here.');
     doc('odd.md', 'Status: draft.\nPurpose: An unknown status.');
     doc('lost.md', 'Status: study.\nPurpose: Names a missing file.', 'See `src/core/gone.js`.\n');
+    doc('old.md', 'Status: superseded by good.md.\nPurpose: Replaced by a doc that exists.');
+    doc('orphan.md', 'Status: superseded by nothing-here.md.\nPurpose: Replaced by a doc that does not exist.');
     const problems = check(root);
     const about = (f) => problems.filter((p) => p.startsWith(`docs/design/${f}`));
     assert.deepEqual(about('good.md'), []);
     assert.equal(about('bare.md').length, 2, about('bare.md').join('\n'));
     assert.match(about('odd.md').join('\n'), /status "draft"/);
     assert.match(about('lost.md').join('\n'), /names src\/core\/gone\.js, which does not exist/);
+    assert.deepEqual(about('old.md'), []);
+    assert.match(about('orphan.md').join('\n'), /superseded by nothing-here\.md, which does not exist/);
   } finally { rmSync(root, { recursive: true }); }
 });
