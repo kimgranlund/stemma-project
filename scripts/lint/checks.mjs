@@ -896,6 +896,41 @@ const rawPx = {
   expect: ['src/a.css', 'src/b.js', 'src/c.css', 'src/d.css'],
 };
 
+// U4: every colour of the chrome and the canvas is a token (docs/design/ui-colors.md): a role of the generated system in
+// src/colors.css, named in src/ui/uiColors.js and written into src/tokens.css. A literal colour anywhere else (a hex,
+// rgb(), hsl(), hwb(), lab(), lch(), oklab(), oklch(), color(), or a named colour such as white) fails, so a colour can't
+// drift from the system or miss its contrast check. Scanned: the stylesheets under src/ but the two generated files
+// and vendor/, and inline styles in index.html and src/. Not flagged: comments, keywords that are not colours
+// (currentColor, transparent, inherit), the CSS system colours forced-colours mode uses (Canvas, CanvasText,
+// Highlight…), and a line whose own comment starts "raw colour:" and says why.
+const COLOR = /#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(|(?<![\w-])(?:white|black|red|green|blue|gray|grey|orange|yellow|purple)(?![\w-])/;
+const rawColor = {
+  name: 'raw-color',
+  criteria: 'U4',
+  input: (root) => [
+    ...walk(join(root, 'src'), { ext: /\.(css|js|mjs)$/ }).filter((f) => !/\/(vendor)\/|\/src\/(tokens|colors)\.css$/.test(f))
+      .map((f) => ({ file: relative(root, f).split('\\').join('/'), text: readFileSync(f, 'utf8') })),
+    { file: 'index.html', text: readFileSync(join(root, 'index.html'), 'utf8') },
+  ],
+  scan: (files) => files.flatMap(({ file, text }) => {
+    const css = file.endsWith('.css');
+    const lines = css ? cssLines(text) : text.split('\n').map((line) => ({ code: (line.match(/\bstyle=["'`]([^"'`]*)/) ?? [])[1] ?? '', line }));
+    // In CSS a colour sits in a property value: white-space, a selector or a custom property name never counts.
+    const values = (/** @type {string} */ code) => (css ? [...code.matchAll(/(?<![\w-])[a-z-]+\s*:\s*([^;{}]*)/g)].map((m) => m[1]).join(' ; ') : code);
+    return lines.filter(({ code, line }) => COLOR.test(values(code)) && !/raw colou?r:/.test(line))
+      .map(({ code }) => ({ key: file, message: `${file}: a literal colour (${values(code).match(COLOR)?.[0]}); use a colour token from src/tokens.css (src/ui/uiColors.js), or add a "raw colour:" comment saying why (rule U4)` }));
+  }),
+  bad: [
+    { file: 'src/a.css', text: '/* #fff in a comment */\n.a { color: #fff; }\n.b { white-space: nowrap; background: var(--panel); }\n.c { color: white; /* raw colour: why */ }\n' },
+    { file: 'src/b.css', text: '.d { box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4); }\n' },
+    { file: 'src/c.css', text: '@media (forced-colors: active) { .e { color: CanvasText; border-color: currentColor; } }\n.f { --gray-text: var(--muted); }\n' },
+    { file: 'src/d.js', text: "const t = `<div style=\"color: oklch(0.5 0.1 200)\">`;\nconst s = 'red is a word';\n" },
+    { file: 'index.html', text: '<div style="color: var(--ink)"></div>\n' },
+  ],
+  exact: true,
+  expect: ['src/a.css', 'src/b.css', 'src/d.js'],
+};
+
 // X10: every op is exercised by at least one geometric eval case. The cases run with each op's
 // function wrapped, so an op counts however a case reaches it (edit, propose then commit, tune,
 // derive, anatomy --tag, a restore). An op counts only if a call that ran it, or the commit that
@@ -983,4 +1018,4 @@ const opEvals = {
 
 export const CHECKS = [layers, modules, opNames, argNames, opEffects, opPairs, cliParity, uniqueExports, duplicates,
   unusedExports, deps, silentCatch, noIndexAddress, noDirectGeometry, signalWrites, listenerSignal, glossary,
-  fontWriters, policyReaders, surfaceNeeds, eventSwitch, modelTypedefs, promptBudget, citations, decisions, rawPx, opEvals];
+  fontWriters, policyReaders, surfaceNeeds, eventSwitch, modelTypedefs, promptBudget, citations, decisions, rawPx, rawColor, opEvals];

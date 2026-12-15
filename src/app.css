@@ -1,47 +1,12 @@
 :root {
-  --bg: #f6f5f2;
-  --panel: #ffffff;
-  --ink: #1b1b1f;
-  --muted: #6b6b73;
-  --line: #e2e0da;
-  --accent: #2f5bd3;
-  --accent-text: #2f5bd3; /* accent used as text: 5.6:1 on the panel */
-  /* Canvas selection (selected points, marquee, handle triangle). The same blue
-     as --accent in light mode; dark mode lightens it without touching --accent,
-     which the Send button keeps under white text. */
-  --selection: #2f5bd3;
-  --selection-fill: rgba(47, 91, 211, 0.08);
-  --agent: #b04ad8;
-  --warn: #c2410c; /* 5.2:1 on the panel; #d9480f was 4.3:1 under the chat's error lines */
-  --outline-fill: rgba(27, 27, 31, 0.08);
-  --outline-stroke: #1b1b1f;
-  --metric: #c9c6be;
-  --node: #ffffff;
-  --node-stroke: #1b1b1f;
-  --handle: #8a8a93;
-  --highlight: #f08c00;
-  /* Problems: a count on the bell and the Problems tab. #c2410c under white is 5.2:1. */
-  --alert: #c2410c; --alert-ink: #ffffff;
-  /* Native controls (checkboxes, scrollbars, select popups, the textarea's
-     default text colour) follow the theme only if the page declares both. */
-  color-scheme: light dark;
+  /* Colours are roles of the generated system (src/colors.css), named in src/ui/uiColors.js and written into
+     src/tokens.css (docs/design/ui-colors.md); light, dark and the two higher-contrast modes switch there.
+     Native controls (checkboxes, scrollbars, select popups, the textarea's default text colour) follow the
+     scheme because src/colors.css sets color-scheme in every mode. */
   accent-color: var(--accent);
   font: var(--n)/var(--line-body) system-ui, -apple-system, "Segoe UI", sans-serif;
   color: var(--ink);
   background: var(--bg);
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #17171a; --panel: #212126; --ink: #ececef; --muted: #9a9aa3; --line: #34343b;
-    --outline-fill: rgba(236, 236, 239, 0.08); --outline-stroke: #ececef; --metric: #45454d;
-    --node: #212126; --node-stroke: #ececef; --handle: #8a8a93;
-    --warn: #f76b3c; /* #d9480f is 3.7:1 on the dark panel; this is 5.4:1 */
-    --accent-text: #8fa9ff; /* #2f5bd3 is 2.6:1 on the dark panel as text; this is 7:1 */
-    /* #2f5bd3 is 3.0:1 on the dark canvas; this is 6.6:1. --accent stays, so
-       the Send button's white text keeps 5.9:1 (it would drop to 2.7:1). */
-    --selection: #6b9bff; --selection-fill: rgba(107, 155, 255, 0.12);
-    --alert: #f76b3c; --alert-ink: #17171a; /* 6.4:1 */
-  }
 }
 * { box-sizing: border-box; }
 body { margin: 0; height: 100vh; display: flex; flex-direction: column; }
@@ -60,15 +25,17 @@ body { margin: 0; height: 100vh; display: flex; flex-direction: column; }
 /* Form controls don't inherit colour by default: without textarea here its text
    stays the UA's black, unreadable on the dark field. */
 button, select, input, textarea { font: inherit; color: inherit; }
-::placeholder { color: var(--muted); opacity: 1; }
+::placeholder { color: var(--subtle); opacity: 1; }
 /* Text fields are controls too: h tall, their text at T, the border inside both. */
 input:is(:not([type]), [type="text"], [type="number"], [type="search"]), textarea { min-block-size: var(--control-h); padding: calc(var(--inset) - var(--border)) calc(var(--text-edge) - var(--border)); border: var(--border) solid var(--line); border-radius: var(--radius); background: var(--panel); }
 /* Every control is h = S + 2I tall: a line of body text (S) and I above and below, the border inside it.
    Text buttons leave the preset's empty end; fields start their text at T. */
 button { min-block-size: var(--control-h); border: var(--border) solid var(--line); background: var(--panel); border-radius: var(--radius); padding: calc(var(--inset) - var(--border)) calc(var(--button-end) - var(--border)); cursor: pointer; }
-:focus-visible { outline: var(--focus-w) solid var(--accent-text); outline-offset: var(--focus-o); }
-button:hover { border-color: var(--muted); }
-button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+:focus-visible { outline: var(--focus-w) solid var(--focus); outline-offset: var(--focus-o); }
+button:hover { border-color: var(--line-strong); }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+button.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+button.primary:active { background: var(--accent-active); border-color: var(--accent-active); }
 select { min-block-size: var(--control-h); padding: calc(var(--inset) - var(--border)) calc(var(--text-edge) - var(--border)); border: var(--border) solid var(--line); background: var(--panel); border-radius: var(--radius); }
 /* The screen layout (docs/design/screen-layout.md): rail | left pane | canvas | right pane.
    Pane widths are set by src/ui/layout.js from the saved layout. */
@@ -113,13 +80,13 @@ select { min-block-size: var(--control-h); padding: calc(var(--inset) - var(--bo
    A segment is a button, so its text keeps the button end from the host edge. */
 .segmented { display: inline-flex; align-items: center; block-size: var(--control-h); padding: calc(var(--frame-pad) - var(--border)); border: var(--border) solid var(--line); border-radius: var(--radius); background: var(--panel); }
 .segmented button { min-block-size: var(--segment-row); border: 0; border-radius: var(--radius-row); padding: 0 calc(var(--button-end) - var(--frame-pad)); }
-.segmented button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+.segmented button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
 
 .right-pane { position: relative; display: flex; flex-direction: column; min-height: 0; border-left: var(--border) solid var(--line); background: var(--panel); }
 .tabs { display: flex; gap: var(--composite-edge); padding: 0 var(--text-edge); border-bottom: var(--border) solid var(--line); }
 .tabs [role="tab"] { border: 0; border-radius: 0; padding: var(--text-edge) var(--text-edge) calc(var(--text-edge) - var(--composite-edge)); color: var(--muted); border-bottom: var(--composite-edge) solid transparent; display: inline-flex; gap: var(--inset); align-items: center; }
 .tabs [role="tab"][aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
-.badge { min-width: var(--badge); padding: 0 var(--inset); border-radius: calc(var(--badge) / 2); background: var(--accent); color: #fff; font-size: var(--text-label); line-height: var(--badge); text-align: center; }
+.badge { min-width: var(--badge); padding: 0 var(--inset); border-radius: calc(var(--badge) / 2); background: var(--accent); color: var(--accent-ink); font-size: var(--text-label); line-height: var(--badge); text-align: center; }
 .badge.dot { min-width: var(--badge-dot); width: var(--badge-dot); height: var(--badge-dot); padding: 0; }
 .badge[hidden] { display: none; }
 .tab-panel { flex: 1; overflow: auto; padding: var(--text-edge) var(--panel-inset) var(--gap-groups); min-height: 0; }
@@ -166,10 +133,9 @@ select { min-block-size: var(--control-h); padding: calc(var(--inset) - var(--bo
 .chat-log { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--inset); }
 .msg { white-space: pre-wrap; word-break: break-word; border-radius: var(--radius); padding: var(--inset) var(--text-edge); }
 .msg code { font: var(--text-code)/var(--line-code) ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--bg); border-radius: var(--radius-inner); padding: 0 var(--composite-edge); }
-/* The person's own lines: the Send button's accent with white text, 5.9:1 in both themes
-   (--accent is not lightened in dark mode, so the pair holds). */
-.msg.user { background: var(--accent); color: #fff; align-self: flex-end; max-width: 90%; }
-.msg.user::selection { background: #fff; color: var(--accent); }
+/* The person's own lines: the Send button's accent and its label (a pair held in src/ui/uiColors.js). */
+.msg.user { background: var(--accent); color: var(--accent-ink); align-self: flex-end; max-width: 90%; }
+.msg.user::selection { background: var(--accent-ink); color: var(--accent); }
 .msg.tool, .msg.step { color: var(--muted); font: var(--text-code)/var(--line-code) ui-monospace, SFMono-Regular, Menlo, monospace; padding: 0 var(--text-edge); }
 .msg.offer { padding: 0 var(--text-edge); } .msg.offer button { margin-left: var(--inset); }
 .msg.tool.cut { cursor: pointer; }
@@ -221,13 +187,13 @@ select { min-block-size: var(--control-h); padding: calc(var(--inset) - var(--bo
 .question .fields input { width: 7em; }
 .question .comment, .thread-pin .comment { width: 100%; box-sizing: border-box; resize: vertical; margin-top: var(--gap-label); }
 .question [data-error]:empty { display: none; }
-.note-num { display: inline-grid; place-items: center; min-width: var(--mark); height: var(--mark); border-radius: calc(var(--mark) / 2); background: var(--agent); color: var(--bg); font-size: var(--text-label); }
+.note-num { display: inline-grid; place-items: center; min-width: var(--mark); height: var(--mark); border-radius: calc(var(--mark) / 2); background: var(--agent-solid); color: var(--agent-ink); font-size: var(--text-label); }
 .variant-strip { display: flex; gap: var(--gap-hosted); margin: var(--inset) 0; }
 .variant { flex: 1 1 0; min-width: 0; display: grid; justify-items: center; gap: var(--composite-edge); padding: var(--inset); border: var(--border) solid var(--line); border-radius: var(--radius); background: var(--bg); }
 .variant[aria-checked="true"] { border-color: var(--agent); box-shadow: inset 0 0 0 var(--border) var(--agent); }
 .variant-thumb { width: 100%; height: var(--thumb-sm); }
 .variant-thumb path { fill: currentColor; }
-.thread-pin { position: absolute; z-index: 3; width: var(--panel-w); background: var(--panel, var(--bg)); box-shadow: var(--shadow-floating); }
+.thread-pin { position: absolute; z-index: 3; width: var(--panel-w); background: var(--panel); box-shadow: var(--shadow-floating); }
 .thread-pin .variant-thumb { height: var(--thumb-sm); }
 .note-mark circle { fill: var(--agent); }
 .note-mark text { fill: var(--bg); font-size: var(--text-label); text-anchor: middle; font-weight: 600; }
@@ -250,9 +216,9 @@ select { min-block-size: var(--control-h); padding: calc(var(--inset) - var(--bo
 .context-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .context-remove { display: inline-grid; place-items: center; min-block-size: 0; inline-size: calc(var(--target) - 2 * var(--border)); block-size: calc(var(--target) - 2 * var(--border)); padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--ink); cursor: pointer; }
 .context-remove:hover { background: var(--bg); }
-.context-remove:focus-visible { outline: var(--focus-w) solid var(--accent-text); outline-offset: var(--focus-o); }
+.context-remove:focus-visible { outline: var(--focus-w) solid var(--focus); outline-offset: var(--focus-o); }
 .image-chip { padding-left: var(--composite-edge); }
-.image-thumb { inline-size: var(--icon-lg); block-size: var(--icon-lg); object-fit: cover; border-radius: 50%; background: #fff; flex: none; }
+.image-thumb { inline-size: var(--icon-lg); block-size: var(--icon-lg); object-fit: cover; border-radius: 50%; background: var(--image-backdrop); flex: none; }
 .image-busy { line-height: var(--target); }
 .composer.drop-target { outline: var(--focus-w) dashed var(--accent-text); outline-offset: var(--focus-w); }
 .msg.images { display: flex; flex-wrap: wrap; gap: var(--inset); justify-content: flex-end; }
@@ -265,14 +231,14 @@ select { min-block-size: var(--control-h); padding: calc(var(--inset) - var(--bo
 .pickers[hidden] { display: none; }
 .pickers select { min-block-size: var(--control-h); border: var(--border) solid transparent; background: transparent; border-radius: var(--radius); padding: 0 calc(var(--inset) - var(--border)); cursor: pointer; max-width: 9em; text-overflow: ellipsis; field-sizing: content; }
 .pickers select:hover { border-color: var(--line); }
-.pickers select:focus-visible { outline: var(--focus-w) solid var(--accent-text); outline-offset: var(--focus-o); }
+.pickers select:focus-visible { outline: var(--focus-w) solid var(--focus); outline-offset: var(--focus-o); }
 .pickers [data-chat-model] { color: var(--ink); }
 .pickers [data-chat-effort] { color: var(--muted); }
 .pickers option { color: var(--ink); background: var(--panel); }
 /* Image is a ghost icon button: no face until hovered, the picture icon in the muted ink. */
 .ghost-btn { display: inline-grid; place-items: center; inline-size: var(--control-h); block-size: var(--control-h); padding: 0; border-color: transparent; background: transparent; color: var(--muted); }
 .ghost-btn:hover { border-color: transparent; background: var(--panel); color: var(--ink); }
-.ghost-btn:focus-visible { outline: var(--focus-w) solid var(--accent-text); outline-offset: var(--focus-o); }
+.ghost-btn:focus-visible { outline: var(--focus-w) solid var(--focus); outline-offset: var(--focus-o); }
 /* Send and Stop are one button in one place: "Send" while the agent is idle, and while it
    works a stop square inside a turning ring, the same width so nothing beside it moves. */
 /* The label and the mark share one grid cell and only swap visibility, so the button is as wide as the wider of
@@ -292,7 +258,7 @@ select { min-block-size: var(--control-h); padding: calc(var(--inset) - var(--bo
 
 /* SVG render layers */
 .metric { stroke: var(--metric); stroke-width: 1; }
-.metric.baseline { stroke: var(--muted); }
+.metric.baseline { stroke: var(--metric-strong); }
 .sidebearing { stroke: var(--metric); stroke-width: 1; stroke-dasharray: 4 4; }
 .context { fill: var(--ink); opacity: 0.18; }
 .context.solid { opacity: 0.82; }
@@ -303,9 +269,9 @@ select { min-block-size: var(--control-h); padding: calc(var(--inset) - var(--bo
 .insp-arrow { fill: none; stroke: var(--accent-text); stroke-width: 1.5; }
 .insp-order { fill: var(--accent-text); font-size: var(--text-label); font-weight: 600; }
 .insp-seg { fill: none; stroke-width: 3; opacity: 0.7; }
-.insp-line { stroke: #1c7ed6; }
-.insp-cubic { stroke: #2f9e44; }
-.insp-quadratic { stroke: #ae3ec9; stroke-dasharray: 4 3; }
+.insp-line { stroke: var(--segment-line); }
+.insp-cubic { stroke: var(--segment-cubic); }
+.insp-quadratic { stroke: var(--segment-quadratic); stroke-dasharray: 4 3; }
 .insp-displaced { fill: none; stroke: var(--highlight); stroke-width: 2.5; stroke-dasharray: 3 2; }
 .insp-omitted { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 5 4; }
 .context.midpoint { opacity: 0.5; }
@@ -331,27 +297,27 @@ select { min-block-size: var(--control-h); padding: calc(var(--inset) - var(--bo
 /* The background image to trace over (src/core/backgroundImage.js): its own opacity fades it; a missing one is a dashed square. */
 .bg-image.missing rect { fill: none; stroke: var(--muted); stroke-dasharray: 6 4; }
 .bg-image.missing text { fill: var(--muted); }
-.zone-miss { fill: none; stroke: var(--warn, var(--highlight)); stroke-width: 2; }
+.zone-miss { fill: none; stroke: var(--warn); stroke-width: 2; }
 .zone-in { fill: var(--highlight); stroke: none; }
 .cut { fill: none; stroke: var(--highlight); stroke-width: 1.5; }
 .cut.placed { fill: var(--highlight); fill-opacity: 0.35; }
 .cut.picked { stroke: var(--selection); stroke-width: 3; }
-.cut.ambiguous { stroke: var(--warn, var(--highlight)); stroke-width: 3; stroke-dasharray: 3 2; }
+.cut.ambiguous { stroke: var(--warn); stroke-width: 3; stroke-dasharray: 3 2; }
 .ghost { fill: none; stroke: var(--agent); stroke-width: 1.5; stroke-dasharray: 6 4; }
 .ghost-point { fill: none; stroke: var(--agent); stroke-width: 1.5; }
 /* Anchors (src/canvas/render.js anchorMarks): a filled diamond and its name; attaching anchors (_top) hollow. */
-.anchor path { fill: var(--anchor, #d9480f); stroke: var(--anchor, #d9480f); stroke-width: 1.2; }
-.anchor.attach path { fill: var(--panel, #fff); }
+.anchor path { fill: var(--anchor); stroke: var(--anchor); stroke-width: 1.2; }
+.anchor.attach path { fill: var(--panel); }
 .anchor.selected path { fill: var(--selection); stroke: var(--selection); }
 .recipe-input { width: 100%; box-sizing: border-box; font: var(--text-code)/var(--line-code) ui-monospace, monospace; }
 .recipes .recipe { margin: var(--inset) 0; }
 .recipes .recipe code { overflow-wrap: anywhere; }
-.recipe-error, .recipe.blocked .recipe-status { color: var(--warn, var(--highlight)); }
+.recipe-error, .recipe.blocked .recipe-status { color: var(--warn); }
 .recipe.ready .recipe-status { color: var(--muted); }
 .recipe-preview { display: block; height: var(--thumb-md); max-width: 100%; margin: var(--inset) 0; }
 .recipe-preview path { fill: var(--ink); }
 .recipe-baseline { stroke: var(--line); stroke-width: 4; }
-.anchor text { fill: var(--anchor, #d9480f); font-size: var(--text-label); pointer-events: none; }
+.anchor text { fill: var(--anchor); font-size: var(--text-label); pointer-events: none; }
 
 /* File controls: Save, Open and Export menus (src/store/ui.js). Kept self-contained so the header can be redesigned around them. */
 .file-controls { display: flex; gap: var(--gap-grouped); align-items: center; white-space: nowrap; }
@@ -374,7 +340,7 @@ select { min-block-size: var(--control-h); padding: calc(var(--inset) - var(--bo
 .save-state { min-width: 8ch; display: inline-flex; align-items: center; gap: var(--inset); }
 .save-state:empty { display: none; }
 .save-state::before { content: ""; width: var(--badge-dot); height: var(--badge-dot); border-radius: 50%; background: var(--muted); }
-.save-state[data-state="saved"]::before { background: #2f9e44; }
+.save-state[data-state="saved"]::before { background: var(--ok); }
 .save-state[data-state="unsaved"]::before, .save-state[data-state="new"]::before { background: var(--warn); }
 
 /* Problems (src/ui/problems.js, docs/design/problems-and-diagnostics.md) */
@@ -384,7 +350,7 @@ select { min-block-size: var(--control-h); padding: calc(var(--inset) - var(--bo
 .bell .badge { position: absolute; top: calc(-1 * var(--inset)); right: calc(-1 * var(--inset)); font-size: var(--text-label); line-height: var(--mark); min-width: var(--mark); padding: 0 var(--composite-edge); }
 /* The notice floats one gap above the axis bar (its edge, its padded control height). */
 .problem-notice { position: absolute; left: 50%; bottom: calc(2 * var(--text-edge) + var(--control-h) + 2 * var(--frame-pad)); transform: translateX(-50%); z-index: 5; display: flex; align-items: center; gap: var(--gap-hosted);
-  max-width: calc(100% - 2 * var(--page-inset)); padding: var(--frame-pad) var(--frame-pad) var(--frame-pad) var(--text-edge); border-radius: calc(var(--radius) + var(--frame-pad)); background: var(--ink); color: var(--bg); box-shadow: var(--shadow-floating); white-space: nowrap; }
+  max-width: calc(100% - 2 * var(--page-inset)); padding: var(--frame-pad) var(--frame-pad) var(--frame-pad) var(--text-edge); border-radius: calc(var(--radius) + var(--frame-pad)); background: var(--inverse); color: var(--inverse-ink); box-shadow: var(--shadow-floating); white-space: nowrap; }
 .problem-notice[hidden] { display: none; }
 .problem-notice [data-text] { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .problem-notice button { border: 0; background: none; color: inherit; font-weight: 600; padding: 0 var(--text-edge); }
@@ -399,7 +365,7 @@ select { min-block-size: var(--control-h); padding: calc(var(--inset) - var(--bo
 .problem-row:disabled { cursor: default; opacity: 1; }
 .problem-row .when { color: var(--muted); font: var(--text-code)/var(--line-code) ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; }
 .problem-row .source { color: var(--muted); font: var(--text-code)/var(--line-code) ui-monospace, SFMono-Regular, Menlo, monospace; border: var(--border) solid var(--line); border-radius: var(--radius-inner); padding: 0 var(--inset); }
-.problem.error .message { color: var(--alert); }
+.problem.error .message { color: var(--alert-text); }
 .problem-row .repeats { color: var(--muted); font-size: var(--text-small); font-variant-numeric: tabular-nums; }
 .problem .trace { margin: var(--inset) 0; background: var(--bg); border-radius: var(--radius); padding: var(--inset) var(--text-edge); font: var(--text-code)/var(--line-code) ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-word; color: var(--muted); }
 .problem .link-btn { margin-left: var(--composite-edge); }
@@ -408,7 +374,7 @@ select { min-block-size: var(--control-h); padding: calc(var(--inset) - var(--bo
 .problems-foot { display: flex; gap: var(--gap-grouped); padding: var(--text-edge) var(--panel-inset); border-top: var(--border) solid var(--line); }
 .problems-foot .spacer { flex: 1; }
 .report-dialog { width: min(var(--dialog-wide), calc(100vw - 2 * var(--page-inset))); max-height: calc(100vh - 2 * var(--page-inset)); padding: 0; border: var(--border) solid var(--line); border-radius: var(--radius-dialog); background: var(--panel); color: var(--ink); box-shadow: var(--shadow-modal); }
-.report-dialog::backdrop { background: rgba(0, 0, 0, 0.4); }
+.report-dialog::backdrop { background: var(--scrim); }
 .report-dialog form { display: grid; grid-template-rows: auto 1fr auto; max-height: calc(100vh - 2 * var(--page-inset) - 2 * var(--border)); }
 .report-dialog header, .report-dialog footer { display: flex; align-items: center; gap: var(--gap-grouped); padding: var(--gap-fields) var(--dialog-pad); }
 .report-dialog header { justify-content: space-between; border-bottom: var(--border) solid var(--line); }
@@ -452,7 +418,7 @@ svg.proof { display: block; margin: var(--text-edge) var(--page-inset) var(--pag
 .alternates-form button.primary:disabled { background: var(--panel); border-color: var(--line); }
 .alternates-form .suffix { display: flex; gap: var(--gap-grouped); align-items: center; margin: 0; }
 .alternates-form .suffix input { width: 7em; }
-.alternates-pairs li[data-review] { color: var(--warn, var(--accent-text)); }
+.alternates-pairs li[data-review] { color: var(--warn); }
 .alternates-trace-wrap { overflow-x: auto; }
 .alternates-trace { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .alternates-trace td:last-child, .alternates-trace th:last-child { text-align: right; }
@@ -492,7 +458,7 @@ svg.proof { display: block; margin: var(--text-edge) var(--page-inset) var(--pag
 .scene-table tr[aria-selected="true"] { background: var(--selection-fill); box-shadow: inset var(--composite-edge) 0 0 var(--accent); }
 .scene-table tr.empty td { color: var(--muted); }
 .scene-table .ok { color: var(--ink); }
-.scene-table tr:focus-visible { outline: var(--focus-w) solid var(--accent-text); outline-offset: calc(-1 * var(--focus-w)); }
+.scene-table tr:focus-visible { outline: var(--focus-w) solid var(--focus); outline-offset: calc(-1 * var(--focus-w)); }
 .scene-table .warn { color: var(--warn); }
 
 /* Split (docs/design/screen-layout.md): the main half and the split half at 55% and 45%; the half the
@@ -512,14 +478,14 @@ svg.proof { display: block; margin: var(--text-edge) var(--page-inset) var(--pag
 .scene-area.split[data-focus="main"] > .canvas-wrap::after,
 .scene-area.split[data-focus="split"] > .split-half::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 var(--composite-edge) var(--accent); pointer-events: none; z-index: 4; }
 .split-label { position: absolute; left: var(--text-edge); bottom: var(--text-edge); z-index: 3; padding: var(--composite-edge) var(--text-edge); font-size: var(--text-small); line-height: var(--line-small); color: var(--muted); background: var(--panel); border: var(--border) solid var(--line); border-radius: var(--radius-inner); pointer-events: none; }
-.split-toggle[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+.split-toggle[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 
 /* ⌘K (docs/design/screen-layout.md): small in the header, a dialog when open. */
 .cmdk-open { display: inline-flex; gap: var(--inset); align-items: center; color: var(--muted); }
 .cmdk-open kbd { font: inherit; font-size: var(--text-small); color: var(--ink); }
 .cmdk-open-label { font-size: var(--text-small); }
 .cmdk { width: min(var(--palette-w), calc(100vw - 2 * var(--page-inset))); margin-top: 12vh; padding: 0; border: var(--border) solid var(--line); border-radius: var(--radius-dialog); background: var(--panel); color: var(--ink); box-shadow: var(--shadow-modal); }
-.cmdk::backdrop { background: rgba(0, 0, 0, 0.25); }
+.cmdk::backdrop { background: var(--scrim); }
 /* ⌘K's field, list rows and foot all start their text at d_c + T, one left edge. */
 .cmdk > input { width: 100%; box-sizing: border-box; border-radius: 0; padding: var(--gap-fields) calc(var(--frame-pad) + var(--text-edge)); border: 0; border-bottom: var(--border) solid var(--line); background: transparent; font-size: var(--text-title); line-height: var(--line-title); outline: none; }
 .cmdk-list { list-style: none; margin: 0; padding: var(--frame-pad); max-height: var(--scroll-md); overflow: auto; }
@@ -534,7 +500,7 @@ svg.proof { display: block; margin: var(--text-edge) var(--page-inset) var(--pag
    (48 + 240 + 360 + 400). The panes then float over the canvas instead of taking its width, and the
    right pane opens from the Agent button in the header. */
 .agent-toggle { display: none; }
-.agent-toggle[aria-expanded="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+.agent-toggle[aria-expanded="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .layout.narrow { grid-template-columns: var(--rail-w) 0 minmax(0, 1fr) 0; }
 .layout.narrow > .left-pane, .layout.narrow > .right-pane { grid-column: auto; } /* an absolute grid item placed in a column would size to that 0 px column */
 .layout.narrow > .left-pane { position: absolute; top: 0; bottom: 0; left: var(--rail-w); z-index: 20; box-shadow: var(--shadow-floating); }
@@ -560,8 +526,8 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
 [data-pane="masters"] .scrub-compare { display: flex; flex-wrap: wrap; gap: var(--gap-grouped); }
 [data-pane="masters"] .scrub-compare figure { margin: 0; text-align: center; }
 [data-pane="masters"] .scrub-compare .scrub-shape { height: var(--thumb-md); width: auto; }
-[data-pane="masters"] .scrub-compare .scrub-empty { width: var(--thumb-sm); margin: 0 auto; border: var(--border) dashed var(--muted, currentColor); }
-[data-pane="masters"] .scrub-compare [data-slot="failed"] .scrub-empty { border-style: solid; border-color: var(--warn, currentColor); }
+[data-pane="masters"] .scrub-compare .scrub-empty { width: var(--thumb-sm); margin: 0 auto; border: var(--border) dashed var(--muted); }
+[data-pane="masters"] .scrub-compare [data-slot="failed"] .scrub-empty { border-style: solid; border-color: var(--warn); }
 
 /* Tool overlays (src/canvas/overlay.js), in the screen layer. */
 [data-layer="selection"] .pen-draft { fill: none; stroke: var(--accent); stroke-width: 1.5; }
