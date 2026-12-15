@@ -81,3 +81,8 @@ test('measureLetter reads a ring as a round, not as stems and bars', () => {
   assert.equal(m.round, 'circle');
   assert.ok(letterFacets(m)['side 1'] > 0);
 });
+
+test('reference letter refuses region and glyph without against, instead of reading one and ignoring the other', async () => {
+  const { run, image } = await setup();
+  await assert.rejects(run(`reference {"action":"letter","glyph":"H","image":"${image}","region":${JSON.stringify(REGION)}}`), /against/);
+});

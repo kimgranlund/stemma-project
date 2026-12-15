@@ -164,7 +164,7 @@ export function register(registry) {
     scope: 'font',
     // CLI and API only until a keyed run adds it to the model's tool list (rule X10).
     agent: false,
-    summary: 'Set the system spec that draw builds letters from: stem, thin, round stem, diagonal, overshoot, width factor and sidebearings per case and master, plus curve fullness and terminal. null clears a value, so draw measures it again. No outline moves.',
+    summary: 'Set the system spec that draw builds letters from: stem, thin, round stem, diagonal, overshoot, spur, counter, width factor and sidebearings per case and master, plus curve fullness and terminal. null clears a value, so draw measures it again. No outline moves.',
     args: {
       type: 'object',
       properties: {

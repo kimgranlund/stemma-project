@@ -1,7 +1,8 @@
-// One letter of a reference, measured as a type designer reads it (docs/design/glyph-creation.md,
-// "Drawing lettering from seed glyphs"): its height and width, the stems it stands on, the bars that
-// cross it and how far each bar runs past its stems (the spur), and whether it is round. Values are
-// in font units and as shares of the height, so they go straight into a system spec or a skeleton.
+// One letter of a reference, measured as a type designer reads it (docs/design/reference-images.md,
+// item 10, "Letter"): its height and width, the stems it stands on, the bars that cross it and how
+// far each bar runs past its stems (the spur), and whether it is round. Lengths are in pens (the
+// letter's own stroke, or a pen pooled over the piece), and in font units too when the image is
+// calibrated; positions are shares of the height. Multiply by the spec's stem to get a spec value.
 // Pure functions over the reference's ink mask in a pixel box.
 
 import { maskBounds } from './bitmap.js';
@@ -71,7 +72,7 @@ export function measureLetter(mask, width, height, box, scale = null, penPx = nu
       const across = runs(mask, width, mid, ink.x0, ink.x1, true).find(([s, e]) => s <= cx && e > cx);
       if (!across || across[1] - across[0] < 2 * (b - a)) continue;
       if (barsPx.some((q) => Math.abs(q.y - mid) <= 1)) continue;
-      barsPx.push({ y: mid, thickness: b - a, x0: across[0], x1: across[1] });
+      barsPx.push({ y: (a + b) / 2, thickness: b - a, x0: across[0], x1: across[1] });
     }
   }
   barsPx.sort((p, q) => q.y - p.y);
@@ -87,7 +88,7 @@ export function measureLetter(mask, width, height, box, scale = null, penPx = nu
   const counters = stemPx.slice(1).map((st, i) => len(st.x0 - stemPx[i].x1));
   const first = stemPx[0], last = stemPx[stemPx.length - 1];
   const bars = barsPx.map((b) => ({
-    at: share(ink.y1 - b.y - 0.5), thickness: len(b.thickness), length: len(b.x1 - b.x0),
+    at: share(ink.y1 - b.y), thickness: len(b.thickness), length: len(b.x1 - b.x0),
     ...(first && count >= 2 ? { spur: [len(Math.max(0, first.x0 - b.x0)), len(Math.max(0, b.x1 - last.x1))] } : {}),
     ...(first && count === 1 ? { reach: len(b.x1 - first.x1) } : {}),
   }));
