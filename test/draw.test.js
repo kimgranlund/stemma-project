@@ -195,3 +195,31 @@ test('the system spec follows the masters: a new master takes its donor\'s, a de
   assert.equal(sys().masters['m-bold'], undefined);
   assert.equal(sys().masters[black.id].upper.stem, 150);
 });
+
+test('setSystem spur: a skeleton can run a bar past its stem by the spec\'s spur, 0 when the spec sets none', async () => {
+  const sk = { case: 'upper', width: 0.41, sides: ['straight', 'straight'], strokes: [{ points: [['stem/2', 0], ['stem/2', 'H']], width: 'stem', cap: 'horizontal' }, { points: [['W - stem/2', 0], ['W - stem/2', 'H']], width: 'stem', cap: 'horizontal' }, { points: [['0 - spur', 'H*0.47'], ['W - stem/2', 'H*0.47']], width: 'thin', cap: 'butt' }] };
+  const inkWidth = async (/** @type {string} */ edit) => {
+    const session = createSession({ font: createSampleFont(), glyph: 'n' });
+    if (edit) await runCommand(session, edit);
+    await runCommand(session, `draw H --skeleton '${JSON.stringify(sk)}'`);
+    const xs = session.font.glyphs.H.layers['m-light'].paths.flatMap((/** @type {any} */ p) => p.points.map((/** @type {any} */ q) => q.x));
+    return Math.max(...xs) - Math.min(...xs);
+  };
+  const none = await inkWidth('');
+  const spur = await inkWidth('edit [{"op":"setSystem","args":{"case":"upper","values":{"spur":60}}}] -- Bars run 60 past their stem');
+  assert.equal(spur - none, 60);
+});
+
+test('setSystem counter: a straight letter written as stems plus a counter keeps its white when the pen changes', async () => {
+  const sk = { case: 'upper', width: '2*stem + counter', sides: ['straight', 'straight'], strokes: [{ points: [['stem/2', 0], ['stem/2', 'H']], width: 'stem', cap: 'horizontal' }, { points: [['W - stem/2', 0], ['W - stem/2', 'H']], width: 'stem', cap: 'horizontal' }] };
+  const gap = async (/** @type {string} */ values) => {
+    const session = createSession({ font: createSampleFont(), glyph: 'n' });
+    await runCommand(session, `edit [{"op":"setSystem","args":{"case":"upper","values":${values}}}] -- pen`);
+    await runCommand(session, `draw H --skeleton '${JSON.stringify(sk)}'`);
+    const xs = session.font.glyphs.H.layers['m-light'].paths.map((/** @type {any} */ p) => p.points.map((/** @type {any} */ q) => q.x)).map((v) => [Math.min(...v), Math.max(...v)]).sort((a, b) => a[0] - b[0]);
+    return xs[1][0] - xs[0][1];
+  };
+  assert.equal(await gap('{"stem":100}'), 180, 'by default the counter is 1.8 stems');
+  assert.equal(await gap('{"stem":100,"counter":250}'), 250);
+  assert.equal(await gap('{"stem":140,"counter":250}'), 250, 'a heavier pen keeps the counter');
+});

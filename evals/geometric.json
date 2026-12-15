@@ -3732,6 +3732,56 @@
    ]
   },
   {
+   "id": "draw-system-spur",
+   "category": "draw",
+   "request": "Draw a narrow H whose bar runs 50 units past the left stem, as the spur of the font's system.",
+   "calls": [
+    "edit [{\"op\":\"setSystem\",\"args\":{\"case\":\"upper\",\"values\":{\"stem\":100,\"thin\":80,\"spur\":50}}}] -- Bars run 50 past their stem",
+    "draw H --skeleton '{\"case\":\"upper\",\"width\":0.41,\"sides\":[\"straight\",\"straight\"],\"strokes\":[{\"points\":[[\"stem/2\",0],[\"stem/2\",\"H\"]],\"width\":\"stem\",\"cap\":\"horizontal\"},{\"points\":[[\"W - stem/2\",0],[\"W - stem/2\",\"H\"]],\"width\":\"stem\",\"cap\":\"horizontal\"},{\"points\":[[\"0 - spur\",\"H*0.47\"],[\"W - stem/2\",\"H*0.47\"]],\"width\":\"thin\",\"cap\":\"butt\"}]}'"
+   ],
+   "expect": [
+    {
+     "metrics": "H/Light",
+     "xMin": 80,
+     "xMax": 417,
+     "width": 497,
+     "tolerance": 1
+    },
+    {
+     "metrics": "H/Bold",
+     "xMax": 430,
+     "tolerance": 1
+    }
+   ]
+  },
+  {
+   "id": "draw-system-counter",
+   "category": "draw",
+   "request": "Draw an H of two 100-unit stems with a 250-unit counter, set as the system's counter.",
+   "calls": [
+    "edit [{\"op\":\"setSystem\",\"args\":{\"case\":\"upper\",\"values\":{\"stem\":100,\"counter\":250}}}] -- One counter for the straight letters",
+    "draw H --skeleton '{\"case\":\"upper\",\"width\":\"2*stem + counter\",\"sides\":[\"straight\",\"straight\"],\"strokes\":[{\"points\":[[\"stem/2\",0],[\"stem/2\",\"H\"]],\"width\":\"stem\",\"cap\":\"horizontal\"},{\"points\":[[\"W - stem/2\",0],[\"W - stem/2\",\"H\"]],\"width\":\"stem\",\"cap\":\"horizontal\"}]}'"
+   ],
+   "expect": [
+    {
+     "ink": "H/Light",
+     "y": 350,
+     "runs": 2,
+     "widths": [
+      100,
+      100
+     ],
+     "tolerance": 1
+    },
+    {
+     "metrics": "H/Light",
+     "xMin": 80,
+     "xMax": 530,
+     "tolerance": 1
+    }
+   ]
+  },
+  {
    "id": "model-draw-letter",
    "category": "model",
    "request": "Create the letter k.",
