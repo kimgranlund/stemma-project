@@ -41,13 +41,13 @@ The spec sits at the centre: seeds and parts are drawn from it, and an iteration
 
 ## What Stemma has for each step
 
-As of 15 December 2026, steps 1, 3 and 6 are built and steps 4 and 5 are not. The spec is saved and `draw` reads it, and the seeds are scored against the piece in pens. The spec is not yet live: `draw` does not keep the skeleton, so a spec change does not redraw anything (see Next slice).
+As of 15 December 2026, steps 1, 3 and 6 are built and steps 4 and 5 are not. The spec is saved and `draw` reads it, and the seeds are scored against the piece in pens. `draw` keeps each glyph's skeleton and the values it used (#348); the `system` command that redraws from them is next (see Next slice).
 
 | Step | Built today | Missing |
 | --- | --- | --- |
 | 1 Read the system | `reference letter` measures one letter in pens: stems, counters, bars with their height, length and spur, and rounds. `reference calibrate`, `brief` and `score` measure the whole image. `setSystem` saves the spec: stem, thin, round stem, diagonal, overshoot, spur, counter, width factor, sidebearings, curve fullness and terminal. | Pooling several copies of each letter. Curve shape as a superellipse exponent. The stroke model. |
 | 2 Choose the seeds | `anatomy` tags stems, counters and endings on drawn glyphs; it has no bowl detector. | A rule that picks seeds from the letters a piece shows and the parts each needs. |
-| 3 Draw the seeds | `draw` reads the spec and compiles a skeleton of expressions in `W`, `H`, `stem`, `roundStem`, `thin`, `diag`, `os`, `xh`, `cap`, `asc`, `k`, `spur` and `counter`, as one undo step. The spec's terminal caps every free end. `check` finds missing extremes and stray handles. | Stored skeletons, so a glyph can be redrawn (the live-system slice). |
+| 3 Draw the seeds | `draw` reads the spec and compiles a skeleton of expressions in `W`, `H`, `stem`, `roundStem`, `thin`, `diag`, `os`, `xh`, `cap`, `asc`, `k`, `spur` and `counter`, as one undo step. The spec's terminal caps every free end. `draw` keeps the skeleton, the values per master and an outline hash with the glyph (`setSkeleton`, #348). `check` finds missing extremes and stray handles. | `system redraw`, which reads the kept skeletons (the live-system slice, PR B). |
 | 4 Name the parts | Components, smart components, `convertPathsToComponent` and anchored composites. | Parts as data in skeletons (stem, bar, arch, bowl), tied to spec values. |
 | 5 Derive the rest | `draw` builds letters from their own skeletons, and `recipes` builds accented letters from components. | Derivation from parts, and a report of which letters still need a new part. |
 | 6 Iterate | `reference {"action":"letter","glyph":…,"against":…}` scores a drawn seed against the piece facet by facet. Every edit is one undo step with a CLI line. | `system set` and `system redraw` (the live-system slice), and `system fit` with the score judged on letters it did not tune. |
@@ -59,18 +59,18 @@ The first run was on the Create piece, a monoline poster, drawn as capitals thro
 1. **Read.** `reference letter` on E, A and O from CREATE and SOMETHING, and H from THING. Pooled over E, A and H, the pen is 7 px. Stems read one pen and the counters 1.43 pens. A's bar runs 0.43 pens past each leg and H's 0.57 past its left stem. The O is a circle. CREATE is 5.9 pens tall and THING 7.6, so the letterer kept the pen and stretched the height from line to line.
 2. **Spec.** At a 700 cap height one pen is 118 units. The spec after the fit loop is stem 118, counter 161, spur 51, thin 115, round stem 125 and diagonal 106, with flat ends and circular rounds; the fit moved counter and spur off the measured 1.43 and 0.43 pens, within the noise between copies.
 3. **Seeds.** E, A, O and H, written as skeletons passed to `draw --skeleton`; they are not built-in skeletons. Widths are written in stems and counters, such as `2*stem + counter` for H, so a change of pen keeps every letter's colour. A is an arch, not two diagonals, and G is one stroke that turns in to the centre.
-4. **Score.** E, A and H are within tolerance on every facet. O misses only the side a swash crosses. A loop that changed only spec numbers took the pooled error from 0.49 to 0.42. That gain is about one pixel's worth, and it was scored on the letters it tuned, so it is not yet evidence.
+4. **Score.** E, A and H are within tolerance on every facet. O misses only the side a swash crosses (with the stem-count rule of PR 350, a swash crossing a quarter of its rows leaves it unscored instead). A loop that changed only spec numbers took the pooled error from 0.49 to 0.42. That gain is about one pixel's worth, and it was scored on the letters it tuned, so it is not yet evidence.
 5. **Derive.** I L F T N C G D R come from skeletons written by hand in the same terms. They will move to parts in step 4 once parts exist.
 
 The run found two things the plan above had not expected. The unit of a lettering system is its pen, not its height. And pixel overlap is too noisy to score a 7 px pen, so the score compares measured facets instead.
 
 ## Next slice: a live system
 
-Kim chose this on 14 December 2026, after a Fable review. Today `draw` compiles a skeleton and throws it away, so after a spec change nothing knows which glyphs to redraw or from what. This slice makes the spec live. It lands as two PRs.
+Kim chose this on 14 December 2026, after a Fable review. Before it, `draw` compiled a skeleton and threw it away, so after a spec change nothing knew which glyphs to redraw or from what. This slice makes the spec live, in two PRs; PR A has landed.
 
-**PR A, the shared contract (rule X9).**
+**PR A, the shared contract (rule X9). Landed as #348.**
 
-- A glyph op, `setSkeleton` (L0, glyph scope, `agent: false`), stores or clears the skeleton a glyph was drawn from. It is saved in the glyph lib under `com.stemma.skeleton`, like the other `com.stemma.*` glyph keys (`src/store/glif.js`), and read back from UFO.
+- A glyph-namespace op, `setSkeleton` (L0, font scope so it writes every master at once, `agent: false`), stores or clears `{ skeleton, values, drawn }`: the skeleton, the values draw used per master, and an outline hash per master. It is saved in the glyph lib under `com.stemma.skeleton`, like the other `com.stemma.*` glyph keys (`src/store/glif.js`), and read back from UFO (glyph-creation.md, "The stored skeleton").
 - `draw` adds the `setSkeleton` step to its own edit, so drawing and storing are one undo step.
 
 PR A is done when:
@@ -88,7 +88,7 @@ PR A is done when:
 PR B is done when:
 
 - `system set` produces a step byte-identical to the raw form;
-- set followed by redraw equals a fresh `draw --skeleton` under the new spec, node for node;
+- set followed by redraw equals a fresh `draw --skeleton` with the same kept values and the new spec's values in their place, node for node;
 - a glyph edited by hand after drawing is skipped and named, not redrawn, unless it is named;
 - the eval passes: an H drawn with `--skeleton` whose width is `2*stem + counter` (the built-in H is a fixed 0.72 of the height and uses no counter) has, after `counter` goes from 161 to 180, an inner white of 180 in every master and an outer width 19 wider.
 
@@ -100,7 +100,7 @@ Both stay out of the model's view until a keyed run (X10).
 
 Each has a recommendation, and work goes ahead on it until Kim decides otherwise.
 
-- [ ] **Where does the system spec live?** Decided 14 December 2026: the font settings, `font.settings.font.system`, set by the setSystem op and saved in the .stemma project with checkpoints. Glyph data still lives in the glyph lib.
+- [x] **Where does the system spec live?** Decided 14 December 2026: the font settings, `font.settings.font.system`, set by the setSystem op and saved in the .stemma project with checkpoints. Glyph data still lives in the glyph lib.
 - [x] **Does `draw` read the spec or keep measuring the font?** Decided 14 December 2026 (#344): it reads the spec when there is one and measures only to fill a value the spec leaves open, and reports which values came from where.
 - [ ] **How is curve shape written?** Recommended: one superellipse exponent per font (2 is round, 4 is nearly square), with a per-part override. Skeleton curves then place their handles from it.
 - [ ] **What does iteration compare against?** Recommended: the reference for heights and stem positions, and the designer's eye for everything else. A rebuild that matches the reference pixel for pixel is not the goal.
