@@ -78,7 +78,7 @@ function show(line, r, error) {
 // The script is read before the folder is opened, so a missing one is a usage error that touches nothing.
 /** @type {string[]} */
 let scriptLines = [];
-if (values.script) {
+if (values.script && !mcp) {
   try { scriptLines = (await readFile(values.script, 'utf8')).split('\n'); } catch (err) { usageError(`--script ${values.script}: ${/** @type {any} */ (err).code === 'ENOENT' ? 'no such file' : /** @type {Error} */ (err).message}`); }
 }
 
@@ -115,14 +115,16 @@ if (mcp) {
   else if (process.stdin.isTTY) {
     const rl = createInterface({ input: process.stdin, output: process.stdout, prompt: 'stemma> ' });
     rl.prompt();
-    for await (const l of rl) { if (/^(exit|quit)$/.test(l.trim())) break; await one(l); rl.prompt(); }
+    // At the prompt a mistyped line is answered and retyped, so it does not hold back --save at the end.
+    for await (const l of rl) { if (/^(exit|quit)$/.test(l.trim())) break; await one(l); failed = false; rl.prompt(); }
     rl.close();
   } else {
     for await (const l of createInterface({ input: process.stdin, crlfDelay: Infinity })) await one(l);
   }
+  const skipped = values.save && !values['save-anyway'] && failed;
   if (values['save-anyway'] || (values.save && !failed)) await one('save');
-  else if (values.save) process.stderr.write('stemma: --save skipped because a line failed; fix it and run again, or use --save-anyway.\n');
-  if (host.files.dirty()) process.stderr.write(`stemma: unsaved changes in ${host.folder} were not written; add a save line or --save.\n`);
+  if (skipped) process.stderr.write(`stemma: --save skipped because a line failed, so nothing in ${host.folder} was written; fix it and run again, or use --save-anyway.\n`);
+  else if (host.files.dirty()) process.stderr.write(`stemma: unsaved changes in ${host.folder} were not written; add a save line or --save.\n`);
   for (const p of host.exported) process.stderr.write(`wrote ${p}\n`);
   process.exit(failed ? 1 : 0);
 }

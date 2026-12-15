@@ -113,7 +113,8 @@ export function createMcpServer({ session, tools, name = 'stemma', version = '0.
     const params = msg.params ?? {};
     const notification = !Object.hasOwn(msg, 'id');
     if (notification) return null; // notifications/initialized, cancelled, progress: nothing to answer
-    if (typeof id !== 'string' && !Number.isInteger(id)) return fail(null, ERR.request, 'Invalid Request: a request id is a string or an integer, never null');
+    // The id could not be used, so the error leaves it out (an error response's id is optional, 2026-07-28 basic).
+    if (typeof id !== 'string' && !Number.isInteger(id)) return { jsonrpc: '2.0', error: { code: ERR.request, message: 'Invalid Request: a request id is a string or an integer, never null' } };
     const requested = params?._meta?.[VERSION_KEY];
     if (method === 'initialize') {
       // Legacy: agree the client's revision when served, else offer the newest legacy one (2025-11-25 lifecycle).

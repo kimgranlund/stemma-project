@@ -178,6 +178,7 @@ test('the MCP handler serves both eras: discover and per-request versions, or in
   // An id of null is not a request in MCP: refused, not answered as one.
   const nullId = /** @type {any} */ (await server.handle({ jsonrpc: '2.0', id: null, method: 'tools/list', params: META }));
   assert.equal(nullId.error.code, -32600);
+  assert.ok(!('id' in nullId), 'an id that could not be used is left out');
   assert.equal(nullId.result, undefined);
   const bad = /** @type {any} */ (await server.handle({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: { _meta: { 'io.modelcontextprotocol/protocolVersion': '1999-01-01' } } }));
   assert.equal(bad.error.code, -32022);

@@ -5,8 +5,8 @@
 //   registerWebMcp({ manager, session, tools, signal })   -> the tool names registered
 //
 // manager is what the page found, passed in so this folder never touches the page itself: the draft's
-// ToolManager (the page's toolManager), or the model context Chrome documents (the document's modelContext,
-// or the navigator's in older builds), which takes the tool's fields flat. Every call runs through tools.dispatch as the web caller, so the caller
+// ToolManager (the page's toolManager), or the model context Chrome documents (the document's modelContext),
+// which takes the tool's fields flat. Every call runs through tools.dispatch as the web caller, so the caller
 // policy (src/core/policy.js) holds a web page's edits as proposals and refuses its exports and the ops in
 // alwaysPropose; this file decides nothing. Calls run one at a time, in arrival order.
 //
@@ -19,7 +19,7 @@
 // https://developer.chrome.com/docs/ai/webmcp/imperative-api (published 18 May 2026, last updated
 // 26 November 2026; origin trial): the document's modelContext: registerTool({ name, description, inputSchema,
 // execute, annotations: { readOnlyHint, consequentialHint, … }, outputSchema (Chrome 159) }, { signal }).
-// The navigator's modelContext is from earlier Chrome builds and is unverified against a dated source.
+// The navigator's modelContext, which earlier Chrome builds offered, is no longer looked for: no dated source documents it.
 // Each tool carries both forms: a WebIDL dictionary ignores members it does not define, so one object
 // registers with either manager (inferred from WebIDL; not yet checked in a browser, issue #363).
 
