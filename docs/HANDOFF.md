@@ -1,6 +1,6 @@
 # Stemma handoff
 
-Written 15 December 2026, about 05:00 UTC, so that a fresh Claude session (possibly on another account) can pick Stemma up with no other context. Read this file first, then the repo's root `CLAUDE.md`.
+Written 15 December 2026, about 05:00 UTC, and refreshed later the same day after #368 to #406 merged, so that a fresh Claude session (possibly on another account) can pick Stemma up with no other context. Read this file first, then the repo's root `CLAUDE.md`.
 
 ## 1. What Stemma is
 
@@ -10,7 +10,7 @@ Stemma is an agentic type design editor, modelled on Glyphs, that runs in the br
 
 | Repo | What it is | State |
 |---|---|---|
-| [kimgranlund/stemma-project](https://github.com/kimgranlund/stemma-project) | **The app.** Plain JS, no build step, Node 22+. All current work happens here. | `main` at `fc985cb` (#360) when this was written. |
+| [kimgranlund/stemma-project](https://github.com/kimgranlund/stemma-project) | **The app.** Plain JS, no build step, Node 22+. All current work happens here. | `main` at `e38e709` (#403) or later at the refresh. |
 | [kimgranlund/stemma-prototype](https://github.com/kimgranlund/stemma-prototype) | The groundwork: a sourced registry of FontLab, Glyphs and RoboFont features, a tool-neutral ontology, computed SVG figures, the atlas page. Python + Node, its own ticket queue in `docs/tasks/`. | `main` at `d6aadbf` (ticket 0223). No open PRs or issues. |
 
 Start in stemma-project: read `CLAUDE.md`, then the `INDEX.md` of the folder you will change, then the design doc it names in `docs/design/`. The code rubric is in `.claude/rules/` (the always-loaded one is `entry-files.md`). The README is long but current and is the best single tour of behaviour.
@@ -91,40 +91,46 @@ Design docs, one per area, each with dated Decisions: `docs/design/` (agent-tool
 
 **The CLI, MCP and WebMCP surfaces** (#355; design: `docs/design/agent-tool-api.md` "Doors", `docs/design/app-as-cli.md`, `docs/design/cli-ideas.md`): the `stemma` binary on a .stemma folder (`-e` lines, `--json`, prompt, `--new`, `--from`), `stemma mcp FOLDER` as an MCP server, and WebMCP registration in the page.
 
+**Later on 15 December** (#368 to #406):
+
+- Letter recipes take the named values; flip boxes are compared by value (#368). Create and Happy letters as recipes, and `system fit` on synthetic pieces (#371); `system fit` walks across plateaus and says when it is stuck (#390).
+- Parts: max and min in expressions and a bowl that cannot fold back (#375); a diagonal leg and a closed round, so R, O and o come from recipes (#392); `diagonal` and an open round `arc` (cut), with b/d, V and C evals (#406).
+- Doors: the review fixes for #355 (#369), WebMCP checked in a real browser (#370), a save re-reads a changed folder and held exports are saved (#372), a `picture` tool for MCP hosts (#373), the `ci` caller (`stemma --ci`, `check --strict`, `init --ci`) (#374).
+- MCP 2026-07-28: serverInfo in every modern result (#377), a modern request without clientCapabilities is refused (#388), and one with a missing or non-string protocolVersion gets -32602 (#404).
+- UI: one geometry system, Phosphor icons and 24 px point targets (#376); one generated light and dark colour system held to APCA floors (#389, #401); one Flat material for the chrome (#393); every control's states and keyboard (#394, #402).
+- Agent: the live evals recorded on main (#399); a bare rename in the stylistic-set skill is a rename, not a question (#400); "that curve" with several candidates asks which one, pointing at each (#403).
+
 Earlier work (11 to 14 December) covers the editor itself, export, masters and axes, brace layers, components and anchors, kerning and spacing, derived italics, the Problems tab and tickets, chat skills, question cards, split view, Glyphs shortcuts, line-fill and ink traps, specimen ingestion and the code rubric. The README describes all of it.
 
 ## 6. What's open
 
 **Pull requests (stemma-project)**
 
-- **#343** Rebuild lettering from its strokes (`reference strokes`, Zhang-Suen medial axis). **Deferred** by Kim; it conflicts with main. Leave it unless Kim asks.
-
-**Follow-up promised but not yet opened:** now that #360 has landed, a small PR so letter recipes accept the font's named values, `system name` refuses the position words, recipe boxes are compared by value rather than expression text (`letterRecipes.js:132`), the dead flip/box skip at `letterRecipes.js:103` goes, and the two new recipe refusals are documented in `glyph-creation.md` with a dated decision.
+- **#407** `reference score` reports type quality (extremes, handle triangles, smoothness, stem consistency, superfluous nodes, notches) before fidelity; the first half of #339's remainder. Merge when `check` is green.
+- **#408** #343 (Rebuild lettering from its strokes, `reference strokes`, Zhang-Suen medial axis) brought up to date with main. If it merges, close #343. Its outliner still makes zero-length handles and handle-triangle breaks where width varies in tight curves (`src/core/stroke.js`); finishing that needs Kim's five lettering pieces.
+- **#343** the original branch; superseded by #408.
 
 **Issues (stemma-project)**
 
-- **#361** A `ci` caller and a CI workflow for font repos (Kim decided 14 December; `docs/design/cli-ideas.md` §5).
-- **#362** MCP: return render and reference images as MCP image content.
-- **#363** Check WebMCP live in a browser that ships it (only tested with a fake manager).
-- **#364** MCP server goes stale after the designer saves the folder elsewhere.
-- **#365** MCP exports are held only in server memory.
-- **#366** Doors: small fixes from the Fable review of #355 (includes a latent `removeTree('.')` risk in `bin/host.mjs`).
-- **#87** Tested CFF autohinting as an explicit output option (blocked by #85).
-- **#339** Drawing from a reference auto-traces instead of rebuilding as type: mostly addressed by #340; #343 was its second half.
+- **#339** Drawing from a reference: only the stroke reader is left (#408); the type-quality rows are #407.
+- **#405** A part states its limits (follow-up from #406).
+- **#386** Needs Kim's Create and Happy images.
+- **#384** A live `init --ci` run; deferred.
+- **#87** CFF autohinting as an explicit output option. Its body says it is blocked by #85, but #85 closed on 12 December; the remaining blocker is the engine choice. Research on 15 December: no JS or WASM CFF autohinter exists. psautohint is archived (Apache-2.0); otfautohint (afdko, Apache-2.0) is Python and would need Pyodide, which was already rejected; FontForge is GPL-3; ttfautohint is TrueType only. Recommendation: a pure-JS hinter in Stemma using otfautohint as the algorithm reference, with no hintmask at first. It can reuse `stems()` (`src/measure/anatomy.js`) and the blue zones (`zonesOf()` in `src/core/checks.js`, and `zonesToBlues()` in `src/store/ufo.js`, which would need exporting); it still needs zone-anchored hints, StdHW/StdVW, hint ordering and overlap handling, and a charstring and Private DICT writer, because `cffTable()` in `src/export/compile.js`, built on the vendored opentype.js, emits no hint operators.
 
 **Keys and accounts**
 
-- **The Anthropic API key needs credit.** Live chat and live evals fail until the account behind the key is topped up.
+- **The Anthropic API keys need credit.** Live chat and live evals fail until the account behind the key is topped up. The repository's key for the keyed `live` CI job has no credit either, so that job fails on every PR; it is not a required check, and PRs merge on `check`.
 - **Live eval key.** In a Claude Code cloud environment `ANTHROPIC_API_KEY` is reserved and passed empty, so set the key as `STEMMA_ANTHROPIC_API_KEY` (and `STEMMA_ANTHROPIC_WORKSPACE_ID` if the key is not workspace-scoped) in the environment's variables. Locally, `ANTHROPIC_API_KEY` in the environment or a git-ignored `.env` works. In GitHub, the Agent live workflow needs `ANTHROPIC_API_KEY` as a secret of the `agent-live` environment. See `docs/design/model-gateway.md`.
 - **On a new account:** connect GitHub with an account that can see both repos, install the Claude GitHub App on them, and attach both repos to the new project or environment.
 
 ## 7. Suggested next steps
 
-1. Open the recipes named-values follow-up described above (the lettering thread said it would; check whether it did).
-2. Work the doors issues: #366 first (small, includes a safety fix), then #364 and #365 (MCP save and export), then #362 (images over MCP), then #361 (the `ci` caller).
-3. Top up the API key and re-run the live agent evals (`npm run eval:agent`), recording runs in `evals/runs/` with model and effort.
-4. Continue lettering as a system: more letters as recipes, `system fit` on more pieces, and decide with Kim whether to revive #343.
-5. #363 when a browser ships WebMCP.
+1. Merge #407 and #408 if they are not merged yet, then close #343.
+2. Top up the API keys and re-run the live agent evals (`npm run eval:agent`), recording runs in `evals/runs/` with model and effort; then #384.
+3. Get Kim's Create and Happy images for #386, and the five lettering pieces to finish the stroke outliner (#339).
+4. #405, then more letters as recipes with the new parts.
+5. #87 as a pure-JS hinter (see above), once Kim accepts that engine choice.
 
 ## 8. How Kim likes to work
 
