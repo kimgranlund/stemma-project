@@ -451,7 +451,8 @@ function hintsOf(bytes) {
   void strings;
   const glyphs = {};
   charStrings.forEach((cs, gid) => {
-    const stack = [], ops = [], h = [], v = [];
+    const stack = [], ops = [], h = [], v = [], prog = [];
+    const NAMES = { 1: 'hstem', 3: 'vstem', 21: 'rmoveto', 22: 'hmoveto', 4: 'vmoveto', 14: 'endchar' };
     for (let i = 0; i < cs.length;) {
       const x = cs[i];
       if (x === 28) { stack.push((cs[i + 1] << 24 >> 16) | cs[i + 2]); i += 3; continue; }
@@ -459,6 +460,7 @@ function hintsOf(bytes) {
       const op = x === 12 ? 1200 + cs[i + 1] : x;
       i += x === 12 ? 2 : 1;
       ops.push(op);
+      prog.push(...stack, NAMES[op] ?? op);
       if (op === 1 || op === 3) {
         const args = stack.length % 2 ? stack.slice(1) : stack;
         let end = 0;
@@ -471,7 +473,7 @@ function hintsOf(bytes) {
       stack.length = 0;
       if (op === 21 || op === 22 || op === 4) { ops.push('...'); break; }
     }
-    glyphs[f.glyphs.get(gid).name] = { h, v, ops };
+    glyphs[f.glyphs.get(gid).name] = { h, v, ops, prog };
   });
   return { glyphs, priv };
 }
@@ -498,14 +500,19 @@ test('autohint: the sample font gets the stems and Private DICT fontTools reads 
     const master = f.target.styleName;
     const want = expected.stemma[master];
     const got = hintsOf(f.bytes);
-    for (const [name, prog] of Object.entries(want.glyphs)) {
-      // fontTools' program: hstem operands, then vstem operands, as relative pairs.
-      const ops = prog.filter((t) => typeof t === 'string');
-      assert.deepEqual(got.glyphs[name].ops.filter((o) => o !== '...').map((o) => ({ 1: 'hstem', 3: 'vstem', 21: 'rmoveto', 22: 'hmoveto', 4: 'vmoveto' })[o]), ops, `${master} ${name}`);
-    }
-    assert.deepEqual(got.priv[6], want.private.BlueValues.map((v, i, a) => (i ? v - a[i - 1] : v)), 'BlueValues, as deltas');
+    // fontTools' program up to the first moveto: width, hstem operands, vstem operands, every number.
+    for (const [name, prog] of Object.entries(want.glyphs)) assert.deepEqual(got.glyphs[name].prog, prog, `${master} ${name}`);
+    const asDeltas = (list) => list.map((v, i, a) => (i ? v - a[i - 1] : v));
+    // fontTools reads delta-encoded arrays back as absolute values; the raw DICT holds the deltas.
+    assert.deepEqual(got.priv[6], asDeltas(want.private.BlueValues), 'BlueValues');
+    assert.deepEqual(got.priv[7], asDeltas(want.private.OtherBlues), 'OtherBlues');
+    assert.deepEqual(got.priv[1212], asDeltas(want.private.StemSnapH), 'StemSnapH');
+    assert.deepEqual(got.priv[1213], asDeltas(want.private.StemSnapV), 'StemSnapV');
+    assert.deepEqual(want.private.StemSnapH, want.private.StemSnapH.slice().sort((a, b) => a - b));
     assert.deepEqual(got.priv[11], [want.private.StdVW]);
     assert.deepEqual(got.priv[10], [want.private.StdHW]);
+    assert.equal(got.priv[1209], undefined, 'zones of 12 units keep the default BlueScale');
+    assert.deepEqual(Object.keys(got.priv).map(Number).sort((a, b) => a - b), [6, 7, 10, 11, 1212, 1213]);
     // The ghosts: a bottom ghost on the baseline and a top ghost at the x-height in v.
     assert.deepEqual(got.glyphs.v.h, [[0, 0], [500, 500]]);
     assert.deepEqual(got.glyphs.o.h.length, 2);
@@ -553,6 +560,9 @@ test('autohint: every glyph of the five-master fixture gets stems sorted and apa
       assert.ok(stemsInOrder(g.h) && stemsInOrder(g.v), `${f.fileName} ${name}`);
       stems += g.h.length + g.v.length;
     }
+    // StemSnapH and StemSnapV are delta lists of ascending widths: every delta after the first is positive.
+    const priv = hintsOf(f.bytes).priv;
+    for (const op of [1212, 1213]) assert.ok(priv[op].length > 1 && priv[op].slice(1).every((d) => d > 0), `${f.fileName} ${op}: ${priv[op]}`);
   }
   assert.ok(stems > 20, `${stems} stems`);
   // The check bites: overlapping or unsorted stems fail it.
@@ -574,4 +584,25 @@ test('autohint: a font without zones, hints drawn by hand, or a TrueType export 
   const r = await compileFonts(mixed, { format: 'otf', masters: true, autohint: true });
   assert.deepEqual(r.fonts.map((f) => f.target.styleName), [mixed.masters[0].name]);
   assert.deepEqual(r.failed.map((f) => f.font), [mixed.masters[1].name]);
+});
+
+test('autohint: zones are preflighted (a shared line is one zone, overlapping zones join), and an instance measures its own stems while a master keeps its own StdVW', async () => {
+  const font = await hintedSample();
+  for (const m of font.masters) m.metrics = { ...m.metrics, ascender: 705 };
+  const r = await compileFonts(font, { format: 'otf', masters: true, autohint: true });
+  assert.deepEqual(r.failed, []);
+  assert.deepEqual(hintsOf(r.fonts[0].bytes).priv[6], [-12, 12, 500, 12, 188, 17], 'cap height 700..712 and ascender 705..717 join as 700..717');
+  const same = await hintedSample();
+  for (const m of same.masters) m.metrics = { ...m.metrics, ascender: 700 };
+  assert.deepEqual(hintsOf((await compileFonts(same, { format: 'otf', masters: true, autohint: true })).fonts[0].bytes).priv[6], [-12, 12, 500, 12, 188, 12]);
+
+  const { tree } = await loadFixture();
+  const exp = readSources(tree, 'src/Exp.designspace').font;
+  for (const m of exp.masters) m.zones = { baseline: -15, xHeight: 15, capHeight: 15, ascender: 15, descender: -15 };
+  const regular = exp.masters.find((m) => m.name === 'Regular');
+  regular.ufo = { ...regular.ufo, fontinfo: { ...(regular.ufo?.fontinfo ?? {}), postscriptStdVW: ['80'] } };
+  const built = await compileFonts(exp, { format: 'otf', tree, srcDir: 'src', autohint: true });
+  const stdVW = Object.fromEntries(built.fonts.map((f) => [f.target.styleName, hintsOf(f.bytes).priv[11][0]]));
+  assert.equal(stdVW.Regular, 80, 'a master keeps the StdVW its font info gives, read as a number');
+  assert.notEqual(stdVW.Medium, 80, 'an instance measures its own stems');
 });

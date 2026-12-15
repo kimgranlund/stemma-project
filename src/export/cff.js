@@ -169,6 +169,8 @@ export function readCff(b) {
   if (csAt == null) throw new Error('CFF: no CharStrings');
   const charStrings = readIndex(b, csAt).items;
   const charsetAt = get(TOP.charset)?.[0];
+  // Charsets 0, 1 and 2 are predefined (ISOAdobe, Expert, ExpertSubset); a higher value is an offset.
+  if (charsetAt != null && charsetAt > 0 && charsetAt <= 2) throw new Error('CFF: a predefined charset is not handled');
   const charset = charsetAt ? b.slice(charsetAt, charsetAt + charsetLength(b, charsetAt, charStrings.length)) : null;
   const [privSize, privAt] = get(TOP.Private) ?? [0, 0];
   const privateDict = readDict(b.slice(privAt, privAt + privSize));

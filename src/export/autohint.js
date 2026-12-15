@@ -134,7 +134,8 @@ function chooseStems(edges, polys, along, { minW, maxW, zones }) {
       const w = b.at - a.at;
       if (w < minW || w > maxW) continue;
       const from = Math.max(a.from, b.from), to = Math.min(a.to, b.to);
-      if (to < from) continue;
+      // Edges that only touch at a corner (a bar's end against a stem) are no stem.
+      if (to - from < 1) continue;
       const mid = (from + to) / 2, c = (a.at + b.at) / 2;
       if (!(along === 'x' ? inside(polys, mid, c) : inside(polys, c, mid))) continue;
       cands.push({ lo: a.at, hi: b.at, value: (to - from + 1) / w });
@@ -223,7 +224,9 @@ function hintCffTable(bytes, glyphs, { blues, otherBlues, upm, info = {} }) {
   cff.charStrings = cff.charStrings.map((cs, gid) => {
     const g = glyphs[gid];
     const r = glyphStems(g.cubic ?? [], { zones, upm });
-    if (r.h.length > MAX_STEMS || r.v.length > MAX_STEMS) { r.h = r.h.slice(0, MAX_STEMS); r.v = r.v.slice(0, MAX_STEMS); }
+    // Past the stack's room, the best-valued stems stay (in position order, as Type 2 wants).
+    const best = (stems) => stems.slice().sort((p, q) => q.value - p.value).slice(0, MAX_STEMS).sort((p, q) => p.lo - q.lo);
+    if (r.h.length > MAX_STEMS || r.v.length > MAX_STEMS) { crowded.push(g.name); r.h = best(r.h); r.v = best(r.v); }
     if (r.dropped) crowded.push(g.name);
     if (!r.h.length && !r.v.length) { if (g.cubic?.length) unhinted.push(g.name); return cs; }
     hinted.push(g.name);
@@ -231,7 +234,7 @@ function hintCffTable(bytes, glyphs, { blues, otherBlues, upm, info = {} }) {
     if (g.name !== '.notdef') { all.h.push(...r.h); all.v.push(...r.v); }
     return encodeCharString(withHints(decodeCharString(cs), stemOperands(r.h), stemOperands(r.v)));
   });
-  const given = (k) => (Array.isArray(info[k]) ? info[k] : info[k] != null ? [info[k]] : null);
+  const given = (k) => { const v = Array.isArray(info[k]) ? info[k] : info[k] != null ? [info[k]] : null; const n = v?.map(Number).filter(Number.isFinite); return n?.length ? n : null; };
   const hw = commonWidths(all.h), vw = commonWidths(all.v);
   const priv = new Map(cff.privateDict.map((e) => [e.op, e]));
   const set = (op, vals) => { if (vals?.length) priv.set(op, { op, operands: vals, raw: dictEntry(op, vals) }); };
@@ -244,10 +247,10 @@ function hintCffTable(bytes, glyphs, { blues, otherBlues, upm, info = {} }) {
   // BlueScale: overshoot is held flat below 1 / BlueScale pixels per unit, so the tallest zone
   // times BlueScale must stay under 1 (TN 5176 / Type 1 spec, BlueScale). Lowered only if needed.
   const tallest = Math.max(0, ...zones.map((z) => z.hi - z.lo));
-  const scale = info.postscriptBlueScale ?? (tallest * 0.039625 >= 1 ? Math.floor(0.99 / tallest * 1e6) / 1e6 : null);
+  const scale = given('postscriptBlueScale')?.[0] ?? (tallest * 0.039625 >= 1 ? Math.floor(0.99 / tallest * 1e6) / 1e6 : null);
   if (scale != null) set(PRIV.BlueScale, [scale]);
-  if (info.postscriptBlueShift != null) set(PRIV.BlueShift, [info.postscriptBlueShift]);
-  if (info.postscriptBlueFuzz != null) set(PRIV.BlueFuzz, [info.postscriptBlueFuzz]);
+  set(PRIV.BlueShift, given('postscriptBlueShift'));
+  set(PRIV.BlueFuzz, given('postscriptBlueFuzz'));
   // A DICT's operators may come in any order, but ascending reads best and matches makeotf.
   cff.privateDict = [...priv.values()].sort((p, q) => (p.op % 1200) + (p.op >= 1200 ? 100 : 0) - ((q.op % 1200) + (q.op >= 1200 ? 100 : 0)));
   return { bytes: writeCff(cff), report: { hinted, unhinted, crowded, stdHW: given('postscriptStdHW')?.[0] ?? hw[0] ?? null, stdVW: given('postscriptStdVW')?.[0] ?? vw[0] ?? null, blues, otherBlues } };
@@ -286,13 +289,42 @@ function targetBlues(font, target, resolved) {
     const zones = Object.fromEntries(keys.map((k) => [k, Math.round(used.reduce((s, { m, w }) => s + w * m.zones[k], 0))]));
     const { postscriptBlueValues: blues, postscriptOtherBlues: otherBlues } = zonesToBlues({ metrics: resolved.metrics, zones });
     const base = resolved.metrics?.baseline ?? 0;
-    return { blues: zones.baseline != null ? blues : [base, base, ...blues], otherBlues, from: 'zones' };
+    return checkedBlues(zones.baseline != null ? blues : [base, base, ...blues], otherBlues);
   }
   const raw = used[0]?.m.ufo?.fontinfo ?? {};
   const list = (v) => (Array.isArray(v) ? v.map(Number).filter(Number.isFinite) : []);
   const blues = list(raw.postscriptBlueValues);
-  if (blues.length >= 2 && blues.length % 2 === 0) return { blues, otherBlues: list(raw.postscriptOtherBlues), from: 'fontinfo' };
+  if (blues.length) return checkedBlues(blues, list(raw.postscriptOtherBlues));
   return null;
+}
+
+/**
+ * Blue zones as the Private DICT may hold them (Type 1 Font Format, chapter 5: BlueValues at most
+ * 7 pairs, OtherBlues at most 5, each pair bottom then top, zones in ascending order and at least
+ * 2 * BlueFuzz + 1 = 3 units apart). Two lines with the same zone (an ascender at the cap height)
+ * become one zone, and zones that overlap are joined; anything else that breaks a rule is a problem.
+ * @returns {{ blues: number[], otherBlues: number[] } | { problem: string }}
+ */
+function checkedBlues(blues, otherBlues) {
+  const pairs = (list) => Array.from({ length: list.length / 2 }, (_, i) => [list[2 * i], list[2 * i + 1]]);
+  if (blues.length % 2 || otherBlues.length % 2) return { problem: 'its postscriptBlueValues or postscriptOtherBlues has an odd number of values; each zone is a bottom and a top' };
+  const join = (list) => {
+    const out = [];
+    for (const [lo, hi] of pairs(list)) {
+      if (hi < lo) return null;
+      const last = out[out.length - 1];
+      if (last && lo <= last[1] + 2) last[1] = Math.max(last[1], hi);
+      else out.push([lo, hi]);
+    }
+    return out;
+  };
+  // The baseline pair stays first; the other zones are sorted after it.
+  const [base, ...rest] = pairs(blues);
+  const sorted = [base, ...rest.sort((p, q) => p[0] - q[0])].flat();
+  const b = join(sorted), o = join(pairs(otherBlues).sort((p, q) => p[0] - q[0]).flat());
+  if (!b || !o) return { problem: 'a blue zone has its top below its bottom' };
+  if (b.length > 7 || o.length > 5) return { problem: `${b.length} blue zones and ${o.length} other blues; CFF holds at most 7 and 5` };
+  return { blues: b.flat(), otherBlues: o.flat() };
 }
 
 /**
@@ -312,7 +344,11 @@ export function autohintTarget(font, target, resolved, glyphs, cff, upm) {
   if (manual.length) throw new Error(`autohint: ${manual.length} glyph${manual.length === 1 ? ' has' : 's have'} hints drawn by hand (${manual.slice(0, 8).join(', ')}${manual.length > 8 ? ' ...' : ''}), which autohinting would replace. ${unhinted}`);
   const blues = targetBlues(font, target, resolved);
   if (!blues) throw new Error(`autohint: ${target.styleName} has no overshoot zones, which the hints align to. Set the master's zones in the Zones pane, or with edit setMaster and zones. ${unhinted}`);
-  const raw = targetMasters(font, target, resolved)[0]?.m.ufo?.fontinfo ?? {};
+  if ('problem' in blues) throw new Error(`autohint: ${target.styleName}: ${blues.problem}. ${unhinted}`);
+  // A master's own stem values (postscriptStdVW and the rest) are used for that master only; an
+  // instance between masters gets measured values, which follow its own stems.
+  const own = targetMasters(font, target, resolved);
+  const raw = own.length === 1 && own[0].w === 1 ? own[0].m.ufo?.fontinfo ?? {} : {};
   const { bytes, report } = hintCffTable(cff, glyphs, { blues: blues.blues, otherBlues: blues.otherBlues, upm, info: raw });
   if (!report.hinted.length) throw new Error(`autohint: no stems were found in ${target.styleName}, so nothing would be hinted. ${unhinted}`);
   const list = (names) => `${names.slice(0, 8).join(', ')}${names.length > 8 ? ` and ${names.length - 8} more` : ''}`;
