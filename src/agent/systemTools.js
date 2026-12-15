@@ -3,6 +3,7 @@
 //
 //   system show [--case upper]                     the spec per master, with where each value comes from
 //   system set stem=118 counter=161 --case upper   the same setSystem step as edit [{"op":"setSystem",...}]
+//   system name barHeight=H*0.52 --case upper     a named height or width letters and parts use by name
 //   system redraw [glyphs]                         draw every glyph with a stored skeleton again, from the
 //                                                  spec as it is now, as one undo step
 //
@@ -19,11 +20,12 @@ import { settingsOf } from '../core/model.js';
 import { measureFont } from '../draw/measure.js';
 import { editedSinceDrawn } from '../core/skeleton.js';
 import { drawSteps } from './editTools.js';
-import { BUILTIN_PARTS, skeletonPartsOf, partsUsedBy } from '../core/parts.js';
+import { BUILTIN_PARTS, skeletonPartsOf, partsUsedBy, namesUsedBy } from '../core/parts.js';
+import { namedValuesIn } from '../draw/index.js';
 
 const CASES = ['upper', 'lower'];
 /** The options system takes, so a misspelt one is refused rather than ignored. */
-const OPTIONS = ['case', 'master', 'values', 'curve', 'terminal', 'glyphs', 'why', 'propose', 'plan'];
+const OPTIONS = ['case', 'master', 'values', 'curve', 'terminal', 'glyphs', 'why', 'propose', 'plan', 'names'];
 
 /** Which glyph each measured value is read from, by measureFont's `from` key. */
 const MEASURED_ON = /** @type {Record<string, string>} */ ({
@@ -86,9 +88,10 @@ export function systemTools(shared) {
   const { s } = shared;
   return {
     /**
-     * The system spec: show it, set values in it, or redraw the glyphs drawn from it.
-     * @param {'show' | 'set' | 'redraw'} [action]
-     * @param {{ case?: string, master?: string, values?: Record<string, number | null>, curve?: number | null, terminal?: string | null, glyphs?: string[] | string, why?: string, propose?: boolean, plan?: boolean }} [options]
+     * The system spec: show it, set values in it, name heights and widths letters share, or redraw
+     * the glyphs drawn from it.
+     * @param {'show' | 'set' | 'name' | 'redraw'} [action]
+     * @param {{ case?: string, master?: string, values?: Record<string, number | null>, curve?: number | null, terminal?: string | null, glyphs?: string[] | string, why?: string, propose?: boolean, plan?: boolean, names?: Record<string, number | string | null> }} [options]
      */
     system(action = 'show', options = {}) {
       options ??= {};
@@ -117,7 +120,13 @@ export function systemTools(shared) {
         if (master !== undefined) throw new Error('system redraw: --master does not apply; a redraw draws every master, as draw does. Limit it with --case or by naming glyphs.');
         return redraw(glyphs, { why, plan, kase: kase === 'both' ? undefined : kase });
       }
-      throw new Error(`system: no action ${action}. Actions: show, set, redraw`);
+      if (action === 'name') {
+        const names = options.names;
+        if (!names || typeof names !== 'object' || !Object.keys(names).length) throw new Error('system name: give at least one name=value, such as system name barHeight=H*0.52 narrow="2*stem + counter*0.8" --case upper');
+        if (master !== undefined) throw new Error('system name: named values are for every master; write one that differs by master as an expression, such as wide="W*1.2" in stems: "4*stem + counter"');
+        return shared.tools.edit([{ op: 'setSystem', args: { ...(kase !== undefined ? { case: kase } : {}), names } }], { ...(why ? { why } : {}), propose, plan });
+      }
+      throw new Error(`system: no action ${action}. Actions: show, set, name, redraw`);
     },
   };
 
@@ -142,8 +151,22 @@ export function systemTools(shared) {
       arguments: [...(def.required ?? []), ...Object.keys(def.params ?? {}).map((k) => `${k}=${def.params[k]}`)],
       usedBy: drawnGlyphs.filter((/** @type {any} */ g) => partsUsedBy(g.skeleton.skeleton).includes(name)).map((/** @type {any} */ g) => g.name),
     }]));
+    // Each named value per case: what it is, what it comes to in each master, and the glyphs drawn
+    // with it, directly or through a part: what a change to it would redraw.
+    const all = skeletonPartsOf(s.font);
+    const named = Object.fromEntries(cases.filter((c) => sys.names?.[c]).map((c) => {
+      const per = Object.fromEntries(s.font.masters.map((/** @type {any} */ m) => {
+        try { return [m.name, namedValuesIn(s.font, m.id, c)]; } catch (err) { return [m.name, { error: /** @type {Error} */ (err).message }]; } // a value that does not evaluate is shown as its error, so show still answers
+      }));
+      return [c, Object.fromEntries(Object.entries(sys.names[c]).map(([n, expr]) => [n, {
+        value: expr,
+        inMasters: Object.fromEntries(Object.entries(per).map(([mn, vals]) => [mn, /** @type {any} */ (vals)[n] ?? /** @type {any} */ (vals).error])),
+        usedBy: drawnGlyphs.filter((/** @type {any} */ g) => g.skeleton.skeleton.case === c && namesUsedBy(g.skeleton.skeleton, all).has(n)).map((/** @type {any} */ g) => g.name),
+      }]))];
+    }));
     return {
       masters,
+      ...(Object.keys(named).length ? { names: named } : {}),
       curve: { value: sys.curve ?? 0.56, from: sys.curve === undefined ? 'default' : 'system spec' },
       terminal: { value: sys.terminal ?? null, from: sys.terminal === undefined ? "each skeleton's own caps" : 'system spec' },
       drawnFromSkeletons: drawn,
@@ -208,4 +231,21 @@ export function systemTools(shared) {
     s.log.push({ tool: 'system', action: 'redraw', glyphs: redrawn });
     return { ...r, redrawn, skipped, ...(note ? { note } : {}) };
   }
+}
+
+/**
+ * Parse name's words: name=value pairs, a number, an expression or null.
+ * @param {string[]} pairs
+ * @returns {Record<string, number | string | null>}
+ */
+export function parseSystemNames(pairs) {
+  /** @type {Record<string, number | string | null>} */
+  const out = {};
+  for (const pair of pairs) {
+    const m = /^(\w+)=(.+)$/.exec(pair);
+    if (!m) throw new Error(`system name: "${pair}" is not name=value. Example: system name barHeight=H*0.52 narrow="2*stem + counter*0.8" --case upper`);
+    const [, k, raw] = m;
+    out[k] = raw === 'null' ? null : /^-?\d+(\.\d+)?$/.test(raw) ? Number(raw) : raw;
+  }
+  return out;
 }

@@ -101,9 +101,10 @@ function expressionsOf(st) {
  * not when a redraw reaches it.
  * @param {string} name
  * @param {unknown} def
+ * @param {string[]} [named] the font's named values (setSystem names), which a part may use too
  * @returns {string | null}
  */
-export function partProblem(name, def) {
+export function partProblem(name, def, named = /** @type {string[]} */ ([])) {
   if (!/^[A-Za-z][A-Za-z0-9]*$/.test(name)) return `part name ${JSON.stringify(name)} is letters and digits, starting with a letter, such as bar or turnIn`;
   if (!def || typeof def !== 'object' || Array.isArray(def)) return `part ${name} is an object: { params?, required?, strokes }`;
   const d = /** @type {any} */ (def);
@@ -118,13 +119,14 @@ export function partProblem(name, def) {
   for (const a of args) {
     if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(a)) return `part ${name}: argument ${JSON.stringify(a)} is not a name`;
     if (SKELETON_NAMES.includes(a)) return `part ${name}: argument ${a} is a skeleton name (${SKELETON_NAMES.join(', ')}); call it something else`;
+    if (named.includes(a)) return `part ${name}: argument ${a} is one of the font's named values; call it something else`;
     if (a === 'part') return `part ${name}: "part" names the part, so it cannot be an argument`;
   }
   if (new Set(args).size !== args.length) return `part ${name}: an argument is both in params and in required`;
   for (const [a, v] of Object.entries(params)) {
     if (typeof v !== 'number' && typeof v !== 'string') return `part ${name}: the default of ${a} is a number or an expression`;
-    const bad = namesIn(v).filter((n) => !SKELETON_NAMES.includes(n));
-    if (bad.length) return `part ${name}: the default of ${a} uses ${bad.join(', ')}; a default is in the skeleton's names only (${SKELETON_NAMES.join(', ')})`;
+    const bad = namesIn(v).filter((n) => !SKELETON_NAMES.includes(n) && !named.includes(n));
+    if (bad.length) return `part ${name}: the default of ${a} uses ${bad.join(', ')}; a default is in the skeleton's names (${SKELETON_NAMES.join(', ')}) and the font's named values only`;
   }
   if (!Array.isArray(d.strokes) || !d.strokes.length) return `part ${name}: strokes lists at least one stroke`;
   for (const [i, st] of d.strokes.entries()) {
@@ -136,8 +138,8 @@ export function partProblem(name, def) {
     if (!st.ellipse && st.width === undefined && st.widths === undefined) return `part ${name}: strokes[${i}] needs width or widths`;
     for (const [expr, where] of expressionsOf(st)) {
       if (typeof expr !== 'number' && typeof expr !== 'string') return `part ${name}: strokes[${i}].${where} is a number or an expression`;
-      const bad = namesIn(expr).filter((n) => !SKELETON_NAMES.includes(n) && !args.includes(n));
-      if (bad.length) return `part ${name}: strokes[${i}].${where} uses ${bad.join(', ')}, which is neither an argument (${args.join(', ') || 'none'}) nor a skeleton name`;
+      const bad = namesIn(expr).filter((n) => !SKELETON_NAMES.includes(n) && !args.includes(n) && !named.includes(n));
+      if (bad.length) return `part ${name}: strokes[${i}].${where} uses ${bad.join(', ')}, which is neither an argument (${args.join(', ') || 'none'}), a skeleton name nor one of the font's named values`;
     }
   }
   return null;
@@ -187,4 +189,84 @@ export function expandParts(strokes, parts) {
  */
 export function partsUsedBy(sk) {
   return [...new Set((sk?.strokes ?? []).filter((/** @type {any} */ st) => st && typeof st === 'object' && typeof st.part === 'string').map((/** @type {any} */ st) => st.part))];
+}
+
+// Named values: the heights and widths a lettering system shares (a bar height, an arm's reach, a
+// narrow and a wide width), stored per case in the system spec (setSystem names) as a number or an
+// expression in the spec's names, so a letter or a part says barHeight rather than 380, and one
+// change moves every letter that uses it. They are evaluated per master after the spec's values and
+// before W, so a width class can name them and they cannot name W.
+
+/** The names a named value's expression may use: the skeleton's names but W. */
+const NAMED_FROM = SKELETON_NAMES.filter((n) => n !== 'W');
+
+/**
+ * Why a set of named values cannot stand, or null: a name is a word that is not a skeleton name, each
+ * value is a number or an expression in the spec's names and the other named values, and no value
+ * refers to itself through others.
+ * @param {Record<string, unknown>} names the case's named values after the change
+ * @returns {string | null}
+ */
+export function namesProblem(names) {
+  const all = Object.keys(names);
+  for (const [name, v] of Object.entries(names)) {
+    if (!/^[A-Za-z][A-Za-z0-9]*$/.test(name)) return `named value ${JSON.stringify(name)} is letters and digits, starting with a letter, such as barHeight or narrow`;
+    if (SKELETON_NAMES.includes(name)) return `named value ${name} is already a skeleton name (${SKELETON_NAMES.join(', ')}); call it something else`;
+    if (typeof v !== 'number' && typeof v !== 'string') return `named value ${name} is a number in font units or an expression, such as "H*0.52" or "2*stem + counter"`;
+    if (typeof v === 'number' && !Number.isFinite(v)) return `named value ${name} is a finite number`;
+    const bad = namesIn(v).filter((n) => !NAMED_FROM.includes(n) && !all.includes(n));
+    if (bad.length) return `named value ${name} uses ${bad.join(', ')}; a named value is in the spec's names (${NAMED_FROM.join(', ')}) and the other named values${bad.includes('W') ? ', not W, since a width can name it' : ''}`;
+  }
+  const order = namedOrder(names);
+  return typeof order === 'string' ? order : null;
+}
+
+/**
+ * Named values in an order where each comes after the ones it uses, or why there is none.
+ * @param {Record<string, unknown>} names
+ * @returns {string[] | string}
+ */
+export function namedOrder(names) {
+  const out = /** @type {string[]} */ ([]), state = new Map();
+  /** @type {(n: string, path: string[]) => string | null} */
+  const visit = (n, path) => {
+    if (state.get(n) === 'done') return null;
+    if (state.get(n) === 'open') return `named values refer to each other in a circle: ${[...path, n].join(' → ')}`;
+    state.set(n, 'open');
+    for (const d of namesIn(names[n]).filter((x) => x in names)) { const e = visit(d, [...path, n]); if (e) return e; }
+    state.set(n, 'done');
+    out.push(n);
+    return null;
+  };
+  for (const n of Object.keys(names)) { const e = visit(n, []); if (e) return e; }
+  return out;
+}
+
+/**
+ * The named values of one case in force for a font.
+ * @param {any} font @param {string} kase
+ * @returns {Record<string, number | string>}
+ */
+export function namedValuesOf(font, kase) {
+  return font?.settings?.font?.system?.names?.[kase] ?? {};
+}
+
+/**
+ * Every identifier a skeleton uses, through the parts it refers to as well: for the report of which
+ * letters use which named value.
+ * @param {any} sk @param {Record<string, any>} parts
+ * @returns {Set<string>}
+ */
+export function namesUsedBy(sk, parts) {
+  const out = new Set(namesIn(typeof sk?.width === 'string' ? sk.width : ''));
+  for (const st of sk?.strokes ?? []) {
+    if (st && typeof st === 'object' && typeof st.part === 'string') {
+      const { part, ...args } = st;
+      for (const v of Object.values(args)) for (const n of namesIn(v)) out.add(n);
+      const def = parts[part];
+      for (const v of Object.values(def?.params ?? {})) for (const n of namesIn(v)) out.add(n);
+      for (const ps of def?.strokes ?? []) for (const [e] of expressionsOf(ps)) for (const n of namesIn(e)) out.add(n);
+    } else if (st) for (const [e] of expressionsOf(st)) for (const n of namesIn(e)) out.add(n);
+  }
+  return out;
 }

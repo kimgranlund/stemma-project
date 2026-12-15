@@ -102,6 +102,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `surfaceGate.test.js` | The tool surface gate reaches every path (issue #307, docs/design/foundation-gaps.md, "Surface manifest"): each command declares the tools it runs, a pipeline asks about all its … |
 | `surfaces.test.js` | The surface manifests and needs (src/surfaces/, docs/design/foundation-gaps.md, "Surface manifest"). |
 | `system.test.js` | The system command: show, set and redraw the system spec draw builds from (src/agent/systemTools.js). |
+| `systemNames.test.js` | Named values in the system spec (src/core/parts.js namesProblem, src/draw/index.js variables, system name and show): heights and widths letters share by name, so one change moves … |
 | `tickets.test.js` | Tickets the agent drafts (tools.ticket) and the ticket kinds they follow (src/diag/ticketKinds.json): a draft is checked against its kind, kept in the session, offered to the page … |
 | `toolFamilies.test.js` | The session's tools come from one file per family (src/agent/*Tools.js), and every tool has a CLI spelling, so a chat transcript replays as a script. |
 | `treatments.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/core/checks.js`. |
