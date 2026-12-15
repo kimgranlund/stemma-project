@@ -112,7 +112,7 @@ Kim saw the stroke rebuild of "Such a great idea" on 14 December 2026 and said t
   "u": { "like": "n", "turn": true, "extra": "spur", "add": [{ "part": "tail", "x": "s2" }] } }
 ```
 
-A change then moves many letters at once: a counter of 80 in place of 54 widens n, h and u by 26 units and m by 52; a taller arch in n reaches m, h and u. The Create capitals (E F H I L T A D R O) and the Happy lowercase (m n h u o a p) are written as recipes in `test/fixtures/lettering/create-happy.json`, which `test/letterRecipeSet.test.js` draws and changes. Of the seventeen, fourteen are parts only; R's leg and the two rounds, O and o, are bespoke, because no part draws a diagonal leg or a closed round yet. The relations carry most of the set: E is F with a third arm, m is n with a second arch, u is n turned, o is O in the lowercase values, p is D in the lowercase with its stem to the descender and a counter and a half wide, and a is p mirrored with its stem cut at the baseline. The next step is to show the parts sheet and the letter-by-part matrix on the lettering page.
+A change then moves many letters at once: a counter of 80 in place of 54 widens n, h and u by 26 units and m by 52; a taller arch in n reaches m, h and u. The Create capitals (E F H I L T A D R O) and the Happy lowercase (m n h u o a p) are written as recipes in `test/fixtures/lettering/create-happy.json`, which `test/letterRecipeSet.test.js` draws and changes. Of the seventeen, fourteen are parts only; R's leg and the two rounds, O and o, are bespoke, because no part draws a diagonal leg or a closed round yet. The relations carry most of the set: E is F with a third arm, m is n with a second arch, u is n turned, o is O at the x-height with one counter in place of two, p is D in the lowercase with its stem to the descender and a counter and a half wide, and a is p mirrored with its stem cut at the baseline. The next step is to show the parts sheet and the letter-by-part matrix on the lettering page.
 
 ## Open questions
 
@@ -143,9 +143,9 @@ Each has a recommendation, and work goes ahead on it until Kim decides otherwise
 
   | Piece | True | Spec at start | Proposed | Verdict, held-out mean |
   | --- | --- | --- | --- | --- |
-  | 1. Capitals H E F L T N, 14 copies at 10 px, copies a few units apart, one H 60 wide, one E with no middle arm | thin 80, counter 240, diag 90 | 100, 180, 100 | thin 81, counter 237, diag 94 | better, 0.38 → 0.05; diag not judged (only N answers to it) |
+  | 1. Capitals H E F L T N, 14 copies at 10 px, copies a few units apart, one H with a counter 60 wider, one E with no middle arm | thin 80, counter 240, diag 90 | 100, 180, 100 | thin 81, counter 237, diag 94 | better, 0.38 → 0.05; diag not judged (only N answers to it) |
   | 2. The same capitals at the starting spec, exact and with a few units of noise | thin 100, counter 180, diag 100 | the same | no line; every value within 1 unit | no better than the noise, 0.01 → 0.01 and 0.04 → 0.04 |
-  | 3. Lowercase n m h u from recipes over the `arch` part, 8 copies | counter 240 | 180 | counter 237 | better, 0.56 → 0.13 |
+  | 3. Lowercase n m h u from recipes over the `arch` part, 8 copies | counter 240 | 180 | counter 237 | better, 0.53 → 0.10 |
   | 4. A circular O and a D from the `stem` and `bowl` parts, 4 copies | roundStem 120, counter 300 | 100, 300 | roundStem 124, counter left at 300 | better, 0.86 → 0.24; counter not judged (only D) |
   | 5. Capitals H E F L T N at 6.5 px, 12 copies, pen pooled | pen 6.5 px, thin 80, counter 240, diag 90 | 100, 180, 100 | pen 6.5 px, thin 92, counter 236, diag 93 | better, 0.41 → 0.18 |
 

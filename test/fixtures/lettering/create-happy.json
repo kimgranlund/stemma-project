@@ -323,7 +323,9 @@
   },
   "o": {
    "like": "O",
-   "case": "lower"
+   "case": "lower",
+   "counters": 1,
+   "extra": "2*roundStem"
   },
   "p": {
    "like": "D",

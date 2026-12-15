@@ -117,7 +117,7 @@ test('negative control: a piece drawn at the starting spec gets no line, exact o
 // Piece 3. n m h u from letter recipes over the built-in arch part (src/core/parts.js), stem 100,
 // x-height 500, true counter 240 (copies ± 4), spec counter 180. The reader has no arch facet: it
 // reads an arch letter as stems with a counter between them and the crown as a bar one pen thick.
-// That is enough for counter (measured 237, held-out 0.56 → 0.13), and only counter: nothing in
+// That is enough for counter (measured 237, held-out 0.53 → 0.10), and only counter: nothing in
 // these letters answers to thin, so the crown's "bar thickness" seeds nothing, and the fit could
 // not tell an arch whose crown is thinner, higher or squarer from this one. About 2.7 s.
 const arch = (/** @type {number} */ l, /** @type {number} */ r, top = 500) => {

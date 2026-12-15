@@ -61,7 +61,7 @@ test('a wider counter widens each letter by its count of counters, capitals and 
   await run('system set counter=191 --case lower -- wider lowercase');
   await run('system redraw');
   // counters in each recipe, after like: H A F E L 1, T D R O 2, I 0; n h u 1, m 2, p a 1.5, o 2.
-  const counts = { I: 0, H: 1, F: 1, E: 1, L: 1, T: 2, A: 1, D: 2, R: 2, O: 2, n: 1, m: 2, h: 1, u: 1, o: 2, p: 1.5, a: 1.5 };
+  const counts = { I: 0, H: 1, F: 1, E: 1, L: 1, T: 2, A: 1, D: 2, R: 2, O: 2, n: 1, m: 2, h: 1, u: 1, o: 1, p: 1.5, a: 1.5 };
   // R's leg ends on a horizontal cut, which is wider the flatter the leg runs, so a wider R gains a unit more.
   for (const g of LETTERS) {
     const grew = width(session, g) - before[g], want = 30 * counts[/** @type {keyof typeof counts} */ (g)];
@@ -69,14 +69,14 @@ test('a wider counter widens each letter by its count of counters, capitals and 
   }
 });
 
-test('one named bar height moves the bars of H, F and E together, and nothing else', async () => {
+test('one named bar height moves the bars of H, F and E and the foot of R\'s bowl together, and leaves L and A\'s crossbar', async () => {
   const { session, run } = await setup();
   const sb = FIXTURE.values.sbStraight, stem = FIXTURE.values.stem;
   const x = sb + stem + 40; // inside the first counter, clear of the stems
-  const was = { H: column(session, 'H', x), F: column(session, 'F', x), E: column(session, 'E', x), L: column(session, 'L', x) };
+  const was = { H: column(session, 'H', x), F: column(session, 'F', x), E: column(session, 'E', x), L: column(session, 'L', x), R: column(session, 'R', x), A: column(session, 'A', x) };
   await run('system name barHeight="H/2 + 60" --case upper -- a higher bar');
   await run('system redraw');
-  const now = { H: column(session, 'H', x), F: column(session, 'F', x), E: column(session, 'E', x), L: column(session, 'L', x) };
+  const now = { H: column(session, 'H', x), F: column(session, 'F', x), E: column(session, 'E', x), L: column(session, 'L', x), R: column(session, 'R', x), A: column(session, 'A', x) };
   // H's only run, F's lower and E's middle run are the bar at barHeight.
   const moved = (/** @type {number[]} */ [p, q], /** @type {number[]} */ [r, s]) => [r - p, s - q];
   assert.deepEqual(moved(was.H[0], now.H[0]), [60, 60]);
@@ -84,4 +84,28 @@ test('one named bar height moves the bars of H, F and E together, and nothing el
   assert.deepEqual(moved(was.E[1], now.E[1]), [60, 60]);
   assert.deepEqual(now.H[0], now.E[1], 'H\'s bar and E\'s middle arm are one height');
   assert.deepEqual(now.L, was.L, 'L has no bar at barHeight');
+  assert.deepEqual(moved(was.R[0], now.R[0]), [60, 60], 'the foot of R\'s bowl sits at barHeight');
+  assert.deepEqual(now.R.at(-1), was.R.at(-1), 'R\'s bowl keeps its top');
+  assert.deepEqual(now.A, was.A, 'A\'s crossbar has a name of its own');
+});
+
+/** The lowest and highest y of a glyph's Light outline, on- and off-curve points together. */
+const extent = (/** @type {any} */ session, /** @type {string} */ g) => {
+  const ys = layer(session, g).paths.flatMap((/** @type {any} */ p) => p.points.map((/** @type {any} */ q) => q.y));
+  return [Math.min(...ys), Math.max(...ys)];
+};
+/** The width of a glyph's Light outline. */
+const body = (/** @type {any} */ session, /** @type {string} */ g) => {
+  const xs = layer(session, g).paths.flatMap((/** @type {any} */ p) => p.points.map((/** @type {any} */ q) => q.x));
+  return Math.max(...xs) - Math.min(...xs);
+};
+
+test('the relations draw the shapes they name: p descends, a and u stand on the baseline, h reaches the ascender, o is n-sized', async () => {
+  const { session } = await setup();
+  const [nLow, nHigh] = extent(session, 'n');
+  assert.ok(extent(session, 'p')[0] < -100, `p descends: ${extent(session, 'p')}`);
+  assert.ok(Math.abs(extent(session, 'a')[0]) <= 1, `a stands on the baseline: ${extent(session, 'a')}`);
+  assert.ok(extent(session, 'u')[0] >= nLow - 20, `u stays on the baseline: ${extent(session, 'u')}`);
+  assert.ok(extent(session, 'h')[1] > nHigh + 100, `h rises past the x-height: ${extent(session, 'h')} against n ${nHigh}`);
+  assert.ok(Math.abs(body(session, 'o') / body(session, 'n') - 1) <= 0.1, `o ${body(session, 'o')} against n ${body(session, 'n')}`);
 });
