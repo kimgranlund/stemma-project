@@ -3965,6 +3965,68 @@
    ]
   },
   {
+   "id": "draw-bowl-narrow-in-one-master",
+   "category": "draw",
+   "request": "Draw a D whose bowl is narrower than half its height in Light and wider in Bold, then widen Bold's counter further and redraw.",
+   "calls": [
+    "system set stem=100 thin=80 roundStem=100 counter=200 sbStraight=50 sbRound=40 --case upper -- A narrow D",
+    "system set counter=400 --case upper --master Bold -- Wide in Bold only",
+    "draw D --skeleton '{\"case\":\"upper\",\"width\":\"stem + counter\",\"sides\":[\"straight\",\"round\"],\"strokes\":[{\"part\":\"stem\",\"x\":\"stem/2\"},{\"part\":\"bowl\",\"x\":\"stem/2\",\"right\":\"W - roundStem/2\"}]}'",
+    "system set counter=450 --case upper --master Bold -- Wider still",
+    "system redraw"
+   ],
+   "expect": [
+    {
+     "ink": "D/Light",
+     "y": 350,
+     "runs": 2,
+     "widths": [
+      100,
+      100
+     ],
+     "gaps": [
+      100
+     ],
+     "first": [
+      50,
+      150
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "D/Bold",
+     "y": 350,
+     "runs": 2,
+     "widths": [
+      100,
+      100
+     ],
+     "gaps": [
+      350
+     ],
+     "first": [
+      50,
+      150
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "D/Light",
+     "y": 50,
+     "runs": 1,
+     "tolerance": 1
+    },
+    {
+     "handleCount": "D/Light",
+     "equals": 8
+    },
+    {
+     "handleCount": "D/Bold",
+     "equals": 8
+    }
+   ]
+  },
+  {
    "id": "model-draw-letter",
    "category": "model",
    "request": "Create the letter k.",
