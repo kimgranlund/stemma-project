@@ -89,5 +89,6 @@ jobs:
 
       - name: Browser timing smokes (4 ms frame budget, open and export limits)
         # Starts the dev server (replaying, no key), runs scripts/browser-smoke.cjs and
-        # scripts/perf-smoke.cjs, and fails if any frame, open or export is over budget.
+        # scripts/perf-smoke.cjs, and fails if any frame, open or export is over budget; then
+        # scripts/webmcp-smoke.cjs, the WebMCP door on Chromium's own model context.
         run: npm run smoke:timing

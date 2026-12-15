@@ -10,18 +10,24 @@
 // policy (src/core/policy.js) holds a web page's edits as proposals and refuses its exports and the ops in
 // alwaysPropose; this file decides nothing. Calls run one at a time, in arrival order.
 //
-// Source, checked 15 December 2026: WebMCP, Draft Community Group Report, 14 December 2026,
-// https://webmachinelearning.github.io/webmcp/ (Web Machine Learning Community Group; not a W3C
-// Standard): ToolManager.registerTool({ name, naturalLanguageProperties: { title, description,
-// inputSchema, outputSchema, annotations: { readOnlyHint, consequentialHint, … } }, execute }, { signal }),
-// secure contexts only; aborting the signal unregisters the tool. Which browsers ship it is unverified.
-// Source for the flat form, checked 15 December 2026: Chrome for Developers, "WebMCP: Imperative API",
-// https://developer.chrome.com/docs/ai/webmcp/imperative-api (published 18 May 2026, last updated
-// 26 November 2026; origin trial): the document's modelContext: registerTool({ name, description, inputSchema,
-// execute, annotations: { readOnlyHint, consequentialHint, … }, outputSchema (Chrome 159) }, { signal }).
-// The navigator's modelContext, which earlier Chrome builds offered, is no longer looked for: no dated source documents it.
-// Each tool carries both forms: a WebIDL dictionary ignores members it does not define, so one object
-// registers with either manager (inferred from WebIDL; not yet checked in a browser, issue #363).
+// Sources, checked 15 December 2026. The draft: WebMCP, Draft Community Group Report, 14 December 2026,
+// https://webmachinelearning.github.io/webmcp/ (Web Machine Learning Community Group; not a W3C Standard).
+// What Chrome ships: Chromium at Canary 161.0.8218.0, commit 7de1db4c,
+// https://chromium.googlesource.com/chromium/src/+/7de1db4cc0c29329893e79f93f95b509107e0a6d/ :
+// - The document's modelContext (third_party/blink/renderer/core/script_tools/model_context_supplement.idl), behind
+//   the runtime feature WebMCP (chrome://flags/#enable-webmcp-testing, or --enable-blink-features=WebMCP), takes
+//   the fields flat (model_context_tool.idl): name, title, description (required), inputSchema, outputSchema,
+//   annotations { readOnlyHint, consequentialHint, untrustedContentHint, debugging }, execute(input, { signal }).
+// - The window's toolManager, behind WebMCPv2 ("will replace" the document's one; runtime_enabled_features.json5),
+//   takes them under naturalLanguageProperties (tool_manager_tool.idl), where inputSchema needs a root
+//   "type": "object" and outputSchema is required; it registers into the same ModelContext.
+// - registerTool returns a promise; the only way to unregister is the signal option. A name is ASCII letters,
+//   digits, _ - and ., at most 128 characters. execute's result reaches the agent as JSON.stringify of it, and
+//   a throw reaches it only as "Tool execution failed", so a refusal is returned as { isError, content }.
+// Each tool carries both forms, since a WebIDL dictionary ignores members it does not define. Run, not just
+// read: Playwright 1.63's Chromium (Chrome for Testing 158.0.8127.88) with --enable-blink-features=WebMCP registers
+// every tool on the document's modelContext and executeTool runs them (scripts/webmcp-smoke.cjs); that build has no
+// WebMCPv2, so the toolManager path is checked against the IDL only.
 
 /** What execute resolves to, as a JSON Schema: the draft requires one. */
 export const WEBMCP_OUTPUT = Object.freeze({

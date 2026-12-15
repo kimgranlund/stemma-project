@@ -609,6 +609,14 @@ test('WebMCP registers every model tool on the page\'s manager; a web page propo
   const manager = { registerTool: async (/** @type {any} */ tool, /** @type {any} */ opts) => { registered.push({ tool, opts }); } };
   const names = await registerWebMcp({ manager, session, tools, signal: ctl.signal });
   assert.deepEqual(names, tools.names());
+  // What Chromium refuses at registration (model_context.cc and script_tool_utils.cc at Canary 161, checked
+  // 15 December 2026): a name outside ASCII letters, digits, _ - . or over 128 characters, a blank description,
+  // and, through window.toolManager, an input schema whose root is not an object.
+  for (const { tool } of registered) {
+    assert.match(tool.name, /^[A-Za-z0-9_.-]{1,128}$/);
+    assert.ok(tool.description.trim(), `${tool.name} has a description`);
+    assert.equal(tool.naturalLanguageProperties.inputSchema.type, 'object', `${tool.name}'s input schema is an object`);
+  }
   const byName = Object.fromEntries(registered.map((r) => [r.tool.name, r]));
   assert.equal(byName.edit.opts.signal, ctl.signal);
   assert.deepEqual(byName.edit.tool.naturalLanguageProperties.outputSchema, WEBMCP_OUTPUT);
