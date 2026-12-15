@@ -10,7 +10,7 @@ import { evaluate } from './expr.js';
 import { measureFont } from './measure.js';
 import { SKELETONS, SKELETON_FORMAT } from './skeletons.js';
 
-export { SKELETONS, SKELETON_FORMAT, measureFont };
+export { SKELETONS, SKELETON_FORMAT };
 
 const SIDES = ['straight', 'round', 'diagonal'];
 

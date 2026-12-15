@@ -1,7 +1,7 @@
 // One letter of a reference, measured as a type designer reads it (docs/design/reference-images.md,
 // item 10, "Letter"): its height and width, the stems it stands on, the bars that cross it and how
 // far each bar runs past its stems (the spur), and whether it is round. Lengths are in pens (the
-// letter's own stroke, or a pen pooled over the piece), and in font units too when the image is
+// median of the letter's stems, or a pen pooled over the piece), and in font units too when the image is
 // calibrated; positions are shares of the height. Multiply by the spec's stem to get a spec value.
 // Pure functions over the reference's ink mask in a pixel box.
 
@@ -36,7 +36,7 @@ function mode(/** @type {number[]} */ v) {
  * @param {number} width @param {number} height the image's size in pixels
  * @param {PixelBox} box the letter's region; ink outside it is not counted
  * @param {number | null} [scale] font units per pixel, when the image is calibrated
- * @param {number | null} [penPx] the pen in pixels, pooled over the whole piece; by default the letter's own stems and bars,
+ * @param {number | null} [penPx] the pen in pixels, pooled over the whole piece; by default the median of the letter's own stems (its bars when it has none),
  *   which at a 6 px pen can be a pixel off for one letter
  */
 export function measureLetter(mask, width, height, box, scale = null, penPx = null) {
@@ -54,7 +54,10 @@ export function measureLetter(mask, width, height, box, scale = null, penPx = nu
   // quarters of the height, skipping rows a bar fills; the run count seen most often wins.
   const rows = [];
   for (let y = ink.y0 + Math.floor(H * 0.25); y < ink.y0 + Math.ceil(H * 0.75); y++) rows.push({ y, r: runs(mask, width, y, ink.x0, ink.x1, true).filter(([a, b]) => b - a >= 2) });
-  const count = mode(rows.map((x) => x.r.length).filter((n) => n > 0)) ?? 0;
+  // The most runs that a quarter of the rows show: a diagonal touches its stems near the ends (N's
+  // middle rows show three runs, its outer ones two), so the most common count can undercount.
+  const counts = rows.map((x) => x.r.length).filter((n) => n > 0);
+  const count = Math.max(0, ...[...new Set(counts)].filter((n) => counts.filter((c) => c === n).length >= rows.length / 4)) || (mode(counts) ?? 0);
   const stemRows = rows.filter((x) => x.r.length === count);
   const stemPx = Array.from({ length: count }, (_, i) => ({ x0: quantile(stemRows.map((x) => x.r[i][0]), 0.5), x1: quantile(stemRows.map((x) => x.r[i][1]), 0.5) }));
 
@@ -76,11 +79,12 @@ export function measureLetter(mask, width, height, box, scale = null, penPx = nu
     }
   }
   barsPx.sort((p, q) => q.y - p.y);
-  // The pen: the median of the stems' and bars' own widths, counted in whole pixels along a row or
-  // a column. The distance transform's ridge reads an even width a pixel thin, so it is the
-  // fallback only, for a letter with no stem or bar.
+  // The pen: the median of the stems' widths, counted in whole pixels along a row, or of the bars'
+  // when the letter has no stem. Stems first: a diagonal reads as a wide bar down a counter (N, Z)
+  // and one wide run among its stems, so a median over stems alone still lands on a stem. The
+  // distance transform's ridge reads an even width a pixel thin, so it is the last fallback.
   if (pen === null) {
-    const direct = [...stemPx.map((st) => st.x1 - st.x0), ...barsPx.map((b) => b.thickness)];
+    const direct = stemPx.length ? stemPx.map((st) => st.x1 - st.x0) : barsPx.map((b) => b.thickness);
     const sw = direct.length ? direct : strokeWidths(mask, width, height, ink, 1, { floor: 1 });
     pen = sw.length ? quantile(sw, 0.5) : null;
   }

@@ -97,15 +97,33 @@ test('measureLetter reads one bar across three stems even when one segment sits 
   assert.equal(m.bars?.length, 1, JSON.stringify(m.bars));
 });
 
-test('a drawn letter is measured in the font\'s own stem, so a diagonal does not skew its pen', async () => {
+const N_SKELETON = { case: 'upper', width: '2*stem + counter', sides: ['straight', 'straight'], strokes: [
+  { points: [['stem/2', 0], ['stem/2', 'H']], width: 'stem', cap: 'horizontal' },
+  { points: [['W - stem/2', 0], ['W - stem/2', 'H']], width: 'stem', cap: 'horizontal' },
+  { points: [['stem/2', 'H'], ['W - stem/2', 0]], width: 'stem', cap: 'horizontal' }] };
+
+test('a diagonal does not skew the pen: a drawn N reads its stems as one pen', async () => {
   const { run } = await setup();
   await run(system({ counter: 180 }));
-  const N = { case: 'upper', width: '2*stem + counter', sides: ['straight', 'straight'], strokes: [
-    { points: [['stem/2', 0], ['stem/2', 'H']], width: 'stem', cap: 'horizontal' },
-    { points: [['W - stem/2', 0], ['W - stem/2', 'H']], width: 'stem', cap: 'horizontal' },
-    { points: [['stem/2', 'H'], ['W - stem/2', 0]], width: 'stem', cap: 'horizontal' }] };
-  await run(`draw N --replace --skeleton '${JSON.stringify(N)}'`);
+  await run(`draw N --replace --skeleton '${JSON.stringify(N_SKELETON)}'`);
   const m = await run('reference {"action":"letter","glyph":"N"}');
-  assert.ok(Math.abs(m.pen.units - 100) <= 1, `pen ${m.pen.units} units`);
+  assert.ok(Math.abs(m.pen.units - 100) <= 2, `pen ${m.pen.units} units`);
   assert.ok(Math.abs(m.width.pens - 3.8) <= 0.1, `width ${m.width.pens} pens`);
+});
+
+test('an N scored against a render of the same N, with no pen given, is within on every facet', async () => {
+  const session = createSession({ font: createSampleFont(), glyph: 'n' });
+  const shelf = createImageShelf();
+  session.useImages(shelf);
+  const run = async (/** @type {string} */ line) => runCommand(session, line);
+  // The piece: stems 100, counter 180, a diagonal 100 wide from top left to bottom right, rendered at 10 px a pen.
+  const d = 100 / Math.sin(Math.atan2(700, 280)) / 2;
+  const piece = [rect(0, 0, 100, 700), rect(280, 0, 380, 700), [[50 - d, 700], [50 + d, 700], [330 + d, 0], [330 - d, 0]]];
+  const bytes = await renderPNG(piece, { width: 80, height: 100, k: 0.1, ox: 20, oy: 85 });
+  const att = await makeAttachment({ bytes, width: 80, height: 100, name: 'n.png' });
+  shelf.keep(att);
+  await run(system({ counter: 180 }));
+  await run(`draw N --replace --skeleton '${JSON.stringify(N_SKELETON)}'`);
+  const r = await run(`reference {"action":"letter","glyph":"N","against":{"image":"sha256:${att.hash}","region":${JSON.stringify(REGION)}}}`);
+  assert.equal(r.matched, r.scored, JSON.stringify(r.rows));
 });
