@@ -339,6 +339,13 @@ export function referenceTools(shared) {
     return { label, proposal: proposal ?? null, applied: applied ?? true, glyphs: glyphs ?? changed ?? null };
   }
 
+  // For system fit: the ink overlap of an outline that is not in the font (a fit's candidate drawing)
+  // set over a piece's letter, read from the same decoded image as reference letter.
+  shared.overlapOnPiece = async (/** @type {string} */ image, /** @type {number[]} */ region, /** @type {any[]} */ paths, /** @type {boolean | null} */ invert = null) => {
+    const hash = imageHash(image);
+    if (!hash) throw new Error(`reference: image must be sha256: and 64 hex digits, as the chat names an image, not ${image}`);
+    return letterOverlap(await referenceFor(hash, { invert }), region, paths);
+  };
   return { reference };
 }
 

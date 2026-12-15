@@ -24,7 +24,7 @@ import { measureGlyph, outliersOf } from './traits.js';
 import { panelKind } from './kinds.js';
 import { scoreSet, fullHeight, hairlinesOf } from './rubric.js';
 import { traitsOf, checkRecord, RECORD_SCHEMA } from './record.js';
-import { measureLetter, letterFacets, scoreLetter } from './letter.js';
+import { measureLetter, letterFacets, scoreLetter, facetTolerance } from './letter.js';
 import { polygonArea, bboxOf } from '../core/geometry.js';
 /** @import { RGBAImage } from './png.js' */
 /** @import { PixelBox } from './bitmap.js' */
@@ -32,7 +32,7 @@ import { polygonArea, bboxOf } from '../core/geometry.js';
 /** @import { Vec } from '../core/types.js' */
 /** @typedef {{ width: number, height: number, ink: Uint8Array, threshold: number, inverted: boolean, mask: Uint8Array }} Reference */
 
-export { PASS_IOU, DIFF_LEGEND, transformOf, letterFacets, scoreLetter };
+export { PASS_IOU, DIFF_LEGEND, transformOf, letterFacets, scoreLetter, facetTolerance };
 export { MATRIX_FACETS } from './matrix.js';
 export { poolLetter, median } from './pool.js';
 export { encodePalettePNG, encodeRGBPNG } from './png.js';
