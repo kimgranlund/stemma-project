@@ -56,6 +56,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `kerning.test.js` | Kerning groups and pairs in the session model (issue #73) and spacing links (issue #71). |
 | `keyed.test.js` | Tests `src/canvas/keyed.js`. |
 | `keymap.test.js` | The canvas keyboard map (src/canvas/keymap.js) against Glyphs' shortcuts, as compared in the Keyboard shortcuts section of docs/design/bezier-editor-spec.md: no DOM, a key event's … |
+| `letterRecipeSet.test.js` | A lettering system written wholly as recipes (src/core/letterRecipes.js): the Create capitals (E F H I L T A D R O) and the Happy lowercase (m n h u o a p), in the spec the fit … |
 | `letterRecipes.test.js` | Letter recipes (src/core/letterRecipes.js, docs/design/lettering-seeds.md "Letters as a system"): a letter as parts at named positions and as a relation to another letter, so one … |
 | `lint.test.js` | The lint checks' helpers that have logic of their own: proseStrings, the string reader behind the glossary check (N1). |
 | `liveCi.test.js` | The keyed CI job (evals/live-ci.mjs, rule X10): which cases a change's runs claim, and the bar they are run against live. |
