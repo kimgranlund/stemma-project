@@ -16,6 +16,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `canvas.test.js` | Tests `src/canvas/hittest.js`, `src/canvas/view.js`, `src/core/svgpath.js`. |
 | `chat.test.js` | Tests `src/agent/session.js`, `src/agent/chat.js`, `src/agent/stream.js`. |
 | `chatSettings.test.js` | Tests `src/agent/chatSettings.js`, `src/agent/chat.js`. |
+| `ci.test.js` | The ci caller (docs/design/cli-ideas.md, section 5): a font repo's CI run reads, checks and exports into a folder, and is refused whatever would change the font or its folder. |
 | `cmdk.test.js` | ⌘K's choices (src/ui/cmdk.js): no DOM. |
 | `collapse.test.js` | Export guard for contours that collapse between masters (fixture G3, #58): the masters start a contour at different points, so it blends to nothing; static and variable export … |
 | `commandSpecs.test.js` | The command table's declarations (src/agent/commandSpecs.js) and the strict selector errors: every command is declared, an unknown flag is refused before anything runs, and a … |
@@ -38,6 +39,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `export-rules.test.js` | Designspace rules (#189): GSUB feature variations in variable fonts and glyph swaps in static instances, checked against fontmake 3.12.2 (fontTools 4.69.1, ufo2ft 3.11.0) on the … |
 | `export-variable.test.js` | Variable font export. |
 | `export.test.js` | OTF and TTF export. |
+| `expr.test.js` | The skeleton expression language (src/core/expr.js; docs/design/glyph-creation.md, "Fill the skeleton"): numbers, names, + - * /, parentheses, and max and min. |
 | `faces.test.js` | The faces measure: which white space each segment looks onto (counter or outside), and the tools that surface it to the agent (anatomy, inspect, find), metrics for any glyph, … |
 | `features.test.js` | The feature compiler (src/formats/fea.js, src/export/feaBuild.js, src/export/layout.js): features.fea compiled into the fonts Stemma exports, merged with its own kern, mark, mkmk … |
 | `files.test.js` | The files service and its commands: save, projects, open, export, accept. |
@@ -58,6 +60,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `kerning.test.js` | Kerning groups and pairs in the session model (issue #73) and spacing links (issue #71). |
 | `keyed.test.js` | Tests `src/canvas/keyed.js`. |
 | `keymap.test.js` | The canvas keyboard map (src/canvas/keymap.js) against Glyphs' shortcuts, as compared in the Keyboard shortcuts section of docs/design/bezier-editor-spec.md: no DOM, a key event's … |
+| `letterRecipeSet.test.js` | A lettering system written wholly as recipes (src/core/letterRecipes.js): the Create capitals (E F H I L T A D R O) and the Happy lowercase (m n h u o a p), in the spec the fit … |
 | `letterRecipes.test.js` | Letter recipes (src/core/letterRecipes.js, docs/design/lettering-seeds.md "Letters as a system"): a letter as parts at named positions and as a relation to another letter, so one … |
 | `lint.test.js` | The lint checks' helpers that have logic of their own: proseStrings, the string reader behind the glossary check (N1). |
 | `liveCi.test.js` | The keyed CI job (evals/live-ci.mjs, rule X10): which cases a change's runs claim, and the bar they are run against live. |
@@ -108,6 +111,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `surfaces.test.js` | The surface manifests and needs (src/surfaces/, docs/design/foundation-gaps.md, "Surface manifest"). |
 | `system.test.js` | The system command: show, set and redraw the system spec draw builds from (src/agent/systemTools.js). |
 | `systemFit.test.js` | system fit (src/agent/systemFit.js): spec values proposed from a piece, judged on letters held out of the fit, never applied. |
+| `systemFitPieces.test.js` | system fit (src/agent/systemFit.js) on synthetic lettering pieces with known true values (docs/design/lettering-seeds.md, Decisions, "system fit on synthetic pieces"): what the … |
 | `systemNames.test.js` | Named values in the system spec (src/core/parts.js namesProblem, src/draw/index.js variables, system name and show): heights and widths letters share by name, so one change moves … |
 | `systemScore.test.js` | system score (src/agent/systemTools.js, src/reference/pool.js): every copy of each letter in a piece pooled by structure and median, and the drawing scored against the pool facet … |
 | `tickets.test.js` | Tickets the agent drafts (tools.ticket) and the ticket kinds they follow (src/diag/ticketKinds.json): a draft is checked against its kind, kept in the session, offered to the page … |

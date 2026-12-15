@@ -12,6 +12,9 @@ import { variableFontPlan, plannedVariableFiles, wholeFont } from '../export/var
 import { textHash } from '../core/digest.js';
 import { decide } from '../core/policy.js';
 
+/** Files of a project folder that are not the font: a change in one leaves an export as it was reviewed. */
+const NOT_THE_FONT = /^(proposals|history|vocab|proof|references|cache)\//;
+
 /** @param {any} font @param {{ only?: string | null, masters?: boolean }} options */
 function fontNames(font, { only = null, masters = false }) {
   return chosenTargets(font, { only, masters }).map((t) => t.styleName);
@@ -103,17 +106,34 @@ export function exportTools({ store, session, download, now, saved, proof, proje
     return out;
   }
 
-  /** Save if needed, build the file, hand it to the person. */
-  async function writeExport(format, options = {}) {
-    if (!projectId() || dirty()) await save();
+  /**
+   * Save if needed, build the file, hand it to the person. onSave gets each save's result, and whether it
+   * ran before the build: accept follows its proposal through a save that read a changed folder again.
+   * keep: false for a caller that may not write the project (a CI run): nothing is saved before or
+   * after, so no build receipt goes into proof/, and the result carries each font's digest straight
+   * from the build. For that caller an export that built only some of its fonts is a failure, and
+   * nothing is handed over: a CI run has nobody to read "Not built" in a result, and half the fonts in
+   * its artifact would pass for all of them. Any other caller gets the fonts that were built, with the
+   * ones that were not in `failed`, as before.
+   * @param {string} format @param {Record<string, any>} [options]
+   * @param {{ keep?: boolean, onSave?: (r: any, before: boolean) => void }} [opts]
+   */
+  async function writeExport(format, options = {}, { keep = true, onSave = () => {} } = {}) {
+    if (keep && (!projectId() || dirty())) onSave(await save(), true);
+    else if (!keep && (!projectId() || dirty())) throw new Error('export: CI builds from the project as it is saved, and this session has none saved to build from. Run it on a .stemma folder: stemma Font.stemma --ci -e "export otf".');
     const { bytes, fileName, files, notes, fonts, failed, builds } = await store.exportFile({ projectId: projectId(), format, options });
+    if (!keep && failed?.length) {
+      const built = fonts?.length ?? 0;
+      throw new Error(`export ${format}: ${failed.length} of ${built + failed.length} fonts ${failed.length === 1 ? 'was' : 'were'} not built, and CI fails an export that is not whole, so nothing was written. ${failed.map((/** @type {{ font: string, reason: string }} */ f) => `${f.font}: ${f.reason}`).join(' ')} Fix ${failed.length === 1 ? 'it' : 'them'} in Stemma, or with the stemma binary without --ci, and commit the result.`);
+    }
     await download(bytes, fileName);
     session.record({ tool: 'export', format, fileName });
     let receipts = null;
-    if (builds?.length) {
+    if (builds?.length && !keep) receipts = builds;
+    else if (builds?.length) {
       // The digest of each font handed over, and its bytes until the next build replaces them.
       receipts = proof.addBuilds(builds, { rev: session.font.rev, at: new Date(now()).toISOString() });
-      await save();
+      onSave(await save(), false);
     }
     return {
       exported: fileName, format, bytes: bytes.length, ...(files != null ? { files } : {}), ...(fonts ? { fonts } : {}),
@@ -148,14 +168,18 @@ export function exportTools({ store, session, download, now, saved, proof, proje
       const id = session.holdExport({ caller, format, options, summary, basis: exportBasis(), why: `Export ${summary.label}${summary.fonts ? `: ${summary.fonts.join(', ')}` : ''}` });
       return { proposal: id, reason: held ? policy.reason : 'asked to propose', ...summary, accept: `The person accepts it: accept ${id}` };
     }
-    return { ...summary, ...(await writeExport(format, options)) };
+    // A caller refused every edit (a CI run) builds from the folder as it is and leaves no receipt in it.
+    const keep = decide(caller, { glyphs: 0 }, settingsOf(session.font).agent).verdict !== 'refuse';
+    return { ...summary, ...(await writeExport(format, options, { keep })) };
   }
 
   /**
    * The person accepts a skill proposal: the skill file is written to the project's
    * skills/ folder (or removed) in the same journaled save as the font, and the
    * session's skill set is rebuilt. Refused when the file changed since the proposal.
-   * The proposal stays open if the save fails.
+   * The proposal stays open if the save fails. It is marked as being settled while the save runs, so a
+   * save that goes ahead and reads a changed folder again (the Node host) does not report it dropped; the
+   * folder's skills, this one among them, are then the session's.
    */
   async function acceptSkill(p) {
     const files = session.state.projectSkills;
@@ -164,15 +188,24 @@ export function exportTools({ store, session, download, now, saved, proof, proje
       throw new Error(`${p.id} is stale: the skill ${p.name} ${current ? 'changed' : 'was removed'} since it was proposed. Reject it and ask for it again.`);
     }
     if (session.font.project?.readOnly) throw new Error('This project is open read-only, so its skills cannot be saved.');
-    const r = await save(p.text == null ? { removeFiles: [p.path] } : { extraFiles: { [p.path]: p.text } });
-    const next = files.filter((f) => f !== current);
-    if (p.text != null) next.push({ path: current?.path ?? p.path, text: p.text });
-    session.setProjectSkills(next.sort((a, b) => a.path.localeCompare(b.path)));
+    let r;
+    p.settling = true;
+    try {
+      r = await save(p.text == null ? { removeFiles: [p.path] } : { extraFiles: { [p.path]: p.text } });
+    } finally {
+      delete p.settling;
+    }
+    if (!r.reloaded) {
+      const next = files.filter((f) => f !== current);
+      if (p.text != null) next.push({ path: current?.path ?? p.path, text: p.text });
+      session.setProjectSkills(next.sort((a, b) => a.path.localeCompare(b.path)));
+    }
     session.settleExport(p.id, { tool: 'commit', proposal: p.id, accepted: [p.path] });
     const conflicts = (r.conflicts ?? []).filter((c) => c === p.path || c.endsWith(`/${p.path}`));
     return {
       accepted: p.id, skill: p.name, action: p.action, file: p.path, saved: r.saved,
       ...(r.linked ? { linked: r.linked } : {}),
+      ...(r.reloaded ? { reloaded: r.reloaded } : {}),
       ...(conflicts.length ? { conflicts, note: `${p.path} changed in the linked folder since the last sync, so it was not written there. The browser copy has the new text.` } : {}),
       ...(p.action === 'delete' && session.skills.get(p.name)?.source === 'built-in' ? { note: `The built-in ${p.name} is back.` } : {}),
     };
@@ -190,6 +223,9 @@ export function exportTools({ store, session, download, now, saved, proof, proje
   /**
    * The person accepts an export proposal (the file is written) or a skill proposal (the skill is saved).
    * An export is refused when the font changed since it was proposed, and stays open when writing fails.
+   * A save on the way may read a changed folder again (the Node host), which rebuilds the proposal under a
+   * new handle: the accept follows it there. It is refused when the proposal was closed in the folder, or
+   * when font files changed on disk, since the build would not be of the font that was reviewed.
    */
   async function accept(id) {
     const p = session.state.exports.get(id);
@@ -200,9 +236,24 @@ export function exportTools({ store, session, download, now, saved, proof, proje
       const what = [now.rev !== p.basis.rev ? 'the outlines' : null, now.hash !== p.basis.hash ? 'the masters, instances or font info' : null].filter(Boolean);
       if (what.length) throw new Error(`${id} is stale: ${what.join(' and ')} changed since it was proposed, so it would not build what was reviewed. Reject it and export again to review the new fonts.`);
     }
-    const r = await writeExport(p.format, p.options ?? {});
-    session.settleExport(id, { tool: 'commit', proposal: id, accepted: [r.exported] });
-    return { accepted: id, ...r };
+    /** @type {string | null} */
+    let handle = id;
+    let reloaded = null;
+    const r = await writeExport(p.format, p.options ?? {}, { onSave: (saved, before) => {
+      if (!saved?.reloaded) return;
+      reloaded = saved.reloaded;
+      const was = handle;
+      handle = was && (reloaded.proposals.find((/** @type {any} */ x) => x.was === was)?.proposal ?? null);
+      if (!before) return; // the files are written; there is only the proposal to close, if it is still open
+      if (!handle) {
+        const dropped = reloaded.dropped.find((/** @type {any} */ x) => x.was === was);
+        throw new Error(`${id} is no longer open: the folder changed on disk and was read again, and ${dropped ? dropped.problem : 'it was accepted or rejected there'}. Nothing was exported.`);
+      }
+      const fontFiles = reloaded.changed.filter((/** @type {string} */ f) => !NOT_THE_FONT.test(f));
+      if (fontFiles.length) throw new Error(`${id} is stale: ${fontFiles.slice(0, 4).join(', ')}${fontFiles.length > 4 ? ` and ${fontFiles.length - 4} more` : ''} changed on disk since it was proposed, so it would not build what was reviewed. The session now holds the font as it is on disk, and the proposal is ${handle} there: review it and accept ${handle}. Nothing was exported.`);
+    } });
+    if (handle) session.settleExport(handle, { tool: 'commit', proposal: handle, accepted: [r.exported] });
+    return { accepted: id, ...r, ...(reloaded ? { reloaded } : {}) };
   }
 
   return { formats, exportFont, accept };

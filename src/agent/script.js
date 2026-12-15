@@ -13,7 +13,8 @@
 //   rec.text()                             // the script, one line each, view lines included
 //   rec.mint(name, taken)                  // a created glyph's id: a queued one, else a new ULID
 //   rec.queueIds('K=01JF…, L=01JF…')       // replay: the ids the next act reuses
-//   rec.record(line, { by: 'agent', held: true })  // an act the caller policy held: "# by agent" (or mcp, web) goes before it
+//   rec.record(line, { by: 'agent', held: true })  // an act the caller policy held: "# by agent" (or mcp, web) goes before it;
+//                                          // every act of a CI run is marked so too ("# by ci"), failed ones included
 //   rec.queueHeld(); rec.takeHeld()        // replay: the next act runs under the agent's row
 //   rec.useOps(['moveNodes'])              // ops an act ran, for the saved file's "# ops" line
 //   rec.restart()                          // another font opened: the saved file starts here
@@ -122,7 +123,8 @@ export function scriptRecorder(s, { masterName }) {
      * writes as a comment, since a replay has no store to act on.
      * held: an agent act the caller policy held without being asked to propose. A "# by agent" line goes
      * right before it, so a replay, which runs as the person, runs it under the agent's row and holds it
-     * again for the accept the script goes on to (src/core/policy.js).
+     * again for the accept the script goes on to (src/core/policy.js). Every act of a caller that changes
+     * nothing (ci) is marked the same way, so the script says who ran it and a replay refuses what was refused.
      * @param {{ by?: import('../core/policy.js').CallerKind, before?: ReturnType<typeof viewNow>, error?: string, step?: 'file', held?: boolean }} [opts]
      */
     record(line, { by = 'person', before = viewNow(), error, step, held = false } = {}) {
@@ -135,7 +137,8 @@ export function scriptRecorder(s, { masterName }) {
       line = oneLine(line);
       const idsLine = ids.length ? { line: `# ids ${ids.map(([name, id]) => `${name}=${id}`).join(', ')}`, by } : null;
       // A failed act that still created a glyph keeps its ids, so the replayed failure mints the same.
-      if (error) { if (idsLine) s.script.push(idsLine); s.script.push({ line, by, error }); return; }
+      // A marked act that failed (a CI run's refused edit) keeps its mark, so a replay refuses it again.
+      if (error) { if (idsLine) s.script.push(idsLine); if (held) s.script.push({ line: `# by ${by}`, by }); s.script.push({ line, by, error }); return; }
       for (const v of viewLines(seen, before)) s.script.push({ line: v, by: 'view' });
       if (idsLine) s.script.push(idsLine);
       if (held) s.script.push({ line: `# by ${by}`, by });

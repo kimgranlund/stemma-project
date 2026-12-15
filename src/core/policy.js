@@ -1,18 +1,22 @@
 // Who may change the font directly: one table, keyed by the kind of caller and by what an act does,
-// so every surface (the canvas, the chat, the shell, an MCP client, a web page) is governed the same
+// so every surface (the canvas, the chat, the shell, an MCP client, a web page, a CI run) is governed the same
 // way (docs/design/foundation-gaps.md, "Caller policy table"). The surface sets the caller kind; a
 // caller never names its own.
 //
 //   decide('agent', { glyphs: 42, ops: ['moveNodes'] }, settingsOf(font).agent)
 //     -> { verdict: 'propose', column: 'large', reason: 'touches 42 glyphs, more than 20' }
+//   decide('ci', { glyphs: 1, ops: ['setWidth'] }, settingsOf(font).agent)
+//     -> { verdict: 'refuse', column: 'edit', reason: 'CI may not edit the font; ...' }
+//   callerLabel('mcp') -> 'an MCP client'
 //   stricter('direct', 'propose') -> 'propose'
+//   noLooser('agent', 'person') -> true; noLooser('shell', 'ci') -> false
 //
 // The font's settings.agent (reviewThreshold.glyphs, alwaysPropose) sets where the columns split;
 // the table says what each caller gets in each column. The verdict is the strictest of the columns an
 // act falls in: refuse over propose over direct. Every check fails closed: an act it cannot read is
 // refused with an error, never let through.
 
-/** The kinds of caller, as the surface names them. @typedef {'person' | 'agent' | 'shell' | 'mcp' | 'web'} CallerKind */
+/** The kinds of caller, as the surface names them. @typedef {'person' | 'agent' | 'shell' | 'mcp' | 'web' | 'ci'} CallerKind */
 /** What a caller gets: run it, make it a proposal the person accepts, or refuse it. @typedef {'direct' | 'propose' | 'refuse'} Verdict */
 /** The columns of the table. @typedef {'read' | 'edit' | 'large' | 'listed' | 'export'} PolicyColumn */
 /**
@@ -26,11 +30,14 @@
 /** What decide returns: the verdict, the column that set it, and why when it is not direct. @typedef {{ verdict: Verdict, column: PolicyColumn, reason: string | null }} PolicyDecision */
 
 /** Every caller kind, in the table's order. @type {readonly CallerKind[]} */
-export const CALLER_KINDS = Object.freeze(['person', 'agent', 'shell', 'mcp', 'web']);
+export const CALLER_KINDS = Object.freeze(['person', 'agent', 'shell', 'mcp', 'web', 'ci']);
 
 /**
  * The table, approved by Kim on 14 December 2026. Columns: read; an edit of up to reviewThreshold
  * glyphs (edit); an edit of more (large); an edit that runs an op in alwaysPropose (listed); an export.
+ * The ci row (a font repo's CI run, stemma FOLDER --ci) is Kim's decision of the same day
+ * (docs/design/cli-ideas.md, section 5): it reads, and it exports into a folder as a build artifact,
+ * without a proposal; whatever would write the font is refused, never held, since nobody is there to accept.
  * @type {Readonly<Record<CallerKind, Readonly<Record<PolicyColumn, Verdict>>>>}
  */
 export const POLICY = Object.freeze({
@@ -39,10 +46,23 @@ export const POLICY = Object.freeze({
   shell: Object.freeze({ read: 'direct', edit: 'direct', large: 'direct', listed: 'direct', export: 'direct' }),
   mcp: Object.freeze({ read: 'direct', edit: 'propose', large: 'propose', listed: 'propose', export: 'propose' }),
   web: Object.freeze({ read: 'direct', edit: 'propose', large: 'propose', listed: 'refuse', export: 'refuse' }),
+  ci: Object.freeze({ read: 'direct', edit: 'refuse', large: 'refuse', listed: 'refuse', export: 'direct' }),
 });
 
 /** Each caller kind as a person reads it in a reason. */
-const WHO = Object.freeze({ person: 'the designer', agent: 'the agent', shell: 'the shell', mcp: 'an MCP client', web: 'a web page' });
+const WHO = Object.freeze({ person: 'the designer', agent: 'the agent', shell: 'the shell', mcp: 'an MCP client', web: 'a web page', ci: 'CI' });
+
+/** Where a refused caller is sent to make the change instead: the app, unless its row names another place. */
+const ELSEWHERE = Object.freeze({ ci: 'in Stemma, or with the stemma binary without --ci, and commit the result' });
+
+/**
+ * A caller kind as a person reads it in a reason ("an MCP client", "CI"), so a refusal written outside
+ * this table names the caller the same way.
+ * @param {CallerKind} caller @returns {string}
+ */
+export function callerLabel(caller) {
+  return Object.hasOwn(WHO, caller) ? WHO[caller] : String(caller);
+}
 
 const RANK = Object.freeze({ direct: 0, propose: 1, refuse: 2 });
 
@@ -53,6 +73,19 @@ const RANK = Object.freeze({ direct: 0, propose: 1, refuse: 2 });
  */
 export function stricter(a, b) {
   return RANK[b] > RANK[a] ? b : a;
+}
+
+/**
+ * Whether one caller's row is at least as strict as another's in every column. A "# by <caller>" line in
+ * a script may put the next act under the marked caller's row only when this holds for the marked caller
+ * against the one running (runCommand in src/agent/cli.js), so a mark can tighten and never loosen: a CI
+ * run that reads "# by shell" stays CI. A kind the table does not have is never at least as strict.
+ * @param {CallerKind} caller the row asked about @param {CallerKind} than the row it is held against
+ * @returns {boolean}
+ */
+export function noLooser(caller, than) {
+  if (!Object.hasOwn(POLICY, caller) || !Object.hasOwn(POLICY, than)) return false;
+  return Object.keys(POLICY[than]).every((column) => RANK[POLICY[caller][/** @type {PolicyColumn} */ (column)]] >= RANK[POLICY[than][/** @type {PolicyColumn} */ (column)]]);
 }
 
 /** A count decide was given, or an error that names it. @param {string} what @param {unknown} n @param {string} example @returns {number} */
@@ -84,25 +117,32 @@ export function decide(caller, act, settings) {
   const glyphs = act.glyphs === undefined && exporting ? 0 : count('glyphs', act.glyphs, '3');
   const pairs = act.pairs === undefined ? 0 : count('pairs', act.pairs, '12');
   const who = WHO[caller];
+  const there = /** @type {Record<string, string>} */ (ELSEWHERE)[caller] ?? 'in the app';
 
   /** @type {{ column: PolicyColumn, held: string, refused: string }[]} */
   const falls = [];
   // An export is a column of its own while alwaysPropose lists it; without it, an export is judged as
   // an ordinary edit, as the setting worked before the table. A refusal stands either way.
-  if (exporting && (settings.alwaysPropose.includes('export') || row.export === 'refuse')) {
-    falls.push({ column: 'export', held: 'export always asks for review', refused: `${who} may not write a font file; export it in the app` });
+  // A row that refuses edits but not exports (ci) is judged on the export column too: its export builds
+  // files beside the font and changes nothing in it.
+  if (exporting && (settings.alwaysPropose.includes('export') || row.export === 'refuse' || row.edit === 'refuse')) {
+    falls.push({ column: 'export', held: 'export always asks for review', refused: `${who} may not write a font file; export it ${there}` });
   }
   const listed = ops.filter((op) => op !== 'export' && settings.alwaysPropose.includes(op));
   if (listed.length) {
     const names = listed.join(', ');
-    falls.push({ column: 'listed', held: `${names} always ${listed.length === 1 ? 'asks' : 'ask'} for review`, refused: `${who} may not run ${names}; run ${listed.length === 1 ? 'it' : 'them'} in the app` });
+    falls.push({ column: 'listed', held: `${names} always ${listed.length === 1 ? 'asks' : 'ask'} for review`, refused: `${who} may not run ${names}; run ${listed.length === 1 ? 'it' : 'them'} ${there}` });
   }
   if (glyphs > limit || pairs > limit) {
     // The held wording is the one the edit tool gave before the table, which the agent and the evals read.
     const what = glyphs > limit ? `${glyphs} ${glyphs === 1 ? 'glyph' : 'glyphs'}` : `${pairs} kerning ${pairs === 1 ? 'pair' : 'pairs'}`;
-    falls.push({ column: 'large', held: `${glyphs > limit ? 'touches' : 'changes'} ${what}, more than ${limit}`, refused: `${who} may not change ${what} at once; make the change in the app` });
+    falls.push({ column: 'large', held: `${glyphs > limit ? 'touches' : 'changes'} ${what}, more than ${limit}`, refused: `${who} may not change ${what} at once; make the change ${there}` });
   }
-  falls.push({ column: 'edit', held: `edits by ${who} are reviewed first`, refused: `${who} may not edit the font` });
+  // An export that changes no glyph, pair or op of its own is not an edit: the export column alone judges
+  // it. In every row but ci's the export column is at least as strict as the edit column, so this changes
+  // no other verdict.
+  const exportOnly = falls.length === 1 && falls[0].column === 'export' && !glyphs && !pairs && ops.every((op) => op === 'export');
+  if (!exportOnly) falls.push({ column: 'edit', held: `edits by ${who} are reviewed first`, refused: `${who} may not edit the font${Object.hasOwn(ELSEWHERE, caller) ? `; make the change ${there}` : ''}` });
   // The column with the strictest verdict; on a tie, the first (export, then listed, then large, then edit) names it.
   let worst = falls[0];
   for (const f of falls) if (RANK[row[f.column]] > RANK[row[worst.column]]) worst = f;
