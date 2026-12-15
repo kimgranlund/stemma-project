@@ -73,6 +73,12 @@ async function keyboard(page) {
   const beforeKeys = await undoDepth();
   for (const key of ['Enter', 'Backspace', 'ArrowUp']) await page.keyboard.press(key);
   check(await undoDepth() === beforeKeys, `on a tool reached by the keyboard, Enter, Backspace and Up do not edit the selection (${(await undoDepth()) - beforeKeys} edits)`);
+  // And Enter presses it: Right to the Lasso, Enter, then back to Select.
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  check(await page.evaluate(() => document.querySelector('#tool-palette [data-tool="lasso"]').getAttribute('aria-pressed')) === 'true' && await undoDepth() === beforeKeys, 'Enter on a tool reached by the keyboard presses it');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('Enter');
   // A modified arrow is no move in the group: Ctrl-Right (Cmd-Right on a Mac) nudges by 100 and focus stays.
   await page.focus('#tool-palette [data-tool="select"]');
   await page.keyboard.press('ControlOrMeta+ArrowRight');
@@ -160,6 +166,19 @@ async function keyboard(page) {
   check(await page.evaluate(() => document.activeElement?.matches('[data-menu="app"] > summary')), 'and returns focus to its trigger');
   await page.keyboard.press('ArrowUp');
   check(await page.evaluate(() => document.activeElement?.matches('[data-menu="app"] [role="menuitem"]:last-of-type, [data-menu="app"] [role="menuitem"]') && document.querySelector('[data-menu="app"]').open), 'Up opens the menu on an item');
+  await page.keyboard.press('Escape');
+
+  // A menu opened by a click and used by arrows comes back marked keyboard, so Enter opens it again (with every node
+  // selected, Enter must not toggle smooth instead).
+  await page.mouse.click(st.x + 20, st.y + st.height - 20);
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.click('[data-menu="app"] > summary');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Escape');
+  const beforeMenu = await undoDepth();
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(100);
+  check(await page.evaluate(() => document.querySelector('[data-menu="app"]').open) && await undoDepth() === beforeMenu, 'a clicked menu used by arrows reopens with Enter after Escape');
   await page.keyboard.press('Escape');
 
   // A tab chosen by a click leaves the arrows to the canvas, as a clicked tool does.

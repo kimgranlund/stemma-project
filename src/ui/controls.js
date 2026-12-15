@@ -1,8 +1,9 @@
 // The behaviour of the chrome's controls (docs/design/ui-components.md), as light-DOM custom elements: their children
 // stay the app's own native buttons and details, styled by the recipes in src/app.css, and the element adds only the
 // keyboard the WAI-ARIA Authoring Practices give the pattern (APG, https://www.w3.org/WAI/ARIA/apg/patterns/, checked
-// 2026-12-15). Exports `nextIndex` (where an arrow key, Home or End moves focus), `modified` (a key with Alt, Ctrl or
-// Meta, which no pattern here moves focus on) and `restoresMark` (whether a focus keeps the mark it left with), and defines `<ui-segmented>` (a group
+// 2026-12-15). Exports `nextIndex` (where an arrow key, Home or End moves focus), `modified` (a key with Alt, Ctrl
+// or Meta, which no pattern here moves focus on) and `restoresMark` (whether a focus keeps the mark it left with),
+// and defines `<ui-segmented>` (a group
 // of toggle buttons, the APG toolbar's keyboard, one tab stop) and `<ui-menu-button>` (a details menu with the APG menu
 // button's keyboard).
 // Tabs keep their own APG keyboard in src/ui/layout.js, which uses `nextIndex` too. A group's arrows apply only when it
@@ -210,10 +211,15 @@ class UIMenuButton extends Base {
 // tell a clicked tool from a tabbed-to one once a key is down. Focus coming back with the window keeps its mark. The
 // canvas reads both to keep the arrows, Space and Tab after a click (src/canvas/selectTool.js). Focus handed back by
 // code after a key that moves no focus (Escape closing ⌘K or a menu) keeps the pointer mark its control left with
-// (`restoresMark`, issue #396), so a clicked tool still nudges after ⌘K and Escape.
+// (`restoresMark`, issue #396), so a clicked tool still nudges after ⌘K and Escape; ⌘K's field is no control, so
+// typing in it forgets nothing.
 let lastInput = /** @type {'pointer' | 'keyboard'} */ ('keyboard');
 let lastKey = '';
-/** The control that last lost focus with a pointer mark; cleared by a press of the pointer or a Tab. */
+/**
+ * The control that last lost focus with a pointer mark, the one a dialog or menu may hand focus back to. Forgotten once
+ * another control takes focus by the keyboard: whoever moved on by keys inside the menu or dialog keeps working by
+ * keys, so the opener comes back marked keyboard. A pointer press or a Tab never restores a mark (`restoresMark`).
+ */
 /** @type {HTMLElement | null} */
 let returnTo = null;
 let away = false;
@@ -226,11 +232,9 @@ if (globalThis.customElements && !customElements.get('ui-segmented')) {
   document.addEventListener('keydown', (e) => {
     lastInput = 'keyboard';
     lastKey = e.key;
-    if (e.key === 'Tab') returnTo = null;
   }, { capture: true, signal });
   document.addEventListener('pointerdown', (e) => {
     lastInput = 'pointer';
-    returnTo = null;
     const target = /** @type {Element} */ (e.target);
     document.documentElement.dataset.pointerIn = target.closest?.('.stage') ? 'canvas' : 'chrome';
     // A click on the control that already has focus moves no focus, so mark it here too.
@@ -248,6 +252,7 @@ if (globalThis.customElements && !customElements.get('ui-segmented')) {
     if (!el?.matches?.(CONTROLS)) return;
     if (restoresMark({ returning: el === returnTo, lastInput, lastKey })) return;
     el.dataset.focusBy = lastInput;
+    if (lastInput === 'keyboard' && el !== returnTo) returnTo = null;
   }, { capture: true, signal });
   customElements.define('ui-segmented', UISegmented);
   customElements.define('ui-menu-button', UIMenuButton);
