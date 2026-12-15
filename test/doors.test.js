@@ -508,6 +508,27 @@ test('the MCP handler serves both eras: discover and per-request versions, or in
   assert.equal(bad.error.code, -32022);
   assert.deepEqual(bad.error.data.supported, [...MODERN_VERSIONS], 'a request names a modern version; the legacy ones come through initialize');
   assert.ok(LEGACY_VERSIONS.includes('2025-11-25'));
+  // A request that carries any per-request field of 2026-07-28 is modern, so a missing or non-string version is
+  // malformed (-32602 naming the field, 2026-07-28 basic), before initialize and after it, not "send initialize"
+  // and not legacy (#387). An unserved string still gets -32022 above.
+  const VK = 'io.modelcontextprotocol/protocolVersion';
+  const noVersion = [{ [CC]: {} }, { 'io.modelcontextprotocol/clientInfo': { name: 't', version: '1' } }, { 'io.modelcontextprotocol/logLevel': 'info' }, { [VK]: 20260728, [CC]: {} }, { [VK]: null, [CC]: {} }, { [VK]: ['2026-07-28'], [CC]: {} }];
+  const got = ['missing', 'missing', 'missing', 'got a number', 'got null', 'got an array'];
+  const initialized = createMcpServer({ session: fresh(), tools });
+  await initialized.handle({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 't', version: '1' } } });
+  for (const [who, srv] of /** @type {[string, any][]} */ ([['before initialize', createMcpServer({ session: fresh(), tools })], ['after initialize', initialized]])) {
+    for (const [i, _meta] of noVersion.entries()) {
+      const r = /** @type {any} */ (await srv.handle({ jsonrpc: '2.0', id: 40 + i, method: 'tools/list', params: { _meta } }));
+      assert.equal(r.error?.code, -32602, `${who}: ${JSON.stringify(_meta)}`);
+      assert.equal(r.error.data.field, VK);
+      assert.match(r.error.message, new RegExp(`protocolVersion.*a string.*\\(${got[i]}\\)`));
+    }
+  }
+  // A legacy request may carry other _meta keys (progressToken, or an extension's io.modelcontextprotocol/* key):
+  // after initialize it is still served as legacy.
+  const other = /** @type {any} */ (await initialized.handle({ jsonrpc: '2.0', id: 50, method: 'tools/list', params: { _meta: { progressToken: 'p1', 'io.modelcontextprotocol/related-task': { taskId: 't1' } } } }));
+  assert.ok(other.result.tools.length, 'served as legacy');
+  assert.equal(other.result.resultType, undefined);
   assert.equal(await server.handle({ jsonrpc: '2.0', id: 9, result: {} }), null, 'a client response is not answered');
   const legacy = createMcpServer({ session: fresh(), tools });
   const early = /** @type {any} */ (await legacy.handle({ jsonrpc: '2.0', id: 1, method: 'tools/list' }));
