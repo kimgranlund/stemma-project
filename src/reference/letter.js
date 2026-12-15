@@ -30,7 +30,7 @@ function mode(/** @type {number[]} */ v) {
 }
 
 /**
- * Measure one letter in a pixel box. Lengths come back in the pen (the median width of its stems and bars), the
+ * Measure one letter in a pixel box. Lengths come back in the pen (the median width of its stems, or of stems and bars; see below), the
  * unit a lettering system is built in, and in font units when scale is given.
  * @param {Uint8Array} mask the ink, whole image
  * @param {number} width @param {number} height the image's size in pixels
@@ -51,7 +51,7 @@ export function measureLetter(mask, width, height, box, scale = null, penPx = nu
   const share = (/** @type {number} */ px) => Math.round((px / H) * 1000) / 1000;
 
   // Stems: the vertical strokes a row through the letter crosses. Rows from a quarter to three
-  // quarters of the height, skipping rows a bar fills; the run count seen most often wins.
+  // quarters of the height, skipping rows a bar fills.
   const rows = [];
   for (let y = ink.y0 + Math.floor(H * 0.25); y < ink.y0 + Math.ceil(H * 0.75); y++) rows.push({ y, r: runs(mask, width, y, ink.x0, ink.x1, true).filter(([a, b]) => b - a >= 2) });
   // The most runs that a quarter of the rows show: a diagonal touches its stems near the ends (N's
@@ -79,12 +79,15 @@ export function measureLetter(mask, width, height, box, scale = null, penPx = nu
     }
   }
   barsPx.sort((p, q) => q.y - p.y);
-  // The pen: the median of the stems' widths, counted in whole pixels along a row, or of the bars'
-  // when the letter has no stem. Stems first: a diagonal reads as a wide bar down a counter (N, Z)
-  // and one wide run among its stems, so a median over stems alone still lands on a stem. The
-  // distance transform's ridge reads an even width a pixel thin, so it is the last fallback.
+  // The pen, counted in whole pixels along a row or a column. With two or more stems, the median of
+  // the stems alone: an N's diagonal reads as a wide bar down its counter and as one wide run among
+  // its stems, so a median over stems still lands on a stem. With one stem or none, the median of
+  // stems and bars together: a Z's only "stem" is its diagonal's run, and its bars are the pen; an
+  // E's stem and arms agree either way. The distance transform's ridge reads an even width a pixel
+  // thin, so it is the last fallback.
   if (pen === null) {
-    const direct = stemPx.length ? stemPx.map((st) => st.x1 - st.x0) : barsPx.map((b) => b.thickness);
+    const stemW = stemPx.map((st) => st.x1 - st.x0), barW = barsPx.map((b) => b.thickness);
+    const direct = stemW.length >= 2 ? stemW : [...stemW, ...barW];
     const sw = direct.length ? direct : strokeWidths(mask, width, height, ink, 1, { floor: 1 });
     pen = sw.length ? quantile(sw, 0.5) : null;
   }
