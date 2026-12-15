@@ -2,7 +2,7 @@
 // It holds the font, the current glyph, master and selection, named result
 // sets ($c1), open proposals ($p1), the undo history and a log of every step.
 //
-// Tools (the agent's surface; each has a CLI spelling in cli.js) live in one
+// Tools (the agent's tool table; each has a CLI spelling in cli.js) live in one
 // file per family, and this file composes them over the shared state:
 //   readTools.js      read-only and view tools (context, find, inspect, measure, uses, metrics, render, check, describe)
 //   outlineTools.js   read-only tools about one glyph's outline: anatomy, cuts, interpolate, landmarks

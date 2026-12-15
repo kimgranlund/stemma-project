@@ -1,4 +1,4 @@
-// The material of Stemma's chrome (docs/design/ui-materials.md): how each surface is painted, never how big it is.
+// The material of Stemma's chrome (docs/design/ui-materials.md): how each chrome part is painted, never how big it is.
 // The ui-materials skill (Claude design plugin, read 15 December 2026) describes a part by three attributes, what it
 // is: its layer (base or overlay), its relief (ground, raised, etched, recessed) and its face (neutral, solid,
 // emissive, display); and a material by four settings, how it paints: lighting, transmission, delineation, chroma.
@@ -9,7 +9,7 @@
 // of tints. A material never changes a length: every edge here is the 1 px border the part already has, and only its
 // colour changes, so no box moves between the two tables.
 //
-// PARTS names every surface of the chrome with its attributes and the rule in src/app.css that paints it;
+// PARTS names every chrome part with its attributes and the rule in src/app.css that paints it;
 // test/uiMaterial.test.js holds the attributes to the skill's rules and each rule to the tokens its attributes name.
 // scripts/build-tokens.mjs writes TOKENS into src/tokens.css.
 //
@@ -79,7 +79,7 @@ export const TOKENS = [
 ];
 
 /**
- * Every surface of the chrome. The selector is the rule that paints it, as written in src/app.css.
+ * Every chrome part. The selector is the rule that paints it, as written in src/app.css.
  * @type {readonly Part[]}
  */
 export const PARTS = [

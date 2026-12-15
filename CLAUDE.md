@@ -1,6 +1,6 @@
 # Stemma
 
-An agentic type design editor, modelled on Glyphs, that runs in the browser. Every edit is `{ op, args }` data applied through one operation registry, whether it comes from the canvas, the agent, the CLI or a worker. Things are addressed by stable id (`n/Bold/p2/n14`), never by point index. No build step and no runtime dependencies beyond those Kim approved; Node 22 or later.
+An agentic type design editor, modelled on Glyphs, that runs in the browser. Every edit is `{ op, args }` data applied through one operation registry, whether it comes from the canvas, the agent, the CLI or a worker. Things are addressed by stable id (`n/Bold/p2/n14`), never by point index. Designer words are in `src/vocab/schemes/`; the code's own words (surface, tier, door, caller, tool table) are in [docs/glossary.md](docs/glossary.md), one meaning each. No build step and no runtime dependencies beyond those Kim approved; Node 22 or later.
 
 ## Before you change anything
 

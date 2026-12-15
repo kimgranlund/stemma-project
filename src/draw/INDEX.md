@@ -8,7 +8,7 @@
 |---|---|
 | `index.js` | draw: build a letter from a skeleton and the font's own measurements (L3 and L4). |
 | `measure.js` | L1: the font's own measurements, per master, for drawing new letters. |
-| `module.json` | The folder's manifest: layer L3, may import core, measure, vocab; runs in page, node. |
+| `module.json` | The folder's manifest: tier L3, may import core, measure, vocab; runs in page, node. |
 | `skeletons.js` | Letter skeletons for `draw`: the centre lines of a letter's strokes, as data. |
 
 <!-- end of generated part -->

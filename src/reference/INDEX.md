@@ -18,7 +18,7 @@ Reference images: read a picture, calibrate it to font units, trace it to polygo
 | `letter.js` | One letter of a reference, measured as a type designer reads it (docs/design/reference-images.md, item 10, "Letter"): its height and width, the stems it stands on, the bars that … |
 | `linefill.js` | Line-fill: a letterform drawn as lines that fill its shape (hatching, engraved display type), measured as an envelope plus a fill (docs/design/specimen-ingestion.md, issue #299). |
 | `matrix.js` | The scoring matrix (docs/design/reference-images.md): the reference's style brief beside the drawing's, one row per measurable facet, each named by its concept in the … |
-| `module.json` | The folder's manifest: layer L1, may import core, pathops; runs in page, worker, node. |
+| `module.json` | The folder's manifest: tier L1, may import core, pathops; runs in page, worker, node. |
 | `picture.js` | A picture of an outline: closed paths filled by the nonzero rule, anti-aliased, as PNG bytes, for a reader with no screen (an MCP host; docs/design/agent-tool-api.md, "Doors"). |
 | `png.js` | PNG read and write in plain JS, for reference images (docs/design/reference-images.md). |
 | `pool.js` | Several copies of each letter in a lettering piece, pooled and scored against the drawing (docs/design/lettering-seeds.md, "Score and fit"). |

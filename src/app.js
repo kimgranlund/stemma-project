@@ -47,7 +47,7 @@ import { escapeHtml } from './core/html.js';
 const $ = (id) => document.getElementById(id);
 /** A form field by id. @param {string} id */
 const $field = (id) => /** @type {HTMLInputElement} */ (document.getElementById(id));
-/** The page's window, with the agent surface it exposes for the console and tests. */
+/** The page's window, with the agent tools it exposes for the console and tests. */
 const page = /** @type {Window & { stemma?: any }} */ (window);
 const preview = previewConfig(document); // null unless this is a static preview
 
@@ -567,7 +567,7 @@ const files = mountFileControls({
 setupCli(); // the panels draw from their effects above
 requestAnimationFrame(() => fitAll());
 
-// Expose the agent surface for the console and for tests: stemma.tools.find(...), stemma.run('find ...').
+// Expose the agent tools for the console and for tests: stemma.tools.find(...), stemma.run('find ...').
 const chatOptions = await previewChat();
 const chat = mountChat({ session, root: $('chat'), onSubmit: () => decisions.userSent(), diagnostics, images: chatImages, ...chatOptions });
 mountChatImages({

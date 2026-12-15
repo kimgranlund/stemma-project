@@ -1,4 +1,4 @@
-// The tool surface gate reaches every path (issue #307, docs/design/foundation-gaps.md, "Surface
+// The surface gate reaches every path (issue #307, docs/design/foundation-gaps.md, "Surface
 // manifest"): each command declares the tools it runs, a pipeline asks about all its stages first,
 // the file service asks for the tool whose work it does, and a tool another tool calls declares no need.
 import { test } from 'node:test';
