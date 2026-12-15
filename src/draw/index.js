@@ -9,6 +9,7 @@
 import { evaluate } from './expr.js';
 import { measureFont } from './measure.js';
 import { SKELETONS, SKELETON_FORMAT } from './skeletons.js';
+import { expandParts, skeletonPartsOf } from '../core/parts.js';
 
 export { SKELETONS, SKELETON_FORMAT };
 
@@ -23,7 +24,7 @@ function skeletonProblem(sk) {
   if (!Array.isArray(sk.sides) || sk.sides.length !== 2 || !sk.sides.every((x) => SIDES.includes(x))) return `skeleton.sides must be [left, right], each one of ${SIDES.join(', ')}`;
   if (!Array.isArray(sk.strokes) || !sk.strokes.length) return 'skeleton.strokes must list at least one stroke';
   for (const [i, st] of sk.strokes.entries()) {
-    if (st.ellipse) continue;
+    if (st?.ellipse || st?.part !== undefined) continue;
     if (!Array.isArray(st.points) || st.points.length < 2) return `skeleton.strokes[${i}].points needs at least two [x, y] points`;
     if (st.width === undefined && st.widths === undefined) return `skeleton.strokes[${i}] needs width or widths`;
   }
@@ -60,6 +61,11 @@ const HELD_KEYS = ['stem', 'roundStem', 'thin', 'diag', 'os', 'factor', 'sbStrai
 export function compileSkeleton(font, sk, { glyph, held } = {}) {
   const problem = skeletonProblem(sk);
   if (problem) throw new Error(`draw: ${problem}`);
+  // Parts are expanded first: each part's strokes are drawn in the skeleton's names plus the
+  // arguments the reference gives, evaluated per master in the skeleton's own names (src/core/parts.js).
+  /** @type {{ strokes: any[], used: string[] }} */
+  let expanded;
+  try { expanded = expandParts(sk.strokes, skeletonPartsOf(font)); } catch (err) { throw new Error(`draw: ${/** @type {Error} */ (err).message}`); }
   const masters = font.masters;
   const meas = Object.fromEntries(masters.map((m) => [m.name, measureFont(font, m.id)]));
   for (const m of /** @type {any[]} */ (masters)) {
@@ -76,27 +82,40 @@ export function compileSkeleton(font, sk, { glyph, held } = {}) {
   }
   const used = Object.fromEntries(masters.map((/** @type {any} */ m) => [m.id, Object.fromEntries(HELD_KEYS.filter((k) => Number.isFinite(meas[m.name][sk.case][k])).map((k) => [k, meas[m.name][sk.case][k]]))]));
   const vars = Object.fromEntries(masters.map((m) => [m.name, variables(sk, meas[m.name])]));
-  const each = (expr, what) => perMaster(Object.fromEntries(masters.map((m) => {
-    try { return [m.name, evaluate(expr, vars[m.name])]; }
-    catch (err) { throw new Error(`draw: ${what}: ${err.message}`); }
+  /** A part's arguments in one master, evaluated in the skeleton's names. @param {Record<string, any> | undefined} scope @param {string} mname @param {string} what */
+  const argsIn = (scope, mname, what) => {
+    if (!scope) return vars[mname];
+    /** @type {Record<string, number>} */
+    const a = {};
+    for (const [k, e] of Object.entries(scope)) {
+      try { a[k] = evaluate(e, vars[mname]); } catch (err) { throw new Error(`draw: ${what}, argument ${k}: ${/** @type {Error} */ (err).message}`); }
+    }
+    return { ...vars[mname], ...a };
+  };
+  const each = (expr, what, scope) => perMaster(Object.fromEntries(masters.map((m) => {
+    const v = argsIn(scope, m.name, what);
+    try { return [m.name, evaluate(expr, v)]; }
+    catch (err) { throw new Error(`draw: ${what}: ${/** @type {Error} */ (err).message}`); }
   })));
   /** @type {any[]} */
   const steps = [];
-  sk.strokes.forEach((st, i) => {
+  expanded.strokes.forEach((st, j) => {
+    const at = st.from ? `${st.from}, its stroke` : `strokes[${j}]`;
+    const sc = st.scope;
     if (st.ellipse) {
       const e = st.ellipse;
-      steps.push({ op: 'addEllipse', glyph, args: { cx: each(e.cx, `strokes[${i}].cx`), cy: each(e.cy, `strokes[${i}].cy`), rx: each(e.rx, `strokes[${i}].rx`), ry: each(e.ry, `strokes[${i}].ry`), ...(e.squareness ? { squareness: e.squareness } : {}) } });
+      steps.push({ op: 'addEllipse', glyph, args: { cx: each(e.cx, `${at}.cx`, sc), cy: each(e.cy, `${at}.cy`, sc), rx: each(e.rx, `${at}.rx`, sc), ry: each(e.ry, `${at}.ry`, sc), ...(e.squareness ? { squareness: e.squareness } : {}) } });
       return;
     }
     /** @type {any} */
     const args = {
       points: st.points.map(([x, y, t], k) => {
-        const p = [each(x, `strokes[${i}].points[${k}] x`), each(y, `strokes[${i}].points[${k}] y`)];
+        const p = [each(x, `${at} points[${k}] x`, sc), each(y, `${at} points[${k}] y`, sc)];
         return t ? [...p, t] : p;
       }),
     };
-    if (st.widths) args.widths = st.widths.map((w, k) => each(w, `strokes[${i}].widths[${k}]`));
-    else args.width = each(st.width, `strokes[${i}].width`);
+    if (st.widths) args.widths = st.widths.map((w, k) => each(w, `${at} widths[${k}]`, sc));
+    else args.width = each(st.width, `${at} width`, sc);
     if (st.cap) args.cap = st.cap;
     if (st.join) args.join = st.join;
     if (st.closed) args.closed = true;
@@ -153,5 +172,5 @@ export function compileSkeleton(font, sk, { glyph, held } = {}) {
     if (bySpec.length && bySpec.length < masters.length) from[k] = `system spec in ${bySpec.join(', ')}; measured in the rest`;
     else if (bySpec.length) from[k] = 'system spec';
   }
-  return { steps, report, assumed, from, used };
+  return { steps, report, assumed, from, used, parts: expanded.used };
 }

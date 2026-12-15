@@ -92,7 +92,7 @@
 /** @typedef {{ glyph: string, skeleton: Record<string, any> | null, values?: Record<string, any> }} SetSkeletonArgs */
 /** @typedef {{ glyph: string, id: string, location: Record<string, any> }} SetSmartLayerLocationArgs */
 /** @typedef {{ id: string }} SetStartNodeArgs */
-/** @typedef {{ case?: "upper" | "lower" | "both", master?: string, values?: { stem?: number | null, thin?: number | null, roundStem?: number | null, diag?: number | null, os?: number | null, factor?: number | null, sbStraight?: number | null, sbRound?: number | null, sbDiagonal?: number | null, spur?: number | null, counter?: number | null }, curve?: number | null, terminal?: "round" | "butt" | "square" | null }} SetSystemArgs */
+/** @typedef {{ case?: "upper" | "lower" | "both", master?: string, values?: { stem?: number | null, thin?: number | null, roundStem?: number | null, diag?: number | null, os?: number | null, factor?: number | null, sbStraight?: number | null, sbRound?: number | null, sbDiagonal?: number | null, spur?: number | null, counter?: number | null }, curve?: number | null, terminal?: "round" | "butt" | "square" | null, parts?: Record<string, any> }} SetSystemArgs */
 /** @typedef {{ segments: Array<string>, tension: number }} SetTensionArgs */
 /** @typedef {{ id: string, set?: Record<string, any>, clear?: Array<string> }} SetTreatmentParamsArgs */
 /** @typedef {{ glyph: string, unicodes: Array<number | string> }} SetUnicodesArgs */

@@ -41,14 +41,14 @@ The spec sits at the centre: seeds and parts are drawn from it, and an iteration
 
 ## What Stemma has for each step
 
-As of 15 December 2026, steps 1, 3 and 6 are built and steps 4 and 5 are not. The spec is saved and `draw` reads it, and the seeds are scored against the piece in pens. `draw` keeps each glyph's skeleton and the values it used (#348); the `system` command that redraws from them is next (see Next slice).
+As of 15 December 2026, steps 1, 3, 4 and 6 are built and step 5 is not. The spec is saved and `draw` reads it, the seeds are scored against the piece in pens, and a skeleton can name shared parts (stem, bar, arch, bowl, the G's turn-in) so a change reaches every letter that uses them. `draw` keeps each glyph's skeleton and the values it used (#348), and `system redraw` draws them again from the spec (#351).
 
 | Step | Built today | Missing |
 | --- | --- | --- |
 | 1 Read the system | `reference letter` measures one letter in pens: stems, counters, bars with their height, length and spur, and rounds. `reference calibrate`, `brief` and `score` measure the whole image. `setSystem` saves the spec: stem, thin, round stem, diagonal, overshoot, spur, counter, width factor, sidebearings, curve fullness and terminal. | Pooling several copies of each letter. Curve shape as a superellipse exponent. The stroke model. |
 | 2 Choose the seeds | `anatomy` tags stems, counters and endings on drawn glyphs; it has no bowl detector. | A rule that picks seeds from the letters a piece shows and the parts each needs. |
 | 3 Draw the seeds | `draw` reads the spec and compiles a skeleton of expressions in `W`, `H`, `stem`, `roundStem`, `thin`, `diag`, `os`, `xh`, `cap`, `asc`, `k`, `spur` and `counter`, as one undo step. The spec's terminal caps every free end. `draw` keeps the skeleton, the values per master and an outline hash with the glyph (`setSkeleton`, #348). `check` finds missing extremes and stray handles. | `system redraw`, which reads the kept skeletons (the live-system slice, PR B). |
-| 4 Name the parts | Components, smart components, `convertPathsToComponent` and anchored composites. | Parts as data in skeletons (stem, bar, arch, bowl), tied to spec values. |
+| 4 Name the parts | Parts as data in skeletons (`stem`, `bar` with its spur, `arch`, `bowl`, `turnIn`; glyph-creation.md, "Parts"), tied to spec values, and a font's own parts set with `setSystem`. `system show` lists who uses each part, and a redraw carries a change to every user. Components, smart components and anchored composites for parts that do not stretch. | The built-in letters rewritten in parts. |
 | 5 Derive the rest | `draw` builds letters from their own skeletons, and `recipes` builds accented letters from components. | Derivation from parts, and a report of which letters still need a new part. |
 | 6 Iterate | `reference {"action":"letter","glyph":…,"against":…}` scores a drawn seed against the piece facet by facet. Every edit is one undo step with a CLI line. | `system set` and `system redraw` (the live-system slice), and `system fit` with the score judged on letters it did not tune. |
 
@@ -113,3 +113,4 @@ Each has a recommendation, and work goes ahead on it until Kim decides otherwise
 - **2026-12-14. The pen is the unit.** A Fable review of the Create run: widths are written in stems and counters, the spec gained `spur` and `counter`, and the seeds are measured and scored in pens (`reference letter`, reference-images.md).
 - **2026-12-14. Score by facets, not pixel overlap.** At a 7 px pen one pixel moves overlap more than any design decision does. A fit changes only spec numbers; a letter's structure comes from reading the piece.
 - **2026-12-14. The live system comes before parts and fit.** Kim chose it on a decision card after a Fable review of next steps: without stored skeletons and a redraw, parts and fit would each be another script.
+- **2026-12-15. Parts first, as data in skeletons.** Kim asked to build the next steps together; parts land first as their own small PR because the skeleton format is a shared contract (rule X9). Score, fit and the diagonal facet build on it.
