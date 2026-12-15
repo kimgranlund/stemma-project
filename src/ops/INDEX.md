@@ -12,7 +12,7 @@ The L0 operations: the only code that changes geometry. Each file registers one 
 | `component.js` | component namespace: addComponent, moveComponent, setComponentTransform, setComponentBinding, deleteComponent, decomposeComponents, convertPathsToComponent. |
 | `designspace.js` | designspace namespace: addAxis, setAxis, deleteAxis, addInstance, setInstance, deleteInstance. |
 | `font.js` | font namespace: setFamilyName, setDerivedStyle, setSystem, setLineMetrics, setFeaturesFromNames, restoreProject. |
-| `glyph.js` | glyph namespace: createGlyph, deleteGlyph, renameGlyph, setUnicodes, restoreGlyphs. |
+| `glyph.js` | glyph namespace: createGlyph, createGlyphs, deleteGlyph, renameGlyph, restoreGlyphs, setUnicodes, setSkeleton. |
 | `handle.js` | handle namespace: moveHandle, balanceHandles, setTension, deleteHandles, addHandle |
 | `image.js` | image namespace: addImage, setImage, deleteImage. |
 | `index.js` | Registers every L0 operation on a registry. |
