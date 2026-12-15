@@ -15,7 +15,9 @@ writes ssNN from glyph names: `a.ss01` replaces `a` when ss01 is on.
 
 1. Call `context` and list the glyphs whose names carry a suffix (`a.alt`, `g.ss02`), and which ss numbers are taken.
 2. Agree the set with the designer: which alternates, which number (the next free one unless they say), and a
-   one-line name for it ("Single-storey a and g"). Ask once, with `ask`, if the request leaves it open.
+   one-line name for it ("Single-storey a and g"). Ask once, with `ask`, only if the request leaves the
+   alternates or the number open. A request that names the glyph and its new name ("Rename the o to o.ss01")
+   leaves nothing open: do the rename in step 3 with no question and skip steps 4 to 6 (see Rules).
 3. One `edit`: `renameGlyph {glyph: "a.alt", to: "a.ss01"}` for each alternate. Components that place it follow the
    new name. A default that has no drawn alternate yet can start as `createGlyph` plus `addComponent` of the default,
    to be redrawn.
@@ -29,3 +31,8 @@ writes ssNN from glyph names: `a.ss01` replaces `a` when ss01 is on.
 - Stemma cannot store the set's name in the font yet (the feature's UI name); say so and report the name for the
   designer to keep.
 - A set holds at most one alternate per default glyph.
+- A bare rename ("rename the o to o.ss01") is a rename: do only that edit (a `check` after it is fine).
+  `renameGlyph` keeps the glyph's unicodes, so the renamed glyph still types. If the renamed glyph was the
+  default itself (o to o.ss01), no plain `o` is left and ss01 has nothing to replace: say so after the edit and
+  offer a new default and the feature; otherwise just offer the feature. Don't add either unasked. A request to
+  make or fill a set (steps 1 to 6) still turns the feature on.
