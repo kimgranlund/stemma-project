@@ -74,7 +74,7 @@ Give each deployment one JSON file saying what it has, and let each op and tool 
 
 **Design.**
 
-- **Manifests.** `src/surfaces/manifests/<name>.json` for `web`, `node` (CI and headless), `claude-code` (the binary on a file adapter), `mcp` and `webmcp`. Each lists capabilities from a small vocabulary: `storage: opfs | files | memory`, `render: svg | none`, `images: all | png`, `workers`, `export`, `gateway`.
+- **Manifests.** `src/surfaces/manifests/<name>.json` for `web`, `node` (CI and headless), `claude-code` (the binary on a file adapter), `mcp` and `webmcp`. Each lists capabilities from a small vocabulary: `storage: opfs | files | memory`, `render: svg | png | none` (`png`: no screen, but a glyph comes back as a PNG image, as the MCP server's `picture` tool does, which needs `render:png`; [agent tool API](agent-tool-api.md), decision of 15 December 2026 on issue #362), `images: all | png`, `workers`, `export`, `gateway`.
 - **Needs.** An op or model tool declares `needs: [...]` beside its effects (most declare none). The lint check `surface-needs` checks that every need is a known capability with known values.
 - **Refusal.** Before running, the kernel compares needs with the active surface and refuses with a teaching error (C2): what is missing, and which surfaces have it.
 - **Agent view.** `describe("surface")` returns the active manifest, so the model doesn't offer what the surface can't do.
