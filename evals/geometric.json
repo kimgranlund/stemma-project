@@ -3836,6 +3836,60 @@
    ]
   },
   {
+   "id": "draw-names-bar-height-redraw",
+   "category": "draw",
+   "request": "Give the capitals one bar height and two width classes by name, draw H and E with them, then lower the bar height to 0.4 of the cap height and redraw.",
+   "calls": [
+    "system set stem=100 thin=80 counter=200 sbStraight=50 --case upper -- The piece's capitals",
+    "system name barHeight=H*0.5 regular=\"2*stem + counter\" narrow=\"stem + counter*1.2\" --case upper -- Shared heights and widths",
+    "draw H --skeleton '{\"case\":\"upper\",\"width\":\"regular\",\"sides\":[\"straight\",\"straight\"],\"strokes\":[{\"part\":\"stem\",\"x\":\"stem/2\"},{\"part\":\"stem\",\"x\":\"W - stem/2\"},{\"part\":\"bar\",\"y\":\"barHeight\",\"from\":\"stem/2\",\"to\":\"W - stem/2\"}]}'",
+    "draw E --skeleton '{\"case\":\"upper\",\"width\":\"narrow\",\"sides\":[\"straight\",\"straight\"],\"strokes\":[{\"part\":\"stem\",\"x\":\"stem/2\"},{\"part\":\"bar\",\"y\":\"H - thin/2\",\"from\":\"stem/2\",\"to\":\"W\"},{\"part\":\"bar\",\"y\":\"barHeight\",\"from\":\"stem/2\",\"to\":\"W - stem\"},{\"part\":\"bar\",\"y\":\"thin/2\",\"from\":\"stem/2\",\"to\":\"W\"}]}'",
+    "system name barHeight=H*0.4 --case upper -- Lower bars",
+    "system redraw"
+   ],
+   "expect": [
+    {
+     "ink": "H/Light",
+     "x": 250,
+     "runs": 1,
+     "first": [
+      240,
+      320
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "H/Bold",
+     "x": 250,
+     "runs": 1,
+     "first": [
+      240,
+      320
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "E/Light",
+     "x": 200,
+     "runs": 3,
+     "tolerance": 1
+    },
+    {
+     "ink": "E/Light",
+     "y": 280,
+     "runs": 1,
+     "widths": [
+      240
+     ],
+     "first": [
+      50,
+      290
+     ],
+     "tolerance": 1
+    }
+   ]
+  },
+  {
    "id": "draw-parts-spur-redraw",
    "category": "draw",
    "request": "Draw H and E from named parts, with bars that run the system's spur past the stem, then shorten the spur to 20 and redraw.",

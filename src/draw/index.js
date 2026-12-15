@@ -9,7 +9,7 @@
 import { evaluate } from './expr.js';
 import { measureFont } from './measure.js';
 import { SKELETONS, SKELETON_FORMAT } from './skeletons.js';
-import { expandParts, skeletonPartsOf } from '../core/parts.js';
+import { expandParts, skeletonPartsOf, namedValuesOf, namedOrder } from '../core/parts.js';
 
 export { SKELETONS, SKELETON_FORMAT };
 
@@ -33,12 +33,33 @@ function skeletonProblem(sk) {
   return null;
 }
 
-/** The numbers a skeleton's expressions can use, in one master. */
-function variables(sk, meas) {
+/**
+ * The numbers a skeleton's expressions can use, in one master: the spec's names, then the case's
+ * named values (setSystem names) in the order they use each other, then W, which may use them.
+ */
+/** @param {any} sk @param {any} meas @param {Record<string, number | string>} [named] */
+function variables(sk, meas, named = {}) {
   const c = meas[sk.case];
+  /** @type {Record<string, number>} */
   const v = { H: c.H, stem: c.stem, roundStem: c.roundStem, thin: c.thin, diag: c.diag, os: c.os, xh: meas.xh, cap: meas.cap, asc: meas.asc, k: meas.curve ?? 0.56, spur: c.spur ?? 0, counter: c.counter ?? c.stem * 1.8 };
+  const order = namedOrder(named);
+  if (typeof order === 'string') throw new Error(`draw: ${order}; fix them with setSystem names`);
+  for (const n of order) {
+    try { v[n] = evaluate(named[n], v); } catch (err) { throw new Error(`draw: named value ${n}: ${/** @type {Error} */ (err).message}`); }
+  }
   v.W = typeof sk.width === 'number' ? sk.width * c.H * c.factor : evaluate(sk.width, v);
   return v;
+}
+
+/**
+ * A case's named values in one master, as numbers: what system show reports beside each one.
+ * @param {any} font @param {string} masterId @param {string} kase
+ * @returns {Record<string, number>}
+ */
+export function namedValuesIn(font, masterId, kase) {
+  const named = namedValuesOf(font, kase);
+  const v = variables({ case: kase, width: 0 }, measureFont(font, masterId), named);
+  return Object.fromEntries(Object.keys(named).map((n) => [n, Math.round(v[n] * 10) / 10]));
 }
 
 /** One value per master as { Light: 40, Bold: 110 }, or a plain number when every master agrees. */
@@ -83,7 +104,8 @@ export function compileSkeleton(font, sk, { glyph, held } = {}) {
     for (const k of HELD_KEYS) if (Number.isFinite(c[k])) c[k] = Math.round(c[k] * 1000) / 1000;
   }
   const used = Object.fromEntries(masters.map((/** @type {any} */ m) => [m.id, Object.fromEntries(HELD_KEYS.filter((k) => Number.isFinite(meas[m.name][sk.case][k])).map((k) => [k, meas[m.name][sk.case][k]]))]));
-  const vars = Object.fromEntries(masters.map((m) => [m.name, variables(sk, meas[m.name])]));
+  const named = namedValuesOf(font, sk.case);
+  const vars = Object.fromEntries(masters.map((m) => [m.name, variables(sk, meas[m.name], named)]));
   /** A part's arguments in one master, evaluated in the skeleton's names. @param {Record<string, any> | undefined} scope @param {string} mname @param {string} what */
   const argsIn = (scope, mname, what) => {
     if (!scope) return vars[mname];

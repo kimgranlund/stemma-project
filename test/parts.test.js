@@ -53,7 +53,7 @@ test('a bad reference says what to fix: unknown part, unknown or missing argumen
 test('setSystem checks a part when it is set, not when a redraw reaches it', async () => {
   const s = fresh();
   const set = (/** @type {any} */ parts) => runCommand(s, `edit [{"op":"setSystem","args":{"parts":${JSON.stringify(parts)}}}]`);
-  await assert.rejects(set({ bar: { required: ['y'], strokes: [{ points: [[0, 'y'], ['W', 'yy']], width: 'thin' }] } }), /uses yy, which is neither an argument \(y\) nor a skeleton name/);
+  await assert.rejects(set({ bar: { required: ['y'], strokes: [{ points: [[0, 'y'], ['W', 'yy']], width: 'thin' }] } }), /uses yy, which is neither an argument \(y\), a skeleton name nor one of the font.s named values/);
   await assert.rejects(set({ bar: { required: ['stem'], strokes: [{ points: [[0, 0], [0, 1]], width: 'stem' }] } }), /argument stem is a skeleton name/);
   await assert.rejects(set({ bar: { strokes: [{ part: 'stem', x: 0 }] } }), /a part is drawn from strokes, not from other parts/);
   await assert.rejects(set({ 'my bar': { strokes: [{ points: [[0, 0], [0, 1]], width: 1 }] } }), /letters and digits/);
