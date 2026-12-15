@@ -40,7 +40,6 @@ export const COLORS = [
   ['--bg', 'bg', 'the page and the canvas: ground 1'],
   ['--panel', 'surface', 'panes, bars, menus, fields: the surface on the page'],
   ['--panel-hover', { light: 'bg-muted', 'light-contrast': 'surface-2', 'dark-contrast': 'surface-2' }, 'a row or a quiet button under the pointer: a step lighter in the contrast modes, so its text keeps its raised floor'],
-  ['--overlay', 'bg-overlay', 'menus, ⌘K, dialogs: a layer above the panes'],
   ['--scrim', 'scrim', 'behind a modal dialog'],
   // Text and lines.
   ['--ink', 'fg', 'body text'],

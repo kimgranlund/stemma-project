@@ -40,5 +40,6 @@ Design docs. Each covers one area, says why, cites its sources with dates, and e
 | `stemma-project-folder.md` | > Exported from the live design doc: https://claude.ai/artifact/Bm7v8ruX6dDvjnJbAg417f |
 | `ui-colors.md` | Every colour outside a built font's own pixels is a token, and every token is a role of one colour system. |
 | `ui-geometry.md` | Every padding, height, radius, gap, icon and type size outside the glyph canvas is a line a·n + b in one root font size, n = 13 px. |
+| `ui-materials.md` | A material is how a part is painted, never how big it is. |
 
 <!-- end of generated part -->
