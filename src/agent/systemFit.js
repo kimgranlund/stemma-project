@@ -10,7 +10,8 @@
 // difference the piece shows between its own copies costs nothing. Widths, bar heights and diagonal
 // travel are the letters' own and do not count.
 //
-// The descent moves one value at a time by a quarter stem, halving the step when neither way helps,
+// The descent runs from the spec and from the pooled facets of the letters it fits (never a held-out
+// letter's), keeps the better, and moves one value at a time by a quarter stem, halving the step when neither way helps,
 // until it is under 0.05 stem, inside optical bounds. Each letter is held out in turn (leave one
 // letter out): the values fitted on the others are judged on it, so a fit that only bends the
 // spec to the letters it saw shows as no better on the held-out ones. stem is the unit the piece is
@@ -68,7 +69,11 @@ export async function piecePen(shared, piece, master) {
     const pens = [];
     for (const [, boxes] of regions) for (const region of boxes) { const m = await read({ region }); if (m.pen?.pixels) pens.push(m.pen.pixels); }
     if (!pens.length) throw new Error('system: no copy gave a pen; give the piece\'s pen in pixels, such as "pen": 7');
-    pen = Math.round(median(pens) * 100) / 100;
+    // Each copy's pen is a whole pixel; the mean of the middle half of them lands between pixels,
+    // where the true pen of a 6.5 px piece is, and a misread copy at either end does not move it.
+    pens.sort((a, b) => a - b);
+    const q = Math.floor(pens.length / 4), mid = pens.slice(q, pens.length - q);
+    pen = Math.round((mid.reduce((a, b) => a + b, 0) / mid.length) * 100) / 100;
   }
   return { pen, from, read };
 }
@@ -138,9 +143,12 @@ export async function fitSystem(shared, { piece: given, master, kase = 'upper' }
     if (!d) return { error: 4, n: 1 };
     const pooled = poolLetter(copies[glyph], d);
     const counted = pooled.facets.filter((f) => f.kind !== 'per letter' && f.off !== null);
-    if (!counted.length) return { error: 0, n: 0 };
-    const sum = counted.reduce((n, f) => n + Math.min(Math.abs(/** @type {number} */ (f.off)) / Math.max(facetTolerance(f.facet), f.spread / 2), 4), 0);
-    return { error: sum / counted.length, n: counted.length };
+    // A facet only one side has costs the most a miss can, so a candidate that loses a bar is worse, not better.
+    const differs = /** @type {{ structureDiffers?: { onlyInPiece: string[], onlyInDrawing: string[] } }} */ (pooled).structureDiffers;
+    const lost = differs ? differs.onlyInPiece.length + differs.onlyInDrawing.length : 0;
+    if (!counted.length && !lost) return { error: 4, n: 1 };
+    const sum = counted.reduce((n, f) => n + Math.min(Math.abs(/** @type {number} */ (f.off)) / Math.max(facetTolerance(f.facet), f.spread / 2), 4), 0) + 4 * lost;
+    return { error: sum / (counted.length + lost), n: counted.length + lost };
   };
   const total = (/** @type {string[]} */ set, /** @type {Record<string, number>} */ values) => {
     let sum = 0, n = 0;
@@ -148,17 +156,22 @@ export async function fitSystem(shared, { piece: given, master, kase = 'upper' }
     return n ? sum / n : 0;
   };
 
-  // Where each value starts: the spec or the font as it stands, or the pooled facet that reads it.
+  // The spec as it stands, which every before is measured with; a descent may also start from the piece's pooled facets.
   /** @type {Record<string, number>} */
-  const start = {};
-  for (const k of Object.keys(BOUNDS)) start[k] = Math.round(measured[k] ?? (k === 'counter' ? stem * 1.8 : k === 'spur' ? 0 : stem));
-  // The spec as it stands, which every before is measured with; the descent may start elsewhere.
-  const current = { ...start };
-  const seeded = /** @type {string[]} */ ([]);
-  for (const [k, re] of Object.entries(SEEDS)) {
-    const vals = letters.flatMap((g) => copies[g].flatMap((f) => Object.entries(f).filter(([name]) => re.test(name)).map(([, v]) => v)));
-    if (vals.length) { start[k] = clamp(k, Math.round(median(vals) * stem)); seeded.push(k); }
-  }
+  const current = {};
+  for (const k of Object.keys(BOUNDS)) current[k] = Math.round(measured[k] ?? (k === 'counter' ? stem * 1.8 : k === 'spur' ? 0 : stem));
+  const start = current;
+  /** Where a descent over these letters starts: the spec, or a pooled facet of these letters only, so a held-out letter never seeds the values it is judged on. */
+  const seedsFrom = (/** @type {string[]} */ set) => {
+    const v = { ...current };
+    /** @type {string[]} */
+    const from = [];
+    for (const [k, re] of Object.entries(SEEDS)) {
+      const vals = set.filter((g) => answers[k]?.includes(g) ?? true).flatMap((g) => copies[g].flatMap((f) => Object.entries(f).filter(([name]) => re.test(name)).map(([, x]) => x)));
+      if (vals.length) { v[k] = clamp(k, Math.round(median(vals) * stem)); from.push(k); }
+    }
+    return { v, from };
+  };
   // Which letters answer to which value: a value no letter answers to is not fitted.
   /** @type {Record<string, string[]>} */
   const answers = {};
@@ -170,14 +183,23 @@ export async function fitSystem(shared, { piece: given, master, kase = 'upper' }
   if (!keys.length) throw new Error(`system fit: no fittable value (${Object.keys(BOUNDS).join(', ')}) changes how ${letters.join(', ')} ${letters.length > 1 ? 'are' : 'is'} drawn; their skeletons use none of them`);
 
   function clamp(/** @type {string} */ k, /** @type {number} */ v) { const [lo, hi] = BOUNDS[k]; return Math.min(Math.round(hi * stem), Math.max(Math.round(lo * stem), v)); }
-  /** Coordinate descent over keys on a set of letters, from start. */
+  /**
+   * Coordinate descent on a set of letters over the values they answer to, from the spec and from
+   * the set's own seeds, keeping the better; a value none of them answers to stays as the spec has it.
+   */
   const descend = (/** @type {string[]} */ set) => {
-    const v = { ...start };
+    const own = keys.filter((k) => answers[k].some((g) => set.includes(g)));
+    const seeds = seedsFrom(set).v;
+    const runs = [current, ...(own.some((k) => seeds[k] !== current[k]) ? [{ ...current, ...Object.fromEntries(own.map((k) => [k, seeds[k]])) }] : [])].map((from) => descendFrom(set, own, from));
+    return runs.sort((p, q) => p.error - q.error)[0];
+  };
+  const descendFrom = (/** @type {string[]} */ set, /** @type {string[]} */ own, /** @type {Record<string, number>} */ from) => {
+    const v = { ...from };
     let best = total(set, v);
     /** @type {Record<string, number>} */
-    const step = Object.fromEntries(keys.map((k) => [k, FIRST_STEP * stem]));
-    for (let round = 0; round < MAX_ROUNDS && keys.some((k) => step[k] >= STOP * stem); round++) {
-      for (const k of keys) {
+    const step = Object.fromEntries(own.map((k) => [k, FIRST_STEP * stem]));
+    for (let round = 0; round < MAX_ROUNDS && own.some((k) => step[k] >= STOP * stem); round++) {
+      for (const k of own) {
         if (step[k] < STOP * stem) continue;
         let moved = false;
         for (const dir of [1, -1]) {
@@ -210,6 +232,7 @@ export async function fitSystem(shared, { piece: given, master, kase = 'upper' }
       : ha >= hb + NOISE ? `worse on letters it did not see: held-out error ${hb} → ${ha}; the values bend to the letters fitted, so keep the spec`
         : `no better than the noise on letters it did not see: held-out error ${hb} → ${ha}`;
 
+  const seeded = seedsFrom(letters).from;
   /** @type {Record<string, any>} */
   const report = {};
   for (const k of keys) {
@@ -218,11 +241,12 @@ export async function fitSystem(shared, { piece: given, master, kase = 'upper' }
     const judged = letters.length < 2 ? 'not judged: nothing held out'
       : answers[k].length < 2 ? `not judged: only ${answers[k][0]} answers to it, so no held-out letter tests a value fitted without it`
         : 'judged';
-    report[k] = { from: current[k], to, ...(start[k] !== current[k] ? { startedAt: start[k] } : {}), ...(seeded.includes(k) ? { seededFrom: 'the piece\'s pooled facet' } : {}), answeredBy: answers[k], judged,
+    report[k] = { from: current[k], to, ...(seeded.includes(k) ? { seededFrom: 'the piece\'s pooled facet' } : {}), answeredBy: answers[k], judged,
       ...(to === Math.round(lo * stem) || to === Math.round(hi * stem) ? { atBound: `${to === Math.round(lo * stem) ? 'lowest' : 'highest'} the fit tries (${to === Math.round(lo * stem) ? lo : hi} stem); set it yourself with system set to go past it` } : {}) };
   }
-  const changed = keys.filter((k) => Math.abs(all.values[k] - current[k]) >= STOP * stem);
+  const changed = after < before ? keys.filter((k) => Math.abs(all.values[k] - current[k]) >= STOP * stem) : [];
   const better = hb !== null && ha !== null && ha <= hb - NOISE;
+  const unjudged = changed.filter((k) => report[k].judged !== 'judged');
   const line = changed.length ? `system set ${changed.map((k) => `${k}=${all.values[k]}`).join(' ')} --case ${kase} --master ${m.name} -- fit to ${letters.join(' ')} of the piece` : null;
 
   // Ink overlap of every copy, drawn as now and as proposed: a guide beside the error, never the aim.
@@ -239,7 +263,7 @@ export async function fitSystem(shared, { piece: given, master, kase = 'upper' }
     values: report, error: { before, after, note: 'mean miss over the system facets of every letter, in tolerances (under 1 is within)' },
     heldOut: { letters: heldOut, before: hb, after: ha }, verdict,
     overlap: { before: await overlap(current), after: await overlap(all.values), note: 'median ink overlap over every copy, a guide only' },
-    line, ...(line ? { then: `system redraw --case ${kase}`, ...(better ? {} : { caution: 'the held-out letters do not confirm it; weigh it before running the line' }) } : { note: 'the spec already fits as well as the fit can tell' }),
+    line, ...(line ? { then: `system redraw --case ${kase}`, ...(!better ? { caution: 'the held-out letters do not confirm it; weigh it before running the line' } : unjudged.length ? { caution: `no held-out letter tests ${unjudged.join(', ')}; the verdict speaks only for the rest` } : {}) } : { note: 'the spec already fits as well as the fit can tell' }),
     unfitted: 'stem: it is the unit the piece is read in; widths, bar heights and diagonal travel: each letter\'s own',
     changed: 'nothing; run the line to set the values, then redraw',
   };

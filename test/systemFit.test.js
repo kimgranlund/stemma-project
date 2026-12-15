@@ -84,3 +84,25 @@ test('system fit refuses what it cannot fit, saying why', async () => {
   await assert.rejects(run(`system fit --case both --piece '${JSON.stringify(piece)}'`), /one case at a time/);
   await assert.rejects(run('system fit'), /--piece/);
 });
+
+test('a held-out letter never seeds the values it is judged on: thin that only H answers to is not confirmed by holding H out', async () => {
+  const session = createSession({ font: createSampleFont(), glyph: 'n' });
+  const shelf = createImageShelf();
+  session.useImages(shelf);
+  const width = 20 + 1400 / 10 + 20;
+  const bytes = await renderPNG([...shift(H, 0), ...shift(N.map((c) => c), 700)].map(counterclockwise), { width, height: 100, k: 0.1, ox: 20, oy: 85 });
+  const att = await makeAttachment({ bytes, width, height: 100, name: 'hn.png' });
+  shelf.keep(att);
+  const run = async (/** @type {string} */ line) => runCommand(session, line);
+  await run('system set stem=100 thin=140 diag=90 counter=220 sbStraight=100 --case upper -- thin too heavy');
+  await run(`draw H --replace --skeleton '${JSON.stringify(SKELETONS.H)}'`);
+  await run(`draw N --replace --skeleton '${JSON.stringify(SKELETONS.N)}'`);
+  const r = await run(`system fit --piece '${JSON.stringify({ image: `sha256:${att.hash}`, pen: 10, letters: { H: [region(0)], N: [region(1)] } })}'`);
+  assert.deepEqual(r.values.thin.answeredBy, ['H']);
+  assert.match(r.values.thin.judged, /^not judged/);
+  assert.equal(r.heldOut.letters.H.after, r.heldOut.letters.H.before, 'fitted on N alone, thin stays as the spec has it');
+  assert.doesNotMatch(r.verdict, /^better/);
+  assert.ok(Math.abs(r.values.thin.to - 80) <= 10, `thin ${r.values.thin.to}`);
+  assert.match(r.line, /thin=/);
+  assert.ok(r.caution, 'the line comes with a caution');
+});
