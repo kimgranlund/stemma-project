@@ -70,6 +70,7 @@ import { commandParts, runPipeline, expandSetAlgebra, splitWhy } from './pipelin
 import { explainLine } from './explain.js';
 import { VIEW_FLAGS } from '../tools/modelTools.js';
 import { SurfaceRefusal } from '../core/registry.js';
+import { CALLER_KINDS } from '../core/policy.js';
 import { SCENES, sceneById } from '../core/scenes.js';
 import { namesForText } from '../core/text.js';
 import { inspectionInView } from '../core/inspection.js';
@@ -419,7 +420,7 @@ export const COMMAND_TABLE = {
     return t.draw(target, opts);
   },
   system({ t, rest, plan }) {
-    // system show [--case upper] | system set name=value ... [--case upper] [--master Bold] [--propose] [-- why] | system name name=expr ... [--case upper] [-- why] | system redraw [glyphs] [--plan] [-- why]
+    // system show [--case upper] | system set name=value ... [--case upper] [--master Bold] [--propose] [-- why] | system name name=expr ... [--case upper] [-- why] | system redraw [glyphs] [--plan] [-- why] | system score --piece '{...}' [--master Bold]
     const [body, why] = rest.split(/\s+--\s+/);
     const toks = tokenize(body ?? '');
     const action = toks.shift() ?? 'show';
@@ -432,7 +433,10 @@ export const COMMAND_TABLE = {
         opts[toks[i].slice(2)] = v;
         i++;
       } else if (toks[i] === '--propose') opts.propose = true;
-      else words.push(toks[i]);
+      else if (toks[i] === '--piece') {
+        if (toks[i + 1] === undefined) throw new Error('system score: --piece needs the piece as JSON, such as --piece \'{"image":"sha256:…","letters":{"E":[[10,5,70,95]]}}\'');
+        opts.piece = toks[++i];
+      } else words.push(toks[i]);
     }
     if (action === 'set') Object.assign(opts, parseSystemValues(words));
     else if (action === 'name') opts.names = parseSystemNames(words);
@@ -721,16 +725,17 @@ export async function runCommand(session, line, { record = true, inner = false }
   // "# ids K=…" names the glyph ids the next act minted live, so a replay reuses them (script.js).
   const ids = text.match(/^#\s*ids\s+(.*)$/);
   if (ids) { session.queueIds?.(ids[1]); return null; }
-  // "# by agent": the next act is the agent's and the caller policy held it live, so it runs under the
-  // agent's row and is held again; the person's own line would apply directly (src/core/policy.js).
-  if (/^#\s*by agent$/.test(text)) { session.queueHeld?.(); return null; }
+  // "# by agent" (or mcp, web): the next act was that caller's and the caller policy held it live, so it
+  // runs under that caller's row and is held again; the person's own line would apply directly (src/core/policy.js).
+  const by = text.match(/^#\s*by (\w+)$/)?.[1];
+  if (by && /** @type {readonly string[]} */ (CALLER_KINDS).includes(by)) { session.queueHeld?.(by); return null; }
   if (!text) return null;
   // Any other comment stands between the mark and an act (a project file step written as a comment), so it ends the mark.
   if (text.startsWith('#')) { session.takeHeld?.(); return null; }
-  const held = !inner && !!session.takeHeld?.() && typeof session.asCaller === 'function';
+  const held = !inner && typeof session.asCaller === 'function' ? session.takeHeld?.() ?? null : null;
   try {
-    // A replayed act of the agent's runs under its row until it settles; nothing else runs during a replay.
-    return await (held ? session.asCaller('agent', () => runAct(session, text, record), { untilSettled: true }) : runAct(session, text, record));
+    // A replayed held act runs under its caller's row until it settles; nothing else runs during a replay.
+    return await (held ? session.asCaller(held, () => runAct(session, text, record), { untilSettled: true }) : runAct(session, text, record));
   } finally {
     if (!inner) session.spendIds?.();
   }

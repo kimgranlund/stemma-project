@@ -373,9 +373,11 @@ export function editTools(shared) {
       if (!propose && !held) {
         s.proposals.set(id, proposal);
         s.log.push({ tool: 'edit', proposal: id, steps, why: proposal.why, direct: true, by: caller });
-        const c = shared.tools.commit(id);
+        const c = shared.tools.commit(id, { caller });
         return { applied: true, why: proposal.why, glyphs: c.accepted, ...extra, masters, stale: c.stale, steps: steps.length, undoLabel: c.undoLabel, glyphInView: s.glyph, warnings: warningText };
       }
+      // Who made it: a caller that may not accept may still reject its own (commitTools).
+      /** @type {any} */ (proposal).by = caller;
       s.proposals.set(id, proposal);
       s.log.push({ tool: 'edit', proposal: id, steps, why: proposal.why, by: caller });
       emit('proposal');

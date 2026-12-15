@@ -713,10 +713,10 @@ export function createModelTools(registry, { needs: standIn = {} } = {}) {
       const run = () => tool.run(session, input);
       // The caller holds while the call starts; a tool that waits takes it first (sessionApi asCaller).
       const result = await (session.asCaller ? session.asCaller(by, run) : run());
-      // A proposal the agent's call opened without asking to propose was held by the caller policy, which
-      // lets the person's line through (src/core/policy.js). Any tool can reach edit (tune, spacing,
-      // restore…), so the mark is on the script line, "# by agent", and a replay holds the act again.
-      const held = by === 'agent' && !input?.propose && [...(session.state?.proposals?.keys?.() ?? [])].some((id) => !open.has(id));
+      // A proposal a call opened without asking to propose was held by the caller policy, which lets the
+      // person's line through (src/core/policy.js). Any tool can reach edit (tune, spacing, restore…), so
+      // the mark is on the script line, "# by agent" (or mcp, web), and a replay holds the act again.
+      const held = by !== 'person' && !input?.propose && [...(session.state?.proposals?.keys?.() ?? [])].some((id) => !open.has(id));
       session.recordLine?.(cli, { by, before, held });
       return { isError: false, content: serialize(result), cli };
     } catch (err) {

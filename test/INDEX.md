@@ -28,6 +28,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `derive.test.js` | A derived italic sibling, sheared at export from the same source (issue #85). |
 | `designspace.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/tools/modelTools.js`. |
 | `diagnostics.test.js` | Problems and diagnostics (docs/design/problems-and-diagnostics.md): the buffer, redaction, the report and its schema, the GitHub link, the capture hooks and the worker pool's … |
+| `doors.test.js` | The outside doors: the stemma binary and its Node host on a .stemma folder, the MCP handler, and WebMCP registration (src/doors/, bin/). |
 | `draw.test.js` | Tests `src/draw/expr.js`, `src/draw/measure.js`, `src/measure/ink.js`. |
 | `drawing.test.js` | Drawing on the canvas (#74 to #77, #64a to c): the Pen's draft and the ops it commits, copy and paste of runs, a union of the selected paths only, the split corner pair, the … |
 | `evals.test.js` |  |
@@ -77,6 +78,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `recipes.test.js` | Anchored composites: recipes classified before building, and marks bound to anchors that follow a moved anchor live (src/agent/recipes.js, src/core/bindings.js). |
 | `redraw.test.js` | Tests `src/ui/redraw.js`. |
 | `reference.test.js` | Reference images (src/reference/, docs/design/reference-images.md, issue #270): PNG read and write, the ink and its threshold, calibration, tracing to polygons and cubics, compare … |
+| `referenceDiagonals.test.js` | Diagonals in reference letter (src/reference/diagonals.js, docs/design/reference-images.md item 10): N, V, W and Z read their diagonals' lean, width and travel, an O, C, G or S … |
 | `referenceLetter.test.js` | reference letter (src/reference/letter.js, docs/design/reference-images.md): a letter measured in pens, on the piece and on the drawing, and the drawing scored against the piece … |
 | `referenceTool.test.js` | The session's reference tool (src/agent/referenceTools.js, docs/design/reference-images.md): calibrate places the image, trace adds compatible paths in every master, compare … |
 | `referents.test.js` | "This", "these" and "it" with and without a selection, and the selection as chat context. |
@@ -103,6 +105,8 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `surfaces.test.js` | The surface manifests and needs (src/surfaces/, docs/design/foundation-gaps.md, "Surface manifest"). |
 | `system.test.js` | The system command: show, set and redraw the system spec draw builds from (src/agent/systemTools.js). |
 | `systemNames.test.js` | Named values in the system spec (src/core/parts.js namesProblem, src/draw/index.js variables, system name and show): heights and widths letters share by name, so one change moves … |
+| `systemFit.test.js` | system fit (src/agent/systemFit.js): spec values proposed from a piece, judged on letters held out of the fit, never applied. |
+| `systemScore.test.js` | system score (src/agent/systemTools.js, src/reference/pool.js): every copy of each letter in a piece pooled by structure and median, and the drawing scored against the pool facet … |
 | `tickets.test.js` | Tickets the agent drafts (tools.ticket) and the ticket kinds they follow (src/diag/ticketKinds.json): a draft is checked against its kind, kept in the session, offered to the page … |
 | `toolFamilies.test.js` | The session's tools come from one file per family (src/agent/*Tools.js), and every tool has a CLI spelling, so a chat transcript replays as a script. |
 | `treatments.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/core/checks.js`. |

@@ -7,6 +7,7 @@
 
 import { maskBounds } from './bitmap.js';
 import { strokeWidths, quantile } from './brief.js';
+import { strokesOf } from './diagonals.js';
 /** @import { PixelBox } from './bitmap.js' */
 
 /** Runs of ink along a row (dx = 1) or a column, as [start, end) pixel pairs. */
@@ -57,9 +58,16 @@ export function measureLetter(mask, width, height, box, scale = null, penPx = nu
   // The most runs that a quarter of the rows show: a diagonal touches its stems near the ends (N's
   // middle rows show three runs, its outer ones two), so the most common count can undercount.
   const counts = rows.map((x) => x.r.length).filter((n) => n > 0);
-  const count = Math.max(0, ...[...new Set(counts)].filter((n) => counts.filter((c) => c === n).length >= rows.length / 4)) || (mode(counts) ?? 0);
+  const straight = strokesOf(mask, width, ink);
+  const slanted = straight.diagonals;
+  let count = Math.max(0, ...[...new Set(counts)].filter((n) => counts.filter((c) => c === n).length >= rows.length / 4)) || (mode(counts) ?? 0);
   const stemRows = rows.filter((x) => x.r.length === count);
-  const stemPx = Array.from({ length: count }, (_, i) => ({ x0: quantile(stemRows.map((x) => x.r[i][0]), 0.5), x1: quantile(stemRows.map((x) => x.r[i][1]), 0.5) }));
+  let stemPx = Array.from({ length: count }, (_, i) => ({ x0: quantile(stemRows.map((x) => x.r[i][0]), 0.5), x1: quantile(stemRows.map((x) => x.r[i][1]), 0.5) }));
+  // A letter with diagonals (N, V, W, Z) counts only its upright stems: a diagonal shows as one more
+  // run in some rows and merges with a stem in others, so counting runs would take it for a stem.
+  if (slanted.length) { stemPx = straight.stems; count = stemPx.length; }
+  /** Whether a pixel lies on a diagonal, give or take a pixel. */
+  const onDiagonal = (/** @type {number} */ x, /** @type {number} */ y) => slanted.some((d) => x >= d.left.a + d.left.b * (y + 0.5) - 1 && x <= d.right.a + d.right.b * (y + 0.5) + 1);
 
   // Bars: horizontal strokes, read down the middle of each counter, or just past the stem when the
   // letter has one (E's arms, F's, L's foot). A run is a bar when the row through its middle runs
@@ -74,6 +82,7 @@ export function measureLetter(mask, width, height, box, scale = null, penPx = nu
       const mid = Math.floor((a + b) / 2);
       const across = runs(mask, width, mid, ink.x0, ink.x1, true).find(([s, e]) => s <= cx && e > cx);
       if (!across || across[1] - across[0] < 2 * (b - a)) continue;
+      if (onDiagonal(cx, mid)) continue;
       if (barsPx.some((q) => Math.abs(q.row - mid) <= 1)) continue;
       barsPx.push({ row: mid, y: (a + b) / 2, thickness: b - a, x0: across[0], x1: across[1] });
     }
@@ -87,7 +96,7 @@ export function measureLetter(mask, width, height, box, scale = null, penPx = nu
   // thin, so it is the last fallback.
   if (pen === null) {
     const stemW = stemPx.map((st) => st.x1 - st.x0), barW = barsPx.map((b) => b.thickness);
-    const direct = stemW.length >= 2 ? stemW : [...stemW, ...barW];
+    const direct = stemW.length >= 2 ? stemW : [...stemW, ...barW, ...slanted.map((d) => d.width)];
     const sw = direct.length ? direct : strokeWidths(mask, width, height, ink, 1, { floor: 1 });
     pen = sw.length ? quantile(sw, 0.5) : null;
   }
@@ -109,19 +118,24 @@ export function measureLetter(mask, width, height, box, scale = null, penPx = nu
   const fill = outer / (W * H);
   const aspect = W / H;
   // Round: the outer shape fills about π/4 of its box, with two sides and a top and bottom, nothing between.
-  const round = fill < 0.86 && fill > 0.7 && count === 2 && barsPx.length === 2 && share(ink.y1 - barsPx[0].y) < 0.15 && share(ink.y1 - barsPx[1].y) > 0.85 ? (Math.abs(aspect - 1) <= 0.08 ? 'circle' : 'oval') : null;
+  const round = !slanted.length && fill < 0.86 && fill > 0.7 && count === 2 && barsPx.length === 2 && share(ink.y1 - barsPx[0].y) < 0.15 && share(ink.y1 - barsPx[1].y) > 0.85 ? (Math.abs(aspect - 1) <= 0.08 ? 'circle' : 'oval') : null;
   return {
     pen: pen === null ? null : { pixels: r2(pen), ...(scale ? { units: Math.round(pen * scale) } : {}) },
     height: len(H), width: len(W), widthToHeight: r2(aspect),
     ...(round ? { sides: stems.map((x) => x.width), counter: counters[0] } : { stems, counters, bars }), round,
+    // Diagonals, left to right: lean in degrees from upright (positive leans right going up; it is
+    // reported, not scored, as the line's angle follows its height), width square to the stroke,
+    // and travel, how far it moves across over the letter's height.
+    ...(slanted.length ? { diagonals: slanted.map((d) => ({ lean: d.lean, width: len(d.width), travel: len(d.travel) })) } : {}),
     box: [ink.x0, ink.y0, ink.x1, ink.y1],
+    ...(straight.slant !== null ? { warning: `the strokes lean about ${Math.abs(straight.slant)}° to the ${straight.slant > 0 ? 'right' : 'left'}, so the piece looks slanted; stems and diagonals are read on upright letters only, so deslant it first` } : {}),
   };
 }
 
 /** A measured letter's numbers, flattened to name: value in pens (and shares of the height), for scoring one measurement against another. */
 export function letterFacets(/** @type {ReturnType<typeof measureLetter>} */ m) {
   /** @typedef {{ pens: number | null }} Pens */
-  const r = /** @type {{ sides?: Pens[], counter?: Pens, stems?: { width: Pens }[], counters?: Pens[], bars?: { at: number, length: Pens, spur?: Pens[], reach?: Pens }[] }} */ (m);
+  const r = /** @type {{ sides?: Pens[], counter?: Pens, stems?: { width: Pens }[], counters?: Pens[], bars?: { at: number, length: Pens, thickness: Pens, spur?: Pens[], reach?: Pens }[], diagonals?: { width: Pens, travel: Pens }[] }} */ (m);
   /** @type {Record<string, number>} */
   const f = { height: m.height.pens ?? NaN, width: m.width.pens ?? NaN };
   if (m.round) {
@@ -137,14 +151,18 @@ export function letterFacets(/** @type {ReturnType<typeof measureLetter>} */ m) 
   (r.bars ?? []).forEach((b, i) => {
     f[`bar ${i + 1} height`] = b.at;
     f[`bar ${i + 1} length`] = b.length.pens ?? NaN;
+    f[`bar ${i + 1} thickness`] = b.thickness.pens ?? NaN;
     if (b.spur) { f[`bar ${i + 1} spur left`] = b.spur[0].pens ?? NaN; f[`bar ${i + 1} spur right`] = b.spur[1].pens ?? NaN; }
     if (b.reach) f[`bar ${i + 1} reach`] = b.reach.pens ?? NaN;
   });
+  (r.diagonals ?? []).forEach((d, i) => { f[`diagonal ${i + 1} width`] = d.width.pens ?? NaN; f[`diagonal ${i + 1} travel`] = d.travel.pens ?? NaN; });
   return f;
 }
 
 /** How far a facet may be off before it counts against the drawing: shares of the height and lengths in pens. */
 const TOLERANCE = { share: 0.03, pens: 0.25 };
+/** The tolerance of one facet by its name: a bar's height is a share of the letter's, the rest are pens. */
+export function facetTolerance(/** @type {string} */ facet) { return / height$/.test(facet) ? TOLERANCE.share : TOLERANCE.pens; }
 /** Facets that depend on the line the letter was set in, not on the system: left out of the score. */
 const PER_LINE = new Set(['height']);
 
@@ -157,7 +175,7 @@ export function scoreLetter(drawn, piece) {
   const rows = [];
   for (const [k, want] of Object.entries(piece)) {
     if (PER_LINE.has(k) || !(k in drawn) || !Number.isFinite(want) || !Number.isFinite(drawn[k])) continue;
-    const tol = / height$/.test(k) ? TOLERANCE.share : TOLERANCE.pens;
+    const tol = facetTolerance(k);
     const off = Math.round((drawn[k] - want) * 100) / 100;
     rows.push({ facet: k, piece: want, drawn: drawn[k], off, within: Math.abs(off) <= tol, error: Math.abs(off) / tol });
   }

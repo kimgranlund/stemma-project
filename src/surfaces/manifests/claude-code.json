@@ -1,6 +1,5 @@
 {
   "name": "claude-code",
-  "description": "The stemma binary on a folder of files, driven from a terminal or Claude Code.",
-  "note": "Intended: the binary is not built yet.",
+  "description": "The stemma binary on a .stemma folder, driven from a terminal, a script or Claude Code (bin/stemma.mjs).",
   "capabilities": { "storage": "files", "render": "none", "images": "png", "workers": false, "export": true, "gateway": false }
 }

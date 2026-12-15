@@ -8200,6 +8200,221 @@
      "tolerance": 0.5
     }
    ]
+  },
+  {
+   "id": "door-mcp-edit-proposes",
+   "category": "doors",
+   "request": "(An MCP client) Make the n 640 units wide.",
+   "calls": [
+    {
+     "tool": "edit",
+     "input": {
+      "steps": [
+       {
+        "op": "setWidth",
+        "args": {
+         "width": 640
+        },
+        "glyph": "n"
+       }
+      ],
+      "why": "Wider n"
+     },
+     "by": "mcp"
+    }
+   ],
+   "expect": [
+    {
+     "result": "proposal",
+     "exists": true
+    },
+    {
+     "openProposals": 1
+    },
+    {
+     "unchanged": true
+    }
+   ]
+  },
+  {
+   "id": "door-mcp-cannot-accept",
+   "category": "doors",
+   "request": "(An MCP client) Make the n 640 units wide, then accept it.",
+   "calls": [
+    {
+     "tool": "edit",
+     "input": {
+      "steps": [
+       {
+        "op": "setWidth",
+        "args": {
+         "width": 640
+        },
+        "glyph": "n"
+       }
+      ],
+      "why": "Wider n"
+     },
+     "by": "mcp"
+    },
+    {
+     "tool": "commit",
+     "input": {},
+     "by": "mcp"
+    }
+   ],
+   "expect": [
+    {
+     "error": "the designer accepts"
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "door-web-overlap-refused",
+   "category": "doors",
+   "request": "(A web page) Remove the overlap in n.",
+   "calls": [
+    {
+     "tool": "edit",
+     "input": {
+      "steps": [
+       {
+        "op": "removeOverlap",
+        "args": {},
+        "glyph": "n"
+       }
+      ],
+      "why": "Merge"
+     },
+     "by": "web"
+    }
+   ],
+   "expect": [
+    {
+     "error": "may not run removeOverlap"
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "door-web-cannot-undo",
+   "category": "doors",
+   "request": "(A web page) Undo the designer's last edit.",
+   "setup": [
+    "edit nudgeNodes ids=n2 dx=0 dy=10 -- Nudge up"
+   ],
+   "calls": [
+    {
+     "tool": "history",
+     "input": {
+      "action": "undo"
+     },
+     "by": "web"
+    }
+   ],
+   "expect": [
+    {
+     "error": "may list the history but not undo"
+    },
+    {
+     "undoDepth": 1,
+     "afterError": true
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "door-mcp-rejects-only-own",
+   "category": "doors",
+   "request": "(An MCP client) Reject the designer's proposal to narrow the n.",
+   "setup": [
+    "propose setWidth width=500 -- Narrow n"
+   ],
+   "calls": [
+    {
+     "tool": "commit",
+     "input": {
+      "proposal": "$p1",
+      "reject": true
+     },
+     "by": "mcp"
+    }
+   ],
+   "expect": [
+    {
+     "error": "not a proposal this MCP client made"
+    },
+    {
+     "openProposals": 1,
+     "afterError": true
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "door-web-export-refused",
+   "category": "doors",
+   "request": "(A web page) Export the font as OTF.",
+   "calls": [
+    {
+     "tool": "project",
+     "input": {
+      "action": "export",
+      "format": "otf"
+     },
+     "by": "web"
+    }
+   ],
+   "expect": [
+    {
+     "error": "a web page may not write a font file"
+    },
+    {
+     "openProposals": 0,
+     "afterError": true
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "door-mcp-cannot-open",
+   "category": "doors",
+   "request": "(An MCP client) Open the project called Other.",
+   "calls": [
+    {
+     "tool": "project",
+     "input": {
+      "action": "open",
+      "project": "Other"
+     },
+     "by": "mcp"
+    }
+   ],
+   "expect": [
+    {
+     "error": "is the designer's step"
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
   }
  ]
 }
