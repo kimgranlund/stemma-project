@@ -1,0 +1,107 @@
+# UI colours: one generated system for the chrome and the canvas
+
+Every colour outside a built font's own pixels is a token, and every token is a role of one colour system. The system is generated, not picked: `src/colors.css` comes out of the ui-colors design skill (Claude design plugin, `scripts/system.mjs`, read 15 December 2026) from the request in `src/ui/colors.request.json`. The app names its colours as roles of that system in `src/ui/uiColors.js`, and `scripts/build-tokens.mjs` writes them into `src/tokens.css` beside the lengths. `src/app.css` reads only the tokens; the lint check `raw-color` (rule U4) fails a literal colour anywhere else. Issue #378.
+
+## The system
+
+- **Modes.** Light and dark, each generated for its own scheme (never inverted), and a higher-contrast twin of each that the page takes on its own under `prefers-contrast: more` (Media Queries Level 5, https://www.w3.org/TR/mediaqueries-5/#prefers-contrast, checked 15 December 2026). The OS preference picks the mode; the classes `.light`, `.dark` and `.contrast-more` on the root force one.
+- **Neutrals.** Three neutral families, generated separately: the ground (the page and the canvas), the surface (panes, bars, fields, menus) and the ink (text). Their ends are pinned to the colours the app already had: page #f6f5f2, panel white and ink #1b1b1f in light; page #17171a, panel #212126 and ink #ececef in dark.
+- **Accents.** Twelve hue families of twelve steps each, every step placed at an APCA contrast against its mode's page. The primary is pinned to the app's blue #2f5bd3 and the secondary (the agent) to its purple #b04ad8, in light; dark generates its own. Warning is orange, critical red, success green, info cyan.
+- **Modes follow the OS.** `src/colors.css` also declares forcing classes (`.dark`, `.light.contrast-more`), but nothing in the app sets them, the elevation shadows follow the media query alone, and the app's tokens resolve on the root, so a forced class on the root or a subtree is not supported; `src/tokens.css` re-points its tokens under the media queries only.
+- **Gamut.** sRGB values first, with a Display P3 upgrade under `@media (color-gamut: p3)` (Media Queries Level 4, https://www.w3.org/TR/mediaqueries-4/#color-gamut, checked 15 December 2026). Every value is an `oklch()` colour or an alias: nothing is mixed in the browser.
+- **Size.** About 200 KB raw and 19 KB gzipped, one stylesheet with no build step. The request turns off what the app does not read (alpha steps, the tonal scale, the data series), which halves it. The app reads about 60 of its roughly 375 variables per mode; `build-colors.mjs` could emit only their alias closure, keeping the full file as the checked source. Left for its own change.
+
+## How the app reads it
+
+`COLORS` in `src/ui/uiColors.js` is the one home of the app's colour names: `--bg`, `--panel`, `--ink`, `--muted`, `--line`, `--accent` and its states, `--focus`, `--agent`, `--warn`, `--alert`, and the canvas's own: `--outline-stroke`, `--node`, `--node-stroke`, `--handle`, `--metric`, `--selection`, `--highlight`, `--anchor` and the path inspector's three segment kinds. Each is a role (`--panel` is the surface, `--muted` is `fg-muted`), so a regenerated system moves every rule at once.
+
+A role can differ per mode where a mark needs another step of its ramp there. The selection is primary step 10 in light, 11 in dark (step 10 is too dark on the dark canvas) and 9 in dark with more contrast (11 would be nearly the ink); the agent, the handles, the inspector's segments, the dark primary hover and the hover row move the same way. Each such token is in a pair that checks it in every mode. A contrast mode falls back to its scheme, a scheme to light, and `src/tokens.css` re-points only the tokens that move, on the same media queries and classes as the system.
+
+## The canvas, tuned for visibility
+
+`PAIRS` is the contract the canvas and the chrome are tuned against: each foreground on its background, with a floor in APCA Lc (APCA-W3 0.0.98G-4g, https://github.com/Myndex/apca-w3, checked 15 December 2026), held in all four modes. The floors are Stemma's own, set by what each mark does, not read from APCA's font-size table: 90 for the outline (the thing being drawn), 75 for body text, 60 for labels, links, warnings and anchor names, 45 for placeholders and fine marks (a 1 px handle line, the 1.5 px ghost), 30 for spot marks (zones, cuts, inspector segments) and 15 for metric lines, which must be there but never louder than the drawing. APCA's own table asks more of text this small; Stemma's 11 to 13 px labels sit at 60 or above in light and dark, and the table below says where each pair actually lands. The contrast modes raise every floor by 15, to at most 90.
+
+Three more tables hold what PAIRS cannot:
+
+- `DISTINCT`: marks that must differ from each other, at least OKLab ΔE × 100 10 apart (five just-noticeable differences, one floor for every pair): the selection from the outline and from the agent, the handles from the outline, the inspector's three kinds from one another and from the agent.
+- `STATES`: a control's rest, hover and pressed faces, at least ΔE 4 apart (two JNDs, the colour system's own hover threshold), so a press always shows.
+- `DIMMED`: every mark `app.css` draws at an opacity, measured as painted (the token composited at that alpha over the page): context glyphs, faint handles, inspector segments, zone bands, placed cuts, the pen's and the probe's lines. A line mark has an Lc floor; a faint tint has a ΔE floor against the page instead, because APCA clips a faint mark to 0 on a dark page though it is plainly there. A mark that would fall under its raised floor in a contrast mode takes its full colour under `prefers-contrast: more`. `test/uiColors.test.js` fails a rule that dims a colour and is not listed.
+
+Measured from `src/colors.css` (`node scripts/build-colors.mjs --report`), APCA |Lc| per mode:
+
+| Pair | Floor | Light | Dark | Light, more contrast | Dark, more contrast |
+|---|---|---|---|---|---|
+| `--ink` on `--bg` | 75 (90) | 98.1 | 94.6 | 98.1 | 94.6 |
+| `--ink` on `--panel` | 75 (90) | 104.1 | 93.3 | 104.1 | 93.3 |
+| `--muted` on `--panel` | 60 (75) | 92.6 | 73.2 | 97.1 | 87.4 |
+| `--muted` on `--bg` | 60 (75) | 86.6 | 74.4 | 91.2 | 88.7 |
+| `--subtle` on `--panel` | 45 (60) | 80.3 | 61.7 | 90.2 | 70.4 |
+| `--accent-ink` on `--accent` | 60 (75) | 77.6 | 75.7 | 78.3 | 77 |
+| `--accent-ink` on `--accent-hover` | 60 (75) | 84 | 60.8 | 87.5 | 85.1 |
+| `--accent-ink` on `--accent-active` | 60 (75) | 90.1 | 88.3 | 96.1 | 93.2 |
+| `--agent-ink` on `--agent-solid` | 60 (75) | 68.3 | 62 | 77.8 | 77.2 |
+| `--ink` on `--accent-subtle` | 75 (90) | 88 | 90.9 | 93.2 | 90.1 |
+| `--ink` on `--panel-hover` | 75 (90) | 92.1 | 88.7 | 97.4 | 91.4 |
+| `--muted` on `--panel-hover` | 60 (75) | 80.6 | 68.6 | 90.4 | 85.5 |
+| `--accent-text` on `--panel` | 60 (75) | 92.5 | 66.1 | 99.4 | 93.6 |
+| `--alert-ink` on `--alert` | 60 (75) | 63.4 | 66.1 | 77.4 | 78.9 |
+| `--alert-text` on `--panel` | 60 (75) | 87.5 | 70.9 | 98.8 | 94.2 |
+| `--warn` on `--panel` | 60 (75) | 88.3 | 71.7 | 99.4 | 94.1 |
+| `--warn` on `--bg` | 60 (75) | 82.4 | 73 | 93.5 | 95.4 |
+| `--focus` on `--panel` | 45 (60) | 92.5 | 66.1 | 99.4 | 93.6 |
+| `--focus` on `--bg` | 45 (60) | 86.5 | 67.4 | 93.5 | 94.9 |
+| `--inverse-ink` on `--inverse` | 75 (90) | 99.8 | 93.5 | 99.8 | 93.5 |
+| `--line-strong` on `--panel` | 15 (30) | 51.6 | 38.5 | 61.2 | 45.2 |
+| `--outline-stroke` on `--bg` | 90 (90) | 98.1 | 94.6 | 98.1 | 94.6 |
+| `--node-stroke` on `--node` | 90 (90) | 104.1 | 93.3 | 104.1 | 93.3 |
+| `--handle` on `--bg` | 45 (60) | 73.5 | 54.4 | 82.8 | 77 |
+| `--metric` on `--bg` | 15 (30) | 40.2 | 28.8 | 48.1 | 34.1 |
+| `--metric-strong` on `--bg` | 45 (60) | 86.6 | 74.4 | 91.2 | 88.7 |
+| `--selection` on `--bg` | 45 (60) | 79.8 | 67.4 | 83.6 | 77.3 |
+| `--selection` on `--node` | 45 (60) | 85.8 | 66.1 | 89.5 | 76 |
+| `--agent` on `--bg` | 45 (60) | 73.3 | 55.1 | 82.9 | 77.5 |
+| `--highlight` on `--bg` | 30 (45) | 59.3 | 38.4 | 73.7 | 79.2 |
+| `--anchor` on `--bg` | 60 (75) | 81.6 | 72.2 | 92.9 | 95.5 |
+| `--segment-line` on `--bg` | 30 (45) | 71.3 | 54.9 | 84.7 | 77.3 |
+| `--segment-cubic` on `--bg` | 30 (45) | 71.8 | 54.9 | 84.5 | 81.5 |
+| `--segment-quadratic` on `--bg` | 30 (45) | 50 | 77.9 | 53.7 | 79.1 |
+
+What moved, against the old hand-picked values (measured the same way): the handle colour was one grey (#8a8a93) in both schemes, Lc 55.8 on the light canvas and 38.9 on the dark one, under the 45 a 1 px line needs; it is now neutral step 10, Lc 73.5 and 54.4. Metric lines were Lc 24.6 on light and 9.4 on dark, under the 15 floor; they are 40.2 and 28.8. The dark selection (#6b9bff) was Lc 48.6; primary step 11 is 71.9 and still blue enough not to read as the outline. The inspector's segment colours, the saved dot, the anchors and the dialog backdrops were literals that no dark mode touched; they are roles now (the quadratic segment is amber, so the inspector never paints in the agent's purple). The pen's marks and the ink bounds drew in the accent, Lc 36.8 on the dark canvas for a 1.5 px line; they take the selection. The person's chat lines were body text on the solid accent, Lc 62.8 in dark against a body-text floor of 75; they are a tint of the accent under the ink.
+
+## Misses, reported as found
+
+`KNOWN` lists the misses measured and accepted, each with the value it had; `build-colors.mjs --check` fails on any other miss, on a listed one that worsens by more than 0.5, and on one that no longer happens. Both are in the dark mode with more contrast, where every accent step that clears the raised floor sits close to the ink:
+
+- The selection and the agent's marks are ΔE 7.3 apart against 10. Blue and purple converge near the ink; the agent's ghost outline is also dashed, so the two are told apart by shape as well.
+- The handles and the outline are ΔE 9.7 apart against 10. The handle step that would sit further from the ink (neutral 8, Lc 45) misses the raised handle floor of 60 instead.
+
+The generator's own report for the request (15 December 2026): no contrast pair under its threshold in light or dark, one in each contrast mode (the neutral solid's muted label, which the app does not use); surface against page ΔE 3.0 in light and 4.4 in dark; the primary anchor sits darker than step 9's target in light (it is kept exact), and the ground and ink pins sit a tone off the generator's default page, which only shifts the accents' first steps. The generator solves labels with its own APCA, which works on tones and reads more lenient than APCA-W3 for light labels; the request asks it for 78 on solids in the contrast modes so that the labels clear 75 by APCA-W3 too.
+
+## Regenerating
+
+```sh
+node <ui-colors>/scripts/system.mjs --request src/ui/colors.request.json --out /tmp/colors
+node scripts/build-colors.mjs --from /tmp/colors
+node scripts/build-colors.mjs --check
+```
+
+The generator is not in this repo, so CI never runs it. `--from` refuses an output made from another request, and stamps `src/colors.css` with the sha256 of its request and of its body; `--check` then proves, with no generator at hand, that the file is unedited, made from the request as it is now, and that every pair holds.
+
+## Checks
+
+- `npm run validate` runs `build-colors.mjs --check` and the lint check `raw-color` (U4). Its negative control flags a hex, an `rgba()` split across lines, `color-mix()`, an inline `oklch()`, a named colour in any case (`Tomato`), a canvas `fillStyle`, `setAttribute('fill', …)`, an SVG `stroke="#…"` and an `element.style` colour, and leaves alone comments, `white-space`, an animation named `red`, a font called Black, `url(#id)`, `currentColor`, the forced-colours system colours and a `raw colour:` line. Two literals stay, each marked: the white a sketch is flattened onto and the red ring in a picture for the model, which are pictures, not chrome.
+- `test/uiColors.test.js`: APCA against the published APCA-W3 values, every token resolving in every mode, every pair at its floor with a broken system as the negative control, a known miss that worsens failing, every dimmed rule in `app.css` listed in `DIMMED` and its more-contrast alpha in the stylesheet, the per-mode fallback, and every `var(--…)` in `app.css` declared.
+
+## Decisions
+
+- **2026-12-15. One generated colour system, light and dark, with a higher-contrast twin of each.** Kim asked for the colour pass of the UI overhaul (issue #378) with the ui-colors skill. The skill's default dim mode is left out: the app has no use for a third dark. The contrast twins follow the OS setting with no control in the app.
+- **2026-12-15. The app's colours pinned, not redesigned.** The page, panel and ink of both schemes and the light primary and agent colours are anchors, so the app reads as it did; the system fills in every step between, and dark generates its own accents. A brand-exact dark accent was not asked for.
+- **2026-12-15. APCA is the contract, held in code.** The generator reports contrast and never fixes it, so the app holds its own pairs: `PAIRS` and `DISTINCT` in `src/ui/uiColors.js`, checked in every mode by `npm run validate`. A miss is fixed by another role or a regenerated system, or accepted in `KNOWN` with its reason; a hex never patches it. WCAG 2 ratios are no longer quoted in comments.
+- **2026-12-15. Text floors raised to 60.** The request sets the generator's text threshold to 60 (75 in the contrast modes) instead of its default 45, since Stemma's text is 11 to 13 px; the contrast modes' labels on solids were solved for 75 (raised to 78 below). Raising the light and dark solid floor to 60 too was tried and dropped: it pushed every dark step 9 below step 8 (Lc 15 on the page), so dark solids vanished.
+- **2026-12-15. The generated file is committed with a stamp, not regenerated in CI.** The generator lives in the design plugin, outside this repo and its no-dependency rule, so `build-colors.mjs` never runs it; the header's two hashes make a hand edit or a stale request fail instead.
+- **2026-12-15. A role can differ per mode.** Where one step cannot serve a mark in every mode (the selection, the agent, the handles, the dark primary hover), `COLORS` names a step per mode and `src/tokens.css` re-points only those tokens. The dark hover of a primary button deepens instead of lightening, since lightening took its white label to Lc 45.
+- **2026-12-15. The independent review's findings, fixed in the same PR.** A Fable review found no blockers and seven things to fix: `raw-color` missed named colours, `color-mix()`, multi-line values and script-drawn colours (rewritten, with a ten-file negative control); opacity was an unchecked channel (`DIMMED`); painted pairs were missing (the chat lines, labels on the pressed and agent fills, text on a hover row); the dark hover equalled pressed (`STATES`, dark hover is step 8); `KNOWN` was keyed by name only (it now holds the measured value); the floors were described as APCA's own (they are Stemma's, said so); and the forcing classes were half-wired (dropped from the tokens; the app follows the OS).
+- **2026-12-15. One ΔE floor for every distinct pair.** The first floors (12, 15, 20) were fitted to what the first system measured; every pair now holds ten, five JNDs, and the two that miss in dark with more contrast are listed with their values.
+- **2026-12-15. Labels on solids solved for 78 in the contrast modes.** The generator's tone-based APCA read 75 where APCA-W3 read 73.9 and 74.8; asking it for 78 clears 75 by both, and both entries left `KNOWN`.
+- **2026-12-15. The dark accent pinned darker, and the browser smokes read any colour.** The browser smokes (`scripts/layout-smoke.cjs` and the others that share `scripts/smoke-contrast.cjs`) parsed only `rgb()`, and the computed colours of this system are `oklch()`, so every smoke stopped at its first contrast report. The helper now draws each colour on a 1 × 1 canvas and reads back sRGB bytes. Running them again showed the dark accent's white label at 3.35:1 by WCAG 2, under the 4.5:1 those smokes hold text to (APCA Lc 62.8, over Stemma's floor of 60): the generated dark solid sat lighter than the light one. The primary anchor now pins dark to #3460d8, so the dark solid's label reads 5.05:1 and the smokes pass in both schemes.
+
