@@ -34,6 +34,13 @@ export const LEGACY_VERSIONS = Object.freeze(['2025-11-25', '2025-06-18', '2025-
 const VERSION_KEY = 'io.modelcontextprotocol/protocolVersion';
 const SERVER_INFO_KEY = 'io.modelcontextprotocol/serverInfo';
 const CAPABILITIES_KEY = 'io.modelcontextprotocol/clientCapabilities';
+/**
+ * The per-request protocol fields of 2026-07-28 (basic, "Per-request protocol fields", checked 15 December
+ * 2026). Any one of them in _meta says the client speaks that revision, so a request carrying one without a
+ * string protocolVersion is malformed (-32602), not legacy. Other io.modelcontextprotocol/* keys are not
+ * sniffed: an official extension may define them in either era (#387).
+ */
+const MODERN_KEYS = Object.freeze([VERSION_KEY, CAPABILITIES_KEY, 'io.modelcontextprotocol/clientInfo', 'io.modelcontextprotocol/logLevel']);
 
 /** Marks a line that is not JSON. */
 const PARSE_ERROR = Symbol('parse error');
@@ -166,7 +173,14 @@ export function createMcpServer({ session, tools, name = 'stemma', version = '0.
       legacy = LEGACY_VERSIONS.includes(asked) ? asked : LEGACY_VERSIONS[0];
       return ok(id, { protocolVersion: legacy, capabilities: { tools: { listChanged: false } }, serverInfo, instructions: INSTRUCTIONS });
     }
-    const modern = requested !== undefined;
+    const meta = params?._meta;
+    const modern = meta !== null && typeof meta === 'object' && MODERN_KEYS.some((k) => Object.hasOwn(meta, k));
+    // A modern request must name its version as a string (2026-07-28 basic: protocolVersion is a required
+    // string field; a request missing a required field is malformed, -32602). Checked first, so the
+    // version error below only ever names an unserved string.
+    if (modern && typeof requested !== 'string') {
+      return fail(id, ERR.params, `Invalid params: a request with per-request protocol fields in _meta names its protocol version in _meta["${VERSION_KEY}"], a string such as "${MODERN_VERSIONS[0]}" (${requested === undefined ? 'missing' : `got ${requested === null ? 'null' : Array.isArray(requested) ? 'an array' : `a ${typeof requested}`}`})`, { field: VERSION_KEY });
+    }
     if (modern && !MODERN_VERSIONS.includes(requested)) {
       // The versions a request may name in _meta; the legacy ones are reached through initialize.
       return fail(id, ERR.version, 'Unsupported protocol version', { supported: [...MODERN_VERSIONS], requested });
