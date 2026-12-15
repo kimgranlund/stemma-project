@@ -115,6 +115,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `uiColors.test.js` | The UI's colours (docs/design/ui-colors.md): APCA and OKLab are computed as their references give them, every app token names a role the generated system has in every mode, every … |
 | `uiContext.test.js` | What the chat agent sees of the screen: the UI manifest (src/ui/uiManifest.js), context.view, describe("ui") and the view note the chat sends when the view changed … |
 | `uiGeometry.test.js` | The UI's lengths (docs/design/ui-geometry.md): the table in src/ui/uiGeometry.js holds the system's identities, matches the ui-geometry skill's affine preset at 13 px, and agrees … |
+| `uiMaterial.test.js` | The chrome's material (docs/design/ui-materials.md): every surface is classified by the ui-materials skill's rules, its rule in src/app.css paints with the tokens its attributes … |
 | `uiPanels.test.js` | The Info, Log and Changes panels' pure models (src/ui/infoModel.js, src/ui/logModel.js), read on a deep-frozen font: a panel only reads. |
 | `variable-features.test.js` | Variable features (issue #233): Glyphs' condition, #ifdef VARIABLE and variable positions, converted as glyphsLib 6.17.2 converts them, and feaLib's conditionset, variation blocks … |
 | `variable-fonts.test.js` | Every variable font a designspace describes (issue #236): a <variable-fonts> element, as in Mutator Sans (LettError/mutatorSans), and one font per value of a discrete axis, each … |

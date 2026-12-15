@@ -898,12 +898,13 @@ const rawPx = {
 
 // U4: every colour of the chrome and the canvas is a token (docs/design/ui-colors.md): a role of the generated system in
 // src/colors.css, named in src/ui/uiColors.js and written into src/tokens.css. A literal colour anywhere else (a hex,
-// rgb(), hsl(), hwb(), lab(), lch(), oklab(), oklch(), color(), or a named colour such as white) fails, so a colour can't
+// rgb(), hsl(), hwb(), lab(), lch(), oklab(), oklch(), color(), or a named colour such as white) fails, and so does a
+// colour derived in the browser (color-mix(), light-dark()), which no contrast check sees, so a colour can't
 // drift from the system or miss its contrast check. Scanned: the stylesheets under src/ but the two generated files
 // and vendor/, and inline styles in index.html and src/. Not flagged: comments, keywords that are not colours
 // (currentColor, transparent, inherit), the CSS system colours forced-colours mode uses (Canvas, CanvasText,
 // Highlight…), and a line whose own comment starts "raw colour:" and says why.
-const COLOR = /#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(|(?<![\w-])(?:white|black|red|green|blue|gray|grey|orange|yellow|purple)(?![\w-])/;
+const COLOR = /#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix|light-dark)\(|(?<![\w-])(?:white|black|red|green|blue|gray|grey|orange|yellow|purple)(?![\w-])/;
 const rawColor = {
   name: 'raw-color',
   criteria: 'U4',
@@ -923,12 +924,13 @@ const rawColor = {
   bad: [
     { file: 'src/a.css', text: '/* #fff in a comment */\n.a { color: #fff; }\n.b { white-space: nowrap; background: var(--panel); }\n.c { color: white; /* raw colour: why */ }\n' },
     { file: 'src/b.css', text: '.d { box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4); }\n' },
+    { file: 'src/e.css', text: '.g { background: color-mix(in srgb, var(--accent) 35%, transparent); }\n' },
     { file: 'src/c.css', text: '@media (forced-colors: active) { .e { color: CanvasText; border-color: currentColor; } }\n.f { --gray-text: var(--muted); }\n' },
     { file: 'src/d.js', text: "const t = `<div style=\"color: oklch(0.5 0.1 200)\">`;\nconst s = 'red is a word';\n" },
     { file: 'index.html', text: '<div style="color: var(--ink)"></div>\n' },
   ],
   exact: true,
-  expect: ['src/a.css', 'src/b.css', 'src/d.js'],
+  expect: ['src/a.css', 'src/b.css', 'src/d.js', 'src/e.css'],
 };
 
 // X10: every op is exercised by at least one geometric eval case. The cases run with each op's

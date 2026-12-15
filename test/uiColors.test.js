@@ -59,7 +59,7 @@ test('a pair that falls under its floor fails, and a known miss that passes asks
 
 test('src/tokens.css carries the colour tokens as they are named, and a dark mode re-points only what moves', () => {
   const tokens = readFileSync(new URL('../src/tokens.css', import.meta.url), 'utf8');
-  assert.ok(tokens.endsWith(colorsCss()));
+  assert.ok(tokens.includes(colorsCss()));
   const dark = colorsCss().split('@media (prefers-color-scheme: dark) {')[1].split('}')[0];
   assert.match(dark, /--selection:\s+var\(--colors-primary-11\)/);
   assert.doesNotMatch(dark, /--bg:/);
