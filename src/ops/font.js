@@ -7,7 +7,7 @@
 import { makeLayer } from '../core/model.js';
 import { applyFields } from '../core/projectFields.js';
 import { mustBeValid } from './master.js';
-import { partProblem, namesProblem } from '../core/parts.js';
+import { partProblem, namesProblem, BUILTIN_PARTS } from '../core/parts.js';
 import { FEATURES_FROM_NAMES_KEY, NAME_FEATURES, NAME_FEATURE_TAG, featuresFromNamesOf } from '../core/nameFeatures.js';
 /** @import { Registry } from '../core/registry.js' */
 /** @import { Master } from '../core/types.js' */
@@ -227,9 +227,13 @@ export function register(registry) {
         if (!Object.keys(now.names).length) delete now.names;
       }
       const named = [...new Set(Object.values(now.names ?? {}).flatMap((x) => Object.keys(/** @type {object} */ (x))))];
-      for (const [name, def] of Object.entries(parts ?? {})) {
-        const problem = def === null ? null : partProblem(name, def, named);
-        if (problem) return ctx.fail(`setSystem: ${problem}`);
+      // Every part in force after the change is checked against every named value after it, so a name
+      // that an existing part's argument already uses is refused whichever is set first.
+      const ownAfter = { ...(now.parts ?? {}) };
+      for (const [name, def] of Object.entries(parts ?? {})) { if (def === null) delete ownAfter[name]; else ownAfter[name] = def; }
+      for (const [name, def] of Object.entries({ ...BUILTIN_PARTS, ...ownAfter })) {
+        const problem = partProblem(name, def, named);
+        if (problem) return ctx.fail(`setSystem: ${problem}${Object.hasOwn(ownAfter, name) ? '' : ' (a built-in part)'}`);
       }
       for (const m of masters) for (const c of cases) {
         const cur = { ...(now.masters[m.id]?.[c] ?? {}) };

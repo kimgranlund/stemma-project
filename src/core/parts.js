@@ -22,6 +22,9 @@ export const SKELETON_NAMES = ['W', 'H', 'stem', 'roundStem', 'thin', 'diag', 'o
 
 /** The stroke keys a part's stroke may have: a skeleton stroke's, never another part. */
 const STROKE_KEYS = ['points', 'width', 'widths', 'cap', 'join', 'closed', 'ellipse'];
+// The caps addStroke takes (src/ops/shape.js) and the kinds of skeleton point (src/core/stroke.js).
+const CAPS = ['butt', 'square', 'round', 'horizontal', 'vertical'];
+const POINT_TYPES = ['corner', 'smooth', 'o'];
 
 // The half of a span and the middle of two heights, written out: a part's expressions have no local names.
 const half = (/** @type {string} */ a, /** @type {string} */ b) => `((${b}) - (${a}))/2`;
@@ -56,12 +59,14 @@ export const BUILTIN_PARTS = {
     };
   })(),
   // A bowl from a stem at x out to a round whose centre line reaches right, between the centre lines
-  // top and bottom: D's bowl with bottom thin/2, R's and P's above a bar. right sets the width; the
-  // round is a half circle of half the bowl's height, joined to the stem by straight runs.
+  // top and bottom: D's bowl by default, R's and P's above a bar. The stroke is roundStem wide, so the
+  // defaults put its outer edges on the baseline and the cap height. right sets the width; the round
+  // is a half circle of half the bowl's height, joined to the stem by straight runs, so right - x is
+  // at least half of top - bottom (a narrower bowl folds back on itself).
   bowl: (() => {
     const rr = half('bottom', 'top'), mid = `((bottom) + ${rr})`, turn = `(right - ${rr})`;
     return {
-      concept: 'anatomy:bowl', params: { top: 'H - thin/2', bottom: 'thin/2' }, required: ['x', 'right'],
+      concept: 'anatomy:bowl', params: { top: 'H - roundStem/2', bottom: 'roundStem/2' }, required: ['x', 'right'],
       strokes: [{
         points: [
           ['x', 'top'], [turn, 'top', 'smooth'], [`${turn} + k*${rr}`, 'top', 'o'], ['right', `${mid} + k*${rr}`, 'o'],
@@ -81,7 +86,37 @@ export const BUILTIN_PARTS = {
 
 /** Every identifier an expression uses. @param {unknown} expr @returns {string[]} */
 function namesIn(expr) {
-  return typeof expr === 'string' ? expr.match(/[A-Za-z_][A-Za-z0-9_]*/g) ?? [] : [];
+  return typeof expr === 'string' ? tokensOf(expr).filter((t) => /^[A-Za-z_]/.test(t)) : [];
+}
+
+/** An expression's tokens, split as src/draw/expr.js splits them, so 1e3 is a number and not the name e3. @param {string} src */
+function tokensOf(src) {
+  return src.match(/\d*\.?\d+(?:e[-+]?\d+)?|[A-Za-z_][A-Za-z0-9_]*|[-+*\/()]|\S/g) ?? [];
+}
+
+/**
+ * Why an expression does not parse, or null: the grammar of src/draw/expr.js (numbers, names,
+ * + - * / and parentheses), checked without values so a value that breaks every draw is refused
+ * when it is set. @param {unknown} expr @returns {string | null}
+ */
+function syntaxProblem(expr) {
+  if (typeof expr !== 'string') return null;
+  const toks = tokensOf(expr);
+  let i = 0;
+  /** @returns {string | null} */
+  const sum = () => { let e = unary(); while (!e && (toks[i] === '+' || toks[i] === '-' || toks[i] === '*' || toks[i] === '/')) { i++; e = unary(); } return e; };
+  /** @returns {string | null} */
+  const unary = () => {
+    while (toks[i] === '-' || toks[i] === '+') i++;
+    const t = toks[i++];
+    if (t === undefined) return 'it ends too soon';
+    if (t === '(') { const e = sum(); if (e) return e; return toks[i++] === ')' ? null : 'a ( is not closed'; }
+    if (/^\d*\.?\d+/.test(t) || /^[A-Za-z_]/.test(t)) return null;
+    return `${t} is out of place`;
+  };
+  const e = sum();
+  if (e) return `"${expr}" is not an expression: ${e}`;
+  return i < toks.length ? `"${expr}" is not an expression: ${toks[i]} is out of place` : null;
 }
 
 /** Every expression in a stroke, with where it is. @param {any} st @returns {[unknown, string][]} */
@@ -125,6 +160,8 @@ export function partProblem(name, def, named = /** @type {string[]} */ ([])) {
   if (new Set(args).size !== args.length) return `part ${name}: an argument is both in params and in required`;
   for (const [a, v] of Object.entries(params)) {
     if (typeof v !== 'number' && typeof v !== 'string') return `part ${name}: the default of ${a} is a number or an expression`;
+    const syntax = syntaxProblem(v);
+    if (syntax) return `part ${name}: the default of ${a}: ${syntax}`;
     const bad = namesIn(v).filter((n) => !SKELETON_NAMES.includes(n) && !named.includes(n));
     if (bad.length) return `part ${name}: the default of ${a} uses ${bad.join(', ')}; a default is in the skeleton's names (${SKELETON_NAMES.join(', ')}) and the font's named values only`;
   }
@@ -136,8 +173,16 @@ export function partProblem(name, def, named = /** @type {string[]} */ ([])) {
     if (extra.length) return `part ${name}: strokes[${i}] has no field ${extra.join(', ')}`;
     if (!st.ellipse && (!Array.isArray(st.points) || st.points.length < 2)) return `part ${name}: strokes[${i}].points needs at least two [x, y] points`;
     if (!st.ellipse && st.width === undefined && st.widths === undefined) return `part ${name}: strokes[${i}] needs width or widths`;
+    const caps = Array.isArray(st.cap) ? st.cap : st.cap === undefined ? [] : [st.cap];
+    if ((Array.isArray(st.cap) && st.cap.length !== 2) || caps.some((/** @type {unknown} */ c) => !CAPS.includes(/** @type {string} */ (c)))) return `part ${name}: strokes[${i}].cap is one of ${CAPS.join(', ')}, or [start, end]`;
+    for (const [j, pt] of (st.points ?? []).entries()) {
+      if (!Array.isArray(pt) || pt.length < 2 || pt.length > 3) return `part ${name}: strokes[${i}].points[${j}] is [x, y] or [x, y, type]`;
+      if (pt[2] !== undefined && !POINT_TYPES.includes(pt[2])) return `part ${name}: strokes[${i}].points[${j}] has type ${JSON.stringify(pt[2])}; a point is ${POINT_TYPES.join(', ')} or has no type (a corner)`;
+    }
     for (const [expr, where] of expressionsOf(st)) {
       if (typeof expr !== 'number' && typeof expr !== 'string') return `part ${name}: strokes[${i}].${where} is a number or an expression`;
+      const syntax = syntaxProblem(expr);
+      if (syntax) return `part ${name}: strokes[${i}].${where}: ${syntax}`;
       const bad = namesIn(expr).filter((n) => !SKELETON_NAMES.includes(n) && !args.includes(n) && !named.includes(n));
       if (bad.length) return `part ${name}: strokes[${i}].${where} uses ${bad.join(', ')}, which is neither an argument (${args.join(', ') || 'none'}), a skeleton name nor one of the font's named values`;
     }
@@ -167,7 +212,7 @@ export function expandParts(strokes, parts) {
   const used = new Set();
   for (const [i, st] of strokes.entries()) {
     if (!st || typeof st !== 'object' || st.part === undefined) { out.push(st); continue; }
-    const def = parts[st.part];
+    const def = typeof st.part === 'string' && Object.hasOwn(parts, st.part) ? parts[st.part] : undefined;
     if (!def) throw new Error(`strokes[${i}] refers to part ${st.part}, which this font does not have. Parts: ${Object.keys(parts).join(', ')}. A skeleton saved in another project needs that project's parts (setSystem parts).`);
     const { part, ...args } = st;
     const known = [...Object.keys(def.params ?? {}), ...(def.required ?? [])];
@@ -214,6 +259,8 @@ export function namesProblem(names) {
     if (SKELETON_NAMES.includes(name)) return `named value ${name} is already a skeleton name (${SKELETON_NAMES.join(', ')}); call it something else`;
     if (typeof v !== 'number' && typeof v !== 'string') return `named value ${name} is a number in font units or an expression, such as "H*0.52" or "2*stem + counter"`;
     if (typeof v === 'number' && !Number.isFinite(v)) return `named value ${name} is a finite number`;
+    const syntax = syntaxProblem(v);
+    if (syntax) return `named value ${name}: ${syntax}`;
     const bad = namesIn(v).filter((n) => !NAMED_FROM.includes(n) && !all.includes(n));
     if (bad.length) return `named value ${name} uses ${bad.join(', ')}; a named value is in the spec's names (${NAMED_FROM.join(', ')}) and the other named values${bad.includes('W') ? ', not W, since a width can name it' : ''}`;
   }

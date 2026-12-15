@@ -101,6 +101,15 @@ test('a part the font redefines reaches every letter that uses it; system show l
   assert.equal(s.font.settings.font.system.parts, undefined);
 });
 
+test('a part with an unknown cap, point type or a prototype name is refused', () => {
+  const stroke = { points: [['x', 0], ['x', 'H']], width: 'stem' };
+  assert.match(partProblem('p', { required: ['x'], strokes: [{ ...stroke, cap: 'flat' }] }) ?? '', /cap is one of butt/);
+  assert.match(partProblem('p', { required: ['x'], strokes: [{ ...stroke, points: [['x', 0, 'curve'], ['x', 'H']] }] }) ?? '', /type "curve"/);
+  assert.equal(partProblem('p', { required: ['x'], strokes: [{ ...stroke, cap: ['round', 'butt'] }] }), null);
+  assert.throws(() => expandParts([{ part: 'constructor' }], BUILTIN_PARTS), /part constructor, which this font does not have/);
+  assert.throws(() => compileSkeleton(createSampleFont(), { case: 'upper', width: 0.7, sides: ['straight', 'straight'], strokes: [null] }, { glyph: 'H' }), /strokes\[0\] is a stroke object/);
+});
+
 test('arch, bowl and turnIn draw the Create A, D and G parts', async () => {
   const s = fresh();
   await runCommand(s, SPEC);
@@ -115,6 +124,10 @@ test('arch, bowl and turnIn draw the Create A, D and G parts', async () => {
     { part: 'stem', x: 'stem/2' }, { part: 'bowl', x: 'stem/2', right: 'W - roundStem/2' }] };
   await runCommand(s, `draw D --skeleton '${JSON.stringify(D)}'`);
   assert.deepEqual(runsAt(s, 'D', 350), [[50, 150], [350, 450]], 'stem, then the bowl\'s side, whose outer edge is W');
+  // thin (80) is lighter than roundStem (100): the bowl's flat runs still sit on the baseline and the cap height.
+  const ys = [160, 200, 250, 300, 350].flatMap((x) => inkRuns(s.font.glyphs.D.layers['m-light'], { x }, s.font).flat());
+  const [lo, hi] = [Math.min(...ys), Math.max(...ys)];
+  assert.ok(lo >= -0.5 && lo < 8 && hi <= 700.5 && hi > 692, `the bowl stays within the stem's 0 to 700 (it reaches ${lo} to ${hi})`);
   const G = { case: 'upper', width: 'H', sides: ['round', 'straight'], strokes: [
     { points: [['W - roundStem/2', 'H*0.8'], ['roundStem/2', 'H/2'], ['W - roundStem/2', 'H/2']], width: 'roundStem', cap: 'butt' },
     { part: 'turnIn', x: 'W - roundStem/2', to: 'W/2' }] };

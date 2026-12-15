@@ -63,3 +63,23 @@ test('namesProblem orders values that use each other, and dropping one in use is
   await run('system name barHeight=null --case upper -- drop it');
   await assert.rejects(run('system redraw H'), /barHeight/);
 });
+
+test('a named value that does not parse is refused when it is set; 1e3 is a number', async () => {
+  assert.match(namesProblem({ bad: '2*' }) ?? '', /bad: "2\*" is not an expression: it ends too soon/);
+  assert.match(namesProblem({ bad: '(H' }) ?? '', /a \( is not closed/);
+  assert.match(namesProblem({ bad: 'H stem' }) ?? '', /stem is out of place/);
+  assert.equal(namesProblem({ wide: '1e3', half: '-H/2 + (stem*0.5)' }), null);
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  const edit = (args) => runCommand(s, `edit [{"op":"setSystem","args":${JSON.stringify(args)}}]`);
+  await assert.rejects(edit({ case: 'upper', names: { bad: '2*' } }), /not an expression/);
+  assert.equal(s.font.settings?.font?.system?.names, undefined);
+});
+
+test('a name and a part argument clash whichever is set first', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  const edit = (args) => runCommand(s, `edit [{"op":"setSystem","args":${JSON.stringify(args)}}]`);
+  const part = { required: ['level'], strokes: [{ points: [[0, 'level'], ['W', 'level']], width: 'thin' }] };
+  await edit({ parts: { rule: part } });
+  await assert.rejects(edit({ case: 'upper', names: { level: 300 } }), /argument level is one of the font's named values/);
+  await assert.rejects(edit({ case: 'upper', names: { top: 300 } }), /argument top is one of the font's named values; call it something else \(a built-in part\)/);
+});
