@@ -155,6 +155,7 @@ export function referenceTools(shared) {
       const r = await referenceFor(hash, { invert: input.invert ?? null, threshold: input.threshold ?? null });
       return referenceLetter(r, region, null, input.pen ?? input.against?.pen ?? null);
     };
+    if (input.region && input.glyph && !input.against) throw new Error('reference letter: give region to measure the reference, glyph to measure the drawing, or glyph with against: {image, region} to score one against the other; region and glyph alone would leave one of them unread');
     if (input.region && !input.against) {
       const m = await piece(input.image, input.region);
       return { action: 'letter', of: 'the reference', ...m, facets: letterFacets(m) };
