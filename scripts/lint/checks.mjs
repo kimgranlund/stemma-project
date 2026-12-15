@@ -751,6 +751,50 @@ const terms = {
   expect: ['twice: surface', 'two senses: shared tools', 'designer word: layer', 'no home: door', 'retired in src/tools/INDEX.md'],
 };
 
+// ------------------------------------------------------------ F5: rule text has one home (issue #414)
+
+const normText = (t) => t.replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+
+/** The first sentence of each rule in a rules file's text: [{ id, sentence }], sentences of eight words or more. */
+export function ruleSentences(text) {
+  return [...text.matchAll(/^- \*\*([A-Z]\d+),[^*]*\*\*\s*(.+)$/gm)].map((m) => ({ id: m[1], sentence: normText((m[2].match(/^(.+?\.)(\s|$)/) ?? [m[2]])[0]) }))
+    .filter((r) => r.sentence.split(' ').length >= 8);
+}
+
+const rubricRules = {
+  name: 'rubric-rules',
+  criteria: 'F5',
+  input: (root) => ({
+    rubric: readFileSync(join(root, 'docs', 'design', 'code-rubric.md'), 'utf8'),
+    rules: readdirSync(join(root, '.claude', 'rules')).filter((f) => f.endsWith('.md')).flatMap((f) => ruleSentences(readFileSync(join(root, '.claude', 'rules', f), 'utf8')).map((r) => ({ ...r, file: f }))),
+  }),
+  scan: ({ rubric, rules }) => {
+    const out = [];
+    rubric.split('\n').forEach((line, i) => {
+      const m = line.match(/^\|\s*([A-Z]\d+)\s*\|/);
+      if (m) out.push({ key: `row ${m[1]}`, message: `docs/design/code-rubric.md:${i + 1}: a table row for ${m[1]}; a rule's text lives only in .claude/rules/, so name the rule file and keep the reasons here` });
+    });
+    const flat = normText(rubric);
+    for (const r of rules) if (flat.includes(r.sentence))
+      out.push({ key: `copy ${r.id}`, message: `docs/design/code-rubric.md copies ${r.id}'s text from .claude/rules/${r.file}; link to the rule instead` });
+    return out;
+  },
+  bad: {
+    rubric: [
+      '| Id | Severity | Passes when |', '| --- | --- | --- |',
+      '| A1 | Blocker | Font data changes only through the registry. |',
+      '| F3 | Major | The public API block matches. |',
+      'Why: an edit is `{ op, args }` so it can be replayed. Routing is **one envelope**, the same from the canvas, the CLI and a worker everywhere.',
+      // Good parts, which exact keeps unflagged: a bare id in prose, a practice table keyed by name, a short shared phrase.
+      'A1 came from the first cleanup slice.', '| **Checks that bite** | the prototype |', 'An edit is data.',
+    ].join('\n'),
+    rules: ruleSentences('- **A2, blocker.** An edit is `{ op, args }`. Routing is one envelope, the same from the canvas, the CLI and a worker everywhere.\n- **A9, major.** Short rule.\n').map((r) => ({ ...r, file: 'layering.md' }))
+      .concat([{ id: 'A3', sentence: normText('Routing is one envelope, the same from the canvas, the CLI and a worker everywhere.'), file: 'layering.md' }]),
+  },
+  exact: true,
+  expect: ['row A1', 'row F3', 'copy A3'],
+};
+
 // ------------------------------------------------------------ A6, P2, T2, X4, C7, F5 (decision of 13 December 2026)
 
 // A6: a session tool produces L0 steps and runs them through edit. Only the commit path
@@ -1141,5 +1185,5 @@ const opEvals = {
 };
 
 export const CHECKS = [layers, modules, opNames, argNames, opEffects, opPairs, cliParity, uniqueExports, duplicates,
-  unusedExports, deps, silentCatch, noIndexAddress, noDirectGeometry, signalWrites, listenerSignal, glossary, terms,
+  unusedExports, deps, silentCatch, noIndexAddress, noDirectGeometry, signalWrites, listenerSignal, glossary, terms, rubricRules,
   fontWriters, policyReaders, surfaceNeeds, eventSwitch, modelTypedefs, promptBudget, citations, decisions, rawPx, rawColor, opEvals];

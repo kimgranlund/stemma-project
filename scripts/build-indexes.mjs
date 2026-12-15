@@ -5,7 +5,7 @@
 // per file, described by the file's own header (a leading comment, a JSON
 // scheme's definition, a Markdown description), so a description has one home.
 //
-//   node scripts/build-indexes.mjs           rewrite the generated parts
+//   node scripts/build-indexes.mjs           rewrite the generated parts (and CLAUDE.md's rule route table)
 //   node scripts/build-indexes.mjs --check   fail when one is stale, a folder has
 //                                            no INDEX.md, CLAUDE.md does not route to
 //                                            it, or an entry file names a path that
@@ -118,6 +118,32 @@ function firstLine(indexPath) {
   return para ? firstSentence(para) : '';
 }
 
+/**
+ * The rule route table for CLAUDE.md (issue #418): which rule file to read before editing which paths,
+ * from each `.claude/rules/*.md` file's `paths:` front matter. Claude Code loads these by itself; another
+ * host (Codex, any agent reading AGENTS.md) reads this table instead.
+ */
+export function ruleRoutes(root = ROOT) {
+  const dir = join(root, '.claude', 'rules');
+  if (!existsSync(dir)) return '';
+  const rows = readdirSync(dir).filter((f) => f.endsWith('.md')).sort().map((f) => {
+    const fm = readFileSync(join(dir, f), 'utf8').match(/^---\n([\s\S]*?)\n---/);
+    const globs = fm ? [...fm[1].matchAll(/^\s*-\s*"?([^"\n]+?)"?\s*$/gm)].map((m) => m[1]) : [];
+    return { f, globs };
+  });
+  const always = rows.filter((r) => !r.globs.length).map((r) => `| anything in the repo | [\`${r.f}\`](.claude/rules/${r.f}) |`);
+  const scoped = rows.filter((r) => r.globs.length).map((r) => `| ${r.globs.map((g) => `\`${g}\``).join(', ')} | [\`${r.f}\`](.claude/rules/${r.f}) |`);
+  return ['| Before editing | Read |', '|---|---|', ...always, ...scoped].join('\n');
+}
+
+function rebuildClaude(root) {
+  const path = join(root, 'CLAUDE.md');
+  if (!existsSync(path)) return { path, missing: true };
+  const text = readFileSync(path, 'utf8');
+  const hand = text.includes(BEGIN) ? text.split(BEGIN)[0].trimEnd() : text.trimEnd();
+  return { path, text, next: `${hand}\n\n${BEGIN}\n\n${ruleRoutes(root)}\n\n${END}\n` };
+}
+
 function rebuild(root, folder) {
   const path = join(root, folder, 'INDEX.md');
   if (!existsSync(path)) return { path, missing: true };
@@ -139,6 +165,7 @@ export function check(root = ROOT) {
   const problems = [];
   const claude = existsSync(join(root, 'CLAUDE.md')) ? readFileSync(join(root, 'CLAUDE.md'), 'utf8') : null;
   if (!claude) problems.push('CLAUDE.md is missing at the root');
+  else { const c = rebuildClaude(root); if (c.text !== c.next) problems.push('CLAUDE.md\'s rule route table is stale: run node scripts/build-indexes.mjs'); }
   for (const folder of keyFolders(root)) {
     const r = rebuild(root, folder);
     if (r.missing) { problems.push(`${folder}/ has no INDEX.md`); continue; }
@@ -174,12 +201,14 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     console.log(`entry files: CLAUDE.md routes to ${keyFolders().length} folder indexes, all current`);
   } else {
     let n = 0;
+    const c = rebuildClaude(ROOT);
+    if (!c.missing && c.text !== c.next) { writeFileSync(c.path, c.next); n++; }
     for (const folder of keyFolders()) {
       const r = rebuild(ROOT, folder);
       if (r.missing) { console.error(`${folder}/ has no INDEX.md: write its hand part first`); continue; }
       if (r.text !== r.next) { writeFileSync(r.path, r.next); n++; }
     }
-    console.log(`entry files: ${n} INDEX.md file${n === 1 ? '' : 's'} rewritten`);
+    console.log(`entry files: ${n} entry file${n === 1 ? '' : 's'} rewritten`);
   }
 }
 
