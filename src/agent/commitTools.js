@@ -7,7 +7,7 @@ import { glyphIdOf, glyphNameOf } from '../core/ids.js';
 import { readField, fieldChanges, fieldLabel, labelledFields } from '../core/projectFields.js';
 import { designspacePreview, designspaceLines } from './designspacePreview.js';
 import { layerInView, masterOfTarget } from '../core/model.js';
-import { POLICY } from '../core/policy.js';
+import { POLICY, callerLabel } from '../core/policy.js';
 
 
 /**
@@ -97,6 +97,22 @@ export function landsChanges(caller) {
   return POLICY[caller]?.edit === 'direct';
 }
 
+/**
+ * Whether a caller is refused every change to the font: its row refuses even a small edit (a CI run).
+ * Such a caller has no proposals either, so it may not accept or reject one, undo, redo, save, or open,
+ * start, copy, delete, checkpoint or restore a project, whoever's spelling the line uses. Read from the
+ * table, as landsChanges is.
+ * @param {import('../core/policy.js').CallerKind} caller
+ */
+export function changesNothing(caller) {
+  return POLICY[caller]?.edit === 'refuse';
+}
+
+/** The refusal a caller that changes nothing gets for a step that would: what it tried, and what to do. @param {string} tool @param {import('../core/policy.js').CallerKind} caller @param {string} what */
+export function readOnlyRefusal(tool, caller, what) {
+  return new Error(`${tool}: ${callerLabel(caller)} may not ${what}: it reads, checks and exports, and never changes the font or its folder. Make the change in Stemma, or with the stemma binary without --ci, and commit the result.`);
+}
+
 /** shared: the session's state and helpers, built by createSession in session.js. */
 export function commitTools(shared) {
   const { s, emit, finish, diffGlyphs, applyGlyphChanges, newlyBrokenComponents, componentRefusal, metaDiff, metaStale, staleReads, keepMasterInView, ensureView, pruneSelection, viewIdEpoch } = shared;
@@ -113,9 +129,11 @@ export function commitTools(shared) {
      */
     commit(id, { reject = false, glyphs, exceptGlyphs, byPerson = false, caller } = {}) {
       const who = caller ?? shared.callerNow();
+      // A caller that changes nothing is refused whatever the spelling: the person's "accept" typed in a CI run is still CI's.
+      if (changesNothing(who)) throw readOnlyRefusal('commit', who, `${reject ? 'reject' : 'accept'} a proposal`);
       const guest = !byPerson && !landsChanges(who);
       if (guest && !reject) {
-        throw new Error(`commit: ${who === 'web' ? 'a web page' : 'an MCP client'} proposes; the designer accepts. Leave ${id ?? 'the proposal'} open (save the project to keep it) and ask them to accept it in Stemma.`);
+        throw new Error(`commit: ${callerLabel(who)} proposes; the designer accepts. Leave ${id ?? 'the proposal'} open (save the project to keep it) and ask them to accept it in Stemma.`);
       }
       if (guest) {
         // Only its own: with no id, the newest proposal this caller made, never the designer's or another's.
@@ -273,7 +291,8 @@ export function commitTools(shared) {
     history(action = 'list') {
       if (action === 'undo' || action === 'redo') {
         const who = shared.callerNow();
-        if (!landsChanges(who)) throw new Error(`history: ${who === 'web' ? 'a web page' : 'an MCP client'} may list the history but not ${action}: that changes the font directly, so the designer does it in Stemma. To take back your own open proposal, reject it.`);
+        if (changesNothing(who)) throw readOnlyRefusal('history', who, action);
+        if (!landsChanges(who)) throw new Error(`history: ${callerLabel(who)} may list the history but not ${action}: that changes the font directly, so the designer does it in Stemma. To take back your own open proposal, reject it.`);
         const from = action === 'undo' ? s.undoStack : s.redoStack;
         const to = action === 'undo' ? s.redoStack : s.undoStack;
         const entry = from.pop();

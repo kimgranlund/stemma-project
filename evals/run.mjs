@@ -45,13 +45,16 @@ const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 const modelTools = createModelTools(registry);
 
 /**
- * One call: a CLI line, or a model tool call { tool, input, by } run through the
+ * One call: a CLI line (the person's), a CLI line as a door's caller { line, by }, as the stemma
+ * binary runs each of its lines, or a model tool call { tool, input, by } run through the
  * same dispatcher the chat agent uses (src/tools/modelTools.js). by is the caller
  * a door runs it as: the agent (the default), mcp for the MCP server or web for
  * WebMCP (src/doors/). A tool error fails the call the way a thrown CLI error does.
  */
 async function runCall(session, call) {
   if (typeof call === 'string') return runCommand(session, call);
+  // { line, by }: a CLI line as a door's caller runs it (bin/host.mjs), such as a CI run's or an MCP client's.
+  if (typeof call.line === 'string') return session.asCaller(call.by ?? 'shell', () => runCommand(session, call.line), { untilSettled: true });
   const r = await modelTools.dispatch(session, call.tool, call.input ?? {}, { by: call.by ?? 'agent' });
   if (r.isError) throw new Error(r.content);
   // Most tools return JSON; the skill tool returns its text as is; reference compare returns text and image blocks.

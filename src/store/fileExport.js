@@ -109,15 +109,28 @@ export function exportTools({ store, session, download, now, saved, proof, proje
   /**
    * Save if needed, build the file, hand it to the person. onSave gets each save's result, and whether it
    * ran before the build: accept follows its proposal through a save that read a changed folder again.
-   * @param {string} format @param {any} [options] @param {(r: any, before: boolean) => void} [onSave]
+   * keep: false for a caller that may not write the project (a CI run): nothing is saved before or
+   * after, so no build receipt goes into proof/, and the result carries each font's digest straight
+   * from the build. For that caller an export that built only some of its fonts is a failure, and
+   * nothing is handed over: a CI run has nobody to read "Not built" in a result, and half the fonts in
+   * its artifact would pass for all of them. Any other caller gets the fonts that were built, with the
+   * ones that were not in `failed`, as before.
+   * @param {string} format @param {Record<string, any>} [options]
+   * @param {{ keep?: boolean, onSave?: (r: any, before: boolean) => void }} [opts]
    */
-  async function writeExport(format, options = {}, onSave = () => {}) {
-    if (!projectId() || dirty()) onSave(await save(), true);
+  async function writeExport(format, options = {}, { keep = true, onSave = () => {} } = {}) {
+    if (keep && (!projectId() || dirty())) onSave(await save(), true);
+    else if (!keep && (!projectId() || dirty())) throw new Error('export: CI builds from the project as it is saved, and this session has none saved to build from. Run it on a .stemma folder: stemma Font.stemma --ci -e "export otf".');
     const { bytes, fileName, files, notes, fonts, failed, builds } = await store.exportFile({ projectId: projectId(), format, options });
+    if (!keep && failed?.length) {
+      const built = fonts?.length ?? 0;
+      throw new Error(`export ${format}: ${failed.length} of ${built + failed.length} fonts ${failed.length === 1 ? 'was' : 'were'} not built, and CI fails an export that is not whole, so nothing was written. ${failed.map((/** @type {{ font: string, reason: string }} */ f) => `${f.font}: ${f.reason}`).join(' ')} Fix ${failed.length === 1 ? 'it' : 'them'} in Stemma, or with the stemma binary without --ci, and commit the result.`);
+    }
     await download(bytes, fileName);
     session.record({ tool: 'export', format, fileName });
     let receipts = null;
-    if (builds?.length) {
+    if (builds?.length && !keep) receipts = builds;
+    else if (builds?.length) {
       // The digest of each font handed over, and its bytes until the next build replaces them.
       receipts = proof.addBuilds(builds, { rev: session.font.rev, at: new Date(now()).toISOString() });
       onSave(await save(), false);
@@ -155,7 +168,9 @@ export function exportTools({ store, session, download, now, saved, proof, proje
       const id = session.holdExport({ caller, format, options, summary, basis: exportBasis(), why: `Export ${summary.label}${summary.fonts ? `: ${summary.fonts.join(', ')}` : ''}` });
       return { proposal: id, reason: held ? policy.reason : 'asked to propose', ...summary, accept: `The person accepts it: accept ${id}` };
     }
-    return { ...summary, ...(await writeExport(format, options)) };
+    // A caller refused every edit (a CI run) builds from the folder as it is and leaves no receipt in it.
+    const keep = decide(caller, { glyphs: 0 }, settingsOf(session.font).agent).verdict !== 'refuse';
+    return { ...summary, ...(await writeExport(format, options, { keep })) };
   }
 
   /**
@@ -224,7 +239,7 @@ export function exportTools({ store, session, download, now, saved, proof, proje
     /** @type {string | null} */
     let handle = id;
     let reloaded = null;
-    const r = await writeExport(p.format, p.options ?? {}, (saved, before) => {
+    const r = await writeExport(p.format, p.options ?? {}, { onSave: (saved, before) => {
       if (!saved?.reloaded) return;
       reloaded = saved.reloaded;
       const was = handle;
@@ -236,7 +251,7 @@ export function exportTools({ store, session, download, now, saved, proof, proje
       }
       const fontFiles = reloaded.changed.filter((/** @type {string} */ f) => !NOT_THE_FONT.test(f));
       if (fontFiles.length) throw new Error(`${id} is stale: ${fontFiles.slice(0, 4).join(', ')}${fontFiles.length > 4 ? ` and ${fontFiles.length - 4} more` : ''} changed on disk since it was proposed, so it would not build what was reviewed. The session now holds the font as it is on disk, and the proposal is ${handle} there: review it and accept ${handle}. Nothing was exported.`);
-    });
+    } });
     if (handle) session.settleExport(handle, { tool: 'commit', proposal: handle, accepted: [r.exported] });
     return { accepted: id, ...r, ...(reloaded ? { reloaded } : {}) };
   }

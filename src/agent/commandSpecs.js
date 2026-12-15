@@ -74,7 +74,7 @@ export const COMMAND_SPECS = {
   undo: { tools: ['history'], effect: 'edit' },
   redo: { alias: 'undo' },
   history: { tools: ['history'], effect: 'read' },
-  check: { tools: ['check'], effect: 'read' },
+  check: { tools: ['check'], effect: 'read', flags: { strict: 'bool' } },
   render: { tools: ['render'], effect: 'read' },
   help: { tools: ['describe'], effect: 'help' },
   describe: { alias: 'help' },

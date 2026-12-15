@@ -286,6 +286,8 @@ async function readFolder(fs, prefix = '') {
  *   folder: the .stemma folder. If it does not exist, from (a UFO, a designspace's folder, a .glyphs file,
  *   a .glyphspackage or a .stemma.zip) or family (a new family's name) makes it.
  *   surface: the surface this door is (src/surfaces/manifests/); caller: who its lines run as.
+ *   A CI run (caller 'ci') keeps the shell's surface: it is the same host with the same capabilities, and
+ *   only the caller differs, whose row of the caller policy refuses what would change the font.
  *   out: where an export writes its files (default the current folder).
  * @param {{ folder: string, from?: string | null, family?: string | null, surface?: string, caller?: import('../src/core/policy.js').CallerKind, out?: string }} options
  */
