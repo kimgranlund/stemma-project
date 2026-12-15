@@ -26,7 +26,7 @@
 //   base desc   the baseline (0) and the descender, as far below the baseline as the ascender is above H
 //
 // Expressions may also use the font's named values for the letter's case (setSystem names, src/core/parts.js),
-// so a recipe says barHeight or narrow rather than a number.
+// so a recipe says barHeight or narrow rather than a number, and may call max and min (src/core/expr.js).
 //
 // A recipe compiles to an ordinary skeleton (src/draw/skeletons.js) whose strokes are part references,
 // so draw, setSkeleton and system redraw work as they do. The skeleton keeps recipe: name, so system
@@ -65,7 +65,11 @@ function placeDeep(v) {
   return v;
 }
 
-/** An expression with its positions written out. @param {unknown} e @returns {unknown} */
+/**
+ * An expression with its positions written out. Only the position words are replaced, so a function
+ * (max, min) stays as written, and neither can be a position or a named value (namesProblem).
+ * @param {unknown} e @returns {unknown}
+ */
 function place(e) {
   return typeof e === 'string' ? e.replace(/[A-Za-z_][A-Za-z0-9_]*/g, (w) => (POSITIONS.includes(w) ? positionOf(w) : w)) : e;
 }

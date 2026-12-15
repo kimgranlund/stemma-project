@@ -10,6 +10,7 @@ import { runCommand } from '../src/agent/cli.js';
 import { inkRuns } from '../src/measure/ink.js';
 import { BUILTIN_PARTS, SKELETON_NAMES, partProblem, expandParts } from '../src/core/parts.js';
 import { compileSkeleton } from '../src/draw/index.js';
+import { flattenPath } from '../src/core/model.js';
 
 const fresh = () => createSession({ font: createSampleFont(), glyph: 'n' });
 const SPEC = 'system set stem=100 thin=80 roundStem=100 spur=50 counter=200 sbStraight=50 sbRound=40 --case upper -- the piece';
@@ -152,4 +153,108 @@ test('expandParts keeps plain strokes and lists each part once', () => {
   assert.equal(r.strokes.length, 3);
   assert.deepEqual(r.used, ['stem']);
   assert.deepEqual(r.strokes[2].scope, { bottom: 0, top: 'H', x: 2 });
+});
+
+// The bowl as it was before max: the turn is right - rr wherever that lands, so a bowl narrower than
+// half its height starts its round left of the stem and comes back. Kept here as the negative control.
+const FOLDING_BOWL = (() => {
+  const rr = '((top) - (bottom))/2', mid = `((bottom) + ${rr})`, turn = `(right - ${rr})`;
+  return { params: { top: 'H - roundStem/2', bottom: 'roundStem/2' }, required: ['x', 'right'], strokes: [{ points: [
+    ['x', 'top'], [turn, 'top', 'smooth'], [`${turn} + k*${rr}`, 'top', 'o'], ['right', `${mid} + k*${rr}`, 'o'],
+    ['right', mid, 'smooth'], ['right', `${mid} - k*${rr}`, 'o'], [`${turn} + k*${rr}`, 'bottom', 'o'], [turn, 'bottom', 'smooth'], ['x', 'bottom']], width: 'roundStem', cap: 'butt' }] };
+})();
+
+/** How many times a layer's contours cross themselves: proper crossings between the sides of each contour, flattened. @param {any} layer */
+function selfCrossings(layer) {
+  const cross = (/** @type {any} */ o, /** @type {any} */ a, /** @type {any} */ b) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+  let n = 0;
+  for (const path of layer.paths) {
+    const pts = flattenPath(path, 16);
+    const seg = (/** @type {number} */ i) => [pts[i], pts[(i + 1) % pts.length]];
+    for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) {
+      const [a, b] = seg(i), [c, d] = seg(j);
+      if (cross(a, b, c) * cross(a, b, d) < -1e-6 && cross(c, d, a) * cross(c, d, b) < -1e-6) n++;
+    }
+  }
+  return n;
+}
+
+test('a bowl narrower than half its height is a half ellipse from the stem: it reaches right and does not fold back', async () => {
+  const s = fresh();
+  await runCommand(s, SPEC);
+  // H 700 and roundStem 100, so the bowl is 600 tall between centre lines and 300 is half of it; this one is 200 wide.
+  const narrow = (/** @type {string} */ part) => ({ case: 'upper', width: 'stem + counter', sides: ['straight', 'round'], strokes: [
+    { part: 'stem', x: 'stem/2' }, { part, x: 'stem/2', right: 'W - roundStem/2' }] });
+  await runCommand(s, `draw D --skeleton '${JSON.stringify(narrow('bowl'))}'`);
+  /** What a sound narrow D shows, as a list of what is wrong. @param {string} g @returns {string[]} */
+  const wrong = (g) => {
+    const out = [], layer = s.font.glyphs[g].layers['m-light'];
+    const mid = JSON.stringify(runsAt(s, g, 350)), low = JSON.stringify(runsAt(s, g, 50)), crossings = selfCrossings(layer);
+    if (mid !== '[[50,150],[250,350]]') out.push(`ink at mid height is ${mid}`);
+    if (!/^\[\[50,\d+\]\]$/.test(low)) out.push(`ink through the lower run is ${low}`);
+    if (layer.width !== 390) out.push(`advance is ${layer.width}`);
+    if (crossings) out.push(`the outline crosses itself ${crossings} times`);
+    return out;
+  };
+  assert.deepEqual(wrong('D'), [], 'stem 50 to 150, the round\'s side 250 to 350 with its outer edge on W; one run from the stem along the baseline; no crossing');
+  const layer = s.font.glyphs.D.layers['m-light'];
+  // The round is a half ellipse: 200 wide and 300 tall on its centre line, so its inner edge at mid height is 100 from the stem's edge.
+  const ys = [200, 250, 300].flatMap((x) => inkRuns(layer, { x }, s.font).flat());
+  assert.ok(Math.min(...ys) >= -0.5 && Math.max(...ys) <= 700.5, `the bowl stays between the baseline and the cap height (${Math.min(...ys)} to ${Math.max(...ys)})`);
+  const xs = layer.paths.flatMap((/** @type {any} */ p) => p.points.map((/** @type {any} */ q) => q.x));
+  assert.equal(Math.min(...xs), 50, 'nothing is left of the stem');
+  assert.equal(Math.max(...xs), 350, 'the round reaches right');
+  assert.deepEqual(layer.paths, s.font.glyphs.D.layers['m-bold'].paths, 'the same spec in both masters gives the same bowl');
+
+  // Known limit: masters must agree on which side of half the bowl is. Narrow in Light only, the straight run is
+  // empty there and not in Bold, so the node cannot be dropped, and addStroke refuses it (as it did at exactly half).
+  await runCommand(s, 'system set counter=400 --case upper --master Bold -- wide in Bold only');
+  await assert.rejects(runCommand(s, `draw Thorn --skeleton '${JSON.stringify(narrow('bowl'))}'`), /two skeleton nodes in a row are at the same place/);
+  await runCommand(s, 'system set counter=200 --case upper --master Bold -- as before');
+
+  // Negative control: the bowl without the bound, same letter. It folds back, and the same checks say so.
+  await runCommand(s, `edit [{"op":"setSystem","args":{"parts":{"foldingBowl":${JSON.stringify(FOLDING_BOWL)}}}}]`);
+  await runCommand(s, `draw Eth --skeleton '${JSON.stringify(narrow('foldingBowl'))}'`);
+  const bad = wrong('Eth');
+  assert.ok(bad.some((w) => /crosses itself/.test(w)), `the unbounded bowl crosses itself (${bad.join('; ') || 'nothing found'})`);
+  assert.ok(bad.length >= 2, `and its ink is not where a D's is (${bad.join('; ')})`);
+});
+
+test('a bowl at or wider than half its height draws as it did without the bound', async () => {
+  const s = fresh();
+  await runCommand(s, SPEC);
+  await runCommand(s, `edit [{"op":"setSystem","args":{"parts":{"foldingBowl":${JSON.stringify(FOLDING_BOWL)}}}}]`);
+  // Wider than half (the Create D), much wider, exactly half, a P's bowl above a bar, and mirrored.
+  const cases = [
+    { width: 'stem + counter + roundStem', args: {} }, { width: 'H*0.9', args: {} }, { width: 'stem/2 + (H - roundStem)/2 + roundStem/2', args: {} },
+    { width: 'stem + counter + roundStem', args: { bottom: 'H*0.45' } }, { width: 'stem + counter + roundStem', args: { flip: 'mirror' } }];
+  for (const [i, c] of cases.entries()) {
+    const sk = (/** @type {string} */ part) => ({ case: 'upper', width: c.width, sides: ['straight', 'round'], strokes: [{ part: 'stem', x: 'stem/2' }, { part, x: 'stem/2', right: 'W - roundStem/2', ...c.args }] });
+    const now = compileSkeleton(s.font, sk('bowl'), { glyph: 'D' }), was = compileSkeleton(s.font, sk('foldingBowl'), { glyph: 'D' });
+    assert.deepEqual(now.steps, was.steps, `case ${i} (${c.width}): every coordinate in every master, to the last bit`);
+  }
+  // The comparison bites: narrower than half, the two differ.
+  const sk = (/** @type {string} */ part) => ({ case: 'upper', width: 'stem + counter', sides: ['straight', 'round'], strokes: [{ part, x: 'stem/2', right: 'W - roundStem/2' }] });
+  assert.notDeepEqual(compileSkeleton(s.font, sk('bowl'), { glyph: 'D' }).steps, compileSkeleton(s.font, sk('foldingBowl'), { glyph: 'D' }).steps);
+});
+
+test('a part may use max and min, and may not call an argument max', async () => {
+  const clamp = { required: ['x', 'to'], strokes: [{ points: [['x', 'H/2'], ['max(x + stem, min(to, W))', 'H/2']], width: 'thin' }] };
+  assert.equal(partProblem('clamp', clamp), null);
+  assert.equal(partProblem('clamp', { ...clamp, params: { reach: 'max(stem, thin)*2' } }), null, 'in a default too');
+  // Set in a font and drawn: the stroke ends at the larger of x + stem and the smaller of to and W.
+  const s = fresh();
+  await runCommand(s, SPEC);
+  await runCommand(s, `edit [{"op":"setSystem","args":{"parts":{"clamp":${JSON.stringify(clamp)}}}}]`);
+  const sk = (/** @type {string} */ to) => ({ case: 'upper', width: '400', sides: ['straight', 'straight'], strokes: [{ part: 'clamp', x: 0, to }] });
+  await runCommand(s, `draw H --skeleton '${JSON.stringify(sk('max(W, 1e4)'))}'`);
+  assert.deepEqual(runsAt(s, 'H', 350), [[50, 450]], 'to is past W, so the stroke stops at W');
+  await runCommand(s, `draw H --replace --skeleton '${JSON.stringify(sk('min(20, stem)'))}'`);
+  assert.deepEqual(runsAt(s, 'H', 350), [[50, 150]], 'to is short of a stem, so the stroke is a stem long');
+  await assert.rejects(runCommand(s, `edit [{"op":"setSystem","args":{"parts":{"bad":{"required":["max"],"strokes":[{"points":[[0,0],[1,0]],"width":"thin"}]}}}}]`), /argument max is a function/);
+  assert.match(String(partProblem('p', { required: ['max'], strokes: [{ points: [[0, 0], ['max', 0]], width: 'thin' }] })), /argument max is a function of the expressions \(max, min\); call it something else/);
+  assert.match(String(partProblem('p', { params: { min: 0 }, strokes: [{ points: [[0, 0], [1, 0]], width: 'thin' }] })), /argument min is a function/);
+  assert.match(String(partProblem('p', { required: ['x'], strokes: [{ points: [[0, 0], ['max(x, )', 0]], width: 'thin' }] })), /points\[1\] x: "max\(x, \)" is not an expression/);
+  assert.match(String(partProblem('p', { required: ['x'], strokes: [{ points: [[0, 0], ['max(x, y)', 0]], width: 'thin' }] })), /uses y, which is neither an argument/);
+  assert.match(String(partProblem('p', { required: ['x'], strokes: [{ points: [[0, 0], ['pow(x, 2)', 0]], width: 'thin' }] })), /pow is not a function/);
 });

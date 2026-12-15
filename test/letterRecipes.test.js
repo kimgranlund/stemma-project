@@ -175,3 +175,21 @@ test('a named value that cannot be worked out does not make boxes that do not us
   const L = { n: { case: 'lower', width: 'counter + 2*stem', use: [{ part: 'arch', left: 's1', right: 's2' }] }, x: { like: 'n', mirror: true, stems: 2, counters: 1 }, y: { like: 'x', mirror: true } };
   assert.deepEqual(compileRecipe('y', L, { lower: { bad: '1/(stem - stem)' } }).strokes.map((st) => st.flip ?? null), [null]);
 });
+
+test('a recipe may use max and min: positions inside a call are written out, and the call is not a name', async () => {
+  const L = { b: { case: 'lower', stems: 2, counters: 1, use: [{ part: 'stem', x: 's1', top: 'asc' }, { part: 'bowl', x: 's1', right: 'max(s2, left + min(H/2, 1e3))', top: 'min(H, archTop) - roundStem/2' }] } };
+  assert.equal(recipeProblem('b', L.b, ['archTop']), null);
+  const sk = compileRecipe('b', L, { lower: { archTop: 'H - 20' } });
+  assert.equal(sk.strokes[1].right, 'max((stem/2 + 1*(stem + counter)), (stem/2) + min(H/2, 1e3))', 'max and min stay; s2 and left are written out');
+  assert.equal(sk.strokes[1].top, 'min(H, archTop) - roundStem/2');
+  // Not a call, or not a function: refused as a name nothing has, when the recipe is checked and when it compiles.
+  assert.match(String(recipeProblem('b', { case: 'lower', use: [{ part: 'stem', x: 'max' }] })), /use\[0\]\.x uses max/);
+  assert.match(String(recipeProblem('b', { case: 'lower', use: [{ part: 'stem', x: 'pow(s1, 2)' }] })), /use\[0\]\.x uses pow/);
+  assert.throws(() => compileRecipe('b', { b: { case: 'lower', use: [{ part: 'stem', x: 'min + 1' }] } }), /uses min, which is not a named value of lowercase/);
+  // Set in a font and drawn: the bowl's side stands where the larger value puts it.
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  await runCommand(s, `edit [{"op":"setSystem","args":{"case":"lower","values":{"stem":100,"roundStem":100,"counter":300,"sbStraight":40,"sbRound":40},"names":{"archTop":"H - 20"},"letters":${JSON.stringify(L)}}}]`);
+  await runCommand(s, 'draw b --replace');
+  const H = s.font.masters[0].metrics?.xHeight ?? 500;
+  assert.deepEqual(runsAt(s, 'b', (Math.min(H, H - 20)) / 2), [[40, 140], [440, 540]], 'the stem, then the bowl\'s side at s2 (400 on from s1), which is past left + H/2');
+});

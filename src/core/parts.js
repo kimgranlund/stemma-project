@@ -17,6 +17,8 @@
 // them by name. A stored skeleton keeps the reference, not the strokes, so a change to a part or to a
 // value it uses reaches its letters at the next `system redraw`.
 
+import { FUNCTIONS, tokens } from './expr.js';
+
 /** The names a skeleton's expressions can use (src/draw/index.js variables()); a part's argument may not take one. */
 export const SKELETON_NAMES = ['W', 'H', 'stem', 'roundStem', 'thin', 'diag', 'os', 'xh', 'cap', 'asc', 'k', 'spur', 'counter'];
 
@@ -66,17 +68,20 @@ export const BUILTIN_PARTS = {
   })(),
   // A bowl from a stem at x out to a round whose centre line reaches right, between the centre lines
   // top and bottom: D's bowl by default, R's and P's above a bar. The stroke is roundStem wide, so the
-  // defaults put its outer edges on the baseline and the cap height. right sets the width; the round
-  // is a half circle of half the bowl's height, joined to the stem by straight runs, so right - x is
-  // at least half of top - bottom (a narrower bowl folds back on itself).
+  // defaults put its outer edges on the baseline and the cap height. right sets the width. At half
+  // its height wide or wider, the round is a half circle of half the bowl's height, joined to the stem
+  // by straight runs. Narrower than that there is no room for the runs or the circle: the round starts
+  // at the stem (the turn is never left of x) and is a half ellipse, right - x wide and the bowl's
+  // height tall, so it still reaches right and never folds back. rx is written min(rr, right - x), not
+  // right - turn, so a wide bowl's handles are the very numbers they were before the turn had a bound.
   bowl: (() => {
-    const rr = half('bottom', 'top'), mid = `((bottom) + ${rr})`, turn = `(right - ${rr})`;
+    const rr = half('bottom', 'top'), mid = `((bottom) + ${rr})`, turn = `max(x, right - ${rr})`, rx = `min(${rr}, right - x)`;
     return {
       concept: 'anatomy:bowl', params: { top: 'H - roundStem/2', bottom: 'roundStem/2' }, required: ['x', 'right'],
       strokes: [{
         points: [
-          ['x', 'top'], [turn, 'top', 'smooth'], [`${turn} + k*${rr}`, 'top', 'o'], ['right', `${mid} + k*${rr}`, 'o'],
-          ['right', mid, 'smooth'], ['right', `${mid} - k*${rr}`, 'o'], [`${turn} + k*${rr}`, 'bottom', 'o'], [turn, 'bottom', 'smooth'], ['x', 'bottom'],
+          ['x', 'top'], [turn, 'top', 'smooth'], [`${turn} + k*${rx}`, 'top', 'o'], ['right', `${mid} + k*${rr}`, 'o'],
+          ['right', mid, 'smooth'], ['right', `${mid} - k*${rr}`, 'o'], [`${turn} + k*${rx}`, 'bottom', 'o'], [turn, 'bottom', 'smooth'], ['x', 'bottom'],
         ],
         width: 'roundStem', cap: 'butt',
       }],
@@ -90,24 +95,25 @@ export const BUILTIN_PARTS = {
   },
 };
 
-/** Every identifier an expression uses. @param {unknown} expr @returns {string[]} */
+/**
+ * Every name an expression uses. A function being called, max( or min(, is not a name; max with no
+ * parenthesis after it is reported, and refused wherever names are checked, since nothing may be called max.
+ * @param {unknown} expr @returns {string[]}
+ */
 export function namesIn(expr) {
-  return typeof expr === 'string' ? tokensOf(expr).filter((t) => /^[A-Za-z_]/.test(t)) : [];
-}
-
-/** An expression's tokens, split as src/core/expr.js splits them, so 1e3 is a number and not the name e3. @param {string} src */
-function tokensOf(src) {
-  return src.match(/\d*\.?\d+(?:e[-+]?\d+)?|[A-Za-z_][A-Za-z0-9_]*|[-+*\/()]|\S/g) ?? [];
+  if (typeof expr !== 'string') return [];
+  const toks = tokens(expr);
+  return toks.filter((t, i) => /^[A-Za-z_]/.test(t) && !(FUNCTIONS.includes(t) && toks[i + 1] === '('));
 }
 
 /**
  * Why an expression does not parse, or null: the grammar of src/core/expr.js (numbers, names,
- * + - * / and parentheses), checked without values so a value that breaks every draw is refused
+ * + - * /, parentheses, and max and min of one or more values), checked without values so a value that breaks every draw is refused
  * when it is set. @param {unknown} expr @returns {string | null}
  */
-function syntaxProblem(expr) {
+export function syntaxProblem(expr) {
   if (typeof expr !== 'string') return null;
-  const toks = tokensOf(expr);
+  const toks = tokens(expr);
   let i = 0;
   /** @returns {string | null} */
   const sum = () => { let e = unary(); while (!e && (toks[i] === '+' || toks[i] === '-' || toks[i] === '*' || toks[i] === '/')) { i++; e = unary(); } return e; };
@@ -118,7 +124,20 @@ function syntaxProblem(expr) {
     if (t === undefined) return 'it ends too soon';
     if (t === '(') { const e = sum(); if (e) return e; return toks[i++] === ')' ? null : 'a ( is not closed'; }
     if (/^\d*\.?\d+/.test(t) && Number(t) === 0 && toks[i - 2] === '/') return 'it divides by 0';
-    if (/^\d*\.?\d+/.test(t) || /^[A-Za-z_]/.test(t)) return null;
+    if (/^\d*\.?\d+/.test(t)) return null;
+    if (/^[A-Za-z_]/.test(t)) {
+      if (!FUNCTIONS.includes(t)) return toks[i] === '(' ? `${t} is not a function (the functions are ${FUNCTIONS.join(' and ')})` : null;
+      if (toks[i] !== '(') return `${t} is a function and takes its values in parentheses, such as ${t}(a, b)`;
+      i++;
+      if (toks[i] === ')') return `${t}() needs at least one value, such as ${t}(a, b)`;
+      for (;;) {
+        const e = sum();
+        if (e) return e;
+        if (toks[i] !== ',') break;
+        i++;
+      }
+      return toks[i++] === ')' ? null : `the ( of ${t} is not closed`;
+    }
     return `${t} is out of place`;
   };
   const e = sum();
@@ -163,6 +182,7 @@ export function partProblem(name, def, named = /** @type {string[]} */ ([])) {
     if (SKELETON_NAMES.includes(a)) return `part ${name}: argument ${a} is a skeleton name (${SKELETON_NAMES.join(', ')}); call it something else`;
     if (named.includes(a)) return `part ${name}: argument ${a} is one of the font's named values; call it something else`;
     if (a === 'part') return `part ${name}: "part" names the part, so it cannot be an argument`;
+    if (FUNCTIONS.includes(a)) return `part ${name}: argument ${a} is a function of the expressions (${FUNCTIONS.join(', ')}); call it something else`;
   }
   if (new Set(args).size !== args.length) return `part ${name}: an argument is both in params and in required`;
   for (const [a, v] of Object.entries(params)) {
@@ -261,8 +281,8 @@ export function partsUsedBy(sk) {
 const NAMED_FROM = SKELETON_NAMES.filter((n) => n !== 'W');
 
 /**
- * Why a set of named values cannot stand, or null: a name is a word that is not a skeleton name or a
- * recipe position, each
+ * Why a set of named values cannot stand, or null: a name is a word that is not a skeleton name, a
+ * recipe position or a function (max, min), each
  * value is a number or an expression in the spec's names and the other named values, and no value
  * refers to itself through others.
  * @param {Record<string, unknown>} names the case's named values after the change
@@ -274,6 +294,7 @@ export function namesProblem(names) {
     if (!/^[A-Za-z][A-Za-z0-9]*$/.test(name)) return `named value ${JSON.stringify(name)} is letters and digits, starting with a letter, such as barHeight or narrow`;
     if (SKELETON_NAMES.includes(name)) return `named value ${name} is already a skeleton name (${SKELETON_NAMES.join(', ')}); call it something else`;
     if (POSITIONS.includes(name)) return `named value ${name} is a position letter recipes use (${POSITIONS.join(', ')}); call it something else`;
+    if (FUNCTIONS.includes(name)) return `named value ${name} is a function of the expressions (${FUNCTIONS.join(', ')}); call it something else, such as ${name}Width`;
     if (typeof v !== 'number' && typeof v !== 'string') return `named value ${name} is a number in font units or an expression, such as "H*0.52" or "2*stem + counter"`;
     if (typeof v === 'number' && !Number.isFinite(v)) return `named value ${name} is a finite number`;
     const syntax = syntaxProblem(v);

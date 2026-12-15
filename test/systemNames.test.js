@@ -50,6 +50,8 @@ test('a named height and width draw the letters, and one change moves every lett
 test('system name refuses a name it cannot keep, saying why', async () => {
   const { run } = await setup();
   await assert.rejects(run('system name stem=100 --case upper'), /already a skeleton name/);
+  await assert.rejects(run('system name max=100 --case upper'), /named value max is a function of the expressions \(max, min\); call it something else, such as maxWidth/);
+  await assert.rejects(run('system name min="stem*2" --case upper'), /named value min is a function/);
   await assert.rejects(run('system name wide="W*1.2" --case upper'), /not W/);
   await assert.rejects(run('system name a=b b=a --case upper'), /circle: a → b → a|circle: b → a → b/);
   await assert.rejects(run('system name x=foo*2 --case upper'), /uses foo/);
@@ -91,4 +93,20 @@ test('system name refuses a value that divides by zero in a master, before setti
   await assert.rejects(runCommand(s, 'system name bad="H/(stem - roundStem)" --case upper'), /system name: in \w+, uppercase: .*division by zero/);
   assert.equal(s.font.settings?.font?.system?.names, undefined);
   await assert.rejects(runCommand(s, 'system name wide=300 --case upper --master Bold'), /such as wide="4\*stem \+ counter"/);
+});
+
+test('a named value may use max and min: a width with a floor, worked out per master and used by a letter', async () => {
+  assert.equal(namesProblem({ floor: 'max(2*stem, min(counter, H/2))', wide: 'max(floor, 300) + stem' }), null);
+  assert.match(namesProblem({ bad: 'max()' }) ?? '', /bad: "max\(\)" is not an expression: max\(\) needs at least one value/);
+  assert.match(namesProblem({ bad: 'max(stem, )' }) ?? '', /\) is out of place/);
+  assert.match(namesProblem({ bad: 'max(stem, nope)' }) ?? '', /bad uses nope/);
+  assert.match(namesProblem({ a: 'max(b, 1)', b: 'min(a, 2)' }) ?? '', /circle/);
+  const { session, run } = await setup();
+  // counter is 200 and stem 100: the wider of the regular width and a floor of 450.
+  await run('system name regular="max(2*stem + counter, 450)" --case upper -- never narrower than 450');
+  await run('system redraw H');
+  assert.equal(session.font.glyphs.H.layers['m-light'].width, 550, '450 and a sidebearing of 50 on each side');
+  await run('system name regular="min(2*stem + counter, 450)" --case upper -- never wider than 450');
+  await run('system redraw H');
+  assert.equal(session.font.glyphs.H.layers['m-light'].width, 500);
 });
