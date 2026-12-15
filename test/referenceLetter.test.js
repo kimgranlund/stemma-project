@@ -96,3 +96,55 @@ test('measureLetter reads one bar across three stems even when one segment sits 
   const m = measureLetter(mask, W, H, { x0: 0, y0: 0, x1: W, y1: H });
   assert.equal(m.bars?.length, 1, JSON.stringify(m.bars));
 });
+
+const N_SKELETON = { case: 'upper', width: '2*stem + counter', sides: ['straight', 'straight'], strokes: [
+  { points: [['stem/2', 0], ['stem/2', 'H']], width: 'stem', cap: 'horizontal' },
+  { points: [['W - stem/2', 0], ['W - stem/2', 'H']], width: 'stem', cap: 'horizontal' },
+  { points: [['stem/2', 'H'], ['W - stem/2', 0]], width: 'stem', cap: 'horizontal' }] };
+
+test('a diagonal does not skew the pen: a drawn N reads its stems as one pen', async () => {
+  const { run } = await setup();
+  await run(system({ counter: 180 }));
+  await run(`draw N --replace --skeleton '${JSON.stringify(N_SKELETON)}'`);
+  const m = await run('reference {"action":"letter","glyph":"N"}');
+  assert.ok(Math.abs(m.pen.units - 100) <= 2, `pen ${m.pen.units} units`);
+  assert.ok(Math.abs(m.width.pens - 3.8) <= 0.1, `width ${m.width.pens} pens`);
+});
+
+test('an N scored against a render of the same N, with no pen given, is within on every facet', async () => {
+  const session = createSession({ font: createSampleFont(), glyph: 'n' });
+  const shelf = createImageShelf();
+  session.useImages(shelf);
+  const run = async (/** @type {string} */ line) => runCommand(session, line);
+  // The piece: stems 100, counter 180, a diagonal 100 wide from top left to bottom right, rendered at 10 px a pen.
+  const d = 100 / Math.sin(Math.atan2(700, 280)) / 2;
+  const piece = [rect(0, 0, 100, 700), rect(280, 0, 380, 700), [[50 - d, 700], [50 + d, 700], [330 + d, 0], [330 - d, 0]]];
+  const bytes = await renderPNG(piece, { width: 80, height: 100, k: 0.1, ox: 20, oy: 85 });
+  const att = await makeAttachment({ bytes, width: 80, height: 100, name: 'n.png' });
+  shelf.keep(att);
+  await run(system({ counter: 180 }));
+  await run(`draw N --replace --skeleton '${JSON.stringify(N_SKELETON)}'`);
+  const r = await run(`reference {"action":"letter","glyph":"N","against":{"image":"sha256:${att.hash}","region":${JSON.stringify(REGION)}}}`);
+  assert.equal(r.matched, r.scored, JSON.stringify(r.rows));
+});
+
+test('a Z keeps its pen: one stem run (the diagonal) and two bars read the bars\' width', () => {
+  const W = 110, H = 100, pen = 10, mask = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const bar = y < pen || y >= H - pen;
+    // The diagonal from top right to bottom left, 10 px wide measured square to it.
+    const t = y / H, cx = (W - pen / 2) - t * (W - pen), half = (pen / 2) / Math.sin(Math.atan2(H, W - pen));
+    if (bar || Math.abs(x + 0.5 - cx) <= half) mask[y * W + x] = 1;
+  }
+  const m = measureLetter(mask, W, H, { x0: 0, y0: 0, x1: W, y1: H });
+  assert.ok(Math.abs((m.pen?.pixels ?? 0) - pen) <= 0.5, `pen ${m.pen?.pixels}`);
+});
+
+test('an E reads the same pen from its stem and its arms', () => {
+  const W = 50, H = 100, mask = new Uint8Array(W * H);
+  const fill = (/** @type {number} */ x0, /** @type {number} */ y0, /** @type {number} */ x1, /** @type {number} */ y1) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) mask[y * W + x] = 1; };
+  fill(0, 0, 10, H); fill(10, 0, 50, 10); fill(10, 45, 40, 55); fill(10, 90, 50, 100);
+  const m = measureLetter(mask, W, H, { x0: 0, y0: 0, x1: W, y1: H });
+  assert.equal(m.pen?.pixels, 10);
+  assert.equal(m.bars?.length, 3);
+});
