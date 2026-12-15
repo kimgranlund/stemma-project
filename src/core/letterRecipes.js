@@ -79,6 +79,7 @@ export function recipeProblem(name, def) {
       if (!r || typeof r !== 'object' || Array.isArray(r)) return `recipe ${name}: ${k}[${i}] is an object`;
       if (k !== 'strokes' && typeof r.part !== 'string') return `recipe ${name}: ${k}[${i}] names a part, such as { "part": "arch", "left": "s1", "right": "s2" }; plain strokes go in strokes`;
       if (k === 'strokes' && r.part !== undefined) return `recipe ${name}: strokes[${i}] is a plain stroke; part references go in use or add`;
+      if (r.flip !== undefined || r.box !== undefined) return `recipe ${name}: ${k}[${i}] takes no flip or box; a recipe flips its parts with turn or mirror`;
     }
   }
   if (d.with !== undefined) {
@@ -115,7 +116,7 @@ export function recipeProblem(name, def) {
  * @returns {any}
  */
 export function resolveRecipe(name, letters, seen = []) {
-  const d = letters[name];
+  const d = Object.hasOwn(letters, name) ? letters[name] : undefined;
   if (!d) throw new Error(`there is no recipe for ${name}${seen.length ? ` (${[...seen, name].join(' like ')})` : ''}. Recipes: ${Object.keys(letters).join(', ') || 'none'}`);
   if (seen.includes(name)) throw new Error(`recipes go round in a circle: ${[...seen, name].join(' like ')}`);
   const base = d.like ? resolveRecipe(d.like, letters, [...seen, name]) : { uses: [], stems: 2, counters: 1, sides: ['straight', 'straight'], strokes: [], chain: [] };
@@ -124,7 +125,14 @@ export function resolveRecipe(name, letters, seen = []) {
   const flip = d.turn ? 'turn' : d.mirror ? 'mirror' : null;
   // Flipped in like's box, not this letter's: a part added after (u's tail) widens the letter without moving them.
   if (flip && base.strokes.length) throw new Error(`recipe ${name}: ${flip} flips parts only, and ${d.like} has ${base.strokes.length} plain stroke${base.strokes.length > 1 ? 's' : ''}; write them as parts, or give ${name} its own use and strokes`);
-  if (flip) { const box = d.like ? countOf(base) : undefined; uses = uses.map((r) => { const f = flipThen(r.flip, flip); return { ...r, flip: f, box: f ? r.box ?? box : undefined }; }); }
+  if (flip) {
+    const box = d.like ? countOf(base) : undefined;
+    // A part flipped before in a narrower box (u is n turned, then widened by its tail) would land
+    // shifted by the difference if flipped again in this one, and draw has no shift: refused for now.
+    const off = uses.find((r) => r.flip && (r.box ?? box) !== box);
+    if (off) throw new Error(`recipe ${name}: ${flip} would flip ${d.like}'s ${off.part}, which ${d.like} already flipped in a box of ${off.box}, in a box of ${box}; give ${name} its own use`);
+    uses = uses.map((r) => { const f = flipThen(r.flip, flip); return { ...r, flip: f, box: f ? r.box ?? box : undefined }; });
+  }
   for (const [key, e] of Object.entries(d.with ?? {})) {
     const m = /^([A-Za-z][A-Za-z0-9]*)(?:@([0-9]+))?\.(.+)$/.exec(key);
     const [, part, nth, arg] = /** @type {RegExpExecArray} */ (m);

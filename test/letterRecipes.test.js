@@ -110,3 +110,25 @@ test('positions are written out in plain strokes too', () => {
   assert.deepEqual(sk.strokes[0].points, [['(stem/2)', '0'], ['(stem/2)', 'H']]);
   assert.equal(sk.strokes[0].cap, 'horizontal');
 });
+
+test('drawn, b d p q put the stem where the letter has it: left up, right up, left down, right down', async () => {
+  const s = await fresh();
+  const L = { b: { case: 'lower', stems: 2, counters: 1, use: [{ part: 'stem', x: 's1', top: 'asc' }, { part: 'bowl', x: 's1', right: 's2' }] },
+    d: { like: 'b', mirror: true }, p: { like: 'd', turn: true }, q: { like: 'p', mirror: true } };
+  await runCommand(s, `edit [{"op":"setSystem","args":{"letters":${JSON.stringify(L)}}}]`);
+  for (const g of Object.keys(L)) await runCommand(s, `draw ${g}${s.font.glyphs[g] ? ' --replace' : ''}`);
+  /** The middle of the one run of ink at y, as a share of the advance. @param {string} g @param {number} y */
+  const at = (g, y) => { const r = runsAt(s, g, y); assert.equal(r.length, 1, `${g} at ${y}: ${JSON.stringify(r)}`); return (r[0][0] + r[0][1]) / 2 / s.font.glyphs[g].layers['m-light'].width; };
+  assert.ok(at('b', 600) < 0.5, 'b: stem up on the left');
+  assert.ok(at('d', 600) > 0.5, 'd: stem up on the right');
+  assert.ok(at('p', -100) < 0.5, 'p: stem down on the left');
+  assert.ok(at('q', -100) > 0.5, 'q: stem down on the right');
+  for (const g of ['p', 'q']) assert.equal(runsAt(s, g, 600).length, 0, `${g} has nothing above the x-height`);
+});
+
+test('a flip over a part already flipped in a narrower box, a flip on a plain stroke, and like "toString" are refused', async () => {
+  assert.throws(() => compileRecipe('uu', { ...LETTERS, uu: { like: 'u', turn: true } }), /already flipped in a box/);
+  assert.match(recipeProblem('t', { case: 'lower', strokes: [{ points: [['s1', 0], ['s1', 'H']], width: 'stem', flip: 'turn' }] }) ?? '', /takes no flip or box/);
+  assert.match(recipeProblem('t', { case: 'lower', use: [{ part: 'stem', x: 's1', box: 'W' }] }) ?? '', /takes no flip or box/);
+  assert.throws(() => compileRecipe('t', { t: { like: 'toString' } }), /there is no recipe for toString/);
+});
