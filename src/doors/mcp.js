@@ -15,7 +15,9 @@
 // _meta["io.modelcontextprotocol/protocolVersion"], there is no handshake, and server/discover says what
 // the server is. Legacy (2025-11-25 and earlier): initialize, then notifications/initialized. Sources,
 // checked 15 December 2026: https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning,
-// …/server/discover, …/server/tools.
+// …/server/discover, …/server/tools, …/server/utilities/caching (a complete server/discover and tools/list
+// result MUST carry ttlMs, >= 0, and cacheScope, "public" or "private"; SEP-2549), and …/basic (a request
+// id is a string or an integer and MUST NOT be null).
 
 /** The modern revisions served, newest first. */
 export const MODERN_VERSIONS = Object.freeze(['2026-07-28']);
@@ -28,6 +30,12 @@ const SERVER_INFO_KEY = 'io.modelcontextprotocol/serverInfo';
 /** JSON-RPC and MCP error codes this door answers with. */
 /** Marks a line that is not JSON. */
 const PARSE_ERROR = Symbol('parse error');
+
+/**
+ * The caching hints on a modern server/discover and tools/list: this process's tool list and identity never
+ * change while it runs and are the same for every caller, so an hour, shared.
+ */
+export const CACHE_HINTS = Object.freeze({ ttlMs: 3_600_000, cacheScope: 'public' });
 
 const ERR = Object.freeze({ parse: -32700, request: -32600, method: -32601, params: -32602, internal: -32603, version: -32022 });
 
@@ -105,6 +113,8 @@ export function createMcpServer({ session, tools, name = 'stemma', version = '0.
     const params = msg.params ?? {};
     const notification = !Object.hasOwn(msg, 'id');
     if (notification) return null; // notifications/initialized, cancelled, progress: nothing to answer
+    // The id could not be used, so the error leaves it out (an error response's id is optional, 2026-07-28 basic).
+    if (typeof id !== 'string' && !Number.isInteger(id)) return { jsonrpc: '2.0', error: { code: ERR.request, message: 'Invalid Request: a request id is a string or an integer, never null' } };
     const requested = params?._meta?.[VERSION_KEY];
     if (method === 'initialize') {
       // Legacy: agree the client's revision when served, else offer the newest legacy one (2025-11-25 lifecycle).
@@ -123,8 +133,8 @@ export function createMcpServer({ session, tools, name = 'stemma', version = '0.
     switch (method) {
       case 'ping': return ok(id, modern ? done({}, true) : {});
       case 'server/discover':
-        return ok(id, done({ supportedVersions: [...MODERN_VERSIONS], capabilities: { tools: { listChanged: false } }, _meta: { [SERVER_INFO_KEY]: serverInfo }, instructions: INSTRUCTIONS }, true));
-      case 'tools/list': return ok(id, done({ tools: toolList }, modern));
+        return ok(id, done({ supportedVersions: [...MODERN_VERSIONS], capabilities: { tools: { listChanged: false } }, _meta: { [SERVER_INFO_KEY]: serverInfo }, instructions: INSTRUCTIONS, ...CACHE_HINTS }, true));
+      case 'tools/list': return ok(id, done(modern ? { tools: toolList, ...CACHE_HINTS } : { tools: toolList }, modern));
       case 'tools/call': {
         if (typeof params.name !== 'string' || !known.has(params.name)) return fail(id, ERR.params, `Unknown tool: ${params.name}. Tools: ${[...known].join(', ')}`);
         if (params.arguments !== undefined && (params.arguments === null || typeof params.arguments !== 'object' || Array.isArray(params.arguments))) return fail(id, ERR.params, `${params.name}: arguments must be a JSON object`);

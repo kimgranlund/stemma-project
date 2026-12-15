@@ -5,8 +5,8 @@
 //   registerWebMcp({ manager, session, tools, signal })   -> the tool names registered
 //
 // manager is what the page found, passed in so this folder never touches the page itself: the draft's
-// ToolManager (the page's toolManager), or an older draft's model context (the navigator's modelContext), which
-// takes the tool's fields flat. Every call runs through tools.dispatch as the web caller, so the caller
+// ToolManager (the page's toolManager), or the model context Chrome documents (the document's modelContext),
+// which takes the tool's fields flat. Every call runs through tools.dispatch as the web caller, so the caller
 // policy (src/core/policy.js) holds a web page's edits as proposals and refuses its exports and the ops in
 // alwaysPropose; this file decides nothing. Calls run one at a time, in arrival order.
 //
@@ -15,6 +15,13 @@
 // Standard): ToolManager.registerTool({ name, naturalLanguageProperties: { title, description,
 // inputSchema, outputSchema, annotations: { readOnlyHint, consequentialHint, … } }, execute }, { signal }),
 // secure contexts only; aborting the signal unregisters the tool. Which browsers ship it is unverified.
+// Source for the flat form, checked 15 December 2026: Chrome for Developers, "WebMCP: Imperative API",
+// https://developer.chrome.com/docs/ai/webmcp/imperative-api (published 18 May 2026, last updated
+// 26 November 2026; origin trial): the document's modelContext: registerTool({ name, description, inputSchema,
+// execute, annotations: { readOnlyHint, consequentialHint, … }, outputSchema (Chrome 159) }, { signal }).
+// The navigator's modelContext, which earlier Chrome builds offered, is no longer looked for: no dated source documents it.
+// Each tool carries both forms: a WebIDL dictionary ignores members it does not define, so one object
+// registers with either manager (inferred from WebIDL; not yet checked in a browser, issue #363).
 
 /** What execute resolves to, as a JSON Schema: the draft requires one. */
 export const WEBMCP_OUTPUT = Object.freeze({
@@ -42,7 +49,7 @@ export function webAnnotationsOf(effect) {
  * @returns {Promise<string[]>}
  */
 export async function registerWebMcp({ manager, session, tools, signal }) {
-  if (typeof manager?.registerTool !== 'function') throw new Error('registerWebMcp: give the page\'s WebMCP ToolManager (toolManager) or model context (modelContext); it has no registerTool');
+  if (typeof manager?.registerTool !== 'function') throw new Error('registerWebMcp: give the page\'s WebMCP ToolManager (toolManager) or model context (modelContext on the document); it has no registerTool');
   let queue = Promise.resolve();
   /** Run one call after the one before it settles. @param {string} name @param {any} input */
   const run = (name, input) => {
@@ -50,14 +57,13 @@ export async function registerWebMcp({ manager, session, tools, signal }) {
     queue = next.then(() => {}, () => {});
     return next.then(({ isError, content, cli }) => ({ isError: !!isError, content, cli: cli ?? null }));
   };
-  // The 14 December 2026 draft nests the words under naturalLanguageProperties; the older model context took them flat.
-  const nested = !('provideContext' in manager);
+  // The 14 December 2026 draft nests the words under naturalLanguageProperties; Chrome's model context takes them flat.
   const names = [];
   for (const d of tools.definitions({ eagerInputStreaming: false })) {
     const annotations = webAnnotationsOf(tools.effect(d.name));
     const words = { title: d.name, description: d.description, inputSchema: d.input_schema, outputSchema: WEBMCP_OUTPUT, annotations };
     const execute = (/** @type {any} */ input) => run(d.name, input);
-    const tool = nested ? { name: d.name, naturalLanguageProperties: words, execute } : { name: d.name, ...words, execute };
+    const tool = { name: d.name, ...words, naturalLanguageProperties: words, execute };
     await manager.registerTool(tool, signal ? { signal } : {});
     names.push(d.name);
   }

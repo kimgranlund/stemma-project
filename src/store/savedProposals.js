@@ -5,6 +5,10 @@
 import { proposalRecord, proposalPath, snapshotGlyph, sameHash } from './checkpoints.js';
 import { ulid } from '../core/ids.js';
 import { FIELD_HASH } from '../core/projectFields.js';
+import { CALLER_KINDS } from '../core/policy.js';
+
+/** The callers a saved proposal reopens as: the doors, which propose only and may reject their own. */
+const DOOR_CALLERS = CALLER_KINDS.filter((k) => k === 'mcp' || k === 'web');
 
 /** Register the save and open hooks that keep open proposals on disk, over the file service's session, store, clock and hooks. */
 export function keepProposals({ session, store, now, hooks }) {
@@ -32,7 +36,12 @@ export function keepProposals({ session, store, now, hooks }) {
       let rec;
       try { rec = JSON.parse(text); } catch { out.problems.push({ file: path, problem: 'not valid JSON', fix: 'Fix or delete the file.' }); continue; }
       try {
-        const r = session.tools.edit(rec.steps, { why: rec.why, propose: true, proposeReason: 'saved proposal', caller: 'person', master: rec.master, allMasters: rec.allMasters, glyph: rec.defaultGlyph });
+        // A door's proposal (an MCP client's or a web page's) is rebuilt as that caller's, so the client may
+        // still reject its own after a restart. Every other one reopens as the person's, as before: an agent's
+        // proposal reopened as the agent's would tell the chat when it is accepted and start a model turn in
+        // a conversation that is gone.
+        const by = DOOR_CALLERS.includes(rec.by) ? rec.by : 'person';
+        const r = session.tools.edit(rec.steps, { why: rec.why, propose: true, proposeReason: 'saved proposal', caller: by, master: rec.master, allMasters: rec.allMasters, glyph: rec.defaultGlyph });
         const p = session.state.proposals.get(r.proposal);
         p.fileId = rec.id; p.createdAt = rec.created;
         // The leaves as they were when it was proposed, not as the re-run read them: a field changed

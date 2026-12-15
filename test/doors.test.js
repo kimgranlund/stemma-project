@@ -17,7 +17,7 @@ import { saveProject } from '../src/store/project.js';
 import { landsChanges } from '../src/agent/commitTools.js';
 import { CALLER_KINDS } from '../src/core/policy.js';
 import { useSurface } from '../src/surfaces/index.js';
-import { createMcpServer, MODERN_VERSIONS, LEGACY_VERSIONS, annotationsOf, mcpContent } from '../src/doors/mcp.js';
+import { createMcpServer, MODERN_VERSIONS, LEGACY_VERSIONS, CACHE_HINTS, annotationsOf, mcpContent } from '../src/doors/mcp.js';
 import { registerWebMcp, WEBMCP_OUTPUT, webAnnotationsOf } from '../src/doors/webmcp.js';
 import { createNodeFS, openHost } from '../bin/host.mjs';
 
@@ -70,6 +70,13 @@ test('the folder adapter reads, writes, lists and renames inside its folder, and
   await fs.write('keep.txt', 'k');
   await assert.rejects(fs.rename('keep.txt', 'esc/moved.txt'), /links outside the project folder/);
   assert.deepEqual(await readdir(join(dir, 'out')), [], 'nothing was written outside');
+  // Listing through a linked folder that leaves is refused, and the whole list skips links.
+  await writeFile(join(dir, 'out', 'outside.txt'), 'o');
+  await assert.rejects(fs.list('esc'), /links outside the project folder|leads outside the project folder/);
+  assert.ok(!(await fs.list()).some((p) => p.includes('outside')), 'nothing outside is listed');
+  // Whatever names the folder itself is refused, so removeTree cannot remove the project.
+  for (const p of ['', '.', './', '/', './.']) await assert.rejects(fs.removeTree(p), /not the project itself/);
+  assert.ok((await fs.list()).includes('keep.txt'), 'the project is still there');
   await assert.rejects(readFile(join(dir, 'never.txt')), /ENOENT/);
 });
 
@@ -139,6 +146,22 @@ test('the binary runs -e lines as the shell, prints JSON lines, saves on --save 
   const piped = spawnSync(process.execPath, [BIN, folder, '--json'], { input: 'glyph o\n', encoding: 'utf8' });
   assert.equal(JSON.parse(piped.stdout.trim()).line, 'glyph o');
   assert.equal(spawnSync(process.execPath, [BIN], { encoding: 'utf8' }).status, 2);
+  // A usage error prints why and the usage, with no stack trace, and exits 2.
+  for (const args of [[folder, '--nosuchflag'], [folder, '--script', join(folder, 'missing.stemma-script')]]) {
+    const r = spawnSync(process.execPath, [BIN, ...args], { encoding: 'utf8' });
+    assert.equal(r.status, 2, r.stderr);
+    assert.match(r.stderr, /Usage:/);
+    assert.doesNotMatch(r.stderr, /\n\s+at /, 'no stack trace');
+  }
+  // --save is skipped after a failed line; --save-anyway saves regardless.
+  const narrow = `edit ${JSON.stringify([{ op: 'setWidth', args: { width: 600 }, glyph: 'n' }])} -- Narrower n`;
+  const skipped = spawnSync(process.execPath, [BIN, folder, '-e', narrow, '-e', 'nosuchcommand', '--save'], { encoding: 'utf8' });
+  assert.equal(skipped.status, 1);
+  assert.match(skipped.stderr, /--save skipped because a line failed/);
+  assert.match(await readFile(join(folder, 'sources/StemmaTest-Light.ufo/glyphs/n.glif'), 'utf8'), /<advance width="640"/);
+  const anyway = spawnSync(process.execPath, [BIN, folder, '-e', narrow, '-e', 'nosuchcommand', '--save-anyway'], { encoding: 'utf8' });
+  assert.equal(anyway.status, 1);
+  assert.match(await readFile(join(folder, 'sources/StemmaTest-Light.ufo/glyphs/n.glif'), 'utf8'), /<advance width="600"/);
 });
 
 test('the MCP handler serves both eras: discover and per-request versions, or initialize first', async () => {
@@ -147,6 +170,16 @@ test('the MCP handler serves both eras: discover and per-request versions, or in
   assert.deepEqual(d.result.supportedVersions, [...MODERN_VERSIONS]);
   assert.equal(d.result.resultType, 'complete');
   assert.ok(d.result.capabilities.tools);
+  // A modern discover and tools/list carry caching hints (2026-07-28, server/utilities/caching); a legacy list does not.
+  assert.equal(d.result.ttlMs, CACHE_HINTS.ttlMs);
+  assert.equal(d.result.cacheScope, 'public');
+  const modernList = /** @type {any} */ (await server.handle({ jsonrpc: '2.0', id: 3, method: 'tools/list', params: META }));
+  assert.ok(modernList.result.ttlMs >= 0 && ['public', 'private'].includes(modernList.result.cacheScope));
+  // An id of null is not a request in MCP: refused, not answered as one.
+  const nullId = /** @type {any} */ (await server.handle({ jsonrpc: '2.0', id: null, method: 'tools/list', params: META }));
+  assert.equal(nullId.error.code, -32600);
+  assert.ok(!('id' in nullId), 'an id that could not be used is left out');
+  assert.equal(nullId.result, undefined);
   const bad = /** @type {any} */ (await server.handle({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: { _meta: { 'io.modelcontextprotocol/protocolVersion': '1999-01-01' } } }));
   assert.equal(bad.error.code, -32022);
   assert.deepEqual(bad.error.data.supported, [...MODERN_VERSIONS], 'a request names a modern version; the legacy ones come through initialize');
@@ -160,6 +193,7 @@ test('the MCP handler serves both eras: discover and per-request versions, or in
   assert.equal(await legacy.handle({ jsonrpc: '2.0', method: 'notifications/initialized' }), null);
   const list = /** @type {any} */ (await legacy.handle({ jsonrpc: '2.0', id: 3, method: 'tools/list' }));
   assert.equal(list.result.resultType, undefined, 'a legacy result has no resultType');
+  assert.equal(list.result.ttlMs, undefined, 'nor caching hints');
   assert.deepEqual(list.result.tools.map((/** @type {any} */ t) => t.name), tools.names());
   const find = list.result.tools.find((/** @type {any} */ t) => t.name === 'find');
   assert.deepEqual(find.annotations, annotationsOf('read-only'));
@@ -258,11 +292,10 @@ test('WebMCP registers every model tool on the page\'s manager; a web page propo
   assert.match(String(overlap.content), /a web page may not run removeOverlap/);
   const accept = await byName.commit.tool.execute({});
   assert.match(String(accept.content), /a web page proposes; the designer accepts/);
-  // An older draft took the fields flat, beside provideContext.
-  /** @type {any[]} */
-  const flat = [];
-  await registerWebMcp({ manager: { provideContext() {}, registerTool: (/** @type {any} */ t) => { flat.push(t); } }, session, tools });
-  assert.equal(typeof flat[0].description, 'string');
+  // Chrome's model context takes the fields flat; the same object carries them, so either manager reads it.
+  assert.equal(byName.find.tool.description, byName.find.tool.naturalLanguageProperties.description);
+  assert.deepEqual(byName.find.tool.inputSchema, byName.find.tool.naturalLanguageProperties.inputSchema);
+  assert.deepEqual(byName.find.tool.annotations, webAnnotationsOf('read-only'));
   await assert.rejects(registerWebMcp({ manager: {}, session, tools }), /has no registerTool/);
 });
 
@@ -303,4 +336,13 @@ test('stemma mcp answers over stdio, one JSON-RPC message per line', async () =>
   // The proposal is saved with the project for the designer; the n on disk is unchanged.
   assert.ok((await readdir(folder)).includes('proposals'));
   assert.doesNotMatch(await readFile(join(folder, 'sources/StemmaTest-Light.ufo/glyphs/n.glif'), 'utf8'), /<advance width="640"/);
+  // A new server on the folder reopens the proposal as the MCP client's, so the client may still reject it.
+  const again = spawn(process.execPath, [BIN, 'mcp', folder], { stdio: ['pipe', 'pipe', 'pipe'] });
+  let out2 = '';
+  again.stdout.on('data', (d) => { out2 += d; });
+  again.stdin.end(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { ...META, name: 'commit', arguments: { reject: true } } }) + '\n');
+  await new Promise((r) => again.on('close', r));
+  const rejected = JSON.parse(out2.trim()).result;
+  assert.equal(rejected.isError, false, rejected.content[0].text);
+  assert.match(rejected.content[0].text, /"rejected":"\$p1"/);
 });

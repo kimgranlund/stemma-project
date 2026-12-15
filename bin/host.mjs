@@ -77,7 +77,9 @@ export function createNodeFS(root) {
     root: base,
     name: basename(base),
     /** @param {string} [prefix] */
-    async list(prefix = '') { const p = prefix.split('/').filter(Boolean).join('/'); return (await walk(p ? at(p) : base, p)).sort(); },
+    // A prefix that a link takes outside the folder is refused, as a read would be; the walk itself skips
+    // links (a Dirent for one is neither a folder nor a file), so nothing outside is listed.
+    async list(prefix = '') { const p = prefix.split('/').filter((x) => x && x !== '.').join('/'); return (await walk(p ? await inside(at(p)) : base, p)).sort(); },
     /** @param {string} p @returns {Promise<Uint8Array | null>} */
     async read(p) {
       try { return new Uint8Array(await readFile(await inside(at(p)))); } catch (err) { if (/** @type {any} */ (err).code === 'ENOENT' || /** @type {any} */ (err).code === 'EISDIR') return null; throw err; }
@@ -87,7 +89,8 @@ export function createNodeFS(root) {
     /** @param {string} p */
     async remove(p) { await rm(await inside(at(p)), { force: true }); },
     /** @param {string} prefix */
-    async removeTree(prefix) { if (!prefix.split('/').filter(Boolean).length) throw new Error('removeTree: name a folder inside the project, not the project itself'); await rm(await inside(at(prefix)), { recursive: true, force: true }); },
+    // Whatever prefix normalises to the folder itself ('', '.', './') is refused, so nothing removes the project.
+    async removeTree(prefix) { const abs = at(prefix); if (abs === base) throw new Error('removeTree: name a folder inside the project, not the project itself'); await rm(await inside(abs), { recursive: true, force: true }); },
     /** @param {string} from @param {string} to */
     async rename(from, to) { const a = await inside(at(from)), b = await inside(at(to)); await mkdir(dirname(b), { recursive: true }); await rename(a, b); },
   };
