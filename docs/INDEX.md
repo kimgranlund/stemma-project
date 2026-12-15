@@ -6,7 +6,7 @@ Design docs. Each covers one area, says why, cites its sources with dates, and e
 
 | File | What it is |
 |---|---|
-| `HANDOFF.md` | Written 15 December 2026, about 05:00 UTC, so that a fresh Claude session (possibly on another account) can pick Stemma up with no other context. |
+| `HANDOFF.md` | Written 15 December 2026, about 05:00 UTC, and refreshed later the same day after #368 to #406 merged, so that a fresh Claude session (possibly on another account) can pick Stemma … |
 | `chat.png` |  |
 | `ink-traps.png` |  |
 | `prototype.png` |  |
