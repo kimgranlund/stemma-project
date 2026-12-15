@@ -90,11 +90,8 @@
 /* Colour tokens: roles of the colour system in src/colors.css, named in src/ui/uiColors.js (docs/design/ui-colors.md). */
 :root {
   --bg:                var(--colors-bg); /* the page and the canvas: ground 1 */
-  --bg-subtle:         var(--colors-bg-subtle); /* a quiet band on the page: ground 2 */
   --panel:             var(--colors-surface); /* panes, bars, menus, fields: the surface on the page */
-  --panel-muted:       var(--colors-surface-muted); /* a well or a hovered row inside a panel */
-  --panel-hover:       var(--colors-bg-muted-hover); /* a row or a quiet button under the pointer */
-  --panel-active:      var(--colors-bg-muted-active); /* a row or a quiet button held down */
+  --panel-hover:       var(--colors-bg-muted); /* a row or a quiet button under the pointer: a step lighter in the contrast modes, so its text keeps its raised floor */
   --overlay:           var(--colors-bg-overlay); /* menus, ⌘K, dialogs: a layer above the panes */
   --scrim:             var(--colors-scrim); /* behind a modal dialog */
   --ink:               var(--colors-fg); /* body text */
@@ -105,14 +102,12 @@
   --inverse:           var(--colors-bg-inverse); /* a notice that floats over the canvas */
   --inverse-ink:       var(--colors-fg-inverse); /* text on the inverse */
   --image-backdrop:    var(--colors-white); /* behind an image thumbnail, so a transparent picture reads as it will on paper */
-  --disabled-bg:       var(--colors-bg-disabled); /* a disabled control */
-  --disabled-ink:      var(--colors-fg-disabled); /* a disabled control’s text */
   --accent:            var(--colors-primary-solid); /* primary buttons, pressed toggles, badges */
   --accent-hover:      var(--colors-primary-solid-hover); /* a primary button under the pointer */
   --accent-active:     var(--colors-primary-solid-active); /* a primary button held down */
   --accent-ink:        var(--colors-primary-on-solid); /* text on the accent */
   --accent-text:       var(--colors-primary-fg); /* the accent as text and as a thin mark */
-  --accent-subtle:     var(--colors-primary-subtle); /* a tinted row: the current item in a list */
+  --accent-subtle:     var(--colors-primary-subtle); /* a tint of the accent: the person’s own chat lines */
   --focus:             var(--colors-focus-ring); /* the focus ring */
   --agent:             var(--colors-secondary-10); /* what the agent drew or proposes, as a mark: ghosts, its selection */
   --agent-solid:       var(--colors-secondary-solid); /* the agent as a fill: its note numbers */
@@ -129,37 +124,37 @@
   --handle:            var(--colors-neutral-10); /* off-curve handles and their lines */
   --metric:            var(--colors-neutral-7); /* metric lines and sidebearings */
   --metric-strong:     var(--colors-fg-muted); /* the baseline */
-  --selection:         var(--colors-primary-10); /* selected nodes, the marquee, linked marks: bluer than the accent text, so it never reads as the outline */
+  --selection:         var(--colors-primary-10); /* selected nodes, the marquee, the pen’s marks, linked marks: a ramp step chosen per mode so it never reads as the outline */
   --selection-fill:    var(--colors-selection-fill); /* the marquee’s inside, a selected row */
   --highlight:         var(--colors-warning-solid); /* zones, cuts, a displaced point: marks that ask for a look */
   --anchor:            var(--colors-critical-fg); /* anchors and their names */
   --segment-line:      var(--colors-cyan-10); /* a line segment */
   --segment-cubic:     var(--colors-grass-10); /* a cubic segment */
-  --segment-quadratic: var(--colors-plum-10); /* a quadratic segment (also dashed) */
+  --segment-quadratic: var(--colors-amber-10); /* a quadratic segment (also dashed): amber, never the agent’s purple */
 }
 @media (prefers-color-scheme: dark) {
-  :root:not(.light):not(.dark) {
-    --accent-hover:      var(--colors-primary-solid-active);
+  :root {
+    --accent-hover:      var(--colors-primary-8);
     --selection:         var(--colors-primary-11);
   }
 }
-:root.dark {
-  --accent-hover:      var(--colors-primary-solid-active);
-  --selection:         var(--colors-primary-11);
+@media (prefers-color-scheme: light) and (prefers-contrast: more) {
+  :root {
+    --panel-hover:       var(--colors-surface-2);
+    --accent-subtle:     var(--colors-primary-2);
+  }
 }
 @media (prefers-color-scheme: dark) and (prefers-contrast: more) {
-  :root:not(.light):not(.dark) {
+  :root {
+    --panel-hover:       var(--colors-surface-2);
     --accent-hover:      var(--colors-primary-solid-hover);
     --agent:             var(--colors-secondary-9);
     --handle:            var(--colors-neutral-9);
     --selection:         var(--colors-primary-9);
+    --segment-line:      var(--colors-cyan-9);
+    --segment-cubic:     var(--colors-grass-9);
+    --segment-quadratic: var(--colors-amber-9);
   }
-}
-:root.dark.contrast-more {
-  --accent-hover:      var(--colors-primary-solid-hover);
-  --agent:             var(--colors-secondary-9);
-  --handle:            var(--colors-neutral-9);
-  --selection:         var(--colors-primary-9);
 }
 /* Material tokens: flat, from src/ui/uiMaterial.js (docs/design/ui-materials.md). Delineation turns to line under (prefers-contrast: more), (forced-colors: active). */
 :root {

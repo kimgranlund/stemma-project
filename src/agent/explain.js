@@ -44,7 +44,7 @@ function takeValue(rest, name) {
 function markPoints(svg, layer, ids) {
   const points = new Map((layer?.paths ?? []).flatMap((/** @type {any} */ p) => p.points.map((/** @type {any} */ q) => [q.id, q])));
   const at = ids.map((id) => points.get(id) ?? points.get(id.replace(/^s(\d+)$/, 'n$1'))).filter(Boolean);
-  const marks = at.map((q) => `<circle cx="${q.x}" cy="${-q.y}" r="12" fill="none" stroke="#e5484d" stroke-width="6"/>`).join('');
+  const marks = at.map((q) => `<circle cx="${q.x}" cy="${-q.y}" r="12" fill="none" stroke="#e5484d" stroke-width="6"/>`).join(''); // raw colour: a red ring in a picture for the model, not the chrome
   return svg.replace(/<\/svg>$/, `${marks}</svg>`);
 }
 
