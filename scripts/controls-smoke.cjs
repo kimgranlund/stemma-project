@@ -63,6 +63,17 @@ async function keyboard(page) {
     check(await page.evaluate(() => document.querySelector('#master-axis').contains(document.activeElement)), 'pressing a master keeps focus in the group');
     await page.keyboard.press('ArrowLeft');
     await page.keyboard.press('Space');
+    // A master chosen by a click keeps the arrows for the canvas, though each nudge redraws the master buttons and
+    // the group puts focus back on the pressed one: every arrow nudges.
+    await page.mouse.click(st.x + 20, st.y + st.height - 20);
+    await page.click('#master-axis button[aria-pressed="false"]');
+    await page.keyboard.press('ControlOrMeta+a');
+    const before = await undoDepth();
+    for (let i = 0; i < 3; i++) { await page.keyboard.press('ArrowRight'); await page.waitForTimeout(50); }
+    check(await undoDepth() === before + 3, `after a click on a master, every arrow nudges (${(await undoDepth()) - before} of 3)`);
+    await page.keyboard.press('ControlOrMeta+z');
+    await page.keyboard.press('ControlOrMeta+z');
+    await page.keyboard.press('ControlOrMeta+z');
   }
 
   // A hovered segment shows it.

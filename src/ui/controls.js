@@ -87,7 +87,20 @@ class UISegmented extends Base {
     // Whether focus is in the group, kept across a redraw: a removed button takes focus with it and fires no focusout
     // that says where focus went, so a focusout to nowhere counts as leaving only when its button is still in the page.
     let inside = false;
-    this.addEventListener('focusin', () => { inside = true; }, { signal });
+    // How focus came into the group ("pointer" or "keyboard"), so a button that replaces the focused one keeps its
+    // mark: the page's focusin would stamp the refocus by the last input, and after a click and an arrow that is the
+    // keyboard, which would hand every later arrow to the group instead of the canvas.
+    /** @type {string | undefined} */
+    let mark;
+    let refocusing = false;
+    this.addEventListener('focusin', (e) => {
+      inside = true;
+      const el = /** @type {HTMLElement} */ (e.target);
+      if (refocusing && mark) el.dataset.focusBy = mark;
+      else mark = el.dataset?.focusBy;
+    }, { signal });
+    // A click on the button that already has focus re-marks it without a focusin.
+    this.addEventListener('pointerdown', () => { mark = 'pointer'; }, { signal });
     this.addEventListener('focusout', (e) => {
       const from = /** @type {Element} */ (e.target);
       if (e.relatedTarget) inside = this.contains(/** @type {Node} */ (e.relatedTarget));
@@ -97,7 +110,8 @@ class UISegmented extends Base {
       if (this.contains(document.activeElement)) return;
       roving.sync();
       if (inside && (document.activeElement === document.body || !document.activeElement)) {
-        /** @type {HTMLElement | null} */ (this.querySelector('button[tabindex="0"]'))?.focus();
+        refocusing = true;
+        try { /** @type {HTMLElement | null} */ (this.querySelector('button[tabindex="0"]'))?.focus(); } finally { refocusing = false; }
       }
     });
     observer.observe(this, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-pressed', 'disabled'] });
