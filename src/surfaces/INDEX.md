@@ -15,8 +15,8 @@ The surfaces Stemma runs on: one JSON manifest per deployment in `manifests/` (`
 
 | File | What it is |
 |---|---|
-| `claude-code.json` | The stemma binary on a folder of files, driven from a terminal or Claude Code. |
-| `mcp.json` | The binary as an MCP server, on a folder of files. |
+| `claude-code.json` | The stemma binary on a .stemma folder, driven from a terminal, a script or Claude Code (bin/stemma.mjs). |
+| `mcp.json` | The binary as an MCP server over stdio on a .stemma folder (stemma mcp, src/doors/mcp.js). |
 | `node.json` | Node with no screen: CI, the tests and headless scripts. |
 | `web.json` | The app in a browser tab, installed or not. |
 | `webmcp.json` | The app's tools offered to a web page's agent through WebMCP, in the browser tab. |
