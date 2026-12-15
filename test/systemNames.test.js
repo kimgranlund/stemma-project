@@ -83,3 +83,12 @@ test('a name and a part argument clash whichever is set first', async () => {
   await assert.rejects(edit({ case: 'upper', names: { level: 300 } }), /argument level is one of the font's named values/);
   await assert.rejects(edit({ case: 'upper', names: { top: 300 } }), /argument top is one of the font's named values; call it something else \(a built-in part\)/);
 });
+
+test('system name refuses a value that divides by zero in a master, before setting it', async () => {
+  assert.match(namesProblem({ bad: 'H/0' }) ?? '', /divides by 0/);
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  await runCommand(s, 'system set stem=100 roundStem=100 --case upper');
+  await assert.rejects(runCommand(s, 'system name bad="H/(stem - roundStem)" --case upper'), /system name: in \w+, uppercase: .*division by zero/);
+  assert.equal(s.font.settings?.font?.system?.names, undefined);
+  await assert.rejects(runCommand(s, 'system name wide=300 --case upper --master Bold'), /such as wide="4\*stem \+ counter"/);
+});

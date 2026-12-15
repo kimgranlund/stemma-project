@@ -26,7 +26,7 @@ import { settingsOf } from '../core/model.js';
 import { measureFont } from '../draw/measure.js';
 import { editedSinceDrawn } from '../core/skeleton.js';
 import { drawSteps } from './editTools.js';
-import { BUILTIN_PARTS, skeletonPartsOf, partsUsedBy, namesUsedBy } from '../core/parts.js';
+import { BUILTIN_PARTS, skeletonPartsOf, partsUsedBy, namesUsedBy, namesProblem } from '../core/parts.js';
 import { namedValuesIn } from '../draw/index.js';
 import { poolLetter, median } from '../reference/index.js';
 import { pieceOf, piecePen, fitSystem } from './systemFit.js';
@@ -136,7 +136,19 @@ export function systemTools(shared) {
       if (action === 'name') {
         const names = options.names;
         if (!names || typeof names !== 'object' || !Object.keys(names).length) throw new Error('system name: give at least one name=value, such as system name barHeight=H*0.52 narrow="2*stem + counter*0.8" --case upper');
-        if (master !== undefined) throw new Error('system name: named values are for every master; write one that differs by master as an expression, such as wide="W*1.2" in stems: "4*stem + counter"');
+        if (master !== undefined) throw new Error('system name: named values are for every master; write one that differs by master as an expression in the spec\'s names, such as wide="4*stem + counter"');
+        // Try the values in every master before setting them, so one that divides by zero there, such
+        // as H/(stem - roundStem) where the two are equal, is refused now rather than at every draw.
+        const sys = s.font.settings?.font?.system ?? {};
+        for (const c of kase === undefined || kase === 'both' ? CASES : [kase]) {
+          const after = { ...(sys.names?.[c] ?? {}) };
+          for (const [n, v] of Object.entries(names)) { if (v === null) delete after[n]; else after[n] = v; }
+          const trial = { ...s.font, settings: { ...s.font.settings, font: { ...s.font.settings?.font, system: { ...sys, names: { ...(sys.names ?? {}), [c]: after } } } } };
+          if (namesProblem(after)) continue; // setSystem refuses these, with its own message
+          for (const m of s.font.masters) {
+            try { namedValuesIn(trial, m.id, c); } catch (err) { throw new Error(`system name: in ${m.name}, ${c}case: ${/** @type {Error} */ (err).message}`); }
+          }
+        }
         return shared.tools.edit([{ op: 'setSystem', args: { ...(kase !== undefined ? { case: kase } : {}), names } }], { ...(why ? { why } : {}), propose, plan });
       }
       throw new Error(`system: no action ${action}. Actions: show, set, name, redraw, score, fit`);

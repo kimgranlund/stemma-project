@@ -111,6 +111,7 @@ function syntaxProblem(expr) {
     const t = toks[i++];
     if (t === undefined) return 'it ends too soon';
     if (t === '(') { const e = sum(); if (e) return e; return toks[i++] === ')' ? null : 'a ( is not closed'; }
+    if (/^\d*\.?\d+/.test(t) && Number(t) === 0 && toks[i - 2] === '/') return 'it divides by 0';
     if (/^\d*\.?\d+/.test(t) || /^[A-Za-z_]/.test(t)) return null;
     return `${t} is out of place`;
   };
