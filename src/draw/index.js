@@ -123,7 +123,7 @@ export function compileSkeleton(font, sk, { glyph } = {}) {
   const r1 = (x) => Math.round(x * 10) / 10;
   const report = Object.fromEntries(masters.map((m) => {
     const v = vars[m.name];
-    return [m.name, { height: r1(v.H), bodyWidth: r1(v.W), stem: r1(v.stem), roundStem: r1(v.roundStem), thin: r1(v.thin), diagonal: r1(v.diag), overshoot: r1(v.os), sidebearings: [Math.round(sb(sk.sides[0], m)), Math.round(sb(sk.sides[1], m))] }];
+    return [m.name, { height: r1(v.H), bodyWidth: r1(v.W), stem: r1(v.stem), roundStem: r1(v.roundStem), thin: r1(v.thin), diagonal: r1(v.diag), overshoot: r1(v.os), spur: r1(v.spur), counter: r1(v.counter), sidebearings: [Math.round(sb(sk.sides[0], m)), Math.round(sb(sk.sides[1], m))] }];
   }));
   const assumed = [...new Set(masters.flatMap((m) => meas[m.name].assumed))];
   // Where each value came from; a value the spec sets in only some masters names them.

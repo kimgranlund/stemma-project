@@ -81,3 +81,18 @@ test('measureLetter reads a ring as a round, not as stems and bars', () => {
   assert.equal(m.round, 'circle');
   assert.ok(letterFacets(m)['side 1'] > 0);
 });
+
+test('reference letter refuses region and glyph without against, instead of reading one and ignoring the other', async () => {
+  const { run, image } = await setup();
+  await assert.rejects(run(`reference {"action":"letter","glyph":"H","image":"${image}","region":${JSON.stringify(REGION)}}`), /against/);
+});
+
+test('measureLetter reads one bar across three stems even when one segment sits a pixel higher', () => {
+  // Three stems 6 px wide with two counters; the bar is 9 px thick, its right segment one pixel higher.
+  const W = 60, H = 80, mask = new Uint8Array(W * H);
+  const fill = (/** @type {number} */ x0, /** @type {number} */ y0, /** @type {number} */ x1, /** @type {number} */ y1) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) mask[y * W + x] = 1; };
+  fill(0, 0, 6, H); fill(27, 0, 33, H); fill(54, 0, 60, H);
+  fill(6, 30, 27, 39); fill(33, 29, 54, 38);
+  const m = measureLetter(mask, W, H, { x0: 0, y0: 0, x1: W, y1: H });
+  assert.equal(m.bars?.length, 1, JSON.stringify(m.bars));
+});
