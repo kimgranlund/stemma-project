@@ -13,7 +13,7 @@ Kim, 14 December 2026: "the goal here is to develop a step by step workflow for 
 There were two earlier attempts on five lettering pieces, and both worked from the ink rather than from a system:
 
 - **Auto-trace** follows the ink's edge. It keeps every wobble and puts nodes wherever the edge bends, so the paths have no stems, no extremes and no letters.
-- **The stroke reader** (`reference strokes`, PR 343) reads every line of ink as a pen stroke. That works for monoline and brush strokes. It fails on letters drawn as outlines: GREAT and IDEA in the idea piece came back as wireframes of their edges.
+- **The stroke reader** (`reference strokes`, PR 343, not merged) reads every line of ink as a pen stroke. That works for monoline and brush strokes. It fails on letters drawn as outlines: GREAT and IDEA in the idea piece came back as wireframes of their edges.
 
 Both try to answer "what paths make this picture". This workflow answers a different question: what few values and shapes generate these letters. The reference is used to measure the values, never as the drawing.
 
@@ -30,7 +30,7 @@ The spec sits at the centre: seeds and parts are drawn from it, and an iteration
    - the stem weight, the thin weight and the contrast between them;
    - the slant and the width of a typical letter;
    - the curve shape, from round (superellipse exponent 2) to square (about 4);
-   - the terminal kind (round, flat, ball or none) and the stroke model (monoline, broad nib or brush).
+   - the terminal kind (the spec takes round, butt or square; ball is not built) and the stroke model (monoline, broad nib or brush).
 
    The output is a system spec: about a dozen named numbers and a few named choices. It is saved with the font, and the designer can edit any of them.
 2. **Choose the seeds.** Pick the few glyphs that hold every kind of part the piece uses: a straight stem, a round bowl, an arch, a diagonal and a crossbar. The usual seeds are n and o for lowercase and H and O for capitals, plus v or V when diagonals appear. For a lettering piece, the seeds come from the letters it shows. The Create piece, for example, needs e for the crossbar and terminal and y for the diagonal.
@@ -46,7 +46,7 @@ As of 15 December 2026, steps 1, 3 and 6 are built and steps 4 and 5 are not. Th
 | Step | Built today | Missing |
 | --- | --- | --- |
 | 1 Read the system | `reference letter` measures one letter in pens: stems, counters, bars with their height, length and spur, and rounds. `reference calibrate`, `brief` and `score` measure the whole image. `setSystem` saves the spec: stem, thin, round stem, diagonal, overshoot, spur, counter, width factor, sidebearings, curve fullness and terminal. | Pooling several copies of each letter. Curve shape as a superellipse exponent. The stroke model. |
-| 2 Choose the seeds | `anatomy` tags stems, bowls and endings on drawn glyphs. | A rule that picks seeds from the letters a piece shows and the parts each needs. |
+| 2 Choose the seeds | `anatomy` tags stems, counters and endings on drawn glyphs; it has no bowl detector. | A rule that picks seeds from the letters a piece shows and the parts each needs. |
 | 3 Draw the seeds | `draw` reads the spec and compiles a skeleton of expressions in `W`, `H`, `stem`, `roundStem`, `thin`, `diag`, `os`, `xh`, `cap`, `asc`, `k`, `spur` and `counter`, as one undo step. The spec's terminal caps every free end. `check` finds missing extremes and stray handles. | Stored skeletons, so a glyph can be redrawn (the live-system slice). |
 | 4 Name the parts | Components, smart components, `convertPathsToComponent` and anchored composites. | Parts as data in skeletons (stem, bar, arch, bowl), tied to spec values. |
 | 5 Derive the rest | `draw` builds letters from their own skeletons, and `recipes` builds accented letters from components. | Derivation from parts, and a report of which letters still need a new part. |
@@ -57,8 +57,8 @@ As of 15 December 2026, steps 1, 3 and 6 are built and steps 4 and 5 are not. Th
 The first run was on the Create piece, a monoline poster, drawn as capitals through the CLI only. The page [How Stemma reads a glyph](https://claude.ai/artifact/YXNRwTAGTHqvqVkfqZWioi) shows each step.
 
 1. **Read.** `reference letter` on E, A and O from CREATE and SOMETHING, and H from THING. Pooled over E, A and H, the pen is 7 px. Stems read one pen and the counters 1.43 pens. A's bar runs 0.43 pens past each leg and H's 0.57 past its left stem. The O is a circle. CREATE is 5.9 pens tall and THING 7.6, so the letterer kept the pen and stretched the height from line to line.
-2. **Spec.** At a 700 cap height one pen is 118 units, so the spec is stem 118, counter 161, spur 51, thin 115, round stem 125 and diagonal 106, with flat ends and circular rounds.
-3. **Seeds.** E, A, O and H. Widths are written in stems and counters, such as `2*stem + counter` for H, so a change of pen keeps every letter's colour. A is an arch, not two diagonals, and G is one stroke that turns in to the centre.
+2. **Spec.** At a 700 cap height one pen is 118 units. The spec after the fit loop is stem 118, counter 161, spur 51, thin 115, round stem 125 and diagonal 106, with flat ends and circular rounds; the fit moved counter and spur off the measured 1.43 and 0.43 pens, within the noise between copies.
+3. **Seeds.** E, A, O and H, written as skeletons passed to `draw --skeleton`; they are not built-in skeletons. Widths are written in stems and counters, such as `2*stem + counter` for H, so a change of pen keeps every letter's colour. A is an arch, not two diagonals, and G is one stroke that turns in to the centre.
 4. **Score.** E, A and H are within tolerance on every facet. O misses only the side a swash crosses. A loop that changed only spec numbers took the pooled error from 0.49 to 0.42. That gain is about one pixel's worth, and it was scored on the letters it tuned, so it is not yet evidence.
 5. **Derive.** I L F T N C G D R come from skeletons written by hand in the same terms. They will move to parts in step 4 once parts exist.
 
@@ -70,7 +70,7 @@ Kim chose this on 14 December 2026, after a Fable review. Today `draw` compiles 
 
 **PR A, the shared contract (rule X9).**
 
-- A glyph op, `setSkeleton` (L0, glyph scope, `agent: false`), stores or clears the skeleton a glyph was drawn from. It is saved in the glyph lib under `com.stemma.skeleton` and read back from UFO.
+- A glyph op, `setSkeleton` (L0, glyph scope, `agent: false`), stores or clears the skeleton a glyph was drawn from. It is saved in the glyph lib under `com.stemma.skeleton`, like the other `com.stemma.*` glyph keys (`src/store/glif.js`), and read back from UFO.
 - `draw` adds the `setSkeleton` step to its own edit, so drawing and storing are one undo step.
 
 PR A is done when:
@@ -90,7 +90,7 @@ PR B is done when:
 - `system set` produces a step byte-identical to the raw form;
 - set followed by redraw equals a fresh `draw --skeleton` under the new spec, node for node;
 - a glyph edited by hand after drawing is skipped and named, not redrawn, unless it is named;
-- the eval passes: after `counter` goes from 161 to 180, H's inner white is 180 in every master and its outer width grew by 19.
+- the eval passes: an H drawn with `--skeleton` whose width is `2*stem + counter` (the built-in H is a fixed 0.72 of the height and uses no counter) has, after `counter` goes from 161 to 180, an inner white of 180 in every master and an outer width 19 wider.
 
 Both stay out of the model's view until a keyed run (X10).
 
@@ -101,7 +101,7 @@ Both stay out of the model's view until a keyed run (X10).
 Each has a recommendation, and work goes ahead on it until Kim decides otherwise.
 
 - [ ] **Where does the system spec live?** Decided 14 December 2026: the font settings, `font.settings.font.system`, set by the setSystem op and saved in the .stemma project with checkpoints. Glyph data still lives in the glyph lib.
-- [ ] **Does `draw` read the spec or keep measuring the font?** Recommended: read the spec when there is one, and measure only to fill a value the spec leaves open. Report which values came from where.
+- [x] **Does `draw` read the spec or keep measuring the font?** Decided 14 December 2026 (#344): it reads the spec when there is one and measures only to fill a value the spec leaves open, and reports which values came from where.
 - [ ] **How is curve shape written?** Recommended: one superellipse exponent per font (2 is round, 4 is nearly square), with a per-part override. Skeleton curves then place their handles from it.
 - [ ] **What does iteration compare against?** Recommended: the reference for heights and stem positions, and the designer's eye for everything else. A rebuild that matches the reference pixel for pixel is not the goal.
 - [ ] **When does the agent get these tools?** The new spec and derivation commands are CLI and API first. The model gets them once the API key has credit for the keyed eval run that rule X10 requires.
@@ -112,4 +112,4 @@ Each has a recommendation, and work goes ahead on it until Kim decides otherwise
 - **2026-12-14. The spec lives in the font settings (`setSystem`).** It is in checkpoints and travels with masters; glyph data stays in the glyph lib (glyph-creation.md).
 - **2026-12-14. The pen is the unit.** A Fable review of the Create run: widths are written in stems and counters, the spec gained `spur` and `counter`, and the seeds are measured and scored in pens (`reference letter`, reference-images.md).
 - **2026-12-14. Score by facets, not pixel overlap.** At a 7 px pen one pixel moves overlap more than any design decision does. A fit changes only spec numbers; a letter's structure comes from reading the piece.
-- **2026-12-15. The live system comes before parts and fit.** Kim chose it on a decision card after a Fable review of next steps: without stored skeletons and a redraw, parts and fit would each be another script.
+- **2026-12-14. The live system comes before parts and fit.** Kim chose it on a decision card after a Fable review of next steps: without stored skeletons and a redraw, parts and fit would each be another script.
