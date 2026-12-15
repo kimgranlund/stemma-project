@@ -36,7 +36,7 @@ function mode(/** @type {number[]} */ v) {
  * @param {number} width @param {number} height the image's size in pixels
  * @param {PixelBox} box the letter's region; ink outside it is not counted
  * @param {number | null} [scale] font units per pixel, when the image is calibrated
- * @param {number | null} [penPx] the pen in pixels, pooled over the whole piece; by default the median of the letter's own stems (its bars when it has none),
+ * @param {number | null} [penPx] the pen in pixels, pooled over the whole piece; by default the median of the letter's own stems, or of its stems and bars when it has one stem or none,
  *   which at a 6 px pen can be a pixel off for one letter
  */
 export function measureLetter(mask, width, height, box, scale = null, penPx = null) {
