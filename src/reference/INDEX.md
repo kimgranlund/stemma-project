@@ -11,6 +11,7 @@ Reference images: read a picture, calibrate it to font units, trace it to polygo
 | `calibrate.js` | Calibration: how a reference image's pixels map to font units. |
 | `compare.js` | Render and compare: the reference's ink against an outline filled on the same pixel grid. |
 | `contours.js` | Contours of a reference image: marching squares over ink darkness, with the crossing placed between pixel centres by linear interpolation, so an anti-aliased edge is read to a … |
+| `diagonals.js` | Straight strokes of one letter, upright and slanted (docs/design/reference-images.md, item 10, "Letter"): the diagonals of N, V, W and Z, and the upright stems beside them, read … |
 | `index.js` | Reference images: measure a picture, trace it in font units, and compare an outline with it (docs/design/reference-images.md, issue #270). |
 | `kinds.js` | Panel kinds: what a specimen panel shows, named from a closed set by explicit rules over its measures, with unclassified as a real answer (docs/design/specimen-ingestion.md). |
 | `letter.js` | One letter of a reference, measured as a type designer reads it (docs/design/reference-images.md, item 10, "Letter"): its height and width, the stems it stands on, the bars that … |

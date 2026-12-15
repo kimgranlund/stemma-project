@@ -12,6 +12,7 @@ import { vocab } from '../vocab/index.js';
 import { masterById, masterOfTarget, resolveTarget } from '../core/model.js';
 import { imageHash } from '../core/backgroundImage.js';
 import { toBase64 } from './images.js';
+import { measureFont } from '../draw/measure.js';
 
 /** @import { SpecimenRecord } from '../reference/record.js' */
 
@@ -145,7 +146,7 @@ export function referenceTools(shared) {
    * y down, as the image is seen); with glyph and no region, it is the glyph's outline; with both a
    * glyph and against: { image, region }, the glyph is scored against the reference's letter,
    * facet by facet. pen (pixels) reads the reference in the piece's pooled pen rather than the
-   * letter's own. CLI and API only until a keyed run adds it to the model's tool (rule X10).
+   * letter's own, and then the drawing is read in the system's stem. CLI and API only until a keyed run adds it to the model's tool (rule X10).
    * @param {{ image?: string, region?: number[], glyph?: string, master?: string, against?: { image?: string, region: number[], pen?: number }, pen?: number, invert?: boolean, threshold?: number }} input
    */
   async function letter(input) {
@@ -163,8 +164,14 @@ export function referenceTools(shared) {
     const { glyph, master, layer } = target(input);
     if (!layer) throw new Error(`reference letter: no glyph ${glyph}; draw it first, or give a region to measure the reference`);
     const ink = inkOf(layer, master.id).layer;
-    const m = outlineLetter(ink.paths, master.metrics?.capHeight ?? 700);
-    const drawn = { action: 'letter', of: glyph, master: master.name, ...m, facets: letterFacets(m) };
+    // A piece read in its pooled pen is scored against a drawing read in the pen it was built with,
+    // the system's stem, so a diagonal or a lone stem cannot shift the drawing's unit (a V or a W has
+    // no upright stem to take a pen from).
+    const pooled = input.pen ?? input.against?.pen ?? null;
+    const kase = /** @type {any} */ (s.font.glyphs[glyph])?.skeleton?.skeleton?.case ?? 'upper';
+    const stem = pooled != null && input.against ? /** @type {any} */ (measureFont(s.font, master.id))[kase]?.stem ?? null : null;
+    const m = outlineLetter(ink.paths, master.metrics?.capHeight ?? 700, stem);
+    const drawn = { action: 'letter', of: glyph, master: master.name, ...m, ...(stem ? { penFrom: `the system's ${kase}case stem` } : {}), facets: letterFacets(m) };
     if (!input.against) return drawn;
     const ref = await piece(input.against.image, input.against.region);
     const score = scoreLetter(drawn.facets, letterFacets(ref));
