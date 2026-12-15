@@ -78,7 +78,7 @@ let draft = ''; // what was typed survives closing the pane
 export default {
   id: 'recipes',
   label: 'Recipes',
-  icon: '⊕',
+  icon: 'flask',
   title: 'Recipes: preview accented letters built from components on anchors',
   mount: solidPanel(Pane),
 };

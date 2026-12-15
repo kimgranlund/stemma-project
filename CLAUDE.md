@@ -25,7 +25,7 @@ An agentic type design editor, modelled on Glyphs, that runs in the browser. Eve
 ```sh
 npm start              # http://localhost:5173 (npm start -- --replay gateway/replay needs no key)
 npm test               # unit tests
-npm run validate       # vocabulary, vendored Solid, skills, entry files, lint and types; only violations newer than scripts/lint/baseline.json fail
+npm run validate       # vocabulary, vendored Solid, skills, UI tokens, entry files, lint and types; only violations newer than scripts/lint/baseline.json fail
 npm run eval           # geometric eval cases
 npm run check          # everything that needs no key
 node bin/stemma.mjs Font.stemma -e 'check all'   # the stemma binary on a .stemma folder; `stemma mcp Font.stemma` is the MCP server

@@ -94,7 +94,7 @@ export function draftFromRule(font) {
 export default {
   id: 'alternates',
   label: 'Alternates',
-  icon: '⇄',
+  icon: 'arrows-left-right',
   title: 'Alternates: the contextual alternates (calt) rule and its trace',
   mount(el, { session, ui }) {
     function Pane() {
