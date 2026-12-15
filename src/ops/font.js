@@ -7,8 +7,8 @@
 import { makeLayer } from '../core/model.js';
 import { applyFields } from '../core/projectFields.js';
 import { mustBeValid } from './master.js';
-import { partProblem } from '../core/parts.js';
-import { recipeProblem } from '../core/letterRecipes.js';
+import { partProblem, expandParts, skeletonPartsOf } from '../core/parts.js';
+import { recipeProblem, compileRecipe } from '../core/letterRecipes.js';
 import { FEATURES_FROM_NAMES_KEY, NAME_FEATURES, NAME_FEATURE_TAG, featuresFromNamesOf } from '../core/nameFeatures.js';
 /** @import { Registry } from '../core/registry.js' */
 /** @import { Master } from '../core/types.js' */
@@ -241,6 +241,15 @@ export function register(registry) {
         now.letters ??= {};
         for (const [name, def] of Object.entries(letters)) { if (def === null) delete now.letters[name]; else now.letters[name] = def; }
         if (!Object.keys(now.letters).length) delete now.letters;
+      }
+      // Every recipe is compiled against the letters and parts as they now stand, so a cycle, a missing
+      // like, an unknown part or argument, or a recipe dropped while others are like it, is refused here
+      // and not at a redraw across many letters.
+      if ((letters || parts) && now.letters) {
+        const inForce = skeletonPartsOf({ settings: { font: { system: now } } });
+        for (const name of Object.keys(now.letters)) {
+          try { expandParts(compileRecipe(name, now.letters).strokes, inForce); } catch (err) { return ctx.fail(`setSystem: letter ${name}: ${/** @type {Error} */ (err).message}`); }
+        }
       }
       if (!Object.keys(now.masters).length) delete now.masters;
       Object.assign(font, applyFields(font, { system: Object.keys(now).length ? now : undefined }));

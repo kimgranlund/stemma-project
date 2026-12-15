@@ -81,8 +81,32 @@ test('a recipe that cannot be one is refused when it is set, with what to write 
   assert.match(recipeProblem('n', { like: 'o', colour: 'red' }) ?? '', /no field colour/);
   assert.match(recipeProblem('n', { use: [{ part: 'stem', x: 's1' }] }) ?? '', /give case/);
   assert.match(recipeProblem('n', { case: 'lower', width: 'W*0.5', use: [{ part: 'stem', x: 's1' }] }) ?? '', /cannot use W/);
-  const s = createSession({ font: createSampleFont(), glyph: 'n' });
-  const r = await runCommand(s, 'edit [{"op":"setSystem","args":{"letters":{"m":{"like":"n","with":{"arch@3.top":"H"}}}}}]');
-  assert.equal(r.applied, true, 'the shape is right; the missing n shows at draw');
-  await assert.rejects(runCommand(s, 'draw m --replace'), /there is no recipe for n \(m like n\)/);
+  assert.match(recipeProblem('n', { case: 'lower', width: 0.8, use: [{ part: 'stem', x: 's1' }] }) ?? '', /expression in units/, 'a ratio of the height is refused: recipes count their width');
+});
+
+test('recipes are compiled when they are set, so a broken chain, part or drop is refused then and not at a redraw', async () => {
+  const s = await fresh();
+  const set = (letters) => runCommand(s, `edit [{"op":"setSystem","args":{"letters":${JSON.stringify(letters)}}}]`);
+  await assert.rejects(set({ q: { like: 'z' } }), /letter q: there is no recipe for z/);
+  await assert.rejects(set({ x: { like: 'y' }, y: { like: 'x' } }), /go round in a circle/);
+  await assert.rejects(set({ m2: { like: 'n', with: { 'arch@3.top': 'H' } } }), /uses only 1 arch/);
+  await assert.rejects(set({ v: { case: 'lower', use: [{ part: 'wedge', x: 's1' }] } }), /part wedge, which this font does not have/);
+  await assert.rejects(set({ v: { case: 'lower', use: [{ part: 'stem', x: 's1', height: 'H' }] } }), /has no argument height/);
+  await assert.rejects(set({ n: null }), /letter [mhu]: there is no recipe for n/, 'n cannot be dropped while m, h and u are like it');
+  await assert.rejects(set({ t: { case: 'lower', strokes: [{ points: [['s1', 0], ['s1', 'H']], width: 'stem' }] }, t2: { like: 't', turn: true } }), /turn flips parts only/);
+});
+
+test('flips compose axis by axis: b mirrored is d, d turned is p, p mirrored is q', () => {
+  const L = { b: { case: 'lower', stems: 2, counters: 1, use: [{ part: 'stem', x: 's1', top: 'asc' }, { part: 'bowl', x: 's1', right: 's2' }] },
+    d: { like: 'b', mirror: true }, p: { like: 'd', turn: true }, q: { like: 'p', mirror: true } };
+  const flips = (g) => compileRecipe(g, L).strokes.map((st) => st.flip ?? null);
+  assert.deepEqual(flips('d'), ['mirror', 'mirror']);
+  assert.deepEqual(flips('p'), ['both', 'both'], 'mirror then turn is top to bottom: the stem stays on the left');
+  assert.deepEqual(flips('q'), ['turn', 'turn'], 'then mirror again is half a turn: the stem goes to the right');
+});
+
+test('positions are written out in plain strokes too', () => {
+  const sk = compileRecipe('t', { t: { case: 'lower', stems: 1, counters: 0, strokes: [{ points: [['s1', 'base'], ['s1', 'H']], width: 'stem', cap: 'horizontal' }] } });
+  assert.deepEqual(sk.strokes[0].points, [['(stem/2)', '0'], ['(stem/2)', 'H']]);
+  assert.equal(sk.strokes[0].cap, 'horizontal');
 });

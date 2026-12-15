@@ -42,6 +42,14 @@ function positionOf(p) {
   return { left: '(stem/2)', right: '(W - stem/2)', base: '0', desc: '(H - asc)' }[p] ?? p;
 }
 
+/** Every expression in a plain stroke with its positions written out. @param {any} v @returns {any} */
+function placeDeep(v) {
+  if (typeof v === 'string') return place(v);
+  if (Array.isArray(v)) return v.map(placeDeep);
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'cap' || k === 'closed' ? x : placeDeep(x)]));
+  return v;
+}
+
 /** An expression with its positions written out. @param {unknown} e @returns {unknown} */
 function place(e) {
   return typeof e === 'string' ? e.replace(/[A-Za-z_][A-Za-z0-9_]*/g, (w) => (POSITIONS.includes(w) ? positionOf(w) : w)) : e;
@@ -78,7 +86,7 @@ export function recipeProblem(name, def) {
     for (const k of Object.keys(d.with)) if (!/^[A-Za-z][A-Za-z0-9]*(@[1-9][0-9]*)?\.[A-Za-z_][A-Za-z0-9_]*$/.test(k)) return `recipe ${name}: with.${k} is part.argument or part@2.argument, such as stem.top`;
   }
   for (const k of ['stems', 'counters']) if (d[k] !== undefined && !(typeof d[k] === 'number' && d[k] >= 0)) return `recipe ${name}: ${k} is a count, 0 or more (2.1 counters is allowed)`;
-  if (d.width !== undefined && typeof d.width !== 'number' && typeof d.width !== 'string') return `recipe ${name}: width is a ratio of the height or an expression`;
+  if (d.width !== undefined && typeof d.width !== 'string') return `recipe ${name}: width is an expression in units, such as "3*stem + counter"; a recipe counts its width (stems, counters, extra), so it takes no ratio of the height`;
   if (d.extra !== undefined && typeof d.extra !== 'number' && typeof d.extra !== 'string') return `recipe ${name}: extra is an expression, such as "spur"`;
   if (d.sides !== undefined && !(Array.isArray(d.sides) && d.sides.length === 2 && d.sides.every((/** @type {string} */ x) => SIDES.includes(x)))) return `recipe ${name}: sides is [left, right], each ${SIDES.join(', ')}`;
   if (d.top !== undefined && d.top !== 'asc') return `recipe ${name}: top is "asc" or left out`;
@@ -115,6 +123,7 @@ export function resolveRecipe(name, letters, seen = []) {
   let uses = d.use ? d.use.map((/** @type {any} */ r) => ({ ...r })) : base.uses.map((/** @type {any} */ r) => ({ ...r }));
   const flip = d.turn ? 'turn' : d.mirror ? 'mirror' : null;
   // Flipped in like's box, not this letter's: a part added after (u's tail) widens the letter without moving them.
+  if (flip && base.strokes.length) throw new Error(`recipe ${name}: ${flip} flips parts only, and ${d.like} has ${base.strokes.length} plain stroke${base.strokes.length > 1 ? 's' : ''}; write them as parts, or give ${name} its own use and strokes`);
   if (flip) { const box = d.like ? countOf(base) : undefined; uses = uses.map((r) => { const f = flipThen(r.flip, flip); return { ...r, flip: f, box: f ? r.box ?? box : undefined }; }); }
   for (const [key, e] of Object.entries(d.with ?? {})) {
     const m = /^([A-Za-z][A-Za-z0-9]*)(?:@([0-9]+))?\.(.+)$/.exec(key);
@@ -145,11 +154,13 @@ function countOf(r) {
   return [r.stems ? `${r.stems}*stem` : '', r.counters ? `${r.counters}*counter` : '', r.extra !== undefined ? `(${r.extra})` : ''].filter(Boolean).join(' + ') || '0';
 }
 
-/** Two flips one after the other: turn then turn is none, mirror then turn is a flip top to bottom (kept as both). */
+/** The flips as [left to right, top to bottom]: turn is both, mirror is left to right, both (the name draw uses) is top to bottom. */
+const AXES = { turn: [1, 1], mirror: [1, 0], both: [0, 1] };
+/** Two flips one after the other, composed axis by axis: mirror then turn is a flip top to bottom, turn then mirror again. */
 function flipThen(/** @type {string | undefined} */ was, /** @type {string} */ now) {
-  if (!was) return now;
-  if (was === now) return undefined;
-  return 'both';
+  const a = was ? AXES[/** @type {keyof typeof AXES} */ (was)] : [0, 0], b = AXES[/** @type {keyof typeof AXES} */ (now)];
+  const x = a[0] ^ b[0], y = a[1] ^ b[1];
+  return x && y ? 'turn' : x ? 'mirror' : y ? 'both' : undefined;
 }
 
 /**
@@ -164,7 +175,7 @@ export function compileRecipe(name, letters) {
   const width = countOf(r);
   /** @type {any[]} */
   const strokes = r.uses.map((/** @type {any} */ u) => Object.fromEntries(Object.entries(u).filter(([, v]) => v !== undefined).map(([k, v]) => [k, k === 'part' || k === 'flip' ? v : place(v)])));
-  strokes.push(...r.strokes.map((/** @type {any} */ s) => structuredClone(s)));
+  strokes.push(...r.strokes.map((/** @type {any} */ s) => placeDeep(structuredClone(s))));
   return { case: r.case, width, sides: r.sides, ...(r.top ? { top: r.top } : {}), strokes, recipe: name };
 }
 
