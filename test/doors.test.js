@@ -104,7 +104,7 @@ test('the shell opens a .stemma folder linked: its edit lands, and a save writes
   useSurface('node');
 });
 
-test('a save over a file changed on disk since it was read writes nothing, and the session refuses to save again', async () => {
+test('a save over a file changed on disk since it was read writes nothing; the session reads the folder again and its next save works', async () => {
   const folder = await sampleProject();
   const host = await openHost({ folder });
   await host.run(`edit ${JSON.stringify(WIDEN.steps)} -- Wider n`);
@@ -112,10 +112,120 @@ test('a save over a file changed on disk since it was read writes nothing, and t
   const nBefore = await readFile(nPath, 'utf8');
   await writeFile(nPath, nBefore.replace('<advance', '<!-- edited in the app --><advance'));
   const edited = await readFile(nPath, 'utf8');
-  await assert.rejects(host.run('save'), /changed on disk since this session read the folder.*nothing was written/s);
+  await assert.rejects(host.run('save'), /n\.glif changed on disk since this session read the folder.*nothing was written.*dropped: Wider n/s);
   assert.equal(await readFile(nPath, 'utf8'), edited, 'the change on disk stays');
   assert.deepEqual((await readdir(folder)).includes('history'), false, 'no other file was written either');
-  await assert.rejects(host.run('save'), /Open the folder again/);
+  // The session is the folder as it is now: the edit is gone from it, and it saves again.
+  assert.doesNotMatch(nJSON(host.session), /"width":640/);
+  assert.equal(host.files.dirty(), false);
+  await host.run(`edit ${JSON.stringify(WIDEN.steps)} -- Wider n`);
+  const saved = await host.run('save');
+  assert.equal(saved.reloaded, undefined, 'the folder had not changed again');
+  assert.match(await readFile(nPath, 'utf8'), /<advance width="640"/);
+  useSurface('node');
+});
+
+/** An MCP server on a folder, in this process: the host, and call(name, args) as an MCP client. @param {string} folder @param {string} [out] */
+async function serverOn(folder, out) {
+  const host = await openHost({ folder, surface: 'mcp', caller: 'mcp', ...(out ? { out } : {}) });
+  const server = createMcpServer({ session: host.session, tools });
+  let id = 0;
+  const call = async (/** @type {string} */ name, /** @type {any} */ args) => {
+    const r = /** @type {any} */ (await server.handle({ jsonrpc: '2.0', id: ++id, method: 'tools/call', params: { ...META, name, arguments: args } })).result;
+    return { isError: r.isError, text: r.content[0].text };
+  };
+  return { host, call };
+}
+/** The designer at the shell, in a process of its own: the binary on the folder. @param {string} folder @param {string[]} args */
+const shell = (folder, ...args) => spawnSync(process.execPath, [BIN, folder, ...args], { encoding: 'utf8' });
+const WIDEN_O = { steps: [{ op: 'setWidth', args: { width: 700 }, glyph: 'o' }], why: 'Wider o' };
+
+test('an MCP server keeps saving after the designer accepts and saves from the shell (#364)', async () => {
+  const folder = await sampleProject();
+  const { host, call } = await serverOn(folder);
+  assert.match((await call('edit', WIDEN)).text, /"proposal":"\$p1"/);
+  assert.equal((await call('project', { action: 'save' })).isError, false);
+  // The designer, elsewhere: accept the client's proposal and save.
+  const designer = shell(folder, '-e', 'accept $p1', '--save');
+  assert.equal(designer.status, 0, designer.stderr);
+  const nPath = join(folder, 'sources/StemmaTest-Light.ufo/glyphs/n.glif');
+  assert.match(await readFile(nPath, 'utf8'), /<advance width="640"/);
+  assert.deepEqual(await readdir(join(folder, 'proposals')).catch(() => []), [], 'the accepted proposal is closed in the folder');
+  // The server's next proposal saves: no file it writes changed on disk.
+  assert.match((await call('edit', WIDEN_O)).text, /"proposal":"\$p2"/);
+  const save = await call('project', { action: 'save' });
+  assert.equal(save.isError, false, save.text);
+  const { reloaded } = JSON.parse(save.text);
+  assert.ok(reloaded.changed.some((/** @type {string} */ p) => p.endsWith('glyphs/n.glif')), 'the save says what changed on disk');
+  assert.deepEqual(reloaded.closed, [{ was: '$p1', why: 'Wider n' }], 'the proposal accepted elsewhere is closed here');
+  assert.deepEqual(reloaded.proposals, [{ proposal: '$p3', was: '$p2', why: 'Wider o' }], 'the open one is rebuilt under a new handle');
+  // The designer's accepted n is still on disk and is now the session's n; only the open proposal is in proposals/.
+  assert.match(await readFile(nPath, 'utf8'), /<advance width="640"/);
+  assert.match(nJSON(host.session), /"width":640/);
+  assert.equal((await readdir(join(folder, 'proposals'))).length, 1);
+  assert.deepEqual([...host.session.state.proposals.keys()], ['$p3']);
+  // It is still the client's own, and later saves are plain ones that never put the old n back.
+  const again = await call('project', { action: 'save' });
+  assert.equal(again.isError, false, again.text);
+  assert.equal(JSON.parse(again.text).reloaded, undefined);
+  assert.match(await readFile(nPath, 'utf8'), /<advance width="640"/);
+  assert.deepEqual(JSON.parse((await call('commit', { proposal: '$p3', reject: true })).text), { rejected: '$p3' });
+  useSurface('node');
+});
+
+test('a save that would overwrite a file changed on disk is refused whole, and the MCP session works on (#364)', async () => {
+  const folder = await sampleProject();
+  const { host, call } = await serverOn(folder);
+  assert.match((await call('edit', WIDEN_O)).text, /"proposal":"\$p1"/);
+  // The designer edits n in this session (unsaved), and n is saved differently from the shell.
+  await runCommand(host.session, `edit ${JSON.stringify(WIDEN.steps)} -- Wider n`);
+  assert.match(nJSON(host.session), /"width":640/);
+  const designer = shell(folder, '-e', `edit ${JSON.stringify([{ op: 'setWidth', args: { width: 600 }, glyph: 'n' }])} -- Narrower n`, '--save');
+  assert.equal(designer.status, 0, designer.stderr);
+  const before = new Map();
+  for (const p of await createNodeFS(folder).list()) before.set(p, await readFile(join(folder, p), 'utf8'));
+  const save = await call('project', { action: 'save' });
+  assert.equal(save.isError, true, save.text);
+  assert.match(save.text, /glyphs\/n\.glif.* changed on disk since this session read the folder.*nothing was written/s);
+  assert.match(save.text, /dropped: Wider n/, 'the refusal names the edit that is not in the folder');
+  // The designer's direct edit took $p2, so the rebuilt proposal is $p3: a handle from before never names another proposal.
+  assert.match(save.text, /\$p1 is now \$p3 \(Wider o\)/, 'and where the open proposal went');
+  const after = new Map();
+  for (const p of await createNodeFS(folder).list()) after.set(p, await readFile(join(folder, p), 'utf8'));
+  assert.deepEqual(after, before, 'nothing in the folder was written, changed or removed');
+  // The session holds the font as it is on disk, with the client's proposal rebuilt as the client's.
+  assert.match(nJSON(host.session), /"width":600/);
+  assert.equal(host.session.state.proposals.get('$p3').by, 'mcp');
+  const again = await call('project', { action: 'save' });
+  assert.equal(again.isError, false, again.text);
+  assert.equal((await readdir(join(folder, 'proposals'))).length, 1);
+  assert.match(await readFile(join(folder, 'sources/StemmaTest-Light.ufo/glyphs/n.glif'), 'utf8'), /<advance width="600"/);
+  assert.deepEqual(JSON.parse((await call('commit', { proposal: '$p3', reject: true })).text), { rejected: '$p3' });
+  useSurface('node');
+});
+
+test('an MCP client\'s export proposal is saved with the project, and the designer accepts it from a fresh shell (#365)', async () => {
+  const folder = await sampleProject();
+  const out = await mkdtemp(join(tmpdir(), 'stemma-out-'));
+  const { call } = await serverOn(folder, out);
+  const held = await call('project', { action: 'export', format: 'ufo' });
+  assert.match(held.text, /"proposal":"\$p1"/);
+  assert.equal((await call('project', { action: 'save' })).isError, false);
+  assert.deepEqual(await readdir(out), [], 'nothing is exported until the designer accepts');
+  const [file] = await readdir(join(folder, 'proposals'));
+  const rec = JSON.parse(await readFile(join(folder, 'proposals', file), 'utf8'));
+  assert.deepEqual({ kind: rec.kind, by: rec.by, format: rec.format, options: rec.options }, { kind: 'export', by: 'mcp', format: 'ufo', options: {} });
+  // A new server on the folder holds it again as the client's own.
+  const second = await serverOn(folder, out);
+  assert.equal(second.host.session.state.exports.get('$p1').caller, 'mcp');
+  // The designer, in a fresh shell: accept writes the export into --out, and the save closes the proposal.
+  const designer = shell(folder, '--out', out, '-e', 'accept $p1', '--save');
+  assert.equal(designer.status, 0, designer.stderr);
+  const written = await readdir(out);
+  assert.equal(written.length, 1, designer.stderr);
+  assert.match(written[0], /\.zip$/);
+  assert.ok((await stat(join(out, written[0]))).size > 0);
+  assert.deepEqual(await readdir(join(folder, 'proposals')).catch(() => []), []);
   useSurface('node');
 });
 

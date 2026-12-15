@@ -1,5 +1,5 @@
-// Open edit proposals kept in the project's proposals/ folder: written by each save and rebuilt
-// from their steps on open, so a proposal survives a reload. Split from files.js, whose save and
+// Open edit and export proposals kept in the project's proposals/ folder: written by each save and rebuilt
+// on open (an edit from its steps, an export by asking for it again), so a proposal survives a reload. Split from files.js, whose save and
 // open hooks it extends.
 
 import { proposalRecord, proposalPath, snapshotGlyph, sameHash } from './checkpoints.js';
@@ -10,58 +10,107 @@ import { CALLER_KINDS } from '../core/policy.js';
 /** The callers a saved proposal reopens as: the doors, which propose only and may reject their own. */
 const DOOR_CALLERS = CALLER_KINDS.filter((k) => k === 'mcp' || k === 'web');
 
-/** Register the save and open hooks that keep open proposals on disk, over the file service's session, store, clock and hooks. */
-export function keepProposals({ session, store, now, hooks }) {
+/** The options an export request may carry (fileExport.js, exportFont); a saved record asks for these and nothing else. */
+const EXPORT_OPTIONS = /** @type {const} */ (['only', 'masters', 'keepOverlaps', 'omitSkipped']);
+
+/**
+ * Register the save and open hooks that keep open proposals on disk, over the file service's session,
+ * store, clock and hooks. exportFont is the file service's export (fileExport.js): a saved export
+ * proposal is rebuilt by asking for the same export again. Returns { reopen }.
+ * @param {{ session: any, store: any, now: () => number, hooks: any, exportFont: (req: any) => Promise<any> }} parts
+ */
+export function keepProposals({ session, store, now, hooks, exportFont }) {
   const knownProposalFiles = new Set(); // proposal files this session wrote or opened
 
   hooks.beforeSave.push(async (extra) => {
     const open = new Set();
-    for (const p of session.state.proposals.values()) {
+    const stamp = (/** @type {any} */ p) => {
       p.fileId ??= ulid(now());
       p.createdAt ??= new Date(now()).toISOString().replace(/\.\d+Z$/, 'Z');
       open.add(p.fileId);
+    };
+    for (const p of session.state.proposals.values()) {
+      stamp(p);
       extra.extraFiles[proposalPath(p.fileId)] = JSON.stringify(await proposalRecord(session.font, p, { now: now() }), null, 2) + '\n';
+    }
+    // A held export (issue #365): the request and who asked, not the files. It is built when it is
+    // accepted, from the font as it is then; a skill proposal is not kept.
+    for (const p of session.state.exports.values()) {
+      if (p.kind !== 'export') continue;
+      stamp(p);
+      extra.extraFiles[proposalPath(p.fileId)] = JSON.stringify({ id: p.fileId, kind: 'export', why: p.why, created: p.createdAt, by: p.caller, format: p.format, options: p.options ?? {} }, null, 2) + '\n';
     }
     // Only files of proposals this session closed are removed; one that failed to open stays on disk.
     for (const id of knownProposalFiles) if (!open.has(id)) extra.removeFiles.push(proposalPath(id));
     for (const id of open) knownProposalFiles.add(id);
   });
 
+  /**
+   * A door's proposal (an MCP client's or a web page's) is rebuilt as that caller's, so the client may
+   * still reject its own after a restart. Every other one reopens as the person's, as before: an agent's
+   * proposal reopened as the agent's would tell the chat when it is accepted and start a model turn in
+   * a conversation that is gone.
+   * @param {any} rec
+   */
+  const callerOf = (rec) => (DOOR_CALLERS.includes(rec.by) ? rec.by : 'person');
+
+  /** Ask for a saved export again, as its caller; the proposal is of the font as it is now. @param {any} rec */
+  async function reopenExport(rec) {
+    const options = Object.fromEntries(EXPORT_OPTIONS.filter((k) => rec.options?.[k] != null).map((k) => [k, rec.options[k]]));
+    const r = await exportFont({ ...options, format: rec.format, propose: true, caller: callerOf(rec) });
+    const p = session.state.exports.get(r.proposal);
+    p.fileId = rec.id; p.createdAt = rec.created;
+    return { proposal: r.proposal, why: p.why, export: rec.format };
+  }
+
+  /** Run a saved edit proposal's steps again, held, on the font as it is now. @param {any} rec */
+  async function reopenEdit(rec) {
+    const r = session.tools.edit(rec.steps, { why: rec.why, propose: true, proposeReason: 'saved proposal', caller: callerOf(rec), master: rec.master, allMasters: rec.allMasters, glyph: rec.defaultGlyph });
+    const p = session.state.proposals.get(r.proposal);
+    p.fileId = rec.id; p.createdAt = rec.created;
+    // The leaves as they were when it was proposed, not as the re-run read them: a field changed
+    // since is then stale, and commit refuses it rather than overwrite the change (issue #60).
+    if (rec.reads && rec.fieldHash === FIELD_HASH) p.reads = { ...p.reads, ...rec.reads };
+    // A glyph that changed since the proposal was made: accept rebases it by stable id.
+    const changedSince = [];
+    for (const { name, glyphId } of rec.glyphs ?? []) {
+      const g = glyphId && Object.values(session.font.glyphs).find((x) => x.id === glyphId);
+      if (!g || !rec.base?.[glyphId]) continue;
+      const snap = await snapshotGlyph(session.font, g);
+      if (Object.entries(rec.base[glyphId]).some(([m, h]) => snap[m] && !sameHash(snap[m], h))) changedSince.push(name);
+    }
+    for (const f of session.staleReads(p)) changedSince.push(`(${f.key})`);
+    return { proposal: r.proposal, why: rec.why, glyphs: r.glyphs, ...(changedSince.length ? { changedSince } : {}) };
+  }
+
+  /**
+   * Rebuild saved proposals from their files, [path, text] pairs, in path order: the ones rebuilt, and a
+   * problem for each that no longer applies. Open calls it with the files of proposals/; the Node host
+   * calls it with the session's unsaved ones after it read a changed folder again (bin/host.mjs).
+   * @param {Array<[string, string]>} entries
+   */
+  async function reopen(entries) {
+    const proposals = [], problems = [];
+    for (const [path, text] of entries.filter(([p]) => p.endsWith('.json')).sort()) {
+      let rec;
+      try { rec = JSON.parse(text); } catch { problems.push({ file: path, problem: 'not valid JSON', fix: 'Fix or delete the file.' }); continue; }
+      try {
+        proposals.push(rec.kind === 'export' ? await reopenExport(rec) : await reopenEdit(rec));
+        knownProposalFiles.add(rec.id);
+      } catch (err) {
+        problems.push({ file: path, problem: `the saved proposal "${rec.why}" no longer applies: ${err.message}`, fix: 'It is left on disk; delete the file to drop it.' });
+      }
+    }
+    return { proposals, problems };
+  }
+
   hooks.afterOpen.push(async (out, { projectId: id }) => {
     knownProposalFiles.clear();
     if (!id || !store.readFiles) return;
-    const saved = await store.readFiles({ projectId: id, prefix: 'proposals/' });
-    const reopened = [];
-    for (const [path, text] of saved.filter(([p]) => p.endsWith('.json')).sort()) {
-      let rec;
-      try { rec = JSON.parse(text); } catch { out.problems.push({ file: path, problem: 'not valid JSON', fix: 'Fix or delete the file.' }); continue; }
-      try {
-        // A door's proposal (an MCP client's or a web page's) is rebuilt as that caller's, so the client may
-        // still reject its own after a restart. Every other one reopens as the person's, as before: an agent's
-        // proposal reopened as the agent's would tell the chat when it is accepted and start a model turn in
-        // a conversation that is gone.
-        const by = DOOR_CALLERS.includes(rec.by) ? rec.by : 'person';
-        const r = session.tools.edit(rec.steps, { why: rec.why, propose: true, proposeReason: 'saved proposal', caller: by, master: rec.master, allMasters: rec.allMasters, glyph: rec.defaultGlyph });
-        const p = session.state.proposals.get(r.proposal);
-        p.fileId = rec.id; p.createdAt = rec.created;
-        // The leaves as they were when it was proposed, not as the re-run read them: a field changed
-        // since is then stale, and commit refuses it rather than overwrite the change (issue #60).
-        if (rec.reads && rec.fieldHash === FIELD_HASH) p.reads = { ...p.reads, ...rec.reads };
-        knownProposalFiles.add(rec.id);
-        // A glyph that changed since the proposal was made: accept rebases it by stable id.
-        const changedSince = [];
-        for (const { name, glyphId } of rec.glyphs ?? []) {
-          const g = glyphId && Object.values(session.font.glyphs).find((x) => x.id === glyphId);
-          if (!g || !rec.base?.[glyphId]) continue;
-          const snap = await snapshotGlyph(session.font, g);
-          if (Object.entries(rec.base[glyphId]).some(([m, h]) => snap[m] && !sameHash(snap[m], h))) changedSince.push(name);
-        }
-        for (const f of session.staleReads(p)) changedSince.push(`(${f.key})`);
-        reopened.push({ proposal: r.proposal, why: rec.why, glyphs: r.glyphs, ...(changedSince.length ? { changedSince } : {}) });
-      } catch (err) {
-        out.problems.push({ file: path, problem: `the saved proposal "${rec.why}" no longer applies: ${err.message}`, fix: 'It is left on disk; delete the file to drop it.' });
-      }
-    }
-    if (reopened.length) out.proposals = reopened;
+    const r = await reopen(await store.readFiles({ projectId: id, prefix: 'proposals/' }));
+    out.problems.push(...r.problems);
+    if (r.proposals.length) out.proposals = r.proposals;
   });
+
+  return { reopen };
 }

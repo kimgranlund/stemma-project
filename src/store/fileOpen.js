@@ -113,7 +113,7 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
   }
 
   /** Load an opened project into the session. Returns a summary with the open report. */
-  async function opened({ font, report, unknownWords = null, skills = [], projectId: id }, how, { linkedTo = null, fresh = false } = {}) {
+  async function opened({ font, report, unknownWords = null, skills = [], projectId: id }, how, { linkedTo = null, fresh = false, keepHandles = false } = {}) {
     ensureGlyphIds(font);
     // The old project's samples go before the new font shows: a pane that redraws on the new font
     // must not read them back (the hook below reads the new project's samples).
@@ -122,7 +122,7 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
     saved.startOpen(fresh);
     // Images the chat sent before this open belong to the project that was open then.
     attachments?.opened?.();
-    session.loadFont(font, { unknownWords, skills });
+    session.loadFont(font, { unknownWords, skills, keepHandles });
     saved.finishOpen(linkedTo);
     const notes = [];
     if (report.recovered) notes.push(`an interrupted save was ${report.recovered}`);
@@ -148,13 +148,16 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
     return opened(await store.load({ projectId: hit.id }), 'this browser');
   }
 
-  /** Files from a picked folder. A picked .stemma folder with a handle stays linked. */
-  async function openFiles({ files, handle = null, name = null, discard = false }) {
+  /**
+   * Files from a picked folder. A picked .stemma folder with a handle stays linked. keepHandles: the same
+   * folder read again (the Node host, after it changed on disk), so $p handles go on counting.
+   */
+  async function openFiles({ files, handle = null, name = null, discard = false, keepHandles = false }) {
     refuseUnsaved(discard, 'open');
     const isProject = !!handle && files.some(([p]) => p === 'stemma.json');
     const r = await store.importFiles({ files, linked: isProject });
     const linkedTo = isProject ? { handle, name: name ?? handle.name } : null;
-    return opened(r, `${name ?? 'a folder'}${linkedTo ? ' (linked)' : ' (copied into a new project)'}`, { linkedTo });
+    return opened(r, `${name ?? 'a folder'}${linkedTo ? ' (linked)' : ' (copied into a new project)'}`, { linkedTo, keepHandles });
   }
 
   /** A Glyphs 2 or 3 .glyphs file, converted into a new project. A .glyphspackage comes in as a folder (openFiles) or a zip (openZip). */

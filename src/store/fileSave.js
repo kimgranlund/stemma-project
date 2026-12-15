@@ -83,6 +83,8 @@ export function saveState({ store, session, now, newSessionId, attachments, hook
       out.linked = linked.name;
       out.synced = s.written.length;
       if (s.conflicts.length) out.conflicts = s.conflicts;
+      // The Node host read the folder again because it had changed on disk (bin/host.mjs): what changed, and the proposals as they are now.
+      if (s.reloaded) out.reloaded = s.reloaded;
     }
     if (store.persisted && !(await store.persisted())) out.notice = 'The browser has not agreed to keep this data; download a zip to be safe.';
     return out;
