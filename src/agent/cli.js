@@ -419,7 +419,7 @@ export const COMMAND_TABLE = {
     return t.draw(target, opts);
   },
   system({ t, rest, plan }) {
-    // system show [--case upper] | system set name=value ... [--case upper] [--master Bold] [--propose] [-- why] | system redraw [glyphs] [--plan] [-- why]
+    // system show [--case upper] | system set name=value ... [--case upper] [--master Bold] [--propose] [-- why] | system redraw [glyphs] [--plan] [-- why] | system score --piece '{...}' [--master Bold]
     const [body, why] = rest.split(/\s+--\s+/);
     const toks = tokenize(body ?? '');
     const action = toks.shift() ?? 'show';
@@ -432,7 +432,10 @@ export const COMMAND_TABLE = {
         opts[toks[i].slice(2)] = v;
         i++;
       } else if (toks[i] === '--propose') opts.propose = true;
-      else words.push(toks[i]);
+      else if (toks[i] === '--piece') {
+        if (toks[i + 1] === undefined) throw new Error('system score: --piece needs the piece as JSON, such as --piece \'{"image":"sha256:…","letters":{"E":[[10,5,70,95]]}}\'');
+        opts.piece = toks[++i];
+      } else words.push(toks[i]);
     }
     if (action === 'set') Object.assign(opts, parseSystemValues(words));
     else if (action === 'redraw') opts.glyphs = words;
