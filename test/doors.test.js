@@ -483,7 +483,7 @@ test('the MCP handler serves both eras: discover and per-request versions, or in
   // ping is gone in 2026-07-28 (changelog, major change 5): a modern ping is an unknown method, and the error does not offer it.
   const ping = /** @type {any} */ (await server.handle({ jsonrpc: '2.0', id: 5, method: 'ping', params: META }));
   assert.equal(ping.error.code, -32601);
-  assert.doesNotMatch(ping.error.message, /ping$/);
+  assert.match(ping.error.message, /offers tools only: server\/discover, tools\/list, tools\/call$/);
   // An id of null is not a request in MCP: refused, not answered as one.
   const nullId = /** @type {any} */ (await server.handle({ jsonrpc: '2.0', id: null, method: 'tools/list', params: META }));
   assert.equal(nullId.error.code, -32600);
@@ -504,6 +504,8 @@ test('the MCP handler serves both eras: discover and per-request versions, or in
   assert.equal(list.result.resultType, undefined, 'a legacy result has no resultType');
   assert.equal(list.result.ttlMs, undefined, 'nor caching hints');
   assert.equal(list.result._meta, undefined, 'nor serverInfo: initialize named the server');
+  const legacyCall = /** @type {any} */ (await legacy.handle({ jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'measure', arguments: {} } }));
+  assert.equal(legacyCall.result._meta, undefined, 'a legacy call carries no serverInfo either');
   assert.deepEqual((/** @type {any} */ (await legacy.handle({ jsonrpc: '2.0', id: 6, method: 'ping' }))).result, {}, 'a legacy ping is answered');
   assert.deepEqual((/** @type {any} */ (await createMcpServer({ session: fresh(), tools }).handle({ jsonrpc: '2.0', id: 1, method: 'ping' }))).result, {}, 'and so is one before initialize');
   assert.deepEqual(list.result.tools.map((/** @type {any} */ t) => t.name), tools.names());

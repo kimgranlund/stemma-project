@@ -183,7 +183,7 @@ export function createMcpServer({ session, tools, name = 'stemma', version = '0.
       }
       default: break;
     }
-    return fail(id, ERR.method, `Method not found: ${method}. This server offers tools only: ${modern ? 'server/discover, tools/list, tools/call' : 'tools/list, tools/call, ping'}`);
+    return fail(id, ERR.method, `Method not found: ${method}. This server offers tools only: ${modern ? 'server/discover, tools/list, tools/call' : 'server/discover, tools/list, tools/call, ping'}`);
   }
 
   return {
