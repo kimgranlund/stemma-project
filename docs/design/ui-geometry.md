@@ -1,5 +1,8 @@
 # UI geometry: the lengths of Stemma's chrome
 
+Status: spec.
+Purpose: The chrome's lengths: every padding, height, radius, gap and type size as a line in one root font size.
+
 Every padding, height, radius, gap, icon and type size outside the glyph canvas is a line `a·n + b` in one root font size, n = 13 px. The table of lines lives in `src/ui/uiGeometry.js`; `scripts/build-tokens.mjs` writes it out as the custom properties in `src/tokens.css`; every rule in `src/app.css` reads those properties instead of a number. The lint check `raw-px` (rule U1, `.claude/rules/ui.md`) fails a new px value anywhere else. Icons are Phosphor's, vendored as SVG files and sized from the same tokens.
 
 The system comes from the ui-geometry skill (Claude design plugin, read 15 December 2026): its fitter measured the app, Kim picked the preset, and its calculator (`derive.mjs --preset affine --n 13 --lines`) gave the lines.

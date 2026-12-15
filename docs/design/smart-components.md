@@ -1,5 +1,8 @@
 # Live smart components
 
+Status: spec.
+Purpose: Live smart components: the model, operations, rendering and .glyphs mapping of components whose base glyph has its own axes.
+
 11 December 2026 · Kim Granlund. Written as a Claude Doc first, then landed here.
 
 ## Summary

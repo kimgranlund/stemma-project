@@ -1,5 +1,8 @@
 # Drawing from a reference image
 
+Status: spec.
+Purpose: Drawing from a reference image: calibrate, trace, compare and fix, with a score that says when the drawing matches.
+
 > Exported from the live design doc: https://claude.ai/artifact/MMVS11C66iUuHVytxZfLLC
 
 14 December 2026 · Kim Granlund. Issue #270, a ticket Stemma itself wrote after a session where the agent drew a lightning-bolt M from logo images by eye, never looked at the result, and the designer reported it "looks nothing like the reference".

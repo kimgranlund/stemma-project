@@ -1,5 +1,8 @@
 # Stemma foundation gaps: ids, scripts, policy, surfaces
 
+Status: spec.
+Purpose: Four foundations the CLI-first plan needs: stable glyph ids, a saved session script, a caller policy table and surface manifests.
+
 > Exported from the live design doc: https://claude.ai/artifact/PRpDWpQ4Ku8AYwpxE5B22K
 
 2026-12-14 · Kim Granlund
@@ -52,11 +55,11 @@ Save the session script with the project, one file per session, stamped with the
 
 Move the permission policy into one table, keyed by caller kind and by what an act does (reads, edits up to the threshold, larger edits, ops in alwaysPropose, exports), so every surface is governed the same way. Today the rules are per-font settings (`settings.agent`: `autonomy`, `reviewThreshold.glyphs: 20`, `alwaysPropose: [removeOverlap, export]`), applied in `editTools.edit` to every caller of edit, the agent and a person's typed line alike; the actor only labels the log, and autonomy is never read (`src/agent/editTools.js:243-256`, `src/agent/sessionApi.js:179`).
 
-**Design.** Every call carries a caller kind, set by the surface, never by the caller itself. The edit tool asks `decide(caller, act, settings)` (`src/core/policy.js`) once per edit, with the act's glyph and kerning-pair counts and its ops, and gets back `direct`, `propose` or `refuse` with the column and a reason. An export asks with `{ export: true }`. The font's `settings.agent` keeps its values and becomes the agent's row, so the agent behaves as it does today. The person's row is a change: a typed line that touches more than 20 glyphs, or runs an op in alwaysPropose, now applies directly instead of becoming a proposal.
+**Design.** Every call carries a caller kind, set by the surface, never by the caller itself. The edit tool asks `decide(caller, act, settings)` (`src/core/policy.js`) once per edit, with the act's glyph and kerning-pair counts and its ops, and gets back `direct`, `propose` or `refuse` with the column and a reason. An export asks with `{ export: true }`. The font's `settings.agent` keeps its values and becomes the agent's row, so the agent behaves as it does today. The person's row is a change: a typed line past the review threshold, or one that runs an op in alwaysPropose (SD3), now applies directly instead of becoming a proposal.
 
 Defaults, approved by Kim on 14 December 2026:
 
-| Caller | Read | Edit, 20 glyphs or fewer | Edit, more than 20 | Ops in alwaysPropose | Export |
+| Caller | Read | Edit, up to the review threshold (SD3, `docs/INDEX.md`) | Edit, past it | Ops in alwaysPropose | Export |
 | --- | --- | --- | --- | --- | --- |
 | Person (canvas, pane, typed line) | direct | direct | direct | direct | direct |
 | Agent (chat) | direct | direct | propose | propose | propose |

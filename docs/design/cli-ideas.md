@@ -1,5 +1,8 @@
 # CLI ideas: seven mini-specs
 
+Status: spec.
+Purpose: Seven extensions of the one command line (pipes, dry runs, man and explain, the stemma binary and more), each a mini-spec.
+
 > Exported from the live design doc: https://claude.ai/artifact/7xLPuLSvgvRD5xGZinGpyZ
 
 14 December 2026 · Kim Granlund
@@ -16,8 +19,8 @@ Grounded in `kimgranlund/stemma-project` main at `399e65a`, read 14 December 202
 | --- | --- | --- |
 | Operation registry | `src/core/registry.js`, `src/kernel/index.js` | Each op declared once: a function, a JSON Schema, effect hints, an example, an inverse |
 | Composition | `src/core/compose.js` | `pipe`, `runStepsOnFont`: many steps as one undo record |
-| CLI | `src/agent/cli.js` | `runCommand(session, line)`, 59 commands, a leading `stemma` accepted |
-| Model tools | `src/tools/modelTools.js` | 29 tools, each with a `cli()` spelling; `dispatch()` never throws |
+| CLI | `src/agent/cli.js` | `runCommand(session, line)`, every command, a leading `stemma` accepted |
+| Model tools | `src/tools/modelTools.js` | every model tool, each with a `cli()` spelling; `dispatch()` never throws |
 | Session script | `src/agent/script.js` | One CLI line per act from any caller, view lines included; replays on a fresh session |
 | Selectors | `src/select/selector.js` | `glyphs / masters >> element[predicates]`, `:not`, `:at`, `:within`, words through the vocabulary |
 | Result sets | `src/agent/resultSets.js` | `$c1`, `--as $traps`, held by stable id |
@@ -220,7 +223,7 @@ stemma merge spacing
 
 ## 7. REPL, man pages and explain
 
-**Problem.** The CLI has 59 commands and dozens of ops, and the way to learn them today is `help`, the errors, or asking the agent. A designer can't see what an op does to a curve before trusting it, and nothing completes a half-typed selector.
+**Problem.** The CLI has dozens of commands and ops, and the way to learn them today is `help`, the errors, or asking the agent. A designer can't see what an op does to a curve before trusting it, and nothing completes a half-typed selector.
 
 **Proposal.** Teach the CLI the way a language is taught, from declared data so nothing drifts.
 

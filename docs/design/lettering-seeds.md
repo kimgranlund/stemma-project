@@ -1,5 +1,8 @@
 # Drawing lettering from seed glyphs
 
+Status: spec.
+Purpose: Drawing a lettering piece as a system: seed glyphs, shared values, parts, derived letters and fitting the values to a reference.
+
 > Exported from the live design doc: https://claude.ai/artifact/5ZpxUGmjiePysaMbRBe56z
 
 2026-12-14 · Kim Granlund

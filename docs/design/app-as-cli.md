@@ -1,5 +1,8 @@
 # Design the app as a CLI
 
+Status: study.
+Purpose: Why an app should give every action a command line that the screen, the agent and the shell all call.
+
 *Every interface becomes a client*
 
 > Exported from the live design doc: https://claude.ai/artifact/AzG3Bwg5ucjqMPmPwBcsBU
@@ -25,11 +28,11 @@ Two rules carry the whole design.
 
 Once those hold, the interfaces stop being separate apps. The GUI turns pointer gestures into commands. The chat turns a sentence into commands, through a model. A script is commands in a file. A protocol adapter such as an MCP server, or a web page that offers its tools to the browser's agent through the draft WebMCP API, turns a wire format into commands. Each is a thin front door to one kernel.
 
-_Diagram: one kernel, five doors · three built, two sketched (see the live doc)._
+_Diagram: one kernel, five doors (see the live doc; drawn when two were still sketched)._
 
 Every door sends commands into the same session; only L0 operations change state, and every act lands in one script.
 
-In Stemma today the agent sees 29 tools and the command line has 59 commands, and both end in `{ op, args }` steps on that one registry. Only the web app's own chat is built as a door so far. A shell binary, an MCP server and WebMCP are sketched as adapters of a few dozen lines each over code that already exists, which is itself the point: when the kernel is right, a new interface is a small job.
+In Stemma the agent's tools and the command line's commands both end in `{ op, args }` steps on that one registry. Besides the web app's own chat, a shell binary, an MCP server and WebMCP were built as doors (`bin/`, `src/doors/`, #355): thin adapters over code that already existed, which is itself the point: when the kernel is right, a new interface is a small job.
 
 ## Four properties you get for free
 
@@ -41,7 +44,7 @@ Make actions into data with a text spelling and four things come almost free. Ea
 
 **3. Things are addressed by identity, not position.** `n/Bold/p2/n14` is node 14 on path 2 of the Bold layer of the n, and that id survives other edits. Point indexes and screen coordinates shift whenever anyone else touches the document; ids don't. That is what lets an agent's proposal stay valid while the designer keeps drawing, and a script written yesterday still apply today. Names print, ids hold: rename a glyph and every saved selection prints the new name.
 
-**4. One gate decides who may do what.** Because every change passes one kernel, policy lives there and not in each interface. Stemma's agent edits directly with undo, but its edit becomes a proposal (a dashed ghost on the canvas, accept all or part) when it touches more than 20 glyphs or uses an operation on an always-propose list such as overlap removal or export. A few steps belong to the person alone: deleting a project, freeing storage, accepting an export. No door has to reimplement these rules, and no door can skip them.
+**4. One gate decides who may do what.** Because every change passes one kernel, policy lives there and not in each interface. Stemma's agent edits directly with undo, but its edit becomes a proposal (a dashed ghost on the canvas, accept all or part) when it passes the review threshold or uses an operation on an always-propose list such as overlap removal or export. A few steps belong to the person alone: deleting a project, freeing storage, accepting an export. No door has to reimplement these rules, and no door can skip them.
 
 ## The patterns underneath, and where each one bends
 
@@ -60,8 +63,8 @@ An analogy earns its place only if it predicts something, and each one below als
 | Pipes and Filters (McIlroy, 1964; Unix, 1973) | `glyphs(all) / masters(all) >> corner[concave][turnAngle>=80]` filters step by step; `pipe` runs steps as one undo record | Unix streams text between stages. Stemma passes named handles (`$traps`), so 300 ids never cross the model's context window |
 | Strategy (GoF, 1994) | Path booleans and curve fitting sit behind one interface, pure JS first, WebAssembly to be benchmarked; treatments are parametric strategies on a corner | Holds well. The only strain is that a treatment can stay live and re-apply on every edit, which makes it closer to a constraint than a one-off algorithm choice |
 | Observer (GoF, 1994), as signals | The session copies a few coarse roots (font, glyph, selection, scene) into Solid signals; each panel redraws from the roots it reads | Classic observers watch the model itself. Here signals are a projection; the session stays synchronous and is the source of truth, so a tool always reads its own writes |
-| CQRS (Greg Young, via Fowler, 2011) | Read tools (`find`, `measure`, `inspect`; 17 of 29 tools are read-only) never change the font; L1 measures are computed, never stored | There is one model, not separate read and write models. It is command-query separation at the tool boundary, which is the part worth keeping; Fowler himself warns against full CQRS across a whole system |
-| Proxy (GoF, 1994), as an approval gate | An agent edit over 20 glyphs, or on the always-propose list, comes back as a proposal instead of landing | A proxy is meant to be transparent. This gate changes the result's type (applied versus proposed), so every caller has to understand it. It is closer to a policy decision point than a proxy |
+| CQRS (Greg Young, via Fowler, 2011) | Read tools (`find`, `measure`, `inspect`; most tools are read-only, as each tool's `effect` says) never change the font; L1 measures are computed, never stored | There is one model, not separate read and write models. It is command-query separation at the tool boundary, which is the part worth keeping; Fowler himself warns against full CQRS across a whole system |
+| Proxy (GoF, 1994), as an approval gate | An agent edit over the review threshold, or on the always-propose list (settled decision SD3, `docs/INDEX.md`), comes back as a proposal instead of landing | A proxy is meant to be transparent. This gate changes the result's type (applied versus proposed), so every caller has to understand it. It is closer to a policy decision point than a proxy |
 
 The pattern that matters most is the plainest one: Command, taken literally as data. Most of the others fall out of it.
 
@@ -71,7 +74,7 @@ The approach costs something in four places. None is a reason not to do it, but 
 
 **Direct manipulation still has a frame budget.** If a drag builds a command, runs it through the registry and redraws on every pointer move, that path has to fit in a frame. Stemma budgets 4 ms on the main thread and checks it in CI with a real mouse drag of 20 nodes on a 500-node glyph; on the test machine a frame takes about 3 ms. The trick is that a drag previews many steps and commits one undo step on release. Commands as data are cheap; allocating, logging and diffing them at 60 Hz is not, unless you plan for it.
 
-**Granularity drifts both ways.** Commands that are too fine (move one point) flood the model's context and the history. Commands that are too coarse (make it bolder) hide the geometry and can't be checked. Stemma answers with layers: L0 operations are the only code that changes geometry; measures, treatments, font-wide jobs and intent all compile down to L0. The model sees about 30 tools, and the 60-odd L0 operations are arguments to one `edit` tool rather than tools of their own.
+**Granularity drifts both ways.** Commands that are too fine (move one point) flood the model's context and the history. Commands that are too coarse (make it bolder) hide the geometry and can't be checked. Stemma answers with layers: L0 operations are the only code that changes geometry; measures, treatments, font-wide jobs and intent all compile down to L0. The model sees a few dozen tools, and the L0 operations (`npm run validate` counts them) are arguments to one `edit` tool rather than tools of their own.
 
 _Diagram: five tiers · one writes (see the live doc)._
 
@@ -79,7 +82,7 @@ The model can work at any level, but whatever it asks for arrives at the bottom 
 
 **Names drift, and names are now an API.** Once a model and a hundred saved scripts depend on `nudge`, renaming it is a breaking change. Stemma keeps one verb list, renames ops through a deprecation window (the old name still works for one release, with a `renamed` warning in the result), and keeps the vocabulary as runtime data. A word it doesn't know is queued for a person, never guessed.
 
-**You must test outcomes, not call text.** There are many correct ways to put an ink trap on a corner. An eval that compares the agent's tool calls to a golden transcript fails good runs and passes lucky ones. Stemma's 136 geometric eval cases each assert on the font afterwards (a node count, an angle, a width), and a negative control confirms that wrong calls fail them. Because the transcript is a script, every recorded run can be replayed and graded again whenever the code changes.
+**You must test outcomes, not call text.** There are many correct ways to put an ink trap on a corner. An eval that compares the agent's tool calls to a golden transcript fails good runs and passes lucky ones. Stemma's geometric eval cases (`npm run eval` counts them) each assert on the font afterwards (a node count, an angle, a width), and a negative control confirms that wrong calls fail them. Because the transcript is a script, every recorded run can be replayed and graded again whenever the code changes.
 
 _Diagram: the replay loop · 4 steps (see the live doc)._
 

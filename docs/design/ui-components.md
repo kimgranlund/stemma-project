@@ -1,5 +1,8 @@
 # UI components: every control's states and keyboard
 
+Status: spec.
+Purpose: Every control's states and keyboard: recipes on native elements, two patterns with their own behaviour, and their tests.
+
 A control shows every state it can be in, and a person reaching it by the keyboard can do everything a pointer can. The chrome's controls stay the app's own native elements (`button`, `select`, `input`, `details`), styled by one recipe per kind of control in `src/app.css`; two patterns that need behaviour a native element lacks are light-DOM custom elements in `src/ui/controls.js`. The method is the ui-frameworks design skill's (Claude design plugin, read 15 December 2026): state rules from its state matrix, overridable component tokens, forced-colours rules, and the keyboard of the WAI-ARIA Authoring Practices (APG, https://www.w3.org/WAI/ARIA/apg/patterns/, checked 15 December 2026). Issue #380.
 
 ## Why recipes on native elements, not the skill's kit

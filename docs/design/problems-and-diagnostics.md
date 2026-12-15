@@ -1,5 +1,8 @@
 # Problems and diagnostics
 
+Status: spec.
+Purpose: The Problems tab, the bell, the canvas notice and the report form: how Stemma collects and reports every error.
+
 Stemma collects every error in one **Problems** tab on the right, after Changes. A **bell** in the header counts the errors you haven't seen. A **notice** at the foot of the canvas appears when something fails. **Report…** opens a wide form over the window with a live preview, and **Export all** saves the whole session as one JSON file to paste back to Claude or attach to a GitHub issue.
 
 Kim chose this over two rounds of live mock-ups on 11 December 2026. Round 1 picked the report form and parts of the bell; round 2 picked the right-hand tab and the wide form. The spec is the "Stemma problems and diagnostics spec" Claude Doc, and the rounds and their feedback are in the project folder under `stemma/explorations/diagnostics/`. This document records the spec and what is built.

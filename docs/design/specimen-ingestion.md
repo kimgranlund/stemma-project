@@ -1,6 +1,8 @@
 # Specimen ingestion and rubric scoring
 
-Ingesting a type specimen page: panels, isolated glyphs, distinctive traits and rubric scores with provenance.
+Status: spec.
+Purpose: Ingesting a type specimen page: panels, isolated glyphs, distinctive traits and rubric scores with provenance.
+
 
 > Exported from the live design doc: https://claude.ai/artifact/2LY4VMfNp4qX9DUQ6ouzBv
 

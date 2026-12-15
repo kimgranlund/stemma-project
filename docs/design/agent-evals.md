@@ -1,5 +1,8 @@
 # Stemma agent evals
 
+Status: spec.
+Purpose: Compares the agent at medium and high effort on the request sets, and says how agent evals are run and graded.
+
 > Exported from the live design doc: https://claude.ai/artifact/G3nXTZMs6RuAHg1aX4usHn
 
 2026-12-11 · Kim Granlund

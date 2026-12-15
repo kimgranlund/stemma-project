@@ -1,5 +1,8 @@
 # Screen layout
 
+Status: spec.
+Purpose: The editor window: the rail and its pane, the header, the canvas and its scenes, and the right pane.
+
 Stemma's editor window has five parts. A rail on the left opens into a selection and context pane. A header carries the file menu and the file basics. The canvas shows one scene. A right pane holds the agent's chat, decisions and changes. Kim chose this over three rounds of live mock-ups on 11 December 2026 (the "Stemma screen layout spec" Claude Doc; the rounds and their feedback are in the project folder under `stemma/explorations/ux-screens/`).
 
 This document records the spec, what is built, and what comes next.

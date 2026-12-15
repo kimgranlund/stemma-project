@@ -1,5 +1,8 @@
 # Glyphs study for Stemma
 
+Status: study.
+Purpose: What Stemma takes from Glyphs: its data model, its node and handle editing grammar, and its file format.
+
 > Exported from the live design doc: https://claude.ai/artifact/6V18yvyABXMcUy8xxdH4er
 
 2026-12-11 · Kim Granlund
@@ -167,7 +170,7 @@ Kim Granlund decided these on 11 December 2026.
 
 - **Platform:** Stemma is a browser app that can be installed and works offline. Its tools run as JS functions and Web Workers.
 - **File format:** UFO is the native format, with a `.stemma` project folder alongside it, similar to Glyphs, for other project properties. .glyphs files come in through import and export.
-- **Agent autonomy:** the agent edits directly, with undo. Above 20 glyphs it proposes changes for you to accept.
+- **Agent autonomy:** the agent edits directly, with undo. Above the review threshold (settled decision SD3, `docs/INDEX.md`) it proposes changes for you to accept.
 - **Curves:** v1 is cubic only. Quadratics are read and preserved, and Hobby curves come later.
 - **Order:** smart and corner components come before multiple masters.
 

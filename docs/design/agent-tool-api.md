@@ -1,12 +1,15 @@
 # Stemma agent tool API
 
+Status: spec.
+Purpose: The agent tool API: the tiers, the consolidated tools, the selector language and the proposal model every caller shares.
+
 > Exported from the live design doc: https://claude.ai/artifact/NPSKJowryk3L8mejaX6ccL
 
 2026-12-11 · Kim Granlund
 
 ## Summary
 
-Stemma's agent should drive type design through about a dozen consolidated tools that sit on one shared operation kernel, one selector language and one proposal-based transaction model. The same kernel serves the canvas, the chat and a CLI, so a drag, a typed command and an agent step are the same operation with the same name.
+Stemma's agent should drive type design through a small set of consolidated tools that sit on one shared operation kernel, one selector language and one proposal-based transaction model. The same kernel serves the canvas, the chat and a CLI, so a drag, a typed command and an agent step are the same operation with the same name.
 
 - **Five tiers, one kernel.** L0 operations (insert a node, move a handle) and L1 measurements are the only code that touches geometry. L2 treatments (ink trap, round corner, chamfer), L3 font-wide jobs and L4 language intent all compile down to L0 operations.
 - **Selectors are the bridge from language to geometry.** "Sharp corners 80 degrees or more" becomes `corner[concave][turn``Angle``>=80]`, a query the agent runs, counts and highlights before it changes anything.
@@ -24,7 +27,7 @@ Eight rules shape the API. The first five come from current guidance on tools fo
 
 | Principle | What it means for Stemma | Source |
 |---|---|---|
-| Few tools, many operations | Expose about 12 tools to the model. The 60+ kernel operations are arguments to `edit`, not separate tools, so the model picks a verb once and an operation name inside it. | [Writing effective tools for agents](https://anthropic.com/engineering/writing-tools-for-agents) |
+| Few tools, many operations | Expose few tools to the model. The kernel operations are arguments to `edit`, not separate tools, so the model picks a verb once and an operation name inside it. | [Writing effective tools for agents](https://anthropic.com/engineering/writing-tools-for-agents) |
 | Load tool detail on demand | Treatment and operation docs are listed by name and loaded only when the agent searches for them. Deferred loading cut tool context from about 77K to 8.7K tokens in Anthropic's tests. | [Advanced tool use](https://anthropic.com/engineering/advanced-tool-use) |
 | Return high-signal, concise results | `find` returns a count, a per-glyph breakdown and a handle, not 400 coordinates. A `detail: 'concise' or 'full'` flag asks for more. | [Writing effective tools for agents](https://anthropic.com/engineering/writing-tools-for-agents) |
 | Code for composition | Loops over glyphs and conditional logic run as a JavaScript script in a sandboxed Web Worker, so intermediate geometry never passes through the model's context. | [Code execution with MCP](https://www.anthropic.com/engineering/code-execution-with-mcp) |
@@ -107,7 +110,7 @@ Ink traps go where strokes meet, and in an overlapping-stroke design those junct
 
 ## Tool catalog
 
-The model sees 31 tools (`src/tools/modelTools.js`); the table lists the main ones, and `describe` documents each. `test/replayAll.test.js` holds one replay case per tool and fails when a tool has none. Operation and treatment names are arguments, listed by `describe` and loaded on demand.
+The model sees every tool in `src/tools/modelTools.js` (`test/modelTools.test.js` lists them in order); the table lists the main ones, and `describe` documents each. `test/replayAll.test.js` holds one replay case per tool and fails when a tool has none. Operation and treatment names are arguments, listed by `describe` and loaded on demand.
 
 | Tool | Does | Effect | CLI spelling |
 |---|---|---|---|
@@ -143,7 +146,7 @@ The model sees 31 tools (`src/tools/modelTools.js`); the table lists the main on
 
 ### L0 operations, by namespace
 
-Namespaces keep 60+ operations findable. The `path` and `node` names are exactly the 22 operations in the Bezier spec, so a gesture log replays as agent steps.
+Namespaces keep the operations findable (`describe()` lists them by namespace). The `path` and `node` names are exactly the operations in the Bezier spec, so a gesture log replays as agent steps.
 
 | Namespace | Operations |
 |---|---|
@@ -204,7 +207,7 @@ Rules:
 
 1. **Partial accept.** `commit` takes the whole proposal or a subset by glyph, master or step, so "yes, but not the a" needs no new proposal. A subset that would leave a component without its base glyph (in any master) or in a loop is refused before anything changes: the error names the host, placement id, base, masters and the glyphs to include, and the proposal stays open. A component that was already broken before the proposal does not block it.
 1. **One undo step per accept.** Undo is labelled with the why. A font job on 200 glyphs is still one undo step, and `history` can also undo it glyph by glyph.
-1. **Checkpoints before big jobs.** The harness creates a named checkpoint before any proposal that touches more than 20 glyphs, so the person can restore the whole font in one move.
+1. **Checkpoints before big jobs.** The harness creates a named checkpoint before any proposal that touches more glyphs than the review threshold (settled decision SD3, `docs/INDEX.md`), so the person can restore the whole font in one move.
 1. **Compatibility is part of the proposal.** A structural treatment either runs in every master with the same node structure or reports which masters it would break before accept, never after.
 1. **Live or baked.** A live treatment is stored on the corner id with its params and re-applied on each change, like a Glyphs corner component; baking turns it into ordinary nodes. Export always bakes. A treatment whose target is gone stays attached and is reported: a bake that includes it is refused before any layer changes, and font export (and the .glyphs export, which draws treatments in) refuses the affected files unless the omission is explicit (`--omit-skipped`), in which case each one left out is named in the result.
 1. **Auto-accept is narrow.** Only steps that keep geometry and are fully reversible, such as `correctDirection` and `setStartNode`, may skip the click, and only when the person turns that on. Delete, decompose, overlap removal, export and anything over the checkpoint threshold always wait.
