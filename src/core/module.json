@@ -32,6 +32,7 @@
     "runs.js",
     "scenes.js",
     "schema.js",
+    "skeleton.js",
     "smart.js",
     "spacing.js",
     "stroke.js",
