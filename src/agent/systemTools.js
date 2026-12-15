@@ -242,7 +242,7 @@ export function systemTools(shared) {
       drawnFromSkeletons: drawn,
       parts,
       // Each recipe: the parts it uses, the letter it is like and its bespoke strokes; the letter-by-part matrix.
-      letters: recipeMatrix(recipesOf(s.font)),
+      letters: recipeMatrix(recipesOf(s.font), s.font.settings?.font?.system?.names ?? {}),
     };
   }
 
@@ -282,7 +282,7 @@ export function systemTools(shared) {
       const from = rec.skeleton.recipe;
       let sk = rec.skeleton;
       if (from && recipes[from]) {
-        try { sk = compileRecipe(from, recipes); } catch (err) { throw new Error(`system redraw: ${name}: ${/** @type {Error} */ (err).message}`); }
+        try { sk = compileRecipe(from, recipes, s.font.settings?.font?.system?.names ?? {}); } catch (err) { throw new Error(`system redraw: ${name}: ${/** @type {Error} */ (err).message}`); }
       }
       steps.push(...drawSteps(s.font, name, sk, { master: s.master, held: rec.values }).steps);
       redrawn.push(name);

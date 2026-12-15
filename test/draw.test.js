@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { evaluate } from '../src/draw/expr.js';
+import { evaluate } from '../src/core/expr.js';
 import { measureFont } from '../src/draw/measure.js';
 import { inkRuns, runWidths } from '../src/measure/ink.js';
 import { pathDirection, pathRoles, masterById } from '../src/core/model.js';

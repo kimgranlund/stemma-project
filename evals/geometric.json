@@ -8461,6 +8461,52 @@
      "tolerance": 1
     }
    ]
+  },
+  {
+   "id": "draw-recipe-named-arch-height",
+   "category": "draw",
+   "request": "Give the lowercase one arch height by name, 40 over the x-height, and write n and m as recipes whose arches reach it. Draw them, then raise the arch height to 80 over and redraw.",
+   "calls": [
+    "system set stem=100 counter=60 sbStraight=40 --case lower -- the lowercase",
+    "system name archTop=\"H + 40\" --case lower -- one arch height for every arched letter",
+    "edit [{\"op\":\"setSystem\",\"args\":{\"letters\":{\"n\":{\"case\":\"lower\",\"stems\":2,\"counters\":1,\"use\":[{\"part\":\"arch\",\"left\":\"s1\",\"right\":\"s2\",\"top\":\"archTop\"}]},\"m\":{\"like\":\"n\",\"stems\":3,\"counters\":2,\"add\":[{\"part\":\"arch\",\"left\":\"s2\",\"right\":\"s3\",\"top\":\"archTop\"}]}}}}]",
+    "draw n --replace",
+    "draw m --replace",
+    "system name archTop=\"H + 80\" --case lower -- taller arches",
+    "system redraw"
+   ],
+   "expect": [
+    {
+     "ink": "n/Light",
+     "x": 170,
+     "runs": 1,
+     "first": [
+      480,
+      580
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "n/Bold",
+     "x": 170,
+     "runs": 1,
+     "first": [
+      480,
+      580
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "m/Light",
+     "x": 330,
+     "runs": 1,
+     "first": [
+      480,
+      580
+     ],
+     "tolerance": 1
+    }
+   ]
   }
  ]
 }

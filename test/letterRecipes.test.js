@@ -132,3 +132,46 @@ test('a flip over a part already flipped in a narrower box, a flip on a plain st
   assert.match(recipeProblem('t', { case: 'lower', use: [{ part: 'stem', x: 's1', box: 'W' }] }) ?? '', /takes no flip or box/);
   assert.throws(() => compileRecipe('t', { t: { like: 'toString' } }), /there is no recipe for toString/);
 });
+
+test('recipes use the font\'s named values of their case, and dropping one a recipe uses is refused', async () => {
+  const s = await fresh();
+  await runCommand(s, 'system name archTop="H + 40" --case lower -- a taller arch, by name');
+  await runCommand(s, `edit [{"op":"setSystem","args":{"letters":{"n":${JSON.stringify({ ...LETTERS.n, use: [{ part: 'arch', left: 's1', right: 's2', top: 'archTop' }] })}}}}]`);
+  await runCommand(s, 'system redraw');
+  for (const g of ['n', 'm', 'h']) assert.equal(runsAt(s, g, 520).length > 0, true, `${g}'s arch reaches archTop`);
+  await assert.rejects(runCommand(s, 'edit [{"op":"setSystem","args":{"case":"lower","names":{"archTop":null}}}]'), /letter n: recipe n uses archTop, which is not a named value of lowercase/);
+  await runCommand(s, 'system name capBar=H*0.5 --case upper');
+  await assert.rejects(runCommand(s, 'edit [{"op":"setSystem","args":{"letters":{"r":{"case":"lower","use":[{"part":"stem","x":"s1","top":"capBar"}]}}}}]'), /uses capBar, which is not a named value of lowercase \(archTop\)/);
+  assert.match(recipeProblem('n', { case: 'lower', use: [{ part: 'arch', left: 's1', right: 's2', top: 'archTop' }] }) ?? '', /uses archTop; .*it has none/);
+  assert.equal(recipeProblem('n', { case: 'lower', use: [{ part: 'arch', left: 's1', right: 's2', top: 'archTop' }] }, ['archTop']), null);
+});
+
+test('a named value may not take a position word, which a recipe would write out in its place', async () => {
+  const s = await fresh();
+  for (const w of ['s2', 'left', 'desc']) await assert.rejects(runCommand(s, `system name ${w}=100 --case lower`), new RegExp(`named value ${w} is a position letter recipes use`));
+});
+
+test('flip boxes are compared by value, not by how they are written', () => {
+  // n's box is its width as written; x, n mirrored and counted, has the same box written another way.
+  const L = { n: { case: 'lower', width: 'counter + 2*stem', use: [{ part: 'arch', left: 's1', right: 's2' }] },
+    x: { like: 'n', mirror: true, stems: 2, counters: 1 }, y: { like: 'x', mirror: true }, z: { like: 'w', mirror: true },
+    w: { like: 'n', mirror: true, stems: 3, counters: 1 } };
+  assert.deepEqual(compileRecipe('y', L).strokes.map((st) => st.flip ?? null), [null], 'mirrored twice in one box is unflipped');
+  assert.throws(() => compileRecipe('z', L), /already flipped in a box of counter \+ 2\*stem, in a box of 3\*stem \+ 1\*counter/);
+  // A named width is the same box as what it names.
+  const named = { lower: { regular: '2*stem + counter' } };
+  const N = { n: { case: 'lower', width: 'regular', use: [{ part: 'arch', left: 's1', right: 's2' }] }, x: { like: 'n', mirror: true, stems: 2, counters: 1 }, y: { like: 'x', mirror: true } };
+  assert.deepEqual(compileRecipe('y', N, named).strokes.map((st) => st.flip ?? null), [null]);
+});
+
+test('the name check reads only expressions: point types, joins and 1e3 are not names', () => {
+  const t = { case: 'lower', stems: 2, counters: 1, strokes: [{ points: [['s1', 'base'], ['s1', 'H*0.6', 'smooth'], ['s1', 'H', 'o'], ['s2', 'H', 'o'], ['s2', 'H*0.6', 'smooth'], ['s2', '1e3', 'corner']], width: 'stem', cap: 'horizontal', join: 'round' }] };
+  assert.equal(compileRecipe('n', { n: t }).strokes[0].join, 'round');
+  assert.equal(compileRecipe('o', { o: { case: 'lower', use: [{ part: 'stem', x: 's1', top: '1e3' }] } }).strokes[0].top, '1e3');
+  assert.equal(recipeProblem('o', { case: 'lower', use: [{ part: 'stem', x: 's1', top: '1e3' }] }), null);
+});
+
+test('a named value that cannot be worked out does not make boxes that do not use it differ', () => {
+  const L = { n: { case: 'lower', width: 'counter + 2*stem', use: [{ part: 'arch', left: 's1', right: 's2' }] }, x: { like: 'n', mirror: true, stems: 2, counters: 1 }, y: { like: 'x', mirror: true } };
+  assert.deepEqual(compileRecipe('y', L, { lower: { bad: '1/(stem - stem)' } }).strokes.map((st) => st.flip ?? null), [null]);
+});

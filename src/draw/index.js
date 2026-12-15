@@ -6,7 +6,7 @@
 // value per master, and setSidebearings in each master. The session runs the
 // steps as one edit, so a drawn letter is one undo step.
 
-import { evaluate } from './expr.js';
+import { evaluate } from '../core/expr.js';
 import { measureFont } from './measure.js';
 import { SKELETONS, SKELETON_FORMAT } from './skeletons.js';
 import { expandParts, skeletonPartsOf, namedValuesOf, namedOrder } from '../core/parts.js';
