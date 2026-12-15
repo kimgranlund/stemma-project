@@ -8417,6 +8417,47 @@
    ]
   },
   {
+   "id": "door-mcp-export-saved",
+   "category": "doors",
+   "request": "(An MCP client) Export the font as UFOs and save. (The designer, later) Open the project again and accept the export.",
+   "calls": [
+    {
+     "tool": "project",
+     "input": {
+      "action": "export",
+      "format": "ufo"
+     },
+     "by": "mcp"
+    },
+    {
+     "tool": "project",
+     "input": {
+      "action": "save"
+     },
+     "by": "mcp"
+    },
+    "open \"Stemma Test\"",
+    "accept $p1"
+   ],
+   "expect": [
+    {
+     "result": "accepted",
+     "equals": "$p1"
+    },
+    {
+     "result": "exported",
+     "matches": "\\.zip$"
+    },
+    {
+     "metrics": "n/Light",
+     "width": 560
+    },
+    {
+     "openProposals": 0
+    }
+   ]
+  },
+  {
    "id": "draw-letter-recipes-counter",
    "category": "draw",
    "request": "Write n, m and u as recipes: n is two stems and an arch, m is n with a third stem and a second arch, u is n turned. Draw them, then open the counter to 90 and redraw.",

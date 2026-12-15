@@ -43,7 +43,8 @@ const INSTRUCTIONS = [
   'Stemma is a type design editor. These tools work on one font project, the folder this server opened.',
   'Things are addressed by stable id (n/Light/p1/n4) or by selector (find), never by point index; describe explains any op, tool or word.',
   'Every edit you make comes back as a proposal ($p1, $p2…) that the designer accepts in Stemma; you may reject your own. Exports are proposals too.',
-  'project with action save writes the folder, open proposals included, so the designer can review them.',
+  'project with action save writes the folder, open proposals and exports included, so the designer can review and accept them.',
+  'If the folder changed on disk meanwhile (the designer accepted and saved), save reads it again: the answer says what changed and gives your open proposals their new handles.',
 ].join(' ');
 
 /**
