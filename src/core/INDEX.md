@@ -20,6 +20,7 @@ The model and the machinery every other folder builds on: plain-data font model,
 | `inspection.js` | What the Masters scene's inspector shows for one glyph (GitHub issue #65): two sources side by side as interpolation pairs them, read-only. |
 | `interpolate.js` | A glyph blended at any designspace location from its masters, and read-only reports of it for scrubbing and comparing instances. |
 | `kerning.js` | Kerning in the font model: each master's groups and pairs, as UFO 3 holds them. |
+| `letterRecipes.js` | Letter recipes: a letter as parts at named positions, and as a relation to other letters, so a lettering system is data a person and the agent can read and change … |
 | `model.js` | The font model is plain data: JSON-shaped objects with no classes, methods or DOM references, so any part of it can be structured-cloned to a worker. |
 | `module.json` | The folder's manifest: layer foundation, may import nothing in src; runs in page, worker, node. |
 | `nameFeatures.js` | OpenType features written from glyph names, as Glyphs writes its automatic feature code: a.sc gives smcp and c2sc, .case gives case, .tf .osf .lf .tosf give tnum onum lnum pnum, … |

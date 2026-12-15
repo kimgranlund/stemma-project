@@ -8415,6 +8415,52 @@
      "afterError": true
     }
    ]
+  },
+  {
+   "id": "draw-letter-recipes-counter",
+   "category": "draw",
+   "request": "Write n, m and u as recipes: n is two stems and an arch, m is n with a third stem and a second arch, u is n turned. Draw them, then open the counter to 90 and redraw.",
+   "calls": [
+    "edit [{\"op\":\"setSystem\",\"args\":{\"case\":\"lower\",\"values\":{\"stem\":100,\"counter\":60,\"spur\":80,\"sbStraight\":40},\"letters\":{\"n\":{\"case\":\"lower\",\"stems\":2,\"counters\":1,\"use\":[{\"part\":\"arch\",\"left\":\"s1\",\"right\":\"s2\"}]},\"m\":{\"like\":\"n\",\"stems\":3,\"counters\":2,\"add\":[{\"part\":\"arch\",\"left\":\"s2\",\"right\":\"s3\"}]},\"u\":{\"like\":\"n\",\"turn\":true,\"extra\":\"spur\",\"add\":[{\"part\":\"stem\",\"x\":\"s2\",\"top\":\"H*0.4\"}]}}}}]",
+    "draw n --replace",
+    "draw m --replace",
+    "draw u --replace",
+    "system set counter=90 --case lower -- Open the counters",
+    "system redraw"
+   ],
+   "expect": [
+    {
+     "ink": "n/Light",
+     "y": 150,
+     "runs": 2,
+     "widths": [100,  100],
+     "gaps": [90],
+     "first": [40,  140],
+     "tolerance": 1
+    },
+    {
+     "ink": "m/Light",
+     "y": 150,
+     "runs": 3,
+     "widths": [100,  100,  100],
+     "gaps": [90,  90],
+     "tolerance": 1
+    },
+    {
+     "ink": "u/Light",
+     "y": 150,
+     "runs": 2,
+     "widths": [100,  100],
+     "gaps": [90],
+     "tolerance": 1
+    },
+    {
+     "ink": "u/Light",
+     "y": 20,
+     "runs": 1,
+     "tolerance": 1
+    }
+   ]
   }
  ]
 }

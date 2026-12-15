@@ -14,6 +14,7 @@ import { validate } from '../core/schema.js';
 import { treatments, treatmentEnv, treatmentDefaults, targetId } from '../treatments/index.js';
 import { compileSkeleton, SKELETONS } from '../draw/index.js';
 import { withoutNulls } from '../core/skeleton.js';
+import { compileRecipe, recipesOf } from '../core/letterRecipes.js';
 import { glyphNameFor, codePointForName } from '../core/unicode.js';
 import { labelledFields } from '../core/projectFields.js';
 import { EXAMPLES, fmtLength, kerningSummary, describeSteps, noGlyph } from './toolOutput.js';
@@ -534,17 +535,24 @@ export function editTools(shared) {
       if (typeof skeleton === 'string') {
         try { skeleton = JSON.parse(skeleton); } catch (err) { throw new Error(`draw: the skeleton is not valid JSON: ${err.message}`); }
       }
-      const sk = skeleton ?? SKELETONS[name];
+      // A letter the font has a recipe for is drawn from it (src/core/letterRecipes.js); else the built-in skeleton.
+      const recipes = recipesOf(s.font);
+      let source = skeleton ? 'given' : recipes[name] ? 'recipe' : 'built-in';
+      let sk = skeleton;
+      if (!sk && recipes[name]) {
+        try { sk = compileRecipe(name, recipes); } catch (err) { throw new Error(`draw: ${/** @type {Error} */ (err).message}`); }
+      }
+      sk ??= SKELETONS[name];
       if (!sk) throw new Error(`draw: there is no built-in skeleton for ${name}. Built in: ${Object.keys(SKELETONS).join(' ')}. Pass one as skeleton: { case: "upper", width: 0.7, sides: ["straight", "round"], strokes: [{ points: [["stem/2", 0], ["stem/2", "H"]], width: "stem", cap: "horizontal" }] } (expressions use W, H, stem, roundStem, thin, diag, os, xh, cap, asc).`);
       const g = s.font.glyphs[name];
       if (g && !replace && Object.values(g.layers).some((l) => l.paths.length || l.components?.length)) throw new Error(`draw: ${name} already has an outline. Draw over it with replace: true (CLI: draw ${target} --replace), or edit it instead.`);
       const cp = chars.length === 1 ? chars[0].codePointAt(0) : codePointForName(name);
       const { steps, compiled } = drawSteps(s.font, name, sk, { master: s.master, codePoint: cp });
       const list = (k) => s.font.masters.map((m) => compiled.report[m.name][k]).join('/');
-      const label = why ?? `Draw ${name} from ${skeleton ? 'a given' : 'its'} skeleton: stem ${list('stem')}, diagonal ${list('diagonal')}, thin ${list('thin')}`;
+      const label = why ?? `Draw ${name} from ${skeleton ? 'a given skeleton' : source === 'recipe' ? 'its recipe' : 'its skeleton'}: stem ${list('stem')}, diagonal ${list('diagonal')}, thin ${list('thin')}`;
       const r = shared.tools.edit(steps, { why: label, glyph: name, propose, plan });
-      if (!plan) s.log.push({ tool: 'draw', glyph: name, skeleton: skeleton ? 'given' : 'built-in' });
-      return { ...r, glyph: name, skeleton: skeleton ? 'given' : 'built-in', ...(compiled.parts.length ? { parts: compiled.parts } : {}), measurements: compiled.report, measuredOn: compiled.from, assumed: compiled.assumed };
+      if (!plan) s.log.push({ tool: 'draw', glyph: name, skeleton: source });
+      return { ...r, glyph: name, skeleton: source, ...(compiled.parts.length ? { parts: compiled.parts } : {}), measurements: compiled.report, measuredOn: compiled.from, assumed: compiled.assumed };
     },
   };
 }

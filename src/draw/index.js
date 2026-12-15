@@ -25,6 +25,7 @@ function skeletonProblem(sk) {
   if (!Array.isArray(sk.strokes) || !sk.strokes.length) return 'skeleton.strokes must list at least one stroke';
   for (const [i, st] of sk.strokes.entries()) {
     if (!st || typeof st !== 'object' || Array.isArray(st)) return `skeleton.strokes[${i}] is a stroke object: { points, width } or { part, ... }`;
+    if (st.flip !== undefined && st.part === undefined) return `skeleton.strokes[${i}]: flip is for a part reference ({ part, flip: "turn" }); a plain stroke is written where it goes`;
     if (st.ellipse || st.part !== undefined) continue;
     if (!Array.isArray(st.points) || st.points.length < 2) return `skeleton.strokes[${i}].points needs at least two [x, y] points`;
     if (st.width === undefined && st.widths === undefined) return `skeleton.strokes[${i}] needs width or widths`;
@@ -125,13 +126,16 @@ export function compileSkeleton(font, sk, { glyph, held } = {}) {
   expanded.strokes.forEach((st, j) => {
     const at = st.from ? `${st.from}, its stroke` : `strokes[${j}]`;
     const sc = st.scope;
+    // A flipped part (a recipe's turn or mirror) is flipped in the letter's box before it is evaluated.
+    const fx = st.flip === 'turn' || st.flip === 'mirror', fy = st.flip === 'turn' || st.flip === 'both';
+    const X = (/** @type {any} */ e) => (fx ? `(${st.box ?? 'W'}) - (${e})` : e), Y = (/** @type {any} */ e) => (fy ? `H - (${e})` : e);
     if (st.ellipse) {
       const e = st.ellipse;
-      steps.push({ op: 'addEllipse', glyph, args: { cx: each(e.cx, `${at}.cx`, sc), cy: each(e.cy, `${at}.cy`, sc), rx: each(e.rx, `${at}.rx`, sc), ry: each(e.ry, `${at}.ry`, sc), ...(e.squareness ? { squareness: e.squareness } : {}) } });
+      steps.push({ op: 'addEllipse', glyph, args: { cx: each(X(e.cx), `${at}.cx`, sc), cy: each(Y(e.cy), `${at}.cy`, sc), rx: each(e.rx, `${at}.rx`, sc), ry: each(e.ry, `${at}.ry`, sc), ...(e.squareness ? { squareness: e.squareness } : {}) } });
       return;
     }
     const evaluated = st.points.map(([x, y, t], k) => {
-      const p = [each(x, `${at} points[${k}] x`, sc), each(y, `${at} points[${k}] y`, sc)];
+      const p = [each(X(x), `${at} points[${k}] x`, sc), each(Y(y), `${at} points[${k}] y`, sc)];
       return t ? [...p, t] : p;
     });
     // A part's straight run can come out empty, such as a bowl exactly half its height wide (its

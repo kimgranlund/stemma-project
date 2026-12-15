@@ -213,20 +213,28 @@ export function expandParts(strokes, parts) {
   const used = new Set();
   for (const [i, st] of strokes.entries()) {
     if (!st || typeof st !== 'object' || st.part === undefined) { out.push(st); continue; }
+    if (st.flip !== undefined && !FLIPS.includes(st.flip)) throw new Error(`strokes[${i}] (part ${st.part}): flip is ${FLIPS.join(', ')}; got ${JSON.stringify(st.flip)}`);
     const def = typeof st.part === 'string' && Object.hasOwn(parts, st.part) ? parts[st.part] : undefined;
     if (!def) throw new Error(`strokes[${i}] refers to part ${st.part}, which this font does not have. Parts: ${Object.keys(parts).join(', ')}. A skeleton saved in another project needs that project's parts (setSystem parts).`);
-    const { part, ...args } = st;
+    const { part, flip, box, ...args } = st;
     const known = [...Object.keys(def.params ?? {}), ...(def.required ?? [])];
     const unknown = Object.keys(args).filter((a) => !known.includes(a));
     if (unknown.length) throw new Error(`strokes[${i}] (part ${part}) has no argument ${unknown.join(', ')}; ${part} takes ${known.join(', ')}`);
     const missing = (def.required ?? []).filter((/** @type {string} */ a) => args[a] === undefined);
     if (missing.length) throw new Error(`strokes[${i}] (part ${part}) needs ${missing.join(', ')}; ${part} takes ${known.join(', ')}`);
     const scope = { ...(def.params ?? {}), ...args };
-    for (const s of def.strokes) out.push({ ...structuredClone(s), scope, from: `strokes[${i}] (part ${part})` });
+    for (const s of def.strokes) out.push({ ...structuredClone(s), scope, from: `strokes[${i}] (part ${part})`, ...(flip ? { flip, ...(box !== undefined ? { box } : {}) } : {}) });
     used.add(part);
   }
   return { strokes: out, used: [...used] };
 }
+
+/**
+ * How a part reference may be flipped in the letter's box (a letter recipe's turn or mirror, src/core/letterRecipes.js):
+ * turn is half a turn (x to W - x, y to H - y), mirror is left to right, both is top to bottom. A reference
+ * may give box, the width to flip in when it is not the letter's W (u is n turned, then a tail added on the right).
+ */
+const FLIPS = ['turn', 'mirror', 'both'];
 
 /**
  * The parts a stored skeleton uses, by name.

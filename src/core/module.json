@@ -23,6 +23,7 @@
     "inspection.js",
     "interpolate.js",
     "kerning.js",
+    "letterRecipes.js",
     "model.js",
     "nameFeatures.js",
     "parts.js",

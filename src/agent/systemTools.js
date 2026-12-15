@@ -28,6 +28,7 @@ import { editedSinceDrawn } from '../core/skeleton.js';
 import { drawSteps } from './editTools.js';
 import { BUILTIN_PARTS, skeletonPartsOf, partsUsedBy, namesUsedBy, namesProblem } from '../core/parts.js';
 import { namedValuesIn } from '../draw/index.js';
+import { compileRecipe, recipesOf, recipeMatrix } from '../core/letterRecipes.js';
 import { poolLetter, median } from '../reference/index.js';
 import { pieceOf, piecePen, fitSystem } from './systemFit.js';
 /** @import { Piece } from './systemFit.js' */
@@ -240,6 +241,8 @@ export function systemTools(shared) {
       terminal: { value: sys.terminal ?? null, from: sys.terminal === undefined ? "each skeleton's own caps" : 'system spec' },
       drawnFromSkeletons: drawn,
       parts,
+      // Each recipe: the parts it uses, the letter it is like and its bespoke strokes; the letter-by-part matrix.
+      letters: recipeMatrix(recipesOf(s.font)),
     };
   }
 
@@ -273,7 +276,15 @@ export function systemTools(shared) {
       if (edited.length && !named.includes(name)) { skipped.push({ glyph: name, masters: edited, reason: 'edited since drawn' }); continue; }
       // The values it was drawn with are kept; only what the spec sets now replaces them. So the order
       // glyphs are redrawn in does not matter, and a redraw with no spec change changes nothing.
-      steps.push(...drawSteps(s.font, name, rec.skeleton, { master: s.master, held: rec.values }).steps);
+      // A letter drawn from a recipe is compiled from the recipe as it is now, so a change to the letter
+      // it is like, or to its own recipe, reaches it here.
+      const recipes = recipesOf(s.font);
+      const from = rec.skeleton.recipe;
+      let sk = rec.skeleton;
+      if (from && recipes[from]) {
+        try { sk = compileRecipe(from, recipes); } catch (err) { throw new Error(`system redraw: ${name}: ${/** @type {Error} */ (err).message}`); }
+      }
+      steps.push(...drawSteps(s.font, name, sk, { master: s.master, held: rec.values }).steps);
       redrawn.push(name);
     }
     const note = skipped.length ? `skipped: ${skipped.map((x) => `${x.glyph} (${x.reason} in ${x.masters.join(', ')})`).join(', ')}; name a glyph edited since drawn to redraw it anyway` : null;
