@@ -488,7 +488,7 @@ export function editTools(shared) {
     },
     /**
      * Draw a letter from a skeleton and the font's own measurements, in every master,
-     * as one edit (one undo step). target: a character ("K") or a glyph name. With no
+     * as one edit (one undo step) that also keeps the skeleton with the glyph (setSkeleton). target: a character ("K") or a glyph name. With no
      * skeleton the built-in one for that letter is used. A glyph that already has an
      * outline is drawn over only with replace: true.
      * @param {any} target
@@ -520,6 +520,9 @@ export function editTools(shared) {
       const font = { ...s.font, glyphs: others };
       const compiled = compileSkeleton(font, sk, { glyph: name });
       steps.push(...compiled.steps);
+      // The skeleton is kept with the glyph in the same edit, so undo takes both back and a change to
+      // the system spec can draw it again (system redraw).
+      steps.push({ op: 'setSkeleton', args: { glyph: name, skeleton: sk } });
       const list = (k) => s.font.masters.map((m) => compiled.report[m.name][k]).join('/');
       const label = why ?? `Draw ${name} from ${skeleton ? 'a given' : 'its'} skeleton: stem ${list('stem')}, diagonal ${list('diagonal')}, thin ${list('thin')}`;
       const r = shared.tools.edit(steps, { why: label, glyph: name, propose, plan });

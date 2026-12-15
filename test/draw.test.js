@@ -223,3 +223,42 @@ test('setSystem counter: a straight letter written as stems plus a counter keeps
   assert.equal(await gap('{"stem":100,"counter":250}'), 250);
   assert.equal(await gap('{"stem":140,"counter":250}'), 250, 'a heavier pen keeps the counter');
 });
+
+test('setSkeleton: draw keeps its skeleton with the glyph, undo takes it back with the strokes, and it saves and reloads', async () => {
+  const { createMemoryFS } = await import('../src/store/fs.js');
+  const { saveProject, loadProject } = await import('../src/store/project.js');
+  const { glyphFileName } = await import('../src/store/glif.js');
+  const { parseXML } = await import('../src/formats/xml.js');
+  const session = createSession({ font: createSampleFont(), glyph: 'n' });
+  await runCommand(session, 'draw H');
+  const rec = /** @type {any} */ (session.font.glyphs.H.skeleton);
+  assert.equal(rec.skeleton.case, 'upper', 'the built-in skeleton is kept');
+  assert.deepEqual(Object.keys(rec.drawn).sort(), session.font.masters.map((m) => m.id).sort(), 'an outline hash per master');
+  await runCommand(session, 'undo');
+  assert.equal(session.font.glyphs.H, undefined, 'one undo step takes the glyph and its skeleton back');
+  await runCommand(session, 'redo');
+  assert.deepEqual(session.font.glyphs.H.skeleton, rec);
+
+  const fs = createMemoryFS();
+  await saveProject(fs, session.font);
+  const glif = (await fs.list()).find((p) => p.endsWith(glyphFileName('H')) && !p.includes('Bold'));
+  assert.ok(glif, 'H has a glif');
+  const text = new TextDecoder().decode(await fs.read(/** @type {string} */ (glif)));
+  assert.match(text, /com\.stemma\.skeleton/, 'the skeleton is in the glyph lib');
+  // An editor that does not know the key still reads the outline: the contours are ordinary GLIF.
+  assert.ok(parseXML(text).children.some((/** @type {any} */ el) => el.name === 'outline'));
+  assert.match(text, /<contour/);
+  const { font: back } = await loadProject(fs);
+  assert.deepEqual(back.glyphs.H.skeleton, rec, 'the skeleton and its hashes come back as they were saved');
+});
+
+test('setSkeleton: a given skeleton is kept as given, null forgets it, and a malformed one is refused', async () => {
+  const session = createSession({ font: createSampleFont(), glyph: 'n' });
+  const sk = { case: 'upper', width: 'stem', sides: ['straight', 'straight'], strokes: [{ points: [['stem/2', 0], ['stem/2', 'H']], width: 'stem', cap: 'horizontal' }] };
+  await runCommand(session, `draw I --skeleton '${JSON.stringify(sk)}'`);
+  assert.deepEqual(/** @type {any} */ (session.font.glyphs.I.skeleton).skeleton, sk);
+  await runCommand(session, 'edit [{"op":"setSkeleton","args":{"glyph":"I","skeleton":null}}] -- Forget');
+  assert.equal(session.font.glyphs.I.skeleton, undefined);
+  assert.ok(session.font.glyphs.I.layers['m-light'].paths.length, 'forgetting the skeleton leaves the outline');
+  await assert.rejects(runCommand(session, 'edit [{"op":"setSkeleton","args":{"glyph":"I","skeleton":{"case":"upper"}}}]'), /strokes/);
+});
