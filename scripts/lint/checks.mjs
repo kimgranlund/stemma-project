@@ -762,7 +762,8 @@ const normText = (t) => t.replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim().toLo
  */
 export function ruleSentences(text) {
   const opening = (body) => {
-    const parts = body.match(/[^.]+\.(\s|$)|[^.]+$/g) ?? [];
+    // A sentence ends at a period followed by a space or the end, never inside a name such as CLAUDE.md.
+    const parts = body.split(/(?<=\.)\s+/);
     let out = '';
     for (const p of parts) { out = `${out} ${p}`.trim(); if (out.split(/\s+/).length >= 8) break; }
     return normText(out);
@@ -798,6 +799,7 @@ const rubricRules = {
       '| F3 | Major | The public API block matches. |',
       'An edit is { op, args }. Routing is **one envelope**, the same from the canvas, the CLI and a worker everywhere.',
       'A thread changes one folder freely, and shared contracts go first alone.',
+      'The root CLAUDE.md routes. Every folder has an INDEX.md file kept current.',
       'Only L0 ops change geometry, and imports point down the stack always.',
       // Good parts, which exact keeps unflagged: a bare id in prose, a practice table keyed by name, a short shared phrase, a paraphrase.
       'A1 came from the first cleanup slice.', 'Why: an edit is data so it can be replayed.', '| **Checks that bite** | the prototype |', 'An edit is data.',
@@ -806,10 +808,12 @@ const rubricRules = {
       '---', 'paths:', '  - "src/**"', '---', '', '# Layering (A)', '', 'Only L0 ops change geometry, and imports point down the stack always.', '',
       '- **A2, blocker.** An edit is `{ op, args }`. Routing is one envelope, the same from the canvas, the CLI and a worker everywhere.',
       '- **X9.** A thread changes one folder freely, and shared contracts go first alone.',
+      '- **F1, major.** The root CLAUDE.md routes. Every folder has an INDEX.md file kept current.',
       '- **A9, major.** Short rule.',
     ].join('\n')).map((r) => ({ ...r, file: 'layering.md' })),
   },
-  expect: ['row A1', 'row F3', 'copy layering.md A2', 'copy layering.md X9', 'copy layering.md intro'],
+  exact: true,
+  expect: ['row A1', 'row F3', 'copy layering.md A2', 'copy layering.md X9', 'copy layering.md F1', 'copy layering.md intro'],
 };
 
 // ------------------------------------------------------------ A6, P2, T2, X4, C7, F5 (decision of 13 December 2026)
