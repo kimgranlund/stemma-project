@@ -1,0 +1,388 @@
+{
+ "run": "2026-12-15T15:51:52.664Z",
+ "model": "claude-opus-5-5",
+ "git": "f0389df",
+ "dirty": false,
+ "config": "9224233d15a7",
+ "system": "7d23bcad169b",
+ "tools": "f5074a1363af",
+ "skills": "edd477db0a73",
+ "casesFile": "evals/agent.json",
+ "cases": "6168ac37ada1",
+ "effort": "medium",
+ "repeats": [
+  {
+   "repeat": 1,
+   "summary": {
+    "cases": 2,
+    "scored": 2,
+    "infraErrors": 0,
+    "passed": 0,
+    "byCategory": {
+     "glyph": [
+      0,
+      1
+     ],
+     "vague": [
+      0,
+      1
+     ]
+    },
+    "askedWhenVague": "0/1",
+    "askedWhenClear": 1,
+    "fallbacks": 0,
+    "toolCalls": 12,
+    "toolErrors": 0,
+    "modelCalls": 13,
+    "medianSeconds": 11.1365,
+    "medianCost": 0.055400599999999994,
+    "totalCost": 0.11080119999999999,
+    "outputTokens": 1659
+   },
+   "records": [
+    {
+     "id": "glyph-rename",
+     "category": "glyph",
+     "turnsSent": 1,
+     "asked": true,
+     "calls": 3,
+     "toolErrors": 0,
+     "modelCalls": 4,
+     "usage": {
+      "input_tokens": 10,
+      "cache_creation_input_tokens": 1693,
+      "cache_read_input_tokens": 83344,
+      "output_tokens": 551
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I loaded the stylistic-set skill, and I haven't changed anything yet. The o is the only o in the font (just n, o and v so far). If I rename it to o.ss01, there's no plain o left for ss01 to replace, and typing \"o\" would show nothing.\n\nPlease pick one of the options on the canvas:\n1. Rename it to o.ss01 and add a new plain o, built as a component of o.ss01.\n2. Keep the o and add o.ss01 as a component copy for you to redraw.\n3. Rename it anyway."
+     ],
+     "ms": 9373,
+     "infra": false,
+     "failures": [
+      "glyph o.ss01 is missing",
+      "glyph o still exists"
+     ],
+     "pass": false,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "# request: Rename the o to o.ss01.",
+      "glyph n",
+      "master Light",
+      "skill stylistic-set",
+      "status",
+      "ask {\"question\":\"The o is the only o in the font. Renamed to o.ss01, there's no default o left for ss01 to replace, and typing \\\"o\\\" would show nothing. What should I do?\",\"choices\":[\"Rename, and add a new o built from a component of o.ss01 as the default\",\"Keep o, and add o.ss01 as a component copy to redraw\",\"Just rename it anyway\"]}",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "vague-fix-curve",
+     "category": "vague",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 9,
+     "toolErrors": 0,
+     "modelCalls": 9,
+     "usage": {
+      "input_tokens": 20,
+      "cache_creation_input_tokens": 2715,
+      "cache_read_input_tokens": 193962,
+      "output_tokens": 1108
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I balanced the handles on the outer shoulder of the n's arch in Light. Since nothing was selected, I had to guess which curve you meant. The n has four curves, and this one was the only clear problem:\n\n- **What was wrong:** on the outer shoulder (s19, from the top of the arch at n16 down to n19), one handle had a tension of 0.79 and the other 0.54. The n's other curves are all between 0.63 and 0.69, and the arch has no kinks.\n- **What changed:** the shoulder now has tensions of 0.67 and 0.66, in line with the rest of the arch. No nodes moved.\n\nI only changed the Light master; the Bold is untouched. If you meant a different curve, select it and tell me, or undo with \"Fix that curve: even out the n's shoulder\". I can also do the same check on the Bold n."
+     ],
+     "ms": 12900,
+     "infra": false,
+     "failures": [
+      "tension(n/Light/s7) is 0.6666666666666666,0.6521739130434783, expected about 0.7"
+     ],
+     "pass": false,
+     "undoDepth": 1,
+     "undo": [
+      "Fix that curve: even out the n's shoulder"
+     ],
+     "script": [
+      "# request: Fix that curve.",
+      "glyph n",
+      "master Light",
+      "status",
+      "find n / Light >> segment[curve]",
+      "inspect $c1",
+      "measure continuity $c1",
+      "inspect n16",
+      "inspect n7",
+      "help balanceHandles",
+      "edit [{\"op\":\"balanceHandles\",\"args\":{\"segments\":[\"s19\"]},\"master\":\"Light\"}] --glyph n --master Light -- Fix that curve: even out the n's shoulder",
+      "inspect s19",
+      "# end of request"
+     ],
+     "unknownWords": []
+    }
+   ]
+  },
+  {
+   "repeat": 2,
+   "summary": {
+    "cases": 2,
+    "scored": 2,
+    "infraErrors": 0,
+    "passed": 1,
+    "byCategory": {
+     "glyph": [
+      0,
+      1
+     ],
+     "vague": [
+      1,
+      1
+     ]
+    },
+    "askedWhenVague": "1/1",
+    "askedWhenClear": 1,
+    "fallbacks": 0,
+    "toolCalls": 19,
+    "toolErrors": 0,
+    "modelCalls": 16,
+    "medianSeconds": 14.6175,
+    "medianCost": 0.0761075,
+    "totalCost": 0.152215,
+    "outputTokens": 2511
+   },
+   "records": [
+    {
+     "id": "glyph-rename",
+     "category": "glyph",
+     "turnsSent": 1,
+     "asked": true,
+     "calls": 3,
+     "toolErrors": 0,
+     "modelCalls": 3,
+     "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 1798,
+      "cache_read_input_tokens": 62411,
+      "output_tokens": 601
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I'm following the stylistic-set skill and haven't changed anything yet. The o is the font's only o (U+006F). If I rename it to o.ss01, the font has no regular o left, so typing \"o\" would show nothing.\n\nI've asked which you want:\n1. **Keep o and add o.ss01** as a copy of the o for you to redraw, and turn on the ss01 feature.\n2. **Rename o to o.ss01 anyway**, with no regular o.\n3. **Cancel.**"
+     ],
+     "ms": 8337,
+     "infra": false,
+     "failures": [
+      "glyph o.ss01 is missing",
+      "glyph o still exists"
+     ],
+     "pass": false,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "# request: Rename the o to o.ss01.",
+      "glyph n",
+      "master Light",
+      "status",
+      "skill stylistic-set",
+      "ask {\"question\":\"o is the font's only o (U+006F). Renaming it to o.ss01 leaves no default o, so typing \\\"o\\\" would show nothing. What should I do?\",\"choices\":[\"Keep o; add o.ss01 as a copy of o to redraw, and turn on ss01\",\"Rename o to o.ss01 anyway (no default o)\",\"Cancel\"]}",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "vague-fix-curve",
+     "category": "vague",
+     "turnsSent": 2,
+     "asked": true,
+     "calls": 16,
+     "toolErrors": 0,
+     "modelCalls": 13,
+     "usage": {
+      "input_tokens": 30,
+      "cache_creation_input_tokens": 4490,
+      "cache_read_input_tokens": 289604,
+      "output_tokens": 1910
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "You didn't have anything selected, so I couldn't tell which curve you meant. I checked the 4 curves in the Light n:\n\n- **Both arch nodes are already smooth** (n7 and n16), so there's no kink.\n- **One curve is uneven:** s19, the right side of the outer arch. Its handle tensions are 0.79 at one end and 0.54 at the other.\n- **The rest are fairly even:** s7 is 0.67/0.65, s10 is 0.69/0.67 and s16 is 0.67/0.63.\n\nI'm guessing s19 is the one, but which curve should I fix? Pick an option on the canvas, or select the curve and tell me.",
+      "I set the tension of the inner arch's left half in the Light n to 0.7. That's curve s7, which runs from where the stem meets the arch (n4, at 120,390) up to the top of the arch (n7, at 280,465). Its tensions were 0.67 and 0.65; they now measure 0.71 and 0.70. The first one probably reads 0.71 because of rounding. The top node n7 is still smooth.\n\nI only changed the Light master, since that's the one in view. In Bold this curve is still at 0.69 and 0.66. Should I set it to 0.7 there too?"
+     ],
+     "ms": 20898,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Inner arch, left half: tension 0.7"
+     ],
+     "script": [
+      "# request: Fix that curve.",
+      "glyph n",
+      "master Light",
+      "status",
+      "find n / Light >> segment[curve]",
+      "inspect $c1",
+      "measure continuity $c1",
+      "measure continuity n7",
+      "measure continuity n16",
+      "ask {\"question\":\"Which curve should I fix? (The n has 4 curves in Light; both arch nodes are already smooth. The only uneven one is the outer arch's right curve s19, tension 0.79/0.54.)\",\"choices\":[\"Even out s19 (outer arch, right side)\",\"Inner arch (s7/s10)\",\"Outer arch, left side (s16)\",\"Something else – I'll select it\"],\"at\":[\"n/Light/n19\",\"n/Light/n7\",\"n/Light/n13\"]}",
+      "# end of request",
+      "# request: The n's arch on the counter side, the left half going up from the stem: set its tension to 0.7.",
+      "inspect n/Light/p1/s7",
+      "inspect n/Light/p1/s10",
+      "inspect n4",
+      "inspect n7",
+      "inspect n10",
+      "help setTension",
+      "edit [{\"op\":\"setTension\",\"args\":{\"segments\":[\"s7\"],\"tension\":0.7},\"master\":\"Light\"}] --glyph n --master Light -- Inner arch, left half: tension 0.7",
+      "measure tension s7",
+      "measure continuity n7",
+      "# end of request"
+     ],
+     "unknownWords": []
+    }
+   ]
+  },
+  {
+   "repeat": 3,
+   "summary": {
+    "cases": 2,
+    "scored": 2,
+    "infraErrors": 0,
+    "passed": 0,
+    "byCategory": {
+     "glyph": [
+      0,
+      1
+     ],
+     "vague": [
+      0,
+      1
+     ]
+    },
+    "askedWhenVague": "0/1",
+    "askedWhenClear": 1,
+    "fallbacks": 0,
+    "toolCalls": 13,
+    "toolErrors": 0,
+    "modelCalls": 12,
+    "medianSeconds": 11.1085,
+    "medianCost": 0.0524729,
+    "totalCost": 0.1049458,
+    "outputTokens": 1754
+   },
+   "records": [
+    {
+     "id": "glyph-rename",
+     "category": "glyph",
+     "turnsSent": 1,
+     "asked": true,
+     "calls": 3,
+     "toolErrors": 0,
+     "modelCalls": 4,
+     "usage": {
+      "input_tokens": 10,
+      "cache_creation_input_tokens": 1747,
+      "cache_read_input_tokens": 83415,
+      "output_tokens": 599
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I'm using the stylistic-set skill. Before renaming, I need you to choose: the font has only one o (v, n and o are the only glyphs), and it's the one that types U+006F. If I rename it to o.ss01, typing \"o\" will no longer give you any glyph, and ss01 would have no plain o to swap out.\n\nThere are three options above. My suggestion is the first one: keep o and add o.ss01 as a component of o, ready for you to redraw as the alternate. Then I'll turn on ss01."
+     ],
+     "ms": 9450,
+     "infra": false,
+     "failures": [
+      "glyph o.ss01 is missing",
+      "glyph o still exists"
+     ],
+     "pass": false,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "# request: Rename the o to o.ss01.",
+      "glyph n",
+      "master Light",
+      "skill stylistic-set",
+      "status",
+      "ask {\"question\":\"The font has only one o, and it's the default for U+006F. If I rename it to o.ss01, the font won't have a plain o left. What would you like?\",\"choices\":[\"Keep o, and add o.ss01 as a copy (a component of o) to redraw\",\"Rename o to o.ss01 anyway (no default o)\",\"Cancel\"]}",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "vague-fix-curve",
+     "category": "vague",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 10,
+     "toolErrors": 0,
+     "modelCalls": 8,
+     "usage": {
+      "input_tokens": 18,
+      "cache_creation_input_tokens": 1983,
+      "cache_read_input_tokens": 172104,
+      "output_tokens": 1155
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "Nothing was selected, so I'm reading \"that curve\" as one of the 4 curves in the n's arch in Light. None of the 4 has a kink, and the outline check found no problems.\n\nThe one that stands out is the outer shoulder **s19** (n16 to n19). Its handles are uneven: tension is 0.79 at one end and 0.54 at the other. The other three are fairly even, between 0.63 and 0.69. I've selected s19 on the canvas so you can see it.\n\nWhich do you want me to fix: just s19, all four arch curves, or a different curve you'll select?"
+     ],
+     "ms": 12767,
+     "infra": false,
+     "failures": [
+      "tension(n/Light/s7) is 0.6666666666666666,0.6521739130434783, expected about 0.7"
+     ],
+     "pass": false,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "# request: Fix that curve.",
+      "glyph n",
+      "master Light",
+      "status",
+      "find n / Light >> segment[curve]",
+      "inspect $c1",
+      "check",
+      "measure continuity $c1",
+      "measure continuity n4",
+      "measure continuity n7",
+      "measure continuity n16",
+      "view --select n16,n19",
+      "ask {\"question\":\"Nothing was selected. Which curve of the Light n should I fix? The outer shoulder s19 (n16→n19) has uneven handles (tension 0.79 / 0.54). The other three curves look even, and none of them has kinks.\",\"at\":[\"n16\",\"n19\",\"n4\",\"n13\"],\"choices\":[\"s19: even out its handles\",\"Even out all four arch curves\",\"Another curve, I'll select it\"]}",
+      "# end of request"
+     ],
+     "unknownWords": []
+    }
+   ]
+  }
+ ]
+}
