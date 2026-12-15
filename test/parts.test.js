@@ -1,5 +1,5 @@
 // Named parts in skeletons (src/core/parts.js, docs/design/glyph-creation.md "Parts"): a skeleton
-// refers to a stem, a bar with its spur, an arch, a bowl, a diagonal leg, a closed round or the G's turn-in by name, and a change to
+// refers to a stem, a bar with its spur, an arch, a bowl, a diagonal leg, a diagonal, a closed round, an open round or the G's turn-in by name, and a change to
 // the part, or to a value it uses, reaches every letter drawn with it at the next system redraw.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -45,7 +45,7 @@ test('a part is drawn in its own scope: arguments are evaluated in the skeleton\
 test('a bad reference says what to fix: unknown part, unknown or missing argument', () => {
   const font = createSampleFont();
   const sk = (/** @type {any} */ st) => ({ ...H, strokes: [st] });
-  assert.throws(() => compileSkeleton(font, sk({ part: 'serif', x: 0 }), { glyph: 'H' }), /part serif, which this font does not have\. Parts: stem, bar, arch, bowl, leg, round, turnIn/);
+  assert.throws(() => compileSkeleton(font, sk({ part: 'serif', x: 0 }), { glyph: 'H' }), /part serif, which this font does not have\. Parts: stem, bar, arch, bowl, leg, diagonal, round, arc, turnIn/);
   assert.throws(() => compileSkeleton(font, sk({ part: 'bar', y: 0, from: 0, to: 'W', spur: 1 }), { glyph: 'H' }), /has no argument spur; bar takes spurLeft, spurRight, y, from, to/);
   assert.throws(() => compileSkeleton(font, sk({ part: 'bar', y: 0, from: 0 }), { glyph: 'H' }), /needs to; bar takes/);
   assert.throws(() => compileSkeleton(font, sk({ part: 'stem', x: 'stme/2' }), { glyph: 'H' }), /part stem\), its stroke points\[0\] x: argument x: unknown name stme|argument x: unknown name stme/);
@@ -336,4 +336,62 @@ test('a part may use max and min, and may not call an argument max', async () =>
   assert.match(String(partProblem('p', { required: ['x'], strokes: [{ points: [[0, 0], ['max(x, )', 0]], width: 'thin' }] })), /points\[1\] x: "max\(x, \)" is not an expression/);
   assert.match(String(partProblem('p', { required: ['x'], strokes: [{ points: [[0, 0], ['max(x, y)', 0]], width: 'thin' }] })), /uses y, which is neither an argument/);
   assert.match(String(partProblem('p', { required: ['x'], strokes: [{ points: [[0, 0], ['pow(x, 2)', 0]], width: 'thin' }] })), /pow is not a function/);
+});
+
+test('diagonal draws V from two strokes between the baseline and the cap height, diag wide and cut level (#391)', async () => {
+  const s = fresh();
+  await runCommand(s, 'system set stem=100 thin=60 roundStem=110 diag=90 counter=200 sbStraight=50 sbRound=40 sbDiagonal=20 --case upper -- the piece');
+  const V = { case: 'upper', width: 'counter + 2*diag', sides: ['diagonal', 'diagonal'], strokes: [
+    { part: 'diagonal', from: 'W/2', to: 'diag/2' }, { part: 'diagonal', from: 'W/2', to: 'W - diag/2' }] };
+  const r = /** @type {any} */ (await runCommand(s, `draw V --skeleton '${JSON.stringify(V)}'`));
+  assert.deepEqual(r.parts, ['diagonal']);
+  const g = s.font.glyphs.V;
+  assert.equal(g.skeleton.skeleton.strokes[0].part, 'diagonal', 'the stored skeleton keeps the reference');
+  // W is 380; the strokes run from (190, 0) to (45, 700) and (335, 700). A level cut is diag over the cosine of
+  // the stroke's lean from upright wide, so each top end is that wide, centred on its to.
+  const top = runsAt(s, 'V', 699.5);
+  const want = 90 * Math.hypot(145, 700) / 700;
+  assert.equal(top.length, 2);
+  for (const [run, x] of [[top[0], 20 + 45], [top[1], 20 + 335]]) assert.ok(Math.abs((run[1] - run[0]) - want) < 1.5 && Math.abs((run[0] + run[1]) / 2 - x) < 2, `top end ${JSON.stringify(run)}, want ${want.toFixed(1)} wide about ${x}`);
+  assert.equal(runsAt(s, 'V', 0.5).length, 1, 'the two meet at the baseline');
+  assert.deepEqual((/** @type {any} */ (await runCommand(s, 'check V'))).warnings, []);
+});
+
+test('arc is the round with its right side cut at the terminals: same top, left and bottom, open on the right, mirror opens left (#391)', async () => {
+  const s = fresh();
+  await runCommand(s, 'system set stem=100 thin=60 roundStem=110 diag=90 counter=200 sbStraight=50 sbRound=40 --case upper -- the piece');
+  const C = (/** @type {any} */ arc) => ({ case: 'upper', width: '2*roundStem + counter', sides: ['round', 'round'], strokes: [{ part: 'arc', ...arc }] });
+  const O = { case: 'upper', width: '2*roundStem + counter', sides: ['round', 'round'], strokes: [{ part: 'round' }] };
+  await runCommand(s, `draw O --skeleton '${JSON.stringify(O)}'`);
+  const r = /** @type {any} */ (await runCommand(s, `draw C --skeleton '${JSON.stringify(C({}))}'`));
+  assert.deepEqual(r.parts, ['arc']);
+  // The left side and the thin top and bottom are the round's, to the unit.
+  assert.deepEqual(runsAt(s, 'C', 350), [[40, 150]], 'open on the right at mid height');
+  const cols = (/** @type {string} */ g, /** @type {number} */ x) => inkRuns(s.font.glyphs[g].layers['m-light'], { x }, s.font).map(([a, b]) => [Math.round(a), Math.round(b)]);
+  for (const x of [60, 150, 250]) assert.deepEqual(cols('C', x), cols('O', x), `the column at x=${x}`);
+  const L = s.font.glyphs.C.layers['m-light'];
+  assert.equal(L.paths.length, 1, 'one open stroke outlined as one contour');
+  // cut is how far along each right-hand quarter the stroke runs: at 1 it reaches the side, so just above and
+  // below mid height the right side has ink; at the default 0.5 it does not.
+  await runCommand(s, `draw C --replace --skeleton '${JSON.stringify(C({ cut: 1 }))}'`);
+  assert.equal(runsAt(s, 'C', 380).length, 2, 'cut 1 reaches the right side');
+  // A terminal cut at 0.5 lies on the round's own curve, so the arc's ink is centred where the O's is. It is
+  // thinner there: a terminal's width eases from thin towards roundStem with the square of cut.
+  await runCommand(s, `draw C --replace --skeleton '${JSON.stringify(C({ cut: 0.5 }))}'`);
+  for (const y of [520, 600, 650]) {
+    const c = runsAt(s, 'C', y), o = runsAt(s, 'O', y);
+    assert.ok(c.every(([a, b]) => o.some(([p, q]) => Math.abs((a + b) / 2 - (p + q) / 2) <= 4 && b - a <= q - p + 1)), `at y=${y} the arc ${JSON.stringify(c)} is centred on the round ${JSON.stringify(o)}`);
+  }
+  // flip: 'mirror' opens it to the left.
+  await runCommand(s, `draw C --replace --skeleton '${JSON.stringify({ ...C({}), strokes: [{ part: 'arc', flip: 'mirror' }] })}'`);
+  assert.equal(runsAt(s, 'C', 350).length, 1);
+  assert.ok(runsAt(s, 'C', 350)[0][0] > 200, 'the mirrored arc has its only side on the right');
+  assert.deepEqual((/** @type {any} */ (await runCommand(s, 'check C O'))).warnings, []);
+  // At a contrast of 4:1 the terminals still draw cleanly (a width growing with cut itself, not its square, did not).
+  await runCommand(s, 'system set thin=30 roundStem=120 --case upper -- higher contrast');
+  await runCommand(s, `draw C --replace --skeleton '${JSON.stringify(C({ cut: 0.5 }))}'`);
+  assert.deepEqual((/** @type {any} */ (await runCommand(s, 'check C'))).warnings, [], 'clean at 4:1');
+  // cut 0 is clamped, so the handles never have zero length.
+  await runCommand(s, `draw C --replace --skeleton '${JSON.stringify(C({ cut: 0 }))}'`);
+  assert.deepEqual((/** @type {any} */ (await runCommand(s, 'check C'))).warnings, []);
 });

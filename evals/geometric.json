@@ -8721,6 +8721,248 @@
    ]
   },
   {
+   "id": "draw-parts-b-d",
+   "category": "draw",
+   "request": "Draw b as a stem to the ascender with a round bowl sharing its back, and d as its mirror image.",
+   "calls": [
+    "system set stem=80 thin=50 roundStem=90 counter=180 sbStraight=50 sbRound=40 --case lower -- The lowercase",
+    "draw b --skeleton '{\"case\":\"lower\",\"width\":\"2*roundStem + counter\",\"sides\":[\"straight\",\"round\"],\"strokes\":[{\"part\":\"stem\",\"x\":\"stem/2\",\"top\":\"asc\"},{\"part\":\"round\",\"left\":0}]}'",
+    "draw d --skeleton '{\"case\":\"lower\",\"width\":\"2*roundStem + counter\",\"sides\":[\"round\",\"straight\"],\"strokes\":[{\"part\":\"stem\",\"x\":\"stem/2\",\"top\":\"asc\",\"flip\":\"mirror\"},{\"part\":\"round\",\"left\":0,\"flip\":\"mirror\"}]}'"
+   ],
+   "expect": [
+    {
+     "ink": "b/Light",
+     "y": 250,
+     "runs": 2,
+     "widths": [
+      90,
+      90
+     ],
+     "first": [
+      50,
+      140
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "b/Bold",
+     "y": 250,
+     "runs": 2,
+     "widths": [
+      90,
+      90
+     ],
+     "first": [
+      50,
+      140
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "b/Light",
+     "y": 600,
+     "runs": 1,
+     "widths": [
+      80
+     ],
+     "first": [
+      50,
+      130
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "d/Light",
+     "y": 250,
+     "runs": 2,
+     "widths": [
+      90,
+      90
+     ],
+     "first": [
+      40,
+      130
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "d/Light",
+     "y": 600,
+     "runs": 1,
+     "widths": [
+      80
+     ],
+     "first": [
+      320,
+      400
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "b/Bold",
+     "y": 600,
+     "runs": 1,
+     "widths": [
+      80
+     ],
+     "first": [
+      50,
+      130
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "d/Bold",
+     "y": 600,
+     "runs": 1,
+     "widths": [
+      80
+     ],
+     "first": [
+      320,
+      400
+     ],
+     "tolerance": 1
+    },
+    {
+     "checks": "b",
+     "none": [
+      "missingExtremum",
+      "handleTriangle",
+      "zeroHandle",
+      "wrongDirection",
+      "zeroArea"
+     ]
+    },
+    {
+     "checks": "d",
+     "none": [
+      "missingExtremum",
+      "handleTriangle",
+      "zeroHandle",
+      "wrongDirection",
+      "zeroArea"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "draw-parts-v-diagonal",
+   "category": "draw",
+   "request": "Draw V from two diagonals that meet at the baseline.",
+   "calls": [
+    "system set stem=100 thin=60 roundStem=110 diag=90 counter=200 sbStraight=50 sbRound=40 sbDiagonal=20 --case upper -- The capitals",
+    "draw V --skeleton '{\"case\":\"upper\",\"width\":\"counter + 2*diag\",\"sides\":[\"diagonal\",\"diagonal\"],\"strokes\":[{\"part\":\"diagonal\",\"from\":\"W/2\",\"to\":\"diag/2\"},{\"part\":\"diagonal\",\"from\":\"W/2\",\"to\":\"W - diag/2\"}]}'"
+   ],
+   "expect": [
+    {
+     "ink": "V/Light",
+     "y": 1,
+     "runs": 1,
+     "tolerance": 1
+    },
+    {
+     "ink": "V/Light",
+     "y": 350,
+     "runs": 2,
+     "widths": [
+      92,
+      92
+     ],
+     "first": [
+      92.5,
+      184.5
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "V/Light",
+     "y": 650,
+     "runs": 2,
+     "tolerance": 1
+    },
+    {
+     "ink": "V/Bold",
+     "y": 650,
+     "runs": 2,
+     "tolerance": 1
+    },
+    {
+     "checks": "V",
+     "none": [
+      "missingExtremum",
+      "handleTriangle",
+      "zeroHandle",
+      "wrongDirection",
+      "zeroArea"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "draw-parts-c-arc",
+   "category": "draw",
+   "request": "Draw C as an open round, cut halfway along its right-hand quarters.",
+   "calls": [
+    "system set stem=100 thin=60 roundStem=110 diag=90 counter=200 sbStraight=50 sbRound=40 sbDiagonal=20 --case upper -- The capitals",
+    "draw C --skeleton '{\"case\":\"upper\",\"width\":\"2*roundStem + counter\",\"sides\":[\"round\",\"round\"],\"strokes\":[{\"part\":\"arc\",\"cut\":0.5}]}'"
+   ],
+   "expect": [
+    {
+     "ink": "C/Light",
+     "y": 350,
+     "runs": 1,
+     "widths": [
+      110
+     ],
+     "first": [
+      40,
+      150
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "C/Light",
+     "x": 250,
+     "runs": 2,
+     "tolerance": 1
+    },
+    {
+     "ink": "C/Light",
+     "y": 600,
+     "runs": 2,
+     "widths": [
+      92,
+      82
+     ],
+     "first": [
+      100,
+      192
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "C/Bold",
+     "y": 350,
+     "runs": 1,
+     "widths": [
+      110
+     ],
+     "tolerance": 1
+    },
+    {
+     "checks": "C",
+     "none": [
+      "missingExtremum",
+      "handleTriangle",
+      "zeroHandle",
+      "wrongDirection",
+      "zeroArea"
+     ]
+    }
+   ]
+  },
+  {
    "id": "door-ci-edit-refused",
    "category": "doors",
    "request": "(A CI run) Make the n 640 units wide.",
