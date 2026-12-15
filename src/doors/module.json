@@ -1,0 +1,15 @@
+{
+  "id": "doors",
+  "layer": "app",
+  "mayImport": [],
+  "runsIn": [
+    "page",
+    "node"
+  ],
+  "dom": false,
+  "public": [
+    "mcp.js",
+    "webmcp.js"
+  ],
+  "note": "The outside doors to the one session: protocol adapters that take a session and the model tool table and decide nothing. The Node-only parts (the stemma binary, its folder adapter and the stdio transport) are in bin/."
+}

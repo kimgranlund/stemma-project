@@ -27,6 +27,7 @@ npm test               # unit tests
 npm run validate       # vocabulary, vendored Solid, skills, entry files, lint and types; only violations newer than scripts/lint/baseline.json fail
 npm run eval           # geometric eval cases
 npm run check          # everything that needs no key
+node bin/stemma.mjs Font.stemma -e 'check all'   # the stemma binary on a .stemma folder; `stemma mcp Font.stemma` is the MCP server
 ```
 
 ## Rules

@@ -9,7 +9,7 @@ import { runCommand } from '../src/agent/cli.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createImageShelf, makeAttachment } from '../src/agent/images.js';
 import { measureLetter, letterFacets, scoreLetter } from '../src/reference/letter.js';
-import { renderPNG } from './fixtures/referenceShapes.js';
+import { renderPNG, counterclockwise } from './fixtures/referenceShapes.js';
 
 const rect = (/** @type {number} */ x0, /** @type {number} */ y0, /** @type {number} */ x1, /** @type {number} */ y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
 const PIECE_H = [rect(0, 0, 100, 700), rect(280, 0, 380, 700), rect(-60, 330, 380, 430)];
@@ -118,7 +118,8 @@ test('an N scored against a render of the same N, with no pen given, is within o
   const run = async (/** @type {string} */ line) => runCommand(session, line);
   // The piece: stems 100, counter 180, a diagonal 100 wide from top left to bottom right, rendered at 10 px a pen.
   const d = 100 / Math.sin(Math.atan2(700, 280)) / 2;
-  const piece = [rect(0, 0, 100, 700), rect(280, 0, 380, 700), [[50 - d, 700], [50 + d, 700], [330 + d, 0], [330 - d, 0]]];
+  // All three contours run the same way, so where the diagonal overlaps a stem the ink adds up rather than cancelling.
+  const piece = [rect(0, 0, 100, 700), rect(280, 0, 380, 700), [[50 - d, 700], [50 + d, 700], [330 + d, 0], [330 - d, 0]]].map(counterclockwise);
   const bytes = await renderPNG(piece, { width: 80, height: 100, k: 0.1, ox: 20, oy: 85 });
   const att = await makeAttachment({ bytes, width: 80, height: 100, name: 'n.png' });
   shelf.keep(att);
