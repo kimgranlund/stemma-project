@@ -1,5 +1,5 @@
 // Named parts in skeletons (src/core/parts.js, docs/design/glyph-creation.md "Parts"): a skeleton
-// refers to a stem, a bar with its spur, an arch, a bowl or the G's turn-in by name, and a change to
+// refers to a stem, a bar with its spur, an arch, a bowl, a diagonal leg, a closed round or the G's turn-in by name, and a change to
 // the part, or to a value it uses, reaches every letter drawn with it at the next system redraw.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -44,7 +44,7 @@ test('a part is drawn in its own scope: arguments are evaluated in the skeleton\
 test('a bad reference says what to fix: unknown part, unknown or missing argument', () => {
   const font = createSampleFont();
   const sk = (/** @type {any} */ st) => ({ ...H, strokes: [st] });
-  assert.throws(() => compileSkeleton(font, sk({ part: 'serif', x: 0 }), { glyph: 'H' }), /part serif, which this font does not have\. Parts: stem, bar, arch, bowl, turnIn/);
+  assert.throws(() => compileSkeleton(font, sk({ part: 'serif', x: 0 }), { glyph: 'H' }), /part serif, which this font does not have\. Parts: stem, bar, arch, bowl, leg, round, turnIn/);
   assert.throws(() => compileSkeleton(font, sk({ part: 'bar', y: 0, from: 0, to: 'W', spur: 1 }), { glyph: 'H' }), /has no argument spur; bar takes spurLeft, spurRight, y, from, to/);
   assert.throws(() => compileSkeleton(font, sk({ part: 'bar', y: 0, from: 0 }), { glyph: 'H' }), /needs to; bar takes/);
   assert.throws(() => compileSkeleton(font, sk({ part: 'stem', x: 'stme/2' }), { glyph: 'H' }), /part stem\), its stroke points\[0\] x: argument x: unknown name stme|argument x: unknown name stme/);
@@ -135,6 +135,37 @@ test('arch, bowl and turnIn draw the Create A, D and G parts', async () => {
   assert.deepEqual(r.parts, ['turnIn']);
   const g = runsAt(s, 'G', 350);
   assert.equal(g.at(-1)[1] - g.at(-1)[0] >= 350, true, 'the turn-in runs from the side in to the centre');
+});
+
+test('round and leg draw the Create O and R\'s leg: sides roundStem, top and bottom thin, overshoot os, a leg diag wide', async () => {
+  const s = fresh();
+  await runCommand(s, 'system set stem=100 thin=60 roundStem=110 diag=90 counter=200 sbStraight=50 sbRound=40 sbDiagonal=20 --case upper -- the piece');
+  const O = { case: 'upper', width: '2*roundStem + counter', sides: ['round', 'round'], strokes: [{ part: 'round' }] };
+  const r = /** @type {any} */ (await runCommand(s, `draw O --skeleton '${JSON.stringify(O)}'`));
+  assert.deepEqual(r.parts, ['round']);
+  // W is 420 with 40 each side: the sides are roundStem, the counter between them is the spec's.
+  assert.deepEqual(runsAt(s, 'O', 350), [[40, 150], [350, 460]]);
+  for (const [m, os] of [['m-light', 10], ['m-bold', 12]]) {
+    const v = inkRuns(s.font.glyphs.O.layers[m], { x: 250 }, s.font).map(([a, b]) => [Math.round(a), Math.round(b)]);
+    assert.deepEqual(v, [[-os, 60 - os], [640 + os, 700 + os]], `${m}: thin top and bottom, overshooting by the master's os`);
+  }
+  // A round between given edges: the bowl of a lowercase letter at the x-height, say.
+  const inset = { ...O, strokes: [{ part: 'round', left: 'roundStem', right: 'W - 20', bottom: 0, top: 'H/2' }] };
+  await runCommand(s, `draw O --replace --skeleton '${JSON.stringify(inset)}'`);
+  // Spacing puts the ink 40 from the left again, so the round's 290-unit span starts there.
+  const ys = inkRuns(s.font.glyphs.O.layers['m-light'], { x: 40 + 290 / 2 }, s.font).flat();
+  assert.deepEqual(runsAt(s, 'O', 175), [[40, 150], [220, 330]], 'its sides are its outer edges, roundStem wide');
+  assert.deepEqual([Math.round(Math.min(...ys)), Math.round(Math.max(...ys))], [0, 350], 'bottom and top are its outer edges');
+  const R = { case: 'upper', width: 'stem + counter + roundStem', sides: ['straight', 'diagonal'], strokes: [
+    { part: 'stem', x: 'stem/2' }, { part: 'bowl', x: 'stem/2', right: 'W - roundStem/2', bottom: 'H/2' }, { part: 'leg', x: 'stem + counter/2', y: 'H/2', to: 'W - diag/2' }] };
+  const rr = /** @type {any} */ (await runCommand(s, `draw R --skeleton '${JSON.stringify(R)}'`));
+  assert.deepEqual(rr.parts.sort(), ['bowl', 'leg', 'stem']);
+  // The leg runs from (200, 350) to (365, 0) in the glyph, LSB 50 added: cut level on the baseline, its run
+  // there diag over the sine of its slope wide.
+  const [, leg] = inkRuns(s.font.glyphs.R.layers['m-light'], { y: 0.5 }, s.font);
+  const want = 90 * Math.hypot(165, 350) / 350;
+  assert.ok(Math.abs((leg[1] - leg[0]) - want) < 1.5 && Math.abs((leg[0] + leg[1]) / 2 - (50 + 365)) < 2, `leg at the baseline ${JSON.stringify(leg)}, want ${want.toFixed(1)} wide about 415`);
+  assert.deepEqual((/** @type {any} */ (await runCommand(s, 'check O R'))).warnings, []);
 });
 
 test('a redraw of a glyph whose part the font no longer has is refused and names the part', async () => {

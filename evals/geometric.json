@@ -3964,6 +3964,102 @@
     }
    ]
   },
+ {
+  "id": "draw-parts-round-leg-redraw",
+  "category": "draw",
+  "request": "Draw O from the round part and R from a stem, a bowl and the leg part, then make the round stem and the diagonal heavier and redraw.",
+  "calls": [
+   "system set stem=100 thin=60 roundStem=110 diag=90 counter=200 sbStraight=50 sbRound=40 sbDiagonal=20 --case upper -- The piece's capitals",
+   "draw O --skeleton '{\"case\":\"upper\",\"width\":\"2*roundStem + counter\",\"sides\":[\"round\",\"round\"],\"strokes\":[{\"part\":\"round\"}]}'",
+   "draw R --skeleton '{\"case\":\"upper\",\"width\":\"stem + counter + roundStem\",\"sides\":[\"straight\",\"diagonal\"],\"strokes\":[{\"part\":\"stem\",\"x\":\"stem/2\"},{\"part\":\"bowl\",\"x\":\"stem/2\",\"right\":\"W - roundStem/2\",\"bottom\":\"H/2\"},{\"part\":\"leg\",\"x\":\"stem + counter/2\",\"y\":\"H/2\",\"to\":\"W - diag/2\"}]}'",
+   "system set roundStem=130 diag=110 --case upper -- Heavier rounds and diagonals",
+   "system redraw"
+  ],
+  "expect": [
+   {
+    "ink": "O/Light",
+    "y": 350,
+    "runs": 2,
+    "widths": [
+     130,
+     130
+    ],
+    "gaps": [
+     200
+    ],
+    "tolerance": 1
+   },
+   {
+    "ink": "O/Bold",
+    "y": 350,
+    "runs": 2,
+    "widths": [
+     130,
+     130
+    ],
+    "gaps": [
+     200
+    ],
+    "tolerance": 1
+   },
+   {
+    "ink": "O/Light",
+    "x": 270,
+    "runs": 2,
+    "widths": [
+     60,
+     60
+    ],
+    "first": [
+     -10,
+     50
+    ],
+    "tolerance": 1
+   },
+   {
+    "ink": "O/Bold",
+    "x": 270,
+    "runs": 2,
+    "widths": [
+     60,
+     60
+    ],
+    "first": [
+     -12,
+     48
+    ],
+    "tolerance": 1
+   },
+   {
+    "ink": "R/Light",
+    "y": 100,
+    "runs": 2,
+    "widths": [
+     100,
+     123
+    ],
+    "first": [
+     50,
+     150
+    ],
+    "tolerance": 2
+   },
+   {
+    "ink": "R/Bold",
+    "y": 100,
+    "runs": 2,
+    "widths": [
+     100,
+     123
+    ],
+    "first": [
+     50,
+     150
+    ],
+    "tolerance": 2
+   }
+  ]
+ },
   {
    "id": "model-draw-letter",
    "category": "model",

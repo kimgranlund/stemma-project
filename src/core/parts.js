@@ -1,5 +1,5 @@
 // Named parts for skeletons: the shapes a lettering system repeats (a stem, a bar with its spur, an
-// arch, a bowl, the G's turn-in), as data, so one change reaches every letter that uses them
+// arch, a bowl, a diagonal leg, a closed round, the G's turn-in), as data, so one change reaches every letter that uses them
 // (docs/design/lettering-seeds.md, step 4; docs/design/glyph-creation.md, "Parts").
 //
 // A skeleton stroke may be a reference, { part: 'bar', y: 'H*0.52', from: 'stem/2', to: 'W - stem/2', spurLeft: 1 },
@@ -79,6 +79,33 @@ export const BUILTIN_PARTS = {
           ['right', mid, 'smooth'], ['right', `${mid} - k*${rr}`, 'o'], [`${turn} + k*${rr}`, 'bottom', 'o'], [turn, 'bottom', 'smooth'], ['x', 'bottom'],
         ],
         width: 'roundStem', cap: 'butt',
+      }],
+    };
+  })(),
+  // A diagonal leg from a point on a bowl or stem (x, y, its centre line) down to `to` on the
+  // baseline (or bottom), cut level there: R's and K's leg. It is diag wide.
+  leg: {
+    concept: 'anatomy:leg', params: { bottom: 0 }, required: ['x', 'y', 'to'],
+    strokes: [{ points: [['x', 'y'], ['to', 'bottom']], width: 'diag', cap: 'horizontal' }],
+  },
+  // A closed round between outer edges left and right, bottom and top: O and o, and later the bowls
+  // of b d p q. Its sides are roundStem wide and its top and bottom thin (a monoline round sets thin
+  // to roundStem in the spec); by default it fills the letter's width and overshoots the baseline and
+  // the cap height (or x-height) by os. Four smooth nodes with handles k of each half axis.
+  round: (() => {
+    const xl = '(left + roundStem/2)', xr = '(right - roundStem/2)', yb = '(bottom + thin/2)', yt = '(top - thin/2)';
+    const cx = `((${xl} + ${xr})/2)`, cy = `((${yb} + ${yt})/2)`, rx = half(xl, xr), ry = half(yb, yt);
+    return {
+      concept: 'anatomy:bowl', params: { left: 0, right: 'W', bottom: '-os', top: 'H + os' }, required: [],
+      strokes: [{
+        closed: true,
+        points: [
+          [cx, yb, 'smooth'], [`${cx} + k*${rx}`, yb, 'o'], [xr, `${cy} - k*${ry}`, 'o'],
+          [xr, cy, 'smooth'], [xr, `${cy} + k*${ry}`, 'o'], [`${cx} + k*${rx}`, yt, 'o'],
+          [cx, yt, 'smooth'], [`${cx} - k*${rx}`, yt, 'o'], [xl, `${cy} + k*${ry}`, 'o'],
+          [xl, cy, 'smooth'], [xl, `${cy} - k*${ry}`, 'o'], [`${cx} - k*${rx}`, yb, 'o'],
+        ],
+        widths: ['thin', 'roundStem', 'thin', 'roundStem'],
       }],
     };
   })(),
