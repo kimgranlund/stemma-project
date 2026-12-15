@@ -751,6 +751,71 @@ const terms = {
   expect: ['twice: surface', 'two senses: shared tools', 'designer word: layer', 'no home: door', 'retired in src/tools/INDEX.md'],
 };
 
+// ------------------------------------------------------------ F5: rule text has one home (issue #414)
+
+const normText = (t) => t.replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+
+/**
+ * What a rules file says that the rubric must not copy: each rule's opening sentences, read on until they
+ * reach eight words (so a short first sentence still counts), and the file's intro paragraph under its title.
+ * Returns [{ id, sentence }]; the intro's id is `intro`.
+ */
+export function ruleSentences(text) {
+  const opening = (body) => {
+    // A sentence ends at a period followed by a space or the end, never inside a name such as CLAUDE.md.
+    const parts = body.split(/(?<=\.)\s+/);
+    let out = '';
+    for (const p of parts) { out = `${out} ${p}`.trim(); if (out.split(/\s+/).length >= 8) break; }
+    return normText(out);
+  };
+  const rules = [...text.matchAll(/^- \*\*([A-Z]\d+)\b[^*]*\*\*\s*(.+)$/gm)].map((m) => ({ id: m[1], sentence: opening(m[2]) }));
+  const intro = text.replace(/^---[\s\S]*?---\n/, '').split(/\n\s*\n/).map((p) => p.trim()).find((p) => p && !p.startsWith('#') && !p.startsWith('-'));
+  if (intro) rules.push({ id: 'intro', sentence: opening(intro) });
+  return rules.filter((r) => r.sentence.split(' ').length >= 8);
+}
+
+const rubricRules = {
+  name: 'rubric-rules',
+  criteria: 'F5',
+  input: (root) => ({
+    rubric: readFileSync(join(root, 'docs', 'design', 'code-rubric.md'), 'utf8'),
+    rules: readdirSync(join(root, '.claude', 'rules')).filter((f) => f.endsWith('.md')).flatMap((f) => ruleSentences(readFileSync(join(root, '.claude', 'rules', f), 'utf8')).map((r) => ({ ...r, file: f }))),
+  }),
+  scan: ({ rubric, rules }) => {
+    const out = [];
+    rubric.split('\n').forEach((line, i) => {
+      const m = line.match(/^\|\s*([A-Z]\d+)\s*\|/);
+      if (m) out.push({ key: `row ${m[1]}`, message: `docs/design/code-rubric.md:${i + 1}: a table row for ${m[1]}; a rule's text lives only in .claude/rules/, so name the rule file and keep the reasons here` });
+    });
+    const flat = normText(rubric);
+    for (const r of rules) if (flat.includes(r.sentence))
+      out.push({ key: `copy ${r.file} ${r.id}`, message: `docs/design/code-rubric.md copies ${r.id === 'intro' ? 'the intro' : `${r.id}'s text`} from .claude/rules/${r.file}; link to the rule instead` });
+    return out;
+  },
+  bad: {
+    rubric: [
+      '| Id | Severity | Passes when |', '| --- | --- | --- |',
+      '| A1 | Blocker | Font data changes only through the registry. |',
+      '| F3 | Major | The public API block matches. |',
+      'An edit is { op, args }. Routing is **one envelope**, the same from the canvas, the CLI and a worker everywhere.',
+      'A thread changes one folder freely, and shared contracts go first alone.',
+      'The root CLAUDE.md routes. Every folder has an INDEX.md file kept current.',
+      'Only L0 ops change geometry, and imports point down the stack always.',
+      // Good parts, which exact keeps unflagged: a bare id in prose, a practice table keyed by name, a short shared phrase, a paraphrase.
+      'A1 came from the first cleanup slice.', 'Why: an edit is data so it can be replayed.', '| **Checks that bite** | the prototype |', 'An edit is data.',
+    ].join('\n'),
+    rules: ruleSentences([
+      '---', 'paths:', '  - "src/**"', '---', '', '# Layering (A)', '', 'Only L0 ops change geometry, and imports point down the stack always.', '',
+      '- **A2, blocker.** An edit is `{ op, args }`. Routing is one envelope, the same from the canvas, the CLI and a worker everywhere.',
+      '- **X9.** A thread changes one folder freely, and shared contracts go first alone.',
+      '- **F1, major.** The root CLAUDE.md routes. Every folder has an INDEX.md file kept current.',
+      '- **A9, major.** Short rule.',
+    ].join('\n')).map((r) => ({ ...r, file: 'layering.md' })),
+  },
+  exact: true,
+  expect: ['row A1', 'row F3', 'copy layering.md A2', 'copy layering.md X9', 'copy layering.md F1', 'copy layering.md intro'],
+};
+
 // ------------------------------------------------------------ A6, P2, T2, X4, C7, F5 (decision of 13 December 2026)
 
 // A6: a session tool produces L0 steps and runs them through edit. Only the commit path
@@ -1141,5 +1206,5 @@ const opEvals = {
 };
 
 export const CHECKS = [layers, modules, opNames, argNames, opEffects, opPairs, cliParity, uniqueExports, duplicates,
-  unusedExports, deps, silentCatch, noIndexAddress, noDirectGeometry, signalWrites, listenerSignal, glossary, terms,
+  unusedExports, deps, silentCatch, noIndexAddress, noDirectGeometry, signalWrites, listenerSignal, glossary, terms, rubricRules,
   fontWriters, policyReaders, surfaceNeeds, eventSwitch, modelTypedefs, promptBudget, citations, decisions, rawPx, rawColor, opEvals];

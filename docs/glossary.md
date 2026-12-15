@@ -6,7 +6,7 @@ Each row has one meaning. **Aliases** are other spellings that mean the same thi
 
 | Term | Meaning | Home | Aliases | Retired |
 |---|---|---|---|---|
-| layer | A glyph layer: one drawing of a glyph for one master; its kinds (master, intermediate, alternate, smart, background) are in `src/vocab/schemes/layerKind.json`. The designer's word; nothing else is a bare "layer". | `src/vocab/schemes/model.json` | | module layer; layer foundation; layer L0; layer L1; layer L2; layer L3; layer L4; higher layer; five layers; each layer imports; two layers need; one layer's code |
+| layer | A glyph layer: one drawing of a glyph for one master; its kinds (master, intermediate, alternate, smart, color, background) are in `src/vocab/schemes/layerKind.json`. The designer's word; nothing else is a bare "layer". | `src/vocab/schemes/model.json` | | module layer; layer foundation; layer L0; layer L1; layer L2; layer L3; layer L4; higher layer; five layers; each layer imports; two layers need; one layer's code |
 | part | An anatomy part of a letter (stem, bar, bowl, arch); a skeleton's named parts are these, drawn as strokes. The designer's word. | `src/vocab/schemes/anatomy.json` | | |
 | operation | An L0 operation: the only code that changes geometry, applied as `{ op, args }` through the kernel's registry. | `src/vocab/schemes/operation.json` | op | |
 | treatment | An L2 treatment: a named, parametric design move with a read-only `plan()` that compiles to operations, live until baked. | `src/vocab/schemes/treatment.json` | | |
