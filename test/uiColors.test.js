@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { COLORS, PAIRS, DISTINCT, KNOWN, roleIn, modesOf, resolve, apcaLc, deltaE, colorsCss, pairProblems } from '../src/ui/uiColors.js';
+import { COLORS, PAIRS, DISTINCT, DIMMED, STATES, KNOWN, roleIn, modesOf, resolve, apcaLc, deltaE, colorsCss, pairProblems } from '../src/ui/uiColors.js';
 
 const css = readFileSync(new URL('../src/colors.css', import.meta.url), 'utf8');
 const hex = (/** @type {string} */ h) => /** @type {[number, number, number]} */ ([1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255));
@@ -66,6 +66,33 @@ test('src/tokens.css carries the colour tokens as they are named, and a dark mod
   // A dark contrast mode re-points against dark, so it names the selection again (dark's would otherwise stand).
   const darkMore = colorsCss().split('@media (prefers-color-scheme: dark) and (prefers-contrast: more) {')[1].split('}')[0];
   assert.match(darkMore, /--selection:\s+var\(--colors-primary-9\)/);
+  // The app follows the OS only: no forcing class re-points a token (the shadows could not follow it).
+  assert.doesNotMatch(colorsCss(), /:root\.|\.dark|\.light/);
+});
+
+test('a known miss that worsens fails, and so does a new one', () => {
+  // Negative control: pull the agent's colour onto the selection's in the dark contrast mode only.
+  const dc = css.indexOf('\n.dark.contrast-more {\n');
+  const end = css.indexOf('\n}', dc + 1);
+  const block = css.slice(dc, end).replace(/(--colors-secondary-9:)\s*[^;]+;/, (_, k) => `${k} ${css.slice(dc, end).match(/--colors-primary-9:\s*([^;]+);/)[1]};`);
+  const { problems } = pairProblems(css.slice(0, dc) + block + css.slice(end));
+  assert.ok(problems.some((p) => p.includes('--selection and --agent') && p.includes('worse now')), problems.join('\n'));
+  assert.ok(STATES.length > 0);
+});
+
+test('every mark app.css dims is measured as painted, and its more-contrast alpha is in the stylesheet', () => {
+  const app = readFileSync(new URL('../src/app.css', import.meta.url), 'utf8');
+  const tokens = new Set(COLORS.map(([t]) => t));
+  const dimmed = app.split('\n').map((l) => l.match(/^([^{@/]+?) \{(.*)\}$/)).filter(Boolean)
+    .map((m) => ({ selector: m[1].trim(), body: m[2], alpha: m[2].match(/(?:^|[ ;])(?:fill-|stroke-)?opacity: ([\d.]+)/)?.[1] }))
+    .filter((r) => r.alpha !== undefined && +r.alpha < 1);
+  for (const r of dimmed) {
+    const colours = [...r.body.matchAll(/var\((--[\w-]+)\)/g)].map((m) => m[1]).filter((t) => tokens.has(t));
+    if (!colours.length && !DIMMED.some((d) => d.selector === r.selector)) continue; // a dimmed mark with no colour of its own: the stop ring, inheriting
+    assert.ok(DIMMED.some((d) => d.selector === r.selector && d.alpha === +r.alpha), `${r.selector} dims at ${r.alpha}: list it in DIMMED in src/ui/uiColors.js`);
+  }
+  const more = app.slice(app.indexOf('@media (prefers-contrast: more) {'));
+  for (const d of DIMMED.filter((x) => x.more !== undefined)) assert.ok(more.slice(0, more.indexOf('\n}')).includes(d.selector), `${d.selector} takes opacity ${d.more} under prefers-contrast: more`);
 });
 
 test('src/app.css paints only with tokens that exist', () => {

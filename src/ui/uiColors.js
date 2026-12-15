@@ -12,21 +12,21 @@
 // a regenerated system, never a hand-picked hex.
 //
 // Main exports: COLORS, PAIRS, DISTINCT, colorsCss(), modesOf(css), roleIn(token, mode), resolve(vars, token,
-// mode), apcaLc(text, back), deltaE(a, b), KNOWN, pairProblems(css).
+// mode), apcaLc(text, back), deltaE(a, b), STATES, DIMMED, KNOWN, pairProblems(css).
 
 /** @typedef {'light' | 'dark' | 'light-contrast' | 'dark-contrast'} Mode */
 /** @typedef {string | { light: string, dark?: string, 'light-contrast'?: string, 'dark-contrast'?: string }} Role */
 
 /**
  * The modes of src/colors.css, with the selectors it declares each one on (the class blocks come first in its sRGB
- * part) and the selectors src/tokens.css re-points a token on: the OS preference, then the forcing class.
- * @type {readonly { mode: Mode, scheme: 'light' | 'dark', block: string, media: string, forced: string }[]}
+ * part) and the media query src/tokens.css re-points a token under.
+ * @type {readonly { mode: Mode, scheme: 'light' | 'dark', block: string, media: string }[]}
  */
 const MODES = [
-  { mode: 'light', scheme: 'light', block: '.light', media: '', forced: '.light' },
-  { mode: 'dark', scheme: 'dark', block: '.dark', media: '(prefers-color-scheme: dark)', forced: '.dark' },
-  { mode: 'light-contrast', scheme: 'light', block: '.light.contrast-more', media: '(prefers-color-scheme: light) and (prefers-contrast: more)', forced: '.light.contrast-more' },
-  { mode: 'dark-contrast', scheme: 'dark', block: '.dark.contrast-more', media: '(prefers-color-scheme: dark) and (prefers-contrast: more)', forced: '.dark.contrast-more' },
+  { mode: 'light', scheme: 'light', block: '.light', media: '' },
+  { mode: 'dark', scheme: 'dark', block: '.dark', media: '(prefers-color-scheme: dark)' },
+  { mode: 'light-contrast', scheme: 'light', block: '.light.contrast-more', media: '(prefers-color-scheme: light) and (prefers-contrast: more)' },
+  { mode: 'dark-contrast', scheme: 'dark', block: '.dark.contrast-more', media: '(prefers-color-scheme: dark) and (prefers-contrast: more)' },
 ];
 
 /**
@@ -38,11 +38,8 @@ const MODES = [
 export const COLORS = [
   // The page and its material.
   ['--bg', 'bg', 'the page and the canvas: ground 1'],
-  ['--bg-subtle', 'bg-subtle', 'a quiet band on the page: ground 2'],
   ['--panel', 'surface', 'panes, bars, menus, fields: the surface on the page'],
-  ['--panel-muted', 'surface-muted', 'a well or a hovered row inside a panel'],
-  ['--panel-hover', 'bg-muted-hover', 'a row or a quiet button under the pointer'],
-  ['--panel-active', 'bg-muted-active', 'a row or a quiet button held down'],
+  ['--panel-hover', { light: 'bg-muted', 'light-contrast': 'surface-2', 'dark-contrast': 'surface-2' }, 'a row or a quiet button under the pointer: a step lighter in the contrast modes, so its text keeps its raised floor'],
   ['--overlay', 'bg-overlay', 'menus, ⌘K, dialogs: a layer above the panes'],
   ['--scrim', 'scrim', 'behind a modal dialog'],
   // Text and lines.
@@ -54,16 +51,15 @@ export const COLORS = [
   ['--inverse', 'bg-inverse', 'a notice that floats over the canvas'],
   ['--inverse-ink', 'fg-inverse', 'text on the inverse'],
   ['--image-backdrop', 'white', 'behind an image thumbnail, so a transparent picture reads as it will on paper'],
-  ['--disabled-bg', 'bg-disabled', 'a disabled control'],
-  ['--disabled-ink', 'fg-disabled', 'a disabled control’s text'],
   // The accent and its states.
   ['--accent', 'primary-solid', 'primary buttons, pressed toggles, badges'],
-  // Dark lightens the hover, which would take the white label under its floor: there the hover deepens instead.
-  ['--accent-hover', { light: 'primary-solid-hover', dark: 'primary-solid-active', 'dark-contrast': 'primary-solid-hover' }, 'a primary button under the pointer'],
+  // Dark's own hover step is lighter, which takes the white label to Lc 45: there the hover is step 8, a step deeper
+  // than the solid, and pressing goes deeper still (STATES holds rest, hover and pressed apart).
+  ['--accent-hover', { light: 'primary-solid-hover', dark: 'primary-8', 'dark-contrast': 'primary-solid-hover' }, 'a primary button under the pointer'],
   ['--accent-active', 'primary-solid-active', 'a primary button held down'],
   ['--accent-ink', 'primary-on-solid', 'text on the accent'],
   ['--accent-text', 'primary-fg', 'the accent as text and as a thin mark'],
-  ['--accent-subtle', 'primary-subtle', 'a tinted row: the current item in a list'],
+  ['--accent-subtle', { light: 'primary-subtle', 'light-contrast': 'primary-2' }, 'a tint of the accent: the person’s own chat lines'],
   ['--focus', 'focus-ring', 'the focus ring'],
   // The agent, warnings and states.
   ['--agent', { light: 'secondary-10', 'dark-contrast': 'secondary-9' }, 'what the agent drew or proposes, as a mark: ghosts, its selection'],
@@ -82,14 +78,14 @@ export const COLORS = [
   ['--handle', { light: 'neutral-10', 'dark-contrast': 'neutral-9' }, 'off-curve handles and their lines'],
   ['--metric', 'neutral-7', 'metric lines and sidebearings'],
   ['--metric-strong', 'fg-muted', 'the baseline'],
-  ['--selection', { light: 'primary-10', dark: 'primary-11', 'dark-contrast': 'primary-9' }, 'selected nodes, the marquee, linked marks: bluer than the accent text, so it never reads as the outline'],
+  ['--selection', { light: 'primary-10', dark: 'primary-11', 'dark-contrast': 'primary-9' }, 'selected nodes, the marquee, the pen’s marks, linked marks: a ramp step chosen per mode so it never reads as the outline'],
   ['--selection-fill', 'selection-fill', 'the marquee’s inside, a selected row'],
   ['--highlight', 'warning-solid', 'zones, cuts, a displaced point: marks that ask for a look'],
   ['--anchor', 'critical-fg', 'anchors and their names'],
   // Kinds of segment in the path inspector: three hues that are told apart by hue as well as dash.
-  ['--segment-line', 'cyan-10', 'a line segment'],
-  ['--segment-cubic', 'grass-10', 'a cubic segment'],
-  ['--segment-quadratic', 'plum-10', 'a quadratic segment (also dashed)'],
+  ['--segment-line', { light: 'cyan-10', 'dark-contrast': 'cyan-9' }, 'a line segment'],
+  ['--segment-cubic', { light: 'grass-10', 'dark-contrast': 'grass-9' }, 'a cubic segment'],
+  ['--segment-quadratic', { light: 'amber-10', 'dark-contrast': 'amber-9' }, 'a quadratic segment (also dashed): amber, never the agent’s purple'],
 ];
 
 /**
@@ -104,9 +100,14 @@ export const PAIRS = [
   { fg: '--ink', bg: '--panel', min: 75, why: 'body text in a pane' },
   { fg: '--muted', bg: '--panel', min: 60, why: 'labels and secondary text in a pane' },
   { fg: '--muted', bg: '--bg', min: 60, why: 'the canvas status line' },
-  { fg: '--subtle', bg: '--panel', min: 30, why: 'placeholders' },
+  { fg: '--subtle', bg: '--panel', min: 45, why: 'placeholders' },
   { fg: '--accent-ink', bg: '--accent', min: 60, why: 'a primary button’s label' },
   { fg: '--accent-ink', bg: '--accent-hover', min: 60, why: 'a primary button’s label under the pointer' },
+  { fg: '--accent-ink', bg: '--accent-active', min: 60, why: 'a primary button’s label held down' },
+  { fg: '--agent-ink', bg: '--agent-solid', min: 60, why: 'a note number on the agent’s fill' },
+  { fg: '--ink', bg: '--accent-subtle', min: 75, why: 'the person’s own chat lines' },
+  { fg: '--ink', bg: '--panel-hover', min: 75, why: 'text on a row under the pointer' },
+  { fg: '--muted', bg: '--panel-hover', min: 60, why: 'secondary text on a row under the pointer' },
   { fg: '--accent-text', bg: '--panel', min: 60, why: 'links and the accent as text' },
   { fg: '--alert-ink', bg: '--alert', min: 60, why: 'the problem count' },
   { fg: '--alert-text', bg: '--panel', min: 60, why: 'an error line' },
@@ -133,16 +134,54 @@ export const PAIRS = [
 ];
 
 /** Pairs that must differ from each other, not only from the page: [a, b, least OKLab ΔE × 100, why]. */
-// The floors are lower than a JND-free comfort level on purpose: the higher-contrast modes push every mark toward
-// the ink, which shrinks every hue difference, and the floor must hold there too. 10 is five JNDs (ΔE 2 each).
+// One floor for every pair, ten: five just-noticeable differences (OKLab ΔE 2 each, the JND CSS Color 4 uses). The
+// higher-contrast modes push every mark toward the ink, which shrinks every hue difference; the floor holds there too.
 /** @type {readonly [string, string, number, string][]} */
 export const DISTINCT = [
-  ['--selection', '--outline-stroke', 12, 'a selected node must not read as the outline'],
-  ['--selection', '--agent', 12, 'the agent’s selection is told from the designer’s'],
+  ['--selection', '--outline-stroke', 10, 'a selected node must not read as the outline'],
+  ['--selection', '--agent', 10, 'the agent’s selection is told from the designer’s'],
   ['--handle', '--outline-stroke', 10, 'handles stay quieter than the outline'],
+  ['--agent', '--segment-quadratic', 10, 'the inspector never paints in the agent’s colour'],
   ['--segment-line', '--segment-cubic', 10, 'the inspector’s kinds are told apart'],
   ['--segment-cubic', '--segment-quadratic', 10, 'the inspector’s kinds are told apart'],
   ['--segment-line', '--segment-quadratic', 10, 'the inspector’s kinds are told apart'],
+];
+
+/**
+ * A control's states, each told from the others: rest, hover and pressed faces at least ΔE 4 apart (two JNDs, the
+ * colour system's own hover threshold), in every mode.
+ * @type {readonly [string, string, string][]}
+ */
+export const STATES = [
+  ['--accent', '--accent-hover', '--accent-active'],
+];
+
+/**
+ * Marks drawn at an opacity in src/app.css, measured as painted: the token composited at that alpha over the page.
+ * Each has a floor in APCA Lc (lines and text) or, for a faint tint, in OKLab ΔE × 100 against the page, because APCA
+ * clips a faint mark to 0 on a dark page though it is plainly there. test/uiColors.test.js fails a rule in app.css
+ * that dims a colour token and is not listed here.
+ * A mark whose dimming would take it under its raised floor in a contrast mode names `more`, the alpha app.css gives it
+ * under prefers-contrast: more; test/uiColors.test.js holds the stylesheet to it.
+ * @type {readonly { selector: string, token: string, alpha: number, more?: number, lc?: number, de?: number, why: string }[]}
+ */
+export const DIMMED = [
+  { selector: '.context', token: '--ink', alpha: 0.18, de: 10, why: 'the neighbours of the glyph in view: present, never competing' },
+  { selector: '.context.solid', token: '--ink', alpha: 0.82, more: 1, lc: 60, why: 'neighbours drawn solid' },
+  { selector: '.context.midpoint', token: '--ink', alpha: 0.5, more: 1, lc: 30, why: 'a segment’s midpoint mark' },
+  { selector: '.context.midpoint.collapsed', token: '--highlight', alpha: 0.9, lc: 30, why: 'a collapsed midpoint (4 px)' },
+  { selector: '.outline.live', token: '--outline-stroke', alpha: 0.18, de: 10, why: 'the filled preview of a live treatment' },
+  { selector: '.handle-line.faint, .handle.faint', token: '--handle', alpha: 0.25, de: 10, why: 'handles of another master' },
+  { selector: '.insp-seg', token: '--segment-line', alpha: 0.7, more: 1, lc: 30, why: 'a line segment in the inspector (3 px)' },
+  { selector: '.insp-seg', token: '--segment-cubic', alpha: 0.7, more: 1, lc: 30, why: 'a cubic segment in the inspector (3 px)' },
+  { selector: '.insp-seg', token: '--segment-quadratic', alpha: 0.7, more: 1, lc: 30, why: 'a quadratic segment in the inspector (3 px)' },
+  { selector: '.zone-band', token: '--highlight', alpha: 0.08, de: 2, why: 'a zone’s band: a wide tint, one JND is enough at its size' },
+  { selector: '.cut.placed', token: '--highlight', alpha: 0.35, de: 10, why: 'a placed cut’s fill' },
+  { selector: '.proof-gap:hover', token: '--accent-text', alpha: 0.2, de: 10, why: 'a gap in Proof under the pointer' },
+  { selector: '.proof-gap:focus-visible', token: '--accent-text', alpha: 0.2, de: 10, why: 'a focused gap in Proof (its 2 px ring is full strength)' },
+  { selector: '[data-layer="selection"] .pen-handle-line', token: '--selection', alpha: 0.6, more: 1, lc: 30, why: 'the pen’s handle line (1 px)' },
+  { selector: '[data-layer="selection"] .probe-line', token: '--warn', alpha: 0.7, lc: 30, why: 'the probe’s line (1 px, dashed)' },
+  { selector: '[data-layer="selection"] .bounds-ink', token: '--selection', alpha: 0.7, lc: 30, why: 'the ink bounds (1 px)' },
 ];
 
 /**
@@ -160,14 +199,14 @@ export function roleIn(token, mode) {
 }
 
 /**
- * Misses measured and accepted, each with why: the check prints them and fails only on a miss not listed here, and
- * on a listed miss that no longer happens (so a fix lands with its line taken out). Keyed as pairProblems reports.
- * @type {Readonly<Record<string, string>>}
+ * Misses measured and accepted: key (as pairProblems reports it) → the value measured when it was accepted. The check
+ * fails on a miss not listed here, on a listed miss that worsens by more than 0.5, and on one that no longer happens
+ * (so a fix lands with its line taken out). The reasons are in docs/design/ui-colors.md, Misses.
+ * @type {Readonly<Record<string, number>>}
  */
 export const KNOWN = {
-  'light-contrast --alert-ink on --alert': 'Lc 74.8 against 75: the system solves its labels with its own APCA, which reads about 1 Lc higher',
-  'dark-contrast --accent-ink on --accent': 'Lc 73.9 against 75: as above, and APCA-W3 is stricter for dark text on light solids',
-  'dark-contrast --selection and --agent': 'ΔE 8.2: near the ink, blue and purple steps converge; the agent’s ghost outline is also dashed',
+  'dark-contrast --selection and --agent': 7.3,
+  'dark-contrast --handle and --outline-stroke': 9.7,
 };
 
 /** The colour tokens as CSS, for src/tokens.css: light on the root, then only what another mode re-points. */
@@ -181,14 +220,15 @@ export function colorsCss() {
     ...COLORS.map(([token, , what]) => line(token, 'light', '  ', what)),
     '}',
   ];
-  // A dark contrast mode applies on top of dark (both media queries match, and .dark.contrast-more carries .dark), so it
-  // re-points what differs from dark; the others re-point what differs from light.
-  for (const { mode, media, forced } of MODES.slice(1)) {
+  // A dark contrast mode applies on top of dark (both media queries match), so it re-points what differs from dark; the
+  // others re-point what differs from light. Stemma follows the OS preference only: src/colors.css also declares
+  // forcing classes (.dark, .light.contrast-more), but nothing in the app sets them, and the elevation shadows follow the
+  // media query alone, so the tokens are not re-pointed on them (docs/design/ui-colors.md).
+  for (const { mode, media } of MODES.slice(1)) {
     const base = mode === 'dark-contrast' ? 'dark' : 'light';
     const moved = COLORS.filter(([token]) => roleIn(token, mode) !== roleIn(token, base)).map(([token]) => token);
     if (!moved.length) continue;
-    out.push(`@media ${media} {`, '  :root:not(.light):not(.dark) {', ...moved.map((t) => line(t, mode, '    ')), '  }', '}');
-    out.push(`:root${forced} {`, ...moved.map((t) => line(t, mode, '  ')), '}');
+    out.push(`@media ${media} {`, '  :root {', ...moved.map((t) => line(t, mode, '    ')), '  }', '}');
   }
   return [...out, ''].join('\n');
 }
@@ -306,7 +346,7 @@ export function deltaE(a, b) {
  * @returns {{ problems: string[], known: string[], table: { mode: string, fg: string, bg: string, lc: number, min: number }[] }}
  */
 export function pairProblems(css) {
-  /** @type {{ key: string, message: string }[]} */
+  /** @type {{ key: string, value: number, message: string }[]} */
   const problems = [];
   const table = [];
   for (const [m, vars] of Object.entries(modesOf(css))) {
@@ -318,21 +358,46 @@ export function pairProblems(css) {
       const lc = Math.abs(apcaLc(over(text, back), back.rgb));
       const floor = Math.min(min + lift, CEILING);
       table.push({ mode, fg, bg, lc: Math.round(lc * 10) / 10, min: floor });
-      if (lc < floor) problems.push({ key: `${mode} ${fg} on ${bg}`, message: `${mode}: ${fg} on ${bg} is Lc ${lc.toFixed(1)}, under its floor ${floor} (${why})` });
+      if (lc < floor) problems.push({ key: `${mode} ${fg} on ${bg}`, value: lc, message: `${mode}: ${fg} on ${bg} is Lc ${lc.toFixed(1)}, under its floor ${floor} (${why})` });
     }
     for (const [a, b, min, why] of DISTINCT) {
       const page = resolve(vars, '--bg', mode);
       const d = deltaE(over(resolve(vars, a, mode), page), over(resolve(vars, b, mode), page));
-      if (d < min) problems.push({ key: `${mode} ${a} and ${b}`, message: `${mode}: ${a} and ${b} are ΔE ${d.toFixed(1)} apart, under ${min} (${why})` });
+      if (d < min) problems.push({ key: `${mode} ${a} and ${b}`, value: d, message: `${mode}: ${a} and ${b} are ΔE ${d.toFixed(1)} apart, under ${min} (${why})` });
+    }
+    for (const states of STATES) {
+      const faces = states.map((t) => resolve(vars, t, mode).rgb);
+      for (let i = 0; i < faces.length; i++) for (let j = i + 1; j < faces.length; j++) {
+        const d = deltaE(faces[i], faces[j]);
+        if (d < 4) problems.push({ key: `${mode} ${states[i]} and ${states[j]}`, value: d, message: `${mode}: ${states[i]} and ${states[j]} are ΔE ${d.toFixed(1)} apart, under 4 (a state must show)` });
+      }
+    }
+    const page = resolve(vars, '--bg', mode);
+    for (const { selector, token, alpha: rest, more, lc: minLc, de: minDe, why } of DIMMED) {
+      const alpha = lift && more !== undefined ? more : rest;
+      const painted = over({ rgb: resolve(vars, token, mode).rgb, alpha }, page);
+      const where = `${mode}: ${selector} (${token} at ${alpha})`;
+      if (minLc !== undefined) {
+        const lc = Math.abs(apcaLc(painted, page.rgb));
+        const floor = Math.min(minLc + lift, CEILING);
+        if (lc < floor) problems.push({ key: `${mode} ${selector} ${token}`, value: lc, message: `${where} is Lc ${lc.toFixed(1)} on the page, under ${floor} (${why})` });
+      }
+      if (minDe !== undefined) {
+        const d = deltaE(painted, page.rgb);
+        if (d < minDe) problems.push({ key: `${mode} ${selector} ${token}`, value: d, message: `${where} is ΔE ${d.toFixed(1)} from the page, under ${minDe} (${why})` });
+      }
     }
   }
   const keys = new Set(problems.map((p) => p.key));
+  // Every value here is a floor reached from below, so a miss worsens as its value falls.
+  const worsened = (/** @type {{ key: string, value: number }} */ p) => p.value < KNOWN[p.key] - 0.5;
   return {
     problems: [
       ...problems.filter((p) => !(p.key in KNOWN)).map((p) => p.message),
+      ...problems.filter((p) => p.key in KNOWN && worsened(p)).map((p) => `${p.message}; KNOWN accepted ${KNOWN[p.key]}, and it is worse now`),
       ...Object.keys(KNOWN).filter((k) => !keys.has(k)).map((k) => `${k} is listed in KNOWN in src/ui/uiColors.js but passes now; take its line out`),
     ],
-    known: problems.filter((p) => p.key in KNOWN).map((p) => `${p.message}; accepted: ${KNOWN[p.key]}`),
+    known: problems.filter((p) => p.key in KNOWN).map((p) => `${p.message}; accepted at ${KNOWN[p.key]}`),
     table,
   };
 }

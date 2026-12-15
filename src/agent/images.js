@@ -236,7 +236,7 @@ export async function prepareImage(file, { limits = IMAGE_LIMITS } = {}) {
     // JPEG has no transparency: draw over white, the colour of the page a sketch was drawn on.
     const flat = new OffscreenCanvas(size.width, size.height);
     const fctx = flat.getContext('2d');
-    fctx.fillStyle = '#fff';
+    fctx.fillStyle = '#fff'; // raw colour: a picture for the model, flattened onto paper white, not the chrome
     fctx.fillRect(0, 0, size.width, size.height);
     fctx.drawImage(canvas, 0, 0);
     const jpeg = new Uint8Array(await (await flat.convertToBlob({ type: 'image/jpeg', quality: limits.jpegQuality })).arrayBuffer());
