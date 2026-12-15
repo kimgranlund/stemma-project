@@ -77,6 +77,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `recipes.test.js` | Anchored composites: recipes classified before building, and marks bound to anchors that follow a moved anchor live (src/agent/recipes.js, src/core/bindings.js). |
 | `redraw.test.js` | Tests `src/ui/redraw.js`. |
 | `reference.test.js` | Reference images (src/reference/, docs/design/reference-images.md, issue #270): PNG read and write, the ink and its threshold, calibration, tracing to polygons and cubics, compare … |
+| `referenceDiagonals.test.js` | Diagonals in reference letter (src/reference/diagonals.js, docs/design/reference-images.md item 10): N, V, W and Z read their diagonals' lean, width and travel, an O, C, G or S … |
 | `referenceLetter.test.js` | reference letter (src/reference/letter.js, docs/design/reference-images.md): a letter measured in pens, on the piece and on the drawing, and the drawing scored against the piece … |
 | `referenceTool.test.js` | The session's reference tool (src/agent/referenceTools.js, docs/design/reference-images.md): calibrate places the image, trace adds compatible paths in every master, compare … |
 | `referents.test.js` | "This", "these" and "it" with and without a selection, and the selection as chat context. |
@@ -102,6 +103,8 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `surfaceGate.test.js` | The tool surface gate reaches every path (issue #307, docs/design/foundation-gaps.md, "Surface manifest"): each command declares the tools it runs, a pipeline asks about all its … |
 | `surfaces.test.js` | The surface manifests and needs (src/surfaces/, docs/design/foundation-gaps.md, "Surface manifest"). |
 | `system.test.js` | The system command: show, set and redraw the system spec draw builds from (src/agent/systemTools.js). |
+| `systemFit.test.js` | system fit (src/agent/systemFit.js): spec values proposed from a piece, judged on letters held out of the fit, never applied. |
+| `systemScore.test.js` | system score (src/agent/systemTools.js, src/reference/pool.js): every copy of each letter in a piece pooled by structure and median, and the drawing scored against the pool facet … |
 | `tickets.test.js` | Tickets the agent drafts (tools.ticket) and the ticket kinds they follow (src/diag/ticketKinds.json): a draft is checked against its kind, kept in the session, offered to the page … |
 | `toolFamilies.test.js` | The session's tools come from one file per family (src/agent/*Tools.js), and every tool has a CLI spelling, so a chat transcript replays as a script. |
 | `treatments.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/core/checks.js`. |
