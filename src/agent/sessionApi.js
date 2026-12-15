@@ -158,9 +158,9 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
     scriptLength: () => script.length,
     /** @param {string} pairs the rest of a "# ids K=…, L=…" line: the ids the next act reuses (runCommand) */
     queueIds: (pairs) => script.queueIds(pairs),
-    /** A replayed "# by agent" line: the next act runs under the agent's row (runCommand). */
-    queueHeld: () => script.queueHeld(),
-    /** Whether the act about to run follows a "# by agent" line; asking spends it (runCommand). */
+    /** A replayed "# by <caller>" line: the next act runs under that caller's row (runCommand). @param {import('../core/policy.js').CallerKind} [caller] */
+    queueHeld: (caller) => script.queueHeld(caller),
+    /** The caller whose "# by" line the act about to run follows, or null; asking spends it (runCommand). */
     takeHeld: () => script.takeHeld(),
     /**
      * The saved script for this session since it began or last opened a font: { text, committed }

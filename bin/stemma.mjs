@@ -1,0 +1,106 @@
+#!/usr/bin/env node
+// The stemma binary: the shell door and the MCP door to one Stemma session on a .stemma folder
+// (docs/design/agent-tool-api.md, "Doors"). Every line is a Stemma command line, the same one the app's
+// command box and the session script use, run through runCommand on the one operation registry.
+//
+//   stemma Brisa.stemma -e 'find n / all >> corner[concave][sharp] --as $traps' -e 'apply inkTrap $traps --depth 0.5stem' -e save
+//   stemma Brisa.stemma --script fix.stemma-script --json
+//   echo 'measure stems n' | stemma Brisa.stemma
+//   stemma Brisa.stemma                       a prompt, when stdin is a terminal
+//   stemma New.stemma --new "New Family" -e save
+//   stemma Brisa.stemma --from Brisa.glyphs -e save
+//   stemma mcp Brisa.stemma                   an MCP server over stdio
+//
+// The shell acts as the shell caller (src/core/policy.js: everything direct, like the designer at the
+// keyboard); an MCP client as the mcp caller, whose edits and exports are proposals. Nothing is written to
+// the folder until a save (a `save` line, or --save at the end). Exit status: 0, or 1 when a line failed.
+
+import { parseArgs } from 'node:util';
+import { readFile } from 'node:fs/promises';
+import { createInterface } from 'node:readline';
+import { openHost } from './host.mjs';
+import { createMcpServer } from '../src/doors/mcp.js';
+import { createModelTools } from '../src/tools/modelTools.js';
+import { registry } from '../src/kernel/index.js';
+
+const USAGE = `Usage:
+  stemma FOLDER.stemma [-e LINE]... [--script FILE] [--json] [--save] [--out DIR]
+  stemma FOLDER.stemma --new "Family Name" | --from FONT   (make the folder)
+  stemma mcp FOLDER.stemma [--new "Family Name" | --from FONT]
+
+Lines come from -e, then --script, then stdin; with none and a terminal, a prompt.
+A line is a Stemma command: help lists them, man <op or command> explains one.
+Nothing is written to the folder until a save line or --save.`;
+
+const { values, positionals } = parseArgs({
+  allowPositionals: true,
+  options: {
+    eval: { type: 'string', short: 'e', multiple: true },
+    script: { type: 'string' },
+    json: { type: 'boolean' },
+    save: { type: 'boolean' },
+    out: { type: 'string' },
+    new: { type: 'string' },
+    from: { type: 'string' },
+    help: { type: 'boolean', short: 'h' },
+  },
+});
+
+const mcp = positionals[0] === 'mcp';
+const folder = mcp ? positionals[1] : positionals[0];
+if (values.help || !folder || positionals.length > (mcp ? 2 : 1)) {
+  (values.help ? console.log : console.error)(USAGE);
+  process.exit(values.help ? 0 : 2);
+}
+
+/** Print a result as the app's command box does, or as one JSON line. @param {string} line @param {any} r @param {string | null} error */
+function show(line, r, error) {
+  if (values.json) { process.stdout.write(`${JSON.stringify(error ? { line, error } : { line, result: r ?? null })}\n`); return; }
+  if (error) { process.stderr.write(`✗ ${line}\n  ${error}\n`); return; }
+  if (r == null) return;
+  process.stdout.write(`${typeof r === 'string' ? r : JSON.stringify(r, null, 2)}\n`);
+}
+
+let host;
+try {
+  host = await openHost({ folder, from: values.from ?? null, family: values.new ?? null, surface: mcp ? 'mcp' : 'claude-code', caller: mcp ? 'mcp' : 'shell', out: values.out ?? process.cwd() });
+} catch (err) {
+  process.stderr.write(`stemma: ${/** @type {any} */ (err).message}\n`);
+  process.exit(2);
+}
+if (!values.json && !mcp) process.stderr.write(`${host.opened.opened}: ${host.opened.glyphs} glyphs, masters ${host.opened.masters.join(', ')}${host.opened.created ? ` (made ${host.folder})` : ''}\n`);
+
+if (mcp) {
+  // One process, one session: $c and $p handles last as long as the server.
+  const server = createMcpServer({ session: host.session, tools: createModelTools(registry), log: (l) => process.stderr.write(`${l}\n`) });
+  const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
+  rl.on('line', async (line) => {
+    const out = await server.handleLine(line);
+    if (out) process.stdout.write(`${out}\n`);
+  });
+  rl.on('close', () => {
+    if (host.files.dirty()) process.stderr.write('stemma mcp: unsaved changes were dropped; an MCP client saves with project action save.\n');
+  });
+} else {
+  let failed = false;
+  /** Run one line and print what it returned. @param {string} line */
+  const one = async (line) => {
+    if (!line.trim()) return;
+    try { show(line, await host.run(line), null); } catch (err) { failed = true; show(line, null, String(/** @type {any} */ (err)?.message ?? err)); }
+  };
+  const lines = [...(values.eval ?? [])];
+  if (values.script) lines.push(...(await readFile(values.script, 'utf8')).split('\n'));
+  if (lines.length) for (const l of lines) await one(l);
+  else if (process.stdin.isTTY) {
+    const rl = createInterface({ input: process.stdin, output: process.stdout, prompt: 'stemma> ' });
+    rl.prompt();
+    for await (const l of rl) { if (/^(exit|quit)$/.test(l.trim())) break; await one(l); rl.prompt(); }
+    rl.close();
+  } else {
+    for await (const l of createInterface({ input: process.stdin, crlfDelay: Infinity })) await one(l);
+  }
+  if (values.save) await one('save');
+  if (host.files.dirty()) process.stderr.write(`stemma: unsaved changes in ${host.folder} were not written; add a save line or --save.\n`);
+  for (const p of host.exported) process.stderr.write(`wrote ${p}\n`);
+  process.exit(failed ? 1 : 0);
+}

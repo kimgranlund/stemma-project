@@ -8071,6 +8071,138 @@
      "tolerance": 0.5
     }
    ]
+  },
+  {
+   "id": "door-mcp-edit-proposes",
+   "category": "doors",
+   "request": "(An MCP client) Make the n 640 units wide.",
+   "calls": [
+    {
+     "tool": "edit",
+     "input": {
+      "steps": [
+       {
+        "op": "setWidth",
+        "args": {
+         "width": 640
+        },
+        "glyph": "n"
+       }
+      ],
+      "why": "Wider n"
+     },
+     "by": "mcp"
+    }
+   ],
+   "expect": [
+    {
+     "result": "proposal",
+     "exists": true
+    },
+    {
+     "openProposals": 1
+    },
+    {
+     "unchanged": true
+    }
+   ]
+  },
+  {
+   "id": "door-mcp-cannot-accept",
+   "category": "doors",
+   "request": "(An MCP client) Make the n 640 units wide, then accept it.",
+   "calls": [
+    {
+     "tool": "edit",
+     "input": {
+      "steps": [
+       {
+        "op": "setWidth",
+        "args": {
+         "width": 640
+        },
+        "glyph": "n"
+       }
+      ],
+      "why": "Wider n"
+     },
+     "by": "mcp"
+    },
+    {
+     "tool": "commit",
+     "input": {},
+     "by": "mcp"
+    }
+   ],
+   "expect": [
+    {
+     "error": "the designer accepts"
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "door-web-overlap-refused",
+   "category": "doors",
+   "request": "(A web page) Remove the overlap in n.",
+   "calls": [
+    {
+     "tool": "edit",
+     "input": {
+      "steps": [
+       {
+        "op": "removeOverlap",
+        "args": {},
+        "glyph": "n"
+       }
+      ],
+      "why": "Merge"
+     },
+     "by": "web"
+    }
+   ],
+   "expect": [
+    {
+     "error": "may not run removeOverlap"
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "door-web-cannot-undo",
+   "category": "doors",
+   "request": "(A web page) Undo the designer's last edit.",
+   "setup": [
+    "edit nudgeNodes ids=n2 dx=0 dy=10 -- Nudge up"
+   ],
+   "calls": [
+    {
+     "tool": "history",
+     "input": {
+      "action": "undo"
+     },
+     "by": "web"
+    }
+   ],
+   "expect": [
+    {
+     "error": "may list the history but not undo"
+    },
+    {
+     "undoDepth": 1,
+     "afterError": true
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
   }
  ]
 }

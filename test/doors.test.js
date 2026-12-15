@@ -1,0 +1,267 @@
+// The outside doors: the stemma binary and its Node host on a .stemma folder, the MCP handler, and
+// WebMCP registration (src/doors/, bin/). Each door is judged by the font afterwards: an MCP client's or
+// a web page's edit leaves the glyph as it was and opens a proposal; the shell's lands.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, writeFile, readFile, symlink, readdir } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { spawnSync, spawn } from 'node:child_process';
+import { registry } from '../src/kernel/index.js';
+import { createModelTools } from '../src/tools/modelTools.js';
+import { createSampleFont } from '../src/data/sampleFont.js';
+import { createSession } from '../src/agent/session.js';
+import { runCommand } from '../src/agent/cli.js';
+import { saveProject } from '../src/store/project.js';
+import { landsChanges } from '../src/agent/commitTools.js';
+import { CALLER_KINDS } from '../src/core/policy.js';
+import { useSurface } from '../src/surfaces/index.js';
+import { createMcpServer, MODERN_VERSIONS, LEGACY_VERSIONS, annotationsOf, mcpContent } from '../src/doors/mcp.js';
+import { registerWebMcp, WEBMCP_OUTPUT, webAnnotationsOf } from '../src/doors/webmcp.js';
+import { createNodeFS, openHost } from '../bin/host.mjs';
+
+const BIN = new URL('../bin/stemma.mjs', import.meta.url).pathname;
+const tools = createModelTools(registry);
+const META = { _meta: { 'io.modelcontextprotocol/protocolVersion': MODERN_VERSIONS[0] } };
+const WIDEN = { steps: [{ op: 'setWidth', args: { width: 640 }, glyph: 'n' }], why: 'Wider n' };
+
+/** A folder holding the sample font as a .stemma project; returns the project folder's path. */
+async function sampleProject() {
+  const dir = await mkdtemp(join(tmpdir(), 'stemma-doors-'));
+  await saveProject(createNodeFS(dir), createSampleFont());
+  return join(dir, 'StemmaTest.stemma');
+}
+
+/** A fresh session on the sample font, with no project store. */
+const fresh = () => createSession({ font: createSampleFont(), glyph: 'n' });
+const nJSON = (/** @type {any} */ s) => JSON.stringify(s.font.glyphs.n.layers);
+
+test('the policy table says who may land changes: the designer, the agent and the shell; not an MCP client or a web page', () => {
+  assert.deepEqual(CALLER_KINDS.filter(landsChanges), ['person', 'agent', 'shell']);
+});
+
+test('the folder adapter reads, writes, lists and renames inside its folder, and refuses a path or a link that leaves it', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'stemma-fs-'));
+  const fs = createNodeFS(join(dir, 'A.stemma'));
+  await fs.write('sources/a.txt', 'one');
+  await fs.write('b.bin', new Uint8Array([1, 2]));
+  assert.deepEqual(await fs.list(), ['b.bin', 'sources/a.txt']);
+  assert.deepEqual(await fs.list('sources'), ['sources/a.txt']);
+  assert.equal(new TextDecoder().decode(/** @type {Uint8Array} */ (await fs.read('sources/a.txt'))), 'one');
+  assert.equal(await fs.read('missing.txt'), null);
+  await fs.rename('b.bin', 'c/b.bin');
+  assert.deepEqual(await fs.list(), ['c/b.bin', 'sources/a.txt']);
+  await fs.remove('c/b.bin');
+  await fs.remove('never.txt');
+  await fs.removeTree('sources');
+  assert.deepEqual(await fs.list(), []);
+  await assert.rejects(fs.write('../escape.txt', 'x'), /may not leave it/);
+  await assert.rejects(fs.read('a/../../escape.txt'), /may not leave it/);
+  await writeFile(join(dir, 'secret.txt'), 'outside');
+  await symlink(join(dir, 'secret.txt'), join(dir, 'A.stemma', 'link.txt'));
+  await assert.rejects(fs.read('link.txt'), /links outside the project folder/);
+});
+
+test('the shell opens a .stemma folder linked: its edit lands, and a save writes only the files it changed', async () => {
+  const folder = await sampleProject();
+  const host = await openHost({ folder, surface: 'claude-code', caller: 'shell' });
+  assert.equal(host.opened.glyphs, 3);
+  const before = await readFile(join(folder, 'sources/StemmaTest-Bold.ufo/glyphs/o.glif'), 'utf8');
+  const r = await host.run('find n / all >> corner[concave][sharp] --as $traps');
+  assert.ok(r);
+  const applied = await host.run('apply inkTrap $traps --depth 0.5stem');
+  assert.equal(applied.applied, true);
+  const saved = await host.run('save');
+  assert.equal(saved.linked, 'StemmaTest.stemma');
+  const glif = await readFile(join(folder, 'sources/StemmaTest-Light.ufo/glyphs/n.glif'), 'utf8');
+  assert.match(glif, /ink-trap|inkTrap/i, 'the n on disk carries the live trap');
+  assert.equal(await readFile(join(folder, 'sources/StemmaTest-Bold.ufo/glyphs/o.glif'), 'utf8'), before, 'the o is not rewritten');
+  useSurface('node');
+});
+
+test('a save over a file changed on disk since it was read writes nothing, and the session refuses to save again', async () => {
+  const folder = await sampleProject();
+  const host = await openHost({ folder });
+  await host.run(`edit ${JSON.stringify(WIDEN.steps)} -- Wider n`);
+  const nPath = join(folder, 'sources/StemmaTest-Light.ufo/glyphs/n.glif');
+  const nBefore = await readFile(nPath, 'utf8');
+  await writeFile(nPath, nBefore.replace('<advance', '<!-- edited in the app --><advance'));
+  const edited = await readFile(nPath, 'utf8');
+  await assert.rejects(host.run('save'), /changed on disk since this session read the folder.*nothing was written/s);
+  assert.equal(await readFile(nPath, 'utf8'), edited, 'the change on disk stays');
+  assert.deepEqual((await readdir(folder)).includes('history'), false, 'no other file was written either');
+  await assert.rejects(host.run('save'), /Open the folder again/);
+  useSurface('node');
+});
+
+test('a missing folder is made from --new or --from, and refused with neither', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'stemma-new-'));
+  const made = await openHost({ folder: join(dir, 'Brisa.stemma'), family: 'Brisa' });
+  assert.equal(made.opened.opened, 'Brisa');
+  assert.ok((await readdir(join(dir, 'Brisa.stemma'))).includes('stemma.json'));
+  const glyphs = await openHost({ folder: join(dir, 'Unit.stemma'), from: new URL('./fixtures/glyphs/GlyphsUnitTestSans3.glyphs', import.meta.url).pathname });
+  assert.ok(glyphs.opened.glyphs > 0);
+  assert.ok((await readdir(join(dir, 'Unit.stemma'))).includes('sources'));
+  await assert.rejects(openHost({ folder: join(dir, 'None.stemma') }), /does not exist\. Make it with --new/);
+  await assert.rejects(openHost({ folder: join(dir, 'Brisa.ufo') }), /give a \.stemma folder/);
+  useSurface('node');
+});
+
+test('the binary runs -e lines as the shell, prints JSON lines, saves on --save and fails with status 1 on a bad line', async () => {
+  const folder = await sampleProject();
+  const ok = spawnSync(process.execPath, [BIN, folder, '--json', '-e', `edit ${JSON.stringify(WIDEN.steps)} -- Wider n`, '--save'], { encoding: 'utf8' });
+  assert.equal(ok.status, 0, ok.stderr);
+  const lines = ok.stdout.trim().split('\n').map((l) => JSON.parse(l));
+  assert.equal(lines[0].result.applied, true);
+  assert.equal(lines.at(-1).line, 'save');
+  assert.match(await readFile(join(folder, 'sources/StemmaTest-Light.ufo/glyphs/n.glif'), 'utf8'), /<advance width="640"/);
+  const bad = spawnSync(process.execPath, [BIN, folder, '-e', 'nosuchcommand'], { encoding: 'utf8' });
+  assert.equal(bad.status, 1);
+  assert.match(bad.stderr, /✗ nosuchcommand/);
+  const piped = spawnSync(process.execPath, [BIN, folder, '--json'], { input: 'glyph o\n', encoding: 'utf8' });
+  assert.equal(JSON.parse(piped.stdout.trim()).line, 'glyph o');
+  assert.equal(spawnSync(process.execPath, [BIN], { encoding: 'utf8' }).status, 2);
+});
+
+test('the MCP handler serves both eras: discover and per-request versions, or initialize first', async () => {
+  const server = createMcpServer({ session: fresh(), tools });
+  const d = /** @type {any} */ (await server.handle({ jsonrpc: '2.0', id: 1, method: 'server/discover', params: META }));
+  assert.deepEqual(d.result.supportedVersions, [...MODERN_VERSIONS]);
+  assert.equal(d.result.resultType, 'complete');
+  assert.ok(d.result.capabilities.tools);
+  const bad = /** @type {any} */ (await server.handle({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: { _meta: { 'io.modelcontextprotocol/protocolVersion': '1999-01-01' } } }));
+  assert.equal(bad.error.code, -32022);
+  assert.deepEqual(bad.error.data.supported, [...MODERN_VERSIONS, ...LEGACY_VERSIONS]);
+  const legacy = createMcpServer({ session: fresh(), tools });
+  const early = /** @type {any} */ (await legacy.handle({ jsonrpc: '2.0', id: 1, method: 'tools/list' }));
+  assert.equal(early.error.code, -32600);
+  const init = /** @type {any} */ (await legacy.handle({ jsonrpc: '2.0', id: 2, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } } }));
+  assert.equal(init.result.protocolVersion, '2025-06-18');
+  assert.equal(await legacy.handle({ jsonrpc: '2.0', method: 'notifications/initialized' }), null);
+  const list = /** @type {any} */ (await legacy.handle({ jsonrpc: '2.0', id: 3, method: 'tools/list' }));
+  assert.equal(list.result.resultType, undefined, 'a legacy result has no resultType');
+  assert.deepEqual(list.result.tools.map((/** @type {any} */ t) => t.name), tools.names());
+  const find = list.result.tools.find((/** @type {any} */ t) => t.name === 'find');
+  assert.deepEqual(find.annotations, annotationsOf('read-only'));
+  assert.equal(find.annotations.readOnlyHint, true);
+  assert.equal(list.result.tools.find((/** @type {any} */ t) => t.name === 'commit').annotations.destructiveHint, true);
+  assert.equal((/** @type {any} */ (await legacy.handle({ jsonrpc: '2.0', id: 4, method: 'resources/list' }))).error.code, -32601);
+  assert.equal((/** @type {any} */ (await legacy.handle({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'nope' } }))).error.code, -32602);
+  assert.match(/** @type {string} */ (await server.handleLine('{oops')), /-32700/);
+  assert.match(/** @type {string} */ (await server.handleLine('[]')), /batches are not supported/);
+});
+
+test('an MCP client\'s edit is a proposal: the font is unchanged, it cannot accept or undo, and it may reject only its own', async () => {
+  const session = fresh();
+  const server = createMcpServer({ session, tools });
+  const call = async (/** @type {string} */ name, /** @type {any} */ args) => /** @type {any} */ (await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { ...META, name, arguments: args } })).result;
+  const before = nJSON(session);
+  const edit = await call('edit', WIDEN);
+  assert.equal(edit.isError, false);
+  const p = JSON.parse(edit.content[0].text);
+  assert.equal(p.proposal, '$p1');
+  assert.equal(nJSON(session), before, 'the n is as it was');
+  const accept = await call('commit', { proposal: '$p1' });
+  assert.equal(accept.isError, true);
+  assert.match(accept.content[0].text, /the designer accepts/);
+  assert.equal(nJSON(session), before);
+  assert.match((await call('history', { action: 'undo' })).content[0].text, /may list the history but not undo/);
+  assert.equal((await call('history', { action: 'list' })).isError, false);
+  // The designer's own proposal is not the client's to reject.
+  session.tools.edit([{ op: 'setWidth', args: { width: 500 }, glyph: 'n' }], { why: 'Narrow', propose: true });
+  const theirs = await call('commit', { proposal: '$p2', reject: true });
+  assert.match(theirs.content[0].text, /not a proposal this MCP client made/);
+  const own = await call('commit', { reject: true });
+  assert.equal(own.isError, false, own.content[0].text);
+  assert.deepEqual(JSON.parse(own.content[0].text), { rejected: '$p1' });
+  assert.deepEqual([...session.state.proposals.keys()], ['$p2']);
+  // Opening another project would drop the session's work: the designer's step.
+  const open = await call('project', { action: 'open', project: 'Other' });
+  assert.equal(open.isError, true);
+});
+
+test('an MCP client\'s held edit is written "# by mcp" and replays held on a fresh session', async () => {
+  const session = fresh();
+  const server = createMcpServer({ session, tools });
+  await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { ...META, name: 'edit', arguments: WIDEN } });
+  const script = session.state.script.map((/** @type {any} */ e) => e.line);
+  const at = script.indexOf('# by mcp');
+  assert.ok(at >= 0, script.join('\n'));
+  assert.match(script[at + 1], /^edit /);
+  const again = fresh();
+  const before = nJSON(again);
+  for (const line of script) await runCommand(again, line, { record: false });
+  assert.equal(nJSON(again), before, 'the replayed act is held again, not applied');
+  assert.equal(again.state.proposals.size, 1);
+});
+
+test('WebMCP registers every model tool on the page\'s manager; a web page proposes edits and is refused removeOverlap and export', async () => {
+  const session = fresh();
+  /** @type {any[]} */
+  const registered = [];
+  const ctl = new AbortController();
+  const manager = { registerTool: async (/** @type {any} */ tool, /** @type {any} */ opts) => { registered.push({ tool, opts }); } };
+  const names = await registerWebMcp({ manager, session, tools, signal: ctl.signal });
+  assert.deepEqual(names, tools.names());
+  const byName = Object.fromEntries(registered.map((r) => [r.tool.name, r]));
+  assert.equal(byName.edit.opts.signal, ctl.signal);
+  assert.deepEqual(byName.edit.tool.naturalLanguageProperties.outputSchema, WEBMCP_OUTPUT);
+  assert.deepEqual(byName.find.tool.naturalLanguageProperties.annotations, webAnnotationsOf('read-only'));
+  assert.equal(byName.commit.tool.naturalLanguageProperties.annotations.consequentialHint, true);
+  const before = nJSON(session);
+  const edit = await byName.edit.tool.execute(WIDEN);
+  assert.equal(edit.isError, false);
+  assert.match(String(edit.content), /"proposal":"\$p1"/);
+  assert.equal(nJSON(session), before, 'the n is as it was');
+  const overlap = await byName.edit.tool.execute({ steps: [{ op: 'removeOverlap', args: {}, glyph: 'n' }], why: 'Merge' });
+  assert.equal(overlap.isError, true);
+  assert.match(String(overlap.content), /a web page may not run removeOverlap/);
+  const accept = await byName.commit.tool.execute({});
+  assert.match(String(accept.content), /a web page proposes; the designer accepts/);
+  // An older draft took the fields flat, beside provideContext.
+  /** @type {any[]} */
+  const flat = [];
+  await registerWebMcp({ manager: { provideContext() {}, registerTool: (/** @type {any} */ t) => { flat.push(t); } }, session, tools });
+  assert.equal(typeof flat[0].description, 'string');
+  await assert.rejects(registerWebMcp({ manager: {}, session, tools }), /has no registerTool/);
+});
+
+test('a web page\'s export is refused by the caller policy, not held', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'stemma-web-'));
+  const host = await openHost({ folder: join(dir, 'Web.stemma'), family: 'Web', surface: 'webmcp', caller: 'shell', out: dir });
+  const r = await tools.dispatch(host.session, 'project', { action: 'export', format: 'otf' }, { by: 'web' });
+  assert.equal(r.isError, true);
+  assert.match(String(r.content), /a web page may not write a font file/);
+  const m = await tools.dispatch(host.session, 'project', { action: 'export', format: 'otf' }, { by: 'mcp' });
+  assert.equal(m.isError, false, String(m.content));
+  assert.match(String(m.content), /\$p\d/);
+  assert.deepEqual(host.exported, [], 'nothing was written until the designer accepts');
+  useSurface('node');
+});
+
+test('MCP content keeps text and turns a Messages API image block into an MCP image', () => {
+  assert.deepEqual(mcpContent('hi'), [{ type: 'text', text: 'hi' }]);
+  assert.deepEqual(mcpContent([{ type: 'text', text: 'a' }, { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AAA' } }]), [{ type: 'text', text: 'a' }, { type: 'image', data: 'AAA', mimeType: 'image/png' }]);
+});
+
+test('stemma mcp answers over stdio, one JSON-RPC message per line', async () => {
+  const folder = await sampleProject();
+  const child = spawn(process.execPath, [BIN, 'mcp', folder], { stdio: ['pipe', 'pipe', 'pipe'] });
+  let out = '';
+  child.stdout.on('data', (d) => { out += d; });
+  const msgs = [
+    { jsonrpc: '2.0', id: 1, method: 'server/discover', params: META },
+    { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { ...META, name: 'edit', arguments: WIDEN } },
+    { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { ...META, name: 'project', arguments: { action: 'save' } } },
+  ];
+  child.stdin.end(msgs.map((m) => JSON.stringify(m)).join('\n') + '\n');
+  await new Promise((r) => child.on('close', r));
+  const answers = out.trim().split('\n').map((l) => JSON.parse(l));
+  assert.deepEqual(answers.map((a) => a.id), [1, 2, 3]);
+  assert.match(answers[1].result.content[0].text, /"proposal":"\$p1"/);
+  assert.equal(answers[2].result.isError, false, answers[2].result.content[0].text);
+  // The proposal is saved with the project for the designer; the n on disk is unchanged.
+  assert.ok((await readdir(folder)).includes('proposals'));
+  assert.doesNotMatch(await readFile(join(folder, 'sources/StemmaTest-Light.ufo/glyphs/n.glif'), 'utf8'), /<advance width="640"/);
+});

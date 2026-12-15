@@ -116,7 +116,13 @@ export function projectTools(shared) {
       if (!f) throw new Error(`${action ?? 'project'}: saving and opening are not available here: no project store is attached to this session.`);
       const person = by === 'person';
       // Taken before any wait: the person's restore follows the running caller (a replayed agent act stays the agent's).
-      const caller = person ? shared.callerNow() : 'agent';
+      // A tool call is the agent's unless a door runs it as an MCP client or a web page (src/doors/), whose rows are stricter.
+      const running = shared.callerNow();
+      const caller = person || running !== 'person' ? running : 'agent';
+      // Opening, starting or copying a project replaces the session's font, undo and proposals: the designer's step for a guest.
+      if (!person && (caller === 'mcp' || caller === 'web') && (action === 'open' || action === 'new' || action === 'copy')) {
+        throw new Error(`project: ${caller === 'web' ? 'a web page' : 'an MCP client'} works on the project that is open; ${{ open: 'opening another', new: 'starting a new one', copy: 'copying it' }[action]} is the designer's step.`);
+      }
       // Dropping unsaved changes cannot be undone, so it is the person's step, like accepting an export.
       if (discard && !person) throw new Error(`project: the agent cannot drop unsaved changes. Save first (action save), or ask the person to run "${action === 'new' ? `new ${name ?? 'NAME'}` : `open ${project ?? 'NAME'}`} --discard".`);
       if (action === 'accept' && !person) throw new Error('project: accepting an export writes a file outside the editor, so only the person accepts it (the Accept button, or "accept $p3").');
@@ -138,7 +144,7 @@ export function projectTools(shared) {
           format, only, keepOverlaps, omitSkipped,
           ...(masters ? { masters } : {}),
           // The agent's export waits for the person; the person's can be direct (the File menu) or a proposal (--propose).
-          ...(person ? { caller: 'person', propose: !!propose, ...(direct ? { direct } : {}) } : { caller: 'agent', propose: true }),
+          ...(person ? { caller: 'person', propose: !!propose, ...(direct ? { direct } : {}) } : { caller, propose: true }),
         });
         case 'accept': return f.accept(id);
         case 'checkpoint': return f.checkpoint({ name, why });

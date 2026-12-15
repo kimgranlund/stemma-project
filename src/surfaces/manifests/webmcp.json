@@ -1,6 +1,6 @@
 {
   "name": "webmcp",
   "description": "The app's tools offered to a web page's agent through WebMCP, in the browser tab.",
-  "note": "Intended: WebMCP is not wired yet. The caller policy refuses this caller's exports (src/core/policy.js); the capability is still there.",
+  "note": "The page registers the model tools on the browser's WebMCP manager where it has one (src/doors/webmcp.js); each call runs as the web caller, whose exports the caller policy refuses (src/core/policy.js). A JavaScript realm has one active surface, so in the tab it is web; the caller, not the surface, tells a web page's call from the designer's.",
   "capabilities": { "storage": "opfs", "render": "svg", "images": "all", "workers": true, "export": true, "gateway": false }
 }
