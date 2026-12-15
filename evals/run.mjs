@@ -534,7 +534,7 @@ export function assertOne(a, ctx) {
     return null;
   }
   if ('ink' in a) {
-    // { ink: 'K/Light', y: 350 (or x), runs: 2, widths: [40, 40], first: [80, 120] }: the runs of ink a
+    // { ink: 'K/Light', y: 350 (or x), runs: 2, widths: [40, 40], gaps: [180], first: [80, 120] }: the runs of ink a
     // horizontal or vertical line crosses, by nonzero winding, so stem widths and stroke joins are graded.
     // live: true reads the outline as drawn, with its live treatments (ink traps, serifs) applied.
     const loc = locate(font, a.ink + '/');
@@ -546,6 +546,11 @@ export function assertOne(a, ctx) {
     if ('runs' in a && runs.length !== a.runs) return `${a.ink} at ${at} has ${runs.length} runs of ink ${shown}, expected ${a.runs}`;
     if ('widths' in a) {
       if (runs.length !== a.widths.length || runs.some(([p, q], i) => !close(q - p, a.widths[i], tol))) return `${a.ink} at ${at} has runs ${shown}, expected widths ${JSON.stringify(a.widths)}`;
+    }
+    // gaps: the white between neighbouring runs, such as the counter between H's two stems.
+    if ('gaps' in a) {
+      const gaps = runs.slice(1).map(([p], i) => p - runs[i][1]);
+      if (gaps.length !== a.gaps.length || gaps.some((g, i) => !close(g, a.gaps[i], tol))) return `${a.ink} at ${at} has runs ${shown}, so gaps ${JSON.stringify(gaps.map((g) => Math.round(g * 10) / 10))}, expected ${JSON.stringify(a.gaps)}`;
     }
     if ('first' in a && !(runs[0] && close(runs[0][0], a.first[0], tol) && close(runs[0][1], a.first[1], tol))) return `${a.ink} at ${at}: first run is ${shown}, expected ${JSON.stringify(a.first)}`;
     return null;

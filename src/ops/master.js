@@ -319,6 +319,13 @@ export function register(registry) {
         const { [m.id]: _gone, ...layers } = g.layers;
         const next = { ...g, layers };
         if (g.smartLayers?.[m.id]) { const { [m.id]: _s, ...sl } = g.smartLayers; next.smartLayers = sl; }
+        // A stored skeleton's values and outline hash for the master go with it, so a master added later
+        // under the same id does not inherit them (src/core/skeleton.js).
+        if (g.skeleton && (g.skeleton.values?.[m.id] || g.skeleton.drawn?.[m.id])) {
+          const { [m.id]: _v, ...values } = g.skeleton.values ?? {};
+          const { [m.id]: _d, ...drawn } = g.skeleton.drawn ?? {};
+          next.skeleton = { ...g.skeleton, ...(g.skeleton.values ? { values } : {}), drawn };
+        }
         if (g.intermediates && goneIntermediates.size) {
           const kept = Object.fromEntries(Object.entries(g.intermediates).filter(([id]) => !goneIntermediates.has(id)));
           if (Object.keys(kept).length) next.intermediates = kept; else delete next.intermediates;

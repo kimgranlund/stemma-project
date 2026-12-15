@@ -48,14 +48,26 @@ function holdsNull(v) {
  */
 function outlineHash(layer, font) {
   const { rounding } = settingsOf(font).font;
-  // With rounding on, both a point and the left edge are on the grid once committed, so the step is
-  // measured between grid values; with it off, the offset is read first, so a fractional respacing cancels.
-  const grid = rounding.enabled ? rounding.grid : 0;
-  const snap = (/** @type {number} */ v) => (grid ? Math.round(v / grid) * grid : v);
-  const fine = (/** @type {number} */ v) => Math.round(v * 1000) / 1000;
-  const xs = layer.paths.flatMap((p) => p.points.map((n) => snap(n.x)));
-  const left = xs.length ? Math.min(...xs) : 0;
-  const paths = layer.paths.map((p) => [p.closed ? 1 : 0, ...p.points.map((n) => `${n.kind[0]}${n.nodeType ?? ''}:${fine(snap(n.x) - left)},${fine(snap(n.y))}`)].join(' '));
+  const xs = layer.paths.flatMap((p) => p.points.map((n) => n.x));
+  /** @type {(v: number) => number} */
+  let q;
+  /** @type {number} */
+  let left;
+  if (rounding.enabled) {
+    // A committed point and the left edge are both on the grid, so their difference is exact.
+    const g = rounding.grid;
+    q = (v) => Math.round(v / g) * g;
+    left = xs.length ? q(Math.min(...xs)) : 0;
+  } else {
+    // Off the grid, the offset from the left edge is taken in full precision, so a translation cancels,
+    // and then read to the whole unit, so the six decimals a glif keeps (formats/xml.js) cannot change
+    // it. The cut sits 0.318 of a unit off the half, where drawn geometry rarely lands (a stem/2 often
+    // ends in .5): reading to a thousandth flipped about one diagonal letter in ten on a fractional
+    // respacing. A hand edit under half a unit goes unseen.
+    q = (v) => Math.round(v + 0.318);
+    left = xs.length ? Math.min(...xs) : 0;
+  }
+  const paths = layer.paths.map((p) => [p.closed ? 1 : 0, ...p.points.map((n) => `${n.kind[0]}${n.nodeType ?? ''}:${rounding.enabled ? q(n.x) - left : q(n.x - left)},${q(n.y)}`)].join(' '));
   const comps = (layer.components ?? []).map((c) => `${c.base}:${c.transform.join(',')}`);
   return /** @type {string} */ (textHash([...paths, '|', ...comps].join('\n')));
 }
@@ -83,4 +95,31 @@ export function heldValuesProblem(values) {
     for (const [k, x] of Object.entries(v)) if (!Number.isFinite(x)) return `values.${mid}.${k} is a number in font units; got ${JSON.stringify(x)}`;
   }
   return null;
+}
+
+/**
+ * The masters whose outline changed since the glyph was drawn from its stored skeleton, by name: []
+ * when it is still as drawn, null when it has no stored skeleton. A master with a layer and no hash
+ * (added since) counts as changed.
+ * @param {Glyph | undefined} glyph
+ * @param {Font} font
+ * @returns {string[] | null}
+ */
+export function editedSinceDrawn(glyph, font) {
+  const rec = glyph?.skeleton;
+  if (!glyph || !rec?.skeleton) return null;
+  const drawn = rec.drawn ?? {};
+  return font.masters.filter((m) => glyph.layers[m.id] && outlineHash(glyph.layers[m.id], font) !== drawn[m.id]).map((m) => m.name);
+}
+
+/**
+ * A copy of a skeleton without its null fields: draw reads a null as a field left out, and a glyph
+ * lib (a property list) cannot store one.
+ * @param {unknown} v
+ * @returns {any}
+ */
+export function withoutNulls(v) {
+  if (Array.isArray(v)) return v.map(withoutNulls);
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).filter(([, x]) => x !== null).map(([k, x]) => [k, withoutNulls(x)]));
+  return v;
 }
