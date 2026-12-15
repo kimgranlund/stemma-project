@@ -3782,6 +3782,60 @@
    ]
   },
   {
+   "id": "draw-system-redraw-counter",
+   "category": "draw",
+   "request": "Draw H with its counter as a system value of 161, then widen the counter to 180 and redraw what was drawn from the system.",
+   "calls": [
+    "system set counter=161 --case upper -- Counter 161",
+    "draw H --skeleton '{\"case\":\"upper\",\"width\":\"counter + 2*stem\",\"sides\":[\"straight\",\"straight\"],\"strokes\":[{\"points\":[[\"stem/2\",0],[\"stem/2\",\"H\"]],\"width\":\"stem\",\"cap\":\"horizontal\"},{\"points\":[[\"W - stem/2\",0],[\"W - stem/2\",\"H\"]],\"width\":\"stem\",\"cap\":\"horizontal\"},{\"points\":[[\"stem/2\",\"H*0.5\"],[\"W - stem/2\",\"H*0.5\"]],\"width\":\"thin\",\"cap\":\"butt\"}]}'",
+    "system set counter=180 --case upper -- Wider counter",
+    "system redraw"
+   ],
+   "expect": [
+    {
+     "ink": "H/Light",
+     "y": 200,
+     "runs": 2,
+     "widths": [
+      40,
+      40
+     ],
+     "gaps": [
+      180
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "H/Bold",
+     "y": 200,
+     "runs": 2,
+     "widths": [
+      110,
+      110
+     ],
+     "gaps": [
+      180
+     ],
+     "tolerance": 1
+    },
+    {
+     "metrics": "H/Light",
+     "xMin": 80,
+     "xMax": 340,
+     "tolerance": 1
+    },
+    {
+     "metrics": "H/Bold",
+     "xMin": 50,
+     "xMax": 450,
+     "tolerance": 1
+    },
+    {
+     "undoDepth": 4
+    }
+   ]
+  },
+  {
    "id": "model-draw-letter",
    "category": "model",
    "request": "Create the letter k.",

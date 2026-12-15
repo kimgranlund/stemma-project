@@ -59,6 +59,7 @@
 //   derive            derive set Medium --angle 9 [--style "Medium Italic"] [--swap zero=zero.slash,a=a.ss01|none] [--overlap keep] [--off]   derive clear Medium
 //   derive preview Medium --angle 9 --glyph E      (a derived italic sibling, sheared at export; never drawn into the masters)
 //   draw K            draw K --replace          draw Q --skeleton '{"case":"upper",...}' -- Draw Q
+//   system show --case upper    system set stem=118 counter=161 --case upper [--master Bold] -- Heavier    system redraw [H O] [--plan]
 //   recipes U+dieresiscomb+acutecomb=Udieresisacute --build -- Stacked accents
 
 import { registry } from '../kernel/index.js';
@@ -73,6 +74,7 @@ import { SCENES, sceneById } from '../core/scenes.js';
 import { namesForText } from '../core/text.js';
 import { inspectionInView } from '../core/inspection.js';
 import { isInkAddress, masterOfTarget } from '../core/model.js';
+import { parseSystemValues } from './systemTools.js';
 
 export { COMMANDS };
 
@@ -415,6 +417,24 @@ export const COMMAND_TABLE = {
       else target ??= toks[i];
     }
     return t.draw(target, opts);
+  },
+  system({ t, rest, plan }) {
+    // system show [--case upper] | system set name=value ... [--case upper] [--master Bold] [--propose] [-- why] | system redraw [glyphs] [--plan] [-- why]
+    const [body, why] = rest.split(/\s+--\s+/);
+    const toks = tokenize(body ?? '');
+    const action = toks.shift() ?? 'show';
+    const opts = /** @type {Record<string, any>} */ ({ ...(why ? { why } : {}), ...(plan ? { plan } : {}) });
+    const words = [];
+    for (let i = 0; i < toks.length; i++) {
+      if (toks[i] === '--case') opts.case = toks[++i];
+      else if (toks[i] === '--master') opts.master = toks[++i];
+      else if (toks[i] === '--propose') opts.propose = true;
+      else words.push(toks[i]);
+    }
+    if (action === 'set') Object.assign(opts, parseSystemValues(words));
+    else if (action === 'redraw') opts.glyphs = words;
+    else if (words.length) throw new Error(`system ${action}: unexpected ${words.join(' ')}. Example: system show --case upper`);
+    return t.system(action, opts);
   },
   project({ session, rest }) {
     // The model tool's spelling: project save | copy NAME | list | open NAME | export FORMAT | checkpoint NAME | checkpoints | restore NAME.

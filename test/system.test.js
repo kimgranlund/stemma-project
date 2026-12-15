@@ -1,0 +1,161 @@
+// The system command: show, set and redraw the system spec draw builds from (src/agent/systemTools.js).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import { createSampleFont } from '../src/data/sampleFont.js';
+import { createSession } from '../src/agent/session.js';
+import { runCommand } from '../src/agent/cli.js';
+
+const fresh = () => createSession({ font: createSampleFont(), glyph: 'n' });
+/** The last edit the session logged: its steps and its label. @param {any} s */
+const lastEdit = (s) => { const e = s.state.log.filter((/** @type {any} */ x) => x.tool === 'edit').at(-1); return JSON.stringify({ steps: e.steps, why: e.why }); };
+/** Every master's paths as plain data. @param {any} s @param {string} g */
+const outline = (s, g) => JSON.stringify(s.font.masters.map((/** @type {any} */ m) => s.font.glyphs[g].layers[m.id].paths.map((/** @type {any} */ p) => [p.closed, p.points.map((/** @type {any} */ q) => [q.kind, q.nodeType, q.x, q.y])])));
+
+// An H whose body is its counter and two stems, so the counter sets its inner white.
+const H = { case: 'upper', width: 'counter + 2*stem', sides: ['straight', 'straight'], strokes: [
+  { points: [['stem/2', 0], ['stem/2', 'H']], width: 'stem', cap: 'horizontal' },
+  { points: [['W - stem/2', 0], ['W - stem/2', 'H']], width: 'stem', cap: 'horizontal' },
+  { points: [['stem/2', 'H*0.5'], ['W - stem/2', 'H*0.5']], width: 'thin', cap: 'butt' },
+] };
+
+test('system set makes the same step as the raw setSystem edit', async () => {
+  const a = fresh(), b = fresh();
+  await runCommand(a, 'system set stem=118 counter=161 --case upper --master Bold -- Heavier capitals');
+  await runCommand(b, 'edit [{"op":"setSystem","args":{"case":"upper","master":"Bold","values":{"stem":118,"counter":161}}}] -- Heavier capitals');
+  assert.equal(lastEdit(a), lastEdit(b));
+  assert.deepEqual(a.font.settings.font.system, b.font.settings.font.system);
+  // With no why, both take the edit's own label.
+  const c = fresh(), d = fresh();
+  await runCommand(c, 'system set curve=0.6 terminal=round thin=null');
+  await runCommand(d, 'edit [{"op":"setSystem","args":{"values":{"thin":null},"curve":0.6,"terminal":"round"}}]');
+  assert.equal(lastEdit(c), lastEdit(d));
+});
+
+test('system set refuses what setSystem does not take, with the names it does', async () => {
+  const s = fresh();
+  await assert.rejects(runCommand(s, 'system set stme=100'), /no value stme\. Values: stem, thin/);
+  await assert.rejects(runCommand(s, 'system set stem=wide'), /not a number/);
+  await assert.rejects(runCommand(s, 'system set stem'), /not name=value/);
+  await assert.rejects(runCommand(s, 'system set'), /at least one/);
+  await assert.rejects(runCommand(s, 'system show --case middle'), /upper, lower or both/);
+});
+
+test('system show says where each value comes from', async () => {
+  const s = fresh();
+  await runCommand(s, 'system set counter=161 --case upper');
+  const r = /** @type {any} */ (await runCommand(s, 'system show'));
+  assert.deepEqual(r.masters.Light.upper.counter, { value: 161, from: 'system spec' });
+  assert.deepEqual(r.masters.Light.lower.stem, { value: 40, from: 'measured on n' });
+  assert.equal(r.masters.Bold.lower.counter.from, 'default: 1.8 stems');
+  assert.match(r.masters.Light.upper.stem.from, /^assumed: capitals: measured on the lowercase/, 'the sample font has no capitals to measure');
+  assert.deepEqual(r.curve, { value: 0.56, from: 'default' });
+  const upper = /** @type {any} */ (await runCommand(s, 'system show --case upper'));
+  assert.deepEqual(Object.keys(upper.masters.Light), ['upper']);
+});
+
+test('system set then redraw equals a fresh draw under the new spec, node for node, as one undo step', async () => {
+  const I = { case: 'upper', width: 'stem', sides: ['straight', 'straight'], strokes: [{ points: [['stem/2', 0], ['stem/2', 'H']], width: 'stem', cap: 'horizontal' }] };
+  const a = fresh();
+  await runCommand(a, `draw H --skeleton '${JSON.stringify(H)}'`);
+  await runCommand(a, `draw I --skeleton '${JSON.stringify(I)}'`);
+  await runCommand(a, 'system set counter=180 stem=70 --case upper -- Wider counter');
+  const r = /** @type {any} */ (await runCommand(a, 'system redraw'));
+  assert.deepEqual(r.redrawn, ['H', 'I']);
+  assert.deepEqual(r.skipped, []);
+
+  const b = fresh();
+  await runCommand(b, 'system set counter=180 stem=70 --case upper -- Wider counter');
+  await runCommand(b, `draw H --skeleton '${JSON.stringify(H)}'`);
+  await runCommand(b, `draw I --skeleton '${JSON.stringify(I)}'`);
+  for (const g of ['H', 'I']) assert.equal(outline(a, g), outline(b, g), `${g} redrawn matches ${g} drawn fresh`);
+  assert.deepEqual(a.font.glyphs.H.skeleton, b.font.glyphs.H.skeleton, 'the kept values and hashes match a fresh draw too');
+
+  const before = outline(a, 'H');
+  await runCommand(a, 'undo');
+  assert.notEqual(outline(a, 'H'), before, 'one undo takes the whole redraw back');
+  await runCommand(a, 'undo');
+  assert.equal(a.font.settings.font.system, undefined);
+});
+
+test('system redraw keeps the values a glyph was drawn with: order does not matter, and redrawing again changes nothing', async () => {
+  // O measures its width factor on H; drawn first, it keeps the factor it was drawn with.
+  const s = fresh();
+  await runCommand(s, 'draw n --replace');
+  await runCommand(s, 'draw o --replace');
+  await runCommand(s, 'draw O');
+  await runCommand(s, `draw H --skeleton '${JSON.stringify(H)}'`);
+  const drawn = ['n', 'o', 'O', 'H'].map((g) => outline(s, g));
+  await runCommand(s, 'system redraw');
+  assert.deepEqual(['n', 'o', 'O', 'H'].map((g) => outline(s, g)), drawn, 'with no spec change a redraw gives the letters as drawn');
+  await runCommand(s, 'system set counter=300 --case upper');
+  await runCommand(s, 'system redraw');
+  const once = ['n', 'o', 'O', 'H'].map((g) => outline(s, g));
+  assert.notEqual(once[3], drawn[3], 'H follows the spec');
+  assert.equal(once[2], drawn[2], 'O kept its own values: the counter is not one of them');
+  for (let k = 0; k < 3; k++) await runCommand(s, 'system redraw');
+  assert.deepEqual(['n', 'o', 'O', 'H'].map((g) => outline(s, g)), once, 'redrawing again and again does not drift');
+});
+
+test('system redraw: a master added since drawing counts as edited; respacing does not, with rounding on or off', async () => {
+  const s = fresh();
+  await runCommand(s, 'draw I');
+  s.tools.edit([{ op: 'addMaster', args: { name: 'Black', location: { wght: 900 }, from: 'Bold' } }], { why: 'Black' });
+  const r = /** @type {any} */ (await runCommand(s, 'system redraw'));
+  assert.deepEqual(r.skipped, [{ glyph: 'I', masters: ['Black'], reason: 'edited since drawn' }]);
+
+  const f = /** @type {any} */ (createSampleFont());
+  const t = createSession({ font: { ...f, settings: { ...f.settings, font: { ...f.settings?.font, rounding: { enabled: false, grid: 1 } } } }, glyph: 'n' });
+  // O's curves put its points off whole units, where reading the left edge after rounding fails.
+  await runCommand(t, 'draw O');
+  await runCommand(t, 'edit setSidebearings left=33.3 --glyph O -- Respace');
+  const q = /** @type {any} */ (await runCommand(t, 'system redraw'));
+  assert.deepEqual([q.redrawn, q.skipped], [['O'], []], 'a fractional respacing is not an edit of the drawing');
+});
+
+test('system redraw skips a glyph with live treatments, and refuses one named', async () => {
+  const s = fresh();
+  await runCommand(s, 'draw H');
+  await runCommand(s, "apply inkTrap 'H / all >> corner[concave]' --depth 20");
+  assert.ok(s.font.glyphs.H.layers['m-light'].treatments?.length, 'H has ink traps');
+  await runCommand(s, 'system set stem=60 --case upper');
+  const r = /** @type {any} */ (await runCommand(s, 'system redraw'));
+  assert.deepEqual(r.redrawn, []);
+  assert.deepEqual(r.skipped.map((/** @type {any} */ x) => [x.glyph, x.reason]), [['H', 'live treatments']]);
+  await assert.rejects(runCommand(s, 'system redraw H'), /live treatments .*bake or detach/);
+  await assert.rejects(runCommand(s, 'system redraw --propose'), /no --propose/);
+});
+
+test('system redraw skips a glyph edited by hand and names it, unless the command names it', async () => {
+  const s = fresh();
+  await runCommand(s, `draw H --skeleton '${JSON.stringify(H)}'`);
+  await runCommand(s, 'draw I');
+  const node = s.font.glyphs.I.layers['m-bold'].paths[0].points.find((/** @type {any} */ p) => p.kind === 'node');
+  await runCommand(s, `edit [{"op":"moveNodes","glyph":"I","master":"Bold","args":{"ids":["${node.id}"],"dx":0,"dy":-20}}] -- Hand edit`);
+  // Spacing again is not an edit of the drawing.
+  await runCommand(s, 'edit setSidebearings left=90 --glyph H -- Respace');
+  await runCommand(s, 'system set counter=180 --case upper');
+  const edited = outline(s, 'I');
+  const r = /** @type {any} */ (await runCommand(s, 'system redraw'));
+  assert.deepEqual(r.redrawn, ['H']);
+  assert.deepEqual(r.skipped, [{ glyph: 'I', masters: ['Bold'], reason: 'edited since drawn' }]);
+  assert.match(r.note, /I \(edited since drawn in Bold\)/);
+  assert.equal(outline(s, 'I'), edited, 'the hand edit is kept');
+  const named = /** @type {any} */ (await runCommand(s, 'system redraw I'));
+  assert.deepEqual(named.redrawn, ['I']);
+  assert.notEqual(outline(s, 'I'), edited);
+  await assert.rejects(runCommand(s, 'system redraw n'), /n has no stored skeleton/);
+  await assert.rejects(runCommand(s, 'system redraw Q'), /no glyph Q/);
+});
+
+test('system redraw --plan changes nothing; with nothing drawn it says so', async () => {
+  const s = fresh();
+  const none = /** @type {any} */ (await runCommand(s, 'system redraw'));
+  assert.deepEqual(none.redrawn, []);
+  assert.match(none.note, /no glyph has a stored skeleton/);
+  await runCommand(s, 'draw I');
+  await runCommand(s, 'system set stem=90 --case upper');
+  const before = outline(s, 'I');
+  await runCommand(s, 'system redraw --plan');
+  assert.equal(outline(s, 'I'), before);
+});

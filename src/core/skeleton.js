@@ -84,3 +84,18 @@ export function heldValuesProblem(values) {
   }
   return null;
 }
+
+/**
+ * The masters whose outline changed since the glyph was drawn from its stored skeleton, by name: []
+ * when it is still as drawn, null when it has no stored skeleton. A master with a layer and no hash
+ * (added since) counts as changed.
+ * @param {Glyph | undefined} glyph
+ * @param {Font} font
+ * @returns {string[] | null}
+ */
+export function editedSinceDrawn(glyph, font) {
+  const rec = glyph?.skeleton;
+  if (!glyph || !rec?.skeleton) return null;
+  const drawn = rec.drawn ?? {};
+  return font.masters.filter((m) => glyph.layers[m.id] && outlineHash(glyph.layers[m.id], font) !== drawn[m.id]).map((m) => m.name);
+}
