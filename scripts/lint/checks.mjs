@@ -11,7 +11,7 @@
 // number), so scripts/lint/baseline.json can list the violations main had when
 // the check was added; only new ones fail. See the code rubric, sections A to X.
 
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { join, relative, dirname, posix } from 'node:path';
 // The surfaces module loads every manifest as it is imported, so a broken manifest must become a
 // finding of surface-needs, never a crash of the whole lint run.
@@ -123,7 +123,7 @@ const modules = {
       for (const r of Array.isArray(rec.runsIn) ? rec.runsIn : []) if (!RUNS_IN.includes(r)) out.push({ key: `${name}.runsIn`, message: `${at}: runsIn ${r} is not one of ${RUNS_IN.join(', ')}` });
       for (const m of Array.isArray(rec.mayImport) ? rec.mayImport : []) if (m === name) out.push({ key: `${name}.mayImport.${m}`, message: `${at}: a folder does not list itself in mayImport` });
       else if (!Object.hasOwn(mods, m)) out.push({ key: `${name}.mayImport.${m}`, message: `${at}: mayImport names ${m}, which is not a folder in src/` });
-      else if (LAYER_RANK[mods[m]?.layer] > LAYER_RANK[rec.layer]) out.push({ key: `${name}.mayImport.${m}.up`, message: `${at}: ${name} (${rec.layer}) lists ${m} (${mods[m].layer}), a higher layer. Imports point down the stack (${Object.entries(LAYER_RANK).map(([k, v]) => `${k} ${v}`).join(', ')}): move the shared code down, or compose both from a folder above them, as src/kernel/ composes ops and treatments. Rule A3, .claude/rules/layering.md.` });
+      else if (LAYER_RANK[mods[m]?.layer] > LAYER_RANK[rec.layer]) out.push({ key: `${name}.mayImport.${m}.up`, message: `${at}: ${name} (${rec.layer}) lists ${m} (${mods[m].layer}), a higher tier. Imports point down the stack (${Object.entries(LAYER_RANK).map(([k, v]) => `${k} ${v}`).join(', ')}): move the shared code down, or compose both from a folder above them, as src/kernel/ composes ops and treatments. Rule A3, .claude/rules/layering.md.` });
       const pub = Array.isArray(rec.public) ? rec.public : [];
       for (const f of pub) {
         if (typeof f !== 'string' || f.startsWith('/') || f.split('/').includes('..')) out.push({ key: `${name}.public.${f}`, message: `${at}: public entry ${JSON.stringify(f)} must be a path inside src/${name}/, such as index.js` });
@@ -685,7 +685,7 @@ export function glossaryRows(text) {
 // Where a retired phrase must not come back: the code, the scripts, the tests and every doc an agent reads.
 const TERM_FOLDERS = ['src', 'scripts', 'test', 'docs', 'evals', 'gateway', 'bin', '.claude/rules'];
 const TERM_FILES = ['README.md', 'CLAUDE.md', 'AGENTS.md', 'index.html'];
-const TERM_SKIP = /^(docs\/glossary\.md|scripts\/lint\/checks\.mjs)$/;
+const TERM_SKIP = /^docs\/glossary\.md$/;
 
 const terms = {
   name: 'terms',
@@ -698,7 +698,10 @@ const terms = {
     const files = [...TERM_FOLDERS.flatMap((f) => walk(join(root, f), { ext: /\.(m?js|cjs|md|json|css|html)$/, skip: /\/(vendor|node_modules|fixtures|runs|replay)\// })), ...TERM_FILES.map((f) => join(root, f))]
       .map((p) => relative(root, p).split('\\').join('/')).filter((f) => !TERM_SKIP.test(f))
       .flatMap((file) => { try { return [{ file, text: readFileSync(join(root, file), 'utf8') }]; } catch { return []; } }); // a listed root file may be absent
-    return { rows: glossaryRows(readFileSync(join(root, 'docs', 'glossary.md'), 'utf8')), designer: [...designer.keys()], files };
+    // A home is one or more paths; a glob's folder part must exist.
+    const homeMissing = (home) => home.split(/,\s*/).filter(Boolean).filter((h) => !existsSync(join(root, h.split('*')[0])));
+    const rows = glossaryRows(readFileSync(join(root, 'docs', 'glossary.md'), 'utf8')).map((r) => ({ ...r, missing: homeMissing(r.home) }));
+    return { rows, designer: [...designer.keys()], files };
   },
   scan: ({ rows, designer, files }) => {
     const out = [];
@@ -711,6 +714,8 @@ const terms = {
     for (const r of rows) {
       if (seen.has(r.term)) out.push({ key: `twice: ${r.term}`, message: `docs/glossary.md: "${r.term}" has two rows; one term, one meaning` });
       seen.add(r.term);
+      if (!r.home) out.push({ key: `no home: ${r.term}`, message: `docs/glossary.md: "${r.term}" names no home; say which file or folder defines it` });
+      for (const h of r.missing ?? []) out.push({ key: `no home: ${r.term}`, message: `docs/glossary.md: "${r.term}" is homed at ${h}, which does not exist` });
       for (const w of [r.term, ...r.words]) claim(w, r.term);
       for (const w of [r.term, ...r.words]) if (designer.includes(w) && !r.home.startsWith('src/vocab/schemes/'))
         out.push({ key: `designer word: ${w}`, message: `docs/glossary.md: "${w}" is a designer word in src/vocab/schemes/; keep its designer sense and name the scheme as its home, or call the engineering thing something else` });
@@ -725,7 +730,7 @@ const terms = {
   bad: {
     rows: glossaryRows([
       '| Term | Meaning | Home | Aliases | Retired |', '|---|---|---|---|---|',
-      '| surface | a deployment | `src/surfaces/` | | tool surface |',
+      `| surface | a deployment | \`src/surfaces/\` | | tool ${'surface'} |`,
       '| surface | a painted pane | `src/ui/` | | |',
       '| tool table | the tools | `src/tools/` | shared tools | |',
       '| tool list | the model tools | `src/tools/` | shared tools | |',
@@ -734,15 +739,16 @@ const terms = {
       '| tier | a module rank | `src/*/module.json` | `layer` | |',
       '| material layer | base or overlay | `src/ui/uiMaterial.js` | `layer` | |',
       '| part | an anatomy part | `src/vocab/schemes/anatomy.json` | | |',
-    ].join('\n')),
+      '| door | an entry | `src/gone/` | | |',
+    ].join('\n')).map((r) => ({ ...r, missing: r.home === 'src/gone/' ? ['src/gone/'] : [] })),
     designer: ['layer', 'part'],
     files: [
-      { file: 'src/tools/INDEX.md', text: 'The tool surface every caller shares.\n' },
+      { file: 'src/tools/INDEX.md', text: `The tool ${'surface'} every caller shares.\n` },
       { file: 'src/ui/uiMaterial.js', text: '// a material layer, base or overlay; the surface manifest; a tool-surface-ish word\nconst x = { layer: "base" };\n' },
     ],
   },
   exact: true,
-  expect: ['twice: surface', 'two senses: shared tools', 'designer word: layer', 'retired in src/tools/INDEX.md'],
+  expect: ['twice: surface', 'two senses: shared tools', 'designer word: layer', 'no home: door', 'retired in src/tools/INDEX.md'],
 };
 
 // ------------------------------------------------------------ A6, P2, T2, X4, C7, F5 (decision of 13 December 2026)

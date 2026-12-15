@@ -27,7 +27,7 @@ The model and the machinery every other folder builds on: plain-data font model,
 | `nameFeatures.js` | OpenType features written from glyph names, as Glyphs writes its automatic feature code: a.sc gives smcp and c2sc, .case gives case, .tf .osf .lf .tosf give tnum onum lnum pnum, … |
 | `parts.js` | Named parts for skeletons: the shapes a lettering system repeats (a stem, a bar with its spur, an arch, a bowl, a diagonal leg, a diagonal, a closed round, an open round, the G's … |
 | `pathEdit.js` | Structural edits on a path, shared by the L0 operations (src/ops/) and the treatments that rebuild an outline (src/treatments/): split a segment at t, and replace the points … |
-| `policy.js` | Who may change the font directly: one table, keyed by the kind of caller and by what an act does, so every surface (the canvas, the chat, the shell, an MCP client, a web page, a … |
+| `policy.js` | Who may change the font directly: one table, keyed by the kind of caller and by what an act does, so every caller (the canvas, the chat, the shell, an MCP client, a web page, a CI … |
 | `projectFields.js` | Typed project fields: the font-level data an edit can change besides glyphs (issue #60). |
 | `registry.js` | The operation registry. |
 | `runs.js` | Runs of a selection: the pieces of outline that copy and paste carry. |

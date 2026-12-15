@@ -1,5 +1,5 @@
 // Who may change the font directly: one table, keyed by the kind of caller and by what an act does,
-// so every surface (the canvas, the chat, the shell, an MCP client, a web page, a CI run) is governed the same
+// so every caller (the canvas, the chat, the shell, an MCP client, a web page, a CI run) is governed the same
 // way (docs/design/foundation-gaps.md, "Caller policy table"). The surface sets the caller kind; a
 // caller never names its own.
 //
