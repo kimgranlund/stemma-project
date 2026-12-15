@@ -96,3 +96,16 @@ test('measureLetter reads one bar across three stems even when one segment sits 
   const m = measureLetter(mask, W, H, { x0: 0, y0: 0, x1: W, y1: H });
   assert.equal(m.bars?.length, 1, JSON.stringify(m.bars));
 });
+
+test('a drawn letter is measured in the font\'s own stem, so a diagonal does not skew its pen', async () => {
+  const { run } = await setup();
+  await run(system({ counter: 180 }));
+  const N = { case: 'upper', width: '2*stem + counter', sides: ['straight', 'straight'], strokes: [
+    { points: [['stem/2', 0], ['stem/2', 'H']], width: 'stem', cap: 'horizontal' },
+    { points: [['W - stem/2', 0], ['W - stem/2', 'H']], width: 'stem', cap: 'horizontal' },
+    { points: [['stem/2', 'H'], ['W - stem/2', 0]], width: 'stem', cap: 'horizontal' }] };
+  await run(`draw N --replace --skeleton '${JSON.stringify(N)}'`);
+  const m = await run('reference {"action":"letter","glyph":"N"}');
+  assert.ok(Math.abs(m.pen.units - 100) <= 1, `pen ${m.pen.units} units`);
+  assert.ok(Math.abs(m.width.pens - 3.8) <= 0.1, `width ${m.width.pens} pens`);
+});

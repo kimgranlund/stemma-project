@@ -12,6 +12,7 @@ import { vocab } from '../vocab/index.js';
 import { masterById, masterOfTarget, resolveTarget } from '../core/model.js';
 import { imageHash } from '../core/backgroundImage.js';
 import { toBase64 } from './images.js';
+import { measureFont } from '../draw/index.js';
 
 /** @import { SpecimenRecord } from '../reference/record.js' */
 
@@ -163,7 +164,9 @@ export function referenceTools(shared) {
     const { glyph, master, layer } = target(input);
     if (!layer) throw new Error(`reference letter: no glyph ${glyph}; draw it first, or give a region to measure the reference`);
     const ink = inkOf(layer, master.id).layer;
-    const m = outlineLetter(ink.paths, master.metrics?.capHeight ?? 700);
+    // The drawing's pen is the font's own stem (the spec's, or measured), not a median of its runs:
+    // a diagonal or a wide bar would pull the median, and every length is divided by it.
+    const m = outlineLetter(ink.paths, master.metrics?.capHeight ?? 700, measureFont(s.font, master.id).upper.stem);
     const drawn = { action: 'letter', of: glyph, master: master.name, ...m, facets: letterFacets(m) };
     if (!input.against) return drawn;
     const ref = await piece(input.against.image, input.against.region);

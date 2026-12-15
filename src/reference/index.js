@@ -390,13 +390,14 @@ export function referenceLetter(r, region, place = null, pen = null) {
  * A drawn letter measured the same way: its outline filled on a grid of about 400 pixels to the
  * height, so its facets compare with a reference letter's.
  * @param {Parameters<typeof polygonsOf>[0]} paths @param {number} height the letter's height in units, the grid's scale
+ * @param {number | null} [penUnits] the pen in units, such as the font's stem; by default the median of the letter's own stems and bars
  */
-export function outlineLetter(paths, height) {
+export function outlineLetter(paths, height, penUnits = null) {
   const polys = polygonsOf(paths, 32);
   const all = polys.flat();
   if (!all.length) throw new Error('the outline is empty; draw the letter first');
   const k = 400 / height, x0 = Math.min(...all.map((p) => p.x)), y1 = Math.max(...all.map((p) => p.y)), y0 = Math.min(...all.map((p) => p.y)), x1 = Math.max(...all.map((p) => p.x));
   const pad = 4, W = Math.ceil((x1 - x0) * k) + 2 * pad, H = Math.ceil((y1 - y0) * k) + 2 * pad;
   const mask = fillPolygons(polys.map((p) => p.map((q) => ({ x: (q.x - x0) * k + pad, y: (y1 - q.y) * k + pad }))), W, H);
-  return measureLetter(mask, W, H, { x0: 0, y0: 0, x1: W, y1: H }, 1 / k);
+  return measureLetter(mask, W, H, { x0: 0, y0: 0, x1: W, y1: H }, 1 / k, penUnits ? penUnits * k : null);
 }
