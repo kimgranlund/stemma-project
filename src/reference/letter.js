@@ -160,6 +160,8 @@ export function letterFacets(/** @type {ReturnType<typeof measureLetter>} */ m) 
 
 /** How far a facet may be off before it counts against the drawing: shares of the height and lengths in pens. */
 const TOLERANCE = { share: 0.03, pens: 0.25 };
+/** The tolerance of one facet by its name: a bar's height is a share of the letter's, the rest are pens. */
+export function facetTolerance(/** @type {string} */ facet) { return / height$/.test(facet) ? TOLERANCE.share : TOLERANCE.pens; }
 /** Facets that depend on the line the letter was set in, not on the system: left out of the score. */
 const PER_LINE = new Set(['height']);
 
@@ -172,7 +174,7 @@ export function scoreLetter(drawn, piece) {
   const rows = [];
   for (const [k, want] of Object.entries(piece)) {
     if (PER_LINE.has(k) || !(k in drawn) || !Number.isFinite(want) || !Number.isFinite(drawn[k])) continue;
-    const tol = / height$/.test(k) ? TOLERANCE.share : TOLERANCE.pens;
+    const tol = facetTolerance(k);
     const off = Math.round((drawn[k] - want) * 100) / 100;
     rows.push({ facet: k, piece: want, drawn: drawn[k], off, within: Math.abs(off) <= tol, error: Math.abs(off) / tol });
   }

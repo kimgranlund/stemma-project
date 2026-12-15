@@ -5,6 +5,9 @@
 //   system set stem=118 counter=161 --case upper   the same setSystem step as edit [{"op":"setSystem",...}]
 //   system redraw [glyphs]                         draw every glyph with a stored skeleton again, from the
 //                                                  spec as it is now, as one undo step
+//   system score --piece '{"image":"sha256:…","letters":{"E":[[x0,y0,x1,y1],…]}}' [--master Bold]
+//                                                  pool every copy of each letter in a piece and score the
+//                                                  drawing against the pool, facet by facet; changes nothing
 //
 // set is a thin spelling of the setSystem op; redraw makes the steps draw makes (drawSteps) from each
 // glyph's stored skeleton and the values it was drawn with, the spec's values taking their place, and
@@ -19,10 +22,11 @@ import { settingsOf } from '../core/model.js';
 import { measureFont } from '../draw/measure.js';
 import { editedSinceDrawn } from '../core/skeleton.js';
 import { drawSteps } from './editTools.js';
+import { poolLetter, median } from '../reference/index.js';
 
 const CASES = ['upper', 'lower'];
 /** The options system takes, so a misspelt one is refused rather than ignored. */
-const OPTIONS = ['case', 'master', 'values', 'curve', 'terminal', 'glyphs', 'why', 'propose', 'plan'];
+const OPTIONS = ['case', 'master', 'values', 'curve', 'terminal', 'glyphs', 'why', 'propose', 'plan', 'piece'];
 
 /** Which glyph each measured value is read from, by measureFont's `from` key. */
 const MEASURED_ON = /** @type {Record<string, string>} */ ({
@@ -80,14 +84,20 @@ export function parseSystemValues(pairs) {
   return out;
 }
 
+/**
+ * @typedef {{ image: string, letters: Record<string, number[][]>, pen?: number, invert?: boolean }} Piece
+ *   a lettering piece for system score: its image, each letter's copies as pixel boxes, and its pen in pixels if known
+ */
+
 /** @param {any} shared */
 export function systemTools(shared) {
   const { s } = shared;
   return {
     /**
-     * The system spec: show it, set values in it, or redraw the glyphs drawn from it.
-     * @param {'show' | 'set' | 'redraw'} [action]
-     * @param {{ case?: string, master?: string, values?: Record<string, number | null>, curve?: number | null, terminal?: string | null, glyphs?: string[] | string, why?: string, propose?: boolean, plan?: boolean }} [options]
+     * The system spec: show it, set values in it, redraw the glyphs drawn from it, or score the
+     * drawing against a piece's letters (score answers with a promise).
+     * @param {'show' | 'set' | 'redraw' | 'score'} [action]
+     * @param {{ case?: string, master?: string, values?: Record<string, number | null>, curve?: number | null, terminal?: string | null, glyphs?: string[] | string, why?: string, propose?: boolean, plan?: boolean, piece?: Piece | string }} [options]
      */
     system(action = 'show', options = {}) {
       options ??= {};
@@ -99,6 +109,8 @@ export function systemTools(shared) {
       if (!Array.isArray(glyphs) || !glyphs.every((g) => typeof g === 'string')) throw new Error('system: glyphs is a list of glyph names, such as ["H", "O"], or one string "H O"');
       if (kase !== undefined && ![...CASES, 'both'].includes(kase)) throw new Error(`system: --case is upper, lower or both; got ${kase}`);
       if (action === 'show') return show(kase);
+      if (action === 'score') return score(options.piece, master);
+      if (options.piece !== undefined) throw new Error(`system ${action}: --piece belongs to system score`);
       if (action === 'set') {
         if (!(values && Object.keys(values).length) && curve === undefined && terminal === undefined) throw new Error('system set: give at least one name=value, such as system set stem=118 --case upper');
         // The step is spelled as the raw edit is, so both make the same history entry.
@@ -116,9 +128,79 @@ export function systemTools(shared) {
         if (master !== undefined) throw new Error('system redraw: --master does not apply; a redraw draws every master, as draw does. Limit it with --case or by naming glyphs.');
         return redraw(glyphs, { why, plan, kase: kase === 'both' ? undefined : kase });
       }
-      throw new Error(`system: no action ${action}. Actions: show, set, redraw`);
+      throw new Error(`system: no action ${action}. Actions: show, set, redraw, score`);
     },
   };
+
+  /**
+   * Score the drawing against every copy of each letter in a piece (src/reference/pool.js). The pen
+   * is the piece's, given or pooled as the median of each copy's own; each copy is read in it, and
+   * each drawn letter in the system's stem. Nothing changes and nothing goes on the undo stack.
+   * @param {Piece | string | undefined} given
+   * @param {string | undefined} master
+   */
+  async function score(given, master) {
+    const piece = pieceOf(given);
+    const read = (/** @type {any} */ input) => shared.tools.reference({ action: 'letter', ...(master ? { master } : {}), ...(piece.invert !== undefined ? { invert: piece.invert } : {}), ...input });
+    const regions = Object.entries(piece.letters);
+    let pen = piece.pen ?? null;
+    const from = pen ? 'given' : null;
+    if (!pen) {
+      const pens = [];
+      for (const [, boxes] of regions) for (const region of boxes) { const m = await read({ image: piece.image, region }); if (m.pen?.pixels) pens.push(m.pen.pixels); }
+      if (!pens.length) throw new Error('system score: no copy gave a pen; give the piece\'s pen in pixels, such as "pen": 7');
+      pen = Math.round(median(pens) * 100) / 100;
+    }
+    /** @type {Record<string, any>} */
+    const letters = {};
+    const systemOff = [];
+    let masterName = null;
+    for (const [glyph, boxes] of regions) {
+      const drawnHere = !!s.font.glyphs[glyph];
+      const copies = [], overlaps = [];
+      /** @type {Record<string, number> | null} */
+      let drawn = null;
+      for (const region of boxes) {
+        if (drawnHere) {
+          const r = await read({ glyph, against: { image: piece.image, region, pen } });
+          masterName ??= r.master;
+          copies.push(r.facets.piece);
+          drawn ??= r.facets.drawn;
+          if (r.overlap != null) overlaps.push(r.overlap);
+        } else copies.push((await read({ image: piece.image, region, pen })).facets);
+      }
+      const pooled = poolLetter(copies, drawn);
+      letters[glyph] = {
+        ...(drawnHere ? {} : { drawn: false, note: `no glyph ${glyph} yet: the piece is pooled, nothing is scored` }),
+        ...pooled,
+        ...(overlaps.length ? { overlap: { copies: overlaps, median: Math.round(median(overlaps) * 1000) / 1000, note: 'ink overlap, a guide only' } } : {}),
+      };
+      for (const f of pooled.facets) if (f.kind === 'system' && f.within === false) systemOff.push(`${glyph} ${f.facet}: ${f.off > 0 ? '+' : ''}${f.off} pens`);
+    }
+    const judged = Object.values(letters).filter((l) => l.scored);
+    const verdict = !judged.length ? 'nothing drawn to score; draw the letters, then score again'
+      : systemOff.length ? `${systemOff.length} system facet${systemOff.length > 1 ? 's' : ''} off beyond the copies' own spread: ${systemOff.join('; ')}`
+        : 'every system facet is within the tolerance or the copies\' spread';
+    return { action: 'score', master: masterName, pen: { pixels: pen, from: from ?? `pooled over ${regions.reduce((n, [, b]) => n + b.length, 0)} copies` }, letters, systemOff, verdict, changed: 'nothing; system fit proposes spec values' };
+  }
+
+  /** A piece as score takes it, checked: the image, each letter's copies as pixel boxes, and the pen if known. @param {Piece | string | undefined} given @returns {Piece} */
+  function pieceOf(given) {
+    const example = 'such as --piece \'{"image":"sha256:…","letters":{"E":[[10,5,70,95],[90,5,150,95]]}}\'';
+    let p = given;
+    if (typeof p === 'string') {
+      try { p = JSON.parse(p); } catch (err) { throw new Error(`system score: --piece is not JSON (${/** @type {Error} */ (err).message}); ${example}`); }
+    }
+    if (!p || typeof p !== 'object' || Array.isArray(p)) throw new Error(`system score: give --piece with the image and each letter's copies, ${example}`);
+    const piece = /** @type {Piece} */ (p);
+    if (typeof piece.image !== 'string') throw new Error(`system score: the piece needs its image, as the chat names it ("image": "sha256:…"); ${example}`);
+    if (!piece.letters || typeof piece.letters !== 'object' || !Object.keys(piece.letters).length) throw new Error(`system score: the piece needs letters, each a list of pixel boxes [x0, y0, x1, y1]; ${example}`);
+    for (const [g, boxes] of Object.entries(piece.letters)) {
+      if (!Array.isArray(boxes) || !boxes.length || !boxes.every((b) => Array.isArray(b) && b.length === 4 && b.every(Number.isFinite))) throw new Error(`system score: letter ${g} needs a list of boxes [x0, y0, x1, y1] in pixels, one per copy; ${example}`);
+    }
+    if (piece.pen !== undefined && !(typeof piece.pen === 'number' && piece.pen > 0)) throw new Error('system score: pen is the piece\'s pen in pixels, a number above 0, such as "pen": 7');
+    return piece;
+  }
 
   /** @param {string | undefined} kase */
   function show(kase) {

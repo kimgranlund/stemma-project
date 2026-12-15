@@ -19,6 +19,7 @@ Reference images: read a picture, calibrate it to font units, trace it to polygo
 | `matrix.js` | The scoring matrix (docs/design/reference-images.md): the reference's style brief beside the drawing's, one row per measurable facet, each named by its concept in the … |
 | `module.json` | The folder's manifest: layer L1, may import core, pathops; runs in page, worker, node. |
 | `png.js` | PNG read and write in plain JS, for reference images (docs/design/reference-images.md). |
+| `pool.js` | Several copies of each letter in a lettering piece, pooled and scored against the drawing (docs/design/lettering-seeds.md, "Score and fit"). |
 | `raster.js` | Rasterizing an outline onto a reference image's pixel grid, so the two can be compared pixel for pixel. |
 | `record.js` | The reference record, specimen-record/1 (docs/design/specimen-ingestion.md): what a specimen page shows, as data with its provenance. |
 | `rubric.js` | Rubric scoring for a specimen (docs/design/specimen-ingestion.md): each category gives a position on its scale (what the design is) and a quality grade from 0 to 4 (how well it is … |

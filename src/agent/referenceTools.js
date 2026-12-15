@@ -7,7 +7,7 @@
 // ingestion.md): code measures, the model names (characters, genre, terminals), and the record says
 // which is which. Records are the project's (s.references), saved as references/<id>.json.
 
-import { decodeImage, readReference, calibrate, traceReference, compareReference, briefReference, scoreReference, DIFF_LEGEND, ingestSpecimen, checkRecord, RUBRIC, PANEL_KINDS, encodePalettePNG, encodeRGBPNG, referenceLetter, outlineLetter, letterFacets, scoreLetter } from '../reference/index.js';
+import { decodeImage, readReference, calibrate, traceReference, compareReference, briefReference, scoreReference, DIFF_LEGEND, ingestSpecimen, checkRecord, RUBRIC, PANEL_KINDS, encodePalettePNG, encodeRGBPNG, referenceLetter, outlineLetter, letterFacets, scoreLetter, letterOverlap } from '../reference/index.js';
 import { vocab } from '../vocab/index.js';
 import { masterById, masterOfTarget, resolveTarget } from '../core/model.js';
 import { imageHash } from '../core/backgroundImage.js';
@@ -146,7 +146,8 @@ export function referenceTools(shared) {
    * y down, as the image is seen); with glyph and no region, it is the glyph's outline; with both a
    * glyph and against: { image, region }, the glyph is scored against the reference's letter,
    * facet by facet. pen (pixels) reads the reference in the piece's pooled pen rather than the
-   * letter's own, and then the drawing is read in the system's stem. CLI and API only until a keyed run adds it to the model's tool (rule X10).
+   * letter's own, and then the drawing is read in the system's stem. A score also gives both sides'
+   * facets and the ink overlap of the drawing set over the piece's letter, as a guide. CLI and API only until a keyed run adds it to the model's tool (rule X10).
    * @param {{ image?: string, region?: number[], glyph?: string, master?: string, against?: { image?: string, region: number[], pen?: number }, pen?: number, invert?: boolean, threshold?: number }} input
    */
   async function letter(input) {
@@ -169,13 +170,17 @@ export function referenceTools(shared) {
     // no upright stem to take a pen from).
     const pooled = input.pen ?? input.against?.pen ?? null;
     const kase = /** @type {any} */ (s.font.glyphs[glyph])?.skeleton?.skeleton?.case ?? 'upper';
-    const stem = pooled != null && input.against ? /** @type {any} */ (measureFont(s.font, master.id))[kase]?.stem ?? null : null;
+    const stem = pooled != null ? /** @type {any} */ (measureFont(s.font, master.id))[kase]?.stem ?? null : null;
     const m = outlineLetter(ink.paths, master.metrics?.capHeight ?? 700, stem);
     const drawn = { action: 'letter', of: glyph, master: master.name, ...m, ...(stem ? { penFrom: `the system's ${kase}case stem` } : {}), facets: letterFacets(m) };
     if (!input.against) return drawn;
     const ref = await piece(input.against.image, input.against.region);
-    const score = scoreLetter(drawn.facets, letterFacets(ref));
-    return { action: 'letter', glyph, master: master.name, ...score, verdict: score.scored ? `${score.matched} of ${score.scored} facets within tolerance; error ${score.error} (under 1 is within)` : 'no facet to compare: the drawing and the reference read as different structures', ...(score.missing.length || score.extra.length ? { structure: { onlyInReference: score.missing, onlyInDrawing: score.extra } } : {}) };
+    const pieceFacets = letterFacets(ref);
+    const score = scoreLetter(drawn.facets, pieceFacets);
+    // Ink overlap is a guide beside the facets, never the score (lettering-seeds.md, 2026-12-14).
+    const hash = /** @type {string} */ (imageHash(/** @type {string} */ (input.against.image)));
+    const overlap = letterOverlap(await referenceFor(hash, { invert: input.invert ?? null, threshold: input.threshold ?? null }), input.against.region, ink.paths);
+    return { action: 'letter', glyph, master: master.name, ...score, overlap, facets: { piece: pieceFacets, drawn: drawn.facets }, verdict: score.scored ? `${score.matched} of ${score.scored} facets within tolerance; error ${score.error} (under 1 is within)` : 'no facet to compare: the drawing and the reference read as different structures', ...(score.missing.length || score.extra.length ? { structure: { onlyInReference: score.missing, onlyInDrawing: score.extra } } : {}) };
   }
 
   /** The project's reference records, by id. */
