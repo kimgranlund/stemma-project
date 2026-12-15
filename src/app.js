@@ -640,7 +640,8 @@ function reportInputs(chatMode) {
   const ua = navigator.userAgent;
   const browser = (ua.match(/(Edg|Chrome|Firefox|Version)\/(\d+)/) ?? []).slice(1, 3).join(' ').replace(/^Version/, 'Safari').replace(/^Edg/, 'Edge');
   const os = /Mac OS X/.test(ua) ? 'macOS' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : 'other';
-  const dark = document.documentElement.dataset.theme ? document.documentElement.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+  // The app follows the OS scheme only (docs/design/ui-colors.md).
+  const dark = matchMedia('(prefers-color-scheme: dark)').matches;
   return {
     turns: diagnostics.chat.turns,
     chatImages: () => chatImages.shelf.all(),

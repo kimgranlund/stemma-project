@@ -9,6 +9,7 @@ Page chrome outside the canvas: layout, the File menu, decision cards, problems,
 | `binaryFace.js` | One isolated font face for a built binary (issue #86): the exact bytes the designer received, loaded under a family name made from their digest, so it can never be confused with … |
 | `chatImages.js` | Images in the chat composer (docs/design/chat-images.md): paste an image into the message box, drop one on the composer, or pick one with the Image button. |
 | `cmdk.js` | ⌘K, "Go, do or ask" (docs/design/screen-layout.md): one field that goes to a glyph or a scene, runs a command, or asks the agent. |
+| `colors.request.json` |  |
 | `decisionCards.js` | Decision cards in the chat log: a full card when a decision arrives, a one-line link once the talk moves on, and "Decided … Undo" once answered. |
 | `decisions.js` | Decision cards: the state behind the chat's cards that shrink (docs/design/screen-layout.md, "A decision's states in the chat"). |
 | `fileMenu.js` | File controls in the top bar: one menu under the Stemma name (Kim's pick in the round 3 screens exploration) holding Save, Open and Export, and the save state beside it. |
@@ -25,7 +26,10 @@ Page chrome outside the canvas: layout, the File menu, decision cards, problems,
 | `redraw.js` | Listeners on markup that is thrown away and drawn again (P7; recipe in src/ui/INSTRUCTIONS.md). |
 | `sceneViews.js` | The scene buttons in the header and the three scenes that are views of the font rather than the editing stage: Proof, Grid and Table (docs/design/screen-layout.md). |
 | `skillProposal.js` | The body of a skill proposal, shared by the chat's decision card and the Decisions tab: what the person approves, shown before they click. |
+| `uiColors.js` | The colours of Stemma's chrome and canvas (docs/design/ui-colors.md). |
+| `uiGeometry.js` | The lengths of Stemma's chrome (docs/design/ui-geometry.md): every padding, height, radius, gap, icon and type size outside the glyph canvas, as a line a·n + b in the root font … |
 | `uiManifest.js` | The UI manifest: every part of the screen the designer can point at (scenes, left-rail panes, right-pane tabs, canvas tools and view modes), as plain data the chat agent reads … |
+| `uiMaterial.js` | The material of Stemma's chrome (docs/design/ui-materials.md): how each surface is painted, never how big it is. |
 | `viewState.js` | The view state as Solid signals, set from the session one way. |
 
 ### `panels/`

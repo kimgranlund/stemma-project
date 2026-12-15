@@ -396,6 +396,11 @@ export function readSources(tree, designspacePath) {
   return { font, report };
 }
 
+/** readGlif, with the file named in the error: a .glif that does not parse is one of hundreds. @param {string} path @param {string} text */
+function readGlifAt(path, text) {
+  try { return readGlif(text, null); } catch (err) { throw new Error(`${path}: ${/** @type {Error} */ (err).message}`, { cause: err }); }
+}
+
 /** The glyphs of one UFO layer folder: name -> readGlif result. */
 function readLayerGlyphs(tree, ufo, dir, report) {
   const t = toText(tree.get(join(ufo, dir, 'contents.plist')));
@@ -403,7 +408,7 @@ function readLayerGlyphs(tree, ufo, dir, report) {
   for (const [name, file] of Object.entries(t == null ? {} : parsePlist(t))) {
     const g = toText(tree.get(join(ufo, dir, file)));
     if (g == null) { report.problems.push({ file: join(ufo, dir, file), problem: `layer ${dir} lists ${name} but the file is missing`, fix: 'Restore the file or remove it from that layer\'s contents.plist.' }); continue; }
-    glyphs.set(name, readGlif(g, null));
+    glyphs.set(name, readGlifAt(join(ufo, dir, file), g));
   }
   return glyphs;
 }
@@ -425,7 +430,7 @@ function readUFO(tree, ufo, report) {
     for (const [name, file] of Object.entries(plist(join(dir, 'contents.plist'), {}))) {
       const t = toText(tree.get(join(ufo, dir, file)));
       if (t == null) { report.problems.push({ file: join(ufo, dir, file), problem: `smart layer ${n} of ${name} is listed but the file is missing`, fix: 'Restore the file or remove it from that layer\'s contents.plist.' }); continue; }
-      const g = readGlif(t, null);
+      const g = readGlifAt(join(ufo, dir, file), t);
       (smart.get(name) ?? smart.set(name, []).get(name)).push(g.layer);
     }
   }
@@ -435,7 +440,7 @@ function readUFO(tree, ufo, report) {
   for (const [name, file] of Object.entries(contents)) {
     const t = toText(tree.get(join(glyphDir, file)));
     if (t == null) { report.problems.push({ file: join(glyphDir, file), problem: `glyph ${name} is listed in contents.plist but the file is missing`, fix: 'Remove it from contents.plist or restore the file.' }); continue; }
-    const g = readGlif(t, null);
+    const g = readGlifAt(join(glyphDir, file), t);
     report.assignedIds += g.assignedIds;
     glyphs.set(name, g);
   }

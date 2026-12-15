@@ -71,7 +71,7 @@ export function treatmentsModel(cuts, report, schemas = {}) {
 export default {
   id: 'treatments',
   label: 'Cuts',
-  icon: '✂',
+  icon: 'scissors',
   title: 'Treatments: pick a live cut, see where its values come from, and change one',
   mount(el, { session, ui }) {
     // The html template compiler needs a document when it loads, and tests import this file

@@ -17,7 +17,7 @@
 //   files.sample({ action: 'save', name: 'EVE', text: 'EVE', occurrence: 'last E' });   saved proof samples (view state)
 //   await files.compare({ sample: 'EVE' });      the sample in the source against the exact bytes of the last build
 //
-// Open edit proposals are saved in proposals/ and rebuilt from their steps on open (savedProposals.js).
+// Open edit and export proposals are saved in proposals/ and rebuilt on open (savedProposals.js).
 // derive is in derivedStyles.js and checkpoint, checkpoints and restore in checkpointFiles.js; this
 // file composes them over its store, session and save.
 //
@@ -52,7 +52,8 @@ export function createFileService({ store, session, download = () => {}, now = (
   const { save, dirty } = saved;
   const proof = proofSamples({ session, store, projectId, dirty });
   // Hook order matters: saved proposals, then feature code and traced images, then proof samples.
-  keepProposals({ session, store, now, hooks });
+  // A saved export proposal is rebuilt by asking for the export again (exporting is made below, and called only on open).
+  const kept = keepProposals({ session, store, now, hooks, exportFont: (req) => exporting.exportFont(req) });
   keepReferences({ session, store, hooks });
   const opening = openingTools({ store, session, now, newSessionId, attachments, hooks, saved, proof, projectId });
   proof.register(hooks);
@@ -67,6 +68,8 @@ export function createFileService({ store, session, download = () => {}, now = (
     get samples() { return proof.book; },
     get linked() { return saved.linked; },
     get projectId() { return projectId(); },
+    /** Rebuild proposals from their saved records, [path, text] pairs (savedProposals.js). @param {Array<[string, string]>} entries */
+    async reopenProposals(entries) { return kept.reopen(entries); },
     /** Mark the current revision as saved (a font loaded from elsewhere). */
     markSaved: saved.markSaved,
   };
@@ -94,7 +97,7 @@ export function createFileService({ store, session, download = () => {}, now = (
 export const TOOL_OF_METHOD = /** @type {const} */ ({
   saveAs: 'project', list: 'project', remove: 'project', storage: 'project', freeStorage: 'project', open: 'project',
   openFiles: 'project', openGlyphs: 'project', openZip: 'project', newFamily: 'project', save: 'project', link: 'project',
-  checkpoint: 'project', checkpoints: 'project', restore: 'project', export: 'project', accept: 'project',
+  checkpoint: 'project', checkpoints: 'project', restore: 'project', export: 'project', accept: 'project', reopenProposals: 'project',
   sample: 'sample', compare: 'sample', derive: 'derive',
 });
 

@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>Stemma prototype</title>
+<link rel="stylesheet" href="src/colors.css">
+<link rel="stylesheet" href="src/tokens.css">
 <link rel="stylesheet" href="src/app.css">
 </head>
 <body>
@@ -19,17 +21,17 @@
     <button id="cmdk-open" type="button" class="cmdk-open" aria-haspopup="dialog" aria-controls="cmdk" title="Go to a glyph or scene, run a command, or ask the agent (Cmd-K, Ctrl-K)"><kbd>⌘K</kbd><span class="cmdk-open-label">Go, do or ask</span></button>
     <button id="agent-toggle" type="button" class="agent-toggle" aria-controls="right-pane" aria-expanded="false" title="Show the agent's chat, decisions, changes and problems">Agent <span class="badge dot" data-badge="agent" hidden></span></button>
     <button id="problems-bell" type="button" class="icon-btn bell" title="Problems: errors from the page, the workers, the chat and the canvas" aria-label="Problems" aria-controls="panel-problems">
-      <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 1.5a1 1 0 0 1 1 1v.6a4.5 4.5 0 0 1 3.5 4.4v3l1.2 1.6a.5.5 0 0 1-.4.8H2.7a.5.5 0 0 1-.4-.8L3.5 10.5v-3A4.5 4.5 0 0 1 7 3.1v-.6a1 1 0 0 1 1-1zM6.3 14h3.4a1.7 1.7 0 0 1-3.4 0z" fill="currentColor"/></svg>
+      <span class="icon icon-bell" aria-hidden="true"></span>
       <span class="badge alert" hidden></span>
     </button>
-    <button id="undo" type="button" class="icon-btn" title="Undo (Cmd-Z)" aria-label="Undo">↶</button>
-    <button id="redo" type="button" class="icon-btn" title="Redo (Cmd-Shift-Z)" aria-label="Redo">↷</button>
+    <button id="undo" type="button" class="icon-btn" title="Undo (Cmd-Z)" aria-label="Undo"><span class="icon icon-arrow-u-up-left" aria-hidden="true"></span></button>
+    <button id="redo" type="button" class="icon-btn" title="Redo (Cmd-Shift-Z)" aria-label="Redo"><span class="icon icon-arrow-u-up-right" aria-hidden="true"></span></button>
   </header>
   <main class="layout" id="layout">
     <nav class="rail" aria-label="Panes">
-      <button type="button" data-rail="glyphs" aria-controls="left-pane" aria-expanded="false" title="Glyphs"><span aria-hidden="true">Aa</span><span class="rail-label">Glyphs</span></button>
-      <button type="button" data-rail="selection" aria-controls="left-pane" aria-expanded="false" title="Selection: how to select and edit"><span aria-hidden="true">◇</span><span class="rail-label">Selection</span></button>
-      <button type="button" data-rail="find" aria-controls="left-pane" aria-expanded="false" title="Find: selectors and commands"><span aria-hidden="true">⌕</span><span class="rail-label">Find</span></button>
+      <button type="button" data-rail="glyphs" aria-controls="left-pane" aria-expanded="false" title="Glyphs"><span class="icon icon-text-aa" aria-hidden="true"></span><span class="rail-label">Glyphs</span></button>
+      <button type="button" data-rail="selection" aria-controls="left-pane" aria-expanded="false" title="Selection: how to select and edit"><span class="icon icon-bezier-curve" aria-hidden="true"></span><span class="rail-label">Selection</span></button>
+      <button type="button" data-rail="find" aria-controls="left-pane" aria-expanded="false" title="Find: selectors and commands"><span class="icon icon-magnifying-glass" aria-hidden="true"></span><span class="rail-label">Find</span></button>
     </nav>
     <aside class="left-pane" id="left-pane" aria-label="Left pane" hidden>
       <div class="pane-body">
@@ -78,8 +80,8 @@
       <div id="scene-view" class="scene-view" hidden></div>
       <div id="thread-pin" class="decision full thread-pin" role="group" aria-label="Question on the canvas" hidden></div>
       <div id="problem-notice" class="problem-notice" role="status" hidden>
-        <span class="warn-mark" aria-hidden="true">⚠</span><span data-text></span>
-        <button type="button" data-act="view">View</button><button type="button" data-act="report">Report…</button><button type="button" data-act="dismiss" aria-label="Dismiss">✕</button>
+        <span class="icon icon-warning warn-mark" aria-hidden="true"></span><span data-text></span>
+        <button type="button" data-act="view">View</button><button type="button" data-act="report">Report…</button><button type="button" data-act="dismiss" aria-label="Dismiss" class="icon-btn"><span class="icon icon-x" aria-hidden="true"></span></button>
       </div>
       <div class="canvas-controls"><div id="tension-control" class="tension-control" role="group" aria-label="Curve tension" hidden></div><div id="bounds-control" class="tension-control bounds-control" role="group" aria-label="Selection size" hidden></div></div>
       <div class="axis-bar" role="toolbar" aria-label="Tools and masters">
@@ -113,14 +115,14 @@
             <div class="composer-context" data-chat-images role="group" aria-label="Images sent with your next message" aria-live="polite" hidden></div>
             <textarea rows="2" spellcheck="true" aria-label="Message the agent" placeholder="Ask the agent; /name runs a skill or a command"></textarea>
             <div class="composer-row">
-              <button type="button" class="ghost-btn" data-chat-image aria-label="Add an image" title="Add an image to the message (or paste or drop one)"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="1.75" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="5.5" cy="6.25" r="1.25" fill="currentColor"/><path d="M2.5 12.25 6.25 8.5l2.5 2.5 2-2 2.75 2.75" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg></button>
+              <button type="button" class="ghost-btn" data-chat-image aria-label="Add an image" title="Add an image to the message (or paste or drop one)"><span class="icon icon-image" aria-hidden="true"></span></button>
               <span class="spacer"></span>
               <span class="pickers" data-chat-pickers hidden>
                 <select data-chat-model aria-label="Model"></select>
                 <select data-chat-effort aria-label="Effort"></select>
               </span>
               <span class="visually-hidden" role="status" data-chat-busy-status></span>
-              <button class="primary send-stop" type="button" data-chat-send title="Send (Enter)"><span class="send-label">Send</span><svg class="stop-mark" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><circle class="stop-track" cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2"/><circle class="stop-ring" cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" pathLength="100" stroke-dasharray="28 72"/><rect x="7" y="7" width="6" height="6" rx="1" fill="currentColor"/></svg></button>
+              <button class="primary send-stop" type="button" data-chat-send title="Send (Enter)"><span class="send-label">Send</span><svg class="stop-mark" viewBox="0 0 20 20" aria-hidden="true"><circle class="stop-track" cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2"/><circle class="stop-ring" cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" pathLength="100" stroke-dasharray="28 72"/><rect x="7" y="7" width="6" height="6" rx="1" fill="currentColor"/></svg></button>
             </div>
           </form>
         </div>
@@ -158,7 +160,7 @@
   </dialog>
   <dialog id="report-dialog" class="report-dialog" aria-labelledby="report-title">
     <form method="dialog">
-      <header><h2 id="report-title" data-report-heading>Report a problem</h2><button type="button" class="icon-btn" data-act="close" aria-label="Close">✕</button></header>
+      <header><h2 id="report-title" data-report-heading>Report a problem</h2><button type="button" class="icon-btn" data-act="close" aria-label="Close"><span class="icon icon-x" aria-hidden="true"></span></button></header>
       <div class="report-body">
         <div class="report-fields">
           <label>Type <select name="type"></select></label>
