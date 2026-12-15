@@ -14,6 +14,7 @@
   "public": [
     "anatomy.js",
     "index.js",
-    "ink.js"
+    "ink.js",
+    "quality.js"
   ]
 }

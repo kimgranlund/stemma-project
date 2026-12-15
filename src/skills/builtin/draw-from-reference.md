@@ -69,7 +69,9 @@ node count is the corner count, and make edges that should match match.
    sidebearing `draw` reports, so the image sits under the drawing.
 5. **Check the drawing.** `check` on the glyph: no missing extremes, no handles outside their triangle, no
    zero handles, right directions. `anatomy` (or `measure`): stems that should match do, to the unit. Count the
-   nodes: a plain letter needs a dozen or two, not sixty.
+   nodes: a plain letter needs a dozen or two, not sixty. `reference score` gives all of this as its quality
+   rows (extremes, handles, smoothness, stems, nodes, notches), each naming the nodes that fail, before its
+   fidelity facets: fix every failing quality row before you look at fidelity.
 6. **Check against the image.** For filled letters, `reference compare` gives the IoU and the regions that
    differ; use it to find where a stroke is too wide, too narrow or misplaced, and fix the skeleton's numbers,
    not single nodes. IoU of 0.90 is a guide, not the finish line: a drawing with clean nodes and matching

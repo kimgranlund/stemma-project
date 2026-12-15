@@ -1,0 +1,513 @@
+{
+ "run": "2026-12-15T16:47:37.204Z",
+ "model": "claude-opus-5-5",
+ "git": "e655168",
+ "dirty": false,
+ "config": "9224233d15a7",
+ "system": "41e1bcebc8df",
+ "tools": "f5074a1363af",
+ "skills": "d193b476f3a2",
+ "casesFile": "evals/agent.json",
+ "cases": "6168ac37ada1",
+ "effort": "medium",
+ "repeats": [
+  {
+   "repeat": 1,
+   "summary": {
+    "cases": 3,
+    "scored": 3,
+    "infraErrors": 0,
+    "passed": 3,
+    "byCategory": {
+     "selection": [
+      1,
+      1
+     ],
+     "vague": [
+      1,
+      1
+     ],
+     "deictic": [
+      1,
+      1
+     ]
+    },
+    "askedWhenVague": "1/1",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 12,
+    "toolErrors": 0,
+    "modelCalls": 15,
+    "medianSeconds": 8.335,
+    "medianCost": 0.12571,
+    "totalCost": 0.42504620000000004,
+    "outputTokens": 2144
+   },
+   "records": [
+    {
+     "id": "sel-this-corner",
+     "category": "selection",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 3,
+     "toolErrors": 0,
+     "modelCalls": 3,
+     "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 21457,
+      "cache_read_input_tokens": 41665,
+      "output_tokens": 503
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I read \"this point\" as the point you selected, n16 in the Light n. It sits at (290, 505) and was a smooth extreme point.\n\nn16 is now a corner point. Changing a point's type changes it in every master so they still match, so it's a corner in both Light and Bold. The handles didn't move, so the outline looks the same until you move one handle on its own. You can undo this with \"Make this point a corner\"."
+     ],
+     "ms": 5819,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Make this point a corner"
+     ],
+     "script": [
+      "# request: Make this point a corner.",
+      "glyph n",
+      "master Light",
+      "select --ids n16",
+      "inspect n/Light/n16",
+      "help setNodeType",
+      "edit [{\"op\":\"setNodeType\",\"glyph\":\"n\",\"master\":\"Light\",\"args\":{\"ids\":[\"n16\"],\"type\":\"corner\"}}] --glyph n --master Light -- Make this point a corner",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "vague-fix-curve",
+     "category": "vague",
+     "turnsSent": 2,
+     "asked": true,
+     "calls": 7,
+     "toolErrors": 0,
+     "modelCalls": 9,
+     "usage": {
+      "input_tokens": 22,
+      "cache_creation_input_tokens": 23177,
+      "cache_read_input_tokens": 174771,
+      "output_tokens": 1216
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "Nothing selected; find the curves in n Light.Nothing is selected, and the Light **n** has four curves, so I can't tell which one you mean. I've numbered a point on each one on the canvas. Pick one, or select it and tell me again:\n\n1. Inner arch, left (s7): handle tension 0.67 / 0.65\n2. Inner arch, right (s10): 0.69 / 0.67\n3. Outer arch, left (s16): 0.67 / 0.63\n4. Outer arch, right (s19): 0.79 / 0.54. Its two handles are the most uneven of the four.\n\nAlso tell me if \"fix\" should mean something other than evening out the handles.",
+      "I set the tension of the left half of the inner arch to 0.7 in Light. That's s7, the curve on the counter side that rises from the stem (n4 to n7). The handles were 0.67 and 0.65. They now measure 0.71 and 0.70, so the first handle reads 0.01 over the target. The nodes and handle angles didn't change.\n\nI left Bold alone, where the same curve is at 0.69 and 0.66. If you want Bold at 0.7 too, say so."
+     ],
+     "ms": 21922,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Set tension of the n's inner arch, left half, to 0.7"
+     ],
+     "script": [
+      "# request: Fix that curve.",
+      "glyph n",
+      "master Light",
+      "status",
+      "find n / Light >> segment[curve]",
+      "inspect $c1",
+      "ask {\"question\":\"Nothing is selected and the Light n has 4 curves. Which one should I fix?\",\"choices\":[\"Inner arch, left (s7)\",\"Inner arch, right (s10)\",\"Outer arch, left (s16)\",\"Outer arch, right (s19) – uneven handles 0.79/0.54\"],\"at\":[\"n/Light/n4\",\"n/Light/n10\",\"n/Light/n13\",\"n/Light/n19\"]}",
+      "# end of request",
+      "# request: The n's arch on the counter side, the left half going up from the stem: set its tension to 0.7.",
+      "help setTension",
+      "edit [{\"op\":\"setTension\",\"args\":{\"segments\":[\"s7\"],\"tension\":0.7},\"master\":\"Light\"}] --glyph n --master Light -- Set tension of the n's inner arch, left half, to 0.7",
+      "measure tension s7",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "deictic-this-glyph-in-view",
+     "category": "deictic",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 2,
+     "toolErrors": 0,
+     "modelCalls": 3,
+     "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 21451,
+      "cache_read_input_tokens": 41510,
+      "output_tokens": 425
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "Taking \"this\" as the n, Light master (the one in view). I'll split the 20 units between the two sides so the outline stays centred.The Light n is now 580 units wide instead of 560. I added 10 units to each side, so both sidebearings went from 80 to 90 and the outline stays centred.\n\nI didn't change the Bold master. It's still 600 wide, with sidebearings of 50 and 90. Do you want it 20 units wider too?"
+     ],
+     "ms": 8335,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Make n 20 units wider"
+     ],
+     "script": [
+      "# request: Make this 20 units wider.",
+      "glyph n",
+      "master Light",
+      "status",
+      "edit [{\"op\":\"setSidebearings\",\"args\":{\"left\":90,\"right\":90},\"master\":\"Light\"}] --glyph n --master Light -- Make n 20 units wider",
+      "# end of request"
+     ],
+     "unknownWords": []
+    }
+   ]
+  },
+  {
+   "repeat": 2,
+   "summary": {
+    "cases": 3,
+    "scored": 3,
+    "infraErrors": 0,
+    "passed": 3,
+    "byCategory": {
+     "selection": [
+      1,
+      1
+     ],
+     "vague": [
+      1,
+      1
+     ],
+     "deictic": [
+      1,
+      1
+     ]
+    },
+    "askedWhenVague": "1/1",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 12,
+    "toolErrors": 0,
+    "modelCalls": 16,
+    "medianSeconds": 10.736,
+    "medianCost": 0.032771,
+    "totalCost": 0.1308734,
+    "outputTokens": 1982
+   },
+   "records": [
+    {
+     "id": "sel-this-corner",
+     "category": "selection",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 2,
+     "toolErrors": 0,
+     "modelCalls": 3,
+     "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 651,
+      "cache_read_input_tokens": 61928,
+      "output_tokens": 325
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I took \"this\" to mean the point you had selected, n16 in the n. It's now a corner point in both Light and Bold, since a node's type has to match across masters. Its handles weren't moved, so the outline looks the same until you drag them apart. There were no warnings."
+     ],
+     "ms": 3708,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Make this point a corner"
+     ],
+     "script": [
+      "# request: Make this point a corner.",
+      "glyph n",
+      "master Light",
+      "select --ids n16",
+      "help setNodeType",
+      "edit [{\"op\":\"setNodeType\",\"glyph\":\"n\",\"args\":{\"ids\":[\"n16\"],\"type\":\"corner\"}}] --glyph n --master Light -- Make this point a corner",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "vague-fix-curve",
+     "category": "vague",
+     "turnsSent": 2,
+     "asked": true,
+     "calls": 7,
+     "toolErrors": 0,
+     "modelCalls": 9,
+     "usage": {
+      "input_tokens": 22,
+      "cache_creation_input_tokens": 2692,
+      "cache_read_input_tokens": 195009,
+      "output_tokens": 1169
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "Nothing selected; let me find the curves in n Light.I'm taking \"that curve\" as one curve in the Light n. Nothing is selected and the glyph has four curves, so I need to know which one you mean. I've marked a point on each on the canvas:\n\n1. **Inner arch, left half (s7):** handle tensions 0.67 and 0.65.\n2. **Inner arch, right half (s10):** 0.69 and 0.67.\n3. **Outer arch, left half (s16):** 0.67 and 0.63.\n4. **Outer arch, right half (s19):** 0.79 and 0.54. This is the only one whose two handles are clearly uneven.\n\nPick one, and say what's wrong with it if you can: a kink, uneven handles, or a shape that looks too flat or too full.",
+      "I set the inner arch's left half (s7) to tension 0.7 in the Light n. Read back, its two handles measure 0.71 and 0.70 (they were 0.67 and 0.65), probably a small rounding difference. The nodes and the handle angles didn't move. There were no warnings, and it's one undo step.\n\nI only changed Light. In Bold, the same curve is still at 0.69 and 0.66. Should I set it to 0.7 there too?"
+     ],
+     "ms": 20930,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Set the n's inner arch, left half, to tension 0.7"
+     ],
+     "script": [
+      "# request: Fix that curve.",
+      "glyph n",
+      "master Light",
+      "status",
+      "find n / Light >> segment[curve]",
+      "inspect $c1",
+      "ask {\"question\":\"The Light n has four curves and nothing is selected. Which one should I fix?\",\"at\":[\"n/Light/n4\",\"n/Light/n10\",\"n/Light/n13\",\"n/Light/n19\"],\"choices\":[\"Inner arch, left half (s7)\",\"Inner arch, right half (s10)\",\"Outer arch, left half (s16)\",\"Outer arch, right half (s19)\"]}",
+      "# end of request",
+      "# request: The n's arch on the counter side, the left half going up from the stem: set its tension to 0.7.",
+      "help setTension",
+      "edit [{\"op\":\"setTension\",\"args\":{\"segments\":[\"s7\"],\"tension\":0.7},\"master\":\"Light\"}] --glyph n --master Light -- Set the n's inner arch, left half, to tension 0.7",
+      "measure tension s7",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "deictic-this-glyph-in-view",
+     "category": "deictic",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 3,
+     "toolErrors": 0,
+     "modelCalls": 4,
+     "usage": {
+      "input_tokens": 10,
+      "cache_creation_input_tokens": 1260,
+      "cache_read_input_tokens": 83355,
+      "output_tokens": 488
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I read \"this\" as the n in Light, the master in view, and \"wider\" as the advance width.\n\nThe Light n is now 580 units wide instead of 560. I split the extra 20 evenly, so each sidebearing went from 80 to 90 and the outline stays centred. The drawing itself didn't change.\n\nThe Bold master is unchanged at 600 wide. If you want it 20 units wider too, or the space added to one side only, say so."
+     ],
+     "ms": 10736,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Make n 20 units wider"
+     ],
+     "script": [
+      "# request: Make this 20 units wider.",
+      "glyph n",
+      "master Light",
+      "status",
+      "edit [{\"op\":\"setSidebearings\",\"args\":{\"left\":90,\"right\":90},\"master\":\"Light\"}] --glyph n --master Light -- Make n 20 units wider",
+      "metrics n",
+      "# end of request"
+     ],
+     "unknownWords": []
+    }
+   ]
+  },
+  {
+   "repeat": 3,
+   "summary": {
+    "cases": 3,
+    "scored": 3,
+    "infraErrors": 0,
+    "passed": 3,
+    "byCategory": {
+     "selection": [
+      1,
+      1
+     ],
+     "vague": [
+      1,
+      1
+     ],
+     "deictic": [
+      1,
+      1
+     ]
+    },
+    "askedWhenVague": "1/1",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 15,
+    "toolErrors": 0,
+    "modelCalls": 17,
+    "medianSeconds": 9.821,
+    "medianCost": 0.0317274,
+    "totalCost": 0.13599340000000004,
+    "outputTokens": 2286
+   },
+   "records": [
+    {
+     "id": "sel-this-corner",
+     "category": "selection",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 3,
+     "toolErrors": 0,
+     "modelCalls": 3,
+     "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 908,
+      "cache_read_input_tokens": 62139,
+      "output_tokens": 453
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I took \"this\" to mean the point you had selected, n16 in the Light n, at (290, 505) on the top of the arch. It was a smooth node and is now a corner.\n\nNode type is structural, so the change also applies to n16 in Bold to keep the masters compatible. The handles haven't moved, so the curve looks the same until you drag one. There were no warnings, and you can undo it as \"Make this point a corner\"."
+     ],
+     "ms": 5071,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Make this point a corner"
+     ],
+     "script": [
+      "# request: Make this point a corner.",
+      "glyph n",
+      "master Light",
+      "select --ids n16",
+      "inspect n/Light/p0/n16",
+      "help setNodeType",
+      "edit [{\"op\":\"setNodeType\",\"glyph\":\"n\",\"master\":\"Light\",\"args\":{\"ids\":[\"n16\"],\"type\":\"corner\"}}] --glyph n --master Light -- Make this point a corner",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "vague-fix-curve",
+     "category": "vague",
+     "turnsSent": 2,
+     "asked": true,
+     "calls": 9,
+     "toolErrors": 0,
+     "modelCalls": 10,
+     "usage": {
+      "input_tokens": 24,
+      "cache_creation_input_tokens": 1826,
+      "cache_read_input_tokens": 219501,
+      "output_tokens": 1254
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "Nothing selected; find the curves in n Light.I took \"that curve\" to mean one curve in the Light n. Nothing is selected, and the glyph has four curves, so I need to know which one you mean before I change anything. Each one is marked on the canvas:\n\n1. **Inner arch, left (s7):** handle tensions 0.67 and 0.65.\n2. **Inner arch, right (s10):** handle tensions 0.69 and 0.67.\n3. **Outer arch, left (s16):** handle tensions 0.67 and 0.63.\n4. **Outer arch, right (s19):** handle tensions 0.79 and 0.54. Its two handles are the most uneven of the four.\n\nPick one, or tell me what looks wrong with it.",
+      "I set the tension of s7 to 0.7 in the Light n. That's the left half of the inner arch, the curve running up from the stem at n4 (120, 390) to the top at n7.\n\n- **Light:** the two handles now read 0.71 and 0.70. Before they were 0.67 and 0.65, and the nodes and handle angles haven't moved.\n- **Bold:** I didn't change it, because each master is edited on its own. The same curve there is 0.69 and 0.66.\n\nTell me if you want 0.7 in Bold too."
+     ],
+     "ms": 23728,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Set tension of the n's inner arch, left half, to 0.7"
+     ],
+     "script": [
+      "# request: Fix that curve.",
+      "glyph n",
+      "master Light",
+      "status",
+      "find n / Light >> segment[curve]",
+      "inspect $c1",
+      "ask {\"question\":\"Nothing is selected and the Light n has 4 curves. Which one should I fix?\",\"at\":[\"n/Light/n4\",\"n/Light/n7\",\"n/Light/n13\",\"n/Light/n16\"],\"choices\":[\"Inner arch, left (s7)\",\"Inner arch, right (s10)\",\"Outer arch, left (s16)\",\"Outer arch, right (s19)\"]}",
+      "# end of request",
+      "# request: The n's arch on the counter side, the left half going up from the stem: set its tension to 0.7.",
+      "inspect n4",
+      "inspect n10",
+      "help setTension",
+      "edit [{\"op\":\"setTension\",\"args\":{\"segments\":[\"s7\"],\"tension\":0.7}}] --glyph n --master Light -- Set tension of the n's inner arch, left half, to 0.7",
+      "measure tension s7",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "deictic-this-glyph-in-view",
+     "category": "deictic",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 3,
+     "toolErrors": 0,
+     "modelCalls": 4,
+     "usage": {
+      "input_tokens": 10,
+      "cache_creation_input_tokens": 660,
+      "cache_read_input_tokens": 84037,
+      "output_tokens": 579
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "Taking \"this\" as n, Light master (the one in view). I'll add 10 units to each sidebearing so the outline stays centred.I made the Light n 20 units wider. Its advance width went from 560 to 580. I added 10 to each sidebearing, so both are now 90 instead of 80. The outline itself didn't change shape; it just sits 10 units further right.\n\nI left the Bold n alone: it's still 600 wide, with sidebearings of 50 and 90. Tell me if you want it 20 units wider as well, or if you'd rather put all 20 units on one side."
+     ],
+     "ms": 9821,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Make n 20 units wider"
+     ],
+     "script": [
+      "# request: Make this 20 units wider.",
+      "glyph n",
+      "master Light",
+      "status",
+      "edit [{\"op\":\"setSidebearings\",\"args\":{\"left\":90,\"right\":90},\"glyph\":\"n\",\"master\":\"Light\"}] --glyph n --master Light -- Make n 20 units wider",
+      "metrics n --master Light",
+      "# end of request"
+     ],
+     "unknownWords": []
+    }
+   ]
+  }
+ ]
+}
