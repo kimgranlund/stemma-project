@@ -25,6 +25,34 @@ Third-party code, vendored as is. Never edit; replace the whole file and note th
 | `opentype.min.d.mts` | Types for the vendored opentype.js build: left open (any), so type checking covers our code and never the minified vendor file. |
 | `opentype.min.mjs` |  |
 
+### `phosphor/`
+
+| File | What it is |
+|---|---|
+| `LICENSE` |  |
+| `README.md` | - What: the icons Stemma's chrome shows, each an SVG file from Phosphor's regular weight, copied as is. |
+| `align-top.svg` |  |
+| `arrow-u-up-left.svg` |  |
+| `arrow-u-up-right.svg` |  |
+| `arrows-in-line-horizontal.svg` |  |
+| `arrows-left-right.svg` |  |
+| `arrows-out-line-horizontal.svg` |  |
+| `bell.svg` |  |
+| `bezier-curve.svg` |  |
+| `caret-down.svg` |  |
+| `flask.svg` |  |
+| `image.svg` |  |
+| `magnifying-glass.svg` |  |
+| `puzzle-piece.svg` |  |
+| `quotes.svg` |  |
+| `scissors.svg` |  |
+| `sliders-horizontal.svg` |  |
+| `stack.svg` |  |
+| `text-aa.svg` |  |
+| `text-italic.svg` |  |
+| `warning.svg` |  |
+| `x.svg` |  |
+
 ### `solid/`
 
 | File | What it is |

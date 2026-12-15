@@ -35,6 +35,8 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
   const sel = () => session.state.selection;
 
   const modelPoint = (e) => view.eventToModel(e, input);
+  /** The pointer target in px, --target in src/tokens.css (WCAG 2.2, 2.5.8); 24 where no stylesheet is loaded (tests). */
+  const pointerTarget = () => parseFloat(globalThis.getComputedStyle?.(input).getPropertyValue('--target') ?? '') || 24;
 
   /** The selected ids that are points on this layer: anchors move with their own op, and an id an undo removed is left out. */
   function selectedPoints() {
@@ -86,6 +88,7 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     if (session.state.cutMode) { pickCut(p); return; }
     let hit = hitTest(layer(), p, { r: view.units(6), rs: view.units(4), selection: sel() });
     // Anchors come after nodes and handles, before segments: an anchor on a node leaves the node grabbable.
+    // A point's wider pointer target (--target) comes after both, so it never takes an anchor under the pointer.
     if (!hit || hit.kind === 'segment') {
       const a = hitAnchor(layer(), p, view.units(6));
       if (a) {
@@ -96,6 +99,7 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
         return;
       }
     }
+    hit ??= hitTest(layer(), p, { r: view.units(6), rs: view.units(4), reach: view.units(pointerTarget() / 2), selection: sel() });
     const now = performance.now();
     const isDouble = hit && lastClick.id === hit.id && now - lastClick.time < 350;
     lastClick = { time: now, id: hit?.id ?? null };
@@ -244,8 +248,22 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
 
   function onKeyDown(e) {
     if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
-    // Space is tracked in both halves, so Space-drag pans whichever half the press lands in.
+    // Space is tracked in both halves, so Space-drag pans whichever half the press lands in. On a control reached by
+    // the keyboard (data-focus-by, set by src/ui/controls.js) it presses the control instead (WAI-ARIA APG: Space
+    // activates a button); a control focused by a click keeps Space for panning, as before.
+    if (e.key === ' ' && e.target?.dataset?.focusBy === 'keyboard' && e.target.closest('button, summary, a[href], [role="tab"], [role="menuitem"]')) return;
     if (e.key === ' ') { spaceDown = true; e.preventDefault(); return; }
+    // A control that took the key (an arrow between segments, src/ui/controls.js) keeps it. Checked after Space, which
+    // both halves track and the first half's preventDefault would otherwise hide from the second.
+    if (e.defaultPrevented) return;
+    // Tab steps through points once the person works on the canvas, as in Glyphs: after a press on the canvas, or on a
+    // control focused by a click. Otherwise it moves focus, so a keyboard user reaches the controls (src/ui/controls.js
+    // records data-focus-by on the control and data-pointer-in, canvas or chrome, on the page).
+    if (e.key === 'Tab') {
+      const t = e.target;
+      const onControl = t && t !== document.body && t !== document.documentElement && !t.closest?.('.stage');
+      if (onControl ? t.dataset?.focusBy !== 'pointer' : document.documentElement.dataset.pointerIn !== 'canvas') return;
+    }
     if (!hasKeys()) return;
     const k = canvasKey(e);
     if (!k) return;

@@ -6,7 +6,7 @@ Kim Granlund, 12 December 2026. The rules it produces are in `.claude/rules/`, o
 
 ## How the rubric works
 
-The rubric has 59 criteria in eleven groups, and each one either passes or fails. It applies to every pull request in stemma-project during the cleanup, and afterwards it becomes the `.claude/rules/*.md` files.
+The rubric has 62 criteria in twelve groups (U, UI geometry and icons, joined on 15 December 2026), and each one either passes or fails. It applies to every pull request in stemma-project during the cleanup, and afterwards it becomes the `.claude/rules/*.md` files.
 
 - **Pass or fail, never a score out of 5.** A criterion names what a reviewer can point at: a file, a line, a check that exits non-zero. Each one has an example of good and bad code from this repo.
 - **Severity.** *Blocker* criteria guard the architecture rules in the project instructions: one kernel, stable ids, Glyphs terms, workers. A PR that fails one does not merge. *Major* criteria fail the PR unless the PR body says why and files a follow-up. *Minor* criteria are noted and fixed in the next slice.
@@ -358,6 +358,19 @@ Native signals are not an option yet: the TC39 Signals proposal is Stage 1, with
 
 Sources, checked 12 December 2026: the npm registry for `solid-js` (latest 2.0.5, published 6 December 2026; 2.0.0 on 17 November 2026), `@solidjs/signals` 2.0.5, `@solidjs/web` 2.0.5 and `@solidjs/html` 2.0.3; the `@solidjs/html` README; the [TC39 Stage 1 proposals list](https://github.com/tc39/proposals/blob/main/stage-1-proposals.md) and the [Signals proposal README](https://github.com/tc39/proposal-signals); [MDN, EventTarget.addEventListener](https://developer.mozilla.org/en-US/docs/Web/API/EventTarget/addEventListener), `signal` option, read from MDN's source repository. The read-after-write result and the 0.75 ms figure were measured in this session.
 
+## U. UI geometry and icons
+
+The chrome's lengths and icons, added on 15 December 2026 with `docs/design/ui-geometry.md`, which holds the reasons and the system's table. The rules are in `.claude/rules/ui.md`.
+
+| # | Severity | Criterion | Check |
+|---|---|---|---|
+| U1 | Major | A length in the chrome is a token from `src/tokens.css`, generated from the lines in `src/ui/uiGeometry.js`; a length that is not the system's says why in a `raw px:` comment. | `raw-px`, `build-tokens.mjs --check` |
+| U2 | Major | Every icon is a vendored Phosphor SVG painted by an `.icon-<name>` rule. | `test/icons.test.js` |
+| U3 | Minor | Hosts of controls pad `--frame-pad` and keep their corners concentric; text starts at `--text-edge`. | judgement |
+| U4 | Major | A colour in the chrome or on the canvas is a token from `src/tokens.css`, a role of the generated system in `src/colors.css` named in `src/ui/uiColors.js`; every pair there reaches its APCA floor in every mode. | `raw-color`, `build-colors.mjs --check`, `test/uiColors.test.js` |
+| U5 | Major | A surface is painted with the material tokens of `src/ui/uiMaterial.js` and listed in `PARTS` with its layer, relief and face; a material never changes a length. | `test/uiMaterial.test.js` |
+| U6 | Major | A control shows every state and works by the keyboard as its APG pattern says; a native element with its recipe and component tokens, or `<ui-segmented>` and `<ui-menu-button>`. | `test/controls.test.js`, `scripts/controls-smoke.cjs`, `STATES` |
+
 ## Mechanical checks for npm run validate
 
 Thirteen checks cover 23 of the first 44 criteria; sections T, R, F and X add `tsc`, `registries`, `entry-files` and a changed-paths check for their 15. They go in `scripts/lint/`, each a plain Node script with no dependencies, and run from one entry, `scripts/lint/index.mjs`, which `npm run validate` calls. The counts are today's violations from my reading of main, and they become the starting baseline.
@@ -378,6 +391,8 @@ Thirteen checks cover 23 of the first 44 criteria; sections T, R, F and X add `t
 | `unused-exports` | W4 | Exports from `src/` with no importer in `src/`, `test/` or `scripts/` | 1 or more |
 | `deps`, `silent-catch`, `no-index-address` | C1, C4, I3 | Simple greps | 0 |
 | `signal-writes` | P1 | `session.state` written outside `src/agent/`; Solid imported outside `src/ui/`, `src/canvas/`, `src/app.js` and `src/agent/chatPanel.js`; a signal seeded from session state outside `src/ui/viewState.js` | 0 (added 12 December 2026) |
+| `raw-px` | U1 | A px length in a stylesheet under `src/` (but the generated `tokens.css`) or an inline style, outside comments, `@media` conditions and lines marked `raw px:` | 0 (added 15 December 2026) |
+| `raw-color` | U4 | A literal colour (hex, a colour function, a named colour) in a property value of a stylesheet under `src/` (but the generated `tokens.css` and `colors.css`) or an inline style, outside comments and lines marked `raw colour:` | 0 (added 15 December 2026) |
 
 The `glossary` check (N1) refuses UFO-only words (contour, offcurve, glif, glyph set) in op summaries, vocabulary labels and definitions, and every string literal in `src/` outside `store/`, `formats/` and `vendor/`; it found none left on 12 December 2026. The other 21 criteria are tests in `test/` (A2, A5, A6, I1, I2, N8, S3 to S5, W1 to W3, W5, W6, C2, C3) or judgement at review (C6 to C8, S6, M5).
 
@@ -496,3 +511,7 @@ Updated 12 December 2026, when this doc landed in the repo.
 - **2026-12-14. Every decision is dated (F5).** The `decisions` baseline held 120 undated entries in seven docs and two docs with no Decisions section. Each undated entry now starts with the date of the oldest commit whose diff adds its text in its present form (`git log --follow -S`), so a date says when the decision entered this repo, not when it was first argued: 111 of them carry 11 December 2026, the day the repo began, though some were settled earlier in the prototype. `glyphs-study.md` and `lexicon-taxonomy-ontology.md` gain a Decisions section whose one entry says where their conclusions are recorded. The `decisions` baseline is empty.
 - **2026-12-14. Who acts directly is the caller policy's to say (A9).** From the foundation gaps doc's caller policy table, approved by Kim. `edit` and export ask `decide` in `src/core/policy.js`, and the new check `policy-readers` refuses any other code that reads `alwaysPropose` or `reviewThreshold`, so a new surface cannot grow its own rule. Its negative control has a reader in `editTools.js` and, as good parts that `exact` keeps unflagged, a comment and the policy and defaults that own the settings.
 - **2026-12-14. Surfaces and needs share one vocabulary (R5).** From the foundation gaps doc's surface manifest. The new check `surface-needs` refuses a need that names no capability or value, a manifest that leaves a capability out or gives it a value the vocabulary lacks, and a manifest whose name is not its file's. Its negative control has a bad need, an unknown capability and a broken manifest, and, as good parts `exact` keeps unflagged, a valid need and a valid manifest.
+- **2026-12-15. A group U for the chrome's lengths and icons.** Kim approved making the ui-geometry system the source of every UI length and asked for Phosphor icons. U1 (tokens, `raw-px`), U2 (Phosphor, `test/icons.test.js`) and U3 (concentric hosts, judgement) are in `.claude/rules/ui.md`; the reasons and the system are in `docs/design/ui-geometry.md`. `raw-px` started at zero violations: `app.css` moved onto the tokens in the same PR.
+- **2026-12-15. U4: the chrome's colours are one generated system.** Kim asked for the colour pass of the UI overhaul (issue #378). U4 joins group U in `.claude/rules/ui.md`; `raw-color` started at zero violations because `app.css` moved onto the colour tokens in the same PR, and `build-colors.mjs --check` holds the system unedited and every listed pair at its floor. The reasons are in `docs/design/ui-colors.md`.
+- **2026-12-15. U5: one material for the chrome's surfaces.** The surfaces pass (issue #379) paints every pane, field, control, card and overlay with the Flat material's tokens, turning to line under more contrast; `test/uiMaterial.test.js` holds each part's rule to its tokens. Reasons in `docs/design/ui-materials.md`.
+- **2026-12-15. U6: every control's states and keyboard.** The components pass (issue #380) styles every state of each control from one recipe with component tokens, keeps states in forced colours, and gives the segmented control and the menu button the APG keyboard as light-DOM custom elements. Reasons in `docs/design/ui-components.md`.

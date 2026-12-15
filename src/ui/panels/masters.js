@@ -223,7 +223,7 @@ export function midpointLines(report) {
 export default {
   id: 'masters',
   label: 'Masters',
-  icon: '◫',
+  icon: 'sliders-horizontal',
   title: 'Masters: masters, axes, instances and compatibility',
   mount(el, ctx) {
     // The html template tag builds DOM when it loads, so it loads with the pane, not with

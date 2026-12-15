@@ -109,7 +109,7 @@ export function mountChatImages({ draft, row, input, form, pick = null, onError 
         <img class="image-thumb" src=${url(att)} alt="" />
         <span class="context-label">${chipLabel(att)}</span>
         <button type="button" class="context-remove" aria-label=${`Remove ${chipLabel(att)} from the message`} title="Leave this image out of the message"
-          onClick=${() => { draft.remove(att.hash); input.focus(); }}>×</button>
+          onClick=${() => { draft.remove(att.hash); input.focus(); }}><span class="icon icon-x" aria-hidden="true"></span></button>
       </span>`}</${For}>${() => (busy() ? tpl`<span class="muted small image-busy">Preparing image…</span>` : null)}`, row);
 
     return {

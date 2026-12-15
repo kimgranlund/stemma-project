@@ -5,6 +5,7 @@
 // The pure helpers (clampWidth, readLayout, writeLayout) run in Node tests.
 
 import { childController } from './redraw.js';
+import { nextIndex } from './controls.js';
 
 export const PANES = {
   left: { min: 160, max: 360, start: 240 },
@@ -72,7 +73,7 @@ function addPanels(root, panels) {
     b.setAttribute('aria-controls', 'left-pane');
     b.setAttribute('aria-expanded', 'false');
     b.title = p.title;
-    const icon = doc.createElement('span'); icon.setAttribute('aria-hidden', 'true'); icon.textContent = p.icon;
+    const icon = doc.createElement('span'); icon.setAttribute('aria-hidden', 'true'); icon.className = `icon icon-${p.icon}`;
     const label = doc.createElement('span'); label.className = 'rail-label'; label.textContent = p.railLabel ?? p.label;
     b.append(icon, label);
     afterButton.after(b); afterButton = b;
@@ -216,11 +217,10 @@ export function mountLayout({ root = document, storage = globalThis.localStorage
     t.addEventListener('click', () => selectTab(t.dataset.tab), { signal });
     // Arrow keys move between tabs (WAI-ARIA tabs pattern, automatic activation).
     t.addEventListener('keydown', (/** @type {KeyboardEvent} */ e) => {
-      const i = tabs.indexOf(t);
-      const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
-      if (next == null) return;
+      const next = nextIndex(e.key, tabs.indexOf(t), tabs.length);
+      if (next === null) return;
       e.preventDefault();
-      selectTab(tabs[(next + tabs.length) % tabs.length].dataset.tab, { focus: true });
+      selectTab(tabs[next].dataset.tab, { focus: true });
     }, { signal });
   }
 

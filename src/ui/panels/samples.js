@@ -61,7 +61,7 @@ export function compareModel(r) {
 export default {
   id: 'samples',
   label: 'Samples',
-  icon: '❝',
+  icon: 'quotes',
   title: 'Samples: saved proof texts, compared with the exact bytes of a build',
   mount: solidPanel(Pane),
 };
@@ -164,7 +164,7 @@ function Pane({ session, ui }) {
         return tpl`<section class="small" data-compared>
           <p><Show when=${!!m.sample}><strong>${m.sample}</strong> against </Show><code title=${m.digest}>${m.digestShort}</code>: ${m.status}.</p>
           <p class="muted">${m.notes}</p>
-          <Show when=${!!c.family}><p class="compare-face" style=${`font-family: '${c.family}'; font-size: 32px; margin: 4px 0`}>${m.text}</p></Show>
+          <Show when=${!!c.family}><p class="compare-face" style=${`font-family: '${c.family}'; font-size: 32px; margin: var(--inset) 0 /* raw px: a proof of the built face at a fixed specimen size, not chrome */`}>${m.text}</p></Show>
           <p><Show when=${!!m.differs} fallback="The source and the binary agree"><strong>${m.differs}</strong></Show> ${m.measured}</p>
           <Show when=${m.diffs.length > 0}><ul class="plain"><For each=${m.diffs}>${(y) => { const d = item(y); return tpl`<li><code>${d.char}</code> ${d.text}</li>`; }}</For></ul></Show>
           <Show when=${!!m.active}>
