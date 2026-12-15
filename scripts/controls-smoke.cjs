@@ -2,7 +2,8 @@
 // The chrome's controls in the browser (docs/design/ui-components.md). Needs Playwright's Chromium and a running
 // server: npm start, then
 //   node scripts/controls-smoke.cjs [url]
-// Checks the keyboard of <ui-segmented>, <ui-menu-button> and the agent's tabs (WAI-ARIA APG), and that every state
+// Checks the keyboard of <ui-segmented>, <ui-menu-button> and the agent's tabs (WAI-ARIA APG), how the canvas shares
+// the arrows, Space and Tab with them, and that every state
 // of a button shows: hover, held and disabled faces differ from rest in light and dark, the focus ring on a solid face
 // has its inner gap, and in forced colours a pressed segment is Highlight.
 
@@ -14,12 +15,29 @@ const check = (ok, msg) => (ok ? console.log('ok', msg) : fail(msg));
 
 async function keyboard(page) {
   const focused = () => page.evaluate(() => document.activeElement?.dataset.tool ?? document.activeElement?.textContent?.trim() ?? '');
+  const undoDepth = () => page.evaluate(() => window.stemma.session.tools.history().undo.length);
+  // A fresh page: Tab reaches the controls (the canvas takes Tab for its points only once it was pressed).
+  await page.keyboard.press('Tab');
+  check(await page.evaluate(() => document.activeElement && document.activeElement !== document.body), 'on a fresh page, Tab reaches a control');
+  await page.evaluate(() => document.activeElement.blur());
   // One tab stop per group: only the pressed tool is tabbable.
   const stops = await page.evaluate(() => [...document.querySelectorAll('#tool-palette button')].filter((b) => b.tabIndex === 0).map((b) => b.dataset.tool));
   check(stops.length === 1 && stops[0] === 'select', `the tool group has one tab stop, the pressed tool (${stops})`);
+  // Select every node (Cmd-A on the canvas) so an arrow the group failed to keep would nudge them and leave an undo entry.
+  const st = await page.locator('#stage').boundingBox();
+  await page.mouse.click(st.x + 20, st.y + st.height - 20);
+  await page.keyboard.press('ControlOrMeta+a');
+  const depth0 = await undoDepth();
   await page.focus('#tool-palette [data-tool="select"]');
   await page.keyboard.press('ArrowRight');
   check(await focused() === 'lasso', 'Right moves to the next tool');
+  check(await undoDepth() === depth0, 'an arrow the group took does not also edit on the canvas');
+  // A disabled tool is skipped.
+  await page.evaluate(() => { document.querySelector('#tool-palette [data-tool="pen"]').disabled = true; });
+  await page.keyboard.press('ArrowRight');
+  check(await focused() !== 'pen', `a disabled tool is skipped (${await focused()})`);
+  await page.evaluate(() => { document.querySelector('#tool-palette [data-tool="pen"]').disabled = false; });
+  await page.focus('#tool-palette [data-tool="lasso"]');
   await page.keyboard.press('End');
   const last = await page.evaluate(() => [...document.querySelectorAll('#tool-palette button')].at(-1).dataset.tool);
   check(await focused() === last, 'End goes to the last tool');
@@ -36,6 +54,52 @@ async function keyboard(page) {
   await page.keyboard.press('ArrowRight');
   check(await focused() === 'select', 'after a click, Right is the canvas’s (nudge), not the group’s');
 
+  // Pressing a master by the keyboard keeps focus in the group, though the app redraws its buttons.
+  if (await page.evaluate(() => document.querySelectorAll('#master-axis button').length > 1)) {
+    await page.focus('#master-axis [aria-pressed="true"]');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Space');
+    await page.waitForTimeout(100);
+    check(await page.evaluate(() => document.querySelector('#master-axis').contains(document.activeElement)), 'pressing a master keeps focus in the group');
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('Space');
+  }
+
+  // A hovered segment shows it.
+  const seg = page.locator('#tool-palette [aria-pressed="false"]').first();
+  const segRest = await seg.evaluate((el) => getComputedStyle(el).backgroundColor);
+  await seg.hover();
+  check(await seg.evaluate((el) => getComputedStyle(el).backgroundColor) !== segRest, 'a segment under the pointer takes the row hover');
+  await page.mouse.move(0, 0);
+
+  // The app menu's trigger says it opens a menu.
+  check(await page.evaluate(() => document.querySelector('[data-menu="app"] > summary').getAttribute('aria-haspopup')) === 'menu', 'the menu trigger has aria-haspopup="menu"');
+  // Enter opens it on its first item.
+  await page.focus('[data-menu="app"] > summary');
+  await page.keyboard.press('Enter');
+  // The details element announces its toggle a task later.
+  await page.waitForFunction(() => document.activeElement?.matches('[data-menu="app"] [role="menuitem"]'), null, { timeout: 2000 }).catch(() => {});
+  const firstItem = await page.evaluate(() => [...document.querySelectorAll('[data-menu="app"] [role="menuitem"]')].find((b) => b.offsetParent)?.textContent);
+  check(await page.evaluate(() => document.activeElement?.textContent) === firstItem, 'Enter opens the menu on its first item');
+  await page.keyboard.press('End');
+  const lastItem = await page.evaluate(() => [...document.querySelectorAll('[data-menu="app"] [role="menuitem"]')].filter((b) => b.offsetParent).at(-1)?.textContent);
+  check(await page.evaluate(() => document.activeElement?.textContent) === lastItem, 'End goes to the last item');
+  await page.keyboard.press('Home');
+  check(await page.evaluate(() => document.activeElement?.textContent) === firstItem, 'Home goes to the first item');
+  await page.keyboard.press('Escape');
+  await page.focus('[data-menu="app"] > summary');
+  await page.keyboard.press('ArrowUp');
+  check(await page.evaluate(() => document.activeElement?.textContent) === lastItem, 'Up opens the menu on its last item');
+  // Tab past the last item leaves the menu and closes it, and focus stays on the page.
+  await page.keyboard.press('Tab');
+  check(await page.evaluate(() => !document.querySelector('[data-menu="app"]').open && document.activeElement !== document.body), 'Tab past the last item closes the menu and moves on');
+  // The name field in the menu is reached by Down from the item above it.
+  await page.focus('[data-menu="app"] > summary');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  check(await page.evaluate(() => document.activeElement?.tagName) === 'INPUT', 'Down reaches the name field in the menu');
+  await page.keyboard.press('Escape');
+
   // The app menu: Down opens it on its first item, Down and Up move, Escape closes and returns focus.
   await page.focus('[data-menu="app"] > summary');
   await page.keyboard.press('ArrowDown');
@@ -45,7 +109,7 @@ async function keyboard(page) {
   const a = await page.evaluate(() => document.activeElement?.textContent);
   await page.keyboard.press('ArrowDown');
   const b = await page.evaluate(() => document.activeElement?.textContent);
-  check(a !== b && (await page.evaluate(() => document.activeElement?.getAttribute('role'))) === 'menuitem', 'Down moves to the next item');
+  check(a !== b && (await page.evaluate(() => document.querySelector('[data-menu="app"] [role="menu"]').contains(document.activeElement))), 'Down moves to the next item or field');
   await page.keyboard.press('ArrowUp');
   check(await page.evaluate(() => document.activeElement?.textContent) === a, 'Up moves back');
   await page.keyboard.press('Escape');
@@ -55,11 +119,44 @@ async function keyboard(page) {
   check(await page.evaluate(() => document.activeElement?.matches('[data-menu="app"] [role="menuitem"]:last-of-type, [data-menu="app"] [role="menuitem"]') && document.querySelector('[data-menu="app"]').open), 'Up opens the menu on an item');
   await page.keyboard.press('Escape');
 
-  // Tabs: Right selects the next tab and focuses it.
+  // Tabs: Right selects the next tab and focuses it; Left wraps; Home goes back.
   await page.focus('#tab-chat');
   await page.keyboard.press('ArrowRight');
   check(await page.evaluate(() => document.activeElement?.id === 'tab-decisions' && document.activeElement.getAttribute('aria-selected') === 'true'), 'Right selects the next tab');
   await page.keyboard.press('Home');
+  await page.keyboard.press('ArrowLeft');
+  check(await page.evaluate(() => document.activeElement?.id === 'tab-problems'), 'Left from the first tab wraps to the last');
+  await page.keyboard.press('Home');
+  check(await page.evaluate(() => document.activeElement?.id === 'tab-chat'), 'Home goes to the first tab');
+
+  // After a press on the canvas, Tab is the canvas's (next point), and focus stays put.
+  const stage = await page.locator('#stage').boundingBox();
+  await page.mouse.click(stage.x + 20, stage.y + stage.height - 20);
+  await page.keyboard.press('Tab');
+  check(await page.evaluate(() => document.activeElement === document.body), 'after a press on the canvas, Tab steps points, not focus');
+  await page.keyboard.press('Escape');
+}
+
+async function splitPan(page) {
+  // Space-drag pans the second half of a split too: both halves track Space, and a key one half handled stays visible
+  // to the other.
+  await page.click('#split-toggle');
+  const half = await page.locator('#split-half').boundingBox();
+  await page.mouse.click(half.x + 30, half.y + 60);
+  await page.click('#scenes [data-scene="letter"]');
+  await page.waitForTimeout(300);
+  const box = await page.locator('#stage-split').boundingBox();
+  const transform = () => page.evaluate(() => document.querySelector('#stage-split g')?.getAttribute('transform'));
+  const before = await transform();
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  await page.mouse.click(x, y);
+  await page.keyboard.down(' ');
+  await page.mouse.down();
+  await page.mouse.move(x + 80, y + 40, { steps: 5 });
+  await page.mouse.up();
+  await page.keyboard.up(' ');
+  check(before && (await transform()) !== before, 'Space-drag pans the second half of a split');
+  await page.click('#split-toggle');
 }
 
 async function states(page, scheme) {
@@ -101,7 +198,7 @@ async function states(page, scheme) {
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(url);
     await page.waitForSelector('#tool-palette button');
-    if (scheme === 'light') await keyboard(page);
+    if (scheme === 'light') { await keyboard(page); await splitPan(page); }
     await states(page, scheme);
     check(errors.length === 0, `${scheme}: no page errors ${errors.join(' | ')}`);
     await page.close();
@@ -117,5 +214,14 @@ async function states(page, scheme) {
   check(pressed[0] === pressed[1], `forced colours: the pressed segment is Highlight (${pressed[0]})`);
   const tab = await forced.evaluate(() => getComputedStyle(document.querySelector('#tab-chat')).borderBottomColor !== getComputedStyle(document.querySelector('#tab-changes')).borderBottomColor);
   check(tab, 'forced colours: the selected tab is told from the others');
+  const forcedTab = await forced.evaluate(() => {
+    const probe = document.createElement('span'); probe.style.color = 'Highlight'; document.body.append(probe);
+    const highlight = getComputedStyle(probe).color; probe.remove();
+    const b = document.createElement('button'); b.className = 'primary'; b.disabled = true; b.textContent = 'x'; document.body.append(b);
+    const disabled = getComputedStyle(b).backgroundColor; b.remove();
+    return { tab: getComputedStyle(document.querySelector('#tab-chat')).color, highlight, disabled };
+  });
+  check(forcedTab.tab === forcedTab.highlight, `forced colours: the chosen tab is Highlight (${forcedTab.tab})`);
+  check(forcedTab.disabled !== forcedTab.highlight, 'forced colours: a disabled primary is not Highlight');
   await browser.close();
 })();

@@ -56,13 +56,12 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 /* Forced colours (CSS Color Adjustment Level 1, https://www.w3.org/TR/css-color-adjust-1/#forced, checked 2026-12-15):
    the browser repaints faces and edges in system colours, which drops every state told by a fill. Solid faces are
    painted Highlight in the block before the icons; here hover becomes a heavier ring in ButtonText, disabled takes
-   GrayText, the focus ring is Highlight, and the chosen tab is Highlight. */
+   GrayText and the focus ring is Highlight; the chosen tab and a disabled solid are in the block before the icons, after
+   the rules they override. */
 @media (forced-colors: active) {
   button:where(:hover:not(:disabled)), select:where(:hover:not(:disabled)), .menu > summary:hover { outline: calc(2 * var(--border)) solid ButtonText; outline-offset: calc(-2 * var(--border)); }
   button:disabled, select:disabled, input:disabled { forced-color-adjust: auto; color: GrayText; border-color: GrayText; }
   :focus-visible, button:where(:hover):focus-visible { outline: var(--focus-w) solid Highlight; outline-offset: var(--focus-o); }
-  .tabs [role="tab"] { forced-color-adjust: none; color: CanvasText; background: Canvas; border-bottom-color: Canvas; }
-  .tabs [role="tab"][aria-selected="true"] { color: Highlight; border-bottom-color: Highlight; }
 }
 /* The screen layout (docs/design/screen-layout.md): rail | left pane | canvas | right pane.
    Pane widths are set by src/ui/layout.js from the saved layout. */
@@ -611,6 +610,11 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
   .cmdk-list li[aria-selected="true"], .scene-table tr[aria-selected="true"], .rail button[aria-expanded="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight; }
   .glyph-cell[aria-pressed="true"], .grid-cell[aria-pressed="true"] { outline: calc(2 * var(--border)) solid Highlight; outline-offset: calc(-2 * var(--border)); }
   .menu-items button:hover, .rail button:hover, .ghost-btn:hover { outline: var(--border) solid ButtonText; outline-offset: calc(-1 * var(--border)); }
+  /* A disabled solid is not chosen: it drops Highlight for the system's disabled text. */
+  button.primary:disabled { forced-color-adjust: auto; background: ButtonFace; color: GrayText; border-color: GrayText; }
+  /* The chosen tab is Highlight with its underline; the others CanvasText on Canvas, their underline unseen. */
+  .tabs [role="tab"] { forced-color-adjust: none; color: CanvasText; background: Canvas; border-bottom-color: Canvas; }
+  .tabs [role="tab"][aria-selected="true"] { color: Highlight; border-bottom-color: Highlight; }
 }
 
 /* Icons: Phosphor, regular weight (src/vendor/phosphor/README.md). An icon is a mask over currentColor, so it

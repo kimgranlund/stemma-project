@@ -248,13 +248,22 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
 
   function onKeyDown(e) {
     if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
-    // A control that took the key (an arrow between segments, src/ui/controls.js) keeps it.
-    if (e.defaultPrevented) return;
     // Space is tracked in both halves, so Space-drag pans whichever half the press lands in. On a control reached by
     // the keyboard (data-focus-by, set by src/ui/controls.js) it presses the control instead (WAI-ARIA APG: Space
     // activates a button); a control focused by a click keeps Space for panning, as before.
     if (e.key === ' ' && e.target?.dataset?.focusBy === 'keyboard' && e.target.closest('button, summary, a[href], [role="tab"], [role="menuitem"]')) return;
     if (e.key === ' ') { spaceDown = true; e.preventDefault(); return; }
+    // A control that took the key (an arrow between segments, src/ui/controls.js) keeps it. Checked after Space, which
+    // both halves track and the first half's preventDefault would otherwise hide from the second.
+    if (e.defaultPrevented) return;
+    // Tab steps through points once the person works on the canvas, as in Glyphs: after a press on the canvas, or on a
+    // control focused by a click. Otherwise it moves focus, so a keyboard user reaches the controls (src/ui/controls.js
+    // records data-focus-by on the control and data-pointer-in, canvas or chrome, on the page).
+    if (e.key === 'Tab') {
+      const t = e.target;
+      const onControl = t && t !== document.body && t !== document.documentElement && !t.closest?.('.stage');
+      if (onControl ? t.dataset?.focusBy !== 'pointer' : document.documentElement.dataset.pointerIn !== 'canvas') return;
+    }
     if (!hasKeys()) return;
     const k = canvasKey(e);
     if (!k) return;

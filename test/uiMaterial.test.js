@@ -34,6 +34,11 @@ test('every part’s rule in app.css paints with the tokens its attributes name'
     const rules = ruleOf(part.selector);
     assert.equal(rules.length, 1, `${part.selector}: one rule in src/app.css`);
     for (const token of tokensFor(part)) assert.ok(rules[0].includes(`var(${token})`), `${part.selector} reads ${token}`);
+    // A solid part paints its face and its ink with the solid tokens, as a component token or directly.
+    if (part.face === 'solid') {
+      assert.match(rules[0], /(--button-face|background): var\(--solid-face\)/, `${part.selector}: its face is --solid-face`);
+      assert.match(rules[0], /(--button-ink|color): var\(--on-solid\)/, `${part.selector}: its ink is --on-solid`);
+    }
   }
 });
 
