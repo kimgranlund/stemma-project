@@ -92,7 +92,6 @@
   --bg:                var(--colors-bg); /* the page and the canvas: ground 1 */
   --panel:             var(--colors-surface); /* panes, bars, menus, fields: the surface on the page */
   --panel-hover:       var(--colors-bg-muted); /* a row or a quiet button under the pointer: a step lighter in the contrast modes, so its text keeps its raised floor */
-  --overlay:           var(--colors-bg-overlay); /* menus, ⌘K, dialogs: a layer above the panes */
   --scrim:             var(--colors-scrim); /* behind a modal dialog */
   --ink:               var(--colors-fg); /* body text */
   --muted:             var(--colors-fg-muted); /* secondary text, labels, captions */
@@ -166,10 +165,10 @@
   --field-edge:              var(--line-strong); /* a field’s ring: an operable boundary */
   --raised-face:             var(--panel); /* a control: a button, a select, a menu’s trigger */
   --raised-edge:             var(--line-strong); /* a control’s ring: an operable boundary */
-  --raised-hover-edge:       var(--line-strong); /* a control under the pointer: its ring darkens; under line it goes to the ink */
+  --raised-hover-edge:       var(--muted); /* a control under the pointer: its ring darkens a step past the strong line; under line it goes to the ink */
   --card-face:               var(--panel); /* a card in a pane: a decision, a proposal, a question */
   --card-edge:               var(--line); /* a card’s ring: its fill is the pane’s, so the ring is what separates it */
-  --overlay-face:            var(--overlay); /* a layer above the content: menus, floating bars, ⌘K, dialogs */
+  --overlay-face:            var(--panel); /* a layer above the content: menus, floating bars, ⌘K, dialogs */
   --overlay-edge:            var(--line); /* an overlay’s ring */
   --overlay-shadow-popup:    var(--shadow-popup); /* the cast of a menu or a popover */
   --overlay-shadow-floating: var(--shadow-floating); /* the cast of a floating bar or a pane over the canvas */
