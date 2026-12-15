@@ -181,6 +181,13 @@ test('the P3 patch: derived from the body, it ends every leak, and a dropped lin
   assert.notEqual(dropped, css);
   assert.deepEqual(p3Leaks(dropped).map((l) => `${l.env} ${l.name}`), ['dark-contrast p3 --colors-cyan-1']);
   assert.throws(() => p3Patch(css), /without its patch/);
+  // A P3 contrast rule the generator left out entirely is patched as well: every variable of the P3 dark rule then.
+  const head = '@media (prefers-color-scheme: dark) and (prefers-contrast: more) {\n';
+  const p3At = body.indexOf('@media (color-gamut: p3)');
+  const from = body.indexOf(head, p3At);
+  const noRule = body.slice(0, from) + body.slice(body.indexOf('\n}\n}\n', from) + 5);
+  assert.ok(p3Leaks(noRule).length > 87, 'the negative control leaks more');
+  assert.deepEqual(p3Leaks(noRule + p3Patch(noRule)), []);
 });
 
 test('a P3 screen is measured in P3: luminance by P3 weights, ΔE through XYZ', () => {
@@ -188,7 +195,9 @@ test('a P3 screen is measured in P3: luminance by P3 weights, ΔE through XYZ', 
   const green = /** @type {[number, number, number]} */ ([0, 1, 0]);
   const black = /** @type {[number, number, number]} */ ([0, 0, 0]);
   assert.notEqual(apcaLc(green, black, 'p3').toFixed(1), apcaLc(green, black).toFixed(1));
-  assert.ok(deltaE(green, hex('#00ff00'), 'p3') === 0);
+  // A pair of encoded triples is further apart as P3 colours than as sRGB ones: P3's primaries are wider.
+  const red = /** @type {[number, number, number]} */ ([1, 0, 0]);
+  assert.ok(deltaE(green, red, 'p3') > deltaE(green, red) + 5, `${deltaE(green, red, 'p3')} vs ${deltaE(green, red)}`);
   // White is white in both: the two spaces share D65 and the transfer function.
   assert.equal(apcaLc(hex('#000000'), hex('#ffffff'), 'p3').toFixed(1), '106.0');
   const p3 = environmentsOf(css).find((e) => e.name === 'dark-contrast p3');

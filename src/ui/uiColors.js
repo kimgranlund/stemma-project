@@ -9,8 +9,8 @@
 //     scripts/build-tokens.mjs writes them into src/tokens.css; every rule in src/app.css reads them.
 //
 // PAIRS is the contract the canvas and the chrome are tuned against: each foreground on its background with an
-// APCA floor, checked in every mode on an sRGB and on a Display P3 screen (the media cascade the page resolves) by `node scripts/build-colors.mjs --check` (npm run validate) and
-// test/uiColors.test.js. A pair that falls under its floor fails loudly; the fix is a different role in COLORS, or
+// APCA floor, checked in every mode on an sRGB and on a Display P3 screen (the media cascade the page resolves) by
+// `node scripts/build-colors.mjs --check` (npm run validate) and test/uiColors.test.js. A pair that falls under its floor fails loudly; the fix is a different role in COLORS, or
 // a regenerated system, never a hand-picked hex.
 //
 // Main exports: COLORS, PAIRS, DISTINCT, colorsCss(), ENVIRONMENTS, rulesOf(css), cascade(rules, env),
@@ -322,7 +322,9 @@ function features(query) {
   });
 }
 
-/** The media features the file uses, as an environment answers them (Media Queries 4 and 5; docs/design/ui-colors.md). */
+// The media features the file uses, as an environment answers them: color-gamut (Media Queries 4,
+// https://www.w3.org/TR/mediaqueries-4/#color-gamut), prefers-color-scheme and prefers-contrast (Media Queries 5,
+// https://www.w3.org/TR/mediaqueries-5/#prefers-color-scheme, #prefers-contrast), all checked 2026-12-15.
 const FEATURES = {
   'prefers-color-scheme': (/** @type {Environment} */ env, /** @type {string} */ v) => env.scheme === v,
   'prefers-contrast': (/** @type {Environment} */ env, /** @type {string} */ v) => (env.contrast ? 'more' : 'no-preference') === v,
@@ -426,22 +428,21 @@ export function p3Leaks(css) {
 export function p3Patch(body) {
   const rules = rulesOf(body);
   if (rules.some((r) => r.derived)) throw new Error('p3Patch takes the generated body, without its patch');
-  const find = (/** @type {(r: Rule) => boolean} */ p) => rules.find(p);
   const blocks = [];
-  for (const contrast of rules.filter((r) => isP3(r) && r.media.includes('(prefers-contrast: more)'))) {
-    const rest = contrast.media.filter((f) => !f.startsWith('(color-gamut') && f !== '(prefers-contrast: more)');
-    const scheme = find((r) => isP3(r) && r.selector === contrast.selector && twinKey(r) === `${rest.join(' and ')} ${contrast.selector}`);
+  // From each sRGB contrast rule, so a P3 contrast rule the generator left out entirely is patched too.
+  for (const srgb of rules.filter((r) => !isP3(r) && r.media.includes('(prefers-contrast: more)'))) {
+    const rest = srgb.media.filter((f) => f !== '(prefers-contrast: more)');
+    const scheme = rules.find((r) => isP3(r) && twinKey(r) === `${rest.join(' and ')} ${srgb.selector}`);
     if (!scheme) continue;
-    const srgb = find((r) => !isP3(r) && twinKey(r) === twinKey(contrast));
-    const missing = [...scheme.decls.keys()].filter((k) => !contrast.decls.has(k));
+    const contrast = rules.find((r) => isP3(r) && twinKey(r) === twinKey(srgb));
+    const missing = [...scheme.decls.keys()].filter((k) => !contrast?.decls.has(k));
     if (!missing.length) continue;
-    if (!srgb) throw new Error(`src/colors.css has a P3 rule for ${twinKey(contrast)} and no sRGB rule to take its values from`);
     const lines = missing.map((k) => {
       const v = srgb.decls.get(k);
-      if (v === undefined) throw new Error(`src/colors.css: ${k} is in the P3 rule for ${twinKey(scheme)} and in no sRGB rule for ${twinKey(contrast)}`);
+      if (v === undefined) throw new Error(`src/colors.css: ${k} is in the P3 rule for ${twinKey(scheme)} and not in the sRGB rule for ${twinKey(srgb)}`);
       return `  ${k}: ${v};`;
     });
-    blocks.push(`@media ${contrast.media.join(' and ')} {\n${contrast.selector} {\n${lines.join('\n')}\n}\n}`);
+    blocks.push(`@media ${['(color-gamut: p3)', ...srgb.media].join(' and ')} {\n${srgb.selector} {\n${lines.join('\n')}\n}\n}`);
   }
   if (!blocks.length) return '';
   return `${PATCH_MARK}, derived from the generated body above (docs/design/ui-colors.md, issue #395): the generator's P3 rules hold only what differs from sRGB, so its P3 scheme rule would win every variable its P3 contrast rule leaves out. Each is redeclared at its sRGB contrast value. Do not edit; node scripts/build-colors.mjs --from DIR writes it. */\n${blocks.join('\n')}\n`;
@@ -510,7 +511,10 @@ const mul = (M, v) => /** @type {[number, number, number]} */ (M.map((row) => ro
 const encode = (/** @type {number} */ x) => (x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055);
 const decode = (/** @type {number} */ c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 
-/** A translucent colour over an opaque one, blended in the screen's encoded channels as a browser paints it. */
+/**
+ * A translucent colour over an opaque one, blended in the screen's encoded channels. Unverified assumption: that a
+ * browser composites a P3 page in encoded P3 as it does an sRGB page in encoded sRGB (as the sRGB check always did).
+ */
 function over(fg, bg) {
   return /** @type {[number, number, number]} */ (fg.rgb.map((c, i) => c * fg.alpha + bg.rgb[i] * (1 - fg.alpha)));
 }
