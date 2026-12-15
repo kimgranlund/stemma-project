@@ -18,7 +18,8 @@
     },
     {
       "role": "primary",
-      "value": "#2f5bd3"
+      "value": "#2f5bd3",
+      "dark": "#3460d8"
     },
     {
       "role": "secondary",

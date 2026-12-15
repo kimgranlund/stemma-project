@@ -36,20 +36,20 @@ Measured from `src/colors.css` (`node scripts/build-colors.mjs --report`), APCA 
 | `--muted` on `--panel` | 60 (75) | 92.6 | 73.2 | 97.1 | 87.4 |
 | `--muted` on `--bg` | 60 (75) | 86.6 | 74.4 | 91.2 | 88.7 |
 | `--subtle` on `--panel` | 45 (60) | 80.3 | 61.7 | 90.2 | 70.4 |
-| `--accent-ink` on `--accent` | 60 (75) | 77.6 | 62.8 | 78.3 | 77 |
+| `--accent-ink` on `--accent` | 60 (75) | 77.6 | 75.7 | 78.3 | 77 |
 | `--accent-ink` on `--accent-hover` | 60 (75) | 84 | 60.8 | 87.5 | 85.1 |
-| `--accent-ink` on `--accent-active` | 60 (75) | 90.1 | 79.7 | 96.1 | 93.2 |
+| `--accent-ink` on `--accent-active` | 60 (75) | 90.1 | 88.3 | 96.1 | 93.2 |
 | `--agent-ink` on `--agent-solid` | 60 (75) | 68.3 | 62 | 77.8 | 77.2 |
 | `--ink` on `--accent-subtle` | 75 (90) | 88 | 90.9 | 93.2 | 90.1 |
 | `--ink` on `--panel-hover` | 75 (90) | 92.1 | 88.7 | 97.4 | 91.4 |
 | `--muted` on `--panel-hover` | 60 (75) | 80.6 | 68.6 | 90.4 | 85.5 |
-| `--accent-text` on `--panel` | 60 (75) | 92.5 | 70.6 | 99.4 | 93.6 |
+| `--accent-text` on `--panel` | 60 (75) | 92.5 | 66.1 | 99.4 | 93.6 |
 | `--alert-ink` on `--alert` | 60 (75) | 63.4 | 66.1 | 77.4 | 78.9 |
 | `--alert-text` on `--panel` | 60 (75) | 87.5 | 70.9 | 98.8 | 94.2 |
 | `--warn` on `--panel` | 60 (75) | 88.3 | 71.7 | 99.4 | 94.1 |
 | `--warn` on `--bg` | 60 (75) | 82.4 | 73 | 93.5 | 95.4 |
-| `--focus` on `--panel` | 45 (60) | 92.5 | 70.6 | 99.4 | 93.6 |
-| `--focus` on `--bg` | 45 (60) | 86.5 | 71.9 | 93.5 | 94.9 |
+| `--focus` on `--panel` | 45 (60) | 92.5 | 66.1 | 99.4 | 93.6 |
+| `--focus` on `--bg` | 45 (60) | 86.5 | 67.4 | 93.5 | 94.9 |
 | `--inverse-ink` on `--inverse` | 75 (90) | 99.8 | 93.5 | 99.8 | 93.5 |
 | `--line-strong` on `--panel` | 15 (30) | 51.6 | 38.5 | 61.2 | 45.2 |
 | `--outline-stroke` on `--bg` | 90 (90) | 98.1 | 94.6 | 98.1 | 94.6 |
@@ -57,8 +57,8 @@ Measured from `src/colors.css` (`node scripts/build-colors.mjs --report`), APCA 
 | `--handle` on `--bg` | 45 (60) | 73.5 | 54.4 | 82.8 | 77 |
 | `--metric` on `--bg` | 15 (30) | 40.2 | 28.8 | 48.1 | 34.1 |
 | `--metric-strong` on `--bg` | 45 (60) | 86.6 | 74.4 | 91.2 | 88.7 |
-| `--selection` on `--bg` | 45 (60) | 79.8 | 71.9 | 83.6 | 77.3 |
-| `--selection` on `--node` | 45 (60) | 85.8 | 70.6 | 89.5 | 76 |
+| `--selection` on `--bg` | 45 (60) | 79.8 | 67.4 | 83.6 | 77.3 |
+| `--selection` on `--node` | 45 (60) | 85.8 | 66.1 | 89.5 | 76 |
 | `--agent` on `--bg` | 45 (60) | 73.3 | 55.1 | 82.9 | 77.5 |
 | `--highlight` on `--bg` | 30 (45) | 59.3 | 38.4 | 73.7 | 79.2 |
 | `--anchor` on `--bg` | 60 (75) | 81.6 | 72.2 | 92.9 | 95.5 |
@@ -103,4 +103,5 @@ The generator is not in this repo, so CI never runs it. `--from` refuses an outp
 - **2026-12-15. The independent review's findings, fixed in the same PR.** A Fable review found no blockers and seven things to fix: `raw-color` missed named colours, `color-mix()`, multi-line values and script-drawn colours (rewritten, with a ten-file negative control); opacity was an unchecked channel (`DIMMED`); painted pairs were missing (the chat lines, labels on the pressed and agent fills, text on a hover row); the dark hover equalled pressed (`STATES`, dark hover is step 8); `KNOWN` was keyed by name only (it now holds the measured value); the floors were described as APCA's own (they are Stemma's, said so); and the forcing classes were half-wired (dropped from the tokens; the app follows the OS).
 - **2026-12-15. One ΔE floor for every distinct pair.** The first floors (12, 15, 20) were fitted to what the first system measured; every pair now holds ten, five JNDs, and the two that miss in dark with more contrast are listed with their values.
 - **2026-12-15. Labels on solids solved for 78 in the contrast modes.** The generator's tone-based APCA read 75 where APCA-W3 read 73.9 and 74.8; asking it for 78 clears 75 by both, and both entries left `KNOWN`.
+- **2026-12-15. The dark accent pinned darker, and the browser smokes read any colour.** The browser smokes (`scripts/layout-smoke.cjs` and the others that share `scripts/smoke-contrast.cjs`) parsed only `rgb()`, and the computed colours of this system are `oklch()`, so every smoke stopped at its first contrast report. The helper now draws each colour on a 1 × 1 canvas and reads back sRGB bytes. Running them again showed the dark accent's white label at 3.35:1 by WCAG 2, under the 4.5:1 those smokes hold text to (APCA Lc 62.8, over Stemma's floor of 60): the generated dark solid sat lighter than the light one. The primary anchor now pins dark to #3460d8, so the dark solid's label reads 5.05:1 and the smokes pass in both schemes.
 
