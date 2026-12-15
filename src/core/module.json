@@ -17,6 +17,7 @@
     "correspondence.js",
     "designspace.js",
     "digest.js",
+    "expr.js",
     "geometry.js",
     "html.js",
     "ids.js",

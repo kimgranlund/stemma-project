@@ -20,6 +20,12 @@
 /** The names a skeleton's expressions can use (src/draw/index.js variables()); a part's argument may not take one. */
 export const SKELETON_NAMES = ['W', 'H', 'stem', 'roundStem', 'thin', 'diag', 'os', 'xh', 'cap', 'asc', 'k', 'spur', 'counter'];
 
+/**
+ * The position words a letter recipe writes out when it compiles (src/core/letterRecipes.js): s1 to s9,
+ * left, right, base and desc. A named value may not take one, or a recipe would put the position in its place.
+ */
+export const POSITIONS = ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8', 's9', 'left', 'right', 'base', 'desc'];
+
 /** The stroke keys a part's stroke may have: a skeleton stroke's, never another part. */
 const STROKE_KEYS = ['points', 'width', 'widths', 'cap', 'join', 'closed', 'ellipse'];
 // The caps addStroke takes (src/ops/shape.js) and the kinds of skeleton point (src/core/stroke.js).
@@ -89,13 +95,13 @@ function namesIn(expr) {
   return typeof expr === 'string' ? tokensOf(expr).filter((t) => /^[A-Za-z_]/.test(t)) : [];
 }
 
-/** An expression's tokens, split as src/draw/expr.js splits them, so 1e3 is a number and not the name e3. @param {string} src */
+/** An expression's tokens, split as src/core/expr.js splits them, so 1e3 is a number and not the name e3. @param {string} src */
 function tokensOf(src) {
   return src.match(/\d*\.?\d+(?:e[-+]?\d+)?|[A-Za-z_][A-Za-z0-9_]*|[-+*\/()]|\S/g) ?? [];
 }
 
 /**
- * Why an expression does not parse, or null: the grammar of src/draw/expr.js (numbers, names,
+ * Why an expression does not parse, or null: the grammar of src/core/expr.js (numbers, names,
  * + - * / and parentheses), checked without values so a value that breaks every draw is refused
  * when it is set. @param {unknown} expr @returns {string | null}
  */
@@ -255,7 +261,8 @@ export function partsUsedBy(sk) {
 const NAMED_FROM = SKELETON_NAMES.filter((n) => n !== 'W');
 
 /**
- * Why a set of named values cannot stand, or null: a name is a word that is not a skeleton name, each
+ * Why a set of named values cannot stand, or null: a name is a word that is not a skeleton name or a
+ * recipe position, each
  * value is a number or an expression in the spec's names and the other named values, and no value
  * refers to itself through others.
  * @param {Record<string, unknown>} names the case's named values after the change
@@ -266,6 +273,7 @@ export function namesProblem(names) {
   for (const [name, v] of Object.entries(names)) {
     if (!/^[A-Za-z][A-Za-z0-9]*$/.test(name)) return `named value ${JSON.stringify(name)} is letters and digits, starting with a letter, such as barHeight or narrow`;
     if (SKELETON_NAMES.includes(name)) return `named value ${name} is already a skeleton name (${SKELETON_NAMES.join(', ')}); call it something else`;
+    if (POSITIONS.includes(name)) return `named value ${name} is a position letter recipes use (${POSITIONS.join(', ')}); call it something else`;
     if (typeof v !== 'number' && typeof v !== 'string') return `named value ${name} is a number in font units or an expression, such as "H*0.52" or "2*stem + counter"`;
     if (typeof v === 'number' && !Number.isFinite(v)) return `named value ${name} is a finite number`;
     const syntax = syntaxProblem(v);

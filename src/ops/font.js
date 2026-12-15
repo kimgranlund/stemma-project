@@ -216,10 +216,6 @@ export function register(registry) {
       for (const [k, v] of Object.entries(values)) if (v !== null && !(Number.isFinite(v) && v >= 0)) return ctx.fail(`setSystem: ${k} is a length in font units, 0 or more, or null to clear it; got ${v}`);
       if (values.factor != null && !(values.factor > 0)) return ctx.fail(`setSystem: factor is a width factor more than 0 (1 is regular, 0.8 condensed), or null to clear it; got ${values.factor}`);
       if (curve != null && !(curve >= 0.45 && curve <= 0.75)) return ctx.fail(`setSystem: curve is the handle length as a share of the radius, from 0.45 to 0.75 (0.552 is a circle); got ${curve}`);
-      for (const [name, def] of Object.entries(letters ?? {})) {
-        const problem = def === null ? null : recipeProblem(name, def);
-        if (problem) return ctx.fail(`setSystem: ${problem}`);
-      }
       /** @type {any} */
       const now = structuredClone(font.settings?.font?.system ?? {});
       now.masters ??= {};
@@ -237,6 +233,11 @@ export function register(registry) {
         if (!Object.keys(now.names).length) delete now.names;
       }
       const named = [...new Set(Object.values(now.names ?? {}).flatMap((x) => Object.keys(/** @type {object} */ (x))))];
+      // A recipe may use the named values as they stand after this change; its case is checked when it compiles below.
+      for (const [name, def] of Object.entries(letters ?? {})) {
+        const problem = def === null ? null : recipeProblem(name, def, named);
+        if (problem) return ctx.fail(`setSystem: ${problem}`);
+      }
       // Every part in force after the change is checked against every named value after it, so a name
       // that an existing part's argument already uses is refused whichever is set first.
       const ownAfter = { ...(now.parts ?? {}) };
@@ -264,13 +265,13 @@ export function register(registry) {
         for (const [name, def] of Object.entries(letters)) { if (def === null) delete now.letters[name]; else now.letters[name] = def; }
         if (!Object.keys(now.letters).length) delete now.letters;
       }
-      // Every recipe is compiled against the letters and parts as they now stand, so a cycle, a missing
-      // like, an unknown part or argument, or a recipe dropped while others are like it, is refused here
-      // and not at a redraw across many letters.
-      if ((letters || parts) && now.letters) {
+      // Every recipe is compiled against the letters, parts and named values as they now stand, so a cycle,
+      // a missing like, an unknown part or argument, a recipe dropped while others are like it, or a named
+      // value a recipe uses dropped or missing from its case, is refused here and not at a redraw across many letters.
+      if ((letters || parts || names) && now.letters) {
         const inForce = skeletonPartsOf({ settings: { font: { system: now } } });
         for (const name of Object.keys(now.letters)) {
-          try { expandParts(compileRecipe(name, now.letters).strokes, inForce); } catch (err) { return ctx.fail(`setSystem: letter ${name}: ${/** @type {Error} */ (err).message}`); }
+          try { expandParts(compileRecipe(name, now.letters, now.names ?? {}).strokes, inForce); } catch (err) { return ctx.fail(`setSystem: letter ${name}: ${/** @type {Error} */ (err).message}`); }
         }
       }
       if (!Object.keys(now.masters).length) delete now.masters;
