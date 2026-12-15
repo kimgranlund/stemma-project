@@ -40,6 +40,7 @@ export const COLORS = [
   ['--bg', 'bg', 'the page and the canvas: ground 1'],
   ['--panel', 'surface', 'panes, bars, menus, fields: the surface on the page'],
   ['--panel-hover', { light: 'bg-muted', 'light-contrast': 'surface-2', 'dark-contrast': 'surface-2' }, 'a row or a quiet button under the pointer: a step lighter in the contrast modes, so its text keeps its raised floor'],
+  ['--panel-active', { light: 'bg-muted-active', 'light-contrast': 'surface-3', 'dark-contrast': 'surface-3' }, 'a neutral button or row held down: a step past its hover'],
   ['--scrim', 'scrim', 'behind a modal dialog'],
   // Text and lines.
   ['--ink', 'fg', 'body text'],
@@ -52,20 +53,22 @@ export const COLORS = [
   ['--image-backdrop', 'white', 'behind an image thumbnail, so a transparent picture reads as it will on paper'],
   // The accent and its states.
   ['--accent', 'primary-solid', 'primary buttons, pressed toggles, badges'],
-  // Dark's own hover step is lighter, which takes the white label to Lc 45: there the hover is step 8, a step deeper
-  // than the solid, and pressing goes deeper still (STATES holds rest, hover and pressed apart).
-  ['--accent-hover', { light: 'primary-solid-hover', dark: 'primary-8', 'dark-contrast': 'primary-solid-hover' }, 'a primary button under the pointer'],
-  ['--accent-active', 'primary-solid-active', 'a primary button held down'],
+  // Dark's own hover step is lighter, which takes the white label under 4.5:1 (WCAG 2, the browser smokes' floor): there
+  // the hover is the darkest solid and the press a quieter step 6 (STATES holds rest, hover and pressed apart).
+  ['--accent-hover', { light: 'primary-solid-hover', dark: 'primary-solid-active', 'dark-contrast': 'primary-solid-hover' }, 'a primary button under the pointer: darker in dark too, so its white label keeps 4.5:1'],
+  ['--accent-active', { light: 'primary-solid-active', dark: 'primary-6', 'dark-contrast': 'primary-solid-active' }, 'a primary button held down: in dark a quieter step past the hover, which already took the darkest solid'],
   ['--accent-ink', 'primary-on-solid', 'text on the accent'],
   ['--accent-text', 'primary-fg', 'the accent as text and as a thin mark'],
   ['--accent-subtle', { light: 'primary-subtle', 'light-contrast': 'primary-2' }, 'a tint of the accent: the person’s own chat lines'],
   ['--focus', 'focus-ring', 'the focus ring'],
   // The agent, warnings and states.
   ['--agent', { light: 'secondary-10', 'dark-contrast': 'secondary-9' }, 'what the agent drew or proposes, as a mark: ghosts, its selection'],
-  ['--agent-solid', 'secondary-solid', 'the agent as a fill: its note numbers'],
+  // A label on a small solid (a note number, the problem count) holds 4.5:1 by WCAG 2 as well, the browser smokes'
+  // floor: in light and dark the family's deeper solid, where its own step 9 leaves white at 3.3 to 4.0:1.
+  ['--agent-solid', { light: 'secondary-solid-hover', dark: 'secondary-solid-active', 'light-contrast': 'secondary-solid', 'dark-contrast': 'secondary-solid' }, 'the agent as a fill: its note numbers'],
   ['--agent-ink', 'secondary-on-solid', 'text on the agent’s fill'],
   ['--warn', 'warning-fg', 'warnings as text and as marks'],
-  ['--alert', 'critical-solid', 'the count on the Problems bell'],
+  ['--alert', { light: 'critical-solid-hover', dark: 'critical-solid-active', 'light-contrast': 'critical-solid', 'dark-contrast': 'critical-solid' }, 'the count on the Problems bell'],
   ['--alert-ink', 'critical-on-solid', 'text on the alert'],
   ['--alert-text', 'critical-fg', 'an error as text'],
   ['--ok', 'success-solid', 'saved, passed'],
@@ -106,6 +109,7 @@ export const PAIRS = [
   { fg: '--agent-ink', bg: '--agent-solid', min: 60, why: 'a note number on the agent’s fill' },
   { fg: '--ink', bg: '--accent-subtle', min: 75, why: 'the person’s own chat lines' },
   { fg: '--ink', bg: '--panel-hover', min: 75, why: 'text on a row under the pointer' },
+  { fg: '--ink', bg: '--panel-active', min: 75, why: 'text on a button or row held down' },
   { fg: '--muted', bg: '--panel-hover', min: 60, why: 'secondary text on a row under the pointer' },
   { fg: '--accent-text', bg: '--panel', min: 60, why: 'links and the accent as text' },
   { fg: '--alert-ink', bg: '--alert', min: 60, why: 'the problem count' },
@@ -147,12 +151,16 @@ export const DISTINCT = [
 ];
 
 /**
- * A control's states, each told from the others: rest, hover and pressed faces at least ΔE 4 apart (two JNDs, the
- * colour system's own hover threshold), in every mode.
- * @type {readonly [string, string, string][]}
+ * A control's states, each told from the others: the faces it shows at rest, under the pointer and held down at least
+ * ΔE 4 apart (two JNDs, the colour system's own hover threshold). `when` names the delineation the faces are painted
+ * under (docs/design/ui-materials.md): `fill` in light and dark, `line` in the contrast modes, where a neutral control
+ * rests on the page, hovers with a ring and keeps its held fill; without `when`, every mode.
+ * @type {readonly { faces: readonly string[], when?: 'fill' | 'line', why: string }[]}
  */
 export const STATES = [
-  ['--accent', '--accent-hover', '--accent-active'],
+  { faces: ['--accent', '--accent-hover', '--accent-active'], why: 'a primary button, a pressed toggle' },
+  { faces: ['--panel', '--panel-hover', '--panel-active'], when: 'fill', why: 'a neutral button' },
+  { faces: ['--bg', '--panel-active'], when: 'line', why: 'a neutral button under line: held is a fill, hover a ring' },
 ];
 
 /**
@@ -206,6 +214,9 @@ export function roleIn(token, mode) {
 export const KNOWN = {
   'dark-contrast --selection and --agent': 7.3,
   'dark-contrast --handle and --outline-stroke': 9.7,
+  // A held button lasts while the pointer is down; the next surface step that holds the ink at 90 is within ΔE 4 of the page.
+  'light-contrast --ink on --panel-active': 89.9,
+  'dark-contrast --ink on --panel-active': 87.7,
 };
 
 /** The colour tokens as CSS, for src/tokens.css: light on the root, then only what another mode re-points. */
@@ -364,7 +375,8 @@ export function pairProblems(css) {
       const d = deltaE(over(resolve(vars, a, mode), page), over(resolve(vars, b, mode), page));
       if (d < min) problems.push({ key: `${mode} ${a} and ${b}`, value: d, message: `${mode}: ${a} and ${b} are ΔE ${d.toFixed(1)} apart, under ${min} (${why})` });
     }
-    for (const states of STATES) {
+    for (const { faces: states, when } of STATES) {
+      if (when && (when === 'line') !== Boolean(lift)) continue;
       const faces = states.map((t) => resolve(vars, t, mode).rgb);
       for (let i = 0; i < faces.length; i++) for (let j = i + 1; j < faces.length; j++) {
         const d = deltaE(faces[i], faces[j]);

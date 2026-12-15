@@ -22,21 +22,47 @@ body { margin: 0; height: 100vh; display: flex; flex-direction: column; }
 .project-name { color: var(--muted); }
 /* An icon-only button is a square control, h × h, with its icon at a.md. */
 .icon-btn { display: inline-grid; place-items: center; inline-size: var(--control-h); padding: 0; }
+/* Controls (docs/design/ui-components.md): one recipe per kind of control, every state styled. A control paints with
+   its component tokens (--button-face, --button-edge, --button-ink and their -hover, -active and -disabled forms), each
+   falling back to the material's (src/ui/uiMaterial.js); a variant or a context sets the component tokens and never
+   repeats a state rule. A state rule is written button:where(…), so a family that paints its own face with a class
+   (rows, cells, links) is never reached by the neutral hover or press. */
 /* Form controls don't inherit colour by default: without textarea here its text
    stays the UA's black, unreadable on the dark field. */
 button, select, input, textarea { font: inherit; color: inherit; }
+/* <ui-menu-button> adds keys, not a box (src/ui/controls.js). */
+ui-menu-button { display: contents; }
 ::placeholder { color: var(--subtle); opacity: 1; }
 /* Text fields are controls too: h tall, their text at T, the border inside both. */
 input:is(:not([type]), [type="text"], [type="number"], [type="search"]), textarea { min-block-size: var(--control-h); padding: calc(var(--inset) - var(--border)) calc(var(--text-edge) - var(--border)); border: var(--border) solid var(--field-edge); border-radius: var(--radius); background: var(--field-face); }
+:is(input, textarea):where(:hover:not(:disabled, :focus-visible)) { border-color: var(--field-hover-edge); }
+:is(input, textarea, select):disabled { color: var(--subtle); cursor: default; }
+input[type="checkbox"], input[type="radio"] { accent-color: var(--solid-face); }
 /* Every control is h = S + 2I tall: a line of body text (S) and I above and below, the border inside it.
    Text buttons leave the preset's empty end; fields start their text at T. */
-button { min-block-size: var(--control-h); border: var(--border) solid var(--raised-edge); background: var(--raised-face); border-radius: var(--radius); padding: calc(var(--inset) - var(--border)) calc(var(--button-end) - var(--border)); cursor: pointer; }
+button { min-block-size: var(--control-h); border: var(--border) solid var(--button-edge, var(--raised-edge)); background: var(--button-face, var(--raised-face)); color: var(--button-ink, inherit); border-radius: var(--radius); padding: calc(var(--inset) - var(--border)) calc(var(--button-end) - var(--border)); cursor: pointer; }
+button:where(:hover:not(:disabled)) { background: var(--button-face-hover, var(--raised-hover-face)); border-color: var(--button-edge-hover, var(--raised-hover-edge)); }
+button:where(:active:not(:disabled)) { background: var(--button-face-active, var(--pressed-face)); border-color: var(--button-edge-active, var(--button-edge-hover, var(--raised-hover-edge))); }
+button:where(:disabled) { background: var(--button-face-disabled, var(--raised-face)); border-color: var(--button-edge-disabled, var(--raised-edge)); color: var(--subtle); cursor: default; }
+/* The focus ring is the accent outside the box. On a solid face it would merge with the face, so a ring of the
+   surface it sits on is drawn inside the border: ring, gap, face, read as two tones on any fill. */
 :focus-visible { outline: var(--focus-w) solid var(--focus); outline-offset: var(--focus-o); }
-button:hover { border-color: var(--raised-hover-edge); }
-button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-button.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
-button.primary:active { background: var(--accent-active); border-color: var(--accent-active); }
+button:where(.primary, .segmented [aria-pressed="true"], .split-toggle[aria-pressed="true"]):focus-visible { box-shadow: inset 0 0 0 var(--focus-w) var(--focus-gap, var(--raised-face)); }
+/* Solid: a primary button, and a toggle that is on. Disabled drops the solid to the neutral face (ui-materials rule 5). */
+button.primary { --button-face: var(--solid-face); --button-edge: var(--solid-face); --button-ink: var(--on-solid); --button-face-hover: var(--solid-hover-face); --button-edge-hover: var(--solid-hover-face); --button-face-active: var(--solid-pressed-face); --button-edge-active: var(--solid-pressed-face); --button-edge-disabled: var(--line); }
+.split-toggle[aria-pressed="true"] { --button-face: var(--solid-face); --button-edge: var(--solid-face); --button-ink: var(--on-solid); --button-face-hover: var(--solid-hover-face); --button-edge-hover: var(--solid-hover-face); --button-face-active: var(--solid-pressed-face); --button-edge-active: var(--solid-pressed-face); }
 select { min-block-size: var(--control-h); padding: calc(var(--inset) - var(--border)) calc(var(--text-edge) - var(--border)); border: var(--border) solid var(--raised-edge); background: var(--raised-face); border-radius: var(--radius); }
+select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); border-color: var(--raised-hover-edge); }
+/* Forced colours (CSS Color Adjustment Level 1, https://www.w3.org/TR/css-color-adjust-1/#forced, checked 2026-12-15):
+   the browser repaints faces and edges in system colours, which drops every state told by a fill. Solid faces are
+   painted Highlight in the block before the icons; here hover becomes a heavier ring in ButtonText, disabled takes
+   GrayText and the focus ring is Highlight; the chosen tab and a disabled solid are in the block before the icons, after
+   the rules they override. */
+@media (forced-colors: active) {
+  button:where(:hover:not(:disabled)), select:where(:hover:not(:disabled)), .menu > summary:hover { outline: calc(2 * var(--border)) solid ButtonText; outline-offset: calc(-2 * var(--border)); }
+  button:disabled, select:disabled, input:disabled { forced-color-adjust: auto; color: GrayText; border-color: GrayText; }
+  :focus-visible, button:where(:hover):focus-visible { outline: var(--focus-w) solid Highlight; outline-offset: var(--focus-o); }
+}
 /* The screen layout (docs/design/screen-layout.md): rail | left pane | canvas | right pane.
    Pane widths are set by src/ui/layout.js from the saved layout. */
 .layout { position: relative; --left-pane: var(--pane-left); --right-pane: var(--pane-right); flex: 1; display: grid; grid-template-columns: var(--rail-w) auto minmax(0, 1fr) var(--right-pane); min-height: 0; }
@@ -79,13 +105,16 @@ select { min-block-size: var(--control-h); padding: calc(var(--inset) - var(--bo
 /* A segmented control is one control height: segments of h − 2d_c inside a d_c inset, each corner r_row = r − d_c.
    A segment is a button, so its text keeps the button end from the host edge. */
 .segmented { display: inline-flex; align-items: center; block-size: var(--control-h); padding: calc(var(--frame-pad) - var(--border)); border: var(--border) solid var(--recessed-edge); border-radius: var(--radius); background: var(--recessed-face); }
-.segmented button { min-block-size: var(--segment-row); border: 0; border-radius: var(--radius-row); padding: 0 calc(var(--button-end) - var(--frame-pad)); }
-.segmented button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+/* A segment is a hosted control: no face and no edge at rest, the tray is its shape; under the pointer a row's
+   hover, held the pressed face; the chosen one solid. Arrow keys move between segments (src/ui/controls.js). */
+.segmented button { --button-face: transparent; --button-edge: transparent; --button-face-hover: var(--row-hover-face); --button-edge-hover: var(--row-hover-edge); --button-edge-active: transparent; --button-face-disabled: transparent; --button-edge-disabled: transparent; --focus-gap: var(--recessed-face); min-block-size: var(--segment-row); border-radius: var(--radius-row); padding: 0 calc(var(--button-end) - var(--frame-pad) - var(--border)); }
+.segmented button[aria-pressed="true"] { --button-face: var(--solid-face); --button-edge: var(--solid-face); --button-ink: var(--on-solid); --button-face-hover: var(--solid-hover-face); --button-edge-hover: var(--solid-hover-face); --button-face-active: var(--solid-pressed-face); --button-edge-active: var(--solid-pressed-face); }
 
 .right-pane { position: relative; display: flex; flex-direction: column; min-height: 0; border-left: var(--border) solid var(--ground-edge); background: var(--ground-face); }
 .tabs { display: flex; gap: var(--composite-edge); padding: 0 var(--text-edge); border-bottom: var(--border) solid var(--line); }
-.tabs [role="tab"] { border: 0; border-radius: 0; padding: var(--text-edge) var(--text-edge) calc(var(--text-edge) - var(--composite-edge)); color: var(--muted); border-bottom: var(--composite-edge) solid transparent; display: inline-flex; gap: var(--inset); align-items: center; }
-.tabs [role="tab"][aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+.tabs [role="tab"] { background: transparent; border: 0; border-radius: 0; padding: var(--text-edge) var(--text-edge) calc(var(--text-edge) - var(--composite-edge)); color: var(--muted); border-bottom: var(--composite-edge) solid transparent; display: inline-flex; gap: var(--inset); align-items: center; }
+.tabs [role="tab"]:hover { color: var(--ink); }
+.tabs [role="tab"][aria-selected="true"] { color: var(--ink); border-bottom-color: var(--solid-face); }
 .badge { min-width: var(--badge); padding: 0 var(--inset); border-radius: calc(var(--badge) / 2); background: var(--accent); color: var(--accent-ink); font-size: var(--text-label); line-height: var(--badge); text-align: center; }
 .badge.dot { min-width: var(--badge-dot); width: var(--badge-dot); height: var(--badge-dot); padding: 0; }
 .badge[hidden] { display: none; }
@@ -99,6 +128,8 @@ select { min-block-size: var(--control-h); padding: calc(var(--inset) - var(--bo
 .undo-list [aria-current] { font-weight: 600; }
 .link-btn { min-block-size: 0; border: 0; background: none; padding: 0 var(--composite-edge); color: var(--accent-text); text-decoration: underline; text-underline-offset: 0.15em; }
 .link-btn:hover { color: var(--ink); }
+.link-btn:active { color: var(--muted); }
+.link-btn:disabled { color: var(--subtle); text-decoration: none; cursor: default; }
 .placement-row .placement-edit { display: inline-flex; gap: var(--inset); align-items: center; margin-left: var(--inset); }
 .placement-row input { width: 4.5em; text-align: right; font-variant-numeric: tabular-nums; }
 .extract-row { display: flex; gap: var(--gap-grouped); align-items: center; }
@@ -182,7 +213,6 @@ select { min-block-size: var(--control-h); padding: calc(var(--inset) - var(--bo
 .question .choice-btn { text-align: left; padding-inline: calc(var(--text-edge) - var(--border)); }
 .question .choice-btn:hover, .question .choice-btn:focus-visible { border-color: var(--accent); }
 /* Answer waits for a choice or words: it reads as waiting, not as a button that does nothing. */
-.question button.primary:disabled, .thread-pin button.primary:disabled { background: var(--raised-face); border-color: var(--line); color: var(--muted); cursor: not-allowed; }
 .question .fields { display: flex; flex-wrap: wrap; gap: var(--gap-hosted) var(--gap-grouped); margin: var(--inset) 0; }
 .question .fields input { width: 7em; }
 .question .comment, .thread-pin .comment { width: 100%; box-sizing: border-box; resize: vertical; margin-top: var(--gap-label); }
@@ -330,12 +360,16 @@ select { min-block-size: var(--control-h); padding: calc(var(--inset) - var(--bo
 .menu > summary { display: inline-flex; align-items: center; gap: var(--inset); min-block-size: var(--control-h); list-style: none; border: var(--border) solid var(--raised-edge); background: var(--raised-face); border-radius: var(--radius); padding: calc(var(--inset) - var(--border)) calc(var(--text-edge) - var(--border)) calc(var(--inset) - var(--border)) calc(var(--button-end) - var(--border)); cursor: pointer; }
 .menu > summary::-webkit-details-marker { display: none; }
 .menu > summary::after { content: ""; inline-size: var(--icon-sm); block-size: var(--icon-sm); background: var(--muted); mask: url(vendor/phosphor/caret-down.svg) center / contain no-repeat; }
-.menu[open] > summary, .menu > summary:hover { border-color: var(--raised-hover-edge); }
+.menu > summary:hover { background: var(--raised-hover-face); border-color: var(--field-hover-edge); }
+.menu[open] > summary, .menu > summary:active { background: var(--pressed-face); border-color: var(--field-hover-edge); }
 /* A menu pads d_c, its rows are h − 2d_c, so one row and its padding is one control height, and a row's
    corner r_row sits concentric inside the menu's r_frame. Text in a row starts at T from the menu's edge. */
 .menu-items { position: absolute; z-index: 10; top: calc(100% + var(--frame-pad)); left: 0; min-width: var(--panel-w); display: flex; flex-direction: column; gap: 0; padding: calc(var(--frame-pad) - var(--border)); background: var(--overlay-face); border: var(--border) solid var(--overlay-edge); border-radius: var(--radius-frame); box-shadow: var(--overlay-shadow-popup); }
 .menu-items button { min-block-size: var(--control-h); border: 0; text-align: left; padding: 0 calc(var(--text-edge) - var(--frame-pad)); border-radius: var(--radius-row); background: transparent; }
 .menu-items button:hover, .menu-items button:focus-visible { background: var(--row-hover-face); box-shadow: inset 0 0 0 var(--border) var(--row-hover-edge); }
+.menu-items button:focus-visible { outline-offset: calc(-1 * var(--focus-w)); }
+.menu-items button:active:not(:disabled) { background: var(--pressed-face); }
+.menu-items button:disabled { background: transparent; color: var(--subtle); box-shadow: none; }
 .menu-items button[aria-current] { font-weight: 600; }
 .menu-items hr { border: 0; border-top: var(--border) solid var(--line); margin: var(--frame-pad) 0; width: 100%; }
 .menu-group { display: flex; flex-direction: column; gap: 0; }
@@ -419,8 +453,6 @@ svg.proof { display: block; margin: var(--text-edge) var(--page-inset) var(--pag
 .alternates-form label { display: block; margin: var(--inset) 0; }
 .alternates-form input, .alternates-form select, [data-alt-trace-text] { width: 100%; }
 [data-pane="alternates"] .warn { color: var(--warn); }
-.alternates-form button:disabled { color: var(--muted); cursor: not-allowed; }
-.alternates-form button.primary:disabled { background: var(--raised-face); border-color: var(--line); }
 .alternates-form .suffix { display: flex; gap: var(--gap-grouped); align-items: center; margin: 0; }
 .alternates-form .suffix input { width: 7em; }
 .alternates-pairs li[data-review] { color: var(--warn); }
@@ -483,7 +515,6 @@ svg.proof { display: block; margin: var(--text-edge) var(--page-inset) var(--pag
 .scene-area.split[data-focus="main"] > .canvas-wrap::after,
 .scene-area.split[data-focus="split"] > .split-half::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 var(--composite-edge) var(--accent); pointer-events: none; z-index: 4; }
 .split-label { position: absolute; left: var(--text-edge); bottom: var(--text-edge); z-index: 3; padding: var(--composite-edge) var(--text-edge); font-size: var(--text-small); line-height: var(--line-small); color: var(--muted); background: var(--overlay-face); border: var(--border) solid var(--overlay-edge); border-radius: var(--radius-inner); pointer-events: none;  box-shadow: var(--overlay-shadow-floating); }
-.split-toggle[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 
 /* ⌘K (docs/design/screen-layout.md): small in the header, a dialog when open. */
 .cmdk-open { display: inline-flex; gap: var(--inset); align-items: center; color: var(--muted); }
@@ -579,6 +610,11 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
   .cmdk-list li[aria-selected="true"], .scene-table tr[aria-selected="true"], .rail button[aria-expanded="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight; }
   .glyph-cell[aria-pressed="true"], .grid-cell[aria-pressed="true"] { outline: calc(2 * var(--border)) solid Highlight; outline-offset: calc(-2 * var(--border)); }
   .menu-items button:hover, .rail button:hover, .ghost-btn:hover { outline: var(--border) solid ButtonText; outline-offset: calc(-1 * var(--border)); }
+  /* A disabled solid is not chosen: it drops Highlight for the system's disabled text. */
+  button.primary:disabled { forced-color-adjust: auto; background: ButtonFace; color: GrayText; border-color: GrayText; }
+  /* The chosen tab is Highlight with its underline; the others CanvasText on Canvas, their underline unseen. */
+  .tabs [role="tab"] { forced-color-adjust: none; color: CanvasText; background: Canvas; border-bottom-color: Canvas; }
+  .tabs [role="tab"][aria-selected="true"] { color: Highlight; border-bottom-color: Highlight; }
 }
 
 /* Icons: Phosphor, regular weight (src/vendor/phosphor/README.md). An icon is a mask over currentColor, so it

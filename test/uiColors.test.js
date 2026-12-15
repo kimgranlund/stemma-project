@@ -102,3 +102,22 @@ test('src/app.css paints only with tokens that exist', () => {
   const used = [...app.matchAll(/var\((--[\w-]+)/g)].map((m) => m[1]);
   assert.deepEqual([...new Set(used.filter((u) => !declared.has(u)))], []);
 });
+
+test('a label on a solid holds 4.5:1 by WCAG 2 too, the browser smokes’ floor, in every mode', () => {
+  // WCAG 2 relative luminance (https://www.w3.org/TR/WCAG22/#dfn-relative-luminance, checked 2026-12-15).
+  const lum = (/** @type {number[]} */ rgb) => rgb.map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((a, c, i) => a + c * [0.2126, 0.7152, 0.0722][i], 0);
+  const ratio = (/** @type {number[]} */ a, /** @type {number[]} */ b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  const modes = modesOf(css);
+  const labels = [['--accent-ink', '--accent'], ['--alert-ink', '--alert'], ['--agent-ink', '--agent-solid']];
+  for (const mode of /** @type {(keyof typeof modes)[]} */ (Object.keys(modes))) {
+    for (const [fg, bg] of labels) {
+      const r = ratio(resolve(modes[mode], fg, mode).rgb, resolve(modes[mode], bg, mode).rgb);
+      assert.ok(r >= 4.5, `${mode}: ${fg} on ${bg} is ${r.toFixed(2)}:1`);
+    }
+  }
+});
+
+test('a neutral control’s held face is a state of its own', () => {
+  assert.ok(STATES.some(({ faces, when }) => when === 'fill' && faces.join() === '--panel,--panel-hover,--panel-active'));
+  assert.ok(STATES.some(({ faces, when }) => when === 'line' && faces.includes('--panel-active')));
+});

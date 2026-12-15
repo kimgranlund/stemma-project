@@ -22,6 +22,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `chat-run.mjs` | Run chat requests headlessly through the real gateway and the real chat loop, against the sample font, and print what happened: the model's progress notes, every tool call with … |
 | `check-fonts.py` | Check exported fonts with the tools browsers and font builders use: - OTS (opentype-sanitizer), the sanitiser Chrome and Firefox run on every web font; - fontTools: every table … |
 | `check-marks.mjs` | Shapes a base and combining marks with HarfBuzz (harfbuzzjs, test/support/harfbuzz.js) and prints where each mark lands relative to the base, to check the mark and mkmk features … |
+| `controls-smoke.cjs` | The chrome's controls in the browser (docs/design/ui-components.md). |
 | `drawing-smoke.cjs` | Drawing tools smoke test (docs/design/bezier-editor-spec.md, Decisions of 12 December 2026). |
 | `export-fonts.mjs` | Build OTF, TTF or variable TTF files from a designspace on disk, for checking by hand: node scripts/export-fonts.mjs path/to/Font.designspace --format otf\|ttf\|variable --out … |
 | `export-prototype-fixtures.py` | Regenerates test/fixtures/prototype: JSON snapshots of the knowledge in kimgranlund/stemma-prototype that this repo tests against. |
