@@ -83,7 +83,9 @@ export const BUILTIN_PARTS = {
     };
   })(),
   // A diagonal leg from a point on a bowl or stem (x, y, its centre line) down to `to` on the
-  // baseline (or bottom), cut level there: R's and K's leg. It is diag wide.
+  // baseline (or bottom), cut level there: R's and K's leg. It is diag wide. Like stem's x and bowl's
+  // right, x and to are centre lines; the level foot is diag over the sine of the slope wide, so it
+  // reaches past to by more than diag/2 (a recipe that ends the foot at W takes that off to).
   leg: {
     concept: 'anatomy:leg', params: { bottom: 0 }, required: ['x', 'y', 'to'],
     strokes: [{ points: [['x', 'y'], ['to', 'bottom']], width: 'diag', cap: 'horizontal' }],
@@ -91,7 +93,9 @@ export const BUILTIN_PARTS = {
   // A closed round between outer edges left and right, bottom and top: O and o, and later the bowls
   // of b d p q. Its sides are roundStem wide and its top and bottom thin (a monoline round sets thin
   // to roundStem in the spec); by default it fills the letter's width and overshoots the baseline and
-  // the cap height (or x-height) by os. Four smooth nodes with handles k of each half axis.
+  // the cap height (or x-height) by os. Four smooth nodes with handles k of each half axis. Unlike the
+  // stroke parts its arguments are outer edges, the box it fills. right - left must be more than
+  // 2*roundStem and top - bottom more than 2*thin, or the counter closes and the round folds back.
   round: (() => {
     const xl = '(left + roundStem/2)', xr = '(right - roundStem/2)', yb = '(bottom + thin/2)', yt = '(top - thin/2)';
     const cx = `((${xl} + ${xr})/2)`, cy = `((${yb} + ${yt})/2)`, rx = half(xl, xr), ry = half(yb, yt);

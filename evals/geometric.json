@@ -4031,6 +4031,19 @@
     "tolerance": 1
    },
    {
+     "ink": "R/Light",
+     "y": 1,
+     "runs": 2,
+     "widths": [
+      100,
+      122
+     ],
+     "gaps": [
+      213.5
+     ],
+     "tolerance": 2
+    },
+    {
     "ink": "R/Light",
     "y": 100,
     "runs": 2,
