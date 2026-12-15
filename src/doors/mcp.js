@@ -26,6 +26,9 @@ const VERSION_KEY = 'io.modelcontextprotocol/protocolVersion';
 const SERVER_INFO_KEY = 'io.modelcontextprotocol/serverInfo';
 
 /** JSON-RPC and MCP error codes this door answers with. */
+/** Marks a line that is not JSON. */
+const PARSE_ERROR = Symbol('parse error');
+
 const ERR = Object.freeze({ parse: -32700, request: -32600, method: -32601, params: -32602, internal: -32603, version: -32022 });
 
 const INSTRUCTIONS = [
@@ -93,6 +96,8 @@ export function createMcpServer({ session, tools, name = 'stemma', version = '0.
    * @returns {Promise<object | null>}
    */
   async function answer(msg) {
+    // A response from the client (to a request this server never sends) has no method: nothing to answer.
+    if (msg && typeof msg === 'object' && msg.jsonrpc === '2.0' && msg.method === undefined && Object.hasOwn(msg, 'id') && ('result' in msg || 'error' in msg)) return null;
     if (!msg || typeof msg !== 'object' || msg.jsonrpc !== '2.0' || typeof msg.method !== 'string') {
       return fail(msg?.id ?? null, ERR.request, 'Invalid Request: a JSON-RPC 2.0 object with a method');
     }
@@ -109,7 +114,8 @@ export function createMcpServer({ session, tools, name = 'stemma', version = '0.
     }
     const modern = requested !== undefined;
     if (modern && !MODERN_VERSIONS.includes(requested)) {
-      return fail(id, ERR.version, 'Unsupported protocol version', { supported: [...MODERN_VERSIONS, ...LEGACY_VERSIONS], requested });
+      // The versions a request may name in _meta; the legacy ones are reached through initialize.
+      return fail(id, ERR.version, 'Unsupported protocol version', { supported: [...MODERN_VERSIONS], requested });
     }
     if (!modern && !legacy && method !== 'ping') {
       return fail(id, ERR.request, `Send initialize first, or name the protocol version in _meta["${VERSION_KEY}"]; supported: ${[...MODERN_VERSIONS, ...LEGACY_VERSIONS].join(', ')}`);
@@ -146,10 +152,13 @@ export function createMcpServer({ session, tools, name = 'stemma', version = '0.
      */
     async handleLine(line) {
       if (!line.trim()) return null;
+      /** @type {any} */
       let msg;
-      try { msg = JSON.parse(line); } catch { return JSON.stringify(fail(null, ERR.parse, 'Parse error: each line is one JSON-RPC message')); }
-      if (Array.isArray(msg)) return JSON.stringify(fail(null, ERR.request, 'Invalid Request: batches are not supported'));
-      const r = await this.handle(msg);
+      try { msg = JSON.parse(line); } catch { msg = PARSE_ERROR; }
+      // A bad line waits its turn like any other, so answers keep the order of the lines.
+      const r = msg === PARSE_ERROR ? await this.handle(null).then(() => fail(null, ERR.parse, 'Parse error: each line is one JSON-RPC message'))
+        : Array.isArray(msg) ? await this.handle(null).then(() => fail(null, ERR.request, 'Invalid Request: batches are not supported'))
+          : await this.handle(msg);
       return r ? JSON.stringify(r) : null;
     },
   };

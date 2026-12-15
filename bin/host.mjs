@@ -10,7 +10,7 @@
 //
 // Node only (node:fs), so it lives outside src/, whose code also runs in the page.
 
-import { readFile, writeFile, mkdir, rm, rename, readdir, stat, realpath } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, rm, rename, readdir, stat, lstat, realpath } from 'node:fs/promises';
 import { join, resolve, basename, dirname, extname, sep } from 'node:path';
 import { createSession } from '../src/agent/session.js';
 import { runCommand } from '../src/agent/cli.js';
@@ -33,12 +33,32 @@ export function createNodeFS(root) {
     if (parts.some((x) => x === '..' || x.includes('\\'))) throw new Error(`${p}: a path in the project folder may not leave it`);
     return join(base, ...parts);
   };
-  /** Refuse a path that a link takes outside root; a missing file is fine. @param {string} abs */
+  /**
+   * Refuse a path that a link takes outside root. The leaf may be missing (a write makes it), so the
+   * nearest folder that exists is checked; a link at the leaf must resolve, inside root.
+   * @param {string} abs
+   */
   const inside = async (abs) => {
-    let real;
-    try { real = await realpath(abs); } catch (err) { if (/** @type {any} */ (err).code === 'ENOENT') return abs; throw err; }
-    const top = await realpath(base);
-    if (real !== top && !real.startsWith(top + sep)) throw new Error(`${abs}: links outside the project folder ${base}; Stemma reads and writes only inside it`);
+    const top = await realpath(base).catch(() => base);
+    const within = (/** @type {string} */ real) => real === top || real.startsWith(top + sep);
+    let leaf = null;
+    try { leaf = await lstat(abs); } catch (err) { if (/** @type {any} */ (err).code !== 'ENOENT') throw err; }
+    if (leaf?.isSymbolicLink()) {
+      const real = await realpath(abs).catch(() => null);
+      if (!real || !within(real)) throw new Error(`${abs}: a link that leads outside the project folder ${base}; Stemma reads and writes only inside it`);
+      return abs;
+    }
+    // The nearest folder that exists, followed through any link; above root (a folder not made yet), nothing to follow.
+    let dir = leaf ? abs : dirname(abs);
+    while (dir === base || dir.startsWith(base + sep)) {
+      let real = null;
+      try { real = await realpath(dir); } catch (err) { if (/** @type {any} */ (err).code !== 'ENOENT') throw err; }
+      if (real) {
+        if (!within(real)) throw new Error(`${abs}: links outside the project folder ${base}; Stemma reads and writes only inside it`);
+        return abs;
+      }
+      dir = dirname(dir);
+    }
     return abs;
   };
   /** Every file under a folder, as '/'-separated paths relative to root. @param {string} dir @param {string} rel */
@@ -153,6 +173,7 @@ export async function openHost({ folder, from = null, family = null, surface = '
   files.markSaved();
   const disk = createNodeFS(target);
   let opened;
+  if (await exists(target) && !(await stat(target)).isDirectory()) throw new Error(`${folder} is a file; give a .stemma folder`);
   if (await exists(join(target, 'stemma.json'))) {
     if (from || family) throw new Error(`${folder} already holds a project; leave out --from and --new to open it`);
     opened = await files.openFiles({ files: await readFolder(disk), handle: disk, name: disk.name });
@@ -165,6 +186,11 @@ export async function openHost({ folder, from = null, family = null, surface = '
     await mkdir(target, { recursive: true });
     await files.link(disk, disk.name);
     opened = { ...opened, created: target };
+  }
+  // The folder is this session's one project: a line that opens, starts, copies or deletes one would move
+  // the session to a project in memory that no save writes to disk, so those are refused here.
+  for (const [method, say] of /** @type {const} */ ([['open', 'open another project'], ['openFiles', 'open another folder'], ['openGlyphs', 'open a .glyphs file'], ['openZip', 'open a zip'], ['newFamily', 'start a new family'], ['saveAs', 'save a copy'], ['remove', 'delete a project'], ['freeStorage', 'free storage']])) {
+    /** @type {any} */ (files)[method] = async () => { throw new Error(`The stemma binary works on one folder, ${target}; to ${say}, run stemma on that folder instead (--new "Family" or --from FONT makes one).`); };
   }
   return {
     session, files, opened, exported, folder: target,

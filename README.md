@@ -251,7 +251,7 @@ node bin/stemma.mjs New.stemma --new "New Family" -e save          # make a fold
 claude mcp add stemma -- node /path/to/stemma-project/bin/stemma.mjs mcp /path/to/Brisa.stemma
 ```
 
-`npm link` (or `npm install -g .`) puts `stemma` on the path. The folder is opened like a linked folder in the app: a save writes only the files Stemma changed, and if a file changed on disk since it was read, the save writes nothing and says which. Nothing is written until a `save` line or `--save`.
+`npm link` (or `npm install -g .`) puts `stemma` on the path. The folder is opened like a linked folder in the app: a save writes only the files Stemma changed, and if a file changed on disk since it was read, the save writes nothing and says which. A folder made with `--new` or `--from` is written when it is made; after that, nothing is written until a `save` line or `--save`. The binary works on one folder, so `open`, `new`, `save --as` and `delete` are refused there: run it on the other folder instead.
 
 An MCP client only proposes: every edit comes back as a proposal and the font is unchanged until you accept it. It can read everything, reject its own proposals and save, which keeps its open proposals in the folder; accept them in the app or with `node bin/stemma.mjs Brisa.stemma -e accept -e save`. In the app, where the browser has WebMCP (a draft API; secure origins only), the page offers the same tools to the browser's agent: its edits show on the canvas as proposals, and it cannot export or remove overlap.
 

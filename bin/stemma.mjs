@@ -12,7 +12,7 @@
 //   stemma mcp Brisa.stemma                   an MCP server over stdio
 //
 // The shell acts as the shell caller (src/core/policy.js: everything direct, like the designer at the
-// keyboard); an MCP client as the mcp caller, whose edits and exports are proposals. Nothing is written to
+// keyboard); an MCP client as the mcp caller, whose edits and exports are proposals. Past making a new folder, nothing is written to
 // the folder until a save (a `save` line, or --save at the end). Exit status: 0, or 1 when a line failed.
 
 import { parseArgs } from 'node:util';

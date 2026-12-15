@@ -262,7 +262,7 @@ export function projectTools(shared) {
           ...(action === 'update' && !file ? [`This project copy will replace the built-in ${skillName} in this project.`] : []),
         ],
       };
-      s.exports.set(id, p);
+      s.exports.set(id, { ...p, caller: shared.callerNow() });
       s.log.push({ tool: 'writeSkill', proposal: id, action, name: skillName, by: shared.callerNow() });
       emit('proposal');
       return {

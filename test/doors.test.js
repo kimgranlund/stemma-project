@@ -4,7 +4,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, writeFile, readFile, symlink, readdir } from 'node:fs/promises';
+import { mkdtemp, writeFile, readFile, symlink, readdir, stat, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync, spawn } from 'node:child_process';
@@ -60,14 +60,26 @@ test('the folder adapter reads, writes, lists and renames inside its folder, and
   await assert.rejects(fs.read('a/../../escape.txt'), /may not leave it/);
   await writeFile(join(dir, 'secret.txt'), 'outside');
   await symlink(join(dir, 'secret.txt'), join(dir, 'A.stemma', 'link.txt'));
-  await assert.rejects(fs.read('link.txt'), /links outside the project folder/);
+  await assert.rejects(fs.read('link.txt'), /leads outside the project folder/);
+  // A linked folder, a dangling link and a rename through a link: each would write outside.
+  await mkdir(join(dir, 'out'));
+  await symlink(join(dir, 'out'), join(dir, 'A.stemma', 'esc'));
+  await assert.rejects(fs.write('esc/new.txt', 'x'), /links outside the project folder/);
+  await symlink(join(dir, 'never.txt'), join(dir, 'A.stemma', 'dang.txt'));
+  await assert.rejects(fs.write('dang.txt', 'x'), /leads outside the project folder/);
+  await fs.write('keep.txt', 'k');
+  await assert.rejects(fs.rename('keep.txt', 'esc/moved.txt'), /links outside the project folder/);
+  assert.deepEqual(await readdir(join(dir, 'out')), [], 'nothing was written outside');
+  await assert.rejects(readFile(join(dir, 'never.txt')), /ENOENT/);
 });
 
 test('the shell opens a .stemma folder linked: its edit lands, and a save writes only the files it changed', async () => {
   const folder = await sampleProject();
   const host = await openHost({ folder, surface: 'claude-code', caller: 'shell' });
   assert.equal(host.opened.glyphs, 3);
-  const before = await readFile(join(folder, 'sources/StemmaTest-Bold.ufo/glyphs/o.glif'), 'utf8');
+  const oPath = join(folder, 'sources/StemmaTest-Bold.ufo/glyphs/o.glif');
+  const oWritten = (await stat(oPath)).mtimeMs;
+  await new Promise((r) => setTimeout(r, 20));
   const r = await host.run('find n / all >> corner[concave][sharp] --as $traps');
   assert.ok(r);
   const applied = await host.run('apply inkTrap $traps --depth 0.5stem');
@@ -76,7 +88,12 @@ test('the shell opens a .stemma folder linked: its edit lands, and a save writes
   assert.equal(saved.linked, 'StemmaTest.stemma');
   const glif = await readFile(join(folder, 'sources/StemmaTest-Light.ufo/glyphs/n.glif'), 'utf8');
   assert.match(glif, /ink-trap|inkTrap/i, 'the n on disk carries the live trap');
-  assert.equal(await readFile(join(folder, 'sources/StemmaTest-Bold.ufo/glyphs/o.glif'), 'utf8'), before, 'the o is not rewritten');
+  assert.equal((await stat(oPath)).mtimeMs, oWritten, 'the o is not rewritten');
+  // The folder is the session's one project: a line that would move the session off it is refused.
+  for (const line of ['save --as Copy', 'open Other', 'new Other --discard', 'delete StemmaTest']) {
+    await assert.rejects(host.run(line), /works on one folder/, line);
+  }
+  assert.equal(host.files.linked.name, 'StemmaTest.stemma');
   useSurface('node');
 });
 
@@ -132,7 +149,9 @@ test('the MCP handler serves both eras: discover and per-request versions, or in
   assert.ok(d.result.capabilities.tools);
   const bad = /** @type {any} */ (await server.handle({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: { _meta: { 'io.modelcontextprotocol/protocolVersion': '1999-01-01' } } }));
   assert.equal(bad.error.code, -32022);
-  assert.deepEqual(bad.error.data.supported, [...MODERN_VERSIONS, ...LEGACY_VERSIONS]);
+  assert.deepEqual(bad.error.data.supported, [...MODERN_VERSIONS], 'a request names a modern version; the legacy ones come through initialize');
+  assert.ok(LEGACY_VERSIONS.includes('2025-11-25'));
+  assert.equal(await server.handle({ jsonrpc: '2.0', id: 9, result: {} }), null, 'a client response is not answered');
   const legacy = createMcpServer({ session: fresh(), tools });
   const early = /** @type {any} */ (await legacy.handle({ jsonrpc: '2.0', id: 1, method: 'tools/list' }));
   assert.equal(early.error.code, -32600);
@@ -150,6 +169,9 @@ test('the MCP handler serves both eras: discover and per-request versions, or in
   assert.equal((/** @type {any} */ (await legacy.handle({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'nope' } }))).error.code, -32602);
   assert.match(/** @type {string} */ (await server.handleLine('{oops')), /-32700/);
   assert.match(/** @type {string} */ (await server.handleLine('[]')), /batches are not supported/);
+  // A bad line waits its turn: answers keep the order of the lines.
+  const order = await Promise.all([server.handleLine(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { ...META, name: 'measure', arguments: {} } })), server.handleLine('{oops')]);
+  assert.match(String(order[0]), /"id":1/);
 });
 
 test('an MCP client\'s edit is a proposal: the font is unchanged, it cannot accept or undo, and it may reject only its own', async () => {
@@ -176,9 +198,26 @@ test('an MCP client\'s edit is a proposal: the font is unchanged, it cannot acce
   assert.equal(own.isError, false, own.content[0].text);
   assert.deepEqual(JSON.parse(own.content[0].text), { rejected: '$p1' });
   assert.deepEqual([...session.state.proposals.keys()], ['$p2']);
-  // Opening another project would drop the session's work: the designer's step.
-  const open = await call('project', { action: 'open', project: 'Other' });
-  assert.equal(open.isError, true);
+  // Variants on a question are the client's own proposals, under their own labels.
+  const asked = await call('ask', { question: 'Which?', variants: ['$p2', '$p2'] });
+  assert.match(asked.content[0].text, /not a proposal you made/);
+});
+
+test('an MCP client may not open, start or copy a project, and may reject its own export', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'stemma-mcp-'));
+  const host = await openHost({ folder: join(dir, 'M.stemma'), family: 'M', surface: 'mcp', caller: 'mcp', out: dir });
+  for (const action of ['open', 'new', 'copy']) {
+    const r = await tools.dispatch(host.session, 'project', { action, project: 'Other', name: 'Other' }, { by: 'mcp' });
+    assert.match(String(r.content), /is the designer's step/, action);
+    const agent = await tools.dispatch(host.session, 'project', { action, project: 'Other', name: 'Other' }, { by: 'agent' });
+    assert.doesNotMatch(String(agent.content), /is the designer's step/, `${action}: the agent is not refused this way`);
+  }
+  const exp = await tools.dispatch(host.session, 'project', { action: 'export', format: 'otf' }, { by: 'mcp' });
+  const id = String(exp.content).match(/\$p\d+/)?.[0];
+  assert.ok(id, String(exp.content));
+  const rej = await tools.dispatch(host.session, 'commit', { proposal: id, reject: true }, { by: 'mcp' });
+  assert.equal(rej.isError, false, String(rej.content));
+  useSurface('node');
 });
 
 test('an MCP client\'s held edit is written "# by mcp" and replays held on a fresh session', async () => {

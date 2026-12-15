@@ -131,7 +131,8 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
     /** Hold an export for the person to accept; returns its $p id (shared with edit proposals). */
     holdExport({ caller = 'agent', ...data }) {
       const id = nextId('$p');
-      s.exports.set(id, { id, kind: 'export', ...data });
+      // Who asked: a caller that may not accept may still reject its own (commitTools).
+      s.exports.set(id, { id, kind: 'export', caller, ...data });
       s.log.push({ tool: 'export', proposal: id, format: data.format, by: caller });
       emit('proposal');
       return id;

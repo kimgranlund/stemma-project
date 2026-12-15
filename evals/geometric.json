@@ -8203,6 +8203,89 @@
      "afterError": true
     }
    ]
+  },
+  {
+   "id": "door-mcp-rejects-only-own",
+   "category": "doors",
+   "request": "(An MCP client) Reject the designer's proposal to narrow the n.",
+   "setup": [
+    "propose setWidth width=500 -- Narrow n"
+   ],
+   "calls": [
+    {
+     "tool": "commit",
+     "input": {
+      "proposal": "$p1",
+      "reject": true
+     },
+     "by": "mcp"
+    }
+   ],
+   "expect": [
+    {
+     "error": "not a proposal this MCP client made"
+    },
+    {
+     "openProposals": 1,
+     "afterError": true
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "door-web-export-refused",
+   "category": "doors",
+   "request": "(A web page) Export the font as OTF.",
+   "calls": [
+    {
+     "tool": "project",
+     "input": {
+      "action": "export",
+      "format": "otf"
+     },
+     "by": "web"
+    }
+   ],
+   "expect": [
+    {
+     "error": "a web page may not write a font file"
+    },
+    {
+     "openProposals": 0,
+     "afterError": true
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "door-mcp-cannot-open",
+   "category": "doors",
+   "request": "(An MCP client) Open the project called Other.",
+   "calls": [
+    {
+     "tool": "project",
+     "input": {
+      "action": "open",
+      "project": "Other"
+     },
+     "by": "mcp"
+    }
+   ],
+   "expect": [
+    {
+     "error": "is the designer's step"
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
   }
  ]
 }
