@@ -182,3 +182,34 @@ test('a kept skeleton survives a save and reopen with rounding off, drops null f
   const after = /** @type {any} */ (t.font.glyphs.I.skeleton);
   assert.deepEqual([Object.keys(after.values), Object.keys(after.drawn)], [['m-light'], ['m-light']]);
 });
+
+test('system redraw never becomes a proposal: a caller the policy would hold is refused, and nothing is logged', async () => {
+  const s = fresh();
+  await runCommand(s, 'draw H');
+  await runCommand(s, 'draw I');
+  await runCommand(s, 'system set stem=60 --case upper');
+  const before = outline(s, 'H');
+  const logged = s.state.log.length;
+  // An MCP client's edits are held for review (src/core/policy.js).
+  await assert.rejects(Promise.resolve().then(() => s.asCaller('mcp', () => s.tools.system('redraw'))), /held as a proposal/);
+  assert.equal(outline(s, 'H'), before);
+  assert.equal(s.state.log.length, logged, 'a refused redraw logs nothing');
+  assert.equal(s.state.proposals.size, 0);
+});
+
+test('system redraw --case limits it; bad flags and options are refused', async () => {
+  const s = fresh();
+  await runCommand(s, 'draw H');
+  await runCommand(s, 'draw l');
+  await runCommand(s, 'system set stem=60 thin=60 --case both');
+  const r = /** @type {any} */ (await runCommand(s, 'system redraw --case upper'));
+  assert.deepEqual(r.redrawn, ['H']);
+  await assert.rejects(runCommand(s, 'system redraw --master Bold'), /--master does not apply/);
+  await assert.rejects(runCommand(s, 'system set stem=50 --case'), /--case needs a value/);
+  await assert.rejects(runCommand(s, 'system set stem=50 --case --master Bold'), /--case needs a value/);
+  await assert.rejects(runCommand(s, 'system set stem=0x10'), /not a number/);
+  await assert.rejects(runCommand(s, 'system set stem=1e9'), /not a number/);
+  assert.throws(() => s.tools.system('redraw', /** @type {any} */ ({ glyph: 'H' })), /no option glyph/);
+  const named = /** @type {any} */ (s.tools.system('redraw', { glyphs: 'H l' }));
+  assert.deepEqual(named.redrawn, ['H', 'l'], 'glyphs as a string is a list of names');
+});

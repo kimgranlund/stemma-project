@@ -426,9 +426,12 @@ export const COMMAND_TABLE = {
     const opts = /** @type {Record<string, any>} */ ({ ...(why ? { why } : {}), ...(plan ? { plan } : {}) });
     const words = [];
     for (let i = 0; i < toks.length; i++) {
-      if (toks[i] === '--case') opts.case = toks[++i];
-      else if (toks[i] === '--master') opts.master = toks[++i];
-      else if (toks[i] === '--propose') opts.propose = true;
+      if (toks[i] === '--case' || toks[i] === '--master') {
+        const v = toks[i + 1];
+        if (v === undefined || v.startsWith('--')) throw new Error(`system: ${toks[i]} needs a value, such as ${toks[i] === '--case' ? '--case upper' : '--master Bold'}`);
+        opts[toks[i].slice(2)] = v;
+        i++;
+      } else if (toks[i] === '--propose') opts.propose = true;
       else words.push(toks[i]);
     }
     if (action === 'set') Object.assign(opts, parseSystemValues(words));

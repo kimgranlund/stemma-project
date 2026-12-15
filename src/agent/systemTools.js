@@ -14,11 +14,15 @@
 // until a keyed run (rule X10).
 
 import { registry } from '../kernel/index.js';
+import { decide } from '../core/policy.js';
+import { settingsOf } from '../core/model.js';
 import { measureFont } from '../draw/measure.js';
 import { editedSinceDrawn } from '../core/skeleton.js';
 import { drawSteps } from './editTools.js';
 
 const CASES = ['upper', 'lower'];
+/** The options system takes, so a misspelt one is refused rather than ignored. */
+const OPTIONS = ['case', 'master', 'values', 'curve', 'terminal', 'glyphs', 'why', 'propose', 'plan'];
 
 /** Which glyph each measured value is read from, by measureFont's `from` key. */
 const MEASURED_ON = /** @type {Record<string, string>} */ ({
@@ -67,8 +71,8 @@ export function parseSystemValues(pairs) {
     if (!m) throw new Error(`system set: "${pair}" is not name=value. Example: system set stem=118 counter=161 --case upper`);
     const [, k, raw] = m;
     if (k === 'terminal') { out.terminal = raw === 'null' ? null : raw; continue; }
-    const v = raw === 'null' ? null : Number(raw);
-    if (v !== null && !Number.isFinite(v)) throw new Error(`system set: ${k}=${raw} is not a number; give a number in font units, or null to clear it`);
+    const v = raw === 'null' ? null : /^-?\d+(\.\d+)?$/.test(raw) ? Number(raw) : NaN;
+    if (v !== null && !Number.isFinite(v)) throw new Error(`system set: ${k}=${raw} is not a number; give a plain decimal number in font units (118 or 0.6), or null to clear it`);
     if (k === 'curve') { out.curve = v; continue; }
     if (!names.includes(k)) throw new Error(`system set: no value ${k}. Values: ${names.join(', ')}, curve and terminal`);
     values[k] = v;
@@ -83,9 +87,13 @@ export function systemTools(shared) {
     /**
      * The system spec: show it, set values in it, or redraw the glyphs drawn from it.
      * @param {'show' | 'set' | 'redraw'} [action]
-     * @param {{ case?: string, master?: string, values?: Record<string, number | null>, curve?: number | null, terminal?: string | null, glyphs?: string[], why?: string, propose?: boolean, plan?: boolean }} [opts]
+     * @param {{ case?: string, master?: string, values?: Record<string, number | null>, curve?: number | null, terminal?: string | null, glyphs?: string[] | string, why?: string, propose?: boolean, plan?: boolean }} [options]
      */
-    system(action = 'show', { case: kase, master, values, curve, terminal, glyphs = [], why, propose = false, plan = false } = {}) {
+    system(action = 'show', options = {}) {
+      const unknown = Object.keys(options).filter((k) => !OPTIONS.includes(k));
+      if (unknown.length) throw new Error(`system: no option ${unknown.join(', ')}. Options: ${OPTIONS.join(', ')}`);
+      const { case: kase, master, values, curve, terminal, why, propose = false, plan = false } = options;
+      const glyphs = typeof options.glyphs === 'string' ? options.glyphs.split(/[\s,]+/).filter(Boolean) : options.glyphs ?? [];
       if (kase !== undefined && ![...CASES, 'both'].includes(kase)) throw new Error(`system: --case is upper, lower or both; got ${kase}`);
       if (action === 'show') return show(kase);
       if (action === 'set') {
@@ -102,7 +110,8 @@ export function systemTools(shared) {
       }
       if (action === 'redraw') {
         if (propose) throw new Error('system redraw has no --propose: accepted later, it would draw over a hand edit made meanwhile. Use --plan to see what it would change.');
-        return redraw(glyphs, { why, plan });
+        if (master !== undefined) throw new Error('system redraw: --master does not apply; a redraw draws every master, as draw does. Limit it with --case or by naming glyphs.');
+        return redraw(glyphs, { why, plan, kase: kase === 'both' ? undefined : kase });
       }
       throw new Error(`system: no action ${action}. Actions: show, set, redraw`);
     },
@@ -131,14 +140,14 @@ export function systemTools(shared) {
 
   /**
    * @param {string[]} named
-   * @param {{ why?: string, plan?: boolean }} opts
+   * @param {{ why?: string, plan?: boolean, kase?: string }} opts
    */
-  function redraw(named, { why, plan }) {
+  function redraw(named, { why, plan, kase }) {
     for (const n of named) {
       if (!s.font.glyphs[n]) throw new Error(`system redraw: no glyph ${n}`);
       if (!s.font.glyphs[n].skeleton?.skeleton) throw new Error(`system redraw: ${n} has no stored skeleton; draw it first (draw ${n})`);
     }
-    const candidates = named.length ? named : Object.values(s.font.glyphs).filter((/** @type {any} */ g) => g.skeleton?.skeleton).map((/** @type {any} */ g) => g.name);
+    const candidates = named.length ? named.filter((n) => !kase || s.font.glyphs[n].skeleton.skeleton.case === kase) : Object.values(s.font.glyphs).filter((/** @type {any} */ g) => g.skeleton?.skeleton && (!kase || g.skeleton.skeleton.case === kase)).map((/** @type {any} */ g) => g.name);
     /** @type {{ glyph: string, masters: string[], reason: string }[]} */
     const skipped = [];
     const redrawn = [];
@@ -164,9 +173,19 @@ export function systemTools(shared) {
     }
     const note = skipped.length ? `skipped: ${skipped.map((x) => `${x.glyph} (${x.reason} in ${x.masters.join(', ')})`).join(', ')}; name a glyph edited since drawn to redraw it anyway` : null;
     if (!steps.length) return { redrawn, skipped, ...(note ? { note } : { note: 'no glyph has a stored skeleton; draw letters first' }) };
+    // A redraw held as a proposal would be accepted against the font as it is then, drawing over a hand
+    // edit made meanwhile, so one the caller policy would hold is refused instead (src/core/policy.js).
+    const policy = decide(shared.callerNow(), { glyphs: redrawn.length, pairs: 0, ops: [...new Set(steps.map((st) => st.op))] }, settingsOf(s.font).agent);
+    if (policy.verdict !== 'direct') throw new Error(`system redraw: ${policy.reason}, so it would be ${policy.verdict === 'refuse' ? 'refused' : 'held as a proposal, which could draw over a hand edit made before it is accepted'}. Name fewer glyphs, or limit it with --case.`);
     const label = why ?? `Redraw ${redrawn.join(' ')} from the system spec`;
     const r = shared.tools.edit(steps, { why: label, glyph: redrawn[0], plan });
-    if (!plan) s.log.push({ tool: 'system', action: 'redraw', glyphs: redrawn });
+    if (plan) return { ...r, redrawn, skipped, ...(note ? { note } : {}) };
+    if (!r.applied) {
+      // Held for any other reason: take it back rather than leave a redraw open.
+      if (r.proposal) shared.tools.commit(r.proposal, { reject: true });
+      throw new Error(`system redraw: the edit was held for review (${r.reason ?? 'see the warnings'}), so nothing was redrawn`);
+    }
+    s.log.push({ tool: 'system', action: 'redraw', glyphs: redrawn });
     return { ...r, redrawn, skipped, ...(note ? { note } : {}) };
   }
 }
