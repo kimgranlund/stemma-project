@@ -10,7 +10,7 @@ Stemma is an agentic type design editor, modelled on Glyphs, that runs in the br
 
 | Repo | What it is | State |
 |---|---|---|
-| [kimgranlund/stemma-project](https://github.com/kimgranlund/stemma-project) | **The app.** Plain JS, no build step, Node 22+. All current work happens here. | `main` at `8bda0e5` (#359) when this was written; PR #360 about to merge. |
+| [kimgranlund/stemma-project](https://github.com/kimgranlund/stemma-project) | **The app.** Plain JS, no build step, Node 22+. All current work happens here. | `main` at `fc985cb` (#360) when this was written. |
 | [kimgranlund/stemma-prototype](https://github.com/kimgranlund/stemma-prototype) | The groundwork: a sourced registry of FontLab, Glyphs and RoboFont features, a tool-neutral ontology, computed SVG figures, the atlas page. Python + Node, its own ticket queue in `docs/tasks/`. | `main` at `d6aadbf` (ticket 0223). No open PRs or issues. |
 
 Start in stemma-project: read `CLAUDE.md`, then the `INDEX.md` of the folder you will change, then the design doc it names in `docs/design/`. The code rubric is in `.claude/rules/` (the always-loaded one is `entry-files.md`). The README is long but current and is the best single tour of behaviour.
@@ -86,7 +86,7 @@ Design docs, one per area, each with dated Decisions: `docs/design/` (agent-tool
 - `system score` pools every copy of each letter in a piece and scores the drawing (#357); `system fit` proposes spec values from a piece, judged on held-out letters (#358).
 - Named parts in skeletons: stem, bar with spur, arch, bowl, G turn-in (#354).
 - Letter recipes: letters as parts at named positions and relations to other letters (`{"like":"n","stems":3,"counters":2,…}` is an m) (#359).
-- Named values, `system name barHeight=H*0.5 …` (#360, merging as this was written).
+- Named values, `system name barHeight=H*0.5 …` (#360).
 - Rebuild letters from a reference as type rather than auto-trace (#340, #341); the `draw-from-reference` skill.
 
 **The CLI, MCP and WebMCP surfaces** (#355; design: `docs/design/agent-tool-api.md` "Doors", `docs/design/app-as-cli.md`, `docs/design/cli-ideas.md`): the `stemma` binary on a .stemma folder (`-e` lines, `--json`, prompt, `--new`, `--from`), `stemma mcp FOLDER` as an MCP server, and WebMCP registration in the page.
@@ -97,10 +97,9 @@ Earlier work (11 to 14 December) covers the editor itself, export, masters and a
 
 **Pull requests (stemma-project)**
 
-- **#360** `system name`: named heights and widths. Reviewed by Fable, main merged in (bb716de), `npm run check` green. Being merged by the PR review thread at handoff time; check whether it landed.
 - **#343** Rebuild lettering from its strokes (`reference strokes`, Zhang-Suen medial axis). **Deferred** by Kim; it conflicts with main. Leave it unless Kim asks.
 
-**Follow-up promised but not yet opened:** after #360 lands, a small PR so letter recipes accept the font's named values, `system name` refuses the position words, recipe boxes are compared by value rather than expression text (`letterRecipes.js:132`), the dead flip/box skip at `letterRecipes.js:103` goes, and the two new recipe refusals are documented in `glyph-creation.md` with a dated decision.
+**Follow-up promised but not yet opened:** now that #360 has landed, a small PR so letter recipes accept the font's named values, `system name` refuses the position words, recipe boxes are compared by value rather than expression text (`letterRecipes.js:132`), the dead flip/box skip at `letterRecipes.js:103` goes, and the two new recipe refusals are documented in `glyph-creation.md` with a dated decision.
 
 **Issues (stemma-project)**
 
@@ -121,7 +120,7 @@ Earlier work (11 to 14 December) covers the editor itself, export, masters and a
 
 ## 7. Suggested next steps
 
-1. Confirm #360 merged; open the recipes named-values follow-up described above.
+1. Open the recipes named-values follow-up described above (the lettering thread said it would; check whether it did).
 2. Work the doors issues: #366 first (small, includes a safety fix), then #364 and #365 (MCP save and export), then #362 (images over MCP), then #361 (the `ci` caller).
 3. Top up the API key and re-run the live agent evals (`npm run eval:agent`), recording runs in `evals/runs/` with model and effort.
 4. Continue lettering as a system: more letters as recipes, `system fit` on more pieces, and decide with Kim whether to revive #343.
@@ -142,4 +141,4 @@ Earlier work (11 to 14 December) covers the editor itself, export, masters and a
 - **Design docs in the repo:** `stemma-project/docs/design/`.
 - **Lettering traces and scripts:** `/mnt/project-files/lettering-traces/`.
 - **Code-grade patches:** `/mnt/project-files/code-grade/patches/` (already applied in the repo; kept for reference).
-- **This file:** `/mnt/project-files/HANDOFF.md` and `stemma-project/docs/HANDOFF.md`.
+- **This file:** `/mnt/project-files/HANDOFF.md` and `stemma-project/docs/HANDOFF.md` (#367).
