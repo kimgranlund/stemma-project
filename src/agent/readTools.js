@@ -32,7 +32,9 @@ export function readTools(shared) {
    */
   function describeAll() {
     const operations = {};
-    for (const o of registry.list()) (operations[o.namespace] ??= []).push(`${o.name}: ${firstSentence(o.summary)}`);
+    // An op kept out of the model's edit list until a keyed run (agent: false, rule X10) is left out here too;
+    // describe(<op>) still explains it to the CLI.
+    for (const o of registry.list()) if (registry.get(o.name)?.agent !== false) (operations[o.namespace] ??= []).push(`${o.name}: ${firstSentence(o.summary)}`);
     return { operations, tools: modelToolDocs().map((d) => d.name), more: 'describe(<operation>) gives its whole summary, arguments and an example; describe(<tool>) explains a tool; describe("skeleton") the format draw takes; describe("ui") every scene, pane, tab, tool and mode of the screen; describe("surface") what the surface Stemma runs on can do.' };
   }
 

@@ -44,18 +44,37 @@ function perMaster(byMaster) {
   return vals.every((x) => Math.abs(x - vals[0]) < 1e-9) ? vals[0] : byMaster;
 }
 
+/** The values of a case that draw measures or the spec sets, and that a glyph keeps as drawn (held). */
+const HELD_KEYS = ['stem', 'roundStem', 'thin', 'diag', 'os', 'factor', 'sbStraight', 'sbRound', 'sbDiagonal', 'spur', 'counter'];
+
 /**
  * Compile a skeleton to edit steps for a glyph that exists (or is created by an
- * earlier step). Returns { steps, report } where report holds the numbers used per master.
+ * earlier step). Returns { steps, report, used } where report holds the numbers used per master,
+ * by name, and used the case's values per master id, exact, as a glyph keeps them (setSkeleton).
+ * held, by master id, replaces what the font would measure: a redraw takes the values the glyph
+ * was drawn with, and only the system spec changes them (system redraw).
  * @param {any} font
  * @param {any} sk
- * @param {{ glyph?: string }} [options]
+ * @param {{ glyph?: string, held?: Record<string, Record<string, number>> }} [options]
  */
-export function compileSkeleton(font, sk, { glyph } = {}) {
+export function compileSkeleton(font, sk, { glyph, held } = {}) {
   const problem = skeletonProblem(sk);
   if (problem) throw new Error(`draw: ${problem}`);
   const masters = font.masters;
   const meas = Object.fromEntries(masters.map((m) => [m.name, measureFont(font, m.id)]));
+  for (const m of /** @type {any[]} */ (masters)) {
+    const keep = held?.[m.id];
+    if (!keep) continue;
+    const c = meas[m.name][sk.case], from = meas[m.name].from;
+    for (const [k, v] of Object.entries(keep)) if (HELD_KEYS.includes(k) && from[`${sk.case} ${k}`] !== 'system spec') { c[k] = v; from[`${sk.case} ${k}`] = 'as drawn'; }
+  }
+  // The values are kept to a thousandth of a unit, and drawn with as kept, so a glyph lib (a property list,
+  // which writes ten decimals) gives a redraw the very numbers the draw used.
+  for (const m of /** @type {any[]} */ (masters)) {
+    const c = meas[m.name][sk.case];
+    for (const k of HELD_KEYS) if (Number.isFinite(c[k])) c[k] = Math.round(c[k] * 1000) / 1000;
+  }
+  const used = Object.fromEntries(masters.map((/** @type {any} */ m) => [m.id, Object.fromEntries(HELD_KEYS.filter((k) => Number.isFinite(meas[m.name][sk.case][k])).map((k) => [k, meas[m.name][sk.case][k]]))]));
   const vars = Object.fromEntries(masters.map((m) => [m.name, variables(sk, meas[m.name])]));
   const each = (expr, what) => perMaster(Object.fromEntries(masters.map((m) => {
     try { return [m.name, evaluate(expr, vars[m.name])]; }
@@ -134,5 +153,5 @@ export function compileSkeleton(font, sk, { glyph } = {}) {
     if (bySpec.length && bySpec.length < masters.length) from[k] = `system spec in ${bySpec.join(', ')}; measured in the rest`;
     else if (bySpec.length) from[k] = 'system spec';
   }
-  return { steps, report, assumed, from };
+  return { steps, report, assumed, from, used };
 }

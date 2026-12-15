@@ -1676,6 +1676,23 @@
       ]
     },
     {
+      "id": "operation:set-skeleton", "code": "setSkeleton",
+      "prefLabel": "set skeleton",
+      "definition": "Keep the skeleton draw built a glyph from, so a system spec change can redraw it; null forgets it. No outline moves.",
+      "namespace": "glyph",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true
+      },
+      "masters": "all",
+      "altLabel": [
+        "store skeleton",
+        "drawn from skeleton"
+      ]
+    },
+    {
       "id": "operation:set-system", "code": "setSystem",
       "prefLabel": "set system spec",
       "definition": "Set the system spec that draw builds letters from: stem, thin, round stem, diagonal, overshoot, width factor and sidebearings per case and master, plus curve fullness and terminal. null clears a value, so draw measures it again. No outline moves.",
