@@ -8,54 +8,40 @@ Kim Granlund, 12 December 2026. The rules it produces are in `.claude/rules/`, o
 
 The rubric's criteria are grouped by letter (U, UI geometry and icons, joined on 15 December 2026), and each one either passes or fails. Since the cleanup they are the `.claude/rules/*.md` files, the only home of each rule's text; this doc keeps the reasons, the options weighed, the history and the dated decisions.
 
-- **Pass or fail, never a score out of 5.** A criterion names what a reviewer can point at: a file, a line, a check that exits non-zero. Each one has an example of good and bad code from this repo.
-- **Severity.** *Blocker* criteria guard the architecture rules in the project instructions: one kernel, stable ids, Glyphs terms, workers. A PR that fails one does not merge. *Major* criteria fail the PR unless the PR body says why and files a follow-up. *Minor* criteria are noted and fixed in the next slice.
-- **Mechanical where possible.** Criteria marked **check** get a script in `scripts/lint/`, run by `npm run validate`. A check never fails a PR on its own: existing violations are listed in a baseline file (`scripts/lint/baseline.json`), and only new ones fail. Each cleanup slice shrinks the baseline. When it is empty, the check becomes strict.
+- **Pass or fail, never a score out of 5.** A criterion names what a reviewer can point at: a file, a line, a check that exits non-zero. Where it helps, its rule file gives a good and a bad example from this repo.
+- **Severity.** Blocker, major and minor are defined once, in `.claude/rules/entry-files.md`. Blockers guard the architecture rules in the project instructions: one kernel, stable ids, Glyphs terms, workers.
+- **Mechanical where possible.** A rule whose `*Check:*` names a lint check gets a script in `scripts/lint/`, run by `npm run validate`. A check never fails a PR on its own: existing violations are listed in a baseline file (`scripts/lint/baseline.json`), and only new ones fail. Each cleanup slice shrinks the baseline. When it is empty, the check becomes strict.
 - **Scoring a PR.** The PR body carries a table with one row per criterion the diff touches: id, pass or fail, and evidence (file:line or check output). Criteria the diff does not touch are left out.
 - **Grades for the whole codebase.** A group's grade comes from its failures on main. A means no failures. B means minor failures only. C means one or more major failures. D means a blocker failure. The baseline section below grades main as of today.
 - **From rubric to rules.** Each group is one file in `.claude/rules/` (landed early, see Decisions). A rules file keeps the rule, the good and bad example, and the check name, and drops the history.
 
 ## A. Abstraction and layering
 
-Only L0 operations change geometry, and every higher tier compiles down to them. Imports point down the stack: core, then ops (L0), then measure (L1), then treatments (L2), then jobs and tools (L3), then the agent (L4), then the UI.
-
-The rules of this group, with their severity, examples and checks, are in [`.claude/rules/layering.md`](../../.claude/rules/layering.md); this section keeps the reasons.
+The rules, with their intent, severity, examples and checks, are in [`.claude/rules/layering.md`](../../.claude/rules/layering.md). Why each was set is in the slices and the dated Decisions below.
 
 ## I. Stable ids and addressing
 
-Things are addressed by stable id or by selector, never by name or by index. A name is a label that can change; an id cannot.
-
-The rules of this group, with their severity, examples and checks, are in [`.claude/rules/ids.md`](../../.claude/rules/ids.md); this section keeps the reasons.
+The rules, with their intent, severity, examples and checks, are in [`.claude/rules/ids.md`](../../.claude/rules/ids.md). Why each was set is in the slices and the dated Decisions below.
 
 ## N. Naming and language
 
-A name says what a designer would say in Glyphs, says it the same way everywhere, and means one thing. The vocabulary in `src/vocab/schemes/` is the dictionary: code, CLI and UI take their words from it.
-
-The rules of this group, with their severity, examples and checks, are in [`.claude/rules/naming.md`](../../.claude/rules/naming.md); this section keeps the reasons.
+The rules, with their intent, severity, examples and checks, are in [`.claude/rules/naming.md`](../../.claude/rules/naming.md). Why each was set is in the slices and the dated Decisions below.
 
 ## S. Asymmetry and consistency
 
-If something can be done, it can be undone, read back, and reached the same way from the canvas, the CLI and the agent. Where two parts do mirror jobs, they have mirror names and shapes.
-
-The rules of this group, with their severity, examples and checks, are in [`.claude/rules/asymmetry.md`](../../.claude/rules/asymmetry.md); this section keeps the reasons.
+The rules, with their intent, severity, examples and checks, are in [`.claude/rules/asymmetry.md`](../../.claude/rules/asymmetry.md). Why each was set is in the slices and the dated Decisions below.
 
 ## M. Module size and boundaries
 
-A file does one job, which its name says, and fits on a few screens. Shared code exists once.
-
-The rules of this group, with their severity, examples and checks, are in [`.claude/rules/modules.md`](../../.claude/rules/modules.md); this section keeps the reasons.
+The rules, with their intent, severity, examples and checks, are in [`.claude/rules/modules.md`](../../.claude/rules/modules.md). Why each was set is in the slices and the dated Decisions below.
 
 ## W. Workers
 
-The main thread owns the model, history and SVG, and stays inside the 4 ms frame budget. Font-wide work goes to workers, which get typed-array snapshots and send back ids, numbers or L0 steps keyed by id.
-
-The rules of this group, with their severity, examples and checks, are in [`.claude/rules/workers.md`](../../.claude/rules/workers.md); this section keeps the reasons.
+The rules, with their intent, severity, examples and checks, are in [`.claude/rules/workers.md`](../../.claude/rules/workers.md). Why each was set is in the slices and the dated Decisions below.
 
 ## C. Code craft
 
-Code is plain, pure where it can be, and honest about what it does. Errors tell the caller, whether the agent or a person, what to do next. Most of this group passes on main today.
-
-The rules of this group, with their severity, examples and checks, are in [`.claude/rules/craft.md`](../../.claude/rules/craft.md); this section keeps the reasons.
+The rules, with their intent, severity, examples and checks, are in [`.claude/rules/craft.md`](../../.claude/rules/craft.md). Why each was set is in the slices and the dated Decisions below.
 
 ## T. Types: TypeScript checking JavaScript
 
@@ -87,7 +73,7 @@ I ran TypeScript 7.0.2 (the current `latest` on npm, published 8 July 2026) over
 
 TypeScript 7 is the compiler ported to Go, and it is several times faster than 6. Secondary sources (not yet checked against the TypeScript blog, which this session cannot reach) report that it checks `.js` files more strictly: `@enum` and `@class` are no longer special, and closure-style function types are gone ([summary](https://typescriptdocs.com/release-notes/TypeScript%207.0), checked 12 December 2026). Today `src/` has no JSDoc type tags at all (no `@param`, `@typedef` or `@returns`), so nothing needs migrating, and new code should use `@typedef` and `class`.
 
-The rules of this group, with their severity, examples and checks, are in [`.claude/rules/types.md`](../../.claude/rules/types.md); this section keeps the reasons.
+The rules of this group, with their severity, examples and checks, are in [`.claude/rules/types.md`](../../.claude/rules/types.md); this section keeps the reasons above it.
 
 ## R. Manifests and registries
 
@@ -137,7 +123,7 @@ Each folder under `src/` gets a `module.json`, the one home for facts about the 
 - The folder's job is not repeated here: it lives in the hand part of the folder's `INDEX.md` (F5).
 - `public` lists the files, relative to the folder, that other folders may import. `layers` fails an import of any other file (A8), and `modules` fails an entry that names no file. It was seeded from the imports of 12 December 2026, so it records what is shared today; it shrinks as folders grow an `index.js`.
 
-The rules of this group, with their severity, examples and checks, are in [`.claude/rules/modules.md`](../../.claude/rules/modules.md); this section keeps the reasons.
+The rules of this group, with their severity, examples and checks, are in [`.claude/rules/modules.md`](../../.claude/rules/modules.md); this section keeps the reasons above it.
 
 ## F. Folder structure and entry files
 
@@ -187,11 +173,11 @@ The entry files also go in `evals/`, `gateway/`, `scripts/` and `test/`.
 - **Routing keeps context small.** The root `CLAUDE.md` carries only the map, an agent reads a folder's `INDEX.md` when its task takes it there, and Claude Code loads path-scoped rules only for matching files ([Claude Code memory docs](https://code.claude.com/docs/en/memory)). That fits Anthropic's advice to find "the smallest set of high-signal tokens" ([Effective context engineering for AI agents](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents), 29 September 2025, checked 12 December 2026).
 - **Rules that cannot have exceptions go in hooks, not prose.** Claude Code's guidance is that `CLAUDE.md` holds guidelines Claude may judge do not apply, while a hook runs every time ([Claude Code best practices](https://code.claude.com/docs/en/best-practices), checked 12 December 2026).
 
-The rules of this group, with their severity, examples and checks, are in [`.claude/rules/entry-files.md`](../../.claude/rules/entry-files.md); this section keeps the reasons.
+The rules of this group, with their severity, examples and checks, are in [`.claude/rules/entry-files.md`](../../.claude/rules/entry-files.md); this section keeps the reasons above it.
 
 ## X. Context engineering and agentic coding
 
-Ten practices, each tied to something in this repo. Several are already half there (`describe`, teaching errors, recorded eval runs). The rest answer what went wrong today, when parallel threads each added their own helpers and names.
+Ten practices, each with its source and, below the table, why it matters here. Several are already half there (`describe`, teaching errors, recorded eval runs). The rest answer what went wrong today, when parallel threads each added their own helpers and names.
 
 | Practice | Source |
 | --- | --- |
@@ -206,7 +192,9 @@ Ten practices, each tied to something in this repo. Several are already half the
 | **Parallel threads own folders** | today's drift: two VariationModel ports from PRs #30 and #32 |
 | **Evals check outcomes** | project instructions; `evals/runs/` |
 
-The rules of this group, with their severity, examples and checks, are in [`.claude/rules/entry-files.md`](../../.claude/rules/entry-files.md); this section keeps the reasons.
+Why some of them matter here. **Stable identifiers:** the agent holds ids and `$c1` handles, not copies of geometry, which is why I1 is a blocker: a reference that breaks on rename breaks the agent. **Tools that do not overlap:** one verb per job across ops, tools and CLI (N2 to N5), because two tools that can do the same thing make the model guess. **Parallel threads own folders:** the lint baseline makes drift show up as a failing check instead of in review. **A check the agent can run** and **hooks** exist because an agent that can run the check fixes its own work before a person sees it.
+
+The rules of this group, with their severity, examples and checks, are in [`.claude/rules/entry-files.md`](../../.claude/rules/entry-files.md); this section keeps the reasons above it.
 
 ## P. Patterns and data model
 
@@ -253,10 +241,6 @@ Budget: with `@solidjs/signals` in Node 22, one write that invalidates 2,000 mem
 
 Native signals are not an option yet: the TC39 Signals proposal is Stage 1, with its last committee notes in June 2024. Its README leaves effects out on purpose, because scheduling belongs to each framework.
 
-### The rules
-
-The rules this section produced are in [`.claude/rules/state.md`](../../.claude/rules/state.md).
-
 ### Patterns weighed and left out
 
 - **Full event sourcing**, with the model rebuilt by replaying every step, is left out. Snapshots plus steps (today's history) give replay and undo without replay cost on open.
@@ -266,15 +250,15 @@ The rules this section produced are in [`.claude/rules/state.md`](../../.claude/
 
 ### Criteria
 
-The rules of this group, with their severity, examples and checks, are in [`.claude/rules/state.md`](../../.claude/rules/state.md); this section keeps the reasons.
+The rules of this group, with their severity, examples and checks, are in [`.claude/rules/state.md`](../../.claude/rules/state.md); this section keeps the reasons above it.
 
 Sources, checked 12 December 2026: the npm registry for `solid-js` (latest 2.0.5, published 6 December 2026; 2.0.0 on 17 November 2026), `@solidjs/signals` 2.0.5, `@solidjs/web` 2.0.5 and `@solidjs/html` 2.0.3; the `@solidjs/html` README; the [TC39 Stage 1 proposals list](https://github.com/tc39/proposals/blob/main/stage-1-proposals.md) and the [Signals proposal README](https://github.com/tc39/proposal-signals); [MDN, EventTarget.addEventListener](https://developer.mozilla.org/en-US/docs/Web/API/EventTarget/addEventListener), `signal` option, read from MDN's source repository. The read-after-write result and the 0.75 ms figure were measured in this session.
 
 ## U. UI geometry and icons
 
-The chrome's lengths and icons, added on 15 December 2026 with `docs/design/ui-geometry.md`, which holds the reasons and the system's table. The rules are in `.claude/rules/ui.md`.
+The chrome's lengths and icons, added on 15 December 2026 with `docs/design/ui-geometry.md`, which holds the reasons and the system's table.
 
-The rules of this group, with their severity, examples and checks, are in [`.claude/rules/ui.md`](../../.claude/rules/ui.md); this section keeps the reasons.
+The rules of this group, with their severity, examples and checks, are in [`.claude/rules/ui.md`](../../.claude/rules/ui.md).
 
 ## Mechanical checks for npm run validate
 
@@ -325,7 +309,7 @@ Each slice is one pull request, scored against the rubric in its body, and shrin
 6. **Split the session and align the CLI** (M1, M2, N5, N8, S4, C2). `session.js` into tool families; one CLI verb per tool; errors that say what to do.
 7. **State and signals** (P1 to P8). Solid 2.0 vendored with an import map, the session-to-signals bridge, and the first panels as html components (later panels follow one PR each); view state as signals; the 14 event reasons and app.js's blanket redraw replaced by memos and per-panel effects; dispose on every mount; a deep-frozen font in tests; the font revision on worker jobs.
 8. **Workers** (W1, W4, W5, W6). Font-wide `apply`, `measure` and `check` in the pool; dead jobs removed; budget tests for live treatments.
-9. **Entry files** (F1 to F5). The root `CLAUDE.md` as a routing index, `AGENTS.md` pointing to it, an `INDEX.md` per key folder (with `CONTEXT.md` and `INSTRUCTIONS.md` where an index is not enough), and the `Stop` hook (X2).
+9. **Entry files** (F1 to F5; F3, a public API block in `CONTEXT.md`, was dropped with that file). The root `CLAUDE.md` as a routing index, `AGENTS.md` pointing to it, an `INDEX.md` per key folder (with `CONTEXT.md` and `INSTRUCTIONS.md` where an index is not enough), and the `Stop` hook (X2).
 10. **Vocabulary across the two repos** (N1 and the cross-repo split). Concept ids switch to the prototype's `scheme:kebab-id` (`geometry:g1-continuity`), with the old camelCase ids kept as aliases for one release.
 11. **`.claude/rules/*.md`**. One file per group, path-scoped, distilled from this doc once slices 1 to 9 have landed.
 
@@ -420,4 +404,4 @@ Updated 12 December 2026, when this doc landed in the repo.
 - **2026-12-15. U4: the chrome's colours are one generated system.** Kim asked for the colour pass of the UI overhaul (issue #378). U4 joins group U in `.claude/rules/ui.md`; `raw-color` started at zero violations because `app.css` moved onto the colour tokens in the same PR, and `build-colors.mjs --check` holds the system unedited and every listed pair at its floor. The reasons are in `docs/design/ui-colors.md`.
 - **2026-12-15. U5: one material for the chrome parts.** The surfaces pass (issue #379) paints every pane, field, control, card and overlay with the Flat material's tokens, turning to line under more contrast; `test/uiMaterial.test.js` holds each part's rule to its tokens. Reasons in `docs/design/ui-materials.md`.
 - **2026-12-15. U6: every control's states and keyboard.** The components pass (issue #380) styles every state of each control from one recipe with component tokens, keeps states in forced colours, and gives the segmented control and the menu button the APG keyboard as light-DOM custom elements. Reasons in `docs/design/ui-components.md`.
-- **2026-12-15. Rule text has one home, `.claude/rules/` (issue #414).** The context review found the rubric's criteria tables restating 86 rule rows that had drifted from the rule files (X9 a CI failure here and a warning there, validate's time, N1's folders, F5's check, and an F3 for a `CONTEXT.md` that was never built). The tables are gone; each group names its rule file and keeps its reasons, and the X practices keep their sources. The `rubric-rules` lint check fails a rubric table row keyed by a rule id, or a rule's first sentence copied into the rubric.
+- **2026-12-15. Rule text has one home, `.claude/rules/` (issue #414).** The context review found the rubric's criteria tables restating 86 rule rows that had drifted from the rule files (X9 a CI failure here and a warning there, validate's time, N1's folders, F5's check, and an F3 for a `CONTEXT.md` that was never built). The tables are gone, and so are the group intros that copied the rule files' own; each group names its rule file, and the X practices keep their sources and reasons. The `rubric-rules` lint check fails a rubric table row keyed by a rule id, or a rule's first sentence copied into the rubric.

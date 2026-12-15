@@ -755,10 +755,22 @@ const terms = {
 
 const normText = (t) => t.replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
 
-/** The first sentence of each rule in a rules file's text: [{ id, sentence }], sentences of eight words or more. */
+/**
+ * What a rules file says that the rubric must not copy: each rule's opening sentences, read on until they
+ * reach eight words (so a short first sentence still counts), and the file's intro paragraph under its title.
+ * Returns [{ id, sentence }]; the intro's id is `intro`.
+ */
 export function ruleSentences(text) {
-  return [...text.matchAll(/^- \*\*([A-Z]\d+),[^*]*\*\*\s*(.+)$/gm)].map((m) => ({ id: m[1], sentence: normText((m[2].match(/^(.+?\.)(\s|$)/) ?? [m[2]])[0]) }))
-    .filter((r) => r.sentence.split(' ').length >= 8);
+  const opening = (body) => {
+    const parts = body.match(/[^.]+\.(\s|$)|[^.]+$/g) ?? [];
+    let out = '';
+    for (const p of parts) { out = `${out} ${p}`.trim(); if (out.split(/\s+/).length >= 8) break; }
+    return normText(out);
+  };
+  const rules = [...text.matchAll(/^- \*\*([A-Z]\d+)\b[^*]*\*\*\s*(.+)$/gm)].map((m) => ({ id: m[1], sentence: opening(m[2]) }));
+  const intro = text.replace(/^---[\s\S]*?---\n/, '').split(/\n\s*\n/).map((p) => p.trim()).find((p) => p && !p.startsWith('#') && !p.startsWith('-'));
+  if (intro) rules.push({ id: 'intro', sentence: opening(intro) });
+  return rules.filter((r) => r.sentence.split(' ').length >= 8);
 }
 
 const rubricRules = {
@@ -776,7 +788,7 @@ const rubricRules = {
     });
     const flat = normText(rubric);
     for (const r of rules) if (flat.includes(r.sentence))
-      out.push({ key: `copy ${r.id}`, message: `docs/design/code-rubric.md copies ${r.id}'s text from .claude/rules/${r.file}; link to the rule instead` });
+      out.push({ key: `copy ${r.file} ${r.id}`, message: `docs/design/code-rubric.md copies ${r.id === 'intro' ? 'the intro' : `${r.id}'s text`} from .claude/rules/${r.file}; link to the rule instead` });
     return out;
   },
   bad: {
@@ -784,15 +796,20 @@ const rubricRules = {
       '| Id | Severity | Passes when |', '| --- | --- | --- |',
       '| A1 | Blocker | Font data changes only through the registry. |',
       '| F3 | Major | The public API block matches. |',
-      'Why: an edit is `{ op, args }` so it can be replayed. Routing is **one envelope**, the same from the canvas, the CLI and a worker everywhere.',
-      // Good parts, which exact keeps unflagged: a bare id in prose, a practice table keyed by name, a short shared phrase.
-      'A1 came from the first cleanup slice.', '| **Checks that bite** | the prototype |', 'An edit is data.',
+      'An edit is { op, args }. Routing is **one envelope**, the same from the canvas, the CLI and a worker everywhere.',
+      'A thread changes one folder freely, and shared contracts go first alone.',
+      'Only L0 ops change geometry, and imports point down the stack always.',
+      // Good parts, which exact keeps unflagged: a bare id in prose, a practice table keyed by name, a short shared phrase, a paraphrase.
+      'A1 came from the first cleanup slice.', 'Why: an edit is data so it can be replayed.', '| **Checks that bite** | the prototype |', 'An edit is data.',
     ].join('\n'),
-    rules: ruleSentences('- **A2, blocker.** An edit is `{ op, args }`. Routing is one envelope, the same from the canvas, the CLI and a worker everywhere.\n- **A9, major.** Short rule.\n').map((r) => ({ ...r, file: 'layering.md' }))
-      .concat([{ id: 'A3', sentence: normText('Routing is one envelope, the same from the canvas, the CLI and a worker everywhere.'), file: 'layering.md' }]),
+    rules: ruleSentences([
+      '---', 'paths:', '  - "src/**"', '---', '', '# Layering (A)', '', 'Only L0 ops change geometry, and imports point down the stack always.', '',
+      '- **A2, blocker.** An edit is `{ op, args }`. Routing is one envelope, the same from the canvas, the CLI and a worker everywhere.',
+      '- **X9.** A thread changes one folder freely, and shared contracts go first alone.',
+      '- **A9, major.** Short rule.',
+    ].join('\n')).map((r) => ({ ...r, file: 'layering.md' })),
   },
-  exact: true,
-  expect: ['row A1', 'row F3', 'copy A3'],
+  expect: ['row A1', 'row F3', 'copy layering.md A2', 'copy layering.md X9', 'copy layering.md intro'],
 };
 
 // ------------------------------------------------------------ A6, P2, T2, X4, C7, F5 (decision of 13 December 2026)
