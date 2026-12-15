@@ -116,7 +116,7 @@ Earlier work (11 to 14 December) covers the editor itself, export, masters and a
 - **#405** A part states its limits (follow-up from #406).
 - **#386** Needs Kim's Create and Happy images.
 - **#384** A live `init --ci` run; deferred.
-- **#87** CFF autohinting as an explicit output option, blocked by #85. Research on 15 December: no JS or WASM CFF autohinter exists. psautohint is archived (Apache-2.0); otfautohint (afdko, Apache-2.0) is Python and would need Pyodide, which was already rejected; FontForge is GPL-3; ttfautohint is TrueType only. Recommendation: a pure-JS hinter in Stemma using otfautohint as the algorithm reference, with no hintmask at first. It can reuse `stems()` (`src/measure/anatomy.js`) and the blue zones (`zonesOf()`/`zonesToBlues()` in `src/store/ufo.js`); it still needs zone-anchored hints, StdHW/StdVW, hint ordering and overlap handling, and a charstring and Private DICT writer, because the vendored opentype.js `cffTable()` (`src/export/compile.js`) emits no hint operators.
+- **#87** CFF autohinting as an explicit output option. Its body says it is blocked by #85, but #85 closed on 12 December; the remaining blocker is the engine choice. Research on 15 December: no JS or WASM CFF autohinter exists. psautohint is archived (Apache-2.0); otfautohint (afdko, Apache-2.0) is Python and would need Pyodide, which was already rejected; FontForge is GPL-3; ttfautohint is TrueType only. Recommendation: a pure-JS hinter in Stemma using otfautohint as the algorithm reference, with no hintmask at first. It can reuse `stems()` (`src/measure/anatomy.js`) and the blue zones (`zonesOf()` in `src/core/checks.js`, and `zonesToBlues()` in `src/store/ufo.js`, which would need exporting); it still needs zone-anchored hints, StdHW/StdVW, hint ordering and overlap handling, and a charstring and Private DICT writer, because `cffTable()` in `src/export/compile.js`, built on the vendored opentype.js, emits no hint operators.
 
 **Keys and accounts**
 
@@ -130,7 +130,7 @@ Earlier work (11 to 14 December) covers the editor itself, export, masters and a
 2. Top up the API keys and re-run the live agent evals (`npm run eval:agent`), recording runs in `evals/runs/` with model and effort; then #384.
 3. Get Kim's Create and Happy images for #386, and the five lettering pieces to finish the stroke outliner (#339).
 4. #405, then more letters as recipes with the new parts.
-5. #87 once #85 is settled, as a pure-JS hinter (see above).
+5. #87 as a pure-JS hinter (see above), once Kim accepts that engine choice.
 
 ## 8. How Kim likes to work
 
