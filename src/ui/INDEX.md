@@ -29,6 +29,7 @@ Page chrome outside the canvas: layout, the File menu, decision cards, problems,
 | `uiColors.js` | The colours of Stemma's chrome and canvas (docs/design/ui-colors.md). |
 | `uiGeometry.js` | The lengths of Stemma's chrome (docs/design/ui-geometry.md): every padding, height, radius, gap, icon and type size outside the glyph canvas, as a line a·n + b in the root font … |
 | `uiManifest.js` | The UI manifest: every part of the screen the designer can point at (scenes, left-rail panes, right-pane tabs, canvas tools and view modes), as plain data the chat agent reads … |
+| `uiMaterial.js` | The material of Stemma's chrome (docs/design/ui-materials.md): how each surface is painted, never how big it is. |
 | `viewState.js` | The view state as Solid signals, set from the session one way. |
 
 ### `panels/`

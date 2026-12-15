@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { LENGTHS, ROOT, lengthsAt, snapped, identityProblems, tokensCss } from '../src/ui/uiGeometry.js';
 import { PANES, NARROW_MAX } from '../src/ui/layout.js';
 import { COLORS } from '../src/ui/uiColors.js';
+import { TOKENS } from '../src/ui/uiMaterial.js';
 
 test('the identities hold at the root size, and a broken table fails them', () => {
   const px = lengthsAt();
@@ -52,8 +53,8 @@ test('every token is declared once, and the pane start widths match the layout\'
 test('app.css reads only declared tokens', () => {
   const css = readFileSync(new URL('../src/app.css', import.meta.url), 'utf8');
   const declared = new Set([...LENGTHS.map(([t]) => t), ...tokensCss().matchAll(/(--shadow-[a-z]+):/g)].map((x) => (Array.isArray(x) ? x[1] : x)));
-  // Colour tokens (src/ui/uiColors.js) and the properties app.css sets itself.
-  const colours = new Set([...COLORS.map(([t]) => t), ...[...css.matchAll(/(--[a-z-]+):/g)].map((m) => m[1])]);
+  // Colour and material tokens (src/ui/uiColors.js, src/ui/uiMaterial.js) and the properties app.css sets itself.
+  const colours = new Set([...COLORS.map(([t]) => t), ...TOKENS.map(([t]) => t), ...[...css.matchAll(/(--[a-z-]+):/g)].map((m) => m[1])]);
   const used = [...css.matchAll(/var\((--[a-z-]+)/g)].map((m) => m[1]);
   const unknown = [...new Set(used.filter((t) => !declared.has(t) && !colours.has(t) && !['--icon', '--left-pane', '--right-pane'].includes(t)))];
   assert.deepEqual(unknown, []);

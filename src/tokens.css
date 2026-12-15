@@ -92,7 +92,6 @@
   --bg:                var(--colors-bg); /* the page and the canvas: ground 1 */
   --panel:             var(--colors-surface); /* panes, bars, menus, fields: the surface on the page */
   --panel-hover:       var(--colors-bg-muted); /* a row or a quiet button under the pointer: a step lighter in the contrast modes, so its text keeps its raised floor */
-  --overlay:           var(--colors-bg-overlay); /* menus, ⌘K, dialogs: a layer above the panes */
   --scrim:             var(--colors-scrim); /* behind a modal dialog */
   --ink:               var(--colors-fg); /* body text */
   --muted:             var(--colors-fg-muted); /* secondary text, labels, captions */
@@ -154,5 +153,51 @@
     --segment-line:      var(--colors-cyan-9);
     --segment-cubic:     var(--colors-grass-9);
     --segment-quadratic: var(--colors-amber-9);
+  }
+}
+/* Material tokens: flat, from src/ui/uiMaterial.js (docs/design/ui-materials.md). Delineation turns to line under (prefers-contrast: more), (forced-colors: active). */
+:root {
+  --ground-face:             var(--panel); /* the chrome itself: the bar, the rail, the panes */
+  --ground-edge:             var(--line); /* where one region of the chrome meets another */
+  --recessed-face:           var(--bg); /* cut into the chrome: the canvas, the scene views, wells of code and output */
+  --recessed-edge:           var(--line); /* a well’s ring */
+  --field-face:              var(--bg); /* a field a person types into: a recess that holds */
+  --field-edge:              var(--line-strong); /* a field’s ring: an operable boundary */
+  --raised-face:             var(--panel); /* a control: a button, a select, a menu’s trigger */
+  --raised-edge:             var(--line-strong); /* a control’s ring: an operable boundary */
+  --raised-hover-edge:       var(--muted); /* a control under the pointer: its ring darkens a step past the strong line; under line it goes to the ink */
+  --card-face:               var(--panel); /* a card in a pane: a decision, a proposal, a question */
+  --card-edge:               var(--line); /* a card’s ring: its fill is the pane’s, so the ring is what separates it */
+  --overlay-face:            var(--panel); /* a layer above the content: menus, floating bars, ⌘K, dialogs */
+  --overlay-edge:            var(--line); /* an overlay’s ring */
+  --overlay-shadow-popup:    var(--shadow-popup); /* the cast of a menu or a popover */
+  --overlay-shadow-floating: var(--shadow-floating); /* the cast of a floating bar or a pane over the canvas */
+  --overlay-shadow-modal:    var(--shadow-modal); /* the cast of a dialog */
+  --overlay-backdrop:        var(--scrim); /* behind a modal dialog */
+  --toast-face:              var(--inverse); /* a notice in the ink’s fill floating over the canvas */
+  --toast-ink:               var(--inverse-ink); /* text on that notice */
+  --toast-edge:              transparent; /* under line, the notice’s ring */
+  --row-hover-face:          var(--panel-hover); /* a menu row or list row under the pointer */
+  --row-hover-edge:          transparent; /* under line, a row under the pointer takes a ring instead of a fill */
+}
+@media (prefers-contrast: more), (forced-colors: active) {
+  :root {
+    --ground-face:             var(--bg);
+    --ground-edge:             var(--line-strong);
+    --recessed-edge:           var(--line-strong);
+    --raised-face:             var(--bg);
+    --raised-hover-edge:       var(--ink);
+    --card-face:               var(--bg);
+    --card-edge:               var(--line-strong);
+    --overlay-face:            var(--bg);
+    --overlay-edge:            var(--line-strong);
+    --overlay-shadow-popup:    none;
+    --overlay-shadow-floating: none;
+    --overlay-shadow-modal:    none;
+    --toast-face:              var(--bg);
+    --toast-ink:               var(--ink);
+    --toast-edge:              var(--line-strong);
+    --row-hover-face:          var(--bg);
+    --row-hover-edge:          var(--line);
   }
 }
