@@ -106,11 +106,14 @@ test('system redraw: a master added since drawing counts as edited; respacing do
 
   const f = /** @type {any} */ (createSampleFont());
   const t = createSession({ font: { ...f, settings: { ...f.settings, font: { ...f.settings?.font, rounding: { enabled: false, grid: 1 } } } }, glyph: 'n' });
-  // O's curves put its points off whole units, where reading the left edge after rounding fails.
-  await runCommand(t, 'draw O');
-  await runCommand(t, 'edit setSidebearings left=33.3 --glyph O -- Respace');
-  const q = /** @type {any} */ (await runCommand(t, 'system redraw'));
-  assert.deepEqual([q.redrawn, q.skipped], [['O'], []], 'a fractional respacing is not an edit of the drawing');
+  // Curves and diagonals put their points off whole units, where a hash read to a thousandth flipped.
+  const letters = ['O', 'V', 'A', 'X', 'Y', 'v', 'x', 'u'];
+  for (const g of letters) await runCommand(t, `draw ${g}${t.font.glyphs[g] ? ' --replace' : ''}`);
+  for (const left of ['33.3', '7.1', '12.34567891', '50.0000005']) {
+    for (const g of letters) await runCommand(t, `edit setSidebearings left=${left} --glyph ${g} -- Respace`);
+    const { editedSinceDrawn } = await import('../src/core/skeleton.js');
+    for (const g of letters) assert.deepEqual(editedSinceDrawn(t.font.glyphs[g], t.font), [], `${g} respaced to ${left} is not an edit of its drawing`);
+  }
 });
 
 test('system redraw skips a glyph with live treatments, and refuses one named', async () => {
@@ -195,6 +198,9 @@ test('system redraw never becomes a proposal: a caller the policy would hold is 
   assert.equal(outline(s, 'H'), before);
   assert.equal(s.state.log.length, logged, 'a refused redraw logs nothing');
   assert.equal(s.state.proposals.size, 0);
+  const plan = /** @type {any} */ (await Promise.resolve().then(() => s.asCaller('mcp', () => s.tools.system('redraw', { plan: true }))));
+  assert.deepEqual(plan.redrawn, ['H', 'I'], 'a plan, which changes nothing, is shown to any caller');
+  assert.equal(outline(s, 'H'), before);
 });
 
 test('system redraw --case limits it; bad flags and options are refused', async () => {
@@ -210,6 +216,9 @@ test('system redraw --case limits it; bad flags and options are refused', async 
   await assert.rejects(runCommand(s, 'system set stem=0x10'), /not a number/);
   await assert.rejects(runCommand(s, 'system set stem=1e9'), /not a number/);
   assert.throws(() => s.tools.system('redraw', /** @type {any} */ ({ glyph: 'H' })), /no option glyph/);
+  assert.throws(() => s.tools.system('redraw', /** @type {any} */ ({ glyphs: 5 })), /list of glyph names/);
+  assert.ok(s.tools.system('show', /** @type {any} */ (null)).masters, 'null options read as none');
+  assert.match(/** @type {any} */ (await runCommand(s, 'system redraw H --case lower')).note, /no lowercase glyph named has a stored skeleton/);
   const named = /** @type {any} */ (s.tools.system('redraw', { glyphs: 'H l' }));
   assert.deepEqual(named.redrawn, ['H', 'l'], 'glyphs as a string is a list of names');
 });

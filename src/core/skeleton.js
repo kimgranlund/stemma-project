@@ -48,17 +48,26 @@ function holdsNull(v) {
  */
 function outlineHash(layer, font) {
   const { rounding } = settingsOf(font).font;
-  // With rounding on, both a point and the left edge are on the grid once committed, so the step is
-  // measured between grid values; with it off, the offset is read before the thousandths, so a fractional
-  // respacing cancels.
-  // With it off, a coordinate is read as a glif writes it (six decimals, formats/xml.js), so the hash is
-  // the same before a save and after reopening.
-  const grid = rounding.enabled ? rounding.grid : 0;
-  const snap = (/** @type {number} */ v) => (grid ? Math.round(v / grid) * grid : Math.round(v * 1e6) / 1e6);
-  const fine = (/** @type {number} */ v) => Math.round(v * 1000) / 1000;
-  const xs = layer.paths.flatMap((p) => p.points.map((n) => snap(n.x)));
-  const left = xs.length ? Math.min(...xs) : 0;
-  const paths = layer.paths.map((p) => [p.closed ? 1 : 0, ...p.points.map((n) => `${n.kind[0]}${n.nodeType ?? ''}:${fine(snap(n.x) - left)},${fine(snap(n.y))}`)].join(' '));
+  const xs = layer.paths.flatMap((p) => p.points.map((n) => n.x));
+  /** @type {(v: number) => number} */
+  let q;
+  /** @type {number} */
+  let left;
+  if (rounding.enabled) {
+    // A committed point and the left edge are both on the grid, so their difference is exact.
+    const g = rounding.grid;
+    q = (v) => Math.round(v / g) * g;
+    left = xs.length ? q(Math.min(...xs)) : 0;
+  } else {
+    // Off the grid, the offset from the left edge is taken in full precision, so a translation cancels,
+    // and then read to the whole unit, so the six decimals a glif keeps (formats/xml.js) cannot change
+    // it. The cut sits 0.318 of a unit off the half, where drawn geometry rarely lands (a stem/2 often
+    // ends in .5): reading to a thousandth flipped about one diagonal letter in ten on a fractional
+    // respacing. A hand edit under half a unit goes unseen.
+    q = (v) => Math.round(v + 0.318);
+    left = xs.length ? Math.min(...xs) : 0;
+  }
+  const paths = layer.paths.map((p) => [p.closed ? 1 : 0, ...p.points.map((n) => `${n.kind[0]}${n.nodeType ?? ''}:${rounding.enabled ? q(n.x) - left : q(n.x - left)},${q(n.y)}`)].join(' '));
   const comps = (layer.components ?? []).map((c) => `${c.base}:${c.transform.join(',')}`);
   return /** @type {string} */ (textHash([...paths, '|', ...comps].join('\n')));
 }

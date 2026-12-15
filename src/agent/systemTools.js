@@ -90,10 +90,13 @@ export function systemTools(shared) {
      * @param {{ case?: string, master?: string, values?: Record<string, number | null>, curve?: number | null, terminal?: string | null, glyphs?: string[] | string, why?: string, propose?: boolean, plan?: boolean }} [options]
      */
     system(action = 'show', options = {}) {
+      options ??= {};
+      if (typeof options !== 'object' || Array.isArray(options)) throw new Error('system: options is an object, such as { case: "upper" }');
       const unknown = Object.keys(options).filter((k) => !OPTIONS.includes(k));
       if (unknown.length) throw new Error(`system: no option ${unknown.join(', ')}. Options: ${OPTIONS.join(', ')}`);
       const { case: kase, master, values, curve, terminal, why, propose = false, plan = false } = options;
       const glyphs = typeof options.glyphs === 'string' ? options.glyphs.split(/[\s,]+/).filter(Boolean) : options.glyphs ?? [];
+      if (!Array.isArray(glyphs) || !glyphs.every((g) => typeof g === 'string')) throw new Error('system: glyphs is a list of glyph names, such as ["H", "O"], or one string "H O"');
       if (kase !== undefined && ![...CASES, 'both'].includes(kase)) throw new Error(`system: --case is upper, lower or both; got ${kase}`);
       if (action === 'show') return show(kase);
       if (action === 'set') {
@@ -172,11 +175,16 @@ export function systemTools(shared) {
       redrawn.push(name);
     }
     const note = skipped.length ? `skipped: ${skipped.map((x) => `${x.glyph} (${x.reason} in ${x.masters.join(', ')})`).join(', ')}; name a glyph edited since drawn to redraw it anyway` : null;
-    if (!steps.length) return { redrawn, skipped, ...(note ? { note } : { note: 'no glyph has a stored skeleton; draw letters first' }) };
+    const none = kase && !candidates.length ? `no ${kase === 'upper' ? 'capital' : 'lowercase'} glyph${named.length ? ' named' : ''} has a stored skeleton` : 'no glyph has a stored skeleton; draw letters first';
+    if (!steps.length) return { redrawn, skipped, note: note ?? none };
     // A redraw held as a proposal would be accepted against the font as it is then, drawing over a hand
     // edit made meanwhile, so one the caller policy would hold is refused instead (src/core/policy.js).
+    // A plan changes nothing, so any caller may see one.
     const policy = decide(shared.callerNow(), { glyphs: redrawn.length, pairs: 0, ops: [...new Set(steps.map((st) => st.op))] }, settingsOf(s.font).agent);
-    if (policy.verdict !== 'direct') throw new Error(`system redraw: ${policy.reason}, so it would be ${policy.verdict === 'refuse' ? 'refused' : 'held as a proposal, which could draw over a hand edit made before it is accepted'}. Name fewer glyphs, or limit it with --case.`);
+    if (!plan && policy.verdict !== 'direct') {
+      const held = policy.column === 'large' ? ' Name fewer glyphs, or limit it with --case.' : ' The designer can run it.';
+      throw new Error(`system redraw: ${policy.reason}, so it would be ${policy.verdict === 'refuse' ? 'refused' : 'held as a proposal, which could draw over a hand edit made before it is accepted'}.${held}`);
+    }
     const label = why ?? `Redraw ${redrawn.join(' ')} from the system spec`;
     const r = shared.tools.edit(steps, { why: label, glyph: redrawn[0], plan });
     if (plan) return { ...r, redrawn, skipped, ...(note ? { note } : {}) };
