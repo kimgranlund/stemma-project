@@ -19,6 +19,7 @@ import { cubicToQuadratic } from '../src/export/cu2qu.js';
 import { readSfnt, checksum } from '../src/export/sfnt.js';
 import { cubicSignedArea, cubicBBox, cubicAt } from '../src/core/geometry.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
+import { makeLayer } from '../src/core/model.js';
 import * as opentype from '../src/vendor/opentype/opentype.min.mjs';
 
 const FIXTURE = fileURLToPath(new URL('./fixtures/export/', import.meta.url));
@@ -451,7 +452,7 @@ function hintsOf(bytes) {
   void strings;
   const glyphs = {};
   charStrings.forEach((cs, gid) => {
-    const stack = [], ops = [], h = [], v = [], prog = [];
+    const stack = [], ops = [], h = [], v = [], hb = [], vb = [], prog = [];
     const NAMES = { 1: 'hstem', 3: 'vstem', 21: 'rmoveto', 22: 'hmoveto', 4: 'vmoveto', 14: 'endchar' };
     for (let i = 0; i < cs.length;) {
       const x = cs[i];
@@ -467,18 +468,20 @@ function hintsOf(bytes) {
         for (let k = 0; k < args.length; k += 2) {
           const pos = end + args[k], w = args[k + 1];
           (op === 1 ? h : v).push(w === -21 ? [pos + w, pos + w] : w === -20 ? [pos, pos] : [pos, pos + w]);
+          // The band each stem takes as encoded: a ghost's 20 or 21 units too, so overlap checks see it.
+          (op === 1 ? hb : vb).push([Math.min(pos, pos + w), Math.max(pos, pos + w)]);
           end = pos + w;
         }
       }
       stack.length = 0;
       if (op === 21 || op === 22 || op === 4) { ops.push('...'); break; }
     }
-    glyphs[f.glyphs.get(gid).name] = { h, v, ops, prog };
+    glyphs[f.glyphs.get(gid).name] = { h, v, hb, vb, ops, prog };
   });
   return { glyphs, priv };
 }
 
-/** Stems of one direction, as encoded (ghosts as their 20- or 21-unit band): sorted and none overlapping. */
+/** Stems of one direction as encoded bands (ghosts with their 20- or 21-unit band): sorted and none overlapping. */
 function stemsInOrder(stems) {
   return stems.every((s, i) => i === 0 || s[0] > stems[i - 1][1]);
 }
@@ -557,7 +560,7 @@ test('autohint: every glyph of the five-master fixture gets stems sorted and apa
   let stems = 0;
   for (const f of r.fonts) {
     for (const [name, g] of Object.entries(hintsOf(f.bytes).glyphs)) {
-      assert.ok(stemsInOrder(g.h) && stemsInOrder(g.v), `${f.fileName} ${name}`);
+      assert.ok(stemsInOrder(g.hb) && stemsInOrder(g.vb), `${f.fileName} ${name}`);
       stems += g.h.length + g.v.length;
     }
     // StemSnapH and StemSnapV are delta lists of ascending widths: every delta after the first is positive.
@@ -568,6 +571,8 @@ test('autohint: every glyph of the five-master fixture gets stems sorted and apa
   // The check bites: overlapping or unsorted stems fail it.
   assert.equal(stemsInOrder([[0, 100], [90, 150]]), false);
   assert.equal(stemsInOrder([[200, 250], [0, 100]]), false);
+  // A bottom ghost at 0 is the band 0..21: it overlaps a 0..10 stem, though its edge sorts first.
+  assert.equal(stemsInOrder([[0, 10], [0, 21]]), false);
 });
 
 test('autohint: a font without zones, hints drawn by hand, or a TrueType export is refused with what to do next; other fonts still build', async () => {
@@ -605,4 +610,17 @@ test('autohint: zones are preflighted (a shared line is one zone, overlapping zo
   const stdVW = Object.fromEntries(built.fonts.map((f) => [f.target.styleName, hintsOf(f.bytes).priv[11][0]]));
   assert.equal(stdVW.Regular, 80, 'a master keeps the StdVW its font info gives, read as a number');
   assert.notEqual(stdVW.Medium, 80, 'an instance measures its own stems');
+});
+
+test('autohint: a stem on a zone edge takes no ghost there, so the two never overlap', async () => {
+  const font = await hintedSample();
+  // A bar 10 units tall on the baseline: a stem 0..10 whose bottom edge sits in the baseline zone.
+  const bar = [[50, 0], [350, 0], [350, 10], [50, 10]];
+  font.glyphs.underscore = { name: 'underscore', unicodes: [0x5f], category: 'Punctuation', layers: Object.fromEntries(font.masters.map((m) => [m.id, makeLayer('underscore', m.id, 400, [{ closed: true, points: bar }])])) };
+  const r = await compileFonts(font, { format: 'otf', masters: true, autohint: true });
+  for (const f of r.fonts) {
+    const g = hintsOf(f.bytes).glyphs.underscore;
+    assert.deepEqual(g.h, [[0, 10]], `${f.fileName}: the stem, and no bottom ghost at 0`);
+    assert.ok(stemsInOrder(g.hb));
+  }
 });
