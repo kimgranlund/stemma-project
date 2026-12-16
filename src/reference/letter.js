@@ -71,14 +71,16 @@ export function measureLetter(mask, width, height, box, scale = null, penPx = nu
 
   // Bars: horizontal strokes, read down the middle of each counter, or just past the stem when the
   // letter has one (E's arms, F's, L's foot). A run is a bar when the row through its middle runs
-  // on at least twice its thickness.
+  // on at least twice its thickness. A column run under 2 px is dropped, as rows drop theirs: a
+  // dry-brush speck in a counter is not a bar (#454). That is a noise floor, not a size test: a
+  // whisker 2 px tall and 4 wide still reads as a bar.
   const cols = count >= 2
     ? stemPx.slice(1).map((st, i) => Math.round((stemPx[i].x1 + st.x0) / 2))
     : [count === 1 ? Math.min(ink.x1 - 1, Math.round(stemPx[0].x1) + 1) : Math.round(ink.x0 + W / 2)];
   /** @type {{ row: number, y: number, thickness: number, x0: number, x1: number }[]} */
   const barsPx = [];
   for (const cx of cols) {
-    for (const [a, b] of runs(mask, width, cx, ink.y0, ink.y1, false)) {
+    for (const [a, b] of runs(mask, width, cx, ink.y0, ink.y1, false).filter(([a, b]) => b - a >= 2)) {
       const mid = Math.floor((a + b) / 2);
       const across = runs(mask, width, mid, ink.x0, ink.x1, true).find(([s, e]) => s <= cx && e > cx);
       if (!across || across[1] - across[0] < 2 * (b - a)) continue;
