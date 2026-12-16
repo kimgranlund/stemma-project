@@ -164,7 +164,8 @@ class UIMenuButton extends Base {
     /** Items and fields in their order on the page, the ones that can take focus now. */
     const stops = () => /** @type {HTMLElement[]} */ ([...details.querySelectorAll('[role="menuitem"], [role="menu"] input')])
       .filter((el) => !el.matches(':disabled, [aria-disabled="true"]') && /** @type {HTMLElement} */ (el).offsetParent !== null);
-    const items = () => stops().filter((el) => el.matches('[role="menuitem"]'));
+    // A checkbox row (role menuitemcheckbox, as the View menu's) is an item the keyboard opens on, and it toggles without closing.
+    const items = () => stops().filter((el) => el.matches('[role="menuitem"], [role="menuitemcheckbox"]'));
     const close = (/** @type {boolean} */ refocus) => { details.open = false; if (refocus) summary.focus(); };
     summary.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && details.open) { e.preventDefault(); close(true); return; }

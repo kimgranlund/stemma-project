@@ -372,6 +372,15 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 .menu-items button { min-block-size: var(--control-h); border: 0; text-align: left; padding: 0 calc(var(--text-edge) - var(--frame-pad)); border-radius: var(--radius-row); background: transparent; }
 .menu-items button:hover, .menu-items button:focus-visible { background: var(--row-hover-face); box-shadow: inset 0 0 0 var(--border) var(--row-hover-edge); }
 .menu-items button:focus-visible { outline-offset: calc(-1 * var(--focus-w)); }
+/* A checkbox row in a menu (the View menu): the native box shows its state. */
+.menu-check { display: flex; align-items: center; gap: var(--gap-label); min-block-size: var(--control-h); padding: 0 calc(var(--text-edge) - var(--frame-pad)); border-radius: var(--radius-row); cursor: pointer; }
+.menu-check:hover, .menu-check:focus-within { background: var(--row-hover-face); box-shadow: inset 0 0 0 var(--border) var(--row-hover-edge); }
+/* The canvas bar sits at the foot of the canvas, so its menu opens upward. */
+.axis-bar .menu-items { top: auto; bottom: calc(100% + var(--frame-pad)); }
+/* The parts the View menu hides (src/core/scenes.js VIEW_PARTS; anchors are left out by the renderer). */
+.stage[data-hide~="nodes"] [data-layer="nodes"], .stage[data-hide~="nodes"] [data-layer="handles"],
+.stage[data-hide~="metrics"] [data-layer="metrics"], .stage[data-hide~="image"] [data-layer="background"] { display: none; }
+.stage[data-hide~="fill"] .outline-fill { fill: none; }
 .menu-items button:active:not(:disabled) { background: var(--pressed-face); }
 .menu-items button:disabled { background: transparent; color: var(--subtle); box-shadow: none; }
 .menu-items button[aria-current] { font-weight: 600; }
