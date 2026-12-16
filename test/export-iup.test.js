@@ -198,7 +198,7 @@ test('iup: the default master need not be first: the masters in another order gi
   assert.deepEqual(reordered.bytes, built.bytes);
 });
 
-test('gvar: shared tuples are the peaks used more than once, by count then bytes; offsets go long past 0x1FFFE', async () => {
+test('gvar: shared tuples are the peaks used more than once, by count then bytes; at most 4,096; offsets go long past 0x1FFFE', async () => {
   const { makeGvar, sharedTuples } = await import('../src/export/vartables.js');
   const t = (peak, n = 4) => ({ region: [[Math.min(peak, 0), peak, Math.max(peak, 0)]], dx: Array(n).fill(1), dy: Array(n).fill(2) });
   // 1.0 three times, -1.0 twice, 0.5 twice, 0.25 once: 1.0 first, then the tie by bytes (0x2000 < 0xc000).
@@ -208,9 +208,25 @@ test('gvar: shared tuples are the peaks used more than once, by count then bytes
   const v = new DataView(g.buffer, g.byteOffset);
   assert.equal(v.getUint16(6), 3, 'shared tuple count');
   assert.equal(v.getUint16(14) & 1, 0, 'short offsets');
-  // Ten glyphs of 8,000 points pass 0x1FFFE bytes: long offsets.
-  const big = makeGvar(1, Array.from({ length: 10 }, () => [t(1, 8000)]));
-  const bv = new DataView(big.buffer, big.byteOffset);
-  assert.equal(bv.getUint16(14) & 1, 1, 'long offsets');
-  assert.equal(bv.getUint32(20 + 4 * 10), big.length - bv.getUint32(16), 'the last offset is the data length');
+  // The cap: 4,600 peaks, each used twice, first seen in descending byte order. fontTools keeps the
+  // first 4,096 seen (Counter.most_common keeps first-seen order on ties), then orders them by bytes.
+  const many = Array.from({ length: 4600 }, (_, i) => (4600 - i) / 16384);
+  const capped = sharedTuples([many.map((p) => t(p, 1)), many.map((p) => t(p, 1))]);
+  const hex4 = (p) => Math.round(p * 16384).toString(16).padStart(4, '0');
+  assert.deepEqual(capped, many.slice(0, 4096).map(hex4).sort());
+  // At the boundary: two glyphs of 16,000 word deltas and a filler of byte deltas make the glyph
+  // data exactly 0x1FFFE bytes (the last offset that fits halved in 16 bits: short) or 0x20000 (long).
+  const deltas = (n, v) => ({ region: [[0, 1, 1]], dx: Array(n).fill(v), dy: Array(n).fill(v) });
+  const atBoundary = (filler) => {
+    const g = makeGvar(1, [[deltas(16000, 1000)], [deltas(16000, 1000)], [deltas(filler, 1)]]);
+    const gv = new DataView(g.buffer, g.byteOffset);
+    return { gv, dataLength: g.length - gv.getUint32(16) };
+  };
+  const short = atBoundary(1004), long = atBoundary(1005);
+  assert.equal(short.dataLength, 0x1fffe);
+  assert.equal(short.gv.getUint16(14) & 1, 0, 'short offsets at 0x1FFFE');
+  assert.equal(short.gv.getUint16(20 + 2 * 3), 0xffff, 'the last offset, halved');
+  assert.equal(long.dataLength, 0x20000);
+  assert.equal(long.gv.getUint16(14) & 1, 1, 'long offsets at 0x20000');
+  assert.equal(long.gv.getUint32(20 + 4 * 3), 0x20000, 'the last offset is the data length');
 });
