@@ -7,17 +7,19 @@
 // (W, H, stem and the rest), per master, then the part's strokes in those names plus the arguments.
 // So a part sees only its arguments and the spec's names, never the letter's other strokes.
 //
-//   part = { concept?, params?, required?, strokes }
+//   part = { concept?, params?, required?, limits?, strokes }
 //     concept    the anatomy term it draws, such as 'anatomy:bar'
 //     params     optional arguments with their defaults, a number or an expression in the skeleton's names
 //     required   arguments with no default
+//     limits     comparisons its arguments must meet in every master, such as 'right - left > 2*roundStem',
+//                in the same names as its strokes; draw refuses a letter that breaks one (#405)
 //     strokes    ordinary skeleton strokes (src/draw/skeletons.js) in the spec's names and the arguments
 //
 // The font's own parts (font.settings.font.system.parts, set with setSystem) add to these or replace
 // them by name. A stored skeleton keeps the reference, not the strokes, so a change to a part or to a
 // value it uses reaches its letters at the next `system redraw`.
 
-import { FUNCTIONS, tokens } from './expr.js';
+import { FUNCTIONS, tokens, comparison } from './expr.js';
 
 /** The names a skeleton's expressions can use (src/draw/index.js variables()); a part's argument may not take one. */
 export const SKELETON_NAMES = ['W', 'H', 'stem', 'roundStem', 'thin', 'diag', 'os', 'xh', 'cap', 'asc', 'k', 'spur', 'counter'];
@@ -37,7 +39,7 @@ const POINT_TYPES = ['corner', 'smooth', 'o'];
 // The half of a span and the middle of two heights, written out: a part's expressions have no local names.
 const half = (/** @type {string} */ a, /** @type {string} */ b) => `((${b}) - (${a}))/2`;
 
-/** @type {Record<string, { concept: string, params?: Record<string, number | string>, required: string[], strokes: any[] }>} */
+/** @type {Record<string, { concept: string, params?: Record<string, number | string>, required: string[], limits?: string[], strokes: any[] }>} */
 export const BUILTIN_PARTS = {
   // An upright stem at centre line x, standing on the baseline (or bottom) and cut level.
   stem: {
@@ -78,6 +80,8 @@ export const BUILTIN_PARTS = {
     const rr = half('bottom', 'top'), mid = `((bottom) + ${rr})`, turn = `max(x, right - ${rr})`, rx = `min(${rr}, right - x)`;
     return {
       concept: 'anatomy:bowl', params: { top: 'H - roundStem/2', bottom: 'roundStem/2' }, required: ['x', 'right'],
+      // Within half a round stem of x the round's inner edge crosses the stem and the outline turns back on itself.
+      limits: ['right - x > roundStem/2'],
       strokes: [{
         points: [
           ['x', 'top'], [turn, 'top', 'smooth'], [`${turn} + k*${rx}`, 'top', 'o'], ['right', `${mid} + k*${rr}`, 'o'],
@@ -107,13 +111,14 @@ export const BUILTIN_PARTS = {
   // of b d p q. Its sides are roundStem wide and its top and bottom thin (a monoline round sets thin
   // to roundStem in the spec); by default it fills the letter's width and overshoots the baseline and
   // the cap height (or x-height) by os. Four smooth nodes with handles k of each half axis. Unlike the
-  // stroke parts its arguments are outer edges, the box it fills. right - left must be more than
+  // stroke parts its arguments are outer edges, the box it fills. Its limits: right - left more than
   // 2*roundStem and top - bottom more than 2*thin, or the counter closes and the round folds back.
   round: (() => {
     const xl = '(left + roundStem/2)', xr = '(right - roundStem/2)', yb = '(bottom + thin/2)', yt = '(top - thin/2)';
     const cx = `((${xl} + ${xr})/2)`, cy = `((${yb} + ${yt})/2)`, rx = half(xl, xr), ry = half(yb, yt);
     return {
       concept: 'anatomy:bowl', params: { left: 0, right: 'W', bottom: '-os', top: 'H + os' }, required: [],
+      limits: ['right - left > 2*roundStem', 'top - bottom > 2*thin'],
       strokes: [{
         closed: true,
         points: [
@@ -156,6 +161,9 @@ export const BUILTIN_PARTS = {
     const end = `(thin + (roundStem - thin)*${t}*${t})`;
     return {
       concept: 'anatomy:stroke', params: { left: 0, right: 'W', bottom: '-os', top: 'H + os', cut: 0.5 }, required: [],
+      // The round's limits, which stop the closed counter. They are not every fold: a flat arc, or a narrow one
+      // cut short, can still cross itself inside them, which the outline checks report.
+      limits: ['right - left > 2*roundStem', 'top - bottom > 2*thin'],
       strokes: [{
         points: [
           [...up.a3], [...up.a2, 'o'], [...up.a1, 'o'],
@@ -258,8 +266,8 @@ export function partProblem(name, def, named = /** @type {string[]} */ ([]), { k
   if (!/^[A-Za-z][A-Za-z0-9]*$/.test(name)) return `part name ${JSON.stringify(name)} is letters and digits, starting with a letter, such as bar or turnIn`;
   if (!def || typeof def !== 'object' || Array.isArray(def)) return `part ${name} is an object: { params?, required?, strokes }`;
   const d = /** @type {any} */ (def);
-  const unknown = Object.keys(d).filter((k) => !['concept', 'params', 'required', 'strokes'].includes(k));
-  if (unknown.length) return `part ${name} has no field ${unknown.join(', ')}; it takes concept, params, required and strokes`;
+  const unknown = Object.keys(d).filter((k) => !['concept', 'params', 'required', 'limits', 'strokes'].includes(k));
+  if (unknown.length) return `part ${name} has no field ${unknown.join(', ')}; it takes concept, params, required, limits and strokes`;
   if (d.concept !== undefined && typeof d.concept !== 'string') return `part ${name}: concept is a vocabulary id, such as "anatomy:bar"`;
   const params = d.params ?? {};
   if (typeof params !== 'object' || Array.isArray(params)) return `part ${name}: params is an object of argument names to defaults, such as { "spurLeft": 0 }`;
@@ -280,6 +288,20 @@ export function partProblem(name, def, named = /** @type {string[]} */ ([]), { k
     if (syntax) return `part ${name}: the default of ${a}: ${syntax}`;
     const bad = namesIn(v).filter((n) => !SKELETON_NAMES.includes(n) && !named.includes(n));
     if (bad.length) return `part ${name}: the default of ${a} uses ${bad.join(', ')}; a default is in the skeleton's names (${SKELETON_NAMES.join(', ')}) and the font's named values only`;
+  }
+  if (d.limits !== undefined) {
+    if (!Array.isArray(d.limits)) return `part ${name}: limits is a list of comparisons, such as ["right - left > 2*roundStem"]`;
+    for (const [i, lim] of d.limits.entries()) {
+      if (typeof lim !== 'string') return `part ${name}: limits[${i}] is a comparison written as text, such as "right - left > 2*roundStem"`;
+      const c = comparison(lim);
+      if (typeof c === 'string') return `part ${name}: limits[${i}]: ${c}`;
+      for (const side of [c.left, c.right]) {
+        const syntax = syntaxOf(side, args);
+        if (syntax) return `part ${name}: limits[${i}]: ${syntax}`;
+        const bad = namesIn(side).filter((n) => !SKELETON_NAMES.includes(n) && !args.includes(n) && !named.includes(n));
+        if (bad.length) return `part ${name}: limits[${i}] uses ${bad.join(', ')}, which is neither an argument (${args.join(', ') || 'none'}), a skeleton name nor one of the font's named values`;
+      }
+    }
   }
   if (!Array.isArray(d.strokes) || !d.strokes.length) return `part ${name}: strokes lists at least one stroke`;
   for (const [i, st] of d.strokes.entries()) {
@@ -318,14 +340,17 @@ export function skeletonPartsOf(font) {
 /**
  * A skeleton's strokes with each part reference replaced by the part's strokes. Each stroke from a
  * part carries `scope`: its arguments as expressions in the skeleton's names, for draw to evaluate
- * per master before the part's own expressions. Also returns the names of the parts used.
+ * per master before the part's own expressions. Also returns the names of the parts used, and each
+ * reference whose part has limits, with the same scope, for draw to check per master (#405).
  * @param {any[]} strokes
  * @param {Record<string, any>} parts
- * @returns {{ strokes: any[], used: string[] }}
+ * @returns {{ strokes: any[], used: string[], limits: { from: string, part: string, scope: Record<string, any>, limits: string[] }[] }}
  */
 export function expandParts(strokes, parts) {
   const out = [];
   const used = new Set();
+  /** @type {{ from: string, part: string, scope: Record<string, any>, limits: string[] }[]} */
+  const limits = [];
   for (const [i, st] of strokes.entries()) {
     if (!st || typeof st !== 'object' || st.part === undefined) { out.push(st); continue; }
     if (st.flip !== undefined && !FLIPS.includes(st.flip)) throw new Error(`strokes[${i}] (part ${st.part}): flip is ${FLIPS.join(', ')}; got ${JSON.stringify(st.flip)}`);
@@ -339,9 +364,11 @@ export function expandParts(strokes, parts) {
     if (missing.length) throw new Error(`strokes[${i}] (part ${part}) needs ${missing.join(', ')}; ${part} takes ${known.join(', ')}`);
     const scope = { ...(def.params ?? {}), ...args };
     for (const s of def.strokes) out.push({ ...structuredClone(s), scope, from: `strokes[${i}] (part ${part})`, ...(flip ? { flip, ...(box !== undefined ? { box } : {}) } : {}) });
+    // Limits are on the arguments, which a flip does not change: a flip moves the strokes after they are evaluated.
+    if (def.limits?.length) limits.push({ from: `strokes[${i}] (part ${part})`, part, scope, limits: def.limits });
     used.add(part);
   }
-  return { strokes: out, used: [...used] };
+  return { strokes: out, used: [...used], limits };
 }
 
 /**
@@ -447,6 +474,7 @@ export function namesUsedBy(sk, parts) {
       const def = parts[part];
       for (const v of Object.values(def?.params ?? {})) for (const n of namesIn(v)) out.add(n);
       for (const ps of def?.strokes ?? []) for (const [e] of expressionsOf(ps)) for (const n of namesIn(e)) out.add(n);
+      for (const lim of def?.limits ?? []) { const c = comparison(lim); if (typeof c !== 'string') for (const n of [...namesIn(c.left), ...namesIn(c.right)]) out.add(n); }
     } else if (st) for (const [e] of expressionsOf(st)) for (const n of namesIn(e)) out.add(n);
   }
   return out;

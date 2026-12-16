@@ -193,6 +193,7 @@ export function register(registry) {
               concept: { type: 'string', description: 'The anatomy term it draws, such as anatomy:bar' },
               params: { type: 'object', additionalProperties: { type: ['number', 'string'] }, description: 'Optional arguments and their defaults, in the skeleton\'s names' },
               required: { type: 'array', items: { type: 'string' }, description: 'Arguments with no default' },
+              limits: { type: 'array', items: { type: 'string' }, description: 'Comparisons its arguments must meet in every master, such as "right - left > 2*roundStem"; draw refuses a letter that breaks one' },
               strokes: { type: 'array', items: { type: 'object' }, minItems: 1, description: 'Skeleton strokes in the skeleton\'s names and the arguments' },
             },
             required: ['strokes'],
