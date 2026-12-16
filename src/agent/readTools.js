@@ -4,7 +4,7 @@
 // Each has a CLI spelling in cli.js.
 
 import { registry } from '../kernel/index.js';
-import { parseAddress, masterById, layerMetrics, layerBounds, componentUses, isInkAddress, layerInView, masterOfTarget, resolveTarget, resolveLayerTarget, targetLabel, sourceTargets } from '../core/model.js';
+import { parseAddress, masterById, layerMetrics, layerBounds, componentUses, isInkAddress, layerInView, layerShown, masterOfTarget, resolveTarget, resolveLayerTarget, targetLabel, sourceTargets } from '../core/model.js';
 import { componentsAt } from '../core/interpolate.js';
 import { checkGlyph, checkZones } from '../core/checks.js';
 import { fieldLines } from '../core/projectFields.js';
@@ -273,8 +273,9 @@ export function readTools(shared) {
       const g = p ? Object.values(p.after).find(Boolean) ?? currentGlyph() : currentGlyph();
       const m = masterById(s.font, masterOfTarget(s.master));
       // A glyph with no drawing at the intermediate in view is drawn in its master, components included (#251).
-      const own = layerInView(g, s.master);
-      return layerToSVG(own ? inkOf(own, s.master).layer : inkOf(g.layers[m.id], m.id).layer, { metrics: m.metrics });
+      const shown = layerShown(g, s.master, true);
+      if (!shown) throw new Error(`${g.name} has no drawing in ${m.name}`);
+      return layerToSVG(inkOf(shown.layer, shown.target).layer, { metrics: m.metrics });
     },
     /** Checks on the current glyph or a proposal. Read-only. */
     /**

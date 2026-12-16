@@ -293,6 +293,7 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 .sidebearing { stroke: var(--metric); stroke-width: 1; stroke-dasharray: 4 4; }
 .context { fill: var(--ink); opacity: 0.18; }
 .context.solid { opacity: 0.82; }
+.context.cloud { opacity: 0.4; }
 .linked-mark { fill: none; stroke: var(--selection); stroke-width: 1.5; }
 .scene-label { fill: var(--muted); font-size: var(--text-small); }
 /* The Masters scene's inspector (#65): drawn in font space, which takes no pointer (render.js), so never hit. */
@@ -566,6 +567,9 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
 [data-pane="masters"] .stack { display: flex; flex-direction: column; gap: var(--gap-hosted); margin: var(--inset) 0 var(--text-edge); }
 [data-pane="masters"] .stack label { display: flex; gap: var(--inset); align-items: center; justify-content: space-between; }
 [data-pane="masters"] .stack input[type="number"], [data-pane="masters"] .stack input:not([type]) { width: 9em; }
+.kern-list th { text-align: left; font-weight: normal; }
+.kern-list input[type="number"] { width: 5em; font-variant-numeric: tabular-nums; }
+.kern-list-bar { display: flex; flex-wrap: wrap; gap: var(--gap-fields); align-items: center; }
 [data-pane="masters"] .actions { display: flex; flex-wrap: wrap; gap: var(--gap-grouped); }
 [data-pane="masters"] .scrub-axis { display: grid; grid-template-columns: 3em 1fr 4em; gap: var(--inset); align-items: center; }
 [data-pane="masters"] .scrub-axis output { text-align: right; font-variant-numeric: tabular-nums; }

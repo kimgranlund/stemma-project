@@ -20,7 +20,7 @@
 /** @typedef {{ glyph: string, location: Record<string, any> }} AddSmartLayerArgs */
 /** @typedef {{ points: Array<Array<any>>, closed?: boolean, width?: number | Record<string, any>, widths?: Array<number | Record<string, any>>, cap?: "butt" | "square" | "round" | "horizontal" | "vertical" | Array<"butt" | "square" | "round" | "horizontal" | "vertical">, join?: "miter" | "bevel" | "round", plan?: Record<string, any> }} AddStrokeArgs */
 /** @typedef {{ ids: Array<string>, axis: "x" | "y" }} AlignPointsArgs */
-/** @typedef {{ id?: string, type: "chamfer" | "cornerComponent" | "fillLines" | "inkTrap" | "roundCorner" | "serif", target: { shape: string } | { ending: string } | { node: string } | { junction: string }, params?: Record<string, any> }} AttachTreatmentArgs */
+/** @typedef {{ id?: string, type: "chamfer" | "cornerComponent" | "fillLines" | "inkTrap" | "roundCorner" | "roundEnding" | "serif", target: { shape: string } | { ending: string } | { node: string } | { junction: string }, params?: Record<string, any> }} AttachTreatmentArgs */
 /** @typedef {{ ids?: Array<string>, env?: Record<string, any> }} BakeTreatmentsArgs */
 /** @typedef {{ segments: Array<string> }} BalanceHandlesArgs */
 /** @typedef {{ path: string }} ClosePathArgs */
@@ -62,6 +62,7 @@
 /** @typedef {{ paths?: Array<string> }} RemoveOverlapArgs */
 /** @typedef {{ id: string, name: string }} RenameAnchorArgs */
 /** @typedef {{ glyph: string, to: string }} RenameGlyphArgs */
+/** @typedef {{ glyphs: Array<string>, find: string, replace: string, regex?: boolean }} RenameGlyphsArgs */
 /** @typedef {{ path?: string, map: Record<string, any>, paths?: Record<string, any> }} RenamePointsArgs */
 /** @typedef {{ segment: string, dx: number, dy: number, keepAngles?: boolean }} ReshapeSegmentArgs */
 /** @typedef {{ glyphs: Record<string, any>, order?: Array<string> }} RestoreGlyphsArgs */
@@ -170,6 +171,7 @@
  *   | { op: "removeOverlap", args: RemoveOverlapArgs }
  *   | { op: "renameAnchor", args: RenameAnchorArgs }
  *   | { op: "renameGlyph", args: RenameGlyphArgs }
+ *   | { op: "renameGlyphs", args: RenameGlyphsArgs }
  *   | { op: "renamePoints", args: RenamePointsArgs }
  *   | { op: "reshapeSegment", args: ReshapeSegmentArgs }
  *   | { op: "restoreGlyphs", args: RestoreGlyphsArgs }
