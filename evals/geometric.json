@@ -3118,6 +3118,31 @@
    ]
   },
   {
+   "id": "stroke-short-plumb-segment",
+   "category": "shape",
+   "request": "Draw a stem that tapers into a curved tail through a short, almost plumb piece, add the extremes, then check it.",
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"tail\"}},{\"op\":\"addStroke\",\"args\":{\"points\":[[400.5,715.3],[400.5,468,\"smooth\"],[400.5,454,\"o\"],[400.6,440.3,\"o\"],[400.6,426.9,\"smooth\"],[400.6,371,\"o\"],[398.5,319.1,\"o\"],[376.7,264.4]],\"widths\":[{\"Light\":67.7,\"Bold\":90},{\"Light\":67.7,\"Bold\":90},{\"Light\":62.1,\"Bold\":84},{\"Light\":38.7,\"Bold\":52}]}},{\"op\":\"addExtremes\",\"args\":{}}] -- Tail",
+    "check"
+   ],
+   "expect": [
+    {
+     "checks": "tail",
+     "none": [
+      "missingExtremum",
+      "handleTriangle",
+      "zeroHandle",
+      "wrongDirection",
+      "zeroArea",
+      "openPath"
+     ]
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
    "id": "stroke-joins-same-in-every-master",
    "category": "shape",
    "request": "A zigzag stroke whose turns differ between masters keeps the same structure in both.",
