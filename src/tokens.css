@@ -149,6 +149,7 @@
     --accent-subtle:     var(--colors-primary-2);
     --agent-solid:       var(--colors-secondary-solid);
     --alert:             var(--colors-critical-solid);
+    --row-selected:      var(--colors-primary-2);
   }
 }
 @media (prefers-color-scheme: dark) and (prefers-contrast: more) {

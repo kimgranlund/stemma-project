@@ -50,12 +50,30 @@ test('every pair reaches its floor in every mode, but the accepted misses, which
 });
 
 test('a selected row is measured as painted: the selection tint composited over the pane', () => {
-  // Negative control: a tint as dark as the ink takes the row's text under its floor in every mode.
+  // Negative control: a tint as dark as the ink takes the row's text under its floor in light and dark, where the row
+  // is the tint (the contrast modes paint it opaque).
   const broken = css.replaceAll(/(--colors-selection-fill:)\s*[^;]+;/g, '$1 var(--colors-fg);');
   const { problems } = pairProblems(broken);
-  assert.ok(problems.some((p) => /--ink on --row-selected over --panel/.test(p)), problems.join('\n'));
+  for (const mode of ['light', 'dark']) for (const on of ['--panel', '--bg']) {
+    assert.ok(problems.some((p) => p.startsWith(`${mode}: --ink on --row-selected over ${on} `)), `${mode} over ${on}\n${problems.join('\n')}`);
+  }
   // The tint alone, never composited, would read as its own opaque hue: the table names what it measured.
   assert.ok(pairProblems(css).table.some((r) => r.bg === '--row-selected over --panel'));
+});
+
+test('in the contrast modes a selected row is measured over the page, the face the panes take there', () => {
+  // Under prefers-contrast: more src/tokens.css points the ground, card and overlay faces at --bg, so the row sits on it.
+  const { table } = pairProblems(css);
+  for (const mode of ['light-contrast', 'dark-contrast']) {
+    assert.ok(table.some((r) => r.mode === mode && r.fg === '--ink' && r.bg === '--row-selected over --bg'), mode);
+  }
+  // Negative control: the translucent tint in place of the opaque step leaves the ink under 90 over the page in light
+  // with more contrast (Lc 88.9) and in dark with more contrast.
+  const tinted = css.replaceAll(/(--colors-primary-2:)\s*[^;]+;/g, '$1 var(--colors-selection-fill);');
+  const { problems } = pairProblems(tinted);
+  for (const mode of ['light-contrast', 'dark-contrast']) {
+    assert.ok(problems.some((p) => p.startsWith(`${mode}: --ink on --row-selected over --bg `)), `${mode}\n${problems.join('\n')}`);
+  }
 });
 
 test('a pair that falls under its floor fails, and a known miss that passes asks to be taken out', () => {

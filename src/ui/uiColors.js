@@ -85,8 +85,9 @@ export const COLORS = [
   ['--metric-strong', 'fg-muted', 'the baseline'],
   ['--selection', { light: 'primary-10', dark: 'primary-11', 'dark-contrast': 'primary-9' }, 'selected nodes, the marquee, the pen’s marks, linked marks: a ramp step chosen per mode so it never reads as the outline'],
   ['--selection-fill', 'selection-fill', 'the marquee’s inside'],
-  // A selected row keeps the selection's tint, but in dark with more contrast an opaque step that holds the ink at 90.
-  ['--row-selected', { light: 'selection-fill', 'dark-contrast': 'primary-2' }, 'a selected row in a list or a table: the Layers pane’s shapes, the Table scene, ⌘K'],
+  // A selected row keeps the selection's tint, but in the contrast modes an opaque step that holds the ink at 90 over
+  // the page, which is what the panes' faces are there.
+  ['--row-selected', { light: 'selection-fill', 'light-contrast': 'primary-2', 'dark-contrast': 'primary-2' }, 'a selected row in a list or a table: the Layers pane’s shapes, the Table scene, ⌘K'],
   ['--highlight', 'warning-solid', 'zones, cuts, a displaced point: marks that ask for a look'],
   ['--anchor', 'critical-fg', 'anchors and their names'],
   // Kinds of segment in the path inspector: three hues that are told apart by hue as well as dash.
@@ -129,6 +130,9 @@ export const PAIRS = [
   // A selected row (the Layers pane's shapes, the Table scene, ⌘K): a tint over the pane, and an edge in the selection's colour.
   { fg: '--ink', bg: '--row-selected', on: '--panel', min: 75, why: 'text on a selected row' },
   { fg: '--selection', bg: '--row-selected', on: '--panel', min: 30, why: 'the edge that marks a selected row (2 px)' },
+  // Under prefers-contrast: more the panes, cards and overlays take the page's face (src/tokens.css), so the row sits on --bg.
+  { fg: '--ink', bg: '--row-selected', on: '--bg', min: 75, why: 'text on a selected row in a pane on the page’s face' },
+  { fg: '--selection', bg: '--row-selected', on: '--bg', min: 30, why: 'a selected row’s edge in a pane on the page’s face' },
   // The canvas: everything is drawn on --bg.
   { fg: '--outline-stroke', bg: '--bg', min: 90, why: 'the outline, the thing being drawn' },
   { fg: '--node-stroke', bg: '--node', min: 90, why: 'a node’s ring around its inside' },

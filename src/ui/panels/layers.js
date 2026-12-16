@@ -3,8 +3,8 @@
 // confirmed stroke endings. The shape list is Glyphs' Shapes sidebar (Glyphs 4 Handbook, Edit View >
 // Shapes Sidebar, read 10 December 2026): a row selects its shape, a selected shape on the canvas lights
 // its row, and a path moves up or down the order with setPathOrder; components keep their own order. The first panel on the
-// panel host (src/ui/panels/index.js); it redraws only when the font, the
-// glyph or the master in view changes. A Solid component (./solid.js).
+// panel host (src/ui/panels/index.js); it redraws when the font, the
+// glyph, the master in view or the selection changes. A Solid component (./solid.js).
 
 import { createMemo, Show, flush } from '../../vendor/solid/solid-js/solid.js';
 import { tpl, solidPanel } from './solid.js';
@@ -60,7 +60,7 @@ export function shapeRows(layer, selection) {
 // The space after </code> goes inside the expression: html templates drop whitespace between a tag and an expression.
 const Item = (it) => tpl`<li><code>${it.id}</code>${` ${it.text}`}</li>`;
 
-/** The pane as a Solid component: redraws only when the font, the glyph or the master in view changes. */
+/** The pane as a Solid component: redraws when the font, the glyph, the master in view or the selection changes. */
 function Layers({ session, ui }) {
   const m = createMemo(() => layersModel(ui.font(), ui.glyph(), ui.master(), ui.selection()));
   // Every action draws the rows again (a move reorders them). Run the redraw now and put the focus back on the same
