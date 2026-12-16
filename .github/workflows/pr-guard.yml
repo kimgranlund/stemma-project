@@ -1,0 +1,69 @@
+# The pull request guard (scripts/pr-guard.mjs; lanes in docs/design/code-rubric.md,
+# Decisions of 16 December 2026). Threads switch auto-merge on once a pull request
+# may merge; this guard labels the ones only Kim merges and switches auto-merge off
+# when Kim or Fable must look first. It runs on every push, every edit of the body
+# and every time auto-merge is switched on, so it reads the live state, never a
+# state from before a push. Once a day it labels pull requests open for 48 hours.
+#
+# pull_request, not pull_request_target: it runs this repository's own branches
+# with the default token, and a fork's pull request gets a read-only token and
+# can change nothing. It is not a required check: switching auto-merge off is
+# the enforcement.
+
+name: PR guard
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review, labeled, unlabeled, auto_merge_enabled]
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: pr-guard-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  guard:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out the base branch's guard
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+          sparse-checkout: scripts
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Decide and act
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/pr-guard.mjs
+
+  stale:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Label pull requests open for 48 hours
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/pr-guard.mjs --stale
