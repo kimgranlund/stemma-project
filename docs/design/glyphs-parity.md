@@ -58,7 +58,7 @@ A proposal for Kim, not a decision (see Decisions). The 27 gaps were searched ag
 - **An op** adds its name to the `edit` tool's op list. That changes the `tools` hash in `evals/modelView.mjs`, so rule X10 needs a live run recorded with a key. It also takes about 15 characters of the tool-list budget (`PROMPT_BUDGET.toolChars` in `scripts/lint/checks.mjs`), which had 7 to spare on 15 December 2026.
 - **A treatment, an op or any vocabulary concept** adds a line to the session glossary, whose cap is 52,000 characters (`test/vocab.test.js`); `main` was at 51,772.
 - **A selector filter, an export target, or a canvas or panel feature** reaches the model only through `describe`, skills or the UI, so it changes neither hash. Some still need a concept.
-- **A file format** changes neither, but needs a parser of Stemma's own: no runtime dependencies without Kim (CLAUDE.md).
+- **A file format** changes neither, but needs a parser of Stemma's own: no runtime dependencies without Kim (AGENTS.md).
 
 ### Built or in review
 
@@ -118,7 +118,7 @@ Cheapest first: no gate, then a concept only, then an op, then a new format.
 **Who carries the PRs.** On 16 December 2026 Kim chose to have the Claude session then coordinating the work take over the parity PRs, since the session that opened them had stopped. It fixes their review findings and keeps each current with `main`.
 
 **Questions for Kim, in one place.**
-1. Live runs for PRs that add an op (#437, #451, #453, #456): answered. They are recorded with `STEMMA_ANTHROPIC_API_KEY`, the project's runtime key in the cloud environment (CLAUDE.md, "Working with Kim").
+1. Live runs for PRs that add an op (#437, #451, #453, #456): answered. They are recorded with `STEMMA_ANTHROPIC_API_KEY`, the project's runtime key in the cloud environment (AGENTS.md, "Working with Kim").
 2. Should the glossary cap (52,000 characters) and the tool-list cap rise as gaps land? Answered: Kim chose on 16 December 2026 to raise both (PR #459: 39,400 and 53,000).
 3. The five questions in PR #448 (Stemma's own table readers or opentype.js at run time; a compiled font as a new project only, or also as a master; images copied in by hash, or referenced by path; a bitmap strike as a field, or a layer named by size; SVG before sbix): answered. Kim accepted the five proposed answers on 16 December 2026: Stemma's own readers, a new project only at first, images by hash, a strike as a `ppem` field, SVG before sbix.
 

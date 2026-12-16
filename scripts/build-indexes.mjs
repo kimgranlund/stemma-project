@@ -5,14 +5,17 @@
 // per file, described by the file's own header (a leading comment, a JSON
 // scheme's definition, a Markdown description), so a description has one home.
 //
-//   node scripts/build-indexes.mjs           rewrite the generated parts (and CLAUDE.md's rule route table)
+//   node scripts/build-indexes.mjs           rewrite the generated parts (and AGENTS.md's rule route table)
 //   node scripts/build-indexes.mjs --check   fail when one is stale, a folder has
-//                                            no INDEX.md, CLAUDE.md does not route to
-//                                            it, or an entry file names a path that
-//                                            does not exist
+//                                            no INDEX.md, AGENTS.md does not route to
+//                                            it, CLAUDE.md does not just import
+//                                            AGENTS.md, a CONTEXT.md is not named by its
+//                                            INDEX.md, or an entry file names a path
+//                                            that does not exist
 //
-// Kim's decision of 12 December 2026: one root CLAUDE.md that routes to the key
-// folders, and an INDEX.md in each (the code rubric, section F).
+// Kim's decisions of 12 and 16 December 2026: one root AGENTS.md that routes to the
+// key folders, a CLAUDE.md that imports it, and an INDEX.md in each folder, with a
+// CONTEXT.md where the folder has a domain (the code rubric, section F).
 
 import { readFileSync, writeFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { join, dirname, extname } from 'node:path';
@@ -135,9 +138,9 @@ function firstLine(indexPath) {
 }
 
 /**
- * The rule route table for CLAUDE.md (issue #418): which rule file to read before editing which paths,
+ * The rule route table for AGENTS.md (issue #418): which rule file to read before editing which paths,
  * from each `.claude/rules/*.md` file's `paths:` front matter. Claude Code loads these by itself; another
- * host (Codex, any agent reading AGENTS.md) reads this table instead.
+ * host (Codex, any agent reading AGENTS.md alone) reads this table instead.
  */
 export function ruleRoutes(root = ROOT) {
   const dir = join(root, '.claude', 'rules');
@@ -152,8 +155,8 @@ export function ruleRoutes(root = ROOT) {
   return ['| Before editing | Read |', '|---|---|', ...always, ...scoped].join('\n');
 }
 
-function rebuildClaude(root) {
-  const path = join(root, 'CLAUDE.md');
+function rebuildAgents(root) {
+  const path = join(root, 'AGENTS.md');
   if (!existsSync(path)) return { path, missing: true };
   const text = readFileSync(path, 'utf8');
   const hand = text.includes(BEGIN) ? text.split(BEGIN)[0].trimEnd() : text.trimEnd();
@@ -177,20 +180,41 @@ function namedPaths(text, exists) {
   return [...out];
 }
 
+/**
+ * What is wrong with the root CLAUDE.md (Kim's decision of 16 December 2026): it imports AGENTS.md on a line of its
+ * own, outside code (Claude Code skips an import in a code span or fence), and holds no route or generated part,
+ * so the map has one home.
+ * @param {string} text
+ * @returns {string[]}
+ */
+export function claudeProblems(text) {
+  const out = [];
+  const bare = text.replace(/^```[\s\S]*?^```/gm, '').replace(/`[^`\n]*`/g, '');
+  if (!/^\s*@AGENTS\.md\s*$/m.test(bare)) out.push('CLAUDE.md does not import AGENTS.md: put @AGENTS.md on a line of its own, outside code');
+  if (text.includes(BEGIN) || text.includes(END)) out.push('CLAUDE.md holds a generated part: the rule route table lives in AGENTS.md; delete it here');
+  const routes = [...text.matchAll(/[\w.-]+(?:\/[\w.-]+)*\/(?:INDEX|CONTEXT|INSTRUCTIONS)\.md/g)].map((m) => m[0]);
+  if (routes.length) out.push(`CLAUDE.md routes to ${routes.join(', ')}: routes live in AGENTS.md only`);
+  return out;
+}
+
 export function check(root = ROOT) {
   const problems = [];
+  const agents = existsSync(join(root, 'AGENTS.md')) ? readFileSync(join(root, 'AGENTS.md'), 'utf8') : null;
+  if (!agents) problems.push('AGENTS.md is missing at the root: it is the entry file that routes to every folder');
+  else { const a = rebuildAgents(root); if (a.text !== a.next) problems.push('AGENTS.md\'s rule route table is stale: run node scripts/build-indexes.mjs'); }
   const claude = existsSync(join(root, 'CLAUDE.md')) ? readFileSync(join(root, 'CLAUDE.md'), 'utf8') : null;
-  if (!claude) problems.push('CLAUDE.md is missing at the root');
-  else { const c = rebuildClaude(root); if (c.text !== c.next) problems.push('CLAUDE.md\'s rule route table is stale: run node scripts/build-indexes.mjs'); }
+  if (claude === null) problems.push('CLAUDE.md is missing at the root: Claude Code reads it, and it imports AGENTS.md');
+  else problems.push(...claudeProblems(claude));
   for (const folder of keyFolders(root)) {
     const r = rebuild(root, folder);
     if (r.missing) { problems.push(`${folder}/ has no INDEX.md`); continue; }
     if (r.text !== r.next) problems.push(`${folder}/INDEX.md is stale: run node scripts/build-indexes.mjs`);
     const top = folder.split('/').length === 1;
-    if (claude && top && !claude.includes(`${folder}/INDEX.md`)) problems.push(`CLAUDE.md does not route to ${folder}/INDEX.md`);
+    if (agents && top && !agents.includes(`${folder}/INDEX.md`)) problems.push(`AGENTS.md does not route to ${folder}/INDEX.md`);
     if (existsSync(join(root, folder, 'CLAUDE.md'))) problems.push(`${folder}/CLAUDE.md: keep one CLAUDE.md, at the root; put this in ${folder}/INDEX.md`);
+    if (existsSync(join(root, folder, 'CONTEXT.md')) && !r.text.split(BEGIN)[0].includes('CONTEXT.md')) problems.push(`${folder}/INDEX.md does not name its CONTEXT.md: say in its hand part to read it`);
   }
-  const entries = [['CLAUDE.md', ''], ['AGENTS.md', ''], ...keyFolders(root).flatMap((f) => ['INDEX.md', 'CONTEXT.md', 'INSTRUCTIONS.md'].map((n) => [`${f}/${n}`, f]))];
+  const entries = [['AGENTS.md', ''], ['CLAUDE.md', ''], ...keyFolders(root).flatMap((f) => ['INDEX.md', 'CONTEXT.md', 'INSTRUCTIONS.md'].map((n) => [`${f}/${n}`, f]))];
   for (const [file, base] of entries) {
     const abs = join(root, file);
     if (!existsSync(abs)) continue;
@@ -248,11 +272,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       for (const p of problems) console.error(`entry files: ${p}`);
       process.exit(1);
     }
-    console.log(`entry files: CLAUDE.md routes to ${keyFolders().length} folder indexes, all current`);
+    console.log(`entry files: AGENTS.md routes to ${keyFolders().length} folder indexes, all current; CLAUDE.md imports it`);
   } else {
     let n = 0;
-    const c = rebuildClaude(ROOT);
-    if (!c.missing && c.text !== c.next) { writeFileSync(c.path, c.next); n++; }
+    const a = rebuildAgents(ROOT);
+    if (!a.missing && a.text !== a.next) { writeFileSync(a.path, a.next); n++; }
     for (const folder of keyFolders()) {
       const r = rebuild(ROOT, folder);
       if (r.missing) { console.error(`${folder}/ has no INDEX.md: write its hand part first`); continue; }

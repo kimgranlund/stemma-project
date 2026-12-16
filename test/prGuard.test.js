@@ -30,6 +30,8 @@ test('a Quick pull request that is big, shared, steering, moved or binary is Sta
     [file('src/core/model.js', 2)],
     [file('.claude/rules/craft.md', 2)],
     [file('scripts/stop-hook.mjs', 2)],
+    [file('AGENTS.md', 2)],
+    [file('CLAUDE.md', 2)],
     [file('docs/x.md', 0, { status: 'renamed', previous: 'docs/y.md' })],
     [file('test/fixtures/a.otf', 0, { binary: true })],
   ]) {
