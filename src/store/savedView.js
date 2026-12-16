@@ -47,6 +47,7 @@ export function keepView({ session, store, hooks }) {
     try { master = JSON.parse(text)?.master ?? null; } catch { /* reported below */ }
     const m = typeof master === 'string' ? masterById(session.font, master) : null;
     if (!m) {
+      onDisk = null; // the file names a master that is gone: the next save puts it right
       out.notes.push(`the master last in view (${typeof master === 'string' ? master : 'unreadable'}) is not in this font; showing the default master`);
       return;
     }

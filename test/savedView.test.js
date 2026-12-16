@@ -41,6 +41,8 @@ test('without the file, or with a master that is gone, the open shows the defaul
   const o = await run(`open "${name}"`);
   assert.equal(session.state.master, 'm-regular');
   assert.ok((o.notes ?? []).some((n) => /m-black/.test(n)), JSON.stringify(o.notes));
+  assert.equal((await run('save')).filesChanged, 1, 'the next save puts the stale file right');
+  assert.deepEqual(read(rootFS), { master: 'm-regular' });
   rootFS.files.delete(path);
   await run(`open "${name}"`);
   assert.equal(session.state.master, 'm-regular', 'no file: the default master, not the first');
