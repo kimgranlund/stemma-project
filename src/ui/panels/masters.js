@@ -143,6 +143,66 @@ export function freeMasterName(font, base) {
   for (let n = 2; ; n++) if (!taken.has(`${base} ${n}`)) return `${base} ${n}`;
 }
 
+/**
+ * An axis map typed in the pane, as [user, design] pairs: one pair per comma, the two numbers apart by
+ * a space, ":", "=" or an arrow ("100 20, 400 80" or "100→20, 400→80"). Empty text is no map. Order and
+ * steadiness are left to addAxis and setAxis, which refuse a map that does not rise and say why.
+ * @param {string} text
+ * @returns {{ map: [number, number][] } | { error: string }}
+ */
+export function parseAxisMap(text) {
+  const parts = String(text ?? '').split(',').map((p) => p.trim()).filter(Boolean);
+  /** @type {[number, number][]} */
+  const map = [];
+  for (const part of parts) {
+    const nums = part.split(/\s*(?:->|→|:|=|\s)\s*/).filter(Boolean);
+    const [u, d] = nums.map(Number);
+    if (nums.length !== 2 || !Number.isFinite(u) || !Number.isFinite(d)) return { error: `"${part}" is not a pair: write user and design values, such as 400 80` };
+    map.push([u, d]);
+  }
+  return { map };
+}
+
+/**
+ * The addAxis or setAxis arguments from the axis form's values: with no axis, a new one (tag, name, the
+ * three user values, hidden, map); with an axis, only what differs from it (its id, and name, minimum,
+ * maximum or map). A missing or bad value comes back as { error } with what to fix.
+ * @param {{ tag?: string, name?: string, minimum?: string, default?: string, maximum?: string, hidden?: boolean, map?: string }} values
+ * @param {{ id: string, name: string, minimum: number, maximum: number, map: [number, number][] }} [axis]
+ * @returns {{ op: 'addAxis' | 'setAxis', args: Record<string, any> } | { error: string } | null} null when an edit changes nothing
+ */
+export function axisFormArgs(values, axis) {
+  const num = (/** @type {string | undefined} */ v) => (v == null || String(v).trim() === '' ? null : Number(v));
+  const parsed = parseAxisMap(values.map ?? '');
+  if ('error' in parsed) return parsed;
+  const name = (values.name ?? '').trim();
+  if (axis) {
+    /** @type {Record<string, any>} */
+    const args = { axis: axis.id };
+    if (name && name !== axis.name) args.name = name;
+    const min = num(values.minimum), max = num(values.maximum);
+    if ([min, max].some((v) => v != null && !Number.isFinite(v))) return { error: 'The minimum and maximum are numbers, in user values.' };
+    if (min != null && min !== axis.minimum) args.minimum = min;
+    if (max != null && max !== axis.maximum) args.maximum = max;
+    // The pane shows an identity map as no map, so typing one on an unmapped axis changes nothing.
+    const identity = (/** @type {[number, number][]} */ m) => m.every(([u, d]) => u === d);
+    const same = JSON.stringify(parsed.map) === JSON.stringify(axis.map) || (!axis.map.length && identity(parsed.map));
+    if (values.map != null && !same) args.map = parsed.map;
+    return Object.keys(args).length > 1 ? { op: 'setAxis', args } : null;
+  }
+  const tag = (values.tag ?? '').trim();
+  if (!/^[A-Za-z][A-Za-z0-9]{0,3}$/.test(tag)) return { error: 'Give the axis a tag of one to four letters or digits, starting with a letter, such as wdth or HGHT.' };
+  const min = num(values.minimum), def = num(values.default), max = num(values.maximum);
+  if (![min, def, max].every((v) => v != null && Number.isFinite(v))) return { error: 'Give the axis a minimum, a default and a maximum, in user values.' };
+  return { op: 'addAxis', args: {
+    tag, ...(name ? { name } : {}), minimum: min, default: def, maximum: max,
+    ...(values.hidden ? { hidden: true } : {}), ...(parsed.map.length ? { map: parsed.map } : {}),
+  } };
+}
+
+/** The map of an axis as the form shows it, unrounded: "100 20, 400 80". @param {[number, number][]} map */
+export const axisMapText = (map) => map.map(([u, d]) => `${u} ${d}`).join(', '); // full precision: an untouched field must parse back to the same map
+
 /** Numbers from a form's fields named `${prefix}${tag}`, leaving out the empty ones. */
 function numbersFrom(form, prefix) {
   const out = {};
@@ -318,14 +378,11 @@ function mountPanel(html, el, { session, ui }) {
         e.preventDefault();
         const a = get();
         const f = e.currentTarget;
-        const n = numbersFrom(f, 'ax-');
-        const name = f.elements.namedItem('name').value.trim();
-        const args = { axis: a.id };
-        if (name && name !== a.name) args.name = name;
-        if (n.minimum != null && n.minimum !== a.minimum) args.minimum = n.minimum;
-        if (n.maximum != null && n.maximum !== a.maximum) args.maximum = n.maximum;
-        if (Object.keys(args).length === 1) return unchanged();
-        run([{ op: 'setAxis', args }], `Change axis ${a.tag}`);
+        const field = (/** @type {string} */ n) => f.elements.namedItem(n)?.value;
+        const r = axisFormArgs({ name: field('name'), minimum: field('ax-minimum'), maximum: field('ax-maximum'), map: field('map') }, a);
+        if (!r) return unchanged();
+        if ('error' in r) return setNote(() => ({ text: r.error, warn: true }));
+        run([r], `Change axis ${a.tag}`);
       };
       const range = () => {
         const a = get();
@@ -341,6 +398,7 @@ function mountPanel(html, el, { session, ui }) {
             <label>Name <input name="name" value=${() => get().name} /></label>
             <label>Minimum (user) <input name="ax-minimum" type="number" step="any" value=${() => get().minimum} /></label>
             <label>Maximum (user) <input name="ax-maximum" type="number" step="any" value=${() => get().maximum} /></label>
+            <label>Map (user design, per comma) <input name="map" value=${() => axisMapText(get().map)} placeholder="100 20, 400 80, 900 200" /></label>
             <p class="muted small">The default follows the default master.</p>
             <div class="actions">
               <button type="submit" aria-label=${() => `Apply changes to axis ${get().name}`}>Apply</button>
@@ -423,6 +481,15 @@ function mountPanel(html, el, { session, ui }) {
       }
     };
 
+    const addAxis = (e) => {
+      e.preventDefault();
+      const f = e.currentTarget;
+      const field = (/** @type {string} */ n) => f.elements.namedItem(n)?.value;
+      const r = axisFormArgs({ tag: field('tag'), name: field('name'), minimum: field('minimum'), default: field('default'), maximum: field('maximum'), hidden: f.elements.namedItem('hidden')?.checked, map: field('map') });
+      if (!r) return;
+      if ('error' in r) return setNote(() => ({ text: r.error, warn: true }));
+      if (run([r], `Add axis ${r.args.tag}`)) f.reset();
+    };
     const addMaster = (e) => {
       e.preventDefault();
       const f = e.currentTarget;
@@ -430,7 +497,7 @@ function mountPanel(html, el, { session, ui }) {
       const name = f.elements.namedItem('name').value.trim() || freeMasterName(ui.font(), `${from.name} copy`);
       const location = numbersFrom(f, 'loc-');
       const copy = f.elements.namedItem('copy').checked ? 'outlines' : 'empty';
-      if (!model().axes.length) return setNote(() => ({ text: 'Add an axis first (the agent or the CLI: addAxis), so the new master has somewhere to sit.', warn: true }));
+      if (!model().axes.length) return setNote(() => ({ text: 'Add an axis first (Add an axis, under Axes), so the new master has somewhere to sit.', warn: true }));
       if (!Object.keys(location).length) return setNote(() => ({ text: `Give ${name} a location on at least one axis, where no master sits yet.`, warn: true }));
       if (run([{ op: 'addMaster', args: { name, from: from.id, copy, location } }], `Add master ${name}`)) f.reset();
     };
@@ -565,7 +632,7 @@ function mountPanel(html, el, { session, ui }) {
                     <div class="warn">${f.problem}</div>
                     <Show when=${() => f.why}><div class="muted">${() => `No repair: ${f.why}`}</div></Show>
                     <Show when=${() => f.repair?.length}>
-                      <button type="button" data-inspect-repair onClick=${() => run(f.repair, `Repair ${f.path} in ${f.masters[0]}: ${f.problem}`)}>${() => `Propose the repair in ${f.masters[0]}`}</button>
+                      <button type="button" data-inspect-repair onClick=${() => run(f.repair, `Repair ${f.path ?? 'the path order'} in ${f.masters[0]}: ${f.problem}`)}>${() => `Propose the repair in ${f.masters[0]}`}</button>
                     </Show>
                   </li>`}</For>
                 </ul>
@@ -605,9 +672,23 @@ function mountPanel(html, el, { session, ui }) {
         </form>
       </details>
       <h3>Axes</h3>
-      <Show when=${() => model().axes.length} fallback=${tpl`<p class="muted small">No axes yet. The agent or the CLI adds one (addAxis).</p>`}>
+      <Show when=${() => model().axes.length} fallback=${tpl`<p class="muted small">No axes yet. Add one below.</p>`}>
         <ul class="plain"><For each=${() => model().axes} keyed=${byId}>${AxisRow}</For></ul>
       </Show>
+      <details class="small" data-add-axis>
+        <summary>Add an axis</summary>
+        <form class="stack" onSubmit=${addAxis}>
+          <p class="muted small">Every master and instance sits at the axis default until you move it.</p>
+          <label>Tag <input name="tag" placeholder="wdth" /></label>
+          <label>Name <input name="name" placeholder="Width, or the tag" /></label>
+          <label>Minimum (user) <input name="minimum" type="number" step="any" /></label>
+          <label>Default (user) <input name="default" type="number" step="any" /></label>
+          <label>Maximum (user) <input name="maximum" type="number" step="any" /></label>
+          <label>Map (user design, per comma) <input name="map" placeholder="50 25, 100 100" /></label>
+          <label><input name="hidden" type="checkbox" /> Hidden in interfaces</label>
+          <div class="actions"><button type="submit">Add axis</button></div>
+        </form>
+      </details>
       <h3>Instances</h3>
       <Show when=${() => model().instances.length} fallback=${tpl`<p class="muted small">No named instances.</p>`}>
         <ul class="plain"><For each=${() => model().instances} keyed=${byId}>${InstanceRow}</For></ul>
