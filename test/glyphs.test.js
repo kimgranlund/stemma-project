@@ -261,3 +261,91 @@ test('a step that gives both the old and the new argument name is refused, not s
   }
   assert.ok(registry.apply(font, { op: 'deleteGlyph', args: { name: 'o' } }).font, 'the old name alone still works');
 });
+
+test('renameGlyphs: an empty find appends to every name, keeps the order, and later steps follow', () => {
+  const font = createSampleFont();
+  const r = runStepsOnFont(registry, font, 'm-light', [
+    { op: 'renameGlyphs', args: { glyphs: ['n', 'o'], find: '', replace: '.ss01' } },
+    { op: 'setWidth', glyph: 'o.ss01', args: { width: 500 } },
+  ], { defaultGlyph: 'v' });
+  assert.deepEqual(Object.keys(r.font.glyphs), ['n.ss01', 'o.ss01', 'v']);
+  assert.deepEqual(r.renamed, { n: 'n.ss01', o: 'o.ss01' });
+  assert.equal(r.font.glyphs['o.ss01'].layers['m-light'].width, 500);
+  assert.equal(r.font.glyphs['n.ss01'].layers['m-bold'].glyph, 'n.ss01');
+});
+
+test('renameGlyphs: a regex with a back-reference, and a name with no match is kept with a warning', () => {
+  const font = createSampleFont();
+  const r = registry.apply(font, { op: 'renameGlyphs', args: { glyphs: ['n', 'o', 'v'], find: '^([no])$', replace: '\\1.sc', regex: true } });
+  assert.deepEqual(Object.keys(r.font.glyphs), ['n.sc', 'o.sc', 'v']);
+  assert.equal(r.warnings.find((w) => w.code === 'unchanged')?.message, '1 name had no match and kept: v');
+  // A $ in replace is text, not a JavaScript replacement pattern; back-references are written \\1 as in Glyphs.
+  const dollar = registry.apply(font, { op: 'renameGlyphs', args: { glyphs: ['n'], find: '(n)', replace: '$1$&\\1', regex: true } });
+  assert.deepEqual(Object.keys(dollar.font.glyphs), ['$1$&n', 'o', 'v']);
+});
+
+test('renameGlyphs: every match in a name is replaced, plain and regex, as in Glyphs; a glyph listed twice is renamed once', () => {
+  const font = registry.apply(createSampleFont(), { op: 'renameGlyph', args: { glyph: 'n', to: 'a.alt.alt' } }).font;
+  const plain = registry.apply(font, { op: 'renameGlyphs', args: { glyphs: ['a.alt.alt'], find: '.alt', replace: '.ss01' } });
+  assert.deepEqual(Object.keys(plain.font.glyphs), ['a.ss01.ss01', 'o', 'v']);
+  const rx = registry.apply(font, { op: 'renameGlyphs', args: { glyphs: ['a.alt.alt'], find: '\\.(al)t', replace: '.\\1x', regex: true } });
+  assert.deepEqual(Object.keys(rx.font.glyphs), ['a.alx.alx', 'o', 'v']);
+  const twice = registry.apply(font, { op: 'renameGlyphs', args: { glyphs: ['o', 'o'], find: '', replace: '.sc' } });
+  assert.deepEqual(twice.info.renamed, { o: 'o.sc' });
+});
+
+test('renameGlyphs and renameGlyph: names that are Object.prototype keys are not glyphs, __proto__ is no name, and \\N beyond the groups is refused', () => {
+  const font = createSampleFont();
+  const refuse = (op, args, re) => assert.throws(() => registry.apply(font, { op, args }), re);
+  refuse('renameGlyphs', { glyphs: ['constructor'], find: '', replace: '.alt' }, /constructor does not exist/);
+  refuse('renameGlyph', { glyph: 'constructor', to: 'x' }, /no glyph constructor/);
+  assert.deepEqual(registry.apply(font, { op: 'renameGlyphs', args: { glyphs: ['n'], find: 'n', replace: 'toString' } }).info.renamed, { n: 'toString' });
+  assert.deepEqual(registry.apply(font, { op: 'renameGlyph', args: { glyph: 'n', to: 'toString' } }).info.renamed, { n: 'toString' });
+  refuse('renameGlyph', { glyph: 'n', to: '__proto__' }, /cannot be __proto__/);
+  refuse('renameGlyphs', { glyphs: ['n'], find: 'n', replace: '__proto__' }, /n would become "__proto__": a glyph name cannot be __proto__/);
+  refuse('createGlyph', { glyph: '__proto__' }, /cannot be __proto__/);
+  assert.deepEqual(registry.apply(font, { op: 'createGlyph', args: { glyph: 'constructor' } }).info.created, ['constructor']);
+  refuse('renameGlyphs', { glyphs: ['n'], find: '(n)', replace: '\\2', regex: true }, /replace refers to \\2, but find has 1 bracketed group/);
+  refuse('renameGlyphs', { glyphs: ['n'], find: 'n', replace: 'x\\0', regex: true }, /replace refers to \\0, but find has 0 bracketed groups/);
+  assert.deepEqual(Object.keys(font.glyphs), ['n', 'o', 'v']);
+});
+
+test('renameGlyphs: components and kerning follow; a chain is refused, since one edit reports its renames as one map', async () => {
+  const setup = runStepsOnFont(registry, createSampleFont(), 'm-light', [
+    { op: 'renameGlyph', args: { glyph: 'n', to: 'one' } },
+    { op: 'renameGlyph', args: { glyph: 'o', to: 'one.ss01' } },
+    { op: 'addComponent', glyph: 'v', args: { base: 'one', x: 0, y: 0 }, allMasters: true },
+    { op: 'addComponent', glyph: 'v', args: { base: 'one.ss01', x: 300, y: 0 }, allMasters: true },
+    { op: 'setKerningPair', args: { first: 'one', second: 'one.ss01', value: -20 } },
+  ], { defaultGlyph: 'v' });
+  const font = setup.font;
+  assert.throws(() => registry.apply(font, { op: 'renameGlyphs', args: { glyphs: ['one', 'one.ss01'], find: 'one', replace: 'one.ss01' } }),
+    /one would become one\.ss01, which this batch also renames; rename them in two steps/);
+  const r = runStepsOnFont(registry, font, 'm-light', [
+    { op: 'renameGlyphs', args: { glyphs: ['one', 'one.ss01'], find: 'one', replace: 'uni' } },
+    { op: 'setWidth', args: { width: 444 } },
+  ], { defaultGlyph: 'one' });
+  assert.deepEqual(Object.keys(r.font.glyphs), ['uni', 'uni.ss01', 'v']);
+  assert.equal(r.font.glyphs.uni.layers['m-light'].width, 444, 'the glyph in view follows its own new name, once');
+  assert.deepEqual(r.font.glyphs.v.layers['m-light'].components.map((c) => c.base), ['uni', 'uni.ss01']);
+  assert.deepEqual(r.results[0].componentsUpdated, ['v']);
+  assert.match(JSON.stringify(r.font.masters.map((m) => m.kerning ?? null).concat(r.font.kerning ?? null)), /uni\.ss01/);
+  // In a session the view follows and the batch undoes as one step.
+  const s = createSession({ font: createSampleFont(), glyph: 'o' });
+  await runCommand(s, 'edit [{"op":"renameGlyphs","args":{"glyphs":["n","o"],"find":"","replace":".sc"}}] -- Small caps');
+  assert.equal(s.state.glyph, 'o.sc');
+  await runCommand(s, 'undo');
+  assert.deepEqual(Object.keys(s.font.glyphs), ['n', 'o', 'v']);
+  assert.equal(s.state.glyph, 'o');
+});
+
+test('renameGlyphs: all or nothing; a clash, two names into one, a bad name or a missing glyph refuses the whole batch', () => {
+  const font = createSampleFont();
+  const refuse = (args, re) => assert.throws(() => registry.apply(font, { op: 'renameGlyphs', args }), re);
+  refuse({ glyphs: ['n', 'o'], find: 'n', replace: 'v' }, /n would become v, which already exists/);
+  refuse({ glyphs: ['n', 'o'], find: '^.$', replace: 'x', regex: true }, /n and o would both become x/);
+  refuse({ glyphs: ['n'], find: 'n', replace: 'n/a' }, /n would become "n\/a": a glyph name cannot contain \//);
+  refuse({ glyphs: ['n', 'Q'], find: '', replace: '.alt' }, /Q does not exist/);
+  refuse({ glyphs: ['n'], find: '(', replace: 'x', regex: true }, /Invalid regular expression/);
+  assert.deepEqual(Object.keys(font.glyphs), ['n', 'o', 'v']);
+});
