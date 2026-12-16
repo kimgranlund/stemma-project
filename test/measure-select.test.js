@@ -144,13 +144,15 @@ test('glyph search: name by glob or regex, unicode by value or range, char; each
 test('glyph search: a regex or char value is the value\'s own, at every split of the selector', () => {
   const font = createSampleFont();
   const add = (name, u, c = 'lower') => { font.glyphs[name] = { ...font.glyphs.n, name, case: c, unicodes: u == null ? [] : [u] }; };
-  add('n.sc'); add('N', 0x4e, 'upper'); add('parenleft', 0x28); add('parenright', 0x29); add('comma', 0x2c); add('slash', 0x2f); add('eacute', 0xe9);
+  add('n.sc'); add('nxsc'); add('N', 0x4e, 'upper'); add('parenleft', 0x28); add('parenright', 0x29); add('comma', 0x2c); add('slash', 0x2f); add('eacute', 0xe9);
   const scope = (t) => scopeGlyphs(font, parseSelector(t).glyphs);
   // Unbalanced brackets inside the slashes, escaped or in a class, before the / and >> splits.
   assert.deepEqual(scope('glyphs(name=/^\\(?n$/) / all >> node'), ['n'], 'an escaped ( does not open a bracket');
   assert.deepEqual(scope('glyphs(name=/^[(]?n$/) / all >> node'), ['n'], 'a ( in a class does not open a bracket');
   assert.deepEqual(scope('glyphs(name=/^[)\\]]?o$/) / all >> node'), ['o'], 'a ) or ] in the slashes does not close one');
   assert.deepEqual(scope('glyphs(name=/^[/]?v$/) / all >> node'), ['v'], 'a slash in a class does not end the regex');
+  assert.deepEqual(scope('glyphs(name=/^[/,]?v$/) / all >> node'), ['v'], 'a slash then a comma in a class do not end the regex or split it');
+  assert.deepEqual(scope('glyphs(name=/^v(\\/,)?$/, case=lower) / all >> node'), ['v'], 'an escaped slash does not end the regex');
   assert.deepEqual(scope('glyphs(name=/^n\\.sc$/).masters(all).nodes()'), ['n.sc'], 'a dot in the regex does not split the lexicon spelling');
   // The bare form, outside glyphs(...): the regex's slashes are not the master separator.
   const bare = parseSelector('name=/^n$/ / Bold >> node');
@@ -166,15 +168,14 @@ test('glyph search: a regex or char value is the value\'s own, at every split of
   assert.deepEqual(scope('glyphs(char=e\u0301) / all >> node'), ['eacute']);
   assert.deepEqual(scope('glyphs(char=é) / all >> node'), ['eacute']);
   // The glob escapes the regex characters in a name and reads ? as one character.
-  assert.deepEqual(scope('glyphs(name=n.sc) / all >> node'), ['n.sc']);
-  assert.deepEqual(scope('glyphs(name=nxsc) / all >> node'), [], 'a dot in a glob is a dot');
-  assert.deepEqual(scope('glyphs(name=n?sc) / all >> node'), ['n.sc']);
+  assert.deepEqual(scope('glyphs(name=n.sc) / all >> node'), ['n.sc'], 'a dot in a glob is a dot, not any character (nxsc exists)');
+  assert.deepEqual(scope('glyphs(name=n?sc) / all >> node'), ['n.sc', 'nxsc']);
   assert.deepEqual(scope('glyphs(name=?) / all >> node'), ['n', 'o', 'v', 'N']);
   assert.deepEqual(scope('glyphs(name=/^N$/) / all >> node'), ['N'], 'a regex without i matches case');
   // Combined with case= and category=, and a regex with a comma followed by another filter.
   assert.deepEqual(scope('glyphs(name=/^[nN]$/, case=lower) / all >> node'), ['n']);
   assert.deepEqual(scope('glyphs(name=/^n$/i, case=upper) / all >> node'), ['N']);
-  assert.deepEqual(scope('glyphs(name=n*, category=Letter) / all >> node'), ['n', 'n.sc']);
+  assert.deepEqual(scope('glyphs(name=n*, category=Letter) / all >> node'), ['n', 'n.sc', 'nxsc']);
   assert.deepEqual(scope('glyphs(name=/^(n|o),?$/, unicode=006F) / all >> node'), ['o']);
   // Each empty value is asked for with its own key's example.
   assert.throws(() => parseSelector('glyphs(name=) / all >> node'), /glyphs\(name=\*\.ss01\)/);
