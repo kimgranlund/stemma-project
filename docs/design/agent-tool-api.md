@@ -254,6 +254,7 @@ Every model tool has a CLI line, but not every CLI line has a model tool. A few 
 | Confirm anatomy tags | `accept $p` on an `anatomy --tag` proposal | Kim confirms tags once per glyph; the model's `commit` cannot confirm them. |
 | File a ticket on GitHub | the Report form's Open GitHub issue | It speaks for the designer outside the editor. The agent's `ticket` only drafts. |
 | Open files from disk | File menu (open folder, zip, .glyphs; link a folder) | Needs the browser's file picker, which only a person's click can open. |
+| Export glyphs as SVG images | File menu (SVG of the glyph in view; SVG of every glyph, zipped) | Hands files out of the editor at once, with no proposal; the agent sees drawings through `render` and the chat's images. |
 
 `render` stays a CLI and canvas command with no model tool: the agent reads geometry through `inspect`, `measure` and `check`, and sees the canvas through the images the chat attaches, so an SVG string would cost tokens and show it nothing new.
 
@@ -349,6 +350,7 @@ Each source was opened again on 11 December 2026. "Checked" means the page loade
 
 Kim Granlund decided these on 11 December 2026.
 
+- **2026-12-15. The File menu exports glyphs as SVG images (Glyphs parity study, PR #431).** Glyphs exports the current, selected or all glyphs of a font as images from File > Export, with a precision option for SVG ([Glyphs 4 announcement](https://glyphsapp.com/news/glyphs-4-create-love-the-process), "Icon sets and images", and the Glyphs 4.0a changelog, build 3851, both read 10 December 2026). The File menu's Export section gains two items: the glyph in view as one `.svg`, in the layer in view, and every glyph in the master in view as a zip of one `.svg` each (a glyph with no drawing there is left out). Each is drawn as the canvas draws it, live treatments and components included, by `layerToSVG` at two decimals; files are named by UFO's glyph file-name convention (`glyphFileName`), so `A` and `a` do not collide on a disk that ignores case. `glyphImagesFile` in `src/store/glyphImages.js` builds the file and joins the store's `public` list. It is not an `EXPORT_FORMATS` format: a format would change the model's `project` tool and would go through an export proposal, while an image is a view of the font for the person, so it is a person-only step (see "What only the person does"). Not yet: a selection of glyphs (the Grid selects one at a time), PNG, a precision option, and SF Symbols.
 - **2026-12-11. Path booleans:** they sit behind one interface. Start with a pure JS library, then benchmark WebAssembly on the 200-glyph ink-outline pass.
 - **2026-12-11. Autonomy:** the agent edits directly, with undo. Above the review threshold it proposes changes for you to accept.
 - **2026-12-11. Treatments:** they are live by default.
