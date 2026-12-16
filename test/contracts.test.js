@@ -185,6 +185,12 @@ const TABLE = [
     cases: (l, r) => [{ id: r.pick(nodesOf({ paths: [l.paths[0]] }).slice(1)).p.id }],
   },
   {
+    // Every contour keeps its points and direction; only their stored order changes (layers with two or more paths).
+    op: 'setPathOrder', kb: 'operation:reorder-contours', must: ['contour-order'],
+    from: () => layers().filter((l) => l.paths.length >= 2),
+    cases: (l) => [{ order: [...l.paths].reverse().map((p) => p.id) }],
+  },
+  {
     op: 'reversePath', kb: 'operation:reverse-contour-direction', must: ['direction', 'point-order'],
     // Reversing keeps each segment's type but walks them in the other order.
     readings: { 'segment-types': { segments: 'multiset' } },

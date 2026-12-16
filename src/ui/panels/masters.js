@@ -565,7 +565,7 @@ function mountPanel(html, el, { session, ui }) {
                     <div class="warn">${f.problem}</div>
                     <Show when=${() => f.why}><div class="muted">${() => `No repair: ${f.why}`}</div></Show>
                     <Show when=${() => f.repair?.length}>
-                      <button type="button" data-inspect-repair onClick=${() => run(f.repair, `Repair ${f.path} in ${f.masters[0]}: ${f.problem}`)}>${() => `Propose the repair in ${f.masters[0]}`}</button>
+                      <button type="button" data-inspect-repair onClick=${() => run(f.repair, `Repair ${f.path ?? 'the path order'} in ${f.masters[0]}: ${f.problem}`)}>${() => `Propose the repair in ${f.masters[0]}`}</button>
                     </Show>
                   </li>`}</For>
                 </ul>
