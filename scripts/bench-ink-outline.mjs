@@ -111,7 +111,7 @@ if (COMPARE) {
   // trap gives about 0.03 on these glyphs. The JS xor folds outlines closer than about 0.01 to 0.02
   // units into one, so below that the gap reads zero and the points are compared instead, by id.
   const GAP_TOL = 0.002, POINT_TOL = 1e-3;
-  let bad = 0, worst = null, sameIds = 0, pathDiff = 0, maxGap = 0, maxMove = 0, unmatchedIds = 0;
+  let bad = 0, worst = null, sameIds = 0, pathDiff = 0, maxGap = 0, maxMove = 0;
   results.forEach((o, i) => {
     const js = jsBackend.boolean(layers[i].paths.filter((p) => p.closed), [], 'union');
     const area = (ps) => ps.reduce((a, p) => a + pathArea(p), 0);
@@ -124,7 +124,7 @@ if (COMPARE) {
     // Ids up to where each loop starts: a loop of junctions alone has no source start node.
     const ids = (ps) => ps.map((p) => { const n = p.points.map((q) => q.id); const s = n.indexOf([...n].sort()[0]); return p.id + ':' + n.slice(s).concat(n.slice(0, s)).join(','); }).join('|');
     const idsMatch = ids(js.paths) === ids(o.layer.paths.filter((p) => p.closed));
-    if (idsMatch) sameIds++; else unmatchedIds++;
+    if (idsMatch) sameIds++;
     let move = 0;
     if (idsMatch) {
       const at = new Map(o.layer.paths.flatMap((p) => p.points.map((q) => [p.id + '/' + q.id, q])));
