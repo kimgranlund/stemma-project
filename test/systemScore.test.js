@@ -173,6 +173,45 @@ test('poolLetter pairs close bars in order, bottom with bottom, whichever copy c
   }
 });
 
+// Of the in-order pairings with the most pairs, the one with the least total gap wins (#454, review
+// round 4, note 2). A copy with one bar at 0.5 beside a copy with bars at 0.45 and 0.6 pairs with
+// 0.45 (0.05 apart), not 0.6 (0.1 apart): bar 1 pools at 0.475 and the 0.6 bar is disputed. One
+// at 0.57 pairs with 0.6 (0.03 apart), not 0.45: bar 2 pools at 0.585 and the 0.45 bar is disputed.
+test('poolLetter pairs a lone bar with the nearer of two in-order places', () => {
+  const stems = { height: 4, width: 3, 'stem 1': 1, 'stem 2': 1, 'counter 1': 1 };
+  const one = (/** @type {number} */ h) => ({ ...stems, 'bar 1 height': h, 'bar 1 length': 2, 'bar 1 thickness': 1.5 });
+  const two = { ...stems, 'bar 1 height': 0.45, 'bar 1 length': 2, 'bar 1 thickness': 1, 'bar 2 height': 0.6, 'bar 2 length': 2, 'bar 2 thickness': 2 };
+  for (const [h, n, at] of /** @type {[number, number, number][]} */ ([[0.5, 1, 0.475], [0.57, 2, 0.585]])) {
+    for (const copies of [[one(h), two], [two, one(h)]]) {
+      const r = /** @type {any} */ (poolLetter(copies, null));
+      assert.deepEqual(r.facets.filter((/** @type {any} */ f) => /^bar /.test(f.facet)).map((/** @type {any} */ f) => [f.facet, f.piece]), [[`bar ${n} height`, at], [`bar ${n} length`, 2], [`bar ${n} thickness`, n === 1 ? 1.25 : 1.75]], `a lone bar at ${h}`);
+      assert.deepEqual(r.disputed, [1, 2].filter((k) => k !== n).flatMap((k) => [`bar ${k} height`, `bar ${k} length`, `bar ${k} thickness`]));
+    }
+  }
+});
+
+// The drawing's bars pair with the pooled places first, each at its pooled height (#454, review
+// round 4, notes 1 and 3). Copies at 0.9, 0.9 and 0.6 pool the top bar; the 0.6 copy is outvoted
+// but sets a place. A drawn bar at 0.74 is nearer that place than the pooled 0.9, yet it is the
+// piece's top bar drawn low: it is charged on its height alone, as one at 0.76 is, not as a bar
+// the piece lacks. Copies at 0.5, 0.7 and 0.7 pool one bar at 0.7 on a place the 0.5 copy set: a
+// drawn bar at 0.9 is within the gap of the pooled height, not of the setter's. Drawn bars near no
+// place each keep a number of their own.
+test('poolLetter pairs the drawing\'s bars with pooled places first, at their pooled heights', () => {
+  const stems = { height: 4, width: 3, 'stem 1': 1, 'stem 2': 1, 'counter 1': 1 };
+  const one = (/** @type {number} */ h) => ({ ...stems, 'bar 1 height': h, 'bar 1 length': 2, 'bar 1 thickness': 1 });
+  for (const h of [0.74, 0.76]) {
+    const r = /** @type {any} */ (poolLetter([one(0.9), one(0.9), one(0.6)], one(h)));
+    assert.equal(r.structureDiffers, undefined, `drawn at ${h}`);
+    assert.deepEqual(r.off, ['bar 2 height'], `drawn at ${h}`);
+  }
+  const low = /** @type {any} */ (poolLetter([one(0.5), one(0.7), one(0.7)], one(0.9)));
+  assert.equal(low.structureDiffers, undefined);
+  assert.deepEqual(low.facets.find((/** @type {any} */ f) => f.facet === 'bar 1 height'), { facet: 'bar 1 height', kind: 'per letter', piece: 0.7, spread: 0.2, drawn: 0.9, off: 0.2, within: false });
+  const drawn = { ...stems, 'bar 1 height': 0.2, 'bar 1 thickness': 1, 'bar 2 height': 0.8, 'bar 2 thickness': 1 };
+  assert.deepEqual(/** @type {any} */ (poolLetter([stems, stems], drawn)).structureDiffers, { onlyInPiece: [], onlyInDrawing: ['bar 1 height', 'bar 1 thickness', 'bar 2 height', 'bar 2 thickness'] });
+});
+
 /** Every order of a list. @template T @param {T[]} xs @returns {T[][]} */
 function permutations(xs) {
   return xs.length <= 1 ? [xs] : xs.flatMap((x, i) => permutations([...xs.slice(0, i), ...xs.slice(i + 1)]).map((p) => [x, ...p]));
