@@ -810,6 +810,19 @@
       ]
     },
     {
+      "id": "operation:set-glyph-properties", "code": "setGlyphProperties",
+      "prefLabel": "set glyph properties",
+      "definition": "Set a glyph's colour label (0-11), tags or note.",
+      "namespace": "glyph",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true
+      },
+      "masters": "all"
+    },
+    {
       "id": "operation:rename-glyphs", "code": "renameGlyphs",
       "prefLabel": "rename glyphs",
       "definition": "Find and replace in the names of several glyphs at once; all or none are renamed.",

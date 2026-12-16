@@ -1,0 +1,82 @@
+{
+ "run": "2026-12-16T18:09:25.882Z",
+ "model": "claude-opus-5-5",
+ "git": "42d9652",
+ "dirty": false,
+ "config": "9224233d15a7",
+ "system": "41e1bcebc8df",
+ "tools": "fceeeba66572",
+ "skills": "fcb10ceba92b",
+ "casesFile": "evals/agent.json",
+ "cases": "ff565024cc75",
+ "effort": "medium",
+ "repeats": [
+  {
+   "repeat": 1,
+   "summary": {
+    "cases": 1,
+    "scored": 1,
+    "infraErrors": 0,
+    "passed": 1,
+    "byCategory": {
+     "glyph": [
+      1,
+      1
+     ]
+    },
+    "askedWhenVague": "0/0",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 2,
+    "toolErrors": 0,
+    "modelCalls": 3,
+    "medianSeconds": 3.712,
+    "medianCost": 0.1196444,
+    "totalCost": 0.1196444,
+    "outputTokens": 285
+   },
+   "records": [
+    {
+     "id": "glyph-properties",
+     "category": "glyph",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 2,
+     "toolErrors": 0,
+     "modelCalls": 3,
+     "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 21129,
+      "cache_read_input_tokens": 41337,
+      "output_tokens": 285
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I've updated the o: it now has colour label 3, the tags \"review\" and \"spacing\", and the note \"Shoulder too heavy\". The canvas is still on the n. The edit is one undo step."
+     ],
+     "ms": 3712,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Label o 3, tag review and spacing, note shoulder too heavy"
+     ],
+     "script": [
+      "# request: Put colour label 3 on the o, tag it review and spacing, and add the note \"Shoulder too heavy\".",
+      "glyph n",
+      "master Light",
+      "help setGlyphProperties",
+      "edit [{\"op\":\"setGlyphProperties\",\"args\":{\"glyph\":\"o\",\"label\":3,\"tags\":[\"review\",\"spacing\"],\"note\":\"Shoulder too heavy\"}}] --glyph n --master Light -- Label o 3, tag review and spacing, note shoulder too heavy",
+      "# end of request"
+     ],
+     "unknownWords": []
+    }
+   ]
+  }
+ ]
+}

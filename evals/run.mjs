@@ -349,12 +349,16 @@ export function assertOne(a, ctx) {
     return null;
   }
   if ('glyph' in a) {
-    // { glyph: 'K', exists, unicodes: [75], category, case, inView, before: 'L' (its place in the glyph order) }
+    // { glyph: 'K', exists, unicodes: [75], category, case, label, tags, note, inView, before: 'L' (its place in the glyph order) }
     const g = font.glyphs[a.glyph];
     if ('exists' in a && !!g !== a.exists) return `glyph ${a.glyph} ${a.exists ? 'is missing' : 'still exists'}`;
     if (!g) return 'exists' in a ? null : `glyph ${a.glyph} does not exist`;
     if ('unicodes' in a && JSON.stringify(g.unicodes) !== JSON.stringify(a.unicodes)) return `${a.glyph} has unicodes ${JSON.stringify(g.unicodes)}, expected ${JSON.stringify(a.unicodes)}`;
     for (const k of ['category', 'case']) if (k in a && g[k] !== a[k]) return `${a.glyph}.${k} is ${g[k]}, expected ${a[k]}`;
+    // The organising properties (src/core/glyphProperties.js): label 0-11 or null, tags, note.
+    if ('label' in a && (g.label ?? null) !== a.label) return `${a.glyph}.label is ${g.label ?? null}, expected ${a.label}`;
+    if ('tags' in a && JSON.stringify(g.tags ?? []) !== JSON.stringify(a.tags)) return `${a.glyph}.tags is ${JSON.stringify(g.tags ?? [])}, expected ${JSON.stringify(a.tags)}`;
+    if ('note' in a && (g.note ?? '') !== a.note) return `${a.glyph}.note is ${JSON.stringify(g.note ?? '')}, expected ${JSON.stringify(a.note)}`;
     if ('masters' in a && Object.keys(g.layers).length !== a.masters) return `${a.glyph} has ${Object.keys(g.layers).length} layers, expected ${a.masters}`;
     if ('inView' in a && (session.state.glyph === a.glyph) !== a.inView) return `glyph in view is ${session.state.glyph}`;
     if ('before' in a) {

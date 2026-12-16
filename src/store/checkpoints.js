@@ -21,7 +21,7 @@
 // each touched glyph when it was proposed, so a reopened proposal can say
 // that its glyph changed since (accept then rebases by stable id).
 
-import { writeGlif, readGlif } from './glif.js';
+import { writeGlif, readGlif, glyphSourceMaster, dropGlyphOwned } from './glif.js';
 import { defaultMasterOf } from '../core/model.js';
 import { sha256Hex } from '../formats/filePaths.js';
 import { ulid } from '../core/ids.js';
@@ -53,11 +53,12 @@ export const proposalPath = (id) => `proposals/${id}.json`;
  * anatomy tags), present only where the two differ, so hashes recorded before 2.0 still match.
  */
 export async function snapshotGlyph(font, glyph) {
-  const def = defaultMasterOf(font).id;
+  // The glyph's fields go in its source glif: the default master's, else the first layer's, which glyphFromObjects reads first.
+  const source = glyphSourceMaster(glyph, defaultMasterOf(font).id, Object.keys(glyph.layers));
   const out = {};
   for (const [mid, layer] of Object.entries(glyph.layers)) {
-    const text = writeGlif(glyph, layer, { isDefault: mid === def });
-    const legacy = writeGlif(glyph, layer, { isDefault: mid === def, codeNames: true });
+    const text = writeGlif(glyph, layer, { isDefault: mid === source });
+    const legacy = writeGlif(glyph, layer, { isDefault: mid === source, codeNames: true });
     out[mid] = { text, hash: await sha256Hex(text), ...(legacy !== text ? { legacyHash: await sha256Hex(legacy) } : {}) };
   }
   return out;
@@ -101,8 +102,9 @@ function glyphFromObjects(texts, defaultMasterId) {
   for (const mid of order) {
     if (texts[mid] == null) continue;
     const r = readGlif(texts[mid], mid);
+    const source = !glyph;
     glyph ??= { name: r.name, unicodes: r.unicodes, ...r.glyphFields };
-    layers[mid] = { ...r.layer, masterId: mid };
+    layers[mid] = source ? dropGlyphOwned({ ...r.layer, masterId: mid }) : { ...r.layer, masterId: mid };
   }
   if (!glyph) return null;
   if (!glyph.category || !glyph.case) Object.assign(glyph, { ...guessCategory(glyph.unicodes), ...(glyph.category ? { category: glyph.category } : {}), ...(glyph.case ? { case: glyph.case } : {}) });

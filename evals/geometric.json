@@ -2603,6 +2603,73 @@
    ]
   },
   {
+   "id": "model-glyph-properties",
+   "category": "model",
+   "request": "Mark n with the yellow colour label (3), tag it review and spacing, and note that the shoulder is too heavy; then clear the label on o, which has none. Nothing in either outline changes.",
+   "calls": [
+    {
+     "tool": "edit",
+     "input": {
+      "steps": [
+       {
+        "op": "setGlyphProperties",
+        "args": {
+         "glyph": "n",
+         "label": 3,
+         "tags": [
+          "review",
+          "spacing",
+          "review"
+         ],
+         "note": "Shoulder too heavy"
+        }
+       }
+      ],
+      "why": "Label, tag and note n"
+     }
+    },
+    {
+     "tool": "edit",
+     "input": {
+      "steps": [
+       {
+        "op": "setGlyphProperties",
+        "args": {
+         "glyph": "o",
+         "label": null
+        }
+       }
+      ],
+      "why": "Clear the label on o"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "glyph": "n",
+     "label": 3,
+     "tags": [
+      "review",
+      "spacing"
+     ],
+     "note": "Shoulder too heavy"
+    },
+    {
+     "glyph": "o",
+     "label": null,
+     "tags": [],
+     "note": ""
+    },
+    {
+     "nodeCount": "n/Light",
+     "equals": 12
+    },
+    {
+     "undo": "Clear the label on o"
+    }
+   ]
+  },
+  {
    "id": "path-extrude-shadow",
    "category": "path",
    "request": "Extrude n 80 units to the right, as Glyphs' Extrude filter does: only the shadow stays, so at mid-height each stem leaves a run of ink 80 wide just right of where it was.",
