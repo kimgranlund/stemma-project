@@ -198,6 +198,7 @@ test('every pooled tool drops an answer an edit has overtaken', async () => {
   const sel = 'glyphs(all) / masters(all) >> corner[concave][turnAngle>=80]';
   const calls = {
     find: (s) => s.tools.find(sel),
+    'find components': (s) => s.tools.find('glyphs(all) / masters(all) >> component:not([smart])'),
     measure: (s) => s.tools.measure('turnAngle', ['o/Bold/p1/n2', 'n/Bold/p1/n2']),
     check: (s) => s.tools.check('all'),
     apply: (s) => s.tools.apply('inkTrap', sel, { depth: '0.5stem' }),

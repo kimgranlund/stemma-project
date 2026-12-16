@@ -38,7 +38,7 @@ test('one node: its address, coordinates, measures and the same node in the othe
 
 test('many points, or a point that is gone', () => {
   const ids = layer.paths[0].points.slice(0, 3).map((p) => p.id);
-  assert.deepEqual(at(ids), { kind: 'many', count: 3, byAgent: false });
+  assert.deepEqual(at(ids), { kind: 'many', count: 3, components: 0, byAgent: false });
   assert.deepEqual(at(['nope']), { kind: 'none' });
 });
 

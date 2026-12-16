@@ -6,7 +6,7 @@
 //   evaluate('W - stem/2', { W: 448, stem: 40 })          -> 428
 //   evaluate('max(x, right - r)', { x: 50, right: 90, r: 60 })  -> 50
 //
-// tokens and FUNCTIONS are the grammar's one home: the checks that read an
+// tokens, FUNCTIONS and COMPARATORS are the grammar's one home: the checks that read an
 // expression without values (src/core/parts.js) split and name it from here.
 
 /** The functions an expression may call, each on one or more values. A value or an argument may not take one of these names. */
@@ -19,6 +19,33 @@ export const FUNCTIONS = ['max', 'min'];
  */
 export function tokens(src) {
   return src.match(/\d*\.?\d+(?:e[-+]?\d+)?|[A-Za-z_][A-Za-z0-9_]*|[-+*/(),]|\S/g) ?? [];
+}
+
+/** The comparisons a part's limit may make (src/core/parts.js), longest first so >= is not read as >. */
+const COMPARATORS = ['>=', '<=', '>', '<'];
+
+/**
+ * A limit split at its one comparison, `lhs OP rhs`, or why it cannot be split. The sides are expressions
+ * of this grammar; this only finds the comparator, so a side is checked or evaluated as any expression.
+ *   comparison('right - left > 2*roundStem') -> { left: 'right - left', op: '>', right: '2*roundStem' }
+ * @param {string} src @returns {{ left: string, op: string, right: string } | string}
+ */
+export function comparison(src) {
+  const ops = src.match(/[<>=!]+/g) ?? [];
+  const write = 'write one comparison, such as "right - left > 2*roundStem", with >, >=, < or <=';
+  if (!ops.length) return `"${src}" compares nothing; ${write}`;
+  const bad = ops.find((o) => !COMPARATORS.includes(o));
+  if (bad) return `"${src}" uses ${bad}, which is not a comparison here; ${write}`;
+  if (ops.length > 1) return `"${src}" makes ${ops.length} comparisons; ${write}`;
+  const op = /** @type {string} */ (ops[0]), at = src.indexOf(op);
+  const left = src.slice(0, at).trim(), right = src.slice(at + op.length).trim();
+  if (!left || !right) return `"${src}" needs a value on each side of ${op}; ${write}`;
+  return { left, op, right };
+}
+
+/** Whether a comparison holds. @param {number} a @param {string} op @param {number} b */
+export function holds(a, op, b) {
+  return op === '>' ? a > b : op === '>=' ? a >= b : op === '<' ? a < b : a <= b;
 }
 
 /**

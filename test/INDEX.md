@@ -21,6 +21,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `cmdk.test.js` | ⌘K's choices (src/ui/cmdk.js): no DOM. |
 | `collapse.test.js` | Export guard for contours that collapse between masters (fixture G3, #58): the masters start a contour at different points, so it blends to nothing; static and variable export … |
 | `commandSpecs.test.js` | The command table's declarations (src/agent/commandSpecs.js) and the strict selector errors: every command is declared, an unknown flag is refused before anything runs, and a … |
+| `componentCanvas.test.js` | Components on the canvas and in selectors (docs/design/smart-components.md, part 2): the selectors component[smart] and component[base=…], hit testing on the drawn outline, and … |
 | `components.test.js` | Tests `src/core/model.js`, `src/core/checks.js`, `src/store/glif.js`. |
 | `contracts.test.js` | The prototype's operation contracts as property tests. |
 | `controls.test.js` | The keyboard of the chrome's controls (src/ui/controls.js, docs/design/ui-components.md): where an arrow key, Home or End moves focus among a group's items. |
@@ -36,6 +37,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `drawing.test.js` | Drawing on the canvas (#74 to #77, #64a to c): the Pen's draft and the ops it commits, copy and paste of runs, a union of the selected paths only, the split corner pair, the … |
 | `evals.test.js` |  |
 | `explain.test.js` | man and explain (src/agent/explain.js, readTools.js describe; docs/design/cli-ideas.md section 7). |
+| `export-iup.test.js` | IUP optimisation of gvar deltas (src/export/iup.js), against fontTools 4.69.1: for the variable fonts of the export fixture, the sample font and GlyphsUnitTestSans3, and for … |
 | `export-real-fonts.test.js` | Export cases that real families hit and the fixtures did not (GitHub #182 to #185, from the hands-on test of 12 December 2026 with Work Sans, Intel One Mono and Playfair 2): a … |
 | `export-rules.test.js` | Designspace rules (#189): GSUB feature variations in variable fonts and glyph swaps in static instances, checked against fontmake 3.12.2 (fontTools 4.69.1, ufo2ft 3.11.0) on the … |
 | `export-variable.test.js` | Variable font export. |

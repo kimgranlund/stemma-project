@@ -8,7 +8,7 @@ import { runStepsOnFont, checkStep } from '../core/compose.js';
 import { parseAddress, masterById, resolveTarget, findPoint, settingsOf, layerInView, masterOfTarget } from '../core/model.js';
 import { inkTargetsInPool, dryRunInPool } from '../workers/jobs.js';
 import { checkGlyph } from '../core/checks.js';
-import { find as findSync, scopeGlyphs } from '../select/selector.js';
+import { find as findSync, scopeGlyphs, refuseComponents } from '../select/selector.js';
 import { vocab } from '../vocab/index.js';
 import { validate } from '../core/schema.js';
 import { treatments, treatmentEnv, treatmentDefaults, targetId } from '../treatments/index.js';
@@ -225,6 +225,7 @@ export function editTools(shared) {
     if (typeof target === 'string' && target.startsWith('$')) {
       const set = s.sets.get(target);
       if (!set) throw new Error(`No result set ${target}. Sets: ${[...s.sets.keys()].join(', ') || 'none yet'}`);
+      refuseComponents(set.parsed, 'apply');
       for (const a of set.ids.map(parseAddress)) {
         const g = a.glyph ?? s.glyph;
         const layer = layerInView(s.font.glyphs[g], (a.master ? resolveTarget(s.font, a.master) : null) ?? s.master);

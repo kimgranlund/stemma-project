@@ -114,6 +114,19 @@ test('a drag frame on a glyph with a live corner component redraws the fitted pr
   assert.ok(ms < BUDGET_MS, `a live corner component took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
 });
 
+test('a frame that drags a smart component redraws its placements and hit-tests them inside the budget', async () => {
+  const store = createProjectStore(createMemoryFS());
+  const r = await store.importGlyphs({ bytes: await readFile(fileURLToPath(new URL('fixtures/glyphs/GlyphsUnitTestSans3.glyphs', import.meta.url))), fileName: 'GlyphsUnitTestSans3.glyphs' });
+  const s = createSession({ font: r.font, glyph: 'm' });
+  const master = s.font.masters[0].id;
+  const { hitComponent } = await import('../src/canvas/hittest.js');
+  // What a component drag does each frame: moveComponent on the layer, the drawn outline of the result, and the
+  // hit test the next press reads; the m has three smart placements.
+  const ms = frameMedian(s.font.glyphs.m.layers[master], (i) => ({ op: 'moveComponent', args: { id: 'c1', dx: i % 2 ? -1 : 1, dy: 0 } }),
+    (layer) => { const drawn = s.live(layer, master).layer; assert.ok(drawn.paths.length); hitComponent(drawn, { x: 100, y: 200 }, 4); });
+  assert.ok(ms < BUDGET_MS, `a component drag took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
+});
+
 test('a frame that slides a smart component\'s value redraws the interpolated part inside the budget', async () => {
   const store = createProjectStore(createMemoryFS());
   const r = await store.importGlyphs({ bytes: await readFile(fileURLToPath(new URL('fixtures/glyphs/GlyphsUnitTestSans3.glyphs', import.meta.url))), fileName: 'GlyphsUnitTestSans3.glyphs' });
