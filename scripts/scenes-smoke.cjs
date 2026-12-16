@@ -8,7 +8,8 @@
 // the view held still; a click on another master in Masters edits that master,
 // and a selected point shows a linked mark in the other master; the proof
 // draws what is typed and names what the font lacks; a double-click in Grid
-// and Enter in Table open the glyph in Letter; each canvas scene keeps its own
+// and Enter in Table open the glyph in Letter; Grid's Copy names, refused and
+// allowed (the fallback text, its focus and clearing, the message); each canvas scene keeps its own
 // zoom; Split puts a proof, grid or table beside the canvas, a click focuses a
 // half and the buttons change that half; the split half as a second editing
 // canvas (Masters beside Letter): both stages draw the glyph, the bar moves to
@@ -128,6 +129,45 @@ async function run(browser, scheme) {
   s = await st();
   if (s.scene !== 'letter' || s.glyph !== 'o') fail(`${scheme}: Enter on o in Table gave ${s.scene} ${s.glyph}`);
   else ok(`${scheme}: a double-click in Grid and Enter in Table open the glyph in Letter`);
+
+  // Grid's Copy names: refused by the browser, the text shows selected and focused, and goes when the format changes;
+  // allowed, the message says what was copied and the focus is back on Copy.
+  await scene('grid');
+  const bar = '#scene-view [data-grid-copy]';
+  const glyphCount = await page.evaluate(() => Object.keys(stemma.session.font.glyphs).length);
+  const label = await page.textContent(`${bar} [data-grid-copy-go]`);
+  await page.selectOption(`${bar} select`, 'python');
+  await page.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error('refused')); });
+  await page.click(`${bar} [data-grid-copy-go]`);
+  await page.waitForTimeout(100);
+  const fallback = await page.evaluate(() => {
+    const box = document.querySelector('#scene-view [data-grid-copied]');
+    return { text: box?.value, focused: document.activeElement === box, selected: box ? box.selectionEnd - box.selectionStart : 0 };
+  });
+  const firstPython = await page.evaluate(() => `"${Object.keys(stemma.session.font.glyphs)[0]}",`);
+  // An edit to the font drops the stale text; then refuse again, and a new format drops it too.
+  const setV = (unicodes) => page.evaluate((u) => stemma.session.act('edit', { steps: [{ op: 'setUnicodes', args: { glyph: 'v', unicodes: u } }], why: 'smoke' }), unicodes);
+  await setV(['0076', '1D42F']);
+  await page.waitForTimeout(100);
+  const afterEdit = await page.evaluate(() => !!document.querySelector('#scene-view [data-grid-copied]'));
+  await setV(['0076']);
+  await page.click(`${bar} [data-grid-copy-go]`);
+  await page.waitForTimeout(100);
+  await page.focus(`${bar} select`);
+  await page.selectOption(`${bar} select`, 'comma');
+  const cleared = await page.evaluate(() => ({ box: !!document.querySelector('#scene-view [data-grid-copied]'), focus: document.activeElement?.matches('[data-grid-copy] select') }));
+  let copied = null;
+  await page.exposeFunction('smokeCopied', (t) => { copied = t; });
+  await page.evaluate(() => { navigator.clipboard.writeText = (t) => { window.smokeCopied(t); return Promise.resolve(); }; });
+  await page.click(`${bar} [data-grid-copy-go]`);
+  await page.waitForTimeout(100);
+  const success = await page.evaluate(() => ({ message: document.querySelector('#scene-view [data-grid-bar-message]').textContent, focused: document.activeElement?.matches('[data-grid-copy-go]'), box: !!document.querySelector('#scene-view [data-grid-copied]') }));
+  const want = `Copy ${glyphCount} glyph${glyphCount === 1 ? '' : 's'}`;
+  if (label.trim() !== want || !fallback.text?.startsWith(firstPython) || !fallback.focused || fallback.selected !== fallback.text.length || afterEdit || cleared.box || !cleared.focus
+    || !copied?.endsWith(', ') || success.message !== `Copied ${glyphCount} glyph${glyphCount === 1 ? '' : 's'} (comma-separated).` || !success.focused || success.box) {
+    fail(`${scheme}: Grid copy names ${JSON.stringify({ label, fallback, afterEdit, cleared, copied: copied?.slice(-20), success })}`);
+  } else ok(`${scheme}: Grid's Copy names counts the glyphs; refused, its text shows selected and goes with an edit or a new format; copied, the focus stays on Copy`);
+  await scene('letter');
 
   // Each canvas scene keeps its zoom while the glyph stays.
   await page.evaluate(() => { stemma.view.zoomAt(2, 300, 300); });

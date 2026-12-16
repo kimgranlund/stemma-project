@@ -72,7 +72,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `markdown.test.js` | Tests `src/agent/markdown.js`. |
 | `marks.test.js` | Mark and mkmk positioning in exported static fonts (src/export/marks.js, src/export/tables.js), with the fixture of issue #81 and no precomposed glyph, so only GPOS can stack the … |
 | `masters.test.js` | Masters, axes and named instances (#66, #67): the operations, undo and redo, proposals, and the designspace round trip. |
-| `measure-select.test.js` | Tests `src/measure/index.js`, `src/select/selector.js`, `src/kernel/index.js`. |
+| `measure-select.test.js` | Tests `src/measure/index.js`, `src/select/selector.js`, `src/agent/session.js`. |
 | `modelTools.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/agent/toolOutput.js`. |
 | `move-speed.test.js` | Tests `src/kernel/index.js`, `src/core/compose.js`, `src/core/model.js`. |
 | `nameFeatures.test.js` | Features written from glyph names (src/core/nameFeatures.js): off by default, turned on with setFeaturesFromNames, compiled into the exported fonts and shaped by HarfBuzz, so each … |
@@ -99,6 +99,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `registries.test.js` | The generated registries (scripts/build-registries.mjs): each list is read from where its items are declared, and the committed modules match what the builder would write now. |
 | `registry.test.js` | Tests `src/kernel/index.js`, `src/core/registry.js`, `src/core/compose.js`. |
 | `replayAll.test.js` | Every model tool replays from its CLI line (docs/design/agent-tool-api.md, "Every tool has a CLI spelling"). |
+| `roundEnding.test.js` | Tests `src/core/model.js`, `src/treatments/index.js`, `src/treatments/roundEnding.js`. |
 | `roundTrip.test.js` | S3: every file format has a reader and a writer with mirror names, and survives a round trip. |
 | `rubric.test.js` | Rubric rules that only a run can check (docs/design/code-rubric.md, decision of 13 December 2026): A2, the one step envelope, and A5, a treatment's plan() only reads and its bake … |
 | `samples.test.js` | Saved proof samples and comparison against the exact bytes of a build (issue #86). |
