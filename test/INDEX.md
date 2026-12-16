@@ -102,6 +102,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `roundTrip.test.js` | S3: every file format has a reader and a writer with mirror names, and survives a round trip. |
 | `rubric.test.js` | Rubric rules that only a run can check (docs/design/code-rubric.md, decision of 13 December 2026): A2, the one step envelope, and A5, a treatment's plan() only reads and its bake … |
 | `samples.test.js` | Saved proof samples and comparison against the exact bytes of a build (issue #86). |
+| `savedView.test.js` | The master in view is kept with the project (src/store/savedView.js): a reopen shows it, a master that is gone falls back to the default with a note, and switching masters never … |
 | `scenes.test.js` | Scenes (src/core/scenes.js), text to glyphs (src/core/text.js) and the "scene" command, against a real session: no DOM. |
 | `script.test.js` | The session script (src/agent/script.js): every caller's acts as CLI lines, with the view lines they read, so a session replays on a fresh session whatever that one shows. |
 | `scriptFile.test.js` | The saved script's header (src/agent/scriptFile.js) and the op set's version it carries (registry.version and opVersions in src/core/registry.js). |

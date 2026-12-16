@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PANELS } from '../src/ui/panels/index.js';
 import { layersModel } from '../src/ui/panels/layers.js';
-import { mastersModel, locationText, outOfStepText, freeMasterName, shortError, scrubPlace, scrubStart, previewBox, scrubText } from '../src/ui/panels/masters.js';
+import { mastersModel, locationText, outOfStepText, freeMasterName, shortError, scrubPlace, scrubStart, previewBox, scrubText, parseAxisMap, axisFormArgs, axisMapText } from '../src/ui/panels/masters.js';
 import { readLayout, RAIL_ITEMS } from '../src/ui/layout.js';
 import { layerMetrics } from '../src/core/model.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
@@ -570,4 +570,45 @@ test('tune with nothing to set only reports, and changes nothing', async () => {
   assert.equal(r.placements[0].explicit.depth, 15);
   assert.equal(s.font.glyphs.T, before);
   assert.equal(s.state.undoStack.length, undo);
+});
+
+test('Masters pane: an axis map is typed as user and design pairs, one per comma', () => {
+  assert.deepEqual(parseAxisMap('100 20, 400 80, 900 200'), { map: [[100, 20], [400, 80], [900, 200]] });
+  assert.deepEqual(parseAxisMap('50:25,100=100, 75 → 60, 80->70'), { map: [[50, 25], [100, 100], [75, 60], [80, 70]] });
+  assert.deepEqual(parseAxisMap('  '), { map: [] });
+  assert.match(parseAxisMap('100 20, 400').error, /"400" is not a pair/);
+  assert.match(parseAxisMap('100 20 30').error, /not a pair/);
+  assert.match(parseAxisMap('a b').error, /not a pair/);
+  assert.equal(axisMapText([[50, 25], [100, 100]]), '50 25, 100 100');
+});
+
+test('Masters pane: the axis form builds addAxis, or setAxis with only what changed, and an add on the three-master font is one undo step', async () => {
+  const add = axisFormArgs({ tag: 'wdth', name: '', minimum: '50', default: '100', maximum: '100', hidden: false, map: '50 25, 100 100' });
+  assert.deepEqual(add, { op: 'addAxis', args: { tag: 'wdth', minimum: 50, default: 100, maximum: 100, map: [[50, 25], [100, 100]] } });
+  assert.match(axisFormArgs({ tag: '', minimum: '1', default: '1', maximum: '2' }).error, /tag/);
+  assert.match(axisFormArgs({ tag: 'toolong', minimum: '1', default: '1', maximum: '2' }).error, /tag/);
+  assert.match(axisFormArgs({ tag: 'wdth', minimum: '50', default: '', maximum: '100' }).error, /minimum, a default and a maximum/);
+  assert.match(axisFormArgs({ tag: 'wdth', minimum: '50', default: '100', maximum: '100', map: '50' }).error, /not a pair/);
+  const axis = { id: 'axis2', name: 'Width', minimum: 50, maximum: 100, map: [[50, 25], [100, 100]] };
+  assert.equal(axisFormArgs({ name: 'Width', minimum: '50', maximum: '100', map: '50 25, 100 100' }, axis), null, 'nothing changed');
+  assert.deepEqual(axisFormArgs({ name: 'Width', minimum: '50', maximum: '100', map: '50 30, 100 100' }, axis), { op: 'setAxis', args: { axis: 'axis2', map: [[50, 30], [100, 100]] } });
+
+  const { createSession } = await import('../src/agent/session.js');
+  const { threeMasterFont } = await import('./helpers.js');
+  const s = createSession({ font: threeMasterFont(), glyph: 'n' });
+  const depth = s.state.undoStack.length;
+  s.tools.edit([add], { why: 'Add axis wdth' });
+  assert.equal(s.state.undoStack.length, depth + 1, 'one undo step');
+  const m = mastersModel(s.font);
+  const wdth = m.axes.find((a) => a.tag === 'wdth');
+  assert.deepEqual(wdth.map, [[50, 25], [100, 100]]);
+  assert.ok(s.font.masters.every((x) => x.location.wdth === 100), 'every master sits at the design default');
+  // The form's map, edited, is one setAxis; a map that does not rise is the op's refusal, and nothing changes.
+  const before = JSON.stringify(s.font.designspace);
+  assert.throws(() => s.tools.edit([axisFormArgs({ name: 'Width', minimum: '50', maximum: '100', map: '50 25, 40 100' }, wdth)], { why: 'Bad map' }), /increase in both columns/);
+  assert.equal(JSON.stringify(s.font.designspace), before, 'a refused map leaves the designspace as it was');
+  assert.equal(s.state.undoStack.length, depth + 1, 'and no undo step');
+  // With the axis in place, a master can be added on it from the same pane's form.
+  s.tools.edit([{ op: 'addMaster', args: { name: 'Condensed', from: 'm-regular', copy: 'outlines', location: { wdth: 25 } } }], { why: 'Add master Condensed' });
+  assert.equal(s.font.masters.length, 4);
 });
