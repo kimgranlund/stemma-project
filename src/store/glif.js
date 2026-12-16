@@ -59,7 +59,7 @@ const ANCHOR_KNOWN = new Set(['name', 'x', 'y', 'identifier']);
 const TRANSFORM_KEYS = ['xScale', 'xyScale', 'yxScale', 'yScale', 'xOffset', 'yOffset'];
 const TRANSFORM_DEFAULTS = [1, 0, 0, 1, 0, 0];
 
-/** How many .glif files readGlif has parsed in this realm: a compiled font's import parses none (test/importFont.test.js). */
+/** How many .glif files readGlif has parsed in this realm: a compiled font's import parses none (test/fontImport.test.js). */
 let glifsRead = 0;
 export const glifReadCount = () => glifsRead;
 
@@ -210,8 +210,12 @@ export function glifOfOutline(name, unicodes, width, contours) {
 const PLAIN_GLYPH = new Set(['name', 'unicodes', 'layers', 'id', 'category', 'subCategory', 'case']);
 const PLAIN_LAYER = new Set(['glyph', 'masterId', 'width', 'height', 'paths', 'seq']);
 const PLAIN_POINT = new Set(['id', 'x', 'y', 'kind', 'nodeType', 'ufoType']);
-/** A number that formatNumber writes and Number reads back as itself. @param {unknown} v */
-const keepsNumber = (v) => typeof v === 'number' && (Number.isInteger(v) ? !Object.is(v, -0) : Number(formatNumber(v)) === v);
+/**
+ * A number that the glif writers write and Number reads back as itself: an integer below 2^31 other
+ * than −0 (written as digits), or any number formatNumber keeps (its rounding to 6 decimals is not
+ * exact for every larger integer, 1,046,396,260,231 among them). @param {unknown} v
+ */
+const keepsNumber = (v) => typeof v === 'number' && (Number.isInteger(v) && v < 2 ** 31 && v > -(2 ** 31) ? !Object.is(v, -0) : Number(formatNumber(v)) === v);
 
 /**
  * What readGlif would make of writeGlif(glyph, layer, { isDefault }), without writing or reading the

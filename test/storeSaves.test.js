@@ -359,8 +359,25 @@ test('a save asked for full compares every file, whatever the store remembers', 
   const { font } = await store.load({ projectId });
   const r = await store.save({ font, full: true });
   assert.equal(r.full, true);
+  assert.equal(r.listed, true, 'a full save lists the folder, whatever listing the store holds');
   assert.ok(r.compared > 0);
   assert.equal((await store.save({ font })).full, false);
+});
+
+test('a full save finds a file put in the folder by hand, which a save that trusts its listing does not', async () => {
+  const fs = createMemoryFS();
+  const store = createProjectStore(fs, { remember: true, locks: null });
+  const { projectId, root: dir } = await store.save({ font: createSampleFont() });
+  const { font } = await store.load({ projectId });
+  const glifDir = (await fs.list()).find((p) => p.startsWith(`projects/${projectId}/${dir}/`) && p.endsWith('/n.glif'))?.replace(/n\.glif$/, '');
+  assert.ok(glifDir, 'a glyphs folder');
+  const stray = `${glifDir}stray.glif`;
+  await fs.write(stray, new TextEncoder().encode('<?xml version="1.0"?>\n<glyph name="stray" format="2"/>\n'));
+  const trusting = await store.save({ font });
+  assert.equal(trusting.listed, false);
+  const full = await store.save({ font, full: true });
+  assert.equal(full.listed, true);
+  assert.ok(full.removed.some((p) => p.endsWith('stray.glif')), `the stray glif is found and removed (removed: ${JSON.stringify(full.removed)})`);
 });
 
 test('a font with an id filled on opening takes its digest on the page; a store that has none falls back to the page', async () => {

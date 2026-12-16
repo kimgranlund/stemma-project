@@ -225,8 +225,11 @@ export function scriptRecorder(s, { masterName }) {
     restart(digest = null) {
       const later = digestLater(s.font);
       if (digest) {
-        const given = digest.then((d) => d ?? later(), () => later());
-        from = () => given;
+        // The fallback is chained only when from() is first called: a worker that answers null or
+        // fails at the open leaves the font-wide digest to the first saved file, as when none was given.
+        digest.catch(() => {});
+        let given = null;
+        from = () => (given ??= digest.then((d) => d ?? later(), () => later()));
       } else from = later;
       startAt = s.script.length; used = new Set(); seen = null; minted = []; queued.clear(); heldNext = null; epoch++;
     },

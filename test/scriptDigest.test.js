@@ -29,6 +29,22 @@ test('a new session and opening a font take no digest of the model', async () =>
     await new Promise((r) => setTimeout(r, 0));
   });
   assert.equal(n, 0);
+  // The worker's digest answered null, or failed: the open still hashes nothing, and the first saved
+  // file takes the digest here, of the font opened.
+  for (const answer of [() => Promise.resolve(null), () => Promise.reject(new Error('worker gone'))]) {
+    const digest = answer();
+    const font = createSampleFont();
+    const session = createSession({ font: createSampleFont(), glyph: 'n' });
+    const atOpen = await hashes(async () => {
+      session.loadFont(font, { digest });
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    assert.equal(atOpen, 0, 'no digest at the open when the worker answers null or fails');
+    const eager = await modelDigest({ ...session.font, project: null });
+    session.canvas.commitSteps([{ op: 'nudgeNodes', args: { ids: ['n2'], dx: 4, dy: 0 } }], 'Drag');
+    const file = await session.scriptFile({ project: null });
+    assert.equal(/^# from (\S+)$/m.exec(file?.text ?? '')?.[1], eager, 'the saved file starts from the font opened');
+  }
 });
 
 test('a digest taken late is the one taken at the start, though glyph ids were filled in place since', async () => {
