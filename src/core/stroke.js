@@ -515,22 +515,27 @@ export function strokePlan(skeleton, { cap = ['butt', 'butt'], join = 'miter', w
   });
   // The inner side of two lines meets at their crossing only where that crossing lies inside both inner pieces, in every
   // master; elsewhere it goes through the skeleton node (pivot), as a curve's inner side does (#464).
+  // Every master is read against the same joins and the pivots applied after, so the plan does not depend on master order.
+  /** @type {[number, 'left' | 'right'][]} */
+  const pivots = [];
   shapes.forEach((shape, m) => {
     const own = owns[m];
     if (own.length !== n) return;
     for (const [sign, side] of /** @type {[number, 'left' | 'right'][]} */ ([[1, 'left'], [-1, 'right']])) {
-      for (const j of overshootingJoins(own, sign, side, shape.widths, joins, skeleton.closed ?? false, caps)) joins[j][side] = 'pivot';
+      for (const j of overshootingJoins(own, sign, side, shape.widths, joins, skeleton.closed ?? false, caps)) pivots.push([j, side]);
     }
   });
+  for (const [j, side] of pivots) joins[j][side] = 'pivot';
   return { joins, caps, capTurns, ...(free.left.length || free.right.length ? { free } : {}) };
 }
 
 /**
  * The inner joins of two lines on one side whose crossing does not lie inside both inner pieces, in one master. Each piece
  * gives up a share of its length at each end: at an `intersect` join, the distance from its end back to the crossing (0
- * at an outer join, whose crossing lies ahead), and at an end a `horizontal` or `vertical` cap cuts, the distance the cut
- * moves its end back. An inner `intersect` join is kept only where, on both its pieces, its share and the share at the
- * piece's other end together are no more than the piece's length. Past that the crossing lies beyond a piece's far end
+ * at an outer join, whose crossing lies ahead; an inner crossing that lies ahead of either piece, or none at all,
+ * overshoots), and at an end a `horizontal` or `vertical` cap cuts, the distance the cut slides its end back along the
+ * side. An inner `intersect` join is kept only where, on both its pieces, its share and the share at the piece's other
+ * end together are no more than the piece's length. Past that the crossing lies beyond a piece's far end
  * (a hairpin's inner miter ran 1,821 units below its legs, #464) or the two shares overlap (a short zigzag leg). Stemma's
  * own inference; the pivot it falls back to is Skia's inner join (`HandleInnerJoin` in Skia's SkStrokerPriv.cpp, main, read
  * 16 December 2026).
@@ -557,19 +562,23 @@ function overshootingJoins(segs, sign, side, widths, joins, closed, caps) {
     const turn = signedTurn(tangent(segs[j].c, 1), tangent(segs[k].c, 0));
     const isInner = (turn > 0 && side === 'left') || (turn < 0 && side === 'right');
     inner.set(j, isInner);
-    if (!hit) { if (isInner) { atEnd[j] = Infinity; atStart[k] = Infinity; } return; }
+    // An inner crossing must lie back along both pieces; one ahead of either (a tapered hairpin) or none at all overshoots.
+    if (isInner && (!hit || hit.s > 1e-9 || hit.u < -1e-9)) { atEnd[j] = Infinity; atStart[k] = Infinity; return; }
+    if (!hit) return;
     atEnd[j] = Math.max(0, -hit.s);
     atStart[k] = Math.max(0, hit.u);
   });
   if (!closed && caps) {
-    // A horizontal or vertical cap slides the side's end along it onto the line through the skeleton's end (applyCut).
-    const cut = (/** @type {string} */ cap, /** @type {Vec} */ at, /** @type {Vec} */ from, /** @type {Vec} */ t) => {
+    // A horizontal or vertical cap slides the side's end along the skeleton's end tangent T onto the line through the
+    // skeleton's end (applyCut); the share is how far that moves the end along the side's own direction d.
+    const cut = (/** @type {string} */ cap, /** @type {Vec} */ at, /** @type {Vec} */ from, /** @type {Vec} */ T, /** @type {Vec} */ d) => {
       if (cap !== 'horizontal' && cap !== 'vertical') return 0;
       const axis = cap === 'horizontal' ? 'y' : 'x';
-      return Math.abs(t[axis]) > 1e-9 ? (at[axis] - from[axis]) / t[axis] : 0;
+      return Math.abs(T[axis]) > 1e-9 ? ((at[axis] - from[axis]) / T[axis]) * (T.x * d.x + T.y * d.y) : 0;
     };
-    if (segs[0].type === 'line') atStart[0] += Math.max(0, cut(caps[0], segs[0].c[0], ends[0].q0, ends[0].t0));
-    if (segs[n - 1].type === 'line') atEnd[n - 1] += Math.max(0, -cut(caps[1], segs[n - 1].c[3], ends[n - 1].q3, ends[n - 1].t1));
+    const first = segs[0], lastSeg = segs[n - 1];
+    if (first.type === 'line') atStart[0] += Math.max(0, cut(caps[0], first.c[0], ends[0].q0, tangent(first.c, 0), ends[0].t0));
+    if (lastSeg.type === 'line') atEnd[n - 1] += Math.max(0, -cut(caps[1], lastSeg.c[3], ends[n - 1].q3, tangent(lastSeg.c, 1), ends[n - 1].t1));
   }
   const fits = (/** @type {number} */ k) => atStart[k] + atEnd[k] <= length[k];
   return [...inner].filter(([j, isInner]) => isInner && !(fits(j) && fits((j + 1) % n))).map(([j]) => j);
