@@ -88,8 +88,10 @@ function brokenLimits(refs, masters, argsIn) {
         const side = (e) => { try { return evaluate(e, v); } catch (err) { throw new Error(`draw: ${ref.from}, its limit ${lim}: ${/** @type {Error} */ (err).message}`); } };
         const a = side(c.left), b = side(c.right);
         if (holds(a, c.op, b)) continue;
-        const names = [...new Set([...namesIn(c.left), ...namesIn(c.right)])].map((n) => `${n} ${exact(v[n])}`).join(', ');
-        where.push(`in ${m.name} ${c.left} is ${exact(a)} and ${c.right} is ${exact(b)} (${names})`);
+        // A miss under a thousandth would print as two equal sides: then print them whole.
+        const show = exact(a) === exact(b) && a !== b ? String : exact;
+        const names = [...new Set([...namesIn(c.left), ...namesIn(c.right)])].map((n) => `${n} ${show(v[n])}`).join(', ');
+        where.push(`in ${m.name} ${c.left} is ${show(a)} and ${c.right} is ${show(b)} (${names})`);
       }
       if (where.length) out.push(`${ref.from} needs ${lim}; ${where.join('; ')}`);
     }

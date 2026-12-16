@@ -476,6 +476,16 @@ test('arc and bowl refuse their fold-backs too, and a mirrored part checks the s
   assert.equal(s.font.glyphs.C ?? s.font.glyphs.D, undefined, 'neither was drawn');
 });
 
+test('a limit that cannot be evaluated names the reference and the limit; a miss under a thousandth prints whole', async () => {
+  const s = fresh();
+  await runCommand(s, SPEC);
+  const post = { required: ['x'], params: { d: 0 }, limits: ['x/d > 1'], strokes: [{ points: [['x', 0], ['x', 'H']], width: 'stem', cap: 'horizontal' }] };
+  const near = { required: ['x'], limits: ['x > 1000'], strokes: [{ points: [['x', 0], ['x', 'H']], width: 'stem', cap: 'horizontal' }] };
+  await runCommand(s, `edit [{"op":"setSystem","args":{"parts":${JSON.stringify({ post, near })}}}]`);
+  await assert.rejects(runCommand(s, `draw I --skeleton '${JSON.stringify({ ...I, strokes: [{ part: 'post', x: 'stem/2' }] })}'`), /strokes\[0\] \(part post\), its limit x\/d > 1: division by zero/);
+  await assert.rejects(runCommand(s, `draw I --skeleton '${JSON.stringify({ ...I, strokes: [{ part: 'near', x: '999.9999' }] })}'`), /in Light x is 999\.9999 and 1000 is 1000 \(x 999\.9999\)/);
+});
+
 test('negative control: a font round without limits draws the same narrow O that the built-in one refuses', async () => {
   const s = fresh();
   await runCommand(s, SPEC);

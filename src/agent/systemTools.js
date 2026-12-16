@@ -261,7 +261,8 @@ export function systemTools(shared) {
     const skipped = [];
     const redrawn = [];
     const steps = [];
-    // Every letter that will not draw, so one refusal names them all (a heavier spec value can break a part's limits in many).
+    // Every letter whose draw fails, for any reason, so one refusal names them all (a heavier spec value can break a part's limits in many).
+    // A recipe that does not compile still refuses at its letter, before this.
     /** @type {string[]} */
     const refused = [];
     for (const name of Object.keys(s.font.glyphs).filter((n) => candidates.includes(n))) {
