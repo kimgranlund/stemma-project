@@ -8860,6 +8860,85 @@
    ]
   },
   {
+   "id": "treat-round-corner-tune-neighbour-refused",
+   "category": "treatment",
+   "request": "Round both bottom corners of the n's left stem by 10, then make the left one 35.",
+   "calls": [
+    {
+     "tool": "apply",
+     "input": {
+      "treatment": "roundCorner",
+      "ids": [
+       "n2",
+       "n3"
+      ],
+      "params": {
+       "radius": 10
+      }
+     }
+    },
+    "tune t1 --radius 35"
+   ],
+   "expect": [
+    {
+     "result": "applied",
+     "equals": false
+    },
+    {
+     "result": "skippedMasters.0.master",
+     "equals": "Light"
+    },
+    {
+     "result": "skippedMasters.0.reason",
+     "matches": "t2 would no longer be drawn: .*meets the cut at the next corner"
+    },
+    {
+     "treatment": "n/Light",
+     "type": "roundCorner",
+     "count": 2,
+     "target": "n2",
+     "params": {
+      "radius": 10
+     }
+    },
+    {
+     "undoDepth": 1
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "treat-chamfer-default",
+   "category": "treatment",
+   "request": "Chamfer the corners of this glyph.",
+   "glyph": "v",
+   "calls": [
+    "apply chamfers"
+   ],
+   "expect": [
+    {
+     "result": "treatment",
+     "equals": "chamfer"
+    },
+    {
+     "result": "corners",
+     "equals": 6
+    },
+    {
+     "result": "params.length",
+     "equals": 8
+    },
+    {
+     "result": "fromFontDefaults",
+     "equals": [
+      "length"
+     ]
+    }
+   ]
+  },
+  {
    "id": "door-mcp-edit-proposes",
    "category": "doors",
    "request": "(An MCP client) Make the n 640 units wide.",

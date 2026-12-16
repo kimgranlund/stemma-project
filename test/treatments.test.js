@@ -931,7 +931,7 @@ test('roundCorner and chamfer refuse what they cannot cut, with the reason', () 
     { id: 't1', type: 'roundCorner', target: { node: 'n2' }, params: { radius: 10 } },
     { id: 't2', type: 'chamfer', target: { node: 'n2' }, params: { length: 5 } },
   ] };
-  assert.match(liveLayer(twice, env).skipped[0].reason, /already cut by another treatment/);
+  assert.match(liveLayer(twice, env).skipped[0].reason, /already cut by t1 \(roundCorner\)/);
 });
 
 test('chamfer: a straight cut the length back along each side, one corner node more', () => {
@@ -954,4 +954,60 @@ test('roundCorner and chamfer: applied in every master and baked, the masters st
   // 12 nodes, one more per rounded or chamfered corner.
   assert.equal(nodesOf(g.layers['m-light']).length, 12 + 6 + 2);
   assert.ok(g.layers['m-light'].paths[0].points.every((p) => Number.isInteger(p.x) && Number.isInteger(p.y)), 'rounding on commit');
+});
+
+test('roundCorner and chamfer: one cut per corner, whichever treatment comes first', () => {
+  const font = createSampleFont();
+  const env = treatmentEnv(font, 'm-light');
+  const base = font.glyphs.v.layers['m-light'];
+  const round = { id: 't1', type: 'roundCorner', target: { node: 'n6' }, params: { radius: 10 } };
+  const trap = { id: 't2', type: 'inkTrap', target: { node: 'n6' }, params: { depth: 10, aperture: 10 } };
+  for (const [first, second] of [[round, trap], [trap, round]]) {
+    const r = liveLayer({ ...base, treatments: [first, second] }, env);
+    assert.deepEqual(r.applied.map((a) => a.id), [first.id]);
+    assert.match(r.skipped[0].reason, new RegExp(`already cut by ${first.id} \\(${first.type}\\)`));
+  }
+});
+
+test('roundCorner and chamfer: the stem is measured whichever way the path runs', () => {
+  const ccw = makeLayer('l', 'm', 100, [{ closed: true, points: [[0, 0], [40, 0], [40, 200], [0, 200]] }]);
+  const cw = makeLayer('l', 'm', 100, [{ closed: true, points: [[0, 0], [0, 200], [40, 200], [40, 0]] }]);
+  for (const layer of [ccw, cw]) {
+    const r = /** @type {any} */ (treatments).chamfer.plan(layer, nodesOf(layer)[0].id, { length: '0.25stem' }, {});
+    assert.equal(r.stem, 40);
+    assert.equal(r.length, 10);
+  }
+  // On the sample n: a quarter stem is 10 units in Light and 27.5 in Bold.
+  const font = createSampleFont();
+  for (const [m, want] of [['m-light', 10], ['m-bold', 27.5]]) {
+    const layer = { ...font.glyphs.n.layers[m], treatments: [{ id: 't1', type: 'roundCorner', target: { node: 'n2' }, params: { radius: '0.25stem' } }] };
+    assert.equal(liveLayer(layer, treatmentEnv(font, m)).applied[0].radius, want);
+  }
+});
+
+test('roundCorner and chamfer refuse spikes, zero-length sides and quadratic sides', () => {
+  const spike = makeLayer('s', 'm', 100, [{ closed: true, points: [[0, 0], [200, 0], [0, 2], [-50, 50]] }]);
+  assert.match(/** @type {any} */ (treatments).roundCorner.plan(spike, nodesOf(spike)[1].id, { radius: 1 }, {}).reason, /a spike/);
+  const zero = makeLayer('z', 'm', 100, [{ closed: true, points: [[0, 0], [0, 0], [100, 0], [100, 100]] }]);
+  assert.match(/** @type {any} */ (treatments).chamfer.plan(zero, nodesOf(zero)[1].id, { length: 5 }, {}).reason, /zero-length segment/);
+  const quad = makeLayer('q', 'm', 100, [{ closed: true, points: [[0, 0], [100, 0], [100, 100], [50, 150, 'o'], [0, 100]] }]);
+  assert.match(/** @type {any} */ (treatments).chamfer.plan(quad, nodesOf(quad)[3].id, { length: 5 }, {}).reason, /quadratic side/);
+});
+
+test('roundCorner on a curved side: cut by arc length, and the radius drawn is reported', async () => {
+  const { cubicTAtArc, cubicLength, cubicAt } = await import('../src/core/geometry.js');
+  const { segmentsAtNode, segmentCubic } = await import('../src/core/model.js');
+  const font = createSampleFont();
+  const base = font.glyphs.n.layers['m-light'];
+  const hit = findPoint(base, 'n19');
+  const cin = segmentCubic(hit.path, segmentsAtNode(hit.path, hit.index).incoming);
+  const layer = { ...base, treatments: [{ id: 't1', type: 'roundCorner', target: { node: 'n19' }, params: { radius: 15 } }] };
+  const r = liveLayer(layer, treatmentEnv(font, 'm-light'));
+  const a = r.applied[0];
+  const turn = a.turn;
+  const d = 15 * Math.tan((turn * Math.PI) / 360);
+  const want = cubicAt(cin, cubicTAtArc(cin, 1 - d / cubicLength(cin)));
+  const got = findPoint(r.layer, 'n19').point;
+  assert.ok(Math.hypot(got.x - want.x, got.y - want.y) < 1e-6, `cut at (${got.x}, ${got.y}), expected (${want.x}, ${want.y})`);
+  assert.ok(Math.abs(a.drawnRadius - 15) > 0.5, `drawnRadius ${a.drawnRadius} is the radius asked for; on a curved side it should be the circle actually drawn`);
 });

@@ -138,8 +138,11 @@ export function tuneTools(shared) {
             const before = inspect ? after : liveLayer(layer, env);
             const done = after.applied.find((a) => a.id === id);
             const wasDrawn = before.applied.some((a) => a.id === id);
+            // A new value can also push a neighbour off (two cuts that would meet on a shared side):
+            // that master would draw one placement fewer than the others, so it is refused too.
+            const lost = before.applied.filter((a) => a.id !== id && !after.applied.some((b) => b.id === a.id));
             if (!inspect && JSON.stringify(after.layer.paths) !== JSON.stringify(before.layer.paths)) affected.add(`${gname}/${m.name}`);
-            if (done) {
+            if (done && !lost.length) {
               // A line-fill's pattern is a word, not a number, but it says what the master drew.
               const resolved = Object.fromEntries([
                 ...(typeof done.pattern === 'string' ? [['pattern', done.pattern]] : []),
@@ -148,7 +151,9 @@ export function tuneTools(shared) {
               perMaster[m.name] = { drawn: true, ...resolved };
             } else {
               rejected = true;
-              const reason = after.skipped.find((k) => k.id === id)?.reason ?? 'not drawn';
+              const reason = done
+                ? `${lost.map((a) => a.id).join(' and ')} would no longer be drawn: ${after.skipped.find((k) => k.id === lost[0].id)?.reason ?? 'not drawn'}`
+                : after.skipped.find((k) => k.id === id)?.reason ?? 'not drawn';
               perMaster[m.name] = { drawn: false, reason, ...(wasDrawn ? {} : { invalidated: true }) };
             }
           }
