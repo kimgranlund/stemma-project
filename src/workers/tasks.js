@@ -24,7 +24,7 @@ export function handleTask(task) {
       return task.layers.map((rec) => {
         const layer = decodeLayer(rec);
         const anatomy = task.anatomy?.[rec.glyph];
-        const ids = selectInLayer(task.selector, layer, anatomy);
+        const ids = selectInLayer(task.selector, layer, anatomy, { smartParts: task.smartParts });
         if (!INK_ELEMENTS.has(task.selector.element)) return { glyph: rec.glyph, master: rec.master, ids };
         const ink = inkOutline(layer);
         const junctions = ink.changed ? selectInLayer(task.selector, ink.layer, anatomy).filter((id) => ink.source.get(id)?.junction) : [];
