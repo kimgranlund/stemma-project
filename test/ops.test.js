@@ -208,6 +208,16 @@ test('addExtremes keeps the exact split of an S-curve and a hook, whose pieces a
   }
 });
 
+test('addExtremes keeps a cut only where it moves the piece half a unit at most (#339)', () => {
+  // At cap-height scale the triangle cut alone would move this piece 11.99 units; the half-unit gate keeps it within 0.18
+  // (Fable's review of #474, finding 1).
+  const L = cubicLayer([[1394, 317], [1351, 3662], [1367, 3677], [5091, 3724]]);
+  const r = apply(L, 'addExtremes', {});
+  assert.ok(r.info.created.length >= 1, 'addExtremes split the piece');
+  const moved = Math.max(deviation(r.layer, L), deviation(L, r.layer));
+  assert.ok(moved <= 0.5, `the outline moved ${moved}`);
+});
+
 test('tidy removes duplicate and collinear nodes', () => {
   const L = apply(squareLayer(), 'insertNode', { segment: 's3' }).layer;
   const r = apply(L, 'tidyPaths', {});
