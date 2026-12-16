@@ -87,8 +87,8 @@ function tangent(c, t) {
 const LEVEL = 1e-6;
 /** Two curves' offset tangents at a smooth node within this angle (radians, 3 degrees) are made one. */
 const SHARE = (3 * Math.PI) / 180;
-/** A line and a curve whose offset tangents at a smooth node are within this angle (half a degree, the tolerance of the quality row `smoothness`) stay a smooth node. */
-const SMOOTH = (0.5 * Math.PI) / 180;
+/** A line and a curve whose offset tangents at a smooth node are within this angle stay a smooth node: a quarter of a degree, half the tolerance of the quality row `smoothness`, leaving room for rounding. */
+const SMOOTH = (0.25 * Math.PI) / 180;
 
 /** Second derivative of a cubic. @param {Vec[]} c @param {number} t @returns {Vec} */
 const cubicSecond = (c, t) => {
@@ -224,12 +224,25 @@ function joinKind(segIn, segOut, side, join) {
 }
 
 /**
+ * Whether the offset turns at join j on one side, given each segment's offset ends there: two curves whose
+ * tangents differ by more than SHARE, or a line and a curve by more than SMOOTH.
+ * @param {SkeletonSegment[]} segs
+ * @param {{ t0: Vec, t1: Vec }[]} ends
+ * @param {number} j
+ */
+function turnsAt(segs, ends, j) {
+  const k = (j + 1) % segs.length, both = segs[j].type !== 'line' && segs[k].type !== 'line';
+  return dot(ends[j].t1, ends[k].t0) < Math.cos(both ? SHARE : SMOOTH);
+}
+
+/**
  * Decide joins and caps from geometry, and with the widths, which smooth nodes kink on a side.
  * @param {Skeleton} skeleton
- * @param {{ cap?: string[], join?: string, widths?: number[] }} [options]
+ * @param {{ cap?: string[], join?: string, widths?: number[], masters?: { skeleton: Skeleton, widths: number[] }[] }} [options]
+ *   masters: the skeleton and widths in every master, for the kinks (else the widths given, with this skeleton)
  * @returns {StrokePlan}
  */
-export function strokePlan(skeleton, { cap = ['butt', 'butt'], join = 'miter', widths } = {}) {
+export function strokePlan(skeleton, { cap = ['butt', 'butt'], join = 'miter', widths, masters } = {}) {
   const { segs } = skeletonSegments(skeleton.points, skeleton.closed);
   const n = segs.length;
   /** @type {StrokePlan['joins']} */
@@ -240,15 +253,16 @@ export function strokePlan(skeleton, { cap = ['butt', 'butt'], join = 'miter', w
     joins.push({ left: joinKind(a, b, 'left', join), right: joinKind(a, b, 'right', join) });
   }
   // A smooth skeleton node whose offset turns by a corner on one side (the width's rate of change differs
-  // across it) is a kink there: one node, typed corner, each piece keeping its own tangent. Decided here,
-  // in the master being edited, so the node has one type in every master.
-  if (widths) for (const [sign, side] of /** @type {[number, 'left' | 'right'][]} */ ([[1, 'left'], [-1, 'right']])) {
-    const ends = segs.map((seg) => offsetEnds(seg, sign, widths[seg.a] / 2, widths[seg.b] / 2));
-    joins.forEach((jn, j) => {
-      if (jn[side] !== 'merge') return;
-      const k = (j + 1) % n, both = segs[j].type !== 'line' && segs[k].type !== 'line';
-      if (dot(ends[j].t1, ends[k].t0) < Math.cos(both ? SHARE : SMOOTH)) jn[side] = 'kink';
-    });
+  // across it) is a kink there: one node, typed corner, each piece keeping its own tangent. It is a kink
+  // when it turns in any master, so the node has one type in every master and none is pulled off its offset.
+  const shapes = masters ?? (widths ? [{ skeleton, widths }] : []);
+  for (const shape of shapes) {
+    const own = skeletonSegments(shape.skeleton.points, shape.skeleton.closed).segs;
+    if (own.length !== n) continue; // a master of another structure is refused when it is expanded
+    for (const [sign, side] of /** @type {[number, 'left' | 'right'][]} */ ([[1, 'left'], [-1, 'right']])) {
+      const ends = own.map((seg) => offsetEnds(seg, sign, shape.widths[seg.a] / 2, shape.widths[seg.b] / 2));
+      joins.forEach((jn, j) => { if (jn[side] === 'merge' && turnsAt(own, ends, j)) jn[side] = 'kink'; });
+    }
   }
   const caps = skeleton.closed ? null : [0, 1].map((k) => {
     const want = cap[k];
@@ -295,16 +309,16 @@ export function expandStroke(skeleton, { widths, cap = ['butt', 'butt'], join = 
     const ends = segs.map((seg) => offsetEnds(seg, sign, half[seg.a], half[seg.b]));
     // At a smooth skeleton node the exact offset turns by a corner wherever the width's rate of change
     // differs across the node. The plan says which: a merge is a smooth node, where two curves take the
-    // mean of their own tangents (within SHARE of each other in the master that made the plan) and a
+    // mean of their own tangents (within SHARE of each other in every master the plan was made from) and a
     // line beside a curve keeps its direction while the curve keeps its own (within SMOOTH); a kink is
     // a corner node, where each piece keeps its own, since a mean would pull both curves off the offset
-    // by up to half the corner. A level or plumb node needs nothing here, since both curves keep the
-    // skeleton's tangent there (offsetEnds), and a side that folds on one curve only, whose tangents
-    // point apart, is a kink.
+    // by up to half the corner. A merge that turns here all the same (a plan made before kinks were
+    // planned, or without this master's widths) keeps each piece's own as well, as a smooth node. A level
+    // or plumb node needs nothing here, since both curves keep the skeleton's tangent there (offsetEnds).
     thePlan.joins.forEach((jn, j) => {
       if (jn[side] !== 'merge') return;
       const k = (j + 1) % segs.length, a = ends[j], b = ends[k];
-      if (segs[j].type === 'line' || segs[k].type === 'line' || dot(a.t1, b.t0) <= 0) return;
+      if (segs[j].type === 'line' || segs[k].type === 'line' || turnsAt(segs, ends, j)) return;
       a.t1 = b.t0 = norm(add(a.t1, b.t0));
     });
     return segs.map((seg, k) => ({ ...offsetSegment(seg, sign, half[seg.a], half[seg.b], ends[k], clamps), seg, side }));

@@ -140,7 +140,10 @@ export function register(registry) {
       if (args.plan) return args;
       const ctx = { fail: (m) => { throw new Error(`addStroke: ${m}`); }, env };
       const o = strokeOptions(layer, args, env, ctx);
-      return { ...args, plan: strokePlan(o.skeleton, o) };
+      // Every master's skeleton and widths, so a smooth node that kinks in any master is a corner in all.
+      // A master the args give no value for is left out here; expanding it is what refuses it.
+      const masters = (env?.font?.masters ?? []).flatMap((/** @type {{ id: string }} */ m) => { try { return [strokeOptions({ ...layer, masterId: m.id }, args, env, ctx)]; } catch { return []; } });
+      return { ...args, plan: strokePlan(o.skeleton, { ...o, masters: masters.length ? masters : undefined }) };
     },
     run(layer, args, ctx) {
       const o = strokeOptions(layer, args, ctx.env, ctx);

@@ -322,3 +322,30 @@ test('stroke: a smooth node whose offset turns is a corner on that side, decided
   assert.deepEqual(checkGlyph(s.font.glyphs.g).filter((w) => w.code === 'incompatible'), []);
   for (const layer of Object.values(s.font.glyphs.g.layers)) assert.deepEqual(outlineQuality(layer).rows.find((r) => r.check === 'smoothness').at, []);
 });
+
+test('stroke: a smooth node that kinks in one master only is a corner in every master, and each stays on its offset', async () => {
+  const { createSampleFont } = await import('../src/data/sampleFont.js');
+  const { createSession } = await import('../src/agent/session.js');
+  const { checkGlyph } = await import('../src/core/checks.js');
+  const { outlineQuality } = await import('../src/measure/quality.js');
+  const { a, b, sk } = twoArcs(308, 23, 71, 92, 87);
+  const c = arc(200, 45, 110), A = Math.PI / 4, p = c[0], back = [p[0] + 150 * Math.sin(A), p[1] - 150 * Math.cos(A)];
+  const stem = [back, [p[0], p[1], 'smooth'], ...c.slice(1)];
+  const line = [0, 1, 2, 3].map((k) => ({ x: back[0] + ((p[0] - back[0]) * k) / 3, y: back[1] + ((p[1] - back[1]) * k) / 3 }));
+  const xy = (q) => q.map(([x, y]) => ({ x, y }));
+  for (const [points, Bold, pieces] of [[sk, [124, 125, 56], (w) => [{ c: xy(a), w0: w[0], w1: w[1] }, { c: xy(b), w0: w[1], w1: w[2] }]], [stem, [30, 90, 90], (w) => [{ c: line, w0: w[0], w1: w[1] }, { c: xy(c), w0: w[1], w1: w[2] }]]]) {
+    // Light, the master edited, is even; Bold has contrast.
+    const s = createSession({ font: createSampleFont(), glyph: 'n' });
+    s.tools.edit([{ op: 'createGlyph', args: { glyph: 'g' } }, { op: 'addStroke', glyph: 'g', args: { points, widths: Bold.map((w) => ({ Light: 60, Bold: w })) } }], { why: 'Even in Light, contrasted in Bold' });
+    const g = s.font.glyphs.g;
+    assert.deepEqual(checkGlyph(g).filter((w) => w.code === 'incompatible'), []);
+    for (const layer of Object.values(g.layers)) assert.deepEqual(outlineQuality(layer).rows.find((r) => r.check === 'smoothness').at, [], layer.masterId);
+    const bold = Object.values(g.layers).find((l) => l.masterId === 'm-bold'), out = bold.paths[0].points.map((q) => [q.x, q.y, q.kind === 'handle' ? 'o' : 'corner']);
+    const err = offsetError(pieces(Bold), out);
+    assert.ok(err < 1.5, `Bold is ${err.toFixed(2)} units off its offset`);
+  }
+  // A plan made without widths (as stored before kinks were planned) has only merges: a merge that turns keeps each curve's own tangent.
+  const ws = [124, 125, 56], old = expandStroke({ points: sk }, { widths: ws, plan: strokePlan({ points: sk }) });
+  const err = offsetError([{ c: xy(a), w0: ws[0], w1: ws[1] }, { c: xy(b), w0: ws[1], w1: ws[2] }], old.paths[0].points);
+  assert.ok(err < 1, `an old plan leaves the outline ${err.toFixed(2)} units off its offset`);
+});
