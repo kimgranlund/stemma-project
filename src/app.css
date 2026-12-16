@@ -381,6 +381,7 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 .stage[data-hide~="nodes"] [data-layer="nodes"], .stage[data-hide~="nodes"] [data-layer="handles"],
 .stage[data-hide~="metrics"] [data-layer="metrics"], .stage[data-hide~="image"] [data-layer="background"] { display: none; }
 .stage[data-hide~="fill"] .outline-fill { fill: none; }
+.stage[data-hide~="fill"] .outline.live { fill: none; stroke: var(--outline-stroke); stroke-width: 1; }
 .menu-items button:active:not(:disabled) { background: var(--pressed-face); }
 .menu-items button:disabled { background: transparent; color: var(--subtle); box-shadow: none; }
 .menu-items button[aria-current] { font-weight: 600; }
