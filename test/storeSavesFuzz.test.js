@@ -4,6 +4,7 @@
 // evals/geometric.json in one session, with undo, undo and redo after each case, saving after each;
 // the second test does it again with another writer that saves into the folder now and then and dies
 // at a random rename, its batch finished by a reload before the page's next save, after it, or never.
+// Most saves list no folder: they trust what the store remembers, checked by the token and the journal.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -24,8 +25,9 @@ function seeded(seed) {
 
 /**
  * Replays every eval call, then undo, undo and redo per case, saving by delta after each; before a
- * save, intrude(id) may write the folder as another writer would. Returns the mismatches and the
- * number of saves that went by delta.
+ * save, intrude(id) may write the folder as another writer would. Returns the mismatches, the number
+ * of saves that went by delta and the number that listed nothing (a store that trusts its memory
+ * reads the token and the journal by path and lists no folder: PR B, Fable's conditions on PR #466).
  */
 async function replay({ intrude = null } = {}) {
   const { cases } = JSON.parse(readFileSync(new URL('../evals/geometric.json', import.meta.url), 'utf8'));
@@ -36,11 +38,15 @@ async function replay({ intrude = null } = {}) {
   await p.files.open({ project: id, discard: true });
   const SOURCES = /\.ufo\/|\.designspace$/;
   const bad = [];
-  let deltas = 0;
+  let deltas = 0, unlisted = 0, lists = 0;
+  const list = root.list.bind(root);
+  root.list = (...a) => { lists++; return list(...a); };
   const check = async (label) => {
     if (intrude) await intrude(root, id);
     p.log.length = 0;
+    lists = 0;
     try { await p.files.save(); } catch (e) { bad.push({ label, error: e.message }); return; }
+    if (lists === 0) unlisted++;
     deltas += p.log.filter((m) => m.method === 'save' && m.args.delta).length;
     // A full save into a copy of the folder: any source file it writes or removes was wrong on disk.
     const copy = createMemoryFS();
@@ -60,12 +66,14 @@ async function replay({ intrude = null } = {}) {
     }
   }
   assert.equal(p.session.font.project.manifest.id, id);
-  return { bad, deltas };
+  root.list = list;
+  return { bad, deltas, unlisted };
 }
 
 test('delta saves keep the sources on disk equal to a full save over every eval call, with undo, undo and redo', async () => {
-  const { bad, deltas } = await replay();
+  const { bad, deltas, unlisted } = await replay();
   assert.ok(deltas > 1000, `saves went by delta (${deltas})`);
+  assert.ok(unlisted > 1000, `saves listed no folder (${unlisted})`);
   assert.deepEqual(bad.slice(0, 5), []);
 });
 
@@ -98,7 +106,9 @@ test('the same holds when another writer saves into the folder and dies at a ran
       die();
       return new Promise(() => {});
     };
-    const saved = other.save({ font: { ...font, glyphs: { ...font.glyphs, [name]: { ...g, layers } } } });
+    // Every other time it also adds a glyph, a file the page's next save must find on disk and remove.
+    const extra = stats.intrusions % 2 ? { [`${name}.x${stats.intrusions}`]: { ...g, name: `${name}.x${stats.intrusions}`, id: undefined, unicodes: [] } } : {};
+    const saved = other.save({ font: { ...font, glyphs: { ...font.glyphs, [name]: { ...g, layers }, ...extra } } });
     const died = await Promise.race([saved.then(() => false), dead.then(() => true)]);
     root.rename = rename;
     if (!died) return;
@@ -110,7 +120,8 @@ test('the same holds when another writer saves into the folder and dies at a ran
       if (r.report.recovered) stats.recoveredFirst++;
     } else recoverNext = when < 2 / 3;
   };
-  const { bad, deltas } = await replay({ intrude });
+  const { bad, deltas, unlisted } = await replay({ intrude });
+  assert.ok(unlisted > 800, `saves listed no folder (${unlisted})`);
   assert.ok(stats.died > 50 && stats.recovered >= 5 && stats.recoveredFirst >= 5 && stats.intrusions > stats.died, `the other writer saved, died part way and had its batch finished (${JSON.stringify(stats)})`);
   assert.ok(deltas > 1000, `saves went by delta (${deltas})`);
   assert.deepEqual(bad.slice(0, 5), []);

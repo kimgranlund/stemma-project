@@ -23,7 +23,7 @@
 // (glyphSourceMaster). The UFO reader takes them off that layer (dropGlyphOwned); every other
 // layer (another master, a smart or intermediate layer) keeps its own and writes it back.
 
-import { parseXML, elements, firstElement, sourceOf, textOf, attrString, formatNumber, escapeText } from '../formats/xml.js';
+import { parseXML, elements, firstElement, sourceOf, textOf, attrString, formatNumber, escapeText, escapeAttr } from '../formats/xml.js';
 import { LABEL_COLORS, labelOfColor } from '../core/glyphProperties.js';
 import { checkedPlacement } from '../core/backgroundImage.js';
 import { fromElement, toPlistLines } from '../formats/plist.js';
@@ -59,11 +59,16 @@ const ANCHOR_KNOWN = new Set(['name', 'x', 'y', 'identifier']);
 const TRANSFORM_KEYS = ['xScale', 'xyScale', 'yxScale', 'yScale', 'xOffset', 'yOffset'];
 const TRANSFORM_DEFAULTS = [1, 0, 0, 1, 0, 0];
 
+/** How many .glif files readGlif has parsed in this realm: a compiled font's import parses none (test/importFont.test.js). */
+let glifsRead = 0;
+export const glifReadCount = () => glifsRead;
+
 /**
  * Parse a .glif. Returns { name, unicodes, glyphFields, layer } where glyphFields
  * holds the glyph-level values found in this glif's lib (id, anatomy, ...).
  */
 export function readGlif(text, masterId) {
+  glifsRead++;
   const root = parseXML(text);
   if (root.name !== 'glyph') throw new Error(`glif: root is <${root.name}>, expected <glyph>`);
   const name = root.attrs.name;
@@ -175,6 +180,90 @@ export function readGlif(text, masterId) {
 }
 
 /**
+ * What readGlif makes of a glif that holds only an advance, code points and contours with no ids,
+ * as a compiled font's import writes them (fontFile.js), built from the outline without the text:
+ * points get ids in document order after their contour's, each number as the file would hold it.
+ * @param {string} name @param {number[]} unicodes @param {number} width
+ * @param {Array<Array<{ x: number, y: number, type?: string }>>} contours
+ */
+export function glifOfOutline(name, unicodes, width, contours) {
+  let max = 0;
+  const asWritten = (/** @type {number} */ v) => Number(formatNumber(v));
+  const paths = [];
+  for (const c of contours) {
+    const path = { id: `p${++max}`, closed: !(c[0]?.type === 'move'), points: [] };
+    for (const pt of c) {
+      const isNode = NODE_TYPES.has(pt.type);
+      const p = { id: `${isNode ? 'n' : 'h'}${++max}`, x: asWritten(pt.x), y: asWritten(pt.y), kind: isNode ? 'node' : 'handle' };
+      if (isNode) {
+        p.nodeType = 'corner';
+        if (pt.type === 'qcurve') p.ufoType = 'qcurve';
+      }
+      path.points.push(p);
+    }
+    rotateToNode(path);
+    paths.push(path);
+  }
+  return { name, unicodes: [...unicodes], glyphFields: {}, layer: { glyph: name, masterId: null, width: asWritten(width), paths, seq: max }, assignedIds: max };
+}
+
+const PLAIN_GLYPH = new Set(['name', 'unicodes', 'layers', 'id', 'category', 'subCategory', 'case']);
+const PLAIN_LAYER = new Set(['glyph', 'masterId', 'width', 'height', 'paths', 'seq']);
+const PLAIN_POINT = new Set(['id', 'x', 'y', 'kind', 'nodeType', 'ufoType']);
+/** A number that formatNumber writes and Number reads back as itself. @param {unknown} v */
+const keepsNumber = (v) => typeof v === 'number' && (Number.isInteger(v) ? !Object.is(v, -0) : Number(formatNumber(v)) === v);
+
+/**
+ * What readGlif would make of writeGlif(glyph, layer, { isDefault }), without writing or reading the
+ * text, for a plain layer: contours of corner or smooth nodes and handles whose ids readGlif keeps,
+ * numbers the file holds exactly, and glyph fields that are a glyph id, category, subcategory and case.
+ * Null for any other layer, which is then read from its file. The layer itself is the one returned,
+ * so the opened font shares it with the font that was saved.
+ * codeNames changes only the spelling of anatomy tags and treatments, which a plain layer has none of.
+ * @param {any} glyph @param {any} layer @param {{ isDefault?: boolean, codeNames?: boolean }} opts
+ */
+export function glifOfModel(glyph, layer, { isDefault = true }) {
+  for (const k in glyph) if (!PLAIN_GLYPH.has(k)) return null;
+  for (const k in layer) if (!PLAIN_LAYER.has(k)) return null;
+  if (layer.glyph !== glyph.name || typeof glyph.name !== 'string') return null;
+  if (!keepsNumber(layer.width ?? 0) || (layer.height != null && !keepsNumber(layer.height))) return null;
+  if (!(glyph.unicodes ?? []).every((/** @type {unknown} */ u) => Number.isInteger(u) && /** @type {number} */ (u) >= 0)) return null;
+  const used = new Set();
+  let max = 0;
+  const claim = (/** @type {unknown} */ id, /** @type {RegExp} */ re) => {
+    const m = typeof id === 'string' && re.exec(id);
+    if (!m || used.has(id)) return false;
+    used.add(id);
+    max = Math.max(max, Number(m[1]));
+    return true;
+  };
+  for (const path of layer.paths) {
+    if (Object.keys(path).some((k) => k !== 'id' && k !== 'closed' && k !== 'points') || !claim(path.id, ID_RE.path)) return null;
+    const firstNode = path.points.findIndex((/** @type {any} */ p) => p.kind === 'node');
+    // readGlif starts a closed path at a node, and reads an open one's first node as its move.
+    if (path.closed ? firstNode > 0 : firstNode !== 0) return null;
+    // The handles that close a closed path come before its first node in the file's reading.
+    let handlesBefore = 0;
+    if (path.closed) for (let j = path.points.length - 1; j >= 0 && path.points[j].kind === 'handle'; j--) handlesBefore++;
+    for (const [i, p] of path.points.entries()) {
+      for (const k in p) if (!PLAIN_POINT.has(k)) return null;
+      if (!keepsNumber(p.x) || !keepsNumber(p.y)) return null;
+      if (p.kind === 'node') {
+        if ((p.nodeType !== 'corner' && p.nodeType !== 'smooth') || !claim(p.id, ID_RE.node) || (p.ufoType !== undefined && p.ufoType !== 'qcurve')) return null;
+        // A node after exactly one handle is written as a qcurve, which readGlif reads back as ufoType qcurve.
+        if (!(!path.closed && i === 0) && handlesBefore === 1 && p.ufoType !== 'qcurve') return null;
+        handlesBefore = 0;
+      } else if (p.kind !== 'handle' || p.nodeType !== undefined || p.ufoType !== undefined || !claim(p.id, ID_RE.handle)) return null;
+      else handlesBefore++;
+    }
+  }
+  if (layer.seq !== max) return null;
+  const glyphFields = {};
+  if (isDefault) for (const k of ['id', 'category', 'subCategory', 'case']) if (glyph[k] != null) { if (typeof glyph[k] !== 'string') return null; glyphFields[k] = glyph[k]; }
+  return { name: glyph.name, unicodes: glyph.unicodes ?? [], glyphFields, layer, assignedIds: 0 };
+}
+
+/**
  * The master whose glif carries a glyph's fields: the default master's, or, for a glyph the default
  * master lacks, the first master in font order that has it (the UFO reader takes them from the same one).
  * @param {{ layers: Record<string, unknown> }} glyph @param {string} defaultId @param {string[]} masterIds
@@ -198,26 +287,65 @@ export function dropGlyphOwned(layer) {
 }
 const isNote = (/** @type {string} */ raw) => /^<note[\s>/]/.test(raw);
 
-/** Write one layer as a .glif. Glyph-level fields go in when isDefault is true (the glyph's source glif, glyphSourceMaster). */
+/**
+ * Write one layer as a .glif. Glyph-level fields go in when isDefault is true (the glyph's source glif, glyphSourceMaster).
+ * The text of writeGlifBytes' bytes: both run emitGlif, so they write the same file.
+ */
 export function writeGlif(glyph, layer, { isDefault = true, codeNames = false } = {}) {
+  const parts = [];
+  emitGlif(glyph, layer, { isDefault, codeNames }, {
+    text: (s) => parts.push(s),
+    point: (x, y, type, smooth, name, id) => parts.push(`\t\t\t<point${attrString({ x: formatNumber(x), y: formatNumber(y), type, smooth, name, identifier: id })}/>\n`),
+  });
+  return parts.join('');
+}
+
+/**
+ * writeGlif's file as UTF-8 bytes, written straight into a byte buffer: the points, which are almost all
+ * of a compiled font's bytes, without a string or an attribute object each (docs/design/opening-compiled-fonts.md,
+ * decision of 16 December 2026). A whole number below 2^31 in size is written digit by digit, and an id or
+ * name of plain ASCII byte by byte; any other number goes through formatNumber and any other text through
+ * escapeAttr, as writeGlif writes them. The bytes are a view into a shared block of memory: do not change them.
+ * @param {any} glyph @param {any} layer @param {{ isDefault?: boolean, codeNames?: boolean }} [opts]
+ * @returns {Uint8Array}
+ */
+export function writeGlifBytes(glyph, layer, { isDefault = true, codeNames = false } = {}) {
+  at = 0;
+  emitGlif(glyph, layer, { isDefault, codeNames }, BYTE_SINK);
+  return keep(at);
+}
+
+/**
+ * The one walk over a layer that both writers share. sink.text(s) takes text as it is; sink.point takes a
+ * point's attributes, for a writer to format: x and y as numbers, then type, smooth, name and id, each
+ * undefined when the point has none.
+ * @param {any} glyph @param {any} layer @param {{ isDefault: boolean, codeNames: boolean }} opts
+ * @param {{ text: (s: string) => void, point: (x: number, y: number, type: string | undefined, smooth: string | undefined, name: string | undefined, id: string | undefined) => void }} sink
+ */
+function emitGlif(glyph, layer, { isDefault, codeNames }, sink) {
   const toFile = codeNames ? (_scheme, name) => name : storedId;
-  const out = ['<?xml version="1.0" encoding="UTF-8"?>', `<glyph${attrString({ name: glyph.name, format: '2' })}>`];
-  out.push(`\t<advance${attrString({ width: formatNumber(layer.width ?? 0), height: layer.height != null ? formatNumber(layer.height) : undefined })}/>`);
-  for (const u of glyph.unicodes ?? []) out.push(`\t<unicode hex="${u.toString(16).toUpperCase().padStart(4, '0')}"/>`);
-  if (isDefault && glyph.note) out.push(`\t<note>${escapeText(glyph.note)}</note>`);
+  const line = (/** @type {string} */ s) => sink.text(s + '\n');
+  line('<?xml version="1.0" encoding="UTF-8"?>');
+  line(`<glyph${attrString({ name: glyph.name, format: '2' })}>`);
+  line(`\t<advance${attrString({ width: formatNumber(layer.width ?? 0), height: layer.height != null ? formatNumber(layer.height) : undefined })}/>`);
+  for (const u of glyph.unicodes ?? []) line(`\t<unicode hex="${u.toString(16).toUpperCase().padStart(4, '0')}"/>`);
+  if (isDefault && glyph.note) line(`\t<note>${escapeText(glyph.note)}</note>`);
   for (const a of layer.anchors ?? []) {
-    out.push(`\t<anchor${attrString({ x: formatNumber(a.x), y: formatNumber(a.y), name: a.name || undefined, ...(a.attrs ?? {}), identifier: a.id })}/>`);
+    line(`\t<anchor${attrString({ x: formatNumber(a.x), y: formatNumber(a.y), name: a.name || undefined, ...(a.attrs ?? {}), identifier: a.id })}/>`);
   }
   // The source glif writes the glyph's note, never a copy left on its layer; any other layer writes its own.
-  for (const raw of layer.ufoExtra?.top ?? []) if (!(isDefault && isNote(raw))) out.push('\t' + raw);
+  for (const raw of layer.ufoExtra?.top ?? []) if (!(isDefault && isNote(raw))) line('\t' + raw);
 
-  const contours = [];
   const nodeTypes = {};
+  const outlineExtra = layer.ufoExtra?.outline ?? [];
+  const components = layer.components ?? [];
+  if (layer.paths.length || components.length || outlineExtra.length) line('\t<outline>');
   for (const path of layer.paths) {
-    contours.push(`\t\t<contour${attrString({ identifier: path.id })}>`);
+    line(`\t\t<contour${attrString({ identifier: path.id })}>`);
     const firstNode = path.points.findIndex((p) => p.kind === 'node');
     let handlesBefore = 0;
-    path.points.forEach((p, i) => {
+    for (let i = 0; i < path.points.length; i++) {
+      const p = path.points[i];
       let type;
       if (p.kind === 'handle') handlesBefore++;
       else {
@@ -229,18 +357,18 @@ export function writeGlif(glyph, layer, { isDefault = true, codeNames = false } 
         if (p.nodeType === 'tangent' || p.nodeType === 'g2') nodeTypes[p.id] = p.nodeType;
       }
       const smooth = p.kind === 'node' && p.nodeType && p.nodeType !== 'corner' ? 'yes' : undefined; // allowed on every on-curve type, move included
-      contours.push(`\t\t\t<point${attrString({ x: formatNumber(p.x), y: formatNumber(p.y), type, smooth, name: p.name, identifier: p.id })}/>`);
-    });
-    contours.push('\t\t</contour>');
+      sink.point(p.x, p.y, type, smooth, p.name ?? undefined, p.id ?? undefined);
+    }
+    line('\t\t</contour>');
   }
-  for (const c of layer.components ?? []) {
+  for (const c of components) {
     const attrs = { base: c.base };
     TRANSFORM_KEYS.forEach((k, i) => { if (c.transform[i] !== TRANSFORM_DEFAULTS[i]) attrs[k] = formatNumber(c.transform[i]); });
     attrs.identifier = c.id;
-    contours.push(`\t\t<component${attrString(attrs)}/>`);
+    line(`\t\t<component${attrString(attrs)}/>`);
   }
-  const outlineExtra = layer.ufoExtra?.outline ?? [];
-  if (contours.length || outlineExtra.length) out.push('\t<outline>', ...contours, ...outlineExtra.map((r) => '\t\t' + r), '\t</outline>');
+  for (const r of outlineExtra) line('\t\t' + r);
+  if (layer.paths.length || components.length || outlineExtra.length) line('\t</outline>');
 
   const lib = { ...(layer.lib ?? {}) };
   if (isDefault) {
@@ -251,14 +379,84 @@ export function writeGlif(glyph, layer, { isDefault = true, codeNames = false } 
   if (Object.keys(nodeTypes).length) lib[LIB.nodeTypes] = nodeTypes;
   if (layer.treatments?.length) lib[LIB.treatments] = mapTreatments(layer.treatments, toFile);
   for (const [key, field] of Object.entries(LAYER_KEYS)) if (layer[field] != null) lib[key] = layer[field];
-  const values = Object.fromEntries((layer.components ?? []).filter((c) => c.values && Object.keys(c.values).length).map((c) => [c.id, c.values]));
+  const values = Object.fromEntries(components.filter((c) => c.values && Object.keys(c.values).length).map((c) => [c.id, c.values]));
   if (Object.keys(values).length) lib[LIB.componentValues] = values;
-  const binds = Object.fromEntries((layer.components ?? []).filter((c) => c.bind).map((c) => [c.id, c.bind]));
+  const binds = Object.fromEntries(components.filter((c) => c.bind).map((c) => [c.id, c.bind]));
   if (Object.keys(binds).length) lib[LIB.componentBindings] = binds;
-  if (Object.keys(lib).length) out.push('\t<lib>', ...toPlistLines(sortKeys(lib), 2), '\t</lib>');
-  out.push('</glyph>', '');
-  return out.join('\n');
+  if (Object.keys(lib).length) for (const l of ['\t<lib>', ...toPlistLines(sortKeys(lib), 2), '\t</lib>']) line(l);
+  line('</glyph>');
 }
+
+// ---------------------------------------------------------------- the byte writer's buffers
+
+const utf8 = new TextEncoder();
+/** The file being written, from 0 to `at`; it grows as a file needs. */
+let buf = new Uint8Array(1 << 16);
+let at = 0;
+/** Finished files are copied into blocks of SLAB bytes, so many files make few allocations. */
+const SLAB = 1 << 24;
+let slab = new Uint8Array(0);
+let slabAt = 0;
+/** Text already turned into bytes: the fixed pieces of the format. @type {Map<string, Uint8Array>} */
+const literals = new Map();
+
+function room(n) {
+  if (at + n <= buf.length) return;
+  const b = new Uint8Array(Math.max(buf.length * 2, at + n));
+  b.set(buf.subarray(0, at));
+  buf = b;
+}
+function literal(s) {
+  let b = literals.get(s);
+  if (!b) { b = utf8.encode(s); if (literals.size < 256) literals.set(s, b); }
+  room(b.length);
+  buf.set(b, at);
+  at += b.length;
+}
+function anyText(s) {
+  room(s.length * 3);
+  at += utf8.encodeInto(s, buf.subarray(at)).written;
+}
+/** An attribute value: plain ASCII byte by byte, anything escapeAttr changes or past ASCII through it. */
+function attrValue(s) {
+  room(s.length);
+  const start = at;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c > 126 || c < 32 || c === 34 || c === 38 || c === 60 || c === 62) { at = start; anyText(escapeAttr(s)); return; }
+    buf[at++] = c;
+  }
+}
+/** A number as formatNumber writes it: whole numbers below 2^31 in size digit by digit, the rest through it. */
+function number(v) {
+  if (!Number.isInteger(v) || v <= -2147483648 || v >= 2147483648) { anyText(formatNumber(v)); return; }
+  room(11);
+  if (v < 0) { buf[at++] = 45; v = -v; }
+  if (v === 0) { buf[at++] = 48; return; } // -0 too: formatNumber writes it as 0
+  let s = at;
+  while (v > 0) { buf[at++] = 48 + (v % 10); v = (v / 10) | 0; }
+  for (let e = at - 1; s < e; s++, e--) { const t = buf[s]; buf[s] = buf[e]; buf[e] = t; }
+}
+/** Copy the file just written into the current block and return a view of it. @param {number} n */
+function keep(n) {
+  if (slabAt + n > slab.length) { slab = new Uint8Array(Math.max(SLAB, n)); slabAt = 0; }
+  slab.set(buf.subarray(0, n), slabAt);
+  const out = slab.subarray(slabAt, slabAt + n);
+  slabAt += n;
+  return out;
+}
+
+const BYTE_SINK = {
+  text: anyText,
+  point(x, y, type, smooth, name, id) {
+    literal('\t\t\t<point x="'); number(x); literal('" y="'); number(y); literal('"');
+    if (type !== undefined) { literal(' type="'); literal(type); literal('"'); }
+    if (smooth !== undefined) literal(' smooth="yes"');
+    if (name !== undefined && name !== null) { literal(' name="'); attrValue(String(name)); literal('"'); }
+    if (id !== undefined && id !== null) { literal(' identifier="'); attrValue(String(id)); literal('"'); }
+    literal('/>\n');
+  },
+};
 
 /** The UFO type of a closed path's first node: set by the handles at the end of the point list. */
 function closingType(path, node) {

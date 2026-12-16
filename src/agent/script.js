@@ -38,6 +38,27 @@ const digestOf = (font) => {
   try { return modelDigest({ ...font, project: null }).catch(() => null); } catch { return Promise.resolve(null); }
 };
 
+/**
+ * The digest of a font as it is now, taken only when it is first asked for (a saved file's header),
+ * so opening a font runs no font-wide pass (docs/design/opening-compiled-fonts.md, decision of 16
+ * December 2026). Records are never changed in place (rule P4) except by a glyph-id fill, so the font
+ * object is kept with its glyph ids as they are now, and a glyph whose id was filled since is digested
+ * with the id it had: the digest is the one an eager pass would have taken.
+ * @param {any} font @returns {() => Promise<string | null>}
+ */
+export function digestLater(font) {
+  const glyphs = font?.glyphs && typeof font.glyphs === 'object' ? Object.entries(font.glyphs) : null;
+  const ids = glyphs?.map(([, g]) => g?.id);
+  /** @type {Promise<string | null> | null} */
+  let taken = null;
+  return () => {
+    if (taken) return taken;
+    if (!glyphs || glyphs.every(([, g], i) => g?.id === ids?.[i])) return (taken = digestOf(font));
+    const asWas = Object.fromEntries(glyphs.map(([n, g], i) => [n, g?.id === ids?.[i] ? g : { ...g, id: ids?.[i] }]));
+    return (taken = digestOf({ ...font, glyphs: asWas }));
+  };
+}
+
 /** One "name=ULID" piece of a "# ids" line: the name runs up to the last "=", and the ULID is Crockford base 32. */
 const ID_PAIR = /^\s*(.+)=\s*([0-9A-HJKMNP-TV-Z]{26})\s*$/i;
 
@@ -59,8 +80,8 @@ export function scriptRecorder(s, { masterName }) {
   let heldNext = null;
   /** Where the saved file starts: the script's length when the session began or last opened a font. */
   let startAt = s.script.length;
-  /** The digest of the font it starts from, taken when it starts (later id fills mutate shared glyph records). */
-  let from = digestOf(s.font);
+  /** The digest of the font it starts from, as it was when it started (digestLater). */
+  let from = digestLater(s.font);
   /** The ops acts ran since then, for the saved file's "# ops" line. */
   let used = new Set();
   /** Bumped by restart(): an act that began before it opened the font, so its line ends the old chain. */
@@ -197,12 +218,16 @@ export function scriptRecorder(s, { masterName }) {
      * Another font opened: the saved file starts at the next line, from that font, and the next act
      * writes its view lines whole, as on a fresh session. digest: the font's digest taken elsewhere
      * (the store worker, store.js digest), so this font-wide pass stays off the page's main thread;
-     * without it, or when it comes back null or fails, the digest is taken here, of the font opened.
+     * without it, or when it comes back null or fails, the digest is taken here, of the font opened,
+     * and only when a saved file first needs it (digestLater).
      * @param {Promise<string | null> | null} [digest]
      */
     restart(digest = null) {
-      const font = s.font;
-      from = digest ? digest.then((d) => d ?? digestOf(font), () => digestOf(font)) : digestOf(font);
+      const later = digestLater(s.font);
+      if (digest) {
+        const given = digest.then((d) => d ?? later(), () => later());
+        from = () => given;
+      } else from = later;
       startAt = s.script.length; used = new Set(); seen = null; minted = []; queued.clear(); heldNext = null; epoch++;
     },
     /** Replay: a "# by <caller>" line was read, so the next act runs under that caller's row. @param {import('../core/policy.js').CallerKind} [caller] */
@@ -220,7 +245,7 @@ export function scriptRecorder(s, { masterName }) {
     async file({ registry, project = null }) {
       const entries = s.script.slice(startAt);
       if (!entries.some((e) => e.by !== 'view' && !e.line.startsWith('#'))) return null;
-      const header = scriptHeader({ registry, used: [...used], project, from: await from });
+      const header = scriptHeader({ registry, used: [...used], project, from: await from() });
       const lines = entries.map((e) => (e.error ? `# failed (${e.by}): ${e.line}` : e.step === 'file' ? `# ${e.line} (a project file step, not replayed)` : e.line));
       const text = [header, ...lines].join('\n') + '\n';
       const committed = [header, ...lines.filter((l) => !/^#\s*request:/.test(l))].join('\n') + '\n';
