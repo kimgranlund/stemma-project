@@ -21,6 +21,7 @@
     "featureVars.js",
     "formats.js",
     "proof.js",
+    "readFont.js",
     "sources.js",
     "variable.js",
     "variableFonts.js"
