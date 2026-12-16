@@ -1,0 +1,34 @@
+{
+ "_comment": "Kim's lettering pieces (#386): which image, its sha256 and size, the pen, and each letter's copies as pixel boxes [x0, y0, x1, y1]. The images are not in the repo; scripts/lettering-fit.mjs reads them from a folder and checks each hash. Only copies that stand clear of other ink are listed: in Create, a letter that is its own connected ink at threshold 110 of 255; in Happy, a letter whose colour differs from its neighbours, with that colour named so it can be isolated. Boxes are the ink's bounds plus 2 pixels. Found 2026-12-16.",
+ "pieces": {
+  "create": {
+   "file": "create-something-new-every-day.png",
+   "sha256": "1652e17862a5b3b99fc8a4e309776372062a3e225810cfd2d990fdc14890d8ea",
+   "size": [405, 338],
+   "case": "upper",
+   "pen": { "pixels": 6.5, "source": "ink runs across the stems of the three E, H and I copies at mid height: 6 to 7 pixels" },
+   "letters": {
+    "E": [{ "box": [170, 30, 195, 75], "where": "CREATE" }, { "box": [276, 100, 299, 144], "where": "NEW" }, { "box": [129, 238, 154, 282], "where": "EVERY" }],
+    "A": [{ "box": [195, 30, 229, 76], "where": "CREATE" }],
+    "H": [{ "box": [140, 170, 171, 227], "where": "THING" }],
+    "I": [{ "box": [174, 181, 185, 227], "where": "THING" }],
+    "R": [{ "box": [123, 19, 168, 79], "where": "CREATE, its bowl ending in a curl" }]
+   }
+  },
+  "happy": {
+   "file": "you-make-me-happy.png",
+   "sha256": "d18d420b772b9879c06d9a54c215f0c0f816355110255d87b3cad642b4611c76",
+   "size": [660, 531],
+   "case": "lower",
+   "pen": { "pixels": 18, "source": "ink runs across the legs of the m in me and the stems of both p at mid height: 15 to 21 pixels, brush-made" },
+   "colours": { "red": [240, 100, 80], "gold": [215, 160, 20], "teal": [80, 175, 165] },
+   "letters": {
+    "o": [{ "box": [241, 110, 315, 191], "colour": "teal", "where": "You" }],
+    "u": [{ "box": [292, 110, 385, 194], "colour": "gold", "where": "You" }],
+    "m": [{ "box": [198, 190, 301, 296], "colour": "gold", "where": "make" }, { "box": [284, 273, 374, 342], "colour": "gold", "where": "me" }],
+    "a": [{ "box": [292, 194, 368, 271], "colour": "teal", "where": "make" }, { "box": [257, 347, 332, 426], "colour": "red", "where": "Happy" }],
+    "p": [{ "box": [298, 347, 388, 483], "colour": "gold", "where": "Happy, first" }, { "box": [362, 349, 448, 486], "colour": "teal", "where": "Happy, second" }]
+   }
+  }
+ }
+}
