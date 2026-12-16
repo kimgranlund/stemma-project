@@ -101,7 +101,7 @@ const BAR_PAIR_GAP = 0.25;
  * numbered from the bottom, so a piece that reads only an o's top bar calls it bar 1, and the
  * drawing's bar 1 (its bottom) would be scored against it (#454, review). A drawn bar with no piece
  * bar within BAR_PAIR_GAP left to pair takes a number past the piece's, so it still shows as a part
- * only the drawing has. Tied copies are renumbered the same way, each to the copy with the most bars.
+ * only the drawing has. The copies are renumbered the same way, each to the copy with the most bars.
  * @param {Facets} drawn @param {string[]} names the pooled facets @param {Facets} pooled their values
  */
 function barsByHeight(drawn, names, pooled) {
@@ -127,8 +127,9 @@ function barsByHeight(drawn, names, pooled) {
 /**
  * Pool the copies of one letter and score the drawing against the pool.
  *
- * The copies are grouped by structure and the largest group is pooled. When no group is larger than
- * every other, the copies are put under one reading and their bars paired by height, and if that
+ * Every copy's bars are paired by height with the copy that has the most bars, then the copies are
+ * grouped by structure and the largest group is pooled. When no group is larger than
+ * every other, the copies are put under one reading, and if that
  * still leaves no majority the facets every copy has are pooled instead, if one of them is a system facet (two
  * copies are two readings of one intent: what both show is evidence, and with two a majority cannot
  * exist); the facets only some copies have are disputed and not charged to the drawing (#454).
@@ -139,7 +140,15 @@ function barsByHeight(drawn, names, pooled) {
  * @param {Facets | null} drawn the drawing's facets, or null to pool only
  */
 export function poolLetter(given, drawn = null) {
-  let copies = given;
+  // Every copy's bars are renumbered by height to the copy with the most bars before the copies are
+  // grouped: bars are numbered from the bottom, so two copies that each read one bar, one at 0.1 and
+  // one at 0.9, would otherwise share a structure and pool a bar at 0.5 that neither shows (#454, review).
+  const barCount = (/** @type {Facets} */ f) => Object.keys(f).filter((k) => /^bar \d+ height$/.test(k)).length;
+  const byHeight = (/** @type {Facets[]} */ cs) => {
+    const ref = cs.reduce((a, f) => (barCount(f) > barCount(a) ? f : a), cs[0]);
+    return cs.map((f) => (f === ref ? f : barsByHeight(f, Object.keys(ref), ref)));
+  };
+  let copies = given.length ? byHeight(given) : given;
   /** The copies grouped by structure, largest group first, and whether the first two tie. */
   const rank = (/** @type {Facets[]} */ cs) => {
     /** @type {Map<string, number[]>} */
@@ -149,16 +158,10 @@ export function poolLetter(given, drawn = null) {
     return { ranked, tied: !!ranked[1] && ranked[1][1].length === ranked[0][1].length };
   };
   let { ranked, tied } = rank(copies);
-  if (tied) {
-    // Before tied copies are intersected, each is put under one reading and one bar numbering: a
-    // round copy under stem names when any copy reads stems (as the drawing is), and every copy's
-    // bars renumbered by height to the copy with the most bars, so a bar only one copy has is
-    // disputed rather than paired by number with another copy's (#454, review).
-    const anyStems = copies.some((f) => !isRound(f));
-    const named = copies.map((f) => (anyStems && isRound(f) ? renamed(f, false) : f));
-    const barCount = (/** @type {Facets} */ f) => Object.keys(f).filter((k) => /^bar \d+ height$/.test(k)).length;
-    const ref = named.reduce((a, f) => (barCount(f) > barCount(a) ? f : a), named[0]);
-    copies = named.map((f) => (f === ref ? f : barsByHeight(f, Object.keys(ref), ref)));
+  if (tied && copies.some((f) => !isRound(f)) && copies.some(isRound)) {
+    // Before tied copies are intersected, a round copy is put under stem names when any copy reads
+    // stems (as the drawing is), and the bars are paired by height again under those names (#454, review).
+    copies = byHeight(given.map((f) => (isRound(f) ? renamed(f, false) : f)));
     ({ ranked, tied } = rank(copies));
   }
   /** @type {string[]} */
