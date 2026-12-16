@@ -273,8 +273,15 @@ function bluesToZones(info, metrics) {
 /**
  * Read a designspace and its UFOs from a tree. Returns { font, report } where
  * report lists ids that were assigned and problems found.
+ * parsed: .glif paths whose glyph is already known, each with what readGlif would make of the file
+ * ({ name, unicodes, glyphFields, layer, assignedIds }); those files are not read or parsed. A compiled
+ * font's import builds them from its outlines (fontFile.js), and the save after it from the model it
+ * saved (storeImport.js), so the import never writes glif text to read it back. A layer whose masterId
+ * is already its master's, with no lib and no ufoExtra, is kept as the same object.
+ * @param {Map<string, any>} tree @param {string} designspacePath
+ * @param {{ parsed?: Map<string, { name: string, unicodes: number[], glyphFields: any, layer: any, assignedIds: number }> | null }} [opts]
  */
-export function readSources(tree, designspacePath) {
+export function readSources(tree, designspacePath, { parsed = null } = {}) {
   const report = { assignedIds: 0, problems: [] };
   const text = toText(tree.get(designspacePath));
   if (text == null) throw new Error(`The designspace ${designspacePath} is missing.`);
@@ -322,7 +329,7 @@ export function readSources(tree, designspacePath) {
   const usedIds = new Set();
   for (const s of sources) {
     const ufo = join(dsDir, s.filename);
-    const r = readUFO(tree, ufo, report);
+    const r = readUFO(tree, ufo, report, parsed);
     let id = r.lib[MASTER_ID_KEY] ?? s.name ?? r.info.styleName ?? basename(ufo);
     while (usedIds.has(id)) id += '*';
     usedIds.add(id);
@@ -362,7 +369,7 @@ export function readSources(tree, designspacePath) {
     const id = ids.intermediateIds?.[intermediates.length] ?? `i${intermediates.length + 1}`;
     p.master.ufo.layers = p.master.ufo.layers.filter((l) => l !== entry);
     intermediates.push({ id, name: s.layer, master: p.master.id, location: s.location, layer: entry[1], ...(s.name ? { sourceName: s.name } : {}), ...(s.extra.length ? { extra: s.extra } : {}) });
-    intermediateGlyphs.set(id, readLayerGlyphs(tree, p.ufo, entry[1], report));
+    intermediateGlyphs.set(id, readLayerGlyphs(tree, p.ufo, entry[1], report, parsed));
   }
   font.designspace = { file: basename(designspacePath), axes: axes.map(({ designDefault, ...a }) => a), instances, extra, extraSources, ...(intermediates.length ? { intermediates } : {}) };
   for (const inst of instances) if (inst.linkedMaster && !font.masters.some((m) => m.id === inst.linkedMaster)) delete inst.linkedMaster;
@@ -378,7 +385,7 @@ export function readSources(tree, designspacePath) {
     for (const p of perMaster) {
       const g = p.glyphs.get(name);
       // The glif the glyph's fields came from gives up its copies of them; every other layer keeps its own.
-      if (g) glyph.layers[p.master.id] = g === first ? dropGlyphOwned({ ...g.layer, masterId: p.master.id }) : { ...g.layer, masterId: p.master.id };
+      if (g) glyph.layers[p.master.id] = ownLayer(g, p.master.id, g === first);
       const smart = p.smart.get(name);
       if (smart?.length) (glyph.smartLayers ??= {})[p.master.id] = smart.map((l, k) => ({ ...l, smartId: l.smartId ?? `s${k + 1}`, masterId: p.master.id }));
     }
@@ -393,24 +400,42 @@ export function readSources(tree, designspacePath) {
   return { font, report };
 }
 
+/**
+ * A glif's layer in its master: a copy with the master's id, or the same object when it already has it
+ * and the glyph's fields have nothing to take off it (a parsed glyph, readSources).
+ */
+function ownLayer(g, masterId, isFirst) {
+  if (g.layer.masterId === masterId && !g.layer.lib && !g.layer.ufoExtra) return g.layer;
+  const layer = { ...g.layer, masterId };
+  return isFirst ? dropGlyphOwned(layer) : layer;
+}
+
 /** readGlif, with the file named in the error: a .glif that does not parse is one of hundreds. @param {string} path @param {string} text */
 function readGlifAt(path, text) {
   try { return readGlif(text, null); } catch (err) { throw new Error(`${path}: ${/** @type {Error} */ (err).message}`, { cause: err }); }
 }
 
+/** A glif from the tree, or as given in parsed (readSources); null when the tree does not hold it. */
+function glifAt(tree, path, parsed) {
+  const known = parsed?.get(path);
+  if (known) return known;
+  const t = toText(tree.get(path));
+  return t == null ? null : readGlifAt(path, t);
+}
+
 /** The glyphs of one UFO layer folder: name -> readGlif result. */
-function readLayerGlyphs(tree, ufo, dir, report) {
+function readLayerGlyphs(tree, ufo, dir, report, parsed) {
   const t = toText(tree.get(join(ufo, dir, 'contents.plist')));
   const glyphs = new Map();
   for (const [name, file] of Object.entries(t == null ? {} : parsePlist(t))) {
-    const g = toText(tree.get(join(ufo, dir, file)));
+    const g = glifAt(tree, join(ufo, dir, file), parsed);
     if (g == null) { report.problems.push({ file: join(ufo, dir, file), problem: `layer ${dir} lists ${name} but the file is missing`, fix: 'Restore the file or remove it from that layer\'s contents.plist.' }); continue; }
-    glyphs.set(name, readGlifAt(join(ufo, dir, file), g));
+    glyphs.set(name, g);
   }
   return glyphs;
 }
 
-function readUFO(tree, ufo, report) {
+function readUFO(tree, ufo, report, parsed) {
   const plist = (p, fallback) => { const t = toText(tree.get(join(ufo, p))); return t == null ? fallback : parsePlist(t); };
   if (!tree.has(join(ufo, 'metainfo.plist'))) throw new Error(`The UFO ${ufo} is missing or has no metainfo.plist.`);
   const meta = plist('metainfo.plist', {});
@@ -425,9 +450,8 @@ function readUFO(tree, ufo, report) {
   const smart = new Map();
   for (const [n, dir] of layerList.filter(isSmartLayer).sort((a, b) => Number(a[0].slice(SMART_LAYER.length)) - Number(b[0].slice(SMART_LAYER.length)))) {
     for (const [name, file] of Object.entries(plist(join(dir, 'contents.plist'), {}))) {
-      const t = toText(tree.get(join(ufo, dir, file)));
-      if (t == null) { report.problems.push({ file: join(ufo, dir, file), problem: `smart layer ${n} of ${name} is listed but the file is missing`, fix: 'Restore the file or remove it from that layer\'s contents.plist.' }); continue; }
-      const g = readGlifAt(join(ufo, dir, file), t);
+      const g = glifAt(tree, join(ufo, dir, file), parsed);
+      if (g == null) { report.problems.push({ file: join(ufo, dir, file), problem: `smart layer ${n} of ${name} is listed but the file is missing`, fix: 'Restore the file or remove it from that layer\'s contents.plist.' }); continue; }
       (smart.get(name) ?? smart.set(name, []).get(name)).push(g.layer);
     }
   }
@@ -435,9 +459,8 @@ function readUFO(tree, ufo, report) {
   const contents = plist(join(defaultLayer[1], 'contents.plist'), {});
   const glyphs = new Map();
   for (const [name, file] of Object.entries(contents)) {
-    const t = toText(tree.get(join(glyphDir, file)));
-    if (t == null) { report.problems.push({ file: join(glyphDir, file), problem: `glyph ${name} is listed in contents.plist but the file is missing`, fix: 'Remove it from contents.plist or restore the file.' }); continue; }
-    const g = readGlifAt(join(glyphDir, file), t);
+    const g = glifAt(tree, join(glyphDir, file), parsed);
+    if (g == null) { report.problems.push({ file: join(glyphDir, file), problem: `glyph ${name} is listed in contents.plist but the file is missing`, fix: 'Remove it from contents.plist or restore the file.' }); continue; }
     report.assignedIds += g.assignedIds;
     glyphs.set(name, g);
   }

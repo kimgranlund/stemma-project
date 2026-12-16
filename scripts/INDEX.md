@@ -8,6 +8,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 |---|---|
 | `alternates-smoke.cjs` | Alternates smoke test (the Alternates pane and the Proof's calt simulation). |
 | `bench-ink-outline.mjs` | Times the ink-outline pass: the union of every layer's paths, on 200 glyphs in 2 masters drawn as overlapping strokes (stems, bowls, arches, bars). |
+| `bench-open-font.mjs` | Times opening a compiled font as a project (docs/design/opening-compiled-fonts.md, decision of 16 December 2026) on a crafted font (test/fixtures/craftedFont.js) of --glyphs … |
 | `browser-smoke.cjs` | Browser smoke test and frame-budget check. |
 | `build-cff-strings.mjs` | Writes src/export/cffStrings.js: the 391 standard strings of CFF 1 (string ids 0-390), taken from the vendored opentype.js 2.0.1 (src/vendor/opentype, MIT), which carries them as … |
 | `build-colors.mjs` | Brings the colour system into the repo and checks it (docs/design/ui-colors.md). |

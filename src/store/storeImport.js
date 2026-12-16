@@ -3,14 +3,14 @@
 // storage afterwards (settle, retryCopy). Split from store.js.
 
 import { createMemoryFS, eachFile } from './fs.js';
-import { loadProject, saveProject, findProjectRoot, findSources } from './project.js';
+import { loadProject, saveProject, findProjectRoot, findSources, savedState, savedGlifs } from './project.js';
 import { unzipTree } from './zip.js';
 import { join, dirname, basename, hashBytes, toText, safeName } from '../formats/filePaths.js';
 import { ulid } from '../core/ids.js';
 import { readGlyphsData } from './glyphsApp/readGlyphs.js';
 import { findPackage, readPackage } from './glyphsApp/package.js';
 import { parseOpenStep } from './glyphsApp/openstep.js';
-import { readFontFile } from './fontFile.js';
+import { readFontGlifs } from './fontFile.js';
 
 /**
  * Imports into a project store: a tree of files (a picked folder, a zip, a converted .glyphs file)
@@ -18,6 +18,9 @@ import { readFontFile } from './fontFile.js';
  * exists and trash.
  * @param {{ rootFS: any, projectFS: (id: string) => any, deferCopy: boolean, holding: (id: string, fn: () => any) => Promise<any>, hold: (id: string) => Promise<() => void>, exists: (id: string) => Promise<boolean>, trash: (id: string) => Promise<void> }} parts
  */
+/** A save token, or one a save left part way was still writing. */
+const isToken = (/** @type {string} */ p) => /(^|\/)cache\/saved\.json(\.stemma-tmp)?$/.test(p);
+
 export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, exists, trash }) {
   // With deferCopy (the store worker), an import answers as soon as the font is read from memory and
   // its files are written to storage afterwards; the worker awaits settle() before its next request,
@@ -46,8 +49,18 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
     });
   }
 
-  /** Write a tree (Map of path -> bytes) as a new project, or as a copy when it was a plain UFO folder. */
-  async function importTree(tree) {
+  /**
+   * Write a tree (Map of path -> bytes) as a new project, or as a copy when it was a plain UFO folder.
+   * parsed: its .glif files as readGlif would read them, by path, in place of their text (a compiled
+   * font, readFontGlifs). The project is then saved with a savedState and opened again from the model
+   * it saved (savedGlifs), so no .glif is parsed; the result carries that savedState as known, for a
+   * remembering store, since the files it wrote are what the import's copy puts on disk.
+   * @param {Map<string, any>} tree @param {{ parsed?: Map<string, any> | null }} [opts]
+   */
+  async function importTree(tree, { parsed = null } = {}) {
+    // A save token names one store's save of one folder (project.js, SAVE_TOKEN): a copied one would let
+    // a tab that holds this project trust its memory of a folder this import replaces.
+    if ([...tree.keys()].some(isToken)) tree = new Map([...tree].filter(([p]) => !isToken(p)));
     let paths = [...tree.keys()];
     let root = findProjectRoot(paths);
     if (root != null) {
@@ -78,22 +91,38 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
     }
     // Plain UFO sources: copy the sources folder into Name.stemma/sources/ as it is (so
     // background layers and other files come along), then save the project around it.
-    const { font, report } = await loadProject(createMemoryFS(tree));
+    const { font, report } = await loadProject(createMemoryFS(tree), { parsed });
     const id = ulid();
     const found = findSources(paths);
     const srcDir = dirname(found.designspace ?? found.ufos[0]);
     const dir = `${safeName(font.familyName, 'Untitled')}.stemma`;
     // The project is put together in memory, then written once, in parallel: saving onto the copied
     // sources would read every file back to compare and write most of them again (issue #190).
-    const mem = createMemoryFS([...tree].filter(([p]) => !srcDir || p.startsWith(srcDir + '/')).map(([p, d]) => [join(dir, 'sources', srcDir ? p.slice(srcDir.length + 1) : p), d]));
+    // No copies in memory: nothing changes these bytes in place before they are written to storage.
+    const mem = createMemoryFS([...tree].filter(([p]) => !srcDir || p.startsWith(srcDir + '/')).map(([p, d]) => [join(dir, 'sources', srcDir ? p.slice(srcDir.length + 1) : p), d]), { copies: false });
     font.project = { dir: null, manifest: { id } };
-    await saveProject(mem, font);
+    const known = parsed ? savedState() : null;
+    const saved = await saveProject(mem, font, { known });
     await writeProject(id, (await mem.list()).map((p) => [p, () => mem.read(p)]));
-    const loaded = await loadProject(mem);
+    const loaded = await loadProject(mem, parsed ? { parsed: savedGlifs(font, saved.root) } : {});
     loaded.report.problems.unshift(...report.problems);
     loaded.report.imported = true;
     loaded.report.assignedIds = report.assignedIds;
-    return { projectId: id, ...loaded };
+    if (known) rekey(known, font, loaded.font);
+    return { projectId: id, ...loaded, known };
+  }
+
+  /**
+   * The .glif bytes a save wrote for each layer, kept for the same layers in the font opened from that
+   * save: its glyph records are new, its layers the saved ones (savedGlifs), and a hit needs both.
+   */
+  function rekey(known, savedFont, opened) {
+    for (const [name, g] of Object.entries(opened.glyphs)) {
+      for (const [mid, layer] of Object.entries(g.layers)) {
+        const hit = known.glifs.get(layer);
+        if (hit && hit.glyph === savedFont.glyphs[name] && savedFont.glyphs[name].layers[mid] === layer) known.glifs.set(layer, { ...hit, glyph: g });
+      }
+    }
   }
 
   /** Parsed .glyphs data (a file, or a package put together) -> a new project, with what was not imported in the report. */
@@ -142,8 +171,8 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
      * UFO folder, with what was not read in the report.
      */
     async importFont({ bytes, fileName = 'Font.otf' }) {
-      const { tree, report } = readFontFile(bytes, { fileName });
-      const r = await importTree(new Map([...tree].map(([p, t]) => [join('sources', p), t])));
+      const { tree, parsed, report } = readFontGlifs(bytes, { fileName });
+      const r = await importTree(tree, { parsed });
       for (const p of report.problems) r.report.problems.push(p); // a loop: a font of 65,535 glyphs can name 131,070 problems, past what a spread passes
       r.report.fontFile = { flavor: report.flavor, names: report.names, notRead: report.notRead, glyphs: report.glyphs };
       return r;

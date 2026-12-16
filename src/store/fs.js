@@ -2,6 +2,9 @@
 // runs the same on OPFS, a folder the person linked, and memory (tests):
 //
 //   list(prefix)        every file path under prefix, recursively, '/'-separated
+//   children(prefix)    the names directly in the folder prefix, sorted, each folder's with a
+//                       trailing '/' ([] for a folder that is not there): a project's manifest is
+//                       found without listing its thousands of files (store.js list)
 //   read(path)          Uint8Array, or null when the file does not exist
 //   write(path, data)   creates folders as needed; data is text or bytes
 //   remove(path)        a file; missing files are ignored
@@ -26,15 +29,33 @@ export async function eachFile(items, fn, limit = 32) {
   await Promise.all(Array.from({ length: Math.min(limit, list.length) }, run));
 }
 
-export function createMemoryFS(initial = []) {
+/**
+ * Files in memory. copies: false keeps the bytes written and hands out the same bytes on read, with no
+ * copy either way, for a tree no caller changes in place (an import's project, put together before it
+ * is written to storage: storeImport.js).
+ * @param {Iterable<[string, string | Uint8Array]>} [initial] @param {{ copies?: boolean }} [opts]
+ */
+export function createMemoryFS(initial = [], { copies = true } = {}) {
   const files = new Map();
+  const own = copies ? (/** @type {Uint8Array} */ d) => d.slice() : (/** @type {Uint8Array} */ d) => d;
   for (const [p, d] of initial) files.set(normalize(p), toBytes(d));
   const under = (prefix) => { const p = normalize(prefix); return (k) => !p || k === p || k.startsWith(p + '/'); };
   return {
     files,
     async list(prefix = '') { return [...files.keys()].filter(under(prefix)).sort(); },
-    async read(path) { const d = files.get(normalize(path)); return d ? d.slice() : null; },
-    async write(path, data) { files.set(normalize(path), toBytes(data).slice()); },
+    async children(prefix = '') {
+      const p = normalize(prefix);
+      const names = new Set();
+      for (const k of files.keys()) {
+        if (p && !k.startsWith(p + '/')) continue;
+        const rest = p ? k.slice(p.length + 1) : k;
+        const slash = rest.indexOf('/');
+        names.add(slash < 0 ? rest : rest.slice(0, slash + 1));
+      }
+      return [...names].sort();
+    },
+    async read(path) { const d = files.get(normalize(path)); return d ? own(d) : null; },
+    async write(path, data) { files.set(normalize(path), own(toBytes(data))); },
     async remove(path) { files.delete(normalize(path)); },
     async removeTree(prefix) { for (const k of [...files.keys()].filter(under(prefix))) files.delete(k); },
     async rename(from, to) { const d = files.get(normalize(from)); if (!d) throw new Error(`rename: ${from} does not exist`); files.set(normalize(to), d); files.delete(normalize(from)); },
@@ -119,6 +140,17 @@ export function createDirectoryFS(root, { syncAccess = false } = {}) {
       });
       return (found ?? []).sort();
     },
+    async children(prefix = '') {
+      const parts = split(prefix);
+      const found = await fresh(parts, async () => {
+        const dir = await dirAt(parts, false);
+        if (!dir) return null;
+        const out = [];
+        for await (const [name, h] of dir.entries()) out.push(h.kind === 'file' ? name : `${name}/`);
+        return out;
+      });
+      return (found ?? []).sort();
+    },
     async read(path) {
       return fresh(dirOf(path), async () => {
         const f = await fileAt(path, false);
@@ -188,6 +220,7 @@ export function subFS(fs, base) {
   const strip = (p) => p.slice(b.length + 1);
   return {
     async list(prefix = '') { return (await fs.list(at(prefix))).map(strip); },
+    children: (p = '') => fs.children(at(p)),
     read: (p) => fs.read(at(p)),
     write: (p, d) => fs.write(at(p), d),
     remove: (p) => fs.remove(at(p)),
