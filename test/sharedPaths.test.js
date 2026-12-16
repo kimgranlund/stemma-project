@@ -9,3 +9,8 @@ test('a contract change with tests and docs is fine; with other code it is repor
   assert.deepEqual(sharedReport(['src/ui/panels/layers.js']).shared, []);
   assert.deepEqual(sharedReport(['src/ops/module.json', 'src/ops/path.js']).other, ['src/ops/path.js']);
 });
+
+test('the root entry files and a folder CONTEXT.md go alongside a contract change, as INDEX.md does', () => {
+  assert.deepEqual(sharedReport(['src/core/model.js', 'AGENTS.md', 'CLAUDE.md', 'src/core/CONTEXT.md']), { shared: ['src/core/model.js'], other: [] });
+  assert.deepEqual(sharedReport(['src/core/CONTEXT.md']).shared, []);
+});
