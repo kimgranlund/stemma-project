@@ -290,7 +290,7 @@ export function handlesInTriangle(p0, d0, a, p3, d1, b, { margin = 0.02, gap = 1
     // runs back has an extremum of its own. Such a curve is left as it is with a tenth to spare, so an
     // S whose tips overlap a little keeps its shape. Past that, the tips are put back in order, short
     // of each other by the margin. Rounding is not re-tested here: tips about in order rarely re-cross
-    // once rounded, and then by a hundredth of the chord.
+    // once rounded, and then typically by a hundredth of the chord.
     const span = dist(p0, p3);
     if (span < 1e-9) return { a, b, clamped: 0, short: 0 };
     const c = scale(sub(p3, p0), 1 / span);
@@ -301,8 +301,9 @@ export function handlesInTriangle(p0, d0, a, p3, d1, b, { margin = 0.02, gap = 1
     // The longer reach is cut first, down to what the shorter leaves, and never below half the room,
     // so a sane handle opposite a runaway one keeps its length; neither goes under the floor.
     const room = Math.max(span - Math.max(span * margin, gap), 0), half = room / 2;
-    if (ra >= rb) { ra = Math.max(room - rb, half); rb = Math.min(rb, room - ra); }
-    else { rb = Math.max(room - ra, half); ra = Math.min(ra, room - rb); }
+    if (ra >= rb) { if (rb > half) ra = rb = half; else ra = room - rb; }
+    else if (ra > half) ra = rb = half;
+    else rb = room - ra;
     let na = ra < a * ka ? ra / ka : a, nb = rb < b * kb ? rb / kb : b, short = 0;
     if (na < floor && na < a) { na = Math.min(a, floor); short++; }
     if (nb < floor && nb < b) { nb = Math.min(b, floor); short++; }
