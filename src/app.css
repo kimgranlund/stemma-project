@@ -144,6 +144,11 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 .small { font-size: var(--text-small); line-height: var(--line-small); }
 .out { background: var(--recessed-face); border-radius: var(--radius); padding: var(--text-edge); margin: var(--inset) 0 0; max-height: var(--scroll-sm); overflow: auto; white-space: pre-wrap; word-break: break-word; font: var(--text-code)/var(--line-code) ui-monospace, SFMono-Regular, Menlo, monospace; }
 .out:empty { display: none; }
+/* The step log stays at its newest line with no script: a column-reverse box starts scrolled to its end. The wrapper's
+   auto margin takes any free space below it, so a few lines sit at the top (docs/design/opening-compiled-fonts.md, 16 December 2026). */
+#log { display: flex; flex-direction: column-reverse; }
+#log > .log-lines { margin-block-end: auto; }
+#log:has(> .log-lines:empty) { display: none; }
 #cli-input { width: 100%; min-block-size: var(--control-h); padding: calc(var(--inset) - var(--border)) calc(var(--text-edge) - var(--border)); border: var(--border) solid var(--field-edge); border-radius: var(--radius); background: var(--field-face); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--text-code); }
 .examples { display: flex; flex-wrap: wrap; gap: var(--gap-hosted); margin-top: var(--inset); }
 .examples button { min-block-size: var(--control-h); font-size: var(--text-small); line-height: var(--line-small); padding: 0 calc(var(--inset) - var(--border)); }
