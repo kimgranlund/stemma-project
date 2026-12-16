@@ -85,35 +85,43 @@ export function makeSTAT(axes, elidedFallbackNameID = 2, values = []) {
 
 // ---------------------------------------------------------------- packed deltas (gvar)
 
-/** Packed deltas: runs of zeros, of bytes and of words, at most 64 to a run. */
+/**
+ * Packed deltas, as fontTools 4.69.1 compiles them (TupleVariation.compileDeltaValues_, read
+ * 16 December 2026): runs of zeros, of bytes and of words, written 64 to a header. A byte run
+ * keeps a single zero and ends at two; a word run ends at a zero or at two byte-sized values. A
+ * run is found whole and then split into 64s, so a zero that lands on a split stays in its run.
+ * @param {number[]} deltas
+ * @returns {Uint8Array}
+ */
 export function packDeltas(deltas) {
   const w = new BinWriter(deltas.length * 2 + 8);
-  let i = 0;
   const n = deltas.length;
   const isByte = (v) => v >= -128 && v <= 127;
-  while (i < n) {
-    if (deltas[i] === 0) {
-      let k = i;
-      while (k < n && deltas[k] === 0 && k - i < 64) k++;
-      w.u8(0x80 | (k - i - 1));
-      i = k;
-    } else if (isByte(deltas[i])) {
-      let k = i;
-      // A byte run continues through a single zero; two zeros in a row start a zero run.
-      while (k < n && k - i < 64 && isByte(deltas[k]) && !(deltas[k] === 0 && deltas[k + 1] === 0)) k++;
-      w.u8(k - i - 1);
-      for (let j = i; j < k; j++) w.i8(deltas[j]);
-      i = k;
-    } else {
-      let k = i;
-      while (k < n && k - i < 64 && deltas[k] !== 0 && !(isByte(deltas[k]) && k + 1 < n && isByte(deltas[k + 1]))) k++;
-      w.u8(0x40 | (k - i - 1));
-      for (let j = i; j < k; j++) {
-        if (deltas[j] < -0x8000 || deltas[j] > 0x7fff) throw new RangeError(`gvar: a delta of ${deltas[j]} does not fit 16 bits`);
-        w.i16(deltas[j]);
-      }
-      i = k;
+  /** Writes deltas[i, k) under headers of at most 64, each header flag | (count - 1). */
+  const chunks = (i, k, flag, put) => {
+    for (let s = i; s < k; s += 64) {
+      const e = Math.min(k, s + 64);
+      w.u8(flag | (e - s - 1));
+      for (let j = s; j < e; j++) put(deltas[j]);
     }
+  };
+  let i = 0;
+  while (i < n) {
+    let k = i;
+    if (deltas[i] === 0) {
+      while (k < n && deltas[k] === 0) k++;
+      chunks(i, k, 0x80, () => {});
+    } else if (isByte(deltas[i])) {
+      while (k < n && isByte(deltas[k]) && !(deltas[k] === 0 && k + 1 < n && deltas[k + 1] === 0)) k++;
+      chunks(i, k, 0, (v) => w.i8(v));
+    } else {
+      while (k < n && deltas[k] !== 0 && !(isByte(deltas[k]) && k + 1 < n && isByte(deltas[k + 1]))) {
+        if (deltas[k] < -0x8000 || deltas[k] > 0x7fff) throw new RangeError(`gvar: a delta of ${deltas[k]} does not fit 16 bits; a variable font's outlines vary by at most 32,767 units between masters`);
+        k++;
+      }
+      chunks(i, k, 0x40, (v) => w.i16(v));
+    }
+    i = k;
   }
   return w.toBytes();
 }

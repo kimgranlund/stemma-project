@@ -71,7 +71,7 @@ function iupContour(deltas, coords) {
 
 /** Contour ranges [start, end) for a glyph: its contours, then the four phantom points. */
 function contourRanges(n, ends) {
-  for (let i = 0; i < ends.length; i++) if (i && ends[i] <= ends[i - 1]) throw new RangeError('iup: path ends must increase (one last point index per path, in order)');
+  for (let i = 0; i < ends.length; i++) if (i && ends[i] < ends[i - 1]) throw new RangeError("iup: path ends must not decrease (one last point index per path, in order; an empty path repeats the one before)");
   if (n !== (ends.length ? ends.at(-1) + 1 : 0) + 4) throw new RangeError('iup: coords must be every point of the glyph plus its four phantom points');
   const all = [...ends, n - 4, n - 3, n - 2, n - 1];
   let start = 0;

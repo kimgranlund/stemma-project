@@ -97,8 +97,16 @@ test('iup: the cases reach the paths they are named for', () => {
   assert.deepEqual(byId['all-points-private'].kept, [[0], [0], null]);
   // Two different sets used once each: the first is shared.
   assert.notDeepEqual(byId.tie.kept[0], byId.tie.kept[1]);
+  // The shared set saves the most bytes: the larger set used twice, not the single point used three times.
+  const shared = byId['shared-by-saving'];
+  assert.equal(shared.kept.filter((k) => k?.length === 1).length, 3);
+  assert.equal(Buffer.from(shared.data, 'hex')[4 + 2] & 0x20, 0x20, 'the first tuple carries its own point numbers');
   // Optimised but not smaller: every delta stays.
   assert.deepEqual(byId['one-point-moves'].kept, [null]);
+});
+
+test('iup: point numbers pack as fontTools packs them, at the edges of their encoding', () => {
+  for (const p of expected.pointSets) assert.equal(hex(packPoints(p.points)), p.data, `${p.points.length} points from ${p.points[0]}`);
 });
 
 test('iup: the variable fonts write the glyph variation data fontTools writes from the same deltas', async () => {

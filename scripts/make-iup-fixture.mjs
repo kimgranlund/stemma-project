@@ -100,9 +100,24 @@ function cases() {
   // A contour that does not move before one that does: the first kept point is past 255, a word run.
   const still = ring(300, 450);
   add('far-apart', [still, square], [[peak(1), [...still.map(() => [0, 0]), ...square.map(() => [10, 5])]]]);
+  // A small point set used three times beside a larger one used twice: the shared set is the one
+  // that saves the most bytes, not the one used most.
+  const scaled = r48.map(([x, y]) => [Math.round((x - 300) / 10), Math.round((y - 300) / 10)]);
+  add('shared-by-saving', [r48], [
+    [peak(1), r48.map(() => [10, 5])],
+    [{ wght: [0, 0.5, 1] }, r48.map(() => [4, 2])],
+    [{ wght: [0, 0.25, 0.5] }, r48.map(() => [2, 1])],
+    [peak(-1), scaled],
+    [{ wght: [-1, -0.5, 0] }, scaled],
+  ]);
+  // A delta at the edge of a 64-delta run: a single zero that lands on the split stays a byte.
+  const r80 = ring(80, 300);
+  add('zero-on-split', [r80], [[peak(1), r80.map((_, i) => (i === 64 ? [0, 0] : [i % 2 ? 5 : -5, i % 3 ? 3 : -3]))]]);
   // Fractional coordinates and deltas: the rounding checks of fontTools 4.69.1 (gvar itself holds whole
   // deltas only, so this case checks the optimiser alone).
   add('fractional', [[[0, 0], [0.5, 100.5], [100.4, 99.6], [100, 0.5], [50.5, -20.5]]], [[peak(1), [[0, 0], [0.5, 10.5], [10.5, 10.4], [10, 0.5], [5.5, -1.5]]]], { fractional: true });
+  // Deltas within 0.5 that round to more than 0.5: not negligible after rounding.
+  add('fractional-negligible', [square], [[peak(1), [[0.5, 0], [0.3, 0.2], [0, 0.4], [0.5, 0]]]], { fractional: true });
   return c;
 }
 

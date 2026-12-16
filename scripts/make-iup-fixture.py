@@ -84,6 +84,10 @@ with open(OUT, 'w') as f:
         'tolerance': TOLERANCE,
         'fonts': fonts,
         'cases': cases,
+        # Point numbers alone, at the edges of their encoding: 127 and 128 points (one- and two-byte
+        # counts), a run of 129 (split at 128), and gaps of 255 and 256 (byte and word runs).
+        'pointSets': [{'points': p, 'data': TupleVariation.compilePoints(frozenset(p)).hex()} for p in [
+            list(range(0, 254, 2)), list(range(0, 256, 2)), list(range(1, 130)), [255, 510], [256, 300, 301]]],
     }, f, indent=1)
     f.write('\n')
 print(f'wrote {OUT}: {sum(len(g) - 1 for g in fonts.values())} glyphs, {len(cases)} cases')
