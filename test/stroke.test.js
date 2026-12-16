@@ -639,3 +639,128 @@ test('stroke: a right-to-left line, a downward line and a self-crossing loop run
     assert.deepEqual(checkGlyph(g).map((c) => c.code).filter((c) => c === 'wrongDirection' || c === 'incompatible'), [], name);
   }
 });
+
+// #464, 16 December 2026: the inner side of two lines meets at their crossing only where that crossing lies inside both
+// inner pieces, in every master; elsewhere it goes through the skeleton node (pivot), as a curve's inner side does.
+const hairpin = (gap, h = 700) => [[0, 0], [gap / 2, h], [gap, 0]];
+/** Signed area of an outline's node polygon, handles included (counterclockwise is positive). */
+const polyArea = (pts) => pts.reduce((s, p, i) => { const q = pts[(i + 1) % pts.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0) / 2;
+
+test('stroke: a hairpin\'s inner join goes through its node, so the outline stays on its legs and runs counterclockwise (#464)', () => {
+  for (const join of ['miter', 'round']) {
+    const { paths, plan } = expandStroke({ points: hairpin(40) }, { widths: [144, 144, 144], cap: ['butt', 'butt'], join });
+    // On main the inner miter node sat at (20, -1,821), 1,821 units below the legs' feet.
+    assert.ok(Math.min(...paths[0].points.map((p) => p[1])) > -3, `${join}: a point below the legs`);
+    assert.ok(polyArea(paths[0].points) > 0, `${join}: runs clockwise`);
+    assert.equal(plan.joins[0].right, 'pivot');
+  }
+});
+
+test('stroke: #464\'s hairpins in the sample font have no wrongDirection or zeroArea, with miter and round joins', async () => {
+  for (const join of ['miter', 'round']) for (const [gap, w] of [[10, 80], [10, 144], [10, 200], [40, 200], [10, 40]]) {
+    const codes = await strokeFindings({ points: hairpin(gap), width: w, join });
+    assert.deepEqual(codes.filter((c) => c === 'wrongDirection' || c === 'zeroArea'), [], `gap ${gap}, width ${w}, ${join}`);
+  }
+});
+
+test('stroke: a hairpin whose inner join fits in Light and overshoots in Bold pivots in both, and the masters match (#464)', async () => {
+  const sk = { points: hairpin(40) };
+  // Width 20 alone keeps the crossing (it lies 0.6 units back on 700-unit legs); width 144 alone overshoots.
+  assert.equal(strokePlan(sk, { widths: [20, 20, 20] }).joins[0].right, 'intersect');
+  const plan = strokePlan(sk, { masters: [{ skeleton: sk, widths: [20, 20, 20] }, { skeleton: sk, widths: [144, 144, 144] }] });
+  assert.equal(plan.joins[0].right, 'pivot');
+  const light = expandStroke(sk, { widths: [20, 20, 20], plan }), bold = expandStroke(sk, { widths: [144, 144, 144], plan });
+  assert.deepEqual(light.paths[0].points.map((p) => p[2]), bold.paths[0].points.map((p) => p[2]));
+  const codes = await strokeFindings({ points: hairpin(40), width: { Light: 20, Bold: 144 } });
+  assert.deepEqual(codes.filter((c) => c === 'wrongDirection' || c === 'incompatible' || c === 'zeroArea'), []);
+});
+
+/** Grid cells where a one-stroke outline's nonzero fill differs from the union of its legs (rectangles) and the bevels at its joins. */
+function cellsOffUnion(sk, w) {
+  const { paths } = expandStroke({ points: sk }, { widths: sk.map(() => w), cap: ['butt', 'butt'], join: 'bevel' });
+  const winding = (poly, x, y) => poly.reduce((n, a, i) => {
+    const b = poly[(i + 1) % poly.length], c = (b[0] - a[0]) * (y - a[1]) - (x - a[0]) * (b[1] - a[1]);
+    return n + (a[1] <= y ? (b[1] > y && c > 0 ? 1 : 0) : (b[1] <= y && c < 0 ? -1 : 0));
+  }, 0);
+  const h = w / 2, normal = (a, b) => { const d = Math.hypot(b[0] - a[0], b[1] - a[1]); return [-(b[1] - a[1]) / d * h, (b[0] - a[0]) / d * h]; };
+  const parts = [];
+  for (let i = 0; i + 1 < sk.length; i++) {
+    const [a, b] = [sk[i], sk[i + 1]], [nx, ny] = normal(a, b);
+    parts.push([[a[0] + nx, a[1] + ny], [b[0] + nx, b[1] + ny], [b[0] - nx, b[1] - ny], [a[0] - nx, a[1] - ny]]);
+    if (i > 0) { const [mx, my] = normal(sk[i - 1], a); for (const s of [1, -1]) parts.push([a, [a[0] + s * mx, a[1] + s * my], [a[0] + s * nx, a[1] + s * ny]]); }
+  }
+  const outline = paths[0].points;
+  let off = 0;
+  for (let x = -200.3; x < 260; x += 2) for (let y = 300.3; y < 700; y += 2) {
+    if ((winding(outline, x, y) !== 0) !== parts.some((q) => winding(q, x, y) !== 0)) off++;
+  }
+  return off;
+}
+
+test('stroke: a stub shorter than the half-width draws the union of its legs, with no hole where the inner join overshot (#464)', () => {
+  // Fable's plan review, note 5: a Z zigzag and a short U already draw correctly on main; a stub this short did not (main:
+  // 1,450 and 3,394 cells off on a finer grid). The stub's inner piece gives its whole length to the join's crossing.
+  for (const sk of [[[0, 0], [0, 500], [30, 470]], [[0, 0], [0, 500], [20, 490]]]) for (const w of [80, 144]) {
+    assert.equal(cellsOffUnion(sk, w), 0, `${JSON.stringify(sk)} at width ${w}`);
+  }
+});
+
+test('stroke: a long V and an N keep their inner joins at the crossing, and their points', () => {
+  for (const [sk, count] of [[[[0, 0], [300, 500], [600, 0]], 6], [[[0, 0], [0, 500], [300, 0], [300, 500]], 8]]) for (const w of [40, 144]) {
+    const { paths, plan } = expandStroke({ points: sk }, { widths: sk.map(() => w), cap: ['butt', 'butt'] });
+    // Each join's inner side, and with a miter its outer side too, meets at the crossing; an outer join gives up none of a piece.
+    assert.ok(plan.joins.every((jn) => jn.left === 'intersect' && jn.right === 'intersect'), JSON.stringify(plan.joins));
+    assert.equal(paths[0].points.length, count);
+  }
+});
+
+test('stroke: a horizontal cap that cuts back a short leg\'s inner side past the join\'s crossing makes that join pivot (#464)', () => {
+  // A leg 120 long at 45 degrees, width 80: the inner crossing takes 97 units of it, and the horizontal cap at its foot
+  // another 40; on main the inner side ran from the crossing back up to the cut, the wrong way along the leg.
+  const sk = { points: [[0, 0], [0, 500], [85, 415]] };
+  assert.equal(expandStroke(sk, { widths: [80, 80, 80], cap: ['butt', 'butt'] }).plan.joins[0].right, 'intersect');
+  assert.equal(expandStroke(sk, { widths: [80, 80, 80], cap: ['horizontal', 'horizontal'] }).plan.joins[0].right, 'pivot');
+});
+
+test('stroke: a tapered hairpin whose inner crossing lies ahead of its legs goes through its node (#464, Fable\'s review)', async () => {
+  // Widths that taper toward the turn put the inner legs' crossing past the join, not behind it: on the PR's first
+  // version (20, 2,102) above legs 700 high, kept as intersect because a crossing ahead counted as no share.
+  for (const [points, widths] of [[[[0, 0], [20, 700], [40, 0]], [100, 40, 100]], [[[300, 0], [300, 700], [300, 0]], [53, 26, 48]]]) {
+    const { paths, plan } = expandStroke({ points }, { widths, cap: ['butt', 'butt'] });
+    assert.equal(plan.joins[0].right, 'pivot', JSON.stringify(points));
+    assert.ok(Math.max(...paths[0].points.map((p) => p[1])) < 701, `${JSON.stringify(points)}: a point above the turn`);
+  }
+  const codes = await strokeFindings({ points: [[300, 0], [300, 700], [300, 0]], widths: [53, 26, 48].map((w, i) => ({ Light: w, Bold: w + [3, 1, -2][i] })) });
+  assert.deepEqual(codes.filter((c) => c === 'wrongDirection' || c === 'incompatible' || c === 'zeroArea'), []);
+});
+
+test('stroke: a stroke plan does not depend on the order of its masters (#464, Fable\'s review)', () => {
+  // Read in the order given, a pivot from the first master changed the second's shares: these swapped gave different joins.
+  const sk = { points: [[378, 295], [221, 248], [27, 143], [189, 210]] };
+  const a = { skeleton: sk, widths: [82, 94, 101, 81] }, b = { skeleton: sk, widths: [114, 56, 133, 7] };
+  assert.deepEqual(strokePlan(sk, { widths: a.widths, masters: [a, b] }).joins, strokePlan(sk, { widths: a.widths, masters: [b, a] }).joins);
+});
+
+test('stroke: a horizontal cap at the start counts its cut on the first leg\'s inner side (#464)', () => {
+  // The leg of the end-cap test above, drawn the other way round.
+  const sk = { points: [[85, 415], [0, 500], [0, 0]] };
+  assert.equal(expandStroke(sk, { widths: [80, 80, 80], cap: ['butt', 'butt'] }).plan.joins[0].left, 'intersect');
+  assert.equal(expandStroke(sk, { widths: [80, 80, 80], cap: ['horizontal', 'butt'] }).plan.joins[0].left, 'pivot');
+});
+
+test('stroke: a cap\'s cut is measured as applyCut slides it, along the skeleton\'s end tangent (#464, Fable\'s review)', () => {
+  // On a tapered leg the side's line tilts from the skeleton's. Measured along the side's line, the first stroke's cut end
+  // seemed to pass its crossing and the join pivoted, though the cut end lies 7 units short of it; the second's cut end
+  // seemed short of its crossing, though it lies a unit past it, so the side ran back.
+  assert.deepEqual(expandStroke({ points: [[263, 257], [57, 482], [115, 188]] }, { widths: [98, 172, 172], cap: ['horizontal', 'vertical'] }).plan.joins[0], { left: 'intersect', right: 'intersect' });
+  assert.equal(expandStroke({ points: [[286, 248], [169, 463], [162, 202]] }, { widths: [150, 137, 64], cap: ['horizontal', 'horizontal'] }).plan.joins[0].left, 'pivot');
+});
+
+test('stroke: an outer join gives up none of a piece, and two parallel inner legs pivot (#464)', () => {
+  // A wide N with a short diagonal, every join a miter: counted as shares, the outer crossings' distances would overrun
+  // the diagonal and pivot its inner joins, which fit.
+  const { plan } = expandStroke({ points: [[0, 0], [0, 300], [200, 0], [200, 300]] }, { widths: [144, 144, 144, 144], cap: ['butt', 'butt'] });
+  assert.deepEqual(plan.joins.map((jn) => [jn.left, jn.right]), [['intersect', 'intersect'], ['intersect', 'intersect']]);
+  // A hairpin with no gap: its inner legs are parallel and never cross.
+  assert.equal(expandStroke({ points: hairpin(0) }, { widths: [80, 80, 80], cap: ['butt', 'butt'] }).plan.joins[0].right, 'pivot');
+});
