@@ -6,7 +6,7 @@ import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { runCommand } from '../src/agent/cli.js';
 import { SCENES, sceneById, lineEntries, masterEntries, entryAt, sceneBox, tableRows, readScenes, writeScenes, MASTER_GAP } from '../src/core/scenes.js';
-import { textToGlyphs, namesForText, textForNames } from '../src/core/text.js';
+import { textToGlyphs, namesForText, textForNames, copyNamesText, COPY_NAME_FORMATS } from '../src/core/text.js';
 import { wrapRuns } from '../src/ui/sceneViews.js';
 
 const fresh = () => createSession({ font: createSampleFont(), glyph: 'n' });
@@ -177,4 +177,26 @@ test('occurrence: a space, a line break or a missing character is a boundary, ne
   const astral = 'o\u{1D400}v';
   const occ = lineOccurrence(font, namesForText(font, astral), astral, 1);
   assert.deepEqual([occ.glyph, occ.left, occ.span], ['v', null, [3, 4]], 'a supplementary character the font lacks keeps its two-unit span and breaks the pair');
+});
+
+test('copy glyph names: the six formats of Glyphs\' Copy Glyph Names, and slashed text reads back as the same glyphs', () => {
+  const font = createSampleFont();
+  font.glyphs['n.sc'] = { ...font.glyphs.n, name: 'n.sc', unicodes: [] };
+  const names = ['n', 'o', 'v', 'n.sc'];
+  const as = (f) => copyNamesText(font, names, f);
+  assert.deepEqual(COPY_NAME_FORMATS.map(([k]) => k), ['space', 'lines', 'comma', 'slash', 'python', 'unicode']);
+  assert.equal(as('space').text, 'n o v n.sc');
+  assert.equal(as('lines').text, 'n\no\nv\nn.sc');
+  assert.equal(as('comma').text, 'n, o, v, n.sc, ', 'a comma and a space after each name, the last too');
+  assert.equal(as('slash').text, '/n/o/v/n.sc');
+  assert.deepEqual(textToGlyphs(font, as('slash').text).map((e) => e.glyph), names, 'slashed names paste into a Line or Proof text');
+  assert.equal(as('python').text, '"n",\n"o",\n"v",\n"n.sc",', 'each name in double quotes, followed by a comma, one per line');
+  assert.deepEqual(as('unicode'), { text: '006E\n006F\n0076\n- # n.sc', left: 1 }, 'n.sc has no value: written as "- # n.sc" and counted');
+  const odd = 'a"b\\c';
+  assert.equal(copyNamesText({ glyphs: { [odd]: {} } }, [odd], 'python').text, '"a\\"b\\\\c",', 'a double quote and a backslash are escaped');
+  const many = { glyphs: { langle: { unicodes: [0x27e8, 0x3008] }, bold: { unicodes: [0x1d400] }, tab: { unicodes: [0x9] } } };
+  assert.deepEqual(copyNamesText(many, ['langle', 'bold', 'tab'], 'unicode'), { text: '27E8, 3008\n1D400\n0009', left: 0 },
+    'several values on one line joined by ", "; a value above FFFF in full; at least four digits');
+  assert.equal(copyNamesText(font, ['n', 'gone'], 'space').text, 'n', 'a name not in the font is left out');
+  assert.throws(() => copyNamesText(font, names, 'xml'), /the formats are space, lines, comma, slash, python, unicode/);
 });

@@ -17,7 +17,7 @@ import { createStageHalf, drawHalf, fitHalf } from './canvas/stageHalf.js';
 import { sceneEntryAt } from './canvas/sceneContext.js';
 import { mountTensionControl } from './canvas/tensionControl.js';
 import { mountBoundsControl } from './canvas/boundsControl.js';
-import { masterById, layerInView, masterOfTarget, targetLabel, targetSpelling } from './core/model.js';
+import { masterById, layerInView, layerShown, masterOfTarget, targetLabel, targetSpelling } from './core/model.js';
 import { componentsAt } from './core/interpolate.js';
 import { imageHash } from './core/backgroundImage.js';
 import { measureLayer } from './measure/index.js';
@@ -42,7 +42,7 @@ import { createViewState } from './ui/viewState.js';
 import { mountProposals } from './ui/proposalsPanel.js';
 import { mountInfo } from './ui/infoPanel.js';
 import { mountLog } from './ui/logPanel.js';
-import { SCENES, sceneById } from './core/scenes.js';
+import { SCENES, sceneById, VIEW_PARTS } from './core/scenes.js';
 import { escapeHtml } from './core/html.js';
 
 const $ = (id) => document.getElementById(id);
@@ -361,10 +361,9 @@ function renderGlyphList() {
   const m = masterById(session.font, masterOfTarget(s.master));
   $('glyph-list').innerHTML = Object.entries(session.font.glyphs).map(([name, g]) => {
     // The glyph in view shows the layer in view; the others stay on its master (#251).
-    const own = name === s.glyph ? layerInView(g, s.master) : null;
-    const layer = own ?? g.layers[m.id];
+    const shown = layerShown(g, s.master, name === s.glyph);
     let svg = '';
-    try { svg = layerToSVG(session.live(layer, own ? s.master : m.id).layer, { metrics: m.metrics, pad: 40, fill: 'currentColor' }); } catch { svg = ''; }
+    try { svg = shown ? layerToSVG(session.live(shown.layer, shown.target).layer, { metrics: m.metrics, pad: 40, fill: 'currentColor' }) : ''; } catch { svg = ''; }
     return `<button type="button" class="glyph-cell" data-glyph="${escapeHtml(name)}" aria-pressed="${name === s.glyph}" title="${escapeHtml(name)}">${svg}<span>${escapeHtml(name)}</span></button>`;
   }).join('');
   for (const b of /** @type {NodeListOf<HTMLElement>} */ ($('glyph-list').querySelectorAll('[data-glyph]'))) b.onclick = () => { session.canvas.setGlyph(b.dataset.glyph); fitAll(); };
@@ -531,6 +530,22 @@ ui.effect(() => [ui.font(), ui.glyph(), ui.master(), ui.selection(), ui.scene(),
 ui.effect(() => Object.keys(ui).filter((k) => !['sync', 'dispose', 'effect'].includes(k)).map((k) => ui[k]()), () => requestRender());
 
 $('fit').onclick = () => fit();
+// The View menu: one checkbox row per part the canvas can hide (VIEW_PARTS), each the CLI's scene show PART on|off.
+for (const part of VIEW_PARTS) {
+  const row = document.createElement('label');
+  row.className = 'menu-check';
+  const box = document.createElement('input');
+  box.type = 'checkbox';
+  box.setAttribute('role', 'menuitemcheckbox');
+  box.dataset.viewPart = part.id;
+  box.onchange = () => session.canvas.setShown(part.id, box.checked);
+  row.append(box, ` ${part.label}`);
+  $('view-parts').append(row);
+}
+ui.effect(() => ui.hidden(), (hidden) => {
+  const off = new Set(hidden.split(' '));
+  for (const box of /** @type {NodeListOf<HTMLInputElement>} */ ($('view-parts').querySelectorAll('input[data-view-part]'))) box.checked = !off.has(box.dataset.viewPart ?? '');
+});
 $field('all-masters').onchange = (e) => session.canvas.setAllMasters(/** @type {HTMLInputElement} */ (e.target).checked);
 $('undo').onclick = () => session.recorded('undo', () => session.tools.history('undo'));
 $('redo').onclick = () => session.recorded('redo', () => session.tools.history('redo'));

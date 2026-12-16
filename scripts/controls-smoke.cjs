@@ -168,6 +168,28 @@ async function keyboard(page) {
   check(await page.evaluate(() => document.activeElement?.matches('[data-menu="app"] [role="menuitem"]:last-of-type, [data-menu="app"] [role="menuitem"]') && document.querySelector('[data-menu="app"]').open), 'Up opens the menu on an item');
   await page.keyboard.press('Escape');
 
+  // The View menu (the canvas bar): it opens upward on its checkbox rows, Home and End reach its ends, Space hides a
+  // part without closing it, and the stage hides that part's group.
+  const view = '[data-menu="view"]';
+  const focusedPart = () => page.evaluate(() => /** @type {HTMLElement} */ (document.activeElement)?.dataset?.viewPart);
+  await page.focus(`${view} > summary`);
+  await page.keyboard.press('ArrowDown');
+  check(await focusedPart() === 'nodes', 'Down opens the View menu on its first row');
+  check(await page.evaluate((v) => document.querySelector(`${v} .menu-items`).getBoundingClientRect().bottom <= document.querySelector(`${v} > summary`).getBoundingClientRect().top, view), 'the View menu opens upward');
+  await page.keyboard.press('End');
+  check(await focusedPart() === 'fill', 'End reaches the last row');
+  await page.keyboard.press('Home');
+  check(await focusedPart() === 'nodes', 'Home reaches the first row');
+  await page.keyboard.press('Space');
+  await page.waitForFunction(() => document.querySelector('#stage').dataset.hide === 'nodes', null, { timeout: 2000 }).catch(() => {});
+  check(await page.evaluate((v) => document.querySelector(v).open && !document.querySelector('[data-view-part="nodes"]').checked, view), 'Space unchecks the row and the menu stays open');
+  check(await page.evaluate(() => getComputedStyle(document.querySelector('#nodes')).display === 'none' && getComputedStyle(document.querySelector('#handles')).display === 'none'), 'the stage hides the nodes and handles');
+  await page.keyboard.press('Space');
+  await page.waitForFunction(() => !document.querySelector('#stage').dataset.hide, null, { timeout: 2000 }).catch(() => {});
+  check(await page.evaluate(() => getComputedStyle(document.querySelector('#nodes')).display !== 'none'), 'Space again shows them');
+  await page.keyboard.press('Escape');
+  check(await page.evaluate((v) => !document.querySelector(v).open && document.activeElement?.matches(`${v} > summary`), view), 'Escape closes the View menu and returns focus to its trigger');
+
   // A menu opened by a click and used by arrows comes back marked keyboard, so Enter opens it again (with every node
   // selected, Enter must not toggle smooth instead).
   await page.mouse.click(st.x + 20, st.y + st.height - 20);
