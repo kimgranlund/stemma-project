@@ -1,15 +1,33 @@
 // Times the ink-outline pass: the union of every layer's paths, on 200 glyphs
 // in 2 masters drawn as overlapping strokes (stems, bowls, arches, bars).
 // This is the workload the pure-JS path booleans are compared on when a
-// WebAssembly backend is tried (pathOps.use(backend)).
+// WebAssembly backend is tried (pathOps.use(backend)); the results are in
+// docs/design/bezier-editor-spec.md, "WebAssembly path booleans, benchmarked".
 //
 //   node scripts/bench-ink-outline.mjs [--glyphs 200] [--runs 5]
+//       [--backend js | pathkit | canvaskit | clipper2 | path/to/backend.mjs] [--modules DIR] [--compare]
+//
+// --backend names a WebAssembly adapter in scripts/bench-backends/ or a module whose default export is
+// a backend ({ name, boolean, fit }) or an async function returning one. The WebAssembly packages are
+// not dependencies of this repo: --modules is a folder outside it where they are installed with
+// `npm i --no-save`. --compare checks every layer's result against the JS backend's by geometry: the
+// area of their xor (exact on the curves) and the signed area, which catches a reversed contour. It
+// exits 1 when a layer differs.
 
-import { makeLayer } from '../src/core/model.js';
-import { pathOps, inkOutline } from '../src/pathops/index.js';
+import { makeLayer, pathArea, flattenPath } from '../src/core/model.js';
+import { pathOps, inkOutline, jsBackend } from '../src/pathops/index.js';
 
-const arg = (name, d) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? Number(process.argv[i + 1]) : d; };
-const GLYPHS = arg('glyphs', 200), RUNS = arg('runs', 5);
+const argv = process.argv.slice(2);
+const str = (name, d) => { const i = argv.indexOf(`--${name}`); return i >= 0 && i + 1 < argv.length ? argv[i + 1] : d; };
+const num = (name, d) => {
+  const v = str(name, null);
+  if (v === null) return d;
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < 1) { console.error(`--${name} takes a whole number of 1 or more, as in --${name} ${d}; got ${v}`); process.exit(2); }
+  return n;
+};
+const GLYPHS = num('glyphs', 200), RUNS = num('runs', 5);
+const BACKEND = str('backend', 'js'), MODULES = str('modules', null), COMPARE = argv.includes('--compare');
 
 // A seeded random, so every run times the same drawings.
 let seed = 7;
@@ -56,23 +74,91 @@ const layers = [];
 for (let i = 0; i < GLYPHS; i++) for (const bold of [false, true]) layers.push(drawGlyph(i, bold));
 const nodes = layers.reduce((s, l) => s + l.paths.reduce((a, p) => a + p.points.filter((q) => q.kind === 'node').length, 0), 0);
 
-// Warm up, then time fresh layer objects each run (inkOutline caches per layer).
-for (const l of layers.slice(0, 20)) pathOps.union(l.paths);
-const times = [];
-let junctions = 0, outPaths = 0;
+const backend = await loadBackend(BACKEND);
+pathOps.use(backend);
+
+// Warm up on one full pass, so the JIT and WebAssembly tier-up have settled for either backend,
+// then time fresh layer objects each run (inkOutline caches per layer).
+for (const l of layers) inkOutline({ ...l });
+if (backend.stats) for (const k of Object.keys(backend.stats)) backend.stats[k] = 0;
+const times = [], perLayer = [];
+let results = [];
 for (let r = 0; r < RUNS; r++) {
   const fresh = layers.map((l) => ({ ...l }));
   const t0 = performance.now();
-  junctions = 0; outPaths = 0;
-  for (const l of fresh) {
-    const o = inkOutline(l);
-    outPaths += o.layer.paths.length;
-    for (const s of o.source.values()) if (s.junction) junctions++;
-  }
+  results = fresh.map((l) => { const a = performance.now(); const o = inkOutline(l); perLayer.push(performance.now() - a); return o; });
   times.push(performance.now() - t0);
 }
 times.sort((a, b) => a - b);
+perLayer.sort((a, b) => a - b);
 const median = times[Math.floor(times.length / 2)];
-console.log(`backend ${pathOps.backend}: ${layers.length} layers (${GLYPHS} glyphs x 2 masters), ${nodes} source nodes`);
-console.log(`ink outline pass: median ${median.toFixed(1)} ms over ${RUNS} runs (${(median / layers.length).toFixed(2)} ms per layer), best ${times[0].toFixed(1)} ms`);
+const pct = (q) => perLayer[Math.min(perLayer.length - 1, Math.floor(q * perLayer.length))];
+let junctions = 0, outPaths = 0;
+for (const o of results) { outPaths += o.layer.paths.length; for (const s of o.source.values()) if (s.junction) junctions++; }
+console.log(`backend ${pathOps.backend}: ${layers.length} layers (${GLYPHS} glyphs x 2 masters), ${nodes} source nodes, Node ${process.versions.node}`);
+console.log(`ink outline pass: median ${median.toFixed(1)} ms over ${RUNS} runs (${(median / layers.length).toFixed(3)} ms per layer), best ${times[0].toFixed(1)} ms`);
+console.log(`per layer: median ${pct(0.5).toFixed(3)} ms, p95 ${pct(0.95).toFixed(3)} ms, max ${perLayer[perLayer.length - 1].toFixed(3)} ms`);
 console.log(`result: ${outPaths} paths, ${junctions} junction corners`);
+if (backend.initMs !== undefined) console.log(`load: ${backend.initMs.toFixed(1)} ms to compile and start; ${(backend.wasmBytes / 1024).toFixed(0)} KB .wasm + ${(backend.glueBytes / 1024).toFixed(0)} KB glue`);
+if (backend.stats) {
+  const s = backend.stats, per = (ms) => `${(ms / RUNS).toFixed(1)} ms`;
+  console.log(`split per pass: marshalling ${per(s.marshalMs)}, operation ${per(s.opMs)}, source-map recovery ${per(s.recoverMs)}${s.unmatched ? `; ${s.unmatched / RUNS} output segments matched no source segment` : ''}`);
+}
+
+if (COMPARE) {
+  // Geometry against the JS backend, layer by layer. A fresh layer keeps inkOutline's cache out of it.
+  // The xor's area over the outline's length is the mean gap between the two outlines. Allowed: 0.002
+  // units, float32 rounding along a long curve; a 10-unit ink trap gives about 0.03 on these glyphs.
+  const GAP_TOL = 0.002;
+  let bad = 0, worst = null, sameIds = 0, pathDiff = 0, maxGap = 0;
+  results.forEach((o, i) => {
+    const js = jsBackend.boolean(layers[i].paths.filter((p) => p.closed), [], 'union');
+    const area = (ps) => ps.reduce((a, p) => a + pathArea(p), 0);
+    const xor = Math.abs(area(jsBackend.boolean(js.paths, o.layer.paths.filter((p) => p.closed), 'xor').paths));
+    const signed = Math.abs(area(js.paths) - area(o.layer.paths.filter((p) => p.closed)));
+    const length = js.paths.reduce((a, p) => a + perimeter(p), 0);
+    const gap = (xor + signed) / length;
+    maxGap = Math.max(maxGap, gap);
+    if (js.paths.length !== o.layer.paths.filter((p) => p.closed).length) pathDiff++;
+    // Ids up to where each loop starts: a loop of junctions alone has no source start node.
+    const ids = (ps) => ps.map((p) => { const n = p.points.map((q) => q.id); const s = n.indexOf([...n].sort()[0]); return p.id + ':' + n.slice(s).concat(n.slice(0, s)).join(','); }).join('|');
+    if (ids(js.paths) === ids(o.layer.paths.filter((p) => p.closed))) sameIds++;
+    if (gap > GAP_TOL) {
+      bad++;
+      if (!worst || gap > worst.gap) worst = { layer: `${layers[i].glyph}/${layers[i].masterId}`, xor, signed, gap };
+    }
+  });
+  console.log(`compare with js: ${layers.length - bad} of ${layers.length} layers match (mean gap within ${GAP_TOL} units; largest ${maxGap.toExponential(1)}); same ids as js on ${sameIds}; path count differs on ${pathDiff}`);
+  if (bad) {
+    console.log(`worst: ${worst.layer}, xor area ${worst.xor.toFixed(2)} unit², signed area off by ${worst.signed.toFixed(2)}, mean gap ${worst.gap.toFixed(4)} units`);
+    process.exit(1);
+  }
+}
+
+function perimeter(path) {
+  const pts = flattenPath(path, 16);
+  let l = 0;
+  for (let i = 0; i < pts.length; i++) l += Math.hypot(pts[(i + 1) % pts.length].x - pts[i].x, pts[(i + 1) % pts.length].y - pts[i].y);
+  return l;
+}
+
+async function loadBackend(name) {
+  if (name === 'js') return jsBackend;
+  const adapters = {
+    pathkit: async () => (await import('./bench-backends/skia.mjs')).loadSkia({ modules: needModules(), build: 'pathkit' }),
+    canvaskit: async () => (await import('./bench-backends/skia.mjs')).loadSkia({ modules: needModules(), build: 'canvaskit' }),
+    clipper2: async () => (await import('./bench-backends/clipper2.mjs')).loadClipper2({ modules: needModules() }),
+  };
+  if (adapters[name]) return adapters[name]();
+  const { pathToFileURL } = await import('node:url');
+  const { resolve } = await import('node:path');
+  const mod = await import(pathToFileURL(resolve(name)).href);
+  const b = typeof mod.default === 'function' ? await mod.default({ modules: MODULES }) : mod.default;
+  if (!b) { console.error(`--backend ${name}: the module has no default export. Export a backend ({ name, boolean, fit }) or an async function returning one.`); process.exit(2); }
+  return b;
+}
+function needModules() {
+  if (MODULES) return MODULES;
+  console.error(`--backend ${BACKEND} needs --modules DIR: a folder outside the repo with the package installed, as in\n  mkdir /tmp/wasm-bench && cd /tmp/wasm-bench && npm i --no-save pathkit-wasm@1.0.0 canvaskit-wasm@0.42.0 clipper2-wasm@0.4.0`);
+  process.exit(2);
+}

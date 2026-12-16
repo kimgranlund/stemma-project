@@ -319,6 +319,32 @@ Every key the canvas answers to, compared with Glyphs. The keys are read in one 
 - **Cmd-Option arrows** on a Mac are left to Chrome's tab switching and do nothing on the canvas; Glyphs gives them no meaning in the sources either.
 - Cmd-Shift-R (Correct Path Direction) is a hard reload in Chrome and Firefox; neither reserves it, so the canvas takes it.
 
+## WebAssembly path booleans, benchmarked
+
+Run on 16 December 2026 for the second half of the path-booleans decision (Decisions, 11 December 2026). This is a measurement for Kim to decide on, not a decision: nothing is adopted, and every package below would be a new dependency.
+
+**Workload.** `node scripts/bench-ink-outline.mjs`: the union of every layer's closed paths, 200 glyphs in 2 masters (400 layers, 5,200 source nodes, 2,822 junctions). One full pass warms up, then 7 timed passes; each backend ran twice, and both medians are given. Node 22.23.5 in a 4-core cloud container; not measured in a browser (V8 there too, but WebAssembly start-up and memory differ in a page or worker).
+
+**Fair on the contract, not just the operation.** A WebAssembly library returns bare contours. The contract in `src/pathops/index.js` also needs each output node mapped to its source node or to the two segments that cross there, the JS backend's ids (so they match across masters), exact curves and an unchanged outline when nothing overlaps. `scripts/bench-backends/recover.mjs` rebuilds all of that from the geometry (splitting lines Skia joined, re-orienting contours by nesting, refining Skia's float32 crossings on the source curves, rebuilding each run from its source curve), and its time is counted. `scripts/bench-backends/contract.mjs` runs `test/pathops.test.js` on an adapter; `--compare` checks every layer against the JS result by the area of their xor (exact on the curves) and their signed area, and its negative controls (a moved path, reversed contours) are in `test/benchInkOutline.test.js`.
+
+| Backend (npm, checked 16 December 2026) | Pass, median of 7 (run 1, run 2) | Operation / marshalling / recovery per pass (run 1; run 2) | Per layer p95 (run 1, run 2); max | Contract tests | Geometry vs JS | Size, start-up |
+|---|---|---|---|---|---|---|
+| Pure JS, `src/pathops/js` | 111, 95 ms | all in JS | 0.74, 0.59 ms; 5.5, 3.5 ms | 10 of 10 | itself | none |
+| `pathkit-wasm` 1.0.0 (Skia PathOps, BSD-3-Clause, last release February 2022) | 92, 87 ms | 19 / 9 / 62; 19 / 9 / 56 ms | 0.42, 0.39 ms; 4.4, 6.9 ms | 9 of 10 | 400 of 400 layers, same ids | 317 KB .wasm + 33 KB, 5 ms |
+| `canvaskit-wasm` 0.42.0 (all of Skia, BSD-3-Clause, August 2026) | 81, 92 ms | 16 / 9 / 57; 17 / 10 / 65 ms | 0.37, 0.44 ms; 6.0, 5.1 ms | 9 of 10 | 400 of 400 layers, same ids | 7.1 MB .wasm + 118 KB, 40 ms |
+| `clipper2-wasm` 0.4.0 (polygons, BSL-1.0): speed floor only | 119, 136 ms | 7 / 20 / 93; 8 / 23 / 103 ms (recovery here is the refit) | 0.70, 0.83 ms; 6.0, 8.0 ms | 3 of 10 | 100 of 400 layers; mean gap up to 0.21 units | 209 KB + 53 KB, 7 ms |
+
+The one contract test both Skia builds fail checks that the default backend is named `js`, so it fails for any other backend by design. Clipper2 flattens curves and refits them, so it cannot keep curves exact or map nodes back; it is listed only to show that a polygon clipper's own operation (7 ms) is not where the time goes.
+
+**What the numbers say.**
+
+- Skia's operation alone is 5 to 6 times faster than the whole JS pass (16 to 19 ms against about 100 ms). Meeting the contract costs most of that back: the whole pass is about 1.1 to 1.3 times faster, close to the spread between two runs of the same backend (95 and 111 ms for JS). Recovery is plain JS and not tuned; with recovery free, the floor is marshalling plus operation, about 27 ms, 3.5 times faster.
+- The JS pass already costs 0.24 to 0.28 ms per layer, about a sixteenth of the 4 ms frame budget, and runs in a worker for font-wide work. The worst single layer (3.5 to 8 ms) moves between runs of the same backend, which suggests pauses such as garbage collection rather than one hard glyph; that was not checked further.
+- `pathkit-wasm` has had no release since February 2022; `canvaskit-wasm` is maintained but 22 times larger, for a library whose only part used here is PathOps.
+- Curve fitting was not compared: nothing outside `src/pathops/` calls `pathOps.fit` yet, and the ink-outline pass does not fit.
+
+**Recommendation.** Keep the pure-JS backend and add no WebAssembly dependency now. Look again when a real font's ink-outline pass costs more than 2 ms per layer at p95, or a font-wide pass in the worker more than a second; then the candidate is Skia PathOps with a tuned recovery layer, measured in the browser. To reproduce: install the packages in a folder outside the repo (`npm i --no-save pathkit-wasm@1.0.0 canvaskit-wasm@0.42.0 clipper2-wasm@0.4.0`) and run `node scripts/bench-ink-outline.mjs --backend pathkit --modules <that folder> --compare`.
+
 ## Sources
 
 Each source below was read on 11 December 2026, and each line says what the spec takes from it. Where the published page could not be opened from Stemma's build environment, the source file it is built from was read instead, and that file is the one linked.
