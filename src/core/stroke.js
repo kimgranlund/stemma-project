@@ -90,7 +90,9 @@ const SHARE = (3 * Math.PI) / 180;
 /** A line and a curve whose offset tangents at a smooth node are within this angle stay a smooth node: a quarter of a degree, half the tolerance of the quality row `smoothness`, leaving room for rounding. */
 const SMOOTH = (0.25 * Math.PI) / 180;
 // Two offset legs of the control polygon closer than 2 degrees to parallel meet far off, or nowhere
-// the curve goes: the leg's own end is the handle then (a reader's snapped plumb tangents, #339).
+// the curve goes: the leg's own end is the handle then (a reader's snapped plumb tangents, #339). The
+// legs behind the runaway handles on the lettering pieces were under a degree apart; 2 leaves a
+// margin and changed no arc in a sweep of 4,500 (Fable's review of #432).
 const PARALLEL = Math.sin((2 * Math.PI) / 180);
 
 /** Second derivative of a cubic. @param {Vec[]} c @param {number} t @returns {Vec} */

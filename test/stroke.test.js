@@ -345,14 +345,28 @@ test('stroke: a short, almost straight segment between a stem and a curve has si
   assert.ok(err < 3.25, `${err.toFixed(2)} units off the exact offset`);
 });
 
-test('stroke: an S-curve whose width changes, where the tips are put back in order, stays as close to the exact offset as before (#339)', () => {
-  // Inflected, widths 23 to 97: on main 8.32 units off at worst (the outline of a varying width S is a fit), and the cut moves it to 9.10.
-  // The bound is main's value plus one unit, so a cut that bends a genuine S out of shape fails here.
-  const sk = [[0, 0], [87, 0, 'o'], [65, 101, 'o'], [231, 101]];
-  const r = expandStroke({ points: sk }, { widths: [23, 97], cap: ['butt', 'butt'] });
-  assert.ok(r.clamps.clamped > 0, 'the cut fires on this curve');
-  const err = offsetError([{ c: sk.map(([x, y]) => ({ x, y })), w0: 23, w1: 97 }], r.paths[0].points);
-  assert.ok(err < 8.32 + 1, `${err.toFixed(2)} units off the exact offset`);
+test('stroke: an S-curve whose tips overlap along the chord but which runs forward keeps the shape it had (#339, Fable review of #432)', () => {
+  // A guard (main passes it). Found by Fable's sweep: cutting these whenever the tips overlapped moved the outline 14.93 and 6.42 units off the exact
+  // offset, where main is 1.28 and 0.69 units off. They run forward along their chords, so they are left as they are.
+  for (const [sk, w0, w1, main] of [[[[0, 0], [-198.8, -153.6, 'o'], [-29.9, -142.9, 'o'], [-107.4, -398.4]], 15, 15, 1.28], [[[0, 0], [176.9, 98.1, 'o'], [80.8, 122.3, 'o'], [235.5, 337]], 23.2, 20.9, 0.69]]) {
+    const r = expandStroke({ points: sk }, { widths: [w0, w1], cap: ['butt', 'butt'] });
+    const err = offsetError([{ c: sk.map(([x, y]) => ({ x, y })), w0, w1 }], r.paths[0].points);
+    assert.ok(err < main + 0.05, `${err.toFixed(2)} units off the exact offset, main ${main}`);
+  }
+});
+
+test('stroke: offset legs about parallel take the leg end, so the short segment\'s side handles are about a third of its span (#339)', () => {
+  // Without the parallel test the legs met far off, and the tip cut alone left each handle near half the span.
+  const pts = expandStroke(RIBBON, { widths: RIBBON.widths, cap: ['butt', 'butt'] }).paths[0].points, n = pts.length;
+  let seen = 0;
+  for (let i = 0; i < n; i++) {
+    if (pts[i][2] === 'o' || pts[(i + 1) % n][2] !== 'o') continue;
+    const [p0, p1, p2, p3] = [0, 1, 2, 3].map((k) => pts[(i + k) % n]), span = Math.hypot(p3[0] - p0[0], p3[1] - p0[1]);
+    if (span > 50) continue; // the short segment's two sides, 41 units each
+    seen++;
+    for (const [a, b] of [[p0, p1], [p3, p2]]) assert.ok(Math.hypot(b[0] - a[0], b[1] - a[1]) < 0.4 * span, `handle ${Math.hypot(b[0] - a[0], b[1] - a[1]).toFixed(1)} on a span of ${span.toFixed(1)}`);
+  }
+  assert.equal(seen, 2);
 });
 
 test('stroke: a smooth node whose offset turns is a corner on that side, decided once so every master has the same node types', async () => {
