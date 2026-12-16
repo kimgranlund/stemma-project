@@ -18,6 +18,7 @@ Page chrome outside the canvas: layout, the File menu, decision cards, problems,
 | `infoModel.js` | What the Info panel shows, as plain data: pure, so tests read it without a DOM (src/ui/infoPanel.js draws it). |
 | `infoPanel.js` | The Info panel under the canvas: what is selected, its coordinates as fields, its measures, the same point in the other masters, and a slider per smart-component axis. |
 | `layout.js` | The screen layout's chrome: the rail and its left pane, the two pane resizers, and the right pane's tabs (docs/design/screen-layout.md). |
+| `linkRoute.js` | A link that opens a project and a line of glyphs, as Glyphs' URL scheme does: glyphsapp://show/ opens files by path and adds a tab of glyphs chosen by name, with layer ids, … |
 | `logModel.js` | The Log and Changes tabs' content as plain data: pure, so tests read it without a DOM (src/ui/logPanel.js draws it). |
 | `logPanel.js` | The Log and Changes tabs as Solid components (docs/design/code-rubric.md, section P), drawing logLines and undoItems from logModel.js. |
 | `module.json` | The folder's manifest: tier ui, may import core, agent, store, diag, vocab, skills, tools, vendor; runs in page, node; touches the DOM. |

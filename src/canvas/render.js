@@ -184,10 +184,10 @@ export function renderFrame(stage, st) {
       `<line class="sidebearing" x1="${w}" x2="${w}" y1="${m.descender ?? -250}" y2="${m.ascender ?? 750}" vector-effect="non-scaling-stroke"/>`;
 
     // #context
-    // Each entry: { layer, offset, cls? }. cls "solid" draws a glyph of the text line at full ink.
+    // Each entry: { layer, offset, dy?, cls? }. cls "solid" draws a glyph of the text line at full ink; "cloud" a mark on a selected anchor.
     const px = (n) => f1(n / z);
     g.context.innerHTML = (st.context ?? [])
-      .map(({ layer: l, offset, cls }) => `<path class="context${cls ? ` ${cls}` : ''}" transform="translate(${offset} 0)" d="${l.paths.map(pathToD).join('')}"/>`).join('') +
+      .map(({ layer: l, offset, dy, cls }) => `<path class="context${cls ? ` ${cls}` : ''}" transform="translate(${offset} ${dy ?? 0})" d="${l.paths.map(pathToD).join('')}"/>`).join('') +
       // Linked marks: the selected points' twins in the other masters, as rings of a constant screen size.
       (st.marks ?? []).map((k) => `<circle class="linked-mark" cx="${f1(k.x)}" cy="${f1(k.y)}" r="${px(5)}" vector-effect="non-scaling-stroke"/>`).join('') +
       // Labels under the baseline (the Masters scene's master names), flipped upright.
