@@ -2601,6 +2601,37 @@
    ]
   },
   {
+   "id": "glyph-batch-rename",
+   "category": "glyph",
+   "request": "Give the n and the o a .ss01 suffix in one go, as Glyphs' batch rename does with an empty Find; the glyph that places o follows.",
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"o.copy\"}},{\"op\":\"addComponent\",\"args\":{\"base\":\"o\",\"useWidth\":true}}] -- o by reference",
+    "edit [{\"op\":\"renameGlyphs\",\"args\":{\"glyphs\":[\"n\",\"o\"],\"find\":\"\",\"replace\":\".ss01\"}}] -- Add .ss01"
+   ],
+   "expect": [
+    {
+     "glyph": "n",
+     "exists": false
+    },
+    {
+     "glyph": "o",
+     "exists": false
+    },
+    {
+     "glyph": "n.ss01",
+     "exists": true
+    },
+    {
+     "metrics": "o.copy/Light",
+     "left": 50,
+     "right": 50
+    },
+    {
+     "undo": "Add .ss01"
+    }
+   ]
+  },
+  {
    "id": "glyph-create-letter",
    "category": "glyph",
    "request": "Create the letter K.",
