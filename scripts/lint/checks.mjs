@@ -799,7 +799,7 @@ const rubricRules = {
       '| F3 | Major | The public API block matches. |',
       'An edit is { op, args }. Routing is **one envelope**, the same from the canvas, the CLI and a worker everywhere.',
       'A thread changes one folder freely, and shared contracts go first alone.',
-      'The root CLAUDE.md routes. Every folder has an INDEX.md file kept current.',
+      'The root AGENTS.md routes. Every folder has an INDEX.md file kept current.',
       'Only L0 ops change geometry, and imports point down the stack always.',
       // Good parts, which exact keeps unflagged: a bare id in prose, a practice table keyed by name, a short shared phrase, a paraphrase.
       'A1 came from the first cleanup slice.', 'Why: an edit is data so it can be replayed.', '| **Checks that bite** | the prototype |', 'An edit is data.',
@@ -808,7 +808,7 @@ const rubricRules = {
       '---', 'paths:', '  - "src/**"', '---', '', '# Layering (A)', '', 'Only L0 ops change geometry, and imports point down the stack always.', '',
       '- **A2, blocker.** An edit is `{ op, args }`. Routing is one envelope, the same from the canvas, the CLI and a worker everywhere.',
       '- **X9.** A thread changes one folder freely, and shared contracts go first alone.',
-      '- **F1, major.** The root CLAUDE.md routes. Every folder has an INDEX.md file kept current.',
+      '- **F1, major.** The root AGENTS.md routes. Every folder has an INDEX.md file kept current.',
       '- **A9, major.** Short rule.',
     ].join('\n')).map((r) => ({ ...r, file: 'layering.md' })),
   },

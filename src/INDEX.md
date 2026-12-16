@@ -19,8 +19,8 @@ The app's code, one folder per tier or job. Lower folders never import higher on
 | [`export/`](export/INDEX.md) | Font binaries from a Stemma font: static OTF and TTF per master and instance, and one variable TTF. |
 | [`formats/`](formats/INDEX.md) | File syntaxes with no model and no I/O: XML, plist (OpenStep and XML), designspace axis mapping, UFO file names and the OpenType feature file (`fea.js`). |
 | [`kernel/`](kernel/INDEX.md) | The operation kernel: the one shared registry, with every L0 operation from `ops/` and the treatment operations from `treatments/ops.js` registered on it. |
-| [`measure/`](measure/INDEX.md) | L1 measures: properties derived from a layer's geometry as pure functions, never stored. |
-| [`ops/`](ops/INDEX.md) | The L0 operations: the only code that changes geometry. |
+| [`measure/`](measure/INDEX.md) | L1 measures. |
+| [`ops/`](ops/INDEX.md) | The L0 operations. |
 | [`pathops/`](pathops/INDEX.md) | Path booleans and curve fitting behind one interface, with a pure-JS backend in `js/`. |
 | `preview.js` | Static previews: the same app, published per pull request on a static host with no gateway and never a key (scripts/build-preview.mjs writes them). |
 | [`reference/`](reference/INDEX.md) | Reference images: read a picture, calibrate it to font units, trace it to polygons or cubics with its landmarks, read the strokes it was drawn with, compare an outline with it … |
