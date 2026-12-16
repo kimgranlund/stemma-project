@@ -49,7 +49,7 @@ Every row is an **estimate** from a text search; nothing here was tested. The re
 
 ## Build plan for the gaps
 
-A proposal for Kim, not a decision (see Decisions). The 27 gaps were searched again on 15 December 2026 with wider patterns, and each was read where something matched. Six are now built in open PRs, six are partly built, and fifteen have nothing.
+A proposal for Kim, not a decision (see Decisions). The 27 gaps were searched again on 15 December 2026 with wider patterns, and each was read where something matched. Seven are now built in open PRs, six are partly built, and fourteen have nothing.
 
 **What each kind of change costs.** Four gates decide how cheaply a gap can land, so they decide the order:
 
@@ -68,6 +68,7 @@ A proposal for Kim, not a decision (see Decisions). The 27 gaps were searched ag
 | `copy-glyph-names` | the Grid's bar, PR #439; every glyph in the Grid, since the Grid selects one at a time |
 | `info-box` (horizontal layout) | the Info panel's glyph line and a selection's size, PR #440; kerning stays in the Spacing pane |
 | `view-options` | a View menu in the canvas bar hiding nodes and handles, metrics, anchors, the background image and the fill, PR #442; label colours still to come |
+| `image-export` | the File menu exports the glyph in view, or every glyph zipped, as SVG, PR #443; PNG, a precision option and SF Symbols still to come |
 
 ### Partly built: extend what exists
 
@@ -87,7 +88,6 @@ Cheapest first: no gate, then a concept only, then an op, then a new format.
 |---|---|---|---|
 | 3 | `shapes-sidebar` | a panel listing paths and components, synced with the selection; reordering as an op | an op, for reordering |
 | 6 | `url-scheme` | a hash route that opens a project with a tab of glyphs and layers | none |
-| 7 | `image-export` | PNG and SVG of glyphs (`src/core/svgpath.js` already writes paths); SF Symbols later | none |
 | 8 | `mark-cloud` | a canvas overlay of the marks that attach to the glyph's anchors | none |
 | 9 | `glyph-labels-tags-notes` | colour label, tags and note as glyph fields, kept out of exports | an op (`setGlyphInfo`), a concept |
 | 10 | `glyph-naming-rules` | a check that names are exportable, with Glyphs' suffix conventions | a concept |
