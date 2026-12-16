@@ -9,7 +9,7 @@
 // while proposals wait for Accept, live ink traps draw and follow a dragged
 // corner, and on a 500-node glyph a real mouse drag of 20 nodes (pointermove
 // handler plus render) and a pan each fit the 4 ms frame budget, the drag
-// committing as one undo step. The Solid panels: Info shows a selected
+// committing as one undo step. The Solid panels: Info shows the glyph line and a selected
 // node's fields and typing x moves it, Changes lists the step, and Layers
 // lists the glyph's paths and switches master.
 
@@ -29,6 +29,9 @@ const { chromium } = require('playwright');
   // The Solid panels (src/ui/infoPanel.js, logPanel.js, panels/layers.js) draw what the session holds.
   const node = await page.evaluate(() => { const s = stemma.session; const n = s.layer.paths[0].points.find((q) => q.kind === 'node'); s.canvas.setSelection([n.id]); return { id: n.id, x: n.x }; });
   await page.waitForSelector('#info input[data-axis="x"]');
+  // The glyph's own line (glyphInfo in src/ui/infoModel.js) heads the panel whatever is selected.
+  const line = await page.evaluate(() => ({ text: [...(document.querySelector('#info [data-info-glyph]')?.children ?? [])].map((e) => e.textContent.trim()).join(' ').replace(/\s+/g, ' '), glyph: stemma.session.state.glyph }));
+  if (!line.text.includes(`glyph ${line.glyph}`) || !/left \S+ width \S+ right \S+/.test(line.text)) fail(`Info: the glyph line reads "${line.text}"`);
   await page.fill('#info input[data-axis="x"]', String(node.x + 10));
   await page.press('#info input[data-axis="x"]', 'Tab');
   await page.waitForFunction((n) => stemma.session.layer.paths[0].points.find((q) => q.id === n.id).x === n.x + 10, node, { timeout: 2000 }).catch(() => fail('Info: typing x did not move the node'));
