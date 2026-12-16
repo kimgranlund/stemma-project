@@ -5,7 +5,7 @@
 import { registry } from '../kernel/index.js';
 import { runStepsOnGlyph } from '../core/compose.js';
 import { masterById, defaultMasterOf, splitTarget, layerInView } from '../core/model.js';
-import { SCENES, sceneById } from '../core/scenes.js';
+import { SCENES, sceneById, VIEW_PARTS } from '../core/scenes.js';
 import { glyphIdOf } from '../core/ids.js';
 import { kerningGaps } from '../core/kerning.js';
 import { PAGE_ACTIONS } from '../tools/modelTools.js';
@@ -60,6 +60,18 @@ export function canvasSide(shared) {
     setCutMode(on) { s.cutMode = !!on; if (!on) s.cutPick = null; emit('selection'); },
     /** Show the master's overshoot zones on the canvas, with the nodes inside or outside them marked (#78). */
     setShowZones(on) { s.showZones = !!on; emit('selection'); },
+    /**
+     * Show or hide one part of the glyph on the canvas (VIEW_PARTS in src/core/scenes.js), as Glyphs' View menu does.
+     * A view change: no op, no undo step. Returns the parts now hidden.
+     * @param {string} part @param {boolean} on
+     */
+    setShown(part, on) {
+      if (!VIEW_PARTS.some((p) => p.id === part)) throw new Error(`No view part "${part}"; the parts are ${VIEW_PARTS.map((p) => p.id).join(', ')}`);
+      const rest = (s.hidden ?? []).filter((/** @type {string} */ x) => x !== part);
+      s.hidden = on ? rest : VIEW_PARTS.map((p) => p.id).filter((id) => rest.includes(id) || id === part);
+      emit('selection');
+      return s.hidden;
+    },
     /**
      * The Masters scene's inspector (#65): on, it draws each source's path order, first nodes and
      * direction, the actual midpoint, and (each switch on its own) segment types and displaced

@@ -72,7 +72,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `markdown.test.js` | Tests `src/agent/markdown.js`. |
 | `marks.test.js` | Mark and mkmk positioning in exported static fonts (src/export/marks.js, src/export/tables.js), with the fixture of issue #81 and no precomposed glyph, so only GPOS can stack the … |
 | `masters.test.js` | Masters, axes and named instances (#66, #67): the operations, undo and redo, proposals, and the designspace round trip. |
-| `measure-select.test.js` | Tests `src/measure/index.js`, `src/select/selector.js`, `src/kernel/index.js`. |
+| `measure-select.test.js` | Tests `src/measure/index.js`, `src/select/selector.js`, `src/agent/session.js`. |
 | `modelTools.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/agent/toolOutput.js`. |
 | `move-speed.test.js` | Tests `src/kernel/index.js`, `src/core/compose.js`, `src/core/model.js`. |
 | `nameFeatures.test.js` | Features written from glyph names (src/core/nameFeatures.js): off by default, turned on with setFeaturesFromNames, compiled into the exported fonts and shaped by HarfBuzz, so each … |

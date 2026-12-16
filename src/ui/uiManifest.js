@@ -34,6 +34,7 @@ const VIEW_MODES = [
   { id: 'allMasters', label: 'All masters', title: 'Drags, nudges and node edits apply to every master at once' },
   { id: 'cutMode', label: 'Cut editing', title: 'Clicks on the canvas pick a cut target (a corner or ending) instead of points' },
   { id: 'showZones', label: 'Zones shown', title: 'The master\'s overshoot zones are drawn on the canvas, nodes inside or outside them marked', cli: 'scene zones on|off' },
+  { id: 'partsHidden', label: 'Parts hidden', title: 'The View menu hides nodes, metrics, anchors, the background image or the fill on the canvas; the font is unchanged', cli: 'scene show PART on|off' },
   { id: 'inspect', label: 'Masters inspector', title: 'The Masters scene draws path order, first nodes, direction, segment types and displaced landmarks', cli: 'scene inspect on|off' },
   { id: 'proofUnkerned', label: 'Proof without kerning', title: 'The Proof scene draws the text with kerning off; the kerning data is unchanged' },
   { id: 'proofUnshaped', label: 'Proof without calt', title: 'The Proof scene shows the text without contextual alternates; the font is unchanged', cli: 'scene features calt on|off' },
