@@ -474,6 +474,11 @@ test('stroke: a round cap a few degrees off level leaves no zero handle and no h
   assert.deepEqual(await sweep(capLine, [12.9], [0.2, 1, 2, 3, 16, 20, 24, 26, 28, 32, 36, 40, 42, 44, 60, 80], ['zeroHandle', 'handleTriangle', 'missingExtremum']), []);
 });
 
+test('stroke: addExtremes keeps the arc\'s split pieces in their triangle once rounded, with round caps a few degrees off level (#339)', async () => {
+  // On main, 4 of these 48 cases had a split piece whose handle rounded past its crossing (16 December 2026).
+  assert.deepEqual(await sweep(capArc, [12.9, 25.9], [4, 5.8, 7.6, 9.4, 11.2, 13], ['handleTriangle']), []);
+});
+
 /** The largest distance between a one-segment stroke's outline and its exact envelope: both sides' offsets and, at each end, a half circle of the half-width there. */
 function envelopeError(c, w0, w1, outline) {
   const flat = [];
