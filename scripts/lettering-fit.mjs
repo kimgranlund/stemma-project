@@ -1,9 +1,9 @@
 // Run `system fit` on Kim's lettering pieces (#386, docs/design/lettering-seeds.md): the Create capitals and the Happy lowercase, drawn from the recipe set in test/fixtures/lettering/create-happy.json, against the copies in test/fixtures/lettering/pieces.json.
 // The images are not in the repo: give the folder that holds them, and each one's sha256 is checked
 // first. Each piece is fitted with its pen pooled from the copies and with the pen pieces.json gives
-// (its source is printed with it). A piece with colours is fitted twice more on a derived image
-// where each copy keeps only its own colour, set side by side, so a neighbour of another colour
-// inside a box is not read as the letter's ink. Prints one JSON record per run; changes nothing.
+// (its source is printed with it). Each piece is fitted twice more on a derived image
+// where each copy keeps only its own ink (the largest connected run of its colour in its box), set
+// side by side, so a neighbour's ink inside a box is not read as the letter's. Prints one JSON record per run; changes nothing.
 //
 //   node scripts/lettering-fit.mjs --images /path/to/folder [--piece create|happy] [--out runs.json]
 import { readFileSync, existsSync, writeFileSync } from 'node:fs';
@@ -14,11 +14,10 @@ import { runCommand } from '../src/agent/cli.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createImageShelf, makeAttachment } from '../src/agent/images.js';
 import { decodePNG, encodeRGBPNG } from '../src/reference/png.js';
+import { toGrey, otsu } from '../src/reference/bitmap.js';
 
 const PIECES = JSON.parse(readFileSync(new URL('../test/fixtures/lettering/pieces.json', import.meta.url), 'utf8')).pieces;
 const RECIPES = JSON.parse(readFileSync(new URL('../test/fixtures/lettering/create-happy.json', import.meta.url), 'utf8'));
-/** Within this distance of its colour (RGB, Euclidean), a pixel is that colour's ink. */
-const NEAR = 60;
 
 const args = process.argv.slice(2);
 const opt = (/** @type {string} */ name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
@@ -37,32 +36,21 @@ function load(p) {
   return bytes;
 }
 
-/** Otsu's threshold on a grey histogram. @param {number[]} hist */
-function otsu(hist) {
-  const total = hist.reduce((a, b) => a + b, 0), sum = hist.reduce((a, h, i) => a + h * i, 0);
-  let best = 0, at = 0, wB = 0, sB = 0;
-  for (let t = 0; t < 256; t++) {
-    wB += hist[t]; if (!wB || wB === total) continue;
-    sB += t * hist[t];
-    const mB = sB / wB, mF = (sum - sB) / (total - wB), v = wB * (total - wB) * (mB - mF) ** 2;
-    if (v > best) { best = v; at = t; }
-  }
-  return at;
-}
-
 /**
- * A derived image: each copy's box with only its own colour kept, as black on white, set side by side
- * 10 pixels apart, and the boxes it puts them in. Also, per colour, the share of that colour's ink
- * inside the boxes that the whole image's Otsu threshold reads as ink (the check on light colours).
+ * A derived image: each copy's box with only its own ink kept, as black on white, set side by side
+ * 10 pixels apart, and the boxes it puts them in. A copy's own ink is the largest connected run of
+ * its colour inside its box, so a neighbour of another colour is dropped, and so is a stroke of the
+ * same colour that only reaches into the box (the tail of make's m in me's). Also, per colour, the
+ * share of that colour's ink in the boxes that the reader's own threshold (Otsu on Rec. 709 grey, as
+ * src/reference/bitmap.js reads every image) takes as ink: the check on light colours such as gold.
+ * Only pixels within p.near of the colour count, so dry-brush streaks paler than that are left out of it.
  * @param {import("../src/reference/png.js").RGBAImage} img @param {any} p
  */
 async function isolate(img, p) {
   const { width: W, rgba: data } = img;
-  const px = (/** @type {number} */ x, /** @type {number} */ y) => { const i = (y * W + x) * 4; return [data[i], data[i + 1], data[i + 2]]; };
-  const grey = (/** @type {number[]} */ c) => Math.round(0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]);
-  const hist = new Array(256).fill(0);
-  for (let y = 0; y < img.height; y++) for (let x = 0; x < W; x++) hist[grey(px(x, y))]++;
-  const threshold = otsu(hist);
+  const { grey } = toGrey(img), threshold = otsu(grey);
+  // Within p.near of its colour (RGB, Euclidean), a pixel is that colour's ink.
+  const near = (/** @type {number} */ x, /** @type {number} */ y, /** @type {number[]} */ want) => { const i = (y * W + x) * 4; return Math.hypot(data[i] - want[0], data[i + 1] - want[1], data[i + 2] - want[2]) < p.near; };
   const copies = Object.entries(p.letters).flatMap(([g, list]) => /** @type {any[]} */ (list).map((c) => ({ g, ...c })));
   const gap = 10, outH = Math.max(...copies.map((c) => c.box[3] - c.box[1])) + 2 * gap;
   const outW = copies.reduce((w, c) => w + c.box[2] - c.box[0] + gap, gap);
@@ -73,17 +61,35 @@ async function isolate(img, p) {
   const seen = {};
   let ox = gap;
   for (const c of copies) {
-    const [x0, y0, x1, y1] = c.box, want = p.colours[c.colour];
+    const [x0, y0, x1, y1] = c.box, want = p.colours[c.colour], bw = x1 - x0, bh = y1 - y0;
+    const mark = new Int32Array(bw * bh);
+    /** @type {number[][]} */
+    const runs = [];
+    for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
+      if (mark[y * bw + x] || !near(x + x0, y + y0, want)) continue;
+      const run = [], stack = [y * bw + x];
+      mark[y * bw + x] = runs.length + 1;
+      while (stack.length) {
+        const k = /** @type {number} */ (stack.pop()), kx = k % bw, ky = (k - kx) / bw;
+        run.push(k);
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const nx = kx + dx, ny = ky + dy;
+          if (nx < 0 || ny < 0 || nx >= bw || ny >= bh || mark[ny * bw + nx] || !near(nx + x0, ny + y0, want)) continue;
+          mark[ny * bw + nx] = runs.length + 1; stack.push(ny * bw + nx);
+        }
+      }
+      runs.push(run);
+    }
+    const own = runs.reduce((a, b) => (b.length > a.length ? b : a), /** @type {number[]} */ ([]));
     const s = (seen[c.colour] ??= { ink: 0, read: 0 });
-    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
-      const col = px(x, y);
-      if (Math.hypot(col[0] - want[0], col[1] - want[1], col[2] - want[2]) >= NEAR) continue;
-      s.ink++; if (grey(col) <= threshold) s.read++;
-      const o = ((y - y0 + gap) * outW + (x - x0 + ox)) * 3;
+    for (const k of own) {
+      const x = k % bw, y = (k - x) / bw;
+      s.ink++; if (grey[(y + y0) * W + x + x0] < threshold) s.read++;
+      const o = ((y + gap) * outW + (x + ox)) * 3;
       out[o] = out[o + 1] = out[o + 2] = 0;
     }
-    (letters[c.g] ??= []).push([ox - 2, gap - 2, ox + x1 - x0 + 2, gap + y1 - y0 + 2]);
-    ox += x1 - x0 + gap;
+    (letters[c.g] ??= []).push([ox - 2, gap - 2, ox + bw + 2, gap + bh + 2]);
+    ox += bw + gap;
   }
   const inkRead = Object.fromEntries(Object.entries(seen).map(([k, v]) => [k, Math.round((1000 * v.read) / Math.max(1, v.ink)) / 1000]));
   return { bytes: await encodeRGBPNG(outW, outH, out), width: outW, height: outH, letters, threshold, inkRead };
@@ -115,9 +121,9 @@ for (const [name, p] of Object.entries(PIECES)) {
   const boxes = Object.fromEntries(Object.entries(p.letters).map(([g, list]) => [g, /** @type {any[]} */ (list).map((c) => c.box)]));
   /** @type {{ label: string, image: string, letters: Record<string, number[][]>, extra?: any }[]} */
   const variants = [{ label: 'as drawn', image, letters: boxes }];
-  if (p.colours) {
+  {
     const iso = await isolate(await decodePNG(new Uint8Array(bytes)), p);
-    variants.push({ label: 'each copy in its own colour only', image: await attach(iso.bytes, iso.width, iso.height, `${name}-isolated.png`), letters: iso.letters, extra: { threshold: iso.threshold, inkRead: iso.inkRead } });
+    variants.push({ label: 'each copy isolated', image: await attach(iso.bytes, iso.width, iso.height, `${name}-isolated.png`), letters: iso.letters, extra: { threshold: iso.threshold, inkRead: iso.inkRead } });
   }
   for (const v of variants) {
     for (const pen of [null, p.pen]) {
