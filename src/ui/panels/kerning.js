@@ -141,10 +141,10 @@ function Pane({ ui, session }) {
       return true;
     } catch (err) { setNote({ text: err instanceof Error ? err.message : String(err), warn: true }); return false; }
   };
-  // Rows are keyed by pair, so an edited row keeps its elements and focus, also when the value sort moves it. A row
-  // that goes (Delete) drops focus to the page, so focus goes to the next row's Delete; the field's handler refocuses
-  // too, as a guard. Either refocuses only when focus is on the page, never when the person moved it elsewhere, such
-  // as the chat composer (scripts/panels-smoke.cjs drives each case).
+  // Rows are keyed by pair, so an edited row keeps its elements and focus, also when the value sort moves it: the
+  // field never refocuses, so an edit left by a click elsewhere leaves focus where the click put it (the chat, the page). A
+  // row that goes (Delete) drops focus to the page, so Delete alone refocuses: the next row's Delete, and only while
+  // focus is still on the page (scripts/panels-smoke.cjs drives each case).
   const keys = createMemo(() => list().rows.map(rowKey));
   const byKey = createMemo(() => new Map(list().rows.map((r) => [rowKey(r), r])));
   /** @param {Element} from @param {string} key @param {'value' | 'delete'} act @param {number} [fallbackIndex] */
@@ -202,7 +202,6 @@ function Pane({ ui, session }) {
                 onChange=${(e) => {
                   const field = e.currentTarget, value = parseKernValue(field.value);
                   if (value === null || !commit(kernPairSteps(r, list().id, value), `Kern ${pair}`)) field.value = String(stored());
-                  refocus(field, key, 'value');
                 }} /></td>
               <td><button type="button" data-act="delete" aria-label=${`Delete ${pair}`} onClick=${(e) => {
                 const at = keys().indexOf(key);

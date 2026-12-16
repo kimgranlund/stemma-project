@@ -93,6 +93,15 @@ async function run(browser, scheme) {
   await page.waitForTimeout(50);
   const away = await page.evaluate(() => document.activeElement?.matches('#chat textarea') ?? false);
   check(away && (await stored('n', 'o')).includes(-45), `${scheme}: Kerning list leaves focus in the chat composer after an edit there`, await focused());
+  // The stage takes no focus, so a click there drops focus to the page; the list must not take it back.
+  await cli('scene letter');
+  await page.waitForSelector('svg#stage', { state: 'visible' });
+  await page.focus(`${row('n o')} [data-act="value"]`);
+  await page.fill(`${row('n o')} [data-act="value"]`, '-44');
+  await page.click('svg#stage');
+  await page.waitForTimeout(50);
+  const outside = await page.evaluate((sel) => !document.activeElement?.closest(`${sel} [data-kerning-list]`), K);
+  check(outside && (await stored('n', 'o')).includes(-44), `${scheme}: Kerning list leaves focus outside the list after an edit ended on the stage`, await focused());
   await page.focus(`${row('n o')} [data-act="delete"]`);
   await page.keyboard.press('Enter');
   await page.waitForSelector(row('n o'), { state: 'detached' });

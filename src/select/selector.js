@@ -14,6 +14,7 @@ import { vocab, normalizeLabel } from '../vocab/index.js';
 import { measureLayer, measures } from '../measure/index.js';
 import { segmentsOf, segmentCubic, segIdFor, masterById, settingsOf, INK_PATH, layerOrMaster, targetSpelling } from '../core/model.js';
 import { cubicInflections } from '../core/geometry.js';
+import { parseCodePoint } from '../core/unicode.js';
 import { isSmart } from '../core/smart.js';
 
 export class SelectorError extends Error {
@@ -45,10 +46,47 @@ const OPS = ['>=', '<=', '!=', '=', '>', '<'];
 
 // ---------------------------------------------------------------- parsing
 
+/**
+ * Where a glyph filter's value is literal text the splitter must not read: a regular expression after =/ up to its
+ * closing slash and flags (name=/^[(]a,b/i), or the one character after char= (char=( or char=,). Returns the index
+ * just past the value, or -1 when s has no such value at i (a slash with no closing one is plain text). Inside
+ * glyphs(...) a lone ) after char= closes the scope, so glyphs(char=) is an empty value; glyphs(char=)) is the parenthesis.
+ * @param {string} s @param {number} i @param {string} before the text scanned so far @param {number} depth brackets open
+ */
+function literalValueEnd(s, i, before, depth) {
+  if (/(?:^|[\s(,])char\s*=\s*$/i.test(before)) {
+    if (s[i] === ')' && depth > 0 && s[i + 1] !== ')') return -1;
+    return i + String.fromCodePoint(s.codePointAt(i) ?? 0).length;
+  }
+  if (s[i] !== '/' || !/=\s*$/.test(before)) return -1;
+  let inClass = false;
+  for (let j = i + 1; j < s.length; j++) {
+    const c = s[j];
+    if (c === '\\') { j++; continue; }
+    if (c === '[') inClass = true;
+    else if (c === ']') inClass = false;
+    else if (c === '/' && !inClass) {
+      let k = j + 1;
+      while (k < s.length && /[A-Za-z]/.test(s[k])) k++;
+      // The closing slash is the one the selector goes on after (a comma, the scope's ), / or >>, .masters, or the end);
+      // name=/n, case=lower) / all has none, so its slash is plain text and nameTest asks for the closing one.
+      if (/^\s*(?:$|[,)/>.])/.test(s.slice(k))) return k;
+    }
+  }
+  return -1;
+}
+
+/**
+ * Split at sep where no bracket is open, keeping a glyph filter's regex or char value whole, so its slashes, dots,
+ * commas, brackets and >> are the pattern's own.
+ * @param {string} s @param {string} sep @returns {string[]}
+ */
 function splitTop(s, sep) {
   const out = [];
   let depth = 0, cur = '';
   for (let i = 0; i < s.length; i++) {
+    const end = literalValueEnd(s, i, cur, depth);
+    if (end > i) { cur += s.slice(i, end); i = end - 1; continue; }
     const ch = s[i];
     if (ch === '(' || ch === '[') depth++;
     if (ch === ')' || ch === ']') depth--;
@@ -257,7 +295,43 @@ function parseElementExpr(text) {
 
 /** The glyph fields a glyph scope may filter on, and the vocabulary scheme each value resolves in (null: any value). */
 /** @type {Record<string, string | null>} */
-const GLYPH_FILTERS = { case: 'case', category: 'glyphCategory', subCategory: null };
+const GLYPH_FILTERS = { case: 'case', category: 'glyphCategory', subCategory: null, name: null, unicode: null, char: null };
+/** A value each filter takes, for the error that asks for one. @type {Record<string, string>} */
+const FILTER_EXAMPLES = { case: 'lower', category: 'Letter', subCategory: 'Lowercase', name: '*.ss01', unicode: '00E9', char: 'é' };
+
+/**
+ * A name filter as a test: a glob with * and ? (name=*.ss01), or a regular expression between slashes, with i for
+ * any case (name=/^[a-z]\.sc$/). Glyph names are case-sensitive, so a glob is too. Glyphs finds glyphs by name,
+ * Unicode value or character, with case and regex options (Glyphs 4 Handbook, Font View > Filtering Font View > Search Field, read 10 December 2026).
+ * @param {string} value @returns {(name: string) => boolean}
+ */
+function nameTest(value) {
+  const re = /^\/(.*)\/([A-Za-z]*)$/.exec(value);
+  if (value.startsWith('/') && !re) return glyphError(`glyphs(name=${value}): close the regular expression with a slash, as in glyphs(name=/^a\\./).`, '');
+  if (re && re[2] !== '' && re[2] !== 'i') {
+    return glyphError(`glyphs(name=${value}): a regular expression takes one flag, i (any case), not ${re[2]}.`, `Write glyphs(name=/${re[1]}/i), or glyphs(name=/${re[1]}/) to match case.`);
+  }
+  if (re) {
+    try { const rx = new RegExp(re[1], re[2]); return (n) => rx.test(n); } catch (err) {
+      return glyphError(`glyphs(name=${value}): ${err instanceof Error ? err.message : String(err)}.`, 'Write a regular expression between slashes, as in glyphs(name=/^a\\./).');
+    }
+  }
+  const glob = new RegExp(`^${value.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.')}$`);
+  return (n) => glob.test(n);
+}
+
+/**
+ * A unicode filter as a range of code points: one value (0041, U+0041) or a range (0041-005A).
+ * @param {string} value @returns {[number, number]}
+ */
+function unicodeRange(value) {
+  const ends = value.split('-');
+  const [a, b = a] = ends;
+  if (ends.length > 2) return glyphError(`glyphs(unicode=${value}): a range has two ends, as in unicode=0041-005A.`, '');
+  const lo = parseCodePoint(a), hi = parseCodePoint(b);
+  if (lo == null || hi == null || hi < lo) return glyphError(`glyphs(unicode=${value}): give a code point in hex, as in unicode=00E9 or U+00E9, or a range, as in unicode=0041-005A.`, '');
+  return [lo, hi];
+}
 
 /**
  * A filter's key, spelled as GLYPH_FILTERS has it, or a teaching error.
@@ -282,6 +356,13 @@ function glyphError(message, hint) { throw new SelectorError(message, hint); }
  */
 function glyphFilterValue(key, value) {
   const scheme = GLYPH_FILTERS[key];
+  if (key === 'name') { nameTest(value); return value; }
+  if (key === 'unicode') { unicodeRange(value); return value; }
+  if (key === 'char') {
+    const chars = [...value.normalize('NFC')];
+    if (chars.length !== 1) return glyphError(`glyphs(char=${value}): give one character, as in char=é.`, '');
+    return chars[0];
+  }
   if (!scheme) return value;
   // The canonical notation, so case=Lower matches the glyphs case=lower does.
   const notations = vocab.enumOf(scheme);
@@ -302,21 +383,22 @@ function parseGlyphScope(text) {
   if (!t || t === 'all' || t === '*') return { all: true };
   if (t === '@current' || t === '@selection') return { current: true };
   if (t === 'letters') return { filter: { category: 'Letter' } };
-  const parts = splitTop(t, ',');
+  const parts = splitTop(t, ',').filter(Boolean);
   // Filters (case=lower) and names (a,b,c) don't mix; a part that is neither is refused, never read as a glyph name.
   if (parts.some((part) => part.includes('=') || part.includes('('))) {
     const filter = /** @type {Record<string, any>} */ ({});
     for (const part of parts) {
       if (part === 'letters') { filter.category = 'Letter'; continue; }
       const eq = part.indexOf('=');
-      if (part.includes('(')) glyphFilterKey(eq < 0 ? part : part.slice(0, eq).trim(), part);
+      // A predicate such as has(...) is refused; a bracket in a value (name=/^(a|b)$/) is the value's own.
+      if ((eq < 0 ? part : part.slice(0, eq)).includes('(')) glyphFilterKey(eq < 0 ? part : part.slice(0, eq).trim(), part);
       if (eq < 0) {
         const k = glyphFilterKey(part, part);
-        glyphError(`glyphs(${part}): give ${k} a value, as in glyphs(${k}=${k === 'case' ? 'lower' : 'Letter'}).`, '');
+        glyphError(`glyphs(${part}): give ${k} a value, as in glyphs(${k}=${FILTER_EXAMPLES[k]}).`, '');
       }
       const key = glyphFilterKey(part.slice(0, eq).trim(), part);
       const value = part.slice(eq + 1).trim();
-      if (!value) glyphError(`glyphs(${part}): give a value, as in glyphs(${key}=${key === 'case' ? 'lower' : 'Letter'}).`, '');
+      if (!value) glyphError(`glyphs(${part}): give a value, as in glyphs(${key}=${FILTER_EXAMPLES[key]}).`, '');
       filter[key] = glyphFilterValue(key, value);
     }
     return { filter };
@@ -362,7 +444,8 @@ export function selectorOptions(font) {
 
 function parseSelectorText(src) {
   // Lexicon spelling: glyphs(...).masters(...).corners(a, b)
-  if (/^glyphs\(/i.test(src) && !src.includes('>>')) {
+  const arrows = splitTop(src, '>>');
+  if (/^glyphs\(/i.test(src) && arrows.length === 1) {
     const parts = splitTop(src, '.');
     const glyphs = parseGlyphScope(parts[0]);
     /** @type {Scope} */
@@ -375,7 +458,7 @@ function parseSelectorText(src) {
     const args = em && em[2].trim() ? splitTop(em[2], ',').map((a) => `[${a}]`).join('') : '';
     return { source: src, glyphs, masters, ...parseElementExpr(base + args) };
   }
-  const [scope, expr] = src.includes('>>') ? splitTop(src, '>>') : [null, src];
+  const [scope, expr] = arrows.length > 1 ? arrows : [null, src];
   /** @type {Scope} */
   let glyphs = { current: true };
   /** @type {Scope} */
@@ -576,22 +659,30 @@ export function scopeGlyphs(font, scope, ctx = {}) {
     }
     scope = { ...scope, filter: { ...scope.filter, category: sub } };
   }
-  return all.filter((name) => {
-    const g = font.glyphs[name];
-    return Object.entries(scope.filter).every(([k, v]) => {
-      if (k === 'case') {
-        const c = vocab.resolve(v, { log: false, expect: 'case' });
-        const want = c ? vocab.get(c).notation : v;
-        return g.case === want;
-      }
-      if (k === 'category') {
-        const c = vocab.resolve(v, { log: false, expect: 'glyphCategory' });
-        const want = c ? vocab.get(c).notation : v;
-        return g.category === want || g.subCategory === want;
-      }
-      return String(g[k] ?? '').toLowerCase() === String(v).toLowerCase();
-    });
-  });
+  // Each filter compiles once, not once per glyph: a regular expression or a range is built here.
+  const tests = Object.entries(scope.filter).map(([k, v]) => glyphTest(k, v));
+  return all.filter((name) => tests.every((t) => t(font.glyphs[name], name)));
+}
+
+/**
+ * One glyph filter as a test of a glyph and its name.
+ * @param {string} k @param {any} v @returns {(g: any, name: string) => boolean}
+ */
+function glyphTest(k, v) {
+  if (k === 'case') {
+    const c = vocab.resolve(v, { log: false, expect: 'case' });
+    const want = c ? vocab.get(c).notation : v;
+    return (g) => g.case === want;
+  }
+  if (k === 'name') { const t = nameTest(v); return (_g, name) => t(name); }
+  if (k === 'unicode') { const [lo, hi] = unicodeRange(v); return (g) => (g.unicodes ?? []).some((/** @type {number} */ u) => u >= lo && u <= hi); }
+  if (k === 'char') { const cp = v.codePointAt(0); return (g) => (g.unicodes ?? []).includes(cp); }
+  if (k === 'category') {
+    const c = vocab.resolve(v, { log: false, expect: 'glyphCategory' });
+    const want = c ? vocab.get(c).notation : v;
+    return (g) => g.category === want || g.subCategory === want;
+  }
+  return (g) => String(g[k] ?? '').toLowerCase() === String(v).toLowerCase();
 }
 
 export function scopeMasters(font, scope, ctx = {}) {
