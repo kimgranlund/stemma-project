@@ -4,7 +4,9 @@
 // through the font input and holds counts, not times: at most 200 cells and 200 SVG strings built for the open, one
 // more string after a one-glyph edit, the last cell drawn after a scroll to the end. Then the APG grid's keyboard,
 // copied from ui-grid's manifest keymap (Affine UI, kit/components/grid/grid.manifest.ts, read 16 December 2026), focus
-// kept on a cell scrolled away and back, a glyph from the canvas scrolled to, and the Grid's Space and Enter. Needs
+// kept on a cell scrolled away and back, rows in DOM order, a glyph from the canvas scrolled to (also with a cell focused,
+// and when the pane or the Grid opens on it), Space on a cell reached by the keyboard and on a clicked one, the Grid's
+// Space and Enter, a master change in the Grid keeping its scroll and focus, and the forced-colours selected fill. Needs
 // Playwright's Chromium and a running server (npm run smoke:timing starts one).
 //   node scripts/glyph-cells-smoke.cjs [url]
 
@@ -34,6 +36,18 @@ const CAP = 200;
   if (await page.getAttribute('[data-rail="glyphs"]', 'aria-expanded') !== 'true') await page.click('[data-rail="glyphs"]');
   await frames();
   const counts = () => page.evaluate(() => ({ ...window.stemma.debug.cells }));
+  // Whether a glyph's cell is drawn, inside its scroller's view, and selected.
+  const inView = (scope, name) => page.evaluate(([scope, name]) => {
+    const host = document.querySelector(scope), c = host?.querySelector(`[data-glyph="${name}"]`);
+    const p = scope === '#glyph-list' ? host?.closest('.pane-body') : document.querySelector('#scene-view');
+    if (!c || !p) return false;
+    const a = c.getBoundingClientRect(), b = p.getBoundingClientRect();
+    return a.top >= b.top - 1 && a.bottom <= b.bottom + 1 && c.getAttribute('aria-selected') === 'true';
+  }, [scope, name]);
+  const nameAt = (f) => page.evaluate((f) => { const names = Object.keys(window.stemma.session.font.glyphs); return names[Math.floor(names.length * f)]; }, f);
+  // The rows in DOM order, by their aria-rowindex: a screen reader reads them in this order (Fable's review of PR #477, finding 4).
+  const rowOrder = (scope) => page.evaluate((scope) => [...document.querySelectorAll(`${scope} > [role="row"]`)].map((r) => Number(r.getAttribute('aria-rowindex'))), scope);
+  const ascending = (a) => a.length > 0 && a.every((x, i) => i === 0 || x > a[i - 1]);
 
   // The open: counts of what was built.
   const before = await counts();
@@ -126,6 +140,39 @@ const CAP = 200;
   const back = await page.evaluate(() => ({ same: document.activeElement?.__mark === true, glyph: document.activeElement?.dataset?.glyph }));
   if (!away.same || !back.same || back.glyph !== focused) fail(`focus left its cell on a scroll: ${JSON.stringify({ away, back, focused })}`);
   else ok('focus stays on its cell, the same element, while the list scrolls away and back');
+  const order = await rowOrder('#glyph-list');
+  if (!ascending(order)) fail(`after a scroll down and back the rows are out of order in the DOM: ${order.join(',')}`);
+  else ok(`the rows stay in row order in the DOM after a scroll down and back (${order.length} rows)`);
+
+  // A glyph chosen elsewhere is scrolled to also while a cell has focus (Fable's review of PR #477, note 6).
+  const whileFocused = await nameAt(0.4);
+  await page.evaluate((n) => window.stemma.session.canvas.setGlyph(n), whileFocused);
+  await frames(3);
+  if (!(await inView('#glyph-list', whileFocused))) fail(`with a cell focused, the glyph chosen elsewhere (${whileFocused}) was not scrolled into view`);
+  else ok('with a cell focused, a glyph chosen elsewhere is scrolled into view');
+
+  // Space: on a cell reached by the keyboard it selects and does not arm the canvas's pan; on a cell focused by a
+  // click it is the canvas's, to pan (the decision of 15 December 2026; Fable's review of PR #477, finding 1).
+  const spaceOn = async () => {
+    await page.keyboard.down(' ');
+    const r = await page.evaluate(() => ({ glyph: window.stemma.session.state.glyph, panning: window.stemma.halves.main.select.panning }));
+    await page.keyboard.up(' ');
+    return r;
+  };
+  const kbCell = await page.evaluate(() => { const names = Object.keys(window.stemma.session.font.glyphs), i = names.indexOf(window.stemma.session.state.glyph); return names[i + 1]; });
+  await page.keyboard.press('Shift');
+  await page.focus(`#glyph-list [data-glyph="${kbCell}"]`);
+  const kbSpace = await spaceOn();
+  if (kbSpace.glyph !== kbCell || kbSpace.panning) fail(`Space on a cell reached by the keyboard should select it and not pan: ${JSON.stringify(kbSpace)}`);
+  else ok('Space on a cell reached by the keyboard selects it and leaves the pan alone');
+  const clicked = await page.evaluate(() => { const names = Object.keys(window.stemma.session.font.glyphs), i = names.indexOf(window.stemma.session.state.glyph); return names[i + 1]; });
+  await page.click(`#glyph-list [data-glyph="${clicked}"]`);
+  await frames();
+  const elsewhere = await page.evaluate(() => { const names = Object.keys(window.stemma.session.font.glyphs), i = names.indexOf(window.stemma.session.state.glyph); const n = names[i - 2]; window.stemma.session.canvas.setGlyph(n); return n; });
+  await frames();
+  const ptSpace = await spaceOn();
+  if (ptSpace.glyph !== elsewhere || !ptSpace.panning) fail(`Space on a cell focused by a click should be the canvas's pan, not a select: ${JSON.stringify({ ...ptSpace, clicked, elsewhere })}`);
+  else ok('Space on a cell focused by a click is left to the canvas, which pans');
 
   // A glyph chosen elsewhere (the canvas, ⌘K, the agent) is scrolled to.
   await page.evaluate(() => { document.activeElement?.blur(); });
@@ -140,12 +187,26 @@ const CAP = 200;
   if (!revealed) fail(`the glyph chosen elsewhere (${far}) was not scrolled into view`);
   else ok('a glyph chosen elsewhere is scrolled into view and selected');
 
+  // The pane that opens on a far glyph scrolls to it (note 6).
+  await page.click('[data-rail="glyphs"]');
+  await frames();
+  const onOpen = await nameAt(0.9);
+  await page.evaluate((n) => window.stemma.session.canvas.setGlyph(n), onOpen);
+  await frames();
+  await page.click('[data-rail="glyphs"]');
+  await frames(4);
+  if (!(await inView('#glyph-list', onOpen))) fail(`the pane opened on ${onOpen} without scrolling to it`);
+  else ok('the pane that opens on a far glyph scrolls to it');
+
   // The Grid scene: the same cells; Space selects, Enter opens in Letter.
   await page.click('[data-scene="grid"]');
   await frames(3);
   const grid = await page.evaluate(() => ({ cells: document.querySelectorAll('#scene-view [role="gridcell"].grid-cell').length, role: document.querySelector('#scene-view .scene-grid')?.getAttribute('role') }));
   if (grid.role !== 'grid' || !grid.cells || grid.cells > CAP) fail(`Grid ${JSON.stringify(grid)}`);
   else ok(`the Grid draws ${grid.cells} cells`);
+  // On arrival the Grid shows the glyph in view (note 6).
+  if (!(await inView('#scene-view .scene-grid', onOpen))) fail(`the Grid opened without scrolling to the glyph in view, ${onOpen}`);
+  else ok('the Grid scrolls to the glyph in view on arrival');
   const g2 = await page.evaluate(() => Object.keys(window.stemma.session.font.glyphs)[3]);
   await page.evaluate(() => { document.querySelector('#scene-view').scrollTop = 0; });
   await frames(2);
@@ -159,6 +220,36 @@ const CAP = 200;
   const enter = await page.evaluate(() => ({ scene: window.stemma.session.state.scene, glyph: window.stemma.session.state.glyph }));
   if (space.scene !== 'grid' || space.glyph !== g2 || enter.scene !== 'letter') fail(`Grid Space ${JSON.stringify(space)}, Enter ${JSON.stringify(enter)}`);
   else ok('in the Grid, Space selects and Enter opens in Letter');
+
+  // A change of master in the Grid keeps its scroll position and the focused cell (findings 2 and 7).
+  await page.evaluate(() => window.stemma.session.tools.edit([{ op: 'addAxis', args: { tag: 'wght', minimum: 100, default: 400, maximum: 900 } }, { op: 'addMaster', args: { name: 'Second', location: { wght: 900 } } }], { why: 'a second master' }));
+  await page.click('[data-scene="grid"]');
+  await frames(3);
+  await page.evaluate(() => { const v = document.querySelector('#scene-view'); v.scrollTop = v.scrollHeight / 2; });
+  await frames(3);
+  const mid2 = await page.evaluate(() => { const v = document.querySelector('#scene-view'), b = v.getBoundingClientRect(); return [...v.querySelectorAll('[role="gridcell"]')].find((c) => c.getBoundingClientRect().top > b.top + b.height / 3)?.dataset.glyph; });
+  await page.keyboard.press('Shift');
+  await page.focus(`#scene-view [data-glyph="${mid2}"]`);
+  const pre = await page.evaluate(() => { document.activeElement.__mark = true; return { top: document.querySelector('#scene-view').scrollTop, masters: window.stemma.session.font.masters.map((m) => m.id), master: window.stemma.session.state.master }; });
+  const other = pre.masters.find((m) => m !== pre.master);
+  await page.evaluate((m) => window.stemma.session.canvas.setMaster(m), other);
+  await frames(3);
+  const post = await page.evaluate(() => ({ top: document.querySelector('#scene-view').scrollTop, kept: document.activeElement?.__mark === true, master: window.stemma.session.state.master }));
+  if (!other || post.master !== other || Math.abs(post.top - pre.top) > 1 || !post.kept) fail(`a master change in the Grid should keep the scroll and the focused cell: ${JSON.stringify({ pre, post, other })}`);
+  else ok('a master change in the Grid keeps its scroll position and the focused cell');
+
+  // Forced colours: the selected cell is a Highlight fill, so it differs from the focused one, which has only the ring
+  // (finding 3). The focused cell is the one above, not selected; the selected one is the glyph in view.
+  await page.emulateMedia({ forcedColors: 'active' });
+  await frames();
+  const fc = await page.evaluate(() => {
+    const look = (c) => { const st = getComputedStyle(c); return c ? { bg: st.backgroundColor, outline: `${st.outlineStyle} ${st.outlineColor}` } : null; };
+    const focusedCell = document.activeElement, sel = document.querySelector('#scene-view [role="gridcell"][aria-selected="true"]');
+    return { focused: focusedCell?.getAttribute('aria-selected') === 'false' ? look(focusedCell) : null, selected: sel ? look(sel) : null };
+  });
+  await page.emulateMedia({ forcedColors: 'none' });
+  if (!fc.focused || !fc.selected || fc.focused.bg === fc.selected.bg) fail(`in forced colours a focused cell and the selected cell should differ by more than the ring: ${JSON.stringify(fc)}`);
+  else ok(`in forced colours the selected cell is filled (${fc.selected.bg}), the focused one ringed (${fc.focused.outline})`);
 
   if (errors.length) fail(`page errors: ${errors.join('; ')}`);
   await browser.close();

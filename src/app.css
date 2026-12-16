@@ -637,7 +637,11 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
   .segmented button[aria-pressed="true"], .split-toggle[aria-pressed="true"], .agent-toggle[aria-expanded="true"], button.primary,
   .cmdk-list li[aria-selected="true"], .scene-table tr[aria-selected="true"], .rail button[aria-expanded="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight; }
   :is(.glyph-cell, .grid-cell):hover { outline: calc(2 * var(--border)) solid ButtonText; outline-offset: calc(-2 * var(--border)); }
-  :is(.glyph-cell, .grid-cell)[aria-selected="true"] { outline: calc(2 * var(--border)) solid Highlight; outline-offset: calc(-2 * var(--border)); }
+  /* The selected cell is a Highlight fill, so it differs from the focus ring (a Highlight outline), which the arrows now
+     move without selecting; on the selected cell the ring is HighlightText. */
+  :is(.glyph-cell, .grid-cell)[aria-selected="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight; }
+  :is(.glyph-cell, .grid-cell)[aria-selected="true"] :is(svg, span) { color: HighlightText; }
+  :is(.glyph-cell, .grid-cell)[aria-selected="true"]:focus-visible { outline-color: HighlightText; }
   .menu-items button:hover, .rail button:hover, .ghost-btn:hover { outline: var(--border) solid ButtonText; outline-offset: calc(-1 * var(--border)); }
   /* A disabled solid is not chosen: it drops Highlight for the system's disabled text. */
   button.primary:disabled { forced-color-adjust: auto; background: ButtonFace; color: GrayText; border-color: GrayText; }

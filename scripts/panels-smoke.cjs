@@ -184,29 +184,29 @@ async function run(browser, scheme) {
   await page.evaluate(() => { const s = window.stemma.session; s.canvas.setGlyph('o'); s.canvas.setSelection([]); });
   await page.waitForSelector(`${L} .shape-row [data-act="up"]`);
   const [p1, p2] = await page.evaluate(() => window.stemma.session.font.glyphs.o.layers[window.stemma.session.state.master].paths.map((p) => p.id));
-  const row = (id) => `${L} .shape-row[data-shape-row="${id}"]`;
+  const shapeRow = (id) => `${L} .shape-row[data-shape-row="${id}"]`;
   const focusRow = () => page.evaluate(() => { const a = document.activeElement; return `${a?.closest('[data-shape-row]')?.getAttribute('data-shape-row')}:${a?.getAttribute('data-act')}`; });
   const off = await page.evaluate(([a, b]) => [`[data-shape-row="${a}"] [data-act="up"]`, `[data-shape-row="${a}"] [data-act="down"]`, `[data-shape-row="${b}"] [data-act="up"]`, `[data-shape-row="${b}"] [data-act="down"]`].map((q) => document.querySelector(q)?.disabled), [p1, p2]);
   check(JSON.stringify(off) === '[true,false,false,true]', `${scheme}: Layers disables Move up on the first path and Move down on the last`, JSON.stringify(off));
-  await page.click(`${row(p1)} [data-act="select"]`);
-  check(await focusRow() === `${p1}:select` && await page.getAttribute(`${row(p1)} [data-act="select"]`, 'aria-pressed') === 'true', `${scheme}: Layers selects a path from its row and keeps the focus on that row`, await focusRow());
-  await page.click(`${row(p2)} [data-act="select"]`, { modifiers: ['Shift'] });
+  await page.click(`${shapeRow(p1)} [data-act="select"]`);
+  check(await focusRow() === `${p1}:select` && await page.getAttribute(`${shapeRow(p1)} [data-act="select"]`, 'aria-pressed') === 'true', `${scheme}: Layers selects a path from its row and keeps the focus on that row`, await focusRow());
+  await page.click(`${shapeRow(p2)} [data-act="select"]`, { modifiers: ['Shift'] });
   const both = await page.evaluate((sel) => [...document.querySelectorAll(`${sel} .shape-row [data-act="select"]`)].map((b) => b.getAttribute('aria-pressed')), L);
   check(JSON.stringify(both) === '["true","true"]' && await focusRow() === `${p2}:select`, `${scheme}: Layers adds a path with Shift and keeps the focus on its row`, `${both} ${await focusRow()}`);
   // A path selected with its handles: Shift takes all of it out, handles too.
   await page.evaluate((id) => { const s = window.stemma.session; const path = s.font.glyphs.o.layers[s.state.master].paths.find((p) => p.id === id); s.canvas.setSelection(path.points.map((q) => q.id)); }, p2);
-  await page.waitForFunction((q) => document.querySelector(q)?.getAttribute('aria-pressed') === 'true', `${row(p2)} [data-act="select"]`);
-  await page.click(`${row(p2)} [data-act="select"]`, { modifiers: ['Shift'] });
+  await page.waitForFunction((q) => document.querySelector(q)?.getAttribute('aria-pressed') === 'true', `${shapeRow(p2)} [data-act="select"]`);
+  await page.click(`${shapeRow(p2)} [data-act="select"]`, { modifiers: ['Shift'] });
   const left = await page.evaluate(() => window.stemma.session.state.selection.size ?? window.stemma.session.state.selection.length);
   check(left === 0, `${scheme}: Layers' Shift-click takes a selected path out with its handles`, `${left} left selected`);
   // Move by the keyboard: the moved path's Move down goes to an end, so the focus takes its Move up.
-  await page.focus(`${row(p1)} [data-act="down"]`);
+  await page.focus(`${shapeRow(p1)} [data-act="down"]`);
   await page.keyboard.press('Enter');
-  const order = await page.evaluate(() => window.stemma.session.font.masters.map((m) => window.stemma.session.font.glyphs.o.layers[m.id].paths.map((p) => p.id).join(',')));
-  check(order.every((o) => o === `${p2},${p1}`) && await focusRow() === `${p1}:up`, `${scheme}: Layers moves a path down in every master and keeps the focus on its row`, `${order} ${await focusRow()}`);
+  const pathOrder = await page.evaluate(() => window.stemma.session.font.masters.map((m) => window.stemma.session.font.glyphs.o.layers[m.id].paths.map((p) => p.id).join(',')));
+  check(pathOrder.every((o) => o === `${p2},${p1}`) && await focusRow() === `${p1}:up`, `${scheme}: Layers moves a path down in every master and keeps the focus on its row`, `${pathOrder} ${await focusRow()}`);
   await page.keyboard.press('Enter');
   check(await focusRow() === `${p1}:down` && await page.evaluate(() => window.stemma.session.font.glyphs.o.layers[window.stemma.session.state.master].paths[0].id) === p1, `${scheme}: Layers moves it back up, the focus still on its row (on Move down, as Move up is off at the top)`, await focusRow());
-  await page.click(`${row(p1)} [data-act="select"]`);
+  await page.click(`${shapeRow(p1)} [data-act="select"]`);
   await contrast('layers');
 
   // Closing the pane stops it: the body is emptied, and an edit afterwards raises nothing.

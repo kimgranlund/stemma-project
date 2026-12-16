@@ -130,7 +130,9 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
     // Every edit makes a new font object. Proof and Table draw again; the Grid's cells draw only what changed.
     const fontChanged = pane.font !== session.font;
     if (fontChanged) { pane.font = session.font; if (sc !== 'grid') pane.key = ''; }
-    const key = `${sc}|${s.master}|${s.master.includes('~') ? s.glyph : ''}|${sc === 'proof' ? `${s.proofText}|${s.glyph}|${s.proofGap?.index ?? ''}|${s.proofKerning}|${s.proofFeatures?.calt !== false}|${JSON.stringify(s.proofOccurrence)}|${Math.round(r.width)}x${Math.round(r.height)}` : ''}`;
+    // The Grid mounts its cells once while it shows: a change of master or of glyph is the cells' own draw, so the
+    // scroll position and a cell's keyboard focus stay (Fable's review of PR #477, findings 2 and 7).
+    const key = sc === 'grid' ? sc : `${sc}|${s.master}|${s.master.includes('~') ? s.glyph : ''}|${sc === 'proof' ? `${s.proofText}|${s.glyph}|${s.proofGap?.index ?? ''}|${s.proofKerning}|${s.proofFeatures?.calt !== false}|${JSON.stringify(s.proofOccurrence)}|${Math.round(r.width)}x${Math.round(r.height)}` : ''}`;
     if (key !== pane.key) {
       pane.key = key;
       if (sc === 'proof') renderProof(view, r.width, r.height);

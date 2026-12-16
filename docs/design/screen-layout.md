@@ -47,7 +47,7 @@ The header's scene buttons choose what the canvas shows. The scene is session st
 
 Text maps to glyphs by code point first, then by the name for that character (`src/core/text.js`). `/name` spells a glyph by name, ended by a space or the next slash, and `//` is a literal slash. Glyphs spells glyphs the same way: "writing / (a forward slash) followed by the glyph name and a space character", where the space may be left out between two names, and a slashed list of names "can be pasted into Edit View" ([Glyphs Handbook](https://handbook.glyphsapp.com/en/single-page/), Settings > Sample Strings, read 13 December 2026, and Font View > Names & Unicode > Copy Glyph Names, read again 16 December 2026). The `//` spelling is Stemma's own; the Handbook gives none. A name spells a glyph only when the font has its own glyph by that name (`Object.hasOwn`), so `/constructor` is missing, not an inherited property. In Line, characters the font lacks are dropped from the line and the field is marked with them; in Proof they are boxes.
 
-Letter, Line and Masters each keep their own zoom and pan while the glyph and master stay the same; otherwise a scene fits on arrival. Proof and Table redraw only when the font, master or text changes; changing glyph only moves the highlight. The Grid redraws only the cells in view whose drawing changed.
+Letter, Line and Masters each keep their own zoom and pan while the glyph and master stay the same; otherwise a scene fits on arrival. Proof and Table redraw only when the font, master or text changes; changing glyph only moves the highlight. The Grid redraws only the cells in view whose drawing changed, also on a change of master, keeping its scroll position and focus.
 
 ## Split
 

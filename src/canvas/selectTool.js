@@ -302,8 +302,8 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
     // Space is tracked in both halves, so Space-drag pans whichever half the press lands in. On a control reached by
     // the keyboard (data-focus-by, set by src/ui/controls.js) it presses the control instead (WAI-ARIA APG: Space
-    // activates a button); a control focused by a click keeps Space for panning, as before.
-    if (e.key === ' ' && e.target?.dataset?.focusBy === 'keyboard' && e.target.closest('button, summary, a[href], [role="tab"], [role="menuitem"]')) return;
+    // activates a button and selects a grid cell); a control focused by a click keeps Space for panning, as before.
+    if (e.key === ' ' && e.target?.dataset?.focusBy === 'keyboard' && e.target.closest('button, summary, a[href], [role="tab"], [role="menuitem"], [role="gridcell"]')) return;
     if (e.key === ' ') { spaceDown = true; e.preventDefault(); return; }
     // A control that took the key (an arrow between segments, src/ui/controls.js) keeps it. Checked after Space, which
     // both halves track and the first half's preventDefault would otherwise hide from the second.

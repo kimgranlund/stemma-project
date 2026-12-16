@@ -167,10 +167,11 @@ export function mountGlyphCells({ session, host, scroller, kind, label, select, 
     const c = cellOf(e);
     const name = c?.dataset.glyph;
     if (!c || !name) return;
+    // A cell focused by a click leaves its keys to the canvas, as any clicked control does (ui-components.md, decision
+    // of 15 December 2026): Space pans, and the arrows nudge. Only a grid reached by the keyboard takes them.
+    if (c.dataset.focusBy === 'pointer') return;
     if (e.key === 'Enter' && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); open(name); return; }
     if (e.key === ' ' && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); select(name); return; }
-    // Only a grid reached by the keyboard takes the arrows: after a click, they nudge on the canvas (ui-components.md).
-    if (c.dataset.focusBy === 'pointer') return;
     const to = moveTo(e, names.indexOf(name));
     if (to == null) return;
     e.preventDefault();
@@ -224,10 +225,12 @@ export function mountGlyphCells({ session, host, scroller, kind, label, select, 
     const font = session.font, s = session.state;
     if (font.glyphs !== glyphsSeen) { glyphsSeen = font.glyphs; names = Object.keys(font.glyphs); }
     const n = names.length, cols = m.cols;
-    // A glyph newly in view (from the canvas, ⌘K or the agent) is scrolled to; the scroll is written in the next frame.
-    if (s.glyph !== lastGlyph) {
+    // A glyph newly in view (from the canvas, ⌘K or the agent) is scrolled to, also while a cell has focus; the scroll
+    // is written in the next frame. Not before the first measure: the pane or the Grid that opens on a far glyph
+    // reveals it once the ResizeObserver has measured the columns and the row height.
+    if (s.glyph !== lastGlyph && m.cols && m.rowH) {
       lastGlyph = s.glyph;
-      const top = focused ? null : reveal(names.indexOf(s.glyph));
+      const top = reveal(names.indexOf(s.glyph));
       if (top != null) {
         m.scrollTop = top;
         if (scrollTo == null) requestAnimationFrame(() => { if (scrollTo != null && !signal.aborted) scroller.scrollTop = scrollTo; scrollTo = null; });
@@ -253,8 +256,12 @@ export function mountGlyphCells({ session, host, scroller, kind, label, select, 
         row = doc.createElement('div');
         row.setAttribute('role', 'row');
         row.className = 'glyph-cells-row';
+        // Before the next drawn row below it, so the DOM order is the row order (a screen reader reads rows in it).
+        /** @type {[number, HTMLElement] | null} */
+        let next = null;
+        for (const [k, el] of rows) if (k > r && (next == null || k < next[0])) next = [k, el];
         rows.set(r, row);
-        host.append(row);
+        host.insertBefore(row, next ? next[1] : null);
       }
       row.setAttribute('aria-rowindex', String(r + 1));
       row.style.setProperty('--r', String(r));
