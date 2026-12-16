@@ -141,16 +141,18 @@ function Pane({ ui, session }) {
       return true;
     } catch (err) { setNote({ text: err instanceof Error ? err.message : String(err), warn: true }); return false; }
   };
-  // Rows are keyed by pair, so an edited row keeps its elements and focus. A row that goes (Delete), or one that loses
-  // focus as the value sort moves it, would drop focus to the page, so focus goes back to the row's control, or to
-  // the next row's after a Delete (scripts/panels-smoke.cjs drives both).
+  // Rows are keyed by pair, so an edited row keeps its elements and focus, also when the value sort moves it. A row
+  // that goes (Delete) drops focus to the page, so focus goes to the next row's Delete; the field's handler refocuses
+  // too, as a guard. Either refocuses only when focus is on the page, never when the person moved it elsewhere, such
+  // as the chat composer (scripts/panels-smoke.cjs drives each case).
   const keys = createMemo(() => list().rows.map(rowKey));
   const byKey = createMemo(() => new Map(list().rows.map((r) => [rowKey(r), r])));
   /** @param {Element} from @param {string} key @param {'value' | 'delete'} act @param {number} [fallbackIndex] */
   const refocus = (from, key, act, fallbackIndex) => {
     const root = from.closest('[data-kerning-list]');
     setTimeout(() => {
-      if (!root?.isConnected || (document.activeElement && document.activeElement !== document.body && root.contains(document.activeElement))) return;
+      // Only focus the page dropped: focus the person moved elsewhere (the chat, the canvas) stays there.
+      if (!root?.isConnected || (document.activeElement && document.activeElement !== document.body)) return;
       const rows = [...root.querySelectorAll('tr[data-kern-key]')];
       const row = rows.find((tr) => tr.getAttribute('data-kern-key') === key) ?? (fallbackIndex === undefined ? null : rows[Math.min(fallbackIndex, rows.length - 1)]);
       /** @type {HTMLElement | null} */ (row?.querySelector(`[data-act="${act}"]`) ?? root.querySelector('input[type="search"]'))?.focus();

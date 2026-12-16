@@ -6,7 +6,8 @@
 //   node scripts/panels-smoke.cjs [url]
 // In the light and the dark theme it checks: Kerning asks for a gap, then explains a
 // picked one in every master, and its pair list keeps keyboard focus through an edit (Enter,
-// Tab, a row the value sort moves) and a Delete, writes the master in view only, and
+// Tab, a row the value sort moves) and a Delete, leaves focus in the chat composer when an
+// edit ends by clicking there, writes the master in view only, and
 // restores an emptied field; Recipes classifies typed lines, keeps the text across a
 // close and reopen, and its Build button is off with nothing ready; Italic adds a recipe
 // from its form, keeps typed values when a change is refused, previews a slanted glyph as
@@ -84,6 +85,14 @@ async function run(browser, scheme) {
   await page.waitForTimeout(50);
   const order = await page.evaluate((sel) => [...document.querySelectorAll(`${sel} tr[data-kern-pair]`)].map((tr) => tr.getAttribute('data-kern-pair')), K);
   check(order[0] === 'n o' && await focused() === 'n o value', `${scheme}: Kerning list keeps focus on a row that the value sort moves`, `${order.join(', ')}; ${await focused()}`);
+  // An edit left by clicking elsewhere (the change fires on blur) leaves focus where the person put it.
+  await page.evaluate(() => document.querySelector('#tab-chat')?.click());
+  await page.focus(`${row('n o')} [data-act="value"]`);
+  await page.fill(`${row('n o')} [data-act="value"]`, '-45');
+  await page.click('#chat textarea');
+  await page.waitForTimeout(50);
+  const away = await page.evaluate(() => document.activeElement?.matches('#chat textarea') ?? false);
+  check(away && (await stored('n', 'o')).includes(-45), `${scheme}: Kerning list leaves focus in the chat composer after an edit there`, await focused());
   await page.focus(`${row('n o')} [data-act="delete"]`);
   await page.keyboard.press('Enter');
   await page.waitForSelector(row('n o'), { state: 'detached' });
