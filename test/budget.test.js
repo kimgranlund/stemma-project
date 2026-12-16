@@ -1,6 +1,6 @@
 // W6: interactive work on the glyph in view fits the 4 ms frame budget. Each live
-// feature adds its budget case here (ink traps, serifs, line-fills, corner components, smart
-// components); the browser smoke measures the full frame.
+// feature adds its budget case here (ink traps, serifs, line-fills, corner components, round
+// corners and chamfers, smart components); the browser smoke measures the full frame.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createSampleFont } from '../src/data/sampleFont.js';
@@ -25,6 +25,16 @@ test('a drag frame on a glyph with live ink traps redraws the treated outline in
   // What a drag does each frame: one op on the layer, then the live outline of the result.
   const ms = frameMedian(s.layer, (i) => ({ op: 'moveNodes', args: { ids: ['n2'], dx: i % 2 ? -1 : 1, dy: 0 } }), (layer) => assert.ok(s.live(layer, master).layer.paths.length));
   assert.ok(ms < BUDGET_MS, `live ink traps took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
+});
+
+test('a drag frame on a glyph with live round corners and chamfers redraws the treated outline inside the budget', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  await s.tools.apply('roundCorner', 'n / all >> corner[convex]', { radius: '0.25stem' });
+  await s.tools.apply('chamfer', 'n / all >> corner[concave]', { length: 5 });
+  const master = s.state.master;
+  assert.equal(s.layer.treatments?.length, 8, 'the n carries six round corners and two chamfers');
+  const ms = frameMedian(s.layer, (i) => ({ op: 'moveNodes', args: { ids: ['n2'], dx: i % 2 ? -1 : 1, dy: 0 } }), (layer) => assert.equal(s.live(layer, master).applied.length, 8));
+  assert.ok(ms < BUDGET_MS, `live round corners and chamfers took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
 });
 
 /**
@@ -102,6 +112,19 @@ test('a drag frame on a glyph with a live corner component redraws the fitted pr
   const layer = s.font.glyphs.F.layers[master];
   const ms = frameMedian(layer, (i) => ({ op: 'moveNodes', args: { ids: ['n2'], dx: i % 2 ? -1 : 1, dy: 0 } }), (l) => assert.equal(s.live(l, master).applied.length, 1));
   assert.ok(ms < BUDGET_MS, `a live corner component took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
+});
+
+test('a frame that drags a smart component redraws its placements and hit-tests them inside the budget', async () => {
+  const store = createProjectStore(createMemoryFS());
+  const r = await store.importGlyphs({ bytes: await readFile(fileURLToPath(new URL('fixtures/glyphs/GlyphsUnitTestSans3.glyphs', import.meta.url))), fileName: 'GlyphsUnitTestSans3.glyphs' });
+  const s = createSession({ font: r.font, glyph: 'm' });
+  const master = s.font.masters[0].id;
+  const { hitComponent } = await import('../src/canvas/hittest.js');
+  // What a component drag does each frame: moveComponent on the layer, the drawn outline of the result, and the
+  // hit test the next press reads; the m has three smart placements.
+  const ms = frameMedian(s.font.glyphs.m.layers[master], (i) => ({ op: 'moveComponent', args: { id: 'c1', dx: i % 2 ? -1 : 1, dy: 0 } }),
+    (layer) => { const drawn = s.live(layer, master).layer; assert.ok(drawn.paths.length); hitComponent(drawn, { x: 100, y: 200 }, 4); });
+  assert.ok(ms < BUDGET_MS, `a component drag took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
 });
 
 test('a frame that slides a smart component\'s value redraws the interpolated part inside the budget', async () => {

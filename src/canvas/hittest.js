@@ -130,3 +130,55 @@ export function hitAnchor(layer, pt, r) {
   }
   return best;
 }
+
+/**
+ * The component under a point, on the drawn outline (session.live: smart placements interpolated, nested parts
+ * drawn out), as Glyphs selects one: "Click to select a component" (Glyphs Handbook, Components, read 2026-12-16).
+ * A component is hit inside its ink (nonzero winding over its closed paths) or within rs of its outline; the one
+ * placed last, which draws on top, wins. Component paths carry ids prefixed with their placement (c3:p1, c3:c1:p1).
+ * Returns { kind: 'component', id, distance } or null.
+ * @param {{ paths: any[] }} drawn @param {{ x: number, y: number }} pt @param {number} rs
+ */
+export function hitComponent(drawn, pt, rs) {
+  /** @type {Map<string, { winding: number, near: number }>} */
+  const by = new Map();
+  for (const path of drawn.paths) {
+    const i = path.id.indexOf(':');
+    if (i < 0) continue;
+    const id = path.id.slice(0, i);
+    const rec = by.get(id) ?? { winding: 0, near: Infinity };
+    by.set(id, rec);
+    for (const seg of segmentsOf(path)) {
+      const c = segmentCubic(path, seg);
+      const hit = seg.type === 'line' ? lineNearest(c[0], c[3], pt) : cubicNearest(c, pt, 8);
+      rec.near = Math.min(rec.near, hit.distance);
+      if (path.closed) rec.winding += windingOf(seg.type === 'line' ? [c[0], c[3]] : flatten(c), pt);
+    }
+  }
+  let best = null;
+  for (const [id, rec] of by) {
+    if (rec.winding !== 0 || rec.near <= rs) best = { kind: 'component', id, distance: rec.winding !== 0 ? 0 : rec.near };
+  }
+  return best;
+}
+
+/** A cubic as a polyline of 16 pieces, enough for a click: the error is far under a screen pixel at editing zooms. */
+function flatten(c) {
+  const out = [];
+  for (let k = 0; k <= 16; k++) {
+    const t = k / 16, u = 1 - t;
+    out.push({ x: u * u * u * c[0].x + 3 * u * u * t * c[1].x + 3 * u * t * t * c[2].x + t * t * t * c[3].x, y: u * u * u * c[0].y + 3 * u * u * t * c[1].y + 3 * u * t * t * c[2].y + t * t * t * c[3].y });
+  }
+  return out;
+}
+
+/** The winding a polyline adds around pt (crossings of the ray to +x, signed by direction). */
+function windingOf(pts, pt) {
+  let w = 0;
+  for (let k = 0; k + 1 < pts.length; k++) {
+    const a = pts[k], b = pts[k + 1];
+    if (a.y <= pt.y) { if (b.y > pt.y && (b.x - a.x) * (pt.y - a.y) - (pt.x - a.x) * (b.y - a.y) > 0) w++; }
+    else if (b.y <= pt.y && (b.x - a.x) * (pt.y - a.y) - (pt.x - a.x) * (b.y - a.y) < 0) w--;
+  }
+  return w;
+}

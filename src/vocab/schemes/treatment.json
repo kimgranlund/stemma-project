@@ -66,6 +66,7 @@
       "appliesTo": [
         "corner"
       ],
+      "scopeNote": "Circular arcs only so far.",
       "params": {
         "radius": {
           "unit": "fontUnit",
@@ -86,7 +87,14 @@
       "definition": "Replaces a corner with a straight cut.",
       "appliesTo": [
         "corner"
-      ]
+      ],
+      "scopeNote": "The same length back along each side so far.",
+      "params": {
+        "length": {
+          "unit": "fontUnit",
+          "default": 8
+        }
+      }
     },
     {
       "id": "treatment:corner-component", "code": "cornerComponent",

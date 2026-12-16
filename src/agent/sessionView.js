@@ -172,6 +172,9 @@ export function viewHelpers(s, { masterName }) {
     return true;
   }
 
+  /** @type {WeakMap<any, { font: any, masterId: string, live: any, out: any }>} inkOf's drawn layers, by source layer. */
+  const drawnInk = new WeakMap();
+
   /** The live outline of a layer: its treatments applied. Cached per layer. */
   function liveOf(layer, masterId = s.master, font = s.font) {
     // An intermediate layer is drawn with its master's treatment defaults.
@@ -187,7 +190,13 @@ export function viewHelpers(s, { masterName }) {
   function inkOf(layer, masterId = s.master, font = s.font) {
     const live = liveOf(layer, masterId, font);
     if (!layer.components?.length) return live;
-    return { ...live, layer: { ...live.layer, paths: [...live.layer.paths, ...componentPaths(layer, componentsAt(font, masterId, layer).font)] } };
+    // Built once per layer, font and layer in view, so each frame draws (and hit-tests) the same path objects
+    // and the canvas's keyed strokes are not written again while nothing changed (W6).
+    const hit = drawnInk.get(layer);
+    if (hit && hit.font === font && hit.masterId === masterId && hit.live === live.layer) return hit.out;
+    const out = { ...live, layer: { ...live.layer, paths: [...live.layer.paths, ...componentPaths(layer, componentsAt(font, masterId, layer).font)] } };
+    drawnInk.set(layer, { font, masterId, live: live.layer, out });
+    return out;
   }
 
   /**
@@ -219,9 +228,9 @@ export function viewHelpers(s, { masterName }) {
     const layer = layerInView(currentGlyph(), s.master);
     if (!layer) return;
     if (epochBefore !== undefined && epochBefore !== (layer.idEpoch ?? 0)) { s.selection.clear(); s.highlight = null; s.cutPick = null; }
-    // A selected anchor stays selected while it exists, like a point.
-    const anchors = new Set((layer.anchors ?? []).map((a) => a.id));
-    for (const id of [...s.selection]) if (!findPoint(layer, id) && !anchors.has(id)) s.selection.delete(id);
+    // A selected anchor or component stays selected while it exists, like a point.
+    const kept = new Set([...(layer.anchors ?? []), ...(layer.components ?? [])].map((x) => x.id));
+    for (const id of [...s.selection]) if (!findPoint(layer, id) && !kept.has(id)) s.selection.delete(id);
   }
 
 
