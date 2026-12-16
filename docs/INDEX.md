@@ -39,6 +39,7 @@ Kim's settled decisions, from the project instructions; reopen one only if Kim a
 | `chat-images.md` | (spec) Images in the chat: pasting, dropping or picking one, and how it reaches the model. |
 | `cli-ideas.md` | (spec) Seven extensions of the one command line (pipes, dry runs, man and explain, the stemma binary and more), each a mini-spec. |
 | `code-rubric.md` | (spec) The reasons, options weighed and history behind the code rules in .claude/rules/, and the cleanup slices that applied them. |
+| `color-fonts.md` | (spec) How Stemma draws colour glyphs and exports them as OpenType-SVG and Apple sbix tables, and the order to build them in. |
 | `foundation-gaps.md` | (spec) Four foundations the CLI-first plan needs: stable glyph ids, a saved session script, a caller policy table and surface manifests. |
 | `glyph-creation.md` | (spec) Creating glyphs with draw: skeletons expanded to the font's measured weights, the system spec, parts and stored skeletons. |
 | `glyphs-study.md` | (study) What Stemma takes from Glyphs: its data model, its node and handle editing grammar, and its file format. |
@@ -47,6 +48,7 @@ Kim's settled decisions, from the project instructions; reopen one only if Kim a
 | `line-fill.md` | (spec) The line-fill treatment: a glyph drawn as thin lines following its skeleton, or as concentric rings, built in slices. |
 | `masters-and-axes.md` | (spec) Masters, axes and named instances: the model, the operations and the designspace mapping. |
 | `model-gateway.md` | (spec) The local model gateway: how a chat turn flows, who owns the key, safety rules, and the live, replay and test modes. |
+| `opening-compiled-fonts.md` | (spec) How Stemma opens an OTF or TTF as a new project, what comes across, what is lost, and the order to build it in. |
 | `problems-and-diagnostics.md` | (spec) The Problems tab, the bell, the canvas notice and the report form: how Stemma collects and reports every error. |
 | `reference-images.md` | (spec) Drawing from a reference image: calibrate, trace, compare and fix, with a score that says when the drawing matches. |
 | `screen-layout.md` | (spec) The editor window: the rail and its pane, the header, the canvas and its scenes, and the right pane. |

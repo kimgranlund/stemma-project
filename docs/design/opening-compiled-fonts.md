@@ -1,0 +1,87 @@
+# Opening compiled fonts
+
+Status: spec.
+Purpose: How Stemma opens an OTF or TTF as a new project, what comes across, what is lost, and the order to build it in.
+
+15 December 2026 · Claude, for Kim Granlund. Written from the Glyphs parity study (PR #431, gap `opening-compiled-fonts`). Every choice marked **Proposed** is open to Kim's review.
+
+## Summary
+
+Glyphs opens OTF, TTF, TTC and PFB files as editable fonts. Stemma opens only sources today: `.stemma` folders, UFOs with a designspace, and `.glyphs` files. This doc proposes opening a static OTF or TTF as a new one-master project, then a variable TTF as a multi-master project, with an import report that names everything the binary could not give back. TTC, PFB and CFF2 come later or not at all.
+
+A compiled font is not a source. Opening one is a rescue path (a lost source, a font to study, a font to extend under its licence), and the report must say plainly what did not survive.
+
+## What Glyphs does
+
+From the Glyphs 4 Handbook ([single page](https://handbook.glyphsapp.com/single-page), read 10 December 2026) and the Glyphs 4.0 and 4.1 changelogs ([4.0](https://updates.glyphsapp.com/Glyphs4.0-4000.html), read 10 December 2026):
+
+- Opening applies Glyphs' naming scheme and syncs composite metrics with their bases, unless turned off in the settings; a user setting keeps the file's own glyph names instead (Import & Export > Opening Font Files > Font File Importing Behaviors; Settings > User Settings).
+- Several fonts can be imported as masters of one file with Add Other Font, and must be compatible to interpolate (Importing Multiple Font Files into a Glyphs File).
+- The features to import are listed, with shared lookups moved into a prefix. Kerning and groups mostly survive; contextual kerning does not (Importing OpenType Features).
+- Most glyph-level PostScript hints, alignment zones and standard stems survive, but hints are no longer attached to nodes (Importing PostScript Hints).
+- Glyphs 4.0 imports the avar table; Glyphs 4.1 imports CFF2 fonts.
+
+## What Stemma has
+
+- `readSfnt` (`src/export/sfnt.js`) splits a font into its tables. `readCff` (`src/export/cff.js`) splits a CFF 1 table into its INDEXes, its charstrings and its charset as raw bytes, and `decodeCharString` decodes one charstring; nothing decodes the charset into names yet. Today they read Stemma's own exports back, in tests and in the autohinter.
+- The vendored opentype.js 2.0.1 (`src/vendor/opentype/README.md`) parses fonts, but is approved for one job: building the CFF table of an OTF export. Using its parser at run time is a new use, and needs Kim's yes.
+- Nothing reads `glyf`, `loca`, `cmap`, `post`, `hmtx`, `GPOS`, `GDEF`, `fvar` or `gvar` from outside.
+
+## Glyph names
+
+Where names come from decides how faithful a reopened font feels ([OpenType 1.9.1, post](https://learn.microsoft.com/en-us/typography/opentype/spec/post), read 15 December 2026):
+
+- A CFF 1 font must use a version 3.0 `post` table, which carries no names; its names are in the CFF charset, whose bytes `readCff` already returns.
+- A TrueType font carries names in a version 2.0 `post` table (indices below 258 are the standard Macintosh names, the rest Pascal strings), or none in version 3.0.
+- **Proposed:** keep the font's own names when it has them, as Glyphs' "Keep Glyph Names from Imported Files" does. A font with no names gets `uniXXXX` names from `cmap`, and `glyphN` for the rest. Stemma does not rename to a naming scheme on import: it has no glyph info database, and a rename is a separate, undoable step (`renameGlyphs`, PR #437).
+
+## What comes across
+
+| Part | Static OTF | Static TTF | Variable TTF |
+|---|---|---|---|
+| Outlines | CFF charstrings, cubic, kept as is | `glyf` quadratics, converted to cubics exactly (each quadratic is one cubic) | as TTF, per master from `gvar` |
+| Components | none: CFF has no components, so composites arrive as outlines | `glyf` composites become components, offset only; a scaled or rotated component is drawn out and reported | as TTF |
+| Metrics | advance and left side bearing from `hmtx`; vertical metrics from `hhea`, `OS/2` | the same | the same, at each master |
+| Unicode values | `cmap` format 4 and 12 | the same | the same |
+| Kerning | pair kerning from `GPOS` lookup type 2, both formats, as glyph and class kerning | the same | per master, from the default and its deltas |
+| Mark anchors | `GPOS` mark-to-base and mark-to-mark anchors become glyph anchors | the same | the same |
+| Features | other lookups are listed in the report, not reconstructed | the same | the same |
+| Hints | dropped and reported | dropped and reported | dropped and reported |
+| Masters | one | one | one per `fvar` axis extreme and default, from `gvar`; `avar` becomes the designspace map |
+
+**Proposed:** features other than kerning and marks are not rebuilt into `.fea` in the first slices. Decompiling GSUB back to readable feature code is a project of its own (Glyphs moves shared lookups into a prefix and still loses contextual kerning); the report lists each lookup by feature and type so the designer can rewrite what matters.
+
+## The import report
+
+Every open of a compiled font ends with a report in the Problems tab and the status line:
+
+- the outline flavour and table list;
+- how names were chosen (kept, from `cmap`, or `glyphN`);
+- components drawn out, with the reason;
+- hints dropped;
+- feature lookups not rebuilt, by feature and lookup type;
+- anything refused (a table that failed to parse, a glyph whose outline could not be read).
+
+## Where it lives
+
+- Reading the binary tables belongs beside `readSfnt` and `readCff` in `src/export/`, the folder that already knows the tables (rule A7: font binaries in `src/export/`). Building a project from them belongs in `src/store/`, beside the `.glyphs` reader, and goes through the same opening path as the File menu's other opens.
+- The File menu gains "Open a font file (.otf, .ttf)…" beside "Import Glyphs file…". Like the other opens, it needs the browser's file picker, so it is a step only the person takes (`docs/design/agent-tool-api.md`, "What only the person does").
+
+## Build order
+
+1. Static OTF: `cmap`, `hmtx`, `hhea`, `OS/2`, `post`, `name`, and the CFF charset decoded into names and the charstrings into paths (`readCff` and `decodeCharString` already do the splitting and decoding). One master, no components. Gate: a parser, no op.
+2. Static TTF: `glyf` and `loca`, quadratic to cubic, composites as components.
+3. Kerning and mark anchors from `GPOS` and `GDEF`.
+4. Variable TTF: `fvar`, `gvar`, `avar`, one master per source.
+5. Later or never: TTC (a collection: pick one font), PFB (Type 1, a format of its own), CFF2.
+
+Each slice carries a round-trip test: export a fixture font, open the export, and compare outlines, metrics, Unicode values and kerning to the source within a stated tolerance (zero for OTF; the quadratic conversion of the export's own `cu2qu` step for TTF).
+
+## Open questions for Kim
+
+1. Is the vendored opentype.js parser acceptable at run time for slice 1, or should Stemma read every table itself, as it writes every table but CFF? **Proposed:** Stemma's own readers, so one set of table code is tested both ways.
+2. Should a compiled font open as a new project only, or also be added as a master of the open project (Glyphs' Add Other Font)? **Proposed:** a new project first; adding as a master after slice 4.
+
+## Decisions
+
+- **2026-12-15. Compiled fonts open as new projects, keeping their own glyph names, with an import report of what was lost (proposed).** Sources: the Glyphs 4 Handbook, read 10 December 2026, and OpenType 1.9.1 `post`, read 15 December 2026, as cited above. Static OTF comes first because `readCff` already reads its outlines; features other than kerning and marks are listed, not rebuilt.
