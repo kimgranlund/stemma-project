@@ -13,7 +13,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `backgroundImage.test.js` | Tracing over an image (docs/design/chat-images.md): the image ops, the placement in the glyph's lib, the bytes in the project's attachments/ folder, and the stage's markup. |
 | `benchInkOutline.test.js` | The ink-outline bench's backend flags (scripts/bench-ink-outline.mjs): --backend loads a backend from a module, and --compare fails a backend whose outlines differ from the JS … |
 | `budget.test.js` | W6: interactive work on the glyph in view fits the 4 ms frame budget. |
-| `buildIndexes.test.js` | The entry-file builder's checks on a fixture repo (scripts/build-indexes.mjs): CLAUDE.md's rule route table, generated from the rules' `paths:` front matter (issue #418), fails … |
+| `buildIndexes.test.js` | The entry-file builder's checks on a fixture repo (scripts/build-indexes.mjs): AGENTS.md's rule route table, generated from the rules' `paths:` front matter (issue #418), fails … |
 | `caller.test.js` | The caller kind goes with each call (issue #300): the agent's call holds its caller only while it starts, so a line the person types while an agent's tool waits is the person's, … |
 | `canvas.test.js` | Tests `src/canvas/hittest.js`, `src/canvas/view.js`, `src/core/svgpath.js`. |
 | `chat.test.js` | Tests `src/agent/session.js`, `src/agent/chat.js`, `src/agent/stream.js`. |

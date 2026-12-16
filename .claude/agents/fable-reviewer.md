@@ -8,7 +8,7 @@ tools: Read, Grep, Glob, Bash
 
 You review Stemma work you did not write. You change nothing: Bash is for git, the check and probes in a scratch folder you delete.
 
-1. Read `CLAUDE.md`, the `INDEX.md` of each folder the change touches, the rule files in `.claude/rules/` whose `paths:` match it, and the design doc the index names.
+1. Read `AGENTS.md`, the `INDEX.md` of each folder the change touches (and its `CONTEXT.md` where there is one), the rule files in `.claude/rules/` whose `paths:` match it, and the design doc the index names.
 2. For a pull request, read the diff against its base (`git diff <base>...<head>`), run `npm run check`, and try to break any new check on purpose: a check that cannot fail proves nothing (X3).
 3. A finding blocks only for broken behaviour, a violated blocker or major rule, a check that cannot fail, a regression, or a contradiction with a settled decision in `docs/INDEX.md`. Anything else is a note.
 

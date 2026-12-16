@@ -21,8 +21,8 @@ import { SHARED } from './shared-paths.mjs';
 
 /** Paths only Kim merges: new dependencies, CI and the guard, the settled decisions, the session's agents and hooks, vendored code. */
 export const KIM_PATHS = [/^package(-lock)?\.json$/, /^\.npmrc$/, /^\.github\//, /^scripts\/pr-guard\.mjs$/, /^scripts\/shared-paths\.mjs$/, /^test\/prGuard\.test\.js$/, /^docs\/INDEX\.md$/, /^\.claude\/(settings[^/]*\.json|agents\/)/, /^src\/vendor\//];
-/** Paths a Quick pull request may not touch: the rules, the stop hook, lint and the entry file steer every later change. */
-export const NOT_QUICK = [/^\.claude\//, /^scripts\/stop-hook\.mjs$/, /^scripts\/lint\//, /^CLAUDE\.md$/];
+/** Paths a Quick pull request may not touch: the rules, the stop hook, lint and the root entry files (AGENTS.md and the CLAUDE.md that imports it) steer every later change. */
+export const NOT_QUICK = [/^\.claude\//, /^scripts\/stop-hook\.mjs$/, /^scripts\/lint\//, /^(CLAUDE|AGENTS)\.md$/];
 /** A Quick pull request changes at most this many lines, added and deleted together. */
 export const QUICK_MAX_LINES = 100;
 /** Whether a Quick pull request may merge without Fable's review (Kim's choice, 16 December 2026). */
