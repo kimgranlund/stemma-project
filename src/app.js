@@ -23,6 +23,7 @@ import { imageHash } from './core/backgroundImage.js';
 import { measureLayer } from './measure/index.js';
 import { treatmentTargets } from './treatments/targets.js';
 import { mountFileControls } from './ui/fileMenu.js';
+import { mountLinkRoute } from './ui/linkRoute.js';
 import { replayTransport } from './agent/chat.js';
 import { previewConfig, loadPreview } from './preview.js';
 import { mountLayout } from './ui/layout.js';
@@ -565,6 +566,8 @@ const files = mountFileControls({
 });
 
 setupCli(); // the panels draw from their effects above
+// A show link (#show?project=ID&glyphs=n,o,v&master=Bold) opens its project and glyphs, now and on each hash change.
+mountLinkRoute({ session, onStatus(msg) { statusMsg = msg; updateStatus(); }, onOpened() { decisions.seed(); requestAnimationFrame(() => fitAll()); } });
 requestAnimationFrame(() => fitAll());
 
 // Expose the agent tools for the console and for tests: stemma.tools.find(...), stemma.run('find ...').
