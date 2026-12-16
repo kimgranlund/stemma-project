@@ -4,12 +4,13 @@
 // shape, Offset font units long at an Angle counterclockwise from a horizontal line pointing right; by default
 // the original shape is subtracted from the extruded shape, and Don't Subtract keeps it.
 //
-// The extruded shape is what the outline sweeps over as it moves by the offset. Each contour, run with the ink on
-// its left and split where its tangent runs along the offset, becomes one closed curve: a piece whose outside faces
-// away from the offset stays where it is, a piece whose outside faces along it moves by the offset, and a straight
-// line joins the two where they meet. Under nonzero winding that curve fills the moved contour plus the strip each
-// unmoved piece sweeps, which is the whole sweep; one union of the curves gives the outline. Straight strips laid on
-// the outline (the first try) meet the curves at tangents, where the path boolean leaves slivers.
+// The extruded shape is what the shape covers as it moves by the offset: the shape and the strip each piece of its
+// outline sweeps over, the outline split where its tangent runs along the offset so every strip is a simple region.
+// A point the moving shape covers and the shape does not is crossed by the outline on the way, so it lies in a strip.
+// Every contour borders ink on one side, so the strips need no overlap removal first. The shape carries counters, so
+// it and the strips are the two operands of one union (a counter's negative winding would cancel a strip in a
+// shared operand); the shadow is that less the shape. A first try summed one swept curve per contour under nonzero
+// winding: a counter's curve cancelled ink of the outer one (review of PR 453).
 
 import { S } from '../core/schema.js';
 import { makePath } from '../core/model.js';
@@ -64,10 +65,15 @@ function parallelTimes([p0, p1, p2, p3], /** @type {number} */ dx, /** @type {nu
   const A = u - 2 * v + w, B = 2 * (v - u), C = u;
   /** @type {number[]} */
   let roots = [];
-  if (Math.abs(A) < 1e-12) { if (Math.abs(B) > 1e-12) roots = [-C / B]; }
-  else {
-    const disc = B * B - 4 * A * C;
-    if (disc >= 0) { const s = Math.sqrt(disc); roots = [(-B - s) / (2 * A), (-B + s) / (2 * A)]; }
+  // The stable form (q, then q / A and C / q): where A is rounding noise, as on a symmetric quarter circle at 45
+  // degrees, the textbook form cancels and loses the one real root.
+  const scale = Math.max(Math.abs(u), Math.abs(v), Math.abs(w));
+  if (scale === 0) return [];
+  const disc = B * B - 4 * A * C;
+  if (Math.abs(A) <= 1e-12 * scale) { if (Math.abs(B) > 1e-12 * scale) roots = [-C / B]; }
+  else if (disc >= 0) {
+    const q = -(B + Math.sign(B || 1) * Math.sqrt(disc)) / 2;
+    roots = [q / A, ...(q !== 0 ? [C / q] : [])];
   }
   return roots.filter((t) => t > 1e-6 && t < 1 - 1e-6).sort((a, b) => a - b);
 }
@@ -92,41 +98,33 @@ function pieces(seg, /** @type {number} */ dx, /** @type {number} */ dy) {
   return out.map((c) => { const a = at(c, 0.49), b = at(c, 0.51); return { pts: c, dir: { x: b.x - a.x, y: b.y - a.y } }; });
 }
 
-/** Nonzero winding of (x, y) over contours flattened to polygons. @param {P[][]} polys */
-function inside(polys, /** @type {number} */ x, /** @type {number} */ y) {
-  let w = 0;
-  for (const poly of polys) for (let i = 0; i < poly.length; i++) {
-    const a = poly[i], b = poly[(i + 1) % poly.length];
-    const side = (b.x - a.x) * (y - a.y) - (x - a.x) * (b.y - a.y);
-    if (a.y <= y) { if (b.y > y && side > 0) w++; } else if (b.y <= y && side < 0) w--;
-  }
-  return w !== 0;
-}
-
 /** A contour's segments flattened (cubics in 16 steps). @param {P[][]} segs */
 function flatten(segs) {
   return segs.flatMap((s) => (s.length === 2 ? [s[0]] : Array.from({ length: 16 }, (_, k) => at(s, k / 16))));
 }
 
+/** Point specs for makePath from one segment's points, both ends included. @param {P[]} c */
+function specOf(c) {
+  return [[c[0].x, c[0].y], ...c.slice(1, -1).map((q) => [q.x, q.y, 'o']), [c[c.length - 1].x, c[c.length - 1].y]];
+}
+
 /**
- * One contour's swept curve, as point specs for makePath: pieces facing away from the offset where they are,
- * pieces facing along it moved, joined by straight lines.
- * @param {P[][]} segs @param {boolean} inkLeft
+ * The strips one contour's pieces sweep over, each run counterclockwise so they add under nonzero winding. A piece
+ * that runs along the offset sweeps no area and gives none.
+ * @param {P[][]} segs
+ * @returns {any[][][]}
  */
-function sweptCurve(segs, inkLeft, /** @type {number} */ dx, /** @type {number} */ dy) {
-  /** @type {any[][]} */
-  const spec = [];
-  const same = (/** @type {P} */ a, /** @type {any[]} */ b) => Math.abs(a.x - b[0]) < 1e-9 && Math.abs(a.y - b[1]) < 1e-9;
+function strips(segs, /** @type {number} */ dx, /** @type {number} */ dy) {
+  /** @type {any[][][]} */
+  const out = [];
   for (const seg of segs) for (const { pts, dir } of pieces(seg, dx, dy)) {
-    // The outside is right of travel when the ink is on the left.
-    const facing = (dx * dir.y - dy * dir.x) * (inkLeft ? 1 : -1);
-    const use = facing > 0 ? pts.map((q) => ({ x: q.x + dx, y: q.y + dy })) : pts;
-    if (!spec.length || !same(use[0], spec[spec.length - 1])) spec.push([use[0].x, use[0].y]);
-    if (use.length === 4) spec.push([use[1].x, use[1].y, 'o'], [use[2].x, use[2].y, 'o']);
-    spec.push([use[use.length - 1].x, use[use.length - 1].y]);
+    const turn = dir.x * dy - dir.y * dx;
+    if (Math.abs(turn) < 1e-9 * Math.hypot(dir.x, dir.y) * Math.hypot(dx, dy)) continue;
+    const run = turn > 0 ? pts : [...pts].reverse();
+    const back = [...run].reverse().map((q) => ({ x: q.x + dx, y: q.y + dy }));
+    out.push([...specOf(run), ...specOf(back)]);
   }
-  if (spec.length > 1 && same({ x: spec[0][0], y: spec[0][1] }, spec[spec.length - 1])) spec.pop();
-  return spec;
+  return out;
 }
 
 /** @param {Registry} registry */
@@ -150,42 +148,29 @@ export function register(registry) {
     masters: 'all',
     example: { offset: 40, angle: -45 },
     run(layer, { offset, angle = 0, subtract = true, paths }, ctx) {
-      if (!(offset > 0)) return ctx.fail('convertPathsToShadow: offset must be more than 0 font units');
+      if (!(offset > 0)) return ctx.fail('offset must be more than 0 font units');
       if (paths) for (const id of paths) if (!layer.paths.some((p) => p.id === id && p.closed)) ctx.fail(`no closed path ${id} on this layer`);
       const pick = (/** @type {any} */ p) => p.closed && (!paths || paths.includes(p.id));
       const chosen = layer.paths.filter(pick);
-      if (!chosen.length) return ctx.fail('convertPathsToShadow: this layer has no closed paths to extrude');
+      if (!chosen.length) return ctx.fail('this layer has no closed paths to extrude');
       const rad = (angle * Math.PI) / 180;
       const dx = offset * Math.cos(rad), dy = offset * Math.sin(rad);
-      // The shape with overlaps removed, so each contour has the ink on one side only.
-      const shape = pathOps.union(chosen).paths;
       /** @type {P[][][]} */
       const contours = [];
-      for (const p of shape) {
+      for (const p of chosen) {
         const segs = segmentsOf(p);
-        if (!segs) return ctx.fail(`convertPathsToShadow: path ${p.id} has a run of more than two handles (a TrueType curve); convert it to cubic curves first`);
+        if (!segs) return ctx.fail(`path ${p.id} has a run of more than two handles (a TrueType curve); convert it to cubic curves first`);
         contours.push(segs);
       }
-      const polys = contours.map(flatten);
-      /** @type {any[]} */
-      const curves = [];
-      for (const segs of contours) {
-        // Which side the ink is on: test a point just left of the middle of the contour's longest segment.
-        const s0 = segs.reduce((a, b) => (Math.hypot(b[b.length - 1].x - b[0].x, b[b.length - 1].y - b[0].y) > Math.hypot(a[a.length - 1].x - a[0].x, a[a.length - 1].y - a[0].y) ? b : a));
-        const m = s0.length === 2 ? { x: (s0[0].x + s0[1].x) / 2, y: (s0[0].y + s0[1].y) / 2 } : at(s0, 0.5);
-        const d = s0.length === 2 ? { x: s0[1].x - s0[0].x, y: s0[1].y - s0[0].y } : { x: at(s0, 0.51).x - at(s0, 0.49).x, y: at(s0, 0.51).y - at(s0, 0.49).y };
-        const len = Math.hypot(d.x, d.y) || 1;
-        const inkLeft = inside(polys, m.x - (d.y / len) * 0.5, m.y + (d.x / len) * 0.5);
-        const spec = sweptCurve(segs, inkLeft, dx, dy);
-        if (spec.length > 2) curves.push(makePath(layer, { closed: true, points: spec }));
-      }
-      const whole = pathOps.union(curves).paths;
-      // The shape lies inside the sweep, so the shadow is the sweep with the shape's contours run backwards added
-      // in one operand: winding 1 - 1 = 0 on the ink. The boolean's difference loses pieces where the two share edges.
-      const reversed = shape.map((p) => ({ ...p, id: `${p.id}r`, points: [...p.points].reverse().map((q) => ({ ...q, id: `${q.id}r` })) }));
-      // Where an edge of the shape cancels an edge of the sweep, the union can leave a zero-area sliver: drop those.
+      // The shape split where the strips start, so a strip's edge on the outline is the same curve as the outline's
+      // (the boolean flattens both alike); a strip along a whole curve once crossed it at every flattening step.
+      const shape = contours.map((segs) => makePath(layer, { closed: true, points: segs.flatMap((sg) => pieces(sg, dx, dy).flatMap(({ pts }) => specOf(pts).slice(0, -1))) }));
+      const swept = contours.flatMap((segs) => strips(segs, dx, dy)).map((points) => makePath(layer, { closed: true, points }));
+      const sweep = pathOps.boolean(shape, swept, 'union').paths;
+      // Where the offset is far below a font unit, the difference leaves slivers with no area to speak of: drop those.
       const area = (/** @type {any} */ p) => { const sg = segmentsOf(p); if (!sg) return Infinity; const q = flatten(sg); let a = 0; for (let i = 0; i < q.length; i++) { const u = q[i], w = q[(i + 1) % q.length]; a += u.x * w.y - w.x * u.y; } return Math.abs(a / 2); };
-      const result = (subtract ? pathOps.union([...whole, ...reversed]).paths : whole).filter((p) => p.points.length > 2 && area(p) > 1);
+      const result = (subtract ? pathOps.boolean(sweep, shape, 'difference').paths : sweep).filter((p) => p.points.length > 2 && area(p) > 1);
+      if (!result.length) return ctx.fail(`the shadow at offset ${offset} has no area; use an offset of a font unit or more`);
       const first = layer.paths.findIndex(pick);
       const rest = layer.paths.filter((p) => !pick(p));
       rest.splice(Math.max(0, Math.min(first, rest.length)), 0, ...result);
