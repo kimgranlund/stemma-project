@@ -85,7 +85,8 @@ export function guessCategory(unicodes) {
   return {};
 }
 
-/** A glyph name UFO accepts: at least one character, no control characters.
+/** A glyph name UFO accepts: at least one character, no control characters, no /; and not `__proto__`,
+ * which as a key of the font's glyphs object would set its prototype and lose the glyph.
  * @param {unknown} name
  * @returns {string | null}
  */
@@ -94,6 +95,7 @@ export function glyphNameProblem(name) {
   // eslint-disable-next-line no-control-regex
   if (/[\u0000-\u001f\u007f]/.test(name)) return 'a glyph name cannot contain control characters';
   if (name.includes('/')) return 'a glyph name cannot contain / (Stemma addresses use it: K/Bold/p1/n4)';
+  if (name === '__proto__') return 'a glyph name cannot be __proto__ (it is reserved in JavaScript objects)';
   return null;
 }
 

@@ -18,6 +18,8 @@
 import { createStoreClient, readDirectoryHandle, readFileList } from '../store/client.js';
 import { createFileService } from '../store/files.js';
 import { escapeHtml } from '../core/html.js';
+import { masterById, masterOfTarget } from '../core/model.js';
+import { glyphDrawings, glyphImagesFile } from '../store/glyphImages.js';
 import './controls.js'; // <ui-menu-button>, around the app menu
 
 /**
@@ -62,6 +64,8 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
         <hr>
         <div class="menu-label muted small">Export</div>
         <div data-act="formats" class="menu-group"></div>
+        <button type="button" role="menuitem" data-act="svg-one" title="The glyph in view as an SVG image, in the layer in view, live treatments and components drawn in">SVG of the glyph in view</button>
+        <button type="button" role="menuitem" data-act="svg-all" title="Every glyph as an SVG image, one file each in a zip, as the Grid shows them: the glyph in view in the layer in view, the others in its master">SVG of every glyph (zip)</button>
         ${extraItems.length ? `<hr>${extraItems.map((it) => `<button type="button" role="menuitem" data-extra="${escapeHtml(it.act)}">${escapeHtml(it.label)}</button>`).join('')}` : ''}
       </div>
     </details></ui-menu-button>
@@ -79,7 +83,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
   const status = (msg) => onStatus(msg);
 
   function download(bytes, fileName) {
-    const url = URL.createObjectURL(new Blob([bytes], { type: fileName.endsWith('.zip') ? 'application/zip' : fileName.endsWith('.json') ? 'application/json' : 'application/octet-stream' }));
+    const url = URL.createObjectURL(new Blob([bytes], { type: fileName.endsWith('.zip') ? 'application/zip' : fileName.endsWith('.json') ? 'application/json' : fileName.endsWith('.svg') ? 'image/svg+xml' : 'application/octet-stream' }));
     const a = Object.assign(document.createElement('a'), { href: url, download: fileName });
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
@@ -88,6 +92,26 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
   function fillFormats() {
     q('formats').innerHTML = Object.entries(files.formats).map(([k, f]) => `<button type="button" role="menuitem" data-format="${k}" title="${escapeHtml(f.summary)}">${escapeHtml(f.label)}</button>`).join('');
     for (const b of q('formats').querySelectorAll('[data-format]')) b.onclick = () => run(() => noted(project({ action: 'export', format: b.dataset.format, direct: true }), (r) => `# exported ${/** @type {any} */ (r).exported} from the File menu (not replayed)`), (r) => `Exported ${r.exported}${r.notes.length ? ` · ${r.notes.join(' ')}` : ''}`);
+  }
+
+  /**
+   * Hand over glyphs as SVG images (src/store/glyphImages.js): the glyph in view in the layer in view, or every glyph
+   * as the Grid shows them (glyphDrawings: the glyph in view in the layer in view, the others in its master; a glyph
+   * with no drawing there is left out), each drawn as the canvas draws it. A view of the font, as Glyphs' image export
+   * is: nothing is saved and nothing is replayed.
+   * @param {boolean} every
+   */
+  async function exportImages(every) {
+    const s = session.state, font = session.font;
+    const m = masterById(font, masterOfTarget(s.master));
+    // Drawing every glyph takes a moment: say so, and let the status bar paint before the work starts.
+    if (every) { status('Exporting…'); await new Promise((done) => requestAnimationFrame(() => setTimeout(done))); }
+    const drawings = glyphDrawings(font, every ? Object.keys(font.glyphs) : [s.glyph], { target: s.master, glyph: s.glyph, live: session.live });
+    const file = await glyphImagesFile(drawings, { metrics: m.metrics, zipName: `${font.familyName ?? 'Font'} ${m.name} SVG.zip` });
+    if (!file) { status('No drawing to export in this master.'); return; }
+    download(file.bytes, file.fileName);
+    session.noteLine(`# exported ${file.fileName} as SVG images from the File menu (not replayed)`);
+    status(`Exported ${file.count === 1 ? file.fileName : `${file.count} glyphs as SVG in ${file.fileName}`}`);
   }
 
   async function refreshProjects() {
@@ -192,6 +216,8 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
     await run(async () => noted(files.openFiles({ files: await readFileList(e.target.files), discard: true }), () => '# opened a folder from disk (not replayed)'), openedMsg);
     e.target.value = '';
   };
+  q('svg-one').onclick = () => { closeMenus(); exportImages(false).catch((err) => status(`Image export failed: ${err.message}`)); };
+  q('svg-all').onclick = () => { closeMenus(); exportImages(true).catch((err) => status(`Image export failed: ${err.message}`)); };
   q('open-zip').onclick = () => { closeMenus(); if (confirmDiscard()) q('zip-input').click(); };
   q('zip-input').onchange = async (e) => {
     const f = e.target.files[0];

@@ -17,7 +17,7 @@ import { createStageHalf, drawHalf, fitHalf } from './canvas/stageHalf.js';
 import { sceneEntryAt } from './canvas/sceneContext.js';
 import { mountTensionControl } from './canvas/tensionControl.js';
 import { mountBoundsControl } from './canvas/boundsControl.js';
-import { masterById, layerInView, masterOfTarget, targetLabel, targetSpelling } from './core/model.js';
+import { masterById, layerInView, layerShown, masterOfTarget, targetLabel, targetSpelling } from './core/model.js';
 import { componentsAt } from './core/interpolate.js';
 import { imageHash } from './core/backgroundImage.js';
 import { measureLayer } from './measure/index.js';
@@ -360,10 +360,9 @@ function renderGlyphList() {
   const m = masterById(session.font, masterOfTarget(s.master));
   $('glyph-list').innerHTML = Object.entries(session.font.glyphs).map(([name, g]) => {
     // The glyph in view shows the layer in view; the others stay on its master (#251).
-    const own = name === s.glyph ? layerInView(g, s.master) : null;
-    const layer = own ?? g.layers[m.id];
+    const shown = layerShown(g, s.master, name === s.glyph);
     let svg = '';
-    try { svg = layerToSVG(session.live(layer, own ? s.master : m.id).layer, { metrics: m.metrics, pad: 40, fill: 'currentColor' }); } catch { svg = ''; }
+    try { svg = shown ? layerToSVG(session.live(shown.layer, shown.target).layer, { metrics: m.metrics, pad: 40, fill: 'currentColor' }) : ''; } catch { svg = ''; }
     return `<button type="button" class="glyph-cell" data-glyph="${escapeHtml(name)}" aria-pressed="${name === s.glyph}" title="${escapeHtml(name)}">${svg}<span>${escapeHtml(name)}</span></button>`;
   }).join('');
   for (const b of /** @type {NodeListOf<HTMLElement>} */ ($('glyph-list').querySelectorAll('[data-glyph]'))) b.onclick = () => { session.canvas.setGlyph(b.dataset.glyph); fitAll(); };
