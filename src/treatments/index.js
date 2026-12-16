@@ -136,10 +136,21 @@ export function liveLayer(layer, env = {}, { only } = {}) {
   const draft = clone({ ...base, treatments: undefined });
   delete draft.treatments;
   const applied = [], skipped = [];
+  // One cut per corner: a second corner treatment would cut into the node the first one moved.
+  const cutBy = new Map();
   for (const { t, id, r } of plans) {
     if (!r.ok) { skipped.push({ id: t.id, target: id, reason: r.reason, ...(r.ambiguous ? { ambiguous: true } : {}) }); continue; }
+    const corner = getTreatment(t.type).targetKind === 'corner';
+    if (corner && cutBy.has(id)) {
+      const first = cutBy.get(id);
+      skipped.push({ id: t.id, target: id, reason: `${id} was already cut by ${first.id} (${first.type}), so ${t.type} has no corner left there; detach one of them` });
+      continue;
+    }
     const res = getTreatment(t.type).apply(draft, id, r);
-    if (res.ok) applied.push({ id: t.id, target: id, added: res.added, ...appliedFacts(t.type, r) });
+    if (res.ok) {
+      applied.push({ id: t.id, target: id, added: res.added, ...appliedFacts(t.type, r) });
+      if (corner) cutBy.set(id, t);
+    }
     else skipped.push({ id: t.id, target: id, reason: res.reason });
   }
   const result = { layer: draft, applied, skipped, inked };
@@ -151,6 +162,8 @@ export function liveLayer(layer, env = {}, { only } = {}) {
 function appliedFacts(type, r) {
   if (type === 'serif') return { stem: r.stem, extend: r.extend, thickness: r.thickness, bracket: r.bracket };
   if (type === 'cornerComponent') return { source: r.source, entry: r.entry, exit: r.exit, angle: r.angle };
+  if (type === 'roundCorner') return { radius: r.radius, drawnRadius: r.drawnRadius, turn: r.turn };
+  if (type === 'chamfer') return { length: r.length, turn: r.turn };
   if (type === 'fillLines') return { pattern: r.pattern, count: r.count, weight: r.weight, inset: r.inset, stem: r.stem, contours: r.contours };
   return { stem: r.stem, depth: r.depth, aperture: r.aperture };
 }
