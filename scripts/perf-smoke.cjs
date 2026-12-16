@@ -68,14 +68,17 @@ async function logLayout(page, fail) {
     r({ count: log.textContent.split('\n').filter(Boolean).length, topGap: b.top - a.top - parseFloat(style.paddingTop) - parseFloat(style.borderTopWidth),
       bottomGap: a.bottom - parseFloat(style.paddingBottom) - parseFloat(style.borderBottomWidth) - b.bottom, overflow: log.scrollHeight > log.clientHeight });
   })));
-  await page.evaluate(() => { window.stemma.session.state.log.length = 0; });
+  // The log is only as tall as its lines, so give it free space while the few lines are measured: without it the
+  // wrapper's auto margin has nothing to act on and the check could not fail.
+  await page.evaluate(() => { window.stemma.session.state.log.length = 0; document.getElementById('log').style.minBlockSize = '20em'; });
   await edit(3);
   const few = await box();
-  if (few.count < 3 || Math.abs(few.topGap) > 1) fail(`three log lines should sit at the log's top: ${JSON.stringify(few)}`);
+  if (few.count < 3 || Math.abs(few.topGap) > 1) fail(`the lines of three edits should sit at the log's top when it has free space: ${JSON.stringify(few)}`);
+  await page.evaluate(() => { document.getElementById('log').style.minBlockSize = ''; });
   await edit(12);
   const many = await box();
   if (!many.overflow || many.bottomGap < -1) fail(`the newest log line should be in view when the lines overflow: ${JSON.stringify(many)}`);
-  else console.log(`ok step log: few lines at the top (${few.count}), the newest in view when they overflow (${many.count})`);
+  else console.log(`ok step log: few lines at the top (${few.count} lines), the newest in view when they overflow (${many.count} lines)`);
 }
 
 (async () => {
