@@ -142,7 +142,7 @@ function Pane({ ui, session }) {
             const masters = [list().master];
             return tpl`<tr data-kern-pair=${pair}><td><code>${r.left}</code></td><td><code>${r.right}</code></td>
               <td class="num"><input type="number" step="1" size="5" aria-label=${`Kerning of ${pair}`} value=${r.value}
-                onChange=${(e) => commit([{ op: 'setKerningPair', args: { first: r.first, second: r.second, value: Number(e.currentTarget.value), masters } }], `Kern ${pair}`)} /></td>
+                onChange=${(e) => { const t = e.currentTarget.value.trim(), value = Number(t); if (t === '' || !Number.isFinite(value)) { e.currentTarget.value = String(r.value); return; } commit([{ op: 'setKerningPair', args: { first: r.first, second: r.second, value, masters } }], `Kern ${pair}`); }} /></td>
               <td><button type="button" aria-label=${`Delete ${pair}`} onClick=${() => commit([{ op: 'deleteKerningPair', args: { first: r.first, second: r.second, masters } }], `Delete kerning ${pair}`)}>Delete</button></td></tr>`;
           }}</For>
         </tbody></table>
