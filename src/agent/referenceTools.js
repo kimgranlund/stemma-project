@@ -194,14 +194,14 @@ export function referenceTools(shared) {
    * facet by facet. pen (pixels) reads the reference in the piece's pooled pen rather than the
    * letter's own, and then the drawing is read in the system's stem. A score also gives both sides'
    * facets and the ink overlap of the drawing set over the piece's letter, as a guide. CLI and API only until a keyed run adds it to the model's tool (rule X10).
-   * @param {{ image?: string, region?: number[], glyph?: string, master?: string, against?: { image?: string, region: number[], pen?: number }, pen?: number, invert?: boolean, threshold?: number }} input
+   * @param {{ image?: string, region?: number[], glyph?: string, master?: string, against?: { image?: string, region: number[], pen?: number, slant?: number }, pen?: number, slant?: number, invert?: boolean, threshold?: number }} input
    */
   async function letter(input) {
     const piece = async (/** @type {string | undefined} */ image, /** @type {number[]} */ region) => {
       const hash = image != null ? imageHash(image) : null;
       if (!hash) throw new Error('reference letter: name the image as the chat does (image: "sha256:…") with the letter\'s region [x0, y0, x1, y1] in pixels');
       const r = await referenceFor(hash, { invert: input.invert ?? null, threshold: input.threshold ?? null });
-      return referenceLetter(r, region, null, input.pen ?? input.against?.pen ?? null);
+      return referenceLetter(r, region, null, input.pen ?? input.against?.pen ?? null, input.slant ?? input.against?.slant ?? 0);
     };
     if (input.region && input.glyph && !input.against) throw new Error('reference letter: give region to measure the reference, glyph to measure the drawing, or glyph with against: {image, region} to score one against the other; region and glyph alone would leave one of them unread');
     if (input.region && !input.against) {
@@ -225,7 +225,7 @@ export function referenceTools(shared) {
     const score = scoreLetter(drawn.facets, pieceFacets);
     // Ink overlap is a guide beside the facets, never the score (lettering-seeds.md, 2026-12-14).
     const hash = /** @type {string} */ (imageHash(/** @type {string} */ (input.against.image)));
-    const overlap = letterOverlap(await referenceFor(hash, { invert: input.invert ?? null, threshold: input.threshold ?? null }), input.against.region, ink.paths);
+    const overlap = letterOverlap(await referenceFor(hash, { invert: input.invert ?? null, threshold: input.threshold ?? null }), input.against.region, ink.paths, input.against.slant ?? 0);
     return { action: 'letter', glyph, master: master.name, ...score, overlap, facets: { piece: pieceFacets, drawn: drawn.facets }, verdict: score.scored ? `${score.matched} of ${score.scored} facets within tolerance; error ${score.error} (under 1 is within)` : 'no facet to compare: the drawing and the reference read as different structures', ...(score.missing.length || score.extra.length ? { structure: { onlyInReference: score.missing, onlyInDrawing: score.extra } } : {}) };
   }
 
@@ -387,10 +387,10 @@ export function referenceTools(shared) {
 
   // For system fit: the ink overlap of an outline that is not in the font (a fit's candidate drawing)
   // set over a piece's letter, read from the same decoded image as reference letter.
-  shared.overlapOnPiece = async (/** @type {string} */ image, /** @type {number[]} */ region, /** @type {any[]} */ paths, /** @type {boolean | null} */ invert = null) => {
+  shared.overlapOnPiece = async (/** @type {string} */ image, /** @type {number[]} */ region, /** @type {any[]} */ paths, /** @type {boolean | null} */ invert = null, slant = 0) => {
     const hash = imageHash(image);
     if (!hash) throw new Error(`reference: image must be sha256: and 64 hex digits, as the chat names an image, not ${image}`);
-    return letterOverlap(await referenceFor(hash, { invert }), region, paths);
+    return letterOverlap(await referenceFor(hash, { invert }), region, paths, slant);
   };
   return { reference };
 }

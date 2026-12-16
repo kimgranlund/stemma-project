@@ -48,12 +48,12 @@ async function fixtureFonts() {
   ];
 }
 
-/** Each glyph's variation data from a gvar table with long offsets, by glyph id. */
+/** Each glyph's variation data from a gvar table, short or long offsets, by glyph id. */
 function gvarGlyphData(gvar) {
   const v = new DataView(gvar.buffer, gvar.byteOffset, gvar.byteLength);
-  const count = v.getUint16(12), flags = v.getUint16(14), dataAt = v.getUint32(16);
-  assert.equal(flags & 1, 1, 'long offsets');
-  return Array.from({ length: count }, (_, i) => gvar.slice(dataAt + v.getUint32(20 + 4 * i), dataAt + v.getUint32(24 + 4 * i)));
+  const count = v.getUint16(12), long = v.getUint16(14) & 1, dataAt = v.getUint32(16);
+  const off = (i) => (long ? v.getUint32(20 + 4 * i) : 2 * v.getUint16(20 + 2 * i));
+  return Array.from({ length: count }, (_, i) => gvar.slice(dataAt + off(i), dataAt + off(i + 1)));
 }
 
 const caseTuples = (c) => c.tuples.map((t) => ({ region: [t.region.wght], dx: t.deltas.map((d) => d[0]), dy: t.deltas.map((d) => d[1]) }));
@@ -117,13 +117,15 @@ test('iup: the variable fonts write the glyph variation data fontTools writes fr
     const data = gvarGlyphData(readSfnt(f.on.bytes).tables.get('gvar'));
     // The glyph order as fontTools read it from the post table.
     const order = want['.order'];
+    // The whole table, byte for byte: shared tuples and short offsets as fontTools picks them.
+    assert.equal(hex(readSfnt(f.on.bytes).tables.get('gvar')), want['.gvar'], `${f.id}: gvar`);
     assert.equal(order.length, data.length, f.id);
     order.forEach((name, gid) => {
       const w = want[name];
       if (!w) { assert.equal(data[gid].length, 0, `${f.id} ${name}: no variations`); return; }
-      // The writer pads each glyph's data to an even length; fontTools' compiled data is unpadded.
-      assert.equal(hex(data[gid].slice(0, w.data.length / 2)), w.data, `${f.id} ${name}`);
-      assert.ok(data[gid].length - w.data.length / 2 <= 1, `${f.id} ${name}: padding`);
+      // Its bytes are held by the whole-table check above (they point to shared tuples); the
+      // per-glyph data with every peak embedded is held by the synthetic cases' path below.
+      assert.ok(data[gid].length > 0, `${f.id} ${name}: varies`);
       glyphs++;
       optimised += w.kept.filter((k) => k !== null).length;
     });
@@ -178,4 +180,53 @@ test('iup: negative controls: a tolerance of 0 keeps other points, and leaving o
     const back = iupDelta(broken, caseCoords(sq), sq.ends);
     assert.ok(back.some((d, j) => Math.hypot(d.x - deltas[j].x, d.y - deltas[j].y) > 0.5), `without point ${i}`);
   }
+});
+
+test('iup: the default master need not be first: the masters in another order give the same font', async () => {
+  // Every other fixture lists its default master first, so a bug that read masters[0] as the
+  // default would pass them all. The export fixture's default is Regular; listed last, the font
+  // and its gvar must not change by a byte.
+  const [exp] = await fixtureFonts();
+  const { defaultMasterOf } = await import('../src/core/model.js');
+  const last = structuredClone(exp.font);
+  last.masters.reverse();
+  assert.equal(defaultMasterOf(last).id, exp.font.defaultMaster);
+  assert.notEqual(last.masters[0].id, exp.font.defaultMaster, 'the default master is not first');
+  const built = (await builtFonts()).find((f) => f.id === 'export').on;
+  const reordered = (await compileVariable(last, { ...exp.opts, now: NOW })).font;
+  assert.equal(hex(readSfnt(reordered.bytes).tables.get('gvar')), expected.fonts.export['.gvar']);
+  assert.deepEqual(reordered.bytes, built.bytes);
+});
+
+test('gvar: shared tuples are the peaks used more than once, by count then bytes; at most 4,096; offsets go long past 0x1FFFE', async () => {
+  const { makeGvar, sharedTuples } = await import('../src/export/vartables.js');
+  const t = (peak, n = 4) => ({ region: [[Math.min(peak, 0), peak, Math.max(peak, 0)]], dx: Array(n).fill(1), dy: Array(n).fill(2) });
+  // 1.0 three times, -1.0 twice, 0.5 twice, 0.25 once: 1.0 first, then the tie by bytes (0x2000 < 0xc000).
+  const glyphs = [[t(1), t(-1)], [t(1), t(0.5)], [t(1), t(-1), t(0.5), t(0.25)]];
+  assert.deepEqual(sharedTuples(glyphs), ['4000', '2000', 'c000']);
+  const g = makeGvar(1, glyphs);
+  const v = new DataView(g.buffer, g.byteOffset);
+  assert.equal(v.getUint16(6), 3, 'shared tuple count');
+  assert.equal(v.getUint16(14) & 1, 0, 'short offsets');
+  // The cap: 4,600 peaks, each used twice, first seen in descending byte order. fontTools keeps the
+  // first 4,096 seen (Counter.most_common keeps first-seen order on ties), then orders them by bytes.
+  const many = Array.from({ length: 4600 }, (_, i) => (4600 - i) / 16384);
+  const capped = sharedTuples([many.map((p) => t(p, 1)), many.map((p) => t(p, 1))]);
+  const hex4 = (p) => Math.round(p * 16384).toString(16).padStart(4, '0');
+  assert.deepEqual(capped, many.slice(0, 4096).map(hex4).sort());
+  // At the boundary: two glyphs of 16,000 word deltas and a filler of byte deltas make the glyph
+  // data exactly 0x1FFFE bytes (the last offset that fits halved in 16 bits: short) or 0x20000 (long).
+  const deltas = (n, v) => ({ region: [[0, 1, 1]], dx: Array(n).fill(v), dy: Array(n).fill(v) });
+  const atBoundary = (filler) => {
+    const g = makeGvar(1, [[deltas(16000, 1000)], [deltas(16000, 1000)], [deltas(filler, 1)]]);
+    const gv = new DataView(g.buffer, g.byteOffset);
+    return { gv, dataLength: g.length - gv.getUint32(16) };
+  };
+  const short = atBoundary(1004), long = atBoundary(1005);
+  assert.equal(short.dataLength, 0x1fffe);
+  assert.equal(short.gv.getUint16(14) & 1, 0, 'short offsets at 0x1FFFE');
+  assert.equal(short.gv.getUint16(20 + 2 * 3), 0xffff, 'the last offset, halved');
+  assert.equal(long.dataLength, 0x20000);
+  assert.equal(long.gv.getUint16(14) & 1, 1, 'long offsets at 0x20000');
+  assert.equal(long.gv.getUint32(20 + 4 * 3), 0x20000, 'the last offset is the data length');
 });
