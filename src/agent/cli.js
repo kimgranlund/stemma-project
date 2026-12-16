@@ -188,9 +188,9 @@ export const COMMAND_TABLE = {
     if (byIds) {
       const ids = byIds[1].split(',');
       const layer = session.layer;
-      const have = new Set([...(layer?.paths ?? []).flatMap((/** @type {any} */ p) => p.points.map((/** @type {any} */ q) => q.id)), ...(layer?.anchors ?? []).map((/** @type {any} */ a) => a.id)]);
+      const have = new Set([...(layer?.paths ?? []).flatMap((/** @type {any} */ p) => p.points.map((/** @type {any} */ q) => q.id)), ...[...(layer?.anchors ?? []), ...(layer?.components ?? [])].map((/** @type {any} */ a) => a.id)]);
       const missing = ids.filter((id) => !have.has(id));
-      if (missing.length) throw new Error(`select --ids: no ${missing.join(', ')} in ${session.state.glyph}; give ids of points in the glyph in view, or "select --none"`);
+      if (missing.length) throw new Error(`select --ids: no ${missing.join(', ')} in ${session.state.glyph}; give ids of points, anchors or components in the glyph in view, or "select --none"`);
       session.canvas.setSelection(ids);
       return { selected: ids.length };
     }
