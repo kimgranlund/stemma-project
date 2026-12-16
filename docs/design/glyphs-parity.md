@@ -49,7 +49,7 @@ Every row is an **estimate** from a text search; nothing here was tested. The re
 
 ## Build plan for the gaps
 
-A proposal for Kim, not a decision (see Decisions). The 27 gaps were searched again on 15 December 2026 with wider patterns, and each was read where something matched. Five are now built in open PRs, six are partly built, and sixteen have nothing.
+A proposal for Kim, not a decision (see Decisions). The 27 gaps were searched again on 15 December 2026 with wider patterns, and each was read where something matched. Six are now built in open PRs, six are partly built, and fifteen have nothing.
 
 **What each kind of change costs.** Four gates decide how cheaply a gap can land, so they decide the order:
 
@@ -67,6 +67,7 @@ A proposal for Kim, not a decision (see Decisions). The 27 gaps were searched ag
 | `font-view-search` (name, Unicode value, character) | glyph-scope filters, PR #438; notes wait on `glyph-labels-tags-notes` |
 | `copy-glyph-names` | the Grid's bar, PR #439; every glyph in the Grid, since the Grid selects one at a time |
 | `info-box` (horizontal layout) | the Info panel's glyph line and a selection's size, PR #440; kerning stays in the Spacing pane |
+| `view-options` | a View menu in the canvas bar hiding nodes and handles, metrics, anchors, the background image and the fill, PR #442; label colours still to come |
 
 ### Partly built: extend what exists
 
@@ -84,7 +85,6 @@ Cheapest first: no gate, then a concept only, then an op, then a new format.
 
 | # | Gap | Proposed home | Gates |
 |---|---|---|---|
-| 2 | `view-options` | canvas toggles for nodes, handles, metrics and labels | none |
 | 3 | `shapes-sidebar` | a panel listing paths and components, synced with the selection; reordering as an op | an op, for reordering |
 | 6 | `url-scheme` | a hash route that opens a project with a tab of glyphs and layers | none |
 | 7 | `image-export` | PNG and SVG of glyphs (`src/core/svgpath.js` already writes paths); SF Symbols later | none |
