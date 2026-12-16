@@ -153,18 +153,59 @@ test('stroke: a level or plumb skeleton tangent stays so on both sides, though t
   assert.deepEqual(checkExtremes(toLayer(pts)), []);
 });
 
-test('stroke: a smooth node between two curves whose widths change at different rates stays smooth on both sides', () => {
-  const a = arc(300, 20, 70), b = arc(300, 70, 120);
-  const sk = [a[0], a[1], a[2], [...a[3].slice(0, 2), 'smooth'], b[1], b[2], b[3]];
-  const { paths } = expandStroke({ points: sk }, { widths: [40, 140, 160] });
-  const pts = paths[0].points, n = pts.length, mid = a[3];
-  const near = pts.map((p, i) => ({ p, i })).filter(({ p }) => p[2] !== 'o' && Math.abs(Math.hypot(p[0] - mid[0], p[1] - mid[1]) - 70) < 0.5);
-  assert.equal(near.length, 2, 'one node each side, half of 140 from the skeleton node');
-  for (const { p, i } of near) {
-    const h0 = pts[(i - 1 + n) % n], h1 = pts[(i + 1) % n];
+/** The largest distance between an outline and the exact offset of its skeleton's cubics, half-width linear along each. */
+function offsetError(pieces, outline) {
+  const flatOut = [];
+  for (let i = 0; i < outline.length;) {
+    const n = outline.length;
+    if (outline[(i + 1) % n][2] === 'o') { const q = [0, 1, 2, 3].map((k) => ({ x: outline[(i + k) % n][0], y: outline[(i + k) % n][1] })); for (let t = 0; t < 1; t += 0.02) { const p = cubicAt(q, t); flatOut.push([p.x, p.y]); } i += 3; } else { flatOut.push(outline[i]); i++; }
+  }
+  const side = (sg) => pieces.flatMap(({ c, w0, w1 }) => Array.from({ length: 101 }, (_, k) => {
+    const t = k / 100, P = cubicAt(c, t), e = 1e-5, a = cubicAt(c, Math.min(1, t + e)), b = cubicAt(c, Math.max(0, t - e));
+    const L = Math.hypot(a.x - b.x, a.y - b.y), h = (w0 + (w1 - w0) * t) / 2;
+    return [P.x - (sg * h * (a.y - b.y)) / L, P.y + (sg * h * (a.x - b.x)) / L];
+  }));
+  const ref = [...side(-1), ...side(1).reverse()];
+  const dseg = (p, a, b) => { const vx = b[0] - a[0], vy = b[1] - a[1], L = vx * vx + vy * vy, t = L ? Math.max(0, Math.min(1, ((p[0] - a[0]) * vx + (p[1] - a[1]) * vy) / L)) : 0; return Math.hypot(p[0] - a[0] - t * vx, p[1] - a[1] - t * vy); };
+  const dpoly = (p, poly) => poly.reduce((m, q, i) => Math.min(m, dseg(p, q, poly[(i + 1) % poly.length])), Infinity);
+  return Math.max(...flatOut.map((q) => dpoly(q, ref)), ...ref.map((q) => dpoly(q, flatOut)));
+}
+
+/** Two arcs joined smoothly at angle mid: the first of radius r1, the second of radius r2, turning the same way. */
+function twoArcs(r1, a0, mid, r2, a1) {
+  const a = arc(r1, a0, mid), p = a[3], A = (mid * Math.PI) / 180, b = arc(r2, mid, a1, p[0] - r2 * Math.cos(A), p[1] - r2 * Math.sin(A));
+  return { a, b, sk: [a[0], a[1], a[2], [p[0], p[1], 'smooth'], b[1], b[2], b[3]] };
+}
+
+test('stroke: a slanted smooth node stays smooth where the offset barely turns, and follows the offset where it turns more', () => {
+  const kink = (pts, i) => {
+    const n = pts.length, p = pts[i], h0 = pts[(i - 1 + n) % n], h1 = pts[(i + 1) % n];
     const u = [p[0] - h0[0], p[1] - h0[1]], v = [h1[0] - p[0], h1[1] - p[1]];
-    const sin = (u[0] * v[1] - u[1] * v[0]) / (Math.hypot(...u) * Math.hypot(...v));
-    assert.ok(Math.abs(sin) < 1e-6 && u[0] * v[0] + u[1] * v[1] > 0, `kink of ${Math.asin(sin)} rad at ${p}`);
+    return Math.asin((u[0] * v[1] - u[1] * v[0]) / (Math.hypot(...u) * Math.hypot(...v)));
+  };
+  // Widths 40, 60, 90 along two equal arcs: the own tangents differ by under 3 degrees, and the node is smooth on both sides.
+  const gentle = twoArcs(300, 20, 70, 300, 120), mid = gentle.a[3];
+  const { paths } = expandStroke({ points: gentle.sk }, { widths: [40, 60, 90] });
+  const pts = paths[0].points, near = pts.map((p, i) => ({ p, i })).filter(({ p }) => p[2] !== 'o' && Math.abs(Math.hypot(p[0] - mid[0], p[1] - mid[1]) - 30) < 0.5);
+  assert.equal(near.length, 2, 'one node each side, half of 60 from the skeleton node');
+  for (const { i } of near) assert.ok(Math.abs(kink(pts, i)) < 1e-6, `kink of ${kink(pts, i)} rad`);
+  // Where the width turns sharply at the node, each curve keeps the offset's own tangent: within a unit of the exact offset.
+  const cases = [[twoArcs(300, 20, 70, 150, 110), [50, 80, 50]], [twoArcs(200, 20, 70, 100, 110), [40, 100, 50]], [twoArcs(250, 10, 50, 120, 80), [50, 100, 40]], [twoArcs(211, 65, 140, 82, 165), [38, 93, 46]]];
+  for (const [{ a, b, sk }, ws] of cases) {
+    const out = expandStroke({ points: sk }, { widths: ws }).paths[0].points;
+    const err = offsetError([{ c: a.map(([x, y]) => ({ x, y })), w0: ws[0], w1: ws[1] }, { c: b.map(([x, y]) => ({ x, y })), w0: ws[1], w1: ws[2] }], out);
+    assert.ok(err < 1, `${ws}: ${err.toFixed(2)} units off the exact offset`);
+  }
+});
+
+test('stroke: a curve beside a slanted stem whose width changes stays on the exact offset', () => {
+  const c = arc(200, 45, 110), A = (45 * Math.PI) / 180, p = c[0], back = [p[0] + 150 * Math.sin(A), p[1] - 150 * Math.cos(A)];
+  const sk = [back, [p[0], p[1], 'smooth'], ...c.slice(1)];
+  for (const ws of [[30, 90, 90], [30, 90, 30]]) {
+    const out = expandStroke({ points: sk }, { widths: ws }).paths[0].points;
+    const line = [0, 1, 2, 3].map((k) => ({ x: back[0] + ((p[0] - back[0]) * k) / 3, y: back[1] + ((p[1] - back[1]) * k) / 3 })); // even speed, as the width runs
+    const err = offsetError([{ c: line, w0: ws[0], w1: ws[1] }, { c: c.map(([x, y]) => ({ x, y })), w0: ws[1], w1: ws[2] }], out);
+    assert.ok(err < 1, `${ws}: ${err.toFixed(2)} units off the exact offset`);
   }
 });
 
@@ -240,6 +281,13 @@ test('stroke: handlesInTriangle cuts a handle short of the crossing, keeps it th
   const cut = handlesInTriangle(p0, d0, 300, p3, d1, 300), r = crosses(p0, cut.a, d0, p3, cut.b, d1);
   assert.ok(r.s >= 1 && r.u >= 1, `rounded, the handles cross at ${r.s}, ${r.u} of their length`);
   assert.ok(cut.b < raw.b && cut.a === raw.a && cut.short === 0);
+  // A flat triangle where the grid test reaches the floor with the first handle still past once rounded: counted as short.
+  const f0 = { x: 0.7, y: 0.4 }, f3 = { x: 13.8, y: -0.6 }, g0 = (3.8 * Math.PI) / 180, g1 = (6.6 * Math.PI) / 180;
+  const fa = { x: Math.cos(g0), y: Math.sin(g0) }, fb = { x: -Math.cos(g1), y: Math.sin(g1) };
+  assert.equal(handlesInTriangle(f0, fa, 50, f3, fb, 50, { grid: 0 }).short, 0);
+  const stop = handlesInTriangle(f0, fa, 50, f3, fb, 50);
+  assert.equal(stop.short, 1);
+  assert.ok(stop.a >= 1.5 && stop.a < 1.5 / 0.9, `the first handle ends at the floor, ${stop.a}`);
   // A triangle too small for the margin: the floor keeps 1.5 units, and says so.
   const tiny = handlesInTriangle({ x: 0, y: 0 }, { x: 1, y: 0 }, 5, { x: 2, y: 1 }, { x: 0, y: -1 }, 5, { grid: 0 });
   assert.deepEqual([tiny.a, tiny.b, tiny.short], [1.5, 1.5, 2]);

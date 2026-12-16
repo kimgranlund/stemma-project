@@ -85,6 +85,8 @@ function tangent(c, t) {
 
 /** A skeleton tangent this close to level or plumb is kept, so the node stays the side's extremum, as `check` asks. */
 const LEVEL = 1e-6;
+/** Two curves' offset tangents at a smooth node within this angle (radians, 3 degrees) are made one. */
+const SHARE = (3 * Math.PI) / 180;
 
 /** Second derivative of a cubic. @param {Vec[]} c @param {number} t @returns {Vec} */
 const cubicSecond = (c, t) => {
@@ -278,22 +280,19 @@ export function expandStroke(skeleton, { widths, cap = ['butt', 'butt'], join = 
   /** @param {number} sign @param {'left' | 'right'} side */
   const sideOf = (sign, side) => {
     const ends = segs.map((seg) => offsetEnds(seg, sign, half[seg.a], half[seg.b]));
-    // A smooth skeleton node stays a smooth outline node: the pieces on either side of a merged join take
-    // one tangent there, before their handles are solved. A line cannot turn, so a curve beside it takes
-    // the line's direction; two curves take the mean of theirs. Two exceptions keep each piece's own: a
-    // level or plumb skeleton node, whose curve keeps the skeleton's direction so the extreme stays on
-    // the node, and a side that folds on one piece only, where the two tangents point apart and a mean
-    // would turn the unfolded piece round.
+    // At a smooth skeleton node the exact offset turns by a corner wherever the width's rate of change
+    // differs across the node. Two curves whose own tangents there are within SHARE of each other take
+    // their mean, so the outline node is smooth; past that each keeps its own, since a mean would pull
+    // both curves off the offset by up to half the corner. A line beside a curve keeps its own direction
+    // and the curve its own. A level or plumb node needs nothing here, since both curves keep the
+    // skeleton's tangent there (offsetEnds), and a side that folds on one curve only has tangents that
+    // point apart, so it is never shared.
     thePlan.joins.forEach((jn, j) => {
       if (jn[side] !== 'merge') return;
       const k = (j + 1) % segs.length, a = ends[j], b = ends[k];
-      const lineA = segs[j].type === 'line', lineB = segs[k].type === 'line';
-      if (lineA && lineB) return;
-      const T = lineA ? tangent(segs[k].c, 0) : tangent(segs[j].c, 1);
-      if (Math.abs(T.x) < LEVEL || Math.abs(T.y) < LEVEL || dot(a.t1, b.t0) <= 0) return;
-      const mean = lineA ? a.t1 : lineB ? b.t0 : (len(add(a.t1, b.t0)) > 1e-9 ? norm(add(a.t1, b.t0)) : a.t1);
-      if (!lineA) a.t1 = mean;
-      if (!lineB) b.t0 = mean;
+      if (segs[j].type === 'line' || segs[k].type === 'line') return;
+      if (dot(a.t1, b.t0) < Math.cos(SHARE)) return;
+      a.t1 = b.t0 = norm(add(a.t1, b.t0));
     });
     return segs.map((seg, k) => ({ ...offsetSegment(seg, sign, half[seg.a], half[seg.b], ends[k], clamps), seg, side }));
   };
