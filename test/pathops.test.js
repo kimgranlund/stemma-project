@@ -165,3 +165,33 @@ test('the ink-targets worker task answers junction targets, not a model', () => 
   // The drawn corners the overlap covers (the bar's left end, inside the stem) come back as hidden ids, not targets.
   assert.ok(r.hidden.every((id) => !r.targets.some((t) => t.node === id)));
 });
+
+test('booleans keep the unshared runs of outlines that meet only at vertices along collinear edges', () => {
+  // The square shares two corners and its bottom and top edges with the wider rectangle, whose nodes at x = 200 sit
+  // on those edges: no edge crosses another, so only the shared vertices break the runs (PR 453).
+  const layer = makeLayer('x', 'm', 600, [
+    { closed: true, points: [[0, 0], [200, 0], [260, 0], [260, 200], [200, 200], [0, 200]] },
+    rect(0, 0, 200, 200),
+  ]);
+  const [wide, square] = layer.paths;
+  const box = (r) => r.paths.map((p) => p.points.map((q) => [q.x, q.y]).sort((a, b) => a[0] - b[0] || a[1] - b[1]));
+  const strip = [[[200, 0], [200, 200], [260, 0], [260, 200]]];
+  assert.deepEqual(box(pathOps.boolean([wide], [square], 'difference')), strip, 'difference');
+  const back = { ...square, points: [...square.points].reverse() };
+  assert.deepEqual(box(pathOps.union([wide, back])), strip, 'union with the square run backwards');
+  assert.deepEqual(box(pathOps.boolean([wide], [square], 'intersection')), [[[0, 0], [0, 200], [200, 0], [200, 200]]], 'intersection');
+  assertSameInk([wide, square], pathOps.union([wide, square]).paths, [-20, -20, 300, 220], 5);
+});
+
+test('booleans keep a sliver thinner than the side samples once reached', () => {
+  // B's bottom edge crosses A's top edge at x = 50, at a slope that leaves two slivers at most 2e thick: the
+  // intersection is the left one, 25e square units. Samples 0.01 off each piece once overshot them (PR 453).
+  for (const e of [0.0004, 0.003, 0.006]) {
+    const layer = makeLayer('x', 'm', 600, [rect(0, 0, 100, 100), { closed: true, points: [[0, 100 - e], [100, 100 + e], [100, 200], [0, 200]] }]);
+    const [a, b] = layer.paths;
+    const area = (r) => r.paths.reduce((sum, p) => sum + pathArea(p), 0);
+    assert.ok(Math.abs(area(pathOps.boolean([a], [b], 'intersection')) - 25 * e) < 1e-6, `intersection at ${e}`);
+    assert.ok(Math.abs(area(pathOps.union([a, b])) - (20000 - 25 * e)) < 1e-6, `union at ${e}`);
+    assert.ok(Math.abs(area(pathOps.boolean([a], [b], 'difference')) - (10000 - 25 * e)) < 1e-6, `difference at ${e}`);
+  }
+});

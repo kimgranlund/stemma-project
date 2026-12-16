@@ -24,7 +24,7 @@
 
 import { parseXML, elements, firstElement, sourceOf, attrString, formatNumber } from '../formats/xml.js';
 import { parsePlist, writePlist, num } from '../formats/plist.js';
-import { readGlif, writeGlif, glyphFileName, sortKeys } from './glif.js';
+import { readGlif, writeGlif, glyphFileName, sortKeys, glyphSourceMaster, dropGlyphOwned } from './glif.js';
 import { join, dirname, basename, safeName, toText } from '../formats/filePaths.js';
 import { mapToDesign } from '../formats/designspace.js';
 
@@ -59,6 +59,7 @@ export function writeSources(font, dir, { glif = writeGlif } = {}) {
   const family = safeName(font.familyName, 'Font');
   const dsFile = font.designspace?.file ?? `${family}.designspace`;
   const def = defaultMasterOf(font);
+  const masterIds = font.masters.map((m) => m.id);
   const takenDirs = new Set();
   const ufoDirs = new Map();
   for (const m of font.masters) {
@@ -129,7 +130,7 @@ export function writeSources(font, dir, { glif = writeGlif } = {}) {
     for (const name of order) {
       const g = font.glyphs[name], layer = g.layers[m.id];
       if (!layer) continue;
-      files.set(join(ufo, 'glyphs', contents[name]), glif(g, layer, { isDefault: m.id === def.id }));
+      files.set(join(ufo, 'glyphs', contents[name]), glif(g, layer, { isDefault: m.id === glyphSourceMaster(g, def.id, masterIds) }));
     }
   }
   return { files, designspace: join(dir, dsFile), ufoDirs };
@@ -376,7 +377,8 @@ export function readSources(tree, designspacePath) {
     if (!glyph.category || !glyph.case) Object.assign(glyph, guessCategory(glyph.unicodes), pick(glyph, ['category', 'case']));
     for (const p of perMaster) {
       const g = p.glyphs.get(name);
-      if (g) glyph.layers[p.master.id] = { ...g.layer, masterId: p.master.id };
+      // The glif the glyph's fields came from gives up its copies of them; every other layer keeps its own.
+      if (g) glyph.layers[p.master.id] = g === first ? dropGlyphOwned({ ...g.layer, masterId: p.master.id }) : { ...g.layer, masterId: p.master.id };
       const smart = p.smart.get(name);
       if (smart?.length) (glyph.smartLayers ??= {})[p.master.id] = smart.map((l, k) => ({ ...l, smartId: l.smartId ?? `s${k + 1}`, masterId: p.master.id }));
     }

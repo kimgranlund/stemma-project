@@ -82,6 +82,29 @@ test('measureLetter reads a ring as a round, not as stems and bars', () => {
   assert.ok(letterFacets(m)['side 1'] > 0);
 });
 
+/** A ring 60 px across, 6 px thick, with these extra pixels of ink in it. */
+function ringWith(/** @type {[number, number][]} */ extra) {
+  const W = 60, H = 60, mask = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const d = Math.hypot(x + 0.5 - 30, y + 0.5 - 30); if (d <= 28 && d >= 22) mask[y * W + x] = 1; }
+  for (const [x, y] of extra) mask[y * W + x] = 1;
+  return measureLetter(mask, W, H, { x0: 0, y0: 0, x1: W, y1: H });
+}
+
+// A dry-brush speck in the counter (#454): 1 px tall and 3 px wide, on the counter's centre column
+// at about a quarter of the height. Its row runs on three times its thickness, so the twice-thickness
+// test passes it, and before the column floor it was a third bar and the ring stopped being round.
+test('measureLetter reads a ring with a 1 px speck in its counter as a round', () => {
+  const m = ringWith([[29, 44], [30, 44], [31, 44]]);
+  assert.equal(m.round, 'circle');
+});
+
+// The floor is a noise floor, not a size test: a whisker 2 px tall and 4 px wide is still a bar.
+test('measureLetter still reads a 2 px whisker in a ring\'s counter as a bar, the column floor\'s limit', () => {
+  const m = ringWith([28, 29, 30, 31].flatMap((x) => /** @type {[number, number][]} */ ([[x, 44], [x, 45]])));
+  assert.equal(m.round, null);
+  assert.equal(/** @type {any} */ (m).bars.length, 3);
+});
+
 test('reference letter refuses region and glyph without against, instead of reading one and ignoring the other', async () => {
   const { run, image } = await setup();
   await assert.rejects(run(`reference {"action":"letter","glyph":"H","image":"${image}","region":${JSON.stringify(REGION)}}`), /against/);

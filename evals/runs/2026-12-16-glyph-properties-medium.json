@@ -1,0 +1,82 @@
+{
+ "run": "2026-12-16T09:21:38.144Z",
+ "model": "claude-opus-5-5",
+ "git": "c6f195f",
+ "dirty": false,
+ "config": "9224233d15a7",
+ "system": "41e1bcebc8df",
+ "tools": "580954f08523",
+ "skills": "fcb10ceba92b",
+ "casesFile": "evals/agent.json",
+ "cases": "771bc7b35ee8",
+ "effort": "medium",
+ "repeats": [
+  {
+   "repeat": 1,
+   "summary": {
+    "cases": 1,
+    "scored": 1,
+    "infraErrors": 0,
+    "passed": 1,
+    "byCategory": {
+     "glyph": [
+      1,
+      1
+     ]
+    },
+    "askedWhenVague": "0/0",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 2,
+    "toolErrors": 0,
+    "modelCalls": 3,
+    "medianSeconds": 3.7,
+    "medianCost": 0.11971219999999999,
+    "totalCost": 0.11971219999999999,
+    "outputTokens": 300
+   },
+   "records": [
+    {
+     "id": "glyph-properties",
+     "category": "glyph",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 2,
+     "toolErrors": 0,
+     "modelCalls": 3,
+     "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 21084,
+      "cache_read_input_tokens": 41301,
+      "output_tokens": 300
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I've marked the o with colour label 3, tagged it review and spacing, and added the note \"Shoulder too heavy\". The outline wasn't touched, and you can undo it as one step: \"Label o for review: shoulder too heavy\". The n is still the glyph in view."
+     ],
+     "ms": 3700,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Label o for review: shoulder too heavy"
+     ],
+     "script": [
+      "# request: Put colour label 3 on the o, tag it review and spacing, and add the note \"Shoulder too heavy\".",
+      "glyph n",
+      "master Light",
+      "help setGlyphProperties",
+      "edit [{\"op\":\"setGlyphProperties\",\"args\":{\"glyph\":\"o\",\"label\":3,\"tags\":[\"review\",\"spacing\"],\"note\":\"Shoulder too heavy\"}}] --glyph n --master Light -- Label o for review: shoulder too heavy",
+      "# end of request"
+     ],
+     "unknownWords": []
+    }
+   ]
+  }
+ ]
+}

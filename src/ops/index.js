@@ -6,6 +6,7 @@ import { register as node } from './node.js';
 import { register as handle } from './handle.js';
 import { register as segment } from './segment.js';
 import { register as path } from './path.js';
+import { register as extrude } from './extrude.js';
 import { register as glyph } from './glyph.js';
 import { register as metrics } from './metrics.js';
 import { register as shape } from './shape.js';
@@ -30,6 +31,7 @@ export function registerAll(reg, more = {}) {
   handle(reg);
   segment(reg);
   path(reg);
+  extrude(reg);
   more.treatment?.(reg);
   glyph(reg);
   metrics(reg);
