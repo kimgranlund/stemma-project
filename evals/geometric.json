@@ -7,6 +7,25 @@
  },
  "cases": [
   {
+   "id": "select-glyph-search",
+   "category": "select",
+   "request": "Find the glyphs whose Unicode values run from n to o, as Glyphs' Font View search does by Unicode value.",
+   "glyph": "n",
+   "calls": [
+    "find 'glyphs(unicode=006E-006F)'"
+   ],
+   "expect": [
+    {
+     "result": "glyphCount",
+     "equals": 2
+    },
+    {
+     "result": "byGlyph.o",
+     "equals": 8
+    }
+   ]
+  },
+  {
    "id": "select-inside-corners-80",
    "category": "select",
    "request": "Find every inside corner that turns 80\u00b0 or more, in every glyph and master.",
@@ -2578,6 +2597,37 @@
     },
     {
      "undo": "Ink trap on the renamed n"
+    }
+   ]
+  },
+  {
+   "id": "glyph-batch-rename",
+   "category": "glyph",
+   "request": "Give the n and the o a .ss01 suffix in one go, as Glyphs' batch rename does with an empty Find; the glyph that places o follows.",
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"o.copy\"}},{\"op\":\"addComponent\",\"args\":{\"base\":\"o\",\"useWidth\":true}}] -- o by reference",
+    "edit [{\"op\":\"renameGlyphs\",\"args\":{\"glyphs\":[\"n\",\"o\"],\"find\":\"\",\"replace\":\".ss01\"}}] -- Add .ss01"
+   ],
+   "expect": [
+    {
+     "glyph": "n",
+     "exists": false
+    },
+    {
+     "glyph": "o",
+     "exists": false
+    },
+    {
+     "glyph": "n.ss01",
+     "exists": true
+    },
+    {
+     "metrics": "o.copy/Light",
+     "left": 50,
+     "right": 50
+    },
+    {
+     "undo": "Add .ss01"
     }
    ]
   },
@@ -5651,6 +5701,68 @@
    "expect": [
     {
      "error": "serifs go on stroke endings"
+    }
+   ]
+  },
+  {
+   "id": "round-ending-feet",
+   "category": "serif",
+   "request": "Round the n's stroke endings, like Glyphs' Rounded Font: each square ending becomes a half-round cap that overshoots it by a tenth of the stem. Bold's top-left ending has sides shorter than it is wide, so it is left out.",
+   "glyph": "n",
+   "calls": [
+    "apply roundEnding",
+    "accept"
+   ],
+   "expect": [
+    {
+     "treatment": "n/Light",
+     "type": "roundEnding",
+     "count": 2
+    },
+    {
+     "treatment": "n/Bold",
+     "type": "roundEnding",
+     "count": 2
+    },
+    {
+     "ink": "n/Light",
+     "live": true,
+     "y": 30,
+     "widths": [
+      40,
+      40
+     ]
+    },
+    {
+     "ink": "n/Light",
+     "live": true,
+     "y": -2,
+     "widths": [
+      17.4,
+      17.4
+     ],
+     "first": [
+      91.3,
+      108.7
+     ]
+    },
+    {
+     "ink": "n/Bold",
+     "live": true,
+     "y": -2,
+     "widths": [
+      60.3,
+      60.3
+     ]
+    },
+    {
+     "ink": "n/Light",
+     "live": true,
+     "y": -4.5,
+     "runs": 0
+    },
+    {
+     "undo": "Rounded endings, overshoot 0.1 stem on 2 endings"
     }
    ]
   },
