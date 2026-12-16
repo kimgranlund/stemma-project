@@ -175,6 +175,7 @@ A treatment is a named, parametric design move with declared parameters, precond
 | `chamfer` | corners | length or angle |
 | `cornerComponent` (built) | corners with straight sides, inside or outside | source (a profile glyph: one open path per master), scaleX, scaleY, fit (entry, exit, shared), pivot, reverse, mirror |
 | `serif` (built) | stroke endings the designer has tagged | extend, thickness, bracket (0 is a slab), sides; corner components later |
+| `roundEnding` (built) | square stroke endings (Glyphs' Rounded Font) | overshoot (default 0.1 stem); the cap's construction is Stemma's own, see Decisions |
 | `addExtremes`, `harmonize`, `balanceHandles` | paths, segments | tolerance, target tension |
 | `offset` | paths | distance, join, keep compatibility |
 
@@ -349,6 +350,7 @@ Each source was opened again on 11 December 2026. "Checked" means the page loade
 
 Kim Granlund decided these on 11 December 2026.
 
+- **2026-12-15. Rounded endings: Glyphs' Rounded Font as a live treatment (parity study, `glyphs-parity.md`).** Glyphs says only that Rounded Font rounds stem endings elliptically, with overshoots, from the master's first vertical stem ([Glyphs 4 Handbook](https://handbook.glyphsapp.com/single-page), Filters > Built-in Filters > Rounded Font, and [Rounded corners](https://glyphsapp.com/learn/rounded-corners), both read 10 December 2026 for the stemma-prototype registry). It does not publish the construction, so `roundEnding` uses Stemma's own, the rule Kim approved for stemma-prototype on 11 December 2026 with that build's review fixes. It goes on the same ending targets as `serif` (`endingGeometry`). Three things must hold: each corner is square within 15°; the ink lies behind the ending (`glyphWinding`), so a stem-wide counter is refused; and each side runs further than the ending is wide, so a dot or a block is refused. Quadratic sides are refused, since Stemma edits cubics (SD2). The cap is two quarter-ellipse cubics with handles of 4(√2−1)/3 of each semi-axis. Its tip is the overshoot beyond the middle of the old ending, and the sides are cut back half the ending less the overshoot, so a square ending gets a half-circle. The handles leave each cut point along its own side, so the joins are smooth even on a slanted or curved stem. The ending's first node moves to the tip and its second is removed. Unlike Glyphs, this rounds the endings it is applied to, not every stem of a font at export.
 - **2026-12-11. Path booleans:** they sit behind one interface. Start with a pure JS library, then benchmark WebAssembly on the 200-glyph ink-outline pass.
 - **2026-12-11. Autonomy:** the agent edits directly, with undo. Above the review threshold it proposes changes for you to accept.
 - **2026-12-11. Treatments:** they are live by default.

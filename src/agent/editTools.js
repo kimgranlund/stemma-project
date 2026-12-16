@@ -479,7 +479,7 @@ export function editTools(shared) {
         treatment: type,
         mode,
         selector,
-        ...(ending ? { serifs: count } : profile ? { corners: count, source: profile.name } : shaped ? { shapes: count } : { traps: count }),
+        ...(ending ? (type === 'serif' ? { serifs: count } : { endings: count }) : profile ? { corners: count, source: profile.name } : shaped ? { shapes: count } : { traps: count }),
         glyphs: [...new Set(steps.map((st) => st.glyph).filter(Boolean))],
         params: profile ? { ...effective, source: profile.name } : effective,
         fromFontDefaults: Object.keys(defaults).filter((k) => !(k in params)),
@@ -502,7 +502,9 @@ export function editTools(shared) {
         s.log.push({ tool: 'apply', treatment: type, placed: 0, skipped: skipped.length });
         return { ...summary, applied: false, note: skipped.length ? 'every target was skipped; see skipped for the reasons' : 'no targets matched' };
       }
-      const label = why ?? (shaped ? `${effective.count} ${effective.pattern} lines on ${count} shape${count === 1 ? '' : 's'}` : profile ? `Corner component ${profile.name} on ${count} corner${count === 1 ? '' : 's'}` : ending
+      const label = why ?? (shaped ? `${effective.count} ${effective.pattern} lines on ${count} shape${count === 1 ? '' : 's'}` : profile ? `Corner component ${profile.name} on ${count} corner${count === 1 ? '' : 's'}` : ending && type !== 'serif'
+        ? `${T.label ?? type}${effective.overshoot != null ? `, overshoot ${fmtLength(effective.overshoot)}` : ''} on ${count} ending${count === 1 ? '' : 's'}`
+        : ending
         ? `Serifs ${fmtLength(effective.thickness)} thick reaching ${fmtLength(effective.extend)}${effective.bracket ? `, bracket ${fmtLength(effective.bracket)}` : ''} on ${count} ending${count === 1 ? '' : 's'}`
         : `${T.label ?? 'Ink traps'} at ${fmtLength(effective.depth)} deep on ${count} inside corner${count === 1 ? '' : 's'}`);
       const bakeJunctions = mode === 'bake' && inkedAny;

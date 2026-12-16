@@ -78,13 +78,13 @@ export function endingGeometry(layer, segId) {
 }
 
 /** Parameter on the incoming cubic (ending at A) where the side is h units back from the ending. */
-function solveIn(c, A, n, h) {
+export function solveIn(c, A, n, h) {
   let lo = 0, hi = 1;
   for (let i = 0; i < 50; i++) { const m = (lo + hi) / 2; if (dot(sub(A, cubicAt(c, m)), n) > h) lo = m; else hi = m; }
   return (lo + hi) / 2;
 }
 /** Parameter on the outgoing cubic (starting at B) where the side is h units back from the ending. */
-function solveOut(c, B, n, h) {
+export function solveOut(c, B, n, h) {
   let lo = 0, hi = 1;
   for (let i = 0; i < 50; i++) { const m = (lo + hi) / 2; if (dot(sub(B, cubicAt(c, m)), n) < h) lo = m; else hi = m; }
   return (lo + hi) / 2;

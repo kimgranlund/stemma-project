@@ -178,6 +178,27 @@
       }
     },
     {
+      "id": "treatment:round-ending", "code": "roundEnding",
+      "prefLabel": "round ending",
+      "altLabel": [
+        "rounded font"
+      ],
+      "broader": [
+        "treatment:ending-treatment"
+      ],
+      "definition": "A square stroke ending rounded into a half-ellipse cap that overshoots it, live (Glyphs' Rounded Font).",
+      "appliesTo": [
+        "ending"
+      ],
+      "scopeNote": "Square endings only.",
+      "params": {
+        "overshoot": {
+          "unit": "fontUnit",
+          "default": "0.1stem"
+        }
+      }
+    },
+    {
       "id": "treatment:cap-component", "code": "capComponent",
       "prefLabel": "cap component",
       "altLabel": [

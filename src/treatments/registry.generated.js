@@ -4,6 +4,7 @@
 import { cornerComponent } from './cornerComponent.js';
 import { fillLines } from './fillLines.js';
 import { inkTrap } from './inkTrap.js';
+import { roundEnding } from './roundEnding.js';
 import { serif } from './serif.js';
 
-export const treatments = { cornerComponent, fillLines, inkTrap, serif };
+export const treatments = { cornerComponent, fillLines, inkTrap, roundEnding, serif };
