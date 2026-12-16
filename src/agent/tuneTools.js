@@ -143,7 +143,7 @@ export function tuneTools(shared) {
               // A line-fill's pattern is a word, not a number, but it says what the master drew.
               const resolved = Object.fromEntries([
                 ...(typeof done.pattern === 'string' ? [['pattern', done.pattern]] : []),
-                ...['depth', 'aperture', 'extend', 'thickness', 'bracket', 'count', 'weight', 'inset', 'contours', 'stem'].filter((k) => typeof done[k] === 'number').map((k) => [k, round(done[k])]),
+                ...['depth', 'aperture', 'radius', 'drawnRadius', 'length', 'turn', 'extend', 'thickness', 'bracket', 'count', 'weight', 'inset', 'contours', 'stem'].filter((k) => typeof done[k] === 'number').map((k) => [k, round(done[k])]),
               ]);
               perMaster[m.name] = { drawn: true, ...resolved };
             } else {
