@@ -83,6 +83,11 @@ test('pieceSlant: a lean two letters share, never a diagonal of one letter, neve
   assert.equal(S([['Z', 26.6], ['Z', 26.6], ['X', 28], ['X', -28]]).degrees, 0, 'Z and X diagonals are past 25 degrees');
   assert.equal(S([['H', 0], ['H', 0], ['Z', 20], ['Z', 20], ['Z', 20]]).degrees, 0, 'a diagonal in one letter only');
   assert.equal(S([['H', -12], ['E', -12.3], ['N', -11.8]]).degrees, -12, 'a left lean');
+  // The legs of an A or a V lean apart, so neither letter votes: upright beside an H, and no slant from them alone when sheared.
+  assert.equal(S([['H', 0], ['H', 0], ['A', 19.7], ['A', -19.7], ['V', 19.7], ['V', -19.7]]).degrees, 0, 'upright H A V');
+  assert.equal(S([['A', 31.7], ['A', -7.7], ['V', 31.7], ['V', -7.7]]).degrees, 0, 'A and V sheared 12: no letter shares a lean');
+  assert.equal(S([['N', 12], ['N', 12.3], ['N', -28], ['n', 11.8], ['n', 12.1]]).degrees, 12.1, 'an N votes with its stems, not its diagonal');
+  assert.match(S([['H', 27], ['E', 27], ['N', 27.2]]).why, /under 25 degrees/, 'a run past 25 degrees says so');
   assert.equal(S([]).degrees, 0);
 });
 
@@ -109,6 +114,32 @@ test('system fit reads a small lean (5 degrees) and a left lean (-12) upright to
     assert.ok(Math.abs(r.values.counter.to - 220) <= 12, `${deg}: counter ${r.values.counter.to}`);
     assert.ok(!r.structureDiffers, `${deg}: ${JSON.stringify(r.structureDiffers)}`);
   }
+});
+
+test('an upright H A V piece reads upright: the A and V legs share an angle but neither letter leans', async () => {
+  const session = createSession({ font: createSampleFont(), glyph: 'n' });
+  const shelf = createImageShelf();
+  session.useImages(shelf);
+  const A = [slab(50, 0, 300, 700, 100), slab(550, 0, 300, 700, 100), rect(150, 200, 450, 280)];
+  const V = [slab(50, 700, 300, 0, 100), slab(550, 700, 300, 0, 100)];
+  const seq = [H, H, A, A, V, V];
+  const bytes = await renderPNG(seq.flatMap((l, i) => shift(l, i * 800)), { width: 40 + seq.length * 80, height: 100, k: 0.1, ox: 20, oy: 85 });
+  const att = await makeAttachment({ bytes, width: 40 + seq.length * 80, height: 100, name: 'hav.png' });
+  shelf.keep(att);
+  const run = async (/** @type {string} */ line) => runCommand(session, line);
+  await run('system set stem=100 thin=100 diag=100 counter=180 sbStraight=100 --case upper -- the spec before the fit');
+  const diag = (/** @type {number[][]} */ ...legs) => legs.map((pts) => ({ points: pts, width: 'diag', cap: 'horizontal' }));
+  await run(`draw H --replace --skeleton '${JSON.stringify(SKELETONS.H)}'`);
+  await run(`draw A --replace --skeleton '${JSON.stringify({ case: 'upper', width: '600', sides: ['diagonal', 'diagonal'], strokes: [...diag([[50, 0], [300, 'H']], [[550, 0], [300, 'H']]), { points: [[150, 240], [450, 240]], width: 'thin', cap: 'butt' }] })}'`);
+  await run(`draw V --replace --skeleton '${JSON.stringify({ case: 'upper', width: '600', sides: ['diagonal', 'diagonal'], strokes: diag([[50, 'H'], [300, 0]], [[550, 'H'], [300, 0]]) })}'`);
+  const box = (/** @type {number} */ i) => [20 + i * 80 - 4, 5, 20 + i * 80 + 68, 95];
+  const piece = { image: `sha256:${att.hash}`, pen: 10, letters: { H: [box(0), box(1)], A: [box(2), box(3)], V: [box(4), box(5)] } };
+  const r = await run(`system fit --piece '${JSON.stringify(piece)}'`);
+  assert.equal(r.slant.degrees, 0, JSON.stringify(r.slant));
+  assert.ok(!r.structureDiffers, JSON.stringify(r.structureDiffers));
+  assert.ok(r.error.after < 0.2, JSON.stringify(r.error));
+  const sc = await run(`system score --piece '${JSON.stringify(piece)}'`);
+  assert.equal(sc.slant.degrees, 0, 'score reads, and says, the same slant');
 });
 
 test('an upright piece reads upright, and a slant past 45 degrees is refused', async () => {

@@ -32,28 +32,37 @@ const r2 = (/** @type {number} */ v) => Math.round(v * 100) / 100;
 const r3 = (/** @type {number} */ v) => Math.round(v * 1000) / 1000;
 
 /**
- * A piece's lean, from the lean of every straight stroke its copies read upright (stems as 0):
- * the densest run of leans within 3 degrees of one another (the spread diagonals.js allows one
- * slanted piece's strokes), counted by the letters it spans and then by its strokes, ties going to
- * the run nearer upright. An italic's lean is shared by letters, while a diagonal's angle is the
- * letter's own, so a run seen in one letter only never sets it, and neither does one past 25
- * degrees, where a Z's or an X's diagonals lie: a piece of such letters alone gives its slant. Under
- * 2 degrees is upright.
+ * A piece's lean, from the lean of every straight stroke its copies read upright (stems as 0).
+ * A letter votes only for leans more than half of its own strokes share, within 3 degrees (the
+ * spread diagonals.js allows one slanted piece's strokes): an H's or an n's stems, an N's stems
+ * beside its diagonal, never the two legs of an A or a V, which lean apart. The slant is then the
+ * densest run of votes within 3 degrees, counted by the letters it spans and then by its votes, ties
+ * going to the run nearer upright. A run seen in one letter only never sets it, nor one whose
+ * median is past 25 degrees, where a Z's diagonal lies: a piece without two such letters gives its
+ * slant. Under 2 degrees is upright.
  * @param {{ glyph: string, lean: number }[]} strokes
- * @returns {{ degrees: number, strokes: number, letters: number, spread: [number, number] | null }}
+ * @returns {{ degrees: number, votes: number, letters: number, spread: [number, number] | null, why: string }}
  */
 export function pieceSlant(strokes) {
+  const near = (/** @type {number} */ a, /** @type {number} */ b) => Math.abs(a - b) <= 3;
+  const votes = strokes.filter((s) => {
+    const own = strokes.filter((o) => o.glyph === s.glyph);
+    return own.filter((o) => near(o.lean, s.lean)).length * 2 > own.length;
+  });
   let best = null;
-  for (const { lean } of strokes) {
-    if (Math.abs(lean) > 25) continue;
-    const run = strokes.filter((s) => Math.abs(s.lean - lean) <= 3);
+  for (const { lean } of votes) {
+    const run = votes.filter((s) => near(s.lean, lean));
     const letters = new Set(run.map((s) => s.glyph)).size;
     const at = median(run.map((s) => s.lean));
+    if (Math.abs(at) > 25) continue;
     if (!best || letters > best.letters || (letters === best.letters && (run.length > best.run.length || (run.length === best.run.length && Math.abs(at) < Math.abs(best.at))))) best = { run, letters, at };
   }
-  if (!best || best.letters < 2 || Math.abs(best.at) < 2) return { degrees: 0, strokes: best?.run.length ?? 0, letters: best?.letters ?? 0, spread: null };
-  const leans = best.run.map((s) => s.lean);
-  return { degrees: Math.round(best.at * 10) / 10, strokes: leans.length, letters: best.letters, spread: [Math.min(...leans), Math.max(...leans)] };
+  const n = strokes.length;
+  if (!best) return { degrees: 0, votes: 0, letters: 0, spread: null, why: `upright: no lean that a letter's own strokes share among ${n} straight strokes, under 25 degrees (give "slant" if the piece leans)` };
+  if (best.letters < 2) return { degrees: 0, votes: best.run.length, letters: 1, spread: null, why: `upright: no lean shared by two letters among ${n} straight strokes (give "slant" if the piece leans)` };
+  const leans = best.run.map((s) => s.lean), spread = /** @type {[number, number]} */ ([Math.min(...leans), Math.max(...leans)]);
+  if (Math.abs(best.at) < 2) return { degrees: 0, votes: leans.length, letters: best.letters, spread, why: `upright: ${leans.length} of ${n} straight strokes, in ${best.letters} letters, stand within 2 degrees` };
+  return { degrees: Math.round(best.at * 10) / 10, votes: leans.length, letters: best.letters, spread, why: `read from ${leans.length} of ${n} straight strokes, in ${best.letters} letters, leaning ${spread[0]}° to ${spread[1]}°` };
 }
 
 /** The facets a copy has, as one string: copies with the same string share a structure. */

@@ -34,7 +34,7 @@ const STOP = 0.05, FIRST_STEP = 0.25, MAX_ROUNDS = 40;
 
 /**
  * @typedef {{ image: string, letters: Record<string, number[][]>, pen?: number, slant?: number, invert?: boolean }} Piece
- *   a lettering piece: its image as the chat names it, each letter's copies as pixel boxes [x0, y0, x1, y1], and its pen in pixels if known
+ *   a lettering piece: its image as the chat names it, each letter's copies as pixel boxes [x0, y0, x1, y1], its pen in pixels if known, and its slant in degrees (right lean positive; 0 reads it as it stands) if known
  */
 
 /** A piece as score and fit take it, checked: JSON text or an object. @param {Piece | string | undefined} given @param {string} action @returns {Piece} */
@@ -74,7 +74,7 @@ export async function piecePen(shared, piece, master) {
     for (const [glyph, boxes] of regions) for (const region of boxes) for (const lean of (await base({ region })).leans ?? []) strokes.push({ glyph, lean });
     const found = pieceSlant(strokes);
     slant = found.degrees;
-    slantFrom = found.spread ? `read from ${found.strokes} of ${strokes.length} straight strokes, in ${found.letters} letters, leaning ${found.spread[0]}° to ${found.spread[1]}°` : `upright: no lean shared by two letters among ${strokes.length} straight strokes (give "slant" if the piece leans)`;
+    slantFrom = found.why;
   }
   const read = (/** @type {any} */ input) => base(slant ? (input.against ? { ...input, against: { ...input.against, slant } } : { ...input, slant }) : input);
   let pen = piece.pen ?? null;
@@ -92,21 +92,19 @@ export async function piecePen(shared, piece, master) {
   return { pen, from, read, slant: { degrees: slant, from: slantFrom } };
 }
 
-
 /**
  * The piece's pen and each letter's copies read in it, as facets.
  * @param {any} shared @param {Piece} piece @param {string | undefined} master
  */
 async function readPiece(shared, piece, master) {
-  const pen0 = await piecePen(shared, piece, master);
-  const { pen, from, read } = pen0;
+  const { pen, from, read, slant } = await piecePen(shared, piece, master);
   /** @type {Record<string, Record<string, number>[]>} */
   const copies = {};
   for (const [glyph, boxes] of Object.entries(piece.letters)) {
     copies[glyph] = [];
     for (const region of boxes) copies[glyph].push((await read({ region, pen })).facets);
   }
-  return { pen, from, read, copies, slant: pen0.slant };
+  return { pen, from, read, copies, slant };
 }
 
 /**
