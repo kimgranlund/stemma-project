@@ -107,6 +107,15 @@ test('tidyKerning compress keeps an explicit zero exception (the Fable review re
   assert.equal(val(s, 'Tcaron', 'm'), -50);
 });
 
+test('tidyKerning compress does not widen a record over a pair a group record sets to 0', () => {
+  // @T @n 0 gives Tcaron m an explicit 0. Moving T m -50 to @T m would give Tcaron m -50, so T m stays.
+  const s = createSession({ font: font({ T: { m: -50 }, 'public.kern1.T': { 'public.kern2.n': 0 } }) });
+  s.tools.edit({ op: 'tidyKerning', args: { compress: true } }, { why: 'Compress' });
+  assert.deepEqual(light(s).kerning, { T: { m: -50 }, 'public.kern1.T': { 'public.kern2.n': 0 } });
+  assert.equal(val(s, 'T', 'm'), -50);
+  assert.equal(val(s, 'Tcaron', 'm'), 0);
+});
+
 test('tidyKerning compress skips a master where a glyph is in two groups on one side, and says so', () => {
   const groups = { 'public.kern1.T': ['T', 'Tcaron'], 'public.kern1.T2': ['T'], 'public.kern2.n': ['n', 'm', 'ncaron'] };
   const s = createSession({ font: font({ T: { m: -50, Q: -10 } }, groups) });
