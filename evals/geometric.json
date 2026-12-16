@@ -7,6 +7,25 @@
  },
  "cases": [
   {
+   "id": "select-glyph-search",
+   "category": "select",
+   "request": "Find the glyphs whose Unicode values run from n to o, as Glyphs' Font View search does by Unicode value.",
+   "glyph": "n",
+   "calls": [
+    "find 'glyphs(unicode=006E-006F)'"
+   ],
+   "expect": [
+    {
+     "result": "glyphCount",
+     "equals": 2
+    },
+    {
+     "result": "byGlyph.o",
+     "equals": 8
+    }
+   ]
+  },
+  {
    "id": "select-inside-corners-80",
    "category": "select",
    "request": "Find every inside corner that turns 80\u00b0 or more, in every glyph and master.",

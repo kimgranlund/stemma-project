@@ -94,7 +94,7 @@ glyphs(letters, case=lower) / masters(all) >> corner[concave][turnAngle>=80]:at(
 
 | Part | Values | Notes |
 |---|---|---|
-| Glyph scope | `a,n,o` · `A-Z` · `letters` · `category=Letter` · `case=lower` · `subCategory=Lowercase` · `@selection` · `@current` | Glyph sets from the font's categories. Any other filter, or a value its scheme doesn't know, is refused with the filters it takes |
+| Glyph scope | `a,n,o` · `A-Z` · `letters` · `category=Letter` · `case=lower` · `subCategory=Lowercase` · `name=*.ss01` · `name=/^[a-z]\.sc$/i` · `unicode=00E9` · `unicode=0041-005A` · `char=é` · `@selection` · `@current` | Glyph sets from the font's categories, names and code points. Any other filter, or a value its scheme doesn't know, is refused with the filters it takes |
 | Master scope | `all` · `Bold` · `@current` | Structural edits default to all masters. A step's `scope` overrides: `all` (every master; a master that cannot take it fails the edit), `this` (the step's master; for structural ops a one-master repair of nodes, handles, segments or paths, always proposed). Results list the master ids per step. |
 | Elements | `node`, `handle`, `segment`, `path`, `corner`, `junction`, `extremum`, `inflection`, `anchor`, `component`, AnatomyPart tags (`stem`, `bowl`, `counter`, `serif`, `terminal`) | Corners, junctions and extrema are derived, not stored |
 | Predicates | `[type=smooth]`, `[turnAngle>=80]`, `[cornerAngle<=100]`, `[concave]`, `[role=counter]` (one value per predicate), `[length<20]`, `[tension<0.55]`, `[near=baseline+-10]` | Units default to font units; `0.6stem`, `5%em` also parse |
@@ -349,6 +349,7 @@ Each source was opened again on 11 December 2026. "Checked" means the page loade
 
 Kim Granlund decided these on 11 December 2026.
 
+- **2026-12-15. Glyph search: name, unicode and char filters on the glyph scope (Glyphs parity study, PR #431).** Glyphs' Font View search finds glyphs by name, Unicode value, character or note, with Match Case and Regex options ([Glyphs 4 Handbook](https://handbook.glyphsapp.com/single-page), Font View > Filtering Font View > Search Field, read 10 December 2026). The selector's glyph scope now does the first three, so `find` and every tool that takes a selector can search the same way. `name=` is a glob with `*` and `?`, case-sensitive as glyph names are, or a regular expression between slashes, with a trailing `i` for any case; a comma or bracket inside the slashes is part of the pattern. `unicode=` takes one code point in hex (`00E9`, `U+00E9`) or a range (`0041-005A`). `char=` takes one character, after NFC. A bad pattern, code point or character is a teaching error. Notes wait until glyphs carry one (`glyph-labels-tags-notes` in the parity plan). Nothing the model is sent up front changes (`evals/modelView.mjs` hashes are the same); an unknown filter's refusal lists the filters.
 - **2026-12-11. Path booleans:** they sit behind one interface. Start with a pure JS library, then benchmark WebAssembly on the 200-glyph ink-outline pass.
 - **2026-12-11. Autonomy:** the agent edits directly, with undo. Above the review threshold it proposes changes for you to accept.
 - **2026-12-11. Treatments:** they are live by default.

@@ -2,7 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { measureLayer, measures, cornerAngle, turnAngle, side } from '../src/measure/index.js';
-import { find, parseSelector, readSelector, selectInLayer, SelectorError } from '../src/select/selector.js';
+import { find, parseSelector, readSelector, selectInLayer, SelectorError, scopeGlyphs } from '../src/select/selector.js';
+import { createSession } from '../src/agent/session.js';
+import { runCommand } from '../src/agent/cli.js';
 import { registry } from '../src/kernel/index.js';
 import { squareLayer } from './helpers.js';
 
@@ -112,4 +114,29 @@ test('a font can set what "sharp" means', () => {
   f.settings.font.sharpCornerTurn = 120;
   assert.equal(find(f, 'glyphs(all)/masters(all) >> corner[sharp]').count, find(f, 'glyphs(all)/masters(all) >> corner[turnAngle>=120]').count);
   assert.notEqual(find(f, 'glyphs(all)/masters(all) >> corner[sharp]').count, find(font, 'glyphs(all)/masters(all) >> corner[sharp]').count);
+});
+
+test('glyph search: name by glob or regex, unicode by value or range, char; each with a teaching refusal', async () => {
+  const font = createSampleFont();
+  font.glyphs['n.sc'] = { ...font.glyphs.n, name: 'n.sc', unicodes: [] };
+  const scope = (t) => scopeGlyphs(font, parseSelector(`${t} / all >> node`).glyphs);
+  assert.deepEqual(scope('glyphs(name=*.sc)'), ['n.sc']);
+  assert.deepEqual(scope('glyphs(name=n*)'), ['n', 'n.sc']);
+  assert.deepEqual(scope('glyphs(name=N*)'), [], 'a glob is case-sensitive, as glyph names are');
+  assert.deepEqual(scope('glyphs(name=/^N$/i)'), ['n'], 'a regex with i matches any case');
+  assert.deepEqual(scope('glyphs(name=/^(n|v)$/)'), ['n', 'v'], 'a bracket in the value is the value\'s own');
+  assert.deepEqual(scope('glyphs(name=/^n{1,2}$/)'), ['n'], 'a comma in a regex does not split the filters');
+  assert.deepEqual(scope('glyphs(unicode=U+006F)'), ['o']);
+  assert.deepEqual(scope('glyphs(unicode=006E-0076)'), ['n', 'o', 'v']);
+  assert.deepEqual(scope('glyphs(char=v)'), ['v']);
+  assert.deepEqual(scope('glyphs(name=n*, unicode=0000-FFFF)'), ['n'], 'filters combine: n.sc has no unicode');
+  assert.throws(() => parseSelector('glyphs(unicode=zz) / all >> node'), /give a code point in hex/);
+  assert.throws(() => parseSelector('glyphs(unicode=0076-006E) / all >> node'), /or a range/);
+  assert.throws(() => parseSelector('glyphs(char=ab) / all >> node'), /give one character/);
+  assert.throws(() => parseSelector('glyphs(name=/^(?<x)/) / all >> node'), /Invalid regular expression/);
+  assert.throws(() => parseSelector('glyphs(has(x)) / all >> node'), /Unknown glyph filter "has\(x\)"/, 'a predicate is still refused');
+  // Through the find command, as a designer searches: the matching glyphs are counted by name.
+  const s = createSession({ font: createSampleFont() });
+  const r = await runCommand(s, "find 'glyphs(unicode=006E-006F)'");
+  assert.deepEqual(Object.keys(r.byGlyph), ['n', 'o']);
 });
