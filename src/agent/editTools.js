@@ -499,7 +499,7 @@ export function editTools(shared) {
         treatment: type,
         mode,
         selector,
-        ...(ending ? { serifs: count } : profile ? { [type === 'headComponent' ? 'ends' : 'corners']: count, source: profile.name } : shaped ? { shapes: count } : type === 'inkTrap' ? { traps: count } : { corners: count }),
+        ...(ending ? (type === 'serif' ? { serifs: count } : { endings: count }) : profile ? { [type === 'headComponent' ? 'ends' : 'corners']: count, source: profile.name } : shaped ? { shapes: count } : type === 'inkTrap' ? { traps: count } : { corners: count }),
         glyphs: [...new Set(steps.map((st) => st.glyph).filter(Boolean))],
         params: profile ? { ...effective, source: profile.name } : effective,
         fromFontDefaults: Object.keys(defaults).filter((k) => !(k in params)),
@@ -523,7 +523,9 @@ export function editTools(shared) {
         return { ...summary, applied: false, note: skipped.length ? 'every target was skipped; see skipped for the reasons' : 'no targets matched' };
       }
       const corners = `${count} corner${count === 1 ? '' : 's'}`;
-      const label = why ?? (type === 'roundCorner' ? `Round ${corners} to radius ${fmtLength(effective.radius)}` : type === 'chamfer' ? `Chamfer ${corners} by ${fmtLength(effective.length)}` : shaped ? `${effective.count} ${effective.pattern} lines on ${count} shape${count === 1 ? '' : 's'}` : profile ? `Corner component ${profile.name} on ${count} corner${count === 1 ? '' : 's'}` : ending
+      const label = why ?? (type === 'roundCorner' ? `Round ${corners} to radius ${fmtLength(effective.radius)}` : type === 'chamfer' ? `Chamfer ${corners} by ${fmtLength(effective.length)}` : shaped ? `${effective.count} ${effective.pattern} lines on ${count} shape${count === 1 ? '' : 's'}` : profile ? `Corner component ${profile.name} on ${count} corner${count === 1 ? '' : 's'}` : ending && type !== 'serif'
+        ? `${T.label ?? type}${effective.overshoot != null ? `, overshoot ${fmtLength(effective.overshoot)}` : ''} on ${count} ending${count === 1 ? '' : 's'}`
+        : ending
         ? `Serifs ${fmtLength(effective.thickness)} thick reaching ${fmtLength(effective.extend)}${effective.bracket ? `, bracket ${fmtLength(effective.bracket)}` : ''} on ${count} ending${count === 1 ? '' : 's'}`
         : `${T.label ?? 'Ink traps'} at ${fmtLength(effective.depth)} deep on ${count} inside corner${count === 1 ? '' : 's'}`);
       const bakeJunctions = mode === 'bake' && inkedAny;

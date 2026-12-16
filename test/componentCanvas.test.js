@@ -379,5 +379,5 @@ test('the Info panel counts points and components apart when several are selecte
   const s = withBar();
   const id = s.layer.components[0].id;
   const m = infoModel({ font: s.font, glyph: 'bar', master: L, layer: s.layer, selection: [id, s.layer.paths[0].points[0].id], measure: measureLayer });
-  assert.deepEqual(m, { kind: 'many', count: 2, components: 1, byAgent: false });
+  assert.deepEqual(m, { kind: 'many', count: 2, components: 1, byAgent: false, size: null });
 });

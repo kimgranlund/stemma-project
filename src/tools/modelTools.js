@@ -154,7 +154,7 @@ function specs(registry) {
               properties: {
                 op: { type: 'string', enum: registry.names().filter((/** @type {string} */ n) => registry.get(n)?.agent !== false), description: 'The operation.' },
                 args: { type: 'object', description: "The operation's arguments, as describe(op) shows them." },
-                glyph: { type: 'string', description: 'The glyph the step edits. Default: the glyph this edit created last, else the glyph in view. Glyph operations (createGlyph, renameGlyph ...) name their glyph in args instead.' },
+                glyph: { type: 'string', description: 'The glyph the step edits. Default: the glyph this edit created last, else the glyph in view. Glyph operations (createGlyph ...) name theirs in args.' },
                 master: { type: 'string', description: 'The master this step edits, by name, for operations that edit one master (moves, metrics). Default: the master in view.' },
                 scope: { enum: ['this', 'all'], description: 'Which masters the step runs in. Leave it out for the operation\'s own default (structural operations: every master; moves: this master). "all": every master, and the step fails if any master cannot take it. "this": only the step\'s master; for a structural operation that is a one-master repair of nodes, handles, segments or paths, which always comes back as a proposal to check compatibility. The result lists the master ids each step ran in.' },
               },

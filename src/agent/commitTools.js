@@ -306,7 +306,9 @@ export function commitTools(shared) {
         to.push(entry);
         // A glyph that reappears (undoing a rename or a delete, redoing a create) comes into view.
         const appeared = Object.keys(changes).filter((n) => changes[n] && !had.has(n));
-        const viewChanged = ensureView(appeared.length === 1 && (!s.font.glyphs[s.glyph] || action === 'redo') ? appeared[0] : undefined, { beforeId: viewId });
+        // The glyph in view, renamed by the step (several at once in a batch rename), is followed by its id.
+        const sameGlyph = !s.font.glyphs[s.glyph] && viewId ? glyphNameOf(s.font, viewId) : null;
+        const viewChanged = ensureView(sameGlyph ?? (appeared.length === 1 && (!s.font.glyphs[s.glyph] || action === 'redo') ? appeared[0] : undefined), { beforeId: viewId });
         pruneSelection(glyphIdOf(s.font, s.glyph) === viewId ? viewEpoch : undefined);
         emit('history');
         if (fell) emit('master');

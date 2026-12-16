@@ -12,7 +12,7 @@ import { runKerning, explainPair, groupName } from '../core/kerning.js';
 import { textToGlyphs, textForNames, cmapOf, textCharacters } from '../core/text.js';
 import { applyCalt, caltRule } from '../core/alternates.js';
 import { layerToSVG, layerToD } from '../core/svgpath.js';
-import { masterById, unitsPerEmOf, layerInView, masterOfTarget, targetLabel } from '../core/model.js';
+import { masterById, unitsPerEmOf, layerInView, layerShown, masterOfTarget, targetLabel } from '../core/model.js';
 import { escapeHtml } from '../core/html.js';
 import { flush } from './viewState.js';
 import { createGridBar } from './gridPrepare.js';
@@ -282,9 +282,8 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
     view.innerHTML = `<div class="grid-bar" data-grid-bar></div><div class="scene-grid" role="list" aria-label="Glyphs in ${escapeHtml(m.name)}">${Object.entries(session.font.glyphs).map(([name, g]) => {
       let svg = '';
       // The glyph in view shows the layer in view; the others stay on its master (#251).
-      const own = name === s.glyph ? layerInView(g, s.master) : null;
-      const layer = own ?? g.layers[m.id];
-      try { svg = layerToSVG(session.live(layer, own ? s.master : m.id).layer, { metrics: m.metrics, pad: 40, fill: 'currentColor' }); } catch { svg = ''; }
+      const shown = layerShown(g, s.master, name === s.glyph);
+      try { svg = shown ? layerToSVG(session.live(shown.layer, shown.target).layer, { metrics: m.metrics, pad: 40, fill: 'currentColor' }) : ''; } catch { svg = ''; }
       const u = g.unicodes?.[0] != null ? `U+${g.unicodes[0].toString(16).toUpperCase().padStart(4, '0')}` : '';
       return `<button type="button" role="listitem" class="grid-cell" data-glyph="${escapeHtml(name)}" aria-pressed="${name === s.glyph}" title="${escapeHtml(name)}: click to select, double-click or Enter to open">${svg}<span class="grid-name">${escapeHtml(name)}</span><span class="grid-code">${u}</span></button>`;
     }).join('')}</div>`;
