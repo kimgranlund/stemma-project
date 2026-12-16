@@ -265,7 +265,7 @@ export function outlineTools(shared) {
       const repairs = r.masters.flatMap((m) => m.findings.filter((f) => f.repair?.length).map((f) => ({ master: m.master, path: f.path, steps: f.repair })));
       return {
         ...r, count,
-        ...(repairs.length ? { repairs, cli: repairs.map((x) => `edit ${JSON.stringify(x.steps)} -- Repair the start of ${glyphName}'s ${x.path} in ${x.master}`) } : {}),
+        ...(repairs.length ? { repairs, cli: repairs.map((x) => `edit ${JSON.stringify(x.steps)} -- Repair ${x.path ? `the start of ${glyphName}'s ${x.path}` : `the path order of ${glyphName}`} in ${x.master}`) } : {}),
         note: !count ? 'Every master pairs its points with the reference as drawn.'
           : repairs.length ? 'Nothing is applied here. Each repair is edit steps for one master (scope "this"): pass them to edit, which always proposes a one-master structural change for the designer to accept; the other masters stay as they are. Each repair ends with renamePoints, which gives the repaired points the reference\'s ids, so a saved project lines up by id again; ids held from before (a selection, an open proposal on that glyph) are let go.'
             : 'No repair is offered for these findings; show them to the designer.',
