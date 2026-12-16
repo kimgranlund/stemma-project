@@ -9,6 +9,7 @@ import { registry } from '../src/kernel/index.js';
 import { runOnGlyph, checkStep, STEP_KEYS } from '../src/core/compose.js';
 import { treatments, treatmentEnv } from '../src/treatments/index.js';
 import { profileFont } from './helpers.js';
+import { makeLayer } from '../src/core/model.js';
 
 test('A2: a step with a routing field beside args is refused, on the shared path and through edit', async () => {
   assert.deepEqual([...STEP_KEYS], ['op', 'args', 'glyph', 'master', 'scope', 'allMasters']);
@@ -48,14 +49,17 @@ test('A5: every treatment plan() only reads, and every treatment bakes through t
   const font = profileFont();
   const master = font.masters[0];
   const env = treatmentEnv(font, master.id);
-  const extra = { cornerComponent: { source: '_corner.round' } };
+  // A head glyph and an open path for head components to dock on.
+  font.glyphs['_head.arrow'] = { name: '_head.arrow', layers: { [master.id]: { ...makeLayer('_head.arrow', master.id, 0, [{ closed: true, points: [[-40, 0], [40, 0], [0, 80]] }]), anchors: [{ name: 'origin', x: 0, y: 0 }, { name: 'direction', x: 0, y: -100 }] } } };
+  const shaft = makeLayer('shaft', master.id, 300, [{ closed: false, points: [[100, 100], [100, 500]] }]);
+  const extra = { cornerComponent: { source: '_corner.round' }, headComponent: { source: '_head.arrow' } };
   assert.ok(Object.keys(treatments).length >= 3, 'the treatment registry is read');
   for (const [type, t] of Object.entries(treatments)) {
     const params = { ...env.defaults?.[type], ...extra[type] };
     let ok = 0;
     // F and L have the straight corners and endings; o is a round shape with a counter, for a shape treatment.
     const round = createSampleFont().glyphs.o.layers[createSampleFont().masters[0].id];
-    for (const [g, layer] of [['F', font.glyphs.F.layers[master.id]], ['L', font.glyphs.L.layers[master.id]], ['o', round]]) {
+    for (const [g, layer] of [['F', font.glyphs.F.layers[master.id]], ['L', font.glyphs.L.layers[master.id]], ['o', round], ['shaft', shaft]]) {
       const r = writesOf(t.plan, layer, params, env);
       assert.deepEqual(r.writes, [], `${type}.plan wrote to its layer in ${g}`);
       ok += r.ok;

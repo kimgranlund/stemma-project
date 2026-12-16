@@ -4,8 +4,9 @@
 import { chamfer } from './chamfer.js';
 import { cornerComponent } from './cornerComponent.js';
 import { fillLines } from './fillLines.js';
+import { headComponent } from './headComponent.js';
 import { inkTrap } from './inkTrap.js';
 import { roundCorner } from './roundCorner.js';
 import { serif } from './serif.js';
 
-export const treatments = { chamfer, cornerComponent, fillLines, inkTrap, roundCorner, serif };
+export const treatments = { chamfer, cornerComponent, fillLines, headComponent, inkTrap, roundCorner, serif };

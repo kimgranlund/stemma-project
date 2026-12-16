@@ -11,6 +11,7 @@ L2 treatments: named, parametric design moves (ink trap, serif) that stay live u
 | `cornerCut.js` | Cutting a corner back along its two sides: the shared part of roundCorner and chamfer. |
 | `fillLines.js` | Fill with lines (a line-fill): a shape drawn as thin lines instead of solid ink, as in engraved or op-art display type (GitHub #295). |
 | `flowLines.js` | The flow pattern of fill with lines (GitHub #295, slice 2): count strands run along a stroke from one end to the other, spread evenly across its width, so they fan out where the … |
+| `headComponent.js` | The head component: a designer-drawn shape, such as an arrowhead, docked live on an open path's end. |
 | `index.js` | L2 treatments: named, parametric design moves on targets in an outline. |
 | `inkTrap.js` | The ink trap: a notch cut into an inside (concave) corner so ink spread or light bleed does not fill it. |
 | `module.json` | The folder's manifest: tier L2, may import core, measure, pathops, vocab; runs in page, worker, node. |

@@ -2190,6 +2190,48 @@
    ]
   },
   {
+   "id": "treat-head-component-arrow",
+   "category": "treatment",
+   "request": "Put the _head.arrow head on the top end of the arrow's stroke, then make the head longer: the arrow follows.",
+   "glyph": "arrow",
+   "calls": [
+    "edit createGlyph glyph=arrow -- New arrow",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"arrow\",\"args\":{\"points\":[[300,100],[300,500]],\"closed\":false},\"allMasters\":true}] -- The shaft",
+    "edit createGlyph glyph=_head.arrow -- New head",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"_head.arrow\",\"args\":{\"points\":[[-40,0],[40,0],[0,80]],\"closed\":true},\"allMasters\":true},{\"op\":\"addAnchor\",\"glyph\":\"_head.arrow\",\"args\":{\"name\":\"origin\",\"x\":0,\"y\":0},\"allMasters\":true},{\"op\":\"addAnchor\",\"glyph\":\"_head.arrow\",\"args\":{\"name\":\"direction\",\"x\":0,\"y\":-100},\"allMasters\":true}] -- Draw the head",
+    "apply headComponent --ids arrow/Light/p1/n3 --source _head.arrow",
+    "edit [{\"op\":\"moveNodes\",\"glyph\":\"_head.arrow\",\"args\":{\"ids\":[\"n4\"],\"dx\":0,\"dy\":40},\"allMasters\":true}] -- Longer head"
+   ],
+   "expect": [
+    {
+     "treatment": "arrow/Light",
+     "type": "headComponent",
+     "count": 1
+    },
+    {
+     "treatment": "arrow/Bold",
+     "type": "headComponent",
+     "count": 1
+    },
+    {
+     "ink": "arrow/Light",
+     "live": true,
+     "y": 560,
+     "runs": 1,
+     "first": [
+      280,
+      320
+     ],
+     "tolerance": 0.2
+    },
+    {
+     "ink": "arrow/Light",
+     "y": 560,
+     "runs": 0
+    }
+   ]
+  },
+  {
    "id": "treat-corner-component-wrong-hand",
    "category": "treatment",
    "request": "Put the _corner.round profile in the v's crotch.",

@@ -11,7 +11,7 @@ import { checkGlyph } from '../core/checks.js';
 import { find as findSync, scopeGlyphs, refuseComponents } from '../select/selector.js';
 import { vocab } from '../vocab/index.js';
 import { validate } from '../core/schema.js';
-import { treatments, treatmentEnv, treatmentDefaults, targetId } from '../treatments/index.js';
+import { treatments, treatmentEnv, treatmentDefaults, targetId, SOURCED, sourceGlyphRefs } from '../treatments/index.js';
 import { compileSkeleton, SKELETONS } from '../draw/index.js';
 import { withoutNulls } from '../core/skeleton.js';
 import { compileRecipe, recipesOf } from '../core/letterRecipes.js';
@@ -117,10 +117,28 @@ export function editTools(shared) {
     return { id: g.id ?? g.name, name: g.name };
   }
 
+  /** A head component's glyph, checked in every master: closed paths and the anchors origin and direction. */
+  function headGlyph(ref) {
+    const g = s.font.glyphs[ref] ?? Object.values(s.font.glyphs).find((x) => x.id === ref);
+    if (!g) throw new Error(`apply headComponent: no glyph ${ref}. Draw the head as closed paths in its own glyph (Glyphs names them _head.something), with the anchors origin (where it docks) and direction (the way back along the path).`);
+    let shape = null;
+    for (const m of s.font.masters) {
+      const layer = g.layers[m.id];
+      if (!layer) throw new Error(`apply headComponent: ${g.name} has no layer in ${m.name}`);
+      const names = (layer.anchors ?? []).map((a) => a.name);
+      if (!names.includes('origin') || !names.includes('direction')) throw new Error(`apply headComponent: ${g.name} needs the anchors origin and direction in ${m.name}; it has ${names.join(', ') || 'none'}`);
+      if (!layer.paths.some((p) => p.closed)) throw new Error(`apply headComponent: ${g.name} has no closed path in ${m.name}`);
+      const kinds = layer.paths.filter((p) => p.closed).map((p) => p.points.map((q) => q.kind).join()).join('|');
+      if (shape != null && kinds !== shape) throw new Error(`apply headComponent: ${g.name}'s paths are not compatible between masters (${m.name} differs); the heads would not interpolate`);
+      shape = kinds;
+    }
+    return { id: g.id ?? g.name, name: g.name };
+  }
+
   function bakeEnv() {
     const e = treatmentEnv(s.font, masterOfTarget(s.master));
-    // Corner components bake from their profile glyphs: only those travel with the step.
-    const used = new Set(Object.values(s.font.glyphs).flatMap((g) => Object.values(g.layers).flatMap((l) => (l.treatments ?? []).filter((t) => t.type === 'cornerComponent').map((t) => t.params?.source))));
+    // Corner and head components bake from their source glyphs: only those travel with the step.
+    const used = sourceGlyphRefs(s.font);
     const glyphs = Object.fromEntries(Object.values(s.font.glyphs).filter((g) => used.has(g.id) || used.has(g.name)).map((g) => [g.name, g]));
     return { unitsPerEm: e.unitsPerEm, defaults: e.defaults, ...(Object.keys(glyphs).length ? { glyphs } : {}), masters: Object.fromEntries(s.font.masters.map((m) => [m.id, { id: m.id, name: m.name }])) };
   }
@@ -337,10 +355,10 @@ export function editTools(shared) {
       // Anatomy tags are the designer's to confirm, once per glyph: never applied directly.
       const tags = normalized.find((st) => registry.get(st.op).namespace === 'anatomy');
       if (tags) { propose = true; proposal.personOnly = 'anatomy'; }
-      // Baking a corner component cuts it loose from its profile: the designer reviews the geometry first.
+      // Baking a corner or head component cuts it loose from its source: the designer reviews the geometry first.
       const bakesProfile = normalized.some((st) => st.op === 'bakeTreatments' && Object.values(s.font.glyphs[st.glyph ?? defaultGlyph]?.layers ?? {})
-        .some((l) => (l.treatments ?? []).some((t) => t.type === 'cornerComponent' && (!st.args?.ids || st.args.ids.includes(t.id)))));
-      if (bakesProfile) { propose = true; proposeReason ??= 'baking a corner component detaches it from its profile, so its geometry is reviewed first'; }
+        .some((l) => (l.treatments ?? []).some((t) => SOURCED.has(t.type) && (!st.args?.ids || st.args.ids.includes(t.id)))));
+      if (bakesProfile) { propose = true; proposeReason ??= 'baking a corner or head component detaches it from its profile or head glyph, so its geometry is reviewed first'; }
       const warningText = proposal.warnings.map((w) => `${w.code}: ${w.message}`);
       const extra = {};
       if (r.created.length) extra.created = r.created;
@@ -417,11 +435,11 @@ export function editTools(shared) {
       const problems = validate(T.params, params, 'params');
       if (problems.length) throw new Error(`apply ${type}: ${problems.join('; ')}\nExample: ${EXAMPLES[type]}`);
       // A corner component names its profile glyph; it is stored by glyph id, so a rename keeps the link.
-      const profile = type === 'cornerComponent' ? profileGlyph(params.source) : null;
+      const profile = type === 'cornerComponent' ? profileGlyph(params.source) : type === 'headComponent' ? headGlyph(params.source) : null;
       if (profile) params = { ...params, source: profile.id };
       // A line-fill keeps the pattern it was drawn with, so a later change of the default never redraws it.
       const stored = type === 'fillLines' && !('pattern' in params) ? { ...params, pattern: treatmentDefaults(s.font, type).pattern } : params;
-      if (profile && target === undefined) throw new Error(`apply cornerComponent: name the corners, such as apply cornerComponent 'L / all >> corner[convex]' --source ${profile.name}`);
+      if (profile && target === undefined) throw new Error(type === 'headComponent' ? `apply headComponent: name the open path ends, such as apply headComponent arrow/Regular/p1/n2 --source ${profile.name}` : `apply cornerComponent: name the corners, such as apply cornerComponent 'L / all >> corner[convex]' --source ${profile.name}`);
 
       const ending = T.targetKind === 'ending';
       const shaped = T.targetKind === 'shape';
@@ -454,7 +472,7 @@ export function editTools(shared) {
       let freshByGlyph = {}, inline = false;
       const dry = await whileCurrent(() => {
         freshByGlyph = freshFor();
-        inline = type === 'cornerComponent' || Object.keys(freshByGlyph).some((g) => Object.values(s.font.glyphs[g].layers).some((l) => l.treatments?.some((t) => t.type === 'cornerComponent')));
+        inline = SOURCED.has(type) || Object.keys(freshByGlyph).some((g) => Object.values(s.font.glyphs[g].layers).some((l) => l.treatments?.some((t) => SOURCED.has(t.type))));
         return dryRunInPool(s.pool, s.font, freshByGlyph, { inline });
       }, 'apply');
       const failsOf = new Map(dry.results.map((r) => [r.glyph, r.fails]));
@@ -481,7 +499,7 @@ export function editTools(shared) {
         treatment: type,
         mode,
         selector,
-        ...(ending ? { serifs: count } : profile ? { corners: count, source: profile.name } : shaped ? { shapes: count } : type === 'inkTrap' ? { traps: count } : { corners: count }),
+        ...(ending ? { serifs: count } : profile ? { [type === 'headComponent' ? 'ends' : 'corners']: count, source: profile.name } : shaped ? { shapes: count } : type === 'inkTrap' ? { traps: count } : { corners: count }),
         glyphs: [...new Set(steps.map((st) => st.glyph).filter(Boolean))],
         params: profile ? { ...effective, source: profile.name } : effective,
         fromFontDefaults: Object.keys(defaults).filter((k) => !(k in params)),
