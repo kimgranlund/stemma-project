@@ -56,7 +56,7 @@ function bow(/** @type {[number, number][]} */ pts) {
  * right by their centre at mid-height. A letter with no diagonal gives diagonals: [], and its
  * stems are best read the usual way (letter.js); these stems are for letters that have diagonals.
  * @param {Uint8Array} mask @param {number} width @param {PixelBox} ink
- * @returns {{ stems: Span[], diagonals: DiagonalPx[], slant: number | null }} slant: the lean, in degrees, when the strokes say the piece is slanted
+ * @returns {{ stems: Span[], diagonals: DiagonalPx[], slant: number | null, between: number[] }} slant: the lean, in degrees, when the strokes say the piece is slanted; between: the leans of strokes between upright and diagonal
  */
 export function strokesOf(mask, width, ink) {
   const H = ink.y1 - ink.y0, y0 = ink.y0 + Math.floor(H * 0.25), y1 = ink.y0 + Math.ceil(H * 0.75);
@@ -127,7 +127,7 @@ export function strokesOf(mask, width, ink) {
   // diagonal leaning the same way by about the same angle (an H sheared 12° reads as two diagonals).
   const same = !stems.length && diagonals.length >= 2 && diagonals.every((d) => Math.sign(d.lean) === Math.sign(diagonals[0].lean) && Math.abs(d.lean - diagonals[0].lean) <= 3);
   const slant = between.length ? between[0] : same ? diagonals[0].lean : null;
-  return { stems: stems.sort((p, q) => p.x0 - q.x0), diagonals, slant };
+  return { stems: stems.sort((p, q) => p.x0 - q.x0), diagonals, slant, between };
 }
 
 /**

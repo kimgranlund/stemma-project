@@ -115,6 +115,8 @@ export function tuneTools(shared) {
       const steps = [];
       let rejected = false;
       const affected = new Set();
+      /** @param {Record<string, any> | undefined} p */
+      const tuned = (p) => { const q = { ...(p ?? {}), ...set }; for (const k of clear) delete q[k]; return q; };
       for (const [gname, ids] of byGlyph) {
         const g = s.font.glyphs[gname];
         for (const id of ids) {
@@ -133,22 +135,28 @@ export function tuneTools(shared) {
             if (!layer?.treatments?.some((t) => t.id === id)) continue;
             const env = treatmentEnv(s.font, m.id);
             // Inspecting changes nothing, so the layer as it stands is both before and after.
-            const hyp = inspect ? layer : { ...layer, treatments: layer.treatments.map((t) => (t.id === id ? { ...t, params } : t)) };
+            // Every placement this call tunes in the glyph changes at once, so two that share a side are judged together.
+            const hyp = inspect ? layer : { ...layer, treatments: layer.treatments.map((t) => (ids.has(t.id) ? { ...t, params: tuned(t.params) } : t)) };
             const after = liveLayer(hyp, env);
             const before = inspect ? after : liveLayer(layer, env);
             const done = after.applied.find((a) => a.id === id);
             const wasDrawn = before.applied.some((a) => a.id === id);
+            // A new value can also push a neighbour off (two cuts that would meet on a shared side):
+            // that master would draw one placement fewer than the others, so it is refused too.
+            const lost = before.applied.filter((a) => a.id !== id && !after.applied.some((b) => b.id === a.id));
             if (!inspect && JSON.stringify(after.layer.paths) !== JSON.stringify(before.layer.paths)) affected.add(`${gname}/${m.name}`);
-            if (done) {
+            if (done && !lost.length) {
               // A line-fill's pattern is a word, not a number, but it says what the master drew.
               const resolved = Object.fromEntries([
                 ...(typeof done.pattern === 'string' ? [['pattern', done.pattern]] : []),
-                ...['depth', 'aperture', 'extend', 'thickness', 'bracket', 'count', 'weight', 'inset', 'contours', 'stem'].filter((k) => typeof done[k] === 'number').map((k) => [k, round(done[k])]),
+                ...['depth', 'aperture', 'radius', 'drawnRadius', 'length', 'turn', 'extend', 'thickness', 'bracket', 'count', 'weight', 'inset', 'contours', 'stem'].filter((k) => typeof done[k] === 'number').map((k) => [k, round(done[k])]),
               ]);
               perMaster[m.name] = { drawn: true, ...resolved };
             } else {
               rejected = true;
-              const reason = after.skipped.find((k) => k.id === id)?.reason ?? 'not drawn';
+              const reason = done
+                ? lost.map((a) => `${a.id} would no longer be drawn: ${after.skipped.find((k) => k.id === a.id)?.reason ?? 'not drawn'}`).join('; ')
+                : after.skipped.find((k) => k.id === id)?.reason ?? 'not drawn';
               perMaster[m.name] = { drawn: false, reason, ...(wasDrawn ? {} : { invalidated: true }) };
             }
           }

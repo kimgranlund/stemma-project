@@ -91,7 +91,7 @@ test('landmarks: the sample font is compatible, and the tool, CLI and font agree
   assert.equal(JSON.stringify(t.font), before, 'read-only');
 });
 
-test('landmarks: swapped paths are reported as an order mismatch without a repair', () => {
+test('landmarks: swapped paths with ids that are not point ids are reported as an order mismatch without a repair', () => {
   const left = [[0, 0], [100, 0], [100, 500], [0, 500]], right = [[300, 0], [400, 0], [400, 500], [300, 500]];
   const font = createSampleFont();
   font.glyphs.ll = { name: 'll', layers: {
@@ -101,6 +101,7 @@ test('landmarks: swapped paths are reported as an order mismatch without a repai
   const m = correspondence(font, 'll').masters[0];
   assert.deepEqual(m.order, ['p2', 'p1']);
   assert.deepEqual(m.findings.map((f) => [f.kind, f.repair]), [['order', null]]);
+  assert.match(m.findings[0].why, /cannot take the id/);
 });
 
 test('landmarks: the repair goes through edit as a one-master proposal, and undo restores the start', async () => {

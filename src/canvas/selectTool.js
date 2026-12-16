@@ -5,10 +5,10 @@
 // pressing or releasing one mid-drag switches the constraint without
 // restarting the drag. On Windows and Linux, Cmd is Ctrl.
 
-import { runOnGlyph } from '../core/compose.js';
+import { runStepsOnGlyph } from '../core/compose.js';
 import { findPoint, segmentsOf, segmentById, segmentCubic, segIdFor, layerInView, targetSpelling, sourceTargets, targetLabel } from '../core/model.js';
 import { handleOwner } from '../ops/util.js';
-import { hitTest, pointsInRect, pointsInPolygon, hitTreatment, hitAnchor } from './hittest.js';
+import { hitTest, pointsInRect, pointsInPolygon, hitTreatment, hitAnchor, hitComponent } from './hittest.js';
 import { runsAsSteps } from '../core/runs.js';
 import { selectedClosedPaths, cornerAction, nextPoint, fitCurveSegments, fitCurveTension, invertSelection } from './selectionActions.js';
 import { canvasKey, yieldsToControl, onKeyboardControl } from './keymap.js';
@@ -45,6 +45,12 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     return [...sel()].filter((id) => have.has(id));
   }
 
+  /** The selected ids that are components of this layer (c3): they move with moveComponent, as Glyphs moves them. */
+  function selectedComponents() {
+    const have = new Set((layer().components ?? []).map((c) => c.id));
+    return [...sel()].filter((id) => have.has(id));
+  }
+
   function constrain(dx, dy, e) {
     if (!e.shiftKey) return { dx, dy };
     // Shift: 0, 45 or 90 degrees.
@@ -53,30 +59,36 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     return { dx: Math.round(Math.cos(a) * l * 100) / 100, dy: Math.round(Math.sin(a) * l * 100) / 100 };
   }
 
-  /** Build the step for the current drag state and modifiers. */
-  function stepFor(e, p) {
+  /** Build the steps for the current drag state and modifiers: one, or for selected components one per component plus the points. */
+  function stepsFor(e, p) {
     // Drag frames keep two decimals; integer rounding is a commit-time setting.
     const r2 = (n) => Math.round(n * 100) / 100;
     const d = constrain(r2(p.x - drag.start.x), r2(p.y - drag.start.y), e);
     const alt = e.altKey, ctrlAlt = e.ctrlKey && e.altKey;
     if (drag.kind === 'anchor') {
       // Anchors move with the same op the agent and the CLI use, in this master (or all, with All masters on).
-      return { op: 'moveAnchor', args: { id: drag.hit.id, dx: d.dx, dy: d.dy } };
+      return [{ op: 'moveAnchor', args: { id: drag.hit.id, dx: d.dx, dy: d.dy } }];
     }
     if (drag.kind === 'handle') {
       const h = drag.origin;
-      return { op: 'moveHandle', args: { id: drag.hit.id, x: r2(h.x + d.dx), y: r2(h.y + d.dy), keepAngle: alt && !ctrlAlt, mirror: ctrlAlt, snap: e.shiftKey } };
+      return [{ op: 'moveHandle', args: { id: drag.hit.id, x: r2(h.x + d.dx), y: r2(h.y + d.dy), keepAngle: alt && !ctrlAlt, mirror: ctrlAlt, snap: e.shiftKey } }];
     }
     if (drag.kind === 'segment' && alt && drag.hit.segType === 'cubic') {
-      return { op: 'reshapeSegment', args: { segment: drag.hit.id, dx: d.dx, dy: d.dy, keepAngles: true } };
+      return [{ op: 'reshapeSegment', args: { segment: drag.hit.id, dx: d.dx, dy: d.dy, keepAngles: true } }];
     }
     // Worked out once per drag: the selection does not change while the pointer is down.
     drag.ids ??= selectedPoints();
-    return { op: 'moveNodes', args: { ids: drag.ids, dx: d.dx, dy: d.dy, keepHandles: !alt || ctrlAlt, preserveCurvature: ctrlAlt } };
+    drag.components ??= selectedComponents();
+    // Selected components move with the points, each by moveComponent; no moveNodes when no point is selected.
+    return [
+      ...drag.components.map((id) => ({ op: 'moveComponent', args: { id, dx: d.dx, dy: d.dy } })),
+      ...(drag.ids.length ? [{ op: 'moveNodes', args: { ids: drag.ids, dx: d.dx, dy: d.dy, keepHandles: !alt || ctrlAlt, preserveCurvature: ctrlAlt } }] : []),
+    ];
   }
 
-  function labelFor(step) {
-    return { moveHandle: 'Move handle', moveNodes: 'Move', reshapeSegment: 'Reshape curve', moveAnchor: 'Move anchor' }[step.op] ?? step.op;
+  function labelFor(steps) {
+    if (steps.some((st) => st.op === 'moveComponent')) return steps.filter((st) => st.op === 'moveComponent').length > 1 ? 'Move components' : 'Move component';
+    return { moveHandle: 'Move handle', moveNodes: 'Move', reshapeSegment: 'Reshape curve', moveAnchor: 'Move anchor' }[steps[0].op] ?? steps[0].op;
   }
 
   function onPointerDown(e) {
@@ -98,6 +110,11 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
         lastClick = { time: performance.now(), id: a.id };
         return;
       }
+    }
+    // Inside a component's ink is not open space: the component comes before a point's wider pointer target.
+    if (!hit) {
+      const c = hitComponent(session.live(layer()).layer, p, view.units(4));
+      if (c) { pickComponent(c, e, p); return; }
     }
     hit ??= hitTest(layer(), p, { r: view.units(6), rs: view.units(4), reach: view.units(pointerTarget() / 2), selection: sel() });
     const now = performance.now();
@@ -135,6 +152,23 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
       const own = handleOwner(f.path, f.index);
       drag.segId = own ? segIdFor(f.path.points[own.seg.end].id) : null;
     }
+  }
+
+  /**
+   * A click on a component (Glyphs Handbook, Components, read 2026-12-16): "Click to select a component",
+   * Shift toggles it, a drag moves the selection, and "Double-click a component to edit its glyph".
+   * @param {{ id: string }} c @param {PointerEvent} e @param {{ x: number, y: number }} p
+   */
+  function pickComponent(c, e, p) {
+    const now = performance.now();
+    const isDouble = lastClick.id === c.id && now - lastClick.time < 350;
+    lastClick = { time: now, id: c.id };
+    const base = (layer().components ?? []).find((x) => x.id === c.id)?.base;
+    if (isDouble && base && session.font.glyphs[base]) { session.canvas.setGlyph(base); return; }
+    if (e.shiftKey) session.canvas.setSelection(toggle(sel(), [c.id]));
+    else if (!sel().has(c.id)) session.canvas.setSelection([c.id]);
+    if (!sel().has(c.id)) return; // Shift took it out: nothing to drag
+    drag = { kind: 'points', start: p, hit: c, origin: null, startGlyph: session.glyph, moved: false };
   }
 
   function pickCut(p) {
@@ -177,9 +211,10 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     }
     if (!drag.moved && Math.hypot(p.x - drag.start.x, p.y - drag.start.y) < view.units(2)) return;
     drag.moved = true;
-    drag.step = stepFor(e, p);
+    drag.steps = stepsFor(e, p);
+    if (!drag.steps.length) return;
     try {
-      const r = runOnGlyph(session.registry, drag.startGlyph, session.state.master, drag.step, { allMasters: session.state.allMasters || undefined });
+      const r = runStepsOnGlyph(session.registry, drag.startGlyph, session.state.master, drag.steps, { allMasters: session.state.allMasters || undefined, env: { font: session.font } });
       session.canvas.preview(r.glyph);
       if (drag.kind === 'handle' && drag.segId) {
         const s = segmentById(layerInView(r.glyph, session.state.master), drag.segId);
@@ -203,9 +238,11 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
       if (Math.hypot(p.x - d.start.x, p.y - d.start.y) < view.units(3)) onEmptyClick(d.start);
     }
     if (d.kind === 'pan' || d.kind === 'marquee') { requestRender(); return; }
-    if (d.moved && d.step) {
-      const r = session.canvas.commitSteps([d.step], labelFor(d.step));
-      onStatus?.({ warnings: r.warnings });
+    if (d.moved && d.steps?.length) {
+      try {
+        const r = session.canvas.commitSteps(d.steps, labelFor(d.steps));
+        onStatus?.({ warnings: r.warnings });
+      } catch (err) { session.canvas.preview(null); onStatus?.({ error: err.message }); }
     } else {
       session.canvas.preview(null);
     }
@@ -227,6 +264,21 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
 
   function nudge(dx, dy, keepCurvature) {
     if (!sel().size) return;
+    // Selected components nudge with moveComponent, in the same undo step as points and anchors (Glyphs: "Move a
+    // selected component with the mouse or the arrow keys").
+    const components = selectedComponents();
+    if (components.length) {
+      const anchorIds = new Set((layer().anchors ?? []).map((a) => a.id));
+      const points = selectedPoints();
+      /** @type {{ op: string, args: Record<string, any> }[]} */
+      const steps = [
+        ...components.map((id) => ({ op: 'moveComponent', args: { id, dx, dy } })),
+        ...[...sel()].filter((id) => anchorIds.has(id)).map((id) => ({ op: 'moveAnchor', args: { id, dx, dy } })),
+        ...(points.length ? [{ op: 'nudgeNodes', args: { ids: points, dx, dy, ...(keepCurvature ? { preserveCurvature: true } : {}) } }] : []),
+      ];
+      try { session.canvas.commitSteps(steps, 'Nudge'); } catch (err) { onStatus?.({ error: err.message }); }
+      return;
+    }
     // Selected anchors nudge with moveAnchor, points with nudgeNodes, as one undo step.
     const anchorIds = new Set((layer().anchors ?? []).map((a) => a.id));
     const anchors = [...sel()].filter((id) => anchorIds.has(id));
@@ -330,6 +382,16 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
    * @param {boolean} breakPath @param {boolean} handlesOnly
    */
   function deleteSelected(breakPath, handlesOnly) {
+    // Glyphs: "Delete all selected components by pressing the Delete key." Points selected with them are left for
+    // a second press, and the status line says so, so one key never deletes two kinds of thing at once.
+    const components = selectedComponents();
+    if (components.length) {
+      try {
+        session.canvas.commitSteps(components.map((id) => ({ op: 'deleteComponent', args: { id } })), components.length > 1 ? 'Delete components' : 'Delete component');
+        if (selectedPoints().length) onStatus?.({ error: 'Deleted the selected components; the selected points were kept. Delete again removes them.' });
+      } catch (err) { onStatus?.({ error: err.message }); }
+      return;
+    }
     const nodes = [...sel()].filter((id) => findPoint(layer(), id)?.point.kind === 'node');
     const handles = [...sel()].filter((id) => findPoint(layer(), id)?.point.kind === 'handle');
     if (breakPath && nodes.length === 1) session.canvas.commitSteps([{ op: 'openPathAtNode', args: { id: nodes[0] } }], 'Break path');
