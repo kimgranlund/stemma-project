@@ -1,28 +1,30 @@
 // Stroke expansion: a skeleton (an open or closed path of lines and cubics)
 // expanded to an outline of a given width, with caps and joins.
 //
-//   expandStroke({ points, closed }, { widths, cap: [start, end], join, plan }) -> { paths, plan }
+//   expandStroke({ points, closed }, { widths, cap: [start, end], join, plan }) -> { paths, plan, clamps }
 //
-// Each segment is offset on both sides. The ends of an offset curve are exact;
-// its handles keep the skeleton's tangent directions and their lengths are
-// solved so the curve's midpoint lands on the exact offset of the skeleton's
-// midpoint. When that has no good solution, the control polygon is offset leg
-// by leg instead (Tiller and Hanson, 1984). A width per node gives contrast;
-// the width varies linearly along each segment.
+// Each segment is offset on both sides. The ends of an offset curve are exact,
+// and so are its end tangents: the skeleton's, tilted where the width changes
+// along the segment (offsetEnds). Its handles keep those tangents and their
+// lengths are solved so the curve's midpoint lands on the exact offset of the
+// skeleton's midpoint. When that has no good solution, the control polygon is
+// offset leg by leg instead (Tiller and Hanson, 1984). Every handle is then kept
+// inside its triangle, as `check` asks. A width per node gives contrast; the
+// width varies linearly along each segment.
 //
 // The plan records every structural choice (how each join is built on each
 // side, which caps fell back to butt). Run once in the master being edited, the
 // plan is passed to the other masters, so every master gets the same points
 // in the same order and they stay compatible.
 
-import { add, sub, scale, len, norm, dot, cross, dist, lerp, signedTurn, lineIntersection, cubicAt, cubicDerivative } from './geometry.js';
+import { add, sub, scale, len, norm, dot, cross, dist, lerp, signedTurn, lineIntersection, cubicAt, cubicDerivative, handlesInTriangle } from './geometry.js';
 
 /** @import { Vec } from './types.js' */
 /** A skeleton point: x, y and its type ('o' for a handle; corner when left out). @typedef {[number, number, string?]} SkeletonPoint */
 /** An outline point as addPath takes it. @typedef {[number, number, string]} OutlinePoint */
 /** A skeleton segment as a cubic, between nodes a and b. @typedef {{ type: 'line' | 'cubic', c: Vec[], a: number, b: number }} SkeletonSegment */
 /** One side's offset of a segment. @typedef {{ type: 'line' | 'cubic', p0: Vec, p3: Vec, t0: Vec, t1: Vec, c1?: Vec | null, c2?: Vec | null }} Piece */
-/** @typedef {'merge' | 'intersect' | 'pivot' | 'round' | 'bevel' | 'miter'} JoinKind */
+/** @typedef {'merge' | 'kink' | 'intersect' | 'pivot' | 'round' | 'bevel' | 'miter'} JoinKind */
 /** The structural choices, passed from one master to the others. capTurns: for a round cap, the turns in degrees from its first side at which it has a node, so its extremes are nodes. @typedef {{ joins: { left: JoinKind, right: JoinKind }[], caps: string[] | null, capTurns?: (number[] | null)[] | null }} StrokePlan */
 /** @typedef {{ points: SkeletonPoint[], closed?: boolean }} Skeleton */
 
@@ -81,19 +83,77 @@ function tangent(c, t) {
   return norm(t === 0 ? sub(len(sub(p2, p0)) > 1e-9 ? p2 : p3, p0) : sub(p3, len(sub(p3, p1)) > 1e-9 ? p1 : p0));
 }
 
-/** Offset of one segment on one side (sign +1 left, -1 right), half-widths h0 and h1 at its ends.
+/** A skeleton tangent this close to level or plumb is kept, so the node stays the side's extremum, as `check` asks. */
+const LEVEL = 1e-6;
+/** Two curves' offset tangents at a smooth node within this angle (radians, 3 degrees) are made one. */
+const SHARE = (3 * Math.PI) / 180;
+/** A line and a curve whose offset tangents at a smooth node are within this angle stay a smooth node: a quarter of a degree, half the tolerance of the quality row `smoothness`, leaving room for rounding. */
+const SMOOTH = (0.25 * Math.PI) / 180;
+
+/** Second derivative of a cubic. @param {Vec[]} c @param {number} t @returns {Vec} */
+const cubicSecond = (c, t) => {
+  const [p0, p1, p2, p3] = c, mt = 1 - t;
+  return { x: 6 * mt * (p2.x - 2 * p1.x + p0.x) + 6 * t * (p3.x - 2 * p2.x + p1.x), y: 6 * mt * (p2.y - 2 * p1.y + p0.y) + 6 * t * (p3.y - 2 * p2.y + p1.y) };
+};
+
+/**
+ * The ends of one segment's offset on one side (sign +1 left, -1 right), half-widths h0 and h1 at its
+ * ends, with the offset's own end tangents. The offset is O(t) = B(t) + sign*h(t)*n(t), h linear in t
+ * and n the left normal, so O' = T*|B'|*(1 - sign*h*kappa) + sign*h'*n (n' = -kappa*|B'|*T). With
+ * a constant width that is the skeleton's tangent; a width that changes along the segment tilts it,
+ * and handles laid along the skeleton's tangent then bow the side past its nodes. Where the inner
+ * side folds (sign*h*kappa past 1, a curve tighter than half the width) the true tangent turns back,
+ * and the offset follows it, as the exact offset does; where a handle sits on its node (|B'| about 0)
+ * the chord stands in for the speed. A level or plumb
+ * skeleton tangent is kept too: the node is an extremum, and its offset must stay one.
  * @param {SkeletonSegment} seg
  * @param {number} sign
  * @param {number} h0
  * @param {number} h1
+ * @returns {{ q0: Vec, q3: Vec, t0: Vec, t1: Vec }}
+ */
+function offsetEnds(seg, sign, h0, h1) {
+  const c = seg.c;
+  const T0 = tangent(c, 0), T1 = tangent(c, 1);
+  const q0 = add(c[0], scale(left(T0), sign * h0));
+  const q3 = add(c[3], scale(left(T1), sign * h1));
+  if (seg.type === 'line') { const d = len(sub(q3, q0)) > 1e-9 ? norm(sub(q3, q0)) : T0; return { q0, q3, t0: d, t1: d }; }
+  const chord = dist(c[0], c[3]);
+  /** @param {0 | 1} t @param {Vec} T @param {number} h */
+  const along = (t, T, h) => {
+    if (Math.abs(T.x) < LEVEL || Math.abs(T.y) < LEVEL) return T;
+    const d = cubicDerivative(c, t), speed = len(d);
+    const kappa = speed > 1e-6 * Math.max(chord, 1) ? cross(d, cubicSecond(c, t)) / speed ** 3 : 0;
+    const f = 1 - sign * h * kappa;
+    const v = add(scale(T, (speed > 1e-6 * Math.max(chord, 1) ? speed : chord) * f), scale(left(T), sign * (h1 - h0)));
+    return len(v) > 1e-9 ? norm(v) : T;
+  };
+  return { q0, q3, t0: along(0, T0, h0), t1: along(1, T1, h1) };
+}
+
+/**
+ * Offset of one segment on one side, from its ends (offsetEnds, after a smooth join has matched the
+ * tangents on either side of it). The handles keep the end tangents and their lengths are solved so
+ * the curve's midpoint lands on the exact offset of the skeleton's midpoint; when that has no good
+ * solution, the control polygon is offset leg by leg (Tiller and Hanson, 1984) and its handles are
+ * projected onto the end tangents. Either way a handle is then kept inside its triangle.
+ * @param {SkeletonSegment} seg
+ * @param {number} sign
+ * @param {number} h0
+ * @param {number} h1
+ * @param {{ q0: Vec, q3: Vec, t0: Vec, t1: Vec }} ends
+ * @param {{ clamped: number, short: number }} tally handles cut back into their triangle, and those the floor kept past it
  * @returns {Piece}
  */
-function offsetSegment(seg, sign, h0, h1) {
+function offsetSegment(seg, sign, h0, h1, { q0, q3, t0, t1 }, tally) {
   const c = seg.c;
-  const t0 = tangent(c, 0), t1 = tangent(c, 1);
-  const q0 = add(c[0], scale(left(t0), sign * h0));
-  const q3 = add(c[3], scale(left(t1), sign * h1));
   if (seg.type === 'line') return { type: 'line', p0: q0, p3: q3, t0, t1 };
+  /** @param {number} a @param {number} b @returns {Piece} */
+  const piece = (a, b) => {
+    const k = handlesInTriangle(q0, t0, a, q3, scale(t1, -1), b);
+    tally.clamped += k.clamped; tally.short += k.short;
+    return { type: 'cubic', p0: q0, c1: add(q0, scale(t0, k.a)), c2: sub(q3, scale(t1, k.b)), p3: q3, t0, t1 };
+  };
   // Exact offset of the midpoint.
   const mid = cubicAt(c, 0.5);
   const md = cubicDerivative(c, 0.5);
@@ -102,17 +162,17 @@ function offsetSegment(seg, sign, h0, h1) {
   const rhs = scale(sub(m, lerp(q0, q3, 0.5)), 8 / 3);
   const det = cross(t0, scale(t1, -1));
   const l0 = dist(c[0], c[1]), l1 = dist(c[3], c[2]);
+  const span = dist(q0, q3);
   if (Math.abs(det) > 1e-6) {
     const a = cross(rhs, scale(t1, -1)) / det;
     const b = cross(t0, rhs) / det;
-    const span = dist(q0, q3);
-    if (a > 0 && b > 0 && a < 2 * span && b < 2 * span) return { type: 'cubic', p0: q0, c1: add(q0, scale(t0, a)), c2: sub(q3, scale(t1, b)), p3: q3, t0, t1 };
+    if (a > 0 && b > 0 && a < 2 * span && b < 2 * span) return piece(a, b);
   }
   // Tiller-Hanson: offset each leg of the control polygon and intersect neighbours.
   /** @param {number} k */
   const hAt = (k) => h0 + (h1 - h0) * (k / 3);
   const legs = /** @type {[Vec, Vec, number, number][]} */ ([[c[0], c[1], 0, 1], [c[1], c[2], 1, 2], [c[2], c[3], 2, 3]]).map(([a, b, i, j]) => {
-    const d = len(sub(b, a)) > 1e-9 ? norm(sub(b, a)) : (i === 0 ? t0 : j === 3 ? t1 : norm(sub(c[3], c[0])));
+    const d = len(sub(b, a)) > 1e-9 ? norm(sub(b, a)) : (i === 0 ? tangent(c, 0) : j === 3 ? tangent(c, 1) : norm(sub(c[3], c[0])));
     return { a: add(a, scale(left(d), sign * hAt(i))), b: add(b, scale(left(d), sign * hAt(j))), d };
   });
   /** @param {{ a: Vec, d: Vec }} L @param {{ a: Vec, d: Vec }} M @param {Vec} fallback @returns {Vec} */
@@ -122,7 +182,10 @@ function offsetSegment(seg, sign, h0, h1) {
   };
   const c1 = l0 < 1e-9 ? q0 : meet(legs[0], legs[1], legs[0].b);
   const c2 = l1 < 1e-9 ? q3 : meet(legs[1], legs[2], legs[2].a);
-  return { type: 'cubic', p0: q0, c1, c2, p3: q3, t0, t1 };
+  // The handles go along the end tangents, as long as the polygon's reach along them (a third of the
+  // span when that is not ahead), so a smooth join stays smooth.
+  const a = dot(sub(c1, q0), t0), b = dot(sub(q3, c2), t1);
+  return piece(a > 1e-6 ? a : span / 3, b > 1e-6 ? b : span / 3);
 }
 
 /** One cubic arc from a to b around center, turning by `turn` degrees (sign gives the direction).
@@ -161,12 +224,25 @@ function joinKind(segIn, segOut, side, join) {
 }
 
 /**
- * Decide joins and caps from geometry.
+ * Whether the offset turns at join j on one side, given each segment's offset ends there: two curves whose
+ * tangents differ by more than SHARE, or a line and a curve by more than SMOOTH.
+ * @param {SkeletonSegment[]} segs
+ * @param {{ t0: Vec, t1: Vec }[]} ends
+ * @param {number} j
+ */
+function turnsAt(segs, ends, j) {
+  const k = (j + 1) % segs.length, both = segs[j].type !== 'line' && segs[k].type !== 'line';
+  return dot(ends[j].t1, ends[k].t0) < Math.cos(both ? SHARE : SMOOTH);
+}
+
+/**
+ * Decide joins and caps from geometry, and with the widths, which smooth nodes kink on a side.
  * @param {Skeleton} skeleton
- * @param {{ cap?: string[], join?: string }} [options]
+ * @param {{ cap?: string[], join?: string, widths?: number[], masters?: { skeleton: Skeleton, widths: number[] }[] }} [options]
+ *   masters: the skeleton and widths in every master, for the kinks (else the widths given, with this skeleton)
  * @returns {StrokePlan}
  */
-export function strokePlan(skeleton, { cap = ['butt', 'butt'], join = 'miter' } = {}) {
+export function strokePlan(skeleton, { cap = ['butt', 'butt'], join = 'miter', widths, masters } = {}) {
   const { segs } = skeletonSegments(skeleton.points, skeleton.closed);
   const n = segs.length;
   /** @type {StrokePlan['joins']} */
@@ -175,6 +251,19 @@ export function strokePlan(skeleton, { cap = ['butt', 'butt'], join = 'miter' } 
   for (let j = 0; j < count; j++) {
     const a = segs[j], b = segs[(j + 1) % n];
     joins.push({ left: joinKind(a, b, 'left', join), right: joinKind(a, b, 'right', join) });
+  }
+  // A smooth skeleton node whose offset turns by a corner on one side (the width's rate of change differs
+  // across it) is a kink there: one node, typed corner, each piece keeping its own tangent. It is a kink
+  // when it turns in any master, so the node has one type in every master and none is pulled off its offset.
+  const shapes = masters ?? (widths ? [{ skeleton, widths }] : []);
+  for (const shape of shapes) {
+    /** @type {SkeletonSegment[]} */
+    let own;
+    try { own = skeletonSegments(shape.skeleton.points, shape.skeleton.closed).segs; } catch { continue; } // refused, with its master named, when it is expanded
+    for (const [sign, side] of /** @type {[number, 'left' | 'right'][]} */ ([[1, 'left'], [-1, 'right']])) {
+      const ends = own.map((seg) => offsetEnds(seg, sign, shape.widths[seg.a] / 2, shape.widths[seg.b] / 2));
+      joins.forEach((jn, j) => { if (jn[side] === 'merge' && turnsAt(own, ends, j)) jn[side] = 'kink'; });
+    }
   }
   const caps = skeleton.closed ? null : [0, 1].map((k) => {
     const want = cap[k];
@@ -205,17 +294,36 @@ export function strokePlan(skeleton, { cap = ['butt', 'butt'], join = 'miter' } 
  * outer contours counterclockwise and inner ones clockwise.
  * @param {Skeleton} skeleton
  * @param {{ widths: number[], cap?: string[], join?: string, plan?: StrokePlan }} options
- * @returns {{ paths: { closed: boolean, points: OutlinePoint[] }[], plan: StrokePlan }}
+ * @returns {{ paths: { closed: boolean, points: OutlinePoint[] }[], plan: StrokePlan, clamps: { clamped: number, short: number } }}
+ *   clamps: handles cut back inside their triangle, and those left past it because the floor kept them off their node
  */
 export function expandStroke(skeleton, { widths, cap = ['butt', 'butt'], join = 'miter', plan }) {
   const { nodes, segs } = skeletonSegments(skeleton.points, skeleton.closed);
   if (widths.length !== nodes.length) throw new Error(`widths has ${widths.length} values for ${nodes.length} skeleton nodes`);
   if (widths.some((w) => !(w > 0))) throw new Error('every stroke width must be above 0');
-  const thePlan = plan ?? strokePlan(skeleton, { cap, join });
+  const thePlan = plan ?? strokePlan(skeleton, { cap, join, widths });
   if (thePlan.joins.length !== (skeleton.closed ? segs.length : segs.length - 1)) throw new Error('the stroke plan does not fit this skeleton; the masters differ in structure');
   const half = widths.map((w) => w / 2);
+  const clamps = { clamped: 0, short: 0 };
   /** @param {number} sign @param {'left' | 'right'} side */
-  const sideOf = (sign, side) => segs.map((seg) => ({ ...offsetSegment(seg, sign, half[seg.a], half[seg.b]), seg, side }));
+  const sideOf = (sign, side) => {
+    const ends = segs.map((seg) => offsetEnds(seg, sign, half[seg.a], half[seg.b]));
+    // At a smooth skeleton node the exact offset turns by a corner wherever the width's rate of change
+    // differs across the node. The plan says which: a merge is a smooth node, where two curves take the
+    // mean of their own tangents (within SHARE of each other in every master the plan was made from) and a
+    // line beside a curve keeps its direction while the curve keeps its own (within SMOOTH); a kink is
+    // a corner node, where each piece keeps its own, since a mean would pull both curves off the offset
+    // by up to half the corner. A merge that turns here all the same (a plan made before kinks were
+    // planned, or without this master's widths) keeps each piece's own as well, as a smooth node. A level
+    // or plumb node needs nothing here, since both curves keep the skeleton's tangent there (offsetEnds).
+    thePlan.joins.forEach((jn, j) => {
+      if (jn[side] !== 'merge') return;
+      const k = (j + 1) % segs.length, a = ends[j], b = ends[k];
+      if (segs[j].type === 'line' || segs[k].type === 'line' || turnsAt(segs, ends, j)) return;
+      a.t1 = b.t0 = norm(add(a.t1, b.t0));
+    });
+    return segs.map((seg, k) => ({ ...offsetSegment(seg, sign, half[seg.a], half[seg.b], ends[k], clamps), seg, side }));
+  };
   const L = sideOf(1, 'left'), R = sideOf(-1, 'right');
 
   /**
@@ -243,9 +351,9 @@ export function expandStroke(skeleton, { widths, cap = ['butt', 'butt'], join = 
       const kind = joinAt(j);
       const centerNode = nodes[a.seg.b];
       const smoothType = centerNode.type === 'corner' ? 'corner' : 'smooth';
-      if (kind === 'merge') {
+      if (kind === 'merge' || kind === 'kink') {
         const m = lerp(a.p3, b.p0, 0.5);
-        end[j] = m; start[(j + 1) % n] = m; between[j] = { skipStart: true, type: smoothType };
+        end[j] = m; start[(j + 1) % n] = m; between[j] = { skipStart: true, type: kind === 'kink' ? 'corner' : smoothType };
       } else if (kind === 'intersect') {
         const hit = lineIntersection(a.p3, a.t1, b.p0, b.t0);
         const m = hit ? hit.point : lerp(a.p3, b.p0, 0.5);
@@ -283,7 +391,7 @@ export function expandStroke(skeleton, { widths, cap = ['butt', 'butt'], join = 
 
   if (skeleton.closed) {
     const a = walk(L, 'left'), b = walk(R, 'right');
-    return { paths: orient([{ closed: true, points: a }, { closed: true, points: b }]), plan: thePlan };
+    return { paths: orient([{ closed: true, points: a }, { closed: true, points: b }]), plan: thePlan, clamps };
   }
   // Open: right side forward, end cap, left side backward, start cap.
   const right = walk(R, 'right'), leftSide = walk(L, 'left');
@@ -299,7 +407,7 @@ export function expandStroke(skeleton, { widths, cap = ['butt', 'butt'], join = 
   points.push(...capPoints(capEnd, endNode, tEnd, half[nodes.length - 1], right[right.length - 1], leftSide[leftSide.length - 1], turnsEnd));
   points.push(...reverseSide(leftSide));
   points.push(...capPoints(capStart, startNode, scale(tStart, -1), half[0], leftSide[0], right[0], turnsStart));
-  return { paths: orient([{ closed: true, points }]), plan: thePlan };
+  return { paths: orient([{ closed: true, points }]), plan: thePlan, clamps };
 }
 
 /**

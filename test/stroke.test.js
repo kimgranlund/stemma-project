@@ -95,3 +95,269 @@ test('stroke: rounding on commit keeps a round cap level at its lowest point, of
   const found = checkGlyph(s.font.glyphs.slant).filter((w) => w.code === 'missingExtremum' || w.code === 'zeroHandle');
   assert.deepEqual(found, []);
 });
+
+/** An open arc of radius r around (400, 400) from angle a0 to a1 in degrees, one cubic. */
+function arc(r, a0, a1, cx = 400, cy = 400) {
+  const A = (a0 * Math.PI) / 180, B = (a1 * Math.PI) / 180, k = (4 / 3) * Math.tan((B - A) / 4);
+  const p0 = [cx + r * Math.cos(A), cy + r * Math.sin(A)], p3 = [cx + r * Math.cos(B), cy + r * Math.sin(B)];
+  return [p0, [p0[0] - k * r * Math.sin(A), p0[1] + k * r * Math.cos(A), 'o'], [p3[0] + k * r * Math.sin(B), p3[1] - k * r * Math.cos(B), 'o'], p3];
+}
+
+/** Check codes on a glyph drawn from one stroke in the sample font, after addExtremes and rounding on commit. */
+async function strokeFindings(args, { extremes = true } = {}) {
+  const { createSampleFont } = await import('../src/data/sampleFont.js');
+  const { createSession } = await import('../src/agent/session.js');
+  const { checkGlyph } = await import('../src/core/checks.js');
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  s.tools.edit([{ op: 'createGlyph', args: { glyph: 'g' } }, { op: 'addStroke', glyph: 'g', args }, ...(extremes ? [{ op: 'addExtremes', glyph: 'g', args: {} }] : [])], { why: 'One stroke' });
+  return checkGlyph(s.font.glyphs.g).map((w) => w.code);
+}
+
+test('stroke: a tight curve whose width changes keeps every handle in its triangle (#339)', async () => {
+  // Widths 30 to 120 round a radius of 80: with the skeleton's end tangents, both handles on the outer side reached past their crossing.
+  assert.deepEqual(await strokeFindings({ points: arc(80, 10, 100), widths: [30, 120] }), []);
+  assert.deepEqual(await strokeFindings({ points: arc(300, 20, 110), widths: [40, 160] }), []);
+});
+
+test('stroke: a side whose width changes leaves its nodes along the exact offset tangent', () => {
+  const sk = arc(300, 20, 110), widths = [40, 160];
+  const { paths } = expandStroke({ points: sk }, { widths, cap: ['butt', 'butt'] });
+  const c = sk.map(([x, y]) => ({ x, y }));
+  /** The exact left offset at t, half-width linear from 20 to 80. */
+  const offset = (t) => {
+    const p = cubicAt(c, t), e = 1e-6, q = cubicAt(c, Math.min(1, t + e)), r = cubicAt(c, Math.max(0, t - e));
+    const d = Math.hypot(q.x - r.x, q.y - r.y), h = 20 + 60 * t;
+    return { x: p.x - ((q.y - r.y) / d) * h, y: p.y + ((q.x - r.x) / d) * h };
+  };
+  const a = offset(0), b = offset(1e-4), want = Math.atan2(b.y - a.y, b.x - a.x);
+  const pts = paths[0].points, i = pts.findIndex(([x, y]) => Math.hypot(x - a.x, y - a.y) < 1e-3);
+  assert.ok(i >= 0, 'the left side starts on the exact offset');
+  const n = pts.length, prev = pts[(i - 1 + n) % n], next = pts[(i + 1) % n];
+  const h = prev[2] === 'o' ? prev : next;
+  // The handle's line, either way along it, against the offset's tangent.
+  const turn = Math.abs(Math.atan2(h[1] - a.y, h[0] - a.x) - want) % Math.PI, diff = Math.min(turn, Math.PI - turn);
+  assert.ok(diff < 1e-3, `handle off the offset tangent by ${diff} rad`);
+});
+
+test('stroke: a level or plumb skeleton tangent stays so on both sides, though the width changes, so the extremes stay on nodes', () => {
+  const { paths } = expandStroke({ points: arc(300, 0, 90) }, { widths: [40, 160] });
+  const pts = paths[0].points, n = pts.length;
+  // The side nodes over the plumb start (y 400) and under the level end (x 400): each handle beside them runs plumb or level.
+  const nodes = pts.map((p, i) => ({ p, i })).filter(({ p }) => p[2] !== 'o' && (Math.abs(p[1] - 400) < 1e-6 || Math.abs(p[0] - 400) < 1e-6));
+  assert.equal(nodes.length, 4);
+  for (const { p, i } of nodes) {
+    const axis = Math.abs(p[1] - 400) < 1e-6 ? 0 : 1;
+    for (const h of [pts[(i - 1 + n) % n], pts[(i + 1) % n]].filter((q) => q[2] === 'o')) assert.ok(Math.abs(h[axis] - p[axis]) < 1e-6, `handle ${h} beside node ${p} turns off the axis`);
+  }
+  const toLayer = (q) => ({ paths: [{ id: 'p1', closed: true, points: q.map(([x, y, t], i) => ({ id: `n${i}`, x, y, kind: t === 'o' ? 'offcurve' : 'curve', smooth: t === 'smooth' })) }] });
+  assert.deepEqual(checkExtremes(toLayer(pts)), []);
+});
+
+/** The largest distance between an outline and the exact offset of its skeleton's cubics, half-width linear along each. */
+function offsetError(pieces, outline) {
+  const flatOut = [];
+  for (let i = 0; i < outline.length;) {
+    const n = outline.length;
+    if (outline[(i + 1) % n][2] === 'o') { const q = [0, 1, 2, 3].map((k) => ({ x: outline[(i + k) % n][0], y: outline[(i + k) % n][1] })); for (let t = 0; t < 1; t += 0.02) { const p = cubicAt(q, t); flatOut.push([p.x, p.y]); } i += 3; } else { flatOut.push(outline[i]); i++; }
+  }
+  const side = (sg) => pieces.flatMap(({ c, w0, w1 }) => Array.from({ length: 101 }, (_, k) => {
+    const t = k / 100, P = cubicAt(c, t), e = 1e-5, a = cubicAt(c, Math.min(1, t + e)), b = cubicAt(c, Math.max(0, t - e));
+    const L = Math.hypot(a.x - b.x, a.y - b.y), h = (w0 + (w1 - w0) * t) / 2;
+    return [P.x - (sg * h * (a.y - b.y)) / L, P.y + (sg * h * (a.x - b.x)) / L];
+  }));
+  const ref = [...side(-1), ...side(1).reverse()];
+  const dseg = (p, a, b) => { const vx = b[0] - a[0], vy = b[1] - a[1], L = vx * vx + vy * vy, t = L ? Math.max(0, Math.min(1, ((p[0] - a[0]) * vx + (p[1] - a[1]) * vy) / L)) : 0; return Math.hypot(p[0] - a[0] - t * vx, p[1] - a[1] - t * vy); };
+  const dpoly = (p, poly) => poly.reduce((m, q, i) => Math.min(m, dseg(p, q, poly[(i + 1) % poly.length])), Infinity);
+  return Math.max(...flatOut.map((q) => dpoly(q, ref)), ...ref.map((q) => dpoly(q, flatOut)));
+}
+
+/** Two arcs joined smoothly at angle mid: the first of radius r1, the second of radius r2, turning the same way. */
+function twoArcs(r1, a0, mid, r2, a1) {
+  const a = arc(r1, a0, mid), p = a[3], A = (mid * Math.PI) / 180, b = arc(r2, mid, a1, p[0] - r2 * Math.cos(A), p[1] - r2 * Math.sin(A));
+  return { a, b, sk: [a[0], a[1], a[2], [p[0], p[1], 'smooth'], b[1], b[2], b[3]] };
+}
+
+test('stroke: a slanted smooth node stays smooth where the offset barely turns, and follows the offset where it turns more', () => {
+  const kink = (pts, i) => {
+    const n = pts.length, p = pts[i], h0 = pts[(i - 1 + n) % n], h1 = pts[(i + 1) % n];
+    const u = [p[0] - h0[0], p[1] - h0[1]], v = [h1[0] - p[0], h1[1] - p[1]];
+    return Math.asin((u[0] * v[1] - u[1] * v[0]) / (Math.hypot(...u) * Math.hypot(...v)));
+  };
+  // Widths 40, 60, 90 along two equal arcs: the own tangents differ by under 3 degrees, and the node is smooth on both sides.
+  const gentle = twoArcs(300, 20, 70, 300, 120), mid = gentle.a[3];
+  const { paths } = expandStroke({ points: gentle.sk }, { widths: [40, 60, 90] });
+  const pts = paths[0].points, near = pts.map((p, i) => ({ p, i })).filter(({ p }) => p[2] !== 'o' && Math.abs(Math.hypot(p[0] - mid[0], p[1] - mid[1]) - 30) < 0.5);
+  assert.equal(near.length, 2, 'one node each side, half of 60 from the skeleton node');
+  for (const { i } of near) assert.ok(Math.abs(kink(pts, i)) < 1e-6, `kink of ${kink(pts, i)} rad`);
+  // Where the width turns sharply at the node, each curve keeps the offset's own tangent: within a unit of the exact offset.
+  const cases = [[twoArcs(300, 20, 70, 150, 110), [50, 80, 50]], [twoArcs(200, 20, 70, 100, 110), [40, 100, 50]], [twoArcs(250, 10, 50, 120, 80), [50, 100, 40]], [twoArcs(211, 65, 140, 82, 165), [38, 93, 46]]];
+  for (const [{ a, b, sk }, ws] of cases) {
+    const out = expandStroke({ points: sk }, { widths: ws }).paths[0].points;
+    const err = offsetError([{ c: a.map(([x, y]) => ({ x, y })), w0: ws[0], w1: ws[1] }, { c: b.map(([x, y]) => ({ x, y })), w0: ws[1], w1: ws[2] }], out);
+    assert.ok(err < 1, `${ws}: ${err.toFixed(2)} units off the exact offset`);
+  }
+});
+
+test('stroke: a curve beside a slanted stem whose width changes stays on the exact offset', () => {
+  const c = arc(200, 45, 110), A = (45 * Math.PI) / 180, p = c[0], back = [p[0] + 150 * Math.sin(A), p[1] - 150 * Math.cos(A)];
+  const sk = [back, [p[0], p[1], 'smooth'], ...c.slice(1)];
+  for (const ws of [[30, 90, 90], [30, 90, 30]]) {
+    const out = expandStroke({ points: sk }, { widths: ws }).paths[0].points;
+    const line = [0, 1, 2, 3].map((k) => ({ x: back[0] + ((p[0] - back[0]) * k) / 3, y: back[1] + ((p[1] - back[1]) * k) / 3 })); // even speed, as the width runs
+    const err = offsetError([{ c: line, w0: ws[0], w1: ws[1] }, { c: c.map(([x, y]) => ({ x, y })), w0: ws[1], w1: ws[2] }], out);
+    assert.ok(err < 1, `${ws}: ${err.toFixed(2)} units off the exact offset`);
+  }
+});
+
+test('stroke: a curve beside a plumb stem keeps its extreme on the node, though the width changes', async () => {
+  const sk = [[550, 100], [550, 400, 'smooth'], ...arc(150, 0, 90).slice(1)];
+  for (const widths of [[40, 90, 90], [90, 40, 40], [40, 90, 40]]) assert.deepEqual(await strokeFindings({ points: sk, widths }, { extremes: false }), [], `widths ${widths}`);
+});
+
+test('stroke: a curve tighter than half its width folds on the inside without a hole, and its handles stay off their nodes', async () => {
+  const { cubicAt: at } = await import('../src/core/geometry.js');
+  const flat = (pts) => {
+    const out = [];
+    for (let i = 0; i < pts.length;) {
+      const n = pts.length;
+      if (pts[(i + 1) % n][2] === 'o') { const q = [0, 1, 2, 3].map((k) => ({ x: pts[(i + k) % n][0], y: pts[(i + k) % n][1] })); for (let t = 0; t < 1; t += 0.02) { const p = at(q, t); out.push([p.x, p.y]); } i += 3; } else { out.push(pts[i]); i++; }
+    }
+    return out;
+  };
+  const wind = (poly, x, y) => poly.reduce((w, [ax, ay], i) => {
+    const [bx, by] = poly[(i + 1) % poly.length], side = (bx - ax) * (y - ay) - (x - ax) * (by - ay);
+    return ay <= y ? (by > y && side > 0 ? w + 1 : w) : (by <= y && side < 0 ? w - 1 : w);
+  }, 0);
+  for (const r of [30, 40, 60]) {
+    const sk = arc(r, 20, 110), w = 100;
+    const { paths } = expandStroke({ points: sk }, { widths: [w, w] });
+    const polys = paths.map((p) => flat(p.points)), c = sk.map(([x, y]) => ({ x, y }));
+    const along = Array.from({ length: 501 }, (_, k) => at(c, k / 500));
+    let holes = 0, spill = 0;
+    // Off the arc's centre by half a unit: both butt caps' lines run through it, so it is on the outline.
+    for (let x = 250.5; x < 550; x += 3) for (let y = 250.5; y < 550; y += 3) {
+      let best = Infinity, bi = 0;
+      along.forEach((p, k) => { const d = Math.hypot(p.x - x, p.y - y); if (d < best) { best = d; bi = k; } });
+      if (bi < 3 || bi > along.length - 4) continue; // beside a butt cap, the swept disc is not the stroke
+      const ink = polys.reduce((s, p) => s + wind(p, x, y), 0) !== 0;
+      if (best < w / 2 - 2 && !ink) holes++;
+      if (best > w / 2 + 2 && ink) spill++;
+    }
+    assert.deepEqual({ r, holes, spill }, { r, holes: 0, spill: 0 });
+    assert.deepEqual((await strokeFindings({ points: sk, width: w })).filter((code) => code === 'zeroHandle'), [], `radius ${r}`);
+  }
+  // A folded curve smoothly into a wide one: the wide one's inner side keeps its own tangent and stays inside the stroke.
+  for (const [R2, w] of [[200, 100], [200, 90], [300, 120]]) {
+    const end = arc(40, 20, 110)[3], u = [Math.cos((110 * Math.PI) / 180), Math.sin((110 * Math.PI) / 180)];
+    const big = arc(R2, 110, 150, end[0] - R2 * u[0], end[1] - R2 * u[1]);
+    const sk = [...arc(40, 20, 110).slice(0, 3), [end[0], end[1], 'smooth'], ...big.slice(1)];
+    const { paths } = expandStroke({ points: sk }, { widths: [w, w, w] });
+    const polys = paths.map((p) => flat(p.points)), segs = [sk.slice(0, 4), sk.slice(3)].map((q) => q.map(([x, y]) => ({ x, y })));
+    const along = segs.flatMap((c) => Array.from({ length: 401 }, (_, k) => at(c, k / 400)));
+    let spill = 0;
+    for (let x = 100.5; x < 700; x += 3) for (let y = 100.5; y < 700; y += 3) {
+      const best = Math.min(...along.map((p) => Math.hypot(p.x - x, p.y - y)));
+      if (best > w / 2 + 2 && polys.reduce((t, p) => t + wind(p, x, y), 0) !== 0) spill++;
+    }
+    assert.deepEqual({ R2, w, spill }, { R2, w, spill: 0 });
+  }
+});
+
+test('stroke: handlesInTriangle cuts a handle short of the crossing, keeps it there once rounded, and counts what the floor kept', async () => {
+  const { handlesInTriangle } = await import('../src/core/geometry.js');
+  const crosses = (p0, a, d0, p3, b, d1) => {
+    const h0 = [Math.round(p0.x + a * d0.x) - Math.round(p0.x), Math.round(p0.y + a * d0.y) - Math.round(p0.y)];
+    const h1 = [Math.round(p3.x + b * d1.x) - Math.round(p3.x), Math.round(p3.y + b * d1.y) - Math.round(p3.y)];
+    // Handle lines from the rounded nodes cross at s along h0 and u along h1; inside the triangle both are at least 1.
+    const ex = Math.round(p3.x) - Math.round(p0.x), ey = Math.round(p3.y) - Math.round(p0.y), det = h0[0] * -h1[1] + h1[0] * h0[1];
+    return { s: (ex * -h1[1] + h1[0] * ey) / det, u: (h0[0] * ey - h0[1] * ex) / det };
+  };
+  // A long, flat triangle (found by search): rounding the cut handles' tips would turn the second one's line past the crossing.
+  const p0 = { x: 0.1, y: 0.1 }, p3 = { x: 55.1, y: 1.4 }, r0d = (4.4 * Math.PI) / 180, r1d = (2.9 * Math.PI) / 180;
+  const d0 = { x: Math.cos(r0d), y: Math.sin(r0d) }, d1 = { x: -Math.cos(r1d), y: Math.sin(r1d) };
+  const raw = handlesInTriangle(p0, d0, 300, p3, d1, 300, { grid: 0 }), r0 = crosses(p0, raw.a, d0, p3, raw.b, d1);
+  assert.equal(raw.clamped, 2);
+  assert.ok(r0.u < 1, 'without the grid test, rounding carries the second handle past');
+  const cut = handlesInTriangle(p0, d0, 300, p3, d1, 300), r = crosses(p0, cut.a, d0, p3, cut.b, d1);
+  assert.ok(r.s >= 1 && r.u >= 1, `rounded, the handles cross at ${r.s}, ${r.u} of their length`);
+  assert.ok(cut.b < raw.b && cut.a === raw.a && cut.short === 0);
+  // A flat triangle where the grid test reaches the floor with the first handle still past once rounded: counted as short.
+  const f0 = { x: 0.7, y: 0.4 }, f3 = { x: 13.8, y: -0.6 }, g0 = (3.8 * Math.PI) / 180, g1 = (6.6 * Math.PI) / 180;
+  const fa = { x: Math.cos(g0), y: Math.sin(g0) }, fb = { x: -Math.cos(g1), y: Math.sin(g1) };
+  assert.equal(handlesInTriangle(f0, fa, 50, f3, fb, 50, { grid: 0 }).short, 0);
+  const stop = handlesInTriangle(f0, fa, 50, f3, fb, 50);
+  assert.equal(stop.short, 1);
+  assert.ok(stop.a >= 1.5 && stop.a < 1.5 / 0.9, `the first handle ends at the floor, ${stop.a}`);
+  // A triangle too small for the margin: the floor keeps 1.5 units, and says so.
+  const tiny = handlesInTriangle({ x: 0, y: 0 }, { x: 1, y: 0 }, 5, { x: 2, y: 1 }, { x: 0, y: -1 }, 5, { grid: 0 });
+  assert.deepEqual([tiny.a, tiny.b, tiny.short], [1.5, 1.5, 2]);
+  // An S-curve has no triangle and is left alone.
+  assert.deepEqual(handlesInTriangle({ x: 0, y: 0 }, { x: 1, y: 0 }, 40, { x: 100, y: 50 }, { x: -1, y: 0 }, 40), { a: 40, b: 40, clamped: 0, short: 0 });
+});
+
+test('stroke: a smooth node whose offset turns is a corner on that side, decided once so every master has the same node types', async () => {
+  const { createSampleFont } = await import('../src/data/sampleFont.js');
+  const { createSession } = await import('../src/agent/session.js');
+  const { checkGlyph } = await import('../src/core/checks.js');
+  const { outlineQuality } = await import('../src/measure/quality.js');
+  const typesAt = (pts, mid, d) => pts.filter((p) => p[2] !== 'o' && Math.abs(Math.hypot(p[0] - mid[0], p[1] - mid[1]) - d) < 0.5).map((p) => p[2]);
+  // Gentle (own tangents under 3 degrees apart): smooth on both sides. Sharp: a corner on both sides.
+  const gentle = twoArcs(300, 20, 70, 300, 120);
+  assert.deepEqual(typesAt(expandStroke({ points: gentle.sk }, { widths: [40, 60, 90] }).paths[0].points, gentle.a[3], 30), ['smooth', 'smooth']);
+  const sharp = twoArcs(200, 20, 70, 100, 110);
+  assert.deepEqual(typesAt(expandStroke({ points: sharp.sk }, { widths: [40, 100, 50] }).paths[0].points, sharp.a[3], 50), ['corner', 'corner']);
+  // 3.4 and 4 degrees apart (widths 40, 48, 90 on equal arcs): past the 3 degrees two curves may share, so corners.
+  const four = expandStroke({ points: gentle.sk }, { widths: [40, 48, 90] });
+  assert.deepEqual(typesAt(four.paths[0].points, gentle.a[3], 24), ['corner', 'corner']);
+  // A curve beside a slanted stem shares no tangent: a corner where they differ.
+  const c = arc(200, 45, 110), A = Math.PI / 4, p = c[0], back = [p[0] + 150 * Math.sin(A), p[1] - 150 * Math.cos(A)];
+  const stem = [back, [p[0], p[1], 'smooth'], ...c.slice(1)];
+  assert.deepEqual(typesAt(expandStroke({ points: stem }, { widths: [30, 90, 90] }).paths[0].points, p, 45), ['corner', 'corner']);
+  assert.deepEqual(typesAt(expandStroke({ points: stem }, { widths: [90, 90, 90] }).paths[0].points, p, 45), ['smooth', 'smooth']);
+  // Under 2 degrees apart is still a corner beside a line: only half a degree, what the quality row allows, stays smooth.
+  assert.deepEqual(typesAt(expandStroke({ points: stem }, { widths: [80, 90, 90] }).paths[0].points, p, 45), ['corner', 'corner']);
+  // About 0.4 degrees: within the quality row's half degree, but rounding could carry it past, so a corner too.
+  assert.deepEqual(typesAt(expandStroke({ points: stem }, { widths: [88, 90, 90] }).paths[0].points, p, 45), ['corner', 'corner']);
+  // Through addStroke, in a font whose masters differ in weight: the masters agree, and no smooth node kinks.
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  s.tools.edit([{ op: 'createGlyph', args: { glyph: 'g' } }, { op: 'addStroke', glyph: 'g', args: { points: sharp.sk, widths: [{ Light: 40, Bold: 60 }, { Light: 100, Bold: 160 }, { Light: 50, Bold: 70 }] } }], { why: 'Two arcs, thick in the middle' });
+  assert.deepEqual(checkGlyph(s.font.glyphs.g).filter((w) => w.code === 'incompatible'), []);
+  for (const layer of Object.values(s.font.glyphs.g.layers)) assert.deepEqual(outlineQuality(layer).rows.find((r) => r.check === 'smoothness').at, []);
+});
+
+test('stroke: a smooth node that kinks in one master only is a corner in every master, and each stays on its offset', async () => {
+  const { createSampleFont } = await import('../src/data/sampleFont.js');
+  const { createSession } = await import('../src/agent/session.js');
+  const { checkGlyph } = await import('../src/core/checks.js');
+  const { outlineQuality } = await import('../src/measure/quality.js');
+  const { a, b, sk } = twoArcs(308, 23, 71, 92, 87);
+  const c = arc(200, 45, 110), A = Math.PI / 4, p = c[0], back = [p[0] + 150 * Math.sin(A), p[1] - 150 * Math.cos(A)];
+  const stem = [back, [p[0], p[1], 'smooth'], ...c.slice(1)];
+  const line = [0, 1, 2, 3].map((k) => ({ x: back[0] + ((p[0] - back[0]) * k) / 3, y: back[1] + ((p[1] - back[1]) * k) / 3 }));
+  const xy = (q) => q.map(([x, y]) => ({ x, y }));
+  for (const [points, Bold, pieces] of [[sk, [124, 125, 56], (w) => [{ c: xy(a), w0: w[0], w1: w[1] }, { c: xy(b), w0: w[1], w1: w[2] }]], [stem, [30, 90, 90], (w) => [{ c: line, w0: w[0], w1: w[1] }, { c: xy(c), w0: w[1], w1: w[2] }]]]) {
+    // Light, the master edited, is even; Bold has contrast.
+    const s = createSession({ font: createSampleFont(), glyph: 'n' });
+    s.tools.edit([{ op: 'createGlyph', args: { glyph: 'g' } }, { op: 'addStroke', glyph: 'g', args: { points, widths: Bold.map((w) => ({ Light: 60, Bold: w })) } }], { why: 'Even in Light, contrasted in Bold' });
+    const g = s.font.glyphs.g;
+    assert.deepEqual(checkGlyph(g).filter((w) => w.code === 'incompatible'), []);
+    for (const layer of Object.values(g.layers)) assert.deepEqual(outlineQuality(layer).rows.find((r) => r.check === 'smoothness').at, [], layer.masterId);
+    const bold = Object.values(g.layers).find((l) => l.masterId === 'm-bold'), out = bold.paths[0].points.map((q) => [q.x, q.y, q.kind === 'handle' ? 'o' : 'corner']);
+    const err = offsetError(pieces(Bold), out);
+    assert.ok(err < 1.5, `Bold is ${err.toFixed(2)} units off its offset`);
+  }
+  // A plan made without widths (as stored before kinks were planned) has only merges: a merge that turns keeps each curve's own tangent.
+  const ws = [124, 125, 56], old = expandStroke({ points: sk }, { widths: ws, plan: strokePlan({ points: sk }) });
+  const err = offsetError([{ c: xy(a), w0: ws[0], w1: ws[1] }, { c: xy(b), w0: ws[1], w1: ws[2] }], old.paths[0].points);
+  assert.ok(err < 1, `an old plan leaves the outline ${err.toFixed(2)} units off its offset`);
+});
+
+test('stroke: a skeleton that breaks in one master only is refused with the op and the master named', async () => {
+  const { createSampleFont } = await import('../src/data/sampleFont.js');
+  const { createSession } = await import('../src/agent/session.js');
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  assert.throws(
+    () => s.tools.edit([{ op: 'createGlyph', args: { glyph: 'g' } }, { op: 'addStroke', glyph: 'g', args: { points: [[100, 0], [100, { Light: 300, Bold: 0 }], [200, 400]], width: 40 } }], { why: 'Two nodes meet in Bold' }),
+    /addStroke: two skeleton nodes in a row are at the same place[\s\S]*\(in master Bold\)/,
+  );
+});

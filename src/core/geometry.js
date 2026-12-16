@@ -263,6 +263,56 @@ export function lineIntersection(a, da, b, db) {
   return { point: add(a, scale(da, s)), s, u };
 }
 
+/**
+ * Handle lengths kept inside their triangle: the triangle of a cubic's two nodes and the point where
+ * the lines of its handles cross (the rule `check` holds as handleTriangle). p0 + a*d0 is the first
+ * handle and p3 + b*d1 the second, d0 and d1 unit directions out of their nodes. When the lines cross
+ * in front of both nodes, a handle that reaches past the crossing is cut to stop short of it by
+ * `margin` (a share of its reach, and at least `gap` units), but never below `floor` units, where
+ * rounding would put it on its node. With `grid` (1 by default, the unit that rounding on commit
+ * snaps to; 0 for none), the cut handles are also tried with every point rounded to the grid, and cut
+ * further while rounding would carry one past: in a long, flat triangle, rounding a short handle's
+ * tip turns its line enough to move the crossing by several units.
+ * An S-curve or parallel handles have no triangle and come back as they were. clamped counts the
+ * handles cut (0, 1 or 2); short counts the times the floor kept one past the crossing.
+ * @param {Vec} p0 @param {Vec} d0 @param {number} a @param {Vec} p3 @param {Vec} d1 @param {number} b
+ * @param {{ margin?: number, gap?: number, floor?: number, grid?: number }} [opts]
+ * @returns {{ a: number, b: number, clamped: number, short: number }}
+ */
+export function handlesInTriangle(p0, d0, a, p3, d1, b, { margin = 0.02, gap = 1, floor = 1.5, grid = 1 } = {}) {
+  const hit = lineIntersection(p0, d0, p3, d1);
+  if (!hit || hit.s <= 0 || hit.u <= 0) return { a, b, clamped: 0, short: 0 };
+  let short = 0;
+  /** @param {number} h @param {number} reach */
+  const cut = (h, reach) => {
+    const most = reach - Math.max(reach * margin, gap);
+    if (h <= most) return h;
+    if (most >= floor) return most;
+    short++;
+    return Math.min(h, floor);
+  };
+  let ra = cut(a, hit.s), rb = cut(b, hit.u);
+  if (grid > 0) {
+    /** @param {Vec} p */
+    const snap = (p) => ({ x: Math.round(p.x / grid) * grid, y: Math.round(p.y / grid) * grid });
+    const q0 = snap(p0), q3 = snap(p3);
+    /** Whether the rounded handles leave their triangle: which one, or 0. @param {number} x @param {number} y */
+    const past = (x, y) => {
+      const h0 = sub(snap(add(p0, scale(d0, x))), q0), h1 = sub(snap(add(p3, scale(d1, y))), q3);
+      const r = lineIntersection(q0, h0, q3, h1);
+      if (!r || r.s <= 0 || r.u <= 0) return 0;
+      return r.s < 1 - 1e-6 ? 1 : r.u < 1 - 1e-6 ? 2 : 0;
+    };
+    // Each step takes a tenth off, so the floor is reached in a few dozen steps; one still past then counts as short.
+    for (let w = past(ra, rb), k = 0; w; w = past(ra, rb), k++) {
+      if (k < 200 && w === 1 && ra * 0.9 >= floor) ra *= 0.9;
+      else if (k < 200 && w === 2 && rb * 0.9 >= floor) rb *= 0.9;
+      else { short++; break; }
+    }
+  }
+  return { a: ra, b: rb, clamped: (ra < a ? 1 : 0) + (rb < b ? 1 : 0), short };
+}
+
 /** Signed area of a polygon (shoelace). Positive = counterclockwise with y up. @param {Vec[]} pts */
 export function polygonArea(pts) {
   let a = 0;
