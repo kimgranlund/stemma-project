@@ -11,6 +11,7 @@ The L0 operations: the only code that changes geometry. Each file registers one 
 | `anchor.js` | anchor namespace: addAnchor, moveAnchor, setAnchor, renameAnchor, deleteAnchor, addMissingAnchors. |
 | `component.js` | component namespace: addComponent, moveComponent, setComponentTransform, setComponentBinding, deleteComponent, decomposeComponents, convertPathsToComponent. |
 | `designspace.js` | designspace namespace: addAxis, setAxis, deleteAxis, addInstance, setInstance, deleteInstance. |
+| `extrude.js` | path namespace: convertPathsToShadow, Glyphs' Extrude filter as an operation. |
 | `font.js` | font namespace: setFamilyName, setDerivedStyle, setSystem, setLineMetrics, setFeaturesFromNames, restoreProject. |
 | `glyph.js` | glyph namespace: createGlyph, createGlyphs, deleteGlyph, renameGlyph, renameGlyphs, restoreGlyphs, setUnicodes, setSkeleton. |
 | `handle.js` | handle namespace: moveHandle, balanceHandles, setTension, deleteHandles, addHandle |
