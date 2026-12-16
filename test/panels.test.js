@@ -59,7 +59,7 @@ test('the Layers panel shape list selects shapes, follows the canvas selection a
   for (const m of s.font.masters) assert.deepEqual(s.font.glyphs.o.layers[m.id].paths.map((p) => p.id), b.up);
   // A component row selects the component and never moves.
   const withComponent = { paths: [], components: [{ id: 'c1', base: 'n' }] };
-  assert.deepEqual(shapeRows(withComponent, ['c1']), [{ id: 'c1', text: 'component of n', select: ['c1'], selected: true, up: null, down: null }]);
+  assert.deepEqual(shapeRows(withComponent, ['c1']), [{ id: 'c1', text: 'component of n', select: ['c1'], points: ['c1'], selected: true, up: null, down: null }]);
 });
 
 test("a panel file loads in Node: Solid's html tag is loaded only where there is a DOM", async () => {

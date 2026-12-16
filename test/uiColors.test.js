@@ -45,8 +45,17 @@ test('every pair reaches its floor in every mode, but the accepted misses, which
   const { problems, known } = pairProblems(css);
   assert.deepEqual(problems, []);
   assert.equal(known.length, Object.keys(KNOWN).length);
-  for (const { fg, bg } of PAIRS) for (const t of [fg, bg]) assert.ok(COLORS.some(([c]) => c === t), `${t} is a token`);
+  for (const { fg, bg, on } of PAIRS) for (const t of [fg, bg, ...(on ? [on] : [])]) assert.ok(COLORS.some(([c]) => c === t), `${t} is a token`);
   for (const [a, b] of DISTINCT) for (const t of [a, b]) assert.ok(COLORS.some(([c]) => c === t), `${t} is a token`);
+});
+
+test('a selected row is measured as painted: the selection tint composited over the pane', () => {
+  // Negative control: a tint as dark as the ink takes the row's text under its floor in every mode.
+  const broken = css.replaceAll(/(--colors-selection-fill:)\s*[^;]+;/g, '$1 var(--colors-fg);');
+  const { problems } = pairProblems(broken);
+  assert.ok(problems.some((p) => /--ink on --row-selected over --panel/.test(p)), problems.join('\n'));
+  // The tint alone, never composited, would read as its own opaque hue: the table names what it measured.
+  assert.ok(pairProblems(css).table.some((r) => r.bg === '--row-selected over --panel'));
 });
 
 test('a pair that falls under its floor fails, and a known miss that passes asks to be taken out', () => {

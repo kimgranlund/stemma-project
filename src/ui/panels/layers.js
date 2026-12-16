@@ -6,7 +6,7 @@
 // panel host (src/ui/panels/index.js); it redraws only when the font, the
 // glyph or the master in view changes. A Solid component (./solid.js).
 
-import { createMemo, Show } from '../../vendor/solid/solid-js/solid.js';
+import { createMemo, Show, flush } from '../../vendor/solid/solid-js/solid.js';
 import { tpl, solidPanel } from './solid.js';
 import { layerInView, masterOfTarget } from '../../core/model.js';
 
@@ -39,8 +39,9 @@ export function layersModel(font, glyphName, masterId, selection = []) {
 }
 
 /**
- * One row per shape, paths first in their order, then components. A path is selected when all its nodes are;
- * order is the path order with this path moved one place up or down (null at an end, and for a component).
+ * One row per shape, paths first in their order, then components. A row selects its nodes (`select`) and takes out all
+ * its points, handles too (`points`); a path is selected when all its nodes are. `up` and `down` are the path order
+ * with this path moved one place (null at an end, and for a component).
  * @param {any} layer @param {readonly string[]} selection
  */
 export function shapeRows(layer, selection) {
@@ -50,9 +51,9 @@ export function shapeRows(layer, selection) {
   return [
     ...layer.paths.map((/** @type {any} */ p, /** @type {number} */ i) => {
       const nodes = p.points.filter((/** @type {any} */ q) => q.kind === 'node').map((/** @type {any} */ q) => q.id);
-      return { id: p.id, text: `${nodes.length} nodes${p.closed ? '' : ', open'}`, select: nodes, selected: nodes.length > 0 && nodes.every((/** @type {string} */ n) => sel.has(n)), up: moved(i, i - 1), down: moved(i, i + 1) };
+      return { id: p.id, text: `${nodes.length} nodes${p.closed ? '' : ', open'}`, select: nodes, points: p.points.map((/** @type {any} */ q) => q.id), selected: nodes.length > 0 && nodes.every((/** @type {string} */ n) => sel.has(n)), up: moved(i, i - 1), down: moved(i, i + 1) };
     }),
-    ...(layer.components ?? []).map((/** @type {any} */ c) => ({ id: c.id, text: `component of ${c.base}`, select: [c.id], selected: sel.has(c.id), up: null, down: null })),
+    ...(layer.components ?? []).map((/** @type {any} */ c) => ({ id: c.id, text: `component of ${c.base}`, select: [c.id], points: [c.id], selected: sel.has(c.id), up: null, down: null })),
   ];
 }
 
@@ -62,19 +63,35 @@ const Item = (it) => tpl`<li><code>${it.id}</code>${` ${it.text}`}</li>`;
 /** The pane as a Solid component: redraws only when the font, the glyph or the master in view changes. */
 function Layers({ session, ui }) {
   const m = createMemo(() => layersModel(ui.font(), ui.glyph(), ui.master(), ui.selection()));
-  // Shift adds the shape to the selection, or takes it out when it is all selected already.
+  // Every action draws the rows again (a move reorders them). Run the redraw now and put the focus back on the same
+  // row: on the same control, or, when a move took that one to an end and disabled it, on the other move.
+  const refocus = (/** @type {Event} */ e, /** @type {string} */ id, /** @type {string} */ act) => {
+    const pane = /** @type {HTMLElement} */ (e.currentTarget).closest('[data-pane]');
+    flush();
+    const row = pane?.querySelector(`.shape-row[data-shape-row="${CSS.escape(id)}"]`);
+    const other = { up: 'down', down: 'up' }[act] ?? 'select';
+    /** @type {HTMLElement | null | undefined} */ (row?.querySelector(`[data-act="${act}"]:not(:disabled), [data-act="${other}"]:not(:disabled)`) ?? row?.querySelector('[data-act="select"]'))?.focus();
+  };
+  // Shift adds the shape to the selection, or takes it out, handles too, when it is all selected already.
   const pick = (/** @type {any} */ row, /** @type {MouseEvent} */ e) => {
     const sel = new Set(session.state.selection);
-    if (!e.shiftKey) return session.canvas.setSelection(row.select);
-    for (const id of row.select) row.selected ? sel.delete(id) : sel.add(id);
-    session.canvas.setSelection([...sel]);
+    if (!e.shiftKey) session.canvas.setSelection(row.select);
+    else {
+      if (row.selected) for (const id of row.points) sel.delete(id);
+      else for (const id of row.select) sel.add(id);
+      session.canvas.setSelection([...sel]);
+    }
+    refocus(e, row.id, 'select');
   };
-  const move = (/** @type {string[]} */ order, /** @type {string} */ label) => session.canvas.commitSteps([{ op: 'setPathOrder', args: { order } }], label);
-  const Shape = (/** @type {any} */ row) => tpl`<li class="shape-row">
-    <button type="button" class="link-btn" data-shape=${row.id} aria-pressed=${String(row.selected)} title=${`Select ${row.id}; Shift adds it to the selection`} onClick=${(/** @type {MouseEvent} */ e) => pick(row, e)}><code>${row.id}</code>${` ${row.text}`}</button>
+  const move = (/** @type {Event} */ e, /** @type {any} */ row, /** @type {'up' | 'down'} */ act) => {
+    session.canvas.commitSteps([{ op: 'setPathOrder', args: { order: row[act] } }], `Move ${row.id} ${act}`);
+    refocus(e, row.id, act);
+  };
+  const Shape = (/** @type {any} */ row) => tpl`<li class="shape-row" data-shape-row=${row.id}>
+    <button type="button" class="link-btn" data-shape=${row.id} data-act="select" aria-pressed=${String(row.selected)} title=${`Select ${row.id}; Shift adds it to the selection`} onClick=${(/** @type {MouseEvent} */ e) => pick(row, e)}><code>${row.id}</code>${` ${row.text}`}</button>
     ${row.up || row.down ? tpl`<span class="shape-order">
-      <button type="button" class="icon-btn" aria-label=${`Move ${row.id} up`} title="Move up in the path order" disabled=${!row.up} onClick=${() => move(row.up, `Move ${row.id} up`)}><span class="icon icon-caret-down icon-turned" aria-hidden="true"></span></button>
-      <button type="button" class="icon-btn" aria-label=${`Move ${row.id} down`} title="Move down in the path order" disabled=${!row.down} onClick=${() => move(row.down, `Move ${row.id} down`)}><span class="icon icon-caret-down" aria-hidden="true"></span></button>
+      <button type="button" class="icon-btn" data-act="up" aria-label=${`Move ${row.id} up`} title="Move up in the path order" disabled=${!row.up} onClick=${(/** @type {Event} */ e) => move(e, row, 'up')}><span class="icon icon-caret-down icon-turned" aria-hidden="true"></span></button>
+      <button type="button" class="icon-btn" data-act="down" aria-label=${`Move ${row.id} down`} title="Move down in the path order" disabled=${!row.down} onClick=${(/** @type {Event} */ e) => move(e, row, 'down')}><span class="icon icon-caret-down" aria-hidden="true"></span></button>
     </span>` : ''}</li>`;
   return tpl`<${Show} when=${m} fallback=${() => tpl`<p class="muted small">No layer in this master.</p>`}>${() => tpl`
     <h3>Masters</h3>

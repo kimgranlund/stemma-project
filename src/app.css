@@ -506,7 +506,7 @@ svg.proof { display: block; margin: var(--text-edge) var(--page-inset) var(--pag
 .scene-table tbody th { font-weight: 600; }
 .scene-table .num { font-variant-numeric: tabular-nums; }
 .scene-table tr[data-glyph] { cursor: pointer; }
-.scene-table tr[aria-selected="true"] { background: var(--selection-fill); box-shadow: inset var(--composite-edge) 0 0 var(--accent); }
+.scene-table tr[aria-selected="true"] { background: var(--row-selected); box-shadow: inset var(--composite-edge) 0 0 var(--selection); }
 .scene-table tr.empty td { color: var(--muted); }
 .scene-table .ok { color: var(--ink); }
 .scene-table tr:focus-visible { outline: var(--focus-w) solid var(--focus); outline-offset: calc(-1 * var(--focus-w)); }
@@ -540,7 +540,7 @@ svg.proof { display: block; margin: var(--text-edge) var(--page-inset) var(--pag
 .cmdk > input { width: 100%; box-sizing: border-box; border-radius: 0; padding: var(--gap-fields) calc(var(--frame-pad) + var(--text-edge)); border: 0; border-bottom: var(--border) solid var(--line); background: transparent; font-size: var(--text-title); line-height: var(--line-title); outline: none; }
 .cmdk-list { list-style: none; margin: 0; padding: var(--frame-pad); max-height: var(--scroll-md); overflow: auto; }
 .cmdk-list li { display: flex; gap: var(--gap-grouped); align-items: baseline; padding: var(--inset) var(--text-edge); border-radius: var(--radius-row); cursor: pointer; }
-.cmdk-list li[aria-selected="true"] { background: var(--selection-fill); box-shadow: inset var(--composite-edge) 0 0 var(--accent); }
+.cmdk-list li[aria-selected="true"] { background: var(--row-selected); box-shadow: inset var(--composite-edge) 0 0 var(--selection); }
 .cmdk-kind { flex: 0 0 5.5em; font-size: var(--text-small); color: var(--muted); font-variant-numeric: tabular-nums; }
 .cmdk-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cmdk-out { margin: 0 var(--text-edge) var(--text-edge); max-height: var(--scroll-sm); overflow: auto; }
@@ -662,8 +662,9 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
 .icon-warning { --icon: url(vendor/phosphor/warning.svg); }
 .icon-x { --icon: url(vendor/phosphor/x.svg); }
 
-/* The Layers pane's shape list (src/ui/panels/layers.js): a row selects its shape; its path moves up or down. */
-.shape-row { display: flex; align-items: center; gap: var(--gap-grouped); }
+/* The Layers pane's shape list (src/ui/panels/layers.js): a row selects its shape; its path moves up or down. A selected
+   row is painted as the Table's and ⌘K's are (--row-selected and its edge, both in PAIRS). */
+.shape-row { display: flex; align-items: center; gap: var(--gap-grouped); padding-inline-start: var(--text-edge); border-radius: var(--radius-row); }
+.shape-row:has(> .link-btn[aria-pressed="true"]) { background: var(--row-selected); box-shadow: inset var(--composite-edge) 0 0 var(--selection); }
 .shape-row > .link-btn { flex: 1; text-align: start; }
-.shape-row > .link-btn[aria-pressed="true"] { color: var(--selection); }
 .shape-order { display: inline-flex; }

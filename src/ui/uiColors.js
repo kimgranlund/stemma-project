@@ -84,7 +84,9 @@ export const COLORS = [
   ['--metric', 'neutral-7', 'metric lines and sidebearings'],
   ['--metric-strong', 'fg-muted', 'the baseline'],
   ['--selection', { light: 'primary-10', dark: 'primary-11', 'dark-contrast': 'primary-9' }, 'selected nodes, the marquee, the pen’s marks, linked marks: a ramp step chosen per mode so it never reads as the outline'],
-  ['--selection-fill', 'selection-fill', 'the marquee’s inside, a selected row'],
+  ['--selection-fill', 'selection-fill', 'the marquee’s inside'],
+  // A selected row keeps the selection's tint, but in dark with more contrast an opaque step that holds the ink at 90.
+  ['--row-selected', { light: 'selection-fill', 'dark-contrast': 'primary-2' }, 'a selected row in a list or a table: the Layers pane’s shapes, the Table scene, ⌘K'],
   ['--highlight', 'warning-solid', 'zones, cuts, a displaced point: marks that ask for a look'],
   ['--anchor', 'critical-fg', 'anchors and their names'],
   // Kinds of segment in the path inspector: three hues that are told apart by hue as well as dash.
@@ -97,8 +99,9 @@ export const COLORS = [
  * The pairs a person must be able to tell apart, each with the APCA |Lc| floor it must reach in every mode (contrast
  * modes add 15, as the colour system's own floors do). Floors follow APCA's use levels: 75 for body text, 60 for
  * content text, 45 for large text and fine non-text marks, 30 for spot marks and solid fills, 15 for the least
- * perceivable edge. A thin canvas line is fine detail, so it is held as text of its weight would be.
- * @type {readonly { fg: string, bg: string, min: number, why: string }[]}
+ * perceivable edge. A thin canvas line is fine detail, so it is held as text of its weight would be. A translucent
+ * background names `on`, the token it is painted over; the pair is measured on the two composited.
+ * @type {readonly { fg: string, bg: string, on?: string, min: number, why: string }[]}
  */
 export const PAIRS = [
   { fg: '--ink', bg: '--bg', min: 75, why: 'body text on the page' },
@@ -123,6 +126,9 @@ export const PAIRS = [
   { fg: '--focus', bg: '--bg', min: 45, why: 'the focus ring on the page' },
   { fg: '--inverse-ink', bg: '--inverse', min: 75, why: 'the problem notice over the canvas' },
   { fg: '--line-strong', bg: '--panel', min: 15, why: 'a control’s edge' },
+  // A selected row (the Layers pane's shapes, the Table scene, ⌘K): a tint over the pane, and an edge in the selection's colour.
+  { fg: '--ink', bg: '--row-selected', on: '--panel', min: 75, why: 'text on a selected row' },
+  { fg: '--selection', bg: '--row-selected', on: '--panel', min: 30, why: 'the edge that marks a selected row (2 px)' },
   // The canvas: everything is drawn on --bg.
   { fg: '--outline-stroke', bg: '--bg', min: 90, why: 'the outline, the thing being drawn' },
   { fg: '--node-stroke', bg: '--node', min: 90, why: 'a node’s ring around its inside' },
@@ -569,8 +575,9 @@ export function pairProblems(css) {
   for (const { name: env, mode, gamut, vars } of environmentsOf(css)) {
     const lift = mode.endsWith('-contrast') ? CONTRAST_LIFT : 0;
     const colour = (/** @type {string} */ token) => resolve(vars, token, mode, gamut);
-    for (const { fg, bg, min, why } of PAIRS) {
-      const back = colour(bg);
+    for (const { fg, bg: tint, on, min, why } of PAIRS) {
+      const back = on ? { rgb: over(colour(tint), colour(on)), alpha: 1 } : colour(tint);
+      const bg = on ? `${tint} over ${on}` : tint;
       const text = colour(fg);
       const lc = Math.abs(apcaLc(over(text, back), back.rgb, gamut));
       const floor = Math.min(min + lift, CEILING);
