@@ -1,11 +1,13 @@
 // The Kerning pane (#72): the gap picked in Proof, explained in every master. For each master
 // it lists the first glyph's right group, the second glyph's left group, the four candidate
-// records strongest first with the value each holds, and the one that wins. Read-only: the
-// kerning changes through edit (setKerningPair, deleteKerningPair, setKerningGroup).
+// records strongest first with the value each holds, and the one that wins. Below it, every pair
+// of the master in view, searchable and sortable; a value typed or a pair deleted there runs
+// setKerningPair or deleteKerningPair through the session's edit, one undo step each.
 
-import { createMemo } from '../../vendor/solid/solid-js/solid.js';
+import { createMemo, createSignal } from '../../vendor/solid/solid-js/solid.js';
 import { explainPair, groupName } from '../../core/kerning.js';
 import { glyphNameOf } from '../../core/ids.js';
+import { masterOfTarget } from '../../core/model.js';
 import { solidPanel, tpl } from './solid.js';
 
 /** @import { Font } from '../../core/types.js' */
@@ -50,6 +52,34 @@ export function kerningModel(font, gap, { kerningShown = true } = {}) {
   };
 }
 
+/** The ways the pair list sorts, as Glyphs' Kerning window offers them. */
+export const PAIR_SORTS = /** @type {const} */ (['left', 'right', 'value']);
+
+/**
+ * Every kerning record of one master as rows, filtered and sorted as Glyphs' Kerning window lists them: every
+ * pair, searchable, sortable by left, value or right, groups shown with @ (Glyphs 4 Handbook, Spacing & Kerning >
+ * Kerning > Kerning Window, read 10 December 2026). query matches either side, any case, and a group by its name
+ * or by @name. Sorting by value puts the tightest pair first; ties keep left then right order. Pure.
+ * @param {Font} font
+ * @param {string} masterId
+ * @param {{ query?: string, sort?: string }} [options]
+ * @returns {{ master: string, total: number, rows: { first: string, second: string, left: string, right: string, value: number, shown: string }[] }}
+ */
+export function kerningListModel(font, masterId, { query = '', sort = 'left' } = {}) {
+  const m = font.masters.find((x) => x.id === masterId) ?? font.masters[0];
+  const all = Object.entries(m.kerning ?? {}).flatMap(([first, seconds]) =>
+    Object.entries(seconds).map(([second, value]) => ({ first, second, left: side(first), right: side(second), value, shown: num(value) })));
+  const q = query.trim().toLowerCase();
+  const rows = q ? all.filter((r) => [r.left, r.right].some((t) => t.toLowerCase().includes(q))) : all;
+  const byName = (/** @type {typeof rows[0]} */ a, /** @type {typeof rows[0]} */ b) => a.left.localeCompare(b.left) || a.right.localeCompare(b.right);
+  const order = {
+    left: byName,
+    right: (/** @type {typeof rows[0]} */ a, /** @type {typeof rows[0]} */ b) => a.right.localeCompare(b.right) || a.left.localeCompare(b.left),
+    value: (/** @type {typeof rows[0]} */ a, /** @type {typeof rows[0]} */ b) => a.value - b.value || byName(a, b),
+  }[sort] ?? byName;
+  return { master: m.name, total: all.length, rows: [...rows].sort(order) };
+}
+
 /** @type {import('./index.js').Panel} */
 export default {
   id: 'kerning',
@@ -63,8 +93,17 @@ export default {
  * The pane, a Solid component.
  * @param {import('./index.js').PanelContext} ctx
  */
-function Pane({ ui }) {
+function Pane({ ui, session }) {
   const model = createMemo(() => kerningModel(ui.font(), ui.proofGap(), { kerningShown: ui.proofKerning() }));
+  const [query, setQuery] = createSignal('');
+  const [sort, setSort] = createSignal('left');
+  const list = createMemo(() => kerningListModel(ui.font(), masterOfTarget(ui.master()), { query: query(), sort: sort() }));
+  // Kerning ops work on the font, not a glyph, so they go through the session's edit, as the Grid's bar does;
+  // a refusal (a caller that must propose, say) shows where the list is.
+  const [problem, setProblem] = createSignal('');
+  const commit = (/** @type {any[]} */ steps, /** @type {string} */ why) => {
+    try { session.act('edit', { steps, why }); setProblem(''); } catch (err) { setProblem(err instanceof Error ? err.message : String(err)); }
+  };
   /** @template T @param {T | (() => T)} x @returns {T} */
   const item = (x) => (typeof x === 'function' ? /** @type {() => T} */ (x)() : x);
   return tpl`
@@ -87,5 +126,26 @@ function Pane({ ui }) {
         </section>`;
       }}</For>
       <p class="small muted">Strongest first: an exception beats glyph-group, group-glyph and group pairs. A stored 0 wins; "none" means no record.</p>
-    </Show>`;
+    </Show>
+    <section data-kerning-list>
+      <h3>${() => `Every pair in ${list().master} (${list().total})`}</h3>
+      <div class="kern-list-bar">
+        <label class="small">Search <input type="search" size="10" aria-label="Find pairs by either side; @name for a group" value=${query} onInput=${(e) => setQuery(e.currentTarget.value)} /></label>
+        <label class="small">Sort <select aria-label="Sort the pairs" onChange=${(e) => setSort(e.currentTarget.value)}>${PAIR_SORTS.map((k) => tpl`<option value=${k}>${k}</option>`)}</select></label>
+      </div>
+      <Show when=${() => problem()}><p class="warn small" aria-live="polite">${problem}</p></Show>
+      <Show when=${() => list().rows.length > 0} fallback=${tpl`<p class="muted small">${() => (list().total ? 'No pair matches.' : 'No kerning in this master yet.')}</p>`}>
+        <table class="kern-list small"><tbody>
+          <For each=${() => list().rows}>${(y) => {
+            const r = item(y);
+            const pair = `${r.left} ${r.right}`;
+            const masters = [list().master];
+            return tpl`<tr data-kern-pair=${pair}><td><code>${r.left}</code></td><td><code>${r.right}</code></td>
+              <td class="num"><input type="number" step="1" size="5" aria-label=${`Kerning of ${pair}`} value=${r.value}
+                onChange=${(e) => commit([{ op: 'setKerningPair', args: { first: r.first, second: r.second, value: Number(e.currentTarget.value), masters } }], `Kern ${pair}`)} /></td>
+              <td><button type="button" aria-label=${`Delete ${pair}`} onClick=${() => commit([{ op: 'deleteKerningPair', args: { first: r.first, second: r.second, masters } }], `Delete kerning ${pair}`)}>Delete</button></td></tr>`;
+          }}</For>
+        </tbody></table>
+      </Show>
+    </section>`;
 }
