@@ -7,6 +7,7 @@
 
 import { planGlyphSet } from '../core/unicode.js';
 import { escapeHtml } from '../core/html.js';
+import { copyNamesText, COPY_NAME_FORMATS } from '../core/text.js';
 import { unitsPerEmOf } from '../core/model.js';
 import { redrawScope, childController } from './redraw.js';
 
@@ -43,7 +44,7 @@ export function createGridBar({ session, signal: parent }) {
   const drawSignal = redrawScope(ac.signal);
   const service = () => session.files ?? null;
   // The bar's own view state, kept across redraws of the Grid.
-  const st = { chars: 'A-Z', preview: null, previewRev: null, message: '', form: null, busy: false };
+  const st = { chars: 'A-Z', preview: null, previewRev: null, message: '', form: null, busy: false, copyFormat: 'space', copied: null, copiedRev: null };
   let host = null;
   const redraw = () => { if (host?.isConnected) draw(host); };
   const list = (label, items, cls = '') => (items.length
@@ -54,6 +55,8 @@ export function createGridBar({ session, signal: parent }) {
     host = el;
     // A preview is of the font as it was: after any change (an undo, the agent) it is worked out again.
     if (st.preview && st.previewRev !== session.font.rev) { st.preview = glyphSetPreview(session.font, st.chars); st.previewRev = session.font.rev; }
+    // Text the browser would not copy is of one format and one state of the font: drop it once either moves on.
+    if (st.copied != null && st.copiedRev !== session.font.rev) st.copied = null;
     const p = st.preview;
     const f = st.form;
     el.innerHTML = `
@@ -77,6 +80,11 @@ export function createGridBar({ session, signal: parent }) {
           : '<button type="submit" data-grid-new-create>Create</button>'}
         <button type="button" data-grid-new-cancel>Cancel</button>
       </form>` : ''}
+      <div class="grid-bar-row" data-grid-copy>
+        <label class="small">Copy names <select name="format" aria-label="Format of the copied names">${COPY_NAME_FORMATS.map(([k, label]) => `<option value="${k}"${k === st.copyFormat ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('')}</select></label>
+        <button type="button" data-grid-copy-go>Copy ${Object.keys(session.font.glyphs).length} glyph${Object.keys(session.font.glyphs).length === 1 ? '' : 's'}</button>
+      </div>
+      ${st.copied != null ? `<label class="small grid-bar-copied">The browser did not allow copying; select this text and copy it <textarea readonly rows="3" data-grid-copied>${escapeHtml(st.copied)}</textarea></label>` : ''}
       <p class="small muted" data-grid-bar-message aria-live="polite">${escapeHtml(st.message)}</p>`;
     bind(el);
   }
@@ -117,6 +125,30 @@ export function createGridBar({ session, signal: parent }) {
         st.preview = glyphSetPreview(session.font, chars);
       }
       redraw();
+    }, { signal });
+    const copy = el.querySelector('[data-grid-copy]');
+    copy.querySelector('select').addEventListener('change', (e) => {
+      st.copyFormat = e.currentTarget.value;
+      // Removed in place rather than redrawn, so the focus stays on the select.
+      if (st.copied != null) { st.copied = null; el.querySelector('.grid-bar-copied')?.remove(); }
+    }, { signal });
+    copy.querySelector('[data-grid-copy-go]').addEventListener('click', () => {
+      // Every glyph in the Grid, in its order: the Grid selects one glyph at a time.
+      const names = Object.keys(session.font.glyphs);
+      const { text, left } = copyNamesText(session.font, names, st.copyFormat);
+      const label = COPY_NAME_FORMATS.find(([k]) => k === st.copyFormat)?.[1].toLowerCase() ?? st.copyFormat;
+      const done = `Copied ${names.length} glyph${names.length === 1 ? '' : 's'} (${label})${left ? `; ${left} with no Unicode value ${left === 1 ? 'is' : 'are'} written as "- # name"` : ''}.`;
+      // A redraw replaces the bar's controls, so the focus is put back: on the text to copy by hand, or on Copy.
+      const refused = () => {
+        if (ac.signal.aborted) return;
+        st.copied = text; st.copiedRev = session.font.rev; st.message = ''; redraw();
+        const box = host?.querySelector('[data-grid-copied]');
+        box?.focus(); box?.select();
+      };
+      const clip = globalThis.navigator?.clipboard;
+      if (!clip?.writeText) { refused(); return; }
+      clip.writeText(text).then(() => { if (ac.signal.aborted) return; // the bar was disposed while copying
+        st.copied = null; st.message = done; redraw(); host?.querySelector('[data-grid-copy-go]')?.focus(); }, refused);
     }, { signal });
     el.querySelector('[data-grid-new]')?.addEventListener('click', () => {
       st.form = st.form ? null : { family: '', master: 'Regular', upm: String(unitsPerEmOf(session.font)), chars: 'A-Z', unsaved: false };
