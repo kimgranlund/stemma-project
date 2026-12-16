@@ -12,7 +12,7 @@ import { pathToFileURL } from 'node:url';
 /** The shared contracts: the core model, the vocabulary, the op registry and folder manifests. */
 export const SHARED = [/^src\/core\//, /^src\/vocab\/schemes\//, /^src\/ops\/index\.js$/, /^src\/kernel\/index\.js$/, /^src\/[^/]+\/module\.json$/, /^src\/skills\/registry\.json$/, /^src\/surfaces\/(capabilities\.json|manifests\/)/];
 /** What may change alongside a contract. */
-const ALONGSIDE = [/^test\//, /^docs\//, /^evals\//, /(^|\/)(INDEX|INSTRUCTIONS|README)\.md$/, /^CLAUDE\.md$/, /^\.claude\//, /^scripts\/lint\/baseline\.json$/];
+const ALONGSIDE = [/^test\//, /^docs\//, /^evals\//, /(^|\/)(INDEX|CONTEXT|INSTRUCTIONS|README)\.md$/, /^(CLAUDE|AGENTS)\.md$/, /^\.claude\//, /^scripts\/lint\/baseline\.json$/];
 
 /** { shared, other } for a list of changed paths. */
 export function sharedReport(paths) {
