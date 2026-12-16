@@ -53,11 +53,14 @@ function letterVote(leans) {
   const lo = Math.min(...leans), hi = Math.max(...leans);
   if (hi - lo <= SHARED && (lo >= 2 || hi <= -2)) return median(leans);
   let best = null;
+  const at = leans.map((x, i) => ({ x, i }));
   for (const c of leans) {
-    const above = leans.filter((x) => x > c + SHARED).sort((a, b) => b - a), below = leans.filter((x) => x < c - SHARED).sort((a, b) => a - b);
+    // Set aside by stroke, not by value: two strokes at the same lean are two strokes (Fable's PR
+    // review: by value, [0, 0, 10, 25] set both 0s aside with the 25 and voted 10).
+    const above = at.filter(({ x }) => x > c + SHARED).sort((a, b) => b.x - a.x), below = at.filter(({ x }) => x < c - SHARED).sort((a, b) => a.x - b.x);
     const pairs = Math.min(above.length, below.length);
-    const aside = new Set([...above.slice(0, pairs), ...below.slice(0, pairs)]);
-    const rest = leans.filter((x) => !aside.has(x));
+    const aside = new Set([...above.slice(0, pairs), ...below.slice(0, pairs)].map(({ i }) => i));
+    const rest = leans.filter((_, i) => !aside.has(i));
     const band = rest.filter((x) => Math.abs(x - c) <= SHARED / 2);
     if (band.length * 2 <= rest.length) continue;
     if (!best || band.length > best.length || (band.length === best.length && Math.abs(c) < Math.abs(best.c))) best = { c, length: band.length, at: median(band) };

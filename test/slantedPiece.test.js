@@ -11,6 +11,7 @@ import { createImageShelf, makeAttachment } from '../src/agent/images.js';
 import { readFileSync } from 'node:fs';
 import { uprightBox, pieceSlant } from '../src/reference/index.js';
 import { measureLetter } from '../src/reference/letter.js';
+import { maskBounds } from '../src/reference/bitmap.js';
 import { renderPNG, slab, counterclockwise, inkMask } from './fixtures/referenceShapes.js';
 
 const rect = (/** @type {number} */ x0, /** @type {number} */ y0, /** @type {number} */ x1, /** @type {number} */ y1) => counterclockwise([[x0, y0], [x1, y0], [x1, y1], [x0, y1]]);
@@ -113,6 +114,22 @@ test('pieceSlant: brush letters whose stems spread vote their median axis, one v
   assert.equal(S([['A', 5], ['A', -5], ['V', 5], ['V', -5]]).letters, 0);
 });
 
+// Each part of a letter's vote, held on its own (#455, Fable's PR review: each could change and the
+// tests above stayed green). Every case pairs the letter with an l, so a vote sets the slant only
+// when the letter casts one.
+test('pieceSlant: a letter\'s vote, rule by rule', () => {
+  const S = (/** @type {[string, number][]} */ xs) => pieceSlant(xs.map(([glyph, lean]) => ({ glyph, lean })));
+  // (a) all strokes on one side within 8 degrees: [12, 20] votes 16, though no 4-degree band holds a majority.
+  assert.equal(S([['n', 12], ['n', 20], ['l', 16]]).degrees, 16, 'rule (a)');
+  // (b)'s band is 4 degrees either side: 15 and 18.8 share it, the 40 is left out, and the n votes 16.9.
+  assert.equal(S([['n', 15], ['n', 18.8], ['n', 40], ['l', 17]]).letters, 2, 'rule (b) band of 4 degrees');
+  // (b)'s tie goes to the candidate nearer upright: 6 and 9 each hold three of four, the n votes 6.
+  assert.equal(S([['n', 3], ['n', 6], ['n', 9], ['n', 12], ['l', 6]]).degrees, 6, 'rule (b) tie nearer upright');
+  // Strokes are set aside by stroke, not by value: of [0, 0, 10, 25] one 0 pairs with the 25, and
+  // the rest [0, 10] has no majority, so the letter abstains.
+  assert.equal(S([['n', 0], ['n', 0], ['n', 10], ['n', 25], ['l', 10]]).letters, 1, 'set aside by index');
+});
+
 // The m of Happy's "me", its own ink (the largest run of its gold in its box, 2 px to spare), as
 // scripts/lettering-fit.mjs isolates it. Sheared upright at 18.1 to 18.4 degrees its middle stem
 // read as one -8.1 degree diagonal, and the reader then dropped all three stems for the none
@@ -129,6 +146,31 @@ test('the brush m of "me" reads three stems at every slant from 17.5 to 20.5 deg
     if (m.stems?.length !== 3 || m.diagonals) lost.push(`${k / 10}°: ${m.stems?.length ?? 0} stems${m.diagonals ? `, diagonals ${m.diagonals.map((/** @type {any} */ d) => d.lean)}` : ''}`);
   }
   assert.deepEqual(lost, []);
+});
+
+// The leaning-stem rule must not reach a condensed V, A or W standing all but upright (#455, Fable's
+// PR review). A diagonal under about 16 degrees stays inside its own row run, and the edge reader can
+// miss a leg, so "some row-run stem holds no diagonal" read these as 2, 3 or 4 stems. Held diagonals
+// must be a strict minority of the row-run stems: each reads no stem and keeps a diagonal, as before.
+test('a condensed V, A and W leaning half a degree still read diagonals, not stems', () => {
+  const H = 700;
+  const shapes = {
+    V: (/** @type {number} */ W, /** @type {number} */ p) => [slab(p / 2, H, W / 2, 0, p), slab(W / 2, 0, W - p / 2, H, p)],
+    A: (/** @type {number} */ W, /** @type {number} */ p) => [slab(p / 2, 0, W / 2, H, p), slab(W / 2, H, W - p / 2, 0, p), rect(W * 0.2, 200, W * 0.8, 200 + p * 0.8)],
+    W: (/** @type {number} */ W, /** @type {number} */ p) => [slab(p / 2, H, W / 4, 0, p), slab(W / 4, 0, W / 2, H, p), slab(W / 2, H, 3 * W / 4, 0, p), slab(3 * W / 4, 0, W - p / 2, H, p)],
+  };
+  /** @type {[keyof shapes, number, number][]} letter, pen in units, width in pens; at 0.1 px a unit */
+  const cases = [['V', 100, 3], ['A', 70, 4], ['W', 100, 5.5], ['W', 140, 4.5]];
+  const wrong = [];
+  for (const [name, pen, pens] of cases) for (const lean of [-0.5, 0.5]) {
+    const t = Math.tan((lean * Math.PI) / 180), k = 0.1;
+    const cs = shapes[name](pen * pens, pen).map((c) => c.map(([x, y]) => [x + y * t + 60, y]));
+    const width = Math.ceil((pen * pens + 200) * k) + 40, height = Math.ceil(H * k) + 30;
+    const mask = inkMask(cs, { width, height, k, ox: 20, oy: Math.ceil(H * k) + 15 });
+    const m = /** @type {any} */ (measureLetter(mask, width, 1, /** @type {any} */ (maskBounds(mask, width, { x0: 0, y0: 0, x1: width, y1: height }))));
+    if (m.stems.length || !m.diagonals?.length) wrong.push(`${name} ${pens} pens of ${pen} at ${lean}°: ${m.stems.length} stems, ${m.diagonals?.length ?? 0} diagonals`);
+  }
+  assert.deepEqual(wrong, []);
 });
 
 test('system fit on a piece sheared 12 degrees reads its lean and the same values as upright; on main it read diagonals', async () => {
