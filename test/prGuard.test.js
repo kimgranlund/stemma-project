@@ -3,47 +3,66 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { decide, parseLane, fableApprovals, QUICK_MAX_LINES } from '../scripts/pr-guard.mjs';
+import { decide, parseLane, fableApprovals, QUICK_MAX_LINES, KIM_APPROVED } from '../scripts/pr-guard.mjs';
 
 const head = 'abcdef1234567890abcdef1234567890abcdef12';
-const pr = (body, files, comments = []) => decide({ body, files, comments, headSha: head, quickSkipsFable: true });
+const file = (path, changes = 4, more = {}) => ({ path, changes, status: 'modified', binary: false, ...more });
+const owner = (body) => ({ body, association: 'OWNER' });
+const pr = (body, files, comments = [], labels = []) => decide({ body, files, comments, labels, headSha: head, quickSkipsFable: true });
 
-test('the lane comes from the body, Standard when missing or unknown', () => {
+test('the lane comes from a visible line of the body, Standard when missing or unclear', () => {
   assert.equal(parseLane('Lane: quick\n\nbody'), 'quick');
   assert.equal(parseLane('**Lane:** Deep'), 'deep');
   assert.equal(parseLane('Lane: fast'), 'standard');
+  assert.equal(parseLane('Lane: quick / standard'), 'standard');
+  assert.equal(parseLane('<!--\nLane: quick\n-->'), 'standard');
   assert.equal(parseLane(null), 'standard');
 });
 
-test('a small Quick pull request auto-merges without Fable', () => {
-  const v = pr('Lane: quick', [{ path: 'docs/design/skills.md', changes: 4 }]);
-  assert.deepEqual([v.lane, v.fableRequired, v.autoMerge], ['quick', false, true]);
+test('a small Quick pull request may merge without Fable', () => {
+  const v = pr('Lane: quick', [file('docs/design/skills.md')]);
+  assert.deepEqual([v.lane, v.fableRequired, v.ok], ['quick', false, true]);
 });
 
-test('a Quick pull request that is too big or touches a shared contract is Standard', () => {
-  const big = pr('Lane: quick', [{ path: 'src/ui/cmdk.js', changes: QUICK_MAX_LINES + 1 }]);
-  assert.deepEqual([big.lane, big.autoMerge], ['standard', false]);
-  const shared = pr('Lane: quick', [{ path: 'src/core/model.js', changes: 2 }]);
-  assert.deepEqual([shared.lane, shared.autoMerge], ['standard', false]);
-});
-
-test('a Standard pull request needs Fable to approve its current head', () => {
-  const files = [{ path: 'src/ui/cmdk.js', changes: 40 }];
-  assert.equal(pr('Lane: standard', files).autoMerge, false);
-  assert.equal(pr('Lane: standard', files, ['Fable review: approve abcdef1']).autoMerge, true);
-  // An approval of an earlier head does not carry over to a new push.
-  assert.equal(pr('Lane: standard', files, ['Fable review: approve 1234567']).autoMerge, false);
-  // Without the skip, Quick needs Fable too.
-  assert.equal(decide({ body: 'Lane: quick', files, comments: [], headSha: head, quickSkipsFable: false }).autoMerge, false);
-});
-
-test('dependencies, CI, the settled decisions and vendored code are Kim\'s to merge, even approved', () => {
-  for (const path of ['package.json', 'package-lock.json', '.github/workflows/check.yml', 'docs/INDEX.md', '.claude/settings.json', 'src/vendor/solid/solid.js']) {
-    const v = pr('Lane: quick', [{ path, changes: 1 }], [`Fable review: approve ${head}`]);
-    assert.deepEqual([v.kim, v.autoMerge], [[path], false], path);
+test('a Quick pull request that is big, shared, steering, moved or binary is Standard', () => {
+  for (const files of [
+    [file('src/ui/cmdk.js', QUICK_MAX_LINES + 1)],
+    [file('src/core/model.js', 2)],
+    [file('.claude/rules/craft.md', 2)],
+    [file('scripts/stop-hook.mjs', 2)],
+    [file('docs/x.md', 0, { status: 'renamed', previous: 'docs/y.md' })],
+    [file('test/fixtures/a.otf', 0, { binary: true })],
+  ]) {
+    const v = pr('Lane: quick', files);
+    assert.deepEqual([v.lane, v.ok], ['standard', false], files[0].path);
   }
 });
 
-test('approvals are read from any line of a comment, with or without backticks', () => {
-  assert.deepEqual(fableApprovals(['Looks good.\n**Fable review:** approved `ABCDEF1`', 'Fable review: changes-requested abcdef1']), ['abcdef1']);
+test('a Standard pull request needs a trusted approval of its exact head', () => {
+  const files = [file('src/ui/cmdk.js', 40)];
+  assert.equal(pr('Lane: standard', files).ok, false);
+  assert.equal(pr('Lane: standard', files, [owner(`Fable review: approve ${head}`)]).ok, true);
+  // An approval of an earlier head, a short sha, or a stranger's comment does not count.
+  assert.equal(pr('Lane: standard', files, [owner(`Fable review: approve ${'1'.repeat(40)}`)]).ok, false);
+  assert.equal(pr('Lane: standard', files, [owner('Fable review: approve abcdef1')]).ok, false);
+  assert.equal(pr('Lane: standard', files, [{ body: `Fable review: approve ${head}`, association: 'NONE' }]).ok, false);
+  // Without the skip, Quick needs Fable too.
+  assert.equal(decide({ body: 'Lane: quick', files: [file('docs/a.md')], comments: [], labels: [], headSha: head, quickSkipsFable: false }).ok, false);
+});
+
+test('dependencies, CI, the guard, the settled decisions, agents and vendored code wait for Kim, even approved', () => {
+  for (const path of ['package.json', 'package-lock.json', '.github/workflows/check.yml', 'scripts/pr-guard.mjs', 'scripts/shared-paths.mjs', 'test/prGuard.test.js', 'docs/INDEX.md', '.claude/settings.json', '.claude/agents/fable-reviewer.md', 'src/vendor/solid/solid.js']) {
+    const v = pr('Lane: standard', [file(path, 1)], [owner(`Fable review: approve ${head}`)]);
+    assert.deepEqual([v.kim, v.ok], [[path], false], path);
+    assert.equal(pr('Lane: standard', [file(path, 1)], [owner(`Fable review: approve ${head}`)], [KIM_APPROVED]).ok, true, path);
+  }
+  // Moving a file out of a Kim path still counts the old path.
+  assert.deepEqual(pr('Lane: quick', [file('docs/x.yml', 0, { status: 'renamed', previous: '.github/workflows/check.yml' })]).kim, ['.github/workflows/check.yml']);
+});
+
+test('approvals are read from visible lines that end with the full sha', () => {
+  assert.deepEqual(fableApprovals([owner(`Looks good.\n**Fable review:** approve \`${head.toUpperCase()}\``)]), [head]);
+  assert.deepEqual(fableApprovals([owner(`Fable review: approve ${head} only after the fix`)]), []);
+  assert.deepEqual(fableApprovals([owner(`\`\`\`\nFable review: approve ${head}\n\`\`\``)]), []);
+  assert.deepEqual(fableApprovals([owner(`Fable review: changes-requested ${head}`)]), []);
 });

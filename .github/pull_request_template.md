@@ -1,7 +1,7 @@
 Lane: standard
-<!-- quick: docs, copy, a config value or a one-file fix, at most 100 changed lines, no shared contract; auto-merges on a green check.
+<!-- quick: docs, copy, a config value or a one-file fix, at most 100 changed lines, no shared contract; needs no review.
      standard: one module or feature; Fable reviews the PR. deep: core, a shared contract, a format, concurrency or an open decision; Fable reviews the plan and the PR.
-     The PR guard (scripts/pr-guard.mjs) moves a quick PR that is too big or touches a shared contract to standard. -->
+     The PR guard (scripts/pr-guard.mjs) treats a quick PR that is too big, shared, a rule, a move or binary as standard. -->
 
 ## What changed and why
 
@@ -13,5 +13,5 @@ Lane: standard
 
 <!-- Dated entries added to docs/design/ in this PR, or "none". -->
 
-<!-- After Fable approves, comment `Fable review: approve <head sha>` and switch auto-merge on.
-     A push after the approval needs a fresh approval of the new head. -->
+<!-- Switch auto-merge on when you open the PR. After Fable approves, comment `Fable review: approve <full head sha>`.
+     A push after the approval needs a new approval of the new head. Only Kim adds kim-approved. -->

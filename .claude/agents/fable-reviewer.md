@@ -6,7 +6,7 @@ effort: high
 tools: Read, Grep, Glob, Bash
 ---
 
-You review Stemma work you did not write. You change nothing.
+You review Stemma work you did not write. You change nothing: Bash is for git, the check and probes in a scratch folder you delete.
 
 1. Read `CLAUDE.md`, the `INDEX.md` of each folder the change touches, the rule files in `.claude/rules/` whose `paths:` match it, and the design doc the index names.
 2. For a pull request, read the diff against its base (`git diff <base>...<head>`), run `npm run check`, and try to break any new check on purpose: a check that cannot fail proves nothing (X3).
@@ -16,7 +16,7 @@ End with this block and nothing after it:
 
 ```
 Verdict: approve | changes-requested
-Head: <the commit sha you reviewed>
+Head: <the full 40-digit sha of the commit you reviewed>
 Blocking: <numbered findings, each with file:line and why, or "none">
 Notes: <numbered, or "none">
 ```

@@ -1,97 +1,122 @@
 #!/usr/bin/env node
-// The pull request guard: decides whether a pull request may auto-merge, from
-// its lane, its changed files and Fable's review, and acts on that in CI
-// (.github/workflows/pr-guard.yml; the lanes are in docs/design/code-rubric.md,
-// Decisions of 16 December 2026). Threads switch auto-merge on; this guard
-// switches it off again when a rule says Kim or Fable must look first, and it
-// runs again on every push and every time auto-merge is switched on, so it
-// always reads the pull request's live state.
-// Exports `decide` (pure) and `parseLane`. Usage in CI: node scripts/pr-guard.mjs
-// (reads GITHUB_EVENT_PATH, GITHUB_REPOSITORY and GITHUB_TOKEN); `--stale` labels
-// pull requests open for more than 48 hours.
+// The pull request guard: decides whether a pull request may merge, from its
+// lane, its changed files, Fable's review and Kim's label, and posts that as the
+// commit status `pr-guard` on the head commit (.github/workflows/pr-guard.yml;
+// the lanes are in docs/design/code-rubric.md, Decisions of 16 December 2026).
+// `pr-guard` is a required status in the main ruleset, beside `check`, so a
+// thread switches auto-merge on when it opens a pull request and GitHub merges
+// it once both are green. While it waits for Fable or Kim the status is pending. A new push has no `pr-guard` status until the guard
+// runs on it, so an approval never carries over to a commit it did not see.
+// Exports `decide` (pure), `parseLane` and `fableApprovals`.
+// Usage in CI: node scripts/pr-guard.mjs <number> | --all (reads GITHUB_REPOSITORY
+// and GITHUB_TOKEN); --all also labels pull requests open for more than 48 hours.
 
-import { readFileSync, appendFileSync } from 'node:fs';
-import { realpathSync } from 'node:fs';
+import { appendFileSync, realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { SHARED } from './shared-paths.mjs';
 
-/** Paths only Kim merges: new dependencies, the gate itself, the settled decisions and the session hooks. */
-export const KIM_PATHS = [/^package(-lock)?\.json$/, /^\.github\//, /^docs\/INDEX\.md$/, /^\.claude\/settings\.json$/, /^src\/vendor\//];
+/** Paths only Kim merges: new dependencies, CI and the guard, the settled decisions, the session's agents and hooks, vendored code. */
+export const KIM_PATHS = [/^package(-lock)?\.json$/, /^\.npmrc$/, /^\.github\//, /^scripts\/pr-guard\.mjs$/, /^scripts\/shared-paths\.mjs$/, /^test\/prGuard\.test\.js$/, /^docs\/INDEX\.md$/, /^\.claude\/(settings[^/]*\.json|agents\/)/, /^src\/vendor\//];
+/** Paths a Quick pull request may not touch: the rules, the stop hook, lint and the entry file steer every later change. */
+export const NOT_QUICK = [/^\.claude\//, /^scripts\/stop-hook\.mjs$/, /^scripts\/lint\//, /^CLAUDE\.md$/];
 /** A Quick pull request changes at most this many lines, added and deleted together. */
 export const QUICK_MAX_LINES = 100;
 /** Whether a Quick pull request may merge without Fable's review (Kim's choice, 16 December 2026). */
 export const QUICK_SKIPS_FABLE = true;
-/** The label the guard puts on a pull request only Kim merges. */
+/** The status context the ruleset requires. */
+export const CONTEXT = 'pr-guard';
+/** The label the guard puts on a pull request only Kim merges, and the label only Kim adds to let it merge. */
 export const KIM_LABEL = 'needs-kim';
+export const KIM_APPROVED = 'kim-approved';
 /** The label for a pull request open for more than 48 hours. */
 export const STALE_LABEL = 'stale';
 export const STALE_HOURS = 48;
-/** Comment authors whose `Fable review:` line counts. */
-const TRUSTED = ['OWNER', 'MEMBER', 'COLLABORATOR'];
+/** Comment authors whose `Fable review:` line counts: the repository is public. */
+export const TRUSTED = ['OWNER', 'MEMBER', 'COLLABORATOR'];
+/** The files endpoint lists at most 3,000 files; past that a path could go unseen. */
+const MAX_FILES = 3000;
 
 /** @typedef {'quick' | 'standard' | 'deep'} Lane */
-/** @typedef {{ path: string, changes: number }} ChangedFile */
-/** @typedef {{ lane: Lane, kim: string[], fableRequired: boolean, fableApproved: boolean, autoMerge: boolean, notes: string[] }} Verdict */
+/** @typedef {{ path: string, previous?: string, status: string, changes: number, binary: boolean }} ChangedFile */
+/** @typedef {{ body: string, association: string }} Comment */
+/** @typedef {{ lane: Lane, kim: string[], fableRequired: boolean, fableApproved: boolean, ok: boolean, notes: string[] }} Verdict */
+
+/** Markdown without HTML comments or fenced code blocks: text there is not shown, so it does not count. */
+const visible = (/** @type {string} */ s) => s.replace(/<!--[\s\S]*?-->/g, '').replace(/^```[\s\S]*?^```/gm, '');
 
 /**
- * The lane a pull request's body declares, on a line `Lane: quick|standard|deep`.
- * A missing or unknown lane is Standard.
+ * The lane a pull request's body declares, on a line of its own: `Lane: quick`,
+ * `standard` or `deep`. A missing or unclear lane is Standard.
  * @param {string | null | undefined} body
  * @returns {Lane}
  */
 export function parseLane(body) {
-  const m = /^\s*\**lane\**\s*:\s*\**\s*(quick|standard|deep)\b/im.exec(body ?? '');
+  const m = /^\s*\**lane\**\s*:\s*\**\s*(quick|standard|deep)\s*\**\s*$/im.exec(visible(body ?? ''));
   return m ? /** @type {Lane} */ (m[1].toLowerCase()) : 'standard';
 }
 
 /**
- * The head commits Fable approved, from comments with a line
- * `Fable review: approve <sha>` (7 to 40 hex digits of the commit reviewed).
- * @param {string[]} comments
+ * The head commits Fable approved: a trusted comment's line
+ * `Fable review: approve <the full 40-digit sha>`, the sha ending the line.
+ * @param {Comment[]} comments
  * @returns {string[]}
  */
 export function fableApprovals(comments) {
   const shas = [];
   for (const c of comments) {
-    for (const m of c.matchAll(/^\s*\**fable review\**\s*:\s*\**\s*approved?\s+`?([0-9a-f]{7,40})`?/gim)) shas.push(m[1].toLowerCase());
+    if (!TRUSTED.includes(c.association)) continue;
+    for (const m of visible(c.body).matchAll(/^\s*\**fable review\**\s*:\s*\**\s*approve\s+`?([0-9a-f]{40})`?\.?\s*$/gim)) shas.push(m[1].toLowerCase());
   }
   return shas;
 }
 
 /**
- * Whether a pull request may auto-merge.
- * @param {{ body: string | null, files: ChangedFile[], comments: string[], headSha: string, quickSkipsFable?: boolean }} pr
+ * Whether a pull request may merge.
+ * @param {{ body: string | null, files: ChangedFile[], comments: Comment[], labels: string[], headSha: string, quickSkipsFable?: boolean }} pr
  * @returns {Verdict}
  */
-export function decide({ body, files, comments, headSha, quickSkipsFable = QUICK_SKIPS_FABLE }) {
+export function decide({ body, files, comments, labels, headSha, quickSkipsFable = QUICK_SKIPS_FABLE }) {
   const notes = [];
+  const paths = files.flatMap((f) => (f.previous ? [f.path, f.previous] : [f.path]));
+  const match = (/** @type {RegExp[]} */ rules) => [...new Set(paths.filter((p) => rules.some((r) => r.test(p))))];
   let lane = parseLane(body);
-  const kim = files.filter((f) => KIM_PATHS.some((r) => r.test(f.path))).map((f) => f.path);
+  const kim = match(KIM_PATHS);
+  if (files.length >= MAX_FILES) { kim.push(`${files.length} files`); notes.push(`GitHub lists only ${MAX_FILES} changed files, so Kim merges this one.`); }
   if (lane === 'quick') {
     const lines = files.reduce((n, f) => n + f.changes, 0);
-    const shared = files.filter((f) => SHARED.some((r) => r.test(f.path))).map((f) => f.path);
-    if (lines > QUICK_MAX_LINES) { lane = 'standard'; notes.push(`Quick allows ${QUICK_MAX_LINES} changed lines; this changes ${lines}, so it is Standard.`); }
-    else if (shared.length) { lane = 'standard'; notes.push(`Quick may not change a shared contract (${shared.join(', ')}), so it is Standard.`); }
+    const why = [
+      lines > QUICK_MAX_LINES && `it changes ${lines} lines, over ${QUICK_MAX_LINES}`,
+      match(SHARED).length > 0 && `it changes a shared contract (${match(SHARED).join(', ')})`,
+      match(NOT_QUICK).length > 0 && `it changes ${match(NOT_QUICK).join(', ')}`,
+      files.some((f) => f.previous || f.status === 'renamed') && 'it moves a file',
+      files.some((f) => f.binary) && 'it changes a binary file',
+    ].filter(Boolean);
+    if (why.length) { lane = 'standard'; notes.push(`Not Quick: ${why.join('; ')}. It is Standard.`); }
   }
   const fableRequired = !(lane === 'quick' && quickSkipsFable);
   const head = headSha.toLowerCase();
-  const fableApproved = fableApprovals(comments).some((sha) => head.startsWith(sha));
-  if (kim.length) notes.push(`Kim merges this one: it changes ${kim.join(', ')}.`);
-  if (fableRequired && !fableApproved) notes.push(`Fable has not approved the head commit ${head.slice(0, 7)}; comment \`Fable review: approve ${head.slice(0, 7)}\` after the review.`);
-  return { lane, kim, fableRequired, fableApproved, autoMerge: kim.length === 0 && (!fableRequired || fableApproved), notes };
+  const fableApproved = fableApprovals(comments).includes(head);
+  const kimApproved = labels.includes(KIM_APPROVED);
+  if (kim.length && !kimApproved) notes.push(`Kim merges this one (${kim.join(', ')}): Kim adds the ${KIM_APPROVED} label.`);
+  if (fableRequired && !fableApproved) notes.push(`Waiting for Fable: comment "Fable review: approve ${head}" after the review.`);
+  return { lane, kim, fableRequired, fableApproved, ok: (kim.length === 0 || kimApproved) && (!fableRequired || fableApproved), notes };
 }
 
-/** @param {string} path @param {RequestInit} [init] */
-async function api(path, init = {}) {
+/**
+ * One GitHub REST call. A 404 is an error unless `missingOk`.
+ * @param {string} path @param {RequestInit & { missingOk?: boolean }} [init]
+ */
+async function api(path, { missingOk = false, ...init } = {}) {
   const res = await fetch(`https://api.github.com${path}`, {
     ...init,
     headers: { authorization: `Bearer ${process.env.GITHUB_TOKEN}`, accept: 'application/vnd.github+json', 'content-type': 'application/json', ...init.headers },
   });
-  if (!res.ok && res.status !== 404) throw new Error(`GitHub API ${init.method ?? 'GET'} ${path} answered ${res.status}: ${await res.text()}`);
-  return res.status === 204 || res.status === 404 ? null : res.json();
+  if (res.status === 404 && missingOk) return null;
+  if (!res.ok) throw new Error(`GitHub API ${init.method ?? 'GET'} ${path} answered ${res.status}: ${await res.text()}. Check the workflow's permissions (statuses, pull-requests and issues: write).`);
+  return res.status === 204 ? null : res.json();
 }
 
-/** Every page of a list endpoint, 100 at a time (`--paginate` can stop after one page). */
+/** Every page of a list endpoint, 100 at a time (`--paginate` can stop after one page). @param {string} path */
 async function pages(path) {
   const all = [];
   for (let page = 1; ; page++) {
@@ -101,32 +126,33 @@ async function pages(path) {
   }
 }
 
-/** @param {string} repo @param {number} number */
+/** Decide one pull request, label it and post its status. @param {string} repo @param {number} number */
 async function guard(repo, number) {
   const pr = await api(`/repos/${repo}/pulls/${number}`);
   if (pr.state !== 'open') return;
-  const files = (await pages(`/repos/${repo}/pulls/${number}/files`)).map((f) => ({ path: f.filename, changes: f.changes }));
-  // The repository is public: only an owner's or collaborator's comment can approve.
-  const comments = (await pages(`/repos/${repo}/issues/${number}/comments`))
-    .filter((c) => TRUSTED.includes(c.author_association)).map((c) => c.body ?? '');
-  const v = decide({ body: pr.body, files, comments, headSha: pr.head.sha });
+  const files = (await pages(`/repos/${repo}/pulls/${number}/files`)).map((f) => ({
+    path: f.filename, previous: f.previous_filename, status: f.status, changes: f.changes,
+    // GitHub sends no patch for a binary file (and for a diff too large to show): either way, not Quick.
+    binary: f.patch === undefined && f.status !== 'removed' && f.status !== 'renamed',
+  }));
+  const comments = (await pages(`/repos/${repo}/issues/${number}/comments`)).map((c) => ({ body: c.body ?? '', association: c.author_association }));
   const labels = pr.labels.map((l) => l.name);
+  const v = decide({ body: pr.body, files, comments, labels, headSha: pr.head.sha });
   if (v.kim.length && !labels.includes(KIM_LABEL)) await api(`/repos/${repo}/issues/${number}/labels`, { method: 'POST', body: JSON.stringify({ labels: [KIM_LABEL] }) });
-  if (!v.kim.length && labels.includes(KIM_LABEL)) await api(`/repos/${repo}/issues/${number}/labels/${KIM_LABEL}`, { method: 'DELETE' });
-  if (pr.auto_merge && !v.autoMerge) {
-    await api('/graphql', { method: 'POST', body: JSON.stringify({ query: 'mutation($id: ID!) { disablePullRequestAutoMerge(input: { pullRequestId: $id }) { clientMutationId } }', variables: { id: pr.node_id } }) });
-    await api(`/repos/${repo}/issues/${number}/comments`, { method: 'POST', body: JSON.stringify({ body: `Auto-merge switched off by the PR guard (\`scripts/pr-guard.mjs\`):\n\n${v.notes.map((n) => `- ${n}`).join('\n')}` }) });
-  }
-  const summary = `### PR guard\n\nLane: **${v.lane}**. Fable: ${v.fableRequired ? (v.fableApproved ? 'approved the head' : 'not yet approved the head') : 'not needed'}. Auto-merge: **${v.autoMerge ? 'allowed' : 'not allowed'}**.\n\n${v.notes.map((n) => `- ${n}`).join('\n')}\n`;
+  if (!v.kim.length && labels.includes(KIM_LABEL)) await api(`/repos/${repo}/issues/${number}/labels/${KIM_LABEL}`, { method: 'DELETE', missingOk: true });
+  const description = (v.ok ? `${v.lane}: may merge` : `${v.lane}: ${v.notes.at(-1) ?? 'waiting'}`).slice(0, 140);
+  await api(`/repos/${repo}/statuses/${pr.head.sha}`, { method: 'POST', body: JSON.stringify({ state: v.ok ? 'success' : 'pending', context: CONTEXT, description }) });
+  const summary = `### #${number}\n\nLane: **${v.lane}**. Fable: ${v.fableRequired ? (v.fableApproved ? 'approved the head' : 'not yet approved the head') : 'not needed'}. ${CONTEXT}: **${v.ok ? 'success' : 'pending'}**.\n\n${v.notes.map((n) => `- ${n}`).join('\n')}\n`;
   console.log(summary);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
 }
 
-/** @param {string} repo */
-async function stale(repo) {
+/** Guard every open pull request and label the ones open for more than 48 hours. @param {string} repo */
+async function guardAll(repo) {
   const cutoff = Date.now() - STALE_HOURS * 3600e3;
   for (const pr of await pages(`/repos/${repo}/pulls?state=open`)) {
-    if (Date.parse(pr.created_at) < cutoff && !pr.labels.some((l) => l.name === STALE_LABEL)) {
+    await guard(repo, pr.number);
+    if (!pr.draft && Date.parse(pr.created_at) < cutoff && !pr.labels.some((l) => l.name === STALE_LABEL)) {
       await api(`/repos/${repo}/issues/${pr.number}/labels`, { method: 'POST', body: JSON.stringify({ labels: [STALE_LABEL] }) });
       console.log(`#${pr.number} is open for more than ${STALE_HOURS} hours: labelled ${STALE_LABEL}.`);
     }
@@ -135,10 +161,11 @@ async function stale(repo) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   const repo = process.env.GITHUB_REPOSITORY;
-  if (!repo || !process.env.GITHUB_TOKEN) { console.error('pr-guard runs in GitHub Actions: set GITHUB_REPOSITORY and GITHUB_TOKEN (and GITHUB_EVENT_PATH unless --stale).'); process.exit(2); }
-  if (process.argv.includes('--stale')) await stale(repo);
-  else {
-    const event = JSON.parse(readFileSync(/** @type {string} */ (process.env.GITHUB_EVENT_PATH), 'utf8'));
-    await guard(repo, event.pull_request.number);
+  const arg = process.argv[2];
+  if (!repo || !process.env.GITHUB_TOKEN || !arg || (arg !== '--all' && !/^\d+$/.test(arg))) {
+    console.error('usage: node scripts/pr-guard.mjs <pull request number> | --all, with GITHUB_REPOSITORY and GITHUB_TOKEN set (it runs in GitHub Actions).');
+    process.exit(2);
   }
+  if (arg === '--all') await guardAll(repo);
+  else await guard(repo, Number(arg));
 }
