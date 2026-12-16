@@ -154,7 +154,10 @@ export async function fitSystem(shared, { piece: given, master, kase = 'upper' }
   /** One letter's error with these values: the mean miss over its system facets, and how many. */
   const errorOf = (/** @type {string} */ glyph, /** @type {Record<string, number>} */ values) => {
     const d = drawn(glyph, values);
-    if (!d) return { error: 4, n: 1 };
+    // A drawing the values break costs the most a miss can on every facet the piece pools for the
+    // letter, so breaking a letter is never cheaper than drawing it badly (#454: at one facet, a fit
+    // on Create's A H I R drew no R at counter 59 and took that as better).
+    if (!d) return { error: 4, n: Math.max(1, poolLetter(copies[glyph]).facets.filter((f) => f.kind !== 'per letter').length) };
     const pooled = poolLetter(copies[glyph], d);
     const counted = pooled.facets.filter((f) => f.kind !== 'per letter' && f.off !== null);
     // A facet only one side has costs the most a miss can, so a candidate that loses a bar is worse, not better.
@@ -307,16 +310,21 @@ export async function fitSystem(shared, { piece: given, master, kase = 'upper' }
   // no spec value reaches those, so the error they leave says the skeleton, not the spec, is off.
   /** @type {Record<string, { onlyInPiece: string[], onlyInDrawing: string[] }>} */
   const differs = {};
+  // The letters read as a round on one side and as stems on the other, scored on what both readings name (#454).
+  /** @type {Record<string, string>} */
+  const readings = {};
   for (const g of letters) {
     const d = drawn(g, all.values);
-    const sd = d ? /** @type {any} */ (poolLetter(copies[g], d)).structureDiffers : null;
-    if (sd) differs[g] = sd;
+    const pooled = d ? /** @type {any} */ (poolLetter(copies[g], d)) : null;
+    if (pooled?.structureDiffers) differs[g] = pooled.structureDiffers;
+    if (pooled?.reading) readings[g] = `the piece reads ${pooled.reading.piece}, the drawing ${pooled.reading.drawing}; scored on ${pooled.reading.scoredOn.join(', ')}`;
   }
 
   // Ink overlap of every copy, drawn as now and as proposed: a guide beside the error, never the aim.
   const overlap = async (/** @type {Record<string, number>} */ values) => {
     const vals = [];
     for (const g of letters) {
+      if (!drawn(g, values)) continue; // a letter these values cannot draw has no ink to overlap
       const paths = pathsWith(g, values);
       for (const region of piece.letters[g]) { const o = await shared.overlapOnPiece(piece.image, region, paths, piece.invert ?? null, slant.degrees); if (o != null) vals.push(o); }
     }
@@ -329,6 +337,7 @@ export async function fitSystem(shared, { piece: given, master, kase = 'upper' }
     overlap: { before: await overlap(current), after: await overlap(all.values), note: 'median ink overlap over every copy, a guide only' },
     line, ...(line ? { then: `system redraw --case ${kase}`, ...cautionOf(better, unjudged, after, differs) } : { note: noLineNote(after, differs) }),
     ...(Object.keys(differs).length ? { structureDiffers: differs } : {}),
+    ...(Object.keys(readings).length ? { readings } : {}),
     unfitted: 'stem: it is the unit the piece is read in; widths, bar heights and diagonal travel: each letter\'s own',
     changed: 'nothing; run the line to set the values, then redraw',
   };

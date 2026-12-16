@@ -70,8 +70,61 @@ function structureOf(/** @type {Facets} */ f) {
   return Object.keys(f).filter((k) => !PER_LINE.has(k) && Number.isFinite(f[k])).sort().join('|');
 }
 
+/** Whether facets are a round's reading (sides and a counter) rather than a stem reading. */
+const isRound = (/** @type {Facets} */ f) => Number.isFinite(f['side 1']);
+/**
+ * A round's facets under a stem reading's names, or the other way: side n is stem n, a round's
+ * counter is counter 1. A designer reads an o by its stress, its counter and its proportion, so the
+ * reader calling its sides stems is a label, not a design difference (#454).
+ * @param {Facets} f @param {boolean} toRound
+ */
+function renamed(f, toRound) {
+  /** @type {Facets} */
+  const out = {};
+  for (const [k, v] of Object.entries(f)) {
+    const side = toRound ? k.match(/^stem (\d+)$/) : k.match(/^side (\d+)$/);
+    out[side ? `${toRound ? 'side' : 'stem'} ${side[1]}` : toRound ? (k === 'counter 1' ? 'counter' : k) : (k === 'counter' ? 'counter 1' : k)] = v;
+  }
+  return out;
+}
+
+/**
+ * The drawing's bars renumbered to the pooled piece's by height, nearest pair first: bars are
+ * numbered from the bottom, so a piece that reads only an o's top bar calls it bar 1, and the
+ * drawing's bar 1 (its bottom) would be scored against it (#454, review). A drawn bar with no piece
+ * bar left to pair takes a number past the piece's, so it still shows as a part only the drawing has.
+ * @param {Facets} drawn @param {string[]} names the pooled facets @param {Facets} pooled their values
+ */
+function barsByHeight(drawn, names, pooled) {
+  const numbers = (/** @type {string[]} */ keys) => [...new Set(keys.map((k) => k.match(/^bar (\d+) /)?.[1]).filter(Boolean).map(Number))];
+  const want = numbers(names), have = numbers(Object.keys(drawn));
+  if (!want.length || !have.length) return drawn;
+  const pairs = want.flatMap((w) => have.map((h) => ({ w, h, gap: Math.abs((pooled[`bar ${w} height`] ?? NaN) - (drawn[`bar ${h} height`] ?? NaN)) })))
+    .filter((p) => Number.isFinite(p.gap)).sort((a, b) => a.gap - b.gap);
+  /** @type {Map<number, number>} */
+  const to = new Map();
+  for (const p of pairs) if (![...to.values()].includes(p.w) && !to.has(p.h)) to.set(p.h, p.w);
+  let next = Math.max(...want);
+  for (const h of have.sort((a, b) => a - b)) if (!to.has(h)) to.set(h, ++next);
+  /** @type {Facets} */
+  const out = {};
+  for (const [k, v] of Object.entries(drawn)) {
+    const m = k.match(/^bar (\d+) (.*)$/);
+    out[m ? `bar ${to.get(Number(m[1]))} ${m[2]}` : k] = v;
+  }
+  return out;
+}
+
 /**
  * Pool the copies of one letter and score the drawing against the pool.
+ *
+ * The copies are grouped by structure and the largest group is pooled. When no group is larger than
+ * every other, the facets every copy has are pooled instead, if one of them is a system facet (two
+ * copies are two readings of one intent: what both show is evidence, and with two a majority cannot
+ * exist); the facets only some copies have are disputed and not charged to the drawing (#454).
+ * When the drawing reads as a round and the piece as stems, or the other way, both are scored on
+ * the facets they share (sides as stems, the counter as counter 1), reported as `reading`, and
+ * nothing else is charged. The drawing's bars are paired with the piece's by height.
  * @param {Facets[]} copies each copy's facets
  * @param {Facets | null} drawn the drawing's facets, or null to pool only
  */
@@ -80,23 +133,44 @@ export function poolLetter(copies, drawn = null) {
   const groups = new Map();
   copies.forEach((f, i) => { const k = structureOf(f); groups.set(k, [...(groups.get(k) ?? []), i]); });
   const ranked = [...groups.entries()].sort((a, b) => b[1].length - a[1].length);
-  // A tie between the two largest groups leaves no structure to pool: say so rather than pick one.
-  if (!ranked.length || (ranked[1] && ranked[1][1].length === ranked[0][1].length)) {
+  const tied = !!ranked[1] && ranked[1][1].length === ranked[0][1].length;
+  /** @type {string[]} */
+  let names = [];
+  /** @type {number[]} */
+  let members = [];
+  /** @type {string[]} */
+  let disputed = [];
+  if (tied) {
+    const keys = ranked.map(([k]) => (k ? k.split('|') : []));
+    names = keys[0].filter((k) => keys.every((ks) => ks.includes(k)));
+    disputed = [...new Set(keys.flat())].filter((k) => !names.includes(k)).sort();
+    members = copies.map((_, i) => i);
+  } else if (ranked.length) {
+    names = ranked[0][0] ? ranked[0][0].split('|') : [];
+    members = ranked[0][1];
+  }
+  // A tie leaves nothing to pool when the copies share no system facet: say so rather than pick one.
+  if (!ranked.length || (tied && !names.some((k) => !PER_LETTER.some((re) => re.test(k))))) {
     return { structure: 'no agreed structure', copies: copies.length, groups: ranked.map(([k, ix]) => ({ copies: ix.map((i) => i + 1), facets: k ? k.split('|') : [] })), facets: [], error: null, matched: 0, scored: 0, off: [] };
   }
-  const [key, members] = ranked[0];
-  const names = key ? key.split('|') : [];
-  const outliers = copies.map((f, i) => ({ f, i })).filter(({ i }) => !members.includes(i)).map(({ f, i }) => {
+  const outliers = tied ? [] : copies.map((f, i) => ({ f, i })).filter(({ i }) => !members.includes(i)).map(({ f, i }) => {
     const own = structureOf(f).split('|').filter(Boolean);
     return { copy: i + 1, onlyInCopy: own.filter((k) => !names.includes(k)), missing: names.filter((k) => !own.includes(k)) };
   });
+  /** @type {Facets} */
+  const pooled = Object.fromEntries(names.map((facet) => [facet, median(members.map((i) => copies[i][facet]))]));
+  // The drawing under the piece's names: its reading projected onto the piece's when they differ, its bars paired by height.
+  const pieceRound = names.includes('side 1');
+  const reading = drawn && Object.keys(drawn).length && isRound(drawn) !== pieceRound
+    ? { piece: pieceRound ? 'round' : 'stems', drawing: pieceRound ? 'stems' : 'round' } : null;
+  const view = drawn ? barsByHeight(reading ? renamed(drawn, pieceRound) : drawn, names, pooled) : null;
   /** @type {PooledFacet[]} */
   const facets = names.map((facet) => {
     const values = members.map((i) => copies[i][facet]);
-    const piece = median(values), spread = Math.max(...values) - Math.min(...values), tol = facetTolerance(facet);
+    const piece = pooled[facet], spread = Math.max(...values) - Math.min(...values), tol = facetTolerance(facet);
     /** @type {PooledFacet['kind']} */
     const kind = PER_LETTER.some((re) => re.test(facet)) ? 'per letter' : spread > tol ? 'varies' : 'system';
-    const d = drawn && Number.isFinite(drawn[facet]) ? drawn[facet] : null;
+    const d = view && Number.isFinite(view[facet]) ? view[facet] : null;
     const off = d === null ? null : d - piece;
     const within = off === null ? null : Math.abs(off) <= Math.max(tol, spread / 2);
     return { facet, kind, piece: / height$/.test(facet) ? r3(piece) : r2(piece), spread: / height$/.test(facet) ? r3(spread) : r2(spread), drawn: d, off: off === null ? null : r2(off), within };
@@ -104,19 +178,20 @@ export function poolLetter(copies, drawn = null) {
   const scored = facets.filter((f) => f.within !== null);
   const error = scored.length ? r2(scored.reduce((n, f) => n + Math.min(Math.abs(/** @type {number} */ (f.off)) / Math.max(facetTolerance(f.facet), f.spread / 2), 4), 0) / scored.length) : null;
   return {
-    structure: `agreed by ${members.length} of ${copies.length}`,
+    structure: tied ? `shared by all ${copies.length} copies; no structure has a majority` : `agreed by ${members.length} of ${copies.length}`,
     copies: copies.length,
+    ...(tied ? { groups: ranked.map(([k, ix]) => ({ copies: ix.map((i) => i + 1), facets: k ? k.split('|') : [] })), disputed } : {}),
     ...(outliers.length ? { outliers } : {}),
-    ...structureDiffers(names, drawn),
+    ...(reading ? { reading: { ...reading, scoredOn: scored.map((f) => f.facet), note: 'the drawing and the piece read this letter differently, so only the facets both readings name are scored' } } : structureDiffers(names, view, disputed)),
     facets, error, matched: scored.filter((f) => f.within).length, scored: scored.length,
     off: scored.filter((f) => !f.within).map((f) => f.facet),
   };
 }
 
-/** The facets only one side has, when the drawing and the pooled piece differ in structure. */
-function structureDiffers(/** @type {string[]} */ names, /** @type {Facets | null} */ drawn) {
+/** The facets only one side has, when the drawing and the pooled piece differ in structure; a facet the copies dispute is not the drawing's to have or lack. */
+function structureDiffers(/** @type {string[]} */ names, /** @type {Facets | null} */ drawn, /** @type {string[]} */ disputed) {
   if (!drawn) return {};
   const onlyInPiece = names.filter((k) => !Number.isFinite(drawn[k]));
-  const onlyInDrawing = Object.keys(drawn).filter((k) => !PER_LINE.has(k) && Number.isFinite(drawn[k]) && !names.includes(k));
+  const onlyInDrawing = Object.keys(drawn).filter((k) => !PER_LINE.has(k) && Number.isFinite(drawn[k]) && !names.includes(k) && !disputed.includes(k));
   return onlyInPiece.length || onlyInDrawing.length ? { structureDiffers: { onlyInPiece, onlyInDrawing } } : {};
 }

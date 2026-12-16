@@ -200,15 +200,17 @@ test('round letters: O and D recover a roundStem heavier than the stem, each con
 // 130 costs the most a miss can (4): a plateau. The descent used to halve its step there and stop
 // where it started, with a note that the spec already fits. It now walks on across the plateau,
 // doubling its stride, finds 150 shares the piece's structure, and descends from there. Measured:
-// roundStem 144 (copies 140 and 137), error 4 → 0.04. About 0.8 s.
-test('a D that reads as a round when drawn and as stems and bars in the piece: the descent walks across the plateau and finds the round stem', async () => {
+// roundStem 144 (copies 140 and 137), error 4 → 0.04. Since #454 a round and a stem reading are
+// scored on what both name (sides as stems, the counter as counter 1), so the start is no plateau
+// (0.53) and the fit still lands on 144, error 0.05. About 0.8 s.
+test('a D that reads as a round when drawn and as stems and bars in the piece: both are scored on the stems and counter they share, and the fit finds the round stem', async () => {
   const { run, piece, fit } = await build({ pen: 10, slot: 900, setup: [ROUND_START], skeletons: { D: ROUNDS.D }, copies: [['D', D(140, 300)], ['D', D(137, 304)]] });
   const inPiece = (await run(`reference {"action":"letter","image":"${piece.image}","region":${JSON.stringify(piece.letters.D[0])},"pen":10}`)).facets;
   assert.ok('stem 2' in inPiece && !('side 2' in inPiece), 'the piece\'s D reads as stems and bars');
   const sc = await run(`system score --piece '${JSON.stringify(piece)}'`);
-  assert.ok(sc.letters.D.structureDiffers.onlyInDrawing.includes('side 2'), 'the drawn D reads as a round');
+  assert.deepEqual([sc.letters.D.reading.piece, sc.letters.D.reading.drawing], ['stems', 'round'], 'the drawn D reads as a round');
   const r = await fit();
-  assert.equal(r.error.before, 4, 'it starts on the plateau');
+  assert.ok(r.error.before > 0.4 && r.error.before < 4, `error before ${r.error.before}: scored on the stems and counter both readings name, not 4`);
   assert.ok(r.error.after <= 0.5, `error after ${r.error.after}`);
   near(r.values.roundStem.to, 140, 10, 'roundStem');
   assert.match(r.line, /^system set roundStem=\d+ --case upper --master Light -- fit to D of the piece$/);
@@ -310,11 +312,11 @@ test('thin arms pull a pooled pen down: the clean capitals at 10 px pool to unde
 
 // Two copies cannot outvote each other. With two H's whose counters are 240 and 300 the pooled
 // counter is their mean and the spread widens H's tolerance, so the fit proposes 268 although both
-// N's say 240, and calls it better. With two H's of different structure (one has no bar) H has no
-// agreed structure: it costs 4 whatever the values, so the full fit is right (counter 237, thin 80)
-// but held-out H stays at 4, held-out N is fitted on letters that cannot move counter, and the
-// verdict is "no better than the noise" with a caution. About 5.5 s for the two.
-test('two copies that disagree: a value outlier drags the counter half way, a structure tie hides a right fit behind the verdict', async () => {
+// N's say 240, and calls it better. Two H's of different structure (one has no bar) have no
+// majority: they pool what both show, stems and counter, and the bar only one shows is not charged
+// (#454). Before, H had no agreed structure and cost 4 whatever the values, so held-out H stayed at 4
+// although the full fit was right. About 9 s for the two.
+test('two copies that disagree: a value outlier drags the counter half way; a structure tie pools what both copies show', async () => {
   const rest = /** @type {[string, Contours][]} */ ([['E', E(80)], ['E', E(80)], ['N', N(240, 90)], ['N', N(240, 90)]]);
   const value = await (await build({ pen: 10, setup: [START], skeletons: only('HEN'), copies: [['H', H(240, 80)], ['H', H(300, 80)], ...rest] })).fit();
   assert.ok(value.values.counter.to >= 255 && value.values.counter.to <= 280, `counter ${value.values.counter.to}: between the two H's, not the 240 three copies show`);
@@ -322,7 +324,25 @@ test('two copies that disagree: a value outlier drags the counter half way, a st
   const tie = await (await build({ pen: 10, setup: [START], skeletons: only('HEN'), copies: [['H', H(240, 80)], ['H', H(240, 80, false)], ...rest] })).fit();
   near(tie.values.counter.to, 240, 10, 'counter');
   near(tie.values.thin.to, 80, 10, 'thin');
-  assert.deepEqual(tie.heldOut.letters.H, { before: 4, after: 4 });
-  assert.match(tie.verdict, /^no better than the noise/);
-  assert.match(tie.caution, /do not confirm/);
+  assert.ok(tie.heldOut.letters.H.before < 4 && tie.heldOut.letters.H.after <= tie.heldOut.letters.H.before, JSON.stringify(tie.heldOut.letters.H));
+  assert.equal(tie.structureDiffers?.H, undefined, 'the bar only one H shows is not charged');
+});
+
+// A bar two of three copies show is the piece's (#454, review): the tie rule does not reach a
+// majority, so an H drawn without its bar is charged for it, held out or not. About 4 s.
+test('a bar two of three copies show is still charged to a drawing that has none', async () => {
+  const barless = { ...CAPITALS.H, strokes: CAPITALS.H.strokes.slice(0, 2) };
+  const r = await (await build({ pen: 10, setup: [START], skeletons: { H: barless, N: CAPITALS.N }, copies: [['H', H(240, 80)], ['H', H(240, 80)], ['H', H(240, 80, false)], ['N', N(240, 90)], ['N', N(240, 90)]] })).fit();
+  assert.ok(r.structureDiffers.H.onlyInPiece.includes('bar 1 thickness'), JSON.stringify(r.structureDiffers));
+  assert.ok(r.heldOut.letters.H.before >= 2, `held-out H ${JSON.stringify(r.heldOut.letters.H)}: five bar facets at 4 each`);
+});
+
+// A value that breaks a letter's drawing (here a stroke as wide as counter − 120, which is no
+// stroke under 120) cost 4 on one facet, so a fit could trade a letter it draws badly on many facets
+// for none at all: Create's A H I R fit drew no R at counter 59 and took that as better (#454). It
+// now costs 4 on every facet the piece pools for the letter. About 3 s.
+test('breaking a letter\'s drawing costs as much as missing every facet the piece shows for it', async () => {
+  const brittle = { case: 'upper', width: '400', sides: ['straight', 'straight'], strokes: [{ points: [['stem/2', 0], ['stem/2', 'H']], width: 'counter - 120', cap: 'horizontal' }] };
+  const r = await (await build({ pen: 10, setup: [START], skeletons: { H: CAPITALS.H, X: brittle }, copies: [['H', H(240, 80)], ['H', H(240, 80)], ['X', E(80)], ['X', E(80)]] })).fit();
+  assert.ok(r.values.counter.to >= 200, `counter ${r.values.counter.to}: under 120 the X is not drawn at all`);
 });

@@ -96,8 +96,61 @@ test('system score refuses a piece it cannot read, saying what to give', async (
   await assert.rejects(run('system set stem=100 --piece \'{}\''), /belongs to system score/);
 });
 
-test('poolLetter reports a tie between structures instead of picking one', () => {
-  const r = poolLetter([{ height: 7, width: 4, 'stem 1': 1 }, { height: 7, width: 4, 'stem 1': 1, 'bar 1 height': 0.5 }], null);
+test('poolLetter reports a tie as no agreed structure when the copies share no system facet', () => {
+  const r = poolLetter([{ height: 7, width: 4, 'stem 1': 1 }, { height: 7, width: 4, 'side 1': 1 }], null);
   assert.equal(r.structure, 'no agreed structure');
   assert.equal(r.groups.length, 2);
+});
+
+// The m of Happy (#454): make's m reads a bar on each arch, me's one, so the two copies tie. Both
+// show three stems, two counters and bar 1; those are pooled, and bar 2 is disputed, not charged.
+test('poolLetter pools what tied copies share: an m with and without bar 2', () => {
+  const both = { height: 5.4, width: 5, 'stem 1': 1, 'stem 2': 1, 'stem 3': 1, 'counter 1': 0.45, 'counter 2': 0.45, 'bar 1 height': 0.89, 'bar 1 length': 3.2, 'bar 1 thickness': 1 };
+  const make = { ...both, 'bar 2 height': 0.91, 'bar 2 length': 3, 'bar 2 thickness': 1 };
+  const drawn = { ...both, 'counter 1': 1.4, 'counter 2': 1.4 };
+  const r = /** @type {any} */ (poolLetter([make, both], drawn));
+  assert.match(r.structure, /^shared by all 2 copies/);
+  assert.deepEqual(r.disputed, ['bar 2 height', 'bar 2 length', 'bar 2 thickness']);
+  assert.deepEqual(r.facets.map((/** @type {any} */ f) => f.facet).sort(), Object.keys(both).filter((k) => k !== 'height').sort());
+  assert.equal(r.structureDiffers, undefined, 'the drawing has no bar 2, which only one copy shows');
+  assert.deepEqual(r.off, ['counter 1', 'counter 2']);
+});
+
+// The o of Happy (#454): the brush o reads as stems with its top bar, the drawn o as a round. A
+// round's sides are its stems and its counter is counter 1; only those are scored.
+test('poolLetter scores a round drawing against stem copies on the facets both readings name', () => {
+  const piece = { height: 4.1, width: 3, 'stem 1': 1.12, 'stem 2': 1.06, 'counter 1': 0.48, 'bar 1 height': 0.89, 'bar 1 length': 2.66, 'bar 1 thickness': 0.9 };
+  const drawn = { height: 4.4, 'width to height': 0.79, 'side 1': 1.07, 'side 2': 1.07, counter: 1.23 };
+  const r = /** @type {any} */ (poolLetter([piece], drawn));
+  assert.equal(r.structureDiffers, undefined);
+  assert.deepEqual(r.reading.scoredOn.sort(), ['counter 1', 'stem 1', 'stem 2']);
+  assert.deepEqual({ piece: r.reading.piece, drawing: r.reading.drawing }, { piece: 'stems', drawing: 'round' });
+  assert.deepEqual(r.off, ['counter 1']);
+  // The other way round: a round piece and a drawing read as stems with bars.
+  const back = /** @type {any} */ (poolLetter([drawn], piece));
+  assert.deepEqual(back.reading.scoredOn.sort(), ['counter', 'side 1', 'side 2']);
+  assert.equal(back.structureDiffers, undefined);
+});
+
+// Bars are numbered from the bottom, so a piece that reads only an o's top bar calls it bar 1. The
+// drawing's bars are paired with the piece's by height: its top bar is scored against the piece's,
+// and its bottom bar is the part only the drawing has (#454, review).
+test('poolLetter pairs the drawing\'s bars with the piece\'s by height, not by number', () => {
+  const stems = { height: 4, width: 3, 'stem 1': 1, 'stem 2': 1, 'counter 1': 1 };
+  const piece = { ...stems, 'bar 1 height': 0.9, 'bar 1 length': 2.6, 'bar 1 thickness': 0.9 };
+  const drawn = { ...stems, 'bar 1 height': 0.08, 'bar 1 length': 2, 'bar 1 thickness': 1.3, 'bar 2 height': 0.92, 'bar 2 length': 2.6, 'bar 2 thickness': 0.9 };
+  const r = /** @type {any} */ (poolLetter([piece], drawn));
+  const bar = r.facets.filter((/** @type {any} */ f) => /^bar 1 /.test(f.facet));
+  assert.deepEqual(bar.map((/** @type {any} */ f) => f.drawn), [0.92, 2.6, 0.9]);
+  assert.deepEqual(r.structureDiffers, { onlyInPiece: [], onlyInDrawing: ['bar 2 height', 'bar 2 length', 'bar 2 thickness'] });
+});
+
+// A bar two of three copies show is the piece's: a drawing without it is charged for it (#454,
+// review: tie pooling must not reach a majority).
+test('poolLetter still charges a drawing for a bar two of three copies show', () => {
+  const stems = { height: 7, width: 4, 'stem 1': 1, 'stem 2': 1, 'counter 1': 2.4 };
+  const barred = { ...stems, 'bar 1 height': 0.54, 'bar 1 length': 2.4, 'bar 1 thickness': 0.8 };
+  const r = /** @type {any} */ (poolLetter([barred, barred, stems], stems));
+  assert.equal(r.structure, 'agreed by 2 of 3');
+  assert.deepEqual(r.structureDiffers, { onlyInPiece: ['bar 1 height', 'bar 1 length', 'bar 1 thickness'], onlyInDrawing: [] });
 });
