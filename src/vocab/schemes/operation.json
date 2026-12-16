@@ -366,7 +366,7 @@
     {
       "id": "operation:set-path-order", "code": "setPathOrder",
       "prefLabel": "set path order",
-      "definition": "Put the paths of a layer in another order, which is the order interpolation pairs them in; no path changes.",
+      "definition": "Put a layer's paths in the order interpolation should pair them in.",
       "namespace": "path",
       "effects": {
         "structural": true,
@@ -376,8 +376,7 @@
       },
       "masters": "all",
       "altLabel": [
-        "reorder paths",
-        "path order"
+        "reorder paths"
       ],
       "kb": [
         "operation:reorder-contours"
@@ -593,7 +592,7 @@
     {
       "id": "operation:rename-points", "code": "renamePoints",
       "prefLabel": "rename points",
-      "definition": "Give points, and paths, other ids in one master, so they match the master they interpolate with; nothing moves, and live treatments on them follow.",
+      "definition": "Give points and paths other ids in one master, to match the master they interpolate with; nothing moves.",
       "namespace": "path",
       "effects": {
         "structural": false,
