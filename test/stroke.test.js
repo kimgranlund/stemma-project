@@ -294,3 +294,31 @@ test('stroke: handlesInTriangle cuts a handle short of the crossing, keeps it th
   // An S-curve has no triangle and is left alone.
   assert.deepEqual(handlesInTriangle({ x: 0, y: 0 }, { x: 1, y: 0 }, 40, { x: 100, y: 50 }, { x: -1, y: 0 }, 40), { a: 40, b: 40, clamped: 0, short: 0 });
 });
+
+test('stroke: a smooth node whose offset turns is a corner on that side, decided once so every master has the same node types', async () => {
+  const { createSampleFont } = await import('../src/data/sampleFont.js');
+  const { createSession } = await import('../src/agent/session.js');
+  const { checkGlyph } = await import('../src/core/checks.js');
+  const { outlineQuality } = await import('../src/measure/quality.js');
+  const typesAt = (pts, mid, d) => pts.filter((p) => p[2] !== 'o' && Math.abs(Math.hypot(p[0] - mid[0], p[1] - mid[1]) - d) < 0.5).map((p) => p[2]);
+  // Gentle (own tangents under 3 degrees apart): smooth on both sides. Sharp: a corner on both sides.
+  const gentle = twoArcs(300, 20, 70, 300, 120);
+  assert.deepEqual(typesAt(expandStroke({ points: gentle.sk }, { widths: [40, 60, 90] }).paths[0].points, gentle.a[3], 30), ['smooth', 'smooth']);
+  const sharp = twoArcs(200, 20, 70, 100, 110);
+  assert.deepEqual(typesAt(expandStroke({ points: sharp.sk }, { widths: [40, 100, 50] }).paths[0].points, sharp.a[3], 50), ['corner', 'corner']);
+  // 3.4 and 4 degrees apart (widths 40, 48, 90 on equal arcs): past the 3 degrees two curves may share, so corners.
+  const four = expandStroke({ points: gentle.sk }, { widths: [40, 48, 90] });
+  assert.deepEqual(typesAt(four.paths[0].points, gentle.a[3], 24), ['corner', 'corner']);
+  // A curve beside a slanted stem shares no tangent: a corner where they differ.
+  const c = arc(200, 45, 110), A = Math.PI / 4, p = c[0], back = [p[0] + 150 * Math.sin(A), p[1] - 150 * Math.cos(A)];
+  const stem = [back, [p[0], p[1], 'smooth'], ...c.slice(1)];
+  assert.deepEqual(typesAt(expandStroke({ points: stem }, { widths: [30, 90, 90] }).paths[0].points, p, 45), ['corner', 'corner']);
+  assert.deepEqual(typesAt(expandStroke({ points: stem }, { widths: [90, 90, 90] }).paths[0].points, p, 45), ['smooth', 'smooth']);
+  // Under 2 degrees apart is still a corner beside a line: only half a degree, what the quality row allows, stays smooth.
+  assert.deepEqual(typesAt(expandStroke({ points: stem }, { widths: [80, 90, 90] }).paths[0].points, p, 45), ['corner', 'corner']);
+  // Through addStroke, in a font whose masters differ in weight: the masters agree, and no smooth node kinks.
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  s.tools.edit([{ op: 'createGlyph', args: { glyph: 'g' } }, { op: 'addStroke', glyph: 'g', args: { points: sharp.sk, widths: [{ Light: 40, Bold: 60 }, { Light: 100, Bold: 160 }, { Light: 50, Bold: 70 }] } }], { why: 'Two arcs, thick in the middle' });
+  assert.deepEqual(checkGlyph(s.font.glyphs.g).filter((w) => w.code === 'incompatible'), []);
+  for (const layer of Object.values(s.font.glyphs.g.layers)) assert.deepEqual(outlineQuality(layer).rows.find((r) => r.check === 'smoothness').at, []);
+});
