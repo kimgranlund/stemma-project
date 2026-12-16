@@ -34,6 +34,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `kb-coverage.mjs` | Which of our operations link to an operation concept in the prototype's sourced ontology (kimgranlund/stemma-prototype), and which prototype operations nothing here implements yet. |
 | `layout-smoke.cjs` | Screen layout smoke test (docs/design/screen-layout.md). |
 | `lettering-fit.mjs` | Run `system fit` on Kim's lettering pieces (#386, docs/design/lettering-seeds.md): the Create capitals and the Happy lowercase, drawn from the recipe set in … |
+| `lettering-strokes.mjs` | Run `reference strokes` on Kim's five lettering pieces (#339, docs/design/glyph-creation.md) and count what `check` finds in the outline addStroke draws: zero handles, handles … |
 | `make-alternates-fixture.mjs` | Regenerates test/fixtures/alternates/expected.json: what HarfBuzz makes of the contextual-alternates fixture fonts (test/support/alternates.js), as Stemma exports them. |
 | `make-autohint-fixture.py` | Writes test/fixtures/export/autohint-expected.json: what fontTools reads in the hinted OTFs Stemma builds of the sample font (overshoot zones of 12 units at each line), so the … |
 | `make-export-fixture.py` | Regenerates test/fixtures/export: a five-master, two-axis designspace written by fontTools for the OTF and TTF export tests, then builds it with fontmake and writes what fontmake … |
