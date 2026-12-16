@@ -1,4 +1,7 @@
 import { makeLayer } from '../src/core/model.js';
+import { createSampleFont } from '../src/data/sampleFont.js';
+import { registry } from '../src/kernel/index.js';
+import { runStepsOnFont } from '../src/core/compose.js';
 
 /** A circle-like closed contour with four smooth nodes (ids n2, n5, n8, n11; handles in between). */
 export function ovalLayer() {
@@ -79,4 +82,17 @@ export function profileFont() {
     '_corner.round': glyph('_corner.round', 0, [[round], [round]]),
     '_corner.copy': glyph('_corner.copy', 0, [[copy], [copy]]),
   } };
+}
+
+/**
+ * Masters beyond two: the sample font with a third master, Regular (id m-regular) at wght 400, drawn as
+ * Light and Bold blend there, and made the default. Its masters are Light, Bold, Regular in that order,
+ * so the default is neither the first master nor an end of the axis.
+ */
+export function threeMasterFont() {
+  const r = runStepsOnFont(registry, createSampleFont(), 'm-light', [
+    { op: 'addMaster', args: { name: 'Regular', id: 'm-regular', location: { wght: 400 }, copy: 'interpolate' } },
+    { op: 'setDefaultMaster', args: { master: 'm-regular' } },
+  ]);
+  return r.font;
 }

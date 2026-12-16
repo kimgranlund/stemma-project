@@ -134,7 +134,7 @@ for (const [name, p] of Object.entries(PIECES)) {
       const rec = {
         piece: name, image: v.label, pen: pen ? { pixels: pen.pixels, given: pen.source } : { pooled: r.pen?.pixels ?? null, from: r.pen?.from ?? null },
         ...(v.extra ? { isolation: v.extra } : {}), seconds: Math.round((Date.now() - t0) / 100) / 10,
-        ...(r.failed ? { failed: r.failed } : { values: r.values, miss: r.error, heldOut: r.heldOut, verdict: r.verdict, overlap: r.overlap, line: r.line, ...(r.structureDiffers ? { structureDiffers: r.structureDiffers } : {}), ...(r.skipped ? { skipped: r.skipped } : {}) }),
+        ...(r.failed ? { failed: r.failed } : { slant: r.slant, values: r.values, miss: r.error, heldOut: r.heldOut, verdict: r.verdict, overlap: r.overlap, line: r.line, ...(r.structureDiffers ? { structureDiffers: r.structureDiffers } : {}), ...(r.skipped ? { skipped: r.skipped } : {}) }),
       };
       records.push(rec);
       console.log(JSON.stringify(rec));
