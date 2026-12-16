@@ -10,9 +10,9 @@
 // --backend names a WebAssembly adapter in scripts/bench-backends/ or a module whose default export is
 // a backend ({ name, boolean, fit }) or an async function returning one. The WebAssembly packages are
 // not dependencies of this repo: --modules is a folder outside it where they are installed with
-// `npm i --no-save`. --compare checks every layer's result against the JS backend's by geometry: the
-// area of their xor (exact on the curves) and the signed area, which catches a reversed contour. It
-// exits 1 when a layer differs.
+// `npm i --no-save`. --compare checks every layer's result against the JS backend's: the area of
+// their xor and the signed area (which catches a reversed contour) for the shape, then, where the
+// ids agree, every point's place. It exits 1 when a layer's shape, ids or points differ.
 
 import { makeLayer, pathArea, flattenPath } from '../src/core/model.js';
 import { pathOps, inkOutline, jsBackend } from '../src/pathops/index.js';
@@ -107,10 +107,11 @@ if (backend.stats) {
 
 if (COMPARE) {
   // Geometry against the JS backend, layer by layer. A fresh layer keeps inkOutline's cache out of it.
-  // The xor's area over the outline's length is the mean gap between the two outlines. Allowed: 0.002
-  // units, float32 rounding along a long curve; a 10-unit ink trap gives about 0.03 on these glyphs.
-  const GAP_TOL = 0.002;
-  let bad = 0, worst = null, sameIds = 0, pathDiff = 0, maxGap = 0;
+  // The xor's area over the outline's length is the mean gap between the two outlines; a 10-unit ink
+  // trap gives about 0.03 on these glyphs. The JS xor folds outlines closer than about 0.01 to 0.02
+  // units into one, so below that the gap reads zero and the points are compared instead, by id.
+  const GAP_TOL = 0.002, POINT_TOL = 1e-3;
+  let bad = 0, worst = null, sameIds = 0, pathDiff = 0, maxGap = 0, maxMove = 0, unmatchedIds = 0;
   results.forEach((o, i) => {
     const js = jsBackend.boolean(layers[i].paths.filter((p) => p.closed), [], 'union');
     const area = (ps) => ps.reduce((a, p) => a + pathArea(p), 0);
@@ -122,15 +123,23 @@ if (COMPARE) {
     if (js.paths.length !== o.layer.paths.filter((p) => p.closed).length) pathDiff++;
     // Ids up to where each loop starts: a loop of junctions alone has no source start node.
     const ids = (ps) => ps.map((p) => { const n = p.points.map((q) => q.id); const s = n.indexOf([...n].sort()[0]); return p.id + ':' + n.slice(s).concat(n.slice(0, s)).join(','); }).join('|');
-    if (ids(js.paths) === ids(o.layer.paths.filter((p) => p.closed))) sameIds++;
-    if (gap > GAP_TOL) {
+    const idsMatch = ids(js.paths) === ids(o.layer.paths.filter((p) => p.closed));
+    if (idsMatch) sameIds++; else unmatchedIds++;
+    let move = 0;
+    if (idsMatch) {
+      const at = new Map(o.layer.paths.flatMap((p) => p.points.map((q) => [p.id + '/' + q.id, q])));
+      for (const p of js.paths) for (const q of p.points) { const r = at.get(p.id + '/' + q.id); move = Math.max(move, Math.hypot(r.x - q.x, r.y - q.y)); }
+      maxMove = Math.max(maxMove, move);
+    }
+    if (gap > GAP_TOL || move > POINT_TOL || !idsMatch) {
       bad++;
-      if (!worst || gap > worst.gap) worst = { layer: `${layers[i].glyph}/${layers[i].masterId}`, xor, signed, gap };
+      if (!worst || gap + move > worst.gap + worst.move) worst = { layer: `${layers[i].glyph}/${layers[i].masterId}`, xor, signed, gap, move, idsMatch };
     }
   });
-  console.log(`compare with js: ${layers.length - bad} of ${layers.length} layers match (mean gap within ${GAP_TOL} units; largest ${maxGap.toExponential(1)}); same ids as js on ${sameIds}; path count differs on ${pathDiff}`);
+  console.log(`compare with js: ${layers.length - bad} of ${layers.length} layers match (mean gap within ${GAP_TOL} units, largest ${maxGap.toExponential(1)}; same ids, up to where a loop starts, on ${sameIds}; points within ${POINT_TOL} units, largest move ${maxMove.toExponential(1)}); path count differs on ${pathDiff}`);
+  if (backend.stats?.unmatched) { console.log(`${backend.stats.unmatched} output segments lay on no source segment`); process.exit(1); }
   if (bad) {
-    console.log(`worst: ${worst.layer}, xor area ${worst.xor.toFixed(2)} unit², signed area off by ${worst.signed.toFixed(2)}, mean gap ${worst.gap.toFixed(4)} units`);
+    console.log(`worst: ${worst.layer}, xor area ${worst.xor.toFixed(2)} unit², signed area off by ${worst.signed.toFixed(2)}, mean gap ${worst.gap.toFixed(4)} units, ${worst.idsMatch ? `largest point move ${worst.move.toExponential(1)} units` : 'ids differ from js'}`);
     process.exit(1);
   }
 }

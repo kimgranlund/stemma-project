@@ -1,6 +1,6 @@
 // The ink-outline bench's backend flags (scripts/bench-ink-outline.mjs): --backend loads a backend from
 // a module, and --compare fails a backend whose outlines differ from the JS backend's in geometry,
-// including two that keep every path and id (a moved path, reversed contours).
+// including ones that keep every path (a moved path, reversed contours, points nudged, ids renamed).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -26,6 +26,18 @@ test('--compare fails reversed contours, which keep the xor area at zero', () =>
   assert.match(r.stdout, /^backend reversed:/m);
   assert.equal(r.status, 1);
   assert.match(r.stdout, /signed area off by [1-9]/);
+});
+
+test('--compare fails points moved too little for the xor to see, by id', () => {
+  const r = bench('--backend', 'test/fixtures/bench/nudged.mjs', '--compare');
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /largest point move 5\.0e-3 units/);
+});
+
+test('--compare fails the right outlines with the wrong ids', () => {
+  const r = bench('--backend', 'test/fixtures/bench/renamed.mjs', '--compare');
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /ids differ from js/);
 });
 
 test('a WebAssembly adapter without --modules says how to install it', () => {
