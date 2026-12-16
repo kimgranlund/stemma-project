@@ -79,7 +79,7 @@ A proposal for Kim, not a decision (see Decisions). The 27 gaps were searched ag
 | `smart-filters` | named result sets `$c1` (`src/agent/resultSets.js`), held by glyph id | saved, nested any, all and none rules | a saved selector, stored in the font's lib, listed in the glyph grid | a concept |
 | `paste-special` | copy and paste of outlines within a glyph (`src/canvas/selectTool.js`) | glyphs into another glyph or font, as components, as replacements | paste modes in the canvas, as `addPath`, `addComponent` and `restoreGlyphs` steps | none if built from existing ops |
 | `truetype-autohinting` | CFF stem hints for OTF (`src/export/autohint.js`) | TrueType instructions | a TrueType hinter of Stemma's own, by the CFF precedent | none; export only |
-| `kerning-window` | the Kerning pane (`src/ui/panels/kerning.js`): one picked pair explained in every master, and every pair of a master searchable, sortable and editable (PR #441) | copying pairs between masters, Clean Up, Compress | `copyKerning` and cleanup ops, which need a live run | the live-run answer |
+| `kerning-window` | the Kerning pane (`src/ui/panels/kerning.js`): one picked pair explained in every master, and every pair of a master searchable, sortable and editable (PR #441) | copying pairs between masters, Clean Up, Compress | built in draft PR #456 (`tidyKerning`, and `from` on `transformKerning`) | the live-run answer and the caps |
 | `metrics-files` | kerning held per master (`src/core/kerning.js`) | export and import of spacing and kerning as a file | read and write a metrics file in the store | a concept |
 
 ### Nothing yet, in proposed order
@@ -88,10 +88,10 @@ Cheapest first: no gate, then a concept only, then an op, then a new format.
 
 | # | Gap | Proposed home | Gates |
 |---|---|---|---|
-| 3 | `shapes-sidebar` | a panel listing paths and components, synced with the selection; reordering as an op | an op, for reordering |
+| 3 | `shapes-sidebar` | built in PR #457 on the existing `setPathOrder`: the Layers pane's shapes select, follow the selection and move up or down; no new op | none |
 | 9 | `glyph-labels-tags-notes` | colour label, tags and note as glyph fields, kept out of exports; built as `setGlyphProperties` in draft PR #451, waiting on a live run and the tool-list cap | an op, a concept |
 | 10 | `glyph-naming-rules` | a check that names are exportable, with Glyphs' suffix conventions | a concept |
-| 11 | `extrude-filter` | a treatment, by the `roundEnding` recipe | a concept |
+| 11 | `extrude-filter` | built as `convertPathsToShadow` in draft PR #453 (a destructive op, as in Glyphs, not a treatment); waits on a live run and the caps | an op |
 | 12 | `interpolate-with-background` | an op blending the layer toward its compatible background | an op, a concept |
 | 13 | `head-components` | a `_head` glyph placed at an open stroke's end by its anchors | an op, a concept |
 | 14 | `segment-components` | a stroke component bent along a segment, keeping its node count | an op, a concept |
