@@ -1,0 +1,27 @@
+# Asks the PR guard (pr-guard.yml) to run when a pull request opens, changes,
+# is edited or relabelled. It does nothing itself and has no permissions: the
+# guard runs from main when this one completes (workflow_run). Deleting this
+# file in a pull request only leaves that pull request with no `pr-guard`
+# status, which the ruleset requires, so it cannot merge.
+#
+# The guard does not use pull_request_target: since 2 December 2026 GitHub's
+# default event policy blocks it in public repositories (preview-request.yml,
+# docs/design/model-gateway.md, "Static previews").
+
+name: PR guard request
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review, labeled, unlabeled]
+
+permissions: {}
+
+jobs:
+  request:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ask for the guard
+        env:
+          NUMBER: ${{ github.event.pull_request.number }}
+          ACTION: ${{ github.event.action }}
+        run: echo "Pull request $NUMBER, $ACTION: the PR guard runs from main."

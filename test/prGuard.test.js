@@ -8,7 +8,7 @@ import { decide, parseLane, fableApprovals, QUICK_MAX_LINES, KIM_APPROVED } from
 const head = 'abcdef1234567890abcdef1234567890abcdef12';
 const file = (path, changes = 4, more = {}) => ({ path, changes, status: 'modified', binary: false, ...more });
 const owner = (body) => ({ body, association: 'OWNER' });
-const pr = (body, files, comments = [], labels = []) => decide({ body, files, comments, labels, headSha: head, quickSkipsFable: true });
+const pr = (body, files, comments = [], labels = []) => decide({ body, files, comments, labels, headSha: head, kimSeenAt: labels.includes(KIM_APPROVED) ? head : null, quickSkipsFable: true });
 
 test('the lane comes from a visible line of the body, Standard when missing or unclear', () => {
   assert.equal(parseLane('Lane: quick\n\nbody'), 'quick');
@@ -65,4 +65,18 @@ test('approvals are read from visible lines that end with the full sha', () => {
   assert.deepEqual(fableApprovals([owner(`Fable review: approve ${head} only after the fix`)]), []);
   assert.deepEqual(fableApprovals([owner(`\`\`\`\nFable review: approve ${head}\n\`\`\``)]), []);
   assert.deepEqual(fableApprovals([owner(`Fable review: changes-requested ${head}`)]), []);
+});
+
+test('Kim\'s label counts for the head it was first seen on', () => {
+  const files = [file('package.json', 1)];
+  const fable = [owner(`Fable review: approve ${head}`)];
+  const at = (kimSeenAt) => decide({ body: 'Lane: standard', files, comments: fable, labels: [KIM_APPROVED], headSha: head, kimSeenAt });
+  assert.deepEqual([at(null).kimAction, at(null).ok], ['record', true]);
+  assert.deepEqual([at(head).kimAction, at(head).ok], [null, true]);
+  assert.deepEqual([at('1'.repeat(40)).kimAction, at('1'.repeat(40)).ok], ['revoke', false]);
+});
+
+test('the Quick line limit is inclusive, and .npmrc waits for Kim', () => {
+  assert.equal(pr('Lane: quick', [file('docs/a.md', QUICK_MAX_LINES)]).lane, 'quick');
+  assert.deepEqual(pr('Lane: quick', [file('.npmrc', 1)]).kim, ['.npmrc']);
 });

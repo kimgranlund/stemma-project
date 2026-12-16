@@ -5,8 +5,12 @@
 // the lanes are in docs/design/code-rubric.md, Decisions of 16 December 2026).
 // `pr-guard` is a required status in the main ruleset, beside `check`, so a
 // thread switches auto-merge on when it opens a pull request and GitHub merges
-// it once both are green. While it waits for Fable or Kim the status is pending. A new push has no `pr-guard` status until the guard
-// runs on it, so an approval never carries over to a commit it did not see.
+// it once both are green. While it waits for Fable or Kim the status is pending.
+// A new push has no `pr-guard` status until the guard runs on it, and both
+// approvals are tied to a head commit, so neither carries over to a commit it
+// did not see. Threads act as Kim's GitHub account, so the approvals are
+// conventions the guard checks, not a defence against an author with write
+// access (docs/design/code-rubric.md).
 // Exports `decide` (pure), `parseLane` and `fableApprovals`.
 // Usage in CI: node scripts/pr-guard.mjs <number> | --all (reads GITHUB_REPOSITORY
 // and GITHUB_TOKEN); --all also labels pull requests open for more than 48 hours.
@@ -33,13 +37,15 @@ export const STALE_LABEL = 'stale';
 export const STALE_HOURS = 48;
 /** Comment authors whose `Fable review:` line counts: the repository is public. */
 export const TRUSTED = ['OWNER', 'MEMBER', 'COLLABORATOR'];
+/** The guard's own comment recording the head commit Kim's label was first seen on. */
+export const KIM_RECORD = 'pr-guard: kim-approved seen at';
 /** The files endpoint lists at most 3,000 files; past that a path could go unseen. */
 const MAX_FILES = 3000;
 
 /** @typedef {'quick' | 'standard' | 'deep'} Lane */
 /** @typedef {{ path: string, previous?: string, status: string, changes: number, binary: boolean }} ChangedFile */
 /** @typedef {{ body: string, association: string }} Comment */
-/** @typedef {{ lane: Lane, kim: string[], fableRequired: boolean, fableApproved: boolean, ok: boolean, notes: string[] }} Verdict */
+/** @typedef {{ lane: Lane, kim: string[], fableRequired: boolean, fableApproved: boolean, kimAction: 'record' | 'revoke' | null, ok: boolean, notes: string[] }} Verdict */
 
 /** Markdown without HTML comments or fenced code blocks: text there is not shown, so it does not count. */
 const visible = (/** @type {string} */ s) => s.replace(/<!--[\s\S]*?-->/g, '').replace(/^```[\s\S]*?^```/gm, '');
@@ -72,10 +78,12 @@ export function fableApprovals(comments) {
 
 /**
  * Whether a pull request may merge.
- * @param {{ body: string | null, files: ChangedFile[], comments: Comment[], labels: string[], headSha: string, quickSkipsFable?: boolean }} pr
+ * Kim's label counts for the head it was first seen on, which the guard records
+ * in a comment (`kimSeenAt`); on a later head the guard takes the label off.
+ * @param {{ body: string | null, files: ChangedFile[], comments: Comment[], labels: string[], headSha: string, kimSeenAt?: string | null, quickSkipsFable?: boolean }} pr
  * @returns {Verdict}
  */
-export function decide({ body, files, comments, labels, headSha, quickSkipsFable = QUICK_SKIPS_FABLE }) {
+export function decide({ body, files, comments, labels, headSha, kimSeenAt = null, quickSkipsFable = QUICK_SKIPS_FABLE }) {
   const notes = [];
   const paths = files.flatMap((f) => (f.previous ? [f.path, f.previous] : [f.path]));
   const match = (/** @type {RegExp[]} */ rules) => [...new Set(paths.filter((p) => rules.some((r) => r.test(p))))];
@@ -96,10 +104,14 @@ export function decide({ body, files, comments, labels, headSha, quickSkipsFable
   const fableRequired = !(lane === 'quick' && quickSkipsFable);
   const head = headSha.toLowerCase();
   const fableApproved = fableApprovals(comments).includes(head);
-  const kimApproved = labels.includes(KIM_APPROVED);
+  const labelled = labels.includes(KIM_APPROVED);
+  /** @type {Verdict['kimAction']} */
+  const kimAction = !labelled ? null : kimSeenAt === null ? 'record' : kimSeenAt === head ? null : 'revoke';
+  const kimApproved = labelled && kimAction !== 'revoke';
+  if (kimAction === 'revoke') notes.push(`Kim approved ${kimSeenAt.slice(0, 7)}, not this head: the ${KIM_APPROVED} label comes off until Kim adds it again.`);
   if (kim.length && !kimApproved) notes.push(`Kim merges this one (${kim.join(', ')}): Kim adds the ${KIM_APPROVED} label.`);
   if (fableRequired && !fableApproved) notes.push(`Waiting for Fable: comment "Fable review: approve ${head}" after the review.`);
-  return { lane, kim, fableRequired, fableApproved, ok: (kim.length === 0 || kimApproved) && (!fableRequired || fableApproved), notes };
+  return { lane, kim, fableRequired, fableApproved, kimAction, ok: (kim.length === 0 || kimApproved) && (!fableRequired || fableApproved), notes };
 }
 
 /**
@@ -129,15 +141,29 @@ async function pages(path) {
 /** Decide one pull request, label it and post its status. @param {string} repo @param {number} number */
 async function guard(repo, number) {
   const pr = await api(`/repos/${repo}/pulls/${number}`);
-  if (pr.state !== 'open') return;
+  // A status belongs to a commit, not a pull request: only pull requests into the default branch are guarded.
+  if (pr.state !== 'open' || pr.base.ref !== pr.base.repo.default_branch) return;
   const files = (await pages(`/repos/${repo}/pulls/${number}/files`)).map((f) => ({
     path: f.filename, previous: f.previous_filename, status: f.status, changes: f.changes,
     // GitHub sends no patch for a binary file (and for a diff too large to show): either way, not Quick.
     binary: f.patch === undefined && f.status !== 'removed' && f.status !== 'renamed',
   }));
-  const comments = (await pages(`/repos/${repo}/issues/${number}/comments`)).map((c) => ({ body: c.body ?? '', association: c.author_association }));
+  const raw = await pages(`/repos/${repo}/issues/${number}/comments`);
+  const comments = raw.map((c) => ({ body: c.body ?? '', association: c.author_association }));
+  const records = raw.filter((c) => c.user?.login === 'github-actions[bot]' && c.body?.startsWith(KIM_RECORD));
+  // The latest record names a sha, or "none" after a revoke, when the next label is recorded afresh.
+  const kimSeenAt = /^[0-9a-f]{40}$/.exec(records.at(-1)?.body.slice(KIM_RECORD.length).trim() ?? '')?.[0] ?? null;
   const labels = pr.labels.map((l) => l.name);
-  const v = decide({ body: pr.body, files, comments, labels, headSha: pr.head.sha });
+  const v = decide({ body: pr.body, files, comments, labels, headSha: pr.head.sha, kimSeenAt });
+  // A push while this ran would put this verdict on a commit it did not read: the next run decides that one.
+  const now = await api(`/repos/${repo}/pulls/${number}`);
+  if (now.head.sha !== pr.head.sha) return console.log(`#${number} moved on while it was read; the next run guards ${now.head.sha}.`);
+  if (v.kimAction === 'record') await api(`/repos/${repo}/issues/${number}/comments`, { method: 'POST', body: JSON.stringify({ body: `${KIM_RECORD} ${pr.head.sha}` }) });
+  if (v.kimAction === 'revoke') {
+    await api(`/repos/${repo}/issues/${number}/labels/${KIM_APPROVED}`, { method: 'DELETE', missingOk: true });
+    // The next time Kim adds the label, it is recorded on the head of that moment.
+    await api(`/repos/${repo}/issues/${number}/comments`, { method: 'POST', body: JSON.stringify({ body: `${KIM_RECORD} none (the head moved on; add ${KIM_APPROVED} again to approve it)` }) });
+  }
   if (v.kim.length && !labels.includes(KIM_LABEL)) await api(`/repos/${repo}/issues/${number}/labels`, { method: 'POST', body: JSON.stringify({ labels: [KIM_LABEL] }) });
   if (!v.kim.length && labels.includes(KIM_LABEL)) await api(`/repos/${repo}/issues/${number}/labels/${KIM_LABEL}`, { method: 'DELETE', missingOk: true });
   const description = (v.ok ? `${v.lane}: may merge` : `${v.lane}: ${v.notes.at(-1) ?? 'waiting'}`).slice(0, 140);

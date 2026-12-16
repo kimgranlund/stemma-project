@@ -5,18 +5,21 @@
 # change only Kim merges, once Kim has added the kim-approved label. The main
 # ruleset requires `pr-guard` beside `check`, so auto-merge waits for both.
 #
-# pull_request_target and issue_comment run this workflow and the guard from the
-# default branch, never from the pull request, so a pull request cannot loosen
-# its own guard, and it never checks out or runs the pull request's code.
-# A push to main and a daily run re-guard every open pull request, so one opened
-# before the guard existed still gets its status, and the daily run labels the
-# ones open for 48 hours.
+# Every trigger runs this file and the guard from the default branch, never from
+# the pull request, and it never checks out or runs the pull request's code, so
+# a pull request cannot loosen its own guard. Pull request events reach it
+# through pr-guard-request.yml (no permissions) and workflow_run, because
+# GitHub's default event policy blocks pull_request_target in public
+# repositories since 2 December 2026. Every run re-guards every open pull
+# request from its live state and labels the ones open for 48 hours, so runs
+# go one at a time and a newer pending run may replace an older one.
 
 name: PR guard
 
 on:
-  pull_request_target:
-    types: [opened, edited, synchronize, reopened, ready_for_review, labeled, unlabeled]
+  workflow_run:
+    workflows: [PR guard request]
+    types: [completed]
   issue_comment:
     types: [created, edited, deleted]
   push:
@@ -32,7 +35,7 @@ permissions:
   issues: write
 
 concurrency:
-  group: pr-guard-${{ github.event.pull_request.number || github.event.issue.number || 'all' }}
+  group: pr-guard
   cancel-in-progress: false
 
 jobs:
@@ -54,5 +57,4 @@ jobs:
       - name: Guard
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          NUMBER: ${{ github.event.pull_request.number || github.event.issue.number || '--all' }}
-        run: node scripts/pr-guard.mjs "$NUMBER"
+        run: node scripts/pr-guard.mjs --all
