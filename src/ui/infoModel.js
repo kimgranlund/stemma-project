@@ -10,7 +10,7 @@ import { round2 } from '../core/geometry.js';
 /**
  * What the Info panel shows, as plain data.
  * @param {{ font: any, glyph: string, master: string, layer: any, selection: string[], agentSelection?: boolean, measure: (layer: any) => { nodes: Map<string, any>, handles: Map<string, any> } }} state
- * @returns {{ kind: 'layer', paths: number, nodes: number, smart: any[] } | { kind: 'many', count: number, byAgent: boolean } | { kind: 'one', point: any, address: string, rows: [string, string][], others: [string, string][] } | { kind: 'none' }}
+ * @returns {{ kind: 'layer', paths: number, nodes: number, smart: any[] } | { kind: 'component', id: string, base: string, address: string, x: number, y: number, rawX: number, rawY: number, bind: string, smart: any[] } | { kind: 'many', count: number, byAgent: boolean } | { kind: 'one', point: any, address: string, rows: [string, string][], others: [string, string][] } | { kind: 'none' }}
  */
 export function infoModel({ font, glyph, master, layer, selection, agentSelection = false, measure }) {
   if (!selection.length) {
@@ -18,6 +18,17 @@ export function infoModel({ font, glyph, master, layer, selection, agentSelectio
     return { kind: 'layer', paths: layer.paths.length, nodes: m.nodes.size, smart: smartRows(font, masterOfTarget(master), layer) };
   }
   if (selection.length > 1) return { kind: 'many', count: selection.length, byAgent: !!agentSelection };
+  // One component selected: what it places, its offset and binding, and the sliders of that placement alone, as
+  // Glyphs shows the base's Info box for a selected component (Handbook, Components, read 2026-12-16).
+  const comp = (layer.components ?? []).find((/** @type {any} */ c) => c.id === selection[0]);
+  if (comp) {
+    const [x, y] = comp.transform.slice(4, 6);
+    return {
+      kind: 'component', id: comp.id, base: comp.base, address: `${glyph}/${targetSpelling(font, master)}/${comp.id}`,
+      x: round2(x), y: round2(y), rawX: x, rawY: y, bind: comp.bind?.anchor ? `${comp.bind.mode} on ${comp.bind.anchor}` : comp.bind?.mode ?? 'none',
+      smart: smartRows(font, masterOfTarget(master), { components: [comp] }),
+    };
+  }
   const hit = findPoint(layer, selection[0]);
   if (!hit) return { kind: 'none' };
   const p = hit.point;

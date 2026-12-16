@@ -28,6 +28,7 @@ export function mountInfo({ ui, session, root, measure }) {
       <${Match} when=${() => model().kind === 'layer'}>${() => Layer(model())}</${Match}>
       <${Match} when=${() => model().kind === 'many'}>${() => tpl`<p>${`${model().count} points selected${model().byAgent ? ' by the agent' : ''}.`}</p>`}</${Match}>
       <${Match} when=${() => model().kind === 'one'}>${() => One(model())}</${Match}>
+      <${Match} when=${() => model().kind === 'component'}>${() => Component(model())}</${Match}>
     </${Switch}>`;
   }
 
@@ -49,6 +50,22 @@ export function mountInfo({ ui, session, root, measure }) {
             onChange=${(e) => commit([{ op: 'setComponentValues', args: { id: c.id, values: { [a.name]: Number(e.currentTarget.value) } } }], `Set ${a.name}`)} /><output ref=${(el) => { out = el; }}>${a.shown}</output></span>`,
         ];
       })}</div>`;
+  }
+
+  /** One selected component: its base, offset (typing runs moveComponent, as a drag does) and its own sliders. */
+  function Component(m) {
+    const set = (axis) => (e) => {
+      const v = Number(e.currentTarget.value);
+      commit([{ op: 'moveComponent', args: { id: m.id, dx: axis === 'x' ? v - m.rawX : 0, dy: axis === 'y' ? v - m.rawY : 0 } }], 'Set position');
+    };
+    return tpl`<div class="info-grid">
+      <span class="muted">id</span><span>${m.address}</span>
+      <span class="muted">base</span><span>${m.base}</span>
+      <span class="muted">x</span><span><input data-axis="x" type="number" step="1" value=${m.x} onChange=${set('x')} /></span>
+      <span class="muted">y</span><span><input data-axis="y" type="number" step="1" value=${m.y} onChange=${set('y')} /></span>
+      <span class="muted">follows</span><span>${m.bind}</span>
+    </div>
+    ${m.smart.map(SmartRow)}`;
   }
 
   function One(m) {

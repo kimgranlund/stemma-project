@@ -312,6 +312,10 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 .outline-fill { fill: var(--outline-fill); stroke: none; }
 .outline.live { stroke: none; fill: var(--outline-stroke); fill-opacity: 0.18; }
 .outline.source { fill: none; stroke: var(--outline-stroke); stroke-width: 1; }
+/* A component's drawn outline: dashed, so a placement reads apart from the glyph's own paths; selected or found, coloured. */
+.outline.component { fill: none; stroke: var(--outline-stroke); stroke-width: 1; stroke-dasharray: 4 3; }
+.outline.component.selected { stroke: var(--selection); stroke-width: 2; stroke-dasharray: none; }
+.outline.component.found { stroke: var(--highlight); stroke-width: 2; }
 .handle-line { stroke: var(--handle); stroke-width: 1; }
 .handle-line.faint, .handle.faint { opacity: 0.25; }
 /* More contrast asked for: marks dimmed only for quiet take their full colour (src/ui/uiColors.js, DIMMED › more). */

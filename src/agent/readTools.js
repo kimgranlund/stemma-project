@@ -12,6 +12,7 @@ import { measureLayer, measures } from '../measure/index.js';
 import { layerToSVG } from '../core/svgpath.js';
 import { vocab } from '../vocab/index.js';
 import { findInPool, checkInPool, measureInPool, boundsInPool } from '../workers/jobs.js';
+import { refuseComponents } from '../select/selector.js';
 import { treatments, treatmentDefaults } from '../treatments/index.js';
 import { SKELETONS, SKELETON_FORMAT } from '../draw/index.js';
 import { createModelTools } from '../tools/modelTools.js';
@@ -149,6 +150,7 @@ export function readTools(shared) {
       if (typeof list === 'string' && list.startsWith('$')) {
         const set = s.sets.get(list);
         if (!set) throw new Error(`No result set ${list}. Sets: ${[...s.sets.keys()].join(', ') || 'none yet'}`);
+        refuseComponents(set.parsed, 'measure');
         list = set.ids.filter((a) => !isInkAddress(a));
       }
       if (list === undefined || list === '@selection') list = [...s.selection];
