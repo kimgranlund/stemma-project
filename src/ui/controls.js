@@ -186,8 +186,8 @@ class UIMenuButton extends Base {
       const all = stops();
       const at = all.indexOf(/** @type {HTMLElement} */ (e.target));
       if (at < 0) return;
-      // In a field, Home and End move the caret; only Up and Down leave it.
-      const field = /** @type {HTMLElement} */ (e.target).matches('input');
+      // In a text field, Home and End move the caret; only Up and Down leave it. A checkbox row takes them all.
+      const field = /** @type {HTMLElement} */ (e.target).matches('input:not([type="checkbox"])');
       if ((field && e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || modified(e)) return;
       const to = nextIndex(e.key, at, all.length, 'vertical');
       if (to === null) return;
