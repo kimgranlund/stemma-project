@@ -214,13 +214,14 @@ export function editTools(shared) {
     return { byGlyph, tags, skipped, selector: String(target) };
   }
 
-  async function collectTargets(target) {
+  /** @param {any} target @param {string} [fallback] the treatment's own default target */
+  async function collectTargets(target, fallback = '@current / all >> corner[concave][sharp]') {
     const byGlyph = new Map();
     const add = (g, tg) => {
       if (!byGlyph.has(g)) byGlyph.set(g, new Map());
       byGlyph.get(g).set(targetId(tg), tg);
     };
-    if (target === undefined) target = '@current / all >> corner[concave][sharp]';
+    if (target === undefined) target = fallback;
     if (typeof target === 'string' && target.startsWith('$')) {
       const set = s.sets.get(target);
       if (!set) throw new Error(`No result set ${target}. Sets: ${[...s.sets.keys()].join(', ') || 'none yet'}`);
@@ -391,7 +392,7 @@ export function editTools(shared) {
     /**
      * Apply an L2 treatment. target: a $set handle, a selector (run on the ink
      * outline, so junctions of overlapping strokes count) or ids in the current
-     * glyph; default 'sharp inside corners in this glyph'. params override the
+     * glyph; default the treatment's defaultTarget, else 'sharp inside corners in this glyph'. params override the
      * font's defaults. mode 'live' (default) attaches the treatment; 'bake' also
      * turns it into nodes. Targets that fail in any master are skipped with a reason.
      * Goes through edit, so the caller policy decides: the agent's applies directly
@@ -424,7 +425,7 @@ export function editTools(shared) {
 
       const ending = T.targetKind === 'ending';
       const shaped = T.targetKind === 'shape';
-      const collected = shaped ? collectShapes(target) : ending ? collectEndings(target) : await collectTargets(target);
+      const collected = shaped ? collectShapes(target) : ending ? collectEndings(target) : await collectTargets(target, T.defaultTarget);
       const { byGlyph, selector } = collected;
       const skipped = [...(collected.skipped ?? [])];
       const steps = [];
@@ -480,13 +481,13 @@ export function editTools(shared) {
         treatment: type,
         mode,
         selector,
-        ...(ending ? { serifs: count } : profile ? { corners: count, source: profile.name } : shaped ? { shapes: count } : { traps: count }),
+        ...(ending ? { serifs: count } : profile ? { corners: count, source: profile.name } : shaped ? { shapes: count } : type === 'inkTrap' ? { traps: count } : { corners: count }),
         glyphs: [...new Set(steps.map((st) => st.glyph).filter(Boolean))],
         params: profile ? { ...effective, source: profile.name } : effective,
         fromFontDefaults: Object.keys(defaults).filter((k) => !(k in params)),
         ...(ending
           ? { tagged: [...(collected.tags?.keys() ?? [])].filter((g) => steps.some((st) => st.glyph === g)) }
-          : profile || shaped ? {} : { nodesPerTrap: { notch: 2, round: 2, slot: 3 }[effective.shape] ?? 2 }),
+          : type !== 'inkTrap' ? {} : { nodesPerTrap: { notch: 2, round: 2, slot: 3 }[effective.shape] ?? 2 }),
         skipped: skipped.slice(0, 20),
         skippedCount: skipped.length,
         // Where the selector's targets were found and where the dry run ran (W1).
@@ -503,7 +504,8 @@ export function editTools(shared) {
         s.log.push({ tool: 'apply', treatment: type, placed: 0, skipped: skipped.length });
         return { ...summary, applied: false, note: skipped.length ? 'every target was skipped; see skipped for the reasons' : 'no targets matched' };
       }
-      const label = why ?? (shaped ? `${effective.count} ${effective.pattern} lines on ${count} shape${count === 1 ? '' : 's'}` : profile ? `Corner component ${profile.name} on ${count} corner${count === 1 ? '' : 's'}` : ending
+      const corners = `${count} corner${count === 1 ? '' : 's'}`;
+      const label = why ?? (type === 'roundCorner' ? `Round ${corners} to radius ${fmtLength(effective.radius)}` : type === 'chamfer' ? `Chamfer ${corners} by ${fmtLength(effective.length)}` : shaped ? `${effective.count} ${effective.pattern} lines on ${count} shape${count === 1 ? '' : 's'}` : profile ? `Corner component ${profile.name} on ${count} corner${count === 1 ? '' : 's'}` : ending
         ? `Serifs ${fmtLength(effective.thickness)} thick reaching ${fmtLength(effective.extend)}${effective.bracket ? `, bracket ${fmtLength(effective.bracket)}` : ''} on ${count} ending${count === 1 ? '' : 's'}`
         : `${T.label ?? 'Ink traps'} at ${fmtLength(effective.depth)} deep on ${count} inside corner${count === 1 ? '' : 's'}`);
       const bakeJunctions = mode === 'bake' && inkedAny;

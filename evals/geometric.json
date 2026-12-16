@@ -3118,6 +3118,31 @@
    ]
   },
   {
+   "id": "stroke-short-plumb-segment",
+   "category": "shape",
+   "request": "Draw a stem that tapers into a curved tail through a short, almost plumb piece, add the extremes, then check it.",
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"tail\"}},{\"op\":\"addStroke\",\"args\":{\"points\":[[400.5,715.3],[400.5,468,\"smooth\"],[400.5,454,\"o\"],[400.6,440.3,\"o\"],[400.6,426.9,\"smooth\"],[400.6,371,\"o\"],[398.5,319.1,\"o\"],[376.7,264.4]],\"widths\":[{\"Light\":67.7,\"Bold\":90},{\"Light\":67.7,\"Bold\":90},{\"Light\":62.1,\"Bold\":84},{\"Light\":38.7,\"Bold\":52}]}},{\"op\":\"addExtremes\",\"args\":{}}] -- Tail",
+    "check"
+   ],
+   "expect": [
+    {
+     "checks": "tail",
+     "none": [
+      "missingExtremum",
+      "handleTriangle",
+      "zeroHandle",
+      "wrongDirection",
+      "zeroArea",
+      "openPath"
+     ]
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
    "id": "stroke-joins-same-in-every-master",
    "category": "shape",
    "request": "A zigzag stroke whose turns differ between masters keeps the same structure in both.",
@@ -8533,6 +8558,600 @@
      "runs": 10,
      "widths": [6, 6, 6, 6, 6, 6, 6, 6, 6, 6],
      "tolerance": 0.5
+    }
+   ]
+  },
+  {
+   "id": "treat-round-corner-outside",
+   "category": "treatment",
+   "request": "Round the outside corners of the n's stems, radius 10.",
+   "calls": [
+    "apply roundCorner 'n / all >> corner[convex]' --radius 10"
+   ],
+   "expect": [
+    {
+     "result": "treatment",
+     "equals": "roundCorner"
+    },
+    {
+     "result": "corners",
+     "equals": 6
+    },
+    {
+     "result": "mode",
+     "equals": "live"
+    },
+    {
+     "undo": "Round 6 corners to radius 10 units"
+    },
+    {
+     "ink": "n/Light",
+     "y": 2.929,
+     "first": [
+      82.929,
+      117.071
+     ],
+     "tolerance": 0.05,
+     "live": true
+    },
+    {
+     "ink": "n/Light",
+     "y": 1,
+     "first": [
+      85.641,
+      114.359
+     ],
+     "tolerance": 0.05,
+     "live": true
+    },
+    {
+     "ink": "n/Bold",
+     "y": 1,
+     "first": [
+      55.641,
+      154.359
+     ],
+     "tolerance": 0.05,
+     "live": true
+    },
+    {
+     "nodeCount": "n/Light",
+     "equals": 12
+    },
+    {
+     "treatment": "n/Bold",
+     "type": "roundCorner",
+     "count": 6
+    }
+   ]
+  },
+  {
+   "id": "treat-round-corner-default",
+   "category": "treatment",
+   "request": "Round the corners of this glyph.",
+   "glyph": "v",
+   "calls": [
+    "apply round corners"
+   ],
+   "expect": [
+    {
+     "result": "treatment",
+     "equals": "roundCorner"
+    },
+    {
+     "result": "corners",
+     "equals": 6
+    },
+    {
+     "result": "params.radius",
+     "equals": 8
+    },
+    {
+     "result": "fromFontDefaults",
+     "equals": [
+      "radius"
+     ]
+    },
+    {
+     "treatment": "v/Light",
+     "type": "roundCorner",
+     "count": 6
+    }
+   ]
+  },
+  {
+   "id": "treat-round-corner-per-master",
+   "category": "treatment",
+   "request": "Round the n's outside corners, 10 units in Light and 20 in Bold.",
+   "calls": [
+    {
+     "tool": "apply",
+     "input": {
+      "treatment": "roundCorner",
+      "target": "n / all >> corner[convex]",
+      "params": {
+       "radius": {
+        "Light": 10,
+        "Bold": 20
+       }
+      }
+     }
+    }
+   ],
+   "expect": [
+    {
+     "result": "corners",
+     "equals": 6
+    },
+    {
+     "ink": "n/Light",
+     "y": 1,
+     "first": [
+      85.641,
+      114.359
+     ],
+     "tolerance": 0.05,
+     "live": true
+    },
+    {
+     "ink": "n/Bold",
+     "y": 1,
+     "first": [
+      63.755,
+      146.245
+     ],
+     "tolerance": 0.05,
+     "live": true
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "treat-round-corner-inside",
+   "category": "treatment",
+   "request": "Fill the v's crotch with a round, radius 10.",
+   "glyph": "v",
+   "calls": [
+    "apply roundCorner 'v / all >> corner[concave]' --radius 10"
+   ],
+   "expect": [
+    {
+     "result": "corners",
+     "equals": 1
+    },
+    {
+     "ink": "v/Light",
+     "y": 60,
+     "runs": 2
+    },
+    {
+     "ink": "v/Light",
+     "y": 60,
+     "live": true,
+     "runs": 1
+    }
+   ]
+  },
+  {
+   "id": "treat-round-corner-too-big",
+   "category": "treatment",
+   "request": "Round the v's outside corners with a 300 unit radius.",
+   "glyph": "v",
+   "calls": [
+    "apply roundCorner 'v / all >> corner[convex]' --radius 300"
+   ],
+   "expect": [
+    {
+     "result": "corners",
+     "equals": 0
+    },
+    {
+     "result": "skipped.0.reason",
+     "matches": "radius 300u needs .*u of each side, and the sides are"
+    },
+    {
+     "unchanged": true
+    }
+   ]
+  },
+  {
+   "id": "treat-round-corner-pill-refused",
+   "category": "treatment",
+   "request": "Round the n's stem ends into half circles, radius 20.",
+   "calls": [
+    "apply roundCorner 'n / all >> corner[convex]' --radius 20"
+   ],
+   "expect": [
+    {
+     "result": "corners",
+     "equals": 3
+    },
+    {
+     "result": "skipped.0.reason",
+     "matches": "meets the cut at the next corner"
+    },
+    {
+     "treatment": "n/Bold",
+     "type": "roundCorner",
+     "count": 3
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "treat-round-corner-bake",
+   "category": "treatment",
+   "request": "Round the n's outside corners by 10 and make them real nodes.",
+   "calls": [
+    "apply roundCorner 'n / all >> corner[convex]' --radius 10 --bake"
+   ],
+   "expect": [
+    {
+     "result": "applied",
+     "equals": true
+    },
+    {
+     "nodeCount": "n/Light",
+     "equals": 18
+    },
+    {
+     "handleCount": "n/Light",
+     "equals": 20
+    },
+    {
+     "nodeNear": "n/Light",
+     "x": 80,
+     "y": 10,
+     "type": "tangent",
+     "tolerance": 0
+    },
+    {
+     "nodeNear": "n/Light",
+     "x": 90,
+     "y": 0,
+     "type": "tangent",
+     "tolerance": 0
+    },
+    {
+     "ink": "n/Light",
+     "y": 1,
+     "first": [
+      85.6,
+      114.4
+     ],
+     "tolerance": 0.5
+    },
+    {
+     "compatible": true
+    },
+    {
+     "treatment": "n/Light",
+     "count": 0
+    }
+   ]
+  },
+  {
+   "id": "treat-chamfer-outside",
+   "category": "treatment",
+   "request": "Chamfer the outside corners of the n's stems by 10 units.",
+   "calls": [
+    "apply chamfer 'n / all >> corner[convex]' --length 10"
+   ],
+   "expect": [
+    {
+     "result": "treatment",
+     "equals": "chamfer"
+    },
+    {
+     "result": "corners",
+     "equals": 6
+    },
+    {
+     "undo": "Chamfer 6 corners by 10 units"
+    },
+    {
+     "ink": "n/Light",
+     "y": 5,
+     "first": [
+      85,
+      115
+     ],
+     "tolerance": 0.05,
+     "live": true
+    },
+    {
+     "ink": "n/Light",
+     "y": 1,
+     "first": [
+      89,
+      111
+     ],
+     "tolerance": 0.05,
+     "live": true
+    },
+    {
+     "ink": "n/Bold",
+     "y": 1,
+     "first": [
+      59,
+      151
+     ],
+     "tolerance": 0.05,
+     "live": true
+    }
+   ]
+  },
+  {
+   "id": "treat-chamfer-bake",
+   "category": "treatment",
+   "request": "Bevel the n's outside corners by 10 and bake them.",
+   "calls": [
+    "apply bevel 'n / all >> corner[convex]' --length 10 --bake"
+   ],
+   "expect": [
+    {
+     "result": "treatment",
+     "equals": "chamfer"
+    },
+    {
+     "nodeCount": "n/Bold",
+     "equals": 18
+    },
+    {
+     "handleCount": "n/Bold",
+     "equals": 8
+    },
+    {
+     "nodeNear": "n/Bold",
+     "x": 50,
+     "y": 10,
+     "type": "corner",
+     "tolerance": 0
+    },
+    {
+     "nodeNear": "n/Bold",
+     "x": 60,
+     "y": 0,
+     "type": "corner",
+     "tolerance": 0
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "treat-round-corner-tune",
+   "category": "treatment",
+   "request": "Round the n's bottom left corner by 10, then make it 15.",
+   "calls": [
+    {
+     "tool": "apply",
+     "input": {
+      "treatment": "roundCorner",
+      "ids": [
+       "n2"
+      ],
+      "params": {
+       "radius": 10
+      }
+     }
+    },
+    "tune t1 --radius 15"
+   ],
+   "expect": [
+    {
+     "result": "placements.0.perMaster.Light.radius",
+     "equals": 15
+    },
+    {
+     "treatment": "n/Light",
+     "type": "roundCorner",
+     "count": 1,
+     "target": "n2",
+     "params": {
+      "radius": 15
+     }
+    },
+    {
+     "ink": "n/Light",
+     "y": 1,
+     "first": [
+      89.615,
+      120
+     ],
+     "tolerance": 0.05,
+     "live": true
+    },
+    {
+     "undoDepth": 2
+    }
+   ]
+  },
+  {
+   "id": "treat-round-corner-tune-neighbour-refused",
+   "category": "treatment",
+   "request": "Round both bottom corners of the n's left stem by 10, then make the left one 35.",
+   "calls": [
+    {
+     "tool": "apply",
+     "input": {
+      "treatment": "roundCorner",
+      "ids": [
+       "n2",
+       "n3"
+      ],
+      "params": {
+       "radius": 10
+      }
+     }
+    },
+    "tune t1 --radius 35"
+   ],
+   "expect": [
+    {
+     "result": "applied",
+     "equals": false
+    },
+    {
+     "result": "skippedMasters.0.master",
+     "equals": "Light"
+    },
+    {
+     "result": "skippedMasters.0.reason",
+     "matches": "t2 would no longer be drawn: .*meets the cut at the next corner"
+    },
+    {
+     "treatment": "n/Light",
+     "type": "roundCorner",
+     "count": 2,
+     "target": "n2",
+     "params": {
+      "radius": 10
+     }
+    },
+    {
+     "undoDepth": 1
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "treat-chamfer-default",
+   "category": "treatment",
+   "request": "Chamfer the corners of this glyph.",
+   "glyph": "v",
+   "calls": [
+    "apply chamfers"
+   ],
+   "expect": [
+    {
+     "result": "treatment",
+     "equals": "chamfer"
+    },
+    {
+     "result": "corners",
+     "equals": 6
+    },
+    {
+     "result": "params.length",
+     "equals": 8
+    },
+    {
+     "result": "fromFontDefaults",
+     "equals": [
+      "length"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "treat-round-corner-tune-pair-refused",
+   "category": "treatment",
+   "request": "Round both bottom corners of the n's left stem by 10, then make both 22.",
+   "calls": [
+    {
+     "tool": "apply",
+     "input": {
+      "treatment": "roundCorner",
+      "ids": [
+       "n2",
+       "n3"
+      ],
+      "params": {
+       "radius": 10
+      }
+     }
+    },
+    "tune t1,t2 --radius 22"
+   ],
+   "expect": [
+    {
+     "result": "applied",
+     "equals": false
+    },
+    {
+     "result": "skippedMasters.0.master",
+     "equals": "Light"
+    },
+    {
+     "result": "skippedMasters.0.reason",
+     "matches": "meets the cut at the next corner"
+    },
+    {
+     "undoDepth": 1
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "treat-round-corner-tune-pair-fits",
+   "category": "treatment",
+   "request": "Round the n's bottom left corner by 10 and the bottom right of that stem by 25, then make both 18.",
+   "calls": [
+    {
+     "tool": "apply",
+     "input": {
+      "treatment": "roundCorner",
+      "ids": [
+       "n2"
+      ],
+      "params": {
+       "radius": 10
+      }
+     }
+    },
+    {
+     "tool": "apply",
+     "input": {
+      "treatment": "roundCorner",
+      "ids": [
+       "n3"
+      ],
+      "params": {
+       "radius": 25
+      }
+     }
+    },
+    "tune t1,t2 --radius 18"
+   ],
+   "expect": [
+    {
+     "result": "applied",
+     "equals": true
+    },
+    {
+     "result": "skippedMasters",
+     "equals": []
+    },
+    {
+     "treatment": "n/Light",
+     "type": "roundCorner",
+     "count": 2,
+     "params": {
+      "radius": 18
+     }
+    },
+    {
+     "ink": "n/Light",
+     "y": 1,
+     "live": true,
+     "first": [
+      92.084,
+      107.916
+     ],
+     "tolerance": 0.05
+    },
+    {
+     "compatible": true
     }
    ]
   },
