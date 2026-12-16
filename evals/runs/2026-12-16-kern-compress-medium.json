@@ -1,0 +1,90 @@
+{
+ "run": "2026-12-16T10:39:52.689Z",
+ "model": "claude-opus-5-5",
+ "git": "83f8c82",
+ "dirty": false,
+ "config": "9224233d15a7",
+ "system": "41e1bcebc8df",
+ "tools": "fffd342c4ba8",
+ "skills": "fcb10ceba92b",
+ "casesFile": "evals/agent.json",
+ "cases": "54f6fa601f34",
+ "effort": "medium",
+ "repeats": [
+  {
+   "repeat": 1,
+   "summary": {
+    "cases": 1,
+    "scored": 1,
+    "infraErrors": 0,
+    "passed": 1,
+    "byCategory": {
+     "kerning": [
+      1,
+      1
+     ]
+    },
+    "askedWhenVague": "0/0",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 10,
+    "toolErrors": 0,
+    "modelCalls": 6,
+    "medianSeconds": 10.502,
+    "medianCost": 0.17316179999999998,
+    "totalCost": 0.17316179999999998,
+    "outputTokens": 989
+   },
+   "records": [
+    {
+     "id": "kern-compress",
+     "category": "kerning",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 10,
+     "toolErrors": 0,
+     "modelCalls": 6,
+     "usage": {
+      "input_tokens": 14,
+      "cache_creation_input_tokens": 26192,
+      "cache_read_input_tokens": 111829,
+      "output_tokens": 989
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I cleaned this up in Light, as one undo step: \"Move n/m/h–o kerning onto the n group in Light\".\n\n- **Added:** one group pair, the n group (n, m, h) against **o** at **−15**.\n- **Removed:** the three single pairs n–o, m–o and h–o, each also at −15.\n\nI checked each pair after the change. n–o, m–o and h–o still come out at −15 in Light, so the spacing hasn't changed. Bold had none of these pairs and still has none."
+     ],
+     "ms": 10502,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Move n/m/h–o kerning onto the n group in Light"
+     ],
+     "script": [
+      "# request: In Light, n, m and h are each kerned against o by the same amount, one pair at a time, though they share a kerning group. Clean that up so the group carries it, without changing how anything is spaced.",
+      "glyph m",
+      "master Light",
+      "kerning --master Light",
+      "kerning n o",
+      "kerning m o",
+      "kerning h o",
+      "help setKerningPair",
+      "help deleteKerningPair",
+      "edit [{\"op\":\"setKerningPair\",\"args\":{\"first\":\"@n\",\"second\":\"o\",\"value\":-15,\"masters\":[\"Light\"]}},{\"op\":\"deleteKerningPair\",\"args\":{\"first\":\"n\",\"second\":\"o\",\"masters\":[\"Light\"]}},{\"op\":\"deleteKerningPair\",\"args\":{\"first\":\"m\",\"second\":\"o\",\"masters\":[\"Light\"]}},{\"op\":\"deleteKerningPair\",\"args\":{\"first\":\"h\",\"second\":\"o\",\"masters\":[\"Light\"]}}] --glyph m --master Light -- Move n/m/h–o kerning onto the n group in Light",
+      "kerning m o",
+      "kerning n o",
+      "kerning h o",
+      "# end of request"
+     ],
+     "unknownWords": []
+    }
+   ]
+  }
+ ]
+}

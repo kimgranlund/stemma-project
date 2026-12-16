@@ -1384,6 +1384,19 @@
       "masters": "local"
     },
     {
+      "id": "operation:tidy-kerning", "code": "tidyKerning",
+      "prefLabel": "tidy kerning",
+      "definition": "Glyphs' kerning Clean Up and Compress.",
+      "namespace": "kerning",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": true,
+        "idempotent": false
+      },
+      "masters": "local"
+    },
+    {
       "id": "operation:transform-kerning", "code": "transformKerning",
       "prefLabel": "transform kerning",
       "altLabel": [
