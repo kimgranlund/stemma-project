@@ -1,0 +1,167 @@
+#!/usr/bin/env node
+// Glyph cells in the browser (src/ui/glyphCells.js; docs/design/ui-components.md, "Glyph cells"): the Glyphs pane and
+// the Grid scene draw only the cells in view. It opens a crafted font of 5,000 glyphs (test/fixtures/craftedFont.js)
+// through the font input and holds counts, not times: at most 200 cells and 200 SVG strings built for the open, one
+// more string after a one-glyph edit, the last cell drawn after a scroll to the end. Then the APG grid's keyboard,
+// copied from ui-grid's manifest keymap (Affine UI, kit/components/grid/grid.manifest.ts, read 16 December 2026), focus
+// kept on a cell scrolled away and back, a glyph from the canvas scrolled to, and the Grid's Space and Enter. Needs
+// Playwright's Chromium and a running server (npm run smoke:timing starts one).
+//   node scripts/glyph-cells-smoke.cjs [url]
+
+const { chromium } = require('playwright');
+const { writeFileSync, mkdtempSync } = require('node:fs');
+const { join } = require('node:path');
+const { tmpdir } = require('node:os');
+
+const GLYPHS = 5000;
+const CAP = 200;
+
+(async () => {
+  const url = process.argv[2] ?? 'http://localhost:5173/';
+  const { craftedFont } = await import('../test/fixtures/craftedFont.js');
+  const file = join(mkdtempSync(join(tmpdir(), 'stemma-cells-')), 'Cells.otf');
+  writeFileSync(file, await craftedFont({ count: GLYPHS + 1 }));
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  let failed = 0;
+  const fail = (msg) => { console.error('FAIL', msg); failed++; };
+  const ok = (msg) => console.log('ok', msg);
+  const frames = (n = 2) => page.evaluate((n) => new Promise((r) => { const step = (k) => (k ? requestAnimationFrame(() => step(k - 1)) : r()); step(n); }), n);
+  await page.goto(url);
+  await page.waitForFunction(() => window.stemma?.session?.font && window.stemma?.files);
+  if (await page.getAttribute('[data-rail="glyphs"]', 'aria-expanded') !== 'true') await page.click('[data-rail="glyphs"]');
+  await frames();
+  const counts = () => page.evaluate(() => ({ ...window.stemma.debug.cells }));
+
+  // The open: counts of what was built.
+  const before = await counts();
+  const id = await page.evaluate(() => window.stemma.session.font.project?.manifest?.id ?? null);
+  await page.setInputFiles('[data-act=font-input]', file);
+  await page.waitForFunction((id) => (window.stemma.session.font.project?.manifest?.id ?? null) !== id && Object.keys(window.stemma.session.font.glyphs).length > 1000, id, { timeout: 120000 });
+  await frames(3);
+  const opened = await counts();
+  const built = { cells: opened.cells - before.cells, svgs: opened.svgs - before.svgs };
+  const glyphs = await page.evaluate(() => Object.keys(window.stemma.session.font.glyphs).length);
+  if (built.cells > CAP || built.svgs > CAP || built.cells < 1) fail(`opening ${glyphs} glyphs built ${JSON.stringify(built)}; at most ${CAP} of each`);
+  else ok(`opening ${glyphs} glyphs built ${built.cells} cells and ${built.svgs} SVG strings`);
+
+  // The grid's markup: role grid with its counts, rows with their index, cells with aria-selected, one tab stop.
+  const aria = await page.evaluate(() => {
+    const g = document.getElementById('glyph-list');
+    const cells = [...g.querySelectorAll('[role="row"] > [role="gridcell"]')];
+    return { role: g.getAttribute('role'), rowcount: Number(g.getAttribute('aria-rowcount')), colcount: Number(g.getAttribute('aria-colcount')), rows: g.querySelectorAll('[role="row"][aria-rowindex]').length, cells: cells.length, selected: cells.filter((c) => c.getAttribute('aria-selected') === 'true').map((c) => c.dataset.glyph), stops: cells.filter((c) => c.tabIndex === 0).length, buttons: g.querySelectorAll('button').length, glyph: window.stemma.session.state.glyph };
+  });
+  if (aria.role !== 'grid' || aria.rowcount !== Math.ceil(glyphs / aria.colcount) || !aria.rows || aria.stops !== 1 || aria.buttons || aria.selected.join() !== aria.glyph) fail(`grid markup ${JSON.stringify(aria)}`);
+  else ok(`role grid, ${aria.rowcount} rows of ${aria.colcount}, ${aria.rows} drawn, one tab stop, the glyph in view selected`);
+
+  // A one-glyph edit builds one string, the edited glyph's.
+  await page.evaluate(() => {
+    const s = window.stemma.session, m = s.state.master;
+    s.tools.edit([{ op: 'setWidth', args: { width: s.font.glyphs[s.state.glyph].layers[m].width + 7 } }], { glyph: s.state.glyph });
+  });
+  await frames();
+  const edited = await counts();
+  if (edited.svgs - opened.svgs !== 1 || edited.cells !== opened.cells) fail(`a one-glyph edit built ${edited.svgs - opened.svgs} strings and ${edited.cells - opened.cells} cells; expected 1 and 0`);
+  else ok('a one-glyph edit builds one SVG string and no cell');
+
+  // A scroll to the end draws the last cell.
+  const last = await page.evaluate(() => Object.keys(window.stemma.session.font.glyphs).at(-1));
+  await page.evaluate(() => { const p = document.querySelector('#glyph-list').closest('.pane-body'); p.scrollTop = p.scrollHeight; });
+  await frames(3);
+  const end = await page.evaluate((last) => {
+    const c = document.querySelector(`#glyph-list [data-glyph="${last}"]`), p = document.querySelector('#glyph-list').closest('.pane-body');
+    if (!c) return { drawn: false };
+    const a = c.getBoundingClientRect(), b = p.getBoundingClientRect();
+    return { drawn: true, inView: a.top >= b.top - 1 && a.bottom <= b.bottom + 1, cells: document.querySelectorAll('#glyph-list [role="gridcell"]').length };
+  }, last);
+  if (!end.drawn || !end.inView || end.cells > CAP) fail(`after a scroll to the end ${JSON.stringify(end)}`);
+  else ok(`a scroll to the end draws the last cell in view (${end.cells} cells drawn)`);
+
+  // The keyboard: ui-grid's keymap rows on a cell in the middle of the pane. Positions are glyph indexes.
+  const cols = aria.colcount;
+  const keyCase = async (start, keys, expect, says) => {
+    await page.evaluate(() => { const p = document.querySelector('#glyph-list').closest('.pane-body'); p.scrollTop = 0; });
+    await frames();
+    const name = await page.evaluate((i) => Object.keys(window.stemma.session.font.glyphs)[i], start);
+    await page.evaluate((name) => { window.stemma.session.canvas.setGlyph(name); }, name);
+    await frames(3);
+    await page.keyboard.press('Shift'); // the last input is the keyboard, so the cell is marked as reached by it
+    await page.focus(`#glyph-list [data-glyph="${name}"]`);
+    for (const k of keys) await page.keyboard.press(k);
+    await frames();
+    const got = await page.evaluate(() => { const a = document.activeElement; return a?.dataset?.glyph ? Object.keys(window.stemma.session.font.glyphs).indexOf(a.dataset.glyph) : -1; });
+    if (got !== expect) fail(`${says}: ${keys.join(' ')} from ${start} went to ${got}, expected ${expect}`);
+    else ok(`${says} (${keys.join(' ')})`);
+  };
+  const mid = 2 * cols + 1;
+  const page_ = await page.evaluate(() => { const p = document.querySelector('#glyph-list').closest('.pane-body'), c = document.querySelector('#glyph-list [role="gridcell"]'); return Math.max(1, Math.floor(p.clientHeight / (c.getBoundingClientRect().height + parseFloat(getComputedStyle(document.getElementById('glyph-list')).rowGap)))); });
+  await keyCase(mid, ['ArrowRight'], mid + 1, 'Right moves to the next cell');
+  await keyCase(mid, ['ArrowLeft'], mid - 1, 'Left moves to the previous cell');
+  await keyCase(mid, ['ArrowDown'], mid + cols, 'Down moves to the cell in the same column of the next row');
+  await keyCase(mid, ['ArrowUp'], mid - cols, 'Up moves to the cell in the same column of the previous row');
+  await keyCase(mid, ['Home'], 2 * cols, 'Home moves to the first cell of the row');
+  await keyCase(mid, ['End'], 3 * cols - 1, 'End moves to the last cell of the row');
+  await keyCase(mid, ['Control+Home'], 0, 'Ctrl+Home moves to the first cell');
+  await keyCase(mid, ['Control+End'], glyphs - 1, 'Ctrl+End moves to the last cell, drawing it');
+  await keyCase(mid, ['PageDown'], mid + page_ * cols, 'Page Down moves down a visible page');
+  await keyCase(mid + 2 * page_ * cols, ['PageUp'], mid + page_ * cols, 'Page Up moves up a visible page');
+  // Arrows move focus only; Enter shows the focused glyph.
+  await keyCase(mid, ['ArrowRight', 'ArrowRight'], mid + 2, 'two Rights move focus two cells');
+  const shown = await page.evaluate((i) => window.stemma.session.state.glyph === Object.keys(window.stemma.session.font.glyphs)[i], mid);
+  await page.keyboard.press('Enter');
+  await frames();
+  const entered = await page.evaluate((i) => window.stemma.session.state.glyph === Object.keys(window.stemma.session.font.glyphs)[i], mid + 2);
+  if (!shown || !entered) fail(`arrows should move focus only and Enter show the glyph: ${JSON.stringify({ shown, entered })}`);
+  else ok('the arrows move focus only, and Enter shows the focused glyph');
+
+  // Focus stays on its cell while the list scrolls away and back (Fable, plan review note 5).
+  const focused = await page.evaluate(() => { const a = document.activeElement; a.__mark = true; return a.dataset.glyph; });
+  await page.evaluate(() => { const p = document.querySelector('#glyph-list').closest('.pane-body'); p.scrollTop = p.scrollHeight / 2; });
+  await frames(3);
+  const away = await page.evaluate(() => ({ same: document.activeElement?.__mark === true, cells: document.querySelectorAll('#glyph-list [role="gridcell"]').length }));
+  await page.evaluate(() => { const p = document.querySelector('#glyph-list').closest('.pane-body'); p.scrollTop = 0; });
+  await frames(3);
+  const back = await page.evaluate(() => ({ same: document.activeElement?.__mark === true, glyph: document.activeElement?.dataset?.glyph }));
+  if (!away.same || !back.same || back.glyph !== focused) fail(`focus left its cell on a scroll: ${JSON.stringify({ away, back, focused })}`);
+  else ok('focus stays on its cell, the same element, while the list scrolls away and back');
+
+  // A glyph chosen elsewhere (the canvas, ⌘K, the agent) is scrolled to.
+  await page.evaluate(() => { document.activeElement?.blur(); });
+  const far = await page.evaluate(() => { const names = Object.keys(window.stemma.session.font.glyphs); const n = names[Math.floor(names.length * 0.7)]; window.stemma.session.canvas.setGlyph(n); return n; });
+  await frames(3);
+  const revealed = await page.evaluate((n) => {
+    const c = document.querySelector(`#glyph-list [data-glyph="${n}"]`), p = document.querySelector('#glyph-list').closest('.pane-body');
+    if (!c) return false;
+    const a = c.getBoundingClientRect(), b = p.getBoundingClientRect();
+    return a.top >= b.top - 1 && a.bottom <= b.bottom + 1 && c.getAttribute('aria-selected') === 'true';
+  }, far);
+  if (!revealed) fail(`the glyph chosen elsewhere (${far}) was not scrolled into view`);
+  else ok('a glyph chosen elsewhere is scrolled into view and selected');
+
+  // The Grid scene: the same cells; Space selects, Enter opens in Letter.
+  await page.click('[data-scene="grid"]');
+  await frames(3);
+  const grid = await page.evaluate(() => ({ cells: document.querySelectorAll('#scene-view [role="gridcell"].grid-cell').length, role: document.querySelector('#scene-view .scene-grid')?.getAttribute('role') }));
+  if (grid.role !== 'grid' || !grid.cells || grid.cells > CAP) fail(`Grid ${JSON.stringify(grid)}`);
+  else ok(`the Grid draws ${grid.cells} cells`);
+  const g2 = await page.evaluate(() => Object.keys(window.stemma.session.font.glyphs)[3]);
+  await page.evaluate(() => { document.querySelector('#scene-view').scrollTop = 0; });
+  await frames(2);
+  await page.keyboard.press('Shift');
+  await page.focus(`#scene-view [data-glyph="${g2}"]`);
+  await page.keyboard.press(' ');
+  await frames();
+  const space = await page.evaluate(() => ({ scene: window.stemma.session.state.scene, glyph: window.stemma.session.state.glyph }));
+  await page.keyboard.press('Enter');
+  await frames();
+  const enter = await page.evaluate(() => ({ scene: window.stemma.session.state.scene, glyph: window.stemma.session.state.glyph }));
+  if (space.scene !== 'grid' || space.glyph !== g2 || enter.scene !== 'letter') fail(`Grid Space ${JSON.stringify(space)}, Enter ${JSON.stringify(enter)}`);
+  else ok('in the Grid, Space selects and Enter opens in Letter');
+
+  if (errors.length) fail(`page errors: ${errors.join('; ')}`);
+  await browser.close();
+  if (failed) { console.error(`${failed} glyph cells check(s) failed`); process.exitCode = 1; }
+  else console.log('ok glyph cells smoke');
+})();

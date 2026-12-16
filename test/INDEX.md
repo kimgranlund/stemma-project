@@ -54,6 +54,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `geometry-parity.test.js` | Parity with the prototype's reference geometry (tools/svg/geom.py in kimgranlund/stemma-prototype), through the JSON snapshot in test/fixtures/prototype/geom-reference.json. |
 | `geometry.test.js` | Tests `src/core/geometry.js`. |
 | `glifBytes.test.js` | The byte .glif writer (src/store/glif.js, writeGlifBytes): the bytes are writeGlif's text as UTF-8, for every fixture glif and the sample font, and at each edge of its fast paths: … |
+| `glyphCells.test.js` | The glyph cells' window and SVG cache (src/ui/glyphCells.js; docs/design/ui-components.md, "Glyph cells"). |
 | `glyphProperties.test.js` | A glyph's colour label, tags and note (src/core/glyphProperties.js): the op, the .glif and UFO round trips, and the .glyphs import and export. |
 | `glyphs-brackets.test.js` | Glyphs bracket layers -> <glyph>.BRACKET.varAltNN glyphs and designspace rules, and what a static instance keeps of them. |
 | `glyphs.test.js` | Tests `src/kernel/index.js`, `src/core/compose.js`, `src/core/model.js`. |

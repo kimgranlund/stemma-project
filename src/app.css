@@ -88,11 +88,22 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 .plain { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: var(--composite-edge); }
 .plain.layer-intermediates { margin: var(--composite-edge) 0 var(--composite-edge) var(--slot); }
 #master-axis small[data-intermediate] { color: inherit; font-size: 0.85em; }
-.glyph-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--thumb-sm) + 2 * var(--inset)), 1fr)); gap: var(--gutter); }
-.glyph-cell { display: flex; flex-direction: column; align-items: center; gap: var(--composite-edge); padding: var(--inset); border-radius: var(--radius); }
+/* Glyph cells, the left pane's and the Grid's (src/ui/glyphCells.js; docs/design/ui-components.md, "Glyph cells"): an APG
+   grid that draws only the rows in view. The host is as tall as every row, so the scroll bar is the whole list's; each
+   drawn row sits at its index. A cell's height is a sum of tokens, so the script only counts rows and never sets a length. */
+.glyph-cells { --rows: 0; --cols: 1; position: relative; gap: var(--gutter); block-size: calc(var(--rows) * (var(--cell-h) + var(--gutter)) - var(--gutter)); }
+.glyph-cells-pane { --cell-min: calc(var(--thumb-sm) + 2 * var(--inset)); --cell-h: calc(2 * var(--border) + 2 * var(--inset) + var(--thumb-sm) + var(--composite-edge) + var(--line-small)); }
+.glyph-cells-grid { --cell-min: var(--thumb-lg); --cell-h: calc(2 * var(--border) + 2 * var(--inset) + var(--thumb-md) + 2 * var(--composite-edge) + 2 * var(--line-small)); }
+.glyph-cells-probe { position: absolute; inset-block-start: 0; inset-inline-start: 0; inline-size: var(--cell-min); block-size: var(--cell-h); visibility: hidden; pointer-events: none; }
+.glyph-cells-row { --r: 0; position: absolute; inset-inline: 0; inset-block-start: calc(var(--r) * (var(--cell-h) + var(--gutter))); display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: var(--gutter); }
+.glyph-cell { display: flex; flex-direction: column; align-items: center; gap: var(--composite-edge); padding: var(--inset); block-size: var(--cell-h); min-inline-size: 0; border: var(--border) solid var(--button-edge, var(--raised-edge)); border-radius: var(--radius); background: var(--button-face, var(--raised-face)); cursor: pointer; }
 .glyph-cell svg { width: 100%; height: var(--thumb-sm); color: var(--ink); }
-.glyph-cell span { font-size: var(--text-small); line-height: var(--line-small); color: var(--muted); }
-.glyph-cell[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 var(--border) var(--accent); }
+.glyph-cell span { max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-small); line-height: var(--line-small); color: var(--muted); }
+:is(.glyph-cell, .grid-cell):hover { background: var(--button-face-hover, var(--raised-hover-face)); border-color: var(--button-edge-hover, var(--raised-hover-edge)); }
+:is(.glyph-cell, .grid-cell):active { background: var(--button-face-active, var(--pressed-face)); }
+:is(.glyph-cell, .grid-cell)[aria-selected="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 var(--border) var(--accent); }
+/* The ring sits inside the cell, so the scroller's edge never clips it. */
+:is(.glyph-cell, .grid-cell):focus-visible { outline-offset: calc(-1 * var(--focus-w)); }
 
 .resizer { position: absolute; top: 0; bottom: 0; width: var(--text-edge); z-index: 5; cursor: col-resize; touch-action: none; }
 .left-pane > .resizer { right: calc(-1 * var(--inset)); }
@@ -489,16 +500,15 @@ svg.proof { display: block; margin: var(--text-edge) var(--page-inset) var(--pag
 .kern-candidates { border-collapse: collapse; width: 100%; }
 .kern-candidates th, .kern-candidates td { padding: var(--composite-edge) var(--inset); text-align: left; }
 .kern-candidates tr.win { background: var(--card-face); font-weight: 600; }
-.scene-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--thumb-lg), 1fr)); gap: var(--gutter); padding: var(--page-inset); }
+.scene-grid { margin: var(--page-inset); }
 .grid-bar { padding: var(--gap-fields) var(--page-inset) 0; display: flex; flex-direction: column; gap: var(--inset); }
 .grid-bar-row, .grid-bar-new { display: flex; flex-wrap: wrap; gap: var(--gap-grouped); align-items: center; }
 .grid-bar-list { margin: var(--inset) 0 0; max-height: 6em; overflow: auto; font-variant-numeric: tabular-nums; }
 .grid-bar [data-grid-bar-message]:empty { display: none; }
-.grid-cell { display: grid; grid-template-rows: 1fr auto auto; justify-items: center; gap: var(--composite-edge); padding: var(--inset); border-radius: var(--radius); background: var(--raised-face); }
+.grid-cell { display: grid; grid-template-rows: 1fr auto auto; justify-items: center; gap: var(--composite-edge); padding: var(--inset); block-size: var(--cell-h); min-inline-size: 0; border: var(--border) solid var(--button-edge, var(--raised-edge)); border-radius: var(--radius); background: var(--button-face, var(--raised-face)); cursor: pointer; }
 .grid-cell svg { width: 100%; height: var(--thumb-md); color: var(--ink); }
-.grid-name { font-size: var(--text-small); line-height: var(--line-small); }
+.grid-name { max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-small); line-height: var(--line-small); }
 .grid-code { font-size: var(--text-small); line-height: var(--line-small); color: var(--muted); font-variant-numeric: tabular-nums; }
-.grid-cell[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 var(--border) var(--accent); }
 .scene-table-wrap { padding: var(--text-edge) var(--page-inset); }
 .scene-table { border-collapse: collapse; width: 100%; background: var(--card-face); }
 /* A table row is a control height: a line of text, I above and below, and the rule. */
@@ -626,7 +636,8 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
 @media (forced-colors: active) {
   .segmented button[aria-pressed="true"], .split-toggle[aria-pressed="true"], .agent-toggle[aria-expanded="true"], button.primary,
   .cmdk-list li[aria-selected="true"], .scene-table tr[aria-selected="true"], .rail button[aria-expanded="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight; }
-  .glyph-cell[aria-pressed="true"], .grid-cell[aria-pressed="true"] { outline: calc(2 * var(--border)) solid Highlight; outline-offset: calc(-2 * var(--border)); }
+  :is(.glyph-cell, .grid-cell):hover { outline: calc(2 * var(--border)) solid ButtonText; outline-offset: calc(-2 * var(--border)); }
+  :is(.glyph-cell, .grid-cell)[aria-selected="true"] { outline: calc(2 * var(--border)) solid Highlight; outline-offset: calc(-2 * var(--border)); }
   .menu-items button:hover, .rail button:hover, .ghost-btn:hover { outline: var(--border) solid ButtonText; outline-offset: calc(-1 * var(--border)); }
   /* A disabled solid is not chosen: it drops Highlight for the system's disabled text. */
   button.primary:disabled { forced-color-adjust: auto; background: ButtonFace; color: GrayText; border-color: GrayText; }

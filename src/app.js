@@ -17,7 +17,7 @@ import { createStageHalf, drawHalf, fitHalf } from './canvas/stageHalf.js';
 import { sceneEntryAt } from './canvas/sceneContext.js';
 import { mountTensionControl } from './canvas/tensionControl.js';
 import { mountBoundsControl } from './canvas/boundsControl.js';
-import { masterById, layerInView, layerShown, masterOfTarget, targetLabel, targetSpelling } from './core/model.js';
+import { masterById, layerInView, masterOfTarget, targetLabel, targetSpelling } from './core/model.js';
 import { componentsAt } from './core/interpolate.js';
 import { imageHash } from './core/backgroundImage.js';
 import { measureLayer } from './measure/index.js';
@@ -32,7 +32,6 @@ import { TOOLS, toolKey, uiManifest } from './ui/uiManifest.js';
 import { mountDecisionCards } from './ui/decisionCards.js';
 import { agentProposal, decisionReply } from './ui/decisionCards.js';
 import { mountQuestionCards } from './ui/questionCards.js';
-import { layerToSVG } from './core/svgpath.js';
 import { createDiagnostics } from './diag/capture.js';
 import { installGlobalCapture } from './diag/hooks.js';
 import { mountProblems } from './ui/problems.js';
@@ -42,6 +41,7 @@ import { createViewState } from './ui/viewState.js';
 import { mountProposals } from './ui/proposalsPanel.js';
 import { mountInfo } from './ui/infoPanel.js';
 import { mountLog } from './ui/logPanel.js';
+import { mountGlyphCells, cellCounts } from './ui/glyphCells.js';
 import { SCENES, sceneById, VIEW_PARTS } from './core/scenes.js';
 import { escapeHtml } from './core/html.js';
 
@@ -350,23 +350,20 @@ function fillPickers() {
 
 // ---------------------------------------------------------------- left pane
 
-// Panes draw only while they show, and never during a drag preview.
-let glyphListKey = '';
+// Panes draw only while they show. The list draws only the cells in view (src/ui/glyphCells.js): an edit redraws the
+// cells whose drawing changed, so the list keys on nothing of its own.
+/** @type {{ draw: () => void, dispose: () => void } | null} */
+let glyphCells = null;
 function renderGlyphList() {
   if (layout?.state.rail !== 'glyphs') return;
-  const s = session.state;
-  const key = `${session.font.rev}|${s.master}|${s.glyph}|${Object.keys(session.font.glyphs).join(',')}`;
-  if (key === glyphListKey) return;
-  glyphListKey = key;
-  const m = masterById(session.font, masterOfTarget(s.master));
-  $('glyph-list').innerHTML = Object.entries(session.font.glyphs).map(([name, g]) => {
-    // The glyph in view shows the layer in view; the others stay on its master (#251).
-    const shown = layerShown(g, s.master, name === s.glyph);
-    let svg = '';
-    try { svg = shown ? layerToSVG(session.live(shown.layer, shown.target).layer, { metrics: m.metrics, pad: 40, fill: 'currentColor' }) : ''; } catch { svg = ''; }
-    return `<button type="button" class="glyph-cell" data-glyph="${escapeHtml(name)}" aria-pressed="${name === s.glyph}" title="${escapeHtml(name)}">${svg}<span>${escapeHtml(name)}</span></button>`;
-  }).join('');
-  for (const b of /** @type {NodeListOf<HTMLElement>} */ ($('glyph-list').querySelectorAll('[data-glyph]'))) b.onclick = () => { session.canvas.setGlyph(b.dataset.glyph); fitAll(); };
+  const host = $('glyph-list');
+  glyphCells ??= mountGlyphCells({
+    session, host, scroller: /** @type {HTMLElement} */ (host.closest('.pane-body')), kind: 'pane',
+    label: () => `Glyphs in ${masterById(session.font, masterOfTarget(session.state.master))?.name ?? ''}`,
+    select: (name) => { session.canvas.setGlyph(name); fitAll(); },
+    signal: new AbortController().signal, // the page's own: the list lives as long as the page
+  });
+  glyphCells.draw();
 }
 
 
@@ -440,7 +437,7 @@ layout = mountLayout({
   panels: PANELS,
   // A panel that navigates (Components' Back) puts the viewport back as the designer left it.
   panelContext: { session, ui, viewport: { get: () => { const v = workHalf().view; return { zoom: v.zoom, tx: v.tx, ty: v.ty }; }, set: (v) => { workHalf().view.set(v); requestRender(); }, fit: () => fit() } },
-  onPane(name) { session.canvas.setUi({ pane: name }); if (name === 'glyphs') { glyphListKey = ''; renderGlyphList(); } },
+  onPane(name) { session.canvas.setUi({ pane: name }); if (name === 'glyphs') renderGlyphList(); },
   onTab(name) { session.canvas.setUi({ tab: name }); logPanel?.show(name === 'changes'); problems?.onTab(name); },
   onResize: requestRender,
 });
@@ -639,7 +636,7 @@ function sendToChat(text) {
   layout.selectTab('chat');
   chat.deliver(text);
 }
-page.stemma = { ui, requestRender, cmdk, questions, session, tools: session.tools, run: (line) => runCommand(session, line), chat, view: halves.main.view, halves, pool, frames, files, layout, decisions, diagnostics, problems };
+page.stemma = { ui, requestRender, cmdk, questions, session, tools: session.tools, run: (line) => runCommand(session, line), chat, view: halves.main.view, halves, pool, frames, files, layout, decisions, diagnostics, problems, debug: { cells: cellCounts } };
 
 // WebMCP: offer the model tools to an agent in the browser, where the browser has the API (secure contexts only):
 // window.toolManager (Chrome's WebMCPv2), else document.modelContext (Chrome's WebMCP, the one
