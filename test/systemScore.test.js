@@ -97,9 +97,42 @@ test('system score refuses a piece it cannot read, saying what to give', async (
 });
 
 test('poolLetter reports a tie as no agreed structure when the copies share no system facet', () => {
-  const r = poolLetter([{ height: 7, width: 4, 'stem 1': 1 }, { height: 7, width: 4, 'side 1': 1 }], null);
+  const r = poolLetter([{ height: 7, width: 4, 'stem 1': 1 }, { height: 7, width: 4, 'diagonal 1 width': 1 }], null);
   assert.equal(r.structure, 'no agreed structure');
   assert.equal(r.groups.length, 2);
+});
+
+// A round copy and a stem copy tie, but a round's sides are its stems (#454, review): put under one
+// reading, they share stem 1, stem 2 and counter 1, and those are pooled.
+test('poolLetter pools a tie between a round copy and a stem copy under the stem names', () => {
+  const r = /** @type {any} */ (poolLetter([{ height: 4, width: 3, 'stem 1': 1, 'stem 2': 1.2, 'counter 1': 1 }, { height: 4, 'width to height': 0.8, 'side 1': 1.1, 'side 2': 1.1, counter: 1.2 }], null));
+  assert.match(r.structure, /^shared by all 2 copies/);
+  assert.deepEqual(r.facets.map((/** @type {any} */ f) => f.facet).sort(), ['counter 1', 'stem 1', 'stem 2']);
+});
+
+// Tied copies' bars pair by height, not by number (#454, review). Copy A reads a bottom bar (0.08,
+// thick) and a top one (0.9); copy B only the top one, which it numbers bar 1. By number, A's bottom
+// bar pooled with B's top bar into a bar at 0.49 that no copy shows; by height the top bars pool and
+// A's bottom bar is disputed, so a drawing with exactly the top bar matches.
+test('poolLetter pairs tied copies\' bars by height, so a bar only one copy has is disputed', () => {
+  const stems = { height: 4, width: 3, 'stem 1': 1, 'stem 2': 1, 'counter 1': 1 };
+  const a = { ...stems, 'bar 1 height': 0.08, 'bar 1 length': 2, 'bar 1 thickness': 1.4, 'bar 2 height': 0.9, 'bar 2 length': 2.6, 'bar 2 thickness': 0.8 };
+  const b = { ...stems, 'bar 1 height': 0.9, 'bar 1 length': 2.6, 'bar 1 thickness': 0.8, 'width to height': 0.75 };
+  const drawn = { ...stems, 'bar 1 height': 0.9, 'bar 1 length': 2.6, 'bar 1 thickness': 0.8 };
+  const r = /** @type {any} */ (poolLetter([a, b], drawn));
+  const height = r.facets.filter((/** @type {any} */ f) => / height$/.test(f.facet)).map((/** @type {any} */ f) => f.piece);
+  assert.deepEqual(height, [0.9], 'one bar pooled, at the top');
+  assert.ok(r.disputed.includes('bar 1 thickness'), JSON.stringify(r.disputed));
+  assert.deepEqual(r.off, []);
+  assert.equal(r.structureDiffers, undefined);
+});
+
+// A lone top bar is not a lone bottom bar (#454, review): bars more than a quarter of the height
+// apart do not pair, so each is a part only one side has.
+test('poolLetter does not pair a drawing\'s bottom bar with the piece\'s top bar', () => {
+  const stems = { height: 4, width: 3, 'stem 1': 1, 'stem 2': 1, 'counter 1': 1 };
+  const r = /** @type {any} */ (poolLetter([{ ...stems, 'bar 1 height': 0.9, 'bar 1 length': 2.6, 'bar 1 thickness': 0.9 }], { ...stems, 'bar 1 height': 0.1, 'bar 1 length': 2.6, 'bar 1 thickness': 0.9 }));
+  assert.deepEqual(r.structureDiffers, { onlyInPiece: ['bar 1 height', 'bar 1 length', 'bar 1 thickness'], onlyInDrawing: ['bar 2 height', 'bar 2 length', 'bar 2 thickness'] });
 });
 
 // The m of Happy (#454): make's m reads a bar on each arch, me's one, so the two copies tie. Both

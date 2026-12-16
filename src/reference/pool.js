@@ -89,10 +89,19 @@ function renamed(f, toRound) {
 }
 
 /**
+ * The farthest apart two bars' heights may be and still pair, as a share of the letter's height: a
+ * quarter keeps an E's or a B's middle bar (near 0.5) from pairing with its top or bottom one (near
+ * 0.9 and 0.1), and a lone top bar from pairing with a lone bottom bar (#454, review). Stemma's own
+ * input, not measured from a piece.
+ */
+const BAR_PAIR_GAP = 0.25;
+
+/**
  * The drawing's bars renumbered to the pooled piece's by height, nearest pair first: bars are
  * numbered from the bottom, so a piece that reads only an o's top bar calls it bar 1, and the
  * drawing's bar 1 (its bottom) would be scored against it (#454, review). A drawn bar with no piece
- * bar left to pair takes a number past the piece's, so it still shows as a part only the drawing has.
+ * bar within BAR_PAIR_GAP left to pair takes a number past the piece's, so it still shows as a part
+ * only the drawing has. Tied copies are renumbered the same way, each to the copy with the most bars.
  * @param {Facets} drawn @param {string[]} names the pooled facets @param {Facets} pooled their values
  */
 function barsByHeight(drawn, names, pooled) {
@@ -100,7 +109,7 @@ function barsByHeight(drawn, names, pooled) {
   const want = numbers(names), have = numbers(Object.keys(drawn));
   if (!want.length || !have.length) return drawn;
   const pairs = want.flatMap((w) => have.map((h) => ({ w, h, gap: Math.abs((pooled[`bar ${w} height`] ?? NaN) - (drawn[`bar ${h} height`] ?? NaN)) })))
-    .filter((p) => Number.isFinite(p.gap)).sort((a, b) => a.gap - b.gap);
+    .filter((p) => Number.isFinite(p.gap) && p.gap <= BAR_PAIR_GAP).sort((a, b) => a.gap - b.gap);
   /** @type {Map<number, number>} */
   const to = new Map();
   for (const p of pairs) if (![...to.values()].includes(p.w) && !to.has(p.h)) to.set(p.h, p.w);
@@ -119,21 +128,39 @@ function barsByHeight(drawn, names, pooled) {
  * Pool the copies of one letter and score the drawing against the pool.
  *
  * The copies are grouped by structure and the largest group is pooled. When no group is larger than
- * every other, the facets every copy has are pooled instead, if one of them is a system facet (two
+ * every other, the copies are put under one reading and their bars paired by height, and if that
+ * still leaves no majority the facets every copy has are pooled instead, if one of them is a system facet (two
  * copies are two readings of one intent: what both show is evidence, and with two a majority cannot
  * exist); the facets only some copies have are disputed and not charged to the drawing (#454).
  * When the drawing reads as a round and the piece as stems, or the other way, both are scored on
  * the facets they share (sides as stems, the counter as counter 1), reported as `reading`, and
  * nothing else is charged. The drawing's bars are paired with the piece's by height.
- * @param {Facets[]} copies each copy's facets
+ * @param {Facets[]} given each copy's facets
  * @param {Facets | null} drawn the drawing's facets, or null to pool only
  */
-export function poolLetter(copies, drawn = null) {
-  /** @type {Map<string, number[]>} */
-  const groups = new Map();
-  copies.forEach((f, i) => { const k = structureOf(f); groups.set(k, [...(groups.get(k) ?? []), i]); });
-  const ranked = [...groups.entries()].sort((a, b) => b[1].length - a[1].length);
-  const tied = !!ranked[1] && ranked[1][1].length === ranked[0][1].length;
+export function poolLetter(given, drawn = null) {
+  let copies = given;
+  /** The copies grouped by structure, largest group first, and whether the first two tie. */
+  const rank = (/** @type {Facets[]} */ cs) => {
+    /** @type {Map<string, number[]>} */
+    const groups = new Map();
+    cs.forEach((f, i) => { const k = structureOf(f); groups.set(k, [...(groups.get(k) ?? []), i]); });
+    const ranked = [...groups.entries()].sort((a, b) => b[1].length - a[1].length);
+    return { ranked, tied: !!ranked[1] && ranked[1][1].length === ranked[0][1].length };
+  };
+  let { ranked, tied } = rank(copies);
+  if (tied) {
+    // Before tied copies are intersected, each is put under one reading and one bar numbering: a
+    // round copy under stem names when any copy reads stems (as the drawing is), and every copy's
+    // bars renumbered by height to the copy with the most bars, so a bar only one copy has is
+    // disputed rather than paired by number with another copy's (#454, review).
+    const anyStems = copies.some((f) => !isRound(f));
+    const named = copies.map((f) => (anyStems && isRound(f) ? renamed(f, false) : f));
+    const barCount = (/** @type {Facets} */ f) => Object.keys(f).filter((k) => /^bar \d+ height$/.test(k)).length;
+    const ref = named.reduce((a, f) => (barCount(f) > barCount(a) ? f : a), named[0]);
+    copies = named.map((f) => (f === ref ? f : barsByHeight(f, Object.keys(ref), ref)));
+    ({ ranked, tied } = rank(copies));
+  }
   /** @type {string[]} */
   let names = [];
   /** @type {number[]} */
