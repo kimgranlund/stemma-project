@@ -81,6 +81,10 @@ export function drawHalf(half, session, shared) {
   if (!scene) return null;
   const { context, labels, marks, guides, span, inspectError } = sceneContext(session, scene);
   const { select, pen, measure } = half;
+  // The parts the View menu hides (src/core/scenes.js VIEW_PARTS): the stage's groups hide by app.css, anchors here.
+  const hidden = session.state.hidden ?? [];
+  const hide = hidden.join(' ');
+  if (half.svg && (half.svg.dataset.hide ?? '') !== hide) half.svg.dataset.hide = hide;
   half.frameMs = renderFrame(half.stage, {
     view: half.view,
     layer: shared.layer, live: shared.live, metrics: shared.metrics,
@@ -93,6 +97,7 @@ export function drawHalf(half, session, shared) {
     // A tool's working overlay shows where it works; the bounds of the selection show in both.
     overlay: shared.tool === 'pen' ? pen.overlay() : shared.tool === 'measure' ? measure.overlay() : boundsOverlay(shared.layer, shared.selection),
     cuts: shared.cuts, zones: shared.zones, background: shared.background,
+    anchors: !hidden.includes('anchors'),
   });
   return { inspectError: inspectError ?? null };
 }
