@@ -89,7 +89,7 @@ Cheapest first: no gate, then a concept only, then an op, then a new format.
 | # | Gap | Proposed home | Gates |
 |---|---|---|---|
 | 3 | `shapes-sidebar` | a panel listing paths and components, synced with the selection; reordering as an op | an op, for reordering |
-| 9 | `glyph-labels-tags-notes` | colour label, tags and note as glyph fields, kept out of exports | an op (`setGlyphInfo`), a concept |
+| 9 | `glyph-labels-tags-notes` | colour label, tags and note as glyph fields, kept out of exports; built as `setGlyphProperties` in draft PR #451, waiting on a live run and the tool-list cap | an op, a concept |
 | 10 | `glyph-naming-rules` | a check that names are exportable, with Glyphs' suffix conventions | a concept |
 | 11 | `extrude-filter` | a treatment, by the `roundEnding` recipe | a concept |
 | 12 | `interpolate-with-background` | an op blending the layer toward its compatible background | an op, a concept |
@@ -98,7 +98,7 @@ Cheapest first: no gate, then a concept only, then an op, then a new format.
 | 15 | `contextual-anchors` | anchors that replace their plain counterpart in a context, compiled into mark features | an op, a concept, export |
 | 16 | `higher-order-interpolation` | a node's path between masters as a curve, in the designspace | an op, a concept; a design doc first |
 | 17 | `import-outlines` | SVG, then PDF, into a glyph, one at a time or by file name | an op; a parser |
-| 18 | `opening-compiled-fonts` | open OTF and TTF as projects; the exporter's table code is the starting point; design doc in PR #448 | a parser |
+| 18 | `opening-compiled-fonts` | open OTF and TTF as projects; design doc in PR #448; slice 1 (static CFF .otf) built in PR #450, stacked on #448 | a parser |
 | 19 | `svg-color-fonts` | OpenType-SVG from colour layers; design doc in PR #448 | a concept, ops, export |
 | 20 | `sbix-fonts` | bitmap glyphs in the sbix table; design doc in PR #448 | a concept, ops, export |
 
