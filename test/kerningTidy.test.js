@@ -75,3 +75,22 @@ test('tidyKerning compress leaves a glyph record in place when its group record 
   assert.equal(val(s, 'T', 'm'), -40);
   assert.equal(val(s, 'T', 'n'), -5);
 });
+
+test('tidyKerning compress does not widen a record over a pair that already had its own value', () => {
+  // Moving T m to @T m would give Tcaron m -50, but Tcaron m already gets -20 from @T @n: keep T m.
+  const s = createSession({ font: font({ T: { m: -50 }, 'public.kern1.T': { 'public.kern2.n': -20 } }) });
+  s.tools.edit({ op: 'tidyKerning', args: { compress: true } }, { why: 'Compress' });
+  assert.equal(val(s, 'Tcaron', 'm'), -20);
+  assert.equal(val(s, 'T', 'm'), -50);
+  assert.deepEqual(light(s).kerning, { T: { m: -50 }, 'public.kern1.T': { 'public.kern2.n': -20 } });
+});
+
+test('transformKerning from refuses a master whose kerning is only copied from a UFO folder on save', () => {
+  const f = font({ T: { m: -50 } });
+  const bold = f.masters.find((m) => m.name === 'Bold');
+  delete bold.kerning;
+  bold.ufo = { ...(bold.ufo ?? {}), copyFrom: 'Light.ufo' };
+  const s = createSession({ font: f });
+  assert.throws(() => s.tools.edit({ op: 'transformKerning', args: { factor: 1, from: 'Light', masters: ['Bold'] } }, { why: 'paste' }), /kerning is not loaded/);
+  assert.equal(s.font.masters.find((m) => m.name === 'Bold').kerning, undefined);
+});

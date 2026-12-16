@@ -141,6 +141,8 @@ export function register(registry) {
         const skipped = /** @type {Record<string, string[]>} */ ({});
         for (const m of ms) {
           if (m.id === src.id) continue;
+          // As for scaling: kerning still in the UFO folder would be replaced on save, so pasting into it would be lost.
+          if (!m.kerning && m.ufo?.copyFrom) return ctx.fail(`${m.name}'s kerning is not loaded: it is copied from ${m.ufo.copyFrom} when the project is saved. Save and reopen the project, then copy into it`);
           const kerning = /** @type {Record<string, Record<string, number>>} */ (Object.fromEntries(Object.entries(m.kerning ?? {}).map(([l, row]) => [l, { ...row }])));
           let n = 0;
           for (const [l, row] of Object.entries(src.kerning)) for (const [r, v] of Object.entries(/** @type {Record<string, number>} */ (row))) {
@@ -217,16 +219,21 @@ export function register(registry) {
             const v = kerning[l]?.[r];
             if (v === undefined) continue;
             const pairs = covered(l, r), before = values(pairs);
+            // Widen one glyph side to its group, the first side first (T m, then @T m, then @T @n).
+            const g1 = !isGroupKey(l) ? m1.get(l)?.[0] : undefined, g2 = !isGroupKey(r) ? m2.get(r)?.[0] : undefined;
+            const [nl, nr] = g1 ? [g1, r] : g2 ? [l, g2] : [l, r];
+            // The other pairs the wider record would cover: one may take the value only if no record gave it one.
+            const others = nl !== l || nr !== r ? covered(nl, nr).filter((/** @type {string[]} */ [a, b]) => !pairs.some((/** @type {string[]} */ [x, y]) => x === a && y === b)) : [];
+            const othersBefore = values(others), othersFree = others.map((/** @type {string[]} */ [a, b]) => !explainPair(kerning, groups, a, b).winner);
             // Not a real exception: without it every pair it covers already gets the same value.
             drop(l, r);
             if (same(values(pairs), before)) { redundant++; continue; }
-            // Widen one glyph side to its group, the first side first (T m, then @T m, then @T @n), when the
-            // pairs it covered keep their values; other members of the group take the value too, as in Glyphs.
-            const g1 = !isGroupKey(l) ? m1.get(l)?.[0] : undefined, g2 = !isGroupKey(r) ? m2.get(r)?.[0] : undefined;
-            const [nl, nr] = g1 ? [g1, r] : g2 ? [l, g2] : [l, r];
+            // Move it there when the pairs it covered keep their values and no other pair loses a value a record
+            // gave it; pairs with no record take the value, which is what Compress is for.
             if ((nl !== l || nr !== r) && kerning[nl]?.[nr] === undefined) {
               (kerning[nl] ??= {})[nr] = v;
-              if (same(values(pairs), before)) { moved++; continue; }
+              const after = values(others);
+              if (same(values(pairs), before) && after.every((/** @type {number} */ x, /** @type {number} */ i) => othersFree[i] || x === othersBefore[i])) { moved++; continue; }
               drop(nl, nr);
             }
             (kerning[l] ??= {})[r] = v;
