@@ -1,0 +1,173 @@
+// IUP optimisation of gvar deltas (src/export/iup.js), against fontTools 4.69.1: for the
+// variable fonts of the export fixture, the sample font and GlyphsUnitTestSans3, and for synthetic
+// cases, the points kept in every tuple and the bytes of every glyph's variation data must be the
+// ones fontTools writes (test/fixtures/export/expected-iup.json, written by
+// scripts/make-iup-fixture.py from Stemma's own fonts built with every delta, so contour ends and
+// phantom points come from fontTools' reading). Then the property itself: what is left out comes
+// back within half a unit.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile, readdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { readSources } from '../src/store/ufo.js';
+import { compileVariable } from '../src/export/variable.js';
+import { readSfnt } from '../src/export/sfnt.js';
+import { createSampleFont } from '../src/data/sampleFont.js';
+import { glyphVariationData, packPoints } from '../src/export/vartables.js';
+import { iupDelta, iupDeltaOptimize, optimizeTuple } from '../src/export/iup.js';
+
+const FIXTURES = fileURLToPath(new URL('./fixtures/', import.meta.url));
+const NOW = Date.UTC(2026, 11, 16);
+const expected = JSON.parse(await readFile(join(FIXTURES, 'export/expected-iup.json'), 'utf8'));
+const hex = (u8) => Buffer.from(u8).toString('hex');
+
+async function readDir(dir, prefix = '') {
+  const out = [];
+  for (const e of await readdir(dir, { withFileTypes: true })) {
+    const p = prefix ? `${prefix}/${e.name}` : e.name;
+    if (e.isDirectory()) out.push(...(await readDir(join(dir, e.name), p)));
+    else out.push([p, new Uint8Array(await readFile(join(dir, e.name)))]);
+  }
+  return out;
+}
+
+/** The fonts scripts/make-iup-fixture.mjs builds, by the same ids. */
+async function fixtureFonts() {
+  const tree = new Map((await readDir(join(FIXTURES, 'export'))).map(([p, d]) => [`src/${p}`, d]));
+  const { createProjectStore } = await import('../src/store/store.js');
+  const { createMemoryFS } = await import('../src/store/fs.js');
+  const store = createProjectStore(createMemoryFS());
+  const g3 = await store.importGlyphs({ bytes: await readFile(join(FIXTURES, 'glyphs/GlyphsUnitTestSans3.glyphs')), fileName: 'GlyphsUnitTestSans3.glyphs' });
+  return [
+    { id: 'export', font: readSources(tree, 'src/Exp.designspace').font, opts: { tree, srcDir: 'src' } },
+    { id: 'sample', font: createSampleFont(), opts: {} },
+    { id: 'GlyphsUnitTestSans3', font: g3.font, opts: {} },
+  ];
+}
+
+/** Each glyph's variation data from a gvar table with long offsets, by glyph id. */
+function gvarGlyphData(gvar) {
+  const v = new DataView(gvar.buffer, gvar.byteOffset, gvar.byteLength);
+  const count = v.getUint16(12), flags = v.getUint16(14), dataAt = v.getUint32(16);
+  assert.equal(flags & 1, 1, 'long offsets');
+  return Array.from({ length: count }, (_, i) => gvar.slice(dataAt + v.getUint32(20 + 4 * i), dataAt + v.getUint32(24 + 4 * i)));
+}
+
+const caseTuples = (c) => c.tuples.map((t) => ({ region: [t.region.wght], dx: t.deltas.map((d) => d[0]), dy: t.deltas.map((d) => d[1]) }));
+const caseCoords = (c) => c.coords.map(([x, y]) => ({ x, y }));
+const optimiseCase = (c, tol = expected.tolerance) => caseTuples(c).map((t) => optimizeTuple(t, caseCoords(c), c.ends, tol)).filter((t) => t !== null);
+
+let fonts = null;
+const builtFonts = async () => {
+  fonts ??= await Promise.all((await fixtureFonts()).map(async (f) => {
+    const on = (await compileVariable(f.font, { ...f.opts, now: NOW })).font;
+    const off = (await compileVariable(f.font, { ...f.opts, now: NOW, iup: false })).font;
+    return { id: f.id, on, off };
+  }));
+  return fonts;
+};
+
+test('iup: every synthetic case keeps the points fontTools 4.69.1 keeps and packs the same bytes', () => {
+  assert.ok(expected.cases.length >= 12);
+  for (const c of expected.cases) {
+    if (c.fractional) {
+      // gvar holds whole deltas, so this case checks the optimiser's rounding checks alone.
+      const got = c.tuples.map((t) => iupDeltaOptimize(t.deltas.map(([x, y]) => ({ x, y })), caseCoords(c), c.ends, expected.tolerance));
+      assert.deepEqual(got.map((o) => o.flatMap((d, i) => (d ? [i] : []))), c.kept, c.id);
+      continue;
+    }
+    const got = optimiseCase(c);
+    assert.deepEqual(got.map((t) => t.points ?? null), c.kept, `${c.id}: kept points`);
+    assert.equal(hex(glyphVariationData(got)), c.data, `${c.id}: variation data`);
+  }
+});
+
+test('iup: the cases reach the paths they are named for', () => {
+  const byId = Object.fromEntries(expected.cases.map((c) => [c.id, c]));
+  // The first kept point past 255: a word run in the point numbers.
+  assert.deepEqual(byId['far-apart'].kept, [[300]]);
+  assert.match(hex(packPoints([300])), /^0180012c$/);
+  // Past 127 kept points: a two-byte count, and runs of at most 128.
+  assert.ok(byId['many-kept'].kept[0].length > 128);
+  assert.equal(packPoints(byId['many-kept'].kept[0])[0] & 0x80, 0x80);
+  // An all-points tuple beside a shared optimised set carries the private all-points byte.
+  assert.deepEqual(byId['all-points-private'].kept, [[0], [0], null]);
+  // Two different sets used once each: the first is shared.
+  assert.notDeepEqual(byId.tie.kept[0], byId.tie.kept[1]);
+  // Optimised but not smaller: every delta stays.
+  assert.deepEqual(byId['one-point-moves'].kept, [null]);
+});
+
+test('iup: the variable fonts write the glyph variation data fontTools writes from the same deltas', async () => {
+  let glyphs = 0, optimised = 0;
+  for (const f of await builtFonts()) {
+    const want = expected.fonts[f.id];
+    assert.ok(want, f.id);
+    const data = gvarGlyphData(readSfnt(f.on.bytes).tables.get('gvar'));
+    // The glyph order as fontTools read it from the post table.
+    const order = want['.order'];
+    assert.equal(order.length, data.length, f.id);
+    order.forEach((name, gid) => {
+      const w = want[name];
+      if (!w) { assert.equal(data[gid].length, 0, `${f.id} ${name}: no variations`); return; }
+      // The writer pads each glyph's data to an even length; fontTools' compiled data is unpadded.
+      assert.equal(hex(data[gid].slice(0, w.data.length / 2)), w.data, `${f.id} ${name}`);
+      assert.ok(data[gid].length - w.data.length / 2 <= 1, `${f.id} ${name}: padding`);
+      glyphs++;
+      optimised += w.kept.filter((k) => k !== null).length;
+    });
+  }
+  assert.ok(glyphs >= 20 && optimised >= 15, `${glyphs} glyphs, ${optimised} optimised tuples`);
+});
+
+test('iup: gvar is smaller with IUP than with every delta, and the rest of the font is the same', async () => {
+  for (const f of await builtFonts()) {
+    const on = readSfnt(f.on.bytes).tables, off = readSfnt(f.off.bytes).tables;
+    if (f.id !== 'sample') assert.ok(on.get('gvar').length < off.get('gvar').length, `${f.id}: ${on.get('gvar').length} < ${off.get('gvar').length}`);
+    for (const [tag, bytes] of on) if (tag !== 'gvar' && tag !== 'head') assert.deepEqual(bytes, off.get(tag), `${f.id} ${tag}`);
+  }
+});
+
+/** A seeded generator, so the property cases are the same every run. */
+function rng(seed) {
+  let s = seed >>> 0;
+  return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 2 ** 32);
+}
+
+test('iup: what is left out comes back within half a unit, per tuple, on 300 random glyphs', () => {
+  const rand = rng(16122026);
+  let left = 0;
+  for (let k = 0; k < 300; k++) {
+    const contours = Array.from({ length: 1 + Math.floor(rand() * 3) }, () => 1 + Math.floor(rand() * 30));
+    const n = contours.reduce((a, b) => a + b, 0);
+    const coords = [...Array.from({ length: n }, () => ({ x: Math.round(rand() * 1000), y: Math.round(rand() * 1000) })), { x: 0, y: 0 }, { x: 600, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }];
+    let at = -1;
+    const ends = contours.map((c) => (at += c));
+    // Scaled about a point, plus a little noise: much of it interpolates, not all.
+    const sx = rand() * 0.2 - 0.1, sy = rand() * 0.2 - 0.1, noise = rand() < 0.5 ? 0 : 3;
+    const dx = coords.map((c, i) => (i < n ? Math.round(c.x * sx + (rand() - 0.5) * noise) : 0));
+    const dy = coords.map((c, i) => (i < n ? Math.round(c.y * sy + (rand() - 0.5) * noise) : 0));
+    const opt = iupDeltaOptimize(dx.map((x, i) => ({ x, y: dy[i] })), coords, ends, 0.5);
+    const back = iupDelta(opt, coords, ends);
+    back.forEach((d, i) => assert.ok(Math.hypot(d.x - dx[i], d.y - dy[i]) <= 0.5, `glyph ${k} point ${i}`));
+    left += opt.filter((d) => d === null).length;
+  }
+  assert.ok(left > 1000, `${left} deltas left out`);
+});
+
+test('iup: negative controls: a tolerance of 0 keeps other points, and leaving out a kept point breaks the outline', () => {
+  const c = expected.cases.find((x) => x.id === 'ring-scaled');
+  assert.notDeepEqual(optimiseCase(c, 0).map((t) => t.points ?? null), c.kept);
+  // The scaled square keeps two opposite corners; without either, the square does not come back.
+  const sq = expected.cases.find((x) => x.id === 'scaled-square');
+  const deltas = sq.tuples[0].deltas.map(([x, y]) => ({ x, y }));
+  const opt = iupDeltaOptimize(deltas, caseCoords(sq), sq.ends, 0.5);
+  for (const i of sq.kept[0]) {
+    const broken = opt.map((d, j) => (j === i ? null : d));
+    const back = iupDelta(broken, caseCoords(sq), sq.ends);
+    assert.ok(back.some((d, j) => Math.hypot(d.x - deltas[j].x, d.y - deltas[j].y) > 0.5), `without point ${i}`);
+  }
+});

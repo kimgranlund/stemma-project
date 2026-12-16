@@ -120,25 +120,90 @@ export function packDeltas(deltas) {
 
 // ---------------------------------------------------------------- gvar
 
-const EMBEDDED_PEAK_TUPLE = 0x8000, INTERMEDIATE_REGION = 0x4000, SHARED_POINT_NUMBERS = 0x8000;
+const EMBEDDED_PEAK_TUPLE = 0x8000, INTERMEDIATE_REGION = 0x4000, PRIVATE_POINT_NUMBERS = 0x2000, SHARED_POINT_NUMBERS = 0x8000;
+const POINTS_ARE_WORDS = 0x80;
+
+/**
+ * Packed point numbers, as fontTools 4.69.1 compiles them (TupleVariation.compilePoints, read
+ * 16 December 2026): the count in one or two bytes, then runs of at most 128 point numbers, each
+ * the difference from the one before, in bytes while they fit and in words once a run needs one.
+ * null (every point) is the single byte 0.
+ * @param {number[] | null} points sorted point indices, or null for every point
+ * @returns {Uint8Array}
+ */
+export function packPoints(points) {
+  if (!points || !points.length) return new Uint8Array([0]);
+  const out = [];
+  const n = points.length;
+  if (n < 0x80) out.push(n); else out.push((n >> 8) | 0x80, n & 0xff);
+  let pos = 0, last = 0;
+  while (pos < n) {
+    let run = 0, bytes = null;
+    const header = out.length;
+    out.push(0);
+    while (pos < n && run <= 127) {
+      const delta = points[pos] - last;
+      if (bytes === null) bytes = delta >= 0 && delta <= 0xff;
+      if (bytes && (delta > 0xff || delta < 0)) break;
+      if (bytes) out.push(delta); else out.push((delta >> 8) & 0xff, delta & 0xff);
+      last = points[pos];
+      pos++;
+      run++;
+    }
+    out[header] = bytes ? run - 1 : (run - 1) | POINTS_ARE_WORDS;
+  }
+  return new Uint8Array(out);
+}
 
 /** Whether a region needs its start and end written (they are not the ones its peak implies). */
 const intermediate = (region) => region.some(([s, p, e]) => s !== Math.min(p, 0) || e !== Math.max(p, 0));
 
 /**
- * One glyph's variation data. tuples: [{ region, dx: [], dy: [] }] with one
- * delta per point, phantom points included. Every tuple covers every point
- * (shared point numbers: all points), as fontTools writes before IUP.
+ * @typedef {{ region: number[][], dx: number[], dy: number[], points?: number[] | null }} GlyphTuple
+ * One region's deltas for a glyph: dx and dy hold one delta per point, phantom points included;
+ * points, when given, are the sorted indices of the deltas written (the rest are inferred by IUP),
+ * and null or absent means every point.
  */
-function glyphVariationData(tuples) {
+
+/** A tuple's packed deltas: those of its points only. */
+function tupleDeltas(t) {
+  const pick = (d) => (t.points ? t.points.map((i) => d[i]) : d);
+  const dx = packDeltas(pick(t.dx)), dy = packDeltas(pick(t.dy));
+  const out = new Uint8Array(dx.length + dy.length);
+  out.set(dx); out.set(dy, dx.length);
+  return out;
+}
+
+/**
+ * One glyph's variation data, laid out as fontTools 4.69.1 compiles it
+ * (compileTupleVariationStore, read 16 December 2026, with no shared tuples): the point set that
+ * saves the most bytes is shared (the first such set when several tie), and every other tuple
+ * carries its own point numbers.
+ * @param {GlyphTuple[]} tuples
+ */
+export function glyphVariationData(tuples) {
+  const keyOf = (t) => (t.points ? t.points.join(',') : '*');
+  const sets = new Map();
+  for (const t of tuples) {
+    const k = keyOf(t);
+    if (!sets.has(k)) sets.set(k, { packed: packPoints(t.points ?? null), count: 0 });
+    sets.get(k).count++;
+  }
+  let shared = null, best = -Infinity;
+  for (const [k, v] of sets) {
+    const saving = v.packed.length * (v.count - 1);
+    if (saving > best) { best = saving; shared = k; }
+  }
   const headers = new BinWriter();
   const data = new BinWriter();
-  data.u8(0); // shared point numbers: 0 means every point
+  data.bytes(sets.get(shared).packed);
   for (const t of tuples) {
+    const own = keyOf(t) !== shared;
     const body = new BinWriter();
-    body.bytes(packDeltas(t.dx)).bytes(packDeltas(t.dy));
+    if (own) body.bytes(sets.get(keyOf(t)).packed);
+    body.bytes(tupleDeltas(t));
     const inter = intermediate(t.region);
-    headers.u16(body.length).u16(EMBEDDED_PEAK_TUPLE | (inter ? INTERMEDIATE_REGION : 0));
+    headers.u16(body.length).u16(EMBEDDED_PEAK_TUPLE | (inter ? INTERMEDIATE_REGION : 0) | (own ? PRIVATE_POINT_NUMBERS : 0));
     for (const [, p] of t.region) headers.f2dot14(p);
     if (inter) {
       for (const [s] of t.region) headers.f2dot14(s);
