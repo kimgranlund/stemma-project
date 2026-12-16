@@ -127,6 +127,25 @@ test('poolLetter pairs tied copies\' bars by height, so a bar only one copy has 
   assert.equal(r.structureDiffers, undefined);
 });
 
+// Copies with the same bar count pair their bars by height too (#454, review round 2). Two copies
+// read a top bar (0.9) and one a bottom bar (0.1), each as bar 1. By number the three shared a
+// structure and pooled one bar over both heights; by height the two top bars are the majority and
+// the copy with the bottom bar is an outlier.
+test('poolLetter pairs bars by height in a majority too, so copies with one bar each at the top and bottom do not pool', () => {
+  const stems = { height: 4, width: 3, 'stem 1': 1, 'stem 2': 1, 'counter 1': 1 };
+  const top = { ...stems, 'bar 1 height': 0.9, 'bar 1 length': 2.6, 'bar 1 thickness': 0.9 };
+  const bottom = { ...stems, 'bar 1 height': 0.1, 'bar 1 length': 2, 'bar 1 thickness': 1.4 };
+  const r = /** @type {any} */ (poolLetter([bottom, top, top], top));
+  assert.equal(r.structure, 'agreed by 2 of 3');
+  assert.deepEqual(r.facets.filter((/** @type {any} */ f) => / height$/.test(f.facet)).map((/** @type {any} */ f) => [f.piece, f.spread]), [[0.9, 0]]);
+  assert.deepEqual(r.off, []);
+  assert.deepEqual(r.outliers.map((/** @type {any} */ o) => o.copy), [1]);
+  // Two copies, one bar each at the top and the bottom: a tie, each bar disputed, none pooled.
+  const two = /** @type {any} */ (poolLetter([bottom, top], top));
+  assert.deepEqual(two.facets.filter((/** @type {any} */ f) => /^bar /.test(f.facet)), []);
+  assert.equal(two.disputed.length, 6);
+});
+
 // A lone top bar is not a lone bottom bar (#454, review): bars more than a quarter of the height
 // apart do not pair, so each is a part only one side has.
 test('poolLetter does not pair a drawing\'s bottom bar with the piece\'s top bar', () => {
