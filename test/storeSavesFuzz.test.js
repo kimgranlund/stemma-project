@@ -3,7 +3,7 @@
 // font, by a store that remembers nothing, would leave there. Replays every call of
 // evals/geometric.json in one session, with undo, undo and redo after each case, saving after each;
 // the second test does it again with another writer that saves into the folder now and then and dies
-// at a random rename, its batch finished later by a reload, or not.
+// at a random rename, its batch finished by a reload before the page's next save, after it, or never.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -71,7 +71,7 @@ test('delta saves keep the sources on disk equal to a full save over every eval 
 
 test('the same holds when another writer saves into the folder and dies at a random rename', async () => {
   const random = seeded(466);
-  const stats = { intrusions: 0, died: 0, recovered: 0 };
+  const stats = { intrusions: 0, died: 0, recovered: 0, recoveredFirst: 0 };
   let recoverNext = false;
   const intrude = async (root, id) => {
     // A reload of the other writer's tab, asked for at the previous save: it finishes the batch left part way.
@@ -91,20 +91,27 @@ test('the same holds when another writer saves into the folder and dies at a ran
     const layers = Object.fromEntries(Object.entries(g.layers).map(([k, l]) => [k, { ...l, width: (l.width ?? 0) + 40 }]));
     const rename = root.rename.bind(root);
     const k = Math.floor(random() * 8);
-    let n = 0, died;
-    const dead = new Promise((r) => { died = r; });
+    let n = 0, die;
+    const dead = new Promise((r) => { die = r; });
     root.rename = (from, to) => {
       if (n++ < k) return rename(from, to);
-      died();
+      die();
       return new Promise(() => {});
     };
     const saved = other.save({ font: { ...font, glyphs: { ...font.glyphs, [name]: { ...g, layers } } } });
-    if (await Promise.race([saved.then(() => false), dead.then(() => true)])) stats.died++;
+    const died = await Promise.race([saved.then(() => false), dead.then(() => true)]);
     root.rename = rename;
-    recoverNext = random() < 0.5;
+    if (!died) return;
+    stats.died++;
+    // Its tab reloads before the page's next save, after it, or never (Fable, PR #466 round 3).
+    const when = random();
+    if (when < 1 / 3) {
+      const r = await createProjectStore(root, { locks: null }).load({ projectId: id });
+      if (r.report.recovered) stats.recoveredFirst++;
+    } else recoverNext = when < 2 / 3;
   };
   const { bad, deltas } = await replay({ intrude });
-  assert.ok(stats.died > 50 && stats.recovered >= 5 && stats.intrusions > stats.died, `the other writer saved, died part way and had its batch finished (${JSON.stringify(stats)})`);
+  assert.ok(stats.died > 50 && stats.recovered >= 5 && stats.recoveredFirst >= 5 && stats.intrusions > stats.died, `the other writer saved, died part way and had its batch finished (${JSON.stringify(stats)})`);
   assert.ok(deltas > 1000, `saves went by delta (${deltas})`);
   assert.deepEqual(bad.slice(0, 5), []);
 });

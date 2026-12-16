@@ -335,10 +335,9 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
     const next = disk ?? new Map();
     for (const [p, b] of bytes) next.set(p, b);
     for (const p of removals) next.delete(p);
-    // A batch left part way that this save did not write over (it wrote nothing, so the journal is
-    // still there) may yet be finished by recoverJournal, which changes files without a new token:
-    // remember nothing, so the next save compares every file again.
-    known.disk = unfinished && !changes.size ? null : next;
+    // A batch was left part way when this save began: another opener may be finishing it, which
+    // changes files without a new token, so remember nothing and let the next save compare every file.
+    known.disk = unfinished ? null : next;
     known.token = token;
   }
   return { root, written, unchanged, removed: removals, manifest, unknownWords: mergedWords, glyphIds: Object.fromEntries(Object.values(font.glyphs).map((g) => [g.name, g.id])), compared, full: !disk };

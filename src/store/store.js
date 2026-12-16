@@ -10,6 +10,9 @@
 // Tabs share the root, each with its own worker. A write that can leave a project folder without its
 // stemma.json for a moment (an import, a copy, a save, a delete) holds that folder's Web Lock, so
 // freeStorage() in another tab removes a folder with no manifest only when no worker is writing it.
+// Opening one (which may finish a batch left part way, and is what a remembering store's memory is
+// read from) and reading it whole (readFiles, copy, exportZip, syncLinked) hold it too, so none sees
+// half of another tab's batch. The locks are not re-entrant: no method nests one name.
 //
 // With remember (the store worker), the store keeps the project it last opened, imported or saved:
 // the font as the page holds it, a base token that names that font, and what it knows of the files
@@ -209,16 +212,29 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
       return { projectId: id, root: r.root, written: r.written, removed: r.removed, unchanged: r.unchanged, manifest: r.manifest, glyphIds: r.glyphIds, unknownWords: r.unknownWords, compared: r.compared, full: r.full, base };
     },
 
+    /**
+     * Open a project. Held under its folder's lock: opening may finish or roll back a batch left part
+     * way (recoverJournal), and what a remembering store keeps of the files must be one moment of the
+     * folder, so no other tab's save or recovery may run between its reads and the token it keeps.
+     */
     async load({ projectId }) {
       if (!(await exists(projectId))) throw new Error(`No project ${projectId} in this browser.`);
       const fs = projectFS(projectId);
-      if (!remember) return { projectId, ...(await loadProject(fs)) };
-      // The files read are what is on disk: a save with no edit then reads none of them again.
+      if (!remember) return { projectId, ...(await holding(projectId, () => loadProject(fs))) };
       const known = savedState();
-      const seen = new Map();
-      const r = await loadProject(fs, { seen });
-      known.disk = seen;
-      known.token = toText(await fs.read(join(r.font.project.dir, SAVE_TOKEN)));
+      const r = await holding(projectId, async () => {
+        // The token is read before the files and again after: where there are no Web Locks, a save
+        // that ran in between changed it, and then nothing read is remembered.
+        const tokenAt = async (dir) => (dir == null ? null : toText(await fs.read(join(dir, SAVE_TOKEN))));
+        const before = await tokenAt(findProjectRoot(await fs.list()));
+        const seen = new Map();
+        const loaded = await loadProject(fs, { seen });
+        const after = await tokenAt(loaded.font.project.dir);
+        // The files read are what is on disk: a save with no edit then reads none of them again.
+        if (before === after && loaded.report.recovered == null) known.disk = seen;
+        known.token = after;
+        return loaded;
+      });
       return { projectId, ...r, base: keep(projectId, r.font, known) };
     },
 
@@ -238,21 +254,11 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
      * folder: readFiles({ projectId, prefix: 'history/checkpoints/' }) or
      * readFiles({ projectId, paths: ['objects/ab/cd….glif'] }). Returns [[path, text]], or
      * [[path, bytes]] with bytes: true (the chat's images in attachments/). A path that is not
-     * there is left out.
+     * there is left out. Read under the folder's lock, so never half of another tab's batch (a
+     * checkpoint without its objects).
      */
     async readFiles({ projectId, prefix = null, paths = null, bytes = false }) {
-      const fs = projectFS(projectId);
-      const all = await fs.list();
-      const root = findProjectRoot(all);
-      const strip = (p) => (root ? p.slice(root.length + 1) : p);
-      const wanted = paths ? paths.map((p) => join(root, p)) : all.filter((p) => strip(p).startsWith(prefix ?? ''));
-      const out = [];
-      for (const p of wanted) {
-        const data = await fs.read(p);
-        if (data == null) continue;
-        out.push([strip(p), bytes ? (typeof data === 'string' ? new TextEncoder().encode(data) : data) : toText(data)]);
-      }
-      return out;
+      return holding(projectId, () => readFilesNow(projectFS(projectId), { prefix, paths, bytes }));
     },
 
     /**
@@ -271,6 +277,7 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
       return { trashed: projectId };
     },
 
+
     /**
      * A copy of a saved project as a new project with its own id, name and folder (#88: a Height
      * experiment made from a Width family). Sources, settings, skills and samples come along; history,
@@ -281,7 +288,8 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
     async copy({ projectId, familyName, now = Date.now() }) {
       const name = String(familyName ?? '').trim();
       if (!name) throw new Error('copy: give the copy a family name');
-      const tree = await exportTree(projectFS(projectId));
+      // Read under the original's lock, so never half of a batch another tab is writing there.
+      const tree = await holding(projectId, () => exportTree(projectFS(projectId)));
       const root = findProjectRoot([...tree.keys()]);
       if (root == null) throw new Error(`copy: ${projectId} has no stemma.json`);
       const manifest = JSON.parse(toText(tree.get(join(root, 'stemma.json'))));
@@ -306,14 +314,14 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
           await fs.write(join(newRoot, 'stemma.json'), new TextEncoder().encode(JSON.stringify(next, null, 2) + '\n'));
         });
       } catch (err) {
-        await trash(id).catch(() => {});
+        await holding(id, () => trash(id)).catch(() => {}); // the copy's own error is the one to report
         throw err;
       }
       return { projectId: id, root: newRoot, manifest: next };
     },
 
     /** The project as a .stemma.zip (cache/ left out). @param {{ projectId: string }} req */
-    async exportZip({ projectId }) { return zipProject(projectFS(projectId), projectId); },
+    async exportZip({ projectId }) { return holding(projectId, () => zipProject(projectFS(projectId), projectId)); },
 
     async importZip(req) { return imported(await importer.importZip(req)); },
     async importGlyphs(req) { return imported(await importer.importGlyphs(req)); },
@@ -330,9 +338,24 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
     /** Sync the project to its linked folder on disk (storeLinked.js, syncToLinked); the next save then compares every file. */
     async syncLinked({ projectId, linkedFS }) {
       forget(projectId);
-      return syncToLinked(projectFS(projectId), linkedFS);
+      return holding(projectId, () => syncToLinked(projectFS(projectId), linkedFS));
     },
 
     ensureGlyphIds,
   };
+}
+
+/** readFiles' reads, on a project folder: [[path relative to the project folder, text or bytes]]. */
+async function readFilesNow(fs, { prefix, paths, bytes }) {
+  const all = await fs.list();
+  const root = findProjectRoot(all);
+  const strip = (p) => (root ? p.slice(root.length + 1) : p);
+  const wanted = paths ? paths.map((p) => join(root, p)) : all.filter((p) => strip(p).startsWith(prefix ?? ''));
+  const out = [];
+  for (const p of wanted) {
+    const data = await fs.read(p);
+    if (data == null) continue;
+    out.push([strip(p), bytes ? (typeof data === 'string' ? new TextEncoder().encode(data) : data) : toText(data)]);
+  }
+  return out;
 }

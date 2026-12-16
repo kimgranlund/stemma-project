@@ -60,13 +60,15 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
         root = dir;
       }
       let id = manifest?.id && /^[0-9A-Z]{26}$/.test(manifest.id) ? manifest.id : ulid();
-      if (await exists(id)) await trash(id);
+      if (await exists(id)) await holding(id, () => trash(id));
       // Read from the bytes in memory, not back from the file system, unless a save was cut short
-      // and the journal must be finished there (issue #190).
+      // and the journal must be finished there (issue #190): then written and opened under one hold
+      // of the folder's lock, so no other tab saves between the files and their recovery.
       const journal = [...tree.keys()].some((p) => p.endsWith('cache/journal.jsonl'));
-      if (journal) await holding(id, () => eachFile(tree, ([p, d]) => projectFS(id).write(p, d)));
-      else await writeProject(id, [...tree]);
-      const { font, report, unknownWords, skills } = await loadProject(journal ? projectFS(id) : createMemoryFS([...tree]));
+      const read = journal
+        ? await holding(id, async () => { await eachFile(tree, ([p, d]) => projectFS(id).write(p, d)); return loadProject(projectFS(id)); })
+        : (await writeProject(id, [...tree]), await loadProject(createMemoryFS([...tree])));
+      const { font, report, unknownWords, skills } = read;
       return { projectId: id, font, report, unknownWords, skills };
     }
     if (!findSources(paths)) {
@@ -162,7 +164,10 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
           if (/(^|\/)cache\//.test(p)) continue;
           baseline[pickedRoot ? p.slice(pickedRoot.length + 1) : p] = hashBytes(d);
         }
-        await projectFS(r.projectId).write(join(r.font.project.dir, 'cache/linked.json'), JSON.stringify(baseline));
+        const write = () => projectFS(r.projectId).write(join(r.font.project.dir, 'cache/linked.json'), JSON.stringify(baseline));
+        // Deferred, the copy holds the lock until it is written and keeps it while it fails, so waiting
+        // for it here could wait for ever; cache/linked.json is read only by syncLinked, under the lock.
+        await (deferCopy ? write() : holding(r.projectId, write));
       }
       return r;
     },

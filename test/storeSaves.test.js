@@ -384,3 +384,183 @@ test('a font with an id filled on opening takes its digest on the page; a store 
     assert.match(script.text, new RegExp(`^# from ${eager}$`, 'm'), how);
   }
 });
+
+/** Web Locks as the tabs of one origin share them; names records every lock asked for. */
+function sharedLocks() {
+  const tails = new Map();
+  const names = [];
+  const held = new Set();
+  return {
+    names,
+    held,
+    request(name, a, b) {
+      const fn = b ?? a;
+      names.push(name);
+      const run = (tails.get(name) ?? Promise.resolve()).then(async () => {
+        held.add(name);
+        try { return await fn({ name }); } finally { held.delete(name); }
+      });
+      tails.set(name, run.catch(() => {}));
+      return run;
+    },
+  };
+}
+
+/** An fs over root whose reads call hook(path) once a read of a path matching re returns. */
+function hookedFS(root, re, hook) {
+  const fs = Object.create(root);
+  let fired = false;
+  fs.read = async (p) => {
+    const d = await root.read(p);
+    if (!fired && re.test(p)) { fired = true; await hook(); }
+    return d;
+  };
+  return fs;
+}
+
+const LIGHT_N = /Light\.ufo\/glyphs\/n\.glif$/;
+const width = (font, name = 'n') => font.glyphs[name].layers['m-light'].width;
+const onDisk = async (root, projectId) => (await createProjectStore(root, { locks: null }).load({ projectId })).font;
+
+test('another tab saves while this one is opening: what it remembers is one moment of the folder (Fable, PR #466 round 3)', async () => {
+  // With Web Locks the other save waits for the open; without, the token read before and after the files differs.
+  for (const shared of [true, false]) {
+    const root = createMemoryFS();
+    const locks = shared ? sharedLocks() : null;
+    const { projectId } = await createProjectStore(root, { locks: null }).save({ font: createSampleFont() });
+    const b = createProjectStore(root, { remember: true, locks });
+    const theirs = (await b.load({ projectId })).font;
+    let saved = null;
+    // Once tab A has read its n.glif, tab B saves n wider. With locks it cannot start until A's open is done.
+    const fs = hookedFS(root, LIGHT_N, async () => {
+      saved = b.save({ font: wider(theirs, 'n', 40) });
+      if (!shared) await saved;
+      else await new Promise((r) => setTimeout(r, 10));
+    });
+    const a = createProjectStore(fs, { remember: true, locks });
+    const mine = (await a.load({ projectId })).font;
+    await saved;
+    await a.save({ font: mine });
+    assert.equal(width(await onDisk(root, projectId)), width(mine), `disk holds tab A's n after A saved (locks: ${shared})`);
+  }
+});
+
+test('an opener finishing a dead tab\'s batch while this tab saves an edit: the next save compares every file', async () => {
+  for (const shared of [true, false]) {
+    const root = createMemoryFS();
+    const locks = shared ? sharedLocks() : null;
+    const { projectId } = await createProjectStore(root, { locks: null }).save({ font: createSampleFont() });
+    let hook = null;
+    const fs = Object.create(root);
+    fs.read = async (p) => { const d = await root.read(p); if (hook && LIGHT_N.test(p)) { const h = hook; hook = null; await h(); } return d; };
+    const a = createProjectStore(fs, { remember: true, locks });
+    const b = createProjectStore(root, { remember: true, locks: null });
+    const mine = (await a.load({ projectId })).font;
+    const theirs = (await b.load({ projectId })).font;
+    // Tab B dies once its token is renamed: its n and o wait as temp files, its journal says ready.
+    const rename = root.rename.bind(root);
+    let n = 0;
+    root.rename = (from, to) => (n++ >= 1 ? new Promise(() => {}) : rename(from, to));
+    void b.save({ font: wider(wider(theirs, 'n', 40), 'o', 40) });
+    await new Promise((r) => setTimeout(r, 20));
+    root.rename = rename;
+    // While A compares its n, B's tab reloads and finishes B's batch (with locks, once A's save is done).
+    let reopened = null;
+    hook = async () => {
+      reopened = createProjectStore(root, { locks }).load({ projectId });
+      if (!shared) await reopened;
+    };
+    const edited = wider(mine, 'v', 5);
+    await a.save({ font: edited });
+    await reopened;
+    await a.save({ font: edited });
+    const back = await onDisk(root, projectId);
+    assert.deepEqual([width(back), width(back, 'o'), width(back, 'v')], [width(edited), width(edited, 'o'), width(edited, 'v')], `locks: ${shared}`);
+  }
+});
+
+test('a save that fails does not stop or fail the saves queued behind it', async () => {
+  const root = createMemoryFS();
+  const store = createProjectStore(root, { remember: true, locks: null });
+  const client = createStoreClient({ factory: () => fakeWorker(store, [], { delay: 5 }), local: () => createProjectStore(root, { locks: null }) });
+  const first = await client.save({ font: createSampleFont() });
+  const { font } = await client.load({ projectId: first.projectId });
+  const f1 = wider(font, 'n'), f2 = wider(f1, 'o'), f3 = wider(f2, 'v');
+  const rename = root.rename.bind(root);
+  let fail = true;
+  root.rename = (a, b) => { if (fail && /n\.glif$/.test(b)) { fail = false; return Promise.reject(new Error('disk full')); } return rename(a, b); };
+  const rs = await Promise.allSettled([client.save({ font: f1 }), client.save({ font: f2 }), client.save({ font: f3 })]);
+  assert.deepEqual(rs.map((r) => r.status), ['rejected', 'fulfilled', 'fulfilled']);
+  const back = await onDisk(root, first.projectId);
+  assert.deepEqual([width(back), width(back, 'o'), width(back, 'v')], [width(f3), width(f3, 'o'), width(f3, 'v')]);
+  const f4 = wider(f3, 'n', -10);
+  await client.save({ font: f4 });
+  assert.equal(width(await onDisk(root, first.projectId)), width(f4), 'later saves keep going');
+});
+
+/**
+ * Every store method, by whether it runs under its project folder's lock. A method that reads or
+ * writes a project folder, the remembered state or the token is LOCKED; the rest say why not.
+ */
+const LOCKED = ['save', 'load', 'readFiles', 'remove', 'copy', 'exportZip', 'syncLinked', 'importZip', 'importFiles'];
+const UNLOCKED = {
+  list: 'reads each stemma.json only; remembers nothing',
+  storage: 'counts files; remembers nothing',
+  freeStorage: 'takes each unfinished folder\'s lock itself, ifAvailable',
+  digest: 'memory only',
+  exportFile: 'reads only and remembers nothing; a build would hold the lock for its whole compile',
+  compareSample: 'reads only and remembers nothing; the same',
+  importGlyphs: 'writes through importTree, as importZip, which is checked',
+  importFont: 'writes through importTree, as importZip, which is checked',
+  ensureGlyphIds: 'no file system',
+  request: 'runs the others',
+  settle: 'awaits a copy that holds the lock since it began (hold)',
+  retryCopy: 'writes under the lock the failed copy still holds (hold)',
+};
+
+test('every store method that reads or writes a project folder or what the store remembers holds that folder\'s lock', async () => {
+  const locks = sharedLocks();
+  const root = createMemoryFS();
+  // Every change to a project folder must happen while its lock is held.
+  const unheld = [];
+  for (const m of ['write', 'rename', 'remove', 'removeTree']) {
+    const f = root[m].bind(root);
+    root[m] = (path, ...rest) => {
+      const id = /^projects\/([^/]+)/.exec(path)?.[1];
+      if (id && !locks.held.has(`stemma-store:${id}`)) unheld.push(`${m} ${path.split('/').slice(2).join('/')}`);
+      return f(path, ...rest);
+    };
+  }
+  const store = createProjectStore(root, { remember: true, locks });
+  const methods = Object.keys(store).filter((k) => typeof store[k] === 'function');
+  assert.deepEqual(methods.filter((m) => !LOCKED.includes(m) && !(m in UNLOCKED)), [], 'each method is classified');
+  const { projectId } = await store.save({ font: createSampleFont() });
+  const zip = (await store.exportZip({ projectId })).bytes;
+  const files = (await store.readFiles({ projectId, prefix: '', bytes: true })).map(([p, d]) => [`X.stemma/${p}`, d]);
+  // A folder picked with a save left part way: imported by writing it and finishing the batch there.
+  const n = files.find(([p]) => LIGHT_N.test(p));
+  const journal = JSON.stringify({ begin: 1, files: [n[0]], remove: [] }) + '\n' + JSON.stringify({ ready: true }) + '\n';
+  files.push([`${n[0]}.stemma-tmp`, n[1]], ['X.stemma/cache/journal.jsonl', new TextEncoder().encode(journal)]);
+  const calls = {
+    save: async () => store.save({ font: (await store.load({ projectId })).font }),
+    load: () => store.load({ projectId }),
+    readFiles: () => store.readFiles({ projectId, prefix: 'settings/' }),
+    remove: async () => { const c = await store.copy({ projectId, familyName: 'Gone' }); locks.names.length = 0; await store.remove({ projectId: c.projectId }); return c.projectId; },
+    copy: async () => { await store.copy({ projectId, familyName: 'Copy' }); },
+    exportZip: () => store.exportZip({ projectId }),
+    syncLinked: () => store.syncLinked({ projectId, linkedFS: createMemoryFS() }),
+    importZip: async () => (await store.importZip({ bytes: zip })).projectId,
+    importFiles: async () => {
+      const r = await store.importFiles({ files, linked: true });
+      assert.equal(r.report.recovered, 'finished');
+      return r.projectId;
+    },
+  };
+  for (const m of LOCKED) {
+    locks.names.length = 0;
+    const id = await calls[m]();
+    const want = typeof id === 'string' ? id : projectId;
+    assert.ok(locks.names.includes(`stemma-store:${want}`), `${m} holds the lock on ${want} (asked for ${JSON.stringify(locks.names)})`);
+  }
+  assert.deepEqual(unheld, [], 'no project folder changed without its lock');
+});
