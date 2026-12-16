@@ -78,6 +78,24 @@ function windingAt(p, edges) {
   return w;
 }
 
+/**
+ * The distance from p to the nearest edge that does not pass through it (within MERGE), when under `reach`.
+ * @param {{ x: number, y: number }} p
+ * @param {{ a: { x: number, y: number }, b: { x: number, y: number } }[]} edges
+ * @param {number} reach
+ */
+function nearestEdge(p, edges, reach) {
+  let best = reach;
+  for (const { a, b } of edges) {
+    if ((a.x > p.x + best && b.x > p.x + best) || (a.x < p.x - best && b.x < p.x - best) || (a.y > p.y + best && b.y > p.y + best) || (a.y < p.y - best && b.y < p.y - best)) continue;
+    const ab = sub(b, a), l2 = dot(ab, ab);
+    const t = l2 > 0 ? Math.min(1, Math.max(0, dot(sub(p, a), ab) / l2)) : 0;
+    const d = dist(p, add(a, scale(ab, t)));
+    if (d > MERGE && d < best) best = d;
+  }
+  return best;
+}
+
 const RULES = {
   union: (a, b) => a || b,
   intersection: (a, b) => a && b,
@@ -264,6 +282,18 @@ export function booleanOp(subject, clip = [], op = 'union') {
     }
   });
 
+  // The ends of a piece two contours share (or one contour runs twice) are junctions too: where outlines meet only
+  // at vertices and their edges there are collinear (a square and a wider rectangle with nodes on its corners), no
+  // edge crosses another, and without the break a run half on the shared edge is judged by that half and dropped.
+  /** @type {Map<string, number>} */
+  const spans = new Map();
+  /** @param {{ from: { id: number }, to: { id: number } }} pc */
+  const spanOf = (pc) => (pc.from.id < pc.to.id ? `${pc.from.id}-${pc.to.id}` : `${pc.to.id}-${pc.from.id}`);
+  /** @type {any[][]} */
+  const allPieces = pieces;
+  for (const list of allPieces) for (const pc of list) spans.set(spanOf(pc), (spans.get(spanOf(pc)) ?? 0) + 1);
+  for (const list of allPieces) for (const pc of list) if ((spans.get(spanOf(pc)) ?? 0) > 1) { pc.from.junction = true; pc.to.junction = true; }
+
   // Runs between junction vertices, classified by a sample beside one piece.
   const kept = [];
   let crossed = false;
@@ -285,7 +315,10 @@ export function booleanOp(subject, clip = [], op = 'union') {
       const d = sub(pc.to, pc.from), l = len(d);
       const n = { x: -d.y / l, y: d.x / l };
       const m = lerp(pc.from, pc.to, 0.5);
-      const delta = Math.min(0.01, l * 0.25);
+      // The samples stay nearer than any other edge, so each lands in the face beside the piece: a sliver thinner
+      // than 0.01 (two outlines that cross within the flattening tolerance) once had its sides judged across it, and
+      // the kept pieces no longer closed into loops (PR 453).
+      const delta = Math.min(0.01, l * 0.25, nearestEdge(m, all, 0.02) / 2);
       const L = add(m, scale(n, delta)), R = add(m, scale(n, -delta));
       const inside = (p) => rule(windingAt(p, opEdges[0]) !== 0, windingAt(p, opEdges[1]) !== 0);
       const inL = inside(L), inR = inside(R);
