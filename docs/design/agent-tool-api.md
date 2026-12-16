@@ -94,7 +94,7 @@ glyphs(letters, case=lower) / masters(all) >> corner[concave][turnAngle>=80]:at(
 
 | Part | Values | Notes |
 |---|---|---|
-| Glyph scope | `a,n,o` · `A-Z` · `letters` · `category=Letter` · `case=lower` · `subCategory=Lowercase` · `@selection` · `@current` | Glyph sets from the font's categories. Any other filter, or a value its scheme doesn't know, is refused with the filters it takes |
+| Glyph scope | `a,n,o` · `A-Z` · `letters` · `category=Letter` · `case=lower` · `subCategory=Lowercase` · `name=*.ss01` · `name=/^[a-z]\.sc$/i` · `unicode=00E9` · `unicode=0041-005A` · `char=é` · `@selection` · `@current` | Glyph sets from the font's categories, names and code points. Any other filter, or a value its scheme doesn't know, is refused with the filters it takes |
 | Master scope | `all` · `Bold` · `@current` | Structural edits default to all masters. A step's `scope` overrides: `all` (every master; a master that cannot take it fails the edit), `this` (the step's master; for structural ops a one-master repair of nodes, handles, segments or paths, always proposed). Results list the master ids per step. |
 | Elements | `node`, `handle`, `segment`, `path`, `corner`, `junction`, `extremum`, `inflection`, `anchor`, `component`, AnatomyPart tags (`stem`, `bowl`, `counter`, `serif`, `terminal`) | Corners, junctions and extrema are derived, not stored |
 | Predicates | `[type=smooth]`, `[turnAngle>=80]`, `[cornerAngle<=100]`, `[concave]`, `[role=counter]` (one value per predicate), `[length<20]`, `[tension<0.55]`, `[near=baseline+-10]` | Units default to font units; `0.6stem`, `5%em` also parse |
@@ -117,7 +117,7 @@ The model sees every tool in `src/tools/modelTools.js` (`test/modelTools.test.js
 | `context` | Current font, glyph, master, selection, glyphs in view (`inView`), what "this" and "these" point at (`referents`), the screen around the canvas (`view`: scene, split, open pane, right tab, tool, modes on) and open proposals | read-only | `stemma status` |
 | `metrics` | Advance width, sidebearings and outline bounds of any glyphs, per master | read-only | `stemma metrics o,v --master Bold` |
 | `interpolate` | A glyph at designspace places (an axis location, a master or a named instance): weights, width, bounds, each contour's area against its masters | read-only | `stemma interpolate n wght=550` |
-| `landmarks` | Which point of each master pairs with which point of the reference master, and the one-master steps (reversePath, setStartNode) that would fix a wrong start, direction or path order | read-only | `stemma landmarks n --reference Light` |
+| `landmarks` | Which point of each master pairs with which point of the reference master, and the one-master steps (reversePath, setStartNode, setPathOrder, renamePoints) that would fix a wrong start, direction or path order | read-only | `stemma landmarks n --reference Light` |
 | `uses` | Which glyphs draw a glyph through components in one master, direct and nested, each route once, with the composed transform | read-only | `stemma uses o --master Light` |
 | `find` | Runs a selector; returns a handle, count, per-glyph breakdown, the parsed reading; highlights matches on the canvas. A corner or node selector also lists the ink outline's junctions (`junctions`, path `ink`) | read-only | `stemma find '<selector>'` |
 | `inspect` | Details for ids or a handle: coordinates, types, angles, tensions, AnatomyPart tags | read-only | `stemma inspect $traps --full` |
@@ -347,6 +347,10 @@ Each source was opened again on 11 December 2026. "Checked" means the page loade
 
 ## Decisions
 
+Added on 15 December 2026, from the Glyphs parity study:
+
+- **2026-12-15. Glyph search: name, unicode and char filters on the glyph scope (Glyphs parity study, PR #431).** Glyphs' Font View search finds glyphs by name, Unicode value, character or note, with Match Case and Regex options ([Glyphs 4 Handbook](https://handbook.glyphsapp.com/single-page), Font View > Filtering Font View > Search Field, read 10 December 2026). The selector's glyph scope now does the first three, so `find` and every tool that takes a selector can search the same way. `name=` is a glob with `*` and `?`, case-sensitive as glyph names are, or a regular expression between slashes, with a trailing `i` for any case; the slashes may be followed only by `i`, and any other flag is refused. Everything between the slashes is the pattern's own, even an unbalanced bracket, a comma, a dot, `>>` or a slash in a class, and the selector splits around it, so the bare form `name=/^n$/ / all >> node` works as `glyphs(name=/^n$/)` does; a slash with no closing one is refused. `unicode=` takes one code point in hex (`00E9`, `U+00E9`) or a range of two ends (`0041-005A`). `char=` takes the one character after it, after NFC, whatever it is (`char=(`, `char=,`); inside `glyphs(…)` a lone `)` closes the scope, so the parenthesis is `glyphs(char=))`. Each filter compiles once per find, not once per glyph. A regular expression runs in JavaScript's backtracking engine, so a nested quantifier such as `/^(a+)+$/` can take seconds on a long name; no length cap would stop that, since the shape and not the length is the cost, so the selector accepts it and the person or the agent keeps patterns plain. A bad pattern, code point or character is a teaching error. Notes wait until glyphs carry one (`glyph-labels-tags-notes` in the parity plan). Nothing the model is sent up front changes (`evals/modelView.mjs` hashes are the same); an unknown filter's refusal lists the filters.
+
 Kim Granlund decided these on 11 December 2026.
 
 - **2026-12-11. Path booleans:** they sit behind one interface. Start with a pure JS library, then benchmark WebAssembly on the 200-glyph ink-outline pass.
@@ -402,6 +406,7 @@ Added on 12 December 2026, for GitHub issue #68 (designspace scrubbing; the slid
 Added on 12 December 2026, for GitHub issue #65 (landmarks across masters; the Masters scene inspector waits for the Solid 2.0 move):
 
 - **2026-12-11. `landmarks` reports, it does not repair.** For each master and path it finds the start node and direction that fit the reference master's shape best (each path scaled to its own node box, so weights still compare) and names the steps that would repair that one master. A tie, an open path, a differing point count or a path order mismatch gets no repair. Applying a repair in one master waits for the explicit master scope of issue #61 (decision 3, recommended yes, labelled), and remapping point ids to the reference waits for the id refactor's contract for local ids; until then the report's `pairsAfter` shows the bijection a repair would need.
+- **2026-12-16. A path order mismatch now gets a repair too** (`setPathOrder`, then a layer-wide `renamePoints`; `masters-and-axes.md`, decision of 16 December 2026). A tie, an open path or a differing point count still gets none.
 
 Added on 12 December 2026, after Kim allowed one-master structural edits as an explicit opt-in (batch question 3, built in #107):
 

@@ -22,6 +22,7 @@ export function screenHelpers(s) {
       s.allMasters && 'allMasters',
       s.cutMode && 'cutMode',
       s.showZones && 'showZones',
+      s.hidden?.length && 'partsHidden',
       s.inspect && 'inspect',
       s.proofKerning === false && 'proofUnkerned',
       s.proofFeatures?.calt === false && 'proofUnshaped',

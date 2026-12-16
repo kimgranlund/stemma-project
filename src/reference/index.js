@@ -36,7 +36,7 @@ import { polygonArea, bboxOf } from '../core/geometry.js';
 
 export { PASS_IOU, DIFF_LEGEND, transformOf, letterFacets, scoreLetter, facetTolerance };
 export { MATRIX_FACETS } from './matrix.js';
-export { poolLetter, median } from './pool.js';
+export { poolLetter, median, pieceSlant } from './pool.js';
 export { encodePalettePNG, encodeRGBPNG } from './png.js';
 export { toBase64, fromBase64 } from './base64.js';
 export { renderOutlines, PICTURE_SIZE, PICTURE_LONG_EDGE, CHANGE_LEGEND } from './picture.js';
@@ -406,11 +406,38 @@ export function ingestSpecimen(img, { id, source, family = null, hash = null }) 
  * bars with their spurs, round or not. region is a pixel box [x0, y0, x1, y1] (y down) as the image
  * is seen, or font units when place is given.
  * pen is the piece's pen in pixels, pooled over its letters, so each letter is read in the same unit.
- * @param {Reference} r @param {number[]} region @param {Placement | null} [place] @param {number | null} [pen]
+ * slant is the piece's lean in degrees, right lean positive: the letter is sheared upright first
+ * (uprightBox), since stems are read only upright.
+ * @param {Reference} r @param {number[]} region @param {Placement | null} [place] @param {number | null} [pen] @param {number} [slant]
  */
-export function referenceLetter(r, region, place = null, pen = null) {
+export function referenceLetter(r, region, place = null, pen = null, slant = 0) {
   const box = regionBox(r, region, place);
-  return measureLetter(r.mask, r.width, r.height, box, place ? transformOf(place, r).scale : null, pen);
+  const scale = place ? transformOf(place, r).scale : null;
+  if (!slant) return measureLetter(r.mask, r.width, r.height, box, scale, pen);
+  const up = uprightBox(r.mask, r.width, box, slant);
+  return { ...measureLetter(up.mask, up.width, up.height, { x0: 0, y0: 0, x1: up.width, y1: up.height }, scale, pen), deslanted: slant };
+}
+
+/**
+ * A box of a mask sheared upright: a stroke leaning `slant` degrees to the right (top to the right)
+ * stands up, each row moved left by its height above the box's bottom times tan(slant). A shear
+ * keeps every row's runs, so a stem's width across is its width across in the piece, as when an
+ * oblique is made by shearing an upright letter.
+ * @param {Uint8Array} mask @param {number} width @param {{ x0: number, y0: number, x1: number, y1: number }} box @param {number} slant degrees, right lean positive
+ */
+export function uprightBox(mask, width, box, slant) {
+  const t = Math.tan((slant * Math.PI) / 180), H = box.y1 - box.y0, W = box.x1 - box.x0;
+  const reach = Math.ceil(Math.abs(t) * H), pad = 2, w = W + reach + 2 * pad, h = H + 2 * pad;
+  const out = new Uint8Array(w * h);
+  for (let y = 0; y < H; y++) {
+    // Rows sampled at their centres: the shift of row y is its centre's height above the bottom.
+    const shift = (H - y - 0.5) * t, base = t > 0 ? pad + reach : pad;
+    for (let x = 0; x < w; x++) {
+      const sx = Math.round(x - base + shift);
+      if (sx >= 0 && sx < W && mask[(box.y0 + y) * width + box.x0 + sx]) out[(y + pad) * w + x] = 1;
+    }
+  }
+  return { mask: out, width: w, height: h };
 }
 
 /**
@@ -436,13 +463,16 @@ export function outlineLetter(paths, height, penUnits = null) {
  * How much of a copy's ink a drawn letter covers, set over it as a guide: the drawing scaled to the
  * copy's ink height and put on its baseline at its left edge, then intersection over union, pixel
  * by pixel, inside the box both cover. A guide only: at a 6 px pen one pixel of drift moves it more
- * than any design decision does, so the facets are what a fit is judged on.
- * @param {Reference} r @param {number[]} region @param {Parameters<typeof polygonsOf>[0]} paths
+ * than any design decision does, so the facets are what a fit is judged on. With a slant, the copy is
+ * sheared upright first, as its facets are.
+ * @param {Reference} r @param {number[]} region @param {Parameters<typeof polygonsOf>[0]} paths @param {number} [slant]
  * @returns {number | null} null when the region has no ink or the drawing is empty
  */
-export function letterOverlap(r, region, paths) {
-  const box = regionBox(r, region, null);
-  const ink = maskBounds(r.mask, r.width, box);
+export function letterOverlap(r, region, paths, slant = 0) {
+  let box = regionBox(r, region, null);
+  let mask = r.mask, mw = r.width;
+  if (slant) { const up = uprightBox(r.mask, r.width, box, slant); mask = up.mask; mw = up.width; box = { x0: 0, y0: 0, x1: up.width, y1: up.height }; }
+  const ink = maskBounds(mask, mw, box);
   const polys = polygonsOf(paths, 32);
   const all = polys.flat();
   if (!ink || !all.length) return null;
@@ -453,7 +483,7 @@ export function letterOverlap(r, region, paths) {
   let both = 0, either = 0;
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const px = ink.x0 + x, py = ink.y0 + y;
-    const a = px < ink.x1 && py < ink.y1 ? r.mask[py * r.width + px] === 1 : false, b = drawn[y * W + x] === 1;
+    const a = px < ink.x1 && py < ink.y1 ? mask[py * mw + px] === 1 : false, b = drawn[y * W + x] === 1;
     if (a && b) both++;
     if (a || b) either++;
   }

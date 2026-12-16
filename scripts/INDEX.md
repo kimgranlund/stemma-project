@@ -45,6 +45,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `make-specimen-page.mjs` | Writes evals/images/specimen-page.png: the synthetic specimen page of test/fixtures/specimenPage.js as a palette PNG, for the read-specimen eval cases … |
 | `make-ufo-fixture.py` | Regenerates test/fixtures/external: two UFO 3 masters and a designspace written by fontTools, with components, anchors, guidelines, a qcurve, a background layer, an axis map, an … |
 | `make-variable-fixture.py` | Writes test/fixtures/export/expected-variable.json: what fontmake's variable font of test/fixtures/export (the designspace scripts/make-export-fixture.py writes) holds, for … |
+| `masters-axis-smoke.cjs` | Masters beyond two smoke test: the axis form and the order repair (docs/design/masters-and-axes.md, decisions of 16 December 2026). |
 | `masters-smoke.cjs` | Masters pane smoke test (docs/design/masters-and-axes.md). |
 | `panels-smoke.cjs` | Rail panels smoke test for the panes drawn as Solid components from a pure model: Kerning, Recipes, Italic and Samples (docs/design/code-rubric.md, section P). |
 | `perf-smoke.cjs` | Open and export time budget in the browser (GitHub issue #190, docs/design/stemma-project-folder.md). |

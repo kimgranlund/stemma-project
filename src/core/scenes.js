@@ -13,6 +13,19 @@ import { layerInView, masterOfTarget } from './model.js';
 /** Where a scene's box stops vertically. @typedef {{ descender?: number, ascender?: number }} VerticalMetrics */
 /** What localStorage offers that the scenes use. @typedef {{ getItem: (key: string) => string | null, setItem: (key: string, value: string) => void }} SceneStorage */
 
+/**
+ * The parts of the glyph the canvas can hide, as Glyphs' View menu toggles them (Glyphs 4 Handbook, Edit View >
+ * Glyph Display > View Options, read 10 December 2026). All are shown at first; hiding one changes only the view.
+ * The CLI spells each `scene show ID on|off`, and the View menu in the canvas bar lists them.
+ */
+export const VIEW_PARTS = /** @type {const} */ ([
+  { id: 'nodes', label: 'Nodes and handles' },
+  { id: 'metrics', label: 'Metrics' },
+  { id: 'anchors', label: 'Anchors' },
+  { id: 'image', label: 'Background image' },
+  { id: 'fill', label: 'Fill' },
+]);
+
 export const SCENES = [
   { id: 'letter', label: 'Letter', canvas: true, title: 'One glyph, its neighbours as ghosts' },
   { id: 'line', label: 'Line', canvas: true, title: 'Edit inside a line of text: type the line, click a glyph to edit it' },

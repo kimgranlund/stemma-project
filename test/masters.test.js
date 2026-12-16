@@ -311,6 +311,27 @@ test('scene zones turns the zones overlay on and off, as the Zones pane switch d
   await assert.rejects(async () => runCommand(s, 'scene zones maybe'), /give on or off/);
 });
 
+test('scene show hides and shows parts of the glyph on the canvas, as Glyphs\' View menu does', async () => {
+  const s = createSession({ font: widthFont() });
+  const { VIEW_PARTS } = await import('../src/core/scenes.js');
+  const { screenHelpers } = await import('../src/agent/screenView.js');
+  const modes = () => screenHelpers(s.state).screenNow().modes;
+  assert.deepEqual(VIEW_PARTS.map((p) => p.id), ['nodes', 'metrics', 'anchors', 'image', 'fill']);
+  assert.deepEqual(await runCommand(s, 'scene show'), { hidden: [] }, 'everything shown at first, and with no part it reports');
+  const before = s.font;
+  assert.deepEqual(await runCommand(s, 'scene show metrics off'), { hidden: ['metrics'] });
+  assert.deepEqual(await runCommand(s, 'scene show nodes off'), { hidden: ['nodes', 'metrics'] }, 'kept in the menu\'s order');
+  assert.deepEqual(await runCommand(s, 'scene show nodes off'), { hidden: ['nodes', 'metrics'] }, 'hiding twice is the same');
+  assert.ok(modes().includes('partsHidden'), 'the agent sees that parts are hidden');
+  assert.deepEqual(await runCommand(s, 'scene show metrics on'), { hidden: ['nodes'] });
+  await runCommand(s, 'scene show nodes on');
+  assert.ok(!modes().includes('partsHidden'));
+  assert.equal(s.font, before, 'a view change never changes the font');
+  assert.equal(s.undoStack?.length ?? 0, 0);
+  await assert.rejects(async () => runCommand(s, 'scene show metrics maybe'), /give a part and on or off/);
+  await assert.rejects(async () => runCommand(s, 'scene show guides off'), /No view part "guides"; the parts are nodes, metrics/);
+});
+
 // #88: transfer a drawing between masters, and the separate x-height edit.
 test('#88: a path-only transfer keeps the destination advance (right 468); a bearing-aware one gives 26/24 and 156', async () => {
   const { createSampleFont } = await import('../src/data/sampleFont.js');

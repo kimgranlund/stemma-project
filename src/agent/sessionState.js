@@ -23,6 +23,7 @@ export function createState(opts) {
     viewNote: null, // one status line when the view fell back from an intermediate layer the glyph in view has no drawing for
     selection: new Set(),
     showZones: false, // draw the master's overshoot zones on the canvas (the Zones pane's switch)
+    hidden: [], // the view parts hidden on the canvas (VIEW_PARTS ids in src/core/scenes.js; scene show PART off)
     inspect: null, // the Masters scene's inspector (#65): { compare: master id | null, segments, landmarks }, or null when off
     agentSelection: false,
     images: null, // { get(hash) }: the images an addImage step may place (api.useImages)

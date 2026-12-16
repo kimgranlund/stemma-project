@@ -62,7 +62,7 @@
 /** @typedef {{ paths?: Array<string> }} RemoveOverlapArgs */
 /** @typedef {{ id: string, name: string }} RenameAnchorArgs */
 /** @typedef {{ glyph: string, to: string }} RenameGlyphArgs */
-/** @typedef {{ path: string, map: Record<string, any> }} RenamePointsArgs */
+/** @typedef {{ path?: string, map: Record<string, any>, paths?: Record<string, any> }} RenamePointsArgs */
 /** @typedef {{ segment: string, dx: number, dy: number, keepAngles?: boolean }} ReshapeSegmentArgs */
 /** @typedef {{ glyphs: Record<string, any>, order?: Array<string> }} RestoreGlyphsArgs */
 /** @typedef {{ masters: Array<{ id: string, name: string, location: Record<string, any>, metrics: Record<string, any>, zones?: Record<string, any>, groups?: Record<string, any>, kerning?: Record<string, any>, ufo?: Record<string, any> }>, familyName?: string | null, defaultMaster?: string | null, designspace?: { axes?: Array<any>, instances?: Array<any> } | null, derivedStyles?: Record<string, any> | null, system?: Record<string, any> | null }} RestoreProjectArgs */
@@ -89,6 +89,7 @@
 /** @typedef {{ master: string, name?: string, location?: Record<string, any>, metrics?: { ascender?: number, capHeight?: number, xHeight?: number, baseline?: number, descender?: number }, zones?: { ascender?: number | null, capHeight?: number | null, xHeight?: number | null, baseline?: number | null, descender?: number | null } }} SetMasterArgs */
 /** @typedef {{ glyph: string, side: "left" | "right", key: { glyph: string, side?: "left" | "right", factor?: number, offset?: number } | { value: number } | null, master?: string }} SetMetricsKeyArgs */
 /** @typedef {{ ids: Array<string>, type: "corner" | "smooth" | "g2" | "toggle", keepShape?: boolean }} SetNodeTypeArgs */
+/** @typedef {{ order: Array<string> }} SetPathOrderArgs */
 /** @typedef {{ left?: number, right?: number }} SetSidebearingsArgs */
 /** @typedef {{ glyph: string, skeleton: Record<string, any> | null, values?: Record<string, any> }} SetSkeletonArgs */
 /** @typedef {{ glyph: string, id: string, location: Record<string, any> }} SetSmartLayerLocationArgs */
@@ -196,6 +197,7 @@
  *   | { op: "setMaster", args: SetMasterArgs }
  *   | { op: "setMetricsKey", args: SetMetricsKeyArgs }
  *   | { op: "setNodeType", args: SetNodeTypeArgs }
+ *   | { op: "setPathOrder", args: SetPathOrderArgs }
  *   | { op: "setSidebearings", args: SetSidebearingsArgs }
  *   | { op: "setSkeleton", args: SetSkeletonArgs }
  *   | { op: "setSmartLayerLocation", args: SetSmartLayerLocationArgs }
