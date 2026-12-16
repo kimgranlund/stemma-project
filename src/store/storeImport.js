@@ -142,7 +142,7 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
     async importFont({ bytes, fileName = 'Font.otf' }) {
       const { tree, report } = readFontFile(bytes, { fileName });
       const r = await importTree(new Map([...tree].map(([p, t]) => [join('sources', p), t])));
-      r.report.problems.push(...report.problems);
+      for (const p of report.problems) r.report.problems.push(p); // a loop: a font of 65,535 glyphs can name 131,070 problems, past what a spread passes
       r.report.fontFile = { flavor: report.flavor, names: report.names, notRead: report.notRead, glyphs: report.glyphs };
       return r;
     },

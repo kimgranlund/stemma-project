@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { Worker } from 'node:worker_threads';
 import assert from 'node:assert/strict';
 import { compileFonts } from '../src/export/compile.js';
-import { readOpenTypeFont, charstringContours, CHARSTRING_LIMITS, FontBudgetError } from '../src/export/readFont.js';
+import { readOpenTypeFont, charstringContours, CHARSTRING_LIMITS, FontBudgetError, READ_LIMITS, pointBudget } from '../src/export/readFont.js';
 import { readSfnt, writeSfnt } from '../src/export/sfnt.js';
 import { readCff, writeCff, readIndex, readDict } from '../src/export/cff.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
@@ -29,7 +29,8 @@ import(url).then((m) => { try { parentPort.postMessage({ value: m[name](...args)
 function inWorker(name, ...args) {
   const url = new URL(`../src/export/${WORKER_MODULES[name]}`, import.meta.url).href;
   return new Promise((resolve, reject) => {
-    const w = new Worker(WORKER, { eval: true, workerData: { url, name, args } });
+    // A memory cap, so a reader that fills memory fails this test instead of the machine.
+    const w = new Worker(WORKER, { eval: true, workerData: { url, name, args }, resourceLimits: { maxOldGenerationSizeMb: 1024 } });
     const timer = setTimeout(() => { w.terminate(); reject(new Error(`${name} did not return within ${DEADLINE} ms`)); }, DEADLINE);
     const done = (fn) => (v) => { clearTimeout(timer); w.terminate(); fn(v); };
     w.once('message', done((m) => ('error' in m ? reject(new Error(m.error)) : resolve(m.value))));
@@ -388,20 +389,30 @@ test('CFF DICT: a real number with no end nibble is refused instead of read fore
   await assert.rejects(inWorker('readOpenTypeFont', bad), /real number that does not end/);
 });
 
-test('20,000 glyphs that share one name each take the next free suffix, in time that grows with the count', HOSTILE, async () => {
-  const bytes = await sampleOtf();
-  const count = 20000;
-  const many = patched(bytes, (t) => {
+/**
+ * The sample font with `count` glyphs: glyph 0 kept, every other glyph drawn by `charString` and named
+ * by string id `sid` (charset format 0), with `strings` and `gsubrs` as the CFF's string INDEX and
+ * global subroutines, and maxp and hmtx made to agree.
+ */
+function withGlyphs(bytes, count, { sid = 66, charString = Uint8Array.of(14), strings, gsubrs } = {}) {
+  return patched(bytes, (t) => {
     const cff = readCff(t['CFF ']);
-    cff.charStrings = [cff.charStrings[0], ...Array.from({ length: count - 1 }, () => Uint8Array.of(14))];
+    cff.charStrings = [cff.charStrings[0], ...Array.from({ length: count - 1 }, () => charString)];
     const charset = new Uint8Array(1 + (count - 1) * 2);
-    for (let k = 0; k < count - 1; k++) { charset[1 + k * 2] = 0; charset[2 + k * 2] = 66; } // SID 66 is "a"
+    for (let k = 0; k < count - 1; k++) { charset[1 + k * 2] = sid >> 8; charset[2 + k * 2] = sid & 255; }
     cff.charset = charset;
+    if (strings) cff.strings = strings;
+    if (gsubrs) cff.gsubrs = gsubrs;
     t['CFF '] = writeCff(cff);
     const maxp = t.maxp.slice(); maxp[4] = count >> 8; maxp[5] = count & 255; t.maxp = maxp;
     const nhm = (t.hhea[34] << 8) | t.hhea[35];
     const hmtx = new Uint8Array(nhm * 4 + (count - nhm) * 2); hmtx.set(t.hmtx.subarray(0, nhm * 4)); t.hmtx = hmtx;
   });
+}
+
+test('20,000 glyphs that share one name each take the next free suffix, in time that grows with the count', HOSTILE, async () => {
+  const count = 20000;
+  const many = withGlyphs(await sampleOtf(), count); // SID 66 is "a"
   const t0 = performance.now();
   const font = await inWorker('readOpenTypeFont', many);
   const ms = performance.now() - t0;
@@ -412,7 +423,7 @@ test('20,000 glyphs that share one name each take the next free suffix, in time 
   assert.ok(ms < 3000, `read in ${Math.round(ms)} ms`);
 });
 
-test('a very long string in the CFF string INDEX is read, not mistaken for a cut-short file', HOSTILE, async () => {
+test('a glyph name longer than OpenType allows is shortened to 63 characters, and the report says so', HOSTILE, async () => {
   const bytes = await sampleOtf();
   const names = readOpenTypeFont(bytes).glyphs.map((g) => g.name);
   const gid = names.indexOf('o');
@@ -422,7 +433,130 @@ test('a very long string in the CFF string INDEX is read, not mistaken for a cut
     charset[1 + (gid - 1) * 2] = sid >> 8; charset[2 + (gid - 1) * 2] = sid & 255;
     cff.charset = charset;
   });
-  assert.equal(readOpenTypeFont(long).glyphs[gid].name, 'o'.repeat(200000));
+  const font = await inWorker('readOpenTypeFont', long);
+  assert.equal(READ_LIMITS.nameLength, 63);
+  assert.equal(font.glyphs[gid].name, 'o'.repeat(63));
+  assert.ok(font.report.problems.includes('1 glyph name was longer than the 63 characters OpenType allows and was shortened to 63'), font.report.problems.join('; '));
+});
+
+test('65,535 glyphs named by one 20,000-byte string open in seconds: the string is decoded once, and shortened', HOSTILE, async () => {
+  // Review of PR #450, round 4: each glyph decoded the string again and kept its own copy, and the
+  // .N suffixes and file names of 20,000-character names were built one by one (no return in 60 s).
+  const count = 65535;
+  const base = await sampleOtf();
+  const strings = [...readCff(readSfnt(base).tables.get('CFF ')).strings];
+  const font = withGlyphs(base, count, { strings: [...strings, new Uint8Array(20000).fill(0x61)], sid: 391 + strings.length });
+  const t0 = performance.now();
+  const r = await inWorker('readOpenTypeFont', font);
+  const ms = performance.now() - t0;
+  assert.equal(r.glyphs.length, count);
+  assert.equal(r.glyphs[1].name, 'a'.repeat(63));
+  assert.equal(r.glyphs[count - 1].name, `${'a'.repeat(63)}.${count - 2}`);
+  assert.ok(r.report.problems.includes(`${count - 1} glyph names were longer than the 63 characters OpenType allows and were shortened to 63`), r.report.problems.slice(0, 3).join('; '));
+  assert.ok(ms < DEADLINE, `read in ${Math.round(ms)} ms`);
+});
+
+test('a font of 8,000 glyphs opens as a project in time that grows with the count', HOSTILE, async () => {
+  // Saving the new project looked, for each glyph file, through every file written: quadratic, 9.7 s
+  // for 8,000 glyphs and about ten minutes for 65,535. It now takes about a second.
+  const count = 8000;
+  const base = await sampleOtf();
+  const strings = [...readCff(readSfnt(base).tables.get('CFF ')).strings];
+  const named = patched(withGlyphs(base, count), (t) => {
+    const cff = readCff(t['CFF ']);
+    cff.strings = [...strings, ...Array.from({ length: count }, (_, k) => new TextEncoder().encode(`g${k}`))];
+    const charset = cff.charset.slice();
+    for (let k = 0; k < count - 1; k++) { const sid = 391 + strings.length + k; charset[1 + k * 2] = sid >> 8; charset[2 + k * 2] = sid & 255; }
+    cff.charset = charset;
+    t['CFF '] = writeCff(cff);
+  });
+  const { session, files } = setup();
+  const t0 = performance.now();
+  await files.openFont({ bytes: named, name: 'Many.otf', discard: true });
+  const ms = performance.now() - t0;
+  assert.equal(Object.keys(session.font.glyphs).length, count);
+  assert.ok(ms < 5000, `opened in ${Math.round(ms)} ms`);
+});
+
+/** A name table of records, each { platform, encoding, lang, id }, all over the same `length` bytes of string data ("FFFF…" in UTF-16BE). */
+function nameTable(records, length) {
+  const head = 6 + records.length * 12;
+  const out = new Uint8Array(head + length), v = new DataView(out.buffer);
+  v.setUint16(2, records.length); v.setUint16(4, head & 0xffff);
+  records.forEach(({ platform, encoding, lang, id }, i) => {
+    const r = 6 + i * 12;
+    v.setUint16(r, platform); v.setUint16(r + 2, encoding); v.setUint16(r + 4, lang); v.setUint16(r + 6, id); v.setUint16(r + 8, length); v.setUint16(r + 10, 0);
+  });
+  for (let k = head; k + 1 < out.length; k += 2) { out[k] = 0; out[k + 1] = 0x46; }
+  return out;
+}
+
+test('name: 65,535 records over one 64 KB string are read in milliseconds, decoding only the names used', HOSTILE, async () => {
+  // Review of PR #450, round 4: every record was decoded before its id or rank was looked at (22 s).
+  const records = Array.from({ length: 65535 }, (_, i) => ({ platform: 3, encoding: 1, lang: 0x409, id: i % 3 ? 1 : 5 }));
+  const font = patched(await sampleOtf(), (t) => { t.name = nameTable(records, 65534); });
+  const t0 = performance.now();
+  const r = await inWorker('readOpenTypeFont', font);
+  const ms = performance.now() - t0;
+  // storageOffset is 16 bits, so with this many records the string data overlaps the records; the
+  // name read is noise, but it is one 65,534-byte name, read once.
+  assert.equal(r.familyName.length, 32767);
+  assert.ok(ms < 2000, `read in ${Math.round(ms)} ms`);
+  // The rank still decides, in either record order: the Windows English record (UTF-16, "FF") wins
+  // over the Mac Roman one over the same bytes (read one byte a character, "\0F\0F").
+  const mac = { platform: 1, encoding: 0, lang: 0, id: 1 }, win = { platform: 3, encoding: 1, lang: 0x409, id: 1 };
+  const ranked = patched(await sampleOtf(), (t) => { t.name = nameTable([mac, win], 4); });
+  const reversed = patched(await sampleOtf(), (t) => { t.name = nameTable([win, mac], 4); });
+  assert.equal(readOpenTypeFont(reversed).familyName, 'FF', 'a Mac record after it does not replace it');
+  assert.equal(readOpenTypeFont(ranked).familyName, 'FF', 'Windows English beats Mac Roman');
+});
+
+/** The sample font with `extra` more directory records, each over the whole file, after its real tables. */
+function withDirectory(bytes, extra) {
+  const { tables } = readSfnt(bytes);
+  const tags = [...tables.keys()], n = tags.length + extra;
+  const dir = 12 + n * 16;
+  let size = dir;
+  const at = tags.map((tag) => { const a = size; size += (tables.get(tag).length + 3) & ~3; return a; });
+  const out = new Uint8Array(size), v = new DataView(out.buffer);
+  v.setUint32(0, 0x4f54544f); v.setUint16(4, n);
+  const record = (i, tag, offset, length) => {
+    for (let k = 0; k < 4; k++) out[12 + i * 16 + k] = tag.charCodeAt(k);
+    v.setUint32(12 + i * 16 + 8, offset); v.setUint32(12 + i * 16 + 12, length);
+  };
+  tags.forEach((tag, i) => { record(i, tag, at[i], tables.get(tag).length); out.set(tables.get(tag), at[i]); });
+  for (let e = 0; e < extra; e++) record(tags.length + e, `X${String.fromCharCode(33 + (e >> 12) % 90, 33 + (e >> 6) % 64, 33 + e % 64)}`, 0, size);
+  return out;
+}
+
+test('sfnt: 65,000 directory records over the whole file cost a view each, not a copy, and a record past the end is refused', HOSTILE, async () => {
+  // Review of PR #450, round 4: each record copied its table (65,535 whole-file records: out of memory).
+  const big = withDirectory(await sampleOtf(), 65000);
+  const t0 = performance.now();
+  const r = await inWorker('readOpenTypeFont', big);
+  assert.equal(r.glyphs.length, readOpenTypeFont(await sampleOtf()).glyphs.length);
+  assert.ok(performance.now() - t0 < 3000);
+  const { tables } = readSfnt(big);
+  assert.equal(tables.get('CFF ').buffer, big.buffer, 'tables are views into the file');
+  const past = big.slice(0, 12 + 16 * 3);
+  new DataView(past.buffer).setUint16(4, 3);
+  new DataView(past.buffer).setUint32(12 + 8, 0); new DataView(past.buffer).setUint32(12 + 12, past.length + 1);
+  assert.throws(() => readSfnt(past), /table runs past the end of the file/);
+  assert.throws(() => readSfnt(big.slice(0, 1000)), /lists \d+ tables but the file ends before it does/);
+});
+
+test('a font whose outlines draw more points than its size allows is refused fast, before it fills memory', HOSTILE, async () => {
+  // Each glyph calls a subroutine fan-out of 6 x 8 x 8 hlineto runs of 47 lines: about 18,000 points
+  // a glyph, within the glyph's operation budget, from a 3-byte charstring.
+  const run = [...Array.from({ length: 47 }, (_, k) => (k % 2 ? -10 : 10)), 'hlineto'];
+  const leaf = asm([...run, 'return']);
+  const eight = (callee) => asm([...Array.from({ length: 8 }, () => [callee - 107, 'callgsubr']).flat(), 'return']);
+  const gsubrs = [leaf, eight(0), eight(1)];
+  const glyph = asm([0, 0, 'rmoveto', ...Array.from({ length: 6 }, () => [2 - 107, 'callgsubr']).flat(), 'endchar']);
+  const font = withGlyphs(await sampleOtf(), 20000, { charString: glyph, gsubrs });
+  const t0 = performance.now();
+  await assert.rejects(inWorker('readOpenTypeFont', font), new RegExp(`draw more than ${pointBudget(font.length)} points in all`));
+  assert.ok(performance.now() - t0 < 2000, `refused in ${Math.round(performance.now() - t0)} ms`);
 });
 
 /** The font with its CFF charset replaced by `charset` bytes appended at the very end of the CFF table. */

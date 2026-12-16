@@ -27,6 +27,26 @@ const RESERVED_NAMES = new Set(['__proto__']);
 const READ = new Set(['head', 'hhea', 'hmtx', 'maxp', 'cmap', 'name', 'OS/2', 'post', 'CFF ']);
 
 /**
+ * The budgets that bound a read, so a damaged or hostile font is refused, or opened shortened, in
+ * time and memory that grow with its size and not with the counts it claims. Each is one of:
+ * - nameLength: a glyph name past 63 characters is shortened to 63 and the report says so. 63 is the
+ *   OpenType limit ("Names must be no longer than 63 characters", OpenType 1.9.1, post table, version
+ *   2.0, read 16 December 2026). Each CFF string id is decoded once, and only its first 63 bytes.
+ * - points: the outline points the whole font may draw, at most `perByte` for each byte of the file,
+ *   never fewer than `min` nor more than `max`; past the budget the font is refused. Stemma's own:
+ *   Inter Bold draws 0.14 a byte (87,135 points in 626,056 bytes), so 2 a byte is 14 times that. The
+ *   ceiling is set by what opening the result as a project costs, not by the reader: 1.9 million
+ *   points read in 0.6 s and 320 MB, then open as a project in 27 s and 2.6 GB (Node 22, 16 December
+ *   2026; docs/design/opening-compiled-fonts.md, Decisions).
+ * The charstring operations a font may run are budgeted in CHARSTRING_LIMITS; the cmap maps at most
+ * the code points Unicode has; the tables are views into the file, never copies.
+ */
+export const READ_LIMITS = { nameLength: 63, points: { perByte: 2, min: 250_000, max: 2_000_000 } };
+
+/** The points a file of n bytes may draw (READ_LIMITS.points). @param {number} n */
+export const pointBudget = (n) => Math.min(READ_LIMITS.points.max, Math.max(READ_LIMITS.points.min, Math.floor(n * READ_LIMITS.points.perByte)));
+
+/**
  * @param {Uint8Array} bytes
  */
 export function readOpenTypeFont(bytes) {
@@ -54,7 +74,7 @@ function readFont(bytes) {
   const widths = readWidths(view('hmtx'), hhea.getUint16(34), numGlyphs);
   const { map: unicodes, dropped } = readCmap(tables.get('cmap'), numGlyphs);
   const names = readNames(tables.get('name'));
-  const cff = readCffGlyphs(tables.get('CFF '), numGlyphs);
+  const cff = readCffGlyphs(tables.get('CFF '), numGlyphs, pointBudget(bytes.length));
 
   const metrics = {
     ascender: os2 && os2.byteLength >= 72 ? os2.getInt16(68) : hhea.getInt16(4),
@@ -181,7 +201,14 @@ function readCmap(b, numGlyphs) {
   return { map: out, dropped };
 }
 
-/** Family and style from the name table: typographic names (16, 17) first, then 1 and 2; Windows English first. */
+/** The name ids read: family and style (1, 2) and typographic family and style (16, 17). */
+const NAME_IDS = new Set([1, 2, 16, 17]);
+
+/**
+ * Family and style from the name table: typographic names (16, 17) first, then 1 and 2; Windows
+ * English first. A record is decoded only when its id is one of NAME_IDS and its rank beats the one
+ * held, so at most three decodes an id, whatever the record count (OpenType 1.9.1, name table).
+ */
 function readNames(b) {
   if (!b) return { family: null, style: null };
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
@@ -189,11 +216,13 @@ function readNames(b) {
   const found = new Map();
   for (let i = 0; i < count; i++) {
     const r = 6 + i * 12;
-    const platform = v.getUint16(r), lang = v.getUint16(r + 4), id = v.getUint16(r + 6), len = v.getUint16(r + 8), off = v.getUint16(r + 10);
+    const platform = v.getUint16(r), lang = v.getUint16(r + 4), id = v.getUint16(r + 6);
+    if (!NAME_IDS.has(id)) continue;
+    const rank = platform === 3 ? (lang === 0x409 ? 3 : 2) : platform === 1 && lang === 0 ? 1 : 0;
+    if (rank <= (found.get(id)?.rank ?? 0)) continue;
+    const len = v.getUint16(r + 8), off = v.getUint16(r + 10);
     const raw = b.subarray(strings + off, strings + off + len);
-    let text = null, rank = 0;
-    if (platform === 3) { text = utf16(raw); rank = lang === 0x409 ? 3 : 2; } else if (platform === 1 && lang === 0) { text = latin1(raw); rank = 1; }
-    if (text != null && (found.get(id)?.rank ?? 0) < rank) found.set(id, { text, rank });
+    found.set(id, { text: platform === 3 ? utf16(raw) : latin1(raw), rank });
   }
   const pick = (...ids) => ids.map((id) => found.get(id)?.text).find(Boolean) ?? null;
   return { family: pick(16, 1), style: pick(17, 2) };
@@ -207,8 +236,11 @@ function utf16(raw) {
 
 // ---------------------------------------------------------------- CFF
 
-/** Glyph names from the charset and outlines from the charstrings, by glyph id. */
-function readCffGlyphs(b, numGlyphs) {
+/**
+ * Glyph names from the charset and outlines from the charstrings, by glyph id.
+ * @param {Uint8Array} b @param {number} numGlyphs @param {number} points the points the font may draw (pointBudget)
+ */
+function readCffGlyphs(b, numGlyphs, points) {
   if (b[0] !== 1) throw new Error(`This font's CFF table is version ${b[0]}; Stemma opens CFF version 1 so far.`);
   const names = readIndex(b, b[2]);
   const tops = readIndex(b, names.end);
@@ -227,14 +259,29 @@ function readCffGlyphs(b, numGlyphs) {
   const subrsAt = priv.find((e) => e.op === PRIV.Subrs)?.operands[0];
   const subrs = subrsAt != null ? readIndex(b, privAt + subrsAt).items : [];
 
-  const text = (sid) => sid < STANDARD_STRINGS.length ? STANDARD_STRINGS[sid] : latin1(strings.items[sid - STANDARD_STRINGS.length] ?? []);
+  // Each string id is decoded once, and only up to the longest name a glyph may have, so a charset
+  // that points every glyph at one long string costs one short decode, not one long copy a glyph.
+  const decoded = new Map();
+  let shortened = 0;
+  const max = READ_LIMITS.nameLength;
+  const text = (sid) => {
+    if (sid < STANDARD_STRINGS.length) return STANDARD_STRINGS[sid];
+    if (!decoded.has(sid)) {
+      const raw = strings.items[sid - STANDARD_STRINGS.length] ?? new Uint8Array(0);
+      decoded.set(sid, { name: latin1(raw.subarray(0, max)), long: raw.length > max });
+    }
+    const d = decoded.get(sid);
+    if (d.long) shortened++;
+    return d.name;
+  };
   const charsetAt = get(TOP.charset)?.[0] ?? 0;
   // Charset 0 is the predefined ISOAdobe set; a predefined set names glyphs by position, so Stemma
   // names them from cmap instead (Expert sets 1 and 2 are for expert fonts and named the same way).
   const glyphNames = charsetAt > 2 ? readCharset(b, charsetAt, numGlyphs).map(text) : null;
 
   const problems = [];
-  const total = fontBudget(numGlyphs), budget = { left: total, total };
+  if (shortened) problems.push(`${shortened} glyph name${shortened === 1 ? ' was' : 's were'} longer than the ${max} characters OpenType allows and ${shortened === 1 ? 'was' : 'were'} shortened to ${max}`);
+  const total = fontBudget(numGlyphs), budget = { left: total, total, points, pointsTotal: points };
   const outlines = charStrings.map((cs, gid) => {
     try { return charstringContours(cs, gsubrs, subrs, budget); } catch (err) {
       if (err instanceof FontBudgetError) throw err;
@@ -296,20 +343,26 @@ const fontBudget = (n) => Math.min(CHARSTRING_LIMITS.fontOpsMax, Math.max(CHARST
  * @param {Uint8Array} cs
  * @param {Uint8Array[]} gsubrs
  * @param {Uint8Array[]} subrs
- * @param {{ left: number, total: number }} [budget] operations the whole font may still run, of its total; shared across its glyphs
+ * @param {{ left: number, total: number, points: number, pointsTotal: number }} [budget] operations
+ *   and outline points the whole font may still run and draw, of their totals; shared across its glyphs
  * @returns {{ x: number, y: number, type?: 'line' | 'curve' }[][]}
  */
-export function charstringContours(cs, gsubrs, subrs, budget = { left: CHARSTRING_LIMITS.fontOpsMin, total: CHARSTRING_LIMITS.fontOpsMin }) {
+export function charstringContours(cs, gsubrs, subrs, budget = { left: CHARSTRING_LIMITS.fontOpsMin, total: CHARSTRING_LIMITS.fontOpsMin, points: READ_LIMITS.points.min, pointsTotal: READ_LIMITS.points.min }) {
   const contours = [];
   let path = null, x = 0, y = 0, stems = 0, widthSeen = false, ended = false, ops = 0;
   const stack = [];
   const moveTo = (dx, dy) => {
     close();
+    draw(1);
     x += dx; y += dy;
     path = { start: { x, y }, segs: [] };
   };
-  const lineTo = (dx, dy) => { x += dx; y += dy; need().segs.push({ to: { x, y } }); };
+  // Every point drawn is spent from the font's point budget as it is drawn, so a glyph cannot build
+  // a large outline in memory before the budget is looked at.
+  const draw = (n) => { budget.points -= n; if (budget.points < 0) throw new FontBudgetError(budget.pointsTotal, 'points'); };
+  const lineTo = (dx, dy) => { draw(1); x += dx; y += dy; need().segs.push({ to: { x, y } }); };
   const curveTo = (a, b, c, d, e, f) => {
+    draw(3);
     const c1 = { x: x + a, y: y + b }, c2 = { x: c1.x + c, y: c1.y + d };
     x = c2.x + e; y = c2.y + f;
     need().segs.push({ c1, c2, to: { x, y } });
@@ -429,10 +482,14 @@ export function charstringContours(cs, gsubrs, subrs, budget = { left: CHARSTRIN
   return contours;
 }
 
-/** The whole font ran past its budget (fontBudget): refused, not opened glyph by glyph. */
+/** The whole font ran past a budget (fontBudget, pointBudget): refused, not opened glyph by glyph. */
 export class FontBudgetError extends Error {
-  /** @param {number} total */
-  constructor(total) { super(`The font's charstrings run more than ${total} operations in all; it may be built to stall a reader, so Stemma does not open it.`); }
+  /** @param {number} total @param {'operations' | 'points'} [what] */
+  constructor(total, what = 'operations') {
+    super(what === 'points'
+      ? `The font's outlines draw more than ${total} points in all, more than a font of its size holds; it may be built to exhaust a reader's memory, so Stemma does not open it.`
+      : `The font's charstrings run more than ${total} operations in all; it may be built to stall a reader, so Stemma does not open it.`);
+  }
 }
 
 /** A closed contour's points in UFO order: the start point typed by the segment that closes the contour. */
