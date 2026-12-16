@@ -21,7 +21,7 @@ import { registry } from '../kernel/index.js';
 import { runStepsOnFont } from '../core/compose.js';
 import { masterById, masterOfTarget, resolveTarget } from '../core/model.js';
 import { measureFont } from '../draw/measure.js';
-import { outlineLetter, letterFacets, poolLetter, median, facetTolerance } from '../reference/index.js';
+import { outlineLetter, letterFacets, poolLetter, median, facetTolerance, pieceSlant } from '../reference/index.js';
 import { drawSteps } from './editTools.js';
 
 /** The values a fit moves, with their optical bounds in stems. */
@@ -33,7 +33,7 @@ const NOISE = 0.1;
 const STOP = 0.05, FIRST_STEP = 0.25, MAX_ROUNDS = 40;
 
 /**
- * @typedef {{ image: string, letters: Record<string, number[][]>, pen?: number, invert?: boolean }} Piece
+ * @typedef {{ image: string, letters: Record<string, number[][]>, pen?: number, slant?: number, invert?: boolean }} Piece
  *   a lettering piece: its image as the chat names it, each letter's copies as pixel boxes [x0, y0, x1, y1], and its pen in pixels if known
  */
 
@@ -51,6 +51,7 @@ export function pieceOf(given, action) {
   for (const [g, boxes] of Object.entries(piece.letters)) {
     if (!Array.isArray(boxes) || !boxes.length || !boxes.every((b) => Array.isArray(b) && b.length === 4 && b.every(Number.isFinite))) throw new Error(`system ${action}: letter ${g} needs a list of boxes [x0, y0, x1, y1] in pixels, one per copy; ${example}`);
   }
+  if (piece.slant !== undefined && !(typeof piece.slant === 'number' && Math.abs(piece.slant) < 45)) throw new Error(`system ${action}: slant is the piece's lean in degrees, right lean positive and under 45, such as "slant": 12; 0 reads it as upright`);
   if (piece.pen !== undefined && !(typeof piece.pen === 'number' && piece.pen > 0)) throw new Error(`system ${action}: pen is the piece's pen in pixels, a number above 0, such as "pen": 7`);
   return piece;
 }
@@ -60,9 +61,22 @@ export function pieceOf(given, action) {
  * @param {any} shared @param {Piece} piece @param {string | undefined} master
  */
 export async function piecePen(shared, piece, master) {
-  const read = (/** @type {any} */ input) => shared.tools.reference({ action: 'letter', ...(master ? { master } : {}), ...(piece.invert !== undefined ? { invert: piece.invert } : {}), image: piece.image, ...input });
+  const base = (/** @type {any} */ input) => shared.tools.reference({ action: 'letter', ...(master ? { master } : {}), ...(piece.invert !== undefined ? { invert: piece.invert } : {}), image: piece.image, ...input });
   const regions = Object.entries(piece.letters);
   const count = regions.reduce((n, [, b]) => n + b.length, 0);
+  // The piece's lean first: the letters are read upright, so a slanted piece is sheared back before
+  // its pen and its facets are read (#427), and so is the drawing's guide when a copy is scored.
+  let slant = piece.slant ?? null;
+  let slantFrom = slant !== null ? 'given' : '';
+  if (slant === null) {
+    /** @type {{ glyph: string, lean: number }[]} */
+    const strokes = [];
+    for (const [glyph, boxes] of regions) for (const region of boxes) for (const lean of (await base({ region })).leans ?? []) strokes.push({ glyph, lean });
+    const found = pieceSlant(strokes);
+    slant = found.degrees;
+    slantFrom = found.spread ? `read from ${found.strokes} of ${strokes.length} straight strokes, in ${found.letters} letters, leaning ${found.spread[0]}° to ${found.spread[1]}°` : `upright: no lean shared by two letters among ${strokes.length} straight strokes (give "slant" if the piece leans)`;
+  }
+  const read = (/** @type {any} */ input) => base(slant ? (input.against ? { ...input, against: { ...input.against, slant } } : { ...input, slant }) : input);
   let pen = piece.pen ?? null;
   const from = pen ? 'given' : `pooled over ${count} copies`;
   if (!pen) {
@@ -75,22 +89,24 @@ export async function piecePen(shared, piece, master) {
     const q = Math.floor(pens.length / 4), mid = pens.slice(q, pens.length - q);
     pen = Math.round((mid.reduce((a, b) => a + b, 0) / mid.length) * 100) / 100;
   }
-  return { pen, from, read };
+  return { pen, from, read, slant: { degrees: slant, from: slantFrom } };
 }
+
 
 /**
  * The piece's pen and each letter's copies read in it, as facets.
  * @param {any} shared @param {Piece} piece @param {string | undefined} master
  */
 async function readPiece(shared, piece, master) {
-  const { pen, from, read } = await piecePen(shared, piece, master);
+  const pen0 = await piecePen(shared, piece, master);
+  const { pen, from, read } = pen0;
   /** @type {Record<string, Record<string, number>[]>} */
   const copies = {};
   for (const [glyph, boxes] of Object.entries(piece.letters)) {
     copies[glyph] = [];
     for (const region of boxes) copies[glyph].push((await read({ region, pen })).facets);
   }
-  return { pen, from, read, copies };
+  return { pen, from, read, copies, slant: pen0.slant };
 }
 
 /**
@@ -113,7 +129,7 @@ export async function fitSystem(shared, { piece: given, master, kase = 'upper' }
     return true;
   });
   if (!letters.length) throw new Error(`system fit: none of the piece's letters is drawn from a ${kase}case skeleton (${skipped.map((x) => `${x.glyph}: ${x.reason}`).join('; ')})`);
-  const { pen, from, copies } = await readPiece(shared, { ...piece, letters: Object.fromEntries(letters.map((g) => [g, piece.letters[g]])) }, m.name);
+  const { pen, from, copies, slant } = await readPiece(shared, { ...piece, letters: Object.fromEntries(letters.map((g) => [g, piece.letters[g]])) }, m.name);
   const measured = /** @type {any} */ (measureFont(s.font, m.id))[kase];
   const stem = measured.stem;
   const cap = m.metrics?.capHeight ?? 700;
@@ -304,12 +320,12 @@ export async function fitSystem(shared, { piece: given, master, kase = 'upper' }
     const vals = [];
     for (const g of letters) {
       const paths = pathsWith(g, values);
-      for (const region of piece.letters[g]) { const o = await shared.overlapOnPiece(piece.image, region, paths, piece.invert ?? null); if (o != null) vals.push(o); }
+      for (const region of piece.letters[g]) { const o = await shared.overlapOnPiece(piece.image, region, paths, piece.invert ?? null, slant.degrees); if (o != null) vals.push(o); }
     }
     return vals.length ? Math.round(median(vals) * 1000) / 1000 : null;
   };
   return {
-    action: 'fit', master: m.name, case: kase, pen: { pixels: pen, from }, letters, ...(skipped.length ? { skipped } : {}),
+    action: 'fit', master: m.name, case: kase, pen: { pixels: pen, from }, slant, letters, ...(skipped.length ? { skipped } : {}),
     values: report, error: { before, after, note: 'mean miss over the system facets of every letter, in tolerances (under 1 is within)' },
     heldOut: { letters: heldOut, before: hb, after: ha }, verdict,
     overlap: { before: await overlap(current), after: await overlap(all.values), note: 'median ink overlap over every copy, a guide only' },

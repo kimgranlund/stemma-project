@@ -31,6 +31,31 @@ export function median(/** @type {number[]} */ v) {
 const r2 = (/** @type {number} */ v) => Math.round(v * 100) / 100;
 const r3 = (/** @type {number} */ v) => Math.round(v * 1000) / 1000;
 
+/**
+ * A piece's lean, from the lean of every straight stroke its copies read upright (stems as 0):
+ * the densest run of leans within 3 degrees of one another (the spread diagonals.js allows one
+ * slanted piece's strokes), counted by the letters it spans and then by its strokes, ties going to
+ * the run nearer upright. An italic's lean is shared by letters, while a diagonal's angle is the
+ * letter's own, so a run seen in one letter only never sets it, and neither does one past 25
+ * degrees, where a Z's or an X's diagonals lie: a piece of such letters alone gives its slant. Under
+ * 2 degrees is upright.
+ * @param {{ glyph: string, lean: number }[]} strokes
+ * @returns {{ degrees: number, strokes: number, letters: number, spread: [number, number] | null }}
+ */
+export function pieceSlant(strokes) {
+  let best = null;
+  for (const { lean } of strokes) {
+    if (Math.abs(lean) > 25) continue;
+    const run = strokes.filter((s) => Math.abs(s.lean - lean) <= 3);
+    const letters = new Set(run.map((s) => s.glyph)).size;
+    const at = median(run.map((s) => s.lean));
+    if (!best || letters > best.letters || (letters === best.letters && (run.length > best.run.length || (run.length === best.run.length && Math.abs(at) < Math.abs(best.at))))) best = { run, letters, at };
+  }
+  if (!best || best.letters < 2 || Math.abs(best.at) < 2) return { degrees: 0, strokes: best?.run.length ?? 0, letters: best?.letters ?? 0, spread: null };
+  const leans = best.run.map((s) => s.lean);
+  return { degrees: Math.round(best.at * 10) / 10, strokes: leans.length, letters: best.letters, spread: [Math.min(...leans), Math.max(...leans)] };
+}
+
 /** The facets a copy has, as one string: copies with the same string share a structure. */
 function structureOf(/** @type {Facets} */ f) {
   return Object.keys(f).filter((k) => !PER_LINE.has(k) && Number.isFinite(f[k])).sort().join('|');

@@ -108,6 +108,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `session.test.js` | Tests `src/core/model.js`, `src/agent/session.js`, `src/agent/cli.js`. |
 | `sharedPaths.test.js` | Rule X9's changed-paths report (scripts/shared-paths.mjs). |
 | `skills.test.js` | Tests `src/agent/session.js`, `src/agent/chat.js`, `src/agent/cli.js`. |
+| `slantedPiece.test.js` | A slanted lettering piece is read upright before system fit compares it (#427, docs/design/lettering-seeds.md): its lean is read from the straight strokes its letters share, each … |
 | `smart-ops.test.js` | Editing live smart components: axes, smart layers, placement values and smart-layer addressing. |
 | `specimen.test.js` | Specimen ingestion (src/reference/specimen.js, linefill.js, traits.js, kinds.js, rubric.js, record.js; docs/design/specimen-ingestion.md): a synthetic specimen page split into … |
 | `specimenTool.test.js` | The reference tool's specimen and label actions (src/agent/referenceTools.js, docs/design/specimen-ingestion.md): a specimen page read into a record with panel crops for the … |
