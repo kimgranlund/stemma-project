@@ -293,6 +293,7 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 .sidebearing { stroke: var(--metric); stroke-width: 1; stroke-dasharray: 4 4; }
 .context { fill: var(--ink); opacity: 0.18; }
 .context.solid { opacity: 0.82; }
+.context.cloud { opacity: 0.4; }
 .linked-mark { fill: none; stroke: var(--selection); stroke-width: 1.5; }
 .scene-label { fill: var(--muted); font-size: var(--text-small); }
 /* The Masters scene's inspector (#65): drawn in font space, which takes no pointer (render.js), so never hit. */

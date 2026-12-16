@@ -138,6 +138,24 @@ test('a drag frame that redraws two editing halves stays inside the frame budget
   assert.ok(ms < BUDGET_MS, `two halves took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
 });
 
+test('the mark cloud is drawn on a selected anchor in an editing half, and not in the Masters half', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  const r = await runCommand(s, 'edit [{"op":"addAnchor","args":{"name":"top","x":280,"y":560}},{"op":"addAnchor","args":{"name":"_top","x":10,"y":20},"glyph":"v"}] -- Anchors');
+  assert.ok(r.applied, JSON.stringify(r));
+  const top = s.layer.anchors.find((a) => a.name === 'top');
+  s.canvas.setSelection([top.id]);
+  const main = fakeHalf('main', () => 'letter');
+  const split = fakeHalf('split', () => 'masters');
+  for (const h of [main, split]) drawHalf(h, s, sharedParts(s));
+  const clouds = (h) => h.stage.groups.context.innerHTML.match(/<path class="context cloud"[^>]*>/g) ?? [];
+  assert.equal(clouds(main).length, 1, 'v is drawn once, as a cloud mark');
+  assert.match(clouds(main)[0], /transform="translate\(270 540\)"/, 'moved so v\'s _top sits on n\'s top');
+  assert.deepEqual(clouds(split), [], 'the Masters scene draws no cloud');
+  s.canvas.setSelection([]);
+  drawHalf(main, s, sharedParts(s));
+  assert.deepEqual(clouds(main), [], 'nothing selected, no cloud');
+});
+
 test('the View menu hides parts in both halves: the stage carries data-hide, and hidden anchors are not drawn', async () => {
   const s = createSession({ font: createSampleFont(), glyph: 'n' });
   s.tools.edit([{ op: 'addAnchor', args: { name: 'top', x: 250, y: 600 } }], { why: 'An anchor to hide' });

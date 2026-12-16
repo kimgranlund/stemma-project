@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 
 import { createMemoryFS } from '../src/store/fs.js';
 import { unzipTree } from '../src/store/zip.js';
+import { glyphDrawings, glyphImagesFile } from '../src/store/glyphImages.js';
+import { layerShown } from '../src/core/model.js';
 import { ensureGlyphIds } from '../src/store/project.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
@@ -827,4 +829,46 @@ test('every file act, from the CLI, the model tool or the File menu, goes throug
   session.files = { newFamily: (/** @type {any} */ a) => { asked = a; return { ok: true }; } };
   await one({ action: 'new', name: 'Brisa', chars: '', master: '', unitsPerEm: 0 });
   assert.deepEqual(asked, { familyName: 'Brisa' });
+});
+
+test('image export draws what the Grid shows: the glyph in view in the layer in view, live treatments and components drawn in', () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  const L = s.font.masters[0].id;
+  s.tools.edit([{ op: 'attachTreatment', args: { type: 'inkTrap', target: { node: 'n19' }, params: { depth: 20 } } }], { why: 'a live ink trap' });
+  s.tools.edit([{ op: 'createGlyph', args: { glyph: 'oo' } }, { op: 'addComponent', args: { base: 'o' } }], { why: 'o placed' });
+  const nodes = (layer) => layer.paths.reduce((k, p) => k + p.points.length, 0);
+  const raw = s.font.glyphs.n.layers[L];
+  const drawn = glyphDrawings(s.font, ['n', 'oo', 'missing'], { target: L, glyph: 'n', live: s.live });
+  assert.deepEqual(drawn.map((d) => d.name), ['n', 'oo'], 'a glyph with no drawing is left out');
+  assert.ok(nodes(drawn[0].layer) > nodes(raw), 'the ink trap is drawn in');
+  assert.equal(drawn[0].layer.paths[0].id, raw.paths[0].id);
+  assert.equal(s.font.glyphs.oo.layers[L].paths.length, 0, 'oo has no outline of its own');
+  assert.equal(drawn[1].layer.paths.length, s.font.glyphs.o.layers[L].paths.length, 'the placed o is drawn in');
+  assert.equal(nodes(drawn[1].layer), nodes(s.font.glyphs.o.layers[L]));
+  // With an intermediate layer in view, the glyph in view shows it and the others their master (#251).
+  const a = { paths: [], width: 1 }, b = { paths: [], width: 2 }, g = { name: 'x', layers: { L: a }, intermediates: { i1: b } };
+  assert.deepEqual(layerShown(g, 'L~i1', true), { target: 'L~i1', layer: b });
+  assert.deepEqual(layerShown(g, 'L~i1', false), { target: 'L', layer: a });
+  assert.deepEqual(layerShown({ name: 'y', layers: { L: a } }, 'L~i1', true), { target: 'L', layer: a }, 'no drawing there: its master');
+  assert.equal(layerShown({ name: 'z', layers: {} }, 'L', true), null);
+});
+
+test('image export: one glyph is one SVG; several are a zip of one SVG each, named so A and a do not collide', async () => {
+  const font = createSampleFont();
+  const m = font.masters[0];
+  const n = font.glyphs.n.layers[m.id];
+  const one = await glyphImagesFile([{ name: 'n', layer: n }], { metrics: m.metrics });
+  assert.equal(one?.fileName, 'n.svg');
+  assert.equal(one?.count, 1);
+  const svg = new TextDecoder().decode(one?.bytes);
+  // The advance plus 50 each side across, ascender to descender plus 50 above and below; drawn at half size.
+  const { ascender: asc, descender: desc } = m.metrics;
+  assert.ok(svg.startsWith(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-50 ${-(asc + 50)} ${n.width + 100} ${asc - desc + 100}" width="${(n.width + 100) / 2}" height="${(asc - desc + 100) / 2}">`), svg.slice(0, 120));
+  assert.match(svg, /<path transform="scale\(1,-1\)"[^>]* d="M80 0L/, 'the outline, y flipped, from its first node');
+  const all = await glyphImagesFile([{ name: 'n', layer: n }, { name: 'A', layer: n }, { name: 'a', layer: n }], { metrics: m.metrics, zipName: 'Sample Light SVG.zip' });
+  assert.equal(all?.fileName, 'Sample Light SVG.zip');
+  assert.equal(all?.count, 3);
+  const tree = await unzipTree(all?.bytes);
+  assert.deepEqual([...tree.keys()].sort(), ['A_.svg', 'a.svg', 'n.svg']);
+  assert.equal(await glyphImagesFile([]), null, 'nothing to draw is nothing to hand over');
 });

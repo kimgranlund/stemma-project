@@ -25,6 +25,7 @@
     "interpolate.js",
     "kerning.js",
     "letterRecipes.js",
+    "markCloud.js",
     "model.js",
     "nameFeatures.js",
     "parts.js",

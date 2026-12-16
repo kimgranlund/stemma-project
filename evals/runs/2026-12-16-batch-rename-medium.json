@@ -1,0 +1,126 @@
+{
+ "run": "2026-12-16T07:54:53.846Z",
+ "model": "claude-opus-5-5",
+ "git": "d54fe7f",
+ "dirty": false,
+ "config": "9224233d15a7",
+ "system": "41e1bcebc8df",
+ "tools": "9be8a84017ca",
+ "skills": "fcb10ceba92b",
+ "casesFile": "evals/agent.json",
+ "cases": "34f7e7b8f767",
+ "effort": "medium",
+ "repeats": [
+  {
+   "repeat": 1,
+   "summary": {
+    "cases": 2,
+    "scored": 2,
+    "infraErrors": 0,
+    "passed": 2,
+    "byCategory": {
+     "glyph": [
+      1,
+      1
+     ],
+     "metadata": [
+      1,
+      1
+     ]
+    },
+    "askedWhenVague": "0/0",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 4,
+    "toolErrors": 0,
+    "modelCalls": 6,
+    "medianSeconds": 5.8955,
+    "medianCost": 0.12155949999999999,
+    "totalCost": 0.24311899999999997,
+    "outputTokens": 655
+   },
+   "records": [
+    {
+     "id": "glyph-rename",
+     "category": "glyph",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 2,
+     "toolErrors": 0,
+     "modelCalls": 3,
+     "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 21678,
+      "cache_read_input_tokens": 41852,
+      "output_tokens": 416
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I renamed the o to o.ss01 in both masters (Light and Bold), using the stylistic-set skill. No kerning pairs changed.\n\no.ss01 still has the o's code point, so typing \"o\" still shows it. But there's no plain `o` glyph any more, so turning on ss01 would have nothing to replace. If you want, I can make a new default `o` (it could start as a component of o.ss01 for you to redraw) and turn on the ss01 feature."
+     ],
+     "ms": 5574,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Rename the o to o.ss01"
+     ],
+     "script": [
+      "# request: Rename the o to o.ss01.",
+      "glyph n",
+      "master Light",
+      "skill stylistic-set",
+      "edit [{\"op\":\"renameGlyph\",\"args\":{\"glyph\":\"o\",\"to\":\"o.ss01\"}}] --glyph n --master Light -- Rename the o to o.ss01",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "family-rename",
+     "category": "metadata",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 2,
+     "toolErrors": 0,
+     "modelCalls": 3,
+     "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 20994,
+      "cache_read_input_tokens": 41123,
+      "output_tokens": 239
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I renamed the family from \"Stemma Test\" to **Stemma Grotesk**. The Light and Bold masters, their instances and any fonts you export will all use the new name. No outlines changed, and you can undo it in one step."
+     ],
+     "ms": 6217,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Call the family Stemma Grotesk"
+     ],
+     "script": [
+      "# request: Call the family Stemma Grotesk.",
+      "glyph n",
+      "master Light",
+      "help setFamilyName",
+      "edit [{\"op\":\"setFamilyName\",\"args\":{\"familyName\":\"Stemma Grotesk\"}}] --glyph n --master Light -- Call the family Stemma Grotesk",
+      "# end of request"
+     ],
+     "unknownWords": []
+    }
+   ]
+  }
+ ]
+}

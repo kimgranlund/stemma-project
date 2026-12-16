@@ -51,7 +51,7 @@ export function textToGlyphs(font, text, cmap = cmapOf(font), { spans = false } 
       let j = i + 1;
       while (j < s.length && s[j] !== '/' && s[j] !== ' ' && s[j] !== '\n') j++;
       const name = s.slice(i + 1, j);
-      push(font.glyphs[name] ? { glyph: name } : { missing: `/${name}` }, start, j);
+      push(Object.hasOwn(font.glyphs, name) ? { glyph: name } : { missing: `/${name}` }, start, j);
       i = s[j] === ' ' ? j + 1 : j;
       continue;
     }
@@ -60,7 +60,7 @@ export function textToGlyphs(font, text, cmap = cmapOf(font), { spans = false } 
     const ch = String.fromCodePoint(cp);
     i += ch.length;
     if (ch === '\n') { push({ newline: true }, start, i); continue; }
-    const name = cmap.get(cp) ?? (font.glyphs[glyphNameFor(cp)] ? glyphNameFor(cp) : null);
+    const name = cmap.get(cp) ?? (Object.hasOwn(font.glyphs, glyphNameFor(cp)) ? glyphNameFor(cp) : null);
     if (name) push({ glyph: name }, start, i);
     else if (/\s/.test(ch)) push({ space: true }, start, i);
     else push({ missing: ch }, start, i);
@@ -118,7 +118,7 @@ export function lineOccurrence(font, names, text, index) {
 export function textForNames(font, names) {
   let out = '';
   for (const n of names ?? []) {
-    const cp = font.glyphs[n]?.unicodes?.[0];
+    const cp = Object.hasOwn(font.glyphs, n) ? font.glyphs[n].unicodes?.[0] : undefined;
     if (cp != null && cp !== 0x2f) out += String.fromCodePoint(cp);
     else out += `/${n} `;
   }

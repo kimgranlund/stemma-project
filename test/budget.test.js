@@ -70,6 +70,17 @@ test('a drag frame on a glyph with live serifs redraws the treated outline insid
   assert.ok(ms < BUDGET_MS, `live serifs took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
 });
 
+test('a drag frame on a glyph with live rounded endings redraws the treated outline inside the budget', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  await s.tools.apply('roundEnding');
+  await runCommand(s, 'accept'); // the first endings on an untagged glyph come as a proposal with their ending tags
+  const master = s.state.master;
+  assert.ok(s.layer.treatments?.some((t) => t.type === 'roundEnding'), 'the n carries live rounded endings');
+  // Back and forth, so the stem never collapses and both endings stay rounded on every frame.
+  const ms = frameMedian(s.layer, (i) => ({ op: 'moveNodes', args: { ids: ['n2'], dx: i % 2 ? -1 : 1, dy: 0 } }), (layer) => assert.equal(s.live(layer, master).applied.length, 2));
+  assert.ok(ms < BUDGET_MS, `live rounded endings took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
+});
+
 test('a drag frame on an o filled with live lines redraws the lines inside the budget', async () => {
   const s = createSession({ font: createSampleFont(), glyph: 'o' });
   await runCommand(s, 'apply fillLines * --count 8');

@@ -106,3 +106,57 @@ test('the canvas draws each anchor as a diamond with its name; attaching anchors
   assert.match(html, /<g class="anchor attach" data-id="a2">/);
   assert.equal(anchorMarks(undefined, local), '');
 });
+
+test('mark cloud: the marks with _X sit on a selected anchor X, read from the font in the master in view', async () => {
+  const { createSession } = await import('../src/agent/session.js');
+  const { runCommand } = await import('../src/agent/cli.js');
+  const { createSampleFont } = await import('../src/data/sampleFont.js');
+  const { markCloud } = await import('../src/core/markCloud.js');
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  const r = await runCommand(s, 'edit [{"op":"addAnchor","args":{"name":"top","x":280,"y":560}},{"op":"addAnchor","args":{"name":"_top","x":10,"y":20},"glyph":"v"},{"op":"addAnchor","args":{"name":"_bottom","x":0,"y":0},"glyph":"o"}] -- Anchors');
+  assert.ok(r.applied, JSON.stringify(r));
+  const light = s.font.masters[0].id;
+  const layer = s.font.glyphs.n.layers[light];
+  const top = layer.anchors.find((a) => a.name === 'top');
+  assert.deepEqual(markCloud(s.font, 'n', layer, light, []), [], 'nothing selected, no cloud');
+  const cloud = markCloud(s.font, 'n', layer, light, [top.id]);
+  assert.deepEqual(cloud.map((c) => [c.mark, c.anchor, c.dx, c.dy]), [['v', 'top', 270, 540]], 'v\'s _top lands on n\'s top; o attaches only at bottom');
+  assert.equal(cloud[0].layer, s.font.glyphs.v.layers[light], 'the mark\'s own layer in that master');
+});
+
+test('mark cloud: an attaching, ligature, caret or cursive anchor draws none, though a glyph attaches to it', async () => {
+  const { createSession } = await import('../src/agent/session.js');
+  const { runCommand } = await import('../src/agent/cli.js');
+  const { createSampleFont } = await import('../src/data/sampleFont.js');
+  const { markCloud } = await import('../src/core/markCloud.js');
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  // v holds an attaching anchor for each name n selects, so only the filter keeps them out of the cloud.
+  const names = ['_top', 'top_1', 'caret_1', 'entry'];
+  const ops = [
+    ...names.map((name, i) => ({ op: 'addAnchor', args: { name, x: 100 + i, y: 500 } })),
+    ...names.map((name) => ({ op: 'addAnchor', args: { name: `_${name}`, x: 0, y: 0 }, glyph: 'v' })),
+  ];
+  const r = await runCommand(s, `edit ${JSON.stringify(ops)} -- Anchors`);
+  assert.ok(r.applied, JSON.stringify(r));
+  const light = s.font.masters[0].id;
+  const layer = s.font.glyphs.n.layers[light];
+  for (const name of names) {
+    const a = layer.anchors.find((x) => x.name === name);
+    assert.deepEqual(markCloud(s.font, 'n', layer, light, [a.id]), [], `${name} draws no cloud`);
+  }
+});
+
+test('mark cloud: the glyph in view is left out of its own cloud', async () => {
+  const { createSession } = await import('../src/agent/session.js');
+  const { runCommand } = await import('../src/agent/cli.js');
+  const { createSampleFont } = await import('../src/data/sampleFont.js');
+  const { markCloud } = await import('../src/core/markCloud.js');
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  // n has both top and _top, as a mark that stacks (mkmk) does; v attaches to top too.
+  const r = await runCommand(s, 'edit [{"op":"addAnchor","args":{"name":"top","x":280,"y":560}},{"op":"addAnchor","args":{"name":"_top","x":280,"y":0}},{"op":"addAnchor","args":{"name":"_top","x":10,"y":20},"glyph":"v"}] -- Anchors');
+  assert.ok(r.applied, JSON.stringify(r));
+  const light = s.font.masters[0].id;
+  const layer = s.font.glyphs.n.layers[light];
+  const top = layer.anchors.find((a) => a.name === 'top');
+  assert.deepEqual(markCloud(s.font, 'n', layer, light, [top.id]).map((c) => c.mark), ['v']);
+});

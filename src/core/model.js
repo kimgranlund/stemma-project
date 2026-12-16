@@ -768,6 +768,19 @@ export function layerOrMaster(glyph, target) {
 }
 
 /**
+ * The layer a glyph is drawn from where many glyphs show at once (the Grid, the glyph list, the SVG export) and in
+ * `render`: the glyph in view shows the layer in view, a smart or intermediate layer included; every other glyph,
+ * and the glyph in view when it has no drawing there, shows its master's layer (#251). null when neither exists.
+ * @param {any} glyph
+ * @param {string} target the layer in view
+ * @param {boolean} inView whether this glyph is the glyph in view
+ * @returns {{ target: string, layer: Layer } | null}
+ */
+export function layerShown(glyph, target, inView) {
+  return layerOrMaster(glyph, inView ? target : masterOfTarget(target));
+}
+
+/**
  * The glyph with the layer a target names replaced.
  * @param {any} glyph @param {string} target @param {Layer} layer
  */
