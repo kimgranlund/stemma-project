@@ -10,14 +10,17 @@ import { round2 } from '../core/geometry.js';
 /**
  * What the Info panel shows, as plain data.
  * @param {{ font: any, glyph: string, master: string, layer: any, selection: string[], agentSelection?: boolean, measure: (layer: any) => { nodes: Map<string, any>, handles: Map<string, any> } }} state
- * @returns {{ kind: 'layer', paths: number, nodes: number, smart: any[] } | { kind: 'component', id: string, base: string, address: string, x: number, y: number, rawX: number, rawY: number, bind: string, smart: any[] } | { kind: 'many', count: number, byAgent: boolean } | { kind: 'one', point: any, address: string, rows: [string, string][], others: [string, string][] } | { kind: 'none' }}
+ * @returns {{ kind: 'layer', paths: number, nodes: number, smart: any[] } | { kind: 'component', id: string, base: string, address: string, x: number, y: number, rawX: number, rawY: number, bind: string, smart: any[] } | { kind: 'many', count: number, components: number, byAgent: boolean } | { kind: 'one', point: any, address: string, rows: [string, string][], others: [string, string][] } | { kind: 'none' }}
  */
 export function infoModel({ font, glyph, master, layer, selection, agentSelection = false, measure }) {
   if (!selection.length) {
     const m = measure(layer);
     return { kind: 'layer', paths: layer.paths.length, nodes: m.nodes.size, smart: smartRows(font, masterOfTarget(master), layer) };
   }
-  if (selection.length > 1) return { kind: 'many', count: selection.length, byAgent: !!agentSelection };
+  if (selection.length > 1) {
+    const comps = new Set((layer.components ?? []).map((/** @type {any} */ c) => c.id));
+    return { kind: 'many', count: selection.length, components: selection.filter((id) => comps.has(id)).length, byAgent: !!agentSelection };
+  }
   // One component selected: what it places, its offset and binding, and the sliders of that placement alone, as
   // Glyphs shows the base's Info box for a selected component (Handbook, Components, read 2026-12-16).
   const comp = (layer.components ?? []).find((/** @type {any} */ c) => c.id === selection[0]);

@@ -274,7 +274,7 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
       const steps = [
         ...components.map((id) => ({ op: 'moveComponent', args: { id, dx, dy } })),
         ...[...sel()].filter((id) => anchorIds.has(id)).map((id) => ({ op: 'moveAnchor', args: { id, dx, dy } })),
-        ...(points.length ? [{ op: 'nudgeNodes', args: { ids: points, dx, dy } }] : []),
+        ...(points.length ? [{ op: 'nudgeNodes', args: { ids: points, dx, dy, ...(keepCurvature ? { preserveCurvature: true } : {}) } }] : []),
       ];
       try { session.canvas.commitSteps(steps, 'Nudge'); } catch (err) { onStatus?.({ error: err.message }); }
       return;

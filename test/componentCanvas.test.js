@@ -17,6 +17,9 @@ import { handleTask } from '../src/workers/tasks.js';
 import { createWorkerPool } from '../src/workers/pool.js';
 import { hitComponent } from '../src/canvas/hittest.js';
 import { createSelectTool } from '../src/canvas/selectTool.js';
+import { drawOutline } from '../src/canvas/render.js';
+import { createKeyed } from '../src/canvas/keyed.js';
+import { pathToD } from '../src/core/svgpath.js';
 import { createView } from '../src/canvas/view.js';
 import { infoModel } from '../src/ui/infoModel.js';
 import { measureLayer } from '../src/measure/index.js';
@@ -315,4 +318,66 @@ test('the Info panel shows one selected component: base, offset, binding, and th
   assert.ok(m.smart[0].axes.length >= 1);
   // Nothing selected keeps the list of every smart placement in the glyph.
   assert.equal(infoModel({ font: s.font, glyph: 'h', master, layer, selection: [], measure: measureLayer }).smart.length, 2);
+});
+
+// ------------------------------------------------------------------ review follow-ups
+
+test('measure refuses a component id, by address or from the canvas selection', async () => {
+  const s = withBar();
+  const id = s.layer.components[0].id;
+  assert.throws(() => s.tools.measure('turnAngle', `bar/Light/${id}`), /measure works on points/);
+  s.canvas.setSelection([id]);
+  assert.throws(() => s.tools.measure('turnAngle'), /measure works on points/);
+});
+
+test('the drawn outline of a layer with components is built once, and an unchanged frame writes nothing', () => {
+  const s = withBar();
+  const a = s.live(s.layer), b = s.live(s.layer);
+  assert.equal(a, b, 'the same drawn layer for the same layer and font');
+  const group = () => {
+    const g = /** @type {any} */ ({ children: [], ownerDocument: null, appendChild(el) { this.children.push(el); } });
+    g.ownerDocument = { createElementNS: (_ns, tag) => ({ tag, attrs: {}, setAttribute(k, v) { this.attrs[k] = String(v); }, remove() { g.children.splice(g.children.indexOf(this), 1); } }) };
+    return g;
+  };
+  const gl = group(), go = group();
+  const KL = createKeyed(gl), KO = createKeyed(go);
+  const id = s.layer.components[0].id;
+  drawOutline(KL, KO, s.layer, s.live(s.layer).layer, pathToD, { selection: new Set([id]) });
+  const strokes = go.children.filter((el) => el.attrs['data-component'] === id);
+  assert.equal(strokes.length, 1, 'one stroke per component path');
+  assert.equal(strokes[0].attrs.class, 'outline component selected');
+  assert.equal(drawOutline(KL, KO, s.layer, s.live(s.layer).layer, pathToD, { selection: new Set([id]) }), 0, 'a second frame with nothing changed writes nothing');
+  drawOutline(KL, KO, s.layer, s.live(s.layer).layer, pathToD, { highlight: new Set([id]) });
+  assert.equal(strokes[0].attrs.class, 'outline component found');
+});
+
+test('the glyph\'s own segment lying over a component\'s ink wins the click', () => {
+  const s = withBar();
+  // A line of the glyph's own drawn across the bar's ink at y 250, from x 80 to 160.
+  s.tools.edit([{ op: 'addRectangle', args: { x: 80, y: 250, width: 80, height: 100 } }], { glyph: 'bar', why: 'a box over the bar' });
+  const h = harness(s);
+  try {
+    h.click(130, 250);
+    assert.ok(![...s.state.selection].some((id) => id.startsWith('c')), [...s.state.selection].join());
+    assert.equal(s.state.selection.size, 2, 'the segment\'s two nodes');
+  } finally { h.dispose(); }
+});
+
+test('Ctrl-Option-arrow keeps curvature for points nudged with a component', () => {
+  const s = withBar();
+  const h = harness(s);
+  try {
+    h.click(300, 0);
+    h.click(120, 250, { shiftKey: true });
+    h.key('ArrowUp', { altKey: true, ctrlKey: true });
+    const nudge = s.state.log.at(-1).steps.find((st) => st.op === 'nudgeNodes');
+    assert.equal(nudge?.args.preserveCurvature, true, JSON.stringify(s.state.log.at(-1).steps));
+  } finally { h.dispose(); }
+});
+
+test('the Info panel counts points and components apart when several are selected', () => {
+  const s = withBar();
+  const id = s.layer.components[0].id;
+  const m = infoModel({ font: s.font, glyph: 'bar', master: L, layer: s.layer, selection: [id, s.layer.paths[0].points[0].id], measure: measureLayer });
+  assert.deepEqual(m, { kind: 'many', count: 2, components: 1, byAgent: false });
 });

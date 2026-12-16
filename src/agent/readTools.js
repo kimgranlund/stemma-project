@@ -156,6 +156,9 @@ export function readTools(shared) {
       if (list === undefined || list === '@selection') list = [...s.selection];
       if (typeof list === 'string') list = [list];
       const addrs = list.map(parseAddress);
+      // A component id (c3, h/Light/c3, or one selected on the canvas) has no measures: refuse it as a component set is.
+      const isComponent = (/** @type {any} */ a) => Object.values(s.font.glyphs[a.glyph ?? s.glyph]?.layers ?? {}).some((/** @type {any} */ l) => l.components?.some((/** @type {any} */ c) => c.id === (a.id ?? a.path)));
+      if (addrs.some(isComponent)) refuseComponents({ element: 'component' }, 'measure');
       const glyphs = [...new Set(addrs.map((a) => a.glyph ?? s.glyph))];
       if (glyphs.length > 1) {
         // Ids in many glyphs (a font-wide find): measured in the worker pool, inline with none.

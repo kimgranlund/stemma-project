@@ -26,10 +26,16 @@ export function mountInfo({ ui, session, root, measure }) {
     });
     return tpl`<${Switch}>
       <${Match} when=${() => model().kind === 'layer'}>${() => Layer(model())}</${Match}>
-      <${Match} when=${() => model().kind === 'many'}>${() => tpl`<p>${`${model().count} points selected${model().byAgent ? ' by the agent' : ''}.`}</p>`}</${Match}>
+      <${Match} when=${() => model().kind === 'many'}>${() => tpl`<p>${`${manyText(model())} selected${model().byAgent ? ' by the agent' : ''}.`}</p>`}</${Match}>
       <${Match} when=${() => model().kind === 'one'}>${() => One(model())}</${Match}>
       <${Match} when=${() => model().kind === 'component'}>${() => Component(model())}</${Match}>
     </${Switch}>`;
+  }
+
+  /** "3 points", "2 components", "2 points and 1 component". @param {{ count: number, components: number }} m */
+  function manyText(m) {
+    const n = (k, one, many) => (k ? [`${k} ${k === 1 ? one : many}`] : []);
+    return [...n(m.count - m.components, 'point', 'points'), ...n(m.components, 'component', 'components')].join(' and ');
   }
 
   function Layer(m) {
