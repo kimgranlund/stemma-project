@@ -123,6 +123,8 @@ test('pieceSlant: a letter\'s vote, rule by rule', () => {
   assert.equal(S([['n', 12], ['n', 20], ['l', 16]]).degrees, 16, 'rule (a)');
   // (b)'s band is 4 degrees either side: 15 and 18.8 share it, the 40 is left out, and the n votes 16.9.
   assert.equal(S([['n', 15], ['n', 18.8], ['n', 40], ['l', 17]]).letters, 2, 'rule (b) band of 4 degrees');
+  // ... and no wider: 15 and 19.5 are 4.5 apart, so neither band holds a majority and the n abstains.
+  assert.equal(S([['n', 15], ['n', 19.5], ['n', 40], ['l', 17]]).letters, 1, 'rule (b) band no wider than 4 degrees');
   // (b)'s tie goes to the candidate nearer upright: 6 and 9 each hold three of four, the n votes 6.
   assert.equal(S([['n', 3], ['n', 6], ['n', 9], ['n', 12], ['l', 6]]).degrees, 6, 'rule (b) tie nearer upright');
   // Strokes are set aside by stroke, not by value: of [0, 0, 10, 25] one 0 pairs with the 25, and
@@ -171,6 +173,18 @@ test('a condensed V, A and W leaning half a degree still read diagonals, not ste
     if (m.stems.length || !m.diagonals?.length) wrong.push(`${name} ${pens} pens of ${pen} at ${lean}°: ${m.stems.length} stems, ${m.diagonals?.length ?? 0} diagonals`);
   }
   assert.deepEqual(wrong, []);
+});
+
+// Nor an N, whose diagonal stays inside the third row run it makes (#455, Fable's second review):
+// an N 3.35 to 3.8 pens wide near upright read three stems and no diagonal. An m's row-run stems
+// stand apart in most rows; an N's diagonal shows as a third run in under half of them.
+test('an N 3.5 pens wide leaning 1 degree still reads two stems and a diagonal', () => {
+  const H = 700, pen = 100, W = 3.5 * pen, k = 0.05, t = Math.tan(Math.PI / 180);
+  const cs = [rect(0, 0, pen, H), rect(W - pen, 0, W, H), slab(pen / 2, H, W - pen / 2, 0, pen)].map((c) => c.map(([x, y]) => [x + y * t + 60, y]));
+  const width = Math.ceil((W + 200) * k) + 40, height = Math.ceil(H * k) + 30;
+  const mask = inkMask(cs, { width, height, k, ox: 20, oy: Math.ceil(H * k) + 15 });
+  const m = /** @type {any} */ (measureLetter(mask, width, 1, /** @type {any} */ (maskBounds(mask, width, { x0: 0, y0: 0, x1: width, y1: height }))));
+  assert.deepEqual([m.stems.length, m.diagonals?.length ?? 0], [2, 1]);
 });
 
 test('system fit on a piece sheared 12 degrees reads its lean and the same values as upright; on main it read diagonals', async () => {

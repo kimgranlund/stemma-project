@@ -67,7 +67,10 @@ export function measureLetter(mask, width, height, box, scale = null, penPx = nu
   // row-run stems, the letter stands on its row-run stems and one of them leans a little. A strict
   // minority, not just "some row-run stem holds no diagonal": that also holds when the edge reader
   // misses a leg, and a diagonal under about 16 degrees stays inside its own run, so a condensed V,
-  // A or W read as stems (#455, Fable's PR review). A brush stem sheared upright
+  // A or W read as stems (#455, Fable's PR review). And the row-run stems stand apart in most of the
+  // rows: an m's do, while an N's diagonal shows as a third run in under half of them, so an N 3.35
+  // to 3.8 pens wide near upright, whose diagonal stays inside that run, read three stems (#455,
+  // Fable's second review). A brush stem sheared upright
   // can lean past 8 degrees within its own width (the m of Happy's "me" at a slant of 18.1 read one
   // -8.1 degree diagonal and lost its three stems, #455). A V's or a W's diagonals each fill a row
   // run of their own, and an N's crosses from one stem to the other, so those still read as diagonals.
@@ -75,7 +78,7 @@ export function measureLetter(mask, width, height, box, scale = null, penPx = nu
   const centre = (/** @type {typeof straight.diagonals[number]} */ d, /** @type {number} */ y) => (d.left.a + d.right.a) / 2 + ((d.left.b + d.right.b) / 2) * (y + 0.5);
   const holder = (/** @type {typeof straight.diagonals[number]} */ d) => stemPx.findIndex((st) => [yTop, yBottom].every((y) => centre(d, y) >= st.x0 && centre(d, y) <= st.x1));
   const held = straight.diagonals.map(holder);
-  const leaningStems = held.length > 0 && held.every((i) => i >= 0) && held.length * 2 < stemPx.length;
+  const leaningStems = held.length > 0 && held.every((i) => i >= 0) && held.length * 2 < stemPx.length && stemRows.length * 2 > rows.length;
   const slanted = leaningStems ? [] : straight.diagonals;
   // A letter with diagonals (N, V, W, Z) counts only its upright stems: a diagonal shows as one more
   // run in some rows and merges with a stem in others, so counting runs would take it for a stem.
