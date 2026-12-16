@@ -178,8 +178,8 @@ test('describe() lists every operation in well under the result cap; describe(op
   const s = createSession({ font: createSampleFont(), glyph: 'n' });
   const r = await createModelTools(registry).dispatch(s, 'describe', {});
   assert.equal(r.isError, false);
-  // A quarter of the cap is kept free, so a new operation fails here long before the list is cut.
-  assert.ok(r.content.length <= MAX_RESULT_CHARS * 0.75, `describe() is ${r.content.length} characters; keep it under ${MAX_RESULT_CHARS * 0.75}`);
+  // 15% of the cap is kept free (a quarter until 16 December 2026, Kim's decision), so a new operation fails here before the list is cut.
+  assert.ok(r.content.length <= MAX_RESULT_CHARS * 0.85, `describe() is ${r.content.length} characters; keep it under ${MAX_RESULT_CHARS * 0.85}`);
   const all = JSON.parse(r.content);
   const listed = Object.values(all.operations).flat().map((line) => line.split(':')[0]);
   assert.deepEqual(listed.sort(), registry.list().map((o) => o.name).filter((n) => registry.get(n)?.agent !== false).sort(), 'every operation the model may run is listed once');
