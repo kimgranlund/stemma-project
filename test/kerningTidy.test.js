@@ -9,11 +9,11 @@ import { explainPair } from '../src/core/kerning.js';
 const box = (font, name) => { font.glyphs[name] = { name, unicodes: [], layers: Object.fromEntries(font.masters.map((m) => [m.id, makeLayer(name, m.id, 500, [{ closed: true, points: [[50, 0], [450, 0], [450, 700], [50, 700]] }])])) }; };
 
 /** The handbook's example: T and Tcaron in the right group @T, n, m and ncaron in the left group @n. */
-function font(kerning) {
+function font(kerning, groups = { 'public.kern1.T': ['T', 'Tcaron'], 'public.kern2.n': ['n', 'm', 'ncaron'], 'public.kern2.empty': [] }) {
   const f = createSampleFont();
   for (const n of ['T', 'Tcaron', 'm', 'ncaron']) box(f, n);
   for (const m of f.masters) {
-    m.groups = { 'public.kern1.T': ['T', 'Tcaron'], 'public.kern2.n': ['n', 'm', 'ncaron'], 'public.kern2.empty': [] };
+    m.groups = structuredClone(groups);
     m.kerning = structuredClone(kerning);
   }
   return f;
@@ -93,4 +93,50 @@ test('transformKerning from refuses a master whose kerning is only copied from a
   const s = createSession({ font: f });
   assert.throws(() => s.tools.edit({ op: 'transformKerning', args: { factor: 1, from: 'Light', masters: ['Bold'] } }, { why: 'paste' }), /kerning is not loaded/);
   assert.equal(s.font.masters.find((m) => m.name === 'Bold').kerning, undefined);
+});
+
+test('tidyKerning compress keeps an explicit zero exception (the Fable review repro)', () => {
+  // @T = [T, Tcaron]; Tcaron m -50 and T m 0. The 0 is an exception: T m must stay 0, not take -50.
+  const s = createSession({ font: font({ Tcaron: { m: -50 }, T: { m: 0 } }, { 'public.kern1.T': ['T', 'Tcaron'] }) });
+  s.tools.edit({ op: 'tidyKerning', args: { compress: true } }, { why: 'Compress' });
+  assert.equal(val(s, 'T', 'm'), 0);
+  assert.equal(val(s, 'Tcaron', 'm'), -50);
+  assert.ok(explainPair(light(s).kerning, light(s).groups, 'T', 'm').winner, 'T m still comes from a record, so a later pass cannot fill it');
+  s.tools.edit({ op: 'tidyKerning', args: { compress: true } }, { why: 'Compress again' });
+  assert.equal(val(s, 'T', 'm'), 0);
+  assert.equal(val(s, 'Tcaron', 'm'), -50);
+});
+
+test('tidyKerning compress skips a master where a glyph is in two groups on one side, and says so', () => {
+  const groups = { 'public.kern1.T': ['T', 'Tcaron'], 'public.kern1.T2': ['T'], 'public.kern2.n': ['n', 'm', 'ncaron'] };
+  const s = createSession({ font: font({ T: { m: -50, Q: -10 } }, groups) });
+  const r = s.tools.edit({ op: 'tidyKerning', args: { compress: true } }, { why: 'Compress' });
+  assert.deepEqual(light(s).kerning, { T: { m: -50 } }, 'Clean Up still runs; nothing moves to an arbitrary group');
+  assert.ok((r.warnings ?? []).some((w) => /Light not compressed: T is in T and T2/.test(w)), JSON.stringify(r.warnings));
+});
+
+test('transformKerning from skips a pair on a group the target master lacks, and names it', () => {
+  const s = createSession({ font: font({ T: { m: -50 }, 'public.kern1.T': { 'public.kern2.n': -20 } }) });
+  const bold = s.font.masters.find((m) => m.name === 'Bold');
+  delete bold.groups['public.kern2.n'];
+  bold.kerning = {};
+  const r = s.tools.edit({ op: 'transformKerning', args: { factor: 1, from: 'Light', masters: ['Bold'] } }, { why: 'Paste' });
+  assert.deepEqual(s.font.masters.find((m) => m.name === 'Bold').kerning, { T: { m: -50 } });
+  assert.ok((r.warnings ?? []).some((w) => /1 pair not copied to Bold, which lacks their kerning groups: public\.kern1\.T public\.kern2\.n/.test(w)), JSON.stringify(r.warnings));
+});
+
+test('transformKerning never writes -0, scaling or copying', () => {
+  const s = createSession({ font: font({ T: { m: -1, ncaron: 0 } }) });
+  s.tools.edit({ op: 'transformKerning', args: { factor: 0.4 } }, { why: 'Scale' });
+  assert.ok(Object.is(light(s).kerning.T.m, 0), 'scaled -1 by 0.4 is 0, not -0');
+  s.tools.edit({ op: 'setKerningPair', args: { first: 'T', second: 'm', value: -1 } }, { why: 'Back' });
+  s.tools.edit({ op: 'transformKerning', args: { factor: 0.4, from: 'Light', masters: ['Bold'] } }, { why: 'Copy' });
+  assert.ok(Object.is(s.font.masters.find((m) => m.name === 'Bold').kerning.T.m, 0), 'copied -1 scaled by 0.4 is 0, not -0');
+});
+
+test('tidyKerning compress writes a moved -0 as 0', () => {
+  const s = createSession({ font: font({ T: { m: -0 } }, { 'public.kern1.T': ['T', 'Tcaron'] }) });
+  s.tools.edit({ op: 'tidyKerning', args: { compress: true } }, { why: 'Compress' });
+  assert.deepEqual(light(s).kerning, { 'public.kern1.T': { m: 0 } }, 'T m 0 is an exception with no fallback, so it moves to its group');
+  assert.ok(Object.is(light(s).kerning['public.kern1.T'].m, 0), 'written as 0, not -0');
 });
