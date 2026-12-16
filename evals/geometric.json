@@ -2542,6 +2542,47 @@
    ]
   },
   {
+   "id": "path-extrude-shadow",
+   "category": "path",
+   "request": "Extrude n 80 units to the right, as Glyphs' Extrude filter does: only the shadow stays, so at mid-height each stem leaves a run of ink 80 wide just right of where it was.",
+   "calls": [
+    {
+     "tool": "edit",
+     "input": {
+      "steps": [
+       {
+        "op": "convertPathsToShadow",
+        "glyph": "n",
+        "args": {
+         "offset": 80,
+         "angle": 0
+        }
+       }
+      ],
+      "why": "Extrude n"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "ink": "n/Light",
+     "y": 200,
+     "runs": 2,
+     "widths": [
+      80,
+      80
+     ],
+     "first": [
+      120,
+      200
+     ]
+    },
+    {
+     "undo": "Extrude n"
+    }
+   ]
+  },
+  {
    "id": "model-named-set-survives-rename",
    "category": "model",
    "request": "Find the outer shoulder notch of n as a named set, rename n to n.alt, then put the default ink trap on that set: the set follows the glyph to its new name.",

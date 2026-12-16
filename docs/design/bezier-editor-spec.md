@@ -388,3 +388,5 @@ Added on 13 December 2026, adding the Glyphs keys Stemma lacked (Kim chose to st
 - **2026-12-13.** **Cmd-Space is left unbound**: macOS gives it to Spotlight, and Z covers the temporary zoom.
 
 Next step: prototype the model, the 22 operations, one worker and the SVG canvas in the browser for one glyph with two masters, and test the 4 ms frame budget on a 500-node glyph.
+
+- **2026-12-15. Extrude is an operation, `convertPathsToShadow { offset, angle, subtract }`.** It is Glyphs' Extrude filter (Glyphs 4 Handbook, Filters > Built-in Filters > Extrude, read 15 December 2026): the closed paths become their solid shadow, `offset` units at `angle` degrees counterclockwise from right, with the original shape subtracted unless `subtract` is false. Each contour becomes one closed curve: pieces facing away from the offset stay, pieces facing along it move, and straight lines join them where the tangent runs along the offset; one union of those curves is the sweep. Unioning strips laid along every segment was tried first and left slivers where they met curves at tangents. Like `removeOverlap`, it runs in every master and may leave the masters incompatible.

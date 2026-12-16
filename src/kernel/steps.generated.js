@@ -26,6 +26,7 @@
 /** @typedef {{ path: string }} ClosePathArgs */
 /** @typedef {{ a: string, b: string }} ConnectEndsArgs */
 /** @typedef {{ glyph: string, paths: Array<string>, name: string, unicodes?: Array<number | string> }} ConvertPathsToComponentArgs */
+/** @typedef {{ offset: number, angle?: number, subtract?: boolean, paths?: Array<string> }} ConvertPathsToShadowArgs */
 /** @typedef {Record<string, any>} CorrectDirectionArgs */
 /** @typedef {{ glyph?: string, char?: string, unicodes?: Array<number | string>, category?: string, case?: "upper" | "lower" | "smallCaps" | "minor" | "other", width?: number }} CreateGlyphArgs */
 /** @typedef {{ chars: string, width?: number }} CreateGlyphsArgs */
@@ -132,6 +133,7 @@
  *   | { op: "closePath", args: ClosePathArgs }
  *   | { op: "connectEnds", args: ConnectEndsArgs }
  *   | { op: "convertPathsToComponent", args: ConvertPathsToComponentArgs }
+ *   | { op: "convertPathsToShadow", args: ConvertPathsToShadowArgs }
  *   | { op: "correctDirection", args: CorrectDirectionArgs }
  *   | { op: "createGlyph", args: CreateGlyphArgs }
  *   | { op: "createGlyphs", args: CreateGlyphsArgs }
