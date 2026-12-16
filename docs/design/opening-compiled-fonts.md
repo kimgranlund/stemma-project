@@ -13,13 +13,13 @@ A compiled font is not a source. Opening one is a rescue path (a lost source, a 
 
 ## What Glyphs does
 
-From the Glyphs 4 Handbook ([single page](https://handbook.glyphsapp.com/single-page), read 10 December 2026) and the Glyphs 4.0 and 4.1 changelogs ([4.0](https://updates.glyphsapp.com/Glyphs4.0-4000.html), read 10 December 2026):
+From the Glyphs 4 Handbook ([single page](https://handbook.glyphsapp.com/single-page), read 10 December 2026) and the [Glyphs 4.0 changelog](https://updates.glyphsapp.com/Glyphs4.0-4000.html), read 10 December 2026:
 
 - Opening applies Glyphs' naming scheme and syncs composite metrics with their bases, unless turned off in the settings; a user setting keeps the file's own glyph names instead (Import & Export > Opening Font Files > Font File Importing Behaviors; Settings > User Settings).
 - Several fonts can be imported as masters of one file with Add Other Font, and must be compatible to interpolate (Importing Multiple Font Files into a Glyphs File).
 - The features to import are listed, with shared lookups moved into a prefix. Kerning and groups mostly survive; contextual kerning does not (Importing OpenType Features).
 - Most glyph-level PostScript hints, alignment zones and standard stems survive, but hints are no longer attached to nodes (Importing PostScript Hints).
-- Glyphs 4.0 imports the avar table; Glyphs 4.1 imports CFF2 fonts.
+- Glyphs 4.0 imports the avar table (4.0 changelog). The prototype's Glyphs record also says Glyphs 4.1 imports CFF2 fonts; that changelog page was not re-read for this doc.
 
 ## What Stemma has
 
@@ -39,17 +39,19 @@ Where names come from decides how faithful a reopened font feels ([OpenType 1.9.
 
 | Part | Static OTF | Static TTF | Variable TTF |
 |---|---|---|---|
-| Outlines | CFF charstrings, cubic, kept as is | `glyf` quadratics, converted to cubics exactly (each quadratic is one cubic) | as TTF, per master from `gvar` |
-| Components | none: CFF has no components, so composites arrive as outlines | `glyf` composites become components, offset only; a scaled or rotated component is drawn out and reported | as TTF |
+| Outlines | CFF charstrings, cubic, kept as is | `glyf` quadratic curves, each raised to one cubic with the same shape | as TTF, per master from `gvar` |
+| Components | none: CFF has no components, so composites arrive as outlines | `glyf` composites become components with their offset and transform (a scale, an x and y scale, or a 2×2 matrix); a component placed by matching points instead of an offset is drawn out and reported | as TTF |
 | Metrics | advance and left side bearing from `hmtx`; vertical metrics from `hhea`, `OS/2` | the same | the same, at each master |
-| Unicode values | `cmap` format 4 and 12 | the same | the same |
-| Kerning | pair kerning from `GPOS` lookup type 2, both formats, as glyph and class kerning | the same | per master, from the default and its deltas |
-| Mark anchors | `GPOS` mark-to-base and mark-to-mark anchors become glyph anchors | the same | the same |
+| Unicode values | the Unicode subtables of `cmap` | the same | the same |
+| Kerning | `GPOS` pair adjustment (lookup type 2): format 1 as glyph kerning, format 2 as class kerning; kerning inside contextual lookups (types 7 and 8) is listed, not rebuilt | the same | per master, from the default and its deltas |
+| Mark anchors | `GPOS` mark-to-base (type 4) and mark-to-mark (type 6) anchors become glyph anchors, named by mark class | the same | the same |
 | Features | other lookups are listed in the report, not reconstructed | the same | the same |
 | Hints | dropped and reported | dropped and reported | dropped and reported |
-| Masters | one | one | one per `fvar` axis extreme and default, from `gvar`; `avar` becomes the designspace map |
+| Masters | one | one | the default instance, plus one master per distinct peak position in `gvar`'s regions (often an axis extreme, but a peak can sit anywhere, so intermediate peaks become intermediate masters); `avar` becomes the designspace map |
 
 **Proposed:** features other than kerning and marks are not rebuilt into `.fea` in the first slices. Decompiling GSUB back to readable feature code is a project of its own (Glyphs moves shared lookups into a prefix and still loses contextual kerning); the report lists each lookup by feature and type so the designer can rewrite what matters.
+
+The table rests on OpenType 1.9.1, read 15 December 2026: [glyf](https://learn.microsoft.com/en-us/typography/opentype/spec/glyf) (composite placement by offset or by matching points, and the three transform forms), [GPOS](https://learn.microsoft.com/en-us/typography/opentype/spec/gpos) (pair adjustment formats 1 and 2, mark attachment types 4 and 6, contextual types 7 and 8) and the [font variations overview](https://learn.microsoft.com/en-us/typography/opentype/spec/otvaroverview) (the default instance lives in the ordinary tables; each delta applies over a region with a peak, usually but not always at an outer position; `avar` remaps normalised coordinates). How `cmap` subtables are chosen was not checked for this doc.
 
 ## The import report
 
