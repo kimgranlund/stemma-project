@@ -31,6 +31,7 @@ import { createDerive } from './derivedStyles.js';
 import { checkpointTools } from './checkpointFiles.js';
 import { saveState } from './fileSave.js';
 import { proofSamples } from './proofSamples.js';
+import { keepView } from './savedView.js';
 import { openingTools } from './fileOpen.js';
 import { exportTools } from './fileExport.js';
 
@@ -55,6 +56,7 @@ export function createFileService({ store, session, download = () => {}, now = (
   // A saved export proposal is rebuilt by asking for the export again (exporting is made below, and called only on open).
   const kept = keepProposals({ session, store, now, hooks, exportFont: (req) => exporting.exportFont(req) });
   keepReferences({ session, store, hooks });
+  keepView({ session, store, hooks });
   const opening = openingTools({ store, session, now, newSessionId, attachments, hooks, saved, proof, projectId });
   proof.register(hooks);
   const exporting = exportTools({ store, session, download, now, saved, proof, projectId });
