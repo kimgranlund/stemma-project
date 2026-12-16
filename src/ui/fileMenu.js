@@ -18,8 +18,8 @@
 import { createStoreClient, readDirectoryHandle, readFileList } from '../store/client.js';
 import { createFileService } from '../store/files.js';
 import { escapeHtml } from '../core/html.js';
-import { masterById, masterOfTarget, layerInView } from '../core/model.js';
-import { glyphImagesFile } from '../store/glyphImages.js';
+import { masterById, masterOfTarget } from '../core/model.js';
+import { glyphDrawings, glyphImagesFile } from '../store/glyphImages.js';
 import './controls.js'; // <ui-menu-button>, around the app menu
 
 /**
@@ -65,7 +65,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
         <div class="menu-label muted small">Export</div>
         <div data-act="formats" class="menu-group"></div>
         <button type="button" role="menuitem" data-act="svg-one" title="The glyph in view as an SVG image, in the layer in view, live treatments and components drawn in">SVG of the glyph in view</button>
-        <button type="button" role="menuitem" data-act="svg-all" title="Every glyph as an SVG image in the master in view, one file each in a zip">SVG of every glyph (zip)</button>
+        <button type="button" role="menuitem" data-act="svg-all" title="Every glyph as an SVG image, one file each in a zip, as the Grid shows them: the glyph in view in the layer in view, the others in its master">SVG of every glyph (zip)</button>
         ${extraItems.length ? `<hr>${extraItems.map((it) => `<button type="button" role="menuitem" data-extra="${escapeHtml(it.act)}">${escapeHtml(it.label)}</button>`).join('')}` : ''}
       </div>
     </details></ui-menu-button>
@@ -95,20 +95,18 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
   }
 
   /**
-   * Hand over glyphs as SVG images (src/store/glyphImages.js): the glyph in view in the layer in view, or every glyph in
-   * the master in view (a glyph with no drawing there is left out), each drawn as the canvas draws it. A view of the
-   * font, as Glyphs' image export is: nothing is saved and nothing is replayed.
+   * Hand over glyphs as SVG images (src/store/glyphImages.js): the glyph in view in the layer in view, or every glyph
+   * as the Grid shows them (glyphDrawings: the glyph in view in the layer in view, the others in its master; a glyph
+   * with no drawing there is left out), each drawn as the canvas draws it. A view of the font, as Glyphs' image export
+   * is: nothing is saved and nothing is replayed.
    * @param {boolean} every
    */
   async function exportImages(every) {
     const s = session.state, font = session.font;
     const m = masterById(font, masterOfTarget(s.master));
-    const drawings = (every ? Object.keys(font.glyphs) : [s.glyph]).flatMap((name) => {
-      const g = font.glyphs[name];
-      const own = name === s.glyph ? layerInView(g, s.master) : null;
-      const layer = own ?? g?.layers[m.id];
-      return layer ? [{ name, layer: session.live(layer, own ? s.master : m.id).layer }] : [];
-    });
+    // Drawing every glyph takes a moment: say so, and let the status bar paint before the work starts.
+    if (every) { status('Exporting…'); await new Promise((done) => requestAnimationFrame(() => setTimeout(done))); }
+    const drawings = glyphDrawings(font, every ? Object.keys(font.glyphs) : [s.glyph], { target: s.master, glyph: s.glyph, live: session.live });
     const file = await glyphImagesFile(drawings, { metrics: m.metrics, zipName: `${font.familyName ?? 'Font'} ${m.name} SVG.zip` });
     if (!file) { status('No drawing to export in this master.'); return; }
     download(file.bytes, file.fileName);

@@ -4,8 +4,26 @@
 // case. The caller passes each glyph's drawing as the canvas draws it (live treatments and components drawn in).
 
 import { layerToSVG } from '../core/svgpath.js';
+import { layerShown } from '../core/model.js';
 import { glyphFileName } from './glif.js';
 import { zipTree } from './zip.js';
+
+/**
+ * Each glyph's drawing as the Grid shows it: the glyph in view in the layer in view, a smart or intermediate layer
+ * included, every other glyph in its master (layerShown); a glyph with no drawing there is left out. live draws a
+ * layer as the canvas does, treatments applied and components drawn in (session.live).
+ * @param {any} font
+ * @param {string[]} names the glyphs to draw
+ * @param {{ target: string, glyph: string, live: (layer: any, target: string) => { layer: any } }} view
+ *   target: the layer in view; glyph: the glyph in view
+ * @returns {{ name: string, layer: any }[]}
+ */
+export function glyphDrawings(font, names, { target, glyph, live }) {
+  return names.flatMap((name) => {
+    const shown = layerShown(font.glyphs[name], target, name === glyph);
+    return shown ? [{ name, layer: live(shown.layer, shown.target).layer }] : [];
+  });
+}
 
 /**
  * The file to hand over for these drawings: one SVG, or a zip of one SVG per glyph. Null when there is nothing.
@@ -18,7 +36,6 @@ export async function glyphImagesFile(drawings, { metrics, zipName = 'glyphs SVG
   const taken = new Set();
   const files = drawings.map(({ name, layer }) => {
     const fileName = glyphFileName(name, taken, '.svg');
-    taken.add(fileName.toLowerCase());
     return [fileName, enc.encode(layerToSVG(layer, { metrics }))];
   });
   if (!files.length) return null;
