@@ -71,7 +71,7 @@ Every tool is a JavaScript function in the app's own runtime. When the model cal
 - **Data to workers.** A worker gets a snapshot of the glyphs in scope as typed arrays of coordinates plus their ids, sent as transferables. It sends back L0 steps keyed by id, and the main thread turns them into a proposal. The model on the main thread is the only one that changes.
 - **One registry.** Each tool and operation is declared once: a JS function, a JSON Schema for its arguments, and its effect hints. That registry builds the model's tool list, the CLI parser and `describe`'s docs, so the three cannot drift apart.
 - **CLI in the chat box.** The command line is the chat input with a prefix (`/` or `>`), parsed by the same registry. It needs no shell.
-- **Libraries.** Path booleans and curve fitting can use a pure-JS or WebAssembly library run inside a worker. They sit behind one interface: pure JS first, with WebAssembly benchmarked on the ink-outline pass.
+- **Libraries.** Path booleans and curve fitting can use a pure-JS or WebAssembly library run inside a worker. They sit behind one interface: pure JS first, with WebAssembly benchmarked on the ink-outline pass (results and the recommendation: `docs/design/bezier-editor-spec.md`, "WebAssembly path booleans, benchmarked").
 
 ## Addressing and selectors
 

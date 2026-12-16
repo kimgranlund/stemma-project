@@ -65,6 +65,15 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `vendor-solid.mjs` | Vendor Solid 2.0 into src/vendor/solid/ from the npm registry, so the page, workers and Node tests load it as plain ES modules with no build step. |
 | `webmcp-smoke.cjs` | WebMCP smoke test (issue #363, docs/design/agent-tool-api.md "Doors"): the page offers its model tools on the browser's real WebMCP model context, and a browser agent's calls run … |
 
+### `bench-backends/`
+
+| File | What it is |
+|---|---|
+| `clipper2.mjs` | Clipper2 as a path-ops backend, for the WebAssembly benchmark only: a speed floor, not a candidate. |
+| `contract.mjs` | Runs the path-ops contract tests (test/pathops.test.js) against a WebAssembly backend, for the benchmark in docs/design/bezier-editor-spec.md: a backend that is faster but breaks … |
+| `recover.mjs` | Rebuilds the path-ops contract from a library's raw boolean output, for the WebAssembly benchmark (scripts/bench-ink-outline.mjs --backend). |
+| `skia.mjs` | Skia's PathOps as a path-ops backend, for the WebAssembly benchmark only (docs/design/bezier-editor-spec.md, "WebAssembly path booleans, benchmarked"). |
+
 ### `lint/`
 
 | File | What it is |
