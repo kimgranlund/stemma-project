@@ -158,7 +158,7 @@ export function register(registry) {
       if (name === undefined) return ctx.fail('give char (such as "K") or glyph (a name such as "K.alt")');
       const problem = glyphNameProblem(name);
       if (problem) return ctx.fail(problem);
-      if (font.glyphs[name]) return ctx.fail(`${name} already exists. Draw in it, or delete it first with deleteGlyph`);
+      if (Object.hasOwn(font.glyphs, name)) return ctx.fail(`${name} already exists. Draw in it, or delete it first with deleteGlyph`);
       const cps = unicodes !== undefined ? parseUnicodes(unicodes, ctx) : [codePointForName(name)].filter((x) => x !== null);
       warnTaken(font, name, cps, ctx);
       const guessed = guessCategory(cps);
@@ -261,7 +261,7 @@ export function register(registry) {
       properties: {
         glyphs: { type: 'array', items: glyphName, minItems: 1, description: 'The glyphs to rename' },
         find: { type: 'string', description: 'Text to find in each name; empty appends replace, such as ".ss01"' },
-        replace: { type: 'string', description: 'The text that replaces each match' },
+        replace: { type: 'string', description: 'The text that replaces each match; with regex, any backslash before a digit, even an escaped one, is a group (\\1)' },
         regex: { type: 'boolean', description: 'find is a regular expression; \\1, \\2 in replace insert its bracketed groups' },
       },
       required: ['glyphs', 'find', 'replace'],
