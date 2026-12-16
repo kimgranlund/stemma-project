@@ -16,7 +16,7 @@ import { defaultMasterOf } from '../core/model.js';
 import { parseFea, FeaError } from '../formats/fea.js';
 import { designAxes, readInstances, mapToUser, readRules, ruleSwapsAt } from '../formats/designspace.js';
 import { glyphAt, mastersAt } from '../core/interpolate.js';
-import { liveLayer, treatmentEnv } from '../treatments/index.js';
+import { liveLayer, treatmentEnv, sourceGlyphRefs } from '../treatments/index.js';
 import { drawOutSmart } from '../core/smart.js';
 import { pathArea } from '../core/model.js';
 import { flattenKerning } from '../core/kerning.js';
@@ -114,11 +114,11 @@ export function featureSyntaxProblem(font, tree, srcDir = '') {
 /**
  * Glyphs left out of binaries: public.skipExportGlyphs from the designspace
  * <lib>, as fontmake reads it when it builds from a designspace, else from the
- * default master's UFO lib. Profile glyphs of corner components are always left out.
+ * default master's UFO lib. Source glyphs of corner and head components are always left out.
  */
 export function skipExportGlyphs(font) {
-  // A corner component's profile glyph is a drawing tool, not a letter: it is never exported.
-  const profiles = new Set(Object.values(font.glyphs ?? {}).flatMap((g) => Object.values(g.layers).flatMap((l) => (l.treatments ?? []).filter((t) => t.type === 'cornerComponent').map((t) => t.params?.source))));
+  // A corner or head component's source glyph is a drawing tool, not a letter: it is never exported.
+  const profiles = sourceGlyphRefs(font);
   const names = Object.values(font.glyphs ?? {}).filter((g) => profiles.has(g.id) || profiles.has(g.name)).map((g) => g.name);
   return new Set([...listedSkips(font), ...names]);
 }

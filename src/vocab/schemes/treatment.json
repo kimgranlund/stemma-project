@@ -221,6 +221,20 @@
       ]
     },
     {
+      "id": "treatment:head-component", "code": "headComponent",
+      "prefLabel": "head component",
+      "broader": [
+        "treatment:ending-treatment"
+      ],
+      "definition": "A Glyphs _head. glyph docked on an open-path end by its origin and direction anchors.",
+      "exactMatch": [
+        "glyphs:_head. glyph"
+      ],
+      "appliesTo": [
+        "openPath"
+      ]
+    },
+    {
       "id": "treatment:contour-treatment", "code": "contourTreatment",
       "prefLabel": "path treatment",
       "altLabel": [

@@ -75,7 +75,7 @@ export function register(registry) {
       const kind = /** @type {Record<string, { targetKind?: string }>} */ (treatments)[type]?.targetKind;
       const wantsShape = kind === 'shape';
       if (wantsShape && tgt.shape == null) ctx.fail(`${type} goes on a shape: { shape: '*' } for the whole glyph or { shape: 'p2' } for one path`);
-      if (!wantsShape && tgt.shape != null) ctx.fail(`${type} goes on ${kind === 'ending' ? 'a stroke ending' : 'a corner'}, not a shape; cuts lists where it can go`);
+      if (!wantsShape && tgt.shape != null) ctx.fail(`${type} goes on ${kind === 'ending' ? 'a stroke ending' : kind === 'end' ? 'an open path\'s end' : 'a corner'}, not a shape; cuts lists where it can go`);
       const list = layer.treatments ?? [];
       // A junction records how often its two segments cross now, so a later change in that
       // count makes it ambiguous rather than moving it to another crossing (#98).
