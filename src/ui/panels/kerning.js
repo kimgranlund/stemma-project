@@ -2,7 +2,8 @@
 // it lists the first glyph's right group, the second glyph's left group, the four candidate
 // records strongest first with the value each holds, and the one that wins. Below it, every pair
 // of the master in view, searchable and sortable; a value typed or a pair deleted there runs
-// setKerningPair or deleteKerningPair through the session's edit, one undo step each.
+// setKerningPair or deleteKerningPair (kernPairSteps) for that master through the session's edit,
+// one undo step each.
 
 import { createMemo, createSignal } from '../../vendor/solid/solid-js/solid.js';
 import { explainPair, groupName } from '../../core/kerning.js';
@@ -63,7 +64,7 @@ export const PAIR_SORTS = /** @type {const} */ (['left', 'right', 'value']);
  * @param {Font} font
  * @param {string} masterId
  * @param {{ query?: string, sort?: string }} [options]
- * @returns {{ master: string, total: number, rows: { first: string, second: string, left: string, right: string, value: number, shown: string }[] }}
+ * @returns {{ id: string, master: string, total: number, rows: KernRow[] }}
  */
 export function kerningListModel(font, masterId, { query = '', sort = 'left' } = {}) {
   const m = font.masters.find((x) => x.id === masterId) ?? font.masters[0];
@@ -77,8 +78,38 @@ export function kerningListModel(font, masterId, { query = '', sort = 'left' } =
     right: (/** @type {typeof rows[0]} */ a, /** @type {typeof rows[0]} */ b) => a.right.localeCompare(b.right) || a.left.localeCompare(b.left),
     value: (/** @type {typeof rows[0]} */ a, /** @type {typeof rows[0]} */ b) => a.value - b.value || byName(a, b),
   }[sort] ?? byName;
-  return { master: m.name, total: all.length, rows: [...rows].sort(order) };
+  return { id: m.id, master: m.name, total: all.length, rows: [...rows].sort(order) };
 }
+
+/** @typedef {{ first: string, second: string, left: string, right: string, value: number, shown: string }} KernRow */
+
+/**
+ * The value typed into a pair's field, or null when it writes nothing (empty, or not a finite number): the field
+ * then shows the stored value again instead of writing 0. Fractions are kept, as the ops keep them. Pure.
+ * @param {string} text
+ * @returns {number | null}
+ */
+export function parseKernValue(text) {
+  const t = String(text ?? '').trim().replace(/^\u2212/, '-');
+  if (t === '') return null;
+  const v = Number(t);
+  return Number.isFinite(v) ? v : null;
+}
+
+/**
+ * The steps a list row's field (a value) or Delete button (no value) runs, for the one master in view, by id. Pure,
+ * so the pane and the tests run the same steps.
+ * @param {Pick<KernRow, 'first' | 'second'>} row
+ * @param {string} masterId
+ * @param {number} [value]
+ */
+export function kernPairSteps(row, masterId, value) {
+  const args = { first: row.first, second: row.second, masters: [masterId] };
+  return value === undefined ? [{ op: 'deleteKerningPair', args }] : [{ op: 'setKerningPair', args: { ...args, value } }];
+}
+
+/** A row's key, stable while the pair exists: a row keeps its elements, and focus, when its value changes. */
+const rowKey = (/** @type {Pick<KernRow, "first" | "second">} */ r) => `${r.first} ${r.second}`;
 
 /** @type {import('./index.js').Panel} */
 export default {
@@ -98,11 +129,32 @@ function Pane({ ui, session }) {
   const [query, setQuery] = createSignal('');
   const [sort, setSort] = createSignal('left');
   const list = createMemo(() => kerningListModel(ui.font(), masterOfTarget(ui.master()), { query: query(), sort: sort() }));
-  // Kerning ops work on the font, not a glyph, so they go through the session's edit, as the Grid's bar does;
-  // a refusal (a caller that must propose, say) shows where the list is.
-  const [problem, setProblem] = createSignal('');
+  // Kerning ops work on the font, not a glyph, so they go through the session's edit, as the Grid's bar does. The
+  // note line says what happened: applied, waiting in Decisions (a caller that must propose), or refused.
+  const [note, setNote] = createSignal(/** @type {{ text: string, warn: boolean } | null} */ (null));
+  /** @returns {boolean} true when the font changed */
   const commit = (/** @type {any[]} */ steps, /** @type {string} */ why) => {
-    try { session.act('edit', { steps, why }); setProblem(''); } catch (err) { setProblem(err instanceof Error ? err.message : String(err)); }
+    try {
+      const r = session.act('edit', { steps, why });
+      if (r?.proposal) { setNote({ text: `Waiting in Decisions: ${r.reason}.`, warn: false }); return false; }
+      setNote({ text: r?.warnings?.length ? r.warnings.join(' · ') : `${why}.`, warn: !!r?.warnings?.length });
+      return true;
+    } catch (err) { setNote({ text: err instanceof Error ? err.message : String(err), warn: true }); return false; }
+  };
+  // Rows are keyed by pair, so an edited row keeps its elements and focus. A row that goes (Delete), or one that loses
+  // focus as the value sort moves it, would drop focus to the page, so focus goes back to the row's control, or to
+  // the next row's after a Delete (scripts/panels-smoke.cjs drives both).
+  const keys = createMemo(() => list().rows.map(rowKey));
+  const byKey = createMemo(() => new Map(list().rows.map((r) => [rowKey(r), r])));
+  /** @param {Element} from @param {string} key @param {'value' | 'delete'} act @param {number} [fallbackIndex] */
+  const refocus = (from, key, act, fallbackIndex) => {
+    const root = from.closest('[data-kerning-list]');
+    setTimeout(() => {
+      if (!root?.isConnected || (document.activeElement && document.activeElement !== document.body && root.contains(document.activeElement))) return;
+      const rows = [...root.querySelectorAll('tr[data-kern-key]')];
+      const row = rows.find((tr) => tr.getAttribute('data-kern-key') === key) ?? (fallbackIndex === undefined ? null : rows[Math.min(fallbackIndex, rows.length - 1)]);
+      /** @type {HTMLElement | null} */ (row?.querySelector(`[data-act="${act}"]`) ?? root.querySelector('input[type="search"]'))?.focus();
+    }, 0);
   };
   /** @template T @param {T | (() => T)} x @returns {T} */
   const item = (x) => (typeof x === 'function' ? /** @type {() => T} */ (x)() : x);
@@ -133,17 +185,27 @@ function Pane({ ui, session }) {
         <label class="small">Search <input type="search" size="10" aria-label="Find pairs by either side; @name for a group" value=${query} onInput=${(e) => setQuery(e.currentTarget.value)} /></label>
         <label class="small">Sort <select aria-label="Sort the pairs" onChange=${(e) => setSort(e.currentTarget.value)}>${PAIR_SORTS.map((k) => tpl`<option value=${k}>${k}</option>`)}</select></label>
       </div>
-      <Show when=${() => problem()}><p class="warn small" aria-live="polite">${problem}</p></Show>
+      <p class=${() => (note()?.warn ? 'warn small' : 'muted small')} role="status" aria-live="polite" data-kern-note>${() => note()?.text ?? ''}</p>
       <Show when=${() => list().rows.length > 0} fallback=${tpl`<p class="muted small">${() => (list().total ? 'No pair matches.' : 'No kerning in this master yet.')}</p>`}>
-        <table class="kern-list small"><tbody>
-          <For each=${() => list().rows}>${(y) => {
-            const r = item(y);
+        <table class="kern-list small">
+          <thead><tr><th scope="col">Left</th><th scope="col">Right</th><th scope="col" class="num">Value</th><th scope="col"><span class="visually-hidden">Delete</span></th></tr></thead>
+          <tbody>
+          <For each=${keys}>${(/** @type {string} */ k) => {
+            const key = item(k);
+            const r = /** @type {KernRow} */ (byKey().get(key));
             const pair = `${r.left} ${r.right}`;
-            const masters = [list().master];
-            return tpl`<tr data-kern-pair=${pair}><td><code>${r.left}</code></td><td><code>${r.right}</code></td>
-              <td class="num"><input type="number" step="1" size="5" aria-label=${`Kerning of ${pair}`} value=${r.value}
-                onChange=${(e) => { const t = e.currentTarget.value.trim(), value = Number(t); if (t === '' || !Number.isFinite(value)) { e.currentTarget.value = String(r.value); return; } commit([{ op: 'setKerningPair', args: { first: r.first, second: r.second, value, masters } }], `Kern ${pair}`); }} /></td>
-              <td><button type="button" aria-label=${`Delete ${pair}`} onClick=${() => commit([{ op: 'deleteKerningPair', args: { first: r.first, second: r.second, masters } }], `Delete kerning ${pair}`)}>Delete</button></td></tr>`;
+            const stored = () => byKey().get(key)?.value ?? r.value;
+            return tpl`<tr data-kern-key=${key} data-kern-pair=${pair}><td><code>${r.left}</code></td><td><code>${r.right}</code></td>
+              <td class="num"><input type="number" step="any" size="5" data-act="value" aria-label=${`Kerning of ${pair}`} value=${stored}
+                onChange=${(e) => {
+                  const field = e.currentTarget, value = parseKernValue(field.value);
+                  if (value === null || !commit(kernPairSteps(r, list().id, value), `Kern ${pair}`)) field.value = String(stored());
+                  refocus(field, key, 'value');
+                }} /></td>
+              <td><button type="button" data-act="delete" aria-label=${`Delete ${pair}`} onClick=${(e) => {
+                const at = keys().indexOf(key);
+                if (commit(kernPairSteps(r, list().id), `Delete kerning ${pair}`)) refocus(e.currentTarget, key, 'delete', at);
+              }}>Delete</button></td></tr>`;
           }}</For>
         </tbody></table>
       </Show>

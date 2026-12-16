@@ -5,7 +5,9 @@
 // server first, replaying so no key is needed: npm start -- --replay gateway/replay
 //   node scripts/panels-smoke.cjs [url]
 // In the light and the dark theme it checks: Kerning asks for a gap, then explains a
-// picked one in every master; Recipes classifies typed lines, keeps the text across a
+// picked one in every master, and its pair list keeps keyboard focus through an edit (Enter,
+// Tab, a row the value sort moves) and a Delete, writes the master in view only, and
+// restores an emptied field; Recipes classifies typed lines, keeps the text across a
 // close and reopen, and its Build button is off with nothing ready; Italic adds a recipe
 // from its form, keeps typed values when a change is refused, previews a slanted glyph as
 // two drawings, and clears the recipe; Samples saves the proof text, marks a recalled
@@ -52,6 +54,45 @@ async function run(browser, scheme) {
   }), K);
   check(/v \| o/.test(kern.pair ?? '') && kern.sections === masters && kern.rows === 4 * masters, `${scheme}: Kerning explains the picked gap in every master, four candidates each`, JSON.stringify(kern));
   await contrast('kerning');
+
+  // Kerning list: a field edit (Enter, Tab) and Delete keep keyboard focus in the list, and write the master in view only.
+  await cli('edit setKerningPair first=n second=o value=-20 -- Kern');
+  await cli('edit setKerningPair first=o second=v value=-35 -- Kern');
+  await cli('edit setKerningPair first=v second=o value=-40 -- Kern');
+  const row = (pair) => `${K} tr[data-kern-pair="${pair}"]`;
+  await page.waitForSelector(row('o v'));
+  const focused = () => page.evaluate(() => {
+    const a = document.activeElement;
+    return `${a?.closest('tr')?.getAttribute('data-kern-pair') ?? a?.tagName} ${a?.getAttribute('data-act') ?? a?.getAttribute('type') ?? ''}`.trim();
+  });
+  const stored = (l, r) => page.evaluate(([a, b]) => window.stemma.session.font.masters.map((m) => m.kerning?.[a]?.[b] ?? null), [l, r]);
+  const before = await stored('n', 'o');
+  await page.focus(`${row('n o')} [data-act="value"]`);
+  await page.fill(`${row('n o')} [data-act="value"]`, '-25.5');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(50);
+  const afterEnter = await stored('n', 'o');
+  check(await focused() === 'n o value' && afterEnter.filter((v, i) => v !== before[i]).length === 1 && afterEnter.includes(-25.5), `${scheme}: Kerning list keeps focus in the field after Enter and writes one master`, `${await focused()} ${JSON.stringify(afterEnter)}`);
+  await page.fill(`${row('n o')} [data-act="value"]`, '-30');
+  await page.keyboard.press('Tab');
+  await page.waitForTimeout(50);
+  check(await focused() === 'n o delete', `${scheme}: Kerning list moves focus to the row's Delete after Tab`, await focused());
+  await page.selectOption(`${K} [data-kerning-list] select`, 'value');
+  await page.focus(`${row('n o')} [data-act="value"]`);
+  await page.fill(`${row('n o')} [data-act="value"]`, '-50');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(50);
+  const order = await page.evaluate((sel) => [...document.querySelectorAll(`${sel} tr[data-kern-pair]`)].map((tr) => tr.getAttribute('data-kern-pair')), K);
+  check(order[0] === 'n o' && await focused() === 'n o value', `${scheme}: Kerning list keeps focus on a row that the value sort moves`, `${order.join(', ')}; ${await focused()}`);
+  await page.focus(`${row('n o')} [data-act="delete"]`);
+  await page.keyboard.press('Enter');
+  await page.waitForSelector(row('n o'), { state: 'detached' });
+  await page.waitForTimeout(50);
+  check(await focused() === `${order[1]} delete` && (await stored('n', 'o')).every((v, i) => (i === afterEnter.indexOf(-25.5) ? v === null : v === before[i])), `${scheme}: Kerning list moves focus to the next row's Delete after Delete`, await focused());
+  check(/Delete kerning n o/.test(await text(`${K} [data-kern-note]`)), `${scheme}: Kerning list says what the last edit did`);
+  await page.fill(`${row('o v')} [data-act="value"]`, '');
+  await page.keyboard.press('Enter');
+  check(await page.inputValue(`${row('o v')} [data-act="value"]`) === '-35' && (await stored('o', 'v')).includes(-35), `${scheme}: Kerning list restores an emptied field and writes nothing`);
 
   // Recipes: typed lines are classified; the text survives closing the pane.
   await open('recipes');
