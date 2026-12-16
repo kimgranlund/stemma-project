@@ -8,7 +8,9 @@ import { createSession } from '../src/agent/session.js';
 import { runCommand } from '../src/agent/cli.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createImageShelf, makeAttachment } from '../src/agent/images.js';
+import { readFileSync } from 'node:fs';
 import { uprightBox, pieceSlant } from '../src/reference/index.js';
+import { measureLetter } from '../src/reference/letter.js';
 import { renderPNG, slab, counterclockwise, inkMask } from './fixtures/referenceShapes.js';
 
 const rect = (/** @type {number} */ x0, /** @type {number} */ y0, /** @type {number} */ x1, /** @type {number} */ y1) => counterclockwise([[x0, y0], [x1, y0], [x1, y1], [x0, y1]]);
@@ -89,6 +91,44 @@ test('pieceSlant: a lean two letters share, never a diagonal of one letter, neve
   assert.equal(S([['N', 12], ['N', 12.3], ['N', -28], ['n', 11.8], ['n', 12.1]]).degrees, 12.1, 'an N votes with its stems, not its diagonal');
   assert.match(S([['H', 27], ['E', 27], ['N', 27.2]]).why, /under 25 degrees/, 'a run past 25 degrees says so');
   assert.equal(S([]).degrees, 0);
+});
+
+// Brush stems spread a few degrees (#455): Happy's n, u and m lean 14 to 21.5 and no three of a
+// letter's strokes share 3 degrees, so on main no letter voted. Each letter now votes its axis.
+test('pieceSlant: brush letters whose stems spread vote their median axis, one vote a letter', () => {
+  const S = (/** @type {[string, number][]} */ xs) => pieceSlant(xs.map(([glyph, lean]) => ({ glyph, lean })));
+  const happy = S([['n', 15], ['n', 19], ['u', 16], ['u', 20], ['m', 14], ['m', 18], ['m', 21.5]]);
+  assert.ok(Math.abs(happy.degrees - 18) <= 0.5, JSON.stringify(happy));
+  assert.equal(happy.letters, 3);
+  // An M's arms leave the axis on both sides and drop out as a pair; so do a K's arm and leg.
+  assert.ok(Math.abs(S([['M', 19], ['M', 19.4], ['M', 31], ['M', 7], ['l', 19]]).degrees - 19) <= 0.3, 'M beside l');
+  assert.equal(S([['K', 19], ['K', -11], ['K', 59], ['l', 19]]).degrees, 19, 'K beside l');
+  // A K with only its stem and leg read cannot say which is its axis: it abstains, and the H alone sets nothing.
+  assert.equal(S([['K', 19], ['K', -11], ['H', 0], ['H', 0]]).degrees, 0, 'K stem and leg beside an H');
+  assert.equal(S([['K', 19], ['K', -11], ['H', 0], ['H', 0]]).letters, 1);
+  // Upright letters with arms or legs read upright.
+  assert.equal(S([['M', 0], ['M', 0], ['M', 20], ['M', -20], ['W', 15], ['W', -15], ['W', 15], ['W', -15], ['X', 28], ['X', -28], ['Y', 30], ['Y', -30], ['Y', 0]]).degrees, 0, 'upright M W X Y');
+  // An A's and a V's legs at plus and minus 5 never vote, beside a slanted l or alone.
+  assert.equal(S([['A', 5], ['A', -5], ['V', 5], ['V', -5]]).degrees, 0, 'A and V legs at 5');
+  assert.equal(S([['A', 5], ['A', -5], ['V', 5], ['V', -5]]).letters, 0);
+});
+
+// The m of Happy's "me", its own ink (the largest run of its gold in its box, 2 px to spare), as
+// scripts/lettering-fit.mjs isolates it. Sheared upright at 18.1 to 18.4 degrees its middle stem
+// read as one -8.1 degree diagonal, and the reader then dropped all three stems for the none
+// strokesOf finds upright, so the m lost its structure 0.2 degrees from the slant #455 reads (#455,
+// Fable's plan review). Read from 17.5 to 20.5 in steps of 0.1 degree, it keeps three stems.
+test('the brush m of "me" reads three stems at every slant from 17.5 to 20.5 degrees', () => {
+  const rows = /** @type {string[]} */ (JSON.parse(readFileSync(new URL('./fixtures/lettering/me-m.json', import.meta.url), 'utf8')).rows);
+  const w = rows[0].length, h = rows.length, mask = new Uint8Array(w * h);
+  rows.forEach((r, y) => [...r].forEach((c, x) => { if (c === '#') mask[y * w + x] = 1; }));
+  const lost = [];
+  for (let k = 175; k <= 205; k++) {
+    const up = uprightBox(mask, w, { x0: 0, y0: 0, x1: w, y1: h }, k / 10);
+    const m = /** @type {any} */ (measureLetter(up.mask, up.width, up.height, { x0: 0, y0: 0, x1: up.width, y1: up.height }));
+    if (m.stems?.length !== 3 || m.diagonals) lost.push(`${k / 10}°: ${m.stems?.length ?? 0} stems${m.diagonals ? `, diagonals ${m.diagonals.map((/** @type {any} */ d) => d.lean)}` : ''}`);
+  }
+  assert.deepEqual(lost, []);
 });
 
 test('system fit on a piece sheared 12 degrees reads its lean and the same values as upright; on main it read diagonals', async () => {

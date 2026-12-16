@@ -31,38 +31,73 @@ export function median(/** @type {number[]} */ v) {
 const r2 = (/** @type {number} */ v) => Math.round(v * 100) / 100;
 const r3 = (/** @type {number} */ v) => Math.round(v * 1000) / 1000;
 
+/** Two leans share an axis within this many degrees: MIN_LEAN in src/reference/diagonals.js, the reader's line between a wobbling stem and a diagonal. */
+const SHARED = 8;
+
+/**
+ * One letter's vote for the piece's lean, from the leans of its straight strokes over all of its
+ * copies (strokes are grouped by glyph, so a letter votes once however many copies it has), or
+ * null when it abstains (#455). A letterer pulls a letter's stems along one axis and the brush adds
+ * a few degrees, so a letter votes when (a) all its strokes lean the same side by 2 degrees or more
+ * and lie within 8 of each other (an n at 15 and 19), or (b) a strict majority of them lie within
+ * 4 degrees of one of them (the same 8-degree band, centred on it), once pairs that lean against
+ * each other about it are set aside: one stroke more than 8 degrees on each side, the arms of an M,
+ * K or Y. In (b) the candidate with the most strokes in its band wins, ties going to the one nearer
+ * upright. The vote is the median of the strokes in (a), or of those in the winning band in (b).
+ * The legs of an A or a V have no stem between them, so they never vote, nor does a K read with
+ * only its stem and leg: it cannot say which is the axis.
+ * @param {number[]} leans @returns {number | null}
+ */
+function letterVote(leans) {
+  if (!leans.length) return null;
+  const lo = Math.min(...leans), hi = Math.max(...leans);
+  if (hi - lo <= SHARED && (lo >= 2 || hi <= -2)) return median(leans);
+  let best = null;
+  for (const c of leans) {
+    const above = leans.filter((x) => x > c + SHARED).sort((a, b) => b - a), below = leans.filter((x) => x < c - SHARED).sort((a, b) => a - b);
+    const pairs = Math.min(above.length, below.length);
+    const aside = new Set([...above.slice(0, pairs), ...below.slice(0, pairs)]);
+    const rest = leans.filter((x) => !aside.has(x));
+    const band = rest.filter((x) => Math.abs(x - c) <= SHARED / 2);
+    if (band.length * 2 <= rest.length) continue;
+    if (!best || band.length > best.length || (band.length === best.length && Math.abs(c) < Math.abs(best.c))) best = { c, length: band.length, at: median(band) };
+  }
+  return best ? best.at : null;
+}
+
 /**
  * A piece's lean, from the lean of every straight stroke its copies read upright (stems as 0).
- * A letter votes only for leans more than half of its own strokes share, within 3 degrees (the
- * spread diagonals.js allows one slanted piece's strokes): an H's or an n's stems, an N's stems
- * beside its diagonal, never the two legs of an A or a V, which lean apart. The slant is then the
- * densest run of votes within 3 degrees, counted by the letters it spans and then by its votes, ties
- * going to the run nearer upright. A run seen in one letter only never sets it, nor one whose
- * median is past 25 degrees, where a Z's diagonal lies: a piece without two such letters gives its
- * slant. Under 2 degrees is upright.
+ * Each letter casts at most one vote, the median axis of its strokes (letterVote): an H's or an n's
+ * stems, an N's stems beside its diagonal, an M's stems between its arms, never the two legs of an A
+ * or a V, which lean apart. The slant is then the densest run of votes within 3 degrees, counted by
+ * the letters it spans, ties going to the run nearer upright, and read as the run's median. A run
+ * seen in one letter only never sets it, nor one whose median is past 25 degrees, where a Z's
+ * diagonal lies: a piece without two such letters gives its slant. Under 2 degrees is upright.
  * @param {{ glyph: string, lean: number }[]} strokes
  * @returns {{ degrees: number, votes: number, letters: number, spread: [number, number] | null, why: string }}
  */
 export function pieceSlant(strokes) {
   const near = (/** @type {number} */ a, /** @type {number} */ b) => Math.abs(a - b) <= 3;
-  const votes = strokes.filter((s) => {
-    const own = strokes.filter((o) => o.glyph === s.glyph);
-    return own.filter((o) => near(o.lean, s.lean)).length * 2 > own.length;
+  const glyphs = [...new Set(strokes.map((s) => s.glyph))];
+  const votes = glyphs.flatMap((glyph) => {
+    const own = strokes.filter((s) => s.glyph === glyph).map((s) => s.lean);
+    const lean = letterVote(own);
+    return lean === null ? [] : [{ glyph, lean, strokes: own.length }];
   });
   let best = null;
   for (const { lean } of votes) {
     const run = votes.filter((s) => near(s.lean, lean));
-    const letters = new Set(run.map((s) => s.glyph)).size;
     const at = median(run.map((s) => s.lean));
     if (Math.abs(at) > 25) continue;
-    if (!best || letters > best.letters || (letters === best.letters && (run.length > best.run.length || (run.length === best.run.length && Math.abs(at) < Math.abs(best.at))))) best = { run, letters, at };
+    if (!best || run.length > best.run.length || (run.length === best.run.length && Math.abs(at) < Math.abs(best.at))) best = { run, at };
   }
   const n = strokes.length;
-  if (!best) return { degrees: 0, votes: 0, letters: 0, spread: null, why: `upright: no lean that a letter's own strokes share among ${n} straight strokes, under 25 degrees (give "slant" if the piece leans)` };
-  if (best.letters < 2) return { degrees: 0, votes: best.run.length, letters: 1, spread: null, why: `upright: no lean shared by two letters among ${n} straight strokes (give "slant" if the piece leans)` };
-  const leans = best.run.map((s) => s.lean), spread = /** @type {[number, number]} */ ([Math.min(...leans), Math.max(...leans)]);
-  if (Math.abs(best.at) < 2) return { degrees: 0, votes: leans.length, letters: best.letters, spread, why: `upright: ${leans.length} of ${n} straight strokes, in ${best.letters} letters, stand within 2 degrees` };
-  return { degrees: Math.round(best.at * 10) / 10, votes: leans.length, letters: best.letters, spread, why: `read from ${leans.length} of ${n} straight strokes, in ${best.letters} letters, leaning ${spread[0]}° to ${spread[1]}°` };
+  if (!best) return { degrees: 0, votes: 0, letters: 0, spread: null, why: `upright: no lean that a letter's own strokes share among ${n} straight strokes in ${glyphs.length} letters, under 25 degrees (give "slant" if the piece leans)` };
+  const letters = best.run.length, counted = best.run.reduce((k, v) => k + v.strokes, 0);
+  if (letters < 2) return { degrees: 0, votes: counted, letters: 1, spread: null, why: `upright: no lean shared by two letters among ${n} straight strokes (give "slant" if the piece leans)` };
+  const leans = best.run.map((s) => r2(s.lean)), spread = /** @type {[number, number]} */ ([Math.min(...leans), Math.max(...leans)]);
+  if (Math.abs(best.at) < 2) return { degrees: 0, votes: counted, letters, spread, why: `upright: ${letters} letters, ${counted} of ${n} straight strokes, stand within 2 degrees` };
+  return { degrees: Math.round(best.at * 10) / 10, votes: counted, letters, spread, why: `read from ${letters} letters, ${counted} of ${n} straight strokes, each letter's axis leaning ${spread[0]}° to ${spread[1]}°` };
 }
 
 /** The facets a copy has, as one string: copies with the same string share a structure. */
