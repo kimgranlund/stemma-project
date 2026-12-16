@@ -3368,6 +3368,29 @@
    ]
   },
   {
+   "id": "stroke-hairpin-inner-join",
+   "category": "shape",
+   "request": "Draw a stem that goes up and comes straight back down beside itself, thin in Light and heavy in Bold, then check it.",
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"pin\"}},{\"op\":\"addStroke\",\"args\":{\"points\":[[300,0],[305,700],[310,0]],\"width\":{\"Light\":80,\"Bold\":200}}}] -- Hairpin",
+    "check"
+   ],
+   "expect": [
+    {
+     "checks": "pin",
+     "none": [
+      "wrongDirection",
+      "zeroArea",
+      "handleTriangle",
+      "zeroHandle"
+     ]
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
    "id": "stroke-joins-same-in-every-master",
    "category": "shape",
    "request": "A zigzag stroke whose turns differ between masters keeps the same structure in both.",

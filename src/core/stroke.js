@@ -513,7 +513,66 @@ export function strokePlan(skeleton, { cap = ['butt', 'butt'], join = 'miter', w
     if (turns.length > 1 && crowded(toSign, 180 - turns[turns.length - 1], 'to')) turns.pop();
     return turns.length ? turns : [90];
   });
+  // The inner side of two lines meets at their crossing only where that crossing lies inside both inner pieces, in every
+  // master; elsewhere it goes through the skeleton node (pivot), as a curve's inner side does (#464).
+  shapes.forEach((shape, m) => {
+    const own = owns[m];
+    if (own.length !== n) return;
+    for (const [sign, side] of /** @type {[number, 'left' | 'right'][]} */ ([[1, 'left'], [-1, 'right']])) {
+      for (const j of overshootingJoins(own, sign, side, shape.widths, joins, skeleton.closed ?? false, caps)) joins[j][side] = 'pivot';
+    }
+  });
   return { joins, caps, capTurns, ...(free.left.length || free.right.length ? { free } : {}) };
+}
+
+/**
+ * The inner joins of two lines on one side whose crossing does not lie inside both inner pieces, in one master. Each piece
+ * gives up a share of its length at each end: at an `intersect` join, the distance from its end back to the crossing (0
+ * at an outer join, whose crossing lies ahead), and at an end a `horizontal` or `vertical` cap cuts, the distance the cut
+ * moves its end back. An inner `intersect` join is kept only where, on both its pieces, its share and the share at the
+ * piece's other end together are no more than the piece's length. Past that the crossing lies beyond a piece's far end
+ * (a hairpin's inner miter ran 1,821 units below its legs, #464) or the two shares overlap (a short zigzag leg). Stemma's
+ * own inference; the pivot it falls back to is Skia's inner join (`HandleInnerJoin` in Skia's SkStrokerPriv.cpp, main, read
+ * 16 December 2026).
+ * @param {SkeletonSegment[]} segs
+ * @param {number} sign
+ * @param {'left' | 'right'} side
+ * @param {number[]} widths
+ * @param {StrokePlan['joins']} joins
+ * @param {boolean} closed
+ * @param {string[] | null} caps
+ * @returns {number[]}
+ */
+function overshootingJoins(segs, sign, side, widths, joins, closed, caps) {
+  const n = segs.length;
+  const ends = segs.map((seg) => offsetEnds(seg, sign, widths[seg.a] / 2, widths[seg.b] / 2));
+  const length = ends.map((e) => dist(e.q0, e.q3));
+  const atStart = new Array(n).fill(0), atEnd = new Array(n).fill(0);
+  /** @type {Map<number, boolean>} */
+  const inner = new Map();
+  joins.forEach((jn, j) => {
+    const k = (j + 1) % n;
+    if (jn[side] !== 'intersect') return;
+    const hit = lineIntersection(ends[j].q3, ends[j].t1, ends[k].q0, ends[k].t0);
+    const turn = signedTurn(tangent(segs[j].c, 1), tangent(segs[k].c, 0));
+    const isInner = (turn > 0 && side === 'left') || (turn < 0 && side === 'right');
+    inner.set(j, isInner);
+    if (!hit) { if (isInner) { atEnd[j] = Infinity; atStart[k] = Infinity; } return; }
+    atEnd[j] = Math.max(0, -hit.s);
+    atStart[k] = Math.max(0, hit.u);
+  });
+  if (!closed && caps) {
+    // A horizontal or vertical cap slides the side's end along it onto the line through the skeleton's end (applyCut).
+    const cut = (/** @type {string} */ cap, /** @type {Vec} */ at, /** @type {Vec} */ from, /** @type {Vec} */ t) => {
+      if (cap !== 'horizontal' && cap !== 'vertical') return 0;
+      const axis = cap === 'horizontal' ? 'y' : 'x';
+      return Math.abs(t[axis]) > 1e-9 ? (at[axis] - from[axis]) / t[axis] : 0;
+    };
+    if (segs[0].type === 'line') atStart[0] += Math.max(0, cut(caps[0], segs[0].c[0], ends[0].q0, ends[0].t0));
+    if (segs[n - 1].type === 'line') atEnd[n - 1] += Math.max(0, -cut(caps[1], segs[n - 1].c[3], ends[n - 1].q3, ends[n - 1].t1));
+  }
+  const fits = (/** @type {number} */ k) => atStart[k] + atEnd[k] <= length[k];
+  return [...inner].filter(([j, isInner]) => isInner && !(fits(j) && fits((j + 1) % n))).map(([j]) => j);
 }
 
 /** A segment's free ends from a plan's list. @param {string[] | undefined} list @param {number} k @returns {[boolean, boolean]} */
@@ -690,8 +749,9 @@ export function expandStroke(skeleton, { widths, cap = ['butt', 'butt'], join = 
   points.push(...capPoints(capStart, startNode, scale(tStart, -1), half[0], leftSide[0], right[0], turnsStart, ease(eased.left.start, scale(L[0].t0, -1)), ease(eased.right.start, R[0].t0), clamps));
   // Right side forward, round the end, left side back: counterclockwise by construction as a point order, in every master,
   // so it is not turned by an area. The signed area can still come out clockwise where the outline runs back over itself:
-  // a hairpin whose inner join overshoots its legs (#464), and a wide or tightly bent stroke whose horizontal or vertical
-  // cap slides a slanted end along its side; check then reports wrongDirection though the order is right. Its node polygon's area had the wrong sign on a thin curved stroke whose sides stopped short of a
+  // a wide or tightly bent stroke whose horizontal or vertical cap slides a slanted end along its side; check then reports
+  // wrongDirection though the order is right (a hairpin's overshooting inner join was the other case, until #464 made it
+  // pivot: overshootingJoins). Its node polygon's area had the wrong sign on a thin curved stroke whose sides stopped short of a
   // cap by different amounts, and the curves' own area does on a side that folds past the skeleton in one master only;
   // either way a reversed master no longer matched the others point for point (#339, Fable's review of PR #462).
   return { paths: [{ closed: true, points }], plan: thePlan, clamps };
