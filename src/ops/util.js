@@ -24,7 +24,7 @@ export const perMasterNumber = {
  * @returns {Glyph}
  */
 export function mustGlyph(font, name, ctx) {
-  const g = font.glyphs[name];
+  const g = Object.hasOwn(font.glyphs, name) ? font.glyphs[name] : undefined;
   if (!g) return ctx.fail(`no glyph ${name}. Glyphs: ${Object.keys(font.glyphs).slice(0, 30).join(', ')}`);
   return g;
 }

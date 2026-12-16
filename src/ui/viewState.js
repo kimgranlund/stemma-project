@@ -40,6 +40,7 @@ const ROOTS = {
   allMasters: (s) => s.allMasters,
   cutMode: (s) => !!s.cutMode,
   showZones: (s) => !!s.showZones,
+  hidden: (s) => (s.hidden ?? []).join(' '),
   inspect: (s) => s.inspect,
   cutPick: (s) => s.cutPick ?? null,
   decisions: (s) => `${s.proposals.size}|${[...s.proposals.keys()].join(',')}|${s.exports.size}|${[...s.exports.keys()].join(',')}`,

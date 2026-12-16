@@ -15,7 +15,7 @@ import { sceneById } from '../core/scenes.js';
 import { PAGE_ACTIONS } from '../tools/modelTools.js';
 
 /** The view fields a call can change, so a refused call puts them back. */
-const VIEW_STATE = ['scene', 'split', 'focus', 'line', 'lineText', 'occurrence', 'proofText', 'proofGap', 'proofKerning', 'proofFeatures', 'glyph', 'master', 'allMasters', 'showZones', 'inspect', 'cutMode', 'cutPick'];
+const VIEW_STATE = ['scene', 'split', 'focus', 'line', 'lineText', 'occurrence', 'proofText', 'proofGap', 'proofKerning', 'proofFeatures', 'glyph', 'master', 'allMasters', 'showZones', 'hidden', 'inspect', 'cutMode', 'cutPick'];
 
 /**
  * What view() takes. Every field is optional; a field left out keeps its value.

@@ -797,6 +797,22 @@
       ]
     },
     {
+      "id": "operation:rename-glyphs", "code": "renameGlyphs",
+      "prefLabel": "rename glyphs",
+      "definition": "Find and replace in the names of several glyphs at once; all or none are renamed.",
+      "namespace": "glyph",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false
+      },
+      "masters": "all",
+      "altLabel": [
+        "batch rename"
+      ]
+    },
+    {
       "id": "operation:set-unicodes", "code": "setUnicodes",
       "prefLabel": "set unicodes",
       "definition": "Set the code points of a glyph. The first is its primary unicode; an empty list removes them.",
