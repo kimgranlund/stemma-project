@@ -7,7 +7,8 @@
 # points and contour ends (glyf._getCoordinatesAndControls), and each gvar tuple; it runs
 # TupleVariation.optimize(origCoords, endPts, tolerance=0.5), as varLib._add_gvar does, then
 # compileTupleVariationStore with no shared tuples. It stores the kept point indices of each
-# tuple and the glyph's variation data in hex. The synthetic cases go through the same calls.
+# tuple and the glyph's variation data in hex, and, under '.gvar', the whole optimised table as
+# fontTools compiles it (shared tuples, short offsets). The synthetic cases go through the same calls.
 #
 # Needs `pip install fonttools==4.69.1` (the version the port follows) and Node 22.
 # Run from the repository root: python3 scripts/make-iup-fixture.py
@@ -56,6 +57,10 @@ def font_glyphs(path):
         coords = [tuple(c) for c in coords]
         variations = optimise(variations, coords, list(control[1]))
         glyphs[name] = {'kept': [kept(v) for v in variations], 'data': compiled(variations, axis_tags)}
+        gvar.variations[name] = variations
+    # The whole table as fontTools compiles it from the optimised tuples: shared tuples, and short
+    # offsets where they fit.
+    glyphs['.gvar'] = gvar.compile(font).hex()
     return glyphs
 
 
@@ -90,4 +95,4 @@ with open(OUT, 'w') as f:
             list(range(0, 254, 2)), list(range(0, 256, 2)), list(range(1, 130)), [255, 510], [256, 300, 301]]],
     }, f, indent=1)
     f.write('\n')
-print(f'wrote {OUT}: {sum(len(g) - 1 for g in fonts.values())} glyphs, {len(cases)} cases')
+print(f'wrote {OUT}: {sum(len(g) - 2 for g in fonts.values())} glyphs, {len(cases)} cases')

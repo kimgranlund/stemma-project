@@ -81,6 +81,8 @@ export const KINDS = {
   'on-curve-point-count': (b, a, { reading }) => compareCount('nodes', countBy(b, 'node'), countBy(a, 'node'), reading),
   'off-curve-point-count': (b, a, { reading }) => compareCount('handles', countBy(b, 'handle'), countBy(a, 'handle'), reading),
   'contour-count': (b, a) => (b.paths.length === a.paths.length ? null : `paths ${b.paths.length} -> ${a.paths.length}`),
+  /** The stored order of the contours, by path id. */
+  'contour-order': (b, a) => (b.paths.map((p) => p.id).join() === a.paths.map((p) => p.id).join() ? null : `order ${b.paths.map((p) => p.id).join(' ')} -> ${a.paths.map((p) => p.id).join(' ')}`),
 
   /** Points present before and after keep their order within each path that survives. */
   'point-order': (b, a) => {
@@ -153,7 +155,7 @@ export const KINDS = {
  */
 export const NOT_CHECKABLE = new Set([
   'master-compatibility', 'source-masters', 'kerning-values', 'kerning-groups', 'base-glyph',
-  'own-contours', 'stem-thickness', 'filled-shape', 'contour-order', 'other',
+  'own-contours', 'stem-thickness', 'filled-shape', 'other',
 ]);
 
 /** Every kind the prototype defines must be one or the other, so a new kind fails loudly. */

@@ -79,6 +79,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `ops.test.js` | Tests `src/kernel/index.js`, `src/core/model.js`, `src/core/geometry.js`. |
 | `panels.test.js` | The panel host (src/ui/panels/): every panel is a well-formed module, the saved layout accepts panel ids, and the Layers panel's markup is pure. |
 | `parts.test.js` | Named parts in skeletons (src/core/parts.js, docs/design/glyph-creation.md "Parts"): a skeleton refers to a stem, a bar with its spur, an arch, a bowl, a diagonal leg, a diagonal, … |
+| `pathOrder.test.js` | Masters beyond two: a one-master path-order repair (setPathOrder, a layer-wide renamePoints and the landmarks report that proposes them), on a three-master font whose default sits … |
 | `pathops.test.js` | Tests `src/core/model.js`, `src/core/geometry.js`, `src/core/checks.js`. |
 | `pipeline.test.js` | Pipes, sequences and set algebra on the command line (src/agent/pipeline.js, docs/design/cli-ideas.md section 2). |
 | `plan.test.js` | --plan and the diff format (docs/design/cli-ideas.md, section 3): a plan runs the line, prints what it would change by stable id and keeps nothing: no $p number, no undo step, no … |
@@ -101,6 +102,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `roundTrip.test.js` | S3: every file format has a reader and a writer with mirror names, and survives a round trip. |
 | `rubric.test.js` | Rubric rules that only a run can check (docs/design/code-rubric.md, decision of 13 December 2026): A2, the one step envelope, and A5, a treatment's plan() only reads and its bake … |
 | `samples.test.js` | Saved proof samples and comparison against the exact bytes of a build (issue #86). |
+| `savedView.test.js` | The master in view is kept with the project (src/store/savedView.js): a reopen shows it, a master that is gone falls back to the default with a note, and switching masters never … |
 | `scenes.test.js` | Scenes (src/core/scenes.js), text to glyphs (src/core/text.js) and the "scene" command, against a real session: no DOM. |
 | `script.test.js` | The session script (src/agent/script.js): every caller's acts as CLI lines, with the view lines they read, so a session replays on a fresh session whatever that one shows. |
 | `scriptFile.test.js` | The saved script's header (src/agent/scriptFile.js) and the op set's version it carries (registry.version and opVersions in src/core/registry.js). |
@@ -108,6 +110,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `session.test.js` | Tests `src/core/model.js`, `src/agent/session.js`, `src/agent/cli.js`. |
 | `sharedPaths.test.js` | Rule X9's changed-paths report (scripts/shared-paths.mjs). |
 | `skills.test.js` | Tests `src/agent/session.js`, `src/agent/chat.js`, `src/agent/cli.js`. |
+| `slantedPiece.test.js` | A slanted lettering piece is read upright before system fit compares it (#427, docs/design/lettering-seeds.md): its lean is read from the straight strokes its letters share, each … |
 | `smart-ops.test.js` | Editing live smart components: axes, smart layers, placement values and smart-layer addressing. |
 | `specimen.test.js` | Specimen ingestion (src/reference/specimen.js, linefill.js, traits.js, kinds.js, rubric.js, record.js; docs/design/specimen-ingestion.md): a synthetic specimen page split into … |
 | `specimenTool.test.js` | The reference tool's specimen and label actions (src/agent/referenceTools.js, docs/design/specimen-ingestion.md): a specimen page read into a record with panel crops for the … |
