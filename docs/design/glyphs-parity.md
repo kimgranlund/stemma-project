@@ -75,7 +75,7 @@ A proposal for Kim, not a decision (see Decisions). The 27 gaps were searched ag
 | `smart-filters` | named result sets `$c1` (`src/agent/resultSets.js`), held by glyph id | saved, nested any, all and none rules | a saved selector, stored in the font's lib, listed in the glyph grid | a concept |
 | `paste-special` | copy and paste of outlines within a glyph (`src/canvas/selectTool.js`) | glyphs into another glyph or font, as components, as replacements | paste modes in the canvas, as `addPath`, `addComponent` and `restoreGlyphs` steps | none if built from existing ops |
 | `truetype-autohinting` | CFF stem hints for OTF (`src/export/autohint.js`) | TrueType instructions | a TrueType hinter of Stemma's own, by the CFF precedent | none; export only |
-| `kerning-window` | the Kerning pane (`src/ui/panels/kerning.js`): one picked pair explained in every master | a list of every pair, with search, sorting, copying between masters and cleanup | a list view in the same pane, editing through the kerning ops | none |
+| `kerning-window` | the Kerning pane (`src/ui/panels/kerning.js`): one picked pair explained in every master, and every pair of a master searchable, sortable and editable (PR #441) | copying pairs between masters, Clean Up, Compress | `copyKerning` and cleanup ops, which need a live run | the live-run answer |
 | `metrics-files` | kerning held per master (`src/core/kerning.js`) | export and import of spacing and kerning as a file | read and write a metrics file in the store | a concept |
 
 ### Nothing yet, in proposed order
@@ -102,7 +102,7 @@ Cheapest first: no gate, then a concept only, then an op, then a new format.
 | 19 | `svg-color-fonts` | OpenType-SVG from colour layers | a concept, export; a design doc first |
 | 20 | `sbix-fonts` | bitmap glyphs in the sbix table | a concept, export; a design doc first |
 
-**What the order unblocks.** Rows 2–8 and the Kerning pane's list can land one small PR each, with no gate. Rows 9–17 wait on two answers from Kim: how live runs get recorded for PRs that add an op, and whether the glossary and tool-list caps rise as gaps land. Rows 18–20 each need a design doc first (rule X8).
+**What the order unblocks.** Rows 2–8 can land one small PR each, with no gate. Rows 9–17 wait on two answers from Kim: how live runs get recorded for PRs that add an op, and whether the glossary and tool-list caps rise as gaps land. Rows 18–20 each need a design doc first (rule X8).
 
 ## Matched (needs checking)
 
