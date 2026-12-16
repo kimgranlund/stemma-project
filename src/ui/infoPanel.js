@@ -25,10 +25,10 @@ export function mountInfo({ ui, session, root, measure }) {
       return infoModel({ font: session.font, glyph: s.glyph, master: s.master, layer: session.layer, selection: ui.selection(), agentSelection: s.agentSelection, measure });
     });
     // The glyph's own line, whatever is selected, as Glyphs' Info box shows it above the selection.
-    const glyphLine = createMemo(() => { ui.font(); ui.glyph(); ui.master(); ui.allMasters(); const s = session.state; return glyphInfo(session.font, s.glyph, s.master, session.layer); });
+    const glyphLine = createMemo(() => { ui.font(); ui.glyph(); ui.master(); ui.allMasters(); const s = session.state; return glyphInfo(session.font, s.glyph, session.layer); });
     return tpl`${() => GlyphLine(glyphLine())}<${Switch}>
       <${Match} when=${() => model().kind === 'layer'}>${() => Layer(model())}</${Match}>
-      <${Match} when=${() => model().kind === 'many'}>${() => tpl`<p>${`${manyText(model())} selected${model().byAgent ? ' by the agent' : ''}${model().size ? `, ${model().size.width} × ${model().size.height} u` : ''}.`}</p>`}</${Match}>
+      <${Match} when=${() => model().kind === 'many'}>${() => tpl`<p>${`${manyText(model())} selected${model().byAgent ? ' by the agent' : ''}${model().size ? `, ${model().components ? 'the points ' : ''}${model().size.width} × ${model().size.height} u` : ''}.`}</p>`}</${Match}>
       <${Match} when=${() => model().kind === 'one'}>${() => One(model())}</${Match}>
       <${Match} when=${() => model().kind === 'component'}>${() => Component(model())}</${Match}>
     </${Switch}>`;

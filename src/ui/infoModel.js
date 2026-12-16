@@ -19,7 +19,8 @@ export function infoModel({ font, glyph, master, layer, selection, agentSelectio
   }
   if (selection.length > 1) {
     const comps = new Set((layer.components ?? []).map((/** @type {any} */ c) => c.id));
-    // The size of the selected points' box, as Glyphs' Info box gives the width between two selected nodes.
+    // The size of the selected points' box, as Glyphs' Info box gives the width between two selected nodes;
+    // selected components are left out, and the panel says so.
     const pts = selection.map((id) => findPoint(layer, id)?.point).filter(Boolean);
     const xs = pts.map((q) => q.x), ys = pts.map((q) => q.y);
     const size = pts.length > 1 ? { width: round2(Math.max(...xs) - Math.min(...xs)), height: round2(Math.max(...ys) - Math.min(...ys)) } : null;
@@ -84,15 +85,15 @@ function smartRows(font, master, layer) {
  * kerning on either side needs neighbours, which the Spacing pane shows.
  * @param {any} font
  * @param {string} glyph
- * @param {string} master the layer in view
- * @param {any} layer
+ * @param {any} layer the layer in view
  * @returns {{ name: string, unicode: string, left: string, width: string, right: string, keys: { left: string | null, right: string | null } }}
  */
-export function glyphInfo(font, glyph, master, layer) {
+export function glyphInfo(font, glyph, layer) {
   const g = font.glyphs[glyph];
   const m = layerMetrics(layer, font);
   const num = (/** @type {number | null} */ v) => (v == null ? '—' : String(round2(v)));
-  const key = (/** @type {'left' | 'right'} */ side) => linkText(layer.metricsKeys?.[side] ?? g?.metricsKeys?.[side] ?? null, side);
+  // The layer's own link wins over the one every master shares, as in resolveSpacing (src/core/spacing.js).
+  const key = (/** @type {'left' | 'right'} */ side) => linkText(font, layer.metricsKeys?.[side] ?? g?.metricsKeys?.[side] ?? null, side);
   const u = g?.unicodes?.[0];
   return {
     name: glyph,
@@ -103,14 +104,19 @@ export function glyphInfo(font, glyph, master, layer) {
 }
 
 /**
- * A spacing link in words: "120 u", "as o's left", "as o's right × 0.5 + 10". Null for none.
+ * A spacing link in words: "120 u", "as o's left", "as o's right × 0.5 + 10", with a true minus. The link
+ * stores its source glyph's id (setMetricsKey, src/ops/metrics.js), shown by name as printRule does
+ * (src/core/spacing.js). Null for none.
+ * @param {any} font
  * @param {any} rule
  * @param {'left' | 'right'} side
  */
-function linkText(rule, side) {
+function linkText(font, rule, side) {
   if (!rule) return null;
-  if (rule.value != null) return `${round2(rule.value)} u`;
-  const factor = rule.factor != null && rule.factor !== 1 ? ` × ${round2(rule.factor)}` : '';
+  const signed = (/** @type {number} */ v) => `${v < 0 ? '−' : ''}${round2(Math.abs(v))}`;
+  if (rule.value != null) return `${signed(rule.value)} u`;
+  const source = Object.values(font.glyphs).find((/** @type {any} */ g) => g.id === rule.glyph)?.name ?? rule.glyph;
+  const factor = rule.factor != null && rule.factor !== 1 ? ` × ${signed(rule.factor)}` : '';
   const offset = rule.offset ? ` ${rule.offset < 0 ? '−' : '+'} ${round2(Math.abs(rule.offset))}` : '';
-  return `as ${rule.glyph}'s ${rule.side ?? side}${factor}${offset}`;
+  return `as ${source}'s ${rule.side ?? side}${factor}${offset}`;
 }

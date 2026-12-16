@@ -7,6 +7,8 @@ import { measureLayer } from '../src/measure/index.js';
 import { infoModel, glyphInfo } from '../src/ui/infoModel.js';
 import { logLines, undoItems } from '../src/ui/logModel.js';
 import { deepFreeze } from './support/freeze.js';
+import { createSession } from '../src/agent/session.js';
+import { runCommand } from '../src/agent/cli.js';
 
 const font = deepFreeze(createSampleFont());
 const [light, bold] = font.masters;
@@ -79,14 +81,21 @@ test('a layer with smart components gets a slider row per axis, at the placement
   }
 });
 
-test('info: the glyph line shows name, Unicode, sidebearings and width, with spacing links in words', () => {
-  assert.deepEqual(glyphInfo(font, 'n', light.id, layer), { name: 'n', unicode: 'U+006E', left: '80', width: '560', right: '80', keys: { left: null, right: null } });
-  const linked = { ...layer, metricsKeys: { left: { value: 60 }, right: { glyph: 'o', side: 'left', factor: 0.5, offset: -10 } } };
-  assert.deepEqual(glyphInfo(font, 'n', light.id, linked).keys, { left: '60 u', right: "as o's left × 0.5 − 10" });
-  const shared = { ...font, glyphs: { ...font.glyphs, n: { ...font.glyphs.n, metricsKeys: { left: { glyph: 'o' } } } } };
-  assert.equal(glyphInfo(shared, 'n', light.id, layer).keys.left, "as o's left", 'a link shared by every master shows too');
+test('info: the glyph line shows name, Unicode, sidebearings and width', () => {
+  // Bold n has unequal sidebearings, so a line that swapped left and right would fail.
+  assert.deepEqual(glyphInfo(font, 'n', font.glyphs.n.layers[bold.id]), { name: 'n', unicode: 'U+006E', left: '50', width: '600', right: '90', keys: { left: null, right: null } });
   const empty = { ...layer, paths: [], components: [] };
-  assert.deepEqual([glyphInfo(font, 'n', light.id, empty).left, glyphInfo(font, 'n', light.id, empty).right], ['—', '—'], 'an empty layer has no sidebearings');
+  assert.deepEqual([glyphInfo(font, 'n', empty).left, glyphInfo(font, 'n', empty).right], ['—', '—'], 'an empty layer has no sidebearings');
+});
+
+test('info: spacing links in words, made by setMetricsKey, the layer\'s own over the shared one', async () => {
+  const s = createSession({ font: createSampleFont() });
+  await runCommand(s, 'edit setMetricsKey glyph=n side=right key.glyph=o key.side=left key.factor=-0.5 key.offset=-10');
+  await runCommand(s, 'edit setMetricsKey glyph=n side=left key.glyph=v');
+  await runCommand(s, 'edit setMetricsKey glyph=n side=left key.value=60 master=Light');
+  const keys = (m) => glyphInfo(s.font, 'n', s.font.glyphs.n.layers[m.id]).keys;
+  assert.deepEqual(keys(light), { left: '60 u', right: "as o's left × −0.5 − 10" }, 'the source by name, not its id; a true minus on the factor');
+  assert.deepEqual(keys(bold), { left: "as v's left", right: "as o's left × −0.5 − 10" }, 'a master without its own link shows the shared one');
 });
 
 test('info: several points selected give the size of their box', () => {
