@@ -1,4 +1,4 @@
-// path namespace: openPathAtNode, connectEnds, closePath, setStartNode, reversePath,
+// path namespace: openPathAtNode, connectEnds, closePath, setStartNode, reversePath, setPathOrder,
 // correctDirection, addExtremes, tidyPaths, addPath, addPathPoints, deletePath,
 // transformPoints, offsetPaths, splitCorner, joinCorner, renamePoints, setLayerFrom
 
@@ -153,6 +153,31 @@ export function register(registry) {
       const hit = findPath(layer, pathId);
       if (!hit) return ctx.fail(`no path ${pathId}`);
       reversePoints(hit.path);
+    },
+  });
+
+  registry.define({
+    name: 'setPathOrder',
+    namespace: 'path',
+    summary: 'Put the paths of the layer in another order: order lists every path id once. Interpolation pairs paths by their place in this order, so a master whose paths sit in another order than the reference\'s draws a wrong instance; landmarks names the order that fits. Path ids keep naming the same paths.',
+    args: { type: 'object', properties: { order: { type: 'array', items: S.pathId, description: 'Every path id of the layer, once each, in the new order' } }, required: ['order'], additionalProperties: false },
+    effects: { structural: true, idempotent: true },
+    masters: 'all',
+    strictMasters: true,
+    example: { order: ['p2', 'p1'] },
+    run(layer, { order }, ctx) {
+      const ids = layer.paths.map((p) => p.id);
+      const seen = new Set();
+      for (const id of order) {
+        if (!ids.includes(id)) return ctx.fail(`no path ${id}`);
+        if (seen.has(id)) return ctx.fail(`${id} is listed twice`);
+        seen.add(id);
+      }
+      const missing = ids.filter((id) => !seen.has(id));
+      if (missing.length) return ctx.fail(`order must list every path of the layer; it leaves out ${missing.join(', ')}`);
+      if (order.every((/** @type {string} */ id, /** @type {number} */ i) => id === ids[i])) { ctx.warn('noChange', 'the paths are already in this order'); return; }
+      const byId = new Map(layer.paths.map((p) => [p.id, p]));
+      layer.paths = order.map((/** @type {string} */ id) => /** @type {Path} */ (byId.get(id)));
     },
   });
 
@@ -560,27 +585,34 @@ export function register(registry) {
   registry.define({
     name: 'renamePoints',
     namespace: 'path',
-    summary: 'Give the points of one path other ids in this master only, so they match the master they interpolate with (after a one-master start or direction repair): map is { oldId: newId }. Geometry does not move. The layer\'s live treatments on those nodes and segments follow; a junction treatment on them, an id the layer already uses, or a node renamed to a handle id refuses the whole step.',
+    summary: 'Give points, and paths, other ids in this master only, so they match the master they interpolate with (after a one-master start, direction or path order repair): map is { oldPointId: newPointId }, paths is { oldPathId: newPathId }. With path, map names points of that path only; without it, points of any path of the layer, so two paths can swap ids in one step. Geometry does not move. The layer\'s live treatments on those nodes, segments and paths follow; a junction treatment on them, an id the layer already uses, or a node renamed to a handle id refuses the whole step.',
     args: {
       type: 'object',
       properties: {
-        path: S.pathId,
-        map: { type: 'object', additionalProperties: { type: 'string' }, description: 'Old point id -> new point id, for points of this path, such as { "n4": "n2", "n2": "n4" }' },
+        path: { ...S.pathId, description: 'Limit map to the points of this path' },
+        map: { type: 'object', additionalProperties: { type: 'string' }, description: 'Old point id -> new point id, such as { "n4": "n2", "n2": "n4" }' },
+        paths: { type: 'object', additionalProperties: { type: 'string' }, description: 'Old path id -> new path id, such as { "p2": "p1", "p1": "p2" }' },
       },
-      required: ['path', 'map'],
+      required: ['map'],
       additionalProperties: false,
     },
     effects: { structural: false, idempotent: false },
     masters: 'local',
     example: { path: 'p1', map: { n4: 'n2', h5: 'h3', h6: 'h4', n7: 'n5' } },
-    run(layer, { path: pathId, map }, ctx) {
-      const hit = findPath(layer, pathId);
-      if (!hit) return ctx.fail(`no path ${pathId}`);
-      const own = new Map(hit.path.points.map((q) => [q.id, q]));
+    run(layer, { path: pathId, map, paths: pathMap = {} }, ctx) {
+      /** @type {Path[]} */
+      let scope = layer.paths;
+      if (pathId != null) {
+        const hit = findPath(layer, pathId);
+        if (!hit) return ctx.fail(`no path ${pathId}`);
+        scope = [hit.path];
+      }
+      const where = pathId != null ? `a point of ${pathId}` : 'a point of this layer';
+      const own = new Map(scope.flatMap((p) => p.points.map((q) => /** @type {[string, Point]} */ ([q.id, q]))));
       const pairs = Object.entries(map).filter(([from, to]) => from !== to);
       for (const [from, to] of pairs) {
         const q = own.get(from);
-        if (!q) return ctx.fail(`${from} is not a point of ${pathId}`);
+        if (!q) return ctx.fail(`${from} is not ${where}`);
         if (!/^[nh]\w+$/.test(to) || to[0] !== (q.kind === 'node' ? 'n' : 'h')) return ctx.fail(`${from} is a ${q.kind}, so its new id starts with ${q.kind === 'node' ? 'n' : 'h'}, not ${to}`);
       }
       const targets = pairs.map(([, to]) => to);
@@ -590,10 +622,22 @@ export function register(registry) {
       const used = new Set(layer.paths.flatMap((p) => p.points.map((q) => q.id)).filter((id) => !leaving.has(id)));
       for (const a of layer.anchors ?? []) if (a.id) used.add(a.id);
       for (const to of targets) if (used.has(to)) ctx.fail(`${to} is already used on this layer by a point that is not renamed`);
-      if (!pairs.length) { ctx.warn('noChange', 'every id already has the name the map gives it'); return { renamed: {} }; }
+      // Path ids: same rules, kept apart from points by their p prefix.
+      const pathPairs = Object.entries(pathMap).filter(([from, to]) => from !== to);
+      const pathIds = new Set(layer.paths.map((p) => p.id));
+      for (const [from, to] of pathPairs) {
+        if (!pathIds.has(from)) return ctx.fail(`no path ${from}`);
+        if (!/^p\w+$/.test(to)) return ctx.fail(`${from} is a path, so its new id starts with p, not ${to}`);
+      }
+      const pathTargets = pathPairs.map(([, to]) => to);
+      if (new Set(pathTargets).size !== pathTargets.length) return ctx.fail('two paths would get the same id; paths must be one to one');
+      const pathLeaving = new Set(pathPairs.map(([from]) => from));
+      for (const to of pathTargets) if (pathIds.has(to) && !pathLeaving.has(to)) ctx.fail(`${to} is already used on this layer by a path that is not renamed`);
+      if (!pairs.length && !pathPairs.length) { ctx.warn('noChange', 'every id already has the name the map gives it'); return { renamed: {} }; }
       const nodeMap = new Map(pairs.filter(([from]) => own.get(from)?.kind === 'node'));
       const segMap = new Map([...nodeMap].map(([from, to]) => [segIdFor(from), segIdFor(to)]));
-      // Live treatments name nodes and segments of this layer; a junction id is built from two segments
+      const shapeMap = new Map(pathPairs);
+      // Live treatments name nodes, segments and paths of this layer; a junction id is built from two segments
       // and its ordinal, so renaming one of its segments could make it name another crossing: refuse.
       const treatments = (layer.treatments ?? []).map((t) => {
         const tg = t.target ?? {};
@@ -604,18 +648,21 @@ export function register(registry) {
         }
         if (tg.node != null && nodeMap.has(tg.node)) return { ...t, target: { node: nodeMap.get(tg.node) } };
         if (tg.ending != null && segMap.has(tg.ending)) return { ...t, target: { ending: segMap.get(tg.ending) } };
+        if (tg.shape != null && shapeMap.has(tg.shape)) return { ...t, target: { shape: shapeMap.get(tg.shape) } };
         return t;
       });
-      for (const q of hit.path.points) if (map[q.id] != null) q.id = map[q.id];
+      for (const p of scope) for (const q of p.points) if (map[q.id] != null) q.id = map[q.id];
+      for (const p of layer.paths) if (shapeMap.has(p.id)) p.id = /** @type {string} */ (shapeMap.get(p.id));
       if (layer.treatments) layer.treatments = treatments;
       // Later ids are allocated past every id in use.
-      const top = Math.max(0, ...targets.map((id) => Number(id.slice(1))).filter(Number.isFinite));
+      const top = Math.max(0, ...[...targets, ...pathTargets].map((id) => Number(id.slice(1))).filter(Number.isFinite));
       if ((layer.seq ?? 0) < top) layer.seq = top;
       // Anything that held the old ids (a selection, an open proposal) now names other points.
       // The token is a pure function of the previous token and the map (rule C3), so replaying the
       // same steps gives the same font, and an undo followed by a different rename gives another token.
-      layer.idEpoch = `r${fnv1a(`${layer.idEpoch ?? ''}|${JSON.stringify(Object.entries(map).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))}`)}`;
-      return { renamed: Object.fromEntries(pairs) };
+      const sorted = (/** @type {Record<string, string>} */ m) => Object.entries(m).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+      layer.idEpoch = `r${fnv1a(`${layer.idEpoch ?? ''}|${JSON.stringify(sorted(map))}${pathPairs.length ? `|${JSON.stringify(sorted(pathMap))}` : ''}`)}`;
+      return { renamed: Object.fromEntries(pairs), ...(pathPairs.length ? { paths: Object.fromEntries(pathPairs) } : {}) };
     },
   });
 
