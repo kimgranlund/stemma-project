@@ -7,6 +7,7 @@ import { readOpenTypeFont, charstringContours, CHARSTRING_LIMITS, FontBudgetErro
 import { readSfnt, writeSfnt } from '../src/export/sfnt.js';
 import { readCff, writeCff, readIndex, readDict } from '../src/export/cff.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
+import { readFontFile } from '../src/store/fontFile.js';
 import { setup } from './support/files.js';
 
 /** Every point of every path of a layer, in path order, as "x,y" (on-curve and off-curve alike). */
@@ -478,6 +479,31 @@ test('a font of 8,000 glyphs opens as a project in time that grows with the coun
   assert.ok(ms < 5000, `opened in ${Math.round(ms)} ms`);
 });
 
+test('16,000 glyph names that all make one file name get numbered file names, in time that grows with the count', async () => {
+  // Review of PR #450, round 5: glyphFileName counted from 1 again for every glyph whose file name
+  // clashed, so names that all become "________________" (16 of * and ?) were quadratic: 35.6 s here.
+  const count = 16000;
+  const wild = (k) => Array.from({ length: 16 }, (_, b) => ((k >> b) & 1 ? '*' : '?')).join('');
+  const base = await sampleOtf();
+  const strings = [...readCff(readSfnt(base).tables.get('CFF ')).strings];
+  const named = patched(withGlyphs(base, count), (t) => {
+    const cff = readCff(t['CFF ']);
+    cff.strings = [...strings, ...Array.from({ length: count }, (_, k) => new TextEncoder().encode(wild(k)))];
+    const charset = cff.charset.slice();
+    for (let k = 0; k < count - 1; k++) { const sid = 391 + strings.length + k; charset[1 + k * 2] = sid >> 8; charset[2 + k * 2] = sid & 255; }
+    cff.charset = charset;
+    t['CFF '] = writeCff(cff);
+  });
+  const t0 = performance.now();
+  const { tree } = readFontFile(named);
+  const ms = performance.now() - t0;
+  const files = [...tree.keys()].filter((p) => p.includes('/glyphs/') && p.endsWith('.glif')).map((p) => p.split('/').pop());
+  assert.equal(new Set(files).size, count, 'every glyph has its own file');
+  assert.ok(files.includes('________________.glif'));
+  assert.ok(files.includes(`________________${String(count - 2).padStart(15, '0')}.glif`), 'the last clash takes the next number');
+  assert.ok(ms < 3000, `read in ${Math.round(ms)} ms`);
+});
+
 /** A name table of records, each { platform, encoding, lang, id }, all over the same `length` bytes of string data ("FFFF…" in UTF-16BE). */
 function nameTable(records, length) {
   const head = 6 + records.length * 12;
@@ -504,6 +530,15 @@ test('name: 65,535 records over one 64 KB string are read in milliseconds, decod
   assert.ok(ms < 2000, `read in ${Math.round(ms)} ms`);
   // The rank still decides, in either record order: the Windows English record (UTF-16, "FF") wins
   // over the Mac Roman one over the same bytes (read one byte a character, "\0F\0F").
+  // Only ids 1, 2, 16 and 17 are decoded: 65,535 records each of its own id, over the same string,
+  // decode four, not 65,535 (round 5: dropping the id filter passed every test).
+  const distinct = Array.from({ length: 65535 }, (_, i) => ({ platform: 3, encoding: 1, lang: 0x409, id: i }));
+  const ids = patched(await sampleOtf(), (t) => { t.name = nameTable(distinct, 65534); });
+  const t1 = performance.now();
+  const byId = await inWorker('readOpenTypeFont', ids);
+  const idMs = performance.now() - t1;
+  assert.equal(byId.familyName.length, 32767, 'the typographic family, id 16');
+  assert.ok(idMs < 2000, `read in ${Math.round(idMs)} ms`);
   const mac = { platform: 1, encoding: 0, lang: 0, id: 1 }, win = { platform: 3, encoding: 1, lang: 0x409, id: 1 };
   const ranked = patched(await sampleOtf(), (t) => { t.name = nameTable([mac, win], 4); });
   const reversed = patched(await sampleOtf(), (t) => { t.name = nameTable([win, mac], 4); });
@@ -557,6 +592,26 @@ test('a font whose outlines draw more points than its size allows is refused fas
   const t0 = performance.now();
   await assert.rejects(inWorker('readOpenTypeFont', font), new RegExp(`draw more than ${pointBudget(font.length)} points in all`));
   assert.ok(performance.now() - t0 < 2000, `refused in ${Math.round(performance.now() - t0)} ms`);
+});
+
+test('the point budget is two points a byte, from 250,000 to 2 million, pinned to its numbers', () => {
+  // Review of PR #450, round 5: the refusal test above takes its number from pointBudget, so a changed
+  // rate or ceiling passed it; these are the numbers the design doc states.
+  assert.equal(pointBudget(0), 250_000);
+  assert.equal(pointBudget(500_000), 1_000_000);
+  assert.equal(pointBudget(1e9), 2_000_000);
+});
+
+test('every curve spends three points of the budget, and the budget is refused one point short', () => {
+  // Review of PR #450, round 5: with curveTo spending nothing, every test still passed.
+  const curves = 50;
+  const cs = asm([0, 0, 'rmoveto', ...Array.from({ length: curves }, () => [10, 0, 10, 10, 0, 10, 'rrcurveto']).flat(), 'endchar']);
+  const budget = (points) => ({ left: CHARSTRING_LIMITS.fontOpsMin, total: CHARSTRING_LIMITS.fontOpsMin, points, pointsTotal: points });
+  const need = 1 + 3 * curves;
+  const exact = budget(need);
+  assert.equal(charstringContours(cs, [], [], exact)[0].length, need, 'the move and three points a curve');
+  assert.equal(exact.points, 0, 'the move and every curve were spent');
+  assert.throws(() => charstringContours(cs, [], [], budget(need - 1)), FontBudgetError);
 });
 
 /** The font with its CFF charset replaced by `charset` bytes appended at the very end of the CFF table. */
