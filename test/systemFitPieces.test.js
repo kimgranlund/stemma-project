@@ -346,3 +346,15 @@ test('breaking a letter\'s drawing costs as much as missing every facet the piec
   const r = await (await build({ pen: 10, setup: [START], skeletons: { H: CAPITALS.H, X: brittle }, copies: [['H', H(240, 80)], ['H', H(240, 80)], ['X', E(80)], ['X', E(80)]] })).fit();
   assert.ok(r.values.counter.to >= 200, `counter ${r.values.counter.to}: under 120 the X is not drawn at all`);
 });
+
+// The ink overlap draws every letter with the values before and after the fit. A letter the values
+// before cannot draw (here the X, a stroke counter − 120 wide, at counter 100) has no ink to
+// overlap: it is skipped, not a failure of the whole fit (#454, review). About 3 s.
+test('the ink overlap skips a letter the values cannot draw', async () => {
+  const brittle = { case: 'upper', width: '400', sides: ['straight', 'straight'], strokes: [{ points: [['stem/2', 0], ['stem/2', 'H']], width: 'counter - 120', cap: 'horizontal' }] };
+  const { run, fit } = await build({ pen: 10, setup: [START], skeletons: { H: CAPITALS.H, X: brittle }, copies: [['H', H(240, 80)], ['H', H(240, 80)], ['X', E(80)], ['X', E(80)]] });
+  await run('system set counter=100 --case upper -- a counter the X cannot be drawn at, set after it was drawn');
+  const r = await fit();
+  assert.equal(r.failed, undefined, JSON.stringify(r.failed));
+  assert.equal(typeof r.overlap.before, 'number', `overlap before ${r.overlap.before}: read on the H alone`);
+});
