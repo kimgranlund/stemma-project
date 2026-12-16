@@ -6,9 +6,9 @@ import { createSampleFont } from '../../src/data/sampleFont.js';
 import { createSession } from '../../src/agent/session.js';
 import { runCommand } from '../../src/agent/cli.js';
 
-export function setup({ rootFS = createMemoryFS(), clock = 1765465200000 } = {}) {
+export function setup({ rootFS = createMemoryFS(), clock = 1765465200000, font = createSampleFont() } = {}) {
   const store = createProjectStore(rootFS);
-  const session = createSession({ font: createSampleFont(), glyph: 'n' });
+  const session = createSession({ font, glyph: 'n' });
   const downloads = [];
   let t = clock;
   const files = createFileService({ store, session, download: (bytes, fileName) => downloads.push({ bytes, fileName }), now: () => (t += 1000), newSessionId: () => 'test0001' });
