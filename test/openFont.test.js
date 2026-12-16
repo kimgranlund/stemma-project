@@ -1,5 +1,6 @@
 // Opening a compiled font (docs/design/opening-compiled-fonts.md, slice 1: a static CFF .otf).
 import { test } from 'node:test';
+import { Worker } from 'node:worker_threads';
 import assert from 'node:assert/strict';
 import { compileFonts } from '../src/export/compile.js';
 import { readOpenTypeFont, charstringContours, CHARSTRING_LIMITS, FontBudgetError } from '../src/export/readFont.js';
@@ -10,6 +11,31 @@ import { setup } from './support/files.js';
 
 /** Every point of every path of a layer, in path order, as "x,y" (on-curve and off-curve alike). */
 const points = (layer) => layer.paths.map((p) => p.points.map((n) => `${n.x},${n.y}`).sort().join(' ')).sort();
+
+/** How long a hostile-input test waits on the reader before it fails: these fonts are refused in milliseconds. */
+const DEADLINE = 5000;
+/** Options for a hostile-input test: node:test's timeout catches a test that waits forever. */
+const HOSTILE = { timeout: 3 * DEADLINE };
+const WORKER_MODULES = { readOpenTypeFont: 'readFont.js', charstringContours: 'readFont.js', readDict: 'cff.js' };
+const WORKER = `const { parentPort, workerData: { url, name, args } } = require('node:worker_threads');
+import(url).then((m) => { try { parentPort.postMessage({ value: m[name](...args) }); } catch (err) { parentPort.postMessage({ error: String(err) }); } });`;
+/**
+ * An export of src/export/readFont.js or cff.js (WORKER_MODULES) run on args in a worker thread, stopped after DEADLINE ms. A
+ * reader that loops forever blocks its thread, so node:test's timeout alone cannot stop it; a worker
+ * can be terminated, and the test then fails fast. Resolves to the return value; rejects with the
+ * error the reader threw, as "Error: message", or with a deadline error.
+ * @param {string} name @param {...any} args
+ */
+function inWorker(name, ...args) {
+  const url = new URL(`../src/export/${WORKER_MODULES[name]}`, import.meta.url).href;
+  return new Promise((resolve, reject) => {
+    const w = new Worker(WORKER, { eval: true, workerData: { url, name, args } });
+    const timer = setTimeout(() => { w.terminate(); reject(new Error(`${name} did not return within ${DEADLINE} ms`)); }, DEADLINE);
+    const done = (fn) => (v) => { clearTimeout(timer); w.terminate(); fn(v); };
+    w.once('message', done((m) => ('error' in m ? reject(new Error(m.error)) : resolve(m.value))));
+    w.once('error', done(reject));
+  });
+}
 
 test('an exported .otf reads back with its names, code points, widths, metrics and outlines', async () => {
   const font = createSampleFont();
@@ -200,11 +226,11 @@ test('charstring: an arithmetic operator, or a number cut off at the end, is ref
   assert.throws(() => charstringContours(Uint8Array.of(139, 139, 21, 247), [], []), /cut off/);
 });
 
-test('charstring: a subroutine fan-out bomb stops at the glyph budget instead of running for seconds', () => {
+test('charstring: a subroutine fan-out bomb stops at the glyph budget instead of running for seconds', HOSTILE, async () => {
   // Subroutine k calls k + 1 eight times, ten levels down: 8^9 lines if run to the end.
   const subrs = Array.from({ length: 10 }, (_, k) => asm(k < 9 ? [...Array(8).fill([k + 1 - 107, 'callsubr']).flat(), 'return'] : [1, 1, 'rlineto', 'return']));
   const t = performance.now();
-  assert.throws(() => charstringContours(asm([0, 0, 'rmoveto', -107, 'callsubr', 'endchar']), [], subrs), new RegExp(`more than ${CHARSTRING_LIMITS.glyphOps} operations in one glyph`));
+  await assert.rejects(inWorker('charstringContours', asm([0, 0, 'rmoveto', -107, 'callsubr', 'endchar']), [], subrs), new RegExp(`more than ${CHARSTRING_LIMITS.glyphOps} operations in one glyph`));
   assert.ok(performance.now() - t < 2000, 'it stops well before the bomb would');
   // The whole font's budget is shared across its glyphs: past it, the font is refused, not the glyph.
   const budget = { left: 50, total: 50 };
@@ -256,7 +282,7 @@ function format4(segments) {
   return out;
 }
 
-test('cmap: format 12 is chosen over format 4, and glyph ids past the font are dropped', async () => {
+test('cmap: format 12 is chosen over format 4, and glyph ids past the font are dropped', HOSTILE, async () => {
   const bytes = await sampleOtf();
   const names = readOpenTypeFont(bytes).glyphs.map((g) => g.name);
   const n = names.indexOf('n'), o = names.indexOf('o');
@@ -276,7 +302,7 @@ test('cmap: format 12 is chosen over format 4, and glyph ids past the font are d
   assert.ok(four.report.problems.includes('the cmap table maps 2 code points to glyphs the font does not have; they were left out'), four.report.problems.join('; '));
 });
 
-test('cmap: a group past U+10FFFF is clamped, and ranges that cover more than Unicode are refused at once', async () => {
+test('cmap: a group past U+10FFFF is clamped, and ranges that cover more than Unicode are refused at once', HOSTILE, async () => {
   const bytes = await sampleOtf();
   const font = readOpenTypeFont(patched(bytes, (t) => { t.cmap = cmapTable([{ platform: 3, encoding: 10, bytes: format12([[0x10fff0, 0xffffffff, 0]]) }]); }));
   const codes = font.glyphs.flatMap((g) => g.unicodes);
@@ -284,13 +310,13 @@ test('cmap: a group past U+10FFFF is clamped, and ranges that cover more than Un
   assert.ok(font.report.problems.includes(`the cmap table maps ${16 - font.glyphs.length} code points to glyphs the font does not have; they were left out`), 'the 16 code points up to U+10FFFF, less the glyphs the font has');
   const t0 = performance.now();
   const twice = patched(bytes, (t) => { t.cmap = cmapTable([{ platform: 3, encoding: 10, bytes: format12([[0, 0xffffffff, 0], [0, 0xffffffff, 0]]) }]); });
-  assert.throws(() => readOpenTypeFont(twice), /maps more code points than there are/);
+  await assert.rejects(inWorker('readOpenTypeFont', twice), /maps more code points than there are/);
   const segs = patched(bytes, (t) => { t.cmap = cmapTable([{ platform: 3, encoding: 1, bytes: format4(Array.from({ length: 20000 }, () => [0, 0xfffe, 1])) }]); });
-  assert.throws(() => readOpenTypeFont(segs), /maps more code points than there are/);
+  await assert.rejects(inWorker('readOpenTypeFont', segs), /maps more code points than there are/);
   assert.ok(performance.now() - t0 < 2000, 'refused without walking every range');
 });
 
-test('CFF INDEX: items are views, not copies, and offsets that go down or run past the end are refused', () => {
+test('CFF INDEX: items are views, not copies, and offsets that go down or run past the end are refused', HOSTILE, () => {
   const b = Uint8Array.of(0, 2, 1, 1, 3, 4, 0xaa, 0xbb, 0xcc);
   const { items, end } = readIndex(b, 0);
   assert.deepEqual(items.map((x) => [...x]), [[0xaa, 0xbb], [0xcc]]);
@@ -303,7 +329,7 @@ test('CFF INDEX: items are views, not copies, and offsets that go down or run pa
   assert.throws(() => readIndex(Uint8Array.of(0, 1, 7, 1, 2), 0), /offset size 7/);
 });
 
-test('a glyph whose charstring underflows the stack opens empty and is named in the report', async () => {
+test('a glyph whose charstring underflows the stack opens empty and is named in the report', HOSTILE, async () => {
   const bytes = await sampleOtf();
   const names = readOpenTypeFont(bytes).glyphs.map((g) => g.name);
   const bad = patchedCff(bytes, (cff) => { cff.charStrings[names.indexOf('o')] = asm(['rmoveto', 'endchar']); });
@@ -314,7 +340,7 @@ test('a glyph whose charstring underflows the stack opens empty and is named in 
   assert.ok(font.glyphs.find((g) => g.name === 'n').contours.length, 'the other glyphs still open');
 });
 
-test('a font whose glyphs together run past the font budget is refused', async () => {
+test('a font whose glyphs together run past the font budget is refused', HOSTILE, async () => {
   const bytes = await sampleOtf();
   const saved = { ...CHARSTRING_LIMITS };
   Object.assign(CHARSTRING_LIMITS, { fontOpsMin: 20, opsPerGlyph: 1 });
@@ -324,7 +350,7 @@ test('a font whose glyphs together run past the font budget is refused', async (
   assert.ok(readOpenTypeFont(bytes).glyphs.length, 'and opens with the real budget');
 });
 
-test('a glyph named __proto__ is kept, under a name a project can hold, and the report says so', async () => {
+test('a glyph named __proto__ is kept, under a name a project can hold, and the report says so', HOSTILE, async () => {
   const bytes = await sampleOtf();
   const names = readOpenTypeFont(bytes).glyphs.map((g) => g.name);
   const gid = names.indexOf('o');
@@ -342,7 +368,7 @@ test('a glyph named __proto__ is kept, under a name a project can hold, and the 
   assert.ok(o.problems.some((p) => /__proto__.*opened as __proto__\.1/.test(p.problem)), o.problems.map((p) => p.problem).join('; '));
 });
 
-test('a cut-short file, and a font with no horizontal metrics, are refused in words', async () => {
+test('a cut-short file, and a font with no horizontal metrics, are refused in words', HOSTILE, async () => {
   const bytes = await sampleOtf();
   const { tables } = readSfnt(bytes);
   const cutHmtx = patched(bytes, (t) => { t.hmtx = t.hmtx.subarray(0, 2); });
@@ -354,15 +380,15 @@ test('a cut-short file, and a font with no horizontal metrics, are refused in wo
   assert.throws(() => readOpenTypeFont(patched(bytes, (t) => { t.hhea = hhea; })), /numberOfHMetrics is 0/);
 });
 
-test('CFF DICT: a real number with no end nibble is refused instead of read forever', async () => {
+test('CFF DICT: a real number with no end nibble is refused instead of read forever', HOSTILE, async () => {
   // Byte 30 starts a real; its nibbles end at a nibble f. These have none before the DICT ends.
-  assert.throws(() => readDict(Uint8Array.of(30, 0x12, 0x34)), /real number that does not end/);
+  await assert.rejects(inWorker('readDict', Uint8Array.of(30, 0x12, 0x34)), /real number that does not end/);
   const bytes = await sampleOtf();
   const bad = patchedCff(bytes, (cff) => { cff.privateDict = [...cff.privateDict, { op: -1, operands: [], raw: Uint8Array.of(30, 0x12, 0x34) }]; });
-  assert.throws(() => readOpenTypeFont(bad), /real number that does not end/);
+  await assert.rejects(inWorker('readOpenTypeFont', bad), /real number that does not end/);
 });
 
-test('20,000 glyphs that share one name each take the next free suffix, in time that grows with the count', async () => {
+test('20,000 glyphs that share one name each take the next free suffix, in time that grows with the count', HOSTILE, async () => {
   const bytes = await sampleOtf();
   const count = 20000;
   const many = patched(bytes, (t) => {
@@ -377,7 +403,7 @@ test('20,000 glyphs that share one name each take the next free suffix, in time 
     const hmtx = new Uint8Array(nhm * 4 + (count - nhm) * 2); hmtx.set(t.hmtx.subarray(0, nhm * 4)); t.hmtx = hmtx;
   });
   const t0 = performance.now();
-  const font = readOpenTypeFont(many);
+  const font = await inWorker('readOpenTypeFont', many);
   const ms = performance.now() - t0;
   const names = font.glyphs.map((g) => g.name);
   assert.equal(new Set(names).size, count, 'every name is different');
@@ -386,7 +412,7 @@ test('20,000 glyphs that share one name each take the next free suffix, in time 
   assert.ok(ms < 3000, `read in ${Math.round(ms)} ms`);
 });
 
-test('a very long string in the CFF string INDEX is read, not mistaken for a cut-short file', async () => {
+test('a very long string in the CFF string INDEX is read, not mistaken for a cut-short file', HOSTILE, async () => {
   const bytes = await sampleOtf();
   const names = readOpenTypeFont(bytes).glyphs.map((g) => g.name);
   const gid = names.indexOf('o');
@@ -397,4 +423,34 @@ test('a very long string in the CFF string INDEX is read, not mistaken for a cut
     cff.charset = charset;
   });
   assert.equal(readOpenTypeFont(long).glyphs[gid].name, 'o'.repeat(200000));
+});
+
+/** The font with its CFF charset replaced by `charset` bytes appended at the very end of the CFF table. */
+function withCharsetAtEnd(bytes, charset) {
+  return patched(bytes, (t) => {
+    const cff = t['CFF '], raw = readCff(cff).topDict.find((e) => e.op === 15).raw; // charset, written in the 5-byte form
+    let at = -1;
+    for (let i = 0; i + raw.length <= cff.length && at < 0; i++) if (raw.every((v, k) => cff[i + k] === v)) at = i;
+    const out = new Uint8Array(cff.length + charset.length);
+    out.set(cff); out.set(charset, cff.length);
+    new DataView(out.buffer).setInt32(at + 1, cff.length);
+    t['CFF '] = out;
+  });
+}
+
+test('CFF charset: one that ends before it names every glyph is refused, in each of formats 0, 1 and 2', HOSTILE, async () => {
+  const bytes = await sampleOtf();
+  assert.ok(readOpenTypeFont(bytes).glyphs.length > 2, 'the sample has glyphs past the one these charsets name');
+  // Each names glyph 1 (SID 66, "a") and then ends with the table.
+  const cut = { 0: [0, 0, 66], 1: [1, 0, 66, 0], 2: [2, 0, 66, 0, 0] };
+  for (const [format, charset] of Object.entries(cut)) {
+    const font = withCharsetAtEnd(bytes, charset);
+    await assert.rejects(inWorker('readOpenTypeFont', font), /The CFF charset ends before it names all \d+ glyphs/, `format ${format}`);
+    // The autohinter's reader (src/export/cff.js) measures the charset the same way and refuses it too.
+    assert.throws(() => readCff(readSfnt(font).tables.get('CFF ')), /charset ends before it covers every glyph/, `format ${format}, readCff`);
+  }
+  // A whole charset at the same place still reads: the refusal is about the length, not the place.
+  const names = readOpenTypeFont(bytes).glyphs.map((g) => g.name);
+  const whole = withCharsetAtEnd(bytes, [...readCff(readSfnt(bytes).tables.get('CFF ')).charset]);
+  assert.deepEqual(readOpenTypeFont(whole).glyphs.map((g) => g.name), names);
 });

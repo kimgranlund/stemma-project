@@ -154,13 +154,18 @@ const dictBytes = (entries) => concat(entries.map((e) => e.raw));
 
 function charsetLength(b, at, nGlyphs) {
   const format = b[at];
-  if (format === 0) return 1 + 2 * (nGlyphs - 1);
+  if (format === 0) {
+    if (at + 1 + 2 * (nGlyphs - 1) > b.length) throw new Error('CFF: the charset ends before it covers every glyph');
+    return 1 + 2 * (nGlyphs - 1);
+  }
   if (format !== 1 && format !== 2) throw new Error(`CFF: charset format ${format} is not one of 0, 1, 2`);
+  const size = format === 1 ? 3 : 4;
   let covered = 0, p = at + 1;
   while (covered < nGlyphs - 1) {
+    if (p + size > b.length) throw new Error('CFF: the charset ends before it covers every glyph');
     const left = format === 1 ? b[p + 2] : (b[p + 2] << 8) | b[p + 3];
     covered += left + 1;
-    p += format === 1 ? 3 : 4;
+    p += size;
   }
   return p - at;
 }

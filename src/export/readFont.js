@@ -34,8 +34,9 @@ export function readOpenTypeFont(bytes) {
     return readFont(bytes);
   } catch (err) {
     // A table shorter than its own counts say reads past its end; say so plainly, not as a RangeError.
-    // A stack overflow is a RangeError too, but not a short table: let it through as it is.
-    if (err instanceof RangeError && !/call stack/i.test(err.message)) throw new Error('The file is cut short or damaged: a table ends before the data it describes.');
+    // Nothing else here throws a RangeError: subroutines nest at most ten deep and no call spreads an
+    // array of unbounded length (latin1), so the stack cannot overflow.
+    if (err instanceof RangeError) throw new Error('The file is cut short or damaged: a table ends before the data it describes.');
     throw err;
   }
 }
@@ -244,20 +245,26 @@ function readCffGlyphs(b, numGlyphs) {
   return { names: glyphNames, outlines, problems };
 }
 
-/** String ids by glyph id (glyph 0 is .notdef, string id 0). */
+/** String ids by glyph id (glyph 0 is .notdef, string id 0). A charset that ends before it names every glyph is refused. */
 function readCharset(b, at, n) {
   const sids = [0];
   const format = b[at];
+  const short = () => new Error(`The CFF charset ends before it names all ${n} glyphs.`);
   let p = at + 1;
   if (format === 0) {
+    if (p + 2 * (n - 1) > b.length) throw short();
     for (let g = 1; g < n; g++, p += 2) sids.push((b[p] << 8) | b[p + 1]);
     return sids;
   }
   if (format !== 1 && format !== 2) throw new Error(`The CFF charset is in format ${format}, which is not one of 0, 1, 2.`);
+  const size = format === 1 ? 3 : 4;
   while (sids.length < n) {
+    // Each range names at least one glyph, so the loop ends; past the table's end it would read
+    // undefined and name none, forever.
+    if (p + size > b.length) throw short();
     const first = (b[p] << 8) | b[p + 1];
     const left = format === 1 ? b[p + 2] : (b[p + 2] << 8) | b[p + 3];
-    p += format === 1 ? 3 : 4;
+    p += size;
     for (let k = 0; k <= left && sids.length < n; k++) sids.push(first + k);
   }
   return sids;
