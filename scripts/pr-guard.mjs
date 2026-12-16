@@ -77,6 +77,17 @@ export function fableApprovals(comments) {
 }
 
 /**
+ * The head commit Kim's label was recorded on: the latest of the guard's own
+ * record comments, or null when there is none or it says "none".
+ * @param {{ body: string, login: string }[]} comments
+ * @returns {string | null}
+ */
+export function kimSeenAt(comments) {
+  const records = comments.filter((c) => c.login === 'github-actions[bot]' && c.body.startsWith(KIM_RECORD));
+  return /^[0-9a-f]{40}$/.exec(records.at(-1)?.body.slice(KIM_RECORD.length).trim() ?? '')?.[0] ?? null;
+}
+
+/**
  * Whether a pull request may merge.
  * Kim's label counts for the head it was first seen on, which the guard records
  * in a comment (`kimSeenAt`); on a later head the guard takes the label off.
@@ -150,24 +161,25 @@ async function guard(repo, number) {
   }));
   const raw = await pages(`/repos/${repo}/issues/${number}/comments`);
   const comments = raw.map((c) => ({ body: c.body ?? '', association: c.author_association }));
-  const records = raw.filter((c) => c.user?.login === 'github-actions[bot]' && c.body?.startsWith(KIM_RECORD));
-  // The latest record names a sha, or "none" after a revoke, when the next label is recorded afresh.
-  const kimSeenAt = /^[0-9a-f]{40}$/.exec(records.at(-1)?.body.slice(KIM_RECORD.length).trim() ?? '')?.[0] ?? null;
+  const seen = kimSeenAt(raw.map((c) => ({ body: c.body ?? '', login: c.user?.login ?? '' })));
   const labels = pr.labels.map((l) => l.name);
-  const v = decide({ body: pr.body, files, comments, labels, headSha: pr.head.sha, kimSeenAt });
+  const v = decide({ body: pr.body, files, comments, labels, headSha: pr.head.sha, kimSeenAt: seen });
   // A push while this ran would put this verdict on a commit it did not read: the next run decides that one.
   const now = await api(`/repos/${repo}/pulls/${number}`);
   if (now.head.sha !== pr.head.sha) return console.log(`#${number} moved on while it was read; the next run guards ${now.head.sha}.`);
   if (v.kimAction === 'record') await api(`/repos/${repo}/issues/${number}/comments`, { method: 'POST', body: JSON.stringify({ body: `${KIM_RECORD} ${pr.head.sha}` }) });
-  if (v.kimAction === 'revoke') {
-    await api(`/repos/${repo}/issues/${number}/labels/${KIM_APPROVED}`, { method: 'DELETE', missingOk: true });
-    // The next time Kim adds the label, it is recorded on the head of that moment.
-    await api(`/repos/${repo}/issues/${number}/comments`, { method: 'POST', body: JSON.stringify({ body: `${KIM_RECORD} none (the head moved on; add ${KIM_APPROVED} again to approve it)` }) });
-  }
+  // "none" goes first, so a run that dies after it leaves the label to be recorded afresh; it also
+  // clears a record when Kim took the label off by hand, so a later label is never revoked by an old one.
+  const clear = v.kimAction === 'revoke' || (seen !== null && !labels.includes(KIM_APPROVED));
+  if (clear) await api(`/repos/${repo}/issues/${number}/comments`, { method: 'POST', body: JSON.stringify({ body: `${KIM_RECORD} none (add ${KIM_APPROVED} again to approve the current head)` }) });
+  if (v.kimAction === 'revoke') await api(`/repos/${repo}/issues/${number}/labels/${KIM_APPROVED}`, { method: 'DELETE', missingOk: true });
   if (v.kim.length && !labels.includes(KIM_LABEL)) await api(`/repos/${repo}/issues/${number}/labels`, { method: 'POST', body: JSON.stringify({ labels: [KIM_LABEL] }) });
   if (!v.kim.length && labels.includes(KIM_LABEL)) await api(`/repos/${repo}/issues/${number}/labels/${KIM_LABEL}`, { method: 'DELETE', missingOk: true });
   const description = (v.ok ? `${v.lane}: may merge` : `${v.lane}: ${v.notes.at(-1) ?? 'waiting'}`).slice(0, 140);
-  await api(`/repos/${repo}/statuses/${pr.head.sha}`, { method: 'POST', body: JSON.stringify({ state: v.ok ? 'success' : 'pending', context: CONTEXT, description }) });
+  const state = v.ok ? 'success' : 'pending';
+  // GitHub keeps at most 1,000 statuses per commit and context: post only a change.
+  const last = (await api(`/repos/${repo}/commits/${pr.head.sha}/status`)).statuses.find((st) => st.context === CONTEXT);
+  if (last?.state !== state || last?.description !== description) await api(`/repos/${repo}/statuses/${pr.head.sha}`, { method: 'POST', body: JSON.stringify({ state, context: CONTEXT, description }) });
   const summary = `### #${number}\n\nLane: **${v.lane}**. Fable: ${v.fableRequired ? (v.fableApproved ? 'approved the head' : 'not yet approved the head') : 'not needed'}. ${CONTEXT}: **${v.ok ? 'success' : 'pending'}**.\n\n${v.notes.map((n) => `- ${n}`).join('\n')}\n`;
   console.log(summary);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
@@ -176,13 +188,16 @@ async function guard(repo, number) {
 /** Guard every open pull request and label the ones open for more than 48 hours. @param {string} repo */
 async function guardAll(repo) {
   const cutoff = Date.now() - STALE_HOURS * 3600e3;
+  let failed = 0;
   for (const pr of await pages(`/repos/${repo}/pulls?state=open`)) {
-    await guard(repo, pr.number);
+    // One pull request's error must not leave the ones after it unguarded; the run still fails at the end.
+    try { await guard(repo, pr.number); } catch (err) { failed++; console.error(`#${pr.number}: ${err.message}`); }
     if (!pr.draft && Date.parse(pr.created_at) < cutoff && !pr.labels.some((l) => l.name === STALE_LABEL)) {
       await api(`/repos/${repo}/issues/${pr.number}/labels`, { method: 'POST', body: JSON.stringify({ labels: [STALE_LABEL] }) });
       console.log(`#${pr.number} is open for more than ${STALE_HOURS} hours: labelled ${STALE_LABEL}.`);
     }
   }
+  if (failed) throw new Error(`${failed} pull request(s) could not be guarded; their errors are above. They stay without a green pr-guard status until a run succeeds.`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
