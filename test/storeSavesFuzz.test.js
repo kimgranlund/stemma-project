@@ -1,7 +1,9 @@
 // The must-hold of the save contract (docs/design/stemma-project-folder.md, decision of 16 December
 // 2026): whatever the edits, a save by delta leaves on disk the sources that a full save of the same
 // font, by a store that remembers nothing, would leave there. Replays every call of
-// evals/geometric.json in one session, with undo, undo and redo after each case, saving after each.
+// evals/geometric.json in one session, with undo, undo and redo after each case, saving after each;
+// the second test does it again with another writer that saves into the folder now and then and dies
+// at a random rename, its batch finished later by a reload, or not.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -10,7 +12,22 @@ import { createMemoryFS } from '../src/store/fs.js';
 import { createProjectStore } from '../src/store/store.js';
 import { page } from './fixtures/storePage.js';
 
-test('delta saves keep the sources on disk equal to a full save over every eval call, with undo, undo and redo', async () => {
+/** A seeded random number in [0, 1) (mulberry32), so a failure replays the same way. */
+function seeded(seed) {
+  return () => {
+    seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * Replays every eval call, then undo, undo and redo per case, saving by delta after each; before a
+ * save, intrude(id) may write the folder as another writer would. Returns the mismatches and the
+ * number of saves that went by delta.
+ */
+async function replay({ intrude = null } = {}) {
   const { cases } = JSON.parse(readFileSync(new URL('../evals/geometric.json', import.meta.url), 'utf8'));
   const root = createMemoryFS();
   const p = page(root);
@@ -21,6 +38,7 @@ test('delta saves keep the sources on disk equal to a full save over every eval 
   const bad = [];
   let deltas = 0;
   const check = async (label) => {
+    if (intrude) await intrude(root, id);
     p.log.length = 0;
     try { await p.files.save(); } catch (e) { bad.push({ label, error: e.message }); return; }
     deltas += p.log.filter((m) => m.method === 'save' && m.args.delta).length;
@@ -42,6 +60,51 @@ test('delta saves keep the sources on disk equal to a full save over every eval 
     }
   }
   assert.equal(p.session.font.project.manifest.id, id);
+  return { bad, deltas };
+}
+
+test('delta saves keep the sources on disk equal to a full save over every eval call, with undo, undo and redo', async () => {
+  const { bad, deltas } = await replay();
+  assert.ok(deltas > 1000, `saves went by delta (${deltas})`);
+  assert.deepEqual(bad.slice(0, 5), []);
+});
+
+test('the same holds when another writer saves into the folder and dies at a random rename', async () => {
+  const random = seeded(466);
+  const stats = { intrusions: 0, died: 0, recovered: 0 };
+  let recoverNext = false;
+  const intrude = async (root, id) => {
+    // A reload of the other writer's tab, asked for at the previous save: it finishes the batch left part way.
+    if (recoverNext) {
+      recoverNext = false;
+      const r = await createProjectStore(root, { locks: null }).load({ projectId: id });
+      if (r.report.recovered) stats.recovered++;
+    }
+    if (random() >= 1 / 6) return;
+    stats.intrusions++;
+    // The other writer opens the folder as it is, widens one glyph and saves; its k-th rename never returns.
+    const other = createProjectStore(root, { remember: true, locks: null });
+    const { font } = await other.load({ projectId: id });
+    const names = Object.keys(font.glyphs);
+    const name = names[Math.floor(random() * names.length)];
+    const g = font.glyphs[name];
+    const layers = Object.fromEntries(Object.entries(g.layers).map(([k, l]) => [k, { ...l, width: (l.width ?? 0) + 40 }]));
+    const rename = root.rename.bind(root);
+    const k = Math.floor(random() * 8);
+    let n = 0, died;
+    const dead = new Promise((r) => { died = r; });
+    root.rename = (from, to) => {
+      if (n++ < k) return rename(from, to);
+      died();
+      return new Promise(() => {});
+    };
+    const saved = other.save({ font: { ...font, glyphs: { ...font.glyphs, [name]: { ...g, layers } } } });
+    if (await Promise.race([saved.then(() => false), dead.then(() => true)])) stats.died++;
+    root.rename = rename;
+    recoverNext = random() < 0.5;
+  };
+  const { bad, deltas } = await replay({ intrude });
+  assert.ok(stats.died > 50 && stats.recovered >= 5 && stats.intrusions > stats.died, `the other writer saved, died part way and had its batch finished (${JSON.stringify(stats)})`);
   assert.ok(deltas > 1000, `saves went by delta (${deltas})`);
   assert.deepEqual(bad.slice(0, 5), []);
 });

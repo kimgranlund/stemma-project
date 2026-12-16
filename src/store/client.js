@@ -11,7 +11,8 @@
 // save then posts only the glyph records that are not the ones of that font (the model's records are
 // never changed in place, rule P4, apart from glyph-id fills, which are posted too), so a one-glyph
 // edit posts one glyph, never the whole model. A worker that answers stale, a save with full, and
-// every save after the worker died post the whole font.
+// every save after the worker died post the whole font. Saves are chained: one is posted only once the
+// one before it has answered.
 
 import { createDirectoryFS, opfsRoot } from './fs.js';
 import { createProjectStore } from './store.js';
@@ -72,8 +73,17 @@ export function createStoreClient({ scope = null, factory = () => new Worker(sto
     return persistAsked;
   }
 
+  // Saves run one after another: each waits for the one before it, its stale retry included, so a
+  // retry never lands after a later save and leaves an older font on disk.
+  let saving = Promise.resolve();
+  function save(args) {
+    const run = saving.then(() => saveNow(args));
+    saving = run.catch(() => {});
+    return run;
+  }
+
   /** Save: the changed glyphs only, when the worker holds the font this one was edited from. */
-  async function save(args) {
+  async function saveNow(args) {
     const font = args.font;
     const id = font?.project?.manifest?.id;
     let r = null;

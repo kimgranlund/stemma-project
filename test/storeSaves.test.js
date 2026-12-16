@@ -239,24 +239,75 @@ test('a folder with an unfinished batch is compared whole, whatever order its wr
   assert.doesNotMatch(new TextDecoder().decode(await root.read(n)), /width="999"/);
 });
 
-test('two saves in flight against one base: the second is answered stale and sent whole', async () => {
+test('a delta on a base the store no longer holds is answered stale and changes nothing', async () => {
+  const root = createMemoryFS();
+  const store = createProjectStore(root, { remember: true, locks: null });
+  const first = await store.save({ font: createSampleFont() });
+  const { font, base } = await store.load({ projectId: first.projectId });
+  const delta = (changed) => ({ font: { ...font, glyphs: null }, delta: { base, order: Object.keys(font.glyphs), changed } });
+  // An edit, then its undo, both posted against the base of the open: the undo must not be built on
+  // the edited font the store now holds, or the edit would stay on disk.
+  const edited = wider(font, 'n', 40);
+  const r1 = await store.save(delta({ n: edited.glyphs.n }));
+  assert.ok(!r1.stale);
+  assert.notEqual(r1.base, base);
+  const r2 = await store.save(delta({}));
+  assert.deepEqual(r2, { stale: true });
+  const back = await createProjectStore(root, { locks: null }).load({ projectId: first.projectId });
+  assert.equal(back.font.glyphs.n.layers['m-light'].width, edited.glyphs.n.layers['m-light'].width, 'nothing written by the stale save');
+});
+
+test('saves run one after another: a later save is never followed by an earlier one sent again', async () => {
   const root = createMemoryFS();
   const log = [];
   const store = createProjectStore(root, { remember: true, locks: null });
-  const client = createStoreClient({ factory: () => fakeWorker(store, log), local: () => createProjectStore(root, { locks: null }) });
+  const client = createStoreClient({ factory: () => fakeWorker(store, log, { delay: 20 }), local: () => createProjectStore(root, { locks: null }) });
   const first = await client.save({ font: createSampleFont() });
   const { font } = await client.load({ projectId: first.projectId });
-  for (const g of Object.values(font.glyphs)) assert.ok(g.id);
-  // An edit, then its undo, each saved before the other's answer came back.
   log.length = 0;
-  await Promise.all([client.save({ font: wider(font, 'n', 40) }), client.save({ font })]);
+  const f1 = wider(font, 'n', 10), f2 = wider(f1, 'n', 10), f3 = wider(f2, 'n', 10);
+  // s1 and s2 asked for together, s3 once s1 has answered (Fable's review of PR #466, round 2).
+  const s1 = client.save({ font: f1 });
+  const s2 = client.save({ font: f2 });
+  await s1;
+  const s3 = client.save({ font: f3 });
+  const answers = await Promise.all([s2, s3]);
   const saves = log.filter((m) => m.method === 'save');
-  assert.equal(saves.length, 3, 'two deltas, then the second sent again whole');
-  assert.ok(saves[0].args.delta && saves[1].args.delta);
-  assert.equal(saves[0].args.delta.base, saves[1].args.delta.base);
-  assert.ok(!saves[2].args.delta);
+  assert.equal(saves.length, 3, 'one post per save, none answered stale');
+  assert.ok(saves.every((m) => m.args.delta));
+  assert.ok(answers.every((r) => !r.stale));
   const back = await createProjectStore(root, { locks: null }).load({ projectId: first.projectId });
-  assert.equal(back.font.glyphs.n.layers['m-light'].width, font.glyphs.n.layers['m-light'].width, 'the undo is what is on disk');
+  assert.equal(back.font.glyphs.n.layers['m-light'].width, f3.glyphs.n.layers['m-light'].width, 'the last save is what is on disk');
+});
+
+test('a save that writes nothing while another writer\'s batch is unfinished remembers nothing', async () => {
+  const root = createMemoryFS();
+  const a = createProjectStore(root, { remember: true, locks: null });
+  const b = createProjectStore(root, { remember: true, locks: null });
+  const { projectId } = await a.save({ font: createSampleFont() });
+  const mine = (await a.load({ projectId })).font;
+  const theirs = (await b.load({ projectId })).font;
+  // Tab B dies once its token is renamed: its n and o wait as temp files, its journal says ready.
+  const rename = root.rename.bind(root);
+  let n = 0;
+  root.rename = (from, to) => (n++ >= 1 ? new Promise(() => {}) : rename(from, to));
+  void b.save({ font: wider(wider(theirs, 'n', 40), 'o', 40) });
+  await new Promise((r) => setTimeout(r, 20));
+  root.rename = rename;
+  assert.ok((await root.list(`projects/${projectId}`)).some((f) => f.endsWith('cache/journal.jsonl')));
+  // A saves with no edit: every file compared, nothing to write, so B's journal stays.
+  const r1 = await a.save({ font: mine });
+  assert.equal(r1.full, true);
+  assert.deepEqual(r1.written, []);
+  // B's tab reloads: opening finishes B's batch, which puts B's n and o in place under B's token.
+  const reopened = await createProjectStore(root, { locks: null }).load({ projectId });
+  assert.equal(reopened.report.recovered, 'finished');
+  // A's next save must not trust what it remembered before the recovery.
+  const r2 = await a.save({ font: wider(mine, 'v', 5) });
+  assert.equal(r2.full, true);
+  const back = await createProjectStore(root, { locks: null }).load({ projectId });
+  assert.equal(back.font.glyphs.n.layers['m-light'].width, mine.glyphs.n.layers['m-light'].width, 'disk holds A\'s n after A saved');
+  assert.equal(back.font.glyphs.o.layers['m-light'].width, mine.glyphs.o.layers['m-light'].width);
 });
 
 test('a glyph whose record changed but whose layers did not gets its .glif written again', async () => {

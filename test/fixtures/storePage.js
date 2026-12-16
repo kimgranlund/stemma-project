@@ -8,8 +8,11 @@ import { createSampleFont } from '../../src/data/sampleFont.js';
 import { createSession } from '../../src/agent/session.js';
 import { runCommand } from '../../src/agent/cli.js';
 
-/** A store worker in this thread: messages are cloned both ways, as postMessage does, and run one at a time. */
-export function fakeWorker(store, log = []) {
+/**
+ * A store worker in this thread: messages are cloned both ways, as postMessage does, and run one at a
+ * time. delay: milliseconds each message waits before it runs, so later posts can queue behind it.
+ */
+export function fakeWorker(store, log = [], { delay = 0 } = {}) {
   let queue = Promise.resolve();
   const w = {
     onmessage: null, onerror: null,
@@ -17,6 +20,7 @@ export function fakeWorker(store, log = []) {
       const data = structuredClone(msg);
       log.push(data);
       queue = queue.then(async () => {
+        if (delay) await new Promise((r) => setTimeout(r, delay));
         try {
           const result = await store.request(data.method, data.args);
           w.onmessage({ data: structuredClone({ id: data.id, ok: true, result }) });
