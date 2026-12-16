@@ -9,13 +9,15 @@ Purpose: A first map of the 165 sourced Glyphs feature records against this repo
 
 The stemma-prototype registry holds 165 Glyphs feature records, each sourced from Glyphs' handbook or site. This study searched this repo's `src/` and `bin/` (main at d74b470) for a hand-chosen pattern per record:
 
-- **27 records: nothing found.** These are the likely gaps, listed below.
+- **27 records: nothing found.** These are the likely gaps, listed below as the first search left them; a second pass and where each stands now are in [Build plan for the gaps](#build-plan-for-the-gaps).
 - **104 records: a pattern matched.** A match is a lead, not proof: a word like `measure` or `preview` matches code that does something else. Each needs checking before it counts as built.
 - **34 records: not searched.** Mostly Glyphs' scripting API, its app chrome (plug-ins, shortcuts, the iPhone viewer) and hinting tools with no single word to search for.
 
 Every row is an **estimate** from a text search; nothing here was tested. The record summaries come from the stemma-prototype registry (`registry/features/glyphs/*.json`, commit d6aadbf, read 15 December 2026), where each carries its own sources and dates.
 
 ## Likely gaps (nothing found)
+
+The first search's result, kept as it was. A second pass on 15 December 2026 found five of these partly built, and many are now in open PRs: see the build plan below.
 
 | Record | What Glyphs does |
 |---|---|
@@ -49,7 +51,7 @@ Every row is an **estimate** from a text search; nothing here was tested. The re
 
 ## Build plan for the gaps
 
-A proposal for Kim, not a decision (see Decisions). The 27 gaps were searched again on 15 December 2026 with wider patterns, and each was read where something matched. Nine are now built in open PRs, six are partly built, and twelve have nothing.
+A proposal for Kim, not a decision (see Decisions). The 27 gaps were searched again on 15 December 2026 with wider patterns, and each was read where something matched. Nine are built in open PRs (the first table below), five were partly built and are extended there (the second), and thirteen had nothing (the third); five of those thirteen now have code in an open PR, and two more have a design doc.
 
 **What each kind of change costs.** Four gates decide how cheaply a gap can land, so they decide the order:
 
@@ -88,35 +90,37 @@ Cheapest first: no gate, then a concept only, then an op, then a new format.
 
 | # | Gap | Proposed home | Gates |
 |---|---|---|---|
-| 3 | `shapes-sidebar` | the core built in PR #457 on the existing `setPathOrder`: the Layers pane's shapes select, follow the selection and move up or down; path attributes, grouping, one mixed path-and-component order and dragging are not built | none for what is built |
-| 9 | `glyph-labels-tags-notes` | colour label, tags and note as glyph fields, kept out of exports; built as `setGlyphProperties` in draft PR #451, waiting on a live run and the tool-list cap | an op, a concept |
-| 10 | `glyph-naming-rules` | a check that names are exportable, with Glyphs' suffix conventions | a concept |
-| 11 | `extrude-filter` | built as `convertPathsToShadow` in draft PR #453 (a destructive op, as in Glyphs, not a treatment); waits on a live run and the caps | an op |
-| 12 | `interpolate-with-background` | an op blending the layer toward its compatible background | an op, a concept |
-| 13 | `head-components` | draft PR #458: a live treatment that docks a `_head.` glyph by its origin and direction anchors | the glossary cap |
-| 14 | `segment-components` | a stroke component bent along a segment, keeping its node count | an op, a concept |
-| 15 | `contextual-anchors` | anchors that replace their plain counterpart in a context, compiled into mark features | an op, a concept, export |
-| 16 | `higher-order-interpolation` | a node's path between masters as a curve, in the designspace | an op, a concept; a design doc first |
-| 17 | `import-outlines` | SVG, then PDF, into a glyph, one at a time or by file name | an op; a parser |
-| 18 | `opening-compiled-fonts` | open OTF and TTF as projects; design doc in PR #448; slice 1 (static CFF .otf) built in PR #450, stacked on #448 | a parser |
-| 19 | `svg-color-fonts` | OpenType-SVG from colour layers; design doc in PR #448 | a concept, ops, export |
-| 20 | `sbix-fonts` | bitmap glyphs in the sbix table; design doc in PR #448 | a concept, ops, export |
+| 1 | `shapes-sidebar` | the core built in PR #457 on the existing `setPathOrder`: the Layers pane's shapes select, follow the selection and move up or down; path attributes, grouping, one mixed path-and-component order and dragging are not built | none for what is built (reordering uses an existing op) |
+| 2 | `glyph-naming-rules` | a check that names are exportable, with Glyphs' suffix conventions | a concept |
+| 3 | `head-components` | draft PR #458: a live treatment that docks a `_head.` glyph by its origin and direction anchors | a concept; the glossary cap |
+| 4 | `extrude-filter` | built as `convertPathsToShadow` in draft PR #453 (a destructive op, as in Glyphs, not a treatment) | an op |
+| 5 | `glyph-labels-tags-notes` | colour label, tags and note as glyph fields, kept out of exports; built as `setGlyphProperties` in draft PR #451 | an op, a concept |
+| 6 | `interpolate-with-background` | an op blending the layer toward its compatible background | an op, a concept |
+| 7 | `segment-components` | a stroke component bent along a segment, keeping its node count | an op, a concept |
+| 8 | `contextual-anchors` | anchors that replace their plain counterpart in a context, compiled into mark features | an op, a concept, export |
+| 9 | `higher-order-interpolation` | a node's path between masters as a curve, in the designspace | an op, a concept; a design doc first |
+| 10 | `import-outlines` | SVG, then PDF, into a glyph, one at a time or by file name | an op; a parser |
+| 11 | `opening-compiled-fonts` | open OTF and TTF as projects; design doc in PR #448; slice 1 (static CFF .otf) built in PR #450, stacked on #448 | a parser |
+| 12 | `svg-color-fonts` | OpenType-SVG from colour layers; design doc in PR #448 | a concept, ops, export |
+| 13 | `sbix-fonts` | bitmap glyphs in the sbix table; design doc in PR #448 | a concept, ops, export |
 
-**What the order unblocks.** Every gap with no gate is now in a PR. Rows 9–17 wait on two answers from Kim: how live runs get recorded for PRs that add an op, and whether the glossary and tool-list caps rise as gaps land. Rows 18–20 have their design docs in PR #448, with open questions for Kim.
+**What the order unblocks.** Row 1, the only gap with no gate, is in PR #457. Rows 2 and 3 need a concept, so each lands only with room under the glossary cap (#459). Rows 4 to 10 add an op, so each needs a recorded live run and room under both caps; row 9 also needs a design doc and row 10 a parser. Rows 11 to 13 have their design docs in PR #448, whose open questions are Kim's.
 
-**Merge order.** Several open PRs add lines at the same spots, so each one after the first needs a small rebase:
+**Merge order.** As of 16 December 2026 none of the parity PRs has merged. Several add lines at the same spots, so each one after the first needs `main` merged in again:
 - #442 and #445 change the same lines of `src/canvas/stageHalf.js` (the hidden parts and the mark cloud). Merge #442 first.
 - #439, #441, #442 and #447 each add a decision at the top of the Decisions section in `docs/design/screen-layout.md`. #436, #437, #438 and #443 do the same in `docs/design/agent-tool-api.md`. Both are conflicts of order only: keep every entry, newest first.
-- #436 and #437 together push the session glossary past its cap, so the second of them waits for Kim's answer on the caps.
-- #458 (head components) adds a treatment, not an op: what the model sees is unchanged, so it needs no live run, but it puts the glossary 69 characters over its cap, so it waits on question 2 like #451, #453 and #456.
-- #451, #453 and #456 each add an op, so each changes `src/vocab/schemes/operation.json`, `src/kernel/steps.generated.js` and `evals/geometric.json`. #451 and #453 insert their eval cases at the same spot. Each alone is a few characters over the tool-list cap, and only one of them fits under the glossary cap (52,000) at a time, so after the first, each waits for Kim's answer on the caps. #456 and #443 both add a decision to `docs/design/agent-tool-api.md`, and #457 one to `docs/design/screen-layout.md`: order-only conflicts, as above.
+- #436 and #437 together push the session glossary past its cap, so the second of them waits for Kim's answer on the caps (#459).
+- #458 (head components) adds a treatment, not an op: what the model sees is unchanged, so it needs no live run, but it puts the glossary 69 characters over its cap, so it waits on the caps question like #451, #453 and #456.
+- #451, #453 and #456 each add an op, so each changes `src/vocab/schemes/operation.json`, `src/kernel/steps.generated.js` and `evals/geometric.json`. #451 and #453 insert their eval cases at the same spot. Each alone is a few characters over the tool-list cap, and only one of them fits under the glossary cap (52,000) at a time, so after the first, each waits for Kim's answer on the caps (#459). #456 and #443 both add a decision to `docs/design/agent-tool-api.md`, and #457 one to `docs/design/screen-layout.md`: order-only conflicts, as above.
 
 **Head components: the sources.** The Glyphs 4 Handbook (single page, read 15 December 2026) has no text on them. Two other pages, read the same day, do. The Glyphs 4.0 changelog (updates.glyphsapp.com/Glyphs4.0-4000.html) says heads are "Similar to corners but places on top of the path without fitting in". The tutorial "Creating icons" (glyphsapp.com/learn/creating-icons) draws an "upward facing arrowhead" in `_head.arrow`, with a direction anchor below the origin anchor, where origin "is where the arrowhead will dock onto the open path end". PR #458 builds them from those two pages. It records as Stemma's own what neither says: what the Add Head dialog asks, and how a head interpolates when masters move the end.
 
+**Who carries the PRs.** On 16 December 2026 Kim chose to have the Claude session then coordinating the work take over the parity PRs, since the session that opened them had stopped. It fixes their review findings and keeps each current with `main`.
+
 **Questions for Kim, in one place.**
-1. Live runs for PRs that add an op (#437 and rows 9–17): will Kim record them, or may an overnight session use the key?
-2. Should the glossary cap (52,000 characters) and the tool-list cap rise as gaps land, or should entries be shortened to fit?
-3. The five questions in PR #448: Stemma's own table readers or opentype.js at run time; a compiled font as a new project only, or also as a master; images copied in by hash, or referenced by path; a bitmap strike as a field, or a layer named by size; SVG before sbix.
+1. Live runs for PRs that add an op (#437, #451, #453, #456): answered. They are recorded with `STEMMA_ANTHROPIC_API_KEY`, the project's runtime key in the cloud environment (CLAUDE.md, "Working with Kim").
+2. Should the glossary cap (52,000 characters) and the tool-list cap rise as gaps land? PR #459 proposes raising both; it is on a decision card awaiting Kim.
+3. The five questions in PR #448 (Stemma's own table readers or opentype.js at run time; a compiled font as a new project only, or also as a master; images copied in by hash, or referenced by path; a bitmap strike as a field, or a layer named by size; SVG before sbix) are on decision cards awaiting Kim.
 
 ## Matched (needs checking)
 
@@ -241,6 +245,7 @@ The patterns are a judgement call: a record in "nothing found" may exist under a
 
 ## Decisions
 
+- **2026-12-16. The parity PRs pass to the session Kim named.** Kim chose this on 16 December 2026, after the session that opened them stopped. Op PRs record their live runs with `STEMMA_ANTHROPIC_API_KEY`; the caps (#459) and #448's questions wait on Kim's decision cards.
 - **2026-12-15. The build plan orders gaps by the gates they pass, cheapest first.** Gaps that change nothing the model sees and add no concept go first, because each lands without a live run or a raised cap. The order is a proposal; Kim decides which become issues.
 - **2026-12-15. This study decides nothing itself.** It is a triage list. A gap becomes work only as an issue that Kim accepts, starting from its section in the design doc for its area (rule X8).
 
