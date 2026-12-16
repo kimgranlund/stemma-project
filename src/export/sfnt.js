@@ -91,20 +91,26 @@ export function writeSfnt(tables, flavor) {
   return out;
 }
 
-/** The tables of a font, by tag. */
+/**
+ * The tables of a font, by tag, as views into `bytes` (subarray, not copies): a directory of many
+ * records over the same bytes costs a view each, not a copy each. A directory that runs past the
+ * file, or a record whose table does, is refused (OpenType 1.9.1, font file, table directory).
+ */
 export function readSfnt(bytes) {
   const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const version = v.getUint32(0);
   const flavor = version === 0x4f54544f ? 'OTTO' : version === 0x00010000 ? 'ttf' : null;
   if (!flavor) throw new Error('readSfnt: not an OpenType font');
   const n = v.getUint16(4);
+  if (12 + n * 16 > bytes.length) throw new Error(`The font's table directory lists ${n} tables but the file ends before it does.`);
   const tables = new Map();
   const records = [];
   for (let i = 0; i < n; i++) {
     const at = 12 + i * 16;
     const tag = String.fromCharCode(bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]);
     const sum = v.getUint32(at + 4), offset = v.getUint32(at + 8), length = v.getUint32(at + 12);
-    tables.set(tag, bytes.slice(offset, offset + length));
+    if (offset + length > bytes.length) throw new Error(`The font's ${tag.trim() || 'unnamed'} table runs past the end of the file.`);
+    tables.set(tag, bytes.subarray(offset, offset + length));
     records.push({ tag, checksum: sum, offset, length });
   }
   return { flavor, tables, records };

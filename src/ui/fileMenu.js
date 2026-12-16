@@ -7,7 +7,7 @@
 //   Save            to this browser (OPFS); also syncs the linked folder. Cmd-S.
 //   Save as a copy  the open font as a new project under another family name (#88); the copy stays open.
 //   Open            projects saved in this browser, a folder (also a .glyphspackage), a .stemma.zip, a Glyphs file
-//                   (.glyphs, Glyphs 2 or 3, or a zipped .glyphspackage), (Chromium) link a folder
+//                   (.glyphs, Glyphs 2 or 3, or a zipped .glyphspackage), a compiled .otf font, (Chromium) link a folder
 //   Storage         delete a saved project (to the trash, or permanently with Shift), and Free storage:
 //                   empty the trash and unfinished copies; both work while a failed copy still fails
 //   Export          .stemma.zip, UFO zip, .glyphs, .glyphspackage, .otf, .ttf, variable .ttf; a click here is the person's own act, so it downloads now
@@ -56,6 +56,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
         <button type="button" role="menuitem" data-act="open-folder" title="Open a .stemma folder, a designspace folder, UFOs or a .glyphspackage folder">Open folder…</button>
         <button type="button" role="menuitem" data-act="open-zip" title="Open a .stemma.zip">Open .stemma.zip…</button>
         <button type="button" role="menuitem" data-act="open-glyphs" title="Import a Glyphs 2 or 3 .glyphs file, or a zipped .glyphspackage, as a new project">Import Glyphs file…</button>
+        <button type="button" role="menuitem" data-act="open-font" title="Open a compiled .otf font as a new project: outlines, glyph names, code points and metrics; kerning, features and hints are not read yet">Open a font file (.otf)…</button>
         ${canLink ? '<button type="button" role="menuitem" data-act="link" title="Keep a copy of the project in a folder on disk; every save updates it">Link a folder for saving…</button>' : ''}
         <hr>
         <div class="menu-label muted small">Browser storage</div>
@@ -72,6 +73,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
     <span class="save-state muted small" data-act="save-state" aria-live="polite"></span>
     <input type="file" data-act="zip-input" accept=".zip,application/zip" hidden>
     <input type="file" data-act="glyphs-input" accept=".glyphs,.zip" hidden>
+    <input type="file" data-act="font-input" accept=".otf,font/otf" hidden>
     <input type="file" data-act="dir-input" webkitdirectory multiple hidden>`;
   /**
    * A control in the menu by its data-act: a button, an input, a form or a list.
@@ -230,6 +232,12 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
     // A zipped .glyphspackage opens like any zip: the store finds the package in it.
     const open = f && /\.zip$/i.test(f.name) ? files.openZip : files.openGlyphs;
     if (f) await run(async () => noted(open({ bytes: new Uint8Array(await f.arrayBuffer()), name: f.name, discard: true }), () => `# opened ${f.name} from disk (not replayed)`), openedMsg);
+    e.target.value = '';
+  };
+  q('open-font').onclick = () => { closeMenus(); if (confirmDiscard()) q('font-input').click(); };
+  q('font-input').onchange = async (e) => {
+    const f = e.target.files[0];
+    if (f) await run(async () => noted(files.openFont({ bytes: new Uint8Array(await f.arrayBuffer()), name: f.name, discard: true }), () => `# opened ${f.name} from disk (not replayed)`), openedMsg);
     e.target.value = '';
   };
   if (canLink) q('link').onclick = () => run(async () => noted(files.link(await picker.showDirectoryPicker({ id: 'stemma', mode: 'readwrite' })), () => '# linked a folder on disk (not replayed)'), savedMsg);

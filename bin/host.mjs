@@ -325,14 +325,14 @@ export async function openHost({ folder, from = null, family = null, surface = '
   } else {
     if (from) opened = await openSource(files, resolve(from));
     else if (family) opened = await files.newFamily({ familyName: family });
-    else throw new Error(`${folder} does not exist. Make it with --new "Family Name", or bring a font in with --from Font.ufo (a UFO, a designspace's folder, a .glyphs file, a .glyphspackage or a .stemma.zip)`);
+    else throw new Error(`${folder} does not exist. Make it with --new "Family Name", or bring a font in with --from Font.ufo (a UFO, a designspace's folder, a .glyphs file, a .glyphspackage, a .stemma.zip or an .otf font)`);
     await mkdir(target, { recursive: true });
     await files.link(disk, disk.name);
     opened = { ...opened, created: target };
   }
   // The folder is this session's one project: a line that opens, starts, copies or deletes one would move
   // the session to a project in memory that no save writes to disk, so those are refused here.
-  for (const [method, say] of /** @type {const} */ ([['open', 'open another project'], ['openFiles', 'open another folder'], ['openGlyphs', 'open a .glyphs file'], ['openZip', 'open a zip'], ['newFamily', 'start a new family'], ['saveAs', 'save a copy'], ['remove', 'delete a project'], ['freeStorage', 'free storage']])) {
+  for (const [method, say] of /** @type {const} */ ([['open', 'open another project'], ['openFiles', 'open another folder'], ['openGlyphs', 'open a .glyphs file'], ['openFont', 'open a font file'], ['openZip', 'open a zip'], ['newFamily', 'start a new family'], ['saveAs', 'save a copy'], ['remove', 'delete a project'], ['freeStorage', 'free storage']])) {
     /** @type {any} */ (files)[method] = async () => { throw new Error(`The stemma binary works on one folder, ${target}; to ${say}, run stemma on that folder instead (--new "Family" or --from FONT makes one).`); };
   }
   // The undo steps a save has written to the folder, so a refused save can name the ones that were not.
@@ -404,5 +404,6 @@ async function openSource(files, path) {
   const bytes = new Uint8Array(await readFile(path));
   if (extname(path) === '.glyphs') return files.openGlyphs({ bytes, name });
   if (extname(path) === '.zip') return files.openZip({ bytes, name });
-  throw new Error(`--from ${name}: give a UFO or a folder with a designspace, a .glyphspackage, a .glyphs file or a .stemma.zip`);
+  if (extname(path).toLowerCase() === '.otf') return files.openFont({ bytes, name });
+  throw new Error(`--from ${name}: give a UFO or a folder with a designspace, a .glyphspackage, a .glyphs file, a .stemma.zip or an .otf font`);
 }

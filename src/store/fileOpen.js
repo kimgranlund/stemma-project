@@ -169,6 +169,12 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
     return r;
   }
 
+  /** A compiled font (.otf), read into a new project (docs/design/opening-compiled-fonts.md). */
+  async function openFont({ bytes, name = 'Font.otf', discard = false }) {
+    refuseUnsaved(discard, 'open');
+    return opened(await store.importFont({ bytes, fileName: name }), name);
+  }
+
   async function openZip({ bytes, name = 'a zip', discard = false }) {
     refuseUnsaved(discard, 'open');
     return opened(await store.importZip({ bytes }), name);
@@ -228,5 +234,5 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
     if (missing.length) out.notes.push(`${missing.length} background image${missing.length === 1 ? ' is not in the project\'s attachments folder, or does not match its name' : 's are not in the project\'s attachments folder, or do not match their names'}: ${missing.map((h) => `sha256:${h.slice(0, 12)}…`).join(', ')}`);
   });
 
-  return { saveAs, list, remove, storage, freeStorage, open, openFiles, openGlyphs, openZip, newFamily };
+  return { saveAs, list, remove, storage, freeStorage, open, openFiles, openGlyphs, openFont, openZip, newFamily };
 }

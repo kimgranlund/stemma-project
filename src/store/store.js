@@ -249,6 +249,7 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
 
     importZip: importer.importZip,
     importGlyphs: importer.importGlyphs,
+    importFont: importer.importFont,
 
     /** A file to hand to the person, built from the saved project (storeExport.js, buildExportFile). */
     async exportFile({ projectId, format = 'zip', options = {} }) { return buildExportFile(projectFS(projectId), projectId, { format, options }); },
