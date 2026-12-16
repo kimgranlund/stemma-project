@@ -1,5 +1,5 @@
 {
- "_comment": "Kim's lettering pieces (#386): which image, its sha256 and size, the pen, its ink colours, and each letter's copies as pixel boxes [x0, y0, x1, y1], the copy's own ink's bounds plus 2 pixels (its largest connected run of its colour; near is how far from that colour a pixel may be). The images are not in the repo; scripts/lettering-fit.mjs reads them from a folder and checks each hash. Listed: in Create, the recipe-set letters that are their own connected ink with no swash joined to them, and the one R, whose curl and long leg are its own (the E of SOME, the T of CREATE and the D of DAY are their own ink too, but each carries a swash as large as the letter); in Happy, the letters whose colour differs from both neighbours and whose own ink no other stroke crosses (the second p is crossed by the y's red swash). Found 2026-12-16.",
+ "_comment": "Kim's lettering pieces (#386): which image, its sha256 and size, the pen, its ink colours, and each letter's copies as pixel boxes [x0, y0, x1, y1], the copy's own ink's bounds plus 2 pixels (its largest connected run of its colour; near is how far from that colour a pixel may be). The images are not in the repo; scripts/lettering-fit.mjs reads them from a folder and checks each hash. Listed: in Create, the recipe-set letters that are their own connected ink with no swash joined to them, and the one R, whose curl and long leg are its own (the E of SOME, the last E and the T of CREATE and the D of DAY are their own ink too, but each carries a swash as large as the letter); in Happy, the letters whose colour differs from both neighbours and whose own ink no other stroke crosses (the second p is crossed by the y's red swash). Found 2026-12-16.",
  "pieces": {
   "create": {
    "file": "create-something-new-every-day.png",
@@ -28,7 +28,7 @@
    "letters": {
     "o": [{ "box": [241, 110, 315, 191], "colour": "teal", "where": "You" }],
     "u": [{ "box": [292, 110, 385, 194], "colour": "gold", "where": "You" }],
-    "m": [{ "box": [198, 190, 303, 298], "colour": "gold", "where": "make" }, { "box": [284, 273, 374, 342], "colour": "gold", "where": "me" }],
+    "m": [{ "box": [198, 190, 301, 296], "colour": "gold", "where": "make" }, { "box": [284, 273, 374, 342], "colour": "gold", "where": "me" }],
     "a": [{ "box": [292, 194, 368, 271], "colour": "teal", "where": "make" }, { "box": [257, 347, 332, 426], "colour": "red", "where": "Happy" }],
     "p": [{ "box": [298, 347, 388, 483], "colour": "gold", "where": "Happy, the first" }]
    }
