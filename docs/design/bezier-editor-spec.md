@@ -336,6 +336,7 @@ Stemma's own choices, with no outside source: the tension band of 0.55 to 0.75 a
 
 Kim Granlund decided these on 11 December 2026.
 
+- **2026-12-15. The Info panel shows the glyph's own line, and a selection's size (Glyphs parity study, PR #431).** Glyphs' Info box shows the current glyph's name and Unicode value, its sidebearings and width (numbers or metrics keys), and the kerning on either side; for a selection it gives coordinates and a width between two selected nodes ([Glyphs 4 Handbook](https://handbook.glyphsapp.com/single-page), Edit View > Info Box > Horizontal Layout, and Edit View > Measuring > Measuring with the Info box, read 10 December 2026). The Info panel now opens with the glyph's line, whatever is selected: name, Unicode, left sidebearing, width and right sidebearing in the layer in view (`glyphInfo` in `src/ui/infoModel.js`), with a spacing link in words beside its side ("as o's left × 0.5 − 10"), not in Glyphs' key syntax. It is read-only: the Spacing pane edits sidebearings. Several selected points give the width and height of their box. Kerning stays in the Spacing pane, which knows the neighbours; vertical metrics wait for vertical layout.
 - **2026-12-11. Offline:** Stemma is an installable web app that works offline from v1, storing fonts in the browser's Origin Private File System.
 - **2026-12-11. Masters:** each master is edited on its own by default, with an opt-in "move in all masters" mode.
 - **2026-12-11. Quadratics:** v1 edits cubic curves only. Quadratics are read and preserved, and Hobby curves come later.

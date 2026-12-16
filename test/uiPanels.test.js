@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { measureLayer } from '../src/measure/index.js';
-import { infoModel } from '../src/ui/infoModel.js';
+import { infoModel, glyphInfo } from '../src/ui/infoModel.js';
 import { logLines, undoItems } from '../src/ui/logModel.js';
 import { deepFreeze } from './support/freeze.js';
 
@@ -38,7 +38,7 @@ test('one node: its address, coordinates, measures and the same node in the othe
 
 test('many points, or a point that is gone', () => {
   const ids = layer.paths[0].points.slice(0, 3).map((p) => p.id);
-  assert.deepEqual(at(ids), { kind: 'many', count: 3, components: 0, byAgent: false });
+  assert.deepEqual(at(ids), { kind: 'many', count: 3, components: 0, byAgent: false, size: { width: 40, height: 390 } });
   assert.deepEqual(at(['nope']), { kind: 'none' });
 });
 
@@ -77,4 +77,23 @@ test('a layer with smart components gets a slider row per axis, at the placement
     assert.deepEqual(row.axes.map((a) => a.name), part.axes.map((a) => a.name));
     for (const a of row.axes) assert.ok(a.value >= a.min && a.value <= a.max && a.shown === Math.round(a.value * 100) / 100);
   }
+});
+
+test('info: the glyph line shows name, Unicode, sidebearings and width, with spacing links in words', () => {
+  assert.deepEqual(glyphInfo(font, 'n', light.id, layer), { name: 'n', unicode: 'U+006E', left: '80', width: '560', right: '80', keys: { left: null, right: null } });
+  const linked = { ...layer, metricsKeys: { left: { value: 60 }, right: { glyph: 'o', side: 'left', factor: 0.5, offset: -10 } } };
+  assert.deepEqual(glyphInfo(font, 'n', light.id, linked).keys, { left: '60 u', right: "as o's left × 0.5 − 10" });
+  const shared = { ...font, glyphs: { ...font.glyphs, n: { ...font.glyphs.n, metricsKeys: { left: { glyph: 'o' } } } } };
+  assert.equal(glyphInfo(shared, 'n', light.id, layer).keys.left, "as o's left", 'a link shared by every master shows too');
+  const empty = { ...layer, paths: [], components: [] };
+  assert.deepEqual([glyphInfo(font, 'n', light.id, empty).left, glyphInfo(font, 'n', light.id, empty).right], ['—', '—'], 'an empty layer has no sidebearings');
+});
+
+test('info: several points selected give the size of their box', () => {
+  const nodes = layer.paths[0].points.filter((p) => p.kind === 'node');
+  const two = [nodes[0], nodes[1]];
+  const m = at(two.map((p) => p.id));
+  assert.equal(m.kind, 'many');
+  assert.deepEqual(m.size, { width: Math.abs(two[1].x - two[0].x), height: Math.abs(two[1].y - two[0].y) });
+  assert.equal(at([nodes[0].id]).kind, 'one', 'one point has coordinates, not a size');
 });
