@@ -62,7 +62,7 @@
  * @typedef {object} Treatment
  * @property {string} id
  * @property {string} type
- * @property {{ node?: string, junction?: string, ending?: string }} target
+ * @property {{ node?: string, junction?: string, ending?: string, shape?: string }} target
  * @property {Record<string, any>} [params]
  */
 
