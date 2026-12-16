@@ -49,7 +49,7 @@ Every row is an **estimate** from a text search; nothing here was tested. The re
 
 ## Build plan for the gaps
 
-A proposal for Kim, not a decision (see Decisions). The 27 gaps were searched again on 15 December 2026 with wider patterns, and each was read where something matched. Eight are now built in open PRs, six are partly built, and thirteen have nothing.
+A proposal for Kim, not a decision (see Decisions). The 27 gaps were searched again on 15 December 2026 with wider patterns, and each was read where something matched. Nine are now built in open PRs, six are partly built, and twelve have nothing.
 
 **What each kind of change costs.** Four gates decide how cheaply a gap can land, so they decide the order:
 
@@ -70,6 +70,7 @@ A proposal for Kim, not a decision (see Decisions). The 27 gaps were searched ag
 | `view-options` | a View menu in the canvas bar hiding nodes and handles, metrics, anchors, the background image and the fill, PR #442; label colours still to come |
 | `image-export` | the File menu exports the glyph in view, or every glyph zipped, as SVG, PR #443; PNG, a precision option and SF Symbols still to come |
 | `mark-cloud` | a selected anchor draws the font's marks that attach to it, PR #445; marks come from the font, not a glyph info database |
+| `url-scheme` | `#show?project=ID&glyphs=n,o,v&master=Bold` opens a saved project and a line of glyphs, PR #447; a page cannot open a file by path |
 
 ### Partly built: extend what exists
 
@@ -88,7 +89,6 @@ Cheapest first: no gate, then a concept only, then an op, then a new format.
 | # | Gap | Proposed home | Gates |
 |---|---|---|---|
 | 3 | `shapes-sidebar` | a panel listing paths and components, synced with the selection; reordering as an op | an op, for reordering |
-| 6 | `url-scheme` | a hash route that opens a project with a tab of glyphs and layers | none |
 | 9 | `glyph-labels-tags-notes` | colour label, tags and note as glyph fields, kept out of exports | an op (`setGlyphInfo`), a concept |
 | 10 | `glyph-naming-rules` | a check that names are exportable, with Glyphs' suffix conventions | a concept |
 | 11 | `extrude-filter` | a treatment, by the `roundEnding` recipe | a concept |
@@ -102,7 +102,7 @@ Cheapest first: no gate, then a concept only, then an op, then a new format.
 | 19 | `svg-color-fonts` | OpenType-SVG from colour layers | a concept, export; a design doc first |
 | 20 | `sbix-fonts` | bitmap glyphs in the sbix table | a concept, export; a design doc first |
 
-**What the order unblocks.** Rows 2–8 can land one small PR each, with no gate. Rows 9–17 wait on two answers from Kim: how live runs get recorded for PRs that add an op, and whether the glossary and tool-list caps rise as gaps land. Rows 18–20 each need a design doc first (rule X8).
+**What the order unblocks.** Every gap with no gate is now in a PR. Rows 9–17 wait on two answers from Kim: how live runs get recorded for PRs that add an op, and whether the glossary and tool-list caps rise as gaps land. Rows 18–20 each need a design doc first (rule X8).
 
 ## Matched (needs checking)
 
