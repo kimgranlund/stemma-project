@@ -7,7 +7,7 @@ import { makeCheckpoint, planRestore, checkpointScope } from './checkpoints.js';
 import { ulid } from '../core/ids.js';
 
 /** checkpoint, checkpoints and restore over a file service's store, session and save. */
-export function checkpointTools({ session, store, now, save, projectId }) {
+export function checkpointTools({ session, store, now, save, projectId, forceFull = () => {} }) {
   const requireStore = (what) => { if (!store.readFiles) throw new Error(`${what}: this store cannot read project files.`); };
 
   async function readCheckpoints() {
@@ -57,6 +57,8 @@ export function checkpointTools({ session, store, now, save, projectId }) {
     // The masters go back first, so restoreGlyphs finds a layer slot for every master it restores.
     const steps = [...(plan.project ? [{ op: 'restoreProject', args: plan.project }] : []), { op: 'restoreGlyphs', args: plan.args }];
     const r = session.tools.edit(steps, { why: `Restore ${c.name}`, caller });
+    // A restore can bring back many glyphs at once: the next save sends the whole font and compares every file.
+    forceFull();
     return {
       restored: c.name, scope: plan.scope, ...(r.fields ? { fields: r.fields } : {}), ...(r.proposal ? { proposal: r.proposal, reason: r.reason } : { applied: true, undoLabel: r.undoLabel }),
       changed: plan.changed, created: plan.created, deleted: plan.deleted, ...(Object.keys(plan.renamed).length ? { renamed: plan.renamed } : {}),

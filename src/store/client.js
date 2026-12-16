@@ -6,6 +6,12 @@
 //   const { projectId } = await store.save({ font, history, sessionId });
 //   const { font, report } = await store.load({ projectId });
 //   const { bytes, fileName } = await store.exportZip({ projectId });
+//
+// The worker holds the font it last sent or was sent (store.js, remember), named by a base token. A
+// save then posts only the glyph records that are not the ones of that font (the model's records are
+// never changed in place, rule P4, apart from glyph-id fills, which are posted too), so a one-glyph
+// edit posts one glyph, never the whole model. A worker that answers stale, a save with full, and
+// every save after the worker died post the whole font.
 
 import { createDirectoryFS, opfsRoot } from './fs.js';
 import { createProjectStore } from './store.js';
@@ -17,12 +23,21 @@ export function storeWorkerUrl(scope = null, base = import.meta.url) {
   return url;
 }
 
-export function createStoreClient({ scope = null, factory = () => new Worker(storeWorkerUrl(scope), { type: 'module' }) } = {}) {
+/**
+ * factory: makes the store worker. local: the store used on the main thread where there is no worker,
+ * or once it died (OPFS by default).
+ */
+export function createStoreClient({ scope = null, factory = () => new Worker(storeWorkerUrl(scope), { type: 'module' }), local: makeLocal = null } = {}) {
   let worker = null;
   try { worker = factory(); } catch { worker = null; }
   const pending = new Map();
   let nextId = 1;
   let local = null;
+  /** @type {{ id: string, base: string, font: any, noIds: Set<string> } | null} the font the worker holds, as the page holds it */
+  let sent = null;
+  const missingIds = (font) => new Set(Object.entries(font?.glyphs ?? {}).filter(([, g]) => !g?.id).map(([n]) => n));
+  /** A result that carries a base: the worker now holds that font. */
+  const holds = (r, font = r?.font) => { sent = worker && r?.base && font ? { id: r.projectId, base: r.base, font, noIds: missingIds(font) } : null; return r; };
 
   if (worker) {
     worker.onmessage = ({ data }) => {
@@ -32,7 +47,7 @@ export function createStoreClient({ scope = null, factory = () => new Worker(sto
       if (data.ok) job.resolve(data.result);
       else job.reject(new Error(data.error.message));
     };
-    worker.onerror = (e) => { for (const job of pending.values()) job.reject(new Error(e.message ?? 'store worker failed')); pending.clear(); worker = null; };
+    worker.onerror = (e) => { for (const job of pending.values()) job.reject(new Error(e.message ?? 'store worker failed')); pending.clear(); worker = null; sent = null; };
   }
 
   async function call(method, args = {}) {
@@ -44,7 +59,7 @@ export function createStoreClient({ scope = null, factory = () => new Worker(sto
         worker.postMessage({ id, method, args });
       });
     }
-    local ??= opfsRoot(scope).then((root) => createProjectStore(createDirectoryFS(root), { lockPrefix: `stemma-store${scope ? `:${scope}` : ''}`, estimate: navigator.storage?.estimate ? () => navigator.storage.estimate() : null }));
+    local ??= makeLocal ? Promise.resolve(makeLocal()) : opfsRoot(scope).then((root) => createProjectStore(createDirectoryFS(root), { lockPrefix: `stemma-store${scope ? `:${scope}` : ''}`, estimate: navigator.storage?.estimate ? () => navigator.storage.estimate() : null }));
     const s = await local;
     if (args.handle) args = { ...args, linkedFS: createDirectoryFS(args.handle) };
     return s.request(method, args);
@@ -57,10 +72,27 @@ export function createStoreClient({ scope = null, factory = () => new Worker(sto
     return persistAsked;
   }
 
+  /** Save: the changed glyphs only, when the worker holds the font this one was edited from. */
+  async function save(args) {
+    const font = args.font;
+    const id = font?.project?.manifest?.id;
+    let r = null;
+    if (worker && sent && !args.full && id && id === sent.id) {
+      const changed = {};
+      for (const [name, g] of Object.entries(font.glyphs)) if (g !== sent.font.glyphs[name] || sent.noIds.has(name)) changed[name] = g;
+      r = await call('save', { ...args, font: { ...font, glyphs: null }, delta: { base: sent.base, order: Object.keys(font.glyphs), changed } });
+      if (r?.stale) r = null;
+    }
+    r ??= await call('save', args);
+    return holds(r, font);
+  }
+
   return {
     list: () => call('list'),
-    save: (args) => call('save', args),
-    load: (args) => call('load', args),
+    save,
+    load: async (args) => holds(await call('load', args)),
+    /** The digest of the font the worker holds as base (store.js digest), or { digest: null }. */
+    digest: (args) => (worker ? call('digest', args) : Promise.resolve({ digest: null })),
     remove: (args) => call('remove', args),
     storage: () => call('storage'),
     freeStorage: () => call('freeStorage'),
@@ -69,10 +101,10 @@ export function createStoreClient({ scope = null, factory = () => new Worker(sto
     exportFile: (args) => call('exportFile', args),
     compareSample: (args) => call('compareSample', args),
     readFiles: (args) => call('readFiles', args),
-    importZip: (args) => call('importZip', args),
-    importGlyphs: (args) => call('importGlyphs', args),
-    importFont: (args) => call('importFont', args),
-    importFiles: (args) => call('importFiles', args),
+    importZip: async (args) => holds(await call('importZip', args)),
+    importGlyphs: async (args) => holds(await call('importGlyphs', args)),
+    importFont: async (args) => holds(await call('importFont', args)),
+    importFiles: async (args) => holds(await call('importFiles', args)),
     syncLinked: (args) => call('syncLinked', args),
     /** true once the browser agreed to keep the data; false means it may be evicted. */
     persisted: () => askPersist(),

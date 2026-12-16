@@ -122,6 +122,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `specimenTool.test.js` | The reference tool's specimen and label actions (src/agent/referenceTools.js, docs/design/specimen-ingestion.md): a specimen page read into a record with panel crops for the … |
 | `splitCanvas.test.js` | The split half as a second editing canvas (docs/design/screen-layout.md, "Split"): both halves read one session, so an edit in either shows in both and is one undo step; the … |
 | `store.test.js` | Tests `src/formats/xml.js`, `src/formats/plist.js`, `src/store/glif.js`. |
+| `storeSaves.test.js` | What the store worker remembers between saves, and what the page posts to it (docs/design/stemma-project-folder.md, decision of 16 December 2026): a save with no edit reads and … |
 | `stroke.test.js` | Tests `src/core/stroke.js`, `src/kernel/index.js`, `src/core/model.js`. |
 | `surfaceGate.test.js` | The surface gate reaches every path (issue #307, docs/design/foundation-gaps.md, "Surface manifest"): each command declares the tools it runs, a pipeline asks about all its stages … |
 | `surfaces.test.js` | The surface manifests and needs (src/surfaces/, docs/design/foundation-gaps.md, "Surface manifest"). |

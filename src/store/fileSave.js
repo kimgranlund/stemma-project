@@ -19,6 +19,7 @@ export function saveState({ store, session, now, newSessionId, attachments, hook
   /** @type {{ handle: any, name: string } | null} */
   let linked = null;
   let freshFamily = false; // the open family was started with newFamily and has not been saved
+  let fullNext = false; // the next save compares every file on disk (forceFull)
 
   /** Changes to the font since the last save or open. */
   function fontDirty() {
@@ -70,7 +71,9 @@ export function saveState({ store, session, now, newSessionId, attachments, hook
     const attached = attachments?.pending(backgroundImageHashes(session.font)) ?? {};
     Object.assign(extra.extraFiles, attached);
     const words = session.words;
-    const r = await store.save({ font: session.font, history: pending.map((p) => p.line), sessionId, now: now(), extraFiles: extra.extraFiles, removeFiles: extra.removeFiles, ...(words ? { unknownWords: words.toJSON(), unknownWordsBase: words.base() } : {}) });
+    const full = fullNext;
+    const r = await store.save({ font: session.font, history: pending.map((p) => p.line), sessionId, now: now(), extraFiles: extra.extraFiles, removeFiles: extra.removeFiles, ...(full ? { full } : {}), ...(words ? { unknownWords: words.toJSON(), unknownWordsBase: words.base() } : {}) });
+    if (full) fullNext = false;
     words?.markSaved(r.unknownWords);
     for (const fn of hooks.afterSave ?? []) fn(extra);
     attachments?.saved(Object.keys(attached));
@@ -105,6 +108,8 @@ export function saveState({ store, session, now, newSessionId, attachments, hook
     finishOpen(linkedTo) { savedRev = session.font.rev; linked = linkedTo; sessionId = null; },
     /** Mark the current revision as saved (a font loaded from elsewhere). */
     markSaved() { savedRev = session.font.rev; },
+    /** The next save sends the whole font and compares every file on disk (after a checkpoint restore). */
+    forceFull() { fullNext = true; },
     get linked() { return linked; },
   };
 }

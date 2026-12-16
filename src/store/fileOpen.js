@@ -113,8 +113,12 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
   }
 
   /** Load an opened project into the session. Returns a summary with the open report. */
-  async function opened({ font, report, unknownWords = null, skills = [], projectId: id }, how, { linkedTo = null, fresh = false, keepHandles = false, closedProposals = [] } = {}) {
+  async function opened({ font, report, unknownWords = null, skills = [], projectId: id, base = null }, how, { linkedTo = null, fresh = false, keepHandles = false, closedProposals = [] } = {}) {
+    // The script's digest of the font is taken by the store worker, which holds the same font as base,
+    // unless an id is filled here, which changes the font from the one the worker holds.
+    const sameAsHeld = !!base && !!store.digest && Object.values(font.glyphs).every((g) => g.id);
     ensureGlyphIds(font);
+    const digest = sameAsHeld ? store.digest({ projectId: id, base }).then((d) => d.digest) : null;
     // The old project's samples go before the new font shows: a pane that redraws on the new font
     // must not read them back (the hook below reads the new project's samples).
     proof.clear();
@@ -122,7 +126,7 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
     saved.startOpen(fresh);
     // Images the chat sent before this open belong to the project that was open then.
     attachments?.opened?.();
-    session.loadFont(font, { unknownWords, skills, keepHandles });
+    session.loadFont(font, { unknownWords, skills, keepHandles, digest });
     saved.finishOpen(linkedTo);
     const notes = [];
     if (report.recovered) notes.push(`an interrupted save was ${report.recovered}`);

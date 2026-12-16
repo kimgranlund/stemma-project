@@ -14,7 +14,9 @@ let storePromise = null;
 // A static preview's storage scope comes in the worker URL (?scope=pr-12); see opfsRoot.
 const scope = new URL(self.location.href).searchParams.get('scope');
 // Folder locks are shared by every tab of the origin, so a preview's scope goes in their names too.
-const options = { deferCopy: true, locks: navigator.locks ?? null, lockPrefix: `stemma-store${scope ? `:${scope}` : ''}`, estimate: navigator.storage?.estimate ? () => navigator.storage.estimate() : null };
+// remember: the store keeps the open project's font, so a save sends only changed glyphs and the
+// script's digest is taken here, off the page's main thread (store.js).
+const options = { deferCopy: true, remember: true, locks: navigator.locks ?? null, lockPrefix: `stemma-store${scope ? `:${scope}` : ''}`, estimate: navigator.storage?.estimate ? () => navigator.storage.estimate() : null };
 const store = () => (storePromise ??= opfsRoot(scope).then((root) => createProjectStore(createDirectoryFS(root, { syncAccess: true }), options)));
 
 let queue = Promise.resolve();

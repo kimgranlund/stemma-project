@@ -129,9 +129,10 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
      * @param {any} font
      * keepHandles: the handle counters go on from where they are, so a handle from before the load ($p2)
      * never comes to name another proposal (the Node host's reload of a folder changed on disk).
-     * @param {{ glyph?: string, unknownWords?: any, skills?: { path: string, text: string }[], keepHandles?: boolean }} [opts]
+     * digest: the font's digest, taken by the store worker on the same font (store.js digest), for the saved script's header.
+     * @param {{ glyph?: string, unknownWords?: any, skills?: { path: string, text: string }[], keepHandles?: boolean, digest?: Promise<string | null> | null }} [opts]
      */
-    loadFont(font, { glyph, unknownWords = null, skills = [], keepHandles = false } = {}) {
+    loadFont(font, { glyph, unknownWords = null, skills = [], keepHandles = false, digest = null } = {}) {
       s.font = font;
       ensureGlyphIds(s.font);
       s.words = createWordQueue(unknownWords, { vocab });
@@ -143,7 +144,7 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
       s.undoStack = []; s.redoStack = []; s.preview = null; s.highlight = null; s.lastFind = null; s.line = null; s.lineText = null; s.occurrence = null; s.proofText = null; s.proofGap = null; s.proofOccurrence = null; s.proofFeatures = { calt: true }; s.featureCode = null; s.selectionInChat = true;
       s.allMasters = settingsOf(font).font.moveInAllMasters;
       if (!keepHandles) shared.resetIds?.(); // handles ($p1, $q1) count from 1, as on a fresh session
-      script.restart(); // the saved script starts from this font
+      script.restart(digest); // the saved script starts from this font
       s.log.push({ tool: 'open', font: font.familyName });
       emit('font');
     },

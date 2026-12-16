@@ -32,6 +32,7 @@ import { settingsOf } from '../core/model.js';
 import { join, dirname, basename, normalize, relative, safeName, toText, toBytes } from '../formats/filePaths.js';
 import { ensureGlyphIds, ulid } from '../core/ids.js';
 import { storedId, codeName, mapTreatmentKeys } from './storedIds.js';
+import { writeGlif } from './glif.js';
 import { eachFile } from './fs.js';
 
 export const FORMAT = 'stemma-project';
@@ -47,6 +48,30 @@ export const DEFAULT_MANIFEST = Object.freeze({
 });
 
 const json = (v) => JSON.stringify(v, null, 2) + '\n';
+
+/**
+ * cache/saved.json: a fresh token, written by every save that writes anything, in the same journaled
+ * batch. A store that remembers what it wrote (savedState) trusts that memory only while the token on
+ * disk is the one it last saw, so another tab's save, or any other Stemma that saved the folder,
+ * makes its next save read every file again.
+ */
+export const SAVE_TOKEN = 'cache/saved.json';
+
+/**
+ * What a store remembers of one project's files between saves (docs/design/stemma-project-folder.md,
+ * decision of 16 December 2026). Owned by the store and passed to saveProject as `known`:
+ *   disk: path -> the bytes last read from or written to that file, or null when not known; set only
+ *     after a save's batch is written (a save that fails sets it to null), and trusted only while the
+ *     token on disk is `token` and every path in it is still listed.
+ *   token: the SAVE_TOKEN text on disk when disk was last set (null when there was none).
+ *   glifs: layer -> { glyph, isDefault, bytes }, so a save does not write the .glif of an unchanged
+ *     layer of an unchanged glyph again. Keyed by object: the font is immutable apart from glyph-id
+ *     fills, which make a new glyph record in saveProject.
+ * @returns {{ disk: Map<string, Uint8Array> | null, token: string | null, glifs: WeakMap<object, { glyph: object, isDefault: boolean, bytes: Uint8Array }> }}
+ */
+export function savedState() {
+  return { disk: null, token: null, glifs: new WeakMap() };
+}
 
 // ---------------------------------------------------------------- find
 
@@ -69,12 +94,13 @@ export function findSources(paths) {
 /**
  * Open a project from an fs. Works on a .stemma folder, or on a folder that
  * only holds a designspace or UFOs (which then becomes a new project on save).
+ * seen: a Map filled with path -> bytes of every file read (a store's savedState().disk).
  * Returns { font, report, unknownWords, skills } with report = { assignedIds, recovered, problems, readOnly, imported, migratedFrom? };
  * migratedFrom is the older format version a project was saved in, when the next save will upgrade it;
  * unknownWords is vocab/unknown.json ({ version, words }) or null; skills is [{ path, text }]
  * for each skills/*.md (checked later, by the session's skill set).
  */
-export async function loadProject(fs) {
+export async function loadProject(fs, { seen = null } = {}) {
   const paths = await fs.list();
   const root = findProjectRoot(paths);
   const report = { assignedIds: 0, recovered: null, problems: [], readOnly: false, imported: root == null };
@@ -108,6 +134,7 @@ export async function loadProject(fs) {
   }
 
   const tree = await readTree(fs, paths.filter((p) => p === dsPath || p.startsWith(dirname(dsPath) ? dirname(dsPath) + '/' : '')));
+  if (seen && root != null) for (const [p, d] of tree) seen.set(p, toBytes(d));
   const { font, report: r } = readSources(tree, dsPath);
   report.assignedIds = r.assignedIds;
   report.problems.push(...r.problems, ...smartProblems(font), ...exportNameProblems(font));
@@ -152,9 +179,14 @@ export { ensureGlyphIds };
  * opts.extraFiles: { path (relative to the project folder): text or bytes } written in the same journaled batch
  *   (checkpoints, objects, proposals), so a crash never leaves a checkpoint without its objects
  * opts.removeFiles: [path relative to the project folder] removed in the same batch (closed proposals)
- * Returns { root, written: [path], unchanged, removed: [path], manifest, unknownWords }.
+ * opts.known: the store's savedState() for this project. A file whose bytes it holds is compared in
+ *   memory rather than read; a layer whose .glif it wrote is not written again. Without it, or when
+ *   the token on disk says another save wrote the folder since, every file is read and compared.
+ * Returns { root, written: [path], unchanged, removed: [path], manifest, unknownWords, glyphIds, compared, full }:
+ * compared counts the files read back from disk to compare, and full is true when `known` was not
+ * trusted (or not given), so every file that exists was read. SAVE_TOKEN is never in written.
  */
-export async function saveProject(fs, font, { history = [], sessionId = null, unknownWords = null, unknownWordsBase = null, now = Date.now(), extraFiles = null, removeFiles = null } = {}) {
+export async function saveProject(fs, font, { history = [], sessionId = null, unknownWords = null, unknownWordsBase = null, now = Date.now(), extraFiles = null, removeFiles = null, known = null } = {}) {
   if (font.project?.readOnly) throw new Error('This project was made by a newer Stemma and is open read-only.');
   const existing = new Set(await fs.list());
   const root = font.project?.dir ?? `${safeName(font.familyName, 'Untitled')}.stemma`;
@@ -170,7 +202,21 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
   const missingIds = Object.values(font.glyphs).filter((g) => !g.id);
   if (missingIds.length) font = { ...font, glyphs: Object.fromEntries(Object.entries(font.glyphs).map(([n, g]) => [n, g.id ? g : { ...g, id: ulid(now) }])) };
 
-  const { files, designspace, ufoDirs } = writeSources(font, sourcesDir);
+  // What this store last saw on disk, if nothing else has written the folder since.
+  const tokenPath = join(root, SAVE_TOKEN);
+  const tokenOnDisk = known ? toText(await fs.read(tokenPath)) : null;
+  const disk = known?.disk && tokenOnDisk === known.token && [...known.disk.keys()].every((p) => existing.has(p)) ? known.disk : null;
+  if (known) known.disk = null; // set again only once this save's batch is written
+  const glif = known
+    ? (g, layer, opts) => {
+      const hit = known.glifs.get(layer);
+      if (hit && hit.glyph === g && hit.isDefault === opts.isDefault) return hit.bytes;
+      const bytes = toBytes(writeGlif(g, layer, opts));
+      known.glifs.set(layer, { glyph: g, isDefault: opts.isDefault, bytes });
+      return bytes;
+    }
+    : writeGlif;
+  const { files, designspace, ufoDirs } = writeSources(font, sourcesDir, { glif });
   // A duplicated master (addMaster) gets the files Stemma does not model (kerning, groups, features,
   // background layers) from its donor's folder, once: a file already in its own folder is never overwritten.
   for (const m of font.masters) {
@@ -257,20 +303,37 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
     }
   }
 
-  // Skip files whose bytes did not change.
+  // Skip files whose bytes did not change: compared with what this store last saw there, or read.
+  const bytes = new Map([...files].map(([p, d]) => [p, toBytes(d)]));
   const changes = new Map();
-  let unchanged = 0;
+  let unchanged = 0, compared = 0;
   const same = new Set();
-  await eachFile([...files.keys()].filter((p) => existing.has(p)), async (p) => { if (sameBytes(await fs.read(p), toBytes(files.get(p)))) same.add(p); });
-  for (const [p, data] of files) {
+  await eachFile([...files.keys()].filter((p) => existing.has(p)), async (p) => {
+    const b = bytes.get(p);
+    let was = disk?.get(p);
+    if (was === undefined) { compared++; was = await fs.read(p); }
+    if (was === b || sameBytes(was, b)) same.add(p);
+  });
+  for (const [p, b] of bytes) {
     if (same.has(p)) { unchanged++; continue; }
-    changes.set(p, toBytes(data));
+    changes.set(p, b);
   }
+  const written = [...changes.keys()];
+  const token = changes.size || removals.length ? JSON.stringify({ saved: ulid(now) }) + '\n' : tokenOnDisk;
+  if (changes.size || removals.length) changes.set(tokenPath, toBytes(token));
   await writeBatch(fs, root, changes, removals);
-  return { root, written: [...changes.keys()], unchanged, removed: removals, manifest, unknownWords: mergedWords, glyphIds: Object.fromEntries(Object.values(font.glyphs).map((g) => [g.name, g.id])) };
+  if (known) {
+    // The batch is on disk: remember what is there now.
+    const next = disk ?? new Map();
+    for (const [p, b] of bytes) next.set(p, b);
+    for (const p of removals) next.delete(p);
+    known.disk = next;
+    known.token = token;
+  }
+  return { root, written, unchanged, removed: removals, manifest, unknownWords: mergedWords, glyphIds: Object.fromEntries(Object.values(font.glyphs).map((g) => [g.name, g.id])), compared, full: !disk };
 }
 
-const sameBytes = (a, b) => a && a.length === b.length && a.every((v, i) => v === b[i]);
+const sameBytes = (a, b) => !!a && a.length === b.length && a.every((v, i) => v === b[i]);
 
 // ---------------------------------------------------------------- journal
 
