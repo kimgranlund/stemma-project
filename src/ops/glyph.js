@@ -1,4 +1,4 @@
-// glyph namespace: createGlyph, createGlyphs, deleteGlyph, renameGlyph, restoreGlyphs, setUnicodes, setSkeleton.
+// glyph namespace: createGlyph, createGlyphs, deleteGlyph, renameGlyph, renameGlyphs, restoreGlyphs, setUnicodes, setSkeleton.
 //
 // These are font operations (scope 'font'): they run on a copy of the font
 // whose glyphs map is new, and they always cover every master. A glyph object
@@ -41,6 +41,78 @@ export function warnTaken(font, name, unicodes, ctx) {
     const other = Object.values(font.glyphs).find((g) => g.name !== name && g.unicodes?.includes(cp));
     if (other) ctx.warn('unicodeTaken', `U+${cp.toString(16).toUpperCase().padStart(4, '0')} is also on ${other.name}`, []);
   }
+}
+
+/**
+ * Rename one glyph that exists to a free name: its layers, the components that place it and kerning follow.
+ * Returns the glyphs whose components were updated.
+ * @param {any} font
+ * @param {any} g
+ * @param {string} name
+ * @param {string} to
+ */
+function renameOne(font, g, name, to) {
+  const layers = Object.fromEntries(Object.entries(g.layers).map(([mid, l]) => [mid, { .../** @type {any} */ (l), glyph: to }]));
+  font.glyphs = renameKey(font.glyphs, name, to, { ...g, name: to, layers });
+  /** @type {string[]} */
+  const updated = [];
+  for (const user of componentUsers(font, name)) {
+    const ug = font.glyphs[user];
+    const ul = Object.fromEntries(Object.entries(ug.layers).map(([mid, l]) => [mid, /** @type {any} */ (l).components?.some((/** @type {any} */ c) => c.base === name)
+      ? { .../** @type {any} */ (l), components: /** @type {any} */ (l).components.map((/** @type {any} */ c) => (c.base === name ? { ...c, base: to } : c)) } : l]));
+    font.glyphs[user] = { ...ug, layers: ul };
+    updated.push(user);
+  }
+  updateKerning(font, (/** @type {any} */ m) => renameInKerning(m, name, to));
+  return updated;
+}
+
+/**
+ * The new names a batch rename gives: Glyphs' Find and Replace on glyph names (Glyphs 4 Handbook, Font View >
+ * Batch-Processing > Batch-Renaming Glyphs, read 16 December 2026). Replace takes the place of every match in a
+ * name, and an empty find appends it, both as in Glyphs; with regex, \1 in replace is the first bracketed group
+ * and a $ is text. A \N with no group N is a problem. Throws on a bad pattern.
+ * @param {any} font
+ * @param {string[]} glyphs
+ * @param {string} find
+ * @param {string} replace
+ * @param {boolean} [regex]
+ */
+function planBatchRename(font, glyphs, find, replace, regex) {
+  const pattern = find === '' ? null : regex ? new RegExp(find, 'g') : null;
+  const jsReplace = regex ? replace.replace(/\$/g, '$$$$').replace(/\\(\d)/g, '$$$1') : replace;
+  /** @type {string[]} */ const problems = [];
+  if (pattern) {
+    // The pattern's group count: it matches the empty string once an empty alternative is added.
+    const groups = /** @type {RegExpExecArray} */ (new RegExp(`${find}|`).exec('')).length - 1;
+    for (const [, n] of replace.matchAll(/\\(\d)/g)) {
+      if (Number(n) === 0 || Number(n) > groups) problems.push(`replace refers to \\${n}, but find has ${groups === 1 ? '1 bracketed group' : `${groups} bracketed groups`}`);
+    }
+  }
+  /** @type {string[]} */ const unchanged = [];
+  /** @type {[string, string][]} */ const moves = [];
+  const seen = new Set();
+  for (const name of glyphs) {
+    if (seen.has(name)) continue;
+    seen.add(name);
+    if (!Object.hasOwn(font.glyphs, name)) { problems.push(`${name} does not exist`); continue; }
+    const to = find === '' ? name + replace : pattern ? name.replace(pattern, jsReplace) : name.split(find).join(replace);
+    if (to === name) { unchanged.push(name); continue; }
+    const problem = glyphNameProblem(to);
+    if (problem) { problems.push(`${name} would become ${JSON.stringify(to)}: ${problem}`); continue; }
+    moves.push([name, to]);
+  }
+  // A new name that another glyph of the batch has now (a chain or a swap) is refused: the renames an edit
+  // reports are one map, read in one pass, so one to one.ss01 and one.ss01 to one.ss01.ss01 would read as one chain.
+  const leaving = new Set(moves.map(([from]) => from));
+  const arriving = new Map();
+  for (const [from, to] of moves) {
+    if (arriving.has(to)) problems.push(`${arriving.get(to)} and ${from} would both become ${to}`);
+    else arriving.set(to, from);
+    if (leaving.has(to)) problems.push(`${from} would become ${to}, which this batch also renames; rename them in two steps`);
+    else if (Object.hasOwn(font.glyphs, to)) problems.push(`${from} would become ${to}, which already exists`);
+  }
+  return { moves, unchanged, problems };
 }
 
 /** Replace the glyphs map keeping its order, with `from` renamed to `to`. */
@@ -86,7 +158,7 @@ export function register(registry) {
       if (name === undefined) return ctx.fail('give char (such as "K") or glyph (a name such as "K.alt")');
       const problem = glyphNameProblem(name);
       if (problem) return ctx.fail(problem);
-      if (font.glyphs[name]) return ctx.fail(`${name} already exists. Draw in it, or delete it first with deleteGlyph`);
+      if (Object.hasOwn(font.glyphs, name)) return ctx.fail(`${name} already exists. Draw in it, or delete it first with deleteGlyph`);
       const cps = unicodes !== undefined ? parseUnicodes(unicodes, ctx) : [codePointForName(name)].filter((x) => x !== null);
       warnTaken(font, name, cps, ctx);
       const guessed = guessCategory(cps);
@@ -174,21 +246,38 @@ export function register(registry) {
       const problem = glyphNameProblem(to);
       if (problem) return ctx.fail(problem);
       if (to === name) { ctx.warn('sameName', `${name} already has that name`); return {}; }
-      if (font.glyphs[to]) return ctx.fail(`${to} already exists`);
-      const layers = Object.fromEntries(Object.entries(g.layers).map(([mid, l]) => [mid, { ...l, glyph: to }]));
-      font.glyphs = renameKey(font.glyphs, name, to, { ...g, name: to, layers });
-      // Components that place this glyph follow the new name.
-      const updated = [];
-      for (const user of componentUsers(font, name)) {
-        const ug = font.glyphs[user];
-        const ul = Object.fromEntries(Object.entries(ug.layers).map(([mid, l]) => [mid, l.components?.some((c) => c.base === name)
-          ? { ...l, components: l.components.map((c) => (c.base === name ? { ...c, base: to } : c)) } : l]));
-        font.glyphs[user] = { ...ug, layers: ul };
-        updated.push(user);
-      }
-      // Kerning groups and pairs follow the new name.
-      updateKerning(font, (m) => renameInKerning(m, name, to));
-      return { renamed: { [name]: to }, componentsUpdated: updated };
+      if (Object.hasOwn(font.glyphs, to)) return ctx.fail(`${to} already exists`);
+      return { renamed: { [name]: to }, componentsUpdated: renameOne(font, g, name, to) };
+    },
+  });
+
+  registry.define({
+    name: 'renameGlyphs',
+    namespace: 'glyph',
+    scope: 'font',
+    summary: 'Find and replace in the names of several glyphs at once (Glyphs\' batch rename). An empty find appends replace; regex allows \\1 back-references. All or none are renamed.',
+    args: {
+      type: 'object',
+      properties: {
+        glyphs: { type: 'array', items: glyphName, minItems: 1, description: 'The glyphs to rename' },
+        find: { type: 'string', description: 'Text to find in each name; empty appends replace, such as ".ss01"' },
+        replace: { type: 'string', description: 'The text that replaces each match; with regex, any backslash before a digit, even an escaped one, is a group (\\1)' },
+        regex: { type: 'boolean', description: 'find is a regular expression; \\1, \\2 in replace insert its bracketed groups' },
+      },
+      required: ['glyphs', 'find', 'replace'],
+      additionalProperties: false,
+    },
+    effects: { structural: true },
+    masters: 'all',
+    example: { glyphs: ['a', 'b'], find: '', replace: '.ss01' },
+    run(font, { glyphs, find, replace, regex }, ctx) {
+      let plan;
+      try { plan = planBatchRename(font, glyphs, find, replace, regex); } catch (err) { return ctx.fail(err instanceof Error ? err.message : String(err)); }
+      if (plan.problems.length) return ctx.fail(`nothing was renamed: ${plan.problems.join('; ')}`);
+      if (plan.unchanged.length) ctx.warn('unchanged', `${plan.unchanged.length} name${plan.unchanged.length === 1 ? '' : 's'} had no match and kept: ${plan.unchanged.join(', ')}`);
+      const updated = new Set();
+      for (const [from, to] of plan.moves) for (const u of renameOne(font, font.glyphs[from], from, to)) updated.add(u);
+      return { renamed: Object.fromEntries(plan.moves), unchanged: plan.unchanged, componentsUpdated: [...updated] };
     },
   });
 
