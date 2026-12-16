@@ -98,11 +98,11 @@ Cheapest first: no gate, then a concept only, then an op, then a new format.
 | 15 | `contextual-anchors` | anchors that replace their plain counterpart in a context, compiled into mark features | an op, a concept, export |
 | 16 | `higher-order-interpolation` | a node's path between masters as a curve, in the designspace | an op, a concept; a design doc first |
 | 17 | `import-outlines` | SVG, then PDF, into a glyph, one at a time or by file name | an op; a parser |
-| 18 | `opening-compiled-fonts` | open OTF and TTF as projects; the exporter's table code is the starting point | a parser |
-| 19 | `svg-color-fonts` | OpenType-SVG from colour layers | a concept, export; a design doc first |
-| 20 | `sbix-fonts` | bitmap glyphs in the sbix table | a concept, export; a design doc first |
+| 18 | `opening-compiled-fonts` | open OTF and TTF as projects; the exporter's table code is the starting point; design doc in PR #448 | a parser |
+| 19 | `svg-color-fonts` | OpenType-SVG from colour layers; design doc in PR #448 | a concept, ops, export |
+| 20 | `sbix-fonts` | bitmap glyphs in the sbix table; design doc in PR #448 | a concept, ops, export |
 
-**What the order unblocks.** Every gap with no gate is now in a PR. Rows 9–17 wait on two answers from Kim: how live runs get recorded for PRs that add an op, and whether the glossary and tool-list caps rise as gaps land. Rows 18–20 each need a design doc first (rule X8).
+**What the order unblocks.** Every gap with no gate is now in a PR. Rows 9–17 wait on two answers from Kim: how live runs get recorded for PRs that add an op, and whether the glossary and tool-list caps rise as gaps land. Rows 18–20 have their design docs in PR #448, with open questions for Kim.
 
 ## Matched (needs checking)
 
