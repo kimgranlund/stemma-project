@@ -104,6 +104,16 @@ Cheapest first: no gate, then a concept only, then an op, then a new format.
 
 **What the order unblocks.** Every gap with no gate is now in a PR. Rows 9–17 wait on two answers from Kim: how live runs get recorded for PRs that add an op, and whether the glossary and tool-list caps rise as gaps land. Rows 18–20 have their design docs in PR #448, with open questions for Kim.
 
+**Merge order.** Several open PRs add lines at the same spots, so each one after the first needs a small rebase:
+- #442 and #445 change the same lines of `src/canvas/stageHalf.js` (the hidden parts and the mark cloud). Merge #442 first.
+- #439, #441, #442 and #447 each add a decision at the top of the Decisions section in `docs/design/screen-layout.md`. #436, #437, #438 and #443 do the same in `docs/design/agent-tool-api.md`. Both are conflicts of order only: keep every entry, newest first.
+- #436 and #437 together push the session glossary past its cap, so the second of them waits for Kim's answer on the caps.
+
+**Questions for Kim, in one place.**
+1. Live runs for PRs that add an op (#437 and rows 9–17): will Kim record them, or may an overnight session use the key?
+2. Should the glossary cap (52,000 characters) and the tool-list cap rise as gaps land, or should entries be shortened to fit?
+3. The five questions in PR #448: Stemma's own table readers or opentype.js at run time; a compiled font as a new project only, or also as a master; images copied in by hash, or referenced by path; a bitmap strike as a field, or a layer named by size; SVG before sbix.
+
 ## Matched (needs checking)
 
 | Record | Files with a match (first three) |
