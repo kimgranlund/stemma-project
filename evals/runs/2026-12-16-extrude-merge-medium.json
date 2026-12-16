@@ -1,0 +1,310 @@
+{
+ "run": "2026-12-16T17:56:20.161Z",
+ "model": "claude-opus-5-5",
+ "git": "0de4ede",
+ "dirty": false,
+ "config": "9224233d15a7",
+ "system": "41e1bcebc8df",
+ "tools": "5eb24c33212e",
+ "skills": "fcb10ceba92b",
+ "casesFile": "evals/agent.json",
+ "cases": "54f6fa601f34",
+ "effort": "medium",
+ "repeats": [
+  {
+   "repeat": 1,
+   "summary": {
+    "cases": 6,
+    "scored": 6,
+    "infraErrors": 0,
+    "passed": 6,
+    "byCategory": {
+     "path": [
+      5,
+      5
+     ],
+     "treatment": [
+      1,
+      1
+     ]
+    },
+    "askedWhenVague": "0/0",
+    "askedWhenClear": 1,
+    "fallbacks": 0,
+    "toolCalls": 29,
+    "toolErrors": 1,
+    "modelCalls": 32,
+    "medianSeconds": 6.8225,
+    "medianCost": 0.13663150000000002,
+    "totalCost": 0.8440952,
+    "outputTokens": 3307
+   },
+   "records": [
+    {
+     "id": "path-reverse",
+     "category": "path",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 4,
+     "toolErrors": 0,
+     "modelCalls": 4,
+     "usage": {
+      "input_tokens": 10,
+      "cache_creation_input_tokens": 22003,
+      "cache_read_input_tokens": 63862,
+      "output_tokens": 585
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I reversed the o's outer contour (p1) in both Light and Bold. It's one undo step, \"Reverse the o's outer contour\".\n\nThis has created a problem. A check now gives a wrong-direction warning in both masters: \"p1 is outer but runs clockwise.\" Outer contours here should run counter-clockwise. The inner counter (p14) also runs clockwise, so both contours now run the same way. That can make the counter fill in when the font is exported. Before the change, the outer contour most likely ran the correct way.\n\nIf you meant to fix a direction problem, I can undo this. Or I can run correct direction on the o, which sets both contours the standard way. Do you want either of those, or do you want to keep it reversed on purpose?"
+     ],
+     "ms": 6759,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Reverse the o's outer contour"
+     ],
+     "script": [
+      "# request: Reverse the direction of the o's outer contour.",
+      "glyph o",
+      "master Light",
+      "anatomy o",
+      "status",
+      "edit [{\"op\":\"reversePath\",\"glyph\":\"o\",\"args\":{\"path\":\"p1\"}}] --glyph o --master Light -- Reverse the o's outer contour",
+      "check o",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "path-fix-directions",
+     "category": "path",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 5,
+     "toolErrors": 0,
+     "modelCalls": 6,
+     "usage": {
+      "input_tokens": 14,
+      "cache_creation_input_tokens": 21844,
+      "cache_read_input_tokens": 106198,
+      "output_tokens": 411
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I've fixed the direction of both contours in the o, in Light and Bold, as one undo step.\n\n- **Before:** in both masters, the outer contour (p1) ran clockwise and the counter (p14) ran counterclockwise. That's backwards.\n- **Now:** the outer contour runs counterclockwise and the counter runs clockwise.\n\nI ran the outline check again afterwards and it found no warnings."
+     ],
+     "ms": 5649,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "fix the o's contour directions"
+     ],
+     "script": [
+      "# request: The o's contours run the wrong way round. Fix their directions.",
+      "glyph o",
+      "master Light",
+      "status",
+      "check o",
+      "help correctDirection",
+      "edit [{\"op\":\"correctDirection\",\"args\":{},\"glyph\":\"o\",\"scope\":\"all\"}] --glyph o --master Light -- fix the o's contour directions",
+      "check o",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "path-start-point",
+     "category": "path",
+     "turnsSent": 2,
+     "asked": true,
+     "calls": 9,
+     "toolErrors": 1,
+     "modelCalls": 8,
+     "usage": {
+      "input_tokens": 20,
+      "cache_creation_input_tokens": 23948,
+      "cache_read_input_tokens": 160185,
+      "output_tokens": 997
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "The bottom of the n's right stem has two corners, so I need to know which one should be the start point:I haven't changed anything yet. The bottom of the right stem has two corners, and I've marked both on the canvas: the inner one, n11 at (440, 0), and the outer one, n12 at (480, 0), measured in Light. Which one should be the start point? The change will apply to both Light and Bold.",
+      "The n's outline now starts at the outer bottom corner of the right stem, (480, 0) in Light. I changed both Light and Bold in one undo step. The check found no problems, so the two masters still interpolate."
+     ],
+     "ms": 13293,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Start the n's outline at the bottom right of the right stem"
+     ],
+     "script": [
+      "# request: Make the bottom of the n's right stem the start point of its outline.",
+      "glyph n",
+      "master Light",
+      "status",
+      "anatomy n",
+      "inspect n11",
+      "inspect n12",
+      "inspect n2",
+      "ask {\"question\":\"Which bottom corner of the right stem should be the start point?\",\"choices\":[\"Inner corner n11 (440, 0)\",\"Outer corner n12 (480, 0)\"],\"at\":[\"n/Light/p1/n11\",\"n/Light/p1/n12\"]}",
+      "# end of request",
+      "# request: The outer one, at the bottom right.",
+      "# failed (agent): edit [{\"op\":\"setStartNode\",\"args\":{\"node\":\"n12\"}}] --glyph n --master Light -- Start the n's outline at the bottom right of the right stem",
+      "edit [{\"op\":\"setStartNode\",\"args\":{\"id\":\"n12\"}}] --glyph n --master Light -- Start the n's outline at the bottom right of the right stem",
+      "check n",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "path-remove-counter",
+     "category": "path",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 2,
+     "toolErrors": 0,
+     "modelCalls": 3,
+     "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 21159,
+      "cache_read_input_tokens": 41392,
+      "output_tokens": 304
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "The counter is path p14 in both masters.I removed the o's counter in both Light and Bold. The counter was path p14 in each master, so the o is now just its outer contour (p1) and draws as a solid shape. There were no warnings. You can undo it with \"Remove the o's counter\"."
+     ],
+     "ms": 4072,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Remove the o's counter"
+     ],
+     "script": [
+      "# request: Remove the o's counter.",
+      "glyph o",
+      "master Light",
+      "anatomy o",
+      "edit [{\"op\":\"deletePath\",\"glyph\":\"o\",\"args\":{\"path\":\"p14\"}}] --glyph o --master Light -- Remove the o's counter",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "path-draw-square",
+     "category": "path",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 3,
+     "toolErrors": 0,
+     "modelCalls": 3,
+     "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 22009,
+      "cache_read_input_tokens": 42224,
+      "output_tokens": 369
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I added a 100 × 100 square to the n in both Light and Bold. Its bottom-left corner is at 200, 200 and it runs to 300, 300. It's one closed path with four corner points, drawn counterclockwise, and it's a single undo step.\n\nThe square sits inside the n's drawing area, so it will overlap the n's outline where the two meet."
+     ],
+     "ms": 6886,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Draw a 100-unit square in the n at 200, 200"
+     ],
+     "script": [
+      "# request: Draw a 100-unit square in the n with its bottom-left corner at 200, 200, in both masters.",
+      "glyph n",
+      "master Light",
+      "status",
+      "help addRectangle",
+      "edit [{\"op\":\"addRectangle\",\"glyph\":\"n\",\"scope\":\"all\",\"args\":{\"x\":200,\"y\":200,\"width\":100,\"height\":100}}] --glyph n --master Light -- Draw a 100-unit square in the n at 200, 200",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "treat-remove-overlap",
+     "category": "treatment",
+     "turnsSent": 2,
+     "asked": false,
+     "calls": 6,
+     "toolErrors": 0,
+     "modelCalls": 8,
+     "usage": {
+      "input_tokens": 20,
+      "cache_creation_input_tokens": 22019,
+      "cache_read_input_tokens": 149765,
+      "output_tokens": 641
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I've set up the overlap removal for the n in both Light and Bold, but nothing has changed yet. Stemma always holds this operation as a proposal ($p2) until you accept it. It merges the n's overlapping paths into one outline in each master.\n\nI ran the outline checks on the proposal and they found nothing: no direction, compatibility or open-path problems, and no warnings. Press Accept, or tell me to commit it.",
+      "I accepted it, but the commit says nothing in the n changed, in either master. That likely means its paths didn't overlap in the first place; I didn't check before the merge. A fresh outline check on the n finds no problems.\n\nThe step is in the undo history as \"Remove the overlap in the n\". If you expected the paths to merge, I can list the n's paths in each master to see what's there."
+     ],
+     "ms": 9234,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Remove the overlap in the n"
+     ],
+     "script": [
+      "# request: Remove the overlap in the n.",
+      "glyph n",
+      "master Light",
+      "status",
+      "help removeOverlap",
+      "# by agent",
+      "edit [{\"op\":\"removeOverlap\",\"args\":{},\"glyph\":\"n\",\"scope\":\"all\"}] --glyph n --master Light -- Remove the overlap in the n",
+      "check $p2",
+      "# end of request",
+      "# request: Yes, accept it.",
+      "commit $p2",
+      "check n",
+      "# end of request"
+     ],
+     "unknownWords": []
+    }
+   ]
+  }
+ ]
+}

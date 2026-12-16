@@ -26,6 +26,7 @@
 /** @typedef {{ path: string }} ClosePathArgs */
 /** @typedef {{ a: string, b: string }} ConnectEndsArgs */
 /** @typedef {{ glyph: string, paths: Array<string>, name: string, unicodes?: Array<number | string> }} ConvertPathsToComponentArgs */
+/** @typedef {{ offset: number, angle?: number, subtract?: boolean, paths?: Array<string> }} ConvertPathsToShadowArgs */
 /** @typedef {Record<string, any>} CorrectDirectionArgs */
 /** @typedef {{ glyph?: string, char?: string, unicodes?: Array<number | string>, category?: string, case?: "upper" | "lower" | "smallCaps" | "minor" | "other", width?: number }} CreateGlyphArgs */
 /** @typedef {{ chars: string, width?: number }} CreateGlyphsArgs */
@@ -78,6 +79,7 @@
 /** @typedef {{ familyName: string }} SetFamilyNameArgs */
 /** @typedef {{ tags: Array<string> | null, add?: boolean }} SetFeaturesFromNamesArgs */
 /** @typedef {{ glyph: string, name: string, rename?: string, min?: number, max?: number }} SetGlyphAxisArgs */
+/** @typedef {{ glyph: string, label?: number | null, tags?: Array<string>, note?: string }} SetGlyphPropertiesArgs */
 /** @typedef {{ x?: number, y?: number, height?: number, opacity?: number }} SetImageArgs */
 /** @typedef {{ instance: string, styleName?: string, familyName?: string, location?: Record<string, any>, space?: "user" | "design", linkedMaster?: string | null }} SetInstanceArgs */
 /** @typedef {{ id: string, location?: Record<string, any>, name?: string }} SetIntermediateArgs */
@@ -135,6 +137,7 @@
  *   | { op: "closePath", args: ClosePathArgs }
  *   | { op: "connectEnds", args: ConnectEndsArgs }
  *   | { op: "convertPathsToComponent", args: ConvertPathsToComponentArgs }
+ *   | { op: "convertPathsToShadow", args: ConvertPathsToShadowArgs }
  *   | { op: "correctDirection", args: CorrectDirectionArgs }
  *   | { op: "createGlyph", args: CreateGlyphArgs }
  *   | { op: "createGlyphs", args: CreateGlyphsArgs }
@@ -187,6 +190,7 @@
  *   | { op: "setFamilyName", args: SetFamilyNameArgs }
  *   | { op: "setFeaturesFromNames", args: SetFeaturesFromNamesArgs }
  *   | { op: "setGlyphAxis", args: SetGlyphAxisArgs }
+ *   | { op: "setGlyphProperties", args: SetGlyphPropertiesArgs }
  *   | { op: "setImage", args: SetImageArgs }
  *   | { op: "setInstance", args: SetInstanceArgs }
  *   | { op: "setIntermediate", args: SetIntermediateArgs }

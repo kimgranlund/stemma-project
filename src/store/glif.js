@@ -13,10 +13,18 @@
 // point order, so compatible masters get matching ids.
 //
 // Anything the model does not hold yet (guidelines,
-// image, note, unknown lib keys) is kept as source text or plain data on the
+// image, unknown lib keys) is kept as source text or plain data on the
 // layer and written back unchanged.
+//
+// The note and a public.markColor that is one of Glyphs' twelve labels are the glyph's (glyph.note,
+// glyph.label). readGlif lifts them into glyphFields and also keeps them on the layer, as the
+// <note> source text and the lib key, because only the glyph's source glif carries the glyph's
+// fields: the default master's, or the first master's for a glyph the default master lacks
+// (glyphSourceMaster). The UFO reader takes them off that layer (dropGlyphOwned); every other
+// layer (another master, a smart or intermediate layer) keeps its own and writes it back.
 
-import { parseXML, elements, firstElement, sourceOf, attrString, formatNumber } from '../formats/xml.js';
+import { parseXML, elements, firstElement, sourceOf, textOf, attrString, formatNumber, escapeText } from '../formats/xml.js';
+import { LABEL_COLORS, labelOfColor } from '../core/glyphProperties.js';
 import { checkedPlacement } from '../core/backgroundImage.js';
 import { fromElement, toPlistLines } from '../formats/plist.js';
 import { storedId, codeName, mapAnatomy, mapTreatments, upgradeTreatments } from './storedIds.js';
@@ -29,6 +37,7 @@ export const LIB = {
   category: 'com.stemma.category',
   subCategory: 'com.stemma.subCategory',
   case: 'com.stemma.case',
+  tags: 'com.stemma.tags', // per glyph: its tags, [string] (src/core/glyphProperties.js)
   nodeTypes: 'com.stemma.nodeTypes', // per layer: { n7: 'tangent' } for node types UFO's smooth flag cannot say
   glyphAxes: 'com.stemma.glyphAxes', // per glyph: a smart part's axes, [{ name, min, max }] (src/core/smart.js)
   glyphLocation: 'com.stemma.glyphLocation', // per layer: where a part's master or smart layer sits, { Height: 100 }
@@ -41,7 +50,7 @@ export const LIB = {
   alternates: 'com.stemma.alternates', // per glyph: the alternate it takes, by feature: { calt: { glyph: id, mode } } (src/core/alternates.js)
   skeleton: 'com.stemma.skeleton', // per glyph: the skeleton draw built it from, and per master the values it used and its outline hash, { skeleton, values, drawn } (src/core/skeleton.js)
 };
-const GLYPH_KEYS = { [LIB.glyphId]: 'id', [LIB.anatomy]: 'anatomy', [LIB.category]: 'category', [LIB.subCategory]: 'subCategory', [LIB.case]: 'case', [LIB.glyphAxes]: 'axes', [LIB.alternates]: 'alternates', [LIB.metricsKeys]: 'metricsKeys', [LIB.skeleton]: 'skeleton' };
+const GLYPH_KEYS = { [LIB.glyphId]: 'id', [LIB.anatomy]: 'anatomy', [LIB.category]: 'category', [LIB.subCategory]: 'subCategory', [LIB.case]: 'case', [LIB.tags]: 'tags', [LIB.glyphAxes]: 'axes', [LIB.alternates]: 'alternates', [LIB.metricsKeys]: 'metricsKeys', [LIB.skeleton]: 'skeleton' };
 const LAYER_KEYS = { [LIB.glyphLocation]: 'location', [LIB.smartLayerId]: 'smartId', [LIB.masterMetricsKeys]: 'metricsKeys', [LIB.backgroundImage]: 'backgroundImage' };
 
 const NODE_TYPES = new Set(['move', 'line', 'curve', 'qcurve']);
@@ -72,6 +81,8 @@ export function readGlif(text, masterId) {
   const layerFields = {};
   for (const [k, v] of Object.entries(lib)) {
     if (k === LIB.anatomy) glyphFields.anatomy = mapAnatomy(v, codeName);
+    // One of Glyphs' twelve colour labels; any other mark colour stays in the lib as it was.
+    else if (k === 'public.markColor' && labelOfColor(v) != null) { glyphFields.label = labelOfColor(v); extraLib[k] = v; }
     else if (k in GLYPH_KEYS) glyphFields[GLYPH_KEYS[k]] = v;
     // A placement that is not well formed is kept as it was, as unknown lib data, and never drawn.
     else if (k === LIB.backgroundImage) { const bg = checkedPlacement(v); if (bg) layerFields.backgroundImage = bg; else extraLib[k] = v; }
@@ -89,6 +100,7 @@ export function readGlif(text, masterId) {
   const anchorEls = [];
   for (const el of elements(root)) {
     if (['advance', 'unicode', 'outline', 'lib'].includes(el.name)) continue;
+    if (el.name === 'note') glyphFields.note = textOf(el);
     if (el.name === 'anchor') { anchorEls.push(el); continue; }
     extra.top.push(sourceOf(text, el));
   }
@@ -162,16 +174,42 @@ export function readGlif(text, masterId) {
   return { name, unicodes, glyphFields, layer, assignedIds: pending.length };
 }
 
-/** Write one layer as a .glif. Glyph-level fields go in when isDefault is true. */
+/**
+ * The master whose glif carries a glyph's fields: the default master's, or, for a glyph the default
+ * master lacks, the first master in font order that has it (the UFO reader takes them from the same one).
+ * @param {{ layers: Record<string, unknown> }} glyph @param {string} defaultId @param {string[]} masterIds
+ */
+export function glyphSourceMaster(glyph, defaultId, masterIds) {
+  return glyph.layers[defaultId] ? defaultId : masterIds.find((id) => glyph.layers[id]);
+}
+
+/** Take the note and a label's mark colour off the layer of the glyph's source glif, since the glyph holds them. @param {any} layer */
+export function dropGlyphOwned(layer) {
+  const top = layer.ufoExtra?.top.filter((raw) => !isNote(raw));
+  if (top && top.length !== layer.ufoExtra.top.length) {
+    layer.ufoExtra = { ...layer.ufoExtra, top };
+    if (!top.length && !layer.ufoExtra.outline.length) delete layer.ufoExtra;
+  }
+  if (layer.lib && labelOfColor(layer.lib['public.markColor']) != null) {
+    const { 'public.markColor': _, ...rest } = layer.lib;
+    if (Object.keys(rest).length) layer.lib = rest; else delete layer.lib;
+  }
+  return layer;
+}
+const isNote = (/** @type {string} */ raw) => /^<note[\s>/]/.test(raw);
+
+/** Write one layer as a .glif. Glyph-level fields go in when isDefault is true (the glyph's source glif, glyphSourceMaster). */
 export function writeGlif(glyph, layer, { isDefault = true, codeNames = false } = {}) {
   const toFile = codeNames ? (_scheme, name) => name : storedId;
   const out = ['<?xml version="1.0" encoding="UTF-8"?>', `<glyph${attrString({ name: glyph.name, format: '2' })}>`];
   out.push(`\t<advance${attrString({ width: formatNumber(layer.width ?? 0), height: layer.height != null ? formatNumber(layer.height) : undefined })}/>`);
   for (const u of glyph.unicodes ?? []) out.push(`\t<unicode hex="${u.toString(16).toUpperCase().padStart(4, '0')}"/>`);
+  if (isDefault && glyph.note) out.push(`\t<note>${escapeText(glyph.note)}</note>`);
   for (const a of layer.anchors ?? []) {
     out.push(`\t<anchor${attrString({ x: formatNumber(a.x), y: formatNumber(a.y), name: a.name || undefined, ...(a.attrs ?? {}), identifier: a.id })}/>`);
   }
-  for (const raw of layer.ufoExtra?.top ?? []) out.push('\t' + raw);
+  // The source glif writes the glyph's note, never a copy left on its layer; any other layer writes its own.
+  for (const raw of layer.ufoExtra?.top ?? []) if (!(isDefault && isNote(raw))) out.push('\t' + raw);
 
   const contours = [];
   const nodeTypes = {};
@@ -207,6 +245,8 @@ export function writeGlif(glyph, layer, { isDefault = true, codeNames = false } 
   const lib = { ...(layer.lib ?? {}) };
   if (isDefault) {
     for (const [key, field] of Object.entries(GLYPH_KEYS)) if (glyph[field] !== undefined && glyph[field] !== null) lib[key] = key === LIB.anatomy ? mapAnatomy(glyph[field], toFile) : glyph[field];
+    if (glyph.label != null) lib['public.markColor'] = LABEL_COLORS[glyph.label];
+    else if (labelOfColor(lib['public.markColor']) != null) delete lib['public.markColor']; // a cleared label
   }
   if (Object.keys(nodeTypes).length) lib[LIB.nodeTypes] = nodeTypes;
   if (layer.treatments?.length) lib[LIB.treatments] = mapTreatments(layer.treatments, toFile);

@@ -7,6 +7,7 @@
 import { makeLayer, componentUsers, unitsPerEmOf } from '../core/model.js';
 import { glyphNameFor, codePointForName, parseCodePoint, guessCategory, glyphNameProblem, planGlyphSet } from '../core/unicode.js';
 import { mustGlyph } from './util.js';
+import { NOTE_CONTROL, TAG_CONTROL } from '../core/glyphProperties.js';
 import { renameInKerning, deleteFromKerning } from '../core/kerning.js';
 import { skeletonShapeProblem, heldValuesProblem, drawnOutlines } from '../core/skeleton.js';
 /** @import { Registry } from '../core/registry.js' */
@@ -347,6 +348,46 @@ export function register(registry) {
       warnTaken(font, name, cps, ctx);
       font.glyphs[name] = { ...g, unicodes: cps };
       return { unicodes: cps };
+    },
+  });
+
+  registry.define({
+    name: 'setGlyphProperties',
+    namespace: 'glyph',
+    scope: 'font',
+    summary: "Set a glyph's colour label (0-11), tags or note.",
+    args: {
+      type: 'object',
+      properties: {
+        glyph: glyphName,
+        label: { type: ['integer', 'null'], minimum: 0, maximum: 11 },
+        tags: { type: 'array', items: { type: 'string', minLength: 1 } },
+        note: { type: 'string' },
+      },
+      required: ['glyph'], additionalProperties: false,
+    },
+    effects: { idempotent: true },
+    masters: 'all',
+    example: { glyph: 'K', label: 3, tags: ['review'] },
+    /** @param {any} font @param {Record<string, any>} args @param {any} ctx */
+    run(font, { glyph: name, label, tags, note }, ctx) {
+      const g = mustGlyph(font, name, ctx);
+      if (label === undefined && tags === undefined && note === undefined) return ctx.fail('give a label, tags or a note to set');
+      // A glif cannot hold most control characters; a Glyphs tag cannot hold a comma (Glyphs 4 Handbook, Glyph Properties).
+      const bad = [...(tags ?? []).filter((/** @type {string} */ t) => TAG_CONTROL.test(t)), ...(note && NOTE_CONTROL.test(note) ? [note] : [])][0];
+      if (bad !== undefined) return ctx.fail(`${JSON.stringify(bad)} has a control character, which a saved glyph file cannot hold`);
+      const comma = (tags ?? []).find((/** @type {string} */ t) => t.includes(','));
+      if (comma !== undefined) return ctx.fail(`the tag ${JSON.stringify(comma)} has a comma; Glyphs does not allow one in a tag`);
+      if (note && !note.trim()) return ctx.fail('a note of only spaces; give an empty note to clear it');
+      const next = { ...g };
+      if (label !== undefined) { if (label === null) delete next.label; else next.label = label; }
+      if (tags !== undefined) {
+        const kept = [...new Set(tags.map((/** @type {string} */ t) => t.trim()).filter(Boolean))];
+        if (kept.length) next.tags = kept; else delete next.tags;
+      }
+      if (note !== undefined) { if (note) next.note = note; else delete next.note; }
+      font.glyphs[name] = next;
+      return { label: next.label ?? null, tags: next.tags ?? [], note: next.note ?? '' };
     },
   });
 

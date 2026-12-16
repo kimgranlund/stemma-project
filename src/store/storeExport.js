@@ -7,7 +7,7 @@ import { loadProject, exportTree, findProjectRoot } from './project.js';
 import { zipTree } from './zip.js';
 import { join, dirname, toText } from '../formats/filePaths.js';
 import { drawOutSmart } from '../core/smart.js';
-import { writeGlif } from './glif.js';
+import { writeGlif, glyphSourceMaster } from './glif.js';
 import { writeGlyphs } from './glyphsApp/writeGlyphs.js';
 import { writePackage } from './glyphsApp/package.js';
 import { compileFonts } from '../export/compile.js';
@@ -66,7 +66,7 @@ export async function buildExportFile(fs, projectId, { format = 'zip', options =
       const layer = g.layers[m.id];
       const flat = layer && drawOutSmart(font, layer);
       if (!flat || flat === layer) continue;
-      out.set(join(`${name}-ufo`, m.ufo.dir, 'glyphs', m.ufo.contents[g.name]), writeGlif(g, flat, { isDefault: m.id === font.defaultMaster }));
+      out.set(join(`${name}-ufo`, m.ufo.dir, 'glyphs', m.ufo.contents[g.name]), writeGlif(g, flat, { isDefault: m.id === glyphSourceMaster(g, font.defaultMaster, font.masters.map((x) => x.id)) }));
       drawnOut++;
     }
     const notes = drawnOut ? [`${drawnOut} glyph layer${drawnOut === 1 ? ' has' : 's have'} smart components drawn out into outlines, so fontmake and other UFO tools draw what Stemma shows.`] : [];

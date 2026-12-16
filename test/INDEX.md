@@ -44,6 +44,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `export-variable.test.js` | Variable font export. |
 | `export.test.js` | OTF and TTF export. |
 | `expr.test.js` | The skeleton expression language (src/core/expr.js; docs/design/glyph-creation.md, "Fill the skeleton"): numbers, names, + - * /, parentheses, and max and min. |
+| `extrude.test.js` | convertPathsToShadow (src/ops/extrude.js): Glyphs' Extrude, checked against the sweep worked out point by point. |
 | `faces.test.js` | The faces measure: which white space each segment looks onto (counter or outside), and the tools that surface it to the agent (anatomy, inspect, find), metrics for any glyph, … |
 | `features.test.js` | The feature compiler (src/formats/fea.js, src/export/feaBuild.js, src/export/layout.js): features.fea compiled into the fonts Stemma exports, merged with its own kern, mark, mkmk … |
 | `files.test.js` | The files service and its commands: save, projects, open, export, accept. |
@@ -51,6 +52,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `gateway.test.js` | Tests `src/agent/session.js`, `src/agent/chat.js`, `src/agent/cli.js`. |
 | `geometry-parity.test.js` | Parity with the prototype's reference geometry (tools/svg/geom.py in kimgranlund/stemma-prototype), through the JSON snapshot in test/fixtures/prototype/geom-reference.json. |
 | `geometry.test.js` | Tests `src/core/geometry.js`. |
+| `glyphProperties.test.js` | A glyph's colour label, tags and note (src/core/glyphProperties.js): the op, the .glif and UFO round trips, and the .glyphs import and export. |
 | `glyphs-brackets.test.js` | Glyphs bracket layers -> <glyph>.BRACKET.varAltNN glyphs and designspace rules, and what a static instance keeps of them. |
 | `glyphs.test.js` | Tests `src/kernel/index.js`, `src/core/compose.js`, `src/core/model.js`. |
 | `glyphsfile.test.js` | .glyphs and .glyphspackage import and export (Glyphs 2 and 3), checked against glyphsLib 6.17.2's reading of the same files. |
