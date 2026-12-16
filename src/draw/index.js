@@ -6,10 +6,10 @@
 // value per master, and setSidebearings in each master. The session runs the
 // steps as one edit, so a drawn letter is one undo step.
 
-import { evaluate } from '../core/expr.js';
+import { evaluate, comparison, holds } from '../core/expr.js';
 import { measureFont } from './measure.js';
 import { SKELETONS, SKELETON_FORMAT } from './skeletons.js';
-import { expandParts, skeletonPartsOf, namedValuesOf, namedOrder } from '../core/parts.js';
+import { expandParts, skeletonPartsOf, namedValuesOf, namedOrder, namesIn } from '../core/parts.js';
 
 export { SKELETONS, SKELETON_FORMAT };
 
@@ -60,6 +60,41 @@ export function namedValuesIn(font, masterId, kase) {
   const named = namedValuesOf(font, kase);
   const v = variables({ case: kase, width: 0 }, measureFont(font, masterId), named);
   return Object.fromEntries(Object.keys(named).map((n) => [n, Math.round(v[n] * 10) / 10]));
+}
+
+/** A number as a limit's message prints it: to a thousandth, so 199.96 against 200 does not read as 200 and 200. @param {number} x */
+const exact = (x) => String(Math.round(x * 1000) / 1000);
+
+/**
+ * Every limit a part reference breaks, one sentence each: the reference, the limit, and in each master
+ * that breaks it the two sides and the values of the names they use (#405). A limit holds as written,
+ * with no tolerance: the built-in ones are strict where equality is already a closed counter.
+ * @param {{ from: string, part: string, scope: Record<string, any>, limits: string[] }[]} refs
+ * @param {any[]} masters
+ * @param {(scope: Record<string, any> | undefined, mname: string, what: string) => Record<string, number>} argsIn
+ * @returns {string[]}
+ */
+function brokenLimits(refs, masters, argsIn) {
+  /** @type {string[]} */
+  const out = [];
+  for (const ref of refs) {
+    for (const lim of ref.limits) {
+      const c = comparison(lim);
+      if (typeof c === 'string') throw new Error(`draw: ${ref.from}: ${c}`);
+      const where = [];
+      for (const m of masters) {
+        const v = argsIn(ref.scope, m.name, ref.from);
+        /** @type {(side: string) => number} */
+        const side = (e) => { try { return evaluate(e, v); } catch (err) { throw new Error(`draw: ${ref.from}, its limit ${lim}: ${/** @type {Error} */ (err).message}`); } };
+        const a = side(c.left), b = side(c.right);
+        if (holds(a, c.op, b)) continue;
+        const names = [...new Set([...namesIn(c.left), ...namesIn(c.right)])].map((n) => `${n} ${exact(v[n])}`).join(', ');
+        where.push(`in ${m.name} ${c.left} is ${exact(a)} and ${c.right} is ${exact(b)} (${names})`);
+      }
+      if (where.length) out.push(`${ref.from} needs ${lim}; ${where.join('; ')}`);
+    }
+  }
+  return out;
 }
 
 /** The shortest straight run a part keeps in a master where it would be empty, in font units: one unit, so it is still there after rounding. */
@@ -125,7 +160,7 @@ export function compileSkeleton(font, sk, { glyph, held } = {}) {
   if (problem) throw new Error(`draw: ${problem}`);
   // Parts are expanded first: each part's strokes are drawn in the skeleton's names plus the
   // arguments the reference gives, evaluated per master in the skeleton's own names (src/core/parts.js).
-  /** @type {{ strokes: any[], used: string[] }} */
+  /** @type {ReturnType<typeof expandParts>} */
   let expanded;
   try { expanded = expandParts(sk.strokes, skeletonPartsOf(font)); } catch (err) { throw new Error(`draw: ${/** @type {Error} */ (err).message}`); }
   const masters = font.masters;
@@ -155,6 +190,8 @@ export function compileSkeleton(font, sk, { glyph, held } = {}) {
     }
     return { ...vars[mname], ...a };
   };
+  const broken = brokenLimits(expanded.limits, masters, argsIn);
+  if (broken.length) throw new Error(`draw: ${broken.join('; ')}. Change the part's arguments, or the spec values its limits use (system set)`);
   const each = (expr, what, scope) => perMaster(Object.fromEntries(masters.map((m) => {
     const v = argsIn(scope, m.name, what);
     try { return [m.name, evaluate(expr, v)]; }

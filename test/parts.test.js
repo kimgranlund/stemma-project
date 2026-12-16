@@ -9,6 +9,7 @@ import { createSession } from '../src/agent/session.js';
 import { runCommand } from '../src/agent/cli.js';
 import { inkRuns } from '../src/measure/ink.js';
 import { BUILTIN_PARTS, SKELETON_NAMES, partProblem, expandParts } from '../src/core/parts.js';
+import { comparison } from '../src/core/expr.js';
 import { compileSkeleton } from '../src/draw/index.js';
 import { flattenPath } from '../src/core/model.js';
 
@@ -394,4 +395,111 @@ test('arc is the round with its right side cut at the terminals: same top, left 
   // cut 0 is clamped, so the handles never have zero length.
   await runCommand(s, `draw C --replace --skeleton '${JSON.stringify(C({ cut: 0 }))}'`);
   assert.deepEqual((/** @type {any} */ (await runCommand(s, 'check C'))).warnings, []);
+});
+
+// Part limits (#405): a part states the arguments it draws cleanly for, and draw refuses a letter that
+// breaks one, naming the part, the limit and the values, rather than building a fold-back.
+const O = { case: 'upper', width: '2*roundStem + counter', sides: ['round', 'round'], strokes: [{ part: 'round' }] };
+const changes = (/** @type {any} */ s) => JSON.stringify(s.font.glyphs);
+
+test('a limit is one comparison: comparison splits it and refuses anything else', () => {
+  assert.deepEqual(comparison('right - left > 2*roundStem'), { left: 'right - left', op: '>', right: '2*roundStem' });
+  assert.deepEqual(comparison('max(a, b)>=c/2'), { left: 'max(a, b)', op: '>=', right: 'c/2' });
+  assert.deepEqual(comparison('a <= b'), { left: 'a', op: '<=', right: 'b' });
+  assert.match(String(comparison('a + b')), /compares nothing/);
+  for (const bad of ['a = b', 'a == b', 'a => b', 'a != b']) assert.match(String(comparison(bad)), /is not a comparison here/, bad);
+  assert.match(String(comparison('a < b < c')), /makes 2 comparisons/);
+  assert.match(String(comparison('> b')), /needs a value on each side of >/);
+});
+
+test('partProblem checks limits like strokes: a list of comparisons in the arguments, the skeleton names and the named values', () => {
+  const p = { required: ['x'], strokes: [{ points: [['x', 0], ['x', 'H']], width: 'stem' }] };
+  assert.equal(partProblem('p', { ...p, limits: ['x > stem/2', 'x <= W'] }), null);
+  assert.equal(partProblem('p', { ...p, limits: ['x > reach'] }, ['reach']), null, 'a named value');
+  assert.match(String(partProblem('p', { ...p, limits: 'x > 0' })), /limits is a list of comparisons/);
+  assert.match(String(partProblem('p', { ...p, limits: [3] })), /limits\[0\] is a comparison written as text/);
+  assert.match(String(partProblem('p', { ...p, limits: ['x'] })), /limits\[0\]: "x" compares nothing/);
+  assert.match(String(partProblem('p', { ...p, limits: ['x = 0'] })), /limits\[0\]: "x = 0" uses =/);
+  assert.match(String(partProblem('p', { ...p, limits: ['x > (stem'] })), /limits\[0\]: "\(stem" is not an expression/);
+  assert.match(String(partProblem('p', { ...p, limits: ['x > reach'] })), /limits\[0\] uses reach, which is neither an argument \(x\)/);
+  assert.match(String(partProblem('p', { ...p, limit: ['x > 0'] })), /has no field limit; it takes concept, params, required, limits and strokes/);
+  assert.deepEqual([BUILTIN_PARTS.round.limits, BUILTIN_PARTS.arc.limits, BUILTIN_PARTS.bowl.limits],
+    [['right - left > 2*roundStem', 'top - bottom > 2*thin'], ['right - left > 2*roundStem', 'top - bottom > 2*thin'], ['right - x > roundStem/2']]);
+});
+
+test('setSystem stores a part with limits, refuses a bad one, and refuses dropping a named value a limit uses', async () => {
+  const s = fresh();
+  const set = (/** @type {any} */ parts) => runCommand(s, `edit [{"op":"setSystem","args":{"parts":${JSON.stringify(parts)}}}]`);
+  const post = { required: ['x'], limits: ['x > reach'], strokes: [{ points: [['x', 0], ['x', 'H']], width: 'stem' }] };
+  await assert.rejects(set({ post }), /limits\[0\] uses reach/);
+  await runCommand(s, 'system name reach=stem --case upper');
+  await set({ post });
+  assert.deepEqual(s.font.settings.font.system.parts.post.limits, ['x > reach']);
+  await assert.rejects(runCommand(s, 'edit [{"op":"setSystem","args":{"case":"upper","names":{"reach":null}}}]'), /limits\[0\] uses reach/);
+  const shown = /** @type {any} */ (await runCommand(s, 'system show --case upper'));
+  assert.deepEqual([shown.parts.post.limits, shown.parts.round.limits, shown.parts.stem.limits], [['x > reach'], BUILTIN_PARTS.round.limits, undefined]);
+});
+
+test('draw refuses a round too narrow in one master, naming the part, the limit, the master and the values; it is strict', async () => {
+  const s = fresh();
+  await runCommand(s, SPEC);
+  // Bold: counter 0, so W = 200 = 2*roundStem: a zero counter, refused since the limit is strict.
+  await runCommand(s, 'system set counter=0 --case upper --master Bold -- no counter in Bold');
+  const before = changes(s);
+  await assert.rejects(runCommand(s, `draw O --skeleton '${JSON.stringify(O)}'`),
+    (/** @type {Error} */ err) => {
+      assert.match(err.message, /draw: strokes\[0\] \(part round\) needs right - left > 2\*roundStem; in Bold right - left is 200 and 2\*roundStem is 200 \(right 200, left 0, roundStem 100\)\. Change the part's arguments/);
+      assert.doesNotMatch(err.message, /in Light/, 'Light, 400 wide, keeps its limit and is not named');
+      return true;
+    });
+  assert.equal(changes(s), before, 'nothing was drawn');
+  // One unit more and it draws, with a counter in both masters.
+  await runCommand(s, 'system set counter=1 --case upper --master Bold -- a hair of counter');
+  await runCommand(s, `draw O --skeleton '${JSON.stringify(O)}'`);
+  assert.equal(runsAt(s, 'O', 350, 'm-bold').length, 2, 'Bold: two sides with a counter between');
+  // The height limit, with every broken limit of a reference reported, values to a thousandth.
+  const flat = { ...O, strokes: [{ part: 'round', top: '2*thin - os - 0.04', right: '2*roundStem' }] };
+  await assert.rejects(runCommand(s, `draw Q --skeleton '${JSON.stringify(flat)}'`),
+    /needs right - left > 2\*roundStem; in Light right - left is 200 .*; in Bold .*; strokes\[0\] \(part round\) needs top - bottom > 2\*thin; in Light top - bottom is 159\.96 and 2\*thin is 160/);
+});
+
+test('arc and bowl refuse their fold-backs too, and a mirrored part checks the same arguments', async () => {
+  const s = fresh();
+  await runCommand(s, SPEC);
+  const C = { case: 'upper', width: 'roundStem*1.5', sides: ['round', 'round'], strokes: [{ part: 'arc', cut: 0.5 }] };
+  await assert.rejects(runCommand(s, `draw C --skeleton '${JSON.stringify(C)}'`), /strokes\[0\] \(part arc\) needs right - left > 2\*roundStem; in Light right - left is 150/);
+  // A bowl reaching only half a round stem past the stem's centre line: its inner edge crosses the stem.
+  const D = { case: 'upper', width: 'stem + counter', sides: ['straight', 'round'], strokes: [{ part: 'stem', x: 'stem/2' }, { part: 'bowl', x: 'stem/2', right: 'stem/2 + roundStem/2' }] };
+  await assert.rejects(runCommand(s, `draw D --skeleton '${JSON.stringify(D)}'`), /strokes\[1\] \(part bowl\) needs right - x > roundStem\/2; in Light right - x is 50 and roundStem\/2 is 50 \(right 100, x 50, roundStem 100\)/);
+  const mirrored = { ...D, strokes: [D.strokes[0], { ...D.strokes[1], flip: 'mirror' }] };
+  await assert.rejects(runCommand(s, `draw D --skeleton '${JSON.stringify(mirrored)}'`), /part bowl\) needs right - x > roundStem\/2/);
+  assert.equal(s.font.glyphs.C ?? s.font.glyphs.D, undefined, 'neither was drawn');
+});
+
+test('negative control: a font round without limits draws the same narrow O that the built-in one refuses', async () => {
+  const s = fresh();
+  await runCommand(s, SPEC);
+  await runCommand(s, 'system set counter=0 --case upper -- no counter');
+  await assert.rejects(runCommand(s, `draw O --skeleton '${JSON.stringify(O)}'`), /part round\) needs right - left > 2\*roundStem/);
+  const { limits, ...unlimited } = BUILTIN_PARTS.round;
+  await runCommand(s, `edit [{"op":"setSystem","args":{"parts":{"round":${JSON.stringify(unlimited)}}}}] -- a round with no limits`);
+  await runCommand(s, `draw O --skeleton '${JSON.stringify(O)}'`);
+  assert.ok(s.font.glyphs.O, 'the font\'s own part replaces the built-in one, limits and all');
+});
+
+test('system redraw names every letter a heavier spec value breaks, and redraws none of them', async () => {
+  const s = fresh();
+  await runCommand(s, SPEC);
+  await runCommand(s, `draw O --skeleton '${JSON.stringify(O)}'`);
+  await runCommand(s, `draw Q --skeleton '${JSON.stringify(O)}'`);
+  await runCommand(s, `draw H --skeleton '${JSON.stringify(H)}'`);
+  const before = changes(s);
+  // O and Q are 2*roundStem + counter wide: with no counter in the spec, their rounds have none either.
+  await runCommand(s, 'system set counter=0 --case upper -- no counter');
+  await assert.rejects(runCommand(s, 'system redraw'), (/** @type {Error} */ err) => {
+    assert.match(err.message, /system redraw: 2 letters do not draw, so nothing was redrawn\. O: draw: strokes\[0\] \(part round\) needs right - left > 2\*roundStem.* \| Q: draw: strokes\[0\] \(part round\)/);
+    assert.doesNotMatch(err.message, /H:/);
+    return true;
+  });
+  assert.equal(changes(s), before, 'no letter changed, H included');
 });

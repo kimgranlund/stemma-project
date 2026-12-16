@@ -9039,6 +9039,26 @@
    ]
   },
   {
+   "id": "draw-parts-round-limit-refused",
+   "category": "draw",
+   "request": "Draw an O as a closed round with no counter in the Bold master.",
+   "calls": [
+    "system set stem=100 thin=60 roundStem=110 diag=90 counter=200 sbStraight=50 sbRound=40 sbDiagonal=20 --case upper -- The capitals",
+    "system set counter=0 --case upper --master Bold -- No counter in Bold",
+    "draw O --skeleton '{\"case\":\"upper\",\"width\":\"2*roundStem + counter\",\"sides\":[\"round\",\"round\"],\"strokes\":[{\"part\":\"round\"}]}'"
+   ],
+   "expect": [
+    {
+     "error": "part round\\) needs right - left > 2\\*roundStem; in Bold right - left is 220 and 2\\*roundStem is 220"
+    },
+    {
+     "glyph": "O",
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
    "id": "door-ci-edit-refused",
    "category": "doors",
    "request": "(A CI run) Make the n 640 units wide.",

@@ -219,6 +219,7 @@ export function systemTools(shared) {
     const parts = Object.fromEntries(Object.entries(skeletonPartsOf(s.font)).map(([name, def]) => [name, {
       from: Object.hasOwn(own, name) ? (Object.hasOwn(BUILTIN_PARTS, name) ? "the font's, in place of the built-in one" : "the font's") : 'built in',
       arguments: [...(def.required ?? []), ...Object.keys(def.params ?? {}).map((k) => `${k}=${def.params[k]}`)],
+      ...(def.limits?.length ? { limits: def.limits } : {}),
       usedBy: drawnGlyphs.filter((/** @type {any} */ g) => partsUsedBy(g.skeleton.skeleton).includes(name)).map((/** @type {any} */ g) => g.name),
     }]));
     // Each named value per case: what it is, what it comes to in each master, and the glyphs drawn
@@ -260,6 +261,9 @@ export function systemTools(shared) {
     const skipped = [];
     const redrawn = [];
     const steps = [];
+    // Every letter that will not draw, so one refusal names them all (a heavier spec value can break a part's limits in many).
+    /** @type {string[]} */
+    const refused = [];
     for (const name of Object.keys(s.font.glyphs).filter((n) => candidates.includes(n))) {
       const g = s.font.glyphs[name];
       const rec = /** @type {any} */ (g.skeleton);
@@ -284,9 +288,10 @@ export function systemTools(shared) {
       if (from && recipes[from]) {
         try { sk = compileRecipe(from, recipes, s.font.settings?.font?.system?.names ?? {}); } catch (err) { throw new Error(`system redraw: ${name}: ${/** @type {Error} */ (err).message}`); }
       }
-      steps.push(...drawSteps(s.font, name, sk, { master: s.master, held: rec.values }).steps);
+      try { steps.push(...drawSteps(s.font, name, sk, { master: s.master, held: rec.values }).steps); } catch (err) { refused.push(`${name}: ${/** @type {Error} */ (err).message}`); continue; }
       redrawn.push(name);
     }
+    if (refused.length) throw new Error(`system redraw: ${refused.length === 1 ? 'a letter does' : `${refused.length} letters do`} not draw, so nothing was redrawn. ${refused.join(' | ')}`);
     const note = skipped.length ? `skipped: ${skipped.map((x) => `${x.glyph} (${x.reason} in ${x.masters.join(', ')})`).join(', ')}; name a glyph edited since drawn to redraw it anyway` : null;
     const none = kase && !candidates.length ? `no ${kase === 'upper' ? 'capital' : 'lowercase'} glyph${named.length ? ' named' : ''} has a stored skeleton` : 'no glyph has a stored skeleton; draw letters first';
     if (!steps.length) return { redrawn, skipped, note: note ?? none };
