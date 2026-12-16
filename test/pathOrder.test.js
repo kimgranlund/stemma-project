@@ -194,6 +194,18 @@ test('landmarks: swapped open paths get an order repair; an open path against a 
   } };
   const m = correspondence(mixed, 'w').masters.find((x) => x.master === 'Bold');
   assert.ok(m.findings.every((x) => x.repair === null), JSON.stringify(m.findings));
+  // Two swapped open paths of one count but other segment types: the order branch runs, gets no repair, says why.
+  const curvy = (x, id, first) => ({ id, closed: false, points: [[x, 0, 'node'], [x, 100, 'handle'], [x, 200, 'handle'], [x, 300, 'node']].map(([px, py, kind], i) => ({ id: `${kind === 'node' ? 'n' : 'h'}${first + i}`, x: px, y: py, kind, ...(kind === 'node' ? { nodeType: 'corner' } : {}) })) });
+  const kinds = threeMasterFont();
+  kinds.glyphs.w = { name: 'w', unicodes: [], layers: {
+    'm-light': lay('m-light', [curvy(0, 'p1', 1), line(500, 'p2', 5)]),
+    'm-regular': lay('m-regular', [curvy(0, 'p1', 1), line(500, 'p2', 5)]),
+    'm-bold': lay('m-bold', [line(500, 'p1', 1), line(0, 'p2', 5)]),
+  } };
+  const ko = correspondence(kinds, 'w').masters.find((x) => x.master === 'Bold').findings.find((x) => x.kind === 'order');
+  assert.ok(ko, 'an order finding');
+  assert.equal(ko.repair, null);
+  assert.match(ko.why, /cannot be paired with p1 point for point/);
 });
 
 test('landmarks: an o whose outer contour and counter are swapped is one order finding, not two reversals (paths match by box)', () => {
@@ -207,12 +219,22 @@ test('landmarks: an o whose outer contour and counter are swapped is one order f
 });
 
 test('landmarks: a swapped pair\'s own problem is said once; with no order repair, a path in its place keeps its own repair', () => {
-  const font = stemsFont();
-  // Bold's narrow stem gets a curve, so its segment types differ from Regular's.
-  const narrow = font.glyphs.ll.layers['m-bold'].paths[1];
-  narrow.points.splice(1, 0, { id: 'h20', x: 50, y: 0, kind: 'handle' }, { id: 'h21', x: 100, y: 0, kind: 'handle' });
-  const problems = correspondence(font, 'll').masters.find((m) => m.master === 'Bold').findings.map((f) => f.problem).join(' | ');
-  assert.equal(problems.split('p2 has 6 points here').length - 1, 1, problems);
+  // Same point count, other segment types: Regular's p1 is a node, two handles and three nodes; Bold's
+  // matching path, which sits second, is six nodes. The pairing passes the count, so the order branch runs.
+  const font = threeMasterFont();
+  const pts = (spec, first) => spec.map(([x, y, kind], i) => ({ id: `${kind === 'handle' ? 'h' : 'n'}${first + i}`, x, y, kind, ...(kind === 'node' ? { nodeType: 'corner' } : {}) }));
+  const curved = [[0, 0, 'node'], [30, 0, 'handle'], [60, 0, 'handle'], [100, 0, 'node'], [100, 500, 'node'], [0, 500, 'node']];
+  const plain = [[0, 0, 'node'], [30, 0, 'node'], [60, 0, 'node'], [100, 0, 'node'], [100, 500, 'node'], [0, 500, 'node']];
+  const layK = (mid, paths) => ({ glyph: 'k', masterId: mid, width: 600, paths });
+  const refK = () => [{ id: 'p1', closed: true, points: pts(curved, 1) }, rect(box(300, 500), 'p2', 7)];
+  font.glyphs.k = { name: 'k', unicodes: [], layers: {
+    'm-light': layK('m-light', refK()), 'm-regular': layK('m-regular', refK()),
+    'm-bold': layK('m-bold', [rect(box(300, 500), 'p1', 1), { id: 'p2', closed: true, points: pts(plain, 5) }]),
+  } };
+  const kf = correspondence(font, 'k').masters.find((m) => m.master === 'Bold').findings;
+  assert.ok(kf.some((f) => f.kind === 'order'), JSON.stringify(kf));
+  const problems = kf.map((f) => f.problem).join(' | ');
+  assert.equal(problems.split('no start or direction lines up').length - 1, 1, problems);
   // An ambiguous order (the tie fixture) plus a rotated start on a path that stays in place.
   const tie = threeMasterFont();
   const sq = (x, y, id, first, rot = 0) => { const c = [[x, y], [x + 100, y], [x + 100, y + 100], [x, y + 100]]; return rect([...c.slice(rot), ...c.slice(0, rot)], id, first); };
@@ -222,13 +244,17 @@ test('landmarks: a swapped pair\'s own problem is said once; with no order repai
   const refT = () => [sq(450, 800, 'p1', 1), sq(0, 0, 'p2', 5), sq(900, 0, 'p3', 9), bar(0)];
   tie.glyphs.t = { name: 't', unicodes: [], layers: {
     'm-light': lay('m-light', refT()), 'm-regular': lay('m-regular', refT()),
-    'm-bold': lay('m-bold', [sq(0, 0, 'p1', 1), sq(200, 800, 'p2', 5), sq(700, 800, 'p3', 9), bar(2)]),
+    'm-bold': lay('m-bold', [sq(0, 0, 'p1', 1, 2), sq(200, 800, 'p2', 5), sq(700, 800, 'p3', 9), bar(2)]),
   } };
   const tf = correspondence(tie, 't').masters.find((m) => m.master === 'Bold').findings;
   assert.equal(tf.find((f) => f.kind === 'order').repair, null);
   const own = tf.find((f) => f.path === 'p4');
   assert.equal(own?.kind, 'start', JSON.stringify(tf));
   assert.ok(own.repair, `p4 is in its place and keeps its one-path repair: ${own.why}`);
+  // A misplaced path keeps its finding, without a repair that would rename it to another path's ids.
+  const misplaced = tf.filter((x) => (x.kind === 'start' || x.kind === 'direction') && x.path !== 'p4');
+  assert.equal(misplaced.length, 1, JSON.stringify(tf));
+  for (const f of misplaced) { assert.equal(f.repair, null); assert.match(f.why, /elsewhere in the path order/); }
 });
 
 test('setPathOrder is strict: a master without one of the ids fails the whole edit', () => {

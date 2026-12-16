@@ -223,7 +223,13 @@ export function correspondence(font, glyph, { reference = /** @type {string | un
           pairsAfter,
           ...(why ? { why } : {}),
         });
-        for (const x of per) if (x.finding && !folded(x.finding)) findings.push(x.finding);
+        for (const x of per) {
+          if (!x.finding || folded(x.finding)) continue;
+          // Without an order repair, a path that sits elsewhere in the order keeps its finding but not a
+          // one-path repair: that would rename it to the ids of a reference path it does not pair with now.
+          const moved = (x.finding.kind === 'start' || x.finding.kind === 'direction') && layer.paths.indexOf(x.p) !== ref.paths.indexOf(x.rp);
+          findings.push(moved ? { ...x.finding, repair: null, why: `${x.p.id} sits elsewhere in the path order, which is not repaired here` } : x.finding);
+        }
       } else {
         for (const x of per) if (x.finding) findings.push(x.finding);
       }
