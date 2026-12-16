@@ -112,6 +112,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
     const file = await glyphImagesFile(drawings, { metrics: m.metrics, zipName: `${font.familyName ?? 'Font'} ${m.name} SVG.zip` });
     if (!file) { status('No drawing to export in this master.'); return; }
     download(file.bytes, file.fileName);
+    session.noteLine(`# exported ${file.fileName} as SVG images from the File menu (not replayed)`);
     status(`Exported ${file.count === 1 ? file.fileName : `${file.count} glyphs as SVG in ${file.fileName}`}`);
   }
 
