@@ -182,14 +182,42 @@ function tupleDeltas(t) {
   return out;
 }
 
+/** A region's peak as gvar writes it: one F2DOT14 per axis, in hex, so keys sort as fontTools sorts bytes. */
+function peakKey(region) {
+  const w = new BinWriter();
+  for (const [, p] of region) w.f2dot14(p);
+  return Array.from(w.toBytes(), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** The most shared tuples gvar can point to: a tuple index has 12 bits. */
+const MAX_SHARED_TUPLES = 0x1000;
+
+/**
+ * The peaks gvar's header shares, as fontTools 4.69.1 picks them (compileSharedTuples, read
+ * 16 December 2026): count every tuple's peak across all glyphs, take the 4,096 most common
+ * (ties in first-seen order), order them by count, most first, then by their bytes, and keep
+ * those used more than once.
+ * @param {GlyphTuple[][]} glyphs
+ * @returns {string[]} peak keys (see peakKey), in shared-tuple index order
+ */
+export function sharedTuples(glyphs) {
+  const count = new Map();
+  for (const tuples of glyphs) for (const t of tuples) { const k = peakKey(t.region); count.set(k, (count.get(k) ?? 0) + 1); }
+  const common = [...count].sort((a, b) => b[1] - a[1]).slice(0, MAX_SHARED_TUPLES);
+  common.sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  return common.filter(([, n]) => n > 1).map(([k]) => k);
+}
+
 /**
  * One glyph's variation data, laid out as fontTools 4.69.1 compiles it
- * (compileTupleVariationStore, read 16 December 2026, with no shared tuples): the point set that
- * saves the most bytes is shared (the first such set when several tie), and every other tuple
- * carries its own point numbers.
+ * (compileTupleVariationStore, read 16 December 2026): the point set that saves the most bytes is
+ * shared (the first such set when several tie), and every other tuple carries its own point
+ * numbers. A tuple whose peak is in shared (peak key to index, from sharedTuples) points to it by
+ * index; any other embeds its peak. With no shared map, every peak is embedded.
  * @param {GlyphTuple[]} tuples
+ * @param {Map<string, number>} [shared]
  */
-export function glyphVariationData(tuples) {
+export function glyphVariationData(tuples, shared = new Map()) {
   const keyOf = (t) => (t.points ? t.points.join(',') : '*');
   const sets = new Map();
   for (const t of tuples) {
@@ -197,22 +225,23 @@ export function glyphVariationData(tuples) {
     if (!sets.has(k)) sets.set(k, { packed: packPoints(t.points ?? null), count: 0 });
     sets.get(k).count++;
   }
-  let shared = null, best = -Infinity;
+  let sharedPoints = null, best = -Infinity;
   for (const [k, v] of sets) {
     const saving = v.packed.length * (v.count - 1);
-    if (saving > best) { best = saving; shared = k; }
+    if (saving > best) { best = saving; sharedPoints = k; }
   }
   const headers = new BinWriter();
   const data = new BinWriter();
-  data.bytes(sets.get(shared).packed);
+  data.bytes(sets.get(sharedPoints).packed);
   for (const t of tuples) {
-    const own = keyOf(t) !== shared;
+    const own = keyOf(t) !== sharedPoints;
     const body = new BinWriter();
     if (own) body.bytes(sets.get(keyOf(t)).packed);
     body.bytes(tupleDeltas(t));
     const inter = intermediate(t.region);
-    headers.u16(body.length).u16(EMBEDDED_PEAK_TUPLE | (inter ? INTERMEDIATE_REGION : 0) | (own ? PRIVATE_POINT_NUMBERS : 0));
-    for (const [, p] of t.region) headers.f2dot14(p);
+    const index = shared.get(peakKey(t.region));
+    headers.u16(body.length).u16((index ?? EMBEDDED_PEAK_TUPLE) | (inter ? INTERMEDIATE_REGION : 0) | (own ? PRIVATE_POINT_NUMBERS : 0));
+    if (index === undefined) for (const [, p] of t.region) headers.f2dot14(p);
     if (inter) {
       for (const [s] of t.region) headers.f2dot14(s);
       for (const [, , e] of t.region) headers.f2dot14(e);
@@ -225,15 +254,25 @@ export function glyphVariationData(tuples) {
   return w.toBytes();
 }
 
-/** gvar: glyphs is one tuple list per glyph id (empty for a glyph that does not vary). Long offsets. */
+/**
+ * gvar: glyphs is one tuple list per glyph id (empty for a glyph that does not vary). Laid out as
+ * fontTools 4.69.1 compiles the table (table__g_v_a_r.compile, read 16 December 2026): the header,
+ * the glyph data offsets, the shared tuples, then each glyph's data padded to an even length.
+ * Offsets are 16-bit (stored halved) when the last one is at most 0x1FFFE, else 32-bit.
+ */
 export function makeGvar(axisCount, glyphs) {
-  const bodies = glyphs.map((tuples) => (tuples.length ? glyphVariationData(tuples) : new Uint8Array(0)));
-  const headerSize = 20 + 4 * (glyphs.length + 1);
-  const w = new BinWriter(headerSize);
-  w.u16(1).u16(0).u16(axisCount).u16(0).u32(headerSize).u16(glyphs.length).u16(1).u32(headerSize);
-  let off = 0;
-  w.u32(0);
-  for (const b of bodies) { off += b.length + (b.length & 1); w.u32(off); }
+  const shared = sharedTuples(glyphs);
+  const index = new Map(shared.map((k, i) => [k, i]));
+  const bodies = glyphs.map((tuples) => (tuples.length ? glyphVariationData(tuples, index) : new Uint8Array(0)));
+  const offsets = [0];
+  for (const b of bodies) offsets.push(offsets.at(-1) + b.length + (b.length & 1));
+  const long = offsets.at(-1) > 0xffff * 2;
+  const sharedAt = 20 + (long ? 4 : 2) * offsets.length;
+  const dataAt = sharedAt + 2 * axisCount * shared.length;
+  const w = new BinWriter(dataAt);
+  w.u16(1).u16(0).u16(axisCount).u16(shared.length).u32(sharedAt).u16(glyphs.length).u16(long ? 1 : 0).u32(dataAt);
+  for (const o of offsets) { if (long) w.u32(o); else w.u16(o >> 1); }
+  for (const k of shared) for (let i = 0; i < k.length; i += 2) w.u8(parseInt(k.slice(i, i + 2), 16));
   for (const b of bodies) { w.bytes(b); if (b.length & 1) w.u8(0); }
   return w.toBytes();
 }

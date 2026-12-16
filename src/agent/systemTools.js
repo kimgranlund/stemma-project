@@ -165,7 +165,7 @@ export function systemTools(shared) {
    */
   async function score(given, master) {
     const piece = pieceOf(given, 'score');
-    const { pen, from, read } = await piecePen(shared, piece, master);
+    const { pen, from, read, slant } = await piecePen(shared, piece, master);
     const regions = Object.entries(piece.letters);
     /** @type {Record<string, any>} */
     const letters = {};
@@ -197,7 +197,7 @@ export function systemTools(shared) {
     const verdict = !judged.length ? 'nothing drawn to score; draw the letters, then score again'
       : systemOff.length ? `${systemOff.length} system facet${systemOff.length > 1 ? 's' : ''} off beyond the copies' own spread: ${systemOff.join('; ')}`
         : 'every system facet is within the tolerance or the copies\' spread';
-    return { action: 'score', master: masterName, pen: { pixels: pen, from }, letters, systemOff, verdict, changed: 'nothing; system fit proposes spec values' };
+    return { action: 'score', master: masterName, pen: { pixels: pen, from }, slant, letters, systemOff, verdict, changed: 'nothing; system fit proposes spec values' };
   }
 
   /** @param {string | undefined} kase */

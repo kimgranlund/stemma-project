@@ -3118,6 +3118,31 @@
    ]
   },
   {
+   "id": "stroke-short-plumb-segment",
+   "category": "shape",
+   "request": "Draw a stem that tapers into a curved tail through a short, almost plumb piece, add the extremes, then check it.",
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"tail\"}},{\"op\":\"addStroke\",\"args\":{\"points\":[[400.5,715.3],[400.5,468,\"smooth\"],[400.5,454,\"o\"],[400.6,440.3,\"o\"],[400.6,426.9,\"smooth\"],[400.6,371,\"o\"],[398.5,319.1,\"o\"],[376.7,264.4]],\"widths\":[{\"Light\":67.7,\"Bold\":90},{\"Light\":67.7,\"Bold\":90},{\"Light\":62.1,\"Bold\":84},{\"Light\":38.7,\"Bold\":52}]}},{\"op\":\"addExtremes\",\"args\":{}}] -- Tail",
+    "check"
+   ],
+   "expect": [
+    {
+     "checks": "tail",
+     "none": [
+      "missingExtremum",
+      "handleTriangle",
+      "zeroHandle",
+      "wrongDirection",
+      "zeroArea",
+      "openPath"
+     ]
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
    "id": "stroke-joins-same-in-every-master",
    "category": "shape",
    "request": "A zigzag stroke whose turns differ between masters keeps the same structure in both.",
@@ -6622,6 +6647,49 @@
     }
    ]
   },
+ {
+  "id": "variation-landmarks-repair-path-order",
+  "category": "variation",
+  "request": "In this three-master font the Bold o has its outer contour and its counter the other way round from Regular, ids and all, so the o in between collapses. Repair Bold only, so each contour sits in Regular's order with Regular's ids.",
+  "calls": [
+   "edit addMaster name=Regular location.wght=400 copy=interpolate -- A third master (setup)",
+   "edit setDefaultMaster master=Regular -- Regular is the default (setup)",
+   "edit [{\"op\":\"setPathOrder\",\"args\":{\"order\":[\"p14\",\"p1\"]},\"glyph\":\"o\",\"master\":\"Bold\",\"scope\":\"this\"},{\"op\":\"renamePoints\",\"args\":{\"map\":{\"n2\":\"n15\",\"n15\":\"n2\",\"h3\":\"h16\",\"h16\":\"h3\",\"h4\":\"h17\",\"h17\":\"h4\",\"n5\":\"n18\",\"n18\":\"n5\",\"h6\":\"h19\",\"h19\":\"h6\",\"h7\":\"h20\",\"h20\":\"h7\",\"n8\":\"n21\",\"n21\":\"n8\",\"h9\":\"h22\",\"h22\":\"h9\",\"h10\":\"h23\",\"h23\":\"h10\",\"n11\":\"n24\",\"n24\":\"n11\",\"h12\":\"h25\",\"h25\":\"h12\",\"h13\":\"h26\",\"h26\":\"h13\"},\"paths\":{\"p1\":\"p14\",\"p14\":\"p1\"}},\"glyph\":\"o\",\"master\":\"Bold\",\"scope\":\"this\"}] -- Swap the Bold o's contours, ids and all (setup)",
+   "accept",
+   "landmarks o",
+   "edit [{\"op\":\"setPathOrder\",\"args\":{\"order\":[\"p14\",\"p1\"]},\"glyph\":\"o\",\"master\":\"Bold\",\"scope\":\"this\"},{\"op\":\"renamePoints\",\"args\":{\"map\":{\"n15\":\"n2\",\"h16\":\"h3\",\"h17\":\"h4\",\"n18\":\"n5\",\"h19\":\"h6\",\"h20\":\"h7\",\"n21\":\"n8\",\"h22\":\"h9\",\"h23\":\"h10\",\"n24\":\"n11\",\"h25\":\"h12\",\"h26\":\"h13\",\"n2\":\"n15\",\"h3\":\"h16\",\"h4\":\"h17\",\"n5\":\"n18\",\"h6\":\"h19\",\"h7\":\"h20\",\"n8\":\"n21\",\"h9\":\"h22\",\"h10\":\"h23\",\"n11\":\"n24\",\"h12\":\"h25\",\"h13\":\"h26\"},\"paths\":{\"p14\":\"p1\",\"p1\":\"p14\"}},\"glyph\":\"o\",\"master\":\"Bold\",\"scope\":\"this\"}] -- Repair the path order of o in Bold",
+   "accept",
+   "landmarks o"
+  ],
+  "expect": [
+   {
+    "result": "count",
+    "equals": 0
+   },
+   {
+    "path": "o/Bold/p1",
+    "startsAt": "n2"
+   },
+   {
+    "point": "o/Bold/n2",
+    "x": 300,
+    "y": -12
+   },
+   {
+    "point": "o/Bold/n15",
+    "x": 300,
+    "y": 95
+   },
+   {
+    "point": "o/Light/n2",
+    "x": 280,
+    "y": -10
+   },
+   {
+    "compatible": true
+   }
+  ]
+ },
   {
    "id": "draw-continue-open-path",
    "category": "drawing",
