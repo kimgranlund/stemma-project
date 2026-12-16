@@ -14,7 +14,8 @@ import { createStage } from '../src/canvas/render.js';
 import { drawHalf } from '../src/canvas/stageHalf.js';
 import { sceneContext, sceneEntryAt, sceneFitBox } from '../src/canvas/sceneContext.js';
 import { masterById, findPoint } from '../src/core/model.js';
-import { editingInView } from '../src/core/scenes.js';
+import { readFileSync } from 'node:fs';
+import { editingInView, VIEW_PARTS } from '../src/core/scenes.js';
 
 const BUDGET_MS = 4;
 const median = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
@@ -37,7 +38,8 @@ function fakeSvg() {
 /** A half as drawHalf reads it, with no pointer tools (they need a window). */
 function fakeHalf(name, scene) {
   const view = createView();
-  return { name, scene, view, stage: createStage(/** @type {any} */ (fakeSvg()), { idPrefix: name === 'main' ? '' : `${name}-` }), select: { ui: { marquee: null, triangle: null } }, pen: { overlay: () => null }, measure: { overlay: () => null }, kept: new Map(), lastScene: null, frameMs: 0 };
+  const svg = fakeSvg();
+  return { name, scene, view, svg, stage: createStage(/** @type {any} */ (svg), { idPrefix: name === 'main' ? '' : `${name}-` }), select: { ui: { marquee: null, triangle: null } }, pen: { overlay: () => null }, measure: { overlay: () => null }, kept: new Map(), lastScene: null, frameMs: 0 };
 }
 
 /** What app.js shares between the halves each frame. */
@@ -134,4 +136,43 @@ test('a drag frame that redraws two editing halves stays inside the frame budget
   }
   const ms = median(times.slice(5));
   assert.ok(ms < BUDGET_MS, `two halves took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
+});
+
+test('the View menu hides parts in both halves: the stage carries data-hide, and hidden anchors are not drawn', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  s.tools.edit([{ op: 'addAnchor', args: { name: 'top', x: 250, y: 600 } }], { why: 'An anchor to hide' });
+  await runCommand(s, 'scene split masters');
+  const halves = [fakeHalf('main', () => 'letter'), fakeHalf('split', () => 'masters')];
+  const draw = () => { for (const h of halves) drawHalf(h, s, sharedParts(s)); };
+  const anchorsDrawn = (h) => h.stage.groups.selection.innerHTML.includes('class="anchor');
+  draw();
+  for (const h of halves) assert.ok(!h.svg.dataset.hide && anchorsDrawn(h), `${h.name}: all shown at first`);
+  await runCommand(s, 'scene show nodes off');
+  await runCommand(s, 'scene show anchors off');
+  draw();
+  for (const h of halves) {
+    assert.equal(h.svg.dataset.hide, 'nodes anchors', `${h.name}: the stage names the hidden parts for app.css`);
+    assert.equal(anchorsDrawn(h), false, `${h.name}: the renderer leaves the anchors out`);
+  }
+  await runCommand(s, 'scene show nodes on');
+  await runCommand(s, 'scene show anchors on');
+  draw();
+  for (const h of halves) assert.ok(h.svg.dataset.hide === '' && anchorsDrawn(h), `${h.name}: shown again`);
+});
+
+test('every view part the renderer does not leave out has a data-hide rule in app.css that names a stage group', () => {
+  const css = readFileSync(new URL('../src/app.css', import.meta.url), 'utf8');
+  const groups = Object.keys(createStage(/** @type {any} */ (fakeSvg())).groups);
+  const byRenderer = new Set(['anchors']); // drawHalf passes anchors: false (the test above)
+  for (const { id } of VIEW_PARTS.filter((p) => !byRenderer.has(p.id))) {
+    const rules = [...css.matchAll(new RegExp(`\\.stage\\[data-hide~="${id}"\\] ([^,{]+)`, 'g'))].map((m) => m[1].trim());
+    assert.ok(rules.length > 0, `app.css hides ${id}`);
+    for (const target of rules) {
+      const layer = target.match(/^\[data-layer="([^"]+)"\]$/)?.[1];
+      if (layer) assert.ok(groups.includes(layer), `${id}: [data-layer="${layer}"] is a group of the stage`);
+      else assert.match(target, /^\.outline(-fill|\.live)$/, `${id}: hides the outline's fill`);
+    }
+  }
+  // With the fill hidden, a live treatment's outline is a stroke like the others: one screen pixel at any zoom.
+  assert.match(css.match(/\.stage\[data-hide~="fill"\] \.outline\.live \{([^}]*)\}/)?.[1] ?? '', /vector-effect: non-scaling-stroke/);
 });

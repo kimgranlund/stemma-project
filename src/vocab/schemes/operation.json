@@ -364,6 +364,25 @@
       ]
     },
     {
+      "id": "operation:set-path-order", "code": "setPathOrder",
+      "prefLabel": "set path order",
+      "definition": "Put a layer's paths in the order interpolation should pair them in.",
+      "namespace": "path",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true
+      },
+      "masters": "all",
+      "altLabel": [
+        "reorder paths"
+      ],
+      "kb": [
+        "operation:reorder-contours"
+      ]
+    },
+    {
       "id": "operation:reverse-path", "code": "reversePath",
       "prefLabel": "reverse path",
       "definition": "Reverse the direction of a path, keeping its start node.",
@@ -573,7 +592,7 @@
     {
       "id": "operation:rename-points", "code": "renamePoints",
       "prefLabel": "rename points",
-      "definition": "Give the points of one path other ids in one master, so they match the master they interpolate with; nothing moves, and live treatments on those points follow.",
+      "definition": "Give points and paths other ids in one master, to match the master they interpolate with; nothing moves.",
       "namespace": "path",
       "effects": {
         "structural": false,

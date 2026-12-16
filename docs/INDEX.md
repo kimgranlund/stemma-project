@@ -41,6 +41,7 @@ Kim's settled decisions, from the project instructions; reopen one only if Kim a
 | `code-rubric.md` | (spec) The reasons, options weighed and history behind the code rules in .claude/rules/, and the cleanup slices that applied them. |
 | `foundation-gaps.md` | (spec) Four foundations the CLI-first plan needs: stable glyph ids, a saved session script, a caller policy table and surface manifests. |
 | `glyph-creation.md` | (spec) Creating glyphs with draw: skeletons expanded to the font's measured weights, the system spec, parts and stored skeletons. |
+| `glyphs-parity.md` | (study) A first map of the 165 sourced Glyphs feature records against this repo's code, naming the likely gaps to triage into issues. |
 | `glyphs-study.md` | (study) What Stemma takes from Glyphs: its data model, its node and handle editing grammar, and its file format. |
 | `lettering-seeds.md` | (spec) Drawing a lettering piece as a system: seed glyphs, shared values, parts, derived letters and fitting the values to a reference. |
 | `lexicon-taxonomy-ontology.md` | (spec) The designer vocabulary: SKOS-style schemes, the ontology of the font model, and how a word in a request resolves to an id. |
