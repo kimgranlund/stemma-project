@@ -43,7 +43,6 @@ export function warnTaken(font, name, unicodes, ctx) {
   }
 }
 
-/** Replace the glyphs map keeping its order, with `from` renamed to `to`. */
 /**
  * Rename one glyph that exists to a free name: its layers, the components that place it and kerning follow.
  * Returns the glyphs whose components were updated.
@@ -70,9 +69,9 @@ function renameOne(font, g, name, to) {
 
 /**
  * The new names a batch rename gives: Glyphs' Find and Replace on glyph names (Glyphs 4 Handbook, Font View >
- * Batch-Processing > Batch-Renaming Glyphs, read 10 December 2026). An empty find appends replace; with regex,
- * \1 in replace is the first bracketed group and a $ is text. Every match in a name is replaced (Stemma's choice).
- * Throws on a bad pattern.
+ * Batch-Processing > Batch-Renaming Glyphs, read 16 December 2026). Replace takes the place of every match in a
+ * name, and an empty find appends it, both as in Glyphs; with regex, \1 in replace is the first bracketed group
+ * and a $ is text. A \N with no group N is a problem. Throws on a bad pattern.
  * @param {any} font
  * @param {string[]} glyphs
  * @param {string} find
@@ -83,13 +82,20 @@ function planBatchRename(font, glyphs, find, replace, regex) {
   const pattern = find === '' ? null : regex ? new RegExp(find, 'g') : null;
   const jsReplace = regex ? replace.replace(/\$/g, '$$$$').replace(/\\(\d)/g, '$$$1') : replace;
   /** @type {string[]} */ const problems = [];
+  if (pattern) {
+    // The pattern's group count: it matches the empty string once an empty alternative is added.
+    const groups = /** @type {RegExpExecArray} */ (new RegExp(`${find}|`).exec('')).length - 1;
+    for (const [, n] of replace.matchAll(/\\(\d)/g)) {
+      if (Number(n) === 0 || Number(n) > groups) problems.push(`replace refers to \\${n}, but find has ${groups === 1 ? '1 bracketed group' : `${groups} bracketed groups`}`);
+    }
+  }
   /** @type {string[]} */ const unchanged = [];
   /** @type {[string, string][]} */ const moves = [];
   const seen = new Set();
   for (const name of glyphs) {
     if (seen.has(name)) continue;
     seen.add(name);
-    if (!font.glyphs[name]) { problems.push(`${name} does not exist`); continue; }
+    if (!Object.hasOwn(font.glyphs, name)) { problems.push(`${name} does not exist`); continue; }
     const to = find === '' ? name + replace : pattern ? name.replace(pattern, jsReplace) : name.split(find).join(replace);
     if (to === name) { unchanged.push(name); continue; }
     const problem = glyphNameProblem(to);
@@ -104,11 +110,12 @@ function planBatchRename(font, glyphs, find, replace, regex) {
     if (arriving.has(to)) problems.push(`${arriving.get(to)} and ${from} would both become ${to}`);
     else arriving.set(to, from);
     if (leaving.has(to)) problems.push(`${from} would become ${to}, which this batch also renames; rename them in two steps`);
-    else if (font.glyphs[to]) problems.push(`${from} would become ${to}, which already exists`);
+    else if (Object.hasOwn(font.glyphs, to)) problems.push(`${from} would become ${to}, which already exists`);
   }
   return { moves, unchanged, problems };
 }
 
+/** Replace the glyphs map keeping its order, with `from` renamed to `to`. */
 function renameKey(glyphs, from, to, value) {
   const out = /** @type {Record<string, any>} */ ({});
   for (const [k, v] of Object.entries(glyphs)) out[k === from ? to : k] = k === from ? value : v;
@@ -239,7 +246,7 @@ export function register(registry) {
       const problem = glyphNameProblem(to);
       if (problem) return ctx.fail(problem);
       if (to === name) { ctx.warn('sameName', `${name} already has that name`); return {}; }
-      if (font.glyphs[to]) return ctx.fail(`${to} already exists`);
+      if (Object.hasOwn(font.glyphs, to)) return ctx.fail(`${to} already exists`);
       return { renamed: { [name]: to }, componentsUpdated: renameOne(font, g, name, to) };
     },
   });

@@ -284,6 +284,28 @@ test('renameGlyphs: a regex with a back-reference, and a name with no match is k
   assert.deepEqual(Object.keys(dollar.font.glyphs), ['$1$&n', 'o', 'v']);
 });
 
+test('renameGlyphs: every match in a name is replaced, plain and regex, as in Glyphs; a glyph listed twice is renamed once', () => {
+  const font = registry.apply(createSampleFont(), { op: 'renameGlyph', args: { glyph: 'n', to: 'a.alt.alt' } }).font;
+  const plain = registry.apply(font, { op: 'renameGlyphs', args: { glyphs: ['a.alt.alt'], find: '.alt', replace: '.ss01' } });
+  assert.deepEqual(Object.keys(plain.font.glyphs), ['a.ss01.ss01', 'o', 'v']);
+  const rx = registry.apply(font, { op: 'renameGlyphs', args: { glyphs: ['a.alt.alt'], find: '\\.(al)t', replace: '.\\1x', regex: true } });
+  assert.deepEqual(Object.keys(rx.font.glyphs), ['a.alx.alx', 'o', 'v']);
+  const twice = registry.apply(font, { op: 'renameGlyphs', args: { glyphs: ['o', 'o'], find: '', replace: '.sc' } });
+  assert.deepEqual(twice.info.renamed, { o: 'o.sc' });
+});
+
+test('renameGlyphs and renameGlyph: names that are Object.prototype keys are not glyphs, and \\N beyond the groups is refused', () => {
+  const font = createSampleFont();
+  const refuse = (op, args, re) => assert.throws(() => registry.apply(font, { op, args }), re);
+  refuse('renameGlyphs', { glyphs: ['constructor'], find: '', replace: '.alt' }, /constructor does not exist/);
+  refuse('renameGlyph', { glyph: 'constructor', to: 'x' }, /no glyph constructor/);
+  assert.deepEqual(registry.apply(font, { op: 'renameGlyphs', args: { glyphs: ['n'], find: 'n', replace: 'toString' } }).info.renamed, { n: 'toString' });
+  assert.deepEqual(registry.apply(font, { op: 'renameGlyph', args: { glyph: 'n', to: 'toString' } }).info.renamed, { n: 'toString' });
+  refuse('renameGlyphs', { glyphs: ['n'], find: '(n)', replace: '\\2', regex: true }, /replace refers to \\2, but find has 1 bracketed group/);
+  refuse('renameGlyphs', { glyphs: ['n'], find: 'n', replace: 'x\\0', regex: true }, /replace refers to \\0, but find has 0 bracketed groups/);
+  assert.deepEqual(Object.keys(font.glyphs), ['n', 'o', 'v']);
+});
+
 test('renameGlyphs: components and kerning follow; a chain is refused, since one edit reports its renames as one map', async () => {
   const setup = runStepsOnFont(registry, createSampleFont(), 'm-light', [
     { op: 'renameGlyph', args: { glyph: 'n', to: 'one' } },
