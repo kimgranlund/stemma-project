@@ -11,7 +11,7 @@
 // did not see. Threads act as Kim's GitHub account, so the approvals are
 // conventions the guard checks, not a defence against an author with write
 // access (docs/design/code-rubric.md).
-// Exports `decide` (pure), `parseLane` and `fableApprovals`.
+// Exports `decide` (pure), `parseLane`, `fableApprovals` and `kimSeenAt`.
 // Usage in CI: node scripts/pr-guard.mjs <number> | --all (reads GITHUB_REPOSITORY
 // and GITHUB_TOKEN); --all also labels pull requests open for more than 48 hours.
 
@@ -94,7 +94,7 @@ export function kimSeenAt(comments) {
  * @param {{ body: string | null, files: ChangedFile[], comments: Comment[], labels: string[], headSha: string, kimSeenAt?: string | null, quickSkipsFable?: boolean }} pr
  * @returns {Verdict}
  */
-export function decide({ body, files, comments, labels, headSha, kimSeenAt = null, quickSkipsFable = QUICK_SKIPS_FABLE }) {
+export function decide({ body, files, comments, labels, headSha, kimSeenAt: seenAt = null, quickSkipsFable = QUICK_SKIPS_FABLE }) {
   const notes = [];
   const paths = files.flatMap((f) => (f.previous ? [f.path, f.previous] : [f.path]));
   const match = (/** @type {RegExp[]} */ rules) => [...new Set(paths.filter((p) => rules.some((r) => r.test(p))))];
@@ -117,9 +117,9 @@ export function decide({ body, files, comments, labels, headSha, kimSeenAt = nul
   const fableApproved = fableApprovals(comments).includes(head);
   const labelled = labels.includes(KIM_APPROVED);
   /** @type {Verdict['kimAction']} */
-  const kimAction = !labelled ? null : kimSeenAt === null ? 'record' : kimSeenAt === head ? null : 'revoke';
+  const kimAction = !labelled ? null : seenAt === null ? 'record' : seenAt === head ? null : 'revoke';
   const kimApproved = labelled && kimAction !== 'revoke';
-  if (kimAction === 'revoke') notes.push(`Kim approved ${kimSeenAt.slice(0, 7)}, not this head: the ${KIM_APPROVED} label comes off until Kim adds it again.`);
+  if (kimAction === 'revoke') notes.push(`Kim approved ${seenAt?.slice(0, 7)}, not this head: the ${KIM_APPROVED} label comes off until Kim adds it again.`);
   if (kim.length && !kimApproved) notes.push(`Kim merges this one (${kim.join(', ')}): Kim adds the ${KIM_APPROVED} label.`);
   if (fableRequired && !fableApproved) notes.push(`Waiting for Fable: comment "Fable review: approve ${head}" after the review.`);
   return { lane, kim, fableRequired, fableApproved, kimAction, ok: (kim.length === 0 || kimApproved) && (!fableRequired || fableApproved), notes };
@@ -168,17 +168,18 @@ async function guard(repo, number) {
   const now = await api(`/repos/${repo}/pulls/${number}`);
   if (now.head.sha !== pr.head.sha) return console.log(`#${number} moved on while it was read; the next run guards ${now.head.sha}.`);
   if (v.kimAction === 'record') await api(`/repos/${repo}/issues/${number}/comments`, { method: 'POST', body: JSON.stringify({ body: `${KIM_RECORD} ${pr.head.sha}` }) });
-  // "none" goes first, so a run that dies after it leaves the label to be recorded afresh; it also
-  // clears a record when Kim took the label off by hand, so a later label is never revoked by an old one.
+  // The label comes off before "none" is written: a run that dies between the two leaves no label and
+  // an old record, which the next run clears, so it fails closed. "none" is also written when Kim took
+  // the label off by hand, so a later label is never revoked by an old record.
+  if (v.kimAction === 'revoke') await api(`/repos/${repo}/issues/${number}/labels/${KIM_APPROVED}`, { method: 'DELETE', missingOk: true });
   const clear = v.kimAction === 'revoke' || (seen !== null && !labels.includes(KIM_APPROVED));
   if (clear) await api(`/repos/${repo}/issues/${number}/comments`, { method: 'POST', body: JSON.stringify({ body: `${KIM_RECORD} none (add ${KIM_APPROVED} again to approve the current head)` }) });
-  if (v.kimAction === 'revoke') await api(`/repos/${repo}/issues/${number}/labels/${KIM_APPROVED}`, { method: 'DELETE', missingOk: true });
   if (v.kim.length && !labels.includes(KIM_LABEL)) await api(`/repos/${repo}/issues/${number}/labels`, { method: 'POST', body: JSON.stringify({ labels: [KIM_LABEL] }) });
   if (!v.kim.length && labels.includes(KIM_LABEL)) await api(`/repos/${repo}/issues/${number}/labels/${KIM_LABEL}`, { method: 'DELETE', missingOk: true });
   const description = (v.ok ? `${v.lane}: may merge` : `${v.lane}: ${v.notes.at(-1) ?? 'waiting'}`).slice(0, 140);
   const state = v.ok ? 'success' : 'pending';
   // GitHub keeps at most 1,000 statuses per commit and context: post only a change.
-  const last = (await api(`/repos/${repo}/commits/${pr.head.sha}/status`)).statuses.find((st) => st.context === CONTEXT);
+  const last = (await api(`/repos/${repo}/commits/${pr.head.sha}/status?per_page=100`)).statuses.find((st) => st.context === CONTEXT);
   if (last?.state !== state || last?.description !== description) await api(`/repos/${repo}/statuses/${pr.head.sha}`, { method: 'POST', body: JSON.stringify({ state, context: CONTEXT, description }) });
   const summary = `### #${number}\n\nLane: **${v.lane}**. Fable: ${v.fableRequired ? (v.fableApproved ? 'approved the head' : 'not yet approved the head') : 'not needed'}. ${CONTEXT}: **${v.ok ? 'success' : 'pending'}**.\n\n${v.notes.map((n) => `- ${n}`).join('\n')}\n`;
   console.log(summary);
@@ -191,11 +192,13 @@ async function guardAll(repo) {
   let failed = 0;
   for (const pr of await pages(`/repos/${repo}/pulls?state=open`)) {
     // One pull request's error must not leave the ones after it unguarded; the run still fails at the end.
-    try { await guard(repo, pr.number); } catch (err) { failed++; console.error(`#${pr.number}: ${err.message}`); }
-    if (!pr.draft && Date.parse(pr.created_at) < cutoff && !pr.labels.some((l) => l.name === STALE_LABEL)) {
-      await api(`/repos/${repo}/issues/${pr.number}/labels`, { method: 'POST', body: JSON.stringify({ labels: [STALE_LABEL] }) });
-      console.log(`#${pr.number} is open for more than ${STALE_HOURS} hours: labelled ${STALE_LABEL}.`);
-    }
+    try {
+      await guard(repo, pr.number);
+      if (!pr.draft && Date.parse(pr.created_at) < cutoff && !pr.labels.some((l) => l.name === STALE_LABEL)) {
+        await api(`/repos/${repo}/issues/${pr.number}/labels`, { method: 'POST', body: JSON.stringify({ labels: [STALE_LABEL] }) });
+        console.log(`#${pr.number} is open for more than ${STALE_HOURS} hours: labelled ${STALE_LABEL}.`);
+      }
+    } catch (err) { failed++; console.error(`#${pr.number}: ${err.message}`); }
   }
   if (failed) throw new Error(`${failed} pull request(s) could not be guarded; their errors are above. They stay without a green pr-guard status until a run succeeds.`);
 }
