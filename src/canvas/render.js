@@ -206,7 +206,7 @@ export function renderFrame(stage, st) {
   // The fill is one compound path of every closed contour, nonzero, so a contour
   // running the wrong way shows (no hole where a counter should be) and an
   // unfinished open path never fills. Strokes stay one element per contour.
-  stage.writes += drawOutline(stage.keyed.live, stage.keyed.outline, layer, live, dOf);
+  stage.writes += drawOutline(stage.keyed.live, stage.keyed.outline, layer, live, dOf, { selection: st.selection, highlight: st.highlight });
 
   // #handles and #nodes, keyed by point id.
   const KH = stage.keyed.handles, KN = stage.keyed.nodes;
@@ -370,7 +370,7 @@ export function backgroundMarkup(bg) {
   return `<image class="bg-image" transform="${at}" href="${escapeHtml(bg.href)}" width="${f1(h * 20)}" height="${f1(h)}" preserveAspectRatio="xMinYMin meet" opacity="${opacity}"/>`;
 }
 
-export function drawOutline(KL, KO, layer, live, dOf) {
+export function drawOutline(KL, KO, layer, live, dOf, { selection = new Set(), highlight = new Set() } = {}) {
   // The fill lives in the live pool, the first child of #outline, whether or not
   // treatments are live, so it always paints under the strokes and keeps one
   // element across the switch; every child of #outline itself is a stroke.
@@ -393,6 +393,18 @@ export function drawOutline(KL, KO, layer, live, dOf) {
     KO.set(r, 'data-path', p.id);
     KO.set(r, 'vector-effect', 'non-scaling-stroke');
     // The model never mutates a path in place, so the same path object has the same outline.
+    if (r.src !== p) { r.src = p; KO.set(r, 'd', dOf(p)); }
+  }
+  // Components: a thin line along each drawn component path (ids c3:p1), so a placement reads as one thing and a
+  // selected one (or one a find matched) shows which. They are filled with the rest of the ink above.
+  for (const p of live?.paths ?? []) {
+    const i = p.id.indexOf(':');
+    if (i < 0) continue;
+    const top = p.id.slice(0, i);
+    const r = KO.get(p.id, 'path');
+    KO.set(r, 'class', `outline component${selection.has(top) ? ' selected' : highlight.has(top) ? ' found' : ''}`);
+    KO.set(r, 'data-component', top);
+    KO.set(r, 'vector-effect', 'non-scaling-stroke');
     if (r.src !== p) { r.src = p; KO.set(r, 'd', dOf(p)); }
   }
   return writes + KO.end();
