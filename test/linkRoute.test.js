@@ -55,3 +55,36 @@ test('a show link to a project this session cannot open says so', async () => {
   assert.equal(s.state.glyph, 'n', 'nothing changes when the project does not open');
   route.dispose();
 });
+
+test('a show link never drops unsaved changes, and leaves the open project as it is', async () => {
+  const { setup } = await import('./support/files.js');
+  const { session, run } = setup();
+  await run('save');
+  const a = session.font.project?.manifest?.id;
+  assert.ok(a, 'the saved project has an id');
+  await run('new Other --discard');
+  await run('save');
+  const b = session.font.project?.manifest?.id;
+  assert.ok(b && b !== a, 'the second project is saved under its own id');
+  await run('edit setWidth width=640 -- Unsaved');
+  const dirty = session.font;
+  const said = [];
+  const win = fakeWindow(`#show?project=${a}&glyphs=o`);
+  const route = mountLinkRoute({ session, onStatus: (m) => said.push(m), win: /** @type {any} */ (win) });
+  await route.follow();
+  assert.match(said.at(-1), /^The link did not open: .*unsaved changes/);
+  assert.equal(session.font, dirty, 'the unsaved font is still the one open');
+  assert.equal(session.font.project?.manifest?.id, b);
+
+  // A link to the project already open does not open it again, so its unsaved changes stay.
+  const opens = [];
+  const project = session.tools.project;
+  session.tools.project = (req, opts) => { opens.push(req.action); return project(req, opts); };
+  win.go(`#show?project=${b}&glyphs=B`);
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(opens, [], 'no open for the project already open');
+  assert.equal(session.state.glyph, 'B', 'the link still shows its glyph');
+  assert.equal(session.font, dirty);
+  session.tools.project = project;
+  route.dispose();
+});
