@@ -137,13 +137,80 @@ test('poolLetter pairs bars by height in a majority too, so copies with one bar 
   const bottom = { ...stems, 'bar 1 height': 0.1, 'bar 1 length': 2, 'bar 1 thickness': 1.4 };
   const r = /** @type {any} */ (poolLetter([bottom, top, top], top));
   assert.equal(r.structure, 'agreed by 2 of 3');
-  assert.deepEqual(r.facets.filter((/** @type {any} */ f) => / height$/.test(f.facet)).map((/** @type {any} */ f) => [f.piece, f.spread]), [[0.9, 0]]);
+  assert.deepEqual(r.facets.filter((/** @type {any} */ f) => / height$/.test(f.facet)).map((/** @type {any} */ f) => [f.facet, f.piece, f.spread]), [['bar 2 height', 0.9, 0]]);
   assert.deepEqual(r.off, []);
   assert.deepEqual(r.outliers.map((/** @type {any} */ o) => o.copy), [1]);
+  // The pooled bar is the second place, above the bottom copy's, in either order (round 3, note 3).
+  assert.deepEqual(/** @type {any} */ (poolLetter([top, top, bottom], top)).facets.map((/** @type {any} */ f) => f.facet), r.facets.map((/** @type {any} */ f) => f.facet));
   // Two copies, one bar each at the top and the bottom: a tie, each bar disputed, none pooled.
   const two = /** @type {any} */ (poolLetter([bottom, top], top));
   assert.deepEqual(two.facets.filter((/** @type {any} */ f) => /^bar /.test(f.facet)), []);
   assert.equal(two.disputed.length, 6);
+});
+
+// Bars pair in order, and the pool does not depend on the order the copies come in (#454, review
+// round 3). Nearest-first pairing crossed close bars: with copies at 0.45/0.60 and 0.54/0.68, 0.54
+// took 0.60 and 0.68 took 0.45, so both pooled bars mixed a thin and a thick one. In order, the
+// bottom bars pool (0.495, thickness 1) and the top bars pool (0.64, thickness 2), either way round.
+test('poolLetter pairs close bars in order, bottom with bottom, whichever copy comes first', () => {
+  const stems = { height: 4, width: 3, 'stem 1': 1, 'stem 2': 1, 'counter 1': 1 };
+  const a = { ...stems, 'bar 1 height': 0.45, 'bar 1 length': 2, 'bar 1 thickness': 1, 'bar 2 height': 0.6, 'bar 2 length': 2, 'bar 2 thickness': 2 };
+  const b = { ...stems, 'bar 1 height': 0.54, 'bar 1 length': 2, 'bar 1 thickness': 1, 'bar 2 height': 0.68, 'bar 2 length': 2, 'bar 2 thickness': 2 };
+  for (const copies of [[a, b], [b, a]]) {
+    const r = /** @type {any} */ (poolLetter(copies, a));
+    const bars = r.facets.filter((/** @type {any} */ f) => /^bar /.test(f.facet)).map((/** @type {any} */ f) => [f.facet, f.piece, f.spread]);
+    assert.deepEqual(bars, [['bar 1 height', 0.495, 0.09], ['bar 1 length', 2, 0], ['bar 1 thickness', 1, 0], ['bar 2 height', 0.64, 0.08], ['bar 2 length', 2, 0], ['bar 2 thickness', 2, 0]]);
+    assert.deepEqual(r.off, []);
+  }
+  // One bar each, at 0.5, 0.1, 0.9 and 0.9: the two top bars are the majority whatever the order;
+  // the bars at 0.1 and 0.5 pair with nothing and with each other never, so neither joins it.
+  const one = (/** @type {number} */ h, /** @type {number} */ t) => ({ ...stems, 'bar 1 height': h, 'bar 1 length': 2, 'bar 1 thickness': t });
+  const set = [one(0.5, 1), one(0.1, 1.4), one(0.9, 0.9), one(0.9, 0.9)];
+  for (const copies of permutations(set)) {
+    const r = /** @type {any} */ (poolLetter(copies, null));
+    assert.equal(r.structure, 'agreed by 2 of 4');
+    assert.deepEqual(r.facets.filter((/** @type {any} */ f) => /^bar /.test(f.facet)).map((/** @type {any} */ f) => [f.facet, f.piece]), [['bar 3 height', 0.9], ['bar 3 length', 2], ['bar 3 thickness', 0.9]]);
+  }
+});
+
+/** Every order of a list. @template T @param {T[]} xs @returns {T[][]} */
+function permutations(xs) {
+  return xs.length <= 1 ? [xs] : xs.flatMap((x, i) => permutations([...xs.slice(0, i), ...xs.slice(i + 1)]).map((p) => [x, ...p]));
+}
+
+// The same property over many random pieces: copies with up to four bars each, at heights and
+// thicknesses drawn from a seeded generator, some only a few hundredths apart, pool to exactly the
+// same result in every order they are given in (copy numbers mapped back to the first order).
+test('poolLetter pools the same whatever order the copies come in, over random bar sets', () => {
+  let seed = 454;
+  const rand = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+  const pick = (/** @type {number[]} */ xs) => xs[Math.floor(rand() * xs.length)];
+  const stems = { height: 4, width: 3, 'stem 1': 1, 'stem 2': 1, 'counter 1': 1 };
+  for (let run = 0; run < 300; run++) {
+    const heights = [0.08, 0.1, 0.3, 0.45, 0.5, 0.54, 0.6, 0.68, 0.88, 0.9, 0.92];
+    const copies = Array.from({ length: 2 + Math.floor(rand() * 4) }, () => {
+      const hs = [...new Set(Array.from({ length: Math.floor(rand() * 5) }, () => pick(heights)))].sort((x, y) => x - y);
+      /** @type {Record<string, number>} */
+      const f = { ...stems };
+      hs.forEach((h, i) => { f[`bar ${i + 1} height`] = h; f[`bar ${i + 1} thickness`] = pick([0.8, 1, 1.4, 2]); });
+      return f;
+    });
+    const drawn = copies[Math.floor(rand() * copies.length)];
+    /** @param {number[]} order */
+    const pooled = (order) => {
+      const r = /** @type {any} */ (poolLetter(order.map((i) => copies[i]), drawn));
+      const back = (/** @type {number} */ c) => order[c - 1] + 1;
+      return JSON.stringify({ ...r,
+        ...(r.groups ? { groups: r.groups.map((/** @type {any} */ g) => ({ ...g, copies: g.copies.map(back).sort() })) } : {}),
+        ...(r.outliers ? { outliers: r.outliers.map((/** @type {any} */ o) => ({ ...o, copy: back(o.copy) })).sort((/** @type {any} */ x, /** @type {any} */ y) => x.copy - y.copy) } : {}) });
+    };
+    const first = pooled(copies.map((_, i) => i));
+    for (let k = 0; k < 6; k++) {
+      const order = copies.map((_, i) => i);
+      for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+      assert.equal(pooled(order), first, `copies ${JSON.stringify(copies)} in order ${order}`);
+    }
+  }
 });
 
 // A lone top bar is not a lone bottom bar (#454, review): bars more than a quarter of the height

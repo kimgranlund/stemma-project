@@ -96,38 +96,124 @@ function renamed(f, toRound) {
  */
 const BAR_PAIR_GAP = 0.25;
 
+/** A copy's bars, bottom to top: each bar's number and height. @param {Facets} f */
+function barsOf(f) {
+  return Object.keys(f).map((k) => k.match(/^bar (\d+) height$/)).filter((m) => m !== null)
+    .map((m) => ({ n: Number(/** @type {RegExpMatchArray} */ (m)[1]), h: f[/** @type {RegExpMatchArray} */ (m)[0]] }))
+    .filter((b) => Number.isFinite(b.h)).sort((a, b) => a.h - b.h || a.n - b.n);
+}
+
 /**
- * The drawing's bars renumbered to the pooled piece's by height, nearest pair first: bars are
- * numbered from the bottom, so a piece that reads only an o's top bar calls it bar 1, and the
- * drawing's bar 1 (its bottom) would be scored against it (#454, review). A drawn bar with no piece
- * bar within BAR_PAIR_GAP left to pair takes a number past the piece's, so it still shows as a part
- * only the drawing has. The copies are renumbered the same way, each to the copy with the most bars.
- * @param {Facets} drawn @param {string[]} names the pooled facets @param {Facets} pooled their values
+ * Two bar lists, each bottom to top, paired in order: a pair never crosses another, so a lower bar
+ * never pairs with a higher one's partner (#454, review round 3: nearest-first pairing crossed bars at
+ * 0.45 and 0.60 with bars at 0.54 and 0.68). Of the pairings whose bars are each within BAR_PAIR_GAP,
+ * the one with the most pairs wins, then the one with the least total gap. Returns, for each bar of
+ * `b`, the index in `a` it pairs with, or -1.
+ * @param {number[]} a heights, bottom to top @param {number[]} b heights, bottom to top
+ * @returns {number[]}
  */
-function barsByHeight(drawn, names, pooled) {
-  const numbers = (/** @type {string[]} */ keys) => [...new Set(keys.map((k) => k.match(/^bar (\d+) /)?.[1]).filter(Boolean).map(Number))];
-  const want = numbers(names), have = numbers(Object.keys(drawn));
-  if (!want.length || !have.length) return drawn;
-  const pairs = want.flatMap((w) => have.map((h) => ({ w, h, gap: Math.abs((pooled[`bar ${w} height`] ?? NaN) - (drawn[`bar ${h} height`] ?? NaN)) })))
-    .filter((p) => Number.isFinite(p.gap) && p.gap <= BAR_PAIR_GAP).sort((a, b) => a.gap - b.gap);
-  /** @type {Map<number, number>} */
-  const to = new Map();
-  for (const p of pairs) if (![...to.values()].includes(p.w) && !to.has(p.h)) to.set(p.h, p.w);
-  let next = Math.max(...want);
-  for (const h of have.sort((a, b) => a - b)) if (!to.has(h)) to.set(h, ++next);
+function pairInOrder(a, b) {
+  // best[i][j]: the best pairing of a's first i bars with b's first j, as [pairs, total gap].
+  const best = Array.from({ length: a.length + 1 }, () => Array.from({ length: b.length + 1 }, () => /** @type {[number, number]} */ ([0, 0])));
+  const better = (/** @type {[number, number]} */ x, /** @type {[number, number]} */ y) => x[0] > y[0] || (x[0] === y[0] && x[1] < y[1]);
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      let c = better(best[i][j - 1], best[i - 1][j]) ? best[i][j - 1] : best[i - 1][j];
+      const gap = Math.abs(a[i - 1] - b[j - 1]);
+      if (gap <= BAR_PAIR_GAP) {
+        /** @type {[number, number]} */
+        const m = [best[i - 1][j - 1][0] + 1, best[i - 1][j - 1][1] + gap];
+        if (better(m, c)) c = m;
+      }
+      best[i][j] = c;
+    }
+  }
+  const to = b.map(() => -1);
+  for (let i = a.length, j = b.length; i > 0 && j > 0;) {
+    // Each entry is the very array it was taken from, or a new one where a pair was made.
+    if (best[i][j] === best[i - 1][j]) i--;
+    else if (best[i][j] === best[i][j - 1]) j--;
+    else { to[j - 1] = i - 1; i--; j--; }
+  }
+  return to;
+}
+
+/** A copy's facets with its bars renamed by `to` (old number to new). @param {Facets} f @param {Map<number, number>} to */
+function renumbered(f, to) {
   /** @type {Facets} */
   const out = {};
-  for (const [k, v] of Object.entries(drawn)) {
+  for (const [k, v] of Object.entries(f)) {
     const m = k.match(/^bar (\d+) (.*)$/);
-    out[m ? `bar ${to.get(Number(m[1]))} ${m[2]}` : k] = v;
+    out[m && to.has(Number(m[1])) ? `bar ${to.get(Number(m[1]))} ${m[2]}` : k] = v;
   }
   return out;
 }
 
 /**
+ * Every copy's bars numbered by one ladder of bar places, bottom to top, so a bar is named by where
+ * it sits, not by how many bars lie under it in its own copy: bars are numbered from the bottom, so
+ * a copy that reads only an o's top bar calls it bar 1, as another copy calls its bottom bar (#454,
+ * review). The copies are taken in an order set by their own facets (most bars first, then by their
+ * values), never by the order they are given in, so the ladder and the pool do not depend on it
+ * (#454, review round 3). The first copy's bars start the ladder; each next copy's bars pair with
+ * its places in order (pairInOrder), and a bar that pairs with none adds a place where it sits.
+ * @param {Facets[]} copies
+ * @returns {{ copies: Facets[], ladder: number[] }}
+ */
+function onOneLadder(copies) {
+  const bars = copies.map(barsOf);
+  const key = (/** @type {number} */ i) => JSON.stringify(Object.entries(copies[i]).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+  const order = copies.map((_, i) => i).sort((i, j) => bars[j].length - bars[i].length || (key(i) < key(j) ? -1 : key(i) > key(j) ? 1 : 0));
+  /** @typedef {{ h: number }} Place */
+  /** @type {Place[]} */
+  let ladder = [];
+  /** @type {Map<number, Place>[]} */
+  const placeOf = copies.map(() => new Map());
+  for (const c of order) {
+    const own = bars[c], to = pairInOrder(ladder.map((p) => p.h), own.map((b) => b.h));
+    /** @type {Place[]} */
+    const merged = [];
+    let at = 0;
+    own.forEach((b, j) => {
+      if (to[j] >= 0) {
+        while (at <= to[j]) merged.push(ladder[at++]);
+        placeOf[c].set(b.n, ladder[to[j]]);
+        return;
+      }
+      // A new place: after the places below it, before the next paired place and any place above it.
+      const next = to.slice(j + 1).find((t) => t >= 0) ?? ladder.length;
+      while (at < next && ladder[at].h <= b.h) merged.push(ladder[at++]);
+      const place = { h: b.h };
+      merged.push(place);
+      placeOf[c].set(b.n, place);
+    });
+    while (at < ladder.length) merged.push(ladder[at++]);
+    ladder = merged;
+  }
+  const number = new Map(ladder.map((p, i) => [p, i + 1]));
+  return { copies: copies.map((f, c) => renumbered(f, new Map([...placeOf[c]].map(([n, p]) => [n, /** @type {number} */ (number.get(p))])))), ladder: ladder.map((p) => p.h) };
+}
+
+/**
+ * The drawing's bars renumbered to the copies' ladder, paired in order by height (pairInOrder): a
+ * place the piece pools is at its pooled height, any other place (one only some copies show) at the
+ * height of the copy that set it, so a drawn bar where the copies dispute one is that disputed bar. A
+ * drawn bar with no place within BAR_PAIR_GAP takes a number past every place, so it still shows as
+ * a part only the drawing has.
+ * @param {Facets} drawn @param {number[]} ladder each place's height, bottom to top @param {Facets} pooled
+ */
+function barsByHeight(drawn, ladder, pooled) {
+  const have = barsOf(drawn);
+  if (!have.length) return drawn;
+  const to = pairInOrder(ladder.map((h, i) => pooled[`bar ${i + 1} height`] ?? h), have.map((b) => b.h));
+  let next = ladder.length;
+  return renumbered(drawn, new Map(have.map((b, j) => [b.n, to[j] >= 0 ? to[j] + 1 : ++next])));
+}
+
+/**
  * Pool the copies of one letter and score the drawing against the pool.
  *
- * Every copy's bars are paired by height with the copy that has the most bars, then the copies are
+ * Every copy's bars are numbered by one ladder of bar places (onOneLadder), then the copies are
  * grouped by structure and the largest group is pooled. When no group is larger than
  * every other, the copies are put under one reading, and if that
  * still leaves no majority the facets every copy has are pooled instead, if one of them is a system facet (two
@@ -140,28 +226,23 @@ function barsByHeight(drawn, names, pooled) {
  * @param {Facets | null} drawn the drawing's facets, or null to pool only
  */
 export function poolLetter(given, drawn = null) {
-  // Every copy's bars are renumbered by height to the copy with the most bars before the copies are
-  // grouped: bars are numbered from the bottom, so two copies that each read one bar, one at 0.1 and
-  // one at 0.9, would otherwise share a structure and pool a bar at 0.5 that neither shows (#454, review).
-  const barCount = (/** @type {Facets} */ f) => Object.keys(f).filter((k) => /^bar \d+ height$/.test(k)).length;
-  const byHeight = (/** @type {Facets[]} */ cs) => {
-    const ref = cs.reduce((a, f) => (barCount(f) > barCount(a) ? f : a), cs[0]);
-    return cs.map((f) => (f === ref ? f : barsByHeight(f, Object.keys(ref), ref)));
-  };
-  let copies = given.length ? byHeight(given) : given;
+  // Every copy's bars are numbered by one ladder of places before the copies are grouped: bars are
+  // numbered from the bottom, so two copies that each read one bar, one at 0.1 and one at 0.9, would
+  // otherwise share a structure and pool a bar at 0.5 that neither shows (#454, review).
+  let { copies, ladder } = onOneLadder(given);
   /** The copies grouped by structure, largest group first, and whether the first two tie. */
   const rank = (/** @type {Facets[]} */ cs) => {
     /** @type {Map<string, number[]>} */
     const groups = new Map();
     cs.forEach((f, i) => { const k = structureOf(f); groups.set(k, [...(groups.get(k) ?? []), i]); });
-    const ranked = [...groups.entries()].sort((a, b) => b[1].length - a[1].length);
+    const ranked = [...groups.entries()].sort((a, b) => b[1].length - a[1].length || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
     return { ranked, tied: !!ranked[1] && ranked[1][1].length === ranked[0][1].length };
   };
   let { ranked, tied } = rank(copies);
   if (tied && copies.some((f) => !isRound(f)) && copies.some(isRound)) {
     // Before tied copies are intersected, a round copy is put under stem names when any copy reads
     // stems (as the drawing is), and the bars are paired by height again under those names (#454, review).
-    copies = byHeight(given.map((f) => (isRound(f) ? renamed(f, false) : f)));
+    ({ copies, ladder } = onOneLadder(given.map((f) => (isRound(f) ? renamed(f, false) : f))));
     ({ ranked, tied } = rank(copies));
   }
   /** @type {string[]} */
@@ -193,7 +274,7 @@ export function poolLetter(given, drawn = null) {
   const pieceRound = names.includes('side 1');
   const reading = drawn && Object.keys(drawn).length && isRound(drawn) !== pieceRound
     ? { piece: pieceRound ? 'round' : 'stems', drawing: pieceRound ? 'stems' : 'round' } : null;
-  const view = drawn ? barsByHeight(reading ? renamed(drawn, pieceRound) : drawn, names, pooled) : null;
+  const view = drawn ? barsByHeight(reading ? renamed(drawn, pieceRound) : drawn, ladder, pooled) : null;
   /** @type {PooledFacet[]} */
   const facets = names.map((facet) => {
     const values = members.map((i) => copies[i][facet]);
