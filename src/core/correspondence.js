@@ -7,8 +7,9 @@
 // still draws the wrong shape (a rectangle can blend to a point). The report
 // finds, per master and path, the start shift, direction and path order that fit
 // the reference master's shape best, and names the steps that would repair that
-// one master: reversePath, then setStartNode, as edit steps with scope "this"
-// (Kim's decision of 12 December 2026). It never applies them; edit does, as a proposal.
+// one master: reversePath, setStartNode, setPathOrder and renamePoints, as edit steps
+// with scope "this" (Kim's decision of 12 December 2026). It never applies them; edit
+// does, as a proposal.
 //
 //   correspondence(font, glyph, { reference }) -> { reference, masters: [{ master, paths, order, findings }] }
 //
@@ -74,7 +75,7 @@ function candidates(ref, path) {
 /** The path of `paths` whose node box, in the glyph's node box, is nearest each reference path's: master path index per
  * reference index, and whether that matching is certain. The box, not only its centre, tells an o's outer contour from
  * its counter, which share a centre. It is certain when every pair is each other's nearest (among paths with the same
- * point count and closedness) with no other path as near; otherwise a path-order repair would be a guess, so none is offered.
+ * point count and closedness) with no other path exactly as near; otherwise a path-order repair would be a guess, so none is offered.
  * @param {Path[]} refPaths
  * @param {Path[]} paths
  * @returns {{ order: number[], certain: boolean }}
@@ -104,7 +105,7 @@ function pathOrder(refPaths, paths) {
     if (best >= 0) taken.add(best);
     return best;
   });
-  // Each pair must be the nearest both ways, by a clear margin over any other candidate.
+  // Each pair must be the nearest both ways; an exact tie (within TIE) counts as not nearest.
   const certain = order.every((j, i) => j >= 0
     && b.every((_, k) => k === j || !fits(i, k) || d(i, k) - d(i, j) > TIE)
     && a.every((_, k) => k === i || !fits(k, j) || d(k, j) - d(i, j) > TIE));
@@ -155,7 +156,10 @@ export function correspondence(font, glyph, { reference = /** @type {string | un
         const p = layer.paths[ord[i] >= 0 ? ord[i] : i];
         if (!p) return;
         if (!rp.closed || !p.closed) {
-          per.push({ rp, p, best: null, finding: rp.closed !== p.closed ? { kind: 'paths', path: p.id, problem: `${p.id} is ${p.closed ? 'closed' : 'open'} here and ${rp.closed ? 'closed' : 'open'} in ${refMaster.name}`, repair: null, why: 'open and closed paths do not interpolate' } : null });
+          // Two open paths pair as drawn (an open path has one start): they can move in the order, never turn.
+          const asDrawn = rp.closed === p.closed && p.points.length === rp.points.length && kindsOf(p.points) === kindsOf(rp.points)
+            ? { reversed: false, start: p.points[0]?.id, shift: 0, points: p.points, cost: 0 } : null;
+          per.push({ rp, p, best: asDrawn, finding: rp.closed !== p.closed ? { kind: 'paths', path: p.id, problem: `${p.id} is ${p.closed ? 'closed' : 'open'} here and ${rp.closed ? 'closed' : 'open'} in ${refMaster.name}`, repair: null, why: 'open and closed paths do not interpolate' } : null });
           return;
         }
         if (p.points.length !== rp.points.length) {
@@ -195,13 +199,17 @@ export function correspondence(font, glyph, { reference = /** @type {string | un
         // id at once (a swap of two paths' ids cannot be renamed one path at a time). The per-path
         // findings of these paths fold into it, since their renames would clash with this one.
         const problem = `paths fit ${refMaster.name}'s in the order ${order.map((j) => layer.paths[j]?.id ?? '?').join(', ')}, not ${layer.paths.map((p) => p.id).join(', ')}`;
-        const sub = per.filter((x) => x.finding).map((x) => /** @type {Finding} */ (x.finding).problem);
+        const stuck = per.find((x) => !x.best);
         const unsure = !certain ? 'two paths sit about as near the same reference path, so the order is ambiguous'
-          : per.find((x) => !x.best)?.finding?.why ?? null;
+          : stuck ? (stuck.finding?.why ?? `${stuck.p.id} cannot be paired with ${stuck.rp.id} point for point, so the order is not repaired`) : null;
         const pairsAfter = unsure ? null : Object.fromEntries(per.flatMap(({ rp, best }) => /** @type {Candidate} */ (best).points.map((q, j) => [q.id, rp.points[j].id])));
         const pathsAfter = unsure ? null : Object.fromEntries(per.map(({ rp, p }) => [p.id, rp.id]));
         const blocked = pairsAfter && (renameBlocked(layer, per.map(({ p, best }) => ({ path: p, map: Object.fromEntries((/** @type {Candidate} */ (best)).points.map((q, j) => [q.id, /** @type {Record<string, string>} */ (pairsAfter)[q.id]])), reversed: /** @type {Candidate} */ (best).reversed })), { paths: pathsAfter ?? {} }) ?? leftBehind);
         const why = unsure ?? blocked;
+        // With a repair, the paths' own start and direction findings fold into it (their renames would clash);
+        // without one, they stay as they are, each with its own repair, as before.
+        const folded = (/** @type {Finding | null} */ f) => !why && !!f && (f.kind === 'start' || f.kind === 'direction');
+        const sub = per.filter((x) => folded(x.finding)).map((x) => /** @type {Finding} */ (x.finding).problem);
         const rename = Object.fromEntries(Object.entries(pairsAfter ?? {}).filter(([a, b]) => a !== b));
         const renamePaths = Object.fromEntries(Object.entries(pathsAfter ?? {}).filter(([a, b]) => a !== b));
         findings.push({
@@ -215,7 +223,7 @@ export function correspondence(font, glyph, { reference = /** @type {string | un
           pairsAfter,
           ...(why ? { why } : {}),
         });
-        for (const x of per) if (x.finding && x.finding.kind !== 'start' && x.finding.kind !== 'direction') findings.push(x.finding);
+        for (const x of per) if (x.finding && !folded(x.finding)) findings.push(x.finding);
       } else {
         for (const x of per) if (x.finding) findings.push(x.finding);
       }

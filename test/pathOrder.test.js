@@ -170,3 +170,89 @@ test('landmarks: three paths where the greedy match differs from each pair\'s ne
   assert.equal(unsure.repair, null);
   assert.match(unsure.why, /ambiguous/);
 });
+
+test('landmarks: swapped open paths get an order repair; an open path against a closed one gets none and does not throw', () => {
+  const line = (x, id, first) => ({ id, closed: false, points: [[x, 0], [x, 100], [x, 200], [x, 300]].map(([px, py], i) => ({ id: `n${first + i}`, x: px, y: py, kind: 'node', nodeType: 'corner' })) });
+  const font = threeMasterFont();
+  const lay = (mid, paths) => ({ glyph: 'w', masterId: mid, width: 600, paths });
+  font.glyphs.w = { name: 'w', unicodes: [], layers: {
+    'm-light': lay('m-light', [line(0, 'p1', 1), line(500, 'p2', 5)]),
+    'm-regular': lay('m-regular', [line(0, 'p1', 1), line(500, 'p2', 5)]),
+    'm-bold': lay('m-bold', [line(500, 'p1', 1), line(0, 'p2', 5)]),
+  } };
+  const [f] = correspondence(font, 'w').masters.find((m) => m.master === 'Bold').findings;
+  assert.equal(f.kind, 'order');
+  assert.deepEqual(f.repair.map((st) => st.op), ['setPathOrder', 'renamePoints']);
+  const g = runStepsOnGlyph(registry, font.glyphs.w, 'm-bold', f.repair.map(({ op, args }) => ({ op, args })), { allMasters: false }).glyph;
+  assert.deepEqual(g.layers['m-bold'].paths.map((p) => [p.id, p.points[0].id, p.points[0].x]), [['p1', 'n1', 0], ['p2', 'n5', 500]]);
+  // An open path where Regular has a closed one: reported, never repaired, no TypeError.
+  const mixed = threeMasterFont();
+  mixed.glyphs.w = { name: 'w', unicodes: [], layers: {
+    'm-light': lay('m-light', [line(0, 'p1', 1), rect(box(400, 500), 'p2', 5)]),
+    'm-regular': lay('m-regular', [line(0, 'p1', 1), rect(box(400, 500), 'p2', 5)]),
+    'm-bold': lay('m-bold', [rect(box(400, 500), 'p1', 1), { ...line(0, 'p2', 5), closed: true }]),
+  } };
+  const m = correspondence(mixed, 'w').masters.find((x) => x.master === 'Bold');
+  assert.ok(m.findings.every((x) => x.repair === null), JSON.stringify(m.findings));
+});
+
+test('landmarks: an o whose outer contour and counter are swapped is one order finding, not two reversals (paths match by box)', () => {
+  const font = threeMasterFont();
+  const bold = font.glyphs.o.layers['m-bold'];
+  bold.paths = [bold.paths[1], bold.paths[0]];
+  const findings = correspondence(font, 'o').masters.find((m) => m.master === 'Bold').findings;
+  assert.deepEqual(findings.map((f) => f.kind), ['order']);
+  assert.deepEqual(findings[0].repair.map((st) => st.op), ['setPathOrder']);
+  assert.deepEqual(findings[0].repair[0].args.order, ['p1', 'p14']);
+});
+
+test('landmarks: a swapped pair\'s own problem is said once; with no order repair, a path in its place keeps its own repair', () => {
+  const font = stemsFont();
+  // Bold's narrow stem gets a curve, so its segment types differ from Regular's.
+  const narrow = font.glyphs.ll.layers['m-bold'].paths[1];
+  narrow.points.splice(1, 0, { id: 'h20', x: 50, y: 0, kind: 'handle' }, { id: 'h21', x: 100, y: 0, kind: 'handle' });
+  const problems = correspondence(font, 'll').masters.find((m) => m.master === 'Bold').findings.map((f) => f.problem).join(' | ');
+  assert.equal(problems.split('p2 has 6 points here').length - 1, 1, problems);
+  // An ambiguous order (the tie fixture) plus a rotated start on a path that stays in place.
+  const tie = threeMasterFont();
+  const sq = (x, y, id, first, rot = 0) => { const c = [[x, y], [x + 100, y], [x + 100, y + 100], [x, y + 100]]; return rect([...c.slice(rot), ...c.slice(0, rot)], id, first); };
+  const lay = (mid, paths) => ({ glyph: 't', masterId: mid, width: 1000, paths });
+  // A wide bar across the middle with five nodes, unlike any square, so it pairs only with itself.
+  const bar = (rot) => { const c = [[0, 400], [500, 400], [1000, 400], [1000, 450], [0, 450]]; return rect([...c.slice(rot), ...c.slice(0, rot)], 'p4', 13); };
+  const refT = () => [sq(450, 800, 'p1', 1), sq(0, 0, 'p2', 5), sq(900, 0, 'p3', 9), bar(0)];
+  tie.glyphs.t = { name: 't', unicodes: [], layers: {
+    'm-light': lay('m-light', refT()), 'm-regular': lay('m-regular', refT()),
+    'm-bold': lay('m-bold', [sq(0, 0, 'p1', 1), sq(200, 800, 'p2', 5), sq(700, 800, 'p3', 9), bar(2)]),
+  } };
+  const tf = correspondence(tie, 't').masters.find((m) => m.master === 'Bold').findings;
+  assert.equal(tf.find((f) => f.kind === 'order').repair, null);
+  const own = tf.find((f) => f.path === 'p4');
+  assert.equal(own?.kind, 'start', JSON.stringify(tf));
+  assert.ok(own.repair, `p4 is in its place and keeps its one-path repair: ${own.why}`);
+});
+
+test('setPathOrder is strict: a master without one of the ids fails the whole edit', () => {
+  const g = stemsFont().glyphs.ll;
+  g.layers['m-light'].paths[1].id = 'p9';
+  assert.throws(() => runStepsOnGlyph(registry, g, 'm-regular', [{ op: 'setPathOrder', args: { order: ['p2', 'p1'] } }]), /in master m-light/);
+});
+
+test('renamePoints: a path id past the counter moves seq on, and the path map changes the id epoch', () => {
+  const g = stemsFont().glyphs.ll;
+  const ren = (args) => runStepsOnGlyph(registry, g, 'm-bold', [{ op: 'renamePoints', args }], { allMasters: false }).glyph.layers['m-bold'];
+  assert.equal(ren({ map: {}, paths: { p1: 'p30' } }).seq, 30);
+  assert.notEqual(ren({ map: {}, paths: { p1: 'p30' } }).idEpoch, ren({ map: {}, paths: { p1: 'p31' } }).idEpoch);
+});
+
+test('landmarks: a start repair is withheld when the glyph has an intermediate layer in that master', () => {
+  const font = stemsFont({ startLater: true });
+  // Put Bold's paths in Regular's order so only the start is off.
+  const bold = font.glyphs.ll.layers['m-bold'];
+  bold.paths = [{ ...bold.paths[1], id: 'p1', points: bold.paths[1].points.map((q, i) => ({ ...q, id: `n${1 + i}` })) }, { ...bold.paths[0], id: 'p2', points: bold.paths[0].points.map((q, i) => ({ ...q, id: `n${5 + i}` })) }];
+  const start = () => correspondence(font, 'll').masters.find((m) => m.master === 'Bold').findings.find((f) => f.kind === 'start');
+  assert.ok(start().repair, 'negative control: repairable without the intermediate');
+  font.designspace = { ...(font.designspace ?? {}), intermediates: [{ id: 'i1', name: '{600}', master: 'm-bold', location: { wght: 600 }, layer: 'glyphs.{600}' }] };
+  font.glyphs.ll.intermediates = { i1: JSON.parse(json(font, 'm-bold')) };
+  assert.equal(start().repair, null);
+  assert.match(start().why, /intermediate layer in Bold/);
+});
