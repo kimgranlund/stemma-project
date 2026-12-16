@@ -295,6 +295,66 @@ test('stroke: handlesInTriangle cuts a handle short of the crossing, keeps it th
   assert.deepEqual(handlesInTriangle({ x: 0, y: 0 }, { x: 1, y: 0 }, 40, { x: 100, y: 50 }, { x: -1, y: 0 }, 40), { a: 40, b: 40, clamped: 0, short: 0 });
 });
 
+test('stroke: handlesInTriangle keeps the tips in order along the chord where there is no triangle (#339)', async () => {
+  const { handlesInTriangle } = await import('../src/core/geometry.js');
+  const x = { x: 1, y: 0 }, back = { x: -1, y: 0 };
+  // About parallel, tips crossed: the runaway handle is cut to what the other leaves, and the sane one keeps its length.
+  const run = handlesInTriangle({ x: 0, y: 0 }, x, 100, { x: 10, y: 0.2 }, back, 4);
+  assert.equal(run.b, 4);
+  assert.ok(Math.abs(run.a - 5) < 0.01 && run.clamped === 1 && run.short === 0, `a ${run.a}`);
+  // Both runaway: each gets half the room, short of the other tip by the margin.
+  const both = handlesInTriangle({ x: 0, y: 0 }, { x: 0, y: 1 }, 75, { x: 2, y: 28 }, { x: 0, y: -1 }, 75);
+  const k = 28 / Math.hypot(2, 28), room = Math.hypot(2, 28) - 1;
+  assert.ok(Math.abs((both.a + both.b) * k - room) < 1e-9 && both.clamped === 2, `${both.a}, ${both.b}`);
+  // Too short for any room: the floor keeps 1.5 units, and says so.
+  assert.deepEqual(handlesInTriangle({ x: 0, y: 0 }, x, 5, { x: 2.4, y: 0 }, back, 5), { a: 1.5, b: 1.5, clamped: 2, short: 2 });
+  // Guards (these hold on main too): a handle pointing back along the chord, as on a folded side, is left alone, and so are tips in order.
+  assert.deepEqual(handlesInTriangle({ x: 0, y: 0 }, back, 30, { x: 10, y: 0.2 }, back, 30), { a: 30, b: 30, clamped: 0, short: 0 });
+  assert.deepEqual(handlesInTriangle({ x: 0, y: 0 }, x, 3, { x: 10, y: 0.2 }, back, 3), { a: 3, b: 3, clamped: 0, short: 0 });
+});
+
+// Strokes the reader drew from the Ribbon and Dreams lettering pieces (scratch measurement, 2026-12-16): a short, almost
+// plumb or level segment between a stem and a curve. On main their sides' handles crossed, and addExtremes split them
+// into zero handles.
+const RIBBON = { points: [[430.5, 3715.3], [430.5, 3468, 'smooth'], [430.5, 3454, 'o'], [430.6, 3440.3, 'o'], [430.6, 3426.9, 'smooth'], [430.6, 3371, 'o'], [428.5, 3319.1, 'o'], [406.7, 3264.4]], widths: [67.7, 67.7, 62.1, 38.7], cap: 'butt' };
+const DREAMS = { points: [[1441.5, 1558.5], [1704.9, 1464.9, 'smooth'], [1741.8, 1445.4, 'o'], [1766.1, 1410.2, 'o'], [1799.4, 1410.2, 'smooth'], [1809.9, 1410.2, 'o'], [1821.3, 1413.7, 'o'], [1834.3, 1422.3]], width: 114.8, cap: 'butt' };
+
+test('stroke: a short, almost straight segment between a stem and a curve has sides that run forward, so addExtremes leaves no zero handle (#339)', async () => {
+  for (const st of [RIBBON, DREAMS]) assert.deepEqual(await strokeFindings(st), [], st === RIBBON ? 'Ribbon' : 'Dreams');
+  for (const st of [RIBBON, DREAMS]) {
+    const widths = st.widths ?? st.points.filter((p) => p[2] !== 'o').map(() => st.width);
+    const pts = expandStroke(st, { widths, cap: ['butt', 'butt'] }).paths[0].points, n = pts.length;
+    for (let i = 0; i < n; i++) {
+      if (pts[i][2] === 'o' || pts[(i + 1) % n][2] !== 'o') continue;
+      const [p0, p1, p2, p3] = [0, 1, 2, 3].map((k) => ({ x: pts[(i + k) % n][0], y: pts[(i + k) % n][1] }));
+      const cx = p3.x - p0.x, cy = p3.y - p0.y, L2 = cx * cx + cy * cy;
+      // Along its chord, sampled: no side turns back on itself (neither stroke folds anywhere).
+      let last = -Infinity;
+      for (let k = 0; k <= 100; k++) {
+        const q = cubicAt([p0, p1, p2, p3], k / 100), u = ((q.x - p0.x) * cx + (q.y - p0.y) * cy) / L2;
+        assert.ok(u >= last - 1e-9, `a side turns back along its chord at t ${k / 100}`);
+        last = u;
+      }
+    }
+  }
+  // And the sides stay as near the exact offset (a line at even speed, then the two curves) as on main, 3.21 units at worst.
+  const pc = (a, b, c, d) => [a, b, c, d].map(([x, y]) => ({ x, y }));
+  const sk = RIBBON.points, line = [0, 1, 2, 3].map((k) => [sk[0][0], sk[0][1] + ((sk[1][1] - sk[0][1]) * k) / 3]);
+  const out = expandStroke(RIBBON, { widths: RIBBON.widths, cap: ['butt', 'butt'] }).paths[0].points;
+  const err = offsetError([{ c: pc(...line), w0: 67.7, w1: 67.7 }, { c: pc(sk[1], sk[2], sk[3], sk[4]), w0: 67.7, w1: 62.1 }, { c: pc(sk[4], sk[5], sk[6], sk[7]), w0: 62.1, w1: 38.7 }], out);
+  assert.ok(err < 3.25, `${err.toFixed(2)} units off the exact offset`);
+});
+
+test('stroke: an S-curve whose width changes, where the tips are put back in order, stays as close to the exact offset as before (#339)', () => {
+  // Inflected, widths 23 to 97: on main 8.32 units off at worst (the outline of a varying width S is a fit), and the cut moves it to 9.10.
+  // The bound is main's value plus one unit, so a cut that bends a genuine S out of shape fails here.
+  const sk = [[0, 0], [87, 0, 'o'], [65, 101, 'o'], [231, 101]];
+  const r = expandStroke({ points: sk }, { widths: [23, 97], cap: ['butt', 'butt'] });
+  assert.ok(r.clamps.clamped > 0, 'the cut fires on this curve');
+  const err = offsetError([{ c: sk.map(([x, y]) => ({ x, y })), w0: 23, w1: 97 }], r.paths[0].points);
+  assert.ok(err < 8.32 + 1, `${err.toFixed(2)} units off the exact offset`);
+});
+
 test('stroke: a smooth node whose offset turns is a corner on that side, decided once so every master has the same node types', async () => {
   const { createSampleFont } = await import('../src/data/sampleFont.js');
   const { createSession } = await import('../src/agent/session.js');

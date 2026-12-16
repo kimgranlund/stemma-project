@@ -273,15 +273,38 @@ export function lineIntersection(a, da, b, db) {
  * snaps to; 0 for none), the cut handles are also tried with every point rounded to the grid, and cut
  * further while rounding would carry one past: in a long, flat triangle, rounding a short handle's
  * tip turns its line enough to move the crossing by several units.
- * An S-curve or parallel handles have no triangle and come back as they were. clamped counts the
- * handles cut (0, 1 or 2); short counts the times the floor kept one past the crossing.
+ * An S-curve or parallel handles have no triangle; where both still point along the chord, their
+ * tips are kept in order along it (the longer cut first, the same margin and floor), and a handle
+ * that points back along it (a folded side) comes back as it was. clamped counts the handles cut
+ * (0, 1 or 2); short counts the times the floor kept one past the crossing or the other tip.
  * @param {Vec} p0 @param {Vec} d0 @param {number} a @param {Vec} p3 @param {Vec} d1 @param {number} b
  * @param {{ margin?: number, gap?: number, floor?: number, grid?: number }} [opts]
  * @returns {{ a: number, b: number, clamped: number, short: number }}
  */
 export function handlesInTriangle(p0, d0, a, p3, d1, b, { margin = 0.02, gap = 1, floor = 1.5, grid = 1 } = {}) {
   const hit = lineIntersection(p0, d0, p3, d1);
-  if (!hit || hit.s <= 0 || hit.u <= 0) return { a, b, clamped: 0, short: 0 };
+  if (!hit || hit.s <= 0 || hit.u <= 0) {
+    // No triangle: an S-curve or handles about parallel. Where both handles point along the chord,
+    // their tips are kept in order along it, short of each other by the margin: crossed tips make the
+    // curve run back along its chord, and every turn back is an extremum. Tips in order are enough
+    // for the curve to run forward (not needed: a little crossing can still be monotone).
+    const span = dist(p0, p3);
+    if (span < 1e-9) return { a, b, clamped: 0, short: 0 };
+    const c = scale(sub(p3, p0), 1 / span);
+    const ka = dot(d0, c), kb = -dot(d1, c);
+    const room = span - Math.max(span * margin, gap);
+    if (ka <= 0 || kb <= 0 || a * ka + b * kb <= room) return { a, b, clamped: 0, short: 0 };
+    // The longer reach is cut first, down to what the shorter leaves, and never below half the room,
+    // so a sane handle opposite a runaway one keeps its length; neither goes under the floor.
+    let ra = a * ka, rb = b * kb;
+    const half = Math.max(room, 0) / 2;
+    if (ra >= rb) { ra = Math.max(room - rb, half); rb = Math.min(rb, Math.max(room, 0) - ra); }
+    else { rb = Math.max(room - ra, half); ra = Math.min(ra, Math.max(room, 0) - rb); }
+    let na = ra / ka, nb = rb / kb, short = 0;
+    if (na < floor) { na = Math.min(a, floor); short++; }
+    if (nb < floor) { nb = Math.min(b, floor); short++; }
+    return { a: na, b: nb, clamped: (na < a ? 1 : 0) + (nb < b ? 1 : 0), short };
+  }
   let short = 0;
   /** @param {number} h @param {number} reach */
   const cut = (h, reach) => {

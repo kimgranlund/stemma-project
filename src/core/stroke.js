@@ -89,6 +89,9 @@ const LEVEL = 1e-6;
 const SHARE = (3 * Math.PI) / 180;
 /** A line and a curve whose offset tangents at a smooth node are within this angle stay a smooth node: a quarter of a degree, half the tolerance of the quality row `smoothness`, leaving room for rounding. */
 const SMOOTH = (0.25 * Math.PI) / 180;
+// Two offset legs of the control polygon closer than 2 degrees to parallel meet far off, or nowhere
+// the curve goes: the leg's own end is the handle then (a reader's snapped plumb tangents, #339).
+const PARALLEL = Math.sin((2 * Math.PI) / 180);
 
 /** Second derivative of a cubic. @param {Vec[]} c @param {number} t @returns {Vec} */
 const cubicSecond = (c, t) => {
@@ -178,7 +181,7 @@ function offsetSegment(seg, sign, h0, h1, { q0, q3, t0, t1 }, tally) {
   /** @param {{ a: Vec, d: Vec }} L @param {{ a: Vec, d: Vec }} M @param {Vec} fallback @returns {Vec} */
   const meet = (L, M, fallback) => {
     const hit = lineIntersection(L.a, L.d, M.a, M.d);
-    return hit && Math.abs(cross(L.d, M.d)) > 1e-6 ? hit.point : fallback;
+    return hit && Math.abs(cross(L.d, M.d)) > PARALLEL ? hit.point : fallback;
   };
   const c1 = l0 < 1e-9 ? q0 : meet(legs[0], legs[1], legs[0].b);
   const c2 = l1 < 1e-9 ? q3 : meet(legs[1], legs[2], legs[2].a);
