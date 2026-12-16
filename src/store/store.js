@@ -55,10 +55,15 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
     held = { id, base: ulid(), font, known };
     return held.base;
   }
-  /** What the store knows of a project's files on disk is no longer to be trusted: its next save reads them all. */
-  function forget(id) { if (held?.id === id) held.known.disk = null; }
-  /** An import answered: hold its font, with nothing known of its files until its first save. */
-  const imported = (r) => ({ ...r, base: keep(r.projectId, r.font, savedState()) });
+  /** What the store knows of a project's files on disk is no longer to be trusted: its next save lists and reads them all. */
+  function forget(id) { if (held?.id === id) { held.known.disk = null; held.known.listing = null; } }
+  /**
+   * An import answered: hold its font, with what its import save wrote when it says (a compiled font's,
+   * storeImport.js), else with nothing known of its files until its first save. The worker writes no
+   * other request until the import's files are in storage (settle), and a copy that failed is written
+   * again whole and forgotten (request), so what the import save wrote is what is on disk.
+   */
+  const imported = ({ known = null, ...r }) => ({ ...r, base: keep(r.projectId, r.font, known ?? savedState()) });
   const lockName = (id) => `${lockPrefix}:${id}`;
 
   /** Run fn holding the lock on a project folder (or on 'trash'). The locks are not re-entrant: never nest the same name. */
@@ -161,13 +166,13 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
       return { trashEmptied, removed, kept };
     },
 
-    /** Projects in the store: [{ id, name, root }]. */
+    /** Projects in the store: [{ id, name, root }]. Each project folder is looked into level by level (shallowRoot), never listed whole. */
     async list() {
-      const ids = [...new Set((await rootFS.list('projects')).map((p) => p.split('/')[1]))];
+      const ids = (await rootFS.children('projects')).filter((n) => n.endsWith('/')).map((n) => n.slice(0, -1));
       const out = [];
       for (const id of ids) {
         const fs = projectFS(id);
-        const root = findProjectRoot(await fs.list());
+        const root = await shallowRoot(fs);
         // No stemma.json: an import copy cut short or still being written (perhaps by another tab's
         // worker, so it is not removed here), not a project.
         if (root == null) continue;
@@ -185,7 +190,7 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
      * glyph is the held one. Answers { stale: true } when this store does not hold that base.
      * full: compare every file on disk, whatever this store remembers of them.
      * Returns { projectId, root, written, removed, unchanged, manifest, glyphIds, unknownWords,
-     * compared, full, base }: compared and full as saveProject says; base names the font as saved.
+     * compared, full, listed, base }: compared, full and listed as saveProject says; base names the font as saved.
      */
     async save({ font, delta = null, full = false, history = [], sessionId = null, now = Date.now(), extraFiles, removeFiles, unknownWords = null, unknownWordsBase = null }) {
       if (delta) {
@@ -205,11 +210,11 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
         font = { ...font, project: { ...(font.project ?? {}), dir: null, manifest: { ...(font.project?.manifest ?? {}), id } } };
       }
       const known = remember ? (held?.id === id ? held.known : savedState()) : null;
-      if (full && known) known.disk = null;
+      if (full && known) { known.disk = null; known.listing = null; }
       // Held while saving: a safe write replaces stemma.json by a rename, so for a moment it is not there.
       const r = await holding(id, () => saveProject(projectFS(id), font, { history, sessionId, now, extraFiles, removeFiles, unknownWords, unknownWordsBase, known }));
       const base = keep(id, font, known);
-      return { projectId: id, root: r.root, written: r.written, removed: r.removed, unchanged: r.unchanged, manifest: r.manifest, glyphIds: r.glyphIds, unknownWords: r.unknownWords, compared: r.compared, full: r.full, base };
+      return { projectId: id, root: r.root, written: r.written, removed: r.removed, unchanged: r.unchanged, manifest: r.manifest, glyphIds: r.glyphIds, unknownWords: r.unknownWords, compared: r.compared, full: r.full, listed: r.listed, base };
     },
 
     /**
@@ -227,11 +232,12 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
         // that ran in between changed it, and then nothing read is remembered.
         const tokenAt = async (dir) => (dir == null ? null : toText(await fs.read(join(dir, SAVE_TOKEN))));
         const before = await tokenAt(findProjectRoot(await fs.list()));
-        const seen = new Map();
-        const loaded = await loadProject(fs, { seen });
+        const seen = new Map(), listed = new Set();
+        const loaded = await loadProject(fs, { seen, listed });
         const after = await tokenAt(loaded.font.project.dir);
-        // The files read are what is on disk: a save with no edit then reads none of them again.
-        if (before === after && loaded.report.recovered == null) known.disk = seen;
+        // The files read are what is on disk: a save with no edit then reads none of them again, and
+        // lists the folder only if another save has written it since.
+        if (before === after && loaded.report.recovered == null) { known.disk = seen; known.listing = listed; }
         known.token = after;
         return loaded;
       });
@@ -258,7 +264,14 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
      * checkpoint without its objects).
      */
     async readFiles({ projectId, prefix = null, paths = null, bytes = false }) {
-      return holding(projectId, () => readFilesNow(projectFS(projectId), { prefix, paths, bytes }));
+      return holding(projectId, async () => {
+        const fs = projectFS(projectId);
+        // Paths in the project this store holds are read under its folder, with no listing, while the
+        // token on disk says no other save has written the folder since this store last did.
+        const root = paths && held?.id === projectId && held.known.token != null ? held.font.project?.dir : null;
+        if (root != null && toText(await fs.read(join(root, SAVE_TOKEN))) === held.known.token) return readPaths(fs, root, paths, bytes);
+        return readFilesNow(fs, { prefix, paths, bytes });
+      });
     },
 
     /**
@@ -349,13 +362,43 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
 async function readFilesNow(fs, { prefix, paths, bytes }) {
   const all = await fs.list();
   const root = findProjectRoot(all);
+  if (paths) return readPaths(fs, root, paths, bytes);
   const strip = (p) => (root ? p.slice(root.length + 1) : p);
-  const wanted = paths ? paths.map((p) => join(root, p)) : all.filter((p) => strip(p).startsWith(prefix ?? ''));
+  return readEach(fs, all.filter((p) => strip(p).startsWith(prefix ?? '')).map((p) => [strip(p), p]), bytes);
+}
+
+/** Paths relative to the project folder `root`, read: [[path, text or bytes]], a missing one left out. */
+const readPaths = (fs, root, paths, bytes) => readEach(fs, paths.map((p) => join(root, p)).map((p) => [root ? p.slice(root.length + 1) : p, p]), bytes);
+
+/** @param {any} fs @param {Array<[string, string]>} pairs [path to report, path to read] @param {boolean} bytes */
+async function readEach(fs, pairs, bytes) {
   const out = [];
-  for (const p of wanted) {
+  for (const [name, p] of pairs) {
     const data = await fs.read(p);
     if (data == null) continue;
-    out.push([strip(p), bytes ? (typeof data === 'string' ? new TextEncoder().encode(data) : data) : toText(data)]);
+    out.push([name, bytes ? (typeof data === 'string' ? new TextEncoder().encode(data) : data) : toText(data)]);
   }
   return out;
+}
+
+/**
+ * findProjectRoot of a project folder, found level by level with fs.children, so the thousands of
+ * .glif files below the manifest are never listed: the shallowest stemma.json, and of several at that
+ * depth the one whose path sorts first, as findProjectRoot picks from a sorted list.
+ * @param {any} fs @returns {Promise<string | null>}
+ */
+async function shallowRoot(fs) {
+  let level = [''];
+  while (level.length) {
+    const hits = [], next = [];
+    for (const dir of level) {
+      for (const name of await fs.children(dir)) {
+        if (name === 'stemma.json') hits.push(join(dir, name));
+        else if (name.endsWith('/')) next.push(join(dir, name.slice(0, -1)));
+      }
+    }
+    if (hits.length) return dirname(hits.sort()[0]);
+    level = next;
+  }
+  return null;
 }

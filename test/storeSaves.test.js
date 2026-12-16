@@ -359,8 +359,25 @@ test('a save asked for full compares every file, whatever the store remembers', 
   const { font } = await store.load({ projectId });
   const r = await store.save({ font, full: true });
   assert.equal(r.full, true);
+  assert.equal(r.listed, true, 'a full save lists the folder, whatever listing the store holds');
   assert.ok(r.compared > 0);
   assert.equal((await store.save({ font })).full, false);
+});
+
+test('a full save finds a file put in the folder by hand, which a save that trusts its listing does not', async () => {
+  const fs = createMemoryFS();
+  const store = createProjectStore(fs, { remember: true, locks: null });
+  const { projectId, root: dir } = await store.save({ font: createSampleFont() });
+  const { font } = await store.load({ projectId });
+  const glifDir = (await fs.list()).find((p) => p.startsWith(`projects/${projectId}/${dir}/`) && p.endsWith('/n.glif'))?.replace(/n\.glif$/, '');
+  assert.ok(glifDir, 'a glyphs folder');
+  const stray = `${glifDir}stray.glif`;
+  await fs.write(stray, new TextEncoder().encode('<?xml version="1.0"?>\n<glyph name="stray" format="2"/>\n'));
+  const trusting = await store.save({ font });
+  assert.equal(trusting.listed, false);
+  const full = await store.save({ font, full: true });
+  assert.equal(full.listed, true);
+  assert.ok(full.removed.some((p) => p.endsWith('stray.glif')), `the stray glif is found and removed (removed: ${JSON.stringify(full.removed)})`);
 });
 
 test('a font with an id filled on opening takes its digest on the page; a store that has none falls back to the page', async () => {
@@ -563,4 +580,284 @@ test('every store method that reads or writes a project folder or what the store
     assert.ok(locks.names.includes(`stemma-store:${want}`), `${m} holds the lock on ${want} (asked for ${JSON.stringify(locks.names)})`);
   }
   assert.deepEqual(unheld, [], 'no project folder changed without its lock');
+});
+
+// ---------------------------------------------------------------- listing (PR B, Fable's conditions on PR #466, round 2)
+
+/** Count root.list and root.children calls, and the paths read, from now on. */
+function watch(root) {
+  const n = { lists: 0, children: 0, reads: [] };
+  const list = root.list.bind(root), children = root.children.bind(root), read = root.read.bind(root);
+  root.list = (...a) => { n.lists++; return list(...a); };
+  root.children = (...a) => { n.children++; return children(...a); };
+  root.read = (p) => { n.reads.push(p); return read(p); };
+  return { n, reset() { n.lists = 0; n.children = 0; n.reads.length = 0; } };
+}
+
+test('a save that trusts what it remembers lists nothing: it reads the token and the journal by path', async () => {
+  const root = createMemoryFS();
+  const store = createProjectStore(root, { remember: true, locks: null });
+  const { projectId } = await store.save({ font: createSampleFont() });
+  const { font } = await store.load({ projectId });
+  const w = watch(root);
+  const r1 = await store.save({ font: wider(font, 'n') });
+  const r2 = await store.save({ font: wider(font, 'n', 20) });
+  assert.equal(w.n.lists, 0, 'no fs.list call');
+  assert.deepEqual([r1.listed, r2.listed], [false, false]);
+  assert.ok(w.n.reads.some((p) => p.endsWith('cache/saved.json')) && w.n.reads.some((p) => p.endsWith('cache/journal.jsonl')), 'the token and the journal are read by path');
+  assert.ok(r2.written.some((f) => f.endsWith('glyphs/n.glif')));
+  assert.equal(width(await onDisk(root, projectId)), width(font) + 20);
+});
+
+test('a null token never counts as one the store saw: the folder is listed, and the save writes a token so the next one need not', async () => {
+  const root = createMemoryFS();
+  const store = createProjectStore(root, { remember: true, locks: null });
+  const { projectId } = await store.save({ font: createSampleFont() });
+  // As a Stemma from before the token, or a folder copied in without its cache/, leaves it.
+  const token = (await root.list()).find((p) => p.endsWith('cache/saved.json'));
+  await root.remove(token);
+  const { font } = await store.load({ projectId });
+  const w = watch(root);
+  const r1 = await store.save({ font });
+  assert.equal(r1.listed, true, 'listed: no token to trust');
+  assert.ok(await root.read(token), 'a token is written');
+  const r2 = await store.save({ font });
+  assert.equal(r2.listed, false);
+  assert.equal(w.n.lists, 1);
+});
+
+test('a save journal means list, compare every file, and remember nothing', async () => {
+  const root = createMemoryFS();
+  const store = createProjectStore(root, { remember: true, locks: null });
+  const { projectId, root: dir } = await store.save({ font: createSampleFont() });
+  const { font } = await store.load({ projectId });
+  // Another tab's batch, left part way before any rename: the token on disk is still the one this store saw.
+  const other = createProjectStore(root, { remember: true, locks: null });
+  const theirs = (await other.load({ projectId })).font;
+  const rename = root.rename.bind(root);
+  root.rename = () => new Promise(() => {}); // it dies at its first rename, the token's
+  other.save({ font: wider(theirs, 'n', 300) });
+  await new Promise((r) => setTimeout(r, 20));
+  root.rename = rename;
+  assert.ok(await root.read(`projects/${projectId}/${dir}/cache/journal.jsonl`), 'a journal is left');
+  const w = watch(root);
+  const r1 = await store.save({ font });
+  assert.deepEqual([r1.listed, r1.full], [true, true]);
+  const r2 = await store.save({ font });
+  assert.deepEqual([r2.listed, r2.full], [true, true], 'nothing was remembered while the journal was there');
+  assert.ok(w.n.lists >= 2);
+});
+
+test('readFiles by path lists nothing only for the project the store holds, while its token is the one it saw, and reads what a listing reads', async () => {
+  const root = createMemoryFS();
+  const store = createProjectStore(root, { remember: true, locks: null });
+  const a = await store.save({ font: createSampleFont() });
+  const b = await createProjectStore(root, { locks: null }).save({ font: createSampleFont() });
+  await store.load({ projectId: a.projectId });
+  const paths = ['settings/font.json', 'stemma.json', 'no/such.json'];
+  const want = await createProjectStore(root, { locks: null }).readFiles({ projectId: a.projectId, paths });
+  const w = watch(root);
+  assert.deepEqual(await store.readFiles({ projectId: a.projectId, paths }), want);
+  assert.equal(w.n.lists, 0, 'the held project: no listing');
+  await store.readFiles({ projectId: b.projectId, paths });
+  assert.equal(w.n.lists, 1, 'another project is listed');
+  w.reset();
+  await createProjectStore(root, { locks: null }).save({ font: wider((await onDisk(root, a.projectId)), 'n') });
+  w.reset();
+  assert.deepEqual(await store.readFiles({ projectId: a.projectId, paths }), want);
+  assert.equal(w.n.lists, 1, 'after another tab\'s save the held project is listed again');
+});
+
+test('the project list looks into each folder level by level and finds what findProjectRoot finds in a full listing', async () => {
+  const { findProjectRoot } = await import('../src/store/project.js');
+  const root = createMemoryFS();
+  const m = (id, name) => JSON.stringify({ format: 'stemma-project', id, name });
+  const layouts = {
+    '01AAAAAAAAAAAAAAAAAAAAAAAA': [['A.stemma/stemma.json', m('a', 'Alpha')], ['A.stemma/sources/A.ufo/glyphs/a.glif', 'x']],
+    '01BBBBBBBBBBBBBBBBBBBBBBBB': [['stemma.json', m('b', 'At the top')], ['deeper/stemma.json', m('b2', 'Deeper')]],
+    '01CCCCCCCCCCCCCCCCCCCCCCCC': [['z.stemma/stemma.json', m('c', 'Zed')], ['a-b.stemma/stemma.json', m('c2', 'Dash')], ['a/stemma.json', m('c3', 'Slash')]],
+    '01DDDDDDDDDDDDDDDDDDDDDDDD': [['half/sources/x.glif', 'x']],
+    '01EEEEEEEEEEEEEEEEEEEEEEEE': [['one/two/three/stemma.json', m('e', 'Deep')], ['one/four.txt', 'x']],
+  };
+  for (const [id, files] of Object.entries(layouts)) for (const [p, d] of files) await root.write(`projects/${id}/${p}`, d);
+  const want = [];
+  for (const id of Object.keys(layouts)) {
+    const all = (await root.list(`projects/${id}`)).map((p) => p.slice(`projects/${id}/`.length));
+    const dir = findProjectRoot(all);
+    if (dir == null) continue;
+    want.push({ id, name: JSON.parse(new TextDecoder().decode(await root.read(`projects/${id}/${dir ? `${dir}/` : ''}stemma.json`))).name, root: dir });
+  }
+  const w = watch(root);
+  assert.deepEqual(await createProjectStore(root, { locks: null }).list(), want);
+  assert.equal(w.n.lists, 0, 'no folder listed whole');
+});
+
+test('children() on every file system names what list() finds directly in a folder', async () => {
+  const { subFS, createDirectoryFS } = await import('../src/store/fs.js');
+  const { createNodeFS } = await import('../bin/host.mjs');
+  const { join } = await import('node:path');
+  const { mkdtemp, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const files = ['a.txt', 'b/c.txt', 'b/d/e.txt', 'b/d/f.txt', 'g/h.txt', 'zz'];
+  /** What list() implies: the first part of each path under prefix, a folder's with '/'. */
+  const implied = async (fs, prefix) => [...new Set((await fs.list(prefix)).map((p) => (prefix ? p.slice(prefix.length + 1) : p)).map((r) => (r.includes('/') ? r.slice(0, r.indexOf('/') + 1) : r)))].sort();
+  const mem = createMemoryFS(files.map((p) => [`top/${p}`, 'x']));
+  const dir = await mkdtemp(join(tmpdir(), 'stemma-children-'));
+  try {
+    const disk = createNodeFS(dir);
+    for (const p of files) await disk.write(p, 'x');
+    const opfs = createDirectoryFS(fakeHandle(files));
+    for (const [what, fs] of [['memory', mem], ['sub', subFS(mem, 'top')], ['directory', opfs], ['host folder', disk]]) {
+      for (const prefix of ['', 'b', 'b/d', 'g', 'nothing']) {
+        const base = what === 'memory' ? (prefix ? `top/${prefix}` : 'top') : prefix;
+        assert.deepEqual(await fs.children(base), await implied(fs, base), `${what}: ${base || '(root)'}`);
+      }
+    }
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+/** A FileSystemDirectoryHandle holding files (paths), enough for createDirectoryFS to list and read it. */
+function fakeHandle(paths) {
+  const notFound = () => Object.assign(new Error('not found'), { name: 'NotFoundError' });
+  const dir = () => {
+    const kids = new Map();
+    return {
+      kind: 'directory', kids,
+      async getDirectoryHandle(name) { const h = kids.get(name); if (h?.kind !== 'directory') throw notFound(); return h; },
+      async getFileHandle(name) { const h = kids.get(name); if (h?.kind !== 'file') throw notFound(); return h; },
+      async *entries() { yield* kids.entries(); },
+    };
+  };
+  const top = dir();
+  for (const p of paths) {
+    const parts = p.split('/');
+    let d = top;
+    for (const part of parts.slice(0, -1)) { if (!d.kids.has(part)) d.kids.set(part, dir()); d = d.kids.get(part); }
+    d.kids.set(parts[parts.length - 1], { kind: 'file', async getFile() { return { arrayBuffer: async () => new ArrayBuffer(1) }; } });
+  }
+  return top;
+}
+
+/**
+ * Every store method, by what it does to a project folder another store may hold in memory (Fable's
+ * conditions on PR #466, round 2). TOKEN: it changes the folder only in ways that change or remove its
+ * save token, so a store holding it lists the folder at its next save. FORGETS: what it writes leaves
+ * the token alone, and the store that ran it forgets the folder, so its own next save lists it. The rest
+ * write no project folder that a store can hold.
+ */
+const TOKEN = {
+  save: 'renews the token in its own batch, renamed before any other file',
+  load: 'finishes a batch left part way, whose token is in it, or rolls back one that replaced nothing',
+  remove: 'the folder goes, and its token with it',
+  importZip: 'a new folder, or one put in place of a folder with the same project id, never with a token copied in',
+  importFiles: 'the same',
+  importGlyphs: 'a new folder, with a token of its own',
+  importFont: 'the same',
+  copy: 'a new folder under a new id, with no token',
+};
+const FORGETS = {
+  syncLinked: 'writes cache/linked.json, which no save reads or lists for',
+  retryCopy: 'writes a failed import copy again; request forgets that project',
+  settle: 'awaits the import copy, whose files are the ones the import saved and remembers',
+};
+const WRITES_NONE = {
+  freeStorage: 'removes only folders with no stemma.json, which no store holds',
+  list: 'reads', storage: 'reads', digest: 'memory', readFiles: 'reads', exportZip: 'reads', exportFile: 'reads',
+  compareSample: 'reads', ensureGlyphIds: 'memory', request: 'runs the others',
+};
+
+test('every store method that writes a project folder changes its token or makes the store forget it', async () => {
+  const methods = Object.keys(createProjectStore(createMemoryFS(), { locks: null })).filter((k) => typeof createProjectStore(createMemoryFS(), { locks: null })[k] === 'function');
+  assert.deepEqual(methods.filter((m) => !(m in TOKEN) && !(m in FORGETS) && !(m in WRITES_NONE)), [], 'each method is classified');
+  /** A store holding a saved project, whose next save would trust its memory; and that save. */
+  const holder = async () => {
+    const root = createMemoryFS();
+    const a = createProjectStore(root, { remember: true, locks: null });
+    const { projectId, root: dir } = await a.save({ font: createSampleFont() });
+    const { font } = await a.load({ projectId });
+    return { root, a, projectId, dir, font, next: () => a.save({ font }) };
+  };
+  // TOKEN, run by another store on the folder the first one holds.
+  const other = (h) => createProjectStore(h.root, { remember: true, locks: null });
+  const token = {
+    save: async (h) => { await other(h).save({ font: wider((await other(h).load({ projectId: h.projectId })).font, 'n') }); },
+    load: async (h) => {
+      const b = other(h);
+      const { font } = await b.load({ projectId: h.projectId });
+      const rename = h.root.rename.bind(h.root);
+      h.root.rename = () => new Promise(() => {}); // dies at its first rename, its journal ready
+      b.save({ font: wider(font, 'n', 70) });
+      await new Promise((r) => setTimeout(r, 20));
+      h.root.rename = rename;
+      assert.equal((await other(h).load({ projectId: h.projectId })).report.recovered, 'finished');
+    },
+    remove: async (h) => { await other(h).remove({ projectId: h.projectId }); },
+    importFiles: async (h) => {
+      // The folder picked again, cache/ and its token included, as a script could pass it.
+      const files = (await other(h).readFiles({ projectId: h.projectId, prefix: '', bytes: true })).map(([p, d]) => [`${h.dir}/${p}`, d]);
+      assert.ok(files.some(([p]) => p.endsWith('cache/saved.json')));
+      await other(h).importFiles({ files });
+    },
+  };
+  for (const [m, run] of Object.entries(token)) {
+    const h = await holder();
+    await run(h);
+    const r = await h.next();
+    assert.equal(r.listed, true, `${m}: the holder lists the folder`);
+    assert.equal(width(await onDisk(h.root, h.projectId)), width(h.font), `${m}: and its model is what is on disk`);
+  }
+  // FORGETS, run by the store that holds the folder.
+  const h = await holder();
+  await h.a.syncLinked({ projectId: h.projectId, linkedFS: createMemoryFS() });
+  assert.equal((await h.next()).listed, true, 'syncLinked: the store that ran it lists the folder');
+});
+
+test('a load that finished a batch left part way, or saw the token move while it read, remembers nothing (store.js load)', async () => {
+  const root = createMemoryFS();
+  const a = createProjectStore(root, { remember: true, locks: null });
+  const { projectId } = await a.save({ font: createSampleFont() });
+  const b = createProjectStore(root, { remember: true, locks: null });
+  const { font } = await b.load({ projectId });
+  const rename = root.rename.bind(root);
+  // It dies after renaming its token, so the token this load reads before and after is the same one.
+  let k = 0;
+  root.rename = (x, y) => (k++ < 1 ? rename(x, y) : new Promise(() => {}));
+  b.save({ font: wider(font, 'n', 70) });
+  await new Promise((r) => setTimeout(r, 20));
+  root.rename = rename;
+  const opened = await a.load({ projectId });
+  assert.equal(opened.report.recovered, 'finished');
+  const r = await a.save({ font: opened.font });
+  assert.deepEqual([r.full, r.listed], [true, true], 'a recovering load remembers nothing');
+  // With no Web Locks, another save lands between the load's reads: the token moved, so nothing is remembered.
+  const c = createProjectStore(root, { remember: true, locks: null });
+  const theirs = (await c.load({ projectId })).font;
+  const moving = hookedFS(root, LIGHT_N, () => c.save({ font: wider(theirs, 'o', 5) }));
+  const d = createProjectStore(moving, { remember: true, locks: null });
+  const mine = await d.load({ projectId });
+  const r2 = await d.save({ font: mine.font });
+  assert.deepEqual([r2.full, r2.listed], [true, true], 'a load that saw the token move remembers nothing');
+});
+
+test('a copy that fails part way is taken away under its own folder\'s lock (store.js copy)', async () => {
+  const locks = sharedLocks();
+  const root = createMemoryFS();
+  const store = createProjectStore(root, { remember: true, locks });
+  const { projectId } = await store.save({ font: createSampleFont() });
+  const unheld = [];
+  for (const m of ['rename', 'remove', 'removeTree']) {
+    const f = root[m].bind(root);
+    root[m] = (path, ...rest) => {
+      const id = /^projects\/([^/]+)/.exec(path)?.[1];
+      if (id && !locks.held.has(`stemma-store:${id}`)) unheld.push(`${m} ${path}`);
+      return f(path, ...rest);
+    };
+  }
+  const write = root.write.bind(root);
+  let n = 0;
+  root.write = (p, d) => (!p.includes(projectId) && p.startsWith('projects/') && ++n === 3 ? Promise.reject(new Error('disk full')) : write(p, d));
+  await assert.rejects(store.copy({ projectId, familyName: 'Copy' }), /disk full/);
+  root.write = write;
+  assert.deepEqual((await root.list('projects')).filter((p) => !p.includes(projectId)), [], 'the half-made copy is gone');
+  assert.deepEqual(unheld, [], 'and it was taken away under its lock');
 });

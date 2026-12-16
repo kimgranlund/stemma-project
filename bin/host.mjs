@@ -25,7 +25,7 @@ import { hashBytes } from '../src/formats/filePaths.js';
 import { findProjectRoot } from '../src/store/project.js';
 
 /**
- * The six-method file system adapter (src/store/fs.js) over a folder on disk. Every path stays inside
+ * The file system adapter (src/store/fs.js) over a folder on disk. Every path stays inside
  * root: a path with "..", an absolute path, or one that resolves through a link to outside is refused.
  * @param {string} root
  */
@@ -84,6 +84,13 @@ export function createNodeFS(root) {
     // A prefix that a link takes outside the folder is refused, as a read would be; the walk itself skips
     // links (a Dirent for one is neither a folder nor a file), so nothing outside is listed.
     async list(prefix = '') { const p = prefix.split('/').filter((x) => x && x !== '.').join('/'); return (await walk(p ? await inside(at(p)) : base, p)).sort(); },
+    /** The names directly in a folder, each folder's with a trailing '/', as fs.js children. @param {string} [prefix] */
+    async children(prefix = '') {
+      const p = prefix.split('/').filter((x) => x && x !== '.').join('/');
+      let entries;
+      try { entries = await readdir(p ? await inside(at(p)) : base, { withFileTypes: true }); } catch (err) { if (/** @type {any} */ (err).code === 'ENOENT' || /** @type {any} */ (err).code === 'ENOTDIR') return []; throw err; }
+      return entries.filter((e) => e.isFile() || e.isDirectory()).map((e) => (e.isDirectory() ? `${e.name}/` : e.name)).sort();
+    },
     /** @param {string} p @returns {Promise<Uint8Array | null>} */
     async read(p) {
       try { return new Uint8Array(await readFile(await inside(at(p)))); } catch (err) { if (/** @type {any} */ (err).code === 'ENOENT' || /** @type {any} */ (err).code === 'EISDIR') return null; throw err; }
