@@ -310,30 +310,40 @@ export function handlesInTriangle(p0, d0, a, p3, d1, b, { margin = 0.02, gap = 1
     return { a: na, b: nb, clamped: (na < a ? 1 : 0) + (nb < b ? 1 : 0), short };
   }
   let short = 0;
-  /** @param {number} h @param {number} reach */
-  const cut = (h, reach) => {
+  // A level or plumb handle may go down to a unit: commit keeps it on its axis (roundLayer), so it cannot round onto its node.
+  const axis = (/** @type {Vec} */ d, /** @type {number} */ r) => Math.abs(d.x * r) < 1e-3 || Math.abs(d.y * r) < 1e-3;
+  const fa = axis(d0, a) ? Math.min(floor, 1) : floor, fb = axis(d1, b) ? Math.min(floor, 1) : floor;
+  /** @param {number} h @param {number} reach @param {number} least */
+  const cut = (h, reach, least) => {
     const most = reach - Math.max(reach * margin, gap);
     if (h <= most) return h;
-    if (most >= floor) return most;
+    if (most >= least) return most;
     short++;
-    return Math.min(h, floor);
+    return Math.min(h, least);
   };
-  let ra = cut(a, hit.s), rb = cut(b, hit.u);
+  let ra = cut(a, hit.s, fa), rb = cut(b, hit.u, fb);
   if (grid > 0) {
     /** @param {Vec} p */
     const snap = (p) => ({ x: Math.round(p.x / grid) * grid, y: Math.round(p.y / grid) * grid });
     const q0 = snap(p0), q3 = snap(p3);
+    // Commit keeps a level or plumb handle so with its node (roundLayer), so the test does too.
+    /** @param {Vec} p @param {Vec} q @param {Vec} tip */
+    const onAxis = (p, q, tip) => ({ x: Math.abs(tip.x - p.x) < 1e-3 ? q.x : snap(tip).x, y: Math.abs(tip.y - p.y) < 1e-3 ? q.y : snap(tip).y });
     /** Whether the rounded handles leave their triangle: which one, or 0. @param {number} x @param {number} y */
     const past = (x, y) => {
-      const h0 = sub(snap(add(p0, scale(d0, x))), q0), h1 = sub(snap(add(p3, scale(d1, y))), q3);
+      const h0 = sub(onAxis(p0, q0, add(p0, scale(d0, x))), q0), h1 = sub(onAxis(p3, q3, add(p3, scale(d1, y))), q3);
       const r = lineIntersection(q0, h0, q3, h1);
       if (!r || r.s <= 0 || r.u <= 0) return 0;
       return r.s < 1 - 1e-6 ? 1 : r.u < 1 - 1e-6 ? 2 : 0;
     };
     // Each step takes a tenth off, so the floor is reached in a few dozen steps; one still past then counts as short.
     for (let w = past(ra, rb), k = 0; w; w = past(ra, rb), k++) {
-      if (k < 200 && w === 1 && ra * 0.9 >= floor) ra *= 0.9;
-      else if (k < 200 && w === 2 && rb * 0.9 >= floor) rb *= 0.9;
+      // The handle past the crossing is cut first; once it is at its floor, cutting the other turns that one's rounded
+      // line instead, which moves the crossing.
+      if (k < 200 && w === 1 && ra > fa) ra = Math.max(ra * 0.9, fa);
+      else if (k < 200 && w === 2 && rb > fb) rb = Math.max(rb * 0.9, fb);
+      else if (k < 200 && w === 1 && rb > fb) rb = Math.max(rb * 0.9, fb);
+      else if (k < 200 && w === 2 && ra > fa) ra = Math.max(ra * 0.9, fa);
       else { short++; break; }
     }
   }

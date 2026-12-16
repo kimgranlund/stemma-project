@@ -12,12 +12,16 @@
 // inside its triangle, as `check` asks. A width per node gives contrast; the
 // width varies linearly along each segment.
 //
+// A round cap has nodes at its level and plumb points; where one is so near a
+// side's end that the arc between them would have handles that round onto their
+// nodes, the side stops short and one cubic carries the turn (easeAt, #339).
+//
 // The plan records every structural choice (how each join is built on each
-// side, which caps fell back to butt). Run once in the master being edited, the
+// side, which caps fell back to butt, which level or plumb ends are freed). Run once in the master being edited, the
 // plan is passed to the other masters, so every master gets the same points
 // in the same order and they stay compatible.
 
-import { add, sub, scale, len, norm, dot, cross, dist, lerp, signedTurn, lineIntersection, cubicAt, cubicDerivative, handlesInTriangle } from './geometry.js';
+import { add, sub, scale, len, norm, dot, cross, dist, lerp, signedTurn, lineIntersection, cubicAt, cubicDerivative, cubicExtrema, handlesInTriangle } from './geometry.js';
 
 /** @import { Vec } from './types.js' */
 /** A skeleton point: x, y and its type ('o' for a handle; corner when left out). @typedef {[number, number, string?]} SkeletonPoint */
@@ -25,12 +29,20 @@ import { add, sub, scale, len, norm, dot, cross, dist, lerp, signedTurn, lineInt
 /** A skeleton segment as a cubic, between nodes a and b. @typedef {{ type: 'line' | 'cubic', c: Vec[], a: number, b: number }} SkeletonSegment */
 /** One side's offset of a segment. @typedef {{ type: 'line' | 'cubic', p0: Vec, p3: Vec, t0: Vec, t1: Vec, c1?: Vec | null, c2?: Vec | null }} Piece */
 /** @typedef {'merge' | 'kink' | 'intersect' | 'pivot' | 'round' | 'bevel' | 'miter'} JoinKind */
-/** The structural choices, passed from one master to the others. capTurns: for a round cap, the turns in degrees from its first side at which it has a node, so its extremes are nodes. @typedef {{ joins: { left: JoinKind, right: JoinKind }[], caps: string[] | null, capTurns?: (number[] | null)[] | null }} StrokePlan */
+/** The structural choices, passed from one master to the others. capTurns: for a round cap, the turns in degrees from its first side at which it has a node, so its extremes are nodes. @typedef {{ joins: { left: JoinKind, right: JoinKind }[], caps: string[] | null, capTurns?: (number[] | null)[] | null, free?: { left: string[], right: string[] } }} StrokePlan */
 /** @typedef {{ points: SkeletonPoint[], closed?: boolean }} Skeleton */
 
 const MITER_LIMIT = 4; // a miter longer than 4 stroke widths becomes a bevel
 const SMOOTH_TURN = 1; // degrees: a turn this small joins without a corner
-const CAP_NODE_GAP = 3; // degrees: a round cap's level or plumb point this close to a side is left to the side's node
+const CAP_NODE_GAP = 0.01; // degrees: a round cap's level or plumb point this close to a side is left to the side's node (inside the 2% of the arc check ignores)
+// A node exists only where its handles survive rounding to the unit grid (#339, 16 December 2026). A round cap's arc
+// from a side to its first level or plumb node has handles of (4/3)·tan(δ/4)·h; under EASE_HANDLE units they can round
+// onto their node. There the side stops short and one cubic carries the turn into the extreme (easeAt, capPoints).
+const EASE_HANDLE = 1.5;
+const EASE_REACH = 2.5; // units from A to where the eased cubic's handle lines cross: room for a handle of 1.5 cut a unit short of the crossing
+const EASE_REACH_AXIS = 2; // the same from the extreme, whose level or plumb handle may be a unit (handlesInTriangle)
+const EASE_SLACK = 0.5; // units: how far inside the circle an eased extreme may sit so its level or plumb handle survives rounding
+const EASE_EXTREME_ROOM = 4; // units before A in which the side may have no extreme toward the cap's node (easeAt)
 
 /** @param {number} x @param {number} y @returns {Vec} */
 const P = (x, y) => ({ x, y });
@@ -85,6 +97,9 @@ function tangent(c, t) {
 
 /** A skeleton tangent this close to level or plumb is kept, so the node stays the side's extremum, as `check` asks. */
 const LEVEL = 1e-6;
+const NOT_FREE = /** @type {[boolean, boolean]} */ ([false, false]);
+/** A side folds, or nearly, where 1 - sign·h·κ is under this: a level or plumb end there beside a line is freed (freeEnds). */
+const FOLD_FREE = 0.25;
 /** Two curves' offset tangents at a smooth node within this angle (radians, 3 degrees) are made one. */
 const SHARE = (3 * Math.PI) / 180;
 /** A line and a curve whose offset tangents at a smooth node are within this angle stay a smooth node: a quarter of a degree, half the tolerance of the quality row `smoothness`, leaving room for rounding. */
@@ -101,6 +116,12 @@ const cubicSecond = (c, t) => {
   return { x: 6 * mt * (p2.x - 2 * p1.x + p0.x) + 6 * t * (p3.x - 2 * p2.x + p1.x), y: 6 * mt * (p2.y - 2 * p1.y + p0.y) + 6 * t * (p3.y - 2 * p2.y + p1.y) };
 };
 
+/** 1 - sign·h·κ at t on a skeleton cubic: below 0 the side at half-width h folds there. @param {Vec[]} c @param {number} sign @param {number} h @param {number} t */
+const foldAt = (c, sign, h, t) => {
+  const d = cubicDerivative(c, t), speed = len(d);
+  return 1 - sign * h * (speed > 1e-6 * Math.max(dist(c[0], c[3]), 1) ? cross(d, cubicSecond(c, t)) / speed ** 3 : 0);
+};
+
 /**
  * The ends of one segment's offset on one side (sign +1 left, -1 right), half-widths h0 and h1 at its
  * ends, with the offset's own end tangents. The offset is O(t) = B(t) + sign*h(t)*n(t), h linear in t
@@ -115,21 +136,42 @@ const cubicSecond = (c, t) => {
  * @param {number} sign
  * @param {number} h0
  * @param {number} h1
+ * @param {[boolean, boolean]} [free] whether the start and the end give up a level or plumb tangent (freeEnds): the exact
+ *   tangent then, or on a fold the secant to where the side stops folding
  * @returns {{ q0: Vec, q3: Vec, t0: Vec, t1: Vec }}
  */
-function offsetEnds(seg, sign, h0, h1) {
+function offsetEnds(seg, sign, h0, h1, free = NOT_FREE) {
   const c = seg.c;
   const T0 = tangent(c, 0), T1 = tangent(c, 1);
   const q0 = add(c[0], scale(left(T0), sign * h0));
   const q3 = add(c[3], scale(left(T1), sign * h1));
   if (seg.type === 'line') { const d = len(sub(q3, q0)) > 1e-9 ? norm(sub(q3, q0)) : T0; return { q0, q3, t0: d, t1: d }; }
   const chord = dist(c[0], c[3]);
+  /** 1 - sign·h·κ at t: below 0 the side folds there. @param {number} t */
+  const fAt = (t) => foldAt(c, sign, h0 + (h1 - h0) * t, t);
   /** @param {0 | 1} t @param {Vec} T @param {number} h */
   const along = (t, T, h) => {
-    if (Math.abs(T.x) < LEVEL || Math.abs(T.y) < LEVEL) return T;
+    const axis = Math.abs(T.x) < LEVEL || Math.abs(T.y) < LEVEL;
+    if (axis && !free[t]) return T;
     const d = cubicDerivative(c, t), speed = len(d);
-    const kappa = speed > 1e-6 * Math.max(chord, 1) ? cross(d, cubicSecond(c, t)) / speed ** 3 : 0;
-    const f = 1 - sign * h * kappa;
+    const f = fAt(t);
+    if (axis && f < FOLD_FREE) {
+      // A free end on a fold: the secant to the exact offset where the side stops folding, so the counter has a corner
+      // there rather than a side that runs a few units the wrong way and back (#339).
+      for (let k = 1; k <= 64; k++) {
+        const u = t === 0 ? k / 64 : 1 - k / 64;
+        if (fAt(u) <= FOLD_FREE) continue;
+        const du = cubicDerivative(c, u), o = add(cubicAt(c, u), scale(left(len(du) > 1e-9 ? norm(du) : T), sign * (h0 + (h1 - h0) * u)));
+        const end = t === 0 ? add(c[0], scale(left(T), sign * h0)) : add(c[3], scale(left(T), sign * h1));
+        const v = t === 0 ? sub(o, end) : sub(end, o);
+        if (len(v) > 1e-9) return norm(v);
+        break;
+      }
+      // No secant: the whole segment folds (a half-width past the radius all along it). The end then takes the exact
+      // tangent below, which the fold turns backward; that is the direction the whole folded side runs, so its piece
+      // has a triangle. Keeping the level or plumb tangent there instead left zero handles at half-widths of 1.1 and
+      // 1.2 times the radius (the fold sweep in test/stroke.test.js; Fable's review of PR #462, note 4).
+    }
     const v = add(scale(T, (speed > 1e-6 * Math.max(chord, 1) ? speed : chord) * f), scale(left(T), sign * (h1 - h0)));
     return len(v) > 1e-9 ? norm(v) : T;
   };
@@ -206,6 +248,129 @@ function arc(center, a, b) {
   return [add(a, scale(left(ra), k)), sub(b, scale(left(rb), k))];
 }
 
+/** The part of a skeleton segment between t = ta and t = tb, as a segment of the same type.
+ * @param {SkeletonSegment} seg @param {number} ta @param {number} tb @returns {SkeletonSegment}
+ */
+function subSegment(seg, ta, tb) {
+  const at = (/** @type {number} */ t) => cubicAt(seg.c, t);
+  if (seg.type === 'line') { const p = lerp(seg.c[0], seg.c[3], ta), q = lerp(seg.c[0], seg.c[3], tb); return { ...seg, c: [p, lerp(p, q, 1 / 3), lerp(p, q, 2 / 3), q] }; }
+  // A cubic's part: its ends, with end derivatives scaled by the part's share of t.
+  const k = (tb - ta) / 3, p0 = at(ta), p3 = at(tb);
+  return { ...seg, c: [p0, add(p0, scale(cubicDerivative(seg.c, ta), k)), sub(p3, scale(cubicDerivative(seg.c, tb), k)), p3] };
+}
+
+/**
+ * Whether a side stops short of a round cap, and where: the rule that a node exists only where its handles survive
+ * rounding (#339). The arc from the side's end to the cap's first level or plumb node turns by delta degrees, with
+ * handles of (4/3)·tan(delta/4)·h; under EASE_HANDLE units the side stops at A, about h·delta (at least 3 units, at
+ * most a third of the side) short of its end, and one cubic carries the turn on to the extreme (capPoints). Decided per
+ * master: it moves A and adds no node, so every master keeps the same points.
+ * @param {SkeletonSegment} seg the first or last skeleton segment
+ * @param {number} sign +1 left side, -1 right
+ * @param {number} ha half-width at the segment's start
+ * @param {number} hb half-width at its end
+ * @param {'start' | 'end'} which
+ * @param {number} delta degrees from the side's end to the cap's nearest node
+ * @param {'from' | 'to'} role whether the cap turns out of this side (its first node follows) or into it (its last node comes before)
+ * @returns {{ t: number, e: number, fits: boolean } | null} t: A's skeleton parameter; e: how far the extreme sits inside
+ *   the circle; fits: whether the eased cubic has room for handles that survive the grid (strokePlan leaves out a
+ *   node where it does not)
+ */
+function easeAt(seg, sign, ha, hb, which, delta, role) {
+  const h = which === 'end' ? hb : ha;
+  if (!(delta > 0) || (4 / 3) * Math.tan((delta * Math.PI) / 720) * h >= EASE_HANDLE) return null;
+  // The side's exact end S and its direction toward the cap there (a width that changes tilts it off the circle's tangent).
+  const ends = offsetEnds(seg, sign, ha, hb);
+  const S = which === 'end' ? ends.q3 : ends.q0;
+  const center = seg.c[which === 'end' ? 3 : 0], r0 = norm(sub(S, center));
+  // The cap's node: delta degrees on around the circle from S (before S, for the side the cap turns into).
+  const a = Math.atan2(r0.y, r0.x) + ((role === 'from' ? 1 : -1) * delta * Math.PI) / 180, rX = { x: Math.cos(a), y: Math.sin(a) };
+  const v = scale(left(rX), role === 'from' ? -1 : 1); // the extreme's handle direction, back toward the side
+  const toward = which === 'end' ? ends.t1 : scale(ends.t0, -1);
+  // Move the extreme inward by as little as lets its handle line cross the side's EASE_REACH from it; A then stops far
+  // enough back that its own handle has as much room.
+  // At EASE_SLACK without that room, the extreme stays there with what room it has; with no crossing at all, no easing.
+  // Where the two lines are nearly parallel (delta a hundredth of a degree), a fiftieth of EASE_SLACK moves the crossing
+  // tens of units back, which set A that far back on one side and not the other and turned a thin stroke's outline
+  // clockwise (#339, Fable's review of PR #462). So the step that first reaches is halved down to the least e that does:
+  // the crossing is then EASE_REACH_AXIS from the extreme, and A's set-back stays within a few units of S.
+  const hitAt = (/** @type {number} */ x) => lineIntersection(add(center, scale(rX, h - x)), v, S, toward);
+  let e = 0, z = 0, crossed = false;
+  for (let k = 0; k <= 50; k++) {
+    e = (EASE_SLACK * k) / 50;
+    const hit = hitAt(e);
+    if (!hit || hit.s <= 0) continue;
+    z = hit.u; crossed = true;
+    if (hit.s >= EASE_REACH_AXIS) {
+      let lo = k > 0 ? (EASE_SLACK * (k - 1)) / 50 : e, hi = e;
+      for (let i = 0; i < 40 && hi - lo > 1e-9; i++) { const m = (lo + hi) / 2, hm = hitAt(m); if (hm && hm.s >= EASE_REACH_AXIS) hi = m; else lo = m; }
+      e = hi; z = /** @type {{ u: number }} */ (hitAt(hi)).u;
+      break;
+    }
+  }
+  if (!crossed) return null;
+  /** The exact offset at t. @param {number} t */
+  const O = (t) => { const d = cubicDerivative(seg.c, t); const n = len(d) > 1e-9 ? left(norm(d)) : left(tangent(seg.c, t < 0.5 ? 0 : 1)); return add(cubicAt(seg.c, t), scale(n, sign * (ha + (hb - ha) * t))); };
+  const tEnd = which === 'end' ? 1 : 0;
+  let length = 0;
+  for (let k = 1, prev = O(0); k <= 64; k++) { const q = O(k / 64); length += dist(prev, q); prev = q; }
+  const want = Math.min(Math.max((h * delta * Math.PI) / 180, 3, EASE_REACH - z), length / 3);
+  // Walk in from the end until the offset is `want` away, then halve the step.
+  let lo = tEnd, hi = tEnd;
+  for (let k = 1; k <= 64; k++) { hi = which === 'end' ? 1 - k / 64 : k / 64; if (dist(O(hi), S) >= want) break; lo = hi; }
+  for (let k = 0; k < 40; k++) { const m = (lo + hi) / 2; if (dist(O(m), S) < want) lo = m; else hi = m; }
+  const t = (lo + hi) / 2;
+  if (!(t > 0 && t < 1)) return null;
+  // The side must not have its own extreme toward the cap's node near A, from a few units before A to S: addExtremes
+  // would split the side there, a unit or two from A, into a piece whose handles round onto their nodes (a two-master
+  // fuzz, 16 December 2026). Such an end does not fit.
+  let from = t;
+  for (let k = 1; k <= 64; k++) { from = tEnd === 1 ? t * (1 - k / 64) : t + (1 - t) * (k / 64); if (dist(O(from), O(t)) >= EASE_EXTREME_ROOM) break; }
+  let turnsBack = false;
+  for (let k = 0, prev = NaN, sgn = 0; k <= 48; k++) {
+    const y = dot(O(from + ((tEnd - from) * k) / 48), rX);
+    if (k > 0) { const d = Math.sign(Math.round((y - prev) * 1e6)); if (d && sgn && d !== sgn) turnsBack = true; if (d) sgn = d; }
+    prev = y;
+  }
+  if (turnsBack) return { t, e, fits: false };
+  // Whether the eased cubic has room: its handles, as capPoints draws them (easeHandles), neither round onto their nodes
+  // nor leave their triangle once rounded. A side that folds at its end, or meets the cap at a corner (a width that
+  // changes fast tilts it), can run past the extreme's line first, or cross it too soon.
+  const part = which === 'end' ? subSegment(seg, 0, t) : subSegment(seg, t, 1), hA = ha + (hb - ha) * t;
+  const pe = which === 'end' ? offsetEnds(part, sign, ha, hA) : offsetEnds(part, sign, hA, hb);
+  const A = which === 'end' ? pe.q3 : pe.q0, dirA = which === 'end' ? pe.t1 : scale(pe.t0, -1);
+  const X = add(center, scale(rX, h - e)), tri = lineIntersection(A, dirA, X, v);
+  if (!tri || tri.s <= 0 || tri.u <= 0) return { t, e, fits: false };
+  const k = handlesInTriangle(A, dirA, (2 / 3) * tri.s, X, v, (2 / 3) * tri.u);
+  const snap = (/** @type {Vec} */ p) => P(Math.round(p.x), Math.round(p.y));
+  const a0 = snap(A), a1 = sub(snap(add(A, scale(dirA, k.a))), a0), x0 = snap(X), x1 = sub(snap(add(X, scale(v, k.b))), x0);
+  if (len(a1) === 0 || len(x1) === 0) return { t, e, fits: false };
+  const hit = lineIntersection(a0, a1, x0, x1);
+  if (hit && hit.s > 0 && hit.u > 0 && (hit.s < 1 - 1e-6 || hit.u < 1 - 1e-6)) return { t, e, fits: false };
+  // Nor an extremum inside it (A's side may dip before it turns), where addExtremes would split off a piece a fraction
+  // of a unit long; with the node left out, addExtremes puts the extreme on the arc instead.
+  const q = [A, add(A, scale(dirA, k.a)), add(X, scale(v, k.b)), X];
+  return { t, e, fits: ![...cubicExtrema(q, 'x'), ...cubicExtrema(q, 'y')].some((u) => u > 0.02 && u < 0.98) };
+}
+
+/** The outline's direction going counterclockwise around a cap's centre at q. @param {Vec} at @param {Vec} q */
+const tangentAround = (at, q) => left(norm(sub(q, at)));
+
+/**
+ * Handles for the cubic from p (travelling dp) to q (arriving travelling dq): two thirds of the way to where their lines
+ * cross, as a circular arc's are near enough, then kept in their triangle once rounded (handlesInTriangle).
+ * @param {Vec} p @param {Vec} dp @param {Vec} q @param {Vec} dq @param {{ clamped: number, short: number }} tally
+ * @returns {[Vec, Vec]}
+ */
+function easeHandles(p, dp, q, dq, tally) {
+  const back = scale(dq, -1), hit = lineIntersection(p, dp, q, back);
+  let a = dist(p, q) / 3, b = a;
+  if (hit && hit.s > 0 && hit.u > 0) { a = (2 / 3) * hit.s; b = (2 / 3) * hit.u; }
+  const k = handlesInTriangle(p, dp, a, q, back, b);
+  tally.clamped += k.clamped; tally.short += k.short;
+  return [add(p, scale(dp, k.a)), add(q, scale(back, k.b))];
+}
+
 /**
  * The structural choice for a join on one side.
  * @param {SkeletonSegment} segIn
@@ -241,6 +406,34 @@ function turnsAt(segs, ends, j) {
 }
 
 /**
+ * The level or plumb segment ends on one side that give up their axis (offsetEnds): where the side folds there (1 -
+ * sign·h·κ under FOLD_FREE) beside a line of the same direction. The line carries the extreme, so the curve may take the
+ * secant past its fold and meet it at a corner; kept level, the curve's side ran a few units the wrong way and back,
+ * which addExtremes split into pieces whose handles round to nothing (#339). Between two curves the node itself is the
+ * extreme, so it keeps its axis. Keys are `segment:end`.
+ * @param {SkeletonSegment[]} segs
+ * @param {number} sign
+ * @param {number[]} widths
+ * @returns {string[]}
+ */
+function freeEnds(segs, sign, widths) {
+  /** @type {string[]} */
+  const out = [];
+  segs.forEach((seg, k) => {
+    if (seg.type === 'line') return;
+    for (const end of /** @type {(0 | 1)[]} */ ([0, 1])) {
+      const T = tangent(seg.c, end);
+      if (!(Math.abs(T.x) < LEVEL || Math.abs(T.y) < LEVEL)) continue;
+      const next = segs[end ? (k + 1) % segs.length : (k - 1 + segs.length) % segs.length];
+      const beside = next !== seg && next.type === 'line' && (end ? next.a === seg.b : next.b === seg.a) && Math.abs(cross(T, tangent(next.c, 0))) < LEVEL;
+      if (!beside) continue;
+      if (foldAt(seg.c, sign, (end ? widths[seg.b] : widths[seg.a]) / 2, end) < FOLD_FREE) out.push(`${k}:${end}`);
+    }
+  });
+  return out;
+}
+
+/**
  * Decide joins and caps from geometry, and with the widths, which smooth nodes kink on a side.
  * @param {Skeleton} skeleton
  * @param {{ cap?: string[], join?: string, widths?: number[], masters?: { skeleton: Skeleton, widths: number[] }[] }} [options]
@@ -260,16 +453,29 @@ export function strokePlan(skeleton, { cap = ['butt', 'butt'], join = 'miter', w
   // A smooth skeleton node whose offset turns by a corner on one side (the width's rate of change differs
   // across it) is a kink there: one node, typed corner, each piece keeping its own tangent. It is a kink
   // when it turns in any master, so the node has one type in every master and none is pulled off its offset.
+  // A level or plumb end that gives up its axis in any master gives it up in all (freeEnds), so the kinks below see it.
   const shapes = masters ?? (widths ? [{ skeleton, widths }] : []);
+  /** @type {SkeletonSegment[][]} */
+  const owns = [];
   for (const shape of shapes) {
-    /** @type {SkeletonSegment[]} */
-    let own;
-    try { own = skeletonSegments(shape.skeleton.points, shape.skeleton.closed).segs; } catch { continue; } // refused, with its master named, when it is expanded
+    try { owns.push(skeletonSegments(shape.skeleton.points, shape.skeleton.closed).segs); } catch { owns.push([]); } // refused, with its master named, when it is expanded
+  }
+  /** @type {{ left: string[], right: string[] }} */
+  const free = { left: [], right: [] };
+  shapes.forEach((shape, m) => {
+    if (owns[m].length !== n) return;
     for (const [sign, side] of /** @type {[number, 'left' | 'right'][]} */ ([[1, 'left'], [-1, 'right']])) {
-      const ends = own.map((seg) => offsetEnds(seg, sign, shape.widths[seg.a] / 2, shape.widths[seg.b] / 2));
+      for (const key of freeEnds(owns[m], sign, shape.widths)) if (!free[side].includes(key)) free[side].push(key);
+    }
+  });
+  shapes.forEach((shape, m) => {
+    const own = owns[m];
+    if (!own.length) return;
+    for (const [sign, side] of /** @type {[number, 'left' | 'right'][]} */ ([[1, 'left'], [-1, 'right']])) {
+      const ends = own.map((seg, k) => offsetEnds(seg, sign, shape.widths[seg.a] / 2, shape.widths[seg.b] / 2, freeOf(free[side], k)));
       joins.forEach((jn, j) => { if (jn[side] === 'merge' && turnsAt(own, ends, j)) jn[side] = 'kink'; });
     }
-  }
+  });
   const caps = skeleton.closed ? null : [0, 1].map((k) => {
     const want = cap[k];
     if (want !== 'horizontal' && want !== 'vertical') return want;
@@ -288,10 +494,30 @@ export function strokePlan(skeleton, { cap = ['butt', 'butt'], join = 'miter', w
     const a0 = Math.atan2(-u.x, u.y) * 180 / Math.PI;
     const turns = [];
     for (let m = Math.ceil((a0 + CAP_NODE_GAP) / 90) * 90; m < a0 + 180 - CAP_NODE_GAP; m += 90) turns.push(Math.round((m - a0) * 1000) / 1000);
+    // A node so near a side that the arc between them must be eased (easeAt), in a master where no eased cubic keeps
+    // its handles off their nodes and in their triangle once rounded, is left to the side's own end, as the 3-degree
+    // gap did before #339: there the arc of a fraction of a degree had handles that rounded onto their nodes (a
+    // two-master fuzz, 16 December 2026). That is a side that folds at its end, so it has no point to stop short at,
+    // or one a changing width tilts past or too near the extreme's line.
+    // Decided from every master, so the node is in all of them or in none. The cap turns out of the left side at the
+    // start and out of the right side at the end.
+    const [fromSign, toSign] = k === 0 ? [1, -1] : [-1, 1], which = k === 0 ? 'start' : 'end';
+    const crowded = (/** @type {number} */ sign, /** @type {number} */ delta, /** @type {'from' | 'to'} */ role) => shapes.some((shape, m) => {
+      const own = owns[m], seg = own.length === n ? own[k === 0 ? 0 : n - 1] : null;
+      if (!seg) return false;
+      const ha = shape.widths[seg.a] / 2, hb = shape.widths[seg.b] / 2;
+      if ((4 / 3) * Math.tan((delta * Math.PI) / 720) * (k === 0 ? ha : hb) >= EASE_HANDLE) return false;
+      return !easeAt(seg, sign, ha, hb, which, delta, role)?.fits;
+    });
+    if (turns.length > 1 && crowded(fromSign, turns[0], 'from')) turns.shift();
+    if (turns.length > 1 && crowded(toSign, 180 - turns[turns.length - 1], 'to')) turns.pop();
     return turns.length ? turns : [90];
   });
-  return { joins, caps, capTurns };
+  return { joins, caps, capTurns, ...(free.left.length || free.right.length ? { free } : {}) };
 }
+
+/** A segment's free ends from a plan's list. @param {string[] | undefined} list @param {number} k @returns {[boolean, boolean]} */
+const freeOf = (list, k) => (list?.length ? [list.includes(`${k}:0`), list.includes(`${k}:1`)] : NOT_FREE);
 
 /**
  * Expand a skeleton. widths: one width per skeleton node. Returns { paths, plan }
@@ -310,9 +536,47 @@ export function expandStroke(skeleton, { widths, cap = ['butt', 'butt'], join = 
   if (thePlan.joins.length !== (skeleton.closed ? segs.length : segs.length - 1)) throw new Error('the stroke plan does not fit this skeleton; the masters differ in structure');
   const half = widths.map((w) => w / 2);
   const clamps = { clamped: 0, short: 0 };
+  const [capStart, capEnd] = thePlan.caps ?? ['butt', 'butt'];
+  const [turnsStart, turnsEnd] = thePlan.capTurns ?? [null, null];
+  const last = nodes.length - 1;
+  /** Where each side stops short of a round cap (easeAt), on its first and last segment. @type {Record<'left' | 'right', { start?: { t: number, e: number }, end?: { t: number, e: number } }>} */
+  const eased = { left: {}, right: {} };
+  /** @type {Record<'left' | 'right', Record<number, { seg: SkeletonSegment, h0: number, h1: number }>>} */
+  const trimmed = { left: {}, right: {} };
+  if (!skeleton.closed) {
+    // The end cap turns from the right side's end to the left side's; the start cap from the left side's start to the right side's.
+    if (capEnd === 'round' && turnsEnd) {
+      const seg = segs[segs.length - 1];
+      const r = easeAt(seg, -1, half[seg.a], half[seg.b], 'end', turnsEnd[0], 'from'), l = easeAt(seg, 1, half[seg.a], half[seg.b], 'end', 180 - turnsEnd[turnsEnd.length - 1], 'to');
+      if (r) eased.right.end = r;
+      if (l) eased.left.end = l;
+    }
+    if (capStart === 'round' && turnsStart) {
+      const seg = segs[0];
+      const l = easeAt(seg, 1, half[seg.a], half[seg.b], 'start', turnsStart[0], 'from'), r = easeAt(seg, -1, half[seg.a], half[seg.b], 'start', 180 - turnsStart[turnsStart.length - 1], 'to');
+      if (l) eased.left.start = l;
+      if (r) eased.right.start = r;
+    }
+  }
   /** @param {number} sign @param {'left' | 'right'} side */
   const sideOf = (sign, side) => {
-    const ends = segs.map((seg) => offsetEnds(seg, sign, half[seg.a], half[seg.b]));
+    const ends = segs.map((seg, k) => offsetEnds(seg, sign, half[seg.a], half[seg.b], freeOf(thePlan.free?.[side], k)));
+    // An eased cap junction (easeAt): the side stops at A, short of the cap, and a cubic carries the turn on to the
+    // extreme. The piece is the offset of the part of its skeleton segment up to A, so it stays on the exact offset.
+    const cut = eased[side];
+    if (cut.start || cut.end) {
+      const k0 = 0, k1 = segs.length - 1;
+      for (const k of new Set([k0, k1])) {
+        const ta = k === k0 && cut.start ? cut.start.t : 0, tb = k === k1 && cut.end ? cut.end.t : 1;
+        if (ta === 0 && tb === 1) continue;
+        const sub = subSegment(segs[k], ta, tb), ha = half[segs[k].a], hb = half[segs[k].b];
+        const h0 = ha + (hb - ha) * ta, h1 = ha + (hb - ha) * tb;
+        trimmed[side][k] = { seg: sub, h0, h1 };
+        const e = offsetEnds(sub, sign, h0, h1, freeOf(thePlan.free?.[side], k));
+        if (ta > 0) { ends[k].q0 = e.q0; ends[k].t0 = e.t0; }
+        if (tb < 1) { ends[k].q3 = e.q3; ends[k].t1 = e.t1; }
+      }
+    }
     // At a smooth skeleton node the exact offset turns by a corner wherever the width's rate of change
     // differs across the node. The plan says which: a merge is a smooth node, where two curves take the
     // mean of their own tangents (within SHARE of each other in every master the plan was made from) and a
@@ -321,13 +585,24 @@ export function expandStroke(skeleton, { widths, cap = ['butt', 'butt'], join = 
     // by up to half the corner. A merge that turns here all the same (a plan made before kinks were
     // planned, or without this master's widths) keeps each piece's own as well, as a smooth node. A level
     // or plumb node needs nothing here, since both curves keep the skeleton's tangent there (offsetEnds).
+    // A merge or a kink is one node, halfway between the two pieces' ends (they differ by rounding error only, or by a
+    // width that differs across the node); it is placed before the handles are solved, so their test against the grid
+    // sees the node where it will be (#339: a hundredth of a unit moved later rounded Create's node the other way).
+    thePlan.joins.forEach((jn, j) => {
+      if (jn[side] !== 'merge' && jn[side] !== 'kink') return;
+      const k = (j + 1) % segs.length, m = lerp(ends[j].q3, ends[k].q0, 0.5);
+      ends[j].q3 = ends[k].q0 = m;
+    });
     thePlan.joins.forEach((jn, j) => {
       if (jn[side] !== 'merge') return;
       const k = (j + 1) % segs.length, a = ends[j], b = ends[k];
       if (segs[j].type === 'line' || segs[k].type === 'line' || turnsAt(segs, ends, j)) return;
       a.t1 = b.t0 = norm(add(a.t1, b.t0));
     });
-    return segs.map((seg, k) => ({ ...offsetSegment(seg, sign, half[seg.a], half[seg.b], ends[k], clamps), seg, side }));
+    return segs.map((seg, k) => {
+      const tr = trimmed[side][k];
+      return { ...(tr ? offsetSegment(tr.seg, sign, tr.h0, tr.h1, ends[k], clamps) : offsetSegment(seg, sign, half[seg.a], half[seg.b], ends[k], clamps)), seg, side };
+    });
   };
   const L = sideOf(1, 'left'), R = sideOf(-1, 'right');
 
@@ -400,19 +675,26 @@ export function expandStroke(skeleton, { widths, cap = ['butt', 'butt'], join = 
   }
   // Open: right side forward, end cap, left side backward, start cap.
   const right = walk(R, 'right'), leftSide = walk(L, 'left');
-  const [capStart, capEnd] = thePlan.caps ?? ['butt', 'butt'];
-  const endNode = nodes[nodes.length - 1].p, startNode = nodes[0].p;
+  const endNode = nodes[last].p, startNode = nodes[0].p;
   const tEnd = tangent(segs[segs.length - 1].c, 1), tStart = tangent(segs[0].c, 0);
   applyCut(right, 'end', capEnd, endNode, tEnd);
   applyCut(leftSide, 'end', capEnd, endNode, tEnd);
   applyCut(right, 'start', capStart, startNode, tStart);
   applyCut(leftSide, 'start', capStart, startNode, tStart);
   const points = [...right];
-  const [turnsStart, turnsEnd] = thePlan.capTurns ?? [null, null];
-  points.push(...capPoints(capEnd, endNode, tEnd, half[nodes.length - 1], right[right.length - 1], leftSide[leftSide.length - 1], turnsEnd));
+  // The direction the outline travels at an eased side's A: along the right side forward, along the left side backward.
+  const rEnd = R[R.length - 1], lEnd = L[L.length - 1];
+  const ease = (/** @type {{ e: number } | undefined} */ e, /** @type {Vec} */ dir) => (e ? { dir, e: e.e } : null);
+  points.push(...capPoints(capEnd, endNode, tEnd, half[last], right[right.length - 1], leftSide[leftSide.length - 1], turnsEnd, ease(eased.right.end, rEnd.t1), ease(eased.left.end, scale(lEnd.t1, -1)), clamps));
   points.push(...reverseSide(leftSide));
-  points.push(...capPoints(capStart, startNode, scale(tStart, -1), half[0], leftSide[0], right[0], turnsStart));
-  return { paths: orient([{ closed: true, points }]), plan: thePlan, clamps };
+  points.push(...capPoints(capStart, startNode, scale(tStart, -1), half[0], leftSide[0], right[0], turnsStart, ease(eased.left.start, scale(L[0].t0, -1)), ease(eased.right.start, R[0].t0), clamps));
+  // Right side forward, round the end, left side back: counterclockwise by construction as a point order, in every master,
+  // so it is not turned by an area. The signed area can still come out clockwise where the outline runs back over itself:
+  // a hairpin whose inner join overshoots its legs (#464), and a wide or tightly bent stroke whose horizontal or vertical
+  // cap slides a slanted end along its side; check then reports wrongDirection though the order is right. Its node polygon's area had the wrong sign on a thin curved stroke whose sides stopped short of a
+  // cap by different amounts, and the curves' own area does on a side that folds past the skeleton in one master only;
+  // either way a reversed master no longer matched the others point for point (#339, Fable's review of PR #462).
+  return { paths: [{ closed: true, points }], plan: thePlan, clamps };
 }
 
 /**
@@ -455,9 +737,12 @@ function applyCut(side, which, cap, at, t) {
  * @param {OutlinePoint} fromPt
  * @param {OutlinePoint} toPt
  * @param {number[] | null} [turns] a round cap's node turns from fromPt, in degrees (strokePlan); a plan without them puts one node at the tip
+ * @param {{ dir: Vec, e: number } | null} [fromEase] the side before the cap stops short at fromPt, travelling dir there, and its extreme sits e inside the circle (easeAt)
+ * @param {{ dir: Vec, e: number } | null} [toEase] the side after the cap starts short at toPt, travelling dir there
+ * @param {{ clamped: number, short: number }} [clamps]
  * @returns {OutlinePoint[]}
  */
-function capPoints(cap, at, t, h, fromPt, toPt, turns = null) {
+function capPoints(cap, at, t, h, fromPt, toPt, turns = null, fromEase = null, toEase = null, clamps = { clamped: 0, short: 0 }) {
   if (cap === 'square') {
     const a = add(P(fromPt[0], fromPt[1]), scale(t, h)), b = add(P(toPt[0], toPt[1]), scale(t, h));
     return [[a.x, a.y, 'corner'], [b.x, b.y, 'corner']];
@@ -469,18 +754,35 @@ function capPoints(cap, at, t, h, fromPt, toPt, turns = null) {
       const [a1, a2] = arc(at, from, tip), [b1, b2] = arc(at, tip, to);
       return [[a1.x, a1.y, 'o'], [a2.x, a2.y, 'o'], [tip.x, tip.y, 'smooth'], [b1.x, b1.y, 'o'], [b2.x, b2.y, 'o']];
     }
-    const r = sub(from, at), len = Math.hypot(r.x, r.y) || h;
-    const a0 = Math.atan2(r.y, r.x);
-    const stops = [...turns.map((d) => { const a = a0 + d * Math.PI / 180; return add(at, P(len * Math.cos(a), len * Math.sin(a))); }), to];
+    // The arc's nodes are at the plan's turns from the side's own end (at -left(t), the side's exact end, whether or not
+    // the side was cut short), on a circle of radius h around the end node.
+    const a0 = Math.atan2(-t.x, t.y);
+    const on = (/** @type {number} */ d, r = h) => { const a = a0 + d * Math.PI / 180; return add(at, P(r * Math.cos(a), r * Math.sin(a))); };
+    const ends = [0, ...turns, 180];
     /** @type {OutlinePoint[]} */
     const out = [];
-    let prev = from;
-    stops.forEach((q, i) => {
-      const [c1, c2] = arc(at, prev, q);
+    const stops = turns.map((d) => on(d));
+    // An eased junction: the side ends at A, and one cubic runs from A to the first (or from the last) level or plumb
+    // node, which sits up to EASE_SLACK inside the circle where that lets its handle reach a unit.
+    if (fromEase) stops[0] = on(ends[1], h - fromEase.e);
+    if (toEase) stops[stops.length - 1] = on(ends[ends.length - 2], h - toEase.e);
+    const all = [from, ...stops, to];
+    for (let i = 0; i + 1 < all.length; i++) {
+      const p = all[i], q = all[i + 1];
+      const first = i === 0 && fromEase, lastPiece = i === all.length - 2 && toEase;
+      let c1, c2;
+      if (first) [c1, c2] = easeHandles(p, fromEase.dir, q, tangentAround(at, q), clamps);
+      else if (lastPiece) [c1, c2] = easeHandles(p, tangentAround(at, p), q, toEase.dir, clamps);
+      else {
+        // An arc's own handles, kept in their triangle once rounded: a small cap's handles are a unit or two long.
+        [c1, c2] = arc(at, p, q);
+        const dp = sub(c1, p), dq = sub(q, c2), k = handlesInTriangle(p, norm(dp), len(dp), q, scale(norm(dq), -1), len(dq));
+        clamps.clamped += k.clamped; clamps.short += k.short;
+        c1 = add(p, scale(norm(dp), k.a)); c2 = sub(q, scale(norm(dq), k.b));
+      }
       out.push([c1.x, c1.y, 'o'], [c2.x, c2.y, 'o']);
-      if (i < stops.length - 1) out.push([q.x, q.y, 'smooth']);
-      prev = q;
-    });
+      if (i + 1 < all.length - 1) out.push([q.x, q.y, 'smooth']);
+    }
     return out;
   }
   return []; // butt, horizontal, vertical: a straight line across
@@ -493,7 +795,7 @@ function reverseSide(points) {
   return points.slice().reverse();
 }
 
-/** Outer contours counterclockwise, inner clockwise: the largest by area is outer.
+/** A closed stroke's two contours: the outer counterclockwise, the inner clockwise; the larger by area is outer.
  * @param {{ closed: boolean, points: OutlinePoint[] }[]} paths
  */
 function orient(paths) {
