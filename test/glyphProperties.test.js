@@ -6,6 +6,8 @@ import { readFile } from 'node:fs/promises';
 import { registry } from '../src/kernel/index.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { readGlif, writeGlif } from '../src/store/glif.js';
+import { snapshotGlyph } from '../src/store/checkpoints.js';
+import { defaultMasterOf } from '../src/core/model.js';
 import { readSources, writeSources } from '../src/store/ufo.js';
 import { readGlyphs } from '../src/store/glyphsApp/readGlyphs.js';
 import { writeGlyphs } from '../src/store/glyphsApp/writeGlyphs.js';
@@ -152,4 +154,23 @@ test('a label, a note, an RGBA colour and tags go out to a .glyphs file and come
   const odef = again.glyphs.o.layers[again.defaultMaster];
   assert.equal(odef.lib?.['public.markColor'], '1,0,0.502,1', 'the RGBA colour comes back as the same mark colour');
   assert.equal(back.report.notImported?.['glyph tags'], undefined);
+});
+
+test('a checkpoint of a glyph the default master lacks writes its fields into its first layer', async () => {
+  const font = set(createSampleFont(), { glyph: 'o', label: 4, note: 'only bold' }).font;
+  const def = defaultMasterOf(font).id;
+  const { [def]: _, ...rest } = font.glyphs.o.layers;
+  font.glyphs.o = { ...font.glyphs.o, layers: rest };
+  const snap = await snapshotGlyph(font, font.glyphs.o);
+  const [first] = Object.keys(rest);
+  assert.match(snap[first].text, /<note>only bold<\/note>/, 'the first layer is the source glif');
+  assert.match(snap[first].text, new RegExp(LABEL_COLORS[4].replace(/\./g, '\\.')));
+});
+
+test('a .glyphs colour that is neither a label nor RGBA is listed as not imported and not brought in', async () => {
+  const src = await readFile(new URL('./fixtures/glyphs/GlyphsUnitTestSans3.glyphs', import.meta.url), 'utf8');
+  assert.equal(src.split('\ncolor = 10;').length, 2, 'the fixture has one glyph with label 10');
+  const { tree, report } = readGlyphs(src.replace('\ncolor = 10;', '\ncolor = (1,2);'), { fileName: 'odd.glyphs' });
+  assert.equal(report.notImported?.['glyph color that is neither a label nor an RGBA colour'], 1);
+  assert.ok(![...tree].some(([p, t]) => /glyphs\/a\.sc\.glif$/.test(p) && String(t).includes('markColor')), 'no mark colour is written');
 });
