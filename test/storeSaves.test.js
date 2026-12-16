@@ -5,11 +5,9 @@ import assert from 'node:assert/strict';
 import { createMemoryFS } from '../src/store/fs.js';
 import { createProjectStore } from '../src/store/store.js';
 import { createStoreClient } from '../src/store/client.js';
-import { createFileService } from '../src/store/files.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
-import { createSession } from '../src/agent/session.js';
-import { runCommand } from '../src/agent/cli.js';
 import { modelDigest } from '../src/core/digest.js';
+import { fakeWorker, page } from './fixtures/storePage.js';
 
 const GLIF = /\.glif(\.stemma-tmp)?$/;
 
@@ -20,38 +18,6 @@ function countingFS(fs = createMemoryFS()) {
   fs.read = (p) => { if (GLIF.test(p)) n.reads++; return read(p); };
   fs.write = (p, d) => { if (GLIF.test(p)) n.writes++; return write(p, d); };
   return { fs, n, reset() { n.reads = 0; n.writes = 0; } };
-}
-
-/** A store worker in this thread: messages are cloned both ways, as postMessage does, and run one at a time. */
-function fakeWorker(store, log = []) {
-  let queue = Promise.resolve();
-  const w = {
-    onmessage: null, onerror: null,
-    postMessage(msg) {
-      const data = structuredClone(msg);
-      log.push(data);
-      queue = queue.then(async () => {
-        try {
-          const result = await store.request(data.method, data.args);
-          w.onmessage({ data: structuredClone({ id: data.id, ok: true, result }) });
-        } catch (err) {
-          w.onmessage({ data: { id: data.id, ok: false, error: { message: err.message } } });
-        }
-      });
-    },
-  };
-  return w;
-}
-
-/** A session and a files service on a store client whose worker runs a remembering store over root. */
-function page(root, { log = [], clock = 1765465200000 } = {}) {
-  const store = createProjectStore(root, { remember: true, locks: null });
-  let worker = null;
-  const client = createStoreClient({ factory: () => (worker = fakeWorker(store, log)), local: () => createProjectStore(root, { locks: null }) });
-  const session = createSession({ font: createSampleFont(), glyph: 'n' });
-  let t = clock;
-  const files = createFileService({ store: client, session, now: () => (t += 1000), newSessionId: () => 'test0001' });
-  return { store, client, session, files, log, worker: () => worker, run: (line) => runCommand(session, line) };
 }
 
 const wider = (font, name, by = 10) => {
@@ -223,4 +189,147 @@ test('the script\'s digest is taken in the store, on the font the page opened', 
   assert.match(script.text, new RegExp(`^# from ${eager}$`, 'm'));
   // A base the store no longer holds gets no digest, never one of another font.
   assert.deepEqual(await p.store.digest({ projectId: id, base: 'old' }), { digest: null });
+});
+
+test('a save renames the token before any other file, so one that dies part way has always changed it', async () => {
+  const root = createMemoryFS();
+  const a = createProjectStore(root, { remember: true, locks: null });
+  const b = createProjectStore(root, { remember: true, locks: null });
+  const { projectId } = await a.save({ font: createSampleFont() });
+  const mine = (await a.load({ projectId })).font;
+  const theirs = (await b.load({ projectId })).font;
+  // Tab B dies once its n.glif is in place: every rename asked for after that never happens.
+  const rename = root.rename.bind(root);
+  const renamed = [];
+  let dead = false;
+  root.rename = (from, to) => {
+    if (dead) return new Promise(() => {});
+    renamed.push(to.split('/').pop());
+    if (to.endsWith('glyphs/n.glif')) dead = true;
+    return rename(from, to);
+  };
+  void b.save({ font: wider(wider(theirs, 'n', 40), 'o', 40) });
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(renamed[0], 'saved.json', 'the token goes first');
+  assert.ok(renamed.includes('n.glif'));
+  root.rename = rename;
+  // Leave B's journal out of it: only the token tells A that B wrote here.
+  for (const f of await root.list(`projects/${projectId}`)) if (f.endsWith('cache/journal.jsonl')) await root.remove(f);
+  const r = await a.save({ font: mine });
+  assert.equal(r.full, true);
+  const back = await createProjectStore(root, { locks: null }).load({ projectId });
+  assert.equal(back.font.glyphs.n.layers['m-light'].width, mine.glyphs.n.layers['m-light'].width, 'tab B\'s n is written over');
+  assert.equal(back.font.glyphs.o.layers['m-light'].width, mine.glyphs.o.layers['m-light'].width);
+});
+
+test('a folder with an unfinished batch is compared whole, whatever order its writer renamed in', async () => {
+  const root = createMemoryFS();
+  const a = createProjectStore(root, { remember: true, locks: null });
+  const { projectId } = await a.save({ font: createSampleFont() });
+  const mine = (await a.load({ projectId })).font;
+  // Another writer left a journal after putting its n.glif in place and before its token.
+  const all = await root.list(`projects/${projectId}`);
+  const n = all.find((f) => f.endsWith('glyphs/n.glif') && f.includes('Light'));
+  const text = new TextDecoder().decode(await root.read(n)).replace(/<advance width="[^"]*"/, '<advance width="999"');
+  await root.write(n, new TextEncoder().encode(text));
+  await root.write(all.find((f) => f.endsWith('stemma.json')).replace(/stemma\.json$/, 'cache/journal.jsonl'), new TextEncoder().encode(JSON.stringify({ begin: 1, files: [], remove: [] }) + '\n'));
+  const r = await a.save({ font: mine });
+  assert.equal(r.full, true);
+  assert.ok(r.written.some((f) => n.endsWith('/' + f)), 'n.glif is read, found changed and written back');
+  assert.doesNotMatch(new TextDecoder().decode(await root.read(n)), /width="999"/);
+});
+
+test('two saves in flight against one base: the second is answered stale and sent whole', async () => {
+  const root = createMemoryFS();
+  const log = [];
+  const store = createProjectStore(root, { remember: true, locks: null });
+  const client = createStoreClient({ factory: () => fakeWorker(store, log), local: () => createProjectStore(root, { locks: null }) });
+  const first = await client.save({ font: createSampleFont() });
+  const { font } = await client.load({ projectId: first.projectId });
+  for (const g of Object.values(font.glyphs)) assert.ok(g.id);
+  // An edit, then its undo, each saved before the other's answer came back.
+  log.length = 0;
+  await Promise.all([client.save({ font: wider(font, 'n', 40) }), client.save({ font })]);
+  const saves = log.filter((m) => m.method === 'save');
+  assert.equal(saves.length, 3, 'two deltas, then the second sent again whole');
+  assert.ok(saves[0].args.delta && saves[1].args.delta);
+  assert.equal(saves[0].args.delta.base, saves[1].args.delta.base);
+  assert.ok(!saves[2].args.delta);
+  const back = await createProjectStore(root, { locks: null }).load({ projectId: first.projectId });
+  assert.equal(back.font.glyphs.n.layers['m-light'].width, font.glyphs.n.layers['m-light'].width, 'the undo is what is on disk');
+});
+
+test('a glyph whose record changed but whose layers did not gets its .glif written again', async () => {
+  const root = createMemoryFS();
+  const store = createProjectStore(root, { remember: true, locks: null });
+  const { projectId } = await store.save({ font: { ...createSampleFont(), glyphs: { ...createSampleFont().glyphs } } });
+  let { font } = await store.load({ projectId });
+  font = { ...font, glyphs: { ...font.glyphs, n: { ...font.glyphs.n, note: 'keep me' } } };
+  await store.save({ font });
+  const glif = async (master) => {
+    const path = (await root.list(`projects/${projectId}`)).find((f) => f.endsWith('glyphs/n.glif') && f.includes(master));
+    return new TextDecoder().decode(await root.read(path));
+  };
+  // New unicodes on the same layer objects.
+  font = { ...font, glyphs: { ...font.glyphs, n: { ...font.glyphs.n, unicodes: [0x6e, 0x14b] } } };
+  await store.save({ font });
+  assert.match(await glif('Light'), /<unicode hex="014B"\/>/);
+  assert.match(await glif('Bold'), /<unicode hex="014B"\/>/);
+  // Another default master, the glyph record itself unchanged: the note moves to the new source glif.
+  assert.match(await glif('Light'), /<note>keep me<\/note>/);
+  font = { ...font, defaultMaster: 'm-bold' };
+  await store.save({ font });
+  assert.match(await glif('Bold'), /<note>keep me<\/note>/);
+  assert.doesNotMatch(await glif('Light'), /<note>/);
+});
+
+test('a glyph that had no id when it was posted is posted again once the page fills it', async () => {
+  const root = createMemoryFS();
+  const log = [];
+  const store = createProjectStore(root, { remember: true, locks: null });
+  const client = createStoreClient({ factory: () => fakeWorker(store, log), local: () => createProjectStore(root, { locks: null }) });
+  const first = await client.save({ font: createSampleFont() });
+  const { font } = await client.load({ projectId: first.projectId });
+  const bare = { ...font, glyphs: { ...font.glyphs, n: { ...font.glyphs.n, id: undefined } } };
+  await client.save({ font: bare });
+  // The page fills the id in place (ensureGlyphIds), so the record is the one the worker holds.
+  const id = font.glyphs.n.id;
+  bare.glyphs.n.id = id;
+  log.length = 0;
+  await client.save({ font: bare });
+  assert.deepEqual(Object.keys(log.find((m) => m.method === 'save').args.delta.changed), ['n']);
+  const back = await createProjectStore(root, { locks: null }).load({ projectId: first.projectId });
+  assert.equal(back.font.glyphs.n.id, id);
+});
+
+test('a save asked for full compares every file, whatever the store remembers', async () => {
+  const store = createProjectStore(createMemoryFS(), { remember: true, locks: null });
+  const { projectId } = await store.save({ font: createSampleFont() });
+  const { font } = await store.load({ projectId });
+  const r = await store.save({ font, full: true });
+  assert.equal(r.full, true);
+  assert.ok(r.compared > 0);
+  assert.equal((await store.save({ font })).full, false);
+});
+
+test('a font with an id filled on opening takes its digest on the page; a store that has none falls back to the page', async () => {
+  for (const how of ['filled', 'none']) {
+    const root = createMemoryFS();
+    const p = page(root);
+    await p.files.save();
+    const id = p.session.font.project.manifest.id;
+    const load = p.store.load.bind(p.store), digest = p.store.digest.bind(p.store);
+    // filled: the store hands over a font with one glyph without an id, which the page then fills.
+    let base = null;
+    if (how === 'filled') p.store.load = async (a) => { const r = await load(a); delete r.font.glyphs.n.id; base = r.base; return r; };
+    else p.store.digest = async () => ({ digest: null });
+    p.log.length = 0;
+    await p.files.open({ project: id, discard: true });
+    if (how === 'none') assert.ok(p.log.some((m) => m.method === 'digest'));
+    const eager = await modelDigest({ ...p.session.font, project: null });
+    if (how === 'filled') assert.notEqual((await digest({ projectId: id, base })).digest, eager, 'the font the store holds differs by the id');
+    await p.run('edit createGlyph glyph=K');
+    const script = await p.session.scriptFile({ project: id });
+    assert.match(script.text, new RegExp(`^# from ${eager}$`, 'm'), how);
+  }
 });

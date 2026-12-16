@@ -57,12 +57,16 @@ const json = (v) => JSON.stringify(v, null, 2) + '\n';
  */
 export const SAVE_TOKEN = 'cache/saved.json';
 
+/** The save journal: listed while a batch is being written, or was left part way. */
+const JOURNAL = 'cache/journal.jsonl';
+
 /**
  * What a store remembers of one project's files between saves (docs/design/stemma-project-folder.md,
  * decision of 16 December 2026). Owned by the store and passed to saveProject as `known`:
  *   disk: path -> the bytes last read from or written to that file, or null when not known; set only
  *     after a save's batch is written (a save that fails sets it to null), and trusted only while the
- *     token on disk is `token` and every path in it is still listed.
+ *     token on disk is `token`, every path in it is still listed and no save journal is (a batch left
+ *     part way; the token is renamed before any other file of a batch, so such a batch changed it).
  *   token: the SAVE_TOKEN text on disk when disk was last set (null when there was none).
  *   glifs: layer -> { glyph, isDefault, bytes }, so a save does not write the .glif of an unchanged
  *     layer of an unchanged glyph again. Keyed by object: the font is immutable apart from glyph-id
@@ -205,7 +209,10 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
   // What this store last saw on disk, if nothing else has written the folder since.
   const tokenPath = join(root, SAVE_TOKEN);
   const tokenOnDisk = known ? toText(await fs.read(tokenPath)) : null;
-  const disk = known?.disk && tokenOnDisk === known.token && [...known.disk.keys()].every((p) => existing.has(p)) ? known.disk : null;
+  // An unfinished batch (cache/journal.jsonl listed) may have replaced some files and not others,
+  // whoever wrote it, so its files are read whatever the token says.
+  const unfinished = existing.has(join(root, JOURNAL));
+  const disk = known?.disk && !unfinished && tokenOnDisk === known.token && [...known.disk.keys()].every((p) => existing.has(p)) ? known.disk : null;
   if (known) known.disk = null; // set again only once this save's batch is written
   const glif = known
     ? (g, layer, opts) => {
@@ -321,7 +328,8 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
   const written = [...changes.keys()];
   const token = changes.size || removals.length ? JSON.stringify({ saved: ulid(now) }) + '\n' : tokenOnDisk;
   if (changes.size || removals.length) changes.set(tokenPath, toBytes(token));
-  await writeBatch(fs, root, changes, removals);
+  // The token is renamed before any other file, so a save that dies part way has always changed it.
+  await writeBatch(fs, root, changes, removals, { first: tokenPath });
   if (known) {
     // The batch is on disk: remember what is there now.
     const next = disk ?? new Map();
@@ -337,21 +345,23 @@ const sameBytes = (a, b) => !!a && a.length === b.length && a.every((v, i) => v 
 
 // ---------------------------------------------------------------- journal
 
-async function writeBatch(fs, root, changes, removals) {
+/** first: a path of changes renamed into place before any other (SAVE_TOKEN). */
+async function writeBatch(fs, root, changes, removals, { first = null } = {}) {
   if (!changes.size && !removals.length) return;
-  const journal = join(root, 'cache/journal.jsonl');
+  const journal = join(root, JOURNAL);
   const files = [...changes.keys()];
   await fs.write(journal, JSON.stringify({ begin: Date.now(), files, remove: removals }) + '\n');
   await eachFile(changes, ([p, bytes]) => fs.write(p + TMP, bytes));
   await fs.write(journal, JSON.stringify({ begin: Date.now(), files, remove: removals }) + '\n' + JSON.stringify({ ready: true }) + '\n');
-  await eachFile(files, (p) => fs.rename(p + TMP, p));
+  if (first && changes.has(first)) await fs.rename(first + TMP, first);
+  await eachFile(files.filter((p) => p !== first), (p) => fs.rename(p + TMP, p));
   await eachFile(removals, (p) => fs.remove(p));
   await fs.remove(journal);
 }
 
 /** Finish or roll back a save that was interrupted. Returns 'finished', 'rolled back' or null. */
 export async function recoverJournal(fs, root) {
-  const journal = join(root, 'cache/journal.jsonl');
+  const journal = join(root, JOURNAL);
   const text = toText(await fs.read(journal));
   if (text == null) return null;
   const lines = text.trim().split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } });
