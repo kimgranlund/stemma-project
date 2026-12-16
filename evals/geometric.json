@@ -5677,6 +5677,68 @@
    ]
   },
   {
+   "id": "round-ending-feet",
+   "category": "serif",
+   "request": "Round the n's stroke endings, like Glyphs' Rounded Font: each square ending becomes a half-round cap that overshoots it by a tenth of the stem. Bold's top-left ending has sides shorter than it is wide, so it is left out.",
+   "glyph": "n",
+   "calls": [
+    "apply roundEnding",
+    "accept"
+   ],
+   "expect": [
+    {
+     "treatment": "n/Light",
+     "type": "roundEnding",
+     "count": 2
+    },
+    {
+     "treatment": "n/Bold",
+     "type": "roundEnding",
+     "count": 2
+    },
+    {
+     "ink": "n/Light",
+     "live": true,
+     "y": 30,
+     "widths": [
+      40,
+      40
+     ]
+    },
+    {
+     "ink": "n/Light",
+     "live": true,
+     "y": -2,
+     "widths": [
+      17.4,
+      17.4
+     ],
+     "first": [
+      91.3,
+      108.7
+     ]
+    },
+    {
+     "ink": "n/Bold",
+     "live": true,
+     "y": -2,
+     "widths": [
+      60.3,
+      60.3
+     ]
+    },
+    {
+     "ink": "n/Light",
+     "live": true,
+     "y": -4.5,
+     "runs": 0
+    },
+    {
+     "undo": "Rounded endings, overshoot 0.1 stem on 2 endings"
+    }
+   ]
+  },
+  {
    "id": "find-tagged-endings",
    "category": "anatomy",
    "request": "After the endings are confirmed, find the n's endings.",
