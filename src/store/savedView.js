@@ -5,7 +5,7 @@
 // never zipped, linked or committed (docs/design/stemma-project-folder.md), so a git checkout or
 // another designer starts on the default master. Split from files.js, whose save and open hooks it extends.
 
-import { splitTarget, masterById } from '../core/model.js';
+import { splitTarget, masterById, defaultMasterOf } from '../core/model.js';
 
 export const VIEW_FILE = 'cache/view.json';
 
@@ -38,7 +38,11 @@ export function keepView({ session, store, hooks }) {
     onDisk = null;
     if (!id || !store.readFiles) return;
     const [[, text] = []] = await store.readFiles({ projectId: id, paths: [VIEW_FILE] });
-    if (projectOf() !== id || text == null) return; // another project opened meanwhile, or none saved
+    if (projectOf() !== id) return; // another project opened meanwhile
+    // With no file, or one naming a master that is gone, the open shows the default master; a save
+    // then writes the file only once the master in view differs from it.
+    onDisk = defaultMasterOf(session.font).id;
+    if (text == null) return;
     let master = null;
     try { master = JSON.parse(text)?.master ?? null; } catch { /* reported below */ }
     const m = typeof master === 'string' ? masterById(session.font, master) : null;

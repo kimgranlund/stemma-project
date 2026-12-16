@@ -592,6 +592,16 @@ test('Masters pane: the axis form builds addAxis, or setAxis with only what chan
   const axis = { id: 'axis2', name: 'Width', minimum: 50, maximum: 100, map: [[50, 25], [100, 100]] };
   assert.equal(axisFormArgs({ name: 'Width', minimum: '50', maximum: '100', map: '50 25, 100 100' }, axis), null, 'nothing changed');
   assert.deepEqual(axisFormArgs({ name: 'Width', minimum: '50', maximum: '100', map: '50 30, 100 100' }, axis), { op: 'setAxis', args: { axis: 'axis2', map: [[50, 30], [100, 100]] } });
+  // An untouched field parses back to the very map, fractions and all, so a rename sends no map.
+  const frac = { id: 'axis3', name: 'Height', minimum: 50, maximum: 100, map: [[50, 33.3333], [100, 100]] };
+  assert.deepEqual(axisFormArgs({ name: 'Tall', minimum: '50', maximum: '100', map: axisMapText(frac.map) }, frac), { op: 'setAxis', args: { axis: 'axis3', name: 'Tall' } });
+  assert.deepEqual(axisFormArgs({ name: 'Width', minimum: '40', maximum: '120', map: '50 25, 100 100' }, axis), { op: 'setAxis', args: { axis: 'axis2', minimum: 40, maximum: 120 } });
+  assert.match(axisFormArgs({ name: 'Width', minimum: 'x', maximum: '100', map: '' }, axis).error, /numbers/);
+  const plain = { id: 'axis1', name: 'Weight', minimum: 300, maximum: 700, map: [] };
+  assert.equal(axisFormArgs({ name: 'Weight', minimum: '300', maximum: '700', map: '300 300, 700 700' }, plain), null, 'an identity map on an unmapped axis is no change');
+  assert.deepEqual(axisFormArgs({ name: 'Width', minimum: '50', maximum: '100', map: '' }, axis), { op: 'setAxis', args: { axis: 'axis2', map: [] } }, 'clearing the field removes the map');
+  assert.deepEqual(axisFormArgs({ tag: 'HGHT', name: 'Height', minimum: '0', default: '0', maximum: '100', hidden: true, map: '' }), { op: 'addAxis', args: { tag: 'HGHT', name: 'Height', minimum: 0, default: 0, maximum: 100, hidden: true } });
+  assert.match(axisFormArgs({ tag: 'a b', minimum: '1', default: '1', maximum: '2' }).error, /tag/);
 
   const { createSession } = await import('../src/agent/session.js');
   const { threeMasterFont } = await import('./helpers.js');

@@ -63,3 +63,25 @@ test('a save writes the view file only when the master changed, and a zip leaves
   assert.ok(paths.some((p) => p.endsWith('stemma.json')), 'the zip holds the project');
   assert.ok(!paths.some((p) => p.endsWith(VIEW_FILE)), 'cache/ is never zipped, so the view stays local');
 });
+
+test('an open that finds no view file writes none on a save with nothing new; a master change then writes it', async () => {
+  const { run, rootFS, session } = setup({ font: threeMasterFont() });
+  await run('edit moveNodes ids=n2 dx=10 dy=0 -- Widen');
+  await run('master Regular');
+  await run('save');
+  rootFS.files.delete(viewFiles(rootFS)[0]);
+  const name = (await run('projects'))[0].name;
+  await run(`open "${name}"`);
+  assert.equal((await run('save')).filesChanged, 0, 'the default master in view, as an open with no file shows: nothing to write');
+  assert.deepEqual(viewFiles(rootFS), []);
+  await run('master Bold');
+  assert.equal((await run('save')).filesChanged, 1);
+  assert.deepEqual(read(rootFS), { master: 'm-bold' });
+  // An intermediate layer in view saves its master.
+  await run('master Light');
+  await run('edit addIntermediate glyph=n master=Light location.wght=350 -- A brace layer');
+  session.canvas.setMaster('m-light~i1');
+  assert.equal(session.state.master, 'm-light~i1');
+  await run('save');
+  assert.deepEqual(read(rootFS), { master: 'm-light' });
+});

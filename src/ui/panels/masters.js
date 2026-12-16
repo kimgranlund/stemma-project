@@ -181,13 +181,17 @@ export function axisFormArgs(values, axis) {
     const args = { axis: axis.id };
     if (name && name !== axis.name) args.name = name;
     const min = num(values.minimum), max = num(values.maximum);
+    if ([min, max].some((v) => v != null && !Number.isFinite(v))) return { error: 'The minimum and maximum are numbers, in user values.' };
     if (min != null && min !== axis.minimum) args.minimum = min;
     if (max != null && max !== axis.maximum) args.maximum = max;
-    if (values.map != null && JSON.stringify(parsed.map) !== JSON.stringify(axis.map)) args.map = parsed.map;
+    // The pane shows an identity map as no map, so typing one on an unmapped axis changes nothing.
+    const identity = (/** @type {[number, number][]} */ m) => m.every(([u, d]) => u === d);
+    const same = JSON.stringify(parsed.map) === JSON.stringify(axis.map) || (!axis.map.length && identity(parsed.map));
+    if (values.map != null && !same) args.map = parsed.map;
     return Object.keys(args).length > 1 ? { op: 'setAxis', args } : null;
   }
   const tag = (values.tag ?? '').trim();
-  if (!/^[A-Za-z][A-Za-z0-9 ]{0,3}$/.test(tag)) return { error: 'Give the axis a tag of one to four letters or digits, starting with a letter, such as wdth or HGHT.' };
+  if (!/^[A-Za-z][A-Za-z0-9]{0,3}$/.test(tag)) return { error: 'Give the axis a tag of one to four letters or digits, starting with a letter, such as wdth or HGHT.' };
   const min = num(values.minimum), def = num(values.default), max = num(values.maximum);
   if (![min, def, max].every((v) => v != null && Number.isFinite(v))) return { error: 'Give the axis a minimum, a default and a maximum, in user values.' };
   return { op: 'addAxis', args: {
@@ -196,8 +200,8 @@ export function axisFormArgs(values, axis) {
   } };
 }
 
-/** The map of an axis as the form shows it: "100 20, 400 80". @param {[number, number][]} map */
-export const axisMapText = (map) => map.map(([u, d]) => `${fmt(u)} ${fmt(d)}`).join(', ');
+/** The map of an axis as the form shows it, unrounded: "100 20, 400 80". @param {[number, number][]} map */
+export const axisMapText = (map) => map.map(([u, d]) => `${u} ${d}`).join(', '); // full precision: an untouched field must parse back to the same map
 
 /** Numbers from a form's fields named `${prefix}${tag}`, leaving out the empty ones. */
 function numbersFrom(form, prefix) {
