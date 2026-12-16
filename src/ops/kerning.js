@@ -1,4 +1,4 @@
-// kerning namespace: setKerningPair, deleteKerningPair, transformKerning, setKerningGroup.
+// kerning namespace: setKerningPair, deleteKerningPair, transformKerning, setKerningGroup, tidyKerning.
 //
 // Font operations on each master's groups and pairs (master.groups, master.kerning;
 // src/core/kerning.js). A pair side is a glyph name, @name for a kerning group (the
@@ -11,7 +11,7 @@
 // touches differ, it stops and lists them instead of changing some masters only.
 // The session reports every glyph pair whose value an edit changes, per master.
 
-import { KERN1, KERN2, groupKey, groupName, isGroupKey, kerningMembership } from '../core/kerning.js';
+import { KERN1, KERN2, groupKey, groupName, isGroupKey, kerningMembership, explainPair } from '../core/kerning.js';
 import { masterById } from '../core/model.js';
 /** @import { Registry } from '../core/registry.js' */
 
@@ -119,20 +119,45 @@ export function register(registry) {
     name: 'transformKerning',
     namespace: 'kerning',
     scope: 'font',
-    summary: 'Multiply every kerning value in a master by a factor, rounded to whole units half away from zero, as a condensed or extended master needs. Groups do not change.',
+    summary: "Multiply every kerning value in a master by a factor, rounded to whole units half away from zero, as a condensed or extended master needs. Groups do not change. from copies another master's pairs in, scaled; keep true leaves pairs already there.",
     args: {
       type: 'object',
-      properties: { factor: { type: 'number', exclusiveMinimum: 0 }, masters: mastersArg },
+      properties: { factor: { type: 'number', exclusiveMinimum: 0 }, masters: mastersArg, from: { type: 'string', description: 'A master to copy pairs from' }, keep: { type: 'boolean', description: 'With from: keep a pair the master has already' } },
       required: ['factor'],
       additionalProperties: false,
     },
     effects: {},
     masters: 'local',
     example: { factor: 0.8, masters: ['Condensed'] },
-    run(font, { factor, masters }, ctx) {
+    run(font, { factor, masters, from, keep = false }, ctx) {
       const ms = targetMasters(font, masters, ctx);
       const changed = new Map();
       const pairs = /** @type {Record<string, number>} */ ({});
+      const scale = (/** @type {number} */ v) => Math.sign(v) * Math.round(Math.abs(v * factor));
+      if (from !== undefined) {
+        // Glyphs' Copy and Paste between masters (Kerning Window): every pair, Overwrite or Keep Existing.
+        const src = masterById(font, from) ?? ctx.fail(`no master ${from}; masters: ${font.masters.map((m) => m.name).join(', ')}`);
+        if (!src.kerning) return ctx.fail(`${src.name} has no kerning loaded to copy`);
+        const skipped = /** @type {Record<string, string[]>} */ ({});
+        for (const m of ms) {
+          if (m.id === src.id) continue;
+          const kerning = /** @type {Record<string, Record<string, number>>} */ (Object.fromEntries(Object.entries(m.kerning ?? {}).map(([l, row]) => [l, { ...row }])));
+          let n = 0;
+          for (const [l, row] of Object.entries(src.kerning)) for (const [r, v] of Object.entries(/** @type {Record<string, number>} */ (row))) {
+            // A pair on a group this master does not have would never apply here.
+            if ([l, r].some((k) => isGroupKey(k) && !m.groups?.[k])) { (skipped[m.name] ??= []).push(`${l} ${r}`); continue; }
+            if (keep && kerning[l]?.[r] !== undefined) continue;
+            (kerning[l] ??= {})[r] = scale(v);
+            n++;
+          }
+          changed.set(m.id, { ...m, kerning });
+          pairs[m.name] = n;
+        }
+        if (!changed.size) return ctx.fail(`give masters other than ${src.name} to copy its kerning into`);
+        for (const [name, list] of Object.entries(skipped)) ctx.warn('missingGroup', `${list.length} pair${list.length === 1 ? '' : 's'} not copied to ${name}, which lacks their kerning groups: ${list.slice(0, 5).join(', ')}${list.length > 5 ? ', ...' : ''}`);
+        replaceMasters(font, changed);
+        return { factor, from: src.name, pairs };
+      }
       for (const m of ms) {
         if (!m.kerning) {
           // A duplicate whose donor kept its kerning only in its UFO folder copies that file on save,
@@ -151,6 +176,67 @@ export function register(registry) {
       }
       replaceMasters(font, changed);
       return { factor, pairs };
+    },
+  });
+
+  registry.define({
+    name: 'tidyKerning',
+    namespace: 'kerning',
+    scope: 'font',
+    summary: "Delete kerning records whose glyph or group is gone or empty (Glyphs' Clean Up). compress true also moves glyph records to their groups, one side per run, and drops records equal to what they would inherit (Glyphs' Compress).",
+    args: {
+      type: 'object',
+      properties: { compress: { type: 'boolean', description: 'Also make one Compress pass (default false)' }, masters: mastersArg },
+      additionalProperties: false,
+    },
+    effects: { destructive: true },
+    masters: 'local',
+    example: { compress: true, masters: 'all' },
+    run(font, { compress = false, masters }, ctx) {
+      const ms = targetMasters(font, masters, ctx);
+      const changed = new Map();
+      const report = /** @type {Record<string, { removed: number, moved: number, redundant: number }>} */ ({});
+      for (const m of ms) {
+        const groups = m.groups ?? {};
+        /** @type {Record<string, Record<string, number>>} */
+        const kerning = Object.fromEntries(Object.entries(m.kerning ?? {}).map(([l, row]) => [l, { ...row }]));
+        const live = (/** @type {string} */ k) => (isGroupKey(k) ? (groups[k]?.length ?? 0) > 0 : !!font.glyphs[k]);
+        const drop = (/** @type {string} */ l, /** @type {string} */ r) => { delete kerning[l][r]; if (!Object.keys(kerning[l]).length) delete kerning[l]; };
+        const records = () => Object.entries(kerning).flatMap(([l, row]) => Object.keys(row).map((r) => [l, r])).sort((a, b) => (a[0] + ' ' + a[1]).localeCompare(b[0] + ' ' + b[1]));
+        let removed = 0, moved = 0, redundant = 0;
+        // Clean Up: a record on a deleted glyph or an empty or missing group can never apply.
+        for (const [l, r] of records()) if (!live(l) || !live(r)) { drop(l, r); removed++; }
+        if (compress) {
+          const { first: m1, second: m2 } = kerningMembership(groups);
+          // Every glyph pair a record covers (a group side by its members), and their values now.
+          const covered = (/** @type {string} */ l, /** @type {string} */ r) => (isGroupKey(l) ? groups[l] : [l]).flatMap((/** @type {string} */ a) => (isGroupKey(r) ? groups[r] : [r]).map((/** @type {string} */ b) => [a, b]));
+          const values = (/** @type {string[][]} */ pairs) => pairs.map(([a, b]) => explainPair(kerning, groups, a, b).value ?? 0);
+          const same = (/** @type {number[]} */ x, /** @type {number[]} */ y) => x.every((v, i) => v === y[i]);
+          for (const [l, r] of records()) {
+            if (isGroupKey(l) && isGroupKey(r)) continue;
+            const v = kerning[l]?.[r];
+            if (v === undefined) continue;
+            const pairs = covered(l, r), before = values(pairs);
+            // Not a real exception: without it every pair it covers already gets the same value.
+            drop(l, r);
+            if (same(values(pairs), before)) { redundant++; continue; }
+            // Widen one glyph side to its group, the first side first (T m, then @T m, then @T @n), when the
+            // pairs it covered keep their values; other members of the group take the value too, as in Glyphs.
+            const g1 = !isGroupKey(l) ? m1.get(l)?.[0] : undefined, g2 = !isGroupKey(r) ? m2.get(r)?.[0] : undefined;
+            const [nl, nr] = g1 ? [g1, r] : g2 ? [l, g2] : [l, r];
+            if ((nl !== l || nr !== r) && kerning[nl]?.[nr] === undefined) {
+              (kerning[nl] ??= {})[nr] = v;
+              if (same(values(pairs), before)) { moved++; continue; }
+              drop(nl, nr);
+            }
+            (kerning[l] ??= {})[r] = v;
+          }
+        }
+        if (removed || moved || redundant) changed.set(m.id, { ...m, kerning });
+        report[m.name] = { removed, moved, redundant };
+      }
+      replaceMasters(font, changed);
+      return { masters: report };
     },
   });
 

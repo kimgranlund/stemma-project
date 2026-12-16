@@ -5039,6 +5039,34 @@
    ]
   },
   {
+   "id": "kerning-compress-and-copy",
+   "category": "kerning",
+   "request": "Put v in right group v and o in left group o, kern v o -30 in Light, compress the kerning twice as Glyphs does so it becomes a group pair, then copy Light's kerning into Bold.",
+   "calls": [
+    "edit [{\"op\":\"setKerningGroup\",\"args\":{\"glyphs\":[\"v\"],\"side\":\"right\",\"group\":\"v\"}},{\"op\":\"setKerningGroup\",\"args\":{\"glyphs\":[\"o\"],\"side\":\"left\",\"group\":\"o\"}},{\"op\":\"setKerningPair\",\"args\":{\"first\":\"v\",\"second\":\"o\",\"value\":-30,\"masters\":[\"Light\"]}}] -- Group and kern v o",
+    "edit [{\"op\":\"tidyKerning\",\"args\":{\"compress\":true}}] -- Compress once",
+    "edit [{\"op\":\"tidyKerning\",\"args\":{\"compress\":true}}] -- Compress twice",
+    "edit [{\"op\":\"transformKerning\",\"args\":{\"factor\":1,\"from\":\"Light\",\"masters\":[\"Bold\"]}}] -- Copy kerning to Bold"
+   ],
+   "expect": [
+    {
+     "kerning": "v/o",
+     "master": "Light",
+     "value": -30,
+     "grouped": true
+    },
+    {
+     "kerning": "v/o",
+     "master": "Bold",
+     "value": -30,
+     "grouped": true
+    },
+    {
+     "undo": "Copy kerning to Bold"
+    }
+   ]
+  },
+  {
    "id": "kerning-transform-condensed",
    "category": "kerning",
    "request": "Kern v o -30 and o v -20 in Light, then scale Light's kerning to 0.8 for a condensed start; Bold keeps its values.",

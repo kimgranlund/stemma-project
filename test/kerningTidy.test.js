@@ -1,0 +1,77 @@
+// tidyKerning (Glyphs' Clean Up and Compress) and transformKerning from (Glyphs' copy and paste between masters).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createSampleFont } from '../src/data/sampleFont.js';
+import { createSession } from '../src/agent/session.js';
+import { makeLayer } from '../src/core/model.js';
+import { explainPair } from '../src/core/kerning.js';
+
+const box = (font, name) => { font.glyphs[name] = { name, unicodes: [], layers: Object.fromEntries(font.masters.map((m) => [m.id, makeLayer(name, m.id, 500, [{ closed: true, points: [[50, 0], [450, 0], [450, 700], [50, 700]] }])])) }; };
+
+/** The handbook's example: T and Tcaron in the right group @T, n, m and ncaron in the left group @n. */
+function font(kerning) {
+  const f = createSampleFont();
+  for (const n of ['T', 'Tcaron', 'm', 'ncaron']) box(f, n);
+  for (const m of f.masters) {
+    m.groups = { 'public.kern1.T': ['T', 'Tcaron'], 'public.kern2.n': ['n', 'm', 'ncaron'], 'public.kern2.empty': [] };
+    m.kerning = structuredClone(kerning);
+  }
+  return f;
+}
+const light = (s) => s.font.masters.find((m) => m.name === 'Light');
+const val = (s, a, b) => explainPair(light(s).kerning, light(s).groups, a, b).value;
+
+test('tidyKerning without compress deletes only records on deleted glyphs and empty or missing groups', () => {
+  const s = createSession({ font: font({ T: { m: -50, Q: -10, 'public.kern2.empty': -20 }, 'public.kern1.gone': { n: -5 } }) });
+  const r = s.tools.edit({ op: 'tidyKerning', args: {} }, { why: 'Clean up' });
+  assert.equal(r.applied, true);
+  assert.deepEqual(light(s).kerning, { T: { m: -50 } });
+  assert.deepEqual(r.kerning.masters, { Light: ['T Q: -10 → 0'] }, 'the session reports the glyph pair whose value changed; the group records covered none');
+  assert.equal(s.font.masters.find((m) => m.name === 'Bold').kerning.T.Q, -10, 'other masters wait until named');
+});
+
+test('tidyKerning compress follows the handbook: T m, then @T m, then @T @n, keeping the real exception T ncaron', () => {
+  const s = createSession({ font: font({ T: { m: -50, ncaron: -30 }, Tcaron: { n: -50 } }) });
+  const pairs = [['T', 'm'], ['T', 'ncaron'], ['Tcaron', 'n']];
+  const before = pairs.map(([a, b]) => val(s, a, b));
+  s.tools.edit({ op: 'tidyKerning', args: { compress: true } }, { why: 'Compress 1' });
+  assert.deepEqual(light(s).kerning, { 'public.kern1.T': { m: -50, ncaron: -30, n: -50 } });
+  s.tools.edit({ op: 'tidyKerning', args: { compress: true } }, { why: 'Compress 2' });
+  assert.deepEqual(light(s).kerning, { 'public.kern1.T': { 'public.kern2.n': -50, ncaron: -30 } });
+  const third = JSON.stringify(light(s).kerning);
+  s.tools.edit({ op: 'tidyKerning', args: { compress: true } }, { why: 'Compress 3' });
+  assert.equal(JSON.stringify(light(s).kerning), third, 'a third pass has nothing left to do');
+  assert.deepEqual(pairs.map(([a, b]) => val(s, a, b)), before, 'every pair that had a record keeps its value');
+  assert.equal(val(s, 'Tcaron', 'ncaron'), -30, 'the exception now covers the group, as in Glyphs');
+});
+
+test('tidyKerning compress keeps a glyph record whose group fallback differs for another member', () => {
+  // T @n -40 beats @T m -10 for T m. Dropping T @n would send T m to -10 and T n to 0, so it is a real record.
+  const s = createSession({ font: font({ T: { 'public.kern2.n': -40 }, 'public.kern1.T': { m: -10 } }) });
+  s.tools.edit({ op: 'tidyKerning', args: { compress: true } }, { why: 'Compress' });
+  assert.equal(val(s, 'T', 'm'), -40);
+  assert.equal(val(s, 'T', 'n'), -40);
+  assert.equal(val(s, 'Tcaron', 'm'), -10);
+});
+
+test('transformKerning from copies a master\'s pairs, scaled, overwriting or keeping what is there', () => {
+  const s = createSession({ font: font({ T: { m: -50 } }) });
+  const bold = () => s.font.masters.find((m) => m.name === 'Bold');
+  s.tools.edit({ op: 'setKerningPair', args: { first: 'T', second: 'm', value: -80, masters: ['Bold'] } }, { why: 'Bold differs' });
+  s.tools.edit({ op: 'setKerningPair', args: { first: 'T', second: 'n', value: -20 } }, { why: 'Light only' });
+  s.tools.edit({ op: 'transformKerning', args: { factor: 1, from: 'Light', masters: ['Bold'], keep: true } }, { why: 'Paste, keep existing' });
+  assert.deepEqual(bold().kerning.T, { m: -80, n: -20 });
+  s.tools.edit({ op: 'transformKerning', args: { factor: 1.5, from: 'Light', masters: ['Bold'] } }, { why: 'Paste, overwrite' });
+  assert.deepEqual(bold().kerning.T, { m: -75, n: -30 });
+  assert.deepEqual(light(s).kerning.T, { m: -50, n: -20 }, 'the source is unchanged');
+  assert.throws(() => s.tools.edit({ op: 'transformKerning', args: { factor: 1, from: 'Light', masters: ['Light'] } }, { why: 'into itself' }), /other than Light/);
+});
+
+test('tidyKerning compress leaves a glyph record in place when its group record would lose to a stronger one', () => {
+  // Moved to @T m, T m -40 would lose to T @n -5 (glyph-group beats group-glyph), so it stays; T @n moves to @T @n.
+  const s = createSession({ font: font({ T: { m: -40, 'public.kern2.n': -5 } }) });
+  s.tools.edit({ op: 'tidyKerning', args: { compress: true } }, { why: 'Compress' });
+  assert.deepEqual(light(s).kerning, { T: { m: -40 }, 'public.kern1.T': { 'public.kern2.n': -5 } });
+  assert.equal(val(s, 'T', 'm'), -40);
+  assert.equal(val(s, 'T', 'n'), -5);
+});
