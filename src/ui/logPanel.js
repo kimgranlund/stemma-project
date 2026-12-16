@@ -27,9 +27,10 @@ function mountIn({ ui, session, logRoot, undoRoot, scriptRoot, script }) {
   const [open, setOpen] = createSignal(false);
   const lines = createMemo(() => { ui.log(); ui.font(); return logLines(session.state.log).join('\n'); });
   logRoot.textContent = '';
-  const stopLog = render(() => tpl`${lines}`, logRoot);
-  // Keep the newest line in view.
-  const stopScroll = ui.effect(() => lines(), () => { logRoot.scrollTop = logRoot.scrollHeight; });
+  // The log is a column-reverse box (src/app.css), so it stays at its newest line with no read: reading scrollHeight
+  // here forced a layout of the whole page in the open's task, even with the tab hidden (docs/design/opening-compiled-fonts.md,
+  // decision of 16 December 2026). The lines sit in one wrapper, whose auto margin keeps a few lines at the top.
+  const stopLog = render(() => tpl`<span class="log-lines">${lines}</span>`, logRoot);
 
   const items = createMemo(() => { ui.log(); ui.font(); return open() ? undoItems(session.tools.history()) : []; });
   undoRoot.textContent = '';
@@ -42,7 +43,7 @@ function mountIn({ ui, session, logRoot, undoRoot, scriptRoot, script }) {
   const stopScript = ui.effect(() => [open(), ui.log()], ([on]) => { if (on) scriptRoot.textContent = script(); });
 
   return {
-    dispose: () => { stopScript(); stopUndo(); stopScroll(); stopLog(); },
+    dispose: () => { stopScript(); stopUndo(); stopLog(); },
     show: (on) => setOpen(on),
   };
 }
