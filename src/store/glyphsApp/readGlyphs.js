@@ -6,7 +6,8 @@
 //   fontMaster            -> one UFO; axesValues -> its designspace location; master id kept in com.stemma.masterId
 //   metrics/metricValues  -> ascender, capHeight, xHeight, descender (the first entry of each type)
 //   glyph                 -> .glif; unicode (decimal in Glyphs 3), category and subCategory (com.stemma.*),
-//                            color -> public.markColor and note -> <note> (builder/glyph.py, read 15 December 2026),
+//                            color -> public.markColor and note -> <note> (builder/glyph.py, read 16 December 2026),
+//                            tags -> com.stemma.tags (classes.py GSGlyph, read 16 December 2026),
 //                            export = 0 -> public.skipExportGlyphs
 //   master layer          -> width, paths, components (ref, pos, scale, angle), anchors
 //   closed path           -> its last node is the start node, so it moves to the front (builder/paths.py)
@@ -41,7 +42,7 @@ import { convertVariableFeatures } from './variableFeatures.js';
 import glyphData from '../../vendor/glyphdata/nonspacing-marks.json' with { type: 'json' };
 import { writePlist, toPlistLines } from '../../formats/plist.js';
 import { escapeAttr, escapeText, formatNumber } from '../../formats/xml.js';
-import { LABEL_COLORS } from '../../core/glyphProperties.js';
+import { LABEL_COLORS, labelOfGlyphsColor, markColorOfRgba } from '../../core/glyphProperties.js';
 import { glyphFileName } from '../glif.js';
 import { safeName } from '../../formats/filePaths.js';
 import { MASTER_ID_KEY, SMART_LAYER } from '../ufo.js';
@@ -50,7 +51,7 @@ const METRIC_KEYS = { ascender: 'ascender', 'cap height': 'capHeight', 'x-height
 const NODE_TYPES = { l: 'line', c: 'curve', q: 'qcurve', o: null };
 const PROPERTY_KEYS = { copyrights: 'copyright', designers: 'openTypeNameDesigner', designer: 'openTypeNameDesigner', manufacturers: 'openTypeNameManufacturer', manufacturer: 'openTypeNameManufacturer', designerURL: 'openTypeNameDesignerURL', manufacturerURL: 'openTypeNameManufacturerURL', licenses: 'openTypeNameLicense', licenseURL: 'openTypeNameLicenseURL', trademarks: 'trademark', descriptions: 'openTypeNameDescription' };
 const KNOWN_FONT_KEYS = new Set(['.appVersion', '.formatVersion', '.upgradedFrom', 'kerningRTL', 'kerningVertical', 'axes', 'classes', 'date', 'familyName', 'featurePrefixes', 'features', 'fontMaster', 'glyphs', 'kerningLTR', 'metrics', 'properties', 'unitsPerEm', 'versionMajor', 'versionMinor', 'DisplayStrings', 'customParameters', 'instances']);
-const KNOWN_GLYPH_KEYS = new Set(['glyphname', 'unicode', 'category', 'subCategory', 'export', 'kernLeft', 'kernRight', 'layers', 'lastChange', 'color', 'note', 'case', 'script', 'production', 'partsSettings']);
+const KNOWN_GLYPH_KEYS = new Set(['glyphname', 'unicode', 'category', 'subCategory', 'export', 'kernLeft', 'kernRight', 'layers', 'lastChange', 'color', 'note', 'tags', 'case', 'script', 'production', 'partsSettings']);
 /** The glyph's note on its way to the default master's glif: taken out by layerGlif and written as <note>, never as a lib key. */
 const NOTE = 'com.stemma.glyphNote';
 const KNOWN_LAYER_KEYS = new Set(['layerId', 'associatedMasterId', 'width', 'shapes', 'anchors', 'name', 'partSelection']);
@@ -153,9 +154,15 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs' } = {}) {
     if (g.category) glyphLib['com.stemma.category'] = g.category;
     if (g.subCategory) glyphLib['com.stemma.subCategory'] = g.subCategory;
     // A colour label (a number) or an RGBA colour -> public.markColor, as glyphsLib's builder/glyph.py; the note -> <note>.
-    if (Number.isInteger(Number(g.color)) && LABEL_COLORS[Number(g.color)]) glyphLib['public.markColor'] = LABEL_COLORS[Number(g.color)];
-    else if (Array.isArray(g.color) && g.color.length === 4) glyphLib['public.markColor'] = g.color.map((v) => (numberOr(v) / 255).toFixed(3)).join(',');
+    // A colour that is neither (glyphsLib logs it as invalid) is not brought in.
+    const label = labelOfGlyphsColor(g.color), rgba = markColorOfRgba(g.color);
+    if (label != null) glyphLib['public.markColor'] = LABEL_COLORS[label];
+    else if (rgba) glyphLib['public.markColor'] = rgba;
+    else if (g.color !== undefined) skip('glyph color that is neither a label nor an RGBA colour');
     if (g.note) glyphLib[NOTE] = String(g.note);
+    // Glyphs 3 tags (glyphsLib classes.py GSGlyph) -> com.stemma.tags.
+    const tags = [g.tags ?? []].flat().map(String).filter(Boolean);
+    if (tags.length) glyphLib['com.stemma.tags'] = tags;
     const axes = (g.partsSettings ?? []).map((a) => ({ name: String(a.name), min: numberOr(a.bottomValue), max: numberOr(a.topValue) }));
     if (axes.length) glyphLib['com.stemma.glyphAxes'] = axes;
     // Glyphs poles (1 = bottom, 2 = top) -> values on the axes.

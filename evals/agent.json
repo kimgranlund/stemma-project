@@ -1134,6 +1134,32 @@
    ]
   },
   {
+   "id": "glyph-properties",
+   "category": "glyph",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Put colour label 3 on the o, tag it review and spacing, and add the note \"Shoulder too heavy\"."
+   ],
+   "touches": [
+    "o"
+   ],
+   "calls": [
+    "edit setGlyphProperties glyph=o label=3 tags=review,spacing note=\"Shoulder too heavy\""
+   ],
+   "expect": [
+    {
+     "glyph": "o",
+     "label": 3,
+     "tags": [
+      "review",
+      "spacing"
+     ],
+     "note": "Shoulder too heavy"
+    }
+   ]
+  },
+  {
    "id": "glyph-draw-I",
    "category": "glyph",
    "glyph": "n",

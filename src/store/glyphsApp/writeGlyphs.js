@@ -1,7 +1,7 @@
 // A Stemma font, opened from its saved UFOs, -> a Glyphs 3 .glyphs file.
 // The reverse of readGlyphs.js, on the same glyphsLib mapping:
 //   masters      -> fontMaster with axesValues and metricValues (ascender, cap height, x-height, baseline, descender)
-//   glyphs       -> glyphname, unicode (decimal), category, subCategory, color (the label), note, export = 0 from public.skipExportGlyphs
+//   glyphs       -> glyphname, unicode (decimal), category, subCategory, color (the label, or an RGBA list), note, tags, export = 0 from public.skipExportGlyphs
 //                   or the com.schriftgestaltung.Glyphs.Export glyph lib key, kernLeft / kernRight from groups.plist
 //   layers       -> the live outline (treatments drawn, as on the canvas), components and anchors
 //   kerning.plist -> kerningLTR per master; public.kern1. -> @MMK_L_, public.kern2. -> @MMK_R_
@@ -25,6 +25,8 @@ import { parsePlist } from '../../formats/plist.js';
 import { parseXML, elements } from '../../formats/xml.js';
 import { toText, join } from '../../formats/filePaths.js';
 import { defaultMasterOf } from '../../core/model.js';
+import { rgbaOfMarkColor } from '../../core/glyphProperties.js';
+import { glyphSourceMaster } from '../glif.js';
 import { skippedTreatments, treatedLayer, BRACKET_GLYPH_RE } from '../../export/sources.js';
 import { readInstances, designAxes, readRules } from '../../formats/designspace.js';
 import { axisMap } from '../../core/designspace.js';
@@ -129,7 +131,8 @@ export function writeGlyphs(font, tree, sourcesDir, { now = Date.now(), omitSkip
     const u = g.unicodes ?? [];
     glyphs.push({
       category: g.category || undefined,
-      color: g.label ?? undefined,
+      // The label, or a mark colour that is not one, as an RGBA list (glyphsLib's _to_glyphs_color).
+      color: g.label ?? rgbaOfMarkColor(g.layers[glyphSourceMaster(g, def.id, font.masters.map((m) => m.id))]?.lib?.['public.markColor']) ?? undefined,
       export: exportFlag,
       glyphname: g.name,
       kernLeft: kernSide[g.name]?.kernLeft,
@@ -138,13 +141,11 @@ export function writeGlyphs(font, tree, sourcesDir, { now = Date.now(), omitSkip
       note: g.note || undefined,
       partsSettings: g.axes?.length ? g.axes.map((a) => ({ name: a.name, bottomValue: a.min, topValue: a.max })) : undefined,
       subCategory: g.subCategory || undefined,
+      tags: g.tags?.length ? g.tags : undefined,
       unicode: u.length === 0 ? undefined : u.length === 1 ? u[0] : u,
     });
   }
   for (const n of skippedTreatments(label, skipped, { omitSkipped })) notes.add(n);
-  // Glyphs has tags too, but its file key was not checked for this writer, so they stay in Stemma (src/core/glyphProperties.js).
-  const tagged = Object.values(font.glyphs).filter((g) => g.tags?.length).length;
-  if (tagged) notes.add(`${tagged} glyph${tagged === 1 ? ' has' : 's have'} tags, which stay in Stemma; the Glyphs file does not carry them.`);
   if (treated) notes.add(`${treated} glyph${treated === 1 ? ' is' : 's are'} written with live treatments drawn in, as the canvas shows them; the treatments themselves stay in Stemma.`);
 
   const kerningLTR = {};
