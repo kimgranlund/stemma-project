@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { registry } from '../src/kernel/index.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { runStepsOnFont } from '../src/core/compose.js';
+import { makePath } from '../src/core/model.js';
 
 const run = (font, glyph, args) => runStepsOnFont(registry, font, font.masters[0].id, [{ op: 'convertPathsToShadow', glyph, args }]);
 
@@ -69,7 +70,11 @@ test('convertPathsToShadow fills exactly what the outline sweeps over, less the 
 
 test('convertPathsToShadow keeps open paths, refuses what it cannot extrude, and runs in every master', () => {
   const font0 = createSampleFont();
+  for (const m of font0.masters) { const l = font0.glyphs.o.layers[m.id]; l.paths.push(makePath(l, { closed: false, points: [[0, -100], [100, -100]] })); }
+  const open = font0.glyphs.o.layers[font0.masters[0].id].paths.at(-1);
   const { font } = run(font0, 'o', { offset: 40 });
+  const kept = font.glyphs.o.layers[font0.masters[0].id].paths.filter((p) => !p.closed);
+  assert.deepEqual(kept.map((p) => [p.id, p.points.map((q) => [q.x, q.y])]), [[open.id, [[0, -100], [100, -100]]]], 'the open path is kept as it was');
   for (const m of font.masters) assert.notDeepEqual(font.glyphs.o.layers[m.id].paths, font0.glyphs.o.layers[m.id].paths, `${m.name} extruded`);
   assert.throws(() => run(font0, 'o', { offset: 0 }));
   assert.throws(() => run(font0, 'o', { offset: 40, paths: ['p99'] }), /no closed path p99/);
