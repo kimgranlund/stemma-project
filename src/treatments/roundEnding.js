@@ -16,7 +16,8 @@
 // The ending is the straight segment A to B that serif.js's endingGeometry() finds (the outline turns back on
 // itself). Each corner must be square within 15°, the ink must lie behind the ending (a stem-wide counter faces
 // the other way), and each side must run further than the ending is wide (a square dot's sides do not). The cap
-// is two quarter-ellipse cubics whose handles leave Q and Q2 along their own sides, so both joins are smooth even
+// is two quarter-ellipse cubics (exact affine images of a quarter circle, so a slanted stem gets a
+// sheared ellipse) whose handles leave Q and Q2 along their own sides, so both joins are smooth even
 // on a slanted or curved stem; its tip is o beyond the middle of the old ending. Lengths are those of the ink
 // trap: font units, '0.1stem', '1%em' or per master.
 
@@ -113,11 +114,16 @@ function apply(draft, segId, r) {
 
   /** @type {(p: Vec) => Point} */
   const handle = (p) => ({ id: newId(draft, 'h'), x: p.x, y: p.y, kind: 'handle' });
-  const depthQ = dot(sub(apex, Q), n), depthQ2 = dot(sub(apex, Q2), n);
-  const h1 = handle(add(Q, scale(toward, (ELLIPSE_K * depthQ) / Math.max(dot(toward, n), 1e-9))));
-  const h2 = handle(sub(apex, scale(d, ELLIPSE_K * dot(sub(apex, Q), d))));
-  const h3 = handle(add(apex, scale(d, ELLIPSE_K * dot(sub(Q2, apex), d))));
-  const h4 = handle(sub(Q2, scale(away, (ELLIPSE_K * depthQ2) / Math.max(-dot(away, n), 1e-9))));
+  // Each quarter is the affine image of a quarter circle: its centre C lies on the line through the tip along
+  // the side, level with the cut point, so C to the tip runs along the side and C to the cut point along the
+  // ending. Handles are ELLIPSE_K of those two semi-diameters; on a slanted side C to the tip leans, and the
+  // tip's handle carries that lean (the shear) as well as the half-width.
+  const v1 = scale(toward, dot(sub(apex, Q), n) / Math.max(dot(toward, n), 1e-9)); // C to the tip, incoming quarter
+  const v2 = scale(away, -dot(sub(apex, Q2), n) / Math.max(-dot(away, n), 1e-9)); // C to the tip, outgoing quarter
+  const h1 = handle(add(Q, scale(v1, ELLIPSE_K)));
+  const h2 = handle(add(apex, scale(add(sub(Q, apex), v1), ELLIPSE_K)));
+  const h3 = handle(add(apex, scale(add(sub(Q2, apex), v2), ELLIPSE_K)));
+  const h4 = handle(add(Q2, scale(v2, ELLIPSE_K)));
   Q.nodeType = inLine ? 'tangent' : 'smooth';
   Q2.nodeType = outLine ? 'tangent' : 'smooth';
   Object.assign(A, apex, { nodeType: 'smooth' });
