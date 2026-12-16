@@ -1,4 +1,4 @@
-// glyph namespace: createGlyph, createGlyphs, deleteGlyph, renameGlyph, restoreGlyphs, setUnicodes, setSkeleton.
+// glyph namespace: createGlyph, createGlyphs, deleteGlyph, renameGlyph, renameGlyphs, restoreGlyphs, setUnicodes, setSkeleton.
 //
 // These are font operations (scope 'font'): they run on a copy of the font
 // whose glyphs map is new, and they always cover every master. A glyph object
@@ -44,6 +44,71 @@ export function warnTaken(font, name, unicodes, ctx) {
 }
 
 /** Replace the glyphs map keeping its order, with `from` renamed to `to`. */
+/**
+ * Rename one glyph that exists to a free name: its layers, the components that place it and kerning follow.
+ * Returns the glyphs whose components were updated.
+ * @param {any} font
+ * @param {any} g
+ * @param {string} name
+ * @param {string} to
+ */
+function renameOne(font, g, name, to) {
+  const layers = Object.fromEntries(Object.entries(g.layers).map(([mid, l]) => [mid, { .../** @type {any} */ (l), glyph: to }]));
+  font.glyphs = renameKey(font.glyphs, name, to, { ...g, name: to, layers });
+  /** @type {string[]} */
+  const updated = [];
+  for (const user of componentUsers(font, name)) {
+    const ug = font.glyphs[user];
+    const ul = Object.fromEntries(Object.entries(ug.layers).map(([mid, l]) => [mid, /** @type {any} */ (l).components?.some((/** @type {any} */ c) => c.base === name)
+      ? { .../** @type {any} */ (l), components: /** @type {any} */ (l).components.map((/** @type {any} */ c) => (c.base === name ? { ...c, base: to } : c)) } : l]));
+    font.glyphs[user] = { ...ug, layers: ul };
+    updated.push(user);
+  }
+  updateKerning(font, (/** @type {any} */ m) => renameInKerning(m, name, to));
+  return updated;
+}
+
+/**
+ * The new names a batch rename gives: Glyphs' Find and Replace on glyph names (Glyphs 4 Handbook, Font View >
+ * Batch-Processing > Batch-Renaming Glyphs, read 10 December 2026). An empty find appends replace; with regex,
+ * \1 in replace is the first bracketed group and a $ is text. Every match in a name is replaced (Stemma's choice).
+ * Throws on a bad pattern.
+ * @param {any} font
+ * @param {string[]} glyphs
+ * @param {string} find
+ * @param {string} replace
+ * @param {boolean} [regex]
+ */
+function planBatchRename(font, glyphs, find, replace, regex) {
+  const pattern = find === '' ? null : regex ? new RegExp(find, 'g') : null;
+  const jsReplace = regex ? replace.replace(/\$/g, '$$$$').replace(/\\(\d)/g, '$$$1') : replace;
+  /** @type {string[]} */ const problems = [];
+  /** @type {string[]} */ const unchanged = [];
+  /** @type {[string, string][]} */ const moves = [];
+  const seen = new Set();
+  for (const name of glyphs) {
+    if (seen.has(name)) continue;
+    seen.add(name);
+    if (!font.glyphs[name]) { problems.push(`${name} does not exist`); continue; }
+    const to = find === '' ? name + replace : pattern ? name.replace(pattern, jsReplace) : name.split(find).join(replace);
+    if (to === name) { unchanged.push(name); continue; }
+    const problem = glyphNameProblem(to);
+    if (problem) { problems.push(`${name} would become ${JSON.stringify(to)}: ${problem}`); continue; }
+    moves.push([name, to]);
+  }
+  // A new name that another glyph of the batch has now (a chain or a swap) is refused: the renames an edit
+  // reports are one map, read in one pass, so one to one.ss01 and one.ss01 to one.ss01.ss01 would read as one chain.
+  const leaving = new Set(moves.map(([from]) => from));
+  const arriving = new Map();
+  for (const [from, to] of moves) {
+    if (arriving.has(to)) problems.push(`${arriving.get(to)} and ${from} would both become ${to}`);
+    else arriving.set(to, from);
+    if (leaving.has(to)) problems.push(`${from} would become ${to}, which this batch also renames; rename them in two steps`);
+    else if (font.glyphs[to]) problems.push(`${from} would become ${to}, which already exists`);
+  }
+  return { moves, unchanged, problems };
+}
+
 function renameKey(glyphs, from, to, value) {
   const out = /** @type {Record<string, any>} */ ({});
   for (const [k, v] of Object.entries(glyphs)) out[k === from ? to : k] = k === from ? value : v;
@@ -175,20 +240,37 @@ export function register(registry) {
       if (problem) return ctx.fail(problem);
       if (to === name) { ctx.warn('sameName', `${name} already has that name`); return {}; }
       if (font.glyphs[to]) return ctx.fail(`${to} already exists`);
-      const layers = Object.fromEntries(Object.entries(g.layers).map(([mid, l]) => [mid, { ...l, glyph: to }]));
-      font.glyphs = renameKey(font.glyphs, name, to, { ...g, name: to, layers });
-      // Components that place this glyph follow the new name.
-      const updated = [];
-      for (const user of componentUsers(font, name)) {
-        const ug = font.glyphs[user];
-        const ul = Object.fromEntries(Object.entries(ug.layers).map(([mid, l]) => [mid, l.components?.some((c) => c.base === name)
-          ? { ...l, components: l.components.map((c) => (c.base === name ? { ...c, base: to } : c)) } : l]));
-        font.glyphs[user] = { ...ug, layers: ul };
-        updated.push(user);
-      }
-      // Kerning groups and pairs follow the new name.
-      updateKerning(font, (m) => renameInKerning(m, name, to));
-      return { renamed: { [name]: to }, componentsUpdated: updated };
+      return { renamed: { [name]: to }, componentsUpdated: renameOne(font, g, name, to) };
+    },
+  });
+
+  registry.define({
+    name: 'renameGlyphs',
+    namespace: 'glyph',
+    scope: 'font',
+    summary: 'Find and replace in the names of several glyphs at once (Glyphs\' batch rename). An empty find appends replace; regex allows \\1 back-references. All or none are renamed.',
+    args: {
+      type: 'object',
+      properties: {
+        glyphs: { type: 'array', items: glyphName, minItems: 1, description: 'The glyphs to rename' },
+        find: { type: 'string', description: 'Text to find in each name; empty appends replace, such as ".ss01"' },
+        replace: { type: 'string', description: 'The text that replaces each match' },
+        regex: { type: 'boolean', description: 'find is a regular expression; \\1, \\2 in replace insert its bracketed groups' },
+      },
+      required: ['glyphs', 'find', 'replace'],
+      additionalProperties: false,
+    },
+    effects: { structural: true },
+    masters: 'all',
+    example: { glyphs: ['a', 'b'], find: '', replace: '.ss01' },
+    run(font, { glyphs, find, replace, regex }, ctx) {
+      let plan;
+      try { plan = planBatchRename(font, glyphs, find, replace, regex); } catch (err) { return ctx.fail(err instanceof Error ? err.message : String(err)); }
+      if (plan.problems.length) return ctx.fail(`nothing was renamed: ${plan.problems.join('; ')}`);
+      if (plan.unchanged.length) ctx.warn('unchanged', `${plan.unchanged.length} name${plan.unchanged.length === 1 ? '' : 's'} had no match and kept: ${plan.unchanged.join(', ')}`);
+      const updated = new Set();
+      for (const [from, to] of plan.moves) for (const u of renameOne(font, font.glyphs[from], from, to)) updated.add(u);
+      return { renamed: Object.fromEntries(plan.moves), unchanged: plan.unchanged, componentsUpdated: [...updated] };
     },
   });
 

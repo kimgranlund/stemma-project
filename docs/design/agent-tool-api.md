@@ -154,7 +154,7 @@ Namespaces keep the operations findable (`describe()` lists them by namespace). 
 | `handle` | moveHandle, balanceHandles, deleteHandles, addHandle |
 | `segment` | lineToCurve, curveToLine, reshapeSegment, splitPath |
 | `path` | openPathAtNode, connectEnds, closePath, setStartNode, reversePath, correctDirection, addExtremes, tidyPaths, addPath, deletePath, transformPoints |
-| `glyph` | createGlyph, deleteGlyph, renameGlyph, setUnicodes (built, as font operations); duplicate, setCategory, decompose |
+| `glyph` | createGlyph, deleteGlyph, renameGlyph, renameGlyphs, setUnicodes (built, as font operations); duplicate, setCategory, decompose |
 | `component`, `anchor` | add, move, remove, setAlignment; add, move, rename, remove |
 | `metrics` | setSidebearings, setWidth, setMetricsKey (built); setZones, setGuide |
 | `kerning` | setKerningPair, deleteKerningPair, transformKerning, setKerningGroup (built, as font operations) |
@@ -349,6 +349,7 @@ Each source was opened again on 11 December 2026. "Checked" means the page loade
 
 Kim Granlund decided these on 11 December 2026.
 
+- **2026-12-15. Batch rename: Glyphs' Find and Replace on glyph names as one op, `renameGlyphs` (Glyphs parity study, PR #431).** Glyphs renames the selected glyphs by Find and Replace on their names: an empty Find appends the Replace text, such as `.ss07`, and a Regex option allows `\1`-style back-references ([Glyphs 4 Handbook](https://handbook.glyphsapp.com/single-page), Font View > Batch-Processing > Batch-Renaming Glyphs, and Appendix > Regular Expressions, read 10 December 2026). `renameGlyphs` takes the glyphs, `find`, `replace` and `regex`, and does the same. Four choices are Stemma's own. Every match in a name is replaced. In `replace`, only `\1` and its kin are special, so a `$` is text. The batch is all or none: a missing glyph, a bad name, two names into one, or a name that already exists and is not itself being renamed refuses the whole batch with every reason. A name with no match is kept, with a warning. Each rename is `renameGlyph`'s, so components and kerning follow. A chain or a swap is refused, such as `one` to `one.ss01` while `one.ss01` becomes `one.ss01.ss01`, because an edit reports its renames as one map that later steps and the view read in one pass; the designer renames those in two steps. Undo follows the glyph in view by its id, so undoing a batch keeps that glyph in view. Glyphs' predictive Find (the shared part of the selected names, pre-filled) is the editor's to offer, not the op's.
 - **2026-12-11. Path booleans:** they sit behind one interface. Start with a pure JS library, then benchmark WebAssembly on the 200-glyph ink-outline pass.
 - **2026-12-11. Autonomy:** the agent edits directly, with undo. Above the review threshold it proposes changes for you to accept.
 - **2026-12-11. Treatments:** they are live by default.

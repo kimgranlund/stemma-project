@@ -61,6 +61,7 @@
 /** @typedef {{ paths?: Array<string> }} RemoveOverlapArgs */
 /** @typedef {{ id: string, name: string }} RenameAnchorArgs */
 /** @typedef {{ glyph: string, to: string }} RenameGlyphArgs */
+/** @typedef {{ glyphs: Array<string>, find: string, replace: string, regex?: boolean }} RenameGlyphsArgs */
 /** @typedef {{ path: string, map: Record<string, any> }} RenamePointsArgs */
 /** @typedef {{ segment: string, dx: number, dy: number, keepAngles?: boolean }} ReshapeSegmentArgs */
 /** @typedef {{ glyphs: Record<string, any>, order?: Array<string> }} RestoreGlyphsArgs */
@@ -167,6 +168,7 @@
  *   | { op: "removeOverlap", args: RemoveOverlapArgs }
  *   | { op: "renameAnchor", args: RenameAnchorArgs }
  *   | { op: "renameGlyph", args: RenameGlyphArgs }
+ *   | { op: "renameGlyphs", args: RenameGlyphsArgs }
  *   | { op: "renamePoints", args: RenamePointsArgs }
  *   | { op: "reshapeSegment", args: ReshapeSegmentArgs }
  *   | { op: "restoreGlyphs", args: RestoreGlyphsArgs }
