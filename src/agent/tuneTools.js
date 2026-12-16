@@ -115,6 +115,8 @@ export function tuneTools(shared) {
       const steps = [];
       let rejected = false;
       const affected = new Set();
+      /** @param {Record<string, any> | undefined} p */
+      const tuned = (p) => { const q = { ...(p ?? {}), ...set }; for (const k of clear) delete q[k]; return q; };
       for (const [gname, ids] of byGlyph) {
         const g = s.font.glyphs[gname];
         for (const id of ids) {
@@ -133,7 +135,8 @@ export function tuneTools(shared) {
             if (!layer?.treatments?.some((t) => t.id === id)) continue;
             const env = treatmentEnv(s.font, m.id);
             // Inspecting changes nothing, so the layer as it stands is both before and after.
-            const hyp = inspect ? layer : { ...layer, treatments: layer.treatments.map((t) => (t.id === id ? { ...t, params } : t)) };
+            // Every placement this call tunes in the glyph changes at once, so two that share a side are judged together.
+            const hyp = inspect ? layer : { ...layer, treatments: layer.treatments.map((t) => (ids.has(t.id) ? { ...t, params: tuned(t.params) } : t)) };
             const after = liveLayer(hyp, env);
             const before = inspect ? after : liveLayer(layer, env);
             const done = after.applied.find((a) => a.id === id);
@@ -152,7 +155,7 @@ export function tuneTools(shared) {
             } else {
               rejected = true;
               const reason = done
-                ? `${lost.map((a) => a.id).join(' and ')} would no longer be drawn: ${after.skipped.find((k) => k.id === lost[0].id)?.reason ?? 'not drawn'}`
+                ? lost.map((a) => `${a.id} would no longer be drawn: ${after.skipped.find((k) => k.id === a.id)?.reason ?? 'not drawn'}`).join('; ')
                 : after.skipped.find((k) => k.id === id)?.reason ?? 'not drawn';
               perMaster[m.name] = { drawn: false, reason, ...(wasDrawn ? {} : { invalidated: true }) };
             }

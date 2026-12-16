@@ -8939,6 +8939,110 @@
    ]
   },
   {
+   "id": "treat-round-corner-tune-pair-refused",
+   "category": "treatment",
+   "request": "Round both bottom corners of the n's left stem by 10, then make both 22.",
+   "calls": [
+    {
+     "tool": "apply",
+     "input": {
+      "treatment": "roundCorner",
+      "ids": [
+       "n2",
+       "n3"
+      ],
+      "params": {
+       "radius": 10
+      }
+     }
+    },
+    "tune t1,t2 --radius 22"
+   ],
+   "expect": [
+    {
+     "result": "applied",
+     "equals": false
+    },
+    {
+     "result": "skippedMasters.0.master",
+     "equals": "Light"
+    },
+    {
+     "result": "skippedMasters.0.reason",
+     "matches": "meets the cut at the next corner"
+    },
+    {
+     "undoDepth": 1
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "treat-round-corner-tune-pair-fits",
+   "category": "treatment",
+   "request": "Round the n's bottom left corner by 10 and the bottom right of that stem by 25, then make both 18.",
+   "calls": [
+    {
+     "tool": "apply",
+     "input": {
+      "treatment": "roundCorner",
+      "ids": [
+       "n2"
+      ],
+      "params": {
+       "radius": 10
+      }
+     }
+    },
+    {
+     "tool": "apply",
+     "input": {
+      "treatment": "roundCorner",
+      "ids": [
+       "n3"
+      ],
+      "params": {
+       "radius": 25
+      }
+     }
+    },
+    "tune t1,t2 --radius 18"
+   ],
+   "expect": [
+    {
+     "result": "applied",
+     "equals": true
+    },
+    {
+     "result": "skippedMasters",
+     "equals": []
+    },
+    {
+     "treatment": "n/Light",
+     "type": "roundCorner",
+     "count": 2,
+     "params": {
+      "radius": 18
+     }
+    },
+    {
+     "ink": "n/Light",
+     "y": 1,
+     "live": true,
+     "first": [
+      92.084,
+      107.916
+     ],
+     "tolerance": 0.05
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
    "id": "door-mcp-edit-proposes",
    "category": "doors",
    "request": "(An MCP client) Make the n 640 units wide.",
