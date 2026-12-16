@@ -172,11 +172,13 @@ export const COPY_NAME_FORMATS = /** @type {const} */ ([
 ]);
 
 /**
- * Glyph names as text to copy, as Glyphs' Copy Glyph Names writes them (Glyphs 4 Handbook, Font View > Names &
- * Unicode > Copy Glyph Names, read 10 December 2026): space-separated, one per line, comma-separated, slashed
- * (/a/b, which the Line and Proof text reads back), a Python list, or the Unicode values one per line. The
- * hex spelling of a value (0041) and leaving out a glyph with none are Stemma's. Returns { text, left }:
- * left is how many glyphs had no Unicode value to write.
+ * Glyph names as text to copy, as Glyphs' Copy Glyph Names writes them (Glyphs 4 Handbook,
+ * https://handbook.glyphsapp.com/en/single-page/, Font View > Names & Unicode > Copy Glyph Names, read 16 December 2026):
+ * space-separated; one per line; comma-separated with ", " after each name, the last too; slashed (/a/b, which
+ * the Line and Proof text reads back); a Python list, each name in double quotes and followed by a comma, one per
+ * line; or the Unicode values one glyph per line, in hex padded to at least four digits, several values of one
+ * glyph joined by ", ", and a glyph with none written as "- # name". Returns { text, left }: left is how many
+ * glyphs had no Unicode value.
  * @param {{ glyphs: Font['glyphs'] }} font
  * @param {string[]} names
  * @param {string} format
@@ -184,12 +186,13 @@ export const COPY_NAME_FORMATS = /** @type {const} */ ([
 export function copyNamesText(font, names, format) {
   const list = names.filter((n) => font.glyphs[n]);
   if (format === 'unicode') {
-    const values = list.flatMap((n) => (font.glyphs[n].unicodes ?? []).slice(0, 1));
-    return { text: values.map((u) => u.toString(16).toUpperCase().padStart(4, '0')).join('\n'), left: list.length - values.length };
+    const hexOf = (/** @type {number} */ u) => u.toString(16).toUpperCase().padStart(4, '0');
+    const rows = list.map((n) => font.glyphs[n].unicodes ?? []);
+    return { text: rows.map((us, i) => (us.length ? us.map(hexOf).join(', ') : `- # ${list[i]}`)).join('\n'), left: rows.filter((us) => !us.length).length };
   }
   /** @type {Record<string, (l: string[]) => string>} */
-  const joins = { space: (l) => l.join(' '), lines: (l) => l.join('\n'), comma: (l) => l.join(', '), slash: (l) => l.map((n) => `/${n}`).join(''),
-    python: (l) => `[${l.map((n) => `'${n.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`).join(', ')}]` };
+  const joins = { space: (l) => l.join(' '), lines: (l) => l.join('\n'), comma: (l) => l.map((n) => `${n}, `).join(''), slash: (l) => l.map((n) => `/${n}`).join(''),
+    python: (l) => l.map((n) => `"${n.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}",`).join('\n') };
   const join = joins[format];
   if (!join) throw new Error(`copy names as ${format}: the formats are ${COPY_NAME_FORMATS.map(([k]) => k).join(', ')}`);
   return { text: join(list), left: 0 };

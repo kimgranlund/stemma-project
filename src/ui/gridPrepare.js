@@ -44,7 +44,7 @@ export function createGridBar({ session, signal: parent }) {
   const drawSignal = redrawScope(ac.signal);
   const service = () => session.files ?? null;
   // The bar's own view state, kept across redraws of the Grid.
-  const st = { chars: 'A-Z', preview: null, previewRev: null, message: '', form: null, busy: false, copyFormat: 'space', copied: null };
+  const st = { chars: 'A-Z', preview: null, previewRev: null, message: '', form: null, busy: false, copyFormat: 'space', copied: null, copiedRev: null };
   let host = null;
   const redraw = () => { if (host?.isConnected) draw(host); };
   const list = (label, items, cls = '') => (items.length
@@ -55,6 +55,8 @@ export function createGridBar({ session, signal: parent }) {
     host = el;
     // A preview is of the font as it was: after any change (an undo, the agent) it is worked out again.
     if (st.preview && st.previewRev !== session.font.rev) { st.preview = glyphSetPreview(session.font, st.chars); st.previewRev = session.font.rev; }
+    // Text the browser would not copy is of one format and one state of the font: drop it once either moves on.
+    if (st.copied != null && st.copiedRev !== session.font.rev) st.copied = null;
     const p = st.preview;
     const f = st.form;
     el.innerHTML = `
@@ -125,18 +127,28 @@ export function createGridBar({ session, signal: parent }) {
       redraw();
     }, { signal });
     const copy = el.querySelector('[data-grid-copy]');
-    copy.querySelector('select').addEventListener('change', (e) => { st.copyFormat = e.currentTarget.value; }, { signal });
+    copy.querySelector('select').addEventListener('change', (e) => {
+      st.copyFormat = e.currentTarget.value;
+      // Removed in place rather than redrawn, so the focus stays on the select.
+      if (st.copied != null) { st.copied = null; el.querySelector('.grid-bar-copied')?.remove(); }
+    }, { signal });
     copy.querySelector('[data-grid-copy-go]').addEventListener('click', () => {
       // Every glyph in the Grid, in its order: the Grid selects one glyph at a time.
       const names = Object.keys(session.font.glyphs);
       const { text, left } = copyNamesText(session.font, names, st.copyFormat);
       const label = COPY_NAME_FORMATS.find(([k]) => k === st.copyFormat)?.[1].toLowerCase() ?? st.copyFormat;
-      const done = `Copied ${names.length - left} ${st.copyFormat === 'unicode' ? 'Unicode value' : 'name'}${names.length - left === 1 ? '' : 's'} (${label})${left ? `; ${left} glyph${left === 1 ? ' has' : 's have'} no Unicode value` : ''}.`;
-      const refused = () => { if (ac.signal.aborted) return; st.copied = text; st.message = ''; redraw(); el.querySelector('[data-grid-copied]')?.select(); };
+      const done = `Copied ${names.length} glyph${names.length === 1 ? '' : 's'} (${label})${left ? `; ${left} with no Unicode value ${left === 1 ? 'is' : 'are'} written as "- # name"` : ''}.`;
+      // A redraw replaces the bar's controls, so the focus is put back: on the text to copy by hand, or on Copy.
+      const refused = () => {
+        if (ac.signal.aborted) return;
+        st.copied = text; st.copiedRev = session.font.rev; st.message = ''; redraw();
+        const box = host?.querySelector('[data-grid-copied]');
+        box?.focus(); box?.select();
+      };
       const clip = globalThis.navigator?.clipboard;
       if (!clip?.writeText) { refused(); return; }
       clip.writeText(text).then(() => { if (ac.signal.aborted) return; // the bar was disposed while copying
-        st.copied = null; st.message = done; redraw(); }, refused);
+        st.copied = null; st.message = done; redraw(); host?.querySelector('[data-grid-copy-go]')?.focus(); }, refused);
     }, { signal });
     el.querySelector('[data-grid-new]')?.addEventListener('click', () => {
       st.form = st.form ? null : { family: '', master: 'Regular', upm: String(unitsPerEmOf(session.font)), chars: 'A-Z', unsaved: false };
