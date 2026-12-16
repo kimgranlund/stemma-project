@@ -125,7 +125,8 @@
   --metric:            var(--colors-neutral-7); /* metric lines and sidebearings */
   --metric-strong:     var(--colors-fg-muted); /* the baseline */
   --selection:         var(--colors-primary-10); /* selected nodes, the marquee, the pen’s marks, linked marks: a ramp step chosen per mode so it never reads as the outline */
-  --selection-fill:    var(--colors-selection-fill); /* the marquee’s inside, a selected row */
+  --selection-fill:    var(--colors-selection-fill); /* the marquee’s inside */
+  --row-selected:      var(--colors-selection-fill); /* a selected row in a list or a table: the Layers pane’s shapes, the Table scene, ⌘K */
   --highlight:         var(--colors-warning-solid); /* zones, cuts, a displaced point: marks that ask for a look */
   --anchor:            var(--colors-critical-fg); /* anchors and their names */
   --segment-line:      var(--colors-cyan-10); /* a line segment */
@@ -148,6 +149,7 @@
     --accent-subtle:     var(--colors-primary-2);
     --agent-solid:       var(--colors-secondary-solid);
     --alert:             var(--colors-critical-solid);
+    --row-selected:      var(--colors-primary-2);
   }
 }
 @media (prefers-color-scheme: dark) and (prefers-contrast: more) {
@@ -161,6 +163,7 @@
     --alert:             var(--colors-critical-solid);
     --handle:            var(--colors-neutral-9);
     --selection:         var(--colors-primary-9);
+    --row-selected:      var(--colors-primary-2);
     --segment-line:      var(--colors-cyan-9);
     --segment-cubic:     var(--colors-grass-9);
     --segment-quadratic: var(--colors-amber-9);
