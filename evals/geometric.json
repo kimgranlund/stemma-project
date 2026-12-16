@@ -2209,6 +2209,48 @@
    ]
   },
   {
+   "id": "treat-head-component-arrow",
+   "category": "treatment",
+   "request": "Put the _head.arrow head on the top end of the arrow's stroke, then make the head longer: the arrow follows.",
+   "glyph": "arrow",
+   "calls": [
+    "edit createGlyph glyph=arrow -- New arrow",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"arrow\",\"args\":{\"points\":[[300,100],[300,500]],\"closed\":false},\"allMasters\":true}] -- The shaft",
+    "edit createGlyph glyph=_head.arrow -- New head",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"_head.arrow\",\"args\":{\"points\":[[-40,0],[40,0],[0,80]],\"closed\":true},\"allMasters\":true},{\"op\":\"addAnchor\",\"glyph\":\"_head.arrow\",\"args\":{\"name\":\"origin\",\"x\":0,\"y\":0},\"allMasters\":true},{\"op\":\"addAnchor\",\"glyph\":\"_head.arrow\",\"args\":{\"name\":\"direction\",\"x\":0,\"y\":-100},\"allMasters\":true}] -- Draw the head",
+    "apply headComponent --ids arrow/Light/p1/n3 --source _head.arrow",
+    "edit [{\"op\":\"moveNodes\",\"glyph\":\"_head.arrow\",\"args\":{\"ids\":[\"n4\"],\"dx\":0,\"dy\":40},\"allMasters\":true}] -- Longer head"
+   ],
+   "expect": [
+    {
+     "treatment": "arrow/Light",
+     "type": "headComponent",
+     "count": 1
+    },
+    {
+     "treatment": "arrow/Bold",
+     "type": "headComponent",
+     "count": 1
+    },
+    {
+     "ink": "arrow/Light",
+     "live": true,
+     "y": 560,
+     "runs": 1,
+     "first": [
+      280,
+      320
+     ],
+     "tolerance": 0.2
+    },
+    {
+     "ink": "arrow/Light",
+     "y": 560,
+     "runs": 0
+    }
+   ]
+  },
+  {
    "id": "treat-corner-component-wrong-hand",
    "category": "treatment",
    "request": "Put the _corner.round profile in the v's crotch.",
@@ -3219,6 +3261,31 @@
    "expect": [
     {
      "checks": "tail",
+     "none": [
+      "missingExtremum",
+      "handleTriangle",
+      "zeroHandle",
+      "wrongDirection",
+      "zeroArea",
+      "openPath"
+     ]
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "stroke-round-cap-near-level",
+   "category": "shape",
+   "request": "Draw a thin stroke a few degrees off level with round ends, thinner in Light than in Bold, add the extremes, then check it.",
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"dash\"}},{\"op\":\"addStroke\",\"args\":{\"points\":[[100.3,100.7],[397.6,140.3]],\"width\":{\"Light\":12.9,\"Bold\":25.9},\"cap\":\"round\"}},{\"op\":\"addExtremes\",\"args\":{}}] -- Dash",
+    "check"
+   ],
+   "expect": [
+    {
+     "checks": "dash",
      "none": [
       "missingExtremum",
       "handleTriangle",
@@ -5126,6 +5193,34 @@
      "onlyChanged": [
       "o/Light"
      ]
+    }
+   ]
+  },
+  {
+   "id": "kerning-compress-and-copy",
+   "category": "kerning",
+   "request": "Put v in right group v and o in left group o, kern v o -30 in Light, compress the kerning twice as Glyphs does so it becomes a group pair, then copy Light's kerning into Bold.",
+   "calls": [
+    "edit [{\"op\":\"setKerningGroup\",\"args\":{\"glyphs\":[\"v\"],\"side\":\"right\",\"group\":\"v\"}},{\"op\":\"setKerningGroup\",\"args\":{\"glyphs\":[\"o\"],\"side\":\"left\",\"group\":\"o\"}},{\"op\":\"setKerningPair\",\"args\":{\"first\":\"v\",\"second\":\"o\",\"value\":-30,\"masters\":[\"Light\"]}}] -- Group and kern v o",
+    "edit [{\"op\":\"tidyKerning\",\"args\":{\"compress\":true}}] -- Compress once",
+    "edit [{\"op\":\"tidyKerning\",\"args\":{\"compress\":true}}] -- Compress twice",
+    "edit [{\"op\":\"transformKerning\",\"args\":{\"factor\":1,\"from\":\"Light\",\"masters\":[\"Bold\"]}}] -- Copy kerning to Bold"
+   ],
+   "expect": [
+    {
+     "kerning": "v/o",
+     "master": "Light",
+     "value": -30,
+     "grouped": true
+    },
+    {
+     "kerning": "v/o",
+     "master": "Bold",
+     "value": -30,
+     "grouped": true
+    },
+    {
+     "undo": "Copy kerning to Bold"
     }
    ]
   },

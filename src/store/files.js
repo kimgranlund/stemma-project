@@ -98,7 +98,7 @@ export function createFileService({ store, session, download = () => {}, now = (
  */
 export const TOOL_OF_METHOD = /** @type {const} */ ({
   saveAs: 'project', list: 'project', remove: 'project', storage: 'project', freeStorage: 'project', open: 'project',
-  openFiles: 'project', openGlyphs: 'project', openZip: 'project', newFamily: 'project', save: 'project', link: 'project',
+  openFiles: 'project', openGlyphs: 'project', openFont: 'project', openZip: 'project', newFamily: 'project', save: 'project', link: 'project',
   checkpoint: 'project', checkpoints: 'project', restore: 'project', export: 'project', accept: 'project', reopenProposals: 'project',
   sample: 'sample', compare: 'sample', derive: 'derive',
 });

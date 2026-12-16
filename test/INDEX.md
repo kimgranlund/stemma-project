@@ -11,6 +11,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `anatomy.test.js` | The counter and stem detectors (src/measure/anatomy.js) against the prototype's geom.counters and geom.stems, through test/fixtures/prototype/detectors.json: the prototype's test … |
 | `anchors.test.js` | Anchors: named attachment points per layer (src/ops/anchor.js), read from and written to .glif (src/store/glif.js), moved with the outline by the left sidebearing … |
 | `backgroundImage.test.js` | Tracing over an image (docs/design/chat-images.md): the image ops, the placement in the glyph's lib, the bytes in the project's attachments/ folder, and the stage's markup. |
+| `benchInkOutline.test.js` | The ink-outline bench's backend flags (scripts/bench-ink-outline.mjs): --backend loads a backend from a module, and --compare fails a backend whose outlines differ from the JS … |
 | `budget.test.js` | W6: interactive work on the glyph in view fits the 4 ms frame budget. |
 | `buildIndexes.test.js` | The entry-file builder's checks on a fixture repo (scripts/build-indexes.mjs): CLAUDE.md's rule route table, generated from the rules' `paths:` front matter (issue #418), fails … |
 | `caller.test.js` | The caller kind goes with each call (issue #300): the agent's call holds its caller only while it starts, so a line the person types while an agent's tool waits is the person's, … |
@@ -55,6 +56,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `glyphs.test.js` | Tests `src/kernel/index.js`, `src/core/compose.js`, `src/core/model.js`. |
 | `glyphsfile.test.js` | .glyphs and .glyphspackage import and export (Glyphs 2 and 3), checked against glyphsLib 6.17.2's reading of the same files. |
 | `gradeRuns.test.js` | The independent grader for recorded agent runs (evals/grade-runs.mjs, rule X10): it replays a record's script and scores it, and a recorded verdict that the replay does not … |
+| `headComponent.test.js` | Head components (src/treatments/headComponent.js): a _head glyph docked on an open path's end by its anchors. |
 | `helpers.js` |  |
 | `icons.test.js` | Icons are Phosphor SVGs vendored in src/vendor/phosphor/ (Kim's choice, 2026-12-15). |
 | `ids.test.js` | Stable glyph ids: references made before a rename still point at the same glyph after it. |
@@ -63,6 +65,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `intermediates.test.js` | Intermediate layers (Glyphs brace layers, designspace sparse layer sources), issue #234: the model and store round trip, blending through them, static instances, deleting their … |
 | `kbSnapshot.test.js` | The prototype snapshot warning (scripts/kb-coverage.mjs, issue #420): a sibling stemma-prototype checkout that has moved past the snapshot's commit is reported, and one that … |
 | `kerning.test.js` | Kerning groups and pairs in the session model (issue #73) and spacing links (issue #71). |
+| `kerningTidy.test.js` | tidyKerning (Glyphs' Clean Up and Compress) and transformKerning from (Glyphs' copy and paste between masters). |
 | `keyed.test.js` | Tests `src/canvas/keyed.js`. |
 | `keymap.test.js` | The canvas keyboard map (src/canvas/keymap.js) against Glyphs' shortcuts, as compared in the Keyboard shortcuts section of docs/design/bezier-editor-spec.md: no DOM, a key event's … |
 | `letterRecipeSet.test.js` | A lettering system written wholly as recipes (src/core/letterRecipes.js): the Create capitals (E F H I L T A D R O) and the Happy lowercase (m n h u o a p), in the spec the fit … |
@@ -78,6 +81,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `modelTools.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/agent/toolOutput.js`. |
 | `move-speed.test.js` | Tests `src/kernel/index.js`, `src/core/compose.js`, `src/core/model.js`. |
 | `nameFeatures.test.js` | Features written from glyph names (src/core/nameFeatures.js): off by default, turned on with setFeaturesFromNames, compiled into the exported fonts and shaped by HarfBuzz, so each … |
+| `openFont.test.js` | Opening a compiled font (docs/design/opening-compiled-fonts.md, slice 1: a static CFF .otf). |
 | `ops.test.js` | Tests `src/kernel/index.js`, `src/core/model.js`, `src/core/geometry.js`. |
 | `panels.test.js` | The panel host (src/ui/panels/): every panel is a well-formed module, the saved layout accepts panel ids, and the Layers panel's markup is pure. |
 | `parts.test.js` | Named parts in skeletons (src/core/parts.js, docs/design/glyph-creation.md "Parts"): a skeleton refers to a stem, a bar with its spur, an arch, a bowl, a diagonal leg, a diagonal, … |

@@ -20,7 +20,7 @@
 /** @typedef {{ glyph: string, location: Record<string, any> }} AddSmartLayerArgs */
 /** @typedef {{ points: Array<Array<any>>, closed?: boolean, width?: number | Record<string, any>, widths?: Array<number | Record<string, any>>, cap?: "butt" | "square" | "round" | "horizontal" | "vertical" | Array<"butt" | "square" | "round" | "horizontal" | "vertical">, join?: "miter" | "bevel" | "round", plan?: Record<string, any> }} AddStrokeArgs */
 /** @typedef {{ ids: Array<string>, axis: "x" | "y" }} AlignPointsArgs */
-/** @typedef {{ id?: string, type: "chamfer" | "cornerComponent" | "fillLines" | "inkTrap" | "roundCorner" | "roundEnding" | "serif", target: { shape: string } | { ending: string } | { node: string } | { junction: string }, params?: Record<string, any> }} AttachTreatmentArgs */
+/** @typedef {{ id?: string, type: "chamfer" | "cornerComponent" | "fillLines" | "headComponent" | "inkTrap" | "roundCorner" | "roundEnding" | "serif", target: { shape: string } | { ending: string } | { node: string } | { junction: string }, params?: Record<string, any> }} AttachTreatmentArgs */
 /** @typedef {{ ids?: Array<string>, env?: Record<string, any> }} BakeTreatmentsArgs */
 /** @typedef {{ segments: Array<string> }} BalanceHandlesArgs */
 /** @typedef {{ path: string }} ClosePathArgs */
@@ -103,8 +103,9 @@
 /** @typedef {{ id: string, distance: number }} SplitCornerArgs */
 /** @typedef {{ segment: string, at?: { t: number } | { arc: number } | { extremum: "x" | "y" } | { nearest: Array<number> } }} SplitPathArgs */
 /** @typedef {{ glyph: string, endings: Array<{ segment: string, part?: "ending" | "terminal" | "serifPart" }> }} TagEndingsArgs */
+/** @typedef {{ compress?: boolean, masters?: "all" | Array<string> }} TidyKerningArgs */
 /** @typedef {{ paths?: Array<string> }} TidyPathsArgs */
-/** @typedef {{ factor: number, masters?: "all" | Array<string> }} TransformKerningArgs */
+/** @typedef {{ factor: number, masters?: "all" | Array<string>, from?: string, keep?: boolean }} TransformKerningArgs */
 /** @typedef {{ ids?: Array<string>, matrix: Array<number> }} TransformPointsArgs */
 
 /** @typedef {{ glyph?: string, master?: string, scope?: 'this' | 'all', allMasters?: boolean }} StepRouting */
@@ -212,6 +213,7 @@
  *   | { op: "splitCorner", args: SplitCornerArgs }
  *   | { op: "splitPath", args: SplitPathArgs }
  *   | { op: "tagEndings", args: TagEndingsArgs }
+ *   | { op: "tidyKerning", args: TidyKerningArgs }
  *   | { op: "tidyPaths", args: TidyPathsArgs }
  *   | { op: "transformKerning", args: TransformKerningArgs }
  *   | { op: "transformPoints", args: TransformPointsArgs }

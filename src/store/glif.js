@@ -243,13 +243,16 @@ export function sortKeys(o) {
 // ---------------------------------------------------------------- file names
 
 const ILLEGAL = new Set('"*+/:<>?[\\]|'.split(''));
+/** For each `taken` set, the next clash counter to try on each base name (lower case, with its suffix). */
+const NEXT = new WeakMap();
 const RESERVED = new Set(['CON', 'PRN', 'AUX', 'CLOCK$', 'NUL', 'COM1', 'COM2', 'COM3', 'COM4', 'COM5', 'COM6', 'COM7', 'COM8', 'COM9', 'LPT1', 'LPT2', 'LPT3', 'LPT4', 'LPT5', 'LPT6', 'LPT7', 'LPT8', 'LPT9']);
 
 /**
  * UFO 3's user name to file name convention: illegal characters become _,
  * capitals get _ after them, a leading period becomes _, reserved names get a
  * leading _, and a clash (compared lower case) gets a 15-digit counter.
- * `taken` is a Set of lower-cased names already in use.
+ * `taken` is a Set of lower-cased names already in use; callers add to it and
+ * never remove from it, so the clash counter can resume per base name.
  */
 export function glyphFileName(name, taken = new Set(), suffix = '.glif') {
   let s = '';
@@ -265,10 +268,18 @@ export function glyphFileName(name, taken = new Set(), suffix = '.glif') {
   let full = s + suffix;
   if (taken.has(full.toLowerCase())) {
     const base = s.slice(0, max - 15);
-    for (let k = 1; ; k++) {
+    // The counter goes on from where the last clash on this base stopped: `taken` only grows, so
+    // every number below it is still taken, and the name is the same one a scan from 1 would find.
+    // A scan from 1 made many names on one base quadratic.
+    let next = NEXT.get(taken);
+    if (!next) NEXT.set(taken, (next = new Map()));
+    const key = (base + suffix).toLowerCase();
+    let k = next.get(key) ?? 1;
+    for (; ; k++) {
       full = base + String(k).padStart(15, '0') + suffix;
       if (!taken.has(full.toLowerCase())) break;
     }
+    next.set(key, k + 1);
   }
   taken.add(full.toLowerCase());
   return full;

@@ -106,6 +106,20 @@ test('glyph file names follow the UFO 3 convention', () => {
   assert.equal(glyphFileName('a_', taken), 'a_000000000000001.glif'); // clashes with A_.glif, compared lower case
 });
 
+test('glyph file names: the clash counter resumes per base name and gives the names a scan from 1 gives', () => {
+  // Review of PR #450, round 5: the counter restarted at 1 for every clash, so many names on one base were quadratic.
+  const taken = new Set();
+  assert.equal(glyphFileName('a*', taken), 'a_.glif');
+  assert.equal(glyphFileName('a?', taken), 'a_000000000000001.glif');
+  taken.add('a_000000000000002.glif'); // a name from an existing contents.plist, kept as it was
+  assert.equal(glyphFileName('a:', taken), 'a_000000000000003.glif', 'a number taken meanwhile is skipped');
+  assert.equal(glyphFileName('A', taken), 'A_000000000000004.glif', 'clashes compare lower case, so A_ shares the counter');
+  assert.equal(glyphFileName('b*', taken), 'b_.glif');
+  assert.equal(glyphFileName('b?', taken), 'b_000000000000001.glif', 'each base has its own counter');
+  assert.equal(glyphFileName('a*', taken, '.svg'), 'a_.svg', 'and each suffix');
+  assert.equal(glyphFileName('a|', new Set(['a_.glif'])), 'a_000000000000001.glif', 'a new set starts again at 1');
+});
+
 test('glif: treatment types and anatomy tags are stored as scheme:kebab ids and read back as code names', () => {
   const font = createSampleFont();
   const g = font.glyphs.n, base = g.layers['m-light'];
