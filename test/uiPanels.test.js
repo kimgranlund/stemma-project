@@ -4,9 +4,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { measureLayer } from '../src/measure/index.js';
-import { infoModel } from '../src/ui/infoModel.js';
+import { infoModel, glyphInfo } from '../src/ui/infoModel.js';
 import { logLines, undoItems } from '../src/ui/logModel.js';
 import { deepFreeze } from './support/freeze.js';
+import { createSession } from '../src/agent/session.js';
+import { runCommand } from '../src/agent/cli.js';
 
 const font = deepFreeze(createSampleFont());
 const [light, bold] = font.masters;
@@ -38,7 +40,7 @@ test('one node: its address, coordinates, measures and the same node in the othe
 
 test('many points, or a point that is gone', () => {
   const ids = layer.paths[0].points.slice(0, 3).map((p) => p.id);
-  assert.deepEqual(at(ids), { kind: 'many', count: 3, byAgent: false });
+  assert.deepEqual(at(ids), { kind: 'many', count: 3, components: 0, byAgent: false, size: { width: 40, height: 390 } });
   assert.deepEqual(at(['nope']), { kind: 'none' });
 });
 
@@ -77,4 +79,30 @@ test('a layer with smart components gets a slider row per axis, at the placement
     assert.deepEqual(row.axes.map((a) => a.name), part.axes.map((a) => a.name));
     for (const a of row.axes) assert.ok(a.value >= a.min && a.value <= a.max && a.shown === Math.round(a.value * 100) / 100);
   }
+});
+
+test('info: the glyph line shows name, Unicode, sidebearings and width', () => {
+  // Bold n has unequal sidebearings, so a line that swapped left and right would fail.
+  assert.deepEqual(glyphInfo(font, 'n', font.glyphs.n.layers[bold.id]), { name: 'n', unicode: 'U+006E', left: '50', width: '600', right: '90', keys: { left: null, right: null } });
+  const empty = { ...layer, paths: [], components: [] };
+  assert.deepEqual([glyphInfo(font, 'n', empty).left, glyphInfo(font, 'n', empty).right], ['—', '—'], 'an empty layer has no sidebearings');
+});
+
+test('info: spacing links in words, made by setMetricsKey, the layer\'s own over the shared one', async () => {
+  const s = createSession({ font: createSampleFont() });
+  await runCommand(s, 'edit setMetricsKey glyph=n side=right key.glyph=o key.side=left key.factor=-0.5 key.offset=-10');
+  await runCommand(s, 'edit setMetricsKey glyph=n side=left key.glyph=v');
+  await runCommand(s, 'edit setMetricsKey glyph=n side=left key.value=60 master=Light');
+  const keys = (m) => glyphInfo(s.font, 'n', s.font.glyphs.n.layers[m.id]).keys;
+  assert.deepEqual(keys(light), { left: '60 u', right: "as o's left × −0.5 − 10" }, 'the source by name, not its id; a true minus on the factor');
+  assert.deepEqual(keys(bold), { left: "as v's left", right: "as o's left × −0.5 − 10" }, 'a master without its own link shows the shared one');
+});
+
+test('info: several points selected give the size of their box', () => {
+  const nodes = layer.paths[0].points.filter((p) => p.kind === 'node');
+  const two = [nodes[0], nodes[1]];
+  const m = at(two.map((p) => p.id));
+  assert.equal(m.kind, 'many');
+  assert.deepEqual(m.size, { width: Math.abs(two[1].x - two[0].x), height: Math.abs(two[1].y - two[0].y) });
+  assert.equal(at([nodes[0].id]).kind, 'one', 'one point has coordinates, not a size');
 });

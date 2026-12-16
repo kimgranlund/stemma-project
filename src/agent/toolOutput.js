@@ -4,6 +4,9 @@
 export const EXAMPLES = {
   inkTrap: "apply('inkTrap', '$c1', { depth: '0.5stem', shape: 'notch' })",
   cornerComponent: "apply('cornerComponent', 'L / all >> corner[convex]', { source: '_corner.foot', scaleX: 1.5, fit: 'shared' })",
+  headComponent: "apply('headComponent', ['arrow/Regular/p1/n2'], { source: '_head.arrow' })",
+  roundCorner: "apply('roundCorner', 'n / all >> corner[convex]', { radius: 10 })",
+  chamfer: "apply('chamfer', 'n / all >> corner[convex]', { length: '0.25stem' })",
   serif: "apply('serif', 'n / all >> ending', { extend: '0.75stem', thickness: '0.3stem', bracket: '0.4stem' })",
 };
 

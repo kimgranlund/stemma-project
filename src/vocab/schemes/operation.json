@@ -364,6 +364,25 @@
       ]
     },
     {
+      "id": "operation:set-path-order", "code": "setPathOrder",
+      "prefLabel": "set path order",
+      "definition": "Put a layer's paths in the order interpolation should pair them in.",
+      "namespace": "path",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true
+      },
+      "masters": "all",
+      "altLabel": [
+        "reorder paths"
+      ],
+      "kb": [
+        "operation:reorder-contours"
+      ]
+    },
+    {
       "id": "operation:reverse-path", "code": "reversePath",
       "prefLabel": "reverse path",
       "definition": "Reverse the direction of a path, keeping its start node.",
@@ -573,7 +592,7 @@
     {
       "id": "operation:rename-points", "code": "renamePoints",
       "prefLabel": "rename points",
-      "definition": "Give the points of one path other ids in one master, so they match the master they interpolate with; nothing moves, and live treatments on those points follow.",
+      "definition": "Give points and paths other ids in one master, to match the master they interpolate with; nothing moves.",
       "namespace": "path",
       "effects": {
         "structural": false,
@@ -775,6 +794,22 @@
       "masters": "all",
       "altLabel": [
         "rename a glyph"
+      ]
+    },
+    {
+      "id": "operation:rename-glyphs", "code": "renameGlyphs",
+      "prefLabel": "rename glyphs",
+      "definition": "Find and replace in the names of several glyphs at once; all or none are renamed.",
+      "namespace": "glyph",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false
+      },
+      "masters": "all",
+      "altLabel": [
+        "batch rename"
       ]
     },
     {
@@ -1345,6 +1380,19 @@
         "readOnly": false,
         "destructive": true,
         "idempotent": true
+      },
+      "masters": "local"
+    },
+    {
+      "id": "operation:tidy-kerning", "code": "tidyKerning",
+      "prefLabel": "tidy kerning",
+      "definition": "Glyphs' kerning Clean Up and Compress.",
+      "namespace": "kerning",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": true,
+        "idempotent": false
       },
       "masters": "local"
     },

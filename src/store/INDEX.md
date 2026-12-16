@@ -16,12 +16,14 @@ Saving and opening: UFO 3 and the designspace, the .stemma project folder, zip, 
 | `files.js` | The files service: save, open and export, shared by the header, the CLI and the agent. |
 | `fs.js` | File system adapters with one small async interface, so the project code runs the same on OPFS, a folder the person linked, and memory (tests): list(prefix) every file path under … |
 | `glif.js` | .glif (UFO 3 glyph format 2) <-> one Stemma layer. |
+| `glyphImages.js` | Glyphs as SVG images, as Glyphs' File > Export writes the current, selected or all glyphs as images (Glyphs 4 announcement, "Icon sets and images", read 10 December 2026). |
 | `module.json` | The folder's manifest: tier io, may import core, vocab, export, formats, vendor; runs in page, worker, node. |
 | `project.js` | The .stemma project folder: save and load a font with its settings and history, on any adapter from fs.js. |
 | `proofSamples.js` | Saved proof samples and the receipts of built fonts, in the files service: the sample book (samples.js) of the open project, the bytes of the last build kept in memory, the sample … |
 | `samples.js` | Saved proof samples and the receipts of built fonts (issue #86). |
 | `savedProposals.js` | Open edit and export proposals kept in the project's proposals/ folder: written by each save and rebuilt on open (an edit from its steps, an export by asking for it again), so a … |
 | `savedReferences.js` | Reference records kept in the project's references/ folder (docs/design/specimen-ingestion.md): a specimen page read by the reference tool, its measured values and the model's … |
+| `savedView.js` | The master in view, kept with the project so a reopen starts where the designer left off (docs/design/masters-and-axes.md, decision of 16 December 2026). |
 | `store.js` | The project store: every project's working copy, in one file system. |
 | `storeExport.js` | Files built from a saved project for the person: the .stemma.zip, the UFO zip, a .glyphs file or package, OpenType fonts with a receipt for each, and a sample compared against a … |
 | `storeImport.js` | Importing into the project store: picked folders, zips and .glyphs files become projects. |

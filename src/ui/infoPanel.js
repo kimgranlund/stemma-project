@@ -7,7 +7,7 @@
 import { render } from '../vendor/solid/web/web.js';
 import { Switch, Match, createMemo } from '../vendor/solid/solid-js/solid.js';
 import { tpl } from './panels/solid.js';
-import { infoModel } from './infoModel.js';
+import { infoModel, glyphInfo } from './infoModel.js';
 
 
 /**
@@ -24,11 +24,31 @@ export function mountInfo({ ui, session, root, measure }) {
       const s = session.state;
       return infoModel({ font: session.font, glyph: s.glyph, master: s.master, layer: session.layer, selection: ui.selection(), agentSelection: s.agentSelection, measure });
     });
-    return tpl`<${Switch}>
+    // The glyph's own line, whatever is selected, as Glyphs' Info box shows it above the selection.
+    const glyphLine = createMemo(() => { ui.font(); ui.glyph(); ui.master(); ui.allMasters(); const s = session.state; return glyphInfo(session.font, s.glyph, session.layer); });
+    return tpl`${() => GlyphLine(glyphLine())}<${Switch}>
       <${Match} when=${() => model().kind === 'layer'}>${() => Layer(model())}</${Match}>
-      <${Match} when=${() => model().kind === 'many'}>${() => tpl`<p>${`${model().count} points selected${model().byAgent ? ' by the agent' : ''}.`}</p>`}</${Match}>
+      <${Match} when=${() => model().kind === 'many'}>${() => tpl`<p>${`${manyText(model())} selected${model().byAgent ? ' by the agent' : ''}${model().size ? `, ${model().components ? 'the points ' : ''}${model().size.width} × ${model().size.height} u` : ''}.`}</p>`}</${Match}>
       <${Match} when=${() => model().kind === 'one'}>${() => One(model())}</${Match}>
+      <${Match} when=${() => model().kind === 'component'}>${() => Component(model())}</${Match}>
     </${Switch}>`;
+  }
+
+  /** "3 points", "2 components", "2 points and 1 component". @param {{ count: number, components: number }} m */
+  function manyText(m) {
+    const n = (k, one, many) => (k ? [`${k} ${k === 1 ? one : many}`] : []);
+    return [...n(m.count - m.components, 'point', 'points'), ...n(m.components, 'component', 'components')].join(' and ');
+  }
+
+  /** Name and Unicode, then left sidebearing, width and right sidebearing, each with its spacing link if it has one. */
+  function GlyphLine(g) {
+    const side = (label, value, key) => [tpl`<span class="muted">${label}</span>`, tpl`<span>${value}${key ? tpl` <span class="muted">${key}</span>` : ''}</span>`];
+    return tpl`<div class="info-grid" data-info-glyph>
+      <span class="muted">glyph</span><span>${`${g.name}  ${g.unicode}`}</span>
+      ${side('left', g.left, g.keys.left)}
+      <span class="muted">width</span><span>${g.width}</span>
+      ${side('right', g.right, g.keys.right)}
+    </div>`;
   }
 
   function Layer(m) {
@@ -49,6 +69,22 @@ export function mountInfo({ ui, session, root, measure }) {
             onChange=${(e) => commit([{ op: 'setComponentValues', args: { id: c.id, values: { [a.name]: Number(e.currentTarget.value) } } }], `Set ${a.name}`)} /><output ref=${(el) => { out = el; }}>${a.shown}</output></span>`,
         ];
       })}</div>`;
+  }
+
+  /** One selected component: its base, offset (typing runs moveComponent, as a drag does) and its own sliders. */
+  function Component(m) {
+    const set = (axis) => (e) => {
+      const v = Number(e.currentTarget.value);
+      commit([{ op: 'moveComponent', args: { id: m.id, dx: axis === 'x' ? v - m.rawX : 0, dy: axis === 'y' ? v - m.rawY : 0 } }], 'Set position');
+    };
+    return tpl`<div class="info-grid">
+      <span class="muted">id</span><span>${m.address}</span>
+      <span class="muted">base</span><span>${m.base}</span>
+      <span class="muted">x</span><span><input data-axis="x" type="number" step="1" value=${m.x} onChange=${set('x')} /></span>
+      <span class="muted">y</span><span><input data-axis="y" type="number" step="1" value=${m.y} onChange=${set('y')} /></span>
+      <span class="muted">follows</span><span>${m.bind}</span>
+    </div>
+    ${m.smart.map(SmartRow)}`;
   }
 
   function One(m) {

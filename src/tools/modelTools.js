@@ -154,7 +154,7 @@ function specs(registry) {
               properties: {
                 op: { type: 'string', enum: registry.names().filter((/** @type {string} */ n) => registry.get(n)?.agent !== false), description: 'The operation.' },
                 args: { type: 'object', description: "The operation's arguments, as describe(op) shows them." },
-                glyph: { type: 'string', description: 'The glyph the step edits. Default: the glyph this edit created last, else the glyph in view. Glyph operations (createGlyph, renameGlyph ...) name their glyph in args instead.' },
+                glyph: { type: 'string', description: 'The glyph the step edits. Default: the glyph this edit created last, else the glyph in view. Glyph operations (createGlyph ...) name theirs in args.' },
                 master: { type: 'string', description: 'The master this step edits, by name, for operations that edit one master (moves, metrics). Default: the master in view.' },
                 scope: { enum: ['this', 'all'], description: 'Which masters the step runs in. Leave it out for the operation\'s own default (structural operations: every master; moves: this master). "all": every master, and the step fails if any master cannot take it. "this": only the step\'s master; for a structural operation that is a one-master repair of nodes, handles, segments or paths, which always comes back as a proposal to check compatibility. The result lists the master ids each step ran in.' },
               },
@@ -501,7 +501,7 @@ function specs(registry) {
     {
       name: 'landmarks',
       effect: 'read-only',
-      description: 'Which point of each master interpolates with which point of the reference master (the default master unless named), for master compatibility: per master and path the start node, direction and point count, the current pairs, and findings where another start node, the other direction or another path order fits the reference shape better. Each finding names the steps that would repair that one master (reversePath, then setStartNode), or says why none is offered (tied candidates, open paths, differing point counts). Use it when an instance or interpolate shows a path collapsing or twisting. Nothing is applied here: repairs lists each fix as edit steps for one master (scope "this"); pass them to edit as they are, which proposes them for the designer to accept.',
+      description: 'Which point of each master interpolates with which point of the reference master (the default master unless named), for master compatibility: per master and path the start node, direction and point count, the current pairs, and findings where another start node, the other direction or another path order fits the reference shape better. Each finding names the steps that would repair that one master, or why none is offered (a tie, open paths, differing point counts, smart or intermediate layers). Use it when an instance or interpolate shows a path collapsing or twisting. Nothing is applied here: repairs lists each fix as edit steps for one master (scope "this"); pass them to edit as they are, which proposes them for the designer to accept.',
       input_schema: {
         type: 'object',
         properties: { glyph: str('A glyph name; the glyph in view by default.'), reference: str('The master to compare against, by name; the default master by default.') },

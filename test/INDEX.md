@@ -22,6 +22,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `cmdk.test.js` | ⌘K's choices (src/ui/cmdk.js): no DOM. |
 | `collapse.test.js` | Export guard for contours that collapse between masters (fixture G3, #58): the masters start a contour at different points, so it blends to nothing; static and variable export … |
 | `commandSpecs.test.js` | The command table's declarations (src/agent/commandSpecs.js) and the strict selector errors: every command is declared, an unknown flag is refused before anything runs, and a … |
+| `componentCanvas.test.js` | Components on the canvas and in selectors (docs/design/smart-components.md, part 2): the selectors component[smart] and component[base=…], hit testing on the drawn outline, and … |
 | `components.test.js` | Tests `src/core/model.js`, `src/core/checks.js`, `src/store/glif.js`. |
 | `contracts.test.js` | The prototype's operation contracts as property tests. |
 | `controls.test.js` | The keyboard of the chrome's controls (src/ui/controls.js, docs/design/ui-components.md): where an arrow key, Home or End moves focus among a group's items. |
@@ -37,6 +38,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `drawing.test.js` | Drawing on the canvas (#74 to #77, #64a to c): the Pen's draft and the ops it commits, copy and paste of runs, a union of the selected paths only, the split corner pair, the … |
 | `evals.test.js` |  |
 | `explain.test.js` | man and explain (src/agent/explain.js, readTools.js describe; docs/design/cli-ideas.md section 7). |
+| `export-iup.test.js` | IUP optimisation of gvar deltas (src/export/iup.js), against fontTools 4.69.1: for the variable fonts of the export fixture, the sample font and GlyphsUnitTestSans3, and for … |
 | `export-real-fonts.test.js` | Export cases that real families hit and the fixtures did not (GitHub #182 to #185, from the hands-on test of 12 December 2026 with Work Sans, Intel One Mono and Playfair 2): a … |
 | `export-rules.test.js` | Designspace rules (#189): GSUB feature variations in variable fonts and glyph swaps in static instances, checked against fontmake 3.12.2 (fontTools 4.69.1, ufo2ft 3.11.0) on the … |
 | `export-variable.test.js` | Variable font export. |
@@ -53,6 +55,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `glyphs.test.js` | Tests `src/kernel/index.js`, `src/core/compose.js`, `src/core/model.js`. |
 | `glyphsfile.test.js` | .glyphs and .glyphspackage import and export (Glyphs 2 and 3), checked against glyphsLib 6.17.2's reading of the same files. |
 | `gradeRuns.test.js` | The independent grader for recorded agent runs (evals/grade-runs.mjs, rule X10): it replays a record's script and scores it, and a recorded verdict that the replay does not … |
+| `headComponent.test.js` | Head components (src/treatments/headComponent.js): a _head glyph docked on an open path's end by its anchors. |
 | `helpers.js` |  |
 | `icons.test.js` | Icons are Phosphor SVGs vendored in src/vendor/phosphor/ (Kim's choice, 2026-12-15). |
 | `ids.test.js` | Stable glyph ids: references made before a rename still point at the same glyph after it. |
@@ -61,23 +64,26 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `intermediates.test.js` | Intermediate layers (Glyphs brace layers, designspace sparse layer sources), issue #234: the model and store round trip, blending through them, static instances, deleting their … |
 | `kbSnapshot.test.js` | The prototype snapshot warning (scripts/kb-coverage.mjs, issue #420): a sibling stemma-prototype checkout that has moved past the snapshot's commit is reported, and one that … |
 | `kerning.test.js` | Kerning groups and pairs in the session model (issue #73) and spacing links (issue #71). |
+| `kerningTidy.test.js` | tidyKerning (Glyphs' Clean Up and Compress) and transformKerning from (Glyphs' copy and paste between masters). |
 | `keyed.test.js` | Tests `src/canvas/keyed.js`. |
 | `keymap.test.js` | The canvas keyboard map (src/canvas/keymap.js) against Glyphs' shortcuts, as compared in the Keyboard shortcuts section of docs/design/bezier-editor-spec.md: no DOM, a key event's … |
 | `letterRecipeSet.test.js` | A lettering system written wholly as recipes (src/core/letterRecipes.js): the Create capitals (E F H I L T A D R O) and the Happy lowercase (m n h u o a p), in the spec the fit … |
 | `letterRecipes.test.js` | Letter recipes (src/core/letterRecipes.js, docs/design/lettering-seeds.md "Letters as a system"): a letter as parts at named positions and as a relation to another letter, so one … |
 | `letteringPieces.test.js` | The lettering pieces fixture (test/fixtures/lettering/pieces.json, #386) holds what scripts/lettering-fit.mjs needs: each image's hash and size, a pen with its source, and copies … |
+| `linkRoute.test.js` | A show link (src/ui/linkRoute.js): the hash opens glyphs in the Line scene and a master, as Glyphs' URL scheme adds a tab of glyphs; a project the session cannot open is said in … |
 | `lint.test.js` | The lint checks' helpers that have logic of their own: proseStrings, the string reader behind the glossary check (N1). |
 | `liveCi.test.js` | The keyed CI job (evals/live-ci.mjs, rule X10): which cases a change's runs claim, and the bar they are run against live. |
 | `markdown.test.js` | Tests `src/agent/markdown.js`. |
 | `marks.test.js` | Mark and mkmk positioning in exported static fonts (src/export/marks.js, src/export/tables.js), with the fixture of issue #81 and no precomposed glyph, so only GPOS can stack the … |
 | `masters.test.js` | Masters, axes and named instances (#66, #67): the operations, undo and redo, proposals, and the designspace round trip. |
-| `measure-select.test.js` | Tests `src/measure/index.js`, `src/select/selector.js`, `src/kernel/index.js`. |
+| `measure-select.test.js` | Tests `src/measure/index.js`, `src/select/selector.js`, `src/agent/session.js`. |
 | `modelTools.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/agent/toolOutput.js`. |
 | `move-speed.test.js` | Tests `src/kernel/index.js`, `src/core/compose.js`, `src/core/model.js`. |
 | `nameFeatures.test.js` | Features written from glyph names (src/core/nameFeatures.js): off by default, turned on with setFeaturesFromNames, compiled into the exported fonts and shaped by HarfBuzz, so each … |
 | `ops.test.js` | Tests `src/kernel/index.js`, `src/core/model.js`, `src/core/geometry.js`. |
 | `panels.test.js` | The panel host (src/ui/panels/): every panel is a well-formed module, the saved layout accepts panel ids, and the Layers panel's markup is pure. |
 | `parts.test.js` | Named parts in skeletons (src/core/parts.js, docs/design/glyph-creation.md "Parts"): a skeleton refers to a stem, a bar with its spur, an arch, a bowl, a diagonal leg, a diagonal, … |
+| `pathOrder.test.js` | Masters beyond two: a one-master path-order repair (setPathOrder, a layer-wide renamePoints and the landmarks report that proposes them), on a three-master font whose default sits … |
 | `pathops.test.js` | Tests `src/core/model.js`, `src/core/geometry.js`, `src/core/checks.js`. |
 | `pipeline.test.js` | Pipes, sequences and set algebra on the command line (src/agent/pipeline.js, docs/design/cli-ideas.md section 2). |
 | `plan.test.js` | --plan and the diff format (docs/design/cli-ideas.md, section 3): a plan runs the line, prints what it would change by stable id and keeps nothing: no $p number, no undo step, no … |
@@ -97,9 +103,11 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `registries.test.js` | The generated registries (scripts/build-registries.mjs): each list is read from where its items are declared, and the committed modules match what the builder would write now. |
 | `registry.test.js` | Tests `src/kernel/index.js`, `src/core/registry.js`, `src/core/compose.js`. |
 | `replayAll.test.js` | Every model tool replays from its CLI line (docs/design/agent-tool-api.md, "Every tool has a CLI spelling"). |
+| `roundEnding.test.js` | Tests `src/core/model.js`, `src/treatments/index.js`, `src/treatments/roundEnding.js`. |
 | `roundTrip.test.js` | S3: every file format has a reader and a writer with mirror names, and survives a round trip. |
 | `rubric.test.js` | Rubric rules that only a run can check (docs/design/code-rubric.md, decision of 13 December 2026): A2, the one step envelope, and A5, a treatment's plan() only reads and its bake … |
 | `samples.test.js` | Saved proof samples and comparison against the exact bytes of a build (issue #86). |
+| `savedView.test.js` | The master in view is kept with the project (src/store/savedView.js): a reopen shows it, a master that is gone falls back to the default with a note, and switching masters never … |
 | `scenes.test.js` | Scenes (src/core/scenes.js), text to glyphs (src/core/text.js) and the "scene" command, against a real session: no DOM. |
 | `script.test.js` | The session script (src/agent/script.js): every caller's acts as CLI lines, with the view lines they read, so a session replays on a fresh session whatever that one shows. |
 | `scriptFile.test.js` | The saved script's header (src/agent/scriptFile.js) and the op set's version it carries (registry.version and opVersions in src/core/registry.js). |
@@ -107,6 +115,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `session.test.js` | Tests `src/core/model.js`, `src/agent/session.js`, `src/agent/cli.js`. |
 | `sharedPaths.test.js` | Rule X9's changed-paths report (scripts/shared-paths.mjs). |
 | `skills.test.js` | Tests `src/agent/session.js`, `src/agent/chat.js`, `src/agent/cli.js`. |
+| `slantedPiece.test.js` | A slanted lettering piece is read upright before system fit compares it (#427, docs/design/lettering-seeds.md): its lean is read from the straight strokes its letters share, each … |
 | `smart-ops.test.js` | Editing live smart components: axes, smart layers, placement values and smart-layer addressing. |
 | `specimen.test.js` | Specimen ingestion (src/reference/specimen.js, linefill.js, traits.js, kinds.js, rubric.js, record.js; docs/design/specimen-ingestion.md): a synthetic specimen page split into … |
 | `specimenTool.test.js` | The reference tool's specimen and label actions (src/agent/referenceTools.js, docs/design/specimen-ingestion.md): a specimen page read into a record with panel crops for the … |

@@ -4,7 +4,7 @@
 // Each has a CLI spelling in cli.js.
 
 import { registry } from '../kernel/index.js';
-import { parseAddress, masterById, layerMetrics, layerBounds, componentUses, isInkAddress, layerInView, masterOfTarget, resolveTarget, resolveLayerTarget, targetLabel, sourceTargets } from '../core/model.js';
+import { parseAddress, masterById, layerMetrics, layerBounds, componentUses, isInkAddress, layerInView, layerShown, masterOfTarget, resolveTarget, resolveLayerTarget, targetLabel, sourceTargets } from '../core/model.js';
 import { componentsAt } from '../core/interpolate.js';
 import { checkGlyph, checkZones } from '../core/checks.js';
 import { fieldLines } from '../core/projectFields.js';
@@ -12,6 +12,7 @@ import { measureLayer, measures } from '../measure/index.js';
 import { layerToSVG } from '../core/svgpath.js';
 import { vocab } from '../vocab/index.js';
 import { findInPool, checkInPool, measureInPool, boundsInPool } from '../workers/jobs.js';
+import { refuseComponents } from '../select/selector.js';
 import { treatments, treatmentDefaults } from '../treatments/index.js';
 import { SKELETONS, SKELETON_FORMAT } from '../draw/index.js';
 import { createModelTools } from '../tools/modelTools.js';
@@ -149,11 +150,15 @@ export function readTools(shared) {
       if (typeof list === 'string' && list.startsWith('$')) {
         const set = s.sets.get(list);
         if (!set) throw new Error(`No result set ${list}. Sets: ${[...s.sets.keys()].join(', ') || 'none yet'}`);
+        refuseComponents(set.parsed, 'measure');
         list = set.ids.filter((a) => !isInkAddress(a));
       }
       if (list === undefined || list === '@selection') list = [...s.selection];
       if (typeof list === 'string') list = [list];
       const addrs = list.map(parseAddress);
+      // A component id (c3, h/Light/c3, or one selected on the canvas) has no measures: refuse it as a component set is.
+      const isComponent = (/** @type {any} */ a) => Object.values(s.font.glyphs[a.glyph ?? s.glyph]?.layers ?? {}).some((/** @type {any} */ l) => l.components?.some((/** @type {any} */ c) => c.id === (a.id ?? a.path)));
+      if (addrs.some(isComponent)) refuseComponents({ element: 'component' }, 'measure');
       const glyphs = [...new Set(addrs.map((a) => a.glyph ?? s.glyph))];
       if (glyphs.length > 1) {
         // Ids in many glyphs (a font-wide find): measured in the worker pool, inline with none.
@@ -268,8 +273,9 @@ export function readTools(shared) {
       const g = p ? Object.values(p.after).find(Boolean) ?? currentGlyph() : currentGlyph();
       const m = masterById(s.font, masterOfTarget(s.master));
       // A glyph with no drawing at the intermediate in view is drawn in its master, components included (#251).
-      const own = layerInView(g, s.master);
-      return layerToSVG(own ? inkOf(own, s.master).layer : inkOf(g.layers[m.id], m.id).layer, { metrics: m.metrics });
+      const shown = layerShown(g, s.master, true);
+      if (!shown) throw new Error(`${g.name} has no drawing in ${m.name}`);
+      return layerToSVG(inkOf(shown.layer, shown.target).layer, { metrics: m.metrics });
     },
     /** Checks on the current glyph or a proposal. Read-only. */
     /**

@@ -188,9 +188,9 @@ export const COMMAND_TABLE = {
     if (byIds) {
       const ids = byIds[1].split(',');
       const layer = session.layer;
-      const have = new Set([...(layer?.paths ?? []).flatMap((/** @type {any} */ p) => p.points.map((/** @type {any} */ q) => q.id)), ...(layer?.anchors ?? []).map((/** @type {any} */ a) => a.id)]);
+      const have = new Set([...(layer?.paths ?? []).flatMap((/** @type {any} */ p) => p.points.map((/** @type {any} */ q) => q.id)), ...[...(layer?.anchors ?? []), ...(layer?.components ?? [])].map((/** @type {any} */ a) => a.id)]);
       const missing = ids.filter((id) => !have.has(id));
-      if (missing.length) throw new Error(`select --ids: no ${missing.join(', ')} in ${session.state.glyph}; give ids of points in the glyph in view, or "select --none"`);
+      if (missing.length) throw new Error(`select --ids: no ${missing.join(', ')} in ${session.state.glyph}; give ids of points, anchors or components in the glyph in view, or "select --none"`);
       session.canvas.setSelection(ids);
       return { selected: ids.length };
     }
@@ -644,6 +644,7 @@ export const COMMAND_TABLE = {
     // scene features calt on|off      (what the Proof simulates; the font is not changed)
     // scene trace [TEXT]              the calt trace of TEXT (default the proof's text) in the master in view
     // scene zones on|off              draw the master's overshoot zones on the canvas (the Zones pane's switch)
+    // scene show [PART on|off]        show or hide nodes, metrics, anchors, image or fill on the canvas (the View menu)
     // scene inspect [on|off]          the Masters scene's inspector (#65): order, first nodes, direction, the midpoint
     // scene inspect compare NAME|auto   the comparison source; scene inspect segments|landmarks on|off
     const sp2 = rest.indexOf(' ');
@@ -660,6 +661,12 @@ export const COMMAND_TABLE = {
       if (!['on', 'off'].includes(value)) throw new Error('scene zones: give on or off, such as "scene zones on"');
       session.canvas.setShowZones(value === 'on');
       return { showZones: !!session.state.showZones };
+    }
+    if (name === 'show') {
+      const [part, value] = (sp2 < 0 ? '' : rest.slice(sp2 + 1)).trim().split(/\s+/).filter(Boolean);
+      if (!part) return { hidden: [...(session.state.hidden ?? [])] };
+      if (!['on', 'off'].includes(value)) throw new Error('scene show: give a part and on or off, such as "scene show metrics off"');
+      return { hidden: [...session.canvas.setShown(part, value === 'on')] };
     }
     if (name === 'inspect') return sceneInspect(session, sp2 < 0 ? '' : rest.slice(sp2 + 1).trim());
     if (name === 'trace') {

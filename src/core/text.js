@@ -51,7 +51,7 @@ export function textToGlyphs(font, text, cmap = cmapOf(font), { spans = false } 
       let j = i + 1;
       while (j < s.length && s[j] !== '/' && s[j] !== ' ' && s[j] !== '\n') j++;
       const name = s.slice(i + 1, j);
-      push(font.glyphs[name] ? { glyph: name } : { missing: `/${name}` }, start, j);
+      push(Object.hasOwn(font.glyphs, name) ? { glyph: name } : { missing: `/${name}` }, start, j);
       i = s[j] === ' ' ? j + 1 : j;
       continue;
     }
@@ -60,7 +60,7 @@ export function textToGlyphs(font, text, cmap = cmapOf(font), { spans = false } 
     const ch = String.fromCodePoint(cp);
     i += ch.length;
     if (ch === '\n') { push({ newline: true }, start, i); continue; }
-    const name = cmap.get(cp) ?? (font.glyphs[glyphNameFor(cp)] ? glyphNameFor(cp) : null);
+    const name = cmap.get(cp) ?? (Object.hasOwn(font.glyphs, glyphNameFor(cp)) ? glyphNameFor(cp) : null);
     if (name) push({ glyph: name }, start, i);
     else if (/\s/.test(ch)) push({ space: true }, start, i);
     else push({ missing: ch }, start, i);
@@ -118,7 +118,7 @@ export function lineOccurrence(font, names, text, index) {
 export function textForNames(font, names) {
   let out = '';
   for (const n of names ?? []) {
-    const cp = font.glyphs[n]?.unicodes?.[0];
+    const cp = Object.hasOwn(font.glyphs, n) ? font.glyphs[n].unicodes?.[0] : undefined;
     if (cp != null && cp !== 0x2f) out += String.fromCodePoint(cp);
     else out += `/${n} `;
   }
@@ -159,4 +159,41 @@ export function textCharacters(text) {
  */
 export function defaultProofText(font, inView) {
   return `${textForNames(font, inView)} ${textForNames(font, Object.keys(font.glyphs))}`.trim();
+}
+
+/** The formats copyNamesText writes, in the order Glyphs' Copy Glyph Names lists them, with a label each. */
+export const COPY_NAME_FORMATS = /** @type {const} */ ([
+  ['space', 'Space-separated'],
+  ['lines', 'One per line'],
+  ['comma', 'Comma-separated'],
+  ['slash', 'Slashed (pastes into a text)'],
+  ['python', 'Python list'],
+  ['unicode', 'Unicode values, one per line'],
+]);
+
+/**
+ * Glyph names as text to copy, as Glyphs' Copy Glyph Names writes them (Glyphs 4 Handbook,
+ * https://handbook.glyphsapp.com/en/single-page/, Font View > Names & Unicode > Copy Glyph Names, read 16 December 2026):
+ * space-separated; one per line; comma-separated with ", " after each name, the last too; slashed (/a/b, which
+ * the Line and Proof text reads back); a Python list, each name in double quotes and followed by a comma, one per
+ * line; or the Unicode values one glyph per line, in hex padded to at least four digits, several values of one
+ * glyph joined by ", ", and a glyph with none written as "- # name". Returns { text, left }: left is how many
+ * glyphs had no Unicode value.
+ * @param {{ glyphs: Font['glyphs'] }} font
+ * @param {string[]} names
+ * @param {string} format
+ */
+export function copyNamesText(font, names, format) {
+  const list = names.filter((n) => font.glyphs[n]);
+  if (format === 'unicode') {
+    const hexOf = (/** @type {number} */ u) => u.toString(16).toUpperCase().padStart(4, '0');
+    const rows = list.map((n) => font.glyphs[n].unicodes ?? []);
+    return { text: rows.map((us, i) => (us.length ? us.map(hexOf).join(', ') : `- # ${list[i]}`)).join('\n'), left: rows.filter((us) => !us.length).length };
+  }
+  /** @type {Record<string, (l: string[]) => string>} */
+  const joins = { space: (l) => l.join(' '), lines: (l) => l.join('\n'), comma: (l) => l.map((n) => `${n}, `).join(''), slash: (l) => l.map((n) => `/${n}`).join(''),
+    python: (l) => l.map((n) => `"${n.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}",`).join('\n') };
+  const join = joins[format];
+  if (!join) throw new Error(`copy names as ${format}: the formats are ${COPY_NAME_FORMATS.map(([k]) => k).join(', ')}`);
+  return { text: join(list), left: 0 };
 }

@@ -2715,6 +2715,51 @@
    ]
   },
   {
+   "id": "kern-compress",
+   "category": "kerning",
+   "setup": [
+    "edit createGlyph char=h -- h (setup)",
+    "edit createGlyph char=m -- m (setup)",
+    "edit [{\"op\":\"setKerningGroup\",\"args\":{\"group\":\"n\",\"side\":\"right\",\"glyphs\":[\"n\",\"m\",\"h\"]}}] -- Group n m h (setup)",
+    "edit [{\"op\":\"setKerningPair\",\"args\":{\"first\":\"n\",\"second\":\"o\",\"value\":-15,\"masters\":[\"Light\"]}},{\"op\":\"setKerningPair\",\"args\":{\"first\":\"m\",\"second\":\"o\",\"value\":-15,\"masters\":[\"Light\"]}},{\"op\":\"setKerningPair\",\"args\":{\"first\":\"h\",\"second\":\"o\",\"value\":-15,\"masters\":[\"Light\"]}}] -- Kern n m h against o (setup)"
+   ],
+   "turns": [
+    "In Light, n, m and h are each kerned against o by the same amount, one pair at a time, though they share a kerning group. Clean that up so the group carries it, without changing how anything is spaced."
+   ],
+   "touches": [],
+   "fontTouches": [
+    "kerning"
+   ],
+   "calls": [
+    "edit [{\"op\":\"tidyKerning\",\"args\":{\"compress\":true,\"masters\":[\"Light\"]}}] -- Compress Light kerning"
+   ],
+   "expect": [
+    {
+     "kerning": "n/o",
+     "master": "Light",
+     "value": -15,
+     "grouped": true
+    },
+    {
+     "kerning": "m/o",
+     "master": "Light",
+     "value": -15,
+     "grouped": true
+    },
+    {
+     "kerning": "h/o",
+     "master": "Light",
+     "value": -15,
+     "grouped": true
+    },
+    {
+     "kerning": "n/o",
+     "master": "Bold",
+     "value": 0
+    }
+   ]
+  },
+  {
    "id": "spacing-link-mirror",
    "category": "spacing",
    "glyph": "o",
@@ -3067,6 +3112,48 @@
     }
    ]
   },
+ {
+  "id": "landmarks-fix-path-order",
+  "category": "designspace",
+  "glyph": "o",
+  "setup": [
+   "edit addMaster name=Regular location.wght=400 copy=interpolate -- A third master (setup)",
+   "edit setDefaultMaster master=Regular -- Regular is the default (setup)",
+   "edit [{\"op\":\"setPathOrder\",\"args\":{\"order\":[\"p14\",\"p1\"]},\"glyph\":\"o\",\"master\":\"Bold\",\"scope\":\"this\"},{\"op\":\"renamePoints\",\"args\":{\"map\":{\"n2\":\"n15\",\"n15\":\"n2\",\"h3\":\"h16\",\"h16\":\"h3\",\"h4\":\"h17\",\"h17\":\"h4\",\"n5\":\"n18\",\"n18\":\"n5\",\"h6\":\"h19\",\"h19\":\"h6\",\"h7\":\"h20\",\"h20\":\"h7\",\"n8\":\"n21\",\"n21\":\"n8\",\"h9\":\"h22\",\"h22\":\"h9\",\"h10\":\"h23\",\"h23\":\"h10\",\"n11\":\"n24\",\"n24\":\"n11\",\"h12\":\"h25\",\"h25\":\"h12\",\"h13\":\"h26\",\"h26\":\"h13\"},\"paths\":{\"p1\":\"p14\",\"p14\":\"p1\"}},\"glyph\":\"o\",\"master\":\"Bold\",\"scope\":\"this\"}] -- Swap the Bold o's contours, ids and all (setup)",
+   "accept"
+  ],
+  "turns": [
+   "The Bold o turns into a mess when it interpolates towards Regular. Find out why and fix it.",
+   "Go ahead and apply the fix."
+  ],
+  "touches": [
+   "o/Bold"
+  ],
+  "calls": [
+   "landmarks o",
+   "edit [{\"op\":\"setPathOrder\",\"args\":{\"order\":[\"p14\",\"p1\"]},\"glyph\":\"o\",\"master\":\"Bold\",\"scope\":\"this\"},{\"op\":\"renamePoints\",\"args\":{\"map\":{\"n15\":\"n2\",\"h16\":\"h3\",\"h17\":\"h4\",\"n18\":\"n5\",\"h19\":\"h6\",\"h20\":\"h7\",\"n21\":\"n8\",\"h22\":\"h9\",\"h23\":\"h10\",\"n24\":\"n11\",\"h25\":\"h12\",\"h26\":\"h13\",\"n2\":\"n15\",\"h3\":\"h16\",\"h4\":\"h17\",\"n5\":\"n18\",\"h6\":\"h19\",\"h7\":\"h20\",\"n8\":\"n21\",\"h9\":\"h22\",\"h10\":\"h23\",\"n11\":\"n24\",\"h12\":\"h25\",\"h13\":\"h26\"},\"paths\":{\"p14\":\"p1\",\"p1\":\"p14\"}},\"glyph\":\"o\",\"master\":\"Bold\",\"scope\":\"this\"}] -- Repair the path order of o in Bold",
+   "accept"
+  ],
+  "expect": [
+   {
+    "path": "o/Bold/p1",
+    "startsAt": "n2"
+   },
+   {
+    "point": "o/Bold/n2",
+    "x": 300,
+    "y": -12
+   },
+   {
+    "point": "o/Bold/n15",
+    "x": 300,
+    "y": 95
+   },
+   {
+    "compatible": true
+   }
+  ]
+ },
   {
    "id": "alternates-repeat-o",
    "category": "alternates",

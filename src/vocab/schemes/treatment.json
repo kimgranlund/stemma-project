@@ -66,6 +66,7 @@
       "appliesTo": [
         "corner"
       ],
+      "scopeNote": "Circular arcs only so far.",
       "params": {
         "radius": {
           "unit": "fontUnit",
@@ -86,7 +87,14 @@
       "definition": "Replaces a corner with a straight cut.",
       "appliesTo": [
         "corner"
-      ]
+      ],
+      "scopeNote": "The same length back along each side so far.",
+      "params": {
+        "length": {
+          "unit": "fontUnit",
+          "default": 8
+        }
+      }
     },
     {
       "id": "treatment:corner-component", "code": "cornerComponent",
@@ -178,6 +186,27 @@
       }
     },
     {
+      "id": "treatment:round-ending", "code": "roundEnding",
+      "prefLabel": "round ending",
+      "altLabel": [
+        "rounded font"
+      ],
+      "broader": [
+        "treatment:ending-treatment"
+      ],
+      "definition": "A square stroke ending rounded into a half-ellipse cap that overshoots it, live (Glyphs' Rounded Font).",
+      "appliesTo": [
+        "ending"
+      ],
+      "scopeNote": "Square endings only.",
+      "params": {
+        "overshoot": {
+          "unit": "fontUnit",
+          "default": "0.1stem"
+        }
+      }
+    },
+    {
       "id": "treatment:cap-component", "code": "capComponent",
       "prefLabel": "cap component",
       "altLabel": [
@@ -187,6 +216,20 @@
         "treatment:ending-treatment"
       ],
       "definition": "A Glyphs _cap. part on an open-path end.",
+      "appliesTo": [
+        "openPath"
+      ]
+    },
+    {
+      "id": "treatment:head-component", "code": "headComponent",
+      "prefLabel": "head component",
+      "broader": [
+        "treatment:ending-treatment"
+      ],
+      "definition": "A Glyphs _head. glyph docked on an open-path end by its origin and direction anchors.",
+      "exactMatch": [
+        "glyphs:_head. glyph"
+      ],
       "appliesTo": [
         "openPath"
       ]

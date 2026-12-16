@@ -12,17 +12,17 @@ The L0 operations: the only code that changes geometry. Each file registers one 
 | `component.js` | component namespace: addComponent, moveComponent, setComponentTransform, setComponentBinding, deleteComponent, decomposeComponents, convertPathsToComponent. |
 | `designspace.js` | designspace namespace: addAxis, setAxis, deleteAxis, addInstance, setInstance, deleteInstance. |
 | `font.js` | font namespace: setFamilyName, setDerivedStyle, setSystem, setLineMetrics, setFeaturesFromNames, restoreProject. |
-| `glyph.js` | glyph namespace: createGlyph, createGlyphs, deleteGlyph, renameGlyph, restoreGlyphs, setUnicodes, setSkeleton. |
+| `glyph.js` | glyph namespace: createGlyph, createGlyphs, deleteGlyph, renameGlyph, renameGlyphs, restoreGlyphs, setUnicodes, setSkeleton. |
 | `handle.js` | handle namespace: moveHandle, balanceHandles, setTension, deleteHandles, addHandle |
 | `image.js` | image namespace: addImage, setImage, deleteImage. |
 | `index.js` | Registers every L0 operation on a registry. |
 | `intermediate.js` | master namespace, intermediate layers (a Glyphs brace layer, a designspace sparse layer source): addIntermediate, setIntermediate, deleteIntermediate. |
-| `kerning.js` | kerning namespace: setKerningPair, deleteKerningPair, transformKerning, setKerningGroup. |
+| `kerning.js` | kerning namespace: setKerningPair, deleteKerningPair, transformKerning, setKerningGroup, tidyKerning. |
 | `master.js` | master namespace: addMaster, deleteMaster, setMaster, setDefaultMaster, setLocations. |
 | `metrics.js` | metrics namespace: setWidth, setSidebearings, setMetricsKey. |
 | `module.json` | The folder's manifest: tier L0, may import core, pathops, vocab; runs in page, worker, node. |
 | `node.js` | node namespace: insertNode, insertNodeAtExtremum, deleteNodes, moveNodes, nudgeNodes, setNodeType, alignPoints |
-| `path.js` | path namespace: openPathAtNode, connectEnds, closePath, setStartNode, reversePath, correctDirection, addExtremes, tidyPaths, addPath, addPathPoints, deletePath, transformPoints, … |
+| `path.js` | path namespace: openPathAtNode, connectEnds, closePath, setStartNode, reversePath, setPathOrder, correctDirection, addExtremes, tidyPaths, addPath, addPathPoints, deletePath, … |
 | `segment.js` | segment namespace: lineToCurve, curveToLine, reshapeSegment, splitPath |
 | `shape.js` | shape namespace: addRectangle, addEllipse, addStroke. |
 | `smart.js` | smart namespace: addGlyphAxis, setGlyphAxis, deleteGlyphAxis, addSmartLayer, setSmartLayerLocation, deleteSmartLayer (font operations on a part glyph), and setComponentValues (a … |

@@ -3,8 +3,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PANELS } from '../src/ui/panels/index.js';
-import { layersModel } from '../src/ui/panels/layers.js';
-import { mastersModel, locationText, outOfStepText, freeMasterName, shortError, scrubPlace, scrubStart, previewBox, scrubText } from '../src/ui/panels/masters.js';
+import { layersModel, shapeRows } from '../src/ui/panels/layers.js';
+import { mastersModel, locationText, outOfStepText, freeMasterName, shortError, scrubPlace, scrubStart, previewBox, scrubText, parseAxisMap, axisFormArgs, axisMapText } from '../src/ui/panels/masters.js';
 import { readLayout, RAIL_ITEMS } from '../src/ui/layout.js';
 import { layerMetrics } from '../src/core/model.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
@@ -35,6 +35,31 @@ test('the Layers panel lists masters, paths, treatments and endings for the glyp
   assert.ok(m.paths.length && m.paths.every((p) => /^p\d+$/.test(p.id) && /^\d+ nodes/.test(p.text)));
   assert.equal(m.endings, null, 'not confirmed yet');
   assert.equal(layersModel(font, 'n', 'nope'), null);
+});
+
+test('the Layers panel shape list selects shapes, follows the canvas selection and moves paths in the order', async () => {
+  const { createSession } = await import('../src/agent/session.js');
+  const s = createSession({ font: createSampleFont() });
+  s.canvas.setGlyph('o'); // the pane shows, and its buttons edit, the glyph in view
+  const layer = () => s.font.glyphs.o.layers['m-light'];
+  const rows = shapeRows(layer(), []);
+  assert.deepEqual(rows.map((r) => r.id), layer().paths.map((p) => p.id));
+  const [a, b] = rows;
+  assert.equal(rows.length, 2, "o's outer and inner contour");
+  assert.equal(a.up, null, 'the first path cannot move up');
+  assert.equal(b.down, null, 'the last path cannot move down');
+  assert.deepEqual(a.down, [b.id, a.id]);
+  assert.deepEqual(b.up, [b.id, a.id]);
+  // Selecting a row's ids lights it, and only it; a partly selected path is not selected.
+  s.canvas.setSelection(b.select);
+  assert.deepEqual(shapeRows(layer(), [...s.state.selection]).map((r) => r.selected), [false, true]);
+  assert.equal(shapeRows(layer(), b.select.slice(1)).find((r) => r.id === b.id).selected, false);
+  // The order a row offers is one setPathOrder away, in every master.
+  s.canvas.commitSteps([{ op: 'setPathOrder', args: { order: b.up } }], 'Move up');
+  for (const m of s.font.masters) assert.deepEqual(s.font.glyphs.o.layers[m.id].paths.map((p) => p.id), b.up);
+  // A component row selects the component and never moves.
+  const withComponent = { paths: [], components: [{ id: 'c1', base: 'n' }] };
+  assert.deepEqual(shapeRows(withComponent, ['c1']), [{ id: 'c1', text: 'component of n', select: ['c1'], points: ['c1'], selected: true, up: null, down: null }]);
 });
 
 test("a panel file loads in Node: Solid's html tag is loaded only where there is a DOM", async () => {
@@ -570,4 +595,55 @@ test('tune with nothing to set only reports, and changes nothing', async () => {
   assert.equal(r.placements[0].explicit.depth, 15);
   assert.equal(s.font.glyphs.T, before);
   assert.equal(s.state.undoStack.length, undo);
+});
+
+test('Masters pane: an axis map is typed as user and design pairs, one per comma', () => {
+  assert.deepEqual(parseAxisMap('100 20, 400 80, 900 200'), { map: [[100, 20], [400, 80], [900, 200]] });
+  assert.deepEqual(parseAxisMap('50:25,100=100, 75 → 60, 80->70'), { map: [[50, 25], [100, 100], [75, 60], [80, 70]] });
+  assert.deepEqual(parseAxisMap('  '), { map: [] });
+  assert.match(parseAxisMap('100 20, 400').error, /"400" is not a pair/);
+  assert.match(parseAxisMap('100 20 30').error, /not a pair/);
+  assert.match(parseAxisMap('a b').error, /not a pair/);
+  assert.equal(axisMapText([[50, 25], [100, 100]]), '50 25, 100 100');
+});
+
+test('Masters pane: the axis form builds addAxis, or setAxis with only what changed, and an add on the three-master font is one undo step', async () => {
+  const add = axisFormArgs({ tag: 'wdth', name: '', minimum: '50', default: '100', maximum: '100', hidden: false, map: '50 25, 100 100' });
+  assert.deepEqual(add, { op: 'addAxis', args: { tag: 'wdth', minimum: 50, default: 100, maximum: 100, map: [[50, 25], [100, 100]] } });
+  assert.match(axisFormArgs({ tag: '', minimum: '1', default: '1', maximum: '2' }).error, /tag/);
+  assert.match(axisFormArgs({ tag: 'toolong', minimum: '1', default: '1', maximum: '2' }).error, /tag/);
+  assert.match(axisFormArgs({ tag: 'wdth', minimum: '50', default: '', maximum: '100' }).error, /minimum, a default and a maximum/);
+  assert.match(axisFormArgs({ tag: 'wdth', minimum: '50', default: '100', maximum: '100', map: '50' }).error, /not a pair/);
+  const axis = { id: 'axis2', name: 'Width', minimum: 50, maximum: 100, map: [[50, 25], [100, 100]] };
+  assert.equal(axisFormArgs({ name: 'Width', minimum: '50', maximum: '100', map: '50 25, 100 100' }, axis), null, 'nothing changed');
+  assert.deepEqual(axisFormArgs({ name: 'Width', minimum: '50', maximum: '100', map: '50 30, 100 100' }, axis), { op: 'setAxis', args: { axis: 'axis2', map: [[50, 30], [100, 100]] } });
+  // An untouched field parses back to the very map, fractions and all, so a rename sends no map.
+  const frac = { id: 'axis3', name: 'Height', minimum: 50, maximum: 100, map: [[50, 33.3333], [100, 100]] };
+  assert.deepEqual(axisFormArgs({ name: 'Tall', minimum: '50', maximum: '100', map: axisMapText(frac.map) }, frac), { op: 'setAxis', args: { axis: 'axis3', name: 'Tall' } });
+  assert.deepEqual(axisFormArgs({ name: 'Width', minimum: '40', maximum: '120', map: '50 25, 100 100' }, axis), { op: 'setAxis', args: { axis: 'axis2', minimum: 40, maximum: 120 } });
+  assert.match(axisFormArgs({ name: 'Width', minimum: 'x', maximum: '100', map: '' }, axis).error, /numbers/);
+  const plain = { id: 'axis1', name: 'Weight', minimum: 300, maximum: 700, map: [] };
+  assert.equal(axisFormArgs({ name: 'Weight', minimum: '300', maximum: '700', map: '300 300, 700 700' }, plain), null, 'an identity map on an unmapped axis is no change');
+  assert.deepEqual(axisFormArgs({ name: 'Width', minimum: '50', maximum: '100', map: '' }, axis), { op: 'setAxis', args: { axis: 'axis2', map: [] } }, 'clearing the field removes the map');
+  assert.deepEqual(axisFormArgs({ tag: 'HGHT', name: 'Height', minimum: '0', default: '0', maximum: '100', hidden: true, map: '' }), { op: 'addAxis', args: { tag: 'HGHT', name: 'Height', minimum: 0, default: 0, maximum: 100, hidden: true } });
+  assert.match(axisFormArgs({ tag: 'a b', minimum: '1', default: '1', maximum: '2' }).error, /tag/);
+
+  const { createSession } = await import('../src/agent/session.js');
+  const { threeMasterFont } = await import('./helpers.js');
+  const s = createSession({ font: threeMasterFont(), glyph: 'n' });
+  const depth = s.state.undoStack.length;
+  s.tools.edit([add], { why: 'Add axis wdth' });
+  assert.equal(s.state.undoStack.length, depth + 1, 'one undo step');
+  const m = mastersModel(s.font);
+  const wdth = m.axes.find((a) => a.tag === 'wdth');
+  assert.deepEqual(wdth.map, [[50, 25], [100, 100]]);
+  assert.ok(s.font.masters.every((x) => x.location.wdth === 100), 'every master sits at the design default');
+  // The form's map, edited, is one setAxis; a map that does not rise is the op's refusal, and nothing changes.
+  const before = JSON.stringify(s.font.designspace);
+  assert.throws(() => s.tools.edit([axisFormArgs({ name: 'Width', minimum: '50', maximum: '100', map: '50 25, 40 100' }, wdth)], { why: 'Bad map' }), /increase in both columns/);
+  assert.equal(JSON.stringify(s.font.designspace), before, 'a refused map leaves the designspace as it was');
+  assert.equal(s.state.undoStack.length, depth + 1, 'and no undo step');
+  // With the axis in place, a master can be added on it from the same pane's form.
+  s.tools.edit([{ op: 'addMaster', args: { name: 'Condensed', from: 'm-regular', copy: 'outlines', location: { wdth: 25 } } }], { why: 'Add master Condensed' });
+  assert.equal(s.font.masters.length, 4);
 });
