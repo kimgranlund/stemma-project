@@ -281,16 +281,20 @@ test('stroke: handlesInTriangle cuts a handle short of the crossing, keeps it th
   const cut = handlesInTriangle(p0, d0, 300, p3, d1, 300), r = crosses(p0, cut.a, d0, p3, cut.b, d1);
   assert.ok(r.s >= 1 && r.u >= 1, `rounded, the handles cross at ${r.s}, ${r.u} of their length`);
   assert.ok(cut.b < raw.b && cut.a === raw.a && cut.short === 0);
-  // A flat triangle where the grid test reaches the floor with the first handle still past once rounded: counted as short.
+  // A flat triangle where the grid test cuts the first handle down to the floor itself, where once rounded it holds (#339:
+  // the cut used to stop a tenth above the floor, still past, and count it short).
   const f0 = { x: 0.7, y: 0.4 }, f3 = { x: 13.8, y: -0.6 }, g0 = (3.8 * Math.PI) / 180, g1 = (6.6 * Math.PI) / 180;
   const fa = { x: Math.cos(g0), y: Math.sin(g0) }, fb = { x: -Math.cos(g1), y: Math.sin(g1) };
   assert.equal(handlesInTriangle(f0, fa, 50, f3, fb, 50, { grid: 0 }).short, 0);
-  const stop = handlesInTriangle(f0, fa, 50, f3, fb, 50);
-  assert.equal(stop.short, 1);
-  assert.ok(stop.a >= 1.5 && stop.a < 1.5 / 0.9, `the first handle ends at the floor, ${stop.a}`);
+  const stop = handlesInTriangle(f0, fa, 50, f3, fb, 50), rs = crosses(f0, stop.a, fa, f3, stop.b, fb);
+  assert.deepEqual([stop.a, stop.short], [1.5, 0]);
+  assert.ok(rs.s >= 1 && rs.u >= 1, `rounded, the handles cross at ${rs.s}, ${rs.u} of their length`);
   // A triangle too small for the margin: the floor keeps 1.5 units, and says so.
-  const tiny = handlesInTriangle({ x: 0, y: 0 }, { x: 1, y: 0 }, 5, { x: 2, y: 1 }, { x: 0, y: -1 }, 5, { grid: 0 });
+  const s2 = Math.SQRT1_2, tiny = handlesInTriangle({ x: 0, y: 0 }, { x: s2, y: s2 }, 5, { x: 2, y: 0 }, { x: -s2, y: s2 }, 5, { grid: 0 });
   assert.deepEqual([tiny.a, tiny.b, tiny.short], [1.5, 1.5, 2]);
+  // A level or plumb handle may go down to a unit: commit keeps it on its axis, so it cannot round onto its node (#339).
+  const level = handlesInTriangle({ x: 0, y: 0 }, { x: 1, y: 0 }, 5, { x: 2, y: 1 }, { x: 0, y: -1 }, 5, { grid: 0 });
+  assert.deepEqual([level.a, level.b, level.short], [1, 1, 1]); // the first fits a unit short of the crossing, 2 away; the second does not
   // An S-curve has no triangle and is left alone.
   assert.deepEqual(handlesInTriangle({ x: 0, y: 0 }, { x: 1, y: 0 }, 40, { x: 100, y: 50 }, { x: -1, y: 0 }, 40), { a: 40, b: 40, clamped: 0, short: 0 });
 });
@@ -434,4 +438,121 @@ test('stroke: a skeleton that breaks in one master only is refused with the op a
     () => s.tools.edit([{ op: 'createGlyph', args: { glyph: 'g' } }, { op: 'addStroke', glyph: 'g', args: { points: [[100, 0], [100, { Light: 300, Bold: 0 }], [200, 400]], width: 40 } }], { why: 'Two nodes meet in Bold' }),
     /addStroke: two skeleton nodes in a row are at the same place[\s\S]*\(in master Bold\)/,
   );
+});
+
+// #339, 16 December 2026: a node only where its handles survive the grid. A line or an arc a few degrees off level, with
+// round caps: the cap's level or plumb node sat a few units from the side's end, and the arc between them had handles
+// that rounded onto their nodes.
+const capLine = (deg, ox, oy) => { const a = (deg * Math.PI) / 180; return [[100 + ox, 100 + oy], [100 + ox + 300 * Math.cos(a), 100 + oy + 300 * Math.sin(a)]]; };
+const capArc = (deg, ox, oy) => arc(200, deg - 150, deg - 90, 400 + ox, 400 + oy); // ends travelling deg degrees off level
+const OFFSETS = [[0, 0], [0.25, 0.4], [0.5, 0.15], [0.75, 0.7]];
+
+/** Findings of each case, as 'width/angle/offset: codes', for the ones with any of `codes`. */
+async function sweep(shape, widths, angles, codes, opts) {
+  const bad = [];
+  for (const w of widths) for (const d of angles) for (const [ox, oy] of OFFSETS) {
+    const found = (await strokeFindings({ points: shape(d, ox, oy), width: w, cap: 'round' }, opts)).filter((c) => codes.includes(c));
+    if (found.length) bad.push(`${w}/${d}/${ox}: ${found.join(' ')}`);
+  }
+  return bad;
+}
+
+test('stroke: a round cap a few degrees off level leaves no zero handle and no handle past its triangle, on a line or an arc (#339)', async () => {
+  const near = [4, 5.8, 7.6, 9.4, 11.2, 13];
+  // On main: 39 of the 48 line cases and 36 of the 48 arc cases had a zero handle.
+  assert.deepEqual(await sweep(capLine, [12.9, 25.9], near, ['zeroHandle', 'handleTriangle', 'missingExtremum']), []);
+  assert.deepEqual(await sweep(capArc, [12.9, 25.9], near, ['zeroHandle']), []);
+  // addStroke's own outline, before addExtremes splits the arc's sides: no handle past its triangle (main: 9 of 48).
+  assert.deepEqual(await sweep(capArc, [12.9, 25.9], near, ['handleTriangle'], { extremes: false }), []);
+  // Past the threshold too: the rule is the handle's own length, (4/3)·tan(δ/4)·h under 1.5 units, not the bulge (Fable's
+  // plan review: on main, width 12.9 still had zero handles at 24 to 28 degrees and handles past their triangle at 40 to 44).
+  assert.deepEqual(await sweep(capLine, [12.9], [0.2, 1, 2, 3, 16, 20, 24, 26, 28, 32, 36, 40, 42, 44, 60, 80], ['zeroHandle', 'handleTriangle', 'missingExtremum']), []);
+});
+
+/** The largest distance between a one-segment stroke's outline and its exact envelope: both sides' offsets and, at each end, a half circle of the half-width there. */
+function envelopeError(c, w0, w1, outline) {
+  const flat = [];
+  for (let i = 0; i < outline.length;) {
+    const n = outline.length;
+    if (outline[(i + 1) % n][2] === 'o') { const q = [0, 1, 2, 3].map((k) => ({ x: outline[(i + k) % n][0], y: outline[(i + k) % n][1] })); for (let t = 0; t < 1; t += 0.01) { const p = cubicAt(q, t); flat.push([p.x, p.y]); } i += 3; } else { flat.push(outline[i]); i++; }
+  }
+  const N = 400, side = (sg) => Array.from({ length: N + 1 }, (_, k) => {
+    const t = k / N, P = cubicAt(c, t), e = 1e-6, a = cubicAt(c, Math.min(1, t + e)), b = cubicAt(c, Math.max(0, t - e));
+    const L = Math.hypot(a.x - b.x, a.y - b.y), h = (w0 + (w1 - w0) * t) / 2;
+    return [P.x - (sg * h * (a.y - b.y)) / L, P.y + (sg * h * (a.x - b.x)) / L];
+  });
+  const right = side(-1), leftSide = side(1);
+  const half = (P, from, h) => { const a0 = Math.atan2(from[1] - P.y, from[0] - P.x); return Array.from({ length: 181 }, (_, k) => [P.x + h * Math.cos(a0 + (Math.PI * k) / 180), P.y + h * Math.sin(a0 + (Math.PI * k) / 180)]); };
+  const ref = [...right, ...half(c[3], right[N], w1 / 2), ...leftSide.slice().reverse(), ...half(c[0], leftSide[0], w0 / 2)];
+  const dseg = (p, a, b) => { const vx = b[0] - a[0], vy = b[1] - a[1], L = vx * vx + vy * vy, t = L ? Math.max(0, Math.min(1, ((p[0] - a[0]) * vx + (p[1] - a[1]) * vy) / L)) : 0; return Math.hypot(p[0] - a[0] - t * vx, p[1] - a[1] - t * vy); };
+  const dpoly = (p, poly) => poly.reduce((m, q, i) => Math.min(m, dseg(p, q, poly[(i + 1) % poly.length])), Infinity);
+  return Math.max(...flat.map((q) => dpoly(q, ref)), ...ref.map((q) => dpoly(q, flat)));
+}
+
+test('stroke: an eased round cap stays within half a unit of the exact envelope, before rounding, in the master that eases and the one that does not (#339)', () => {
+  const xy = (q) => q.map(([x, y]) => ({ x, y }));
+  let worst = 0;
+  for (const d of [1, 4, 7.6, 13, 20, 28, 36]) for (const shape of [capLine, capArc]) {
+    const sk = shape(d, 0.25, 0.4), c = shape === capLine ? [0, 1, 2, 3].map((k) => ({ x: sk[0][0] + ((sk[1][0] - sk[0][0]) * k) / 3, y: sk[0][1] + ((sk[1][1] - sk[0][1]) * k) / 3 })) : xy(sk);
+    // 12.9 eases (handles under 1.5 units); 160 does not, and must match the envelope as closely as on main.
+    for (const w of [12.9, 160]) {
+      const out = expandStroke({ points: sk }, { widths: [w, w], cap: ['round', 'round'] }).paths[0].points;
+      const err = envelopeError(c, w, w, out);
+      assert.ok(err < (w < 20 ? 0.5 : 0.05), `${shape === capLine ? 'line' : 'arc'} ${d} degrees, width ${w}: ${err.toFixed(3)} units off`);
+      if (w < 20) worst = Math.max(worst, err);
+    }
+  }
+  assert.ok(worst > 0.05, 'the sweep reaches the eased cases');
+});
+
+test('stroke: a cap eased in one master only gives every master the same points, and neither a zero handle (#339)', async () => {
+  // Light, 12.9 wide, eases its caps; Bold, 160 wide, draws them as arcs. Easing moves where a side stops and adds no node.
+  const codes = await strokeFindings({ points: capLine(7.6, 0.25, 0.4), widths: [{ Light: 12.9, Bold: 160 }, { Light: 12.9, Bold: 160 }], cap: 'round' });
+  assert.deepEqual(codes, []);
+  const a = expandStroke({ points: capLine(7.6, 0.25, 0.4) }, { widths: [12.9, 12.9], cap: ['round', 'round'] });
+  const b = expandStroke({ points: capLine(7.6, 0.25, 0.4) }, { widths: [160, 160], cap: ['round', 'round'], plan: a.plan });
+  assert.deepEqual(a.paths[0].points.map((p) => p[2]), b.paths[0].points.map((p) => p[2]));
+  // A plan stored before (no free ends; a cap with one node where the old 3-degree gap left out the near one) still draws.
+  const old = expandStroke({ points: capLine(2, 0, 0) }, { widths: [12.9, 12.9], plan: { joins: [], caps: ['round', 'round'], capTurns: [[92], [88]] } });
+  assert.equal(old.paths[0].points.filter((p) => p[2] === 'smooth').length, 2);
+});
+
+// A level line into a quarter arc of radius 66.8, as Happy's stroke 41 (scratch measurement, 2026-12-16): half-widths of 0.9 to
+// 1.5 times the radius fold the inner side, which ran a few units the wrong way and back where it kept the level tangent.
+const foldStroke = (k, ox, oy, r = 66.8, K = 0.5523) => {
+  const x0 = 500 + ox, y0 = 500 + oy;
+  return { points: [[x0 - 150, y0], [x0, y0, 'smooth'], [x0 + K * r, y0, 'o'], [x0 + r, y0 - r + K * r, 'o'], [x0 + r, y0 - r, 'smooth'], [x0 + r, y0 - r - 200]], width: 2 * k * r, cap: 'round' };
+};
+const HAPPY41 = { points: [[2346.1, 1253.9], [2475.5, 1253.9, 'smooth'], [2515.7, 1253.9, 'o'], [2541.2, 1217.6, 'o'], [2541.2, 1177.4, 'smooth'], [2541.2, 1083.8, 'o'], [2518.6, 869, 'o'], [2392.5, 869], [2263.1, 900.3]], width: 139.2, cap: 'round' };
+
+test('stroke: a curve that folds beside a level line takes a corner there, so addExtremes leaves no zero handle (#339)', async () => {
+  const bad = [];
+  // On main 5 of these 24 had a zero handle.
+  for (const k of [0.9, 1, 1.1, 1.2, 1.35, 1.5]) for (const [ox, oy] of OFFSETS) {
+    const found = await strokeFindings(foldStroke(k, ox, oy));
+    if (found.length) bad.push(`${k}/${ox}: ${found.join(' ')}`);
+  }
+  assert.deepEqual(bad, []);
+  assert.deepEqual(await strokeFindings(HAPPY41), []);
+  // The choice is the plan's, made from every master: Bold folds and Light does not, and the masters stay compatible.
+  const two = foldStroke(1.2, 0, 0), widths = two.points.filter((p) => p[2] !== 'o').map(() => ({ Light: 60, Bold: 160 }));
+  assert.deepEqual(await strokeFindings({ points: two.points, widths, cap: 'round' }), []);
+  const plan = strokePlan({ points: two.points }, { cap: ['round', 'round'], masters: [{ skeleton: { points: two.points }, widths: widths.map((w) => w.Light) }, { skeleton: { points: two.points }, widths: widths.map((w) => w.Bold) }] });
+  assert.deepEqual(plan.free, { left: [], right: ['1:0', '1:1'] }); // both ends of the arc, beside the level line and the plumb one
+  assert.deepEqual(plan.joins.map((j) => j.right), ['kink', 'kink']);
+  // From Light alone (no fold) nothing is freed.
+  assert.equal(strokePlan({ points: two.points }, { cap: ['round', 'round'], widths: widths.map((w) => w.Light) }).free, undefined);
+});
+
+// Strokes the reader drew from Create and Ribbon (scratch measurement, 2026-12-16): each left a handle past its triangle once rounded.
+const CREATE16 = {points: [[1421.8, 2672.9], [1330.9, 2778.3, 'o'], [1223.8, 2890.1, 'o'], [1076.9, 2890.1, 'smooth'], [745.6, 2890.1], [693.1, 2982.2, 'smooth'], [660.9, 3035.1, 'o'], [584.8, 3088.8, 'o'], [520.7, 3088.8, 'smooth'], [415.4, 3088.8, 'o'], [284, 3006.9, 'o'], [284, 2887.6, 'smooth'], [284, 2801.4, 'o'], [333, 2706, 'o'], [414.2, 2669.5, 'smooth'], [487.2, 2636.7, 'o'], [582, 2656.1, 'o'], [640.7, 2588.3, 'smooth'], [698.9, 2521.3, 'o'], [765.3, 2307.7, 'o'], [875.7, 2307.7, 'smooth'], [988, 2307.7, 'o'], [1076.9, 2393.2, 'o'], [1076.9, 2508.9, 'smooth'], [1076.9, 2616.5, 'o'], [993.1, 2733.7, 'o'], [875.7, 2733.7], [743.9, 2699.9]], width: 85.3, cap: 'round'};
+const RIBBON68 = {points: [[2713, 734.8], [2666.5, 851.6, 'o'], [2550.5, 936.8, 'o'], [2461.9, 1025.4, 'smooth'], [1929.9, 1557.4], [1726.7, 1760.6, 'smooth'], [1707.2, 1780.1, 'o'], [1675.3, 1826.9, 'o'], [1644.5, 1826.9, 'smooth'], [1606.9, 1826.9, 'o'], [1605.8, 1786.1, 'o'], [1605.8, 1756.5, 'smooth'], [1605.8, 1754.6, 'o'], [1605.8, 1752.7, 'o'], [1605.8, 1750.9, 'smooth'], [1604.8, 1494.6], [1604.8, 1102.8], [1542.9, 904.5], [1542.9, 862.9, 'o'], [1546.1, 820.3, 'o'], [1546.1, 778.3, 'smooth'], [1546.1, 711.8, 'o'], [1538.1, 646.7, 'o'], [1496.6, 589.4]], widths: [38.7, 67.7, 67.7, 67.7, 67.7, 67.7, 67.7, 67.7, 67.7, 67.7, 60.2, 48.4], cap: 'butt'};
+const RIBBON60 = { points: [[455, 1891.8], [465.8, 1844.1, 'o'], [494.2, 1828.9, 'o'], [518.9, 1789.6], [541.9, 1726.3]], widths: [23.2, 48.4, 23.2], cap: 'butt' };
+
+test('stroke: a joined node is placed before its handles are cut, and a handle at its floor lets the other be cut, so none leaves its triangle once rounded (#339)', async () => {
+  // Create: a smooth node moved by a hundredth of a unit after the grid test rounded the other way. Ribbon: a level handle
+  // at its floor of a unit was still past, and only cutting the slanted one turned its rounded line enough.
+  for (const [name, st] of [['Create 16', CREATE16], ['Ribbon 60', RIBBON60], ['Ribbon 68', RIBBON68]]) {
+    assert.deepEqual((await strokeFindings(st)).filter((c) => c === 'handleTriangle'), [], name);
+  }
 });
