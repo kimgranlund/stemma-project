@@ -195,9 +195,16 @@ export function scriptRecorder(s, { masterName }) {
     useOps(names) { for (const n of names) if (n) used.add(n); },
     /**
      * Another font opened: the saved file starts at the next line, from that font, and the next act
-     * writes its view lines whole, as on a fresh session.
+     * writes its view lines whole, as on a fresh session. digest: the font's digest taken elsewhere
+     * (the store worker, store.js digest), so this font-wide pass stays off the page's main thread;
+     * without it, or when it comes back null or fails, the digest is taken here, of the font opened.
+     * @param {Promise<string | null> | null} [digest]
      */
-    restart() { startAt = s.script.length; from = digestOf(s.font); used = new Set(); seen = null; minted = []; queued.clear(); heldNext = null; epoch++; },
+    restart(digest = null) {
+      const font = s.font;
+      from = digest ? digest.then((d) => d ?? digestOf(font), () => digestOf(font)) : digestOf(font);
+      startAt = s.script.length; used = new Set(); seen = null; minted = []; queued.clear(); heldNext = null; epoch++;
+    },
     /** Replay: a "# by <caller>" line was read, so the next act runs under that caller's row. @param {import('../core/policy.js').CallerKind} [caller] */
     queueHeld(caller = 'agent') { heldNext = caller; },
     /** Replay: the caller whose "# by" line the act about to run follows, or null; asking spends it. */

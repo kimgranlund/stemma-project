@@ -51,8 +51,10 @@ const INSTANCES_SLOT = '<!-- stemma:instances -->';
 /**
  * Files for the designspace and its UFOs. `dir` is the sources folder; the
  * designspace keeps the file name it was read with, or gets Family.designspace.
+ * glif writes one layer's .glif (writeGlif's signature); a save passes one that remembers what it
+ * wrote for a layer it has seen before (project.js, savedState).
  */
-export function writeSources(font, dir) {
+export function writeSources(font, dir, { glif = writeGlif } = {}) {
   const files = new Map();
   const family = safeName(font.familyName, 'Font');
   const dsFile = font.designspace?.file ?? `${family}.designspace`;
@@ -102,7 +104,7 @@ export function writeSources(font, dir) {
         const l = font.glyphs[name].intermediates?.[im.id];
         if (!l) continue;
         c[name] = glyphFileName(name, used);
-        files.set(join(ufo, folder, c[name]), writeGlif(font.glyphs[name], l, { isDefault: false }));
+        files.set(join(ufo, folder, c[name]), glif(font.glyphs[name], l, { isDefault: false }));
       }
       files.set(join(ufo, folder, 'contents.plist'), writePlist(sortKeys(c)));
     });
@@ -113,7 +115,7 @@ export function writeSources(font, dir) {
         const sl = font.glyphs[name].smartLayers?.[m.id]?.[i];
         if (!sl) continue;
         c[name] = glyphFileName(name, used);
-        files.set(join(ufo, folder, c[name]), writeGlif(font.glyphs[name], sl, { isDefault: false }));
+        files.set(join(ufo, folder, c[name]), glif(font.glyphs[name], sl, { isDefault: false }));
       }
       files.set(join(ufo, folder, 'contents.plist'), writePlist(sortKeys(c)));
     });
@@ -128,7 +130,7 @@ export function writeSources(font, dir) {
     for (const name of order) {
       const g = font.glyphs[name], layer = g.layers[m.id];
       if (!layer) continue;
-      files.set(join(ufo, 'glyphs', contents[name]), writeGlif(g, layer, { isDefault: m.id === glyphSourceMaster(g, def.id, masterIds) }));
+      files.set(join(ufo, 'glyphs', contents[name]), glif(g, layer, { isDefault: m.id === glyphSourceMaster(g, def.id, masterIds) }));
     }
   }
   return { files, designspace: join(dir, dsFile), ufoDirs };

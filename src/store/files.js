@@ -61,7 +61,7 @@ export function createFileService({ store, session, download = () => {}, now = (
   proof.register(hooks);
   const exporting = exportTools({ store, session, download, now, saved, proof, projectId });
   const derive = createDerive(session);
-  const { checkpoint, checkpoints, restore } = checkpointTools({ session, store, now, save, projectId });
+  const { checkpoint, checkpoints, restore } = checkpointTools({ session, store, now, save, projectId, forceFull: saved.forceFull });
 
   const api = {
     ...opening, save, link: saved.link, checkpoint, checkpoints, restore,
