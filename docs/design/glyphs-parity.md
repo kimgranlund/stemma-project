@@ -49,7 +49,7 @@ Every row is an **estimate** from a text search; nothing here was tested. The re
 
 ## Build plan for the gaps
 
-A proposal for Kim, not a decision (see Decisions). The 27 gaps were searched again on 15 December 2026 with wider patterns, and each was read where something matched. Two are now built in open PRs, five are partly built, and twenty have nothing.
+A proposal for Kim, not a decision (see Decisions). The 27 gaps were searched again on 15 December 2026 with wider patterns, and each was read where something matched. Four are now built in open PRs, seven are partly built, and sixteen have nothing.
 
 **What each kind of change costs.** Four gates decide how cheaply a gap can land, so they decide the order:
 
@@ -64,15 +64,18 @@ A proposal for Kim, not a decision (see Decisions). The 27 gaps were searched ag
 |---|---|
 | `batch-rename-glyphs` | op `renameGlyphs`, PR #437 (waits on a live run) |
 | `rounded-font` | treatment `roundEnding`, PR #436 |
+| `font-view-search` (name, Unicode value, character) | glyph-scope filters, PR #438; notes wait on `glyph-labels-tags-notes` |
+| `copy-glyph-names` | the Grid's bar, PR #439; every glyph in the Grid, since the Grid selects one at a time |
 
 ### Partly built: extend what exists
 
 | Gap | What exists | What is missing | Proposed change | Gates |
 |---|---|---|---|---|
-| `font-view-search` | `glyphs(case=…)`, `glyphs(category=…)` and name lists in the selector (`src/select/selector.js`, `GLYPH_FILTERS`) | name pattern, Unicode value, character, note | filters `name~=`, `unicode=`, `char=`, `note~=` on `glyphs(…)` | none; a selector change |
 | `smart-filters` | named result sets `$c1` (`src/agent/resultSets.js`), held by glyph id | saved, nested any, all and none rules | a saved selector, stored in the font's lib, listed in the glyph grid | a concept |
 | `paste-special` | copy and paste of outlines within a glyph (`src/canvas/selectTool.js`) | glyphs into another glyph or font, as components, as replacements | paste modes in the canvas, as `addPath`, `addComponent` and `restoreGlyphs` steps | none if built from existing ops |
 | `truetype-autohinting` | CFF stem hints for OTF (`src/export/autohint.js`) | TrueType instructions | a TrueType hinter of Stemma's own, by the CFF precedent | none; export only |
+| `info-box` | the Info panel under the canvas (`src/ui/infoPanel.js`): the selection's coordinates as fields, its measures, the same point in other masters | the glyph's name, Unicode, metrics and kerning beside the selection, and its width and height | a glyph row in the Info panel | none |
+| `kerning-window` | the Kerning pane (`src/ui/panels/kerning.js`): one picked pair explained in every master | a list of every pair, with search, sorting, copying between masters and cleanup | a list view in the same pane, editing through the kerning ops | none |
 | `metrics-files` | kerning held per master (`src/core/kerning.js`) | export and import of spacing and kerning as a file | read and write a metrics file in the store | a concept |
 
 ### Nothing yet, in proposed order
@@ -81,11 +84,8 @@ Cheapest first: no gate, then a concept only, then an op, then a new format.
 
 | # | Gap | Proposed home | Gates |
 |---|---|---|---|
-| 1 | `info-box` | a canvas panel: name, Unicode, metrics, kerning, the selection's position and size | none |
 | 2 | `view-options` | canvas toggles for nodes, handles, metrics and labels | none |
 | 3 | `shapes-sidebar` | a panel listing paths and components, synced with the selection; reordering as an op | an op, for reordering |
-| 4 | `kerning-window` | a panel listing every pair, from the existing kerning ops | none |
-| 5 | `copy-glyph-names` | a grid command copying names or Unicode values in several formats | none |
 | 6 | `url-scheme` | a hash route that opens a project with a tab of glyphs and layers | none |
 | 7 | `image-export` | PNG and SVG of glyphs (`src/core/svgpath.js` already writes paths); SF Symbols later | none |
 | 8 | `mark-cloud` | a canvas overlay of the marks that attach to the glyph's anchors | none |
@@ -102,7 +102,7 @@ Cheapest first: no gate, then a concept only, then an op, then a new format.
 | 19 | `svg-color-fonts` | OpenType-SVG from colour layers | a concept, export; a design doc first |
 | 20 | `sbix-fonts` | bitmap glyphs in the sbix table | a concept, export; a design doc first |
 
-**What the order unblocks.** Rows 1–8 and the selector filters can land one small PR each, with no gate. Rows 9–17 wait on two answers from Kim: how live runs get recorded for PRs that add an op, and whether the glossary and tool-list caps rise as gaps land. Rows 18–20 each need a design doc first (rule X8).
+**What the order unblocks.** Rows 2–8, the Info panel's glyph row and the Kerning pane's list can land one small PR each, with no gate. Rows 9–17 wait on two answers from Kim: how live runs get recorded for PRs that add an op, and whether the glossary and tool-list caps rise as gaps land. Rows 18–20 each need a design doc first (rule X8).
 
 ## Matched (needs checking)
 
