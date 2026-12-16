@@ -3,7 +3,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createSession } from '../src/agent/session.js';
 import { makeLayer } from '../src/core/model.js';
-import { skipExportGlyphs } from '../src/export/sources.js';
+import { skipExportGlyphs, treatedLayer } from '../src/export/sources.js';
+import { saveProject, loadProject } from '../src/store/project.js';
+import { createMemoryFS } from '../src/store/fs.js';
 
 /** Two open paths (p1 straight up from (100, 100) to (100, 500); p4 a curve ending at (500, 400) going right) and a head drawn pointing up. */
 function headFont() {
@@ -64,4 +66,40 @@ test('a head is refused, with the reason, where it cannot go', async () => {
   const r = await s.tools.apply('headComponent', [`arrow/Light/p9/${ids[1]}`, `arrow/Light/p9/${ids[2]}`], { source: '_head.arrow' });
   assert.equal(r.ends, 1);
   assert.match(r.skipped.map((k) => k.reason).join(' '), /inside its open path, not at an end/);
+});
+
+test('baking a head is reviewed first and leaves ordinary closed paths that no longer follow the head', async () => {
+  const s = session();
+  await s.tools.apply('headComponent', ['arrow/Light/p1/n3'], { source: '_head.arrow' });
+  const tid = s.font.glyphs.arrow.layers['m-light'].treatments[0].id;
+  const b = s.tools.edit([{ op: 'bakeTreatments', args: { ids: [tid] } }], { glyph: 'arrow', allMasters: true, why: 'Bake the head' });
+  assert.match(b.reason, /corner or head component detaches it/);
+  s.tools.commit(b.proposal);
+  for (const mid of ['m-light', 'm-bold']) {
+    const layer = s.font.glyphs.arrow.layers[mid];
+    assert.equal(layer.treatments, undefined);
+    assert.deepEqual(layer.paths.filter((p) => p.closed).map((p) => p.points.map((q) => [Math.round(q.x), Math.round(q.y)])), [[[60, 500], [140, 500], [100, 580]]]);
+  }
+  const tipId = s.font.glyphs['_head.arrow'].layers['m-light'].paths[0].points[2].id;
+  await s.tools.edit([{ op: 'moveNodes', args: { ids: [tipId], dx: 0, dy: 20 } }], { glyph: '_head.arrow', allMasters: true, why: 'A longer head' });
+  assert.deepEqual(heads(s, 'm-light')[0][2], [100, 580], 'the baked head stays as it was');
+});
+
+test('export draws the head in; reopening keeps the link to the head glyph', async () => {
+  const s = session();
+  await s.tools.apply('headComponent', ['arrow/Light/p1/n3'], { source: '_head.arrow' });
+  const skipped = [];
+  const drawn = treatedLayer(s.font, s.font.glyphs.arrow.layers['m-bold'], 'm-bold', skipped);
+  assert.deepEqual(skipped, []);
+  assert.equal(drawn.paths.filter((p) => p.closed).length, 1, 'the export layer carries the head');
+  const { compileFonts } = await import('../src/export/compile.js');
+  const otf = await compileFonts(s.font, { format: 'otf' });
+  assert.deepEqual(otf.failed, []);
+  assert.equal(otf.fonts.length, 2);
+  const fs = createMemoryFS();
+  await saveProject(fs, s.font);
+  const { font } = await loadProject(fs);
+  const s2 = createSession({ font, glyph: 'arrow' });
+  assert.ok(has(heads(s2, 'm-bold'), [[60, 500], [140, 500], [100, 580]]), JSON.stringify(heads(s2, 'm-bold')));
+  assert.deepEqual([...skipExportGlyphs(font)], ['_head.arrow']);
 });

@@ -1,10 +1,12 @@
 // The head component: a designer-drawn shape, such as an arrowhead, docked live on an open path's end.
 //
-// Glyphs 4.0 added "Head" components (Glyphs 4.0 changelog, updates.glyphsapp.com, read 15 December 2026). The
-// Glyphs tutorial "Creating icons" (glyphsapp.com/learn/creating-icons, read 15 December 2026) describes them: a
-// glyph named _head.arrow carries two anchors, origin, "where the arrowhead will dock onto the open path end", and
-// direction, which "controls the orientation of the arrowhead"; it is drawn with direction below origin, so the
-// head points along the path. Neither source says a head scales with anything, so it is placed at its own size.
+// Sources, read 15 December 2026. The Glyphs 4.0 changelog (updates.glyphsapp.com/Glyphs4.0-4000.html): "Similar
+// to corners but places on top of the path without fitting in. Useful for Arrow heads on paths with strokes". The
+// Glyphs tutorial "Creating icons" (glyphsapp.com/learn/creating-icons): a glyph named _head.arrow, an "upward facing
+// arrowhead" with two anchors; "keep the direction anchor below the origin anchor, it controls the orientation of
+// the arrowhead", and "The origin anchor is where the arrowhead will dock onto the open path end". So an upward
+// head with direction below origin points away from the path: origin-to-direction runs back along it (Stemma's
+// reading of the two quotes). Neither source says a head scales with anything, so it is placed at its own size.
 //
 //        head glyph                        host: an open path ending at E
 //
