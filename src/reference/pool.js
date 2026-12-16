@@ -107,22 +107,24 @@ function barsOf(f) {
  * Two bar lists, each bottom to top, paired in order: a pair never crosses another, so a lower bar
  * never pairs with a higher one's partner (#454, review round 3: nearest-first pairing crossed bars at
  * 0.45 and 0.60 with bars at 0.54 and 0.68). Of the pairings whose bars are each within BAR_PAIR_GAP,
- * the one with the most pairs wins, then the one with the least total gap. Returns, for each bar of
- * `b`, the index in `a` it pairs with, or -1.
+ * the one with the most pairs to the bars `first` marks wins, then the one with the most pairs, then
+ * the one with the least total gap. Returns, for each bar of `b`, the index in `a` it pairs with, or -1.
  * @param {number[]} a heights, bottom to top @param {number[]} b heights, bottom to top
+ * @param {boolean[]} [first] the bars of `a` a pair goes to first (the drawing's pooled places)
  * @returns {number[]}
  */
-function pairInOrder(a, b) {
-  // best[i][j]: the best pairing of a's first i bars with b's first j, as [pairs, total gap].
-  const best = Array.from({ length: a.length + 1 }, () => Array.from({ length: b.length + 1 }, () => /** @type {[number, number]} */ ([0, 0])));
-  const better = (/** @type {[number, number]} */ x, /** @type {[number, number]} */ y) => x[0] > y[0] || (x[0] === y[0] && x[1] < y[1]);
+function pairInOrder(a, b, first = []) {
+  // best[i][j]: the best pairing of a's first i bars with b's first j, as [pairs to a marked bar, pairs, total gap].
+  const best = Array.from({ length: a.length + 1 }, () => Array.from({ length: b.length + 1 }, () => /** @type {[number, number, number]} */ ([0, 0, 0])));
+  const better = (/** @type {number[]} */ x, /** @type {number[]} */ y) => x[0] > y[0] || (x[0] === y[0] && (x[1] > y[1] || (x[1] === y[1] && x[2] < y[2])));
   for (let i = 1; i <= a.length; i++) {
     for (let j = 1; j <= b.length; j++) {
       let c = better(best[i][j - 1], best[i - 1][j]) ? best[i][j - 1] : best[i - 1][j];
       const gap = Math.abs(a[i - 1] - b[j - 1]);
       if (gap <= BAR_PAIR_GAP) {
-        /** @type {[number, number]} */
-        const m = [best[i - 1][j - 1][0] + 1, best[i - 1][j - 1][1] + gap];
+        const p = best[i - 1][j - 1];
+        /** @type {[number, number, number]} */
+        const m = [p[0] + (first[i - 1] ? 1 : 0), p[1] + 1, p[2] + gap];
         if (better(m, c)) c = m;
       }
       best[i][j] = c;
@@ -197,15 +199,17 @@ function onOneLadder(copies) {
 /**
  * The drawing's bars renumbered to the copies' ladder, paired in order by height (pairInOrder): a
  * place the piece pools is at its pooled height, any other place (one only some copies show) at the
- * height of the copy that set it, so a drawn bar where the copies dispute one is that disputed bar. A
- * drawn bar with no place within BAR_PAIR_GAP takes a number past every place, so it still shows as
- * a part only the drawing has.
+ * height of the copy that set it, so a drawn bar where the copies dispute one is that disputed bar.
+ * A drawn bar pairs with a pooled place first: a place an outvoted or disputed copy set never takes
+ * it from a pooled bar it is within BAR_PAIR_GAP of (#454, review round 4). A drawn bar with no
+ * place within BAR_PAIR_GAP takes a number past every place, each its own, so it still shows as a
+ * part only the drawing has.
  * @param {Facets} drawn @param {number[]} ladder each place's height, bottom to top @param {Facets} pooled
  */
 function barsByHeight(drawn, ladder, pooled) {
   const have = barsOf(drawn);
   if (!have.length) return drawn;
-  const to = pairInOrder(ladder.map((h, i) => pooled[`bar ${i + 1} height`] ?? h), have.map((b) => b.h));
+  const to = pairInOrder(ladder.map((h, i) => pooled[`bar ${i + 1} height`] ?? h), have.map((b) => b.h), ladder.map((_, i) => `bar ${i + 1} height` in pooled));
   let next = ladder.length;
   return renumbered(drawn, new Map(have.map((b, j) => [b.n, to[j] >= 0 ? to[j] + 1 : ++next])));
 }
