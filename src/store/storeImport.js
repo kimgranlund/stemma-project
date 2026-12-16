@@ -10,6 +10,7 @@ import { ulid } from '../core/ids.js';
 import { readGlyphsData } from './glyphsApp/readGlyphs.js';
 import { findPackage, readPackage } from './glyphsApp/package.js';
 import { parseOpenStep } from './glyphsApp/openstep.js';
+import { readFontFile } from './fontFile.js';
 
 /**
  * Imports into a project store: a tree of files (a picked folder, a zip, a converted .glyphs file)
@@ -132,6 +133,18 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
      */
     async importGlyphs({ bytes, fileName = 'Font.glyphs' }) {
       return importGlyphsData(parseOpenStep(toText(bytes)), fileName);
+    },
+
+    /**
+     * A compiled font (.otf) becomes a new project: read into one UFO (fontFile.js), then opened like a
+     * UFO folder, with what was not read in the report.
+     */
+    async importFont({ bytes, fileName = 'Font.otf' }) {
+      const { tree, report } = readFontFile(bytes, { fileName });
+      const r = await importTree(new Map([...tree].map(([p, t]) => [join('sources', p), t])));
+      r.report.problems.push(...report.problems);
+      r.report.fontFile = { flavor: report.flavor, names: report.names, notRead: report.notRead, glyphs: report.glyphs };
+      return r;
     },
 
     /**

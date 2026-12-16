@@ -14,6 +14,7 @@ Saving and opening: UFO 3 and the designspace, the .stemma project folder, zip, 
 | `fileOpen.js` | Opening in the files service: the projects saved in this browser (list, open, delete, storage), picked folders, .glyphs files and zips, a new family, save as, and loading an … |
 | `fileSave.js` | The save state of the files service: which undo steps are already in history/index.jsonl, the session id, the revision last saved, the linked folder, and save itself. |
 | `files.js` | The files service: save, open and export, shared by the header, the CLI and the agent. |
+| `fontFile.js` | A compiled font (.otf) -> one UFO 3, as a tree of files (Map of path -> text). |
 | `fs.js` | File system adapters with one small async interface, so the project code runs the same on OPFS, a folder the person linked, and memory (tests): list(prefix) every file path under … |
 | `glif.js` | .glif (UFO 3 glyph format 2) <-> one Stemma layer. |
 | `module.json` | The folder's manifest: tier io, may import core, vocab, export, formats, vendor; runs in page, worker, node. |

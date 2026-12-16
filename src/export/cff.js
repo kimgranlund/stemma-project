@@ -21,7 +21,7 @@ export const PRIV = { BlueValues: 6, OtherBlues: 7, StdHW: 10, StdVW: 11, Subrs:
 
 // ---------------------------------------------------------------- INDEX
 
-function readIndex(b, at) {
+export function readIndex(b, at) {
   const count = (b[at] << 8) | b[at + 1];
   if (!count) return { items: [], end: at + 2 };
   const offSize = b[at + 2];
@@ -66,7 +66,7 @@ function readReal(b, i) {
 }
 
 /** A DICT as entries [{ op, operands, raw }], in file order. */
-function readDict(b) {
+export function readDict(b) {
   const entries = [];
   let ops = [], start = 0, i = 0;
   while (i < b.length) {

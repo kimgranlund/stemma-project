@@ -9,6 +9,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `alternates-smoke.cjs` | Alternates smoke test (the Alternates pane and the Proof's calt simulation). |
 | `bench-ink-outline.mjs` | Times the ink-outline pass: the union of every layer's paths, on 200 glyphs in 2 masters drawn as overlapping strokes (stems, bowls, arches, bars). |
 | `browser-smoke.cjs` | Browser smoke test and frame-budget check. |
+| `build-cff-strings.mjs` | Writes src/export/cffStrings.js: the 391 standard strings of CFF 1 (string ids 0-390), taken from the vendored opentype.js 2.0.1 (src/vendor/opentype, MIT), which carries them as … |
 | `build-colors.mjs` | Brings the colour system into the repo and checks it (docs/design/ui-colors.md). |
 | `build-feature-fonts.mjs` | Writes the feature-compiler fixture (test/support/features.js) to a folder for scripts/make-features-fixture.py: Stemma's OTF and TTF of each font, its UFO sources under … |
 | `build-indexes.mjs` | Builds the file lists in the folders' INDEX.md entry files, and checks every entry file's routes. |

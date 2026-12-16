@@ -71,6 +71,7 @@ export function createStoreClient({ scope = null, factory = () => new Worker(sto
     readFiles: (args) => call('readFiles', args),
     importZip: (args) => call('importZip', args),
     importGlyphs: (args) => call('importGlyphs', args),
+    importFont: (args) => call('importFont', args),
     importFiles: (args) => call('importFiles', args),
     syncLinked: (args) => call('syncLinked', args),
     /** true once the browser agreed to keep the data; false means it may be evicted. */
