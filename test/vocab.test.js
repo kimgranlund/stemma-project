@@ -107,7 +107,7 @@ test('describe returns the fields an agent plans with', () => {
 test('the glossary is compact enough to load every session', () => {
   const g = vocab.glossary();
   assert.ok(g.includes('inkTrap: ink trap'));
-  assert.ok(g.length < 52000, `glossary is ${g.length} characters`); // 40000 until offsetPaths and the design-quality and classification schemes (reference images), 46000 until the specimen scheme (specimen ingestion), 50000 until setLineMetrics and setFeaturesFromNames (chat commands), all 14 December 2026
+  assert.ok(g.length < 53000, `glossary is ${g.length} characters`); // 52000 until the Glyphs parity slices (head components, rounded endings, glyph properties, extrude, kerning tidy), 15 December 2026; 40000 until offsetPaths and the design-quality and classification schemes (reference images), 46000 until the specimen scheme (specimen ingestion), 50000 until setLineMetrics and setFeaturesFromNames (chat commands), all 14 December 2026
 });
 
 test('a concept is stored as scheme:kebab-id and named in code by its camelCase code', () => {
