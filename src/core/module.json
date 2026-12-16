@@ -19,6 +19,7 @@
     "digest.js",
     "expr.js",
     "geometry.js",
+    "glyphProperties.js",
     "html.js",
     "ids.js",
     "inspection.js",

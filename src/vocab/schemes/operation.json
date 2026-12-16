@@ -778,6 +778,19 @@
       ]
     },
     {
+      "id": "operation:set-glyph-properties", "code": "setGlyphProperties",
+      "prefLabel": "set glyph properties",
+      "definition": "Set a glyph's colour label (0-11), tags or note.",
+      "namespace": "glyph",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true
+      },
+      "masters": "all"
+    },
+    {
       "id": "operation:set-unicodes", "code": "setUnicodes",
       "prefLabel": "set unicodes",
       "definition": "Set the code points of a glyph. The first is its primary unicode; an empty list removes them.",

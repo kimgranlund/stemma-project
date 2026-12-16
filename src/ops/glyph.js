@@ -262,6 +262,40 @@ export function register(registry) {
   });
 
   registry.define({
+    name: 'setGlyphProperties',
+    namespace: 'glyph',
+    scope: 'font',
+    summary: "Set a glyph's colour label (0-11), tags or note.",
+    args: {
+      type: 'object',
+      properties: {
+        glyph: glyphName,
+        label: { type: ['integer', 'null'], minimum: 0, maximum: 11 },
+        tags: { type: 'array', items: { type: 'string', minLength: 1 } },
+        note: { type: 'string' },
+      },
+      required: ['glyph'], additionalProperties: false,
+    },
+    effects: { idempotent: true },
+    masters: 'all',
+    example: { glyph: 'K', label: 3, tags: ['review'] },
+    /** @param {any} font @param {Record<string, any>} args @param {any} ctx */
+    run(font, { glyph: name, label, tags, note }, ctx) {
+      const g = mustGlyph(font, name, ctx);
+      if (label === undefined && tags === undefined && note === undefined) return ctx.fail('give a label, tags or a note to set');
+      const next = { ...g };
+      if (label !== undefined) { if (label === null) delete next.label; else next.label = label; }
+      if (tags !== undefined) {
+        const kept = [...new Set(tags.map((/** @type {string} */ t) => t.trim()).filter(Boolean))];
+        if (kept.length) next.tags = kept; else delete next.tags;
+      }
+      if (note !== undefined) { if (note) next.note = note; else delete next.note; }
+      font.glyphs[name] = next;
+      return { label: next.label ?? null, tags: next.tags ?? [], note: next.note ?? '' };
+    },
+  });
+
+  registry.define({
     name: 'setSkeleton',
     namespace: 'glyph',
     scope: 'font',

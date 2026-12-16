@@ -6,6 +6,7 @@
 //   fontMaster            -> one UFO; axesValues -> its designspace location; master id kept in com.stemma.masterId
 //   metrics/metricValues  -> ascender, capHeight, xHeight, descender (the first entry of each type)
 //   glyph                 -> .glif; unicode (decimal in Glyphs 3), category and subCategory (com.stemma.*),
+//                            color -> public.markColor and note -> <note> (builder/glyph.py, read 15 December 2026),
 //                            export = 0 -> public.skipExportGlyphs
 //   master layer          -> width, paths, components (ref, pos, scale, angle), anchors
 //   closed path           -> its last node is the start node, so it moves to the front (builder/paths.py)
@@ -39,7 +40,8 @@ import { infoFromParams, GLYPHS_DEFAULT_INFO } from './customParams.js';
 import { convertVariableFeatures } from './variableFeatures.js';
 import glyphData from '../../vendor/glyphdata/nonspacing-marks.json' with { type: 'json' };
 import { writePlist, toPlistLines } from '../../formats/plist.js';
-import { escapeAttr, formatNumber } from '../../formats/xml.js';
+import { escapeAttr, escapeText, formatNumber } from '../../formats/xml.js';
+import { LABEL_COLORS } from '../../core/glyphProperties.js';
 import { glyphFileName } from '../glif.js';
 import { safeName } from '../../formats/filePaths.js';
 import { MASTER_ID_KEY, SMART_LAYER } from '../ufo.js';
@@ -48,7 +50,9 @@ const METRIC_KEYS = { ascender: 'ascender', 'cap height': 'capHeight', 'x-height
 const NODE_TYPES = { l: 'line', c: 'curve', q: 'qcurve', o: null };
 const PROPERTY_KEYS = { copyrights: 'copyright', designers: 'openTypeNameDesigner', designer: 'openTypeNameDesigner', manufacturers: 'openTypeNameManufacturer', manufacturer: 'openTypeNameManufacturer', designerURL: 'openTypeNameDesignerURL', manufacturerURL: 'openTypeNameManufacturerURL', licenses: 'openTypeNameLicense', licenseURL: 'openTypeNameLicenseURL', trademarks: 'trademark', descriptions: 'openTypeNameDescription' };
 const KNOWN_FONT_KEYS = new Set(['.appVersion', '.formatVersion', '.upgradedFrom', 'kerningRTL', 'kerningVertical', 'axes', 'classes', 'date', 'familyName', 'featurePrefixes', 'features', 'fontMaster', 'glyphs', 'kerningLTR', 'metrics', 'properties', 'unitsPerEm', 'versionMajor', 'versionMinor', 'DisplayStrings', 'customParameters', 'instances']);
-const KNOWN_GLYPH_KEYS = new Set(['glyphname', 'unicode', 'category', 'subCategory', 'export', 'kernLeft', 'kernRight', 'layers', 'lastChange', 'color', 'case', 'script', 'production', 'partsSettings']);
+const KNOWN_GLYPH_KEYS = new Set(['glyphname', 'unicode', 'category', 'subCategory', 'export', 'kernLeft', 'kernRight', 'layers', 'lastChange', 'color', 'note', 'case', 'script', 'production', 'partsSettings']);
+/** The glyph's note on its way to the default master's glif: taken out by layerGlif and written as <note>, never as a lib key. */
+const NOTE = 'com.stemma.glyphNote';
 const KNOWN_LAYER_KEYS = new Set(['layerId', 'associatedMasterId', 'width', 'shapes', 'anchors', 'name', 'partSelection']);
 
 
@@ -148,6 +152,10 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs' } = {}) {
     const glyphLib = {};
     if (g.category) glyphLib['com.stemma.category'] = g.category;
     if (g.subCategory) glyphLib['com.stemma.subCategory'] = g.subCategory;
+    // A colour label (a number) or an RGBA colour -> public.markColor, as glyphsLib's builder/glyph.py; the note -> <note>.
+    if (Number.isInteger(Number(g.color)) && LABEL_COLORS[Number(g.color)]) glyphLib['public.markColor'] = LABEL_COLORS[Number(g.color)];
+    else if (Array.isArray(g.color) && g.color.length === 4) glyphLib['public.markColor'] = g.color.map((v) => (numberOr(v) / 255).toFixed(3)).join(',');
+    if (g.note) glyphLib[NOTE] = String(g.note);
     const axes = (g.partsSettings ?? []).map((a) => ({ name: String(a.name), min: numberOr(a.bottomValue), max: numberOr(a.topValue) }));
     if (axes.length) glyphLib['com.stemma.glyphAxes'] = axes;
     // Glyphs poles (1 = bottom, 2 = top) -> values on the axes.
@@ -437,9 +445,12 @@ function markLayer(layer, lib) {
 }
 
 /** One layer as .glif text, with Stemma's ids (p1, n2 ... c7) in shape order, so a part's master and smart layers match. */
-function layerGlif(name, unicodes, layer, glyphLib, skip, parts = new Set()) {
+function layerGlif(name, unicodes, layer, withNote, skip, parts = new Set()) {
+  const { [NOTE]: note, ...glyphLibRest } = withNote;
+  let glyphLib = glyphLibRest;
   const out = ['<?xml version="1.0" encoding="UTF-8"?>', `<glyph name="${escapeAttr(name)}" format="2">`, `\t<advance width="${formatNumber(numberOr(layer.width, 600))}"/>`];
   for (const u of unicodes) out.push(`\t<unicode hex="${u.toString(16).toUpperCase().padStart(4, '0')}"/>`);
+  if (note) out.push(`\t<note>${escapeText(note)}</note>`);
   for (const a of layer.anchors ?? []) {
     const [x, y] = (a.pos ?? [0, 0]).map((v) => numberOr(v));
     out.push(`\t<anchor x="${formatNumber(x)}" y="${formatNumber(y)}" name="${escapeAttr(a.name)}"/>`);

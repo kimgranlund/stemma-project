@@ -107,6 +107,9 @@
  * @property {string} [category]
  * @property {string} [subCategory]
  * @property {'upper' | 'lower' | 'smallCaps' | 'minor' | 'other'} [case]
+ * @property {number} [label] one of Glyphs' twelve colour labels, 0-11 (src/core/glyphProperties.js)
+ * @property {string[]} [tags] organising tags
+ * @property {string} [note] any text
  * @property {{ name: string, min: number, max: number }[]} [axes] glyph axes, for a smart component's base
  * @property {Record<string, Layer[]>} [smartLayers] a part glyph's layers at other places on its axes, by master id
  * @property {Record<string, Layer>} [intermediates] intermediate (Glyphs brace) layers, by intermediate id (font.designspace.intermediates)

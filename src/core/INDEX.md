@@ -16,6 +16,7 @@ The model and the machinery every other folder builds on: plain-data font model,
 | `digest.js` | Digests of bytes and text: the SHA-256 of some bytes, as 'sha256:<64 hex>', through Web Crypto, so it runs in the page, a worker and Node 22 (names a built font, issue #86), a … |
 | `expr.js` | Arithmetic for skeletons: numbers, named measurements, + - * / and parentheses, and the functions max(a, b, …) and min(a, b, …). |
 | `geometry.js` | Pure Bezier and vector math. |
+| `glyphProperties.js` | A glyph's organising properties, as Glyphs has them: a colour label, tags and a note. |
 | `html.js` | Text placed into HTML or SVG markup. |
 | `ids.js` | Stable ids for glyphs, and the lookups between a glyph's id and its name. |
 | `inspection.js` | What the Masters scene's inspector shows for one glyph (GitHub issue #65): two sources side by side as interpolation pairs them, read-only. |

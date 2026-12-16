@@ -77,6 +77,7 @@
 /** @typedef {{ familyName: string }} SetFamilyNameArgs */
 /** @typedef {{ tags: Array<string> | null, add?: boolean }} SetFeaturesFromNamesArgs */
 /** @typedef {{ glyph: string, name: string, rename?: string, min?: number, max?: number }} SetGlyphAxisArgs */
+/** @typedef {{ glyph: string, label?: number | null, tags?: Array<string>, note?: string }} SetGlyphPropertiesArgs */
 /** @typedef {{ x?: number, y?: number, height?: number, opacity?: number }} SetImageArgs */
 /** @typedef {{ instance: string, styleName?: string, familyName?: string, location?: Record<string, any>, space?: "user" | "design", linkedMaster?: string | null }} SetInstanceArgs */
 /** @typedef {{ id: string, location?: Record<string, any>, name?: string }} SetIntermediateArgs */
@@ -183,6 +184,7 @@
  *   | { op: "setFamilyName", args: SetFamilyNameArgs }
  *   | { op: "setFeaturesFromNames", args: SetFeaturesFromNamesArgs }
  *   | { op: "setGlyphAxis", args: SetGlyphAxisArgs }
+ *   | { op: "setGlyphProperties", args: SetGlyphPropertiesArgs }
  *   | { op: "setImage", args: SetImageArgs }
  *   | { op: "setInstance", args: SetInstanceArgs }
  *   | { op: "setIntermediate", args: SetIntermediateArgs }

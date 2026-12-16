@@ -2542,6 +2542,73 @@
    ]
   },
   {
+   "id": "model-glyph-properties",
+   "category": "model",
+   "request": "Mark n with the yellow colour label (3), tag it review and spacing, and note that the shoulder is too heavy; then clear the label on o, which has none. Nothing in either outline changes.",
+   "calls": [
+    {
+     "tool": "edit",
+     "input": {
+      "steps": [
+       {
+        "op": "setGlyphProperties",
+        "args": {
+         "glyph": "n",
+         "label": 3,
+         "tags": [
+          "review",
+          "spacing",
+          "review"
+         ],
+         "note": "Shoulder too heavy"
+        }
+       }
+      ],
+      "why": "Label, tag and note n"
+     }
+    },
+    {
+     "tool": "edit",
+     "input": {
+      "steps": [
+       {
+        "op": "setGlyphProperties",
+        "args": {
+         "glyph": "o",
+         "label": null
+        }
+       }
+      ],
+      "why": "Clear the label on o"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "glyph": "n",
+     "label": 3,
+     "tags": [
+      "review",
+      "spacing"
+     ],
+     "note": "Shoulder too heavy"
+    },
+    {
+     "glyph": "o",
+     "label": null,
+     "tags": [],
+     "note": ""
+    },
+    {
+     "nodeCount": "n/Light",
+     "equals": 12
+    },
+    {
+     "undo": "Clear the label on o"
+    }
+   ]
+  },
+  {
    "id": "model-named-set-survives-rename",
    "category": "model",
    "request": "Find the outer shoulder notch of n as a named set, rename n to n.alt, then put the default ink trap on that set: the set follows the glyph to its new name.",
