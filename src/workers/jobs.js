@@ -4,7 +4,7 @@
 
 import { encodeLayers } from './snapshot.js';
 import { handleTask } from './tasks.js';
-import { parseSelector, selectorOptions, scopeGlyphs, scopeMasters, summarize } from '../select/selector.js';
+import { parseSelector, selectorOptions, scopeGlyphs, scopeMasters, summarize, smartPartsOf, refuseComponents } from '../select/selector.js';
 import { treatmentEnv } from '../treatments/index.js';
 import { layerInView, layerOrMaster, sourceTargets } from '../core/model.js';
 
@@ -52,7 +52,9 @@ const wire = (sel) => ({ glyphs: sel.glyphs, masters: sel.masters, element: sel.
 /** Run a selector over the font in the pool. Same result shape as selector.find, plus rev. */
 export async function findInPool(pool, font, selector, ctx = {}) {
   const sel = typeof selector === 'string' ? parseSelector(selector, selectorOptions(font)) : selector;
-  const { rev, results } = await runOverLayers(pool, font, layersInScope(font, sel, ctx), { type: 'find', selector: wire(sel) }, { anatomy: true });
+  // Only a component selector reads which glyphs are smart; others send no list.
+  const smartParts = smartPartsOf(font, sel);
+  const { rev, results } = await runOverLayers(pool, font, layersInScope(font, sel, ctx), { type: 'find', selector: wire(sel), ...(smartParts.length ? { smartParts } : {}) }, { anatomy: true });
   const perLayer = results.map((r) => ({ ...r, layer: layerInView(font.glyphs[r.glyph], r.master) }));
   return { ...summarize(font, { ...sel }, perLayer), rev };
 }
@@ -62,6 +64,7 @@ export async function findInPool(pool, font, selector, ctx = {}) {
  * Returns { rev, results: [{ glyph, master, targets: [{ node } | { junction }] }] }.
  */
 export async function inkTargetsInPool(pool, font, sel, ctx = {}) {
+  refuseComponents(sel, 'apply');
   return runOverLayers(pool, font, layersInScope(font, sel, ctx), { type: 'inkTargets', selector: wire(sel) }, { anatomy: true });
 }
 

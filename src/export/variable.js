@@ -28,6 +28,7 @@ import { resolveInfo, postscriptName, notdefLayer, caltForExport, weightValuesAr
 import { makeHead, makeHhea, makeHmtx, makeMaxp, makeOS2, makeCmap, makeName, makePost, makeGlyfLoca, otRound, otRoundPoint } from './tables.js';
 import { variableMarkAttachment } from './marks.js';
 import { makeFvar, makeAvar, makeSTAT, makeGvar, makeHvar, makeMvar, makeVarStore } from './vartables.js';
+import { optimizeTuple } from './iup.js';
 import { writeSfnt } from './sfnt.js';
 import { defaultMasterOf, unitsPerEmOf } from '../core/model.js';
 import { featuresFromNamesOf, unicodesByName } from '../core/nameFeatures.js';
@@ -158,13 +159,15 @@ const MVAR_TAGS = {
  */
 /**
  * @param {any} font
- * @param {{ tree?: any, srcDir?: string, omitSkipped?: boolean, now?: number, italic?: boolean, linkItalic?: boolean, fontInfo?: Record<string, any> | null }} [opts]
+ * @param {{ tree?: any, srcDir?: string, omitSkipped?: boolean, now?: number, italic?: boolean, linkItalic?: boolean, fontInfo?: Record<string, any> | null, iup?: boolean }} [opts]
+ *   iup: leave out the gvar deltas that interpolation restores within half a unit (default), as fontmake does;
+ *     false writes every point's delta, as fontmake --disable-iup
  *   italic: build the variable italic (issue #85) instead of the upright; null comes back when the default master has no enabled recipe
  *   linkItalic: the upright's variable italic is built beside it, so its STAT names it Roman, linked to Italic
  *   fontInfo: the variable font's own font info (public.fontInfo), applied over the default master's; left out,
  *     the designspace's root <lib> gives it (variableFontInfo), and null applies none
  */
-export async function compileVariable(font, { tree = null, srcDir = '', omitSkipped = false, now = Date.now(), italic = false, linkItalic = false, fontInfo = undefined } = {}) {
+export async function compileVariable(font, { tree = null, srcDir = '', omitSkipped = false, now = Date.now(), italic = false, linkItalic = false, fontInfo = undefined, iup = true } = {}) {
   if (font.masters.length < 2) throw new Error('export variable: a variable font needs at least two masters; this font has one. Export otf or ttf instead.');
   const feaProblem = featureSyntaxProblem(font, tree, srcDir);
   if (feaProblem) throw new Error(`export variable: ${feaProblem}`);
@@ -307,7 +310,9 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
     const advances = layers.map((l) => Math.max(0, otRound(l.width ?? 0)));
     const glyph = { name, unicodes: name === '.notdef' ? [] : [...(font.glyphs[name]?.unicodes ?? [])], advance: advances[d] };
     let coords; // per master: [{ x, y }] for every point, phantoms last
+    let ends; // the last point of each contour, for IUP; a composite's components are one-point contours
     if (g.kind === 'composite') {
+      ends = g.comps[d].map((_, i) => i);
       glyph.components = g.comps[d].map((c) => ({ gid: gidOf.get(c.base), base: c.base, transform: c.transform }));
       coords = g.comps.map((cs) => cs.map((c) => ({ x: c.transform[4], y: c.transform[5] })));
     } else {
@@ -317,6 +322,8 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
       glyph.contourCount = glyph.contours.length;
       if (layers.some((l) => l.components?.length)) decomposed++;
       coords = g.contours.map((cs) => cs.flat().map((p) => ({ x: p.x, y: p.y })));
+      let at = -1;
+      ends = glyph.contours.map((c) => (at += c.length));
     }
     // Phantom points: origin, advance, and the vertical pair, which no table here varies.
     coords = coords.map((c, k) => [...c, { x: 0, y: 0 }, { x: advances[k], y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }]);
@@ -332,7 +339,9 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
       if (!k) return;
       const tx = dx.map((v) => v[k]), ty = dy.map((v) => v[k]);
       if (tx.every((v) => v === 0) && ty.every((v) => v === 0)) return;
-      tuples.push({ region: regionOf(s, axes), dx: tx, dy: ty });
+      const tuple = { region: regionOf(s, axes), dx: tx, dy: ty };
+      const kept = iup ? optimizeTuple(tuple, coords[d], ends) : tuple;
+      if (kept) tuples.push(kept);
       regionIndex(s);
     });
     gvarGlyphs.push(tuples);

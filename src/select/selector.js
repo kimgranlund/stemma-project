@@ -14,6 +14,7 @@ import { vocab, normalizeLabel } from '../vocab/index.js';
 import { measureLayer, measures } from '../measure/index.js';
 import { segmentsOf, segmentCubic, segIdFor, masterById, settingsOf, INK_PATH, layerOrMaster, targetSpelling } from '../core/model.js';
 import { cubicInflections } from '../core/geometry.js';
+import { isSmart } from '../core/smart.js';
 
 export class SelectorError extends Error {
   constructor(message, hint, { unknownWord = null } = {}) {
@@ -34,10 +35,11 @@ export const ELEMENTS = {
   corner: { kind: 'corner', label: 'corners' },
   extremum: { kind: 'extremum', label: 'extremum nodes' },
   inflection: { kind: 'inflection', label: 'segments with an inflection' },
+  component: { kind: 'component', label: 'components' },
 };
 
 // Which measures can be used as predicates on each element kind.
-const KIND_OF = { point: ['point'], node: ['node', 'point', 'corner'], handle: ['handle', 'point'], segment: ['segment'], path: ['path'], corner: ['corner', 'node', 'point'], extremum: ['node', 'point', 'corner'], inflection: ['segment'] };
+const KIND_OF = { component: [], point: ['point'], node: ['node', 'point', 'corner'], handle: ['handle', 'point'], segment: ['segment'], path: ['path'], corner: ['corner', 'node', 'point'], extremum: ['node', 'point', 'corner'], inflection: ['segment'] };
 
 const OPS = ['>=', '<=', '!=', '=', '>', '<'];
 
@@ -69,6 +71,7 @@ function parseValue(raw) {
 /** Parse one predicate body like "turnAngle>=80", "concave" or "side=concave". */
 export function parsePredicate(body, element) {
   const text = body.trim();
+  if (element === 'component') return componentPredicate(text);
   for (const op of OPS) {
     const i = text.indexOf(op);
     if (i > 0) {
@@ -100,6 +103,18 @@ function resolvePredicate({ name, op, value, element }) {
     value = known;
   }
   return { prop: id, op, value };
+}
+
+/**
+ * A predicate on a component: [smart] (its base glyph has glyph axes) or [base=NAME] / [base!=NAME].
+ * Components have no measures, so anything else is refused here, naming the two.
+ * @param {string} text @returns {{ prop: string, op: string, value: any }}
+ */
+function componentPredicate(text) {
+  const m = text.match(/^(\w+)\s*(!=|=)\s*(.+)$/);
+  if (m && m[1].toLowerCase() === 'base') return { prop: 'base', op: m[2], value: String(parseValue(m[3])) };
+  if (!m && (normalizeLabel(text) === 'smart' || vocab.resolve(text, { log: false, expect: 'model' }) === 'smartComponent')) return { prop: 'smart', op: '=', value: true };
+  throw new SelectorError(`[${text}] does not apply to components.`, 'Components are selected by [smart] (a smart component) or [base=NAME] (what it places), as in component[smart] or component[base=_part.stem]; :not([smart]) for plain ones.');
 }
 
 const ENUM_SCHEMES = { side: 'geometricDetail', type: ['nodeType', 'segmentType'], role: 'contour' };
@@ -179,6 +194,7 @@ const BARE_SCHEMES = ['geometricDetail', 'vague', 'nodeType', 'segmentType', 'co
 /** The element a concept enumerates, with the predicates it implies. */
 function elementFor(id, word) {
   if (ELEMENTS[id]) return { element: id, preds: [] };
+  if (id === 'smartComponent') return { element: 'component', preds: [{ prop: 'smart', op: '=', value: true }] };
   const c = vocab.get(id);
   if (vocab.isA(id, 'corner')) return { element: 'corner', preds: [resolveBareWord(word)] };
   // Vague words with a default test, such as "sharp corners" (turnAngle>=85).
@@ -226,6 +242,7 @@ function parseElementExpr(text) {
       if (pm[1] === 'not') {
         for (const inner of pm[2].match(/\[[^\]]*\]/g) ?? [`[${pm[2]}]`]) not.push(parsePredicate(inner.slice(1, -1), element));
       } else {
+        if (element === 'component') throw new SelectorError(`:${pm[1]}(...) does not apply to components.`, 'Select components by [smart] or [base=NAME].');
         const tag = vocab.resolve(pm[2], { log: false, expect: 'anatomy' });
         if (!tag || vocab.get(tag).scheme !== 'anatomy') throw new SelectorError(`:${pm[1]}(${pm[2]}) needs an anatomy part such as junction or bowl.`);
         preds.push({ tag });
@@ -378,6 +395,7 @@ const fmt = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/0+$/
 /** A plain-English reading of a parsed selector, so a wrong reading is caught before anything changes. */
 export function readSelector(sel) {
   const flat = sel.preds.flatMap((p) => (p.all ? p.all : [p]));
+  if (sel.element === 'component') return `${componentNoun(flat, sel.not)} in ${scopeReading(sel)}`;
   const sideP = flat.find((p) => p.prop === 'side');
   const label = ELEMENTS[sel.element].label;
   let noun = label;
@@ -411,9 +429,25 @@ export function readSelector(sel) {
     clauses.push(`with ${c?.prefLabel ?? p.prop} ${p.op} ${typeof p.value === 'number' ? fmt(p.value) : p.value}`);
   }
   for (const p of sel.not) clauses.push(`except ${readSelector({ ...sel, preds: [p], not: [] }).replace(/ in [^,]*, [^,]*$/, '')}`);
+  return `${noun}${clauses.length ? ' ' + clauses.join(', ') : ''} in ${scopeReading(sel)}`;
+}
+
+/** "all glyphs, every master": where a selector looks. @param {any} sel */
+function scopeReading(sel) {
   const g = sel.glyphs.all ? 'all glyphs' : sel.glyphs.current ? 'the current glyph' : sel.glyphs.names ? `glyphs ${sel.glyphs.names.join(', ')}` : `glyphs where ${Object.entries(sel.glyphs.filter).map(([k, v]) => `${k} is ${v}`).join(' and ')}`;
   const m = sel.masters.all ? 'every master' : sel.masters.current ? 'the current master' : `masters ${sel.masters.names.join(', ')}`;
-  return `${noun}${clauses.length ? ' ' + clauses.join(', ') : ''} in ${g}, ${m}`;
+  return `${g}, ${m}`;
+}
+
+/**
+ * "smart components of _part.stem", "components except smart ones": a component selector's noun.
+ * @param {{ prop: string, op: string, value: any }[]} preds @param {{ prop: string, op: string, value: any }[]} not
+ */
+function componentNoun(preds, not) {
+  const smart = preds.some((p) => p.prop === 'smart') ? 'smart ' : '';
+  const bases = preds.filter((p) => p.prop === 'base').map((p) => (p.op === '=' ? `of ${p.value}` : `not of ${p.value}`));
+  const except = not.map((p) => (p.prop === 'smart' ? 'except smart ones' : `except those of ${p.value}`));
+  return [`${smart}components`, ...bases, ...except].join(' ');
 }
 
 // ---------------------------------------------------------------- evaluation
@@ -434,6 +468,7 @@ function compare(actual, op, value, prop) {
 }
 
 function enumerate(layer, element) {
+  if (element === 'component') return (layer.components ?? []).map((/** @type {{ id: string }} */ c) => c.id);
   const m = measureLayer(layer);
   switch (element) {
     case 'node': return [...m.nodes.keys()];
@@ -470,8 +505,13 @@ function pointTags(layer, anatomy = null) {
   return tags;
 }
 
-function testPred(layer, element, id, pred, tags) {
-  if (pred.all) return pred.all.every((p) => testPred(layer, element, id, p, tags));
+function testPred(layer, element, id, pred, tags, smartParts) {
+  if (pred.all) return pred.all.every((p) => testPred(layer, element, id, p, tags, smartParts));
+  if (element === 'component') {
+    const c = (layer.components ?? []).find((/** @type {{ id: string }} */ x) => x.id === id);
+    const actual = pred.prop === 'smart' ? smartParts.has(c.base) : c.base;
+    return pred.op === '!=' ? actual !== pred.value : actual === pred.value;
+  }
   if (pred.tag) {
     const t = tags.get(id) ?? [];
     return t.some((x) => vocab.isA(x, pred.tag));
@@ -483,12 +523,37 @@ function testPred(layer, element, id, pred, tags) {
   return compare(m.fn(layer, id), pred.op, pred.value, pred.prop);
 }
 
-/** Run a parsed selector's element part over one layer. Returns local ids. anatomy: the glyph's tags (glyph.anatomy). */
-export function selectInLayer(sel, layer, anatomy = null) {
+/**
+ * Run a parsed selector's element part over one layer. Returns local ids. anatomy: the glyph's tags (glyph.anatomy).
+ * smartParts: the names of the font's smart glyphs (smartPartsOf), which component[smart] reads.
+ * @param {any} sel @param {any} layer @param {any} [anatomy] @param {{ smartParts?: string[] | Set<string> }} [opts]
+ */
+export function selectInLayer(sel, layer, anatomy = null, { smartParts = [] } = {}) {
   const s = parseSelector(sel);
   const tags = pointTags(layer, anatomy);
+  const smart = new Set(smartParts);
   return enumerate(layer, s.element).filter((id) =>
-    s.preds.every((p) => testPred(layer, s.element, id, p, tags)) && !s.not.some((p) => testPred(layer, s.element, id, p, tags)));
+    s.preds.every((p) => testPred(layer, s.element, id, p, tags, smart)) && !s.not.some((p) => testPred(layer, s.element, id, p, tags, smart)));
+}
+
+/**
+ * Tools that act on points, segments or corners (apply, measure) refuse a component selector or set,
+ * naming the operations that do take components.
+ * @param {{ element?: string } | null | undefined} sel @param {string} tool
+ */
+export function refuseComponents(sel, tool) {
+  if (sel?.element !== 'component') return;
+  throw new SelectorError(`${tool} works on points, segments and corners, not components.`,
+    'Move a component with edit moveComponent, set a smart one\'s values with edit setComponentValues and remove one with deleteComponent; each takes an id or address from find.');
+}
+
+/**
+ * The names of the glyphs a component[smart] predicate matches: those with glyph axes. Only a
+ * component selector reads them, so other selectors get an empty list and send nothing to the workers.
+ * @param {any} font @param {{ element: string }} sel @returns {string[]}
+ */
+export function smartPartsOf(font, sel) {
+  return sel.element === 'component' ? Object.keys(font.glyphs).filter((n) => isSmart(font.glyphs[n])) : [];
 }
 
 /** Which glyph names a scope covers. */
@@ -553,7 +618,8 @@ export function find(font, selector, ctx = {}) {
     const hit = layerOrMaster(font.glyphs[g], mid);
     if (hit) entries.push({ glyph: g, master: hit.target, layer: hit.layer });
   }
-  return summarize(font, sel, entries.map((e) => ({ ...e, ids: selectInLayer(sel, e.layer, font.glyphs[e.glyph].anatomy) })));
+  const smartParts = smartPartsOf(font, sel);
+  return summarize(font, sel, entries.map((e) => ({ ...e, ids: selectInLayer(sel, e.layer, font.glyphs[e.glyph].anatomy, { smartParts }) })));
 }
 
 /** Build the result record from per-layer matches (shared with the worker path). */
@@ -565,7 +631,8 @@ export function summarize(font, sel, perLayer) {
   for (const { glyph, master, ids: drawn, junctions = [], layer } of perLayer) {
     const mName = targetSpelling(font, master);
     const pathOf = layer ? idToPath(layer) : new Map();
-    for (const id of drawn) ids.push(`${glyph}/${mName}/${pathOf.get(id) ?? '?'}/${id}`);
+    // A component has no path: its address is glyph/Master/c3, which every tool that takes an id reads as c3.
+    for (const id of drawn) ids.push(sel.element === 'component' ? `${glyph}/${mName}/${id}` : `${glyph}/${mName}/${pathOf.get(id) ?? '?'}/${id}`);
     // A junction is a corner of the ink outline (the union of the paths), not a drawn node: its
     // address names the ink outline in place of a path.
     for (const id of junctions) ids.push(`${glyph}/${mName}/${INK_PATH}/${id}`);

@@ -12,6 +12,7 @@ import { measureLayer, measures } from '../measure/index.js';
 import { layerToSVG } from '../core/svgpath.js';
 import { vocab } from '../vocab/index.js';
 import { findInPool, checkInPool, measureInPool, boundsInPool } from '../workers/jobs.js';
+import { refuseComponents } from '../select/selector.js';
 import { treatments, treatmentDefaults } from '../treatments/index.js';
 import { SKELETONS, SKELETON_FORMAT } from '../draw/index.js';
 import { createModelTools } from '../tools/modelTools.js';
@@ -149,11 +150,15 @@ export function readTools(shared) {
       if (typeof list === 'string' && list.startsWith('$')) {
         const set = s.sets.get(list);
         if (!set) throw new Error(`No result set ${list}. Sets: ${[...s.sets.keys()].join(', ') || 'none yet'}`);
+        refuseComponents(set.parsed, 'measure');
         list = set.ids.filter((a) => !isInkAddress(a));
       }
       if (list === undefined || list === '@selection') list = [...s.selection];
       if (typeof list === 'string') list = [list];
       const addrs = list.map(parseAddress);
+      // A component id (c3, h/Light/c3, or one selected on the canvas) has no measures: refuse it as a component set is.
+      const isComponent = (/** @type {any} */ a) => Object.values(s.font.glyphs[a.glyph ?? s.glyph]?.layers ?? {}).some((/** @type {any} */ l) => l.components?.some((/** @type {any} */ c) => c.id === (a.id ?? a.path)));
+      if (addrs.some(isComponent)) refuseComponents({ element: 'component' }, 'measure');
       const glyphs = [...new Set(addrs.map((a) => a.glyph ?? s.glyph))];
       if (glyphs.length > 1) {
         // Ids in many glyphs (a font-wide find): measured in the worker pool, inline with none.
