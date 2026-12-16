@@ -14,6 +14,8 @@ import { createMeasureTool } from './measureTool.js';
 import { createNavTool, ZOOM_STEP } from './navTool.js';
 import { boundsOverlay } from './boundsControl.js';
 import { sceneContext, sceneFitBox } from './sceneContext.js';
+import { markCloud } from '../core/markCloud.js';
+import { masterOfTarget } from '../core/model.js';
 
 /**
  * @typedef {object} StageHalf
@@ -81,6 +83,11 @@ export function drawHalf(half, session, shared) {
   if (!scene) return null;
   const { context, labels, marks, guides, span, inspectError } = sceneContext(session, scene);
   const { select, pen, measure } = half;
+  // The mark cloud (src/core/markCloud.js): the marks that attach to a selected anchor, drawn on it as the canvas
+  // draws them. Not in the Masters scene, which draws each master apart.
+  const mid = masterOfTarget(session.state.master);
+  const cloud = scene === 'masters' ? [] : markCloud(session.font, session.state.glyph, shared.layer, mid, shared.selection);
+  const clouded = cloud.length ? [...context, ...cloud.map((c) => ({ layer: session.live(c.layer, mid).layer, offset: c.dx, dy: c.dy, cls: 'cloud' }))] : context;
   // The parts the View menu hides (src/core/scenes.js VIEW_PARTS): the stage's groups hide by app.css, anchors here.
   const hidden = session.state.hidden ?? [];
   const hide = hidden.join(' ');
@@ -90,8 +97,8 @@ export function drawHalf(half, session, shared) {
     layer: shared.layer, live: shared.live, metrics: shared.metrics,
     selection: shared.selection, agentSelection: shared.agentSelection, highlight: shared.highlight,
     ghost: shared.ghost, ghostMoved: shared.ghostMoved, notes: shared.notes,
-    context, labels, marks, guides, span,
-    contextKey: `${scene}|${shared.contextKey}`,
+    context: clouded, labels, marks, guides, span,
+    contextKey: `${scene}|${shared.contextKey}|${cloud.map((c) => `${c.mark}@${c.dx},${c.dy}`).join(' ')}`,
     drag: select.ui.triangle ? { triangle: select.ui.triangle } : null,
     marquee: select.ui.marquee ?? half.nav?.ui.marquee ?? null,
     // A tool's working overlay shows where it works; the bounds of the selection show in both.

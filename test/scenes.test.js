@@ -29,6 +29,12 @@ test('text maps to glyphs by code point, /name spells a glyph by name, and what 
   assert.equal(textForNames(font, ['n', 'o', 'v']), 'nov');
 });
 
+test('a /name the font lacks is missing even when it names a property every object inherits', () => {
+  const font = createSampleFont();
+  assert.deepEqual(textToGlyphs(font, '/o/constructor/toString/__proto__'), [{ glyph: 'o' }, { missing: '/constructor' }, { missing: '/toString' }, { missing: '/__proto__' }]);
+  assert.deepEqual(namesForText(font, '/constructor/hasOwnProperty'), []);
+});
+
 test('the Line scene lays the line out by advance width around the occurrence being edited', () => {
   const font = createSampleFont();
   const m = font.masters[0].id;

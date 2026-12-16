@@ -246,7 +246,7 @@ test('kerning explain (#72a): all four levels, absent differs from a stored zero
 // ---------------------------------------------------------------- picking a gap in Proof (#72b)
 
 import { proofLines, proofGapReadout } from '../src/ui/sceneViews.js';
-import { kerningModel } from '../src/ui/panels/kerning.js';
+import { kerningModel, kerningListModel, kernPairSteps, parseKernValue, PAIR_SORTS } from '../src/ui/panels/kerning.js';
 import { runKerning } from '../src/core/kerning.js';
 import { textToGlyphs } from '../src/core/text.js';
 import { proofRunsOf } from '../src/core/scenes.js';
@@ -341,3 +341,41 @@ test('Proof: the gap check reuses the proof runs until the font, the text or the
   assert.deepEqual(s.canvas.proofGap().pair, ['v', 'o.alt'], 'the o keeps its unicode, so the typed o is still that glyph');
 });
 
+
+test('Kerning pane list: every pair of the master in view, searchable and sortable, and its edits are one undo step each', async () => {
+  const s = createSession({ font: createSampleFont() });
+  await runCommand(s, 'edit setKerningGroup glyphs=o side=left group=O -- Group o');
+  for (const [a, b, v] of [['n', 'o', -20], ['v', 'o', -40], ['o', 'v', -35], ['n', '@O', -10]]) await runCommand(s, `edit setKerningPair first=${a} second=${b} value=${v} -- Kern`);
+  const light = s.font.masters[0].id, bold = s.font.masters[1].id;
+  const pairs = (opts) => kerningListModel(s.font, light, opts).rows.map((r) => `${r.left} ${r.right} ${r.shown}`);
+  assert.deepEqual(PAIR_SORTS, ['left', 'right', 'value']);
+  assert.deepEqual(pairs(), ['n @O −10', 'n o −20', 'o v −35', 'v o −40'], 'by left, then right; a group shows as @name');
+  assert.deepEqual(pairs({ sort: 'right' }), ['n @O −10', 'n o −20', 'v o −40', 'o v −35']);
+  assert.deepEqual(pairs({ sort: 'value' }), ['v o −40', 'o v −35', 'n o −20', 'n @O −10'], 'the tightest pair first');
+  assert.deepEqual(pairs({ query: 'V' }), ['o v −35', 'v o −40'], 'either side, any case');
+  assert.deepEqual(pairs({ query: '@o' }), ['n @O −10'], 'a group by @name');
+  assert.equal(kerningListModel(s.font, light).total, 4);
+  assert.equal(kerningListModel(s.font, bold).total, 0, 'pairs are per master');
+  // What the pane's field and Delete button run (the same functions the pane calls): the ops for the master in view,
+  // by id, one undo step each; another master's pairs stay as they were.
+  await runCommand(s, 'edit setKerningPair first=n second=o value=-60 masters=["Bold"] -- Kern Bold');
+  const boldPairs = () => kerningListModel(s.font, bold).rows.map((r) => `${r.left} ${r.right} ${r.shown}`);
+  const row = kerningListModel(s.font, light, { query: '@O' }).rows[0];
+  assert.deepEqual(kernPairSteps(row, light, -15), [{ op: 'setKerningPair', args: { first: 'n', second: 'public.kern2.O', masters: [light], value: -15 } }]);
+  s.act('edit', { steps: kernPairSteps(row, light, -15), why: 'Kern n @O' });
+  assert.deepEqual(pairs({ query: '@O' }), ['n @O −15']);
+  s.act('edit', { steps: kernPairSteps(kerningListModel(s.font, light, { query: 'n o' }).rows[0] ?? { first: 'n', second: 'o' }, light, -22), why: 'Kern n o' });
+  assert.deepEqual(boldPairs(), ['n o −60'], 'the field writes the master in view only');
+  assert.equal(kerningListModel(s.font, light).rows.find((r) => r.first === 'n' && r.second === 'o')?.value, -22);
+  s.act('edit', { steps: kernPairSteps({ first: 'n', second: 'o' }, light), why: 'Delete kerning n o' });
+  assert.deepEqual(boldPairs(), ['n o −60'], 'Delete removes the pair from the master in view only');
+  s.act('edit', { steps: kernPairSteps(row, light), why: 'Delete kerning n @O' });
+  assert.deepEqual(pairs({ query: '@O' }), []);
+  // The field writes nothing for an empty or non-number entry (the pane then shows the stored value again).
+  for (const t of ['', '  ', 'abc', '1e999', 'NaN']) assert.equal(parseKernValue(t), null, JSON.stringify(t));
+  assert.equal(parseKernValue(' -15 '), -15);
+  assert.equal(parseKernValue('−12.5'), -12.5, 'a typographic minus and a fraction are kept');
+  assert.equal(parseKernValue('0'), 0, 'a typed 0 is a value');
+  await runCommand(s, 'undo');
+  assert.deepEqual(pairs({ query: '@O' }), ['n @O −15']);
+});

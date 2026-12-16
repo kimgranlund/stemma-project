@@ -18,6 +18,7 @@ Page chrome outside the canvas: layout, the File menu, decision cards, problems,
 | `infoModel.js` | What the Info panel shows, as plain data: pure, so tests read it without a DOM (src/ui/infoPanel.js draws it). |
 | `infoPanel.js` | The Info panel under the canvas: what is selected, its coordinates as fields, its measures, the same point in the other masters, and a slider per smart-component axis. |
 | `layout.js` | The screen layout's chrome: the rail and its left pane, the two pane resizers, and the right pane's tabs (docs/design/screen-layout.md). |
+| `linkRoute.js` | A link that opens a project and a line of glyphs, as Glyphs' URL scheme does: glyphsapp://show/ opens files by path and adds a tab of glyphs chosen by name, with layer ids, … |
 | `logModel.js` | The Log and Changes tabs' content as plain data: pure, so tests read it without a DOM (src/ui/logPanel.js draws it). |
 | `logPanel.js` | The Log and Changes tabs as Solid components (docs/design/code-rubric.md, section P), drawing logLines and undoItems from logModel.js. |
 | `module.json` | The folder's manifest: tier ui, may import core, agent, store, diag, vocab, skills, tools, vendor; runs in page, node; touches the DOM. |
@@ -43,7 +44,7 @@ Page chrome outside the canvas: layout, the File menu, decision cards, problems,
 | `index.js` | The panel host's list: every left-rail panel that lives in its own file. |
 | `italic.js` | The Italic pane (issue #85): a derived italic recipe per master or instance, its angle, style name and glyph swaps, and a preview of one glyph slanted on a private copy. |
 | `kerning.js` | The Kerning pane (#72): the gap picked in Proof, explained in every master. |
-| `layers.js` | The Layers pane: the masters with the glyph's intermediate (brace) layers nested under each, the paths and components of the layer in view, its live treatments and its confirmed … |
+| `layers.js` | The Layers pane: the masters with the glyph's intermediate (brace) layers nested under each, the shapes (paths and components) of the layer in view, its live treatments and its … |
 | `masters.js` | The Masters pane: the font's masters, axes and named instances, and which glyphs are out of step with the default master. |
 | `recipes.js` | The Recipes pane: type recipes such as U+dieresiscomb+acutecomb=Udieresisacute, see each one classified (ready, or what blocks it) and a ready one drawn in the master in view, its … |
 | `samples.js` | The Samples pane (issue #86): saved proof samples, recalled into the Proof scene, and compared against the exact bytes of a build, the last one made in this session or a file the … |

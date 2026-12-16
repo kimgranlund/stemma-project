@@ -293,6 +293,7 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 .sidebearing { stroke: var(--metric); stroke-width: 1; stroke-dasharray: 4 4; }
 .context { fill: var(--ink); opacity: 0.18; }
 .context.solid { opacity: 0.82; }
+.context.cloud { opacity: 0.4; }
 .linked-mark { fill: none; stroke: var(--selection); stroke-width: 1.5; }
 .scene-label { fill: var(--muted); font-size: var(--text-small); }
 /* The Masters scene's inspector (#65): drawn in font space, which takes no pointer (render.js), so never hit. */
@@ -506,7 +507,7 @@ svg.proof { display: block; margin: var(--text-edge) var(--page-inset) var(--pag
 .scene-table tbody th { font-weight: 600; }
 .scene-table .num { font-variant-numeric: tabular-nums; }
 .scene-table tr[data-glyph] { cursor: pointer; }
-.scene-table tr[aria-selected="true"] { background: var(--selection-fill); box-shadow: inset var(--composite-edge) 0 0 var(--accent); }
+.scene-table tr[aria-selected="true"] { background: var(--row-selected); box-shadow: inset var(--composite-edge) 0 0 var(--selection); }
 .scene-table tr.empty td { color: var(--muted); }
 .scene-table .ok { color: var(--ink); }
 .scene-table tr:focus-visible { outline: var(--focus-w) solid var(--focus); outline-offset: calc(-1 * var(--focus-w)); }
@@ -540,7 +541,7 @@ svg.proof { display: block; margin: var(--text-edge) var(--page-inset) var(--pag
 .cmdk > input { width: 100%; box-sizing: border-box; border-radius: 0; padding: var(--gap-fields) calc(var(--frame-pad) + var(--text-edge)); border: 0; border-bottom: var(--border) solid var(--line); background: transparent; font-size: var(--text-title); line-height: var(--line-title); outline: none; }
 .cmdk-list { list-style: none; margin: 0; padding: var(--frame-pad); max-height: var(--scroll-md); overflow: auto; }
 .cmdk-list li { display: flex; gap: var(--gap-grouped); align-items: baseline; padding: var(--inset) var(--text-edge); border-radius: var(--radius-row); cursor: pointer; }
-.cmdk-list li[aria-selected="true"] { background: var(--selection-fill); box-shadow: inset var(--composite-edge) 0 0 var(--accent); }
+.cmdk-list li[aria-selected="true"] { background: var(--row-selected); box-shadow: inset var(--composite-edge) 0 0 var(--selection); }
 .cmdk-kind { flex: 0 0 5.5em; font-size: var(--text-small); color: var(--muted); font-variant-numeric: tabular-nums; }
 .cmdk-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cmdk-out { margin: 0 var(--text-edge) var(--text-edge); max-height: var(--scroll-sm); overflow: auto; }
@@ -566,6 +567,9 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
 [data-pane="masters"] .stack { display: flex; flex-direction: column; gap: var(--gap-hosted); margin: var(--inset) 0 var(--text-edge); }
 [data-pane="masters"] .stack label { display: flex; gap: var(--inset); align-items: center; justify-content: space-between; }
 [data-pane="masters"] .stack input[type="number"], [data-pane="masters"] .stack input:not([type]) { width: 9em; }
+.kern-list th { text-align: left; font-weight: normal; }
+.kern-list input[type="number"] { width: 5em; font-variant-numeric: tabular-nums; }
+.kern-list-bar { display: flex; flex-wrap: wrap; gap: var(--gap-fields); align-items: center; }
 [data-pane="masters"] .actions { display: flex; flex-wrap: wrap; gap: var(--gap-grouped); }
 [data-pane="masters"] .scrub-axis { display: grid; grid-template-columns: 3em 1fr 4em; gap: var(--inset); align-items: center; }
 [data-pane="masters"] .scrub-axis output { text-align: right; font-variant-numeric: tabular-nums; }
@@ -635,6 +639,8 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
    takes the text colour; its size is a.md in a control and a.lg in the rail. One rule per icon names its file;
    test/icons.test.js checks every icon class in the page has a rule and a file, and every file is used. */
 .icon { display: inline-block; flex: none; inline-size: var(--icon-md); block-size: var(--icon-md); background: currentColor; mask: var(--icon) center / contain no-repeat; }
+/* An icon turned over: caret-down as "up", since caret-up is not vendored. */
+.icon-turned { transform: scaleY(-1); }
 /* Forced colours would paint the mask's background as Canvas and hide the icon; take the parent's forced text colour
    instead (CSS Color Adjustment Level 1, preserve-parent-color: https://www.w3.org/TR/css-color-adjust-1/#forced-color-adjust-prop, checked 2026-12-15). */
 @media (forced-colors: active) { .icon { forced-color-adjust: preserve-parent-color; } }
@@ -646,6 +652,7 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
 .icon-arrows-out-line-horizontal { --icon: url(vendor/phosphor/arrows-out-line-horizontal.svg); }
 .icon-bell { --icon: url(vendor/phosphor/bell.svg); }
 .icon-bezier-curve { --icon: url(vendor/phosphor/bezier-curve.svg); }
+.icon-caret-down { --icon: url(vendor/phosphor/caret-down.svg); }
 .icon-flask { --icon: url(vendor/phosphor/flask.svg); }
 .icon-image { --icon: url(vendor/phosphor/image.svg); }
 .icon-magnifying-glass { --icon: url(vendor/phosphor/magnifying-glass.svg); }
@@ -658,3 +665,10 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
 .icon-text-italic { --icon: url(vendor/phosphor/text-italic.svg); }
 .icon-warning { --icon: url(vendor/phosphor/warning.svg); }
 .icon-x { --icon: url(vendor/phosphor/x.svg); }
+
+/* The Layers pane's shape list (src/ui/panels/layers.js): a row selects its shape; its path moves up or down. A selected
+   row is painted as the Table's and ⌘K's are (--row-selected and its edge, both in PAIRS). */
+.shape-row { display: flex; align-items: center; gap: var(--gap-grouped); padding-inline-start: var(--text-edge); border-radius: var(--radius-row); }
+.shape-row:has(> .link-btn[aria-pressed="true"]) { background: var(--row-selected); box-shadow: inset var(--composite-edge) 0 0 var(--selection); }
+.shape-row > .link-btn { flex: 1; text-align: start; }
+.shape-order { display: inline-flex; }
