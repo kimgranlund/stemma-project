@@ -19,8 +19,15 @@
 // along the path from E. The head's closed paths are added to the layer; the open path stays as it is. Editing
 // the head glyph redraws every end that uses it (deps, as for corner components).
 //
+// Each master docks its own master's head. Only the head's closed paths are drawn: its open paths, components and
+// any treatments of its own are ignored (a head with head components of its own is refused). Between masters the
+// placed heads interpolate point by point like any outline, so where the end turns between masters the head in
+// between is turned part way and drawn smaller, by cos(half the turn) halfway: 3.4% at 30 degrees. Nothing corrects that.
+//
 // Refused, with the reason: a missing head glyph or layer, an origin or direction anchor missing or both at one
-// point, a head with no closed path or with head components of its own, and a node that is not an open path's end.
+// point, a head with no closed path, with head components of its own, or whose closed paths differ between masters
+// (checked here, so an edit made after placing is caught, as well as by apply), and a node that is not an open
+// path's end.
 
 import { findPoint, segmentsAtNode, segmentCubic, newId } from '../core/model.js';
 import { sub, len, unitTangentIn, unitTangentOut } from '../core/geometry.js';
@@ -56,10 +63,14 @@ function sourceLayer(env, source, masterId = env?.master?.id) {
   return g ? { glyph: g, layer: /** @type {any} */ (g.layers[masterId] ?? null) } : null;
 }
 
-/** What a placement depends on besides its host: the head's layer. @param {any} params @param {any} env */
+/** What a placement depends on besides its host: the head's layers in every master, since their compatibility is checked. @param {any} params @param {any} env */
 function deps(params, env) {
-  return [sourceLayer(env, params.source)?.layer ?? null];
+  const s = sourceLayer(env, params.source);
+  return s ? Object.values(s.glyph.layers) : [null];
 }
+
+/** The kinds of a layer's closed paths' points, as one string: equal strings interpolate. @param {any} layer */
+const shapeOf = (layer) => layer.paths.filter((/** @type {any} */ p) => p.closed).map((/** @type {any} */ p) => p.points.map((/** @type {any} */ q) => q.kind).join()).join('|');
 
 /** The head as closed paths around its origin, and its direction. { head } or { reason }. */
 function headOf(/** @type {any} */ env, /** @type {any} */ params, /** @type {string} */ hostGlyph, /** @type {string} */ masterId) {
@@ -77,6 +88,9 @@ function headOf(/** @type {any} */ env, /** @type {any} */ params, /** @type {st
   if (len(d) < 1e-6) return { reason: `head ${name}'s origin and direction anchors are at the same point` };
   const closed = s.layer.paths.filter((/** @type {any} */ p) => p.closed);
   if (!closed.length) return { reason: `head ${name} has no closed path to draw in ${where}` };
+  // Checked here as well as by apply, so an edit to one master's head after placing is caught.
+  const own = shapeOf(s.layer);
+  if (Object.values(s.glyph.layers).some((/** @type {any} */ l) => l && shapeOf(l) !== own)) return { reason: `head ${name}'s closed paths differ between masters, so the heads would not interpolate; give every master the same paths and points` };
   return { head: { name, origin: { x: origin.x, y: origin.y }, angle: Math.atan2(d.y, d.x), paths: closed.map((/** @type {any} */ p) => p.points.map((/** @type {any} */ q) => ({ x: q.x, y: q.y, kind: q.kind, nodeType: q.nodeType }))) } };
 }
 

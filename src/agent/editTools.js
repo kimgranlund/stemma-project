@@ -523,7 +523,7 @@ export function editTools(shared) {
         return { ...summary, applied: false, note: skipped.length ? 'every target was skipped; see skipped for the reasons' : 'no targets matched' };
       }
       const corners = `${count} corner${count === 1 ? '' : 's'}`;
-      const label = why ?? (type === 'roundCorner' ? `Round ${corners} to radius ${fmtLength(effective.radius)}` : type === 'chamfer' ? `Chamfer ${corners} by ${fmtLength(effective.length)}` : shaped ? `${effective.count} ${effective.pattern} lines on ${count} shape${count === 1 ? '' : 's'}` : profile ? `Corner component ${profile.name} on ${count} corner${count === 1 ? '' : 's'}` : ending && type !== 'serif'
+      const label = why ?? (type === 'roundCorner' ? `Round ${corners} to radius ${fmtLength(effective.radius)}` : type === 'chamfer' ? `Chamfer ${corners} by ${fmtLength(effective.length)}` : shaped ? `${effective.count} ${effective.pattern} lines on ${count} shape${count === 1 ? '' : 's'}` : profile ? (type === 'headComponent' ? `Head component ${profile.name} on ${count} end${count === 1 ? '' : 's'}` : `Corner component ${profile.name} on ${count} corner${count === 1 ? '' : 's'}`) : ending && type !== 'serif'
         ? `${T.label ?? type}${effective.overshoot != null ? `, overshoot ${fmtLength(effective.overshoot)}` : ''} on ${count} ending${count === 1 ? '' : 's'}`
         : ending
         ? `Serifs ${fmtLength(effective.thickness)} thick reaching ${fmtLength(effective.extend)}${effective.bracket ? `, bracket ${fmtLength(effective.bracket)}` : ''} on ${count} ending${count === 1 ? '' : 's'}`
