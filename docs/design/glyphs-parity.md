@@ -104,14 +104,14 @@ Cheapest first: no gate, then a concept only, then an op, then a new format.
 | 12 | `svg-color-fonts` | OpenType-SVG from colour layers; design doc in PR #448 | a concept, ops, export |
 | 13 | `sbix-fonts` | bitmap glyphs in the sbix table; design doc in PR #448 | a concept, ops, export |
 
-**What the order unblocks.** Row 1, the only gap with no gate, is in PR #457. Rows 2 and 3 need a concept, so each lands only with room under the glossary cap (#459). Rows 4 to 10 add an op, so each needs a recorded live run and room under both caps; row 9 also needs a design doc and row 10 a parser. Rows 11 to 13 have their design docs in PR #448, whose open questions are Kim's.
+**What the order unblocks.** Row 1, the only row in this table with no gate, is in PR #457. Rows 2 and 3 need a concept, so each lands only with room under the glossary cap (#459). Rows 4 to 10 add an op, so each needs a recorded live run and room under both caps; row 9 also needs a design doc and row 10 a parser. Rows 11 to 13 have their design docs in PR #448; Kim accepted its five proposed answers on 16 December 2026.
 
 **Merge order.** As of 16 December 2026 none of the parity PRs has merged. Several add lines at the same spots, so each one after the first needs `main` merged in again:
 - #442 and #445 change the same lines of `src/canvas/stageHalf.js` (the hidden parts and the mark cloud). Merge #442 first.
-- #439, #441, #442 and #447 each add a decision at the top of the Decisions section in `docs/design/screen-layout.md`. #436, #437, #438 and #443 do the same in `docs/design/agent-tool-api.md`. Both are conflicts of order only: keep every entry, newest first.
-- #436 and #437 together push the session glossary past its cap, so the second of them waits for Kim's answer on the caps (#459).
-- #458 (head components) adds a treatment, not an op: what the model sees is unchanged, so it needs no live run, but it puts the glossary 69 characters over its cap, so it waits on the caps question like #451, #453 and #456.
-- #451, #453 and #456 each add an op, so each changes `src/vocab/schemes/operation.json`, `src/kernel/steps.generated.js` and `evals/geometric.json`. #451 and #453 insert their eval cases at the same spot. Each alone is a few characters over the tool-list cap, and only one of them fits under the glossary cap (52,000) at a time, so after the first, each waits for Kim's answer on the caps (#459). #456 and #443 both add a decision to `docs/design/agent-tool-api.md`, and #457 one to `docs/design/screen-layout.md`: order-only conflicts, as above.
+- #439, #441, #442 and #447 each add a decision at the top of the Decisions section in `docs/design/screen-layout.md`. #436, #437, #438, #443 and #458 do the same in `docs/design/agent-tool-api.md`. Both are conflicts of order only: keep every entry, newest first.
+- #436 and #437 together push the session glossary past its cap, so the second of them waits for the raised caps (#459).
+- #458 (head components) adds a treatment, not an op: what the model sees is unchanged, so it needs no live run, but it puts the glossary 69 characters over its cap, so it waits on the raised caps (#459) like #451, #453 and #456.
+- #451, #453 and #456 each add an op, so each changes `src/vocab/schemes/operation.json`, `src/kernel/steps.generated.js` and `evals/geometric.json`. #451 and #453 insert their eval cases at the same spot. Each alone is a few characters over the tool-list cap, and only one of them fits under the glossary cap (52,000) at a time, so after the first, each waits for the raised caps (#459). #456 and #443 both add a decision to `docs/design/agent-tool-api.md`, and #457 one to `docs/design/screen-layout.md`: order-only conflicts, as above.
 
 **Head components: the sources.** The Glyphs 4 Handbook (single page, read 15 December 2026) has no text on them. Two other pages, read the same day, do. The Glyphs 4.0 changelog (updates.glyphsapp.com/Glyphs4.0-4000.html) says heads are "Similar to corners but places on top of the path without fitting in". The tutorial "Creating icons" (glyphsapp.com/learn/creating-icons) draws an "upward facing arrowhead" in `_head.arrow`, with a direction anchor below the origin anchor, where origin "is where the arrowhead will dock onto the open path end". PR #458 builds them from those two pages. It records as Stemma's own what neither says: what the Add Head dialog asks, and how a head interpolates when masters move the end.
 
@@ -119,8 +119,8 @@ Cheapest first: no gate, then a concept only, then an op, then a new format.
 
 **Questions for Kim, in one place.**
 1. Live runs for PRs that add an op (#437, #451, #453, #456): answered. They are recorded with `STEMMA_ANTHROPIC_API_KEY`, the project's runtime key in the cloud environment (CLAUDE.md, "Working with Kim").
-2. Should the glossary cap (52,000 characters) and the tool-list cap rise as gaps land? PR #459 proposes raising both; it is on a decision card awaiting Kim.
-3. The five questions in PR #448 (Stemma's own table readers or opentype.js at run time; a compiled font as a new project only, or also as a master; images copied in by hash, or referenced by path; a bitmap strike as a field, or a layer named by size; SVG before sbix) are on decision cards awaiting Kim.
+2. Should the glossary cap (52,000 characters) and the tool-list cap rise as gaps land? Answered: Kim chose on 16 December 2026 to raise both (PR #459: 39,400 and 53,000).
+3. The five questions in PR #448 (Stemma's own table readers or opentype.js at run time; a compiled font as a new project only, or also as a master; images copied in by hash, or referenced by path; a bitmap strike as a field, or a layer named by size; SVG before sbix): answered. Kim accepted the five proposed answers on 16 December 2026: Stemma's own readers, a new project only at first, images by hash, a strike as a `ppem` field, SVG before sbix.
 
 ## Matched (needs checking)
 
@@ -245,7 +245,7 @@ The patterns are a judgement call: a record in "nothing found" may exist under a
 
 ## Decisions
 
-- **2026-12-16. The parity PRs pass to the session Kim named.** Kim chose this on 16 December 2026, after the session that opened them stopped. Op PRs record their live runs with `STEMMA_ANTHROPIC_API_KEY`; the caps (#459) and #448's questions wait on Kim's decision cards.
+- **2026-12-16. The parity PRs pass to the session Kim named.** Kim chose this on 16 December 2026, after the session that opened them stopped. Op PRs record their live runs with `STEMMA_ANTHROPIC_API_KEY`; on the same day Kim chose, on decision cards, to raise the caps (#459) and to accept #448's five proposed answers.
 - **2026-12-15. The build plan orders gaps by the gates they pass, cheapest first.** Gaps that change nothing the model sees and add no concept go first, because each lands without a live run or a raised cap. The order is a proposal; Kim decides which become issues.
 - **2026-12-15. This study decides nothing itself.** It is a triage list. A gap becomes work only as an issue that Kim accepts, starting from its section in the design doc for its area (rule X8).
 
