@@ -71,34 +71,44 @@ function candidates(ref, path) {
   return out.sort((a, b) => a.cost - b.cost);
 }
 
-/** The path of `paths` whose centre, in the glyph's node box, is nearest each reference path's: master path index per reference index.
+/** The path of `paths` whose node box, in the glyph's node box, is nearest each reference path's: master path index per
+ * reference index, and whether that matching is certain. The box, not only its centre, tells an o's outer contour from
+ * its counter, which share a centre. It is certain when every pair is each other's nearest (among paths with the same
+ * point count and closedness) with no other path as near; otherwise a path-order repair would be a guess, so none is offered.
  * @param {Path[]} refPaths
  * @param {Path[]} paths
- * @returns {number[]}
+ * @returns {{ order: number[], certain: boolean }}
  */
 function pathOrder(refPaths, paths) {
-  /** @param {Path[]} ps @returns {[number, number][]} */
+  /** @param {Path[]} ps @returns {number[][]} */
   const centre = (ps) => {
     const nodes = ps.flatMap((p) => p.points.filter((q) => q.kind === 'node'));
     const xs = nodes.map((p) => p.x), ys = nodes.map((p) => p.y);
     const x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0 || 1, h = Math.max(...ys) - y0 || 1;
     return ps.map((p) => {
       const n = p.points.filter((q) => q.kind === 'node');
-      return [n.reduce((s, q) => s + (q.x - x0) / w, 0) / n.length, n.reduce((s, q) => s + (q.y - y0) / h, 0) / n.length];
+      const px = n.map((q) => (q.x - x0) / w), py = n.map((q) => (q.y - y0) / h);
+      return [Math.min(...px), Math.min(...py), Math.max(...px), Math.max(...py)];
     });
   };
   const a = centre(refPaths), b = centre(paths);
+  const fits = (/** @type {number} */ i, /** @type {number} */ j) => paths[j].points.length === refPaths[i].points.length && paths[j].closed === refPaths[i].closed;
+  const d = (/** @type {number} */ i, /** @type {number} */ j) => b[j].reduce((sum, v, k) => sum + (v - a[i][k]) ** 2, 0);
   const taken = new Set();
-  return a.map(([x, y], i) => {
+  const order = a.map((_, i) => {
     let best = -1, bestD = Infinity;
-    b.forEach(([u, v], j) => {
-      if (taken.has(j) || paths[j].points.length !== refPaths[i].points.length || paths[j].closed !== refPaths[i].closed) return;
-      const d = (u - x) ** 2 + (v - y) ** 2;
-      if (d < bestD) { bestD = d; best = j; }
+    b.forEach((_, j) => {
+      if (taken.has(j) || !fits(i, j)) return;
+      if (d(i, j) < bestD) { bestD = d(i, j); best = j; }
     });
     if (best >= 0) taken.add(best);
     return best;
   });
+  // Each pair must be the nearest both ways, by a clear margin over any other candidate.
+  const certain = order.every((j, i) => j >= 0
+    && b.every((_, k) => k === j || !fits(i, k) || d(i, k) - d(i, j) > TIE)
+    && a.every((_, k) => k === i || !fits(k, j) || d(k, j) - d(i, j) > TIE));
+  return { order, certain };
 }
 
 /**
@@ -133,88 +143,140 @@ export function correspondence(font, glyph, { reference = /** @type {string | un
     if (layer.paths.length !== ref.paths.length) {
       findings.push({ kind: 'paths', problem: `${layer.paths.length} paths here, ${ref.paths.length} in ${refMaster.name}`, repair: null, why: 'path counts differ, so no point pairs can be trusted' });
     } else {
-      const ord = pathOrder(ref.paths, layer.paths);
+      const { order: ord, certain } = pathOrder(ref.paths, layer.paths);
       order = ord;
-      if (order.every((j) => j >= 0) && order.some((j, i) => j !== i)) {
-        findings.push({ kind: 'order', problem: `paths fit ${refMaster.name}'s in the order ${order.map((j) => layer.paths[j]?.id ?? '?').join(', ')}, not ${layer.paths.map((p) => p.id).join(', ')}`, repair: null, why: 'reordering paths has no single-master step yet' });
-      }
+      // A one-master repair runs on the master layer only, so smart and intermediate layers in that master
+      // would keep the old start, direction, order and ids: no repair is offered there (#65, #251).
+      const leftBehind = g.smartLayers?.[m.id]?.length ? `${glyph} has smart layers in ${m.name}, which a one-master repair would leave behind`
+        : (font.designspace?.intermediates ?? []).some((/** @type {any} */ im) => im.master === m.id && g.intermediates?.[im.id]) ? `${glyph} has an intermediate layer in ${m.name}, which a one-master repair would leave behind` : null;
+      /** @type {{ rp: Path, p: Path, best: Candidate | null, finding: Finding | null }[]} */
+      const per = [];
       ref.paths.forEach((rp, i) => {
         const p = layer.paths[ord[i] >= 0 ? ord[i] : i];
         if (!p) return;
         if (!rp.closed || !p.closed) {
-          if (rp.closed !== p.closed) findings.push({ kind: 'paths', path: p.id, problem: `${p.id} is ${p.closed ? 'closed' : 'open'} here and ${rp.closed ? 'closed' : 'open'} in ${refMaster.name}`, repair: null, why: 'open and closed paths do not interpolate' });
+          per.push({ rp, p, best: null, finding: rp.closed !== p.closed ? { kind: 'paths', path: p.id, problem: `${p.id} is ${p.closed ? 'closed' : 'open'} here and ${rp.closed ? 'closed' : 'open'} in ${refMaster.name}`, repair: null, why: 'open and closed paths do not interpolate' } : null });
           return;
         }
         if (p.points.length !== rp.points.length) {
-          findings.push({ kind: 'points', path: p.id, problem: `${p.id} has ${p.points.length} points here, ${rp.points.length} in ${refMaster.name}`, repair: null, why: 'point counts differ' });
+          per.push({ rp, p, best: null, finding: { kind: 'points', path: p.id, problem: `${p.id} has ${p.points.length} points here, ${rp.points.length} in ${refMaster.name}`, repair: null, why: 'point counts differ' } });
           return;
         }
         const c = candidates(rp, p);
-        if (!c.length) { findings.push({ kind: 'points', path: p.id, problem: `no start or direction lines up the node and handle pattern of ${p.id} with ${rp.id}`, repair: null, why: 'segment types differ' }); return; }
+        if (!c.length) { per.push({ rp, p, best: null, finding: { kind: 'points', path: p.id, problem: `no start or direction lines up the node and handle pattern of ${p.id} with ${rp.id}`, repair: null, why: 'segment types differ' } }); return; }
         const [best, next] = c;
         const asIs = c.find((x) => !x.reversed && x.shift === 0);
-        if (asIs && asIs.cost - best.cost <= TIE) return;
+        if (asIs && asIs.cost - best.cost <= TIE) { per.push({ rp, p, best: asIs, finding: null }); return; }
         const tied = next && next.cost - best.cost <= TIE;
         // After the repair each point pairs with the reference point at its new position; the repair
         // also gives the points those ids (renamePoints), so a saved project lines up by id again.
         const pairsAfter = tied ? null : Object.fromEntries(best.points.map((q, j) => [q.id, rp.points[j].id]));
-        const blocked = pairsAfter && (renameBlocked(layer, p, pairsAfter, best.reversed) ?? (g.smartLayers?.[m.id]?.length ? `${glyph} has smart layers in ${m.name}, which a one-master repair would leave behind` : null));
+        const blocked = pairsAfter && (renameBlocked(layer, [{ path: p, map: pairsAfter, reversed: best.reversed }]) ?? leftBehind);
         const problem = [
           best.reversed ? `${p.id} runs the other way from ${rp.id}` : null,
           best.start !== p.points[0].id ? `${p.id} should start at ${best.start}, the point that pairs with ${rp.points[0].id}` : null,
         ].filter(Boolean).join('; ');
-        findings.push({
+        per.push({ rp, p, best: tied ? null : best, finding: {
           kind: best.reversed ? 'direction' : 'start', path: p.id, problem,
           fit: { now: asIs ? round(asIs.cost) : null, best: round(best.cost) },
           // In this master only: reversePath keeps the start node, so it runs before setStartNode.
           // Edit steps for this master only (scope "this"): pass them to edit as they are, which proposes them.
           repair: tied || blocked ? null : [
-            ...(best.reversed ? [{ op: 'reversePath', args: { path: p.id } }] : []),
-            ...(best.start !== (best.reversed ? reversedPoints(p.points, true) : p.points)[0].id ? [{ op: 'setStartNode', args: { id: best.start } }] : []),
+            ...shapeSteps(p, best),
             ...(Object.entries(pairsAfter ?? {}).some(([a, b]) => a !== b) ? [{ op: 'renamePoints', args: { path: p.id, map: Object.fromEntries(Object.entries(pairsAfter ?? {}).filter(([a, b]) => a !== b)) } }] : []),
           ].map((st) => ({ ...st, glyph, master: m.name, scope: 'this' })),
           masters: [m.name],
           pairsAfter,
           ...(tied ? { why: `tied: ${next.reversed ? 'reversed, ' : ''}starting at ${next.start} fits as well, so the landmark is ambiguous` } : blocked ? { why: blocked } : {}),
-        });
+        } });
       });
+      if (order.every((j) => j >= 0) && order.some((j, i) => j !== i)) {
+        // One proposal for the whole master: each path's start and direction, then the order, then every
+        // id at once (a swap of two paths' ids cannot be renamed one path at a time). The per-path
+        // findings of these paths fold into it, since their renames would clash with this one.
+        const problem = `paths fit ${refMaster.name}'s in the order ${order.map((j) => layer.paths[j]?.id ?? '?').join(', ')}, not ${layer.paths.map((p) => p.id).join(', ')}`;
+        const sub = per.filter((x) => x.finding).map((x) => /** @type {Finding} */ (x.finding).problem);
+        const unsure = !certain ? 'two paths sit about as near the same reference path, so the order is ambiguous'
+          : per.find((x) => !x.best)?.finding?.why ?? null;
+        const pairsAfter = unsure ? null : Object.fromEntries(per.flatMap(({ rp, best }) => /** @type {Candidate} */ (best).points.map((q, j) => [q.id, rp.points[j].id])));
+        const pathsAfter = unsure ? null : Object.fromEntries(per.map(({ rp, p }) => [p.id, rp.id]));
+        const blocked = pairsAfter && (renameBlocked(layer, per.map(({ p, best }) => ({ path: p, map: Object.fromEntries((/** @type {Candidate} */ (best)).points.map((q, j) => [q.id, /** @type {Record<string, string>} */ (pairsAfter)[q.id]])), reversed: /** @type {Candidate} */ (best).reversed })), { paths: pathsAfter ?? {} }) ?? leftBehind);
+        const why = unsure ?? blocked;
+        const rename = Object.fromEntries(Object.entries(pairsAfter ?? {}).filter(([a, b]) => a !== b));
+        const renamePaths = Object.fromEntries(Object.entries(pathsAfter ?? {}).filter(([a, b]) => a !== b));
+        findings.push({
+          kind: 'order', problem: [problem, ...sub].join('; '),
+          repair: why ? null : [
+            ...per.flatMap(({ p, best }) => shapeSteps(p, /** @type {Candidate} */ (best))),
+            { op: 'setPathOrder', args: { order: order.map((j) => layer.paths[j].id) } },
+            ...(Object.keys(rename).length || Object.keys(renamePaths).length ? [{ op: 'renamePoints', args: { map: rename, ...(Object.keys(renamePaths).length ? { paths: renamePaths } : {}) } }] : []),
+          ].map((st) => ({ ...st, glyph, master: m.name, scope: 'this' })),
+          masters: [m.name],
+          pairsAfter,
+          ...(why ? { why } : {}),
+        });
+        for (const x of per) if (x.finding && x.finding.kind !== 'start' && x.finding.kind !== 'direction') findings.push(x.finding);
+      } else {
+        for (const x of per) if (x.finding) findings.push(x.finding);
+      }
     }
     masters.push({ master: m.name, paths, order: order && order.map((j) => layer.paths[j]?.id ?? null), pairs, findings });
   }
   return { glyph, reference: refMaster.name, referencePaths: ref.paths.map((p) => ({ path: p.id, start: p.points.find((q) => q.kind === 'node')?.id ?? null, direction: p.closed ? pathDirection(p) : 'open', points: p.points.length })), masters };
 }
 
+/**
+ * The structural steps that give a path the start and direction of a candidate: reversePath keeps the
+ * start node, so it runs before setStartNode.
+ * @param {Path} p
+ * @param {Candidate} best
+ * @returns {{ op: string, args: Record<string, any> }[]}
+ */
+function shapeSteps(p, best) {
+  return [
+    ...(best.reversed ? [{ op: 'reversePath', args: { path: p.id } }] : []),
+    ...(best.start !== (best.reversed ? reversedPoints(p.points, true) : p.points)[0].id ? [{ op: 'setStartNode', args: { id: best.start } }] : []),
+  ];
+}
+
 /** @param {number} v */
 const round = (v) => Math.round(v * 1e6) / 1e6;
 
 /**
- * Why the points of `path` cannot take the reference's ids, or null when they can: an id another
- * path of the layer keeps, or a junction treatment built from the path's segments (its ordinal
- * could name another crossing). Never guessed around; the repair is then not offered (#65).
-
+ * Why the points of these paths cannot take the reference's ids, or null when they can: an id a path
+ * that is not renamed keeps, or a junction treatment built from the paths' segments (its ordinal could
+ * name another crossing). Path ids (`paths`) must keep their p prefix and be free. Never guessed around;
+ * the repair is then not offered (#65).
  * @param {Layer} layer
- * @param {Path} path
- * @param {Record<string, string>} map
- * @param {boolean} reversed
+ * @param {{ path: Path, map: Record<string, string>, reversed: boolean }[]} items
+ * @param {{ paths?: Record<string, string> }} [options]
  * @returns {string | null}
  */
-function renameBlocked(layer, path, map, reversed) {
-  const leaving = new Set(path.points.map((q) => q.id));
-  const elsewhere = new Set(layer.paths.filter((x) => x !== path).flatMap((x) => x.points.map((q) => q.id)));
-  const clash = Object.values(map).find((id) => elsewhere.has(id) && !leaving.has(id));
-  if (clash) return `${clash} is used by another path in this master, so ${path.id} cannot take the reference's ids`;
-  const bad = Object.entries(map).find(([a, b]) => a !== b && (!/^[nh]\w+$/.test(b) || a[0] !== b[0]));
-  if (bad) return `${bad[0]} cannot take the id ${bad[1]}`;
-  // Reversing a path changes which segment each sN names (a segment is named by the node that ends it),
-  // so a stroke ending or junction treatment on it would follow the wrong side: not guessed at.
-  if (reversed) {
+function renameBlocked(layer, items, { paths = {} } = {}) {
+  const moving = new Set(items.map((x) => x.path));
+  const leaving = new Set(items.flatMap((x) => x.path.points.map((q) => q.id)));
+  const elsewhere = new Set(layer.paths.filter((x) => !moving.has(x)).flatMap((x) => x.points.map((q) => q.id)));
+  const names = items.map((x) => x.path.id).join(' and ');
+  for (const { map } of items) {
+    const clash = Object.values(map).find((id) => elsewhere.has(id) && !leaving.has(id));
+    if (clash) return `${clash} is used by another path in this master, so ${names} cannot take the reference's ids`;
+    const bad = Object.entries(map).find(([a, b]) => a !== b && (!/^[nh]\w+$/.test(b) || a[0] !== b[0]));
+    if (bad) return `${bad[0]} cannot take the id ${bad[1]}`;
+  }
+  const keptPaths = new Set(layer.paths.filter((x) => !(x.id in paths)).map((x) => x.id));
+  const badPath = Object.entries(paths).find(([a, b]) => a !== b && (!/^p\w+$/.test(b) || keptPaths.has(b)));
+  if (badPath) return `${badPath[0]} cannot take the path id ${badPath[1]}, which another path in this master keeps`;
+  for (const { path, reversed } of items) {
+    // Reversing a path changes which segment each sN names (a segment is named by the node that ends it),
+    // so a stroke ending or junction treatment on it would follow the wrong side: not guessed at.
+    if (!reversed) continue;
     const segs = new Set(path.points.filter((q) => q.kind === 'node').map((q) => q.id.slice(1)));
     const onPath = (layer.treatments ?? []).find((t) => (t.target?.ending != null && segs.has(t.target.ending.slice(1)))
       || (t.target?.junction != null && (/^nx(\d+)x(\d+)/.exec(t.target.junction) ?? []).slice(1).some((k) => segs.has(k))));
     if (onPath) return `treatment ${onPath.id} sits on ${onPath.target.ending ?? onPath.target.junction}, and reversing ${path.id} changes which segment that names; detach or bake it first`;
   }
-  const renamed = new Set(Object.entries(map).filter(([a, b]) => a !== b && a[0] === 'n').map(([a]) => a.slice(1)));
+  const renamed = new Set(items.flatMap(({ map }) => Object.entries(map).filter(([a, b]) => a !== b && a[0] === 'n').map(([a]) => a.slice(1))));
   const junction = (layer.treatments ?? []).find((t) => { const m = /^nx(\d+)x(\d+)/.exec(t.target?.junction ?? ''); return m && (renamed.has(m[1]) || renamed.has(m[2])); });
-  if (junction) return `treatment ${junction.id} sits at junction ${junction.target.junction}, made by ${path.id}'s segments; renaming them could point it at another crossing, so detach or bake it first`;
+  if (junction) return `treatment ${junction.id} sits at junction ${junction.target.junction}, made by ${names}'s segments; renaming them could point it at another crossing, so detach or bake it first`;
   return null;
 }
