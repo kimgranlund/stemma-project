@@ -128,7 +128,9 @@ export function measureLetter(mask, width, height, box, scale = null, penPx = nu
     // and travel, how far it moves across over the letter's height.
     ...(slanted.length ? { diagonals: slanted.map((d) => ({ lean: d.lean, width: len(d.width), travel: len(d.travel) })) } : {}),
     box: [ink.x0, ink.y0, ink.x1, ink.y1],
-    ...(straight.slant !== null ? { warning: `the strokes lean about ${Math.abs(straight.slant)}° to the ${straight.slant > 0 ? 'right' : 'left'}, so the piece looks slanted; stems and diagonals are read on upright letters only, so deslant it first` } : {}),
+    // The lean of every straight stroke read, upright stems as 0: what a piece's slant is read from.
+    leans: [...straight.stems.map(() => 0), ...straight.between, ...straight.diagonals.map((d) => d.lean)],
+    ...(straight.slant !== null ? { slant: straight.slant, warning: `the strokes lean about ${Math.abs(straight.slant)}° to the ${straight.slant > 0 ? 'right' : 'left'}, so the piece looks slanted; stems and diagonals are read on upright letters only, so deslant it first` } : {}),
   };
 }
 
