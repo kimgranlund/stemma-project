@@ -316,6 +316,8 @@ test('stroke: a smooth node whose offset turns is a corner on that side, decided
   assert.deepEqual(typesAt(expandStroke({ points: stem }, { widths: [90, 90, 90] }).paths[0].points, p, 45), ['smooth', 'smooth']);
   // Under 2 degrees apart is still a corner beside a line: only half a degree, what the quality row allows, stays smooth.
   assert.deepEqual(typesAt(expandStroke({ points: stem }, { widths: [80, 90, 90] }).paths[0].points, p, 45), ['corner', 'corner']);
+  // About 0.4 degrees: within the quality row's half degree, but rounding could carry it past, so a corner too.
+  assert.deepEqual(typesAt(expandStroke({ points: stem }, { widths: [88, 90, 90] }).paths[0].points, p, 45), ['corner', 'corner']);
   // Through addStroke, in a font whose masters differ in weight: the masters agree, and no smooth node kinks.
   const s = createSession({ font: createSampleFont(), glyph: 'n' });
   s.tools.edit([{ op: 'createGlyph', args: { glyph: 'g' } }, { op: 'addStroke', glyph: 'g', args: { points: sharp.sk, widths: [{ Light: 40, Bold: 60 }, { Light: 100, Bold: 160 }, { Light: 50, Bold: 70 }] } }], { why: 'Two arcs, thick in the middle' });
@@ -348,4 +350,14 @@ test('stroke: a smooth node that kinks in one master only is a corner in every m
   const ws = [124, 125, 56], old = expandStroke({ points: sk }, { widths: ws, plan: strokePlan({ points: sk }) });
   const err = offsetError([{ c: xy(a), w0: ws[0], w1: ws[1] }, { c: xy(b), w0: ws[1], w1: ws[2] }], old.paths[0].points);
   assert.ok(err < 1, `an old plan leaves the outline ${err.toFixed(2)} units off its offset`);
+});
+
+test('stroke: a skeleton that breaks in one master only is refused with the op and the master named', async () => {
+  const { createSampleFont } = await import('../src/data/sampleFont.js');
+  const { createSession } = await import('../src/agent/session.js');
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  assert.throws(
+    () => s.tools.edit([{ op: 'createGlyph', args: { glyph: 'g' } }, { op: 'addStroke', glyph: 'g', args: { points: [[100, 0], [100, { Light: 300, Bold: 0 }], [200, 400]], width: 40 } }], { why: 'Two nodes meet in Bold' }),
+    /addStroke: two skeleton nodes in a row are at the same place[\s\S]*\(in master Bold\)/,
+  );
 });

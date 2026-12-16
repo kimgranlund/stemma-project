@@ -257,8 +257,9 @@ export function strokePlan(skeleton, { cap = ['butt', 'butt'], join = 'miter', w
   // when it turns in any master, so the node has one type in every master and none is pulled off its offset.
   const shapes = masters ?? (widths ? [{ skeleton, widths }] : []);
   for (const shape of shapes) {
-    const own = skeletonSegments(shape.skeleton.points, shape.skeleton.closed).segs;
-    if (own.length !== n) continue; // a master of another structure is refused when it is expanded
+    /** @type {SkeletonSegment[]} */
+    let own;
+    try { own = skeletonSegments(shape.skeleton.points, shape.skeleton.closed).segs; } catch { continue; } // refused, with its master named, when it is expanded
     for (const [sign, side] of /** @type {[number, 'left' | 'right'][]} */ ([[1, 'left'], [-1, 'right']])) {
       const ends = own.map((seg) => offsetEnds(seg, sign, shape.widths[seg.a] / 2, shape.widths[seg.b] / 2));
       joins.forEach((jn, j) => { if (jn[side] === 'merge' && turnsAt(own, ends, j)) jn[side] = 'kink'; });
