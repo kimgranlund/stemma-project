@@ -3235,6 +3235,31 @@
    ]
   },
   {
+   "id": "stroke-round-cap-near-level",
+   "category": "shape",
+   "request": "Draw a thin stroke a few degrees off level with round ends, thinner in Light than in Bold, add the extremes, then check it.",
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"dash\"}},{\"op\":\"addStroke\",\"args\":{\"points\":[[100.3,100.7],[397.6,140.3]],\"width\":{\"Light\":12.9,\"Bold\":25.9},\"cap\":\"round\"}},{\"op\":\"addExtremes\",\"args\":{}}] -- Dash",
+    "check"
+   ],
+   "expect": [
+    {
+     "checks": "dash",
+     "none": [
+      "missingExtremum",
+      "handleTriangle",
+      "zeroHandle",
+      "wrongDirection",
+      "zeroArea",
+      "openPath"
+     ]
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
    "id": "stroke-joins-same-in-every-master",
    "category": "shape",
    "request": "A zigzag stroke whose turns differ between masters keeps the same structure in both.",
