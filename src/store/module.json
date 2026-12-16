@@ -17,6 +17,7 @@
   "public": [
     "client.js",
     "files.js",
+    "glyphImages.js",
     "ufo.js"
   ]
 }

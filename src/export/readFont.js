@@ -34,7 +34,8 @@ export function readOpenTypeFont(bytes) {
     return readFont(bytes);
   } catch (err) {
     // A table shorter than its own counts say reads past its end; say so plainly, not as a RangeError.
-    if (err instanceof RangeError) throw new Error('The file is cut short or damaged: a table ends before the data it describes.');
+    // A stack overflow is a RangeError too, but not a short table: let it through as it is.
+    if (err instanceof RangeError && !/call stack/i.test(err.message)) throw new Error('The file is cut short or damaged: a table ends before the data it describes.');
     throw err;
   }
 }
@@ -70,6 +71,7 @@ function readFont(bytes) {
     byGlyph.get(gid).push(code);
   }
   const taken = new Set();
+  const nextSuffix = new Map(); // per name met twice, the first .N suffix not yet tried, so naming stays linear
   const glyphs = cff.outlines.map((contours, gid) => {
     const codes = (byGlyph.get(gid) ?? []).sort((a, b) => a - b);
     let name = cff.names?.[gid] ?? (gid === 0 ? '.notdef' : codes.length ? `uni${codes[0].toString(16).toUpperCase().padStart(4, '0')}` : `glyph${gid}`);
@@ -77,7 +79,8 @@ function readFont(bytes) {
     // .N suffix, and the report names the change.
     if (taken.has(name) || RESERVED_NAMES.has(name)) {
       const was = name;
-      let n = 1; while (taken.has(`${name}.${n}`)) n++; name = `${name}.${n}`;
+      let n = nextSuffix.get(was) ?? 1; while (taken.has(`${was}.${n}`)) n++;
+      nextSuffix.set(was, n + 1); name = `${was}.${n}`;
       cff.problems.push(`${was === '__proto__' ? 'the glyph name __proto__, which a project cannot hold,' : `a second glyph named ${was}`} (glyph ${gid}) was opened as ${name}`);
     }
     taken.add(name);
@@ -97,6 +100,13 @@ function readFont(bytes) {
 }
 
 // ---------------------------------------------------------------- tables
+
+/** Bytes as one character each; a loop, not a spread, so a string of any length cannot overflow the stack. */
+function latin1(bytes) {
+  let s = '';
+  for (let k = 0; k < bytes.length; k += 8192) s += String.fromCharCode.apply(null, bytes.slice(k, k + 8192));
+  return s;
+}
 
 /** Advance widths by glyph id (hmtx: numberOfHMetrics pairs, the last advance repeated). */
 function readWidths(hmtx, numberOfHMetrics, numGlyphs) {
@@ -181,7 +191,7 @@ function readNames(b) {
     const platform = v.getUint16(r), lang = v.getUint16(r + 4), id = v.getUint16(r + 6), len = v.getUint16(r + 8), off = v.getUint16(r + 10);
     const raw = b.subarray(strings + off, strings + off + len);
     let text = null, rank = 0;
-    if (platform === 3) { text = utf16(raw); rank = lang === 0x409 ? 3 : 2; } else if (platform === 1 && lang === 0) { text = String.fromCharCode(...raw); rank = 1; }
+    if (platform === 3) { text = utf16(raw); rank = lang === 0x409 ? 3 : 2; } else if (platform === 1 && lang === 0) { text = latin1(raw); rank = 1; }
     if (text != null && (found.get(id)?.rank ?? 0) < rank) found.set(id, { text, rank });
   }
   const pick = (...ids) => ids.map((id) => found.get(id)?.text).find(Boolean) ?? null;
@@ -216,7 +226,7 @@ function readCffGlyphs(b, numGlyphs) {
   const subrsAt = priv.find((e) => e.op === PRIV.Subrs)?.operands[0];
   const subrs = subrsAt != null ? readIndex(b, privAt + subrsAt).items : [];
 
-  const text = (sid) => sid < STANDARD_STRINGS.length ? STANDARD_STRINGS[sid] : String.fromCharCode(...(strings.items[sid - STANDARD_STRINGS.length] ?? []));
+  const text = (sid) => sid < STANDARD_STRINGS.length ? STANDARD_STRINGS[sid] : latin1(strings.items[sid - STANDARD_STRINGS.length] ?? []);
   const charsetAt = get(TOP.charset)?.[0] ?? 0;
   // Charset 0 is the predefined ISOAdobe set; a predefined set names glyphs by position, so Stemma
   // names them from cmap instead (Expert sets 1 and 2 are for expert fonts and named the same way).

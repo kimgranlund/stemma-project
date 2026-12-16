@@ -68,6 +68,8 @@ function readReal(b, i) {
   const nib = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '.', 'E', 'E-', '', '-', ''];
   let s = '';
   for (;;) {
+    // A real ends at a nibble f; one that runs to the end of the DICT would otherwise loop forever.
+    if (i >= b.length) throw new Error('CFF: a DICT holds a real number that does not end before the DICT does');
     const v = b[i++];
     const hi = v >> 4, lo = v & 15;
     if (hi === 15) break;

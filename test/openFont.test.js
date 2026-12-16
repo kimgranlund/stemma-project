@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { compileFonts } from '../src/export/compile.js';
 import { readOpenTypeFont, charstringContours, CHARSTRING_LIMITS, FontBudgetError } from '../src/export/readFont.js';
 import { readSfnt, writeSfnt } from '../src/export/sfnt.js';
-import { readCff, writeCff, readIndex } from '../src/export/cff.js';
+import { readCff, writeCff, readIndex, readDict } from '../src/export/cff.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { setup } from './support/files.js';
 
@@ -352,4 +352,49 @@ test('a cut-short file, and a font with no horizontal metrics, are refused in wo
   const hhea = tables.get('hhea').slice();
   hhea[34] = 0; hhea[35] = 0;
   assert.throws(() => readOpenTypeFont(patched(bytes, (t) => { t.hhea = hhea; })), /numberOfHMetrics is 0/);
+});
+
+test('CFF DICT: a real number with no end nibble is refused instead of read forever', async () => {
+  // Byte 30 starts a real; its nibbles end at a nibble f. These have none before the DICT ends.
+  assert.throws(() => readDict(Uint8Array.of(30, 0x12, 0x34)), /real number that does not end/);
+  const bytes = await sampleOtf();
+  const bad = patchedCff(bytes, (cff) => { cff.privateDict = [...cff.privateDict, { op: -1, operands: [], raw: Uint8Array.of(30, 0x12, 0x34) }]; });
+  assert.throws(() => readOpenTypeFont(bad), /real number that does not end/);
+});
+
+test('20,000 glyphs that share one name each take the next free suffix, in time that grows with the count', async () => {
+  const bytes = await sampleOtf();
+  const count = 20000;
+  const many = patched(bytes, (t) => {
+    const cff = readCff(t['CFF ']);
+    cff.charStrings = [cff.charStrings[0], ...Array.from({ length: count - 1 }, () => Uint8Array.of(14))];
+    const charset = new Uint8Array(1 + (count - 1) * 2);
+    for (let k = 0; k < count - 1; k++) { charset[1 + k * 2] = 0; charset[2 + k * 2] = 66; } // SID 66 is "a"
+    cff.charset = charset;
+    t['CFF '] = writeCff(cff);
+    const maxp = t.maxp.slice(); maxp[4] = count >> 8; maxp[5] = count & 255; t.maxp = maxp;
+    const nhm = (t.hhea[34] << 8) | t.hhea[35];
+    const hmtx = new Uint8Array(nhm * 4 + (count - nhm) * 2); hmtx.set(t.hmtx.subarray(0, nhm * 4)); t.hmtx = hmtx;
+  });
+  const t0 = performance.now();
+  const font = readOpenTypeFont(many);
+  const ms = performance.now() - t0;
+  const names = font.glyphs.map((g) => g.name);
+  assert.equal(new Set(names).size, count, 'every name is different');
+  assert.deepEqual(names.slice(1, 4), ['a', 'a.1', 'a.2']);
+  assert.equal(names[count - 1], `a.${count - 2}`);
+  assert.ok(ms < 3000, `read in ${Math.round(ms)} ms`);
+});
+
+test('a very long string in the CFF string INDEX is read, not mistaken for a cut-short file', async () => {
+  const bytes = await sampleOtf();
+  const names = readOpenTypeFont(bytes).glyphs.map((g) => g.name);
+  const gid = names.indexOf('o');
+  const long = patchedCff(bytes, (cff) => {
+    cff.strings = [...cff.strings, new Uint8Array(200000).fill(0x6f)];
+    const sid = 391 + cff.strings.length - 1, charset = cff.charset.slice();
+    charset[1 + (gid - 1) * 2] = sid >> 8; charset[2 + (gid - 1) * 2] = sid & 255;
+    cff.charset = charset;
+  });
+  assert.equal(readOpenTypeFont(long).glyphs[gid].name, 'o'.repeat(200000));
 });

@@ -56,7 +56,7 @@ export function endingGeometry(layer, segId) {
   if (!hit) return { reason: `${segId} is not a segment on this outline` };
   const { path, seg } = hit;
   if (!path.closed) return { reason: `${segId} is on an open path` };
-  if (seg.type !== 'line') return { reason: `${segId} is a curve; serifs go on flat (straight) endings` };
+  if (seg.type !== 'line') return { reason: `${segId} is a curve; a stroke ending is a flat (straight) segment` };
   const P = path.points;
   const A = P[seg.start], B = P[seg.end];
   if (isSmooth(A) || isSmooth(B)) return { reason: `${segId} ends at a smooth node; a stroke ending has a corner at each end` };
@@ -78,13 +78,13 @@ export function endingGeometry(layer, segId) {
 }
 
 /** Parameter on the incoming cubic (ending at A) where the side is h units back from the ending. */
-function solveIn(c, A, n, h) {
+export function solveIn(c, A, n, h) {
   let lo = 0, hi = 1;
   for (let i = 0; i < 50; i++) { const m = (lo + hi) / 2; if (dot(sub(A, cubicAt(c, m)), n) > h) lo = m; else hi = m; }
   return (lo + hi) / 2;
 }
 /** Parameter on the outgoing cubic (starting at B) where the side is h units back from the ending. */
-function solveOut(c, B, n, h) {
+export function solveOut(c, B, n, h) {
   let lo = 0, hi = 1;
   for (let i = 0; i < 50; i++) { const m = (lo + hi) / 2; if (dot(sub(B, cubicAt(c, m)), n) < h) lo = m; else hi = m; }
   return (lo + hi) / 2;
