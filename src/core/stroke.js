@@ -688,8 +688,10 @@ export function expandStroke(skeleton, { widths, cap = ['butt', 'butt'], join = 
   points.push(...capPoints(capEnd, endNode, tEnd, half[last], right[right.length - 1], leftSide[leftSide.length - 1], turnsEnd, ease(eased.right.end, rEnd.t1), ease(eased.left.end, scale(lEnd.t1, -1)), clamps));
   points.push(...reverseSide(leftSide));
   points.push(...capPoints(capStart, startNode, scale(tStart, -1), half[0], leftSide[0], right[0], turnsStart, ease(eased.left.start, scale(L[0].t0, -1)), ease(eased.right.start, R[0].t0), clamps));
-  // Right side forward, round the end, left side back: counterclockwise by construction, in every master, so it is not
-  // turned by an area. Its node polygon's area had the wrong sign on a thin curved stroke whose sides stopped short of a
+  // Right side forward, round the end, left side back: counterclockwise by construction as a point order, in every master,
+  // so it is not turned by an area. The signed area can still come out clockwise where the outline runs back over itself:
+  // a hairpin whose inner join overshoots its legs (#464), and a wide or tightly bent stroke whose horizontal or vertical
+  // cap slides a slanted end along its side; check then reports wrongDirection though the order is right. Its node polygon's area had the wrong sign on a thin curved stroke whose sides stopped short of a
   // cap by different amounts, and the curves' own area does on a side that folds past the skeleton in one master only;
   // either way a reversed master no longer matched the others point for point (#339, Fable's review of PR #462).
   return { paths: [{ closed: true, points }], plan: thePlan, clamps };

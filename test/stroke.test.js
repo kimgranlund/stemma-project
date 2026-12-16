@@ -616,3 +616,26 @@ test('stroke: a cap node so near a side that easing cannot keep its handles is l
   const both = strokePlan({ points: fold.points }, { cap: ['round', 'round'], masters: ['Light', 'Bold'].map((m) => ({ skeleton: { points: fold.points }, widths: fold.widths.map((w) => w[m]) })) });
   assert.deepEqual([one(fold, 'Light'), one(fold, 'Bold'), both.capTurns[1].length], [2, 1, 1]);
 });
+
+// Fable's second review of PR #462: direction was pinned only on two thin arcs. An open stroke's points run right side
+// forward, round the end, left side back, whatever way its skeleton runs; reversing that order turns every one of these.
+test('stroke: a right-to-left line, a downward line and a self-crossing loop run counterclockwise in both masters (#339)', async () => {
+  const { createSampleFont } = await import('../src/data/sampleFont.js');
+  const { createSession } = await import('../src/agent/session.js');
+  const { checkGlyph } = await import('../src/core/checks.js');
+  const w = { Light: 24, Bold: 96 };
+  const strokes = {
+    'right to left': { points: [[500, 300], [100, 300]], widths: [w, w] },
+    downward: { points: [[300, 700], [300, 0]], widths: [w, w], cap: 'round' },
+    // Up the right, over the top and down the left, crossing its own rise to end lower right.
+    loop: { points: [[100, 0], [500, 200, 'o'], [500, 600, 'o'], [300, 600], [100, 600, 'o'], [100, 200, 'o'], [500, 0]], widths: [w, w, w], cap: 'round' },
+  };
+  for (const [name, args] of Object.entries(strokes)) {
+    const s = createSession({ font: createSampleFont(), glyph: 'n' });
+    s.tools.edit([{ op: 'createGlyph', args: { glyph: 'g' } }, { op: 'addStroke', glyph: 'g', args }], { why: name });
+    const g = s.font.glyphs.g;
+    const dirs = Object.values(g.layers).map((layer) => layer.paths.map((p) => pathDirection(p)).join(' '));
+    assert.deepEqual(dirs, ['counterclockwise', 'counterclockwise'], name);
+    assert.deepEqual(checkGlyph(g).map((c) => c.code).filter((c) => c === 'wrongDirection' || c === 'incompatible'), [], name);
+  }
+});
