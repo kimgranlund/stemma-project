@@ -84,7 +84,7 @@ export function drawHalf(half, session, shared) {
   // The parts the View menu hides (src/core/scenes.js VIEW_PARTS): the stage's groups hide by app.css, anchors here.
   const hidden = session.state.hidden ?? [];
   const hide = hidden.join(' ');
-  if ((half.svg.dataset.hide ?? '') !== hide) half.svg.dataset.hide = hide;
+  if (half.svg && (half.svg.dataset.hide ?? '') !== hide) half.svg.dataset.hide = hide;
   half.frameMs = renderFrame(half.stage, {
     view: half.view,
     layer: shared.layer, live: shared.live, metrics: shared.metrics,
