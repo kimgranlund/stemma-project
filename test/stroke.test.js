@@ -295,6 +295,11 @@ test('stroke: handlesInTriangle cuts a handle short of the crossing, keeps it th
   // A level or plumb handle may go down to a unit: commit keeps it on its axis, so it cannot round onto its node (#339).
   const level = handlesInTriangle({ x: 0, y: 0 }, { x: 1, y: 0 }, 5, { x: 2, y: 1 }, { x: 0, y: -1 }, 5, { grid: 0 });
   assert.deepEqual([level.a, level.b, level.short], [1, 1, 1]); // the first fits a unit short of the crossing, 2 away; the second does not
+  // The grid test rounds as commit does (roundLayer): a handle within a thousandth of level keeps its node's rounded y.
+  // Here the node's y is 0.4999 and the handle's tip 0.5009, which rounded apart would tilt the handle a unit up and cut
+  // the other handle from 3.54 to 2.58 (Fable's review of PR #462, note 2).
+  const n0 = Math.hypot(1, 6.5e-5), g2 = Math.atan2(0.5218, 0.8531), lv = [{ x: 0, y: 0.4999 }, { x: 1 / n0, y: 6.5e-5 / n0 }, 15, { x: 20.35, y: 2.87 }, { x: -Math.cos(g2), y: -Math.sin(g2) }, 12];
+  assert.equal(handlesInTriangle(...lv).b, handlesInTriangle(...lv, { grid: 0 }).b);
   // An S-curve has no triangle and is left alone.
   assert.deepEqual(handlesInTriangle({ x: 0, y: 0 }, { x: 1, y: 0 }, 40, { x: 100, y: 50 }, { x: -1, y: 0 }, 40), { a: 40, b: 40, clamped: 0, short: 0 });
 });
@@ -555,4 +560,59 @@ test('stroke: a joined node is placed before its handles are cut, and a handle a
   for (const [name, st] of [['Create 16', CREATE16], ['Ribbon 60', RIBBON60], ['Ribbon 68', RIBBON68]]) {
     assert.deepEqual((await strokeFindings(st)).filter((c) => c === 'handleTriangle'), [], name);
   }
+});
+
+// Fable's review of PR #462, 16 December 2026: an arc whose end is a hundredth to a tenth of a degree off level. The
+// eased side stopped about 31 units short on one side and 3 on the other, the node polygon then ran clockwise, and a
+// thin Light master was reversed while its Bold was not.
+test('stroke: a thin curved stroke whose end is a hundredth of a degree off level keeps its direction and its masters compatible (#339)', async () => {
+  const bad = [];
+  for (const d of [0.011, 0.03, 0.05, 0.1]) {
+    for (const light of [6, 8, 10]) for (const bold of [30, 60]) {
+      const found = await strokeFindings({ points: capArc(d, 0, 0), widths: [{ Light: light, Bold: bold }, { Light: light, Bold: bold }], cap: 'round' }, { extremes: false });
+      if (found.length) bad.push(`${d}/${light}/${bold}: ${found.join(' ')}`);
+    }
+    // One master: no finding of addStroke's own but a missing extreme, and none once addExtremes has run (at width 4 the
+    // eased cubic would have had an extremum a fiftieth in, which addExtremes split into a handle that rounded away).
+    for (const w of [4, 6, 8, 10]) {
+      const found = [...(await strokeFindings({ points: capArc(d, 0, 0), width: w, cap: 'round' }, { extremes: false })).filter((c) => c !== 'missingExtremum'), ...(await strokeFindings({ points: capArc(d, 0, 0), width: w, cap: 'round' }))];
+      if (found.length) bad.push(`${d}/${w}: ${found.join(' ')}`);
+    }
+  }
+  assert.deepEqual(bad, []);
+  // A thin arc of nearly half a circle with an eased cap: its node polygon crosses itself and has the wrong sign, so an
+  // open stroke is no longer turned by it (it is counterclockwise by construction).
+  for (const [r, a0, sweep, widths, cap] of [[293.2, 334.2, -168.3, [3.22, 10.23], 'round'], [200.3, 247.5, -160.9, [6.32, 7.11], ['butt', 'round']]]) {
+    const found = (await strokeFindings({ points: arc(r, a0, a0 + sweep), widths, cap }, { extremes: false })).filter((c) => c !== 'missingExtremum');
+    assert.deepEqual(found, [], `radius ${r}`);
+  }
+  // Where a side stops short of the end cap (easeAt), it stops within a few units of its end on both sides.
+  for (const w of [8, 12.9]) {
+    const sk = capArc(0.011, 0, 0), end = { x: sk[3][0], y: sk[3][1] };
+    const near = expandStroke({ points: sk }, { widths: [w, w], cap: ['round', 'round'] }).paths[0].points
+      .filter((p) => p[2] === 'corner').map((p) => Math.hypot(p[0] - end.x, p[1] - end.y) - w / 2).filter((r) => r < 60);
+    assert.ok(near.length && near.every((r) => r < 6), `width ${w}: corners ${near.map((r) => r.toFixed(1)).join(', ')} units in from the cap`);
+  }
+});
+
+// A two-master fuzz (16 December 2026): a side that folds at a round cap, or that a fast-changing width tilts past the
+// cap's extreme, has no eased cubic whose handles survive the grid. The plan leaves the cap's node there to the side's end.
+test('stroke: a cap node so near a side that easing cannot keep its handles is left out, in every master (#339)', async () => {
+  // Bold folds its end (half-width 124.5 on a radius of 101) 0.59 degrees from the cap's level node.
+  const fold = { points: [[315.31, 346.42], [333.92, 316.87, 'o'], [366.53, 299.08, 'o'], [401.46, 299.44]], widths: [{ Light: 60, Bold: 85.3 }, { Light: 100, Bold: 249.1 }], cap: 'round' };
+  // Bold's end is 74 wide after 292 at the start, which tilts its side well past the cap's plumb node.
+  const tilt = { points: [[541.48, 514.42], [566.4, 483.58, 'o'], [580.49, 445.41, 'o'], [581.59, 405.77]], widths: [{ Light: 20.3, Bold: 292.4 }, { Light: 266.6, Bold: 74.2 }], cap: 'round' };
+  // Light's end is 145 wide after 23.5: its eased cubic's handles stay off their nodes but leave their triangle once rounded.
+  const past = { points: [[324.67, 337.75], [309.58, 355.76, 'o'], [301.43, 378.56, 'o'], [301.69, 402.05]], widths: [{ Light: 23.5, Bold: 15.2 }, { Light: 144.7, Bold: 28.3 }], cap: 'round' };
+  for (const [name, st] of [['fold', fold], ['tilt', tilt], ['past', past]]) {
+    assert.deepEqual((await strokeFindings(st, { extremes: false })).filter((c) => c !== 'missingExtremum'), [], name);
+  }
+  // Light's side, 18.7 wide at the end, has its own level extreme two units before where it would stop short of the end
+  // cap; addExtremes split it there into a piece whose handle rounded onto its node.
+  const side = { points: [[479.65, 257.81], [455.38, 244.38, 'o'], [428.09, 237.36, 'o'], [400.36, 237.41]], widths: [{ Light: 11.79, Bold: 21.7 }, { Light: 18.71, Bold: 160.31 }], cap: 'round' };
+  assert.deepEqual((await strokeFindings(side)).filter((c) => c === 'zeroHandle' || c === 'handleTriangle'), [], 'side');
+  // Light alone does not fold: its own plan keeps both of the end cap's nodes; Bold's, and the plan from both, one.
+  const one = (st, m) => strokePlan({ points: st.points }, { cap: ['round', 'round'], widths: st.widths.map((w) => w[m]) }).capTurns[1].length;
+  const both = strokePlan({ points: fold.points }, { cap: ['round', 'round'], masters: ['Light', 'Bold'].map((m) => ({ skeleton: { points: fold.points }, widths: fold.widths.map((w) => w[m]) })) });
+  assert.deepEqual([one(fold, 'Light'), one(fold, 'Bold'), both.capTurns[1].length], [2, 1, 1]);
 });
