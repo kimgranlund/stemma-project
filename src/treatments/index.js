@@ -29,6 +29,14 @@ import { treatments } from './registry.generated.js';
 
 export { treatments };
 
+/** Treatments that draw from another glyph, named by their source param (corner and head components). */
+export const SOURCED = new Set(Object.entries(treatments).filter(([, t]) => /** @type {any} */ (t).params?.properties?.source).map(([k]) => k));
+
+/** The glyph refs (ids or names) a font's sourced treatments draw from. @param {any} font @returns {Set<string>} */
+export function sourceGlyphRefs(font) {
+  return new Set(Object.values(font.glyphs ?? {}).flatMap((/** @type {any} */ g) => Object.values(g.layers).flatMap((/** @type {any} */ l) => (l.treatments ?? []).filter((/** @type {any} */ t) => SOURCED.has(t.type)).map((/** @type {any} */ t) => t.params?.source))));
+}
+
 function getTreatment(type) {
   const t = treatments[type];
   if (!t) throw new Error(`No treatment ${type}. Treatments built so far: ${Object.keys(treatments).join(', ')}`);
@@ -162,6 +170,7 @@ export function liveLayer(layer, env = {}, { only } = {}) {
 function appliedFacts(type, r) {
   if (type === 'serif') return { stem: r.stem, extend: r.extend, thickness: r.thickness, bracket: r.bracket };
   if (type === 'cornerComponent') return { source: r.source, entry: r.entry, exit: r.exit, angle: r.angle };
+  if (type === 'headComponent') return { source: r.source, angle: r.angle };
   if (type === 'roundCorner') return { radius: r.radius, drawnRadius: r.drawnRadius, turn: r.turn };
   if (type === 'chamfer') return { length: r.length, turn: r.turn };
   if (type === 'fillLines') return { pattern: r.pattern, count: r.count, weight: r.weight, inset: r.inset, stem: r.stem, contours: r.contours };

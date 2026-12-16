@@ -2741,6 +2741,51 @@
    ]
   },
   {
+   "id": "kern-compress",
+   "category": "kerning",
+   "setup": [
+    "edit createGlyph char=h -- h (setup)",
+    "edit createGlyph char=m -- m (setup)",
+    "edit [{\"op\":\"setKerningGroup\",\"args\":{\"group\":\"n\",\"side\":\"right\",\"glyphs\":[\"n\",\"m\",\"h\"]}}] -- Group n m h (setup)",
+    "edit [{\"op\":\"setKerningPair\",\"args\":{\"first\":\"n\",\"second\":\"o\",\"value\":-15,\"masters\":[\"Light\"]}},{\"op\":\"setKerningPair\",\"args\":{\"first\":\"m\",\"second\":\"o\",\"value\":-15,\"masters\":[\"Light\"]}},{\"op\":\"setKerningPair\",\"args\":{\"first\":\"h\",\"second\":\"o\",\"value\":-15,\"masters\":[\"Light\"]}}] -- Kern n m h against o (setup)"
+   ],
+   "turns": [
+    "In Light, n, m and h are each kerned against o by the same amount, one pair at a time, though they share a kerning group. Clean that up so the group carries it, without changing how anything is spaced."
+   ],
+   "touches": [],
+   "fontTouches": [
+    "kerning"
+   ],
+   "calls": [
+    "edit [{\"op\":\"tidyKerning\",\"args\":{\"compress\":true,\"masters\":[\"Light\"]}}] -- Compress Light kerning"
+   ],
+   "expect": [
+    {
+     "kerning": "n/o",
+     "master": "Light",
+     "value": -15,
+     "grouped": true
+    },
+    {
+     "kerning": "m/o",
+     "master": "Light",
+     "value": -15,
+     "grouped": true
+    },
+    {
+     "kerning": "h/o",
+     "master": "Light",
+     "value": -15,
+     "grouped": true
+    },
+    {
+     "kerning": "n/o",
+     "master": "Bold",
+     "value": 0
+    }
+   ]
+  },
+  {
    "id": "spacing-link-mirror",
    "category": "spacing",
    "glyph": "o",

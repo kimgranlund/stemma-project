@@ -21,18 +21,31 @@ export const PRIV = { BlueValues: 6, OtherBlues: 7, StdHW: 10, StdVW: 11, Subrs:
 
 // ---------------------------------------------------------------- INDEX
 
-function readIndex(b, at) {
+/**
+ * An INDEX at `at`: its items as views into `b` (subarray, not copies) and the offset past its end.
+ * The offsets must start at 1, never go down, and stay inside `b`, so a damaged or hostile INDEX is
+ * refused before any item is read (#5176, section 5).
+ * @param {Uint8Array} b @param {number} at
+ */
+export function readIndex(b, at) {
+  if (!(at >= 0) || at + 2 > b.length) throw new Error('CFF: an INDEX starts past the end of the table');
   const count = (b[at] << 8) | b[at + 1];
   if (!count) return { items: [], end: at + 2 };
   const offSize = b[at + 2];
-  const offs = [];
+  if (!(offSize >= 1 && offSize <= 4)) throw new Error(`CFF: an INDEX has offset size ${offSize}, which is not one of 1 to 4`);
+  const data = at + 3 + (count + 1) * offSize - 1;
+  if (data + 1 > b.length) throw new Error('CFF: an INDEX\'s offsets run past the end of the table');
+  const offs = new Array(count + 1);
   for (let i = 0; i <= count; i++) {
     let v = 0;
     for (let k = 0; k < offSize; k++) v = v * 256 + b[at + 3 + i * offSize + k];
-    offs.push(v);
+    if (i === 0 ? v !== 1 : v < offs[i - 1]) throw new Error('CFF: an INDEX\'s offsets do not start at 1 and go up');
+    offs[i] = v;
   }
-  const data = at + 3 + (count + 1) * offSize - 1;
-  return { items: offs.slice(0, -1).map((o, i) => b.slice(data + o, data + offs[i + 1])), end: data + offs[count] };
+  if (data + offs[count] > b.length) throw new Error('CFF: an INDEX\'s data runs past the end of the table');
+  const items = new Array(count);
+  for (let i = 0; i < count; i++) items[i] = b.subarray(data + offs[i], data + offs[i + 1]);
+  return { items, end: data + offs[count] };
 }
 
 function writeIndex(items) {
@@ -55,6 +68,8 @@ function readReal(b, i) {
   const nib = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '.', 'E', 'E-', '', '-', ''];
   let s = '';
   for (;;) {
+    // A real ends at a nibble f; one that runs to the end of the DICT would otherwise loop forever.
+    if (i >= b.length) throw new Error('CFF: a DICT holds a real number that does not end before the DICT does');
     const v = b[i++];
     const hi = v >> 4, lo = v & 15;
     if (hi === 15) break;
@@ -66,7 +81,7 @@ function readReal(b, i) {
 }
 
 /** A DICT as entries [{ op, operands, raw }], in file order. */
-function readDict(b) {
+export function readDict(b) {
   const entries = [];
   let ops = [], start = 0, i = 0;
   while (i < b.length) {
@@ -139,13 +154,18 @@ const dictBytes = (entries) => concat(entries.map((e) => e.raw));
 
 function charsetLength(b, at, nGlyphs) {
   const format = b[at];
-  if (format === 0) return 1 + 2 * (nGlyphs - 1);
+  if (format === 0) {
+    if (at + 1 + 2 * (nGlyphs - 1) > b.length) throw new Error('CFF: the charset ends before it covers every glyph');
+    return 1 + 2 * (nGlyphs - 1);
+  }
   if (format !== 1 && format !== 2) throw new Error(`CFF: charset format ${format} is not one of 0, 1, 2`);
+  const size = format === 1 ? 3 : 4;
   let covered = 0, p = at + 1;
   while (covered < nGlyphs - 1) {
+    if (p + size > b.length) throw new Error('CFF: the charset ends before it covers every glyph');
     const left = format === 1 ? b[p + 2] : (b[p + 2] << 8) | b[p + 3];
     covered += left + 1;
-    p += format === 1 ? 3 : 4;
+    p += size;
   }
   return p - at;
 }

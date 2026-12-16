@@ -29,7 +29,7 @@ export function readTools(shared) {
    * describe() with no name: every operation by namespace with the first sentence of its summary,
    * and the tool names. The whole summary, arguments and an example come from describe(<op>), so
    * the list grows by one short line per operation and stays well under the model's result cap
-   * (test/modelTools.test.js holds it to three quarters of MAX_RESULT_CHARS).
+   * (test/modelTools.test.js holds it to 85% of MAX_RESULT_CHARS).
    */
   function describeAll() {
     const operations = {};

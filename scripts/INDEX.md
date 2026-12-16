@@ -9,6 +9,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `alternates-smoke.cjs` | Alternates smoke test (the Alternates pane and the Proof's calt simulation). |
 | `bench-ink-outline.mjs` | Times the ink-outline pass: the union of every layer's paths, on 200 glyphs in 2 masters drawn as overlapping strokes (stems, bowls, arches, bars). |
 | `browser-smoke.cjs` | Browser smoke test and frame-budget check. |
+| `build-cff-strings.mjs` | Writes src/export/cffStrings.js: the 391 standard strings of CFF 1 (string ids 0-390), taken from the vendored opentype.js 2.0.1 (src/vendor/opentype, MIT), which carries them as … |
 | `build-colors.mjs` | Brings the colour system into the repo and checks it (docs/design/ui-colors.md). |
 | `build-feature-fonts.mjs` | Writes the feature-compiler fixture (test/support/features.js) to a folder for scripts/make-features-fixture.py: Stemma's OTF and TTF of each font, its UFO sources under … |
 | `build-indexes.mjs` | Builds the file lists in the folders' INDEX.md entry files, and checks every entry file's routes. |
@@ -33,6 +34,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `kb-coverage.mjs` | Which of our operations link to an operation concept in the prototype's sourced ontology (kimgranlund/stemma-prototype), and which prototype operations nothing here implements yet. |
 | `layout-smoke.cjs` | Screen layout smoke test (docs/design/screen-layout.md). |
 | `lettering-fit.mjs` | Run `system fit` on Kim's lettering pieces (#386, docs/design/lettering-seeds.md): the Create capitals and the Happy lowercase, drawn from the recipe set in … |
+| `lettering-strokes.mjs` | Run `reference strokes` on Kim's five lettering pieces (#339, docs/design/glyph-creation.md) and count what `check` finds in the outline addStroke draws: zero handles, handles … |
 | `make-alternates-fixture.mjs` | Regenerates test/fixtures/alternates/expected.json: what HarfBuzz makes of the contextual-alternates fixture fonts (test/support/alternates.js), as Stemma exports them. |
 | `make-autohint-fixture.py` | Writes test/fixtures/export/autohint-expected.json: what fontTools reads in the hinted OTFs Stemma builds of the sample font (overshoot zones of 12 units at each line), so the … |
 | `make-export-fixture.py` | Regenerates test/fixtures/export: a five-master, two-axis designspace written by fontTools for the OTF and TTF export tests, then builds it with fontmake and writes what fontmake … |
@@ -47,7 +49,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `make-variable-fixture.py` | Writes test/fixtures/export/expected-variable.json: what fontmake's variable font of test/fixtures/export (the designspace scripts/make-export-fixture.py writes) holds, for … |
 | `masters-axis-smoke.cjs` | Masters beyond two smoke test: the axis form and the order repair (docs/design/masters-and-axes.md, decisions of 16 December 2026). |
 | `masters-smoke.cjs` | Masters pane smoke test (docs/design/masters-and-axes.md). |
-| `panels-smoke.cjs` | Rail panels smoke test for the panes drawn as Solid components from a pure model: Kerning, Recipes, Italic and Samples (docs/design/code-rubric.md, section P). |
+| `panels-smoke.cjs` | Rail panels smoke test for the panes drawn as Solid components from a pure model: Kerning, Recipes, Italic and Samples (docs/design/code-rubric.md, section P), and the Layers … |
 | `perf-smoke.cjs` | Open and export time budget in the browser (GitHub issue #190, docs/design/stemma-project-folder.md). |
 | `preview-smoke.cjs` | Check a built static preview in Chromium, served from a sub-path the way GitHub Pages serves it. |
 | `problems-smoke.cjs` | Problems and diagnostics smoke test (docs/design/problems-and-diagnostics.md). |
@@ -63,6 +65,15 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `validate-vocab.mjs` | Validates the vocabulary files. |
 | `vendor-solid.mjs` | Vendor Solid 2.0 into src/vendor/solid/ from the npm registry, so the page, workers and Node tests load it as plain ES modules with no build step. |
 | `webmcp-smoke.cjs` | WebMCP smoke test (issue #363, docs/design/agent-tool-api.md "Doors"): the page offers its model tools on the browser's real WebMCP model context, and a browser agent's calls run … |
+
+### `bench-backends/`
+
+| File | What it is |
+|---|---|
+| `clipper2.mjs` | Clipper2 as a path-ops backend, for the WebAssembly benchmark only: a speed floor, not a candidate. |
+| `contract.mjs` | Runs the path-ops contract tests (test/pathops.test.js) against a WebAssembly backend, for the benchmark in docs/design/bezier-editor-spec.md: a backend that is faster but breaks … |
+| `recover.mjs` | Rebuilds the path-ops contract from a library's raw boolean output, for the WebAssembly benchmark (scripts/bench-ink-outline.mjs --backend). |
+| `skia.mjs` | Skia's PathOps as a path-ops backend, for the WebAssembly benchmark only (docs/design/bezier-editor-spec.md, "WebAssembly path booleans, benchmarked"). |
 
 ### `lint/`
 

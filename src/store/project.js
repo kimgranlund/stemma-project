@@ -248,10 +248,12 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
   for (const [p, data] of Object.entries(extraFiles ?? {})) files.set(join(root, p), data);
   for (const p of removeFiles ?? []) if (existing.has(join(root, p)) && !files.has(join(root, p))) removals.push(join(root, p));
   // Glyph files that are no longer in a UFO's contents, and smart layers (com.stemma.smart.N) no longer used.
+  // The UFO folders written to are collected once, so this stays linear in the file count.
+  const ufoOf = (p) => p.slice(0, p.indexOf('.ufo/') + 4);
+  const writtenUfos = new Set([...files.keys()].filter((f) => f.includes('.ufo/')).map(ufoOf));
   for (const p of existing) {
     if (p.startsWith(sourcesDir + '/') && (/\.ufo\/glyphs\/[^/]+\.glif$/.test(p) || /\.ufo\/glyphs\.com\.stemma\.smart\.\d+\/[^/]+\.(glif|plist)$/.test(p)) && !files.has(p)) {
-      const ufoDir = p.slice(0, p.indexOf('.ufo/') + 4);
-      if ([...files.keys()].some((f) => f.startsWith(ufoDir + '/'))) removals.push(p);
+      if (writtenUfos.has(ufoOf(p))) removals.push(p);
     }
   }
 

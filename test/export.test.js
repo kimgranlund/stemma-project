@@ -247,12 +247,13 @@ test('export: TrueType keeps plain components as composites and decomposes mirro
   const f = built.ttf.fonts.find((x) => x.fileName === 'Exp-Regular.ttf');
   const { tables } = readSfnt(f.bytes);
   const glyf = tables.get('glyf'), loca = tables.get('loca');
-  const head = new DataView(tables.get('head').buffer);
+  const dv = (b) => new DataView(b.buffer, b.byteOffset, b.byteLength); // readSfnt's tables are views into the file
+  const head = dv(tables.get('head'));
   const long = head.getInt16(50) === 1;
   const order = describe(f.bytes).order;
-  const lv = new DataView(loca.buffer);
+  const lv = dv(loca);
   const offset = (i) => (long ? lv.getUint32(i * 4) : lv.getUint16(i * 2) * 2);
-  const contours = (name) => new DataView(glyf.buffer).getInt16(offset(order.indexOf(name)));
+  const contours = (name) => dv(glyf).getInt16(offset(order.indexOf(name)));
   assert.equal(contours('Hdup'), -1);
   assert.equal(contours('Hsmall'), -1);
   assert.ok(contours('Hflip') > 0, 'mirrored: decomposed');
@@ -386,7 +387,7 @@ test('export: usWeightClass for a wght axis with and without a map (GlyphsUnitTe
   const GLYPHS = fileURLToPath(new URL('./fixtures/glyphs/', import.meta.url));
   const store = createProjectStore(createMemoryFS());
   const r = await store.importGlyphs({ bytes: await readFile(join(GLYPHS, 'GlyphsUnitTestSans3.glyphs')), fileName: 'GlyphsUnitTestSans3.glyphs' });
-  const weightOf = (f) => new DataView(readSfnt(f.bytes).tables.get('OS/2').buffer).getUint16(4);
+  const weightOf = (f) => { const os2 = readSfnt(f.bytes).tables.get('OS/2'); return new DataView(os2.buffer, os2.byteOffset, os2.byteLength).getUint16(4); };
   // As glyphsLib reads it, the instances' weight classes map the axis (100 -> 17 ... 900 -> 220), so each master gets its user value.
   const mapped = await compileFonts(r.font, { format: 'otf', masters: true });
   assert.deepEqual(Object.fromEntries(mapped.fonts.map((f) => [f.target.styleName, weightOf(f)])), { Light: 100, Regular: 400, Bold: 900 });
