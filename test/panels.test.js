@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PANELS } from '../src/ui/panels/index.js';
-import { layersModel } from '../src/ui/panels/layers.js';
+import { layersModel, shapeRows } from '../src/ui/panels/layers.js';
 import { mastersModel, locationText, outOfStepText, freeMasterName, shortError, scrubPlace, scrubStart, previewBox, scrubText } from '../src/ui/panels/masters.js';
 import { readLayout, RAIL_ITEMS } from '../src/ui/layout.js';
 import { layerMetrics } from '../src/core/model.js';
@@ -35,6 +35,31 @@ test('the Layers panel lists masters, paths, treatments and endings for the glyp
   assert.ok(m.paths.length && m.paths.every((p) => /^p\d+$/.test(p.id) && /^\d+ nodes/.test(p.text)));
   assert.equal(m.endings, null, 'not confirmed yet');
   assert.equal(layersModel(font, 'n', 'nope'), null);
+});
+
+test('the Layers panel shape list selects shapes, follows the canvas selection and moves paths in the order', async () => {
+  const { createSession } = await import('../src/agent/session.js');
+  const s = createSession({ font: createSampleFont() });
+  s.canvas.setGlyph('o'); // the pane shows, and its buttons edit, the glyph in view
+  const layer = () => s.font.glyphs.o.layers['m-light'];
+  const rows = shapeRows(layer(), []);
+  assert.deepEqual(rows.map((r) => r.id), layer().paths.map((p) => p.id));
+  const [a, b] = rows;
+  assert.equal(rows.length, 2, "o's outer and inner contour");
+  assert.equal(a.up, null, 'the first path cannot move up');
+  assert.equal(b.down, null, 'the last path cannot move down');
+  assert.deepEqual(a.down, [b.id, a.id]);
+  assert.deepEqual(b.up, [b.id, a.id]);
+  // Selecting a row's ids lights it, and only it; a partly selected path is not selected.
+  s.canvas.setSelection(b.select);
+  assert.deepEqual(shapeRows(layer(), [...s.state.selection]).map((r) => r.selected), [false, true]);
+  assert.equal(shapeRows(layer(), b.select.slice(1)).find((r) => r.id === b.id).selected, false);
+  // The order a row offers is one setPathOrder away, in every master.
+  s.canvas.commitSteps([{ op: 'setPathOrder', args: { order: b.up } }], 'Move up');
+  for (const m of s.font.masters) assert.deepEqual(s.font.glyphs.o.layers[m.id].paths.map((p) => p.id), b.up);
+  // A component row selects the component and never moves.
+  const withComponent = { paths: [], components: [{ id: 'c1', base: 'n' }] };
+  assert.deepEqual(shapeRows(withComponent, ['c1']), [{ id: 'c1', text: 'component of n', select: ['c1'], selected: true, up: null, down: null }]);
 });
 
 test("a panel file loads in Node: Solid's html tag is loaded only where there is a DOM", async () => {

@@ -625,6 +625,8 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
    takes the text colour; its size is a.md in a control and a.lg in the rail. One rule per icon names its file;
    test/icons.test.js checks every icon class in the page has a rule and a file, and every file is used. */
 .icon { display: inline-block; flex: none; inline-size: var(--icon-md); block-size: var(--icon-md); background: currentColor; mask: var(--icon) center / contain no-repeat; }
+/* An icon turned over: caret-down as "up", since caret-up is not vendored. */
+.icon-turned { transform: scaleY(-1); }
 /* Forced colours would paint the mask's background as Canvas and hide the icon; take the parent's forced text colour
    instead (CSS Color Adjustment Level 1, preserve-parent-color: https://www.w3.org/TR/css-color-adjust-1/#forced-color-adjust-prop, checked 2026-12-15). */
 @media (forced-colors: active) { .icon { forced-color-adjust: preserve-parent-color; } }
@@ -636,6 +638,7 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
 .icon-arrows-out-line-horizontal { --icon: url(vendor/phosphor/arrows-out-line-horizontal.svg); }
 .icon-bell { --icon: url(vendor/phosphor/bell.svg); }
 .icon-bezier-curve { --icon: url(vendor/phosphor/bezier-curve.svg); }
+.icon-caret-down { --icon: url(vendor/phosphor/caret-down.svg); }
 .icon-flask { --icon: url(vendor/phosphor/flask.svg); }
 .icon-image { --icon: url(vendor/phosphor/image.svg); }
 .icon-magnifying-glass { --icon: url(vendor/phosphor/magnifying-glass.svg); }
@@ -648,3 +651,9 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
 .icon-text-italic { --icon: url(vendor/phosphor/text-italic.svg); }
 .icon-warning { --icon: url(vendor/phosphor/warning.svg); }
 .icon-x { --icon: url(vendor/phosphor/x.svg); }
+
+/* The Layers pane's shape list (src/ui/panels/layers.js): a row selects its shape; its path moves up or down. */
+.shape-row { display: flex; align-items: center; gap: var(--gap-grouped); }
+.shape-row > .link-btn { flex: 1; text-align: start; }
+.shape-row > .link-btn[aria-pressed="true"] { color: var(--selection); }
+.shape-order { display: inline-flex; }
