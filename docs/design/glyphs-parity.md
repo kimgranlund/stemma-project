@@ -88,7 +88,7 @@ Cheapest first: no gate, then a concept only, then an op, then a new format.
 
 | # | Gap | Proposed home | Gates |
 |---|---|---|---|
-| 3 | `shapes-sidebar` | built in PR #457 on the existing `setPathOrder`: the Layers pane's shapes select, follow the selection and move up or down; no new op | none |
+| 3 | `shapes-sidebar` | the core built in PR #457 on the existing `setPathOrder`: the Layers pane's shapes select, follow the selection and move up or down; path attributes, grouping, one mixed path-and-component order and dragging are not built | none for what is built |
 | 9 | `glyph-labels-tags-notes` | colour label, tags and note as glyph fields, kept out of exports; built as `setGlyphProperties` in draft PR #451, waiting on a live run and the tool-list cap | an op, a concept |
 | 10 | `glyph-naming-rules` | a check that names are exportable, with Glyphs' suffix conventions | a concept |
 | 11 | `extrude-filter` | built as `convertPathsToShadow` in draft PR #453 (a destructive op, as in Glyphs, not a treatment); waits on a live run and the caps | an op |
@@ -108,6 +108,7 @@ Cheapest first: no gate, then a concept only, then an op, then a new format.
 - #442 and #445 change the same lines of `src/canvas/stageHalf.js` (the hidden parts and the mark cloud). Merge #442 first.
 - #439, #441, #442 and #447 each add a decision at the top of the Decisions section in `docs/design/screen-layout.md`. #436, #437, #438 and #443 do the same in `docs/design/agent-tool-api.md`. Both are conflicts of order only: keep every entry, newest first.
 - #436 and #437 together push the session glossary past its cap, so the second of them waits for Kim's answer on the caps.
+- #451, #453 and #456 each add an op, so each changes `src/vocab/schemes/operation.json`, `src/kernel/steps.generated.js` and `evals/geometric.json`. #451 and #453 insert their eval cases at the same spot. Each alone is a few characters over the tool-list cap, and only one of them fits under the glossary cap (52,000) at a time, so after the first, each waits for Kim's answer on the caps. #456 and #443 both add a decision to `docs/design/agent-tool-api.md`, and #457 one to `docs/design/screen-layout.md`: order-only conflicts, as above.
 
 **Questions for Kim, in one place.**
 1. Live runs for PRs that add an op (#437 and rows 9–17): will Kim record them, or may an overnight session use the key?
