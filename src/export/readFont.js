@@ -21,6 +21,8 @@ import { STANDARD_STRINGS } from './cffStrings.js';
 
 /** Top DICT operators this reader needs (two-byte ones as 1200 + b1). */
 const TOP = { charset: 15, Encoding: 16, CharStrings: 17, Private: 18, ROS: 1230, FDArray: 1236 };
+/** Glyph names a plain-object key cannot hold: assigning them sets the prototype instead. */
+const RESERVED_NAMES = new Set(['__proto__']);
 /** Tables read here; any other table in the font is listed in the report as not read. */
 const READ = new Set(['head', 'hhea', 'hmtx', 'maxp', 'cmap', 'name', 'OS/2', 'post', 'CFF ']);
 
@@ -28,6 +30,17 @@ const READ = new Set(['head', 'hhea', 'hmtx', 'maxp', 'cmap', 'name', 'OS/2', 'p
  * @param {Uint8Array} bytes
  */
 export function readOpenTypeFont(bytes) {
+  try {
+    return readFont(bytes);
+  } catch (err) {
+    // A table shorter than its own counts say reads past its end; say so plainly, not as a RangeError.
+    if (err instanceof RangeError) throw new Error('The file is cut short or damaged: a table ends before the data it describes.');
+    throw err;
+  }
+}
+
+/** @param {Uint8Array} bytes */
+function readFont(bytes) {
   const { flavor, tables } = readSfnt(bytes);
   if (flavor !== 'OTTO') throw new Error('This font has TrueType outlines (.ttf); Stemma opens CFF-flavoured .otf fonts so far.');
   for (const tag of ['head', 'hhea', 'hmtx', 'maxp', 'cmap', 'CFF ']) if (!tables.has(tag)) throw new Error(`This font has no ${tag.trim()} table, so it cannot be opened.`);
@@ -37,7 +50,7 @@ export function readOpenTypeFont(bytes) {
   const unitsPerEm = head.getUint16(18);
   const numGlyphs = maxp.getUint16(4);
   const widths = readWidths(view('hmtx'), hhea.getUint16(34), numGlyphs);
-  const unicodes = readCmap(tables.get('cmap'));
+  const { map: unicodes, dropped } = readCmap(tables.get('cmap'), numGlyphs);
   const names = readNames(tables.get('name'));
   const cff = readCffGlyphs(tables.get('CFF '), numGlyphs);
 
@@ -60,7 +73,13 @@ export function readOpenTypeFont(bytes) {
   const glyphs = cff.outlines.map((contours, gid) => {
     const codes = (byGlyph.get(gid) ?? []).sort((a, b) => a - b);
     let name = cff.names?.[gid] ?? (gid === 0 ? '.notdef' : codes.length ? `uni${codes[0].toString(16).toUpperCase().padStart(4, '0')}` : `glyph${gid}`);
-    if (taken.has(name)) { let n = 1; while (taken.has(`${name}.${n}`)) n++; name = `${name}.${n}`; }
+    // A name met twice, or one the font model cannot hold as a key (__proto__), takes the next free
+    // .N suffix, and the report names the change.
+    if (taken.has(name) || RESERVED_NAMES.has(name)) {
+      const was = name;
+      let n = 1; while (taken.has(`${name}.${n}`)) n++; name = `${name}.${n}`;
+      cff.problems.push(`${was === '__proto__' ? 'the glyph name __proto__, which a project cannot hold,' : `a second glyph named ${was}`} (glyph ${gid}) was opened as ${name}`);
+    }
     taken.add(name);
     return { name, unicodes: codes, width: widths[gid] ?? 0, contours };
   });
@@ -72,7 +91,7 @@ export function readOpenTypeFont(bytes) {
       tables: [...tables.keys()],
       names: cff.names ? 'kept' : 'from cmap',
       notRead: [...tables.keys()].filter((t) => !READ.has(t)),
-      problems: cff.problems,
+      problems: dropped ? [...cff.problems, `the cmap table maps ${dropped} code point${dropped === 1 ? '' : 's'} to glyphs the font does not have; they were left out`] : cff.problems,
     },
   };
 }
@@ -81,13 +100,24 @@ export function readOpenTypeFont(bytes) {
 
 /** Advance widths by glyph id (hmtx: numberOfHMetrics pairs, the last advance repeated). */
 function readWidths(hmtx, numberOfHMetrics, numGlyphs) {
+  if (!numberOfHMetrics) throw new Error('The hhea table says the font has no horizontal metrics (numberOfHMetrics is 0), so no glyph has an advance width.');
+  if (hmtx.byteLength < 4 * Math.min(numberOfHMetrics, numGlyphs)) throw new Error('The hmtx table is shorter than the hhea table says.');
   const out = [];
   for (let g = 0; g < numGlyphs; g++) out.push(hmtx.getUint16(4 * Math.min(g, numberOfHMetrics - 1)));
   return out;
 }
 
-/** Code point -> glyph id, from the best Unicode subtable: format 12, else format 4. */
-function readCmap(b) {
+/** Code points in Unicode, and so the most a cmap can map. */
+const UNICODE_END = 0x10ffff;
+
+/**
+ * Code point -> glyph id, from the best Unicode subtable: format 12, else format 4. Code points past
+ * U+10FFFF and glyph ids past numGlyphs are dropped; a subtable whose ranges overlap until they cover
+ * more code points than Unicode has (format 12) or than the BMP has (format 4) is refused, so a
+ * hostile range cannot run for seconds (OpenType 1.9.1, cmap formats 4 and 12, read 16 December 2026).
+ * @returns {{ map: Map<number, number>, dropped: number }} code point -> glyph id, and how many were left out
+ */
+function readCmap(b, numGlyphs) {
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
   const n = v.getUint16(2);
   const subs = [];
@@ -97,22 +127,35 @@ function readCmap(b) {
     if (unicode) subs.push({ at, format: v.getUint16(at) });
   }
   const out = new Map();
+  let dropped = 0;
   const sub = subs.find((s) => s.format === 12) ?? subs.find((s) => s.format === 4);
-  if (!sub) return out;
+  if (!sub) return { map: out, dropped };
   const at = sub.at;
+  const tooMany = () => new Error('The cmap table maps more code points than there are; it is damaged.');
   if (sub.format === 12) {
     const groups = v.getUint32(at + 12);
+    let seen = 0;
     for (let i = 0; i < groups; i++) {
-      const g = at + 16 + i * 12, start = v.getUint32(g), end = v.getUint32(g + 4), gid = v.getUint32(g + 8);
-      for (let c = start; c <= end; c++) out.set(c, gid + c - start);
+      const g = at + 16 + i * 12, start = v.getUint32(g), end = Math.min(v.getUint32(g + 4), UNICODE_END), gid = v.getUint32(g + 8);
+      if (start > end) continue;
+      seen += end - start + 1;
+      if (seen > UNICODE_END + 1) throw tooMany();
+      for (let c = start; c <= end; c++) {
+        const id = gid + c - start;
+        if (id >= numGlyphs) { dropped += end - c + 1; break; }
+        out.set(c, id);
+      }
     }
-    return out;
+    return { map: out, dropped };
   }
   const segs = v.getUint16(at + 6) / 2;
   const ends = at + 14, starts = ends + segs * 2 + 2, deltas = starts + segs * 2, ranges = deltas + segs * 2;
+  let seen = 0;
   for (let s = 0; s < segs; s++) {
     const end = v.getUint16(ends + s * 2), start = v.getUint16(starts + s * 2);
     const delta = v.getInt16(deltas + s * 2), rangeAt = ranges + s * 2, range = v.getUint16(rangeAt);
+    if (start <= end) seen += end - start + 1;
+    if (seen > 0x10000) throw tooMany();
     for (let c = start; c <= end && c !== 0xffff; c++) {
       let gid;
       if (!range) gid = (c + delta) & 0xffff;
@@ -120,10 +163,11 @@ function readCmap(b) {
         const g = v.getUint16(rangeAt + range + (c - start) * 2);
         gid = g ? (g + delta) & 0xffff : 0;
       }
-      if (gid) out.set(c, gid);
+      if (gid >= numGlyphs) dropped++;
+      else if (gid) out.set(c, gid);
     }
   }
-  return out;
+  return { map: out, dropped };
 }
 
 /** Family and style from the name table: typographic names (16, 17) first, then 1 and 2; Windows English first. */
@@ -179,8 +223,10 @@ function readCffGlyphs(b, numGlyphs) {
   const glyphNames = charsetAt > 2 ? readCharset(b, charsetAt, numGlyphs).map(text) : null;
 
   const problems = [];
+  const total = fontBudget(numGlyphs), budget = { left: total, total };
   const outlines = charStrings.map((cs, gid) => {
-    try { return charstringContours(cs, gsubrs, subrs); } catch (err) {
+    try { return charstringContours(cs, gsubrs, subrs, budget); } catch (err) {
+      if (err instanceof FontBudgetError) throw err;
       problems.push(`${glyphNames?.[gid] ?? `glyph ${gid}`}: ${err.message}; opened empty`);
       return [];
     }
@@ -211,12 +257,34 @@ function readCharset(b, at, n) {
 const bias = (subrs) => subrs.length < 1240 ? 107 : subrs.length < 33900 ? 1131 : 32768;
 
 /**
+ * Limits that keep a damaged or hostile charstring from running for long (#5177, Appendix B): at most
+ * 48 numbers on the argument stack and subroutine calls nested 10 deep. The operator budgets are
+ * Stemma's own: #5177 sets none, but a subroutine that calls another several times, ten levels down,
+ * runs its operators fan-out^10 times. An operation is one number or operator read, subroutines
+ * included. Inter Bold (2,926 glyphs) runs at most 342 in a glyph and 284,307 in all, so a glyph may
+ * run 20,000 and a font 1,000 per glyph (at least a million, at most 20 million; 20 million take
+ * under a second). A glyph past its budget opens empty and is named in the report; a font past its
+ * budget is refused.
+ */
+export const CHARSTRING_LIMITS = { stack: 48, depth: 10, glyphOps: 20_000, opsPerGlyph: 1_000, fontOpsMin: 1_000_000, fontOpsMax: 20_000_000 };
+
+/** The operations a font of n glyphs may run in all. @param {number} n */
+const fontBudget = (n) => Math.min(CHARSTRING_LIMITS.fontOpsMax, Math.max(CHARSTRING_LIMITS.fontOpsMin, n * CHARSTRING_LIMITS.opsPerGlyph));
+
+/**
  * One Type 2 charstring run to its contours, subroutines called in. Hints are read past and dropped.
+ * Throws, with the reason, on what it cannot read: an operator it does not know (the arithmetic and
+ * storage operators among them), too few or too many numbers on the stack, a missing subroutine,
+ * calls nested too deep, a charstring past its budget, or an accented glyph built by endchar (seac).
+ * @param {Uint8Array} cs
+ * @param {Uint8Array[]} gsubrs
+ * @param {Uint8Array[]} subrs
+ * @param {{ left: number, total: number }} [budget] operations the whole font may still run, of its total; shared across its glyphs
  * @returns {{ x: number, y: number, type?: 'line' | 'curve' }[][]}
  */
-export function charstringContours(cs, gsubrs, subrs) {
+export function charstringContours(cs, gsubrs, subrs, budget = { left: CHARSTRING_LIMITS.fontOpsMin, total: CHARSTRING_LIMITS.fontOpsMin }) {
   const contours = [];
-  let path = null, x = 0, y = 0, stems = 0, widthSeen = false, ended = false, depth = 0;
+  let path = null, x = 0, y = 0, stems = 0, widthSeen = false, ended = false, ops = 0;
   const stack = [];
   const moveTo = (dx, dy) => {
     close();
@@ -234,55 +302,70 @@ export function charstringContours(cs, gsubrs, subrs) {
   // The first stack-clearing operator may carry the advance width as an extra first argument: one more
   // than the operator takes, so an odd count for an operator that takes an even number, and the reverse.
   const width = (even) => { if (!widthSeen) { widthSeen = true; if ((stack.length % 2 === 1) === even) stack.shift(); } };
+  /** Stack underflow: an operator given fewer numbers than it takes. */
+  const args = (n, name) => { if (stack.length < n) throw new Error(`${name} with ${stack.length} of the ${n} numbers it takes`); };
+  const push = (v) => {
+    if (stack.length >= CHARSTRING_LIMITS.stack) throw new Error(`more than ${CHARSTRING_LIMITS.stack} numbers on the argument stack`);
+    stack.push(v);
+  };
 
-  const run = (b) => {
-    if (++depth > 10) throw new Error('subroutines nested more than 10 deep');
+  const run = (b, level) => {
     for (let i = 0; i < b.length && !ended;) {
+      if (++ops > CHARSTRING_LIMITS.glyphOps) throw new Error(`more than ${CHARSTRING_LIMITS.glyphOps} operations in one glyph`);
+      if (--budget.left < 0) throw new FontBudgetError(budget.total);
       const v = b[i];
-      if (v === 28) { stack.push(((b[i + 1] << 24) >> 16) | b[i + 2]); i += 3; continue; }
-      if (v === 255) { stack.push(((b[i + 1] << 24) | (b[i + 2] << 16) | (b[i + 3] << 8) | b[i + 4]) / 65536); i += 5; continue; }
-      if (v >= 32 && v <= 246) { stack.push(v - 139); i += 1; continue; }
-      if (v >= 247 && v <= 250) { stack.push((v - 247) * 256 + b[i + 1] + 108); i += 2; continue; }
-      if (v >= 251 && v <= 254) { stack.push(-(v - 251) * 256 - b[i + 1] - 108); i += 2; continue; }
+      const size = v === 28 ? 3 : v === 255 ? 5 : v >= 247 && v <= 254 ? 2 : v === 12 ? 2 : 1;
+      if (i + size > b.length) throw new Error('a number or operator cut off at the end of a charstring');
+      if (v === 28) { push(((b[i + 1] << 24) >> 16) | b[i + 2]); i += 3; continue; }
+      if (v === 255) { push(((b[i + 1] << 24) | (b[i + 2] << 16) | (b[i + 3] << 8) | b[i + 4]) / 65536); i += 5; continue; }
+      if (v >= 32 && v <= 246) { push(v - 139); i += 1; continue; }
+      if (v >= 247 && v <= 250) { push((v - 247) * 256 + b[i + 1] + 108); i += 2; continue; }
+      if (v >= 251 && v <= 254) { push(-(v - 251) * 256 - b[i + 1] - 108); i += 2; continue; }
       i += 1;
       switch (v) {
         case 1: case 3: case 18: case 23: // hstem, vstem, hstemhm, vstemhm
           width(true); stems += stack.length >> 1; stack.length = 0; break;
         case 19: case 20: // hintmask, cntrmask: an implied vstemhm first, then the mask bytes
           width(true); stems += stack.length >> 1; stack.length = 0; i += (stems + 7) >> 3; break;
-        case 21: width(true); moveTo(stack[0], stack[1]); stack.length = 0; break; // rmoveto
-        case 22: width(false); moveTo(stack[0], 0); stack.length = 0; break; // hmoveto
-        case 4: width(false); moveTo(0, stack[0]); stack.length = 0; break; // vmoveto
-        case 5: for (let k = 0; k + 1 < stack.length; k += 2) lineTo(stack[k], stack[k + 1]); stack.length = 0; break; // rlineto
+        case 21: width(true); args(2, 'rmoveto'); moveTo(stack[0], stack[1]); stack.length = 0; break; // rmoveto
+        case 22: width(false); args(1, 'hmoveto'); moveTo(stack[0], 0); stack.length = 0; break; // hmoveto
+        case 4: width(false); args(1, 'vmoveto'); moveTo(0, stack[0]); stack.length = 0; break; // vmoveto
+        case 5: args(2, 'rlineto'); for (let k = 0; k + 1 < stack.length; k += 2) lineTo(stack[k], stack[k + 1]); stack.length = 0; break; // rlineto
         case 6: case 7: { // hlineto, vlineto: alternating
+          args(1, v === 6 ? 'hlineto' : 'vlineto');
           let horizontal = v === 6;
           for (const d of stack) { if (horizontal) lineTo(d, 0); else lineTo(0, d); horizontal = !horizontal; }
           stack.length = 0; break;
         }
-        case 8: for (let k = 0; k + 5 < stack.length; k += 6) curveTo(...stack.slice(k, k + 6)); stack.length = 0; break; // rrcurveto
+        case 8: args(6, 'rrcurveto'); for (let k = 0; k + 5 < stack.length; k += 6) curveTo(...stack.slice(k, k + 6)); stack.length = 0; break; // rrcurveto
         case 24: { // rcurveline
+          args(8, 'rcurveline');
           let k = 0;
           for (; k + 7 < stack.length; k += 6) curveTo(...stack.slice(k, k + 6));
           lineTo(stack[k], stack[k + 1]); stack.length = 0; break;
         }
         case 25: { // rlinecurve
+          args(8, 'rlinecurve');
           let k = 0;
           for (; k + 7 < stack.length; k += 2) lineTo(stack[k], stack[k + 1]);
           curveTo(...stack.slice(k, k + 6)); stack.length = 0; break;
         }
         case 26: { // vvcurveto
+          args(4, 'vvcurveto');
           let k = 0, dx1 = 0;
           if (stack.length % 2) dx1 = stack[k++];
           for (; k + 3 < stack.length; k += 4) { curveTo(dx1, stack[k], stack[k + 1], stack[k + 2], 0, stack[k + 3]); dx1 = 0; }
           stack.length = 0; break;
         }
         case 27: { // hhcurveto
+          args(4, 'hhcurveto');
           let k = 0, dy1 = 0;
           if (stack.length % 2) dy1 = stack[k++];
           for (; k + 3 < stack.length; k += 4) { curveTo(stack[k], dy1, stack[k + 1], stack[k + 2], stack[k + 3], 0); dy1 = 0; }
           stack.length = 0; break;
         }
         case 30: case 31: { // vhcurveto, hvcurveto: alternating; the last curve may take a fifth argument
+          args(4, v === 30 ? 'vhcurveto' : 'hvcurveto');
           let horizontal = v === 31;
           for (let k = 0; k + 3 < stack.length; k += 4) {
             const last = stack.length - k === 5 ? stack[k + 4] : 0;
@@ -293,12 +376,14 @@ export function charstringContours(cs, gsubrs, subrs) {
           stack.length = 0; break;
         }
         case 10: case 29: { // callsubr, callgsubr
+          args(1, v === 10 ? 'callsubr' : 'callgsubr');
           const list = v === 10 ? subrs : gsubrs;
           const n = stack.pop() + bias(list);
           if (!list[n]) throw new Error(`a call to subroutine ${n}, which the font does not have`);
-          run(list[n]); break;
+          if (level + 1 > CHARSTRING_LIMITS.depth) throw new Error(`subroutines nested more than ${CHARSTRING_LIMITS.depth} deep`);
+          run(list[n], level + 1); break;
         }
-        case 11: depth--; return; // return
+        case 11: return; // return
         case 14: // endchar
           width(true);
           if (stack.length >= 4) throw new Error('an accented glyph built with endchar (seac), which Stemma does not read');
@@ -306,10 +391,11 @@ export function charstringContours(cs, gsubrs, subrs) {
         case 12: {
           const op = b[i++];
           const s = stack;
-          if (op === 35) { curveTo(s[0], s[1], s[2], s[3], s[4], s[5]); curveTo(s[6], s[7], s[8], s[9], s[10], s[11]); } // flex
-          else if (op === 34) { curveTo(s[0], 0, s[1], s[2], s[3], 0); curveTo(s[4], 0, s[5], -s[2], s[6], 0); } // hflex
-          else if (op === 36) { curveTo(s[0], s[1], s[2], s[3], s[4], 0); curveTo(s[5], 0, s[6], s[7], s[8], -(s[1] + s[3] + s[7])); } // hflex1
+          if (op === 35) { args(13, 'flex'); curveTo(s[0], s[1], s[2], s[3], s[4], s[5]); curveTo(s[6], s[7], s[8], s[9], s[10], s[11]); } // flex
+          else if (op === 34) { args(7, 'hflex'); curveTo(s[0], 0, s[1], s[2], s[3], 0); curveTo(s[4], 0, s[5], -s[2], s[6], 0); } // hflex
+          else if (op === 36) { args(9, 'hflex1'); curveTo(s[0], s[1], s[2], s[3], s[4], 0); curveTo(s[5], 0, s[6], s[7], s[8], -(s[1] + s[3] + s[7])); } // hflex1
           else if (op === 37) { // flex1
+            args(11, 'flex1');
             const dx = s[0] + s[2] + s[4] + s[6] + s[8], dy = s[1] + s[3] + s[5] + s[7] + s[9];
             curveTo(s[0], s[1], s[2], s[3], s[4], s[5]);
             if (Math.abs(dx) > Math.abs(dy)) curveTo(s[6], s[7], s[8], s[9], s[10], -dy);
@@ -320,11 +406,16 @@ export function charstringContours(cs, gsubrs, subrs) {
         default: throw new Error(`the charstring operator ${v}, which Stemma does not read`);
       }
     }
-    depth--;
   };
-  run(cs);
+  run(cs, 0);
   close();
   return contours;
+}
+
+/** The whole font ran past its budget (fontBudget): refused, not opened glyph by glyph. */
+export class FontBudgetError extends Error {
+  /** @param {number} total */
+  constructor(total) { super(`The font's charstrings run more than ${total} operations in all; it may be built to stall a reader, so Stemma does not open it.`); }
 }
 
 /** A closed contour's points in UFO order: the start point typed by the segment that closes the contour. */

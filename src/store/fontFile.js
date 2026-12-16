@@ -37,13 +37,14 @@ export function readFontFile(bytes, { fileName = 'Font.otf' } = {}) {
   }));
   tree.set(`${ufo}/lib.plist`, writePlist({ 'public.glyphOrder': font.glyphs.map((g) => g.name) }));
   tree.set(`${ufo}/layercontents.plist`, writePlist([['public.default', 'glyphs']]));
-  const contents = {};
+  // Glyph name -> file, in a Map, so no glyph name can collide with an object's own keys.
+  const contents = new Map();
   const used = new Set();
   for (const g of font.glyphs) {
-    contents[g.name] = glyphFileName(g.name, used);
-    tree.set(`${ufo}/glyphs/${contents[g.name]}`, glif(g));
+    contents.set(g.name, glyphFileName(g.name, used));
+    tree.set(`${ufo}/glyphs/${contents.get(g.name)}`, glif(g));
   }
-  tree.set(`${ufo}/glyphs/contents.plist`, writePlist(contents));
+  tree.set(`${ufo}/glyphs/contents.plist`, writePlist(Object.fromEntries(contents)));
 
   const r = font.report;
   const problems = [];
