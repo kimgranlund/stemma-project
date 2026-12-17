@@ -163,7 +163,9 @@ const THROUGH = 50; // degrees: branch ends turning less than this through a jun
  * must stay in the ink of the paths the skeleton was read from: a pair whose bridge would cross a
  * counter is not paired, and a meeting end whose piece would leave the ink, turn back more than
  * 60° or run past three junction radii comes back as a reason, as skeletonOf's own refusals do, so
- * nothing is drawn by guess.
+ * nothing is drawn by guess. A bridge over 20 units must also lean off each end's line by at most
+ * half the turn plus 20°, a carried piece stay within half the stroke's width of its end's line,
+ * and every added piece carry on within 30° of the way its stroke runs into it.
  * @param {{ branches: Branch[], junctions: Junction[] }} sk skeletonOf's result
  * @param {any[]} paths the paths skeletonOf read (the outer path, then its counters)
  * @returns {{ strokes: JoinedStroke[], joins: Join[] } | { reason: string }}
@@ -227,6 +229,8 @@ export function joinedSkeleton(sk, paths) {
   // Chains of branches: start at a branch end with no partner, else (every end paired) round a loop.
   /** @type {JoinedStroke[]} */
   const strokes = [];
+  /** The pieces the joiner adds, as pairs of point objects: bridges through junctions and carried ends. @type {[Vec, Vec][]} */
+  const added = [];
   const strokeOf = new Int32Array(sk.branches.length).fill(-1);
   const walk = (/** @type {number} */ k0, /** @type {number} */ in0) => {
     /** @type {Vec[]} */ const points = [];
@@ -237,11 +241,12 @@ export function joinedSkeleton(sk, paths) {
       strokeOf[k] = strokes.length;
       branches.push(k);
       const c = side ? [...centres[k]].reverse() : centres[k], w = side ? [...widths[k]].reverse() : widths[k];
+      if (points.length) added.push([points[points.length - 1], c[0]]); // the bridge through a junction
       points.push(...c); ws.push(...w);
       const next = partner.get(key(k, 1 - side));
       if (next == null) break;
       const k2 = next >> 1;
-      if (k2 === k0 && (next & 1) === in0) { closed = true; break; }
+      if (k2 === k0 && (next & 1) === in0) { closed = true; added.push([points[points.length - 1], points[0]]); break; }
       if (strokeOf[k2] >= 0) break;
       k = k2; side = next & 1;
     }
@@ -284,13 +289,47 @@ export function joinedSkeleton(sk, paths) {
       // The end is the stroke's first point or its last, whichever lies at this junction.
       const first = s.points[0] === at, w = first ? s.widths[0] : s.widths[s.widths.length - 1];
       // An end carried onto a point the stroke already ends at (an earlier end lengthened it there) adds nothing.
-      if (cl > 1e-6) { if (first) { s.points.unshift(to); s.widths.unshift(w); } else { s.points.push(to); s.widths.push(w); } }
+      if (cl > 1e-6) {
+        if (first) { s.points.unshift(to); s.widths.unshift(w); } else { s.points.push(to); s.widths.push(w); }
+        added.push([at, to]);
+      }
       meet.push(strokeOf[e.branch]);
     }
     joins.push({ at: { ...J.at }, r: J.r, through, meet });
   }
+  // Last, every piece the joiner added (a bridge or a carried end) must carry on the way its stroke
+  // runs into it, read over the 16 units before it, to within 30°. An end's direction read over a
+  // junction's radius can be misread near a corner or on a tight curve (a tab on a ring); a piece
+  // that bends is refused, as Kim chose on 17 December 2026 once a bounded round left such joins
+  // (Fable's measure: no right join bends this way, almost every wrong one does).
+  for (const [a, b] of added) {
+    const st = strokes.find((x) => x.points.includes(a) && x.points.includes(b));
+    if (!st) continue;
+    const P = st.points, n = P.length;
+    for (const [at, other] of [[a, b], [b, a]]) {
+      const i = P.indexOf(at), o = P.indexOf(other);
+      // Walk away from the piece: the neighbour of at that is not other.
+      const step = (o === (i + 1) % n) ? -1 : 1;
+      let k = i, run = 0;
+      while (run < LEAD) {
+        const next = k + step;
+        if (!st.closed && (next < 0 || next >= n)) break;
+        k = (next + n) % n;
+        if (k === i || k === o) break;
+        run = Math.hypot(P[k].x - at.x, P[k].y - at.y);
+      }
+      if (run < LEAD / 2) continue; // nothing runs into this side (a meeting end's far point)
+      const q = P[k], ux = at.x - q.x, uy = at.y - q.y, vx = other.x - at.x, vy = other.y - at.y;
+      const cos = (ux * vx + uy * vy) / (Math.hypot(ux, uy) * Math.hypot(vx, vy) || 1);
+      if (Math.hypot(vx, vy) > ADDED && cos < Math.cos((BEND * Math.PI) / 180)) return { reason: `a join near ${Math.round(at.x)}, ${Math.round(at.y)} bends more than ${BEND}° off its stroke; its junction cannot be read` };
+    }
+  }
   return { strokes, joins };
 }
+
+const ADDED = 20; // units: an added piece shorter than this is too short to read a bend from
+const LEAD = 16; // units of stroke a piece's direction is read against
+const BEND = 30; // degrees: an added piece may turn this much off its stroke
 
 /**
  * Where a ray from an end crosses a stroke's centre line, within twice the junction's radius of

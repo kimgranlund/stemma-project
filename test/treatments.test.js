@@ -1151,7 +1151,7 @@ test('#461 slice 1 review: closing segments, own strokes, the 50° ceiling, narr
     for (const s1 of segs) {
       if (Math.hypot(s1.b.x - s1.a.x, s1.b.y - s1.a.y) <= 20) continue;
       for (const s2 of segs) {
-        if (s2.k === s1.k) continue;
+        if (s2 === s1 || (s2.k === s1.k && (s2.a === s1.b || s2.b === s1.a))) continue;
         if ([s2.a, s2.b].some((p) => Math.min(Math.hypot(p.x - s1.a.x, p.y - s1.a.y), Math.hypot(p.x - s1.b.x, p.y - s1.b.y)) < 1)) continue;
         if (x(s1.a, s1.b, s2.a) * x(s1.a, s1.b, s2.b) < 0 && x(s2.a, s2.b, s1.a) * x(s2.a, s2.b, s1.b) < 0) return `${Math.round(s1.a.x)},${Math.round(s1.a.y)} to ${Math.round(s1.b.x)},${Math.round(s1.b.y)}`;
       }
@@ -1165,14 +1165,14 @@ test('#461 slice 1 review: closing segments, own strokes, the 50° ceiling, narr
     return /** @type {any} */ (joinedSkeleton(/** @type {any} */ (sk), paths));
   };
   for (const [name, loops, drawn] of /** @type {[string, number[][][], boolean][]} */ ([
-    ['four tabs, counter 120', [[[40, 190], [150, 190], [150, 30], [250, 30], [250, 190], [360, 190], [360, 300], [520, 300], [520, 400], [360, 400], [360, 510], [250, 510], [250, 670], [150, 670], [150, 510], [40, 510], [40, 400], [-120, 400], [-120, 300], [40, 300]], [[140, 290], [140, 410], [260, 410], [260, 290]]], true],
-    ['two tabs, counter 40', [[[80, 190], [320, 190], [320, 300], [480, 300], [480, 400], [320, 400], [320, 510], [80, 510], [80, 400], [-80, 400], [-80, 300], [80, 300]], [[180, 290], [180, 410], [220, 410], [220, 290]]], true],
+    ['four tabs, counter 120', [[[40, 190], [150, 190], [150, 30], [250, 30], [250, 190], [360, 190], [360, 300], [520, 300], [520, 400], [360, 400], [360, 510], [250, 510], [250, 670], [150, 670], [150, 510], [40, 510], [40, 400], [-120, 400], [-120, 300], [40, 300]], [[140, 290], [140, 410], [260, 410], [260, 290]]], false],
+    ['two tabs, counter 40', [[[80, 190], [320, 190], [320, 300], [480, 300], [480, 400], [320, 400], [320, 510], [80, 510], [80, 400], [-80, 400], [-80, 300], [80, 300]], [[180, 290], [180, 410], [220, 410], [220, 290]]], false],
     ['four tabs, counter 80 by 120', [[[50, 180], [150, 180], [150, 20], [250, 20], [250, 180], [350, 180], [350, 300], [510, 300], [510, 400], [350, 400], [350, 520], [250, 520], [250, 680], [150, 680], [150, 520], [50, 520], [50, 400], [-110, 400], [-110, 300], [50, 300]], [[160, 290], [160, 410], [240, 410], [240, 290]]], false],
     ['small ring, counter 40', [[[120, 270], [170, 270], [170, 110], [230, 110], [230, 270], [280, 270], [280, 320], [440, 320], [440, 380], [280, 380], [280, 430], [230, 430], [230, 590], [170, 590], [170, 430], [120, 430], [120, 380], [-40, 380], [-40, 320], [120, 320]], [[180, 330], [180, 370], [220, 370], [220, 330]]], false],
   ])) {
     const j = tabbed(loops);
     assert.equal(!('reason' in j), drawn, `${name}: ${drawn ? 'drawn' : 'refused'}, not ${'reason' in j ? j.reason : 'drawn'}`);
-    if ('reason' in j) { assert.match(j.reason, /no clear stroke to meet/); continue; }
+    if ('reason' in j) { assert.match(j.reason, /no clear stroke to meet|cannot be read/); continue; }
     const counter = loops[1];
     const overCounter = (/** @type {any} */ p) => p.x > counter[0][0] && p.x < counter[2][0] && p.y > counter[0][1] && p.y < counter[1][1];
     for (const st of j.strokes) for (let i = 0; i + 1 < st.points.length; i++) {
