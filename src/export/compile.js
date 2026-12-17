@@ -290,7 +290,19 @@ async function cffTable(glyphs, info) {
 function fontBBox(glyphs) {
   const b = glyphs.filter((g) => g.bounds).map((g) => g.bounds);
   if (!b.length) return { xMin: 0, yMin: 0, xMax: 0, yMax: 0 };
-  return { xMin: Math.min(...b.map((x) => x.xMin)), yMin: Math.min(...b.map((x) => x.yMin)), xMax: Math.max(...b.map((x) => x.xMax)), yMax: Math.max(...b.map((x) => x.yMax)) };
+  return boundsUnion(b);
+}
+
+/** The box around boxes, by a loop: Math.min(...boxes.map()) overflows a worker's stack at 65,535 glyphs (issue #481). @param {{ xMin: number, yMin: number, xMax: number, yMax: number }[]} b */
+export function boundsUnion(b) {
+  const out = { xMin: Infinity, yMin: Infinity, xMax: -Infinity, yMax: -Infinity };
+  for (const x of b) {
+    if (x.xMin < out.xMin) out.xMin = x.xMin;
+    if (x.yMin < out.yMin) out.yMin = x.yMin;
+    if (x.xMax > out.xMax) out.xMax = x.xMax;
+    if (x.yMax > out.yMax) out.yMax = x.yMax;
+  }
+  return out;
 }
 
 /** Kerning pairs by glyph id; zero pairs left out. */
@@ -441,7 +453,7 @@ export async function compileFonts(font, { format, tree = null, srcDir = '', onl
   if (autohint && format !== 'otf') throw new Error(AUTOHINT_TTF);
   const { axes, targets: own, problems } = exportTargets(font);
   const derived = derivedTargets(font, own);
-  problems.push(...derived.problems);
+  for (const p of derived.problems) problems.push(p);
   const targets = [...own, ...derived.targets];
   const chosen = selectTargets(targets, { only, masters });
   const fonts = [], failed = [], notes = new Set(problems);

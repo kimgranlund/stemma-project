@@ -100,7 +100,7 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
     await saveProject(mem, font);
     await writeProject(id, (await mem.list()).map((p) => [p, () => mem.read(p)]));
     const loaded = await loadProject(mem);
-    loaded.report.problems.unshift(...report.problems);
+    loaded.report.problems = [...report.problems, ...loaded.report.problems]; // not unshift(...): a spread of one argument per problem overflows a worker's stack (issue #481)
     loaded.report.imported = true;
     loaded.report.assignedIds = report.assignedIds;
     return { projectId: id, ...loaded };

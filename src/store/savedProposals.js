@@ -120,7 +120,7 @@ export function keepProposals({ session, store, now, hooks, exportFont }) {
     const closed = new Set(closedProposals);
     for (const path of closed) knownProposalFiles.add(fileIdOf(path));
     const r = await reopen((await store.readFiles({ projectId: id, prefix: 'proposals/' })).filter(([p]) => !closed.has(p)));
-    out.problems.push(...r.problems);
+    for (const p of r.problems) out.problems.push(p);
     if (r.proposals.length) out.proposals = r.proposals;
   });
 

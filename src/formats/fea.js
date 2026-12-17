@@ -333,7 +333,7 @@ class Parser {
     const out = [];
     while (!this.isSym(']')) {
       const g = this.next();
-      if (g.t === 'class') { out.push(...this.classRef(g)); continue; }
+      if (g.t === 'class') { for (const n of this.classRef(g)) out.push(n); continue; }
       if (g.t === 'cid') throw new FeaError('CIDs (\\123) are for CID-keyed fonts and are not supported', g.loc);
       if (g.t !== 'name') throw new FeaError('Expected a glyph name in the class', g.loc);
       if (this.isSym('-')) {
@@ -341,11 +341,11 @@ class Parser {
         this.i++;
         const end = this.next();
         if (end.t !== 'name') throw new FeaError('Expected a glyph name after - in a range', end.loc);
-        out.push(...glyphRange(g.v, end.v, g.loc));
+        for (const n of glyphRange(g.v, end.v, g.loc)) out.push(n);
         continue;
       }
       if (g.v.includes('-') && !g.escaped && !this.glyphs.has(g.v)) {
-        out.push(...this.hyphenRange(g));
+        for (const n of this.hyphenRange(g)) out.push(n);
         continue;
       }
       out.push(this.glyphName(g));

@@ -85,7 +85,9 @@ export function writeSources(font, dir, { glif = writeGlif } = {}) {
     if (m.groups) files.set(join(ufo, 'groups.plist'), writePlist(sortKeys(m.groups)));
     if (m.kerning) files.set(join(ufo, 'kerning.plist'), writePlist(sortKeys(Object.fromEntries(Object.entries(m.kerning).map(([l, row]) => [l, sortKeys(row)])))));
     // Smart layers of part glyphs (src/core/smart.js): the k-th smart layer of every glyph in UFO layer com.stemma.smart.k.
-    const smartCount = Math.max(0, ...order.map((n) => font.glyphs[n].smartLayers?.[m.id]?.length ?? 0));
+    // A loop: a spread of one argument per glyph overflows a worker's stack at 65,535 glyphs (issue #481).
+    let smartCount = 0;
+    for (const n of order) smartCount = Math.max(smartCount, font.glyphs[n].smartLayers?.[m.id]?.length ?? 0);
     const smartLayers = Array.from({ length: smartCount }, (_, i) => [`${SMART_LAYER}${i + 1}`, `glyphs.${SMART_LAYER}${i + 1}`]);
     const ims = (font.designspace?.intermediates ?? []).filter((im) => im.master === m.id);
     const usedFolders = new Set([...smartLayers, ...(m.ufo?.layers ?? [])].map(([, f]) => f.toLowerCase()));

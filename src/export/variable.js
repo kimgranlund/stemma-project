@@ -24,7 +24,7 @@ import { featureVariations, variationLookups } from './featureVars.js';
 import { flatPaths, directionFlips, reversed, segmentList, compositeOK, asF2Dot14 } from './outlines.js';
 import { curvesToQuadratic } from './cu2qu.js';
 import { designModel, normalizeValue } from '../core/variation.js';
-import { resolveInfo, postscriptName, notdefLayer, caltForExport, weightValuesAreClasses } from './compile.js';
+import { boundsUnion, resolveInfo, postscriptName, notdefLayer, caltForExport, weightValuesAreClasses } from './compile.js';
 import { makeHead, makeHhea, makeHmtx, makeMaxp, makeOS2, makeCmap, makeName, makePost, makeGlyfLoca, otRound, otRoundPoint } from './tables.js';
 import { variableMarkAttachment } from './marks.js';
 import { makeFvar, makeAvar, makeSTAT, makeGvar, makeHvar, makeMvar, makeVarStore } from './vartables.js';
@@ -517,7 +517,7 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
   const mvar = makeMvar(regions, mvarRecords);
   const { glyf, loca, long } = makeGlyfLoca(glyphs, { overlaps: false });
   const b = glyphs.filter((g) => g.bounds).map((g) => g.bounds);
-  const bbox = b.length ? { xMin: Math.min(...b.map((x) => x.xMin)), yMin: Math.min(...b.map((x) => x.yMin)), xMax: Math.max(...b.map((x) => x.xMax)), yMax: Math.max(...b.map((x) => x.yMax)) } : { xMin: 0, yMin: 0, xMax: 0, yMax: 0 };
+  const bbox = b.length ? boundsUnion(b) : { xMin: 0, yMin: 0, xMax: 0, yMax: 0 };
   const tables = {
     'OS/2': makeOS2(info, glyphs, { maxContext: layout.maxContext }),
     cmap: makeCmap(glyphs),

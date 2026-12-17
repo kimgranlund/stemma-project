@@ -53,7 +53,7 @@ export class SubstB extends LookupB {
   alternateGlyphs() {
     return new Map([...this.mapping.values()].filter((m) => m.from.length === 1 && m.to.length === 1).map((m) => [m.from[0], [m.to[0]]]));
   }
-  maxContext() { return Math.max(1, ...[...this.mapping.values()].map((m) => (m.from.length > 1 ? m.from.length : 1))); }
+  maxContext() { let best = 1; for (const m of this.mapping.values()) best = Math.max(best, m.from.length); return best; } // a loop: a spread overflows the stack on a long list (issue #481)
   subtables() {
     const type = this.type;
     return segments(this.order).filter((s) => s.length).flatMap((seg) => {
@@ -108,7 +108,7 @@ export class ChainB extends LookupB {
     }
     return out;
   }
-  maxContext() { return Math.max(0, ...this.rules.filter((r) => r !== BREAK).map((r) => r.glyphs.length + r.suffix.length)); }
+  maxContext() { let best = 0; for (const r of this.rules) if (r !== BREAK) best = Math.max(best, r.glyphs.length + r.suffix.length); return best; }
   subtables(ctx) {
     return this.rules.filter((r) => r !== BREAK).map((r) => {
       const records = [];
@@ -122,7 +122,7 @@ export class ChainB extends LookupB {
 export class ReverseB extends LookupB {
   constructor(b) { super('GSUB', 8, b); this.rules = []; }
   breakHere() {}
-  maxContext() { return Math.max(1, ...this.rules.map((r) => 1 + r.suffix.length)); }
+  maxContext() { let best = 1; for (const r of this.rules) best = Math.max(best, 1 + r.suffix.length); return best; }
   subtables() {
     return this.rules.map((r) => {
       const rows = r.mapping.map(([f, t]) => [this.gid(f), this.gid(t)]).sort((a, b) => a[0] - b[0]);
