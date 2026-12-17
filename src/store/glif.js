@@ -207,66 +207,6 @@ export function glifOfOutline(name, unicodes, width, contours) {
   return { name, unicodes: [...unicodes], glyphFields: {}, layer: { glyph: name, masterId: null, width: asWritten(width), paths, seq: max }, assignedIds: max };
 }
 
-const PLAIN_GLYPH = new Set(['name', 'unicodes', 'layers', 'id', 'category', 'subCategory', 'case']);
-const PLAIN_LAYER = new Set(['glyph', 'masterId', 'width', 'height', 'paths', 'seq']);
-const PLAIN_POINT = new Set(['id', 'x', 'y', 'kind', 'nodeType', 'ufoType']);
-/**
- * A number that the glif writers write and Number reads back as itself: an integer below 2^31 other
- * than −0 (written as digits), or any number formatNumber keeps (its rounding to 6 decimals is not
- * exact for every larger integer, 1,046,396,260,231 among them). @param {unknown} v
- */
-const keepsNumber = (v) => typeof v === 'number' && (Number.isInteger(v) && v < 2 ** 31 && v > -(2 ** 31) ? !Object.is(v, -0) : Number(formatNumber(v)) === v);
-
-/**
- * What readGlif would make of writeGlif(glyph, layer, { isDefault }), without writing or reading the
- * text, for a plain layer: contours of corner or smooth nodes and handles whose ids readGlif keeps,
- * numbers the file holds exactly, and glyph fields that are a glyph id, category, subcategory and case.
- * Null for any other layer, which is then read from its file. The layer itself is the one returned,
- * so the opened font shares it with the font that was saved.
- * codeNames changes only the spelling of anatomy tags and treatments, which a plain layer has none of.
- * @param {any} glyph @param {any} layer @param {{ isDefault?: boolean, codeNames?: boolean }} opts
- */
-export function glifOfModel(glyph, layer, { isDefault = true }) {
-  for (const k in glyph) if (!PLAIN_GLYPH.has(k)) return null;
-  for (const k in layer) if (!PLAIN_LAYER.has(k)) return null;
-  if (layer.glyph !== glyph.name || typeof glyph.name !== 'string') return null;
-  if (!keepsNumber(layer.width ?? 0) || (layer.height != null && !keepsNumber(layer.height))) return null;
-  if (!(glyph.unicodes ?? []).every((/** @type {unknown} */ u) => Number.isInteger(u) && /** @type {number} */ (u) >= 0)) return null;
-  const used = new Set();
-  let max = 0;
-  const claim = (/** @type {unknown} */ id, /** @type {RegExp} */ re) => {
-    const m = typeof id === 'string' && re.exec(id);
-    if (!m || used.has(id)) return false;
-    used.add(id);
-    max = Math.max(max, Number(m[1]));
-    return true;
-  };
-  for (const path of layer.paths) {
-    if (Object.keys(path).some((k) => k !== 'id' && k !== 'closed' && k !== 'points') || !claim(path.id, ID_RE.path)) return null;
-    const firstNode = path.points.findIndex((/** @type {any} */ p) => p.kind === 'node');
-    // readGlif starts a closed path at a node, and reads an open one's first node as its move.
-    if (path.closed ? firstNode > 0 : firstNode !== 0) return null;
-    // The handles that close a closed path come before its first node in the file's reading.
-    let handlesBefore = 0;
-    if (path.closed) for (let j = path.points.length - 1; j >= 0 && path.points[j].kind === 'handle'; j--) handlesBefore++;
-    for (const [i, p] of path.points.entries()) {
-      for (const k in p) if (!PLAIN_POINT.has(k)) return null;
-      if (!keepsNumber(p.x) || !keepsNumber(p.y)) return null;
-      if (p.kind === 'node') {
-        if ((p.nodeType !== 'corner' && p.nodeType !== 'smooth') || !claim(p.id, ID_RE.node) || (p.ufoType !== undefined && p.ufoType !== 'qcurve')) return null;
-        // A node after exactly one handle is written as a qcurve, which readGlif reads back as ufoType qcurve.
-        if (!(!path.closed && i === 0) && handlesBefore === 1 && p.ufoType !== 'qcurve') return null;
-        handlesBefore = 0;
-      } else if (p.kind !== 'handle' || p.nodeType !== undefined || p.ufoType !== undefined || !claim(p.id, ID_RE.handle)) return null;
-      else handlesBefore++;
-    }
-  }
-  if (layer.seq !== max) return null;
-  const glyphFields = {};
-  if (isDefault) for (const k of ['id', 'category', 'subCategory', 'case']) if (glyph[k] != null) { if (typeof glyph[k] !== 'string') return null; glyphFields[k] = glyph[k]; }
-  return { name: glyph.name, unicodes: glyph.unicodes ?? [], glyphFields, layer, assignedIds: 0 };
-}
-
 /**
  * The master whose glif carries a glyph's fields: the default master's, or, for a glyph the default
  * master lacks, the first master in font order that has it (the UFO reader takes them from the same one).

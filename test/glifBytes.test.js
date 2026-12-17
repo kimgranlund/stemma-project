@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { readGlif, writeGlif, writeGlifBytes, glifOfModel } from '../src/store/glif.js';
+import { readGlif, writeGlif, writeGlifBytes } from '../src/store/glif.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 
 const utf8 = new TextEncoder();
@@ -67,23 +67,4 @@ test('ids, glyph names and point names that need escaping, or are past ASCII, ar
     const c = line([1, 2, 3], { ids: [n, `n${n}`, 'n9'] });
     same(c.glyph, c.layer, {}, `id ${JSON.stringify(n)}`);
   }
-});
-
-test('glifOfModel gives what readGlif reads back from the written file, or null, at each number edge', () => {
-  const font = createSampleFont();
-  const glyph = font.glyphs.o;
-  const [masterId, layer] = Object.entries(glyph.layers).find(([, l]) => glifOfModel(glyph, l, {})) ?? [];
-  assert.ok(layer, 'a sample layer is plain');
-  const values = [0, -0, 1, -1, 2 ** 31 - 1, 2 ** 31, -(2 ** 31), 9e9, 1046396260231, 2 ** 53 - 1, 1e21, 0.5, 0.1 + 0.2, 1e-7, 1.5e300];
-  let kept = 0;
-  for (const v of values) {
-    const [first, ...rest] = layer.paths[0].points;
-    const changed = { ...layer, paths: [{ ...layer.paths[0], points: [{ ...first, x: v }, ...rest] }, ...layer.paths.slice(1)] };
-    const g = { ...glyph, layers: { ...glyph.layers, [masterId]: changed } };
-    const fast = glifOfModel(g, changed, {});
-    if (!fast) continue;
-    kept++;
-    assert.deepEqual(fast.layer, readGlif(writeGlif(g, changed, {}), masterId).layer, `x = ${v}`);
-  }
-  assert.ok(kept >= 8, `${kept} of ${values.length} values were kept`);
 });

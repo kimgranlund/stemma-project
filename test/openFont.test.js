@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import { Worker } from 'node:worker_threads';
 import assert from 'node:assert/strict';
+import { isDeepStrictEqual } from 'node:util';
 import { compileFonts } from '../src/export/compile.js';
 import { readOpenTypeFont, charstringContours, CHARSTRING_LIMITS, FontBudgetError, READ_LIMITS, pointBudget } from '../src/export/readFont.js';
 import { readSfnt, writeSfnt } from '../src/export/sfnt.js';
@@ -18,23 +19,39 @@ const DEADLINE = 5000;
 /** Options for a hostile-input test: node:test's timeout catches a test that waits forever. */
 const HOSTILE = { timeout: 3 * DEADLINE };
 const WORKER_MODULES = { readOpenTypeFont: 'readFont.js', charstringContours: 'readFont.js', readDict: 'cff.js' };
-const WORKER = `const { parentPort, workerData: { url, name, args } } = require('node:worker_threads');
-import(url).then((m) => { try { parentPort.postMessage({ value: m[name](...args) }); } catch (err) { parentPort.postMessage({ error: String(err) }); } });`;
+// readOpenTypeFont runs a second time in slices (src/core/slices.js, inSlices over readFontSteps), as the page reads a
+// font (src/store/client.js), so every hostile case holds for the sliced reader too: the same refusal or the same font.
+const WORKER = `const { parentPort, workerData: { url, slicesUrl, name, args } } = require('node:worker_threads');
+import(url).then(async (m) => {
+  let out;
+  try { out = { value: m[name](...args) }; } catch (err) { out = { error: String(err) }; }
+  if (name === 'readOpenTypeFont') {
+    const { inSlices } = await import(slicesUrl);
+    try { out.sliced = { value: await inSlices(m.readFontSteps(...args)) }; } catch (err) { out.sliced = { error: String(err) }; }
+  }
+  parentPort.postMessage(out);
+});`;
 /**
  * An export of src/export/readFont.js or cff.js (WORKER_MODULES) run on args in a worker thread, stopped after DEADLINE ms. A
  * reader that loops forever blocks its thread, so node:test's timeout alone cannot stop it; a worker
  * can be terminated, and the test then fails fast. Resolves to the return value; rejects with the
- * error the reader threw, as "Error: message", or with a deadline error.
+ * error the reader threw, as "Error: message", or with a deadline error. readOpenTypeFont is also run
+ * in slices, and must return or throw the same.
  * @param {string} name @param {...any} args
  */
 function inWorker(name, ...args) {
   const url = new URL(`../src/export/${WORKER_MODULES[name]}`, import.meta.url).href;
+  const slicesUrl = new URL('../src/core/slices.js', import.meta.url).href;
   return new Promise((resolve, reject) => {
     // A memory cap, so a reader that fills memory fails this test instead of the machine.
-    const w = new Worker(WORKER, { eval: true, workerData: { url, name, args }, resourceLimits: { maxOldGenerationSizeMb: 1024 } });
+    const w = new Worker(WORKER, { eval: true, workerData: { url, slicesUrl, name, args }, resourceLimits: { maxOldGenerationSizeMb: 1024 } });
     const timer = setTimeout(() => { w.terminate(); reject(new Error(`${name} did not return within ${DEADLINE} ms`)); }, DEADLINE);
     const done = (fn) => (v) => { clearTimeout(timer); w.terminate(); fn(v); };
-    w.once('message', done((m) => ('error' in m ? reject(new Error(m.error)) : resolve(m.value))));
+    w.once('message', done((m) => {
+      const { sliced, ...once } = m;
+      if (name === 'readOpenTypeFont' && !isDeepStrictEqual(sliced, once)) return reject(new Error(`the sliced reader differs from the reader: ${JSON.stringify(sliced)?.slice(0, 200)}`)); // not the reader's own error, which a test's pattern would match
+      return 'error' in once ? reject(new Error(once.error)) : resolve(once.value);
+    }));
     w.once('error', done(reject));
   });
 }

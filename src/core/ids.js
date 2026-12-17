@@ -7,6 +7,7 @@
 // (font.masters[].id); their names are labels too.
 //
 //   ulid()                    a new id
+//   ulidRun(first)            a mint of ids that count up from first, the same on every side that runs it
 //   ensureGlyphIds(font, mint) give every glyph an id; mutates the glyph records, returns how many.
 //                             mint(name) makes each id (default ulid()); a session passes one that
 //                             reuses the ids a replayed script recorded (src/agent/script.js)
@@ -26,6 +27,30 @@ export function ulid(now = Date.now()) {
   let r = '';
   for (let i = 0; i < 16; i++) r += CROCKFORD[rnd[i] % 32];
   return t + r;
+}
+
+/**
+ * A mint of ids that follow one another from `first`, a ULID: first itself, then its random part
+ * counted up by one each time, as the ULID spec makes ids monotonic within one millisecond
+ * (https://github.com/ulid/spec, "Monotonicity", read 17 December 2026). The page and the store
+ * worker read one compiled font each (src/store/client.js); the page mints `first` and both run this
+ * mint over the same glyphs in the same order, so both give every glyph the same id.
+ * @param {string} first @returns {() => string}
+ */
+export function ulidRun(first) {
+  if (!/^[0-9A-HJKMNP-TV-Z]{26}$/.test(first)) throw new Error(`ulidRun: ${first} is not a ULID (26 characters of Crockford base 32, such as ${ulid(0)})`);
+  const digits = [...first].map((c) => CROCKFORD.indexOf(c));
+  let started = false;
+  return () => {
+    if (started) {
+      // Count up from the last character; a carry past the random part runs into the time part.
+      for (let i = digits.length - 1; i >= 0; i--) { if (++digits[i] < 32) break; digits[i] = 0; }
+    }
+    started = true;
+    let out = '';
+    for (const d of digits) out += CROCKFORD[d];
+    return out;
+  };
 }
 
 /**

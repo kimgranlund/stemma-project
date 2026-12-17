@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Glyph cells in the browser (src/ui/glyphCells.js; docs/design/ui-components.md, "Glyph cells"): the Glyphs pane and
 // the Grid scene draw only the cells in view. It opens a crafted font of 5,000 glyphs (test/fixtures/craftedFont.js)
-// through the font input and holds counts, not times: at most 200 cells and 200 SVG strings built for the open, one
+// through the font input and holds that no long task lands between the input's change and loadFont, then counts, not
+// times: at most 200 cells and 200 SVG strings built for the open, one
 // more string after a one-glyph edit, the last cell drawn after a scroll to the end. Then the APG grid's keyboard,
 // copied from ui-grid's manifest keymap (Affine UI, kit/components/grid/grid.manifest.ts, read 16 December 2026), focus
 // kept on a cell scrolled away and back, rows in DOM order, a glyph from the canvas scrolled to (also with a cell focused,
@@ -52,9 +53,23 @@ const CAP = 200;
   // The open: counts of what was built.
   const before = await counts();
   const id = await page.evaluate(() => window.stemma.session.font.project?.manifest?.id ?? null);
+  // Long tasks (over 50 ms) from the font input's change until loadFont starts: the page reads the font in slices
+  // while the store worker imports it, and the worker's answer carries no font (docs/design/opening-compiled-fonts.md,
+  // decision of 17 December 2026), so none lands there; loadFont's own task, which shows the font, is not counted.
+  await page.evaluate(() => {
+    window.__open = { tasks: [], change: null, loadFont: null };
+    new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__open.tasks.push({ start: e.startTime, end: e.startTime + e.duration }); }).observe({ type: 'longtask' });
+    document.addEventListener('change', (e) => { if (e.target.matches?.('[data-act=font-input]')) window.__open.change ??= performance.now(); }, { capture: true });
+    const s = window.stemma.session, load = s.loadFont;
+    s.loadFont = function (...args) { window.__open.loadFont ??= performance.now(); return load.apply(this, args); };
+  });
   await page.setInputFiles('[data-act=font-input]', file);
   await page.waitForFunction((id) => (window.stemma.session.font.project?.manifest?.id ?? null) !== id && Object.keys(window.stemma.session.font.glyphs).length > 1000, id, { timeout: 120000 });
   await frames(3);
+  const open = await page.evaluate(() => window.__open);
+  const before0 = open.tasks.filter((t) => open.change != null && t.end > open.change && t.start < open.loadFont);
+  if (open.change == null || open.loadFont == null || before0.length) fail(`long tasks between the font input's change and loadFont: ${JSON.stringify(before0.map((t) => Math.round(t.end - t.start)))} ms (change at ${open.change}, loadFont at ${open.loadFont})`);
+  else ok(`no long task between the font input's change and loadFont (${Math.round(open.loadFont - open.change)} ms apart)`);
   const opened = await counts();
   const built = { cells: opened.cells - before.cells, svgs: opened.svgs - before.svgs };
   const glyphs = await page.evaluate(() => Object.keys(window.stemma.session.font.glyphs).length);
