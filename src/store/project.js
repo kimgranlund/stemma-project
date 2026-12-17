@@ -24,7 +24,7 @@
 // finished (all temp files written) or rolled back (not all written) on the
 // next open.
 
-import { readSources, writeSources } from './ufo.js';
+import { readSourcesSteps, writeSources } from './ufo.js';
 import { smartProblems } from '../core/smart.js';
 import { exportNameProblems } from '../export/compile.js';
 import { mergeQueues } from '../vocab/queue.js';
@@ -32,8 +32,9 @@ import { settingsOf } from '../core/model.js';
 import { join, dirname, basename, normalize, relative, safeName, toText, toBytes } from '../formats/filePaths.js';
 import { ensureGlyphIds, ulid } from '../core/ids.js';
 import { storedId, codeName, mapTreatmentKeys } from './storedIds.js';
-import { writeGlifBytes, glifOfModel } from './glif.js';
+import { writeGlifBytes } from './glif.js';
 import { eachFile } from './fs.js';
+import { drain } from '../core/slices.js';
 
 export const FORMAT = 'stemma-project';
 // 2.0 (12 December 2026): treatment types and anatomy tags are stored as scheme:kebab ids (storedIds.js).
@@ -104,13 +105,15 @@ export function findSources(paths) {
  * only holds a designspace or UFOs (which then becomes a new project on save).
  * seen: a Map filled with path -> bytes of every file read (a store's savedState().disk).
  * listed: a Set filled with every path list() gave (a store's savedState().listing).
- * parsed: .glif paths whose glyph is already known (readSources); those files are not read.
+ * parsed: .glif and plist paths whose content is already known (readSources); those files are not read.
+ * mint: makes the id of each glyph that has none, in glyph order (ensureGlyphIds; default a new ULID each).
+ * drive: runs the build's generators (src/core/slices.js): drain by default, inSlices on the page.
  * Returns { font, report, unknownWords, skills } with report = { assignedIds, recovered, problems, readOnly, imported, migratedFrom? };
  * migratedFrom is the older format version a project was saved in, when the next save will upgrade it;
  * unknownWords is vocab/unknown.json ({ version, words }) or null; skills is [{ path, text }]
  * for each skills/*.md (checked later, by the session's skill set).
  */
-export async function loadProject(fs, { seen = null, listed = null, parsed = null } = {}) {
+export async function loadProject(fs, { seen = null, listed = null, parsed = null, mint = undefined, drive = null } = {}) {
   const paths = await fs.list();
   if (listed) for (const p of paths) listed.add(p);
   const root = findProjectRoot(paths);
@@ -146,7 +149,7 @@ export async function loadProject(fs, { seen = null, listed = null, parsed = nul
 
   const tree = await readTree(fs, paths.filter((p) => (p === dsPath || p.startsWith(dirname(dsPath) ? dirname(dsPath) + '/' : '')) && !parsed?.has(p)));
   if (seen && root != null) for (const [p, d] of tree) seen.set(p, toBytes(d));
-  const { font, report: r } = readSources(tree, dsPath, { parsed });
+  const { font, report: r } = await (drive ?? drain)(readSourcesSteps(tree, dsPath, { parsed }));
   report.assignedIds = r.assignedIds;
   report.problems.push(...r.problems, ...smartProblems(font), ...exportNameProblems(font));
   if (dsPath === '__stemma__.designspace') delete font.designspace.file;
@@ -168,15 +171,75 @@ export async function loadProject(fs, { seen = null, listed = null, parsed = nul
     font.project = { dir: null, sourcesDir: dsPath === '__stemma__.designspace' ? '' : dsDir, imported: true };
   }
 
-  const missing = Object.values(font.glyphs).filter((g) => !g.id).length;
+  const missing = await (drive ?? drain)(assignGlyphIds(font, mint ?? (() => ulid())));
   if (missing) {
-    ensureGlyphIds(font);
     report.problems.push({ problem: `${missing} glyph${missing === 1 ? '' : 's'} had no Stemma glyph id`, fix: 'Ids were assigned and are written on the next save.' });
   }
   return { font, report, unknownWords, skills };
 }
 
 export { ensureGlyphIds };
+
+/** ensureGlyphIds, yielding after each glyph (src/core/slices.js); how many ids it gave. */
+function* assignGlyphIds(font, mint) {
+  let n = 0;
+  for (const g of Object.values(font.glyphs)) {
+    if (!g.id) { g.id = mint(g.name); n++; }
+    yield;
+  }
+  return n;
+}
+
+/**
+ * A new project's font as saveProject writes it and loadProject reads it back: what a project opened
+ * from its own folder adds to a font read from sources (settings, the designspace's file name, and
+ * the project with its manifest), with no file written or read. The compiled-font import runs it on
+ * both sides (src/store/fontFile.js, fontFromBytes): the store worker saves the font it returns, and
+ * the page shows the one it returns from its own read, so the two hold the same font (Fable's plan
+ * review of 16 December 2026, finding 1). projectId and now are the page's.
+ * @param {any} font @param {{ projectId: string, now: number }} ids
+ */
+export function importedProject(font, { projectId, now }) {
+  const root = `${safeName(font.familyName, 'Untitled')}.stemma`;
+  const file = font.designspace?.file ?? `${safeName(font.familyName, 'Font')}.designspace`;
+  const manifest = manifestOf({ id: projectId }, font, relative(root, join(root, 'sources', file)), now);
+  const { fontSettings, agentSettings, treatments } = settingsFiles(font);
+  const asRead = (v) => JSON.parse(JSON.stringify(v));
+  const defaults = mapTreatmentKeys(asRead(treatments), codeName);
+  return {
+    ...font,
+    designspace: { ...font.designspace, file },
+    settings: { font: { ...asRead(fontSettings), ...(Object.keys(defaults).length ? { treatments: defaults } : {}) }, agent: asRead(agentSettings) },
+    project: { dir: root, manifest: asRead(manifest), readOnly: false },
+  };
+}
+
+/** The manifest a save writes, from the one before (prev) and the designspace's path in the project folder. */
+function manifestOf(prev, font, designspace, now) {
+  const iso = new Date(now).toISOString().replace(/\.\d+Z$/, 'Z');
+  const manifest = {
+    format: FORMAT,
+    formatVersion: FORMAT_VERSION,
+    id: prev.id ?? ulid(now),
+    name: prev.name ?? font.familyName,
+    created: prev.created ?? iso,
+    createdWith: prev.createdWith ?? APP_VERSION,
+    ...prev,
+    sources: { ...(prev.sources ?? {}), designspace },
+    locale: prev.locale ?? DEFAULT_MANIFEST.locale,
+    history: { ...DEFAULT_MANIFEST.history, ...(prev.history ?? {}) },
+  };
+  manifest.formatVersion = FORMAT_VERSION;
+  return manifest;
+}
+
+/** What a save writes to settings/font.json, agent.json and treatments.json. */
+function settingsFiles(font) {
+  const settings = settingsOf(font);
+  // Treatment defaults live in font.settings.font.treatments in the model and in settings/treatments.json on disk.
+  const { treatments, ...fontSettings } = settings.font;
+  return { fontSettings, agentSettings: { ...settings.agent, autoAccept: settings.agent.autoAccept ?? [] }, treatments: mapTreatmentKeys(treatments ?? {}, storedId) };
+}
 
 // ---------------------------------------------------------------- save
 
@@ -249,27 +312,13 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
       files.set(dst + rel, await fs.read(p));
     }
   }
-  const manifest = {
-    format: FORMAT,
-    formatVersion: FORMAT_VERSION,
-    id: prev.id ?? ulid(now),
-    name: prev.name ?? font.familyName,
-    created: prev.created ?? iso,
-    createdWith: prev.createdWith ?? APP_VERSION,
-    ...prev,
-    sources: { ...(prev.sources ?? {}), designspace: relative(root, designspace) },
-    locale: prev.locale ?? DEFAULT_MANIFEST.locale,
-    history: { ...DEFAULT_MANIFEST.history, ...(prev.history ?? {}) },
-  };
-  manifest.formatVersion = FORMAT_VERSION;
+  const manifest = manifestOf(prev, font, relative(root, designspace), now);
   files.set(join(root, 'stemma.json'), json(manifest));
 
-  const settings = settingsOf(font);
-  // Treatment defaults live in font.settings.font.treatments in the model and in settings/treatments.json on disk.
-  const { treatments: treatmentDefaults, ...fontSettings } = settings.font;
+  const { fontSettings, agentSettings, treatments } = settingsFiles(font);
   files.set(join(root, 'settings/font.json'), json(fontSettings));
-  files.set(join(root, 'settings/agent.json'), json({ ...settings.agent, autoAccept: settings.agent.autoAccept ?? [] }));
-  files.set(join(root, 'settings/treatments.json'), json(mapTreatmentKeys(treatmentDefaults ?? {}, storedId)));
+  files.set(join(root, 'settings/agent.json'), json(agentSettings));
+  files.set(join(root, 'settings/treatments.json'), json(treatments));
   // The unknown-word queue: merged with the file on disk, so another tab's words and counts survive.
   let mergedWords = null;
   if (unknownWords?.words?.length || existing.has(join(root, 'vocab/unknown.json'))) {
@@ -369,23 +418,6 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
 function sourcesDirOf(font, root) {
   const ds = font.project?.manifest?.sources?.designspace;
   return font.project?.dir != null && ds ? dirname(join(root, ds)) : join(root, 'sources');
-}
-
-/**
- * What loadProject would read from each .glif file that saveProject(fs, font) wrote under root, by
- * path, without the text (glifOfModel), for loadProject's parsed; a layer glifOfModel does not take
- * is left out, so its file is read. A compiled font's import opens the project it just saved this way
- * (storeImport.js), and the font it opens shares its layers with the font it saved.
- * @param {any} font @param {string} root
- */
-export function savedGlifs(font, root) {
-  const marks = new Map();
-  const { files } = writeSources(font, sourcesDirOf(font, root), {
-    glif: (g, layer, opts) => { const mark = {}; marks.set(mark, glifOfModel(g, layer, opts)); return /** @type {any} */ (mark); },
-  });
-  const out = new Map();
-  for (const [p, d] of files) { const parsed = marks.get(d); if (parsed) out.set(p, parsed); }
-  return out;
 }
 
 const sameBytes = (a, b) => !!a && a.length === b.length && a.every((v, i) => v === b[i]);

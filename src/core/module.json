@@ -38,6 +38,7 @@
     "scenes.js",
     "schema.js",
     "skeleton.js",
+    "slices.js",
     "smart.js",
     "spacing.js",
     "stroke.js",

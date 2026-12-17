@@ -13,9 +13,24 @@
 // edit posts one glyph, never the whole model. A worker that answers stale, a save with full, and
 // every save after the worker died post the whole font. Saves are chained: one is posted only once the
 // one before it has answered.
+//
+// A compiled font (importFont) is read on both sides at once: the worker builds and saves it, and the
+// page builds the same font from its own copy of the bytes in slices of a few milliseconds
+// (fontFile.js, fontFromBytes; src/core/slices.js), so the worker answers with ids and numbers only
+// and no font is cloned across (docs/design/opening-compiled-fonts.md, decision of 17 December 2026).
+// The page gives both sides the project id, the time and the first glyph id, so both build one font;
+// each reading's fingerprint is compared, and on a mismatch the page drops the worker's base and saves
+// its own font whole. A refusal on either side stops the other; one on the page after the worker saved
+// the project removes that project.
 
 import { createDirectoryFS, opfsRoot } from './fs.js';
 import { createProjectStore } from './store.js';
+import { fontFromBytes } from './fontFile.js';
+import { inSlices } from '../core/slices.js';
+import { ulid } from '../core/ids.js';
+
+/** Two readings' fingerprints (readFontSteps) are the same numbers. */
+const sameFingerprint = (a, b) => !!a && !!b && ['glyphs', 'points', 'operations', 'hash'].every((k) => typeof a[k] === 'number' && a[k] === b[k]);
 
 /** The store worker's URL; a storage scope (see opfsRoot) rides along as ?scope=. */
 export function storeWorkerUrl(scope = null, base = import.meta.url) {
@@ -97,6 +112,39 @@ export function createStoreClient({ scope = null, factory = () => new Worker(sto
     return holds(r, font);
   }
 
+  /**
+   * A compiled font, read on both sides (see the header). Without a worker the store reads it here,
+   * at once, and answers with the font.
+   * @param {{ bytes: Uint8Array, fileName?: string }} args
+   */
+  async function importFont({ bytes, fileName = 'Font.otf' }) {
+    if (!worker) return holds(await call('importFont', { bytes, fileName }));
+    const now = Date.now(), projectId = ulid(now), idSeed = ulid(now);
+    const stop = new AbortController();
+    const there = call('importFont', { bytes, fileName, projectId, now, idSeed, lean: true });
+    there.catch((err) => stop.abort(err)); // the worker refused: the page stops reading at its next slice
+    let here;
+    try {
+      here = await fontFromBytes(bytes, { fileName, projectId, now, idSeed, drive: (steps) => inSlices(steps, { signal: stop.signal }) });
+    } catch (err) {
+      if (stop.signal.aborted) throw stop.signal.reason;
+      // The page refused: the worker reads the same bytes under the same budgets and refuses alike, but
+      // a project it saved anyway is removed, so nothing is left that the person never saw open.
+      const saved = await there.catch(() => null);
+      if (saved) await call('remove', { projectId, permanently: true }).catch((e) => { err.message += ` (the project ${projectId} the store saved could not be removed: ${e.message}; delete it from the project list)`; });
+      throw err;
+    }
+    const r = await there;
+    const { font, report } = here;
+    if (sameFingerprint(r.fingerprint, here.fingerprint)) return holds({ projectId, base: r.base, font, report }, font);
+    // The two readings differ: the font shown is the page's, so it is saved whole, compared file by
+    // file, and becomes the base the next save is read against.
+    report.problems.push({ problem: 'the page and the store worker read this font differently, so the page\'s reading was saved again whole', fix: 'Nothing to do; if it happens again with this font, report it with the font attached.' });
+    sent = null;
+    const s = await save({ font, full: true });
+    return { projectId, font, report, base: s.base };
+  }
+
   return {
     list: () => call('list'),
     save,
@@ -113,7 +161,7 @@ export function createStoreClient({ scope = null, factory = () => new Worker(sto
     readFiles: (args) => call('readFiles', args),
     importZip: async (args) => holds(await call('importZip', args)),
     importGlyphs: async (args) => holds(await call('importGlyphs', args)),
-    importFont: async (args) => holds(await call('importFont', args)),
+    importFont,
     importFiles: async (args) => holds(await call('importFiles', args)),
     syncLinked: (args) => call('syncLinked', args),
     /** true once the browser agreed to keep the data; false means it may be evicted. */

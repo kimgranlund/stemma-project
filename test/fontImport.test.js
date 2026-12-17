@@ -9,7 +9,11 @@ import assert from 'node:assert/strict';
 import { isDeepStrictEqual } from 'node:util';
 
 import { compileFonts } from '../src/export/compile.js';
-import { readOpenTypeFont } from '../src/export/readFont.js';
+import { serialize } from 'node:v8';
+import { readOpenTypeFont, readFontSteps } from '../src/export/readFont.js';
+import { inSlices } from '../src/core/slices.js';
+import { createStoreClient } from '../src/store/client.js';
+import { modelDigest } from '../src/core/digest.js';
 import { readSfnt, writeSfnt } from '../src/export/sfnt.js';
 import { readCff, writeCff } from '../src/export/cff.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
@@ -110,4 +114,131 @@ test('opening a 210,000-point compiled font parses no .glif, and the first save 
   root.list = (...a) => { lists++; return list(...a); };
   const s = await store.request('save', { font: r.font });
   assert.deepEqual([s.written, s.compared, lists], [[], 0, 0], 'the import\'s files are what the store remembers');
+});
+
+// ---------------------------------------------------------------- the page reads its own copy (step 5)
+// The store worker's answer to a compiled font carries ids and numbers only, and the page builds the same font
+// from its own copy of the bytes, in slices (src/store/client.js, importFont; docs/design/opening-compiled-fonts.md,
+// decision of 17 December 2026). Fable's plan review of 16 December 2026: the page mints the ids both sides use
+// (finding 1), each side's reading is fingerprinted and a mismatch saves the page's font whole (finding 2), and the
+// page's slices end on time, not on a glyph count (finding 3).
+
+/**
+ * A store worker in this thread, as test/fixtures/storePage.js has it, with hooks: args(a, method) rewrites what
+ * the worker is sent, result(r, method) what it answers; every answer is kept in replies as cloned.
+ */
+function hookedWorker(store, { args = (a) => a, result = (r) => r, replies = [], requests = [] } = {}) {
+  let queue = Promise.resolve();
+  const w = {
+    onmessage: null, onerror: null,
+    postMessage(msg) {
+      const data = structuredClone(msg);
+      requests.push(data);
+      queue = queue.then(async () => {
+        try {
+          const reply = structuredClone({ id: data.id, ok: true, result: result(await store.request(data.method, args(data.args, data.method)), data.method) });
+          replies.push({ method: data.method, reply });
+          w.onmessage({ data: reply });
+        } catch (err) {
+          w.onmessage({ data: { id: data.id, ok: false, error: { message: err.message } } });
+        }
+        await store.settle().catch(() => {}); // a copy that failed is the next request's to report, as in storeWorker.js
+      });
+    },
+  };
+  return w;
+}
+
+/** A page's store client on a remembering store in memory, with the hooks of hookedWorker. */
+function pageOn(hooks = {}) {
+  const store = createProjectStore(createMemoryFS(), { locks: null, remember: true, deferCopy: true });
+  const replies = [], requests = [];
+  const client = createStoreClient({ factory: () => hookedWorker(store, { ...hooks, replies, requests }) });
+  return { store, client, replies, requests };
+}
+
+/** Glyph records (objects with layers) anywhere in a value. */
+function glyphRecords(v, seen = new Set()) {
+  if (!v || typeof v !== 'object' || seen.has(v)) return 0;
+  seen.add(v);
+  let n = !Array.isArray(v) && 'layers' in v && 'name' in v ? 1 : 0;
+  for (const x of Object.values(v)) n += glyphRecords(x, seen);
+  return n;
+}
+
+test('the store worker answers a compiled font with no glyph record and under 64 KB, and the page\'s font digests as the one the worker holds, report and point ids too, for every font the open tests build', async () => {
+  for (const [what, bytes] of await fonts()) {
+    const { client, replies, store } = pageOn();
+    const r = await client.importFont({ bytes, fileName: 'Font.otf' });
+    const answer = replies.find((x) => x.method === 'importFont').reply;
+    assert.equal(glyphRecords(answer), 0, `${what}: glyph records posted`);
+    assert.ok(serialize(answer).length < 65536, `${what}: the answer is ${serialize(answer).length} bytes`);
+    const { digest } = await client.digest({ projectId: r.projectId, base: r.base });
+    assert.ok(digest, `${what}: the worker holds the base`);
+    assert.equal(digest, await modelDigest({ ...r.font, project: null }), `${what}: the page's font is the worker's`);
+    // The digest leaves the project record out (Fable's review of PR #480, note 5): the page's must be the one saved.
+    const saved = await store.request('load', { projectId: r.projectId });
+    assert.deepEqual(r.font.project, saved.font.project, `${what}: the page's project record is the saved one`);
+    assert.equal(r.font.project.manifest.id, r.projectId);
+    const alone = await createProjectStore(createMemoryFS(), { locks: null, remember: true }).importFont({ bytes });
+    assert.deepEqual(r.report, alone.report, `${what}: the report the store gives, assignedIds included`);
+    assert.equal(r.report.assignedIds, alone.report.assignedIds);
+  }
+});
+
+test('a reading the worker fingerprints differently is saved again whole from the page, which then holds the base', async () => {
+  const bytes = await craftedFont({ count: 21, contours: 2, segments: 6 });
+  const { client, requests } = pageOn({ result: (r, method) => (method === 'importFont' ? { ...r, fingerprint: { ...r.fingerprint, hash: (r.fingerprint?.hash ?? 0) ^ 1 } } : r) });
+  const r = await client.importFont({ bytes });
+  const saves = requests.filter((q) => q.method === 'save');
+  assert.equal(saves.length, 1, 'one save after the open');
+  assert.equal(saves[0].args.full, true, 'compared file by file');
+  assert.equal(saves[0].args.delta, undefined, 'the whole font, not a delta against the worker\'s base');
+  assert.match(r.report.problems.at(-1).problem, /read this font differently/);
+  const { digest } = await client.digest({ projectId: r.projectId, base: r.base });
+  assert.equal(digest, await modelDigest({ ...r.font, project: null }), 'the base the page holds is its own font');
+});
+
+test('a font the page refuses after the worker saved it leaves no project behind', async () => {
+  const good = await craftedFont({ count: 21, contours: 2, segments: 6 });
+  const { client, store, requests } = pageOn({ args: (a, method) => (method === 'importFont' ? { ...a, bytes: good } : a) });
+  await assert.rejects(client.importFont({ bytes: new Uint8Array(64), fileName: 'Bad.otf' }), /Bad\.otf could not be opened/);
+  // Listed through the worker's queue, so after the worker saved (Fable's review of PR #480, note 4: listed on the
+  // store at once, before the worker had saved, this passed with no remove).
+  assert.ok(requests.some((q) => q.method === 'remove'), 'the page asked the worker to remove the project');
+  assert.deepEqual(await client.list(), [], 'the project the worker saved is removed');
+  assert.deepEqual(await store.request('list'), [], 'and the store lists none');
+});
+
+test('a font the worker refuses stops the page\'s reading at its next slice', async () => {
+  const bytes = await craftedFont({ count: 8001, contours: 2, segments: 4 });
+  // Each pause between the page's slices is one MessageChannel message (src/core/slices.js).
+  const was = globalThis.MessageChannel;
+  let yields = 0;
+  globalThis.MessageChannel = class extends was { constructor() { super(); yields++; } };
+  try {
+    await pageOn().client.importFont({ bytes });
+    const whole = yields;
+    assert.ok(whole > 10, `the page read the font in ${whole} slices`);
+    yields = 0;
+    const { client } = pageOn({ args: (a, method) => (method === 'importFont' ? { ...a, bytes: new Uint8Array(64) } : a) });
+    await assert.rejects(client.importFont({ bytes, fileName: 'Font.otf' }), /Font\.otf could not be opened/);
+    assert.ok(yields < whole / 2, `stopped after ${yields} of ${whole} slices`);
+  } finally {
+    globalThis.MessageChannel = was;
+  }
+});
+
+test('the page\'s slices end on time, also through dense glyphs, not after a count of glyphs', async () => {
+  // 400 glyphs of 648 points each: 300 of them, a slice by count, would run some 100 ms here.
+  const bytes = await craftedFont({ count: 401, contours: 8, segments: 40 });
+  const t0 = performance.now();
+  const whole = readOpenTypeFont(bytes);
+  const perGlyph = (performance.now() - t0) / whole.glyphs.length;
+  const slices = [];
+  const sliced = await inSlices(readFontSteps(bytes), { onSlice: (ms) => slices.push(ms) });
+  assert.deepEqual(sliced.fingerprint, whole.fingerprint, 'the same reading');
+  const longest = Math.max(...slices);
+  assert.ok(slices.length >= 5, `${slices.length} slices`);
+  assert.ok(longest < Math.max(25, 75 * perGlyph), `the longest slice took ${longest.toFixed(1)} ms; a glyph takes ${perGlyph.toFixed(2)} ms`);
 });

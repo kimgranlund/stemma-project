@@ -63,6 +63,7 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
    * other request until the import's files are in storage (settle), and a copy that failed is written
    * again whole and forgotten (request), so what the import save wrote is what is on disk.
    */
+  /** @param {any} r */
   const imported = ({ known = null, ...r }) => ({ ...r, base: keep(r.projectId, r.font, known ?? savedState()) });
   const lockName = (id) => `${lockPrefix}:${id}`;
 
@@ -338,7 +339,16 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
 
     async importZip(req) { return imported(await importer.importZip(req)); },
     async importGlyphs(req) { return imported(await importer.importGlyphs(req)); },
-    async importFont(req) { return imported(await importer.importFont(req)); },
+    /**
+     * A compiled font (storeImport.js). lean: the page builds the same font from its own copy of the
+     * bytes (client.js), so the answer carries no font or report, only { projectId, base, fingerprint }:
+     * a reply of a few hundred bytes, where the font itself takes seconds to clone at 2 million points.
+     * @param {{ bytes: Uint8Array, fileName?: string, projectId?: string, now?: number, idSeed?: string, lean?: boolean }} req
+     */
+    async importFont({ lean = false, ...req }) {
+      const r = imported(await importer.importFont(req));
+      return lean ? { projectId: r.projectId, base: r.base, fingerprint: r.fingerprint } : r;
+    },
 
     /** A file to hand to the person, built from the saved project (storeExport.js, buildExportFile). */
     async exportFile({ projectId, format = 'zip', options = {} }) { return buildExportFile(projectFS(projectId), projectId, { format, options }); },
