@@ -12,7 +12,7 @@ import { staticScalars } from './feaScalars.js';
 import { fontLayout } from './features.js';
 import { designAxes } from '../formats/designspace.js';
 import { glyphOutline } from './outlines.js';
-import { makeHead, makeHhea, makeHmtx, makeMaxp, makeOS2, makeCmap, makeName, makePost, makeGlyfLoca, otRound } from './tables.js';
+import { makeHead, makeHhea, makeHmtx, makeMaxp, makeOS2, makeCmap, makeName, makePost, postNamesFit, customNameCount, POST_NAMES_MAX, makeGlyfLoca, otRound } from './tables.js';
 import { caltRule, caltFeatureText, feaDefinesCalt } from '../core/alternates.js';
 import { featuresFromNamesOf, unicodesByName } from '../core/nameFeatures.js';
 import { markAttachment } from './marks.js';
@@ -413,6 +413,7 @@ export async function compileTarget(font, target, { format, tree = null, srcDir 
     }
     tables.head = makeHead(headInfo, bbox, false);
   } else {
+    if (!postNamesFit(glyphs)) notes.add(postNamesNote(customNameCount(glyphs)));
     const { glyf, loca, long } = makeGlyfLoca(glyphs, { overlaps: keep });
     Object.assign(tables, { glyf, loca, head: makeHead(headInfo, bbox, long) });
   }
@@ -420,6 +421,11 @@ export async function compileTarget(font, target, { format, tree = null, srcDir 
   const own = fileStemOf(target);
   if (own && 'problem' in own) throw new Error(`${target.styleName}: ${own.problem}`);
   return { fileName: `${own && 'stem' in own ? own.stem : info.psName}.${format}`, bytes, target: { kind: target.kind, id: target.id, styleName: target.styleName, ...(target.kind === 'derived' ? { from: target.source.id, angle: target.recipe.angle } : {}) }, glyphs: glyphs.length, kernPairs, caltPairs: calt?.count ?? 0, hinted: autohint, notes: [...notes] };
+}
+
+/** The export note when a .ttf leaves its glyph names out (post format 3.0): the .ttf's own limit, apart from any other format's. */
+export function postNamesNote(n) {
+  return `${n.toLocaleString('en-US')} glyph names fall outside the 258 standard ones, and a .ttf's glyph-name table (post) indexes at most ${POST_NAMES_MAX.toLocaleString('en-US')} of them, so this .ttf carries no glyph names (post format 3.0). It draws, shapes and maps characters as usual; other tools name a glyph from its character where it has one (uni4E00) and number the rest (glyph00001), PDF software cannot use the names to recover text from unencoded glyphs, and a sample compare matches characters by the cmap without comparing glyph names, so a /name is not found in it. The font in the project keeps every name.`;
 }
 
 /**
