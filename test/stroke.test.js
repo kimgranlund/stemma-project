@@ -898,3 +898,45 @@ test('stroke: a level node beside a fold stays where it is: Happy\'s stroke 27 i
   const { paths } = expandStroke({ points: HAPPY27.points }, { widths: HAPPY27.widths, cap: ['round', 'round'] });
   assert.ok(paths[0].points.some((p) => p[2] === 'smooth' && Math.abs(p[0] - 2347.2) < 1e-6 && Math.abs(p[1] - 1788.1) < 1e-6));
 });
+
+// Fable's review of #482: two strokes from a two-curve, two-master fuzz that were clean on main and gained a zero handle.
+test('stroke: a round cap\'s junction stays put where the piece of side left behind it would keep a handle on its node (#339, Fable\'s review of #482)', async () => {
+  // The inner side's own extreme lay 1.7 units of arc from the start of its piece: the stub kept a handle on its node.
+  const stub = { points: [[380.47, 378.53], [391.66, 379.63, 'o'], [400.18, 389.04, 'o'], [400.18, 400.27, 'smooth'], [400.18, 473.12, 'o'], [428.4, 543.14, 'o'], [478.91, 595.63]], widths: [35.38, 41.03, 37.67], cap: 'round' };
+  assert.deepEqual(await strokeFindings(stub, { extremes: false }), []);
+  // A tight last curve: its inner side folds between the extreme and the merge node, so the piece left there kept a handle on
+  // its node (fuzz seed 1, stroke 243; the fold test and the handle test each refuse it).
+  const fold = { points: [[335.09, 347.06], [375.12, 363.11, 'smooth'], [390.41, 369.24, 'o'], [400.43, 384.06, 'o'], [400.43, 400.53, 'smooth'], [400.43, 410.33, 'o'], [393.63, 418.81, 'o'], [384.07, 420.95]], widths: [65.21, 53.99, 52.25, 21.62], cap: 'round' };
+  assert.equal((await strokeFindings(fold, { extremes: false })).filter((c) => c === 'zeroHandle').length, 0);
+  // A stub of 3.2 units whose handle, once drawn, rounds onto its node (seed 2, stroke 3083; main: a handle past its triangle).
+  const handle = { points: [[408.48, 423.93], [403.21, 417.28, 'o'], [400.34, 409.04, 'o'], [400.34, 400.55, 'smooth'], [400.34, 390.85, 'o'], [393.38, 382.54, 'o'], [383.82, 380.85]], widths: [{ Light: 62.38, Bold: 173.91 }, { Light: 36.95, Bold: 104.17 }, { Light: 26.98, Bold: 80.56 }], cap: 'round' };
+  assert.ok(!(await strokeFindings(handle, { extremes: false })).includes('zeroHandle'));
+  // A last curve whose inner side folds between the extreme and its other end: moved in Light only, addExtremes left a zero
+  // handle there (seed 1, stroke 2260; clean on main).
+  const folded = { points: [[255.28, 154.05], [344.83, 203.86, 'o'], [400.36, 298.29, 'o'], [400.36, 400.77, 'smooth'], [400.36, 408.59, 'o'], [395.84, 415.71, 'o'], [388.76, 419.04]], widths: [{ Light: 75.72, Bold: 100.72 }, { Light: 68.94, Bold: 113.13 }, { Light: 16.49, Bold: 24.62 }], cap: 'round' };
+  assert.deepEqual(await strokeFindings(folded), []);
+});
+
+test('stroke: a level node does not move where the refit, once rounded, has an extremum the piece it replaces lacked (#339, Fable\'s review of #482)', async () => {
+  // The refit across the level node bulged past the other axis once rounded, and addExtremes split it into a piece whose
+  // handles rounded onto their nodes.
+  const bulge = { points: [[447.02, 284.22], [429.49, 376.45, 'smooth'], [426.88, 390.18, 'o'], [414.87, 400.12, 'o'], [400.89, 400.12, 'smooth'], [388.82, 400.12, 'o'], [376.94, 397.19, 'o'], [366.26, 391.57]], widths: [117.98, 35.43, 51.29, 100.55], cap: 'butt' };
+  assert.deepEqual(await strokeFindings(bulge), []);
+});
+
+test('stroke: each gate on a moved node decides a stroke of the two-curve fuzz (#339, Fable\'s review of #482, note 3)', async () => {
+  const zero = (codes) => codes.filter((c) => c === 'zeroHandle').length;
+  // A cap junction is not moved where its cubic's handle rounds onto its node (seed 1, stroke 3615; main: a missing extreme).
+  const capHandle = { points: [[392.66, 379.65], [397.72, 385.49, 'o'], [400.5, 392.96, 'o'], [400.5, 400.68, 'smooth'], [400.5, 411.47, 'o'], [398.34, 422.15, 'o'], [394.14, 432.09]], widths: [{ Light: 13.56, Bold: 17.05 }, { Light: 34.75, Bold: 46.09 }, { Light: 77.23, Bold: 114.41 }], cap: 'round' };
+  assert.deepEqual(await strokeFindings(capHandle, { extremes: false }), []);
+  // A refit that would stray more than half a unit is refused: at a whole unit this one is kept and leaves a handle past its
+  // triangle once rounded (stroke 2973).
+  const stray = { points: [[401.54, 407.88], [400.64, 405.46, 'o'], [400.19, 402.9, 'o'], [400.19, 400.32, 'smooth'], [400.19, 378.81, 'o'], [415.21, 360.23, 'o'], [436.23, 355.71]], widths: [{ Light: 21.23, Bold: 24.9 }, { Light: 25.38, Bold: 31.74 }, { Light: 13.46, Bold: 16.18 }], cap: 'round' };
+  assert.ok(!(await strokeFindings(stray, { extremes: false })).includes('handleTriangle'));
+  // A merge whose spanning piece folds is not moved: moved, addExtremes leaves a zero handle (stroke 185; incompatible on main too).
+  const fold = { points: [[280.39, 606.94], [357.12, 428.94, 'smooth'], [364.65, 411.48, 'o'], [381.84, 400.17, 'o'], [400.84, 400.17, 'smooth'], [419.04, 400.17, 'o'], [435.75, 410.21, 'o'], [444.29, 426.27]], widths: [{ Light: 33.95, Bold: 72.42 }, { Light: 35.07, Bold: 83.67 }, { Light: 38.56, Bold: 84.27 }, { Light: 54.27, Bold: 108.24 }], cap: 'butt' };
+  assert.equal(zero(await strokeFindings(fold)), 0);
+  // A merge whose rest of the segment would be under 3 units is not moved: moved, the masters part after addExtremes (stroke 644).
+  const short = { points: [[398.86, 387.25], [400.18, 391.59, 'o'], [400.85, 396.1, 'o'], [400.85, 400.63, 'smooth'], [400.85, 413.93, 'o'], [403.62, 427.07, 'o'], [408.96, 439.24]], widths: [{ Light: 55.42, Bold: 134.18 }, { Light: 56.97, Bold: 126.47 }, { Light: 57.42, Bold: 123.3 }], cap: 'butt' };
+  assert.ok(!(await strokeFindings(short)).includes('incompatible'));
+});

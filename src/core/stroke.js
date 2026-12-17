@@ -49,7 +49,8 @@ const EASE_SLACK = 0.5; // units: how far inside the circle an eased extreme may
 const EASE_EXTREME_ROOM = 4; // units before A in which the side may have no extreme toward the cap's node (easeAt)
 // A level or plumb node, or a round cap's junction, moves onto the side's own level or plumb point within EXTREME_REACH
 // units of arc, and the cubic refitted across the move strays EXTREME_FIT at most from the exact offset (#339, 17 December
-// 2026): the half unit of the rule "a node only where its handles survive the grid".
+// 2026): the half unit of the rule "a node only where its handles survive the grid". At a whole unit a refit was kept that
+// left a handle past its triangle once rounded (a test holds it).
 const EXTREME_REACH = 6;
 const EXTREME_FIT = 0.5;
 
@@ -57,6 +58,8 @@ const EXTREME_FIT = 0.5;
 const P = (x, y) => ({ x, y });
 /** @param {Vec} d @returns {Vec} */
 const left = (d) => ({ x: -d.y, y: d.x });
+/** A point rounded to the unit grid. @param {Vec} p @returns {Vec} */
+const snap = (p) => P(Math.round(p.x), Math.round(p.y));
 
 /** Skeleton segments: [{ type: 'line'|'cubic', c: [p0, p1, p2, p3], a, b }] with a, b node indices.
  * @param {SkeletonPoint[]} points
@@ -351,7 +354,6 @@ function easeAt(seg, sign, ha, hb, which, delta, role) {
   const X = add(center, scale(rX, h - e)), tri = lineIntersection(A, dirA, X, v);
   if (!tri || tri.s <= 0 || tri.u <= 0) return { t, e, fits: false };
   const k = handlesInTriangle(A, dirA, (2 / 3) * tri.s, X, v, (2 / 3) * tri.u);
-  const snap = (/** @type {Vec} */ p) => P(Math.round(p.x), Math.round(p.y));
   const a0 = snap(A), a1 = sub(snap(add(A, scale(dirA, k.a))), a0), x0 = snap(X), x1 = sub(snap(add(X, scale(v, k.b))), x0);
   if (len(a1) === 0 || len(x1) === 0) return { t, e, fits: false };
   const hit = lineIntersection(a0, a1, x0, x1);
@@ -384,7 +386,8 @@ function exactSide(seg, sign, ha, hb) {
 /**
  * Where a side's exact offset has its own level or plumb point near a node: walking from t0 toward t1, the first t at which
  * the side stops moving along `axis` (the unit normal of that level or plumb line), within `reach` units of arc. Null where
- * there is none, or where the side folds on the way (1 - sign·h·κ at 0 or under: a fold, not a tilt).
+ * there is none, or where the side folds on the way (1 - sign·h·κ at 0 or under: a fold, not a tilt). That fold test is a
+ * safeguard: the fold gates of capExtremeStop and moveOntoExtremes decide every case found (Fable's review of #482, note 3).
  * @param {ReturnType<typeof exactSide>} side @param {number} t0 @param {number} t1 @param {Vec} axis @param {number} reach
  * @returns {{ t: number, arc: number } | null}
  */
@@ -417,8 +420,8 @@ const sideSamples = (side, t0, t1, n = 24) => Array.from({ length: n + 1 }, (_, 
  * The cubic from p, leaving along d0, to q, arriving along d1, fitted to samples of the outline it stands for (fitCubic),
  * then kept in its triangle once rounded (handlesInTriangle). Null where it strays more than EXTREME_FIT from the samples
  * (before rounding, both ways), or has an extremum inside it on the axis given (the one its node was moved onto), so
- * addExtremes would split it again. That second gate is a safeguard: no stroke measured on 17 December 2026 decided on it
- * once the first held.
+ * addExtremes would split it again. That second gate (Fable's note 6 on the plan) decides one stroke of a two-curve fuzz,
+ * and there for the worse: without it that stroke has no zero handle (Fable's review of #482, note 3).
  * @param {Vec[]} samples from p to q @param {Vec} d0 @param {Vec} d1 @param {'x' | 'y'} axis
  * @param {{ clamped: number, short: number }} tally
  * @returns {{ a: number, b: number, c: Vec[] } | null} a, b: handle lengths along d0 from p and back along d1 from q
@@ -486,6 +489,19 @@ function capExtremeStop(seg, sign, ha, hb, which, delta, role, eased, limit, cou
   const hit = axisPointNear(side, tEnd, limit, rN, toA + EXTREME_REACH);
   if (!hit || Math.abs(hit.arc - toA) > EXTREME_REACH) return null;
   const tE = hit.t, E = side.at(tE), dir = norm(sub(toCap(tE), scale(rN, dot(toCap(tE), rN))));
+  // What is left of the side, from the stop back to limit, does not fold, and drawn as expandStroke draws it keeps its
+  // handles off their nodes once rounded: a stub of 1.7 units and one of 3.2 kept a handle on its node, and a side that folds
+  // there kept one after addExtremes (Fable's review of #482; tests hold each). A floor of 3 units of arc, tried beside
+  // these, decided no stroke they do not and left more findings after addExtremes in a two-curve fuzz, so it was dropped.
+  const folds = Array.from({ length: 33 }, (_, i) => side.fold(tE + ((limit - tE) * i) / 32)).some((f) => f <= 0);
+  const [ta, tb] = which === 'end' ? [limit, tE] : [tE, limit], hAt = (/** @type {number} */ t) => ha + (hb - ha) * t;
+  const part = subSegment(seg, ta, tb), ends = offsetEnds(part, sign, hAt(ta), hAt(tb));
+  if (which === 'end') ends.t1 = dir; else ends.t0 = scale(dir, -1);
+  const kept = cubicOf(offsetSegment(part, sign, hAt(ta), hAt(tb), ends, { clamped: 0, short: 0 })).map(snap);
+  if (folds || dist(kept[0], kept[1]) === 0 || dist(kept[2], kept[3]) === 0) {
+    if (count) count.missed++;
+    return null;
+  }
   // X: the cap's node, where easeAt put it; v: its handle's direction, back toward the side.
   const e = eased ? eased.e : 0, X = add(center, scale(rX, h - e)), v = scale(left(rX), role === 'from' ? -1 : 1);
   // Samples: the side from E to its end, then the circle from there to the node.
@@ -493,11 +509,11 @@ function capExtremeStop(seg, sign, ha, hb, which, delta, role, eased, limit, cou
   const samples = [...sideSamples(side, tE, tEnd), ...Array.from({ length: 24 }, (_, k) => { const a = Math.atan2(r0.y, r0.x) + (sweep * (k + 1)) / 24; return add(center, P(h * Math.cos(a), h * Math.sin(a))); })];
   samples[samples.length - 1] = X;
   const fit = fitAlong(samples, dir, scale(v, -1), axis, { clamped: 0, short: 0 });
-  // As easeAt asks of its cubic: handles that neither round onto their nodes nor leave their triangle once rounded.
-  const snap = (/** @type {Vec} */ p) => P(Math.round(p.x), Math.round(p.y));
+  // As easeAt asks of its cubic: handles that neither round onto their nodes (this decides a test) nor leave their triangle
+  // once rounded (a safeguard: no stroke found decides on it).
   const e0 = snap(E), e1 = fit && sub(snap(fit.c[1]), e0), x0 = snap(X), x1 = fit && sub(snap(fit.c[2]), x0);
   const crossed = fit && e1 && x1 && lineIntersection(e0, e1, x0, x1);
-  // Nor an extremum inside it on the other axis either, as easeAt's cubic.
+  // Nor an extremum inside it on the other axis either, as easeAt's cubic (a safeguard: no stroke found decides on it).
   const other = fit && cubicExtrema(fit.c, axis === 'y' ? 'x' : 'y').some((t) => t > 0.02 && t < 0.98);
   if (!fit || !e1 || !x1 || other || len(e1) === 0 || len(x1) === 0 || (crossed && crossed.s > 0 && crossed.u > 0 && (crossed.s < 1 - 1e-6 || crossed.u < 1 - 1e-6))) {
     if (count) count.missed++;
@@ -640,6 +656,8 @@ export function strokePlan(skeleton, { cap = ['butt', 'butt'], join = 'miter', w
   });
   // A round cap turns half a circle from the right side of its outward direction to the left. Its nodes go
   // where that arc is level or plumb, so the cap's extremes are nodes on a slanted end as on a square one.
+  /** Each cap's turns as decided so far: the end cap of a one-segment stroke reads the start cap's. @type {(number[] | null)[]} */
+  const decided = [];
   const capTurns = caps && caps.map((c, k) => {
     if (c !== 'round') return null;
     const t = tangent(k === 0 ? segs[0].c : segs[n - 1].c, k === 0 ? 0 : 1);
@@ -661,12 +679,17 @@ export function strokePlan(skeleton, { cap = ['butt', 'butt'], join = 'miter', w
       const ha = shape.widths[seg.a] / 2, hb = shape.widths[seg.b] / 2;
       if ((4 / 3) * Math.tan((delta * Math.PI) / 720) * (k === 0 ? ha : hb) >= EASE_HANDLE) return false;
       // A side with its own extreme near A stops there instead (capExtremeStop), which may give the cubic room.
-      const ease = easeAt(seg, sign, ha, hb, which, delta, role);
-      return !(capExtremeStop(seg, sign, ha, hb, which, delta, role, ease, which === 'end' ? 0 : 1) ?? ease)?.fits;
+      /** @param {'start' | 'end'} w @param {number} d @param {'from' | 'to'} r @param {number} limit */
+      const stopAt = (w, d, r, limit) => { const e = easeAt(seg, sign, ha, hb, w, d, r); return capExtremeStop(seg, sign, ha, hb, w, d, r, e, limit) ?? e; };
+      // As expandStroke searches: the end cap of a one-segment stroke only as far back as where the same side stops at the
+      // start cap, if it does (Fable's review of #482, note 4).
+      const start = decided[0], other = k === 1 && n === 1 && start ? (sign === 1 ? stopAt('start', start[0], 'from', 1) : stopAt('start', 180 - start[start.length - 1], 'to', 1)) : null;
+      return !stopAt(which, delta, role, other ? other.t : which === 'end' ? 0 : 1)?.fits;
     });
     if (turns.length > 1 && crowded(fromSign, turns[0], 'from')) turns.shift();
     if (turns.length > 1 && crowded(toSign, 180 - turns[turns.length - 1], 'to')) turns.pop();
-    return turns.length ? turns : [90];
+    decided[k] = turns.length ? turns : [90];
+    return decided[k];
   });
   // The inner side of two lines meets at their crossing only where that crossing lies inside both inner pieces, in every
   // master; elsewhere it goes through the skeleton node (pivot), as a curve's inner side does (#464).
@@ -772,6 +795,7 @@ function moveOntoExtremes(segs, sign, half, ends, ranges, joins, free, tally, co
     if (kind !== 'merge' || A.type === 'line' || B.type === 'line' || spans.has(j) || spans.has(k)) return;
     const T = tangent(A.c, 1), level = Math.abs(T.y) < LEVEL;
     if (!level && !(Math.abs(T.x) < LEVEL)) return;
+    // A freed end keeps no axis to move along (a safeguard: no stroke found decides on it).
     if (freeOf(free, j)[1] || freeOf(free, k)[0]) return;
     const axis = level ? 'y' : 'x', rN = level ? P(0, 1) : P(1, 0), u = level ? P(Math.sign(T.x), 0) : P(0, Math.sign(T.y));
     const sideA = exactSide(A, sign, half[A.a], half[A.b]), sideB = exactSide(B, sign, half[B.a], half[B.b]);
@@ -779,7 +803,7 @@ function moveOntoExtremes(segs, sign, half, ends, ranges, joins, free, tally, co
     const behind = ranges[j].tb === 1 ? axisPointNear(sideA, 1, ranges[j].ta, rN, EXTREME_REACH) : null;
     // How far a piece strays from the exact offset of its part of the segment, both ways.
     const strayOf = (/** @type {Piece} */ pc, /** @type {Vec[]} */ exact) => {
-      const c = [pc.p0, pc.c1 ?? pc.p0, pc.c2 ?? pc.p3, pc.p3], curve = Array.from({ length: 65 }, (_, i) => cubicAt(c, i / 64));
+      const c = cubicOf(pc), curve = Array.from({ length: 65 }, (_, i) => cubicAt(c, i / 64));
       return Math.max(farthest(curve, exact), farthest(exact, curve));
     };
     /** The piece on segment m, part ta to tb, with the given ends, as offsetSegment draws it. @param {number} m @param {number} ta @param {number} tb @param {{ q0: Vec, q3: Vec, t0: Vec, t1: Vec }} e */
@@ -799,20 +823,27 @@ function moveOntoExtremes(segs, sign, half, ends, ranges, joins, free, tally, co
         : [...sideSamples(sideA, hit.t, 1), ...sideSamples(sideB, 0, ranges[k].tb).slice(1)];
       if (forward) samples[0] = ends[j].q0; else samples[samples.length - 1] = ends[k].q3;
       const d0 = forward ? ends[j].t0 : u, d1 = forward ? u : ends[k].t1;
-      // The rest of the other segment, from the moved node: at least 3 units of arc (as easeAt's A), no extreme of its own
-      // on the axis, and no further off its offset than allowed.
+      // The rest of the other segment, from the moved node: at least 3 units of arc (as easeAt's A; this decides a test), no
+      // extreme of its own on the axis, and no further off its offset than allowed (those two are safeguards: no stroke found
+      // decides on them).
       const rest = forward ? k : j, [ra, rb] = forward ? [hit.t, ranges[k].tb] : [ranges[j].ta, hit.t];
       const restExact = sideSamples(forward ? sideB : sideA, ra, rb, 64);
       const restLength = restExact.reduce((sum, q, i) => sum + (i ? dist(restExact[i - 1], q) : 0), 0);
       const restEnds = forward ? { ...ends[k], q0: E, t0: u } : { ...ends[j], q3: E, t1: u };
       const restPiece = drawn(rest, ra, rb, restEnds);
-      const restCubic = [restPiece.p0, restPiece.c1 ?? restPiece.p0, restPiece.c2 ?? restPiece.p3, restPiece.p3];
+      const restCubic = cubicOf(restPiece);
       if (restLength < 3 || cubicExtrema(restCubic, axis).some((t) => t > 0.02 && t < 0.98) || strayOf(restPiece, restExact) > allow(rest)) continue;
-      // A side that folds anywhere along the piece that would span the node is a fold, not a tilt: left as it is.
+      // A side that folds anywhere along the piece that would span the node is a fold, not a tilt: left as it is (this decides
+      // a test).
       const folds = (/** @type {ReturnType<typeof exactSide>} */ sd, /** @type {number} */ t0, /** @type {number} */ t1) => Array.from({ length: 33 }, (_, i) => sd.fold(t0 + ((t1 - t0) * i) / 32)).some((f) => f <= 0);
       if (forward ? folds(sideA, ranges[j].ta, 1) || folds(sideB, 0, hit.t) : folds(sideA, hit.t, 1) || folds(sideB, 0, ranges[k].tb)) continue;
       const fit = fitAlong(samples, d0, d1, axis, tally);
       if (!fit) continue;
+      // The refit, once rounded to the grid, gains no extremum on the other axis that the piece it replaces lacked, else
+      // addExtremes splits it there into a piece whose handles round onto their nodes (Fable's review of #482, a two-curve
+      // fuzz; this decides a test); and keeps its handles off their nodes (a safeguard: no stroke found decides on it).
+      const span = forward ? j : k;
+      if (!gridSound(fit.c, cubicOf(drawn(span, ranges[span].ta, ranges[span].tb, ends[span])), level ? 'x' : 'y')) continue;
       spans.set(forward ? j : k, { type: 'cubic', p0: fit.c[0], c1: fit.c[1], c2: fit.c[2], p3: fit.c[3], t0: d0, t1: d1 });
       if (forward) { ranges[k].ta = hit.t; ends[k].q0 = E; ends[k].t0 = u; ends[j].q3 = E; ends[j].t1 = u; }
       else { ranges[j].tb = hit.t; ends[j].q3 = E; ends[j].t1 = u; ends[k].q0 = E; ends[k].t0 = u; }
@@ -822,6 +853,19 @@ function moveOntoExtremes(segs, sign, half, ends, ranges, joins, free, tally, co
     if (tries.length) count.missed++;
   });
   return spans;
+}
+
+/** A piece as a cubic's four points. @param {Piece} pc @returns {Vec[]} */
+const cubicOf = (pc) => [pc.p0, pc.c1 ?? pc.p0, pc.c2 ?? pc.p3, pc.p3];
+
+/**
+ * Whether a cubic survives rounding to the unit grid as well as the piece it replaces: once rounded, neither handle sits on
+ * its node, and it has no extremum inside it on the axis given that the rounded piece it replaces lacked.
+ * @param {Vec[]} c @param {Vec[]} was @param {'x' | 'y'} axis
+ */
+function gridSound(c, was, axis) {
+  const r = c.map(snap), inside = (/** @type {Vec[]} */ q) => cubicExtrema(q, axis).some((t) => t > 0.02 && t < 0.98);
+  return dist(r[0], r[1]) > 0 && dist(r[2], r[3]) > 0 && !(inside(r) && !inside(was.map(snap)));
 }
 
 /** A segment's free ends from a plan's list. @param {string[] | undefined} list @param {number} k @returns {[boolean, boolean]} */
