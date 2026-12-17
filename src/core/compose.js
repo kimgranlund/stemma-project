@@ -106,13 +106,14 @@ export function forAllMasters(registry, opName) {
     const warnings = [];
     const infos = /** @type {Record<string, any>} */ ({});
     const ids = masters ?? Object.keys(glyph.layers);
+    // One list of the layers this step runs on, read by resolveArgs and by every loop below, so they cannot drift.
+    const targets = stepTargets(glyph, ids, !masters, def.effects.structural);
     // Some operations resolve their arguments once, in the master being edited
-    // (insertNode turns an arc-length position into t), then run that same t everywhere.
+    // (insertNode turns an arc-length position into t), then run that same t everywhere;
+    // an op that must agree across layers (addExtremes, #483) reads them all.
     const primaryLayer = (primary != null ? targetLayer(glyph, primary) ?? glyph.layers[masterOfTarget(primary)] : undefined) ?? glyph.layers[ids[0]];
-    if (def.resolveArgs && primaryLayer) args = def.resolveArgs(primaryLayer, localizeArgs(args), env);
-    for (const mid of ids) {
-      const layer = glyph.layers[mid];
-      if (!layer) continue;
+    if (def.resolveArgs && primaryLayer) args = def.resolveArgs(primaryLayer, localizeArgs(args), env, Object.fromEntries(targets.map((x) => [x.target, x.layer])));
+    for (const { target: mid, layer } of targets.filter((x) => x.kind === 'master')) {
       try {
         const r = def.fn(layer, localizeArgs(args), atTarget(env, mid));
         next.layers[mid] = r.layer;
@@ -127,39 +128,39 @@ export function forAllMasters(registry, opName) {
       }
     }
     // A structural edit to a part glyph runs in its smart layers too, so they stay compatible with their masters.
-    if (def.effects.structural && glyph.smartLayers && !masters) {
+    const smart = targets.filter((x) => x.kind === 'smart');
+    if (smart.length && glyph.smartLayers) {
       /** @type {Record<string, Layer[]>} */
-      const smartLayers = {};
+      const smartLayers = Object.fromEntries(Object.entries(glyph.smartLayers).map(([mid, ls]) => [mid, [...ls]]));
       next.smartLayers = smartLayers;
-      for (const [mid, ls] of Object.entries(glyph.smartLayers)) {
-        smartLayers[mid] = ls.map((l) => {
-          try {
-            const r = def.fn(l, localizeArgs(args), atTarget(env, `${mid}~${l.smartId}`));
-            warnings.push(...r.warnings.map((/** @type {StepWarning} */ w) => ({ ...w, master: `${mid}~${l.smartId}` })));
-            return r.layer;
-          } catch (/** @type {any} */ err) {
-            if (err instanceof SurfaceRefusal) throw err;
-            throw new Error(`${err.message} (in smart layer ${l.smartId} of master ${env?.font ? masterById(env.font, mid)?.name ?? mid : mid})`);
-          }
-        });
+      for (const { target, layer: l, masterId: mid, index } of smart) {
+        try {
+          const r = def.fn(l, localizeArgs(args), atTarget(env, target));
+          warnings.push(...r.warnings.map((/** @type {StepWarning} */ w) => ({ ...w, master: target })));
+          smartLayers[mid][/** @type {number} */ (index)] = r.layer;
+        } catch (/** @type {any} */ err) {
+          if (err instanceof SurfaceRefusal) throw err;
+          throw new Error(`${err.message} (in smart layer ${l.smartId} of master ${env?.font ? masterById(env.font, mid)?.name ?? mid : mid})`);
+        }
       }
     }
     // ...and in its intermediate layers, which interpolate with the masters: a structural edit so they
     // stay compatible, and a geometry edit too, so "move in all masters" moves every source of the glyph,
     // the intermediate layer in view among them (decided 13 December 2026, #251).
-    if (glyph.intermediates && !masters) {
+    const inter = targets.filter((x) => x.kind === 'intermediate');
+    if (inter.length && glyph.intermediates) {
       next.intermediates = { ...glyph.intermediates };
-      for (const [iid, /** @type {any} */ l] of Object.entries(glyph.intermediates)) {
-        const where = `intermediate layer ${iid} of master ${env?.font ? masterById(env.font, l.masterId)?.name ?? l.masterId : l.masterId}`;
+      for (const { target, layer: l, masterId: mid, id: iid } of inter) {
+        const where = `intermediate layer ${iid} of master ${env?.font ? masterById(env.font, mid)?.name ?? mid : mid}`;
         try {
-          const r = def.fn(l, localizeArgs(args), atTarget(env, `${l.masterId}~${iid}`));
-          warnings.push(...r.warnings.map((/** @type {any} */ w) => ({ ...w, master: `${l.masterId}~${iid}` })));
-          next.intermediates[iid] = r.layer;
-          infos[`${l.masterId}~${iid}`] = r.info;
+          const r = def.fn(l, localizeArgs(args), atTarget(env, target));
+          warnings.push(...r.warnings.map((/** @type {any} */ w) => ({ ...w, master: target })));
+          next.intermediates[/** @type {string} */ (iid)] = r.layer;
+          infos[target] = r.info;
         } catch (/** @type {any} */ err) {
           if (err instanceof SurfaceRefusal) throw err;
           if (def.effects.structural || def.strictMasters || strict) throw new Error(`${err.message} (in ${where})`);
-          warnings.push({ code: 'skippedMaster', message: `${opName} did not run in ${where}: ${err.message}`, ids: [], master: `${l.masterId}~${iid}` });
+          warnings.push({ code: 'skippedMaster', message: `${opName} did not run in ${where}: ${err.message}`, ids: [], master: target });
         }
       }
     }
@@ -174,12 +175,36 @@ export function forAllMasters(registry, opName) {
 }
 
 /**
+ * The layers one step runs on, in order: the masters named (those the glyph has), then, when the step runs in
+ * every master (all), its smart layers if the op is structural, and its intermediate layers. Each is keyed by
+ * its layer target ('m1', 'm1~s2', 'm1~i1'), the target atTarget hands the op.
+ * @param {Glyph} glyph @param {string[]} ids @param {boolean} all @param {boolean | undefined} structural
+ * @returns {{ target: string, layer: Layer, kind: 'master' | 'smart' | 'intermediate', masterId: string, index?: number, id?: string }[]}
+ */
+function stepTargets(glyph, ids, all, structural) {
+  /** @type {ReturnType<typeof stepTargets>} */
+  const out = [];
+  for (const mid of ids) if (glyph.layers[mid]) out.push({ target: mid, layer: glyph.layers[mid], kind: 'master', masterId: mid });
+  if (all && structural && glyph.smartLayers) {
+    for (const [mid, ls] of Object.entries(glyph.smartLayers)) ls.forEach((l, index) => out.push({ target: `${mid}~${l.smartId}`, layer: l, kind: 'smart', masterId: mid, index }));
+  }
+  if (all && glyph.intermediates) {
+    for (const [iid, l] of Object.entries(glyph.intermediates)) {
+      const mid = /** @type {string} */ (l.masterId);
+      out.push({ target: `${mid}~${iid}`, layer: l, kind: 'intermediate', masterId: mid, id: iid });
+    }
+  }
+  return out;
+}
+
+/**
  * The env an operation gets for one layer: env plus target, the layer target it runs on ('m1',
  * 'm1~i1', 'm1~s2'), so an op that reads components can draw them as the font does there
- * (componentsAt in core/interpolate.js). No env stays no env.
+ * (componentsAt in core/interpolate.js), and an op that planned per layer in resolveArgs finds its layer's
+ * part (#483). Every call gets a target, with or without env.
  * @param {any} env @param {string} target
  */
-const atTarget = (env, target) => (env ? { ...env, target } : env);
+const atTarget = (env, target) => ({ ...(env ?? {}), target });
 
 /**
  * Run one step on a glyph with the right master scope. Structural operations

@@ -36,11 +36,13 @@ import { canonicalJSON, textHash } from './digest.js';
 /**
  * An operation on one layer: run changes a draft copy of it in place. resolveArgs, when there is
  * one, turns arguments read on the primary master's layer (a t on a segment, a shape's size) into
- * the arguments every master runs with.
+ * the arguments every master runs with. When the step runs through forAllMasters, layers holds every
+ * layer it will run on, keyed by layer target ('m1', 'm1~s2', 'm1~i1'), and run finds its own target
+ * in ctx.env.target, so an op can plan across layers once and each layer take its part (#483).
  * @typedef {OpDefBase & {
  *   scope?: 'layer',
  *   run: (layer: Layer, args: Record<string, any>, ctx: OpContext) => any,
- *   resolveArgs?: (layer: Layer, args: Record<string, any>, env?: Record<string, any>) => Record<string, any>,
+ *   resolveArgs?: (layer: Layer, args: Record<string, any>, env?: Record<string, any>, layers?: Record<string, Layer>) => Record<string, any>,
  * }} LayerOpDef
  */
 
@@ -72,7 +74,7 @@ import { canonicalJSON, textHash } from './digest.js';
  * @typedef {RegisteredBase & {
  *   scope: 'layer',
  *   run: (layer: Layer, args: Record<string, any>, ctx: OpContext) => any,
- *   resolveArgs?: (layer: Layer, args: Record<string, any>, env?: Record<string, any>) => Record<string, any>,
+ *   resolveArgs?: (layer: Layer, args: Record<string, any>, env?: Record<string, any>, layers?: Record<string, Layer>) => Record<string, any>,
  *   fn: (layer: Layer, args?: Record<string, any>, env?: Record<string, any>) => LayerResult,
  * }} RegisteredLayerOp
  */
@@ -118,7 +120,7 @@ export class OperationError extends Error {
  *     aliases: [{ name, args }]      // old names that still work for one release; args maps old argument names to new
  *     formerArgs: { old: 'new' }     // old argument names of the op under its own name, for one release
  *     run(draft, args, ctx)          // mutates a draft copy of the layer; ctx.warn(code, message, ids)
- *     resolveArgs(layer, args, env)  // optional: arguments resolved once, on the primary master's layer
+ *     resolveArgs(layer, args, env, layers)  // optional: arguments resolved once, on the primary master's layer; layers: every layer the step runs on, by target
  *   }
  *
  * Calling an op by an old name, or with an old argument name, works and adds a 'renamed' warning to the step's result,
