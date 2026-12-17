@@ -112,7 +112,7 @@ test('export (real fonts): every target builds in OTF and TTF, with a NULL glyph
     assert.deepEqual(r.fonts.map((f) => f.fileName).sort(), [`Probe-Bold.${format}`, `Probe-Light.${format}`, `Probe-Regular.${format}`]);
     for (const f of r.fonts) {
       const cmap = readCmap(f.bytes);
-      assert.ok(cmap.has(0x0000), `${f.fileName}: U+0000 is mapped (opentype.js refuses it on a glyph not named .null, and only the CFF table comes from it)`);
+      assert.ok(cmap.has(0x0000), `${f.fileName}: U+0000 is mapped (opentype.js refused it on a glyph not named .null; Stemma writes every table)`);
       assert.ok(cmap.has(0x2800) && cmap.has(0x41), `${f.fileName}: U+2800 and A are mapped`);
     }
   }

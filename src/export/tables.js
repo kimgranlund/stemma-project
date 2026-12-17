@@ -1,6 +1,6 @@
 // The OpenType tables Stemma writes itself: head, hhea, maxp, OS/2, hmtx,
-// cmap, name, post, glyf + loca and GPOS (kerning). The CFF table comes from
-// opentype.js (src/export/compile.js). Each function takes plain data and
+// cmap, name, post, glyf + loca and GPOS (kerning). The CFF table is written
+// by src/export/cffWrite.js. Each function takes plain data and
 // returns a Uint8Array.
 //
 // Spec: OpenType 1.9.1 (https://learn.microsoft.com/en-us/typography/opentype/spec/),

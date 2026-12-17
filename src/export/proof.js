@@ -15,9 +15,15 @@
 // font on the system could draw it.
 
 import { textToGlyphs, textCharacters } from '../core/text.js';
-import { loadOpentype } from './compile.js';
 import { resolveExportTarget, skipExportGlyphs } from './sources.js';
 import { swapLayers } from './derive.js';
+
+let vendored = null;
+/** The vendored opentype.js, loaded on first use: an export no longer loads it (src/export/cffWrite.js). */
+async function loadOpentype() {
+  vendored ??= await import('../vendor/opentype/opentype.min.mjs');
+  return vendored;
+}
 
 /**
  * The parts of a font binary a sample comparison reads. `opentype` is the vendored module. `named` is
@@ -71,18 +77,23 @@ function sourceRuns(font, resolved, text) {
   return runs;
 }
 
-/** The binary side, by code point through the binary's own cmap. A /name spelling is looked up by glyph name. */
+/**
+ * The binary side, by code point through the binary's own cmap. A /name spelling is looked up by glyph name,
+ * and is not found when the binary carries no glyph names: the names opentype.js makes up for a CID-keyed
+ * font (cid00001) are glyph ids, not the source's names.
+ */
 function binaryRuns(bin, text, font = { glyphs: {} }) {
   const chars = characters(font, text);
   const byName = new Map();
   const nameGid = (name) => {
+    if (!bin.named) return 0;
     if (!byName.size) for (let g = 0; g < bin.glyphCount; g++) byName.set(bin.glyph(g).name, g);
     return byName.get(name) ?? 0;
   };
   const runs = chars.map((c, index) => {
     const gid = c.cp != null ? bin.cmap(c.cp) : nameGid(c.char.slice(1));
     const g = bin.glyph(gid);
-    return { index, char: c.char, gid, glyph: gid ? g.name : null, missing: gid === 0, advance: gid ? g.advance : null, offset: 0 };
+    return { index, char: c.char, gid, glyph: gid && bin.named ? g.name : null, missing: gid === 0, advance: gid ? g.advance : null, offset: 0 };
   });
   for (let i = 0; i + 1 < runs.length; i++) {
     if (runs[i].gid && runs[i + 1].gid) runs[i].offset = bin.kern(runs[i].gid, runs[i + 1].gid);

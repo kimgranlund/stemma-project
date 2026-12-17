@@ -23,9 +23,9 @@ From the Glyphs 4 Handbook ([single page](https://handbook.glyphsapp.com/single-
 
 ## What Stemma has
 
-- `readSfnt` (`src/export/sfnt.js`) splits a font into its tables. It reads Stemma's own exports back: in tests, and in `src/export/compile.js`, which takes the CFF table out of the font opentype.js builds.
+- `readSfnt` (`src/export/sfnt.js`) splits a font into its tables. It reads Stemma's own exports back in tests.
 - `readCff` and `decodeCharString` (`src/export/cff.js`) read only what Stemma itself writes: an unhinted CFF 1 font with no subroutines. `readCff` throws on a CID-keyed font (ROS or FDArray), on a font with an Encoding, on the predefined charsets 1 and 2 (Expert, ExpertSubset) and on local Subrs; for charset 0 (ISOAdobe, also the default when the operator is absent) it returns no charset bytes; `decodeCharString` throws on every hint operator (`hstem`, `vstem`, `hstemhm`, `vstemhm`, `hintmask`, `cntrmask`) and on subroutine calls (`callsubr`, `callgsubr`). The autohinter uses them only on its own export. `readCff` returns the charset as raw bytes; nothing decodes it into names yet. So opening a font made by another tool needs a reader of its own (Build order, slice 1).
-- The vendored opentype.js 2.0.1 (`src/vendor/opentype/README.md`) parses fonts, but stays approved for one job: building the CFF table of an OTF export. Kim chose Stemma's own readers over its parser at run time (Decisions, 2026-12-16).
+- The vendored opentype.js 2.0.1 (`src/vendor/opentype/README.md`) parses fonts; since 17 December 2026 Stemma writes the CFF table itself (`src/export/cffWrite.js`), so opentype.js is used by the sample compare's reader and the tests. Kim chose Stemma's own readers over its parser at run time (Decisions, 2026-12-16).
 - Nothing reads `glyf`, `loca`, `cmap`, `post`, `hmtx`, `GPOS`, `GDEF`, `fvar` or `gvar` from outside.
 
 ## Glyph names
@@ -86,7 +86,7 @@ Each slice carries a round-trip test: export a fixture font, open the export, an
 
 Kim accepted both proposed answers on a decision card on 16 December 2026 (Decisions):
 
-1. Stemma reads every table with its own readers, as it writes every table but CFF, so one set of table code is tested both ways; the vendored opentype.js parser is not used at run time.
+1. Stemma reads every table with its own readers, as it writes every table, CFF included, so one set of table code is tested both ways; the vendored opentype.js parser is not used at run time.
 2. A compiled font opens as a new project only, at first. Adding one as a master of the open project (Glyphs' Add Other Font) may come after slice 4.
 
 ## Decisions

@@ -1,9 +1,9 @@
 // A CFF 1 table, read and written again: the INDEX and DICT structures, the charset and Type 2
-// charstrings as operator lists. The autohinter (src/export/autohint.js) reads the table the
-// vendored opentype.js writes, adds hints to its charstrings and Private DICT, and writes it out.
+// charstrings as operator lists. The autohinter (src/export/autohint.js) reads the table
+// src/export/cffWrite.js writes, adds hints to its charstrings and Private DICT, and writes it out.
 //
 //   readCff(bytes) -> { major, minor, names, topDict, strings, gsubrs, charset, charStrings, privateDict }
-//   writeCff(cff)  -> bytes            the same layout as opentype.js: header, Name, Top DICT, String,
+//   writeCff(cff)  -> bytes            the same layout as cffWrite.js and opentype.js: header, Name, Top DICT, String,
 //                                      Global Subr, charset, CharStrings, Private
 //   decodeCharString(bytes) -> [number | { op }]   encodeCharString(tokens) -> bytes
 //
@@ -48,7 +48,8 @@ export function readIndex(b, at) {
   return { items, end: data + offs[count] };
 }
 
-function writeIndex(items) {
+/** An INDEX of the items, offsets in the smallest size that holds them (#5176, section 5). @param {Uint8Array[]} items */
+export function writeIndex(items) {
   if (!items.length) return Uint8Array.of(0, 0);
   const total = items.reduce((s, x) => s + x.length, 0) + 1;
   const offSize = total < 0x100 ? 1 : total < 0x10000 ? 2 : total < 0x1000000 ? 3 : 4;
@@ -141,7 +142,8 @@ export function dictEntry(op, operands, { long = [] } = {}) {
   return Uint8Array.from(out);
 }
 
-const concat = (parts) => {
+/** The parts end to end. @param {Uint8Array[]} parts */
+export const concat = (parts) => {
   const out = new Uint8Array(parts.reduce((s, p) => s + p.length, 0));
   let p = 0;
   for (const x of parts) { out.set(x, p); p += x.length; }

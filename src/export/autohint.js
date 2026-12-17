@@ -210,7 +210,7 @@ const MAX_STEMS = 23;
  * in its Private DICT. Stem values the font gives in its info (postscriptStdHW, postscriptStdVW,
  * postscriptStemSnapH and V, postscriptBlueScale, Shift and Fuzz) win over measured ones; the blue
  * zones come from the caller (src/export/compile.js).
- * @param {Uint8Array} bytes the unhinted CFF table opentype.js wrote
+ * @param {Uint8Array} bytes the unhinted CFF table src/export/cffWrite.js wrote
  * @param {{ name: string, cubic?: Segment[][] }[]} glyphs in glyph id order
  * @param {{ blues: number[], otherBlues: number[], upm: number, info?: Record<string, any> }} options
  */
