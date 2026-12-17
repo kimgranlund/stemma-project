@@ -1565,7 +1565,10 @@ export function expandStroke(skeleton, { widths, cap = ['butt', 'butt'], join = 
     // master's node polygon (orient, before #488), a counter that inverts in one master only was reversed in that master
     // alone, so its nodes paired in reverse across masters, and a counter the width really closes was turned clockwise
     // and cut a hole out of solid ink. Where the width closes the counter, or pivots at a corner loop past it, check now
-    // reports wrongDirection: the counter's area comes out with the outer contour's sign, which is what the ink does there.
+    // usually reports wrongDirection: the counter's area comes out with the outer contour's sign, which is what the ink
+    // does there. Not on a round whose half-width is about 1.0 to 1.4 times its short radius: its folded inner side is
+    // fitted as a lobe of the wrong sign, which cuts holes out of the ink with no finding. Trimming the fold (#488) is the
+    // cure; docs/design/glyph-creation.md (17 December) records the cost and a test pins it.
     const a = walk(L, 'left'), b = walk(R, 'right');
     return { paths: [{ closed: true, points: [a[0], ...a.slice(1).reverse()] }, { closed: true, points: b }], plan: thePlan, clamps, extremes, folds };
   }

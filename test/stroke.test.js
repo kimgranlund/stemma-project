@@ -1244,7 +1244,7 @@ function windingAt(paths, x, y) {
   return w;
 }
 
-test('stroke: a closed stroke runs right side forward and left side back, so a counter its width closes stays ink (#488, Fable\'s plan review, finding 1)', () => {
+test('stroke: a closed stroke runs right side forward and left side back, so the closed D\'s counter stays ink (#488, Fable\'s plan review, finding 1)', () => {
   // A D-shaped bowl whose Bold width closes its counter: the inner side's offsets cross and its contour inverts. Turned by its
   // node polygon's area (orient), that contour ran clockwise and cut a hole of about 5,510 square units out of solid ink:
   // winding 0 at (385, 400), 31.5 units from the skeleton where the half-width is over 33. By construction it is ink.
@@ -1255,6 +1255,23 @@ test('stroke: a closed stroke runs right side forward and left side back, so a c
   const open = expandStroke({ points: circle(200), closed: true }, { widths: [40, 40, 40, 40] }).paths;
   assert.equal(windingAt(open, 0, 0), 0);
   assert.notEqual(windingAt(open, 200, 0), 0);
+  // Outer counterclockwise and counter clockwise, which a winding test alone cannot tell from both reversed (Fable's review of #493, note 4).
+  const sign = (P) => Math.sign(P.reduce((a, q, i) => { const r = P[(i + 1) % P.length]; return a + q[0] * r[1] - r[0] * q[1]; }, 0)); // control polygon, y up
+  assert.deepEqual(open.map((p) => sign(p.points)), [-1, 1], 'the counter (the left side) clockwise, the outer contour counterclockwise');
+});
+
+test('stroke: a round whose width just closes its counter loses ink at the fold, with no finding: the known cost until closed strokes are trimmed (#488, Fable\'s review of #493)', async () => {
+  // A flat O, 300 by 50, at 52: the half-width is just over the short radius, so the inner side folds at the ends. Its fit is a
+  // lobe of the wrong sign, which cuts the ink at (480, 400), 21 units from the skeleton at a half-width of 26, and the inner
+  // contour still reads as a sound counter. Main's node-polygon sliver turned it the right way (winding 2, wrongDirection).
+  // Recorded in docs/design/glyph-creation.md (17 December); trimming the fold (#488) should flip both assertions.
+  const points = circle(1).map(([x, y, t]) => (t ? [400 + x * 150, 400 + y * 25, t] : [400 + x * 150, 400 + y * 25]));
+  const { paths } = expandStroke({ points, closed: true }, { widths: [52, 52, 52, 52] });
+  assert.equal(windingAt(paths, 480, 400), 0, 'the known hole');
+  assert.ok(!(await strokeFindings({ points, closed: true, width: 52 }, { extremes: false })).includes('wrongDirection'), 'and no finding');
+  // Past the band the construction fills it: at 130 the narrow O of Fable's review is ink at its middle.
+  const narrow = circle(1).map(([x, y, t]) => (t ? [400 + x * 32.55, 400 + y * 151.88, t] : [400 + x * 32.55, 400 + y * 151.88]));
+  assert.notEqual(windingAt(expandStroke({ points: narrow, closed: true }, { widths: [130, 130, 130, 130] }).paths, 400, 500), 0);
 });
 
 test('stroke: a closed stroke\'s contours run the same way in every master, so its nodes pair in order (#488, Fable\'s plan review, finding 1)', () => {
