@@ -32,6 +32,20 @@ import { ulid } from '../core/ids.js';
 /** Two readings' fingerprints (readFontSteps) are the same numbers. */
 const sameFingerprint = (a, b) => !!a && !!b && ['glyphs', 'points', 'operations', 'hash'].every((k) => typeof a[k] === 'number' && a[k] === b[k]);
 
+/**
+ * The error a store worker's refusal becomes on the page: its name and stack kept, and `side: 'worker'` so a
+ * failed open says which side refused (src/app.js, docs/design/problems-and-diagnostics.md, decision of 16
+ * December 2026). A worker that crashed carries only its message.
+ * @param {{ message?: string, name?: string, stack?: string }} [info]
+ */
+function refusedByWorker({ message, name, stack } = {}) {
+  const err = /** @type {Error & { side?: string }} */ (new Error(message));
+  if (name && name !== 'Error') err.name = name;
+  if (stack) err.stack = stack;
+  err.side = 'worker';
+  return err;
+}
+
 /** The store worker's URL; a storage scope (see opfsRoot) rides along as ?scope=. */
 export function storeWorkerUrl(scope = null, base = import.meta.url) {
   const url = new URL('./storeWorker.js', base);
@@ -61,9 +75,9 @@ export function createStoreClient({ scope = null, factory = () => new Worker(sto
       pending.delete(data.id);
       if (!job) return;
       if (data.ok) job.resolve(data.result);
-      else job.reject(new Error(data.error.message));
+      else job.reject(refusedByWorker(data.error));
     };
-    worker.onerror = (e) => { for (const job of pending.values()) job.reject(new Error(e.message ?? 'store worker failed')); pending.clear(); worker = null; sent = null; };
+    worker.onerror = (e) => { for (const job of pending.values()) job.reject(refusedByWorker({ message: e.message ?? 'store worker failed' })); pending.clear(); worker = null; sent = null; };
   }
 
   async function call(method, args = {}) {
