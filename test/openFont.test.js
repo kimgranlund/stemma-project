@@ -21,8 +21,10 @@ const HOSTILE = { timeout: 3 * DEADLINE };
 const WORKER_MODULES = { readOpenTypeFont: 'readFont.js', charstringContours: 'readFont.js', readDict: 'cff.js' };
 // readOpenTypeFont runs a second time in slices (src/core/slices.js, inSlices over readFontSteps), as the page reads a
 // font (src/store/client.js), so every hostile case holds for the sliced reader too: the same refusal or the same font.
-const WORKER = `const { parentPort, workerData: { url, slicesUrl, name, args } } = require('node:worker_threads');
+// limits, when given, are set on the worker's own CHARSTRING_LIMITS first, so a case with smaller budgets runs there too.
+const WORKER = `const { parentPort, workerData: { url, slicesUrl, name, args, limits } } = require('node:worker_threads');
 import(url).then(async (m) => {
+  if (limits) Object.assign(m.CHARSTRING_LIMITS, limits);
   let out, t = performance.now();
   try { out = { value: m[name](...args) }; } catch (err) { out = { error: String(err) }; }
   const times = [performance.now() - t];
@@ -32,10 +34,13 @@ import(url).then(async (m) => {
     try { out.sliced = { value: await inSlices(m.readFontSteps(...args)) }; } catch (err) { out.sliced = { error: String(err) }; }
     times.push(performance.now() - t);
   }
-  parentPort.postMessage({ ...out, times });
+  const v8 = require('node:v8').getHeapStatistics(), mb = (n) => Math.round(n / 1048576);
+  parentPort.postMessage({ ...out, times, heap: { limitMb: mb(v8.heap_size_limit), usedMb: mb(v8.used_heap_size) } });
 });`;
 /** @type {number[]} The times, in ms, of inWorker's last reads: the reader's, then the sliced one's. */
 let readTimes = [];
+/** @type {{ limitMb: number, usedMb: number } | null} The worker's heap limit and live heap after inWorker's last reads. */
+let readHeap = null;
 /**
  * An export of src/export/readFont.js or cff.js (WORKER_MODULES) run on args in a worker thread, stopped after DEADLINE ms. A
  * reader that loops forever blocks its thread, so node:test's timeout alone cannot stop it; a worker
@@ -44,18 +49,27 @@ let readTimes = [];
  * in slices, and must return or throw the same. Each read's own time, in ms, is left in readTimes.
  * @param {string} name @param {...any} args
  */
-function inWorker(name, ...args) {
-  readTimes = [];
+const inWorker = (name, ...args) => inWorkerWith({}, name, ...args);
+
+/**
+ * inWorker with options: `limits` set on the worker's CHARSTRING_LIMITS before the read, and `maxMb`
+ * the worker's old-generation heap cap (1024 by default), past which the read fails as out of memory.
+ * A --max-old-space-size in NODE_OPTIONS overrides the cap for every thread (Node 22); readHeap says
+ * which limit held.
+ * @param {{ limits?: object, maxMb?: number }} opts @param {string} name @param {...any} args
+ */
+function inWorkerWith({ limits = null, maxMb = 1024 }, name, ...args) {
+  readTimes = []; readHeap = null;
   const url = new URL(`../src/export/${WORKER_MODULES[name]}`, import.meta.url).href;
   const slicesUrl = new URL('../src/core/slices.js', import.meta.url).href;
   return new Promise((resolve, reject) => {
     // A memory cap, so a reader that fills memory fails this test instead of the machine.
-    const w = new Worker(WORKER, { eval: true, workerData: { url, slicesUrl, name, args }, resourceLimits: { maxOldGenerationSizeMb: 1024 } });
+    const w = new Worker(WORKER, { eval: true, workerData: { url, slicesUrl, name, args, limits }, resourceLimits: { maxOldGenerationSizeMb: maxMb } });
     const timer = setTimeout(() => { w.terminate(); reject(new Error(`${name} did not return within ${DEADLINE} ms`)); }, DEADLINE);
     const done = (fn) => (v) => { clearTimeout(timer); w.terminate(); fn(v); };
     w.once('message', done((m) => {
-      const { sliced, times, ...once } = m;
-      readTimes = times;
+      const { sliced, times, heap, ...once } = m;
+      readTimes = times; readHeap = heap;
       if (name === 'readOpenTypeFont' && !isDeepStrictEqual(sliced, once)) return reject(new Error(`the sliced reader differs from the reader: ${JSON.stringify(sliced)?.slice(0, 200)}`)); // not the reader's own error, which a test's pattern would match
       return 'error' in once ? reject(new Error(once.error)) : resolve(once.value);
     }));
@@ -312,7 +326,7 @@ test('cmap: format 12 is chosen over format 4, and glyph ids past the font are d
   const bytes = await sampleOtf();
   const names = readOpenTypeFont(bytes).glyphs.map((g) => g.name);
   const n = names.indexOf('n'), o = names.indexOf('o');
-  const font = readOpenTypeFont(patched(bytes, (t) => {
+  const font = await inWorker('readOpenTypeFont', patched(bytes, (t) => {
     t.cmap = cmapTable([
       { platform: 3, encoding: 1, bytes: format4([[0x41, 0x41, n - 0x41], [0x43, 0x44, 9000 - 0x43]]) },
       { platform: 3, encoding: 10, bytes: format12([[0x41, 0x41, o], [0x42, 0x42, 9999]]) },
@@ -323,14 +337,14 @@ test('cmap: format 12 is chosen over format 4, and glyph ids past the font are d
   assert.ok(!font.glyphs.some((g) => g.unicodes.includes(0x42)), 'a glyph id the font does not have maps nothing');
   assert.ok(font.report.problems.includes('the cmap table maps 1 code point to glyphs the font does not have; they were left out'), font.report.problems.join('; '));
   // Format 4 alone: its two code points past the font are dropped and counted the same way.
-  const four = readOpenTypeFont(patched(bytes, (t) => { t.cmap = cmapTable([{ platform: 3, encoding: 1, bytes: format4([[0x41, 0x41, n - 0x41], [0x43, 0x44, 9000 - 0x43]]) }]); }));
+  const four = await inWorker('readOpenTypeFont', patched(bytes, (t) => { t.cmap = cmapTable([{ platform: 3, encoding: 1, bytes: format4([[0x41, 0x41, n - 0x41], [0x43, 0x44, 9000 - 0x43]]) }]); }));
   assert.deepEqual(four.glyphs[n].unicodes, [0x41]);
   assert.ok(four.report.problems.includes('the cmap table maps 2 code points to glyphs the font does not have; they were left out'), four.report.problems.join('; '));
 });
 
 test('cmap: a group past U+10FFFF is clamped, and ranges that cover more than Unicode are refused at once', HOSTILE, async () => {
   const bytes = await sampleOtf();
-  const font = readOpenTypeFont(patched(bytes, (t) => { t.cmap = cmapTable([{ platform: 3, encoding: 10, bytes: format12([[0x10fff0, 0xffffffff, 0]]) }]); }));
+  const font = await inWorker('readOpenTypeFont', patched(bytes, (t) => { t.cmap = cmapTable([{ platform: 3, encoding: 10, bytes: format12([[0x10fff0, 0xffffffff, 0]]) }]); }));
   const codes = font.glyphs.flatMap((g) => g.unicodes);
   assert.ok(codes.length && codes.every((c) => c <= 0x10ffff), 'no code point past U+10FFFF');
   assert.ok(font.report.problems.includes(`the cmap table maps ${16 - font.glyphs.length} code points to glyphs the font does not have; they were left out`), 'the 16 code points up to U+10FFFF, less the glyphs the font has');
@@ -359,7 +373,7 @@ test('a glyph whose charstring underflows the stack opens empty and is named in 
   const bytes = await sampleOtf();
   const names = readOpenTypeFont(bytes).glyphs.map((g) => g.name);
   const bad = patchedCff(bytes, (cff) => { cff.charStrings[names.indexOf('o')] = asm(['rmoveto', 'endchar']); });
-  const font = readOpenTypeFont(bad);
+  const font = await inWorker('readOpenTypeFont', bad);
   const o = font.glyphs.find((g) => g.name === 'o');
   assert.deepEqual(o.contours, []);
   assert.ok(font.report.problems.some((p) => /^o: rmoveto with 0 of the 2 numbers it takes; opened empty$/.test(p)), font.report.problems.join('; '));
@@ -368,12 +382,8 @@ test('a glyph whose charstring underflows the stack opens empty and is named in 
 
 test('a font whose glyphs together run past the font budget is refused', HOSTILE, async () => {
   const bytes = await sampleOtf();
-  const saved = { ...CHARSTRING_LIMITS };
-  Object.assign(CHARSTRING_LIMITS, { fontOpsMin: 20, opsPerGlyph: 1 });
-  try {
-    assert.throws(() => readOpenTypeFont(bytes), /run more than 20 operations in all/);
-  } finally { Object.assign(CHARSTRING_LIMITS, saved); }
-  assert.ok(readOpenTypeFont(bytes).glyphs.length, 'and opens with the real budget');
+  await assert.rejects(inWorkerWith({ limits: { fontOpsMin: 20, opsPerGlyph: 1 } }, 'readOpenTypeFont', bytes), /run more than 20 operations in all/);
+  assert.ok((await inWorker('readOpenTypeFont', bytes)).glyphs.length, 'and opens with the real budget');
 });
 
 test('a glyph named __proto__ is kept, under a name a project can hold, and the report says so', HOSTILE, async () => {
@@ -386,6 +396,8 @@ test('a glyph named __proto__ is kept, under a name a project can hold, and the 
     charset[1 + (gid - 1) * 2] = sid >> 8; charset[2 + (gid - 1) * 2] = sid & 255;
     cff.charset = charset;
   });
+  // The reader alone, under the deadline and in slices, then the project.
+  assert.ok((await inWorker('readOpenTypeFont', renamed)).glyphs.some((g) => g.name === '__proto__.1'));
   const { session, files } = setup();
   const o = await files.openFont({ bytes: renamed, name: 'Proto.otf', discard: true });
   assert.ok(Object.hasOwn(session.font.glyphs, '__proto__.1'), Object.keys(session.font.glyphs).join(' '));
@@ -398,12 +410,13 @@ test('a cut-short file, and a font with no horizontal metrics, are refused in wo
   const bytes = await sampleOtf();
   const { tables } = readSfnt(bytes);
   const cutHmtx = patched(bytes, (t) => { t.hmtx = t.hmtx.subarray(0, 2); });
-  assert.throws(() => readOpenTypeFont(cutHmtx), /hmtx table is shorter than the hhea table says/);
+  await assert.rejects(inWorker('readOpenTypeFont', cutHmtx), /hmtx table is shorter than the hhea table says/);
   const cutCmap = patched(bytes, (t) => { t.cmap = t.cmap.subarray(0, 12); });
-  assert.throws(() => readOpenTypeFont(cutCmap), /^Error: The file is cut short or damaged/);
+  // The worker passes the reader's error on as text, "Error: message": a plain Error, not a RangeError.
+  await assert.rejects(inWorker('readOpenTypeFont', cutCmap), /^Error: Error: The file is cut short or damaged/);
   const hhea = tables.get('hhea').slice();
   hhea[34] = 0; hhea[35] = 0;
-  assert.throws(() => readOpenTypeFont(patched(bytes, (t) => { t.hhea = hhea; })), /numberOfHMetrics is 0/);
+  await assert.rejects(inWorker('readOpenTypeFont', patched(bytes, (t) => { t.hhea = hhea; })), /numberOfHMetrics is 0/);
 });
 
 test('CFF DICT: a real number with no end nibble is refused instead of read forever', HOSTILE, async () => {
@@ -495,6 +508,7 @@ test('a font of 8,000 glyphs opens as a project in time that grows with the coun
     cff.charset = charset;
     t['CFF '] = writeCff(cff);
   });
+  assert.equal((await inWorker('readOpenTypeFont', named)).glyphs.length, count, 'the reader alone, under the deadline and in slices');
   const { session, files } = setup();
   const t0 = performance.now();
   await files.openFont({ bytes: named, name: 'Many.otf', discard: true });
@@ -566,8 +580,8 @@ test('name: 65,535 records over one 64 KB string are read in milliseconds, decod
   const mac = { platform: 1, encoding: 0, lang: 0, id: 1 }, win = { platform: 3, encoding: 1, lang: 0x409, id: 1 };
   const ranked = patched(await sampleOtf(), (t) => { t.name = nameTable([mac, win], 4); });
   const reversed = patched(await sampleOtf(), (t) => { t.name = nameTable([win, mac], 4); });
-  assert.equal(readOpenTypeFont(reversed).familyName, 'FF', 'a Mac record after it does not replace it');
-  assert.equal(readOpenTypeFont(ranked).familyName, 'FF', 'Windows English beats Mac Roman');
+  assert.equal((await inWorker('readOpenTypeFont', reversed)).familyName, 'FF', 'a Mac record after it does not replace it');
+  assert.equal((await inWorker('readOpenTypeFont', ranked)).familyName, 'FF', 'Windows English beats Mac Roman');
 });
 
 /** The sample font with `extra` more directory records, each over the whole file, after its real tables. */
@@ -619,12 +633,50 @@ test('a font whose outlines draw more points than its size allows is refused fas
   for (const ms of readTimes) assert.ok(ms < 2000, `refused in ${readTimes.map(Math.round).join(' and ')} ms`);
 });
 
-test('the point budget is two points a byte, from 250,000 to 2 million, pinned to its numbers', () => {
+test('the point budget is two points a byte, from 250,000 to 4 million, pinned to its numbers', () => {
   // Review of PR #450, round 5: the refusal test above takes its number from pointBudget, so a changed
-  // rate or ceiling passed it; these are the numbers the design doc states.
+  // rate or ceiling passed it; these are the numbers the design doc states (4 million since Kim's
+  // decision card of 17 December 2026; 2 million before).
   assert.equal(pointBudget(0), 250_000);
   assert.equal(pointBudget(500_000), 1_000_000);
-  assert.equal(pointBudget(1e9), 2_000_000);
+  assert.equal(pointBudget(1_500_000), 3_000_000);
+  assert.equal(pointBudget(1e9), 4_000_000);
+});
+
+/**
+ * The sample font with `count` glyphs that each call `calls` times a global subroutine that calls a
+ * stem hint eight times: 3 + 51 x calls + 1 operations a glyph (rmoveto, the calls, endchar) and no
+ * point drawn, so only the operation budget can stop it.
+ * @param {Uint8Array} bytes @param {number} count @param {number} calls
+ */
+function withOperations(bytes, count, calls) {
+  const leaf = asm([1, 2, 'hstem', 'return']); // 4 operations
+  const eight = asm([...Array.from({ length: 8 }, () => [0 - 107, 'callgsubr']).flat(), 'return']); // 8 x (2 + 4) + 1 = 49
+  const glyph = asm([0, 0, 'rmoveto', ...Array.from({ length: calls }, () => [1 - 107, 'callgsubr']).flat(), 'endchar']);
+  return withGlyphs(bytes, count, { charString: glyph, gsubrs: [leaf, eight] });
+}
+
+test('the operation budget is 40 million, ten a point of the point ceiling, and 40 million take under 2 s and 400 MB on one thread', HOSTILE, async (t) => {
+  // Kim's decision card of 17 December 2026 raised the ceiling with the point limit (plan section 5):
+  // the crafted fonts run 2.6 operations a point and Inter 3.0 to 3.2 (36 styles), so ten a point
+  // leaves room for denser real fonts. The worst case is a font that runs the whole budget: 40,001
+  // glyphs of 1,024 operations, refused at 40 million, and of 973, read whole (38.9 million). Each read,
+  // the reader's and the sliced one's, is timed alone, and the worker's heap is capped at 400 MB.
+  assert.equal(CHARSTRING_LIMITS.fontOpsMax, 40_000_000);
+  assert.equal(CHARSTRING_LIMITS.fontOpsMax, 10 * READ_LIMITS.points.max);
+  const count = 40_001, base = await sampleOtf();
+  const past = withOperations(base, count, 20);
+  await assert.rejects(inWorkerWith({ maxMb: 400 }, 'readOpenTypeFont', past), /run more than 40000000 operations in all/);
+  for (const ms of readTimes) assert.ok(ms < 2000, `refused in ${readTimes.map(Math.round).join(' and ')} ms`);
+  const within = withOperations(base, count, 19);
+  const r = await inWorkerWith({ maxMb: 400 }, 'readOpenTypeFont', within);
+  assert.equal(r.glyphs.length, count);
+  assert.ok(r.fingerprint.operations > 38_000_000 && r.fingerprint.operations <= 40_000_000, `ran ${r.fingerprint.operations} operations`);
+  for (const ms of readTimes) assert.ok(ms < 2000, `read in ${readTimes.map(Math.round).join(' and ')} ms`);
+  assert.ok(readHeap.usedMb < 400, `${readHeap.usedMb} MB live after the reads`);
+  // The cap holds the peak, not only what is live after: with it at 30 MB the read runs out of memory,
+  // at 60 MB it runs past 2 s (17 December 2026). Where NODE_OPTIONS lifts it, say so rather than pass quietly.
+  if (readHeap.limitMb > 400 + 64) t.diagnostic(`the 400 MB cap did not apply (heap limit ${readHeap.limitMb} MB, NODE_OPTIONS=${process.env.NODE_OPTIONS ?? ''}); only the live heap was checked`);
 });
 
 test('every curve spends three points of the budget, and the budget is refused one point short', () => {
@@ -666,5 +718,5 @@ test('CFF charset: one that ends before it names every glyph is refused, in each
   // A whole charset at the same place still reads: the refusal is about the length, not the place.
   const names = readOpenTypeFont(bytes).glyphs.map((g) => g.name);
   const whole = withCharsetAtEnd(bytes, [...readCff(readSfnt(bytes).tables.get('CFF ')).charset]);
-  assert.deepEqual(readOpenTypeFont(whole).glyphs.map((g) => g.name), names);
+  assert.deepEqual((await inWorker('readOpenTypeFont', whole)).glyphs.map((g) => g.name), names);
 });
