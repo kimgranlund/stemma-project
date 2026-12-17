@@ -144,6 +144,9 @@ const bitsToWords = (bits, n) => {
 /** OS/2 version 4. */
 export function makeOS2(info, glyphs, { maxContext = 0 } = {}) {
   const cps = glyphs.flatMap((g) => g.unicodes);
+  // Loops, not Math.min(...cps): one argument per code point overflows a worker's stack (issue #481).
+  let lowCp = 0, highCp = 0;
+  if (cps.length) { lowCp = highCp = cps[0]; for (const c of cps) { if (c < lowCp) lowCp = c; if (c > highCp) highCp = c; } }
   const widths = glyphs.map((g) => g.advance).filter((a) => a > 0);
   const avg = widths.length ? otRound(widths.reduce((s, a) => s + a, 0) / widths.length) : 0;
   const ranges = bitsToWords(info.unicodeRanges ?? unicodeRangeBits(cps), 4);
@@ -157,7 +160,7 @@ export function makeOS2(info, glyphs, { maxContext = 0 } = {}) {
   for (const p of info.panose) w.u8(p);
   for (const r of ranges) w.u32(r);
   w.tag(info.vendorID).u16(info.fsSelection)
-    .u16(cps.length ? Math.min(Math.min(...cps), 0xffff) : 0).u16(cps.length ? Math.min(Math.max(...cps), 0xffff) : 0)
+    .u16(Math.min(lowCp, 0xffff)).u16(Math.min(highCp, 0xffff))
     .i16(info.typoAscender).i16(info.typoDescender).i16(info.typoLineGap).u16(info.winAscent).u16(info.winDescent)
     .u32(pages[0]).u32(pages[1]).i16(info.xHeight).i16(info.capHeight)
     .u16(0).u16(bmp.includes(0x20) ? 0x20 : 0).u16(maxContext);

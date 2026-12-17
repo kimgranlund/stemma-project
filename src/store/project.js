@@ -151,7 +151,8 @@ export async function loadProject(fs, { seen = null, listed = null, parsed = nul
   if (seen && root != null) for (const [p, d] of tree) seen.set(p, toBytes(d));
   const { font, report: r } = await (drive ?? drain)(readSourcesSteps(tree, dsPath, { parsed }));
   report.assignedIds = r.assignedIds;
-  report.problems.push(...r.problems, ...smartProblems(font), ...exportNameProblems(font));
+  // Loops, not spreads: a font of 65,535 glyphs can name 131,070 problems, past what a call passes (issue #481).
+  for (const list of [r.problems, smartProblems(font), exportNameProblems(font)]) for (const p of list) report.problems.push(p);
   if (dsPath === '__stemma__.designspace') delete font.designspace.file;
 
   if (root != null) {
