@@ -7,12 +7,12 @@ import {
   findPoint, findPath, segmentsOf, segmentCubic, segIdFor, pathRoles, pathDirection,
   makePath, newId, normalizeStart, segmentsAtNode, pathCubics, clone, layerBounds, masterById,
 } from '../core/model.js';
-import { dist, sub, add, scale, norm, cross, signedTurn, cubicAt, cubicExtrema, reversedPoints, lineIntersection, windingNumber } from '../core/geometry.js';
+import { dist, sub, add, scale, norm, cross, signedTurn, cubicAt, cubicExtrema, reversedPoints, lineIntersection, lineNearest, windingNumber, handlesInTriangle } from '../core/geometry.js';
 import { mustPoint, mustPoints, mustPaths, mustSegment } from './util.js';
 import { replaceBetween, splitSegmentAt } from '../core/pathEdit.js';
 import { pointsFor } from './shape.js';
 
-/** @import { Font, Layer, NodeType, OpContext, Path, Point } from '../core/types.js' */
+/** @import { Cubic, Font, Layer, NodeType, OpContext, Path, Point, Segment } from '../core/types.js' */
 /** @import { Registry } from '../core/registry.js' */
 
 /**
@@ -23,6 +23,57 @@ function fnv1a(text) {
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193) >>> 0;
   return h.toString(36);
+}
+
+/** How far a piece may move when addExtremes shortens its handles: half a unit, as far as rounding already moves it (#462). */
+const SPLIT_SLACK = 0.5;
+
+/**
+ * One piece addExtremes split off, with its handles kept in their triangle once rounded to the unit grid (#339).
+ * Only a piece whose exact handles lie inside their triangle is touched, and only its handle lengths change, so its
+ * tangents, node types and node count stay as they are and every master keeps the same structure. The cut piece is
+ * kept only if it stays within SPLIT_SLACK of the exact one; otherwise the exact split stays, so the op keeps its shape.
+ * @param {{ path: Path, seg: Segment }} hit
+ */
+function keepSplitInTriangle({ path, seg }) {
+  if (seg.type !== 'cubic') return;
+  const c = segmentCubic(path, seg);
+  const [p0, p1, p2, p3] = c;
+  const a = dist(p0, p1), b = dist(p3, p2);
+  if (a < 1e-9 || b < 1e-9) return;
+  const d0 = scale(sub(p1, p0), 1 / a), d1 = scale(sub(p2, p3), 1 / b);
+  const hit = lineIntersection(p0, d0, p3, d1);
+  // An S-curve or parallel handles have no triangle; a handle already past the crossing is the curve's own shape.
+  if (!hit || hit.s <= 0 || hit.u <= 0 || hit.s < a || hit.u < b) return;
+  const k = handlesInTriangle(p0, d0, a, p3, d1, b);
+  if (!k.clamped) return;
+  const cut = [p0, add(p0, scale(d0, k.a)), add(p3, scale(d1, k.b)), p3];
+  if (pieceDistance(c, cut) > SPLIT_SLACK) return;
+  const h0 = path.points[seg.handles[0]], h1 = path.points[seg.handles[1]];
+  Object.assign(h0, { x: cut[1].x, y: cut[1].y });
+  Object.assign(h1, { x: cut[2].x, y: cut[2].y });
+}
+
+/**
+ * The largest distance from either cubic to the other, on samples (a Hausdorff distance, near enough for a half-unit gate).
+ * @param {Cubic} c @param {Cubic} d
+ */
+function pieceDistance(c, d) {
+  const N = 64;
+  const P = Array.from({ length: 4 * N + 1 }, (_, i) => cubicAt(c, i / (4 * N)));
+  const Q = Array.from({ length: 4 * N + 1 }, (_, i) => cubicAt(d, i / (4 * N)));
+  /** @param {Cubic} e @param {Cubic[number][]} pts */
+  const far = (e, pts) => {
+    let worst = 0;
+    for (let i = 0; i <= N; i++) {
+      const p = cubicAt(e, i / N);
+      let m = Infinity;
+      for (let j = 1; j < pts.length; j++) m = Math.min(m, lineNearest(pts[j - 1], pts[j], p).distance);
+      worst = Math.max(worst, m);
+    }
+    return worst;
+  };
+  return Math.max(far(d, P), far(c, Q));
 }
 
 /**
@@ -228,13 +279,16 @@ export function register(registry) {
           // Split from the end backward; the left piece keeps the parameterisation scaled by the last split.
           let span = 1;
           let current = segId;
+          const pieces = [segId];
           for (const t of ts) {
             hit = mustSegment(layer, current, ctx);
             const node = splitSegmentAt(layer, hit.path, hit.seg, t / span);
             created.push(node.id);
             span = t;
             current = segIdFor(node.id);
+            pieces.push(current);
           }
+          if (ts.length) for (const piece of pieces) keepSplitInTriangle(mustSegment(layer, piece, ctx));
         }
       }
       return { created };

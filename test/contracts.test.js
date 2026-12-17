@@ -124,6 +124,9 @@ const TABLE = [
   },
   {
     op: 'addExtremes', kb: 'operation:insert-point', must: ['point-count'],
+    // "the shape" is kept to half a unit, as far as rounding on commit moves it: a split piece's handles are shortened to stay
+    // in their triangle once rounded only where the piece moves no further (#339, 16 December 2026).
+    readings: { shape: { tolerance: 0.5 } },
     cases: (l) => l.paths.filter((path) => segmentsOf(path).some((s) => s.type === 'cubic' && cubicExtrema(segmentCubic(path, s), 'x').length + cubicExtrema(segmentCubic(path, s), 'y').length)).map((p) => ({ paths: [p.id] })),
   },
   {

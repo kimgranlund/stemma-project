@@ -3368,6 +3368,28 @@
    ]
   },
   {
+   "id": "add-extremes-split-in-triangle",
+   "category": "shape",
+   "request": "Draw a thin arc with round ends a few degrees off level, add the extremes, then check it: no handle should leave its triangle once rounded.",
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"bowl\"}},{\"op\":\"addStroke\",\"args\":{\"points\":[[241.8,278.4],[285.4,221.8,\"o\"],[355.9,192.7,\"o\"],[426.7,202.2]],\"width\":{\"Light\":12.9,\"Bold\":25.9},\"cap\":\"round\"}},{\"op\":\"addExtremes\",\"args\":{}}] -- Bowl",
+    "check"
+   ],
+   "expect": [
+    {
+     "checks": "bowl",
+     "none": [
+      "handleTriangle",
+      "zeroHandle",
+      "missingExtremum"
+     ]
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
    "id": "stroke-hairpin-inner-join",
    "category": "shape",
    "request": "Draw a stem that goes up and comes straight back down beside itself, thin in Light and heavy in Bold, then check it.",

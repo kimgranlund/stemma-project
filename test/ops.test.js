@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { registry } from '../src/kernel/index.js';
-import { segmentsOf, segmentCubic, pathDirection, findPoint } from '../src/core/model.js';
-import { cubicAt, cubicNearest, dist, signedTurn, sub } from '../src/core/geometry.js';
+import { segmentsOf, segmentCubic, pathDirection, findPoint, makeLayer, roundLayer } from '../src/core/model.js';
+import { cubicAt, cubicNearest, cubicExtrema, splitCubic, dist, signedTurn, sub, cross, norm } from '../src/core/geometry.js';
+import { checkHandleTriangle } from '../src/core/checks.js';
 import { ovalLayer, squareLayer, pt, near } from './helpers.js';
 
 const apply = (layer, op, args) => registry.apply(layer, { op, args });
@@ -156,6 +157,95 @@ test('addExtremes inserts nodes at interior extrema', () => {
   const r = apply(tilted, 'addExtremes', {});
   assert.ok(r.info.created.length >= 1);
   assert.ok(deviation(r.layer, tilted) < 0.5);
+});
+
+// #339, 16 December 2026: addExtremes keeps a split piece's handles in their triangle once rounded, where that moves the piece
+// half a unit at most; elsewhere it keeps the exact split.
+/** One open cubic as a layer. @param {number[][]} c */
+const cubicLayer = (c) => makeLayer('c', 'm1', 600, [{ closed: false, points: [c[0], [...c[1], 'o'], [...c[2], 'o'], c[3]] }]);
+/** The layer rounded as commit rounds it. @param {any} layer */
+const rounded = (layer) => roundLayer(structuredClone(layer));
+
+test('addExtremes keeps a split piece\'s handles in their triangle once rounded, moving only handle lengths (#339)', () => {
+  // A bowl with two extrema; the exact split leaves one handle that rounds past its crossing.
+  const c = [[82, 130], [294, 113], [273, 209], [47, 275]];
+  const L = cubicLayer(c);
+  const r = apply(L, 'addExtremes', {});
+  assert.deepEqual(checkHandleTriangle(rounded(r.layer)), []);
+  // The exact split, to compare: the same nodes, and every handle on the same line out of its node.
+  const C = c.map(([x, y]) => ({ x, y }));
+  const ts = [...cubicExtrema(C, 'x'), ...cubicExtrema(C, 'y')].filter((t) => t > 0.02 && t < 0.98).sort((a, b) => a - b);
+  const exact = [], pieces = [];
+  let rest = C, done = 0;
+  for (const t of ts) { const [a, b] = splitCubic(rest, (t - done) / (1 - done)); pieces.push(a); rest = b; done = t; }
+  pieces.push(rest);
+  for (const q of pieces) exact.push(q[0], q[1], q[2]);
+  exact.push(rest[3]);
+  const got = r.layer.paths[0].points;
+  assert.equal(got.length, exact.length);
+  got.forEach((p, i) => {
+    const node = p.kind === 'node', home = node ? exact[i] : exact[i % 3 === 1 ? i - 1 : i + 1];
+    if (node) assert.ok(dist(p, exact[i]) < 1e-9, `node ${i} moved`);
+    else assert.ok(Math.abs(cross(norm(sub(p, home)), norm(sub(exact[i], home)))) < 1e-9 && dist(p, home) <= dist(exact[i], home) + 1e-9, `handle ${i} left its line or grew`);
+  });
+  assert.ok(got.some((p, i) => p.kind === 'handle' && dist(p, exact[i]) > 1e-6), 'a handle was cut');
+  assert.ok(deviation(r.layer, L) < 0.5 && deviation(L, r.layer) < 0.5);
+});
+
+test('addExtremes keeps the exact split of an S-curve and a hook, whose pieces a cut would move (#339)', () => {
+  // Cutting these pieces' handles to their triangle would move them 46 and 11 units (Fable's plan review, finding 1).
+  for (const c of [[[45, 9], [248, 300], [107, 327], [334, 319]], [[323, 55], [255, 259], [297, 383], [94, 56]]]) {
+    const C = c.map(([x, y]) => ({ x, y }));
+    const ts = [...cubicExtrema(C, 'x'), ...cubicExtrema(C, 'y')].filter((t) => t > 0.02 && t < 0.98).sort((a, b) => a - b);
+    const r = apply(cubicLayer(c), 'addExtremes', {});
+    const exact = [];
+    let rest = C, done = 0;
+    for (const t of ts) { const [a, b] = splitCubic(rest, (t - done) / (1 - done)); exact.push(a[0], a[1], a[2]); rest = b; done = t; }
+    exact.push(...rest);
+    const got = r.layer.paths[0].points;
+    assert.equal(got.length, exact.length, JSON.stringify(c));
+    got.forEach((p, i) => assert.ok(dist(p, exact[i]) < 1e-9, `${JSON.stringify(c)}: point ${i} moved ${dist(p, exact[i])}`));
+  }
+});
+
+/** The pieces addExtremes cuts a cubic into at its extremes with no handle changed (the exact split). */
+function exactPieces(C) {
+  const ts = [...cubicExtrema(C, 'x'), ...cubicExtrema(C, 'y')].filter((t) => t > 0.02 && t < 0.98).sort((a, b) => a - b);
+  const pieces = [];
+  let rest = C, done = 0;
+  for (const t of ts) { const [a, b] = splitCubic(rest, (t - done) / (1 - done)); pieces.push(a); rest = b; done = t; }
+  pieces.push(rest);
+  return pieces;
+}
+/** Hausdorff distance between two cubics, on 2,000 samples each (point to point, so a hair over). */
+function hausdorff(c, d) {
+  const sample = (e) => Array.from({ length: 2001 }, (_, i) => cubicAt(e, i / 2000));
+  const P = sample(c), Q = sample(d);
+  const far = (A, B) => Math.max(...A.map((a) => Math.min(...B.map((b) => dist(a, b)))));
+  return Math.max(far(P, Q), far(Q, P));
+}
+
+test('addExtremes keeps a cut only where it moves the piece half a unit at most (#339)', () => {
+  // Each cubic is one a wider gate would cut and move: 11.98 units (pieceDistance) at cap-height scale with no gate,
+  // 2.10 with a gate of 5, 0.60 with a gate of 0.7 or more (Fable's reviews of #474). Piece by piece against the
+  // exact split, so a gate above half a unit fails here.
+  for (const c of [
+    [[1394, 317], [1351, 3662], [1367, 3677], [5091, 3724]],
+    [[3518, 994], [1104, 2127], [1558, 3078], [132, 121]],
+    [[1999, 3057], [2787, 15], [2103, 207], [191, 745]],
+  ]) {
+    const C = c.map(([x, y]) => ({ x, y }));
+    const exact = exactPieces(C);
+    const r = apply(cubicLayer(c), 'addExtremes', {});
+    assert.ok(r.info.created.length >= 1, `${JSON.stringify(c)}: addExtremes split the piece`);
+    const P = r.layer.paths[0].points;
+    assert.equal(P.length, 3 * exact.length + 1, JSON.stringify(c));
+    exact.forEach((e, k) => {
+      const got = [P[3 * k], P[3 * k + 1], P[3 * k + 2], P[3 * k + 3]];
+      const moved = hausdorff(e, got);
+      assert.ok(moved <= 0.5, `${JSON.stringify(c)}: piece ${k} moved ${moved}`);
+    });
+  }
 });
 
 test('tidy removes duplicate and collinear nodes', () => {
