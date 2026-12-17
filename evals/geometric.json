@@ -3390,6 +3390,31 @@
    ]
   },
   {
+   "id": "stroke-side-extreme",
+   "category": "shape",
+   "request": "Draw a bowl's bottom that runs into a short round end, a little thinner at the end in Bold only, add the extremes, then check it.",
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"hook\"}},{\"op\":\"addStroke\",\"args\":{\"points\":[[412.75,387.9],[412.75,339.57,\"o\"],[451.92,300.4,\"o\"],[500.25,300.4,\"smooth\"],[506.92,300.4,\"o\"],[513.58,301.24,\"o\"],[520.25,303.2]],\"widths\":[{\"Light\":70,\"Bold\":70},{\"Light\":70,\"Bold\":70},{\"Light\":70,\"Bold\":66.5}],\"cap\":\"round\"}},{\"op\":\"addExtremes\",\"args\":{}}] -- Hook",
+    "check"
+   ],
+   "expect": [
+    {
+     "checks": "hook",
+     "none": [
+      "missingExtremum",
+      "handleTriangle",
+      "zeroHandle",
+      "wrongDirection",
+      "zeroArea",
+      "openPath"
+     ]
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
    "id": "stroke-hairpin-inner-join",
    "category": "shape",
    "request": "Draw a stem that goes up and comes straight back down beside itself, thin in Light and heavy in Bold, then check it.",
