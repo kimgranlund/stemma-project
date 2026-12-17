@@ -419,21 +419,19 @@ const sideSamples = (side, t0, t1, n = 24) => Array.from({ length: n + 1 }, (_, 
 /**
  * The cubic from p, leaving along d0, to q, arriving along d1, fitted to samples of the outline it stands for (fitCubic),
  * then kept in its triangle once rounded (handlesInTriangle). Null where it strays more than EXTREME_FIT from the samples
- * (before rounding, both ways), or has an extremum inside it on the axis given (the one its node was moved onto), so
- * addExtremes would split it again. That second gate (Fable's note 6 on the plan) decides one stroke of a two-curve fuzz,
- * and there for the worse: without it that stroke has no zero handle (Fable's review of #482, note 3).
- * @param {Vec[]} samples from p to q @param {Vec} d0 @param {Vec} d1 @param {'x' | 'y'} axis
+ * (before rounding, both ways). Its callers test the extrema: capExtremeStop on the cubic, moveOntoExtremes once rounded
+ * (gridSound).
+ * @param {Vec[]} samples from p to q @param {Vec} d0 @param {Vec} d1
  * @param {{ clamped: number, short: number }} tally
  * @returns {{ a: number, b: number, c: Vec[] } | null} a, b: handle lengths along d0 from p and back along d1 from q
  */
-function fitAlong(samples, d0, d1, axis, tally) {
+function fitAlong(samples, d0, d1, tally) {
   const p = samples[0], q = samples[samples.length - 1];
   const f = fitCubic(samples, d0, scale(d1, -1));
   const a0 = dot(sub(f[1], p), d0), b0 = dot(sub(q, f[2]), d1);
   if (!(a0 > 0 && b0 > 0)) return null;
   const k = handlesInTriangle(p, d0, a0, q, scale(d1, -1), b0);
   const c = [p, add(p, scale(d0, k.a)), sub(q, scale(d1, k.b)), q];
-  if ([...cubicExtrema(c, axis)].some((u) => u > 0.02 && u < 0.98)) return null;
   const curve = Array.from({ length: 65 }, (_, i) => cubicAt(c, i / 64));
   if (Math.max(farthest(curve, samples), farthest(samples, curve)) > EXTREME_FIT) return null;
   tally.clamped += k.clamped; tally.short += k.short;
@@ -508,7 +506,7 @@ function capExtremeStop(seg, sign, ha, hb, which, delta, role, eased, limit, cou
   const sweep = Math.atan2(cross(r0, rX), dot(r0, rX));
   const samples = [...sideSamples(side, tE, tEnd), ...Array.from({ length: 24 }, (_, k) => { const a = Math.atan2(r0.y, r0.x) + (sweep * (k + 1)) / 24; return add(center, P(h * Math.cos(a), h * Math.sin(a))); })];
   samples[samples.length - 1] = X;
-  const fit = fitAlong(samples, dir, scale(v, -1), axis, { clamped: 0, short: 0 });
+  const fit = fitAlong(samples, dir, scale(v, -1), { clamped: 0, short: 0 });
   // As easeAt asks of its cubic: handles that neither round onto their nodes (this decides a test) nor leave their triangle
   // once rounded (a safeguard: no stroke found decides on it).
   const e0 = snap(E), e1 = fit && sub(snap(fit.c[1]), e0), x0 = snap(X), x1 = fit && sub(snap(fit.c[2]), x0);
@@ -774,7 +772,8 @@ function overshootingJoins(segs, sign, side, widths, joins, closed, caps) {
  * EXTREME_REACH units of arc, the node moves along the side onto it and keeps its axis handle: the piece that now spans
  * the skeleton node is fitted to samples of the exact offset (fitAlong), its end tangents fixed, and the other piece is the
  * offset of the rest of its segment. Only a merge between two curves moves, never a kink, a corner or a freed end, and
- * no node is added, so it is decided in each master. Where the refit strays or has an extreme of its own, the node stays.
+ * no node is added, so it is decided in each master. Where the refit strays, or either piece would not survive rounding, the
+ * node stays.
  * @param {SkeletonSegment[]} segs
  * @param {number} sign
  * @param {number[]} half half-widths per node
@@ -823,27 +822,32 @@ function moveOntoExtremes(segs, sign, half, ends, ranges, joins, free, tally, co
         : [...sideSamples(sideA, hit.t, 1), ...sideSamples(sideB, 0, ranges[k].tb).slice(1)];
       if (forward) samples[0] = ends[j].q0; else samples[samples.length - 1] = ends[k].q3;
       const d0 = forward ? ends[j].t0 : u, d1 = forward ? u : ends[k].t1;
-      // The rest of the other segment, from the moved node: at least 3 units of arc (as easeAt's A; this decides a test), no
-      // extreme of its own on the axis, and no further off its offset than allowed (those two are safeguards: no stroke found
-      // decides on them).
+      // The rest of the other segment, from the moved node: no extreme of its own on the axis, and no further off its offset
+      // than allowed. Kept as part of the rule, not for what they decide: neither decides a stroke of the two-curve fuzzes or
+      // #462's, and on Fable's free-form fuzz each refuses a few moves that were better made (Fable's second review of #482).
       const rest = forward ? k : j, [ra, rb] = forward ? [hit.t, ranges[k].tb] : [ranges[j].ta, hit.t];
       const restExact = sideSamples(forward ? sideB : sideA, ra, rb, 64);
-      const restLength = restExact.reduce((sum, q, i) => sum + (i ? dist(restExact[i - 1], q) : 0), 0);
       const restEnds = forward ? { ...ends[k], q0: E, t0: u } : { ...ends[j], q3: E, t1: u };
       const restPiece = drawn(rest, ra, rb, restEnds);
       const restCubic = cubicOf(restPiece);
-      if (restLength < 3 || cubicExtrema(restCubic, axis).some((t) => t > 0.02 && t < 0.98) || strayOf(restPiece, restExact) > allow(rest)) continue;
+      if (cubicExtrema(restCubic, axis).some((t) => t > 0.02 && t < 0.98) || strayOf(restPiece, restExact) > allow(rest)) continue;
+      // Once rounded, the rest keeps its handles off their nodes and inside their triangle (Fable's second review of #482, a
+      // free-form fuzz: each decides a test). A floor of 3 units of arc on the rest, kept before this, decided no stroke this
+      // does not and left one more zero handle in the two-curve fuzz, so it was dropped.
+      if (!roundsClean(restCubic)) continue;
       // A side that folds anywhere along the piece that would span the node is a fold, not a tilt: left as it is (this decides
       // a test).
       const folds = (/** @type {ReturnType<typeof exactSide>} */ sd, /** @type {number} */ t0, /** @type {number} */ t1) => Array.from({ length: 33 }, (_, i) => sd.fold(t0 + ((t1 - t0) * i) / 32)).some((f) => f <= 0);
       if (forward ? folds(sideA, ranges[j].ta, 1) || folds(sideB, 0, hit.t) : folds(sideA, hit.t, 1) || folds(sideB, 0, ranges[k].tb)) continue;
-      const fit = fitAlong(samples, d0, d1, axis, tally);
+      const fit = fitAlong(samples, d0, d1, tally);
       if (!fit) continue;
-      // The refit, once rounded to the grid, gains no extremum on the other axis that the piece it replaces lacked, else
-      // addExtremes splits it there into a piece whose handles round onto their nodes (Fable's review of #482, a two-curve
-      // fuzz; this decides a test); and keeps its handles off their nodes (a safeguard: no stroke found decides on it).
+      // The refit, once rounded to the grid, gains no extremum that the piece it replaces lacked, else addExtremes splits it
+      // there into a piece whose handles round onto their nodes: on the other axis this decides a test (Fable's review of
+      // #482); on its own axis it is Fable's note 6 on the plan, tested once rounded against the piece it replaces, and a
+      // safeguard, as is the handle on its node: no stroke found decides on either. Tested unrounded and on its own, the
+      // own-axis gate refused three strokes of the two-curve fuzz and left a zero handle on each (Fable's second review).
       const span = forward ? j : k;
-      if (!gridSound(fit.c, cubicOf(drawn(span, ranges[span].ta, ranges[span].tb, ends[span])), level ? 'x' : 'y')) continue;
+      if (!gridSound(fit.c, cubicOf(drawn(span, ranges[span].ta, ranges[span].tb, ends[span])))) continue;
       spans.set(forward ? j : k, { type: 'cubic', p0: fit.c[0], c1: fit.c[1], c2: fit.c[2], p3: fit.c[3], t0: d0, t1: d1 });
       if (forward) { ranges[k].ta = hit.t; ends[k].q0 = E; ends[k].t0 = u; ends[j].q3 = E; ends[j].t1 = u; }
       else { ranges[j].tb = hit.t; ends[j].q3 = E; ends[j].t1 = u; ends[k].q0 = E; ends[k].t0 = u; }
@@ -860,12 +864,24 @@ const cubicOf = (pc) => [pc.p0, pc.c1 ?? pc.p0, pc.c2 ?? pc.p3, pc.p3];
 
 /**
  * Whether a cubic survives rounding to the unit grid as well as the piece it replaces: once rounded, neither handle sits on
- * its node, and it has no extremum inside it on the axis given that the rounded piece it replaces lacked.
- * @param {Vec[]} c @param {Vec[]} was @param {'x' | 'y'} axis
+ * its node, and it has no extremum inside it, on either axis, that the rounded piece it replaces lacked.
+ * @param {Vec[]} c @param {Vec[]} was
  */
-function gridSound(c, was, axis) {
-  const r = c.map(snap), inside = (/** @type {Vec[]} */ q) => cubicExtrema(q, axis).some((t) => t > 0.02 && t < 0.98);
-  return dist(r[0], r[1]) > 0 && dist(r[2], r[3]) > 0 && !(inside(r) && !inside(was.map(snap)));
+function gridSound(c, was) {
+  const r = c.map(snap), w = was.map(snap), inside = (/** @type {Vec[]} */ q, /** @type {'x' | 'y'} */ ax) => cubicExtrema(q, ax).some((t) => t > 0.02 && t < 0.98);
+  return dist(r[0], r[1]) > 0 && dist(r[2], r[3]) > 0 && (/** @type {('x' | 'y')[]} */ (['x', 'y'])).every((ax) => !(inside(r, ax) && !inside(w, ax)));
+}
+
+/**
+ * Whether a cubic, once rounded to the unit grid, keeps both handles off their nodes and inside their triangle (the rules
+ * `check` holds as zeroHandle and handleTriangle).
+ * @param {Vec[]} c
+ */
+function roundsClean(c) {
+  const r = c.map(snap);
+  if (dist(r[0], r[1]) === 0 || dist(r[2], r[3]) === 0) return false;
+  const hit = lineIntersection(r[0], sub(r[1], r[0]), r[3], sub(r[2], r[3]));
+  return !(hit && hit.s > 0 && hit.u > 0 && (hit.s < 1 - 1e-6 || hit.u < 1 - 1e-6));
 }
 
 /** A segment's free ends from a plan's list. @param {string[] | undefined} list @param {number} k @returns {[boolean, boolean]} */

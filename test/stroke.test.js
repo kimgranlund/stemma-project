@@ -936,7 +936,19 @@ test('stroke: each gate on a moved node decides a stroke of the two-curve fuzz (
   // A merge whose spanning piece folds is not moved: moved, addExtremes leaves a zero handle (stroke 185; incompatible on main too).
   const fold = { points: [[280.39, 606.94], [357.12, 428.94, 'smooth'], [364.65, 411.48, 'o'], [381.84, 400.17, 'o'], [400.84, 400.17, 'smooth'], [419.04, 400.17, 'o'], [435.75, 410.21, 'o'], [444.29, 426.27]], widths: [{ Light: 33.95, Bold: 72.42 }, { Light: 35.07, Bold: 83.67 }, { Light: 38.56, Bold: 84.27 }, { Light: 54.27, Bold: 108.24 }], cap: 'butt' };
   assert.equal(zero(await strokeFindings(fold)), 0);
-  // A merge whose rest of the segment would be under 3 units is not moved: moved, the masters part after addExtremes (stroke 644).
+  // A guard (stroke 644): moved in Light onto the side's extreme 2.6 units before the node, the rest of the segment was a stub
+  // of 2.7 units and the masters parted after addExtremes. At 4b70abf a 3-unit floor refused that; now the node moves onto the
+  // extreme 0.5 units past it first, and the floor, which decided nothing else, is gone (Fable's second review of #482).
   const short = { points: [[398.86, 387.25], [400.18, 391.59, 'o'], [400.85, 396.1, 'o'], [400.85, 400.63, 'smooth'], [400.85, 413.93, 'o'], [403.62, 427.07, 'o'], [408.96, 439.24]], widths: [{ Light: 55.42, Bold: 134.18 }, { Light: 56.97, Bold: 126.47 }, { Light: 57.42, Bold: 123.3 }], cap: 'butt' };
   assert.ok(!(await strokeFindings(short)).includes('incompatible'));
+});
+
+test('stroke: a level node does not move where the rest of its segment, once rounded, would keep a handle on its node or past its triangle (#339, Fable\'s second review of #482)', async () => {
+  // A free-form two-curve fuzz (seed 11): both clean on main. Moved, the rest of the segment from the moved node was a short
+  // piece whose handle rounded onto its node in Light.
+  const zero = { points: [[581.2, 412.09], [410.38, 405.06, 'smooth'], [409.18, 405.01, 'o'], [406.83, 408.93, 'o'], [406.83, 416.42, 'smooth'], [406.83, 435.12, 'o'], [417.48, 438.83, 'o'], [433.73, 439.1]], widths: [{ Light: 28.45, Bold: 52.24 }, { Light: 23.39, Bold: 46.15 }, { Light: 18.44, Bold: 41.43 }, { Light: 22.15, Bold: 43.75 }], cap: 'round' };
+  assert.ok(!(await strokeFindings(zero, { extremes: false })).includes('zeroHandle'));
+  // Here the rest's handle, once rounded, reached past its triangle in Light.
+  const triangle = { points: [[392.73, 433.13], [387.45, 417.95, 'o'], [390.68, 404.26, 'o'], [384.48, 404.26, 'smooth'], [239.84, 404.26, 'o'], [186.43, 439.24, 'o'], [207.15, 522.11, 'smooth'], [239.37, 650.98]], widths: [{ Light: 19.41, Bold: 73.05 }, { Light: 16.59, Bold: 57.11 }, { Light: 19.03, Bold: 71.05 }, { Light: 18.51, Bold: 68.06 }], cap: 'round' };
+  assert.ok(!(await strokeFindings(triangle, { extremes: false })).includes('handleTriangle'));
 });
