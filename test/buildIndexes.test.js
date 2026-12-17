@@ -192,12 +192,18 @@ test('globRegex reads the rules\' globs', () => {
 });
 
 test('the root CONTEXT.md ends with a Facts list of dated, sourced lines, at most FACTS_MAX, and AGENTS.md links it', () => {
-  const good = '# Context\n\nWhere knowledge lives.\n\n## Facts\n\n- **2026-12-17.** Assign Kim; a review request fails ([PR 500](https://example.com/500)).\n- **2026-12-17.** Fable resets on 23 December (#500).\n';
+  const good = '# Context\n\nWhere knowledge lives.\n\n## Facts\n\nOne dated line each.\n\n- **2026-12-17.** Assign Kim; a review request fails ([PR 500](https://example.com/500)).\n- **2026-12-17.** Fable resets on 23 December (#500).\n';
   assert.deepEqual(rootContextProblems(good), []);
-  assert.match(rootContextProblems('# Context\n\n## Facts\n\n- **2026-12-17.** x (#1).\n\n## Later\n').join('\n'), /does not end with a "## Facts"/);
-  assert.match(rootContextProblems(good + '- 17 December: undated form (#2).\n').join('\n'), /fact 3 does not open with its date/);
+  assert.match(rootContextProblems('# Context\n\n## Facts\n\nIntro.\n\n- **2026-12-17.** x (#1).\n\n## Later\n').join('\n'), /does not end with a "## Facts"/);
+  assert.match(rootContextProblems(good + '- 17 December: undated form (#2).\n').join('\n'), /fact 3 is not a one-line bullet opening with a real date/);
   assert.match(rootContextProblems(good + '- **2026-12-17.** No source at all.\n').join('\n'), /fact 3 names no source/);
   assert.match(rootContextProblems(good + `${BEGIN}\n`).join('\n'), /generated part/);
+  assert.match(rootContextProblems(good + '1. **2026-12-17.** A numbered fact (#3).\n').join('\n'), /fact 3 is not a one-line bullet/, 'a numbered line is still a fact');
+  assert.match(rootContextProblems(good + '  wrapped onto a second line (#3).\n').join('\n'), /fact 3 is not a one-line bullet/, 'a wrapped line is still checked');
+  assert.match(rootContextProblems(good + '- **2026-13-45.** An impossible date (#3).\n').join('\n'), /fact 3 is not a one-line bullet opening with a real date/);
+  assert.match(rootContextProblems(good + '- **2026-12-17.** Only a code span: `pr-guard`, the #1 priority.\n').join('\n'), /fact 3 names no source/);
+  assert.match(rootContextProblems('# Context\n\n## Facts\n\n- **2026-12-17.** No intro (#1).\n').join('\n'), /no intro paragraph/);
+  assert.deepEqual(rootContextProblems('# Context\n\n## Facts\n\nAn intro paragraph\nover two lines.\n\n- **2026-12-17.** x (#1).\n'), [], 'the intro paragraph may wrap');
   const many = Array.from({ length: FACTS_MAX - 2 }, (_, i) => `- **2026-12-17.** Fact ${i} (#${i}).`).join('\n');
   assert.deepEqual(rootContextProblems(good + many + '\n'), []);
   assert.match(rootContextProblems(good + many + '\n- **2026-12-17.** One more (#99).\n').join('\n'), new RegExp(`lists ${FACTS_MAX + 1} facts`));

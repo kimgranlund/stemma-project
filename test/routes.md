@@ -2,7 +2,7 @@
 
 Whether a fresh agent, with no history, finds the right files for a real task from the entry files alone. Each row is a task in Kim's words and the route it should take: the files, in order, before the first edit. Rules in `.claude/rules/` load by path in Claude Code, so they are not listed unless the task needs one read on purpose.
 
-How to run: give each task to a fresh subagent with the instruction "Work in this repo. Stop before editing anything. List every file you read, in order, and the file you would edit first, and why." Compare its list with the route. Where it strays (reads far more, misses a file, or starts in the wrong folder), fix the entry file where it went wrong (a routing row, an `INDEX.md` hand part, a `CONTEXT.md`) and run that task again. Rerun them all after any change to `AGENTS.md`, an `INDEX.md`, a `CONTEXT.md` or an `INSTRUCTIONS.md`.
+How to run: give each task to a fresh subagent with the instruction "Work in this repo. Stop before editing anything. List every file you read, in order, and the file you would edit first, and why." Compare its list with the route. Where it strays (reads far more, misses a file, or starts in the wrong folder), fix the entry file where it went wrong (a routing row, an `INDEX.md` hand part, a `CONTEXT.md`) and run that task again. Rerun them all after any change to `AGENTS.md`, the root `CONTEXT.md`, or the hand part of an `INDEX.md`, a `CONTEXT.md` or an `INSTRUCTIONS.md`.
 
 | Id | Task | Route | Last run |
 |---|---|---|---|

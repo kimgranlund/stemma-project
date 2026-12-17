@@ -302,8 +302,8 @@ export function claudeProblems(text) {
 /**
  * What is wrong with the root CONTEXT.md (decision of 17 December 2026 in docs/design/code-rubric.md): it maps
  * where each kind of knowledge is defined and ends with a `## Facts` list of short operating facts, each a bullet
- * that opens with its date in bold (`- **2026-12-17.**`) and names its source (a link, an issue or PR number,
- * or a path in backticks), at most FACTS_MAX of them. It has no generated part, since nothing is homed at the root.
+ * on one line that opens with a real date in bold (`- **2026-12-17.**`) and names its source (a link, or an issue
+ * or PR number as `(#123)`), after one intro paragraph and with nothing else below, at most FACTS_MAX of them. It has no generated part, since nothing is homed at the root.
  * @param {string} text
  * @returns {string[]}
  */
@@ -312,11 +312,18 @@ export function rootContextProblems(text) {
   if (text.includes(BEGIN) || text.includes(END)) out.push('CONTEXT.md holds a generated part: the root CONTEXT.md is written by hand');
   const sections = [...prose(text).matchAll(/^## (.+)$/gm)].map((m) => m[1].trim());
   if (sections.at(-1) !== 'Facts') { out.push('CONTEXT.md does not end with a "## Facts" section: short operating facts go there, one dated, sourced line each'); return out; }
-  const facts = text.slice(text.lastIndexOf('\n## Facts')).split('\n').slice(1).filter((l) => /^\s*[-*] /.test(l));
+  // Below the heading: one intro paragraph, then nothing but fact bullets, each on one line.
+  const body = text.slice(text.lastIndexOf('\n## Facts') + 1).split('\n').slice(1);
+  const first = body.findIndex((l) => l.trim());
+  const introEnd = first < 0 ? body.length : body.findIndex((l, i) => i > first && !l.trim());
+  if (first >= 0 && /^\s*([-*+]|\d+\.) /.test(body[first])) out.push('CONTEXT.md Facts list has no intro paragraph: say what goes there, then list the facts');
+  const facts = (introEnd < 0 ? [] : body.slice(introEnd)).filter((l) => l.trim());
   if (facts.length > FACTS_MAX) out.push(`CONTEXT.md lists ${facts.length} facts; keep it to ${FACTS_MAX} and move the rest to their homes (a design doc's Decisions, a rule, a folder's CONTEXT.md)`);
   facts.forEach((l, i) => {
-    if (!/^- \*\*\d{4}-\d{2}-\d{2}\.\*\*/.test(l)) out.push(`CONTEXT.md fact ${i + 1} does not open with its date in bold, as "- **2026-12-17.**"`);
-    if (!/\]\([^)]+\)|#\d+|`[^`]+`/.test(l)) out.push(`CONTEXT.md fact ${i + 1} names no source: link it, or give an issue or PR number or a path in backticks`);
+    const date = l.match(/^- \*\*(\d{4})-(\d{2})-(\d{2})\.\*\* /);
+    const real = date && (() => { const d = new Date(Date.UTC(+date[1], +date[2] - 1, +date[3])); return d.getUTCMonth() === +date[2] - 1 && d.getUTCDate() === +date[3]; })();
+    if (!real) out.push(`CONTEXT.md fact ${i + 1} is not a one-line bullet opening with a real date in bold, as "- **2026-12-17.** "`);
+    if (!/\]\(https?:[^)]+\)|(?:issue|PR|pull request) #\d+|\(#\d+\)/.test(l)) out.push(`CONTEXT.md fact ${i + 1} names no source: link it, or give its issue or PR as (#123)`);
   });
   return out;
 }
@@ -357,7 +364,7 @@ export function check(root = ROOT) {
     const ids = [...c.hand.matchAll(/\b([A-Z]+\d+)\b/g)].map((m) => m[1]).filter((id) => known.has(id));
     if (ids.length) problems.push(`${file}: its hand part cites ${[...new Set(ids)].join(', ')}: rule and decision ids are listed in the generated part, from their homes`);
   }
-  const entries = [['AGENTS.md', ''], ['CLAUDE.md', ''], ['CONTEXT.md', ''], ...keyFolders(root).flatMap((f) => ['INDEX.md', 'CONTEXT.md', 'INSTRUCTIONS.md'].map((n) => [`${f}/${n}`, f]))];
+  const entries = [['AGENTS.md', ''], ['CLAUDE.md', ''], ['CONTEXT.md', ''], ['docs/INTENT.md', 'docs'], ...keyFolders(root).flatMap((f) => ['INDEX.md', 'CONTEXT.md', 'INSTRUCTIONS.md'].map((n) => [`${f}/${n}`, f]))];
   for (const [file, base] of entries) {
     const abs = join(root, file);
     if (!existsSync(abs)) continue;
