@@ -24,8 +24,8 @@ import { featureVariations, variationLookups } from './featureVars.js';
 import { flatPaths, directionFlips, reversed, segmentList, compositeOK, asF2Dot14 } from './outlines.js';
 import { curvesToQuadratic } from './cu2qu.js';
 import { designModel, normalizeValue } from '../core/variation.js';
-import { boundsUnion, resolveInfo, postscriptName, notdefLayer, caltForExport, weightValuesAreClasses } from './compile.js';
-import { makeHead, makeHhea, makeHmtx, makeMaxp, makeOS2, makeCmap, makeName, makePost, makeGlyfLoca, otRound, otRoundPoint } from './tables.js';
+import { boundsUnion, resolveInfo, postscriptName, notdefLayer, postNamesNote, caltForExport, weightValuesAreClasses } from './compile.js';
+import { makeHead, makeHhea, makeHmtx, makeMaxp, makeOS2, makeCmap, makeName, makePost, postNamesFit, customNameCount, makeGlyfLoca, otRound, otRoundPoint } from './tables.js';
 import { variableMarkAttachment } from './marks.js';
 import { makeFvar, makeAvar, makeSTAT, makeGvar, makeHvar, makeMvar, makeVarStore } from './vartables.js';
 import { optimizeTuple } from './iup.js';
@@ -547,6 +547,7 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
   notes.add('Curves are converted to quadratics within 0.001 em with the same number of points in every master, and the font carries no hinting.');
   if (source) notes.add('features.fea comes from the default master, as fontmake takes it; its positions vary only where it writes variable values, (wght=400:10 wght=700:20).');
 
+  if (!postNamesFit(glyphs)) notes.add(postNamesNote(customNameCount(glyphs)));
   const bytes = writeSfnt(tables, 'ttf');
   const familyName = font.familyName ?? info.familyName;
   return {
