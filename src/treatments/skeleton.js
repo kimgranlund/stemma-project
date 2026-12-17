@@ -203,7 +203,13 @@ export function joinedSkeleton(sk, paths) {
       const turn = (Math.acos(Math.max(-1, Math.min(1, -(u.x * v.x + u.y * v.y)))) * 180) / Math.PI;
       const d = { x: f.at.x - e.at.x, y: f.at.y - e.at.y }, slack = e.branch === f.branch ? 0 : Math.max(e.w, f.w) / 2;
       const ahead = d.x * u.x + d.y * u.y > -slack && -(d.x * v.x + d.y * v.y) > -slack;
-      if (turn < THROUGH && ahead && staysIn(e.at, f.at)) pairs.push({ i, j, turn, gap: Math.hypot(d.x, d.y) });
+      // The bridge between them runs along both ends' lines: over 20 units long, it may lean off each
+      // end's direction by at most half the turn plus 20°. Otherwise, in a junction skeletonOf merged,
+      // a tab's end pairs with a ring's far side across the block (Fable's sweeps of PR 502 find no
+      // good join past this).
+      const gap = Math.hypot(d.x, d.y), lean = Math.cos(((turn / 2 + 20) * Math.PI) / 180);
+      const along = gap <= 20 || ((d.x * u.x + d.y * u.y) / gap >= lean && -(d.x * v.x + d.y * v.y) / gap >= lean);
+      if (turn < THROUGH && ahead && along && staysIn(e.at, f.at)) pairs.push({ i, j, turn, gap });
     }
     // Straightest first; turns within 10° of each other are a tie (three collinear pieces of a bar
     // through a merged junction, or a narrow H's four stem ends), broken by the nearer pair, so the
@@ -269,12 +275,16 @@ export function joinedSkeleton(sk, paths) {
       }
       // A carried piece that turns back, runs far or leaves the ink is a guess, not a join: say so rather than draw it.
       const cx = to.x - at.x, cy = to.y - at.y, cl = Math.hypot(cx, cy);
-      if (cl > 1 && ((cx * dir.x + cy * dir.y) / cl < Math.cos(Math.PI / 3) || cl > 3 * J.r || !staysIn(at, to))) {
+      // It must also stay on the end's own line, to within half the stroke's width (a tab's end in a
+      // merged junction is otherwise carried sideways onto a ring's far side).
+      const side = Math.abs(cx * dir.y - cy * dir.x), ew = (s.points[0] === at ? s.widths[0] : s.widths[s.widths.length - 1]) / 2;
+      if (cl > 1 && ((cx * dir.x + cy * dir.y) / cl < Math.cos(Math.PI / 3) || cl > 3 * J.r || side > ew || !staysIn(at, to))) {
         return { reason: `a stroke ending near ${Math.round(at.x)}, ${Math.round(at.y)} has no clear stroke to meet in its junction` };
       }
       // The end is the stroke's first point or its last, whichever lies at this junction.
       const first = s.points[0] === at, w = first ? s.widths[0] : s.widths[s.widths.length - 1];
-      if (first) { s.points.unshift(to); s.widths.unshift(w); } else { s.points.push(to); s.widths.push(w); }
+      // An end carried onto a point the stroke already ends at (an earlier end lengthened it there) adds nothing.
+      if (cl > 1e-6) { if (first) { s.points.unshift(to); s.widths.unshift(w); } else { s.points.push(to); s.widths.push(w); } }
       meet.push(strokeOf[e.branch]);
     }
     joins.push({ at: { ...J.at }, r: J.r, through, meet });
