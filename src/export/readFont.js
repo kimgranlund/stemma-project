@@ -18,6 +18,7 @@
 import { readSfnt } from './sfnt.js';
 import { readIndex, readDict, PRIV } from './cff.js';
 import { STANDARD_STRINGS } from './cffStrings.js';
+import { drain } from '../core/slices.js';
 
 /** Top DICT operators this reader needs (two-byte ones as 1200 + b1). */
 const TOP = { charset: 15, Encoding: 16, CharStrings: 17, Private: 18, ROS: 1230, FDArray: 1236 };
@@ -46,12 +47,20 @@ export const READ_LIMITS = { nameLength: 63, points: { perByte: 2, min: 250_000,
 /** The points a file of n bytes may draw (READ_LIMITS.points). @param {number} n */
 export const pointBudget = (n) => Math.min(READ_LIMITS.points.max, Math.max(READ_LIMITS.points.min, Math.floor(n * READ_LIMITS.points.perByte)));
 
+/** @param {Uint8Array} bytes */
+export function readOpenTypeFont(bytes) { return drain(readFontSteps(bytes)); }
+
 /**
+ * readOpenTypeFont as a generator (src/core/slices.js): it yields after each glyph and each block of
+ * code points, so the page can read a font in slices (src/store/client.js) with the same code a worker
+ * runs at once. The result also carries `fingerprint`: { glyphs, points, operations, hash }, numbers
+ * the page and the store worker each compute from their own read and compare (fingerprintOf).
  * @param {Uint8Array} bytes
+ * @returns {Generator<void, any, unknown>}
  */
-export function readOpenTypeFont(bytes) {
+export function* readFontSteps(bytes) {
   try {
-    return readFont(bytes);
+    return yield* readFont(bytes);
   } catch (err) {
     // A table shorter than its own counts say reads past its end; say so plainly, not as a RangeError.
     // Nothing else here throws a RangeError: subroutines nest at most ten deep and no call spreads an
@@ -62,7 +71,7 @@ export function readOpenTypeFont(bytes) {
 }
 
 /** @param {Uint8Array} bytes */
-function readFont(bytes) {
+function* readFont(bytes) {
   const { flavor, tables } = readSfnt(bytes);
   if (flavor !== 'OTTO') throw new Error('This font has TrueType outlines (.ttf); Stemma opens CFF-flavoured .otf fonts so far.');
   for (const tag of ['head', 'hhea', 'hmtx', 'maxp', 'cmap', 'CFF ']) if (!tables.has(tag)) throw new Error(`This font has no ${tag.trim()} table, so it cannot be opened.`);
@@ -72,9 +81,9 @@ function readFont(bytes) {
   const unitsPerEm = head.getUint16(18);
   const numGlyphs = maxp.getUint16(4);
   const widths = readWidths(view('hmtx'), hhea.getUint16(34), numGlyphs);
-  const { map: unicodes, dropped } = readCmap(tables.get('cmap'), numGlyphs);
+  const { map: unicodes, dropped } = yield* readCmap(tables.get('cmap'), numGlyphs);
   const names = readNames(tables.get('name'));
-  const cff = readCffGlyphs(tables.get('CFF '), numGlyphs, pointBudget(bytes.length));
+  const cff = yield* readCffGlyphs(tables.get('CFF '), numGlyphs, pointBudget(bytes.length));
 
   const metrics = {
     ascender: os2 && os2.byteLength >= 72 ? os2.getInt16(68) : hhea.getInt16(4),
@@ -93,7 +102,9 @@ function readFont(bytes) {
   }
   const taken = new Set();
   const nextSuffix = new Map(); // per name met twice, the first .N suffix not yet tried, so naming stays linear
-  const glyphs = cff.outlines.map((contours, gid) => {
+  const glyphs = [];
+  for (let gid = 0; gid < cff.outlines.length; gid++) {
+    const contours = cff.outlines[gid];
     const codes = (byGlyph.get(gid) ?? []).sort((a, b) => a - b);
     let name = cff.names?.[gid] ?? (gid === 0 ? '.notdef' : codes.length ? `uni${codes[0].toString(16).toUpperCase().padStart(4, '0')}` : `glyph${gid}`);
     // A name met twice, or one the font model cannot hold as a key (__proto__), takes the next free
@@ -105,11 +116,13 @@ function readFont(bytes) {
       cff.problems.push(`${was === '__proto__' ? 'the glyph name __proto__, which a project cannot hold,' : `a second glyph named ${was}`} (glyph ${gid}) was opened as ${name}`);
     }
     taken.add(name);
-    return { name, unicodes: codes, width: widths[gid] ?? 0, contours };
-  });
+    glyphs.push({ name, unicodes: codes, width: widths[gid] ?? 0, contours });
+    yield;
+  }
 
   return {
     familyName: names.family || 'Untitled', styleName: names.style || 'Regular', unitsPerEm, metrics, glyphs,
+    fingerprint: cff.fingerprint,
     report: {
       flavor: 'CFF',
       tables: [...tables.keys()],
@@ -138,6 +151,9 @@ function readWidths(hmtx, numberOfHMetrics, numGlyphs) {
   return out;
 }
 
+/** A cmap read yields once a block of 4,096 code points (readFontSteps): a mask of the low bits. */
+const CMAP_BLOCK = 4095;
+
 /** Code points in Unicode, and so the most a cmap can map. */
 const UNICODE_END = 0x10ffff;
 
@@ -146,9 +162,9 @@ const UNICODE_END = 0x10ffff;
  * U+10FFFF and glyph ids past numGlyphs are dropped; a subtable whose ranges overlap until they cover
  * more code points than Unicode has (format 12) or than the BMP has (format 4) is refused, so a
  * hostile range cannot run for seconds (OpenType 1.9.1, cmap formats 4 and 12, read 16 December 2026).
- * @returns {{ map: Map<number, number>, dropped: number }} code point -> glyph id, and how many were left out
+ * @returns {Generator<void, { map: Map<number, number>, dropped: number }, unknown>} code point -> glyph id, and how many were left out
  */
-function readCmap(b, numGlyphs) {
+function* readCmap(b, numGlyphs) {
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
   const n = v.getUint16(2);
   const subs = [];
@@ -172,6 +188,7 @@ function readCmap(b, numGlyphs) {
       seen += end - start + 1;
       if (seen > UNICODE_END + 1) throw tooMany();
       for (let c = start; c <= end; c++) {
+        if (!(c & CMAP_BLOCK)) yield;
         const id = gid + c - start;
         if (id >= numGlyphs) { dropped += end - c + 1; break; }
         out.set(c, id);
@@ -188,6 +205,7 @@ function readCmap(b, numGlyphs) {
     if (start <= end) seen += end - start + 1;
     if (seen > 0x10000) throw tooMany();
     for (let c = start; c <= end && c !== 0xffff; c++) {
+      if (!(c & CMAP_BLOCK)) yield;
       let gid;
       if (!range) gid = (c + delta) & 0xffff;
       else {
@@ -240,7 +258,7 @@ function utf16(raw) {
  * Glyph names from the charset and outlines from the charstrings, by glyph id.
  * @param {Uint8Array} b @param {number} numGlyphs @param {number} points the points the font may draw (pointBudget)
  */
-function readCffGlyphs(b, numGlyphs, points) {
+function* readCffGlyphs(b, numGlyphs, points) {
   if (b[0] !== 1) throw new Error(`This font's CFF table is version ${b[0]}; Stemma opens CFF version 1 so far.`);
   const names = readIndex(b, b[2]);
   const tops = readIndex(b, names.end);
@@ -282,14 +300,38 @@ function readCffGlyphs(b, numGlyphs, points) {
   const problems = [];
   if (shortened) problems.push(`${shortened} glyph name${shortened === 1 ? ' was' : 's were'} longer than the ${max} characters OpenType allows and ${shortened === 1 ? 'was' : 'were'} shortened to ${max}`);
   const total = fontBudget(numGlyphs), budget = { left: total, total, points, pointsTotal: points };
-  const outlines = charStrings.map((cs, gid) => {
-    try { return charstringContours(cs, gsubrs, subrs, budget); } catch (err) {
+  const outlines = [];
+  let hash = 0;
+  for (let gid = 0; gid < charStrings.length; gid++) {
+    let contours;
+    try { contours = charstringContours(charStrings[gid], gsubrs, subrs, budget); } catch (err) {
       if (err instanceof FontBudgetError) throw err;
       problems.push(`${glyphNames?.[gid] ?? `glyph ${gid}`}: ${err.message}; opened empty`);
-      return [];
+      contours = [];
     }
-  });
-  return { names: glyphNames, outlines, problems };
+    hash = hashContours(hash, contours);
+    outlines.push(contours);
+    yield;
+  }
+  const fingerprint = { glyphs: numGlyphs, points: points - budget.points, operations: total - budget.left, hash };
+  return { names: glyphNames, outlines, problems, fingerprint };
+}
+
+/**
+ * A rolling hash of a glyph's outline after `h`: each contour's length, and each point's coordinates
+ * in 1/65,536 units (a charstring's 16.16 numbers, so a fraction counts) and its type. Stemma's own
+ * check, not a digest: two reads of one file must give the same numbers, so a reader that took
+ * another branch on one machine shows up (readFontSteps' fingerprint).
+ * @param {number} h @param {{ x: number, y: number, type?: string }[][]} contours
+ */
+function hashContours(h, contours) {
+  const mix = (/** @type {number} */ v) => { h = (Math.imul(h, 0x01000193) ^ v) >>> 0; };
+  mix(contours.length);
+  for (const c of contours) {
+    mix(c.length);
+    for (const p of c) { mix(Math.round(p.x * 65536) | 0); mix(Math.round(p.y * 65536) | 0); mix(p.type === 'curve' ? 2 : p.type === 'line' ? 1 : 0); }
+  }
+  return h;
 }
 
 /** String ids by glyph id (glyph 0 is .notdef, string id 0). A charset that ends before it names every glyph is refused. */

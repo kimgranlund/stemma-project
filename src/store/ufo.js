@@ -36,6 +36,7 @@ import { defaultMasterOf } from '../core/model.js';
 import { userToDesign, axesOf, DESIGNSPACE_LIB_KEY } from '../core/designspace.js';
 import { fromElement, toPlistLines } from '../formats/plist.js';
 import { readInstance } from '../formats/designspace.js';
+import { drain } from '../core/slices.js';
 
 export const MASTER_ID_KEY = 'com.stemma.masterId';
 /** UFO layer names that hold smart layers: com.stemma.smart.1, .2 ... */
@@ -277,11 +278,24 @@ function bluesToZones(info, metrics) {
  * ({ name, unicodes, glyphFields, layer, assignedIds }); those files are not read or parsed. A compiled
  * font's import builds them from its outlines (fontFile.js), and the save after it from the model it
  * saved (storeImport.js), so the import never writes glif text to read it back. A layer whose masterId
- * is already its master's, with no lib and no ufoExtra, is kept as the same object.
+ * is already its master's, with no lib and no ufoExtra, is kept as the same object. A plist path in
+ * parsed gives the plist's value in place of its text (a compiled font's glyph order and contents).
  * @param {Map<string, any>} tree @param {string} designspacePath
- * @param {{ parsed?: Map<string, { name: string, unicodes: number[], glyphFields: any, layer: any, assignedIds: number }> | null }} [opts]
+ * @param {{ parsed?: Map<string, any> | null }} [opts]
+ * @returns {{ font: any, report: { assignedIds: number, problems: any[] } }}
  */
 export function readSources(tree, designspacePath, { parsed = null } = {}) {
+  return drain(readSourcesSteps(tree, designspacePath, { parsed }));
+}
+
+/**
+ * readSources as a generator that yields after each glyph (src/core/slices.js), so the page can build
+ * a font in slices (a compiled font's open, src/store/fontFile.js) with the code every reader runs.
+ * @param {Map<string, any>} tree @param {string} designspacePath
+ * @param {{ parsed?: Map<string, any> | null }} [opts]
+ * @returns {Generator<void, { font: any, report: { assignedIds: number, problems: any[] } }, unknown>}
+ */
+export function* readSourcesSteps(tree, designspacePath, { parsed = null } = {}) {
   const report = { assignedIds: 0, problems: [] };
   const text = toText(tree.get(designspacePath));
   if (text == null) throw new Error(`The designspace ${designspacePath} is missing.`);
@@ -329,7 +343,7 @@ export function readSources(tree, designspacePath, { parsed = null } = {}) {
   const usedIds = new Set();
   for (const s of sources) {
     const ufo = join(dsDir, s.filename);
-    const r = readUFO(tree, ufo, report, parsed);
+    const r = yield* readUFO(tree, ufo, report, parsed);
     let id = r.lib[MASTER_ID_KEY] ?? s.name ?? r.info.styleName ?? basename(ufo);
     while (usedIds.has(id)) id += '*';
     usedIds.add(id);
@@ -395,8 +409,9 @@ export function readSources(tree, designspacePath, { parsed = null } = {}) {
       if (l) (glyph.intermediates ??= {})[im.id] = { ...l.layer, masterId: im.master };
     }
     font.glyphs[name] = glyph;
+    yield;
   }
-  reportIncompatibleLayers(font, report);
+  yield* reportIncompatibleLayers(font, report);
   return { font, report };
 }
 
@@ -435,8 +450,12 @@ function readLayerGlyphs(tree, ufo, dir, report, parsed) {
   return glyphs;
 }
 
-function readUFO(tree, ufo, report, parsed) {
-  const plist = (p, fallback) => { const t = toText(tree.get(join(ufo, p))); return t == null ? fallback : parsePlist(t); };
+function* readUFO(tree, ufo, report, parsed) {
+  const plist = (p, fallback) => {
+    if (parsed?.has(join(ufo, p))) return parsed.get(join(ufo, p));
+    const t = toText(tree.get(join(ufo, p)));
+    return t == null ? fallback : parsePlist(t);
+  };
   if (!tree.has(join(ufo, 'metainfo.plist'))) throw new Error(`The UFO ${ufo} is missing or has no metainfo.plist.`);
   const meta = plist('metainfo.plist', {});
   if (num(meta.formatVersion) !== 3) report.problems.push({ file: ufo, problem: `UFO format ${num(meta.formatVersion)}; Stemma reads UFO 3`, fix: 'Convert it with ufoLib or fontmake first.' });
@@ -463,6 +482,7 @@ function readUFO(tree, ufo, report, parsed) {
     if (g == null) { report.problems.push({ file: join(glyphDir, file), problem: `glyph ${name} is listed in contents.plist but the file is missing`, fix: 'Remove it from contents.plist or restore the file.' }); continue; }
     report.assignedIds += g.assignedIds;
     glyphs.set(name, g);
+    yield;
   }
   // Kerning groups and pairs (groups.plist also holds any other groups, kept as they are).
   const groups = plist('groups.plist', undefined);
@@ -472,8 +492,9 @@ function readUFO(tree, ufo, report, parsed) {
 }
 
 /** Compatible masters must carry the same path and point ids in the same order. */
-function reportIncompatibleLayers(font, report) {
+function* reportIncompatibleLayers(font, report) {
   for (const g of Object.values(font.glyphs)) {
+    yield;
     const sigs = Object.entries(g.layers).map(([mid, l]) => [mid, l.paths.map((p) => p.id + ':' + p.points.map((pt) => pt.id).join(',')).join('|')]);
     if (sigs.length < 2) continue;
     const odd = sigs.filter(([, s]) => s !== sigs[0][1]).map(([mid]) => mid);
