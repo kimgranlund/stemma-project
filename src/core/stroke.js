@@ -24,15 +24,15 @@
 // plan is passed to the other masters, so every master gets the same points
 // in the same order and they stay compatible.
 
-import { add, sub, scale, len, norm, dot, cross, dist, lerp, signedTurn, lineIntersection, cubicAt, cubicDerivative, cubicExtrema, handlesInTriangle, fitCubic } from './geometry.js';
+import { add, sub, scale, len, norm, dot, cross, dist, lerp, signedTurn, lineIntersection, cubicAt, cubicDerivative, cubicExtrema, handlesInTriangle, fitCubic, splitCubic } from './geometry.js';
 
 /** @import { Vec } from './types.js' */
 /** A skeleton point: x, y and its type ('o' for a handle; corner when left out). @typedef {[number, number, string?]} SkeletonPoint */
 /** An outline point as addPath takes it. @typedef {[number, number, string]} OutlinePoint */
 /** A skeleton segment as a cubic, between nodes a and b. @typedef {{ type: 'line' | 'cubic', c: Vec[], a: number, b: number }} SkeletonSegment */
 /** One side's offset of a segment. @typedef {{ type: 'line' | 'cubic', p0: Vec, p3: Vec, t0: Vec, t1: Vec, c1?: Vec | null, c2?: Vec | null }} Piece */
-/** @typedef {'merge' | 'kink' | 'intersect' | 'pivot' | 'round' | 'bevel' | 'miter'} JoinKind */
-/** The structural choices, passed from one master to the others. capTurns: for a round cap, the turns in degrees from its first side at which it has a node, so its extremes are nodes. @typedef {{ joins: { left: JoinKind, right: JoinKind }[], caps: string[] | null, capTurns?: (number[] | null)[] | null, free?: { left: string[], right: string[] } }} StrokePlan */
+/** @typedef {'merge' | 'kink' | 'intersect' | 'pivot' | 'round' | 'bevel' | 'miter' | 'trim'} JoinKind */
+/** The structural choices, passed from one master to the others. drop: on each side, the pieces a fold swallows (planTrims). capTurns: for a round cap, the turns in degrees from its first side at which it has a node, so its extremes are nodes. @typedef {{ joins: { left: JoinKind, right: JoinKind }[], caps: string[] | null, capTurns?: (number[] | null)[] | null, free?: { left: string[], right: string[] }, drop?: { left: number[], right: number[] } }} StrokePlan */
 /** @typedef {{ points: SkeletonPoint[], closed?: boolean }} Skeleton */
 /** Where a side stops short of a round cap: t on its skeleton segment, the cap node e inside the circle, and for a junction moved onto the side's own extreme (capExtremeStop) the side's direction there toward the cap and the handle lengths of the cubic on to the node. @typedef {{ t: number, e: number, fits: boolean, dir?: Vec, a?: number, b?: number }} CapStop */
 
@@ -702,7 +702,18 @@ export function strokePlan(skeleton, { cap = ['butt', 'butt'], join = 'miter', w
     }
   });
   for (const [j, side] of pivots) joins[j][side] = 'pivot';
-  return { joins, caps, capTurns, ...(free.left.length || free.right.length ? { free } : {}) };
+  // A side that folds by a join is trimmed where its pieces cross (planTrims), after the kinks, freed ends and pivots it reads.
+  const all = shapes.flatMap((shape, m) => (owns[m].length === n ? [{ segs: owns[m], half: shape.widths.map((w) => w / 2) }] : []));
+  /** @type {{ left: number[], right: number[] }} */
+  const drop = { left: [], right: [] };
+  if (all.length) {
+    for (const [sign, side] of /** @type {[number, 'left' | 'right'][]} */ ([[1, 'left'], [-1, 'right']])) {
+      const t = planTrims(all, sign, joins.map((jn) => jn[side]), free[side], skeleton.closed ?? false);
+      for (const j of t.trim) joins[j][side] = 'trim';
+      drop[side] = t.drop;
+    }
+  }
+  return { joins, caps, capTurns, ...(free.left.length || free.right.length ? { free } : {}), ...(drop.left.length || drop.right.length ? { drop } : {}) };
 }
 
 /**
@@ -892,15 +903,270 @@ function roundsClean(c) {
 /** A segment's free ends from a plan's list. @param {string[] | undefined} list @param {number} k @returns {[boolean, boolean]} */
 const freeOf = (list, k) => (list?.length ? [list.includes(`${k}:0`), list.includes(`${k}:1`)] : NOT_FREE);
 
+/** A piece kept shorter than this, in units of arc, after its side is trimmed at a fold, is dropped (planTrims). */
+const DROP = 3;
+
+/** A crossing of two pieces' exact offsets: s on the first (kept up to it), u on the second (kept from it), at the point. @typedef {{ s: number, u: number, at: Vec }} Crossing */
+
+/** Whether a side's exact offset folds (1 − sign·h·κ ≤ 0) anywhere from t0 to t1, sampled. @param {ReturnType<typeof exactSide>} sd @param {number} t0 @param {number} t1 */
+const foldsOn = (sd, t0, t1) => Array.from({ length: 33 }, (_, i) => sd.fold(t0 + ((t1 - t0) * i) / 32)).some((f) => f <= 0);
+
+/**
+ * Where two pieces' exact offsets on one side cross (#339, Happy's strokes 10 and 27): the first piece over its part ra of its
+ * segment, the second over rb. Found on samples, then refined by Newton's method. A crossing qualifies where the side folds
+ * (1 - sign·h·κ at 0 or under) somewhere on the part either piece would lose, and folds at neither cut; with `need` 'any',
+ * every crossing qualifies (a sharp inner join, or two pieces either side of one a fold swallows). Of those that qualify,
+ * the one that cuts away the least arc. Null where none does.
+ * @param {ReturnType<typeof exactSide>} A @param {{ ta: number, tb: number }} ra
+ * @param {ReturnType<typeof exactSide>} B @param {{ ta: number, tb: number }} rb
+ * @param {'fold' | 'any'} need
+ * @returns {Crossing | null}
+ */
+function offsetCrossing(A, ra, B, rb, need) {
+  const N = 96;
+  const sample = (/** @type {ReturnType<typeof exactSide>} */ sd, /** @type {{ ta: number, tb: number }} */ r) => {
+    const ts = Array.from({ length: N + 1 }, (_, i) => r.ta + ((r.tb - r.ta) * i) / N), ps = ts.map((t) => sd.at(t)), arc = [0];
+    for (let i = 1; i <= N; i++) arc.push(arc[i - 1] + dist(ps[i - 1], ps[i]));
+    return { ts, ps, arc };
+  };
+  const a = sample(A, ra), b = sample(B, rb);
+  /** @type {(Crossing & { lost: number }) | null} */
+  let best = null;
+  for (let i = 0; i < N; i++) {
+    const p = a.ps[i], dp = sub(a.ps[i + 1], p);
+    for (let j = 0; j < N; j++) {
+      const q = b.ps[j], dq = sub(b.ps[j + 1], q), den = cross(dp, dq);
+      if (Math.abs(den) < 1e-12) continue;
+      const x = cross(sub(q, p), dq) / den, y = cross(sub(q, p), dp) / den;
+      if (!(x >= 0 && x < 1 && y >= 0 && y < 1)) continue;
+      let s = a.ts[i] + (a.ts[i + 1] - a.ts[i]) * x, u = b.ts[j] + (b.ts[j + 1] - b.ts[j]) * y;
+      // Newton's method on A(s) = B(u), kept only where it stays inside both parts and lands closer.
+      for (let k = 0; k < 8; k++) {
+        const F = sub(A.at(s), B.at(u)), da = A.d(s), db = scale(B.d(u), -1), det = cross(da, db);
+        if (Math.abs(det) < 1e-12) break;
+        const s1 = s + cross(scale(F, -1), db) / det, u1 = u + cross(da, scale(F, -1)) / det;
+        if (!(s1 >= ra.ta && s1 <= ra.tb && u1 >= rb.ta && u1 <= rb.tb) || dist(A.at(s1), B.at(u1)) > dist(A.at(s), B.at(u))) break;
+        s = s1; u = u1;
+      }
+      const lost = (a.arc[N] - a.arc[i] - x * len(dp)) + (b.arc[j] + y * len(dq));
+      if (lost < 1e-6) continue; // the two ends meeting at a smooth node: no crossing
+      if (!(A.fold(s) > 0 && B.fold(u) > 0)) continue;
+      if (need === 'fold' && !foldsOn(A, s, ra.tb) && !foldsOn(B, rb.ta, u)) continue;
+      if (!best || lost < best.lost) best = { s, u, at: lerp(A.at(s), B.at(u), 0.5), lost };
+    }
+  }
+  return best && { s: best.s, u: best.u, at: best.at };
+}
+
+/**
+ * How addExtremes would split a cubic (it splits the outline before it is rounded): the axes of the extrema inside it, in
+ * order ('xy', '' for none), or null where a piece it splits off is not splitSound,
+ * or where rounding gives the cubic extrema it did not have. A trimmed curve whose extrema differ
+ * between masters is split differently in each, and their points part (a fold fuzz, 17 December 2026).
+ * @param {Vec[]} c @returns {string | null}
+ */
+function extremaSplit(c) {
+  const inside = (/** @type {Vec[]} */ q) => (/** @type {('x' | 'y')[]} */ (['x', 'y'])).flatMap((ax) => cubicExtrema(q, ax).filter((t) => t > 0.02 && t < 0.98).map((t) => ({ t, ax }))).sort((p, q) => p.t - q.t);
+  const ts = inside(c);
+  // Rounding must not make an extremum addExtremes did not split (check reads the rounded outline).
+  if (inside(c.map(snap)).map((e) => e.ax).join('') !== ts.map((e) => e.ax).join('')) return null;
+  let rest = c, from = 0;
+  for (const { t } of ts) {
+    const [head, tail] = splitCubic(rest, (t - from) / (1 - from));
+    if (!splitSound(head)) return null;
+    rest = tail; from = t;
+  }
+  if (ts.length && !splitSound(rest)) return null;
+  return ts.map((e) => e.ax).join('');
+}
+
+/**
+ * A piece addExtremes splits off: once rounded, its handles off their nodes and in their triangle (roundsClean), and no
+ * extremum inside it (check would find one missing).
+ * @param {Vec[]} c
+ */
+const splitSound = (c) => {
+  const r = c.map(snap);
+  return roundsClean(c) && ![...cubicExtrema(r, 'x'), ...cubicExtrema(r, 'y')].some((t) => t > 0.02 && t < 0.98);
+};
+
+/** Length of a side's exact offset from t0 to t1, sampled. @param {ReturnType<typeof exactSide>} sd @param {number} t0 @param {number} t1 */
+const arcOf = (sd, t0, t1) => { let s = 0; for (let i = 1, p = sd.at(t0); i <= 32; i++) { const q = sd.at(t0 + ((t1 - t0) * i) / 32); s += dist(p, q); p = q; } return s; };
+
+/**
+ * One side's offset of the part ta to tb of a segment, as offsetSegment draws it from that part's own ends (an end of the
+ * segment that freeEnds freed keeps its secant), as a cubic's four points.
+ * @param {SkeletonSegment} seg @param {number} sign @param {number} ha @param {number} hb @param {number} ta @param {number} tb
+ * @param {[boolean, boolean]} free
+ */
+function partCubic(seg, sign, ha, hb, ta, tb, free) {
+  const part = ta === 0 && tb === 1 ? seg : subSegment(seg, ta, tb), h0 = ha + (hb - ha) * ta, h1 = ha + (hb - ha) * tb;
+  const ends = offsetEnds(part, sign, h0, h1, [free[0] && ta === 0, free[1] && tb === 1]);
+  return cubicOf(offsetSegment(part, sign, h0, h1, ends, { clamped: 0, short: 0 }));
+}
+
+/**
+ * The joins on one side trimmed at a fold, and the pieces a fold swallows (#339, Happy's strokes 10 and 27, 17 December 2026).
+ * Where a side folds next to a join, its exact offset runs back past the neighbouring piece's and crosses it: one piece's
+ * side makes a loop, which addExtremes split into pieces whose handles rounded onto their nodes. Both pieces are cut where
+ * their exact offsets cross (offsetCrossing) and meet there at one corner node: the join becomes `trim`. It is decided
+ * from every master, so every master has the same points:
+ * - At a smooth node (merge, kink) a join is trimmed only where the side folds by it in every master: a master drawn as a
+ *   kink beside one trimmed would split differently under addExtremes (this decides a test). At a sharp (inner) join the
+ *   ends are 2h·sin(turn/2) apart, so it is trimmed where the side folds in some master and the two pieces cross in every
+ *   master, folded or not (Fable's plan review, finding 2; a safeguard: no stroke found decides on the "every").
+ * - The cut is where both sides still run forward (1 − h·κ > 0 on each): a cut inside a fold left loops (this decides the
+ *   fuzz: 153 findings gained without it).
+ * - A piece left shorter than DROP units, or with none left, or a curve whose part left still folds (as one whose side
+ *   folds along all of it, with no join of its own to cut) is swallowed; swallowed in every master, it is dropped, and its
+ *   neighbours are cut where their own offsets cross, in every master (else nothing is trimmed there). Counting a part that
+ *   still folds decides the fuzz (20 and 44 zero handles gained without it, Happy's stroke 10 with a wider Bold). A drop
+ *   the grid test below refuses is never tried again, since a whole-curve drop has no cut of its own to undo (a test). The first or last piece of an open stroke is
+ *   never dropped, since its cap starts from the side's end: a join that would leave one short keeps its join. A piece
+ *   short in only some masters stays, trimmed, in all; two neighbouring pieces are never both dropped (safeguards).
+ * - Every trimmed curve, once rounded to the grid, keeps its handles off their nodes and inside their triangle
+ *   (roundsClean), and addExtremes splits it alike in every master, into pieces that are sound once rounded, with the
+ *   extrema it has before rounding (extremaSplit). Each decides the fuzz (23, 24 and 30 findings gained without them, and
+ *   the fold fuzz's stroke 754); else the join keeps its join.
+ * Lines never fold, so two lines are never trimmed (overshootingJoins decides their inner join), nor is an outer join.
+ * Stemma's own inference: no source read clips the inner side of a stroke (docs/design/glyph-creation.md, plan for #464
+ * and #339).
+ * @param {{ segs: SkeletonSegment[], half: number[] }[]} masters each master's segments and half-widths, all of one structure
+ * @param {number} sign
+ * @param {JoinKind[]} kinds this side's joins
+ * @param {string[]} free this side's freed ends
+ * @param {boolean} closed
+ * @returns {{ trim: number[], drop: number[] }} joins to trim, pieces to drop (whose two joins are trimmed too)
+ */
+function planTrims(masters, sign, kinds, free, closed) {
+  const n = masters[0].segs.length;
+  const sides = masters.map(({ segs, half }) => segs.map((seg) => exactSide(seg, sign, half[seg.a], half[seg.b])));
+  const whole = { ta: 0, tb: 1 };
+  const smooth = (/** @type {number} */ j) => kinds[j] === 'merge' || kinds[j] === 'kink';
+  /** Each candidate join's crossing in each master (null: none there). @type {Map<number, (Crossing | null)[]>} */
+  const cuts = new Map();
+  kinds.forEach((kind, j) => {
+    const k = (j + 1) % n, segs = masters[0].segs;
+    if (!['merge', 'kink', 'pivot', 'intersect'].includes(kind) || (segs[j].type === 'line' && segs[k].type === 'line')) return;
+    const folded = sides.map((sd) => offsetCrossing(sd[j], whole, sd[k], whole, 'fold'));
+    if (!folded.some(Boolean) || (smooth(j) && !folded.every(Boolean))) return;
+    const cut = smooth(j) ? folded : folded.map((c, m) => c ?? offsetCrossing(sides[m][j], whole, sides[m][k], whole, 'any'));
+    if (!smooth(j) && cut.some((c) => !c)) return;
+    cuts.set(j, cut);
+  });
+  const before = (/** @type {number} */ p) => (p > 0 ? p - 1 : closed ? n - 1 : -1), after = (/** @type {number} */ p) => (p < n - 1 || closed ? p : -1);
+  /** @type {Map<number, Crossing[]>} */
+  let drops = new Map();
+  /** Pieces whose drop was refused: never dropped again. @type {Set<number>} */
+  const kept = new Set();
+  for (let round = 0; round <= 2 * n; round++) {
+    drops = new Map();
+    const keptBefore = kept.size;
+    /** @type {Set<number>} */
+    const bad = new Set();
+    // Each piece's part in each master: from the crossing at its start to the one at its end.
+    const range = (/** @type {number} */ p, /** @type {number} */ m) => ({ ta: cuts.get(before(p))?.[m]?.u ?? 0, tb: cuts.get(after(p))?.[m]?.s ?? 1 });
+    for (let p = 0; p < n; p++) {
+      // A curve between two pieces whose side folds in every master may be swallowed whole, with no join of its own to cut.
+      if (!cuts.has(before(p)) && !cuts.has(after(p)) && !(masters.every((_, m) => masters[m].segs[p].type === 'cubic' && foldsOn(sides[m][p], 0, 1)))) continue;
+      // Short: nothing left, under DROP units, or a curve whose part left still folds (its side still runs back).
+      const short = masters.map((_, m) => { const r = range(p, m); return !(r.tb > r.ta) || arcOf(sides[m][p], r.ta, r.tb) < DROP || (masters[m].segs[p].type === 'cubic' && foldsOn(sides[m][p], r.ta, r.tb)); });
+      if (!short.some(Boolean)) continue;
+      const own = [before(p), after(p)].filter((j) => cuts.has(j));
+      const end = !closed && (p === 0 || p === n - 1);
+      if (short.every(Boolean) && !end && n >= 3 && !kept.has(p)) {
+        const a = (p - 1 + n) % n, b = (p + 1) % n;
+        const pair = masters.map((_, m) => offsetCrossing(sides[m][a], { ta: range(a, m).ta, tb: 1 }, sides[m][b], { ta: 0, tb: range(b, m).tb }, 'any'));
+        if (pair.every(Boolean) && a !== b) { drops.set(p, /** @type {Crossing[]} */ (pair)); continue; }
+      }
+      // Short in only some masters: kept, trimmed, where it is still a piece in every master.
+      if (!short.every(Boolean) && masters.every((_, m) => range(p, m).tb > range(p, m).ta)) continue;
+      for (const j of own) bad.add(j);
+    }
+    // Two neighbouring pieces both dropped: neither is.
+    const unDrop = (/** @type {number} */ p) => { kept.add(p); for (const j of [before(p), after(p)]) if (cuts.has(j)) bad.add(j); };
+    for (const p of drops.keys()) if (drops.has((p + 1) % n) || drops.has((p - 1 + n) % n)) unDrop(p);
+    // Every trimmed curve held to the grid in every master, and split alike by addExtremes in all of them.
+    for (let p = 0; p < n && !bad.size && kept.size === keptBefore; p++) {
+      if (drops.has(p) || masters[0].segs[p].type === 'line') continue;
+      const prev = before(p) >= 0 ? (p - 1 + n) % n : -1, next = after(p) >= 0 ? (p + 1) % n : -1;
+      const startCut = drops.get(prev), endCut = drops.get(next);
+      if (!startCut && !endCut && !cuts.has(before(p)) && !cuts.has(after(p))) continue;
+      const sound = masters.map(({ segs, half }, m) => {
+        const seg = segs[p], r = range(p, m), ta = startCut ? startCut[m].u : r.ta, tb = endCut ? endCut[m].s : r.tb;
+        const c = partCubic(seg, sign, half[seg.a], half[seg.b], ta, tb, freeOf(free, p));
+        return roundsClean(c) ? extremaSplit(c) : null;
+      });
+      if (sound.every((x) => x !== null && x === sound[0])) continue;
+      for (const j of [before(p), after(p)]) if (cuts.has(j)) bad.add(j);
+      if (startCut) unDrop(prev);
+      if (endCut) unDrop(next);
+    }
+    if (!bad.size && kept.size === keptBefore) break;
+    for (const j of bad) cuts.delete(j);
+    if (round === 2 * n) { cuts.clear(); drops = new Map(); }
+  }
+  const trim = new Set(cuts.keys());
+  for (const p of drops.keys()) { trim.add((p - 1 + n) % n); trim.add(p); }
+  return { trim: [...trim].sort((x, y) => x - y), drop: [...drops.keys()].sort((x, y) => x - y) };
+}
+
+/**
+ * A side's trimmed joins applied (planTrims): each pair of kept pieces either side of a `trim` join is cut where their
+ * exact offsets cross, and both end at that point, the one corner node between them. Where this master's pieces do not
+ * cross as the plan's masters did (a plan made in other masters), the node goes, at a smooth node, halfway between the two
+ * ends, as a kink's does; at a sharp join or across a dropped piece, where the lines of the two ends' tangents cross
+ * behind both ends, as an `intersect` join's does, else halfway (Fable's plan review, finding 2).
+ * @param {SkeletonSegment[]} segs
+ * @param {number} sign
+ * @param {number[]} half half-widths per node
+ * @param {{ q0: Vec, q3: Vec, t0: Vec, t1: Vec }[]} ends each piece's ends, changed where it is trimmed
+ * @param {{ ta: number, tb: number }[]} ranges each piece's part of its segment, changed where it is trimmed
+ * @param {JoinKind[]} kinds this side's joins
+ * @param {Set<number>} dropped this side's dropped pieces
+ * @param {boolean} closed
+ * @param {{ trimmed: number, dropped: number, missed: number, short: number }} count
+ */
+function applyTrims(segs, sign, half, ends, ranges, kinds, dropped, closed, count) {
+  const n = segs.length, kept = segs.map((_, k) => k).filter((k) => !dropped.has(k));
+  count.dropped += dropped.size;
+  const sideOf = (/** @type {number} */ k) => exactSide(segs[k], sign, half[segs[k].a], half[segs[k].b]);
+  for (let i = 0; i < (closed ? kept.length : kept.length - 1); i++) {
+    const a = kept[i], b = kept[(i + 1) % kept.length];
+    if (kinds[a] !== 'trim') continue;
+    const across = b !== (a + 1) % n, smooth = !across && Math.abs(signedTurn(tangent(segs[a].c, 1), tangent(segs[b].c, 0))) < SMOOTH_TURN;
+    const A = sideOf(a), B = sideOf(b);
+    const cut = (!across && offsetCrossing(A, ranges[a], B, ranges[b], 'fold')) || (smooth ? null : offsetCrossing(A, ranges[a], B, ranges[b], 'any'));
+    if (cut) {
+      ranges[a].tb = cut.s; ranges[b].ta = cut.u;
+      const ha = half[segs[a].a], hb = half[segs[a].b], ka = half[segs[b].a], kb = half[segs[b].b];
+      const ea = offsetEnds(subSegment(segs[a], ranges[a].ta, cut.s), sign, ha + (hb - ha) * ranges[a].ta, ha + (hb - ha) * cut.s);
+      const eb = offsetEnds(subSegment(segs[b], cut.u, ranges[b].tb), sign, ka + (kb - ka) * cut.u, ka + (kb - ka) * ranges[b].tb);
+      ends[a].q3 = ends[b].q0 = cut.at; ends[a].t1 = ea.t1; ends[b].t0 = eb.t0;
+      count.trimmed++;
+      if (arcOf(A, ranges[a].ta, cut.s) < DROP || arcOf(B, cut.u, ranges[b].tb) < DROP) count.short++;
+      continue;
+    }
+    count.missed++;
+    let at = lerp(ends[a].q3, ends[b].q0, 0.5);
+    if (!smooth) {
+      const hit = lineIntersection(ends[a].q3, ends[a].t1, ends[b].q0, ends[b].t0);
+      if (hit && hit.s <= 0 && hit.u >= 0 && -hit.s < dist(ends[a].q0, ends[a].q3) && hit.u < dist(ends[b].q0, ends[b].q3)) at = hit.point;
+    }
+    ends[a].q3 = ends[b].q0 = at;
+  }
+}
+
 /**
  * Expand a skeleton. widths: one width per skeleton node. Returns { paths, plan }
  * where each path is an addPath spec { closed: true, points: [[x, y, type], ...] },
  * outer contours counterclockwise and inner ones clockwise.
  * @param {Skeleton} skeleton
  * @param {{ widths: number[], cap?: string[], join?: string, plan?: StrokePlan }} options
- * @returns {{ paths: { closed: boolean, points: OutlinePoint[] }[], plan: StrokePlan, clamps: { clamped: number, short: number }, extremes: { moved: number, missed: number } }}
+ * @returns {{ paths: { closed: boolean, points: OutlinePoint[] }[], plan: StrokePlan, clamps: { clamped: number, short: number }, extremes: { moved: number, missed: number }, folds: { trimmed: number, dropped: number, missed: number, short: number } }}
  *   clamps: handles cut back inside their triangle, and those left past it because the floor kept them off their node;
- *   extremes: level or plumb nodes and cap junctions moved onto the side's own extreme, and those left where the refit missed
+ *   extremes: level or plumb nodes and cap junctions moved onto the side's own extreme, and those left where the refit missed;
+ *   folds: joins trimmed at a fold, pieces dropped, trims drawn without a crossing here, and trimmed pieces under DROP (applyTrims)
  */
 export function expandStroke(skeleton, { widths, cap = ['butt', 'butt'], join = 'miter', plan }) {
   const { nodes, segs } = skeletonSegments(skeleton.points, skeleton.closed);
@@ -917,6 +1183,8 @@ export function expandStroke(skeleton, { widths, cap = ['butt', 'butt'], join = 
   const eased = { left: {}, right: {} };
   /** A level or plumb node or a cap junction moved onto the side's own extreme, and one the refit could not serve. */
   const extremes = { moved: 0, missed: 0 };
+  /** Joins trimmed at a fold, pieces dropped, trims drawn without a crossing in this master, and trimmed pieces kept shorter than DROP. */
+  const folds = { trimmed: 0, dropped: 0, missed: 0, short: 0 };
   if (!skeleton.closed) {
     // The end cap turns from the right side's end to the left side's; the start cap from the left side's start to the right side's.
     /** @param {SkeletonSegment} seg @param {number} sign @param {'start' | 'end'} which @param {number} delta @param {'from' | 'to'} role @param {CapStop | undefined} other where the same side stops at the other end of a one-segment stroke */
@@ -957,6 +1225,8 @@ export function expandStroke(skeleton, { widths, cap = ['butt', 'butt'], join = 
         if (tb < 1) { ends[k].q3 = e.q3; ends[k].t1 = k === k1 && cut.end?.dir ? cut.end.dir : e.t1; }
       }
     }
+    const dropped = new Set(thePlan.drop?.[side] ?? []);
+    applyTrims(segs, sign, half, ends, ranges, thePlan.joins.map((jn) => jn[side]), dropped, skeleton.closed ?? false, folds);
     // At a smooth skeleton node the exact offset turns by a corner wherever the width's rate of change
     // differs across the node. The plan says which: a merge is a smooth node, where two curves take the
     // mean of their own tangents (within SHARE of each other in every master the plan was made from) and a
@@ -980,20 +1250,21 @@ export function expandStroke(skeleton, { widths, cap = ['butt', 'butt'], join = 
       a.t1 = b.t0 = norm(add(a.t1, b.t0));
     });
     const spans = moveOntoExtremes(segs, sign, half, ends, ranges, thePlan.joins.map((jn) => jn[side]), thePlan.free?.[side], clamps, extremes);
-    return segs.map((seg, k) => {
+    return segs.flatMap((seg, k) => {
+      if (dropped.has(k)) return [];
       const span = spans.get(k);
-      if (span) return { ...span, seg, side };
+      if (span) return [{ ...span, seg, side, index: k }];
       const { ta, tb } = ranges[k];
-      if (ta === 0 && tb === 1) return { ...offsetSegment(seg, sign, half[seg.a], half[seg.b], ends[k], clamps), seg, side };
+      if (ta === 0 && tb === 1) return [{ ...offsetSegment(seg, sign, half[seg.a], half[seg.b], ends[k], clamps), seg, side, index: k }];
       const ha = half[seg.a], hb = half[seg.b];
-      return { ...offsetSegment(subSegment(seg, ta, tb), sign, ha + (hb - ha) * ta, ha + (hb - ha) * tb, ends[k], clamps), seg, side };
+      return [{ ...offsetSegment(subSegment(seg, ta, tb), sign, ha + (hb - ha) * ta, ha + (hb - ha) * tb, ends[k], clamps), seg, side, index: k }];
     });
   };
   const L = sideOf(1, 'left'), R = sideOf(-1, 'right');
 
   /**
    * Points of one side: [[x, y, type]], joins applied; closed sides wrap.
-   * @param {(Piece & { seg: SkeletonSegment })[]} pieces
+   * @param {(Piece & { seg: SkeletonSegment, index: number })[]} pieces the kept pieces: a dropped one's neighbours meet at a trim
    * @param {'left' | 'right'} side
    * @returns {OutlinePoint[]}
    */
@@ -1007,18 +1278,18 @@ export function expandStroke(skeleton, { widths, cap = ['butt', 'butt'], join = 
     const n = pieces.length;
     // Where each piece starts and ends, after joins move them.
     const start = pieces.map((pc) => pc.p0), end = pieces.map((pc) => pc.p3);
-    /** @param {number} j */
-    const joinAt = (j) => thePlan.joins[j][side];
+    /** The join after kept piece j: its own, or a trim across the pieces dropped after it. @param {number} j */
+    const joinAt = (j) => (pieces[(j + 1) % n].index === (pieces[j].index + 1) % segs.length ? thePlan.joins[pieces[j].index][side] : 'trim');
     /** @type {{ skipStart?: boolean, type?: string, extra?: OutlinePoint[], arc?: OutlinePoint[] }[]} */
     const between = []; // extra points after piece j's end, before piece j+1's start
-    for (let j = 0; j < thePlan.joins.length; j++) {
+    for (let j = 0; j < (skeleton.closed ? n : n - 1); j++) {
       const a = pieces[j], b = pieces[(j + 1) % n];
       const kind = joinAt(j);
       const centerNode = nodes[a.seg.b];
       const smoothType = centerNode.type === 'corner' ? 'corner' : 'smooth';
-      if (kind === 'merge' || kind === 'kink') {
+      if (kind === 'merge' || kind === 'kink' || kind === 'trim') {
         const m = lerp(a.p3, b.p0, 0.5);
-        end[j] = m; start[(j + 1) % n] = m; between[j] = { skipStart: true, type: kind === 'kink' ? 'corner' : smoothType };
+        end[j] = m; start[(j + 1) % n] = m; between[j] = { skipStart: true, type: kind === 'merge' ? smoothType : 'corner' };
       } else if (kind === 'intersect') {
         const hit = lineIntersection(a.p3, a.t1, b.p0, b.t0);
         const m = hit ? hit.point : lerp(a.p3, b.p0, 0.5);
@@ -1056,7 +1327,7 @@ export function expandStroke(skeleton, { widths, cap = ['butt', 'butt'], join = 
 
   if (skeleton.closed) {
     const a = walk(L, 'left'), b = walk(R, 'right');
-    return { paths: orient([{ closed: true, points: a }, { closed: true, points: b }]), plan: thePlan, clamps, extremes };
+    return { paths: orient([{ closed: true, points: a }, { closed: true, points: b }]), plan: thePlan, clamps, extremes, folds };
   }
   // Open: right side forward, end cap, left side backward, start cap.
   const right = walk(R, 'right'), leftSide = walk(L, 'left');
@@ -1080,7 +1351,7 @@ export function expandStroke(skeleton, { widths, cap = ['butt', 'butt'], join = 
   // pivot: overshootingJoins). Its node polygon's area had the wrong sign on a thin curved stroke whose sides stopped short of a
   // cap by different amounts, and the curves' own area does on a side that folds past the skeleton in one master only;
   // either way a reversed master no longer matched the others point for point (#339, Fable's review of PR #462).
-  return { paths: [{ closed: true, points }], plan: thePlan, clamps, extremes };
+  return { paths: [{ closed: true, points }], plan: thePlan, clamps, extremes, folds };
 }
 
 /**
