@@ -1,9 +1,9 @@
 // Times opening a compiled font as a project (docs/design/opening-compiled-fonts.md, decision of 16
 // December 2026) on a crafted font (test/fixtures/craftedFont.js) of --glyphs glyphs of 105 points
-// each (18,900: 1.98 million points, under the 2 million a font may hold).
+// each (18,900: 1.98 million points; 37,800: 3.97 million, under the 4 million a font may hold).
 //
 //   node --expose-gc scripts/bench-open-font.mjs [--glyphs 18900] [--max-major-gc-ms N]
-//   node scripts/bench-open-font.mjs --browser http://localhost:5173/ [--glyphs 18900] [--font file.otf]
+//   node scripts/bench-open-font.mjs --browser http://localhost:5173/ [--glyphs 37800] [--font file.otf]
 //
 // In Node it runs the store worker's import on a store in memory, then its copy to storage, then two
 // saves with no edit, and prints each one's time, the time spent in major garbage collections and the
@@ -11,10 +11,14 @@
 // and its copy (a collection's entry can come after the step that caused it) take longer: the import
 // writes no glif text and makes no second model, so at 2 million points they stay well under a second
 // (measured 16 December 2026; see the decision).
-// With --browser it drives a running `npm start` in Playwright's Chromium: the font goes in through the
-// File menu's font input, then a save with no edit, another, a one-glyph edit and a save; for each, the
-// wall time, the longest main-thread task (longtask) and the renderer processes' peak resident memory,
-// page and store worker together.
+// With --browser it drives a running `npm start` in Playwright's Chromium, as the gate for the point
+// limit (section 5 of the page-side plan; the decision of 17 December 2026): the font goes in through
+// the File menu's font input; a one-glyph edit and a save are made while the copy to browser storage
+// still runs; then two saves with no edit, a one-glyph edit and a save; then the page is loaded again
+// and the project reopened from browser storage. For each phase it prints the wall time, the longest
+// main-thread task (longtask) and the renderer processes' peak resident memory, page and store worker
+// together; the copy's longest task leaves out the edit made during it. Last comes one `gate` line
+// with the rows the gate table holds, so runs can be put side by side.
 
 import { writeFileSync, readFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -73,44 +77,93 @@ async function browser(url) {
   const server = await chromium.launchServer();
   const b = await chromium.connect(server.wsEndpoint());
   const renderers = () => descendants(server.process().pid).filter((p) => { try { return readFileSync(`/proc/${p}/cmdline`, 'utf8').includes('--type=renderer'); } catch { return false; } });
-  let peak = 0;
-  const sampler = setInterval(() => { peak = Math.max(peak, rss(renderers())); }, 200);
+  let peak = 0, peakAll = 0;
+  const sampler = setInterval(() => { const kb = rss(renderers()); peak = Math.max(peak, kb); peakAll = Math.max(peakAll, kb); }, 200);
+  const gate = {};
   try {
     const page = await b.newPage();
-    await page.goto(url);
-    await page.waitForFunction(() => window.stemma?.session?.font && window.stemma?.files);
-    await page.evaluate(() => { window.__tasks = []; new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__tasks.push(e.duration); }).observe({ type: 'longtask', buffered: true }); });
-    const phase = async (what, fn) => {
-      await page.evaluate(() => { window.__tasks.length = 0; });
-      peak = rss(renderers());
-      const t0 = Date.now();
-      const out = await fn();
-      const ms = Date.now() - t0;
-      await page.waitForTimeout(300);
-      const longest = Math.round(Math.max(0, ...(await page.evaluate(() => window.__tasks))));
-      console.log(JSON.stringify({ phase: what, ms, longestTask: longest, peakRendererMB: Math.round(peak / 1024), ...(out ?? {}) }));
+    // Every long task, with its start, so a window of the run (the copy, less the edit made in it) can be read.
+    const ready = async () => {
+      await page.waitForFunction(() => window.stemma?.session?.font && window.stemma?.files);
+      await page.evaluate(() => {
+        window.__tasks = [];
+        new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__tasks.push([e.startTime, e.duration]); }).observe({ type: 'longtask', buffered: true });
+      });
     };
-    const before = await page.evaluate(() => window.stemma.session.font.project?.manifest?.id ?? null);
-    await phase('open', async () => {
-      await page.setInputFiles('[data-act=font-input]', file);
-      await page.waitForFunction((id) => (window.stemma.session.font.project?.manifest?.id ?? null) !== id, before, { timeout: 600000, polling: 100 });
-      const shown = Date.now();
-      await page.evaluate(() => window.stemma.files.store.list()); // queued behind the copy to storage
-      return { copyAfterShownMs: Date.now() - shown };
-    });
+    const now = () => page.evaluate(() => performance.now());
+    /** The longest task that started in [from, to), leaving out those that started in a skipped window. */
+    const longest = (from, to = Infinity, skip = []) => page.evaluate(([a, z, out]) => Math.round(Math.max(0, ...window.__tasks
+      .filter(([t]) => t >= a && t < z && !out.some(([s, e]) => t >= s && t < e)).map(([, d]) => d))), [from, to === Infinity ? 1e15 : to, skip]);
+    const print = (what, fields) => console.log(JSON.stringify({ phase: what, ...fields, peakRendererMB: Math.round(peak / 1024) }));
+    const settle = () => page.waitForTimeout(300); // a long task is reported after it ends
+    /** One phase: its wall time, longest task and peak memory. */
+    const phase = async (what, fn) => {
+      peak = rss(renderers());
+      const t0 = await now(), w0 = Date.now();
+      const out = await fn();
+      const ms = Date.now() - w0;
+      await settle();
+      const fields = { ms, longestTask: await longest(t0), ...(out ?? {}) };
+      print(what, fields);
+      return fields;
+    };
+    const projectOf = () => page.evaluate(() => window.stemma.session.font.project?.manifest?.id ?? null);
     const save = () => page.evaluate(async () => ({ filesChanged: (await window.stemma.files.save()).filesChanged }));
-    await phase('first save, no edit', save);
-    await phase('second save, no edit', save);
-    await phase('edit one glyph', () => page.evaluate(() => {
+    const edit = () => page.evaluate(() => {
       const s = window.stemma.session, name = Object.keys(s.font.glyphs)[5], m = s.font.masters[0].id;
       s.tools.edit([{ op: 'setWidth', args: { width: s.font.glyphs[name].layers[m].width + 7 } }], { glyph: name });
-    }));
-    await phase('save after the edit', save);
+    });
+
+    await page.goto(url);
+    await ready();
+    const before = await projectOf();
+    // The open, to the font shown: the project changes when loadFont has the page's own font.
+    peak = rss(renderers());
+    const tOpen = await now(), wOpen = Date.now();
+    await page.setInputFiles('[data-act=font-input]', file);
+    await page.waitForFunction((id) => (window.stemma.session.font.project?.manifest?.id ?? null) !== id, before, { timeout: 600000, polling: 100 });
+    const shownMs = Date.now() - wOpen, tShown = await now(), wShown = Date.now();
+    const id = await projectOf();
+    // The copy to browser storage runs on in the store worker; edit one glyph and save while it does.
+    const tEdit = await now();
+    const wEdit = Date.now();
+    await edit();
+    const editMs = Date.now() - wEdit;
+    await settle();
+    const tEditEnd = await now();
+    const editDuringCopy = await longest(tEdit, tEditEnd);
+    const wSave = Date.now();
+    const saved = await save(); // queued behind the copy, then answered
+    const saveDuringCopyMs = Date.now() - wSave;
+    await page.evaluate(() => window.stemma.files.store.list()); // answers once the copy is done
+    const copyAfterShownMs = Date.now() - wShown;
+    await settle();
+    const tCopyEnd = await now();
+    print('open', { ms: shownMs, longestTask: await longest(tOpen, tShown) });
+    print('edit one glyph during the copy', { ms: editMs, longestTask: editDuringCopy });
+    print('copy to storage, after shown', { ms: copyAfterShownMs, longestTask: await longest(tShown, tCopyEnd, [[tEdit, tEditEnd]]), saveDuringCopyMs, ...saved });
+    Object.assign(gate, {
+      openLongestTask: await longest(tOpen, tShown), shownMs, editDuringCopyLongestTask: editDuringCopy,
+      copyLongestTask: await longest(tShown, tCopyEnd, [[tEdit, tEditEnd]]), copyAfterShownMs, saveDuringCopyMs,
+    });
+    gate.firstSaveMs = (await phase('first save, no edit', save)).ms;
+    gate.secondSaveMs = (await phase('second save, no edit', save)).ms;
+    gate.editLongestTask = (await phase('edit one glyph', edit)).longestTask;
+    gate.saveAfterEditMs = (await phase('save after the edit', save)).ms;
+    // Reopen from browser storage in a page loaded afresh: the store worker reads the project back.
+    await page.reload();
+    await ready();
+    const reopen = await phase('reopen from storage', async () => {
+      await page.evaluate((project) => window.stemma.files.files.open({ project, discard: true }), id);
+      await page.waitForFunction((p) => window.stemma.session.font.project?.manifest?.id === p, id, { timeout: 600000, polling: 100 });
+    });
+    Object.assign(gate, { reopenShownMs: reopen.ms, reopenLongestTask: reopen.longestTask });
   } finally {
     clearInterval(sampler);
     await b.close();
     await server.close();
   }
+  console.log(JSON.stringify({ phase: 'gate', ...gate, peakRendererMB: Math.round(peakAll / 1024) }));
 }
 
 /** Every process below pid (Linux /proc). @param {number} pid */

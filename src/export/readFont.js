@@ -36,13 +36,13 @@ const READ = new Set(['head', 'hhea', 'hmtx', 'maxp', 'cmap', 'name', 'OS/2', 'p
  * - points: the outline points the whole font may draw, at most `perByte` for each byte of the file,
  *   never fewer than `min` nor more than `max`; past the budget the font is refused. Stemma's own:
  *   Inter Bold draws 0.14 a byte (87,135 points in 626,056 bytes), so 2 a byte is 14 times that. The
- *   ceiling is set by what opening the result as a project costs, not by the reader: 1.9 million
- *   points read in 0.6 s and 320 MB, then open as a project in 27 s and 2.6 GB (Node 22, 16 December
- *   2026; docs/design/opening-compiled-fonts.md, Decisions).
+ *   ceiling is set by what opening the result as a project costs in the browser, not by the reader:
+ *   4 million since Kim's decision card of 17 December 2026, at the gate of page and worker memory
+ *   at most 2.5 GB (docs/design/opening-compiled-fonts.md, Decisions); 2 million before.
  * The charstring operations a font may run are budgeted in CHARSTRING_LIMITS; the cmap maps at most
  * the code points Unicode has; the tables are views into the file, never copies.
  */
-export const READ_LIMITS = { nameLength: 63, points: { perByte: 2, min: 250_000, max: 2_000_000 } };
+export const READ_LIMITS = { nameLength: 63, points: { perByte: 2, min: 250_000, max: 4_000_000 } };
 
 /** The points a file of n bytes may draw (READ_LIMITS.points). @param {number} n */
 export const pointBudget = (n) => Math.min(READ_LIMITS.points.max, Math.max(READ_LIMITS.points.min, Math.floor(n * READ_LIMITS.points.perByte)));
@@ -368,11 +368,13 @@ const bias = (subrs) => subrs.length < 1240 ? 107 : subrs.length < 33900 ? 1131 
  * Stemma's own: #5177 sets none, but a subroutine that calls another several times, ten levels down,
  * runs its operators fan-out^10 times. An operation is one number or operator read, subroutines
  * included. Inter Bold (2,926 glyphs) runs at most 342 in a glyph and 284,307 in all, so a glyph may
- * run 20,000 and a font 1,000 per glyph (at least a million, at most 20 million; 20 million take
- * under a second). A glyph past its budget opens empty and is named in the report; a font past its
- * budget is refused.
+ * run 20,000 and a font 1,000 per glyph, at least a million and at most 40 million: ten a point of
+ * READ_LIMITS.points.max, as the 36 Inter styles run 3.0 to 3.2 a point and the crafted fonts of the
+ * bench 2.6 (Kim's decision card, 17 December 2026; 20 million before). 40 million take under 2 s and
+ * 400 MB on one thread (test/openFont.test.js). A glyph past its budget opens empty and is named in
+ * the report; a font past its budget is refused.
  */
-export const CHARSTRING_LIMITS = { stack: 48, depth: 10, glyphOps: 20_000, opsPerGlyph: 1_000, fontOpsMin: 1_000_000, fontOpsMax: 20_000_000 };
+export const CHARSTRING_LIMITS = { stack: 48, depth: 10, glyphOps: 20_000, opsPerGlyph: 1_000, fontOpsMin: 1_000_000, fontOpsMax: 40_000_000 };
 
 /** The operations a font of n glyphs may run in all. @param {number} n */
 const fontBudget = (n) => Math.min(CHARSTRING_LIMITS.fontOpsMax, Math.max(CHARSTRING_LIMITS.fontOpsMin, n * CHARSTRING_LIMITS.opsPerGlyph));
