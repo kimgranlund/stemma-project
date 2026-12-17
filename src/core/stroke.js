@@ -823,8 +823,10 @@ function moveOntoExtremes(segs, sign, half, ends, ranges, joins, free, tally, co
       if (forward) samples[0] = ends[j].q0; else samples[samples.length - 1] = ends[k].q3;
       const d0 = forward ? ends[j].t0 : u, d1 = forward ? u : ends[k].t1;
       // The rest of the other segment, from the moved node: no extreme of its own on the axis, and no further off its offset
-      // than allowed. Kept as part of the rule, not for what they decide: neither decides a stroke of the two-curve fuzzes or
-      // #462's, and on Fable's free-form fuzz each refuses a few moves that were better made (Fable's second review of #482).
+      // than allowed. The fuzzes count only check's findings and cannot see what these guard: a rest drawn further off its
+      // true offset than before (#391's kind: a part's side no longer matching its round to the unit) and a second extreme on
+      // the axis just beside the moved node. On the free-form fuzz every stroke they refuse has its finding on main as well
+      // (Fable's third review of #482).
       const rest = forward ? k : j, [ra, rb] = forward ? [hit.t, ranges[k].tb] : [ranges[j].ta, hit.t];
       const restExact = sideSamples(forward ? sideB : sideA, ra, rb, 64);
       const restEnds = forward ? { ...ends[k], q0: E, t0: u } : { ...ends[j], q3: E, t1: u };
@@ -846,8 +848,11 @@ function moveOntoExtremes(segs, sign, half, ends, ranges, joins, free, tally, co
       // #482); on its own axis it is Fable's note 6 on the plan, tested once rounded against the piece it replaces, and a
       // safeguard, as is the handle on its node: no stroke found decides on either. Tested unrounded and on its own, the
       // own-axis gate refused three strokes of the two-curve fuzz and left a zero handle on each (Fable's second review).
-      const span = forward ? j : k;
-      if (!gridSound(fit.c, cubicOf(drawn(span, ranges[span].ta, ranges[span].tb, ends[span])))) continue;
+      const span = forward ? j : k, was = cubicOf(drawn(span, ranges[span].ta, ranges[span].tb, ends[span]));
+      if (!gridSound(fit.c, was)) continue;
+      // Nor, once rounded, a handle past its triangle where the piece it replaces had none (Fable's third review of #482, a
+      // free-form fuzz: this decides a test).
+      if (!roundsClean(fit.c) && roundsClean(was)) continue;
       spans.set(forward ? j : k, { type: 'cubic', p0: fit.c[0], c1: fit.c[1], c2: fit.c[2], p3: fit.c[3], t0: d0, t1: d1 });
       if (forward) { ranges[k].ta = hit.t; ends[k].q0 = E; ends[k].t0 = u; ends[j].q3 = E; ends[j].t1 = u; }
       else { ranges[j].tb = hit.t; ends[j].q3 = E; ends[j].t1 = u; ends[k].q0 = E; ends[k].t0 = u; }

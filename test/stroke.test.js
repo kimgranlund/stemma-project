@@ -952,3 +952,10 @@ test('stroke: a level node does not move where the rest of its segment, once rou
   const triangle = { points: [[392.73, 433.13], [387.45, 417.95, 'o'], [390.68, 404.26, 'o'], [384.48, 404.26, 'smooth'], [239.84, 404.26, 'o'], [186.43, 439.24, 'o'], [207.15, 522.11, 'smooth'], [239.37, 650.98]], widths: [{ Light: 19.41, Bold: 73.05 }, { Light: 16.59, Bold: 57.11 }, { Light: 19.03, Bold: 71.05 }, { Light: 18.51, Bold: 68.06 }], cap: 'round' };
   assert.ok(!(await strokeFindings(triangle, { extremes: false })).includes('handleTriangle'));
 });
+
+test('stroke: a level node does not move where the refit across it, once rounded, would leave a handle past its triangle (#339, Fable\'s third review of #482)', async () => {
+  // A free-form two-curve fuzz (seed 31, stroke 3013): clean on main. Moved in Bold, the refit that spans the node kept a
+  // handle past its triangle once rounded, where the piece it replaced had none.
+  const tri = { points: [[195.04, 311.15], [350.96, 382.3, 'smooth'], [365.58, 388.97, 'o'], [389.61, 384.48, 'o'], [389.61, 390.92, 'smooth'], [389.61, 399.21, 'o'], [367.34, 398.94, 'o'], [332.26, 411.85]], widths: [{ Light: 22.61, Bold: 27.85 }, { Light: 20.5, Bold: 23.59 }, { Light: 18.29, Bold: 23.56 }, { Light: 24.6, Bold: 36.02 }], cap: 'square' };
+  assert.ok(!(await strokeFindings(tri, { extremes: false })).includes('handleTriangle'));
+});
