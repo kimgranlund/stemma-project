@@ -5,7 +5,7 @@ import { createSession } from '../src/agent/session.js';
 import { parseApply, runCommand } from '../src/agent/cli.js';
 import { checkCompatibility } from '../src/core/checks.js';
 import { findPoint, makeLayer, layerBounds, flattenPath } from '../src/core/model.js';
-import { polygonArea } from '../src/core/geometry.js';
+import { polygonArea, lineNearest } from '../src/core/geometry.js';
 import { fillLines } from '../src/treatments/fillLines.js';
 import { skeletonOf, joinedSkeleton } from '../src/treatments/skeleton.js';
 import { measureLayer } from '../src/measure/index.js';
@@ -1017,7 +1017,9 @@ test('#461 slice 1: joinedSkeleton carries centre lines through junctions: T, H,
   const read = (/** @type {number[][][]} */ loops) => {
     const sk = skeletonOf(makeLayer('g', 'm', 500, loops.map((points) => ({ closed: true, points }))).paths, { spacing: 8, reach: 10 });
     assert.ok(!('reason' in sk), 'reason' in sk ? sk.reason : '');
-    return joinedSkeleton(/** @type {any} */ (sk));
+    const j = joinedSkeleton(/** @type {any} */ (sk));
+    assert.ok(!('reason' in j), 'reason' in j ? j.reason : '');
+    return /** @type {any} */ (j);
   };
   const near = (/** @type {any} */ p, /** @type {number} */ x, /** @type {number} */ y, tol = 2) => Math.hypot(p.x - x, p.y - y) <= tol;
   const ends = (/** @type {any} */ s) => [s.points[0], s.points[s.points.length - 1]];
@@ -1057,8 +1059,8 @@ test('#461 slice 1: the sample n joins the same way in both masters: the stem ru
   for (const m of ['m-light', 'm-bold']) {
     const sk = skeletonOf(font.glyphs.n.layers[m].paths, { spacing: 8, reach: 10 });
     assert.ok(!('reason' in sk));
-    const j = joinedSkeleton(/** @type {any} */ (sk));
-    assert.deepEqual(j.strokes.map((s) => s.ends.join('-')), ['cut-cut', 'meet-cut'], m);
+    const j = /** @type {any} */ (joinedSkeleton(/** @type {any} */ (sk)));
+    assert.deepEqual(j.strokes.map((/** @type {any} */ s) => s.ends.join('-')), ['cut-cut', 'meet-cut'], m);
     const [stem, arch] = j.strokes;
     assert.ok(stem.points.every((p) => Math.abs(p.x - stem.points[0].x) <= 2), `${m}: the stem is one plumb line from foot to nub`);
     assert.ok(Math.abs(arch.points[0].x - stem.points[0].x) <= 2, `${m}: the arch starts on the stem's centre line`);
@@ -1066,11 +1068,13 @@ test('#461 slice 1: the sample n joins the same way in both masters: the stem ru
   }
 });
 
-test('#461 slice 1 review: an end meets a closed stroke on its closing segment, never its own point; three arms at 120° meet the centre; a narrow H keeps its stems', () => {
+test('#461 slice 1 review: closing segments, own strokes, the 50° ceiling, narrow H, an A\'s apex and collinear pieces', () => {
   const read = (/** @type {number[][][]} */ loops) => {
     const sk = skeletonOf(makeLayer('g', 'm', 500, loops.map((points) => ({ closed: true, points }))).paths, { spacing: 8, reach: 10 });
     assert.ok(!('reason' in sk), 'reason' in sk ? sk.reason : '');
-    return { sk: /** @type {any} */ (sk), j: joinedSkeleton(/** @type {any} */ (sk)) };
+    const j = joinedSkeleton(/** @type {any} */ (sk));
+    assert.ok(!('reason' in j), 'reason' in j ? j.reason : '');
+    return { sk: /** @type {any} */ (sk), j: /** @type {any} */ (j) };
   };
   const near = (/** @type {any} */ p, /** @type {number} */ x, /** @type {number} */ y) => Math.hypot(p.x - x, p.y - y) <= 2;
   // A square 8: the ring closes at one of the bar's junctions; the bar meets the ring's centre line at both.
@@ -1094,6 +1098,9 @@ test('#461 slice 1 review: an end meets a closed stroke on its closing segment, 
     for (const end of s.ends.flatMap((e, i) => (e === 'meet' ? [i] : []))) {
       const pts = end ? [...s.points].reverse() : s.points;
       assert.ok(Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) > 1, 'a meeting end is carried somewhere, not copied');
+      const rest = pts.slice(2);
+      const onOwn = rest.some((p, i) => i + 1 < rest.length && lineNearest(p, rest[i + 1], pts[0]).distance < 1);
+      assert.ok(onOwn, 'the bowl\'s end lands on its own stroke\'s centre line further along');
       meets++;
     }
   }
@@ -1108,10 +1115,23 @@ test('#461 slice 1 review: an end meets a closed stroke on its closing segment, 
   assert.notEqual(y.joins[0].at, sk.junctions[0].at, 'the join holds its own copy too');
   // An H with a narrow counter: skeletonOf merges its two junctions into one, and the stems still run
   // up their own sides (not a left foot into a right top), and the bar still meets both stems.
-  const narrow = read([[[0, 0], [100, 0], [100, 300], [220, 300], [220, 0], [320, 0], [320, 700], [220, 700], [220, 400], [100, 400], [100, 700], [0, 700]]]).j;
-  assert.deepEqual(narrow.strokes.map((s) => s.closed ? 'closed' : s.ends.join('-')).sort(), ['cut-cut', 'cut-cut', 'meet-meet']);
-  for (const x of [50, 270]) assert.ok(narrow.strokes.some((s) => !s.closed && s.ends.join() === 'cut,cut' && s.points.every((p) => Math.abs(p.x - x) <= 2)), `a stem runs plumb at x ${x}`);
-  const hb = /** @type {any} */ (narrow.strokes.find((s) => s.ends.join() === 'meet,meet'));
-  const hbEnds = [hb.points[0], hb.points[hb.points.length - 1]];
-  assert.ok(hbEnds.some((p) => near(p, 50, 350)) && hbEnds.some((p) => near(p, 270, 350)), `the bar runs 50 to 270 on y 350, not ${JSON.stringify(hbEnds)}`);
+  for (const c of [40, 80, 120]) {
+    const R = 100 + c;
+    const narrow = read([[[0, 0], [100, 0], [100, 300], [R, 300], [R, 0], [R + 100, 0], [R + 100, 700], [R, 700], [R, 400], [100, 400], [100, 700], [0, 700]]]).j;
+    assert.deepEqual(narrow.strokes.map((/** @type {any} */ s) => s.closed ? 'closed' : s.ends.join('-')).sort(), ['cut-cut', 'cut-cut', 'meet-meet'], `counter ${c}`);
+    for (const x of [50, R + 50]) assert.ok(narrow.strokes.some((/** @type {any} */ s) => s.ends.join() === 'cut,cut' && s.points.every((/** @type {any} */ p) => Math.abs(p.x - x) <= 2)), `counter ${c}: a stem runs plumb at x ${x}`);
+    const hb = narrow.strokes.find((/** @type {any} */ s) => s.ends.join() === 'meet,meet');
+    const hbEnds = [hb.points[0], hb.points[hb.points.length - 1]];
+    assert.ok(hbEnds.some((p) => near(p, 50, 350)) && hbEnds.some((p) => near(p, R + 50, 350)), `counter ${c}: the bar runs 50 to ${R + 50} on y 350, not ${JSON.stringify(hbEnds)}`);
+  }
+  // An A: the diagonals meet at the apex, though the crossing is far from the trimmed end (an acute meeting).
+  const A = read([[[79.3, -6.3], [101.6, 97.5], [298.4, 97.5], [320.7, -6.3], [379.3, 6.3], [229.3, 706.3], [200, 700], [170.7, 706.3], [20.7, 6.3]], [[200, 556.8], [288.8, 142.5], [111.2, 142.5]]]).j;
+  const leg = A.strokes.find((/** @type {any} */ s) => s.ends.join() === 'cut,meet');
+  assert.ok(leg && Math.hypot(leg.points[leg.points.length - 1].x - 200, leg.points[leg.points.length - 1].y - 703) <= 8, 'the left diagonal runs to the apex');
+  // A bar over two stems, turned 25° and 77°: the bar's three collinear pieces are one stroke, whatever the sampling.
+  for (const deg of [0, 25, 77]) {
+    const r = (deg * Math.PI) / 180, turn = (/** @type {number[]} */ [x, y]) => [200 + (x - 200) * Math.cos(r) - (y - 350) * Math.sin(r), 350 + (x - 200) * Math.sin(r) + (y - 350) * Math.cos(r)];
+    const pi = read([[[0, 600], [130, 600], [130, 0], [210, 0], [210, 600], [290, 600], [290, 0], [370, 0], [370, 600], [500, 600], [500, 700], [0, 700]].map(turn)]).j;
+    assert.deepEqual(pi.strokes.map((/** @type {any} */ s) => s.branches.length).sort(), [1, 1, 3], `turned ${deg}°: the bar is one stroke of three pieces`);
+  }
 });

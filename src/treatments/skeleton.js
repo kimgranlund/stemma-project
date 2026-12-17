@@ -159,8 +159,10 @@ const THROUGH = 50; // degrees: branch ends turning less than this through a jun
  * junction where its own line, carried on, crosses it (a T's stem, an H's bar), or the junction's
  * centre when nothing runs through. A chain of branches that comes back to where it started is
  * closed. Each join lists the strokes through it and the strokes that meet it there.
+ * A join it cannot read (an end whose carried piece would turn back or run past three junction
+ * radii) comes back as a reason, as skeletonOf's own refusals do, so nothing is drawn by guess.
  * @param {{ branches: Branch[], junctions: Junction[] }} sk skeletonOf's result
- * @returns {{ strokes: JoinedStroke[], joins: Join[] }}
+ * @returns {{ strokes: JoinedStroke[], joins: Join[] } | { reason: string }}
  */
 export function joinedSkeleton(sk) {
   const centres = sk.branches.map((b) => b.a.map((p, i) => ({ x: (p.x + b.b[i].x) / 2, y: (p.y + b.b[i].y) / 2 })));
@@ -183,16 +185,19 @@ export function joinedSkeleton(sk) {
     for (let i = 0; i < ends.length; i++) for (let j = i + 1; j < ends.length; j++) {
       const e = ends[i], f = ends[j], u = e.dir, v = f.dir;
       // Continuing each other: one end points out of the junction the way the other points in,
-      // each lies ahead of the other, and on its line to within half the strokes' width. skeletonOf
-      // merges junctions whose balls overlap (an H with a narrow counter is one junction), so
-      // direction alone would join a left foot to a right top and a bar's two ends to each other.
+      // each lies ahead of the other, and the two lie within 2.5 junction radii (across the junction,
+      // not across a counter). skeletonOf merges junctions whose balls overlap (an H with a narrow
+      // counter is one junction), so direction alone would join a left foot to a right top. A
+      // branch's own two ends face away from each other, so they must lie strictly ahead.
       const turn = (Math.acos(Math.max(-1, Math.min(1, -(u.x * v.x + u.y * v.y)))) * 180) / Math.PI;
-      const d = { x: f.at.x - e.at.x, y: f.at.y - e.at.y }, slack = Math.max(e.w, f.w) / 2;
-      const ahead = d.x * u.x + d.y * u.y >= -slack && -(d.x * v.x + d.y * v.y) >= -slack;
-      const inLine = Math.abs(u.x * d.y - u.y * d.x) <= slack && Math.abs(v.x * d.y - v.y * d.x) <= slack;
-      if (turn < THROUGH && ahead && inLine) pairs.push({ i, j, turn });
+      const d = { x: f.at.x - e.at.x, y: f.at.y - e.at.y }, slack = e.branch === f.branch ? 0 : Math.max(e.w, f.w) / 2;
+      const ahead = d.x * u.x + d.y * u.y > -slack && -(d.x * v.x + d.y * v.y) > -slack;
+      const gap = Math.hypot(d.x, d.y);
+      if (turn < THROUGH && ahead && gap <= 2.5 * J.r) pairs.push({ i, j, turn, gap });
     }
-    pairs.sort((p, q) => p.turn - q.turn);
+    // Straightest first; turns within 10° of each other are a tie (three collinear pieces of a bar
+    // through a merged junction), broken by the nearer pair, so the middle piece is never orphaned.
+    pairs.sort((p, q) => Math.round(p.turn / 10) - Math.round(q.turn / 10) || p.gap - q.gap);
     const used = new Set();
     for (const { i, j } of pairs) {
       if (used.has(i) || used.has(j)) continue;
@@ -248,8 +253,13 @@ export function joinedSkeleton(sk) {
       const { at, dir } = endOf(e.branch, e.side, J.r);
       let to = { ...J.at }, best = Infinity;
       for (const t of through) {
-        const hit = meetOn(strokes[t].points, strokes[t].closed, at, dir, J);
+        const hit = meetOn(strokes[t].points, strokes[t].closed, t === strokeOf[e.branch], at, dir, J);
         if (hit && hit.d < best) { best = hit.d; to = hit.p; }
+      }
+      // A carried piece that turns back or runs far is a guess, not a join: say so rather than draw it.
+      const cx = to.x - at.x, cy = to.y - at.y, cl = Math.hypot(cx, cy);
+      if (cl > 1 && ((cx * dir.x + cy * dir.y) / cl < Math.cos(Math.PI / 3) || cl > 3 * J.r)) {
+        return { reason: `a stroke ending near ${Math.round(at.x)}, ${Math.round(at.y)} has no clear stroke to meet in its junction` };
       }
       // The end is the stroke's first point or its last, whichever lies at this junction.
       const first = s.points[0] === at, w = first ? s.widths[0] : s.widths[s.widths.length - 1];
@@ -262,15 +272,16 @@ export function joinedSkeleton(sk) {
 }
 
 /**
- * Where a ray from an end crosses a stroke's centre line within twice a junction's radius of the
- * end: the nearest crossing ahead, else the line's point nearest the end. Distances are from the
- * end, not the junction's centre, since a junction skeletonOf merged has one centre for several. A
- * closed line includes its closing segment. The segments that hold the end itself are skipped, so
- * an end that meets its own stroke (the bowl of a 6 meeting its stem) is not met at its own point.
- * @param {Vec[]} line @param {boolean} closed @param {Vec} at @param {Vec} dir @param {{ at: Vec, r: number }} J
+ * Where a ray from an end crosses a stroke's centre line, within twice the junction's radius of
+ * the end or of the junction's centre (an acute meeting, as at an A's apex, crosses far from the
+ * end): the nearest crossing ahead, else the line's point nearest the end. A closed line includes
+ * its closing segment. The segments that hold the end itself are skipped, and an end's own stroke
+ * gives no nearest point, so an end that meets its own stroke (the bowl of a 6 meeting its stem)
+ * is never met at or beside its own point.
+ * @param {Vec[]} line @param {boolean} closed @param {boolean} own @param {Vec} at @param {Vec} dir @param {{ at: Vec, r: number }} J
  * @returns {{ p: Vec, d: number } | null}
  */
-function meetOn(line, closed, at, dir, J) {
+function meetOn(line, closed, own, at, dir, J) {
   /** @type {{ p: Vec, d: number } | null} */
   let hit = null, near = null;
   const n = closed ? line.length : line.length - 1;
@@ -278,7 +289,9 @@ function meetOn(line, closed, at, dir, J) {
     const a = line[i], b = line[(i + 1) % line.length];
     if (a === at || b === at) continue;
     const x = lineIntersection(at, dir, a, { x: b.x - a.x, y: b.y - a.y });
-    if (x && x.s > 1e-6 && x.s <= 2 * J.r && x.u >= 0 && x.u <= 1 && (!hit || x.s < hit.d)) hit = { p: x.point, d: x.s };
+    const close = x && (x.s <= 2 * J.r || Math.hypot(x.point.x - J.at.x, x.point.y - J.at.y) <= 2 * J.r);
+    if (x && close && x.s > 1e-6 && x.u >= 0 && x.u <= 1 && (!hit || x.s < hit.d)) hit = { p: x.point, d: x.s };
+    if (own) continue;
     const q = lineNearest(a, b, at);
     if (q.distance <= 2 * J.r && (!near || q.distance < near.d)) near = { p: q.point, d: q.distance };
   }
