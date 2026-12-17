@@ -203,6 +203,8 @@ test('the root CONTEXT.md ends with a Facts list of dated, sourced lines, at mos
   assert.match(rootContextProblems(good + '- **2026-13-45.** An impossible date (#3).\n').join('\n'), /fact 3 is not a one-line bullet opening with a real date/);
   assert.match(rootContextProblems(good + '- **2026-12-17.** Only a code span: `pr-guard`, the #1 priority.\n').join('\n'), /fact 3 names no source/);
   assert.match(rootContextProblems('# Context\n\n## Facts\n\n- **2026-12-17.** No intro (#1).\n').join('\n'), /no intro paragraph/);
+  assert.match(rootContextProblems('# Context\n\n## Facts\n\nOne line each.\n- 17 December: undated, unsourced.\n').join('\n'), /fact 1 is not a one-line bullet[\s\S]*fact 1 names no source/, 'a bullet right below the intro is checked');
+  assert.match(rootContextProblems('# Context\n\n## Facts\n\nOne line each.\n  - 17 December: no trailing newline').join('\n'), /fact 1 is not a one-line bullet/);
   assert.deepEqual(rootContextProblems('# Context\n\n## Facts\n\nAn intro paragraph\nover two lines.\n\n- **2026-12-17.** x (#1).\n'), [], 'the intro paragraph may wrap');
   const many = Array.from({ length: FACTS_MAX - 2 }, (_, i) => `- **2026-12-17.** Fact ${i} (#${i}).`).join('\n');
   assert.deepEqual(rootContextProblems(good + many + '\n'), []);
@@ -217,5 +219,7 @@ test('the root CONTEXT.md ends with a Facts list of dated, sourced lines, at mos
     assert.deepEqual(entry(root).filter((p) => p.includes('CONTEXT')), []);
     writeFileSync(join(root, 'CONTEXT.md'), good.replace('Where knowledge lives.', 'Rules: `docs/gone.md`.'));
     assert.match(entry(root).join('\n'), /CONTEXT\.md names docs\/gone\.md, which does not exist/);
+    writeFileSync(join(root, 'docs', 'INTENT.md'), '# Intent\n\n- **P-001.** `src/gone/`.\n');
+    assert.match(entry(root).join('\n'), /docs\/INTENT\.md names src\/gone\//, 'docs/INTENT.md paths are checked');
   } finally { rmSync(root, { recursive: true }); }
 });

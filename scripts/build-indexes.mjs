@@ -315,9 +315,10 @@ export function rootContextProblems(text) {
   // Below the heading: one intro paragraph, then nothing but fact bullets, each on one line.
   const body = text.slice(text.lastIndexOf('\n## Facts') + 1).split('\n').slice(1);
   const first = body.findIndex((l) => l.trim());
-  const introEnd = first < 0 ? body.length : body.findIndex((l, i) => i > first && !l.trim());
+  const end = body.findIndex((l, i) => i > first && (!l.trim() || /^\s*([-*+]|\d+\.) /.test(l)));
+  const introEnd = first < 0 ? body.length : end < 0 ? body.length : end;
   if (first >= 0 && /^\s*([-*+]|\d+\.) /.test(body[first])) out.push('CONTEXT.md Facts list has no intro paragraph: say what goes there, then list the facts');
-  const facts = (introEnd < 0 ? [] : body.slice(introEnd)).filter((l) => l.trim());
+  const facts = body.slice(introEnd).filter((l) => l.trim());
   if (facts.length > FACTS_MAX) out.push(`CONTEXT.md lists ${facts.length} facts; keep it to ${FACTS_MAX} and move the rest to their homes (a design doc's Decisions, a rule, a folder's CONTEXT.md)`);
   facts.forEach((l, i) => {
     const date = l.match(/^- \*\*(\d{4})-(\d{2})-(\d{2})\.\*\* /);
