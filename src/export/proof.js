@@ -1,9 +1,9 @@
 // A proof sample compared against the exact bytes of a built font (issue #86).
 //
-//   readBinary(opentype, bytes)                             -> { cmap, glyph(gid), kern(a, b), italicAngle, names }
+//   readBinary(opentype, bytes)                             -> { cmap, glyph(gid), kern(a, b), italicAngle, names, named }
 //   sourceRuns(font, resolved, text)                        -> [{ index, char, glyph, missing, advance, offset }]
 //   binaryRuns(bin, text)                                   -> [{ index, char, gid, glyph, missing, advance, offset }]
-//   compareRuns(source, binary, { active })                 -> { runs, differences, missingInBinary, ... }
+//   compareRuns(source, binary, { active, named })          -> { runs, differences, missingInBinary, ... }
 //
 // No shaping engine runs here. Both sides are read as a sequence of advances:
 // one glyph per character through the cmap, its advance, and a pair offset
@@ -19,7 +19,11 @@ import { loadOpentype } from './compile.js';
 import { resolveExportTarget, skipExportGlyphs } from './sources.js';
 import { swapLayers } from './derive.js';
 
-/** The parts of a font binary a sample comparison reads. `opentype` is the vendored module. */
+/**
+ * The parts of a font binary a sample comparison reads. `opentype` is the vendored module. `named` is
+ * false when the binary carries no glyph names: a .ttf with post format 3.0, or a CID-keyed CFF, whose
+ * glyphs opentype.js names cidNNNNN (issue #487).
+ */
 function readBinary(opentype, bytes) {
   const ab = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
   const f = opentype.parse(ab);
@@ -35,6 +39,7 @@ function readBinary(opentype, bytes) {
     italicAngle: f.tables.post?.italicAngle ?? 0,
     names: { family: f.names?.fontFamily?.en ?? null, style: f.names?.fontSubfamily?.en ?? null, postscript: f.names?.postScriptName?.en ?? null },
     glyphCount: f.numGlyphs,
+    named: !(f.isCIDFont || (f.outlinesFormat === 'truetype' && f.tables.post?.version === 3)),
   };
 }
 
@@ -88,15 +93,17 @@ function binaryRuns(bin, text, font = { glyphs: {} }) {
 /**
  * Source and binary side by side, character by character. `active` is the
  * sample's active occurrence (an index into the characters), marked on its run
- * and on the two gaps around it.
+ * and on the two gaps around it. With `named` false the binary carries no glyph
+ * names, so glyph names are not compared (the cmap still picks each glyph) and
+ * the result says so.
  */
-function compareRuns(source, binary, { active = null } = {}) {
+function compareRuns(source, binary, { active = null, named = true } = {}) {
   const runs = source.map((s, i) => {
     const b = binary[i];
     const diff = [];
     if (s.missing !== b.missing) diff.push(b.missing ? 'missing in the binary' : 'missing in the source');
     if (!s.missing && !b.missing) {
-      if (s.glyph !== b.glyph) diff.push(`glyph ${s.glyph} in the source, ${b.glyph} in the binary`);
+      if (named && s.glyph !== b.glyph) diff.push(`glyph ${s.glyph} in the source, ${b.glyph} in the binary`);
       if (s.advance !== b.advance) diff.push(`advance ${s.advance} in the source, ${b.advance} in the binary`);
     }
     if (i + 1 < source.length && s.offset !== b.offset) diff.push(`offset to the next glyph ${s.offset} in the source, ${b.offset} in the binary`);
@@ -111,7 +118,9 @@ function compareRuns(source, binary, { active = null } = {}) {
     .map((i) => ({ between: [runs[i].char, runs[i + 1].char], at: [i, i + 1], source: runs[i].source.offset, binary: runs[i].binary.offset }));
   return {
     measured: 'advances',
-    note: 'A sequence of advances: one glyph per character through the cmap, its advance and its kerning with the next glyph. No shaping engine ran, so substitutions and contextual alternates are not compared.',
+    note: 'A sequence of advances: one glyph per character through the cmap, its advance and its kerning with the next glyph. No shaping engine ran, so substitutions and contextual alternates are not compared.'
+      + (named ? '' : ' The binary carries no glyph names, so glyph names are not compared and a /name is not found in it.'),
+    ...(named ? {} : { namesCompared: false }),
     runs,
     ...(active != null ? { active: { index: active, char: runs[active]?.char ?? null, gaps } } : {}),
     differences: runs.filter((r) => r.differences).length,
@@ -132,6 +141,6 @@ export async function compareSample({ font, tree = null, srcDir = '', target, te
   let resolved = resolveExportTarget(font, target.kind === 'derived' ? target.source : target, { tree, srcDir });
   // A derived italic's advances are its upright's after the swaps; the slant keeps every width.
   if (target.kind === 'derived') resolved = { ...resolved, layers: swapLayers(font, resolved.layers, target.recipe.swaps, { skip: skipExportGlyphs(font), styleName: target.styleName }) };
-  const result = compareRuns(sourceRuns(font, resolved, text), binaryRuns(bin, text, font), { active });
+  const result = compareRuns(sourceRuns(font, resolved, text), binaryRuns(bin, text, font), { active, named: bin.named });
   return { target: { id: target.id, kind: target.kind, styleName: target.styleName }, binary: { names: bin.names, italicAngle: bin.italicAngle, glyphs: bin.glyphCount }, ...result };
 }

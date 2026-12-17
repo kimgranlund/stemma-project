@@ -861,7 +861,8 @@ test('stroke: a cap\'s cut is measured as applyCut slides it, along the skeleton
   // On a tapered leg the side's line tilts from the skeleton's. Measured along the side's line, the first stroke's cut end
   // seemed to pass its crossing and the join pivoted, though the cut end lies 7 units short of it; the second's cut end
   // seemed short of its crossing, though it lies a unit past it, so the side ran back.
-  assert.deepEqual(expandStroke({ points: [[263, 257], [57, 482], [115, 188]] }, { widths: [98, 172, 172], cap: ['horizontal', 'vertical'] }).plan.joins[0], { left: 'intersect', right: 'intersect' });
+  // (Its outer side's tip lies 405 units from the node, past 4 half-widths of 86, so since #478 that side is a bevel.)
+  assert.equal(expandStroke({ points: [[263, 257], [57, 482], [115, 188]] }, { widths: [98, 172, 172], cap: ['horizontal', 'vertical'] }).plan.joins[0].left, 'intersect');
   assert.equal(expandStroke({ points: [[286, 248], [169, 463], [162, 202]] }, { widths: [150, 137, 64], cap: ['horizontal', 'horizontal'] }).plan.joins[0].left, 'pivot');
 });
 
@@ -872,6 +873,62 @@ test('stroke: an outer join gives up none of a piece, and two parallel inner leg
   assert.deepEqual(plan.joins.map((jn) => [jn.left, jn.right]), [['intersect', 'intersect'], ['intersect', 'intersect']]);
   // A hairpin with no gap: its inner legs are parallel and never cross.
   assert.equal(expandStroke({ points: hairpin(0) }, { widths: [80, 80, 80], cap: ['butt', 'butt'] }).plan.joins[0].right, 'pivot');
+});
+
+// #478, 17 December 2026: an outer miter whose widths taper. The outer offsets of two tapered pieces turn by another angle
+// than the skeleton, so their crossing can lie behind the join or far ahead of it though the turn passes the angle limit.
+const lowest = (paths) => Math.min(...paths.flatMap((p) => p.points.map((q) => q[1])));
+const hasPoint = (paths, [x, y]) => paths.some((p) => p.points.some((q) => Math.abs(q[0] - x) < 0.1 && Math.abs(q[1] - y) < 0.1));
+
+test('stroke: an outer join whose tapered offsets cross behind it is a bevel, not a spike (#478)', () => {
+  // The issue's stub: on main the outer node landed at y −4,359, below a stroke that starts at y 0.
+  const { paths, plan } = expandStroke({ points: [[0, 0], [0, 500], [30, 470]] }, { widths: [199, 226, 139], cap: ['butt', 'butt'] });
+  assert.equal(plan.joins[0].left, 'bevel');
+  assert.ok(lowest(paths) > -1, `lowest point ${lowest(paths)}`);
+  // Behind the first piece (s < 0) only: the crossing at (−37.5, 188) lies 24 units back on the first piece, inside the limit,
+  // and cut the piece's outer corner (−40, 212) off the ink. Fails without the s half of "ahead of both".
+  const back = expandStroke({ points: [[0, 0], [0, 212], [67, 301]] }, { widths: [35, 80, 211], cap: ['butt', 'butt'] });
+  assert.equal(back.plan.joins[0].left, 'bevel');
+  assert.ok(hasPoint(back.paths, [-40, 212]));
+  // Ahead of the first piece but inside the second (u > 0) only: the corner cut the second piece's start (14.7, 262.3) off
+  // the ink. Fails without the u half.
+  const inside = expandStroke({ points: [[0, 0], [0, 248], [-34, 283]] }, { widths: [157, 41, 150], cap: ['butt', 'butt'] });
+  assert.equal(inside.plan.joins[0].right, 'bevel');
+  assert.ok(hasPoint(inside.paths, [14.7, 262.3]));
+});
+
+test('stroke: an outer crossing ahead of both pieces is kept only within 4 half-widths of the node (#478)', () => {
+  // The turn passes the angle limit, and the crossing lies ahead of both pieces, yet its tip ran about 1,700 units out.
+  const { paths, plan } = expandStroke({ points: [[0, 0], [0, 500], [83, 360]] }, { widths: [142, 193, 55], cap: ['butt', 'butt'] });
+  assert.equal(plan.joins[0].left, 'bevel');
+  // Every point lies within 4 half-widths of the skeleton (two lines: the distance to the nearer one).
+  const toLine = ([x, y], [ax, ay], [bx, by]) => { const t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2))); return Math.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay)); };
+  const far = Math.max(...paths[0].points.map((q) => Math.min(toLine(q, [0, 0], [0, 500]), toLine(q, [0, 500], [83, 360]))));
+  assert.ok(far <= 4 * (193 / 2), `farthest point ${far} from the skeleton`);
+});
+
+test('stroke: a curve\'s outer miter at a folded end is a bevel, constant width or not (#478, Fable\'s plan review, finding 3)', () => {
+  // A line up into a tight hook at a constant 201: the hook's outer side folds at its start, so its offset tangent runs
+  // backward and the miter met it behind, at (−100.5, 782.2), a spike 385 units above the node. SVG's angle limit passes it.
+  const { paths, plan } = expandStroke({ points: [[0, 0], [0, 397], [14, 372, 'o'], [29, 372, 'o'], [43, 397]] }, { widths: [201, 201, 201], cap: ['butt', 'butt'] });
+  assert.equal(plan.joins[0].left, 'bevel');
+  assert.ok(Math.max(...paths[0].points.map((q) => q[1])) < 500);
+});
+
+test('stroke: an outer join that runs away in one master is a bevel in every master, before the pivots (#478)', async () => {
+  // Light's outer crossing is sound; Bold's lies behind the join. Decided from Light alone, Bold drew the runaway corner.
+  const sk = { points: [[0, 0], [0, 393], [125, 467]] };
+  const light = { skeleton: sk, widths: [104, 182, 212] }, bold = { skeleton: sk, widths: [137, 135, 413] };
+  assert.equal(strokePlan(sk, { widths: light.widths, masters: [light] }).joins[0].left, 'intersect');
+  for (const masters of [[light, bold], [bold, light]]) assert.equal(strokePlan(sk, { widths: light.widths, masters }).joins[0].left, 'bevel');
+  const widths = light.widths.map((w, k) => ({ Light: w, Bold: bold.widths[k] }));
+  assert.ok(!(await strokeFindings({ points: sk.points, widths, cap: 'butt' }, { extremes: false })).includes('incompatible'));
+  // Ribbon stroke 57 (Stemma's own reading of Kim's lettering): join 3's outer crossing lies behind it, and decided after the
+  // pivots it took join 2's inner corner with it (Fable's note 2 on #479). Decided first, join 2 keeps its corner.
+  const ribbon57 = { points: [[1297.5, 1930], [1272.8, 1865.4, 'o'], [1266.8, 1793.3, 'o'], [1266.8, 1720.4, 'smooth'], [1266.8, 1652.1, 'o'], [1272.1, 1583, 'o'], [1272.1, 1518.7, 'smooth'], [1272.1, 977], [1248.6, 885.1], [1258.9, 850.6]] };
+  const joins = strokePlan(ribbon57, { cap: ['butt', 'butt'], widths: [38.7, 53.7, 67.7, 67.7, 38.7, 67.7] }).joins;
+  assert.equal(joins[2].right, 'intersect');
+  assert.equal(joins[3].right, 'bevel');
 });
 
 // #339, 17 December 2026: a side's node on its own extreme. Idea's stroke 2 (scratch measurement, 2026-12-17): a level node

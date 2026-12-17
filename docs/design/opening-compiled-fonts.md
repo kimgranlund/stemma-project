@@ -56,7 +56,7 @@ The table rests on OpenType 1.9.1, read 15 December 2026: [glyf](https://learn.m
 
 ## The import report
 
-Every open of a compiled font ends with a report in the Problems tab and the status line:
+Every open of a compiled font ends with a report in the status line (the Problems tab holds the report's problems only when the open fails, as one error naming the file and the reason; the whole report in the tab is not built yet, 2026-12-16):
 
 - the outline flavour and table list;
 - how names were chosen (kept, from `cmap`, or `glyphN`);

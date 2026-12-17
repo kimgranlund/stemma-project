@@ -3492,6 +3492,35 @@
    ]
   },
   {
+   "id": "stroke-tapered-outer-miter",
+   "category": "shape",
+   "request": "Draw a short stub: a stem up from the baseline that turns sharply back down at the top, wide at the turn and narrow at its end, with a mitered corner, then check it.",
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"stub\"}},{\"op\":\"addStroke\",\"args\":{\"points\":[[300,0],[300,500],[330,470]],\"widths\":[{\"Light\":199,\"Bold\":250},{\"Light\":226,\"Bold\":290},{\"Light\":139,\"Bold\":180}],\"cap\":\"butt\",\"join\":\"miter\"}}] -- Tapered stub",
+    "check"
+   ],
+   "expect": [
+    {
+     "metrics": "stub/Light",
+     "yMin": 0
+    },
+    {
+     "metrics": "stub/Bold",
+     "yMin": 0
+    },
+    {
+     "checks": "stub",
+     "none": [
+      "wrongDirection",
+      "zeroArea"
+     ]
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
    "id": "stroke-joins-same-in-every-master",
    "category": "shape",
    "request": "A zigzag stroke whose turns differ between masters keeps the same structure in both.",

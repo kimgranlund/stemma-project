@@ -1,12 +1,13 @@
 # Stemma
 
-An agentic type design editor, modelled on Glyphs, that runs in the browser. Every edit is `{ op, args }` data applied through one operation registry, whether it comes from the canvas, the agent, the CLI or a worker. Things are addressed by stable id (`n/Bold/p2/n14`), never by point index. Designer words are in `src/vocab/schemes/`; the code's own words (surface, tier, door, caller, tool table) are in [docs/glossary.md](docs/glossary.md), one meaning each. No build step and no runtime dependencies beyond those Kim approved; Node 22 or later.
+An agentic type design editor, modelled on Glyphs, that runs in the browser. Every edit is `{ op, args }` data applied through one operation registry, whether it comes from the canvas, the agent, the CLI or a worker, and things are addressed by stable id (`n/Bold/p2/n14`), never by point index. Its purpose and principles, with ids (P-001) that reviews cite, are in [docs/INTENT.md](docs/INTENT.md). Where each kind of knowledge is defined (designer words, the code's own words, rules, decisions), and the short operating facts every session needs, is in [CONTEXT.md](CONTEXT.md).
 
 ## Before you change anything
 
 1. Read the `INDEX.md` of the folder you are about to work in (the routes below). It says what each file is, what to read first, and, where a folder has them, links its `CONTEXT.md` (which files define the folder's domain, then generated links to where its words, rules and decisions live) and its `INSTRUCTIONS.md` (the recipe for its usual change). Read those too.
 2. Read the design doc the index names in `docs/design/`. Decisions there are dated; add yours to its Decisions section in the same PR.
-3. Run `npm run check` before you push. `npm run validate` alone takes about two seconds.
+3. Read the Facts list at the end of [CONTEXT.md](CONTEXT.md) before you open a PR or touch the environment; add a fact you learn there, dated and sourced.
+4. Run `npm run check` before you push. `npm run validate` alone takes about two seconds.
 
 ## Routes
 
@@ -36,7 +37,7 @@ node bin/stemma.mjs Font.stemma -e 'check all'   # the stemma binary on a .stemm
 - What is open lives on GitHub, not in the repo: the [pull requests](https://github.com/kimgranlund/stemma-project/pulls) and [issues](https://github.com/kimgranlund/stemma-project/issues). Kim's settled decisions are in [docs/INDEX.md](docs/INDEX.md); reopen one only if Kim asks.
 - Every PR declares a lane in its body (`.github/pull_request_template.md`). **Quick** (docs, copy, a config value or a one-file fix, at most 100 changed lines, no shared contract, rule, move or binary) needs no review. **Standard** (one module or feature) needs the `fable-reviewer` agent to approve the PR. **Deep** (core, a shared contract, a format, concurrency, an open decision) needs it to approve the plan and the PR. Run Fable only as that subagent.
 - Open the PR, assign Kim, and switch auto-merge on (squash) at once. GitHub merges when the required `check` and `pr-guard` statuses are green. `pr-guard` (`scripts/pr-guard.mjs`) turns green when Fable has approved the exact head (comment `Fable review: approve <full head sha>`; a new push needs a new approval) and, for a PR labelled `needs-kim` (dependencies, `.github/`, the guard, `docs/INDEX.md`, `.claude/settings*.json` and `agents/`, `src/vendor/`), when Kim adds `kim-approved` to that head. Threads never add `kim-approved` or write a `Fable review:` line Fable did not return; the guard cannot tell a thread from Kim. The keyed `live` job is advisory. A PR open 48 hours is labelled `stale`: merge, split or close it.
-- Assign each PR to Kim. Replies to Kim are plain full sentences that lead with the result.
+- Assign each PR to Kim, and do not request Kim's review: PRs are opened under Kim's login, so the request fails (the Facts in [CONTEXT.md](CONTEXT.md)). The guard adds `needs-kim` itself; a thread never adds it or `kim-approved`. Replies to Kim are plain full sentences that lead with the result.
 - Batch open questions for Kim into one set (a worksheet or decision cards) and keep working on the recommended option meanwhile. Design docs start as Claude Docs and land in `docs/design/` by PR.
 - Live evals and the agent take the key from `STEMMA_ANTHROPIC_API_KEY` in a Claude Code cloud environment (`docs/design/model-gateway.md`). On a new account, connect GitHub with access to this repo and stemma-prototype, and install the Claude GitHub App on both.
 

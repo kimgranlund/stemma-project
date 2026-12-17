@@ -66,6 +66,37 @@ test('forAllMasters lifts a layer op and keeps masters compatible', () => {
   assert.equal(r.info['m-light'].t, r.info['m-bold'].t);
 });
 
+// #483: resolveArgs sees every layer the step runs on, keyed by layer target, and each run knows its own target,
+// so an op can plan across masters once and every layer take its part.
+test('resolveArgs gets every layer the step runs on, by target, and run gets its own target with or without env (#483)', () => {
+  const r = createRegistry();
+  /** @type {{ resolved: string[][], ran: string[] }} */
+  const seen = { resolved: [], ran: [] };
+  r.define({
+    name: 'probeLayers', namespace: 'test', summary: 'Records the layers it was given.', effects: { structural: true }, masters: 'all',
+    args: { type: 'object', properties: {}, additionalProperties: true },
+    resolveArgs(_layer, args, _env, layers) { seen.resolved.push(Object.keys(layers ?? {})); return args; },
+    run(_layer, _args, ctx) { seen.ran.push(ctx.env.target); return {}; },
+  });
+  const layer = (/** @type {string} */ masterId, /** @type {any} */ extra = {}) => ({ glyph: 'x', masterId, paths: [], anchors: [], components: [], width: 500, ...extra });
+  const glyph = /** @type {any} */ ({
+    name: 'x', unicodes: [],
+    layers: { L: layer('L'), B: layer('B') },
+    smartLayers: { L: [layer('L', { smartId: 'wide' })] },
+    intermediates: { i1: layer('L') },
+  });
+  forAllMasters(r, 'probeLayers')(glyph, {});
+  assert.deepEqual(seen.resolved, [['L', 'B', 'L~wide', 'L~i1']]);
+  assert.deepEqual(seen.ran, ['L', 'B', 'L~wide', 'L~i1'], 'every layer knows its target, also with no env');
+  seen.resolved = []; seen.ran = [];
+  forAllMasters(r, 'probeLayers')(glyph, {}, { masters: ['B'] });
+  assert.deepEqual(seen.resolved, [['B']], 'a step that names masters sees only those');
+  assert.deepEqual(seen.ran, ['B']);
+  seen.ran = [];
+  forAllMasters(r, 'probeLayers')(glyph, {}, { env: { font: null } });
+  assert.deepEqual(seen.ran, ['L', 'B', 'L~wide', 'L~i1']);
+});
+
 test('structural edits default to all masters, geometry edits stay local', () => {
   const font = createSampleFont();
   const g = font.glyphs.v;

@@ -36,7 +36,7 @@ import { add, sub, scale, len, norm, dot, cross, dist, lerp, signedTurn, lineInt
 /** @typedef {{ points: SkeletonPoint[], closed?: boolean }} Skeleton */
 /** Where a side stops short of a round cap: t on its skeleton segment, the cap node e inside the circle, and for a junction moved onto the side's own extreme (capExtremeStop) the side's direction there toward the cap and the handle lengths of the cubic on to the node. @typedef {{ t: number, e: number, fits: boolean, dir?: Vec, a?: number, b?: number }} CapStop */
 
-const MITER_LIMIT = 4; // a miter longer than 4 stroke widths becomes a bevel
+const MITER_LIMIT = 4; // a miter whose tip lies past 4 half-widths from its node (SVG's miter length of 4 stroke widths) becomes a bevel
 const SMOOTH_TURN = 1; // degrees: a turn this small joins without a corner
 const CAP_NODE_GAP = 0.01; // degrees: a round cap's level or plumb point this close to a side is left to the side's node (inside the 2% of the arc check ignores)
 // A node exists only where its handles survive rounding to the unit grid (#339, 16 December 2026). A round cap's arc
@@ -691,6 +691,19 @@ export function strokePlan(skeleton, { cap = ['butt', 'butt'], join = 'miter', w
     decided[k] = turns.length ? turns : [90];
     return decided[k];
   });
+  // An outer intersect or miter is kept only where its offsets cross ahead of both pieces and within MITER_LIMIT
+  // half-widths of the node, in every master; elsewhere it is a bevel in all of them (runawayMiters, #478). Decided before
+  // the pivots, so a beveled outer join gives its pieces no share there (overshootingJoins).
+  /** @type {[number, 'left' | 'right'][]} */
+  const bevels = [];
+  shapes.forEach((shape, m) => {
+    const own = owns[m];
+    if (own.length !== n) return;
+    for (const [sign, side] of /** @type {[number, 'left' | 'right'][]} */ ([[1, 'left'], [-1, 'right']])) {
+      for (const j of runawayMiters(own, sign, side, shape.widths, joins, free[side])) bevels.push([j, side]);
+    }
+  });
+  for (const [j, side] of bevels) joins[j][side] = 'bevel';
   // The inner side of two lines meets at their crossing only where that crossing lies inside both inner pieces, in every
   // master; elsewhere it goes through the skeleton node (pivot), as a curve's inner side does (#464).
   // Every master is read against the same joins and the pivots applied after, so the plan does not depend on master order.
@@ -741,6 +754,42 @@ export function strokePlan(skeleton, { cap = ['butt', 'butt'], join = 'miter', w
     if (shapes.every((shape, m) => owns[m].length !== n || trimsHold(shape.skeleton, shape.widths, base, plan))) return plan;
   }
   return base;
+}
+
+/**
+ * The outer `intersect` and `miter` joins on one side whose offsets do not cross where a miter's tip belongs, in one master:
+ * the crossing must lie ahead of both pieces (s ≥ 0 along the first piece's end tangent, u ≤ 0 along the second's start
+ * tangent) and no further from the skeleton node than MITER_LIMIT half-widths at that node. `joinKind`'s angle test is
+ * the same limit for a constant width, read from the skeleton's turn (SVG 2's stroke-miterlimit, w3.org/TR/SVG2/painting.html,
+ * read 17 December 2026: "based on angles", from the tangents at the join only); where the widths taper across the join
+ * the offsets turn by another angle, and their crossing could lie behind the join (a stub at 199, 226, 139 put its outer
+ * node at y −4,359) or ahead but thousands of units out. So could a curve's where its outer side folds at its end, its
+ * offset tangent reversed (Fable's plan review of #478, finding 3). Stemma's own inference; no source tapers a stroke.
+ * @param {SkeletonSegment[]} segs
+ * @param {number} sign
+ * @param {'left' | 'right'} side
+ * @param {number[]} widths
+ * @param {StrokePlan['joins']} joins
+ * @param {string[]} free the side's freed level or plumb ends (freeEnds), as expandStroke draws them
+ * @returns {number[]}
+ */
+function runawayMiters(segs, sign, side, widths, joins, free) {
+  const n = segs.length;
+  const ends = segs.map((seg, k) => offsetEnds(seg, sign, widths[seg.a] / 2, widths[seg.b] / 2, freeOf(free, k)));
+  /** @type {number[]} */
+  const out = [];
+  joins.forEach((jn, j) => {
+    if (jn[side] !== 'intersect' && jn[side] !== 'miter') return;
+    const k = (j + 1) % n;
+    const turn = signedTurn(tangent(segs[j].c, 1), tangent(segs[k].c, 0));
+    if (!((turn > 0 && side === 'right') || (turn < 0 && side === 'left'))) return;
+    // No crossing at all (parallel offsets at a turn of a degree or more) is a safeguard only: none of 386,292 outer joins in
+    // 100,000 random two-master strokes reached it (17 December 2026), so no test holds it.
+    const hit = lineIntersection(ends[j].q3, ends[j].t1, ends[k].q0, ends[k].t0);
+    const ahead = !!hit && hit.s >= -1e-9 && hit.u <= 1e-9;
+    if (!hit || !ahead || dist(hit.point, segs[j].c[3]) > MITER_LIMIT * (widths[segs[j].b] / 2)) out.push(j);
+  });
+  return out;
 }
 
 /**
