@@ -30,8 +30,8 @@
 // and the normal field", The Visual Computer 28 (2012), checked 14 December 2026; here in 2D, on
 // outline samples.
 
-import { segmentsOf, segmentCubic } from '../core/model.js';
-import { cubicAt, polygonArea, lineIntersection, lineNearest } from '../core/geometry.js';
+import { segmentsOf, segmentCubic, flattenPath } from '../core/model.js';
+import { cubicAt, polygonArea, lineIntersection, lineNearest, pointInPolygon } from '../core/geometry.js';
 
 /** @import { Vec } from '../core/types.js' */
 
@@ -153,18 +153,30 @@ const THROUGH = 50; // degrees: branch ends turning less than this through a jun
 /**
  * The skeleton with its joins: the centre lines carried through every junction instead of stopping
  * at its widest inscribed circle, for a treatment that follows the ink's centre line (an inline,
- * issue #461). At each junction the ends that continue each other (turning under 50°, each
- * ahead of the other and on its line, smallest turn first) become one stroke through it: an
- * H's stems and an X's two diagonals run unbroken. Each end left over meets a stroke through the
- * junction where its own line, carried on, crosses it (a T's stem, an H's bar), or the junction's
- * centre when nothing runs through. A chain of branches that comes back to where it started is
- * closed. Each join lists the strokes through it and the strokes that meet it there.
- * A join it cannot read (an end whose carried piece would turn back or run past three junction
- * radii) comes back as a reason, as skeletonOf's own refusals do, so nothing is drawn by guess.
+ * issue #461). At each junction the ends that continue each other (turning under 50°, each ahead
+ * of the other, the straightest first and near ties to the nearer pair) become one stroke through
+ * it: an H's stems and a plus's two strokes run unbroken. Each end left over meets a stroke through
+ * the junction where its own line, carried on, crosses it (a T's stem, an H's bar), or the
+ * junction's centre when nothing runs through. A chain of branches that comes back to where it
+ * started is closed. Each join lists the strokes through it and the strokes that meet it there.
+ * Every piece it adds (the bridge between two paired ends, the piece carried from a meeting end)
+ * must stay in the ink of the paths the skeleton was read from: a pair whose bridge would cross a
+ * counter is not paired, and a meeting end whose piece would leave the ink, turn back more than
+ * 60° or run past three junction radii comes back as a reason, as skeletonOf's own refusals do, so
+ * nothing is drawn by guess.
  * @param {{ branches: Branch[], junctions: Junction[] }} sk skeletonOf's result
+ * @param {any[]} paths the paths skeletonOf read (the outer path, then its counters)
  * @returns {{ strokes: JoinedStroke[], joins: Join[] } | { reason: string }}
  */
-export function joinedSkeleton(sk) {
+export function joinedSkeleton(sk, paths) {
+  const loops = paths.map((p) => flattenPath(p, STEPS));
+  const inInk = (/** @type {Vec} */ p) => loops.filter((l) => pointInPolygon(p, l)).length % 2 === 1;
+  /** A straight piece stays in the ink: sampled every 2 units, its ends excepted (they sit on the centre line). */
+  const staysIn = (/** @type {Vec} */ a, /** @type {Vec} */ b) => {
+    const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 2));
+    for (let i = 1; i < n; i++) if (!inInk({ x: a.x + ((b.x - a.x) * i) / n, y: a.y + ((b.y - a.y) * i) / n })) return false;
+    return true;
+  };
   const centres = sk.branches.map((b) => b.a.map((p, i) => ({ x: (p.x + b.b[i].x) / 2, y: (p.y + b.b[i].y) / 2 })));
   const widths = sk.branches.map((b) => b.a.map((p, i) => Math.hypot(p.x - b.b[i].x, p.y - b.b[i].y)));
   const key = (/** @type {number} */ k, /** @type {number} */ side) => 2 * k + side;
@@ -191,7 +203,7 @@ export function joinedSkeleton(sk) {
       const turn = (Math.acos(Math.max(-1, Math.min(1, -(u.x * v.x + u.y * v.y)))) * 180) / Math.PI;
       const d = { x: f.at.x - e.at.x, y: f.at.y - e.at.y }, slack = e.branch === f.branch ? 0 : Math.max(e.w, f.w) / 2;
       const ahead = d.x * u.x + d.y * u.y > -slack && -(d.x * v.x + d.y * v.y) > -slack;
-      if (turn < THROUGH && ahead) pairs.push({ i, j, turn, gap: Math.hypot(d.x, d.y) });
+      if (turn < THROUGH && ahead && staysIn(e.at, f.at)) pairs.push({ i, j, turn, gap: Math.hypot(d.x, d.y) });
     }
     // Straightest first; turns within 10° of each other are a tie (three collinear pieces of a bar
     // through a merged junction, or a narrow H's four stem ends), broken by the nearer pair, so the
@@ -255,9 +267,9 @@ export function joinedSkeleton(sk) {
         const hit = meetOn(strokes[t].points, strokes[t].closed, t === strokeOf[e.branch], at, dir, J);
         if (hit && hit.d < best) { best = hit.d; to = hit.p; }
       }
-      // A carried piece that turns back or runs far is a guess, not a join: say so rather than draw it.
+      // A carried piece that turns back, runs far or leaves the ink is a guess, not a join: say so rather than draw it.
       const cx = to.x - at.x, cy = to.y - at.y, cl = Math.hypot(cx, cy);
-      if (cl > 1 && ((cx * dir.x + cy * dir.y) / cl < Math.cos(Math.PI / 3) || cl > 3 * J.r)) {
+      if (cl > 1 && ((cx * dir.x + cy * dir.y) / cl < Math.cos(Math.PI / 3) || cl > 3 * J.r || !staysIn(at, to))) {
         return { reason: `a stroke ending near ${Math.round(at.x)}, ${Math.round(at.y)} has no clear stroke to meet in its junction` };
       }
       // The end is the stroke's first point or its last, whichever lies at this junction.

@@ -1015,9 +1015,10 @@ test('roundCorner on a curved side: cut by arc length, and the radius drawn is r
 // Issue #461, slice 1: the skeleton with its joins, for an inline that follows the ink's centre line.
 test('#461 slice 1: joinedSkeleton carries centre lines through junctions: T, H, a crossing and a ring', () => {
   const read = (/** @type {number[][][]} */ loops) => {
-    const sk = skeletonOf(makeLayer('g', 'm', 500, loops.map((points) => ({ closed: true, points }))).paths, { spacing: 8, reach: 10 });
+    const paths = makeLayer('g', 'm', 500, loops.map((points) => ({ closed: true, points }))).paths;
+    const sk = skeletonOf(paths, { spacing: 8, reach: 10 });
     assert.ok(!('reason' in sk), 'reason' in sk ? sk.reason : '');
-    const j = joinedSkeleton(/** @type {any} */ (sk));
+    const j = joinedSkeleton(/** @type {any} */ (sk), paths);
     assert.ok(!('reason' in j), 'reason' in j ? j.reason : '');
     return /** @type {any} */ (j);
   };
@@ -1059,7 +1060,7 @@ test('#461 slice 1: the sample n joins the same way in both masters: the stem ru
   for (const m of ['m-light', 'm-bold']) {
     const sk = skeletonOf(font.glyphs.n.layers[m].paths, { spacing: 8, reach: 10 });
     assert.ok(!('reason' in sk));
-    const j = /** @type {any} */ (joinedSkeleton(/** @type {any} */ (sk)));
+    const j = /** @type {any} */ (joinedSkeleton(/** @type {any} */ (sk), font.glyphs.n.layers[m].paths));
     assert.deepEqual(j.strokes.map((/** @type {any} */ s) => s.ends.join('-')), ['cut-cut', 'meet-cut'], m);
     const [stem, arch] = j.strokes;
     assert.ok(stem.points.every((p) => Math.abs(p.x - stem.points[0].x) <= 2), `${m}: the stem is one plumb line from foot to nub`);
@@ -1070,9 +1071,10 @@ test('#461 slice 1: the sample n joins the same way in both masters: the stem ru
 
 test('#461 slice 1 review: closing segments, own strokes, the 50° ceiling, narrow H, an A\'s apex and collinear pieces', () => {
   const read = (/** @type {number[][][]} */ loops) => {
-    const sk = skeletonOf(makeLayer('g', 'm', 500, loops.map((points) => ({ closed: true, points }))).paths, { spacing: 8, reach: 10 });
+    const paths = makeLayer('g', 'm', 500, loops.map((points) => ({ closed: true, points }))).paths;
+    const sk = skeletonOf(paths, { spacing: 8, reach: 10 });
     assert.ok(!('reason' in sk), 'reason' in sk ? sk.reason : '');
-    const j = joinedSkeleton(/** @type {any} */ (sk));
+    const j = joinedSkeleton(/** @type {any} */ (sk), paths);
     assert.ok(!('reason' in j), 'reason' in j ? j.reason : '');
     return { sk: /** @type {any} */ (sk), j: /** @type {any} */ (j) };
   };
@@ -1133,12 +1135,31 @@ test('#461 slice 1 review: closing segments, own strokes, the 50° ceiling, narr
   ])) {
     const thin = read(loops).j;
     assert.ok(thin.joins.every((/** @type {any} */ x) => x.through.length === through), `${name} at weight 20: ${through} stroke(s) through each join`);
-    assert.ok(thin.strokes.every((/** @type {any} */ s) => s.points.length === s.widths.length), `${name}: a width for every point`);
+    assert.ok(thin.strokes.every((/** @type {any} */ s) => s.points.length === s.widths.length && s.widths.every((/** @type {number} */ w) => Math.abs(w - 20) <= 1)), `${name}: a width of 20 for every point`);
   }
   // A narrow A of two butt legs: its centre lines cross far above the junction, so the join is refused with a reason, not drawn as a hook.
-  const narrowA = skeletonOf(makeLayer('g', 'm', 500, [{ closed: true, points: [[0, 0], [80, 0], [130, 500], [180, 0], [260, 0], [160, 700], [100, 700]] }]).paths, { spacing: 8, reach: 10 });
+  const aPaths = makeLayer('g', 'm', 500, [{ closed: true, points: [[0, 0], [80, 0], [130, 500], [180, 0], [260, 0], [160, 700], [100, 700]] }]).paths;
+  const narrowA = skeletonOf(aPaths, { spacing: 8, reach: 10 });
   assert.ok(!('reason' in narrowA), 'skeletonOf reads the narrow A');
-  assert.match(/** @type {any} */ (joinedSkeleton(/** @type {any} */ (narrowA))).reason ?? 'drawn', /no clear stroke to meet/);
+  assert.match(/** @type {any} */ (joinedSkeleton(/** @type {any} */ (narrowA), aPaths)).reason ?? 'drawn', /no clear stroke to meet/);
+  // Rings with tabs whose counter is small: the tabs face each other across the counter in one
+  // merged junction, and are never joined over it; every added piece stays in the ink.
+  for (const loops of /** @type {number[][][][]} */ ([
+    [[[40, 190], [150, 190], [150, 30], [250, 30], [250, 190], [360, 190], [360, 300], [520, 300], [520, 400], [360, 400], [360, 510], [250, 510], [250, 670], [150, 670], [150, 510], [40, 510], [40, 400], [-120, 400], [-120, 300], [40, 300]], [[140, 290], [140, 410], [260, 410], [260, 290]]],
+    [[[80, 190], [320, 190], [320, 300], [480, 300], [480, 400], [320, 400], [320, 510], [80, 510], [80, 400], [-80, 400], [-80, 300], [80, 300]], [[180, 290], [180, 410], [220, 410], [220, 290]]],
+  ])) {
+    const paths = makeLayer('g', 'm', 500, loops.map((points) => ({ closed: true, points }))).paths;
+    const sk = skeletonOf(paths, { spacing: 8, reach: 10 });
+    if ('reason' in sk) continue;
+    const j = /** @type {any} */ (joinedSkeleton(/** @type {any} */ (sk), paths));
+    if ('reason' in j) continue;
+    const counter = loops[1];
+    const overCounter = (/** @type {any} */ p) => p.x > counter[0][0] && p.x < counter[2][0] && p.y > counter[0][1] && p.y < counter[1][1];
+    for (const st of j.strokes) for (let i = 0; i + 1 < st.points.length; i++) {
+      const a = st.points[i], b = st.points[i + 1];
+      for (let t = 0.1; t < 1; t += 0.1) assert.ok(!overCounter({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }), `no line runs over the counter (${Math.round(a.x)},${Math.round(a.y)} to ${Math.round(b.x)},${Math.round(b.y)})`);
+    }
+  }
   // An A: the diagonals meet at the apex, though the crossing is far from the trimmed end (an acute meeting).
   const A = read([[[79.3, -6.3], [101.6, 97.5], [298.4, 97.5], [320.7, -6.3], [379.3, 6.3], [229.3, 706.3], [200, 700], [170.7, 706.3], [20.7, 6.3]], [[200, 556.8], [288.8, 142.5], [111.2, 142.5]]]).j;
   const leg = A.strokes.find((/** @type {any} */ s) => s.ends.join() === 'cut,meet');
