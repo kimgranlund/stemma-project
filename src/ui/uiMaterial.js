@@ -101,6 +101,8 @@ export const PARTS = [
   { selector: '.composer', layer: 'base', relief: 'recessed', face: 'neutral', operable: true, what: 'the chat composer: a field that holds its buttons' },
   { selector: '.segmented', layer: 'base', relief: 'recessed', face: 'neutral', what: 'a segmented control’s tray: relief alternates, so raised segments sit in a recess' },
   { selector: 'button', layer: 'base', relief: 'raised', face: 'neutral', level: 'raised', operable: true, what: 'a button' },
+  { selector: '.glyph-cell', layer: 'base', relief: 'raised', face: 'neutral', level: 'raised', operable: true, what: 'a glyph cell in the Glyphs pane: a grid cell, pressed to show its glyph' },
+  { selector: '.grid-cell', layer: 'base', relief: 'raised', face: 'neutral', level: 'raised', operable: true, what: 'a glyph cell in the Grid scene: pressed to select, Enter to open' },
   { selector: 'select', layer: 'base', relief: 'raised', face: 'neutral', level: 'raised', operable: true, what: 'a select: pressed to open a list, so a control' },
   { selector: '.menu > summary', layer: 'base', relief: 'raised', face: 'neutral', level: 'raised', operable: true, what: 'a menu’s trigger' },
   { selector: 'button.primary', layer: 'base', relief: 'raised', face: 'solid', level: 'raised', operable: true, what: 'a primary button' },

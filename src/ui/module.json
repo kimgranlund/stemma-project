@@ -21,6 +21,7 @@
     "cmdk.js",
     "decisionCards.js",
     "fileMenu.js",
+    "glyphCells.js",
     "infoPanel.js",
     "layout.js",
     "logPanel.js",

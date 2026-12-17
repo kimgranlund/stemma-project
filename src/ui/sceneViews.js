@@ -11,12 +11,13 @@ import { SCENES, sceneById, tableRows, readScenes, writeScenes, proofTextOf, pro
 import { runKerning, explainPair, groupName } from '../core/kerning.js';
 import { textToGlyphs, textForNames, cmapOf, textCharacters } from '../core/text.js';
 import { applyCalt, caltRule } from '../core/alternates.js';
-import { layerToSVG, layerToD } from '../core/svgpath.js';
-import { masterById, unitsPerEmOf, layerInView, layerShown, masterOfTarget, targetLabel } from '../core/model.js';
+import { layerToD } from '../core/svgpath.js';
+import { masterById, unitsPerEmOf, layerInView, masterOfTarget, targetLabel } from '../core/model.js';
 import { escapeHtml } from '../core/html.js';
 import { flush } from './viewState.js';
 import { createGridBar } from './gridPrepare.js';
 import { redrawScope } from './redraw.js';
+import { mountGlyphCells } from './glyphCells.js';
 
 
 /**
@@ -126,14 +127,19 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
     const s = session.state;
     const view = pane.el;
     const r = view.getBoundingClientRect();
-    if (pane.font !== session.font) { pane.font = session.font; pane.key = ''; } // every edit makes a new font object
-    const key = `${sc}|${s.master}|${s.master.includes('~') ? s.glyph : ''}|${sc === 'proof' ? `${s.proofText}|${s.glyph}|${s.proofGap?.index ?? ''}|${s.proofKerning}|${s.proofFeatures?.calt !== false}|${JSON.stringify(s.proofOccurrence)}|${Math.round(r.width)}x${Math.round(r.height)}` : ''}`;
+    // Every edit makes a new font object. Proof and Table draw again; the Grid's cells draw only what changed.
+    const fontChanged = pane.font !== session.font;
+    if (fontChanged) { pane.font = session.font; if (sc !== 'grid') pane.key = ''; }
+    // The Grid mounts its cells once while it shows: a change of master or of glyph is the cells' own draw, so the
+    // scroll position and a cell's keyboard focus stay (Fable's review of PR #477, findings 2 and 7).
+    const key = sc === 'grid' ? sc : `${sc}|${s.master}|${s.master.includes('~') ? s.glyph : ''}|${sc === 'proof' ? `${s.proofText}|${s.glyph}|${s.proofGap?.index ?? ''}|${s.proofKerning}|${s.proofFeatures?.calt !== false}|${JSON.stringify(s.proofOccurrence)}|${Math.round(r.width)}x${Math.round(r.height)}` : ''}`;
     if (key !== pane.key) {
       pane.key = key;
       if (sc === 'proof') renderProof(view, r.width, r.height);
       if (sc === 'grid') renderGrid(view);
       if (sc === 'table') renderTable(view);
-    }
+    } else if (sc === 'grid' && fontChanged) gridBars.get(view)?.(view.querySelector('[data-grid-bar]'));
+    if (sc === 'grid') gridCells.get(view)?.draw();
     for (const el of view.querySelectorAll('[data-glyph][aria-pressed], tr[data-glyph]')) {
       const on = el.dataset.glyph === s.glyph;
       if (el.tagName === 'TR') el.setAttribute('aria-selected', String(on)); else el.setAttribute('aria-pressed', String(on));
@@ -275,19 +281,18 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
   // The glyph-set bar over the Grid (src/ui/gridPrepare.js), one per half, so a Grid in the main
   // half and one in the split each keep their own field and preview.
   const gridBars = new WeakMap();
+  // The Grid's cells (src/ui/glyphCells.js), one set per half, mounted when the Grid is drawn for a master and kept
+  // across edits: an edit redraws only the cells in view whose drawing changed.
+  /** @type {WeakMap<Element, { draw: () => void }>} */
+  const gridCells = new WeakMap();
   function renderGrid(view) {
     const sig = viewSignal(view);
-    const s = session.state;
-    const m = masterById(session.font, masterOfTarget(s.master));
-    view.innerHTML = `<div class="grid-bar" data-grid-bar></div><div class="scene-grid" role="list" aria-label="Glyphs in ${escapeHtml(m.name)}">${Object.entries(session.font.glyphs).map(([name, g]) => {
-      let svg = '';
-      // The glyph in view shows the layer in view; the others stay on its master (#251).
-      const shown = layerShown(g, s.master, name === s.glyph);
-      try { svg = shown ? layerToSVG(session.live(shown.layer, shown.target).layer, { metrics: m.metrics, pad: 40, fill: 'currentColor' }) : ''; } catch { svg = ''; }
-      const u = g.unicodes?.[0] != null ? `U+${g.unicodes[0].toString(16).toUpperCase().padStart(4, '0')}` : '';
-      return `<button type="button" role="listitem" class="grid-cell" data-glyph="${escapeHtml(name)}" aria-pressed="${name === s.glyph}" title="${escapeHtml(name)}: click to select, double-click or Enter to open">${svg}<span class="grid-name">${escapeHtml(name)}</span><span class="grid-code">${u}</span></button>`;
-    }).join('')}</div>`;
-    bindOpen(view.querySelectorAll('.grid-cell'), sig);
+    view.innerHTML = '<div class="grid-bar" data-grid-bar></div><div class="scene-grid" data-grid-cells></div>';
+    gridCells.set(view, mountGlyphCells({
+      session, host: view.querySelector('[data-grid-cells]'), scroller: view, kind: 'grid',
+      label: () => `Glyphs in ${masterById(session.font, masterOfTarget(session.state.master))?.name ?? ''}`,
+      select: (name) => session.canvas.setGlyph(name), open, signal: sig,
+    }));
     if (!gridBars.has(view)) gridBars.set(view, createGridBar({ session, signal }));
     gridBars.get(view)(view.querySelector('[data-grid-bar]'));
   }
