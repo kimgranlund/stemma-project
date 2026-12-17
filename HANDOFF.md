@@ -20,7 +20,7 @@ Each repo's entry file governs it: read `AGENTS.md` (stemma-project, stemma-prot
 - affine-ui [PR 18](https://github.com/kimgranlund/affine-ui/pull/18), release 0.46.0: up to date with main, green-166 passed (11,529 passes). Add `human-ok` to merge it; then push the tag `v0.46.0` from the desktop to publish the packages.
 - affine-ui: allow auto-merge in Settings, import `.github/rulesets/main.json` and add the labels `human-ok`, `needs-human`, `stale`, if not done (affine-ui `docs/STATE.md`, Tracked).
 
-**Reviews.** Fable's quota resets on Tuesday 23 December 2026; until then Kim chose Sonnet at high effort for PR reviews (17 December). Each PR below has `check` green and a Sonnet stand-in approval, but `pr-guard` needs a `Fable review: approve <full sha>` line, which only a real Fable review may write. Next: run Fable on each head (or ask Kim how to treat the Sonnet approvals), apply the notes, post the approve line, switch auto-merge on. The full notes are `handoff/clear-issues-prs.md` in the archive.
+**Reviews.** Kim chose Sonnet at high effort for PR reviews while Fable's quota was out (17 December); Fable reviews run again as of 17 December. Each PR below has `check` green and a Sonnet stand-in approval, but `pr-guard` needs a `Fable review: approve <full sha>` line, which only a real Fable review may write. Next: run Fable on each head (or ask Kim how to treat the Sonnet approvals), apply the notes, post the approve line, switch auto-merge on. The full notes are `handoff/clear-issues-prs.md` in the archive.
 
 | PR | What | Notes before merge |
 |---|---|---|
