@@ -309,6 +309,21 @@ test('addExtremes splits intermediate and smart layers as their masters, from on
   assert.deepEqual(r.warnings, []);
 });
 
+test('addExtremes keeps the masters together where a stray layer has a line or lacks the path (#483, self-review)', () => {
+  // An intermediate layer whose segment is a line is incompatible already; it must not take the segment out of the plan.
+  const g = cubicGlyph({ L: dip, B: flat });
+  g.intermediates = { i1: makeLayer('c', 'L', 600, [{ closed: false, points: [[0, 20], [200, 200]] }]) };
+  const r = extremesAll(g);
+  assert.deepEqual(structure(r.glyph.layers.L), structure(r.glyph.layers.B));
+  assert.equal(r.info.L.created.length, 1);
+  // A path the first master lacks is still planned in the masters that share it.
+  const h = cubicGlyph({ A: flat, L: dip, B: flat });
+  h.layers.A = { ...h.layers.A, paths: [] };
+  const q = extremesAll(h);
+  assert.deepEqual(structure(q.glyph.layers.L), structure(q.glyph.layers.B));
+  assert.equal(q.info.L.created.length, 1);
+});
+
 test('addExtremes refuses a plan that does not fit the masters, whole (#483)', () => {
   const g = cubicGlyph({ L: dip, B: flat });
   assert.throws(() => extremesAll(g, { plan: { splits: { s5: { L: [0.5] } } } }), /plan\.splits\.s5 has no entry for layer B/);

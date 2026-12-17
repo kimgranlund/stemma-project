@@ -98,18 +98,31 @@ const MERGE_T = 0.01;
  */
 function planExtremes(layers, paths) {
   const targets = Object.keys(layers);
-  const first = layers[targets[0]];
   /** @type {ExtremesPlan} */
   const plan = { splits: {}, skipped: [] };
-  for (const path of first.paths) {
-    if (paths && !paths.includes(path.id)) continue;
-    for (const s of segmentsOf(path)) {
-      if (s.type !== 'cubic') continue;
-      const segId = segIdFor(path.points[s.end].id);
-      const cubics = targets.map((tg) => { const hit = segmentById(layers[tg], segId); return hit && hit.seg.type === 'cubic' ? segmentCubic(hit.path, hit.seg) : null; });
-      if (cubics.some((c) => !c)) continue;
-      const cs = /** @type {Cubic[]} */ (cubics);
-      planSegment(segId, targets, cs, plan);
+  /** @type {Set<string>} */
+  const seen = new Set();
+  // Every layer's segments, not only the first's: a path one layer lacks is still planned in the layers that share it.
+  for (const tg0 of targets) {
+    for (const path of layers[tg0].paths) {
+      if (paths && !paths.includes(path.id)) continue;
+      for (const s of segmentsOf(path)) {
+        if (s.type !== 'cubic') continue;
+        const segId = segIdFor(path.points[s.end].id);
+        if (seen.has(segId)) continue;
+        seen.add(segId);
+        // The layers where the segment is a curve plan together; a layer where it is a line or missing is already
+        // incompatible there, and splits at its own extrema (run's fallback) without taking the segment from the rest.
+        /** @type {string[]} */
+        const tgs = [];
+        /** @type {Cubic[]} */
+        const cs = [];
+        for (const tg of targets) {
+          const hit = segmentById(layers[tg], segId);
+          if (hit && hit.seg.type === 'cubic') { tgs.push(tg); cs.push(segmentCubic(hit.path, hit.seg)); }
+        }
+        if (tgs.length >= 2) planSegment(segId, tgs, cs, plan);
+      }
     }
   }
   return plan;
@@ -218,8 +231,8 @@ function hiddenExtremum(c, key) {
 }
 
 /**
- * Refuse a plan a caller passes that does not fit the layers: a missing target, a segment that is not a cubic in every
- * layer, unequal counts of splits, or ts out of order (C2).
+ * Refuse a plan a caller passes that does not fit the layers: no entry for a layer where the segment is a curve, an entry
+ * where it is not, unequal counts of splits, or ts out of order (C2).
  * @param {any} plan @param {Record<string, Layer>} layers
  */
 function checkExtremesPlan(plan, layers) {
@@ -228,12 +241,17 @@ function checkExtremesPlan(plan, layers) {
     const counts = new Set();
     for (const [tg, layer] of Object.entries(layers)) {
       const ts = /** @type {Record<string, number[]>} */ (per)[tg];
-      if (!ts) throw new Error(`addExtremes: plan.splits.${segId} has no entry for layer ${tg}; ${fix}`);
       const hit = segmentById(layer, segId);
-      if (!hit || hit.seg.type !== 'cubic') throw new Error(`addExtremes: plan.splits names ${segId}, which is not a curve segment in layer ${tg}; ${fix}`);
+      const curve = hit && hit.seg.type === 'cubic';
+      if (!curve) {
+        if (ts) throw new Error(`addExtremes: plan.splits names ${segId}, which is not a curve segment in layer ${tg}; ${fix}`);
+        continue;
+      }
+      if (!ts) throw new Error(`addExtremes: plan.splits.${segId} has no entry for layer ${tg}; ${fix}`);
       if (ts.some((t, k) => !(t > 0 && t < 1) || (k > 0 && t >= ts[k - 1]))) throw new Error(`addExtremes: plan.splits.${segId}.${tg} must list ts between 0 and 1, largest first, such as [0.7, 0.3]; ${fix}`);
       counts.add(ts.length);
     }
+    if (counts.size === 0) throw new Error(`addExtremes: plan.splits names ${segId}, which is not a curve segment in any layer; ${fix}`);
     if (counts.size > 1) throw new Error(`addExtremes: plan.splits.${segId} splits the layers a different number of times, so the masters would part; ${fix}`);
   }
 }
@@ -501,7 +519,8 @@ export function register(registry) {
           const per = plan?.splits[segId];
           if (!per) { unplanned.push(segId); continue; }
           const ts = per[target];
-          if (!ts) return ctx.fail(`the plan has no splits for layer ${target}; leave plan out and addExtremes decides it from every master`);
+          // A layer the plan leaves out (the segment is not a curve there) splits at its own extrema, as before.
+          if (!ts) { unplanned.push(segId); continue; }
           if (ts.some((/** @type {number} */ t, /** @type {number} */ k) => !(t > 0 && t < 1) || (k > 0 && t >= ts[k - 1]))) return ctx.fail(`plan.splits.${segId}.${target} must list ts between 0 and 1, largest first, such as [0.7, 0.3]`);
           splitAt(segId, ts);
         }
