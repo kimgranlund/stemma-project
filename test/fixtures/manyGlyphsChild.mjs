@@ -4,7 +4,6 @@
 import { craftedFont } from './craftedFont.js';
 import { createMemoryFS } from '../../src/store/fs.js';
 import { createProjectStore } from '../../src/store/store.js';
-import { compileFonts } from '../../src/export/compile.js';
 import { saveProject, loadProject } from '../../src/store/project.js';
 
 const count = Number(process.argv[2]);

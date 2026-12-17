@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { makePost, postNamesFit, customNameCount, POST_NAMES_MAX } from '../src/export/tables.js';
+import { makePost, postNamesFit, customNameCount } from '../src/export/tables.js';
 import { craftedFont } from './fixtures/craftedFont.js';
 
 const child = fileURLToPath(new URL('./fixtures/manyGlyphsChild.mjs', import.meta.url));
@@ -43,7 +43,7 @@ for (const kind of ['static', 'variable']) {
     assert.equal(r.parsed, 65535, 'opentype.js reads every glyph back');
     assert.equal(r.otPost, 3);
     assert.ok(r.lastPoints > 0, 'the last glyph has its outline');
-    assert.ok(r.notes.some((n) => /65,278/.test(n) && /post format 3\.0/.test(n)), r.notes.join(' | '));
+    assert.ok(r.notes.some((n) => /65,278/.test(n) && /post format 3\.0/.test(n) && /uni4E00/.test(n)), r.notes.join(' | '));
   });
 }
 
@@ -52,10 +52,10 @@ test('post 2.0 holds 65,278 custom names and no more', () => {
   const glyphs = (n) => [{ name: '.notdef' }, { name: 'space' }, ...Array.from({ length: n }, (_, i) => ({ name: `g${i}` }))];
   const version = (g) => new DataView(makePost(info, g, true).buffer).getUint32(0) / 65536;
   assert.equal(customNameCount(glyphs(5)), 5, '.notdef and space are Macintosh names');
-  assert.equal(postNamesFit(glyphs(POST_NAMES_MAX)), true);
-  assert.equal(version(glyphs(POST_NAMES_MAX)), 2);
-  assert.equal(postNamesFit(glyphs(POST_NAMES_MAX + 1)), false);
-  assert.equal(version(glyphs(POST_NAMES_MAX + 1)), 3);
+  assert.equal(postNamesFit(glyphs(65278)), true);
+  assert.equal(version(glyphs(65278)), 2);
+  assert.equal(postNamesFit(glyphs(65279)), false);
+  assert.equal(version(glyphs(65279)), 3);
   assert.equal(makePost(info, glyphs(3), true).length > makePost(info, glyphs(3), false).length, true, 'a small font keeps its names');
 });
 
