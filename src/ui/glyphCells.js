@@ -243,6 +243,9 @@ export function mountGlyphCells({ session, host, scroller, kind, label, select, 
     host.setAttribute('aria-colcount', String(cols));
     host.style.setProperty('--rows', String(win.rows));
     host.style.setProperty('--cols', String(Math.max(1, cols)));
+    // A change of column count moves cells between rows, and a move drops focus; it is put back below.
+    const heldFocus = focused ? cells.get(focused) : undefined;
+    const hadFocus = !!heldFocus && heldFocus === doc.activeElement;
     const want = new Set();
     for (let r = win.first; r < win.last; r++) want.add(r);
     const stop = focused && font.glyphs[focused] ? focused : font.glyphs[s.glyph] ? s.glyph : names[0];
@@ -275,6 +278,7 @@ export function mountGlyphCells({ session, host, scroller, kind, label, select, 
       place(row, list);
     }
     for (const [name, cell] of cells) if (!drawn.has(name)) { if (cell.isConnected && cell !== doc.activeElement) cell.remove(); cells.delete(name); }
+    if (hadFocus && heldFocus.isConnected && heldFocus !== doc.activeElement) heldFocus.focus({ preventScroll: true });
   }
 
   /** Put the row's cells in order without moving the one that has focus (a move would drop it). */

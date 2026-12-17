@@ -144,6 +144,27 @@ const CAP = 200;
   if (!ascending(order)) fail(`after a scroll down and back the rows are out of order in the DOM: ${order.join(',')}`);
   else ok(`the rows stay in row order in the DOM after a scroll down and back (${order.length} rows)`);
 
+  // A change of column count moves the focused cell between rows; it keeps focus and the arrows still move
+  // (Fable's review of PR #477, round 2).
+  await page.evaluate(() => { const p = document.querySelector('#glyph-list').closest('.pane-body'); p.scrollTop = 0; });
+  await frames(2);
+  const rsName = await page.evaluate(() => Object.keys(window.stemma.session.font.glyphs)[5]);
+  await page.keyboard.press('Shift');
+  await page.focus(`#glyph-list [data-glyph="${rsName}"]`);
+  const colsBefore = await page.evaluate(() => Number(document.getElementById('glyph-list').getAttribute('aria-colcount')));
+  // Narrow the list itself (the pane's width is the viewport's only through the layout), so the column count falls.
+  await page.evaluate(() => { const h = document.getElementById('glyph-list'); h.style.width = `${Math.floor(h.clientWidth * 0.62)}px`; });
+  await frames(4);
+  const rs = await page.evaluate(() => ({ cols: Number(document.getElementById('glyph-list').getAttribute('aria-colcount')), glyph: document.activeElement?.dataset?.glyph }));
+  await page.keyboard.press('ArrowRight');
+  await frames();
+  const rsIdx = await page.evaluate((n) => Object.keys(window.stemma.session.font.glyphs).indexOf(n), rsName);
+  const rsGot = await page.evaluate(() => Object.keys(window.stemma.session.font.glyphs).indexOf(document.activeElement?.dataset?.glyph));
+  await page.evaluate(() => { document.getElementById('glyph-list').style.width = ''; });
+  await frames(4);
+  if (rs.cols === colsBefore || rs.glyph !== rsName || rsGot !== rsIdx + 1) fail(`a change of column count (${colsBefore} to ${rs.cols}) should keep focus on ${rsName} and ArrowRight should move on: ${JSON.stringify({ rs, rsGot, rsIdx })}`);
+  else ok(`a change of column count (${colsBefore} to ${rs.cols}) keeps focus on its cell, and ArrowRight still moves`);
+
   // A glyph chosen elsewhere is scrolled to also while a cell has focus (Fable's review of PR #477, note 6).
   const whileFocused = await nameAt(0.4);
   await page.evaluate((n) => window.stemma.session.canvas.setGlyph(n), whileFocused);
