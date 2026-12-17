@@ -292,10 +292,13 @@ async function failedOpen(page) {
   const unseen = () => page.getAttribute('#problems-bell', 'aria-label');
   check(await unseen() === 'Problems', `no problem yet (${await unseen()})`);
   // A cancelled folder picker is not a failed open.
-  await page.evaluate(() => { window.showDirectoryPicker = () => Promise.reject(new DOMException('The user aborted a request.', 'AbortError')); });
+  await page.evaluate(() => { window.pickerCalls = 0; window.showDirectoryPicker = () => { window.pickerCalls++; return Promise.reject(new DOMException('The user aborted a request.', 'AbortError')); }; });
+  // Earlier steps leave unsaved changes, so opening asks first; accept it, or the picker is never reached.
+  page.once('dialog', (d) => d.accept());
   await page.click('[data-menu="app"] summary');
   await page.click('[data-act="open-folder"]');
   await page.waitForTimeout(300);
+  check(await page.evaluate(() => window.pickerCalls) === 1, 'the folder picker was reached');
   check(await count() === before, 'a cancelled picker records nothing');
   await page.setInputFiles('[data-act="font-input"]', { name: 'Broken.otf', mimeType: 'font/otf', buffer: Buffer.alloc(300, 0x78) });
   const recorded = await page.waitForFunction((n) => window.stemma.diagnostics.view().length > n, before, { timeout: 15000 }).then(() => true, () => false);

@@ -229,14 +229,15 @@ test('a font the worker refuses stops the page\'s reading at its next slice', as
   }
 });
 
-test('a refusal says which side refused: the worker\'s error keeps its name and stack, a crash is the worker\'s too, the page\'s is not', async () => {
+test('a refusal says which side refused: the worker\'s error keeps its stack, a crash is the worker\'s too, the page\'s is not', async () => {
   const bytes = await craftedFont({ count: 21, contours: 2, segments: 6 });
   // The worker refuses (the page alone would read these bytes): side 'worker', and the worker's stack.
   const refused = pageOn({ args: (a, method) => (method === 'importFont' ? { ...a, bytes: new Uint8Array(64) } : a) });
   const err = await refused.client.importFont({ bytes, fileName: 'Font.otf' }).then(() => null, (e) => e);
   assert.equal(err?.side, 'worker');
   assert.match(err.message, /Font\.otf could not be opened/);
-  assert.match(err.stack, /\n\s+at /, 'the worker\'s stack, not one made on the page');
+  assert.match(err.stack, /\n\s+at /, 'a stack');
+  assert.doesNotMatch(err.stack, /refusedByWorker/, 'the worker\'s stack, not one made on the page');
   // The page refuses and the worker would open it: no side.
   const good = await craftedFont({ count: 21, contours: 2, segments: 6 });
   const paged = pageOn({ args: (a, method) => (method === 'importFont' ? { ...a, bytes: good } : a) });

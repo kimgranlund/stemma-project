@@ -162,7 +162,8 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
       showState();
       return r;
     } catch (err) {
-      if (err.name !== 'AbortError') {
+      // A cancelled picker is the page's AbortError; a worker's refusal named AbortError is still a failure.
+      if (err.name !== 'AbortError' || err.side === 'worker') {
         status(err.message);
         if (opening !== undefined) onFailed({ action: 'open', file: typeof opening === 'function' ? opening() : opening, error: err });
       }
