@@ -80,6 +80,8 @@ A stroke whose cross-lines would leave the shape (a junction, as in n, or a bowl
 
 On the sample n the skeleton is three branches (stem, the nub above the shoulder, and the arch with the right stem) and one junction, in Light and in Bold; a frame redraws in about 2 ms (budget test). Branches are ordered by where their first wall sits along the paths (segment and fraction), and wall A is the one that comes first, so they correspond in every compatible master.
 
+**The skeleton with its joins (issue #461, slice 1).** Flow strands stop at a junction's widest inscribed circle, which leaves an open joint. An inline (a paper line down the middle of each stroke) cannot stop there: it runs through a crossing and meets a stroke it ends on. `joinedSkeleton` in `src/treatments/skeleton.js` reads the same skeleton with its joins, and `skeletonOf` now lists the branch ends at each junction for it. At each junction the ends that continue each other (turning under 50°, the stroke reader's threshold, smallest turn first; both ends of a junction with only two) become one stroke through it, so an H's stems and a plus's two strokes run unbroken. Each end left over meets a stroke through the junction where its own line, carried on, crosses it: a T's stem stops on the bar's centre line and an H's bar runs from one stem's centre line to the other's. With nothing through, it meets the junction's centre. A chain that comes back to its start is closed. On the sample n the stem runs through the shoulder into the nub and the arch meets it, the same in Light and Bold. Nothing draws with it yet; the inline treatment (slice 2) does.
+
 ## Masters and compatibility
 
 Every master draws the same strands with the same point counts, or the treatment is not drawn there. The lines take the place, in the path list, of the first path they replace, and get fresh ids as every other treatment's new paths do. Masters correspond by path order and point count, which are the same in every master by construction, so instances blend the lines like any other compatible paths.
@@ -107,6 +109,7 @@ Registering the treatment leaves what the model sees unchanged: `node evals/mode
 
 ## Decisions
 
+- **2026-12-17. An inline follows the outline's skeleton with its joins, not the raw medial axis (issue #461, Fable's plan review).** The inline treatment needs centre lines that run through junctions, so the joined skeleton is its own slice, built and tested before the treatment. Through or meet is decided per junction by the stroke reader's 50° rule, so the outline and the reference reader join strokes the same way.
 - **2026-12-14. Strands follow the skeleton, with a concentric mode for round shapes (Kim, on a decision card).** The skeleton is computed from the outline, so it needs no extra drawing and stays live when the outline is edited.
 - **2026-12-14. `count` is fixed across masters; strands are resampled polylines in v1 (recommended, open to review).** A fixed count and fixed point counts make the strands compatible by construction. Fitting them to cubics with a fixed segment count is a later refinement.
 - **2026-12-14. The strands replace the target's outline when live (recommended, open to review).** A `keepOutline` option, for a solid letter with lines cut into it, can come later.

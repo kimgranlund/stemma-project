@@ -39,6 +39,7 @@ import { cubicAt, polygonArea } from '../core/geometry.js';
  * what each end is. A closed branch (a ring) has no ends and its first line is not repeated.
  * @typedef {{ a: Vec[], b: Vec[], closed: boolean, ends: [EndKind, EndKind], walls: [number, number] }} Branch
  * @typedef {'cut' | 'round' | 'junction' | 'none'} EndKind
+ * @typedef {{ at: Vec, r: number, ends: { branch: number, side: 0 | 1 }[] }} Junction
  */
 
 const STEPS = 12; // line pieces per curve when flattening
@@ -54,7 +55,7 @@ const CORNER = 40; // degrees: a cap's corners turn this much, measured over rea
  * The skeleton of one part: an outer path and the counters inside it.
  * @param {any[]} paths the outer path first, then its counters
  * @param {{ spacing: number, reach: number }} o sample spacing and the length a corner's turn is measured over
- * @returns {{ branches: Branch[], junctions: { at: Vec, r: number }[] } | { reason: string }}
+ * @returns {{ branches: Branch[], junctions: Junction[] } | { reason: string }}
  */
 export function skeletonOf(paths, { spacing, reach }) {
   const S = sampleLoops(paths, spacing);
@@ -121,7 +122,11 @@ export function skeletonOf(paths, { spacing, reach }) {
     if (a.length < 2) return { reason: 'a stroke is shorter than the junction it meets is wide' };
     branches.push({ a, b: bb, closed: b.closed, ends: b.ends, walls: [runs[ordered[k][0]].loop, runs[ordered[k][1]].loop] });
   }
-  return { branches, junctions: [...new Set(ends.map((_, i) => find(i)))].map((g) => { const J = /** @type {{ x: number, y: number, r: number }} */ (widest.get(g)); return { at: { x: J.x, y: J.y }, r: J.r }; }) };
+  // Each junction lists the branch ends that meet there, so a reader can carry centre lines through it (joinedSkeleton).
+  return { branches, junctions: [...new Set(ends.map((_, i) => find(i)))].map((g) => {
+    const J = /** @type {{ x: number, y: number, r: number }} */ (widest.get(g));
+    return { at: { x: J.x, y: J.y }, r: J.r, ends: ends.flatMap((e, i) => (find(i) === g ? [{ branch: e.k, side: /** @type {0 | 1} */ (e.side) }] : [])) };
+  }) };
 }
 
 /**
@@ -131,6 +136,148 @@ export function skeletonOf(paths, { spacing, reach }) {
  */
 export function signature(sk) {
   return sk.branches.map((b) => (b.closed ? `ring ${b.walls.join('/')}` : `${b.ends.join('-')} ${b.walls.join('/')}`)).join(', ');
+}
+
+/**
+ * A stroke of a joined skeleton: its centre line and the width across it at each point, from one
+ * end to the other (closed: round a ring, the first point not repeated). An end is a terminal of
+ * the outline (cut, round) or meets another stroke's side inside a junction (meet).
+ * @typedef {{ points: Vec[], widths: number[], closed: boolean, ends: [JoinedEnd, JoinedEnd], branches: number[] }} JoinedStroke
+ * @typedef {'cut' | 'round' | 'none' | 'meet'} JoinedEnd
+ * @typedef {{ at: Vec, r: number, through: number[], meet: number[] }} Join
+ */
+
+const THROUGH = 50; // degrees: branch ends turning less than this through a junction are one stroke (as strokes.js joins them)
+
+/**
+ * The skeleton with its joins: the centre lines carried through every junction instead of stopping
+ * at its widest inscribed circle, for a treatment that follows the ink's centre line (an inline,
+ * issue #461). At each junction the ends that continue each other (turning under 50°, smallest
+ * turn first; the two ends of a junction with only two always) become one stroke through it: an
+ * H's stems and an X's two diagonals run unbroken. Each end left over meets a stroke through the
+ * junction where its own line, carried on, crosses it (a T's stem, an H's bar), or the junction's
+ * centre when nothing runs through. A chain of branches that comes back to where it started is
+ * closed. Each join lists the strokes through it and the strokes that meet it there.
+ * @param {{ branches: Branch[], junctions: Junction[] }} sk skeletonOf's result
+ * @returns {{ strokes: JoinedStroke[], joins: Join[] }}
+ */
+export function joinedSkeleton(sk) {
+  const centres = sk.branches.map((b) => b.a.map((p, i) => ({ x: (p.x + b.b[i].x) / 2, y: (p.y + b.b[i].y) / 2 })));
+  const widths = sk.branches.map((b) => b.a.map((p, i) => Math.hypot(p.x - b.b[i].x, p.y - b.b[i].y)));
+  const key = (/** @type {number} */ k, /** @type {number} */ side) => 2 * k + side;
+  /** The end's point and the way it points, out of the branch, read over the junction's radius. */
+  const endOf = (/** @type {number} */ k, /** @type {number} */ side, /** @type {number} */ r) => {
+    const c = centres[k], n = c.length;
+    const at = side ? c[n - 1] : c[0];
+    let i = side ? n - 2 : 1;
+    while (i > 0 && i < n - 1 && Math.hypot(c[i].x - at.x, c[i].y - at.y) < r) i += side ? -1 : 1;
+    const from = c[Math.max(0, Math.min(n - 1, i))], l = Math.hypot(at.x - from.x, at.y - from.y) || 1;
+    return { at, dir: { x: (at.x - from.x) / l, y: (at.y - from.y) / l } };
+  };
+  /** @type {Map<number, number>} */
+  const partner = new Map();
+  for (const J of sk.junctions) {
+    const ends = J.ends.map((e) => ({ ...e, ...endOf(e.branch, e.side, J.r) }));
+    const pairs = [];
+    for (let i = 0; i < ends.length; i++) for (let j = i + 1; j < ends.length; j++) {
+      const u = ends[i].dir, v = ends[j].dir;
+      // Continuing each other: one end points out of the junction the way the other points in.
+      const turn = (Math.acos(Math.max(-1, Math.min(1, -(u.x * v.x + u.y * v.y)))) * 180) / Math.PI;
+      if (turn < THROUGH || ends.length === 2) pairs.push({ i, j, turn });
+    }
+    pairs.sort((p, q) => p.turn - q.turn);
+    const used = new Set();
+    for (const { i, j } of pairs) {
+      if (used.has(i) || used.has(j)) continue;
+      used.add(i); used.add(j);
+      const [e, f] = [ends[i], ends[j]];
+      partner.set(key(e.branch, e.side), key(f.branch, f.side));
+      partner.set(key(f.branch, f.side), key(e.branch, e.side));
+    }
+  }
+  // Chains of branches: start at a branch end with no partner, else (every end paired) round a loop.
+  /** @type {JoinedStroke[]} */
+  const strokes = [];
+  const strokeOf = new Int32Array(sk.branches.length).fill(-1);
+  const walk = (/** @type {number} */ k0, /** @type {number} */ in0) => {
+    /** @type {Vec[]} */ const points = [];
+    /** @type {number[]} */ const ws = [];
+    const branches = [];
+    let k = k0, side = in0, closed = false;
+    for (;;) {
+      strokeOf[k] = strokes.length;
+      branches.push(k);
+      const c = side ? [...centres[k]].reverse() : centres[k], w = side ? [...widths[k]].reverse() : widths[k];
+      points.push(...c); ws.push(...w);
+      const next = partner.get(key(k, 1 - side));
+      if (next == null) break;
+      const k2 = next >> 1;
+      if (k2 === k0 && (next & 1) === in0) { closed = true; break; }
+      if (strokeOf[k2] >= 0) break;
+      k = k2; side = next & 1;
+    }
+    const kind = (/** @type {number} */ b, /** @type {number} */ s) => /** @type {JoinedEnd} */ (sk.branches[b].ends[s] === 'junction' ? 'meet' : sk.branches[b].ends[s]);
+    /** @type {[JoinedEnd, JoinedEnd]} */
+    const ends = closed ? ['none', 'none'] : [kind(k0, in0), kind(k, 1 - side)];
+    strokes.push({ points, widths: ws, closed, ends, branches });
+  };
+  for (const [k, b] of sk.branches.entries()) {
+    if (strokeOf[k] >= 0) continue;
+    if (b.closed) { strokeOf[k] = strokes.length; strokes.push({ points: [...centres[k]], widths: [...widths[k]], closed: true, ends: ['none', 'none'], branches: [k] }); continue; }
+    if (!partner.has(key(k, 0))) walk(k, 0);
+    else if (!partner.has(key(k, 1))) walk(k, 1);
+  }
+  for (let k = 0; k < sk.branches.length; k++) if (strokeOf[k] < 0) walk(k, 0);
+
+  // Each end left over meets a stroke through its junction, or the junction's centre.
+  /** @type {Join[]} */
+  const joins = [];
+  for (const J of sk.junctions) {
+    const through = [...new Set(J.ends.filter((e) => partner.has(key(e.branch, e.side))).map((e) => strokeOf[e.branch]))];
+    const meet = [];
+    for (const e of J.ends) {
+      if (partner.has(key(e.branch, e.side))) continue;
+      const s = strokes[strokeOf[e.branch]];
+      const { at, dir } = endOf(e.branch, e.side, J.r);
+      let to = J.at, best = Infinity;
+      for (const t of through) {
+        const hit = meetOn(strokes[t].points, at, dir, J);
+        if (hit && hit.d < best) { best = hit.d; to = hit.p; }
+      }
+      // The end is the stroke's first point or its last, whichever lies at this junction.
+      const first = s.points[0] === at, w = first ? s.widths[0] : s.widths[s.widths.length - 1];
+      if (first) { s.points.unshift(to); s.widths.unshift(w); } else { s.points.push(to); s.widths.push(w); }
+      meet.push(strokeOf[e.branch]);
+    }
+    joins.push({ at: J.at, r: J.r, through, meet });
+  }
+  return { strokes, joins };
+}
+
+/**
+ * Where a ray from an end crosses a polyline within twice a junction's radius of its centre: the
+ * nearest crossing ahead, else the polyline's point nearest the junction's centre.
+ * @param {Vec[]} line @param {Vec} at @param {Vec} dir @param {{ at: Vec, r: number }} J
+ * @returns {{ p: Vec, d: number } | null}
+ */
+function meetOn(line, at, dir, J) {
+  /** @type {{ p: Vec, d: number } | null} */
+  let hit = null, near = null;
+  for (let i = 0; i + 1 < line.length; i++) {
+    const a = line[i], b = line[i + 1];
+    const ex = b.x - a.x, ey = b.y - a.y, den = dir.x * ey - dir.y * ex;
+    if (Math.abs(den) > 1e-9) {
+      const t = ((a.x - at.x) * ey - (a.y - at.y) * ex) / den, u = ((a.x - at.x) * dir.y - (a.y - at.y) * dir.x) / den;
+      if (t >= 0 && u >= 0 && u <= 1 && (!hit || t < hit.d)) {
+        const p = { x: at.x + dir.x * t, y: at.y + dir.y * t };
+        if (Math.hypot(p.x - J.at.x, p.y - J.at.y) <= 2 * J.r) hit = { p, d: t };
+      }
+    }
+    const l2 = ex * ex + ey * ey || 1, s = Math.max(0, Math.min(1, ((J.at.x - a.x) * ex + (J.at.y - a.y) * ey) / l2));
+    const q = { x: a.x + ex * s, y: a.y + ey * s }, d = Math.hypot(q.x - J.at.x, q.y - J.at.y);
+    if (d <= 2 * J.r && (!near || d < near.d)) near = { p: q, d: Math.hypot(q.x - at.x, q.y - at.y) + 1e6 };
+  }
+  return hit ?? near;
 }
 
 /**

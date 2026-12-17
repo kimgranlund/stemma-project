@@ -7,7 +7,7 @@ import { checkCompatibility } from '../src/core/checks.js';
 import { findPoint, makeLayer, layerBounds, flattenPath } from '../src/core/model.js';
 import { polygonArea } from '../src/core/geometry.js';
 import { fillLines } from '../src/treatments/fillLines.js';
-import { skeletonOf } from '../src/treatments/skeleton.js';
+import { skeletonOf, joinedSkeleton } from '../src/treatments/skeleton.js';
 import { measureLayer } from '../src/measure/index.js';
 import { registry } from '../src/kernel/index.js';
 import { inkTrap, resolveLength } from '../src/treatments/inkTrap.js';
@@ -1010,4 +1010,58 @@ test('roundCorner on a curved side: cut by arc length, and the radius drawn is r
   const got = findPoint(r.layer, 'n19').point;
   assert.ok(Math.hypot(got.x - want.x, got.y - want.y) < 1e-6, `cut at (${got.x}, ${got.y}), expected (${want.x}, ${want.y})`);
   assert.ok(Math.abs(a.drawnRadius - 15) > 0.5, `drawnRadius ${a.drawnRadius} is the radius asked for; on a curved side it should be the circle actually drawn`);
+});
+
+// Issue #461, slice 1: the skeleton with its joins, for an inline that follows the ink's centre line.
+test('#461 slice 1: joinedSkeleton carries centre lines through junctions: T, H, a crossing and a ring', () => {
+  const read = (/** @type {number[][][]} */ loops) => {
+    const sk = skeletonOf(makeLayer('g', 'm', 500, loops.map((points) => ({ closed: true, points }))).paths, { spacing: 8, reach: 10 });
+    assert.ok(!('reason' in sk), 'reason' in sk ? sk.reason : '');
+    return joinedSkeleton(/** @type {any} */ (sk));
+  };
+  const near = (/** @type {any} */ p, /** @type {number} */ x, /** @type {number} */ y, tol = 2) => Math.hypot(p.x - x, p.y - y) <= tol;
+  const ends = (/** @type {any} */ s) => [s.points[0], s.points[s.points.length - 1]];
+  const straight = (/** @type {any} */ s, /** @type {'x' | 'y'} */ axis, /** @type {number} */ v) => s.points.every((/** @type {any} */ p) => Math.abs(p[axis] - v) <= 1);
+
+  // T: the bar runs through, unbroken; the stem meets the bar's centre line.
+  const T = read([[[150, 0], [250, 0], [250, 600], [400, 600], [400, 700], [0, 700], [0, 600], [150, 600]]]);
+  assert.equal(T.strokes.length, 2);
+  const bar = T.strokes.find((s) => s.ends.join() === 'cut,cut'), stem = T.strokes.find((s) => s.ends.includes('meet'));
+  assert.ok(bar && stem, 'one stroke through, one that meets it');
+  assert.ok(straight(bar, 'y', 650) && ends(bar).some((p) => near(p, 0, 650)) && ends(bar).some((p) => near(p, 400, 650)), 'the bar runs from edge to edge on y 650');
+  assert.ok(straight(stem, 'x', 200) && ends(stem).some((p) => near(p, 200, 0)) && ends(stem).some((p) => near(p, 200, 650)), 'the stem runs from its foot to the bar\'s centre line');
+  assert.ok(bar.widths.every((w) => Math.abs(w - 100) <= 2) && stem.widths.every((w) => Math.abs(w - 100) <= 2), 'widths are the strokes\' 100 units');
+  assert.deepEqual(T.joins.map((j) => ({ through: j.through.length, meet: j.meet.length })), [{ through: 1, meet: 1 }]);
+
+  // H: two stems through; the bar meets both, centre line to centre line.
+  const H = read([[[0, 0], [100, 0], [100, 300], [300, 300], [300, 0], [400, 0], [400, 700], [300, 700], [300, 400], [100, 400], [100, 700], [0, 700]]]);
+  assert.equal(H.strokes.length, 3);
+  const hbar = H.strokes.find((s) => s.ends.join() === 'meet,meet');
+  assert.ok(hbar && straight(hbar, 'y', 350) && ends(hbar).some((p) => near(p, 50, 350)) && ends(hbar).some((p) => near(p, 350, 350)), 'the bar spans 50 to 350 on y 350');
+  assert.equal(H.strokes.filter((s) => s.ends.join() === 'cut,cut' && (straight(s, 'x', 50) || straight(s, 'x', 350))).length, 2, 'both stems run foot to top');
+
+  // A plus: two strokes cross, each through the junction; nothing meets.
+  const plus = read([[[150, 0], [250, 0], [250, 300], [400, 300], [400, 400], [250, 400], [250, 700], [150, 700], [150, 400], [0, 400], [0, 300], [150, 300]]]);
+  assert.equal(plus.strokes.length, 2);
+  assert.deepEqual(plus.joins.map((j) => ({ through: j.through.length, meet: j.meet.length })), [{ through: 2, meet: 0 }]);
+
+  // A ring has no junction: one closed stroke round the middle of the wall.
+  const ring = read([[[0, 0], [400, 0], [400, 700], [0, 700]], [[100, 100], [100, 600], [300, 600], [300, 100]]]);
+  assert.equal(ring.strokes.length, 1);
+  assert.ok(ring.strokes[0].closed && ring.joins.length === 0);
+  assert.ok(ring.strokes[0].points.every((p) => Math.min(Math.abs(p.x - 50), Math.abs(p.x - 350), Math.abs(p.y - 50), Math.abs(p.y - 650)) <= 40), 'the ring runs round the wall\'s middle');
+});
+
+test('#461 slice 1: the sample n joins the same way in both masters: the stem runs through the shoulder to the nub, the arch meets it', () => {
+  const font = createSampleFont();
+  for (const m of ['m-light', 'm-bold']) {
+    const sk = skeletonOf(font.glyphs.n.layers[m].paths, { spacing: 8, reach: 10 });
+    assert.ok(!('reason' in sk));
+    const j = joinedSkeleton(/** @type {any} */ (sk));
+    assert.deepEqual(j.strokes.map((s) => s.ends.join('-')), ['cut-cut', 'meet-cut'], m);
+    const [stem, arch] = j.strokes;
+    assert.ok(stem.points.every((p) => Math.abs(p.x - stem.points[0].x) <= 2), `${m}: the stem is one plumb line from foot to nub`);
+    assert.ok(Math.abs(arch.points[0].x - stem.points[0].x) <= 2, `${m}: the arch starts on the stem's centre line`);
+    assert.deepEqual(j.joins.map((x) => ({ through: x.through, meet: x.meet })), [{ through: [0], meet: [1] }]);
+  }
 });
