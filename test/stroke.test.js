@@ -1269,9 +1269,10 @@ test('stroke: a round whose width just closes its counter loses ink at the fold,
   const { paths } = expandStroke({ points, closed: true }, { widths: [52, 52, 52, 52] });
   assert.equal(windingAt(paths, 480, 400), 0, 'the known hole');
   assert.ok(!(await strokeFindings({ points, closed: true, width: 52 }, { extremes: false })).includes('wrongDirection'), 'and no finding');
-  // Past the band the construction fills it: at 130 the narrow O of Fable's review is ink at its middle.
+  // Past the band the construction fills it: at 130 the narrow O of Fable's review is ink at its centre, inside the counter's
+  // contour (winding 2), where main's orient left a hole (winding 0).
   const narrow = circle(1).map(([x, y, t]) => (t ? [400 + x * 32.55, 400 + y * 151.88, t] : [400 + x * 32.55, 400 + y * 151.88]));
-  assert.notEqual(windingAt(expandStroke({ points: narrow, closed: true }, { widths: [130, 130, 130, 130] }).paths, 400, 500), 0);
+  assert.notEqual(windingAt(expandStroke({ points: narrow, closed: true }, { widths: [130, 130, 130, 130] }).paths, 400, 400), 0);
 });
 
 test('stroke: a closed stroke\'s contours run the same way in every master, so its nodes pair in order (#488, Fable\'s plan review, finding 1)', () => {
