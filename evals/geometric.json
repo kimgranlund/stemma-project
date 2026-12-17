@@ -3368,6 +3368,31 @@
    ]
   },
   {
+   "id": "stroke-fold-trimmed",
+   "category": "shape",
+   "request": "Draw a heavy stroke that runs down a slant, turns tightly and goes out along a flat foot, wider in Bold than in Light, with round ends; add the extremes, then check it.",
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"hook\"}},{\"op\":\"addStroke\",\"args\":{\"points\":[[378.7,603],[317.8,519.6,\"o\"],[322.8,456,\"o\"],[291.4,360.4,\"smooth\"],[249.3,209.4],[249.3,178.4,\"o\"],[269.7,135,\"o\"],[307.6,135,\"smooth\"],[458.5,163.1],[549.1,143.1],[859.6,143.1]],\"width\":{\"Light\":139.2,\"Bold\":160},\"cap\":\"round\"}},{\"op\":\"addExtremes\",\"args\":{}}] -- Hook",
+    "check"
+   ],
+   "expect": [
+    {
+     "checks": "hook",
+     "none": [
+      "missingExtremum",
+      "handleTriangle",
+      "zeroHandle",
+      "wrongDirection",
+      "zeroArea",
+      "openPath"
+     ]
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
    "id": "add-extremes-split-in-triangle",
    "category": "shape",
    "request": "Draw a thin arc with round ends a few degrees off level, add the extremes, then check it: no handle should leave its triangle once rounded.",
