@@ -739,6 +739,29 @@ test('stroke: a tapered hairpin whose inner crossing lies ahead of its legs goes
   assert.deepEqual(codes.filter((c) => c === 'wrongDirection' || c === 'incompatible' || c === 'zeroArea'), []);
 });
 
+test('stroke: an inner crossing ahead of one piece by less than its half-width keeps the corner (#464, Fable\'s note on #476)', () => {
+  // A 10 to 28 degree turn between tapered pieces: the crossing lies 12 units past the first piece's end, inside the half-width
+  // there (34), and the corner is sound. Pivoting it dipped three nodes to the skeleton node and crossed the outline.
+  const { paths, plan } = expandStroke({ points: [[0, 0], [0, 400], [-20, 470]] }, { widths: [68, 68, 38], cap: ['butt', 'butt'] });
+  assert.deepEqual(plan.joins[0], { left: 'intersect', right: 'intersect' });
+  assert.equal(paths[0].points.length, 6);
+});
+
+test('stroke: an inner crossing ahead of one piece by more than its half-width pivots, and judges only its own join (#464, Fable\'s note on #476)', () => {
+  // Ribbon stroke 19 (Stemma's own reading of Kim's lettering, widths 67.7 to 38.7): join 1 lies 158 units ahead of its piece,
+  // a real overshoot; join 0 beside it is sound and used to pivot too, because join 1's share was Infinity.
+  const ribbon19 = [[1036.4, 3478.3], [1025.4, 3443.8], [1025.4, 3090.7], [1039.9, 3023], [1039.9, 2976.6, 'o'], [1031.2, 2937.4, 'o'], [1025.4, 2892.4, 'smooth'], [1017.1, 2827.6, 'o'], [1026.7, 2776, 'o'], [1001.6, 2713]];
+  const { plan } = expandStroke({ points: ribbon19 }, { widths: [67.7, 67.7, 67.7, 38.7, 67.7, 38.7], cap: ['butt', 'butt'] });
+  assert.equal(plan.joins[1].left, 'pivot');
+  assert.equal(plan.joins[0].left, 'intersect');
+  // A leg of 419 into a short 136 at widths 91, 91, 34: the crossing lies ahead of the second piece by more than the half-width
+  // there (45.5), so only the half-width clause pivots it.
+  assert.equal(expandStroke({ points: [[0, 0], [0, 419], [-30, 552]] }, { widths: [91, 91, 34], cap: ['butt', 'butt'] }).plan.joins[0].left, 'pivot');
+  // The neighbour of a sound short piece: its crossing is 4 units back on 360 units, so it stays whatever join 1 does.
+  const sk = { points: [[0, 0], [10, 40], [10, 400], [-10, 470]] };
+  assert.equal(expandStroke(sk, { widths: [68, 68, 68, 38], cap: ['butt', 'butt'] }).plan.joins[0].left, 'intersect');
+});
+
 test('stroke: a stroke plan does not depend on the order of its masters (#464, Fable\'s review)', () => {
   // Read in the order given, a pivot from the first master changed the second's shares: these swapped gave different joins.
   const sk = { points: [[378, 295], [221, 248], [27, 143], [189, 210]] };
