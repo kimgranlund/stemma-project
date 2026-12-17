@@ -22,6 +22,7 @@ Kim's settled decisions, from the project instructions; reopen one only if Kim a
 
 | File | What it is |
 |---|---|
+| `INTENT.md` | Stemma's purpose and its architecture principles, one id each, that every pull request review checks against. |
 | `chat.png` | An image shown in `README.md`. |
 | `editor.png` | An image shown in `README.md`. |
 | `glossary.md` | The words the code and its docs use about themselves, one meaning each. |

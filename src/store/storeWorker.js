@@ -3,7 +3,7 @@
 // canvas save and an agent save can never interleave their writes.
 //
 // Request:  { id, method, args }      method is a createProjectStore method
-// Reply:    { id, ok, result } or { id, ok: false, error: { message } }
+// Reply:    { id, ok, result } or { id, ok: false, error: { message, name?, stack? } }
 // A FileSystemDirectoryHandle passed as args.handle (a linked folder) is
 // wrapped as linkedFS here.
 
@@ -34,7 +34,7 @@ self.onmessage = (event) => {
       const transfer = result?.bytes instanceof Uint8Array ? [result.bytes.buffer] : [];
       self.postMessage({ id, ok: true, result }, { transfer });
     } catch (err) {
-      self.postMessage({ id, ok: false, error: { message: err.message, name: err.name } });
+      self.postMessage({ id, ok: false, error: { message: err.message, name: err.name, stack: err.stack } });
     }
     // Hold the queue until an import's files are in storage, after the font has gone to the page.
     // A copy that fails is kept and written again by retryCopy() before the next request.

@@ -254,9 +254,32 @@ export function makeName(names, extra = []) {
 
 // ---------------------------------------------------------------- post
 
-/** post 3.0 (no glyph names, for CFF, which carries its own) or 2.0 (glyph names, for TrueType). */
+/** The most names post 2.0 can hold beyond the 258 Macintosh ones: its index is a uint16 from 258, so 258 + 65,278 - 1 = 65,535. */
+export const POST_NAMES_MAX = 65278;
+
+/**
+ * How many glyphs have a name outside the 258 Macintosh standard names (each takes one string in post 2.0).
+ * @param {Array<{ name: string }>} glyphs
+ */
+export function customNameCount(glyphs) {
+  const standard = new Set(MAC_GLYPH_NAMES);
+  let n = 0;
+  for (const g of glyphs) if (!standard.has(g.name)) n++;
+  return n;
+}
+
+/** Whether post 2.0 can name every glyph: at most POST_NAMES_MAX custom names (OpenType post, read 17 December 2026). */
+export function postNamesFit(glyphs) {
+  return customNameCount(glyphs) <= POST_NAMES_MAX;
+}
+
+/**
+ * post 3.0 (no glyph names, for CFF, which carries its own, and for a TrueType font with more custom names than
+ * post 2.0 can index) or 2.0 (glyph names, for TrueType).
+ */
 export function makePost(info, glyphs, withNames) {
   const w = new BinWriter();
+  if (withNames && !postNamesFit(glyphs)) withNames = false;
   w.u32(withNames ? 0x00020000 : 0x00030000).fixed(info.italicAngle).i16(info.underlinePosition).i16(info.underlineThickness)
     .u32(info.isFixedPitch ? 1 : 0).u32(0).u32(0).u32(0).u32(0);
   if (!withNames) return w.toBytes();

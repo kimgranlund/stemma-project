@@ -8,6 +8,8 @@ import { modelFont } from './modelFont.js';
 import { compileFonts } from '../../src/export/compile.js';
 import { readSfnt } from '../../src/export/sfnt.js';
 import { readIndex, readDict } from '../../src/export/cff.js';
+import { exportTargets } from '../../src/export/sources.js';
+import { compareSample } from '../../src/export/proof.js';
 
 const count = Number(process.argv[2]);
 try {
@@ -17,7 +19,8 @@ try {
     process.exit(0);
   }
   const t0 = performance.now();
-  const r = await compileFonts(modelFont(count - 1), { format: 'otf', masters: true });
+  const font = modelFont(count - 1);
+  const r = await compileFonts(font, { format: 'otf', masters: true });
   const ms = Math.round(performance.now() - t0);
   if (!r.fonts.length) throw new Error(r.failed.map((f) => f.reason).join('; '));
   const bytes = r.fonts[0].bytes;
@@ -30,10 +33,14 @@ try {
   const slice = (op, n) => (at(op) == null ? null : [...cff.subarray(at(op), at(op) + n)]);
   const opentype = await import('../../src/vendor/opentype/opentype.min.mjs');
   const parsed = opentype.parse(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length));
+  // A sample compare: two characters by the cmap and one /name (a CID-keyed font has no names to find it by).
+  const target = exportTargets(font).targets.find((x) => x.id === r.fonts[0].target.id);
+  const c = await compareSample({ font, target, text: '\u4E00\u4E01/uni4E02', bytes });
+  const compare = { differences: c.differences, missingInBinary: c.missingInBinary, namesCompared: c.namesCompared ?? true, note: c.note };
   const outline = (gid) => parsed.glyphs.get(gid).path.commands.map((c) => [c.type, c.x, c.y]);
   console.log(JSON.stringify({
     ok: true, ms, glyphs: r.fonts[0].glyphs, size: bytes.length, top, charset: slice(15, 5), fdSelect: slice(1237, 8),
-    parsed: parsed.numGlyphs, first: outline(1), last: outline(count - 1), lastAdvance: parsed.glyphs.get(count - 1).advanceWidth, notes: r.notes,
+    parsed: parsed.numGlyphs, first: outline(1), last: outline(count - 1), lastAdvance: parsed.glyphs.get(count - 1).advanceWidth, notes: r.notes, compare,
   }));
 } catch (err) {
   console.log(JSON.stringify({ ok: false, error: String(err?.stack ?? err).split('\n').slice(0, 4).join(' | ') }));

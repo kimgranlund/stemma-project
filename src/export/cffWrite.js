@@ -6,7 +6,7 @@
 //
 // Name-keyed while the names fit: byte for byte what opentype.js 2.0.1 writes (its cff.js make,
 // sfnt.js fontToTable and Glyph.getMetrics, read in src/vendor/opentype on 17 December 2026; held by
-// test/export.test.js), its odd FontBBox of [0, lowest y, ascender, widest advance] included. Every
+// test/cffWrite.test.js), its odd FontBBox of [0, lowest y, ascender, widest advance] included. Every
 // string, a glyph name that is a standard string too, takes a custom string id, as opentype.js gives it.
 //
 // CID-keyed when they do not: CFF names a glyph by a string id from 391 to 64,999, so a font of more

@@ -25,9 +25,9 @@ import './controls.js'; // <ui-menu-button>, around the app menu
 /**
  * extraItems: [{ label, act, run }] added at the foot of the menu (the Problems commands); run is called on click.
  * attachments: files the chat holds for the project (createFileService's attachments; the chat's images).
- * @param {{ session: any, el: HTMLElement, storageScope?: string | null, onStatus?: (message: string) => void, onOpened?: (font: any) => void, extraItems?: Array<{ label: string, act: string, run: () => unknown }>, attachments?: any }} options
+ * @param {{ session: any, el: HTMLElement, storageScope?: string | null, onStatus?: (message: string) => void, onOpened?: (font: any) => void, onFailed?: (failure: { action: 'open', file: string, error: any }) => void, extraItems?: Array<{ label: string, act: string, run: () => unknown }>, attachments?: any }} options
  */
-export function mountFileControls({ session, el, storageScope = null, onStatus = () => {}, onOpened = () => {}, extraItems = [], attachments = null }) {
+export function mountFileControls({ session, el, storageScope = null, onStatus = () => {}, onOpened = () => {}, onFailed = () => {}, extraItems = [], attachments = null }) {
   const ac = new AbortController(); // P7: dispose() takes every listener and subscription with it
   const { signal } = ac;
   const store = createStoreClient({ scope: storageScope });
@@ -122,7 +122,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
       q('projects').innerHTML = list.length
         ? list.map((p) => `<button type="button" role="menuitem" data-project="${p.id}"${p.current ? ' aria-current="true"' : ''}>${escapeHtml(p.name)}${p.current ? ' (open)' : ''}</button>`).join('')
         : '<span class="muted small">None yet</span>';
-      for (const b of q('projects').querySelectorAll('[data-project]')) b.onclick = () => { if (b.dataset.project !== files.projectId && confirmDiscard()) run(() => noted(project({ action: 'open', project: b.dataset.project, discard: true }), () => `# open ${b.dataset.project} --discard (drops unsaved changes; not replayed)`), openedMsg); };
+      for (const b of q('projects').querySelectorAll('[data-project]')) b.onclick = () => { if (b.dataset.project !== files.projectId && confirmDiscard()) run(() => noted(project({ action: 'open', project: b.dataset.project, discard: true }), () => `# open ${b.dataset.project} --discard (drops unsaved changes; not replayed)`), openedMsg, b.textContent.replace(/ \(open\)$/, '')); };
       // Every project but the open one can be deleted: a click moves it to the trash, Shift-click deletes it for good.
       const others = list.filter((p) => !p.current);
       q('delete-projects').innerHTML = others.map((p) => `<button type="button" role="menuitem" data-delete="${p.id}" data-name="${escapeHtml(p.name)}" title="Move to the trash; Shift-click deletes it for good and frees its room now">Delete ${escapeHtml(p.name)}…</button>`).join('');
@@ -146,7 +146,13 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
     return r;
   }
 
-  async function run(fn, msg) {
+  /**
+   * Run one action and show its result in the status line. `opening` names what an open reads (a file, a folder, a
+   * project): only an open that throws is passed to onFailed, which keeps it where it stays (the Problems UI);
+   * a save, an export, a delete or a link is not, and a cancelled picker (AbortError) never is.
+   * @param {() => Promise<any>} fn @param {(r: any) => string} msg @param {string | (() => string)} [opening]
+   */
+  async function run(fn, msg, opening) {
     closeMenus();
     try {
       const r = await fn();
@@ -156,7 +162,11 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
       showState();
       return r;
     } catch (err) {
-      if (err.name !== 'AbortError') status(err.message);
+      // A cancelled picker is the page's AbortError; a worker's refusal named AbortError is still a failure.
+      if (err.name !== 'AbortError' || err.side === 'worker') {
+        status(err.message);
+        if (opening !== undefined) onFailed({ action: 'open', file: typeof opening === 'function' ? opening() : opening, error: err });
+      }
       return null;
     }
   }
@@ -208,14 +218,16 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
   q('open-folder').onclick = async () => {
     if (!confirmDiscard()) return;
     if (!canLink) { closeMenus(); q('dir-input').click(); return; }
+    let folder = 'the folder';
     await run(async () => {
       const handle = await picker.showDirectoryPicker({ id: 'stemma', mode: 'readwrite' });
+      folder = handle.name;
       // A .stemma folder stays linked: saves go back to it. A plain UFO folder is copied, never written.
       return noted(files.openFiles({ files: await readDirectoryHandle(handle), handle, discard: true }), () => `# opened the folder ${handle.name} from disk (not replayed)`);
-    }, openedMsg);
+    }, openedMsg, () => folder);
   };
   q('dir-input').onchange = async (e) => {
-    await run(async () => noted(files.openFiles({ files: await readFileList(e.target.files), discard: true }), () => '# opened a folder from disk (not replayed)'), openedMsg);
+    await run(async () => noted(files.openFiles({ files: await readFileList(e.target.files), discard: true }), () => '# opened a folder from disk (not replayed)'), openedMsg, () => e.target.files[0]?.webkitRelativePath?.split('/')[0] || 'the folder');
     e.target.value = '';
   };
   q('svg-one').onclick = () => { closeMenus(); exportImages(false).catch((err) => status(`Image export failed: ${err.message}`)); };
@@ -223,7 +235,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
   q('open-zip').onclick = () => { closeMenus(); if (confirmDiscard()) q('zip-input').click(); };
   q('zip-input').onchange = async (e) => {
     const f = e.target.files[0];
-    if (f) await run(async () => noted(files.openZip({ bytes: new Uint8Array(await f.arrayBuffer()), name: f.name, discard: true }), () => `# opened ${f.name} from disk (not replayed)`), openedMsg);
+    if (f) await run(async () => noted(files.openZip({ bytes: new Uint8Array(await f.arrayBuffer()), name: f.name, discard: true }), () => `# opened ${f.name} from disk (not replayed)`), openedMsg, f.name);
     e.target.value = '';
   };
   q('open-glyphs').onclick = () => { closeMenus(); if (confirmDiscard()) q('glyphs-input').click(); };
@@ -231,13 +243,13 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
     const f = e.target.files[0];
     // A zipped .glyphspackage opens like any zip: the store finds the package in it.
     const open = f && /\.zip$/i.test(f.name) ? files.openZip : files.openGlyphs;
-    if (f) await run(async () => noted(open({ bytes: new Uint8Array(await f.arrayBuffer()), name: f.name, discard: true }), () => `# opened ${f.name} from disk (not replayed)`), openedMsg);
+    if (f) await run(async () => noted(open({ bytes: new Uint8Array(await f.arrayBuffer()), name: f.name, discard: true }), () => `# opened ${f.name} from disk (not replayed)`), openedMsg, f.name);
     e.target.value = '';
   };
   q('open-font').onclick = () => { closeMenus(); if (confirmDiscard()) q('font-input').click(); };
   q('font-input').onchange = async (e) => {
     const f = e.target.files[0];
-    if (f) await run(async () => noted(files.openFont({ bytes: new Uint8Array(await f.arrayBuffer()), name: f.name, discard: true }), () => `# opened ${f.name} from disk (not replayed)`), openedMsg);
+    if (f) await run(async () => noted(files.openFont({ bytes: new Uint8Array(await f.arrayBuffer()), name: f.name, discard: true }), () => `# opened ${f.name} from disk (not replayed)`), openedMsg, f.name);
     e.target.value = '';
   };
   if (canLink) q('link').onclick = () => run(async () => noted(files.link(await picker.showDirectoryPicker({ id: 'stemma', mode: 'readwrite' })), () => '# linked a folder on disk (not replayed)'), savedMsg);

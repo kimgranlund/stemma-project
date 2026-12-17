@@ -52,14 +52,17 @@ let base = null;
  * The font's bytes. It draws (count - 1) * contours * (segments * 2 + 1) points: the first glyph is the
  * sample's .notdef.
  * names(k): the name of glyph k (1 to count - 1), as bytes or text; by default uni4E00 on.
- * @param {{ count: number, contours?: number, segments?: number, fractional?: boolean, names?: (k: number) => string | Uint8Array }} opts
+ * A name-keyed CFF font cannot name that many glyphs: a SID takes 0 to 64,999 (Adobe TN #5176, section 10, read 17 December 2026) and the String INDEX count is a uint16. Past that the SIDs and the
+ * count wrap and the font reads back with glyphs named '', '.1' ... , so this throws unless the caller passes `wrapNames: true` (a test that only counts glyphs, not names).
+ * @param {{ count: number, contours?: number, segments?: number, fractional?: boolean, names?: (k: number) => string | Uint8Array, wrapNames?: boolean }} opts
  * @returns {Promise<Uint8Array>}
  */
-export async function craftedFont({ count, contours = 5, segments = 10, fractional = false, names = (k) => `uni${(0x4E00 + k - 1).toString(16).toUpperCase()}` }) {
+export async function craftedFont({ count, contours = 5, segments = 10, fractional = false, names = (k) => `uni${(0x4E00 + k - 1).toString(16).toUpperCase()}`, wrapNames = false }) {
   base ??= (await compileFonts(createSampleFont(), { format: 'otf' })).fonts.find((f) => f.fileName.endsWith('-Bold.otf')).bytes;
   const t = Object.fromEntries(readSfnt(base).tables);
   const cff = readCff(t['CFF ']);
   const n0 = cff.strings.length;
+  if (!wrapNames && (391 + n0 + count - 2 > 64999 || n0 + count - 1 > 65535)) throw new Error(`craftedFont: ${count} glyphs need SIDs up to ${391 + n0 + count - 2} and ${n0 + count - 1} strings; a CFF font holds SIDs to 64,999 and 65,535 strings (pass wrapNames: true to count glyphs only)`);
   cff.charStrings = [cff.charStrings[0], ...Array.from({ length: count - 1 }, (_, k) => glyph(k + 1, contours, segments, fractional))];
   const bytesOf = (/** @type {string | Uint8Array} */ n) => (typeof n === 'string' ? new TextEncoder().encode(n) : n);
   cff.strings = [...cff.strings, ...Array.from({ length: count - 1 }, (_, k) => bytesOf(names(k + 1)))];
