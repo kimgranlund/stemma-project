@@ -298,7 +298,7 @@ export function joinedSkeleton(sk, paths) {
     joins.push({ at: { ...J.at }, r: J.r, through, meet });
   }
   // Last, every piece the joiner added (a bridge or a carried end) must carry on the way its stroke
-  // runs into it, read over the 16 units before it, to within 30°. An end's direction read over a
+  // runs into it, read over the 8 units before it, to within 30°. An end's direction read over a
   // junction's radius can be misread near a corner or on a tight curve (a tab on a ring); a piece
   // that bends is refused, as Kim chose on 17 December 2026 once a bounded round left such joins
   // (Fable's measure: no right join bends this way, almost every wrong one does).
@@ -328,7 +328,7 @@ export function joinedSkeleton(sk, paths) {
 }
 
 const ADDED = 20; // units: an added piece shorter than this is too short to read a bend from
-const LEAD = 16; // units of stroke a piece's direction is read against
+const LEAD = 8; // units of stroke a piece's direction is read against (16 cuts a ring's corner near the end)
 const BEND = 30; // degrees: an added piece may turn this much off its stroke
 
 /**
