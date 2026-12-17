@@ -532,8 +532,8 @@ export function strokePlan(skeleton, { cap = ['butt', 'butt'], join = 'miter', w
 /**
  * The inner joins of two lines on one side whose crossing does not lie inside both inner pieces, in one master. Each piece
  * gives up a share of its length at each end: at an `intersect` join, the distance from its end back to the crossing (0
- * at an outer join, whose crossing lies ahead; an inner crossing that lies ahead of either piece, or none at all,
- * overshoots), and at an end a `horizontal` or `vertical` cap cuts, the distance the cut slides its end back along the
+ * at an outer join, whose crossing lies ahead; an inner crossing that lies ahead of both pieces, ahead of one by more than
+ * the half-width at the join, or none at all, overshoots: that join pivots and its pieces give up nothing to it), and at an end a `horizontal` or `vertical` cap cuts, the distance the cut slides its end back along the
  * side. An inner `intersect` join is kept only where, on both its pieces, its share and the share at the piece's other
  * end together are no more than the piece's length. Past that the crossing lies beyond a piece's far end
  * (a hairpin's inner miter ran 1,821 units below its legs, #464) or the two shares overlap (a short zigzag leg). Stemma's
@@ -554,7 +554,7 @@ function overshootingJoins(segs, sign, side, widths, joins, closed, caps) {
   const length = ends.map((e) => dist(e.q0, e.q3));
   const atStart = new Array(n).fill(0), atEnd = new Array(n).fill(0);
   /** @type {Map<number, boolean>} */
-  const inner = new Map();
+  const inner = new Map(), over = new Set();
   joins.forEach((jn, j) => {
     const k = (j + 1) % n;
     if (jn[side] !== 'intersect') return;
@@ -562,8 +562,10 @@ function overshootingJoins(segs, sign, side, widths, joins, closed, caps) {
     const turn = signedTurn(tangent(segs[j].c, 1), tangent(segs[k].c, 0));
     const isInner = (turn > 0 && side === 'left') || (turn < 0 && side === 'right');
     inner.set(j, isInner);
-    // An inner crossing must lie back along both pieces; one ahead of either (a tapered hairpin) or none at all overshoots.
-    if (isInner && (!hit || hit.s > 1e-9 || hit.u < -1e-9)) { atEnd[j] = Infinity; atStart[k] = Infinity; return; }
+    // An inner crossing that lies ahead of both pieces, ahead of one by more than the half-width there (a tapered hairpin's
+    // turn), or nowhere at all, overshoots: the join itself pivots and gives its neighbours no share, so each is judged on
+    // its own. Ahead of one piece by less is a gentle turn between tapered pieces, whose corner is sound.
+    if (isInner && (!hit || (hit.s > 1e-9 && hit.u < -1e-9) || hit.s > widths[segs[j].b] / 2 || -hit.u > widths[segs[k].a] / 2)) { over.add(j); return; }
     if (!hit) return;
     atEnd[j] = Math.max(0, -hit.s);
     atStart[k] = Math.max(0, hit.u);
@@ -581,7 +583,7 @@ function overshootingJoins(segs, sign, side, widths, joins, closed, caps) {
     if (lastSeg.type === 'line') atEnd[n - 1] += Math.max(0, -cut(caps[1], lastSeg.c[3], ends[n - 1].q3, tangent(lastSeg.c, 1), ends[n - 1].t1));
   }
   const fits = (/** @type {number} */ k) => atStart[k] + atEnd[k] <= length[k];
-  return [...inner].filter(([j, isInner]) => isInner && !(fits(j) && fits((j + 1) % n))).map(([j]) => j);
+  return [...inner].filter(([j, isInner]) => isInner && (over.has(j) || !(fits(j) && fits((j + 1) % n)))).map(([j]) => j);
 }
 
 /** A segment's free ends from a plan's list. @param {string[] | undefined} list @param {number} k @returns {[boolean, boolean]} */
