@@ -184,19 +184,18 @@ export function joinedSkeleton(sk) {
     const pairs = [];
     for (let i = 0; i < ends.length; i++) for (let j = i + 1; j < ends.length; j++) {
       const e = ends[i], f = ends[j], u = e.dir, v = f.dir;
-      // Continuing each other: one end points out of the junction the way the other points in,
-      // each lies ahead of the other, and the two lie within 2.5 junction radii (across the junction,
-      // not across a counter). skeletonOf merges junctions whose balls overlap (an H with a narrow
-      // counter is one junction), so direction alone would join a left foot to a right top. A
-      // branch's own two ends face away from each other, so they must lie strictly ahead.
+      // Continuing each other: one end points out of the junction the way the other points in, and
+      // each lies ahead of the other. A branch's own two ends face away from each other, so they must
+      // lie strictly ahead. skeletonOf merges junctions whose balls overlap (an H with a narrow
+      // counter is one junction); there the tie-break below keeps a left foot from joining a right top.
       const turn = (Math.acos(Math.max(-1, Math.min(1, -(u.x * v.x + u.y * v.y)))) * 180) / Math.PI;
       const d = { x: f.at.x - e.at.x, y: f.at.y - e.at.y }, slack = e.branch === f.branch ? 0 : Math.max(e.w, f.w) / 2;
       const ahead = d.x * u.x + d.y * u.y > -slack && -(d.x * v.x + d.y * v.y) > -slack;
-      const gap = Math.hypot(d.x, d.y);
-      if (turn < THROUGH && ahead && gap <= 2.5 * J.r) pairs.push({ i, j, turn, gap });
+      if (turn < THROUGH && ahead) pairs.push({ i, j, turn, gap: Math.hypot(d.x, d.y) });
     }
     // Straightest first; turns within 10° of each other are a tie (three collinear pieces of a bar
-    // through a merged junction), broken by the nearer pair, so the middle piece is never orphaned.
+    // through a merged junction, or a narrow H's four stem ends), broken by the nearer pair, so the
+    // middle piece is never orphaned and each stem keeps to its own side.
     pairs.sort((p, q) => Math.round(p.turn / 10) - Math.round(q.turn / 10) || p.gap - q.gap);
     const used = new Set();
     for (const { i, j } of pairs) {

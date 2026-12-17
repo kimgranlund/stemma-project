@@ -1124,6 +1124,21 @@ test('#461 slice 1 review: closing segments, own strokes, the 50° ceiling, narr
     const hbEnds = [hb.points[0], hb.points[hb.points.length - 1]];
     assert.ok(hbEnds.some((p) => near(p, 50, 350)) && hbEnds.some((p) => near(p, R + 50, 350)), `counter ${c}: the bar runs 50 to ${R + 50} on y 350, not ${JSON.stringify(hbEnds)}`);
   }
+  // Thin strokes: the same T, H and plus at weight 20 still run through (their trimmed ends sit well
+  // past two and a half junction radii apart), and every point carries its width.
+  for (const [name, loops, through] of /** @type {[string, number[][][], number][]} */ ([
+    ['T', [[[190, 0], [210, 0], [210, 640], [400, 640], [400, 660], [0, 660], [0, 640], [190, 640]]], 1],
+    ['H', [[[0, 0], [20, 0], [20, 340], [380, 340], [380, 0], [400, 0], [400, 700], [380, 700], [380, 360], [20, 360], [20, 700], [0, 700]]], 1],
+    ['plus', [[[190, 0], [210, 0], [210, 340], [400, 340], [400, 360], [210, 360], [210, 700], [190, 700], [190, 360], [0, 360], [0, 340], [190, 340]]], 2],
+  ])) {
+    const thin = read(loops).j;
+    assert.ok(thin.joins.every((/** @type {any} */ x) => x.through.length === through), `${name} at weight 20: ${through} stroke(s) through each join`);
+    assert.ok(thin.strokes.every((/** @type {any} */ s) => s.points.length === s.widths.length), `${name}: a width for every point`);
+  }
+  // A narrow A of two butt legs: its centre lines cross far above the junction, so the join is refused with a reason, not drawn as a hook.
+  const narrowA = skeletonOf(makeLayer('g', 'm', 500, [{ closed: true, points: [[0, 0], [80, 0], [130, 500], [180, 0], [260, 0], [160, 700], [100, 700]] }]).paths, { spacing: 8, reach: 10 });
+  assert.ok(!('reason' in narrowA), 'skeletonOf reads the narrow A');
+  assert.match(/** @type {any} */ (joinedSkeleton(/** @type {any} */ (narrowA))).reason ?? 'drawn', /no clear stroke to meet/);
   // An A: the diagonals meet at the apex, though the crossing is far from the trimmed end (an acute meeting).
   const A = read([[[79.3, -6.3], [101.6, 97.5], [298.4, 97.5], [320.7, -6.3], [379.3, 6.3], [229.3, 706.3], [200, 700], [170.7, 706.3], [20.7, 6.3]], [[200, 556.8], [288.8, 142.5], [111.2, 142.5]]]).j;
   const leg = A.strokes.find((/** @type {any} */ s) => s.ends.join() === 'cut,meet');
