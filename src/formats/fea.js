@@ -106,7 +106,10 @@ function lex(text, file, include, depth = 0) {
         if (depth >= MAX_INCLUDE_DEPTH) throw new FeaError(`Too many nested includes (more than ${MAX_INCLUDE_DEPTH})`, at);
         const body = include ? include(path, file) : null;
         if (body == null) throw new FeaError(`The included file ${path} was not found`, at);
-        out.push(...lex(body.text, body.file, include, depth + 1));
+        // A loop, not a spread: one argument per token overflows a small stack for a large included file (issue #481).
+        /** @type {any[]} */
+        const inner = lex(body.text, body.file, include, depth + 1);
+        for (const tok of inner) out.push(tok);
         continue;
       }
       out.push({ t: 'name', v: raw.startsWith('\\') ? raw.slice(1) : raw, escaped: raw.startsWith('\\'), loc: at });

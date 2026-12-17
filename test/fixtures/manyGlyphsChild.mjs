@@ -4,6 +4,7 @@
 import { craftedFont } from './craftedFont.js';
 import { createMemoryFS } from '../../src/store/fs.js';
 import { createProjectStore } from '../../src/store/store.js';
+import { compileFonts } from '../../src/export/compile.js';
 import { saveProject, loadProject } from '../../src/store/project.js';
 
 const count = Number(process.argv[2]);
@@ -11,6 +12,12 @@ try {
   const bytes = await craftedFont({ count, contours: 1, segments: 1 });
   const store = createProjectStore(createMemoryFS(), { locks: null, remember: true });
   const opened = await store.importFont({ bytes });
+  if (process.argv[3] === 'export') {
+    // The export path: a .ttf of the font (post 2.0 names fit up to 65,278, so 65,000 glyphs compile).
+    const r = await compileFonts(opened.font, { format: 'ttf' });
+    console.log(JSON.stringify({ ok: r.fonts.length > 0, error: r.failed.map((f) => f.reason).join('; '), glyphs: Object.keys(opened.font.glyphs).length }));
+    process.exit(0);
+  }
   const fs = createMemoryFS();
   await saveProject(fs, opened.font);
   const again = await loadProject(fs);

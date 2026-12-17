@@ -16,3 +16,18 @@ test('a font of 65,535 glyphs imports, saves and reloads on a 400 KB stack', () 
   assert.equal(r.glyphs, 65535);
   assert.equal(r.reloaded, 65535);
 });
+
+const feaChild = fileURLToPath(new URL('./fixtures/feaIncludeChild.mjs', import.meta.url));
+
+test('an included feature file of 12,000 kerning pairs is read on a 400 KB stack', () => {
+  const out = execFileSync(process.execPath, ['--stack-size=400', feaChild, '12000'], { encoding: 'utf8', timeout: 60000 });
+  const r = JSON.parse(out.trim().split('\n').at(-1));
+  assert.equal(r.ok, true, r.error);
+});
+
+test('a .ttf of 65,000 glyphs compiles on a 400 KB stack', () => {
+  const out = execFileSync(process.execPath, ['--stack-size=400', child, '65000', 'export'], { encoding: 'utf8', timeout: 240000, maxBuffer: 1 << 24 });
+  const r = JSON.parse(out.trim().split('\n').at(-1));
+  assert.equal(r.ok, true, r.error);
+  assert.equal(r.glyphs, 65000);
+});
