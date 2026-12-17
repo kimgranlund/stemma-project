@@ -16,6 +16,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `buildIndexes.test.js` | The entry-file builder's checks on a fixture repo (scripts/build-indexes.mjs): AGENTS.md's rule route table, generated from the rules' `paths:` front matter (issue #418), fails … |
 | `caller.test.js` | The caller kind goes with each call (issue #300): the agent's call holds its caller only while it starts, so a line the person types while an agent's tool waits is the person's, … |
 | `canvas.test.js` | Tests `src/canvas/hittest.js`, `src/canvas/view.js`, `src/core/svgpath.js`. |
+| `cffWrite.test.js` | The CFF writer of the .otf export (src/export/cffWrite.js, issue #487). |
 | `chat.test.js` | Tests `src/agent/session.js`, `src/agent/chat.js`, `src/agent/stream.js`. |
 | `chatSettings.test.js` | Tests `src/agent/chatSettings.js`, `src/agent/chat.js`. |
 | `ci.test.js` | The ci caller (docs/design/cli-ideas.md, section 5): a font repo's CI run reads, checks and exports into a folder, and is refused whatever would change the font or its folder. |

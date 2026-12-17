@@ -15,9 +15,15 @@
 // font on the system could draw it.
 
 import { textToGlyphs, textCharacters } from '../core/text.js';
-import { loadOpentype } from './compile.js';
 import { resolveExportTarget, skipExportGlyphs } from './sources.js';
 import { swapLayers } from './derive.js';
+
+let vendored = null;
+/** The vendored opentype.js, loaded on first use: an export no longer loads it (src/export/cffWrite.js). */
+async function loadOpentype() {
+  vendored ??= await import('../vendor/opentype/opentype.min.mjs');
+  return vendored;
+}
 
 /** The parts of a font binary a sample comparison reads. `opentype` is the vendored module. */
 function readBinary(opentype, bytes) {

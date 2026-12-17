@@ -4,8 +4,9 @@
 //   const { fonts, notes, problems } = await compileFonts(font, { format: 'otf' | 'ttf', tree, srcDir, only, masters, keepOverlaps, now })
 //   fonts: [{ fileName, bytes, target, glyphs }]
 //
-// Every table but CFF is written by src/export/tables.js. The CFF table is
-// built by opentype.js (src/vendor/opentype), loaded on first use.
+// Every table but CFF is written by src/export/tables.js, the CFF table by
+// src/export/cffWrite.js. No export loads opentype.js; the proof reader
+// (src/export/proof.js) does.
 
 import { exportTargets, resolveExportTarget, skipExportGlyphs, selectTargets, instanceTwins, fileNameClashes, skippedTreatments, featuresSource, featureSyntaxProblem, fileStemOf, targetNameInfo } from './sources.js';
 import { staticScalars } from './feaScalars.js';
@@ -17,17 +18,11 @@ import { caltRule, caltFeatureText, feaDefinesCalt } from '../core/alternates.js
 import { featuresFromNamesOf, unicodesByName } from '../core/nameFeatures.js';
 import { markAttachment } from './marks.js';
 import { derivedTargets, shearLayers, swapLayers, italicAngleOf, STYLE_MAP, titleCase } from './derive.js';
-import { writeSfnt, readSfnt } from './sfnt.js';
+import { writeSfnt } from './sfnt.js';
 import { autohintTarget } from './autohint.js';
+import { cffFromGlyphs } from './cffWrite.js';
 import { num } from '../formats/plist.js';
 import { defaultMasterOf, unitsPerEmOf } from '../core/model.js';
-
-let opentype = null;
-/** The vendored opentype.js, loaded on first use. */
-export async function loadOpentype() {
-  opentype ??= await import('../vendor/opentype/opentype.min.mjs');
-  return opentype;
-}
 
 const WIDTH_CLASSES = [[50, 1], [62.5, 2], [75, 3], [87.5, 4], [100, 5], [112.5, 6], [125, 7], [150, 8], [200, 9]];
 function widthClassOf(wdth) {
@@ -261,30 +256,12 @@ const EMPTY_BOX = { xMin: 0, yMin: 0, xMax: 0, yMax: 0 };
 /** The refusal for autohint on anything but a static otf. */
 const AUTOHINT_TTF = 'autohint adds CFF hints, so it is for export otf only; TrueType hinting is not built yet (issue #44). Export otf --autohint, or ttf without it.';
 
-async function cffTable(glyphs, info) {
-  const ot = await loadOpentype();
-  const otGlyphs = glyphs.map((g) => {
-    const path = new ot.Path();
-    for (const c of g.cubic ?? []) {
-      if (!c.length) continue;
-      path.moveTo(c[0].pts[0].x, c[0].pts[0].y);
-      for (const s of c) {
-        if (s.type === 'line') path.lineTo(s.pts[1].x, s.pts[1].y);
-        else path.curveTo(s.pts[1].x, s.pts[1].y, s.pts[2].x, s.pts[2].y, s.pts[3].x, s.pts[3].y);
-      }
-      path.close();
-    }
-    // Only the CFF table is kept (cmap is Stemma's own), so opentype.js gets no code points: it
-    // refuses U+0000 on any glyph not named .null, and older Glyphs fonts encode a NULL glyph so.
-    return new ot.Glyph({ name: g.name, unicodes: [], advanceWidth: g.advance, path });
-  });
-  const f = new ot.Font({
-    familyName: info.names[1], styleName: info.names[2], fullName: info.fullName, postScriptName: info.psName,
-    unitsPerEm: info.upm, ascender: info.typoAscender, descender: info.typoDescender, glyphs: otGlyphs,
-    version: info.names[5], copyright: info.names[0], trademark: info.names[7],
-  });
-  const { tables } = readSfnt(new Uint8Array(f.toArrayBuffer()));
-  return tables.get('CFF ');
+/**
+ * The note for a .otf whose names do not fit: its own threshold, apart from the .ttf's (#487).
+ * @param {number} count
+ */
+function cidNote(count) {
+  return `${count.toLocaleString('en-US')} glyphs: more glyph names than a CFF-flavoured .otf can hold (about 64,600, a few less for the font's own names), so the .otf is CID-keyed and carries no glyph names. Drawing, shaping and character mapping are unchanged; other editors show the glyphs as cid00001 and so on, and a /name in a sample compare is not found. A .ttf keeps its names up to 65,278 custom names.`;
 }
 
 function fontBBox(glyphs) {
@@ -405,7 +382,10 @@ export async function compileTarget(font, target, { format, tree = null, srcDir 
   };
   const bbox = fontBBox(glyphs);
   if (flavor === 'cff') {
-    tables['CFF '] = await cffTable(glyphs, info);
+    const cff = cffFromGlyphs(glyphs, info);
+    tables['CFF '] = cff.bytes;
+    if (cff.cid) notes.add(cidNote(glyphs.length));
+    if (autohint && cff.cid) throw new Error(`${target.styleName}: autohint is not built yet for a CID-keyed .otf (${glyphs.length.toLocaleString('en-US')} glyphs, more than a CFF font can name). Export otf without --autohint, or ttf.`);
     if (autohint) {
       const hinted = autohintTarget(font, target, resolved, glyphs, tables['CFF '], unitsPerEmOf(font));
       tables['CFF '] = hinted.bytes;
