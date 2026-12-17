@@ -140,7 +140,7 @@ function hookedWorker(store, { args = (a) => a, result = (r) => r, replies = [],
           replies.push({ method: data.method, reply });
           w.onmessage({ data: reply });
         } catch (err) {
-          w.onmessage({ data: { id: data.id, ok: false, error: { message: err.message } } });
+          w.onmessage({ data: { id: data.id, ok: false, error: { message: err.message, name: err.name, stack: err.stack } } });
         }
         await store.settle().catch(() => {}); // a copy that failed is the next request's to report, as in storeWorker.js
       });
@@ -227,6 +227,31 @@ test('a font the worker refuses stops the page\'s reading at its next slice', as
   } finally {
     globalThis.MessageChannel = was;
   }
+});
+
+test('a refusal says which side refused: the worker\'s error keeps its name and stack, a crash is the worker\'s too, the page\'s is not', async () => {
+  const bytes = await craftedFont({ count: 21, contours: 2, segments: 6 });
+  // The worker refuses (the page alone would read these bytes): side 'worker', and the worker's stack.
+  const refused = pageOn({ args: (a, method) => (method === 'importFont' ? { ...a, bytes: new Uint8Array(64) } : a) });
+  const err = await refused.client.importFont({ bytes, fileName: 'Font.otf' }).then(() => null, (e) => e);
+  assert.equal(err?.side, 'worker');
+  assert.match(err.message, /Font\.otf could not be opened/);
+  assert.match(err.stack, /\n\s+at /, 'the worker\'s stack, not one made on the page');
+  // The page refuses and the worker would open it: no side.
+  const good = await craftedFont({ count: 21, contours: 2, segments: 6 });
+  const paged = pageOn({ args: (a, method) => (method === 'importFont' ? { ...a, bytes: good } : a) });
+  const perr = await paged.client.importFont({ bytes: new Uint8Array(64), fileName: 'Bad.otf' }).then(() => null, (e) => e);
+  assert.match(perr?.message, /Bad\.otf could not be opened/);
+  assert.equal(perr.side, undefined);
+  // The worker crashes with a job pending.
+  let crash;
+  const store = createProjectStore(createMemoryFS(), { locks: null, remember: true, deferCopy: true });
+  const client = createStoreClient({ factory: () => { const w = hookedWorker(store); crash = w; w.postMessage = () => {}; return w; } });
+  const pending = client.list().then(() => null, (e) => e);
+  crash.onerror({ message: 'the worker died' });
+  const cerr = await pending;
+  assert.equal(cerr.side, 'worker');
+  assert.match(cerr.message, /the worker died/);
 });
 
 test('the page\'s slices end on time, also through dense glyphs, not after a count of glyphs', async () => {

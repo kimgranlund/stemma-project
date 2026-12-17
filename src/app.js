@@ -565,6 +565,22 @@ mountProposals({
   badge: (n) => layout?.badge('decisions', n),
 });
 
+/**
+ * An open that failed stays in the Problems UI (notice, bell, tab row), where the status line's message would
+ * be replaced by the next one (docs/design/problems-and-diagnostics.md, decision of 16 December 2026). The
+ * source says which side refused: the store worker (client.js marks its refusals) or the page.
+ */
+function recordFailedOpen({ file, error }) {
+  const side = error?.side === 'worker' ? 'worker' : 'page';
+  diagnostics.record({
+    source: side, level: 'error',
+    // A font's own refusal already starts "<file> could not be opened:" (fontFile.js).
+    message: String(error?.message ?? error).startsWith(`${file} could not be opened`) ? String(error.message) : `${file} could not be opened: ${error?.message ?? error}`,
+    detail: `open; refused by ${side === 'worker' ? 'the store worker' : 'the page'}${error?.name && error.name !== 'Error' ? `; ${error.name}` : ''}`,
+    stack: error?.stack,
+  });
+}
+
 // Images in the chat: the composer's draft, and the shelf of those sent, which each save writes to attachments/.
 const files = mountFileControls({
   session, el: $('file-controls'), storageScope: preview?.scope ?? null, attachments: chatImages.shelf,
@@ -575,11 +591,12 @@ const files = mountFileControls({
   ],
   onStatus(msg) { statusMsg = msg; updateStatus(); },
   onOpened() { decisions.seed(); requestAnimationFrame(() => fitAll()); },
+  onFailed: recordFailedOpen,
 });
 
 setupCli(); // the panels draw from their effects above
 // A show link (#show?project=ID&glyphs=n,o,v&master=Bold) opens its project and glyphs, now and on each hash change.
-mountLinkRoute({ session, onStatus(msg) { statusMsg = msg; updateStatus(); }, onOpened() { decisions.seed(); requestAnimationFrame(() => fitAll()); } });
+mountLinkRoute({ session, onStatus(msg) { statusMsg = msg; updateStatus(); }, onOpened() { decisions.seed(); requestAnimationFrame(() => fitAll()); }, onFailed: recordFailedOpen });
 requestAnimationFrame(() => fitAll());
 
 // Expose the agent tools for the console and for tests: stemma.tools.find(...), stemma.run('find ...').

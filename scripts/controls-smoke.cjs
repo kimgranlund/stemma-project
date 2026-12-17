@@ -5,7 +5,8 @@
 // Checks the keyboard of <ui-segmented>, <ui-menu-button> and the agent's tabs (WAI-ARIA APG), how the canvas shares
 // the arrows, Space and Tab with them, and that every state
 // of a button shows: hover, held and disabled faces differ from rest in light and dark, the focus ring on a solid face
-// has its inner gap, and in forced colours a pressed segment is Highlight.
+// has its inner gap, in forced colours a pressed segment is Highlight, and a font that fails to open stays in the
+// Problems list (a notice, the bell's count and a row, issue #486).
 
 const { chromium } = require('playwright');
 
@@ -281,6 +282,43 @@ async function states(page, scheme) {
   check(ring.outline === 'solid' && ring.shadow.includes('inset'), `${scheme}: a focused solid segment has a ring and an inner gap (${ring.shadow})`);
 }
 
+// A font that fails to open stays where the person can find it (docs/design/problems-and-diagnostics.md, decision of
+// 16 December 2026): a notice, the bell's count and a row in the Problems tab, naming the file and the reason, still
+// there after the status line is rewritten; and a cancelled picker is no failure.
+async function failedOpen(page) {
+  const count = () => page.evaluate(() => window.stemma.diagnostics.view().length);
+  const before = await count();
+  const family = await page.evaluate(() => window.stemma.session.font.familyName ?? window.stemma.session.font.project?.manifest?.id);
+  const unseen = () => page.getAttribute('#problems-bell', 'aria-label');
+  check(await unseen() === 'Problems', `no problem yet (${await unseen()})`);
+  // A cancelled folder picker is not a failed open.
+  await page.evaluate(() => { window.showDirectoryPicker = () => Promise.reject(new DOMException('The user aborted a request.', 'AbortError')); });
+  await page.click('[data-menu="app"] summary');
+  await page.click('[data-act="open-folder"]');
+  await page.waitForTimeout(300);
+  check(await count() === before, 'a cancelled picker records nothing');
+  await page.setInputFiles('[data-act="font-input"]', { name: 'Broken.otf', mimeType: 'font/otf', buffer: Buffer.alloc(300, 0x78) });
+  const recorded = await page.waitForFunction((n) => window.stemma.diagnostics.view().length > n, before, { timeout: 15000 }).then(() => true, () => false);
+  if (!recorded) { fail('a font that failed to open left no entry in the Problems list'); return; }
+  const entry = await page.evaluate(() => window.stemma.diagnostics.view().at(-1));
+  check(/^Broken\.otf could not be opened: ./.test(entry.message) && entry.level === 'error', `the entry names the file and the reason (${entry.message})`);
+  check(entry.source === 'worker' || entry.source === 'page', `and the side that refused (${entry.source})`);
+  check(await unseen() === 'Problems, 1 new', `the bell counts it (${await unseen()})`);
+  const notice = page.locator('#problem-notice');
+  await notice.waitFor({ state: 'visible', timeout: 2000 });
+  check(/Broken\.otf/.test(await notice.innerText()), 'the notice names the file');
+  check(await notice.getAttribute('role') === 'status', 'the notice is a polite status');
+  // The status line is rewritten by the next message; the entry stays.
+  await page.evaluate(() => window.stemma.files && document.querySelector('#status')?.replaceChildren('later'));
+  await page.click('#tab-problems');
+  const row = page.locator('#problems-list .problem .message', { hasText: 'Broken.otf could not be opened' });
+  check(await row.count() === 1, 'the Problems tab holds one row for it');
+  await row.click();
+  check(/open; refused by/.test(await page.locator('#problems-list .trace').first().innerText()), 'its trace says what was opened and who refused');
+  check(await page.evaluate(() => window.stemma.session.font.familyName ?? window.stemma.session.font.project?.manifest?.id) === family, 'the font in view is unchanged');
+  await page.click('#tab-chat');
+}
+
 (async () => {
   const browser = await chromium.launch();
   for (const scheme of ['light', 'dark']) {
@@ -289,7 +327,7 @@ async function states(page, scheme) {
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(url);
     await page.waitForSelector('#tool-palette button');
-    if (scheme === 'light') { await keyboard(page); await splitPan(page); }
+    if (scheme === 'light') { await keyboard(page); await splitPan(page); await failedOpen(page); }
     await states(page, scheme);
     check(errors.length === 0, `${scheme}: no page errors ${errors.join(' | ')}`);
     await page.close();

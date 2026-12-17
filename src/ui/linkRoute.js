@@ -24,10 +24,10 @@ function parseShowLink(hash) {
  * (rubric S4), so unsaved changes are kept: the open is refused, and the refusal is the status line. A link must never
  * pass discard: an address anyone can send would then drop the person's unsaved work. Follows run one at a time, and
  * one that a newer hash change has overtaken stops before it changes the view.
- * @param {{ session: any, onStatus: (message: string) => void, onOpened?: () => void, win?: Window }} options
+ * @param {{ session: any, onStatus: (message: string) => void, onOpened?: () => void, onFailed?: (failure: { action: 'open', file: string, error: any }) => void, win?: Window }} options
  * @returns {{ dispose: () => void, follow: () => Promise<void> }} dispose stops following; follow reads the hash now
  */
-export function mountLinkRoute({ session, onStatus, onOpened = () => {}, win = window }) {
+export function mountLinkRoute({ session, onStatus, onOpened = () => {}, onFailed = () => {}, win = window }) {
   const ac = new AbortController();
   let latest = 0;
   /** @type {Promise<void>} */
@@ -62,7 +62,10 @@ export function mountLinkRoute({ session, onStatus, onOpened = () => {}, win = w
           onOpened();
         }
       } catch (err) {
-        if (n === latest) onStatus(`The link did not open its project ${link.project}: ${messageOf(err)}`);
+        if (n === latest) {
+          onStatus(`The link did not open its project ${link.project}: ${messageOf(err)}`);
+          onFailed({ action: 'open', file: link.project, error: err });
+        }
         return;
       }
     }
