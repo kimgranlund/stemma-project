@@ -714,8 +714,8 @@ export function strokePlan(skeleton, { cap = ['butt', 'butt'], join = 'miter', w
   });
   /** @type {{ left: number[], right: number[] }} */
   const drop = { left: [], right: [] };
-  // A closed stroke is left untrimmed: its counters' direction is read from their nodes (orient), and a trimmed counter has
-  // so few that one master reversed (Fable's review of #485, finding 2).
+  // A closed stroke is left untrimmed for now (#488): its trims wait for their own measure, wrapped across the closing join
+  // (Fable's review of #485, finding 2, and of the plan for #488, finding 2).
   /** @type {{ left: number[], right: number[] }[]} */
   const trims = [];
   if (all.length && !skeleton.closed) {
@@ -1361,8 +1361,9 @@ function trimsHold(skeleton, widths, untrimmed, trimmed) {
 
 /**
  * Expand a skeleton. widths: one width per skeleton node. Returns { paths, plan }
- * where each path is an addPath spec { closed: true, points: [[x, y, type], ...] },
- * outer contours counterclockwise and inner ones clockwise.
+ * where each path is an addPath spec { closed: true, points: [[x, y, type], ...] }: an open stroke's one contour, or a closed
+ * stroke's left side then its right side, each running counterclockwise or clockwise by construction (outer counterclockwise,
+ * the counter clockwise), not by an area.
  * @param {Skeleton} skeleton
  * @param {{ widths: number[], cap?: string[], join?: string, plan?: StrokePlan }} options
  * @returns {{ paths: { closed: boolean, points: OutlinePoint[] }[], plan: StrokePlan, clamps: { clamped: number, short: number }, extremes: { moved: number, missed: number }, folds: { trimmed: number, dropped: number, missed: number, short: number } }}
@@ -1509,8 +1510,15 @@ export function expandStroke(skeleton, { widths, cap = ['butt', 'butt'], join = 
   }
 
   if (skeleton.closed) {
+    // Right side forward, left side back (its first point kept first), as an open stroke runs: the side to the right of the
+    // skeleton's travel runs with it and the other against it, so whichever way the skeleton turns, the outer contour runs
+    // counterclockwise and the counter clockwise, in every master alike, and no area turns either one. Read from each
+    // master's node polygon (orient, before #488), a counter that inverts in one master only was reversed in that master
+    // alone, so its nodes paired in reverse across masters, and a counter the width really closes was turned clockwise
+    // and cut a hole out of solid ink. Where the width closes the counter, or pivots at a corner loop past it, check now
+    // reports wrongDirection: the counter's area comes out with the outer contour's sign, which is what the ink does there.
     const a = walk(L, 'left'), b = walk(R, 'right');
-    return { paths: orient([{ closed: true, points: a }, { closed: true, points: b }]), plan: thePlan, clamps, extremes, folds };
+    return { paths: [{ closed: true, points: [a[0], ...a.slice(1).reverse()] }, { closed: true, points: b }], plan: thePlan, clamps, extremes, folds };
   }
   // Open: right side forward, end cap, left side backward, start cap.
   const right = walk(R, 'right'), leftSide = walk(L, 'left');
@@ -1636,25 +1644,4 @@ function capPoints(cap, at, t, h, fromPt, toPt, turns = null, fromEase = null, t
  */
 function reverseSide(points) {
   return points.slice().reverse();
-}
-
-/** A closed stroke's two contours: the outer counterclockwise, the inner clockwise; the larger by area is outer.
- * @param {{ closed: boolean, points: OutlinePoint[] }[]} paths
- */
-function orient(paths) {
-  /** @param {OutlinePoint[]} pts */
-  const area = (pts) => {
-    const nodes = pts.filter((p) => p[2] !== 'o');
-    let a = 0;
-    for (let i = 0; i < nodes.length; i++) { const [x0, y0] = nodes[i], [x1, y1] = nodes[(i + 1) % nodes.length]; a += x0 * y1 - x1 * y0; }
-    return a / 2;
-  };
-  const areas = paths.map((p) => area(p.points));
-  const outer = areas.reduce((best, a, i) => (Math.abs(a) > Math.abs(areas[best]) ? i : best), 0);
-  return paths.map((p, i) => {
-    const wantCCW = i === outer;
-    if ((areas[i] > 0) === wantCCW) return p;
-    const pts = p.points.slice(1).reverse();
-    return { ...p, points: [p.points[0], ...pts] };
-  });
 }
