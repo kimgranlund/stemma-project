@@ -425,7 +425,7 @@ export async function compileTarget(font, target, { format, tree = null, srcDir 
 
 /** The export note when a .ttf leaves its glyph names out (post format 3.0): the .ttf's own limit, apart from any other format's. */
 export function postNamesNote(n) {
-  return `${n.toLocaleString('en-US')} glyph names fall outside the 258 standard ones, and a .ttf's name table (post) indexes at most ${POST_NAMES_MAX.toLocaleString('en-US')} of them, so this .ttf carries no glyph names (post format 3.0). It draws, shapes and maps characters as usual; other tools name a glyph from its character where it has one (uni4E00) and number the rest (glyph00001), PDF software cannot use the names to recover text from unencoded glyphs, and a /name in a sample compare is not found in it. The font in the project keeps every name.`;
+  return `${n.toLocaleString('en-US')} glyph names fall outside the 258 standard ones, and a .ttf's glyph-name table (post) indexes at most ${POST_NAMES_MAX.toLocaleString('en-US')} of them, so this .ttf carries no glyph names (post format 3.0). It draws, shapes and maps characters as usual; other tools name a glyph from its character where it has one (uni4E00) and number the rest (glyph00001), PDF software cannot use the names to recover text from unencoded glyphs, and a sample compare matches characters by the cmap without comparing glyph names, so a /name is not found in it. The font in the project keeps every name.`;
 }
 
 /**

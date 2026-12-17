@@ -44,6 +44,13 @@ for (const kind of ['static', 'variable']) {
     assert.equal(r.otPost, 3);
     assert.ok(r.lastPoints > 0, 'the last glyph has its outline');
     assert.ok(r.notes.some((n) => /65,278/.test(n) && /post format 3\.0/.test(n) && /uni4E00/.test(n)), r.notes.join(' | '));
+    if (kind === 'static') {
+      // A sample compare matches the two characters through the cmap and reports only the /name, which no glyph name can find.
+      assert.equal(r.compare.namesCompared, false);
+      assert.equal(r.compare.differences, 1, JSON.stringify(r.compare));
+      assert.deepEqual(r.compare.missingInBinary, ['/uni4E02']);
+      assert.match(r.compare.note, /no glyph names/);
+    }
   });
 }
 
