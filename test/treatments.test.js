@@ -1049,7 +1049,7 @@ test('#461 slice 1: joinedSkeleton carries centre lines through junctions: T, H,
   const ring = read([[[0, 0], [400, 0], [400, 700], [0, 700]], [[100, 100], [100, 600], [300, 600], [300, 100]]]);
   assert.equal(ring.strokes.length, 1);
   assert.ok(ring.strokes[0].closed && ring.joins.length === 0);
-  assert.ok(ring.strokes[0].points.every((p) => Math.min(Math.abs(p.x - 50), Math.abs(p.x - 350), Math.abs(p.y - 50), Math.abs(p.y - 650)) <= 40), 'the ring runs round the wall\'s middle');
+  assert.ok(ring.strokes[0].points.every((p) => Math.min(Math.abs(p.x - 50), Math.abs(p.x - 350), Math.abs(p.y - 50), Math.abs(p.y - 650)) <= 10), 'the ring runs round the wall\'s middle');
 });
 
 test('#461 slice 1: the sample n joins the same way in both masters: the stem runs through the shoulder to the nub, the arch meets it', () => {
@@ -1064,4 +1064,46 @@ test('#461 slice 1: the sample n joins the same way in both masters: the stem ru
     assert.ok(Math.abs(arch.points[0].x - stem.points[0].x) <= 2, `${m}: the arch starts on the stem's centre line`);
     assert.deepEqual(j.joins.map((x) => ({ through: x.through, meet: x.meet })), [{ through: [0], meet: [1] }]);
   }
+});
+
+test('#461 slice 1 review: an end meets a closed stroke on its closing segment, never its own point, and three arms at 120° all meet the centre', () => {
+  const read = (/** @type {number[][][]} */ loops) => {
+    const sk = skeletonOf(makeLayer('g', 'm', 500, loops.map((points) => ({ closed: true, points }))).paths, { spacing: 8, reach: 10 });
+    assert.ok(!('reason' in sk), 'reason' in sk ? sk.reason : '');
+    return { sk: /** @type {any} */ (sk), j: joinedSkeleton(/** @type {any} */ (sk)) };
+  };
+  const near = (/** @type {any} */ p, /** @type {number} */ x, /** @type {number} */ y) => Math.hypot(p.x - x, p.y - y) <= 2;
+  // A square 8: the ring closes at one of the bar's junctions; the bar meets the ring's centre line at both.
+  const eight = read([[[0, 0], [400, 0], [400, 700], [0, 700]], [[100, 100], [100, 300], [300, 300], [300, 100]], [[100, 400], [100, 600], [300, 600], [300, 400]]]).j;
+  const bar = eight.strokes.find((s) => s.ends.join() === 'meet,meet');
+  assert.ok(bar, 'the bar meets the ring at both ends');
+  const barEnds = [bar.points[0], bar.points[bar.points.length - 1]];
+  assert.ok(barEnds.some((p) => near(p, 50, 350)) && barEnds.some((p) => near(p, 350, 350)), `the bar runs 50 to 350 on y 350, not ${JSON.stringify(barEnds)}`);
+  // A ring with a tab: the tab meets the ring's right wall at its centre line, on the segment that closes the ring.
+  const tab = read([[[0, 0], [400, 0], [400, 300], [650, 300], [650, 400], [400, 400], [400, 700], [0, 700]], [[100, 100], [100, 600], [300, 600], [300, 100]]]).j;
+  const t = tab.strokes.find((s) => !s.closed);
+  assert.ok(t && [t.points[0], t.points[t.points.length - 1]].some((p) => near(p, 350, 350)), 'the tab meets the wall at 350, 350');
+  // A round 6: the bowl's end meets its own stroke's stem, not its own point (no zero-length segment).
+  const C = { x: 250, y: 200 }, top = 180 - (Math.acos(-0.5) * 180) / Math.PI;
+  const six = [[150, 700], [50, 700]];
+  for (let a = 180; a <= 360 + top; a += 4) six.push([C.x + 200 * Math.cos((a * Math.PI) / 180), C.y + 200 * Math.sin((a * Math.PI) / 180)]);
+  const counter = [];
+  for (let a = 360; a > 0; a -= 8) counter.push([C.x + 100 * Math.cos((a * Math.PI) / 180), C.y + 100 * Math.sin((a * Math.PI) / 180)]);
+  for (const s of read([six, counter]).j.strokes) {
+    for (const end of s.ends.flatMap((e, i) => (e === 'meet' ? [i] : []))) {
+      const pts = end ? [...s.points].reverse() : s.points;
+      assert.ok(Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) > 1, 'a meeting end is carried somewhere, not copied');
+      const rest = pts.slice(2);
+      const onLine = rest.some((p, i) => i + 1 < rest.length && Math.abs((rest[i + 1].x - p.x) * (pts[0].y - p.y) - (rest[i + 1].y - p.y) * (pts[0].x - p.x)) / (Math.hypot(rest[i + 1].x - p.x, rest[i + 1].y - p.y) || 1) < 1
+        && (pts[0].x - p.x) * (pts[0].x - rest[i + 1].x) + (pts[0].y - p.y) * (pts[0].y - rest[i + 1].y) <= 1);
+      assert.ok(onLine, 'the end lands on the stroke\'s own centre line further along');
+    }
+  }
+  // A Y of three arms at 120°: every pair turns 60°, over the 50° ceiling, so none runs through and all three meet the centre.
+  const { sk, j: y } = read([[[391.5, 181.7], [441.5, 268.3], [250, 378.9], [250, 600], [150, 600], [150, 378.9], [-41.5, 268.3], [8.5, 181.7], [200, 292.3]]]);
+  assert.equal(y.strokes.length, 3);
+  assert.deepEqual(y.joins.map((x) => ({ through: x.through.length, meet: x.meet.length })), [{ through: 0, meet: 3 }]);
+  const centres = y.strokes.map((s) => (s.ends[0] === 'meet' ? s.points[0] : s.points[s.points.length - 1]));
+  assert.ok(centres.every((p) => near(p, 200, 350)), 'all three arms meet at the centre');
+  assert.ok(centres.every((p) => p !== sk.junctions[0].at && p !== y.joins[0].at) && centres[0] !== centres[1], 'each stroke holds its own copy of the centre');
 });

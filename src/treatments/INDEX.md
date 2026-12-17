@@ -20,7 +20,7 @@ L2 treatments: named, parametric design moves (ink trap, serif) that stay live u
 | `roundCorner.js` | The round corner (a fillet): a corner replaced by an arc of a given radius. |
 | `roundEnding.js` | The rounded ending: a square stroke ending replaced by a half-ellipse cap that overshoots it, as Glyphs' Rounded Font filter does to every stem ending (Glyphs 4 Handbook, Filters … |
 | `serif.js` | The serif: a slab (or bracketed slab) added at a square stroke ending. |
-| `skeleton.js` | The skeleton of a shape, for the flow pattern of fill with lines (GitHub #295, slice 3): the shape read as branches (strokes) between terminals and junctions, each with the lines … |
+| `skeleton.js` | The skeleton of a shape, for the flow pattern of fill with lines (GitHub #295, slice 3) and, joined through its junctions, for an inline (#461): the shape read as branches … |
 | `targets.js` | Where treatments can go and where they already are, as pickable targets. |
 
 <!-- end of generated part -->

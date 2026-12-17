@@ -1,6 +1,7 @@
-// The skeleton of a shape, for the flow pattern of fill with lines (GitHub #295, slice 3): the
-// shape read as branches (strokes) between terminals and junctions, each with the lines across
-// it from one wall to the other, which the strands are spread along.
+// The skeleton of a shape, for the flow pattern of fill with lines (GitHub #295, slice 3) and,
+// joined through its junctions, for an inline (#461): the shape read as branches (strokes) between
+// terminals and junctions, each with the lines across it from one wall to the other, which the
+// strands are spread along; joinedSkeleton carries their centre lines through each junction.
 //
 //      terminal ┌─┐                    The outline is sampled densely. From each sample a ball
 //               │ │  ┌────┐            grows inward until it touches the outline again (the
@@ -30,7 +31,7 @@
 // outline samples.
 
 import { segmentsOf, segmentCubic } from '../core/model.js';
-import { cubicAt, polygonArea } from '../core/geometry.js';
+import { cubicAt, polygonArea, lineIntersection, lineNearest } from '../core/geometry.js';
 
 /** @import { Vec } from '../core/types.js' */
 
@@ -239,9 +240,9 @@ export function joinedSkeleton(sk) {
       if (partner.has(key(e.branch, e.side))) continue;
       const s = strokes[strokeOf[e.branch]];
       const { at, dir } = endOf(e.branch, e.side, J.r);
-      let to = J.at, best = Infinity;
+      let to = { ...J.at }, best = Infinity;
       for (const t of through) {
-        const hit = meetOn(strokes[t].points, at, dir, J);
+        const hit = meetOn(strokes[t].points, strokes[t].closed, at, dir, J);
         if (hit && hit.d < best) { best = hit.d; to = hit.p; }
       }
       // The end is the stroke's first point or its last, whichever lies at this junction.
@@ -249,35 +250,33 @@ export function joinedSkeleton(sk) {
       if (first) { s.points.unshift(to); s.widths.unshift(w); } else { s.points.push(to); s.widths.push(w); }
       meet.push(strokeOf[e.branch]);
     }
-    joins.push({ at: J.at, r: J.r, through, meet });
+    joins.push({ at: { ...J.at }, r: J.r, through, meet });
   }
   return { strokes, joins };
 }
 
 /**
- * Where a ray from an end crosses a polyline within twice a junction's radius of its centre: the
- * nearest crossing ahead, else the polyline's point nearest the junction's centre.
- * @param {Vec[]} line @param {Vec} at @param {Vec} dir @param {{ at: Vec, r: number }} J
+ * Where a ray from an end crosses a stroke's centre line within twice a junction's radius of its
+ * centre: the nearest crossing ahead, else the line's point nearest the junction's centre. A
+ * closed line includes its closing segment. The segments that hold the end itself are skipped, so
+ * an end that meets its own stroke (the bowl of a 6 meeting its stem) is not met at its own point.
+ * @param {Vec[]} line @param {boolean} closed @param {Vec} at @param {Vec} dir @param {{ at: Vec, r: number }} J
  * @returns {{ p: Vec, d: number } | null}
  */
-function meetOn(line, at, dir, J) {
+function meetOn(line, closed, at, dir, J) {
   /** @type {{ p: Vec, d: number } | null} */
   let hit = null, near = null;
-  for (let i = 0; i + 1 < line.length; i++) {
-    const a = line[i], b = line[i + 1];
-    const ex = b.x - a.x, ey = b.y - a.y, den = dir.x * ey - dir.y * ex;
-    if (Math.abs(den) > 1e-9) {
-      const t = ((a.x - at.x) * ey - (a.y - at.y) * ex) / den, u = ((a.x - at.x) * dir.y - (a.y - at.y) * dir.x) / den;
-      if (t >= 0 && u >= 0 && u <= 1 && (!hit || t < hit.d)) {
-        const p = { x: at.x + dir.x * t, y: at.y + dir.y * t };
-        if (Math.hypot(p.x - J.at.x, p.y - J.at.y) <= 2 * J.r) hit = { p, d: t };
-      }
-    }
-    const l2 = ex * ex + ey * ey || 1, s = Math.max(0, Math.min(1, ((J.at.x - a.x) * ex + (J.at.y - a.y) * ey) / l2));
-    const q = { x: a.x + ex * s, y: a.y + ey * s }, d = Math.hypot(q.x - J.at.x, q.y - J.at.y);
-    if (d <= 2 * J.r && (!near || d < near.d)) near = { p: q, d: Math.hypot(q.x - at.x, q.y - at.y) + 1e6 };
+  const n = closed ? line.length : line.length - 1;
+  for (let i = 0; i < n; i++) {
+    const a = line[i], b = line[(i + 1) % line.length];
+    if (a === at || b === at) continue;
+    const x = lineIntersection(at, dir, a, { x: b.x - a.x, y: b.y - a.y });
+    if (x && x.s > 1e-6 && x.u >= 0 && x.u <= 1 && (!hit || x.s < hit.d) && Math.hypot(x.point.x - J.at.x, x.point.y - J.at.y) <= 2 * J.r) hit = { p: x.point, d: x.s };
+    const q = lineNearest(a, b, J.at);
+    if (q.distance <= 2 * J.r && (!near || q.distance < near.d)) near = { p: q.point, d: q.distance };
   }
-  return hit ?? near;
+  // A crossing ahead beats any nearest point, on this stroke or another through the junction.
+  return hit ?? (near && { p: near.p, d: 1e6 + near.d });
 }
 
 /**
