@@ -168,7 +168,7 @@ function glyphRecords(v, seen = new Set()) {
 
 test('the store worker answers a compiled font with no glyph record and under 64 KB, and the page\'s font digests as the one the worker holds, report and point ids too, for every font the open tests build', async () => {
   for (const [what, bytes] of await fonts()) {
-    const { client, replies } = pageOn();
+    const { client, replies, store } = pageOn();
     const r = await client.importFont({ bytes, fileName: 'Font.otf' });
     const answer = replies.find((x) => x.method === 'importFont').reply;
     assert.equal(glyphRecords(answer), 0, `${what}: glyph records posted`);
@@ -176,6 +176,10 @@ test('the store worker answers a compiled font with no glyph record and under 64
     const { digest } = await client.digest({ projectId: r.projectId, base: r.base });
     assert.ok(digest, `${what}: the worker holds the base`);
     assert.equal(digest, await modelDigest({ ...r.font, project: null }), `${what}: the page's font is the worker's`);
+    // The digest leaves the project record out (Fable's review of PR #480, note 5): the page's must be the one saved.
+    const saved = await store.request('load', { projectId: r.projectId });
+    assert.deepEqual(r.font.project, saved.font.project, `${what}: the page's project record is the saved one`);
+    assert.equal(r.font.project.manifest.id, r.projectId);
     const alone = await createProjectStore(createMemoryFS(), { locks: null, remember: true }).importFont({ bytes });
     assert.deepEqual(r.report, alone.report, `${what}: the report the store gives, assignedIds included`);
     assert.equal(r.report.assignedIds, alone.report.assignedIds);
@@ -197,16 +201,21 @@ test('a reading the worker fingerprints differently is saved again whole from th
 
 test('a font the page refuses after the worker saved it leaves no project behind', async () => {
   const good = await craftedFont({ count: 21, contours: 2, segments: 6 });
-  const { client, store } = pageOn({ args: (a, method) => (method === 'importFont' ? { ...a, bytes: good } : a) });
+  const { client, store, requests } = pageOn({ args: (a, method) => (method === 'importFont' ? { ...a, bytes: good } : a) });
   await assert.rejects(client.importFont({ bytes: new Uint8Array(64), fileName: 'Bad.otf' }), /Bad\.otf could not be opened/);
-  assert.deepEqual(await store.request('list'), [], 'the project the worker saved is removed');
+  // Listed through the worker's queue, so after the worker saved (Fable's review of PR #480, note 4: listed on the
+  // store at once, before the worker had saved, this passed with no remove).
+  assert.ok(requests.some((q) => q.method === 'remove'), 'the page asked the worker to remove the project');
+  assert.deepEqual(await client.list(), [], 'the project the worker saved is removed');
+  assert.deepEqual(await store.request('list'), [], 'and the store lists none');
 });
 
 test('a font the worker refuses stops the page\'s reading at its next slice', async () => {
   const bytes = await craftedFont({ count: 8001, contours: 2, segments: 4 });
-  const was = globalThis.scheduler;
+  // Each pause between the page's slices is one MessageChannel message (src/core/slices.js).
+  const was = globalThis.MessageChannel;
   let yields = 0;
-  globalThis.scheduler = { yield: () => { yields++; return new Promise((r) => setImmediate(r)); } };
+  globalThis.MessageChannel = class extends was { constructor() { super(); yields++; } };
   try {
     await pageOn().client.importFont({ bytes });
     const whole = yields;
@@ -216,7 +225,7 @@ test('a font the worker refuses stops the page\'s reading at its next slice', as
     await assert.rejects(client.importFont({ bytes, fileName: 'Font.otf' }), /Font\.otf could not be opened/);
     assert.ok(yields < whole / 2, `stopped after ${yields} of ${whole} slices`);
   } finally {
-    globalThis.scheduler = was;
+    globalThis.MessageChannel = was;
   }
 });
 

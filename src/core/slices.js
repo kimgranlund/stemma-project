@@ -25,13 +25,16 @@ export function drain(steps) {
 }
 
 /**
- * Give the thread back for a moment: scheduler.yield where there is one (Chromium), else a
- * MessageChannel message, which runs before timers are clamped, else a timer.
+ * Give the thread back for a moment: a MessageChannel message, a new task, so the page can draw and
+ * answer input between slices; else a timer. Not scheduler.yield: its continuation outranks tasks
+ * of the same priority (Prioritized Task Scheduling, https://wicg.github.io/scheduling-apis/, read
+ * 17 December 2026), and in Chromium the page drew only about every 100 ms while it read the 2M font
+ * (Fable's review of PR #480, 17 December 2026). Not a timer first: nested past five levels it waits
+ * at least 4 ms (HTML Standard, timer initialization steps, step 6,
+ * https://html.spec.whatwg.org/multipage/timers-and-user-prompts.html, read 17 December 2026).
  * @returns {Promise<void>}
  */
 function yieldThread() {
-  const s = /** @type {any} */ (globalThis).scheduler;
-  if (typeof s?.yield === 'function') return s.yield();
   if (typeof globalThis.MessageChannel === 'function') {
     return new Promise((resolve) => {
       const ch = new MessageChannel();

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Glyph cells in the browser (src/ui/glyphCells.js; docs/design/ui-components.md, "Glyph cells"): the Glyphs pane and
 // the Grid scene draw only the cells in view. It opens a crafted font of 5,000 glyphs (test/fixtures/craftedFont.js)
-// through the font input and holds that no long task lands between the input's change and loadFont, then counts, not
+// through the font input and holds that no long task lands between the input's change and loadFont, and no two animation
+// frames over that read are more than 50 ms apart (the page draws between its slices), then counts, not
 // times: at most 200 cells and 200 SVG strings built for the open, one
 // more string after a one-glyph edit, the last cell drawn after a scroll to the end. Then the APG grid's keyboard,
 // copied from ui-grid's manifest keymap (Affine UI, kit/components/grid/grid.manifest.ts, read 16 December 2026), focus
@@ -18,6 +19,8 @@ const { tmpdir } = require('node:os');
 
 const GLYPHS = 5000;
 const CAP = 200;
+const FRAME_GAP = 50;
+const READ_MS = 300;
 
 (async () => {
   const url = process.argv[2] ?? 'http://localhost:5173/';
@@ -57,7 +60,9 @@ const CAP = 200;
   // while the store worker imports it, and the worker's answer carries no font (docs/design/opening-compiled-fonts.md,
   // decision of 17 December 2026), so none lands there; loadFont's own task, which shows the font, is not counted.
   await page.evaluate(() => {
-    window.__open = { tasks: [], change: null, loadFont: null };
+    window.__open = { tasks: [], frames: [], change: null, loadFont: null };
+    const frame = (t) => { window.__open.frames.push(t); if (window.__open.loadFont == null) requestAnimationFrame(frame); };
+    requestAnimationFrame(frame);
     new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__open.tasks.push({ start: e.startTime, end: e.startTime + e.duration }); }).observe({ type: 'longtask' });
     document.addEventListener('change', (e) => { if (e.target.matches?.('[data-act=font-input]')) window.__open.change ??= performance.now(); }, { capture: true });
     const s = window.stemma.session, load = s.loadFont;
@@ -70,6 +75,16 @@ const CAP = 200;
   const before0 = open.tasks.filter((t) => open.change != null && t.end > open.change && t.start < open.loadFont);
   if (open.change == null || open.loadFont == null || before0.length) fail(`long tasks between the font input's change and loadFont: ${JSON.stringify(before0.map((t) => Math.round(t.end - t.start)))} ms (change at ${open.change}, loadFont at ${open.loadFont})`);
   else ok(`no long task between the font input's change and loadFont (${Math.round(open.loadFont - open.change)} ms apart)`);
+  // Frames while the page reads: the page draws between slices, so no gap between animation frames over FRAME_GAP ms
+  // (Fable's review of PR #480, finding 1: with scheduler.yield as the pause, Chromium drew about every 100 ms). The
+  // window must be long enough for the bound to mean something: READ_MS at least.
+  const fs = open.frames.filter((t) => open.change != null && open.loadFont != null && t >= open.change && t <= open.loadFont);
+  const marks = [open.change, ...fs, open.loadFont];
+  const gaps = marks.slice(1).map((t, i) => t - marks[i]);
+  const window_ = open.loadFont - open.change, longest = Math.max(0, ...gaps), over = gaps.filter((g) => g > FRAME_GAP);
+  if (!(window_ >= READ_MS)) fail(`the read took ${Math.round(window_)} ms, under ${READ_MS} ms: too short to hold the frame-gap bound`);
+  else if (over.length) fail(`${over.length} frame gaps over ${FRAME_GAP} ms while the page read the font (longest ${Math.round(longest)} ms, ${fs.length} frames in ${Math.round(window_)} ms)`);
+  else ok(`the page drew ${fs.length} frames in the ${Math.round(window_)} ms it read the font, none more than ${FRAME_GAP} ms apart (longest ${Math.round(longest)} ms)`);
   const opened = await counts();
   const built = { cells: opened.cells - before.cells, svgs: opened.svgs - before.svgs };
   const glyphs = await page.evaluate(() => Object.keys(window.stemma.session.font.glyphs).length);
