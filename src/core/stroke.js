@@ -24,7 +24,7 @@
 // plan is passed to the other masters, so every master gets the same points
 // in the same order and they stay compatible.
 
-import { add, sub, scale, len, norm, dot, cross, dist, lerp, signedTurn, lineIntersection, cubicAt, cubicDerivative, cubicExtrema, handlesInTriangle, fitCubic, splitCubic } from './geometry.js';
+import { add, sub, scale, len, norm, dot, cross, dist, lerp, signedTurn, lineIntersection, cubicAt, cubicDerivative, cubicExtrema, handlesInTriangle, fitCubic, splitCubic, snap, roundsClean, splitSound, insideMargin } from './geometry.js';
 
 /** @import { Vec } from './types.js' */
 /** A skeleton point: x, y and its type ('o' for a handle; corner when left out). @typedef {[number, number, string?]} SkeletonPoint */
@@ -59,7 +59,6 @@ const P = (x, y) => ({ x, y });
 /** @param {Vec} d @returns {Vec} */
 const left = (d) => ({ x: -d.y, y: d.x });
 /** A point rounded to the unit grid. @param {Vec} p @returns {Vec} */
-const snap = (p) => P(Math.round(p.x), Math.round(p.y));
 
 /** Skeleton segments: [{ type: 'line'|'cubic', c: [p0, p1, p2, p3], a, b }] with a, b node indices.
  * @param {SkeletonPoint[]} points
@@ -361,7 +360,7 @@ function easeAt(seg, sign, ha, hb, which, delta, role) {
   // Nor an extremum inside it (A's side may dip before it turns), where addExtremes would split off a piece a fraction
   // of a unit long; with the node left out, addExtremes puts the extreme on the arc instead.
   const q = [A, add(A, scale(dirA, k.a)), add(X, scale(v, k.b)), X];
-  return { t, e, fits: ![...cubicExtrema(q, 'x'), ...cubicExtrema(q, 'y')].some((u) => u > 0.02 && u < 0.98) };
+  return { t, e, fits: ![...cubicExtrema(q, 'x'), ...cubicExtrema(q, 'y')].some(insideMargin) };
 }
 
 /**
@@ -497,7 +496,7 @@ function capExtremeStop(seg, sign, ha, hb, which, delta, role, eased, limit, cou
   const [ta, tb] = which === 'end' ? [limit, tE] : [tE, limit], hAt = (/** @type {number} */ t) => ha + (hb - ha) * t;
   const part = subSegment(seg, ta, tb), ends = offsetEnds(part, sign, hAt(ta), hAt(tb));
   if (which === 'end') ends.t1 = dir; else ends.t0 = scale(dir, -1);
-  const kept = cubicOf(offsetSegment(part, sign, hAt(ta), hAt(tb), ends, { clamped: 0, short: 0 })).map(snap);
+  const kept = cubicOf(offsetSegment(part, sign, hAt(ta), hAt(tb), ends, { clamped: 0, short: 0 })).map((p) => snap(p));
   if (folds || dist(kept[0], kept[1]) === 0 || dist(kept[2], kept[3]) === 0) {
     if (count) count.missed++;
     return null;
@@ -514,7 +513,7 @@ function capExtremeStop(seg, sign, ha, hb, which, delta, role, eased, limit, cou
   const e0 = snap(E), e1 = fit && sub(snap(fit.c[1]), e0), x0 = snap(X), x1 = fit && sub(snap(fit.c[2]), x0);
   const crossed = fit && e1 && x1 && lineIntersection(e0, e1, x0, x1);
   // Nor an extremum inside it on the other axis either, as easeAt's cubic (a safeguard: no stroke found decides on it).
-  const other = fit && cubicExtrema(fit.c, axis === 'y' ? 'x' : 'y').some((t) => t > 0.02 && t < 0.98);
+  const other = fit && cubicExtrema(fit.c, axis === 'y' ? 'x' : 'y').some(insideMargin);
   if (!fit || !e1 || !x1 || other || len(e1) === 0 || len(x1) === 0 || (crossed && crossed.s > 0 && crossed.u > 0 && (crossed.s < 1 - 1e-6 || crossed.u < 1 - 1e-6))) {
     if (count) count.missed++;
     return null;
@@ -919,7 +918,7 @@ function moveOntoExtremes(segs, sign, half, ends, ranges, joins, free, tally, co
       const restEnds = forward ? { ...ends[k], q0: E, t0: u } : { ...ends[j], q3: E, t1: u };
       const restPiece = drawn(rest, ra, rb, restEnds);
       const restCubic = cubicOf(restPiece);
-      if (cubicExtrema(restCubic, axis).some((t) => t > 0.02 && t < 0.98) || strayOf(restPiece, restExact) > allow(rest)) continue;
+      if (cubicExtrema(restCubic, axis).some(insideMargin) || strayOf(restPiece, restExact) > allow(rest)) continue;
       // Once rounded, the rest keeps its handles off their nodes and inside their triangle (Fable's second review of #482, a
       // free-form fuzz: each decides a test). A floor of 3 units of arc on the rest, kept before this, decided no stroke this
       // does not and left one more zero handle in the two-curve fuzz, so it was dropped.
@@ -960,20 +959,8 @@ const cubicOf = (pc) => [pc.p0, pc.c1 ?? pc.p0, pc.c2 ?? pc.p3, pc.p3];
  * @param {Vec[]} c @param {Vec[]} was
  */
 function gridSound(c, was) {
-  const r = c.map(snap), w = was.map(snap), inside = (/** @type {Vec[]} */ q, /** @type {'x' | 'y'} */ ax) => cubicExtrema(q, ax).some((t) => t > 0.02 && t < 0.98);
+  const r = c.map((p) => snap(p)), w = was.map((p) => snap(p)), inside = (/** @type {Vec[]} */ q, /** @type {'x' | 'y'} */ ax) => cubicExtrema(q, ax).some(insideMargin);
   return dist(r[0], r[1]) > 0 && dist(r[2], r[3]) > 0 && (/** @type {('x' | 'y')[]} */ (['x', 'y'])).every((ax) => !(inside(r, ax) && !inside(w, ax)));
-}
-
-/**
- * Whether a cubic, once rounded to the unit grid, keeps both handles off their nodes and inside their triangle (the rules
- * `check` holds as zeroHandle and handleTriangle).
- * @param {Vec[]} c
- */
-function roundsClean(c) {
-  const r = c.map(snap);
-  if (dist(r[0], r[1]) === 0 || dist(r[2], r[3]) === 0) return false;
-  const hit = lineIntersection(r[0], sub(r[1], r[0]), r[3], sub(r[2], r[3]));
-  return !(hit && hit.s > 0 && hit.u > 0 && (hit.s < 1 - 1e-6 || hit.u < 1 - 1e-6));
 }
 
 /** A segment's free ends from a plan's list. @param {string[] | undefined} list @param {number} k @returns {[boolean, boolean]} */
@@ -1100,15 +1087,16 @@ function offsetCrossing(A, ra, B, rb, need, bound) {
 /**
  * How addExtremes would split a cubic (it splits the outline before it is rounded): the axes of the extrema inside it, in
  * order ('xy', '' for none), or null where a piece it splits off is not splitSound,
- * or where rounding gives the cubic extrema it did not have. A trimmed curve whose extrema differ
- * between masters is split differently in each, and their points part (a fold fuzz, 17 December 2026).
+ * or where rounding gives the cubic extrema it did not have. A trimmed curve whose extrema differ between masters used
+ * to be split differently in each, so their points parted (a fold fuzz, 17 December 2026); addExtremes now decides its
+ * splits from every master (#483), but may skip such an extreme, so a trim still asks for the same extrema everywhere.
  * @param {Vec[]} c @returns {string | null}
  */
 function extremaSplit(c) {
-  const inside = (/** @type {Vec[]} */ q) => (/** @type {('x' | 'y')[]} */ (['x', 'y'])).flatMap((ax) => cubicExtrema(q, ax).filter((t) => t > 0.02 && t < 0.98).map((t) => ({ t, ax }))).sort((p, q) => p.t - q.t);
+  const inside = (/** @type {Vec[]} */ q) => (/** @type {('x' | 'y')[]} */ (['x', 'y'])).flatMap((ax) => cubicExtrema(q, ax).filter(insideMargin).map((t) => ({ t, ax }))).sort((p, q) => p.t - q.t);
   const ts = inside(c);
   // Rounding must not make an extremum addExtremes did not split (check reads the rounded outline).
-  if (inside(c.map(snap)).map((e) => e.ax).join('') !== ts.map((e) => e.ax).join('')) return null;
+  if (inside(c.map((p) => snap(p))).map((e) => e.ax).join('') !== ts.map((e) => e.ax).join('')) return null;
   let rest = c, from = 0;
   for (const { t } of ts) {
     const [head, tail] = splitCubic(rest, (t - from) / (1 - from));
@@ -1118,16 +1106,6 @@ function extremaSplit(c) {
   if (ts.length && !splitSound(rest)) return null;
   return ts.map((e) => e.ax).join('');
 }
-
-/**
- * A piece addExtremes splits off: once rounded, its handles off their nodes and in their triangle (roundsClean), and no
- * extremum inside it (check would find one missing).
- * @param {Vec[]} c
- */
-const splitSound = (c) => {
-  const r = c.map(snap);
-  return roundsClean(c) && ![...cubicExtrema(r, 'x'), ...cubicExtrema(r, 'y')].some((t) => t > 0.02 && t < 0.98);
-};
 
 /** Length of a side's exact offset from t0 to t1, sampled. @param {ReturnType<typeof exactSide>} sd @param {number} t0 @param {number} t1 */
 const arcOf = (sd, t0, t1) => { let s = 0; for (let i = 1, p = sd.at(t0); i <= 32; i++) { const q = sd.at(t0 + ((t1 - t0) * i) / 32); s += dist(p, q); p = q; } return s; };

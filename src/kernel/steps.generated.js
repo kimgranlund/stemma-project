@@ -6,7 +6,7 @@
 /** @typedef {{ tag: string, name?: string, minimum: number, default: number, maximum: number, hidden?: boolean, map?: Array<Array<number>> }} AddAxisArgs */
 /** @typedef {{ base: string, x?: number | Record<string, any>, y?: number | Record<string, any>, scale?: number, transform?: Array<number>, useWidth?: boolean, anchor?: string, live?: boolean }} AddComponentArgs */
 /** @typedef {{ cx: number | Record<string, any>, cy: number | Record<string, any>, rx: number | Record<string, any>, ry: number | Record<string, any>, squareness?: number }} AddEllipseArgs */
-/** @typedef {{ paths?: Array<string> }} AddExtremesArgs */
+/** @typedef {{ paths?: Array<string>, plan?: { splits: Record<string, any>, skipped?: Array<Record<string, any>> } }} AddExtremesArgs */
 /** @typedef {{ glyph: string, name: string, min: number, max: number }} AddGlyphAxisArgs */
 /** @typedef {{ id: string, side: "in" | "out", x?: number, y?: number }} AddHandleArgs */
 /** @typedef {{ image: string, x?: number, y?: number, height?: number, opacity?: number }} AddImageArgs */

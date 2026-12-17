@@ -1281,3 +1281,28 @@ test('stroke: a sharp join is trimmed only where its pieces cross in every maste
   const st = { points: [[P(408.28, 406.85), P(419.53, 416.06)], [P(407.03, 405.81), P(503.43, 485.04), 'o'], [P(342.8, 352.68), P(518.3, 497.27), 'o'], [P(289.17, 308.31), P(477.3, 463.56)], [P(318.27, 332.39), P(412.99, 410.68)], [P(281.69, 302.13), P(359.37, 366.6), 'o'], [P(302.61, 319.43), P(294.15, 312.97), 'o'], [P(363.32, 369.65), P(271.65, 294.46)]], widths: [P(101.73, 120.39), P(130.75, 161.45), P(75.33, 79.26), P(108.26, 106.18)], cap: 'butt', join: 'round' };
   assert.ok(!(await strokeFindings(st)).includes('zeroHandle'));
 });
+
+// #483, 17 December 2026: 300 two-master strokes from scripts/stroke-fuzz.mjs (twocurve, seed 1), stroked and given their
+// extremes, keep one structure in every master once rounded; main left 185 of these 300 incompatible. Zero handles stay at
+// or under the 29 strokes measured on this branch (main: 60); the fuzz itself checks them stroke by stroke against main.
+test('addExtremes keeps two-master strokes compatible, 300 fuzzed strokes (#483)', async () => {
+  const { fuzzStrokes } = await import('../scripts/stroke-fuzz.mjs');
+  const { createSampleFont } = await import('../src/data/sampleFont.js');
+  const { runStepsOnFont } = await import('../src/core/compose.js');
+  const { roundLayer } = await import('../src/core/model.js');
+  const { checkGlyph } = await import('../src/core/checks.js');
+  const font = createSampleFont();
+  const masters = Object.keys(font.glyphs.n.layers);
+  let differ = 0, zero = 0;
+  for (const args of fuzzStrokes('twocurve', 1, 300)) {
+    const { font: out } = runStepsOnFont(registry, font, masters[0], [
+      { op: 'createGlyph', args: { glyph: 'g' } }, { op: 'addStroke', glyph: 'g', args }, { op: 'addExtremes', glyph: 'g', args: {} },
+    ]);
+    const g = out.glyphs.g;
+    const found = checkGlyph({ ...g, layers: Object.fromEntries(Object.entries(g.layers).map(([m, l]) => [m, roundLayer(l)])) });
+    if (found.some((w) => w.code === 'incompatible')) differ++;
+    if (found.some((w) => w.code === 'zeroHandle')) zero++;
+  }
+  assert.equal(differ, 0, 'strokes whose masters differ');
+  assert.ok(zero <= 29, `${zero} strokes with a zero handle, more than the 29 measured`);
+});

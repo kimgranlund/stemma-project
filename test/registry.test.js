@@ -97,6 +97,41 @@ test('resolveArgs gets every layer the step runs on, by target, and run gets its
   assert.deepEqual(seen.ran, ['L', 'B', 'L~wide', 'L~i1']);
 });
 
+// Fable's notes on PR 508: a second smart layer writes back at its own index, a geometry op skips smart layers, and a
+// subset of three masters sees only those.
+test('stepTargets: smart layers by index, geometry ops without smart layers, a subset of masters (#483)', () => {
+  const r = createRegistry();
+  /** @type {string[][]} */
+  const resolved = [];
+  // Each layer's width is set to its target's place here, so a write-back to the wrong layer shows.
+  const widths = ['L', 'R', 'B', 'L~wide', 'L~tall', 'L~i1'];
+  for (const structural of [true, false]) {
+    r.define({
+      name: structural ? 'tagStructural' : 'tagGeometry', namespace: 'test', summary: 'Tags each layer with its target.', effects: { structural }, masters: 'all',
+      args: { type: 'object', properties: {}, additionalProperties: true },
+      resolveArgs(_layer, args, _env, layers) { resolved.push(Object.keys(layers ?? {})); return args; },
+      run(layer, _args, ctx) { layer.width = widths.indexOf(ctx.env.target); return {}; },
+    });
+  }
+  const layer = (/** @type {string} */ masterId, /** @type {any} */ extra = {}) => ({ glyph: 'x', masterId, paths: [], anchors: [], components: [], width: 500, ...extra });
+  const glyph = /** @type {any} */ ({
+    name: 'x', unicodes: [],
+    layers: { L: layer('L'), R: layer('R'), B: layer('B') },
+    smartLayers: { L: [layer('L', { smartId: 'wide' }), layer('L', { smartId: 'tall' })] },
+    intermediates: { i1: layer('L') },
+  });
+  const s = forAllMasters(r, 'tagStructural')(glyph, {});
+  assert.deepEqual(resolved.pop(), ['L', 'R', 'B', 'L~wide', 'L~tall', 'L~i1']);
+  assert.deepEqual(s.glyph.smartLayers.L.map((/** @type {any} */ l) => l.width), [3, 4], 'each smart layer is written back at its own index');
+  assert.deepEqual([s.glyph.layers.B.width, s.glyph.intermediates.i1.width], [2, 5]);
+  assert.deepEqual(Object.keys(s.info), ['L', 'R', 'B', 'L~i1']);
+  const g = forAllMasters(r, 'tagGeometry')(glyph, {});
+  assert.deepEqual(resolved.pop(), ['L', 'R', 'B', 'L~i1'], 'a geometry op does not run in smart layers');
+  assert.equal(g.glyph.smartLayers, glyph.smartLayers);
+  forAllMasters(r, 'tagStructural')(glyph, {}, { masters: ['L', 'B'] });
+  assert.deepEqual(resolved.pop(), ['L', 'B'], 'a subset sees only its masters, and no smart or intermediate layer');
+});
+
 test('structural edits default to all masters, geometry edits stay local', () => {
   const font = createSampleFont();
   const g = font.glyphs.v;

@@ -3415,6 +3415,55 @@
    ]
   },
   {
+   "id": "add-extremes-across-masters-far",
+   "category": "shape",
+   "request": "Draw a short arc that is much heavier in Bold than in Light, add the extremes, then check it: both masters should keep one structure.",
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"arc\"}},{\"op\":\"addStroke\",\"args\":{\"points\":[[583.72,227.71],[538.36,371.86,\"smooth\"],[533.09,388.61,\"o\"],[517.56,400,\"o\"],[500,400,\"smooth\"],[470.41,400,\"o\"],[441.6,409.48,\"o\"],[417.8,427.06]],\"widths\":[{\"Light\":71.89,\"Bold\":140.56},{\"Light\":24.44,\"Bold\":73.52},{\"Light\":51.69,\"Bold\":170.54},{\"Light\":23.43,\"Bold\":74.74}],\"cap\":\"round\"}},{\"op\":\"addExtremes\",\"args\":{}}] -- Arc",
+    "check"
+   ],
+   "expect": [
+    {
+     "checks": "arc",
+     "none": [
+      "missingExtremum",
+      "handleTriangle",
+      "zeroHandle",
+      "wrongDirection",
+      "zeroArea",
+      "openPath"
+     ]
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "add-extremes-across-masters-near",
+   "category": "shape",
+   "request": "Draw a tight little arc with butt ends, far heavier in Bold, add the extremes, then check it: an extreme only Bold has, right by a node, is left out of both masters so they still match.",
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"arc\"}},{\"op\":\"addStroke\",\"args\":{\"points\":[[528.5,388.15],[520.96,395.73,\"o\"],[510.7,400,\"o\"],[500,400,\"smooth\"],[488.45,400,\"o\"],[477.97,393.23,\"o\"],[473.22,382.7]],\"widths\":[{\"Light\":61.93,\"Bold\":240.23},{\"Light\":9.8,\"Bold\":35.43},{\"Light\":81.55,\"Bold\":95.96}],\"cap\":\"butt\"}},{\"op\":\"addExtremes\",\"args\":{}}] -- Arc",
+    "check"
+   ],
+   "expect": [
+    {
+     "checks": "arc",
+     "none": [
+      "handleTriangle",
+      "zeroHandle",
+      "wrongDirection",
+      "zeroArea",
+      "openPath"
+     ]
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
    "id": "stroke-side-extreme",
    "category": "shape",
    "request": "Draw a bowl's bottom that runs into a short round end, a little thinner at the end in Bold only, add the extremes, then check it.",

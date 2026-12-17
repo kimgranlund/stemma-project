@@ -4,7 +4,7 @@
 import {
   segmentsOf, segmentCubic, pathDirection, pathRoles, findPoint,
 } from './model.js';
-import { dist, sub, lineIntersection, cubicExtrema } from './geometry.js';
+import { dist, sub, lineIntersection, interiorExtrema } from './geometry.js';
 /** @import { Layer, Glyph, Path } from './types.js' */
 
 /** A check's warning; master says which master's layer it is about. @typedef {{ code: string, message: string, ids: string[], master?: string }} CheckWarning */
@@ -131,7 +131,7 @@ export function checkExtremes(layer) {
     for (const seg of segmentsOf(path)) {
       if (seg.type !== 'cubic') continue;
       const c = segmentCubic(path, seg);
-      const ts = [...cubicExtrema(c, 'x'), ...cubicExtrema(c, 'y')].filter((t) => t > 0.02 && t < 0.98);
+      const ts = interiorExtrema(c);
       if (ts.length) out.push({ code: 'missingExtremum', message: `Segment ${seg.id} has an extremum inside it`, ids: [path.points[seg.end].id] });
     }
   }

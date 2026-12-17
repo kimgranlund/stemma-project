@@ -4,6 +4,7 @@ import { registry } from '../src/kernel/index.js';
 import { segmentsOf, segmentCubic, pathDirection, findPoint, makeLayer, roundLayer } from '../src/core/model.js';
 import { cubicAt, cubicNearest, cubicExtrema, splitCubic, dist, signedTurn, sub, cross, norm } from '../src/core/geometry.js';
 import { checkHandleTriangle } from '../src/core/checks.js';
+import { forAllMasters } from '../src/core/compose.js';
 import { ovalLayer, squareLayer, pt, near } from './helpers.js';
 
 const apply = (layer, op, args) => registry.apply(layer, { op, args });
@@ -246,6 +247,85 @@ test('addExtremes keeps a cut only where it moves the piece half a unit at most 
       assert.ok(moved <= 0.5, `${JSON.stringify(c)}: piece ${k} moved ${moved}`);
     });
   }
+});
+
+// #483, 17 December 2026: addExtremes decides its splits once from every master, so a key (axis and side) one master has
+// and another lacks is split in all or skipped in all, and the masters keep one structure.
+/** A glyph with one open cubic per master. @param {Record<string, number[][]>} byMaster @param {any} [extra] */
+const cubicGlyph = (byMaster, extra = {}) => /** @type {any} */ ({
+  name: 'c', unicodes: [],
+  layers: Object.fromEntries(Object.entries(byMaster).map(([m, c]) => [m, makeLayer('c', m, 600, [{ closed: false, points: [c[0], [...c[1], 'o'], [...c[2], 'o'], c[3]] }])])),
+  ...extra,
+});
+const extremesAll = (/** @type {any} */ glyph, /** @type {any} */ args = {}, /** @type {any} */ opts = {}) => forAllMasters(registry, 'addExtremes')(glyph, args, opts);
+/** Each layer's point ids and kinds, which must match across masters. @param {any} layer */
+const structure = (layer) => layer.paths.map((/** @type {any} */ p) => p.points.map((/** @type {any} */ q) => `${q.id}:${q.kind}`).join(' '));
+const dip = [[0, 20], [40, -10], [200, 100], [200, 200]]; // a vertical min 18.7 units from its start node
+const flat = [[0, 20], [40, 20], [200, 100], [200, 200]]; // the same stroke with no interior extremum
+
+test('addExtremes splits every master for an extremum one master has far from its nodes, at its t, the others at the carried t (#483)', () => {
+  const r = extremesAll(cubicGlyph({ L: dip, B: flat }));
+  assert.deepEqual(r.warnings, []);
+  assert.deepEqual(r.info.L.created, r.info.B.created);
+  assert.equal(r.info.L.created.length, 1);
+  assert.deepEqual(structure(r.glyph.layers.L), structure(r.glyph.layers.B));
+  // The master that has the extremum gets its node on it: a level node at the lowest point.
+  const L = r.glyph.layers.L.paths[0].points, n = L.findIndex((p) => p.id === r.info.L.created[0]);
+  assert.ok(near(L[n - 1].y, L[n].y) && near(L[n + 1].y, L[n].y), 'the new node in L is a vertical extremum');
+  for (const m of ['L', 'B']) assert.ok(deviation(r.glyph.layers[m], cubicGlyph({ L: dip, B: flat }).layers[m]) < 0.5, `${m} keeps its shape`);
+});
+
+test('addExtremes splits each master at its own t where every master has the extremum (#483)', () => {
+  const r = extremesAll(cubicGlyph({ L: dip, B: [[0, 30], [60, -20], [200, 100], [200, 200]] }));
+  assert.deepEqual(r.warnings, []);
+  assert.deepEqual(structure(r.glyph.layers.L), structure(r.glyph.layers.B));
+  for (const m of ['L', 'B']) {
+    const P = r.glyph.layers[m].paths[0].points, n = P.findIndex((p) => p.id === r.info[m].created[0]);
+    assert.ok(near(P[n - 1].y, P[n].y) && near(P[n + 1].y, P[n].y), `${m} has its node on its own extremum`);
+  }
+});
+
+test('addExtremes skips in every master an extremum each master that has it holds near a node, and warns where it is (#483)', () => {
+  const bold = [[0, 2], [10, -1], [40, 20], [40, 40]]; // a vertical min 2.2 units from its start node
+  const r = extremesAll(cubicGlyph({ L: [[0, 2], [10, 2], [40, 20], [40, 40]], B: bold }));
+  assert.deepEqual(r.info.L.created, []);
+  assert.deepEqual(r.info.B.created, []);
+  const skipped = r.warnings.filter((/** @type {any} */ w) => w.code === 'extremumSkipped');
+  assert.equal(skipped.length, 1, 'one warning, in the master that has the extremum');
+  assert.equal(skipped[0].master, 'B');
+  assert.match(skipped[0].message, /2\.2 units/);
+  assert.deepEqual(r.warnings.filter((/** @type {any} */ w) => w.code !== 'extremumSkipped'), []);
+});
+
+test('addExtremes splits intermediate and smart layers as their masters, from one plan (#483)', () => {
+  const g = cubicGlyph({ L: dip, B: flat });
+  g.intermediates = { i1: makeLayer('c', 'L', 600, [{ closed: false, points: [[0, 20], [40, 5, 'o'], [200, 100, 'o'], [200, 200]] }]) };
+  g.smartLayers = { L: [{ ...makeLayer('c', 'L', 600, [{ closed: false, points: [[0, 20], [40, 20, 'o'], [220, 100, 'o'], [220, 200]] }]), smartId: 'wide' }] };
+  const r = extremesAll(g);
+  const want = structure(r.glyph.layers.L);
+  assert.deepEqual(structure(r.glyph.layers.B), want);
+  assert.deepEqual(structure(r.glyph.intermediates.i1), want);
+  assert.deepEqual(structure(r.glyph.smartLayers.L[0]), want);
+  assert.deepEqual(r.warnings, []);
+});
+
+test('addExtremes refuses a plan that does not fit the masters, whole (#483)', () => {
+  const g = cubicGlyph({ L: dip, B: flat });
+  assert.throws(() => extremesAll(g, { plan: { splits: { s5: { L: [0.5] } } } }), /plan\.splits\.s5 has no entry for layer B/);
+  assert.throws(() => extremesAll(g, { plan: { splits: { s5: { L: [0.5], B: [0.6, 0.3] } } } }), /a different number of times/);
+  assert.throws(() => extremesAll(g, { plan: { splits: { s5: { L: [0.3, 0.6], B: [0.3, 0.6] } } } }), /largest first/);
+  assert.throws(() => extremesAll(g, { plan: { splits: { s9: { L: [0.5], B: [0.5] } } } }), /not a curve segment/);
+  // A plan that fits is run as given.
+  const r = extremesAll(g, { plan: { splits: { s5: { L: [0.5], B: [0.4] } } } });
+  assert.deepEqual(structure(r.glyph.layers.L), structure(r.glyph.layers.B));
+  assert.equal(r.info.L.created.length, 1);
+});
+
+test('addExtremes on paths one master lacks skips that master, as any op does (#483)', () => {
+  const g = cubicGlyph({ L: dip, B: flat });
+  g.layers.L = { ...g.layers.L, paths: [...g.layers.L.paths, { ...g.layers.L.paths[0], id: 'p2', points: g.layers.L.paths[0].points.map((/** @type {any} */ q) => ({ ...q, id: q.id + 'b' })) }] };
+  const r = extremesAll(g, { paths: ['p2'] });
+  assert.ok(r.warnings.some((/** @type {any} */ w) => w.code === 'skippedMaster' && w.master === 'B'));
 });
 
 test('tidy removes duplicate and collinear nodes', () => {
