@@ -20,6 +20,9 @@ try {
   }
   const t0 = performance.now();
   const font = modelFont(count - 1);
+  // One glyph named as opentype.js names CID glyphs, at another glyph id and with another advance: a /name must not find glyph 5.
+  const rename = (g) => ({ ...g, name: 'cid00005', layers: Object.fromEntries(Object.entries(g.layers).map(([id, l]) => [id, { ...l, glyph: 'cid00005', width: 700 }])) });
+  font.glyphs = Object.fromEntries(Object.entries(font.glyphs).map(([k, g]) => (k === 'uni4E64' ? ['cid00005', rename(g)] : [k, g])));
   const r = await compileFonts(font, { format: 'otf', masters: true });
   const ms = Math.round(performance.now() - t0);
   if (!r.fonts.length) throw new Error(r.failed.map((f) => f.reason).join('; '));
@@ -35,8 +38,8 @@ try {
   const parsed = opentype.parse(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length));
   // A sample compare: two characters by the cmap and one /name (a CID-keyed font has no names to find it by).
   const target = exportTargets(font).targets.find((x) => x.id === r.fonts[0].target.id);
-  const c = await compareSample({ font, target, text: '\u4E00\u4E01/uni4E02', bytes });
-  const compare = { differences: c.differences, missingInBinary: c.missingInBinary, namesCompared: c.namesCompared ?? true, note: c.note };
+  const c = await compareSample({ font, target, text: '\u4E00\u4E01/cid00005', bytes });
+  const compare = { glyphs: c.runs.map((x) => x.binary.glyph), differences: c.differences, missingInBinary: c.missingInBinary, namesCompared: c.namesCompared ?? true, note: c.note };
   const outline = (gid) => parsed.glyphs.get(gid).path.commands.map((c) => [c.type, c.x, c.y]);
   console.log(JSON.stringify({
     ok: true, ms, glyphs: r.fonts[0].glyphs, size: bytes.length, top, charset: slice(15, 5), fdSelect: slice(1237, 8),

@@ -87,7 +87,8 @@ test('a font of 65,535 glyphs compiles to a CID-keyed .otf on a 400 KB stack, an
   // A sample compare matches the two characters through the cmap and reports only the /name (Fable's review of #496).
   assert.equal(r.compare.namesCompared, false);
   assert.equal(r.compare.differences, 1, JSON.stringify(r.compare));
-  assert.deepEqual(r.compare.missingInBinary, ['/uni4E02']);
+  assert.deepEqual(r.compare.missingInBinary, ['/cid00005'], 'a source glyph named cid00005 is not matched to the binary\'s glyph 5');
+  assert.deepEqual(r.compare.glyphs, [null, null, null], 'opentype.js\'s made-up names are not shown as the binary\'s');
   // modelFont's square in the first master, closed back to its start.
   const square = [['M', 50, 0], ['L', 450, 0], ['L', 450, 400], ['L', 50, 400], ['L', 50, 0], ['Z', null, null]];
   assert.deepEqual(r.first, square);
