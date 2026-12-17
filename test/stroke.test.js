@@ -134,6 +134,66 @@ function onOffset(points, widths, k, [x, y]) {
   return best;
 }
 
+/**
+ * How far an open stroke's outline strays from the region its skeleton sweeps (the normals c(t) ± h(t)·n(t), and a disc at
+ * each node), on a one-unit grid: ink outside that region by its distance to it, paper inside it by its distance to the
+ * outline's own edges. The largest of either, in units.
+ */
+function sweptError(points, widths, paths) {
+  const bez = (c, t) => { const u = 1 - t; return [0, 1].map((k) => u * u * u * c[0][k] + 3 * u * u * t * c[1][k] + 3 * u * t * t * c[2][k] + t * t * t * c[3][k]); };
+  const dbez = (c, t) => { const u = 1 - t; return [0, 1].map((k) => 3 * u * u * (c[1][k] - c[0][k]) + 6 * u * t * (c[2][k] - c[1][k]) + 3 * t * t * (c[3][k] - c[2][k])); };
+  const nodes = [], normals = [];
+  let pend = [];
+  for (const p of points) {
+    if (p[2] === 'o') { pend.push(p); continue; }
+    if (nodes.length) {
+      const a = nodes[nodes.length - 1], i = nodes.length - 1;
+      const c = pend.length === 2 ? [a, pend[0], pend[1], p] : [a, [a[0] + (p[0] - a[0]) / 3, a[1] + (p[1] - a[1]) / 3], [a[0] + (2 * (p[0] - a[0])) / 3, a[1] + (2 * (p[1] - a[1])) / 3], p];
+      for (let k = 0; k <= 400; k++) {
+        const t = k / 400, o = bez(c, t), d = dbez(c, t), l = Math.hypot(d[0], d[1]) || 1, h = (widths[i] + (widths[i + 1] - widths[i]) * t) / 2;
+        normals.push([[o[0] + (d[1] / l) * h, o[1] - (d[0] / l) * h], [o[0] - (d[1] / l) * h, o[1] + (d[0] / l) * h]]);
+      }
+    }
+    nodes.push(p); pend = [];
+  }
+  const edges = [];
+  for (const { points: P } of paths) {
+    const poly = [], n = P.length;
+    let j = P.findIndex((q) => q[2] !== 'o');
+    for (let c = 0; c < n;) {
+      if (P[(j + 1) % n][2] === 'o') { const cb = [0, 1, 2, 3].map((k) => P[(j + k) % n]); for (let s = 0; s < 24; s++) poly.push(bez(cb, s / 24)); j += 3; c += 3; } else { poly.push(P[j % n]); j++; c++; }
+    }
+    poly.forEach((a, i) => edges.push([a, poly[(i + 1) % poly.length]]));
+  }
+  const dseg = (p, a, b) => { const vx = b[0] - a[0], vy = b[1] - a[1], l = vx * vx + vy * vy, t = l ? Math.max(0, Math.min(1, ((p[0] - a[0]) * vx + (p[1] - a[1]) * vy) / l)) : 0; return Math.hypot(p[0] - a[0] - t * vx, p[1] - a[1] - t * vy); };
+  // The distance to the swept region: exact where it is 0.75 or more, else 0.75 (a grid cell's reach). Normals and node discs
+  // are bucketed by 4-unit cells, so a point near none of them is answered at once.
+  const near = new Map(), key = (i, j) => `${i},${j}`;
+  const put = (x0, y0, x1, y1, item) => { for (let i = Math.floor((x0 - 1) / 4); i <= Math.floor((x1 + 1) / 4); i++) for (let j = Math.floor((y0 - 1) / 4); j <= Math.floor((y1 + 1) / 4); j++) { if (!near.has(key(i, j))) near.set(key(i, j), []); near.get(key(i, j)).push(item); } };
+  normals.forEach(([a, b]) => put(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1]), (p) => dseg(p, a, b)));
+  nodes.forEach((q, i) => { const r = widths[i] / 2; put(q[0] - r, q[1] - r, q[0] + r, q[1] + r, (p) => Math.max(0, Math.hypot(p[0] - q[0], p[1] - q[1]) - r)); });
+  const all = [...near.values()].flat();
+  const toTruth = (p, exact) => {
+    const list = near.get(key(Math.floor(p[0] / 4), Math.floor(p[1] / 4)));
+    let d = Infinity;
+    for (const f of list ?? []) if ((d = Math.min(d, f(p))) < 0.75) return 0.75;
+    if (exact) for (const f of all) d = Math.min(d, f(p));
+    return Math.max(d, 0.75);
+  };
+  const xs = [...edges.map((e) => e[0][0]), ...normals.flat().map((q) => q[0])], ys = [...edges.map((e) => e[0][1]), ...normals.flat().map((q) => q[1])];
+  let worst = 0;
+  for (let y = Math.floor(Math.min(...ys)) + 0.37; y < Math.max(...ys); y++) {
+    for (let x = Math.floor(Math.min(...xs)) + 0.41; x < Math.max(...xs); x++) {
+      let w = 0;
+      for (const [a, b] of edges) if ((a[1] <= y) !== (b[1] <= y) && a[0] + ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) > x) w += b[1] > a[1] ? 1 : -1;
+      const d = toTruth([x, y], w !== 0);
+      if (w !== 0 && d > 0.75) worst = Math.max(worst, d);
+      else if (w === 0 && d === 0.75) worst = Math.max(worst, Math.min(...edges.map(([a, b]) => dseg([x, y], a, b))));
+    }
+  }
+  return worst;
+}
+
 test('stroke: a tight curve whose width changes keeps every handle in its triangle (#339)', async () => {
   // Widths 30 to 120 round a radius of 80: with the skeleton's end tangents, both handles on the outer side reached past their crossing.
   assert.deepEqual(await strokeFindings({ points: arc(80, 10, 100), widths: [30, 120] }), []);
@@ -1019,12 +1079,16 @@ test('stroke: a swallowed piece between a line and a curve is dropped too; one a
   const r = expandStroke({ points: curveAfter.points }, { widths, cap: ['round', 'round'] });
   assert.deepEqual(r.plan.drop, { left: [2], right: [] });
   assert.deepEqual((await strokeFindings(curveAfter)).filter((c) => c !== 'missingExtremum'), []);
-  // A guard (main passes it): the bowl as the first piece. Its cap starts from the side's end, so the piece is not dropped,
-  // and a stub of 1.5 units would keep handles that round onto their nodes: the join keeps its kind. A known limit.
-  const first = HAPPY10.points.slice(4);
-  const plan = strokePlan({ points: first }, { cap: ['round', 'round'], widths: first.filter((p) => p[2] !== 'o').map(() => 139.2) });
-  assert.equal(plan.drop, undefined);
-  assert.ok(plan.joins.every((j) => j.left !== 'trim' && j.right !== 'trim'));
+});
+
+test('stroke: the first piece of an open stroke is never dropped, since its cap starts from the side\'s end (#339, Fable\'s review of #485, finding 4)', async () => {
+  // A hook fuzz (Fable's, 17 December 2026): the first curve's inner side is swallowed in both masters. Offered for a drop,
+  // it has no piece before it, and the plan threw (36 of 1,500 hook strokes did, with the guard removed).
+  const st = { points: [[412.93, 410.39], [396.07, 421.69, 'o'], [391.09, 436.11, 'o'], [396.92, 455.29, 'smooth'], [424.31, 545.34, 'o'], [400.82, 585.22, 'o'], [336.62, 630.26], [384.12, 776.68]], widths: [{ Light: 96.73, Bold: 84.11 }, { Light: 86.67, Bold: 79.22 }, { Light: 108.18, Bold: 90.27 }, { Light: 75.35, Bold: 53.59 }], cap: 'butt' };
+  const masters = ['Light', 'Bold'].map((m) => ({ skeleton: { points: st.points }, widths: st.widths.map((w) => w[m]) }));
+  const plan = strokePlan({ points: st.points }, { cap: ['butt', 'butt'], masters });
+  assert.ok(!plan.drop?.left.includes(0) && !plan.drop?.right.includes(0));
+  assert.deepEqual((await strokeFindings(st, { extremes: false })).filter((c) => c !== 'missingExtremum'), []);
 });
 
 test('stroke: a fold at a level or plumb node between two curves is trimmed in every direction and width (#339)', async () => {
@@ -1095,4 +1159,68 @@ test('stroke: a drop the grid refuses leaves the side as it was (#339)', async (
     assert.equal(strokePlan({ points: st.points }, { cap: ['square', 'square'], masters }).drop, undefined);
     assert.deepEqual((await strokeFindings({ points: st.points, widths: st.widths, cap: 'square' }, { extremes: false })).filter((c) => c !== 'missingExtremum'), []);
   }
+});
+
+test('stroke: a drop never cuts round the eye of a tight loop: the outline stays on the region the skeleton sweeps (#339, Fable\'s review of #485, finding 1)', () => {
+  // A script loop at 12 units. The small curve at its turn is swallowed, and its neighbours' inner sides cross twice: just
+  // by it, and at the loop's own crossing, the whole eye away. Cut at the second, the outline filled about 1,300 square
+  // units of the eye, ink 12.3 units from the stroke (main 1.1 by this measure). A cut that is not a fold's own now takes at
+  // most three half-widths of arc off either piece, and only what lies inside the stroke.
+  const points = [[403.61, 409], [404.7, 319.39, 'o'], [261.14, 250.03, 'o'], [199.7, 280.15, 'smooth'], [195.49, 282.21, 'o'], [194.7, 290.98, 'o'], [198.07, 293.79, 'smooth'], [240.83, 329.36, 'o'], [284.09, 299.46, 'o'], [293.82, 263.52]];
+  const widths = [12, 12.06, 12.94, 9.42];
+  const { paths } = expandStroke({ points }, { widths, cap: ['round', 'round'] });
+  assert.ok(sweptError(points, widths, paths) < 2);
+});
+
+test('stroke: a closed stroke is left untrimmed, so its masters keep one direction and no side collapses (#339, Fable\'s review of #485, finding 2)', async () => {
+  // Two closed bowls from Fable's bowl fuzz, both clean on main. Trimmed, the first's counter had so few nodes that its
+  // direction, read from the node polygon, reversed in one master (incompatible, wrongDirection); the second's drop left
+  // a two-point inner path (zeroArea). Closed strokes are not trimmed until direction is decided once for every master.
+  const bowl = { points: [[378.62, 400.46], [377.76, 360.43, 'o'], [386.38, 315.57, 'o'], [398.18, 315.32, 'smooth'], [408.91, 315.09, 'o'], [420.46, 356.73, 'o'], [421.38, 399.54]], closed: true, join: 'bevel', widths: [{ Light: 23.43, Bold: 36.77 }, { Light: 15.36, Bold: 20.96 }, { Light: 12.19, Bold: 16.58 }] };
+  const d = { points: [[401.72, 418.79], [377.6, 450.54], [353.51, 440.11, 'o'], [346.84, 416.32, 'o'], [371.14, 397.76]], closed: true, width: 57.45 };
+  for (const st of [bowl, d]) {
+    const masters = (st.widths ? ['Light', 'Bold'] : [null]).map((m) => ({ skeleton: { points: st.points, closed: true }, widths: st.widths ? st.widths.map((w) => w[m]) : st.points.filter((p) => p[2] !== 'o').map(() => st.width) }));
+    const plan = strokePlan({ points: st.points, closed: true }, { join: st.join, masters });
+    assert.ok(plan.joins.every((j) => j.left !== 'trim' && j.right !== 'trim') && !plan.drop);
+    assert.deepEqual((await strokeFindings(st, { extremes: false })).filter((c) => c !== 'missingExtremum'), []);
+  }
+});
+
+test('stroke: a trimmed end piece is tested against the grid as it is drawn, from its round cap\'s stop (#339, Fable\'s review of #485, finding 3)', async () => {
+  // Fable's free-form fuzz, seed 97, stroke 1718, clean on main. The last curve's inner side stops short of the round cap
+  // and is drawn from there along the side's direction; tested from its segment's own end, the trimmed piece passed, and
+  // drawn it had a handle past its triangle in Light. Tested as drawn, the join keeps its merge.
+  const st = { points: [[569.07, 592.83], [576.21, 493.3, 'o'], [474.05, 409.58, 'o'], [406.12, 409.58, 'smooth'], [402.01, 409.58, 'o'], [390.69, 385.32, 'o'], [391.78, 299.48]], widths: [{ Light: 31.68, Bold: 64.13 }, { Light: 26.81, Bold: 41.22 }, { Light: 52.93, Bold: 83.14 }], cap: 'round' };
+  assert.deepEqual((await strokeFindings(st, { extremes: false })).filter((c) => c !== 'missingExtremum'), []);
+});
+
+test('stroke: a plan made in Light alone, drawn in Bold where the pieces do not cross, meets on the line\'s own side (#339, Fable\'s review of #485, note 5)', () => {
+  // A hook fuzz (seed 1, stroke 1349): the right side's middle curve is dropped in Light, whose plan is drawn in Bold, where
+  // the line and the last curve do not cross. The corner then goes where the two end tangents cross behind both ends, so it
+  // stays on the line's side; halfway between the two ends it sat 8 units off it.
+  const points = [[409.87, 412.99], [531.47, 244.9, 'smooth'], [546.58, 224.02, 'o'], [523.2, 200.68, 'o'], [508.21, 201.18, 'smooth'], [491.03, 201.76, 'o'], [481.14, 206.07, 'o'], [472, 211.03]];
+  const plan = strokePlan({ points }, { cap: ['round', 'round'], masters: [{ skeleton: { points }, widths: [67.93, 67.93, 67.93, 67.93] }] });
+  assert.deepEqual(plan.drop, { left: [], right: [1] });
+  const { paths, folds } = expandStroke({ points }, { widths: [73.71, 73.71, 73.71, 73.71], plan });
+  assert.equal(folds.missed, 1);
+  // The corner after the line's right side, at the line's half-width from the skeleton line.
+  const [x, y] = paths[0].points[1], d = [531.47 - 409.87, 244.9 - 412.99], l = Math.hypot(...d);
+  assert.ok(Math.abs(Math.abs(((x - 409.87) * d[1] - (y - 412.99) * d[0]) / l) - 73.71 / 2) < 0.01);
+});
+
+test('stroke: a trim is kept only where addExtremes splits every master alike, and cut where both sides still run forward (#339, Fable\'s review of #485, note 5)', async () => {
+  // Fable's fold fuzz (seed 1), each clean here after addExtremes. Stroke 942, a line into a tight curve: with only the
+  // grid's soundness asked of each master, Light and Bold split differently (incompatible). Stroke 774, three curves: with
+  // a cut allowed inside a fold, a zero handle is left.
+  const alike = { points: [[406.45, 405.37], [642.41, 405.37], [656.87, 414.08, 'o'], [669.46, 430.85, 'o'], [658.9, 455.95]], widths: [{ Light: 67.85, Bold: 31.61 }, { Light: 67.85, Bold: 31.61 }, { Light: 67.85, Bold: 31.61 }], cap: 'round', join: 'miter' };
+  const forward = { points: [[408.9, 402.28], [408.9, 360.04, 'o'], [422.84, 338.96, 'o'], [438.98, 319.77, 'smooth'], [450.89, 305.62, 'o'], [453.69, 257.52, 'o'], [443.15, 241.86, 'smooth'], [438.08, 234.33, 'o'], [443.75, 213.97, 'o'], [456.66, 212.45]], widths: Array(4).fill({ Light: 48.56, Bold: 83.53 }), cap: 'square', join: 'miter' };
+  for (const st of [alike, forward]) assert.deepEqual((await strokeFindings(st)).filter((c) => c !== 'missingExtremum'), []);
+});
+
+test('stroke: a sharp join is trimmed only where its pieces cross in every master (#339, Fable\'s review of #485, note 5)', async () => {
+  // Fable's hook fuzz (seed 21, stroke 2442), two skeletons: the inner side folds by the sharp join in one master and its
+  // pieces do not cross in the other. Cut there with the other master's crossing borrowed, addExtremes left a zero handle.
+  const P = (l, b) => ({ Light: l, Bold: b });
+  const st = { points: [[P(408.28, 406.85), P(419.53, 416.06)], [P(407.03, 405.81), P(503.43, 485.04), 'o'], [P(342.8, 352.68), P(518.3, 497.27), 'o'], [P(289.17, 308.31), P(477.3, 463.56)], [P(318.27, 332.39), P(412.99, 410.68)], [P(281.69, 302.13), P(359.37, 366.6), 'o'], [P(302.61, 319.43), P(294.15, 312.97), 'o'], [P(363.32, 369.65), P(271.65, 294.46)]], widths: [P(101.73, 120.39), P(130.75, 161.45), P(75.33, 79.26), P(108.26, 106.18)], cap: 'butt', join: 'round' };
+  assert.ok(!(await strokeFindings(st)).includes('zeroHandle'));
 });
