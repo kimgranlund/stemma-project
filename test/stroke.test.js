@@ -792,3 +792,109 @@ test('stroke: an outer join gives up none of a piece, and two parallel inner leg
   // A hairpin with no gap: its inner legs are parallel and never cross.
   assert.equal(expandStroke({ points: hairpin(0) }, { widths: [80, 80, 80], cap: ['butt', 'butt'] }).plan.joins[0].right, 'pivot');
 });
+
+// #339, 17 December 2026: a side's node on its own extreme. Idea's stroke 2 (scratch measurement, 2026-12-17): a level node
+// 20 units from a round end whose width falls from 70 to 64.7, so the inner side dips past the node's level and rises into
+// the cap; addExtremes split the dip 3.4 units from the cap, into a piece whose handles rounded onto their nodes.
+const IDEA2 = { points: [[1934.3, 3474.8], [1959.8, 3511.7, 'o'], [1987.1, 3551.8, 'o'], [1987.1, 3598.7, 'smooth'], [1987.1, 3629.6, 'o'], [1977.2, 3685.6, 'o'], [1935.3, 3685.6, 'smooth'], [1879.9, 3685.6, 'o'], [1855.5, 3637, 'o'], [1836.3, 3592.2, 'smooth'], [1792.6, 3490.2, 'o'], [1760.5, 3354.4, 'o'], [1760.5, 3242.7, 'smooth'], [1760.5, 3182.7, 'o'], [1775.1, 3062.4, 'o'], [1845.4, 3062.4, 'smooth'], [1851.5, 3062.4, 'o'], [1858, 3063.3, 'o'], [1865, 3065.2]], widths: [104.4, 130.5, 82.9, 64.7, 130.5, 70, 64.7], cap: 'round' };
+// A bowl's bottom: a quarter arc down to a level node, then a short segment rising L units into a round end whose width falls
+// by p, as in Idea's stroke 2. f is 1 - h/r on the arc's inner side.
+const capRamp = (f, p, L, ox, oy, h = 35) => {
+  const r = h / (1 - f), cx = 500 + ox, cy = 300 + oy, rise = L * 0.14;
+  return { points: [[cx - r, cy + r], [cx - r, cy + r - K * r, 'o'], [cx - K * r, cy, 'o'], [cx, cy, 'smooth'], [cx + L / 3, cy, 'o'], [cx + (2 * L) / 3, cy + rise * 0.3, 'o'], [cx + L, cy + rise]], widths: [2 * h, 2 * h, 2 * h * (1 - p)], cap: 'round' };
+};
+
+/** The exact offset of a skeleton cubic on one side (+1 left), half-widths ha to hb, at t. */
+const exactAt = (c, sign, ha, hb, t) => {
+  const P = cubicAt(c, t), e = 1e-7, a = cubicAt(c, Math.min(1, t + e)), b = cubicAt(c, Math.max(0, t - e)), L = Math.hypot(a.x - b.x, a.y - b.y), h = ha + (hb - ha) * t;
+  return { x: P.x - (sign * h * (a.y - b.y)) / L, y: P.y + (sign * h * (a.x - b.x)) / L };
+};
+
+test('stroke: a round cap\'s junction moves onto the side\'s own extreme near it, so addExtremes leaves no zero handle (#339, Idea\'s stroke 2)', async () => {
+  // On main: a zero handle in each master.
+  assert.deepEqual(await strokeFindings(IDEA2), []);
+  // The left side now stops at its own lowest point, level, and one cubic runs on to the cap's top node.
+  const { paths, extremes } = expandStroke({ points: IDEA2.points }, { widths: IDEA2.widths, cap: ['round', 'round'] });
+  assert.ok(extremes.moved >= 1);
+  const c = [[1845.4, 3062.4], [1851.5, 3062.4], [1858, 3063.3], [1865, 3065.2]].map(([x, y]) => ({ x, y }));
+  let low = { y: Infinity };
+  for (let k = 0; k <= 2000; k++) { const q = exactAt(c, 1, 35, 32.35, k / 2000); if (q.y < low.y) low = q; }
+  const pts = paths[0].points, i = pts.findIndex((p) => p[2] !== 'o' && Math.abs(p[0] - low.x) < 0.05 && Math.abs(p[1] - low.y) < 0.01);
+  assert.ok(i > 0, `a node at the side's lowest point (${low.x.toFixed(2)}, ${low.y.toFixed(3)})`);
+  assert.ok(Math.abs(pts[i - 1][1] - pts[i][1]) < 1e-9 && Math.abs(pts[i + 1][1] - pts[i][1]) < 1e-9, 'its handles are level');
+  // The cubic on to the cap's node stays within half a unit of the exact side and the cap's circle.
+  const X = pts[i - 3], cubic = [pts[i - 3], pts[i - 2], pts[i - 1], pts[i]].map(([x, y]) => ({ x, y }));
+  assert.equal(X[2], 'smooth');
+  const exact = [];
+  for (let k = 0; k <= 400; k++) exact.push(exactAt(c, 1, 35, 32.35, k / 400));
+  for (let k = 0; k <= 180; k++) { const a = (Math.PI * k) / 180; exact.push({ x: 1865 + 32.35 * Math.cos(a), y: 3065.2 + 32.35 * Math.sin(a) }); }
+  for (let k = 0; k <= 50; k++) {
+    const q = cubicAt(cubic, k / 50), d = Math.min(...exact.map((e) => Math.hypot(e.x - q.x, e.y - q.y)));
+    assert.ok(d < 0.5, `the cubic is ${d.toFixed(2)} units off at ${k / 50}`);
+  }
+});
+
+test('stroke: a level node whose width falls into a round end leaves no finding, for any curve on its inner side (#339)', async () => {
+  // On main 5 of these 240 had a zero handle (p 0.05, L 20). A segment of 12 units, whose inner side is 2 units long between
+  // the node and the cap, is a short piece of another kind and not swept here.
+  const bad = [];
+  for (const f of [0.2, 0.4, 0.6, 0.8, 0.95]) for (const p of [0, 0.05, 0.1, 0.2, 0.3, 0.4]) for (const L of [20, 30]) for (const [ox, oy] of OFFSETS) {
+    const found = await strokeFindings(capRamp(f, p, L, ox, oy));
+    if (found.length) bad.push(`${f}/${p}/${L}/${ox}: ${found.join(' ')}`);
+  }
+  assert.deepEqual(bad, []);
+});
+
+test('stroke: a width that falls into a round end in Bold only keeps the masters compatible after addExtremes (#339)', async () => {
+  // On main Bold's side dipped past its level node and addExtremes split it in Bold alone: incompatible, and a zero handle.
+  for (const [ox, oy] of OFFSETS) {
+    const light = capRamp(0.6, 0, 20, ox, oy), bold = capRamp(0.6, 0.05, 20, ox, oy);
+    assert.deepEqual(await strokeFindings({ points: light.points, widths: light.widths.map((w, k) => ({ Light: w, Bold: bold.widths[k] })), cap: 'round' }), [], `offset ${ox}`);
+  }
+});
+
+test('stroke: a cap node the side\'s own extreme makes room for is kept, and a plan stored without it still draws (#339, Fable\'s plan review, note 6)', async () => {
+  // An arc ending 1 degree off level, 18 wide in Light and 20.3 in Bold: the eased side dipped toward the cap's level node,
+  // so the plan left that node out in every master (main). Stopping at the dip gives the cubic room, so the node is kept.
+  const points = [[622.7, 366.8], [605.8, 255.8, 'o'], [509.4, 174.4, 'o'], [397.1, 176.3]], sk = { points }, cap = ['round', 'round'];
+  const light = [21.6, 18], bold = [23.6, 20.3];
+  const plan = strokePlan(sk, { cap, widths: light, masters: [{ skeleton: sk, widths: light }, { skeleton: sk, widths: bold }] });
+  assert.deepEqual(plan.capTurns[1], [0.969, 90.969]);
+  assert.deepEqual(await strokeFindings({ points, widths: light.map((w, k) => ({ Light: w, Bold: bold[k] })), cap: 'round' }), []);
+  // A plan stored before, without that node, draws every master with the same points and no handle on its node.
+  const old = { ...plan, capTurns: [plan.capTurns[0], [90.969]] };
+  const a = expandStroke(sk, { widths: light, cap, plan: old }), b = expandStroke(sk, { widths: bold, cap, plan: old });
+  assert.deepEqual(a.paths[0].points.map((p) => p[2]), b.paths[0].points.map((p) => p[2]));
+  assert.equal(a.paths[0].points.length, 21);
+  const layer = makeLayer('x', 'm1', 600);
+  for (const out of [a, b]) {
+    const r = registry.apply(layer, { op: 'addPath', args: { points: out.paths[0].points.map(([x, y, t]) => [Math.round(x), Math.round(y), t]), closed: true } });
+    const { checkGlyph } = await import('../src/core/checks.js');
+    assert.deepEqual(checkGlyph({ name: 'x', layers: { m1: r.layer } }).filter((w) => w.code === 'zeroHandle' || w.code === 'handleTriangle'), []);
+  }
+});
+
+// Two quarter arcs of radius r meeting at a level node, the width falling from 72 to 60 along the first: the outer side's
+// own lowest point sits 3.7 units before the node, 0.06 below it.
+const RAMP = (() => { const h = 30, r = 75, cx = 500, cy = 300; return { points: [[cx - r, cy + r], [cx - r, cy + r - K * r, 'o'], [cx - K * r, cy, 'o'], [cx, cy, 'smooth'], [cx + K * r, cy, 'o'], [cx + r, cy + r - K * r, 'o'], [cx + r, cy + r]], widths: [72, 2 * h, 2 * h] }; })();
+
+test('stroke: a level node where the width tilts the side moves onto the side\'s own lowest point and keeps its level handles (#339)', () => {
+  const { paths, extremes } = expandStroke({ points: RAMP.points }, { widths: RAMP.widths, cap: ['butt', 'butt'] });
+  assert.equal(extremes.moved, 1);
+  const c = RAMP.points.slice(0, 4).map(([x, y]) => ({ x, y }));
+  let low = { y: Infinity };
+  for (let k = 0; k <= 4000; k++) { const q = exactAt(c, -1, 36, 30, k / 4000); if (q.y < low.y) low = q; }
+  // On main the node stayed at (500, 270), 3.7 units from the side's lowest point.
+  const pts = paths[0].points, i = pts.findIndex((p) => p[2] === 'smooth' && p[1] < 280);
+  assert.ok(Math.hypot(pts[i][0] - low.x, pts[i][1] - low.y) < 0.02, `the node is at (${pts[i][0].toFixed(2)}, ${pts[i][1].toFixed(3)}), the side's lowest point at (${low.x.toFixed(2)}, ${low.y.toFixed(3)})`);
+  assert.ok(Math.abs(pts[i - 1][1] - pts[i][1]) < 1e-9 && Math.abs(pts[i + 1][1] - pts[i][1]) < 1e-9, 'its handles are level');
+  assert.equal(pts.length, expandStroke({ points: RAMP.points }, { widths: [60, 60, 60], cap: ['butt', 'butt'] }).paths[0].points.length);
+});
+
+test('stroke: a level node beside a fold stays where it is: Happy\'s stroke 27 is a fold, not a tilt (#339)', () => {
+  // A guard (main passes it). The inner side of the curve before the node folds until 1.8 units of arc before it; moving the
+  // node onto that cusp would turn a smooth node back on itself. The fold is the trim's to handle.
+  const HAPPY27 = { points: [[2811.9, 1890], [2747.7, 1843.8, 'o'], [2737.3, 1776.1, 'o'], [2693.3, 1713.2, 'smooth'], [2612.6, 1598, 'o'], [2460.2, 1471.7, 'o'], [2309.4, 1471.7, 'smooth'], [2300.8, 1471.7, 'o'], [2292, 1471.6, 'o'], [2283.1, 1471.6, 'smooth'], [2217.5, 1471.6, 'o'], [2150.9, 1476.7, 'o'], [2150.9, 1562.3, 'smooth'], [2150.9, 1707.2, 'o'], [2408.6, 1588.5, 'o'], [2408.6, 1773.6, 'smooth'], [2408.6, 1816.2, 'o'], [2398.6, 1857.7, 'o'], [2347.2, 1857.7, 'smooth'], [2223.3, 1857.7, 'o'], [2195, 1745.1, 'o'], [2181.1, 1644.2]], widths: [85.4, 139.2, 139.2, 139.2, 139.2, 139.2, 139.2, 178] };
+  const { paths } = expandStroke({ points: HAPPY27.points }, { widths: HAPPY27.widths, cap: ['round', 'round'] });
+  assert.ok(paths[0].points.some((p) => p[2] === 'smooth' && Math.abs(p[0] - 2347.2) < 1e-6 && Math.abs(p[1] - 1788.1) < 1e-6));
+});
