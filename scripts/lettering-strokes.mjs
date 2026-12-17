@@ -1,5 +1,6 @@
 // Run `reference strokes` on Kim's five lettering pieces (#339, docs/design/glyph-creation.md) and count what `check` finds
-// in the outline addStroke draws: zero handles, handles past their triangle, missing extremes. Each whole image is calibrated
+// in the outline addStroke draws: zero handles, handles past their triangle, missing extremes and outlines that run clockwise,
+// in the Light master and, under `bold`, the Bold one. Each whole image is calibrated
 // to a cap height of 4000 units in the Light master, read with the cap each piece is measured with (round on Create, Idea and
 // Happy, butt on Dreams and Ribbon; --caps round for all round), drawn one addStroke per stroke, then addExtremes, as
 // `reference strokes` applies it. The images are not in the repo: give the folder that holds them, and each one's sha256 is
@@ -26,7 +27,7 @@ export const PIECES = {
   dreams: { file: 'dont-die-with-dreams-inside.png', sha256: 'b459cff514653c79e23964e55e803d9c196945f57ff88edfd3f94a25841fe6a8', size: [600, 598], cap: 'butt' },
   ribbon: { file: 'ribbons-in-red-blue-and-white.png', sha256: 'be031a4891e5890a6356d96ff46b16cd8126ba1f0565eb189f1fe1a839656d30', size: [562, 900], cap: 'butt' },
 };
-const CODES = ['zeroHandle', 'handleTriangle', 'missingExtremum'];
+const CODES = ['zeroHandle', 'handleTriangle', 'missingExtremum', 'wrongDirection'];
 
 const args = process.argv.slice(2);
 const opt = (/** @type {string} */ name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
@@ -67,11 +68,15 @@ for (const [name, p] of Object.entries(PIECES)) {
   // A closed stroke draws two paths, an open one one: each path's stroke, in reading order.
   const strokeOf = read.strokes.flatMap((/** @type {any} */ st, /** @type {number} */ k) => (st.closed ? [k, k] : [k]));
   const pathOf = new Map(layer.paths.flatMap((/** @type {any} */ path, /** @type {number} */ k) => path.points.map((/** @type {any} */ q) => [q.id, strokeOf[k]])));
-  const found = checkGlyph(session.font.glyphs.g).filter((w) => w.master === 'm-light');
-  /** @type {Record<string, number>} */
-  const counts = Object.fromEntries(CODES.map((c) => [c, found.filter((w) => w.code === c).length]));
+  const all = checkGlyph(session.font.glyphs.g);
+  const found = all.filter((w) => w.master === 'm-light');
+  /** @param {any[]} list @returns {Record<string, number>} */
+  const countOf = (list) => Object.fromEntries(CODES.map((c) => [c, list.filter((w) => w.code === c).length]));
+  const counts = countOf(found);
+  // The Bold master's counts, and whether any master's points differ (Fable's plan review for #464, note 7).
+  const bold = { ...countOf(all.filter((w) => w.master === 'm-bold')), incompatible: all.filter((w) => w.code === 'incompatible').length };
   const rec = {
-    piece: name, cap, strokes: read.strokes.length, points: layer.paths.reduce((s, /** @type {any} */ path) => s + path.points.length, 0), ...counts,
+    piece: name, cap, strokes: read.strokes.length, points: layer.paths.reduce((s, /** @type {any} */ path) => s + path.points.length, 0), ...counts, bold,
     ...(args.includes('--at') ? { at: Object.fromEntries(CODES.map((c) => [c, found.filter((w) => w.code === c).map((w) => pathOf.get(w.ids?.[0]))])) } : {}),
   };
   console.log(JSON.stringify(rec));
