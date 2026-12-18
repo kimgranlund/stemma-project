@@ -37,6 +37,9 @@ import { ALWAYS_ALLOWED, skillText } from '../skills/skill.js';
 import { IMAGE_LIMITS, countImages, imageChars, imageBlock, imageInfo, imageLabel, imageLine, trimToolImages, capToolImages, toolResultText } from './images.js';
 import { boundBlock, stripThinkingFrom } from './history.js';
 
+/** What the history keeps for a model turn that ended with no content. */
+export const EMPTY_TURN = '(Ended the turn without a reply.)';
+
 // maxRounds: model calls per request. warnRounds: how many calls before that limit the model is
 // told how many it has left, so a long request ends with an answer instead of being cut off.
 const DEFAULT_LIMITS = { maxRounds: 20, warnRounds: 2, maxMessageChars: 20000, maxRepairs: 2, maxRefusals: 3, imagesPerMessage: IMAGE_LIMITS.perMessage, imagesPerChat: IMAGE_LIMITS.perChat, imageCharsPerChat: IMAGE_LIMITS.perChatChars };
@@ -369,7 +372,10 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
           emit({ type: 'step', status: 'failed', label: 'The API refused earlier reasoning because the history before it changed; dropped that reasoning and asked again' });
           continue;
         }
-        const content = echo(turn.content());
+        // A turn can end with no blocks at all (after ask, whose result says to end the turn), and the
+        // API refuses an assistant message with empty content on the next request: keep a short note instead.
+        const said = echo(turn.content());
+        const content = said.length ? said : [{ type: 'text', text: EMPTY_TURN }];
         const calls = content.filter((b) => b.type === 'tool_use');
 
         // Check stop reasons before running any tool: a refusal or a cut-off can

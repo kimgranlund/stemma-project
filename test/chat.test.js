@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
-import { createChat, httpTransport } from '../src/agent/chat.js';
+import { createChat, httpTransport, EMPTY_TURN } from '../src/agent/chat.js';
+import { checkMessages, loadConfig } from '../gateway/gateway.mjs';
 import { SSEParser, StreamError, Turn, echo } from '../src/agent/stream.js';
 import { turnEvents, toSSE } from './support/sse.js';
 import { boundBlock, stripThinkingFrom } from '../src/agent/history.js';
@@ -323,4 +324,21 @@ test('boundBlock reads the refused block by its sentence; a turn\'s run of think
   assert.deepEqual(stripThinkingFrom(messages, 1, 3)[1].content.map((b) => b.signature ?? b.text), ['a', 'b', 'x', 'y']);
   const plain = [{ role: 'user', content: 'hi' }];
   assert.equal(stripThinkingFrom(plain, 0), plain, 'nothing to strip: the same array back');
+});
+
+test('a turn that ends with no content after ask keeps a note, so the answer that follows is a valid request', async () => {
+  const ask = { question: 'How should we start?', choices: ['I will send a reference image', 'Draw A first'] };
+  const { chat, session, requests } = run([
+    turnEvents([{ type: 'tool_use', id: 'tu1', name: 'ask', input: ask }], { stopReason: 'tool_use' }),
+    // The ask result says to end the turn, and the model may end it with no blocks at all.
+    turnEvents([]),
+    turnEvents([{ type: 'text', text: 'Send it when ready.' }]),
+  ]);
+  assert.equal(await chat.send('letter AC/DC in that style'), true);
+  assert.deepEqual(chat.messages.at(-1), { role: 'assistant', content: [{ type: 'text', text: EMPTY_TURN }] });
+  const { text } = session.tools.answer(undefined, { choice: 1 });
+  assert.equal(await chat.send(text), true);
+  // Before the fix the third request held an assistant message with content [], which the gateway refused.
+  assert.ok(requests[2].every((m) => typeof m.content === 'string' || m.content.length > 0));
+  assert.equal(checkMessages(requests[2], loadConfig().limits), null);
 });
