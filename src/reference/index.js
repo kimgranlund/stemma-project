@@ -19,6 +19,7 @@ import { polygonsOf, fillPolygons } from './raster.js';
 import { compareMasks, diffImage, DIFF_LEGEND, PASS_IOU } from './compare.js';
 import { styleBrief } from './brief.js';
 import { lineFillOf } from './linefill.js';
+import { inlineOf } from './inline.js';
 import { readStrokes } from './strokes.js';
 import { scoringMatrix } from './matrix.js';
 import { splitPanels, panelInk, readPanelGlyphs } from './specimen.js';
@@ -84,7 +85,7 @@ function regionBox(/** @type {Reference} */ r, /** @type {number[] | null | unde
   return box;
 }
 
-/** Silhouettes already read, per reference and box, so a fix-and-compare loop detects once. @type {WeakMap<object, Map<string, { mask: Uint8Array, fill: any } | null>>} */
+/** Silhouettes already read, per reference and box, so a fix-and-compare loop detects once. @type {WeakMap<object, Map<string, { mask: Uint8Array, fill?: any, inline?: any } | null>>} */
 const silhouettes = new WeakMap();
 
 /** A line-fill's envelope has at most this many sizeable parts; text or a page of shapes has more. */
@@ -98,23 +99,37 @@ const ENVELOPE_PARTS = 3;
  * three sizeable parts (a line of text, a sheet of sketches), the ink is read as drawn. Elsewhere
  * the ink is as read. fill: the lines in font units (weight, gap, pitch), how many cross a stroke
  * and which way they run; null when the ink is solid. asDrawn keeps the strands.
+ *
+ * A letter with an inline (issue #461), a thin channel of paper down each stroke, reads the same way:
+ * the channels filled, so the walls either side are not read as strokes of their own, and inline
+ * gives the channel in font units. inline: false reads such ink as drawn (compare and score do, since
+ * the drawing carries the channel as a live treatment); lineFill: false does the same for a line-fill
+ * (the stroke reader, whose monoline strokes look like one).
  * @param {Reference} r @param {PixelBox} box @param {number} scale font units per pixel
- * @param {{ asDrawn?: boolean }} [opts]
- * @returns {{ ref: Reference, fill: Record<string, any> | null }}
+ * @param {{ asDrawn?: boolean, lineFill?: boolean, inline?: boolean }} [opts]
+ * @returns {{ ref: Reference, fill: Record<string, any> | null, inline: Record<string, any> | null }}
  */
-export function silhouetteOf(r, box, scale, { asDrawn = false } = {}) {
-  if (asDrawn) return { ref: r, fill: null };
+export function silhouetteOf(r, box, scale, { asDrawn = false, lineFill = true, inline = true } = {}) {
+  if (asDrawn || (!lineFill && !inline)) return { ref: r, fill: null, inline: null };
   const ink = maskBounds(r.mask, r.width, box);
-  if (!ink || ink.x1 - ink.x0 < 8 || ink.y1 - ink.y0 < 8) return { ref: r, fill: null };
+  if (!ink || ink.x1 - ink.x0 < 8 || ink.y1 - ink.y0 < 8) return { ref: r, fill: null, inline: null };
   const key = `${ink.x0},${ink.y0},${ink.x1},${ink.y1}`;
   let byBox = silhouettes.get(r);
   if (!byBox) silhouettes.set(r, (byBox = new Map()));
   if (!byBox.has(key)) byBox.set(key, readSilhouette(r, ink));
   const hit = byBox.get(key);
-  if (!hit) return { ref: r, fill: null };
+  if (!hit || (hit.fill && !lineFill) || (hit.inline && !inline)) return { ref: r, fill: null, inline: null };
   const u = (/** @type {number | null} */ v) => (v == null ? null : Math.round(v * scale * 10) / 10);
+  const ref = { ...r, mask: hit.mask, ink: hit.mask.map((v) => (v ? 255 : 0)), threshold: 127.5, inverted: false };
+  if (hit.inline) {
+    const k = hit.inline;
+    return {
+      ref, fill: null,
+      inline: { width: u(k.width), stroke: u(k.stroke), share: k.share, channels: k.channels, end: 'stop', note: 'looks like an inline: the letter is read with its channels filled; the channel is apply inline\'s width' },
+    };
+  }
   return {
-    ref: { ...r, mask: hit.mask, ink: hit.mask.map((v) => (v ? 255 : 0)), threshold: 127.5, inverted: false },
+    ref, inline: null,
     fill: {
       weight: u(hit.fill.weight), gap: u(hit.fill.gap), pitch: u(hit.fill.pitch), strands: hit.fill.strands,
       direction: hit.fill.direction?.mode ?? null, angle: hit.fill.direction?.angle ?? null, regularity: hit.fill.regularity ?? null,
@@ -123,13 +138,19 @@ export function silhouetteOf(r, box, scale, { asDrawn = false } = {}) {
   };
 }
 
-/** The whole-image mask with the ink in box closed to its envelope, and the fill; null when it is no line-fill. */
+/** The whole-image mask with the ink in box closed to its envelope, and the fill or the inline; null when it is neither. */
 function readSilhouette(/** @type {Reference} */ r, /** @type {PixelBox} */ box) {
   const w = box.x1 - box.x0, h = box.y1 - box.y0;
   const crop = new Uint8Array(w * h);
   for (let y = 0; y < h; y++) crop.set(r.mask.subarray((y + box.y0) * r.width + box.x0, (y + box.y0) * r.width + box.x1), y * w);
   const lf = lineFillOf(crop, w, h);
-  if (!lf.lineFill || !lf.envelope) return null;
+  if (!lf.lineFill || !lf.envelope) {
+    const k = inlineOf(crop, w, h);
+    if (!k.inline || !k.envelope) return null;
+    const mask = r.mask.slice();
+    for (let y = 0; y < h; y++) mask.set(k.envelope.subarray(y * w, (y + 1) * w), (y + box.y0) * r.width + box.x0);
+    return { mask, inline: k };
+  }
   const { parts } = partsOf(lf.envelope, w, h);
   const total = parts.reduce((n, p) => n + p.pixels, 0);
   if (parts.filter((p) => p.pixels >= 0.02 * total).length > ENVELOPE_PARTS) return null;
@@ -182,7 +203,7 @@ export function traceReference(r0, place, { region = null, mode = 'curves', tole
   const box = regionBox(r0, region, place);
   const s = tf.scale;
   // A line-fill traces as its silhouette unless asDrawn, so the strands never become hundreds of paths.
-  const { ref: r, fill } = silhouetteOf(r0, box, s, { asDrawn });
+  const { ref: r, fill, inline } = silhouetteOf(r0, box, s, { asDrawn });
   const loops = loopsIn(r, box, tf, (minArea ?? 400) / (s * s));
   if (!loops.length) throw new Error('no ink to trace in the region; check the region, the placement, or invert');
   const reach = Math.max(3 * s, 8);
@@ -202,29 +223,32 @@ export function traceReference(r0, place, { region = null, mode = 'curves', tole
       nodes: paths[i].points.filter((p) => p[2] !== 'o').length,
     };
   });
-  return { paths, landmarks, window: tf.boxToUnits(box), tolerance: tol, mode, ...(fill ? { silhouette: true, lineFill: fill } : {}) };
+  return { paths, landmarks, window: tf.boxToUnits(box), tolerance: tol, mode, ...(fill ? { silhouette: true, lineFill: fill } : {}), ...(inline ? { silhouette: true, inline } : {}) };
 }
 
 /**
  * The strokes a letterer drew, read from the ink (src/reference/strokes.js, issue #339): one
  * addStroke skeleton per stroke in font units, with nodes at its ends, corners and extremes and the
- * width of its rule, plus the rules (the widths that repeat). The ink is read as drawn: lettering of
- * parallel monoline strokes looks like a line-fill to lineFillOf, so the silhouette is read only
- * when asDrawn is false. Nothing is drawn; the session turns the strokes into addStroke steps.
+ * width of its rule, plus the rules (the widths that repeat). The ink is read as drawn for a
+ * line-fill unless asDrawn is false: lettering of parallel monoline strokes looks like one to
+ * lineFillOf. An inline (#461) is read whatever asDrawn says, its channels filled and reported as
+ * inline, since its walls are never strokes a letterer drew; inline: false reads it as drawn (a
+ * tight monoline loop can look like one). Nothing is drawn; the session turns the strokes into
+ * addStroke steps.
  * @param {Reference} r0 @param {Placement} place
- * @param {{ region?: number[] | null, maxHole?: number, minInk?: number, asDrawn?: boolean, reach?: [boolean, boolean] }} [opts]
+ * @param {{ region?: number[] | null, maxHole?: number, minInk?: number, asDrawn?: boolean, inline?: boolean, reach?: [boolean, boolean] }} [opts]
  *   maxHole and minInk in font units squared: paper holes filled, ink specks dropped; reach carries
  *   a free start or end out to the ink's edge (for a cap cut at its node; round and square caps reach past it)
  */
-export function strokesReference(r0, place, { region = null, maxHole, minInk, asDrawn = true, reach = [false, false] } = {}) {
+export function strokesReference(r0, place, { region = null, maxHole, minInk, asDrawn = true, inline: readInline = true, reach = [false, false] } = {}) {
   const tf = transformOf(place, r0);
   const box = regionBox(r0, region, place);
   const s = tf.scale;
-  const { ref: r, fill } = silhouetteOf(r0, box, s, { asDrawn });
+  const { ref: r, fill, inline } = silhouetteOf(r0, box, s, { lineFill: !asDrawn, inline: readInline });
   const area = (/** @type {number | undefined} */ v, /** @type {number} */ px) => (v == null ? px : Math.max(1, Math.round(v / (s * s))));
   const read = readStrokes(r.mask, r.width, r.height, box, tf, { maxHole: area(maxHole, 60), minInk: area(minInk, 80), reach });
   if (!read.strokes.length) throw new Error('no strokes in the region; check the region, the placement, or invert');
-  return { window: tf.boxToUnits(box), ...read, ...(fill ? { silhouette: true, lineFill: fill } : {}) };
+  return { window: tf.boxToUnits(box), ...read, ...(fill ? { silhouette: true, lineFill: fill } : {}), ...(inline ? { silhouette: true, inline } : {}) };
 }
 
 /**
@@ -241,7 +265,8 @@ export function matchReference(r0, place, paths, { region = null, asDrawn = fals
   // A line-fill reference is compared as its silhouette: the outline draws the letterform the lines
   // fill. The silhouette is read first, on the region or on the whole image's ink, so the window
   // below grows by the envelope's parts and a strand the drawing misses still counts.
-  const sil = silhouetteOf(r0, region ? regionBox(r0, region, place) : whole(r0), tf.scale, { asDrawn });
+  // An inline reference is compared as drawn, channel and all: the drawing carries the channel as a live treatment.
+  const sil = silhouetteOf(r0, region ? regionBox(r0, region, place) : whole(r0), tf.scale, { asDrawn, inline: false });
   const r = sil.ref;
   let win;
   if (region) win = regionBox(r, region, place);
@@ -317,13 +342,13 @@ export function briefReference(r0, place, { region = null, capHeight, fixed = fa
   const tf = transformOf(place, r0);
   const box0 = regionBox(r0, region, place);
   // A line-fill is measured as its envelope, with the lines reported beside it (#299).
-  const { ref: r, fill } = silhouetteOf(r0, box0, tf.scale, { asDrawn: asDrawn || given != null });
+  const { ref: r, fill, inline } = silhouetteOf(r0, box0, tf.scale, { asDrawn: asDrawn || given != null });
   const inked = maskBounds(r.mask, r.width, box0);
   if (!inked) throw new Error(`no ink in the region${side ? ` for ${side}` : ''}`);
   // fixed: measure over the region itself rather than the ink's own bounds, so two briefs compare.
   const box = fixed ? box0 : inked;
   const loops = given ?? loopsIn(r, box0, tf, 400 / (tf.scale * tf.scale));
-  return { window: tf.boxToUnits(box), ...styleBrief({ mask: r.mask, width: r.width, height: r.height, box, scale: tf.scale, loops, capHeight }), ...(fill ? { lineFill: fill } : {}) };
+  return { window: tf.boxToUnits(box), ...styleBrief({ mask: r.mask, width: r.width, height: r.height, box, scale: tf.scale, loops, capHeight }), ...(fill ? { lineFill: fill } : {}), ...(inline ? { inline } : {}) };
 }
 
 /** A panel with more glyphs than this is running text, and its glyphs are not measured one by one. */

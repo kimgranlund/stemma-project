@@ -80,8 +80,26 @@ export function referenceTools(shared) {
     if (!input.replace) throw new Error(`reference ${action}: ${glyph} already has paths (in ${drawn.map((x) => x.name).join(', ')}); pass replace: true to ${over} (undo brings them back), or apply: false to read ${what} only.`);
     const ids = (/** @type {any} */ l) => (l.paths ?? []).map((/** @type {any} */ p) => p.id).sort().join(' ');
     if (new Set(layers.map((x) => ids(x.l))).size > 1) throw new Error(`reference ${action}: ${glyph}'s masters hold different paths (${layers.map((x) => `${x.name}: ${ids(x.l) || 'none'}`).join('; ')}), so replace cannot clear them in one step; delete them in each master first, or make the masters compatible.`);
-    return drawn[0].l.paths.map((/** @type {any} */ p) => ({ op: 'deletePath', glyph, args: { path: p.id } }));
+    // A treatment on the whole glyph (a line-fill, an inline) or on a junction outlives its paths, so
+    // it goes too: left, it would cut into the new drawing, or clash with the inline the rebuild attaches.
+    // A treatment on a node or an ending is left, as before; check reports it as skipped.
+    const shaped = [...new Set(layers.flatMap((x) => (x.l.treatments ?? []).filter((/** @type {any} */ t) => t.target?.shape != null || t.target?.junction != null).map((/** @type {any} */ t) => t.id)))];
+    return [
+      ...(shaped.length ? [{ op: 'detachTreatment', glyph, args: { ids: shaped } }] : []),
+      ...drawn[0].l.paths.map((/** @type {any} */ p) => ({ op: 'deletePath', glyph, args: { path: p.id } })),
+    ];
   }
+
+  /**
+   * The step that keeps a reference's inline as structure (#461): the live inline at the width read.
+   * The inline treatment needs paths that do not overlap; trace's never do, and strokes runs
+   * removeOverlap itself, because removeOverlap is a proposal for the agent (SD3).
+   * @param {string} glyph @param {Record<string, any>} inline the inline the reader found; its width is in font units
+   */
+  const keepInline = (glyph, inline) => ({ op: 'attachTreatment', glyph, args: { type: 'inline', target: { shape: '*' }, params: { width: inline.width } } });
+
+  /** What to do next after a drawing edit: the proposal to wait for when it is held, else the given step. */
+  const nextAfter = (/** @type {any} */ applied, /** @type {string} */ step) => (applied?.proposal ? `the drawing is proposal ${applied.proposal}, waiting for the person to accept it; once it is accepted: ${step}` : step);
 
   async function reference(input) {
     // Taken before the image is decoded: by the time an edit runs, another caller's line may be running.
@@ -114,28 +132,34 @@ export function referenceTools(shared) {
     if (action === 'trace') {
       const place = placementOf(layer, hash, 'trace');
       const t = traceReference(r, place, { region: input.region ?? null, mode: input.mode ?? 'curves', tolerance: input.tolerance, maxPoints: input.points ?? Infinity, minArea: input.minArea, asDrawn: !!input.asDrawn });
-      const result = { ...where, action, mode: t.mode, tolerance: t.tolerance, window: t.window, outlines: t.landmarks, ...(t.lineFill ? { silhouette: true, lineFill: t.lineFill } : {}) };
+      const result = { ...where, action, mode: t.mode, tolerance: t.tolerance, window: t.window, outlines: t.landmarks, ...(t.lineFill ? { silhouette: true, lineFill: t.lineFill } : {}), ...(t.inline ? { silhouette: true, inline: t.inline } : {}) };
       if (input.apply === false) return { ...result, points: t.paths.map((p) => p.points), applied: null };
       const steps = clearing(g, glyph, input, 'trace', 'trace over them', 'the points');
       for (const p of t.paths) steps.push({ op: 'addPath', glyph, args: { points: p.points, closed: true } });
+      if (t.inline) steps.push(keepInline(glyph, t.inline));
       const applied = shared.tools.edit(steps, { why: input.why ?? `Trace the reference into ${glyph}`, glyph, caller });
-      return { ...result, applied: summary(applied), next: 'compare it now; the paths are in every master, so derive the others (offsetPaths in that master) once it passes' };
+      return { ...result, applied: summary(applied), next: nextAfter(applied, `compare it now${t.inline ? ' (compare reads the image with its channel, and the drawing draws the channel live)' : ''}; the paths are in every master, so derive the others (offsetPaths in that master) once it passes`) };
     }
 
     if (action === 'strokes') {
       // CLI and API only for now: the model's schema gains strokes with a keyed run (rule X10).
       const place = placementOf(layer, hash, 'strokes');
       const cap = input.cap ?? 'butt';
-      const k = strokesReference(r, place, { region: input.region ?? null, maxHole: input.maxHole, minInk: input.minInk, asDrawn: input.asDrawn ?? true, reach: /** @type {[boolean, boolean]} */ ([0, 1].map((e) => !['round', 'square'].includes(Array.isArray(cap) ? cap[e] : cap))) });
+      const k = strokesReference(r, place, { region: input.region ?? null, maxHole: input.maxHole, minInk: input.minInk, asDrawn: input.asDrawn ?? true, inline: input.inline !== false, reach: /** @type {[boolean, boolean]} */ ([0, 1].map((e) => !['round', 'square'].includes(Array.isArray(cap) ? cap[e] : cap))) });
       const strokes = k.strokes.map(({ points, width, widths, closed }) => ({ points, ...(width != null ? { width } : { widths }), ...(closed ? { closed } : { cap }) }));
-      const result = { ...where, action, window: k.window, rules: k.rules, snapped: k.snapped, varying: k.varying, count: strokes.length, ...(k.lineFill ? { silhouette: true, lineFill: k.lineFill } : {}) };
+      const result = { ...where, action, window: k.window, rules: k.rules, snapped: k.snapped, varying: k.varying, count: strokes.length, ...(k.lineFill ? { silhouette: true, lineFill: k.lineFill } : {}), ...(k.inline ? { silhouette: true, inline: k.inline } : {}) };
       if (input.apply === false) return { ...result, strokes, applied: null };
       const steps = clearing(g, glyph, input, 'strokes', 'draw over them', 'the strokes');
       for (const st of strokes) steps.push({ op: 'addStroke', glyph, args: st });
       // A stroke whose width changes along a curve can bow past its nodes; a node goes at each such extreme.
       steps.push({ op: 'addExtremes', glyph, args: {} });
-      const applied = shared.tools.edit(steps, { why: input.why ?? `Draw ${glyph} from the strokes of the reference`, glyph, caller });
-      return { ...result, applied: summary(applied), next: 'check it, then compare it; each stroke is its own path, so remove overlap only when the designer asks' };
+      // An inline is kept as structure (#461), so a change to the strokes redraws the channel.
+      if (k.inline) steps.push({ op: 'removeOverlap', glyph, args: {} }, keepInline(glyph, k.inline));
+      const applied = shared.tools.edit(steps, { why: input.why ?? `Draw ${glyph} from the strokes of the reference${k.inline ? ', with its inline' : ''}`, glyph, caller });
+      const next = k.inline
+        ? 'check it, then compare it: compare reads the image with its channel, and the drawing draws the channel live; tune the inline (width, endWall) if the channel differs, or read again with inline: false if the image has no inline (a tight loop can look like one)'
+        : 'check it, then compare it; each stroke is its own path, so remove overlap only when the designer asks';
+      return { ...result, applied: summary(applied), next: nextAfter(applied, next) };
     }
 
     if (action === 'compare') {

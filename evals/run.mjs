@@ -516,13 +516,15 @@ export function assertOne(a, ctx) {
   if ('matchesImage' in a) {
     // { matchesImage: 'M.alt/Light', image: 'images/bolt-m.png', minIou: 0.9, maxEdgeGap: 20 }: the layer's
     // outline covers the reference's ink (IoU in the reference tool's window). The image sits where the
-    // layer's background image puts it, unless x, y and height in the assertion place it.
-    const { layer } = locate(font, a.matchesImage + '/');
+    // layer's background image puts it, unless x, y and height in the assertion place it. live: true
+    // compares the outline with its live treatments applied (an inline's channel), as the ink is drawn.
+    const loc = locate(font, a.matchesImage + '/');
+    const layer = a.live ? liveLayer(loc.layer, treatmentEnv(font, masterById(font, a.matchesImage.split('/')[1]).id)).layer : loc.layer;
     const place = 'height' in a ? { x: a.x ?? 0, y: a.y ?? 0, height: a.height } : layer.backgroundImage;
     if (!place) return `${a.matchesImage} has no background image to compare with, and the assertion places none`;
     if (!layer.paths.length) return `${a.matchesImage} has no paths`;
     const img = decodePNGSync(new Uint8Array(readFileSync(here(`./${a.image}`))), (d, limit) => inflateSync(d, { maxOutputLength: limit }));
-    const { result } = matchReference(readReference(img), place, layer.paths);
+    const { result } = matchReference(readReference(img), place, layer.paths, { asDrawn: !!a.live });
     if (result.iou < (a.minIou ?? 0.9)) return `${a.matchesImage} matches ${a.image} at IoU ${result.iou}, expected at least ${a.minIou ?? 0.9}`;
     if ('maxEdgeGap' in a && !(result.edgeGap && result.edgeGap.worst <= a.maxEdgeGap)) return `${a.matchesImage} worst edge gap to ${a.image} is ${result.edgeGap?.worst} units, expected at most ${a.maxEdgeGap}`;
     return null;

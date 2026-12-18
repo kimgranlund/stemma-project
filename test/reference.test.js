@@ -253,3 +253,72 @@ test('encodeRGBPNG writes RGB and RGBA that decode to the same bytes, and Sub-fi
     if (bpp === 3) assert.ok(png.length < 0.1 * rgb.length, `${png.length} bytes for ${rgb.length} of RGB`);
   }
 });
+
+// Issue #461, slice 3: an inline (a thin channel of paper down each stroke) is read as the letter
+// with its channels filled, plus the channel, not as two walls per stroke.
+test('#461 slice 3: inlineOf reads an inline H as its envelope plus the channel, and solid, off-centre or wide-slot ink as no inline', async () => {
+  const { inlineOf } = await import('../src/reference/inline.js');
+  const W = 300, H = 360;
+  const inBox = (/** @type {number[]} */ b, /** @type {number} */ x, /** @type {number} */ y) => x >= b[0] && x < b[2] && y >= b[1] && y < b[3];
+  const maskOf = (/** @type {number[][]} */ ink, /** @type {number[][]} */ paper) => {
+    const m = new Uint8Array(W * H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) m[y * W + x] = ink.some((b) => inBox(b, x + 0.5, y + 0.5)) && !paper.some((b) => inBox(b, x + 0.5, y + 0.5)) ? 1 : 0;
+    return m;
+  };
+  // The H of scripts/make-inline-h.mjs: 60-pixel stems, a 45-pixel bar, a 10-pixel channel.
+  const hInk = [[40, 30, 100, 330], [200, 30, 260, 330], [100, 160, 200, 205]];
+  const channel = [[65, 55, 75, 305], [225, 55, 235, 305], [75, 177.5, 225, 187.5]];
+  const k = inlineOf(maskOf(hInk, channel), W, H);
+  assert.equal(k.inline, true, JSON.stringify({ ...k, envelope: null }));
+  assert.ok(Math.abs(/** @type {number} */ (k.width) - 10) < 1, `channel ${k.width} px wide, drawn 10`);
+  assert.equal(k.channels, 1, 'the three channels meet, so they are one hole');
+  const solid = maskOf(hInk, []);
+  assert.deepEqual([...(/** @type {Uint8Array} */ (k.envelope))], [...solid], 'the envelope is the H with its channel filled');
+  assert.equal(inlineOf(solid, W, H).inline, false, 'a solid H has no inline');
+  // A solid ring: its counter is a hole, but a wide one.
+  assert.equal(inlineOf(maskOf([[40, 30, 260, 330]], [[100, 90, 200, 270]]), W, H).inline, false, 'an O\'s counter is no channel');
+  // A heavy condensed O: its counter is thin, long and centred too, but filled it is one blob.
+  const condensed = inlineOf(maskOf([[75, 30, 225, 330]], [[135, 55, 165, 305]]), W, H);
+  assert.equal(condensed.inline, false, `a condensed O's counter is no channel (${JSON.stringify({ ...condensed, envelope: null })})`);
+  // The same channel pushed against one side of each stroke: off centre, so not an inline.
+  const offCentre = [[45, 55, 55, 305], [205, 55, 215, 305], [55, 165, 205, 175]];
+  const off = inlineOf(maskOf(hInk, offCentre), W, H);
+  assert.equal(off.inline, false, `a channel against a side is no inline (middle ${off.middle})`);
+  // A channel broken into short dashes, each under 6 times as long as it is wide, is no inline.
+  const dashes = [];
+  for (let y = 55; y + 30 <= 305; y += 36) dashes.push([65, y, 75, y + 30], [225, y, 235, y + 30]);
+  const dashed = inlineOf(maskOf(hInk, dashes), W, H);
+  assert.equal(dashed.inline, false, `short dashes are no inline (${JSON.stringify({ ...dashed, envelope: null })})`);
+  // A tight monoline loop (a cursive l: a 16-pixel pen round a 20-pixel eye) is no inline: its eye is
+  // wider than the walls beside it, where an inline's channel is narrower.
+  // With its entry and exit strokes, so the filled loop is no blob and the eye's width alone decides.
+  const loop = inlineOf(maskOf([[124, 60, 176, 300], [60, 284, 124, 300], [176, 284, 240, 300]], [[140, 76, 160, 284]]), W, H);
+  assert.equal(loop.inline, false, `a tight loop is no inline (${JSON.stringify({ ...loop, envelope: null })})`);
+  // A slot wider than the walls beside it (a stencil cut, or a counter) is no inline.
+  const wide = [[55, 55, 85, 305], [215, 55, 245, 305], [85, 172.5, 215, 192.5]];
+  assert.equal(inlineOf(maskOf(hInk, wide), W, H).inline, false, 'a slot half the stroke wide is no inline');
+  // The other eval images: none carries an inline.
+  for (const f of ['hatched-zero', 'monoline-ho', 'n-sketch', 'bolt-m']) {
+    const r = readReference(await decodeImage(new Uint8Array(readFileSync(new URL(`../evals/images/${f}.png`, import.meta.url)))));
+    assert.equal(inlineOf(r.mask, r.width, r.height).inline, false, `${f} has no inline`);
+  }
+});
+
+test('#461 slice 3: strokes read an inline H as three strokes and the channel; compare reads the ink as drawn', async () => {
+  const { strokesReference, matchReference } = await import('../src/reference/index.js');
+  const r = readReference(await decodeImage(new Uint8Array(readFileSync(new URL('../evals/images/inline-h.png', import.meta.url)))));
+  const place = calibrate(r, { topUnits: 700, left: 0 }).placement;
+  const k = /** @type {any} */ (strokesReference(r, place, {}));
+  assert.equal(k.strokes.length, 3, 'two stems and a bar, not the walls either side of each channel');
+  assert.ok(k.inline && Math.abs(k.inline.width - 23.3) < 2, `inline ${JSON.stringify(k.inline)}: 10 px at 2.33 units a pixel`);
+  assert.equal(k.inline.end, 'stop');
+  const b = /** @type {any} */ (briefReference(r, place, {}));
+  assert.ok(b.inline, 'the brief reports the inline');
+  assert.ok(!(/** @type {any} */ (briefReference(r, place, { asDrawn: true })).inline), 'asDrawn keeps the channel in the brief');
+  const drawn = /** @type {any} */ (strokesReference(r, place, { inline: false }));
+  assert.ok(!drawn.inline && drawn.strokes.length !== 3, `inline: false reads the walls as drawn (${drawn.strokes.length} strokes)`);
+  // A solid H drawn over it does not pass: compare reads the channel as paper.
+  const solidH = [[[0, 0], [140, 0], [140, 300], [373, 300], [373, 0], [513, 0], [513, 700], [373, 700], [373, 405], [140, 405], [140, 700], [0, 700]]];
+  const m = matchReference(r, place, asPaths(solidH)).result;
+  assert.ok(!m.lineFill && m.iou < 0.95, `a solid H matches the inline H at IoU ${m.iou}, which counts the channel`);
+});
