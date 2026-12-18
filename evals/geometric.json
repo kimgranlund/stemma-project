@@ -1804,6 +1804,32 @@
    ]
   },
   {
+   "id": "check-reversed-in-one-master",
+   "category": "check",
+   "request": "Draw a stem in every master, turn it round in Bold only and accept it, then check (#492).",
+   "glyph": "R",
+   "calls": [
+    "edit createGlyph glyph=R -- New R",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"R\",\"args\":{\"points\":[[80,0],[140,0],[150,700],[80,690]],\"closed\":true},\"allMasters\":true}] -- A stem",
+    "edit [{\"op\":\"reversePath\",\"glyph\":\"R\",\"args\":{\"path\":\"p1\"},\"master\":\"Bold\",\"scope\":\"this\"}] -- Turn it in Bold",
+    "accept",
+    "check"
+   ],
+   "expect": [
+    {
+     "compatible": false
+    },
+    {
+     "result": "0.code",
+     "matches": "incompatible"
+    },
+    {
+     "result": "0.message",
+     "matches": "runs the other way"
+    }
+   ]
+  },
+ {
    "id": "check-whole-font",
    "category": "check",
    "request": "Draw a square in the o's Light master only, then check the whole font.",

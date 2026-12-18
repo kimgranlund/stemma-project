@@ -4,7 +4,7 @@
   "definition": "Rules that return warnings. Warning codes are these ids.",
   "kind": "controlledVocabulary",
   "concepts": [
-    { "id": "check:incompatible", "code": "incompatible", "prefLabel": "incompatible masters", "altLabel": ["incompatibility", "not compatible"], "definition": "Masters differ in paths, point counts, kinds, node types or start nodes." },
+    { "id": "check:incompatible", "code": "incompatible", "prefLabel": "incompatible masters", "altLabel": ["incompatibility", "not compatible"], "definition": "Masters differ in paths, point counts, kinds or node types, or a path pairs up reversed or from another start." },
     { "id": "check:wrong-direction", "code": "wrongDirection", "prefLabel": "wrong direction", "altLabel": ["path direction"], "definition": "An outer path runs clockwise or a counter runs counterclockwise." },
     { "id": "check:zero-area", "code": "zeroArea", "prefLabel": "zero-area path", "altLabel": ["flat path", "path with no area"], "definition": "A closed path encloses no area, so it has no direction and is neither outer nor counter." },
     { "id": "check:open-path-check", "code": "openPathCheck", "notation": "openPath", "prefLabel": "open path warning", "definition": "A path is open and will be dropped at export." },

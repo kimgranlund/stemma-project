@@ -4,7 +4,7 @@
 import {
   segmentsOf, segmentCubic, pathDirection, pathRoles, findPoint,
 } from './model.js';
-import { dist, sub, lineIntersection, interiorExtrema } from './geometry.js';
+import { dist, sub, lineIntersection, interiorExtrema, reversedPoints } from './geometry.js';
 /** @import { Layer, Glyph, Path } from './types.js' */
 
 /** A check's warning; master says which master's layer it is about. @typedef {{ code: string, message: string, ids: string[], master?: string }} CheckWarning */
@@ -12,7 +12,68 @@ import { dist, sub, lineIntersection, interiorExtrema } from './geometry.js';
 /** @typedef {{ id: string, path: string, y: number, metric: string, line: number, zone: number, place: 'on' | 'inside' | 'outside', off: number }} ZoneHit */
 /** What the layer checks read of a layer. @typedef {{ paths: Path[], components?: { id: string, base: string }[] }} CheckedLayer */
 
-/** Compatibility across masters: same components, paths, point counts, kinds, node types and start nodes.
+/** How far apart two paths' points sit when paired by index, each path moved to its centre and scaled to unit spread
+ * (root mean square). @param {{ x: number, y: number }[]} a @param {{ x: number, y: number }[]} b */
+function spreadCost(a, b) {
+  let s = 0;
+  for (let i = 0; i < a.length; i++) s += (a[i].x - b[i].x) ** 2 + (a[i].y - b[i].y) ** 2;
+  return Math.sqrt(s / a.length);
+}
+/** @param {Path['points']} pts */
+function centred(pts) {
+  let x = 0, y = 0;
+  for (const p of pts) { x += p.x; y += p.y; }
+  x /= pts.length; y /= pts.length;
+  let s = 0;
+  for (const p of pts) s += (p.x - x) ** 2 + (p.y - y) ** 2;
+  s = Math.sqrt(s / pts.length) || 1;
+  return pts.map((p) => ({ x: (p.x - x) / s, y: (p.y - y) / s, kind: p.kind, corner: p.kind === 'node' && p.nodeType === 'corner' }));
+}
+/** A pairing other than by index must be at least this many times closer for a path to count as reversed or started
+ * elsewhere (issue #492, measured 18 December 2026 in docs/design/masters-and-axes.md). */
+export const PAIRING_MARGIN = 2;
+/**
+ * Whether a path's points pair with the reference's far better from another start or run backwards than as stored:
+ * 'reversed' when the best pairing runs backwards, 'start' when it runs forwards from another start node, null when
+ * pairing by index is best or nothing beats it by PAIRING_MARGIN. Both paths are moved to their centre and scaled to
+ * unit spread, and every point counts, handles too (a two-node contour reads the same reversed by its nodes alone).
+ * Closed paths are tried from every start whose point types still pair, forwards and backwards; open paths only end to
+ * end. Paths with the same point count, closure and types (the caller checks them).
+ * @param {Path} ref @param {Path} path
+ * @returns {'reversed' | 'start' | null}
+ */
+export function pairingMismatch(ref, path) {
+  const n = path.points.length;
+  if (n < 2) return null;
+  const A = centred(ref.points), B = centred(path.points);
+  const asIs = spreadCost(A, B);
+  // Identical, or a coordinate that is not a number (an outline other checks report): nothing to compare.
+  if (!(asIs > 0) || !Number.isFinite(asIs)) return null;
+  const back = centred(reversedPoints(path.points, path.closed));
+  // The best summed squares so far, starting at the bar: a candidate is given up once it passes it, so a path in step
+  // costs little more than one pass. Forward starts go first, so a tie between the two families is a start.
+  let best = (asIs / PAIRING_MARGIN) ** 2 * n;
+  /** @type {'reversed' | 'start' | null} */
+  let found = null;
+  /** @param {ReturnType<typeof centred>} q @param {number} k @param {'reversed' | 'start'} family */
+  const tryStart = (q, k, family) => {
+    let sum = 0;
+    for (let i = 0; i < n; i++) {
+      const p = q[(i + k) % n], a = A[i];
+      if (p.kind !== a.kind || p.corner !== a.corner) return;
+      sum += (a.x - p.x) ** 2 + (a.y - p.y) ** 2;
+      if (sum >= best) return;
+    }
+    best = sum;
+    found = family;
+  };
+  if (path.closed) for (let k = 1; k < n; k++) tryStart(B, k, 'start');
+  for (let k = 0; k < (path.closed ? n : 1); k++) tryStart(back, k, 'reversed');
+  return found;
+}
+
+/** Compatibility across masters: the same components, path count, point count and closure, point types index by index,
+ * and each path paired by index rather than from another start or reversed (pairingMismatch).
  * @param {Record<string, CheckedLayer>} layers
  * @returns {CheckWarning[]}
  */
@@ -38,12 +99,16 @@ export function checkCompatibility(layers) {
         warnings.push({ code: 'incompatible', message: `Path ${pi} differs in point count or closure between ${refId} and ${mid}`, ids: [path.id] });
         return;
       }
+      let typesAgree = true;
       path.points.forEach((p, i) => {
         const q = rp.points[i];
         const typeA = p.kind === 'node' ? (p.nodeType === 'corner' ? 'corner' : 'smooth') : 'handle';
         const typeB = q.kind === 'node' ? (q.nodeType === 'corner' ? 'corner' : 'smooth') : 'handle';
-        if (typeA !== typeB) warnings.push({ code: 'incompatible', message: `Point ${i} of path ${pi} is ${typeB} in ${refId} but ${typeA} in ${mid}`, ids: [p.id] });
+        if (typeA !== typeB) { typesAgree = false; warnings.push({ code: 'incompatible', message: `Point ${i} of path ${pi} is ${typeB} in ${refId} but ${typeA} in ${mid}`, ids: [p.id] }); }
       });
+      const mismatch = typesAgree ? pairingMismatch(rp, path) : null;
+      if (mismatch === 'reversed') warnings.push({ code: 'incompatible', message: `Path ${pi} runs the other way in ${mid} than in ${refId}: its points pair up in reverse`, ids: [path.id] });
+      else if (mismatch === 'start') warnings.push({ code: 'incompatible', message: `Path ${pi} starts at another node in ${mid} than in ${refId}: its points pair up from another start`, ids: [path.id] });
     });
   }
   return warnings;
