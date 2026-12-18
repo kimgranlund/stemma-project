@@ -82,7 +82,9 @@ export function saveState({ store, session, now, newSessionId, attachments, hook
     savedRev = rev;
     const out = { saved: r.root, projectId: r.projectId, filesChanged: r.written.length, history: pending.length };
     if (linked) {
-      const s = await store.syncLinked({ projectId: r.projectId, handle: linked.handle });
+      // The browser copy is written by now: a sync that fails says so, so the Problems entry can tell the person
+      // what was saved and what was not (#491).
+      const s = await store.syncLinked({ projectId: r.projectId, handle: linked.handle }).catch((err) => { throw Object.assign(err instanceof Error ? err : new Error(String(err)), { stage: 'sync', folder: linked?.name }); });
       out.linked = linked.name;
       out.synced = s.written.length;
       if (s.conflicts.length) out.conflicts = s.conflicts;
@@ -96,8 +98,13 @@ export function saveState({ store, session, now, newSessionId, attachments, hook
 
   /** Keep a folder on disk in sync on every save (Chromium). */
   async function link(handle, name = handle.name) {
+    // A link whose first save or sync fails leaves the folder unlinked (or the one linked before), so the save
+    // state does not claim a folder that was never written (#491).
+    const before = linked;
     linked = { handle, name };
-    return save();
+    const mine = linked;
+    // Put back only the link this call made: an open that finished meanwhile has set its own.
+    try { return await save(); } catch (err) { if (linked === mine) linked = before; throw err; }
   }
 
   return {

@@ -1,6 +1,7 @@
 // The problems buffer (docs/design/problems-and-diagnostics.md): every error
 // the page, the workers, the chat, the gateway and the canvas report, in one
-// ring buffer the Problems tab, the report form and Export all all read.
+// ring buffer the Problems tab, the report form and Export all all read; and
+// fileFailureEntry, the entry a failed File menu action records (#486, #491).
 //
 // record() is O(1): repeats of the same source, level and message within the
 // merge window add to one entry's count. Redaction runs on the message every
@@ -91,5 +92,30 @@ export function createDiagnostics({ max = DEFAULTS.max, mergeMs = DEFAULTS.merge
     markSeen() { if (unseen) { unseen = 0; notify('seen'); } },
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     get size() { return entries.length; },
+  };
+}
+
+/**
+ * The Problems entry for a File menu action that failed (issues #486, #491): an open names the file it could not
+ * read, a save the font that was not saved, Save as the copy, a link the folder. A save or link whose browser copy
+ * was written but whose folder was not (error.stage 'sync') says both. The side that refused is the store
+ * worker when the error came from it, else the page.
+ * @param {{ action: 'open' | 'save' | 'save as' | 'link', file: string, error: any }} failure
+ * @returns {{ source: 'page' | 'worker', level: 'error', message: string, detail: string, stack?: string }}
+ */
+export function fileFailureEntry({ action, file, error }) {
+  const side = error?.side === 'worker' ? 'worker' : 'page';
+  const reason = String(error?.message ?? error);
+  const message = action === 'open'
+    // A font's own refusal already starts "<file> could not be opened:" (fontFile.js).
+    ? (reason.startsWith(`${file} could not be opened`) ? reason : `${file} could not be opened: ${reason}`)
+    : action === 'save as' ? `A copy named ${file} was not saved: ${reason}`
+    : action === 'link' ? `${file} was not linked for saving${error?.stage === 'sync' ? ' (the font was saved in this browser)' : ''}: ${reason}`
+    : error?.stage === 'sync' ? `${file} was saved in this browser but not synced to ${error.folder ?? 'the linked folder'}: ${reason}`
+    : `${file} was not saved: ${reason}`;
+  return {
+    source: side, level: 'error', message,
+    detail: `${action}; refused by ${side === 'worker' ? 'the store worker' : 'the page'}${error?.name && error.name !== 'Error' ? `; ${error.name}` : ''}`,
+    ...(error?.stack ? { stack: error.stack } : {}),
   };
 }

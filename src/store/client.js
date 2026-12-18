@@ -34,7 +34,7 @@ const sameFingerprint = (a, b) => !!a && !!b && ['glyphs', 'points', 'operations
 
 /**
  * The error a store worker's refusal becomes on the page: its name and stack kept, and `side: 'worker'` so a
- * failed open says which side refused (src/app.js, docs/design/problems-and-diagnostics.md, decision of 16
+ * failed open or save says which side refused (fileFailureEntry in src/diag/capture.js, docs/design/problems-and-diagnostics.md, decision of 16
  * December 2026). A worker that crashed carries only its message.
  * @param {{ message?: string, name?: string, stack?: string }} [info]
  */

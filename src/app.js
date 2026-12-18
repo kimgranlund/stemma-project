@@ -32,7 +32,7 @@ import { TOOLS, toolKey, uiManifest } from './ui/uiManifest.js';
 import { mountDecisionCards } from './ui/decisionCards.js';
 import { agentProposal, decisionReply } from './ui/decisionCards.js';
 import { mountQuestionCards } from './ui/questionCards.js';
-import { createDiagnostics } from './diag/capture.js';
+import { createDiagnostics, fileFailureEntry } from './diag/capture.js';
 import { installGlobalCapture } from './diag/hooks.js';
 import { mountProblems } from './ui/problems.js';
 import { mountScenes } from './ui/sceneViews.js';
@@ -566,19 +566,13 @@ mountProposals({
 });
 
 /**
- * An open that failed stays in the Problems UI (notice, bell, tab row), where the status line's message would
- * be replaced by the next one (docs/design/problems-and-diagnostics.md, decision of 16 December 2026). The
- * source says which side refused: the store worker (client.js marks its refusals) or the page.
+ * An open, a save, Save as or a link that failed stays in the Problems UI (notice, bell, tab row), where the status
+ * line's message would be replaced by the next one (docs/design/problems-and-diagnostics.md, decisions of 16 and
+ * 18 December 2026). The source says which side refused: the store worker (client.js marks its refusals) or the page.
+ * @param {{ action: 'open' | 'save' | 'save as' | 'link', file: string, error: any }} failure
  */
-function recordFailedOpen({ file, error }) {
-  const side = error?.side === 'worker' ? 'worker' : 'page';
-  diagnostics.record({
-    source: side, level: 'error',
-    // A font's own refusal already starts "<file> could not be opened:" (fontFile.js).
-    message: String(error?.message ?? error).startsWith(`${file} could not be opened`) ? String(error.message) : `${file} could not be opened: ${error?.message ?? error}`,
-    detail: `open; refused by ${side === 'worker' ? 'the store worker' : 'the page'}${error?.name && error.name !== 'Error' ? `; ${error.name}` : ''}`,
-    stack: error?.stack,
-  });
+function recordFailedFileAction(failure) {
+  diagnostics.record(fileFailureEntry(failure));
 }
 
 // Images in the chat: the composer's draft, and the shelf of those sent, which each save writes to attachments/.
@@ -591,12 +585,12 @@ const files = mountFileControls({
   ],
   onStatus(msg) { statusMsg = msg; updateStatus(); },
   onOpened() { decisions.seed(); requestAnimationFrame(() => fitAll()); },
-  onFailed: recordFailedOpen,
+  onFailed: recordFailedFileAction,
 });
 
 setupCli(); // the panels draw from their effects above
 // A show link (#show?project=ID&glyphs=n,o,v&master=Bold) opens its project and glyphs, now and on each hash change.
-mountLinkRoute({ session, onStatus(msg) { statusMsg = msg; updateStatus(); }, onOpened() { decisions.seed(); requestAnimationFrame(() => fitAll()); }, onFailed: recordFailedOpen });
+mountLinkRoute({ session, onStatus(msg) { statusMsg = msg; updateStatus(); }, onOpened() { decisions.seed(); requestAnimationFrame(() => fitAll()); }, onFailed: recordFailedFileAction });
 requestAnimationFrame(() => fitAll());
 
 // Expose the agent tools for the console and for tests: stemma.tools.find(...), stemma.run('find ...').
