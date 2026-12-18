@@ -6,7 +6,7 @@ import { PANELS } from '../src/ui/panels/index.js';
 import { layersModel, shapeRows } from '../src/ui/panels/layers.js';
 import { mastersModel, locationText, outOfStepText, freeMasterName, shortError, scrubPlace, scrubStart, previewBox, scrubText, parseAxisMap, axisFormArgs, axisMapText } from '../src/ui/panels/masters.js';
 import { readLayout, RAIL_ITEMS, paneHomes } from '../src/ui/layout.js';
-import { groupPanel, readTab, writeTab } from '../src/ui/panels/group.js';
+import { groupPanel, readTab, writeTab, readFolded, writeFolded } from '../src/ui/panels/group.js';
 import { layerMetrics } from '../src/core/model.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 
@@ -92,6 +92,7 @@ test('a stacked group mounts every subpane under its header; one that fails show
   const secs = el.children;
   assert.deepEqual(secs.map((x) => x.dataset.subpane), ['a', 'b', 'c']);
   assert.equal(secs[0].children[0].textContent, 'First', 'a heading replaces a label that repeats the group');
+  assert.equal(secs[1].children[0].textContent, 'B');
   assert.match(secs[1].textContent, /B failed to open/);
   assert.match(secs[2].textContent, /c body/);
   assert.deepEqual(seen, ['st'], 'a stack reports its own id');
@@ -100,6 +101,40 @@ test('a stacked group mounts every subpane under its header; one that fails show
   assert.deepEqual(seen, ['st', 'c']);
   quiet(stop);
   assert.deepEqual(log, ['mount a', 'mount b', 'mount c', 'stop a', 'stop c'], 'a stop that throws does not stop the others');
+});
+
+test('a stacked subpane folds away unmounted, stays folded when the group opens again, and opens when asked for by id', () => {
+  const log = [], seen = [], storage = memStore();
+  const g = groupPanel({ id: 'st', label: 'Stack', icon: 'stack', title: 'Stack', layout: 'stack', subpanes: [fakeSub('a', log), fakeSub('b', log)] });
+  const doc = fakeDoc();
+  let el = doc.createElement('div');
+  let stop = g.mount(el, { storage, onSubpane: (id) => seen.push(id) });
+  const fold = (id) => el.find((x) => x.id === `st-fold-${id}`);
+  const body = (id) => el.find((x) => x.id === `st-body-${id}`);
+  assert.equal(fold('b').attrs['aria-expanded'], 'true');
+  assert.equal(fold('b').attrs['aria-controls'], 'st-body-b');
+  fold('b').fire('click');
+  assert.deepEqual(log, ['mount a', 'mount b', 'stop b'], 'folding stops the subpane');
+  assert.equal(fold('b').attrs['aria-expanded'], 'false');
+  assert.equal(body('b').hidden, true);
+  assert.equal(body('b').textContent, '');
+  assert.equal(readFolded(storage, 'b'), true);
+  stop();
+  log.length = 0;
+  el = doc.createElement('div');
+  stop = g.mount(el, { storage });
+  assert.deepEqual(log, ['mount a'], 'a folded subpane is not mounted when the group opens again');
+  g.show('b');
+  assert.deepEqual(log, ['mount a', 'mount b'], 'opening it by id unfolds it');
+  assert.equal(readFolded(storage, 'b'), false);
+  fold('a').fire('click');
+  fold('a').fire('click');
+  assert.deepEqual(log, ['mount a', 'mount b', 'stop a', 'mount a']);
+  stop();
+  writeFolded(storage, 'a', true);
+  el = doc.createElement('div');
+  g.mount(el, { storage, subpane: 'a' })();
+  assert.equal(readFolded(storage, 'a'), false, 'a pane opened on a folded subpane unfolds it');
 });
 
 test('a tabbed group mounts only the open tab, remembers it, and opens on a subpane it is asked for', () => {

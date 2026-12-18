@@ -1,7 +1,8 @@
 // A pane group: one rail pane that holds several subpanes, each an ordinary Panel kept in its own
 // file (docs/design/screen-layout.md, "Panels"). A stack shows every subpane under its own header,
-// for panes used together (Layers: shapes, components and treatments); tabs show one subpane at a
-// time, for panes that are visited apart (Masters: masters, zones, italic). The host (layout.js)
+// for panes used together (Layers: shapes, components and treatments), and a header folds its
+// subpane away, unmounted, so a slow one costs nothing until it is wanted; tabs show one subpane at
+// a time, for panes that are visited apart (Masters: masters, zones, italic). The host (layout.js)
 // mounts a group as one panel; the group mounts its subpanes, so each subpane's code is unchanged.
 //
 // A subpane id stays a pane id the agent and the saved layout know: openPane('zones') opens
@@ -10,6 +11,15 @@
 import { nextIndex, modified } from '../controls.js';
 
 const TABS_KEY = 'stemma.panelTabs.v1';
+const FOLDS_KEY = 'stemma.panelFolds.v1';
+
+/** A saved object, or {} when there is none or it is not an object. */
+function readSaved(storage, key) {
+  try {
+    const v = JSON.parse(storage?.getItem(key) ?? 'null');
+    return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+  } catch { return {}; } // unreadable: start from nothing, as with no saved value
+}
 
 /**
  * The subpane a tab group last showed, or its first. storage: localStorage or a stand-in.
@@ -17,18 +27,25 @@ const TABS_KEY = 'stemma.panelTabs.v1';
  * @param {{ id: string, subpanes: ReadonlyArray<{ id: string }> }} group
  */
 export function readTab(storage, group) {
-  let saved = null;
-  try { saved = JSON.parse(storage?.getItem(TABS_KEY) ?? 'null'); } catch { saved = null; }
-  const id = saved && typeof saved === 'object' ? saved[group.id] : null;
+  const id = readSaved(storage, TABS_KEY)[group.id];
   return group.subpanes.some((s) => s.id === id) ? id : group.subpanes[0].id;
 }
 
 /** Remember the tab a group shows; storage that is full or blocked just keeps nothing. */
 export function writeTab(storage, groupId, subpaneId) {
+  try { storage?.setItem(TABS_KEY, JSON.stringify({ ...readSaved(storage, TABS_KEY), [groupId]: subpaneId })); } catch { /* nothing kept */ }
+}
+
+/** Whether a stacked subpane was folded away (every subpane starts open). */
+export function readFolded(storage, subpaneId) {
+  return readSaved(storage, FOLDS_KEY)[subpaneId] === true;
+}
+
+/** Remember a stacked subpane folded or open. */
+export function writeFolded(storage, subpaneId, folded) {
   try {
-    let saved = JSON.parse(storage?.getItem(TABS_KEY) ?? 'null');
-    if (!saved || typeof saved !== 'object') saved = {};
-    storage?.setItem(TABS_KEY, JSON.stringify({ ...saved, [groupId]: subpaneId }));
+    const { [subpaneId]: _was, ...rest } = readSaved(storage, FOLDS_KEY);
+    storage?.setItem(FOLDS_KEY, JSON.stringify(folded ? { ...rest, [subpaneId]: true } : rest));
   } catch { /* nothing kept */ }
 }
 
@@ -69,21 +86,45 @@ export function groupPanel({ id, label, icon, title, layout, subpanes, headings 
       const stopAll = () => { ac.abort(); for (const sid of [...stops.keys()]) stopSub(sid); showLive = null; };
 
       if (layout === 'stack') {
-        /** @type {Record<string, HTMLElement>} */
+        /** @type {Record<string, { sec: HTMLElement, setFolded: (folded: boolean) => void }>} */
         const sections = {};
         for (const sub of subpanes) {
           const sec = doc.createElement('section');
           sec.className = 'subpane'; sec.dataset.subpane = sub.id; sec.setAttribute('aria-label', sub.label);
+          // The header is a disclosure button (WAI-ARIA APG disclosure pattern): Enter or Space folds the subpane away.
           const h = doc.createElement('h3'); h.className = 'subpane-head';
+          const fold = doc.createElement('button');
+          fold.type = 'button'; fold.className = 'subpane-fold'; fold.id = `${id}-fold-${sub.id}`;
+          const caret = doc.createElement('span'); caret.setAttribute('aria-hidden', 'true'); caret.className = 'icon icon-caret-down';
           const ic = doc.createElement('span'); ic.setAttribute('aria-hidden', 'true'); ic.className = `icon icon-${sub.icon}`;
-          h.append(ic, doc.createTextNode(headings[sub.id] ?? sub.label));
-          const body = doc.createElement('div'); body.className = 'panel-body';
+          fold.append(caret, ic, doc.createTextNode(headings[sub.id] ?? sub.label));
+          h.append(fold);
+          const body = doc.createElement('div'); body.className = 'panel-body'; body.id = `${id}-body-${sub.id}`;
+          fold.setAttribute('aria-controls', body.id);
           sec.append(h, body);
           el.append(sec);
-          sections[sub.id] = sec;
-          mountSub(sub, body);
+          // A folded subpane is stopped and emptied, as a closed pane is.
+          const setFolded = (/** @type {boolean} */ folded) => {
+            fold.setAttribute('aria-expanded', String(!folded));
+            body.hidden = folded;
+            if (folded) { stopSub(sub.id); body.textContent = ''; } else if (!stops.has(sub.id)) mountSub(sub, body);
+          };
+          fold.addEventListener('click', () => {
+            const folded = fold.getAttribute('aria-expanded') === 'true';
+            writeFolded(ctx.storage, sub.id, folded);
+            setFolded(folded);
+          }, { signal });
+          sections[sub.id] = { sec, setFolded };
+          setFolded(readFolded(ctx.storage, sub.id));
         }
-        showLive = (sub) => { sections[sub]?.scrollIntoView?.({ block: 'nearest' }); report(sub); };
+        // Brought into view by its id: a folded subpane opens again.
+        showLive = (sub) => {
+          const s = sections[sub];
+          if (!s) return;
+          if (readFolded(ctx.storage, sub)) { writeFolded(ctx.storage, sub, false); s.setFolded(false); }
+          s.sec.scrollIntoView?.({ block: 'nearest' });
+          report(sub);
+        };
         if (ctx.subpane && sections[ctx.subpane]) showLive(ctx.subpane);
         else report(id);
         return stopAll;

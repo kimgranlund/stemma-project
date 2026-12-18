@@ -601,7 +601,11 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
 /* Pane groups (src/ui/panels/group.js): a stack's subpanes under their own headers, or a group's tabs, drawn as the
    right pane's tabs (.tabs) but scoped apart so layout.js's tab wiring never takes them. */
 .subpane + .subpane { border-top: var(--border) solid var(--line); margin-top: var(--text-edge); }
-.pane h3.subpane-head { display: flex; gap: var(--inset); align-items: center; }
+.pane h3.subpane-head { margin-inline: calc(-1 * var(--inset)); }
+.subpane-fold { display: flex; gap: var(--inset); align-items: center; inline-size: 100%; border: 0; border-radius: var(--radius); background: transparent; padding: var(--composite-edge) var(--inset); color: inherit; font: inherit; text-align: start; }
+.subpane-fold:hover { background: var(--row-hover-face); }
+.subpane-fold .icon-caret-down { color: var(--muted); }
+.subpane-fold[aria-expanded="false"] .icon-caret-down { transform: rotate(-90deg); }
 .subpane-tabs { display: flex; gap: var(--composite-edge); margin: 0 calc(-1 * var(--panel-inset)) var(--text-edge); padding: 0 var(--panel-inset); border-bottom: var(--border) solid var(--line); }
 .subpane-tabs [role="tab"] { background: transparent; border: 0; border-radius: 0; padding: var(--inset) var(--inset) calc(var(--inset) - var(--composite-edge)); color: var(--muted); border-bottom: var(--composite-edge) solid transparent; }
 .subpane-tabs [role="tab"]:hover { color: var(--ink); }

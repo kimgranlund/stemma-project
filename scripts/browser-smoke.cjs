@@ -256,6 +256,21 @@ const { openPane } = require('./smoke-panes.cjs');
   console.log(`Opening Metrics with 5,000 kerning pairs: ${metricsOpen.ms.toFixed(0)} ms; Kerning mounted alone ${metricsOpen.kerningMs.toFixed(0)} ms (limit ${metricsLimit.toFixed(0)} ms)`);
   if (!metricsOpen.shown) fail('opening Metrics did not show Kerning');
   if (metricsOpen.ms > metricsLimit) fail(`opening Metrics took ${metricsOpen.ms.toFixed(0)} ms, over ${metricsLimit.toFixed(0)} ms`);
+  // Folded away, Kerning is not mounted, so Metrics opens at Spacing's own speed: under 200 ms, the longest a click may
+  // take to answer and still feel immediate.
+  await page.click('#metrics-fold-kerning');
+  const folded = await page.evaluate(async () => {
+    const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    document.querySelector('[data-rail="glyphs"]').click();
+    await frames();
+    const t0 = performance.now();
+    document.querySelector('[data-rail="metrics"]').click();
+    await frames();
+    return { ms: performance.now() - t0, empty: document.querySelector('[data-subpane="kerning"] .panel-body')?.textContent === '' };
+  });
+  console.log(`Opening Metrics with Kerning folded: ${folded.ms.toFixed(0)} ms (limit 200 ms)`);
+  if (!folded.empty || folded.ms > 200) fail(`Metrics with Kerning folded: ${JSON.stringify(folded)}`);
+  await page.click('#metrics-fold-kerning');
 
   if (errors.length) fail(`page errors: ${errors.join(' | ')}`);
   await browser.close();
