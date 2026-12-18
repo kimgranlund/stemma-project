@@ -1401,6 +1401,9 @@ function contourCurves({ points }) {
   return out;
 }
 
+/** A curve of an outline as a key, by its points (a line's two, a cubic's four). @param {OutlinePoint[]} pts */
+const curveKey = (pts) => pts.map((q) => `${q[0]},${q[1]}`).join(' ');
+
 /**
  * Whether every curve a trimmed plan draws that the untrimmed one does not keeps its handles off their nodes and inside
  * their triangle once rounded (roundsClean). planTrims holds each trimmed piece to the grid as partCubic draws it, but
@@ -1410,9 +1413,8 @@ function contourCurves({ points }) {
  * @param {[Outline, Outline]} outlines the untrimmed and the trimmed plan, drawn
  */
 function curvesHold([untrimmed, trimmed]) {
-  const key = (/** @type {OutlinePoint[]} */ pts) => pts.map((q) => `${q[0]},${q[1]}`).join(' ');
-  const had = new Set(untrimmed.flatMap(contourCurves).map(key));
-  return trimmed.flatMap(contourCurves).every((pts) => pts.length !== 4 || had.has(key(pts)) || roundsClean(pts.map(([x, y]) => P(x, y))));
+  const had = new Set(untrimmed.flatMap(contourCurves).map(curveKey));
+  return trimmed.flatMap(contourCurves).every((pts) => pts.length !== 4 || had.has(curveKey(pts)) || roundsClean(pts.map(([x, y]) => P(x, y))));
 }
 
 /**
@@ -1445,7 +1447,7 @@ function changedBox(a, b) {
   const tally = new Map();
   for (const [paths, by] of /** @type {[{ points: OutlinePoint[] }[], number][]} */ ([[a, 1], [b, -1]])) {
     for (const pts of curvesOf(paths)) {
-      const key = pts.map((q) => `${q[0]},${q[1]}`).join(' ');
+      const key = curveKey(pts);
       const t = tally.get(key) ?? { pts, n: 0 };
       t.n += by; tally.set(key, t);
     }
@@ -1456,10 +1458,11 @@ function changedBox(a, b) {
   return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
 }
 
-/** trimsHold's grid cells in blocks this many units square at first, halved down to SMALL_BLOCK (mostWrong). */
 /** How deep a trim on a closed stroke may get a cell wrong, in units: the measure's own grid and 24-leg curves put a sound
- * trim's corner up to 1.73 units off in the fuzz (round 167), and the trims that cut real ink on stars were 2 to 28 deep. */
+ * trim's corner up to 1.73 units off in the fuzz (round 167), and the trims that cut real ink on stars were 2 to 28 deep.
+ * Absolute, so a shape trims less as it grows; a depth relative to the half-width is the size-free follow-up. */
 const CUT_DEPTH = 2;
+/** trimsHold's grid cells in blocks this many units square at first, halved down to SMALL_BLOCK (mostWrong). */
 const BLOCK = 32;
 const SMALL_BLOCK = 4;
 /**

@@ -9,7 +9,7 @@
 // but for missingExtremum and are not now, the ink measure (the share of the true stroke, a union of discs along the
 // skeleton, left unfilled, and filled area more than 0.75 units outside it; worse by 0.5 % or 20 square units), the
 // largest rise in missing ink and how many rise by over 2 points, the plan's time in ms on both, and with --rotate whether
-// a trimmed stroke draws the same from its first three start nodes.
+// a trimmed stroke draws the same points, handles too, from every start node.
 // Changes nothing in the repo.
 //
 //   node scripts/closed-stroke-fuzz.mjs [--base origin/main] [--kinds bowl,round,...] [--seed 1] [--count 300] [--scale 1] [--rotate]
@@ -208,11 +208,10 @@ for (const kind of kinds) {
     if (rotate && pb.joins.some((j) => j.left === 'trim' || j.right === 'trim')) {
       S.rotTested++;
       const n = args.widths.length, ref = new Set();
-      for (let k = 0; k < Math.min(3, n); k++) {
+      for (let k = 0; k < n; k++) {
         const ra = rotateArgs(args, k), rb = run(TB, ra);
-        if (!rb.paths) continue;
-        // compare as sets of on-curve points per master
-        ref.add(JSON.stringify(rb.paths.map((m) => m.map((p) => p.filter((q) => q[2] === 'n').map((q) => q[0] + ',' + q[1]).sort()).sort())));
+        // Every point, handles too, as a set per contour and master; a start that fails counts as a difference.
+        ref.add(rb.paths ? JSON.stringify(rb.paths.map((m) => m.map((p) => p.map((q) => q.join(',')).sort()).sort())) : `error ${k}`);
       }
       if (ref.size > 1) S.rotDiff++;
     }
