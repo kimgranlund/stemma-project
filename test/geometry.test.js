@@ -149,7 +149,7 @@ test('strokeWidthOf reads a stroke at any angle, a ring and a bar, within 3% (#4
 });
 
 test('strokeWidthOf finds a hairline that falls between the grid points (self-review of #499 PR A)', () => {
-  // Two 15-unit bars across a 700 box sit between the 32-point grid's centres (339.8 and 361.7).
+  // Two 15-unit bars across a 700 box: the 16, 32 and 64-point grids' centres miss them, so the grid doubles to 128.
   const plus = [rect(342, 0, 15, 700), rect(0, 342, 700, 15)];
   const w = g.strokeWidthOf(plus);
   assert.ok(Math.abs(w - 15) / 15 < 0.03, `a hairline plus reads ${w}, drawn 15`);
@@ -162,8 +162,9 @@ test('strokeWidthOf gives the same width by either walk: a stroke split into 320
   const split = bar.flatMap((p, i) => { const q = bar[(i + 1) % 4]; return Array.from({ length: 80 }, (_, k) => ({ x: p.x + ((q.x - p.x) * k) / 80, y: p.y + ((q.y - p.y) * k) / 80 })); });
   const t = (30 * Math.PI) / 180;
   const turn = (/** @type {{ x: number, y: number }[]} */ k) => k.map((p) => ({ x: p.x * Math.cos(t) - p.y * Math.sin(t), y: p.x * Math.sin(t) + p.y * Math.cos(t) }));
-  // And a scalloped ring of 150 points, each edge halved for the sorted walk.
-  const scallops = ring(250, 350, 240, 150, 30, seeded(541)), inside = ring(250, 350, 120, 150, 20, seeded(542)).reverse();
+  // And a scalloped ring with its counter, 180 edges (the arithmetic walk), then each edge halved
+  // (360, the sorted walk).
+  const scallops = ring(250, 350, 240, 90, 30, seeded(541)), inside = ring(250, 350, 120, 90, 20, seeded(542)).reverse();
   const halve = (/** @type {{ x: number, y: number }[]} */ k) => k.flatMap((p, i) => { const q = k[(i + 1) % k.length]; return [p, { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }]; });
   const ringBoth = [[scallops, inside], [halve(scallops), halve(inside)]];
   const [rows, sorted] = ringBoth.map((polys) => g.strokeWidthOf(polys));
@@ -172,6 +173,14 @@ test('strokeWidthOf gives the same width by either walk: a stroke split into 320
     const sparse = g.strokeWidthOf([a]), dense = g.strokeWidthOf([b]);
     assert.ok(Math.abs(sparse - dense) < 1e-9, `${sparse} by rows, ${dense} sorted`);
   }
+});
+
+test('strokeWidthOf reads a ring millions of units across by the walk without packed keys (review of PR 541)', () => {
+  // 512 edges would take the sorted walk, but past a 262,144-unit diagonal its packed keys lose
+  // exactness, so it takes the arithmetic walk; with the keys it read about 350 per 70.
+  const s = 20000;
+  const w = g.strokeWidthOf([ring(0, 0, 300 * s, 256), ring(0, 0, 230 * s, 256).reverse()]);
+  assert.ok(Math.abs(w / s - 70) / 70 < 0.03, `a ring 70 wide at ×${s} reads ${w / s} per unit`);
 });
 
 test('strokeWidthOf reads the upper quartile, not the median, and caps its grid (review of PR 539)', () => {

@@ -700,7 +700,8 @@ function chordWidths(polygons, box, side) {
   let inside = null;
   const off = new Float64Array(n);
   // The packed keys of orderBy stay exact below 2^53 only while the offsets span under about
-  // 500,000 units; past that, the arithmetic walk, which has no such limit.
+  // 524,000 units; past a 262,144-unit diagonal (2^52, a margin of two), the arithmetic walk,
+  // which has no such limit.
   const fits = Math.hypot(box.xMax - box.xMin, box.yMax - box.yMin) * ORDER_SCALE * WIDTH_ORDER_SLOTS < 2 ** 52;
   const sortedWalk = fits && polygons.reduce((sum, poly) => sum + poly.length, 0) > WIDTH_SORT_OVER;
   for (let k = 0; k < WIDTH_DIRECTIONS; k++) {
@@ -776,7 +777,8 @@ const ORDER_SCALE = 2 ** 20, ORDER_SLACK = 1e-5;
 /**
  * The indexes of values in ascending order, to a millionth of a unit. A typed array sorts natively
  * many times faster than with a comparator, so each value is packed with its index into one whole
- * number below 2^53 (offsets across a box of up to 100,000 units, up to 16,384 values).
+ * number below 2^53 (offsets spanning under about 524,000 units, up to 16,384 values; chordWidths
+ * switches walks well before that).
  * @param {Float64Array} values
  */
 function orderBy(values) {
