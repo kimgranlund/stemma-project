@@ -78,7 +78,7 @@ function Pane(ctx) {
   const placementIds = createMemo(() => placements().map((p) => p.id));
   const backTo = createMemo(() => resolveTrail(ui.font(), trail()).stop);
   const picked = createMemo(() => selectedPaths(layerInView(ui.font().glyphs[ui.glyph()], ui.master()), ui.selection()));
-  const offsetField = (p, axis) => tpl`<label class="small">${axis}
+  const offsetField = (p, axis) => tpl`<label>${axis}
     <input type="text" inputmode="numeric" size="5" value=${() => String(p()[axis])} data-offset=${axis}
       aria-label=${`${p().id} ${axis} offset in font units`}
       onKeyDown=${(e) => {
@@ -92,7 +92,7 @@ function Pane(ctx) {
     </Show>
     <h3>Used in</h3>
     <p class="small" data-components-verdict>${() => uses().verdict}</p>
-    <ul class="plain small">
+    <ul class="plain">
       <For each=${() => uses().rows}>${(row) => {
         const r = typeof row === 'function' ? row() : row;
         return tpl`<li><button type="button" class="link-btn" data-host=${r.host} data-placement=${r.placement} onClick=${() => go(r.host)}>${r.host}</button> <code>${r.placement}</code> ${r.via ? `through ${r.via}, ` : ''}${r.where}</li>`;
@@ -101,7 +101,7 @@ function Pane(ctx) {
     <For each=${() => uses().notes}>${(n) => tpl`<p class="warn small">${typeof n === 'function' ? n() : n}</p>`}</For>
     <h3>${() => `Components in ${ui.glyph()}`}</h3>
     <Show when=${() => placements().length} fallback=${tpl`<p class="muted small">None</p>`}>
-      <ul class="plain small">
+      <ul class="plain">
         <For each=${placementIds}>${(row) => {
           // Rows are keyed by placement id, so a commit updates a row in place and the field
           // being typed in keeps its focus.
@@ -115,7 +115,7 @@ function Pane(ctx) {
     </Show>
     <h3>Extract</h3>
     <Show when=${() => picked().paths.length} fallback=${tpl`<p class="muted small">Select closed paths to make them a component.</p>`}>
-      <form class="extract-row small" onSubmit=${(e) => { e.preventDefault(); extract(e.currentTarget.elements.namedItem('part')); }}>
+      <form class="extract-row" onSubmit=${(e) => { e.preventDefault(); extract(e.currentTarget.elements.namedItem('part')); }}>
         <input name="part" type="text" size="12" data-extract-name placeholder=${() => partName(ui.font(), ui.glyph())} aria-label="Name of the new component glyph" />
         <button type="submit" data-extract>${() => `Extract ${picked().paths.length} path${picked().paths.length > 1 ? 's' : ''}`}</button>
       </form>

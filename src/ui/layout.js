@@ -27,8 +27,8 @@ export const TAB_INFO = {
   changes: { label: 'Changes', title: 'The undo history, newest first, and the chat\'s tool calls as a script' },
   problems: { label: 'Problems', title: 'Errors the app and the chat recorded, and the problem report' },
 };
-/** The widest window that floats the panes: 48 + 240 + 360 + 400 px of canvas is 1048. */
-export const NARROW_MAX = 1047;
+/** The widest window that floats the panes: 62 + 240 + 360 + 400 px of canvas is 1062. */
+export const NARROW_MAX = 1061;
 const KEY = 'stemma.layout.v1';
 
 /** A pane width kept inside its range; anything not a number gives the start width. */

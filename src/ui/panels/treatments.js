@@ -198,7 +198,7 @@ export default {
           </div>
           <h3>${() => `Cuts in ${ui.glyph()}`}</h3>
           <Show when=${() => model().rows.length} fallback=${tpl`<p class="muted small">No inside corners or placed treatments in this master.</p>`}>
-            <ul class="plain small cut-list">
+            <ul class="plain cut-list">
               <For each=${() => model().rows} keyed=${(r) => r.key}>${(row) => tpl`
                 <li class=${() => `cut-row${row().picked ? ' picked' : ''}${row().drawn === false ? ' failed' : ''}`}>
                   <Show when=${() => row().id} fallback=${tpl`<span><code>${() => row().where}</code>${' '}<span class="muted">free corner</span>${' '}<button type="button" class="link-btn" onClick=${() => addTrap(row().where)}>Add ink trap</button></span>`}>
@@ -235,7 +235,7 @@ export default {
               </tbody>
             </table>
             <h3>Masters</h3>
-            <ul class="plain small">
+            <ul class="plain">
               <For each=${() => model().masters} keyed=${(m) => m.name}>${(m) => tpl`<li>${() => m().name}: <span class=${() => (m().drawn ? '' : 'warn')}>${() => (m().drawn ? (m().facts || 'drawn') : `not drawn: ${m().reason}`)}</span></li>`}</For>
             </ul>
             <div class="actions">

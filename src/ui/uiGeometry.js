@@ -23,19 +23,17 @@ export const ROOT = 13;
 export const LENGTHS = [
   // Unit: the text sizes and their line heights. The line height is a length, never a ratio, so a line of text is
   // always a whole number of px and a control's height is a decision, not a side effect of 1.45 × 13.
+  // Two sizes in the chrome (Decisions, 18 December 2026): body for everything a person reads, types or clicks,
+  // titles included (weight carries their rank), and small for what sits beside it: kickers, labels, counts,
+  // captions, notes, the status line and the rail labels.
   ['--n', 1, 0, 'F', 'body text size'],
   ['--line-body', 2, -8, 'body-md line', 'body line height; equal to the slot S'],
-  ['--text-small', 1, -2, 'body-sm', 'secondary text: notes, captions, counts'],
+  ['--text-small', 1, -2, 'body-sm', 'secondary text: kickers, labels, notes, captions, counts'],
   ['--line-small', 2, -12, 'body-sm line', 'secondary line height'],
-  ['--text-label', 1, -2, 'label', 'kickers and small labels'],
-  ['--line-label', 2, -10, 'label line', 'label line height'],
-  ['--text-kicker', 1, -4, 'kicker-sm', 'the rail button labels'],
-  ['--line-kicker', 2, -12, 'kicker-sm line', 'kicker line height'],
   ['--text-code', 1, -2, 'code', 'monospace: the command line, tool lines, traces'],
   ['--line-code', 2, -10, 'code line', 'monospace line height'],
-  ['--text-title', 1, 2, 'title-md', 'the Stemma name, the ⌘K field'],
-  ['--line-title', 2, -6, 'title-md line', 'title line height'],
-  ['--text-heading', 2, -10, 'heading-sm', 'second-level headings in agent replies, dialog titles'],
+  // Headings in agent replies only, until the chat's own type is settled (the chat-content exploration).
+  ['--text-heading', 2, -10, 'heading-sm', 'second-level headings in agent replies'],
   ['--line-heading', 3, -18, 'heading-sm line', 'heading line height'],
   ['--text-heading-lg', 2, -8, 'heading-md', 'first-level headings in agent replies'],
   ['--line-heading-lg', 3, -16, 'heading-md line', 'large heading line height'],
@@ -88,7 +86,7 @@ export const LENGTHS = [
   ['--header-h', 6, -34, 'header', 'the top bar'],
   ['--measure', 44, 0, 'measure', 'the longest line of reading text'],
   // Fixed content sizes: not lines in n, named here so no rule types the number twice.
-  ['--rail-w', 0, 48, 'rail', 'the rail\'s column (layout.js NARROW_MAX counts it)'],
+  ['--rail-w', 0, 62, 'rail', 'the rail\'s column, the affine rail width (layout.js NARROW_MAX counts it)'],
   ['--pane-left', 0, 240, 'left pane', 'the left pane\'s start width (layout.js PANES.left.start)'],
   ['--pane-right', 0, 360, 'right pane', 'the right pane\'s start width (layout.js PANES.right.start)'],
   ['--thumb-sm', 0, 48, 'thumbnail', 'a glyph cell, a variant, an image in the log'],

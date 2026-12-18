@@ -61,7 +61,7 @@ function Pane({ session, ui }) {
     const value = () => { const v = model()?.metrics[r.key]; return v == null ? '' : String(v); };
     const off = () => r.side !== 'width' && !!model()?.empty;
     return tpl`<div class="spacing-row" data-spacing=${r.side}>
-      <label class="small">${r.label}
+      <label>${r.label}
         <input type="text" inputmode="numeric" size="6" value=${value} disabled=${off}
           aria-label=${`${r.label} ${r.side === 'width' ? '' : 'sidebearing '}in font units; arrows nudge 1, Shift 10`}
           onKeyDown=${(e) => {
@@ -86,7 +86,7 @@ function Pane({ session, ui }) {
   return tpl`
       <Show when=${model} fallback=${tpl`<p class="muted small">No glyph in this master.</p>`}>
         <p class="small" data-spacing-where>${() => model()?.where}</p>
-        <p class="small">
+        <p>
           <button type="button" class="link-btn" data-occurrence-prev disabled=${() => sameGlyph(-1) === null} onClick=${() => go(sameGlyph(-1))}>${() => `‹ previous ${model()?.glyph}`}</button>${' '}
           <button type="button" class="link-btn" data-occurrence-next disabled=${() => sameGlyph(1) === null} onClick=${() => go(sameGlyph(1))}>${() => `next ${model()?.glyph} ›`}</button>
         </p>

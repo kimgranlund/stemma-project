@@ -16,10 +16,10 @@ export function skillProposalHtml(p) {
   ] : [];
   const replaces = p.replaces === 'built-in' && p.action === 'update' ? ' (a project copy over the built-in)' : '';
   const text = p.action === 'update'
-    ? `<details class="skill-text" open><summary class="small">Changes (+${p.lines.added} −${p.lines.removed} lines)</summary><pre>${escapeHtml(p.diff)}</pre></details>`
+    ? `<details class="skill-text" open><summary>Changes (+${p.lines.added} −${p.lines.removed} lines)</summary><pre>${escapeHtml(p.diff)}</pre></details>`
     : p.action === 'create'
-      ? `<details class="skill-text"><summary class="small">The file, ${p.lines.added} lines</summary><pre>${escapeHtml(p.text)}</pre></details>`
-      : `<details class="skill-text"><summary class="small">The file being deleted</summary><pre>${escapeHtml(p.before ?? '')}</pre></details>`;
+      ? `<details class="skill-text"><summary>The file, ${p.lines.added} lines</summary><pre>${escapeHtml(p.text)}</pre></details>`
+      : `<details class="skill-text"><summary>The file being deleted</summary><pre>${escapeHtml(p.before ?? '')}</pre></details>`;
   return [
     `<div class="muted small">${p.id} · ${ACTION[p.action]} <code>${escapeHtml(p.name)}</code>${replaces} · ${escapeHtml(p.path)}</div>`,
     ...facts,

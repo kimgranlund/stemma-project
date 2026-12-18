@@ -169,7 +169,7 @@ function Pane({ ui, session }) {
           <h3>${m.title}</h3>
           <p class="small muted">${m.groups}</p>
           <Show when=${m.ambiguous.length > 0}>
-            <ul class="plain small"><For each=${m.ambiguous}>${(a) => tpl`<li class="warn">${item(a)}</li>`}</For></ul>
+            <ul class="plain"><For each=${m.ambiguous}>${(a) => tpl`<li class="warn">${item(a)}</li>`}</For></ul>
           </Show>
           <table class="kern-candidates small"><tbody>
             <For each=${m.candidates}>${(y) => {
@@ -184,8 +184,8 @@ function Pane({ ui, session }) {
     <section data-kerning-list>
       <h3>${() => `Every pair in ${list().master} (${list().total})`}</h3>
       <div class="kern-list-bar">
-        <label class="small">Search <input type="search" size="10" aria-label="Find pairs by either side; @name for a group" value=${query} onInput=${(e) => setQuery(e.currentTarget.value)} /></label>
-        <label class="small">Sort <select aria-label="Sort the pairs" onChange=${(e) => setSort(e.currentTarget.value)}>${PAIR_SORTS.map((k) => tpl`<option value=${k}>${k}</option>`)}</select></label>
+        <label>Search <input type="search" size="10" aria-label="Find pairs by either side; @name for a group" value=${query} onInput=${(e) => setQuery(e.currentTarget.value)} /></label>
+        <label>Sort <select aria-label="Sort the pairs" onChange=${(e) => setSort(e.currentTarget.value)}>${PAIR_SORTS.map((k) => tpl`<option value=${k}>${k}</option>`)}</select></label>
       </div>
       <p class=${() => (note()?.warn ? 'warn small' : 'muted small')} role="status" aria-live="polite" data-kern-note>${() => note()?.text ?? ''}</p>
       <Show when=${() => list().rows.length > 0} fallback=${tpl`<p class="muted small">${() => (list().total ? 'No pair matches.' : 'No kerning in this master yet.')}</p>`}>

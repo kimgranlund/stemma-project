@@ -106,7 +106,7 @@ function Pane({ session, ui }) {
     <textarea class="recipe-input" rows="4" spellcheck="false" aria-label="Recipes, one per line" placeholder="U+dieresiscomb=Udieresis" value=${text} onInput=${typed}></textarea>
     <div class="recipe-list">
       <Show when=${model} fallback=${tpl`<p class="muted small">One recipe per line, ingredients then the glyph to build: <code>U+dieresiscomb=Udieresis</code>. Name an anchor with @, as in <code>c+cedillacomb@bottom=ccedilla</code>.</p>`}>
-        <ul class="plain small recipes">
+        <ul class="plain recipes">
           <For each=${() => model()?.items ?? []}>${(x) => {
             const r = item(x);
             return tpl`<li class=${r.ready ? 'recipe ready' : 'recipe blocked'}>
@@ -116,7 +116,7 @@ function Pane({ session, ui }) {
                   <line class="recipe-baseline" x1=${r.drawing?.baseline.x1} y1="0" x2=${r.drawing?.baseline.x2} y2="0" /><path d=${r.drawing?.d} />
                 </g></svg>
               </Show>
-              <Show when=${r.problems.length > 0}><ul class="plain small muted"><For each=${r.problems}>${(q) => tpl`<li>${item(q)}</li>`}</For></ul></Show>
+              <Show when=${r.problems.length > 0}><ul class="plain muted"><For each=${r.problems}>${(q) => tpl`<li>${item(q)}</li>`}</For></ul></Show>
             </li>`;
           }}</For>
         </ul>

@@ -134,22 +134,22 @@ export default {
           <For each=${() => rule().problems}>${(p) => tpl`<p class="warn small">${p}</p>`}</For>
         </Show>
         <form class="alternates-form" data-alternates-form onSubmit=${(e) => { e.preventDefault(); if (draft().canSet && !waiting()) set(); }}>
-          <label class="small">Defaults, in order
+          <label>Defaults, in order
             <input data-alt-defaults spellcheck="false" autocomplete="off" placeholder="B C Ccedilla" value=${() => fields().defaults} onInput=${(e) => edit('defaults', e.target.value)} />
           </label>
-          <div class="actions small">
+          <div class="actions">
             <button type="button" data-alt-add-view onClick=${() => add([ui.glyph()])}>${() => `Add ${ui.glyph()} to defaults`}</button>
             <button type="button" data-alt-add-found disabled=${() => !found().length} aria-describedby="alt-found-hint" onClick=${() => add(found())}>${() => (found().length ? `Add found glyphs (${found().length})` : 'Add found glyphs')}</button>
           </div>
           <p class="muted small" id="alt-found-hint">${() => (found().length ? `The glyphs of the last find: ${found().join(' ')}` : 'Find glyphs (⌘K, or find in the chat) to add them all at once.')}</p>
-          <label class="small">Alternates, in the same order
+          <label>Alternates, in the same order
             <input data-alt-alternates spellcheck="false" autocomplete="off" placeholder="B.ss01 C.ss01 Ccedilla.ss01" value=${() => fields().alternates} onInput=${(e) => edit('alternates', e.target.value)} />
           </label>
-          <div class="actions small">
+          <div class="actions">
             <label class="suffix">Suffix <input data-alt-suffix spellcheck="false" autocomplete="off" size="6" value=${suffix} onInput=${(e) => setSuffix(e.target.value)} /></label>
             <button type="button" data-alt-by-suffix disabled=${() => !parseNames(fields().defaults).length || !suffix().trim()} onClick=${() => edit('alternates', alternatesBySuffix(fields().defaults, suffix()))}>Replace alternates with defaults + suffix</button>
           </div>
-          <label class="small">Mode
+          <label>Mode
             <select data-alt-mode onChange=${(e) => edit('mode', e.target.value)}>
               ${MODES.map((m) => tpl`<option value=${m} selected=${() => fields().mode === m}>${m === 'class' ? 'After any default in the list (class)' : 'Only after the same default (repeat)'}</option>`)}
             </select>
@@ -170,7 +170,7 @@ export default {
           <Show when=${shownNote}><p class="small" data-alt-note>${shownNote}</p></Show>
         </form>
         <h3>Trace</h3>
-        <label class="small" title="Contextual alternates (calt), simulated in the Proof; the font is not changed"><input type="checkbox" data-alt-calt checked=${() => ui.proofFeatures()?.calt !== false} onChange=${(e) => session.canvas.setProofFeature('calt', e.target.checked)} /> calt in the proof (simulated)</label>
+        <label title="Contextual alternates (calt), simulated in the Proof; the font is not changed"><input type="checkbox" data-alt-calt checked=${() => ui.proofFeatures()?.calt !== false} onChange=${(e) => session.canvas.setProofFeature('calt', e.target.checked)} /> calt in the proof (simulated)</label>
         <input data-alt-trace-text aria-label="Text to trace" spellcheck="false" autocomplete="off" placeholder=${() => (ui.proofText() ? 'The Proof\'s text' : 'The glyphs in view')} value=${typed} onInput=${(e) => setTyped(e.target.value)} />
         <p class="muted small">${() => `${trace().changed} glyph${trace().changed === 1 ? '' : 's'} replaced · origin and advance in font units, before kerning`}</p>
         <Show when=${() => trace().missing.length}><p class="warn small">${() => `Not in this font: ${trace().missing.join(' ')}`}</p></Show>

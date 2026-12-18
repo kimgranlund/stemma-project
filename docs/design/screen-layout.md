@@ -14,12 +14,12 @@ The window is a 44 px header over four columns: the rail, its pane, the canvas a
 | Region | Holds | Size |
 |---|---|---|
 | Header | Stemma file menu, project name, the six scene buttons, Saved dot, the Problems bell, undo and redo | 44 px high |
-| Rail | Glyphs, Layers, Masters, Selection and Find. Clicking one opens its pane; clicking it again closes it | 48 px wide |
+| Rail | Glyphs, Layers, Masters, Selection and Find. Clicking one opens its pane; clicking it again closes it | 62 px wide |
 | Left pane | The open rail item. The selection's numbers are pinned at its foot, with the same point in the other masters | 240 px, 160 to 360 |
 | Canvas | The scene. In Letter, Line and Masters the master axis (masters, All masters, Fit) floats at its bottom | The rest |
 | Right pane | Tabs: Chat, Decisions, Changes, Problems | 360 px, 280 to 480 |
 
-**Panels.** A rail panel other than Glyphs, Selection and Find lives in its own file under `src/ui/panels/` and is listed once in `src/ui/panels/index.js`; the rail button and the pane come from that list, after Glyphs, and the panel is mounted while its pane is open and stopped when it closes. Layers is the first; Components (where the glyph in view is used, and its own placements) is the second. A panel whose label is too wide for the 48 px rail gives a shorter `railLabel` for the rail button only. A panel that navigates gets `viewport` in its context to put the canvas view back. The recipe is `src/ui/panels/INSTRUCTIONS.md`.
+**Panels.** A rail panel other than Glyphs, Selection and Find lives in its own file under `src/ui/panels/` and is listed once in `src/ui/panels/index.js`; the rail button and the pane come from that list, after Glyphs, and the panel is mounted while its pane is open and stopped when it closes. Layers is the first; Components (where the glyph in view is used, and its own placements) is the second. A panel whose label is too wide for the 62 px rail gives a shorter `railLabel` for the rail button only. A panel that navigates gets `viewport` in its context to put the canvas view back. The recipe is `src/ui/panels/INSTRUCTIONS.md`.
 
 The widths, the open rail item and the tab are kept in `localStorage` (`stemma.layout.v1`). Measured in Chromium at a 1280 × 800 window, the canvas is 872 × 756 px with the rail closed and 632 px wide with it open, as in the mock-ups.
 
@@ -79,7 +79,7 @@ Arrow keys choose, Enter runs, Escape or a click outside closes. Nothing here ed
 
 ## Narrow windows
 
-Below 1048 px of window width (48 rail + 240 + 360 start widths + 400 px of canvas), the layout goes narrow:
+Below 1062 px of window width (62 rail + 240 + 360 start widths + 400 px of canvas), the layout goes narrow:
 
 - The left pane floats over the canvas instead of taking its width.
 - The right pane folds away behind an **Agent** button in the header. Agent opens it over the canvas, and Escape inside it or Agent again closes it. A new chat line while it is folded puts a dot on Agent, and anything that asks for a tab (a decision's link, the Problems bell) opens it.
@@ -174,3 +174,4 @@ The agent asks with its `ask` tool (CLI `ask {json}`): a question, 2 to 6 choice
 - **2026-12-14. The person's chat lines are blue with white text.** Kim asked for this from a screenshot of the dark grey bubble. `.msg.user` takes `--accent` (#2f5bd3), the Send and Answer buttons' blue, with white text, in both themes. Dark mode lightens only `--accent-text`, never `--accent`, so the pair is 5.9:1 in both (measured once by hand with the `contrastReport` helper in `scripts/smoke-contrast.cjs`; no smoke asserts it yet); WCAG 2.2 asks 4.5:1 for normal text (SC 1.4.3 Contrast (Minimum), https://www.w3.org/TR/WCAG22/#contrast-minimum, read 14 December 2026). Selected text in a bubble shows blue on white, so a selection stays readable on the blue.
 - **2026-12-14. Send and Stop are one button, and Image is an icon.** Kim's screenshot showed a separate Stop button beside Send and a bordered "Image…" text button. Kim asked that Send become a stop icon with a spinner while the agent works, and that Image be a ghost picture icon. One button keeps the place the hand goes to and leaves the pickers still; its accessible name follows its job (Send, then "Stop the agent"), since the visible word goes. The ring stops turning under `prefers-reduced-motion: reduce` (Media Queries Level 5, https://www.w3.org/TR/mediaqueries-5/#prefers-reduced-motion, read 14 December 2026), and the square alone still reads as stop. A double-click is ignored on its second click, with only a short timer after a turn ends, so a Send clicked soon after a turn still sends. `scripts/chat-composer-smoke.cjs` checks both themes, and reduced motion in the dark theme.
 - **2026-12-15. The chrome's lengths and icons follow one system.** Every padding, height, radius and gap in the layout, the panes, the cards and the dialogs reads a token from `src/tokens.css`; the values and why are in `docs/design/ui-geometry.md`. The rail, the bell, Undo and Redo, the Image button and every close button show Phosphor icons. The segmented scene and tool switches lose their dividers: segments sit inside the frame's inset with their own rounded corners. The pixel widths in the Layout table above (48 px rail, 240 and 360 px panes) are unchanged and are tokens now too.
+- **2026-12-18. The rail is 62 px wide and the narrow breakpoint 1062 px.** The rail labels moved from 9 to 11 px when the chrome went to two type sizes (`docs/design/ui-geometry.md`, Decisions of 18 December), and at 11 px the longest label (Alternates) needs the affine rail width. The breakpoint keeps its rule (rail + both start widths + 400 px of canvas).

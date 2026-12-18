@@ -25,7 +25,7 @@ function Pane({ session, ui }) {
   };
   const sections = createMemo(() => zonesModel(ui.font(), ui.glyph(), ui.master()));
     return tpl`
-      <p class="small"><label><input type="checkbox" data-zones-show checked=${ui.showZones}
+      <p><label><input type="checkbox" data-zones-show checked=${ui.showZones}
         onChange=${(e) => session.canvas.setShowZones(e.currentTarget.checked)} /> Show on the canvas</label></p>
       <For each=${sections}>${(sec) => {
         const m = typeof sec === 'function' ? sec() : sec;
@@ -34,7 +34,7 @@ function Pane({ session, ui }) {
           <Show when=${() => m.zones} fallback=${tpl`<p class="muted small">No overshoot zones in this master. Set them with setMaster (zones).</p>`}>
             <p class="muted small">${m.zones}</p>
             <p class="small" data-zones-counts>${`${m.counts.outside} outside, ${m.counts.inside} inside, ${m.counts.on} on the line`}</p>
-            <ul class="plain small">
+            <ul class="plain">
               <For each=${() => m.rows}>${(row) => {
                 const r = typeof row === 'function' ? row() : row;
                 return tpl`<li class=${r.place === 'outside' ? 'warn' : ''}><button type="button" class="link-btn" data-zone-node=${r.id} onClick=${() => pick(m.master, r.id)}>${r.id}</button> y ${r.y}, ${r.words}</li>`;
