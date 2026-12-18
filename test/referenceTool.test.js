@@ -327,6 +327,13 @@ test('hatch (#499): trace attaches the lines as a live hatch in the same edit, a
   assert.ok(off.pass, 'the letterform still passes');
   assert.ok(!off.fill.match && off.fill.angleOff === 30, JSON.stringify(off.fill));
   assert.match(off.next, /tune --angle 30/);
+  // A hatch too fine to draw (past the line cap) is placed but not drawn, and compare says to tune
+  // it rather than attach another. Tune refuses such a step, so it is set on the placement as a
+  // later change to the outline or an older file would leave it.
+  for (const m of session.font.masters) Object.assign(session.font.glyphs['O.hatch'].layers[m.id].treatments[0].params, { angle: 30, step: 4, weight: 1 });
+  const fine = await call({ action: 'compare', glyph: 'O.hatch' });
+  assert.deepEqual({ drawn: fine.fill.drawn, placed: fine.fill.placed }, { drawn: false, placed: id }, JSON.stringify(fine.fill));
+  assert.match(fine.next, new RegExp(`placed but not drawn.*tune ${id}`));
   // Without the hatch, the lines are missing and compare says so.
   await runCommand(session, `edit [{"op":"detachTreatment","glyph":"O.hatch","args":{"ids":["${id}"]}}] -- No lines`);
   const bare = await call({ action: 'compare', glyph: 'O.hatch' });
@@ -366,6 +373,16 @@ test('hatch (#499): the oblique ink scan passes the right lines and fails a soli
   assert.match(String(graded(strips(150, 18.7, 7, lines))), /widths|gaps/, 'lines at the mirrored angle (gaps doubled) fail');
   assert.match(String(graded(strips(30, 18.7, 8.4, lines))), /widths/, 'lines 20% too heavy fail');
   assert.match(String(assertOne({ ...scan, through: undefined }, { font: createSampleFont() })), /needs through/);
+  // One width or gap for every run fails when there is no run, or no gap, to hold it to.
+  const loose = { ...scan, runs: undefined };
+  const looseGraded = (/** @type {any[]} */ paths, /** @type {any} */ check) => {
+    const font = createSampleFont();
+    font.glyphs.n.layers['m-light'] = { ...font.glyphs.n.layers['m-light'], paths, treatments: [] };
+    return assertOne(check, { font });
+  };
+  assert.ok(looseGraded([], { ...loose, gaps: undefined }), 'an empty layer fails widths: 7');
+  assert.ok(looseGraded([], { ...loose, widths: undefined }), 'an empty layer fails gaps: 11.7');
+  assert.ok(looseGraded(strips(30, 18.7, 7, [0]), { ...loose, widths: undefined }), 'one run fails a single-number gaps');
 });
 
 test('inkRunsAlong scans the way its angle turns: a strip at 20° read along 110° and along 70° (review of PR 548)', async () => {

@@ -41,7 +41,7 @@ const round1 = (/** @type {number} */ v) => Math.round(v * 10) / 10;
  * @returns {{ op: string, glyph: string, args: Record<string, any> } | { note: string } | null}
  */
 function hatchStep(glyph, fill) {
-  if (fill.direction !== 'parallel' || fill.fontAngle == null) return { note: fill.direction === 'follows-form' ? 'the lines follow the form, which fill with lines cannot rebuild yet, so only the envelope is drawn' : 'the lines run parallel, but their pitch or weight could not be read, so only the envelope is drawn' };
+  if (fill.direction !== 'parallel' || fill.fontAngle == null) return { note: fill.direction === 'follows-form' ? 'the lines follow the form, which fill with lines cannot rebuild yet, so only the envelope is drawn' : (fill.direction === 'parallel' ? 'the lines run parallel, but their pitch or weight could not be read, so only the envelope is drawn' : 'the direction of the lines could not be read, so only the envelope is drawn') };
   if (!(fill.stem > 0) || !(fill.pitch > 0) || !(fill.weight > 0)) return { note: 'the lines could not be measured in stems, so only the envelope is drawn' };
   return { op: 'attachTreatment', glyph, args: { type: 'fillLines', target: { shape: '*' }, params: { pattern: 'hatch', angle: fill.fontAngle, step: `${round3(fill.pitch / fill.stem)}stem`, weight: `${round3(fill.weight / fill.stem)}stem` } } };
 }
