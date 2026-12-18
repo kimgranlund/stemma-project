@@ -111,6 +111,7 @@ export const PARTS = [
   { selector: '.proposal', layer: 'base', relief: 'raised', face: 'neutral', level: 'popup', what: 'an edit proposal in the Decisions tab' },
   { selector: '.decision.full', layer: 'base', relief: 'raised', face: 'neutral', level: 'popup', what: 'a decision card in the chat (its edge is the card edge since 18 December 2026)' },
   { selector: '.menu-items', layer: 'overlay', relief: 'ground', face: 'neutral', level: 'popup', what: 'a menu’s list' },
+  { selector: '.samples-popover', layer: 'overlay', relief: 'ground', face: 'neutral', level: 'popup', what: 'the Proof bar’s Samples popover' },
   { selector: '.axis-bar', layer: 'overlay', relief: 'ground', face: 'neutral', level: 'floating', what: 'the floating tool bar' },
   { selector: '.tension-control', layer: 'overlay', relief: 'ground', face: 'neutral', level: 'floating', what: 'the floating tension control' },
   { selector: '.layout.narrow > .left-pane', layer: 'overlay', relief: 'ground', face: 'neutral', level: 'floating', what: 'the left pane over the canvas in a narrow window' },

@@ -27,6 +27,7 @@ Page chrome outside the canvas: layout, the File menu, decision cards, problems,
 | `proposalsPanel.js` | The Decisions tab's list: open edit proposals, export proposals and skill proposals, each with Accept (or Confirm) and Reject. |
 | `questionCards.js` | Questions with choices, and canvas threads. |
 | `redraw.js` | Listeners on markup that is thrown away and drawn again (P7; recipe in src/ui/INSTRUCTIONS.md). |
+| `samplesPopover.js` | Samples in the Proof bar (docs/design/screen-layout.md, 2026-12-18): saved proof texts, recalled into the Proof scene and compared against a build, opened from the bar's Samples … |
 | `sceneViews.js` | The scene buttons in the header and the three scenes that are views of the font rather than the editing stage: Proof, Grid and Table (docs/design/screen-layout.md). |
 | `skillProposal.js` | The body of a skill proposal, shared by the chat's decision card and the Decisions tab: what the person approves, shown before they click. |
 | `uiColors.js` | The colours of Stemma's chrome and canvas (docs/design/ui-colors.md). |

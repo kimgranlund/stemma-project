@@ -386,6 +386,10 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 /* A menu pads d_c, its rows are h − 2d_c, so one row and its padding is one control height, and a row's
    corner r_row sits concentric inside the menu's r_frame. Text in a row starts at T from the menu's edge. */
 .menu-items { position: absolute; z-index: 10; top: calc(100% + var(--frame-pad)); left: 0; min-width: var(--panel-w); display: flex; flex-direction: column; gap: 0; padding: calc(var(--frame-pad) - var(--border)); background: var(--overlay-face); border: var(--border) solid var(--overlay-edge); border-radius: var(--radius-frame); box-shadow: var(--overlay-shadow-popup); }
+/* The Proof bar's Samples popover (src/ui/samplesPopover.js): in the top layer, placed under the button that opened it. */
+.samples-popover { --popover-x: var(--page-inset); --popover-y: var(--page-inset); position: fixed; inset: auto; left: var(--popover-x); top: var(--popover-y); margin: 0; inline-size: var(--popover-w); max-block-size: calc(100vh - var(--popover-y) - var(--page-inset)); overflow: auto; padding: var(--text-edge) var(--panel-inset); color: var(--ink); background: var(--overlay-face); border: var(--border) solid var(--overlay-edge); border-radius: var(--radius-frame); box-shadow: var(--overlay-shadow-popup); }
+.samples-popover h2 { font-size: var(--text-ui); line-height: var(--line-ui); font-weight: 600; margin: 0 0 var(--text-edge); }
+.proof-bar [data-proof-samples] { display: inline-flex; gap: var(--composite-edge); align-items: center; white-space: nowrap; }
 .menu-items button { min-block-size: var(--control-h); border: 0; text-align: left; padding: 0 calc(var(--text-edge) - var(--frame-pad)); border-radius: var(--radius-row); background: transparent; }
 .menu-items button:hover, .menu-items button:focus-visible { background: var(--row-hover-face); box-shadow: inset 0 0 0 var(--border) var(--row-hover-edge); }
 .menu-items button:focus-visible { outline-offset: calc(-1 * var(--focus-w)); }

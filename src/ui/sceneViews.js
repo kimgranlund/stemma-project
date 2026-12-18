@@ -18,6 +18,7 @@ import { flush } from './viewState.js';
 import { createGridBar } from './gridPrepare.js';
 import { redrawScope } from './redraw.js';
 import { mountGlyphCells } from './glyphCells.js';
+import { SAMPLES_POPOVER } from './samplesPopover.js';
 
 
 /**
@@ -227,6 +228,7 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
       <form class="proof-bar" data-proof-form>
         <input data-proof-text aria-label="Proof text" spellcheck="false" autocomplete="off" placeholder="Type to proof; /name spells a glyph by name" value="${escapeHtml(session.state.proofText ?? '')}">
         <button type="button" class="link-btn small" data-proof-kerning aria-pressed="${s.proofKerning}" title="Draw the proof with kerning, or without it to compare. The kerning itself does not change.">Kerning</button>
+        <button type="button" class="link-btn small" data-proof-samples popovertarget="${SAMPLES_POPOVER}" title="Samples: saved proof texts, compared with the exact bytes of a build"><span class="icon icon-quotes" aria-hidden="true"></span>Samples</button>
         <span class="muted small">${masters.map((m) => escapeHtml(m.name)).join(', ')}${missing.length ? ` · not in this font: ${escapeHtml(missing.join(' '))}` : ''}</span>
         ${rule ? `<label title="Simulates the font's contextual alternates rule as export writes it; the font is not changed"><input type="checkbox" data-proof-calt${caltOn ? ' checked' : ''}> calt (simulated${caltOn ? `, ${swapped} swapped` : ''})</label>` : ''}
       </form>

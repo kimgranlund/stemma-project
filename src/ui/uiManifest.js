@@ -52,7 +52,6 @@ const PANE_READS = {
   layers: ['context', 'cuts'],
   masters: ['context', 'interpolate', 'check'],
   components: ['uses'],
-  samples: ['sample'],
   italic: ['derive'],
   recipes: ['recipes'],
   alternates: ['sample'],

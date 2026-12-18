@@ -159,12 +159,15 @@ async function run(browser, scheme) {
     ok(`${scheme}: Italic clears the recipe`);
   }
 
-  // Samples: save the proof text, recall it, delete it.
-  await open('samples');
-  const S = '[data-pane="samples"]';
+  // Samples, opened from the Proof bar: save the proof text, recall it, delete it; closed, it unmounts.
+  await cli('scene proof HOH');
+  await page.locator('[data-proof-samples]:visible').first().click();
+  const S = '#samples-popover';
+  await page.waitForSelector(`${S}:popover-open`);
+  const place = await page.evaluate(() => { const p = document.querySelector('#samples-popover').getBoundingClientRect(), b = document.querySelector('[data-proof-samples]').getBoundingClientRect(); return { below: p.top >= b.bottom, inside: p.right <= document.documentElement.clientWidth }; });
+  check(place.below && place.inside, `${scheme}: Samples opens under its button, inside the window`, JSON.stringify(place));
   if (!files) check(/No project store/.test(await text(S)), `${scheme}: Samples says when no project store is attached`);
   else {
-    await cli('scene proof HOH');
     await page.waitForFunction((sel) => !document.querySelector(`${sel} input[name="name"]`)?.disabled, S);
     await page.fill(`${S} input[name="name"]`, 'smoke');
     await page.click(`${S} form[data-form="save"] button[type="submit"]`);
@@ -178,6 +181,11 @@ async function run(browser, scheme) {
     await page.waitForFunction((sel) => !document.querySelector(`${sel} [data-sample="smoke"]`), S);
     ok(`${scheme}: Samples deletes the sample`);
   }
+  await page.keyboard.press('Escape');
+  // The toggle event that unmounts it is queued after the popover closes.
+  const shut = await page.waitForFunction(() => !document.querySelector('#samples-popover:popover-open') && document.querySelector('#samples-popover .panel-body').textContent === '', null, { timeout: 2000 }).then(() => true, () => false);
+  check(shut, `${scheme}: Samples closes with Escape and unmounts`);
+  await cli('scene letter');
 
   // Layers: the shape list of o (two contours). Every action draws the rows again; the focus stays on the same row.
   await open('layers');
@@ -211,7 +219,7 @@ async function run(browser, scheme) {
   await contrast('layers');
 
   // Closing the pane stops it: the body is emptied, and an edit afterwards raises nothing.
-  await page.click('[data-rail="samples"]');
+  await page.click('[data-rail="glyphs"]');
   await cli('edit addAnchor name=smoke x=10 y=10');
   check(errors.length === 0, `${scheme}: no page errors`, errors.join(' | '));
   await page.close();

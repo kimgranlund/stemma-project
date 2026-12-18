@@ -1,0 +1,85 @@
+// Samples in the Proof bar (docs/design/screen-layout.md, 2026-12-18): saved proof texts, recalled
+// into the Proof scene and compared against a build, opened from the bar's Samples button rather
+// than from the rail, since a sample is only ever used while proofing. The content is the Samples
+// pane's own component (src/ui/panels/samples.js), mounted while the popover is open and stopped
+// when it closes, so a closed popover costs nothing, as a closed pane does.
+//
+// The popover lives outside the scene views: the Proof scene redraws its markup from scratch, so
+// a popover inside it would be torn down by every keystroke. The bar's button names it by id
+// (popovertarget), and the browser's popover handles light dismiss, Escape and the top layer
+// (HTML Living Standard, "The popover attribute", read 18 December 2026).
+
+import samples from './panels/samples.js';
+
+/** The popover's id, which the Proof bar's Samples button targets. */
+export const SAMPLES_POPOVER = 'samples-popover';
+
+/**
+ * Where the popover goes: under the button that opened it, kept inside the window.
+ * Pure, so a test can check it without a DOM.
+ * @param {{ left: number, bottom: number, right: number }} button the button's rectangle
+ * @param {number} width the popover's width
+ * @param {number} windowWidth
+ * @param {number} margin the space kept to the window's edge
+ * @returns {{ left: number, top: number }}
+ */
+export function popoverPlace(button, width, windowWidth, margin) {
+  const left = Math.max(margin, Math.min(button.left, windowWidth - width - margin));
+  return { left: Math.round(left), top: Math.round(button.bottom + margin) };
+}
+
+/**
+ * Add the Samples popover to the page and mount its content while it is open.
+ * @param {{ session: any, ui: any, root?: Document }} options
+ * @returns {{ dispose: () => void }}
+ */
+export function mountSamplesPopover({ session, ui, root = document }) {
+  const ac = new AbortController(); // P7: the popover's listeners go with it
+  const { signal } = ac;
+  const pop = root.createElement('div');
+  pop.id = SAMPLES_POPOVER;
+  pop.className = 'samples-popover';
+  pop.setAttribute('popover', 'auto');
+  pop.setAttribute('role', 'dialog');
+  pop.setAttribute('aria-label', samples.label);
+  const head = root.createElement('h2'); head.textContent = samples.label;
+  const body = root.createElement('div'); body.className = 'panel-body';
+  pop.append(head, body);
+  root.body.append(pop);
+  /** @type {null | (() => void)} */
+  let stop = null;
+  const close = () => {
+    try { stop?.(); } catch (err) { console.error('samples: stop failed', err); }
+    stop = null;
+    body.textContent = '';
+  };
+  // The button that opened it, for placing: the click that toggles it comes first.
+  /** @type {HTMLElement | null} */
+  let anchor = null;
+  root.addEventListener('click', (e) => {
+    const b = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest?.(`[popovertarget="${SAMPLES_POPOVER}"]`));
+    if (b) anchor = b;
+  }, { signal, capture: true });
+  // Placed before it shows, so it never flashes at the default place; its width is the --popover-w token.
+  pop.addEventListener('beforetoggle', (/** @type {any} */ e) => {
+    if (e.newState !== 'open' || !anchor) return;
+    const css = getComputedStyle(pop);
+    const margin = parseFloat(css.getPropertyValue('--inset')) || 0;
+    const width = parseFloat(css.getPropertyValue('--popover-w')) || 0;
+    const { left, top } = popoverPlace(anchor.getBoundingClientRect(), width, root.documentElement.clientWidth, margin);
+    pop.style.setProperty('--popover-x', `${left}px`);
+    pop.style.setProperty('--popover-y', `${top}px`);
+  }, { signal });
+  pop.addEventListener('toggle', (/** @type {any} */ e) => {
+    if (e.newState !== 'open') { close(); return; }
+    if (stop) return; // already mounted
+    try {
+      const stops = samples.mount(body, { session, ui, openPane() {}, selectTab() {} });
+      stop = typeof stops === 'function' ? stops : null;
+    } catch (err) {
+      console.error('samples: mount failed', err);
+      body.textContent = 'Samples failed to open. The error is in the console.';
+    }
+  }, { signal });
+  return { dispose: () => { ac.abort(); close(); pop.remove(); } };
+}

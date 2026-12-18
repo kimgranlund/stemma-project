@@ -36,6 +36,7 @@ import { createDiagnostics, fileFailureEntry } from './diag/capture.js';
 import { installGlobalCapture } from './diag/hooks.js';
 import { mountProblems } from './ui/problems.js';
 import { mountScenes } from './ui/sceneViews.js';
+import { mountSamplesPopover } from './ui/samplesPopover.js';
 import { mountCmdk } from './ui/cmdk.js';
 import { createViewState } from './ui/viewState.js';
 import { mountProposals } from './ui/proposalsPanel.js';
@@ -468,6 +469,8 @@ function pageAction(id) {
   else /** @type {HTMLElement | null} */ (document.querySelector(`[data-act="${id === 'link-folder' ? 'link' : id}"]`))?.click();
 }
 // Each half keeps each editing scene's own zoom and pan while the glyph and master stay the same.
+// Samples open from the Proof bar, in a popover kept outside the scene views they redraw (src/ui/samplesPopover.js).
+mountSamplesPopover({ session, ui });
 scenes = mountScenes({
   session,
   onShow(name, { resized = false } = {}) {

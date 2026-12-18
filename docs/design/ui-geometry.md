@@ -70,9 +70,10 @@ An icon is `<span class="icon icon-<name>" aria-hidden="true">`: `.icon` paints 
 | Close, dismiss, remove a chip | x |
 | The problem notice | warning |
 | Image button | image |
-| A menu's trigger | caret-down |
+| A menu's trigger, a stack section's fold | caret-down |
+| The Proof bar's Samples button | quotes |
 | Rail: Glyphs, Selection, Find | text-aa, bezier-curve, magnifying-glass |
-| Rail panels | stack (Layers), sliders-horizontal (Masters), puzzle-piece (Components), quotes (Samples), text-italic (Italic), flask (Recipes), arrows-left-right (Alternates), arrows-in-line-horizontal (Kerning), align-top (Zones), arrows-out-line-horizontal (Spacing), scissors (Cuts) |
+| Rail panels | stack (Layers), sliders-horizontal (Masters), puzzle-piece (Components), text-italic (Italic), flask (Recipes), arrows-left-right (Alternates), arrows-in-line-horizontal (Kerning), align-top (Zones), arrows-out-line-horizontal (Spacing), scissors (Cuts) |
 
 ## The canvas
 

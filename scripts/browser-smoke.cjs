@@ -59,8 +59,8 @@ const { openPane } = require('./smoke-panes.cjs');
   // With Masters open on Italic, asking for Zones switches the open group's tab; a pane of its own then reports itself.
   await page.evaluate(() => stemma.tools.view({ pane: 'zones' }));
   if (await paneNow() !== 'zones' || !(await page.isVisible('[data-subpane="zones"]'))) fail(`panes: view pane zones with Masters open on Italic reports ${await paneNow()}`);
-  await page.click('[data-rail="samples"]');
-  if (await paneNow() !== 'samples') fail(`panes: Samples after a group's tab reports ${await paneNow()}`);
+  await page.click('[data-rail="find"]');
+  if (await paneNow() !== 'find') fail(`panes: Find after a group's tab reports ${await paneNow()}`);
   // A stack reports its own id, even opened by a subpane's id, and after that subpane is folded.
   await page.evaluate(() => stemma.tools.view({ pane: 'kerning' }));
   if (await paneNow() !== 'metrics' || !(await page.isVisible('[data-subpane="kerning"] .panel-body'))) fail(`panes: view pane kerning reports ${await paneNow()}`);

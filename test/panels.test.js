@@ -23,18 +23,16 @@ test('every panel and subpane has an id, label, icon, title and mount, and no id
   assert.ok(ids.includes('layers'));
 });
 
-test('the rail has eight panes until Samples moves to the Proof bar: four groups and Samples join Glyphs, Selection and Find', () => {
+test('the rail has seven panes: four groups join Glyphs, Selection and Find, and Samples opens from the Proof bar', () => {
   assert.deepEqual(PANELS.map((p) => [p.id, p.label, p.layout ?? null, (p.subpanes ?? []).map((s) => s.id)]), [
     ['structure', 'Layers', 'stack', ['layers', 'components', 'treatments']],
     ['metrics', 'Metrics', 'stack', ['spacing', 'kerning']],
     ['designspace', 'Masters', 'tabs', ['masters', 'zones', 'italic']],
     ['features', 'Features', 'tabs', ['recipes', 'alternates']],
-    ['samples', 'Samples', null, []],
   ]);
   const homes = paneHomes(PANELS);
   assert.equal(homes.get('zones'), 'designspace');
   assert.equal(homes.get('kerning'), 'metrics');
-  assert.equal(homes.has('samples'), false, 'a pane of its own is no subpane');
 });
 
 test('the saved layout keeps a panel rail only when that panel is registered', () => {
@@ -428,6 +426,13 @@ test('Components: the list follows an edit and its undo', async () => {
   assert.equal(usesModel(s.font, 'o', 'm-light').rows.length, 4);
 });
 // ---------------------------------------------------------------- Samples and Italic (issues #86, #85)
+
+test('the Samples popover opens under its button and stays inside the window', async () => {
+  const { popoverPlace } = await import('../src/ui/samplesPopover.js');
+  assert.deepEqual(popoverPlace({ left: 400, right: 470, bottom: 60 }, 296, 1440, 8), { left: 400, top: 68 });
+  assert.deepEqual(popoverPlace({ left: 1300, right: 1370, bottom: 60 }, 296, 1440, 8), { left: 1136, top: 68 }, 'pulled in from the right edge');
+  assert.deepEqual(popoverPlace({ left: 2, right: 40, bottom: 30.4 }, 296, 1440, 8), { left: 8, top: 38 }, 'kept off the left edge');
+});
 
 test('the Samples panel lists samples, marks the one showing and offers to save the proof text', async () => {
   const { samplesModel, compareModel } = await import('../src/ui/panels/samples.js');
