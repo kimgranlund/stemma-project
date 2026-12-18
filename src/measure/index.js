@@ -11,11 +11,11 @@
 import {
   segmentsOf, segmentsAtNode, segmentCubic, pathRoles, pathDirection, pathArea, segIdFor,
 } from '../core/model.js';
-import { sub, len, signedTurn, cubicLength, cubicCurvature, dist, tangentIn, tangentOut, tunni } from '../core/geometry.js';
+import { sub, len, signedTurn, cubicLength, cubicCurvature, dist, tangentIn, tangentOut, tunni, CORNER_TOLERANCE } from '../core/geometry.js';
 import { faces as facesOf } from './whitespace.js';
 import { vocab } from '../vocab/index.js';
 
-export const CORNER_TOLERANCE = 0.5; // degrees of turn below which a node is not a corner
+export { CORNER_TOLERANCE }; // degrees of turn below which a node is not a corner; its home is src/core/geometry.js
 
 
 const cache = new WeakMap();

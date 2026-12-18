@@ -145,6 +145,73 @@ export function cubicExtrema(cubic, axis) {
   return quadRoots(a, b, c).sort((x, y) => x - y);
 }
 
+/** How near a curve segment's end an extremum may lie and still count as inside it (addExtremes, check, the stroke outliner). */
+export const EXTREMUM_MARGIN = 0.02;
+
+/** Degrees of turn below which a node is not a corner, and a smooth node not a kink (measures and addExtremes, #483). */
+export const CORNER_TOLERANCE = 0.5;
+
+/**
+ * The turn, in degrees, that rounding to whole units alone can give a handle this long: its tip can move up to half a unit
+ * each way, about atan(0.71 / length), more for short handles. @param {number} length
+ */
+export const roundingTurn = (length) => (length > 0 ? (Math.atan(0.71 / length) * 180) / Math.PI : 0);
+
+/** Whether a t lies inside a segment by more than EXTREMUM_MARGIN. @param {number} t */
+export const insideMargin = (t) => t > EXTREMUM_MARGIN && t < 1 - EXTREMUM_MARGIN;
+
+/**
+ * A cubic's horizontal and vertical extrema inside it (by EXTREMUM_MARGIN), each keyed by axis and side: x-min, x-max,
+ * y-min or y-max. A cubic's derivative on one axis is quadratic and a double root is dropped, so it has at most one
+ * extremum per key (#483). Sorted by t.
+ * @param {Cubic} cubic
+ * @returns {{ axis: 'x' | 'y', side: 'min' | 'max', t: number }[]}
+ */
+export function interiorExtrema(cubic) {
+  /** @type {{ axis: 'x' | 'y', side: 'min' | 'max', t: number }[]} */
+  const out = [];
+  for (const axis of /** @type {('x' | 'y')[]} */ (['x', 'y'])) {
+    for (const t of cubicExtrema(cubic, axis).filter(insideMargin)) out.push({ axis, side: extremumSide(cubic, axis, t), t });
+  }
+  return out.sort((a, b) => a.t - b.t);
+}
+
+/**
+ * Whether a cubic's extremum on an axis at t is a min or a max, from the sign of the second derivative there.
+ * @param {Cubic} cubic @param {'x' | 'y'} axis @param {number} t @returns {'min' | 'max'}
+ */
+export function extremumSide(cubic, axis, t) {
+  const [p0, p1, p2, p3] = cubic;
+  const second = 6 * (1 - t) * (p2[axis] - 2 * p1[axis] + p0[axis]) + 6 * t * (p3[axis] - 2 * p2[axis] + p1[axis]);
+  return second < 0 ? 'max' : 'min';
+}
+
+/** A point rounded to the grid, as commit rounds it. @param {Vec} p @param {number} [grid] @returns {Vec} */
+export function snap(p, grid = 1) {
+  return { x: Math.round(p.x / grid) * grid, y: Math.round(p.y / grid) * grid };
+}
+
+/**
+ * Whether a cubic, once rounded to the unit grid, keeps its handles off their nodes and inside their triangle.
+ * @param {Cubic} c
+ */
+export function roundsClean(c) {
+  const r = c.map((p) => snap(p));
+  if (dist(r[0], r[1]) === 0 || dist(r[2], r[3]) === 0) return false;
+  const hit = lineIntersection(r[0], sub(r[1], r[0]), r[3], sub(r[2], r[3]));
+  return !(hit && hit.s > 0 && hit.u > 0 && (hit.s < 1 - 1e-6 || hit.u < 1 - 1e-6));
+}
+
+/**
+ * A piece addExtremes splits off: once rounded, its handles off their nodes and in their triangle (roundsClean), and no
+ * extremum inside it (check would find one missing).
+ * @param {Cubic} c
+ */
+export function splitSound(c) {
+  const r = c.map((p) => snap(p));
+  return roundsClean(c) && ![...cubicExtrema(r, 'x'), ...cubicExtrema(r, 'y')].some(insideMargin);
+}
+
 /** t values in (0, 1) where curvature changes sign. @param {Cubic} cubic */
 export function cubicInflections(cubic) {
   const [p0, p1, p2, p3] = cubic;
@@ -323,12 +390,10 @@ export function handlesInTriangle(p0, d0, a, p3, d1, b, { margin = 0.02, gap = 1
   };
   let ra = cut(a, hit.s, fa), rb = cut(b, hit.u, fb);
   if (grid > 0) {
-    /** @param {Vec} p */
-    const snap = (p) => ({ x: Math.round(p.x / grid) * grid, y: Math.round(p.y / grid) * grid });
-    const q0 = snap(p0), q3 = snap(p3);
+    const q0 = snap(p0, grid), q3 = snap(p3, grid);
     // Commit keeps a level or plumb handle so with its node (roundLayer), so the test does too.
     /** @param {Vec} p @param {Vec} q @param {Vec} tip */
-    const onAxis = (p, q, tip) => ({ x: Math.abs(tip.x - p.x) < 1e-3 ? q.x : snap(tip).x, y: Math.abs(tip.y - p.y) < 1e-3 ? q.y : snap(tip).y });
+    const onAxis = (p, q, tip) => ({ x: Math.abs(tip.x - p.x) < 1e-3 ? q.x : snap(tip, grid).x, y: Math.abs(tip.y - p.y) < 1e-3 ? q.y : snap(tip, grid).y });
     /** Whether the rounded handles leave their triangle: which one, or 0. @param {number} x @param {number} y */
     const past = (x, y) => {
       const h0 = sub(onAxis(p0, q0, add(p0, scale(d0, x))), q0), h1 = sub(onAxis(p3, q3, add(p3, scale(d1, y))), q3);
