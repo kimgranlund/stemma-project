@@ -284,3 +284,21 @@ test('a hatch of the sample v at a typed decimal step loses no line in either ma
     assert.equal(facts.dropped, 0, `${m.name}: ${JSON.stringify(facts)}`);
   }
 });
+
+test('hatch edges within the tolerance of a strip edge draw no piece outside the shape and never hang (review of PR 541)', () => {
+  // Horizontal lines 10 apart, 4 thick, over a shape 100 high: one strip runs 53 to 57. An edge
+  // almost along it, from 57 + 0.5e-9 (on the edge, within the tolerance) to 57 + 1.5e-9 (outside):
+  // its crossing is clamped to the edge, so no piece reaches past the shape's x 0 to 700.
+  const roof = [poly([[0, 0], [700, 0], [700, 100], [600, 100], [600, 57 + 0.5e-9], [0, 57 + 1.5e-9]])];
+  let r = hatchParts(partsOfShape(roof), { angle: 0, step: 10, weight: 4, where: 'the roof' });
+  assert.ok(r.ok);
+  if (r.ok) for (const piece of r.lines) for (const p of piece[0]) assert.ok(p.x >= -1e-6 && p.x <= 700 + 1e-6, `a point at x ${p.x}`);
+  // A step far below the tolerance's scale: a triangle whose only vertex outside the lowest strip
+  // sits 2e-9 below its edge and the next 0.5e-9 below, so the edge between them reaches the strip
+  // only by the tolerance. It returns.
+  const step = 2.5e-4, weight = 1e-4, a = 0.0005 + (0 - 1.5) * step - weight / 2;
+  const tri = poly([[0.0003, a - 2e-9], [0.0005, a - 0.5e-9], [0.0004, a + 5e-5]]);
+  // Parts built directly: partsOfShape drops contours under 1e-6 square units.
+  r = hatchParts([{ outer: rect(0, 0, 0.0002, 0.001), counters: [], sign: 1 }, { outer: tri, counters: [], sign: 1 }], { angle: 0, step, weight, where: 'the speck' });
+  assert.ok(r.ok, JSON.stringify(r).slice(0, 200));
+});

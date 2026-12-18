@@ -18,7 +18,7 @@ import { polygonArea, pointInPolygon, strokeWidthOf } from '../core/geometry.js'
 
 /** @import { Vec } from '../core/types.js' */
 
-const MAX_LINES = 120; // a 6-unit pitch on a 700-unit letter; past it a frame on a traced letter passes 4 ms
+const MAX_LINES = 120; // a 6-unit pitch on a 700-unit letter; keeps a frame on a traced letter near 3 ms
 const EDGE = 1e-9; // units: closer than this to a strip edge is on it
 const STRAIGHT = 0.25; // an end within this many units of its chord is drawn as the chord
 
@@ -55,8 +55,8 @@ export function hatchParts(parts, { angle, step, weight, where }) {
     const edges = [];
     for (let i = 0; i < k.length; i++) {
       const p = f[i], q = f[(i + 1) % k.length];
-      const first = Math.max(0, Math.ceil((Math.min(p, q) - weight / 2 - mid) / step + (count - 1) / 2 - 1e-6));
-      const last = Math.min(count - 1, Math.floor((Math.max(p, q) + weight / 2 - mid) / step + (count - 1) / 2 + 1e-6));
+      const first = Math.max(0, Math.ceil((Math.min(p, q) - weight / 2 - EDGE - mid) / step + (count - 1) / 2 - 1e-6));
+      const last = Math.min(count - 1, Math.floor((Math.max(p, q) + weight / 2 + EDGE - mid) / step + (count - 1) / 2 + 1e-6));
       for (let j = first; j <= last; j++) (edges[j] ??= []).push(i);
     }
     return { k, f, min, max, edges };
@@ -181,13 +181,15 @@ function cutContour({ k, f, min, max }, reach, a, b) {
   // outside reaches it.
   const n = k.length, m = reach.length;
   let start = 0;
-  while (at(reach[start]) === 0) start++;
+  while (start < m && at(reach[start]) === 0) start++;
+  if (start === m) return 'outside'; // not reached: an edge from the outside vertex reaches the strip, EDGE included
   /** @type {Chain[]} */
   const chains = [];
   /** @type {{ start: Crossing, points: Vec[] } | null} */
   let open = null;
   const cross = (/** @type {number} */ i, /** @type {number} */ j, /** @type {number} */ level, /** @type {0 | 1} */ edge) => {
-    const u = (level - f[i]) / (f[j] - f[i]);
+    // Clamped: a vertex inside only by EDGE puts the level a hair past the edge's end.
+    const u = Math.min(1, Math.max(0, (level - f[i]) / (f[j] - f[i])));
     return { edge, at: { x: k[i].x + (k[j].x - k[i].x) * u, y: k[i].y + (k[j].y - k[i].y) * u } };
   };
   for (let s = 0; s < m; s++) {
