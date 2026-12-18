@@ -159,16 +159,22 @@ export const insideMargin = (t) => t > EXTREMUM_MARGIN && t < 1 - EXTREMUM_MARGI
  * @returns {{ axis: 'x' | 'y', side: 'min' | 'max', t: number }[]}
  */
 export function interiorExtrema(cubic) {
-  const [p0, p1, p2, p3] = cubic;
   /** @type {{ axis: 'x' | 'y', side: 'min' | 'max', t: number }[]} */
   const out = [];
   for (const axis of /** @type {('x' | 'y')[]} */ (['x', 'y'])) {
-    for (const t of cubicExtrema(cubic, axis).filter(insideMargin)) {
-      const second = 6 * (1 - t) * (p2[axis] - 2 * p1[axis] + p0[axis]) + 6 * t * (p3[axis] - 2 * p2[axis] + p1[axis]);
-      out.push({ axis, side: second < 0 ? 'max' : 'min', t });
-    }
+    for (const t of cubicExtrema(cubic, axis).filter(insideMargin)) out.push({ axis, side: extremumSide(cubic, axis, t), t });
   }
   return out.sort((a, b) => a.t - b.t);
+}
+
+/**
+ * Whether a cubic's extremum on an axis at t is a min or a max, from the sign of the second derivative there.
+ * @param {Cubic} cubic @param {'x' | 'y'} axis @param {number} t @returns {'min' | 'max'}
+ */
+export function extremumSide(cubic, axis, t) {
+  const [p0, p1, p2, p3] = cubic;
+  const second = 6 * (1 - t) * (p2[axis] - 2 * p1[axis] + p0[axis]) + 6 * t * (p3[axis] - 2 * p2[axis] + p1[axis]);
+  return second < 0 ? 'max' : 'min';
 }
 
 /** A point rounded to the grid, as commit rounds it. @param {Vec} p @param {number} [grid] @returns {Vec} */

@@ -58,8 +58,6 @@ const EXTREME_FIT = 0.5;
 const P = (x, y) => ({ x, y });
 /** @param {Vec} d @returns {Vec} */
 const left = (d) => ({ x: -d.y, y: d.x });
-/** A point rounded to the unit grid. @param {Vec} p @returns {Vec} */
-
 /** Skeleton segments: [{ type: 'line'|'cubic', c: [p0, p1, p2, p3], a, b }] with a, b node indices.
  * @param {SkeletonPoint[]} points
  * @param {boolean} [closed]

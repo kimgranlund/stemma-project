@@ -7,12 +7,12 @@ import {
   findPoint, findPath, segmentsOf, segmentCubic, segmentById, segIdFor, pathRoles, pathDirection,
   makePath, newId, normalizeStart, segmentsAtNode, pathCubics, clone, layerBounds, masterById,
 } from '../core/model.js';
-import { dist, sub, add, scale, norm, cross, signedTurn, cubicAt, cubicExtrema, reversedPoints, lineIntersection, lineNearest, windingNumber, handlesInTriangle, interiorExtrema, insideMargin, splitCubic, splitSound } from '../core/geometry.js';
+import { dist, sub, add, scale, norm, cross, signedTurn, cubicAt, cubicExtrema, reversedPoints, lineIntersection, lineNearest, windingNumber, handlesInTriangle, interiorExtrema, extremumSide, insideMargin, splitCubic, splitSound } from '../core/geometry.js';
 import { mustPoint, mustPoints, mustPaths, mustSegment } from './util.js';
 import { replaceBetween, splitSegmentAt } from '../core/pathEdit.js';
 import { pointsFor } from './shape.js';
 
-/** @import { Cubic, Font, Layer, NodeType, OpContext, Path, Point, Segment } from '../core/types.js' */
+/** @import { Cubic, Font, Layer, NodeType, OpContext, Path, Point, Segment, Vec } from '../core/types.js' */
 /** @import { Registry } from '../core/registry.js' */
 
 /**
@@ -76,12 +76,16 @@ const SPLIT_ROOM = 3;
 /** The order a key is dropped in when two reconciled splits crowd. */
 const KEY_ORDER = ['xmin', 'xmax', 'ymin', 'ymax'];
 
+/** Degrees a smooth node may turn and not be a kink; CORNER_TOLERANCE in src/measure/index.js, which ops may not import. */
+const SMOOTH_TURN = 0.5;
+
 /** Merges splits within this much t, as addExtremes always has. */
 const MERGE_T = 0.01;
 
 /**
- * @typedef {{ segment: string, axis: 'x' | 'y', side: 'min' | 'max', reason: 'near' | 'room', distance: Record<string, number> }} ExtremumSkip
- * @typedef {{ splits: Record<string, Record<string, number[]>>, skipped: ExtremumSkip[] }} ExtremesPlan
+ * @typedef {{ segment: string, axis: 'x' | 'y', side: 'min' | 'max', reason: 'near' | 'room', room?: 'end' | 'crowded' | 'unsound' | 'kink', distance: Record<string, number> }} ExtremumSkip
+ * @typedef {{ segment: string, axis: 'x' | 'y', side: 'min' | 'max', at: Record<string, number>, carried: string[] }} ExtremumReconciled
+ * @typedef {{ splits: Record<string, Record<string, number[]>>, skipped: ExtremumSkip[], reconciled?: ExtremumReconciled[] }} ExtremesPlan
  */
 
 /**
@@ -99,7 +103,7 @@ const MERGE_T = 0.01;
 function planExtremes(layers, paths) {
   const targets = Object.keys(layers);
   /** @type {ExtremesPlan} */
-  const plan = { splits: {}, skipped: [] };
+  const plan = { splits: {}, skipped: [], reconciled: [] };
   /** @type {Set<string>} */
   const seen = new Set();
   // Every layer's segments, not only the first's: a path one layer lacks is still planned in the layers that share it.
@@ -154,14 +158,23 @@ function planSegment(segId, targets, cs, plan) {
   const at = new Map();
   /** @type {Set<string>} */
   const reconciled = new Set();
-  /** @param {string} key @param {'near' | 'room'} reason */
-  const skip = (key, reason) => {
+  /** The layers that split for a reconciled key at the carried t. @type {Map<string, string[]>} */
+  const carriedBy = new Map();
+  /** @param {string} key @param {'near' | 'room'} reason @param {ExtremumSkip['room']} [room] which room rule */
+  const skip = (key, reason, room) => {
     at.delete(key);
     reconciled.delete(key);
     /** @type {Record<string, number>} */
     const distance = {};
     found.forEach((m, i) => { const t = m.get(key); if (t != null) distance[targets[i]] = Math.round(nearEnd(cs[i], t) * 100) / 100; });
-    plan.skipped.push({ segment: segId, axis: /** @type {'x' | 'y'} */ (key[0]), side: /** @type {'min' | 'max'} */ (key.slice(1)), reason, distance });
+    plan.skipped.push({ segment: segId, axis: /** @type {'x' | 'y'} */ (key[0]), side: /** @type {'min' | 'max'} */ (key.slice(1)), reason, ...(room ? { room } : {}), distance });
+  };
+  /** The two pieces beside a key's split in layer i, between it and its neighbouring splits, as run leaves them. @param {Cubic} c @param {number} i @param {string} key @returns {Cubic[]} */
+  const besideSplit = (c, i, key) => {
+    const ts = [...at.values()].map((v) => v[i]).sort((a, b) => a - b);
+    const t = /** @type {number[]} */ (at.get(key))[i], k = ts.indexOf(t);
+    const lo = k > 0 ? ts[k - 1] : 0, hi = k < ts.length - 1 ? ts[k + 1] : 1;
+    return [trianglePiece(subCubic(c, lo, t)), trianglePiece(subCubic(c, t, hi))];
   };
   for (const key of keys) {
     const ts = found.map((m) => m.get(key));
@@ -169,17 +182,21 @@ function planSegment(segId, targets, cs, plan) {
     const have = ts.flatMap((t, i) => (t != null ? [i] : []));
     if (have.every((i) => nearEnd(cs[i], /** @type {number} */ (ts[i])) < SPLIT_ROOM)) { skip(key, 'near'); continue; }
     const carried = have.reduce((sum, i) => sum + /** @type {number} */ (ts[i]), 0) / have.length;
+    /** @type {string[]} */
+    const by = [];
     at.set(key, ts.map((t, i) => {
       if (t != null) return t;
       // A layer's own extremum for the key, hidden by the margin, where it has room and rounds clean; else the carried t.
       const own = hiddenExtremum(cs[i], key);
       if (own != null && nearEnd(cs[i], own) >= SPLIT_ROOM && splitCubic(cs[i], own).every((q) => splitSound(trianglePiece(q)))) return own;
+      by.push(targets[i]);
       return carried;
     }));
+    carriedBy.set(key, by);
     reconciled.add(key);
   }
   // Room for reconciled splits only, in order: end nodes, then other splits, then pieces that round clean.
-  for (const key of [...reconciled]) if (at.get(key)?.some((t, i) => !(t > 0 && t < 1) || nearEnd(cs[i], t) < SPLIT_ROOM)) skip(key, 'room');
+  for (const key of [...reconciled]) if (at.get(key)?.some((t, i) => !(t > 0 && t < 1) || nearEnd(cs[i], t) < SPLIT_ROOM)) skip(key, 'room', 'end');
   for (let changed = true; changed;) {
     changed = false;
     for (const key of [...reconciled].reverse()) {
@@ -187,26 +204,48 @@ function planSegment(segId, targets, cs, plan) {
         const p = cubicAt(c, /** @type {number[]} */ (at.get(key))[i]);
         return [...at.entries()].some(([k, ts]) => k !== key && (!reconciled.has(k) || KEY_ORDER.indexOf(k) < KEY_ORDER.indexOf(key)) && dist(p, cubicAt(c, ts[i])) < SPLIT_ROOM);
       });
-      if (crowded) { skip(key, 'room'); changed = true; break; }
+      if (crowded) { skip(key, 'room', 'crowded'); changed = true; break; }
     }
   }
   for (let changed = true; changed;) {
     changed = false;
     for (const key of [...reconciled].reverse()) {
-      const unsound = cs.some((c, i) => {
-        const ts = [...at.values()].map((v) => v[i]).sort((a, b) => a - b);
-        const t = /** @type {number[]} */ (at.get(key))[i], k = ts.indexOf(t);
-        const lo = k > 0 ? ts[k - 1] : 0, hi = k < ts.length - 1 ? ts[k + 1] : 1;
-        return [[lo, t], [t, hi]].some(([a, b]) => !splitSound(trianglePiece(subCubic(c, a, b))));
-      });
-      if (unsound) { skip(key, 'room'); changed = true; break; }
+      const unsound = cs.some((c, i) => besideSplit(c, i, key).some((q) => !splitSound(q)));
+      if (unsound) { skip(key, 'room', 'unsound'); changed = true; break; }
     }
+  }
+  // Last, the instance halfway between the layers: a reconciled node whose two blended handles turn past what rounding
+  // allows is a kink there (outlineQuality's smoothness), so the key is skipped (#483, Fable's review of PR 513).
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const key of [...reconciled].reverse()) {
+      const sides = cs.map((c, i) => { const [l, r] = besideSplit(c, i, key); return [sub(l[3], l[2]), sub(r[1], r[0])]; });
+      const mean = (/** @type {number} */ k) => scale(sides.reduce((sum, v) => add(sum, v[k]), { x: 0, y: 0 }), 1 / sides.length);
+      if (blendKinks(mean(0), mean(1))) { skip(key, 'room', 'kink'); changed = true; break; }
+    }
+  }
+  for (const key of reconciled) {
+    const ts = /** @type {number[]} */ (at.get(key));
+    (plan.reconciled ??= []).push({ segment: segId, axis: /** @type {'x' | 'y'} */ (key[0]), side: /** @type {'min' | 'max'} */ (key.slice(1)), at: Object.fromEntries(targets.map((tg, i) => [tg, ts[i]])), carried: carriedBy.get(key) ?? [] });
   }
   // Path order wins: each layer's k-th split pairs with the k-th of every other layer. Stored end first, as run splits.
   /** @type {Record<string, number[]>} */
   const splits = {};
   targets.forEach((tg, i) => { splits[tg] = [...at.values()].map((v) => v[i]).sort((a, b) => b - a); });
   plan.splits[segId] = splits;
+}
+
+/**
+ * Whether a smooth node with these handle vectors (in, out) turns past outlineQuality's smoothness allowance: half a
+ * degree, or the turn rounding to whole units can make on handles this long (src/measure/quality.js).
+ * @param {Vec} vin @param {Vec} vout
+ */
+function blendKinks(vin, vout) {
+  const a = Math.hypot(vin.x, vin.y), b = Math.hypot(vout.x, vout.y);
+  if (a < 1e-9 || b < 1e-9) return false;
+  const turn = Math.abs(Math.atan2(cross(vin, vout), vin.x * vout.x + vin.y * vout.y)) * 180 / Math.PI;
+  const rounding = (/** @type {number} */ l) => Math.atan(0.71 / l) * 180 / Math.PI;
+  return turn > Math.max(SMOOTH_TURN, rounding(a) + rounding(b));
 }
 
 /** The part of a cubic from t a to t b. @param {Cubic} c @param {number} a @param {number} b @returns {Cubic} */
@@ -223,20 +262,26 @@ function hiddenExtremum(c, key) {
   const axis = /** @type {'x' | 'y'} */ (key[0]);
   for (const t of cubicExtrema(c, axis)) {
     if (!(t > 0 && t < 1) || insideMargin(t)) continue;
-    const [p0, p1, p2, p3] = c;
-    const second = 6 * (1 - t) * (p2[axis] - 2 * p1[axis] + p0[axis]) + 6 * t * (p3[axis] - 2 * p2[axis] + p1[axis]);
-    if ((second < 0 ? 'max' : 'min') === key.slice(1)) return t;
+    if (extremumSide(c, axis, t) === key.slice(1)) return t;
   }
   return null;
 }
 
+/** Whether a layer's splits are ts strictly inside (0, 1), largest first, as run splits. @param {number[]} ts */
+const descendingTs = (ts) => ts.every((t, k) => t > 0 && t < 1 && (k === 0 || t < ts[k - 1]));
+
 /**
- * Refuse a plan a caller passes that does not fit the layers: no entry for a layer where the segment is a curve, an entry
- * where it is not, unequal counts of splits, or ts out of order (C2).
- * @param {any} plan @param {Record<string, Layer>} layers
+ * Refuse a plan a caller passes that does not fit the layers: a segment that is a curve in two or more layers left out,
+ * no entry for a layer where the segment is a curve, an entry where it is not, unequal counts of splits, or ts out of
+ * order (C2).
+ * @param {any} plan @param {Record<string, Layer>} layers @param {string[] | undefined} paths
  */
-function checkExtremesPlan(plan, layers) {
+function checkExtremesPlan(plan, layers, paths) {
   const fix = 'leave plan out and addExtremes decides it from every master';
+  // A segment that is a curve in two or more layers must be in the plan, or each layer would split it on its own.
+  for (const segId of Object.keys(planExtremes(layers, paths).splits)) {
+    if (!plan.splits?.[segId]) throw new Error(`addExtremes: plan.splits has no entry for ${segId}, a curve in more than one layer; ${fix}`);
+  }
   for (const [segId, per] of Object.entries(plan.splits ?? {})) {
     const counts = new Set();
     for (const [tg, layer] of Object.entries(layers)) {
@@ -248,7 +293,7 @@ function checkExtremesPlan(plan, layers) {
         continue;
       }
       if (!ts) throw new Error(`addExtremes: plan.splits.${segId} has no entry for layer ${tg}; ${fix}`);
-      if (ts.some((t, k) => !(t > 0 && t < 1) || (k > 0 && t >= ts[k - 1]))) throw new Error(`addExtremes: plan.splits.${segId}.${tg} must list ts between 0 and 1, largest first, such as [0.7, 0.3]; ${fix}`);
+      if (!descendingTs(ts)) throw new Error(`addExtremes: plan.splits.${segId}.${tg} must list ts between 0 and 1, largest first, such as [0.7, 0.3]; ${fix}`);
       counts.add(ts.length);
     }
     if (counts.size === 0) throw new Error(`addExtremes: plan.splits names ${segId}, which is not a curve segment in any layer; ${fix}`);
@@ -470,7 +515,30 @@ export function register(registry) {
           description: 'Set by Stemma: where each master splits, decided from every master so they keep one structure',
           properties: {
             splits: { type: 'object', additionalProperties: { type: 'object', additionalProperties: { type: 'array', items: { type: 'number', exclusiveMinimum: 0, exclusiveMaximum: 1 } } } },
-            skipped: { type: 'array', items: { type: 'object' } },
+            skipped: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  segment: { type: 'string' }, axis: { enum: ['x', 'y'] }, side: { enum: ['min', 'max'] }, reason: { enum: ['near', 'room'] }, room: { enum: ['end', 'crowded', 'unsound', 'kink'] },
+                  distance: { type: 'object', additionalProperties: { type: 'number' } },
+                },
+                required: ['segment', 'axis', 'side', 'reason', 'distance'],
+                additionalProperties: false,
+              },
+            },
+            reconciled: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  segment: { type: 'string' }, axis: { enum: ['x', 'y'] }, side: { enum: ['min', 'max'] },
+                  at: { type: 'object', additionalProperties: { type: 'number' } }, carried: { type: 'array', items: { type: 'string' } },
+                },
+                required: ['segment', 'axis', 'side', 'at', 'carried'],
+                additionalProperties: false,
+              },
+            },
           },
           required: ['splits'],
           additionalProperties: false,
@@ -484,7 +552,7 @@ export function register(registry) {
     // Every master's extrema, so a key one master has and another lacks is split in all or skipped in all (#483).
     resolveArgs(_layer, args, _env, layers) {
       if (!layers || Object.keys(layers).length < 2) return args;
-      if (args.plan) { checkExtremesPlan(args.plan, layers); return args; }
+      if (args.plan) { checkExtremesPlan(args.plan, layers, args.paths); return args; }
       return { ...args, plan: planExtremes(layers, args.paths) };
     },
     run(layer, { paths, plan }, ctx) {
@@ -519,9 +587,8 @@ export function register(registry) {
           const per = plan?.splits[segId];
           if (!per) { unplanned.push(segId); continue; }
           const ts = per[target];
-          // A layer the plan leaves out (the segment is not a curve there) splits at its own extrema, as before.
-          if (!ts) { unplanned.push(segId); continue; }
-          if (ts.some((/** @type {number} */ t, /** @type {number} */ k) => !(t > 0 && t < 1) || (k > 0 && t >= ts[k - 1]))) return ctx.fail(`plan.splits.${segId}.${target} must list ts between 0 and 1, largest first, such as [0.7, 0.3]`);
+          if (!ts) return ctx.fail(`the plan has no splits for layer ${target}; leave plan out and addExtremes decides it from every master`);
+          if (!descendingTs(ts)) return ctx.fail(`plan.splits.${segId}.${target} must list ts between 0 and 1, largest first, such as [0.7, 0.3]`);
           splitAt(segId, ts);
         }
       }
@@ -538,7 +605,7 @@ export function register(registry) {
         const d = s.distance?.[target];
         if (d == null) continue;
         const hit = segmentById(layer, s.segment);
-        ctx.warn('extremumSkipped', `Segment ${s.segment} keeps its ${s.axis === 'x' ? 'horizontal' : 'vertical'} ${s.side} ${d} units from its node: ${s.reason === 'near' ? 'every master that has it holds it that near a node, and another master has none' : 'another master has no room for a node there that rounds cleanly'}, so no master gets a node there and the masters keep one structure`, hit ? [hit.path.points[hit.seg.end].id] : []);
+        ctx.warn('extremumSkipped', `Segment ${s.segment} keeps its ${s.axis === 'x' ? 'horizontal' : 'vertical'} ${s.side} ${d} units from its node: ${s.reason === 'near' ? 'every master that has it holds it that near a node, and another master has none' : 'not every master has room there for a node that rounds cleanly and stays smooth between the masters'}, so no master gets a node there and the masters keep one structure`, hit ? [hit.path.points[hit.seg.end].id] : []);
       }
       return { created };
     },

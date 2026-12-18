@@ -3459,6 +3459,14 @@
      ]
     },
     {
+     "nodeCount": "arc/Light",
+     "equals": 9
+    },
+    {
+     "nodeCount": "arc/Bold",
+     "equals": 9
+    },
+    {
      "compatible": true
     }
    ]

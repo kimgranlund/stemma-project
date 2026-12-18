@@ -294,6 +294,7 @@ test('addExtremes skips in every master an extremum each master that has it hold
   assert.equal(skipped.length, 1, 'one warning, in the master that has the extremum');
   assert.equal(skipped[0].master, 'B');
   assert.match(skipped[0].message, /2\.2 units/);
+  assert.equal(r.undo.args.plan.skipped[0].reason, 'near', 'skipped as near, before the room rules');
   assert.deepEqual(r.warnings.filter((/** @type {any} */ w) => w.code !== 'extremumSkipped'), []);
 });
 
@@ -324,12 +325,84 @@ test('addExtremes keeps the masters together where a stray layer has a line or l
   assert.equal(q.info.L.created.length, 1);
 });
 
+// Fable's review of PR 513: one case per planning rule, each found by a seeded search and checked to need its rule.
+/** The plan addExtremes resolves for a glyph. @param {any} g */
+const planOf = (g) => registry.get('addExtremes').resolveArgs(g.layers.L, {}, {}, g.layers).plan;
+const ruleCases = [
+  // [rule, Light, Bold, the key skipped (axis + side)]
+  ['end', [[17, 274], [69, 10], [125, 295], [121, 242]], [[9, 265], [80, 2], [114, 280], [128, 255]], 'xmax'],
+  ['crowded', [[208, 33], [253, 107], [83, 184], [142, 167]], [[206, 47], [240, 110], [88, 174], [145, 175]], 'ymax'],
+  ['unsound', [[123, 232], [222, 113], [278, 225], [157, 125]], [[114, 247], [215, 125], [266, 217], [155, 112]], 'ymin'],
+  ['kink', [[112, 24], [26, 82], [26, 288], [283, 190]], [[124, 102], [22, -42], [-41, 389], [166, 104]], 'ymin'],
+];
+for (const [rule, light, bold, key] of ruleCases) {
+  test(`addExtremes skips a reconciled extreme in every master by its ${rule} rule, and warns (#483)`, () => {
+    const g = cubicGlyph({ L: light, B: bold });
+    const skip = planOf(g).skipped.find((/** @type {any} */ x) => x.axis + x.side === key);
+    assert.ok(skip, `${key} is skipped`);
+    assert.deepEqual([skip.reason, skip.room], ['room', rule]);
+    const r = extremesAll(g);
+    assert.deepEqual(structure(r.glyph.layers.L), structure(r.glyph.layers.B));
+    assert.deepEqual(r.info.L.created, r.info.B.created);
+    assert.ok(r.warnings.some((/** @type {any} */ w) => w.code === 'extremumSkipped'));
+    assert.deepEqual(r.warnings.filter((/** @type {any} */ w) => !['extremumSkipped'].includes(w.code)), []);
+  });
+}
+
+test('addExtremes splits a master that lacks an extreme at its own root hidden by the margin, where that has room (#483)', () => {
+  // Light's horizontal max is inside the margin; Bold's is hidden by it (t 0.98+), with room and clean pieces.
+  const g = cubicGlyph({ L: [[117, 33], [248, 170], [277, 41], [276, 189]], B: [[103, 32], [239, 176], [284, 39], [282, 176]] });
+  const rec = planOf(g).reconciled.find((/** @type {any} */ x) => x.axis + x.side === 'xmax');
+  assert.ok(rec, 'xmax is reconciled');
+  assert.deepEqual(rec.carried, [], 'no master takes the carried t');
+  const bold = g.layers.B.paths[0].points.map((/** @type {any} */ q) => ({ x: q.x, y: q.y }));
+  assert.ok(Math.abs(cubicExtrema(bold, 'x').find((t) => t > 0.97) - rec.at.B) < 1e-9, 'Bold splits at its own root');
+  const r = extremesAll(g);
+  assert.deepEqual(structure(r.glyph.layers.L), structure(r.glyph.layers.B));
+});
+
+test('addExtremes reconciles a pair the masters merge differently (#483)', () => {
+  // Both masters have a horizontal and a vertical min within 0.01 in t, which merge: Light keeps the horizontal one and
+  // Bold the vertical one. So each key is one a master lacks; the vertical min crowds and goes, the horizontal one stays.
+  const g = cubicGlyph({ L: [[293, 237], [201, 175], [145, 80], [289, 273]], B: [[296, 240], [198, 178], [147, 78], [293, 276]] });
+  const rec = planOf(g).reconciled.find((/** @type {any} */ x) => x.axis + x.side === 'xmin');
+  assert.ok(rec, 'xmin is reconciled, not split per master');
+  assert.deepEqual(rec.carried, ['B']);
+  const r = extremesAll(g);
+  assert.deepEqual(structure(r.glyph.layers.L), structure(r.glyph.layers.B));
+});
+
+test('addExtremes pairs splits by path order where the masters meet their extremes in a different order (#483)', () => {
+  const g = cubicGlyph({ L: [[213, 179], [47, 85], [238, 225], [149, 26]], B: [[220, 166], [35, 80], [230, 218], [153, 28]] });
+  const plan = planOf(g);
+  assert.deepEqual(plan.skipped, []);
+  assert.equal(plan.splits.s5.L.length, 4);
+  const r = extremesAll(g);
+  assert.deepEqual(structure(r.glyph.layers.L), structure(r.glyph.layers.B));
+  assert.deepEqual(r.info.L.created, r.info.B.created);
+});
+
+test('addExtremes then deleteNodes on the new nodes gives back every master (#483)', () => {
+  const g = cubicGlyph({ L: dip, B: flat });
+  const r = extremesAll(g);
+  const back = forAllMasters(registry, 'deleteNodes')(r.glyph, { ids: r.info.L.created });
+  for (const m of ['L', 'B']) {
+    assert.deepEqual(structure(back.glyph.layers[m]), structure(g.layers[m]));
+    assert.ok(deviation(back.glyph.layers[m], g.layers[m]) < 0.5, `${m} keeps its shape`);
+  }
+});
+
 test('addExtremes refuses a plan that does not fit the masters, whole (#483)', () => {
   const g = cubicGlyph({ L: dip, B: flat });
   assert.throws(() => extremesAll(g, { plan: { splits: { s5: { L: [0.5] } } } }), /plan\.splits\.s5 has no entry for layer B/);
   assert.throws(() => extremesAll(g, { plan: { splits: { s5: { L: [0.5], B: [0.6, 0.3] } } } }), /a different number of times/);
   assert.throws(() => extremesAll(g, { plan: { splits: { s5: { L: [0.3, 0.6], B: [0.3, 0.6] } } } }), /largest first/);
-  assert.throws(() => extremesAll(g, { plan: { splits: { s9: { L: [0.5], B: [0.5] } } } }), /not a curve segment/);
+  assert.throws(() => extremesAll(g, { plan: { splits: { s5: { L: [0.5], B: [0.4] }, s9: { L: [0.5], B: [0.5] } } } }), /not a curve segment/);
+  assert.throws(() => extremesAll(g, { plan: { splits: {} } }), /no entry for s5/, 'a plan that leaves out a shared curve');
+  // A malformed skip is refused in every master alike, so none is split (Fable's review of PR 513).
+  assert.throws(() => extremesAll(g, { plan: { splits: { s5: { L: [0.5], B: [0.5] } }, skipped: [{ distance: { L: 1 } }] } }), /skipped/);
+  // One master given a plan for another (scope this) is refused, not split on its own.
+  assert.throws(() => extremesAll(g, { plan: { splits: { s5: { L: [0.5] } } } }, { masters: ['B'] }), /no splits for layer B/);
   // A plan that fits is run as given.
   const r = extremesAll(g, { plan: { splits: { s5: { L: [0.5], B: [0.4] } } } });
   assert.deepEqual(structure(r.glyph.layers.L), structure(r.glyph.layers.B));

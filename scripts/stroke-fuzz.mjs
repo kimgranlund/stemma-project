@@ -32,6 +32,13 @@ const recordsOut = opt('--records', '');
 const show = Number(opt('--show', '-1'));
 if (!['strokes', 'twocurve'].includes(fuzz)) { console.error(`stroke-fuzz: --fuzz is strokes or twocurve, not ${fuzz}`); process.exit(2); }
 
+/** A short hash of a string (FNV-1a), to compare geometry without keeping it. @param {string} text */
+function fnv(text) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193) >>> 0;
+  return h.toString(16);
+}
+
 /** Caps fixed in the first commit of #483's PR 2, before the rule was tuned (Fable's approval of revision 4). */
 export const CAPS = { roomShare: 0.35, triangleShare: 0.012, kinkShare: 0.02 };
 
@@ -122,7 +129,7 @@ async function runFuzz(dir) {
   const { createSampleFont } = await imp('src/data/sampleFont.js');
   const { roundLayer, segmentsOf, segmentCubic } = await imp('src/core/model.js');
   const { checkGlyph } = await imp('src/core/checks.js');
-  const { cubicExtrema } = await imp('src/core/geometry.js');
+  const { cubicExtrema, cubicAt } = await imp('src/core/geometry.js');
   const { blendLayers } = await imp('src/core/interpolate.js');
   const { outlineQuality } = await imp('src/measure/quality.js');
   const font0 = createSampleFont();
@@ -132,41 +139,96 @@ async function runFuzz(dir) {
   const keys = (c) => ['x', 'y'].flatMap((ax) => cubicExtrema(c, ax).filter((/** @type {number} */ t) => t > 0.02 && t < 0.98).map((/** @type {number} */ t) => {
     const e = 1e-4, a = c.map((/** @type {any} */ p) => p[ax]);
     const at = (/** @type {number} */ u) => { const v = 1 - u; return v * v * v * a[0] + 3 * v * v * u * a[1] + 3 * v * u * u * a[2] + u * u * u * a[3]; };
-    return `${ax}${at(t) > at(Math.max(0, t - e)) ? 'max' : 'min'}`;
+    return { key: `${ax}${at(t) > at(Math.max(0, t - e)) ? 'max' : 'min'}`, t };
   }));
+  /**
+   * The drawn segment (by id) a point of the final layer lies on: from the point, on along its path to the first node
+   * the drawn layer has. @param {any} drawnLayer @param {any} layer @param {string | undefined} id
+   */
+  const originalSegment = (drawnLayer, layer, id) => {
+    if (!id) return '';
+    const drawnIds = new Set(drawnLayer.paths.flatMap((/** @type {any} */ p) => p.points.map((/** @type {any} */ q) => q.id)));
+    for (const p of layer.paths) {
+      const k = p.points.findIndex((/** @type {any} */ q) => q.id === id);
+      if (k < 0) continue;
+      for (let j = 0; j < p.points.length; j++) {
+        const q = p.points[(k + j) % p.points.length];
+        if (q.kind === 'node' && drawnIds.has(q.id)) return 's' + q.id.slice(1);
+      }
+    }
+    return '';
+  };
   const records = [];
   for (let i = 0; i < count; i++) {
     const args = makeStroke(r, fuzz);
     if (show >= 0 && i !== show) continue;
     if (show >= 0) console.log(JSON.stringify(args));
-    const rec = { i, error: null, differ: false, codes: {}, skipped: [], disagree: 0, kinks: 0, nodes: 0 };
+    const rec = { i, error: null, differ: false, codes: {}, cells: {}, skipped: [], disagree: 0, kinks: 0, geometry: '', carried: { nodes: 0, kinks: 0 }, hidden: { nodes: 0, kinks: 0 }, swapped: { segments: 0, kinks: 0 } };
     try {
       const step = (/** @type {any[]} */ extra) => runStepsOnFont(registry, font0, masters[0], [{ op: 'createGlyph', args: { glyph: 'g' } }, { op: 'addStroke', glyph: 'g', args }, ...extra]);
       const drawn = step([]);
       const g0 = drawn.font.glyphs.g;
-      // Disagreeing keys: a key one master has inside a segment and another lacks.
-      const segs = g0.layers[masters[0]].paths.flatMap((/** @type {any} */ p) => segmentsOf(p).filter((/** @type {any} */ s) => s.type === 'cubic').map((/** @type {any} */ s) => [p.id, p.points[s.end].id]));
+      /** One master's cubic for a segment, by path id and end node id. @param {string} m @param {string} pid @param {string} end */
+      const cubicOf = (m, pid, end) => { const path = g0.layers[m].paths.find((/** @type {any} */ p) => p.id === pid); const seg = path && segmentsOf(path).find((/** @type {any} */ x) => path.points[x.end].id === end); return seg && seg.type === 'cubic' ? segmentCubic(path, seg) : null; };
+      // Disagreeing keys: a key one master has inside a segment and another lacks. Swapped: the keys every master has
+      // come in a different order along the segment.
+      const segs = g0.layers[masters[0]].paths.flatMap((/** @type {any} */ p) => segmentsOf(p).filter((/** @type {any} */ x) => x.type === 'cubic').map((/** @type {any} */ x) => [p.id, p.points[x.end].id]));
+      /** @type {Set<string>} */
+      const swappedSegs = new Set();
       for (const [pid, end] of segs) {
-        const per = masters.map((m) => { const path = g0.layers[m].paths.find((/** @type {any} */ p) => p.id === pid); const seg = path && segmentsOf(path).find((/** @type {any} */ s) => path.points[s.end].id === end); return seg && seg.type === 'cubic' ? keys(segmentCubic(path, seg)) : null; });
+        const per = masters.map((m) => { const c = cubicOf(m, pid, end); return c ? keys(c) : null; });
         if (per.some((k) => !k)) continue;
-        const all = new Set(per.flat());
-        for (const k of all) if (!per.every((ks) => ks.includes(k))) rec.disagree++;
+        const ks = /** @type {{ key: string, t: number }[][]} */ (per);
+        const all = new Set(ks.flatMap((k) => k.map((e) => e.key)));
+        for (const k of all) if (!ks.every((list) => list.some((e) => e.key === k))) rec.disagree++;
+        const common = [...all].filter((k) => ks.every((list) => list.some((e) => e.key === k)));
+        const order = ks.map((list) => list.filter((e) => common.includes(e.key)).sort((a, b) => a.t - b.t).map((e) => e.key).join());
+        if (new Set(order).size > 1) swappedSegs.add('s' + end.slice(1));
       }
-      // The skips addExtremes plans, where it plans across masters (none on a commit before #483).
+      rec.swapped.segments = swappedSegs.size;
+      // The skips and reconciled splits addExtremes plans, where it plans across masters (none on a commit before #483).
       const def = registry.get('addExtremes');
       const planned = def.resolveArgs ? def.resolveArgs(g0.layers[masters[0]], {}, {}, g0.layers).plan : null;
-      for (const s of planned?.skipped ?? []) rec.skipped.push({ masters: Object.keys(s.distance), reason: s.reason, distance: s.distance });
+      for (const s of planned?.skipped ?? []) rec.skipped.push({ segment: s.segment, masters: Object.keys(s.distance), reason: s.reason, distance: s.distance });
       const done = step([{ op: 'addExtremes', glyph: 'g', args: {} }]);
       const g = done.font.glyphs.g;
       const rounded = { ...g, layers: Object.fromEntries(Object.entries(g.layers).map(([m, l]) => [m, roundLayer(l)])) };
       const found = checkGlyph(rounded);
       rec.differ = found.some((w) => w.code === 'incompatible');
-      for (const w of found) if (w.master) { const k = `${w.master}:${w.code}`; rec.codes[k] = (rec.codes[k] ?? 0) + 1; }
+      for (const w of found) {
+        if (!w.master) continue;
+        const k = `${w.master}:${w.code}`;
+        rec.codes[k] = (rec.codes[k] ?? 0) + 1;
+        // The segment of the drawn outline the finding is on: walk on from its point to the next node the stroke drew.
+        const seg = originalSegment(g0.layers[w.master], rounded.layers[w.master], w.ids?.[0]);
+        const cell = `${k}:${seg}`;
+        rec.cells[cell] = (rec.cells[cell] ?? 0) + 1;
+      }
+      rec.geometry = fnv(JSON.stringify(masters.map((m) => rounded.layers[m].paths.map((/** @type {any} */ p) => p.points.map((/** @type {any} */ q) => [q.x, q.y, q.kind])))));
       if (!rec.differ) {
         const mid = blendLayers(masters.map((m) => rounded.layers[m]), masters.map(() => 1 / masters.length), 'g');
-        if (mid.layer) { const row = outlineQuality(mid.layer).rows.find((x) => x.check === 'smoothness'); rec.kinks = row ? row.at.length : 0; }
+        if (mid.layer) {
+          const row = outlineQuality(mid.layer).rows.find((x) => x.check === 'smoothness');
+          const kinked = new Set(row ? row.at : []);
+          rec.kinks = kinked.size;
+          // Each reconciled split's node, found in the first master near where the plan put it.
+          const drawnIds = new Set(g0.layers[masters[0]].paths.flatMap((/** @type {any} */ p) => p.points.map((/** @type {any} */ q) => q.id)));
+          const fresh = rounded.layers[masters[0]].paths.flatMap((/** @type {any} */ p) => p.points.filter((/** @type {any} */ q) => q.kind === 'node' && !drawnIds.has(q.id)));
+          for (const r of planned?.reconciled ?? []) {
+            const end = 'n' + r.segment.slice(1);
+            const path = g0.layers[masters[0]].paths.find((/** @type {any} */ p) => p.points.some((/** @type {any} */ q) => q.id === end));
+            const c = path && cubicOf(masters[0], path.id, end);
+            if (!c) continue;
+            const at = cubicAt(c, r.at[masters[0]]);
+            const node = fresh.map((/** @type {any} */ q) => ({ q, d: Math.hypot(q.x - at.x, q.y - at.y) })).sort((a, b) => a.d - b.d)[0];
+            if (!node || node.d > 2) continue;
+            const bucket = r.carried.length ? rec.carried : rec.hidden;
+            bucket.nodes++;
+            if (kinked.has(node.q.id)) bucket.kinks++;
+          }
+          for (const id of kinked) if (swappedSegs.has(originalSegment(g0.layers[masters[0]], rounded.layers[masters[0]], id))) rec.swapped.kinks++;
+        }
       }
-      rec.nodes = g.layers[masters[0]].paths.reduce((/** @type {number} */ n, /** @type {any} */ p) => n + p.points.filter((/** @type {any} */ q) => q.kind !== 'offcurve').length, 0);
     } catch (/** @type {any} */ err) { rec.error = err.message; }
     if (show >= 0) console.log(JSON.stringify(rec));
     records.push(rec);
@@ -189,6 +251,9 @@ function totals(rs) {
     kinks: rs.reduce((t, x) => t + x.kinks, 0), disagree: rs.reduce((t, x) => t + x.disagree, 0),
     skippedNear: sk.filter((s) => s.reason === 'near').length, skippedRoom: sk.filter((s) => s.reason === 'room').length,
     skippedDistanceMedian: dist.length ? dist[Math.floor(dist.length / 2)] : null,
+    carriedNodes: rs.reduce((t, x) => t + (x.carried?.nodes ?? 0), 0), carriedKinks: rs.reduce((t, x) => t + (x.carried?.kinks ?? 0), 0),
+    hiddenNodes: rs.reduce((t, x) => t + (x.hidden?.nodes ?? 0), 0), hiddenKinks: rs.reduce((t, x) => t + (x.hidden?.kinks ?? 0), 0),
+    swappedSegments: rs.reduce((t, x) => t + (x.swapped?.segments ?? 0), 0), swappedKinks: rs.reduce((t, x) => t + (x.swapped?.kinks ?? 0), 0),
   };
 }
 
@@ -212,22 +277,28 @@ async function main() {
       execFileSync(process.execPath, [fileURLToPath(import.meta.url), '--fuzz', fuzz, '--seed', String(seed), '--count', String(count), '--root', tree, '--records', file], { stdio: 'inherit' });
       const was = JSON.parse(readFileSync(file, 'utf8'));
       out.base = { ref: base, ...totals(was) };
-      const skippedIn = (/** @type {any} */ rec, /** @type {string} */ m) => rec.skipped.some((/** @type {any} */ s) => s.masters.includes(m));
-      const gained = (/** @type {string} */ code) => records.filter((x, i) => codeSum(x, code) > codeSum(was[i], code));
-      const triangleOff = gained('handleTriangle').filter((x, i) => Object.keys(x.codes).some((k) => k.endsWith(':handleTriangle') && x.codes[k] > (was[i].codes[k] ?? 0) && !skippedIn(x, k.split(':')[0])));
-      const missingOff = records.filter((x, i) => Object.keys(x.codes).some((k) => k.endsWith(':missingExtremum') && x.codes[k] > (was[i].codes[k] ?? 0) && !skippedIn(x, k.split(':')[0])));
+      // A finding gained in one master on one drawn segment, against the same stroke on the base commit.
+      /** @param {string} code @returns {{ i: number, cell: string }[]} */
+      const gainedCells = (code) => records.flatMap((x) => Object.entries(x.cells ?? {}).filter(([cell, n]) => cell.split(':')[1] === code && n > (was[x.i].cells?.[cell] ?? 0)).map(([cell]) => ({ i: x.i, cell })));
+      /** Whether a gain is on a segment named in plan.skipped, with its master among those that have the extreme. @param {{ i: number, cell: string }} g */
+      const onSkip = (g) => { const [m, , seg] = g.cell.split(':'); return records[g.i].skipped.some((/** @type {any} */ s) => s.segment === seg && s.masters.includes(m)); };
+      const strokesOf = (/** @type {{ i: number }[]} */ gs) => [...new Set(gs.map((g) => g.i))];
+      const triangle = gainedCells('handleTriangle'), missing = gainedCells('missingExtremum'), zero = gainedCells('zeroHandle');
+      const triangleOff = triangle.filter((g) => !onSkip(g)), missingOff = missing.filter((g) => !onSkip(g));
       const agreeing = records.filter((x, i) => x.disagree === 0 && !was[i].differ);
+      const carriedShare = head.carriedNodes ? head.carriedKinks / head.carriedNodes : 0;
       const lines = {
         '1 no stroke whose masters differ': head.differ === 0,
-        '2a no stroke gains a zero handle': gained('zeroHandle').length === 0,
-        [`2b handleTriangle gains on at most ${CAPS.triangleShare * 100}% of strokes, each on a skipped extreme`]: gained('handleTriangle').length <= CAPS.triangleShare * count && triangleOff.length === 0,
-        '3a every missingExtremum gained is on a skipped extreme': missingOff.length === 0,
+        '2a no stroke gains a zero handle': zero.length === 0,
+        [`2b handleTriangle gains on at most ${CAPS.triangleShare * 100}% of strokes, each on a piece of a segment named in plan.skipped`]: strokesOf(triangle).length <= CAPS.triangleShare * count && triangleOff.length === 0,
+        '3a every missingExtremum gained is on a segment named in plan.skipped': missingOff.length === 0,
         [`3b no-room skips at most ${CAPS.roomShare * 100}% of disagreeing keys`]: head.skippedRoom <= CAPS.roomShare * Math.max(1, head.disagree),
-        '4 agreeing strokes keep their node counts': agreeing.every((x) => x.nodes === was[x.i].nodes),
-        [`5 kinks halfway gain at most ${CAPS.kinkShare * 100}% of disagreeing keys`]: head.kinks - out.base.kinks <= CAPS.kinkShare * Math.max(1, head.disagree),
+        '4 strokes whose masters agree on every key keep their rounded geometry in every master': agreeing.every((x) => x.geometry === was[x.i].geometry),
+        [`5 carried-t nodes that kink halfway at most ${CAPS.kinkShare * 100}% of carried-t nodes`]: carriedShare <= CAPS.kinkShare,
         'no stroke errors': head.errors === 0,
       };
-      out.gained = { zeroHandle: gained('zeroHandle').map((x) => x.i), handleTriangle: gained('handleTriangle').map((x) => x.i), triangleOffSkip: triangleOff.map((x) => x.i), missingOffSkip: missingOff.map((x) => x.i) };
+      out.line5 = { carried: `${head.carriedKinks} of ${head.carriedNodes}`, hidden: `${head.hiddenKinks} of ${head.hiddenNodes}`, swappedSegments: head.swappedSegments, swappedKinks: head.swappedKinks };
+      out.gained = { zeroHandle: strokesOf(zero), handleTriangle: strokesOf(triangle), triangleOffSkip: strokesOf(triangleOff), missingOffSkip: strokesOf(missingOff), missingCells: missing.length };
       out.lines = lines;
       failed = Object.values(lines).some((v) => !v);
     } finally {
@@ -240,6 +311,7 @@ async function main() {
     console.log(`${fuzz}, seed ${seed}, ${count} strokes`);
     for (const [name, t] of Object.entries({ head, ...(out.base ? { [`base ${base}`]: out.base } : {}) })) console.log(`  ${name}: ${JSON.stringify(t)}`);
     if (out.lines) for (const [line, ok] of Object.entries(out.lines)) console.log(`  ${ok ? 'pass' : 'FAIL'}  ${line}`);
+    if (out.line5) console.log(`  line 5 by kind: ${JSON.stringify(out.line5)}`);
     if (out.gained) console.log(`  gained: ${JSON.stringify(out.gained)}`);
   }
   process.exit(failed ? 1 : 0);
