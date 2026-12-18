@@ -102,7 +102,9 @@ export function saveState({ store, session, now, newSessionId, attachments, hook
     // state does not claim a folder that was never written (#491).
     const before = linked;
     linked = { handle, name };
-    try { return await save(); } catch (err) { linked = before; throw err; }
+    const mine = linked;
+    // Put back only the link this call made: an open that finished meanwhile has set its own.
+    try { return await save(); } catch (err) { if (linked === mine) linked = before; throw err; }
   }
 
   return {

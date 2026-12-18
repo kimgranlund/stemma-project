@@ -328,6 +328,9 @@ async function failedSave(page) {
   const count = () => page.evaluate(() => window.stemma.diagnostics.view().length);
   const before = await count();
   const family = await page.evaluate(() => window.stemma.session.font.familyName);
+  const state = () => page.evaluate(() => { const n = document.querySelector('[data-act="save-state"]'); return `${n.dataset.state} | ${n.textContent}`; });
+  const stateBefore = await state();
+  check(await page.evaluate(() => window.stemma.files.files.dirty()), 'the font has unsaved changes before the save');
   await page.evaluate(() => { const store = window.stemma.files.store; window.realSave = store.save; store.save = () => Promise.reject(new Error('The browser storage is full')); });
   await page.click('[data-menu="app"] summary');
   await page.click('[data-act="save"]');
@@ -337,7 +340,30 @@ async function failedSave(page) {
   const entry = await page.evaluate(() => window.stemma.diagnostics.view().at(-1));
   check(entry.message === `${family} was not saved: The browser storage is full` && entry.level === 'error', `the entry names the font and the reason (${entry.message})`);
   check(/^save; refused by/.test(entry.detail ?? ''), `its trace says it was a save (${entry.detail})`);
-  check(await page.getAttribute('[data-act="save-state"]', 'data-state') !== 'saved', 'the font still shows as not saved');
+  check(await page.evaluate(() => window.stemma.files.files.dirty()), 'the font still has unsaved changes');
+  check(await state() === stateBefore, `the save state is unchanged (${stateBefore} -> ${await state()})`);
+  // A link whose sync fails: the browser copy is written, no folder stays linked, and the save state says so.
+  const n = await count();
+  await page.evaluate(() => {
+    window.realPicker = window.showDirectoryPicker;
+    window.showDirectoryPicker = () => Promise.resolve({ name: 'Fonts', kind: 'directory' });
+    const store = window.stemma.files.store; window.realSync = store.syncLinked;
+    store.syncLinked = () => Promise.reject(new Error('The folder was moved'));
+  });
+  await page.click('[data-menu="app"] summary');
+  const linkable = await page.locator('[data-act="link"]').count();
+  if (linkable) {
+    await page.click('[data-act="link"]');
+    const got = await page.waitForFunction((k) => window.stemma.diagnostics.view().length > k, n, { timeout: 15000 }).then(() => true, () => false);
+    if (!got) fail('a link whose sync failed left no entry in the Problems list');
+    else {
+      const e = await page.evaluate(() => window.stemma.diagnostics.view().at(-1));
+      check(e.message === 'Fonts was not linked for saving (the font was saved in this browser): The folder was moved', `the entry says the browser copy was saved (${e.message})`);
+      check(await page.evaluate(() => window.stemma.files.linked) === null, 'no folder stays linked');
+      check(await state() === 'saved | Saved', `the save state shows the browser copy, not the folder (${await state()})`);
+    }
+  } else fail('Link a folder for saving is not in the menu');
+  await page.evaluate(() => { window.showDirectoryPicker = window.realPicker; window.stemma.files.store.syncLinked = window.realSync; });
 }
 
 (async () => {

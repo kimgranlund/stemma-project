@@ -173,10 +173,12 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
         status(err.message);
         if (failure) onFailed({ action: failure.action, file: typeof failure.file === 'function' ? failure.file() : failure.file, error: err });
       }
+      // A save that wrote the browser copy but not the folder, or a link rolled back, changes the save state too.
       showState();
       return null;
     }
   }
+
   const savedMsg = (r) => [
     `Saved ${r.saved} in this browser (${r.filesChanged} file${r.filesChanged === 1 ? '' : 's'} changed)`,
     r.linked && (r.conflicts ? `${r.conflicts.length} file(s) changed on disk were not overwritten: ${r.conflicts.slice(0, 3).join(', ')}` : `synced to ${r.linked}`),
@@ -204,7 +206,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
     e.preventDefault();
     const input = q('save-as').elements.family;
     const name = input.value;
-    run(() => session.recorded(`save --as "${name.replace(/"/g, '')}"`, () => project({ action: 'copy', name })), (r) => { input.value = ''; return `Saved a copy as ${r.familyName} (${r.saved}); ${r.copiedFrom ? 'the original is unchanged' : 'it is a new project'}`; }, { action: 'save as', file: name.trim() || 'the copy' });
+    run(() => session.recorded(`save --as "${name.replace(/"/g, '')}"`, () => project({ action: 'copy', name })), (r) => { input.value = ''; return `Saved a copy as ${r.familyName} (${r.saved}); ${r.copiedFrom ? 'the original is unchanged' : 'it is a new project'}`; }, name.trim() ? { action: 'save as', file: name.trim() } : undefined);
   };
   el.querySelector('[data-menu="app"]').addEventListener('toggle', (e) => { if (/** @type {HTMLDetailsElement} */ (e.target).open) refreshProjects(); }, { signal });
   // The save state stays on show beside the menu.

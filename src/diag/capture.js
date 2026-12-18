@@ -1,6 +1,7 @@
 // The problems buffer (docs/design/problems-and-diagnostics.md): every error
 // the page, the workers, the chat, the gateway and the canvas report, in one
-// ring buffer the Problems tab, the report form and Export all all read.
+// ring buffer the Problems tab, the report form and Export all all read; and
+// fileFailureEntry, the entry a failed File menu action records (#486, #491).
 //
 // record() is O(1): repeats of the same source, level and message within the
 // merge window add to one entry's count. Redaction runs on the message every

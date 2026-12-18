@@ -224,10 +224,19 @@ test('a linked folder that fails to sync marks the error as the sync stage, afte
   assert.equal(err.folder, 'Disk copy');
   assert.equal((await store.list()).length, 1, 'the browser copy was written');
   assert.equal(files.linked, null, 'a link that failed leaves no folder linked');
-  // A save that fails before the sync is not marked.
+  // A relink that fails keeps the folder linked before; a linked save that fails before the sync is not marked.
+  store.syncLinked = async () => ({ written: [], conflicts: [] });
+  await files.link({ name: 'First folder' });
+  assert.equal(files.linked?.name, 'First folder');
+  store.syncLinked = async () => { throw new Error('The folder was moved'); };
+  await assert.rejects(files.link({ name: 'Second folder' }), /The folder was moved/);
+  assert.equal(files.linked?.name, 'First folder', 'the earlier link stays');
   store.save = async () => { throw new Error('The browser storage is full'); };
   const before = await files.save().then(() => null, (e) => e);
-  assert.equal(before?.stage, undefined);
+  assert.ok(before, 'the linked save rejects');
+  assert.equal(before.message, 'The browser storage is full');
+  assert.equal(before.stage, undefined);
+  assert.equal(files.linked?.name, 'First folder');
 });
 
 // ---------------------------------------------------------------- checkpoints
