@@ -9,7 +9,7 @@
 //
 // After the generated body it appends the P3 patch that `p3Patch` derives from it (issue #395, docs/design/ui-colors.md):
 // the generator's P3 rule for dark comes after its sRGB rule for dark with more contrast, so without the patch a P3
-// screen shows 87 variables of that mode in plain dark. --check rebuilds the patch from the body and fails if the file's
+// screen shows 86 variables of that mode in plain dark (87 when #395 was found). --check rebuilds the patch from the body and fails if the file's
 // differs, and fails any variable a P3 screen would still show in another mode's colour (`p3Leaks`).
 //
 //   node <ui-colors>/scripts/system.mjs --request src/ui/colors.request.json --out /tmp/colors

@@ -225,9 +225,9 @@ export function roleIn(token, mode) {
  * @type {Readonly<Record<string, number>>}
  */
 export const KNOWN = {
-  'dark-contrast --selection and --agent': 7.3,
+  'dark-contrast --selection and --agent': 8.4,
   // The same on a Display P3 screen: the P3 upgrade widens chroma, never the lightness the two converge on.
-  'dark-contrast p3 --selection and --agent': 8.0,
+  'dark-contrast p3 --selection and --agent': 9.3,
 };
 
 /** The colour tokens as CSS, for src/tokens.css: light on the root, then only what another mode re-points. */
