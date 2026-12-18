@@ -33,6 +33,13 @@ const HATCH_ANGLE_TOLERANCE = 3, HATCH_STEP_TOLERANCE = 0.1;
 const round3 = (/** @type {number} */ v) => Math.round(v * 1000) / 1000;
 const round1 = (/** @type {number} */ v) => Math.round(v * 10) / 10;
 
+/** Why a line-fill's lines are not rebuilt, by the reader's direction for them. @type {Record<string, string>} */
+const UNDRAWN_FILL = {
+  'follows-form': 'the lines follow the form, which fill with lines cannot rebuild yet',
+  parallel: 'the lines run parallel, but their pitch or weight could not be read',
+  unread: 'the direction of the lines could not be read',
+};
+
 /**
  * The step that rebuilds a line-fill's lines as a live hatch (#499): fill with lines on the whole
  * glyph at the lines' angle in font units, with the step and weight in stems, so a change to the
@@ -41,7 +48,7 @@ const round1 = (/** @type {number} */ v) => Math.round(v * 10) / 10;
  * @returns {{ op: string, glyph: string, args: Record<string, any> } | { note: string } | null}
  */
 function hatchStep(glyph, fill) {
-  if (fill.direction !== 'parallel' || fill.fontAngle == null) return { note: fill.direction === 'follows-form' ? 'the lines follow the form, which fill with lines cannot rebuild yet, so only the envelope is drawn' : 'the lines run parallel, but their pitch or weight could not be read, so only the envelope is drawn' };
+  if (fill.direction !== 'parallel' || fill.fontAngle == null) return { note: `${UNDRAWN_FILL[fill.direction] ?? UNDRAWN_FILL.unread}, so only the envelope is drawn` };
   if (!(fill.stem > 0) || !(fill.pitch > 0) || !(fill.weight > 0)) return { note: 'the lines could not be measured in stems, so only the envelope is drawn' };
   return { op: 'attachTreatment', glyph, args: { type: 'fillLines', target: { shape: '*' }, params: { pattern: 'hatch', angle: fill.fontAngle, step: `${round3(fill.pitch / fill.stem)}stem`, weight: `${round3(fill.weight / fill.stem)}stem` } } };
 }
