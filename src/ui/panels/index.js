@@ -34,7 +34,6 @@ import { groupPanel } from './group.js';
  * @typedef {object} Panel
  * @property {string} id      the rail id, also the pane's data-pane and the saved layout's rail value
  * @property {string} label   the rail label and the pane heading
- * @property {string} [railLabel]  a shorter rail label when label is too wide for the 48 px rail (the pane heading keeps label)
  * @property {string} icon    the rail button's icon: a Phosphor name with a file in src/vendor/phosphor/ and an
  *   `.icon-<name>` rule in src/app.css
  * @property {string} title   the rail button's tooltip
