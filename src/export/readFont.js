@@ -7,7 +7,8 @@
 //     report: { flavor, tables, names, notRead } — what the store's import report says.
 //
 // Read: head, hhea, hmtx, maxp, cmap (the Unicode subtables), name, OS/2, post, and the CFF table:
-// its charset (glyph names) and its Type 2 charstrings with global and local subroutines.
+// its charset (glyph names, or CIDs in a CID-keyed font) and its Type 2 charstrings with global and local
+// subroutines, a CID-keyed font's through each glyph's Font DICT (readCidLayout in cff.js).
 // Not read in this slice, and named in the report: TrueType outlines, GPOS and GDEF (kerning and
 // mark anchors), GSUB, hints, and every other table.
 //
@@ -16,9 +17,10 @@
 // Font Format Specification, and #5177, The Type 2 Charstring Format, as cited in src/export/cff.js.
 
 import { readSfnt } from './sfnt.js';
-import { readIndex, readDict, PRIV } from './cff.js';
+import { readIndex, readDict, readCidLayout, PRIV } from './cff.js';
 import { STANDARD_STRINGS } from './cffStrings.js';
 import { drain } from '../core/slices.js';
+import { codePointName } from '../core/unicode.js';
 
 /** Top DICT operators this reader needs (two-byte ones as 1200 + b1). */
 const TOP = { charset: 15, Encoding: 16, CharStrings: 17, Private: 18, ROS: 1230, FDArray: 1236 };
@@ -83,7 +85,7 @@ function* readFont(bytes) {
   const widths = readWidths(view('hmtx'), hhea.getUint16(34), numGlyphs);
   const { map: unicodes, dropped } = yield* readCmap(tables.get('cmap'), numGlyphs);
   const names = readNames(tables.get('name'));
-  const cff = yield* readCffGlyphs(tables.get('CFF '), numGlyphs, pointBudget(bytes.length));
+  const cff = yield* readCffGlyphs(tables.get('CFF '), numGlyphs, pointBudget(bytes.length), unitsPerEm);
 
   const metrics = {
     ascender: os2 && os2.byteLength >= 72 ? os2.getInt16(68) : hhea.getInt16(4),
@@ -94,26 +96,29 @@ function* readFont(bytes) {
   };
 
   // Glyph names: the CFF charset's, as Glyphs keeps the file's own names on request; a font without
-  // a charset gets uniXXXX names from cmap, and glyphN for glyphs no code point maps to.
+  // a charset gets uniXXXX (or uXXXXX past U+FFFF) names from cmap, and glyphN for glyphs no code point
+  // maps to; a CID-keyed font, which carries no names, cidNNNNN by its CID.
   const byGlyph = new Map();
   for (const [code, gid] of unicodes) {
     if (!byGlyph.has(gid)) byGlyph.set(gid, []);
     byGlyph.get(gid).push(code);
   }
   const taken = new Set();
+  /** @type {string[]} */
+  const renamed = [];
   const nextSuffix = new Map(); // per name met twice, the first .N suffix not yet tried, so naming stays linear
   const glyphs = [];
   for (let gid = 0; gid < cff.outlines.length; gid++) {
     const contours = cff.outlines[gid];
     const codes = (byGlyph.get(gid) ?? []).sort((a, b) => a - b);
-    let name = cff.names?.[gid] ?? (gid === 0 ? '.notdef' : codes.length ? `uni${codes[0].toString(16).toUpperCase().padStart(4, '0')}` : `glyph${gid}`);
+    let name = cff.names?.[gid] ?? (gid === 0 ? '.notdef' : codes.length ? codePointName(codes[0]) : cff.cids ? `cid${String(cff.cids[gid]).padStart(5, '0')}` : `glyph${gid}`);
     // A name met twice, or one the font model cannot hold as a key (__proto__), takes the next free
     // .N suffix, and the report names the change.
     if (taken.has(name) || RESERVED_NAMES.has(name)) {
       const was = name;
       let n = nextSuffix.get(was) ?? 1; while (taken.has(`${was}.${n}`)) n++;
       nextSuffix.set(was, n + 1); name = `${was}.${n}`;
-      cff.problems.push(`${was === '__proto__' ? 'the glyph name __proto__, which a project cannot hold,' : `a second glyph named ${was}`} (glyph ${gid}) was opened as ${name}`);
+      renamed.push(`${was === '__proto__' ? 'the glyph name __proto__, which a project cannot hold,' : `a second glyph named ${was}`} (glyph ${gid}) was opened as ${name}`);
     }
     taken.add(name);
     glyphs.push({ name, unicodes: codes, width: widths[gid] ?? 0, contours });
@@ -127,8 +132,9 @@ function* readFont(bytes) {
       flavor: 'CFF',
       tables: [...tables.keys()],
       names: cff.names ? 'kept' : 'from cmap',
+      ...(cff.cids ? { cid: true } : {}),
       notRead: [...tables.keys()].filter((t) => !READ.has(t)),
-      problems: dropped ? [...cff.problems, `the cmap table maps ${dropped} code point${dropped === 1 ? '' : 's'} to glyphs the font does not have; they were left out`] : cff.problems,
+      problems: [...cff.problems, ...cff.glyphProblems.map((p) => `${glyphs[p.gid].name}: ${p.problem}`), ...renamed, ...(dropped ? [`the cmap table maps ${dropped} code point${dropped === 1 ? '' : 's'} to glyphs the font does not have; they were left out`] : [])],
     },
   };
 }
@@ -256,9 +262,13 @@ function utf16(raw) {
 
 /**
  * Glyph names from the charset and outlines from the charstrings, by glyph id.
+ * A CID-keyed font (TN 5176, section 18) is read through its Font DICTs: each glyph runs with its own Font DICT's
+ * local subroutines (readCidLayout in cff.js, which bounds what the Font DICTs may cost), and its charset gives CIDs,
+ * not names, so `names` is null and `cids` holds each glyph's CID.
  * @param {Uint8Array} b @param {number} numGlyphs @param {number} points the points the font may draw (pointBudget)
+ * @param {number} [unitsPerEm] to tell a Font DICT's FontMatrix that scales its glyphs
  */
-function* readCffGlyphs(b, numGlyphs, points) {
+function* readCffGlyphs(b, numGlyphs, points, unitsPerEm = 1000) {
   if (b[0] !== 1) throw new Error(`This font's CFF table is version ${b[0]}; Stemma opens CFF version 1 so far.`);
   const names = readIndex(b, b[2]);
   const tops = readIndex(b, names.end);
@@ -267,15 +277,20 @@ function* readCffGlyphs(b, numGlyphs, points) {
   if (tops.items.length !== 1) throw new Error('This CFF table holds more than one font; Stemma opens one font at a time.');
   const top = readDict(tops.items[0]);
   const get = (op) => top.find((e) => e.op === op)?.operands;
-  if (get(TOP.ROS) || get(TOP.FDArray)) throw new Error('This is a CID-keyed CFF font; Stemma does not open those yet.');
   const csAt = get(TOP.CharStrings)?.[0];
   if (csAt == null) throw new Error('This CFF table has no charstrings.');
   const charStrings = readIndex(b, csAt).items;
   if (charStrings.length !== numGlyphs) throw new Error(`The CFF table has ${charStrings.length} glyphs but maxp says ${numGlyphs}.`);
-  const [privSize, privAt] = get(TOP.Private) ?? [0, 0];
-  const priv = readDict(b.subarray(privAt, privAt + privSize));
-  const subrsAt = priv.find((e) => e.op === PRIV.Subrs)?.operands[0];
-  const subrs = subrsAt != null ? readIndex(b, privAt + subrsAt).items : [];
+  const cid = get(TOP.ROS) || get(TOP.FDArray) ? readCidLayout(b, top, numGlyphs) : null;
+  /** @type {Uint8Array[][]} local subroutines by Font DICT; a name-keyed font has one, from its Top DICT's Private */
+  let subrsOf;
+  if (cid) subrsOf = cid.fds.map((fd) => fd.subrs);
+  else {
+    const [privSize, privAt] = get(TOP.Private) ?? [0, 0];
+    const priv = readDict(b.subarray(privAt, privAt + privSize));
+    const subrsAt = priv.find((e) => e.op === PRIV.Subrs)?.operands[0];
+    subrsOf = [subrsAt != null ? readIndex(b, privAt + subrsAt).items : []];
+  }
 
   // Each string id is decoded once, and only up to the longest name a glyph may have, so a charset
   // that points every glyph at one long string costs one short decode, not one long copy a glyph.
@@ -293,20 +308,31 @@ function* readCffGlyphs(b, numGlyphs, points) {
     return d.name;
   };
   const charsetAt = get(TOP.charset)?.[0] ?? 0;
+  // A CIDFont's charset maps glyphs to CIDs, and it must not be a predefined one (TN 5176, section 13).
+  if (cid && !(charsetAt > 2)) throw new Error('This CID-keyed font has no charset of its own (CID fonts must not use a predefined one), so its glyphs cannot be told apart.');
+  const cids = cid ? readCharset(b, charsetAt, numGlyphs) : null;
   // Charset 0 is the predefined ISOAdobe set; a predefined set names glyphs by position, so Stemma
   // names them from cmap instead (Expert sets 1 and 2 are for expert fonts and named the same way).
-  const glyphNames = charsetAt > 2 ? readCharset(b, charsetAt, numGlyphs).map(text) : null;
+  const glyphNames = !cid && charsetAt > 2 ? readCharset(b, charsetAt, numGlyphs).map(text) : null;
 
   const problems = [];
+  // A Font DICT's FontMatrix scales its glyphs; the reader does not apply it (a stated limit).
+  const em = 1 / unitsPerEm;
+  if (cid?.fds.some((fd) => { const m = fd.dict.find((e) => e.op === 1207)?.operands; return m && m.some((v, i) => Math.abs(v - [em, 0, 0, em, 0, 0][i]) > 1e-9); })) {
+    problems.push('a Font DICT scales its glyphs with its own FontMatrix; the outlines were read unscaled');
+  }
   if (shortened) problems.push(`${shortened} glyph name${shortened === 1 ? ' was' : 's were'} longer than the ${max} characters OpenType allows and ${shortened === 1 ? 'was' : 'were'} shortened to ${max}`);
   const total = fontBudget(numGlyphs), budget = { left: total, total, points, pointsTotal: points };
   const outlines = [];
+  /** @type {{ gid: number, problem: string }[]} */
+  const glyphProblems = [];
   let hash = 0;
   for (let gid = 0; gid < charStrings.length; gid++) {
     let contours;
-    try { contours = charstringContours(charStrings[gid], gsubrs, subrs, budget); } catch (err) {
+    try { contours = charstringContours(charStrings[gid], gsubrs, subrsOf[cid ? cid.fdOf[gid] : 0], budget); } catch (err) {
       if (err instanceof FontBudgetError) throw err;
-      problems.push(`${glyphNames?.[gid] ?? `glyph ${gid}`}: ${err.message}; opened empty`);
+      // Named once the glyph has its final name (readFont), which may come from cmap.
+      glyphProblems.push({ gid, problem: `${err.message}; opened empty` });
       contours = [];
     }
     hash = hashContours(hash, contours);
@@ -314,7 +340,7 @@ function* readCffGlyphs(b, numGlyphs, points) {
     yield;
   }
   const fingerprint = { glyphs: numGlyphs, points: points - budget.points, operations: total - budget.left, hash };
-  return { names: glyphNames, outlines, problems, fingerprint };
+  return { names: glyphNames, cids, outlines, problems, glyphProblems, fingerprint };
 }
 
 /**

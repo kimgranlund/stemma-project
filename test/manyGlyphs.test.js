@@ -19,6 +19,23 @@ test('a font of 65,535 glyphs imports, saves and reloads on a 400 KB stack', () 
   assert.equal(r.reloaded, 65535);
 });
 
+test('Stemma\'s own CID-keyed .otf of 65,535 glyphs opens, saves and reloads on a 400 KB stack, named from cmap or by CID (#495)', () => {
+  const out = execFileSync(process.execPath, ['--stack-size=400', child, '65535', 'cid'], { encoding: 'utf8', timeout: 240000, maxBuffer: 1 << 24 });
+  const r = JSON.parse(out.trim().split('\n').at(-1));
+  assert.equal(r.ok, true, r.error);
+  assert.equal(r.glyphs, 65535);
+  assert.equal(r.reloaded, 65535);
+  // modelFont names U+4E00 on uniXXXX and past the BMP u1XXXX; the last glyph was left unencoded, so its CID names it.
+  assert.deepEqual(r.names, ['uni4E00', 'uni4E01', 'u14DFC', 'cid65534']);
+  assert.deepEqual(r.unicodes, [[0x4e00], []]);
+  // modelFont's square in the first master, as the export's outline stage draws it.
+  const square = [[[50, 0], [450, 0], [450, 400], [50, 400]]];
+  assert.deepEqual(r.outlines, [square, square]);
+  assert.deepEqual(r.widths, [500, 500]);
+  assert.equal(r.cid, true);
+  assert.ok(r.problems.some((p) => /carried no glyph names: it is CID-keyed/.test(p)), r.problems.join(' | '));
+});
+
 const feaChild = fileURLToPath(new URL('./fixtures/feaIncludeChild.mjs', import.meta.url));
 
 test('an included feature file of 12,000 kerning pairs is read on a 400 KB stack', () => {

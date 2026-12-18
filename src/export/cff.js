@@ -15,7 +15,7 @@
 // and #5177, The Type 2 Charstring Format (16 March 2000), both read 15 December 2026.
 
 /** Top DICT operators (two-byte ones as 1200 + b1). */
-const TOP = { charset: 15, Encoding: 16, CharStrings: 17, Private: 18, ROS: 1230, FDArray: 1236 };
+const TOP = { charset: 15, Encoding: 16, CharStrings: 17, Private: 18, ROS: 1230, FDArray: 1236, FDSelect: 1237 };
 /** Private DICT operators. */
 export const PRIV = { BlueValues: 6, OtherBlues: 7, StdHW: 10, StdVW: 11, Subrs: 19, BlueScale: 1209, BlueShift: 1210, BlueFuzz: 1211, StemSnapH: 1212, StemSnapV: 1213, defaultWidthX: 20, nominalWidthX: 21 };
 
@@ -151,6 +151,118 @@ export const concat = (parts) => {
 };
 
 const dictBytes = (entries) => concat(entries.map((e) => e.raw));
+
+// ---------------------------------------------------------------- CIDFonts
+
+/**
+ * Bounds on reading a CIDFont's Font DICTs, so a damaged or hostile table costs time and memory that grow with its
+ * size, not with the counts it claims (issue #495; Fable's plan review, 18 December 2026). FDSelect holds a Font
+ * DICT's index in a byte, so at most 256. The Font DICTs' bytes and the distinct Private DICTs' bytes may each total
+ * 64 KB: a DICT costs about 320 bytes of memory a byte when every byte is an operator, and Source Han Sans's 18
+ * Privates total 430 to 604 bytes. The local subroutines of all distinct Subrs INDEXes may total 4 × 65,535 items:
+ * Source Han Sans holds 44,027 to 47,029 in all (largest Font DICT 28,764), and 256 Font DICTs sharing or overlapping
+ * full INDEXes would otherwise make 16.8 million views from a small table.
+ */
+export const CID_LIMITS = { fontDicts: 256, fontDictBytes: 65_536, privateBytes: 65_536, localSubrs: 4 * 65_535 };
+
+/** A DICT operand used as an offset or a size: a whole number, not negative. @param {unknown} v @param {string} what */
+function byteCount(v, what) {
+  if (!(typeof v === 'number' && Number.isInteger(v) && v >= 0)) throw new Error(`CFF: ${what} is ${v}, not a whole number of bytes`);
+  return v;
+}
+
+/** An INDEX's item count, read before the INDEX is. @param {Uint8Array} b @param {number} at */
+function indexCount(b, at) {
+  if (!(at >= 0) || at + 2 > b.length) throw new Error('CFF: an INDEX starts past the end of the table');
+  return (b[at] << 8) | b[at + 1];
+}
+
+/**
+ * Which Font DICT each glyph uses: FDSelect format 0 (one byte a glyph) or 3 (ranges), read whole and checked: the
+ * first range starts at glyph 0, ranges go strictly up, the sentinel is the glyph count, and every index is below the
+ * Font DICT count (TN 5176, section 19). Returns the indices and the table's end.
+ * @param {Uint8Array} b @param {number} at @param {number} numGlyphs @param {number} fdCount
+ */
+function readFdSelect(b, at, numGlyphs, fdCount) {
+  const short = () => new Error('CFF: the FDSelect ends before it covers every glyph');
+  if (at + 1 > b.length) throw short();
+  const format = b[at];
+  const fdOf = new Uint8Array(numGlyphs);
+  const fd = (v) => { if (v >= fdCount) throw new Error(`CFF: the FDSelect names Font DICT ${v}, but the FDArray holds ${fdCount}`); return v; };
+  if (format === 0) {
+    if (at + 1 + numGlyphs > b.length) throw short();
+    for (let g = 0; g < numGlyphs; g++) fdOf[g] = fd(b[at + 1 + g]);
+    return { fdOf, end: at + 1 + numGlyphs };
+  }
+  if (format !== 3) throw new Error(`CFF: FDSelect format ${format} is not one of 0 and 3`);
+  if (at + 3 > b.length) throw short();
+  const n = (b[at + 1] << 8) | b[at + 2];
+  if (!n) throw new Error('CFF: the FDSelect has no ranges');
+  const end = at + 3 + 3 * n + 2;
+  if (end > b.length) throw short();
+  const sentinel = (b[end - 2] << 8) | b[end - 1];
+  if (sentinel !== numGlyphs) throw new Error(`CFF: the FDSelect ends at glyph ${sentinel}, but the font has ${numGlyphs}`);
+  for (let r = 0; r < n; r++) {
+    const p = at + 3 + 3 * r;
+    const first = (b[p] << 8) | b[p + 1], next = r + 1 < n ? (b[p + 3] << 8) | b[p + 4] : sentinel;
+    if (r === 0 && first !== 0) throw new Error('CFF: the FDSelect\'s first range does not start at glyph 0');
+    if (next <= first) throw new Error('CFF: the FDSelect\'s ranges do not go strictly up');
+    fdOf.fill(fd(b[p + 2]), first, next);
+  }
+  return { fdOf, end };
+}
+
+/**
+ * A CIDFont's Font DICTs and FDSelect (TN 5176, sections 18 and 19): each Font DICT with its entries, its Private
+ * DICT and its local Subrs, read once per distinct Private and per distinct Subrs INDEX and within CID_LIMITS; and
+ * the Font DICT of each glyph. ROS without an FDArray (or the reverse), no FDSelect, and an FDArray empty or past 256
+ * are refused with the reason. src/export/readFont.js opens such fonts, and readCff reads them for the autohinter.
+ * @param {Uint8Array} b the CFF table @param {{ op: number, operands: number[] }[]} top its Top DICT
+ * @param {number} numGlyphs
+ */
+export function readCidLayout(b, top, numGlyphs) {
+  const get = (op) => top.find((e) => e.op === op)?.operands;
+  const ros = get(TOP.ROS), fdArray = get(TOP.FDArray), fdSelect = get(TOP.FDSelect);
+  if (!ros !== !fdArray) throw new Error(ros ? 'CFF: a CIDFont (ROS) with no FDArray' : 'CFF: an FDArray in a font with no ROS');
+  if (!fdSelect) throw new Error('CFF: a CIDFont with no FDSelect');
+  const fdArrayAt = byteCount(fdArray[0], 'the FDArray offset'), fdSelectAt = byteCount(fdSelect[0], 'the FDSelect offset');
+  const count = indexCount(b, fdArrayAt);
+  if (!count || count > CID_LIMITS.fontDicts) throw new Error(`CFF: the FDArray holds ${count} Font DICTs; a CIDFont has 1 to ${CID_LIMITS.fontDicts}`);
+  const fdIndex = readIndex(b, fdArrayAt);
+  if (fdIndex.end - fdArrayAt > CID_LIMITS.fontDictBytes) throw new Error(`CFF: the Font DICTs take ${fdIndex.end - fdArrayAt} bytes, more than the ${CID_LIMITS.fontDictBytes} Stemma reads`);
+  /** @type {Map<string, { op: number, operands: number[], raw: Uint8Array }[]>} */
+  const privates = new Map();
+  /** @type {Map<number, Uint8Array[]>} */
+  const subrsAt = new Map();
+  let privateBytes = 0, localSubrs = 0;
+  const fds = fdIndex.items.map((item) => {
+    const dict = readDict(item);
+    const [privSize, privAt] = (dict.find((e) => e.op === TOP.Private)?.operands ?? [0, 0]).map((v, i) => byteCount(v, i ? 'a Private DICT\'s offset' : 'a Private DICT\'s size'));
+    if (privAt + privSize > b.length) throw new Error('CFF: a Private DICT runs past the end of the table');
+    const key = `${privAt}:${privSize}`;
+    if (!privates.has(key)) {
+      privateBytes += privSize;
+      if (privateBytes > CID_LIMITS.privateBytes) throw new Error(`CFF: the Private DICTs take more than the ${CID_LIMITS.privateBytes} bytes Stemma reads`);
+      privates.set(key, readDict(b.subarray(privAt, privAt + privSize)));
+    }
+    const privateDict = /** @type {any[]} */ (privates.get(key));
+    const subrsOff = privateDict.find((e) => e.op === PRIV.Subrs)?.operands[0];
+    let subrs = /** @type {Uint8Array[]} */ ([]);
+    if (subrsOff != null) {
+      const at = privAt + byteCount(subrsOff, 'a Subrs offset');
+      if (!subrsAt.has(at)) {
+        // Counted before the INDEX is built, so the bound holds as it is read, not after.
+        localSubrs += indexCount(b, at);
+        if (localSubrs > CID_LIMITS.localSubrs) throw new Error(`CFF: the Font DICTs hold more than ${CID_LIMITS.localSubrs} local subroutines, the most Stemma reads`);
+        subrsAt.set(at, readIndex(b, at).items);
+      }
+      subrs = /** @type {Uint8Array[]} */ (subrsAt.get(at));
+    }
+    return { dict, privateDict, privAt, privSize, subrs };
+  });
+  const { fdOf, end } = readFdSelect(b, fdSelectAt, numGlyphs, count);
+  return { ros, fds, fdOf, fdSelect: b.slice(fdSelectAt, end) };
+}
 
 // ---------------------------------------------------------------- charset
 

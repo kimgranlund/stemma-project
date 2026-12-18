@@ -21,6 +21,7 @@ import { readFontFile } from '../src/store/fontFile.js';
 import { createMemoryFS } from '../src/store/fs.js';
 import { createProjectStore } from '../src/store/store.js';
 import { glifReadCount } from '../src/store/glif.js';
+import { withCff, twoFdCff, fdSelect3 } from './fixtures/cidFont.js';
 import { craftedFont } from './fixtures/craftedFont.js';
 
 const sample = (await compileFonts(createSampleFont(), { format: 'otf' })).fonts;
@@ -61,6 +62,7 @@ async function fonts() {
     ['names that all make one file name', await craftedFont({ count: 300, contours: 1, segments: 2, names: wild })],
     ['20 glyphs with a fractional coordinate each', await craftedFont({ count: 21, contours: 2, segments: 6, fractional: true })],
     ['2,000 glyphs', await craftedFont({ count: 2001, contours: 2, segments: 4 })],
+    ['a CID-keyed font with two Font DICTs (#495)', await withCff(twoFdCff([0, 0, 0, 1, 1, 0, 0, 0, 0, 1, 1, 1], fdSelect3([[0, 0], [3, 1], [5, 0], [9, 1]], 12)))],
   ];
 }
 
@@ -87,7 +89,7 @@ test('a compiled font opens to the font, report and files that its UFO text open
     const after = await createProjectStore(now, { locks: null, remember: true }).importFont({ bytes });
     // importFont adds what the font file's reading found; the UFO text path is given the same.
     for (const p of report.problems) before.report.problems.push(p);
-    before.report.fontFile = { flavor: report.flavor, names: report.names, notRead: report.notRead, glyphs: report.glyphs };
+    before.report.fontFile = { flavor: report.flavor, names: report.names, ...(report.cid ? { cid: true } : {}), notRead: report.notRead, glyphs: report.glyphs };
     const a = await snapshot(was, before), b = await snapshot(now, after);
     assert.ok(a.report.assignedIds > 0, `${what}: point ids were assigned`);
     assert.deepEqual(Object.keys(b.files), Object.keys(a.files), `${what}: the same files`);
