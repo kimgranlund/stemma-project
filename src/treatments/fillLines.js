@@ -484,56 +484,69 @@ function folds(c) {
 }
 
 /**
- * A closed polygon prepared for many distance queries: its edges in flat arrays and bucketed on
- * an 8 by 8 grid over its bounds, so a query looks at the cells nearest the point first and
- * stops once no unvisited cell can hold a nearer edge.
+ * A closed polygon prepared for many distance queries, on a grid of 8 by 8 cells over its bounds.
  * @param {Vec[]} poly
  */
-export function edgesOf(poly) {
-  const n = poly.length, G = 8;
-  const e = new Float64Array(n * 4);
+function edgesOf(poly) {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const p of poly) { if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x; if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y; }
-  const size = Math.max(x1 - x0, y1 - y0, 1e-6) / G;
-  /** @type {number[][]} */
-  const cells = Array.from({ length: G * G }, () => []);
-  const cellX = (/** @type {number} */ x) => Math.min(G - 1, Math.max(0, Math.floor((x - x0) / size)));
-  const cellY = (/** @type {number} */ y) => Math.min(G - 1, Math.max(0, Math.floor((y - y0) / size)));
-  // An edge's cells are those its box covers; a long diagonal edge sits in a few cells too many, which costs a little time and nothing else.
-  for (let i = 0; i < n; i++) {
-    const a = poly[i], b = poly[(i + 1) % n];
-    e[i * 4] = a.x; e[i * 4 + 1] = a.y; e[i * 4 + 2] = b.x - a.x; e[i * 4 + 3] = b.y - a.y;
-    for (let cx = cellX(Math.min(a.x, b.x)); cx <= cellX(Math.max(a.x, b.x)); cx++) for (let cy = cellY(Math.min(a.y, b.y)); cy <= cellY(Math.max(a.y, b.y)); cy++) cells[cy * G + cx].push(i);
+  return distanceToEdges([poly], Math.max(x1 - x0, y1 - y0, 1e-6) / 8);
+}
+
+/**
+ * Distance from a point to the nearest edge of any of the loops, from one grid over all their
+ * edges (cells size wide, each listing the edges its box meets), searched ring by ring outward.
+ * @param {Vec[][]} loops @param {number} size
+ * @returns {(p: Vec) => number}
+ */
+export function distanceToEdges(loops, size) {
+  /** @type {number[]} */
+  const e = [];
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const l of loops) for (let i = 0; i < l.length; i++) {
+    const a = l[i], b = l[(i + 1) % l.length];
+    e.push(a.x, a.y, b.x - a.x, b.y - a.y);
+    x0 = Math.min(x0, a.x); x1 = Math.max(x1, a.x); y0 = Math.min(y0, a.y); y1 = Math.max(y1, a.y);
   }
-  const seen = new Int32Array(n);
-  let stamp = 0, best = Infinity, qx = 0, qy = 0;
-  /** The nearest edge in one cell, against the query point qx, qy. @param {number} cx @param {number} cy */
-  const visit = (cx, cy) => {
-    if (cx < 0 || cy < 0 || cx >= G || cy >= G) return;
-    const list = cells[cy * G + cx];
-    for (let m = 0; m < list.length; m++) {
-      const i = list[m];
-      if (seen[i] === stamp) continue;
-      seen[i] = stamp;
-      const k = i * 4, dx = e[k + 2], dy = e[k + 3], l2 = dx * dx + dy * dy;
-      const t = l2 ? Math.max(0, Math.min(1, ((qx - e[k]) * dx + (qy - e[k + 1]) * dy) / l2)) : 0;
-      const ex = e[k] + dx * t - qx, ey = e[k + 1] + dy * t - qy;
-      const d = ex * ex + ey * ey;
-      if (d < best) best = d;
+  const m = e.length / 4, W = Math.floor((x1 - x0) / size) + 1, H = Math.floor((y1 - y0) / size) + 1;
+  const cx = (/** @type {number} */ v) => Math.min(W - 1, Math.max(0, Math.floor((v - x0) / size)));
+  const cy = (/** @type {number} */ v) => Math.min(H - 1, Math.max(0, Math.floor((v - y0) / size)));
+  const start = new Int32Array(W * H + 1);
+  const each = (/** @type {(c: number, i: number) => void} */ f) => {
+    for (let i = 0; i < m; i++) {
+      const k = i * 4, ax = e[k], ay = e[k + 1], bx = ax + e[k + 2], by = ay + e[k + 3];
+      const a1 = cx(Math.max(ax, bx)), b0 = cy(Math.min(ay, by)), b1 = cy(Math.max(ay, by));
+      for (let a = cx(Math.min(ax, bx)); a <= a1; a++) for (let b = b0; b <= b1; b++) f(b * W + a, i);
     }
   };
-  /** Distance from a point to the polygon's edges. @param {Vec} p */
+  each((c) => { start[c + 1]++; });
+  for (let c = 0; c < W * H; c++) start[c + 1] += start[c];
+  const list = new Int32Array(start[W * H]), fill = start.slice(0, W * H);
+  each((c, i) => { list[fill[c]++] = i; });
+  const seen = new Int32Array(m);
+  let stamp = 0;
   return (p) => {
     stamp++;
-    best = Infinity; qx = p.x; qy = p.y;
-    const px = cellX(p.x), py = cellY(p.y);
-    // Ring r holds the cells r steps from the point's cell; every cell beyond it is at least
-    // r cell widths away, so once the best edge is nearer than that the search is done.
-    for (let r = 0; r < G; r++) {
+    let best = Infinity;
+    const gx = Math.floor((p.x - x0) / size), gy = Math.floor((p.y - y0) / size);
+    // Cells r rings out are at least (r - 1) cells away; stop once nothing there can be nearer.
+    // A point outside the grid starts from its nearest cell and searches until every cell is seen.
+    const reach = Math.max(W, H) + Math.max(0, -gx, -gy, gx - W + 1, gy - H + 1);
+    for (let r = 0; r <= reach; r++) {
       if (r > 0 && best <= ((r - 1) * size) ** 2) break;
-      if (r === 0) { visit(px, py); continue; }
-      for (let d = -r; d <= r; d++) { visit(px + d, py - r); visit(px + d, py + r); }
-      for (let d = -r + 1; d <= r - 1; d++) { visit(px - r, py + d); visit(px + r, py + d); }
+      for (let i = Math.max(0, gx - r); i <= Math.min(W - 1, gx + r); i++) for (let j = gy - r, step = i === gx - r || i === gx + r ? 1 : 2 * r; j <= gy + r; j += step) {
+        if (j < 0 || j >= H) continue;
+        const c = j * W + i;
+        for (let q = start[c]; q < start[c + 1]; q++) {
+          const n = list[q];
+          if (seen[n] === stamp) continue;
+          seen[n] = stamp;
+          const k = n * 4, dx = e[k + 2], dy = e[k + 3], l2 = dx * dx + dy * dy;
+          const t = l2 ? Math.max(0, Math.min(1, ((p.x - e[k]) * dx + (p.y - e[k + 1]) * dy) / l2)) : 0;
+          const d = (e[k] + dx * t - p.x) ** 2 + (e[k + 1] + dy * t - p.y) ** 2;
+          if (d < best) best = d;
+        }
+      }
     }
     return Math.sqrt(best);
   };

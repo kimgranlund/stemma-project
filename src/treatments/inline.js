@@ -24,9 +24,9 @@
 // which a channel cut across a counter fails. And the channel's own outline must not fold.
 
 import { newId, unitsPerEmOf, flattenPath } from '../core/model.js';
-import { polygonArea, pointInPolygon, lineIntersection } from '../core/geometry.js';
+import { polygonArea, pointInPolygon, lineIntersection, round2 as round } from '../core/geometry.js';
 import { resolveLength } from './inkTrap.js';
-import { shapePaths, partsOfShape, polygonsCross, edgesOf, segmentsCross } from './fillLines.js';
+import { shapePaths, partsOfShape, polygonsCross, distanceToEdges, segmentsCross } from './fillLines.js';
 import { skeletonOf, joinedSkeleton, signature } from './skeleton.js';
 
 /** @import { Vec } from '../core/types.js' */
@@ -135,7 +135,6 @@ function apply(/** @type {any} */ draft, /** @type {string} */ target, /** @type
   return { ok: true, added };
 }
 
-const round = (/** @type {number} */ v) => Math.round(v * 100) / 100;
 /** A point as a reason names it. */
 const at = (/** @type {Vec} */ p) => `${Math.round(p.x)}, ${Math.round(p.y)}`;
 /** A vector's length (Math.hypot is several times slower, and these run on every frame). */
@@ -486,7 +485,7 @@ function buildPart(part, params, { env, where, stem, upm, counts, flips }) {
 
   // Deep ink is judged against this part's own strokes, so a light part beside a heavy one is still checked.
   const missed = uncovered(part.sk.balls, strokes, DEEP * Math.max(...strokes.map((st) => st.median)), cell);
-  if (missed) return { reason: `part of ${where} near ${at(missed)} has no stroke; the inline would miss it` };
+  if (missed) return { reason: `part of ${where} near ${at(missed)} has no stroke; the inline would miss it. Apply it to the other paths only, or draw that part as a stroke` };
   return { loops, w, off, endWall };
 }
 
@@ -505,8 +504,8 @@ function lengthsOf(params, scale) {
     return { reason: /** @type {Error} */ (err).message };
   }
   if (w == null || !(w > 0)) return { reason: `width must be a length more than 0, such as 12 or '0.15stem' (it is ${w})` };
-  // An end wall of 0 would lay the channel's cap on the terminal's own outline.
-  if (endWall != null && !(endWall > 0)) return { reason: `endWall must be a length more than 0, such as 8 or '0.1stem' (it is ${endWall})` };
+  // An end wall of 0 (or one that rounds to 0) would lay the channel's cap on the terminal's own outline.
+  if (endWall != null && !(round(endWall) > 0)) return { reason: `endWall must be a length more than 0, such as 8 or '0.1stem' (it is ${endWall})` };
   return { w, off, endWall };
 }
 
@@ -619,7 +618,7 @@ function resampleStroke(k, st, { counts, span, hostSpans, crossSpans, w, off, ne
   for (const e of st.events) {
     if (e.kind === 'corner') { stops.push({ lo: unwrapS(st, e.s), hi: unwrapS(st, e.s), kind: 'corner', ref: e }); continue; }
     const sp = e.kind === 'meet' ? hostSpans.get(k)?.find((x) => x.join === e.join && x.other === e.other) : crossSpans.get(`${k} ${e.join}`);
-    if (!sp) return { reason: `the inline in ${where} folds near ${at(e.at)}` };
+    if (!sp) return { reason: `the inline in ${where} folds near ${at(e.at)}; try a smaller width or offset` };
     const mid = unwrapS(st, e.s);
     stops.push({ lo: unwrap(st, sp.lo, mid), hi: unwrap(st, sp.hi, mid), kind: e.kind, ref: sp });
   }
@@ -733,65 +732,6 @@ function wallCheck(built, outline, { shift, ends, w, cell }) {
     }
   }
   return null;
-}
-
-/**
- * Distance from a point to the nearest edge of any of the loops, from one grid over all their
- * edges (cells size wide, each listing the edges its box meets), searched ring by ring outward.
- * @param {Vec[][]} loops @param {number} size
- * @returns {(p: Vec) => number}
- */
-function distanceToEdges(loops, size) {
-  /** @type {number[]} */
-  const e = [];
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (const l of loops) for (let i = 0; i < l.length; i++) {
-    const a = l[i], b = l[(i + 1) % l.length];
-    e.push(a.x, a.y, b.x - a.x, b.y - a.y);
-    x0 = Math.min(x0, a.x); x1 = Math.max(x1, a.x); y0 = Math.min(y0, a.y); y1 = Math.max(y1, a.y);
-  }
-  const m = e.length / 4, W = Math.floor((x1 - x0) / size) + 1, H = Math.floor((y1 - y0) / size) + 1;
-  const cx = (/** @type {number} */ v) => Math.min(W - 1, Math.max(0, Math.floor((v - x0) / size)));
-  const cy = (/** @type {number} */ v) => Math.min(H - 1, Math.max(0, Math.floor((v - y0) / size)));
-  const start = new Int32Array(W * H + 1);
-  const each = (/** @type {(c: number, i: number) => void} */ f) => {
-    for (let i = 0; i < m; i++) {
-      const k = i * 4, ax = e[k], ay = e[k + 1], bx = ax + e[k + 2], by = ay + e[k + 3];
-      const a1 = cx(Math.max(ax, bx)), b0 = cy(Math.min(ay, by)), b1 = cy(Math.max(ay, by));
-      for (let a = cx(Math.min(ax, bx)); a <= a1; a++) for (let b = b0; b <= b1; b++) f(b * W + a, i);
-    }
-  };
-  each((c) => { start[c + 1]++; });
-  for (let c = 0; c < W * H; c++) start[c + 1] += start[c];
-  const list = new Int32Array(start[W * H]), fill = start.slice(0, W * H);
-  each((c, i) => { list[fill[c]++] = i; });
-  const seen = new Int32Array(m);
-  let stamp = 0;
-  return (p) => {
-    stamp++;
-    let best = Infinity;
-    const gx = Math.floor((p.x - x0) / size), gy = Math.floor((p.y - y0) / size);
-    // Cells r rings out are at least (r - 1) cells away; stop once nothing there can be nearer.
-    // A point outside the grid starts from its nearest cell and searches until every cell is seen.
-    const reach = Math.max(W, H) + Math.max(0, -gx, -gy, gx - W + 1, gy - H + 1);
-    for (let r = 0; r <= reach; r++) {
-      if (r > 0 && best <= ((r - 1) * size) ** 2) break;
-      for (let i = Math.max(0, gx - r); i <= Math.min(W - 1, gx + r); i++) for (let j = gy - r, step = i === gx - r || i === gx + r ? 1 : 2 * r; j <= gy + r; j += step) {
-        if (j < 0 || j >= H) continue;
-        const c = j * W + i;
-        for (let q = start[c]; q < start[c + 1]; q++) {
-          const n = list[q];
-          if (seen[n] === stamp) continue;
-          seen[n] = stamp;
-          const k = n * 4, dx = e[k + 2], dy = e[k + 3], l2 = dx * dx + dy * dy;
-          const t = l2 ? Math.max(0, Math.min(1, ((p.x - e[k]) * dx + (p.y - e[k + 1]) * dy) / l2)) : 0;
-          const d = (e[k] + dx * t - p.x) ** 2 + (e[k + 1] + dy * t - p.y) ** 2;
-          if (d < best) best = d;
-        }
-      }
-    }
-    return Math.sqrt(best);
-  };
 }
 
 /**

@@ -6,7 +6,7 @@ import { parseApply, runCommand } from '../src/agent/cli.js';
 import { checkCompatibility } from '../src/core/checks.js';
 import { findPoint, makeLayer, layerBounds, flattenPath } from '../src/core/model.js';
 import { polygonArea, lineNearest, pointInPolygon as pointInPolygonOf } from '../src/core/geometry.js';
-import { fillLines } from '../src/treatments/fillLines.js';
+import { fillLines, distanceToEdges } from '../src/treatments/fillLines.js';
 import { inline } from '../src/treatments/inline.js';
 import { skeletonOf, joinedSkeleton } from '../src/treatments/skeleton.js';
 import { measureLayer } from '../src/measure/index.js';
@@ -1247,7 +1247,7 @@ test('#461 slice 2b: the inline draws T, H, L and a plus in both masters with th
   const lowest = (/** @type {any} */ r) => Math.min(...r.loops[0].map((/** @type {any} */ p) => p.y));
   assert.ok(Math.abs(lowest(T.plan('m-light')) - 42.5) < 0.01, `the stem's channel stops 42.5 above the foot, not ${lowest(T.plan('m-light'))}`);
   assert.ok(Math.abs(lowest(T.plan('m-light', { endWall: 10 })) - 10) < 0.01, 'endWall 10 stops it 10 above');
-  for (const ew of [-1, 0]) assert.match(T.plan('m-light', { endWall: ew }).reason, /endWall must be a length more than 0/);
+  for (const ew of [-1, 0, 0.001]) assert.match(T.plan('m-light', { endWall: ew }).reason, /endWall must be a length more than 0/);
   assert.match(T.plan('m-light', { end: 'through' }).reason, /end through is not built yet \(#519\)/);
 });
 
@@ -1423,13 +1423,28 @@ test('#461 slice 2b: islands keep their order across masters, and each check hol
   const sc = inlineGlyph([[[0, 0], [300, 0], [300, 300], [400, 300], [400, 400], [200, 400], [200, 100], [0, 100]]], [[[0, 0], [300, 0], [300, 400], [0, 400], [0, 300], [200, 300], [200, 100], [0, 100]]]);
   assert.ok(sc.plan('m-light').ok);
   assert.match(sc.plan('m-bold').reason, /join differently in Bold/);
-  // The wall check asks a whole wall, not half: an L whose 60-unit foot holds the channel offset by 0.2 stem only with half a wall.
+  // The offset counts against the wall: an L whose 60-unit foot is too narrow for the channel moved 0.2 stem off its centre.
   assert.match(plan([[[0, 0], [400, 0], [400, 60], [100, 60], [100, 700], [0, 700]]], { offset: '0.2stem' }).reason, /comes closer to the outline than one wall/);
-  // And it walks each segment: on a tight arc the samples clear the outline but the chord between them does not.
+  // The wall check walks each segment and asks a whole wall: on a tight arc the samples clear the outline but
+  // the chord between them does not, and with half a wall asked the arc is drawn.
   const arc = [];
   for (let a = 0; a <= 270; a += 10) arc.push([100 + 24 * Math.cos((a * Math.PI) / 180), 100 + 24 * Math.sin((a * Math.PI) / 180)]);
   for (let a = 270; a >= 0; a -= 10) arc.push([100 + 12 * Math.cos((a * Math.PI) / 180), 100 + 12 * Math.sin((a * Math.PI) / 180)]);
   assert.match(plan([arc], { width: 5 }).reason, /comes closer to the outline than one wall/);
+});
+
+test('#461 slice 2b: distanceToEdges gives the exact distance to the nearest edge of any loop, inside and outside its grid', () => {
+  let seed = 11;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const loops = [[[0, 0], [400, 0], [400, 700], [0, 700]], [[80, 80], [80, 310], [320, 310], [320, 80]], [[150, 400], [300, 450], [200, 640]]].map((l) => l.map(([x, y]) => ({ x, y })));
+  const brute = (/** @type {{ x: number, y: number }} */ p) => Math.min(...loops.flatMap((l) => l.map((a, i) => { const b = l[(i + 1) % l.length], dx = b.x - a.x, dy = b.y - a.y, t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy))); return Math.hypot(a.x + dx * t - p.x, a.y + dy * t - p.y); })));
+  for (const size of [4, 16, 100]) {
+    const dist = distanceToEdges(loops, size);
+    for (let i = 0; i < 300; i++) {
+      const p = { x: rnd() * 1000 - 300, y: rnd() * 1300 - 300 };
+      assert.ok(Math.abs(dist(p) - brute(p)) < 1e-9, `size ${size} at ${p.x}, ${p.y}: ${dist(p)} against ${brute(p)}`);
+    }
+  }
 });
 
 test('#461 slice 2b: joinedSkeleton returns the pieces it added, as the strokes\' own points', () => {
