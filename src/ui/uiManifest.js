@@ -64,15 +64,24 @@ const PANE_READS = {
 
 /**
  * The manifest for a set of panels (the panel host's list, PANELS).
- * @param {ReadonlyArray<{ id: string, label: string, title: string }>} panels
+ * @param {ReadonlyArray<{ id: string, label: string, title: string, subpanes?: ReadonlyArray<{ id: string, label: string, title: string }> }>} panels
  */
 export function uiManifest(panels) {
   const pane = (id, label, title) => ({ id, label, title, ...(PANE_READS[id] ? { reads: PANE_READS[id] } : {}) });
+  // A group (src/ui/panels/group.js) is listed with its subpanes' ids and the union of their reads,
+  // then each subpane with its group: every id is one the agent can open, and opening a subpane
+  // opens its group there (docs/design/agent-tool-api.md, 2026-12-18).
+  const panelPanes = panels.flatMap((p) => {
+    if (!p.subpanes) return [pane(p.id, p.label, p.title)];
+    const subs = p.subpanes.map((s) => ({ ...pane(s.id, s.label, s.title), group: p.id }));
+    const reads = [...new Set(subs.flatMap((s) => s.reads ?? []))];
+    return [{ id: p.id, label: p.label, title: p.title, ...(reads.length ? { reads } : {}), subpanes: subs.map((s) => s.id) }, ...subs];
+  });
   return {
     scenes: SCENES.map((s) => ({ id: s.id, label: s.label, title: s.title, edits: s.canvas })),
     panes: [
       ...RAIL_ITEMS.map((id) => pane(id, RAIL_INFO[id].label, RAIL_INFO[id].title)),
-      ...panels.map((p) => pane(p.id, p.label, p.title)),
+      ...panelPanes,
     ],
     tabs: TABS.map((id) => ({ id, ...TAB_INFO[id] })),
     tools: TOOLS.map((t) => ({ id: t.id, key: toolKey(t), label: t.label, title: t.title })),

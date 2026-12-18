@@ -483,7 +483,7 @@ svg.proof { display: block; margin: var(--text-edge) var(--page-inset) var(--pag
 .proof-glyph.proof-alt { fill: var(--accent-text); }
 .alternates-form label { display: block; margin: var(--inset) 0; }
 .alternates-form input, .alternates-form select, [data-alt-trace-text] { width: 100%; }
-[data-pane="alternates"] .warn { color: var(--warn); }
+[data-subpane="alternates"] .warn { color: var(--warn); }
 .alternates-form .suffix { display: flex; gap: var(--gap-grouped); align-items: center; margin: 0; }
 .alternates-form .suffix input { width: 7em; }
 .alternates-pairs li[data-review] { color: var(--warn); }
@@ -577,26 +577,39 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
 @media (max-width: 860px) { .scenes button { padding-inline: var(--inset); font-size: var(--text-ui); } .bar { gap: var(--inset); } }
 
 /* The Masters pane (src/ui/panels/masters.js): rows, out-of-step lines and the small edit forms. */
-[data-pane="masters"] .master-row { padding: var(--inset) 0; border-bottom: var(--border) solid var(--line); }
-[data-pane="masters"] .warn { color: var(--warn); margin: 0; overflow-wrap: anywhere; }
-[data-pane="masters"] .stack { display: flex; flex-direction: column; gap: var(--gap-hosted); margin: var(--inset) 0 var(--text-edge); }
-[data-pane="masters"] .stack label { display: flex; gap: var(--inset); align-items: center; justify-content: space-between; }
-[data-pane="masters"] .stack input[type="number"], [data-pane="masters"] .stack input:not([type]) { width: 9em; }
+[data-subpane="masters"] .master-row { padding: var(--inset) 0; border-bottom: var(--border) solid var(--line); }
+[data-subpane="masters"] .warn { color: var(--warn); margin: 0; overflow-wrap: anywhere; }
+[data-subpane="masters"] .stack { display: flex; flex-direction: column; gap: var(--gap-hosted); margin: var(--inset) 0 var(--text-edge); }
+[data-subpane="masters"] .stack label { display: flex; gap: var(--inset); align-items: center; justify-content: space-between; }
+[data-subpane="masters"] .stack input[type="number"], [data-subpane="masters"] .stack input:not([type]) { width: 9em; }
 .kern-list th { text-align: left; font-weight: normal; }
 .kern-list input[type="number"] { width: 5em; font-variant-numeric: tabular-nums; }
 .kern-list-bar { display: flex; flex-wrap: wrap; gap: var(--gap-fields); align-items: center; }
-[data-pane="masters"] .actions { display: flex; flex-wrap: wrap; gap: var(--gap-grouped); }
-[data-pane="masters"] .scrub-axis { display: grid; grid-template-columns: 3em 1fr 4em; gap: var(--inset); align-items: center; }
-[data-pane="masters"] .scrub-axis output { text-align: right; font-variant-numeric: tabular-nums; }
-[data-pane="masters"] .scrub-axis input { min-width: 0; width: 100%; }
-[data-pane="masters"] .scrub-preview { margin: var(--inset) 0; }
-[data-pane="masters"] .scrub-shape { display: block; height: var(--preview-h); width: 100%; }
-[data-pane="masters"] .scrub-shape path { fill: var(--ink); fill-rule: nonzero; }
-[data-pane="masters"] .scrub-compare { display: flex; flex-wrap: wrap; gap: var(--gap-grouped); }
-[data-pane="masters"] .scrub-compare figure { margin: 0; text-align: center; }
-[data-pane="masters"] .scrub-compare .scrub-shape { height: var(--thumb-md); width: auto; }
-[data-pane="masters"] .scrub-compare .scrub-empty { width: var(--thumb-sm); margin: 0 auto; border: var(--border) dashed var(--muted); }
-[data-pane="masters"] .scrub-compare [data-slot="failed"] .scrub-empty { border-style: solid; border-color: var(--warn); }
+[data-subpane="masters"] .actions { display: flex; flex-wrap: wrap; gap: var(--gap-grouped); }
+[data-subpane="masters"] .scrub-axis { display: grid; grid-template-columns: 3em 1fr 4em; gap: var(--inset); align-items: center; }
+[data-subpane="masters"] .scrub-axis output { text-align: right; font-variant-numeric: tabular-nums; }
+[data-subpane="masters"] .scrub-axis input { min-width: 0; width: 100%; }
+[data-subpane="masters"] .scrub-preview { margin: var(--inset) 0; }
+[data-subpane="masters"] .scrub-shape { display: block; height: var(--preview-h); width: 100%; }
+[data-subpane="masters"] .scrub-shape path { fill: var(--ink); fill-rule: nonzero; }
+[data-subpane="masters"] .scrub-compare { display: flex; flex-wrap: wrap; gap: var(--gap-grouped); }
+[data-subpane="masters"] .scrub-compare figure { margin: 0; text-align: center; }
+[data-subpane="masters"] .scrub-compare .scrub-shape { height: var(--thumb-md); width: auto; }
+[data-subpane="masters"] .scrub-compare .scrub-empty { width: var(--thumb-sm); margin: 0 auto; border: var(--border) dashed var(--muted); }
+[data-subpane="masters"] .scrub-compare [data-slot="failed"] .scrub-empty { border-style: solid; border-color: var(--warn); }
+
+/* Pane groups (src/ui/panels/group.js): a stack's subpanes under their own headers, or a group's tabs, drawn as the
+   right pane's tabs (.tabs) but scoped apart so layout.js's tab wiring never takes them. */
+.subpane + .subpane { border-top: var(--border) solid var(--line); margin-top: var(--text-edge); }
+.pane h3.subpane-head { display: flex; gap: var(--inset); align-items: center; }
+.subpane-tabs { display: flex; gap: var(--composite-edge); margin: 0 calc(-1 * var(--panel-inset)) var(--text-edge); padding: 0 var(--panel-inset); border-bottom: var(--border) solid var(--line); }
+.subpane-tabs [role="tab"] { background: transparent; border: 0; border-radius: 0; padding: var(--inset) var(--inset) calc(var(--inset) - var(--composite-edge)); color: var(--muted); border-bottom: var(--composite-edge) solid transparent; }
+.subpane-tabs [role="tab"]:hover { color: var(--ink); }
+.subpane-tabs [role="tab"][aria-selected="true"] { color: var(--ink); border-bottom-color: var(--solid-face); }
+@media (forced-colors: active) {
+  .subpane-tabs [role="tab"] { forced-color-adjust: none; color: CanvasText; background: Canvas; border-bottom-color: Canvas; }
+  .subpane-tabs [role="tab"][aria-selected="true"] { color: Highlight; border-bottom-color: Highlight; }
+}
 
 /* Tool overlays (src/canvas/overlay.js), in the screen layer. */
 [data-layer="selection"] .pen-draft { fill: none; stroke: var(--selection); stroke-width: 1.5; }

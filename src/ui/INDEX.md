@@ -42,7 +42,8 @@ Page chrome outside the canvas: layout, the File menu, decision cards, problems,
 | `alternates.js` | The Alternates pane: author the font's contextual alternates (calt) rule and trace what it does to a text. |
 | `components.js` | The Components pane: where the glyph in view is used through components in the master in view (issue #62), direct and nested, and the placements it holds itself. |
 | `componentsModel.js` | The Components pane's model, pure and free of Solid so node tests can read it (Solid's web build needs a document). |
-| `index.js` | The panel host's list: every left-rail panel that lives in its own file. |
+| `group.js` | A pane group: one rail pane that holds several subpanes, each an ordinary Panel kept in its own file (docs/design/screen-layout.md, "Panels"). |
+| `index.js` | The panel host's list: every left-rail pane that lives in this folder. |
 | `italic.js` | The Italic pane (issue #85): a derived italic recipe per master or instance, its angle, style name and glyph swaps, and a preview of one glyph slanted on a private copy. |
 | `kerning.js` | The Kerning pane (#72): the gap picked in Proof, explained in every master. |
 | `layers.js` | The Layers pane: the masters with the glyph's intermediate (brace) layers nested under each, the shapes (paths and components) of the layer in view, its live treatments and its … |

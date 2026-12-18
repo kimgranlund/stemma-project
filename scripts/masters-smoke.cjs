@@ -16,6 +16,7 @@
 // errors; and all visible text in the pane keeps 4.5:1 contrast.
 
 const { chromium } = require('playwright');
+const { openPane } = require('./smoke-panes.cjs');
 const { contrastReport } = require('./smoke-contrast.cjs');
 
 const url = process.argv[2] ?? 'http://localhost:5173/';
@@ -29,9 +30,9 @@ async function run(browser, scheme) {
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   await page.goto(url);
-  await page.waitForSelector('[data-rail="masters"]');
-  await page.click('[data-rail="masters"]');
-  const P = '[data-pane="masters"]';
+  await page.waitForSelector('[data-rail="designspace"]');
+  await openPane(page, 'masters');
+  const P = '[data-subpane="masters"]';
   await page.waitForSelector(`${P} [data-master-row]`);
   const status = () => page.locator(`${P} [role=status]`).textContent();
   const rows = () => page.locator(`${P} [data-master-row]`).count();

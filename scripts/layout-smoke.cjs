@@ -39,8 +39,8 @@ async function run(browser, scheme) {
   if (!(await railOpen())) fail(`${scheme}: the left pane should start open`);
   await page.click('[data-rail="glyphs"]');
   if (await railOpen()) fail(`${scheme}: clicking Glyphs again should close the pane`);
-  await page.click('[data-rail="layers"]');
-  const layersShown = await page.isVisible('[data-pane="layers"]');
+  await page.click('[data-rail="structure"]');
+  const layersShown = await page.isVisible('[data-subpane="layers"]');
   if (!layersShown) fail(`${scheme}: Layers did not open`); else console.log(`ok ${scheme}: the rail opens and closes its pane`);
   await page.click('[data-rail="glyphs"]');
 
@@ -140,7 +140,7 @@ async function run(browser, scheme) {
   const low = [];
   for (const tab of ['chat', 'decisions', 'changes', 'problems']) {
     await page.click(`#tab-${tab}`);
-    for (const rail of ['glyphs', 'layers', 'selection', 'find']) {
+    for (const rail of ['glyphs', 'selection', 'structure', 'metrics', 'designspace', 'features', 'samples', 'find']) {
       await page.click(`[data-rail="${rail}"]`);
       if (!(await railOpen())) await page.click(`[data-rail="${rail}"]`);
       await page.evaluate(() => stemma.session.canvas.setSelection(['n2']));
