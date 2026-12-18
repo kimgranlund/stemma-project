@@ -177,6 +177,16 @@ async function run(browser, scheme) {
     await page.waitForFunction((sel) => document.querySelector(`${sel} [data-sample="smoke"] [data-act="recall"]`)?.getAttribute('aria-pressed') === 'true', S);
     ok(`${scheme}: Samples marks the recalled sample`);
     await contrast('samples');
+    // Escape after a Recall: it closes only the popover (the selection stays), and focus returns to the Samples
+    // button, which the Recall's redraw of the Proof bar replaced.
+    const ids = await page.evaluate(() => { const s = window.stemma.session; const two = s.layer.paths[0].points.slice(0, 2).map((q) => q.id); s.canvas.setSelection(two); return two.length; });
+    await page.keyboard.press('Escape');
+    // The toggle event that returns focus is queued after the popover closes.
+    await page.waitForFunction(() => !document.querySelector('#samples-popover:popover-open') && document.activeElement?.hasAttribute('data-proof-samples'), null, { timeout: 2000 }).catch(() => {});
+    const after = await page.evaluate(() => ({ kept: window.stemma.session.state.selection.size, focus: document.activeElement?.hasAttribute('data-proof-samples') ?? false }));
+    check(after.kept === ids && after.focus, `${scheme}: Samples' Escape keeps the selection and returns focus to its button`, JSON.stringify(after));
+    await page.locator('[data-proof-samples]:visible').first().click();
+    await page.waitForSelector(`${S}:popover-open [data-sample="smoke"]`);
     await page.click(`${S} [data-sample="smoke"] [data-act="delete"]`);
     await page.waitForFunction((sel) => !document.querySelector(`${sel} [data-sample="smoke"]`), S);
     ok(`${scheme}: Samples deletes the sample`);

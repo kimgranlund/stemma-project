@@ -48,10 +48,16 @@ export function mountSamplesPopover({ session, ui, root = document }) {
   root.body.append(pop);
   /** @type {null | (() => void)} */
   let stop = null;
+  /** The Samples button now in the page: the one that opened it, or a new one if the Proof redrew its bar since. */
+  const button = () => /** @type {HTMLElement | null} */ (anchor?.isConnected ? anchor : root.querySelector(`[popovertarget="${SAMPLES_POPOVER}"]`));
   const close = () => {
+    // Focus goes back to the button (WAI-ARIA APG dialog pattern), even when a Recall redrew the bar and replaced it;
+    // focus left elsewhere by a click outside stays where the person put it.
+    const lost = pop.contains(root.activeElement) || root.activeElement === root.body || !root.activeElement;
     try { stop?.(); } catch (err) { console.error('samples: stop failed', err); }
     stop = null;
     body.textContent = '';
+    if (lost) button()?.focus();
   };
   // The button that opened it, for placing: the click that toggles it comes first.
   /** @type {HTMLElement | null} */
@@ -60,16 +66,29 @@ export function mountSamplesPopover({ session, ui, root = document }) {
     const b = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest?.(`[popovertarget="${SAMPLES_POPOVER}"]`));
     if (b) anchor = b;
   }, { signal, capture: true });
-  // Placed before it shows, so it never flashes at the default place; its width is the --popover-w token.
-  pop.addEventListener('beforetoggle', (/** @type {any} */ e) => {
-    if (e.newState !== 'open' || !anchor) return;
+  // Escape closes the popover and nothing else: taken before the canvas's own Escape (src/canvas/selectTool.js),
+  // which would clear the selection or leave cut editing, as a menu's Escape is (src/ui/controls.js).
+  const view = root.defaultView ?? globalThis;
+  view.addEventListener('keydown', (/** @type {KeyboardEvent} */ e) => {
+    if (e.key !== 'Escape' || !pop.matches(':popover-open')) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    pop.hidePopover();
+  }, { signal, capture: true });
+  // Placed before it shows, so it never flashes at the default place, and again when the window is resized while
+  // it is open; its width is the --popover-w token.
+  const place = () => {
+    const at = button();
+    if (!at) return;
     const css = getComputedStyle(pop);
     const margin = parseFloat(css.getPropertyValue('--inset')) || 0;
     const width = parseFloat(css.getPropertyValue('--popover-w')) || 0;
-    const { left, top } = popoverPlace(anchor.getBoundingClientRect(), width, root.documentElement.clientWidth, margin);
+    const { left, top } = popoverPlace(at.getBoundingClientRect(), width, root.documentElement.clientWidth, margin);
     pop.style.setProperty('--popover-x', `${left}px`);
     pop.style.setProperty('--popover-y', `${top}px`);
-  }, { signal });
+  };
+  pop.addEventListener('beforetoggle', (/** @type {any} */ e) => { if (e.newState === 'open') place(); }, { signal });
+  view.addEventListener('resize', () => { if (pop.matches(':popover-open')) place(); }, { signal });
   pop.addEventListener('toggle', (/** @type {any} */ e) => {
     if (e.newState !== 'open') { close(); return; }
     if (stop) return; // already mounted
