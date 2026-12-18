@@ -8264,6 +8264,71 @@
    ]
   },
   {
+   "id": "image-strokes-inline-again",
+   "category": "image",
+   "request": "Rebuild the inline H from its reference over the square filled with lines that is there now.",
+   "images": [
+    "images/inline-h.png"
+   ],
+   "calls": [
+    "reference {\"action\":\"calibrate\",\"image\":\"sha256:348efa04c1305828a3ed8769a7955f38b73755195d8927e8e86c922e92d9b54f\",\"glyph\":\"H.inline\",\"height\":700,\"left\":0}",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"H.inline\",\"args\":{\"points\":[[0,0],[500,0],[500,700],[0,700]],\"closed\":true},\"allMasters\":true}] -- A square where the H goes",
+    "edit [{\"op\":\"attachTreatment\",\"glyph\":\"H.inline\",\"args\":{\"type\":\"fillLines\",\"target\":{\"shape\":\"*\"},\"params\":{\"pattern\":\"concentric\"}}}] -- Fill the square with lines",
+    "reference {\"action\":\"strokes\",\"glyph\":\"H.inline\",\"cap\":\"butt\",\"replace\":true}"
+   ],
+   "expect": [
+    {
+     "pathCount": "H.inline/Light",
+     "equals": 1
+    },
+    {
+     "treatment": "H.inline/Light",
+     "type": "fillLines",
+     "count": 0
+    },
+    {
+     "treatment": "H.inline/Light",
+     "type": "inline",
+     "count": 1
+    },
+    {
+     "matchesImage": "H.inline/Light",
+     "image": "images/inline-h.png",
+     "live": true,
+     "minIou": 0.9
+    }
+   ]
+  },
+  {
+   "id": "image-trace-inline",
+   "category": "image",
+   "request": "Trace this H with its inline.",
+   "images": [
+    "images/inline-h.png"
+   ],
+   "calls": [
+    "reference {\"action\":\"calibrate\",\"image\":\"sha256:348efa04c1305828a3ed8769a7955f38b73755195d8927e8e86c922e92d9b54f\",\"glyph\":\"H.inline\",\"height\":700,\"left\":0}",
+    "reference {\"action\":\"trace\",\"glyph\":\"H.inline\"}"
+   ],
+   "expect": [
+    {
+     "result": "inline",
+     "exists": true
+    },
+    {
+     "treatment": "H.inline/Light",
+     "type": "inline",
+     "count": 1
+    },
+    {
+     "matchesImage": "H.inline/Light",
+     "image": "images/inline-h.png",
+     "live": true,
+     "minIou": 0.9
+    }
+   ]
+  },
+  {
    "id": "specimen-read-page",
    "category": "image",
    "request": "Here's a specimen page for a typeface I like. Read it: what's on it, and what makes it distinctive?",

@@ -15,6 +15,7 @@ const LONG = 6; // and at least this many times as long as it is wide
 const SHARE = 0.5; // an inline has channels along at least half the length of the strokes
 const MIDDLE = 0.35; // a channel's paper lies at least this share of the letter's stroke from its edge
 const MAX_SHARE = 0.6; // a channel takes at most this share of the letter's stroke
+const BLOB = 0.7; // filled, the letter's stroke is under this share of its narrower side: it still has strokes
 
 /**
  * An inline reading: whether the ink carries one, the envelope (the ink with its channels filled)
@@ -92,6 +93,12 @@ export function inlineOf(mask, width, height) {
   const share = stroke > 0 ? channelWidth / stroke : 0;
   const r2 = (/** @type {number} */ v) => Math.round(v * 100) / 100;
   const read = { channels: thin.length, width: channelWidth, stroke, share: r2(share), along: r2(along), middle: r2(middle) };
-  const inline = along >= SHARE && middle >= MIDDLE && share <= MAX_SHARE && chPixels > 0;
+  // A heavy condensed O, 0 or D has a counter that is thin, long and centred too. Filled, such a
+  // letter is one blob whose stroke is about as wide as the letter; an H, or an O with an inline,
+  // keeps strokes much narrower than itself, so it is read as an inline and the blob is not.
+  // Judged on the largest part, so a line of letters is judged on one of them.
+  const big = partsOf(envelope, width, height).parts[0].box;
+  const strokes = stroke < BLOB * Math.min(big.x1 - big.x0, big.y1 - big.y0);
+  const inline = along >= SHARE && middle >= MIDDLE && share <= MAX_SHARE && strokes && chPixels > 0;
   return inline ? { inline, envelope, ...read } : { ...no, ...read };
 }

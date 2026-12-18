@@ -277,6 +277,9 @@ test('#461 slice 3: inlineOf reads an inline H as its envelope plus the channel,
   assert.equal(inlineOf(solid, W, H).inline, false, 'a solid H has no inline');
   // A solid ring: its counter is a hole, but a wide one.
   assert.equal(inlineOf(maskOf([[40, 30, 260, 330]], [[100, 90, 200, 270]]), W, H).inline, false, 'an O\'s counter is no channel');
+  // A heavy condensed O: its counter is thin, long and centred too, but filled it is one blob.
+  const condensed = inlineOf(maskOf([[75, 30, 225, 330]], [[135, 55, 165, 305]]), W, H);
+  assert.equal(condensed.inline, false, `a condensed O's counter is no channel (${JSON.stringify({ ...condensed, envelope: null })})`);
   // The same channel pushed against one side of each stroke: off centre, so not an inline.
   const offCentre = [[45, 55, 55, 305], [205, 55, 215, 305], [55, 165, 205, 175]];
   const off = inlineOf(maskOf(hInk, offCentre), W, H);
