@@ -41,7 +41,7 @@ const round1 = (/** @type {number} */ v) => Math.round(v * 10) / 10;
  * @returns {{ op: string, glyph: string, args: Record<string, any> } | { note: string } | null}
  */
 function hatchStep(glyph, fill) {
-  if (fill.direction !== 'parallel' || fill.fontAngle == null) return { note: fill.direction === 'follows-form' ? 'the lines follow the form, which fill with lines cannot rebuild yet, so only the envelope is drawn' : 'the lines\' direction could not be read, so only the envelope is drawn' };
+  if (fill.direction !== 'parallel' || fill.fontAngle == null) return { note: fill.direction === 'follows-form' ? 'the lines follow the form, which fill with lines cannot rebuild yet, so only the envelope is drawn' : 'the lines run parallel, but their pitch or weight could not be read, so only the envelope is drawn' };
   if (!(fill.stem > 0) || !(fill.pitch > 0) || !(fill.weight > 0)) return { note: 'the lines could not be measured in stems, so only the envelope is drawn' };
   return { op: 'attachTreatment', glyph, args: { type: 'fillLines', target: { shape: '*' }, params: { pattern: 'hatch', angle: fill.fontAngle, step: `${round3(fill.pitch / fill.stem)}stem`, weight: `${round3(fill.weight / fill.stem)}stem` } } };
 }
@@ -62,10 +62,11 @@ function hatchOf(layer, env) {
   if (!t) return { drawn: false, reason: 'the glyph has no hatch (fill with lines, pattern hatch)' };
   const live = liveLayer(layer, env, { only: [t.id] });
   const done = live.applied.find((a) => a.id === t.id);
-  if (!done) return { drawn: false, reason: live.skipped.find((k) => k.id === t.id)?.reason ?? 'not drawn' };
+  if (!done) return { drawn: false, placed: t.id, reason: live.skipped.find((k) => k.id === t.id)?.reason ?? 'not drawn' };
   const before = new Set((layer.paths ?? []).map((/** @type {any} */ p) => p.id));
   const pieces = live.layer.paths.filter((/** @type {any} */ p) => !before.has(p.id)).map((/** @type {any} */ p) => flattenPath(p, 1));
-  // The angle: the doubled directions of each piece's longest edge, averaged.
+  // The angle: the doubled directions of each piece's longest edge, averaged, each weighted by its
+  // length, so many short pieces at a glyph's ends do not outvote the long ones.
   let cx = 0, cy = 0;
   for (const k of pieces) {
     let best = 0, dir = 0;
@@ -73,7 +74,7 @@ function hatchOf(layer, env) {
       const a = k[i], b = k[(i + 1) % k.length], l = Math.hypot(b.x - a.x, b.y - a.y);
       if (l > best) { best = l; dir = Math.atan2(b.y - a.y, b.x - a.x); }
     }
-    cx += Math.cos(2 * dir); cy += Math.sin(2 * dir);
+    cx += best * Math.cos(2 * dir); cy += best * Math.sin(2 * dir);
   }
   const theta = Math.atan2(cy, cx) / 2;
   const angle = ((theta * 180) / Math.PI + 180) % 180;
@@ -112,6 +113,7 @@ function hatchOf(layer, env) {
  */
 function judgeHatch(hatch, ref) {
   const reference = { angle: ref.fontAngle, pitch: ref.pitch, weight: ref.weight };
+  if (!hatch.drawn && hatch.placed) return { ...hatch, reference, next: `the hatch is placed but not drawn (${hatch.reason}); the reference's lines may be finer than fill with lines allows: tune ${hatch.placed} to the step it names, or detach it to keep the envelope alone` };
   if (!hatch.drawn) return { ...hatch, reference, next: `the lines are missing (${hatch.reason}); attach fill with lines on the whole glyph with pattern hatch, angle ${ref.fontAngle} and a step of ${ref.pitch} units, or trace again` };
   const turn = Math.abs(hatch.angle - ref.fontAngle) % 180;
   const angleOff = round1(Math.min(turn, 180 - turn));

@@ -244,7 +244,7 @@ const FILL_STEPS = 12;
  * paths flattened the way fill with lines flattens them (#499), to a tenth of a unit.
  * @param {{ points: any[][] }[]} paths
  */
-export function stemOf(paths) {
+function stemOf(paths) {
   const polys = paths.map((p) => flattenPath(/** @type {any} */ ({ closed: true, points: p.points.map(([x, y, k], i) => ({ id: `n${i}`, x, y, kind: k === 'o' ? 'handle' : 'node' })) }), FILL_STEPS));
   return Math.round(strokeWidthOf(polys) * 10) / 10;
 }

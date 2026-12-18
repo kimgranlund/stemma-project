@@ -367,3 +367,21 @@ test('hatch (#499): the oblique ink scan passes the right lines and fails a soli
   assert.match(String(graded(strips(30, 18.7, 8.4, lines))), /widths/, 'lines 20% too heavy fail');
   assert.match(String(assertOne({ ...scan, through: undefined }, { font: createSampleFont() })), /needs through/);
 });
+
+test('inkRunsAlong scans the way its angle turns: a strip at 20° read along 110° and along 70° (review of PR 548)', async () => {
+  const { inkRunsAlong } = await import('../src/measure/ink.js');
+  // A strip 7 wide whose centre line runs at 20° through the origin, counterclockwise, y up.
+  const t = (20 * Math.PI) / 180, d = { x: Math.cos(t), y: Math.sin(t) }, n = { x: -d.y, y: d.x };
+  const at = (/** @type {string} */ id, /** @type {number} */ s, /** @type {number} */ o) => ({ id, x: d.x * s + n.x * o, y: d.y * s + n.y * o, kind: 'node' });
+  const layer = { paths: [{ id: 'p1', closed: true, points: [at('n1', -500, -3.5), at('n2', 500, -3.5), at('n3', 500, 3.5), at('n4', -500, 3.5)] }] };
+  // At right angles to it (110°) the scan crosses it once, 7 wide, centred on the origin.
+  const across = inkRunsAlong(/** @type {any} */ (layer), { angle: 110, through: [0, 0] });
+  assert.equal(across.length, 1);
+  assert.ok(Math.abs(across[0][0] + 3.5) < 1e-6 && Math.abs(across[0][1] - 3.5) < 1e-6, JSON.stringify(across));
+  // At 70° the scan meets it at 50° to it, so the run is 7 / sin 50° long; mirrored (−70°, the
+  // wrong turn) it would meet it at 90° and read 7.
+  const slant = inkRunsAlong(/** @type {any} */ (layer), { angle: 70, through: [0, 0] });
+  const want = 7 / Math.sin((50 * Math.PI) / 180);
+  assert.equal(slant.length, 1);
+  assert.ok(Math.abs(slant[0][1] - slant[0][0] - want) < 1e-6, `${JSON.stringify(slant)}, expected ${want} long`);
+});

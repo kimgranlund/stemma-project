@@ -225,21 +225,22 @@ function varianceOf(p) {
  * @param {Uint8Array} mask @param {Uint8Array} envelope @param {number} width @param {number} height @param {number} estimate image degrees
  * @returns {{ angle: number, fontAngle: number, pitch: number, weight: number } | null}
  */
-export function acrossLines(mask, envelope, width, height, estimate) {
+function acrossLines(mask, envelope, width, height, estimate) {
   let count = 0;
   for (let p = 0; p < envelope.length; p++) if (envelope[p]) count++;
   if (count < 64) return null;
   // A large envelope is sampled one pixel per stride × stride block, at a place in the block that
   // moves from block to block (a fixed hash), so the samples do not line up with lines that run
   // along the rows or columns: one fixed pixel per block aliased with them, and their weight snapped
-  // to a multiple of the stride (review of #499 PR C). Each sample stands for its block's square.
+  // to a multiple of the stride (review of #499 PR C). Each sample is projected as its own pixel,
+  // not spread over the block, which blurred the profile by the stride and read lines heavy.
   const stride = Math.max(1, Math.ceil(Math.sqrt(count / MAX_PROJECTED)));
   const xs = [], ys = [], ink = [];
   for (let y = 0; y < height; y += stride) for (let x = 0; x < width; x += stride) {
     const h = stride === 1 ? 0 : Math.imul((x / stride) ^ Math.imul(y / stride, 0x9e3779b1), 0x85ebca6b) >>> 0;
     const px = Math.min(width - 1, x + (h % stride)), py = Math.min(height - 1, y + ((h >>> 16) % stride));
     const p = py * width + px;
-    if (envelope[p]) { xs.push((px + 0.5) / stride - 0.5); ys.push((py + 0.5) / stride - 0.5); ink.push(mask[p]); }
+    if (envelope[p]) { xs.push(px); ys.push(py); ink.push(mask[p]); }
   }
   const sx = Float64Array.from(xs), sy = Float64Array.from(ys), K = Uint8Array.from(ink);
   const variances = [];
@@ -260,7 +261,7 @@ export function acrossLines(mask, envelope, width, height, estimate) {
   if (weight == null) return null;
   const image = ((angle % 180) + 180) % 180;
   // Rounded, then taken mod 180 again, so 179.96 reads 0, not 180.
-  return { angle: round1(image) % 180, fontAngle: round1((180 - image) % 180) % 180, pitch: round2(pitch * stride), weight: round2(weight * stride) };
+  return { angle: round1(image) % 180, fontAngle: round1((180 - image) % 180) % 180, pitch: round2(pitch), weight: round2(weight) };
 }
 
 /**

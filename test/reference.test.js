@@ -354,10 +354,12 @@ test('line-fill (#499): rings hatched at any angle read their angle within 1°, 
     assert.ok(Math.abs(a.weight - weight) <= 0.5, `weight ${a.weight} for ${weight} at ${font}°`);
   }
   // A ring 900 pixels across is read in blocks (more than 120,000 envelope pixels): lines along the
-  // rows or columns keep their weight, which one pixel per block read as 2 for 3.
-  for (const font of [0, 90, 45]) {
-    const r = readReference(ringImage(font, 8, 3, 900));
+  // rows or columns keep their weight, which one fixed pixel per block read as 2 for 3.
+  // At 1,200 pixels (a stride of 3) at oblique angles too: spreading each sample over its block
+  // read 3-pixel lines as 4.1 at 30° and 4.2 at 45°.
+  for (const [font, size] of [[0, 900], [90, 900], [45, 900], [30, 1200], [45, 1200]]) {
+    const r = readReference(ringImage(font, 8, 3, size));
     const a = lineFillOf(r.mask, r.width, r.height).across;
-    assert.ok(a && Math.abs(a.weight - 3) <= 0.5 && Math.abs(a.pitch - 8) <= 0.4, `900 px at ${font}°: ${JSON.stringify(a)}`);
+    assert.ok(a && Math.abs(a.weight - 3) <= 0.5 && Math.abs(a.pitch - 8) <= 0.4, `${size} px at ${font}°: ${JSON.stringify(a)}`);
   }
 });

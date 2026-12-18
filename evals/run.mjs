@@ -566,13 +566,13 @@ export function assertOne(a, ctx) {
     }
     if ('widths' in a) {
       const widths = runs.map(([p, q]) => q - p);
-      const bad = Array.isArray(a.widths) ? widths.length !== a.widths.length || widths.some((w, i) => !near(w, a.widths[i])) : widths.some((w) => !near(w, a.widths));
+      const bad = Array.isArray(a.widths) ? widths.length !== a.widths.length || widths.some((w, i) => !near(w, a.widths[i])) : !widths.length || widths.some((w) => !near(w, a.widths));
       if (bad) return `${a.ink} at ${at} has runs ${shown}, so widths ${JSON.stringify(widths.map((w) => Math.round(w * 10) / 10))}, expected ${Array.isArray(a.widths) ? JSON.stringify(a.widths) : `each ${a.widths}`}`;
     }
     // gaps: the white between neighbouring runs, such as the counter between H's two stems.
     if ('gaps' in a) {
       const gaps = runs.slice(1).map(([p], i) => p - runs[i][1]);
-      const bad = Array.isArray(a.gaps) ? gaps.length !== a.gaps.length || gaps.some((g, i) => !near(g, a.gaps[i])) : gaps.some((g) => !near(g, a.gaps));
+      const bad = Array.isArray(a.gaps) ? gaps.length !== a.gaps.length || gaps.some((g, i) => !near(g, a.gaps[i])) : !gaps.length || gaps.some((g) => !near(g, a.gaps));
       if (bad) return `${a.ink} at ${at} has runs ${shown}, so gaps ${JSON.stringify(gaps.map((g) => Math.round(g * 10) / 10))}, expected ${Array.isArray(a.gaps) ? JSON.stringify(a.gaps) : `each ${a.gaps}`}`;
     }
     if ('first' in a && !(runs[0] && close(runs[0][0], a.first[0], tol) && close(runs[0][1], a.first[1], tol))) return `${a.ink} at ${at}: first run is ${shown}, expected ${JSON.stringify(a.first)}`;
