@@ -1,5 +1,5 @@
-// Glyphs drawn small in the chat: the agent trace's before and after for each step that changed an
-// outline, and a proposal card's glyphs (docs/design/screen-layout.md, Decisions of 18 December 2026).
+// Glyphs drawn small in the chat: the agent trace's before and after for each step that changed a
+// glyph, and a proposal card's glyphs (docs/design/screen-layout.md, Decisions of 18 December 2026).
 // Pure helpers that return markup strings; the callers put them in the page.
 
 import { layerToD } from '../core/svgpath.js';
@@ -94,7 +94,7 @@ function thumbSvg(layer, metrics = {}, marks = []) {
 
 /**
  * Before and after of the changed glyphs at one layer target, at most THUMBS_MAX, each captioned with
- * its name and its largest node move, and with the master named when it is not the one in view.
+ * its name, its master when masterLabel is given, and its largest node move.
  * escape: the page's HTML escaper. live: the layer as drawn from a font, with its live treatments applied
  * (the session's live), so an ink trap shows; the stored layer when left out.
  * @param {{ before: Font, after: Font, target: string, names: string[], escape: (s: string) => string,

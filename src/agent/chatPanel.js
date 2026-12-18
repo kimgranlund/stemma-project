@@ -17,10 +17,10 @@ import { masterOfTarget } from '../core/model.js';
 // Tool lines longer than this show their start only, until clicked.
 const TOOL_LINE_CHARS = 140;
 /** The words for each trace step's status shape. */
-const STEP_STATUS = { read: 'read only', edit: 'changed the font', failed: 'failed' };
+const STEP_STATUS = { read: 'no change to the font', edit: 'changed the font', failed: 'failed' };
 
 /**
- * A trace's summary line: how many steps, how many changed the outline, how many failed.
+ * A trace's summary line: how many steps, how many changed the font, how many failed.
  * @param {{ read: number, edit: number, failed: number }} c
  * @returns {string}
  */
@@ -114,8 +114,9 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     status.textContent = `\n${STEP_STATUS[kind]}`;
     el.append(status);
     if (drawn) {
-      const elsewhere = masterOfTarget(drawn.target) !== masterOfTarget(session.state.master);
-      const masterLabel = elsewhere ? session.font.masters.find((m) => m.id === masterOfTarget(drawn.target))?.name : undefined;
+      // The master is always named in a font with more than one, so the log reads the same after a switch.
+      const masters = session.font.masters;
+      const masterLabel = masters.length > 1 ? masters.find((m) => m.id === masterOfTarget(drawn.target))?.name : undefined;
       el.insertAdjacentHTML('beforeend', beforeAfterHtml({ before: t.font, after: session.font, target: drawn.target, names: drawn.names, escape: escapeHtml, live: liveLayer, masterLabel }));
     }
     t.font = session.font;

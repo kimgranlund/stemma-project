@@ -13,9 +13,9 @@ import { beforeAfterHtml, changedView } from '../agent/glyphThumbs.js';
 
 /**
  * @param {{ session: any, chatRoot: HTMLElement, accept: (id: string) => unknown, reject: (id: string) => unknown, showInDecisions?: (id: string) => void, onChange?: (open: number) => void,
- *   ui: { decisions: () => string, log: () => number, font: () => any, effect: (compute: () => any, apply: (v: any) => void) => () => void } }} options
+ *   ui: { decisions: () => string, log: () => number, font: () => any, master: () => string, effect: (compute: () => any, apply: (v: any) => void) => () => void } }} options
  *   ui is the view state (src/ui/viewState.js); the tracker reads proposals, exports, the log and the undo
- *   stacks, and every change to those changes its decisions, log or font root.
+ *   stacks, and every change to those changes its decisions, log or font root; a card's drawing also follows the master in view.
  */
 export function mountDecisionCards({ session, chatRoot, accept, reject, showInDecisions = () => {}, onChange = () => {}, ui }) {
   const tracker = createDecisionTracker(session);
@@ -30,7 +30,7 @@ export function mountDecisionCards({ session, chatRoot, accept, reject, showInDe
 
   // Sync after the current task: a proposal reopened from a saved project gets
   // its file id right after it is made, and is then known not to be news.
-  const stop = ui.effect(() => [ui.decisions(), ui.log(), ui.font()], () => {
+  const stop = ui.effect(() => [ui.decisions(), ui.log(), ui.font(), ui.master()], () => {
     if (queued) return;
     queued = true;
     queueMicrotask(() => { queued = false; if (!signal.aborted) refresh(); });
@@ -106,12 +106,13 @@ export function mountDecisionCards({ session, chatRoot, accept, reject, showInDe
    */
   function proposalGlyphs(id) {
     const sides = session.proposalFonts(id);
-    if (!sides) return '';
-    const view = session.state.master;
-    const drawn = changedView(sides.before, sides.after, view);
+    const names = Object.keys(session.state.proposals.get(id)?.after ?? {});
+    if (!sides || !names.length) return '';
+    // Only the proposal's own glyphs can differ, so the search walks those, not the whole font.
+    const only = (/** @type {any} */ f) => ({ ...f, glyphs: Object.fromEntries(names.filter((n) => f.glyphs[n]).map((n) => [n, f.glyphs[n]])) });
+    const drawn = changedView(only(sides.before), only(sides.after), session.state.master);
     if (!drawn) return '';
-    const mid = masterOfTarget(drawn.target);
-    const masterLabel = mid !== masterOfTarget(view) ? sides.after.masters.find((m) => m.id === mid)?.name : undefined;
+    const masterLabel = sides.after.masters.length > 1 ? sides.after.masters.find((/** @type {any} */ m) => m.id === masterOfTarget(drawn.target))?.name : undefined;
     return beforeAfterHtml({ ...sides, target: drawn.target, names: drawn.names, escape: escapeHtml, masterLabel, live: (layer, target, font) => session.live(layer, target, font).layer });
   }
 
