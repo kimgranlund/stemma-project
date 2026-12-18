@@ -9,7 +9,8 @@
 // but for missingExtremum and are not now, the ink measure (the share of the true stroke, a union of discs along the
 // skeleton, left unfilled, and filled area more than 0.75 units outside it; worse by 0.5 % or 20 square units), the
 // largest rise in missing ink and how many rise by over 2 points, the plan's time in ms on both, and with --rotate whether
-// a trimmed stroke draws the same points, handles too, from every start node.
+// a trimmed stroke draws the same points, handles too, from every start node (only strokes whose plan differs from the
+// base are tested, so against a base that already trims closed strokes it tests nothing).
 // Changes nothing in the repo.
 //
 //   node scripts/closed-stroke-fuzz.mjs [--base origin/main] [--kinds bowl,round,...] [--seed 1] [--count 300] [--scale 1] [--rotate]
