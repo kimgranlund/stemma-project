@@ -1,5 +1,5 @@
 // W6: interactive work on the glyph in view fits the 4 ms frame budget. Each live
-// feature adds its budget case here (ink traps, serifs, line-fills, corner components, round
+// feature adds its budget case here (ink traps, serifs, line-fills, inlines, corner components, round
 // corners and chamfers, smart components); the browser smoke measures the full frame.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -113,6 +113,17 @@ test('a drag frame under live flow strands through the n\'s junction (#295, slic
   const node = layer.paths[0].points.find((p) => p.kind === 'node').id;
   const ms = frameMedian(layer, (i) => ({ op: 'moveNodes', args: { ids: [node], dx: i % 2 ? -1 : 1, dy: 0 } }), (l) => assert.equal(s.live(l, master).applied.length, 1));
   assert.ok(ms < BUDGET_MS, `live strands through a junction took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
+});
+
+test('a drag frame under a live inline on the n (#461) redraws it, its coverage and wall checks included, inside the budget', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  await runCommand(s, 'apply inline n');
+  const master = s.state.master;
+  const layer = s.font.glyphs.n.layers[master];
+  assert.equal(s.live(layer, master).applied.length, 1, 'the n carries a live inline');
+  const node = layer.paths[0].points.find((p) => p.kind === 'node').id;
+  const ms = frameMedian(layer, (i) => ({ op: 'moveNodes', args: { ids: [node], dx: i % 2 ? -1 : 1, dy: 0 } }), (l) => assert.equal(s.live(l, master).applied.length, 1));
+  assert.ok(ms < BUDGET_MS, `a live inline took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
 });
 
 test('a drag frame on a glyph with a live corner component redraws the fitted profile inside the budget', async () => {

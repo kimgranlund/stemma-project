@@ -9179,6 +9179,134 @@
    ]
   },
   {
+   "id": "treat-inline-live",
+   "category": "treatment",
+   "request": "Cut an inline down the middle of every stroke of the H.",
+   "glyph": "H",
+   "calls": [
+    "edit createGlyph glyph=H width=400 -- New H",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"H\",\"args\":{\"points\":[[0, 0],[100, 0],[100, 300],[300, 300],[300, 0],[400, 0],[400, 700],[300, 700],[300, 400],[100, 400],[100, 700],[0, 700]],\"closed\":true},\"allMasters\":true}] -- An H with 100-unit stems and a 100-unit bar",
+    "apply inline H"
+   ],
+   "expect": [
+    {
+     "result": "applied",
+     "equals": true
+    },
+    {
+     "ink": "H/Light",
+     "y": 150,
+     "live": true,
+     "runs": 4,
+     "widths": [42.5, 42.5, 42.5, 42.5],
+     "first": [0, 42.5],
+     "tolerance": 0.5
+    },
+    {
+     "ink": "H/Light",
+     "x": 200,
+     "live": true,
+     "runs": 2,
+     "widths": [42.5, 42.5],
+     "first": [300, 342.5],
+     "tolerance": 0.5
+    },
+    {
+     "ink": "H/Light",
+     "y": 350,
+     "live": true,
+     "runs": 2,
+     "widths": [42.5, 42.5],
+     "tolerance": 0.5
+    },
+    {
+     "ink": "H/Light",
+     "x": 50,
+     "live": true,
+     "runs": 2,
+     "widths": [42.5, 42.5],
+     "first": [0, 42.5],
+     "tolerance": 0.5
+    },
+    {
+     "pathCount": "H/Light",
+     "equals": 1
+    }
+   ]
+  },
+  {
+   "id": "treat-inline-bake",
+   "category": "treatment",
+   "request": "Give the H an inline and make it real paths.",
+   "glyph": "H",
+   "calls": [
+    "edit createGlyph glyph=H width=400 -- New H",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"H\",\"args\":{\"points\":[[0, 0],[100, 0],[100, 300],[300, 300],[300, 0],[400, 0],[400, 700],[300, 700],[300, 400],[100, 400],[100, 700],[0, 700]],\"closed\":true},\"allMasters\":true}] -- An H with 100-unit stems and a 100-unit bar",
+    "apply inline H --bake"
+   ],
+   "expect": [
+    {
+     "result": "applied",
+     "equals": true
+    },
+    {
+     "pathCount": "H/Light",
+     "equals": 2
+    },
+    {
+     "pathCount": "H/Bold",
+     "equals": 2
+    },
+    {
+     "compatible": true
+    },
+    {
+     "ink": "H/Bold",
+     "y": 150,
+     "runs": 4,
+     "widths": [42.5, 42.5, 42.5, 42.5],
+     "tolerance": 0.5
+    }
+   ]
+  },
+  {
+   "id": "treat-inline-o-live",
+   "category": "treatment",
+   "request": "Run an inline round the o.",
+   "glyph": "o",
+   "calls": [
+    "apply inline o"
+   ],
+   "expect": [
+    {
+     "result": "applied",
+     "equals": true
+    },
+    {
+     "ink": "o/Light",
+     "y": 250,
+     "live": true,
+     "runs": 4,
+     "widths": [17, 17, 17, 17],
+     "first": [50, 67],
+     "tolerance": 1
+    },
+    {
+     "ink": "o/Bold",
+     "y": 250,
+     "live": true,
+     "runs": 4,
+     "widths": [51, 51, 51, 51],
+     "first": [40, 91],
+     "tolerance": 1
+    },
+    {
+     "pathCount": "o/Light",
+     "equals": 2
+    }
+   ]
+  },
+  {
    "id": "treat-round-corner-outside",
    "category": "treatment",
    "request": "Round the outside corners of the n's stems, radius 10.",

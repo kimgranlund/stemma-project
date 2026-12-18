@@ -173,6 +173,7 @@ function appliedFacts(type, r) {
   if (type === 'headComponent') return { source: r.source, angle: r.angle };
   if (type === 'roundCorner') return { radius: r.radius, drawnRadius: r.drawnRadius, turn: r.turn };
   if (type === 'chamfer') return { length: r.length, turn: r.turn };
+  if (type === 'inline') return { width: r.width, end: r.end, offset: r.offset, endWall: r.endWall, stem: r.stem, contours: r.contours, skippedParts: r.skippedParts };
   if (type === 'fillLines') return { pattern: r.pattern, count: r.count, weight: r.weight, inset: r.inset, stem: r.stem, contours: r.contours };
   return { stem: r.stem, depth: r.depth, aperture: r.aperture };
 }

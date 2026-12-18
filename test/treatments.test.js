@@ -5,8 +5,9 @@ import { createSession } from '../src/agent/session.js';
 import { parseApply, runCommand } from '../src/agent/cli.js';
 import { checkCompatibility } from '../src/core/checks.js';
 import { findPoint, makeLayer, layerBounds, flattenPath } from '../src/core/model.js';
-import { polygonArea, lineNearest } from '../src/core/geometry.js';
-import { fillLines } from '../src/treatments/fillLines.js';
+import { polygonArea, lineNearest, pointInPolygon as pointInPolygonOf } from '../src/core/geometry.js';
+import { fillLines, distanceToEdges } from '../src/treatments/fillLines.js';
+import { inline } from '../src/treatments/inline.js';
 import { skeletonOf, joinedSkeleton } from '../src/treatments/skeleton.js';
 import { measureLayer } from '../src/measure/index.js';
 import { registry } from '../src/kernel/index.js';
@@ -1201,4 +1202,257 @@ test('#461 slice 1 review: closing segments, own strokes, the 50° ceiling, narr
     const pi = read([[[0, 600], [130, 600], [130, 0], [210, 0], [210, 600], [290, 600], [290, 0], [370, 0], [370, 600], [500, 600], [500, 700], [0, 700]].map(turn)]).j;
     assert.deepEqual(pi.strokes.map((/** @type {any} */ s) => s.branches.length).sort(), [1, 1, 3], `turned ${deg}°: the bar is one stroke of three pieces`);
   }
+});
+
+// Issue #461, slice 2b: the inline, one channel along each stroke's centre line.
+/** A one-glyph, two-master stand-in: each master's layer read from its own loops, the first master first. */
+const inlineGlyph = (/** @type {number[][][]} */ light, /** @type {number[][][]} */ bold = light) => {
+  const layers = { 'm-light': makeLayer('g', 'm-light', 500, light.map((points) => ({ closed: true, points }))), 'm-bold': makeLayer('g', 'm-bold', 500, bold.map((points) => ({ closed: true, points }))) };
+  const glyphs = { g: { layers } };
+  const plan = (/** @type {'m-light' | 'm-bold'} */ m, params = {}) => /** @type {any} */ (inline.plan(layers[m], 'shape:*', params, { unitsPerEm: 1000, glyphs, master: { id: m, name: m === 'm-light' ? 'Light' : 'Bold' } }));
+  return { layers, plan };
+};
+/** A ring of width W and height H with walls t and a tab s thick and L long on its right side, from y0 (Fable's generator). */
+const tabRing = (/** @type {number} */ W, /** @type {number} */ H, /** @type {number} */ t, /** @type {number} */ s, /** @type {number} */ L, /** @type {number} */ y0) => [
+  [[0, 0], [W, 0], [W, y0], [W + L, y0], [W + L, y0 + s], [W, y0 + s], [W, H], [0, H]].filter((p, i, a) => i === 0 || p[0] !== a[i - 1][0] || p[1] !== a[i - 1][1]),
+  [[t, t], [t, H - t], [W - t, H - t], [W - t, t]],
+];
+const INLINE_SHAPES = /** @type {Record<string, [number[][][], number[][][]]>} */ ({
+  T: [[[[0, 600], [150, 600], [150, 0], [250, 0], [250, 600], [400, 600], [400, 700], [0, 700]]], [[[0, 560], [130, 560], [130, 0], [270, 0], [270, 560], [400, 560], [400, 700], [0, 700]]]],
+  H: [[[[0, 0], [100, 0], [100, 300], [300, 300], [300, 0], [400, 0], [400, 700], [300, 700], [300, 400], [100, 400], [100, 700], [0, 700]]], [[[0, 0], [140, 0], [140, 300], [360, 300], [360, 0], [500, 0], [500, 700], [360, 700], [360, 420], [140, 420], [140, 700], [0, 700]]]],
+  L: [[[[0, 0], [400, 0], [400, 100], [100, 100], [100, 700], [0, 700]]], [[[0, 0], [400, 0], [400, 160], [160, 160], [160, 700], [0, 700]]]],
+  plus: [[[[150, 0], [250, 0], [250, 300], [400, 300], [400, 400], [250, 400], [250, 700], [150, 700], [150, 400], [0, 400], [0, 300], [150, 300]]], [[[130, 0], [270, 0], [270, 280], [400, 280], [400, 420], [270, 420], [270, 700], [130, 700], [130, 420], [0, 420], [0, 280], [130, 280]]]],
+});
+
+test('#461 slice 2b: the inline draws T, H, L and a plus in both masters with the same contours, as holes in the ink', () => {
+  for (const [name, [light, bold]] of Object.entries(INLINE_SHAPES)) {
+    const g = inlineGlyph(light, bold);
+    const [a, b] = [g.plan('m-light'), g.plan('m-bold')];
+    assert.ok(a.ok && b.ok, `${name}: ${a.reason ?? b.reason}`);
+    assert.equal(a.contours, 1, `${name}: one channel contour`);
+    assert.deepEqual(a.loops.map((/** @type {any[]} */ l) => l.length), b.loops.map((/** @type {any[]} */ l) => l.length), `${name}: the same point counts`);
+    for (const [m, r] of /** @type {[string, any][]} */ ([['m-light', a], ['m-bold', b]])) {
+      const outline = g.layers[m].paths.map((/** @type {any} */ p) => flattenPath(p, 1));
+      // Wound against the outline, so the channel is paper; every point of it lies in the ink.
+      assert.ok(r.loops.every((/** @type {any[]} */ l) => Math.sign(polygonArea(l)) === -Math.sign(polygonArea(outline[0]))), `${name} ${m}: the channel is a hole`);
+      for (const l of r.loops) for (const p of l) assert.ok(outline.some((o) => pointInPolygonOf(p, o)), `${name} ${m}: ${p.x}, ${p.y} lies in the ink`);
+    }
+  }
+  // The H's channel runs up the middle of each stem and across the bar, centre line to centre line.
+  const H = inlineGlyph(INLINE_SHAPES.H[0]).plan('m-light');
+  const xs = H.loops[0].map((/** @type {any} */ p) => p.x);
+  for (const x of [42.5, 57.5, 342.5, 357.5]) assert.ok(xs.some((v) => Math.abs(v - x) < 0.01), `the H's channel has an edge at x ${x}`);
+  // A stopped end leaves an end wall as thick as the side walls there ((100 - 15) / 2), or endWall.
+  const T = inlineGlyph(INLINE_SHAPES.T[0]);
+  const lowest = (/** @type {any} */ r) => Math.min(...r.loops[0].map((/** @type {any} */ p) => p.y));
+  assert.ok(Math.abs(lowest(T.plan('m-light')) - 42.5) < 0.01, `the stem's channel stops 42.5 above the foot, not ${lowest(T.plan('m-light'))}`);
+  assert.ok(Math.abs(lowest(T.plan('m-light', { endWall: 10 })) - 10) < 0.01, 'endWall 10 stops it 10 above');
+  for (const ew of [-1, 0, 0.001]) assert.match(T.plan('m-light', { endWall: ew }).reason, /endWall must be a length more than 0/);
+  assert.match(T.plan('m-light', { end: 'through' }).reason, /end through is not built yet \(#519\)/);
+});
+
+test('#461 slice 2b: corners are found on each master\'s own centre line, so mitres sit on their own corners', () => {
+  // An L in two proportions: the channel's corner sits on each one's own corner, at stem / 2 either side of width / 2.
+  const L = inlineGlyph(...INLINE_SHAPES.L);
+  for (const [m, s] of /** @type {const} */ ([['m-light', 100], ['m-bold', 160]])) {
+    const r = L.plan(m);
+    const w = r.width;
+    for (const c of [s / 2 - w / 2, s / 2 + w / 2]) assert.ok(r.loops[0].some((/** @type {any} */ p) => Math.abs(p.x - c) < 0.5 && Math.abs(p.y - c) < 0.5), `${m}: a mitre at ${c}, ${c}`);
+  }
+  // A short foot with the channel offset 30: the foot's piece is barely longer than the inner mitre's
+  // reach beside the corner, so its inner samples go evenly past that reach rather than running backwards.
+  for (const off of [30, -30]) {
+    const r = inlineGlyph([[[0, 0], [142, 0], [142, 100], [100, 100], [100, 700], [0, 700]]]).plan('m-light', { offset: off });
+    assert.ok(r.ok, `offset ${off}: ${r.reason}`);
+  }
+  // The sample v in Bold has a flat bottom between two corners: its channel's bottom edge is flat and
+  // lies half the channel's width below the centre line there (y 80).
+  const font = createSampleFont();
+  const env = (/** @type {string} */ m) => ({ unitsPerEm: 1000, glyphs: font.glyphs, master: { id: m, name: m } });
+  const v = /** @type {any} */ (inline.plan(font.glyphs.v.layers['m-bold'], 'shape:*', {}, env('m-bold')));
+  assert.ok(v.ok, v.reason);
+  const ys = v.loops[0].map((/** @type {any} */ p) => p.y).sort((a, b) => a - b);
+  assert.ok(Math.abs(ys[0] - ys[1]) < 0.5 && Math.abs(ys[0] - (80 - v.width / 2)) < 1.5, `the v's channel bottom is flat at ${80 - v.width / 2}, not ${ys.slice(0, 3)}`);
+});
+
+test('#461 slice 2b: the sample n, o and v draw live in both masters, interpolate, bake and keep the channel', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  for (const [g, paths] of /** @type {const} */ ([['n', 2], ['o', 4], ['v', 2]])) {
+    const r = await runCommand(s, `apply inline ${g}`);
+    assert.equal(r.applied, true, `${g}: ${JSON.stringify(r.skipped)}`);
+    assert.equal(r.why, 'Inline 0.15 stem wide on 1 shape', 'the undo label names the inline, not fill with lines');
+    const lives = s.font.masters.map((m) => liveLayer(s.font.glyphs[g].layers[m.id], treatmentEnv(s.font, m.id)));
+    for (const l of lives) {
+      assert.deepEqual(l.skipped, []);
+      assert.equal(l.layer.paths.length, paths, `${g}: the outline and the channel`);
+    }
+    assert.deepEqual(checkCompatibility(Object.fromEntries(s.font.masters.map((m, i) => [m.id, lives[i].layer]))), [], `${g}: compatible`);
+    const mid = await s.tools.interpolate(g, { at: ['wght=500'] });
+    assert.equal(mid.places[0].paths.length, paths, `${g}: the instance half way draws`);
+    assert.ok(!mid.places[0].problem);
+  }
+  const facts = liveLayer(s.font.glyphs.n.layers['m-bold'], treatmentEnv(s.font, 'm-bold')).applied[0];
+  assert.deepEqual({ end: facts.end, offset: facts.offset, contours: facts.contours, skippedParts: facts.skippedParts }, { end: 'stop', offset: 0, contours: 1, skippedParts: [] });
+  assert.ok(Math.abs(facts.width - 0.15 * facts.stem) < 0.01, 'the width is 0.15 stem');
+  // tune reports what each master drew: its end, width and offset.
+  const tuned = await runCommand(s, `tune ${s.font.glyphs.n.layers['m-light'].treatments[0].id} --width 8 --offset 2`);
+  assert.deepEqual(tuned.placements[0].perMaster.Light, { drawn: true, end: 'stop', width: 8, offset: 2, contours: 1, stem: 40 });
+  assert.equal(tuned.placements[0].perMaster.Bold.width, 8);
+  s.tools.edit([{ op: 'bakeTreatments', glyph: 'n', args: {} }], { why: 'Bake' });
+  for (const m of s.font.masters) assert.equal(s.font.glyphs.n.layers[m.id].paths.length, 2, 'bake keeps the channel');
+  // An inline and another shape treatment on the same paths refuse each other, and the inline is not said to replace them.
+  assert.throws(() => s.tools.edit([{ op: 'attachTreatment', args: { type: 'inline', target: { shape: '*' } } }, { op: 'attachTreatment', args: { type: 'fillLines', target: { shape: '*' } } }], { glyph: 'o', why: 'both' }), /already sits on|which this fillLines replaces/);
+  const t = createSession({ font: createSampleFont(), glyph: 'o' });
+  t.tools.edit([{ op: 'attachTreatment', args: { type: 'fillLines', target: { shape: '*' } } }], { why: 'lines' });
+  assert.throws(() => t.tools.edit([{ op: 'attachTreatment', args: { type: 'inline', target: { shape: '*' } } }], { why: 'inline' }), /which this inline cuts into; detach or bake/);
+});
+
+test('#461 slice 2b: forms the inline cannot draw, and shapes its checks refuse, each say why', () => {
+  const plan = (/** @type {number[][][]} */ loops, params = {}) => /** @type {any} */ (inline.plan(makeLayer('g', 'm', 500, loops.map((points) => ({ closed: true, points }))), 'shape:*', params, { unitsPerEm: 1000 }));
+  // An asterisk: three bars through one point.
+  const star = [];
+  for (let k = 0; k < 6; k++) {
+    const a = (k * Math.PI) / 3, u = [Math.cos(a), Math.sin(a)], v = [-u[1], u[0]], c = (k * Math.PI) / 3 - Math.PI / 6;
+    star.push([300 + 100 * Math.cos(c), 300 + 100 * Math.sin(c)], [300 + 280 * u[0] - 50 * v[0], 300 + 280 * u[1] - 50 * v[1]], [300 + 280 * u[0] + 50 * v[0], 300 + 280 * u[1] + 50 * v[1]]);
+  }
+  const cases = /** @type {[string, number[][][], RegExp, any?][]} */ ([
+    // An X: the skeleton's own reason.
+    ['X', [[[0, 0], [100, 0], [200, 280], [300, 0], [400, 0], [250, 350], [400, 700], [300, 700], [200, 420], [100, 700], [0, 700], [150, 350]]], /shorter than the junction it meets is wide/],
+    ['asterisk', [star], /more than two strokes run through one join|cannot draw yet/],
+    ['Y at 120°', [[[391.5, 181.7], [441.5, 268.3], [250, 378.9], [250, 600], [150, 600], [150, 378.9], [-41.5, 268.3], [8.5, 181.7], [200, 292.3]]], /cannot draw yet \(nothing runs through the join\) near 200, 350/],
+    ['a T with a stem too thin', [[[0, 640], [190, 640], [190, 0], [210, 0], [210, 640], [400, 640], [400, 700], [0, 700]]], /too thin for an inline 15 wide: it needs 30, but is/, { width: 15 }],
+    // A stem pinched to 28 at its waist: the ends are wide enough, the middle is not.
+    ['a stem with a pinched waist', [[[0, 0], [100, 0], [100, 300], [64, 350], [100, 400], [100, 700], [0, 700], [0, 400], [36, 350], [0, 300]]], /near 50, 350 in g is too thin for an inline 15 wide: it needs 30, but is 28/],
+    // A heavy H whose counter is barely wider than its stems: the skeleton reads its two joins as one
+    // join that both stems run through and the bar meets, so it is refused, named (#514).
+    ['a heavy H with a narrow counter', [[[0, 0], [140, 0], [140, 300], [290, 300], [290, 0], [430, 0], [430, 700], [290, 700], [290, 420], [140, 420], [140, 700], [0, 700]]], /cannot draw yet \(a stroke meets a crossing\)/],
+    ['a stem with a 50-unit arm', [[[0, 0], [150, 0], [150, 300], [200, 300], [200, 400], [150, 400], [150, 700], [0, 700]]], /lands in an end wall/],
+    ['overlapping paths', [[[0, 0], [100, 0], [100, 700], [0, 700]], [[50, 300], [300, 300], [300, 400], [50, 400]]], /the paths of g overlap; run removeOverlap first/],
+    // Fable's four wrong classes, one held by each check.
+    ['A: a stroke meeting itself', tabRing(400, 500, 100, 100, 200, 40), /cannot draw yet \(a stroke meets itself\)/],
+    ['B: a ring broken at its tab', tabRing(240, 500, 80, 60, 80, 80), /cannot draw yet \(nothing runs through the join\)/],
+    ['C: a swallowed tab', tabRing(240, 500, 20, 100, 80, 0), /part of g near \d+, \d+ has no stroke; the inline would miss it/],
+    ['D: a thin ring whose channel crosses its counter', tabRing(240, 500, 12, 20, 80, 40), /comes closer to the outline than one wall/],
+    // The same at a light weight (walls 20, a tab 80 thick): the margin is 0.35 stem, so light shapes have deep ink too.
+    ['C at a light weight', tabRing(240, 500, 20, 80, 60, 0), /has no stroke; the inline would miss it/],
+    // The 20-unit stub: the skeleton's centre line jogs toward it and back, so the channel would fold.
+    ['a stem with a 20-unit stub', [[[150, 0], [250, 0], [250, 450], [270, 450], [270, 520], [250, 520], [250, 700], [150, 700]]], /folds near/],
+  ]);
+  for (const [name, loops, reason, params] of cases) {
+    const r = plan(loops, params);
+    assert.equal(r.ok, false, `${name}: refused`);
+    assert.match(r.reason, reason, `${name}: ${r.reason}`);
+  }
+  // A tab on a ring is drawn: the ring's channel and the tab's are one contour, with the island inside.
+  const tab = plan(tabRing(400, 700, 100, 100, 250, 300));
+  assert.ok(tab.ok, tab.reason);
+  assert.deepEqual(tab.loops.map((/** @type {any[]} */ l) => Math.sign(polygonArea(l))), [-1, 1], 'the channel is a hole, the island inside it ink');
+});
+
+test('#461 slice 2b: masters that join differently are refused, and the offset keeps its side in every master', () => {
+  // The same eight points, read as a T in Light and as a bent stroke (a corner, no meet) in Bold.
+  const H = INLINE_SHAPES.H[0];
+  const bent = inlineGlyph(INLINE_SHAPES.T[0], [[[0, 0], [100, 0], [100, 600], [400, 600], [400, 700], [0, 700], [0, 650], [0, 600]]]);
+  assert.ok(bent.plan('m-light').ok);
+  assert.match(bent.plan('m-bold').reason, /the strokes of g join differently in Bold than in the first master/);
+  // Offset: positive moves the H's two stems the same way (left of upward), the o's channel outward.
+  const h = inlineGlyph(H);
+  const stemsX = (/** @type {any} */ r) => r.loops[0].map((/** @type {any} */ p) => p.x).filter((/** @type {number} */ x) => x < 200).sort((a, b) => a - b);
+  const centred = stemsX(h.plan('m-light')), moved = stemsX(h.plan('m-light', { offset: 10 }));
+  assert.ok(Math.abs(moved[0] - (centred[0] - 10)) < 0.01, `the left stem's channel moves left by 10 (${centred[0]} to ${moved[0]})`);
+  const right = (/** @type {any} */ r) => Math.max(...r.loops[0].map((/** @type {any} */ p) => p.x));
+  assert.ok(Math.abs(right(h.plan('m-light', { offset: 10 })) - (right(h.plan('m-light')) - 10)) < 0.01, 'the right stem\'s channel moves left too');
+  const font = createSampleFont();
+  const o = (/** @type {number} */ offset) => /** @type {any} */ (inline.plan(font.glyphs.o.layers['m-bold'], 'shape:*', { offset }, { unitsPerEm: 1000, glyphs: font.glyphs, master: { id: 'm-bold', name: 'Bold' } }));
+  const area = (/** @type {any} */ r) => Math.abs(polygonArea(r.loops[0]));
+  assert.ok(area(o(10)) > area(o(0)), 'the o\'s channel moves outward');
+  // A U is one stroke: read left to right, positive offset moves both stems inward.
+  const U = [[0, 700]];
+  for (let a = 180; a <= 360; a += 10) U.push([200 + 200 * Math.cos((a * Math.PI) / 180), 200 + 200 * Math.sin((a * Math.PI) / 180)]);
+  U.push([400, 700], [300, 700]);
+  for (let a = 360; a >= 180; a -= 10) U.push([200 + 100 * Math.cos((a * Math.PI) / 180), 200 + 100 * Math.sin((a * Math.PI) / 180)]);
+  U.push([100, 700]);
+  const u = inlineGlyph([U]);
+  const atTop = (/** @type {any} */ r) => r.loops[0].filter((/** @type {any} */ p) => p.y > 500).map((/** @type {any} */ p) => p.x);
+  const u0 = atTop(u.plan('m-light')), u1 = atTop(u.plan('m-light', { offset: 10 }));
+  assert.ok(Math.min(...u1) > Math.min(...u0) && Math.max(...u1) < Math.max(...u0), 'both stems move inward');
+  // A diagonal at 136° in Light and 134° in Bold: read on its own, Light's would take 'left of rightward'
+  // and Bold's 'left of upward', which are opposite here. The side is read once, in the first master, so
+  // both masters move the same way.
+  const bar = (/** @type {number} */ deg) => { const r = (deg * Math.PI) / 180, c = Math.cos(r), sn = Math.sin(r); return [[[0, 0], [600 * c, 600 * sn], [600 * c - 100 * sn, 600 * sn + 100 * c], [-100 * sn, 100 * c]]]; };
+  const d = inlineGlyph(bar(136), bar(134));
+  const centre = (/** @type {any} */ r) => { const l = r.loops[0]; return { x: l.reduce((/** @type {number} */ t, /** @type {any} */ p) => t + p.x, 0) / l.length, y: l.reduce((/** @type {number} */ t, /** @type {any} */ p) => t + p.y, 0) / l.length }; };
+  const moves = (/** @type {const} */ (['m-light', 'm-bold'])).map((m) => { const a = centre(d.plan(m)), b = centre(d.plan(m, { offset: 10 })); return { x: b.x - a.x, y: b.y - a.y }; });
+  for (const v of moves) assert.ok(Math.abs(Math.hypot(v.x, v.y) - 10) < 0.5, `the channel moves 10 across: ${JSON.stringify(v)}`);
+  assert.ok(moves[0].x * moves[1].x > 0 && moves[0].y * moves[1].y > 0, `both masters move the same way: ${JSON.stringify(moves)}`);
+});
+
+test('#461 slice 2b: a ring with corners and no joins is numbered from the first master\'s corner in every master', () => {
+  // The lowest corner is the bottom left in Light and the bottom right in Bold; Bold still starts at the bottom left.
+  const g = inlineGlyph([[[0, -0.6], [400, 0], [400, 400], [0, 400]], [[80, 80], [80, 320], [320, 320], [320, 80]]], [[[0, 0], [400, -3], [400, 400], [0, 400]], [[120, 120], [120, 280], [280, 280], [280, 120]]]);
+  const [light, bold] = [g.plan('m-light'), g.plan('m-bold')];
+  assert.ok(light.ok && bold.ok, light.reason ?? bold.reason);
+  assert.deepEqual(bold.loops.map((/** @type {any[]} */ l) => l.length), light.loops.map((/** @type {any[]} */ l) => l.length));
+  for (const r of [light, bold]) for (const l of r.loops) assert.ok(l[0].x < 200 && l[0].y < 200, `starts at the bottom left: ${l[0].x}, ${l[0].y}`);
+});
+
+test('#461 slice 2b: an equals sign with bars 100 and 60 thick gets one channel width, from the glyph\'s stem', () => {
+  const r = inlineGlyph([[[0, 0], [400, 0], [400, 100], [0, 100]], [[0, 300], [400, 300], [400, 360], [0, 360]]]).plan('m-light');
+  assert.ok(r.ok, r.reason);
+  assert.equal(r.stem, 100);
+  const heights = r.loops.map((/** @type {{ y: number }[]} */ l) => Math.max(...l.map((p) => p.y)) - Math.min(...l.map((p) => p.y)));
+  assert.deepEqual(heights.map((h) => Math.round(h * 100) / 100), [15, 15]);
+});
+
+test('#461 slice 2b: islands keep their order across masters, and each check holds on its own fixture (Fable\'s review of PR 522)', () => {
+  // A ring with a bar across it, the bar 100 units higher in Bold: the two islands come lower then upper in
+  // both masters, so the instance pairs each with itself (an order by area swapped them).
+  const barRing = (/** @type {number} */ y) => [[[0, 0], [400, 0], [400, 700], [0, 700]], [[80, 80], [80, y], [320, y], [320, 80]], [[80, y + 80], [80, 620], [320, 620], [320, y + 80]]];
+  for (const [lo, hi] of [[310, 410], [250, 380]]) {
+    const g = inlineGlyph(barRing(lo), barRing(hi));
+    const [light, bold] = [g.plan('m-light'), g.plan('m-bold')];
+    assert.ok(light.ok && bold.ok, light.reason ?? bold.reason);
+    const meanY = (/** @type {{ y: number }[]} */ l) => l.reduce((t, p) => t + p.y, 0) / l.length;
+    assert.deepEqual(bold.loops.map((/** @type {any[]} */ l) => l.length), light.loops.map((/** @type {any[]} */ l) => l.length), `bar at ${lo} and ${hi}: the same counts in order`);
+    for (const r of [light, bold]) assert.ok(meanY(r.loops[0]) < meanY(r.loops[1]), `bar at ${lo} and ${hi}: the lower island first`);
+  }
+  const plan = (/** @type {number[][][]} */ loops, params = {}) => inlineGlyph(loops).plan('m-light', params);
+  // Coverage is judged against each part's own stem: a swallowed tab beside a heavier bar is still refused.
+  assert.match(plan([...tabRing(240, 500, 20, 100, 80, 0), [[500, 0], [600, 0], [600, 500], [500, 500]]], { width: 3 }).reason, /has no stroke; the inline would miss it/);
+  // The key compares events and their sides: an S-bend in Light and a C-bend in Bold are refused.
+  const sc = inlineGlyph([[[0, 0], [300, 0], [300, 300], [400, 300], [400, 400], [200, 400], [200, 100], [0, 100]]], [[[0, 0], [300, 0], [300, 400], [0, 400], [0, 300], [200, 300], [200, 100], [0, 100]]]);
+  assert.ok(sc.plan('m-light').ok);
+  assert.match(sc.plan('m-bold').reason, /join differently in Bold/);
+  // The offset counts against the wall: an L whose 60-unit foot is too narrow for the channel moved 0.2 stem off its centre.
+  assert.match(plan([[[0, 0], [400, 0], [400, 60], [100, 60], [100, 700], [0, 700]]], { offset: '0.2stem' }).reason, /comes closer to the outline than one wall/);
+  // The wall check walks each segment and asks a whole wall: on a tight arc the samples clear the outline but
+  // the chord between them does not, and with half a wall asked the arc is drawn.
+  const arc = [];
+  for (let a = 0; a <= 270; a += 10) arc.push([100 + 24 * Math.cos((a * Math.PI) / 180), 100 + 24 * Math.sin((a * Math.PI) / 180)]);
+  for (let a = 270; a >= 0; a -= 10) arc.push([100 + 12 * Math.cos((a * Math.PI) / 180), 100 + 12 * Math.sin((a * Math.PI) / 180)]);
+  assert.match(plan([arc], { width: 5 }).reason, /comes closer to the outline than one wall/);
+});
+
+test('#461 slice 2b: distanceToEdges gives the exact distance to the nearest edge of any loop, inside and outside its grid', () => {
+  let seed = 11;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const loops = [[[0, 0], [400, 0], [400, 700], [0, 700]], [[80, 80], [80, 310], [320, 310], [320, 80]], [[150, 400], [300, 450], [200, 640]]].map((l) => l.map(([x, y]) => ({ x, y })));
+  const brute = (/** @type {{ x: number, y: number }} */ p) => Math.min(...loops.flatMap((l) => l.map((a, i) => { const b = l[(i + 1) % l.length], dx = b.x - a.x, dy = b.y - a.y, t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy))); return Math.hypot(a.x + dx * t - p.x, a.y + dy * t - p.y); })));
+  for (const size of [4, 16, 100]) {
+    const dist = distanceToEdges(loops, size);
+    for (let i = 0; i < 300; i++) {
+      const p = { x: rnd() * 1000 - 300, y: rnd() * 1300 - 300 };
+      assert.ok(Math.abs(dist(p) - brute(p)) < 1e-9, `size ${size} at ${p.x}, ${p.y}: ${dist(p)} against ${brute(p)}`);
+    }
+  }
+});
+
+test('#461 slice 2b: joinedSkeleton returns the pieces it added, as the strokes\' own points', () => {
+  const paths = makeLayer('g', 'm', 500, [{ closed: true, points: INLINE_SHAPES.T[0][0] }]).paths;
+  const j = /** @type {any} */ (joinedSkeleton(/** @type {any} */ (skeletonOf(paths, { spacing: 8, reach: 10 })), paths));
+  assert.equal(j.added.length, 2, 'the bridge through the junction and the stem carried to the bar\'s centre line');
+  for (const [a, b] of j.added) assert.ok(j.strokes.some((/** @type {any} */ s) => s.points.includes(a) && s.points.includes(b)), 'both ends are points of one stroke');
+  const [bridge, carried] = j.added;
+  assert.ok(Math.abs(bridge[0].y - 650) < 2 && Math.abs(bridge[1].y - 650) < 2, 'the bridge runs along the bar\'s centre line');
+  assert.ok(Math.abs(carried[1].y - 650) < 2 && Math.abs(carried[1].x - 200) < 2, `the stem meets the bar at 200, 650, not ${carried[1].x}, ${carried[1].y}`);
 });

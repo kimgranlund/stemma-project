@@ -103,11 +103,13 @@ export function register(registry) {
       if (tgt.ending != null && !segmentById(layer, tgt.ending)) ctx.fail(`no segment ${tgt.ending} on this layer; a stroke ending is named by its segment, such as s3`);
       // After removeOverlap a junction id names an ordinary node, and the trap goes on that node.
       if (tgt.junction != null && crossings == null && findPoint(layer, tgt.junction)?.point.kind !== 'node') ctx.fail(`no junction ${tgt.junction} where this layer's outlines cross; cuts lists the junctions there are`);
-      // A shape treatment replaces the paths it covers, so it and another treatment on those
-      // paths cannot both be drawn: the one drawn first would be thrown away (#295).
+      // A shape treatment draws from the paths it covers (a line-fill replaces them, an inline cuts
+      // into them), so it and another treatment on those paths cannot both be drawn: the one drawn
+      // first would be thrown away or cut through (#295, #461).
       const mine = coveredPaths(layer, tgt);
       const clash = list.find((/** @type {any} */ t) => (t.target?.shape != null || tgt.shape != null) && [...coveredPaths(layer, t.target)].some((pid) => mine.has(pid)));
-      if (clash) ctx.fail(`${clash.id} (${clash.type}) already sits on ${[...coveredPaths(layer, clash.target)].filter((pid) => mine.has(pid)).join(', ')}, which ${tgt.shape != null ? `this ${type}` : `its line-fill`} replaces; detach or bake ${clash.id} first`);
+      const does = (/** @type {string} */ ty) => (ty === 'inline' ? 'cuts into' : 'replaces');
+      if (clash) ctx.fail(`${clash.id} (${clash.type}) already sits on ${[...coveredPaths(layer, clash.target)].filter((pid) => mine.has(pid)).join(', ')}, which ${tgt.shape != null ? `this ${type} ${does(type)}` : `its ${clash.type} ${does(clash.type)}`}; detach or bake ${clash.id} first`);
       if (!id) {
         const used = new Set(list.map((t) => t.id));
         let k = list.length + 1;

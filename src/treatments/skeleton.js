@@ -56,7 +56,8 @@ const CORNER = 40; // degrees: a cap's corners turn this much, measured over rea
  * The skeleton of one part: an outer path and the counters inside it.
  * @param {any[]} paths the outer path first, then its counters
  * @param {{ spacing: number, reach: number }} o sample spacing and the length a corner's turn is measured over
- * @returns {{ branches: Branch[], junctions: Junction[] } | { reason: string }}
+ * @returns {{ branches: Branch[], junctions: Junction[], balls: Balls } | { reason: string }} balls: the inscribed ball at
+ *   every outline sample (centres cx, cy and radii r), whose union is the ink, for a caller that checks what its strokes cover
  */
 export function skeletonOf(paths, { spacing, reach }) {
   const S = sampleLoops(paths, spacing);
@@ -124,7 +125,7 @@ export function skeletonOf(paths, { spacing, reach }) {
     branches.push({ a, b: bb, closed: b.closed, ends: b.ends, walls: [runs[ordered[k][0]].loop, runs[ordered[k][1]].loop] });
   }
   // Each junction lists the branch ends that meet there, so a reader can carry centre lines through it (joinedSkeleton).
-  return { branches, junctions: [...new Set(ends.map((_, i) => find(i)))].map((g) => {
+  return { branches, balls: B, junctions: [...new Set(ends.map((_, i) => find(i)))].map((g) => {
     const J = /** @type {{ x: number, y: number, r: number }} */ (widest.get(g));
     return { at: { x: J.x, y: J.y }, r: J.r, ends: ends.flatMap((e, i) => (find(i) === g ? [{ branch: e.k, side: /** @type {0 | 1} */ (e.side) }] : [])) };
   }) };
@@ -168,7 +169,8 @@ const THROUGH = 50; // degrees: branch ends turning less than this through a jun
  * and every added piece carry on within 30° of the way its stroke runs into it.
  * @param {{ branches: Branch[], junctions: Junction[] }} sk skeletonOf's result
  * @param {any[]} paths the paths skeletonOf read (the outer path, then its counters)
- * @returns {{ strokes: JoinedStroke[], joins: Join[] } | { reason: string }}
+ * @returns {{ strokes: JoinedStroke[], joins: Join[], added: [Vec, Vec][] } | { reason: string }} added: the pieces it
+ *   added (bridges and carried ends), as pairs of the strokes' own point objects, so a caller can test exactly those
  */
 export function joinedSkeleton(sk, paths) {
   const loops = paths.map((p) => flattenPath(p, STEPS));
@@ -324,7 +326,7 @@ export function joinedSkeleton(sk, paths) {
       if (Math.hypot(vx, vy) > ADDED && cos < Math.cos((BEND * Math.PI) / 180)) return { reason: `a join near ${Math.round(at.x)}, ${Math.round(at.y)} bends more than ${BEND}° off its stroke; its junction cannot be read` };
     }
   }
-  return { strokes, joins };
+  return { strokes, joins, added };
 }
 
 const ADDED = 20; // units: an added piece shorter than this is too short to read a bend from
@@ -471,8 +473,9 @@ function balls(S) {
     // Cells r rings out are at least (r - 1) cells away; stop once nothing there can be nearer.
     for (let r = 0; r < Math.max(W, H); r++) {
       if (r > 0 && best <= ((r - 1) * size) ** 2) break;
-      for (let i = gx - r; i <= gx + r; i++) for (let j = gy - r; j <= gy + r; j++) {
-        if (i < 0 || j < 0 || i >= W || j >= H || (Math.abs(i - gx) !== r && Math.abs(j - gy) !== r)) continue;
+      // Only the ring's own cells, in the same order as a scan of its square (so ties fall the same way).
+      for (let i = Math.max(0, gx - r); i <= Math.min(W - 1, gx + r); i++) for (let j = gy - r, step = i === gx - r || i === gx + r ? 1 : 2 * r; j <= gy + r; j += step) {
+        if (j < 0 || j >= H) continue;
         for (let k = head[j * W + i]; k >= 0; k = next[k]) {
           if (Math.abs(x[k] - px) < 1e-9 && Math.abs(y[k] - py) < 1e-9) continue;
           const d = (x[k] - qx) ** 2 + (y[k] - qy) ** 2;
@@ -490,14 +493,16 @@ function balls(S) {
     // Start from a ball a little bigger than the last one, and double it while it is empty: a
     // ball that holds no sample cannot shrink, so it would stop too small.
     let r = Math.min(big, 2 * guess), mate = -1;
+    /** The search that stopped the growing, kept for the first shrink, which asks the same. */
+    let found = null;
     while (r < big) {
       const q = nearest(x[i] + nx[i] * r, y[i] + ny[i] * r, x[i], y[i]);
-      if (q.at >= 0 && q.d < r) break;
+      if (q.at >= 0 && q.d < r) { found = q; break; }
       r = Math.min(big, 2 * r);
     }
     for (let it = 0; it < 60; it++) {
       const qx = x[i] + nx[i] * r, qy = y[i] + ny[i] * r;
-      const q = nearest(qx, qy, x[i], y[i]);
+      const q = (it === 0 && found) || nearest(qx, qy, x[i], y[i]);
       if (q.at < 0 || q.d >= r * (1 - 1e-9)) break;
       const dx = x[q.at] - x[i], dy = y[q.at] - y[i], dn = dx * nx[i] + dy * ny[i];
       if (!(dn > 1e-12)) break;
