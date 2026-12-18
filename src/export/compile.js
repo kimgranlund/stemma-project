@@ -385,7 +385,6 @@ export async function compileTarget(font, target, { format, tree = null, srcDir 
     const cff = cffFromGlyphs(glyphs, info);
     tables['CFF '] = cff.bytes;
     if (cff.cid) notes.add(cidNote(glyphs.length));
-    if (autohint && cff.cid) throw new Error(`${target.styleName}: autohint is not built yet for a CID-keyed .otf (${glyphs.length.toLocaleString('en-US')} glyphs, more than a CFF font can name). Export otf without --autohint, or ttf.`);
     if (autohint) {
       const hinted = autohintTarget(font, target, resolved, glyphs, tables['CFF '], unitsPerEmOf(font));
       tables['CFF '] = hinted.bytes;

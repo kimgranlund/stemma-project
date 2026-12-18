@@ -21,6 +21,7 @@ import { cubicSignedArea, cubicBBox, cubicAt } from '../src/core/geometry.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { makeLayer } from '../src/core/model.js';
 import * as opentype from '../src/vendor/opentype/opentype.min.mjs';
+import { hintsOf } from './fixtures/cffHints.js';
 
 const FIXTURE = fileURLToPath(new URL('./fixtures/export/', import.meta.url));
 const VENDOR = fileURLToPath(new URL('../src/vendor/opentype/opentype.min.mjs', import.meta.url));
@@ -416,71 +417,6 @@ test('export: usWeightClass for a wght axis with and without a map (GlyphsUnitTe
 });
 
 // ---------------------------------------------------------------- CFF autohinting (issue #87)
-
-/**
- * The stem hints of every glyph of an OTF, read by a Type 2 reader written here from TN 5176 and
- * 5177 (not src/export/cff.js): { name: { h: [[lo, hi]], v: [[lo, hi]], ops: [operator] } } with
- * ghosts as their edge pairs, and the Private DICT's raw operands by operator.
- */
-function hintsOf(bytes) {
-  const b = readSfnt(bytes).tables.get('CFF ');
-  const index = (at) => {
-    const n = (b[at] << 8) | b[at + 1];
-    if (!n) return { items: [], end: at + 2 };
-    const os = b[at + 2], off = (i) => { let v = 0; for (let k = 0; k < os; k++) v = v * 256 + b[at + 3 + i * os + k]; return v; };
-    const base = at + 2 + (n + 1) * os;
-    return { items: Array.from({ length: n }, (_, i) => b.slice(base + off(i), base + off(i + 1))), end: base + off(n) };
-  };
-  const dict = (d) => {
-    const out = {}; let ops = [];
-    for (let i = 0; i < d.length;) {
-      const v = d[i];
-      if (v <= 21) { const op = v === 12 ? 1200 + d[++i] : v; i++; out[op] = ops; ops = []; }
-      else if (v === 28) { ops.push((d[i + 1] << 24 >> 16) | d[i + 2]); i += 3; }
-      else if (v === 29) { ops.push((d[i + 1] << 24) | (d[i + 2] << 16) | (d[i + 3] << 8) | d[i + 4]); i += 5; }
-      else if (v === 30) { while ((d[i] & 15) !== 15 && (d[i] >> 4) !== 15) i++; i++; ops.push('real'); }
-      else if (v <= 246) { ops.push(v - 139); i++; }
-      else if (v <= 250) { ops.push((v - 247) * 256 + d[i + 1] + 108); i += 2; }
-      else { ops.push(-(v - 251) * 256 - d[i + 1] - 108); i += 2; }
-    }
-    return out;
-  };
-  const names = index(b[2]), top = index(names.end), strings = index(top.end);
-  const td = dict(top.items[0]);
-  const charStrings = index(td[17][0]).items;
-  const priv = dict(b.slice(td[18][1], td[18][1] + td[18][0]));
-  const f = opentype.parse(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
-  void strings;
-  const glyphs = {};
-  charStrings.forEach((cs, gid) => {
-    const stack = [], ops = [], h = [], v = [], hb = [], vb = [], prog = [];
-    const NAMES = { 1: 'hstem', 3: 'vstem', 21: 'rmoveto', 22: 'hmoveto', 4: 'vmoveto', 14: 'endchar' };
-    for (let i = 0; i < cs.length;) {
-      const x = cs[i];
-      if (x === 28) { stack.push((cs[i + 1] << 24 >> 16) | cs[i + 2]); i += 3; continue; }
-      if (x >= 32) { if (x <= 246) { stack.push(x - 139); i++; } else if (x <= 250) { stack.push((x - 247) * 256 + cs[i + 1] + 108); i += 2; } else if (x <= 254) { stack.push(-(x - 251) * 256 - cs[i + 1] - 108); i += 2; } else { i += 5; stack.push(0); } continue; }
-      const op = x === 12 ? 1200 + cs[i + 1] : x;
-      i += x === 12 ? 2 : 1;
-      ops.push(op);
-      prog.push(...stack, NAMES[op] ?? op);
-      if (op === 1 || op === 3) {
-        const args = stack.length % 2 ? stack.slice(1) : stack;
-        let end = 0;
-        for (let k = 0; k < args.length; k += 2) {
-          const pos = end + args[k], w = args[k + 1];
-          (op === 1 ? h : v).push(w === -21 ? [pos + w, pos + w] : w === -20 ? [pos, pos] : [pos, pos + w]);
-          // The band each stem takes as encoded: a ghost's 20 or 21 units too, so overlap checks see it.
-          (op === 1 ? hb : vb).push([Math.min(pos, pos + w), Math.max(pos, pos + w)]);
-          end = pos + w;
-        }
-      }
-      stack.length = 0;
-      if (op === 21 || op === 22 || op === 4) { ops.push('...'); break; }
-    }
-    glyphs[f.glyphs.get(gid).name] = { h, v, hb, vb, ops, prog };
-  });
-  return { glyphs, priv };
-}
 
 /** Stems of one direction as encoded bands (ghosts with their 20- or 21-unit band): sorted and none overlapping. */
 function stemsInOrder(stems) {
