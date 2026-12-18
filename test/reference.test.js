@@ -291,7 +291,8 @@ test('#461 slice 3: inlineOf reads an inline H as its envelope plus the channel,
   assert.equal(dashed.inline, false, `short dashes are no inline (${JSON.stringify({ ...dashed, envelope: null })})`);
   // A tight monoline loop (a cursive l: a 16-pixel pen round a 20-pixel eye) is no inline: its eye is
   // wider than the walls beside it, where an inline's channel is narrower.
-  const loop = inlineOf(maskOf([[124, 60, 176, 300]], [[140, 76, 160, 284]]), W, H);
+  // With its entry and exit strokes, so the filled loop is no blob and the eye's width alone decides.
+  const loop = inlineOf(maskOf([[124, 60, 176, 300], [60, 284, 124, 300], [176, 284, 240, 300]], [[140, 76, 160, 284]]), W, H);
   assert.equal(loop.inline, false, `a tight loop is no inline (${JSON.stringify({ ...loop, envelope: null })})`);
   // A slot wider than the walls beside it (a stencil cut, or a counter) is no inline.
   const wide = [[55, 55, 85, 305], [215, 55, 245, 305], [85, 172.5, 215, 192.5]];

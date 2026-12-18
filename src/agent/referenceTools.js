@@ -82,6 +82,7 @@ export function referenceTools(shared) {
     if (new Set(layers.map((x) => ids(x.l))).size > 1) throw new Error(`reference ${action}: ${glyph}'s masters hold different paths (${layers.map((x) => `${x.name}: ${ids(x.l) || 'none'}`).join('; ')}), so replace cannot clear them in one step; delete them in each master first, or make the masters compatible.`);
     // A treatment on the whole glyph (a line-fill, an inline) or on a junction outlives its paths, so
     // it goes too: left, it would cut into the new drawing, or clash with the inline the rebuild attaches.
+    // A treatment on a node or an ending is left, as before; check reports it as skipped.
     const shaped = [...new Set(layers.flatMap((x) => (x.l.treatments ?? []).filter((/** @type {any} */ t) => t.target?.shape != null || t.target?.junction != null).map((/** @type {any} */ t) => t.id)))];
     return [
       ...(shaped.length ? [{ op: 'detachTreatment', glyph, args: { ids: shaped } }] : []),
@@ -98,7 +99,7 @@ export function referenceTools(shared) {
   const keepInline = (glyph, inline) => ({ op: 'attachTreatment', glyph, args: { type: 'inline', target: { shape: '*' }, params: { width: inline.width } } });
 
   /** What to do next after a drawing edit: the proposal to wait for when it is held, else the given step. */
-  const nextAfter = (/** @type {any} */ applied, /** @type {string} */ step) => (applied?.proposal ? `the drawing is proposal ${applied.proposal}, waiting for the person to accept it; ${step} once it is accepted` : step);
+  const nextAfter = (/** @type {any} */ applied, /** @type {string} */ step) => (applied?.proposal ? `the drawing is proposal ${applied.proposal}, waiting for the person to accept it; once it is accepted: ${step}` : step);
 
   async function reference(input) {
     // Taken before the image is decoded: by the time an edit runs, another caller's line may be running.
