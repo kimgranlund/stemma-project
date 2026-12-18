@@ -3450,7 +3450,7 @@
   {
    "id": "stroke-closed-round-fold",
    "category": "shape",
-   "request": "Draw a flat closed O stroke, 300 by 50, 52 units wide, so its width just closes the counter, and check it. This records a known gap (#488): the folded inner side is not trimmed yet, so the O comes out with two holes in ink it should fill, and no finding.",
+   "request": "Draw a flat closed O stroke, 300 by 50, 52 units wide, so its width just closes the counter, and check it. This records a known gap (#538): the folded inner side is fitted as a lobe of the wrong sign and trimming does not reach it, so the O comes out with two holes in ink it should fill, and no finding.",
    "calls": [
     "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"oh\"}},{\"op\":\"addStroke\",\"args\":{\"points\":[[400,375,\"smooth\"],[482.84,375,\"o\"],[550,386.19,\"o\"],[550,400,\"smooth\"],[550,413.81,\"o\"],[482.84,425,\"o\"],[400,425,\"smooth\"],[317.16,425,\"o\"],[250,413.81,\"o\"],[250,400,\"smooth\"],[250,386.19,\"o\"],[317.16,375,\"o\"]],\"width\":52,\"closed\":true}}] -- O",
     "check"
@@ -3470,6 +3470,31 @@
     }
    ]
   },
+ {
+  "id": "stroke-closed-trim-bowl",
+  "category": "shape",
+  "request": "Draw a narrow closed bowl with bevel joins that thins toward its open top, heavier in Bold, so its inner side folds by the first join; add the extremes, then check it: the fold must be trimmed in both masters, with no handle on its node.",
+  "calls": [
+   "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"bowl\"}},{\"op\":\"addStroke\",\"args\":{\"points\":[[378.62,400.46],[377.76,360.43,\"o\"],[386.38,315.57,\"o\"],[398.18,315.32,\"smooth\"],[408.91,315.09,\"o\"],[420.46,356.73,\"o\"],[421.38,399.54]],\"widths\":[{\"Light\":23.43,\"Bold\":36.77},{\"Light\":15.36,\"Bold\":20.96},{\"Light\":12.19,\"Bold\":16.58}],\"join\":\"bevel\",\"closed\":true}},{\"op\":\"addExtremes\",\"args\":{}}] -- Bowl",
+   "check"
+  ],
+  "expect": [
+   {
+    "checks": "bowl",
+    "none": [
+     "missingExtremum",
+     "handleTriangle",
+     "zeroHandle",
+     "wrongDirection",
+     "zeroArea",
+     "openPath"
+    ]
+   },
+   {
+    "compatible": true
+   }
+  ]
+ },
   {
    "id": "add-extremes-split-in-triangle",
    "category": "shape",
