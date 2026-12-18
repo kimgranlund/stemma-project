@@ -24,7 +24,7 @@ Kim chose the affine preset (the ui-geometry skill's default: exact lines, Affin
 
 | Token | Symbol | Line | px at 13 | What |
 |---|---|---|---|---|
-| `--n` | F | n | 13 | body text |
+| `--n` | F | n | 13 | the root of the geometry; no text is set in it since 18 December 2026 (`--text-ui`, `--text-read`) |
 | `--line-body` | body line | 2n − 8 | 18 | equal to the slot, so a line of text fills it |
 | `--inset` | I | n − 9 | 4 | icon edge; icon to label |
 | `--text-edge` | T = 2I | 2n − 18 | 8 | where text starts in a field, menu row, list row or table edge |

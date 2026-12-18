@@ -75,8 +75,7 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 .rail { display: flex; flex-direction: column; gap: var(--gap-hosted); padding: var(--inset); border-right: var(--border) solid var(--ground-edge); background: var(--ground-face); }
 .rail button { position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--composite-edge); border: 0; border-radius: var(--radius); padding: var(--inset) 0; color: var(--muted); }
 .rail button .icon { inline-size: var(--icon-lg); block-size: var(--icon-lg); }
-/* Icons only, as Figma's rail: the word stays for assistive tech and shows as the button's title on hover. */
-.rail button .rail-label { position: absolute; inline-size: var(--border); block-size: var(--border); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* Icons only, as Figma's rail: the word stays for assistive tech (.visually-hidden) and shows as the button's title on hover. */
 .rail button:hover { color: var(--ink); background: var(--row-hover-face); box-shadow: inset 0 0 0 var(--border) var(--row-hover-edge); }
 .rail button[aria-expanded="true"] { color: var(--ink); background: var(--row-hover-face); box-shadow: inset var(--composite-edge) 0 0 var(--accent); }
 
@@ -183,14 +182,13 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 .chat-log { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--text-edge); font-size: var(--text-read); line-height: var(--line-body); }
 .msg { white-space: pre-wrap; word-break: break-word; border-radius: var(--radius); padding: var(--inset) var(--text-edge); }
 .msg code { font: var(--text-code)/var(--line-code) ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); }
-/* The person's own lines: a tint of the accent under body text (a pair held in src/ui/uiColors.js); the solid
-   accent under 13 px body text missed the body-text floor in dark. */
+/* The person's own lines: a rule and a "You" label, no bubble, so the chat reads as one column. */
 .msg.user { color: var(--ink); border-left: var(--composite-edge) solid var(--line-strong); border-radius: 0; padding: 0 0 0 calc(var(--text-edge) - var(--composite-edge)); }
 .msg.user::before { content: "You"; display: block; color: var(--muted); font-size: var(--text-ui); line-height: var(--line-ui); }
 .msg.tool, .msg.step { color: var(--muted); font: var(--text-code)/var(--line-code) ui-monospace, SFMono-Regular, Menlo, monospace; padding: 0 var(--text-edge); }
 .msg.offer { padding: 0 var(--text-edge); } .msg.offer button { margin-left: var(--inset); }
 .msg.tool.cut { cursor: pointer; }
-.msg.attached { align-self: flex-end; color: var(--muted); font-size: var(--text-ui); line-height: var(--line-ui); padding: 0 var(--text-edge); margin-top: calc(-1 * var(--composite-edge)); }
+.msg.attached { color: var(--muted); font-size: var(--text-ui); line-height: var(--line-ui); padding: 0 var(--text-edge); margin-top: calc(-1 * var(--composite-edge)); }
 .msg.failed, .msg.error { color: var(--warn); }
 /* Agent replies rendered from Markdown (src/agent/markdown.js): blocks carry the spacing, so white space folds. */
 .msg.assistant { white-space: normal; }
@@ -203,7 +201,7 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 .msg.assistant li > :is(ul, ol, pre, p) { margin: var(--composite-edge) 0; }
 .msg.assistant li + li { margin-top: var(--composite-edge); }
 .msg.assistant pre { white-space: pre; overflow-x: auto; padding: var(--inset) var(--text-edge); background: var(--recessed-face); border: var(--border) solid var(--recessed-edge); border-radius: var(--radius); }
-.msg.assistant pre code { background: none; padding: 0; }
+.msg.assistant pre code { background: none; padding: 0; color: inherit; }
 .msg.assistant blockquote { padding-left: var(--text-edge); border-left: var(--composite-edge) solid var(--line); color: var(--muted); }
 .msg.assistant hr { border: 0; border-top: var(--border) solid var(--line); margin: var(--text-edge) 0; }
 .msg.assistant a { color: var(--accent-text); }
@@ -270,7 +268,7 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 .image-thumb { inline-size: var(--icon-lg); block-size: var(--icon-lg); object-fit: cover; border-radius: 50%; background: var(--image-backdrop); flex: none; }
 .image-busy { line-height: var(--target); }
 .composer.drop-target { outline: var(--focus-w) dashed var(--accent-text); outline-offset: var(--focus-w); }
-.msg.images { display: flex; flex-wrap: wrap; gap: var(--inset); justify-content: flex-end; }
+.msg.images { display: flex; flex-wrap: wrap; gap: var(--inset); }
 .msg.images .image-thumb { inline-size: var(--thumb-md); block-size: var(--thumb-md); border-radius: var(--radius); border: var(--border) solid var(--line); object-fit: contain; }
 .image-sent { display: inline-flex; flex-direction: column; align-items: center; gap: var(--composite-edge); }
 .image-trace { font-size: var(--text-ui); line-height: var(--line-ui); }
