@@ -28,6 +28,7 @@
     "chatPanel.js",
     "cli.js",
     "designspacePreview.js",
+    "glyphThumbs.js",
     "images.js",
     "recipes.js",
     "session.js"

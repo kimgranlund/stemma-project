@@ -8,6 +8,7 @@ import { createDecisionTracker } from './decisions.js';
 export { agentProposal, decisionReply } from './decisions.js';
 import { skillProposalHtml, skillButtonLabel } from './skillProposal.js';
 import { escapeHtml } from '../core/html.js';
+import { beforeAfterHtml } from '../agent/glyphThumbs.js';
 
 /**
  * @param {{ session: any, chatRoot: HTMLElement, accept: (id: string) => unknown, reject: (id: string) => unknown, showInDecisions?: (id: string) => void, onChange?: (open: number) => void,
@@ -72,6 +73,7 @@ export function mountDecisionCards({ session, chatRoot, accept, reject, showInDe
         <div class="decision-kicker muted small">Decision</div>
         <div class="why">${escapeHtml(v.why)}</div>
         <div class="muted small">${meta}</div>
+        ${v.kind === 'export' ? '' : proposalGlyphs(id)}
         ${(v.fields ?? []).map((f) => `<div class="small">${escapeHtml(f)}</div>`).join('')}
         ${v.warnings.map((w) => `<div class="warn small">${escapeHtml(w)}</div>`).join('')}
         <div class="actions">
@@ -94,6 +96,15 @@ export function mountDecisionCards({ session, chatRoot, accept, reject, showInDe
     on('undo', () => { try { tracker.undo(id); } catch (err) { console.warn(err.message); } });
     // A card that shrank or closed under the keyboard keeps focus on what replaced it.
     if (hadFocus && !el.contains(document.activeElement)) (el.querySelector('button') ?? el).focus?.();
+  }
+
+  /** The glyphs a proposal changes, drawn before and after in the master in view (Kim's pick of 18 December 2026). */
+  function proposalGlyphs(id) {
+    const p = session.state.proposals.get(id);
+    const names = Object.keys(p?.after ?? {});
+    if (!names.length) return '';
+    const font = session.font;
+    return beforeAfterHtml({ before: font, after: { glyphs: p.after, masters: font.masters }, master: session.state.master, names, escape: escapeHtml, live: (layer) => session.live(layer, session.state.master).layer });
   }
 
   function drawChips() {

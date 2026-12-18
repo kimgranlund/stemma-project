@@ -10,9 +10,24 @@ import { isCommand } from '../tools/commands.js';
 import { renderInto } from './markdown.js';
 import { imageInfo } from './images.js';
 import { backgroundImageHashes } from '../core/backgroundImage.js';
+import { escapeHtml } from '../core/html.js';
+import { changedGlyphs, beforeAfterHtml } from './glyphThumbs.js';
 
 // Tool lines longer than this show their start only, until clicked.
 const TOOL_LINE_CHARS = 140;
+
+/**
+ * A trace's summary line: how many steps, how many changed the outline, how many failed.
+ * @param {{ read: number, edit: number, failed: number }} c
+ * @returns {string}
+ */
+export function traceSummary(c) {
+  const n = c.read + c.edit + c.failed;
+  const parts = [`${n} step${n === 1 ? '' : 's'}`];
+  if (c.edit) parts.push(`${c.edit} edit${c.edit === 1 ? '' : 's'}`);
+  if (c.failed) parts.push(`${c.failed} failed`);
+  return parts.join(' · ');
+}
 
 /**
  * transport: how the model is reached (default: the local gateway).
@@ -54,11 +69,11 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     }
   }, { signal });
 
-  function line(cls, text) {
+  function line(cls, text, parent = log) {
     const el = document.createElement('div');
     el.className = `msg ${cls}`;
     el.textContent = text;
-    log.append(el);
+    parent.append(el);
     log.scrollTop = log.scrollHeight;
     return el;
   }
@@ -68,19 +83,59 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
    * with the error, if any, right under it; a click shows the whole line.
    */
   function toolLine(ev) {
+    const t = traceBlock();
+    const names = changedGlyphs(t.font, session.font, session.state.master);
+    const kind = ev.isError ? 'failed' : names.length ? 'edit' : 'read';
     const cli = `> ${ev.cli ?? ev.name}`;
     const short = cli.length > TOOL_LINE_CHARS ? `${cli.slice(0, TOOL_LINE_CHARS)}…` : cli;
     const tail = ev.isError ? `\n${ev.result}` : '';
-    const el = line(`tool${ev.isError ? ' failed' : ''}`, short + tail);
+    const el = line(`tool trace-step ${kind}${ev.isError ? ' failed' : ''}`, '', t.steps);
+    const text = document.createElement('span');
+    text.className = 'trace-line';
+    text.textContent = short + tail;
+    el.append(text);
     if (short !== cli) {
       el.classList.add('cut');
       el.title = 'Click to show the whole command';
-      onClick.set(el, () => {
+      onClick.set(text, () => {
         const open = el.classList.toggle('open');
-        el.textContent = (open ? cli : short) + tail;
+        text.textContent = (open ? cli : short) + tail;
       });
     }
+    if (names.length) el.insertAdjacentHTML('beforeend', beforeAfterHtml({ before: t.font, after: session.font, master: session.state.master, names, escape: escapeHtml, live: liveLayer }));
+    t.font = session.font;
+    t.counts[kind]++;
+    t.summary.textContent = traceSummary(t.counts);
+    log.scrollTop = log.scrollHeight;
   }
+
+  /**
+   * The agent's tool calls between two pieces of its reply, as one trace: a summary line that folds it,
+   * then one step each, with the glyphs a step changed drawn before and after (Kim's pick of 18
+   * December 2026, docs/design/screen-layout.md). font: the font before the next step.
+   */
+  let traceNow = null;
+  let turnFont = null;
+  function traceBlock() {
+    if (traceNow) return traceNow;
+    const el = document.createElement('div');
+    el.className = 'trace';
+    const summary = document.createElement('button');
+    summary.type = 'button';
+    summary.className = 'trace-summary';
+    summary.setAttribute('aria-expanded', 'true');
+    const steps = document.createElement('div');
+    steps.className = 'trace-steps';
+    onClick.set(summary, () => { const open = steps.hidden; steps.hidden = !open; summary.setAttribute('aria-expanded', String(open)); });
+    el.append(summary, steps);
+    log.append(el);
+    traceNow = { el, summary, steps, font: turnFont ?? session.font, counts: { read: 0, edit: 0, failed: 0 } };
+    return traceNow;
+  }
+  /** A layer as drawn, with its live treatments, so a step that attached an ink trap shows it. */
+  const liveLayer = (layer) => session.live?.(layer, session.state.master)?.layer ?? layer;
+  /** Ends the trace being written: the reply goes on, and the next tool call starts a new one. */
+  function endTrace() { if (traceNow) turnFont = traceNow.font; traceNow = null; }
 
   const chat = createChat({
     session,
@@ -89,6 +144,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
       if (ev.type === 'delta') {
         // Keep the raw text and render it again on each piece, so ** that
         // arrives split across pieces still becomes bold.
+        if (!reply) endTrace();
         reply ??= Object.assign(line('assistant', ''), { raw: '' });
         reply.raw += ev.text;
         renderInto(reply, reply.raw);
@@ -106,7 +162,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
         if (ev.type === 'refusal') diagnostics?.record({ source: 'gateway', level: 'warn', message: ev.message });
         else if (ev.code !== 'stopped') diagnostics?.record({ source: 'gateway', message: ev.message, stack: ev.stack });
       }
-      else if (ev.type === 'complete') { if (reply) diagnostics?.chat.reply(reply.raw); reply = null; }
+      else if (ev.type === 'complete') { if (reply) diagnostics?.chat.reply(reply.raw); reply = null; endTrace(); turnFont = null; }
     },
   });
 
@@ -226,6 +282,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
       return;
     }
     turnPick = settings.pick();
+    endTrace(); turnFont = session.font;
     showBusy(true);
     const attached = session.selectionContext?.() ?? null;
     // The log says what went with the message, under it.
