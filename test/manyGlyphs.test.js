@@ -4,6 +4,7 @@
 // (Node's default is 984 KB). Decision of 17 December 2026 in docs/design/opening-compiled-fonts.md.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { makePost, postNamesFit, customNameCount } from '../src/export/tables.js';
@@ -114,10 +115,58 @@ test('a font of 65,535 glyphs compiles to a CID-keyed .otf on a 400 KB stack, an
   assert.ok(r.notes.some((n) => /65,535 glyphs/.test(n) && /CID-keyed/.test(n) && /64,600/.test(n) && /65,278/.test(n)), r.notes.join(' | '));
 });
 
-test('autohint refuses a CID-keyed .otf with the reason', () => {
-  const out = execFileSync(process.execPath, ['--stack-size=400', cffChild, '64607', 'autohint'], { encoding: 'utf8', timeout: 240000, maxBuffer: 1 << 24 });
+const sampleRuns = new Map();
+/** One child run per glyph count, shared by the tests below. @param {number} count */
+const sampleRun = (count) => {
+  if (sampleRuns.has(count)) return sampleRuns.get(count);
+  const out = execFileSync(process.execPath, ['--stack-size=400', cffChild, String(count), 'autohint-sample'], { encoding: 'utf8', timeout: 240000, maxBuffer: 1 << 24 });
   const r = JSON.parse(out.trim().split('\n').at(-1));
   assert.equal(r.ok, true, r.error);
-  assert.equal(r.built, 0);
-  assert.match(r.failed.join(' | '), /autohint is not built yet for a CID-keyed \.otf \(64,607 glyphs/);
+  sampleRuns.set(count, r);
+  return r;
+};
+
+// Issue #494. OTS and fontTools are not installed here, so these stand in for them (Kim's choice, 18 December 2026):
+// the Private and the stems against what fontTools read from the hinted sample font, structure rules that each fail a
+// broken copy, and what opentype.js and Stemma's own reader read back.
+test('autohint hints a CID-keyed .otf: its Font DICT Private and stems are what fontTools read from the hinted sample', async () => {
+  const expected = JSON.parse(await readFile(new URL('./fixtures/export/autohint-expected.json', import.meta.url), 'utf8'));
+  const cid = sampleRun(64607), named = sampleRun(64606);
+  assert.equal(cid.cid, true);
+  assert.equal(named.cid, false, 'one glyph fewer, the names fit and the font is name-keyed');
+  assert.equal(cid.roundTrip, true, 'readCff then writeCff gives back the unhinted CID table byte for byte');
+  const want = expected.stemma.Bold;
+  const asDeltas = (list) => list.map((v, i, a) => (i ? v - a[i - 1] : v));
+  assert.deepEqual(cid.priv, { 6: asDeltas(want.private.BlueValues), 7: asDeltas(want.private.OtherBlues), 10: [want.private.StdHW], 11: [want.private.StdVW], 1212: asDeltas(want.private.StemSnapH), 1213: asDeltas(want.private.StemSnapV) });
+  // The sample's glyphs come first (gid 0 is .notdef): their programs up to the first moveto, as fontTools read them.
+  ['.notdef', 'n', 'o', 'v'].forEach((name, gid) => assert.deepEqual(cid.progs[gid], want.glyphs[name], name));
+  // The name-keyed build one glyph smaller: the same Private bytes and the same charstrings for every shared glyph.
+  assert.deepEqual(cid.privBytes, named.privBytes);
+  assert.equal(cid.charStrings, named.charStrings);
+  assert.ok(cid.notes.some((n) => /CFF hints by Stemma's autohinter/.test(n)), cid.notes.join(' | '));
+});
+
+test('autohint on a CID-keyed .otf: every structure rule holds, and a copy broken against each rule fails it by name', () => {
+  const r = sampleRun(64607);
+  assert.deepEqual(r.lint, [], 'the hinted table');
+  assert.deepEqual(r.lintOff, [], 'the unhinted table');
+  const rule = {
+    'private-size-0': 'private-empty', 'private-stale-offset': 'private-placed', 'private-one-operand': 'private-operands', 'private-outside': 'private-inside',
+    'top-private': 'cid-top-private', 'stdhw-two-operands': 'one-operand', 'bluescale-two-operands': 'one-operand', 'blues-odd': 'blues-even',
+    'blues-descending': 'blues-ascending', 'stemsnap-empty': 'stemsnap-empty', 'order-and-13-stemsnaph': 'stemsnap-max',
+    'ros-two-operands': 'ros-operands', 'ros-last': 'ros-first', 'ros-string-past-index': 'ros-strings', 'fdselect-sentinel': 'fdselect', 'fdselect-names-fd-1': 'fdselect',
+    'vstem-before-hstem': 'hint-order', 'stem-after-moveto': 'hint-order', 'stem-odd-operands': 'stem-parity', 'stems-97': 'stem-count', 'stack-49': 'stack-depth',
+  };
+  assert.deepEqual(Object.keys(r.breaks).sort(), Object.keys(rule).sort());
+  for (const [name, faults] of Object.entries(r.breaks)) assert.ok(faults.some((f) => f.startsWith(`${rule[name]}:`)), `${name}: ${faults.join(' | ')}`);
+  assert.ok(r.breaks['order-and-13-stemsnaph'].some((f) => f.startsWith('private-order:')));
+});
+
+test('autohint on a CID-keyed .otf: opentype.js and readOpenTypeFont read the outlines and advances of the unhinted build', () => {
+  const r = sampleRun(64607);
+  // opentype.js reads no hint values from a CFF 1 Private, so this checks outlines and widths only.
+  assert.deepEqual(r.opentype, { numGlyphs: 64607, privateDict: { subrs: 0, defaultWidthX: 0, nominalWidthX: 0 }, outlinesDiffer: 0, advancesDiffer: 0 });
+  assert.equal(r.reopen.on.glyphs, 64607);
+  assert.equal(r.reopen.on.cid, true);
+  assert.equal(r.reopen.on.digest, r.reopen.off.digest, 'the hinted font reopens with the unhinted one\'s outlines');
 });

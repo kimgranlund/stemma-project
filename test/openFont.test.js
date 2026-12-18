@@ -676,6 +676,29 @@ test('CFF charset: one that ends before it names every glyph is refused, in each
 
 const side = (glyph) => (glyph.contours.length ? Math.max(...glyph.contours[0].map((q) => q.x)) : 0);
 
+test('readCff (the autohinter\'s reader) takes a one-Font-DICT CIDFont and refuses the rest with what to do (#494)', () => {
+  const glyphs = [NOTDEF, ...Array.from({ length: 11 }, () => encodeCharString([0, 0, { op: 21 }, 10, 0, { op: 5 }, { op: 14 }]))];
+  const one = cidCff({ charStrings: glyphs, fdSelect: fdSelect3([[0, 0]], 12), fds: [{ priv: dictEntry(10, [40]) }] });
+  const cff = readCff(one);
+  assert.equal(cff.cid?.fds.length, 1);
+  assert.deepEqual(cff.privateDict.map((e) => [e.op, e.operands]), [[10, [40]]], 'the Font DICT\'s Private is the one privateDict');
+  // Written back in cffWrite's form (the Private's size in its short form; the 64,607-glyph build is byte for byte,
+  // test/manyGlyphs.test.js), it reads the same.
+  const again = readCff(writeCff(cff));
+  assert.deepEqual(again.privateDict.map((e) => [e.op, e.operands]), [[10, [40]]]);
+  assert.deepEqual(again.charStrings, cff.charStrings);
+  assert.deepEqual(again.cid?.fdSelect, cff.cid?.fdSelect);
+  const two = cidCff({ charStrings: glyphs, fdSelect: fdSelect3([[0, 0], [6, 1]], 12), fds: [{}, {}] });
+  assert.throws(() => readCff(two), /a CIDFont with 2 Font DICTs \(readCff reads only the CIDFont Stemma writes; export without --autohint/);
+  const topPrivate = cidCff({ charStrings: glyphs, fdSelect: fdSelect3([[0, 0]], 12), fds: [{}], top: (at) => [
+    dictEntry(1230, [391, 392, 0]), dictEntry(15, [at.charset], { long: [true] }), dictEntry(17, [at.cs], { long: [true] }),
+    dictEntry(1236, [at.fdArray], { long: [true] }), dictEntry(1237, [at.fdSelect], { long: [true] }), dictEntry(18, [0, 0]),
+  ] });
+  assert.throws(() => readCff(topPrivate), /a Private DICT in its Top DICT, where only Font DICTs hold one \(readCff reads only the CIDFont Stemma writes; export without --autohint/);
+  const subrs = cidCff({ charStrings: glyphs, fdSelect: fdSelect3([[0, 0]], 12), fds: [{ subrs: [square(10)] }] });
+  assert.throws(() => readCff(subrs), /local Subrs are not handled \(.*export without --autohint/);
+});
+
 test('a CID-keyed font opens each glyph through its own Font DICT\'s subroutines, FDSelect format 3 and 0, at every range boundary', HOSTILE, async () => {
   // Three ranges or more over two Font DICTs: glyphs 0-2 in FD 0, 3-4 in FD 1, 5-8 in FD 0, 9-11 in FD 1.
   const fdOf = [0, 0, 0, 1, 1, 0, 0, 0, 0, 1, 1, 1];

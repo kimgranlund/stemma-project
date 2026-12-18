@@ -2,16 +2,20 @@
 // charstrings as operator lists. The autohinter (src/export/autohint.js) reads the table
 // src/export/cffWrite.js writes, adds hints to its charstrings and Private DICT, and writes it out.
 //
-//   readCff(bytes) -> { major, minor, names, topDict, strings, gsubrs, charset, charStrings, privateDict }
+//   readCff(bytes) -> { major, minor, names, topDict, strings, gsubrs, charset, charStrings, privateDict, cid }
+//                                      cid: null, or a CIDFont's { fds: [{ dict }], fdSelect } (one Font DICT, whose
+//                                      Private is privateDict)
 //   writeCff(cff)  -> bytes            the same layout as cffWrite.js and opentype.js: header, Name, Top DICT, String,
-//                                      Global Subr, charset, CharStrings, Private
+//                                      Global Subr, charset, CharStrings, Private; a CIDFont puts FDSelect after the
+//                                      charset and its FDArray before the Private
 //   decodeCharString(bytes) -> [number | { op }]   encodeCharString(tokens) -> bytes
 //   readCidLayout(bytes, topDict, numGlyphs) -> { ros, fds, fdOf, fdSelect }   a CIDFont's Font DICTs and FDSelect,
 //                                      within CID_LIMITS (src/export/readFont.js opens CID-keyed fonts with it)
 //
 // A DICT entry keeps the bytes it was read from, so an entry nobody changes is written back as it
 // was; offsets in the Top DICT are always written in the 5-byte form, so the layout is one pass.
-// Fonts this writer does not handle are refused: CID-keyed fonts, local Subrs and an Encoding.
+// Fonts this writer does not handle are refused: a CIDFont with more than one Font DICT or a Top DICT Private,
+// local Subrs and an Encoding.
 //
 // Sources: Adobe Technical Note #5176, The Compact Font Format Specification (4 December 2003),
 // and #5177, The Type 2 Charstring Format (16 March 2000), both read 15 December 2026.
@@ -305,7 +309,6 @@ export function readCff(b) {
   if (tops.items.length !== 1) throw new Error('CFF: a FontSet with more than one font');
   const topDict = readDict(tops.items[0]);
   const get = (op) => topDict.find((e) => e.op === op)?.operands;
-  if (get(TOP.ROS) || get(TOP.FDArray)) throw new Error('CFF: CID-keyed fonts are not handled');
   if (get(TOP.Encoding)) throw new Error('CFF: a font with an Encoding is not handled');
   const csAt = get(TOP.CharStrings)?.[0];
   if (csAt == null) throw new Error('CFF: no CharStrings');
@@ -314,14 +317,27 @@ export function readCff(b) {
   // Charsets 0, 1 and 2 are predefined (ISOAdobe, Expert, ExpertSubset); a higher value is an offset.
   if (charsetAt != null && charsetAt > 0 && charsetAt <= 2) throw new Error('CFF: a predefined charset is not handled');
   const charset = charsetAt ? b.slice(charsetAt, charsetAt + charsetLength(b, charsetAt, charStrings.length)) : null;
-  const [privSize, privAt] = get(TOP.Private) ?? [0, 0];
-  const privateDict = readDict(b.slice(privAt, privAt + privSize));
-  if (privateDict.some((e) => e.op === PRIV.Subrs)) throw new Error('CFF: local Subrs are not handled');
-  return { major, minor, offSize: b[3], names: names.items, topDict, strings: strings.items, gsubrs: gsubrs.items, charset, charStrings, privateDict };
+  // A CIDFont as Stemma writes it (src/export/cffWrite.js): one Font DICT, whose Private is the font's (issue #494).
+  // The Private has one home, privateDict, which the autohinter replaces and writeCff writes.
+  let cid = null, privateDict;
+  if (get(TOP.ROS) || get(TOP.FDArray)) {
+    const layout = readCidLayout(b, topDict, charStrings.length);
+    const only = 'readCff reads only the CIDFont Stemma writes; export without --autohint';
+    if (layout.fds.length !== 1) throw new Error(`CFF: a CIDFont with ${layout.fds.length} Font DICTs (${only}, which has one)`);
+    if (get(TOP.Private)) throw new Error(`CFF: a CIDFont with a Private DICT in its Top DICT, where only Font DICTs hold one (${only})`);
+    privateDict = layout.fds[0].privateDict;
+    cid = { fds: [{ dict: layout.fds[0].dict }], fdSelect: layout.fdSelect };
+  } else {
+    const [privSize, privAt] = get(TOP.Private) ?? [0, 0];
+    privateDict = readDict(b.slice(privAt, privAt + privSize));
+  }
+  if (privateDict.some((e) => e.op === PRIV.Subrs)) throw new Error('CFF: local Subrs are not handled (the autohinter reads only Stemma\'s own tables, which have none; export without --autohint)');
+  return { major, minor, offSize: b[3], names: names.items, topDict, strings: strings.items, gsubrs: gsubrs.items, charset, charStrings, privateDict, cid };
 }
 
 /** @param {ReturnType<typeof readCff>} cff */
 export function writeCff(cff) {
+  if (cff.cid) return writeCidCff(cff);
   const header = Uint8Array.of(cff.major, cff.minor, 4, cff.offSize);
   const nameIndex = writeIndex(cff.names), stringIndex = writeIndex(cff.strings), gsubrIndex = writeIndex(cff.gsubrs);
   const csIndex = writeIndex(cff.charStrings);
@@ -344,6 +360,37 @@ export function writeCff(cff) {
   const topIndex = writeIndex([dictBytes(top(offsets({ charset: charsetAt, cs: csAt, priv: privAt })))]);
   if (topIndex.length !== topLen) throw new Error('CFF: the Top DICT changed size while its offsets were set');
   return concat([header, nameIndex, topIndex, stringIndex, gsubrIndex, cff.charset ?? new Uint8Array(0), csIndex, priv]);
+}
+
+/**
+ * A CIDFont in src/export/cffWrite.js's order: header, Name, Top DICT, String, Global Subr, charset, FDSelect,
+ * CharStrings, the FDArray (its one Font DICT, whose Private entry points at the Private), Private. Every offset takes
+ * the 5-byte form, so the Top DICT and the Font DICT keep their size and the layout is one pass.
+ * @param {ReturnType<typeof readCff>} cff
+ */
+function writeCidCff(cff) {
+  const cid = /** @type {NonNullable<typeof cff.cid>} */ (cff.cid);
+  const header = Uint8Array.of(cff.major, cff.minor, 4, cff.offSize);
+  const nameIndex = writeIndex(cff.names), stringIndex = writeIndex(cff.strings), gsubrIndex = writeIndex(cff.gsubrs);
+  const csIndex = writeIndex(cff.charStrings);
+  const priv = dictBytes(cff.privateDict);
+  const charset = cff.charset ?? new Uint8Array(0);
+  const top = (at) => dictBytes(cff.topDict.map((e) => {
+    const place = { [TOP.charset]: at.charset, [TOP.CharStrings]: at.cs, [TOP.FDArray]: at.fdArray, [TOP.FDSelect]: at.fdSelect }[e.op];
+    return place == null ? e : { ...e, raw: dictEntry(e.op, [place], { long: [true] }) };
+  }));
+  const fdArray = (privAt) => writeIndex(cid.fds.map((fd) => dictBytes(fd.dict.map((e) => (e.op === TOP.Private ? { ...e, raw: dictEntry(e.op, [priv.length, privAt], { long: [false, true] }) } : e)))));
+  const zero = { charset: 0, cs: 0, fdArray: 0, fdSelect: 0 };
+  const topLen = writeIndex([top(zero)]).length;
+  let at = header.length + nameIndex.length + topLen + stringIndex.length + gsubrIndex.length;
+  const charsetAt = at; at += charset.length;
+  const fdSelectAt = at; at += cid.fdSelect.length;
+  const csAt = at; at += csIndex.length;
+  const fdArrayAt = at; at += fdArray(0).length;
+  const fdIndex = fdArray(at);
+  const topIndex = writeIndex([top({ charset: charsetAt, cs: csAt, fdArray: fdArrayAt, fdSelect: fdSelectAt })]);
+  if (topIndex.length !== topLen) throw new Error('CFF: the Top DICT changed size while its offsets were set');
+  return concat([header, nameIndex, topIndex, stringIndex, gsubrIndex, charset, cid.fdSelect, csIndex, fdIndex, priv]);
 }
 
 // ---------------------------------------------------------------- charstrings
