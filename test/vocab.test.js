@@ -110,6 +110,12 @@ test('the glossary is compact enough to load every session', () => {
   assert.ok(g.length < 53000, `glossary is ${g.length} characters`); // 52000 until the Glyphs parity slices (head components, rounded endings, glyph properties, extrude, kerning tidy), 16 December 2026 (Kim); 40000 until offsetPaths and the design-quality and classification schemes (reference images), 46000 until the specimen scheme (specimen ingestion), 50000 until setLineMetrics and setFeaturesFromNames (chat commands), all 14 December 2026
 });
 
+test('a length the treatment derives has no default, and the glossary lists it bare', () => {
+  assert.equal('default' in vocab.get('inline').params.endWall, false);
+  assert.ok(vocab.glossary().includes('offset=0, endWall]'));
+  assert.ok(!vocab.glossary().includes('=undefined'));
+});
+
 test('a concept is stored as scheme:kebab-id and named in code by its camelCase code', () => {
   const c = vocab.get('treatment:ink-trap');
   assert.equal(c, vocab.get('inkTrap'));

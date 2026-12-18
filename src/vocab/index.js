@@ -44,7 +44,7 @@ function structured(c) {
     parts.push(`default ${d.property ?? ''}${d.op ?? ''}${typeof d.value === 'string' ? d.value : d.value}${d.unit ? ' ' + d.unit : ''}${d.setting ? ` (setting ${d.setting})` : ''}`.replace('default  ', 'default '));
   }
   if (c.appliesTo?.length) parts.push(`applies to ${c.appliesTo.join(', ')}`);
-  if (c.params) parts.push(`params ${Object.entries(c.params).map(([k, v]) => `${k}=${v.default}`).join(', ')}`);
+  if (c.params) parts.push(`params ${Object.entries(c.params).map(([k, v]) => (v.default === undefined ? k : `${k}=${v.default}`)).join(', ')}`);
   return parts.length ? ` [${parts.join('; ')}]` : '';
 }
 

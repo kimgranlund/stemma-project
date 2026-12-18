@@ -130,7 +130,8 @@ function checkParams(at, params) {
     if (!p.unit === !p.enum) fail(`${at}.params.${name} needs exactly one of unit or enum`);
     if (p.unit && !isUnit(p.unit)) fail(`${at}.params.${name}.unit ${p.unit} is not a unit concept`);
     if (p.enum && !p.enum.includes(p.default)) fail(`${at}.params.${name}.default ${p.default} is not one of ${p.enum.join(', ')}`);
-    if (p.unit && typeof p.default !== 'number' && !/^\d*\.?\d+(stem|%em)$/.test(String(p.default))) fail(`${at}.params.${name}.default ${p.default} is neither a number nor a stem- or em-relative length`);
+    // A length may leave its default out when the treatment derives it (an inline's end wall matches its side walls).
+    if (p.unit && 'default' in p && typeof p.default !== 'number' && !/^\d*\.?\d+(stem|%em)$/.test(String(p.default))) fail(`${at}.params.${name}.default ${p.default} is neither a number nor a stem- or em-relative length`);
   }
 }
 
