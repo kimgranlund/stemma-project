@@ -102,6 +102,17 @@ export function ambiguousJunction(t, source) {
   return `ambiguous: its two segments crossed ${t.crossings} time${t.crossings === 1 ? '' : 's'} when it was attached and now cross ${now} times, so ${t.target.junction} may name another crossing. It is not drawn; attach it again at the crossing meant, or detach it`;
 }
 
+/**
+ * The params of effective that mean something for this placement: a treatment whose params depend
+ * on a choice (fill with lines' pattern) lists them with paramsFor; others keep every param.
+ * @param {string} type @param {Record<string, any>} effective
+ * @returns {Record<string, any>}
+ */
+export function relevantParams(type, effective) {
+  const keep = /** @type {Record<string, any>} */ (treatments)[type]?.paramsFor?.(effective);
+  return keep ? Object.fromEntries(Object.entries(effective).filter(([k]) => keep.includes(k))) : effective;
+}
+
 /** Effective params for one stored treatment. */
 export function effectiveParams(t, env) {
   return { ...(env?.defaults?.[t.type] ?? {}), ...(t.params ?? {}) };
@@ -174,7 +185,7 @@ function appliedFacts(type, r) {
   if (type === 'roundCorner') return { radius: r.radius, drawnRadius: r.drawnRadius, turn: r.turn };
   if (type === 'chamfer') return { length: r.length, turn: r.turn };
   if (type === 'inline') return { width: r.width, end: r.end, offset: r.offset, endWall: r.endWall, stem: r.stem, contours: r.contours, skippedParts: r.skippedParts };
-  if (type === 'fillLines') return { pattern: r.pattern, count: r.count, weight: r.weight, inset: r.inset, stem: r.stem, contours: r.contours };
+  if (type === 'fillLines') return r.pattern === 'hatch' ? { pattern: r.pattern, angle: r.angle, step: r.step, weight: r.weight, stem: r.stem, lineCount: r.lineCount, dropped: r.dropped, contours: r.contours } : { pattern: r.pattern, count: r.count, weight: r.weight, inset: r.inset, stem: r.stem, contours: r.contours };
   return { stem: r.stem, depth: r.depth, aperture: r.aperture };
 }
 

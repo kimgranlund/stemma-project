@@ -789,7 +789,7 @@ test('#295 slice 4: a result set takes one undo step; tune changes count and wei
   const model = treatmentsModel(cuts, s.tools.tune([t], { glyph: 'n' }), { fillLines: fillLines.params.properties });
   assert.deepEqual(model.rows.find((x) => x.id === t)?.where, '*');
   assert.deepEqual(model.params.map((p) => p.name), ['pattern', 'count', 'weight', 'inset']);
-  assert.deepEqual(model.params[0].choices, ['concentric', 'flow']);
+  assert.deepEqual(model.params[0].choices, ['concentric', 'flow', 'hatch']);
   assert.match(model.masters[0].facts, /^pattern flow, count 2, weight 4, inset 0, contours 6/);
   // Cut mode: a click on the glyph's marker picks the line-fill.
   const at = cuts.targets.find((x) => x.target.shape === '*');

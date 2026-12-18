@@ -5,7 +5,7 @@
 import { planRecipes } from './recipes.js';
 import { masterById, layerMetrics, layerInView, masterOfTarget, resolveLayerTarget } from '../core/model.js';
 import { validate } from '../core/schema.js';
-import { treatments, liveLayer, treatmentEnv, treatmentDefaults, targetId, effectiveParams } from '../treatments/index.js';
+import { treatments, liveLayer, treatmentEnv, treatmentDefaults, targetId, effectiveParams, relevantParams } from '../treatments/index.js';
 import { resolveSpacing, refreshSteps } from '../core/spacing.js';
 import { fmtLength, round, noGlyph } from './toolOutput.js';
 
@@ -149,7 +149,7 @@ export function tuneTools(shared) {
               // A line-fill's pattern and an inline's end are words, not numbers, but they say what the master drew.
               const resolved = Object.fromEntries([
                 ...['pattern', 'end'].filter((k) => typeof done[k] === 'string').map((k) => [k, done[k]]),
-                ...['depth', 'aperture', 'radius', 'drawnRadius', 'length', 'turn', 'extend', 'thickness', 'bracket', 'count', 'weight', 'inset', 'width', 'offset', 'endWall', 'contours', 'stem'].filter((k) => typeof done[k] === 'number').map((k) => [k, round(done[k])]),
+                ...['depth', 'aperture', 'radius', 'drawnRadius', 'length', 'turn', 'extend', 'thickness', 'bracket', 'count', 'weight', 'inset', 'width', 'offset', 'endWall', 'angle', 'step', 'lineCount', 'dropped', 'contours', 'stem'].filter((k) => typeof done[k] === 'number').map((k) => [k, round(done[k])]),
               ]);
               perMaster[m.name] = { drawn: true, ...resolved };
             } else {
@@ -165,7 +165,7 @@ export function tuneTools(shared) {
             glyph: gname, id, type: stored.type, target: stored.target,
             explicit: params,
             inherited: Object.fromEntries(Object.entries(defaults).filter(([k]) => !(k in params))),
-            effective: effectiveParams({ type: stored.type, params }, { defaults: { [stored.type]: defaults } }),
+            effective: relevantParams(stored.type, effectiveParams({ type: stored.type, params }, { defaults: { [stored.type]: defaults } })),
             perMaster,
           });
           steps.push({ op: 'setTreatmentParams', glyph: gname, args: { id, ...(Object.keys(set).length ? { set } : {}), ...(clear.length ? { clear } : {}) }, allMasters: true });
@@ -184,10 +184,10 @@ export function tuneTools(shared) {
         s.log.push({ tool: 'tune', refs: list, set, clear, result: 'rejected' });
         return { applied: false, rejected: true, ...report, note: 'Nothing changed: every placement must still be drawn in every master. Change the value for the masters named (a length can be per master, such as { Light: 20, Bold: 40 }) or pick other targets.' };
       }
-      // A count, a pattern or a switch is not a length: only lengths read as units.
+      // A count, an angle, a pattern or a switch is not a length: only lengths read as units.
       const plain = (/** @type {string} */ k, /** @type {any} */ v) => typeof v === 'boolean' || placements.some((p) => {
         const sc = treatments[p.type].params.properties?.[k];
-        return sc?.type === 'integer' || !!sc?.enum;
+        return sc?.type === 'integer' || sc?.type === 'number' || !!sc?.enum;
       });
       const what = [...Object.entries(set).map(([k, v]) => `${k} ${plain(k, v) ? v : fmtLength(v)}`), ...clear.map((k) => `${k} back to the default`)].join(', ');
       const label = why ?? `Tune ${placements.map((p) => `${p.glyph} ${p.id}`).join(', ')}: ${what}`;

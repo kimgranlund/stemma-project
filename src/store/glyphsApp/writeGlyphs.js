@@ -24,7 +24,7 @@ import { writeOpenStep } from './openstep.js';
 import { parsePlist } from '../../formats/plist.js';
 import { parseXML, elements } from '../../formats/xml.js';
 import { toText, join } from '../../formats/filePaths.js';
-import { defaultMasterOf } from '../../core/model.js';
+import { defaultMasterOf, settingsOf } from '../../core/model.js';
 import { rgbaOfMarkColor } from '../../core/glyphProperties.js';
 import { glyphSourceMaster } from '../glif.js';
 import { skippedTreatments, treatedLayer, BRACKET_GLYPH_RE } from '../../export/sources.js';
@@ -95,6 +95,9 @@ export function writeGlyphs(font, tree, sourcesDir, { now = Date.now(), omitSkip
 
   const glyphs = [];
   let treated = 0;
+  /** @type {Set<string>} */
+  const hatched = new Set();
+  const hatchDefault = settingsOf(font).font.treatments?.fillLines?.pattern ?? 'flow';
   for (const g of Object.values(font.glyphs)) {
     if (isBracket(g.name)) continue;
     const layers = [];
@@ -103,6 +106,7 @@ export function writeGlyphs(font, tree, sourcesDir, { now = Date.now(), omitSkip
       const base = g.layers[m.id];
       if (!base) continue;
       if (base.treatments?.length) anyTreated = true;
+      if (base.treatments?.some((/** @type {any} */ t) => t.type === 'fillLines' && (t.params?.pattern ?? hatchDefault) === 'hatch')) hatched.add(g.name);
       const layer = treatedLayer(font, base, m.id, skipped, g.name);
       const gl = glyphsLayer(m.id, layer, base, notes);
       if (g.axes?.length) Object.assign(gl, { partSelection: poles(g, base, notes) });
@@ -146,6 +150,7 @@ export function writeGlyphs(font, tree, sourcesDir, { now = Date.now(), omitSkip
     });
   }
   for (const n of skippedTreatments(label, skipped, { omitSkipped })) notes.add(n);
+  if (hatched.size && font.masters.length > 1) notes.add(`${[...hatched].slice(0, 5).join(', ')}${hatched.size > 5 ? ' and others' : ''} ${hatched.size === 1 ? 'carries a hatch, written' : 'carry a hatch, written'} as each master's own lines; Glyphs will find those masters incompatible unless their lines happen to match.`);
   if (treated) notes.add(`${treated} glyph${treated === 1 ? ' is' : 's are'} written with live treatments drawn in, as the canvas shows them; the treatments themselves stay in Stemma.`);
 
   const kerningLTR = {};

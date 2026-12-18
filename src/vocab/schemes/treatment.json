@@ -259,7 +259,7 @@
         "treatment:contour-treatment"
       ],
       "definition": "Draws a shape as thin lines instead of solid ink: strands along strokes, rings round it, or parallel hatching.",
-      "scopeNote": "On the whole glyph or one closed path. flow (default) runs strands through junctions and counters; concentric rings a part with at most one counter; hatch draws lines at angle, step apart (GitHub #295, #499).",
+      "scopeNote": "On the whole glyph or one closed path. flow (default) runs strands through junctions and counters; concentric draws rings in a part with at most one counter; hatch draws parallel lines at an angle, a step apart (GitHub #295, #499).",
       "appliesTo": [
         "path"
       ],

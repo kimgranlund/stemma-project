@@ -47,7 +47,7 @@ Kim's settled decisions, from the project instructions; reopen one only if Kim a
 | `glyphs-study.md` | (study) What Stemma takes from Glyphs: its data model, its node and handle editing grammar, and its file format. |
 | `lettering-seeds.md` | (spec) Drawing a lettering piece as a system: seed glyphs, shared values, parts, derived letters and fitting the values to a reference. |
 | `lexicon-taxonomy-ontology.md` | (spec) The designer vocabulary: SKOS-style schemes, the ontology of the font model, and how a word in a request resolves to an id. |
-| `line-fill.md` | (spec) The line-fill treatment: a glyph drawn as thin lines following its skeleton, or as concentric rings, built in slices. |
+| `line-fill.md` | (spec) The line-fill treatment: a glyph drawn as thin lines following its skeleton, as concentric rings, or as parallel hatching, built in slices. |
 | `masters-and-axes.md` | (spec) Masters, axes and named instances: the model, the operations and the designspace mapping. |
 | `model-gateway.md` | (spec) The local model gateway: how a chat turn flows, who owns the key, safety rules, and the live, replay and test modes. |
 | `opening-compiled-fonts.md` | (spec) How Stemma opens an OTF or TTF as a new project, what comes across, what is lost, and the order to build it in. |

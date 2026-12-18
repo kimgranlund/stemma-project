@@ -84,8 +84,14 @@ test('polygonsCross gives the pairwise answer on shapes that cross and shapes th
     'two paths touching at a point': [rect(0, 0, 10, 10), rect(10, 10, 10, 10)],
     'nested paths': [ring(0, 0, 100, 300), ring(0, 0, 60, 200)],
     'apart': [rect(0, 0, 10, 10), rect(20, 0, 10, 10)],
+    'only the closing edge crosses': [[{ x: -50, y: 45 }, { x: -50, y: 55 }, { x: 10, y: 50 }], rect(0, 0, 100, 100)],
+    'a two-point line across a square': [[{ x: 5, y: -5 }, { x: 5, y: 15 }], rect(0, 0, 10, 10)],
+    'long parallel diagonals that do not cross': [Array.from({ length: 200 }, (_, i) => (i % 2 ? { x: i, y: 1000 + i } : { x: i + 1000, y: i })), Array.from({ length: 200 }, (_, i) => (i % 2 ? { x: i + 3, y: 1003 + i } : { x: i + 1003, y: i + 3 }))],
   };
-  for (const [name, [a, b]] of Object.entries(cases)) assert.equal(g.polygonsCross(a, b), crossPairwise(a, b), name);
+  for (const [name, [a, b]] of Object.entries(cases)) {
+    assert.equal(g.polygonsCross(a, b), crossPairwise(a, b), name);
+    assert.equal(g.polygonsCross(b, a), crossPairwise(b, a), `${name}, the other way round`);
+  }
   const rnd = seeded(499);
   let yes = 0, no = 0;
   for (let k = 0; k < 500; k++) {
@@ -98,14 +104,13 @@ test('polygonsCross gives the pairwise answer on shapes that cross and shapes th
   assert.ok(yes >= 100 && no >= 100, `both answers occur: ${yes} cross, ${no} do not`);
 });
 
-test('polygonsCross is near-linear: two scalloped rings of about 800 edges each (#499)', () => {
+test('polygonsCross is several times faster than every pair on two scalloped rings of about 800 edges each (#499)', () => {
   const rnd = seeded(7);
   const outer = ring(250, 350, 240, 828, 6, rnd), inner = ring(250, 350, 150, 750, 6, rnd);
   assert.equal(g.polygonsCross(outer, inner), false);
-  const t0 = performance.now();
-  for (let i = 0; i < 20; i++) g.polygonsCross(outer, inner);
-  const ms = (performance.now() - t0) / 20;
-  assert.ok(ms < 1.5, `bucketed overlap test took ${ms.toFixed(2)} ms`);
+  const time = (/** @type {() => void} */ f) => { for (let i = 0; i < 5; i++) f(); const t0 = performance.now(); for (let i = 0; i < 20; i++) f(); return (performance.now() - t0) / 20; };
+  const bucketed = time(() => g.polygonsCross(outer, inner)), pairwise = time(() => crossPairwise(outer, inner));
+  assert.ok(bucketed * 4 < pairwise, `bucketed ${bucketed.toFixed(2)} ms against pairwise ${pairwise.toFixed(2)} ms`);
 });
 
 test('strokeWidthOf reads a stroke at any angle, a ring and a bar, within 3% (#499)', () => {
@@ -125,4 +130,15 @@ test('strokeWidthOf finds a hairline that falls between the grid points (self-re
   const plus = [rect(342, 0, 15, 700), rect(0, 342, 700, 15)];
   const w = g.strokeWidthOf(plus);
   assert.ok(Math.abs(w - 15) / 15 < 0.03, `a hairline plus reads ${w}, drawn 15`);
+});
+
+test('strokeWidthOf reads the upper quartile, not the median, and caps its grid (review of PR 539)', () => {
+  // An L whose long thin foot (20) has more ink points than its upright (100): the median reads 20.
+  const ell = [{ x: 0, y: 0 }, { x: 3100, y: 0 }, { x: 3100, y: 20 }, { x: 100, y: 20 }, { x: 100, y: 400 }, { x: 0, y: 400 }];
+  assert.equal(Math.round(g.strokeWidthOf([ell])), 100);
+  // A 2-unit upright at x 3.4 in a 1,000 box holds a column of the 128 grid's centres (3.9) and
+  // none of the 64 grid's (7.8) or the 32 grid's (15.6), so only the third grid finds it.
+  const w = g.strokeWidthOf([rect(3.4, 0, 2, 1000), rect(0, 0, 0.5, 0.5), rect(999, 999, 1, 1)]);
+  assert.ok(Math.abs(w - 2) < 0.05, `the 128 grid reads the hairline: ${w}`);
+  assert.equal(g.strokeWidthOf([[{ x: 0, y: 0 }, { x: 10, y: 0 }]]), 0, 'a shape with no area');
 });

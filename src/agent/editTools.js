@@ -11,7 +11,7 @@ import { checkGlyph } from '../core/checks.js';
 import { find as findSync, scopeGlyphs, refuseComponents } from '../select/selector.js';
 import { vocab } from '../vocab/index.js';
 import { validate } from '../core/schema.js';
-import { treatments, treatmentEnv, treatmentDefaults, targetId, SOURCED, sourceGlyphRefs } from '../treatments/index.js';
+import { treatments, treatmentEnv, treatmentDefaults, targetId, SOURCED, sourceGlyphRefs, relevantParams } from '../treatments/index.js';
 import { compileSkeleton, SKELETONS } from '../draw/index.js';
 import { withoutNulls } from '../core/skeleton.js';
 import { compileRecipe, recipesOf } from '../core/letterRecipes.js';
@@ -314,6 +314,7 @@ export function editTools(shared) {
       // Compatibility is judged on the result, not between steps: a glyph drawn one master at a time is incompatible halfway.
       const warnings = [...renames, ...r.warnings.filter((w) => w.code !== 'incompatible').map((w) => ({ ...w, glyph: w.glyph ?? null }))];
       for (const [name, g] of Object.entries(after)) if (g) warnings.push(...checkGlyph(g).filter((w) => w.code === 'incompatible').map((w) => ({ ...w, glyph: name })));
+      warnings.push(...hatchWarnings(s.font, normalized, before, after, defaultGlyph));
       // A plan takes no $p number, so the handles a later line makes keep their numbers on replay.
       const id = plan ? '$plan' : shared.nextId('$p');
       const proposal = {
@@ -494,7 +495,7 @@ export function editTools(shared) {
       }
 
       const defaults = treatmentDefaults(s.font, type);
-      const effective = { ...defaults, ...params };
+      const effective = relevantParams(type, { ...defaults, ...params });
       const summary = {
         treatment: type,
         mode,
@@ -502,7 +503,7 @@ export function editTools(shared) {
         ...(ending ? (type === 'serif' ? { serifs: count } : { endings: count }) : profile ? { [type === 'headComponent' ? 'ends' : 'corners']: count, source: profile.name } : shaped ? { shapes: count } : type === 'inkTrap' ? { traps: count } : { corners: count }),
         glyphs: [...new Set(steps.map((st) => st.glyph).filter(Boolean))],
         params: profile ? { ...effective, source: profile.name } : effective,
-        fromFontDefaults: Object.keys(defaults).filter((k) => !(k in params)),
+        fromFontDefaults: Object.keys(defaults).filter((k) => !(k in params) && k in effective),
         ...(ending
           ? { tagged: [...(collected.tags?.keys() ?? [])].filter((g) => steps.some((st) => st.glyph === g)) }
           : type !== 'inkTrap' ? {} : { nodesPerTrap: { notch: 2, round: 2, slot: 3 }[effective.shape] ?? 2 }),
@@ -523,7 +524,7 @@ export function editTools(shared) {
         return { ...summary, applied: false, note: skipped.length ? 'every target was skipped; see skipped for the reasons' : 'no targets matched' };
       }
       const corners = `${count} corner${count === 1 ? '' : 's'}`;
-      const label = why ?? (type === 'roundCorner' ? `Round ${corners} to radius ${fmtLength(effective.radius)}` : type === 'chamfer' ? `Chamfer ${corners} by ${fmtLength(effective.length)}` : shaped ? `${type === 'inline' ? `Inline ${fmtLength(effective.width)} wide` : `${effective.count} ${effective.pattern} lines`} on ${count} shape${count === 1 ? '' : 's'}` : profile ? (type === 'headComponent' ? `Head component ${profile.name} on ${count} end${count === 1 ? '' : 's'}` : `Corner component ${profile.name} on ${count} corner${count === 1 ? '' : 's'}`) : ending && type !== 'serif'
+      const label = why ?? (type === 'roundCorner' ? `Round ${corners} to radius ${fmtLength(effective.radius)}` : type === 'chamfer' ? `Chamfer ${corners} by ${fmtLength(effective.length)}` : shaped ? `${type === 'inline' ? `Inline ${fmtLength(effective.width)} wide` : effective.pattern === 'hatch' ? `Hatch at ${effective.angle}°, step ${fmtLength(effective.step)},` : `${effective.count} ${effective.pattern} lines`} on ${count} shape${count === 1 ? '' : 's'}` : profile ? (type === 'headComponent' ? `Head component ${profile.name} on ${count} end${count === 1 ? '' : 's'}` : `Corner component ${profile.name} on ${count} corner${count === 1 ? '' : 's'}`) : ending && type !== 'serif'
         ? `${T.label ?? type}${effective.overshoot != null ? `, overshoot ${fmtLength(effective.overshoot)}` : ''} on ${count} ending${count === 1 ? '' : 's'}`
         : ending
         ? `Serifs ${fmtLength(effective.thickness)} thick reaching ${fmtLength(effective.extend)}${effective.bracket ? `, bracket ${fmtLength(effective.bracket)}` : ''} on ${count} ending${count === 1 ? '' : 's'}`
@@ -578,4 +579,30 @@ export function editTools(shared) {
       return { ...r, glyph: name, skeleton: source, ...(compiled.parts.length ? { parts: compiled.parts } : {}), measurements: compiled.report, measuredOn: compiled.from, assumed: compiled.assumed };
     },
   };
+}
+
+const TREATMENT_OPS = new Set(['attachTreatment', 'setTreatmentParams', 'bakeTreatments']);
+
+/**
+ * A hatch is drawn per master and is not meant to interpolate (#499, Kim on 18 December 2026), so
+ * attaching, tuning or baking one in a font with more than one master says so, once per glyph. Its
+ * own code, so it is never counted as an incompatible glyph.
+ * @param {any} font @param {any[]} steps @param {Record<string, any>} before @param {Record<string, any>} after @param {string} defaultGlyph
+ * @returns {{ code: string, message: string, ids: string[], glyph: string }[]}
+ */
+function hatchWarnings(font, steps, before, after, defaultGlyph) {
+  if ((font.masters?.length ?? 0) < 2) return [];
+  const pattern = treatmentDefaults(font, 'fillLines').pattern ?? 'flow';
+  const hatched = (/** @type {any} */ g) => Object.values(g?.layers ?? {}).some((/** @type {any} */ l) => (l.treatments ?? []).some((/** @type {any} */ t) => t.type === 'fillLines' && (t.params?.pattern ?? pattern) === 'hatch'));
+  const names = [...new Set(steps.filter((st) => TREATMENT_OPS.has(st.op)).map((st) => st.glyph ?? defaultGlyph))];
+  const on = (/** @type {any} */ st, /** @type {string} */ name) => (st.glyph ?? defaultGlyph) === name;
+  // Hatched after the edit, or baked from a hatch it had before or attached in this same edit.
+  const attached = (/** @type {string} */ name) => steps.some((st) => st.op === 'attachTreatment' && on(st, name) && st.args?.type === 'fillLines' && (st.args?.params?.pattern ?? pattern) === 'hatch');
+  const baked = (/** @type {string} */ name) => steps.some((st) => st.op === 'bakeTreatments' && on(st, name));
+  return names.filter((name) => hatched(after[name]) || (baked(name) && (hatched(before[name]) || attached(name)))).map((name) => ({
+    code: 'hatchDoesNotBlend',
+    message: `${name} carries a hatch, which is drawn per master and does not interpolate: a variable font or an instance between masters refuses it when the masters' lines differ, and may blend wrongly when their counts happen to match. Export the masters as static fonts, or remove the hatch to interpolate`,
+    ids: [],
+    glyph: name,
+  }));
 }
