@@ -14,6 +14,7 @@
 // no page errors; and all visible text keeps 4.5:1 contrast.
 
 const { chromium } = require('playwright');
+const { openPane } = require('./smoke-panes.cjs');
 const { contrastReport } = require('./smoke-contrast.cjs');
 
 const args = process.argv.slice(2);
@@ -43,8 +44,8 @@ async function run(browser, scheme) {
     return { target: `${light.id}~${x.id}`, name: x.name, light: light.id, lightName: light.name };
   });
 
-  await page.click('[data-rail="layers"]');
-  const L = '[data-pane="layers"]';
+  await openPane(page, 'layers');
+  const L = '[data-subpane="layers"]';
   const btn = `${L} [data-master="${im.target}"]`;
   await page.waitForSelector(btn, { timeout: 2000 }).catch(() => fail(`${scheme}: the Layers pane does not list ${im.name} under ${im.lightName}`));
   await page.click(btn);
@@ -96,8 +97,8 @@ async function run(browser, scheme) {
   if (shots) await page.screenshot({ path: `${shots}/${scheme}-fallback.png` });
 
   // The Masters pane's glyph button opens n at the intermediate layer again.
-  await page.click('[data-rail="masters"]');
-  const open = `[data-pane="masters"] [data-intermediate-row] [data-open-glyph="n"]`;
+  await openPane(page, 'masters');
+  const open = `[data-subpane="masters"] [data-intermediate-row] [data-open-glyph="n"]`;
   await page.waitForSelector(open, { timeout: 2000 }).catch(() => fail(`${scheme}: the Masters pane lists no n under ${im.name}`));
   await page.click(open);
   await page.waitForTimeout(150);
@@ -114,7 +115,7 @@ async function run(browser, scheme) {
   else ok(`${scheme}: a pending proposal deleting the layer in view leaves the canvas drawing`);
   await page.evaluate((id) => stemma.session.tools.commit(id, { reject: true }), prop.proposal);
 
-  await page.click('[data-rail="layers"]');
+  await openPane(page, 'layers');
   await page.waitForTimeout(100);
   const low = (await page.evaluate(contrastReport)).filter((r) => r.ratio < 4.5);
   if (low.length) fail(`${scheme}: text under 4.5:1: ${low.map((r) => `${r.sel} "${r.text}" ${r.ratio}:1`).join('; ')}`); else ok(`${scheme}: contrast`);

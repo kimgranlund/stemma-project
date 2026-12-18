@@ -9,6 +9,7 @@
 // rule back; with the pane open, every visible piece of text has 4.5:1 contrast; no page errors.
 
 const { chromium } = require('playwright');
+const { openPane } = require('./smoke-panes.cjs');
 const path = require('node:path');
 const { contrastReport } = require('./smoke-contrast.cjs');
 
@@ -35,9 +36,9 @@ async function run(browser, scheme) {
     await stemma.run('edit addRectangle x=60 y=0 width=460 height=500 --glyph o.ss01 -- Draw it');
   });
 
-  await page.click('[data-rail="alternates"]');
+  await openPane(page, 'alternates');
   await page.waitForSelector('[data-alt-defaults]');
-  const pane = page.locator('[data-pane="alternates"]');
+  const pane = page.locator('[data-subpane="alternates"]');
   expect(/No calt rule/.test(await pane.innerText()), scheme, 'the pane says there is no rule yet');
 
   // A draft with unequal lists is refused, and Set stays disabled.
@@ -126,7 +127,7 @@ async function run(browser, scheme) {
   await page.reload();
   await page.waitForFunction(() => window.stemma?.chat);
   // The rail remembers its open pane, so the Alternates pane may already be showing.
-  if (!(await page.isVisible('[data-alt-calt]'))) await page.click('[data-rail="alternates"]');
+  if (!(await page.isVisible('[data-alt-calt]'))) await openPane(page, 'alternates');
   await page.waitForSelector('[data-alt-calt]');
   expect(await page.evaluate(() => stemma.session.state.proofFeatures.calt) === false && !(await page.isChecked('[data-alt-calt]')), scheme, 'calt off survives a reload, in the session and the pane');
   await page.evaluate(() => stemma.run('scene features calt on'));

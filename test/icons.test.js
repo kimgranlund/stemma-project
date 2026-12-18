@@ -12,11 +12,11 @@ const css = readFileSync(new URL('src/app.css', root), 'utf8');
 const files = readdirSync(new URL('src/vendor/phosphor/', root)).filter((f) => f.endsWith('.svg')).map((f) => f.slice(0, -4));
 const rules = new Map([...css.matchAll(/^\.icon-([a-z0-9-]+) \{ --icon: url\(vendor\/phosphor\/([a-z0-9-]+)\.svg\); \}$/gm)].map((m) => [m[1], m[2]]));
 
-/** The icon names the markup asks for: `icon icon-<name>` classes in index.html and src/, and each panel's icon. */
+/** The icon names the markup asks for: `icon icon-<name>` classes in index.html and src/, and each panel's and subpane's icon. */
 function iconsInUse() {
   const texts = [readFileSync(new URL('index.html', root), 'utf8'), ...walk(new URL('src', root).pathname).map((f) => readFileSync(f, 'utf8'))];
   const named = texts.flatMap((t) => [...t.matchAll(/\bicon icon-([a-z0-9-]+)/g)].map((m) => m[1]));
-  return new Set([...named, ...PANELS.map((p) => p.icon)]);
+  return new Set([...named, ...PANELS.flatMap((p) => [p, ...(p.subpanes ?? [])]).map((p) => p.icon)]);
 }
 
 test('every icon in use has a rule naming its own file, and the file exists', () => {

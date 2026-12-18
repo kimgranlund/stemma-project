@@ -14,6 +14,7 @@
 // lists the glyph's paths and switches master.
 
 const { chromium } = require('playwright');
+const { openPane } = require('./smoke-panes.cjs');
 
 (async () => {
   const url = process.argv[2] ?? 'http://localhost:5173/';
@@ -39,9 +40,33 @@ const { chromium } = require('playwright');
   await page.waitForFunction(() => /Set position/.test(document.querySelector('#undo-list').textContent), null, { timeout: 2000 }).catch(() => fail('Changes: the step is not listed'));
   await page.evaluate(() => stemma.session.tools.history('undo'));
   await page.waitForFunction(() => /\(undone\)/.test(document.querySelector('#undo-list').textContent), null, { timeout: 2000 }).catch(() => fail('Changes: undo is not shown'));
-  await page.click('[data-rail="layers"]');
-  await page.waitForFunction(() => /p\d+ \d+ nodes/.test(document.querySelector('[data-pane="layers"]')?.textContent ?? ''), null, { timeout: 2000 }).catch(() => fail('Layers: the paths are not listed'));
+  await openPane(page, 'layers');
+  await page.waitForFunction(() => /p\d+ \d+ nodes/.test(document.querySelector('[data-subpane="layers"]')?.textContent ?? ''), null, { timeout: 2000 }).catch(() => fail('Layers: the paths are not listed'));
   await page.evaluate(() => stemma.session.canvas.setSelection([]));
+  // Pane groups report what the left pane shows to the agent: a stack its own id, a group's tab its subpane id, and
+  // the view tool's subpane id opens the group on that tab (src/ui/panels/group.js).
+  const paneNow = () => page.evaluate(() => stemma.session.state.ui.pane);
+  if (await paneNow() !== 'structure') fail(`panes: the Layers stack reports ${await paneNow()}, not structure`);
+  await openPane(page, 'masters');
+  await page.click('[data-subtab="zones"]');
+  if (await paneNow() !== 'zones') fail(`panes: a click on the Zones tab reports ${await paneNow()}`);
+  await page.click('[data-rail="glyphs"]');
+  await page.evaluate(() => stemma.tools.view({ pane: 'italic' }));
+  if (await paneNow() !== 'italic' || !(await page.isVisible('[data-subpane="italic"]'))) fail(`panes: view pane italic shows ${await paneNow()}`);
+  await page.evaluate(() => stemma.tools.view({ pane: 'designspace' }));
+  if (await paneNow() !== 'italic') fail(`panes: view pane designspace with the group open reports ${await paneNow()}, not the tab it shows`);
+  else console.log('ok panes: a stack, a tab click, a subpane opened by the view tool and a group opened again each report what shows');
+  // With Masters open on Italic, asking for Zones switches the open group's tab; a pane of its own then reports itself.
+  await page.evaluate(() => stemma.tools.view({ pane: 'zones' }));
+  if (await paneNow() !== 'zones' || !(await page.isVisible('[data-subpane="zones"]'))) fail(`panes: view pane zones with Masters open on Italic reports ${await paneNow()}`);
+  await page.click('[data-rail="samples"]');
+  if (await paneNow() !== 'samples') fail(`panes: Samples after a group's tab reports ${await paneNow()}`);
+  // A stack reports its own id, even opened by a subpane's id, and after that subpane is folded.
+  await page.evaluate(() => stemma.tools.view({ pane: 'kerning' }));
+  if (await paneNow() !== 'metrics' || !(await page.isVisible('[data-subpane="kerning"] .panel-body'))) fail(`panes: view pane kerning reports ${await paneNow()}`);
+  await page.click('#metrics-fold-kerning');
+  if (await paneNow() !== 'metrics') fail(`panes: folding Kerning reports ${await paneNow()}`);
+  await page.click('#metrics-fold-kerning');
   await page.click('[data-rail="glyphs"]');
 
   const found = await page.evaluate(() => stemma.tools.find('all / all >> corner[concave][turnAngle>=80]'));
@@ -205,6 +230,58 @@ const { chromium } = require('playwright');
   if (!twoOk) fail(`two-half drag: ${JSON.stringify({ same, frames: two.steady.length, undo: [two.before, two.ended.undoDepth] })}`);
   if (two.frame > 4) fail(`two-half drag frame work ${two.frame.toFixed(2)} ms (pointermove ${two.move.toFixed(2)} + render ${two.render.toFixed(2)}) is over the 4 ms budget`);
   await page.evaluate(() => stemma.session.canvas.setSplit(null));
+
+  // The same drag with the Layers group open: its three subpanes are mounted at once, and none may add to a frame.
+  await openPane(page, 'layers');
+  await page.evaluate(() => new Promise((r) => setTimeout(r, 300)));
+  const stacked = await dragBench(3);
+  console.log(`500-node glyph with the Layers group open, drag of 20 nodes over ${stacked.steady.length} frames: frame work median ${stacked.frame.toFixed(2)} ms, worst ${stacked.worst.toFixed(2)} ms (budget 4 ms)`);
+  if (stacked.frame > 4) fail(`drag with Layers open: frame work ${stacked.frame.toFixed(2)} ms is over the 4 ms budget`);
+  // Opening Metrics on a font with 5,000 kerning pairs mounts Spacing and Kerning together. Kerning alone is slow at this
+  // size already (about 0.8 s on main on 18 December 2026, issue #556), so the group is held to Kerning mounted
+  // on its own plus a quarter: stacking Spacing beside it must not make the pane noticeably slower to open.
+  await page.click('[data-rail="glyphs"]');
+  const metricsOpen = await page.evaluate(async () => {
+    // A bench fixture, set as the 500-node glyph above is: 5,000 pairs between 100 made-up names in every master.
+    const s = stemma.session, kerning = {};
+    for (let i = 0; i < 5000; i++) (kerning[`k${i % 100}`] ??= {})[`k${Math.floor(i / 100)}`] = -((i % 40) + 1);
+    s.state.font = { ...s.font, masters: s.font.masters.map((m) => ({ ...m, kerning })) };
+    s.canvas.setGlyph(s.state.glyph);
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const { default: kerningPane } = await import('./src/ui/panels/kerning.js');
+    const alone = document.createElement('div');
+    document.querySelector('#left-pane .pane-body').append(alone);
+    let t0 = performance.now();
+    const stop = kerningPane.mount(alone, { session: s, ui: stemma.ui, openPane() {}, selectTab() {} });
+    await frames();
+    const kerningMs = performance.now() - t0;
+    stop?.(); alone.remove();
+    await frames();
+    t0 = performance.now();
+    document.querySelector('[data-rail="metrics"]').click();
+    await frames();
+    return { ms: performance.now() - t0, kerningMs, shown: Boolean(document.querySelector('[data-subpane="kerning"]')) };
+  });
+  const metricsLimit = metricsOpen.kerningMs * 1.25 + 50;
+  console.log(`Opening Metrics with 5,000 kerning pairs: ${metricsOpen.ms.toFixed(0)} ms; Kerning mounted alone ${metricsOpen.kerningMs.toFixed(0)} ms (limit ${metricsLimit.toFixed(0)} ms)`);
+  if (!metricsOpen.shown) fail('opening Metrics did not show Kerning');
+  if (metricsOpen.ms > metricsLimit) fail(`opening Metrics took ${metricsOpen.ms.toFixed(0)} ms, over ${metricsLimit.toFixed(0)} ms`);
+  // Folded away, Kerning is not mounted, so Metrics opens at Spacing's own speed: under 200 ms, the longest a click may
+  // take to answer and still feel immediate.
+  await page.click('#metrics-fold-kerning');
+  const folded = await page.evaluate(async () => {
+    const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    document.querySelector('[data-rail="glyphs"]').click();
+    await frames();
+    const t0 = performance.now();
+    document.querySelector('[data-rail="metrics"]').click();
+    await frames();
+    return { ms: performance.now() - t0, empty: document.querySelector('[data-subpane="kerning"] .panel-body')?.textContent === '' };
+  });
+  console.log(`Opening Metrics with Kerning folded: ${folded.ms.toFixed(0)} ms (limit 200 ms)`);
+  if (!folded.empty || folded.ms > 200) fail(`Metrics with Kerning folded: ${JSON.stringify(folded)}`);
+  await page.click('#metrics-fold-kerning');
 
   if (errors.length) fail(`page errors: ${errors.join(' | ')}`);
   await browser.close();

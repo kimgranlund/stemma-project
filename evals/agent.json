@@ -824,6 +824,57 @@
    ]
   },
   {
+   "id": "view-metrics-pane-kern",
+   "category": "view",
+   "glyph": "o",
+   "master": "Light",
+   "turns": [
+    "In this pane, tighten v followed by o by 20 units in Light only."
+   ],
+   "touches": [],
+   "fontTouches": [
+    "kerning"
+   ],
+   "calls": [
+    "edit [{\"op\":\"setKerningPair\",\"args\":{\"first\":\"v\",\"second\":\"o\",\"value\":-20,\"masters\":[\"Light\"]}}] -- Tighten v o"
+   ],
+   "expect": [
+    {
+     "kerning": "v/o",
+     "master": "Light",
+     "value": -20
+    },
+    {
+     "kerning": "v/o",
+     "master": "Bold",
+     "value": 0
+    }
+   ],
+   "view": {
+    "pane": "metrics"
+   }
+  },
+  {
+   "id": "view-open-italic-tab",
+   "category": "view",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Open the Italic pane."
+   ],
+   "touches": [],
+   "calls": [
+    "view --pane italic"
+   ],
+   "expect": [
+    {
+     "screen": {
+      "pane": "italic"
+     }
+    }
+   ]
+  },
+  {
    "id": "view-proof-beside",
    "category": "view",
    "glyph": "n",

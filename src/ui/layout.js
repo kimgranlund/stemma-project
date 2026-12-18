@@ -11,7 +11,7 @@ export const PANES = {
   left: { min: 160, max: 360, start: 240 },
   right: { min: 280, max: 480, start: 360 },
 };
-/** The rail items written into index.html; panels from src/ui/panels/ join them after Glyphs. */
+/** The rail items written into index.html; panels from src/ui/panels/ join them after Selection. */
 export const RAIL_ITEMS = ['glyphs', 'selection', 'find'];
 /** What the rail items in index.html show, for the UI manifest the agent reads (src/ui/uiManifest.js); titles match index.html (test/uiContext.test.js). */
 export const RAIL_INFO = {
@@ -51,20 +51,30 @@ export function readLayout(storage, items = RAIL_ITEMS) {
   };
 }
 
+/**
+ * Each subpane's group, by subpane id: a subpane id (zones, kerning) is a pane id that opens its
+ * group, so the agent, a saved layout and a panel's openPane keep working with the old names.
+ * @param {ReadonlyArray<{ id: string, subpanes?: ReadonlyArray<{ id: string }> }>} panels
+ * @returns {Map<string, string>}
+ */
+export function paneHomes(panels) {
+  return new Map(panels.flatMap((p) => (p.subpanes ?? []).map((s) => /** @type {[string, string]} */ ([s.id, p.id]))));
+}
+
 export function writeLayout(storage, layout) {
   try { storage?.setItem(KEY, JSON.stringify(layout)); } catch { /* storage full or blocked: the layout just isn't kept */ }
 }
 
 /**
- * Add a rail button and a pane section for each panel (src/ui/panels/), after Glyphs.
+ * Add a rail button and a pane section for each panel (src/ui/panels/), after Selection.
  * Returns each panel's body element by id. The panels' own code mounts into these.
  */
 function addPanels(root, panels) {
   const rail = root.querySelector('.rail');
   const body = root.querySelector('#left-pane .pane-body');
   const doc = root.ownerDocument ?? root;
-  let afterButton = rail.querySelector('[data-rail="glyphs"]');
-  let afterPane = body.querySelector('[data-pane="glyphs"]');
+  let afterButton = rail.querySelector('[data-rail="selection"]');
+  let afterPane = body.querySelector('[data-pane="selection"]');
   const bodies = {};
   for (const p of panels) {
     const b = doc.createElement('button');
@@ -74,7 +84,7 @@ function addPanels(root, panels) {
     b.setAttribute('aria-expanded', 'false');
     b.title = p.title;
     const icon = doc.createElement('span'); icon.setAttribute('aria-hidden', 'true'); icon.className = `icon icon-${p.icon}`;
-    const label = doc.createElement('span'); label.className = 'rail-label visually-hidden'; label.textContent = p.label;
+    const label = doc.createElement('span'); label.className = 'visually-hidden'; label.textContent = p.label;
     b.append(icon, label);
     afterButton.after(b); afterButton = b;
     const sec = doc.createElement('section');
@@ -104,7 +114,12 @@ export function mountLayout({ root = document, storage = globalThis.localStorage
   const layout = $('#layout');
   const left = $('#left-pane');
   const bodies = addPanels(root, panels);
-  const state = readLayout(storage, [...RAIL_ITEMS, ...panels.map((p) => p.id)]);
+  const homes = paneHomes(panels);
+  const state = readLayout(storage, [...RAIL_ITEMS, ...panels.map((p) => p.id), ...homes.keys()]);
+  /** What the left pane shows for the agent: the pane, or a group's subpane in view (a group reports it). */
+  let inView = /** @type {string | null} */ (null);
+  let opening = false;
+  const onSubpane = (/** @type {string} */ id) => { inView = id; if (!opening) onPane(id); };
   // A panel draws only while its pane is open: mounted on open, stopped on close.
   let stopPanel = null;
   let mounted = null;
@@ -115,7 +130,8 @@ export function mountLayout({ root = document, storage = globalThis.localStorage
     stopPanel = null;
     mounted = null;
   }
-  function mountPanel(name) {
+  /** @param {string | null} name @param {string | null} [subpane] the subpane a group shows first */
+  function mountPanel(name, subpane = null) {
     if (name === mounted) return; // already showing: keep its scroll, focus and input
     stopMounted();
     const p = panels.find((x) => x.id === name);
@@ -123,7 +139,7 @@ export function mountLayout({ root = document, storage = globalThis.localStorage
     mounted = name;
     let stop = null;
     try {
-      stop = p.mount(bodies[name], { ...panelContext, openPane: (n) => openPane(n), selectTab: (n) => selectTab(n) }) ?? null;
+      stop = p.mount(bodies[name], { ...panelContext, storage, subpane, onSubpane, openPane: (n) => openPane(n), selectTab: (n) => selectTab(n) }) ?? null;
     } catch (err) {
       // One broken panel must not stop the app or every reload that restores it.
       console.error(`panel ${name}: mount failed`, err);
@@ -182,15 +198,23 @@ export function mountLayout({ root = document, storage = globalThis.localStorage
   }
 
   // ---------------------------------------------------------------- rail
-  function openPane(name) {
+  /** Open a pane by its id or a subpane's (which opens its group there); null closes the left pane. */
+  function openPane(target) {
+    const sub = target != null && homes.has(target) ? target : null;
+    const name = sub ? /** @type {string} */ (homes.get(sub)) : target;
     state.rail = name;
     for (const b of $$('[data-rail]')) b.setAttribute('aria-expanded', String(b.dataset.rail === name));
     for (const p of $$('[data-pane]')) p.hidden = p.dataset.pane !== name;
     left.hidden = !name;
     layout.classList.toggle('rail-open', Boolean(name));
     save();
-    mountPanel(name);
-    onPane(name);
+    opening = true;
+    try {
+      if (name !== mounted) { inView = name; mountPanel(name, sub); }
+      else if (sub) panels.find((x) => x.id === name)?.show?.(sub);
+    } finally { opening = false; }
+    // Reported once, at the end: a group's open tab, a stack's id, or the pane itself.
+    onPane(name ? inView : null);
     onResize();
   }
   for (const b of $$('[data-rail]')) {
