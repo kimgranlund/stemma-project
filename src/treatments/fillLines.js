@@ -20,7 +20,7 @@
 // mode, because apply's --mode already says live or bake.
 
 import { newId, unitsPerEmOf, flattenPath } from '../core/model.js';
-import { polygonArea, pointInPolygon } from '../core/geometry.js';
+import { polygonArea, pointInPolygon, polygonsCross, segmentsCross } from '../core/geometry.js';
 import { inkOutline } from '../pathops/index.js';
 import { resolveLength } from './inkTrap.js';
 import { strokeOf, capsOf, strokeStem, flowStrands, strandOutline, crossesOut, branchStrands, trimmed } from './flowLines.js';
@@ -351,6 +351,12 @@ function spokesOf(part) {
   return { spokes, stem, depth: deep ? deep.depth : 0 };
 }
 
+
+/** Whether segment a-b crosses an edge of a closed polygon. @param {Vec} a @param {Vec} b @param {Vec[]} poly */
+function crosses(a, b, poly) {
+  for (let i = 0, n = poly.length; i < n; i++) if (segmentsCross(a, b, poly[i], poly[(i + 1) % n])) return true;
+  return false;
+}
 /** @typedef {{ o: Vec, c: Vec, a: Float64Array, b: Float64Array, counter: boolean }} Spoke */
 
 /**
@@ -447,30 +453,6 @@ function selfCrosses(poly) {
   return false;
 }
 
-/** Whether segments a-b and c-d cross at a point inside both. @param {Vec} a @param {Vec} b @param {Vec} c @param {Vec} d */
-export function segmentsCross(a, b, c, d) {
-  const side = (/** @type {Vec} */ p, /** @type {Vec} */ q, /** @type {Vec} */ r) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
-  return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
-}
-
-/** Whether any edge of one closed polygon crosses an edge of another. @param {Vec[]} a @param {Vec[]} b */
-export function polygonsCross(a, b) {
-  let ax0 = Infinity, ay0 = Infinity, ax1 = -Infinity, ay1 = -Infinity;
-  for (const p of a) { if (p.x < ax0) ax0 = p.x; if (p.x > ax1) ax1 = p.x; if (p.y < ay0) ay0 = p.y; if (p.y > ay1) ay1 = p.y; }
-  for (let j = 0, m = b.length; j < m; j++) {
-    const c = b[j], d = b[(j + 1) % m];
-    // An edge of b wholly beside a's box cannot cross a.
-    if (Math.max(c.x, d.x) < ax0 || Math.min(c.x, d.x) > ax1 || Math.max(c.y, d.y) < ay0 || Math.min(c.y, d.y) > ay1) continue;
-    if (crosses(c, d, a)) return true;
-  }
-  return false;
-}
-
-/** Whether segment a-b crosses an edge of a closed polygon. @param {Vec} a @param {Vec} b @param {Vec[]} poly */
-function crosses(a, b, poly) {
-  for (let i = 0, n = poly.length; i < n; i++) if (segmentsCross(a, b, poly[i], poly[(i + 1) % n])) return true;
-  return false;
-}
 
 /** Whether a closed line turns back on itself anywhere (two steps more than 120° apart). @param {Vec[]} c */
 function folds(c) {

@@ -252,13 +252,14 @@
         "line-fill treatment",
         "op-art lines",
         "engraved lines",
-        "multiline"
+        "multiline",
+        "hatching"
       ],
       "broader": [
         "treatment:contour-treatment"
       ],
-      "definition": "Draws a shape as thin lines instead of solid ink: concentric lines round it, or strands along a stroke, live like an ink trap.",
-      "scopeNote": "Goes on the whole glyph or one closed path. The flow pattern, the default, runs strands along each stroke, through junctions, terminals and round counters; the concentric pattern draws rings round a part with at most one counter (GitHub #295).",
+      "definition": "Draws a shape as thin lines instead of solid ink: strands along strokes, rings round it, or parallel hatching.",
+      "scopeNote": "On the whole glyph or one closed path. flow (default) runs strands through junctions and counters; concentric rings a part with at most one counter; hatch draws lines at angle, step apart (GitHub #295, #499).",
       "appliesTo": [
         "path"
       ],
@@ -266,7 +267,8 @@
         "pattern": {
           "enum": [
             "concentric",
-            "flow"
+            "flow",
+            "hatch"
           ],
           "default": "flow"
         },
@@ -281,6 +283,14 @@
         "inset": {
           "unit": "fontUnit",
           "default": 0
+        },
+        "angle": {
+          "unit": "degree",
+          "default": 45
+        },
+        "step": {
+          "unit": "fontUnit",
+          "default": "0.2stem"
         }
       }
     },
