@@ -315,6 +315,9 @@
         "offset": {
           "unit": "fontUnit",
           "default": 0
+        },
+        "endWall": {
+          "unit": "fontUnit"
         }
       }
     },
