@@ -21,7 +21,7 @@ test('the identities hold at the root size, and a broken table fails them', () =
 test('the lengths are the affine preset\'s at n = 13 (derive.mjs --preset affine --n 13, 2026-12-15)', () => {
   const px = lengthsAt(ROOT);
   const want = {
-    '--n': 13, '--line-body': 18, '--text-small': 11, '--text-code': 11,
+    '--n': 13, '--line-body': 18, '--text-ui': 11, '--line-ui': 16, '--text-read': 12, '--text-code': 11,
     '--inset': 4, '--text-edge': 8, '--button-end': 13, '--slot': 18, '--control-h': 26, '--control-h-inline': 18,
     '--icon-sm': 13, '--icon-lg': 18, '--radius': 7, '--radius-inner': 4, '--frame-pad': 4, '--segment-row': 18,
     '--radius-frame': 7, '--radius-row': 4, '--card-pad': 18, '--radius-card': 13, '--radius-dialog': 17,

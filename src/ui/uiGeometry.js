@@ -23,20 +23,16 @@ export const ROOT = 13;
 export const LENGTHS = [
   // Unit: the text sizes and their line heights. The line height is a length, never a ratio, so a line of text is
   // always a whole number of px and a control's height is a decision, not a side effect of 1.45 × 13.
-  // Two sizes in the chrome (Decisions, 18 December 2026): body for everything a person reads, types or clicks,
-  // titles included (weight carries their rank), and small for what sits beside it: kickers, labels, counts,
-  // captions, notes, the status line and the rail labels.
-  ['--n', 1, 0, 'F', 'body text size'],
-  ['--line-body', 2, -8, 'body-md line', 'body line height; equal to the slot S'],
-  ['--text-small', 1, -2, 'body-sm', 'secondary text: kickers, labels, notes, captions, counts'],
-  ['--line-small', 2, -12, 'body-sm line', 'secondary line height'],
+  // One size in the chrome, Figma's (Decisions, 18 December 2026): every word in the rail, bars, panes, menus and
+  // controls is --text-ui; weight, not size, carries rank. The chat reads one step up, at --text-read. The
+  // geometry still comes from n = 13: --n and --line-body are the root the lengths below are lines in.
+  ['--n', 1, 0, 'F', 'the root of the geometry (13 px); no text is set in it'],
+  ['--line-body', 2, -8, 'body-md line', 'the slot S; the chat\'s line'],
+  ['--text-ui', 1, -2, 'ui', 'every word in the chrome: rail, bars, panes, menus, controls'],
+  ['--line-ui', 2, -10, 'ui line', 'the chrome\'s line height'],
+  ['--text-read', 1, -1, 'read', 'the chat: the agent\'s replies, your messages, cards'],
   ['--text-code', 1, -2, 'code', 'monospace: the command line, tool lines, traces'],
   ['--line-code', 2, -10, 'code line', 'monospace line height'],
-  // Headings in agent replies only, until the chat's own type is settled (the chat-content exploration).
-  ['--text-heading', 2, -10, 'heading-sm', 'second-level headings in agent replies'],
-  ['--line-heading', 3, -18, 'heading-sm line', 'heading line height'],
-  ['--text-heading-lg', 2, -8, 'heading-md', 'first-level headings in agent replies'],
-  ['--line-heading-lg', 3, -16, 'heading-md line', 'large heading line height'],
   ['--border', 0, 1, 'b', 'every border and rule'],
   // Tier 1, controls.
   ['--inset', 1, -9, 'I', 'inset at an icon edge; the gap between an icon and its label'],
@@ -86,7 +82,7 @@ export const LENGTHS = [
   ['--header-h', 6, -34, 'header', 'the top bar'],
   ['--measure', 44, 0, 'measure', 'the longest line of reading text'],
   // Fixed content sizes: not lines in n, named here so no rule types the number twice.
-  ['--rail-w', 0, 62, 'rail', 'the rail\'s column, the affine rail width (layout.js NARROW_MAX counts it)'],
+  ['--rail-w', 0, 48, 'rail', 'the rail\'s column (layout.js NARROW_MAX counts it)'],
   ['--pane-left', 0, 240, 'left pane', 'the left pane\'s start width (layout.js PANES.left.start)'],
   ['--pane-right', 0, 360, 'right pane', 'the right pane\'s start width (layout.js PANES.right.start)'],
   ['--thumb-sm', 0, 48, 'thumbnail', 'a glyph cell, a variant, an image in the log'],
