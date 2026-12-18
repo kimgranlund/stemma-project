@@ -8217,6 +8217,53 @@
    ]
   },
   {
+   "id": "image-strokes-inline",
+   "category": "image",
+   "request": "Rebuild this H with its inline: a thin channel down the middle of each stroke.",
+   "images": [
+    "images/inline-h.png"
+   ],
+   "calls": [
+    "reference {\"action\":\"calibrate\",\"image\":\"sha256:348efa04c1305828a3ed8769a7955f38b73755195d8927e8e86c922e92d9b54f\",\"glyph\":\"H.inline\",\"height\":700,\"left\":0}",
+    "reference {\"action\":\"strokes\",\"glyph\":\"H.inline\",\"cap\":\"butt\"}"
+   ],
+   "expect": [
+    {
+     "result": "inline",
+     "exists": true
+    },
+    {
+     "pathCount": "H.inline/Light",
+     "equals": 1
+    },
+    {
+     "treatment": "H.inline/Light",
+     "type": "inline",
+     "count": 1
+    },
+    {
+     "ink": "H.inline/Light",
+     "y": 175,
+     "live": true,
+     "runs": 4,
+     "tolerance": 6
+    },
+    {
+     "ink": "H.inline/Light",
+     "x": 350,
+     "live": true,
+     "runs": 2,
+     "tolerance": 6
+    },
+    {
+     "matchesImage": "H.inline/Light",
+     "image": "images/inline-h.png",
+     "live": true,
+     "minIou": 0.9
+    }
+   ]
+  },
+  {
    "id": "specimen-read-page",
    "category": "image",
    "request": "Here's a specimen page for a typeface I like. Read it: what's on it, and what makes it distinctive?",

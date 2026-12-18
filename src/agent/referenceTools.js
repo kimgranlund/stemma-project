@@ -128,14 +128,24 @@ export function referenceTools(shared) {
       const cap = input.cap ?? 'butt';
       const k = strokesReference(r, place, { region: input.region ?? null, maxHole: input.maxHole, minInk: input.minInk, asDrawn: input.asDrawn ?? true, reach: /** @type {[boolean, boolean]} */ ([0, 1].map((e) => !['round', 'square'].includes(Array.isArray(cap) ? cap[e] : cap))) });
       const strokes = k.strokes.map(({ points, width, widths, closed }) => ({ points, ...(width != null ? { width } : { widths }), ...(closed ? { closed } : { cap }) }));
-      const result = { ...where, action, window: k.window, rules: k.rules, snapped: k.snapped, varying: k.varying, count: strokes.length, ...(k.lineFill ? { silhouette: true, lineFill: k.lineFill } : {}) };
+      const result = { ...where, action, window: k.window, rules: k.rules, snapped: k.snapped, varying: k.varying, count: strokes.length, ...(k.lineFill ? { silhouette: true, lineFill: k.lineFill } : {}), ...(k.inline ? { silhouette: true, inline: k.inline } : {}) };
       if (input.apply === false) return { ...result, strokes, applied: null };
       const steps = clearing(g, glyph, input, 'strokes', 'draw over them', 'the strokes');
       for (const st of strokes) steps.push({ op: 'addStroke', glyph, args: st });
       // A stroke whose width changes along a curve can bow past its nodes; a node goes at each such extreme.
       steps.push({ op: 'addExtremes', glyph, args: {} });
-      const applied = shared.tools.edit(steps, { why: input.why ?? `Draw ${glyph} from the strokes of the reference`, glyph, caller });
-      return { ...result, applied: summary(applied), next: 'check it, then compare it; each stroke is its own path, so remove overlap only when the designer asks' };
+      // An inline is kept as structure (#461): the strokes become one outline, which the inline
+      // treatment needs, and the channel is the live inline at the width read, so a change to the
+      // strokes redraws it.
+      if (k.inline) {
+        steps.push({ op: 'removeOverlap', glyph, args: {} });
+        steps.push({ op: 'attachTreatment', glyph, args: { type: 'inline', target: { shape: '*' }, params: { width: k.inline.width } } });
+      }
+      const applied = shared.tools.edit(steps, { why: input.why ?? `Draw ${glyph} from the strokes of the reference${k.inline ? ', with its inline' : ''}`, glyph, caller });
+      const next = k.inline
+        ? 'check it, then compare it: compare reads the image with its channel, and the drawing draws the channel live; tune the inline (width, endWall) if the channel differs'
+        : 'check it, then compare it; each stroke is its own path, so remove overlap only when the designer asks';
+      return { ...result, applied: summary(applied), next };
     }
 
     if (action === 'compare') {
