@@ -8,7 +8,8 @@ import { createDecisionTracker } from './decisions.js';
 export { agentProposal, decisionReply } from './decisions.js';
 import { skillProposalHtml, skillButtonLabel } from './skillProposal.js';
 import { escapeHtml } from '../core/html.js';
-import { beforeAfterHtml } from '../agent/glyphThumbs.js';
+import { masterOfTarget } from '../core/model.js';
+import { beforeAfterHtml, changedView } from '../agent/glyphThumbs.js';
 
 /**
  * @param {{ session: any, chatRoot: HTMLElement, accept: (id: string) => unknown, reject: (id: string) => unknown, showInDecisions?: (id: string) => void, onChange?: (open: number) => void,
@@ -98,13 +99,20 @@ export function mountDecisionCards({ session, chatRoot, accept, reject, showInDe
     if (hadFocus && !el.contains(document.activeElement)) (el.querySelector('button') ?? el).focus?.();
   }
 
-  /** The glyphs a proposal changes, drawn before and after in the master in view (Kim's pick of 18 December 2026). */
+  /**
+   * The glyphs a proposal changes, drawn before and after from the proposal's own two fonts (so components and
+   * changed masters draw as they would), in the layer in view, or in the master the proposal changes when it
+   * leaves the one in view alone (Kim's pick of 18 December 2026).
+   */
   function proposalGlyphs(id) {
-    const p = session.state.proposals.get(id);
-    const names = Object.keys(p?.after ?? {});
-    if (!names.length) return '';
-    const font = session.font;
-    return beforeAfterHtml({ before: font, after: { glyphs: p.after, masters: font.masters }, master: session.state.master, names, escape: escapeHtml, live: (layer) => session.live(layer, session.state.master).layer });
+    const sides = session.proposalFonts(id);
+    if (!sides) return '';
+    const view = session.state.master;
+    const drawn = changedView(sides.before, sides.after, view);
+    if (!drawn) return '';
+    const mid = masterOfTarget(drawn.target);
+    const masterLabel = mid !== masterOfTarget(view) ? sides.after.masters.find((m) => m.id === mid)?.name : undefined;
+    return beforeAfterHtml({ ...sides, target: drawn.target, names: drawn.names, escape: escapeHtml, masterLabel, live: (layer, target, font) => session.live(layer, target, font).layer });
   }
 
   function drawChips() {

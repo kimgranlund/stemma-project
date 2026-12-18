@@ -11,10 +11,13 @@ import { renderInto } from './markdown.js';
 import { imageInfo } from './images.js';
 import { backgroundImageHashes } from '../core/backgroundImage.js';
 import { escapeHtml } from '../core/html.js';
-import { changedGlyphs, beforeAfterHtml } from './glyphThumbs.js';
+import { changedView, beforeAfterHtml } from './glyphThumbs.js';
+import { masterOfTarget } from '../core/model.js';
 
 // Tool lines longer than this show their start only, until clicked.
 const TOOL_LINE_CHARS = 140;
+/** The words for each trace step's status shape. */
+const STEP_STATUS = { read: 'read only', edit: 'changed the font', failed: 'failed' };
 
 /**
  * A trace's summary line: how many steps, how many changed the outline, how many failed.
@@ -84,25 +87,37 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
    */
   function toolLine(ev) {
     const t = traceBlock();
-    const names = changedGlyphs(t.font, session.font, session.state.master);
-    const kind = ev.isError ? 'failed' : names.length ? 'edit' : 'read';
+    // A step that changed the font in any way (another master, kerning, font data) counts as an edit; the
+    // drawing shows the layer in view, or the master the step changed when it left the one in view alone.
+    const changed = !ev.isError && t.font !== session.font;
+    const kind = ev.isError ? 'failed' : changed ? 'edit' : 'read';
+    const drawn = changed ? changedView(t.font, session.font, session.state.master) : null;
     const cli = `> ${ev.cli ?? ev.name}`;
     const short = cli.length > TOOL_LINE_CHARS ? `${cli.slice(0, TOOL_LINE_CHARS)}…` : cli;
     const tail = ev.isError ? `\n${ev.result}` : '';
-    const el = line(`tool trace-step ${kind}${ev.isError ? ' failed' : ''}`, '', t.steps);
+    const el = line(`tool trace-step ${kind}`, '', t.steps);
     const text = document.createElement('span');
     text.className = 'trace-line';
     text.textContent = short + tail;
     el.append(text);
     if (short !== cli) {
       el.classList.add('cut');
-      el.title = 'Click to show the whole command';
+      text.title = 'Click to show the whole command';
       onClick.set(text, () => {
         const open = el.classList.toggle('open');
         text.textContent = (open ? cli : short) + tail;
       });
     }
-    if (names.length) el.insertAdjacentHTML('beforeend', beforeAfterHtml({ before: t.font, after: session.font, master: session.state.master, names, escape: escapeHtml, live: liveLayer }));
+    // The status shape's words, for assistive tech; after a line break, so the CLI line stays the row's first line.
+    const status = document.createElement('span');
+    status.className = 'visually-hidden';
+    status.textContent = `\n${STEP_STATUS[kind]}`;
+    el.append(status);
+    if (drawn) {
+      const elsewhere = masterOfTarget(drawn.target) !== masterOfTarget(session.state.master);
+      const masterLabel = elsewhere ? session.font.masters.find((m) => m.id === masterOfTarget(drawn.target))?.name : undefined;
+      el.insertAdjacentHTML('beforeend', beforeAfterHtml({ before: t.font, after: session.font, target: drawn.target, names: drawn.names, escape: escapeHtml, live: liveLayer, masterLabel }));
+    }
     t.font = session.font;
     t.counts[kind]++;
     t.summary.textContent = traceSummary(t.counts);
@@ -117,9 +132,11 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
   let traceNow = null;
   let turnFont = null;
   function traceBlock() {
-    if (traceNow) return traceNow;
+    // Anything else added to the log since (a progress note, an error, a card) ends the trace, so the log stays in order.
+    if (traceNow && traceNow.el === log.lastElementChild) return traceNow;
+    endTrace();
     const el = document.createElement('div');
-    el.className = 'trace';
+    el.className = 'agent-trace';
     const summary = document.createElement('button');
     summary.type = 'button';
     summary.className = 'trace-summary';
@@ -133,7 +150,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     return traceNow;
   }
   /** A layer as drawn, with its live treatments, so a step that attached an ink trap shows it. */
-  const liveLayer = (layer) => session.live?.(layer, session.state.master)?.layer ?? layer;
+  const liveLayer = (layer, target, font) => session.live?.(layer, target, font)?.layer ?? layer;
   /** Ends the trace being written: the reply goes on, and the next tool call starts a new one. */
   function endTrace() { if (traceNow) turnFont = traceNow.font; traceNow = null; }
 

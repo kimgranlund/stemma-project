@@ -3,76 +3,84 @@
 // Pure helpers that return markup strings; the callers put them in the page.
 
 import { layerToD } from '../core/svgpath.js';
+import { layerOrMaster, masterOfTarget } from '../core/model.js';
+
+/** @import { Font, Glyph, Layer } from '../core/types.js' */
 
 /** The most glyphs one step or card draws; the rest are counted. */
 export const THUMBS_MAX = 3;
 
 /**
- * The glyphs whose outline in this master differs between two fonts. The model is plain data that an
- * edit copies on write, so a glyph or layer an edit left alone is the same object in both fonts.
- * @param {any} before @param {any} after @param {string} master a master id
+ * The layer drawn for a glyph at a layer target: the layer in view (an intermediate layer included),
+ * else its master's layer.
+ * @param {Glyph | undefined} glyph @param {string} target a master id or 'm1~i1'
+ * @returns {Layer | null}
+ */
+export function layerOf(glyph, target) {
+  return glyph ? layerOrMaster(glyph, target)?.layer ?? null : null;
+}
+
+/**
+ * The glyphs whose drawing at one layer target differs between two fonts. The model is plain data
+ * that an edit copies on write, so a glyph or layer an edit left alone is the same object in both.
+ * @param {Font | null | undefined} before @param {Font | null | undefined} after @param {string} target
  * @returns {string[]} glyph names, in the after font's order
  */
-export function changedGlyphs(before, after, master) {
+export function changedGlyphs(before, after, target) {
   if (!before || !after || before === after || before.glyphs === after.glyphs) return [];
   const out = [];
   for (const [name, g] of Object.entries(after.glyphs ?? {})) {
     const was = before.glyphs?.[name];
-    if (g === was) continue;
-    if (layerOf(g, master) !== layerOf(was, master)) out.push(name);
+    if (g !== was && layerOf(g, target) !== layerOf(was, target)) out.push(name);
   }
   return out;
 }
 
 /**
- * The layer drawn for a glyph: the master's own, else the glyph's first.
- * @param {any} glyph @param {string} master
- * @returns {any}
+ * Where to draw what changed between two fonts: the layer in view when it changed, else the first
+ * master (in the after font's order) whose drawing changed, so an edit to another master is drawn
+ * in that master. null when no drawing changed (kerning, font data).
+ * @param {Font | null | undefined} before @param {Font | null | undefined} after @param {string} view the layer target in view
+ * @returns {{ target: string, names: string[] } | null}
  */
-export function layerOf(glyph, master) {
-  if (!glyph?.layers) return null;
-  const id = String(master ?? '').split('~')[0];
-  return glyph.layers[id] ?? Object.values(glyph.layers)[0] ?? null;
+export function changedView(before, after, view) {
+  const here = changedGlyphs(before, after, view);
+  if (here.length) return { target: view, names: here };
+  for (const m of after?.masters ?? []) {
+    if (m.id === view) continue;
+    const names = changedGlyphs(before, after, m.id);
+    if (names.length) return { target: m.id, names };
+  }
+  return null;
 }
 
 /**
- * The on-curve nodes that moved or are new in after, by stable id.
- * @param {any} before @param {any} after a layer each
- * @returns {{ x: number, y: number }[]}
+ * The on-curve nodes of after that moved or are new, by stable id, and the largest move in font units
+ * (rounded; null when no node kept its id and moved).
+ * @param {Layer | null} before @param {Layer | null} after
+ * @returns {{ marks: { x: number, y: number }[], largest: number | null }}
  */
-export function movedNodes(before, after) {
+export function nodeMoves(before, after) {
   const was = new Map();
   for (const p of before?.paths ?? []) for (const pt of p.points) if (pt.kind === 'node') was.set(`${p.id}/${pt.id}`, pt);
-  const out = [];
+  const marks = [];
+  let best = null;
   for (const p of after?.paths ?? []) for (const pt of p.points) {
     if (pt.kind !== 'node') continue;
     const w = was.get(`${p.id}/${pt.id}`);
-    if (!w || w.x !== pt.x || w.y !== pt.y) out.push({ x: pt.x, y: pt.y });
-  }
-  return out;
-}
-
-/**
- * The largest node move in font units, rounded, or null when no node kept its id and moved.
- * @param {any} before @param {any} after a layer each
- * @returns {number | null}
- */
-export function largestMove(before, after) {
-  const was = new Map();
-  for (const p of before?.paths ?? []) for (const pt of p.points) if (pt.kind === 'node') was.set(`${p.id}/${pt.id}`, pt);
-  let best = null;
-  for (const p of after?.paths ?? []) for (const pt of p.points) {
-    const w = pt.kind === 'node' && was.get(`${p.id}/${pt.id}`);
-    if (!w) continue;
+    if (!w) { marks.push({ x: pt.x, y: pt.y }); continue; }
     const d = Math.hypot(pt.x - w.x, pt.y - w.y);
-    if (d > 0 && (best === null || d > best)) best = d;
+    if (d === 0) continue;
+    marks.push({ x: pt.x, y: pt.y });
+    if (best === null || d > best) best = d;
   }
-  return best === null ? null : Math.round(best);
+  return { marks, largest: best === null ? null : Math.round(best) };
 }
 
 /**
- * One layer as a small SVG on the master's vertical metrics, with marks at the given points.
- * @param {any} layer @param {{ ascender?: number, descender?: number }} [metrics] @param {{ x: number, y: number }[]} [marks]
+ * One layer as a small SVG on the master's vertical metrics, with marks at the given points. The frame
+ * follows layerToSVG (src/core/svgpath.js), which writes a standalone file with a fixed size and fill.
+ * @param {Layer | null} layer @param {{ ascender?: number, descender?: number }} [metrics] @param {{ x: number, y: number }[]} [marks]
  * @returns {string}
  */
 function thumbSvg(layer, metrics = {}, marks = []) {
@@ -85,21 +93,24 @@ function thumbSvg(layer, metrics = {}, marks = []) {
 }
 
 /**
- * Before and after of the changed glyphs, at most THUMBS_MAX, each captioned with its name and its
- * largest node move. escape: the page's HTML escaper. live: the layer as drawn, with its live treatments
- * applied (the session's live), so an ink trap shows; the stored layer when left out.
- * @param {{ before: any, after: any, master: string, names: string[], escape: (s: string) => string, live?: (layer: any) => any }} o
+ * Before and after of the changed glyphs at one layer target, at most THUMBS_MAX, each captioned with
+ * its name and its largest node move, and with the master named when it is not the one in view.
+ * escape: the page's HTML escaper. live: the layer as drawn from a font, with its live treatments applied
+ * (the session's live), so an ink trap shows; the stored layer when left out.
+ * @param {{ before: Font, after: Font, target: string, names: string[], escape: (s: string) => string,
+ *   live?: (layer: Layer, target: string, font: Font) => Layer, masterLabel?: string }} o
  * @returns {string}
  */
-export function beforeAfterHtml({ before, after, master, names, escape, live = (layer) => layer }) {
+export function beforeAfterHtml({ before, after, target, names, escape, live = (layer) => layer, masterLabel }) {
   if (!names.length) return '';
-  const metrics = (after?.masters ?? before?.masters ?? []).find((m) => m.id === String(master).split('~')[0])?.metrics ?? {};
+  const metrics = (after?.masters ?? before?.masters ?? []).find((m) => m.id === masterOfTarget(target))?.metrics ?? {};
   const shown = names.slice(0, THUMBS_MAX).map((name) => {
-    const sa = layerOf(before?.glyphs?.[name], master), sb = layerOf(after?.glyphs?.[name], master);
-    const a = sa && live(sa), b = sb && live(sb);
-    const move = largestMove(a, b), marks = movedNodes(a, b);
-    const caption = `${name}${!a ? ' · new' : move !== null ? ` · ${move}\u2009u` : marks.length ? ` · ${marks.length} new node${marks.length === 1 ? '' : 's'}` : ''}`;
-    return `<span class="glyph-pair" role="img" aria-label="${escape(`${name}, before and after`)}">` +
+    const sa = layerOf(before?.glyphs?.[name], target), sb = layerOf(after?.glyphs?.[name], target);
+    const a = sa && live(sa, target, before), b = sb && live(sb, target, after);
+    const { marks, largest } = nodeMoves(a, b);
+    const what = !a ? ' · new' : largest !== null ? ` · ${largest}\u2009u` : marks.length ? ` · ${marks.length} new node${marks.length === 1 ? '' : 's'}` : '';
+    const caption = `${name}${masterLabel ? ` (${masterLabel})` : ''}${what}`;
+    return `<span class="glyph-pair" role="img" aria-label="${escape(`${caption}, before and after`)}">` +
       (a ? thumbSvg(a, metrics) : '') +
       thumbSvg(b, metrics, marks) + `<span class="glyph-pair-caption">${escape(caption)}</span></span>`;
   }).join('');
