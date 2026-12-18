@@ -101,7 +101,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     text.textContent = short + tail;
     el.append(text);
     if (short !== cli) {
-      el.classList.add('cut');
+      el.classList.add('long'); // not 'cut': the canvas has a .cut rule
       text.title = 'Click to show the whole command';
       onClick.set(text, () => {
         const open = el.classList.toggle('open');

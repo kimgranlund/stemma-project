@@ -77,6 +77,8 @@ const server = http.createServer((req, res) => {
     else if (trace.drawn < 2) fail(`the edit step drew ${trace.drawn} glyphs, not a before and an after`);
     else if (trace.folded.height !== 0 || trace.folded.expanded !== 'false' || !(trace.reopened > 0)) fail(`the trace does not fold: ${JSON.stringify(trace)}`);
     else console.log(`ok the trace draws the edit (${trace.drawn} glyphs) and folds`);
+    const fit = await page.evaluate(() => ({ doc: document.documentElement.scrollHeight, win: innerHeight }));
+    if (fit.doc > fit.win) fail(`the page outgrew the window after the turns: ${fit.doc} > ${fit.win}`); else console.log('ok the page still fits the window');
 
     await page.evaluate(() => stemma.run('save')); // the CLI save goes through the page's own (scoped) store
     const saved = await page.waitForFunction(async (scope) => {
