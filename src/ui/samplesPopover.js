@@ -124,8 +124,11 @@ export function mountSamplesPopover({ session, ui, root = document }) {
   }, { signal });
   // Samples belong to the Proof scene: when no half shows Proof any more (the agent's view, the CLI's scene, a key),
   // the popover closes with it, as a click elsewhere would close it.
+  // It also closes when the half that opened it leaves Proof while the other half keeps it, rather than float over
+  // that half's new scene with no button under it.
   const stopFollow = ui.effect(() => [ui.scene(), ui.split()], ([scene, split]) => {
-    if (scene !== 'proof' && split !== 'proof' && pop.matches(':popover-open')) pop.hidePopover();
+    const shown = half === 'split-view' ? split === 'proof' : half === 'scene-view' ? scene === 'proof' : scene === 'proof' || split === 'proof';
+    if (!shown && pop.matches(':popover-open')) pop.hidePopover();
   });
   return { dispose: () => { ac.abort(); stopFollow(); close(); pop.remove(); } };
 }

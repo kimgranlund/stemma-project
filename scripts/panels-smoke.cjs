@@ -226,6 +226,9 @@ async function run(browser, scheme) {
   await page.mouse.click(stage.x + stage.width * 0.5, stage.y + stage.height * 0.4);
   await page.click(SB);
   await page.waitForSelector(`${S}:popover-open`);
+  // Focus on the popover itself, not its Name field: the Pen leaves keys typed into a field alone, so only a
+  // non-field target tests that the Pen yields an open popover's Escape.
+  await page.evaluate(() => document.querySelector('#samples-popover').focus());
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => !document.querySelector('#samples-popover:popover-open'), null, { timeout: 2000 }).catch(() => {});
   const kept = await page.evaluate(() => ({ open: Boolean(document.querySelector('#samples-popover:popover-open')), status: document.querySelector('#status')?.textContent ?? '' }));
