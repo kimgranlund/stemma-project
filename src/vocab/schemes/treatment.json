@@ -250,7 +250,6 @@
       "prefLabel": "fill with lines",
       "altLabel": [
         "line-fill treatment",
-        "inline lines",
         "op-art lines",
         "engraved lines",
         "multiline"
@@ -280,6 +279,40 @@
           "default": "0.08stem"
         },
         "inset": {
+          "unit": "fontUnit",
+          "default": 0
+        }
+      }
+    },
+    {
+      "id": "treatment:inline", "code": "inline",
+      "prefLabel": "inline",
+      "altLabel": [
+        "inline stroke"
+      ],
+      "broader": [
+        "treatment:contour-treatment"
+      ],
+      "related": [
+        "treatment:fill-lines"
+      ],
+      "definition": "Cuts one channel of the paper colour along each stroke's centre line, through its junctions (fill with lines draws many; GitHub #461).",
+      "appliesTo": [
+        "path"
+      ],
+      "params": {
+        "width": {
+          "unit": "fontUnit",
+          "default": "0.15stem"
+        },
+        "end": {
+          "enum": [
+            "stop",
+            "through"
+          ],
+          "default": "stop"
+        },
+        "offset": {
           "unit": "fontUnit",
           "default": 0
         }
