@@ -373,16 +373,17 @@ test('hatch (#499): the oblique ink scan passes the right lines and fails a soli
   assert.match(String(graded(strips(150, 18.7, 7, lines))), /widths|gaps/, 'lines at the mirrored angle (gaps doubled) fail');
   assert.match(String(graded(strips(30, 18.7, 8.4, lines))), /widths/, 'lines 20% too heavy fail');
   assert.match(String(assertOne({ ...scan, through: undefined }, { font: createSampleFont() })), /needs through/);
-  // One width or gap for every run fails when there is no run, or no gap, to hold it to.
-  const loose = { ...scan, runs: undefined };
+  // One width or gap for every run fails when there is no run, or no gap, to hold it to. The keys
+  // are left out, not set to undefined, so each check reaches the guard it names.
+  const { runs: _r, widths: _w, gaps: _g, ...bare } = scan;
   const looseGraded = (/** @type {any[]} */ paths, /** @type {any} */ check) => {
     const font = createSampleFont();
     font.glyphs.n.layers['m-light'] = { ...font.glyphs.n.layers['m-light'], paths, treatments: [] };
     return assertOne(check, { font });
   };
-  assert.ok(looseGraded([], { ...loose, gaps: undefined }), 'an empty layer fails widths: 7');
-  assert.ok(looseGraded([], { ...loose, widths: undefined }), 'an empty layer fails gaps: 11.7');
-  assert.ok(looseGraded(strips(30, 18.7, 7, [0]), { ...loose, widths: undefined }), 'one run fails a single-number gaps');
+  assert.match(String(looseGraded([], { ...bare, widths: 7 })), /widths \[\], expected each 7/, 'an empty layer fails widths: 7');
+  assert.match(String(looseGraded([], { ...bare, gaps: 11.7 })), /gaps \[\], expected each 11\.7/, 'an empty layer fails gaps: 11.7');
+  assert.match(String(looseGraded(strips(30, 18.7, 7, [0]), { ...bare, gaps: 11.7 })), /gaps \[\], expected each 11\.7/, 'one run fails a single-number gaps');
 });
 
 test('inkRunsAlong scans the way its angle turns: a strip at 20° read along 110° and along 70° (review of PR 548)', async () => {

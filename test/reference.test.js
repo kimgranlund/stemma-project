@@ -324,7 +324,7 @@ test('#461 slice 3: strokes read an inline H as three strokes and the channel; c
 });
 
 // Issue #499: parallel lines are measured across them, so a hatch can be rebuilt at their angle, pitch and weight.
-test('line-fill (#499): rings hatched at any angle read their angle within 1°, pitch within 5% and weight within 0.5 px', async () => {
+test('line-fill (#499): rings hatched at any angle read their angle within 1°, pitch within 0.4 px and weight within 0.5 px', async () => {
   const { lineFillOf } = await import('../src/reference/linefill.js');
   const S = 3;
   // A ring hatched at `font` degrees (counterclockwise, y up), drawn with 3 × 3 samples per pixel,
