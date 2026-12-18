@@ -226,15 +226,8 @@ export function roleIn(token, mode) {
  */
 export const KNOWN = {
   'dark-contrast --selection and --agent': 7.3,
-  'dark-contrast --handle and --outline-stroke': 9.7,
-  // A held button lasts while the pointer is down; the next surface step that holds the ink at 90 is within ΔE 4 of the page.
-  'light-contrast --ink on --panel-active': 89.9,
-  'dark-contrast --ink on --panel-active': 87.7,
-  // The same four on a Display P3 screen, for the same reasons: the P3 upgrade widens chroma, never the ink's lightness.
+  // The same on a Display P3 screen: the P3 upgrade widens chroma, never the lightness the two converge on.
   'dark-contrast p3 --selection and --agent': 8.0,
-  'dark-contrast p3 --handle and --outline-stroke': 9.7,
-  'light-contrast p3 --ink on --panel-active': 89.9,
-  'dark-contrast p3 --ink on --panel-active': 87.7,
 };
 
 /** The colour tokens as CSS, for src/tokens.css: light on the root, then only what another mode re-points. */

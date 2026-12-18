@@ -67,9 +67,9 @@ test('in the contrast modes a selected row is measured over the page, the face t
   for (const mode of ['light-contrast', 'dark-contrast']) {
     assert.ok(table.some((r) => r.mode === mode && r.fg === '--ink' && r.bg === '--row-selected over --bg'), mode);
   }
-  // Negative control: the translucent tint in place of the opaque step leaves the ink under 90 over the page in light
-  // with more contrast (Lc 88.9) and in dark with more contrast.
-  const tinted = css.replaceAll(/(--colors-primary-2:)\s*[^;]+;/g, '$1 var(--colors-selection-fill);');
+  // Negative control: a deeper primary step in place of the selected face leaves the ink under 90 over the page in
+  // light with more contrast (Lc 68.9) and in dark with more contrast (88.4).
+  const tinted = css.replaceAll(/(--colors-primary-2:)\s*[^;]+;/g, '$1 var(--colors-primary-5);');
   const { problems } = pairProblems(tinted);
   for (const mode of ['light-contrast', 'dark-contrast']) {
     assert.ok(problems.some((p) => p.startsWith(`${mode}: --ink on --row-selected over --bg `)), `${mode}\n${problems.join('\n')}`);
@@ -186,11 +186,11 @@ test('the cascade: specificity first, then order, and a forcing class never appl
 test('the generated body alone shows the dark contrast mode in plain dark on a P3 screen', () => {
   // Negative control: the file as main had it before #395.
   const leaks = p3Leaks(body);
-  assert.equal(leaks.filter((l) => l.env === 'dark-contrast p3').length, 87);
+  assert.equal(leaks.filter((l) => l.env === 'dark-contrast p3').length, 86);
   assert.deepEqual([...new Set(leaks.map((l) => l.env))], ['dark-contrast p3'], 'light with more contrast does not leak: its P3 scheme rule has specificity 0');
   const { problems } = pairProblems(body);
-  assert.ok(problems.some((p) => p.startsWith('dark-contrast p3: 87 variables resolve to another mode')), problems.join('\n'));
-  assert.ok(problems.some((p) => p.includes('dark-contrast p3: --metric on --bg is Lc 28.8, under its floor 30')), problems.join('\n'));
+  assert.ok(problems.some((p) => p.startsWith('dark-contrast p3: 86 variables resolve to another mode')), problems.join('\n'));
+  assert.ok(problems.some((p) => p.includes('dark-contrast p3: --accent-ink on --accent-active is Lc 12.8, under its floor 75')), problems.join('\n'));
 });
 
 test('the P3 patch: derived from the body, it ends every leak, and a dropped line leaks again', () => {
@@ -213,7 +213,7 @@ test('the P3 patch: derived from the body, it ends every leak, and a dropped lin
   const p3At = body.indexOf('@media (color-gamut: p3)');
   const from = body.indexOf(head, p3At);
   const noRule = body.slice(0, from) + body.slice(body.indexOf('\n}\n}\n', from) + 5);
-  assert.ok(p3Leaks(noRule).length > 87, 'the negative control leaks more');
+  assert.ok(p3Leaks(noRule).length > 86, 'the negative control leaks more');
   assert.deepEqual(p3Leaks(noRule + p3Patch(noRule)), []);
 });
 

@@ -8,8 +8,8 @@ Every colour outside a built font's own pixels is a token, and every token is a 
 ## The system
 
 - **Modes.** Light and dark, each generated for its own scheme (never inverted), and a higher-contrast twin of each that the page takes on its own under `prefers-contrast: more` (Media Queries Level 5, https://www.w3.org/TR/mediaqueries-5/#prefers-contrast, checked 15 December 2026). The OS preference picks the mode; the classes `.light`, `.dark` and `.contrast-more` on the root force one.
-- **Neutrals.** Three neutral families, generated separately: the ground (the page and the canvas), the surface (panes, bars, fields, menus) and the ink (text). Their ends are pinned to the colours the app already had: page #f6f5f2, panel white and ink #1b1b1f in light; page #17171a, panel #212126 and ink #ececef in dark.
-- **Accents.** Twelve hue families of twelve steps each, every step placed at an APCA contrast against its mode's page. The primary is pinned to the app's blue #2f5bd3 and the secondary (the agent) to its purple #b04ad8, in light; dark generates its own. Warning is orange, critical red, success green, info cyan.
+- **Neutrals.** Three neutral families, generated separately: the ground (the page and the canvas), the surface (panes, bars, fields, menus) and the ink (text). All three are untinted greys, as Figma's own interface is, and their ends are pinned to Figma's: in dark the canvas #1e1e1e, the panel #2c2c2c and the ink #ececec (sampled from Kim's screenshot of Figma, 18 December 2026); in light the canvas #f5f5f5, the panel white and the ink #1e1e1e (assumed: the light theme was not sampled). The contrast modes pin the ink to black in light and white in dark.
+- **Accents.** Twelve hue families of twelve steps each, every step placed at an APCA contrast against its mode's page. The primary is Figma's blue (#3f8ae2, sampled from the same screenshot) deepened at its own hue to #206ec4, the lightest that holds the page-coloured label at 4.5:1, and pinned in both schemes; the secondary (the agent) is pinned to the app's purple #b04ad8 in light, and dark generates its own. Warning is orange, critical red, success green, info cyan.
 - **Modes follow the OS.** `src/colors.css` also declares forcing classes (`.dark`, `.light.contrast-more`), but nothing in the app sets them, the elevation shadows follow the media query alone, and the app's tokens resolve on the root, so a forced class on the root or a subtree is not supported; `src/tokens.css` re-points its tokens under the media queries only.
 - **Gamut.** sRGB values first, with a Display P3 upgrade under `@media (color-gamut: p3)` (Media Queries Level 4, https://www.w3.org/TR/mediaqueries-4/#color-gamut, checked 15 December 2026). Every value is an `oklch()` colour or an alias: nothing is mixed in the browser. The generator's P3 rules hold only the values that differ from sRGB in their mode, and its P3 rule for dark comes after its sRGB rule for dark with more contrast at the same specificity, so on its own the file shows 87 variables of that mode in plain dark on a P3 screen (issue #395; `--metric` on the page at Lc 28.8 against 30). `build-colors.mjs` appends a patch after the generated body that redeclares, for each contrast mode's P3 rule, what its scheme's P3 rule has and it lacks, at the contrast mode's sRGB value (`p3Patch` in `src/ui/uiColors.js`). Light needs none: its P3 scheme rule is `:where(:root)`, specificity 0. Once the generator redeclares those values itself, the patch comes out empty.
 - **Size.** About 200 KB raw and 19 KB gzipped, one stylesheet with no build step. The request turns off what the app does not read (alpha steps, the tonal scale, the data series), which halves it. The app reads about 60 of its roughly 375 variables per mode; `build-colors.mjs` could emit only their alias closure, keeping the full file as the checked source. Left for its own change.
@@ -35,58 +35,57 @@ Measured from `src/colors.css` (`node scripts/build-colors.mjs --report`), APCA 
 
 | Pair | Floor | Light | Dark | Light, more contrast | Dark, more contrast |
 |---|---|---|---|---|---|
-| `--ink` on `--bg` | 75 (90) | 98.1 | 94.6 | 98.1 | 94.6 |
-| `--ink` on `--panel` | 75 (90) | 104.1 | 93.3 | 104.1 | 93.3 |
-| `--muted` on `--panel` | 60 (75) | 92.6 | 73.2 | 97.1 | 87.4 |
-| `--muted` on `--bg` | 60 (75) | 86.6 | 74.4 | 91.2 | 88.7 |
-| `--subtle` on `--panel` | 45 (60) | 80.3 | 61.7 | 90.2 | 70.4 |
-| `--accent-ink` on `--accent` | 60 (75) | 77.6 | 75.7 | 78.3 | 77 |
-| `--accent-ink` on `--accent-hover` | 60 (75) | 84 | 88.3 | 87.5 | 85.1 |
-| `--accent-ink` on `--accent-active` | 60 (75) | 90.1 | 79 | 96.1 | 93.2 |
-| `--agent-ink` on `--agent-solid` | 60 (75) | 77.9 | 78.2 | 77.8 | 77.2 |
-| `--ink` on `--accent-subtle` | 75 (90) | 88 | 90.9 | 93.2 | 90.1 |
-| `--ink` on `--panel-hover` | 75 (90) | 92.1 | 88.7 | 97.4 | 91.4 |
-| `--ink` on `--panel-active` | 75 (90) | 77.3 | 79.4 | 89.9 | 87.7 |
-| `--muted` on `--panel-hover` | 60 (75) | 80.6 | 68.6 | 90.4 | 85.5 |
-| `--accent-text` on `--panel` | 60 (75) | 92.5 | 66.1 | 99.4 | 93.6 |
-| `--alert-ink` on `--alert` | 60 (75) | 74.7 | 84.2 | 77.4 | 78.9 |
-| `--alert-text` on `--panel` | 60 (75) | 87.5 | 70.9 | 98.8 | 94.2 |
-| `--warn` on `--panel` | 60 (75) | 88.3 | 71.7 | 99.4 | 94.1 |
-| `--warn` on `--bg` | 60 (75) | 82.4 | 73 | 93.5 | 95.4 |
-| `--focus` on `--panel` | 45 (60) | 92.5 | 66.1 | 99.4 | 93.6 |
-| `--focus` on `--bg` | 45 (60) | 86.5 | 67.4 | 93.5 | 94.9 |
-| `--inverse-ink` on `--inverse` | 75 (90) | 99.8 | 93.5 | 99.8 | 93.5 |
-| `--line-strong` on `--panel` | 15 (30) | 51.6 | 38.5 | 61.2 | 45.2 |
-| `--ink` on `--row-selected` over `--panel` | 75 (90) | 94.3 | 91.3 | 93.2 | 93.4 |
-| `--selection` on `--row-selected` over `--panel` | 30 (45) | 76 | 64.2 | 78.7 | 76.2 |
-| `--ink` on `--row-selected` over `--bg` | 75 (90) | 89.1 | 92.9 | 93.2 | 93.4 |
-| `--selection` on `--row-selected` over `--bg` | 30 (45) | 70.8 | 65.8 | 78.7 | 76.2 |
-| `--outline-stroke` on `--bg` | 90 (90) | 98.1 | 94.6 | 98.1 | 94.6 |
-| `--node-stroke` on `--node` | 90 (90) | 104.1 | 93.3 | 104.1 | 93.3 |
-| `--handle` on `--bg` | 45 (60) | 73.5 | 54.4 | 82.8 | 77 |
-| `--metric` on `--bg` | 15 (30) | 40.2 | 28.8 | 48.1 | 34.1 |
-| `--metric-strong` on `--bg` | 45 (60) | 86.6 | 74.4 | 91.2 | 88.7 |
-| `--selection` on `--bg` | 45 (60) | 79.8 | 67.4 | 83.6 | 77.3 |
-| `--selection` on `--node` | 45 (60) | 85.8 | 66.1 | 89.5 | 76 |
-| `--agent` on `--bg` | 45 (60) | 73.3 | 55.1 | 82.9 | 77.5 |
-| `--highlight` on `--bg` | 30 (45) | 59.3 | 38.4 | 73.7 | 79.2 |
-| `--anchor` on `--bg` | 60 (75) | 81.6 | 72.2 | 92.9 | 95.5 |
-| `--segment-line` on `--bg` | 30 (45) | 71.3 | 54.9 | 84.7 | 77.3 |
-| `--segment-cubic` on `--bg` | 30 (45) | 71.8 | 54.9 | 84.5 | 81.5 |
-| `--segment-quadratic` on `--bg` | 30 (45) | 50 | 77.9 | 53.7 | 79.1 |
+| `--ink` on `--bg` | 75 (90) | 97.7 | 93.6 | 100.1 | 106 |
+| `--ink` on `--panel` | 75 (90) | 103.6 | 91.2 | 106 | 103.6 |
+| `--muted` on `--panel` | 60 (75) | 92.8 | 71.2 | 99.8 | 93.9 |
+| `--muted` on `--bg` | 60 (75) | 86.8 | 73.6 | 93.8 | 96.3 |
+| `--subtle` on `--panel` | 45 (60) | 80.7 | 61.3 | 91.9 | 69.8 |
+| `--accent-ink` on `--accent` | 60 (75) | 73.7 | 73.7 | 78.3 | 77.2 |
+| `--accent-ink` on `--accent-hover` | 60 (75) | 81.9 | 86.5 | 87.5 | 84.9 |
+| `--accent-ink` on `--accent-active` | 60 (75) | 89.9 | 76.7 | 96.1 | 92.6 |
+| `--agent-ink` on `--agent-solid` | 60 (75) | 78.4 | 80.4 | 77.8 | 77.4 |
+| `--ink` on `--accent-subtle` | 75 (90) | 86 | 89 | 93.6 | 100.6 |
+| `--ink` on `--panel-hover` | 75 (90) | 90.7 | 86.6 | 98.9 | 102.1 |
+| `--ink` on `--panel-active` | 75 (90) | 75.2 | 76.7 | 91 | 98.2 |
+| `--muted` on `--panel-hover` | 60 (75) | 79.8 | 66.6 | 92.6 | 92.4 |
+| `--accent-text` on `--panel` | 60 (75) | 92.3 | 66.5 | 99.4 | 91.5 |
+| `--alert-ink` on `--alert` | 60 (75) | 76.4 | 85.8 | 77.5 | 79 |
+| `--alert-text` on `--panel` | 60 (75) | 89.2 | 70.2 | 98.9 | 92.1 |
+| `--warn` on `--panel` | 60 (75) | 90 | 70.8 | 99.4 | 92 |
+| `--warn` on `--bg` | 60 (75) | 84 | 73.2 | 93.5 | 94.4 |
+| `--focus` on `--panel` | 45 (60) | 92.3 | 66.5 | 99.4 | 91.5 |
+| `--focus` on `--bg` | 45 (60) | 86.3 | 68.9 | 93.5 | 93.9 |
+| `--inverse-ink` on `--inverse` | 75 (90) | 99.5 | 92.4 | 101.3 | 103.6 |
+| `--line-strong` on `--panel` | 15 (30) | 53.3 | 39.2 | 63 | 44.7 |
+| `--ink` on `--row-selected` over `--panel` | 75 (90) | 94.4 | 88.9 | 93.6 | 104.3 |
+| `--selection` on `--row-selected` over `--panel` | 30 (45) | 74.3 | 64.2 | 77.1 | 75.3 |
+| `--ink` on `--row-selected` over `--bg` | 75 (90) | 89.2 | 91.7 | 93.6 | 104.3 |
+| `--selection` on `--row-selected` over `--bg` | 30 (45) | 69 | 66.9 | 77.1 | 75.3 |
+| `--outline-stroke` on `--bg` | 90 (90) | 97.7 | 93.6 | 100.1 | 106 |
+| `--node-stroke` on `--node` | 90 (90) | 103.6 | 91.2 | 106 | 103.6 |
+| `--handle` on `--bg` | 45 (60) | 74.4 | 53.6 | 84.3 | 76.8 |
+| `--metric` on `--bg` | 15 (30) | 41.9 | 30.2 | 49.8 | 34.4 |
+| `--metric-strong` on `--bg` | 45 (60) | 86.8 | 73.6 | 93.8 | 96.3 |
+| `--selection` on `--bg` | 45 (60) | 77.5 | 68.9 | 83.6 | 77.1 |
+| `--selection` on `--node` | 45 (60) | 83.5 | 66.5 | 89.5 | 74.7 |
+| `--agent` on `--bg` | 45 (60) | 73.9 | 54.3 | 82.9 | 77.4 |
+| `--highlight` on `--bg` | 30 (45) | 61 | 36.4 | 73.7 | 79 |
+| `--anchor` on `--bg` | 60 (75) | 83.2 | 72.6 | 93 | 94.5 |
+| `--segment-line` on `--bg` | 30 (45) | 72.9 | 54.3 | 84.7 | 77.1 |
+| `--segment-cubic` on `--bg` | 30 (45) | 73.4 | 54 | 84.3 | 80.7 |
+| `--segment-quadratic` on `--bg` | 30 (45) | 50.7 | 77.9 | 54.3 | 78.9 |
 
 What moved, against the old hand-picked values (measured the same way): the handle colour was one grey (#8a8a93) in both schemes, Lc 55.8 on the light canvas and 38.9 on the dark one, under the 45 a 1 px line needs; it is now neutral step 10, Lc 73.5 and 54.4. Metric lines were Lc 24.6 on light and 9.4 on dark, under the 15 floor; they are 40.2 and 28.8. The dark selection (#6b9bff) was Lc 48.6; primary step 11 is 71.9 and still blue enough not to read as the outline. The inspector's segment colours, the saved dot, the anchors and the dialog backdrops were literals that no dark mode touched; they are roles now (the quadratic segment is amber, so the inspector never paints in the agent's purple). The pen's marks and the ink bounds drew in the accent, Lc 36.8 on the dark canvas for a 1.5 px line; they take the selection. The person's chat lines were body text on the solid accent, Lc 62.8 in dark against a body-text floor of 75; they are a tint of the accent under the ink.
 
 ## Misses, reported as found
 
-`KNOWN` lists the misses measured and accepted, each with the value it had; `build-colors.mjs --check` fails on any other miss, on a listed one that worsens by more than 0.5, and on one that no longer happens. Both are in the dark mode with more contrast, where every accent step that clears the raised floor sits close to the ink:
+`KNOWN` lists the misses measured and accepted, each with the value it had; `build-colors.mjs --check` fails on any other miss, on a listed one that worsens by more than 0.5, and on one that no longer happens. One is left, in the dark mode with more contrast, where every accent step that clears the raised floor sits close to the ink:
 
 - The selection and the agent's marks are ΔE 7.3 apart against 10. Blue and purple converge near the ink; the agent's ghost outline is also dashed, so the two are told apart by shape as well.
-- The handles and the outline are ΔE 9.7 apart against 10. The handle step that would sit further from the ink (neutral 8, Lc 45) misses the raised handle floor of 60 instead.
 
-The same misses hold on a Display P3 screen and are listed again under the P3 environments' names (`dark-contrast p3 …`): the selection and the agent at ΔE 8.0, the handles at 9.7, the held ink at 89.9 and 87.7. The P3 upgrade widens chroma and leaves lightness alone, so it neither causes nor cures them.
+The same miss holds on a Display P3 screen and is listed again under the P3 environment's name (`dark-contrast p3 …`) at ΔE 8.0. The Figma greys of 18 December 2026 cleared the other two (the handles against the outline, and the held ink), since the contrast modes now pin the ink to black and white. The P3 upgrade widens chroma and leaves lightness alone, so it neither causes nor cures them.
 
-The generator's own report for the request (15 December 2026): no contrast pair under its threshold in light or dark, one in each contrast mode (the neutral solid's muted label, which the app does not use); surface against page ΔE 3.0 in light and 4.4 in dark; the primary anchor sits darker than step 9's target in light (it is kept exact), and the ground and ink pins sit a tone off the generator's default page, which only shifts the accents' first steps. The generator solves labels with its own APCA, which works on tones and reads more lenient than APCA-W3 for light labels; the request asks it for 78 on solids in the contrast modes so that the labels clear 75 by APCA-W3 too.
+The generator's own report for the request (18 December 2026): no contrast pair under its threshold in light, dark or light with more contrast, one in dark with more contrast; surface against page ΔE 2.98 in light and 5.81 in dark; seven hover pairs under ΔE 4 in light (accent families the app does not use as buttons; the app's own states are held by `STATES`); the dark primary pin is out of the contrast order (Lc 28.5 against step 9's target of 54), kept so that its label holds 4.5:1. The page tones are set to the pins (`toneMax` 96.5, `darkTone` 11.5), so the accents are placed against the page they sit on. The generator solves labels with its own APCA, which works on tones and reads more lenient than APCA-W3 for light labels; the request asks it for 78 on solids in the contrast modes so that the labels clear 75 by APCA-W3 too.
 
 ## Regenerating
 
@@ -102,7 +101,7 @@ The generator is not in this repo, so CI never runs it. `--from` refuses an outp
 
 - `npm run validate` runs `build-colors.mjs --check` and the lint check `raw-color` (U4). Its negative control flags a hex, an `rgba()` split across lines, `color-mix()`, an inline `oklch()`, a named colour in any case (`Tomato`), a canvas `fillStyle`, `setAttribute('fill', …)`, an SVG `stroke="#…"` and an `element.style` colour, and leaves alone comments, `white-space`, an animation named `red`, a font called Black, `url(#id)`, `currentColor`, the forced-colours system colours and a `raw colour:` line. Two literals stay, each marked: the white a sketch is flattened onto and the red ring in a picture for the model, which are pictures, not chrome.
 - Every pair is measured in eight environments, the four modes on an sRGB and on a Display P3 screen, each resolved as the page resolves it: the file's media rules, by specificity then order, on a root with no class (`environmentsOf`). A P3 screen is measured on what it shows: each colour converted to linear Display P3 through XYZ and clipped to P3, APCA's luminance with the P3 coefficients of apca-w3's `displayP3toY`, compositing in P3's encoded channels (an unverified assumption about how a browser composites a P3 page, carried over from the sRGB check), and ΔE through XYZ back to OKLab. The generator weighs P3 by WCAG's luminance instead (`system.mjs`, `toneP3`), which differs in the fourth decimal. `p3Leaks` fails any variable a P3 screen shows in another mode's colour; the intended value comes from the generated rules alone, so it checks the patch rather than repeating it.
-- `test/uiColors.test.js`: APCA against the published APCA-W3 values, the cascade on a hand-written fixture, the generated body alone failing with 87 leaks and `--metric` at Lc 28.8 (the negative control for #395), the patch as derived and a dropped line of it leaking again, every token resolving in every mode, every pair at its floor with a broken system as the negative control, a known miss that worsens failing, every dimmed rule in `app.css` listed in `DIMMED` and its more-contrast alpha in the stylesheet, the per-mode fallback, and every `var(--…)` in `app.css` declared.
+- `test/uiColors.test.js`: APCA against the published APCA-W3 values, the cascade on a hand-written fixture, the generated body alone failing with 86 leaks and the held primary label at Lc 12.8 (the negative control for #395), the patch as derived and a dropped line of it leaking again, every token resolving in every mode, every pair at its floor with a broken system as the negative control, a known miss that worsens failing, every dimmed rule in `app.css` listed in `DIMMED` and its more-contrast alpha in the stylesheet, the per-mode fallback, and every `var(--…)` in `app.css` declared.
 
 ## Decisions
 
@@ -121,3 +120,4 @@ The generator is not in this repo, so CI never runs it. `--from` refuses an outp
 - **2026-12-15. Small solids take the deeper step.** The repaired browser smokes found the problem count's white on the critical solid at 3.53:1 in light and 3.80:1 in dark, and the agent's note numbers at 4.0 and 3.33:1, under their 4.5:1 (APCA passed at 60). `--alert` and `--agent-solid` now take the family's hover step in light and its active step in dark (5.02 and 7.19:1; 5.56 and 5.72:1); the contrast modes keep step 9, which already passes.
 - **2026-12-15. The P3 gap closed in the repo, and the check reads the page's cascade.** Issue #395: on a P3 screen in dark with more contrast, 87 variables fell back to plain dark. The generator is in the design plugin, outside this repo, so its body stays as it came out (byte-identical when regenerated from the request today) and `build-colors.mjs` appends a derived patch after it; regenerating with an sRGB target only was rejected, since it drops the P3 upgrade in every mode to fix one. The check used to read the forcing-class blocks, which the app never sets, and never the P3 section; it now resolves the media cascade in all eight environments, so a gap like this one fails `npm run validate`. The generator should still redeclare those values itself; then the patch is empty. A Fable review of the plan moved the patch to a set difference on the generated rules, independent of the cascade the check uses, and the leak test onto the whole cascade; its review of the work asked for the patch to start from the sRGB contrast rules, so a P3 contrast rule the generator leaves out entirely is covered too.
 - **2026-12-16. A selected row is a pair, measured as painted.** Fable's review of PR #457 found the Layers pane's selected shape painted in `--selection` as text, close to invisible in dark and in no pair. A selected row (the Layers pane's shapes, the Table scene, ⌘K) now takes `--row-selected`, the selection's tint (opaque `primary-2` in both contrast modes), with a 2 px edge in `--selection`, since `--accent` on the tint was Lc 20.5 in dark. A pair whose background is translucent names `on`, the token it is painted over, and is measured on the two composited. Under `prefers-contrast: more` the panes, cards and overlays take the page's face (`src/tokens.css`), so each row pair is held over `--bg` as well as over `--panel`. Fable's second review found the ink on the tint over `--bg` at Lc 88.9 in light with more contrast, under 90, and the tint in dark with more contrast at 86.7; there the row takes the opaque `primary-2` instead, which holds the ink at 93.2 and 93.4 over either face, rather than a miss in `KNOWN`.
+- **2026-12-18. Figma's greys and blue as the baseline.** Kim asked for the app shell to take Figma's interface as its baseline (colours, borders, button colours) on the explore page of 18 December. The three neutral families are untinted, pinned to Figma's canvas, panel and ink sampled from Kim's screenshot (light assumed, not sampled); the primary is Figma's blue at its own hue, deepened to #206ec4 so the label on a primary button holds 4.5:1, which Figma's own #3f8ae2 does not (3.24:1 with white). The contrast modes pin the ink to black and white, which cleared three accepted misses. Supersedes the 15 December decision to pin the app's old colours.
