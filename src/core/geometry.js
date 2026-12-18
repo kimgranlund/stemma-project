@@ -148,6 +148,15 @@ export function cubicExtrema(cubic, axis) {
 /** How near a curve segment's end an extremum may lie and still count as inside it (addExtremes, check, the stroke outliner). */
 export const EXTREMUM_MARGIN = 0.02;
 
+/** Degrees of turn below which a node is not a corner, and a smooth node not a kink (measures and addExtremes, #483). */
+export const CORNER_TOLERANCE = 0.5;
+
+/**
+ * The turn, in degrees, that rounding to whole units alone can give a handle this long: its tip can move up to half a unit
+ * each way, about atan(0.71 / length), more for short handles. @param {number} length
+ */
+export const roundingTurn = (length) => (length > 0 ? (Math.atan(0.71 / length) * 180) / Math.PI : 0);
+
 /** Whether a t lies inside a segment by more than EXTREMUM_MARGIN. @param {number} t */
 export const insideMargin = (t) => t > EXTREMUM_MARGIN && t < 1 - EXTREMUM_MARGIN;
 

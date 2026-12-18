@@ -163,7 +163,7 @@ async function runFuzz(dir) {
     const args = makeStroke(r, fuzz);
     if (show >= 0 && i !== show) continue;
     if (show >= 0) console.log(JSON.stringify(args));
-    const rec = { i, error: null, differ: false, codes: {}, cells: {}, skipped: [], disagree: 0, kinks: 0, geometry: '', carried: { nodes: 0, kinks: 0 }, hidden: { nodes: 0, kinks: 0 }, swapped: { segments: 0, kinks: 0 } };
+    const rec = { i, error: null, differ: false, codes: {}, cells: {}, skipped: [], disagree: 0, kinks: 0, geometry: '', carried: { nodes: 0, kinks: 0 }, hidden: { nodes: 0, kinks: 0 }, shared: { nodes: 0, kinks: 0 }, swapped: { segments: 0, kinks: 0 } };
     try {
       const step = (/** @type {any[]} */ extra) => runStepsOnFont(registry, font0, masters[0], [{ op: 'createGlyph', args: { glyph: 'g' } }, { op: 'addStroke', glyph: 'g', args }, ...extra]);
       const drawn = step([]);
@@ -226,6 +226,9 @@ async function runFuzz(dir) {
             bucket.nodes++;
             if (kinked.has(node.q.id)) bucket.kinks++;
           }
+          // The rest of the new nodes are on keys every master has.
+          rec.shared.nodes = fresh.length - rec.carried.nodes - rec.hidden.nodes;
+          rec.shared.kinks = fresh.filter((/** @type {any} */ q) => kinked.has(q.id)).length - rec.carried.kinks - rec.hidden.kinks;
           for (const id of kinked) if (swappedSegs.has(originalSegment(g0.layers[masters[0]], rounded.layers[masters[0]], id))) rec.swapped.kinks++;
         }
       }
@@ -253,6 +256,7 @@ function totals(rs) {
     skippedDistanceMedian: dist.length ? dist[Math.floor(dist.length / 2)] : null,
     carriedNodes: rs.reduce((t, x) => t + (x.carried?.nodes ?? 0), 0), carriedKinks: rs.reduce((t, x) => t + (x.carried?.kinks ?? 0), 0),
     hiddenNodes: rs.reduce((t, x) => t + (x.hidden?.nodes ?? 0), 0), hiddenKinks: rs.reduce((t, x) => t + (x.hidden?.kinks ?? 0), 0),
+    sharedNodes: rs.reduce((t, x) => t + (x.shared?.nodes ?? 0), 0), sharedKinks: rs.reduce((t, x) => t + (x.shared?.kinks ?? 0), 0),
     swappedSegments: rs.reduce((t, x) => t + (x.swapped?.segments ?? 0), 0), swappedKinks: rs.reduce((t, x) => t + (x.swapped?.kinks ?? 0), 0),
   };
 }
@@ -297,7 +301,7 @@ async function main() {
         [`5 carried-t nodes that kink halfway at most ${CAPS.kinkShare * 100}% of carried-t nodes`]: carriedShare <= CAPS.kinkShare,
         'no stroke errors': head.errors === 0,
       };
-      out.line5 = { carried: `${head.carriedKinks} of ${head.carriedNodes}`, hidden: `${head.hiddenKinks} of ${head.hiddenNodes}`, swappedSegments: head.swappedSegments, swappedKinks: head.swappedKinks };
+      out.line5 = { carried: `${head.carriedKinks} of ${head.carriedNodes}`, hidden: `${head.hiddenKinks} of ${head.hiddenNodes}`, shared: `${head.sharedKinks} of ${head.sharedNodes}`, baseShared: `${out.base.sharedKinks} of ${out.base.sharedNodes}`, swappedSegments: head.swappedSegments, swappedKinks: head.swappedKinks };
       out.gained = { zeroHandle: strokesOf(zero), handleTriangle: strokesOf(triangle), triangleOffSkip: strokesOf(triangleOff), missingOffSkip: strokesOf(missingOff), missingCells: missing.length };
       out.lines = lines;
       failed = Object.values(lines).some((v) => !v);

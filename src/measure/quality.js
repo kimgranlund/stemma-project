@@ -15,7 +15,7 @@
 //                that turn opposite ways: a step or spur copied from the ink's wobble. None allowed.
 
 import { segmentsOf, segmentCubic, segmentsAtNode, segIdFor } from '../core/model.js';
-import { cubicCurvature } from '../core/geometry.js';
+import { cubicCurvature, roundingTurn } from '../core/geometry.js';
 import { checkExtremes, checkHandleTriangle } from '../core/checks.js';
 import { measureLayer, CORNER_TOLERANCE } from './index.js';
 import { stems } from './anatomy.js';
@@ -44,9 +44,7 @@ export function outlineQuality(layer, { upm = 1000, italicAngle = 0, stem = null
 
   none('extremes', checkExtremes(layer).flatMap((w) => w.ids ?? []));
   none('handles', [...new Set(checkHandleTriangle(layer).flatMap((w) => w.ids ?? []))]);
-  // Coordinates are whole units, so a smooth node's handles can be off line by up to half a unit each way:
-  // the turn that rounding alone makes is about atan(0.71 / length) per handle, more for short handles.
-  const roundingTurn = (/** @type {number} */ length) => (length > 0 ? (Math.atan(0.71 / length) * 180) / Math.PI : 0);
+  // Coordinates are whole units, so a smooth node's handles can be off line by up to half a unit each way (roundingTurn).
   const kinks = [...m.nodes.values()].filter((n) => {
     if (n.type !== 'smooth' || n.turnAngle <= CORNER_TOLERANCE) return false;
     const lengths = [...m.handles.values()].filter((h) => h.node === n.id).map((h) => h.length);

@@ -7,7 +7,7 @@ import {
   findPoint, findPath, segmentsOf, segmentCubic, segmentById, segIdFor, pathRoles, pathDirection,
   makePath, newId, normalizeStart, segmentsAtNode, pathCubics, clone, layerBounds, masterById,
 } from '../core/model.js';
-import { dist, sub, add, scale, norm, cross, signedTurn, cubicAt, cubicExtrema, reversedPoints, lineIntersection, lineNearest, windingNumber, handlesInTriangle, interiorExtrema, extremumSide, insideMargin, splitCubic, splitSound } from '../core/geometry.js';
+import { dist, sub, add, scale, norm, cross, signedTurn, cubicAt, cubicExtrema, reversedPoints, lineIntersection, lineNearest, windingNumber, handlesInTriangle, interiorExtrema, extremumSide, insideMargin, splitCubic, splitSound, CORNER_TOLERANCE, roundingTurn } from '../core/geometry.js';
 import { mustPoint, mustPoints, mustPaths, mustSegment } from './util.js';
 import { replaceBetween, splitSegmentAt } from '../core/pathEdit.js';
 import { pointsFor } from './shape.js';
@@ -76,9 +76,6 @@ const SPLIT_ROOM = 3;
 /** The order a key is dropped in when two reconciled splits crowd. */
 const KEY_ORDER = ['xmin', 'xmax', 'ymin', 'ymax'];
 
-/** Degrees a smooth node may turn and not be a kink; CORNER_TOLERANCE in src/measure/index.js, which ops may not import. */
-const SMOOTH_TURN = 0.5;
-
 /** Merges splits within this much t, as addExtremes always has. */
 const MERGE_T = 0.01;
 
@@ -94,7 +91,8 @@ const MERGE_T = 0.01;
  * layer when every layer that has it holds it within SPLIT_ROOM of an end node ('near'); otherwise every layer splits for
  * it, a layer that has it at its own t and one that lacks it at the mean of theirs, or at its own hidden extremum where
  * that has room and rounds clean. A reconciled split is never moved: where any layer has no room at its t (end nodes,
- * then other splits, then pieces that round clean), the key is skipped in every layer ('room'). So every layer makes the
+ * then other splits, then pieces that round clean, then a node that stays smooth halfway between the layers), the key is
+ * skipped in every layer ('room'). So every layer makes the
  * same number of splits on the same segments in the same order, and gets the same new ids.
  * @param {Record<string, Layer>} layers
  * @param {string[] | undefined} paths
@@ -195,7 +193,7 @@ function planSegment(segId, targets, cs, plan) {
     carriedBy.set(key, by);
     reconciled.add(key);
   }
-  // Room for reconciled splits only, in order: end nodes, then other splits, then pieces that round clean.
+  // Room for reconciled splits only, in order: end nodes, then other splits, then pieces that round clean, then smoothness.
   for (const key of [...reconciled]) if (at.get(key)?.some((t, i) => !(t > 0 && t < 1) || nearEnd(cs[i], t) < SPLIT_ROOM)) skip(key, 'room', 'end');
   for (let changed = true; changed;) {
     changed = false;
@@ -207,17 +205,16 @@ function planSegment(segId, targets, cs, plan) {
       if (crowded) { skip(key, 'room', 'crowded'); changed = true; break; }
     }
   }
+  // Then pieces that round clean, and last a node that stays smooth at the instance halfway between the layers: a
+  // reconciled node whose blended handles turn past what rounding allows is a kink there (outlineQuality's smoothness;
+  // Fable's review of PR 513). A skip lengthens its neighbours' pieces, so both are tested again until nothing changes.
   for (let changed = true; changed;) {
     changed = false;
     for (const key of [...reconciled].reverse()) {
       const unsound = cs.some((c, i) => besideSplit(c, i, key).some((q) => !splitSound(q)));
       if (unsound) { skip(key, 'room', 'unsound'); changed = true; break; }
     }
-  }
-  // Last, the instance halfway between the layers: a reconciled node whose two blended handles turn past what rounding
-  // allows is a kink there (outlineQuality's smoothness), so the key is skipped (#483, Fable's review of PR 513).
-  for (let changed = true; changed;) {
-    changed = false;
+    if (changed) continue;
     for (const key of [...reconciled].reverse()) {
       const sides = cs.map((c, i) => { const [l, r] = besideSplit(c, i, key); return [sub(l[3], l[2]), sub(r[1], r[0])]; });
       const mean = (/** @type {number} */ k) => scale(sides.reduce((sum, v) => add(sum, v[k]), { x: 0, y: 0 }), 1 / sides.length);
@@ -244,8 +241,7 @@ function blendKinks(vin, vout) {
   const a = Math.hypot(vin.x, vin.y), b = Math.hypot(vout.x, vout.y);
   if (a < 1e-9 || b < 1e-9) return false;
   const turn = Math.abs(Math.atan2(cross(vin, vout), vin.x * vout.x + vin.y * vout.y)) * 180 / Math.PI;
-  const rounding = (/** @type {number} */ l) => Math.atan(0.71 / l) * 180 / Math.PI;
-  return turn > Math.max(SMOOTH_TURN, rounding(a) + rounding(b));
+  return turn > Math.max(CORNER_TOLERANCE, roundingTurn(a) + roundingTurn(b));
 }
 
 /** The part of a cubic from t a to t b. @param {Cubic} c @param {number} a @param {number} b @returns {Cubic} */

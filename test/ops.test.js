@@ -349,6 +349,16 @@ for (const [rule, light, bold, key] of ruleCases) {
   });
 }
 
+test('addExtremes tests soundness again after a kink skip lengthens a neighbour (#483, Fable\'s second review of PR 513)', () => {
+  // Skipping the vertical min for a kink lengthens the piece beside the vertical max, which then rounds past its triangle
+  // in Bold; that key goes too, as unsound.
+  const g = cubicGlyph({ L: [[463.14, 400], [463.14, 375.92], [462.51, 357.44], [450.12, 342.02]], B: [[370.59, 400], [370.59, 322.1], [442.04, 377.53], [446.04, 347.07]] });
+  assert.deepEqual(planOf(g).skipped.map((/** @type {any} */ x) => `${x.axis}${x.side}:${x.room}`), ['ymin:kink', 'ymax:unsound']);
+  const r = extremesAll(g);
+  assert.deepEqual(checkHandleTriangle(rounded(r.glyph.layers.B)), []);
+  assert.deepEqual(structure(r.glyph.layers.L), structure(r.glyph.layers.B));
+});
+
 test('addExtremes splits a master that lacks an extreme at its own root hidden by the margin, where that has room (#483)', () => {
   // Light's horizontal max is inside the margin; Bold's is hidden by it (t 0.98+), with room and clean pieces.
   const g = cubicGlyph({ L: [[117, 33], [248, 170], [277, 41], [276, 189]], B: [[103, 32], [239, 176], [284, 39], [282, 176]] });
