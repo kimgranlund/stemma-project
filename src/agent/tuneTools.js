@@ -146,10 +146,10 @@ export function tuneTools(shared) {
             const lost = before.applied.filter((a) => a.id !== id && !after.applied.some((b) => b.id === a.id));
             if (!inspect && JSON.stringify(after.layer.paths) !== JSON.stringify(before.layer.paths)) affected.add(`${gname}/${m.name}`);
             if (done && !lost.length) {
-              // A line-fill's pattern is a word, not a number, but it says what the master drew.
+              // A line-fill's pattern and an inline's end are words, not numbers, but they say what the master drew.
               const resolved = Object.fromEntries([
-                ...(typeof done.pattern === 'string' ? [['pattern', done.pattern]] : []),
-                ...['depth', 'aperture', 'radius', 'drawnRadius', 'length', 'turn', 'extend', 'thickness', 'bracket', 'count', 'weight', 'inset', 'contours', 'stem'].filter((k) => typeof done[k] === 'number').map((k) => [k, round(done[k])]),
+                ...['pattern', 'end'].filter((k) => typeof done[k] === 'string').map((k) => [k, done[k]]),
+                ...['depth', 'aperture', 'radius', 'drawnRadius', 'length', 'turn', 'extend', 'thickness', 'bracket', 'count', 'weight', 'inset', 'width', 'offset', 'endWall', 'contours', 'stem'].filter((k) => typeof done[k] === 'number').map((k) => [k, round(done[k])]),
               ]);
               perMaster[m.name] = { drawn: true, ...resolved };
             } else {

@@ -1259,6 +1259,12 @@ test('#461 slice 2b: corners are found on each master\'s own centre line, so mit
     const w = r.width;
     for (const c of [s / 2 - w / 2, s / 2 + w / 2]) assert.ok(r.loops[0].some((/** @type {any} */ p) => Math.abs(p.x - c) < 0.5 && Math.abs(p.y - c) < 0.5), `${m}: a mitre at ${c}, ${c}`);
   }
+  // A short foot with the channel offset 30: the foot's piece is barely longer than the inner mitre's
+  // reach beside the corner, so its inner samples go evenly past that reach rather than running backwards.
+  for (const off of [30, -30]) {
+    const r = inlineGlyph([[[0, 0], [142, 0], [142, 100], [100, 100], [100, 700], [0, 700]]]).plan('m-light', { offset: off });
+    assert.ok(r.ok, `offset ${off}: ${r.reason}`);
+  }
   // The sample v in Bold has a flat bottom between two corners: its channel's bottom edge is flat and
   // lies half the channel's width below the centre line there (y 80).
   const font = createSampleFont();
@@ -1288,6 +1294,10 @@ test('#461 slice 2b: the sample n, o and v draw live in both masters, interpolat
   const facts = liveLayer(s.font.glyphs.n.layers['m-bold'], treatmentEnv(s.font, 'm-bold')).applied[0];
   assert.deepEqual({ end: facts.end, offset: facts.offset, contours: facts.contours, skippedParts: facts.skippedParts }, { end: 'stop', offset: 0, contours: 1, skippedParts: [] });
   assert.ok(Math.abs(facts.width - 0.15 * facts.stem) < 0.01, 'the width is 0.15 stem');
+  // tune reports what each master drew: its end, width and offset.
+  const tuned = await runCommand(s, `tune ${s.font.glyphs.n.layers['m-light'].treatments[0].id} --width 8 --offset 2`);
+  assert.deepEqual(tuned.placements[0].perMaster.Light, { drawn: true, end: 'stop', width: 8, offset: 2, contours: 1, stem: 40 });
+  assert.equal(tuned.placements[0].perMaster.Bold.width, 8);
   s.tools.edit([{ op: 'bakeTreatments', glyph: 'n', args: {} }], { why: 'Bake' });
   for (const m of s.font.masters) assert.equal(s.font.glyphs.n.layers[m.id].paths.length, 2, 'bake keeps the channel');
   // An inline and another shape treatment on the same paths refuse each other, and the inline is not said to replace them.
@@ -1374,6 +1384,23 @@ test('#461 slice 2b: masters that join differently are refused, and the offset k
     const cx = (/** @type {any} */ r) => r.loops[0].reduce((/** @type {number} */ s, /** @type {any} */ p) => s + p.x, 0) / r.loops[0].length;
     assert.ok(cx(r1) < cx(r0), `${m}: positive offset moves the diagonal's channel up and to the left`);
   }
+});
+
+test('#461 slice 2b: a ring with corners and no joins is numbered from the first master\'s corner in every master', () => {
+  // The lowest corner is the bottom left in Light and the bottom right in Bold; Bold still starts at the bottom left.
+  const g = inlineGlyph([[[0, -0.6], [400, 0], [400, 400], [0, 400]], [[80, 80], [80, 320], [320, 320], [320, 80]]], [[[0, 0], [400, -3], [400, 400], [0, 400]], [[120, 120], [120, 280], [280, 280], [280, 120]]]);
+  const [light, bold] = [g.plan('m-light'), g.plan('m-bold')];
+  assert.ok(light.ok && bold.ok, light.reason ?? bold.reason);
+  assert.deepEqual(bold.loops.map((/** @type {any[]} */ l) => l.length), light.loops.map((/** @type {any[]} */ l) => l.length));
+  for (const r of [light, bold]) for (const l of r.loops) assert.ok(l[0].x < 200 && l[0].y < 200, `starts at the bottom left: ${l[0].x}, ${l[0].y}`);
+});
+
+test('#461 slice 2b: an equals sign with bars 100 and 60 thick gets one channel width, from the glyph\'s stem', () => {
+  const r = inlineGlyph([[[0, 0], [400, 0], [400, 100], [0, 100]], [[0, 300], [400, 300], [400, 360], [0, 360]]]).plan('m-light');
+  assert.ok(r.ok, r.reason);
+  assert.equal(r.stem, 100);
+  const heights = r.loops.map((/** @type {{ y: number }[]} */ l) => Math.max(...l.map((p) => p.y)) - Math.min(...l.map((p) => p.y)));
+  assert.deepEqual(heights.map((h) => Math.round(h * 100) / 100), [15, 15]);
 });
 
 test('#461 slice 2b: joinedSkeleton returns the pieces it added, as the strokes\' own points', () => {

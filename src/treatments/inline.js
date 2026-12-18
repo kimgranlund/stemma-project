@@ -101,16 +101,24 @@ function plan(layer, target, params, env = {}) {
     const r = referenceOf(ref, read.ids, where, env);
     if ('reason' in r) return { ok: false, reason: `the first master's strokes of ${where} cannot be read (${r.reason}), so this master has nothing to match` };
     want = r;
+    // Number each ring from the first master's origin, then compare.
+    for (const [k, part] of read.parts.entries()) if (part.strokes.some((/** @type {Stroke} */ st) => st.closed)) {
+      Object.assign(part, keyed(part, read.upm, r.parts[k]?.origins ?? null));
+      read.keys[part.slot] = part.key;
+    }
+    read.key = read.keys.join(' || ');
     if (r.key !== read.key) return { ok: false, reason: `the strokes of ${where} join differently in ${env.master?.name ?? layer.masterId} than in the first master; make them meet the same way in every master` };
   }
   /** @type {P[][]} */
   const loops = [];
   const facts = { width: 0, offset: 0, endWall: /** @type {number | null} */ (null), stem: 0 };
+  // One stem for the whole glyph, its widest stroke's, so a length such as '0.15stem' is the same in every part.
+  const stem = Math.max(...read.parts.flatMap((/** @type {any} */ part) => part.strokes.map((/** @type {Stroke} */ st) => st.median)));
   for (const [k, part] of read.parts.entries()) {
-    const built = buildPart(part, params, { env, where, upm: read.upm, counts: want ? want.parts[k].counts : part.counts, flips: want ? want.parts[k].flips : part.flips });
+    const built = buildPart(part, params, { env, where, stem, upm: read.upm, counts: want ? want.parts[k].counts : part.counts, flips: want ? want.parts[k].flips : part.flips });
     if ('reason' in built) return { ok: false, reason: built.reason };
     loops.push(...built.loops);
-    if (built.stem > facts.stem) Object.assign(facts, { width: round(built.w), offset: round(built.off), endWall: built.endWall == null ? null : round(built.endWall), stem: round(built.stem) });
+    Object.assign(facts, { width: round(built.w), offset: round(built.off), endWall: built.endWall == null ? null : round(built.endWall), stem: round(stem) });
   }
   return { ok: true, end, ...facts, contours: loops.length, skippedParts: read.skipped, loops };
 }
@@ -155,12 +163,12 @@ function readShape(layer, shape, where, env) {
     const r = readPart(own, upm, where);
     if ('skip' in r) { skipped.push(own[0].id); keys.push('skip'); ids.push(own.map((p) => p.id)); continue; }
     if ('reason' in r) return { reason: r.reason };
-    parts.push({ ...r, outerSign: Math.sign(polygonArea(part.outer)), loops: [part.outer, ...part.counters] });
+    parts.push({ ...r, outerSign: Math.sign(polygonArea(part.outer)), loops: [part.outer, ...part.counters], slot: keys.length });
     keys.push(r.key);
     ids.push(own.map((p) => p.id));
   }
   if (!parts.length) return { reason: `${where} has no stroke for an inline: ${skipped.length === 1 ? 'its one part has' : 'none of its parts has'} two walls` };
-  return { parts, skipped, key: keys.join(' || '), ids, upm };
+  return { parts, skipped, keys, key: keys.join(' || '), ids, upm };
 }
 
 /** The first master's reading, cached on its layer: the key to match, and its point counts and offset sides. */
@@ -182,7 +190,7 @@ function referenceOf(refLayer, ids, where, env) {
         const r = readPart(part, unitsPerEmOf(env), where);
         if ('skip' in r) { keys.push('skip'); continue; }
         if ('reason' in r) { out = { reason: r.reason }; break; }
-        parts.push({ counts: r.counts, flips: r.flips });
+        parts.push({ counts: r.counts, flips: r.flips, origins: r.origins });
         keys.push(r.key);
       }
       out ??= { key: keys.join(' || '), parts };
@@ -201,7 +209,7 @@ function referenceOf(refLayer, ids, where, env) {
  * One part read as joined strokes, its join forms checked, and each stroke's events found.
  * @param {any[]} paths the outer path, then its counters
  * @param {number} upm @param {string} where
- * @returns {{ skip: true } | { reason: string } | { sk: any, strokes: Stroke[], joins: any[], key: string, counts: number[][], flips: boolean[] }}
+ * @returns {{ skip: true } | { reason: string } | { sk: any, strokes: Stroke[], joins: any[], key: string, counts: number[][], flips: boolean[], origins: (Vec | null)[] }}
  */
 function readPart(paths, upm, where) {
   const sk = skeletonOf(paths, { spacing: upm / SKELETON_SPACING, reach: upm / SKELETON_REACH });
@@ -246,8 +254,19 @@ function readPart(paths, upm, where) {
       m.meets.push({ join: ji, end, host: hk, side });
     }
   }
-  for (const st of strokes) {
-    if (st.closed) st.origin = originOf(st);
+  return keyed({ sk, strokes, joins: j.joins }, upm, null);
+}
+
+/**
+ * A read part with each ring's origin chosen, its events in order from there, and the key, point
+ * counts and offset sides that follow. With hints (the first master's origins, as places in each
+ * ring's bounds), a ring starts at its candidate nearest the hint, so every master numbers a ring
+ * from the same corner or join even where the lowest one differs.
+ * @param {{ sk: any, strokes: Stroke[], joins: any[] }} part @param {number} upm @param {(Vec | null)[] | null} hints
+ */
+function keyed({ sk, strokes, joins }, upm, hints) {
+  for (const [k, st] of strokes.entries()) {
+    if (st.closed) st.origin = originOf(st, hints?.[k] ?? null);
     const o = st.origin, L = st.length;
     st.events.sort((a, b) => ((a.s - o + L) % L) - ((b.s - o + L) % L));
   }
@@ -265,7 +284,16 @@ function readPart(paths, upm, where) {
     const a = st.points[0], b = st.points[st.points.length - 1], dx = b.x - a.x, dy = b.y - a.y;
     return Math.abs(dy) >= Math.abs(dx) ? dy < 0 : dx < 0;
   });
-  return { sk, strokes, joins: j.joins, key, counts, flips };
+  // Each ring's origin as a place in its bounds, for the other masters to start from.
+  const origins = strokes.map((st) => (st.closed ? placeIn(st, pointAt(st, st.origin)) : null));
+  return { sk, strokes, joins, key, counts, flips, origins };
+}
+
+/** A point as fractions of a stroke's bounds (0 to 1 across, 0 to 1 up). @param {Stroke} st @param {Vec} p @returns {Vec} */
+function placeIn(st, p) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const q of st.points) { x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); }
+  return { x: (p.x - x0) / (x1 - x0 || 1), y: (p.y - y0) / (y1 - y0 || 1) };
 }
 
 const sideName = (/** @type {number} */ s) => (s > 0 ? ' left' : s < 0 ? ' right' : '');
@@ -286,16 +314,20 @@ function piecesOf(st) {
 }
 
 /**
- * Where a ring is read from: its first join (by the other stroke's index, then lowest-leftmost),
- * else its lowest-leftmost corner, else the point straight below the middle of its bounds.
- * @param {Stroke} st
+ * Where a ring is read from: a join with the lowest other stroke's index, else a corner; of those,
+ * the one nearest the hint (the first master's origin as a place in the ring's bounds), else the
+ * lowest-leftmost. With neither, the point straight below the middle of its bounds.
+ * @param {Stroke} st @param {Vec | null} hint
  */
-function originOf(st) {
+function originOf(st, hint) {
   const low = (/** @type {Event} */ e) => e.at.y + e.at.x * 1e-3;
-  const joins = st.events.filter((e) => e.kind !== 'corner').sort((a, b) => a.other - b.other || low(a) - low(b));
-  if (joins.length) return joins[0].s;
-  const corners = [...st.events].sort((a, b) => low(a) - low(b));
-  if (corners.length) return corners[0].s;
+  const joins = st.events.filter((e) => e.kind !== 'corner');
+  const first = joins.length ? Math.min(...joins.map((e) => e.other)) : -1;
+  const candidates = joins.length ? joins.filter((e) => e.other === first) : st.events;
+  if (candidates.length) {
+    const near = (/** @type {Event} */ e) => { const q = placeIn(st, e.at); return hint ? norm(q.x - hint.x, q.y - hint.y) : low(e); };
+    return [...candidates].sort((a, b) => near(a) - near(b))[0].s;
+  }
   let x0 = Infinity, x1 = -Infinity;
   for (const p of st.points) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); }
   const cx = (x0 + x1) / 2, P = st.points, n = P.length;
@@ -409,12 +441,11 @@ function crossings(a, b) {
  * first master's counts, the edges cut and spliced, then traced, wound and checked.
  * @param {any} part readPart's result plus outerSign and loops
  * @param {any} params
- * @param {{ env: any, where: string, upm: number, counts: number[][], flips: boolean[] }} o
+ * @param {{ env: any, where: string, stem: number, upm: number, counts: number[][], flips: boolean[] }} o stem: the glyph's widest stroke's median width
  */
-function buildPart(part, params, { env, where, upm, counts, flips }) {
+function buildPart(part, params, { env, where, stem, upm, counts, flips }) {
   /** @type {Stroke[]} */
   const strokes = part.strokes;
-  const stem = Math.max(...strokes.map((st) => st.median));
   const scale = { stem, unitsPerEm: upm, master: env.master };
   let w, off, endWall;
   try {
@@ -550,7 +581,10 @@ function buildPart(part, params, { env, where, upm, counts, flips }) {
     }
     // Meets must be far enough apart on their host.
     const joinsOn = stops.filter((x) => x.kind !== 'corner');
-    for (let i = 0; i + 1 < joinsOn.length; i++) if (joinsOn[i + 1].lo - joinsOn[i].hi < 2 * wall) return { reason: `two strokes meet the stroke near ${at(pointAt(st, joinsOn[i].hi))} in ${where} too close together for an inline ${round(w)} wide` };
+    // On a ring the last join and the first are neighbours too, across its origin.
+    const pairs = joinsOn.slice(1).map((x, i) => [joinsOn[i], x]);
+    if (st.closed && joinsOn.length > 1) pairs.push([joinsOn[joinsOn.length - 1], { ...joinsOn[0], lo: joinsOn[0].lo + L }]);
+    for (const [p, q] of pairs) if (q.lo - p.hi < 2 * wall) return { reason: `two strokes meet the stroke near ${at(pointAt(st, p.hi))} in ${where} too close together for an inline ${round(w)} wide` };
     /** @type {P[]} */
     const C = [];
     /** @type {number[]} */
@@ -567,7 +601,10 @@ function buildPart(part, params, { env, where, upm, counts, flips }) {
       // A piece too short to keep clear of its corners is spaced evenly; the fold check then judges it.
       const room = (keep.get(i) ?? 0) + (keep.get(i + 1) ?? 0) < b - a, ka = room ? keep.get(i) ?? 0 : 0, kb = room ? keep.get(i + 1) ?? 0 : 0;
       // Evenly between the first and last samples, each kept clear of its corner.
-      const step = (b - a) / n, lo = n > 1 ? a + Math.max(step, ka) : a, hi = n > 1 ? b - Math.max(step, kb) : b;
+      const step = (b - a) / n;
+      let lo = n > 1 ? a + Math.max(step, ka) : a, hi = n > 1 ? b - Math.max(step, kb) : b;
+      // A piece barely longer than its keep-outs: the inner samples go evenly between them, so none runs backwards.
+      if (n > 2 && lo > hi) { const inner = (b - a - ka - kb) / n; lo = a + ka + inner; hi = b - kb - inner; }
       C.push(pointAt(st, a));
       for (let q = 1; q < n; q++) C.push(pointAt(st, n === 2 ? (lo + hi) / 2 : lo + ((hi - lo) * (q - 1)) / (n - 2)));
       vertexOf.push(C.length);
@@ -711,7 +748,7 @@ function buildPart(part, params, { env, where, upm, counts, flips }) {
 
   const missed = uncovered(part.sk.balls, strokes, DEEP * stem, cell);
   if (missed) return { reason: `part of ${where} near ${at(missed)} has no stroke; the inline would miss it` };
-  return { loops, w, off, endWall, stem };
+  return { loops, w, off, endWall };
 }
 
 /**
