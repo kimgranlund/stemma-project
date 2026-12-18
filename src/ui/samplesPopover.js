@@ -6,8 +6,9 @@
 //
 // The popover lives outside the scene views: the Proof scene redraws its markup from scratch, so
 // a popover inside it would be torn down by every keystroke. The bar's button names it by id
-// (popovertarget), and the browser's popover handles light dismiss, Escape and the top layer
-// (HTML Living Standard, "The popover attribute", read 18 December 2026).
+// (popovertarget), and the browser's popover handles light dismiss and the top layer (HTML Living
+// Standard, "The popover attribute", read 18 December 2026). Escape is the popover's own listener, so
+// that the canvas's Escape does not run as well.
 
 import samples from './panels/samples.js';
 
@@ -41,6 +42,7 @@ export function mountSamplesPopover({ session, ui, root = document }) {
   pop.className = 'samples-popover';
   pop.setAttribute('popover', 'auto');
   pop.setAttribute('role', 'dialog');
+  pop.tabIndex = -1;
   pop.setAttribute('aria-label', samples.label);
   const head = root.createElement('h2'); head.textContent = samples.label;
   const body = root.createElement('div'); body.className = 'panel-body';
@@ -48,31 +50,48 @@ export function mountSamplesPopover({ session, ui, root = document }) {
   root.body.append(pop);
   /** @type {null | (() => void)} */
   let stop = null;
-  /** The Samples button now in the page: the one that opened it, or a new one if the Proof redrew its bar since. */
-  const button = () => /** @type {HTMLElement | null} */ (anchor?.isConnected ? anchor : root.querySelector(`[popovertarget="${SAMPLES_POPOVER}"]`));
+  // The button that opened it and the half it is in (#scene-view or #split-view): the click that toggles it comes first.
+  /** @type {HTMLElement | null} */
+  let anchor = null;
+  let half = '';
+  // Escape closed it, so focus goes back to the button; a click outside leaves focus where the person put it.
+  let byEscape = false;
+  /** @param {Element} el */
+  const rendered = (el) => el.getClientRects().length > 0;
+  /** The Samples button now in the page: the one that opened it, or, when a Recall redrew that half's bar, the new one
+   * in the same half. A half that left Proof keeps its markup hidden, so a hidden button is never the answer. */
+  const button = () => {
+    if (anchor?.isConnected && rendered(anchor)) return anchor;
+    const sel = `[popovertarget="${SAMPLES_POPOVER}"]`;
+    const inHalf = half ? [...root.querySelectorAll(`#${half} ${sel}`)] : [];
+    return /** @type {HTMLElement | undefined} */ ([...inHalf, ...root.querySelectorAll(sel)].find(rendered)) ?? null;
+  };
   const close = () => {
-    // Focus goes back to the button (WAI-ARIA APG dialog pattern), even when a Recall redrew the bar and replaced it;
-    // focus left elsewhere by a click outside stays where the person put it.
-    const lost = pop.contains(root.activeElement) || root.activeElement === root.body || !root.activeElement;
+    // Focus goes back to the button (WAI-ARIA APG dialog pattern), even when a Recall redrew the bar and replaced it.
+    const back = byEscape || pop.contains(root.activeElement);
+    byEscape = false;
     try { stop?.(); } catch (err) { console.error('samples: stop failed', err); }
     stop = null;
     body.textContent = '';
-    if (lost) button()?.focus();
+    if (back) button()?.focus();
   };
-  // The button that opened it, for placing: the click that toggles it comes first.
-  /** @type {HTMLElement | null} */
-  let anchor = null;
   root.addEventListener('click', (e) => {
     const b = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest?.(`[popovertarget="${SAMPLES_POPOVER}"]`));
-    if (b) anchor = b;
+    if (!b) return;
+    anchor = b;
+    half = b.closest('.scene-view')?.id ?? '';
+    pop.dataset.half = half;
   }, { signal, capture: true });
   // Escape closes the popover and nothing else: taken before the canvas's own Escape (src/canvas/selectTool.js),
-  // which would clear the selection or leave cut editing, as a menu's Escape is (src/ui/controls.js).
+  // which would clear the selection or leave cut editing, as a menu's Escape is (src/ui/controls.js). The Pen's
+  // Escape (src/canvas/penTool.js) leaves an open popover's Escape to it. An Escape that ends an IME composition
+  // belongs to the composition.
   const view = root.defaultView ?? globalThis;
   view.addEventListener('keydown', (/** @type {KeyboardEvent} */ e) => {
-    if (e.key !== 'Escape' || !pop.matches(':popover-open')) return;
+    if (e.key !== 'Escape' || e.isComposing || !pop.matches(':popover-open')) return;
     e.preventDefault();
     e.stopImmediatePropagation();
+    byEscape = true;
     pop.hidePopover();
   }, { signal, capture: true });
   // Placed before it shows, so it never flashes at the default place, and again when the window is resized while
@@ -95,6 +114,9 @@ export function mountSamplesPopover({ session, ui, root = document }) {
     try {
       const stops = samples.mount(body, { session, ui, openPane() {}, selectTab() {} });
       stop = typeof stops === 'function' ? stops : null;
+      // Focus moves into the dialog (WAI-ARIA APG dialog pattern): its first control, or the popover itself.
+      const first = /** @type {HTMLElement | null} */ (body.querySelector('input:not([disabled]), button:not([disabled]), select:not([disabled]), textarea:not([disabled])'));
+      (first ?? pop).focus();
     } catch (err) {
       console.error('samples: mount failed', err);
       body.textContent = 'Samples failed to open. The error is in the console.';

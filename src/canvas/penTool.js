@@ -122,6 +122,8 @@ export function createPenTool({ session, view, input, requestRender, onStatus, i
     if (stale()) cancel('The glyph, the master or the path being continued changed: the draft was dropped');
     if (!draft) return;
     // The Pen answers first: Enter and Escape mean something else to the Select tool.
+    // An open popover (the Proof bar's Samples) takes this Escape for itself (src/ui/samplesPopover.js); the draft stays.
+    if (e.key === 'Escape' && input.ownerDocument.querySelector(':popover-open')) return;
     if (e.key === 'Escape') { e.stopImmediatePropagation(); e.preventDefault(); cancel('Pen: draft cancelled'); }
     // Enter on a control reached by the keyboard presses the control (issue #396); the draft waits.
     else if (e.key === 'Enter' && !onKeyboardControl(e.target)) { e.stopImmediatePropagation(); e.preventDefault(); finish(false); }

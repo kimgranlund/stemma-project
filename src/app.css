@@ -149,7 +149,10 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 /* Small buttons inside a row of values: the inline height h_o. */
 .spacing-row button { min-block-size: var(--control-h); padding: 0 calc(var(--inset) - var(--border)); font-variant-numeric: tabular-nums; }
 .spacing-row input { width: 5em; text-align: right; font-variant-numeric: tabular-nums; }
-.link-btn[aria-pressed="true"] { font-weight: 600; text-decoration: none; color: var(--ink); }
+/* A pressed link button, and the Samples button whose popover is open, in the half that opened it. */
+.link-btn[aria-pressed="true"],
+body:has(#samples-popover[data-half="scene-view"]:popover-open) #scene-view [data-proof-samples],
+body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [data-proof-samples] { font-weight: 600; text-decoration: none; color: var(--ink); }
 .stage { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: default; }
 .muted { color: var(--muted); margin: 0; }
 .small { font-size: var(--text-ui); line-height: var(--line-ui); }
@@ -399,8 +402,6 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 .samples-popover { --popover-x: var(--page-inset); --popover-y: var(--page-inset); position: fixed; inset: auto; left: var(--popover-x); top: var(--popover-y); margin: 0; inline-size: var(--popover-w); max-block-size: calc(100vh - var(--popover-y) - var(--page-inset)); overflow: auto; padding: var(--text-edge) var(--panel-inset); color: var(--ink); background: var(--overlay-face); border: var(--border) solid var(--overlay-edge); border-radius: var(--radius-frame); box-shadow: var(--overlay-shadow-popup); }
 .samples-popover h2 { font-size: var(--text-ui); line-height: var(--line-ui); font-weight: 600; margin: 0 0 var(--text-edge); }
 .proof-bar [data-proof-samples] { display: inline-flex; gap: var(--composite-edge); align-items: center; white-space: nowrap; }
-/* Open, the button shows it as a pressed toggle does. */
-body:has(#samples-popover:popover-open) .proof-bar [data-proof-samples] { font-weight: 600; color: var(--ink); text-decoration: none; }
 /* The parts the View menu hides (src/core/scenes.js VIEW_PARTS; anchors are left out by the renderer). */
 .stage[data-hide~="nodes"] [data-layer="nodes"], .stage[data-hide~="nodes"] [data-layer="handles"],
 .stage[data-hide~="metrics"] [data-layer="metrics"], .stage[data-hide~="image"] [data-layer="background"] { display: none; }

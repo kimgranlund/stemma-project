@@ -195,6 +195,47 @@ async function run(browser, scheme) {
   await cli('scene letter');
   const gone = await page.waitForFunction(() => !document.querySelector('#samples-popover:popover-open'), null, { timeout: 2000 }).then(() => true, () => false);
   check(gone, `${scheme}: Samples closes when the Proof scene goes`);
+  // The split's Proof, while the main half keeps its hidden Proof bar (a half that leaves Proof keeps its markup):
+  // the popover opens under the split's button, follows it on a resize, and Escape returns focus to it.
+  await page.click('#split-toggle');
+  const SB = '#split-view [data-proof-samples]';
+  await page.waitForSelector(`${SB}:visible`);
+  await page.click(SB);
+  await page.waitForSelector(`${S}:popover-open`);
+  const vp = page.viewportSize();
+  await page.setViewportSize({ width: vp.width - 40, height: vp.height });
+  await page.waitForTimeout(100);
+  // Where popoverPlace puts it under the split's button, kept inside the window.
+  const under = await page.evaluate((sb) => {
+    const pop = document.querySelector('#samples-popover'), p = pop.getBoundingClientRect(), b = document.querySelector(sb).getBoundingClientRect();
+    const margin = parseFloat(getComputedStyle(pop).getPropertyValue('--inset')) || 0;
+    const want = Math.max(margin, Math.min(b.left, document.documentElement.clientWidth - p.width - margin));
+    return { below: p.top >= b.bottom, left: Math.round(p.left), want: Math.round(want) };
+  }, SB);
+  await page.setViewportSize(vp);
+  check(under.below && Math.abs(under.left - under.want) <= 1, `${scheme}: Samples opens under the split's button and stays there on a resize`, JSON.stringify(under));
+  check(await page.evaluate(() => document.querySelector('#samples-popover').contains(document.activeElement)), `${scheme}: Samples takes focus when it opens`);
+  await page.keyboard.press('Escape');
+  const back = await page.waitForFunction((sb) => !document.querySelector('#samples-popover:popover-open') && document.activeElement === document.querySelector(sb), SB, { timeout: 2000 }).then(() => true, () => false);
+  check(back, `${scheme}: Samples' Escape returns focus to the split's button, not the hidden one`);
+  // A Pen draft in the main half: Escape closes the popover and keeps the draft; the next Escape drops the draft.
+  await page.evaluate(() => { window.stemma.session.canvas.setGlyph('H'); window.stemma.session.canvas.setSelection([]); });
+  await page.keyboard.press('p');
+  const stage = await page.locator('#stage').boundingBox();
+  await page.mouse.click(stage.x + stage.width * 0.4, stage.y + stage.height * 0.4);
+  await page.mouse.click(stage.x + stage.width * 0.5, stage.y + stage.height * 0.4);
+  await page.click(SB);
+  await page.waitForSelector(`${S}:popover-open`);
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.querySelector('#samples-popover:popover-open'), null, { timeout: 2000 }).catch(() => {});
+  const kept = await page.evaluate(() => ({ open: Boolean(document.querySelector('#samples-popover:popover-open')), status: document.querySelector('#status')?.textContent ?? '' }));
+  check(!kept.open && !/draft cancelled/.test(kept.status), `${scheme}: Samples' Escape closes it and keeps a Pen draft`, JSON.stringify(kept));
+  await page.locator('#stage').hover();
+  await page.keyboard.press('Escape');
+  check(/draft cancelled/.test(await page.textContent('#status')), `${scheme}: the next Escape drops the Pen draft`);
+  await page.keyboard.press('v');
+  await page.click('#split-toggle');
+  await page.waitForSelector(`${SB}`, { state: 'hidden' });
   await cli('scene proof HOH');
   await page.locator('[data-proof-samples]:visible').first().click();
   await page.waitForSelector(`${S}:popover-open h3`);
