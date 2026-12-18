@@ -3,8 +3,8 @@
 // file here and one line in a group below or in PANELS, never an edit to
 // app.js, layout.js or index.html (src/ui/panels/INSTRUCTIONS.md). The rail
 // shows them after Selection, in this order. Most panels are subpanes of a
-// group (group.js): the rail has seven panes, not fourteen
-// (docs/design/screen-layout.md, 2026-12-18).
+// group (group.js): the rail has eight panes, not fourteen, and seven once
+// Samples moves into the Proof bar (docs/design/screen-layout.md, 2026-12-18).
 
 import layers from './layers.js';
 import masters from './masters.js';

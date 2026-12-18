@@ -13,7 +13,12 @@ import { nextIndex, modified } from '../controls.js';
 const TABS_KEY = 'stemma.panelTabs.v1';
 const FOLDS_KEY = 'stemma.panelFolds.v1';
 
-/** A saved object, or {} when there is none or it is not an object. */
+/**
+ * A saved object, or {} when there is none or it is not an object.
+ * @param {Storage | undefined} storage
+ * @param {string} key
+ * @returns {Record<string, any>}
+ */
 function readSaved(storage, key) {
   try {
     const v = JSON.parse(storage?.getItem(key) ?? 'null');
@@ -31,17 +36,34 @@ export function readTab(storage, group) {
   return group.subpanes.some((s) => s.id === id) ? id : group.subpanes[0].id;
 }
 
-/** Remember the tab a group shows; storage that is full or blocked just keeps nothing. */
+/**
+ * Remember the tab a group shows; storage that is full or blocked just keeps nothing.
+ * @param {Storage | undefined} storage
+ * @param {string} groupId
+ * @param {string} subpaneId
+ * @returns {void}
+ */
 export function writeTab(storage, groupId, subpaneId) {
   try { storage?.setItem(TABS_KEY, JSON.stringify({ ...readSaved(storage, TABS_KEY), [groupId]: subpaneId })); } catch { /* nothing kept */ }
 }
 
-/** Whether a stacked subpane was folded away (every subpane starts open). */
+/**
+ * Whether a stacked subpane was folded away (every subpane starts open).
+ * @param {Storage | undefined} storage
+ * @param {string} subpaneId
+ * @returns {boolean}
+ */
 export function readFolded(storage, subpaneId) {
   return readSaved(storage, FOLDS_KEY)[subpaneId] === true;
 }
 
-/** Remember a stacked subpane folded or open. */
+/**
+ * Remember a stacked subpane folded or open.
+ * @param {Storage | undefined} storage
+ * @param {string} subpaneId
+ * @param {boolean} folded
+ * @returns {void}
+ */
 export function writeFolded(storage, subpaneId, folded) {
   try {
     const { [subpaneId]: _was, ...rest } = readSaved(storage, FOLDS_KEY);
@@ -86,7 +108,7 @@ export function groupPanel({ id, label, icon, title, layout, subpanes, headings 
       const stopAll = () => { ac.abort(); for (const sid of [...stops.keys()]) stopSub(sid); showLive = null; };
 
       if (layout === 'stack') {
-        /** @type {Record<string, { sec: HTMLElement, setFolded: (folded: boolean) => void }>} */
+        /** @type {Record<string, { sec: HTMLElement, folded: () => boolean, setFolded: (folded: boolean) => void }>} */
         const sections = {};
         for (const sub of subpanes) {
           const sec = doc.createElement('section');
@@ -109,21 +131,25 @@ export function groupPanel({ id, label, icon, title, layout, subpanes, headings 
             body.hidden = folded;
             if (folded) { stopSub(sub.id); body.textContent = ''; } else if (!stops.has(sub.id)) mountSub(sub, body);
           };
+          // The section's own state is the truth; storage only seeds the next opening (it may refuse writes, or
+          // another window may change it).
+          const isFolded = () => fold.getAttribute('aria-expanded') === 'false';
           fold.addEventListener('click', () => {
-            const folded = fold.getAttribute('aria-expanded') === 'true';
+            const folded = !isFolded();
             writeFolded(ctx.storage, sub.id, folded);
             setFolded(folded);
           }, { signal });
-          sections[sub.id] = { sec, setFolded };
+          sections[sub.id] = { sec, folded: isFolded, setFolded };
           setFolded(readFolded(ctx.storage, sub.id));
         }
-        // Brought into view by its id: a folded subpane opens again.
+        // Brought into view by its id: a folded subpane opens again. A stack always reports its own id, since every
+        // open section shows at once and the person can fold any of them; its reads cover all of them.
         showLive = (sub) => {
           const s = sections[sub];
           if (!s) return;
-          if (readFolded(ctx.storage, sub)) { writeFolded(ctx.storage, sub, false); s.setFolded(false); }
+          if (s.folded()) { writeFolded(ctx.storage, sub, false); s.setFolded(false); }
           s.sec.scrollIntoView?.({ block: 'nearest' });
-          report(sub);
+          report(id);
         };
         if (ctx.subpane && sections[ctx.subpane]) showLive(ctx.subpane);
         else report(id);

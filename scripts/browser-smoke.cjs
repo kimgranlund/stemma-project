@@ -56,6 +56,17 @@ const { openPane } = require('./smoke-panes.cjs');
   await page.evaluate(() => stemma.tools.view({ pane: 'designspace' }));
   if (await paneNow() !== 'italic') fail(`panes: view pane designspace with the group open reports ${await paneNow()}, not the tab it shows`);
   else console.log('ok panes: a stack, a tab click, a subpane opened by the view tool and a group opened again each report what shows');
+  // With Masters open on Italic, asking for Zones switches the open group's tab; a pane of its own then reports itself.
+  await page.evaluate(() => stemma.tools.view({ pane: 'zones' }));
+  if (await paneNow() !== 'zones' || !(await page.isVisible('[data-subpane="zones"]'))) fail(`panes: view pane zones with Masters open on Italic reports ${await paneNow()}`);
+  await page.click('[data-rail="samples"]');
+  if (await paneNow() !== 'samples') fail(`panes: Samples after a group's tab reports ${await paneNow()}`);
+  // A stack reports its own id, even opened by a subpane's id, and after that subpane is folded.
+  await page.evaluate(() => stemma.tools.view({ pane: 'kerning' }));
+  if (await paneNow() !== 'metrics' || !(await page.isVisible('[data-subpane="kerning"] .panel-body'))) fail(`panes: view pane kerning reports ${await paneNow()}`);
+  await page.click('#metrics-fold-kerning');
+  if (await paneNow() !== 'metrics') fail(`panes: folding Kerning reports ${await paneNow()}`);
+  await page.click('#metrics-fold-kerning');
   await page.click('[data-rail="glyphs"]');
 
   const found = await page.evaluate(() => stemma.tools.find('all / all >> corner[concave][turnAngle>=80]'));
@@ -227,7 +238,7 @@ const { openPane } = require('./smoke-panes.cjs');
   console.log(`500-node glyph with the Layers group open, drag of 20 nodes over ${stacked.steady.length} frames: frame work median ${stacked.frame.toFixed(2)} ms, worst ${stacked.worst.toFixed(2)} ms (budget 4 ms)`);
   if (stacked.frame > 4) fail(`drag with Layers open: frame work ${stacked.frame.toFixed(2)} ms is over the 4 ms budget`);
   // Opening Metrics on a font with 5,000 kerning pairs mounts Spacing and Kerning together. Kerning alone is slow at this
-  // size already (about 0.8 s on main on 18 December 2026, a follow-up issue), so the group is held to Kerning mounted
+  // size already (about 0.8 s on main on 18 December 2026, issue #556), so the group is held to Kerning mounted
   // on its own plus a quarter: stacking Spacing beside it must not make the pane noticeably slower to open.
   await page.click('[data-rail="glyphs"]');
   const metricsOpen = await page.evaluate(async () => {

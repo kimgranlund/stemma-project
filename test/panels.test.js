@@ -23,7 +23,7 @@ test('every panel and subpane has an id, label, icon, title and mount, and no id
   assert.ok(ids.includes('layers'));
 });
 
-test('the rail has seven panes: four groups and Samples join Glyphs, Selection and Find', () => {
+test('the rail has eight panes until Samples moves to the Proof bar: four groups and Samples join Glyphs, Selection and Find', () => {
   assert.deepEqual(PANELS.map((p) => [p.id, p.label, p.layout ?? null, (p.subpanes ?? []).map((s) => s.id)]), [
     ['structure', 'Layers', 'stack', ['layers', 'components', 'treatments']],
     ['metrics', 'Metrics', 'stack', ['spacing', 'kerning']],
@@ -98,7 +98,7 @@ test('a stacked group mounts every subpane under its header; one that fails show
   assert.deepEqual(seen, ['st'], 'a stack reports its own id');
   g.show('c');
   assert.equal(secs[2].scrolled, 1);
-  assert.deepEqual(seen, ['st', 'c']);
+  assert.deepEqual(seen, ['st', 'st'], 'a stack reports its own id even when a subpane is asked for');
   quiet(stop);
   assert.deepEqual(log, ['mount a', 'mount b', 'mount c', 'stop a', 'stop c'], 'a stop that throws does not stop the others');
 });
@@ -135,6 +135,18 @@ test('a stacked subpane folds away unmounted, stays folded when the group opens 
   el = doc.createElement('div');
   g.mount(el, { storage, subpane: 'a' })();
   assert.equal(readFolded(storage, 'a'), false, 'a pane opened on a folded subpane unfolds it');
+  // The section's own state decides, not storage: with writes refused, a folded subpane asked for by id still opens.
+  const refusing = { getItem: () => null, setItem() { throw new Error('quota'); } };
+  log.length = 0;
+  el = doc.createElement('div');
+  stop = g.mount(el, { storage: refusing });
+  fold('b').fire('click');
+  assert.equal(fold('b').attrs['aria-expanded'], 'false');
+  g.show('b');
+  assert.equal(fold('b').attrs['aria-expanded'], 'true');
+  assert.equal(body('b').hidden, false);
+  assert.deepEqual(log, ['mount a', 'mount b', 'stop b', 'mount b']);
+  stop();
 });
 
 test('a tabbed group mounts only the open tab, remembers it, and opens on a subpane it is asked for', () => {
