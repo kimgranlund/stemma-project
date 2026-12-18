@@ -11,6 +11,7 @@
 // inspector, which leaves one proposal; text keeps 4.5:1 contrast; no page errors.
 
 const { chromium } = require('playwright');
+const { openPane } = require('./smoke-panes.cjs');
 const { contrastReport } = require('./smoke-contrast.cjs');
 
 const url = process.argv[2] ?? 'http://localhost:5173/';
@@ -33,8 +34,8 @@ async function scheme(browser, colorScheme) {
 
   await run('edit addMaster name=Regular id=m-regular location.wght=400 copy=interpolate -- A third master');
   await run('edit setDefaultMaster master=Regular -- Regular is the default');
-  await page.click('[data-rail="masters"]');
-  const P = '[data-pane="masters"]';
+  await openPane(page, 'masters');
+  const P = '[data-subpane="masters"]';
 
   // Add an axis, through the form.
   const before = await depth();

@@ -5,26 +5,196 @@ import assert from 'node:assert/strict';
 import { PANELS } from '../src/ui/panels/index.js';
 import { layersModel, shapeRows } from '../src/ui/panels/layers.js';
 import { mastersModel, locationText, outOfStepText, freeMasterName, shortError, scrubPlace, scrubStart, previewBox, scrubText, parseAxisMap, axisFormArgs, axisMapText } from '../src/ui/panels/masters.js';
-import { readLayout, RAIL_ITEMS } from '../src/ui/layout.js';
+import { readLayout, RAIL_ITEMS, paneHomes } from '../src/ui/layout.js';
+import { groupPanel, readTab, writeTab, readFolded, writeFolded } from '../src/ui/panels/group.js';
 import { layerMetrics } from '../src/core/model.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 
 const store = (v) => ({ getItem: () => JSON.stringify(v), setItem() {} });
 
-test('every panel has an id, label, icon, title and mount, and no id is taken twice', () => {
-  const ids = PANELS.map((p) => p.id);
+test('every panel and subpane has an id, label, icon, title and mount, and no id is taken twice', () => {
+  const all = PANELS.flatMap((p) => [p, ...(p.subpanes ?? [])]);
+  const ids = all.map((p) => p.id);
   assert.equal(new Set([...ids, ...RAIL_ITEMS]).size, ids.length + RAIL_ITEMS.length);
-  for (const p of PANELS) {
+  for (const p of all) {
     for (const k of ['id', 'label', 'icon', 'title']) assert.equal(typeof p[k], 'string', `${p.id}.${k}`);
     assert.equal(typeof p.mount, 'function');
   }
   assert.ok(ids.includes('layers'));
 });
 
+test('the rail has eight panes until Samples moves to the Proof bar: four groups and Samples join Glyphs, Selection and Find', () => {
+  assert.deepEqual(PANELS.map((p) => [p.id, p.label, p.layout ?? null, (p.subpanes ?? []).map((s) => s.id)]), [
+    ['structure', 'Layers', 'stack', ['layers', 'components', 'treatments']],
+    ['metrics', 'Metrics', 'stack', ['spacing', 'kerning']],
+    ['designspace', 'Masters', 'tabs', ['masters', 'zones', 'italic']],
+    ['features', 'Features', 'tabs', ['recipes', 'alternates']],
+    ['samples', 'Samples', null, []],
+  ]);
+  const homes = paneHomes(PANELS);
+  assert.equal(homes.get('zones'), 'designspace');
+  assert.equal(homes.get('kerning'), 'metrics');
+  assert.equal(homes.has('samples'), false, 'a pane of its own is no subpane');
+});
+
 test('the saved layout keeps a panel rail only when that panel is registered', () => {
   assert.equal(readLayout(store({ rail: 'layers' }), [...RAIL_ITEMS, 'layers']).rail, 'layers');
   assert.equal(readLayout(store({ rail: 'layers' })).rail, 'glyphs', 'an unknown rail falls back to Glyphs');
   assert.equal(readLayout(store({ rail: null }), [...RAIL_ITEMS, 'layers']).rail, null);
+});
+
+// ---------------------------------------------------------------- Pane groups (group.js)
+/** Just enough DOM for group.js: elements with children, attributes, dataset, listeners and focus. */
+function fakeDoc() {
+  const doc = {
+    activeElement: null,
+    createTextNode: (t) => ({ textContent: t }),
+    createElement(tag) {
+      const el = {
+        tag, ownerDocument: doc, children: [], attrs: {}, dataset: {}, listeners: {}, className: '', id: '', title: '', type: '', tabIndex: 0,
+        get textContent() { return this._text ?? this.children.map((c) => c.textContent).join(''); },
+        set textContent(t) { this._text = t; this.children = []; },
+        append(...kids) { this._text = undefined; this.children.push(...kids); },
+        setAttribute(k, v) { this.attrs[k] = String(v); },
+        getAttribute(k) { return this.attrs[k] ?? null; },
+        addEventListener(type, fn, { signal } = {}) { (this.listeners[type] ??= []).push(fn); signal?.addEventListener('abort', () => { this.listeners[type] = this.listeners[type].filter((f) => f !== fn); }); },
+        fire(type, e = {}) { for (const fn of this.listeners[type] ?? []) fn({ preventDefault() {}, ...e }); },
+        focus() { doc.activeElement = this; },
+        scrollIntoView() { this.scrolled = (this.scrolled ?? 0) + 1; },
+        find(pred) { for (const c of this.children) { if (pred(c)) return c; const f = c.find?.(pred); if (f) return f; } return null; },
+        findAll(pred, out = []) { for (const c of this.children) { if (pred(c)) out.push(c); c.findAll?.(pred, out); } return out; },
+      };
+      return el;
+    },
+  };
+  return doc;
+}
+const memStore = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)) }; };
+/** A subpane that records its mounts and stops; throwOn: 'mount' or 'stop'. */
+function fakeSub(id, log, throwOn = null) {
+  return {
+    id, label: id[0].toUpperCase() + id.slice(1), icon: 'stack', title: `${id} pane`,
+    mount(el) {
+      log.push(`mount ${id}`);
+      if (throwOn === 'mount') throw new Error('boom');
+      el.append({ textContent: `${id} body` });
+      return () => { log.push(`stop ${id}`); if (throwOn === 'stop') throw new Error('boom'); };
+    },
+  };
+}
+const quiet = (fn) => { const e = console.error; console.error = () => {}; try { return fn(); } finally { console.error = e; } };
+
+test('a stacked group mounts every subpane under its header; one that fails shows a line in its place, and every stop runs', () => {
+  const log = [], seen = [];
+  const g = groupPanel({ id: 'st', label: 'Stack', icon: 'stack', title: 'Stack', layout: 'stack', subpanes: [fakeSub('a', log, 'stop'), fakeSub('b', log, 'mount'), fakeSub('c', log)], headings: { a: 'First' } });
+  const el = fakeDoc().createElement('div');
+  const stop = quiet(() => g.mount(el, { onSubpane: (id) => seen.push(id) }));
+  const secs = el.children;
+  assert.deepEqual(secs.map((x) => x.dataset.subpane), ['a', 'b', 'c']);
+  assert.equal(secs[0].children[0].textContent, 'First', 'a heading replaces a label that repeats the group');
+  assert.equal(secs[1].children[0].textContent, 'B');
+  assert.match(secs[1].textContent, /B failed to open/);
+  assert.match(secs[2].textContent, /c body/);
+  assert.deepEqual(seen, ['st'], 'a stack reports its own id');
+  g.show('c');
+  assert.equal(secs[2].scrolled, 1);
+  assert.deepEqual(seen, ['st', 'st'], 'a stack reports its own id even when a subpane is asked for');
+  quiet(stop);
+  assert.deepEqual(log, ['mount a', 'mount b', 'mount c', 'stop a', 'stop c'], 'a stop that throws does not stop the others');
+});
+
+test('a stacked subpane folds away unmounted, stays folded when the group opens again, and opens when asked for by id', () => {
+  const log = [], seen = [], storage = memStore();
+  const g = groupPanel({ id: 'st', label: 'Stack', icon: 'stack', title: 'Stack', layout: 'stack', subpanes: [fakeSub('a', log), fakeSub('b', log)] });
+  const doc = fakeDoc();
+  let el = doc.createElement('div');
+  let stop = g.mount(el, { storage, onSubpane: (id) => seen.push(id) });
+  const fold = (id) => el.find((x) => x.id === `st-fold-${id}`);
+  const body = (id) => el.find((x) => x.id === `st-body-${id}`);
+  assert.equal(fold('b').attrs['aria-expanded'], 'true');
+  assert.equal(fold('b').attrs['aria-controls'], 'st-body-b');
+  fold('b').fire('click');
+  assert.deepEqual(log, ['mount a', 'mount b', 'stop b'], 'folding stops the subpane');
+  assert.equal(fold('b').attrs['aria-expanded'], 'false');
+  assert.equal(body('b').hidden, true);
+  assert.equal(body('b').textContent, '');
+  assert.equal(readFolded(storage, 'b'), true);
+  stop();
+  log.length = 0;
+  el = doc.createElement('div');
+  stop = g.mount(el, { storage });
+  assert.deepEqual(log, ['mount a'], 'a folded subpane is not mounted when the group opens again');
+  g.show('b');
+  assert.deepEqual(log, ['mount a', 'mount b'], 'opening it by id unfolds it');
+  assert.equal(readFolded(storage, 'b'), false);
+  fold('a').fire('click');
+  fold('a').fire('click');
+  assert.deepEqual(log, ['mount a', 'mount b', 'stop a', 'mount a']);
+  stop();
+  writeFolded(storage, 'a', true);
+  el = doc.createElement('div');
+  g.mount(el, { storage, subpane: 'a' })();
+  assert.equal(readFolded(storage, 'a'), false, 'a pane opened on a folded subpane unfolds it');
+  // The section's own state decides, not storage: with writes refused, a folded subpane asked for by id still opens.
+  const refusing = { getItem: () => null, setItem() { throw new Error('quota'); } };
+  log.length = 0;
+  el = doc.createElement('div');
+  stop = g.mount(el, { storage: refusing });
+  fold('b').fire('click');
+  assert.equal(fold('b').attrs['aria-expanded'], 'false');
+  g.show('b');
+  assert.equal(fold('b').attrs['aria-expanded'], 'true');
+  assert.equal(body('b').hidden, false);
+  assert.deepEqual(log, ['mount a', 'mount b', 'stop b', 'mount b']);
+  fold('b').fire('click');
+  fold('b').fire('click');
+  assert.deepEqual(log.slice(-2), ['stop b', 'mount b'], 'a second fold and unfold by click works with writes refused');
+  assert.equal(fold('b').attrs['aria-expanded'], 'true');
+  stop();
+});
+
+test('a tabbed group mounts only the open tab, remembers it, and opens on a subpane it is asked for', () => {
+  const log = [], seen = [], storage = memStore();
+  const spec = { id: 'tb', label: 'Tabs', icon: 'stack', title: 'Tabs', layout: /** @type {const} */ ('tabs'), subpanes: [fakeSub('a', log), fakeSub('b', log), fakeSub('c', log)] };
+  const g = groupPanel(spec);
+  const doc = fakeDoc();
+  let el = doc.createElement('div');
+  let stop = g.mount(el, { storage, onSubpane: (id) => seen.push(id) });
+  const tabs = () => el.findAll((x) => x.attrs?.role === 'tab');
+  const panel = () => el.find((x) => x.attrs?.role === 'tabpanel');
+  assert.deepEqual(log, ['mount a'], 'only the first tab mounts');
+  assert.deepEqual(tabs().map((t) => t.attrs['aria-selected']), ['true', 'false', 'false']);
+  assert.equal(panel().dataset.subpane, 'a');
+  tabs()[2].fire('click');
+  assert.deepEqual(log, ['mount a', 'stop a', 'mount c']);
+  assert.equal(panel().dataset.subpane, 'c');
+  assert.equal(panel().attrs['aria-labelledby'], 'tb-tab-c');
+  assert.equal(readTab(storage, spec), 'c');
+  // Arrow keys from a tab reached by the keyboard move and focus; after a click (pointer focus) they stay the canvas's.
+  tabs()[2].fire('keydown', { key: 'ArrowRight' });
+  assert.equal(panel().dataset.subpane, 'a', 'the arrows wrap');
+  assert.equal(doc.activeElement, tabs()[0]);
+  tabs()[0].dataset.focusBy = 'pointer';
+  tabs()[0].fire('keydown', { key: 'ArrowRight' });
+  assert.equal(panel().dataset.subpane, 'a');
+  assert.deepEqual(seen, ['a', 'c', 'a']);
+  g.show('b');
+  assert.equal(panel().dataset.subpane, 'b');
+  stop();
+  assert.equal(log.at(-1), 'stop b');
+  tabs()[0].fire('click');
+  assert.equal(log.at(-1), 'stop b', 'a stopped group takes its listeners with it');
+  // Mounted again, it opens on the remembered tab, or on the subpane the pane was opened by.
+  el = doc.createElement('div');
+  stop = g.mount(el, { storage });
+  assert.equal(panel().dataset.subpane, 'b');
+  stop();
+  el = doc.createElement('div');
+  g.mount(el, { storage, subpane: 'c' })();
+  assert.equal(log.at(-2), 'mount c');
+  writeTab(storage, 'tb', 'gone');
+  assert.equal(readTab(storage, spec), 'a', 'a saved tab that no longer exists falls back to the first');
+  assert.equal(readTab({ getItem: () => '{bad' }, spec), 'a');
 });
 
 test('the Layers panel lists masters, paths, treatments and endings for the glyph in view', () => {

@@ -24,7 +24,13 @@ const inPage = () => {
 test('the manifest lists every scene, rail pane, tab and tool the screen is built from', () => {
   const m = uiManifest(PANELS);
   assert.deepEqual(m.scenes.map((x) => x.id), SCENES.map((x) => x.id));
-  assert.deepEqual(m.panes.map((x) => x.id), [...RAIL_ITEMS, ...PANELS.map((p) => p.id)]);
+  assert.deepEqual(m.panes.map((x) => x.id), [...RAIL_ITEMS, ...PANELS.flatMap((p) => [p.id, ...(p.subpanes ?? []).map((s) => s.id)])]);
+  // A group names its subpanes and reads with every tool they read with; a subpane names its group.
+  const designspace = m.panes.find((x) => x.id === 'designspace');
+  assert.deepEqual(designspace.subpanes, ['masters', 'zones', 'italic']);
+  assert.deepEqual(designspace.reads, ['context', 'interpolate', 'check', 'derive']);
+  assert.equal(m.panes.find((x) => x.id === 'zones').group, 'designspace');
+  assert.equal(m.panes.find((x) => x.id === 'samples').group, undefined);
   assert.deepEqual(m.tabs.map((x) => x.id), TABS);
   assert.deepEqual(m.tools.map((x) => x.id), TOOLS.map((t) => t.id));
   for (const list of Object.values(m)) for (const part of list) assert.ok(part.label && part.title, `${part.id} has a label and a title`);
@@ -64,7 +70,7 @@ test('context.view follows the scene, the split, the pane, the tab, the tool and
 
 test('setUi refuses an id the manifest does not have, naming the ones it has', () => {
   const s = inPage();
-  assert.throws(() => s.canvas.setUi({ pane: 'kernign' }), /no pane "kernign"\. Panes: glyphs, selection, find, layers/);
+  assert.throws(() => s.canvas.setUi({ pane: 'kernign' }), /no pane "kernign"\. Panes: glyphs, selection, find, structure, layers/);
   assert.equal(s.tools.context().view.pane, 'glyphs');
 });
 

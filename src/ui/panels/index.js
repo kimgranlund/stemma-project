@@ -1,8 +1,10 @@
-// The panel host's list: every left-rail panel that lives in its own file.
+// The panel host's list: every left-rail pane that lives in this folder.
 // A panel is a module whose default export is a Panel; adding one is a new
-// file here and one line in PANELS, never an edit to app.js, layout.js or
-// index.html (src/ui/panels/INSTRUCTIONS.md). The rail shows them after
-// Glyphs, in this order.
+// file here and one line in a group below or in PANELS, never an edit to
+// app.js, layout.js or index.html (src/ui/panels/INSTRUCTIONS.md). The rail
+// shows them after Selection, in this order. Most panels are subpanes of a
+// group (group.js): the rail has eight panes, not fourteen, and seven once
+// Samples moves into the Proof bar (docs/design/screen-layout.md, 2026-12-18).
 
 import layers from './layers.js';
 import masters from './masters.js';
@@ -15,6 +17,7 @@ import kerning from './kerning.js';
 import zones from './zones.js';
 import spacing from './spacing.js';
 import treatments from './treatments.js';
+import { groupPanel } from './group.js';
 
 /**
  * @typedef {object} PanelContext
@@ -24,29 +27,49 @@ import treatments from './treatments.js';
  * @property {(name: string) => void} selectTab  show a right-pane tab
  * @property {import('./componentsModel.js').Viewport} [viewport]
  *   the canvas zoom and pan (get, set, fit), for a panel that navigates and must put the view back
+ * @property {Storage} [storage]  where a group remembers its open tab (localStorage in the page)
+ * @property {string} [subpane]   the subpane to show first, when the pane was opened by a subpane's id
+ * @property {(id: string) => void} [onSubpane]  a group reports the subpane in view (or its own id for a stack)
  *
  * @typedef {object} Panel
  * @property {string} id      the rail id, also the pane's data-pane and the saved layout's rail value
  * @property {string} label   the rail label and the pane heading
- * @property {string} [railLabel]  a shorter rail label when label is too wide for the 48 px rail (the pane heading keeps label)
  * @property {string} icon    the rail button's icon: a Phosphor name with a file in src/vendor/phosphor/ and an
  *   `.icon-<name>` rule in src/app.css
  * @property {string} title   the rail button's tooltip
  * @property {(el: HTMLElement, ctx: PanelContext) => (void | (() => void))} mount
  *   draw into el while the pane is open; return a function that stops it (ui.effect returns one)
+ * @property {'stack' | 'tabs'} [layout]  a group's: its subpanes stacked under headers, or one tab at a time
+ * @property {Panel[]} [subpanes]  a group's panels; each keeps its id as a pane id the agent can open
+ * @property {(subpane: string) => void} [show]  a group's: bring a subpane into view while it is mounted
  */
+
+/** Layers: what the glyph in view is made of, used together, so stacked. */
+const structure = groupPanel({
+  id: 'structure', label: 'Layers', icon: layers.icon, title: 'Layers: masters and shapes, components and cuts of the glyph in view',
+  layout: 'stack', subpanes: [layers, components, treatments], headings: { layers: 'Masters and shapes' },
+});
+/** Metrics: spacing and kerning, read side by side. */
+const metrics = groupPanel({
+  id: 'metrics', label: 'Metrics', icon: spacing.icon, title: 'Metrics: spacing and kerning',
+  layout: 'stack', subpanes: [spacing, kerning],
+});
+/** Masters: the design space, visited one part at a time, so tabs. */
+const designspace = groupPanel({
+  id: 'designspace', label: 'Masters', icon: masters.icon, title: 'Masters: masters and axes, zones and italic',
+  layout: 'tabs', subpanes: [masters, zones, italic],
+});
+/** Features: glyph recipes and alternates. */
+const features = groupPanel({
+  id: 'features', label: 'Features', icon: recipes.icon, title: 'Features: glyph recipes and alternates',
+  layout: 'tabs', subpanes: [recipes, alternates],
+});
 
 /** @type {Panel[]} */
 export const PANELS = [
-  layers,
-  masters,
-  components,
+  structure,
+  metrics,
+  designspace,
+  features,
   samples,
-  italic,
-  recipes,
-  alternates,
-  kerning,
-  zones,
-  spacing,
-  treatments,
 ];

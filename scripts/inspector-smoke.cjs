@@ -17,6 +17,7 @@
 // contrast; no page errors.
 
 const { chromium } = require('playwright');
+const { openPane } = require('./smoke-panes.cjs');
 const { contrastReport } = require('./smoke-contrast.cjs');
 
 const url = process.argv[2] ?? 'http://localhost:5173/';
@@ -47,8 +48,8 @@ const check = (cond, msg, detail = '') => (cond ? ok(msg) : fail(`${msg}${detail
   // Start from the Masters scene itself, already fitted without the midpoint, so turning the inspector on must refit.
   await page.click('[data-scene="masters"]');
   await page.waitForTimeout(200);
-  await page.click('[data-rail="masters"]');
-  const P = '[data-pane="masters"]';
+  await openPane(page, 'masters');
+  const P = '[data-subpane="masters"]';
   await page.click(`${P} [data-inspect-start]`);
   await page.waitForTimeout(300);
   const inStage = await page.evaluate(() => {

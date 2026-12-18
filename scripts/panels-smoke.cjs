@@ -18,6 +18,7 @@
 // and all visible text in each pane keeps 4.5:1 contrast.
 
 const { chromium } = require('playwright');
+const { openPane } = require('./smoke-panes.cjs');
 const { contrastReport } = require('./smoke-contrast.cjs');
 
 const url = process.argv[2] ?? 'http://localhost:5173/';
@@ -34,7 +35,7 @@ async function run(browser, scheme) {
   await page.goto(url);
   await page.waitForFunction(() => window.stemma?.session);
   const cli = (line) => page.evaluate((l) => window.stemma.run(l), line);
-  const open = async (id) => { await page.click(`[data-rail="${id}"]`); await page.waitForSelector(`[data-pane="${id}"]`); };
+  const open = (id) => openPane(page, id);
   const text = (sel) => page.locator(sel).first().textContent();
   const contrast = async (pane) => {
     // The whole page with the pane open: the report names elements by tag and class, not by pane.
@@ -45,7 +46,7 @@ async function run(browser, scheme) {
 
   // Kerning: nothing picked, then a gap in Proof explained in every master.
   await open('kerning');
-  const K = '[data-pane="kerning"]';
+  const K = '[data-subpane="kerning"]';
   check(/Pick the gap/.test(await text(K)), `${scheme}: Kerning asks for a gap when none is picked`);
   await cli('scene proof vo');
   await cli('gap 0');
@@ -116,7 +117,7 @@ async function run(browser, scheme) {
 
   // Recipes: typed lines are classified; the text survives closing the pane.
   await open('recipes');
-  const R = '[data-pane="recipes"]';
+  const R = '[data-subpane="recipes"]';
   check(/One recipe per line/.test(await text(R)), `${scheme}: Recipes shows how to write a recipe when nothing is typed`);
   await page.fill(`${R} textarea`, 'U+nosuchmark=Unope\nnot a recipe');
   await page.waitForSelector(`${R} li.recipe`);
@@ -134,7 +135,7 @@ async function run(browser, scheme) {
 
   // Italic: add a recipe, a refused change keeps what was typed, preview, clear.
   await open('italic');
-  const I = '[data-pane="italic"]';
+  const I = '[data-subpane="italic"]';
   const files = await page.evaluate(() => !!window.stemma.session.files);
   if (!files) check(/No project store/.test(await text(I)), `${scheme}: Italic says when no project store is attached`);
   else {
@@ -180,7 +181,7 @@ async function run(browser, scheme) {
 
   // Layers: the shape list of o (two contours). Every action draws the rows again; the focus stays on the same row.
   await open('layers');
-  const L = '[data-pane="layers"]';
+  const L = '[data-subpane="layers"]';
   await page.evaluate(() => { const s = window.stemma.session; s.canvas.setGlyph('o'); s.canvas.setSelection([]); });
   await page.waitForSelector(`${L} .shape-row [data-act="up"]`);
   const [p1, p2] = await page.evaluate(() => window.stemma.session.font.glyphs.o.layers[window.stemma.session.state.master].paths.map((p) => p.id));

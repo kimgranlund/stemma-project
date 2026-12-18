@@ -66,6 +66,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `shared-paths.mjs` | Rule X9 (.claude/rules/entry-files.md): a change to a shared contract goes in its own small PR, so other threads can rebase on it. |
 | `skills-smoke.cjs` | Skills smoke test in a real browser. |
 | `smoke-contrast.cjs` | Shared by the browser smokes: a contrast report run in the page (WCAG ratio of each visible element's own text against the first opaque background behind it). |
+| `smoke-panes.cjs` | Opening a rail pane in a browser smoke the way a person does. |
 | `stop-hook.mjs` | Claude Code's Stop hook (.claude/settings.json): before an agent ends its turn with code changed, npm run validate must pass. |
 | `stroke-fuzz.mjs` | Fuzz two-master strokes through addStroke and addExtremes, and count what `check` finds once the outline is rounded as commit rounds it (#483). |
 | `test.mjs` | npm test: every test file in parallel, then the frame-budget tests on their own, so the other files' work does not land in their timings (docs/design/code-rubric.md, 2026-12-14). |
