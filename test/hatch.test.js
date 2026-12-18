@@ -153,6 +153,21 @@ test('hatch edge cases: an outline edge on a strip edge, a counter inside one st
     assert.equal(ringed.length, 1);
     assert.equal(ringed[0].length, 2, 'the outline and its counter, each once');
   }
+  // Upright lines through a notch whose tip lies on a strip edge (x 110, the strip 107..110): both
+  // halves of that line are drawn, at 90° and at 180° turned the other way, not lost as a sliver.
+  const notched = [poly([[50, -3], [267, -3], [267, 605], [50, 605], [50, 417], [110, 301], [50, 185]])];
+  r = hatchParts(partsOfShape(notched), { angle: 90, step: 10, weight: 3, where: 'the notched box' });
+  assert.ok(r.ok);
+  if (r.ok) {
+    assert.equal(r.dropped, 0, 'no line lost');
+    const at110 = r.lines.filter((piece) => piece[0].every((p) => p.x >= 107 - 1e-9 && p.x <= 110 + 1e-9));
+    assert.equal(at110.length, 1, 'the line at x 107 to 110 is one piece, the notch\'s tip touching its edge');
+    // 3 × 608 less the notch's corner in the strip (a triangle 3 wide and 11.6 high).
+    assert.ok(Math.abs(polygonArea(at110[0][0]) - (3 * 608 - 17.4)) < 0.5, `area ${polygonArea(at110[0][0])}`);
+  }
+  const turned = [poly([[-3, 50], [-3, 267], [605, 267], [605, 50], [417, 50], [301, 110], [185, 50]])];
+  r = hatchParts(partsOfShape(turned), { angle: 180, step: 10, weight: 3, where: 'the turned box' });
+  assert.ok(r.ok && r.dropped === 0, JSON.stringify(r.ok ? { dropped: r.dropped } : r));
   // A clockwise outline (sign −1) gives clockwise pieces.
   r = hatchParts(partsOfShape([rect(0, 0, 100, 100).reverse()]), { angle: 30, step: 20, weight: 6, where: 'the square' });
   assert.ok(r.ok);
@@ -168,7 +183,7 @@ test('hatch refuses, with a next step, what would draw nothing or too much (#499
   };
   refused({ step: 6 }, /no wider than the weight of 6, so the lines would touch; use a wider step or a lighter weight/);
   refused({ step: 900 }, /wider than H across the lines \(700\), so nothing would be drawn; use a step under 700/);
-  refused({ step: 1.5, weight: 1 }, /gives 466 lines over H, more than 400; use a step of at least 1.75/);
+  refused({ step: 1.5, weight: 1 }, /gives 466 lines over H, more than 250; use a step of at least 2.8/);
   // Lines so thin against a ragged shape that every piece is a sliver: a comb of 0.2-unit teeth.
   const comb = partsOfShape([poly([[0, 0], [1000, 0], [1000, 1], ...Array.from({ length: 50 }, (_, i) => [[1000 - 20 * i, 1], [1000 - 20 * i, 2], [990 - 20 * i, 2], [990 - 20 * i, 1]]).flat(), [0, 1]])]);
   const r = hatchParts(comb, { angle: 90, step: 20, weight: 15, where: 'the comb' });
@@ -203,15 +218,29 @@ test('the sample o hatched draws in both masters, warns that it does not blend, 
   assert.ok(Math.abs(facts.step - 0.2 * facts.stem) < 0.02 && facts.lineCount > 20);
   const mid = await s.tools.interpolate('o', { at: ['wght=500'] });
   assert.match(mid.places[0].problem, /path counts differ between masters/);
+  // Through the worker pool too: the worker reads the same live outline and refuses the same way.
+  const { handleTask } = await import('../src/workers/tasks.js');
+  const { createWorkerPool } = await import('../src/workers/pool.js');
+  const factory = () => {
+    const w = { onmessage: (/** @type {any} */ _e) => {}, postMessage(/** @type {any} */ msg) { const data = structuredClone(msg); setTimeout(() => w.onmessage({ data: { id: data.id, ok: true, result: handleTask(data.task) } })); }, terminate() {} };
+    return w;
+  };
+  const pool = createWorkerPool({ size: 2, factory });
+  const pooled = createSession({ font: structuredClone(s.font), glyph: 'o', pool });
+  const inPool = await pooled.tools.interpolate('o', { at: ['wght=500'] });
+  assert.equal(inPool.ranIn, 'workers');
+  assert.match(inPool.places[0].problem, /path counts differ between masters/);
+  pool.terminate();
   const { compileVariable } = await import('../src/export/variable.js');
   await assert.rejects(compileVariable(s.font), /not compatible between the masters: o/);
-  // tune takes an angle and a step, and labels the angle in degrees.
+  // tune takes an angle and a step, and labels the angle as a plain number, not in units.
   const id = s.font.glyphs.o.layers['m-light'].treatments[0].id;
   const tuned = await runCommand(s, `tune ${id} --angle 60 --step 14`);
   assert.equal(tuned.applied, true, JSON.stringify(tuned));
   assert.match(tuned.why, /angle 60, step 14 units/);
   assert.deepEqual(Object.keys(tuned.placements[0].effective).sort(), ['angle', 'pattern', 'step', 'weight']);
   assert.equal(tuned.placements[0].perMaster.Bold.angle, 60);
+  assert.ok(tuned.warnings?.some((/** @type {string} */ w) => w.startsWith('hatchDoesNotBlend: o')), 'a tune warns too');
   // Bake keeps each master's own lines.
   const counts = s.font.masters.map((m) => liveLayer(s.font.glyphs.o.layers[m.id], treatmentEnv(s.font, m.id)).layer.paths.length);
   const baked = /** @type {any} */ (s.tools.edit([{ op: 'bakeTreatments', glyph: 'o', args: { ids: [id] }, allMasters: true }]));

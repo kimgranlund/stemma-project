@@ -647,6 +647,7 @@ export function polygonsCross(a, b) {
   return false;
 }
 
+const WIDTH_SORT_OVER = 200; // edges past which chordWidths sorts its points (measured: on the sample n the arithmetic is faster, on a traced zero the sort)
 const WIDTH_GRID = 32; // sample points a side over the shape's bounds
 const WIDTH_DIRECTIONS = 8; // chord directions, every 22.5°, so a stroke at any angle reads at most 2% wide
 const WIDTH_QUANTILE = 0.75;
@@ -697,11 +698,18 @@ function chordWidths(polygons, box, side) {
   /** @type {boolean[] | null} */
   let inside = null;
   const off = new Float64Array(n);
+  const sortedWalk = polygons.reduce((sum, poly) => sum + poly.length, 0) > WIDTH_SORT_OVER;
   for (let k = 0; k < WIDTH_DIRECTIONS; k++) {
     const t = (Math.PI * k) / WIDTH_DIRECTIONS;
     const dx = Math.cos(t), dy = Math.sin(t), nx = -dy, ny = dx;
     for (let i = 0; i < n; i++) off[i] = px[i] * nx + py[i] * ny;
     const st = off[1] - off[0], rs = off[side] - off[0], span = st * (side - 1);
+    // Two ways to find the points whose chord an edge crosses. On an outline of many short edges a
+    // sort of the points by offset, then a binary search per edge, is cheaper; on fewer edges the
+    // sort costs more than it saves, and each grid row's run of columns is found by arithmetic.
+    const order = sortedWalk ? orderBy(off) : null;
+    const sorted = order ? new Float64Array(n) : null;
+    if (order && sorted) for (let s = 0; s < n; s++) sorted[s] = off[order[s]];
     const ahead = new Float64Array(n).fill(Infinity), behind = new Float64Array(n).fill(-Infinity);
     const count = new Int32Array(n);
     for (const poly of polygons) {
@@ -714,9 +722,19 @@ function chordWidths(polygons, box, side) {
         // projection on d is linear in the offset, so it is a + b * off[i].
         const pa = p.x * dx + p.y * dy, qa = q.x * dx + q.y * dy;
         const b = (qa - pa) / (oq - op), a = pa - b * op;
+        if (order && sorted) {
+          // orderBy sorts to a millionth of a unit, so search a hair wide and check exactly.
+          for (let s = lowerBound(sorted, lo - ORDER_SLACK); s < n && sorted[s] < hi + ORDER_SLACK; s++) {
+            const i = order[s];
+            if (!(off[i] >= lo && off[i] < hi)) continue;
+            const along = a + b * off[i] - (px[i] * dx + py[i] * dy);
+            if (along > 0) { count[i]++; if (along < ahead[i]) ahead[i] = along; } else if (along > behind[i]) behind[i] = along;
+          }
+          continue;
+        }
         // The points whose chord the edge crosses: in each grid row the offset is linear in the
-        // column, so they are a run of columns, found by arithmetic (a sort per direction was half
-        // the cost), widened by one and checked exactly. Half-open in offset, so a chord through a
+        // column, so they are a run of columns, found by arithmetic, widened by one and checked
+        // exactly. Half-open in offset, so a chord through a
         // vertex counts it once.
         // Rows too: a row's offsets span [base, base + st * (side - 1)], and base steps by rs a row.
         let r0 = 0, r1 = side - 1;
@@ -749,6 +767,26 @@ function chordWidths(polygons, box, side) {
   for (let i = 0; i < n; i++) if (inside?.[i] && Number.isFinite(shortest[i])) widths.push(shortest[i]);
   return widths;
 }
+
+const ORDER_SCALE = 2 ** 20, ORDER_SLACK = 1e-5;
+/**
+ * The indexes of values in ascending order, to a millionth of a unit. A typed array sorts natively
+ * many times faster than with a comparator, so each value is packed with its index into one whole
+ * number below 2^53 (offsets across a box of up to 100,000 units, up to 16,384 values).
+ * @param {Float64Array} values
+ */
+function orderBy(values) {
+  const n = values.length;
+  let min = Infinity;
+  for (let i = 0; i < n; i++) if (values[i] < min) min = values[i];
+  const keys = new Float64Array(n);
+  for (let i = 0; i < n; i++) keys[i] = Math.round((values[i] - min) * ORDER_SCALE) * WIDTH_ORDER_SLOTS + i;
+  keys.sort();
+  const order = new Uint32Array(n);
+  for (let s = 0; s < n; s++) order[s] = keys[s] % WIDTH_ORDER_SLOTS;
+  return order;
+}
+const WIDTH_ORDER_SLOTS = 16384; // (4 × WIDTH_GRID)², the most points chordWidths samples
 
 /** The first index of a sorted array whose value is at least v. @param {ArrayLike<number>} a @param {number} v */
 function lowerBound(a, v) {

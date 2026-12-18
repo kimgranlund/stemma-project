@@ -126,17 +126,18 @@ test('a drag frame on an o hatched with live lines (#499) redraws them inside th
 });
 
 /**
- * A session whose zero is the traced envelope of the hatched zero in evals/images (two polygons
- * of about 180 and 150 points, as the reference reader gives them), hatched with args.
- * @param {string} args
+ * A session whose zero is the traced envelope of the hatched zero in evals/images, hatched with
+ * args. Traced as curves, the trace tool's default, it is 262 and 229 points (1,571 edges
+ * flattened); as polygons, 183 and 147.
+ * @param {string} args @param {'curves' | 'polygon'} mode
  */
-async function hatchedTracedZero(args) {
+async function hatchedTracedZero(args, mode = 'curves') {
   const { decodeImage, readReference, calibrate, traceReference } = await import('../src/reference/index.js');
   const r = readReference(await decodeImage(new Uint8Array(await readFile(fileURLToPath(new URL('../evals/images/hatched-zero.png', import.meta.url))))));
-  const traced = traceReference(r, calibrate(r, { topUnits: 700, left: 0 }).placement, { mode: 'polygon' });
+  const traced = traceReference(r, calibrate(r, { topUnits: 700, left: 0 }).placement, { mode });
   const s = createSession({ font: createSampleFont(), glyph: 'n' });
   await runCommand(s, 'edit createGlyph glyph=zero width=600 -- New zero');
-  s.tools.edit(traced.paths.map((p) => ({ op: 'addPath', glyph: 'zero', args: { points: p.points.map(([x, y]) => [x, y]), closed: true }, allMasters: true })));
+  s.tools.edit(traced.paths.map((p) => ({ op: 'addPath', glyph: 'zero', args: { points: p.points, closed: true }, allMasters: true })));
   const applied = await runCommand(s, `apply fillLines zero --pattern hatch ${args}`);
   assert.equal(applied.applied, true, JSON.stringify(applied.skipped));
   return s;
@@ -153,12 +154,12 @@ test('a drag frame on a traced zero with a live hatch (#499), its stem measured 
   assert.ok(ms < BUDGET_MS, `a live hatch on a traced zero took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
 });
 
-test('a drag frame on a traced zero hatched near the 400-line cap (#499) redraws inside the budget', async () => {
-  const s = await hatchedTracedZero('--angle 30 --step 1.8 --weight 0.5');
+test('a drag frame on a traced zero hatched near the 250-line cap (#499), in stems, redraws inside the budget', async () => {
+  const s = await hatchedTracedZero('--angle 30 --step 0.024stem --weight 0.006stem', 'polygon');
   const master = s.state.master;
   const layer = s.font.glyphs.zero.layers[master];
   const facts = s.live(layer, master).applied[0];
-  assert.ok(facts.lineCount > 350 && facts.lineCount <= 400, `${facts.lineCount} lines`);
+  assert.ok(facts.lineCount > 220 && facts.lineCount <= 250, `${facts.lineCount} lines`);
   const node = layer.paths[0].points.find((p) => p.kind === 'node').id;
   const ms = frameMedian(layer, (i) => ({ op: 'moveNodes', args: { ids: [node], dx: i % 2 ? -1 : 1, dy: 0 } }), (l) => assert.equal(s.live(l, master).applied.length, 1));
   assert.ok(ms < BUDGET_MS, `${facts.lineCount} live hatch lines on a traced zero took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);

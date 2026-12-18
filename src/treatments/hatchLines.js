@@ -11,14 +11,14 @@
 //            └─────┘   └─────┘        the shape inside the strip: it follows the outline at
 //                     d →              its ends, and a step or a counter is part of its edge.
 //
-// Clipping is linear in the outline's edges per line; no path boolean runs (one took 43 to 56 ms
+// Each strip walks only the outline edges that reach it; no path boolean runs (one took 43 to 56 ms
 // a frame on the sample o and n). Helpers only: fillLines.js plans and applies.
 
 import { polygonArea, pointInPolygon, strokeWidthOf } from '../core/geometry.js';
 
 /** @import { Vec } from '../core/types.js' */
 
-const MAX_LINES = 400;
+const MAX_LINES = 250;
 const STRAIGHT = 0.25; // an end within this many units of its chord is drawn as the chord
 
 /**
@@ -29,7 +29,10 @@ const STRAIGHT = 0.25; // an end within this many units of its chord is drawn as
  */
 export function hatchParts(parts, { angle, step, weight, where }) {
   const t = (angle * Math.PI) / 180;
-  const d = { x: Math.cos(t), y: Math.sin(t) }, n = { x: -d.y, y: d.x };
+  // Exact at right angles: cos 90° is 6e-17, not 0, and that noise put a tip lying on a strip edge
+  // a hair outside it, so its two crossings tied and paired wrongly, and a line was lost.
+  const snap = (/** @type {number} */ v) => (Math.abs(v) < 1e-12 ? 0 : Math.abs(Math.abs(v) - 1) < 1e-12 ? Math.sign(v) : v);
+  const d = { x: snap(Math.cos(t)), y: snap(Math.sin(t)) }, n = { x: -d.y, y: d.x };
   const across = (/** @type {Vec} */ p) => p.x * n.x + p.y * n.y;
   const along = (/** @type {Vec} */ p) => p.x * d.x + p.y * d.y;
   let lo = Infinity, hi = -Infinity;
