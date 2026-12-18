@@ -1229,18 +1229,92 @@ test('stroke: a drop never cuts round the eye of a tight loop: the outline stays
   assert.ok(sweptError(points, widths, paths) < 2);
 });
 
-test('stroke: a closed stroke is left untrimmed, so its masters keep one direction and no side collapses (#339, Fable\'s review of #485, finding 2)', async () => {
-  // Two closed bowls from Fable's bowl fuzz, both clean on main. Trimmed, the first's counter had so few nodes that its
-  // direction, read from the node polygon, reversed in one master (incompatible, wrongDirection); the second's drop left
-  // a two-point inner path (zeroArea). Closed strokes are not trimmed until direction is decided once for every master.
+/** The winding number of a closed outline's contours, flattened, at (x, y). */
+function windingAt(paths, x, y) {
+  const bez = (c, t) => { const u = 1 - t; return [0, 1].map((k) => u * u * u * c[0][k] + 3 * u * u * t * c[1][k] + 3 * u * t * t * c[2][k] + t * t * t * c[3][k]); };
+  let w = 0;
+  for (const { points: P } of paths) {
+    const poly = [], n = P.length;
+    let j = P.findIndex((q) => q[2] !== 'o');
+    for (let c = 0; c < n;) {
+      if (P[(j + 1) % n][2] === 'o') { const cb = [0, 1, 2, 3].map((k) => P[(j + k) % n]); for (let s = 0; s < 24; s++) poly.push(bez(cb, s / 24)); j += 3; c += 3; } else { poly.push(P[j % n]); j++; c++; }
+    }
+    poly.forEach((a, i) => { const b = poly[(i + 1) % poly.length]; if ((a[1] <= y) !== (b[1] <= y) && a[0] + ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) > x) w += b[1] > a[1] ? 1 : -1; });
+  }
+  return w;
+}
+
+test('stroke: a closed stroke runs right side forward and left side back, so the closed D\'s counter stays ink (#488, Fable\'s plan review, finding 1)', () => {
+  // A D-shaped bowl whose Bold width closes its counter: the inner side's offsets cross and its contour inverts. Turned by its
+  // node polygon's area (orient), that contour ran clockwise and cut a hole of about 5,510 square units out of solid ink:
+  // winding 0 at (385, 400), 31.5 units from the skeleton where the half-width is over 33. By construction it is ink.
+  const points = [[400, 486.73], [371.42, 486.73, 'o'], [353.52, 454.85, 'o'], [353.52, 400, 'smooth'], [353.52, 342.47, 'o'], [368.8, 313.27, 'o'], [400, 313.27]];
+  const { paths } = expandStroke({ points, closed: true }, { widths: [65.95, 74.83, 80.35], join: 'round' });
+  assert.notEqual(windingAt(paths, 385, 400), 0);
+  // A counter that stays open keeps its hole, and the ink around it is filled.
+  const open = expandStroke({ points: circle(200), closed: true }, { widths: [40, 40, 40, 40] }).paths;
+  assert.equal(windingAt(open, 0, 0), 0);
+  assert.notEqual(windingAt(open, 200, 0), 0);
+  // Outer counterclockwise and counter clockwise, which a winding test alone cannot tell from both reversed (Fable's review of #493, note 4).
+  const sign = (P) => Math.sign(P.reduce((a, q, i) => { const r = P[(i + 1) % P.length]; return a + q[0] * r[1] - r[0] * q[1]; }, 0)); // control polygon, y up
+  assert.deepEqual(open.map((p) => sign(p.points)), [-1, 1], 'the counter (the left side) clockwise, the outer contour counterclockwise');
+});
+
+test('stroke: a round whose width just closes its counter loses ink at the fold, with no finding: the known cost until closed strokes are trimmed (#488, Fable\'s review of #493)', async () => {
+  // A flat O, 300 by 50, at 52: the half-width is just over the short radius, so the inner side folds at the ends. Its fit is a
+  // lobe of the wrong sign, which cuts the ink at (480, 400), 21 units from the skeleton at a half-width of 26, and the inner
+  // contour still reads as a sound counter. Main's node-polygon sliver turned it the right way (winding 2, wrongDirection).
+  // Recorded in docs/design/glyph-creation.md (17 December); trimming the fold (#488) should flip both assertions.
+  const points = circle(1).map(([x, y, t]) => (t ? [400 + x * 150, 400 + y * 25, t] : [400 + x * 150, 400 + y * 25]));
+  const { paths } = expandStroke({ points, closed: true }, { widths: [52, 52, 52, 52] });
+  assert.equal(windingAt(paths, 480, 400), 0, 'the known hole');
+  assert.ok(!(await strokeFindings({ points, closed: true, width: 52 }, { extremes: false })).includes('wrongDirection'), 'and no finding');
+  // Past the band the construction fills it: at 130 the narrow O of Fable's review is ink at its centre, inside the counter's
+  // contour (winding 2), where main's orient left a hole (winding 0).
+  const narrow = circle(1).map(([x, y, t]) => (t ? [400 + x * 32.55, 400 + y * 151.88, t] : [400 + x * 32.55, 400 + y * 151.88]));
+  assert.notEqual(windingAt(expandStroke({ points: narrow, closed: true }, { widths: [130, 130, 130, 130] }).paths, 400, 400), 0);
+});
+
+test('stroke: a closed stroke\'s contours run the same way in every master, so its nodes pair in order (#488, Fable\'s plan review, finding 1)', () => {
+  // Fable's bowl fuzz, seed 1, stroke 26. Light's counter had a node-polygon area of +729 and Bold's -551, so orient turned
+  // one master's counter and not the other's: paired by index its nodes sat 82.4 units apart, against 8.1 reversed, and
+  // check saw nothing, since the node types read the same either way.
+  const points = [[416.08, 382.95, 'smooth'], [455.71, 420.33, 'o'], [478.51, 455.1, 'o'], [469.05, 465.13, 'smooth'], [458.16, 476.67, 'o'], [416, 447.32, 'o'], [383.92, 417.05, 'smooth'], [341.21, 376.77, 'o'], [321.88, 344.49, 'o'], [330.95, 334.87, 'smooth'], [342.02, 323.13, 'o'], [366.54, 336.22, 'o']];
+  const skeleton = { points, closed: true };
+  const widths = { Light: [24.99, 25.02, 50.92, 27.72], Bold: [39.49, 40.31, 69.11, 42.61] };
+  const plan = strokePlan(skeleton, { join: 'round', masters: Object.values(widths).map((w) => ({ skeleton, widths: w })) });
+  const [light, bold] = Object.values(widths).map((w) => expandStroke(skeleton, { widths: w, join: 'round', plan }).paths.map((p) => p.points.filter((q) => q[2] !== 'o')));
+  for (const k of [0, 1]) {
+    const a = light[k], b = bold[k];
+    assert.equal(a.length, b.length);
+    const apart = (bb) => a.reduce((s, q, j) => s + Math.hypot(q[0] - bb[j][0], q[1] - bb[j][1]), 0) / a.length;
+    assert.ok(apart(b) < apart([b[0], ...b.slice(1).reverse()]), `contour ${k}: paired in order ${apart(b).toFixed(1)} units apart`);
+  }
+});
+
+test('stroke: a D whose counter inverts in one master only stays compatible (#488)', async () => {
+  // Fable's bowl fuzz, seed 1, stroke 106: a D at one width per master. orient turned Bold's counter but not Light's, and
+  // check reported incompatible, structureDiffers and wrongDirection; by construction it reports none.
+  const st = { points: [[400, 430.75], [355.48, 430.75, 'o'], [324.3, 418.94, 'o'], [324.3, 400, 'smooth'], [324.3, 380.93, 'o'], [364.25, 369.25, 'o'], [400, 369.25]], widths: [{ Light: 27.39, Bold: 34.5 }, { Light: 27.39, Bold: 34.5 }, { Light: 27.39, Bold: 34.5 }], join: 'bevel', closed: true };
+  assert.deepEqual((await strokeFindings(st, { extremes: false })).filter((c) => c !== 'missingExtremum'), []);
+});
+
+test('stroke: a closed stroke is left untrimmed, and a D whose width closes its counter is ink where it reads as wrongDirection (#339, #488, Fable\'s review of #485, finding 2)', async () => {
+  // Two closed bowls from Fable's bowl fuzz. Trimmed, the first's counter had so few nodes that its direction, read from the
+  // node polygon, reversed in one master (incompatible, wrongDirection); the second's drop left a two-point inner path
+  // (zeroArea). Closed strokes are not trimmed yet. The second, a D 55 units across at a width of 57.45, has no counter
+  // left: by construction its inner contour runs with the outer one, so the ink is whole and check reports wrongDirection,
+  // where orient turned it clockwise and cut 13 % of the stroke out of the ink with no finding (#488).
   const bowl = { points: [[378.62, 400.46], [377.76, 360.43, 'o'], [386.38, 315.57, 'o'], [398.18, 315.32, 'smooth'], [408.91, 315.09, 'o'], [420.46, 356.73, 'o'], [421.38, 399.54]], closed: true, join: 'bevel', widths: [{ Light: 23.43, Bold: 36.77 }, { Light: 15.36, Bold: 20.96 }, { Light: 12.19, Bold: 16.58 }] };
   const d = { points: [[401.72, 418.79], [377.6, 450.54], [353.51, 440.11, 'o'], [346.84, 416.32, 'o'], [371.14, 397.76]], closed: true, width: 57.45 };
   for (const st of [bowl, d]) {
     const masters = (st.widths ? ['Light', 'Bold'] : [null]).map((m) => ({ skeleton: { points: st.points, closed: true }, widths: st.widths ? st.widths.map((w) => w[m]) : st.points.filter((p) => p[2] !== 'o').map(() => st.width) }));
     const plan = strokePlan({ points: st.points, closed: true }, { join: st.join, masters });
     assert.ok(plan.joins.every((j) => j.left !== 'trim' && j.right !== 'trim') && !plan.drop);
-    assert.deepEqual((await strokeFindings(st, { extremes: false })).filter((c) => c !== 'missingExtremum'), []);
+    assert.deepEqual((await strokeFindings(st, { extremes: false })).filter((c) => c !== 'missingExtremum'), st === d ? ['wrongDirection', 'wrongDirection'] : []); // one in each master
   }
+  const { paths } = expandStroke({ points: d.points, closed: true }, { widths: [57.45, 57.45, 57.45] });
+  assert.notEqual(windingAt(paths, 375, 422), 0, 'the middle of the D, 20 units from its skeleton at a half-width of 28.7');
 });
 
 test('stroke: a trimmed end piece is tested against the grid as it is drawn, from its round cap\'s stop (#339, Fable\'s review of #485, finding 3)', async () => {
