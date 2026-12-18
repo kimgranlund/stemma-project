@@ -7939,7 +7939,7 @@
   {
    "id": "image-trace-line-fill",
    "category": "image",
-   "request": "This zero is drawn in hairlines. Trace its shape for the zero, not the lines.",
+   "request": "This zero is drawn in hairlines. Trace it for the zero: its shape as the outline, and its lines as a live treatment over it.",
    "images": [
     "images/hatched-zero.png"
    ],
@@ -7974,6 +7974,112 @@
      "matchesImage": "zero/Light",
      "image": "images/hatched-zero.png",
      "minIou": 0.85
+    }
+   ]
+  },
+  {
+   "id": "image-trace-hatched-o",
+   "category": "image",
+   "request": "This O is drawn as parallel lines running up to the right. Trace it for the O, with the lines.",
+   "images": [
+    "images/hatched-o.png"
+   ],
+   "calls": [
+    {
+     "tool": "reference",
+     "input": {
+      "action": "calibrate",
+      "image": "sha256:c5fd80c8cf08890bb5f4b0f14b16db11b0a0724cbeab98398895c75bcf7d69a6",
+      "glyph": "O.hatch",
+      "left": 50
+     }
+    },
+    {
+     "tool": "reference",
+     "input": {
+      "action": "trace",
+      "glyph": "O.hatch"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "result": "fill.drawn",
+     "equals": true
+    },
+    {
+     "treatment": "O.hatch/Light",
+     "type": "fillLines",
+     "count": 1
+    },
+    {
+     "matchesImage": "O.hatch/Light",
+     "image": "images/hatched-o.png",
+     "minIou": 0.95
+    },
+    {
+     "ink": "O.hatch/Light",
+     "live": true,
+     "angle": 120,
+     "through": [
+      568,
+      350
+     ],
+     "runs": [
+      24,
+      32
+     ],
+     "widths": 7,
+     "gaps": 11.7,
+     "relativeTolerance": 0.15
+    }
+   ]
+  },
+  {
+   "id": "image-strokes-hatched-h",
+   "category": "image",
+   "request": "Rebuild this H drawn in vertical lines from its strokes, with the lines.",
+   "images": [
+    "images/hatched-h.png"
+   ],
+   "calls": [
+    "reference {\"action\":\"calibrate\",\"image\":\"sha256:68882c6f55a9e3cd981c5886f07f1b6a1831521c50346dcd3ec38e1ba64a43ac\",\"glyph\":\"H.hatch\",\"height\":700,\"left\":50}",
+    "reference {\"action\":\"strokes\",\"glyph\":\"H.hatch\",\"cap\":\"butt\",\"asDrawn\":false}"
+   ],
+   "expect": [
+    {
+     "result": "fill.drawn",
+     "equals": true
+    },
+    {
+     "treatment": "H.hatch/Light",
+     "type": "fillLines",
+     "count": 1
+    },
+    {
+     "matchesImage": "H.hatch/Light",
+     "image": "images/hatched-h.png",
+     "minIou": 0.9
+    },
+    {
+     "ink": "H.hatch/Light",
+     "live": true,
+     "angle": 0,
+     "through": [
+      130,
+      550
+     ],
+     "span": [
+      -80,
+      60
+     ],
+     "runs": [
+      6,
+      8
+     ],
+     "widths": 7,
+     "gaps": 11.7,
+     "relativeTolerance": 0.15
     }
    ]
   },

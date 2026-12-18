@@ -22,6 +22,26 @@ export const zero = (/** @type {number} */ cx, /** @type {number} */ cy, /** @ty
 /** A shape drawn as horizontal lines filling an envelope: weight pixels of ink every pitch pixels. */
 export const hatched = (/** @type {Shape} */ env, pitch = 7, weight = 3) => /** @type {Shape} */ ({ box: env.box, inside: (x, y) => env.inside(x, y) && ((y - env.box[1]) % pitch) < weight });
 
+/**
+ * A shape drawn as straight parallel lines at an angle filling an envelope (#499): weight pixels of
+ * ink every pitch pixels, measured at right angles to the lines. angle is the lines' direction in
+ * image degrees (y down), so lines that run up to the right on screen at 30° are at 150.
+ */
+export const hatchedAt = (/** @type {Shape} */ env, /** @type {number} */ angle, pitch = 8, weight = 3) => {
+  const t = (angle * Math.PI) / 180, nx = -Math.sin(t), ny = Math.cos(t);
+  return /** @type {Shape} */ ({ box: env.box, inside: (x, y) => env.inside(x, y) && ((((x * nx + y * ny) % pitch) + pitch) % pitch) < weight });
+};
+/** An O: an oval ring, its sides stem × h thick and its top and bottom hair × h. */
+export const oval = (/** @type {number} */ cx, /** @type {number} */ cy, /** @type {number} */ h, stem = 0.2, hair = 0.16) => {
+  const b = h / 2, a = 0.42 * h, ai = a - stem * h, bi = b - hair * h;
+  return /** @type {Shape} */ ({ box: [cx - a, cy - b, cx + a, cy + b], inside: (x, y) => ((x - cx) / a) ** 2 + ((y - cy) / b) ** 2 <= 1 && ((x - cx) / ai) ** 2 + ((y - cy) / bi) ** 2 > 1 });
+};
+/** An H: two stems and a bar, stem × h thick, w wide, its top left at (x, y). */
+export const letterH = (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ h, w = 0.8 * h, stem = 0.2) => {
+  const s = stem * h, bar = y + h / 2 - s / 2;
+  return /** @type {Shape} */ ({ box: [x, y, x + w, y + h], inside: (px, py) => py >= y && py < y + h && px >= x && px < x + w && (px < x + s || px >= x + w - s || (py >= bar && py < bar + s)) });
+};
+
 /** An i-like glyph: a stem and a detached dot above it, of the given shape. */
 function iGlyph(/** @type {number} */ x, /** @type {number} */ top, /** @type {number} */ h, /** @type {'round' | 'square' | 'diamond'} */ dot) {
   const w = Math.round(0.17 * h), cx = x + w / 2, r = 0.13 * h;

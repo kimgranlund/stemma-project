@@ -11,7 +11,12 @@ import { cubicAt } from '../core/geometry.js';
 
 const PIECES = 24;
 
-/** Crossings of one path with the line axis = at: [{ v, dir }] where v is the other coordinate. */
+/** @typedef {{ v: number, dir: number }} Hit */
+
+/**
+ * Crossings of one path with the line axis = at: [{ v, dir }] where v is the other coordinate.
+ * @param {any} path @param {'x' | 'y'} axis @param {number} at @param {Hit[]} out
+ */
 function crossings(path, axis, at, out) {
   const other = axis === 'y' ? 'x' : 'y';
   for (const seg of segmentsOf(path)) {
@@ -42,16 +47,46 @@ function crossings(path, axis, at, out) {
   }
 }
 
-/** Runs of ink along a horizontal ({ y }) or vertical ({ x }) line, by nonzero winding. */
+/**
+ * Runs of ink along a horizontal ({ y }) or vertical ({ x }) line, by nonzero winding.
+ * @param {any} layer @param {{ x: number } | { y: number }} line @param {any} [font]
+ * @returns {[number, number][]}
+ */
 export function inkRuns(layer, line, font) {
   const axis = 'y' in line ? 'y' : 'x';
-  const at = line[axis];
-  const paths = [...layer.paths.filter((p) => p.closed), ...(font ? componentPaths(layer, font) : [])];
+  const at = 'y' in line ? line.y : line.x;
+  return runsOf([...layer.paths.filter((/** @type {any} */ p) => p.closed), ...(font ? componentPaths(layer, font) : [])], axis, at);
+}
+
+/**
+ * Runs of ink along an oblique line (#499): the line through `through` at `angle` degrees,
+ * counterclockwise from horizontal, by nonzero winding as inkRuns. Each run is [from, to] in
+ * units along the line from `through`, in the direction of the angle, so widths and gaps are
+ * true lengths along it: at right angles to a hatch, a run is a line's weight.
+ * @param {any} layer @param {{ angle: number, through: [number, number] }} line @param {any} [font]
+ * @returns {[number, number][]}
+ */
+export function inkRunsAlong(layer, { angle, through }, font) {
+  const t = (angle * Math.PI) / 180, dx = Math.cos(t), dy = Math.sin(t);
+  const [ox, oy] = through;
+  // Every point turned so the line is the x axis, then read as a horizontal line at y = 0.
+  const turn = (/** @type {any} */ p) => ({ ...p, x: (p.x - ox) * dx + (p.y - oy) * dy, y: -(p.x - ox) * dy + (p.y - oy) * dx });
+  const paths = [...layer.paths.filter((/** @type {any} */ p) => p.closed), ...(font ? componentPaths(layer, font) : [])].map((/** @type {any} */ p) => ({ ...p, points: p.points.map(turn) }));
+  return runsOf(paths, 'y', 0);
+}
+
+/**
+ * Runs of ink where the line axis = at crosses closed paths, by nonzero winding.
+ * @param {any[]} paths @param {'x' | 'y'} axis @param {number} at @returns {[number, number][]}
+ */
+function runsOf(paths, axis, at) {
+  /** @type {Hit[]} */
   const hits = [];
   for (const path of paths) crossings(path, axis, at, hits);
   hits.sort((p, q) => p.v - q.v);
+  /** @type {[number, number][]} */
   const runs = [];
-  let w = 0, start = null;
+  let w = 0, start = 0;
   for (const h of hits) {
     const was = w;
     w += h.dir;
@@ -62,7 +97,7 @@ export function inkRuns(layer, line, font) {
 }
 
 /** Widths of the runs. */
-export const runWidths = (runs) => runs.map(([a, b]) => b - a);
+export const runWidths = (/** @type {[number, number][]} */ runs) => runs.map(([a, b]) => b - a);
 
 /**
  * A slice across the ink for the Measure tool: the runs of ink and the gaps
@@ -77,7 +112,7 @@ export const runWidths = (runs) => runs.map(([a, b]) => b - a);
 export function inkSlice(layer, line, font) {
   const axis = 'y' in line ? 'y' : 'x';
   const at = axis === 'y' ? /** @type {{ y: number }} */ (line).y : /** @type {{ x: number }} */ (line).x;
-  const span = ([a, b]) => ({ from: a, to: b, width: b - a });
+  const span = (/** @type {[number, number]} */ [a, b]) => ({ from: a, to: b, width: b - a });
   const runs = inkRuns(layer, line, font).map(span);
   const gaps = runs.slice(1).map((r, i) => span([runs[i].to, r.from]));
   return { axis, at, runs, gaps };

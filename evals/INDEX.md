@@ -21,6 +21,8 @@ Eval cases. `geometric.json` holds requests with reference calls and assertions 
 | File | What it is |
 |---|---|
 | `bolt-m.png` |  |
+| `hatched-h.png` |  |
+| `hatched-o.png` |  |
 | `hatched-zero.png` |  |
 | `inline-h.png` |  |
 | `lettering-bands.png` |  |

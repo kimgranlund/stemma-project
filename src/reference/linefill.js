@@ -1,7 +1,8 @@
 // Line-fill: a letterform drawn as lines that fill its shape (hatching, engraved display type),
 // measured as an envelope plus a fill (docs/design/specimen-ingestion.md, issue #299). Measured
 // as it stands, each hairline reads as a stroke and the glyph as a monoline sans; closing the
-// gaps between the lines gives back the letterform they fill.
+// gaps between the lines gives back the letterform they fill. Parallel lines are also measured
+// across them (acrossLines: angle, pitch, weight), so a rebuild can draw them as a live hatch (#499).
 
 import { distanceTo } from './bitmap.js';
 import { strokeWidths, quantile } from './brief.js';
@@ -110,7 +111,7 @@ function strandsOf(mask, envelope, width, height) {
  * null where they could not be read, and kept (with the answer false) where they were.
  * @typedef {{ lineFill: boolean, envelope: Uint8Array | null, weight: number, gap: number | null, pitch: number | null,
  *   strands: number | null, closing: number, direction: ReturnType<typeof directionOf> | null,
- *   envWidth?: number, inkShare?: number, regularity?: number | null }} LineFill
+ *   envWidth?: number, inkShare?: number, regularity?: number | null, across?: ReturnType<typeof acrossLines> }} LineFill
  */
 
 /**
@@ -154,12 +155,191 @@ export function lineFillOf(mask, width, height) {
   if (!lineFill) return { ...no, gap, strands: Math.round(strands * 10) / 10, inkShare: Math.round(share * 100) / 100, envWidth };
   // The spread of the pitch says how regular the lines are.
   const spreadGap = gaps.length ? (quantile(gaps, 0.75) - quantile(gaps, 0.25)) / (gap || 1) : null;
+  const direction = directionOf(mask, width, height);
   return {
     lineFill, envelope, weight, gap, pitch, envWidth,
     strands: Math.round(strands * 10) / 10,
     inkShare: Math.round(share * 100) / 100,
     regularity: spreadGap == null ? null : Math.round(spreadGap * 100) / 100,
     closing: r,
-    direction: directionOf(mask, width, height),
+    direction,
+    across: direction.mode === 'parallel' && direction.angle != null ? acrossLines(mask, envelope, width, height, direction.angle) : null,
   };
 }
+
+/** Quarter-pixel bins for the projections across the lines. */
+const BINS_PER_PX = 4;
+/** The search round directionOf's angle: ±10° in steps of 0.5°. */
+const SEARCH = 10, SEARCH_STEP = 0.5;
+/** Envelope pixels per bin below which an offset is the envelope's edge, not a line or a gap. */
+const EDGE_SHARE = 0.1;
+/** At most this many envelope pixels are projected per angle; a larger image is sampled on a stride. */
+const MAX_PROJECTED = 120000;
+
+/**
+ * The share of the envelope that is ink at each offset across lines running at `angle` (image
+ * degrees, y down): each pixel's square spread evenly over the quarter-pixel bins its projection
+ * covers, for the ink and the envelope alike, then ink over envelope where the envelope is not
+ * its own thin edge (NaN there). A fill's lines make this a square wave of the pitch.
+ * @param {ArrayLike<number>} xs @param {ArrayLike<number>} ys @param {Uint8Array} inkAt envelope samples' ink, 0 or 1 @param {number} angle
+ */
+function profileAt(xs, ys, inkAt, angle) {
+  const t = (angle * Math.PI) / 180;
+  const nx = -Math.sin(t), ny = Math.cos(t);
+  const half = (Math.abs(nx) + Math.abs(ny)) / 2;
+  let lo = Infinity, hi = -Infinity;
+  for (let i = 0; i < xs.length; i++) { const o = (xs[i] + 0.5) * nx + (ys[i] + 0.5) * ny; if (o < lo) lo = o; if (o > hi) hi = o; }
+  const origin = lo - half - 1;
+  const size = Math.ceil((hi + half + 1 - origin) * BINS_PER_PX) + 1;
+  const ink = new Float64Array(size), env = new Float64Array(size);
+  const span = 2 * half * BINS_PER_PX;
+  for (let i = 0; i < xs.length; i++) {
+    const a = ((xs[i] + 0.5) * nx + (ys[i] + 0.5) * ny - half - origin) * BINS_PER_PX, b = a + span;
+    const k = inkAt[i];
+    for (let bin = Math.floor(a); bin < b; bin++) {
+      const share = (Math.min(b, bin + 1) - Math.max(a, bin)) / span;
+      env[bin] += share;
+      if (k) ink[bin] += share;
+    }
+  }
+  let most = 0;
+  for (let i = 0; i < size; i++) if (env[i] > most) most = env[i];
+  const ratio = new Float64Array(size);
+  for (let i = 0; i < size; i++) ratio[i] = env[i] >= EDGE_SHARE * most ? ink[i] / env[i] : NaN;
+  return ratio;
+}
+
+/** Variance of a profile's readable bins. @param {Float64Array} p */
+function varianceOf(p) {
+  let n = 0, sum = 0, sq = 0;
+  for (const v of p) if (v === v) { n++; sum += v; sq += v * v; }
+  return n ? sq / n - (sum / n) ** 2 : 0;
+}
+
+/**
+ * The lines measured across them (issue #499): the angle refined round directionOf's estimate,
+ * keeping the projection whose profile varies most (the lines line up with the bins, so the
+ * profile is sharpest), then the pitch by autocorrelation of that profile and the weight from
+ * its runs of ink. The profile is ink over envelope at each offset, so the envelope's own shape
+ * (an O wider at its middle) does not add to the variance.
+ * @param {Uint8Array} mask @param {Uint8Array} envelope @param {number} width @param {number} height @param {number} estimate image degrees
+ * @returns {{ angle: number, fontAngle: number, pitch: number, weight: number } | null}
+ */
+function acrossLines(mask, envelope, width, height, estimate) {
+  let count = 0;
+  for (let p = 0; p < envelope.length; p++) if (envelope[p]) count++;
+  if (count < 64) return null;
+  // A large envelope is sampled one pixel per stride × stride block, at a place in the block that
+  // moves from block to block (a fixed hash), so the samples do not line up with lines that run
+  // along the rows or columns: one fixed pixel per block aliased with them, and their weight snapped
+  // to a multiple of the stride (review of #499 PR C). Each sample is projected as its own pixel,
+  // not spread over the block, which blurred the profile by the stride and read lines heavy.
+  const stride = Math.max(1, Math.ceil(Math.sqrt(count / MAX_PROJECTED)));
+  const xs = [], ys = [], ink = [];
+  for (let y = 0; y < height; y += stride) for (let x = 0; x < width; x += stride) {
+    const h = stride === 1 ? 0 : Math.imul((x / stride) ^ Math.imul(y / stride, 0x9e3779b1), 0x85ebca6b) >>> 0;
+    const px = Math.min(width - 1, x + (h % stride)), py = Math.min(height - 1, y + ((h >>> 16) % stride));
+    const p = py * width + px;
+    if (envelope[p]) { xs.push(px); ys.push(py); ink.push(mask[p]); }
+  }
+  const sx = Float64Array.from(xs), sy = Float64Array.from(ys), K = Uint8Array.from(ink);
+  const variances = [];
+  for (let k = -SEARCH / SEARCH_STEP; k <= SEARCH / SEARCH_STEP; k++) variances.push(varianceOf(profileAt(sx, sy, K, estimate + k * SEARCH_STEP)));
+  let best = 0;
+  for (let i = 1; i < variances.length; i++) if (variances[i] > variances[best]) best = i;
+  // Between the steps: the peak of the parabola through the best and its neighbours.
+  let shift = 0;
+  if (best > 0 && best < variances.length - 1) {
+    const a = variances[best - 1], b = variances[best], c = variances[best + 1], den = a - 2 * b + c;
+    if (den < 0) shift = Math.max(-0.5, Math.min(0.5, (0.5 * (a - c)) / den));
+  }
+  const angle = estimate + (best - SEARCH / SEARCH_STEP + shift) * SEARCH_STEP;
+  const profile = profileAt(sx, sy, K, angle);
+  const pitch = periodOf(profile);
+  if (pitch == null) return null;
+  const weight = inkRunOf(profile, pitch);
+  if (weight == null) return null;
+  const image = ((angle % 180) + 180) % 180;
+  // Rounded, then taken mod 180 again, so 179.96 reads 0, not 180.
+  return { angle: round1(image) % 180, fontAngle: round1((180 - image) % 180) % 180, pitch: round2(pitch), weight: round2(weight) };
+}
+
+/**
+ * The period of a profile in pixels: the first peak of its autocorrelation after it first falls
+ * below zero, placed between bins by a parabola, then read again from the furthest peak at a
+ * whole number of periods that still stands out, which divides the error of one bin by that number.
+ * @param {Float64Array} profile @returns {number | null}
+ */
+function periodOf(profile) {
+  let n = 0, sum = 0;
+  for (const v of profile) if (v === v) { n++; sum += v; }
+  if (n < 8 * BINS_PER_PX) return null;
+  const mean = sum / n;
+  const r = Float64Array.from(profile, (v) => (v === v ? v - mean : 0));
+  const most = Math.floor(r.length / 2);
+  const ac = new Float64Array(most + 1);
+  for (let lag = 0; lag <= most; lag++) { let s = 0; for (let i = 0; i + lag < r.length; i++) s += r[i] * r[i + lag]; ac[lag] = s; }
+  if (!(ac[0] > 0)) return null;
+  let lag = 1;
+  while (lag < most && ac[lag] > 0) lag++;
+  /** The highest bin of the autocorrelation in [from, to), placed between bins. */
+  const peak = (/** @type {number} */ from, /** @type {number} */ to) => {
+    let at = -1;
+    for (let i = Math.max(1, from); i < Math.min(most, to); i++) if (at < 0 || ac[i] > ac[at]) at = i;
+    if (at < 1) return null;
+    const a = ac[at - 1], b = ac[at], c = ac[at + 1] ?? b, den = a - 2 * b + c;
+    return { at: at + (den < 0 ? (0.5 * (a - c)) / den : 0), height: b };
+  };
+  // The first peak: the highest bin before the correlation falls below zero again.
+  let end = lag;
+  while (end < most && ac[end] <= 0) end++;
+  let stop = end;
+  while (stop < most && ac[stop] > 0) stop++;
+  const first = peak(end, stop);
+  if (!first || first.height < 0.2 * ac[0]) return null;
+  let period = first.at;
+  for (let k = 2; k * first.at < most; k++) {
+    const next = peak(Math.floor(k * period - period / 4), Math.ceil(k * period + period / 4));
+    if (!next || next.height < 0.5 * first.height) break;
+    period = next.at / k;
+  }
+  return period / BINS_PER_PX;
+}
+
+/**
+ * The lines' weight in pixels: the median length of the profile's runs at or above half its
+ * swing, counting only runs with readable bins on both sides and no longer than a pitch.
+ * @param {Float64Array} profile @param {number} pitch pixels @returns {number | null}
+ */
+function inkRunOf(profile, pitch) {
+  const values = [...profile].filter((v) => v === v).sort((a, b) => a - b);
+  if (!values.length) return null;
+  const low = values[Math.floor(0.1 * (values.length - 1))], high = values[Math.floor(0.9 * (values.length - 1))];
+  const half = (low + high) / 2;
+  /** @type {number[]} */
+  const runs = [];
+  let start = -1, open = false;
+  for (let i = 0; i < profile.length; i++) {
+    const v = profile[i];
+    if (v !== v) { start = -1; open = false; continue; }
+    const on = v >= half;
+    // A run counts only when the bin before it is readable, so its start is a real crossing.
+    if (on && !open) { open = true; start = i > 0 && profile[i - 1] === profile[i - 1] ? i : -1; }
+    if (!on && open) {
+      open = false;
+      if (start >= 0) {
+        // The run's ends placed where the profile crosses half, between bins.
+        const a = start - (profile[start] - half) / (profile[start] - profile[start - 1]);
+        const b = i - 1 + (profile[i - 1] - half) / (profile[i - 1] - profile[i]);
+        const len = (b - a) / BINS_PER_PX;
+        if (len < pitch) runs.push(len);
+      }
+    }
+  }
+  if (!runs.length) return null;
+  runs.sort((a, b) => a - b);
+  return runs[runs.length >> 1];
+}
+
+const round1 = (/** @type {number} */ v) => Math.round(v * 10) / 10;
+const round2 = (/** @type {number} */ v) => Math.round(v * 100) / 100;

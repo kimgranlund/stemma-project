@@ -23,7 +23,7 @@ import { measures } from '../src/measure/index.js';
 import { createMemoryFS } from '../src/store/fs.js';
 import { createProjectStore } from '../src/store/store.js';
 import { createFileService } from '../src/store/files.js';
-import { inkRuns } from '../src/measure/ink.js';
+import { inkRuns, inkRunsAlong } from '../src/measure/ink.js';
 import { liveLayer, treatmentEnv } from '../src/treatments/index.js';
 import { checkContract } from '../test/support/contracts.js';
 import { applyCalt } from '../src/core/alternates.js';
@@ -544,23 +544,36 @@ export function assertOne(a, ctx) {
     return null;
   }
   if ('ink' in a) {
-    // { ink: 'K/Light', y: 350 (or x), runs: 2, widths: [40, 40], gaps: [180], first: [80, 120] }: the runs of ink a
+    // { ink: 'K/Light', y: 350 (or x, or angle with through), runs: 2, widths: [40, 40], gaps: [180], first: [80, 120] }: the runs of ink a
     // horizontal or vertical line crosses, by nonzero winding, so stem widths and stroke joins are graded.
     // live: true reads the outline as drawn, with its live treatments (ink traps, serifs) applied.
+    // An oblique scan (#499): angle (degrees, counterclockwise) and through: [x, y] give the line, and
+    // positions are units along it from through; span: [from, to] keeps only the runs inside that
+    // stretch (one stem of an H). runs may be a range [min, max]; widths and gaps may be one number
+    // every run or gap must have; relativeTolerance (a share, such as 0.15) replaces tolerance for them.
     const loc = locate(font, a.ink + '/');
     const layer = a.live ? liveLayer(loc.layer, treatmentEnv(font, masterById(font, a.ink.split('/')[1]).id)).layer : loc.layer;
-    const line = 'y' in a ? { y: a.y } : { x: a.x };
-    const runs = inkRuns(layer, line, font);
-    const at = 'y' in a ? `y=${a.y}` : `x=${a.x}`;
+    const oblique = 'angle' in a;
+    if (oblique && !(Array.isArray(a.through) && a.through.length === 2)) return `${a.ink}: an oblique ink scan needs through: [x, y], the point its line passes through, beside angle ${a.angle}`;
+    const all = oblique ? inkRunsAlong(layer, { angle: a.angle, through: a.through }, font) : inkRuns(layer, 'y' in a ? { y: a.y } : { x: a.x }, font);
+    const runs = a.span ? all.filter(([p, q]) => p >= a.span[0] && q <= a.span[1]) : all;
+    const at = oblique ? `${a.angle}° through ${JSON.stringify(a.through)}${a.span ? ` over ${JSON.stringify(a.span)}` : ''}` : 'y' in a ? `y=${a.y}` : `x=${a.x}`;
     const shown = JSON.stringify(runs.map(([p, q]) => [Math.round(p * 10) / 10, Math.round(q * 10) / 10]));
-    if ('runs' in a && runs.length !== a.runs) return `${a.ink} at ${at} has ${runs.length} runs of ink ${shown}, expected ${a.runs}`;
+    const near = (/** @type {number} */ v, /** @type {number} */ want) => ('relativeTolerance' in a ? Math.abs(v - want) <= a.relativeTolerance * Math.abs(want) : close(v, want, tol));
+    if ('runs' in a) {
+      const [lo, hi] = Array.isArray(a.runs) ? a.runs : [a.runs, a.runs];
+      if (runs.length < lo || runs.length > hi) return `${a.ink} at ${at} has ${runs.length} runs of ink ${shown}, expected ${lo === hi ? lo : `${lo} to ${hi}`}`;
+    }
     if ('widths' in a) {
-      if (runs.length !== a.widths.length || runs.some(([p, q], i) => !close(q - p, a.widths[i], tol))) return `${a.ink} at ${at} has runs ${shown}, expected widths ${JSON.stringify(a.widths)}`;
+      const widths = runs.map(([p, q]) => q - p);
+      const bad = Array.isArray(a.widths) ? widths.length !== a.widths.length || widths.some((w, i) => !near(w, a.widths[i])) : !widths.length || widths.some((w) => !near(w, a.widths));
+      if (bad) return `${a.ink} at ${at} has runs ${shown}, so widths ${JSON.stringify(widths.map((w) => Math.round(w * 10) / 10))}, expected ${Array.isArray(a.widths) ? JSON.stringify(a.widths) : `each ${a.widths}`}`;
     }
     // gaps: the white between neighbouring runs, such as the counter between H's two stems.
     if ('gaps' in a) {
       const gaps = runs.slice(1).map(([p], i) => p - runs[i][1]);
-      if (gaps.length !== a.gaps.length || gaps.some((g, i) => !close(g, a.gaps[i], tol))) return `${a.ink} at ${at} has runs ${shown}, so gaps ${JSON.stringify(gaps.map((g) => Math.round(g * 10) / 10))}, expected ${JSON.stringify(a.gaps)}`;
+      const bad = Array.isArray(a.gaps) ? gaps.length !== a.gaps.length || gaps.some((g, i) => !near(g, a.gaps[i])) : !gaps.length || gaps.some((g) => !near(g, a.gaps));
+      if (bad) return `${a.ink} at ${at} has runs ${shown}, so gaps ${JSON.stringify(gaps.map((g) => Math.round(g * 10) / 10))}, expected ${Array.isArray(a.gaps) ? JSON.stringify(a.gaps) : `each ${a.gaps}`}`;
     }
     if ('first' in a && !(runs[0] && close(runs[0][0], a.first[0], tol) && close(runs[0][1], a.first[1], tol))) return `${a.ink} at ${at}: first run is ${shown}, expected ${JSON.stringify(a.first)}`;
     return null;

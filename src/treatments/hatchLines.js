@@ -67,7 +67,9 @@ export function hatchParts(parts, { angle, step, weight, where }) {
   for (let j = 0; j < count; j++) {
     const c = centre(j);
     for (const [pi, part] of parts.entries()) {
-      for (const contours of clipStrip(measured[pi], j, c - weight / 2, c + weight / 2, along)) {
+      const clipped = clipStrip(measured[pi], j, c - weight / 2, c + weight / 2, along);
+      dropped += clipped.lost;
+      for (const contours of clipped.pieces) {
         const area = contours.reduce((sum, k) => sum + Math.abs(polygonArea(k)) * (k === contours[0] ? 1 : -1), 0);
         if (area < (weight * weight) / 4) { dropped++; continue; }
         const oriented = contours.map((k, i) => canonical(orient(k, i === 0 ? part.sign : -part.sign), across, along));
@@ -98,7 +100,8 @@ export function hatchStem(parts) {
  * @param {Measured[]} measured the part's contours, outer first, with their offsets across the lines
  * @param {number} j the strip's index @param {number} a @param {number} b
  * @param {(p: Vec) => number} along
- * @returns {Vec[][][]}
+ * @returns {{ pieces: Vec[][][], lost: number }} lost: pieces whose ends were straight enough to
+ *   close as one chord, so they enclose nothing; counted with the slivers
  */
 function clipStrip(measured, j, a, b, along) {
   const contours = measured.map((m) => m.k);
@@ -113,6 +116,7 @@ function clipStrip(measured, j, a, b, along) {
   }
   /** @type {Vec[][]} */
   const outers = [];
+  let lost = 0;
   if (chains.length) {
     // On each edge, the crossings in order along it pair up into the stretches of ink on that edge.
     // Each crossing carries its chain, and once paired its partner, so the walk needs no lookups.
@@ -145,16 +149,17 @@ function clipStrip(measured, j, a, b, along) {
       }
       const clean = dedupe(loop);
       if (clean.length >= 3) outers.push(clean);
+      else lost++;
     }
   }
   // An outer wholly inside the strip is one piece with every counter: they lie inside it, so
   // inside the strip too, and nothing was cut. Otherwise a counter wholly inside the strip is a
   // counter of the piece round it.
-  if (whole[0] === contours[0]) return [whole];
+  if (whole[0] === contours[0]) return { pieces: [whole], lost };
   /** @type {Vec[][][]} */
   const pieces = outers.map((o) => [o]);
   for (const k of whole) pieces.find((p) => pointInPolygon(k[0], p[0]))?.push(k);
-  return pieces;
+  return { pieces, lost };
 }
 
 /** @typedef {{ edge: 0 | 1, at: Vec, s?: number, chain?: Chain, partner?: Crossing }} Crossing */
