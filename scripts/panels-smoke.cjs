@@ -181,6 +181,14 @@ async function run(browser, scheme) {
     await page.waitForFunction((sel) => !document.querySelector(`${sel} [data-sample="smoke"]`), S);
     ok(`${scheme}: Samples deletes the sample`);
   }
+  // Leaving the Proof scene without a click (the CLI, the agent) closes it too.
+  await cli('scene letter');
+  const gone = await page.waitForFunction(() => !document.querySelector('#samples-popover:popover-open'), null, { timeout: 2000 }).then(() => true, () => false);
+  check(gone, `${scheme}: Samples closes when the Proof scene goes`);
+  await cli('scene proof HOH');
+  await page.locator('[data-proof-samples]:visible').first().click();
+  await page.waitForSelector(`${S}:popover-open h3`);
+  check(await page.evaluate(() => getComputedStyle(document.querySelector('#samples-popover h3')).fontSize === getComputedStyle(document.querySelector('#samples-popover h2')).fontSize), `${scheme}: Samples' section names take the panes' type`);
   await page.keyboard.press('Escape');
   // The toggle event that unmounts it is queued after the popover closes.
   const shut = await page.waitForFunction(() => !document.querySelector('#samples-popover:popover-open') && document.querySelector('#samples-popover .panel-body').textContent === '', null, { timeout: 2000 }).then(() => true, () => false);

@@ -83,7 +83,7 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 .left-pane[hidden] { display: none; }
 .pane-body { flex: 1; overflow: auto; padding: var(--text-edge) var(--panel-inset); min-height: 0; }
 .pane h2, .tab-panel h2 { font-size: var(--text-ui); line-height: var(--line-ui); font-weight: 600; color: var(--ink); margin: var(--inset) 0 var(--text-edge); }
-.pane h3 { font-size: var(--text-ui); line-height: var(--line-ui); color: var(--ink); font-weight: 600; margin: var(--gap-fields) 0 var(--gap-label); }
+.pane h3, .samples-popover h3 { font-size: var(--text-ui); line-height: var(--line-ui); color: var(--ink); font-weight: 600; margin: var(--gap-fields) 0 var(--gap-label); }
 .pane-foot { border-top: var(--border) solid var(--line); padding: var(--text-edge) var(--panel-inset); max-height: 45%; overflow: auto; }
 .plain { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: var(--composite-edge); }
 .plain.layer-intermediates { margin: var(--composite-edge) 0 var(--composite-edge) var(--slot); }

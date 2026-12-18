@@ -81,5 +81,10 @@ export function mountSamplesPopover({ session, ui, root = document }) {
       body.textContent = 'Samples failed to open. The error is in the console.';
     }
   }, { signal });
-  return { dispose: () => { ac.abort(); close(); pop.remove(); } };
+  // Samples belong to the Proof scene: when no half shows Proof any more (the agent's view, the CLI's scene, a key),
+  // the popover closes with it, as a click elsewhere would close it.
+  const stopFollow = ui.effect(() => [ui.scene(), ui.split()], ([scene, split]) => {
+    if (scene !== 'proof' && split !== 'proof' && pop.matches(':popover-open')) pop.hidePopover();
+  });
+  return { dispose: () => { ac.abort(); stopFollow(); close(); pop.remove(); } };
 }
