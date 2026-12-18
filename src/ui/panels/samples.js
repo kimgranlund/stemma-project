@@ -147,7 +147,7 @@ function Pane({ session, ui }) {
       </ul>
       <Show when=${() => model()?.showing}><p class="small"><button type="button" class="link-btn" data-act="cancel" onClick=${() => act(() => files.sample({ action: 'cancel' }))}>Back to the text before the recall</button></p></Show>
       <h3>Save the proof text</h3>
-      <form data-form="save" class="small" onSubmit=${save}>
+      <form data-form="save" onSubmit=${save}>
         <p class="muted">${() => model()?.saveText}</p>
         <label>Name <input name="name" required size="10" disabled=${() => !model()?.canSave} /></label>
         <label>Occurrence <input name="occurrence" size="6" placeholder="last E" disabled=${() => !model()?.canSave} /></label>
@@ -155,7 +155,7 @@ function Pane({ session, ui }) {
       </form>
       <h3>Compare with a downloaded file</h3>
       <p class="small muted">Compare runs on the last build of this session. To check the file you received, pick it here; it is named by its SHA-256, not its file name.</p>
-      <label class="small">Font file <input type="file" data-act="pick" accept=".otf,.ttf,font/otf,font/ttf" onChange=${pick} /></label>
+      <label>Font file <input type="file" data-act="pick" accept=".otf,.ttf,font/otf,font/ttf" onChange=${pick} /></label>
       <Show when=${error}><p class="small" role="alert">${error}</p></Show>
       <Show when=${compared}>${() => {
         const c = compared();

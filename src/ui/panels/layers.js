@@ -97,11 +97,11 @@ function Layers({ session, ui }) {
     <h3>Masters</h3>
     <ul class="plain">${() => m().masters.map((ms) => tpl`<li><button type="button" class="link-btn" data-master=${ms.id} aria-pressed=${String(ms.current)} onClick=${() => session.canvas.setMaster(ms.id)}>${ms.name}</button>${ms.intermediates.length ? tpl`<ul class="plain layer-intermediates">${ms.intermediates.map((im) => tpl`<li><button type="button" class="link-btn" data-master=${im.id} data-intermediate aria-pressed=${String(im.current)} title=${`Intermediate layer ${im.name} of ${ms.name}`} onClick=${() => session.canvas.setMaster(im.id)}>${im.name}</button></li>`)}</ul>` : ''}</li>`)}</ul>
     <h3>${() => `Shapes in ${m().glyph}`}</h3>
-    <ul class="plain small shape-list">${() => m().paths.length ? '' : tpl`<li class="muted">No shapes</li>`}${() => m().paths.map(Shape)}</ul>
+    <ul class="plain shape-list">${() => m().paths.length ? '' : tpl`<li class="muted">No shapes</li>`}${() => m().paths.map(Shape)}</ul>
     <h3>Live treatments</h3>
-    <ul class="plain small">${() => m().live.length ? m().live.map(Item) : tpl`<li class="muted">None</li>`}</ul>
+    <ul class="plain">${() => m().live.length ? m().live.map(Item) : tpl`<li class="muted">None</li>`}</ul>
     <h3>Stroke endings</h3>
-    <ul class="plain small">${() => !m().endings ? tpl`<li class="muted">Not confirmed yet</li>` : m().endings.length ? m().endings.map(Item) : tpl`<li class="muted">None (confirmed)</li>`}</ul>`}</${Show}>`;
+    <ul class="plain">${() => !m().endings ? tpl`<li class="muted">Not confirmed yet</li>` : m().endings.length ? m().endings.map(Item) : tpl`<li class="muted">None (confirmed)</li>`}</ul>`}</${Show}>`;
 }
 
 /** @type {import('./index.js').Panel} */

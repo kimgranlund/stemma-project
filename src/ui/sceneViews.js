@@ -228,7 +228,7 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
         <input data-proof-text aria-label="Proof text" spellcheck="false" autocomplete="off" placeholder="Type to proof; /name spells a glyph by name" value="${escapeHtml(session.state.proofText ?? '')}">
         <button type="button" class="link-btn small" data-proof-kerning aria-pressed="${s.proofKerning}" title="Draw the proof with kerning, or without it to compare. The kerning itself does not change.">Kerning</button>
         <span class="muted small">${masters.map((m) => escapeHtml(m.name)).join(', ')}${missing.length ? ` · not in this font: ${escapeHtml(missing.join(' '))}` : ''}</span>
-        ${rule ? `<label class="small" title="Simulates the font's contextual alternates rule as export writes it; the font is not changed"><input type="checkbox" data-proof-calt${caltOn ? ' checked' : ''}> calt (simulated${caltOn ? `, ${swapped} swapped` : ''})</label>` : ''}
+        ${rule ? `<label title="Simulates the font's contextual alternates rule as export writes it; the font is not changed"><input type="checkbox" data-proof-calt${caltOn ? ' checked' : ''}> calt (simulated${caltOn ? `, ${swapped} swapped` : ''})</label>` : ''}
       </form>
       ${occ ? occurrenceBarHtml(occ) : ''}
       ${gap != null ? `<p class="proof-gap-readout small" data-proof-readout>${proofGapReadout(font, shown[gap].glyph, shown[gap + 1].glyph, parent)}</p>` : ''}

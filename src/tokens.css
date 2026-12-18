@@ -2,22 +2,13 @@
 /* The UI's lengths: the ui-geometry skill's affine preset at n = 13px (docs/design/ui-geometry.md). */
 /* Snapped to whole px: --icon-md 15.5 → 16, --mark 15.5 → 16. */
 :root {
-  --n:                13px; /* F: n. body text size */
-  --line-body:        18px; /* body-md line: 2n − 8. body line height; equal to the slot S */
-  --text-small:       11px; /* body-sm: n − 2. secondary text: notes, captions, counts */
-  --line-small:       14px; /* body-sm line: 2n − 12. secondary line height */
-  --text-label:       11px; /* label: n − 2. kickers and small labels */
-  --line-label:       16px; /* label line: 2n − 10. label line height */
-  --text-kicker:      9px; /* kicker-sm: n − 4. the rail button labels */
-  --line-kicker:      14px; /* kicker-sm line: 2n − 12. kicker line height */
+  --n:                13px; /* F: n. the root of the geometry (13 px); no text is set in it */
+  --line-body:        18px; /* body-md line: 2n − 8. the slot S; the chat's line */
+  --text-ui:          11px; /* ui: n − 2. every word in the chrome: rail, bars, panes, menus, controls */
+  --line-ui:          16px; /* ui line: 2n − 10. the chrome's line height */
+  --text-read:        12px; /* read: n − 1. the chat: the agent's replies, your messages, cards */
   --text-code:        11px; /* code: n − 2. monospace: the command line, tool lines, traces */
   --line-code:        16px; /* code line: 2n − 10. monospace line height */
-  --text-title:       15px; /* title-md: n + 2. the Stemma name, the ⌘K field */
-  --line-title:       20px; /* title-md line: 2n − 6. title line height */
-  --text-heading:     16px; /* heading-sm: 2n − 10. second-level headings in agent replies, dialog titles */
-  --line-heading:     21px; /* heading-sm line: 3n − 18. heading line height */
-  --text-heading-lg:  18px; /* heading-md: 2n − 8. first-level headings in agent replies */
-  --line-heading-lg:  23px; /* heading-md line: 3n − 16. large heading line height */
   --border:           1px; /* b: fixed. every border and rule */
   --inset:            4px; /* I: n − 9. inset at an icon edge; the gap between an icon and its label */
   --composite-edge:   2px; /* D: 0.5n − 4.5. the edge of a part joined to another */

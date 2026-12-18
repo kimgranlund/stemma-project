@@ -23,22 +23,16 @@ export const ROOT = 13;
 export const LENGTHS = [
   // Unit: the text sizes and their line heights. The line height is a length, never a ratio, so a line of text is
   // always a whole number of px and a control's height is a decision, not a side effect of 1.45 × 13.
-  ['--n', 1, 0, 'F', 'body text size'],
-  ['--line-body', 2, -8, 'body-md line', 'body line height; equal to the slot S'],
-  ['--text-small', 1, -2, 'body-sm', 'secondary text: notes, captions, counts'],
-  ['--line-small', 2, -12, 'body-sm line', 'secondary line height'],
-  ['--text-label', 1, -2, 'label', 'kickers and small labels'],
-  ['--line-label', 2, -10, 'label line', 'label line height'],
-  ['--text-kicker', 1, -4, 'kicker-sm', 'the rail button labels'],
-  ['--line-kicker', 2, -12, 'kicker-sm line', 'kicker line height'],
+  // One size in the chrome, Figma's (Decisions, 18 December 2026): every word in the rail, bars, panes, menus and
+  // controls is --text-ui; weight, not size, carries rank. The chat reads one step up, at --text-read. The
+  // geometry still comes from n = 13: --n and --line-body are the root the lengths below are lines in.
+  ['--n', 1, 0, 'F', 'the root of the geometry (13 px); no text is set in it'],
+  ['--line-body', 2, -8, 'body-md line', 'the slot S; the chat\'s line'],
+  ['--text-ui', 1, -2, 'ui', 'every word in the chrome: rail, bars, panes, menus, controls'],
+  ['--line-ui', 2, -10, 'ui line', 'the chrome\'s line height'],
+  ['--text-read', 1, -1, 'read', 'the chat: the agent\'s replies, your messages, cards'],
   ['--text-code', 1, -2, 'code', 'monospace: the command line, tool lines, traces'],
   ['--line-code', 2, -10, 'code line', 'monospace line height'],
-  ['--text-title', 1, 2, 'title-md', 'the Stemma name, the ⌘K field'],
-  ['--line-title', 2, -6, 'title-md line', 'title line height'],
-  ['--text-heading', 2, -10, 'heading-sm', 'second-level headings in agent replies, dialog titles'],
-  ['--line-heading', 3, -18, 'heading-sm line', 'heading line height'],
-  ['--text-heading-lg', 2, -8, 'heading-md', 'first-level headings in agent replies'],
-  ['--line-heading-lg', 3, -16, 'heading-md line', 'large heading line height'],
   ['--border', 0, 1, 'b', 'every border and rule'],
   // Tier 1, controls.
   ['--inset', 1, -9, 'I', 'inset at an icon edge; the gap between an icon and its label'],

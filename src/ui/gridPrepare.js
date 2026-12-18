@@ -61,7 +61,7 @@ export function createGridBar({ session, signal: parent }) {
     const f = st.form;
     el.innerHTML = `
       <form class="grid-bar-row" data-grid-add>
-        <label class="small">Add characters <input name="chars" type="text" size="14" value="${escapeHtml(st.chars)}" aria-label="Characters to add, such as A-Z"></label>
+        <label>Add characters <input name="chars" type="text" size="14" value="${escapeHtml(st.chars)}" aria-label="Characters to add, such as A-Z"></label>
         <button type="submit" data-grid-preview>Preview</button>
         ${p && !p.error && p.missing.length && !p.conflicts.length ? `<button type="button" data-grid-create>Add ${p.missing.length} glyph${p.missing.length === 1 ? '' : 's'}</button>` : ''}
         ${service() ? `<button type="button" data-grid-new aria-expanded="${!!f}">New family…</button>` : ''}
@@ -70,10 +70,10 @@ export function createGridBar({ session, signal: parent }) {
         <p class="small">${p.missing.length} to create, ${p.existing.length} already there, ${p.conflicts.length} clash${p.conflicts.length === 1 ? '' : 'es'}${p.conflicts.length ? ': nothing is created until they are resolved (renameGlyph or setUnicodes)' : ''}.</p>
         ${list('to create', p.missing)}${list('already there, kept as they are', p.existing)}${list(p.conflicts.length === 1 ? 'clash' : 'clashes', p.conflicts, ' warn')}`}</div>` : ''}
       ${f ? `<form class="grid-bar-new" data-grid-new-form>
-        <label class="small">Family <input name="family" type="text" size="14" required value="${escapeHtml(f.family)}"></label>
-        <label class="small">Master <input name="master" type="text" size="10" value="${escapeHtml(f.master)}"></label>
-        <label class="small">Units per em <input name="upm" type="text" inputmode="numeric" size="5" value="${escapeHtml(f.upm)}"></label>
-        <label class="small">Characters <input name="chars" type="text" size="10" value="${escapeHtml(f.chars)}"></label>
+        <label>Family <input name="family" type="text" size="14" required value="${escapeHtml(f.family)}"></label>
+        <label>Master <input name="master" type="text" size="10" value="${escapeHtml(f.master)}"></label>
+        <label>Units per em <input name="upm" type="text" inputmode="numeric" size="5" value="${escapeHtml(f.upm)}"></label>
+        <label>Characters <input name="chars" type="text" size="10" value="${escapeHtml(f.chars)}"></label>
         ${f.unsaved ? `<span class="warn small">There are unsaved changes.</span>
           <button type="button" data-grid-new-save>Save, then create</button>
           <button type="button" data-grid-new-discard>Discard them and create</button>`
@@ -81,10 +81,10 @@ export function createGridBar({ session, signal: parent }) {
         <button type="button" data-grid-new-cancel>Cancel</button>
       </form>` : ''}
       <div class="grid-bar-row" data-grid-copy>
-        <label class="small">Copy names <select name="format" aria-label="Format of the copied names">${COPY_NAME_FORMATS.map(([k, label]) => `<option value="${k}"${k === st.copyFormat ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('')}</select></label>
+        <label>Copy names <select name="format" aria-label="Format of the copied names">${COPY_NAME_FORMATS.map(([k, label]) => `<option value="${k}"${k === st.copyFormat ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('')}</select></label>
         <button type="button" data-grid-copy-go>Copy ${Object.keys(session.font.glyphs).length} glyph${Object.keys(session.font.glyphs).length === 1 ? '' : 's'}</button>
       </div>
-      ${st.copied != null ? `<label class="small grid-bar-copied">The browser did not allow copying; select this text and copy it <textarea readonly rows="3" data-grid-copied>${escapeHtml(st.copied)}</textarea></label>` : ''}
+      ${st.copied != null ? `<label class="grid-bar-copied">The browser did not allow copying; select this text and copy it <textarea readonly rows="3" data-grid-copied>${escapeHtml(st.copied)}</textarea></label>` : ''}
       <p class="small muted" data-grid-bar-message aria-live="polite">${escapeHtml(st.message)}</p>`;
     bind(el);
   }

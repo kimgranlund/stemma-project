@@ -120,13 +120,13 @@ function Pane({ session, ui }) {
   return tpl`
     <Show when=${() => listed().model} fallback=${() => tpl`<p class="small" role="alert">${() => listed().failed}</p>`}>
       <p class="small muted">A slanted sibling built at export from one upright; the masters stay upright. Swaps trade drawings, advances and anchors; Unicode values and export flags stay with the names.</p>
-      <label class="small">Preview glyph <input data-field="glyph" size="6" value=${() => { const g = ui.glyph(); return untrack(typedGlyph) || g; }}
+      <label>Preview glyph <input data-field="glyph" size="6" value=${() => { const g = ui.glyph(); return untrack(typedGlyph) || g; }}
         onInput=${(/** @type {InputEvent} */ e) => setTypedGlyph(/** @type {HTMLInputElement} */ (e.currentTarget).value)} /></label>
       <ul class="plain">
         <For each=${() => listed().model?.rows ?? []} fallback=${tpl`<li class="muted small">No masters or instances to derive from.</li>`}>${(x) => {
           const u = item(x);
           return tpl`<li data-target=${u.id}>
-            <form data-form="set" class="small" onSubmit=${(/** @type {SubmitEvent} */ e) => submit(u.id, e)}>
+            <form data-form="set" onSubmit=${(/** @type {SubmitEvent} */ e) => submit(u.id, e)}>
               <p><strong>${u.styleName}</strong> <span class="muted">${u.kind}</span>: <Switch>
                 <Match when=${u.status.kind === 'none'}><span class="muted">No italic</span></Match>
                 <Match when=${u.status.kind === 'off'}><span class="muted">Off: the recipe is kept and nothing is built</span></Match>
@@ -145,7 +145,7 @@ function Pane({ session, ui }) {
       </ul>
       <Show when=${() => (listed().model?.problems.length ?? 0) > 0}>
         <h3>Problems</h3>
-        <ul class="plain small"><For each=${() => listed().model?.problems ?? []}>${(p) => tpl`<li>${item(p)}</li>`}</For></ul>
+        <ul class="plain"><For each=${() => listed().model?.problems ?? []}>${(p) => tpl`<li>${item(p)}</li>`}</For></ul>
       </Show>
       <Show when=${error}><p class="small" role="alert">${error}</p></Show>
       <Show when=${shown}>

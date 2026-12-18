@@ -21,7 +21,7 @@ Each chrome part has three attributes (the skill's taxonomy): its **material lay
 | A segmented control's tray | base | recessed | neutral | relief alternates: raised segments sit in a recess |
 | Buttons, selects, a menu's trigger | base | raised (raised level) | neutral | `--raised-face`, `--raised-edge` (the strong line) |
 | A primary button | base | raised | solid | the accent (`src/ui/uiColors.js`) |
-| Proposals, decision cards | base | raised (popup level) | neutral | `--card-face`; a proposal's `--card-edge`, a decision card's accent |
+| Proposals, decision cards | base | raised (popup level) | neutral | `--card-face`; `--card-edge` (a decision card's accent ring went on 18 December 2026, `docs/design/ui-geometry.md`) |
 | Menus | overlay | ground | neutral | `--overlay-face`, `--overlay-edge`, `--overlay-shadow-popup` |
 | The axis bar, the tension control, the pinned thread (a decision card lifted over the canvas), a split label, a pane over the canvas in a narrow window | overlay | ground | neutral | the same, cast at `floating` |
 | ⌘K, the report dialog | overlay | ground | neutral | the same, cast at `modal`, over `--overlay-backdrop` |

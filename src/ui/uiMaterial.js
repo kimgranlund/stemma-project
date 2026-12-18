@@ -109,7 +109,7 @@ export const PARTS = [
   { selector: '.segmented button[aria-pressed="true"]', layer: 'base', relief: 'raised', face: 'solid', level: 'raised', operable: true, what: 'the chosen segment: selected is a solid face that stays raised (rule 5)' },
   { selector: '.split-toggle[aria-pressed="true"]', layer: 'base', relief: 'raised', face: 'solid', level: 'raised', operable: true, what: 'the split toggle when on' },
   { selector: '.proposal', layer: 'base', relief: 'raised', face: 'neutral', level: 'popup', what: 'an edit proposal in the Decisions tab' },
-  { selector: '.decision.full', layer: 'base', relief: 'raised', face: 'neutral', level: 'popup', what: 'a decision card in the chat (its edge is the accent: it asks for a decision)' },
+  { selector: '.decision.full', layer: 'base', relief: 'raised', face: 'neutral', level: 'popup', what: 'a decision card in the chat (its edge is the card edge since 18 December 2026)' },
   { selector: '.menu-items', layer: 'overlay', relief: 'ground', face: 'neutral', level: 'popup', what: 'a menu’s list' },
   { selector: '.axis-bar', layer: 'overlay', relief: 'ground', face: 'neutral', level: 'floating', what: 'the floating tool bar' },
   { selector: '.tension-control', layer: 'overlay', relief: 'ground', face: 'neutral', level: 'floating', what: 'the floating tension control' },

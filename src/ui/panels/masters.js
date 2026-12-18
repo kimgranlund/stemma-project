@@ -356,7 +356,7 @@ function mountPanel(html, el, { session, ui }) {
             ${() => (names().length > LIST_LIMIT ? `and ${names().length - LIST_LIMIT} more` : '')}
           </div>
         </Show>
-        <details class="small">
+        <details>
           <summary aria-label=${() => `Edit master ${get().name}`}>Edit</summary>
           <form class="stack" onSubmit=${submit}>
             <label>Name <input name="name" value=${() => get().name} /></label>
@@ -392,7 +392,7 @@ function mountPanel(html, el, { session, ui }) {
         <div><code>${() => get().tag}</code>${() => ` ${get().name}${get().hidden ? ' (hidden)' : ''}`}</div>
         <div class="muted small">${range}</div>
         <For each=${() => get().advice}>${(t) => tpl`<div class="warn small">${t}</div>`}</For>
-        <details class="small">
+        <details>
           <summary aria-label=${() => `Edit axis ${get().name}`}>Edit</summary>
           <form class="stack" onSubmit=${submit}>
             <label>Name <input name="name" value=${() => get().name} /></label>
@@ -419,7 +419,7 @@ function mountPanel(html, el, { session, ui }) {
         <div>${() => get().styleName}</div>
         <div class="muted small">${where}</div>
         <Show when=${() => get().outside}><div class="warn small" data-instance-outside>${() => get().outside}</div></Show>
-        <div class="actions small">
+        <div class="actions">
           <Show when=${() => get().linkedMaster}>
             <button type="button" aria-label=${() => `Unlink instance ${get().styleName}`} onClick=${() => run([{ op: 'setInstance', args: { instance: get().id, linkedMaster: null } }], `Unlink instance ${get().styleName}`)}>Unlink</button>
           </Show>
@@ -448,7 +448,7 @@ function mountPanel(html, el, { session, ui }) {
           <For each=${() => get().glyphs.slice(0, LIST_LIMIT)}>${(g) => tpl`<button type="button" class="link-btn" data-open-glyph=${g} aria-pressed=${() => String(g === ui.glyph() && ui.master() === target())} aria-label=${() => `Open ${g} at ${get().master.name} ${get().name}`} onClick=${() => openAt(g)}>${g}</button> `}</For>
           ${() => (get().glyphs.length > LIST_LIMIT ? `and ${get().glyphs.length - LIST_LIMIT} more` : '')}
         </div>
-        <details class="small">
+        <details>
           <summary aria-label=${() => `Edit intermediate layer ${get().name}`}>Edit</summary>
           <form class="stack" onSubmit=${submit}>
             <For each=${() => get().location} keyed=${byTag}>${(c) => tpl`<label>${() => `${c().tag} (design)`} <input name=${() => `iloc-${c().tag}`} type="number" step="any" value=${() => c().design ?? ''} /></label>`}</For>
@@ -557,18 +557,18 @@ function mountPanel(html, el, { session, ui }) {
       return tpl`<section class="scrub" aria-label="Scrub the designspace">
         <h3>Scrub</h3>
         <p class="muted small">${() => `Draws ${ui.glyph()} anywhere between the masters, as an instance or the variable font would. Nothing changes.`}</p>
-        <For each=${() => model().axes} keyed=${byId}>${(a) => tpl`<label class="scrub-axis small">
+        <For each=${() => model().axes} keyed=${byId}>${(a) => tpl`<label class="scrub-axis">
           <code>${() => a().tag}</code>
           <input type="range" name=${() => `scrub-${a().tag}`} min=${() => a().minimum} max=${() => a().maximum} step="any" value=${() => at()[a().tag] ?? a().default}
             aria-label=${() => `${a().name} (user)`} onInput=${(e) => slide(a().tag, e.currentTarget.value)} />
           <output>${() => fmt(at()[a().tag] ?? a().default)}</output>
         </label>`}</For>
         <Show when=${() => model().instances.some((i) => !i.unsupported)}>
-          <div class="actions small">
+          <div class="actions">
             <For each=${() => model().instances.filter((i) => !i.unsupported)} keyed=${byId}>${(i) => tpl`<button type="button" data-scrub-instance=${() => i().id} aria-label=${() => `Scrub to instance ${i().styleName}`} onClick=${() => goTo(i())}>${() => i().styleName}</button>`}</For>
           </div>
         </Show>
-        <label class="scrub-axis small"><span>Line</span>
+        <label class="scrub-axis"><span>Line</span>
           <input type="text" name="scrub-line" placeholder=${() => `${ui.glyph()} alone, or text such as nnoo`} value=${line} aria-label="Text to set at this place" onInput=${(e) => setLine(e.currentTarget.value)} />
         </label>
         <Show when=${shown} fallback=${tpl`<p class="muted small">${() => preview()?.error ?? ''}</p>`}>
@@ -578,7 +578,7 @@ function mountPanel(html, el, { session, ui }) {
           </figure>
         </Show>
         <Show when=${() => model().instances.some((i) => !i.unsupported)}>
-          <div class="actions small"><button type="button" aria-pressed=${() => String(comparing())} onClick=${compareInstances}>${() => (comparing() ? 'Stop comparing' : 'Compare the instances')}</button></div>
+          <div class="actions"><button type="button" aria-pressed=${() => String(comparing())} onClick=${compareInstances}>${() => (comparing() ? 'Stop comparing' : 'Compare the instances')}</button></div>
         </Show>
         <Show when=${() => comparing() && compare()?.error}><p class="warn small" role="status">${() => compare()?.error}</p></Show>
         <Show when=${() => comparing() && compare()?.r?.places?.length}>
@@ -612,10 +612,10 @@ function mountPanel(html, el, { session, ui }) {
       const r = () => report()?.r;
       return tpl`<section class="inspector" aria-label="Inspect master compatibility" data-inspector>
         <h3>Inspect</h3>
-        <Show when=${() => ui.inspect()} fallback=${tpl`<p class="small"><button type="button" data-inspect-start onClick=${startInspect}>${() => `Inspect ${ui.glyph()} in Masters`}</button></p>
+        <Show when=${() => ui.inspect()} fallback=${tpl`<p><button type="button" data-inspect-start onClick=${startInspect}>${() => `Inspect ${ui.glyph()} in Masters`}</button></p>
           <p class="muted small">Shows path order, first nodes and direction in two masters, and the shape halfway between them. Nothing changes.</p>`}>
           <Show when=${r} fallback=${tpl`<p class="warn small">${() => report()?.error ?? ''}</p>`}>
-            <label class="small">${() => `${r().reference.name} (reference) with `}
+            <label>${() => `${r().reference.name} (reference) with `}
               <select data-inspect-compare aria-label="Compare with" onChange=${(e) => setInspect({ compare: e.currentTarget.value || null })}>
                 <option value="" selected=${() => !ui.inspect()?.compare}>the master in view</option>
                 <For each=${() => r().others} keyed=${byId}>${(o) => tpl`<option value=${() => o().id} selected=${() => ui.inspect()?.compare === o().id}>${() => `${o().name}${o().findings ? ` (${o().findings})` : ''}`}</option>`}</For>
@@ -627,7 +627,7 @@ function mountPanel(html, el, { session, ui }) {
             </div>
             <Show when=${() => r().compare} fallback=${tpl`<p class="muted small">No other master draws this glyph.</p>`}>
               <Show when=${() => r().findings.length} fallback=${tpl`<p class="muted small" data-inspect-ok>${() => `Every path of ${r()?.compare?.name} starts, runs and sits in order as in ${r()?.reference.name}.`}</p>`}>
-                <ul class="plain small" data-inspect-findings>
+                <ul class="plain" data-inspect-findings>
                   <For each=${() => r().findings}>${(f) => tpl`<li>
                     <div class="warn">${f.problem}</div>
                     <Show when=${() => f.why}><div class="muted">${() => `No repair: ${f.why}`}</div></Show>
@@ -638,7 +638,7 @@ function mountPanel(html, el, { session, ui }) {
                 </ul>
               </Show>
               <h4 class="small">Midpoint</h4>
-              <ul class="plain small" data-inspect-midpoint>
+              <ul class="plain" data-inspect-midpoint>
                 <For each=${() => midpointLines(r())}>${(l) => tpl`<li class=${l.warn ? 'warn' : 'muted'}>${l.text}</li>`}</For>
               </ul>
               <div class="small" data-inspect-node aria-live="polite">
@@ -649,7 +649,7 @@ function mountPanel(html, el, { session, ui }) {
                 </Show>
               </div>
             </Show>
-            <p class="small"><button type="button" data-inspect-stop onClick=${() => setInspect(null)}>Stop inspecting</button></p>
+            <p><button type="button" data-inspect-stop onClick=${() => setInspect(null)}>Stop inspecting</button></p>
           </Show>
         </Show>
       </section>`;
@@ -661,7 +661,7 @@ function mountPanel(html, el, { session, ui }) {
       <ul class="plain">
         <For each=${() => model().masters} keyed=${byId}>${MasterRow}</For>
       </ul>
-      <details class="small">
+      <details>
         <summary>Add a master</summary>
         <form class="stack" onSubmit=${addMaster}>
           <p class="muted small">${() => `Starts from ${inView().name}, the master in view. Give it a location where no master sits.`}</p>
@@ -675,7 +675,7 @@ function mountPanel(html, el, { session, ui }) {
       <Show when=${() => model().axes.length} fallback=${tpl`<p class="muted small">No axes yet. Add one below.</p>`}>
         <ul class="plain"><For each=${() => model().axes} keyed=${byId}>${AxisRow}</For></ul>
       </Show>
-      <details class="small" data-add-axis>
+      <details data-add-axis>
         <summary>Add an axis</summary>
         <form class="stack" onSubmit=${addAxis}>
           <p class="muted small">Every master and instance sits at the axis default until you move it.</p>
@@ -693,7 +693,7 @@ function mountPanel(html, el, { session, ui }) {
       <Show when=${() => model().instances.length} fallback=${tpl`<p class="muted small">No named instances.</p>`}>
         <ul class="plain"><For each=${() => model().instances} keyed=${byId}>${InstanceRow}</For></ul>
       </Show>
-      <details class="small">
+      <details>
         <summary>Add an instance</summary>
         <form class="stack" onSubmit=${addInstance}>
           <label>Style name <input name="styleName" /></label>
@@ -707,7 +707,7 @@ function mountPanel(html, el, { session, ui }) {
         <ul class="plain"><For each=${() => model().intermediates} keyed=${byId}>${IntermediateRow}</For></ul>
       </Show>
       <Show when=${() => model().axes.length && !one()}>
-        <details class="small">
+        <details>
           <summary>${() => `Add an intermediate layer to ${ui.glyph()}`}</summary>
           <form class="stack" onSubmit=${addIntermediate} data-add-intermediate>
             <p class="muted small">${() => `Belongs to ${inView().name}, the master in view, and starts as ${ui.glyph()} blends there. An axis left empty sits where ${inView().name} sits.`}</p>
@@ -721,7 +721,7 @@ function mountPanel(html, el, { session, ui }) {
       <Show when=${() => model().axes.length}>${Scrub}</Show>
       <Show when=${() => model().problems.length}>
         <h3>Problems</h3>
-        <ul class="plain small"><For each=${() => model().problems}>${(p) => tpl`<li class="warn">${p}</li>`}</For></ul>
+        <ul class="plain"><For each=${() => model().problems}>${(p) => tpl`<li class="warn">${p}</li>`}</For></ul>
       </Show>`;
   }
   el.textContent = '';
