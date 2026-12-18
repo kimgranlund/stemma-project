@@ -1457,6 +1457,9 @@ function changedBox(a, b) {
 }
 
 /** trimsHold's grid cells in blocks this many units square at first, halved down to SMALL_BLOCK (mostWrong). */
+/** How deep a trim on a closed stroke may get a cell wrong, in units: the measure's own grid and 24-leg curves put a sound
+ * trim's corner up to 1.73 units off in the fuzz (round 167), and the trims that cut real ink on stars were 2 to 28 deep. */
+const CUT_DEPTH = 2;
 const BLOCK = 32;
 const SMALL_BLOCK = 4;
 /**
@@ -1579,7 +1582,11 @@ function trimsHold(skeleton, widths, planCaps, outlines) {
     }
   }
   const by = (/** @type {number} */ o) => [toInk, (/** @type {Vec} */ q) => toEdges(E[o], q)];
-  return mostWrong(wrongAt[1], by(1)) <= mostWrong(wrongAt[0], by(0)) + INK_SLACK;
+  const trimmedWrong = mostWrong(wrongAt[1], by(1));
+  // A closed stroke's untrimmed outline can be wrong deep in its loops all round (a 12-node star), so the worst against the
+  // worst would let a trim cut real ink anywhere as deep; there no cell the trim gets wrong may be deeper than CUT_DEPTH.
+  if (skeleton.closed && trimmedWrong > CUT_DEPTH) return false;
+  return trimmedWrong <= mostWrong(wrongAt[0], by(0)) + INK_SLACK;
 }
 
 /**

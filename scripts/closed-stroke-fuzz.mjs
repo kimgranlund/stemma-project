@@ -7,8 +7,9 @@
 // Bold is 1.1 to 3 times Light. Per kind it prints strokes whose plan differs from the base, those trimmed or with a drop,
 // findings gained by addStroke alone (gainAlone) and after addExtremes (gainX), findings lost, strokes that were clean
 // but for missingExtremum and are not now, the ink measure (the share of the true stroke, a union of discs along the
-// skeleton, left unfilled, and filled area more than 0.75 units outside it; worse by 0.5 % or 20 square units), the plan's
-// time in ms on both, and with --rotate whether a trimmed stroke draws the same from its first three start nodes.
+// skeleton, left unfilled, and filled area more than 0.75 units outside it; worse by 0.5 % or 20 square units), the
+// largest rise in missing ink and how many rise by over 2 points, the plan's time in ms on both, and with --rotate whether
+// a trimmed stroke draws the same from its first three start nodes.
 // Changes nothing in the repo.
 //
 //   node scripts/closed-stroke-fuzz.mjs [--base origin/main] [--kinds bowl,round,...] [--seed 1] [--count 300] [--scale 1] [--rotate]
@@ -217,6 +218,6 @@ for (const kind of kinds) {
     }
   }
   const stat = (xs) => { const s = [...xs].sort((p, q) => p - q); return { mean: +(s.reduce((t, x) => t + x, 0) / s.length).toFixed(2), p95: +s[Math.floor(s.length * 0.95)].toFixed(1), worst: +s.at(-1).toFixed(1) }; };
-  report[kind] = { ...S, msA: stat(S.msA), msB: stat(S.msB), gainAlone: Object.fromEntries(Object.entries(S.gainAlone).map(([k, v]) => [k, v.length + ': ' + v.slice(0, 8).join(' ')])), gainX: Object.fromEntries(Object.entries(S.gainX).map(([k, v]) => [k, v.length + ': ' + v.slice(0, 8).join(' ')])), worseInk: S.worseInk.length + ' ' + JSON.stringify(S.worseInk.slice(0, 6)), cleanGainList: JSON.stringify(S.cleanGainList.slice(0, 6)) };
+  report[kind] = { ...S, msA: stat(S.msA), msB: stat(S.msB), gainAlone: Object.fromEntries(Object.entries(S.gainAlone).map(([k, v]) => [k, v.length + ': ' + v.slice(0, 8).join(' ')])), gainX: Object.fromEntries(Object.entries(S.gainX).map(([k, v]) => [k, v.length + ': ' + v.slice(0, 8).join(' ')])), worseInk: S.worseInk.length + ' ' + JSON.stringify(S.worseInk.slice(0, 6)), worstMiss: JSON.stringify(S.worseInk.reduce((w, x) => (!w || x[3] - x[2] > w[3] - w[2] ? x : w), null)), worseBy2: S.worseInk.filter((x) => x[3] - x[2] > 2).length, cleanGainList: JSON.stringify(S.cleanGainList.slice(0, 6)) };
   console.log(kind, JSON.stringify(report[kind]));
 }

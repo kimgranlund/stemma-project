@@ -1411,6 +1411,18 @@ test('stroke: a trim is refused where its outline strays further from the stroke
   assert.ok(plan.joins.every((j) => j.left !== 'trim' && j.right !== 'trim'), 'the closed figure-eight');
 });
 
+test('stroke: a trim on a closed stroke gets no cell wrong deeper than CUT_DEPTH (#488, the 12-node star)', () => {
+  // Closed fuzz seed 1, star 8. Its untrimmed outline is wrong deep in the loops at every inner node, so measured worst
+  // against worst a trim was let cut the outer side of a lobe 8 units into real ink in Light; (618, 432) lies 7 units
+  // inside the swept stroke and was paper.
+  const st = { points: [[504.81, 204.12, 'smooth'], [536.03, 210.48, 'o'], [506.34, 270.43, 'o'], [530.2, 291.55, 'smooth'], [554.06, 312.66, 'o'], [609.95, 275.91, 'o'], [620.06, 306.13, 'smooth'], [630.16, 336.35, 'o'], [563.4, 340.6, 'o'], [557.04, 371.83, 'smooth'], [550.68, 403.05, 'o'], [610.46, 433.08, 'o'], [589.34, 456.94, 'smooth'], [568.22, 480.8, 'o'], [531.15, 425.11, 'o'], [500.93, 435.21, 'smooth'], [470.72, 445.31, 'o'], [474.6, 512.1, 'o'], [443.37, 505.74, 'smooth'], [412.15, 499.38, 'o'], [441.85, 439.43, 'o'], [417.99, 418.32, 'smooth'], [394.13, 397.2, 'o'], [338.23, 433.95, 'o'], [328.13, 403.73, 'smooth'], [318.02, 373.52, 'o'], [384.79, 369.26, 'o'], [391.15, 338.04, 'smooth'], [397.51, 306.82, 'o'], [337.73, 276.78, 'o'], [358.85, 252.92, 'smooth'], [379.96, 229.07, 'o'], [417.03, 284.75, 'o'], [447.25, 274.65, 'smooth'], [477.47, 264.55, 'o'], [473.59, 197.76, 'o']], widths: [{ Light: 97.16, Bold: 116.43 }, { Light: 105.06, Bold: 125.9 }, { Light: 97.27, Bold: 116.56 }, { Light: 63.08, Bold: 75.59 }, { Light: 67.55, Bold: 80.95 }, { Light: 111.3, Bold: 133.37 }, { Light: 89.57, Bold: 107.33 }, { Light: 85.43, Bold: 102.38 }, { Light: 75.77, Bold: 90.8 }, { Light: 61.73, Bold: 73.98 }, { Light: 105.21, Bold: 126.07 }, { Light: 121.87, Bold: 146.04 }], join: 'round' };
+  const skeleton = { points: st.points, closed: true };
+  const plan = strokePlan(skeleton, { join: st.join, masters: ['Light', 'Bold'].map((m) => ({ skeleton, widths: st.widths.map((w) => w[m]) })) });
+  assert.ok(plan.joins.some((j) => j.left === 'trim' || j.right === 'trim'), 'still trimmed where the cut is shallow');
+  const { paths } = expandStroke(skeleton, { widths: st.widths.map((w) => w.Light), plan });
+  assert.notEqual(windingAt(paths, 618, 432), 0);
+});
+
 test('stroke: a trimmed end piece is tested against the grid as it is drawn, from its round cap\'s stop (#339, Fable\'s review of #485, finding 3)', async () => {
   // Fable's free-form fuzz, seed 97, stroke 1718, clean on main. The last curve's inner side stops short of the round cap
   // and is drawn from there along the side's direction; tested from its segment's own end, the trimmed piece passed, and
