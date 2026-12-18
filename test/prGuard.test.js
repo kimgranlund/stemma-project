@@ -3,7 +3,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { decide, parseLane, fableApprovals, kimSeenAt, KIM_RECORD, QUICK_MAX_LINES, KIM_APPROVED } from '../scripts/pr-guard.mjs';
+import { decide, parseLane, fableApprovals, kimSeenAt, settledUnchanged, GENERATED_MARK, KIM_RECORD, QUICK_MAX_LINES, KIM_APPROVED } from '../scripts/pr-guard.mjs';
 
 const head = 'abcdef1234567890abcdef1234567890abcdef12';
 const file = (path, changes = 4, more = {}) => ({ path, changes, status: 'modified', binary: false, ...more });
@@ -88,4 +88,50 @@ test('the Kim record is the guard\'s own latest comment, and "none" clears it', 
   assert.equal(kimSeenAt([{ body: `${KIM_RECORD} ${head}`, login: 'kimgranlund' }]), null);
   assert.equal(kimSeenAt([bot(`${KIM_RECORD} ${head}`), bot(`${KIM_RECORD} none (add it again)`)]), null);
   assert.equal(kimSeenAt([bot(`${KIM_RECORD} ${'1'.repeat(40)}`), bot(`${KIM_RECORD} ${head}`)]), head);
+});
+
+test('docs/INDEX.md waits for Kim only when its settled decisions change, and fails closed', () => {
+  const fable = [owner(`Fable review: approve ${head}`)];
+  const index = (more) => [file('docs/INDEX.md', 2, more)];
+  assert.deepEqual(pr('Lane: standard', index({ settledUnchanged: true }), fable).kim, []);
+  assert.equal(pr('Lane: standard', index({ settledUnchanged: true }), fable).ok, true);
+  for (const more of [{ settledUnchanged: false }, {}, { settledUnchanged: true, status: 'renamed', previous: 'docs/OLD.md' }]) {
+    assert.deepEqual(pr('Lane: standard', index(more), fable).kim.includes('docs/INDEX.md'), true, JSON.stringify(more));
+  }
+  // Another Kim path in the same pull request still counts.
+  assert.deepEqual(pr('Lane: standard', [...index({ settledUnchanged: true }), file('package.json')], fable).kim, ['package.json']);
+});
+
+test('the settled decisions count as unchanged only when nothing could hide or move one', () => {
+  const doc = ({ intro = 'Intro.', table = '| SD1 | a |', after = '', tail = '| File |' } = {}) => `# docs/\n\n${intro}\n\n## Settled decisions\n\nWords.\n\n${table}\n${after}\n${GENERATED_MARK}\n\n${tail}\n`;
+  const base = doc();
+  assert.equal(settledUnchanged(base, doc({ intro: 'New intro.' })), true, 'intro only');
+  assert.equal(settledUnchanged(base, doc({ tail: '| File | x |' })), true, 'generated part only');
+  assert.equal(settledUnchanged(base, base.replace(/\n/g, '\r\n')), true, 'line endings only');
+  const changed = {
+    'a row changes': doc({ table: '| SD1 | b |' }),
+    'a new h2 after the table holds a row': doc({ after: '## Settled decisions on process\n\n| SD10 | x |' }),
+    'a subsection inside the section changes': doc({ after: '### More\n\nchanged' }),
+    'a row above the heading': doc({ intro: '| SD10 | x |' }),
+    'a comment above the heading hides the section': doc({ intro: '<!--' }),
+    'a fence above the heading hides the section': doc({ intro: '```' }),
+    'a decoy heading in a comment': doc({ intro: '<!-- ## Settled decisions -->' }),
+    'a second heading': doc({ after: '## Settled decisions\n\n| SD1 | b |' }),
+    'the heading gains a suffix': base.replace('## Settled decisions', '## Settled decisions (old)'),
+    'the generated mark is gone': base.replace(GENERATED_MARK, ''),
+    'the file is missing': null,
+  };
+  for (const [why, head] of Object.entries(changed)) assert.equal(settledUnchanged(base, head), false, why);
+  assert.equal(settledUnchanged('# docs/\nno section', '# docs/\nno section'), false, 'heading missing on both sides');
+});
+
+test('waiting-on-kim marks a pull request whose only missing approval is Kim\'s', () => {
+  const fable = [owner(`Fable review: approve ${head}`)];
+  const ci = [file('.github/workflows/check.yml', 1)];
+  assert.equal(pr('Lane: standard', ci, fable).waitingOnKim, true);
+  assert.equal(pr('Lane: standard', ci).waitingOnKim, false, 'Fable first');
+  assert.equal(pr('Lane: standard', ci, fable, [KIM_APPROVED]).waitingOnKim, false, 'approved');
+  assert.equal(pr('Lane: standard', [file('src/a.js')], fable).waitingOnKim, false, 'not a Kim path');
+  assert.equal(pr('Lane: quick', ci).waitingOnKim, true, 'Quick needs no Fable');
+  assert.equal(decide({ body: 'Lane: quick', files: ci, comments: [], labels: [], headSha: head, draft: true }).waitingOnKim, false, 'draft');
 });
