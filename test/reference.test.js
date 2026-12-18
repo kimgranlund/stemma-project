@@ -322,3 +322,42 @@ test('#461 slice 3: strokes read an inline H as three strokes and the channel; c
   const m = matchReference(r, place, asPaths(solidH)).result;
   assert.ok(!m.lineFill && m.iou < 0.95, `a solid H matches the inline H at IoU ${m.iou}, which counts the channel`);
 });
+
+// Issue #499: parallel lines are measured across them, so a hatch can be rebuilt at their angle, pitch and weight.
+test('line-fill (#499): rings hatched at any angle read their angle within 1°, pitch within 5% and weight within 0.5 px', async () => {
+  const { lineFillOf } = await import('../src/reference/linefill.js');
+  const S = 3;
+  // A ring hatched at `font` degrees (counterclockwise, y up), drawn with 3 × 3 samples per pixel,
+  // W pixels square with radii 0.4 W and 0.2 W.
+  const ringImage = (/** @type {number} */ font, /** @type {number} */ pitch, /** @type {number} */ weight, W = 300) => {
+    const t = ((180 - font) * Math.PI) / 180, nx = -Math.sin(t), ny = Math.cos(t);
+    const rgba = new Uint8Array(W * W * 4).fill(255);
+    for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
+      let k = 0;
+      for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+        const px = x + (i + 0.5) / S, py = y + (j + 0.5) / S, r = Math.hypot(px - W / 2, py - W / 2);
+        if (r <= 0.4 * W && r >= 0.2 * W && ((((px * nx + py * ny) % pitch) + pitch) % pitch) < weight) k++;
+      }
+      rgba.fill(Math.round(255 * (1 - k / (S * S))), (y * W + x) * 4, (y * W + x) * 4 + 3);
+    }
+    return { width: W, height: W, rgba };
+  };
+  const turn = (/** @type {number} */ a, /** @type {number} */ b) => { const d = Math.abs(a - b) % 180; return Math.min(d, 180 - d); };
+  for (const [font, weight] of [[0, 3], [15, 3], [30, 3], [45, 3], [60, 3], [90, 3], [4, 4.5]]) {
+    const r = readReference(ringImage(font, 8, weight));
+    const lf = lineFillOf(r.mask, r.width, r.height);
+    assert.ok(lf.lineFill && lf.across, `the ring at ${font}° is a parallel line-fill`);
+    const a = /** @type {NonNullable<typeof lf.across>} */ (lf.across);
+    assert.ok(turn(a.fontAngle, font) <= 1, `font angle ${a.fontAngle} for ${font}°`);
+    assert.ok(turn(a.angle, 180 - font) <= 1, `image angle ${a.angle} for ${font}°`);
+    assert.ok(Math.abs(a.pitch - 8) <= 0.4, `pitch ${a.pitch} at ${font}°`);
+    assert.ok(Math.abs(a.weight - weight) <= 0.5, `weight ${a.weight} for ${weight} at ${font}°`);
+  }
+  // A ring 900 pixels across is read in blocks (more than 120,000 envelope pixels): lines along the
+  // rows or columns keep their weight, which one pixel per block read as 2 for 3.
+  for (const font of [0, 90, 45]) {
+    const r = readReference(ringImage(font, 8, 3, 900));
+    const a = lineFillOf(r.mask, r.width, r.height).across;
+    assert.ok(a && Math.abs(a.weight - 3) <= 0.5 && Math.abs(a.pitch - 8) <= 0.4, `900 px at ${font}°: ${JSON.stringify(a)}`);
+  }
+});

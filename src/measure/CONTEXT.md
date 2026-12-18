@@ -10,6 +10,6 @@
 
 **Settled decisions** ([docs/INDEX.md](../../docs/INDEX.md)): none held here.
 
-**Design decisions that name this folder** (each doc's Decisions section, by date): [agent-tool-api.md](../../docs/design/agent-tool-api.md) 2026-12-14; [code-rubric.md](../../docs/design/code-rubric.md) 2026-12-16; [reference-images.md](../../docs/design/reference-images.md) 2026-12-15.
+**Design decisions that name this folder** (each doc's Decisions section, by date): [agent-tool-api.md](../../docs/design/agent-tool-api.md) 2026-12-14; [code-rubric.md](../../docs/design/code-rubric.md) 2026-12-16; [reference-images.md](../../docs/design/reference-images.md) 2026-12-15, 2026-12-18.
 
 <!-- end of generated part -->

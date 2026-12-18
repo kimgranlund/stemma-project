@@ -263,3 +263,107 @@ test('a dropped turn lets its held images go; a kept one keeps them (issue #276)
   disk.settle([att], { kept: false });
   assert.equal(disk.get(att.ref).name, `attachments/${att.hash}.png`, 'still the project\'s own copy');
 });
+
+// Issue #499: a hatched letter comes back as its envelope with a live hatch, and compare judges the
+// letterform without the lines and reports the lines beside it.
+const HATCHED_O = 'images/hatched-o.png';
+async function hatchedSetup(file = HATCHED_O) {
+  const { readFileSync } = await import('node:fs');
+  const session = createSession({ font: createSampleFont(), glyph: 'n' });
+  const shelf = createImageShelf();
+  session.useImages(shelf);
+  const att = await makeAttachment({ bytes: new Uint8Array(readFileSync(new URL(`../evals/${file}`, import.meta.url))), width: 0, height: 0, name: file });
+  shelf.keep(att);
+  const tools = createModelTools(registry);
+  const call = async (/** @type {any} */ input) => {
+    const r = await tools.dispatch(session, 'reference', input);
+    assert.equal(r.isError, false, String(r.content));
+    const text = Array.isArray(r.content) ? r.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n') : r.content;
+    return JSON.parse(/** @type {string} */ (text));
+  };
+  return { session, att, call };
+}
+
+test('hatch (#499): trace attaches the lines as a live hatch in the same edit, and says whether it drew', async () => {
+  const { session, att, call } = await hatchedSetup();
+  await call({ action: 'calibrate', image: att.ref, glyph: 'O.hatch', left: 50 });
+  const t = await call({ action: 'trace', glyph: 'O.hatch' });
+  assert.equal(t.lineFill.fontAngle, 30);
+  assert.ok(Math.abs(t.lineFill.pitch - 8 * 7 / 3) < 0.05 * 8 * 7 / 3, `pitch ${t.lineFill.pitch}`);
+  assert.ok(t.lineFill.stem > 0);
+  assert.deepEqual({ drawn: t.fill.drawn, dropped: t.fill.dropped <= 4 }, { drawn: true, dropped: true }, JSON.stringify(t.fill));
+  assert.ok(t.fill.lineCount > 30, JSON.stringify(t.fill));
+  for (const m of session.font.masters) {
+    const layer = session.font.glyphs['O.hatch'].layers[m.id];
+    assert.equal(layer.paths.length, 2, `${m.name}: the envelope's outer and counter`);
+    const [h] = layer.treatments;
+    assert.deepEqual({ type: h.type, target: h.target, pattern: h.params.pattern, angle: h.params.angle }, { type: 'fillLines', target: { shape: '*' }, pattern: 'hatch', angle: 30 });
+    // The step and weight are in stems, the ratio of the measured pitch and weight to the traced stem.
+    assert.equal(h.params.step, `${Math.round((t.lineFill.pitch / t.lineFill.stem) * 1000) / 1000}stem`);
+    assert.equal(h.params.weight, `${Math.round((t.lineFill.weight / t.lineFill.stem) * 1000) / 1000}stem`);
+  }
+  // The treatment resolves its stems against the same stroke-width rule on the same traced paths.
+  const { liveLayer, treatmentEnv } = await import('../src/treatments/index.js');
+  const m0 = session.font.masters[0];
+  const drawn = liveLayer(session.font.glyphs['O.hatch'].layers[m0.id], treatmentEnv(session.font, m0.id)).applied[0];
+  assert.ok(Math.abs(drawn.stem - t.lineFill.stem) <= 0.1, `the treatment's stem ${drawn.stem} against the reader's ${t.lineFill.stem}`);
+  // One undo step takes back the paths and the hatch together, and no step removed overlap.
+  const steps = session.state.log.findLast((/** @type {any} */ e) => e.tool === 'edit').steps;
+  assert.ok(!steps.some((/** @type {any} */ s) => s.op === 'removeOverlap'), 'a step the model can reach never removes overlap (PR 536)');
+  assert.equal(steps.filter((/** @type {any} */ s) => s.op === 'attachTreatment').length, 1);
+
+  // Compare judges the letterform alone and reports the lines against the reference's.
+  const c = await call({ action: 'compare', glyph: 'O.hatch' });
+  assert.ok(c.pass && c.iou >= 0.95, `IoU ${c.iou} on the envelope`);
+  assert.equal(c.fill.drawn, true);
+  assert.ok(c.fill.match && c.fill.angleOff <= 3 && c.fill.stepOff <= 0.1, JSON.stringify(c.fill));
+  const sc = await call({ action: 'score', glyph: 'O.hatch' });
+  assert.equal(sc.fill.drawn, true, 'score carries the same block');
+  // With the lines drawn the outline is many strips, which would fail an IoU against the envelope:
+  // compare as drawn judges them, and the hatch is off once its angle is wrong.
+  const id = session.font.glyphs['O.hatch'].layers[session.font.masters[0].id].treatments[0].id;
+  await runCommand(session, `tune O.hatch/${id} --angle 60`);
+  const off = await call({ action: 'compare', glyph: 'O.hatch' });
+  assert.ok(off.pass, 'the letterform still passes');
+  assert.ok(!off.fill.match && off.fill.angleOff === 30, JSON.stringify(off.fill));
+  assert.match(off.next, /tune --angle 30/);
+  // Without the hatch, the lines are missing and compare says so.
+  await runCommand(session, `edit [{"op":"detachTreatment","glyph":"O.hatch","args":{"ids":["${id}"]}}] -- No lines`);
+  const bare = await call({ action: 'compare', glyph: 'O.hatch' });
+  assert.equal(bare.fill.drawn, false);
+  assert.match(bare.next, /the lines are missing/);
+});
+
+test('hatch (#499): a trace held as a proposal still reports whether its hatch draws', async () => {
+  const { session, att, call } = await hatchedSetup();
+  await call({ action: 'calibrate', image: att.ref, glyph: 'O.hatch', left: 50 });
+  session.font.settings.agent.alwaysPropose.push('attachTreatment');
+  const t = await call({ action: 'trace', glyph: 'O.hatch' });
+  assert.ok(t.applied.proposal, JSON.stringify(t.applied));
+  assert.equal(t.fill.drawn, true, JSON.stringify(t.fill));
+  assert.match(t.next, /proposal/);
+});
+
+test('hatch (#499): the oblique ink scan passes the right lines and fails a solid shape, a skipped line, a mirrored angle and heavy lines', async () => {
+  const { assertOne } = await import('../evals/run.mjs');
+  // Strips at `angle`, `step` apart and `weight` thick, centred on (300, 300), 400 units long.
+  const strips = (/** @type {number} */ angle, /** @type {number} */ step, /** @type {number} */ weight, /** @type {number[]} */ js) => js.map((j, i) => {
+    const t = (angle * Math.PI) / 180, d = { x: Math.cos(t), y: Math.sin(t) }, n = { x: -d.y, y: d.x };
+    const c = { x: 300 + n.x * j * step, y: 300 + n.y * j * step };
+    const corner = (/** @type {number} */ a, /** @type {number} */ b) => ({ x: c.x + d.x * a + n.x * b, y: c.y + d.y * a + n.y * b });
+    return { id: `p${i}`, closed: true, points: [corner(-200, -weight / 2), corner(200, -weight / 2), corner(200, weight / 2), corner(-200, weight / 2)].map((p, k) => ({ id: `n${i * 4 + k}`, ...p, kind: 'node' })) };
+  });
+  const lines = [-4, -3, -2, -1, 0, 1, 2, 3, 4];
+  const scan = { ink: 'n/Light', angle: 120, through: [300, 300], runs: [8, 10], widths: 7, gaps: 11.7, relativeTolerance: 0.15 };
+  const graded = (/** @type {any[]} */ paths) => {
+    const font = createSampleFont();
+    font.glyphs.n.layers['m-light'] = { ...font.glyphs.n.layers['m-light'], paths, treatments: [] };
+    return assertOne(scan, { font });
+  };
+  assert.equal(graded(strips(30, 18.7, 7, lines)), null, 'the right lines pass');
+  assert.match(String(graded(strips(30, 200, 170, [0]))), /has 1 runs of ink/, 'a solid shape fails');
+  assert.match(String(graded(strips(30, 18.7, 7, lines.filter((j) => j % 2 === 0)))), /runs of ink|gaps/, 'a hatch missing every other line fails');
+  assert.match(String(graded(strips(150, 18.7, 7, lines))), /widths|gaps/, 'lines at the mirrored angle (gaps doubled) fail');
+  assert.match(String(graded(strips(30, 18.7, 8.4, lines))), /widths/, 'lines 20% too heavy fail');
+  assert.match(String(assertOne({ ...scan, through: undefined }, { font: createSampleFont() })), /needs through/);
+});

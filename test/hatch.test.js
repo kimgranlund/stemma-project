@@ -295,10 +295,23 @@ test('hatch edges within the tolerance of a strip edge draw no piece outside the
   if (r.ok) for (const piece of r.lines) for (const p of piece[0]) assert.ok(p.x >= -1e-6 && p.x <= 700 + 1e-6, `a point at x ${p.x}`);
   // A step far below the tolerance's scale: a triangle whose only vertex outside the lowest strip
   // sits 2e-9 below its edge and the next 0.5e-9 below, so the edge between them reaches the strip
-  // only by the tolerance. It returns.
+  // only by the tolerance. It returns, and the triangle's apex stands above the strip, so its piece
+  // is no sliver: the rectangle's four pieces and the triangle's one, which only the tolerance
+  // finds, so the count pins the tolerance on its own (Fable on PR 546).
   const step = 2.5e-4, weight = 1e-4, a = 0.0005 + (0 - 1.5) * step - weight / 2;
-  const tri = poly([[0.0003, a - 2e-9], [0.0005, a - 0.5e-9], [0.0004, a + 5e-5]]);
+  const tri = poly([[0.0003, a - 2e-9], [0.0005, a - 0.5e-9], [0.0004, a + 2e-4]]);
   // Parts built directly: partsOfShape drops contours under 1e-6 square units.
   r = hatchParts([{ outer: rect(0, 0, 0.0002, 0.001), counters: [], sign: 1 }, { outer: tri, counters: [], sign: 1 }], { angle: 0, step, weight, where: 'the speck' });
   assert.ok(r.ok, JSON.stringify(r).slice(0, 200));
+  if (r.ok) assert.equal(r.lines.length, 5, `pieces: ${r.lines.length}, dropped ${r.dropped}`);
+});
+
+test('a piece whose ends close as one chord is counted with the slivers (Fable on PR 546)', () => {
+  // Horizontal lines 10 apart, 4 thick, over 100 units: one strip runs 53 to 57. The first shape's
+  // top stays under it but for a bump to 53.2, inside the strip by 0.2, within a quarter unit of its
+  // chord: the piece closes as one chord and encloses nothing, so it is dropped and counted.
+  const bump = poly([[0, 0], [700, 0], [700, 52.9], [400, 52.9], [350, 53.2], [300, 52.9], [0, 52.9]]);
+  const r = hatchParts(partsOfShape([bump, rect(800, 0, 100, 100)]), { angle: 0, step: 10, weight: 4, where: 'the bump' });
+  assert.ok(r.ok);
+  if (r.ok) assert.deepEqual({ pieces: r.lines.length, dropped: r.dropped }, { pieces: 15, dropped: 1 });
 });

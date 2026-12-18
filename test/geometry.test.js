@@ -149,7 +149,7 @@ test('strokeWidthOf reads a stroke at any angle, a ring and a bar, within 3% (#4
 });
 
 test('strokeWidthOf finds a hairline that falls between the grid points (self-review of #499 PR A)', () => {
-  // Two 15-unit bars across a 700 box: the 16, 32 and 64-point grids' centres miss them, so the grid doubles to 128.
+  // Two 15-unit bars across a 700 box: the 16 and 32-point grids' centres miss them, so the grid doubles to 64, which finds them.
   const plus = [rect(342, 0, 15, 700), rect(0, 342, 700, 15)];
   const w = g.strokeWidthOf(plus);
   assert.ok(Math.abs(w - 15) / 15 < 0.03, `a hairline plus reads ${w}, drawn 15`);
@@ -177,7 +177,7 @@ test('strokeWidthOf gives the same width by either walk: a stroke split into 320
 
 test('strokeWidthOf reads a ring millions of units across by the walk without packed keys (review of PR 541)', () => {
   // 512 edges would take the sorted walk, but past a 262,144-unit diagonal its packed keys lose
-  // exactness, so it takes the arithmetic walk; with the keys it read about 350 per 70.
+  // exactness, so it takes the arithmetic walk; with the keys it read 253.6 per 70.
   const s = 20000;
   const w = g.strokeWidthOf([ring(0, 0, 300 * s, 256), ring(0, 0, 230 * s, 256).reverse()]);
   assert.ok(Math.abs(w / s - 70) / 70 < 0.03, `a ring 70 wide at ×${s} reads ${w / s} per unit`);

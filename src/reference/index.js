@@ -28,7 +28,8 @@ import { panelKind } from './kinds.js';
 import { scoreSet, fullHeight, hairlinesOf } from './rubric.js';
 import { traitsOf, checkRecord, RECORD_SCHEMA } from './record.js';
 import { measureLetter, letterFacets, scoreLetter, facetTolerance } from './letter.js';
-import { polygonArea, bboxOf } from '../core/geometry.js';
+import { polygonArea, bboxOf, strokeWidthOf } from '../core/geometry.js';
+import { flattenPath } from '../core/model.js';
 /** @import { RGBAImage } from './png.js' */
 /** @import { PixelBox } from './bitmap.js' */
 /** @import { Placement } from './calibrate.js' */
@@ -128,11 +129,17 @@ export function silhouetteOf(r, box, scale, { asDrawn = false, lineFill = true, 
       inline: { width: u(k.width), stroke: u(k.stroke), share: k.share, channels: k.channels, end: 'stop', note: 'looks like an inline: the letter is read with its channels filled; the channel is apply inline\'s width' },
     };
   }
+  // Parallel lines are measured across them (#499): the angle refined, the pitch and the weight at
+  // right angles to the lines, where the first reading took them along rows and columns.
+  const across = hit.fill.across ?? null;
+  const weight = across ? across.weight : hit.fill.weight, pitch = across ? across.pitch : hit.fill.pitch;
   return {
     ref, inline: null,
     fill: {
-      weight: u(hit.fill.weight), gap: u(hit.fill.gap), pitch: u(hit.fill.pitch), strands: hit.fill.strands,
-      direction: hit.fill.direction?.mode ?? null, angle: hit.fill.direction?.angle ?? null, regularity: hit.fill.regularity ?? null,
+      weight: u(weight), gap: u(across ? pitch - weight : hit.fill.gap), pitch: u(pitch), strands: hit.fill.strands,
+      direction: hit.fill.direction?.mode ?? null, angle: across ? across.angle : hit.fill.direction?.angle ?? null,
+      ...(across ? { fontAngle: across.fontAngle } : {}),
+      regularity: hit.fill.regularity ?? null,
       note: 'looks like line-fill: measured on the envelope the lines fill',
     },
   };
@@ -223,7 +230,23 @@ export function traceReference(r0, place, { region = null, mode = 'curves', tole
       nodes: paths[i].points.filter((p) => p[2] !== 'o').length,
     };
   });
-  return { paths, landmarks, window: tf.boxToUnits(box), tolerance: tol, mode, ...(fill ? { silhouette: true, lineFill: fill } : {}), ...(inline ? { silhouette: true, inline } : {}) };
+  // A line-fill's stem is read from the very paths the trace adds, flattened as fill with lines
+  // flattens them, so the hatch the rebuild attaches resolves its lengths in stems to the same number.
+  const lineFill = fill ? { ...fill, stem: stemOf(paths) } : null;
+  return { paths, landmarks, window: tf.boxToUnits(box), tolerance: tol, mode, ...(lineFill ? { silhouette: true, lineFill } : {}), ...(inline ? { silhouette: true, inline } : {}) };
+}
+
+/** Line pieces per curve when fill with lines flattens an outline (STEPS in src/treatments/fillLines.js). */
+const FILL_STEPS = 12;
+
+/**
+ * The stem of addPath points ([x, y, type], 'o' a handle) in font units: strokeWidthOf over the
+ * paths flattened the way fill with lines flattens them (#499), to a tenth of a unit.
+ * @param {{ points: any[][] }[]} paths
+ */
+export function stemOf(paths) {
+  const polys = paths.map((p) => flattenPath(/** @type {any} */ ({ closed: true, points: p.points.map(([x, y, k], i) => ({ id: `n${i}`, x, y, kind: k === 'o' ? 'handle' : 'node' })) }), FILL_STEPS));
+  return Math.round(strokeWidthOf(polys) * 10) / 10;
 }
 
 /**
@@ -248,7 +271,10 @@ export function strokesReference(r0, place, { region = null, maxHole, minInk, as
   const area = (/** @type {number | undefined} */ v, /** @type {number} */ px) => (v == null ? px : Math.max(1, Math.round(v / (s * s))));
   const read = readStrokes(r.mask, r.width, r.height, box, tf, { maxHole: area(maxHole, 60), minInk: area(minInk, 80), reach });
   if (!read.strokes.length) throw new Error('no strokes in the region; check the region, the placement, or invert');
-  return { window: tf.boxToUnits(box), ...read, ...(fill ? { silhouette: true, lineFill: fill } : {}), ...(inline ? { silhouette: true, inline } : {}) };
+  // The strokes draw the envelope, and fill with lines measures their ink outline; the stem is read
+  // from the envelope traced as trace would add it, so it is close to the treatment's, not exact (#499).
+  const lineFill = fill ? { ...fill, stem: stemOf(loopsIn(r, box, tf, 400 / (s * s)).map((l) => ({ points: curvesOf(l, { tolerance: Math.max(2, s), reach: Math.max(3 * s, 8), minTurn: 40 }) }))) } : null;
+  return { window: tf.boxToUnits(box), ...read, ...(lineFill ? { silhouette: true, lineFill } : {}), ...(inline ? { silhouette: true, inline } : {}) };
 }
 
 /**
