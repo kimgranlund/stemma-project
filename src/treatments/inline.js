@@ -24,9 +24,9 @@
 // which a channel cut across a counter fails. And the channel's own outline must not fold.
 
 import { newId, unitsPerEmOf, flattenPath } from '../core/model.js';
-import { polygonArea, pointInPolygon, lineIntersection, round2 as round } from '../core/geometry.js';
+import { polygonArea, pointInPolygon, lineIntersection, round2 as round, polygonsCross, segmentsCross } from '../core/geometry.js';
 import { resolveLength } from './inkTrap.js';
-import { shapePaths, partsOfShape, polygonsCross, distanceToEdges, segmentsCross } from './fillLines.js';
+import { shapePaths, partsOfShape, distanceToEdges } from './fillLines.js';
 import { skeletonOf, joinedSkeleton, signature } from './skeleton.js';
 
 /** @import { Vec } from '../core/types.js' */

@@ -48,3 +48,81 @@ test('fitTwoCubics recovers a split curve exactly', () => {
 test('polygonArea is positive counterclockwise', () => {
   assert.equal(g.polygonArea([{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }, { x: 0, y: 10 }]), 100);
 });
+
+// #499, PR A: the overlap test bucketed on a grid, and one stroke-width rule for hatch and the reader.
+
+/** The pairwise overlap test the bucketed one replaced: every edge of b against every edge of a. */
+function crossPairwise(/** @type {any[]} */ a, /** @type {any[]} */ b) {
+  for (let j = 0; j < b.length; j++) for (let i = 0; i < a.length; i++) if (g.segmentsCross(a[i], a[(i + 1) % a.length], b[j], b[(j + 1) % b.length])) return true;
+  return false;
+}
+
+/** A seeded random number from 0 to 1 (mulberry32). */
+function seeded(/** @type {number} */ seed) {
+  return () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+
+const rect = (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ w, /** @type {number} */ h) => [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }];
+const ring = (/** @type {number} */ cx, /** @type {number} */ cy, /** @type {number} */ r, /** @type {number} */ n, /** @type {number} */ wobble = 0, rnd = Math.random) =>
+  Array.from({ length: n }, (_, i) => { const t = (2 * Math.PI * i) / n, rr = r + wobble * (rnd() - 0.5); return { x: cx + rr * Math.cos(t), y: cy + rr * Math.sin(t) }; });
+
+test('polygonsCross gives the pairwise answer on shapes that cross and shapes that do not (#499)', async () => {
+  const { overlapFont, teeFont } = await import('./helpers.js');
+  const { flattenPath } = await import('../src/core/model.js');
+  for (const font of [overlapFont(), teeFont()]) {
+    for (const glyph of Object.values(font.glyphs)) {
+      for (const layer of Object.values(glyph.layers)) {
+        const [a, b] = layer.paths.map((p) => flattenPath(p, 12));
+        assert.equal(crossPairwise(a, b), true, `${glyph.name}'s two paths overlap`);
+        assert.equal(g.polygonsCross(a, b), true, `${glyph.name}: the bucketed test finds the overlap`);
+      }
+    }
+  }
+  const cases = {
+    'a crossing on a cell border': [rect(0, 0, 100, 100), rect(50, -10, 10, 120)],
+    'a long edge over many cells': [ring(0, 0, 100, 400), [{ x: -200, y: -150 }, { x: 200, y: 150 }, { x: 200, y: 160 }]],
+    'two paths touching at a point': [rect(0, 0, 10, 10), rect(10, 10, 10, 10)],
+    'nested paths': [ring(0, 0, 100, 300), ring(0, 0, 60, 200)],
+    'apart': [rect(0, 0, 10, 10), rect(20, 0, 10, 10)],
+  };
+  for (const [name, [a, b]] of Object.entries(cases)) assert.equal(g.polygonsCross(a, b), crossPairwise(a, b), name);
+  const rnd = seeded(499);
+  let yes = 0, no = 0;
+  for (let k = 0; k < 500; k++) {
+    const a = ring(rnd() * 250, rnd() * 250, 20 + rnd() * 60, 3 + Math.floor(rnd() * 40), rnd() * 30, rnd);
+    const b = ring(rnd() * 250, rnd() * 250, 20 + rnd() * 60, 3 + Math.floor(rnd() * 40), rnd() * 30, rnd);
+    const want = crossPairwise(a, b);
+    assert.equal(g.polygonsCross(a, b), want, `random pair ${k}`);
+    if (want) yes++; else no++;
+  }
+  assert.ok(yes >= 100 && no >= 100, `both answers occur: ${yes} cross, ${no} do not`);
+});
+
+test('polygonsCross is near-linear: two scalloped rings of about 800 edges each (#499)', () => {
+  const rnd = seeded(7);
+  const outer = ring(250, 350, 240, 828, 6, rnd), inner = ring(250, 350, 150, 750, 6, rnd);
+  assert.equal(g.polygonsCross(outer, inner), false);
+  const t0 = performance.now();
+  for (let i = 0; i < 20; i++) g.polygonsCross(outer, inner);
+  const ms = (performance.now() - t0) / 20;
+  assert.ok(ms < 1.5, `bucketed overlap test took ${ms.toFixed(2)} ms`);
+});
+
+test('strokeWidthOf reads a stroke at any angle, a ring and a bar, within 3% (#499)', () => {
+  const close = (/** @type {number} */ got, /** @type {number} */ want, /** @type {string} */ what) => assert.ok(Math.abs(got - want) / want < 0.03, `${what}: read ${got.toFixed(2)}, drawn ${want}`);
+  close(g.strokeWidthOf([rect(0, 0, 80, 700)]), 80, 'an upright stroke');
+  for (const deg of [0, 11, 30, 45]) {
+    const t = (deg * Math.PI) / 180, d = { x: Math.cos(t), y: Math.sin(t) }, n = { x: -d.y, y: d.x };
+    const at = (/** @type {number} */ s, /** @type {number} */ o) => ({ x: d.x * s + n.x * o, y: d.y * s + n.y * o });
+    close(g.strokeWidthOf([[at(0, 0), at(600, 0), at(600, 60), at(0, 60)]]), 60, `a bar at ${deg}°`);
+  }
+  close(g.strokeWidthOf([ring(0, 0, 300, 256), ring(0, 0, 230, 256).reverse()]), 70, 'a ring');
+  assert.equal(g.strokeWidthOf([]), 0);
+});
+
+test('strokeWidthOf finds a hairline that falls between the grid points (self-review of #499 PR A)', () => {
+  // Two 15-unit bars across a 700 box sit between the 32-point grid's centres (339.8 and 361.7).
+  const plus = [rect(342, 0, 15, 700), rect(0, 342, 700, 15)];
+  const w = g.strokeWidthOf(plus);
+  assert.ok(Math.abs(w - 15) / 15 < 0.03, `a hairline plus reads ${w}, drawn 15`);
+});
