@@ -61,7 +61,7 @@ export async function fontFromBytes(bytes, { fileName = 'Font.otf', projectId, n
   // saved (smart parts and export names, as loadProject runs it), then what the font file's reading found.
   const problems = [...first.report.problems, ...smartProblems(font), ...exportNameProblems(font)];
   for (const p of fileReport.problems) problems.push(p); // a loop: a font of 65,535 glyphs can name 131,070 problems, past what a spread passes
-  const report = { ...first.report, problems, imported: true, fontFile: { flavor: fileReport.flavor, names: fileReport.names, notRead: fileReport.notRead, glyphs: fileReport.glyphs } };
+  const report = { ...first.report, problems, imported: true, fontFile: { flavor: fileReport.flavor, names: fileReport.names, ...(fileReport.cid ? { cid: true } : {}), notRead: fileReport.notRead, glyphs: fileReport.glyphs } };
   return { font, report, fingerprint };
 }
 
@@ -118,8 +118,9 @@ function* readCompiled(bytes, fileName) {
   const notRead = r.notRead.map((t) => TABLE_WORDS[t] ? `${t.trim()} (${TABLE_WORDS[t]})` : t.trim());
   if (notRead.length) problems.push({ file: fileName, problem: `not read from the font yet: ${notRead.join(', ')}`, fix: 'Keep the source files for these; Stemma reads outlines, names, code points and metrics from compiled fonts so far.' });
   problems.push({ file: fileName, problem: 'hints are not kept: Stemma hints its own exports', fix: 'Nothing to do unless the font needs its original hints.' });
+  if (r.cid) problems.push({ file: fileName, problem: 'the font carried no glyph names: it is CID-keyed, so its glyphs are named from their code points (uniXXXX) or by CID (cidNNNNN)', fix: 'Rename the glyphs if the names matter; their outlines, widths and code points are as the font has them.' });
   for (const p of r.problems) problems.push({ file: fileName, problem: p, fix: 'Redraw the glyph, or open the font\'s sources instead.' });
-  return { tree, plists, glyphs, fingerprint: font.fingerprint, report: { problems, flavor: r.flavor, names: r.names, notRead: r.notRead, glyphs: font.glyphs.length } };
+  return { tree, plists, glyphs, fingerprint: font.fingerprint, report: { problems, flavor: r.flavor, names: r.names, ...(r.cid ? { cid: true } : {}), notRead: r.notRead, glyphs: font.glyphs.length } };
 }
 
 /** One glyph as a .glif, format 2. */

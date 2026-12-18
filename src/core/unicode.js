@@ -39,6 +39,12 @@ const AGL = {
 export function glyphNameFor(cp) {
   if ((cp >= 0x41 && cp <= 0x5a) || (cp >= 0x61 && cp <= 0x7a)) return String.fromCodePoint(cp);
   if (AGL[cp]) return AGL[cp];
+  return codePointName(cp);
+}
+
+/** The AGL name a code point makes on its own (AGL specification, section 2): uniXXXX in the BMP, u plus five or six
+ * hex digits past it. @param {number} cp @returns {string} */
+export function codePointName(cp) {
   const hex = cp.toString(16).toUpperCase();
   return cp > 0xffff ? `u${hex.padStart(5, '0')}` : `uni${hex.padStart(4, '0')}`;
 }
