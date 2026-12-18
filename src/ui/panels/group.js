@@ -17,7 +17,7 @@ const FOLDS_KEY = 'stemma.panelFolds.v1';
  * A saved object, or {} when there is none or it is not an object.
  * @param {Storage | undefined} storage
  * @param {string} key
- * @returns {Record<string, any>}
+ * @returns {Record<string, unknown>}
  */
 function readSaved(storage, key) {
   try {
@@ -30,10 +30,11 @@ function readSaved(storage, key) {
  * The subpane a tab group last showed, or its first. storage: localStorage or a stand-in.
  * @param {Storage | undefined} storage
  * @param {{ id: string, subpanes: ReadonlyArray<{ id: string }> }} group
+ * @returns {string}
  */
 export function readTab(storage, group) {
   const id = readSaved(storage, TABS_KEY)[group.id];
-  return group.subpanes.some((s) => s.id === id) ? id : group.subpanes[0].id;
+  return typeof id === 'string' && group.subpanes.some((s) => s.id === id) ? id : group.subpanes[0].id;
 }
 
 /**

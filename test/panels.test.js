@@ -146,6 +146,10 @@ test('a stacked subpane folds away unmounted, stays folded when the group opens 
   assert.equal(fold('b').attrs['aria-expanded'], 'true');
   assert.equal(body('b').hidden, false);
   assert.deepEqual(log, ['mount a', 'mount b', 'stop b', 'mount b']);
+  fold('b').fire('click');
+  fold('b').fire('click');
+  assert.deepEqual(log.slice(-2), ['stop b', 'mount b'], 'a second fold and unfold by click works with writes refused');
+  assert.equal(fold('b').attrs['aria-expanded'], 'true');
   stop();
 });
 
