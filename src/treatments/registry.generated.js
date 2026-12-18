@@ -6,8 +6,9 @@ import { cornerComponent } from './cornerComponent.js';
 import { fillLines } from './fillLines.js';
 import { headComponent } from './headComponent.js';
 import { inkTrap } from './inkTrap.js';
+import { inline } from './inline.js';
 import { roundCorner } from './roundCorner.js';
 import { roundEnding } from './roundEnding.js';
 import { serif } from './serif.js';
 
-export const treatments = { chamfer, cornerComponent, fillLines, headComponent, inkTrap, roundCorner, roundEnding, serif };
+export const treatments = { chamfer, cornerComponent, fillLines, headComponent, inkTrap, inline, roundCorner, roundEnding, serif };

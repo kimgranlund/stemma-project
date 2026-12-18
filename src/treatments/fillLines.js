@@ -302,7 +302,7 @@ const lerp = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t 
  * the way the largest one does; a counter belongs to the smallest outer that holds it.
  * @param {Vec[][]} polys
  */
-function partsOfShape(polys) {
+export function partsOfShape(polys) {
   const withArea = polys.map((poly) => ({ poly, area: polygonArea(poly) })).filter((p) => Math.abs(p.area) > 1e-6);
   if (!withArea.length) return [];
   const sign = Math.sign(withArea.reduce((a, b) => (Math.abs(b.area) > Math.abs(a.area) ? b : a)).area);
@@ -448,13 +448,13 @@ function selfCrosses(poly) {
 }
 
 /** Whether segments a-b and c-d cross at a point inside both. @param {Vec} a @param {Vec} b @param {Vec} c @param {Vec} d */
-function segmentsCross(a, b, c, d) {
+export function segmentsCross(a, b, c, d) {
   const side = (/** @type {Vec} */ p, /** @type {Vec} */ q, /** @type {Vec} */ r) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
   return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
 }
 
 /** Whether any edge of one closed polygon crosses an edge of another. @param {Vec[]} a @param {Vec[]} b */
-function polygonsCross(a, b) {
+export function polygonsCross(a, b) {
   let ax0 = Infinity, ay0 = Infinity, ax1 = -Infinity, ay1 = -Infinity;
   for (const p of a) { if (p.x < ax0) ax0 = p.x; if (p.x > ax1) ax1 = p.x; if (p.y < ay0) ay0 = p.y; if (p.y > ay1) ay1 = p.y; }
   for (let j = 0, m = b.length; j < m; j++) {
@@ -489,7 +489,7 @@ function folds(c) {
  * stops once no unvisited cell can hold a nearer edge.
  * @param {Vec[]} poly
  */
-function edgesOf(poly) {
+export function edgesOf(poly) {
   const n = poly.length, G = 8;
   const e = new Float64Array(n * 4);
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
