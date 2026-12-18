@@ -11,7 +11,7 @@
 // did not see. Threads act as Kim's GitHub account, so the approvals are
 // conventions the guard checks, not a defence against an author with write
 // access (docs/design/code-rubric.md).
-// Exports `decide` (pure), `parseLane`, `fableApprovals` and `kimSeenAt`.
+// Exports `decide` (pure), `parseLane`, `fableApprovals`, `kimSeenAt` and `settledSection`.
 // Usage in CI: node scripts/pr-guard.mjs <number> | --all (reads GITHUB_REPOSITORY
 // and GITHUB_TOKEN); --all also labels pull requests open for more than 48 hours.
 
@@ -19,7 +19,8 @@ import { appendFileSync, realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { SHARED } from './shared-paths.mjs';
 
-/** Paths only Kim merges: new dependencies, CI and the guard, the settled decisions, the session's agents and hooks, vendored code. */
+/** Paths only Kim merges: new dependencies, CI and the guard, the settled decisions, the session's agents and hooks, vendored code.
+ * `docs/INDEX.md` counts only when its settled-decisions section changes (`SETTLED_PATH`; Kim's choice, 18 December 2026). */
 export const KIM_PATHS = [/^package(-lock)?\.json$/, /^\.npmrc$/, /^\.github\//, /^scripts\/pr-guard\.mjs$/, /^scripts\/shared-paths\.mjs$/, /^test\/prGuard\.test\.js$/, /^docs\/INDEX\.md$/, /^\.claude\/(settings[^/]*\.json|agents\/)/, /^src\/vendor\//];
 /** Paths a Quick pull request may not touch: the rules, the stop hook, lint and the root entry files (AGENTS.md and the CLAUDE.md that imports it) steer every later change. */
 export const NOT_QUICK = [/^\.claude\//, /^scripts\/stop-hook\.mjs$/, /^scripts\/lint\//, /^(CLAUDE|AGENTS)\.md$/];
@@ -32,6 +33,11 @@ export const CONTEXT = 'pr-guard';
 /** The label the guard puts on a pull request only Kim merges, and the label only Kim adds to let it merge. */
 export const KIM_LABEL = 'needs-kim';
 export const KIM_APPROVED = 'kim-approved';
+/** The label on a pull request whose only missing approval is Kim's (needs Kim, not yet approved, Fable done or not needed, not a draft),
+ * so one saved search lists what waits on Kim; the guard takes it off when that stops being true. */
+export const WAITING_LABEL = 'waiting-on-kim';
+/** The file whose settled-decisions section only Kim changes; the rest of it is an ordinary docs index. */
+export const SETTLED_PATH = 'docs/INDEX.md';
 /** The label for a pull request open for more than 48 hours. */
 export const STALE_LABEL = 'stale';
 export const STALE_HOURS = 48;
@@ -43,9 +49,9 @@ export const KIM_RECORD = 'pr-guard: kim-approved seen at';
 const MAX_FILES = 3000;
 
 /** @typedef {'quick' | 'standard' | 'deep'} Lane */
-/** @typedef {{ path: string, previous?: string, status: string, changes: number, binary: boolean }} ChangedFile */
+/** @typedef {{ path: string, previous?: string, status: string, changes: number, binary: boolean, settledUnchanged?: boolean }} ChangedFile */
 /** @typedef {{ body: string, association: string }} Comment */
-/** @typedef {{ lane: Lane, kim: string[], fableRequired: boolean, fableApproved: boolean, kimAction: 'record' | 'revoke' | null, ok: boolean, notes: string[] }} Verdict */
+/** @typedef {{ lane: Lane, kim: string[], fableRequired: boolean, fableApproved: boolean, kimAction: 'record' | 'revoke' | null, waitingOnKim: boolean, ok: boolean, notes: string[] }} Verdict */
 
 /** Markdown without HTML comments or fenced code blocks: text there is not shown, so it does not count. */
 const visible = (/** @type {string} */ s) => s.replace(/<!--[\s\S]*?-->/g, '').replace(/^```[\s\S]*?^```/gm, '');
@@ -77,6 +83,21 @@ export function fableApprovals(comments) {
 }
 
 /**
+ * The settled-decisions section of `docs/INDEX.md`: from its `## Settled decisions`
+ * heading to the next heading of level one or two, or the generated part, whichever
+ * comes first. Null when there is no such heading, which counts as a change.
+ * @param {string | null} text
+ * @returns {string | null}
+ */
+export function settledSection(text) {
+  const m = /^## Settled decisions[ \t]*$/m.exec(text ?? '');
+  if (!m || text == null) return null;
+  const rest = text.slice(m.index + m[0].length);
+  const end = rest.search(/^(#{1,2} |<!-- generated)/m);
+  return (end < 0 ? rest : rest.slice(0, end)).trim();
+}
+
+/**
  * The head commit Kim's label was recorded on: the latest of the guard's own
  * record comments, or null when there is none or it says "none".
  * @param {{ body: string, login: string }[]} comments
@@ -99,7 +120,10 @@ export function decide({ body, files, comments, labels, headSha, kimSeenAt: seen
   const paths = files.flatMap((f) => (f.previous ? [f.path, f.previous] : [f.path]));
   const match = (/** @type {RegExp[]} */ rules) => [...new Set(paths.filter((p) => rules.some((r) => r.test(p))))];
   let lane = parseLane(body);
-  const kim = match(KIM_PATHS);
+  // docs/INDEX.md is Kim's only when its settled decisions change; a file without the
+  // comparison (added, removed, moved, or not read) counts, so the rule fails closed.
+  const settledUntouched = files.some((f) => f.path === SETTLED_PATH && !f.previous && f.settledUnchanged === true);
+  const kim = match(KIM_PATHS).filter((p) => !(p === SETTLED_PATH && settledUntouched));
   if (files.length >= MAX_FILES) { kim.push(`${files.length} files`); notes.push(`GitHub lists only ${MAX_FILES} changed files, so Kim merges this one.`); }
   if (lane === 'quick') {
     const lines = files.reduce((n, f) => n + f.changes, 0);
@@ -122,7 +146,8 @@ export function decide({ body, files, comments, labels, headSha, kimSeenAt: seen
   if (kimAction === 'revoke') notes.push(`Kim approved ${seenAt?.slice(0, 7)}, not this head: the ${KIM_APPROVED} label comes off until Kim adds it again.`);
   if (kim.length && !kimApproved) notes.push(`Kim merges this one (${kim.join(', ')}): Kim adds the ${KIM_APPROVED} label.`);
   if (fableRequired && !fableApproved) notes.push(`Waiting for Fable: comment "Fable review: approve ${head}" after the review.`);
-  return { lane, kim, fableRequired, fableApproved, kimAction, ok: (kim.length === 0 || kimApproved) && (!fableRequired || fableApproved), notes };
+  const waitingOnKim = kim.length > 0 && !kimApproved && (!fableRequired || fableApproved);
+  return { lane, kim, fableRequired, fableApproved, kimAction, waitingOnKim, ok: (kim.length === 0 || kimApproved) && (!fableRequired || fableApproved), notes };
 }
 
 /**
@@ -149,6 +174,21 @@ async function pages(path) {
   }
 }
 
+/** One file's text at a commit, or null when it is missing. @param {string} repo @param {string} path @param {string} ref */
+async function fileAt(repo, path, ref) {
+  const res = await api(`/repos/${repo}/contents/${path}?ref=${ref}`, { missingOk: true });
+  return res?.encoding === 'base64' ? Buffer.from(res.content, 'base64').toString('utf8') : null;
+}
+
+/** Whether `docs/INDEX.md`'s settled-decisions section is the same at the base and the head; false when either is unreadable. */
+async function settledUnchanged(/** @type {string} */ repo, /** @type {string} */ base, /** @type {string} */ head) {
+  try {
+    base = (await api(`/repos/${repo}/compare/${base}...${head}`)).merge_base_commit.sha;
+    const [a, b] = [settledSection(await fileAt(repo, SETTLED_PATH, base)), settledSection(await fileAt(repo, SETTLED_PATH, head))];
+    return a !== null && a === b;
+  } catch { return false; }
+}
+
 /** Decide one pull request, label it and post its status. @param {string} repo @param {number} number */
 async function guard(repo, number) {
   const pr = await api(`/repos/${repo}/pulls/${number}`);
@@ -159,6 +199,9 @@ async function guard(repo, number) {
     // GitHub sends no patch for a binary file (and for a diff too large to show): either way, not Quick.
     binary: f.patch === undefined && f.status !== 'removed' && f.status !== 'renamed',
   }));
+  const index = files.find((f) => f.path === SETTLED_PATH && f.status === 'modified');
+  // GitHub lists the files against the merge base, so the section is compared there too.
+  if (index) index.settledUnchanged = await settledUnchanged(repo, pr.base.sha, pr.head.sha);
   const raw = await pages(`/repos/${repo}/issues/${number}/comments`);
   const comments = raw.map((c) => ({ body: c.body ?? '', association: c.author_association }));
   const seen = kimSeenAt(raw.map((c) => ({ body: c.body ?? '', login: c.user?.login ?? '' })));
@@ -176,6 +219,9 @@ async function guard(repo, number) {
   if (clear) await api(`/repos/${repo}/issues/${number}/comments`, { method: 'POST', body: JSON.stringify({ body: `${KIM_RECORD} none (add ${KIM_APPROVED} again to approve the current head)` }) });
   if (v.kim.length && !labels.includes(KIM_LABEL)) await api(`/repos/${repo}/issues/${number}/labels`, { method: 'POST', body: JSON.stringify({ labels: [KIM_LABEL] }) });
   if (!v.kim.length && labels.includes(KIM_LABEL)) await api(`/repos/${repo}/issues/${number}/labels/${KIM_LABEL}`, { method: 'DELETE', missingOk: true });
+  const waiting = v.waitingOnKim && !pr.draft;
+  if (waiting && !labels.includes(WAITING_LABEL)) await api(`/repos/${repo}/issues/${number}/labels`, { method: 'POST', body: JSON.stringify({ labels: [WAITING_LABEL] }) });
+  if (!waiting && labels.includes(WAITING_LABEL)) await api(`/repos/${repo}/issues/${number}/labels/${WAITING_LABEL}`, { method: 'DELETE', missingOk: true });
   const description = (v.ok ? `${v.lane}: may merge` : `${v.lane}: ${v.notes.at(-1) ?? 'waiting'}`).slice(0, 140);
   const state = v.ok ? 'success' : 'pending';
   // GitHub keeps at most 1,000 statuses per commit and context: post only a change.
