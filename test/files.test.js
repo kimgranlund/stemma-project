@@ -212,6 +212,24 @@ test('a linked folder loses a file Stemma removed, unless it changed on disk', a
   assert.ok(disk.files.has(o));
 });
 
+// #491: a save whose browser copy was written but whose linked folder was not says so, so the Problems entry can
+// name what was saved and what was not.
+test('a linked folder that fails to sync marks the error as the sync stage, after the browser copy is saved', async () => {
+  const { store, files } = setup();
+  store.syncLinked = async () => { throw new Error('The folder was moved'); };
+  const err = await files.link({ name: 'Disk copy' }).then(() => null, (e) => e);
+  assert.ok(err, 'the save rejects');
+  assert.equal(err.message, 'The folder was moved');
+  assert.equal(err.stage, 'sync');
+  assert.equal(err.folder, 'Disk copy');
+  assert.equal((await store.list()).length, 1, 'the browser copy was written');
+  assert.equal(files.linked, null, 'a link that failed leaves no folder linked');
+  // A save that fails before the sync is not marked.
+  store.save = async () => { throw new Error('The browser storage is full'); };
+  const before = await files.save().then(() => null, (e) => e);
+  assert.equal(before?.stage, undefined);
+});
+
 // ---------------------------------------------------------------- checkpoints
 
 const fullGlyphs = (font) => JSON.stringify(Object.entries(font.glyphs).map(([n, g]) => [n, g.id, g.unicodes, Object.fromEntries(Object.entries(g.layers).map(([m, l]) => [m, { w: l.width, paths: l.paths, t: l.treatments ?? null }]))]));

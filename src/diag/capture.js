@@ -93,3 +93,28 @@ export function createDiagnostics({ max = DEFAULTS.max, mergeMs = DEFAULTS.merge
     get size() { return entries.length; },
   };
 }
+
+/**
+ * The Problems entry for a File menu action that failed (issues #486, #491): an open names the file it could not
+ * read, a save the font that was not saved, Save as the copy, a link the folder. A save or link whose browser copy
+ * was written but whose folder was not (error.stage 'sync') says both. The side that refused is the store
+ * worker when the error came from it, else the page.
+ * @param {{ action: 'open' | 'save' | 'save as' | 'link', file: string, error: any }} failure
+ * @returns {{ source: 'page' | 'worker', level: 'error', message: string, detail: string, stack?: string }}
+ */
+export function fileFailureEntry({ action, file, error }) {
+  const side = error?.side === 'worker' ? 'worker' : 'page';
+  const reason = String(error?.message ?? error);
+  const message = action === 'open'
+    // A font's own refusal already starts "<file> could not be opened:" (fontFile.js).
+    ? (reason.startsWith(`${file} could not be opened`) ? reason : `${file} could not be opened: ${reason}`)
+    : action === 'save as' ? `A copy named ${file} was not saved: ${reason}`
+    : action === 'link' ? `${file} was not linked for saving${error?.stage === 'sync' ? ' (the font was saved in this browser)' : ''}: ${reason}`
+    : error?.stage === 'sync' ? `${file} was saved in this browser but not synced to ${error.folder ?? 'the linked folder'}: ${reason}`
+    : `${file} was not saved: ${reason}`;
+  return {
+    source: side, level: 'error', message,
+    detail: `${action}; refused by ${side === 'worker' ? 'the store worker' : 'the page'}${error?.name && error.name !== 'Error' ? `; ${error.name}` : ''}`,
+    ...(error?.stack ? { stack: error.stack } : {}),
+  };
+}

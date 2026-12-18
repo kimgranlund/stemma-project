@@ -5,7 +5,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createDiagnostics } from '../src/diag/capture.js';
+import { createDiagnostics, fileFailureEntry } from '../src/diag/capture.js';
 import { redactText, redactResult, redactValue } from '../src/diag/redact.js';
 import { buildReport, issueText, issueUrl, exportFileName, noticeText, logLine, defaultTitle, MAX_URL } from '../src/diag/report.js';
 import { reportSchema } from '../src/diag/reportSchema.js';
@@ -287,4 +287,30 @@ test('case 2: the worker pool reports a failed task and a crashed worker, and th
 
 test('the right pane has four tabs, Problems last', () => {
   assert.deepEqual(TABS, ['chat', 'decisions', 'changes', 'problems']);
+});
+
+// #486, #491: a File menu action that fails stays in the Problems list, saying what was not read or written.
+test('a failed open, save, Save as, link and sync each name what was not done and the side that refused', () => {
+  const err = (message, extra = {}) => Object.assign(new Error(message), extra);
+  const open = fileFailureEntry({ action: 'open', file: 'Broken.otf', error: err('bad magic', { side: 'worker' }) });
+  assert.equal(open.message, 'Broken.otf could not be opened: bad magic');
+  assert.equal(open.source, 'worker');
+  assert.equal(open.level, 'error');
+  assert.match(open.detail, /^open; refused by the store worker/);
+  // A font's own refusal already names the file.
+  assert.equal(fileFailureEntry({ action: 'open', file: 'A.otf', error: err('A.otf could not be opened: short') }).message, 'A.otf could not be opened: short');
+  const save = fileFailureEntry({ action: 'save', file: 'Eve', error: err('The browser storage is full', { side: 'worker' }) });
+  assert.equal(save.message, 'Eve was not saved: The browser storage is full');
+  assert.match(save.detail, /^save; refused by the store worker/);
+  const sync = fileFailureEntry({ action: 'save', file: 'Eve', error: err('The folder was moved', { stage: 'sync', folder: 'Eve on disk' }) });
+  assert.equal(sync.message, 'Eve was saved in this browser but not synced to Eve on disk: The folder was moved');
+  assert.equal(sync.source, 'page');
+  assert.equal(fileFailureEntry({ action: 'save as', file: 'Eve Copy', error: err('A project with that name exists') }).message, 'A copy named Eve Copy was not saved: A project with that name exists');
+  assert.equal(fileFailureEntry({ action: 'link', file: 'Fonts', error: err('Permission denied', { name: 'NotAllowedError' }) }).message, 'Fonts was not linked for saving: Permission denied');
+  assert.equal(fileFailureEntry({ action: 'link', file: 'Fonts', error: err('The folder was moved', { stage: 'sync', folder: 'Fonts' }) }).message, 'Fonts was not linked for saving (the font was saved in this browser): The folder was moved');
+  assert.match(fileFailureEntry({ action: 'link', file: 'Fonts', error: err('Permission denied', { name: 'NotAllowedError' }) }).detail, /; NotAllowedError$/);
+  // Each lands in the buffer as an error the bell counts.
+  const d = createDiagnostics();
+  d.record(save);
+  assert.equal(d.view().at(-1).message, save.message);
 });
