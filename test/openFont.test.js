@@ -735,10 +735,22 @@ test('a CID-keyed font is refused, with the reason, when its FDSelect or FDArray
     ['format 1', Uint8Array.from([1, 0, 0]), /FDSelect format 1 is not one of 0 and 3/],
   ];
   for (const [what, sel, why] of cases) await assert.rejects(inWorker('readOpenTypeFont', await withCff(twoFdCff(fdOf, sel))), why, what);
-  // Cut short, in each format: the FDSelect is the last thing before the CharStrings, so drop the CharStrings' offset
-  // to land inside it is not possible; cut the table itself just after a short FDSelect instead.
-  const cut = (sel) => { const t = twoFdCff(fdOf, sel); const top = readDict(readIndex(t, readIndex(t, t[2]).end).items[0]); const at = top.find((e) => e.op === 1237).operands[0]; return t.slice(0, at + 4); };
-  for (const sel of [Uint8Array.from([0, ...fdOf]), fdSelect3(good, 12)]) await assert.rejects(inWorker('readOpenTypeFont', await withCff(cut(sel))), /cut short|past the end|ends before|INDEX/);
+  // Cut short, in each format: a copy of the FDSelect goes at the table's end, the Top DICT points at it, and the
+  // table is cut inside it, so everything else still reads and only the FDSelect is short.
+  const atEnd = (sel, keep) => {
+    const t = twoFdCff(fdOf, fdSelect3(good, 12));
+    const topBytes = readIndex(t, readIndex(t, t[2]).end).items[0];
+    const was = dictEntry(1237, [readDict(topBytes).find((e) => e.op === 1237).operands[0]], { long: [true] });
+    const out = concat([t, sel.subarray(0, keep)]);
+    const i = topBytes.findIndex((_, k) => was.every((v, j) => topBytes[k + j] === v));
+    out.set(dictEntry(1237, [t.length], { long: [true] }), topBytes.byteOffset - t.byteOffset + i);
+    return out;
+  };
+  const f0 = Uint8Array.from([0, ...fdOf]), f3 = fdSelect3(good, 12);
+  assert.equal(side((await inWorker('readOpenTypeFont', await withCff(atEnd(f3, f3.length)))).glyphs[3]), 200, 'whole, at the end, it reads');
+  for (const [what, sel, keep] of [['format 0, four glyphs short', f0, f0.length - 4], ['format 3 without its sentinel', f3, f3.length - 2], ['format 3, only the format byte', f3, 1], ['at the very end', f3, 0]]) {
+    await assert.rejects(inWorker('readOpenTypeFont', await withCff(atEnd(sel, keep))), /the FDSelect ends before it covers every glyph/, what);
+  }
   // ROS with no FDArray, no FDSelect, an empty FDArray, a predefined charset.
   const top = (drop) => (at) => [dictEntry(1230, [391, 392, 0]), dictEntry(15, [at.charset], { long: [true] }), dictEntry(17, [at.cs], { long: [true] }), ...(drop === 'fdArray' ? [] : [dictEntry(1236, [at.fdArray], { long: [true] })]), ...(drop === 'fdSelect' ? [] : [dictEntry(1237, [at.fdSelect], { long: [true] })])];
   const spec = { charStrings: fdOf.map((f, g) => (g ? callsSubr0(1131) : NOTDEF)), fdSelect: fdSelect3([[0, 0]], 12), fds: [{ subrs: [square(100), ...Array(1299).fill(square(7))] }] };
@@ -782,4 +794,27 @@ test('a CID-keyed font\'s Font DICTs are read within their bounds, whatever thei
   // Private DICTs past 64 KB in all are refused, read once each however many Font DICTs point at them.
   const bigPriv = concat([new Uint8Array(CID_LIMITS.privateBytes + 1).fill(139), Uint8Array.of(20)]); // 0 0 0 ... defaultWidthX
   await assert.rejects(inWorker('readOpenTypeFont', await withCff(cidCff({ charStrings: charStrings.map(() => NOTDEF), fdSelect: sel, fds: [{ priv: bigPriv }] }))), /Private DICTs take more than/);
+  // A Private operator with no operands, or one, is refused: read as undefined it would switch the Private bound off.
+  const plain = { charStrings: charStrings.map(() => NOTDEF), fdSelect: sel };
+  await assert.rejects(inWorker('readOpenTypeFont', await withCff(cidCff({ ...plain, fds: [{ dict: [Uint8Array.of(18)] }] }))), /a Private DICT's size is undefined, not a whole number of bytes/);
+  await assert.rejects(inWorker('readOpenTypeFont', await withCff(cidCff({ ...plain, fds: [{ dict: [Uint8Array.of(139 + 5, 18)] }] }))), /a Private DICT's offset is undefined/);
+  // Font DICTs past 64 KB in all are refused: 21,600 three-byte entries (0 FontName) open, 22,000 do not.
+  const padded = (k) => [{ dict: [concat(Array(k).fill(Uint8Array.of(139, 12, 38)))] }];
+  assert.equal((await inWorker('readOpenTypeFont', await withCff(cidCff({ ...plain, fds: padded(21600) })))).glyphs.length, n);
+  await assert.rejects(inWorker('readOpenTypeFont', await withCff(cidCff({ ...plain, fds: padded(22000) }))), /the Font DICTs take \d+ bytes, more than the 65536/);
+});
+
+test('a CID-keyed font: an offset that is not a whole number, an FDArray with no ROS, and a Font DICT that scales its glyphs', HOSTILE, async () => {
+  const n = 12, sel = fdSelect3([[0, 0]], n), charStrings = Array.from({ length: n }, (_, g) => (g ? callsSubr0(107) : NOTDEF));
+  const fds = [{ subrs: [square(100)] }];
+  const topWith = ({ ros = true, fdArrayShift = 0 } = {}) => (at) => [...(ros ? [dictEntry(1230, [391, 392, 0])] : []), dictEntry(15, [at.charset], { long: [true] }), dictEntry(17, [at.cs], { long: [true] }), dictEntry(1236, [fdArrayShift ? 7.5 : at.fdArray], { long: [!fdArrayShift] }), dictEntry(1237, [at.fdSelect], { long: [true] })];
+  await assert.rejects(inWorker('readOpenTypeFont', await withCff(cidCff({ charStrings, fdSelect: sel, fds, top: topWith({ fdArrayShift: 0.5 }) }))), /the FDArray offset is 7.5, not a whole number of bytes/);
+  await assert.rejects(inWorker('readOpenTypeFont', await withCff(cidCff({ charStrings, fdSelect: sel, fds, top: topWith({ ros: false }) }))), /an FDArray in a font with no ROS/);
+  // craftedFont's font has 1,000 units per em: a FontMatrix of 1/1000 is the default, one of 1/500 scales the glyphs.
+  const scaled = (m) => cidCff({ charStrings, fdSelect: sel, fds: [{ subrs: [square(100)], dict: [dictEntry(1207, m)] }] });
+  const same = await inWorker('readOpenTypeFont', await withCff(scaled([0.001, 0, 0, 0.001, 0, 0])));
+  assert.ok(!same.report.problems.some((p) => /FontMatrix/.test(p)), same.report.problems.join(' | '));
+  const half = await inWorker('readOpenTypeFont', await withCff(scaled([0.002, 0, 0, 0.002, 0, 0])));
+  assert.ok(half.report.problems.some((p) => /a Font DICT scales its glyphs with its own FontMatrix; the outlines were read unscaled/.test(p)), half.report.problems.join(' | '));
+  assert.equal(side(half.glyphs[1]), 100, 'read unscaled');
 });

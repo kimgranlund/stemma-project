@@ -23,7 +23,7 @@ import { drain } from '../core/slices.js';
 import { codePointName } from '../core/unicode.js';
 
 /** Top DICT operators this reader needs (two-byte ones as 1200 + b1). */
-const TOP = { charset: 15, Encoding: 16, CharStrings: 17, Private: 18, ROS: 1230, FDArray: 1236 };
+const TOP = { charset: 15, Encoding: 16, CharStrings: 17, Private: 18, FontMatrix: 1207, ROS: 1230, FDArray: 1236 };
 /** Glyph names a plain-object key cannot hold: assigning them sets the prototype instead. */
 const RESERVED_NAMES = new Set(['__proto__']);
 /** Tables read here; any other table in the font is listed in the report as not read. */
@@ -308,8 +308,7 @@ function* readCffGlyphs(b, numGlyphs, points, unitsPerEm = 1000) {
     return d.name;
   };
   const charsetAt = get(TOP.charset)?.[0] ?? 0;
-  // A CIDFont's charset maps glyphs to CIDs, and it must not be a predefined one (TN 5176, section 13).
-  if (cid && !(charsetAt > 2)) throw new Error('This CID-keyed font has no charset of its own (CID fonts must not use a predefined one), so its glyphs cannot be told apart.');
+  // A CIDFont's charset maps glyphs to CIDs (readCidLayout refuses a predefined one, TN 5176, section 13).
   const cids = cid ? readCharset(b, charsetAt, numGlyphs) : null;
   // Charset 0 is the predefined ISOAdobe set; a predefined set names glyphs by position, so Stemma
   // names them from cmap instead (Expert sets 1 and 2 are for expert fonts and named the same way).
@@ -318,7 +317,7 @@ function* readCffGlyphs(b, numGlyphs, points, unitsPerEm = 1000) {
   const problems = [];
   // A Font DICT's FontMatrix scales its glyphs; the reader does not apply it (a stated limit).
   const em = 1 / unitsPerEm;
-  if (cid?.fds.some((fd) => { const m = fd.dict.find((e) => e.op === 1207)?.operands; return m && m.some((v, i) => Math.abs(v - [em, 0, 0, em, 0, 0][i]) > 1e-9); })) {
+  if (cid?.fds.some((fd) => { const m = fd.dict.find((e) => e.op === TOP.FontMatrix)?.operands; return m && m.some((v, i) => Math.abs(v - [em, 0, 0, em, 0, 0][i]) > 1e-9); })) {
     problems.push('a Font DICT scales its glyphs with its own FontMatrix; the outlines were read unscaled');
   }
   if (shortened) problems.push(`${shortened} glyph name${shortened === 1 ? ' was' : 's were'} longer than the ${max} characters OpenType allows and ${shortened === 1 ? 'was' : 'were'} shortened to ${max}`);

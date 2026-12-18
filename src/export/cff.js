@@ -6,6 +6,8 @@
 //   writeCff(cff)  -> bytes            the same layout as cffWrite.js and opentype.js: header, Name, Top DICT, String,
 //                                      Global Subr, charset, CharStrings, Private
 //   decodeCharString(bytes) -> [number | { op }]   encodeCharString(tokens) -> bytes
+//   readCidLayout(bytes, topDict, numGlyphs) -> { ros, fds, fdOf, fdSelect }   a CIDFont's Font DICTs and FDSelect,
+//                                      within CID_LIMITS (src/export/readFont.js opens CID-keyed fonts with it)
 //
 // A DICT entry keeps the bytes it was read from, so an entry nobody changes is written back as it
 // was; offsets in the Top DICT are always written in the 5-byte form, so the layout is one pass.
@@ -216,7 +218,8 @@ function readFdSelect(b, at, numGlyphs, fdCount) {
  * A CIDFont's Font DICTs and FDSelect (TN 5176, sections 18 and 19): each Font DICT with its entries, its Private
  * DICT and its local Subrs, read once per distinct Private and per distinct Subrs INDEX and within CID_LIMITS; and
  * the Font DICT of each glyph. ROS without an FDArray (or the reverse), no FDSelect, and an FDArray empty or past 256
- * are refused with the reason. src/export/readFont.js opens such fonts, and readCff reads them for the autohinter.
+ * are refused with the reason, and so is a predefined or absent charset (TN 5176, section 13: "CID fonts must not use
+ * predefined charsets"). src/export/readFont.js opens such fonts with it.
  * @param {Uint8Array} b the CFF table @param {{ op: number, operands: number[] }[]} top its Top DICT
  * @param {number} numGlyphs
  */
@@ -237,15 +240,18 @@ export function readCidLayout(b, top, numGlyphs) {
   let privateBytes = 0, localSubrs = 0;
   const fds = fdIndex.items.map((item) => {
     const dict = readDict(item);
-    const [privSize, privAt] = (dict.find((e) => e.op === TOP.Private)?.operands ?? [0, 0]).map((v, i) => byteCount(v, i ? 'a Private DICT\'s offset' : 'a Private DICT\'s size'));
+    // Both operands by index, so a Private with one or none is refused rather than read as undefined (which would
+    // also make the running total NaN and switch its bound off).
+    const p = dict.find((e) => e.op === TOP.Private)?.operands ?? [0, 0];
+    const privSize = byteCount(p[0], 'a Private DICT\'s size'), privAt = byteCount(p[1], 'a Private DICT\'s offset');
     if (privAt + privSize > b.length) throw new Error('CFF: a Private DICT runs past the end of the table');
     const key = `${privAt}:${privSize}`;
     if (!privates.has(key)) {
       privateBytes += privSize;
-      if (privateBytes > CID_LIMITS.privateBytes) throw new Error(`CFF: the Private DICTs take more than the ${CID_LIMITS.privateBytes} bytes Stemma reads`);
+      if (!(privateBytes <= CID_LIMITS.privateBytes)) throw new Error(`CFF: the Private DICTs take more than the ${CID_LIMITS.privateBytes} bytes Stemma reads`);
       privates.set(key, readDict(b.subarray(privAt, privAt + privSize)));
     }
-    const privateDict = /** @type {any[]} */ (privates.get(key));
+    const privateDict = /** @type {{ op: number, operands: number[], raw: Uint8Array }[]} */ (privates.get(key));
     const subrsOff = privateDict.find((e) => e.op === PRIV.Subrs)?.operands[0];
     let subrs = /** @type {Uint8Array[]} */ ([]);
     if (subrsOff != null) {
@@ -253,13 +259,15 @@ export function readCidLayout(b, top, numGlyphs) {
       if (!subrsAt.has(at)) {
         // Counted before the INDEX is built, so the bound holds as it is read, not after.
         localSubrs += indexCount(b, at);
-        if (localSubrs > CID_LIMITS.localSubrs) throw new Error(`CFF: the Font DICTs hold more than ${CID_LIMITS.localSubrs} local subroutines, the most Stemma reads`);
+        if (!(localSubrs <= CID_LIMITS.localSubrs)) throw new Error(`CFF: the Font DICTs hold more than ${CID_LIMITS.localSubrs} local subroutines, the most Stemma reads`);
         subrsAt.set(at, readIndex(b, at).items);
       }
       subrs = /** @type {Uint8Array[]} */ (subrsAt.get(at));
     }
     return { dict, privateDict, privAt, privSize, subrs };
   });
+  const charsetAt = get(TOP.charset)?.[0];
+  if (!(typeof charsetAt === 'number' && charsetAt > 2)) throw new Error('CFF: a CIDFont with no charset of its own (CID fonts must not use a predefined one), so its glyphs cannot be told apart');
   const { fdOf, end } = readFdSelect(b, fdSelectAt, numGlyphs, count);
   return { ros, fds, fdOf, fdSelect: b.slice(fdSelectAt, end) };
 }
