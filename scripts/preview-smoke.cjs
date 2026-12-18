@@ -61,6 +61,25 @@ const server = http.createServer((req, res) => {
     if (!tools.some((t) => /^> (edit|apply)/.test(t))) fail(`no edit replayed: ${tools.join(' | ')}`); else console.log(`ok replayed ${tools.length} tool calls, edits: ${tools.filter((t) => /^> (edit|apply)/.test(t)).join(' | ')}`);
     if (after === before) fail('the n did not change'); else console.log('ok the replayed edits changed the n');
 
+    // The trace (src/agent/chatPanel.js): an edit step draws its glyph before and after, and the summary folds the steps.
+    const trace = await page.evaluate(() => {
+      const edit = document.querySelector('#chat .trace-step.edit');
+      const t = edit?.closest('.agent-trace');
+      if (!t) return null;
+      const steps = t.querySelector('.trace-steps'), summary = t.querySelector('.trace-summary');
+      const drawn = edit.querySelectorAll('.glyph-thumb').length;
+      summary.click();
+      const folded = { height: steps.getBoundingClientRect().height, expanded: summary.getAttribute('aria-expanded') };
+      summary.click();
+      return { drawn, folded, reopened: steps.getBoundingClientRect().height };
+    });
+    if (!trace) fail('no trace with an edit step');
+    else if (trace.drawn < 2) fail(`the edit step drew ${trace.drawn} glyphs, not a before and an after`);
+    else if (trace.folded.height !== 0 || trace.folded.expanded !== 'false' || !(trace.reopened > 0)) fail(`the trace does not fold: ${JSON.stringify(trace)}`);
+    else console.log(`ok the trace draws the edit (${trace.drawn} glyphs) and folds`);
+    const fit = await page.evaluate(() => ({ doc: document.documentElement.scrollHeight, win: innerHeight }));
+    if (fit.doc > fit.win) fail(`the page outgrew the window after the turns: ${fit.doc} > ${fit.win}`); else console.log('ok the page still fits the window');
+
     await page.evaluate(() => stemma.run('save')); // the CLI save goes through the page's own (scoped) store
     const saved = await page.waitForFunction(async (scope) => {
       const root = await navigator.storage.getDirectory();

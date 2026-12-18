@@ -187,7 +187,28 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 .msg.user::before { content: "You"; display: block; color: var(--muted); font-size: var(--text-ui); line-height: var(--line-ui); }
 .msg.tool, .msg.step { color: var(--muted); font: var(--text-code)/var(--line-code) ui-monospace, SFMono-Regular, Menlo, monospace; padding: 0 var(--text-edge); }
 .msg.offer { padding: 0 var(--text-edge); } .msg.offer button { margin-left: var(--inset); }
-.msg.tool.cut { cursor: pointer; }
+.trace-step.long .trace-line { cursor: pointer; }
+/* The agent trace (chatPanel.js): a summary line that folds the steps; each step shows its status by shape
+   (hollow: read, filled: changed the font, square: failed) and draws the glyphs it changed, before and after. */
+.agent-trace { border: var(--border) solid var(--line); border-radius: var(--radius); }
+.trace-summary { display: block; inline-size: 100%; text-align: start; border: 0; border-radius: var(--radius); background: none; color: var(--muted); padding: var(--inset) var(--text-edge); font-size: var(--text-ui); line-height: var(--line-ui); min-block-size: var(--target); cursor: pointer; }
+.trace-summary:hover { color: var(--ink); background: var(--row-hover-face); }
+.trace-summary:active { background: var(--pressed-face); }
+.trace-steps { border-top: var(--border) solid var(--line); padding: var(--inset) 0; display: grid; gap: var(--inset); }
+.trace-steps[hidden] { display: none; }
+.trace-step { position: relative; display: grid; grid-template-columns: var(--icon-sm) minmax(0, 1fr); column-gap: var(--inset); align-items: baseline; }
+.trace-step::before { content: ""; inline-size: var(--inset); block-size: var(--inset); justify-self: center; border: var(--border) solid currentColor; border-radius: 50%; }
+.trace-step.edit::before { background: var(--accent-text); border-color: var(--accent-text); }
+.trace-step.failed::before { background: var(--warn); border-color: var(--warn); border-radius: 0; }
+.trace-step .trace-line { grid-column: 2; }
+.trace-step .glyph-strip { grid-column: 2; }
+.glyph-strip { display: flex; flex-wrap: wrap; gap: var(--gap-grouped); margin: var(--inset) 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+.glyph-pair { display: inline-grid; grid-auto-flow: column; align-items: end; gap: var(--inset); color: var(--ink); }
+.glyph-pair-caption { grid-row: 2; grid-column: 1 / -1; color: var(--muted); font-size: var(--text-ui); line-height: var(--line-ui); font-variant-numeric: tabular-nums lining-nums; }
+.glyph-thumb { block-size: var(--thumb-sm); inline-size: auto; max-inline-size: var(--thumb-md); }
+.glyph-thumb path { fill: currentColor; }
+.glyph-thumb-mark { fill: none; stroke: var(--accent-text); stroke-width: calc(var(--border) * 1.5); }
+.glyph-more { align-self: center; color: var(--muted); font-size: var(--text-ui); }
 .msg.attached { color: var(--muted); font-size: var(--text-ui); line-height: var(--line-ui); padding: 0 var(--text-edge); margin-top: calc(-1 * var(--composite-edge)); }
 .msg.failed, .msg.error { color: var(--warn); }
 /* Agent replies rendered from Markdown (src/agent/markdown.js): blocks carry the spacing, so white space folds. */
