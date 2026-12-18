@@ -1,6 +1,7 @@
-// The skeleton of a shape, for the flow pattern of fill with lines (GitHub #295, slice 3): the
-// shape read as branches (strokes) between terminals and junctions, each with the lines across
-// it from one wall to the other, which the strands are spread along.
+// The skeleton of a shape, for the flow pattern of fill with lines (GitHub #295, slice 3) and,
+// joined through its junctions, for an inline (#461): the shape read as branches (strokes) between
+// terminals and junctions, each with the lines across it from one wall to the other, which the
+// strands are spread along; joinedSkeleton carries their centre lines through each junction.
 //
 //      terminal ┌─┐                    The outline is sampled densely. From each sample a ball
 //               │ │  ┌────┐            grows inward until it touches the outline again (the
@@ -29,8 +30,8 @@
 // and the normal field", The Visual Computer 28 (2012), checked 14 December 2026; here in 2D, on
 // outline samples.
 
-import { segmentsOf, segmentCubic } from '../core/model.js';
-import { cubicAt, polygonArea } from '../core/geometry.js';
+import { segmentsOf, segmentCubic, flattenPath } from '../core/model.js';
+import { cubicAt, polygonArea, lineIntersection, lineNearest, pointInPolygon } from '../core/geometry.js';
 
 /** @import { Vec } from '../core/types.js' */
 
@@ -39,6 +40,7 @@ import { cubicAt, polygonArea } from '../core/geometry.js';
  * what each end is. A closed branch (a ring) has no ends and its first line is not repeated.
  * @typedef {{ a: Vec[], b: Vec[], closed: boolean, ends: [EndKind, EndKind], walls: [number, number] }} Branch
  * @typedef {'cut' | 'round' | 'junction' | 'none'} EndKind
+ * @typedef {{ at: Vec, r: number, ends: { branch: number, side: 0 | 1 }[] }} Junction
  */
 
 const STEPS = 12; // line pieces per curve when flattening
@@ -54,7 +56,7 @@ const CORNER = 40; // degrees: a cap's corners turn this much, measured over rea
  * The skeleton of one part: an outer path and the counters inside it.
  * @param {any[]} paths the outer path first, then its counters
  * @param {{ spacing: number, reach: number }} o sample spacing and the length a corner's turn is measured over
- * @returns {{ branches: Branch[], junctions: { at: Vec, r: number }[] } | { reason: string }}
+ * @returns {{ branches: Branch[], junctions: Junction[] } | { reason: string }}
  */
 export function skeletonOf(paths, { spacing, reach }) {
   const S = sampleLoops(paths, spacing);
@@ -121,7 +123,11 @@ export function skeletonOf(paths, { spacing, reach }) {
     if (a.length < 2) return { reason: 'a stroke is shorter than the junction it meets is wide' };
     branches.push({ a, b: bb, closed: b.closed, ends: b.ends, walls: [runs[ordered[k][0]].loop, runs[ordered[k][1]].loop] });
   }
-  return { branches, junctions: [...new Set(ends.map((_, i) => find(i)))].map((g) => { const J = /** @type {{ x: number, y: number, r: number }} */ (widest.get(g)); return { at: { x: J.x, y: J.y }, r: J.r }; }) };
+  // Each junction lists the branch ends that meet there, so a reader can carry centre lines through it (joinedSkeleton).
+  return { branches, junctions: [...new Set(ends.map((_, i) => find(i)))].map((g) => {
+    const J = /** @type {{ x: number, y: number, r: number }} */ (widest.get(g));
+    return { at: { x: J.x, y: J.y }, r: J.r, ends: ends.flatMap((e, i) => (find(i) === g ? [{ branch: e.k, side: /** @type {0 | 1} */ (e.side) }] : [])) };
+  }) };
 }
 
 /**
@@ -131,6 +137,226 @@ export function skeletonOf(paths, { spacing, reach }) {
  */
 export function signature(sk) {
   return sk.branches.map((b) => (b.closed ? `ring ${b.walls.join('/')}` : `${b.ends.join('-')} ${b.walls.join('/')}`)).join(', ');
+}
+
+/**
+ * A stroke of a joined skeleton: its centre line and the width across it at each point, from one
+ * end to the other (closed: round a ring, the first point not repeated). An end is a terminal of
+ * the outline (cut, round) or meets another stroke's side inside a junction (meet).
+ * @typedef {{ points: Vec[], widths: number[], closed: boolean, ends: [JoinedEnd, JoinedEnd], branches: number[] }} JoinedStroke
+ * @typedef {'cut' | 'round' | 'none' | 'meet'} JoinedEnd
+ * @typedef {{ at: Vec, r: number, through: number[], meet: number[] }} Join
+ */
+
+const THROUGH = 50; // degrees: branch ends turning less than this through a junction are one stroke (as strokes.js joins them)
+
+/**
+ * The skeleton with its joins: the centre lines carried through every junction instead of stopping
+ * at its widest inscribed circle, for a treatment that follows the ink's centre line (an inline,
+ * issue #461). At each junction the ends that continue each other (turning under 50°, each ahead
+ * of the other, the straightest first and near ties to the nearer pair) become one stroke through
+ * it: an H's stems and a plus's two strokes run unbroken. Each end left over meets a stroke through
+ * the junction where its own line, carried on, crosses it (a T's stem, an H's bar), or the
+ * junction's centre when nothing runs through. A chain of branches that comes back to where it
+ * started is closed. Each join lists the strokes through it and the strokes that meet it there.
+ * Every piece it adds (the bridge between two paired ends, the piece carried from a meeting end)
+ * must stay in the ink of the paths the skeleton was read from: a pair whose bridge would cross a
+ * counter is not paired, and a meeting end whose piece would leave the ink, turn back more than
+ * 60° or run past three junction radii comes back as a reason, as skeletonOf's own refusals do, so
+ * nothing is drawn by guess. A bridge over 20 units must also lean off each end's line by at most
+ * half the turn plus 20°, a carried piece stay within half the stroke's width of its end's line,
+ * and every added piece carry on within 30° of the way its stroke runs into it.
+ * @param {{ branches: Branch[], junctions: Junction[] }} sk skeletonOf's result
+ * @param {any[]} paths the paths skeletonOf read (the outer path, then its counters)
+ * @returns {{ strokes: JoinedStroke[], joins: Join[] } | { reason: string }}
+ */
+export function joinedSkeleton(sk, paths) {
+  const loops = paths.map((p) => flattenPath(p, STEPS));
+  const inInk = (/** @type {Vec} */ p) => loops.filter((l) => pointInPolygon(p, l)).length % 2 === 1;
+  /** A straight piece stays in the ink: sampled every 2 units, its ends excepted (they sit on the centre line). */
+  const staysIn = (/** @type {Vec} */ a, /** @type {Vec} */ b) => {
+    const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 2));
+    for (let i = 1; i < n; i++) if (!inInk({ x: a.x + ((b.x - a.x) * i) / n, y: a.y + ((b.y - a.y) * i) / n })) return false;
+    return true;
+  };
+  const centres = sk.branches.map((b) => b.a.map((p, i) => ({ x: (p.x + b.b[i].x) / 2, y: (p.y + b.b[i].y) / 2 })));
+  const widths = sk.branches.map((b) => b.a.map((p, i) => Math.hypot(p.x - b.b[i].x, p.y - b.b[i].y)));
+  const key = (/** @type {number} */ k, /** @type {number} */ side) => 2 * k + side;
+  /** The end's point and the way it points, out of the branch, read over the junction's radius. */
+  const endOf = (/** @type {number} */ k, /** @type {number} */ side, /** @type {number} */ r) => {
+    const c = centres[k], n = c.length;
+    const at = side ? c[n - 1] : c[0];
+    let i = side ? n - 2 : 1;
+    while (i > 0 && i < n - 1 && Math.hypot(c[i].x - at.x, c[i].y - at.y) < r) i += side ? -1 : 1;
+    const from = c[Math.max(0, Math.min(n - 1, i))], l = Math.hypot(at.x - from.x, at.y - from.y) || 1;
+    return { at, dir: { x: (at.x - from.x) / l, y: (at.y - from.y) / l } };
+  };
+  /** @type {Map<number, number>} */
+  const partner = new Map();
+  for (const J of sk.junctions) {
+    const ends = J.ends.map((e) => ({ ...e, ...endOf(e.branch, e.side, J.r), w: e.side ? widths[e.branch][widths[e.branch].length - 1] : widths[e.branch][0] }));
+    const pairs = [];
+    for (let i = 0; i < ends.length; i++) for (let j = i + 1; j < ends.length; j++) {
+      const e = ends[i], f = ends[j], u = e.dir, v = f.dir;
+      // Continuing each other: one end points out of the junction the way the other points in, and
+      // each lies ahead of the other. A branch's own two ends face away from each other, so they must
+      // lie strictly ahead. skeletonOf merges junctions whose balls overlap (an H with a narrow
+      // counter is one junction); there the tie-break below keeps a left foot from joining a right top.
+      const turn = (Math.acos(Math.max(-1, Math.min(1, -(u.x * v.x + u.y * v.y)))) * 180) / Math.PI;
+      const d = { x: f.at.x - e.at.x, y: f.at.y - e.at.y }, slack = e.branch === f.branch ? 0 : Math.max(e.w, f.w) / 2;
+      const ahead = d.x * u.x + d.y * u.y > -slack && -(d.x * v.x + d.y * v.y) > -slack;
+      // The bridge between them runs along both ends' lines: over 20 units long, it may lean off each
+      // end's direction by at most half the turn plus 20°. Otherwise, in a junction skeletonOf merged,
+      // a tab's end pairs with a ring's far side across the block (Fable's sweeps of PR 502 find no
+      // good join past this).
+      const gap = Math.hypot(d.x, d.y), lean = Math.cos(((turn / 2 + 20) * Math.PI) / 180);
+      const along = gap <= 20 || ((d.x * u.x + d.y * u.y) / gap >= lean && -(d.x * v.x + d.y * v.y) / gap >= lean);
+      if (turn < THROUGH && ahead && along && staysIn(e.at, f.at)) pairs.push({ i, j, turn, gap });
+    }
+    // Straightest first; turns within 10° of each other are a tie (three collinear pieces of a bar
+    // through a merged junction, or a narrow H's four stem ends), broken by the nearer pair, so the
+    // middle piece is never orphaned and each stem keeps to its own side.
+    pairs.sort((p, q) => Math.round(p.turn / 10) - Math.round(q.turn / 10) || p.gap - q.gap);
+    const used = new Set();
+    for (const { i, j } of pairs) {
+      if (used.has(i) || used.has(j)) continue;
+      used.add(i); used.add(j);
+      const [e, f] = [ends[i], ends[j]];
+      partner.set(key(e.branch, e.side), key(f.branch, f.side));
+      partner.set(key(f.branch, f.side), key(e.branch, e.side));
+    }
+  }
+  // Chains of branches: start at a branch end with no partner, else (every end paired) round a loop.
+  /** @type {JoinedStroke[]} */
+  const strokes = [];
+  /** The pieces the joiner adds, as pairs of point objects: bridges through junctions and carried ends. @type {[Vec, Vec][]} */
+  const added = [];
+  const strokeOf = new Int32Array(sk.branches.length).fill(-1);
+  const walk = (/** @type {number} */ k0, /** @type {number} */ in0) => {
+    /** @type {Vec[]} */ const points = [];
+    /** @type {number[]} */ const ws = [];
+    const branches = [];
+    let k = k0, side = in0, closed = false;
+    for (;;) {
+      strokeOf[k] = strokes.length;
+      branches.push(k);
+      const c = side ? [...centres[k]].reverse() : centres[k], w = side ? [...widths[k]].reverse() : widths[k];
+      if (points.length) added.push([points[points.length - 1], c[0]]); // the bridge through a junction
+      points.push(...c); ws.push(...w);
+      const next = partner.get(key(k, 1 - side));
+      if (next == null) break;
+      const k2 = next >> 1;
+      if (k2 === k0 && (next & 1) === in0) { closed = true; added.push([points[points.length - 1], points[0]]); break; }
+      if (strokeOf[k2] >= 0) break;
+      k = k2; side = next & 1;
+    }
+    const kind = (/** @type {number} */ b, /** @type {number} */ s) => /** @type {JoinedEnd} */ (sk.branches[b].ends[s] === 'junction' ? 'meet' : sk.branches[b].ends[s]);
+    /** @type {[JoinedEnd, JoinedEnd]} */
+    const ends = closed ? ['none', 'none'] : [kind(k0, in0), kind(k, 1 - side)];
+    strokes.push({ points, widths: ws, closed, ends, branches });
+  };
+  for (const [k, b] of sk.branches.entries()) {
+    if (strokeOf[k] >= 0) continue;
+    if (b.closed) { strokeOf[k] = strokes.length; strokes.push({ points: [...centres[k]], widths: [...widths[k]], closed: true, ends: ['none', 'none'], branches: [k] }); continue; }
+    if (!partner.has(key(k, 0))) walk(k, 0);
+    else if (!partner.has(key(k, 1))) walk(k, 1);
+  }
+  for (let k = 0; k < sk.branches.length; k++) if (strokeOf[k] < 0) walk(k, 0);
+
+  // Each end left over meets a stroke through its junction, or the junction's centre.
+  /** @type {Join[]} */
+  const joins = [];
+  for (const J of sk.junctions) {
+    const through = [...new Set(J.ends.filter((e) => partner.has(key(e.branch, e.side))).map((e) => strokeOf[e.branch]))];
+    const meet = [];
+    for (const e of J.ends) {
+      if (partner.has(key(e.branch, e.side))) continue;
+      const s = strokes[strokeOf[e.branch]];
+      const { at, dir } = endOf(e.branch, e.side, J.r);
+      let to = { ...J.at }, best = Infinity;
+      for (const t of through) {
+        const hit = meetOn(strokes[t].points, strokes[t].closed, t === strokeOf[e.branch], at, dir, J);
+        if (hit && hit.d < best) { best = hit.d; to = hit.p; }
+      }
+      // A carried piece that turns back, runs far or leaves the ink is a guess, not a join: say so rather than draw it.
+      const cx = to.x - at.x, cy = to.y - at.y, cl = Math.hypot(cx, cy);
+      // It must also stay on the end's own line, to within half the stroke's width (a tab's end in a
+      // merged junction is otherwise carried sideways onto a ring's far side).
+      const side = Math.abs(cx * dir.y - cy * dir.x), ew = (s.points[0] === at ? s.widths[0] : s.widths[s.widths.length - 1]) / 2;
+      if (cl > 1 && ((cx * dir.x + cy * dir.y) / cl < Math.cos(Math.PI / 3) || cl > 3 * J.r || side > ew || !staysIn(at, to))) {
+        return { reason: `a stroke ending near ${Math.round(at.x)}, ${Math.round(at.y)} has no clear stroke to meet in its junction` };
+      }
+      // The end is the stroke's first point or its last, whichever lies at this junction.
+      const first = s.points[0] === at, w = first ? s.widths[0] : s.widths[s.widths.length - 1];
+      // An end carried onto a point the stroke already ends at (an earlier end lengthened it there) adds nothing.
+      if (cl > 1e-6) {
+        if (first) { s.points.unshift(to); s.widths.unshift(w); } else { s.points.push(to); s.widths.push(w); }
+        added.push([at, to]);
+      }
+      meet.push(strokeOf[e.branch]);
+    }
+    joins.push({ at: { ...J.at }, r: J.r, through, meet });
+  }
+  // Last, every piece the joiner added (a bridge or a carried end) must carry on the way its stroke
+  // runs into it, read over the 8 units before it, to within 30°. An end's direction read over a
+  // junction's radius can be misread near a corner or on a tight curve (a tab on a ring); a piece
+  // that bends is refused, as Kim chose on 17 December 2026 once a bounded round left such joins
+  // (Fable's measure: no right join bends this way, almost every wrong one does).
+  for (const [a, b] of added) {
+    const st = strokes.find((x) => x.points.includes(a) && x.points.includes(b));
+    if (!st) continue;
+    const P = st.points, n = P.length;
+    for (const [at, other] of [[a, b], [b, a]]) {
+      const i = P.indexOf(at), o = P.indexOf(other);
+      // Walk away from the piece: the neighbour of at that is not other.
+      const step = (o === (i + 1) % n) ? -1 : 1;
+      let k = i, run = 0;
+      while (run < LEAD) {
+        const next = k + step;
+        if (!st.closed && (next < 0 || next >= n)) break;
+        k = (next + n) % n;
+        if (k === i || k === o) break;
+        run = Math.hypot(P[k].x - at.x, P[k].y - at.y);
+      }
+      if (run < LEAD / 2) continue; // nothing runs into this side (a meeting end's far point)
+      const q = P[k], ux = at.x - q.x, uy = at.y - q.y, vx = other.x - at.x, vy = other.y - at.y;
+      const cos = (ux * vx + uy * vy) / (Math.hypot(ux, uy) * Math.hypot(vx, vy) || 1);
+      if (Math.hypot(vx, vy) > ADDED && cos < Math.cos((BEND * Math.PI) / 180)) return { reason: `a join near ${Math.round(at.x)}, ${Math.round(at.y)} bends more than ${BEND}° off its stroke; its junction cannot be read` };
+    }
+  }
+  return { strokes, joins };
+}
+
+const ADDED = 20; // units: an added piece shorter than this is too short to read a bend from
+const LEAD = 8; // units of stroke a piece's direction is read against (16 cuts a ring's corner near the end)
+const BEND = 30; // degrees: an added piece may turn this much off its stroke
+
+/**
+ * Where a ray from an end crosses a stroke's centre line, within twice the junction's radius of
+ * the end or of the junction's centre (an acute meeting, as at an A's apex, crosses far from the
+ * end): the nearest crossing ahead, else the line's point nearest the end. A closed line includes
+ * its closing segment. The segments that hold the end itself are skipped, and an end's own stroke
+ * gives no nearest point, so an end that meets its own stroke (the bowl of a 6 meeting its stem)
+ * is never met at or beside its own point.
+ * @param {Vec[]} line @param {boolean} closed @param {boolean} own @param {Vec} at @param {Vec} dir @param {{ at: Vec, r: number }} J
+ * @returns {{ p: Vec, d: number } | null}
+ */
+function meetOn(line, closed, own, at, dir, J) {
+  /** @type {{ p: Vec, d: number } | null} */
+  let hit = null, near = null;
+  const n = closed ? line.length : line.length - 1;
+  for (let i = 0; i < n; i++) {
+    const a = line[i], b = line[(i + 1) % line.length];
+    if (a === at || b === at) continue;
+    const x = lineIntersection(at, dir, a, { x: b.x - a.x, y: b.y - a.y });
+    const close = x && (x.s <= 2 * J.r || Math.hypot(x.point.x - J.at.x, x.point.y - J.at.y) <= 2 * J.r);
+    if (x && close && x.s > 1e-6 && x.u >= 0 && x.u <= 1 && (!hit || x.s < hit.d)) hit = { p: x.point, d: x.s };
+    if (own) continue;
+    const q = lineNearest(a, b, at);
+    if (q.distance <= 2 * J.r && (!near || q.distance < near.d)) near = { p: q.point, d: q.distance };
+  }
+  // A crossing ahead beats any nearest point, on this stroke or another through the junction.
+  return hit ?? (near && { p: near.p, d: 1e6 + near.d });
 }
 
 /**

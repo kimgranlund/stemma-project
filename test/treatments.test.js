@@ -5,9 +5,9 @@ import { createSession } from '../src/agent/session.js';
 import { parseApply, runCommand } from '../src/agent/cli.js';
 import { checkCompatibility } from '../src/core/checks.js';
 import { findPoint, makeLayer, layerBounds, flattenPath } from '../src/core/model.js';
-import { polygonArea } from '../src/core/geometry.js';
+import { polygonArea, lineNearest } from '../src/core/geometry.js';
 import { fillLines } from '../src/treatments/fillLines.js';
-import { skeletonOf } from '../src/treatments/skeleton.js';
+import { skeletonOf, joinedSkeleton } from '../src/treatments/skeleton.js';
 import { measureLayer } from '../src/measure/index.js';
 import { registry } from '../src/kernel/index.js';
 import { inkTrap, resolveLength } from '../src/treatments/inkTrap.js';
@@ -1010,4 +1010,195 @@ test('roundCorner on a curved side: cut by arc length, and the radius drawn is r
   const got = findPoint(r.layer, 'n19').point;
   assert.ok(Math.hypot(got.x - want.x, got.y - want.y) < 1e-6, `cut at (${got.x}, ${got.y}), expected (${want.x}, ${want.y})`);
   assert.ok(Math.abs(a.drawnRadius - 15) > 0.5, `drawnRadius ${a.drawnRadius} is the radius asked for; on a curved side it should be the circle actually drawn`);
+});
+
+// Issue #461, slice 1: the skeleton with its joins, for an inline that follows the ink's centre line.
+test('#461 slice 1: joinedSkeleton carries centre lines through junctions: T, H, a crossing and a ring', () => {
+  const read = (/** @type {number[][][]} */ loops) => {
+    const paths = makeLayer('g', 'm', 500, loops.map((points) => ({ closed: true, points }))).paths;
+    const sk = skeletonOf(paths, { spacing: 8, reach: 10 });
+    assert.ok(!('reason' in sk), 'reason' in sk ? sk.reason : '');
+    const j = joinedSkeleton(/** @type {any} */ (sk), paths);
+    assert.ok(!('reason' in j), 'reason' in j ? j.reason : '');
+    return /** @type {any} */ (j);
+  };
+  const near = (/** @type {any} */ p, /** @type {number} */ x, /** @type {number} */ y, tol = 2) => Math.hypot(p.x - x, p.y - y) <= tol;
+  const ends = (/** @type {any} */ s) => [s.points[0], s.points[s.points.length - 1]];
+  const straight = (/** @type {any} */ s, /** @type {'x' | 'y'} */ axis, /** @type {number} */ v) => s.points.every((/** @type {any} */ p) => Math.abs(p[axis] - v) <= 1);
+
+  // T: the bar runs through, unbroken; the stem meets the bar's centre line.
+  const T = read([[[150, 0], [250, 0], [250, 600], [400, 600], [400, 700], [0, 700], [0, 600], [150, 600]]]);
+  assert.equal(T.strokes.length, 2);
+  const bar = T.strokes.find((s) => s.ends.join() === 'cut,cut'), stem = T.strokes.find((s) => s.ends.includes('meet'));
+  assert.ok(bar && stem, 'one stroke through, one that meets it');
+  assert.ok(straight(bar, 'y', 650) && ends(bar).some((p) => near(p, 0, 650)) && ends(bar).some((p) => near(p, 400, 650)), 'the bar runs from edge to edge on y 650');
+  assert.ok(straight(stem, 'x', 200) && ends(stem).some((p) => near(p, 200, 0)) && ends(stem).some((p) => near(p, 200, 650)), 'the stem runs from its foot to the bar\'s centre line');
+  assert.ok(bar.widths.every((w) => Math.abs(w - 100) <= 2) && stem.widths.every((w) => Math.abs(w - 100) <= 2), 'widths are the strokes\' 100 units');
+  assert.deepEqual(T.joins.map((j) => ({ through: j.through.length, meet: j.meet.length })), [{ through: 1, meet: 1 }]);
+
+  // H: two stems through; the bar meets both, centre line to centre line.
+  const H = read([[[0, 0], [100, 0], [100, 300], [300, 300], [300, 0], [400, 0], [400, 700], [300, 700], [300, 400], [100, 400], [100, 700], [0, 700]]]);
+  assert.equal(H.strokes.length, 3);
+  const hbar = H.strokes.find((s) => s.ends.join() === 'meet,meet');
+  assert.ok(hbar && straight(hbar, 'y', 350) && ends(hbar).some((p) => near(p, 50, 350)) && ends(hbar).some((p) => near(p, 350, 350)), 'the bar spans 50 to 350 on y 350');
+  assert.equal(H.strokes.filter((s) => s.ends.join() === 'cut,cut' && (straight(s, 'x', 50) || straight(s, 'x', 350))).length, 2, 'both stems run foot to top');
+
+  // A plus: two strokes cross, each through the junction; nothing meets.
+  const plus = read([[[150, 0], [250, 0], [250, 300], [400, 300], [400, 400], [250, 400], [250, 700], [150, 700], [150, 400], [0, 400], [0, 300], [150, 300]]]);
+  assert.equal(plus.strokes.length, 2);
+  assert.deepEqual(plus.joins.map((j) => ({ through: j.through.length, meet: j.meet.length })), [{ through: 2, meet: 0 }]);
+
+  // A ring has no junction: one closed stroke round the middle of the wall.
+  const ring = read([[[0, 0], [400, 0], [400, 700], [0, 700]], [[100, 100], [100, 600], [300, 600], [300, 100]]]);
+  assert.equal(ring.strokes.length, 1);
+  assert.ok(ring.strokes[0].closed && ring.joins.length === 0);
+  assert.ok(ring.strokes[0].points.every((p) => Math.min(Math.abs(p.x - 50), Math.abs(p.x - 350), Math.abs(p.y - 50), Math.abs(p.y - 650)) <= 10), 'the ring runs round the wall\'s middle');
+});
+
+test('#461 slice 1: the sample n joins the same way in both masters: the stem runs through the shoulder to the nub, the arch meets it', () => {
+  const font = createSampleFont();
+  for (const m of ['m-light', 'm-bold']) {
+    const sk = skeletonOf(font.glyphs.n.layers[m].paths, { spacing: 8, reach: 10 });
+    assert.ok(!('reason' in sk));
+    const j = /** @type {any} */ (joinedSkeleton(/** @type {any} */ (sk), font.glyphs.n.layers[m].paths));
+    assert.deepEqual(j.strokes.map((/** @type {any} */ s) => s.ends.join('-')), ['cut-cut', 'meet-cut'], m);
+    const [stem, arch] = j.strokes;
+    assert.ok(stem.points.every((p) => Math.abs(p.x - stem.points[0].x) <= 2), `${m}: the stem is one plumb line from foot to nub`);
+    assert.ok(Math.abs(arch.points[0].x - stem.points[0].x) <= 2, `${m}: the arch starts on the stem's centre line`);
+    assert.deepEqual(j.joins.map((x) => ({ through: x.through, meet: x.meet })), [{ through: [0], meet: [1] }]);
+  }
+});
+
+test('#461 slice 1 review: closing segments, own strokes, the 50° ceiling, narrow H, an A\'s apex and collinear pieces', () => {
+  const read = (/** @type {number[][][]} */ loops) => {
+    const paths = makeLayer('g', 'm', 500, loops.map((points) => ({ closed: true, points }))).paths;
+    const sk = skeletonOf(paths, { spacing: 8, reach: 10 });
+    assert.ok(!('reason' in sk), 'reason' in sk ? sk.reason : '');
+    const j = joinedSkeleton(/** @type {any} */ (sk), paths);
+    assert.ok(!('reason' in j), 'reason' in j ? j.reason : '');
+    return { sk: /** @type {any} */ (sk), j: /** @type {any} */ (j) };
+  };
+  const near = (/** @type {any} */ p, /** @type {number} */ x, /** @type {number} */ y) => Math.hypot(p.x - x, p.y - y) <= 2;
+  // A square 8: the ring closes at one of the bar's junctions; the bar meets the ring's centre line at both.
+  const eight = read([[[0, 0], [400, 0], [400, 700], [0, 700]], [[100, 100], [100, 300], [300, 300], [300, 100]], [[100, 400], [100, 600], [300, 600], [300, 400]]]).j;
+  const bar = eight.strokes.find((s) => s.ends.join() === 'meet,meet');
+  assert.ok(bar, 'the bar meets the ring at both ends');
+  const barEnds = [bar.points[0], bar.points[bar.points.length - 1]];
+  assert.ok(barEnds.some((p) => near(p, 50, 350)) && barEnds.some((p) => near(p, 350, 350)), `the bar runs 50 to 350 on y 350, not ${JSON.stringify(barEnds)}`);
+  // A ring with a tab: the tab meets the ring's right wall at its centre line, on the segment that closes the ring.
+  const tab = read([[[0, 0], [400, 0], [400, 300], [650, 300], [650, 400], [400, 400], [400, 700], [0, 700]], [[100, 100], [100, 600], [300, 600], [300, 100]]]).j;
+  const t = tab.strokes.find((s) => !s.closed);
+  assert.ok(t && [t.points[0], t.points[t.points.length - 1]].some((p) => near(p, 350, 350)), 'the tab meets the wall at 350, 350');
+  // A round 6: the bowl's end meets its own stroke's stem, not its own point (no zero-length segment).
+  const C = { x: 250, y: 200 }, top = 180 - (Math.acos(-0.5) * 180) / Math.PI;
+  const six = [[150, 700], [50, 700]];
+  for (let a = 180; a <= 360 + top; a += 4) six.push([C.x + 200 * Math.cos((a * Math.PI) / 180), C.y + 200 * Math.sin((a * Math.PI) / 180)]);
+  const counter = [];
+  for (let a = 360; a > 0; a -= 8) counter.push([C.x + 100 * Math.cos((a * Math.PI) / 180), C.y + 100 * Math.sin((a * Math.PI) / 180)]);
+  let meets = 0;
+  for (const s of read([six, counter]).j.strokes) {
+    for (const end of s.ends.flatMap((e, i) => (e === 'meet' ? [i] : []))) {
+      const pts = end ? [...s.points].reverse() : s.points;
+      assert.ok(Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) > 1, 'a meeting end is carried somewhere, not copied');
+      const rest = pts.slice(2);
+      const onOwn = rest.some((p, i) => i + 1 < rest.length && lineNearest(p, rest[i + 1], pts[0]).distance < 1);
+      assert.ok(onOwn, 'the bowl\'s end lands on its own stroke\'s centre line further along');
+      meets++;
+    }
+  }
+  assert.ok(meets > 0, 'the 6 has an end that meets');
+  // A Y of three arms at 120°: every pair turns 60°, over the 50° ceiling, so none runs through and all three meet the centre.
+  const { sk, j: y } = read([[[391.5, 181.7], [441.5, 268.3], [250, 378.9], [250, 600], [150, 600], [150, 378.9], [-41.5, 268.3], [8.5, 181.7], [200, 292.3]]]);
+  assert.equal(y.strokes.length, 3);
+  assert.deepEqual(y.joins.map((x) => ({ through: x.through.length, meet: x.meet.length })), [{ through: 0, meet: 3 }]);
+  const centres = y.strokes.map((s) => (s.ends[0] === 'meet' ? s.points[0] : s.points[s.points.length - 1]));
+  assert.ok(centres.every((p) => near(p, 200, 350)), 'all three arms meet at the centre');
+  assert.ok(centres.every((p) => p !== sk.junctions[0].at && p !== y.joins[0].at) && centres[0] !== centres[1], 'each stroke holds its own copy of the centre');
+  assert.notEqual(y.joins[0].at, sk.junctions[0].at, 'the join holds its own copy too');
+  // An H with a narrow counter: skeletonOf merges its two junctions into one, and the stems still run
+  // up their own sides (not a left foot into a right top), and the bar still meets both stems.
+  for (const c of [40, 80, 120]) {
+    const R = 100 + c;
+    const narrow = read([[[0, 0], [100, 0], [100, 300], [R, 300], [R, 0], [R + 100, 0], [R + 100, 700], [R, 700], [R, 400], [100, 400], [100, 700], [0, 700]]]).j;
+    assert.deepEqual(narrow.strokes.map((/** @type {any} */ s) => s.closed ? 'closed' : s.ends.join('-')).sort(), ['cut-cut', 'cut-cut', 'meet-meet'], `counter ${c}`);
+    for (const x of [50, R + 50]) assert.ok(narrow.strokes.some((/** @type {any} */ s) => s.ends.join() === 'cut,cut' && s.points.every((/** @type {any} */ p) => Math.abs(p.x - x) <= 2)), `counter ${c}: a stem runs plumb at x ${x}`);
+    const hb = narrow.strokes.find((/** @type {any} */ s) => s.ends.join() === 'meet,meet');
+    const hbEnds = [hb.points[0], hb.points[hb.points.length - 1]];
+    assert.ok(hbEnds.some((p) => near(p, 50, 350)) && hbEnds.some((p) => near(p, R + 50, 350)), `counter ${c}: the bar runs 50 to ${R + 50} on y 350, not ${JSON.stringify(hbEnds)}`);
+  }
+  // Thin strokes: the same T, H and plus at weight 20 still run through (their trimmed ends sit well
+  // past two and a half junction radii apart), and every point carries its width.
+  for (const [name, loops, through] of /** @type {[string, number[][][], number][]} */ ([
+    ['T', [[[190, 0], [210, 0], [210, 640], [400, 640], [400, 660], [0, 660], [0, 640], [190, 640]]], 1],
+    ['H', [[[0, 0], [20, 0], [20, 340], [380, 340], [380, 0], [400, 0], [400, 700], [380, 700], [380, 360], [20, 360], [20, 700], [0, 700]]], 1],
+    ['plus', [[[190, 0], [210, 0], [210, 340], [400, 340], [400, 360], [210, 360], [210, 700], [190, 700], [190, 360], [0, 360], [0, 340], [190, 340]]], 2],
+  ])) {
+    const thin = read(loops).j;
+    assert.ok(thin.joins.every((/** @type {any} */ x) => x.through.length === through), `${name} at weight 20: ${through} stroke(s) through each join`);
+    assert.ok(thin.strokes.every((/** @type {any} */ s) => s.points.length === s.widths.length && s.widths.every((/** @type {number} */ w) => Math.abs(w - 20) <= 1)), `${name}: a width of 20 for every point`);
+  }
+  // A narrow A of two butt legs: its centre lines cross far above the junction, so the join is refused with a reason, not drawn as a hook.
+  const aPaths = makeLayer('g', 'm', 500, [{ closed: true, points: [[0, 0], [80, 0], [130, 500], [180, 0], [260, 0], [160, 700], [100, 700]] }]).paths;
+  const narrowA = skeletonOf(aPaths, { spacing: 8, reach: 10 });
+  assert.ok(!('reason' in narrowA), 'skeletonOf reads the narrow A');
+  assert.match(/** @type {any} */ (joinedSkeleton(/** @type {any} */ (narrowA), aPaths)).reason ?? 'drawn', /no clear stroke to meet/);
+  // Rings with tabs round a small counter (one merged junction): no line runs over the counter, and
+  // no long piece the joiner adds (a bridge or a carried end) cuts across another stroke's centre line;
+  // a shape it cannot read says why. Each shape's outcome is pinned.
+  const crossesAnother = (/** @type {any} */ j) => {
+    const segs = j.strokes.flatMap((/** @type {any} */ st, /** @type {number} */ k) => st.points.slice(0, -1).map((/** @type {any} */ p, /** @type {number} */ i) => ({ k, a: p, b: st.points[i + 1] })));
+    const x = (/** @type {any} */ p, /** @type {any} */ q, /** @type {any} */ r) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+    for (const s1 of segs) {
+      if (Math.hypot(s1.b.x - s1.a.x, s1.b.y - s1.a.y) <= 20) continue;
+      for (const s2 of segs) {
+        if (s2 === s1 || (s2.k === s1.k && (s2.a === s1.b || s2.b === s1.a))) continue;
+        if ([s2.a, s2.b].some((p) => Math.min(Math.hypot(p.x - s1.a.x, p.y - s1.a.y), Math.hypot(p.x - s1.b.x, p.y - s1.b.y)) < 1)) continue;
+        if (x(s1.a, s1.b, s2.a) * x(s1.a, s1.b, s2.b) < 0 && x(s2.a, s2.b, s1.a) * x(s2.a, s2.b, s1.b) < 0) return `${Math.round(s1.a.x)},${Math.round(s1.a.y)} to ${Math.round(s1.b.x)},${Math.round(s1.b.y)}`;
+      }
+    }
+    return null;
+  };
+  const tabbed = (/** @type {number[][][]} */ loops) => {
+    const paths = makeLayer('g', 'm', 500, loops.map((points) => ({ closed: true, points }))).paths;
+    const sk = skeletonOf(paths, { spacing: 8, reach: 10 });
+    assert.ok(!('reason' in sk), 'skeletonOf reads the ring');
+    return /** @type {any} */ (joinedSkeleton(/** @type {any} */ (sk), paths));
+  };
+  for (const [name, loops, drawn] of /** @type {[string, number[][][], boolean][]} */ ([
+    ['one tab mid-wall', [[[0, 0], [400, 0], [400, 300], [650, 300], [650, 400], [400, 400], [400, 700], [0, 700]], [[100, 100], [100, 600], [300, 600], [300, 100]]], true],
+    ['thin ring, thin tab near a corner', [[[0, 0], [440, 0], [440, 25], [600, 25], [600, 45], [440, 45], [440, 340], [0, 340]], [[20, 20], [20, 320], [420, 320], [420, 20]]], true],
+    ['small ring, tab drawn as an arrowhead', [[[0, 0], [120, 0], [120, 30], [280, 30], [280, 90], [120, 90], [120, 120], [0, 120]], [[40, 40], [40, 80], [80, 80], [80, 40]]], false],
+    ['four tabs, counter 120', [[[40, 190], [150, 190], [150, 30], [250, 30], [250, 190], [360, 190], [360, 300], [520, 300], [520, 400], [360, 400], [360, 510], [250, 510], [250, 670], [150, 670], [150, 510], [40, 510], [40, 400], [-120, 400], [-120, 300], [40, 300]], [[140, 290], [140, 410], [260, 410], [260, 290]]], false],
+    ['two tabs, counter 40', [[[80, 190], [320, 190], [320, 300], [480, 300], [480, 400], [320, 400], [320, 510], [80, 510], [80, 400], [-80, 400], [-80, 300], [80, 300]], [[180, 290], [180, 410], [220, 410], [220, 290]]], false],
+    ['four tabs, counter 80 by 120', [[[50, 180], [150, 180], [150, 20], [250, 20], [250, 180], [350, 180], [350, 300], [510, 300], [510, 400], [350, 400], [350, 520], [250, 520], [250, 680], [150, 680], [150, 520], [50, 520], [50, 400], [-110, 400], [-110, 300], [50, 300]], [[160, 290], [160, 410], [240, 410], [240, 290]]], false],
+    ['small ring, counter 40', [[[120, 270], [170, 270], [170, 110], [230, 110], [230, 270], [280, 270], [280, 320], [440, 320], [440, 380], [280, 380], [280, 430], [230, 430], [230, 590], [170, 590], [170, 430], [120, 430], [120, 380], [-40, 380], [-40, 320], [120, 320]], [[180, 330], [180, 370], [220, 370], [220, 330]]], false],
+  ])) {
+    const j = tabbed(loops);
+    assert.equal(!('reason' in j), drawn, `${name}: ${drawn ? 'drawn' : 'refused'}, not ${'reason' in j ? j.reason : 'drawn'}`);
+    if ('reason' in j) { assert.match(j.reason, /no clear stroke to meet|cannot be read/); continue; }
+    const counter = loops[1];
+    const overCounter = (/** @type {any} */ p) => p.x > counter[0][0] && p.x < counter[2][0] && p.y > counter[0][1] && p.y < counter[1][1];
+    for (const st of j.strokes) for (let i = 0; i + 1 < st.points.length; i++) {
+      const a = st.points[i], b = st.points[i + 1];
+      for (let t = 0.1; t < 1; t += 0.1) assert.ok(!overCounter({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }), `${name}: no line runs over the counter (${Math.round(a.x)},${Math.round(a.y)} to ${Math.round(b.x)},${Math.round(b.y)})`);
+      assert.ok(Math.hypot(b.x - a.x, b.y - a.y) > 1e-6, `${name}: no zero-length piece`);
+    }
+    assert.equal(crossesAnother(j), null, `${name}: no added piece cuts across another stroke`);
+  }
+  // A block with a tab beside a small counter: nothing pairs (the ring's ends would bridge round the
+  // counter's corner), so the tab and both ends of the ring meet at the junction's centre, inside the ink.
+  const block = tabbed([[[0, 0], [320, 0], [320, 130], [520, 130], [520, 190], [320, 190], [320, 320], [0, 320]], [[120, 120], [120, 200], [200, 200], [200, 120]]]);
+  assert.ok(!('reason' in block), 'reason' in block ? block.reason : '');
+  assert.deepEqual(block.joins.map((/** @type {any} */ x) => ({ through: x.through.length, meet: x.meet.length })), [{ through: 0, meet: 3 }]);
+  assert.equal(crossesAnother(block), null);
+  // An A: the diagonals meet at the apex, though the crossing is far from the trimmed end (an acute meeting).
+  const A = read([[[79.3, -6.3], [101.6, 97.5], [298.4, 97.5], [320.7, -6.3], [379.3, 6.3], [229.3, 706.3], [200, 700], [170.7, 706.3], [20.7, 6.3]], [[200, 556.8], [288.8, 142.5], [111.2, 142.5]]]).j;
+  const leg = A.strokes.find((/** @type {any} */ s) => s.ends.join() === 'cut,meet');
+  assert.ok(leg && Math.hypot(leg.points[leg.points.length - 1].x - 200, leg.points[leg.points.length - 1].y - 703) <= 8, 'the left diagonal runs to the apex');
+  // A bar over two stems, turned 25° and 77°: the bar's three collinear pieces are one stroke, whatever the sampling.
+  for (const deg of [0, 25, 77]) {
+    const r = (deg * Math.PI) / 180, turn = (/** @type {number[]} */ [x, y]) => [200 + (x - 200) * Math.cos(r) - (y - 350) * Math.sin(r), 350 + (x - 200) * Math.sin(r) + (y - 350) * Math.cos(r)];
+    const pi = read([[[0, 600], [130, 600], [130, 0], [210, 0], [210, 600], [290, 600], [290, 0], [370, 0], [370, 600], [500, 600], [500, 700], [0, 700]].map(turn)]).j;
+    assert.deepEqual(pi.strokes.map((/** @type {any} */ s) => s.branches.length).sort(), [1, 1, 3], `turned ${deg}°: the bar is one stroke of three pieces`);
+  }
 });
