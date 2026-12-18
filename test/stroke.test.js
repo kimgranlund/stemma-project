@@ -1260,11 +1260,12 @@ test('stroke: a closed stroke runs right side forward and left side back, so the
   assert.deepEqual(open.map((p) => sign(p.points)), [-1, 1], 'the counter (the left side) clockwise, the outer contour counterclockwise');
 });
 
-test('stroke: a round whose width just closes its counter loses ink at the fold, with no finding: the known cost until closed strokes are trimmed (#488, Fable\'s review of #493)', async () => {
+test('stroke: a round whose width just closes its counter loses ink at the fold, with no finding: the known cost of #538 (#488, Fable\'s review of #493)', async () => {
   // A flat O, 300 by 50, at 52: the half-width is just over the short radius, so the inner side folds at the ends. Its fit is a
   // lobe of the wrong sign, which cuts the ink at (480, 400), 21 units from the skeleton at a half-width of 26, and the inner
   // contour still reads as a sound counter. Main's node-polygon sliver turned it the right way (winding 2, wrongDirection).
-  // Recorded in docs/design/glyph-creation.md (17 December); trimming the fold (#488) should flip both assertions.
+  // Recorded in docs/design/glyph-creation.md (17 December). Trimming does not reach it: no crossing there passes the trims'
+  // tests, so it is #538's, and both assertions stand (18 December).
   const points = circle(1).map(([x, y, t]) => (t ? [400 + x * 150, 400 + y * 25, t] : [400 + x * 150, 400 + y * 25]));
   const { paths } = expandStroke({ points, closed: true }, { widths: [52, 52, 52, 52] });
   assert.equal(windingAt(paths, 480, 400), 0, 'the known hole');
@@ -1299,22 +1300,115 @@ test('stroke: a D whose counter inverts in one master only stays compatible (#48
   assert.deepEqual((await strokeFindings(st, { extremes: false })).filter((c) => c !== 'missingExtremum'), []);
 });
 
-test('stroke: a closed stroke is left untrimmed, and a D whose width closes its counter is ink where it reads as wrongDirection (#339, #488, Fable\'s review of #485, finding 2)', async () => {
-  // Two closed bowls from Fable's bowl fuzz. Trimmed, the first's counter had so few nodes that its direction, read from the
-  // node polygon, reversed in one master (incompatible, wrongDirection); the second's drop left a two-point inner path
-  // (zeroArea). Closed strokes are not trimmed yet. The second, a D 55 units across at a width of 57.45, has no counter
-  // left: by construction its inner contour runs with the outer one, so the ink is whole and check reports wrongDirection,
-  // where orient turned it clockwise and cut 13 % of the stroke out of the ink with no finding (#488).
+test('stroke: a closed bowl is trimmed where its side folds, in both masters, and loses main\'s zero handles (#488)', async () => {
+  // The issue's bowl. Untrimmed, its inner side made a loop at the first join, which addExtremes split into pieces whose
+  // handles rounded onto their nodes in Bold (two zeroHandle on main). Trimmed there in Light and Bold alike, the masters
+  // keep one structure and check finds nothing after addExtremes.
   const bowl = { points: [[378.62, 400.46], [377.76, 360.43, 'o'], [386.38, 315.57, 'o'], [398.18, 315.32, 'smooth'], [408.91, 315.09, 'o'], [420.46, 356.73, 'o'], [421.38, 399.54]], closed: true, join: 'bevel', widths: [{ Light: 23.43, Bold: 36.77 }, { Light: 15.36, Bold: 20.96 }, { Light: 12.19, Bold: 16.58 }] };
+  const skeleton = { points: bowl.points, closed: true };
+  const masters = ['Light', 'Bold'].map((m) => ({ skeleton, widths: bowl.widths.map((w) => w[m]) }));
+  const plan = strokePlan(skeleton, { join: 'bevel', masters });
+  assert.equal(plan.joins[0].left, 'trim');
+  const counts = masters.map(({ widths }) => expandStroke(skeleton, { widths, join: 'bevel', plan }).paths.map((p) => p.points.filter((q) => q[2] !== 'o').length));
+  assert.deepEqual(counts, [[7, 5], [7, 5]]);
+  assert.deepEqual((await strokeFindings(bowl, { extremes: false })).filter((c) => c !== 'missingExtremum'), []);
+  assert.deepEqual(await strokeFindings(bowl), []);
+});
+
+test('stroke: a D whose width closes its counter is left untrimmed, and is ink where it reads as wrongDirection (#339, #488, Fable\'s review of #485, finding 2)', async () => {
+  // A D 55 units across at a width of 57.45 has no counter left: by construction its inner contour runs with the outer
+  // one, so the ink is whole and check reports wrongDirection, where orient turned it clockwise and cut 13 % of the stroke
+  // out of the ink with no finding (#488). No crossing of its folded side passes the trims' tests, so it keeps its joins.
   const d = { points: [[401.72, 418.79], [377.6, 450.54], [353.51, 440.11, 'o'], [346.84, 416.32, 'o'], [371.14, 397.76]], closed: true, width: 57.45 };
-  for (const st of [bowl, d]) {
-    const masters = (st.widths ? ['Light', 'Bold'] : [null]).map((m) => ({ skeleton: { points: st.points, closed: true }, widths: st.widths ? st.widths.map((w) => w[m]) : st.points.filter((p) => p[2] !== 'o').map(() => st.width) }));
-    const plan = strokePlan({ points: st.points, closed: true }, { join: st.join, masters });
-    assert.ok(plan.joins.every((j) => j.left !== 'trim' && j.right !== 'trim') && !plan.drop);
-    assert.deepEqual((await strokeFindings(st, { extremes: false })).filter((c) => c !== 'missingExtremum'), st === d ? ['wrongDirection', 'wrongDirection'] : []); // one in each master
-  }
+  const plan = strokePlan({ points: d.points, closed: true }, { widths: [57.45, 57.45, 57.45] });
+  assert.ok(plan.joins.every((j) => j.left !== 'trim' && j.right !== 'trim') && !plan.drop);
+  assert.deepEqual((await strokeFindings(d, { extremes: false })).filter((c) => c !== 'missingExtremum'), ['wrongDirection', 'wrongDirection']); // one in each master
   const { paths } = expandStroke({ points: d.points, closed: true }, { widths: [57.45, 57.45, 57.45] });
   assert.notEqual(windingAt(paths, 375, 422), 0, 'the middle of the D, 20 units from its skeleton at a half-width of 28.7');
+});
+
+/** A closed skeleton started at its k-th node, with its widths turned alike. */
+function startAt(points, widths, k) {
+  const at = points.map((p, i) => (p[2] !== 'o' ? i : -1)).filter((i) => i >= 0)[k];
+  return { points: [...points.slice(at), ...points.slice(0, at)], widths: [...widths.slice(k), ...widths.slice(0, k)] };
+}
+/** An outline's nodes as a sorted list, to compare outlines drawn from different start nodes. */
+const nodeSet = (paths) => JSON.stringify(paths.map((p) => p.points.filter((q) => q[2] !== 'o').map((q) => `${q[0].toFixed(3)},${q[1].toFixed(3)}`).sort()).sort());
+
+test('stroke: a closed stroke is trimmed across its closing join, and draws the same outline from every start node (#488)', async () => {
+  // #485's hook closed by two lines: its right side's middle curve is swallowed and dropped. From the six start nodes the
+  // dropped piece is 1, 0, 5, 4, 3 and 2, so a drop at piece 0 and the trims either side of the closing join are drawn.
+  // With the trim before a dropped piece read as p - 1 instead of round the side, start node 1 differs.
+  const points = [[409.87, 412.99], [531.47, 244.9, 'smooth'], [546.58, 224.02, 'o'], [523.2, 200.68, 'o'], [508.21, 201.18, 'smooth'], [491.03, 201.76, 'o'], [481.14, 206.07, 'o'], [472, 211.03], [250, 150], [250, 420]];
+  const outlines = new Set(), drops = [];
+  for (let k = 0; k < 6; k++) {
+    const st = startAt(points, Array(6).fill(67.93), k), skeleton = { points: st.points, closed: true };
+    const plan = strokePlan(skeleton, { masters: [{ skeleton, widths: st.widths }] });
+    drops.push(plan.drop?.right[0]);
+    outlines.add(nodeSet(expandStroke(skeleton, { widths: st.widths, plan }).paths));
+  }
+  assert.deepEqual(drops, [1, 0, 5, 4, 3, 2]);
+  assert.equal(outlines.size, 1);
+  assert.ok(!(await strokeFindings({ points, closed: true, width: 67.93 })).includes('zeroHandle'), 'main has two after addExtremes');
+});
+
+test('stroke: a narrow O is trimmed at the folds by its ends and fills ink there (#488)', () => {
+  // 65.1 by 303.76 at 56: the inner side folds near the top and bottom. Main drew the fold as a loop that left a hole in
+  // ink 3 units from the skeleton's axis (3.2 % of the stroke missing); trimmed, the point is ink.
+  const points = circle(1).map(([x, y, t]) => (t ? [400 + x * 32.55, 400 + y * 151.88, t] : [400 + x * 32.55, 400 + y * 151.88]));
+  const plan = strokePlan({ points, closed: true }, { widths: [56, 56, 56, 56] });
+  assert.deepEqual(plan.joins.map((j) => j.left), ['merge', 'trim', 'merge', 'trim']);
+  assert.notEqual(windingAt(expandStroke({ points, closed: true }, { widths: [56, 56, 56, 56], plan }).paths, 402, 289), 0);
+});
+
+test('stroke: a closed trim is refused where a kept line would run backwards between its cuts in one master (#488, Fable\'s review of the redesign, blocking 2)', () => {
+  // A rounded triangle whose width closes its counter in Bold only. Every arc dropped, Bold's lines ran from 0.8 back to 0.2,
+  // so Bold drew two corners with no crossing, the instance between the masters lost ink and the outline moved with the start
+  // node. Every master drawn here meets at a crossing, and every start node draws the same outline.
+  const points = [[479.63, 470.64, 'smooth'], [482.45, 484.5, 'o'], [473.78, 492.16, 'o'], [460.37, 487.67, 'smooth'], [299.01, 433.65, 'smooth'], [285.6, 429.16, 'o'], [283.29, 417.82, 'o'], [293.89, 408.45, 'smooth'], [421.36, 295.71, 'smooth'], [431.95, 286.35, 'o'], [442.92, 290.02, 'o'], [445.74, 303.88, 'smooth']];
+  const outlines = new Set();
+  for (let k = 0; k < 6; k++) {
+    const st = startAt(points, Array(6).fill(0), k), skeleton = { points: st.points, closed: true };
+    const masters = [68.93, 186.88].map((w) => ({ skeleton, widths: Array(6).fill(w) }));
+    const plan = strokePlan(skeleton, { join: 'miter', masters });
+    for (const { widths } of masters) assert.equal(expandStroke(skeleton, { widths, join: 'miter', plan }).folds.missed, 0, `start ${k}`);
+    outlines.add(masters.map(({ widths }) => nodeSet(expandStroke(skeleton, { widths, join: 'miter', plan }).paths)).join());
+  }
+  assert.equal(outlines.size, 1);
+});
+
+test('stroke: a trim is refused where it would leave a contour with no area once rounded (#488, areasHold)', async () => {
+  // An oval 315 by 156.58 at 156: the half-width is just under the short radius, so the trimmed counter is a sliver that
+  // rounding flattens (zeroArea in both masters). It keeps main's outline.
+  const points = circle(1).map(([x, y, t]) => (t ? [400 + x * 157.5, 400 + y * 78.29, t] : [400 + x * 157.5, 400 + y * 78.29]));
+  const plan = strokePlan({ points, closed: true }, { widths: [156, 156, 156, 156] });
+  assert.ok(plan.joins.every((j) => j.left !== 'trim' && j.right !== 'trim'));
+  assert.ok(!(await strokeFindings({ points, closed: true, width: 156 })).includes('zeroArea'));
+});
+
+test('stroke: a trim is refused where a curve it draws would round a handle onto its node (#488, curvesHold)', async () => {
+  // A closed figure-eight (closed fuzz, seed 2, figure-eight 123). planTrims tests the trimmed piece as partCubic draws it,
+  // but expandStroke moves the merge node and refits the piece onto its plumb extreme, and Bold's handle rounded onto its
+  // node. Tested as drawn, the trim is refused.
+  const st = { points: [[324.11, 430.18, 'smooth'], [349.1, 584.46, 'o'], [365.77, 584.46, 'o'], [365.77, 430.18, 'smooth'], [365.77, 275.9, 'o'], [349.1, 275.9, 'o'], [324.11, 430.18, 'smooth'], [299.11, 584.46, 'o'], [282.45, 584.46, 'o'], [282.45, 430.18, 'smooth'], [282.45, 275.9, 'o'], [299.11, 275.9, 'o']], widths: [{ Light: 83.23, Bold: 163.23 }, { Light: 67.59, Bold: 132.56 }, { Light: 80.72, Bold: 158.31 }, { Light: 106.84, Bold: 209.54 }], join: 'miter', closed: true };
+  assert.ok(!(await strokeFindings(st, { extremes: false })).includes('zeroHandle'));
+});
+
+/** A closed figure-eight that trimsHold alone refuses (closed fuzz, seed 1, figure-eight 20): trimmed, both outlines stray. */
+const CLOSED_STRAY = { points: [[488.82, 468.2, 'smooth'], [572.55, 601.7, 'o'], [628.38, 601.7, 'o'], [628.38, 468.2, 'smooth'], [628.38, 334.7, 'o'], [572.55, 334.7, 'o'], [488.82, 468.2, 'smooth'], [405.08, 601.7, 'o'], [349.25, 601.7, 'o'], [349.25, 468.2, 'smooth'], [349.25, 334.7, 'o'], [405.08, 334.7, 'o']], widths: [{ Light: 91.18, Bold: 144.95 }, { Light: 32.37, Bold: 51.45 }, { Light: 64.6, Bold: 102.69 }, { Light: 85.83, Bold: 136.45 }], join: 'miter' };
+
+test('stroke: a trim is refused where its outline strays further from the stroke than the untrimmed one (trimsHold)', async () => {
+  // Fable's two-curve fixtures, open strokes refused by trimsHold alone: with it passing every plan, both trim. And a closed
+  // figure-eight it refuses (CLOSED_STRAY below).
+  const { fuzzStrokes } = await import('../scripts/stroke-fuzz.mjs');
+  for (const [seed, i] of [[1, 2152], [2, 783]]) {
+    const args = fuzzStrokes('twocurve', seed, i + 1)[i], skeleton = { points: args.points };
+    const plan = strokePlan(skeleton, { cap: [args.cap, args.cap], masters: ['Light', 'Bold'].map((m) => ({ skeleton, widths: args.widths.map((w) => w[m]) })) });
+    assert.ok(plan.joins.every((j) => j.left !== 'trim' && j.right !== 'trim'), `twocurve ${seed}/${i}`);
+  }
+  const skeleton = { points: CLOSED_STRAY.points, closed: true };
+  const plan = strokePlan(skeleton, { join: CLOSED_STRAY.join, masters: ['Light', 'Bold'].map((m) => ({ skeleton, widths: CLOSED_STRAY.widths.map((w) => w[m]) })) });
+  assert.ok(plan.joins.every((j) => j.left !== 'trim' && j.right !== 'trim'), 'the closed figure-eight');
 });
 
 test('stroke: a trimmed end piece is tested against the grid as it is drawn, from its round cap\'s stop (#339, Fable\'s review of #485, finding 3)', async () => {

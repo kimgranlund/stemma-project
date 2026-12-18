@@ -24,11 +24,13 @@
 // plan is passed to the other masters, so every master gets the same points
 // in the same order and they stay compatible.
 
-import { add, sub, scale, len, norm, dot, cross, dist, lerp, signedTurn, lineIntersection, cubicAt, cubicDerivative, cubicExtrema, handlesInTriangle, fitCubic, splitCubic, snap, roundsClean, splitSound, insideMargin } from './geometry.js';
+import { add, sub, scale, len, norm, dot, cross, dist, lerp, signedTurn, lineIntersection, cubicAt, cubicDerivative, cubicExtrema, handlesInTriangle, fitCubic, splitCubic, snap, roundsClean, splitSound, insideMargin, cubicSignedArea } from './geometry.js';
+import { ZERO_AREA } from './model.js';
 
 /** @import { Vec } from './types.js' */
 /** A skeleton point: x, y and its type ('o' for a handle; corner when left out). @typedef {[number, number, string?]} SkeletonPoint */
 /** An outline point as addPath takes it. @typedef {[number, number, string]} OutlinePoint */
+/** An outline's contours as expandStroke draws them. @typedef {{ points: OutlinePoint[] }[]} Outline */
 /** A skeleton segment as a cubic, between nodes a and b. @typedef {{ type: 'line' | 'cubic', c: Vec[], a: number, b: number }} SkeletonSegment */
 /** One side's offset of a segment. @typedef {{ type: 'line' | 'cubic', p0: Vec, p3: Vec, t0: Vec, t1: Vec, c1?: Vec | null, c2?: Vec | null }} Piece */
 /** @typedef {'merge' | 'kink' | 'intersect' | 'pivot' | 'round' | 'bevel' | 'miter' | 'trim'} JoinKind */
@@ -724,13 +726,11 @@ export function strokePlan(skeleton, { cap = ['butt', 'butt'], join = 'miter', w
   });
   /** @type {{ left: number[], right: number[] }} */
   const drop = { left: [], right: [] };
-  // A closed stroke is left untrimmed for now (#488): its trims wait for their own measure, wrapped across the closing join
-  // (Fable's review of #485, finding 2, and of the plan for #488, finding 2).
   /** @type {{ left: number[], right: number[] }[]} */
   const trims = [];
-  if (all.length && !skeleton.closed) {
+  if (all.length) {
     for (const [sign, side] of /** @type {[number, 'left' | 'right'][]} */ ([[1, 'left'], [-1, 'right']])) {
-      const t = planTrims(all.map((m) => ({ segs: m.segs, half: m.half, get stops() { return m.stops[side]; } })), sign, joins.map((jn) => jn[side]), free[side]);
+      const t = planTrims(all.map((m) => ({ segs: m.segs, half: m.half, get stops() { return m.stops[side]; } })), sign, joins.map((jn) => jn[side]), free[side], skeleton.closed ?? false);
       trims.push({ left: [], right: [], [side]: t.trim });
       drop[side] = t.drop;
     }
@@ -745,10 +745,16 @@ export function strokePlan(skeleton, { cap = ['butt', 'butt'], join = 'miter', w
   const sides = /** @type {('left' | 'right')[]} */ (['left', 'right']).filter((sd, i) => trims[i]?.[sd].length);
   // The trimmed outline may stray from the region the skeleton sweeps no further than the untrimmed one, plus INK_SLACK, in
   // every master; else one side's trims are kept if they hold alone, else none (Fable's review of #485, finding 1).
-  for (const keep of [sides, ...sides.map((sd) => [sd])]) {
+  // With one side trimmed, both sides and that side are one plan, measured once.
+  for (const keep of [sides, ...(sides.length > 1 ? sides.map((sd) => [sd]) : [])]) {
     if (!keep.length) break;
     const plan = withTrims(keep);
-    if (shapes.every((shape, m) => owns[m].length !== n || trimsHold(shape.skeleton, shape.widths, base, plan))) return plan;
+    const holds = (/** @type {{ skeleton: Skeleton, widths: number[] }} */ shape) => {
+      /** @type {[Outline, Outline]} */
+      const drawn = [expandStroke(shape.skeleton, { widths: shape.widths, plan: base }).paths, expandStroke(shape.skeleton, { widths: shape.widths, plan }).paths];
+      return curvesHold(drawn) && areasHold(drawn) && trimsHold(shape.skeleton, shape.widths, plan.caps, drawn);
+    };
+    if (shapes.every((shape, m) => owns[m].length !== n || holds(shape))) return plan;
   }
   return base;
 }
@@ -976,11 +982,28 @@ const CUT_REACH = 3;
 const INK_SLACK = 0.5;
 
 /** A crossing of two pieces' exact offsets: s on the first (kept up to it), u on the second (kept from it), at the point. @typedef {{ s: number, u: number, at: Vec }} Crossing */
-/** The region a stroke's skeleton sweeps (strokeRegion): discs along its skeleton and at its nodes, and whether a point lies in the normals of some of its segments. @typedef {{ ink: { p: Vec, h: number }[], has: (q: Vec, ks: number[]) => boolean }} StrokeRegion */
+/** The region a stroke's skeleton sweeps (strokeRegion): discs along its skeleton and at its nodes, and whether a point lies in the normals of the segments. @typedef {{ ink: { p: Vec, h: number }[], has: (q: Vec) => boolean }} StrokeRegion */
 /** What holds a crossing that is not a fold's own near: the most arc it may take off either piece, the stroke's ink (strokeRegion), and the side between the two pieces (a dropped piece's), in order. @typedef {{ reach: number, ink: { p: Vec, h: number }[], mid: Vec[] }} CutBound */
 
 /** Whether a side's exact offset folds (1 − sign·h·κ ≤ 0) anywhere from t0 to t1, at n + 1 samples. @param {ReturnType<typeof exactSide>} sd @param {number} t0 @param {number} t1 @param {number} [n] */
 const foldsOn = (sd, t0, t1, n = 32) => Array.from({ length: n + 1 }, (_, i) => sd.fold(t0 + ((t1 - t0) * i) / n)).some((f) => f <= 0);
+
+/**
+ * Items sorted into square cells, so a point's test reads only the items whose box [x0, y0, x1, y1] reaches its cell: the
+ * same answer as testing every item, where most lie far from the point. A cell is a sixteenth of the widest box across, so
+ * each item sits in a few hundred cells at most.
+ * @template T @param {T[]} items @param {(item: T) => number[]} box @returns {(q: Vec) => T[]}
+ */
+function byCell(items, box) {
+  const boxes = items.map(box), side = Math.max(4, ...boxes.map(([x0, y0, x1, y1]) => Math.max(x1 - x0, y1 - y0) / 16));
+  /** @type {Map<number, T[]>} */
+  const cells = new Map(), key = (/** @type {number} */ cx, /** @type {number} */ cy) => (cx + 1e6) * 4e6 + cy + 1e6;
+  items.forEach((item, i) => {
+    const [x0, y0, x1, y1] = boxes[i].map((v) => Math.floor(v / side));
+    for (let cx = x0; cx <= x1; cx++) for (let cy = y0; cy <= y1; cy++) { const k = key(cx, cy), cell = cells.get(k); if (cell) cell.push(item); else cells.set(k, [item]); }
+  });
+  return (q) => cells.get(key(Math.floor(q.x / side), Math.floor(q.y / side))) ?? [];
+}
 
 /**
  * The region a stroke's skeleton sweeps: the normals c(t) ± h(t)·n(t) of each segment, and a disc at each node. A point is
@@ -990,17 +1013,23 @@ const foldsOn = (sd, t0, t1, n = 32) => Array.from({ length: n + 1 }, (_, i) => 
  */
 function strokeRegion(segs, half) {
   const samples = segs.map((seg) => Array.from({ length: 33 }, (_, i) => ({ p: cubicAt(seg.c, i / 32), d: cubicDerivative(seg.c, i / 32), h: half[seg.a] + ((half[seg.b] - half[seg.a]) * i) / 32 })));
+  /** @type {((q: Vec) => { a: typeof samples[0][0], b: typeof samples[0][0] }[]) | undefined} */
+  let legs;
   return {
     ink: [...samples.flat(), ...segs.flatMap((seg) => [{ p: seg.c[0], h: half[seg.a] }, { p: seg.c[3], h: half[seg.b] }])],
-    has: (q, ks) => ks.some((k) => samples[k].some((a, i) => {
-      if (i === 0) return false;
-      const b = samples[k][i - 1], fa = dot(sub(q, a.p), a.d), fb = dot(sub(q, b.p), b.d);
+    // Only the legs whose box, widened by their half-widths, holds q can hold it: the point square to q lies on the leg,
+    // within h of q.
+    has: (q) => (legs ??= byCell(samples.flatMap((ss) => ss.slice(1).map((a, i) => ({ a, b: ss[i] }))), ({ a, b }) => { const h = Math.max(a.h, b.h); return [Math.min(a.p.x, b.p.x) - h, Math.min(a.p.y, b.p.y) - h, Math.max(a.p.x, b.p.x) + h, Math.max(a.p.y, b.p.y) + h]; }))(q).some(({ a, b }) => {
+      const fa = (q.x - a.p.x) * a.d.x + (q.y - a.p.y) * a.d.y, fb = (q.x - b.p.x) * b.d.x + (q.y - b.p.y) * b.d.y;
       if ((fa > 0) === (fb > 0)) return false;
       const f = fb / (fb - fa);
-      return dist(q, lerp(b.p, a.p, f)) <= b.h + (a.h - b.h) * f;
-    })),
+      return Math.hypot(q.x - (b.p.x + (a.p.x - b.p.x) * f), q.y - (b.p.y + (a.p.y - b.p.y) * f)) <= b.h + (a.h - b.h) * f;
+    }),
   };
 }
+
+/** @type {WeakMap<{ p: Vec, h: number }[], (q: Vec) => { p: Vec, h: number }[]>} cutInside's discs by cell, per ink */
+const inkCells = new WeakMap();
 
 /**
  * Whether what a cut takes off a side lies inside the stroke: every point the cut-away loop encloses (poly: the side from
@@ -1012,14 +1041,22 @@ function cutInside(poly, ink) {
   const xs = poly.map((q) => q.x), ys = poly.map((q) => q.y);
   const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
   const step = Math.min(1, Math.max(0.25, Math.max(x1 - x0, y1 - y0) / 64));
+  // Only the discs whose box holds a point can hold it (the same answer as testing every disc), sorted once per ink.
+  let near = inkCells.get(ink);
+  if (!near) inkCells.set(ink, (near = byCell(ink, ({ p, h }) => [p.x - h - INK_SLACK, p.y - h - INK_SLACK, p.x + h + INK_SLACK, p.y + h + INK_SLACK])));
   for (let y = y0 + step / 2; y < y1; y += step) {
+    // The loop's crossings of this row once, by x: a point's winding sums those to its right.
+    /** @type {{ x: number, w: number }[]} */
+    const hits = [];
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i], b = poly[(i + 1) % poly.length];
+      if ((a.y <= y) !== (b.y <= y)) hits.push({ x: a.x + ((b.x - a.x) * (y - a.y)) / (b.y - a.y), w: b.y > a.y ? 1 : -1 });
+    }
+    hits.sort((p, q) => p.x - q.x);
+    let w = hits.reduce((t, c) => t + c.w, 0), k = 0;
     for (let x = x0 + step / 2; x < x1; x += step) {
-      let w = 0;
-      for (let i = 0; i < poly.length; i++) {
-        const a = poly[i], b = poly[(i + 1) % poly.length];
-        if ((a.y <= y) !== (b.y <= y) && a.x + ((b.x - a.x) * (y - a.y)) / (b.y - a.y) > x) w += b.y > a.y ? 1 : -1;
-      }
-      if (w && !ink.some(({ p, h }) => (p.x - x) ** 2 + (p.y - y) ** 2 <= (h + INK_SLACK) ** 2)) return false;
+      while (k < hits.length && hits[k].x <= x) w -= hits[k++].w;
+      if (w && !near(P(x, y)).some(({ p, h }) => (p.x - x) ** 2 + (p.y - y) ** 2 <= (h + INK_SLACK) ** 2)) return false;
     }
   }
   return true;
@@ -1125,8 +1162,8 @@ function partCubic(seg, sign, ha, hb, ta, tb, free, cap = {}) {
 }
 
 /**
- * The joins on one side of an open stroke trimmed at a fold, and the pieces a fold swallows (#339, Happy's strokes 10 and
- * 27, 17 December 2026). Where a side folds next to a join, its exact offset runs back past the neighbouring piece's and
+ * The joins on one side of a stroke trimmed at a fold, and the pieces a fold swallows (#339, Happy's strokes 10 and
+ * 27, 17 December 2026; closed strokes too since #488, their pieces read round the closing join through prev and next). Where a side folds next to a join, its exact offset runs back past the neighbouring piece's and
  * crosses it: one piece's side makes a loop, which addExtremes split into pieces whose handles rounded onto their nodes.
  * Both pieces are cut where their exact offsets cross (offsetCrossing) and meet there at one corner node: the join becomes
  * `trim`. It is decided from every master, so every master has the same points:
@@ -1142,12 +1179,14 @@ function partCubic(seg, sign, ha, hb, ta, tb, free, cap = {}) {
  *   folds along all of it, with no join of its own to cut) is swallowed; swallowed in every master, it is dropped, and its
  *   neighbours are cut where their own offsets cross, in every master (else nothing is trimmed there). A drop the grid
  *   test below refuses is never tried again, since a whole-curve drop has no cut of its own to undo. The first or last
- *   piece is never dropped, since its cap starts from the side's end: a join that would leave one short keeps its join.
+ *   piece of an open side is never dropped, since its cap starts from the side's end: a join that would leave one short
+ *   keeps its join. On a closed side any piece may drop, except where the side has only two.
  *   A piece short in only some masters stays, trimmed, in all; two neighbouring pieces are never both dropped.
  * - Every trimmed curve, drawn as expandStroke draws it (an end piece from its round cap's stop, partCubic) and rounded to
  *   the grid, keeps its handles off their nodes and inside their triangle (roundsClean), and addExtremes splits it alike in
  *   every master, into pieces that are sound once rounded, with the extrema it has before rounding (extremaSplit); else the
- *   join keeps its join.
+ *   join keeps its join. On a closed side every kept piece, a line too, must also run forward between its cuts in every
+ *   master, and every piece of a round is tested before any is refused, so the plan does not depend on the start node.
  * Lines never fold, so two lines are never trimmed (overshootingJoins decides their inner join), nor is an outer join.
  * Which of these rules a test or a fuzz decides is in docs/design/glyph-creation.md. Stemma's own inference: no source
  * read clips the inner side of a stroke (docs/design/glyph-creation.md, plan for #464 and #339).
@@ -1158,8 +1197,10 @@ function partCubic(seg, sign, ha, hb, ta, tb, free, cap = {}) {
  * @param {string[]} free this side's freed ends
  * @returns {{ trim: number[], drop: number[] }} joins to trim, pieces to drop (whose two joins are trimmed too)
  */
-function planTrims(masters, sign, kinds, free) {
+function planTrims(masters, sign, kinds, free, closed = false) {
   const n = masters[0].segs.length;
+  // On a closed side the pieces run round: the piece before the first is the last. On an open one there is none (-1, n).
+  const prev = (/** @type {number} */ p) => (closed ? (p - 1 + n) % n : p - 1), next = (/** @type {number} */ p) => (closed ? (p + 1) % n : p + 1);
   const sides = masters.map(({ segs, half }) => segs.map((seg) => exactSide(seg, sign, half[seg.a], half[seg.b])));
   // Nothing is trimmed where no curve's side folds in any master (sampled finer than the tests below).
   if (!sides.some((sd, m) => sd.some((side, k) => masters[m].segs[k].type === 'cubic' && foldsOn(side, 0, 1, 128)))) return { trim: [], drop: [] };
@@ -1172,7 +1213,7 @@ function planTrims(masters, sign, kinds, free) {
    * @param {number} m @param {number} a @param {number} b @returns {CutBound}
    */
   const bound = (m, a, b) => {
-    const { segs, half } = masters[m], mids = b - a === 2 ? [a + 1] : [];
+    const { segs, half } = masters[m], mids = next(next(a)) === b && next(a) !== b ? [next(a)] : [];
     const h = Math.max(half[segs[a].b], ...mids.map((k) => half[segs[k].b]));
     return { reach: CUT_REACH * h, ink: inks[m], mid: mids.flatMap((k) => sideSamples(sides[m][k], 0, 1)) };
   };
@@ -1180,7 +1221,7 @@ function planTrims(masters, sign, kinds, free) {
   /** Each candidate join's crossing in each master (null: none there). @type {Map<number, (Crossing | null)[]>} */
   const cuts = new Map();
   kinds.forEach((kind, j) => {
-    const k = j + 1, segs = masters[0].segs;
+    const k = next(j), segs = masters[0].segs;
     if (!['merge', 'kink', 'pivot', 'intersect'].includes(kind) || (segs[j].type === 'line' && segs[k].type === 'line')) return;
     const folded = sides.map((sd, m) => offsetCrossing(sd[j], base(j, m), sd[k], base(k, m), 'fold'));
     if (!folded.some(Boolean) || (smooth(j) && !folded.every(Boolean))) return;
@@ -1198,16 +1239,18 @@ function planTrims(masters, sign, kinds, free) {
     /** @type {Set<number>} */
     const bad = new Set();
     // Each piece's part in each master: from the crossing at its start to the one at its end.
-    const range = (/** @type {number} */ p, /** @type {number} */ m) => ({ ta: cuts.get(p - 1)?.[m]?.u ?? base(p, m).ta, tb: cuts.get(p)?.[m]?.s ?? base(p, m).tb });
+    const range = (/** @type {number} */ p, /** @type {number} */ m) => ({ ta: cuts.get(prev(p))?.[m]?.u ?? base(p, m).ta, tb: cuts.get(p)?.[m]?.s ?? base(p, m).tb });
     for (let p = 0; p < n; p++) {
       // A curve between two pieces whose side folds in every master may be swallowed whole, with no join of its own to cut.
-      if (!cuts.has(p - 1) && !cuts.has(p) && !(masters.every((_, m) => masters[m].segs[p].type === 'cubic' && foldsOn(sides[m][p], 0, 1)))) continue;
+      if (!cuts.has(prev(p)) && !cuts.has(p) && !(masters.every((_, m) => masters[m].segs[p].type === 'cubic' && foldsOn(sides[m][p], 0, 1)))) continue;
       // Short: nothing left, under DROP units, or a curve whose part left still folds (its side still runs back).
       const short = masters.map((_, m) => { const r = range(p, m); return !(r.tb > r.ta) || arcOf(sides[m][p], r.ta, r.tb) < DROP || (masters[m].segs[p].type === 'cubic' && foldsOn(sides[m][p], r.ta, r.tb)); });
       if (!short.some(Boolean)) continue;
-      const own = [p - 1, p].filter((j) => cuts.has(j));
-      if (short.every(Boolean) && p > 0 && p < n - 1 && !kept.has(p)) {
-        const pair = masters.map((_, m) => offsetCrossing(sides[m][p - 1], { ta: range(p - 1, m).ta, tb: 1 }, sides[m][p + 1], { ta: 0, tb: range(p + 1, m).tb }, 'any', bound(m, p - 1, p + 1)));
+      const own = [prev(p), p].filter((j) => cuts.has(j));
+      // A closed side has no end piece, but one of two pieces has no pair of neighbours to cut.
+      if (short.every(Boolean) && (closed ? n > 2 : p > 0 && p < n - 1) && !kept.has(p)) {
+        const a = prev(p), b = next(p);
+        const pair = masters.map((_, m) => offsetCrossing(sides[m][a], { ta: range(a, m).ta, tb: 1 }, sides[m][b], { ta: 0, tb: range(b, m).tb }, 'any', bound(m, a, b)));
         if (pair.every(Boolean)) { drops.set(p, /** @type {Crossing[]} */ (pair)); continue; }
       }
       // Short in only some masters: kept, trimmed, where it is still a piece in every master.
@@ -1215,30 +1258,39 @@ function planTrims(masters, sign, kinds, free) {
       for (const j of own) bad.add(j);
     }
     // Two neighbouring pieces both dropped: neither is.
-    const unDrop = (/** @type {number} */ p) => { kept.add(p); for (const j of [p - 1, p]) if (cuts.has(j)) bad.add(j); };
-    for (const p of drops.keys()) if (drops.has(p + 1) || drops.has(p - 1)) unDrop(p);
+    const unDrop = (/** @type {number} */ p) => { kept.add(p); for (const j of [prev(p), p]) if (cuts.has(j)) bad.add(j); };
+    for (const p of drops.keys()) if (drops.has(next(p)) || drops.has(prev(p))) unDrop(p);
     // Every trimmed curve held to the grid in every master, as drawn, and split alike by addExtremes in all of them.
-    for (let p = 0; p < n && !bad.size && kept.size === keptBefore; p++) {
-      if (drops.has(p) || masters[0].segs[p].type === 'line') continue;
-      const startCut = drops.get(p - 1), endCut = drops.get(p + 1);
-      if (!startCut && !endCut && !cuts.has(p - 1) && !cuts.has(p)) continue;
-      const sound = masters.map(({ segs, half, stops }, m) => {
-        const seg = segs[p], r = range(p, m), ta = startCut ? startCut[m].u : r.ta, tb = endCut ? endCut[m].s : r.tb;
+    // An open side stops at the first piece refused, as before; a closed one tests every piece of the round, so what it
+    // refuses does not depend on which node the skeleton starts at (a rounded triangle kept a different arc for each start).
+    for (let p = 0; p < n && (closed || (!bad.size && kept.size === keptBefore)); p++) {
+      if (drops.has(p)) continue;
+      const startCut = drops.get(prev(p)), endCut = drops.get(next(p));
+      if (!startCut && !endCut && !cuts.has(prev(p)) && !cuts.has(p)) continue;
+      /** The piece's part in master m, from the cut at its start to the one at its end, a dropped neighbour's included. @param {number} m */
+      const part = (m) => { const r = range(p, m); return { ta: startCut ? startCut[m].u : r.ta, tb: endCut ? endCut[m].s : r.tb }; };
+      // On a closed side a kept piece, a line too, must still run forward between its cuts in every master: a rounded
+      // triangle whose arcs all dropped kept lines whose Bold part ran from 0.8 back to 0.2, so Bold drew its corners with no
+      // crossing (applyTrims' fallback), lost ink at the instance between the masters and changed with the start node
+      // (Fable's review of the redesigned plan for #488, blocking 2). An open side keeps main's rule (lines unchecked).
+      const forward = !closed || masters.every((_, m) => { const { ta, tb } = part(m); return tb > ta; });
+      if (forward && masters[0].segs[p].type === 'line') continue;
+      const sound = forward ? masters.map(({ segs, half, stops }, m) => {
+        const seg = segs[p], { ta, tb } = part(m);
         const c = partCubic(seg, sign, half[seg.a], half[seg.b], ta, tb, freeOf(free, p), { start: p === 0 ? stops.start : undefined, end: p === n - 1 ? stops.end : undefined });
-
         return roundsClean(c) ? extremaSplit(c) : null;
-      });
+      }) : [null];
       if (sound.every((x) => x !== null && x === sound[0])) continue;
-      for (const j of [p - 1, p]) if (cuts.has(j)) bad.add(j);
-      if (startCut) unDrop(p - 1);
-      if (endCut) unDrop(p + 1);
+      for (const j of [prev(p), p]) if (cuts.has(j)) bad.add(j);
+      if (startCut) unDrop(prev(p));
+      if (endCut) unDrop(next(p));
     }
     if (!bad.size && kept.size === keptBefore) break;
     for (const j of bad) cuts.delete(j);
     if (round === 2 * n) { cuts.clear(); drops = new Map(); }
   }
   const trim = new Set(cuts.keys());
-  for (const p of drops.keys()) { trim.add(p - 1); trim.add(p); }
+  for (const p of drops.keys()) { trim.add(prev(p)); trim.add(p); }
   return { trim: [...trim].sort((x, y) => x - y), drop: [...drops.keys()].sort((x, y) => x - y) };
 }
 
@@ -1335,23 +1387,154 @@ function capStops(segs, half, caps, capTurns, extremes) {
 }
 
 /**
- * Whether a trimmed plan draws an open stroke no further from the region its skeleton sweeps than the untrimmed plan, by
+ * A contour's curves in order, each as its points: a line's two, a cubic's four.
+ * @param {{ points: OutlinePoint[] }} path @returns {OutlinePoint[][]}
+ */
+function contourCurves({ points }) {
+  const n = points.length, out = [];
+  let j = points.findIndex((q) => q[2] !== 'o');
+  for (let c = 0; c < n;) {
+    const k = points[(j + 1) % n][2] === 'o' ? 3 : 1;
+    out.push(Array.from({ length: k + 1 }, (_, i) => points[(j + i) % n]));
+    j += k; c += k;
+  }
+  return out;
+}
+
+/**
+ * Whether every curve a trimmed plan draws that the untrimmed one does not keeps its handles off their nodes and inside
+ * their triangle once rounded (roundsClean). planTrims holds each trimmed piece to the grid as partCubic draws it, but
+ * expandStroke then moves a merge's node to the middle, gives two curves the mean of their tangents, and refits a piece
+ * onto a level or plumb extreme (moveOntoExtremes), so the drawn piece can differ: a figure-eight's trimmed side rounded a
+ * handle onto its node in Bold (closed fuzz, seed 2, figure-eight 123; #488, the open item Fable's third plan review left as note 6).
+ * @param {[Outline, Outline]} outlines the untrimmed and the trimmed plan, drawn
+ */
+function curvesHold([untrimmed, trimmed]) {
+  const key = (/** @type {OutlinePoint[]} */ pts) => pts.map((q) => `${q[0]},${q[1]}`).join(' ');
+  const had = new Set(untrimmed.flatMap(contourCurves).map(key));
+  return trimmed.flatMap(contourCurves).every((pts) => pts.length !== 4 || had.has(key(pts)) || roundsClean(pts.map(([x, y]) => P(x, y))));
+}
+
+/**
+ * Whether every contour of a trimmed plan's outline still encloses area once rounded to the grid, where the untrimmed one's
+ * does: a fold trimmed on a round whose half-width is just under its short radius left a counter a fraction of a unit wide,
+ * which rounding flattened (zeroArea, an oval 315 by 156.58 at 156; #488, an open item of Fable's third plan review). The
+ * threshold is check's own (ZERO_AREA in src/core/model.js), so a refusal here is exactly a zeroArea finding avoided.
+ * @param {[Outline, Outline]} outlines the untrimmed and the trimmed plan, drawn
+ */
+function areasHold([untrimmed, trimmed]) {
+  const area = (/** @type {{ points: OutlinePoint[] }} */ path) => contourCurves(path).reduce((sum, c) => {
+    const q = c.map(([x, y]) => snap(P(x, y)));
+    return sum + cubicSignedArea(q.length === 2 ? [q[0], q[0], q[1], q[1]] : q);
+  }, 0);
+  const was = untrimmed.map(area), now = trimmed.map(area);
+  return now.every((a, i) => Math.abs(a) > ZERO_AREA || Math.abs(was[i] ?? 0) <= ZERO_AREA);
+}
+
+/**
+ * The box of the curves one outline has and the other lacks, each curve by its points (a line by its two, a cubic by its
+ * four): null where every curve is in both. The curves the two have in common cancel, so what is left is closed loops
+ * (each outline's curves close up, so their difference does too), and the two outlines wind alike at every point outside
+ * the box of those loops' points, which holds each curve (a cubic lies inside its control points' hull).
+ * @param {{ points: OutlinePoint[] }[]} a @param {{ points: OutlinePoint[] }[]} b
+ * @returns {{ x0: number, y0: number, x1: number, y1: number } | null}
+ */
+function changedBox(a, b) {
+  const curvesOf = (/** @type {{ points: OutlinePoint[] }[]} */ paths) => paths.flatMap(contourCurves);
+  /** @type {Map<string, { pts: OutlinePoint[], n: number }>} */
+  const tally = new Map();
+  for (const [paths, by] of /** @type {[{ points: OutlinePoint[] }[], number][]} */ ([[a, 1], [b, -1]])) {
+    for (const pts of curvesOf(paths)) {
+      const key = pts.map((q) => `${q[0]},${q[1]}`).join(' ');
+      const t = tally.get(key) ?? { pts, n: 0 };
+      t.n += by; tally.set(key, t);
+    }
+  }
+  const odd = [...tally.values()].filter((t) => t.n !== 0).flatMap((t) => t.pts);
+  if (!odd.length) return null;
+  const xs = odd.map((q) => q[0]), ys = odd.map((q) => q[1]);
+  return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+}
+
+/** trimsHold's grid cells in blocks this many units square at first, halved down to SMALL_BLOCK (mostWrong). */
+const BLOCK = 32;
+const SMALL_BLOCK = 4;
+/**
+ * The most any cell is wrong (0 with none), each by its own distance (fs[cell.by]), which moves at most a unit per unit (a
+ * distance to a set, or one less a constant): a block of side s whose middle is at v holds no cell past v + s·√2/2. Blocks
+ * are taken from the highest such bound down, each split in four until it is SMALL_BLOCK units, whose cells are measured,
+ * and the search stops once the highest bound left is no more than the worst found. The same answer as measuring every
+ * cell, from a fraction of the distances where the cells run to thousands (a wide figure-eight's folds, a 12-node star).
+ * @param {{ q: Vec, by: number }[]} cells @param {((q: Vec) => number)[]} fs
+ */
+function mostWrong(cells, fs) {
+  /** @typedef {{ bound: number, x: number, y: number, size: number, by: number, cells: typeof cells }} Block */
+  /** @type {Block[]} a max-heap by bound */
+  const heap = [];
+  const push = (/** @type {Block} */ b) => {
+    heap.push(b);
+    for (let i = heap.length - 1; i > 0;) { const up = (i - 1) >> 1; if (heap[up].bound >= heap[i].bound) break; [heap[up], heap[i]] = [heap[i], heap[up]]; i = up; }
+  };
+  const pop = () => {
+    const top = heap[0], end = /** @type {Block} */ (heap.pop());
+    if (heap.length) {
+      heap[0] = end;
+      for (let i = 0; ;) {
+        const l = 2 * i + 1, r = l + 1;
+        let m = i;
+        if (l < heap.length && heap[l].bound > heap[m].bound) m = l;
+        if (r < heap.length && heap[r].bound > heap[m].bound) m = r;
+        if (m === i) break;
+        [heap[m], heap[i]] = [heap[i], heap[m]]; i = m;
+      }
+    }
+    return top;
+  };
+  /** The blocks of side size holding these cells, each with its bound. @param {typeof cells} list @param {number} size */
+  const blocksOf = (list, size) => {
+    /** @type {Map<string, Block>} */
+    const out = new Map();
+    for (const cell of list) {
+      const bx = Math.floor(cell.q.x / size), by = Math.floor(cell.q.y / size), key = `${bx},${by},${cell.by}`;
+      let b = out.get(key);
+      if (!b) { b = { bound: fs[cell.by](P((bx + 0.5) * size, (by + 0.5) * size)) + (size * Math.SQRT2) / 2 + 0.01, x: bx, y: by, size, by: cell.by, cells: [] }; out.set(key, b); }
+      b.cells.push(cell);
+    }
+    for (const b of out.values()) push(b);
+  };
+  blocksOf(cells, BLOCK);
+  let worst = 0;
+  while (heap.length && heap[0].bound > worst) {
+    const b = pop();
+    if (b.size > SMALL_BLOCK && b.cells.length > 4) blocksOf(b.cells, b.size / 2);
+    else for (const { q, by } of b.cells) worst = Math.max(worst, fs[by](q));
+  }
+  return worst;
+}
+
+/**
+ * Whether a trimmed plan draws a stroke no further from the region its skeleton sweeps than the untrimmed plan, by
  * more than INK_SLACK: on a one-unit grid, where the two outlines fill differently (nonzero), the one that disagrees with
  * the region is wrong there by its distance to the region (ink on paper) or to its own edges (paper in the stroke). The
- * region is the normals c(t) ± h(t)·n(t) and a disc at each inner node, and at each end with a round cap. A cut that
+ * region is the normals c(t) ± h(t)·n(t) and a disc at each inner node, at every node of a closed stroke, and at each end
+ * with a round cap. A cut that
  * passes every other test can still leave paper inside the stroke where the outline's overlaps cancel, or fill it where a
  * trimmed piece strays (Fable's hook fuzz, 17 December 2026).
- * @param {Skeleton} skeleton @param {number[]} widths @param {StrokePlan} untrimmed @param {StrokePlan} trimmed
+ * @param {Skeleton} skeleton @param {number[]} widths @param {StrokePlan['caps']} planCaps
+ * @param {[Outline, Outline]} outlines the untrimmed and the trimmed plan, drawn
  */
-function trimsHold(skeleton, widths, untrimmed, trimmed) {
+function trimsHold(skeleton, widths, planCaps, outlines) {
   const { segs } = skeletonSegments(skeleton.points, skeleton.closed);
-  const half = widths.map((w) => w / 2), region = strokeRegion(segs, half), ks = segs.map((_, k) => k);
-  const caps = trimmed.caps ?? ['butt', 'butt'];
-  const discs = segs.flatMap((seg, k) => [...(k > 0 || caps[0] === 'round' ? [{ p: seg.c[0], h: half[seg.a] }] : []), ...(k === segs.length - 1 && caps[1] === 'round' ? [{ p: seg.c[3], h: half[seg.b] }] : [])]);
-  const inside = (/** @type {Vec} */ q) => discs.some((d) => dist(q, d.p) <= d.h) || region.has(q, ks);
+  const half = widths.map((w) => w / 2), region = strokeRegion(segs, half);
+  const caps = planCaps ?? ['butt', 'butt'];
+  const discs = segs.flatMap((seg, k) => [...(k > 0 || caps[0] === 'round' || skeleton.closed ? [{ p: seg.c[0], h: half[seg.a] }] : []), ...(k === segs.length - 1 && caps[1] === 'round' ? [{ p: seg.c[3], h: half[seg.b] }] : [])]);
   // Within three quarters of a unit of the region counts as in it, as on the grid's own scale (the review's measure).
   const near = [...segs.flatMap((seg) => Array.from({ length: 65 }, (_, i) => ({ p: cubicAt(seg.c, i / 64), h: half[seg.a] + ((half[seg.b] - half[seg.a]) * i) / 64 }))), ...discs];
-  const inStroke = (/** @type {Vec} */ q) => inside(q) || near.some(({ p, h }) => dist(q, p) <= h + 0.75);
+  // Only the discs and near samples whose box holds a point can hold it (byCell); the same answer as testing every one.
+  const discAt = byCell(discs, (d) => [d.p.x - d.h, d.p.y - d.h, d.p.x + d.h, d.p.y + d.h]);
+  const nearAt = byCell(near, ({ p, h }) => [p.x - h - 0.75, p.y - h - 0.75, p.x + h + 0.75, p.y + h + 0.75]);
+  /** Whether a point lies in the stroke. @param {Vec} q */
+  const inStroke = (q) => discAt(q).some((d) => dist(q, d.p) <= d.h) || region.has(q) || nearAt(q).some(({ p, h }) => dist(q, p) <= h + 0.75);
   /** An outline's edges, its curves cut into 24 legs each. @param {{ points: OutlinePoint[] }[]} paths */
   const edgesOf = (paths) => paths.flatMap(({ points }) => {
     /** @type {Vec[]} */
@@ -1362,26 +1545,41 @@ function trimsHold(skeleton, widths, untrimmed, trimmed) {
     }
     return poly.map((a, i) => [a, poly[(i + 1) % poly.length]]);
   });
-  const draw = (/** @type {StrokePlan} */ plan) => edgesOf(expandStroke(skeleton, { widths, plan }).paths);
-  const E = [draw(untrimmed), draw(trimmed)];
+  const E = outlines.map(edgesOf);
+  const changed = changedBox(outlines[0], outlines[1]);
+  if (!changed) return true;
   const toEdges = (/** @type {Vec[][]} */ es, /** @type {Vec} */ q) => Math.min(...es.map(([a, b]) => { const v = sub(b, a), l = dot(v, v), t = l ? Math.max(0, Math.min(1, dot(sub(q, a), v) / l)) : 0; return dist(q, add(a, scale(v, t))); }));
   const toInk = (/** @type {Vec} */ q) => Math.max(0, Math.min(...near.map(({ p, h }) => dist(q, p) - h)));
   const ys = E.flat().map(([a]) => a.y);
-  const worst = [0, 0];
-  for (let y = Math.floor(Math.min(...ys)) + 0.37; y < Math.max(...ys); y += 1) {
+  /** Where each outline is the wrong one: the cell, and how it is measured there (0: to the ink, 1: to its own edges). @type {{ q: Vec, by: number }[][]} */
+  const wrongAt = [[], []];
+  // The two fills can differ only inside the box of the curves one outline has and the other lacks (changedBox), so only
+  // rows and cells there are stepped, on the same grid as the whole outline's; edges that miss the box's rows cross none.
+  const y0 = Math.floor(Math.min(...ys)) + 0.37, yTop = Math.max(...ys);
+  const crossing = E.map((es) => es.filter(([a, b]) => Math.max(a.y, b.y) >= changed.y0 && Math.min(a.y, b.y) <= changed.y1));
+  for (let y = y0 + Math.max(0, Math.ceil(changed.y0 - y0)); y < yTop && y <= changed.y1; y += 1) {
     // Each outline's crossings of this row, by x, with the winding each adds.
-    const rows = E.map((es) => es.flatMap(([a, b]) => ((a.y <= y) !== (b.y <= y) ? [{ x: a.x + ((b.x - a.x) * (y - a.y)) / (b.y - a.y), w: b.y > a.y ? 1 : -1 }] : [])).sort((p, q) => p.x - q.x));
-    const w = [0, 0], i = [0, 0];
+    const rows = crossing.map((es) => es.flatMap(([a, b]) => ((a.y <= y) !== (b.y <= y) ? [{ x: a.x + ((b.x - a.x) * (y - a.y)) / (b.y - a.y), w: b.y > a.y ? 1 : -1 }] : [])).sort((p, q) => p.x - q.x));
     if (!rows[0].length && !rows[1].length) continue;
-    const from = Math.min(rows[0][0]?.x ?? Infinity, rows[1][0]?.x ?? Infinity), to = Math.max(rows[0].at(-1)?.x ?? -Infinity, rows[1].at(-1)?.x ?? -Infinity);
-    for (let x = Math.floor(from) + 0.41; x < to; x += 1) {
-      for (const o of [0, 1]) while (i[o] < rows[o].length && rows[o][i[o]].x < x) w[o] += rows[o][i[o]++].w;
+    const from = Math.floor(Math.min(rows[0][0]?.x ?? Infinity, rows[1][0]?.x ?? Infinity)) + 0.41, to = Math.min(changed.x1 + 1, Math.max(rows[0].at(-1)?.x ?? -Infinity, rows[1].at(-1)?.x ?? -Infinity));
+    const start = from + Math.max(0, Math.ceil(changed.x0 - from));
+    // A cell's winding counts the crossings left of it, so between two crossings in a row both fills hold: only the spans
+    // where they differ are stepped, cell by cell, the same cells as stepping the whole row.
+    const hits = [...rows[0].map((h) => ({ ...h, o: 0 })), ...rows[1].map((h) => ({ ...h, o: 1 }))].sort((p, q) => p.x - q.x);
+    const w = [0, 0];
+    for (let k = 0; k < hits.length; k++) {
+      w[hits[k].o] += hits[k].w;
       if ((w[0] !== 0) === (w[1] !== 0)) continue;
-      const q = P(x, y), inside = inStroke(q), wrong = (w[0] !== 0) === inside ? 1 : 0;
-      worst[wrong] = Math.max(worst[wrong], w[wrong] !== 0 ? toInk(q) : toEdges(E[wrong], q));
+      const lo = hits[k].x, hi = Math.min(hits[k + 1]?.x ?? Infinity, to);
+      for (let x = Math.max(start, from + Math.floor(lo - from)); x <= hi && x < to; x += 1) {
+        if (x <= lo) continue;
+        const q = P(x, y), wrong = (w[0] !== 0) === inStroke(q) ? 1 : 0;
+        wrongAt[wrong].push({ q, by: w[wrong] !== 0 ? 0 : 1 });
+      }
     }
   }
-  return worst[1] <= worst[0] + INK_SLACK;
+  const by = (/** @type {number} */ o) => [toInk, (/** @type {Vec} */ q) => toEdges(E[o], q)];
+  return mostWrong(wrongAt[1], by(1)) <= mostWrong(wrongAt[0], by(0)) + INK_SLACK;
 }
 
 /**
@@ -1543,8 +1741,8 @@ export function expandStroke(skeleton, { widths, cap = ['butt', 'butt'], join = 
     // and cut a hole out of solid ink. Where the width closes the counter, or pivots at a corner loop past it, check now
     // usually reports wrongDirection: the counter's area comes out with the outer contour's sign, which is what the ink
     // does there. Not on a round whose half-width is about 1.0 to 1.4 times its short radius: its folded inner side is
-    // fitted as a lobe of the wrong sign, which cuts holes out of the ink with no finding. Trimming the fold (#488) is the
-    // cure; docs/design/glyph-creation.md (17 December) records the cost and a test pins it.
+    // fitted as a lobe of the wrong sign, which cuts holes out of the ink with no finding. Trimming does not reach it (the
+    // trim's guards refuse it there): it is #538, and docs/design/glyph-creation.md (17 and 18 December) records the cost.
     const a = walk(L, 'left'), b = walk(R, 'right');
     return { paths: [{ closed: true, points: [a[0], ...a.slice(1).reverse()] }, { closed: true, points: b }], plan: thePlan, clamps, extremes, folds };
   }
