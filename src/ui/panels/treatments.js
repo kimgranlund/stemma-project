@@ -40,8 +40,9 @@ export function treatmentsModel(cuts, report, schemas = {}) {
   }
   const placements = report?.placements ?? [];
   const types = [...new Set(placements.map((p) => p.type))];
-  // Params of the picked placements' type; several types at once show only what they share.
-  const names = types.length ? Object.keys(schemas[types[0]] ?? {}).filter((k) => types.every((ty) => k in (schemas[ty] ?? {}))) : [];
+  // Params of the picked placements' type; several types at once show only what they share, and
+  // a param no placement reads (a hatch's angle on flow strands) is left out.
+  const names = types.length ? Object.keys(schemas[types[0]] ?? {}).filter((k) => types.every((ty) => k in (schemas[ty] ?? {})) && placements.some((p) => !p.effective || k in p.effective)) : [];
   const params = names.map((name) => {
     const explicit = placements.filter((p) => name in p.explicit);
     const value = report.values?.[name];

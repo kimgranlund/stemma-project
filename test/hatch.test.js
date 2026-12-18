@@ -1,0 +1,286 @@
+// Fill with lines, the hatch pattern (GitHub #499): straight parallel lines at one angle, a step
+// apart, each master hatched on its own (Kim, 18 December 2026). The lines must lie inside the
+// outline, be even, and be refused with a reason rather than drawn as nothing.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createSampleFont } from '../src/data/sampleFont.js';
+import { createSession } from '../src/agent/session.js';
+import { runCommand } from '../src/agent/cli.js';
+import { makeLayer, flattenPath } from '../src/core/model.js';
+import { polygonArea, pointInPolygon } from '../src/core/geometry.js';
+import { fillLines, partsOfShape } from '../src/treatments/fillLines.js';
+import { hatchParts, hatchStem } from '../src/treatments/hatchLines.js';
+import { liveLayer, treatmentEnv } from '../src/treatments/index.js';
+
+/** @import { Vec } from '../src/core/types.js' */
+
+const poly = (/** @type {number[][]} */ pts) => pts.map(([x, y]) => ({ x, y }));
+const rect = (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ w, /** @type {number} */ h) => poly([[x, y], [x + w, y], [x + w, y + h], [x, y + h]]);
+
+/** Letters drawn as one outline each (counterclockwise) with their counters (clockwise). */
+const LETTERS = {
+  H: [poly([[0, 0], [80, 0], [80, 320], [320, 320], [320, 0], [400, 0], [400, 700], [320, 700], [320, 380], [80, 380], [80, 700], [0, 700]])],
+  E: [poly([[0, 0], [400, 0], [400, 70], [80, 70], [80, 315], [340, 315], [340, 385], [80, 385], [80, 630], [400, 630], [400, 700], [0, 700]])],
+  T: [poly([[160, 0], [240, 0], [240, 630], [400, 630], [400, 700], [0, 700], [0, 630], [160, 630]])],
+  // A pointed A with a counter: the apex is a sharp tip.
+  A: [poly([[0, 0], [90, 0], [140, 200], [260, 200], [310, 0], [400, 0], [230, 700], [170, 700]]), poly([[200, 560], [245, 280], [155, 280]])],
+};
+
+/** The parts of the sample font's glyph in one master, as fill with lines reads them. */
+function sampleParts(/** @type {string} */ glyph, /** @type {string} */ master) {
+  const layer = createSampleFont().glyphs[glyph].layers[master];
+  return partsOfShape(layer.paths.filter((/** @type {any} */ p) => p.closed).map((/** @type {any} */ p) => flattenPath(p, 12)));
+}
+
+/** Whether p lies inside the even-odd shape or within 0.01 of its outline. */
+function onOrInside(/** @type {Vec} */ p, /** @type {Vec[][]} */ contours) {
+  if (contours.filter((k) => pointInPolygon(p, k)).length % 2 === 1) return true;
+  for (const k of contours) {
+    for (let i = 0; i < k.length; i++) {
+      const a = k[i], b = k[(i + 1) % k.length], dx = b.x - a.x, dy = b.y - a.y;
+      const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+      if (Math.hypot(a.x + dx * t - p.x, a.y + dy * t - p.y) < 0.01) return true;
+    }
+  }
+  return false;
+}
+
+/** The ink of the shape between two offsets across the lines, by its chords at fine steps. */
+function stripArea(/** @type {Vec[][]} */ contours, /** @type {number} */ angle, /** @type {number} */ a, /** @type {number} */ b) {
+  const t = (angle * Math.PI) / 180, d = { x: Math.cos(t), y: Math.sin(t) }, n = { x: -d.y, y: d.x };
+  const steps = 64;
+  let area = 0;
+  for (let i = 0; i < steps; i++) {
+    const c = a + ((i + 0.5) / steps) * (b - a);
+    const hits = [];
+    for (const k of contours) {
+      for (let e = 0; e < k.length; e++) {
+        const p = k[e], q = k[(e + 1) % k.length];
+        const fp = p.x * n.x + p.y * n.y - c, fq = q.x * n.x + q.y * n.y - c;
+        if ((fp < 0) !== (fq < 0)) { const u = fp / (fp - fq); hits.push((p.x + (q.x - p.x) * u) * d.x + (p.y + (q.y - p.y) * u) * d.y); }
+      }
+    }
+    hits.sort((x, y) => x - y);
+    for (let h = 0; h + 1 < hits.length; h += 2) area += (hits[h + 1] - hits[h]) * ((b - a) / steps);
+  }
+  return area;
+}
+
+/** Check one hatch: inside the outline, its area the strips' ink, each line's band exactly the weight. */
+function checkHatch(/** @type {string} */ what, /** @type {Vec[][]} */ contours, /** @type {any[]} */ parts, /** @type {number} */ angle, /** @type {number} */ step, /** @type {number} */ weight) {
+  const r = hatchParts(parts, { angle, step, weight, where: what });
+  assert.ok(r.ok, `${what}: ${!r.ok && r.reason}`);
+  if (!r.ok) return r;
+  const t = (angle * Math.PI) / 180, n = { x: -Math.sin(t), y: Math.cos(t) };
+  const across = (/** @type {Vec} */ p) => p.x * n.x + p.y * n.y;
+  let lo = Infinity, hi = -Infinity;
+  for (const part of parts) for (const p of part.outer) { lo = Math.min(lo, across(p)); hi = Math.max(hi, across(p)); }
+  let drawn = 0, ink = 0;
+  for (const piece of r.lines) {
+    for (const k of piece) for (const p of k) assert.ok(onOrInside(p, contours), `${what}: a line point (${p.x.toFixed(1)}, ${p.y.toFixed(1)}) lies outside the outline`);
+    drawn += piece.reduce((sum, k, i) => sum + Math.abs(polygonArea(k)) * (i ? -1 : 1), 0);
+  }
+  const mid = (lo + hi) / 2;
+  for (let j = 0; j < r.lineCount; j++) {
+    const c = mid + (j - (r.lineCount - 1) / 2) * step;
+    ink += stripArea(contours, angle, c - weight / 2, c + weight / 2);
+  }
+  const slack = 0.005 * ink + (r.dropped * weight * weight) / 4;
+  assert.ok(Math.abs(drawn - ink) <= slack, `${what}: the lines hold ${drawn.toFixed(1)} of ink where the strips cross ${ink.toFixed(1)}`);
+  // Every line's band across is exactly its weight wide at its place, so the gaps are step − weight.
+  const bands = new Map();
+  for (const piece of r.lines) {
+    const fs = piece[0].map(across);
+    const j = Math.round((Math.min(...fs) + weight / 2 - mid) / step + (r.lineCount - 1) / 2);
+    const band = bands.get(j) ?? [Infinity, -Infinity];
+    bands.set(j, [Math.min(band[0], ...fs), Math.max(band[1], ...fs)]);
+  }
+  for (const [j, [a, b]] of bands) {
+    const c = mid + (j - (r.lineCount - 1) / 2) * step;
+    assert.ok(a >= c - weight / 2 - 1e-6 && b <= c + weight / 2 + 1e-6, `${what}: line ${j} stays in its strip`);
+  }
+  const full = [...bands.values()].filter(([a, b]) => Math.abs(b - a - weight) < 1e-6).length;
+  assert.ok(full >= 0.8 * bands.size, `${what}: most lines span their whole weight (${full} of ${bands.size})`);
+  return r;
+}
+
+test('hatch lines lie inside the outline, hold the strips\' ink and keep their gaps, on the sample o, n and v and on H, E, T and a pointed A (#499)', () => {
+  for (const glyph of ['o', 'n', 'v']) {
+    for (const master of ['m-light', 'm-bold']) {
+      const parts = sampleParts(glyph, master);
+      const contours = parts.flatMap((p) => [p.outer, ...p.counters]);
+      const stem = hatchStem(parts);
+      for (const angle of [0, 30, 45, 90]) checkHatch(`${glyph} ${master} at ${angle}°`, contours, parts, angle, 0.2 * stem, 0.08 * stem);
+    }
+  }
+  for (const [name, contours] of Object.entries(LETTERS)) {
+    const parts = partsOfShape(contours);
+    const stem = hatchStem(parts);
+    assert.ok(Math.abs(stem - 80) < 4 || name === 'A', `${name}: stem ${stem}`);
+    for (const angle of [0, 30, 45, 90]) checkHatch(`${name} at ${angle}°`, contours, parts, angle, 0.2 * stem, 0.08 * stem);
+  }
+});
+
+test('hatch edge cases: an outline edge on a strip edge, a counter inside one strip, contours run the part\'s way (#499)', () => {
+  // A square whose bottom edge lies exactly on the lowest strip's lower edge: 100 high, step 25,
+  // weight 5, horizontal lines at 12.5 + 25k, so the strips run 10..15, 35..40, ...; move the square
+  // so its foot is at y = 10.
+  const square = [rect(0, 10, 100, 100)];
+  let r = hatchParts(partsOfShape(square), { angle: 0, step: 25, weight: 5, where: 'the square' });
+  assert.ok(r.ok);
+  if (r.ok) {
+    assert.equal(r.lineCount, 4);
+    assert.equal(r.lines.length, 4, 'one piece a line, the lowest included');
+    for (const piece of r.lines) assert.equal(piece[0].length, 4, 'each piece a four-point bar');
+  }
+  // A ring with a counter so small it lies wholly inside one strip: the piece keeps it as a hole.
+  const ring = [rect(0, 0, 100, 100), rect(48, 59, 4, 4).reverse()];
+  r = hatchParts(partsOfShape(ring), { angle: 0, step: 25, weight: 12, where: 'the ring' });
+  assert.ok(r.ok);
+  if (r.ok) {
+    const holed = r.lines.filter((piece) => piece.length === 2);
+    assert.equal(holed.length, 1, 'the middle line keeps the counter as a hole');
+    assert.ok(polygonArea(holed[0][0]) > 0 && polygonArea(holed[0][1]) < 0, 'the piece runs counterclockwise and its hole clockwise');
+  }
+  // A ringed part narrower than one strip (a degree sign under a heavy hatch) is one piece with its
+  // counter once, not twice, or the counter would fill in.
+  const degree = [rect(0, 5, 10, 10), rect(3, 8, 4, 4).reverse(), rect(50, 0, 10, 20)];
+  r = hatchParts(partsOfShape(degree), { angle: 0, step: 15, weight: 12, where: 'the degree sign' });
+  assert.ok(r.ok);
+  if (r.ok) {
+    const ringed = r.lines.filter((piece) => piece.length > 1);
+    assert.equal(ringed.length, 1);
+    assert.equal(ringed[0].length, 2, 'the outline and its counter, each once');
+  }
+  // Upright lines through a notch whose tip lies on a strip edge (x 110, the strip 107..110): both
+  // halves of that line are drawn, at 90° and at 180° turned the other way, not lost as a sliver.
+  const notched = [poly([[50, -3], [267, -3], [267, 605], [50, 605], [50, 417], [110, 301], [50, 185]])];
+  r = hatchParts(partsOfShape(notched), { angle: 90, step: 10, weight: 3, where: 'the notched box' });
+  assert.ok(r.ok);
+  if (r.ok) {
+    assert.equal(r.dropped, 0, 'no line lost');
+    const at110 = r.lines.filter((piece) => piece[0].every((p) => p.x >= 107 - 1e-9 && p.x <= 110 + 1e-9));
+    assert.equal(at110.length, 1, 'the line at x 107 to 110 is one piece, the notch\'s tip touching its edge');
+    // 3 × 608 less the notch's corner in the strip (a triangle 3 wide and 11.6 high).
+    assert.ok(Math.abs(polygonArea(at110[0][0]) - (3 * 608 - 17.4)) < 0.5, `area ${polygonArea(at110[0][0])}`);
+  }
+  const turned = [poly([[-3, 50], [-3, 267], [605, 267], [605, 50], [417, 50], [301, 110], [185, 50]])];
+  r = hatchParts(partsOfShape(turned), { angle: 180, step: 10, weight: 3, where: 'the turned box' });
+  assert.ok(r.ok && r.dropped === 0, JSON.stringify(r.ok ? { dropped: r.dropped } : r));
+  // The same with typed decimals, where a strip edge lands a rounding error off the tip (223.99999999999997
+  // against 224): still no line lost.
+  const off = [poly([[50, -3], [267, -3], [267, 605], [50, 605], [50, 417], [224, 301], [50, 185]])];
+  r = hatchParts(partsOfShape(off), { angle: 90, step: 9.2, weight: 2.2, where: 'the notched box' });
+  assert.ok(r.ok && r.dropped === 0, JSON.stringify(r.ok ? { dropped: r.dropped } : r));
+  if (r.ok) assert.ok(r.lines.some((piece) => piece[0].every((p) => p.x >= 221.8 - 1e-6 && p.x <= 224 + 1e-6)), 'the strip 221.8 to 224 is drawn');
+  // A clockwise outline (sign −1) gives clockwise pieces.
+  r = hatchParts(partsOfShape([rect(0, 0, 100, 100).reverse()]), { angle: 30, step: 20, weight: 6, where: 'the square' });
+  assert.ok(r.ok);
+  if (r.ok) for (const piece of r.lines) assert.ok(polygonArea(piece[0]) < 0);
+});
+
+test('hatch refuses, with a next step, what would draw nothing or too much (#499)', () => {
+  const parts = partsOfShape(LETTERS.H);
+  const refused = (/** @type {any} */ o, /** @type {RegExp} */ why) => {
+    const r = hatchParts(parts, { angle: 0, step: 20, weight: 6, where: 'H', ...o });
+    assert.equal(r.ok, false);
+    if (!r.ok) assert.match(r.reason, why);
+  };
+  refused({ step: 6 }, /no wider than the weight of 6, so the lines would touch; use a wider step or a lighter weight/);
+  refused({ step: 900 }, /wider than H across the lines \(700\), so nothing would be drawn; use a step under 700/);
+  refused({ step: 1.5, weight: 1 }, /gives 466 lines over H, more than 120; use a step of at least 5.83/);
+  // Lines so thin against a ragged shape that every piece is a sliver: a comb of 0.2-unit teeth.
+  const comb = partsOfShape([poly([[0, 0], [1000, 0], [1000, 1], ...Array.from({ length: 50 }, (_, i) => [[1000 - 20 * i, 1], [1000 - 20 * i, 2], [990 - 20 * i, 2], [990 - 20 * i, 1]]).flat(), [0, 1]])]);
+  const r = hatchParts(comb, { angle: 90, step: 20, weight: 15, where: 'the comb' });
+  assert.equal(r.ok, false);
+  if (!r.ok) assert.match(r.reason, /every line of the comb is a sliver at a weight of 15; use a lighter weight or a smaller step/);
+  const layer = makeLayer('H', 'm', 500, []);
+  layer.paths = [{ id: 'p1', closed: true, points: LETTERS.H[0].map((p, i) => ({ id: `n${i}`, ...p, kind: 'node', nodeType: 'corner' })) }];
+  const bad = fillLines.plan(layer, 'shape:*', { pattern: 'hatch', angle: NaN }, {});
+  assert.equal(bad.ok, false);
+  assert.match(bad.reason, /angle is the lines' direction in degrees from 0 to 180, such as 45/);
+});
+
+test('the sample o hatched draws in both masters, warns that it does not blend, and the existing checks refuse its instance (#499)', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'o' });
+  const r = await runCommand(s, 'apply fillLines o --pattern hatch --angle 30');
+  assert.equal(r.applied, true, JSON.stringify(r.skipped));
+  assert.deepEqual(r.params, { pattern: 'hatch', weight: '0.08stem', angle: 30, step: '0.2stem' }, 'only the params hatch uses are echoed');
+  assert.ok(r.warnings.some((/** @type {string} */ w) => w.startsWith('hatchDoesNotBlend: o carries a hatch')), JSON.stringify(r.warnings));
+  const lives = s.font.masters.map((m) => liveLayer(s.font.glyphs.o.layers[m.id], treatmentEnv(s.font, m.id)));
+  for (const l of lives) {
+    assert.deepEqual(l.skipped, []);
+    assert.ok(l.layer.paths.length > 20);
+  }
+  const facts = lives[0].applied[0];
+  assert.equal(facts.pattern, 'hatch');
+  // The Cuts pane offers only the params a hatch reads.
+  const { treatmentsModel } = await import('../src/ui/panels/treatments.js');
+  const hid = s.font.glyphs.o.layers['m-light'].treatments[0].id;
+  const pane = treatmentsModel(s.tools.cuts('o', { master: 'Light' }), s.tools.tune([hid], { glyph: 'o' }), { fillLines: fillLines.params.properties });
+  assert.deepEqual(pane.params.map((p) => p.name), ['pattern', 'weight', 'angle', 'step']);
+  assert.equal(facts.angle, 30);
+  assert.ok(Math.abs(facts.step - 0.2 * facts.stem) < 0.02 && facts.lineCount > 20);
+  const mid = await s.tools.interpolate('o', { at: ['wght=500'] });
+  assert.match(mid.places[0].problem, /path counts differ between masters/);
+  // Through the worker pool too: the worker reads the same live outline and refuses the same way.
+  const { handleTask } = await import('../src/workers/tasks.js');
+  const { createWorkerPool } = await import('../src/workers/pool.js');
+  const factory = () => {
+    const w = { onmessage: (/** @type {any} */ _e) => {}, postMessage(/** @type {any} */ msg) { const data = structuredClone(msg); setTimeout(() => w.onmessage({ data: { id: data.id, ok: true, result: handleTask(data.task) } })); }, terminate() {} };
+    return w;
+  };
+  const pool = createWorkerPool({ size: 2, factory });
+  const pooled = createSession({ font: structuredClone(s.font), glyph: 'o', pool });
+  const inPool = await pooled.tools.interpolate('o', { at: ['wght=500'] });
+  assert.equal(inPool.ranIn, 'workers');
+  assert.match(inPool.places[0].problem, /path counts differ between masters/);
+  pool.terminate();
+  const { compileVariable } = await import('../src/export/variable.js');
+  await assert.rejects(compileVariable(s.font), /not compatible between the masters: o/);
+  // tune takes an angle and a step, and labels the angle as a plain number, not in units.
+  const id = s.font.glyphs.o.layers['m-light'].treatments[0].id;
+  const tuned = await runCommand(s, `tune ${id} --angle 60 --step 14`);
+  assert.equal(tuned.applied, true, JSON.stringify(tuned));
+  assert.match(tuned.why, /angle 60, step 14 units/);
+  assert.deepEqual(Object.keys(tuned.placements[0].effective).sort(), ['angle', 'pattern', 'step', 'weight']);
+  assert.equal(tuned.placements[0].perMaster.Bold.angle, 60);
+  assert.ok(tuned.warnings?.some((/** @type {string} */ w) => w.startsWith('hatchDoesNotBlend: o')), 'a tune warns too');
+  // Bake keeps each master's own lines.
+  const counts = s.font.masters.map((m) => liveLayer(s.font.glyphs.o.layers[m.id], treatmentEnv(s.font, m.id)).layer.paths.length);
+  const baked = /** @type {any} */ (s.tools.edit([{ op: 'bakeTreatments', glyph: 'o', args: { ids: [id] }, allMasters: true }]));
+  assert.equal(baked.applied, true, JSON.stringify(baked).slice(0, 300));
+  assert.ok(baked.warnings.some((/** @type {string} */ w) => w.startsWith('hatchDoesNotBlend: o')), 'baking a hatch says so too');
+  assert.deepEqual(s.font.masters.map((m) => s.font.glyphs.o.layers[m.id].paths.length), counts, 'each master keeps its own lines as outlines');
+});
+
+test('a hatch whose masters happen to give matching counts still blends today: the known gap #540 closes', async () => {
+  const { teeFont } = await import('./helpers.js');
+  const s = createSession({ font: teeFont(), glyph: 'T' });
+  const r = await runCommand(s, 'apply fillLines T --pattern hatch --angle 0 --step 14 --weight 5');
+  assert.equal(r.applied, true, JSON.stringify(r.skipped));
+  const counts = s.font.masters.map((m) => liveLayer(s.font.glyphs.T.layers[m.id], treatmentEnv(s.font, m.id)).layer.paths.length);
+  const mid = await s.tools.interpolate('T', { at: ['wght=500'] });
+  assert.deepEqual(counts, [50, 50], 'the T\'s masters happen to give the same 50 lines');
+  assert.ok(!mid.places[0].problem, 'so they blend with no problem reported, mis-paired or not (#540 closes this)');
+});
+
+test('attaching and baking a hatch in one step still warns that it does not blend (#499)', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'o' });
+  const r = await runCommand(s, 'apply fillLines o --pattern hatch --angle 90 --step 20 --weight 5 --bake');
+  assert.equal(r.applied, true, JSON.stringify(r.skipped));
+  assert.ok(r.warnings.some((/** @type {string} */ w) => w.startsWith('hatchDoesNotBlend: o')), JSON.stringify(r.warnings));
+  const flow = await runCommand(createSession({ font: createSampleFont(), glyph: 'o' }), 'apply fillLines o --pattern concentric --count 4 --bake');
+  assert.ok(!flow.warnings?.some((/** @type {string} */ w) => w.startsWith('hatchDoesNotBlend')), 'concentric lines blend, so no warning');
+});
+
+test('a hatch of the sample v at a typed decimal step loses no line in either master (#499)', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'v' });
+  const r = await runCommand(s, 'apply fillLines v --pattern hatch --angle 0 --step 12.7 --weight 2.2');
+  assert.equal(r.applied, true, JSON.stringify(r.skipped));
+  for (const m of s.font.masters) {
+    const facts = liveLayer(s.font.glyphs.v.layers[m.id], treatmentEnv(s.font, m.id)).applied[0];
+    assert.equal(facts.dropped, 0, `${m.name}: ${JSON.stringify(facts)}`);
+  }
+});

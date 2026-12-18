@@ -115,6 +115,56 @@ test('a drag frame under live flow strands through the n\'s junction (#295, slic
   assert.ok(ms < BUDGET_MS, `live strands through a junction took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
 });
 
+test('a drag frame on an o hatched with live lines (#499) redraws them inside the budget', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'o' });
+  await runCommand(s, 'apply fillLines o --pattern hatch --angle 30');
+  const master = s.state.master;
+  assert.equal(s.live(s.layer, master).applied[0].pattern, 'hatch', 'the o carries a live hatch');
+  const node = s.layer.paths[0].points.find((p) => p.kind === 'node').id;
+  const ms = frameMedian(s.layer, (i) => ({ op: 'moveNodes', args: { ids: [node], dx: i % 2 ? -1 : 1, dy: 0 } }), (layer) => assert.equal(s.live(layer, master).applied.length, 1));
+  assert.ok(ms < BUDGET_MS, `a live hatch took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
+});
+
+/**
+ * A session whose zero is the traced envelope of the hatched zero in evals/images, hatched with
+ * args. Traced as curves, the trace tool's default, it is 262 and 229 points (1,571 edges
+ * flattened); as polygons, 183 and 147.
+ * @param {string} args @param {'curves' | 'polygon'} mode
+ */
+async function hatchedTracedZero(args, mode = 'curves') {
+  const { decodeImage, readReference, calibrate, traceReference } = await import('../src/reference/index.js');
+  const r = readReference(await decodeImage(new Uint8Array(await readFile(fileURLToPath(new URL('../evals/images/hatched-zero.png', import.meta.url))))));
+  const traced = traceReference(r, calibrate(r, { topUnits: 700, left: 0 }).placement, { mode });
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  await runCommand(s, 'edit createGlyph glyph=zero width=600 -- New zero');
+  s.tools.edit(traced.paths.map((p) => ({ op: 'addPath', glyph: 'zero', args: { points: p.points, closed: true }, allMasters: true })));
+  const applied = await runCommand(s, `apply fillLines zero --pattern hatch ${args}`);
+  assert.equal(applied.applied, true, JSON.stringify(applied.skipped));
+  return s;
+}
+
+test('a drag frame on a traced zero with a live hatch (#499), its stem measured every frame, redraws inside the budget', async () => {
+  const s = await hatchedTracedZero('--angle 30');
+  const master = s.state.master;
+  const layer = s.font.glyphs.zero.layers[master];
+  const facts = s.live(layer, master).applied[0];
+  assert.ok(facts.stem > 0 && facts.lineCount > 20, `the zero is hatched by its stem (${JSON.stringify(facts)})`);
+  const node = layer.paths[0].points.find((p) => p.kind === 'node').id;
+  const ms = frameMedian(layer, (i) => ({ op: 'moveNodes', args: { ids: [node], dx: i % 2 ? -1 : 1, dy: 0 } }), (l) => assert.equal(s.live(l, master).applied.length, 1));
+  assert.ok(ms < BUDGET_MS, `a live hatch on a traced zero took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
+});
+
+test('a drag frame on a traced zero hatched near the 120-line cap (#499), in stems, redraws inside the budget', async () => {
+  const s = await hatchedTracedZero('--angle 30 --step 0.055stem --weight 0.014stem');
+  const master = s.state.master;
+  const layer = s.font.glyphs.zero.layers[master];
+  const facts = s.live(layer, master).applied[0];
+  assert.ok(facts.lineCount > 100 && facts.lineCount <= 120, `${facts.lineCount} lines`);
+  const node = layer.paths[0].points.find((p) => p.kind === 'node').id;
+  const ms = frameMedian(layer, (i) => ({ op: 'moveNodes', args: { ids: [node], dx: i % 2 ? -1 : 1, dy: 0 } }), (l) => assert.equal(s.live(l, master).applied.length, 1));
+  assert.ok(ms < BUDGET_MS, `${facts.lineCount} live hatch lines on a traced zero took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
+});
+
 test('a drag frame under a live inline on the n (#461) redraws it, its coverage and wall checks included, inside the budget', async () => {
   const s = createSession({ font: createSampleFont(), glyph: 'n' });
   await runCommand(s, 'apply inline n');

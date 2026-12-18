@@ -25,10 +25,11 @@ import { inkOutline } from '../pathops/index.js';
 import { resolveLength } from './inkTrap.js';
 import { strokeOf, capsOf, strokeStem, flowStrands, strandOutline, crossesOut, branchStrands, trimmed } from './flowLines.js';
 import { skeletonOf, signature } from './skeleton.js';
+import { hatchParts, hatchStem } from './hatchLines.js';
 
 /** @import { Vec } from '../core/types.js' */
 
-const PATTERNS = ['concentric', 'flow'];
+const PATTERNS = ['concentric', 'flow', 'hatch'];
 const POINTS = 64; // points per line edge, the same in every master
 const STEPS = 12; // line pieces per curve when measuring distances
 const SAMPLES = 9; // exact distance samples along each spoke
@@ -38,23 +39,34 @@ const SKELETON_SPACING = 125; // a skeleton samples the outline every em / this 
 export const fillLines = {
   id: 'fillLines',
   label: 'Fill with lines',
-  summary: 'Draw a shape as thin lines instead of solid ink: concentric lines round it, or strands along a stroke.',
+  summary: 'Draw a shape as thin lines instead of solid ink: strands along a stroke, concentric lines round it, or parallel hatching.',
   appliesTo: 'shapes (the whole glyph or one path)',
   targetKind: 'shape',
   params: {
     type: 'object',
     properties: {
-      pattern: { type: 'string', enum: PATTERNS, description: 'concentric (closed lines across the stroke) or flow (strands along a stroke, end to end)' },
-      count: { type: 'integer', minimum: 1, maximum: 40, description: 'Lines across the stroke; one number for every master' },
+      pattern: { type: 'string', enum: PATTERNS, description: 'flow (strands along a stroke, end to end), concentric (closed lines across the stroke) or hatch (straight parallel lines at angle, step apart)' },
+      count: { type: 'integer', minimum: 1, maximum: 40, description: 'Lines across the stroke, for concentric and flow; one number for every master' },
       weight: { description: "Line weight: 6, '0.08stem', '0.6%em', or { Light: 5, Bold: 8 }" },
-      inset: { description: "Gap left at the outline and the counter: 0, '0.05stem', or per master" },
+      inset: { description: "Gap left at the outline and the counter, for concentric and flow: 0, '0.05stem', or per master" },
+      angle: { type: 'number', minimum: 0, maximum: 180, description: 'For hatch: the lines\' direction in degrees, counterclockwise from horizontal' },
+      step: { description: "For hatch: line centre to centre, at right angles to the lines: 14, '0.2stem', or per master" },
     },
     additionalProperties: false,
   },
   plan,
   apply,
   deps,
+  paramsFor,
 };
+
+/**
+ * The params that mean something for a placement's pattern: hatch has angle and step, the others
+ * count and inset. @param {any} params @returns {string[]}
+ */
+function paramsFor(params) {
+  return (params.pattern ?? 'flow') === 'hatch' ? ['pattern', 'angle', 'step', 'weight'] : ['pattern', 'count', 'weight', 'inset'];
+}
 
 /**
  * What a glyph's live strands depend on besides its own layer: flow reads its ends and its
@@ -79,7 +91,7 @@ const shapeOf = (/** @type {string} */ target) => (target.startsWith('shape:') ?
 function plan(layer, target, params, env = {}) {
   const shape = shapeOf(target);
   const pattern = params.pattern ?? 'flow';
-  if (!PATTERNS.includes(pattern)) return { ok: false, reason: `pattern is concentric or flow, not ${pattern}` };
+  if (!PATTERNS.includes(pattern)) return { ok: false, reason: `pattern is flow, concentric or hatch, not ${pattern}` };
   const count = params.count ?? 8;
   if (!Number.isInteger(count) || count < 1 || count > 40) return { ok: false, reason: `count is a whole number of lines from 1 to 40, not ${count}` };
   const covered = shapePaths(layer, shape);
@@ -96,6 +108,7 @@ function plan(layer, target, params, env = {}) {
   if (!parts.length) return { ok: false, reason: 'the shape draws nothing' };
   const where = shape === '*' ? 'the glyph' : shape;
   if (pattern === 'flow') return planFlow(layer, parts, { count, params, env, where, paths, flat, overlap });
+  if (pattern === 'hatch') return planHatch(parts, params, env, where, paths);
   for (const part of parts) {
     if (part.counters.length > 1) return { ok: false, reason: `a part of ${where} has ${part.counters.length} counters; concentric lines go round a part with at most one; use pattern flow for shapes like 8 and B` };
   }
@@ -134,6 +147,35 @@ function plan(layer, target, params, env = {}) {
     }
   }
   return { ok: true, pattern, count, weight: round(w), inset: round(gap), stem: round(stem), contours: lines.length * 2, lines, replace: paths.map((/** @type {any} */ p) => p.id) };
+}
+
+/**
+ * The hatch pattern: straight lines at params.angle, params.step apart, each master hatched on
+ * its own (hatchLines.js). Stem-relative lengths resolve against this master's stroke width,
+ * measured only when a length asks for it: it is most of a frame's cost on a traced outline.
+ * @param {{ outer: Vec[], counters: Vec[][], sign: number }[]} parts @param {any} params @param {any} env
+ * @param {string} where @param {any[]} paths
+ */
+function planHatch(parts, params, env, where, paths) {
+  const angle = params.angle ?? 45;
+  if (typeof angle !== 'number' || !Number.isFinite(angle) || angle < 0 || angle > 180) return { ok: false, reason: `angle is the lines' direction in degrees from 0 to 180, such as 45, not ${angle}` };
+  const byStem = [params.step ?? '0.2stem', params.weight ?? '0.08stem'].some((v) => JSON.stringify(v).includes('stem'));
+  const stem = byStem ? hatchStem(parts) : 0;
+  if (byStem && !(stem > 0)) return { ok: false, reason: `${where} has no stroke wide enough to measure a stem; give the step and weight in units, such as --step 14 --weight 5` };
+  const scale = { stem, unitsPerEm: unitsPerEmOf(env), master: env.master };
+  let step;
+  try {
+    step = resolveLength(params.step ?? '0.2stem', scale);
+  } catch (err) {
+    return { ok: false, reason: /** @type {Error} */ (err).message };
+  }
+  const lengths = resolveWeightInset({ weight: params.weight }, scale);
+  if ('reason' in lengths) return { ok: false, reason: lengths.reason };
+  if (step == null || !(step > 0)) return { ok: false, reason: `step must be a length more than 0, such as 14 or '0.2stem' (it is ${step})` };
+  const r = hatchParts(parts, { angle, step, weight: lengths.w, where });
+  if (!r.ok) return r;
+  const contours = r.lines.reduce((sum, piece) => sum + piece.length, 0);
+  return { ok: true, pattern: 'hatch', angle, step: round(step), weight: round(lengths.w), stem: byStem ? round(stem) : undefined, lineCount: r.lineCount, dropped: r.dropped, contours, lines: r.lines, replace: paths.map((/** @type {any} */ p) => p.id) };
 }
 
 /**
@@ -351,12 +393,12 @@ function spokesOf(part) {
   return { spokes, stem, depth: deep ? deep.depth : 0 };
 }
 
-
 /** Whether segment a-b crosses an edge of a closed polygon. @param {Vec} a @param {Vec} b @param {Vec[]} poly */
 function crosses(a, b, poly) {
   for (let i = 0, n = poly.length; i < n; i++) if (segmentsCross(a, b, poly[i], poly[(i + 1) % n])) return true;
   return false;
 }
+
 /** @typedef {{ o: Vec, c: Vec, a: Float64Array, b: Float64Array, counter: boolean }} Spoke */
 
 /**

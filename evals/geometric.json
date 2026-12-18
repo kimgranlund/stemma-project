@@ -9322,6 +9322,135 @@
    ]
   },
   {
+   "id": "treat-fill-lines-hatch",
+   "category": "treatment",
+   "request": "Hatch the o with upright lines 20 units apart and 5 units thick, and the n with level lines.",
+   "glyph": "o",
+   "calls": [
+    "apply fillLines o --pattern hatch --angle 90 --step 20 --weight 5",
+    "apply fillLines n --pattern hatch --angle 0 --step 20 --weight 5"
+   ],
+   "expect": [
+    {
+     "result": "applied",
+     "equals": true
+    },
+    {
+     "warning": "hatchDoesNotBlend"
+    },
+    {
+     "ink": "o/Light",
+     "y": 250,
+     "live": true,
+     "runs": 4,
+     "widths": [
+      5,
+      5,
+      5,
+      5
+     ],
+     "first": [
+      57.5,
+      62.5
+     ],
+     "tolerance": 0.3
+    },
+    {
+     "ink": "n/Light",
+     "x": 100,
+     "live": true,
+     "runs": 25,
+     "widths": [
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5
+     ],
+     "first": [
+      10,
+      15
+     ],
+     "tolerance": 0.3
+    },
+    {
+     "pathCount": "o/Light",
+     "equals": 2
+    }
+   ]
+  },
+  {
+   "id": "treat-fill-lines-hatch-bake",
+   "category": "treatment",
+   "request": "Hatch the o with upright lines 20 units apart and 5 units thick, and make them real paths.",
+   "glyph": "o",
+   "calls": [
+    "apply fillLines o --pattern hatch --angle 90 --step 20 --weight 5 --bake"
+   ],
+   "expect": [
+    {
+     "result": "applied",
+     "equals": true
+    },
+    {
+     "warning": "incompatible: Master m-bold has 40 paths, m-light has 42"
+    },
+    {
+     "warning": "hatchDoesNotBlend"
+    },
+    {
+     "pathCount": "o/Light",
+     "equals": 42
+    },
+    {
+     "pathCount": "o/Bold",
+     "equals": 40
+    }
+   ]
+  },
+  {
+   "id": "treat-fill-lines-hatch-refused",
+   "category": "treatment",
+   "request": "Hatch the o with lines 4 units apart and 5 units thick.",
+   "glyph": "o",
+   "calls": [
+    "apply fillLines o --pattern hatch --step 4 --weight 5"
+   ],
+   "expect": [
+    {
+     "result": "applied",
+     "equals": false
+    },
+    {
+     "pathCount": "o/Light",
+     "equals": 2
+    },
+    {
+     "undoDepth": 0
+    }
+   ]
+  },
+  {
    "id": "treat-inline-live",
    "category": "treatment",
    "request": "Cut an inline down the middle of every stroke of the H.",

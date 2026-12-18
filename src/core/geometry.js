@@ -584,14 +584,27 @@ export function segmentsCross(a, b, c, d) {
 }
 
 const CROSS_CELLS = 64; // most cells a side of the grid polygonsCross buckets edges on
+const PAIRWISE_UNDER = 4096; // edge pairs at or under which the plain loop is cheaper than a grid
+const BUCKET_LIMIT = 8; // bucket entries per edge of a past which the plain loop is cheaper
+
+/** Whether any edge of b crosses any edge of a, every pair tested. @param {Vec[]} a @param {Vec[]} b */
+function crossPairs(a, b) {
+  for (let j = 0, m = b.length; j < m; j++) {
+    const c = b[j], d = b[(j + 1) % m];
+    for (let i = 0, n = a.length; i < n; i++) if (segmentsCross(a[i], a[(i + 1) % n], c, d)) return true;
+  }
+  return false;
+}
 
 /**
  * Whether any edge of one closed polygon crosses an edge of another. Only the box both polygons
  * share can hold a crossing, so a's edges in it are bucketed on a grid over that box (about one
  * edge a cell) and each of b's edges there is tested against the edges in the cells its own box
  * covers, each pair once. A crossing lies in both edges' boxes, so it lies in a cell both edges
- * cover: the answer is the pairwise test's, in near-linear time (#499: 0.2 ms, not 3 ms, on a
- * traced zero of 1,578 edges).
+ * cover: the answer is the pairwise test's, in near-linear time for outlines of short edges (#499:
+ * 0.2 ms, not 3 ms, on a traced zero of 1,578 edges). Small pairs, and edges long enough that the
+ * buckets would hold many times more entries than there are edges (long diagonals, a baked hatch),
+ * take the pairwise loop, whose cost is then the smaller (Fable's review of PR 539).
  * @param {Vec[]} a @param {Vec[]} b
  */
 export function polygonsCross(a, b) {
@@ -599,17 +612,22 @@ export function polygonsCross(a, b) {
   const x0 = Math.max(ba.xMin, bb.xMin), x1 = Math.min(ba.xMax, bb.xMax);
   const y0 = Math.max(ba.yMin, bb.yMin), y1 = Math.min(ba.yMax, bb.yMax);
   if (x0 > x1 || y0 > y1) return false;
+  if (a.length * b.length <= PAIRWISE_UNDER) return crossPairs(a, b);
   const side = Math.max(1, Math.min(CROSS_CELLS, Math.ceil(Math.sqrt(a.length + b.length))));
   const cw = (x1 - x0) / side || 1, ch = (y1 - y0) / side || 1;
   const cellX = (/** @type {number} */ x) => Math.min(side - 1, Math.max(0, Math.floor((x - x0) / cw)));
   const cellY = (/** @type {number} */ y) => Math.min(side - 1, Math.max(0, Math.floor((y - y0) / ch)));
   /** @type {number[][]} */
   const cells = Array.from({ length: side * side }, () => []);
+  let entries = 0;
   for (let i = 0, n = a.length; i < n; i++) {
     const p = a[i], q = a[(i + 1) % n];
     if (Math.max(p.x, q.x) < x0 || Math.min(p.x, q.x) > x1 || Math.max(p.y, q.y) < y0 || Math.min(p.y, q.y) > y1) continue;
     const cx1 = cellX(Math.max(p.x, q.x)), cy1 = cellY(Math.max(p.y, q.y));
-    for (let cy = cellY(Math.min(p.y, q.y)); cy <= cy1; cy++) for (let cx = cellX(Math.min(p.x, q.x)); cx <= cx1; cx++) cells[cy * side + cx].push(i);
+    const cx0 = cellX(Math.min(p.x, q.x)), cy0 = cellY(Math.min(p.y, q.y));
+    entries += (cx1 - cx0 + 1) * (cy1 - cy0 + 1);
+    if (entries > BUCKET_LIMIT * a.length) return crossPairs(a, b);
+    for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) cells[cy * side + cx].push(i);
   }
   const seen = new Int32Array(a.length).fill(-1);
   for (let j = 0, m = b.length; j < m; j++) {
@@ -629,37 +647,43 @@ export function polygonsCross(a, b) {
   return false;
 }
 
-const WIDTH_GRID = 32; // sample points a side over the shape's bounds
+const WIDTH_SORT_OVER = 200; // edges past which chordWidths sorts its points (measured: on the sample n the arithmetic is faster, on a traced zero the sort)
+const WIDTH_GRID = 16; // sample points a side over the shape's bounds
 const WIDTH_DIRECTIONS = 8; // chord directions, every 22.5°, so a stroke at any angle reads at most 2% wide
 const WIDTH_QUANTILE = 0.75;
+const WIDTH_GRID_MAX = 128; // the finest grid, for a hairline
 const WIDTH_MIN_POINTS = 24; // fewer points inside than this and the grid is doubled
 
 /**
- * A shape's stroke width, one number for a whole letter: on a 32 × 32 grid of points over its
+ * A shape's stroke width, one number for a whole letter: on a 16 × 16 grid of points over its
  * bounds, each point inside the ink (even-odd over every polygon) takes the shortest of its chords
  * through the ink in eight directions, and the width is the 75th percentile of those. The
  * shortest chord through a point of a stroke runs across it, whatever its angle, and the upper
  * quartile reads the main strokes rather than the thin ends and joins. For each direction the
  * points are sorted by their offset across it, so each edge visits only the points its offset
  * range covers; a grid that finds under 24 points inside (a hairline between its rows and columns)
- * is doubled, up to 128 a side. Used by fill with lines' hatch and by the reference reader on the same polygons,
- * so both size a hatch by the same stem (#499). 0 when no point is inside.
+ * is doubled, up to 128 a side. A NaN vertex is skipped, not refused, so the width it gives is
+ * wrong; callers pass flattened outlines. Used by fill with lines' hatch, and
+ * meant for the reference reader too, so a rebuilt hatch is sized by the same stem (#499). 0 when
+ * no point is inside.
  * @param {Vec[][]} polygons closed, in any direction
  */
 export function strokeWidthOf(polygons) {
   const all = polygons.flat();
   if (!all.length) return 0;
+  const box = bboxOf(all);
+  if (!(box.xMax > box.xMin && box.yMax > box.yMin)) return 0;
   // A hairline can fall between the grid's rows and columns, so a grid that finds too few points
   // inside is doubled, up to 128 a side.
-  for (let side = WIDTH_GRID; side <= 4 * WIDTH_GRID; side *= 2) {
-    const widths = chordWidths(polygons, bboxOf(all), side);
-    if (widths.length >= WIDTH_MIN_POINTS || side === 4 * WIDTH_GRID) {
+  for (let side = WIDTH_GRID; side <= WIDTH_GRID_MAX; side *= 2) {
+    const widths = chordWidths(polygons, box, side);
+    if (widths.length >= WIDTH_MIN_POINTS || side === WIDTH_GRID_MAX) {
       if (!widths.length) return 0;
       widths.sort((p, q) => p - q);
       return widths[Math.min(widths.length - 1, Math.floor(WIDTH_QUANTILE * widths.length))];
     }
   }
-  return 0;
+  return 0; // not reached: the last grid always returns
 }
 
 /**
@@ -668,33 +692,75 @@ export function strokeWidthOf(polygons) {
  */
 function chordWidths(polygons, box, side) {
   const gx = (box.xMax - box.xMin) / side, gy = (box.yMax - box.yMin) / side;
-  /** @type {Vec[]} */
-  const points = [];
-  for (let r = 0; r < side; r++) for (let c = 0; c < side; c++) points.push({ x: box.xMin + (c + 0.5) * gx, y: box.yMin + (r + 0.5) * gy });
-  const n = points.length;
+  const n = side * side;
+  const px = new Float64Array(n), py = new Float64Array(n);
+  for (let r = 0; r < side; r++) for (let c = 0; c < side; c++) { px[r * side + c] = box.xMin + (c + 0.5) * gx; py[r * side + c] = box.yMin + (r + 0.5) * gy; }
   const shortest = new Float64Array(n).fill(Infinity);
   /** @type {boolean[] | null} */
   let inside = null;
+  const off = new Float64Array(n);
+  // The packed keys of orderBy stay exact below 2^53 only while the offsets span under about
+  // 500,000 units; past that, the arithmetic walk, which has no such limit.
+  const fits = Math.hypot(box.xMax - box.xMin, box.yMax - box.yMin) * ORDER_SCALE * WIDTH_ORDER_SLOTS < 2 ** 52;
+  const sortedWalk = fits && polygons.reduce((sum, poly) => sum + poly.length, 0) > WIDTH_SORT_OVER;
   for (let k = 0; k < WIDTH_DIRECTIONS; k++) {
     const t = (Math.PI * k) / WIDTH_DIRECTIONS;
-    const d = { x: Math.cos(t), y: Math.sin(t) }, nn = { x: -d.y, y: d.x };
-    const off = points.map((p) => dot(p, nn));
-    const order = Array.from({ length: n }, (_, i) => i).sort((i, j) => off[i] - off[j]);
-    const sorted = order.map((i) => off[i]);
+    const dx = Math.cos(t), dy = Math.sin(t), nx = -dy, ny = dx;
+    for (let i = 0; i < n; i++) off[i] = px[i] * nx + py[i] * ny;
+    const st = off[1] - off[0], rs = off[side] - off[0], span = st * (side - 1);
+    // Two ways to find the points whose chord an edge crosses. On an outline of many short edges a
+    // sort of the points by offset, then a binary search per edge, is cheaper; on fewer edges the
+    // sort costs more than it saves, and each grid row's run of columns is found by arithmetic.
+    const order = sortedWalk ? orderBy(off) : null;
+    const sorted = order ? new Float64Array(n) : null;
+    if (order && sorted) for (let s = 0; s < n; s++) sorted[s] = off[order[s]];
     const ahead = new Float64Array(n).fill(Infinity), behind = new Float64Array(n).fill(-Infinity);
     const count = new Int32Array(n);
     for (const poly of polygons) {
       for (let e = 0, m = poly.length; e < m; e++) {
         const p = poly[e], q = poly[(e + 1) % m];
-        const op = dot(p, nn), oq = dot(q, nn);
+        const op = p.x * nx + p.y * ny, oq = q.x * nx + q.y * ny;
         if (op === oq) continue; // along the chord: its ends' neighbours give the crossings
         const lo = Math.min(op, oq), hi = Math.max(op, oq);
-        // Half-open in offset, so a chord through a vertex counts it once.
-        for (let s = lowerBound(sorted, lo); s < n && sorted[s] < hi; s++) {
-          const i = order[s];
-          const u = (off[i] - op) / (oq - op);
-          const along = dot({ x: p.x + (q.x - p.x) * u - points[i].x, y: p.y + (q.y - p.y) * u - points[i].y }, d);
-          if (along > 0) { count[i]++; if (along < ahead[i]) ahead[i] = along; } else if (along > behind[i]) behind[i] = along;
+        // Where the edge meets point i's chord, along the chord from the point: the edge's
+        // projection on d is linear in the offset, so it is a + b * off[i].
+        const pa = p.x * dx + p.y * dy, qa = q.x * dx + q.y * dy;
+        const b = (qa - pa) / (oq - op), a = pa - b * op;
+        if (order && sorted) {
+          // orderBy sorts to a millionth of a unit, so search a hair wide and check exactly.
+          for (let s = lowerBound(sorted, lo - ORDER_SLACK); s < n && sorted[s] < hi + ORDER_SLACK; s++) {
+            const i = order[s];
+            if (!(off[i] >= lo && off[i] < hi)) continue;
+            const along = a + b * off[i] - (px[i] * dx + py[i] * dy);
+            if (along > 0) { count[i]++; if (along < ahead[i]) ahead[i] = along; } else if (along > behind[i]) behind[i] = along;
+          }
+          continue;
+        }
+        // The points whose chord the edge crosses: in each grid row the offset is linear in the
+        // column, so they are a run of columns, found by arithmetic, widened by one and checked
+        // exactly. Half-open in offset, so a chord through a
+        // vertex counts it once.
+        // Rows too: a row's offsets span [base, base + st * (side - 1)], and base steps by rs a row.
+        let r0 = 0, r1 = side - 1;
+        if (rs !== 0) {
+          const u = (lo - Math.max(0, span) - off[0]) / rs, v = (hi - Math.min(0, span) - off[0]) / rs;
+          r0 = Math.max(0, Math.floor(Math.min(u, v)) - 1);
+          r1 = Math.min(side - 1, Math.ceil(Math.max(u, v)) + 1);
+        }
+        for (let r = r0; r <= r1; r++) {
+          const row = r * side, base = off[row];
+          let c0 = 0, c1 = side - 1;
+          if (st !== 0) {
+            const u = (lo - base) / st, v = (hi - base) / st;
+            c0 = Math.max(0, Math.floor(Math.min(u, v)) - 1);
+            c1 = Math.min(side - 1, Math.ceil(Math.max(u, v)) + 1);
+          } else if (!(base >= lo && base < hi)) continue;
+          for (let c = c0; c <= c1; c++) {
+            const i = row + c;
+            if (!(off[i] >= lo && off[i] < hi)) continue;
+            const along = a + b * off[i] - (px[i] * dx + py[i] * dy);
+            if (along > 0) { count[i]++; if (along < ahead[i]) ahead[i] = along; } else if (along > behind[i]) behind[i] = along;
+          }
         }
       }
     }
@@ -705,6 +771,26 @@ function chordWidths(polygons, box, side) {
   for (let i = 0; i < n; i++) if (inside?.[i] && Number.isFinite(shortest[i])) widths.push(shortest[i]);
   return widths;
 }
+
+const ORDER_SCALE = 2 ** 20, ORDER_SLACK = 1e-5;
+/**
+ * The indexes of values in ascending order, to a millionth of a unit. A typed array sorts natively
+ * many times faster than with a comparator, so each value is packed with its index into one whole
+ * number below 2^53 (offsets across a box of up to 100,000 units, up to 16,384 values).
+ * @param {Float64Array} values
+ */
+function orderBy(values) {
+  const n = values.length;
+  let min = Infinity;
+  for (let i = 0; i < n; i++) if (values[i] < min) min = values[i];
+  const keys = new Float64Array(n);
+  for (let i = 0; i < n; i++) keys[i] = Math.round((values[i] - min) * ORDER_SCALE) * WIDTH_ORDER_SLOTS + i;
+  keys.sort();
+  const order = new Uint32Array(n);
+  for (let s = 0; s < n; s++) order[s] = keys[s] % WIDTH_ORDER_SLOTS;
+  return order;
+}
+const WIDTH_ORDER_SLOTS = 16384; // WIDTH_GRID_MAX², the most points chordWidths samples
 
 /** The first index of a sorted array whose value is at least v. @param {ArrayLike<number>} a @param {number} v */
 function lowerBound(a, v) {
