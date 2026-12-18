@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { componentPaths, layerBounds, brokenComponents, componentUses } from '../src/core/model.js';
-import { checkCompatibility } from '../src/core/checks.js';
+import { componentPaths, layerBounds, brokenComponents, componentUses, pathDirection } from '../src/core/model.js';
+import { checkCompatibility, pairingMismatch, PAIRING_MARGIN } from '../src/core/checks.js';
 import { readGlif, writeGlif } from '../src/store/glif.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
@@ -383,4 +383,61 @@ test('convertPathsToComponent as a proposal: accepting the host without the new 
   assert.ok(s.state.proposals.has(draft.proposal));
   assert.deepEqual(snapshot(s), before);
   assert.deepEqual(s.tools.commit(draft.proposal).accepted.sort(), ['_part.n', 'n']);
+});
+
+// ---------------------------------------------------------------- #492: a path whose points pair up in reverse
+
+/** A path from literal [x, y, type] points (type corner, smooth or o for a handle). @param {string} id @param {any[]} pts @param {boolean} [closed] */
+const lit = (id, pts, closed = true) => ({ id, closed, points: pts.map(([x, y, t], i) => (t === 'o' ? { id: `${id}h${i}`, kind: 'handle', x, y } : { id: `${id}n${i}`, kind: 'node', nodeType: t, x, y })) });
+const pairFindings = (a, b) => checkCompatibility({ Light: { paths: [a] }, Bold: { paths: [b] } }).map((w) => w.message);
+const rect = (x0, y0, x1, y1) => [[x0, y0, 'corner'], [x1, y0, 'corner'], [x1, y1, 'corner'], [x0, y1, 'corner']];
+const shift = (pts, k) => pts.map((_, i) => pts[(i + k) % pts.length]);
+const backwards = (pts) => [pts[0], ...pts.slice(1).reverse()];
+const REVERSED = 'Path 0 runs the other way in Bold than in Light: its points pair up in reverse';
+
+test('#492: a counter that runs the same way by area in both masters but pairs up in reverse is incompatible', () => {
+  // A closed stroke's counter as the outliner drew it before PR #493 (Fable's bowl fuzz): 15 corners, clockwise in
+  // both masters, so neither wrongDirection nor the node types saw it.
+  const light = lit('p0', [[377, 385, "corner"], [372, 381, "corner"], [378, 379, "corner"], [415, 450, "corner"], [397, 456, "corner"], [386, 440, "corner"], [413, 427, "corner"], [421, 439, "corner"], [406, 438, "corner"], [410, 371, "corner"], [426, 373, "corner"], [414, 383, "corner"], [396, 349, "corner"], [401, 344, "corner"], [406, 348, "corner"]]);
+  const bold = lit('p0', [[388, 393, "corner"], [417, 356, "corner"], [401, 344, "corner"], [386, 357, "corner"], [396, 398, "corner"], [426, 373, "corner"], [386, 370, "corner"], [380, 436, "corner"], [421, 439, "corner"], [398, 405, "corner"], [383, 435, "corner"], [397, 456, "corner"], [420, 448, "corner"], [391, 375, "corner"], [372, 381, "corner"]]);
+  assert.equal(pathDirection(light), pathDirection(bold), 'the same direction by area');
+  assert.deepEqual(pairFindings(light, bold), [REVERSED]);
+  assert.equal(pairingMismatch(light, bold), 'reversed');
+});
+
+test('#492: a square or a curved contour reversed in one master is incompatible; a copy is not', () => {
+  const sq = rect(100, 0, 400, 300);
+  assert.deepEqual(pairFindings(lit('p0', sq), lit('p0', backwards(sq))), [REVERSED]);
+  assert.deepEqual(pairFindings(lit('p0', sq), lit('p0', sq)), []);
+  assert.equal(pairingMismatch(lit('p0', sq), lit('p0', sq.map(([x, y, t], i) => [x, i === 2 ? NaN : y, t]))), null, 'a coordinate that is not a number is not called reversed');
+  // Two smooth nodes: only the handles tell the directions apart.
+  const lens = [[0, 0, 'smooth'], [0, 100, 'o'], [200, 100, 'o'], [200, 0, 'smooth'], [200, -40, 'o'], [0, -40, 'o']];
+  assert.deepEqual(pairFindings(lit('p0', lens), lit('p0', backwards(lens))), [REVERSED]);
+  assert.deepEqual(pairFindings(lit('p0', lens), lit('p0', lens.map(([x, y, t]) => [x * 1.2, y * 0.8, t]))), [], 'a wider lens in step');
+});
+
+test('#492: a start node moved along the same direction is a start mismatch, never a reversal, even on a long stem', () => {
+  const thin = rect(80, 0, 120, 700), wide = rect(40, 0, 160, 700);
+  for (const k of [1, 2, 3]) {
+    assert.deepEqual(pairFindings(lit('p0', thin), lit('p0', shift(wide, k))), ['Path 0 starts at another node in Bold than in Light: its points pair up from another start'], `start ${k} corner(s) on`);
+  }
+  // A square ties both ways when its start moves: still a start.
+  assert.equal(pairingMismatch(lit('p0', rect(0, 0, 100, 100)), lit('p0', shift(rect(0, 0, 100, 100), 1))), 'start');
+});
+
+test('#492: an open path reversed end to end is incompatible, a two-node line too', () => {
+  const open = [[0, 0, 'corner'], [100, 50, 'corner'], [200, 200, 'corner'], [300, 210, 'corner']];
+  assert.deepEqual(pairFindings(lit('p0', open, false), lit('p0', [...open].reverse(), false)), [REVERSED]);
+  assert.equal(pairingMismatch(lit('p0', [[0, 0, 'corner'], [100, 300, 'corner']], false), lit('p0', [[110, 310, 'corner'], [0, 0, 'corner']], false)), 'reversed');
+});
+
+test('#492: a counter in step whose area sign flips in one master (a fold) stays compatible, by the margin', () => {
+  // Main's bowl fuzz, seed 2, stroke 164: pairing by index costs 0.764, reversed 0.439, 1.74 times closer, under
+  // PAIRING_MARGIN 2; the fold already shows as wrongDirection.
+  const light = lit('p0', [[358, 316, "corner"], [327, 304, "corner"], [304, 324, "corner"], [290, 359, "corner"], [318, 375, "corner"], [334, 350, "corner"]]);
+  const bold = lit('p0', [[332, 320, "corner"], [331, 320, "corner"], [325, 342, "corner"], [306, 356, "corner"], [307, 356, "corner"], [308, 331, "corner"]]);
+  assert.notEqual(pathDirection(light), pathDirection(bold), 'the area sign flips');
+  assert.deepEqual(pairFindings(light, bold), []);
+  assert.equal(pairingMismatch(light, bold), null);
+  assert.equal(PAIRING_MARGIN, 2);
 });
