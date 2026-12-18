@@ -493,14 +493,16 @@ function balls(S) {
     // Start from a ball a little bigger than the last one, and double it while it is empty: a
     // ball that holds no sample cannot shrink, so it would stop too small.
     let r = Math.min(big, 2 * guess), mate = -1;
+    /** The search that stopped the growing, kept for the first shrink, which asks the same. */
+    let found = null;
     while (r < big) {
       const q = nearest(x[i] + nx[i] * r, y[i] + ny[i] * r, x[i], y[i]);
-      if (q.at >= 0 && q.d < r) break;
+      if (q.at >= 0 && q.d < r) { found = q; break; }
       r = Math.min(big, 2 * r);
     }
     for (let it = 0; it < 60; it++) {
       const qx = x[i] + nx[i] * r, qy = y[i] + ny[i] * r;
-      const q = nearest(qx, qy, x[i], y[i]);
+      const q = (it === 0 && found) || nearest(qx, qy, x[i], y[i]);
       if (q.at < 0 || q.d >= r * (1 - 1e-9)) break;
       const dx = x[q.at] - x[i], dy = y[q.at] - y[i], dn = dx * nx[i] + dy * ny[i];
       if (!(dn > 1e-12)) break;

@@ -24,7 +24,7 @@
 // which a channel cut across a counter fails. And the channel's own outline must not fold.
 
 import { newId, unitsPerEmOf, flattenPath } from '../core/model.js';
-import { polygonArea, pointInPolygon, lineIntersection, lineNearest } from '../core/geometry.js';
+import { polygonArea, pointInPolygon, lineIntersection } from '../core/geometry.js';
 import { resolveLength } from './inkTrap.js';
 import { shapePaths, partsOfShape, polygonsCross, edgesOf, segmentsCross } from './fillLines.js';
 import { skeletonOf, joinedSkeleton, signature } from './skeleton.js';
@@ -40,8 +40,8 @@ const CAP = 1.25; // the usable width is a stroke's width capped at this many ti
 const DEEP = 0.35; // deep ink lies at least this many stems from the outline
 const CORNER = 30; // degrees: a centre line that turns more within CORNER_SPAN samples has a corner
 const CORNER_SPAN = 3;
-const FOLLOW_UP = 519;
-const TOLERANCE = 0.5; // units the wall check forgives, for rounding // GitHub issue for end through
+const FOLLOW_UP = 519; // GitHub issue for end through
+const TOLERANCE = 0.5; // units the wall check forgives, for rounding
 
 export const inline = {
   id: 'inline',
@@ -136,6 +136,8 @@ function apply(/** @type {any} */ draft, /** @type {string} */ target, /** @type
 }
 
 const round = (/** @type {number} */ v) => Math.round(v * 100) / 100;
+/** A point as a reason names it. */
+const at = (/** @type {Vec} */ p) => `${Math.round(p.x)}, ${Math.round(p.y)}`;
 /** A vector's length (Math.hypot is several times slower, and these run on every frame). */
 const norm = (/** @type {number} */ x, /** @type {number} */ y) => Math.sqrt(x * x + y * y);
 
@@ -446,7 +448,54 @@ function crossings(a, b) {
 function buildPart(part, params, { env, where, stem, upm, counts, flips }) {
   /** @type {Stroke[]} */
   const strokes = part.strokes;
-  const scale = { stem, unitsPerEm: upm, master: env.master };
+  const lengths = lengthsOf(params, { stem, unitsPerEm: upm, master: env.master });
+  if ('reason' in lengths) return lengths;
+  const { w, off, endWall } = lengths, need = 2 * w + 2 * Math.abs(off);
+  // The offset, signed for each stroke's own direction: left of its reference direction, or outward on a ring.
+  const shift = strokes.map((st, k) => (st.closed ? (polygonArea(st.points) > 0 ? -off : off) : flips[k] ? -off : off));
+  const stopped = stopEnds(strokes, { w, off, endWall, need });
+  if ('thin' in stopped) return { reason: `the stroke near ${at(stopped.thin)} in ${where} is too thin for an inline ${round(w)} wide: it needs ${round(need)}, but is at most ${round(stopped.most)}` };
+  const { span, ends } = stopped;
+
+  const met = cutMeets(strokes, span, { shift, w, off });
+  if ('miss' in met) return { reason: `the inline in ${where} misses the edge of the stroke it meets near ${at(met.miss)}; try a smaller offset` };
+  const crossed = cutCrossings(strokes, { shift, w });
+  if ('fold' in crossed) return { reason: `the inline in ${where} folds near ${at(crossed.fold)}; try a smaller width or offset` };
+  const { hostSpans, meetEnds } = met, crossSpans = crossed.spans;
+
+  // Resample every stroke: the first master's count in each piece, one segment across each join's span.
+  /** @type {{ k: number, st: Stroke, C: P[], vertexOf: number[], marks: { at: number, stop: any }[], cuts: number[], L: P[], R: P[], drop: Set<string> }[]} */
+  const built = [];
+  for (const [k, st] of strokes.entries()) {
+    const b = resampleStroke(k, st, { counts: counts[k], span: span[k], hostSpans, crossSpans, w, off, need, where, masterName: env.master?.name ?? 'this master' });
+    if ('reason' in b) return b;
+    built.push(b);
+  }
+
+  const cell = upm / CELL;
+  const tooClose = wallCheck(built, part.loops, { shift, ends, w, cell });
+  if (tooClose) return { reason: `the inline in ${where} comes closer to the outline than one wall near ${at(tooClose)}; try a smaller width or offset` };
+  const bent = cutEdges(built, part.sk, { shift, meetEnds, w });
+  if (bent) return { reason: `the inline in ${where} folds near ${at(bent)}; try a smaller width or offset` };
+  const traced = traceLoops(built);
+  if ('fold' in traced) return { reason: `the inline in ${where} folds near ${at(traced.fold)}; try a smaller width or offset` };
+  // The channel is a hole in the ink: wound against the letter's outline, and an island inside a ring with it.
+  const loops = traced.loops.map((t) => (part.outerSign > 0 ? [t[0], ...t.slice(1).reverse()] : t));
+  const folded = foldsAt(loops);
+  if (folded) return { reason: `the inline in ${where} folds near ${at(folded)}; try a smaller width or offset` };
+
+  // Deep ink is judged against this part's own strokes, so a light part beside a heavy one is still checked.
+  const missed = uncovered(part.sk.balls, strokes, DEEP * Math.max(...strokes.map((st) => st.median)), cell);
+  if (missed) return { reason: `part of ${where} near ${at(missed)} has no stroke; the inline would miss it` };
+  return { loops, w, off, endWall };
+}
+
+/**
+ * The channel's width, offset and end wall, resolved against the glyph's stem and master.
+ * @param {any} params @param {{ stem: number, unitsPerEm: number, master: any }} scale
+ * @returns {{ w: number, off: number, endWall: number | null } | { reason: string }}
+ */
+function lengthsOf(params, scale) {
   let w, off, endWall;
   try {
     w = resolveLength(params.width ?? '0.15stem', scale);
@@ -456,15 +505,20 @@ function buildPart(part, params, { env, where, stem, upm, counts, flips }) {
     return { reason: /** @type {Error} */ (err).message };
   }
   if (w == null || !(w > 0)) return { reason: `width must be a length more than 0, such as 12 or '0.15stem' (it is ${w})` };
-  if (endWall != null && !(endWall >= 0)) return { reason: `endWall must be a length of 0 or more, such as 8 or '0.1stem' (it is ${endWall})` };
-  const wall = w / 2, need = w + 2 * wall + 2 * Math.abs(off);
-  const at = (/** @type {P} */ p) => `${Math.round(p.x)}, ${Math.round(p.y)}`;
-  // The offset, signed for each stroke's own direction: left of its reference direction, or outward on a ring.
-  const shift = strokes.map((st, k) => (st.closed ? (polygonArea(st.points) > 0 ? -off : off) : flips[k] ? -off : off));
+  // An end wall of 0 would lay the channel's cap on the terminal's own outline.
+  if (endWall != null && !(endWall > 0)) return { reason: `endWall must be a length more than 0, such as 8 or '0.1stem' (it is ${endWall})` };
+  return { w, off, endWall };
+}
 
-  // Stopped ends: from the end inward to the first sample wide enough, then one end wall more.
+/**
+ * Stopped ends: from each end inward to the first sample whose usable width holds the channel and
+ * its walls (need), then one end wall more. Returns each stroke's span along its centre line and
+ * the ink left at each end (Infinity at a meet or on a ring), or an end too thin all the way.
+ * @param {Stroke[]} strokes @param {{ w: number, off: number, endWall: number | null, need: number }} o
+ * @returns {{ span: number[][], ends: number[][] } | { thin: P, most: number }}
+ */
+function stopEnds(strokes, { w, off, endWall, need }) {
   const span = strokes.map((st) => [0, st.length]);
-  /** The ink left at each stopped end (Infinity at a meet or on a ring). */
   const ends = strokes.map(() => [Infinity, Infinity]);
   for (const [k, st] of strokes.entries()) {
     if (st.closed) continue;
@@ -473,17 +527,26 @@ function buildPart(part, params, { env, where, stem, upm, counts, flips }) {
       const n = st.points.length;
       let i = e ? n - 1 : 0;
       while (i >= 0 && i < n && st.usable[i] < need) i += e ? -1 : 1;
-      if (i < 0 || i >= n) return { reason: `the stroke near ${at(st.points[e ? n - 1 : 0])} in ${where} is too thin for an inline ${round(w)} wide: it needs ${round(need)}, but is at most ${round(Math.max(...st.usable))}` };
+      if (i < 0 || i >= n) return { thin: st.points[e ? n - 1 : 0], most: Math.max(...st.usable) };
       const ew = endWall ?? (st.usable[i] - w) / 2 - Math.abs(off);
       span[k][e] = e ? st.cum[i] - ew : st.cum[i] + ew;
       ends[k][e] = ew;
     }
   }
+  return { span, ends };
+}
 
-  // Meets: the meeting stroke's shifted centre line and edges, cut where they cross the host's near edge.
+/**
+ * Meets: each meeting stroke's shifted centre line and edges, cut where they cross its host's near
+ * edge. Sets the meeting end's span, and returns the host's spans and each meeting end's two cut
+ * points (left edge, right edge), or the end that misses its host.
+ * @param {Stroke[]} strokes @param {number[][]} span @param {{ shift: number[], w: number, off: number }} o
+ * @returns {{ hostSpans: Map<number, { lo: number, hi: number, near: number, pts: [P, P], other: number, join: number }[]>, meetEnds: Map<string, [P, P]> } | { miss: P }}
+ */
+function cutMeets(strokes, span, { shift, w, off }) {
   /** @type {Map<number, { lo: number, hi: number, near: number, pts: [P, P], other: number, join: number }[]>} */
   const hostSpans = new Map();
-  /** @type {Map<string, [P, P]>} the two cut points (left edge, right edge) at each meeting end */
+  /** @type {Map<string, [P, P]>} */
   const meetEnds = new Map();
   for (const [mk, m] of strokes.entries()) {
     for (const mt of m.meets) {
@@ -491,14 +554,14 @@ function buildPart(part, params, { env, where, stem, upm, counts, flips }) {
       const near = offsetLine(host, shift[mt.host] + mt.side * w / 2);
       const centre = offsetLine(m, shift[mk]);
       const hit = crossingFromEnd(centre, m.closed, mt.end, near, host.closed, w + 2 * Math.abs(off));
-      if (!hit) return { reason: `the inline in ${where} misses the edge of the stroke it meets near ${at(m.points[mt.end ? m.points.length - 1 : 0])}; try a smaller offset` };
+      if (!hit) return { miss: m.points[mt.end ? m.points.length - 1 : 0] };
       span[mk][mt.end] = m.cum[hit.i] + hit.t * (m.cum[hit.i + 1] - m.cum[hit.i]);
       const cuts = /** @type {[P, P]} */ ([shift[mk] + w / 2, shift[mk] - w / 2].map((d) => {
         const c = pointAt(m, span[mk][mt.end]), t = tangentAt(m, span[mk][mt.end]), nl = { x: -t.y, y: t.x };
         const from = { x: c.x + nl.x * d, y: c.y + nl.y * d };
         return rayHit(from, t, near, host.closed);
       }));
-      if (!cuts[0] || !cuts[1]) return { reason: `the inline in ${where} misses the edge of the stroke it meets near ${at(m.points[mt.end ? m.points.length - 1 : 0])}; try a smaller offset` };
+      if (!cuts[0] || !cuts[1]) return { miss: m.points[mt.end ? m.points.length - 1 : 0] };
       const pts = /** @type {[P, P]} */ (cuts.map((p) => ({ x: round(/** @type {P} */ (p).x), y: round(/** @type {P} */ (p).y) })));
       meetEnds.set(`${mk} ${mt.end}`, pts);
       const s = pts.map((p) => unwrap(host, project(host, p), host.events.find((e) => e.join === mt.join && e.other === mk)?.s ?? 0));
@@ -507,7 +570,16 @@ function buildPart(part, params, { env, where, stem, upm, counts, flips }) {
       hostSpans.set(mt.host, list);
     }
   }
-  // Crossings: each stroke's two edges cut the other's two edges; four points, shared.
+  return { hostSpans, meetEnds };
+}
+
+/**
+ * Crossings: each stroke's two edges cut the other's two edges, four points shared by both.
+ * Returns each stroke's span across each crossing, or a crossing whose edges do not meet.
+ * @param {Stroke[]} strokes @param {{ shift: number[], w: number }} o
+ * @returns {{ spans: Map<string, { lo: number, hi: number, left: [P, P], right: [P, P] }> } | { fold: P }}
+ */
+function cutCrossings(strokes, { shift, w }) {
   /** @type {Map<string, { lo: number, hi: number, left: [P, P], right: [P, P] }>} */
   const crossSpans = new Map();
   for (const [ak, a] of strokes.entries()) for (const e of a.events) {
@@ -518,7 +590,7 @@ function buildPart(part, params, { env, where, stem, upm, counts, flips }) {
     const X = {};
     for (const [na, ea] of /** @type {[string, P[]][]} */ ([['L', aL], ['R', aR]])) for (const [nb, eb] of /** @type {[string, P[]][]} */ ([['L', bL], ['R', bR]])) {
       const hit = nearestCrossing(ea, a.closed, eb, b.closed, e.at);
-      if (!hit) return { reason: `the inline in ${where} folds near ${at(e.at)}` };
+      if (!hit) return { fold: e.at };
       X[na + nb] = { x: round(hit.x), y: round(hit.y) };
     }
     const sortOn = (/** @type {Stroke} */ st, /** @type {P[]} */ ps, /** @type {number} */ s0) => /** @type {[P, P]} */ ([...ps].sort((p, q) => unwrap(st, project(st, p), s0) - unwrap(st, project(st, q), s0)));
@@ -527,104 +599,116 @@ function buildPart(part, params, { env, where, stem, upm, counts, flips }) {
     crossSpans.set(`${ak} ${e.join}`, { lo: Math.min(...sa), hi: Math.max(...sa), left: sortOn(a, [X.LL, X.LR], e.s), right: sortOn(a, [X.RL, X.RR], e.s) });
     crossSpans.set(`${bk} ${e.join}`, { lo: Math.min(...sb), hi: Math.max(...sb), left: sortOn(b, [X.LL, X.RL], eb?.s ?? 0), right: sortOn(b, [X.LR, X.RR], eb?.s ?? 0) });
   }
+  return { spans: crossSpans };
+}
 
-  // Resample every stroke: the first master's count in each piece, one segment across each join's span.
-  /** @type {{ k: number, st: Stroke, C: P[], vertexOf: number[], marks: { at: number, stop: any }[], cuts: number[], L: P[], R: P[], drop: Set<string> }[]} */
-  const built = [];
-  for (const [k, st] of strokes.entries()) {
-    const pieces = piecesOf(st);
-    if (pieces.length !== counts[k].length) return { reason: `the strokes of ${where} join differently in ${env.master?.name ?? 'this master'} than in the first master; make them meet the same way in every master` };
-    /** @type {{ lo: number, hi: number, kind: string, ref: any }[]} */
-    const stops = [];
-    for (const e of st.events) {
-      if (e.kind === 'corner') { stops.push({ lo: unwrapS(st, e.s), hi: unwrapS(st, e.s), kind: 'corner', ref: e }); continue; }
-      const sp = e.kind === 'meet' ? hostSpans.get(k)?.find((x) => x.join === e.join && x.other === e.other) : crossSpans.get(`${k} ${e.join}`);
-      if (!sp) return { reason: `the inline in ${where} folds near ${at(e.at)}` };
-      const mid = unwrapS(st, e.s);
-      stops.push({ lo: unwrap(st, sp.lo, mid), hi: unwrap(st, sp.hi, mid), kind: e.kind, ref: sp });
-    }
-    const L = st.length, o = st.origin;
-    // The positions the centre line is cut at, in order: [start, lo1, hi1, ..., end].
-    const a0 = st.closed ? (stops.length ? stops[0].hi : o) : span[k][0];
-    const a1 = st.closed ? (stops.length ? stops[0].lo + L : o + L) : span[k][1];
-    const inner = st.closed ? stops.slice(1) : stops;
-    // A ring read from a join: its first piece starts after that join's span and the last ends at its start.
-    const cuts = [a0];
-    /** @type {number[]} */
-    const segs = [];
-    /** @type {{ at: number, stop: any }[]} */
-    const marks = [];
-    for (const [i, sp] of inner.entries()) {
-      segs.push(counts[k][i]);
-      cuts.push(sp.lo);
-      if (sp.kind !== 'corner') { marks.push({ at: cuts.length - 1, stop: sp }); segs.push(1); cuts.push(sp.hi); }
-      else marks.push({ at: cuts.length - 1, stop: sp });
-    }
-    segs.push(counts[k][inner.length]);
-    cuts.push(a1);
-    if (st.closed && stops.length && stops[0].kind !== 'corner') marks.push({ at: cuts.length - 1, stop: stops[0] });
-    if (st.closed && stops.length && stops[0].kind === 'corner') marks.push({ at: 0, stop: stops[0] });
-    for (let i = 0; i + 1 < cuts.length; i++) {
-      if (!(cuts[i + 1] > cuts[i] + 1e-6)) {
-        const p = pointAt(st, cuts[i]);
-        if (!st.closed && (i === 0 || i + 1 === cuts.length - 1)) return { reason: `the stroke near ${at(p)} in ${where} is too short for an inline ${round(w)} wide with its end walls (a meet or corner lands in an end wall)` };
-        return { reason: `two joins or corners on the stroke near ${at(p)} in ${where} are too close for an inline ${round(w)} wide` };
-      }
-    }
-    if (!st.closed && cuts[cuts.length - 1] - cuts[0] < 2 * w) return { reason: `the stroke near ${at(pointAt(st, cuts[0]))} in ${where} is shorter than twice the inline's width` };
-    // Fit: the usable width along the channel's span.
-    for (let i = 0; i < st.points.length; i++) {
-      const s = unwrapS(st, st.cum[i]);
-      if (!st.closed && (s < cuts[0] || s > cuts[cuts.length - 1])) continue;
-      if (st.ends.includes('meet') && !st.closed && (s > span[k][1] - 1e-9 || s < span[k][0] + 1e-9)) continue;
-      if (st.usable[i] < need) return { reason: `the stroke near ${at(st.points[i])} in ${where} is too thin for an inline ${round(w)} wide: it needs ${round(need)}, but is ${round(st.usable[i])}` };
-    }
-    // Meets must be far enough apart on their host.
-    const joinsOn = stops.filter((x) => x.kind !== 'corner');
-    // On a ring the last join and the first are neighbours too, across its origin.
-    const pairs = joinsOn.slice(1).map((x, i) => [joinsOn[i], x]);
-    if (st.closed && joinsOn.length > 1) pairs.push([joinsOn[joinsOn.length - 1], { ...joinsOn[0], lo: joinsOn[0].lo + L }]);
-    for (const [p, q] of pairs) if (q.lo - p.hi < 2 * wall) return { reason: `two strokes meet the stroke near ${at(pointAt(st, p.hi))} in ${where} too close together for an inline ${round(w)} wide` };
-    /** @type {P[]} */
-    const C = [];
-    /** @type {number[]} */
-    const vertexOf = [0];
-    // Beside a corner the inner edge's mitre reaches (half the width plus the offset) times the
-    // tangent of half the turn along each side; the first sample either side sits beyond it, or the
-    // inner edge would run backwards there.
-    /** @type {Map<number, number>} */
-    const keep = new Map();
-    for (const { at: c, stop } of marks) if (stop.kind === 'corner') keep.set(c, (w / 2 + Math.abs(off)) * Math.tan(Math.min(1.4, (stop.ref.turn ?? 0) / 2)) + 1);
-    if (st.closed && keep.has(0)) keep.set(cuts.length - 1, /** @type {number} */ (keep.get(0)));
-    for (let i = 0; i + 1 < cuts.length; i++) {
-      const n = segs[i], a = cuts[i], b = cuts[i + 1];
-      // A piece too short to keep clear of its corners is spaced evenly; the fold check then judges it.
-      const room = (keep.get(i) ?? 0) + (keep.get(i + 1) ?? 0) < b - a, ka = room ? keep.get(i) ?? 0 : 0, kb = room ? keep.get(i + 1) ?? 0 : 0;
-      // Evenly between the first and last samples, each kept clear of its corner.
-      const step = (b - a) / n;
-      let lo = n > 1 ? a + Math.max(step, ka) : a, hi = n > 1 ? b - Math.max(step, kb) : b;
-      // A piece barely longer than its keep-outs: the inner samples go evenly between them, so none runs backwards.
-      if (n > 2 && lo > hi) { const inner = (b - a - ka - kb) / n; lo = a + ka + inner; hi = b - kb - inner; }
-      C.push(pointAt(st, a));
-      for (let q = 1; q < n; q++) C.push(pointAt(st, n === 2 ? (lo + hi) / 2 : lo + ((hi - lo) * (q - 1)) / (n - 2)));
-      vertexOf.push(C.length);
-    }
-    // An open line ends on its last cut; a ring read from a join ends where that join's span starts,
-    // and its closing segment crosses the span. A ring read from a corner or its origin closes on its first point.
-    const joinOrigin = st.closed && stops.length > 0 && stops[0].kind !== 'corner';
-    if (!st.closed || joinOrigin) C.push(pointAt(st, cuts[cuts.length - 1]));
-    vertexOf[vertexOf.length - 1] = !st.closed || joinOrigin ? C.length - 1 : 0;
-    built.push({ k, st, C, vertexOf, marks, cuts, L: [], R: [], drop: new Set() });
+/**
+ * One stroke resampled: its stops (corners, and each join's span), cut positions in order, the
+ * first master's point count in each piece and one segment across each join's span, each sample
+ * kept clear of its corners; with the fit and spacing checks on the way.
+ * @param {number} k @param {Stroke} st
+ * @param {{ counts: number[], span: number[], hostSpans: Map<number, any[]>, crossSpans: Map<string, any>, w: number, off: number, need: number, where: string, masterName: string }} o
+ * @returns {{ k: number, st: Stroke, C: P[], vertexOf: number[], marks: { at: number, stop: any }[], cuts: number[], L: P[], R: P[], drop: Set<string> } | { reason: string }}
+ */
+function resampleStroke(k, st, { counts, span, hostSpans, crossSpans, w, off, need, where, masterName }) {
+  const wall = w / 2;
+  const pieces = piecesOf(st);
+  if (pieces.length !== counts.length) return { reason: `the strokes of ${where} join differently in ${masterName} than in the first master; make them meet the same way in every master` };
+  /** @type {{ lo: number, hi: number, kind: string, ref: any }[]} */
+  const stops = [];
+  for (const e of st.events) {
+    if (e.kind === 'corner') { stops.push({ lo: unwrapS(st, e.s), hi: unwrapS(st, e.s), kind: 'corner', ref: e }); continue; }
+    const sp = e.kind === 'meet' ? hostSpans.get(k)?.find((x) => x.join === e.join && x.other === e.other) : crossSpans.get(`${k} ${e.join}`);
+    if (!sp) return { reason: `the inline in ${where} folds near ${at(e.at)}` };
+    const mid = unwrapS(st, e.s);
+    stops.push({ lo: unwrap(st, sp.lo, mid), hi: unwrap(st, sp.hi, mid), kind: e.kind, ref: sp });
   }
+  const L = st.length, o = st.origin;
+  // The positions the centre line is cut at, in order: [start, lo1, hi1, ..., end].
+  const a0 = st.closed ? (stops.length ? stops[0].hi : o) : span[0];
+  const a1 = st.closed ? (stops.length ? stops[0].lo + L : o + L) : span[1];
+  const inner = st.closed ? stops.slice(1) : stops;
+  // A ring read from a join: its first piece starts after that join's span and the last ends at its start.
+  const cuts = [a0];
+  /** @type {number[]} */
+  const segs = [];
+  /** @type {{ at: number, stop: any }[]} */
+  const marks = [];
+  for (const [i, sp] of inner.entries()) {
+    segs.push(counts[i]);
+    cuts.push(sp.lo);
+    if (sp.kind !== 'corner') { marks.push({ at: cuts.length - 1, stop: sp }); segs.push(1); cuts.push(sp.hi); }
+    else marks.push({ at: cuts.length - 1, stop: sp });
+  }
+  segs.push(counts[inner.length]);
+  cuts.push(a1);
+  if (st.closed && stops.length && stops[0].kind !== 'corner') marks.push({ at: cuts.length - 1, stop: stops[0] });
+  if (st.closed && stops.length && stops[0].kind === 'corner') marks.push({ at: 0, stop: stops[0] });
+  for (let i = 0; i + 1 < cuts.length; i++) {
+    if (!(cuts[i + 1] > cuts[i] + 1e-6)) {
+      const p = pointAt(st, cuts[i]);
+      if (!st.closed && (i === 0 || i + 1 === cuts.length - 1)) return { reason: `the stroke near ${at(p)} in ${where} is too short for an inline ${round(w)} wide with its end walls (a meet or corner lands in an end wall)` };
+      return { reason: `two joins or corners on the stroke near ${at(p)} in ${where} are too close for an inline ${round(w)} wide` };
+    }
+  }
+  if (!st.closed && cuts[cuts.length - 1] - cuts[0] < 2 * w) return { reason: `the stroke near ${at(pointAt(st, cuts[0]))} in ${where} is shorter than twice the inline's width` };
+  // Fit: the usable width along the channel's span.
+  for (let i = 0; i < st.points.length; i++) {
+    const s = unwrapS(st, st.cum[i]);
+    if (!st.closed && (s < cuts[0] || s > cuts[cuts.length - 1])) continue;
+    if (st.ends.includes('meet') && !st.closed && (s > span[1] - 1e-9 || s < span[0] + 1e-9)) continue;
+    if (st.usable[i] < need) return { reason: `the stroke near ${at(st.points[i])} in ${where} is too thin for an inline ${round(w)} wide: it needs ${round(need)}, but is ${round(st.usable[i])}` };
+  }
+  // Meets must be far enough apart on their host.
+  const joinsOn = stops.filter((x) => x.kind !== 'corner');
+  // On a ring the last join and the first are neighbours too, across its origin.
+  const pairs = joinsOn.slice(1).map((x, i) => [joinsOn[i], x]);
+  if (st.closed && joinsOn.length > 1) pairs.push([joinsOn[joinsOn.length - 1], { ...joinsOn[0], lo: joinsOn[0].lo + L }]);
+  for (const [p, q] of pairs) if (q.lo - p.hi < 2 * wall) return { reason: `two strokes meet the stroke near ${at(pointAt(st, p.hi))} in ${where} too close together for an inline ${round(w)} wide` };
+  /** @type {P[]} */
+  const C = [];
+  /** @type {number[]} */
+  const vertexOf = [0];
+  // Beside a corner the inner edge's mitre reaches (half the width plus the offset) times the
+  // tangent of half the turn along each side; the first sample either side sits beyond it, or the
+  // inner edge would run backwards there.
+  /** @type {Map<number, number>} */
+  const keep = new Map();
+  for (const { at: c, stop } of marks) if (stop.kind === 'corner') keep.set(c, (w / 2 + Math.abs(off)) * Math.tan(Math.min(1.4, (stop.ref.turn ?? 0) / 2)) + 1);
+  if (st.closed && keep.has(0)) keep.set(cuts.length - 1, /** @type {number} */ (keep.get(0)));
+  for (let i = 0; i + 1 < cuts.length; i++) {
+    const n = segs[i], a = cuts[i], b = cuts[i + 1];
+    // A piece too short to keep clear of its corners is spaced evenly; the fold check then judges it.
+    const room = (keep.get(i) ?? 0) + (keep.get(i + 1) ?? 0) < b - a, ka = room ? keep.get(i) ?? 0 : 0, kb = room ? keep.get(i + 1) ?? 0 : 0;
+    // Evenly between the first and last samples, each kept clear of its corner.
+    const step = (b - a) / n;
+    let lo = n > 1 ? a + Math.max(step, ka) : a, hi = n > 1 ? b - Math.max(step, kb) : b;
+    // A piece barely longer than its keep-outs: the inner samples go evenly between them, so none runs backwards.
+    if (n > 2 && lo > hi) { const inner = (b - a - ka - kb) / n; lo = a + ka + inner; hi = b - kb - inner; }
+    C.push(pointAt(st, a));
+    for (let q = 1; q < n; q++) C.push(pointAt(st, n === 2 ? (lo + hi) / 2 : lo + ((hi - lo) * (q - 1)) / (n - 2)));
+    vertexOf.push(C.length);
+  }
+  // An open line ends on its last cut; a ring read from a join ends where that join's span starts,
+  // and its closing segment crosses the span. A ring read from a corner or its origin closes on its first point.
+  const joinOrigin = st.closed && stops.length > 0 && stops[0].kind !== 'corner';
+  if (!st.closed || joinOrigin) C.push(pointAt(st, cuts[cuts.length - 1]));
+  vertexOf[vertexOf.length - 1] = !st.closed || joinOrigin ? C.length - 1 : 0;
+  return { k, st, C, vertexOf, marks, cuts, L: [], R: [], drop: new Set() };
+}
 
-  // The wall check, before any edge is cut: the channel's centre keeps half its width and one wall
-  // from the part's own outline and stays in the ink along every segment.
-  /** @type {Vec[][]} */
-  const outline = part.loops;
-  const toEdge = outline.map((/** @type {Vec[]} */ l) => edgesOf(l));
-  const dist = (/** @type {P} */ p) => { let d = Infinity; for (const f of toEdge) d = Math.min(d, f(p)); return d; };
+/**
+ * The wall check, before any edge is cut: the channel's centre keeps half its width and one wall
+ * (width / 2, so width in all) from the part's own outline and stays in the ink along every
+ * segment. Near a stopped end the nearest ink is the terminal, an end wall beyond the channel's
+ * cap. Returns the first point too close, or null.
+ * @param {{ k: number, st: Stroke, C: P[] }[]} built @param {Vec[][]} outline
+ * @param {{ shift: number[], ends: number[][], w: number, cell: number }} o
+ * @returns {P | null}
+ */
+function wallCheck(built, outline, { shift, ends, w, cell }) {
+  const dist = distanceToEdges(outline, 4 * cell);
   const inInk = (/** @type {P} */ p) => outline.filter((/** @type {Vec[]} */ l) => pointInPolygon(p, l)).length % 2 === 1;
-  const cell = upm / CELL;
   for (const b of built) {
     const { C, st } = b, n = C.length, d = shift[b.k];
     const nrm = mitres(C, st.closed) ?? C.map(() => ({ x: 0, y: 0 }));
@@ -633,26 +717,96 @@ function buildPart(part, params, { env, where, stem, upm, counts, flips }) {
     // so nothing between two samples comes nearer the outline unseen by more than that; and a walk that never touches the outline stays
     // on the side it started, so being in the ink is tested once per stroke.
     // Near a stopped end the nearest ink is the terminal, an end wall beyond the channel's cap.
-    const needed = w / 2 + wall - TOLERANCE, total = cumulative(centre, false).at(-1) ?? 0;
+    const needed = w - TOLERANCE, total = cumulative(centre, false).at(-1) ?? 0;
     const want = (/** @type {number} */ along) => Math.min(needed, along + ends[b.k][0] - TOLERANCE, total - along + ends[b.k][1] - TOLERANCE);
-    if (!inInk(centre[0])) return { reason: `the inline in ${where} comes closer to the outline than one wall near ${at(centre[0])}` };
+    if (!inInk(centre[0])) return centre[0];
     let along = 0;
     for (let i = 0; i < (st.closed ? n : n - 1); i++) {
       const p = centre[i], q = centre[(i + 1) % n], len = norm(q.x - p.x, q.y - p.y);
       for (let u = 0; ;) {
         const x = { x: p.x + ((q.x - p.x) * u) / (len || 1), y: p.y + ((q.y - p.y) * u) / (len || 1) }, c = dist(x), wanted = want(along + u);
-        if (c < wanted) return { reason: `the inline in ${where} comes closer to the outline than one wall near ${at(x)}` };
+        if (c < wanted) return x;
         if (u >= len) break;
         u = Math.min(len, u + Math.max(cell / 4, c - wanted));
       }
       along += len;
     }
   }
-  // Edges: a mitred ribbon on each centre line, shifted; caps on the stroke's own line across; cut points spliced in.
+  return null;
+}
+
+/**
+ * Distance from a point to the nearest edge of any of the loops, from one grid over all their
+ * edges (cells size wide, each listing the edges its box meets), searched ring by ring outward.
+ * @param {Vec[][]} loops @param {number} size
+ * @returns {(p: Vec) => number}
+ */
+function distanceToEdges(loops, size) {
+  /** @type {number[]} */
+  const e = [];
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const l of loops) for (let i = 0; i < l.length; i++) {
+    const a = l[i], b = l[(i + 1) % l.length];
+    e.push(a.x, a.y, b.x - a.x, b.y - a.y);
+    x0 = Math.min(x0, a.x); x1 = Math.max(x1, a.x); y0 = Math.min(y0, a.y); y1 = Math.max(y1, a.y);
+  }
+  const m = e.length / 4, W = Math.floor((x1 - x0) / size) + 1, H = Math.floor((y1 - y0) / size) + 1;
+  const cx = (/** @type {number} */ v) => Math.min(W - 1, Math.max(0, Math.floor((v - x0) / size)));
+  const cy = (/** @type {number} */ v) => Math.min(H - 1, Math.max(0, Math.floor((v - y0) / size)));
+  const start = new Int32Array(W * H + 1);
+  const each = (/** @type {(c: number, i: number) => void} */ f) => {
+    for (let i = 0; i < m; i++) {
+      const k = i * 4, ax = e[k], ay = e[k + 1], bx = ax + e[k + 2], by = ay + e[k + 3];
+      const a1 = cx(Math.max(ax, bx)), b0 = cy(Math.min(ay, by)), b1 = cy(Math.max(ay, by));
+      for (let a = cx(Math.min(ax, bx)); a <= a1; a++) for (let b = b0; b <= b1; b++) f(b * W + a, i);
+    }
+  };
+  each((c) => { start[c + 1]++; });
+  for (let c = 0; c < W * H; c++) start[c + 1] += start[c];
+  const list = new Int32Array(start[W * H]), fill = start.slice(0, W * H);
+  each((c, i) => { list[fill[c]++] = i; });
+  const seen = new Int32Array(m);
+  let stamp = 0;
+  return (p) => {
+    stamp++;
+    let best = Infinity;
+    const gx = Math.floor((p.x - x0) / size), gy = Math.floor((p.y - y0) / size);
+    // Cells r rings out are at least (r - 1) cells away; stop once nothing there can be nearer.
+    // A point outside the grid starts from its nearest cell and searches until every cell is seen.
+    const reach = Math.max(W, H) + Math.max(0, -gx, -gy, gx - W + 1, gy - H + 1);
+    for (let r = 0; r <= reach; r++) {
+      if (r > 0 && best <= ((r - 1) * size) ** 2) break;
+      for (let i = Math.max(0, gx - r); i <= Math.min(W - 1, gx + r); i++) for (let j = gy - r, step = i === gx - r || i === gx + r ? 1 : 2 * r; j <= gy + r; j += step) {
+        if (j < 0 || j >= H) continue;
+        const c = j * W + i;
+        for (let q = start[c]; q < start[c + 1]; q++) {
+          const n = list[q];
+          if (seen[n] === stamp) continue;
+          seen[n] = stamp;
+          const k = n * 4, dx = e[k + 2], dy = e[k + 3], l2 = dx * dx + dy * dy;
+          const t = l2 ? Math.max(0, Math.min(1, ((p.x - e[k]) * dx + (p.y - e[k + 1]) * dy) / l2)) : 0;
+          const d = (e[k] + dx * t - p.x) ** 2 + (e[k + 1] + dy * t - p.y) ** 2;
+          if (d < best) best = d;
+        }
+      }
+    }
+    return Math.sqrt(best);
+  };
+}
+
+/**
+ * The edges: a mitred ribbon on each centre line, shifted; caps cut on the stroke's own line
+ * across; the cut points of meets and crossings spliced in, and the pieces inside another channel
+ * marked to drop. Returns a point where an edge piece runs backwards along its stroke, or null.
+ * @param {{ k: number, st: Stroke, C: P[], vertexOf: number[], marks: { at: number, stop: any }[], L: P[], R: P[], drop: Set<string> }[]} built
+ * @param {any} sk @param {{ shift: number[], meetEnds: Map<string, [P, P]>, w: number }} o
+ * @returns {P | null}
+ */
+function cutEdges(built, sk, { shift, meetEnds, w }) {
   for (const b of built) {
     const { st, C } = b, n = C.length, closed = st.closed, d = shift[b.k];
     const nrm = mitres(C, closed);
-    if (!nrm) return { reason: `the inline in ${where} folds near ${at(C[0])}` };
+    if (!nrm) return C[0];
     b.L = C.map((p, i) => ({ x: round(p.x + nrm[i].x * (d + w / 2)), y: round(p.y + nrm[i].y * (d + w / 2)) }));
     b.R = C.map((p, i) => ({ x: round(p.x + nrm[i].x * (d - w / 2)), y: round(p.y + nrm[i].y * (d - w / 2)) }));
     if (!closed) for (const e of /** @type {const} */ ([0, 1])) {
@@ -660,7 +814,7 @@ function buildPart(part, params, { env, where, stem, upm, counts, flips }) {
       const cut = meetEnds.get(`${b.k} ${e}`);
       if (cut) { b.L[i] = cut[0]; b.R[i] = cut[1]; b.drop.add(e ? 'capEnd' : 'capStart'); continue; }
       // A stopped end is cut along the stroke's own line across there, so a slanted terminal keeps an even wall.
-      const across = acrossNear(part.sk, st.branches, C[i]);
+      const across = acrossNear(sk, st.branches, C[i]);
       if (!across) continue;
       const c = { x: C[i].x + nrm[i].x * d, y: C[i].y + nrm[i].y * d };
       for (const E of [b.L, b.R]) {
@@ -687,12 +841,22 @@ function buildPart(part, params, { env, where, stem, upm, counts, flips }) {
       for (let i = 0; i < (closed ? n : n - 1); i++) {
         if (b.drop.has(`${name} ${i}`)) continue;
         const p = E[i], q = E[(i + 1) % n], c0 = C[i], c1 = C[(i + 1) % n];
-        if ((q.x - p.x) * (c1.x - c0.x) + (q.y - p.y) * (c1.y - c0.y) <= 0) return { reason: `the inline in ${where} folds near ${at(p)}` };
+        if ((q.x - p.x) * (c1.x - c0.x) + (q.y - p.y) * (c1.y - c0.y) <= 0) return p;
       }
     }
   }
+  return null;
+}
 
-  // Trace: each channel's boundary runs with the channel on its left; pieces inside another channel are dropped.
+/**
+ * The channel's contours, traced: each channel's boundary runs with the channel on its left, the
+ * pieces inside another channel dropped. Each loop starts at the first point of its lowest
+ * stroke's left edge (else its right edge). A point that starts two pieces, or a piece with no
+ * next, is a fold.
+ * @param {{ k: number, st: Stroke, C: P[], L: P[], R: P[], drop: Set<string> }[]} built
+ * @returns {{ loops: P[][] } | { fold: P }}
+ */
+function traceLoops(built) {
   /** @type {{ a: P, b: P, k: number, edge: string, i: number }[]} */
   const segsAll = [];
   for (const b of built) {
@@ -714,7 +878,7 @@ function buildPart(part, params, { env, where, stem, upm, counts, flips }) {
   /** @type {Map<P, number>} */
   const from = new Map();
   for (const [i, s] of segsAll.entries()) {
-    if (from.has(s.a)) return { reason: `the inline in ${where} folds near ${at(s.a)}` };
+    if (from.has(s.a)) return { fold: s.a };
     from.set(s.a, i);
   }
   const used = new Uint8Array(segsAll.length);
@@ -726,7 +890,7 @@ function buildPart(part, params, { env, where, stem, upm, counts, flips }) {
     const pts = [];
     let i = i0, k = Infinity, start = 0, bestEdge = Infinity;
     for (;;) {
-      if (used[i]) return { reason: `the inline in ${where} folds near ${at(segsAll[i].a)}` };
+      if (used[i]) return { fold: segsAll[i].a };
       used[i] = 1;
       const s = segsAll[i];
       // The loop starts at the first point of its lowest stroke's left edge (else its right edge).
@@ -734,21 +898,16 @@ function buildPart(part, params, { env, where, stem, upm, counts, flips }) {
       if (s.k < k || (s.k === k && rank < bestEdge)) { k = s.k; bestEdge = rank; start = pts.length; }
       pts.push(s.a);
       const next = from.get(s.b);
-      if (next == null) return { reason: `the inline in ${where} folds near ${at(s.b)}` };
+      if (next == null) return { fold: s.b };
       if (next === i0) break;
       i = next;
     }
     traced.push({ pts: [...pts.slice(start), ...pts.slice(0, start)], k, start });
   }
-  traced.sort((a, b) => a.k - b.k || polygonArea(b.pts) - polygonArea(a.pts));
-  // The channel is a hole in the ink: wound against the letter's outline, and an island inside a ring with it.
-  const loops = traced.map((t) => (part.outerSign > 0 ? [t.pts[0], ...t.pts.slice(1).reverse()] : t.pts));
-  const folded = foldsAt(loops);
-  if (folded) return { reason: `the inline in ${where} folds near ${at(folded)}` };
-
-  const missed = uncovered(part.sk.balls, strokes, DEEP * stem, cell);
-  if (missed) return { reason: `part of ${where} near ${at(missed)} has no stroke; the inline would miss it` };
-  return { loops, w, off, endWall };
+  // By lowest stroke, then in the order traced, which follows the segments' order and so is the
+  // same in every master (an order by area would swap two islands whose sizes trade places).
+  traced.sort((a, b) => a.k - b.k);
+  return { loops: traced.map((t) => t.pts) };
 }
 
 /**
@@ -856,8 +1015,10 @@ function project(st, p) {
   const P = st.points, n = P.length;
   let best = Infinity, s = 0;
   for (let i = 0; i < (st.closed ? n : n - 1); i++) {
-    const q = lineNearest(P[i], P[(i + 1) % n], p);
-    if (q.distance < best) { best = q.distance; s = st.cum[i] + norm(q.point.x - P[i].x, q.point.y - P[i].y); }
+    const a = P[i], b = P[(i + 1) % n], dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
+    const t = l2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2)) : 0;
+    const d2 = (a.x + dx * t - p.x) ** 2 + (a.y + dy * t - p.y) ** 2;
+    if (d2 < best) { best = d2; s = st.cum[i] + t * Math.sqrt(l2); }
   }
   return s;
 }
@@ -911,10 +1072,20 @@ function mitres(C, closed) {
   return out;
 }
 
-/** A stroke's centre line moved d to its left, mitred, point for point. @param {Stroke} st @param {number} d */
+/** Each stroke's offset lines, by distance: a host that several strokes meet is offset once. */
+const offsets = new WeakMap();
+
+/** A stroke's centre line moved d to its left, mitred, point for point. @param {Stroke} st @param {number} d @returns {P[]} */
 function offsetLine(st, d) {
-  const nrm = mitres(st.points, st.closed) ?? st.points.map(() => ({ x: 0, y: 0 }));
-  return st.points.map((p, i) => ({ x: p.x + nrm[i].x * d, y: p.y + nrm[i].y * d }));
+  let byD = offsets.get(st);
+  if (!byD) { byD = new Map(); offsets.set(st, byD); }
+  let line = byD.get(d);
+  if (!line) {
+    const nrm = mitres(st.points, st.closed) ?? st.points.map(() => ({ x: 0, y: 0 }));
+    line = st.points.map((p, i) => ({ x: p.x + nrm[i].x * d, y: p.y + nrm[i].y * d }));
+    byD.set(d, line);
+  }
+  return line;
 }
 
 /**
@@ -930,9 +1101,12 @@ function crossingFromEnd(line, closed, end, other, otherClosed, reach) {
     // The end segment may be carried on past the end by reach.
     const s0 = !c && !end ? -reach / len : 0, s1 = !c && end ? 1 + reach / len : 1;
     let best = null;
+    const dx = b.x - a.x, dy = b.y - a.y;
     for (let k = 0; k < (otherClosed ? m : m - 1); k++) {
       const p = other[k], q = other[(k + 1) % m];
-      const x = lineIntersection(a, { x: b.x - a.x, y: b.y - a.y }, p, { x: q.x - p.x, y: q.y - p.y });
+      // A segment wholly on one side of the line cannot cross it.
+      if ((dx * (p.y - a.y) - dy * (p.x - a.x)) * (dx * (q.y - a.y) - dy * (q.x - a.x)) > 0) continue;
+      const x = lineIntersection(a, { x: dx, y: dy }, p, { x: q.x - p.x, y: q.y - p.y });
       if (!x || x.s < s0 || x.s > s1 || x.u < 0 || x.u > 1) continue;
       if (!best || (end ? x.s > best.t : x.s < best.t)) best = { i, t: x.s };
     }
@@ -947,6 +1121,7 @@ function rayHit(p, dir, line, closed) {
   let best = null, bs = Infinity;
   for (let k = 0; k < (closed ? m : m - 1); k++) {
     const a = line[k], b = line[(k + 1) % m];
+    if ((dir.x * (a.y - p.y) - dir.y * (a.x - p.x)) * (dir.x * (b.y - p.y) - dir.y * (b.x - p.x)) > 0) continue;
     const x = lineIntersection(p, dir, a, { x: b.x - a.x, y: b.y - a.y });
     if (x && x.u >= 0 && x.u <= 1 && Math.abs(x.s) < bs) { bs = Math.abs(x.s); best = x.point; }
   }

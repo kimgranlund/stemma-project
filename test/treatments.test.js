@@ -1247,7 +1247,7 @@ test('#461 slice 2b: the inline draws T, H, L and a plus in both masters with th
   const lowest = (/** @type {any} */ r) => Math.min(...r.loops[0].map((/** @type {any} */ p) => p.y));
   assert.ok(Math.abs(lowest(T.plan('m-light')) - 42.5) < 0.01, `the stem's channel stops 42.5 above the foot, not ${lowest(T.plan('m-light'))}`);
   assert.ok(Math.abs(lowest(T.plan('m-light', { endWall: 10 })) - 10) < 0.01, 'endWall 10 stops it 10 above');
-  assert.match(T.plan('m-light', { endWall: -1 }).reason, /endWall must be a length of 0 or more/);
+  for (const ew of [-1, 0]) assert.match(T.plan('m-light', { endWall: ew }).reason, /endWall must be a length more than 0/);
   assert.match(T.plan('m-light', { end: 'through' }).reason, /end through is not built yet \(#519\)/);
 });
 
@@ -1376,14 +1376,15 @@ test('#461 slice 2b: masters that join differently are refused, and the offset k
   const atTop = (/** @type {any} */ r) => r.loops[0].filter((/** @type {any} */ p) => p.y > 500).map((/** @type {any} */ p) => p.x);
   const u0 = atTop(u.plan('m-light')), u1 = atTop(u.plan('m-light', { offset: 10 }));
   assert.ok(Math.min(...u1) > Math.min(...u0) && Math.max(...u1) < Math.max(...u0), 'both stems move inward');
-  // A diagonal at 44° in Light and 46° in Bold keeps its side: the side is read once, in the first master.
+  // A diagonal at 136° in Light and 134° in Bold: read on its own, Light's would take 'left of rightward'
+  // and Bold's 'left of upward', which are opposite here. The side is read once, in the first master, so
+  // both masters move the same way.
   const bar = (/** @type {number} */ deg) => { const r = (deg * Math.PI) / 180, c = Math.cos(r), sn = Math.sin(r); return [[[0, 0], [600 * c, 600 * sn], [600 * c - 100 * sn, 600 * sn + 100 * c], [-100 * sn, 100 * c]]]; };
-  const d = inlineGlyph(bar(46), bar(44));
-  for (const m of /** @type {const} */ (['m-light', 'm-bold'])) {
-    const r0 = d.plan(m), r1 = d.plan(m, { offset: 10 });
-    const cx = (/** @type {any} */ r) => r.loops[0].reduce((/** @type {number} */ s, /** @type {any} */ p) => s + p.x, 0) / r.loops[0].length;
-    assert.ok(cx(r1) < cx(r0), `${m}: positive offset moves the diagonal's channel up and to the left`);
-  }
+  const d = inlineGlyph(bar(136), bar(134));
+  const centre = (/** @type {any} */ r) => { const l = r.loops[0]; return { x: l.reduce((/** @type {number} */ t, /** @type {any} */ p) => t + p.x, 0) / l.length, y: l.reduce((/** @type {number} */ t, /** @type {any} */ p) => t + p.y, 0) / l.length }; };
+  const moves = (/** @type {const} */ (['m-light', 'm-bold'])).map((m) => { const a = centre(d.plan(m)), b = centre(d.plan(m, { offset: 10 })); return { x: b.x - a.x, y: b.y - a.y }; });
+  for (const v of moves) assert.ok(Math.abs(Math.hypot(v.x, v.y) - 10) < 0.5, `the channel moves 10 across: ${JSON.stringify(v)}`);
+  assert.ok(moves[0].x * moves[1].x > 0 && moves[0].y * moves[1].y > 0, `both masters move the same way: ${JSON.stringify(moves)}`);
 });
 
 test('#461 slice 2b: a ring with corners and no joins is numbered from the first master\'s corner in every master', () => {
@@ -1401,6 +1402,34 @@ test('#461 slice 2b: an equals sign with bars 100 and 60 thick gets one channel 
   assert.equal(r.stem, 100);
   const heights = r.loops.map((/** @type {{ y: number }[]} */ l) => Math.max(...l.map((p) => p.y)) - Math.min(...l.map((p) => p.y)));
   assert.deepEqual(heights.map((h) => Math.round(h * 100) / 100), [15, 15]);
+});
+
+test('#461 slice 2b: islands keep their order across masters, and each check holds on its own fixture (Fable\'s review of PR 522)', () => {
+  // A ring with a bar across it, the bar 100 units higher in Bold: the two islands come lower then upper in
+  // both masters, so the instance pairs each with itself (an order by area swapped them).
+  const barRing = (/** @type {number} */ y) => [[[0, 0], [400, 0], [400, 700], [0, 700]], [[80, 80], [80, y], [320, y], [320, 80]], [[80, y + 80], [80, 620], [320, 620], [320, y + 80]]];
+  for (const [lo, hi] of [[310, 410], [250, 380]]) {
+    const g = inlineGlyph(barRing(lo), barRing(hi));
+    const [light, bold] = [g.plan('m-light'), g.plan('m-bold')];
+    assert.ok(light.ok && bold.ok, light.reason ?? bold.reason);
+    const meanY = (/** @type {{ y: number }[]} */ l) => l.reduce((t, p) => t + p.y, 0) / l.length;
+    assert.deepEqual(bold.loops.map((/** @type {any[]} */ l) => l.length), light.loops.map((/** @type {any[]} */ l) => l.length), `bar at ${lo} and ${hi}: the same counts in order`);
+    for (const r of [light, bold]) assert.ok(meanY(r.loops[0]) < meanY(r.loops[1]), `bar at ${lo} and ${hi}: the lower island first`);
+  }
+  const plan = (/** @type {number[][][]} */ loops, params = {}) => inlineGlyph(loops).plan('m-light', params);
+  // Coverage is judged against each part's own stem: a swallowed tab beside a heavier bar is still refused.
+  assert.match(plan([...tabRing(240, 500, 20, 100, 80, 0), [[500, 0], [600, 0], [600, 500], [500, 500]]], { width: 3 }).reason, /has no stroke; the inline would miss it/);
+  // The key compares events and their sides: an S-bend in Light and a C-bend in Bold are refused.
+  const sc = inlineGlyph([[[0, 0], [300, 0], [300, 300], [400, 300], [400, 400], [200, 400], [200, 100], [0, 100]]], [[[0, 0], [300, 0], [300, 400], [0, 400], [0, 300], [200, 300], [200, 100], [0, 100]]]);
+  assert.ok(sc.plan('m-light').ok);
+  assert.match(sc.plan('m-bold').reason, /join differently in Bold/);
+  // The wall check asks a whole wall, not half: an L whose 60-unit foot holds the channel offset by 0.2 stem only with half a wall.
+  assert.match(plan([[[0, 0], [400, 0], [400, 60], [100, 60], [100, 700], [0, 700]]], { offset: '0.2stem' }).reason, /comes closer to the outline than one wall/);
+  // And it walks each segment: on a tight arc the samples clear the outline but the chord between them does not.
+  const arc = [];
+  for (let a = 0; a <= 270; a += 10) arc.push([100 + 24 * Math.cos((a * Math.PI) / 180), 100 + 24 * Math.sin((a * Math.PI) / 180)]);
+  for (let a = 270; a >= 0; a -= 10) arc.push([100 + 12 * Math.cos((a * Math.PI) / 180), 100 + 12 * Math.sin((a * Math.PI) / 180)]);
+  assert.match(plan([arc], { width: 5 }).reason, /comes closer to the outline than one wall/);
 });
 
 test('#461 slice 2b: joinedSkeleton returns the pieces it added, as the strokes\' own points', () => {
