@@ -168,6 +168,12 @@ test('hatch edge cases: an outline edge on a strip edge, a counter inside one st
   const turned = [poly([[-3, 50], [-3, 267], [605, 267], [605, 50], [417, 50], [301, 110], [185, 50]])];
   r = hatchParts(partsOfShape(turned), { angle: 180, step: 10, weight: 3, where: 'the turned box' });
   assert.ok(r.ok && r.dropped === 0, JSON.stringify(r.ok ? { dropped: r.dropped } : r));
+  // The same with typed decimals, where a strip edge lands a rounding error off the tip (223.99999999999997
+  // against 224): still no line lost.
+  const off = [poly([[50, -3], [267, -3], [267, 605], [50, 605], [50, 417], [224, 301], [50, 185]])];
+  r = hatchParts(partsOfShape(off), { angle: 90, step: 9.2, weight: 2.2, where: 'the notched box' });
+  assert.ok(r.ok && r.dropped === 0, JSON.stringify(r.ok ? { dropped: r.dropped } : r));
+  if (r.ok) assert.ok(r.lines.some((piece) => piece[0].every((p) => p.x >= 221.8 - 1e-6 && p.x <= 224 + 1e-6)), 'the strip 221.8 to 224 is drawn');
   // A clockwise outline (sign −1) gives clockwise pieces.
   r = hatchParts(partsOfShape([rect(0, 0, 100, 100).reverse()]), { angle: 30, step: 20, weight: 6, where: 'the square' });
   assert.ok(r.ok);
@@ -183,7 +189,7 @@ test('hatch refuses, with a next step, what would draw nothing or too much (#499
   };
   refused({ step: 6 }, /no wider than the weight of 6, so the lines would touch; use a wider step or a lighter weight/);
   refused({ step: 900 }, /wider than H across the lines \(700\), so nothing would be drawn; use a step under 700/);
-  refused({ step: 1.5, weight: 1 }, /gives 466 lines over H, more than 250; use a step of at least 2.8/);
+  refused({ step: 1.5, weight: 1 }, /gives 466 lines over H, more than 120; use a step of at least 5.83/);
   // Lines so thin against a ragged shape that every piece is a sliver: a comb of 0.2-unit teeth.
   const comb = partsOfShape([poly([[0, 0], [1000, 0], [1000, 1], ...Array.from({ length: 50 }, (_, i) => [[1000 - 20 * i, 1], [1000 - 20 * i, 2], [990 - 20 * i, 2], [990 - 20 * i, 1]]).flat(), [0, 1]])]);
   const r = hatchParts(comb, { angle: 90, step: 20, weight: 15, where: 'the comb' });
@@ -267,4 +273,14 @@ test('attaching and baking a hatch in one step still warns that it does not blen
   assert.ok(r.warnings.some((/** @type {string} */ w) => w.startsWith('hatchDoesNotBlend: o')), JSON.stringify(r.warnings));
   const flow = await runCommand(createSession({ font: createSampleFont(), glyph: 'o' }), 'apply fillLines o --pattern concentric --count 4 --bake');
   assert.ok(!flow.warnings?.some((/** @type {string} */ w) => w.startsWith('hatchDoesNotBlend')), 'concentric lines blend, so no warning');
+});
+
+test('a hatch of the sample v at a typed decimal step loses no line in either master (#499)', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'v' });
+  const r = await runCommand(s, 'apply fillLines v --pattern hatch --angle 0 --step 12.7 --weight 2.2');
+  assert.equal(r.applied, true, JSON.stringify(r.skipped));
+  for (const m of s.font.masters) {
+    const facts = liveLayer(s.font.glyphs.v.layers[m.id], treatmentEnv(s.font, m.id)).applied[0];
+    assert.equal(facts.dropped, 0, `${m.name}: ${JSON.stringify(facts)}`);
+  }
 });

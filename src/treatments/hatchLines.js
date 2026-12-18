@@ -18,7 +18,8 @@ import { polygonArea, pointInPolygon, strokeWidthOf } from '../core/geometry.js'
 
 /** @import { Vec } from '../core/types.js' */
 
-const MAX_LINES = 250;
+const MAX_LINES = 120; // a 6-unit pitch on a 700-unit letter; past it a frame on a traced letter passes 4 ms
+const EDGE = 1e-9; // units: closer than this to a strip edge is on it
 const STRAIGHT = 0.25; // an end within this many units of its chord is drawn as the chord
 
 /**
@@ -31,7 +32,7 @@ export function hatchParts(parts, { angle, step, weight, where }) {
   const t = (angle * Math.PI) / 180;
   // Exact at right angles: cos 90° is 6e-17, not 0, and that noise put a tip lying on a strip edge
   // a hair outside it, so its two crossings tied and paired wrongly, and a line was lost.
-  const snap = (/** @type {number} */ v) => (Math.abs(v) < 1e-12 ? 0 : Math.abs(Math.abs(v) - 1) < 1e-12 ? Math.sign(v) : v);
+  const snap = (/** @type {number} */ v) => (Math.abs(v) < 1e-12 ? 0 : v);
   const d = { x: snap(Math.cos(t)), y: snap(Math.sin(t)) }, n = { x: -d.y, y: d.x };
   const across = (/** @type {Vec} */ p) => p.x * n.x + p.y * n.y;
   const along = (/** @type {Vec} */ p) => p.x * d.x + p.y * d.y;
@@ -114,36 +115,33 @@ function clipStrip(measured, j, a, b, along) {
   const outers = [];
   if (chains.length) {
     // On each edge, the crossings in order along it pair up into the stretches of ink on that edge.
-    /** @type {Map<Crossing, Crossing>} */
-    const partner = new Map();
-    const ends = chains.flatMap((ch) => [ch.start, ch.end]).map((x) => ({ x, s: along(x.at) }));
+    // Each crossing carries its chain, and once paired its partner, so the walk needs no lookups.
+    for (const ch of chains) { ch.start.chain = ch; ch.end.chain = ch; ch.start.s = along(ch.start.at); ch.end.s = along(ch.end.at); }
     for (const edge of [0, 1]) {
-      const on = ends.filter((e) => e.x.edge === edge).sort((p, q) => p.s - q.s).map((e) => e.x);
-      for (let i = 0; i + 1 < on.length; i += 2) { partner.set(on[i], on[i + 1]); partner.set(on[i + 1], on[i]); }
+      /** @type {Crossing[]} */
+      const on = [];
+      for (const ch of chains) { if (ch.start.edge === edge) on.push(ch.start); if (ch.end.edge === edge) on.push(ch.end); }
+      on.sort((p, q) => /** @type {number} */ (p.s) - /** @type {number} */ (q.s));
+      for (let i = 0; i + 1 < on.length; i += 2) { on[i].partner = on[i + 1]; on[i + 1].partner = on[i]; }
     }
-    /** @type {Map<Crossing, Chain>} */
-    const byStart = new Map(chains.map((ch) => [ch.start, ch]));
-    /** @type {Map<Crossing, Chain>} */
-    const byEnd = new Map(chains.map((ch) => [ch.end, ch]));
-    const used = new Set();
     for (const first of chains) {
-      if (used.has(first)) continue;
+      if (first.used) continue;
       /** @type {Vec[]} */
       const loop = [];
-      /** @type {Chain | undefined} */
+      /** @type {Chain} */
       let ch = first;
       let forward = true;
-      while (ch && !used.has(ch)) {
-        used.add(ch);
+      while (!ch.used) {
+        ch.used = true;
         const pts = forward ? ch.points : [...ch.points].reverse();
-        loop.push(...simplified(pts));
+        for (const q of simplified(pts)) loop.push(q);
         // Leave the chain at its far crossing, run along the strip edge to that crossing's partner,
         // and take the chain that meets the edge there, in whichever direction it leaves.
-        const exit = forward ? ch.end : ch.start;
-        const next = partner.get(exit);
-        if (!next) break;
-        const s = byStart.get(next), e = byEnd.get(next);
-        if (s && !used.has(s)) { ch = s; forward = true; } else if (e && !used.has(e)) { ch = e; forward = false; } else ch = undefined;
+        /** @type {Crossing | undefined} */
+        const next = (forward ? ch.end : ch.start).partner;
+        if (!next?.chain || next.chain.used) break;
+        ch = next.chain;
+        forward = next === ch.start;
       }
       const clean = dedupe(loop);
       if (clean.length >= 3) outers.push(clean);
@@ -159,8 +157,8 @@ function clipStrip(measured, j, a, b, along) {
   return pieces;
 }
 
-/** @typedef {{ edge: 0 | 1, at: Vec }} Crossing */
-/** @typedef {{ start: Crossing, end: Crossing, points: Vec[] }} Chain */
+/** @typedef {{ edge: 0 | 1, at: Vec, s?: number, chain?: Chain, partner?: Crossing }} Crossing */
+/** @typedef {{ start: Crossing, end: Crossing, points: Vec[], used?: boolean }} Chain */
 /** @typedef {{ k: Vec[], f: number[], min: number, max: number, edges: number[][] }} Measured */
 
 /**
@@ -172,9 +170,12 @@ function clipStrip(measured, j, a, b, along) {
  * @returns {'inside' | 'outside' | Chain[]}
  */
 function cutContour({ k, f, min, max }, reach, a, b) {
-  if (min >= a && max <= b) return 'inside';
+  // A vertex within EDGE of a strip edge counts as on it, so a tip a rounding error outside never
+  // gives two crossings at one point, which could pair the wrong way and lose the line.
+  const lo = a - EDGE, hi = b + EDGE;
+  if (min >= lo && max <= hi) return 'inside';
   if (!reach.length) return 'outside';
-  const at = (/** @type {number} */ i) => (f[i] < a ? -1 : f[i] > b ? 1 : 0);
+  const at = (/** @type {number} */ i) => (f[i] < lo ? -1 : f[i] > hi ? 1 : 0);
   // Walk from an edge that starts outside the strip, so every run inside starts and ends at a
   // crossing. One exists: the contour is not wholly inside, and an edge into the strip from the
   // outside reaches it.

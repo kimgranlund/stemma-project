@@ -155,6 +155,25 @@ test('strokeWidthOf finds a hairline that falls between the grid points (self-re
   assert.ok(Math.abs(w - 15) / 15 < 0.03, `a hairline plus reads ${w}, drawn 15`);
 });
 
+test('strokeWidthOf gives the same width by either walk: a stroke split into 320 edges reads as its four, a ring as its halved edges (review of PR 541)', () => {
+  // Over 200 edges the points are sorted by offset; at 200 or fewer each row's run is found by
+  // arithmetic. The same stroke both ways, upright and turned 30°, reads the same to 1e-9.
+  const bar = rect(0, 0, 80, 700);
+  const split = bar.flatMap((p, i) => { const q = bar[(i + 1) % 4]; return Array.from({ length: 80 }, (_, k) => ({ x: p.x + ((q.x - p.x) * k) / 80, y: p.y + ((q.y - p.y) * k) / 80 })); });
+  const t = (30 * Math.PI) / 180;
+  const turn = (/** @type {{ x: number, y: number }[]} */ k) => k.map((p) => ({ x: p.x * Math.cos(t) - p.y * Math.sin(t), y: p.x * Math.sin(t) + p.y * Math.cos(t) }));
+  // And a scalloped ring of 150 points, each edge halved for the sorted walk.
+  const scallops = ring(250, 350, 240, 150, 30, seeded(541)), inside = ring(250, 350, 120, 150, 20, seeded(542)).reverse();
+  const halve = (/** @type {{ x: number, y: number }[]} */ k) => k.flatMap((p, i) => { const q = k[(i + 1) % k.length]; return [p, { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }]; });
+  const ringBoth = [[scallops, inside], [halve(scallops), halve(inside)]];
+  const [rows, sorted] = ringBoth.map((polys) => g.strokeWidthOf(polys));
+  assert.ok(Math.abs(rows - sorted) < 1e-9, `the ring: ${rows} by rows, ${sorted} sorted`);
+  for (const [a, b] of [[bar, split], [turn(bar), turn(split)]]) {
+    const sparse = g.strokeWidthOf([a]), dense = g.strokeWidthOf([b]);
+    assert.ok(Math.abs(sparse - dense) < 1e-9, `${sparse} by rows, ${dense} sorted`);
+  }
+});
+
 test('strokeWidthOf reads the upper quartile, not the median, and caps its grid (review of PR 539)', () => {
   // An L whose long thin foot (20) has more ink points than its upright (100): the median reads 20.
   const ell = [{ x: 0, y: 0 }, { x: 3100, y: 0 }, { x: 3100, y: 20 }, { x: 100, y: 20 }, { x: 100, y: 400 }, { x: 0, y: 400 }];

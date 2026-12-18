@@ -154,12 +154,12 @@ test('a drag frame on a traced zero with a live hatch (#499), its stem measured 
   assert.ok(ms < BUDGET_MS, `a live hatch on a traced zero took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
 });
 
-test('a drag frame on a traced zero hatched near the 250-line cap (#499), in stems, redraws inside the budget', async () => {
-  const s = await hatchedTracedZero('--angle 30 --step 0.024stem --weight 0.006stem', 'polygon');
+test('a drag frame on a traced zero hatched near the 120-line cap (#499), in stems, redraws inside the budget', async () => {
+  const s = await hatchedTracedZero('--angle 30 --step 0.055stem --weight 0.014stem');
   const master = s.state.master;
   const layer = s.font.glyphs.zero.layers[master];
   const facts = s.live(layer, master).applied[0];
-  assert.ok(facts.lineCount > 220 && facts.lineCount <= 250, `${facts.lineCount} lines`);
+  assert.ok(facts.lineCount > 100 && facts.lineCount <= 120, `${facts.lineCount} lines`);
   const node = layer.paths[0].points.find((p) => p.kind === 'node').id;
   const ms = frameMedian(layer, (i) => ({ op: 'moveNodes', args: { ids: [node], dx: i % 2 ? -1 : 1, dy: 0 } }), (l) => assert.equal(s.live(l, master).applied.length, 1));
   assert.ok(ms < BUDGET_MS, `${facts.lineCount} live hatch lines on a traced zero took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);

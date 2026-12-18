@@ -648,13 +648,14 @@ export function polygonsCross(a, b) {
 }
 
 const WIDTH_SORT_OVER = 200; // edges past which chordWidths sorts its points (measured: on the sample n the arithmetic is faster, on a traced zero the sort)
-const WIDTH_GRID = 32; // sample points a side over the shape's bounds
+const WIDTH_GRID = 16; // sample points a side over the shape's bounds
 const WIDTH_DIRECTIONS = 8; // chord directions, every 22.5°, so a stroke at any angle reads at most 2% wide
 const WIDTH_QUANTILE = 0.75;
+const WIDTH_GRID_MAX = 128; // the finest grid, for a hairline
 const WIDTH_MIN_POINTS = 24; // fewer points inside than this and the grid is doubled
 
 /**
- * A shape's stroke width, one number for a whole letter: on a 32 × 32 grid of points over its
+ * A shape's stroke width, one number for a whole letter: on a 16 × 16 grid of points over its
  * bounds, each point inside the ink (even-odd over every polygon) takes the shortest of its chords
  * through the ink in eight directions, and the width is the 75th percentile of those. The
  * shortest chord through a point of a stroke runs across it, whatever its angle, and the upper
@@ -674,9 +675,9 @@ export function strokeWidthOf(polygons) {
   if (!(box.xMax > box.xMin && box.yMax > box.yMin)) return 0;
   // A hairline can fall between the grid's rows and columns, so a grid that finds too few points
   // inside is doubled, up to 128 a side.
-  for (let side = WIDTH_GRID; side <= 4 * WIDTH_GRID; side *= 2) {
+  for (let side = WIDTH_GRID; side <= WIDTH_GRID_MAX; side *= 2) {
     const widths = chordWidths(polygons, box, side);
-    if (widths.length >= WIDTH_MIN_POINTS || side === 4 * WIDTH_GRID) {
+    if (widths.length >= WIDTH_MIN_POINTS || side === WIDTH_GRID_MAX) {
       if (!widths.length) return 0;
       widths.sort((p, q) => p - q);
       return widths[Math.min(widths.length - 1, Math.floor(WIDTH_QUANTILE * widths.length))];
@@ -698,7 +699,10 @@ function chordWidths(polygons, box, side) {
   /** @type {boolean[] | null} */
   let inside = null;
   const off = new Float64Array(n);
-  const sortedWalk = polygons.reduce((sum, poly) => sum + poly.length, 0) > WIDTH_SORT_OVER;
+  // The packed keys of orderBy stay exact below 2^53 only while the offsets span under about
+  // 500,000 units; past that, the arithmetic walk, which has no such limit.
+  const fits = Math.hypot(box.xMax - box.xMin, box.yMax - box.yMin) * ORDER_SCALE * WIDTH_ORDER_SLOTS < 2 ** 52;
+  const sortedWalk = fits && polygons.reduce((sum, poly) => sum + poly.length, 0) > WIDTH_SORT_OVER;
   for (let k = 0; k < WIDTH_DIRECTIONS; k++) {
     const t = (Math.PI * k) / WIDTH_DIRECTIONS;
     const dx = Math.cos(t), dy = Math.sin(t), nx = -dy, ny = dx;
@@ -786,7 +790,7 @@ function orderBy(values) {
   for (let s = 0; s < n; s++) order[s] = keys[s] % WIDTH_ORDER_SLOTS;
   return order;
 }
-const WIDTH_ORDER_SLOTS = 16384; // (4 × WIDTH_GRID)², the most points chordWidths samples
+const WIDTH_ORDER_SLOTS = 16384; // WIDTH_GRID_MAX², the most points chordWidths samples
 
 /** The first index of a sorted array whose value is at least v. @param {ArrayLike<number>} a @param {number} v */
 function lowerBound(a, v) {
