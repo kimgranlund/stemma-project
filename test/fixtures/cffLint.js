@@ -9,7 +9,9 @@
 // Rules OTS applies, read in OTS src/cff.cc and src/cff_charstring.cc on GitHub (main, 18 December 2026; the repo's
 // records pin OTS 9.2.0 for the unhinted fonts it passed): ros-operands, ros-first, ros-strings, private-operands,
 // private-inside, fdselect, one-operand, stemsnap-empty, blues-even, hint-order, stem-parity, stem-count (96 stems,
-// kMaxNumberOfStemHints; also Adobe TN 5177, Appendix B), stack-depth (48 arguments, TN 5177 Appendix B).
+// kMaxNumberOfStemHints; also Adobe TN 5177, Appendix B), stack-depth (48 arguments, TN 5177 Appendix B), endchar (a
+// charstring ends with endchar). hint-order is OTS main's (hint_state); OTS 9.2.0, which scripts/check-fonts.py runs,
+// passes a stem out of order (Fable's review of PR #534, 18 December 2026).
 // Rules of the specs and of Stemma's own layout, not OTS's: cid-top-private (TN 5176, section 18: a CIDFont's
 // Private DICTs are in its Font DICTs), private-empty (a hinted font's Private holds its hint values), private-placed
 // (Stemma writes the Private last, so it ends where the table ends), blues-ascending and stemsnap-max (the Type 1
@@ -78,7 +80,7 @@ function fdSelectFault(b, at, nGlyphs, fdCount) {
 /** The charstring faults of one glyph: hint order, stem operand parity, stem count, stack depth. @param {Uint8Array} cs */
 function charStringFaults(cs) {
   const out = [];
-  let stack = 0, stems = 0, widthSeen = false, moved = false, sawV = false;
+  let stack = 0, stems = 0, widthSeen = false, moved = false, sawV = false, ended = false;
   for (let i = 0; i < cs.length;) {
     const x = cs[i];
     if (x === 28) { stack++; i += 3; } else if (x === 255) { stack++; i += 5; } else if (x >= 32) { stack++; i += x <= 246 ? 1 : 2; }
@@ -97,11 +99,12 @@ function charStringFaults(cs) {
         widthSeen = true;
       } else if (op === 19 || op === 20) { widthSeen = true; i += (stems + 7) >> 3; }
       else if (op === 21 || op === 22 || op === 4) { moved = true; widthSeen = true; }
-      else if (op === 14) break;
+      else if (op === 14) { ended = true; break; }
       stack = 0;
     }
   }
   if (stems > 96) out.push(`stem-count: ${stems} stems`);
+  if (!ended) out.push('endchar: the charstring does not end with endchar');
   return out;
 }
 

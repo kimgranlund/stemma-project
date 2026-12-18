@@ -152,7 +152,7 @@ test('autohint on a CID-keyed .otf: every structure rule holds, and a copy broke
   assert.deepEqual(r.lintOff, [], 'the unhinted table');
   const rule = {
     'private-size-0': 'private-empty', 'private-stale-offset': 'private-placed', 'private-one-operand': 'private-operands', 'private-outside': 'private-inside',
-    'top-private': 'cid-top-private', 'stdhw-two-operands': 'one-operand', 'bluescale-two-operands': 'one-operand', 'blues-odd': 'blues-even',
+    'top-private': 'cid-top-private', 'stdhw-two-operands': 'one-operand', 'bluescale-two-operands': 'one-operand', 'blues-odd': 'blues-even', 'otherblues-odd': 'blues-even', 'stdvw-two-operands': 'one-operand', 'blueshift-two-operands': 'one-operand', 'bluefuzz-two-operands': 'one-operand', 'stemsnapv-empty': 'stemsnap-empty', 'fdselect-first-range-not-0': 'fdselect', 'no-endchar': 'endchar',
     'blues-descending': 'blues-ascending', 'stemsnap-empty': 'stemsnap-empty', 'order-and-13-stemsnaph': 'stemsnap-max',
     'ros-two-operands': 'ros-operands', 'ros-last': 'ros-first', 'ros-string-past-index': 'ros-strings', 'fdselect-sentinel': 'fdselect', 'fdselect-names-fd-1': 'fdselect',
     'vstem-before-hstem': 'hint-order', 'stem-after-moveto': 'hint-order', 'stem-odd-operands': 'stem-parity', 'stems-97': 'stem-count', 'stack-49': 'stack-depth',
