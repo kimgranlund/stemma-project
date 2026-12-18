@@ -8308,7 +8308,13 @@
    ],
    "calls": [
     "reference {\"action\":\"calibrate\",\"image\":\"sha256:348efa04c1305828a3ed8769a7955f38b73755195d8927e8e86c922e92d9b54f\",\"glyph\":\"H.inline\",\"height\":700,\"left\":0}",
-    "reference {\"action\":\"trace\",\"glyph\":\"H.inline\"}"
+    {
+     "tool": "reference",
+     "input": {
+      "action": "trace",
+      "glyph": "H.inline"
+     }
+    }
    ],
    "expect": [
     {

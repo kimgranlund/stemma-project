@@ -10,11 +10,10 @@
 import { partsOf, distanceTo } from './bitmap.js';
 import { strokeWidths, quantile } from './brief.js';
 
-const THIN = 1.5; // a channel is at most this many times the ink's own stroke (each wall) wide
+const THIN = 0.8; // a channel is narrower than the walls beside it: at most this share of the ink's own stroke (each wall)
 const LONG = 6; // and at least this many times as long as it is wide
 const SHARE = 0.5; // an inline has channels along at least half the length of the strokes
 const MIDDLE = 0.35; // a channel's paper lies at least this share of the letter's stroke from its edge
-const MAX_SHARE = 0.6; // a channel takes at most this share of the letter's stroke
 const BLOB = 0.7; // filled, the letter's stroke is under this share of its narrower side: it still has strokes
 
 /**
@@ -99,6 +98,6 @@ export function inlineOf(mask, width, height) {
   // Judged on the largest part, so a line of letters is judged on one of them.
   const big = partsOf(envelope, width, height).parts[0].box;
   const strokes = stroke < BLOB * Math.min(big.x1 - big.x0, big.y1 - big.y0);
-  const inline = along >= SHARE && middle >= MIDDLE && share <= MAX_SHARE && strokes && chPixels > 0;
+  const inline = along >= SHARE && middle >= MIDDLE && strokes && chPixels > 0;
   return inline ? { inline, envelope, ...read } : { ...no, ...read };
 }

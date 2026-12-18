@@ -284,6 +284,15 @@ test('#461 slice 3: inlineOf reads an inline H as its envelope plus the channel,
   const offCentre = [[45, 55, 55, 305], [205, 55, 215, 305], [55, 165, 205, 175]];
   const off = inlineOf(maskOf(hInk, offCentre), W, H);
   assert.equal(off.inline, false, `a channel against a side is no inline (middle ${off.middle})`);
+  // A channel broken into short dashes, each under 6 times as long as it is wide, is no inline.
+  const dashes = [];
+  for (let y = 55; y + 30 <= 305; y += 36) dashes.push([65, y, 75, y + 30], [225, y, 235, y + 30]);
+  const dashed = inlineOf(maskOf(hInk, dashes), W, H);
+  assert.equal(dashed.inline, false, `short dashes are no inline (${JSON.stringify({ ...dashed, envelope: null })})`);
+  // A tight monoline loop (a cursive l: a 16-pixel pen round a 20-pixel eye) is no inline: its eye is
+  // wider than the walls beside it, where an inline's channel is narrower.
+  const loop = inlineOf(maskOf([[124, 60, 176, 300]], [[140, 76, 160, 284]]), W, H);
+  assert.equal(loop.inline, false, `a tight loop is no inline (${JSON.stringify({ ...loop, envelope: null })})`);
   // A slot wider than the walls beside it (a stencil cut, or a counter) is no inline.
   const wide = [[55, 55, 85, 305], [215, 55, 245, 305], [85, 172.5, 215, 192.5]];
   assert.equal(inlineOf(maskOf(hInk, wide), W, H).inline, false, 'a slot half the stroke wide is no inline');
@@ -305,6 +314,8 @@ test('#461 slice 3: strokes read an inline H as three strokes and the channel; c
   const b = /** @type {any} */ (briefReference(r, place, {}));
   assert.ok(b.inline, 'the brief reports the inline');
   assert.ok(!(/** @type {any} */ (briefReference(r, place, { asDrawn: true })).inline), 'asDrawn keeps the channel in the brief');
+  const drawn = /** @type {any} */ (strokesReference(r, place, { inline: false }));
+  assert.ok(!drawn.inline && drawn.strokes.length !== 3, `inline: false reads the walls as drawn (${drawn.strokes.length} strokes)`);
   // A solid H drawn over it does not pass: compare reads the channel as paper.
   const solidH = [[[0, 0], [140, 0], [140, 300], [373, 300], [373, 0], [513, 0], [513, 700], [373, 700], [373, 405], [140, 405], [140, 700], [0, 700]]];
   const m = matchReference(r, place, asPaths(solidH)).result;

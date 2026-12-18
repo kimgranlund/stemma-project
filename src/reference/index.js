@@ -229,20 +229,22 @@ export function traceReference(r0, place, { region = null, mode = 'curves', tole
 /**
  * The strokes a letterer drew, read from the ink (src/reference/strokes.js, issue #339): one
  * addStroke skeleton per stroke in font units, with nodes at its ends, corners and extremes and the
- * width of its rule, plus the rules (the widths that repeat). The ink is read as drawn: lettering of
- * parallel monoline strokes looks like a line-fill to lineFillOf, so the silhouette is read only
- * when asDrawn is false. Nothing is drawn; the session turns the strokes into addStroke steps.
+ * width of its rule, plus the rules (the widths that repeat). The ink is read as drawn for a
+ * line-fill unless asDrawn is false: lettering of parallel monoline strokes looks like one to
+ * lineFillOf. An inline (#461) is read whatever asDrawn says, its channels filled and reported as
+ * inline, since its walls are never strokes a letterer drew; inline: false reads it as drawn (a
+ * tight monoline loop can look like one). Nothing is drawn; the session turns the strokes into
+ * addStroke steps.
  * @param {Reference} r0 @param {Placement} place
- * @param {{ region?: number[] | null, maxHole?: number, minInk?: number, asDrawn?: boolean, reach?: [boolean, boolean] }} [opts]
+ * @param {{ region?: number[] | null, maxHole?: number, minInk?: number, asDrawn?: boolean, inline?: boolean, reach?: [boolean, boolean] }} [opts]
  *   maxHole and minInk in font units squared: paper holes filled, ink specks dropped; reach carries
  *   a free start or end out to the ink's edge (for a cap cut at its node; round and square caps reach past it)
  */
-export function strokesReference(r0, place, { region = null, maxHole, minInk, asDrawn = true, reach = [false, false] } = {}) {
+export function strokesReference(r0, place, { region = null, maxHole, minInk, asDrawn = true, inline: readInline = true, reach = [false, false] } = {}) {
   const tf = transformOf(place, r0);
   const box = regionBox(r0, region, place);
   const s = tf.scale;
-  // An inline is read whatever asDrawn says: its two walls are never two strokes a letterer drew.
-  const { ref: r, fill, inline } = silhouetteOf(r0, box, s, { lineFill: !asDrawn });
+  const { ref: r, fill, inline } = silhouetteOf(r0, box, s, { lineFill: !asDrawn, inline: readInline });
   const area = (/** @type {number | undefined} */ v, /** @type {number} */ px) => (v == null ? px : Math.max(1, Math.round(v / (s * s))));
   const read = readStrokes(r.mask, r.width, r.height, box, tf, { maxHole: area(maxHole, 60), minInk: area(minInk, 80), reach });
   if (!read.strokes.length) throw new Error('no strokes in the region; check the region, the placement, or invert');
