@@ -689,7 +689,9 @@ test('readCff (the autohinter\'s reader) takes a one-Font-DICT CIDFont and refus
   assert.deepEqual(again.charStrings, cff.charStrings);
   assert.deepEqual(again.cid?.fdSelect, cff.cid?.fdSelect);
   const two = cidCff({ charStrings: glyphs, fdSelect: fdSelect3([[0, 0], [6, 1]], 12), fds: [{}, {}] });
-  assert.throws(() => readCff(two), /a CIDFont with 2 Font DICTs \(readCff reads only the CIDFont Stemma writes; export without --autohint/);
+  assert.throws(() => readCff(two), /a CIDFont with 2 Font DICTs, where Stemma writes one \(readCff reads only the CIDFont Stemma writes; export without --autohint/);
+  const noPrivate = writeCff({ ...cff, cid: { ...cff.cid, fds: [{ dict: cff.cid.fds[0].dict.filter((e) => e.op !== 18) }] } });
+  assert.throws(() => readCff(noPrivate), /a CIDFont whose Font DICT has no Private DICT, so hints would have nowhere to go \(readCff reads only/);
   const topPrivate = cidCff({ charStrings: glyphs, fdSelect: fdSelect3([[0, 0]], 12), fds: [{}], top: (at) => [
     dictEntry(1230, [391, 392, 0]), dictEntry(15, [at.charset], { long: [true] }), dictEntry(17, [at.cs], { long: [true] }),
     dictEntry(1236, [at.fdArray], { long: [true] }), dictEntry(1237, [at.fdSelect], { long: [true] }), dictEntry(18, [0, 0]),

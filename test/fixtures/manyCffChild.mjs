@@ -8,10 +8,10 @@
 // opentype.js and readOpenTypeFont read back, and digests to compare with the run one glyph smaller; with a path,
 // writes the hinted font there (for OTS and fontTools where they are installed).
 import { writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { modelFont } from './modelFont.js';
 import { compileFonts } from '../../src/export/compile.js';
 import { readSfnt } from '../../src/export/sfnt.js';
-import { createHash } from 'node:crypto';
 import { readIndex, readDict, readCff, writeCff, writeIndex, dictEntry, concat, encodeCharString } from '../../src/export/cff.js';
 import { readOpenTypeFont } from '../../src/export/readFont.js';
 import { hintsOf } from './cffHints.js';
@@ -75,39 +75,46 @@ async function autohintSample(count, path) {
   // One broken copy per rule, of the CID-keyed table only. The FDArray and the Private are the table's last two parts, so a break of the Font DICT
   // rewrites that tail; the others go through writeCff with one entry changed.
   const brokenCopies = () => {
-  const L = cffLayout(cffOn);
-  const head = cffOn.subarray(0, L.fdArrayAt), priv = cffOn.subarray(hints.privAt);
-  const fontName = dictEntry(1238, L.get(L.fontDicts[0], 1238));
-  const tail = (entry) => { const len = writeIndex([concat([fontName, entry(0)])]).length; return concat([head, writeIndex([concat([fontName, entry(head.length + len)])]), priv]); };
-  const edit = (fn) => { const cff = readCff(cffOn); fn(cff); return writeCff(cff); };
-  const setPriv = (cff, op, operands) => { cff.privateDict = cff.privateDict.map((e) => (e.op === op ? { op, operands, raw: dictEntry(op, operands) } : e)); };
-  const setTop = (cff, op, operands) => { cff.topDict = cff.topDict.map((e) => (e.op === op ? { op, operands, raw: dictEntry(op, operands) } : e)); };
-  const glyph1 = (tokens) => (cff) => { cff.charStrings = cff.charStrings.map((cs, gid) => (gid === 1 ? encodeCharString(tokens) : cs)); };
-  const privOps = (cff) => Object.fromEntries(cff.privateDict.map((e) => [e.op, e.operands]));
-  const breaks = {
-    'private-size-0': tail((at) => dictEntry(18, [0, at], { long: [false, true] })),
-    'private-stale-offset': tail((at) => dictEntry(18, [priv.length, at - 3], { long: [false, true] })),
-    'private-one-operand': tail((at) => dictEntry(18, [at], { long: [true] })),
-    'private-outside': tail((at) => dictEntry(18, [priv.length, at + 64], { long: [false, true] })),
-    'top-private': edit((cff) => { cff.topDict = [...cff.topDict, { op: 18, operands: [priv.length, 0], raw: dictEntry(18, [priv.length, 0], { long: [false, true] }) }]; }),
-    'stdhw-two-operands': edit((cff) => setPriv(cff, 10, [40, 50])),
-    'bluescale-two-operands': edit((cff) => { cff.privateDict.push({ op: 1209, operands: [0, 0], raw: dictEntry(1209, [0, 0]) }); }),
-    'blues-odd': edit((cff) => setPriv(cff, 6, privOps(cff)[6].slice(0, -1))),
-    'blues-descending': edit((cff) => setPriv(cff, 6, privOps(cff)[6].map((v, i) => (i === 2 ? -v : v)))),
-    'stemsnap-empty': edit((cff) => setPriv(cff, 1212, [])),
-    'order-and-13-stemsnaph': edit((cff) => { setPriv(cff, 1212, Array.from({ length: 13 }, () => 1)); cff.privateDict.reverse(); }),
-    'ros-two-operands': edit((cff) => setTop(cff, 1230, L.get(L.top, 1230).slice(0, 2))),
-    'ros-last': edit((cff) => { cff.topDict = [...cff.topDict.slice(1), cff.topDict[0]]; }),
-    'ros-string-past-index': edit((cff) => setTop(cff, 1230, [9999, ...L.get(L.top, 1230).slice(1)])),
-    'fdselect-sentinel': edit((cff) => { if (cff.cid) { cff.cid.fdSelect = cff.cid.fdSelect.slice(); cff.cid.fdSelect[cff.cid.fdSelect.length - 1] ^= 1; } }),
-    'fdselect-names-fd-1': edit((cff) => { if (cff.cid) { cff.cid.fdSelect = cff.cid.fdSelect.slice(); cff.cid.fdSelect[5] = 1; } }),
-    'vstem-before-hstem': edit(glyph1([10, 20, { op: 3 }, 10, 20, { op: 1 }, 0, 0, { op: 21 }, { op: 14 }])),
-    'stem-after-moveto': edit(glyph1([0, 0, { op: 21 }, 10, 20, { op: 1 }, { op: 14 }])),
-    'stem-odd-operands': edit(glyph1([10, 20, { op: 1 }, 5, 10, 20, { op: 3 }, 0, 0, { op: 21 }, { op: 14 }])),
-    'stems-97': edit(glyph1([...[0, 1, 2, 3].flatMap(() => [...Array.from({ length: 48 }, () => 1), { op: 1 }]), 1, 1, { op: 1 }, { op: 14 }])),
-    'stack-49': edit(glyph1([...Array.from({ length: 49 }, () => 0), { op: 21 }, { op: 14 }])),
-  };
-  return breaks;
+    const L = cffLayout(cffOn);
+    const head = cffOn.subarray(0, L.fdArrayAt), priv = cffOn.subarray(hints.privAt);
+    const fontName = dictEntry(1238, L.get(L.fontDicts[0], 1238));
+    const tail = (entry) => { const len = writeIndex([concat([fontName, entry(0)])]).length; return concat([head, writeIndex([concat([fontName, entry(head.length + len)])]), priv]); };
+    const edit = (fn) => { const cff = readCff(cffOn); fn(cff); return writeCff(cff); };
+    const setPriv = (cff, op, operands) => { cff.privateDict = cff.privateDict.map((e) => (e.op === op ? { op, operands, raw: dictEntry(op, operands) } : e)); };
+    const setTop = (cff, op, operands) => { cff.topDict = cff.topDict.map((e) => (e.op === op ? { op, operands, raw: dictEntry(op, operands) } : e)); };
+    const glyph1 = (tokens) => (cff) => { cff.charStrings = cff.charStrings.map((cs, gid) => (gid === 1 ? encodeCharString(tokens) : cs)); };
+    const privOps = (cff) => Object.fromEntries(cff.privateDict.map((e) => [e.op, e.operands]));
+    const breaks = {
+      'private-size-0': tail((at) => dictEntry(18, [0, at], { long: [false, true] })),
+      'private-stale-offset': tail((at) => dictEntry(18, [priv.length, at - 3], { long: [false, true] })),
+      'private-one-operand': tail((at) => dictEntry(18, [at], { long: [true] })),
+      'private-outside': tail((at) => dictEntry(18, [priv.length, at + 64], { long: [false, true] })),
+      'top-private': edit((cff) => { cff.topDict = [...cff.topDict, { op: 18, operands: [priv.length, 0], raw: dictEntry(18, [priv.length, 0], { long: [false, true] }) }]; }),
+      'stdhw-two-operands': edit((cff) => setPriv(cff, 10, [40, 50])),
+      'bluescale-two-operands': edit((cff) => { cff.privateDict.push({ op: 1209, operands: [0, 0], raw: dictEntry(1209, [0, 0]) }); }),
+      'blues-odd': edit((cff) => setPriv(cff, 6, privOps(cff)[6].slice(0, -1))),
+      'otherblues-odd': edit((cff) => setPriv(cff, 7, privOps(cff)[7].slice(0, -1))),
+      'stdvw-two-operands': edit((cff) => setPriv(cff, 11, [40, 50])),
+      'blueshift-two-operands': edit((cff) => { cff.privateDict.push({ op: 1210, operands: [7, 7], raw: dictEntry(1210, [7, 7]) }); }),
+      'bluefuzz-two-operands': edit((cff) => { cff.privateDict.push({ op: 1211, operands: [1, 1], raw: dictEntry(1211, [1, 1]) }); }),
+      'stemsnapv-empty': edit((cff) => setPriv(cff, 1213, [])),
+      'blues-descending': edit((cff) => setPriv(cff, 6, privOps(cff)[6].map((v, i) => (i === 2 ? -v : v)))),
+      'stemsnap-empty': edit((cff) => setPriv(cff, 1212, [])),
+      'order-and-13-stemsnaph': edit((cff) => { setPriv(cff, 1212, Array.from({ length: 13 }, () => 1)); cff.privateDict.reverse(); }),
+      'ros-two-operands': edit((cff) => setTop(cff, 1230, L.get(L.top, 1230).slice(0, 2))),
+      'ros-last': edit((cff) => { cff.topDict = [...cff.topDict.slice(1), cff.topDict[0]]; }),
+      'ros-string-past-index': edit((cff) => setTop(cff, 1230, [9999, ...L.get(L.top, 1230).slice(1)])),
+      'fdselect-sentinel': edit((cff) => { if (cff.cid) { cff.cid.fdSelect = cff.cid.fdSelect.slice(); cff.cid.fdSelect[cff.cid.fdSelect.length - 1] ^= 1; } }),
+      'fdselect-first-range-not-0': edit((cff) => { if (cff.cid) { cff.cid.fdSelect = cff.cid.fdSelect.slice(); cff.cid.fdSelect[4] = 1; } }),
+      'fdselect-names-fd-1': edit((cff) => { if (cff.cid) { cff.cid.fdSelect = cff.cid.fdSelect.slice(); cff.cid.fdSelect[5] = 1; } }),
+      'vstem-before-hstem': edit(glyph1([10, 20, { op: 3 }, 10, 20, { op: 1 }, 0, 0, { op: 21 }, { op: 14 }])),
+      'stem-after-moveto': edit(glyph1([0, 0, { op: 21 }, 10, 20, { op: 1 }, { op: 14 }])),
+      'stem-odd-operands': edit(glyph1([10, 20, { op: 1 }, 5, 10, 20, { op: 3 }, 0, 0, { op: 21 }, { op: 14 }])),
+      'stems-97': edit(glyph1([...[0, 1, 2, 3].flatMap(() => [...Array.from({ length: 48 }, () => 1), { op: 1 }]), 1, 1, { op: 1 }, { op: 14 }])),
+      'no-endchar': edit(glyph1([10, 20, { op: 1 }, 0, 0, { op: 21 }, 10, 0, { op: 5 }])),
+      'stack-49': edit(glyph1([...Array.from({ length: 49 }, () => 0), { op: 21 }, { op: 14 }])),
+    };
+    return breaks;
   };
   // opentype.js: every outline, the Font DICT's Private found, and the advance read after the path equal to hmtx's.
   const opentype = await import('../../src/vendor/opentype/opentype.min.mjs');

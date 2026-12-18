@@ -323,7 +323,8 @@ export function readCff(b) {
   if (get(TOP.ROS) || get(TOP.FDArray)) {
     const layout = readCidLayout(b, topDict, charStrings.length);
     const only = 'readCff reads only the CIDFont Stemma writes; export without --autohint';
-    if (layout.fds.length !== 1) throw new Error(`CFF: a CIDFont with ${layout.fds.length} Font DICTs (${only}, which has one)`);
+    if (layout.fds.length !== 1) throw new Error(`CFF: a CIDFont with ${layout.fds.length} Font DICTs, where Stemma writes one (${only})`);
+    if (!layout.fds[0].dict.some((e) => e.op === TOP.Private)) throw new Error(`CFF: a CIDFont whose Font DICT has no Private DICT, so hints would have nowhere to go (${only})`);
     if (get(TOP.Private)) throw new Error(`CFF: a CIDFont with a Private DICT in its Top DICT, where only Font DICTs hold one (${only})`);
     privateDict = layout.fds[0].privateDict;
     cid = { fds: [{ dict: layout.fds[0].dict }], fdSelect: layout.fdSelect };
