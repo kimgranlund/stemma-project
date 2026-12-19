@@ -366,7 +366,7 @@ export function breakPathAt(layer, hit, ctx) {
     ctx.warn('alreadyEnd', `${point.id} is already an end of an open path`, [point.id]);
     return [];
   }
-  const second = { id: newId(layer, 'p'), closed: false, points: [copy, ...P.slice(i + 1)] };
+  const second = { id: newId(layer, 'p'), closed: false, points: [copy, ...P.slice(i + 1)], ...(path.perMaster ? { perMaster: path.perMaster } : {}) };
   path.points = P.slice(0, i + 1);
   const at = layer.paths.indexOf(path);
   layer.paths.splice(at + 1, 0, second);
@@ -439,6 +439,7 @@ export function register(registry) {
       const last = A.path.points[A.path.points.length - 1];
       if (dist(last, tail[0]) < 0.5) tail.shift();
       A.path.points = A.path.points.concat(tail);
+      if (B.path.perMaster) A.path.perMaster = B.path.perMaster;
       layer.paths = layer.paths.filter((p) => p !== B.path);
     },
   });

@@ -106,7 +106,7 @@ export function writeGlyphs(font, tree, sourcesDir, { now = Date.now(), omitSkip
       const base = g.layers[m.id];
       if (!base) continue;
       if (base.treatments?.length) anyTreated = true;
-      if (base.treatments?.some((/** @type {any} */ t) => t.type === 'fillLines' && (t.params?.pattern ?? hatchDefault) === 'hatch')) hatched.add(g.name);
+      if (base.treatments?.some((/** @type {any} */ t) => t.type === 'fillLines' && (t.params?.pattern ?? hatchDefault) === 'hatch') || base.paths.some((/** @type {any} */ p) => p.perMaster)) hatched.add(g.name);
       const layer = treatedLayer(font, base, m.id, skipped, g.name);
       const gl = glyphsLayer(m.id, layer, base, notes);
       if (g.axes?.length) Object.assign(gl, { partSelection: poles(g, base, notes) });

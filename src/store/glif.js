@@ -33,6 +33,7 @@ import { storedId, codeName, mapAnatomy, mapTreatments, upgradeTreatments } from
 export const LIB = {
   glyphId: 'com.stemma.glyphId',
   anatomy: 'com.stemma.anatomy',
+  bakedHatchPaths: 'com.stemma.bakedHatchPaths', // per layer: the ids of paths a hatch was baked into, which do not blend between masters (#540)
   treatments: 'com.stemma.treatments', // per layer: the live treatment stack, [{ id, type, target, params }]
   category: 'com.stemma.category',
   subCategory: 'com.stemma.subCategory',
@@ -83,6 +84,8 @@ export function readGlif(text, masterId) {
   let treatmentStack = null;
   let componentValues = null;
   let componentBindings = null;
+  /** @type {string[]} */
+  let bakedHatch = [];
   const layerFields = {};
   for (const [k, v] of Object.entries(lib)) {
     if (k === LIB.anatomy) glyphFields.anatomy = mapAnatomy(v, codeName);
@@ -95,6 +98,8 @@ export function readGlif(text, masterId) {
     else if (k === LIB.componentValues) componentValues = v;
     else if (k === LIB.componentBindings) componentBindings = v;
     else if (k === LIB.nodeTypes) nodeTypes = v;
+    // Anything but a list of ids is kept as it was, as unknown lib data.
+    else if (k === LIB.bakedHatchPaths && Array.isArray(v) && v.every((id) => typeof id === 'string')) bakedHatch = v;
     else if (k === LIB.treatments) treatmentStack = v;
     else extraLib[k] = v;
   }
@@ -137,6 +142,8 @@ export function readGlif(text, masterId) {
     const pts = elements(el, 'point');
     const path = { id: claim(el.attrs.identifier, 'path'), closed: !(pts[0]?.attrs.type === 'move'), points: [] };
     if (!path.id) pending.push([path, 'p']);
+    // By the id in the file: one that merging overlaps gave (px1) is replaced below, and the mark must not go with it.
+    if (bakedHatch.includes(el.attrs.identifier)) path.perMaster = 'bakedHatch';
     for (const pe of pts) {
       const type = pe.attrs.type;
       const isNode = NODE_TYPES.has(type);
@@ -321,6 +328,8 @@ function emitGlif(glyph, layer, { isDefault, codeNames }, sink) {
     else if (labelOfColor(lib['public.markColor']) != null) delete lib['public.markColor']; // a cleared label
   }
   if (Object.keys(nodeTypes).length) lib[LIB.nodeTypes] = nodeTypes;
+  const bakedHatch = layer.paths.filter((p) => p.perMaster === 'bakedHatch').map((p) => p.id).sort();
+  if (bakedHatch.length) lib[LIB.bakedHatchPaths] = bakedHatch;
   if (layer.treatments?.length) lib[LIB.treatments] = mapTreatments(layer.treatments, toFile);
   for (const [key, field] of Object.entries(LAYER_KEYS)) if (layer[field] != null) lib[key] = layer[field];
   const values = Object.fromEntries(components.filter((c) => c.values && Object.keys(c.values).length).map((c) => [c.id, c.values]));

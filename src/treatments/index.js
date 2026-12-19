@@ -193,7 +193,7 @@ function appliedFacts(type, r) {
  * Bake treatments into ordinary nodes. ids: which ones (default all).
  * Baking a junction treatment removes overlap first. Treatments not baked stay
  * attached, and so does one that was skipped (its target is gone or ambiguous), so it can be recovered.
- * Baked paths are ordinary ones: the per-master mark of a drawn path is never stored; perMaster says whether any had it.
+ * A hatch's lines keep a mark that each master's are its own, so no blend takes them (#540). perMaster says whether this bake drew any.
  */
 export function bakeLayer(layer, env = {}, ids) {
   const all = layer.treatments ?? [];
@@ -201,8 +201,8 @@ export function bakeLayer(layer, env = {}, ids) {
   const r = liveLayer(layer, env, { only: pick });
   const unresolved = new Set(r.skipped.map((x) => x.id));
   const rest = all.filter((t) => !pick.includes(t.id) || unresolved.has(t.id));
-  const paths = r.layer.paths.map((/** @type {any} */ p) => { if (!p.perMaster) return p; const { perMaster: _mark, ...path } = p; return path; });
+  const paths = r.layer.paths.map((/** @type {any} */ p) => (p.perMaster === 'hatch' ? { ...p, perMaster: 'bakedHatch' } : p));
   const out = { ...r.layer, paths, seq: Math.max(layer.seq ?? 0, r.layer.seq ?? 0) };
   if (rest.length) out.treatments = rest;
-  return { layer: out, applied: r.applied, skipped: r.skipped, inked: r.inked, perMaster: r.layer.paths.some((/** @type {any} */ p) => p.perMaster) };
+  return { layer: out, applied: r.applied, skipped: r.skipped, inked: r.inked, perMaster: r.layer.paths.some((/** @type {any} */ p) => p.perMaster === 'hatch') };
 }

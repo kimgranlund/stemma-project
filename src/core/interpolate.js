@@ -15,14 +15,24 @@ import { designModel } from './variation.js';
 import { drawOutSmart, isSmart } from './smart.js';
 import { pathArea, pathDirection, layerBounds, ZERO_AREA, splitTarget, masterById, componentClosure } from './model.js';
 import { designAxesOf } from './designspace.js';
-/** @import { Layer, Glyph, Master, Font } from './types.js' */
+/** @import { Layer, Glyph, Master, Font, Path } from './types.js' */
 /** @import { DesignAxis } from './variation.js' */
 
 /** A layer a glyph is drawn from, and where. @typedef {{ layer: Layer, masterId: string, label: string, location: Record<string, number>, target?: string }} GlyphSource target: an intermediate layer's address, 'm1~i1' */
 /** Turns a source layer into what the binary draws; target names an intermediate layer ('m1~i1'). @typedef {(layer: Layer, masterId: string, target?: string) => Layer} DrawLayer */
 
-/** Why a layer with a path drawn for one master (Path.perMaster) does not blend. */
+/** Why a layer with a path drawn for one master (Path.perMaster) does not blend: a live hatch, and one baked into nodes. */
 export const PER_MASTER = 'a hatch is drawn per master and does not interpolate';
+export const BAKED_PER_MASTER = 'its lines are a baked hatch, drawn per master, so they do not interpolate; the designer can clear the mark (deleteHatchMark) once they correspond';
+
+/**
+ * The reason these paths do not blend between masters, or null. A live hatch is named first: it is the one to remove.
+ * @param {Path[]} paths every master's @returns {string | null}
+ */
+export function perMasterReason(paths) {
+  const marked = paths.filter((p) => p.perMaster);
+  return !marked.length ? null : marked.some((p) => p.perMaster === 'hatch') ? PER_MASTER : BAKED_PER_MASTER;
+}
 
 /**
  * Interpolate layers that share their structure; a reason when they do not, or when a path was drawn for one master.
@@ -34,7 +44,8 @@ export const PER_MASTER = 'a hatch is drawn per master and does not interpolate'
 export function blendLayers(layers, weights, glyph) {
   const [first] = layers;
   // Before the counts: each master's own lines can match by chance, and would pair the wrong ones (#540).
-  if (layers.length > 1 && layers.some((l) => l.paths.some((p) => p.perMaster))) return { reason: PER_MASTER };
+  const perMaster = layers.length > 1 ? perMasterReason(layers.flatMap((l) => l.paths)) : null;
+  if (perMaster) return { reason: perMaster };
   for (const l of layers.slice(1)) {
     if (l.paths.length !== first.paths.length) return { reason: 'path counts differ between masters' };
     for (let i = 0; i < l.paths.length; i++) {
@@ -52,6 +63,8 @@ export function blendLayers(layers, weights, glyph) {
       glyph, masterId: 'export', width: mix((l) => l.width), seq: first.seq,
       paths: first.paths.map((p, i) => ({
         id: p.id, closed: p.closed,
+        // Only a single layer gets here marked; a stored mark stays with its outline, a live one is drawn afresh.
+        ...(p.perMaster === 'bakedHatch' ? { perMaster: p.perMaster } : {}),
         points: p.points.map((pt, j) => ({ ...pt, x: mix((l) => l.paths[i].points[j].x), y: mix((l) => l.paths[i].points[j].y) })),
       })),
       // Anchors interpolate by name when every master has exactly one of that name.

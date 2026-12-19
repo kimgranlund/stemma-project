@@ -39,6 +39,7 @@
 /** @typedef {{ glyph: string }} DeleteGlyphArgs */
 /** @typedef {{ glyph: string, name: string }} DeleteGlyphAxisArgs */
 /** @typedef {{ ids: Array<string> }} DeleteHandlesArgs */
+/** @typedef {{ paths?: Array<string> }} DeleteHatchMarkArgs */
 /** @typedef {Record<string, any>} DeleteImageArgs */
 /** @typedef {{ instance: string }} DeleteInstanceArgs */
 /** @typedef {{ id: string, glyph?: string }} DeleteIntermediateArgs */
@@ -150,6 +151,7 @@
  *   | { op: "deleteGlyph", args: DeleteGlyphArgs }
  *   | { op: "deleteGlyphAxis", args: DeleteGlyphAxisArgs }
  *   | { op: "deleteHandles", args: DeleteHandlesArgs }
+ *   | { op: "deleteHatchMark", args: DeleteHatchMarkArgs }
  *   | { op: "deleteImage", args: DeleteImageArgs }
  *   | { op: "deleteInstance", args: DeleteInstanceArgs }
  *   | { op: "deleteIntermediate", args: DeleteIntermediateArgs }
