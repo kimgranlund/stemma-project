@@ -623,7 +623,8 @@ test('strokes and trace say whether the inline they attach draws, and why not (#
     assert.ok(r.inline, `${action} reads the inline`);
     assert.equal(r.channel.drawn, false);
     for (const m of ['Light', 'Bold']) assert.match(r.channel.reason, new RegExp(`${m}: the stroke near .* is too thin for an inline`));
-    assert.match(r.next, /^the inline did not draw \(Light: .*\); if it is too thin, folds or comes too close, tune it \(width, endWall\); if its strokes cannot be followed, detach it; then compare$/);
+    assert.match(r.next, /^the inline did not draw \(Light: .*\); if it is too thin, folds or comes too close, tune it \(width, endWall\); if its strokes cannot be followed, detach it; then compare/);
+    assert.equal(/trace it again with asDrawn and replace$/.test(r.next), action === 'trace', r.next);
     const thick = await inlineH(45), ok = await thick.call({ action, glyph: 'H.inline' });
     assert.deepEqual(ok.channel, { drawn: true });
     assert.doesNotMatch(ok.next, /did not draw/);
