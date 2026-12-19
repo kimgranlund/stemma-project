@@ -57,7 +57,7 @@ Lanes and merging (stemma-project; decided 2026-12-16)
 - Fable runs only as a subagent: the fable-reviewer agent, or the Agent tool with model fable. Never run it through any *_API_KEY.
 - Open each PR assigned to Kim, and switch auto-merge on (squash) right away. GitHub merges it once the required `check` and `pr-guard` statuses are green.
   - pr-guard turns green when Fable has approved the exact head. Record the approval by commenting `Fable review: approve <full head sha>`. A new push needs a new approval.
-  - For a needs-kim PR (dependencies, .github/, the guard, the settled-decisions table in docs/INDEX.md, .claude settings and agents, vendored code), pr-guard also waits for Kim's kim-approved label.
+  - For a needs-kim PR (dependencies, .github/, the guard, the settled-decisions section of docs/INDEX.md, docs/INTENT.md, .claude settings and agents, vendored code), pr-guard also waits for Kim's kim-approved label.
   - Never add kim-approved, and never write a Fable line that Fable did not return.
 - The keyed live job is advisory. Never push to main. Never stack dependent PRs. A PR labelled stale (open 48 hours) gets merged, split or closed.
 - In stemma-prototype the same guard holds (tools/guard/pr_guard.py): the required statuses are check_all and pr-guard, and PRs squash. affine-ui follows its own D226: the required statuses are static and lane, Kim's label is human-ok, PRs merge with a merge commit, and its gate does not check Fable's approval, so a thread still runs Fable on Standard and Deep PRs there.
