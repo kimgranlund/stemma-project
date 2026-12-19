@@ -88,3 +88,23 @@ export function slab(/** @type {number} */ x0, /** @type {number} */ y0, /** @ty
   const h = (width / 2) * Math.hypot(x1 - x0, y1 - y0) / Math.abs(y1 - y0);
   return counterclockwise([[x0 - h, y0], [x0 + h, y0], [x1 + h, y1], [x1 - h, y1]]);
 }
+
+/**
+ * A C (or an O, with open 0) drawn as lines that follow its form (issue #549): `lines` even arcs,
+ * `weight` thick, each in the middle of its share of the stroke from radius `inner` to `outer`, with
+ * the ends cut along the radius `open` degrees either side of due right. solid is the letter they fill.
+ * With contrast above 0 the counter is pushed right by that many pixels, so the stroke swells on the left.
+ * @param {{ outer?: number, inner?: number, lines?: number, weight?: number, open?: number, contrast?: number }} [o] pixels and degrees
+ */
+export function linedC({ outer = 150, inner = 102, lines = 6, weight = 3.2, open = 40, contrast = 0 } = {}) {
+  const size = Math.ceil(2 * outer) + 40, mask = new Uint8Array(size * size), solid = new Uint8Array(size * size);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const dx = x + 0.5 - size / 2, dy = y + 0.5 - size / 2, r = Math.hypot(dx, dy);
+    // The counter's edge along this radius: its own circle stands contrast to the right.
+    const within = contrast * (dx / r) + Math.sqrt(inner * inner - (contrast * (dy / r)) ** 2), step = (outer - within) / lines;
+    if (r < within || r > outer || Math.abs(Math.atan2(dy, dx)) < (open * Math.PI) / 180) continue;
+    solid[y * size + x] = 1;
+    if (Math.abs(((r - within) % step) - step / 2) <= weight / 2) mask[y * size + x] = 1;
+  }
+  return { width: size, height: size, mask, solid };
+}

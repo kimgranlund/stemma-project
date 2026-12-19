@@ -51,6 +51,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `make-iup-fixture.mjs` | The Stemma half of the IUP fixture (scripts/make-iup-fixture.py runs it): node scripts/make-iup-fixture.mjs OUTDIR writes into OUTDIR the variable fonts Stemma builds with every … |
 | `make-iup-fixture.py` | Writes test/fixtures/export/expected-iup.json: which gvar deltas fontTools keeps after IUP optimisation, and the bytes it writes for each glyph, for test/export-iup.test.js. |
 | `make-lettering-colour.mjs` | Writes evals/images/lettering-colour.png: seven diagonal words of three monoline strokes, side by side, red and blue in turn on white, drawn as test/specimenTool.test.js draws … |
+| `make-lined-c.mjs` | Writes evals/images/lined-c.png: a C drawn as six even arcs that follow its form, for the eval case that rebuilds a letter from its lines with live flow lines (issue #549). |
 | `make-specimen-page.mjs` | Writes evals/images/specimen-page.png: the synthetic specimen page of test/fixtures/specimenPage.js as a palette PNG, for the read-specimen eval cases … |
 | `make-ufo-fixture.py` | Regenerates test/fixtures/external: two UFO 3 masters and a designspace written by fontTools, with components, anchors, guidelines, a qcurve, a background layer, an axis map, an … |
 | `make-variable-fixture.py` | Writes test/fixtures/export/expected-variable.json: what fontmake's variable font of test/fixtures/export (the designspace scripts/make-export-fixture.py writes) holds, for … |

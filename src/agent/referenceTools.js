@@ -10,6 +10,8 @@
 
 import { decodeImage, readReference, calibrate, traceReference, strokesReference, compareReference, briefReference, scoreReference, DIFF_LEGEND, ingestSpecimen, checkRecord, RUBRIC, PANEL_KINDS, encodePalettePNG, encodeRGBPNG, referenceLetter, outlineLetter, letterFacets, scoreLetter, letterOverlap } from '../reference/index.js';
 import { vocab } from '../vocab/index.js';
+import { registry } from '../kernel/index.js';
+import { runStepsOnFont } from '../core/compose.js';
 import { masterById, masterOfTarget, resolveTarget, unitsPerEmOf } from '../core/model.js';
 import { outlineQuality } from '../measure/quality.js';
 import { imageHash } from '../core/backgroundImage.js';
@@ -29,32 +31,41 @@ const CACHE_SIZE = 4;
 
 /** How close a drawn hatch must come to the reference's lines (#499): its angle in degrees, its step as a share of the pitch. */
 const HATCH_ANGLE_TOLERANCE = 3, HATCH_STEP_TOLERANCE = 0.1;
+/** How close drawn flow lines must come to the weight of the reference's (#549), as a share of it. */
+const FLOW_WEIGHT_TOLERANCE = 0.1;
 
 const round3 = (/** @type {number} */ v) => Math.round(v * 1000) / 1000;
 const round1 = (/** @type {number} */ v) => Math.round(v * 10) / 10;
 
 /** Why a line-fill's lines are not rebuilt, by the reader's direction for them. @type {Record<string, string>} */
 const UNDRAWN_FILL = {
-  'follows-form': 'the lines follow the form, which fill with lines cannot rebuild yet',
+  'follows-form': 'the lines follow the form, but not one number of them across its strokes',
   parallel: 'the lines run parallel, but their pitch or weight could not be read',
   unread: 'the direction of the lines could not be read',
 };
 
+/** What to tune where rebuilt lines did not draw, by the pattern. */
+const TUNE_FILL = { hatch: 'tune them (tune --step, --weight)', flow: 'tune them (tune --count, --weight)' };
+
 /**
- * The step that rebuilds a line-fill's lines as a live hatch (#499): fill with lines on the whole
- * glyph at the lines' angle in font units, with the step and weight in stems, so a change to the
- * outline redraws them. Lines that follow the form are not rebuilt yet: a note says so instead.
+ * The step that rebuilds a line-fill's lines live: fill with lines on the whole glyph, with its
+ * lengths in stems, so a change to the outline redraws them. Parallel lines are a hatch at their
+ * angle in font units (#499); lines that follow the form are flow lines, as many as cross a stroke
+ * (#549). Lines that could not be read are not rebuilt: a note says so instead.
  * @param {string} glyph @param {Record<string, any>} fill the reader's lineFill, in font units, with its stem
  * @returns {{ op: string, glyph: string, args: Record<string, any> } | { note: string } | null}
  */
-function hatchStep(glyph, fill) {
+function fillStep(glyph, fill) {
+  if (fill.lines != null && fill.stem > 0 && fill.weight > 0) return { op: 'attachTreatment', glyph, args: { type: 'fillLines', target: { shape: '*' }, params: { pattern: 'flow', count: fill.lines, weight: `${round3(fill.weight / fill.stem)}stem` } } };
   if (fill.direction !== 'parallel' || fill.fontAngle == null) return { note: `${UNDRAWN_FILL[fill.direction] ?? UNDRAWN_FILL.unread}, so only the envelope is drawn` };
   if (!(fill.stem > 0) || !(fill.pitch > 0) || !(fill.weight > 0)) return { note: 'the lines could not be measured in stems, so only the envelope is drawn' };
   return { op: 'attachTreatment', glyph, args: { type: 'fillLines', target: { shape: '*' }, params: { pattern: 'hatch', angle: fill.fontAngle, step: `${round3(fill.pitch / fill.stem)}stem`, weight: `${round3(fill.weight / fill.stem)}stem` } } };
 }
 
-/** The glyph's hatch placement in a layer: fill with lines with pattern hatch, if any. @param {any} layer */
-const hatchPlacement = (layer) => (layer?.treatments ?? []).find((/** @type {any} */ t) => t.type === 'fillLines' && t.params?.pattern === 'hatch') ?? null;
+/** The glyph's fill with lines in a layer, if any. @param {any} layer */
+const fillPlacement = (layer) => (layer?.treatments ?? []).find((/** @type {any} */ t) => t.type === 'fillLines') ?? null;
+/** The same, where its pattern is hatch. @param {any} layer */
+const hatchPlacement = (layer) => { const t = fillPlacement(layer); return t?.params?.pattern === 'hatch' ? t : null; };
 
 /**
  * A layer's live hatch, measured from the lines it draws (#499): their angle (the direction of
@@ -128,6 +139,24 @@ function judgeHatch(hatch, ref) {
   const angleMatch = angleOff <= HATCH_ANGLE_TOLERANCE, stepMatch = stepOff <= HATCH_STEP_TOLERANCE;
   const fixes = [...(angleMatch ? [] : [`tune --angle ${ref.fontAngle}`]), ...(stepMatch ? [] : [`a step ${hatch.step < ref.pitch ? 'wider' : 'narrower'}, near ${ref.pitch} units`])];
   return { ...hatch, reference, angleOff, stepOff, match: angleMatch && stepMatch, tolerance: { angle: HATCH_ANGLE_TOLERANCE, step: HATCH_STEP_TOLERANCE }, ...(fixes.length ? { next: `the lines differ from the reference's: ${fixes.join(' and ')}` } : {}) };
+}
+
+/**
+ * A layer's live flow lines beside the reference's (#549): whether they draw, and whether as many cross
+ * a stroke as in the reference, with what to do when not.
+ * @param {any} layer @param {any} env the treatment env of the layer's master
+ * @param {Record<string, any>} ref the reference's lineFill in font units
+ */
+function judgeFlow(layer, env, ref) {
+  const reference = { lines: ref.lines, weight: ref.weight };
+  const t = fillPlacement(layer);
+  if (!t || (t.params?.pattern ?? 'flow') === 'hatch') return { drawn: false, reason: t ? 'the glyph is filled with a hatch, not with lines that follow the form' : 'the glyph has no fill with lines', reference, next: `attach fill with lines on the whole glyph with pattern flow and count ${ref.lines}, or trace again` };
+  const live = liveLayer(layer, env, { only: [t.id] });
+  const done = live.applied.find((a) => a.id === t.id);
+  if (!done) { const reason = live.skipped.find((k) => k.id === t.id)?.reason ?? 'not drawn'; return { drawn: false, placed: t.id, reason, reference, next: `the lines are placed but not drawn (${reason}): tune ${t.id}, or detach it to keep the envelope alone` }; }
+  const countMatch = done.count === ref.lines, weightOff = round3(Math.abs(done.weight - ref.weight) / ref.weight), weightMatch = weightOff <= FLOW_WEIGHT_TOLERANCE;
+  const fixes = [...(countMatch ? [] : [`tune --count ${ref.lines}`]), ...(weightMatch ? [] : [`tune --weight ${round3(ref.weight / done.stem)}stem`])];
+  return { drawn: true, lines: done.count, weight: done.weight, reference, weightOff, match: !fixes.length, tolerance: { weight: FLOW_WEIGHT_TOLERANCE }, ...(fixes.length ? { next: `the lines differ from the reference's: ${fixes.join(' and ')}` } : {}) };
 }
 
 /** shared: the session's state and helpers, built by createSession in session.js. */
@@ -207,12 +236,29 @@ export function referenceTools(shared) {
   const nextAfter = (/** @type {any} */ applied, /** @type {string} */ step) => (applied?.proposal ? `the drawing is proposal ${applied.proposal}, waiting for the person to accept it; once it is accepted: ${step}` : step);
 
   /**
-   * Whether the hatch a rebuild attached draws, in every master (#499): fill with lines planned on
+   * A fill step with its weight in stems set to draw the weight read. Flow lines take a stem at the widest
+   * place across the stroke, where the reader takes the usual one, so on a letter with contrast the two
+   * differ (#549): the steps are run on a draft, and the stem is the one fill with lines finds there.
+   * @param {any[]} steps the steps that draw the letter @param {ReturnType<typeof fillStep>} step
+   * @param {any} fill the reader's lineFill @param {string} glyph @param {any} master
+   */
+  function weighed(steps, step, fill, glyph, master) {
+    if (!step || !('op' in step) || step.args.params.pattern !== 'flow') return step;
+    const layer = runStepsOnFont(registry, s.font, master.id, steps, { defaultGlyph: glyph }).font.glyphs[glyph]?.layers[master.id];
+    const { params } = step.args;
+    // Hairlines, so a weight taken from the wrong stem cannot be refused as too wide before the right one is known.
+    const t = { id: 't1', type: 'fillLines', target: { shape: '*' }, params: { ...params, weight: 0.1 } };
+    const stem = layer ? liveLayer({ ...layer, treatments: [t] }, treatmentEnv(s.font, master.id)).applied[0]?.stem : null;
+    return stem > 0 ? { ...step, args: { ...step.args, params: { ...params, weight: `${round3(fill.weight / stem)}stem` } } } : step;
+  }
+
+  /**
+   * Whether the lines a rebuild attached draw, in every master (#499, #549): fill with lines planned on
    * the edit's result, which is the font once applied or the proposal's glyph while it waits, so a
    * proposal reports it too. lineCount and dropped are the call's master's.
    * @param {any} applied the edit's result @param {string} glyph @param {any} master the call's master
    */
-  function drewHatch(applied, glyph, master) {
+  function drewFill(applied, glyph, master, pattern) {
     const g = applied?.proposal ? s.proposals.get(applied.proposal)?.after?.[glyph] : s.font.glyphs[glyph];
     if (!g) return { drawn: false, reason: `no glyph ${glyph} after the edit` };
     /** @type {string[]} */
@@ -222,21 +268,21 @@ export function referenceTools(shared) {
     for (const m of s.font.masters) {
       const layer = g.layers[m.id];
       if (!layer) continue;
-      const t = hatchPlacement(layer);
+      const t = fillPlacement(layer);
       const live = t ? liveLayer(layer, treatmentEnv(s.font, m.id), { only: [t.id] }) : null;
       const done = t && live ? live.applied.find((a) => a.id === t.id) : null;
       if (done) drawn.set(m.id, done);
-      else missing.push(`${m.name}: ${(t && live?.skipped.find((k) => k.id === t.id)?.reason) ?? 'no hatch'}`);
+      else missing.push(`${m.name}: ${(t && live?.skipped.find((k) => k.id === t.id)?.reason) ?? 'no fill with lines'}`);
     }
     const mine = drawn.get(master.id) ?? drawn.values().next().value;
-    return { drawn: !missing.length, ...(missing.length ? { reason: missing.join('; ') } : {}), lineCount: mine?.lineCount ?? 0, dropped: mine?.dropped ?? 0 };
+    return { drawn: !missing.length, ...(missing.length ? { reason: missing.join('; ') } : {}), ...(pattern === 'flow' ? { lines: mine?.count ?? 0 } : { lineCount: mine?.lineCount ?? 0, dropped: mine?.dropped ?? 0 }) };
   }
 
   /**
    * Compare or score a layer against a reference (#499). When the reference is a line-fill read as
    * its envelope (asDrawn off), the drawing is judged as its live outline without fill with lines,
    * so the score is the letterform's alone, and the lines are measured beside it (hatchOf) against
-   * the reference's angle and pitch. Elsewhere the live outline is judged as it is drawn.
+   * the reference's angle and pitch, or counted against its count (judgeFlow). Elsewhere the live outline is judged as it is drawn.
    * @template {{ lineFill?: Record<string, any> }} T
    * @param {any} layer @param {any} master @param {(paths: any[]) => T | Promise<T>} run @param {boolean} asDrawn
    * @returns {Promise<{ result: T, fill: Record<string, any> | null }>}
@@ -246,10 +292,17 @@ export function referenceTools(shared) {
     if (!asDrawn && filled) {
       const bare = inkOf({ ...layer, treatments: layer.treatments.filter((/** @type {any} */ t) => t.type !== 'fillLines') }, master.id).layer;
       const result = await run(bare.paths);
-      if (result.lineFill) return { result, fill: result.lineFill.fontAngle != null ? judgeHatch(hatchOf(layer, treatmentEnv(s.font, master.id)), result.lineFill) : null };
+      if (result.lineFill) return { result, fill: judgeFill(layer, master, result.lineFill) };
     }
     const result = await run(inkOf(layer, master.id).layer.paths);
-    return { result, fill: !asDrawn && result.lineFill?.fontAngle != null ? judgeHatch(hatchOf(layer, treatmentEnv(s.font, master.id)), result.lineFill) : null };
+    return { result, fill: !asDrawn && result.lineFill ? judgeFill(layer, master, result.lineFill) : null };
+  }
+
+  /** The layer's live lines against the reference's, in the way the reference's were read; null when they were not. @param {any} layer @param {any} master @param {Record<string, any>} ref */
+  function judgeFill(layer, master, ref) {
+    const env = treatmentEnv(s.font, master.id);
+    if (ref.fontAngle != null) return judgeHatch(hatchOf(layer, env), ref);
+    return ref.lines != null ? judgeFlow(layer, env, ref) : null;
   }
 
   async function reference(input) {
@@ -288,11 +341,11 @@ export function referenceTools(shared) {
       const steps = clearing(g, glyph, input, 'trace', 'trace over them', 'the points');
       for (const p of t.paths) steps.push({ op: 'addPath', glyph, args: { points: p.points, closed: true } });
       if (t.inline) steps.push(keepInline(glyph, t.inline));
-      const hatch = t.lineFill ? hatchStep(glyph, t.lineFill) : null;
+      const hatch = t.lineFill ? weighed(steps, fillStep(glyph, t.lineFill), t.lineFill, glyph, master) : null;
       if (hatch && 'op' in hatch) steps.push(hatch);
-      const applied = shared.tools.edit(steps, { why: input.why ?? `Trace the reference into ${glyph}${hatch && 'op' in hatch ? ', with its lines as a live hatch' : ''}`, glyph, caller });
-      const fill = hatch && 'op' in hatch ? drewHatch(applied, glyph, master) : null;
-      const step = fill && !fill.drawn ? `the hatch did not draw (${fill.reason}); tune it (tune --step, --weight) or detach it, then compare` : `compare it now${t.inline ? ' (compare reads the image with its channel, and the drawing draws the channel live)' : ''}${fill ? ' (compare judges the letterform without the lines, and reports the lines beside it)' : ''}; the paths are in every master, so derive the others (offsetPaths in that master) once it passes`;
+      const applied = shared.tools.edit(steps, { why: input.why ?? `Trace the reference into ${glyph}${hatch && 'op' in hatch ? ', with its lines live' : ''}`, glyph, caller });
+      const fill = hatch && 'op' in hatch ? drewFill(applied, glyph, master, hatch.args.params.pattern) : null;
+      const step = fill && !fill.drawn ? `the lines did not draw (${fill.reason}); ${TUNE_FILL['lines' in fill ? 'flow' : 'hatch']} or detach them, then compare` : `compare it now${t.inline ? ' (compare reads the image with its channel, and the drawing draws the channel live)' : ''}${fill ? ' (compare judges the letterform without the lines, and reports the lines beside it)' : ''}; the paths are in every master, so derive the others (offsetPaths in that master) once it passes`;
       return { ...result, ...(fill ? { fill } : {}), ...(hatch && 'note' in hatch ? { fillNote: hatch.note } : {}), applied: summary(applied), next: nextAfter(applied, step) };
     }
 
@@ -310,13 +363,16 @@ export function referenceTools(shared) {
       steps.push({ op: 'addExtremes', glyph, args: {} });
       // An inline is kept as structure (#461), so a change to the strokes redraws the channel.
       if (k.inline) steps.push({ op: 'removeOverlap', glyph, args: {} }, keepInline(glyph, k.inline));
-      // A hatched letter's lines come back as a live hatch over the strokes (#499). Fill with lines
-      // takes the strokes' ink outline itself, so no removeOverlap: one would make the edit a proposal (PR 536).
-      const hatch = k.lineFill ? hatchStep(glyph, k.lineFill) : null;
+      // A hatched letter's lines come back as a live hatch over the strokes (#499). A hatch takes the
+      // strokes' ink outline itself, so no removeOverlap: one would make the edit a proposal (PR 536).
+      // Flow lines follow one outline at a time, so strokes are joined first, as for an inline (#549).
+      const fillOf = k.lineFill ? fillStep(glyph, k.lineFill) : null;
+      if (fillOf && 'op' in fillOf && fillOf.args.params.pattern === 'flow' && strokes.length > 1) steps.push({ op: 'removeOverlap', glyph, args: {} });
+      const hatch = weighed(steps, fillOf, k.lineFill, glyph, master);
       if (hatch && 'op' in hatch) steps.push(hatch);
-      const applied = shared.tools.edit(steps, { why: input.why ?? `Draw ${glyph} from the strokes of the reference${k.inline ? ', with its inline' : ''}${hatch && 'op' in hatch ? ', with its lines as a live hatch' : ''}`, glyph, caller });
-      const fill = hatch && 'op' in hatch ? drewHatch(applied, glyph, master) : null;
-      const next = fill && !fill.drawn ? `the hatch did not draw (${fill.reason}); tune it (tune --step, --weight) or detach it, then compare`
+      const applied = shared.tools.edit(steps, { why: input.why ?? `Draw ${glyph} from the strokes of the reference${k.inline ? ', with its inline' : ''}${hatch && 'op' in hatch ? ', with its lines live' : ''}`, glyph, caller });
+      const fill = hatch && 'op' in hatch ? drewFill(applied, glyph, master, hatch.args.params.pattern) : null;
+      const next = fill && !fill.drawn ? `the lines did not draw (${fill.reason}); ${TUNE_FILL['lines' in fill ? 'flow' : 'hatch']} or detach them, then compare`
         : k.inline
           ? 'check it, then compare it: compare reads the image with its channel, and the drawing draws the channel live; tune the inline (width, endWall) if the channel differs, or read again with inline: false if the image has no inline (a tight loop can look like one)'
           : `check it, then compare it${fill ? ' (compare judges the letterform without the lines, and reports the lines beside it)' : ''}; each stroke is its own path, so remove overlap only when the designer asks`;

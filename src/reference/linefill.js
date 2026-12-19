@@ -3,6 +3,8 @@
 // as it stands, each hairline reads as a stroke and the glyph as a monoline sans; closing the
 // gaps between the lines gives back the letterform they fill. Parallel lines are also measured
 // across them (acrossLines: angle, pitch, weight), so a rebuild can draw them as a live hatch (#499).
+// Lines that follow the form are counted across its strokes (alongLines), so a rebuild can draw them as
+// live flow lines (#549).
 
 import { distanceTo, partsOf } from './bitmap.js';
 import { strokeWidths, quantile } from './brief.js';
@@ -142,7 +144,8 @@ function strandsOf(mask, envelope, width, height) {
  * null where they could not be read, and kept (with the answer false) where they were.
  * @typedef {{ lineFill: boolean, envelope: Uint8Array | null, weight: number, gap: number | null, pitch: number | null,
  *   strands: number | null, closing: number, direction: ReturnType<typeof directionOf> | null,
- *   envWidth?: number, inkShare?: number, regularity?: number | null, across?: ReturnType<typeof acrossLines> }} LineFill
+ *   envWidth?: number, inkShare?: number, regularity?: number | null, across?: ReturnType<typeof acrossLines>,
+ *   along?: ReturnType<typeof alongLines> }} LineFill
  */
 
 /**
@@ -187,15 +190,110 @@ export function lineFillOf(mask, width, height) {
   // The spread of the pitch says how regular the lines are.
   const spreadGap = gaps.length ? (quantile(gaps, 0.75) - quantile(gaps, 0.25)) / (gap || 1) : null;
   const direction = directionOf(mask, width, height);
+  const filled = withoutNotches(envelope, width, height, r, direction.mode === 'parallel' ? direction.angle : null);
+  const along = direction.mode === 'follows-form' ? alongLines(mask, filled, width, height) : null;
   return {
-    lineFill, envelope: withoutNotches(envelope, width, height, r, direction.mode === 'parallel' ? direction.angle : null), weight, gap, pitch, envWidth,
+    lineFill, envelope: along ? widened(mask, filled, width, height, (along.pitch - along.weight) / 2, along.pitch) : filled, weight, gap, pitch, envWidth,
     strands: Math.round(strands * 10) / 10,
     inkShare: Math.round(share * 100) / 100,
     regularity: spreadGap == null ? null : Math.round(spreadGap * 100) / 100,
     closing: r,
     direction,
     across: direction.mode === 'parallel' && direction.angle != null ? acrossLines(mask, envelope, width, height, direction.angle) : null,
+    along,
   };
+}
+
+/** Directions tried for the shortest way across a stroke, and the most places a stroke is crossed at. */
+const CHORDS = 24, MAX_CROSSED = 600;
+/** The share of the crossings that must meet the same number of lines for it to be the fill's count. */
+const SAME_COUNT = 0.6;
+
+/**
+ * Lines that follow the form, counted across its strokes (issue #549): from places along the middle of
+ * the envelope's strokes, the shortest chord from edge to edge, the runs of ink it meets and how thick
+ * they are. The envelope ends at the outer lines' outer edges, so n lines span n - 1 pitches and a
+ * weight. The mask needs paper round the ink (readSilhouette gives it). Null when the strokes do not mostly meet one number of lines, two or more.
+ * @param {Uint8Array} mask @param {Uint8Array} envelope @param {number} width @param {number} height
+ * @returns {{ count: number, weight: number, pitch: number } | null} weight and pitch in pixels
+ */
+function alongLines(mask, envelope, width, height) {
+  const toPaper = distanceTo(envelope.map((v) => (v ? 0 : 1)), width, height);
+  /** @type {number[]} */
+  const middles = [];
+  for (let y = 1; y < height - 1; y++) for (let x = 1; x < width - 1; x++) {
+    const p = y * width + x, d = toPaper[p];
+    if (d >= 4 && d >= toPaper[p - 1] && d >= toPaper[p + 1] && d >= toPaper[p - width] && d >= toPaper[p + width]) middles.push(p);
+  }
+  const at = (/** @type {Uint8Array} */ m, /** @type {number} */ x, /** @type {number} */ y) => (x >= 0 && y >= 0 && x < width && y < height ? m[Math.floor(y) * width + Math.floor(x)] : 0);
+  const crossings = [];
+  const every = Math.max(1, middles.length / MAX_CROSSED);
+  for (let i = 0; i < middles.length; i += every) {
+    const p = middles[Math.floor(i)], cx = (p % width) + 0.5, cy = Math.floor(p / width) + 0.5;
+    let best = { length: Infinity, from: 0, to: 0, dx: 1, dy: 0 };
+    for (let k = 0; k < CHORDS; k++) {
+      const dx = Math.cos((k * Math.PI) / CHORDS), dy = Math.sin((k * Math.PI) / CHORDS);
+      let to = 0, from = 0;
+      while (to - from < best.length && at(envelope, cx + (to + 0.5) * dx, cy + (to + 0.5) * dy)) to += 0.5;
+      while (to - from < best.length && at(envelope, cx + (from - 0.5) * dx, cy + (from - 0.5) * dy)) from -= 0.5;
+      if (to - from < best.length) best = { length: to - from, from, to, dx, dy };
+    }
+    let lines = 0, ink = 0, was = 0;
+    for (let q = best.from; q <= best.to; q += 0.5) {
+      const v = at(mask, cx + q * best.dx, cy + q * best.dy);
+      if (v) { ink += 0.5; if (!was) lines++; }
+      was = v;
+    }
+    if (lines) crossings.push({ lines, weight: ink / lines, length: best.length });
+  }
+  if (!crossings.length) return null;
+  const count = quantile(crossings.map((c) => c.lines), 0.5);
+  const same = crossings.filter((c) => c.lines === count);
+  if (count < 2 || same.length < SAME_COUNT * crossings.length) return null;
+  const weight = quantile(same.map((c) => c.weight), 0.5);
+  const pitch = (quantile(same.map((c) => c.length), 0.5) - weight) / (count - 1);
+  return pitch > weight ? { count, weight: round2(weight), pitch: round2(pitch) } : null;
+}
+
+/**
+ * An envelope moved out by `by` pixels where its edge runs along the lines, and left where the lines end
+ * at it (issue #549). Fill with lines sets its lines in the middle of even shares of a stroke, so the
+ * outer ones stand half a gap inside the outline; closing the gaps ends at their outer edges, and an
+ * outline drawn there would be too thin for its own lines. Each pixel looks for the envelope straight
+ * across the lines, so a cut end is carried on in line. Which way that is comes from the ink's gradient
+ * round the pixel, summed over a little more than a pitch each way.
+ * @param {Uint8Array} mask @param {Uint8Array} envelope @param {number} width @param {number} height @param {number} by @param {number} pitch
+ * @returns {Uint8Array}
+ */
+function widened(mask, envelope, width, height, by, pitch) {
+  const reach = Math.ceil(1.25 * pitch), row = width + 1;
+  // Running sums of the gradient's products, so a window's sum is four reads.
+  const xx = new Float64Array(row * (height + 1)), yy = new Float64Array(xx.length), xy = new Float64Array(xx.length);
+  const ink = (/** @type {number} */ x, /** @type {number} */ y) => (x < 0 || y < 0 || x >= width || y >= height ? 0 : mask[y * width + x]);
+  for (let y = 0; y < height; y++) {
+    let a = 0, b = 0, c = 0;
+    for (let x = 0; x < width; x++) {
+      const gx = ink(x + 1, y) - ink(x - 1, y), gy = ink(x, y + 1) - ink(x, y - 1), i = (y + 1) * row + x + 1;
+      a += gx * gx; b += gy * gy; c += gx * gy;
+      xx[i] = xx[i - row] + a; yy[i] = yy[i - row] + b; xy[i] = xy[i - row] + c;
+    }
+  }
+  const round = (/** @type {Float64Array} */ t, /** @type {number} */ x, /** @type {number} */ y) => {
+    const x0 = Math.max(0, x - reach), x1 = Math.min(width, x + reach + 1), y0 = Math.max(0, y - reach) * row, y1 = Math.min(height, y + reach + 1) * row;
+    return t[y1 + x1] - t[y0 + x1] - t[y1 + x0] + t[y0 + x0];
+  };
+  const toEnvelope = distanceTo(envelope, width, height), out = envelope.slice();
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const p = y * width + x;
+    if (envelope[p] || toEnvelope[p] > by + 1) continue;
+    const across = Math.atan2(2 * round(xy, x, y), round(xx, x, y) - round(yy, x, y)) / 2;
+    const dx = Math.cos(across), dy = Math.sin(across);
+    for (let t = by; t > 0 && !out[p]; t -= 0.5) for (const way of [t, -t]) {
+      const i = Math.floor(x + 0.5 + way * dx), j = Math.floor(y + 0.5 + way * dy);
+      if (i >= 0 && j >= 0 && i < width && j < height && envelope[j * width + i]) out[p] = 1;
+    }
+  }
+  return out;
 }
 
 /** Quarter-pixel bins for the projections across the lines. */

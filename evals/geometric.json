@@ -8153,6 +8153,51 @@
    ]
   },
   {
+   "id": "image-trace-lined-c",
+   "category": "image",
+   "request": "Rebuild this C drawn in six lines that follow its form, with the lines.",
+   "images": [
+    "images/lined-c.png"
+   ],
+   "calls": [
+    "reference {\"action\":\"calibrate\",\"image\":\"sha256:0ebeb87c6dce264c627918a8a9ad2afad4321e29988e5f3f12883976afdd568e\",\"glyph\":\"C.line\",\"height\":700,\"left\":50}",
+    "reference {\"action\":\"trace\",\"glyph\":\"C.line\"}"
+   ],
+   "expect": [
+    {
+     "result": "fill.drawn",
+     "equals": true
+    },
+    {
+     "treatment": "C.line/Light",
+     "type": "fillLines",
+     "count": 1
+    },
+    {
+     "matchesImage": "C.line/Light",
+     "image": "images/lined-c.png",
+     "minIou": 0.98
+    },
+    {
+     "ink": "C.line/Light",
+     "live": true,
+     "angle": 0,
+     "through": [
+      106,
+      350
+     ],
+     "span": [
+      -80,
+      80
+     ],
+     "runs": 6,
+     "widths": 7.5,
+     "gaps": 11.2,
+     "relativeTolerance": 0.15
+    }
+   ]
+  },
+  {
    "id": "image-trace-sketch-not-line-fill",
    "category": "image",
    "request": "Trace this sketch of an n over the n.",

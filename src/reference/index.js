@@ -131,14 +131,16 @@ export function silhouetteOf(r, box, scale, { asDrawn = false, lineFill = true, 
   }
   // Parallel lines are measured across them (#499): the angle refined, the pitch and the weight at
   // right angles to the lines, where the first reading took them along rows and columns.
-  const across = hit.fill.across ?? null;
-  const weight = across ? across.weight : hit.fill.weight, pitch = across ? across.pitch : hit.fill.pitch;
+  // Lines that follow the form are counted across the strokes (#549), and measured there too.
+  const across = hit.fill.across ?? null, along = hit.fill.along ?? null, read = across ?? along;
+  const weight = read ? read.weight : hit.fill.weight, pitch = read ? read.pitch : hit.fill.pitch;
   return {
     ref, inline: null,
     fill: {
-      weight: u(weight), gap: u(across ? pitch - weight : hit.fill.gap), pitch: u(pitch), strands: hit.fill.strands,
+      weight: u(weight), gap: u(read ? pitch - weight : hit.fill.gap), pitch: u(pitch), strands: hit.fill.strands,
       direction: hit.fill.direction?.mode ?? null, angle: across ? across.angle : hit.fill.direction?.angle ?? null,
       ...(across ? { fontAngle: across.fontAngle } : {}),
+      ...(along ? { lines: along.count } : {}),
       regularity: hit.fill.regularity ?? null,
       note: 'looks like line-fill: measured on the envelope the lines fill',
     },
@@ -147,23 +149,31 @@ export function silhouetteOf(r, box, scale, { asDrawn = false, lineFill = true, 
 
 /** The whole-image mask with the ink in box closed to its envelope, and the fill or the inline; null when it is neither. */
 function readSilhouette(/** @type {Reference} */ r, /** @type {PixelBox} */ box) {
-  const w = box.x1 - box.x0, h = box.y1 - box.y0;
+  // Paper round the ink, since the envelope of lines that follow the form reaches past the outer ones
+  // (#549): more than half a gap, and a whole number of directionOf's 12 px tiles, so those stay put.
+  const wide = box.x1 - box.x0, pad = 12 * Math.ceil(Math.max(wide, box.y1 - box.y0) / 120);
+  const x0 = box.x0 - pad, y0 = box.y0 - pad, w = wide + 2 * pad, h = box.y1 - box.y0 + 2 * pad;
   const crop = new Uint8Array(w * h);
-  for (let y = 0; y < h; y++) crop.set(r.mask.subarray((y + box.y0) * r.width + box.x0, (y + box.y0) * r.width + box.x1), y * w);
+  for (let y = box.y0; y < box.y1; y++) crop.set(r.mask.subarray(y * r.width + box.x0, y * r.width + box.x1), (y - y0) * w + pad);
+  /** The whole image's mask with the box read as this envelope; what lies outside the box is only added to. @param {Uint8Array} envelope */
+  const placed = (envelope) => {
+    const mask = r.mask.slice();
+    for (let y = Math.max(0, y0); y < Math.min(r.height, y0 + h); y++) for (let x = Math.max(0, x0); x < Math.min(r.width, x0 + w); x++) {
+      const v = envelope[(y - y0) * w + x - x0], within = x >= box.x0 && x < box.x1 && y >= box.y0 && y < box.y1;
+      if (v || within) mask[y * r.width + x] = v;
+    }
+    return mask;
+  };
   const lf = lineFillOf(crop, w, h);
   if (!lf.lineFill || !lf.envelope) {
     const k = inlineOf(crop, w, h);
     if (!k.inline || !k.envelope) return null;
-    const mask = r.mask.slice();
-    for (let y = 0; y < h; y++) mask.set(k.envelope.subarray(y * w, (y + 1) * w), (y + box.y0) * r.width + box.x0);
-    return { mask, inline: k };
+    return { mask: placed(k.envelope), inline: k };
   }
   const { parts } = partsOf(lf.envelope, w, h);
   const total = parts.reduce((n, p) => n + p.pixels, 0);
   if (parts.filter((p) => p.pixels >= 0.02 * total).length > ENVELOPE_PARTS) return null;
-  const mask = r.mask.slice();
-  for (let y = 0; y < h; y++) mask.set(lf.envelope.subarray(y * w, (y + 1) * w), (y + box.y0) * r.width + box.x0);
-  return { mask, fill: lf };
+  return { mask: placed(lf.envelope), fill: lf };
 }
 
 /**
