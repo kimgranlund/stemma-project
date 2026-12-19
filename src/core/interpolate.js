@@ -21,8 +21,11 @@ import { designAxesOf } from './designspace.js';
 /** A layer a glyph is drawn from, and where. @typedef {{ layer: Layer, masterId: string, label: string, location: Record<string, number> }} GlyphSource */
 /** Turns a source layer into what the binary draws. @typedef {(layer: Layer, masterId: string) => Layer} DrawLayer */
 
+/** Why a layer with a path drawn for one master (Path.perMaster) does not blend. */
+export const PER_MASTER = 'a hatch is drawn per master and does not interpolate';
+
 /**
- * Interpolate layers that share their structure; a reason when they do not.
+ * Interpolate layers that share their structure; a reason when they do not, or when a path was drawn for one master.
  * @param {Layer[]} layers
  * @param {number[]} weights
  * @param {string} glyph
@@ -30,6 +33,8 @@ import { designAxesOf } from './designspace.js';
  */
 export function blendLayers(layers, weights, glyph) {
   const [first] = layers;
+  // Before the counts: each master's own lines can match by chance, and would pair the wrong ones (#540).
+  if (layers.length > 1 && layers.some((l) => l.paths.some((p) => p.perMaster))) return { reason: PER_MASTER };
   for (const l of layers.slice(1)) {
     if (l.paths.length !== first.paths.length) return { reason: 'path counts differ between masters' };
     for (let i = 0; i < l.paths.length; i++) {

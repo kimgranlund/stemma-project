@@ -22,7 +22,7 @@ export function encodeLayers(entries) {
     const tags = /** @type {Record<string, any>} */ ({});
     let k = 0;
     for (const path of layer.paths) {
-      paths.push({ id: path.id, closed: path.closed, count: path.points.length });
+      paths.push({ id: path.id, closed: path.closed, count: path.points.length, ...(path.perMaster ? { perMaster: path.perMaster } : {}) });
       for (const p of path.points) {
         coords[2 * k] = p.x;
         coords[2 * k + 1] = p.y;
@@ -48,7 +48,7 @@ export function decodeLayer(rec) {
   if (rec.components?.length) layer.components = rec.components;
   let k = 0;
   for (const p of rec.paths) {
-    const path = { id: p.id, closed: p.closed, points: [] };
+    const path = { id: p.id, closed: p.closed, points: [], ...(p.perMaster ? { perMaster: p.perMaster } : {}) };
     for (let i = 0; i < p.count; i++, k++) {
       const point = { id: rec.ids[k], x: rec.coords[2 * k], y: rec.coords[2 * k + 1], kind: KINDS[rec.kinds[k]] };
       if (point.kind === 'node') point.nodeType = TYPES[rec.types[k]];

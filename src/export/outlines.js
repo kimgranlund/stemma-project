@@ -59,7 +59,7 @@ function cubicPath(path, idPrefix = '') {
     if (path.closed && s === segs[segs.length - 1]) break; // the closing segment ends at the first node
     out.push({ id: id(), kind: 'node', x: end.x, y: end.y });
   }
-  return { id: path.id, closed: path.closed, points: out };
+  return { id: path.id, closed: path.closed, points: out, ...(path.perMaster ? { perMaster: path.perMaster } : {}) };
 }
 
 export const reversed = (path) => ({ ...path, points: path.closed ? [path.points[0], ...path.points.slice(1).reverse()] : [...path.points].reverse() });
