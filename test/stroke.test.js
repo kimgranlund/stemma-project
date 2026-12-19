@@ -1327,6 +1327,9 @@ test('stroke: a folded end is aimed at a tip only where it is level or plumb, be
   const [points, widths, join] = FREED.round276;
   const found = await strokeFindings({ points, widths: widths.map(([Light, Bold]) => ({ Light, Bold })), join, closed: true });
   assert.ok(!found.includes('incompatible'), String(found));
+  // A plan given by hand may name both ends; it is drawn, not read in a circle.
+  const given = { ...strokePlan({ points: circle(60), closed: true }, { widths: [240, 240, 240, 240] }), free: { left: ['0:0:tip', '0:1:tip'], right: [] } };
+  assert.ok(expandStroke({ points: circle(60), closed: true }, { widths: [240, 240, 240, 240], plan: given }).paths.length);
 });
 
 test('stroke: a width refused in one master of a closed round names that master (#538)', async () => {

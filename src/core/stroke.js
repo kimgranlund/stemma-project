@@ -174,7 +174,8 @@ function offsetEnds(seg, sign, h0, h1, free = NOT_FREE) {
     const d = cubicDerivative(c, t), speed = len(d);
     const f = fAt(t);
     if (free[t] === 'tip' && f > 0) return T; // a master that does not fold here
-    if (free[t] === 'tip') {
+    // strokePlan never aims both ends of a segment; a plan given by hand may, and each tip is read from the other end.
+    if (free[t] === 'tip' && !free[1 - t]) {
       const [here, there] = t === 0 ? [q0, q3] : [q3, q0], O = t === 0 ? along(1, T1, h1) : along(0, T0, h0);
       const tip = add(there, scale(O, dot(sub(here, there), O) / 2));
       const v = t === 0 ? sub(tip, here) : sub(here, tip);
