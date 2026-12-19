@@ -5,7 +5,7 @@ import { decodeLayer } from './snapshot.js';
 import { selectInLayer } from '../select/selector.js';
 import { measures } from '../measure/index.js';
 import { checkGlyph } from '../core/checks.js';
-import { layerBounds } from '../core/model.js';
+import { layerBounds, splitTarget } from '../core/model.js';
 import { inkOutline } from '../pathops/index.js';
 import { glyphAtPlaces } from '../core/interpolate.js';
 import { liveLayer, targetId } from '../treatments/index.js';
@@ -66,10 +66,14 @@ export function handleTask(task) {
         return { glyph: rec.glyph, master: rec.master, targets, hidden };
       });
     case 'glyphAt': {
-      // One glyph at several designspace places. The main thread sends each master's layer as
+      // One glyph at several designspace places. The main thread sends each source's layer as
       // drawn (treatments and components in), so the worker blends and measures only.
-      const layers = Object.fromEntries(task.layers.map((rec) => [rec.master, decodeLayer(rec)]));
-      const font = { masters: task.masters, defaultMaster: task.defaultMaster, glyphs: { [task.glyph]: { name: task.glyph, layers } } };
+      const layers = /** @type {Record<string, any>} */ ({}), intermediates = /** @type {Record<string, any>} */ ({});
+      for (const rec of task.layers) {
+        const [mid, iid] = splitTarget(rec.master);
+        if (iid) intermediates[iid] = decodeLayer(rec); else layers[mid] = decodeLayer(rec);
+      }
+      const font = { masters: task.masters, defaultMaster: task.defaultMaster, designspace: { intermediates: task.intermediates ?? [] }, glyphs: { [task.glyph]: { name: task.glyph, layers, intermediates } } };
       return { request: task.request, reports: glyphAtPlaces(font, task.glyph, task.places, { axes: task.axes, draw: (l) => l }) };
     }
     case 'treatmentDryRun':
