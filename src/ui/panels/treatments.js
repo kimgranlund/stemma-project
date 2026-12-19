@@ -184,13 +184,15 @@ export default {
         const list = ids();
         const r = session.act('edit', { steps: [{ op, glyph: ui.glyph(), args: { ids: list }, scope: 'all' }], why: `${op === 'bakeTreatments' ? 'Bake' : 'Remove'} ${list.join(', ')} in ${ui.glyph()}` });
         setChosen(null);
-        tell(r?.proposal ? { text: `Proposed (${r.proposal}); accept it in Decisions.`, proposal: r.proposal, glyph: ui.glyph() } : { text: done });
+        tell(r?.proposal ? { text: `Proposed (${r.proposal}); accept it in Decisions.` } : { text: done });
       });
       // Every master at once: one marked line anywhere still stops the glyph from blending.
       const letBlend = () => run(() => {
         dropPreview();
         const r = session.act('edit', { steps: [{ op: 'deleteHatchMark', glyph: ui.glyph(), args: {}, scope: 'all' }], why: `Let the hatch of ${ui.glyph()} blend` });
-        tell(r?.proposal ? { text: `Proposed (${r.proposal}); accept it in Decisions.`, proposal: r.proposal } : { text: 'The lines blend between masters now.' });
+        tell(r?.proposal ? { text: `Proposed (${r.proposal}); accept it in Decisions.` } : { text: 'The lines blend between masters now.' });
+        // The button goes with the mark, so focus moves to the section header's button, not to the page.
+        if (!r?.proposal) /** @type {HTMLElement | null | undefined} */ (head?.actions.querySelector('[data-cut-mode]'))?.focus();
       });
       const addTrap = (where) => {
         dropPreview();
@@ -227,8 +229,8 @@ export default {
             </ul>
           </Show>
           <Show when=${() => model().bakedHatch.length}>
-            <p class="small">${() => `${ui.glyph()} does not blend between masters.`}</p>
-            <div class="pane-row" title=${() => `Baked in ${model().bakedHatch.join(', ')}. Each master's lines are its own, so a variable font or an instance refuses this glyph`}><span class="row-name">Baked hatch</span><button type="button" data-hatch-blend title="Let the lines blend between masters, once they correspond, as after copying one master's lines to the others" onClick=${letBlend}>Let it blend</button></div>
+            <p class="small">${() => `${ui.glyph()} does not blend between masters: its lines in ${model().bakedHatch.join(' and ')} are a baked hatch.`}</p>
+            <div class="pane-row"><span class="row-name">Baked hatch</span><button type="button" data-hatch-blend aria-label=${() => `Let it blend: ${ui.glyph()}`} title="Let the lines blend between masters, once they correspond, as after copying one master's lines to the others" onClick=${letBlend}>Let it blend</button></div>
           </Show>
           <Show when=${() => ui.cutPick()?.ambiguous}>
             <p class="warn small">${() => `More than one cut is under the pointer (${ui.cutPick().ambiguous.map((a) => a.treatment ?? 'a free corner').join(', ')}); pick one in the list.`}</p>

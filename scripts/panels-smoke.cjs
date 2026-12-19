@@ -714,15 +714,16 @@ async function run(browser, scheme) {
   await contrast('treatments with a baked hatch');
   await page.locator(H).scrollIntoViewIfNeeded();
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/hatch-${scheme}.png` });
-  const hatchRow = await page.evaluate((h) => { const b = document.querySelector(h), n = b.closest('.pane-row').querySelector('.row-name'); return { name: n.textContent, cut: n.scrollWidth > n.clientWidth, title: b.closest('.pane-row').title }; }, H);
+  const hatchRow = await page.evaluate((h) => { const b = document.querySelector(h), n = b.closest('.pane-row').querySelector('.row-name'); return { name: n.textContent, cut: n.scrollWidth > n.clientWidth, says: b.closest('.pane-row').previousElementSibling.textContent }; }, H);
   const marked = () => page.evaluate(() => Object.values(window.stemma.session.font.glyphs.o.layers).flatMap((l) => l.paths).filter((p) => p.perMaster).length);
   const linesMarked = await marked();
   await page.click(H);
   await page.waitForSelector(H, { state: 'detached' });
   const said = await page.textContent(`${T} [role="status"]`), leftMarked = await marked();
+  const focusKept = await page.evaluate(() => document.activeElement?.hasAttribute('data-cut-mode') ?? false);
   await page.evaluate(() => window.stemma.session.tools.history('undo'));
   await page.waitForSelector(H);
-  check(linesMarked > 0 && leftMarked === 0 && (await marked()) === linesMarked && !hatchRow.cut && /^Baked hatch/.test(hatchRow.name) && /Light, Bold/.test(hatchRow.title) && /blend/.test(said), `${scheme}: Cuts names a baked hatch, and its button clears the mark in every master as one step that undo takes back`, JSON.stringify({ linesMarked, leftMarked, said, ...hatchRow }));
+  check(linesMarked > 0 && leftMarked === 0 && (await marked()) === linesMarked && !hatchRow.cut && /^Baked hatch/.test(hatchRow.name) && /Light and Bold/.test(hatchRow.says) && /blend/.test(said) && focusKept, `${scheme}: Cuts names a baked hatch, and its button clears the mark in every master as one step that undo takes back, keeping focus in the section`, JSON.stringify({ focusKept, linesMarked, leftMarked, said, ...hatchRow }));
 
   // Closing the pane stops it: the body is emptied, and an edit afterwards raises nothing.
   await page.click('[data-rail="glyphs"]');
