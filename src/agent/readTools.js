@@ -296,7 +296,7 @@ export function readTools(shared) {
       // Otherwise the font is read when asked, not before the pool's job: an edit may land during it (P6).
       const proposed = p ? { ...s.font, glyphs: { ...s.font.glyphs, ...p.after } } : null;
       const broken = (g, font = proposed ?? s.font) => brokenComponents(font, [g.name]).map((b) => ({
-        glyph: g.name, master: masterName(b.master), code: 'brokenComponent',
+        glyph: g.name, master: targetLabel(font, b.target), code: 'brokenComponent',
         message: b.reason === 'cycle' ? `${b.placement} places ${b.base}, which leads back to ${g.name}: a loop` : `${b.placement} places ${b.base}, which ${font.glyphs[b.base] ? 'is not drawn in this master' : 'is not in the font'}, so it draws nothing`,
       }));
       const names = p || ref === undefined ? null

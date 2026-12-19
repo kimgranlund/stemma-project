@@ -180,6 +180,38 @@ test('brokenComponents reports a missing base and a loop', () => {
   assert.deepEqual([...new Set(reasons)].sort(), ['c2:cycle', 'c3:missing']);
 });
 
+test('a broken placement on an intermediate or a smart layer only is found, and named by its layer (#659)', async () => {
+  const { brokenPlacementNotes } = await import('../src/store/fileExport.js');
+  const place = (/** @type {string} */ id, /** @type {string} */ base) => ({ id, base, transform: [1, 0, 0, 1, 0, 0] });
+  const font = /** @type {any} */ (createSampleFont());
+  font.designspace = { ...font.designspace, intermediates: [{ id: 'i1', name: '{500}', master: 'm-light', location: { wght: 500 } }] };
+  const { v, n } = font.glyphs, light = (/** @type {any} */ g) => structuredClone(g.layers['m-light']);
+  font.glyphs.v = { ...v, intermediates: { i1: { ...light(v), masterId: 'm-light', components: [place('c1', 'ghost')] } } };
+  font.glyphs.n = { ...n, smartLayers: { 'm-bold': [{ ...light(n), masterId: 'm-bold', smartId: 's1', components: [place('c2', 'v')] }] } };
+  // v's intermediate layer also leads back to it, through n's smart layer.
+  font.glyphs.v.intermediates.i1.components.push(place('c3', 'n'));
+  assert.deepEqual(brokenComponents(font, ['v', 'n']).map((b) => `${b.host} ${b.target} ${b.placement}:${b.reason}`), ['v m-light~i1 c1:missing', 'v m-light~i1 c3:cycle', 'n m-bold~s1 c2:cycle']);
+  const s = createSession({ font, glyph: 'v' });
+  const found = (await s.tools.check('all')).warnings.filter((/** @type {any} */ w) => w.code === 'brokenComponent').map((/** @type {any} */ w) => `${w.glyph} ${w.master}`);
+  assert.deepEqual(found.sort(), ['n Bold~s1', 'v Light {500}', 'v Light {500}']);
+  const notes = brokenPlacementNotes(font).join(' ');
+  assert.match(notes, /v places ghost \(Light \{500\}\)/);
+  assert.match(notes, /n places v \(Bold~s1\)/);
+});
+
+test('accepting part of a proposal is refused where an intermediate layer would place a glyph left out (#659)', () => {
+  const font = /** @type {any} */ (createSampleFont());
+  font.designspace = { ...font.designspace, intermediates: [{ id: 'i1', name: '{500}', master: 'm-light', location: { wght: 500 } }] };
+  font.glyphs.v = { ...font.glyphs.v, intermediates: { i1: { ...structuredClone(font.glyphs.v.layers['m-light']), masterId: 'm-light' } } };
+  const s = createSession({ font, glyph: 'v' });
+  const p = /** @type {any} */ (s.tools.edit([
+    { op: 'createGlyph', args: { glyph: 'part' } },
+    { op: 'addComponent', glyph: 'v', master: 'Light~i1', args: { base: 'part' } },
+  ], { why: 'Place part at 500', propose: true }));
+  assert.throws(() => s.tools.commit(p.proposal, { glyphs: ['v'] }), /part[^]*Light \{500\}/);
+  assert.deepEqual(s.tools.commit(p.proposal).accepted.sort(), ['part', 'v']);
+});
+
 test('check names each broken placement: a glyph that is gone, one not in that master, and a loop (#384)', async () => {
   const t = [1, 0, 0, 1, 0, 0];
   const put = (/** @type {any} */ font, /** @type {string} */ host, /** @type {string[]} */ masters, /** @type {string[]} */ bases) => {

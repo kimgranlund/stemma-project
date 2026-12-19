@@ -2,7 +2,7 @@
 // holds a proposal when the caller policy says so (src/core/policy.js) or the caller asks, and accept, which writes an accepted export or
 // saves an accepted skill. Split from files.js.
 
-import { settingsOf, defaultMasterOf, brokenComponents, componentClosure } from '../core/model.js';
+import { settingsOf, defaultMasterOf, brokenComponents, componentClosure, targetLabel } from '../core/model.js';
 import { isSmart } from '../core/smart.js';
 import { exportTargets, selectTargets, fileNameClashes, skipExportGlyphs } from '../export/sources.js';
 import { plannedFiles, clashMessage } from '../export/compile.js';
@@ -45,18 +45,17 @@ const NAMED = 5;
  * What a font build gets wrong without saying which component did it: one whose glyph is missing is left
  * out. One that leads back to its own glyph repeats the outlines in the loop; with none there, a TTF or
  * variable build stops and an OTF glyph is empty. Read in the glyphs the fonts hold and the
- * ones those place; every master is read, whichever fonts were asked for.
+ * ones those place; every layer is read, whichever fonts were asked for.
  * @param {any} font @returns {string[]}
  */
 export function brokenPlacementNotes(font) {
   const skip = skipExportGlyphs(font);
   const drawn = new Set(Object.keys(font.glyphs).filter((n) => !skip.has(n)));
   for (const name of [...drawn]) componentClosure(font, name, drawn);
-  const name = (/** @type {string} */ id) => font.masters.find((/** @type {any} */ m) => m.id === id)?.name ?? id;
   const lines = { missing: /** @type {Map<string, Set<string>>} */ (new Map()), cycle: /** @type {Map<string, Set<string>>} */ (new Map()) };
   for (const b of brokenComponents(font, drawn)) {
     const key = `${b.host} places ${b.base}`, at = lines[b.reason];
-    at.set(key, (at.get(key) ?? new Set()).add(name(b.master)));
+    at.set(key, (at.get(key) ?? new Set()).add(targetLabel(font, b.target)));
   }
   const say = (/** @type {Map<string, Set<string>>} */ at, /** @type {string} */ what) => (at.size
     ? [`${what}: ${[...at].slice(0, NAMED).map(([key, masters]) => `${key} (${[...masters].join(', ')})`).join('; ')}${at.size > NAMED ? `; and ${at.size - NAMED} more, which check all lists` : ''}.`]

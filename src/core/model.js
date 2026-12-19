@@ -384,7 +384,21 @@ export function componentPaths(layer, font, depth = 0, prefix = '') {
 }
 
 /**
- * The glyph names a glyph reaches through its components, in every master (itself excluded unless it loops).
+ * Every layer a glyph has, each with its target: the masters' ('m1'), the intermediate layers ('m1~i1') and the smart
+ * layers ('m1~s1').
+ * @param {Pick<Glyph, 'layers' | 'intermediates' | 'smartLayers'>} glyph
+ * @returns {[target: string, layer: Layer][]}
+ */
+export function everyLayer(glyph) {
+  return [
+    ...Object.entries(glyph.layers),
+    ...Object.entries(glyph.intermediates ?? {}).map(([iid, l]) => /** @type {[string, Layer]} */ ([`${l.masterId}~${iid}`, l])),
+    ...Object.entries(glyph.smartLayers ?? {}).flatMap(([mid, ls]) => ls.map((l) => /** @type {[string, Layer]} */ ([`${mid}~${/** @type {any} */ (l).smartId}`, l]))),
+  ];
+}
+
+/**
+ * The glyph names a glyph reaches through its components, on any layer (itself excluded unless it loops).
  * @param {Font} font
  * @param {string} name
  * @param {Set<string>} [seen]
@@ -393,7 +407,7 @@ export function componentPaths(layer, font, depth = 0, prefix = '') {
 export function componentClosure(font, name, seen = new Set()) {
   const g = font.glyphs[name];
   if (!g) return seen;
-  for (const layer of Object.values(g.layers)) {
+  for (const [, layer] of everyLayer(g)) {
     for (const c of layer.components ?? []) {
       if (seen.has(c.base)) continue;
       seen.add(c.base);
@@ -406,23 +420,25 @@ export function componentClosure(font, name, seen = new Set()) {
 /**
  * Component placements in the glyphs `names` that draw nothing in `font`: a base
  * glyph that is missing (or has no layer in that master), or one that leads back
- * to its host. Each is { host, master, placement, base, reason: 'missing' | 'cycle' }.
+ * to its host, on any layer. Each is { host, target, placement, base, reason: 'missing' | 'cycle' }, the target being
+ * the layer's (everyLayer; targetLabel names it).
  * @param {Font} font
  * @param {Iterable<string>} names
- * @returns {{ host: string, master: string, placement: string, base: string, reason: 'missing' | 'cycle' }[]}
+ * @returns {{ host: string, target: string, placement: string, base: string, reason: 'missing' | 'cycle' }[]}
  */
 export function brokenComponents(font, names) {
-  /** @type {{ host: string, master: string, placement: string, base: string, reason: 'missing' | 'cycle' }[]} */
+  /** @type {{ host: string, target: string, placement: string, base: string, reason: 'missing' | 'cycle' }[]} */
   const out = [];
   for (const host of names) {
     const g = font.glyphs[host];
     if (!g) continue;
-    for (const [master, layer] of Object.entries(g.layers)) {
+    for (const [target, layer] of everyLayer(g)) {
+      const [master] = splitTarget(target);
       for (const c of layer.components ?? []) {
         const base = font.glyphs[c.base];
         const missing = !base || (!isSmart(base) && !base.layers[master]);
         const loops = !missing && (c.base === host || componentClosure(font, c.base).has(host));
-        if (missing || loops) out.push({ host, master, placement: c.id, base: c.base, reason: missing ? 'missing' : 'cycle' });
+        if (missing || loops) out.push({ host, target, placement: c.id, base: c.base, reason: missing ? 'missing' : 'cycle' });
       }
     }
   }
@@ -536,7 +552,7 @@ export function mapLayers(glyph, fn) {
 export function componentUsers(font, name) {
   const places = (/** @type {Placing} */ l) => !!l.components?.some((c) => c.base === name);
   return Object.values(font.glyphs)
-    .filter((g) => Object.values(g.layers).some(places) || Object.values(g.intermediates ?? {}).some(places) || Object.values(g.smartLayers ?? {}).some((ls) => ls.some(places)))
+    .filter((g) => everyLayer(/** @type {any} */ (g)).some(([, l]) => places(l)))
     .map((g) => g.name);
 }
 

@@ -5,7 +5,7 @@
 
 import { registry } from '../kernel/index.js';
 import { localizeArgs, checkStep } from '../core/compose.js';
-import { parseAddress, masterById, resolveTarget, brokenComponents } from '../core/model.js';
+import { parseAddress, masterById, resolveTarget, brokenComponents, everyLayer, targetLabel } from '../core/model.js';
 import { ensureGlyphIds, ulid } from '../core/ids.js';
 import { kerningChanges } from '../core/kerning.js';
 import { PROJECT_FIELDS, fieldsDiff, applyFields, fieldChanges, readField, fieldHash, isScalarLeaf, fieldLabel } from '../core/projectFields.js';
@@ -143,10 +143,10 @@ export function changeHelpers(s, { masterName, mintId = () => ulid(), useOps = (
     // The changed glyphs, and every glyph that places one of them.
     const hosts = new Set(Object.keys(changes).filter((n) => glyphs[n]));
     for (const g of Object.values(glyphs)) {
-      if (Object.values(g.layers).some((l) => l.components?.some((c) => c.base in changes))) hosts.add(g.name);
+      if (everyLayer(g).some(([, l]) => l.components?.some((c) => c.base in changes))) hosts.add(g.name);
     }
     const idOf = (font, name) => font.glyphs[name]?.id ?? name;
-    const key = (font, b) => [idOf(font, b.host), b.master, b.placement, b.base, b.reason].join('|');
+    const key = (font, b) => [idOf(font, b.host), b.target, b.placement, b.base, b.reason].join('|');
     const ids = new Set([...hosts].map((n) => idOf(candidate, n)));
     const was = Object.keys(s.font.glyphs).filter((n) => ids.has(idOf(s.font, n)) || hosts.has(n));
     const before = new Set(brokenComponents(s.font, was).map((b) => key(s.font, b)));
@@ -155,14 +155,13 @@ export function changeHelpers(s, { masterName, mintId = () => ulid(), useOps = (
 
   /** The error commit throws for a partial accept that would break components. */
   function componentRefusal(p, broken, inProposal, changes) {
-    const masterName = (id) => masterById(s.font, id)?.name ?? id;
     const required = [...new Set(broken.flatMap((b) => [b.base, b.host]))]
       .filter((n) => inProposal.has(n) && !(n in changes));
     const byPlacement = new Map();
     for (const b of broken) {
       const k = `${b.host}|${b.placement}|${b.base}|${b.reason}`;
       if (!byPlacement.has(k)) byPlacement.set(k, { ...b, masters: [] });
-      byPlacement.get(k).masters.push(masterName(b.master));
+      byPlacement.get(k).masters.push(targetLabel(s.font, b.target));
     }
     const list = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}` : xs[0]);
     const lines = [...byPlacement.values()].map((b) => (b.reason === 'cycle'
