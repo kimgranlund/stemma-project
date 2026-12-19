@@ -221,7 +221,8 @@ test('a font the worker refuses stops the page\'s reading at its next slice', as
   try {
     await pageOn().client.importFont({ bytes });
     const whole = yields;
-    assert.ok(whole > 10, `the page read the font in ${whole} slices`);
+    // Slices are 4 ms each, so a fast machine needs fewer: enough of them that stopping early shows.
+    assert.ok(whole >= 4, `the page read the font in ${whole} slices`);
     yields = 0;
     const { client } = pageOn({ args: (a, method) => (method === 'importFont' ? { ...a, bytes: new Uint8Array(64) } : a) });
     await assert.rejects(client.importFont({ bytes, fileName: 'Font.otf' }), /Font\.otf could not be opened/);
