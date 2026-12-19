@@ -1458,10 +1458,15 @@ function changedBox(a, b) {
   return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
 }
 
-/** How deep a trim on a closed stroke may get a cell wrong, in units: the measure's own grid and 24-leg curves put a sound
- * trim's corner up to 1.73 units off in the fuzz (round 167), and the trims that cut real ink on stars were 2 to 28 deep.
- * Absolute, so a shape trims less as it grows; a depth relative to the half-width is the size-free follow-up. */
+/** How deep a trim on a closed stroke may get a cell wrong, in units, at least: the measure's own grid and 24-leg curves put
+ * a sound trim's corner up to 1.73 units off in the fuzz (round 167), and the trims that cut real ink on stars were 2 to
+ * 28 deep. Above this floor the depth grows with the stroke (CUT_DEPTH_SHARE), so the same shape is not refused more as it grows. */
 const CUT_DEPTH = 2;
+/** The depth a closed trim may get a cell wrong, as a share of the master's largest half-width (#543). 0.05 is the largest
+ * share tried with which no stroke of the closed fuzz's seed 1 lost ink at 1×, 2× or 4×; 0.065 already let a star and a
+ * blob lose ink at 4×. Seeds 2 and 3 and 600 stars flag a few strokes whose extra ink falls further than their missing
+ * ink rises (docs/design/glyph-creation.md, 18 December 2026). */
+const CUT_DEPTH_SHARE = 0.05;
 /** trimsHold's grid cells in blocks this many units square at first, halved down to SMALL_BLOCK (mostWrong). */
 const BLOCK = 32;
 const SMALL_BLOCK = 4;
@@ -1587,8 +1592,8 @@ function trimsHold(skeleton, widths, planCaps, outlines) {
   const by = (/** @type {number} */ o) => [toInk, (/** @type {Vec} */ q) => toEdges(E[o], q)];
   const trimmedWrong = mostWrong(wrongAt[1], by(1));
   // A closed stroke's untrimmed outline can be wrong deep in its loops all round (a 12-node star), so the worst against the
-  // worst would let a trim cut real ink anywhere as deep; there no cell the trim gets wrong may be deeper than CUT_DEPTH.
-  if (skeleton.closed && trimmedWrong > CUT_DEPTH) return false;
+  // worst would let a trim cut real ink anywhere as deep; there no cell the trim gets wrong may be deeper than its cut depth.
+  if (skeleton.closed && trimmedWrong > Math.max(CUT_DEPTH, CUT_DEPTH_SHARE * Math.max(...half))) return false;
   return trimmedWrong <= mostWrong(wrongAt[0], by(0)) + INK_SLACK;
 }
 
