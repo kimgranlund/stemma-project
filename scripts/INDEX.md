@@ -74,6 +74,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `timing-smokes.mjs` | The browser timing smokes, run against a dev server this script starts and stops: the 4 ms frame budget (browser-smoke.cjs: a 20-node drag and a pan on a 500-node glyph) and the … |
 | `validate-vocab.mjs` | Validates the vocabulary files. |
 | `vendor-solid.mjs` | Vendor Solid 2.0 into src/vendor/solid/ from the npm registry, so the page, workers and Node tests load it as plain ES modules with no build step. |
+| `vocab-params.mjs` | The default of a treatment param in the vocabulary, checked on its own so a test can show it refuse (issue #520). |
 | `webmcp-smoke.cjs` | WebMCP smoke test (issue #363, docs/design/agent-tool-api.md "Doors"): the page offers its model tools on the browser's real WebMCP model context, and a browser agent's calls run … |
 
 ### `bench-backends/`

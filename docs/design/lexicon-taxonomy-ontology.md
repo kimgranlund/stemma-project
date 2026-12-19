@@ -356,6 +356,7 @@ The vocabulary should live in the repo as one JSON file per scheme, with a valid
 
 ### Decisions
 
+- **2026-12-19. Only a length may leave its default out (#520).** The validator let any treatment param with a unit go without a default, though only a length can be derived by its treatment (an inline's end wall matches its side walls). `defaultProblem` in `scripts/vocab-params.mjs` now asks every other unit for a default of its own type, and `test/vocab.test.js` shows it refuse each wrong kind.
 Kim Granlund decided these on 11 December 2026.
 
 - **Corner angles:** the convention above is confirmed. When no number is given, "sharp" means a turn of 85° or more.

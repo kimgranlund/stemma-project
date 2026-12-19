@@ -2,11 +2,25 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { vocab, buildVocabulary, files, idProblems } from '../src/vocab/index.js';
+import { defaultProblem } from '../scripts/vocab-params.mjs';
 
 test('the vocabulary validates', () => {
   const out = execFileSync(process.execPath, ['scripts/validate-vocab.mjs'], { encoding: 'utf8' });
   assert.match(out, /Vocabulary OK/);
   assert.equal(vocab.collisions.length, 0);
+});
+
+test('a treatment param\'s default fits its unit, and only a length may leave it out (#520)', () => {
+  for (const ok of [{ unit: 'fontUnit' }, { unit: 'fontUnit', default: 0 }, { unit: 'fontUnit', default: '0.6stem' }, { unit: 'fontUnit', default: '2%em' },
+    { unit: 'count', default: 8 }, { unit: 'boolean', default: false }, { enum: ['stop', 'through'], default: 'stop' }]) assert.equal(defaultProblem(ok), null, JSON.stringify(ok));
+  for (const [bad, why] of /** @type {[any, RegExp][]} */ ([
+    [{ unit: 'fontUnit', default: 'wide' }, /neither a number nor a stem- or em-relative length/],
+    [{ unit: 'fontUnit', default: '0.6stems' }, /neither a number/],
+    [{ unit: 'count' }, /needs a default; only a length/],
+    [{ unit: 'degree', default: '0.2stem' }, /not a number/],
+    [{ unit: 'boolean', default: 1 }, /neither true nor false/],
+    [{ enum: ['stop', 'through'] }, /not one of stop, through/],
+  ])) assert.match(String(defaultProblem(bad)), why, JSON.stringify(bad));
 });
 
 test('the lexicon resolves alternative labels to one concept', () => {
