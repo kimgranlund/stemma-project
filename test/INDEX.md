@@ -114,6 +114,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `referents.test.js` | "This", "these" and "it" with and without a selection, and the selection as chat context. |
 | `registries.test.js` | The generated registries (scripts/build-registries.mjs): each list is read from where its items are declared, and the committed modules match what the builder would write now. |
 | `registry.test.js` | Tests `src/kernel/index.js`, `src/core/registry.js`, `src/core/compose.js`. |
+| `reopenCache.test.js` | The reopen cache (src/store/reopenCache.js): a cache opens only as exactly the files its token stands for, whatever stopped part way, and an edit rewrites few parts. |
 | `replayAll.test.js` | Every model tool replays from its CLI line (docs/design/agent-tool-api.md, "Every tool has a CLI spelling"). |
 | `roundEnding.test.js` | Tests `src/core/model.js`, `src/treatments/index.js`, `src/treatments/roundEnding.js`. |
 | `roundTrip.test.js` | S3: every file format has a reader and a writer with mirror names, and survives a round trip. |
