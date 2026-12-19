@@ -1260,20 +1260,96 @@ test('stroke: a closed stroke runs right side forward and left side back, so the
   assert.deepEqual(open.map((p) => sign(p.points)), [-1, 1], 'the counter (the left side) clockwise, the outer contour counterclockwise');
 });
 
-test('stroke: a round whose width just closes its counter loses ink at the fold, with no finding: the known cost of #538 (#488, Fable\'s review of #493)', async () => {
-  // A flat O, 300 by 50, at 52: the half-width is just over the short radius, so the inner side folds at the ends. Its fit is a
-  // lobe of the wrong sign, which cuts the ink at (480, 400), 21 units from the skeleton at a half-width of 26, and the inner
-  // contour still reads as a sound counter. Main's node-polygon sliver turned it the right way (winding 2, wrongDirection).
-  // Recorded in docs/design/glyph-creation.md (17 December). Trimming does not reach it: no crossing there passes the trims'
-  // tests, so it is #538's, and both assertions stand (18 December).
-  const points = circle(1).map(([x, y, t]) => (t ? [400 + x * 150, 400 + y * 25, t] : [400 + x * 150, 400 + y * 25]));
-  const { paths } = expandStroke({ points, closed: true }, { widths: [52, 52, 52, 52] });
-  assert.equal(windingAt(paths, 480, 400), 0, 'the known hole');
-  assert.ok(!(await strokeFindings({ points, closed: true, width: 52 }, { extremes: false })).includes('wrongDirection'), 'and no finding');
-  // Past the band the construction fills it: at 130 the narrow O of Fable's review is ink at its centre, inside the counter's
-  // contour (winding 2), where main's orient left a hole (winding 0).
-  const narrow = circle(1).map(([x, y, t]) => (t ? [400 + x * 32.55, 400 + y * 151.88, t] : [400 + x * 32.55, 400 + y * 151.88]));
-  assert.notEqual(windingAt(expandStroke({ points: narrow, closed: true }, { widths: [130, 130, 130, 130] }).paths, 400, 400), 0);
+/** An ellipse as a closed skeleton, to two decimals. */
+const oval = (cx, cy, rx, ry) => circle(1).map(([x, y, t]) => [Math.round((cx + x * rx) * 100) / 100, Math.round((cy + y * ry) * 100) / 100, ...(t ? [t] : [])]);
+
+test('stroke: a round whose width closes its counter keeps its ink at the fold, and check says the counter closed (#538)', async () => {
+  // The half-width is just over the short radius, so the inner side folds at the ends. Fitted along the skeleton's level or plumb
+  // tangent it was a lobe of the wrong sign, which cut 4 to 16 % of the ink away with no finding. Every point on the skeleton's
+  // own long axis, inside the ends, is ink. At 50.4 the counter's contour is 0.4 units wide and rounds flat.
+  for (const [rx, ry, widths] of [[150, 25, [50, 50.4, 51, 52, 55, 60, 67.5, 75]], [32.55, 151.88, [65.4, 66.4, 71.6, 78.1, 87.9, 130]]]) {
+    const points = oval(400, 400, rx, ry);
+    for (const w of widths) {
+      const { paths, plan } = expandStroke({ points, closed: true }, { widths: [w, w, w, w] });
+      assert.ok(plan.free, `${rx} by ${ry} at ${w}: freed`);
+      for (let k = -19; k <= 19; k++) {
+        const x = rx > ry ? 400 + (rx * k) / 20 : 400.3, y = rx > ry ? 400.3 : 400 + (ry * k) / 20;
+        assert.notEqual(windingAt(paths, x, y), 0, `${rx} by ${ry} at ${w}: ink at ${x}, ${y}`);
+      }
+      const codes = await strokeFindings({ points, closed: true, width: w });
+      assert.ok(codes.length && codes.every((c) => c === 'wrongDirection' || c === 'zeroArea'), `${rx} by ${ry} at ${w}: ${codes}`);
+    }
+  }
+  // A width that leaves the counter open is drawn as before.
+  assert.equal(strokePlan({ points: oval(400, 400, 150, 25), closed: true }, { widths: [40, 40, 40, 40] }).free, undefined);
+});
+
+/** Strokes of the closed fuzz on which one rule of the freed plan decides: [points, widths in Light and Bold, join]. */
+const FREED = {
+  round13: [oval(349.345, 392.905, 242.355, 56.575), [[72.34, 178.71], [129.63, 320.26], [54, 133.41], [91.63, 226.39]], 'bevel'],
+  round38: [oval(344.37, 365.085, 46.38, 103.695), [[60.95, 83.58], [97.29, 133.4], [48.85, 66.98], [84.94, 116.47]], 'miter'],
+  round46: [oval(421.375, 433.785, 109.065, 254.665), [[120.83, 353.5], [116.13, 339.76], [72.45, 211.96], [57.22, 167.41]], 'miter'],
+  round49: [oval(448.99, 333.465, 160.26, 271.175), [[139.39, 405.29], [146.3, 425.4], [138.98, 404.09], [134.43, 390.88]], 'miter'],
+  round167: [oval(335.77, 479.98, 264.64, 80.38), [[146.39, 229.03], [47.51, 74.33], [55.28, 86.5], [80.94, 126.63]], 'round'],
+  constant194: [oval(327.76, 423.11, 202.54, 76.58), [[143.15, 401.45], [143.15, 401.45], [143.15, 401.45], [143.15, 401.45]], 'bevel'],
+  d2: [[[333.66, 382.89], [385.28, 382.89, 'o'], [441.08, 358.98, 'o'], [441.08, 336.52, 'smooth'], [441.08, 314.05, 'o'], [385.28, 290.14, 'o'], [333.66, 290.14]], [[57.32, 120.65], [21.82, 45.94], [47.7, 100.42]], 'round'],
+  d233: [[[421.22, 444.12], [464.12, 444.12, 'o'], [486.87, 441.42, 'o'], [486.87, 433.07, 'smooth'], [486.87, 424.72, 'o'], [464.12, 422.01, 'o'], [421.22, 422.01]], [[16.22, 29.73], [24.39, 44.7], [6.5, 11.91]], 'round'],
+  round276: [[[347.45, 202.97, 'smooth'], [436.44, 202.97, 'o'], [508.59, 280.05, 'o'], [508.59, 375.14, 'smooth'], [508.59, 470.23, 'o'], [436.44, 547.31, 'o'], [347.45, 547.31, 'smooth'], [258.45, 547.31, 'o'], [186.31, 470.23, 'o'], [186.31, 375.14, 'smooth'], [186.31, 280.05, 'o'], [258.45, 202.97, 'o']], [[29.09, 85.34], [153.72, 451], [149.59, 438.87], [149.25, 437.9]], 'round'],
+  d58: [[[447.28, 582.39], [381.91, 582.39, 'o'], [290.37, 511.44, 'o'], [290.37, 471.15, 'smooth'], [290.37, 430.85, 'o'], [381.91, 359.9, 'o'], [447.28, 359.9]], [[114.94, 203.06], [30.7, 54.24], [76.42, 135.01]], 'miter'],
+  bowl62: [[[402.27, 336.49], [469.41, 313.51, 'o'], [508.44, 342.39, 'o'], [518.83, 372.75, 'smooth'], [529.22, 403.1, 'o'], [516.09, 449.85, 'o'], [448.96, 472.83]], [[94.99, 240.54], [88.99, 225.35], [65.73, 166.45]], 'round'],
+};
+const freedPlan = ([points, widths, join], order = [0, 1]) => {
+  const skeleton = { points, closed: true };
+  return strokePlan(skeleton, { join, masters: order.map((m) => ({ skeleton, widths: widths.map((w) => w[m]) })) });
+};
+
+test('stroke: a closed stroke\'s folded ends are freed only where that wins ink back and every master holds (#538)', async () => {
+  const findings = ([points, widths, join], extremes) => strokeFindings({ points, widths: widths.map(([Light, Bold]) => ({ Light, Bold })), join, closed: true }, { extremes });
+  // Freed: no handle rounds onto its node, whether the end folds in one master only (d2), or the handles aim at the tip (round38).
+  for (const name of ['round38', 'round167', 'd2']) {
+    assert.ok(freedPlan(FREED[name]).free, `${name}: freed`);
+    for (const extremes of [false, true]) assert.deepEqual((await findings(FREED[name], extremes)).filter((c) => c !== 'wrongDirection'), [], `${name}, addExtremes ${extremes}`);
+  }
+  // Not freed, each for one rule: a handle would round onto its node (constant194), a counter would pair in reverse across the
+  // masters (round13), no ink is won (round49), more of it goes wrong (d233), or some goes deeper wrong than a trim may (round46).
+  for (const name of ['constant194', 'round13', 'round49', 'd233', 'round46']) assert.equal(freedPlan(FREED[name]).free, undefined, name);
+});
+
+test('stroke: a folded end is aimed at a tip only where it is level or plumb, between two curves, with its segment\'s other end kept (#538)', async () => {
+  const tips = (name) => Object.values(freedPlan(FREED[name]).free ?? {}).flat().filter((key) => key.endsWith(':tip'));
+  // A D: its line runs from node 2 to node 0, so only the ends at node 1 lie between two curves.
+  const d = tips('d58');
+  assert.ok(d.length && d.every((key) => key === '0:1:tip' || key === '1:0:tip'), `beside a line: ${d}`);
+  assert.deepEqual(tips('bowl62'), [], 'the folded end is at a slant');
+  // Bold's half-width is past both radii, so both ends of two segments fold. Freed, the masters were compatible as drawn and
+  // paired in reverse once addExtremes split the sides (the review of #656).
+  assert.deepEqual(tips('round276'), [], 'both ends of a segment fold');
+  const [points, widths, join] = FREED.round276;
+  const found = await strokeFindings({ points, widths: widths.map(([Light, Bold]) => ({ Light, Bold })), join, closed: true });
+  assert.ok(!found.includes('incompatible'), String(found));
+  // A plan given by hand may name both ends; it is drawn, not read in a circle.
+  const given = { ...strokePlan({ points: circle(60), closed: true }, { widths: [240, 240, 240, 240] }), free: { left: ['0:0:tip', '0:1:tip'], right: [] } };
+  assert.ok(expandStroke({ points: circle(60), closed: true }, { widths: [240, 240, 240, 240], plan: given }).paths.length);
+});
+
+test('stroke: a width refused in one master of a closed round names that master (#538)', async () => {
+  const points = oval(400, 400, 150, 25);
+  for (const [width, master] of [[{ Light: 52, Bold: 0 }, 'Bold'], [{ Light: 0, Bold: 52 }, 'Light']]) {
+    await assert.rejects(strokeFindings({ points, width, closed: true }), new RegExp(`every stroke width must be above 0[^]*in master ${master}`));
+  }
+});
+
+test('stroke: a freed plan does not depend on the master named first or the node the skeleton starts at (#538)', () => {
+  for (const name of ['round38', 'round167']) {
+    const [points, widths, join] = FREED[name];
+    const draw = (pts, ws, order) => {
+      const plan = freedPlan([pts, ws, join], order);
+      return [0, 1].map((m) => expandStroke({ points: pts, closed: true }, { widths: ws.map((w) => w[m]), plan }).paths.map((p) => p.points.map((q) => `${Math.round(q[0])},${Math.round(q[1])}`).sort()));
+    };
+    const first = draw(points, widths, [0, 1]);
+    assert.deepEqual(draw(points, widths, [1, 0]), first, `${name}: Bold first`);
+    for (let k = 1; k < 4; k++) assert.deepEqual(draw([...points.slice(3 * k), ...points.slice(0, 3 * k)], [...widths.slice(k), ...widths.slice(0, k)], [0, 1]), first, `${name}: from node ${k}`);
+  }
 });
 
 test('stroke: a closed stroke\'s contours run the same way in every master, so its nodes pair in order (#488, Fable\'s plan review, finding 1)', () => {

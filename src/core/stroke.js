@@ -25,9 +25,10 @@
 // in the same order and they stay compatible.
 
 import { add, sub, scale, len, norm, dot, cross, dist, lerp, signedTurn, lineIntersection, cubicAt, cubicDerivative, cubicExtrema, handlesInTriangle, fitCubic, splitCubic, snap, roundsClean, splitSound, insideMargin } from './geometry.js';
-import { byCell, strokeRegion, INK_SLACK, curvesHold, areasHold, trimsHold } from './trimHolds.js';
+import { byCell, strokeRegion, INK_SLACK, curvesHold, areasHold, trimsHold, freedHolds } from './trimHolds.js';
+import { pairingMismatch } from './checks.js';
 
-/** @import { Vec } from './types.js' */
+/** @import { Vec, Path } from './types.js' */
 /** @import { StrokeRegion } from './trimHolds.js' */
 /** A skeleton point: x, y and its type ('o' for a handle; corner when left out). @typedef {[number, number, string?]} SkeletonPoint */
 /** An outline point as addPath takes it. @typedef {[number, number, string]} OutlinePoint */
@@ -35,6 +36,8 @@ import { byCell, strokeRegion, INK_SLACK, curvesHold, areasHold, trimsHold } fro
 /** A skeleton segment as a cubic, between nodes a and b. @typedef {{ type: 'line' | 'cubic', c: Vec[], a: number, b: number }} SkeletonSegment */
 /** One side's offset of a segment. @typedef {{ type: 'line' | 'cubic', p0: Vec, p3: Vec, t0: Vec, t1: Vec, c1?: Vec | null, c2?: Vec | null }} Piece */
 /** @typedef {'merge' | 'kink' | 'intersect' | 'pivot' | 'round' | 'bevel' | 'miter' | 'trim'} JoinKind */
+/** Whether each end of a piece is freed (freeEnds), and whether aimed at a tip (strokePlan). @typedef {[boolean | 'tip', boolean | 'tip']} Freed */
+/** One piece's ends on one side, the tangents there, and the tip both handles aim at, if any. @typedef {{ q0: Vec, q3: Vec, t0: Vec, t1: Vec, aim?: Vec }} SideEnds */
 /** The structural choices, passed from one master to the others. drop: on each side, the pieces a fold swallows (planTrims). capTurns: for a round cap, the turns in degrees from its first side at which it has a node, so its extremes are nodes. @typedef {{ joins: { left: JoinKind, right: JoinKind }[], caps: string[] | null, capTurns?: (number[] | null)[] | null, free?: { left: string[], right: string[] }, drop?: { left: number[], right: number[] } }} StrokePlan */
 /** @typedef {{ points: SkeletonPoint[], closed?: boolean }} Skeleton */
 /** Where a side stops short of a round cap: t on its skeleton segment, the cap node e inside the circle, and for a junction moved onto the side's own extreme (capExtremeStop) the side's direction there toward the cap and the handle lengths of the cubic on to the node. @typedef {{ t: number, e: number, fits: boolean, dir?: Vec, a?: number, b?: number }} CapStop */
@@ -109,7 +112,7 @@ function tangent(c, t) {
 
 /** A skeleton tangent this close to level or plumb is kept, so the node stays the side's extremum, as `check` asks. */
 const LEVEL = 1e-6;
-const NOT_FREE = /** @type {[boolean, boolean]} */ ([false, false]);
+const NOT_FREE = /** @type {Freed} */ ([false, false]);
 /** A side folds, or nearly, where 1 - sign·h·κ is under this: a level or plumb end there beside a line is freed (freeEnds). */
 const FOLD_FREE = 0.25;
 /** Two curves' offset tangents at a smooth node within this angle (radians, 3 degrees) are made one. */
@@ -148,9 +151,10 @@ const foldAt = (c, sign, h, t) => {
  * @param {number} sign
  * @param {number} h0
  * @param {number} h1
- * @param {[boolean, boolean]} [free] whether the start and the end give up a level or plumb tangent (freeEnds): the exact
- *   tangent then, or on a fold the secant to where the side stops folding
- * @returns {{ q0: Vec, q3: Vec, t0: Vec, t1: Vec }}
+ * @param {Freed} [free] whether the start and the end give up a level or plumb tangent (freeEnds): the exact
+ *   tangent then, or on a fold the secant to where the side stops folding; 'tip' (strokePlan) aims a folded end halfway
+ *   along the other end's own tangent line, where that end is not freed too
+ * @returns {SideEnds}
  */
 function offsetEnds(seg, sign, h0, h1, free = NOT_FREE) {
   const c = seg.c;
@@ -161,12 +165,22 @@ function offsetEnds(seg, sign, h0, h1, free = NOT_FREE) {
   const chord = dist(c[0], c[3]);
   /** 1 - sign·h·κ at t: below 0 the side folds there. @param {number} t */
   const fAt = (t) => foldAt(c, sign, h0 + (h1 - h0) * t, t);
-  /** @param {0 | 1} t @param {Vec} T @param {number} h */
+  /** Where a 'tip' end points, which both handles then aim at (offsetSegment). @type {Vec | undefined} */
+  let aim;
+  /** @type {(t: 0 | 1, T: Vec, h: number) => Vec} */
   const along = (t, T, h) => {
     const axis = Math.abs(T.x) < LEVEL || Math.abs(T.y) < LEVEL;
     if (axis && !free[t]) return T;
     const d = cubicDerivative(c, t), speed = len(d);
     const f = fAt(t);
+    if (free[t] === 'tip' && f > 0) return T; // a master that does not fold here
+    // strokePlan never aims both ends of a segment; a plan given by hand may, and each tip is read from the other end.
+    if (free[t] === 'tip' && !free[1 - t]) {
+      const [here, there] = t === 0 ? [q0, q3] : [q3, q0], O = t === 0 ? along(1, T1, h1) : along(0, T0, h0);
+      const tip = add(there, scale(O, dot(sub(here, there), O) / 2));
+      const v = t === 0 ? sub(tip, here) : sub(here, tip);
+      if (len(v) > 1e-9) { aim = tip; return norm(v); }
+    }
     if (axis && f < FOLD_FREE) {
       // A free end on a fold: the secant to the exact offset where the side stops folding, so the counter has a corner
       // there rather than a side that runs a few units the wrong way and back (#339).
@@ -187,7 +201,8 @@ function offsetEnds(seg, sign, h0, h1, free = NOT_FREE) {
     const v = add(scale(T, (speed > 1e-6 * Math.max(chord, 1) ? speed : chord) * f), scale(left(T), sign * (h1 - h0)));
     return len(v) > 1e-9 ? norm(v) : T;
   };
-  return { q0, q3, t0: along(0, T0, h0), t1: along(1, T1, h1) };
+  const t0 = along(0, T0, h0), t1 = along(1, T1, h1);
+  return { q0, q3, t0, t1, aim };
 }
 
 /**
@@ -200,11 +215,11 @@ function offsetEnds(seg, sign, h0, h1, free = NOT_FREE) {
  * @param {number} sign
  * @param {number} h0
  * @param {number} h1
- * @param {{ q0: Vec, q3: Vec, t0: Vec, t1: Vec }} ends
+ * @param {SideEnds} ends
  * @param {{ clamped: number, short: number }} tally handles cut back into their triangle, and those the floor kept past it
  * @returns {Piece}
  */
-function offsetSegment(seg, sign, h0, h1, { q0, q3, t0, t1 }, tally) {
+function offsetSegment(seg, sign, h0, h1, { q0, q3, t0, t1, aim }, tally) {
   const c = seg.c;
   if (seg.type === 'line') return { type: 'line', p0: q0, p3: q3, t0, t1 };
   /** @param {number} a @param {number} b @returns {Piece} */
@@ -213,6 +228,9 @@ function offsetSegment(seg, sign, h0, h1, { q0, q3, t0, t1 }, tally) {
     tally.clamped += k.clamped; tally.short += k.short;
     return { type: 'cubic', p0: q0, c1: add(q0, scale(t0, k.a)), c2: sub(q3, scale(t1, k.b)), p3: q3, t0, t1 };
   };
+  // An end aimed at a tip: both handles two thirds of the way to it, as the cubic of one quadratic corner. Solving for the
+  // midpoint would put a handle past the tip, and the side back on the wrong side of it.
+  if (aim) return piece((2 / 3) * dist(q0, aim), (2 / 3) * dist(q3, aim));
   // Exact offset of the midpoint.
   const mid = cubicAt(c, 0.5);
   const md = cubicDerivative(c, 0.5);
@@ -603,13 +621,72 @@ function freeEnds(segs, sign, widths) {
 }
 
 /**
- * Decide joins and caps from geometry, and with the widths, which smooth nodes kink on a side.
+ * The level or plumb ends between two curves of a closed stroke where one side folds (1 - sign·h·κ at or under 0), in one
+ * master, as freeEnds names them, each to be aimed at a tip (offsetEnds).
+ * @param {SkeletonSegment[]} segs @param {number} sign @param {number[]} widths @returns {string[]}
+ */
+function foldedCurveEnds(segs, sign, widths) {
+  return segs.flatMap((seg, k) => /** @type {(0 | 1)[]} */ ([0, 1]).flatMap((end) => {
+    const next = segs[(k + (end ? 1 : segs.length - 1)) % segs.length], T = tangent(seg.c, end);
+    if (seg.type === 'line' || next.type === 'line' || !(Math.abs(T.x) < LEVEL || Math.abs(T.y) < LEVEL)) return [];
+    return foldAt(seg.c, sign, widths[end ? seg.b : seg.a] / 2, end) <= 0 ? [`${k}:${end}:tip`] : [];
+  }));
+}
+
+/**
+ * The plan of a stroke (planWith). On a closed stroke, a level or plumb node where the side folds between two curves keeps
+ * its tangent, so the side leaves it the wrong way and its lobe cuts ink out of the stroke: a flat O whose width just closes
+ * its counter lost 13 % (#538). Those ends are freed instead and aimed halfway along the other end's tangent line (offsetEnds'
+ * `tip`), which draws the fold as it runs with no extreme inside the side. That may still round a handle onto its node or
+ * pair a counter's points in reverse across masters, so the freed plan is kept only where its outline holds in every master
+ * and ink was badly wrong (freedHolds), and never where both ends of one segment fold. A counter closed by less than half a unit a side then rounds flat, and check says so
+ * (zeroArea).
  * @param {Skeleton} skeleton
- * @param {{ cap?: string[], join?: string, widths?: number[], masters?: { skeleton: Skeleton, widths: number[] }[] }} [options]
- *   masters: the skeleton and widths in every master, for the kinks (else the widths given, with this skeleton)
+ * @param {StrokeOptions} [options]
  * @returns {StrokePlan}
  */
-export function strokePlan(skeleton, { cap = ['butt', 'butt'], join = 'miter', widths, masters } = {}) {
+export function strokePlan(skeleton, options = {}) {
+  const plan = planWith(skeleton, options);
+  const shapes = options.masters ?? (options.widths ? [{ skeleton, widths: options.widths }] : []);
+  // A width expandStroke refuses is refused there, with its master named.
+  if (!skeleton.closed || !shapes.length || shapes.some((shape) => !shape.widths.every((w) => w > 0))) return plan;
+  /** @type {SkeletonSegment[][]} */
+  let owns;
+  try { owns = shapes.map((shape) => skeletonSegments(shape.skeleton.points, true).segs); } catch { return plan; } // refused, with its master named, when it is expanded
+  if (owns.some((segs) => segs.length !== plan.joins.length)) return plan;
+  const [left, right] = [1, -1].map((sign) => [...new Set(owns.flatMap((segs, m) => foldedCurveEnds(segs, sign, shapes[m].widths)))]);
+  if (!left.length && !right.length) return plan;
+  // Both ends of one segment: the width is past both its radii, and the piece drawn paired in reverse once addExtremes split it.
+  if ([left, right].some((keys) => keys.some((key) => key.endsWith(':0:tip') && keys.includes(key.replace(':0:tip', ':1:tip'))))) return plan;
+  const draw = (/** @type {StrokePlan} */ p) => shapes.map((shape) => expandStroke(shape.skeleton, { widths: shape.widths, plan: p }).paths);
+  const before = draw(plan);
+  const freed = planWith(skeleton, options, { left, right });
+  const drawn = draw(freed).map((after, m) => /** @type {[Outline, Outline]} */ ([before[m], after]));
+  const holds = drawn.every(curvesHold) && pairsHold(drawn)
+    && freedHolds(drawn.map((d, m) => ({ segs: owns[m], widths: shapes[m].widths, drawn: d })));
+  return holds ? freed : plan;
+}
+
+/**
+ * Whether the second outline's contours pair by index between every two masters wherever the first's did (pairingMismatch,
+ * check's own test): a contour a few units wide can come out nearer reversed in one master.
+ * @param {[Outline, Outline][]} drawn each master's outline before and after
+ */
+function pairsHold(drawn) {
+  const [was, now] = [0, 1].map((o) => drawn.map((d) => d[o].map(({ points }) => /** @type {Path} */ ({ id: '', closed: true, points: points.map(([x, y, t]) => ({ id: '', ...snap(P(x, y)), kind: t === 'o' ? 'handle' : 'node' })) }))));
+  return now.every((paths, m) => now.slice(0, m).every((refs, r) => paths.every((path, k) => !pairingMismatch(refs[k], path) || !!pairingMismatch(was[r][k], was[m][k]))));
+}
+
+/**
+ * Decide joins and caps from geometry, and with the widths, which smooth nodes kink on a side.
+ * @typedef {{ cap?: string[], join?: string, widths?: number[], masters?: { skeleton: Skeleton, widths: number[] }[] }} StrokeOptions
+ *   masters: the skeleton and widths in every master, for the kinks (else the widths given, with this skeleton)
+ * @param {Skeleton} skeleton
+ * @param {StrokeOptions} options
+ * @param {{ left: string[], right: string[] }} [folded] level or plumb ends to free beside those freeEnds finds (strokePlan)
+ * @returns {StrokePlan}
+ */
+function planWith(skeleton, { cap = ['butt', 'butt'], join = 'miter', widths, masters }, folded = { left: [], right: [] }) {
   const { segs } = skeletonSegments(skeleton.points, skeleton.closed);
   const n = segs.length;
   /** @type {StrokePlan['joins']} */
@@ -630,7 +707,7 @@ export function strokePlan(skeleton, { cap = ['butt', 'butt'], join = 'miter', w
     try { owns.push(skeletonSegments(shape.skeleton.points, shape.skeleton.closed).segs); } catch { owns.push([]); } // refused, with its master named, when it is expanded
   }
   /** @type {{ left: string[], right: string[] }} */
-  const free = { left: [], right: [] };
+  const free = { left: [...folded.left], right: [...folded.right] };
   shapes.forEach((shape, m) => {
     if (owns[m].length !== n) return;
     for (const [sign, side] of /** @type {[number, 'left' | 'right'][]} */ ([[1, 'left'], [-1, 'right']])) {
@@ -968,8 +1045,12 @@ function gridSound(c, was) {
   return dist(r[0], r[1]) > 0 && dist(r[2], r[3]) > 0 && (/** @type {('x' | 'y')[]} */ (['x', 'y'])).every((ax) => !(inside(r, ax) && !inside(w, ax)));
 }
 
-/** A segment's free ends from a plan's list. @param {string[] | undefined} list @param {number} k @returns {[boolean, boolean]} */
-const freeOf = (list, k) => (list?.length ? [list.includes(`${k}:0`), list.includes(`${k}:1`)] : NOT_FREE);
+/** A segment's free ends from a plan's list. @param {string[] | undefined} list @param {number} k @returns {Freed} */
+const freeOf = (list, k) => {
+  if (!list?.length) return NOT_FREE;
+  const at = (/** @type {0 | 1} */ end) => (list.includes(`${k}:${end}:tip`) ? 'tip' : list.includes(`${k}:${end}`));
+  return [at(0), at(1)];
+};
 
 /** A piece kept shorter than this, in units of arc, after its side is trimmed at a fold, is dropped (planTrims). */
 const DROP = 3;
@@ -1108,7 +1189,7 @@ const arcOf = (sd, t0, t1) => { let s = 0; for (let i = 1, p = sd.at(t0); i <= 3
  * own ends (an end of the segment that freeEnds freed keeps its secant), and where the piece stops short of a round cap
  * (capStops), from that stop, along the side's direction there (Fable's review of #485, finding 3).
  * @param {SkeletonSegment} seg @param {number} sign @param {number} ha @param {number} hb @param {number} ta @param {number} tb
- * @param {[boolean, boolean]} free
+ * @param {Freed} free
  * @param {{ start?: CapStop, end?: CapStop }} [cap] the stops at this piece's ends, if it is the side's first or last
  */
 function partCubic(seg, sign, ha, hb, ta, tb, free, cap = {}) {
@@ -1262,7 +1343,7 @@ function planTrims(masters, sign, kinds, free, closed = false) {
  * @param {SkeletonSegment[]} segs
  * @param {number} sign
  * @param {number[]} half half-widths per node
- * @param {{ q0: Vec, q3: Vec, t0: Vec, t1: Vec }[]} ends each piece's ends, changed where it is trimmed
+ * @param {SideEnds[]} ends each piece's ends, changed where it is trimmed
  * @param {{ ta: number, tb: number }[]} ranges each piece's part of its segment, changed where it is trimmed
  * @param {JoinKind[]} kinds this side's joins
  * @param {Set<number>} dropped this side's dropped pieces
@@ -1278,6 +1359,7 @@ function applyTrims(segs, sign, half, ends, ranges, kinds, dropped, closed, coun
   for (let i = 0; i < (closed ? kept.length : kept.length - 1); i++) {
     const a = kept[i], b = kept[(i + 1) % kept.length];
     if (kinds[a] !== 'trim') continue;
+    ends[a].aim = ends[b].aim = undefined; // a tip is the whole piece's
     const across = b !== (a + 1) % n, smooth = !across && Math.abs(signedTurn(tangent(segs[a].c, 1), tangent(segs[b].c, 0))) < SMOOTH_TURN;
     const A = sideOf(a), B = sideOf(b);
     /** The pieces dropped between a and b, in order. @type {number[]} */
@@ -1502,9 +1584,7 @@ export function expandStroke(skeleton, { widths, cap = ['butt', 'butt'], join = 
     // alone, so its nodes paired in reverse across masters, and a counter the width really closes was turned clockwise
     // and cut a hole out of solid ink. Where the width closes the counter, or pivots at a corner loop past it, check now
     // usually reports wrongDirection: the counter's area comes out with the outer contour's sign, which is what the ink
-    // does there. Not on a round whose half-width is about 1.0 to 1.4 times its short radius: its folded inner side is
-    // fitted as a lobe of the wrong sign, which cuts holes out of the ink with no finding. Trimming does not reach it (the
-    // trim's guards refuse it there): it is #538, and docs/design/glyph-creation.md (17 and 18 December) records the cost.
+    // does there. On a round just past that width the folded inner side is freed to do so (strokePlan, #538).
     const a = walk(L, 'left'), b = walk(R, 'right');
     return { paths: [{ closed: true, points: [a[0], ...a.slice(1).reverse()] }, { closed: true, points: b }], plan: thePlan, clamps, extremes, folds };
   }

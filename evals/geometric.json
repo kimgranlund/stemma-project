@@ -3450,7 +3450,7 @@
   {
    "id": "stroke-closed-round-fold",
    "category": "shape",
-   "request": "Draw a flat closed O stroke, 300 by 50, 52 units wide, so its width just closes the counter, and check it. This records a known gap (#538): the folded inner side is fitted as a lobe of the wrong sign and trimming does not reach it, so the O comes out with two holes in ink it should fill, and no finding.",
+   "request": "Draw a flat closed O stroke, 300 by 50, 52 units wide, so its width just closes the counter, and check it. The ink stays whole where the inner side folds (one run at y 400; three before #538), and check says the counter closed.",
    "calls": [
     "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"oh\"}},{\"op\":\"addStroke\",\"args\":{\"points\":[[400,375,\"smooth\"],[482.84,375,\"o\"],[550,386.19,\"o\"],[550,400,\"smooth\"],[550,413.81,\"o\"],[482.84,425,\"o\"],[400,425,\"smooth\"],[317.16,425,\"o\"],[250,413.81,\"o\"],[250,400,\"smooth\"],[250,386.19,\"o\"],[317.16,375,\"o\"]],\"width\":52,\"closed\":true}}] -- O",
     "check"
@@ -3459,14 +3459,15 @@
     {
      "checks": "oh",
      "none": [
-      "wrongDirection",
+      "zeroHandle",
+      "handleTriangle",
       "incompatible"
      ]
     },
     {
      "ink": "oh/Bold",
      "y": 400,
-     "runs": 3
+     "runs": 1
     }
    ]
   },
