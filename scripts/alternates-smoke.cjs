@@ -107,12 +107,13 @@ async function run(browser, scheme) {
   expect(/Done: Delete the contextual alternates rule/.test(await pane.innerText()), scheme, 'Delete keeps its note');
   // With nothing found, the pane says how to find glyphs; with a find, the hint goes.
   const hint = () => page.isVisible('#alt-found-hint');
-  const hinted = await hint();
+  const describedBy = () => page.getAttribute('[data-alt-add-found]', 'aria-describedby');
+  const hinted = await hint() && await describedBy() === 'alt-found-hint';
   // Capture: the glyphs of a find become the defaults, and a suffix names their alternates.
   await page.evaluate(async () => { await stemma.session.tools.find('o,n / all >> node'); });
   await page.waitForTimeout(100);
   const foundLabel = await page.innerText('[data-alt-add-found]');
-  expect(hinted && !(await hint()), scheme, 'the find hint shows until there is a find');
+  expect(hinted && !(await hint()) && await describedBy() === null, scheme, 'the find hint shows, and describes the button, until there is a find');
   await page.click('[data-alt-add-found]');
   await page.click('[data-alt-by-suffix]');
   await page.waitForTimeout(50);

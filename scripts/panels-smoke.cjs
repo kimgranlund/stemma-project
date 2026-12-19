@@ -17,6 +17,8 @@
 // keeps the draft; Layers' shape list disables a move at each end, keeps the focus on the
 // same row after a click, a Shift-click and a move by the keyboard, and a Shift-click takes a
 // selected path out with its handles; a closed pane leaves nothing behind; there are no page errors;
+// Spacing's fields take every key they name and dim a field that is off; Kerning says which record wins in words, and in
+// forced colours underlines the sorted header; hidden words below the fold never make the page itself scroll;
 // and all visible text in each pane keeps 4.5:1 contrast.
 
 const { chromium } = require('playwright');
@@ -92,7 +94,10 @@ async function run(browser, scheme) {
     await page.click(`${SP} [data-occurrence-next]`); walk.push(await where());
     await page.click(`${SP} [data-occurrence-prev]`); walk.push(await where());
     check(walk.join() === '0 - next,2 prev -,0 - next', `${scheme}: Spacing's previous and next step through the glyph's places in the line`, walk.join());
-    await page.evaluate((was) => { const s = window.stemma.session; s.canvas.setLine(was?.names ?? was ?? null, { text: was?.text ?? null }); }, line);
+    await page.evaluate((was) => { const s = window.stemma.session; s.canvas.setLine(was); }, line);
+    // A field that is off dims its label with its value.
+    const dim = await page.evaluate((q) => { const i = document.querySelector(q), l = i.closest('.field-in').querySelector('.field-label'), c = (e) => getComputedStyle(e).color; const on = c(l) === c(i); i.disabled = true; const off = c(l) === c(i); i.disabled = false; return { on, off }; }, L);
+    check(!dim.on && dim.off, `${scheme}: a Spacing field that is off dims its label with its value`, JSON.stringify(dim));
   }
   await contrast('spacing');
 
@@ -159,6 +164,18 @@ async function run(browser, scheme) {
   const lined = await page.evaluate((sel) => [...document.querySelectorAll(`${sel} .kern-list th [data-sort]`)].map((b) => `${b.dataset.sort}:${getComputedStyle(b).textDecorationLine}`).join(), K);
   await page.emulateMedia({ forcedColors: 'none' });
   check(lined === 'left:none,right:none,value:underline', `${scheme}: in forced colours the sorted header alone is underlined`, lined);
+  // In a short window the pair list's hidden Delete header is below the fold; then any scroller, with hidden words at its end.
+  await page.setViewportSize({ width: 1440, height: 500 });
+  const tall = await page.evaluate((sel) => {
+    const over = () => document.documentElement.scrollHeight - innerHeight, out = { kerning: over(), rows: document.querySelectorAll(`${sel} .kern-list tbody tr`).length };
+    for (const q of ['.pane-body', '.tab-panel:not([hidden])', '.chat-log']) {
+      const end = document.createElement('div'); end.style.cssText = 'flex: none; padding-top: 3000px'; end.innerHTML = '<span class="visually-hidden">hidden</span>';
+      document.querySelector(q).append(end); out[q] = over(); end.remove();
+    }
+    return out;
+  }, K);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  check(tall.rows > 0 && Object.entries(tall).every(([k, v]) => k === 'rows' || v <= 0), `${scheme}: hidden words below the fold leave the page as tall as the window`, JSON.stringify(tall));
   await page.focus(`${row('n o')} [data-act="value"]`);
   await page.fill(`${row('n o')} [data-act="value"]`, '-50');
   await page.keyboard.press('Enter');

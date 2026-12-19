@@ -30,7 +30,7 @@ A state rule is written `button:where(:hover:not(:disabled))`, specificity of `b
 
 **The focus ring** is the focus colour outside the box (`--focus-w`, offset `--focus-o`, both from the geometry). On a solid face (a primary button, a toggle that is on, the chosen segment) the ring would merge with a face of the same blue, so a ring of the surface the control sits on is drawn inside the border: outer ring, gap, face, which reads as two tones on any fill and moves no box.
 
-**Forced colours** (CSS Color Adjustment Level 1, https://www.w3.org/TR/css-color-adjust-1/#forced, checked 15 December 2026): the browser repaints faces, edges and text in system colours and drops shadows, so a state told by a fill disappears. Solid and selected parts are `Highlight` with `HighlightText` (the surfaces pass's block); hover is a heavier `ButtonText` ring; disabled is `GrayText`; the focus ring is `Highlight`; the chosen tab is `Highlight` with its underline, the others `CanvasText` on `Canvas`.
+**Forced colours** (CSS Color Adjustment Level 1, https://www.w3.org/TR/css-color-adjust-1/#forced, checked 15 December 2026): the browser repaints faces, edges and text in system colours and drops shadows, so a state told by a fill disappears. Solid and selected parts are `Highlight` with `HighlightText` (the surfaces pass's block); hover is a heavier `ButtonText` ring; disabled is `GrayText`; the focus ring is `Highlight`; the chosen tab is `Highlight` with its underline, the others `CanvasText` on `Canvas`; the header a table is sorted by is underlined.
 
 ## The elements
 
