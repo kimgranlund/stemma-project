@@ -71,7 +71,10 @@ export function screenHelpers(s) {
     const bits = [`Scene: ${scene?.label ?? now.scene}${scene?.title ? ` (${scene.title})` : ''}`];
     if (now.split) bits.push(`split with ${sceneById(now.split)?.label ?? now.split}, the ${now.focus} half focused`);
     const pane = part('panes', now.pane);
-    bits.push(pane ? `Left pane: ${pane.label} (${pane.title}${pane.reads ? `; read it with ${pane.reads.join(' or ')}` : ''})` : 'Left pane: closed');
+    // A pane group is in view by its own id only when it shows its subpanes together, so their reads add up; one pane's
+    // reads are alternatives.
+    const reads = pane?.reads?.join(pane.subpanes ? ' and ' : ' or ');
+    bits.push(pane ? `Left pane: ${pane.label} (${pane.title}${reads ? `; read it with ${reads}` : ''})` : 'Left pane: closed');
     const tab = part('tabs', now.tab);
     if (tab) bits.push(`Right tab: ${tab.label}`);
     const tool = part('tools', now.tool);
