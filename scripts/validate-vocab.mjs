@@ -27,6 +27,7 @@ import { registry } from '../src/kernel/index.js';
 import { measures } from '../src/measure/index.js';
 import { ELEMENTS, parsePredicate, parseSelector } from '../src/select/selector.js';
 import { DEFAULT_SETTINGS } from '../src/core/model.js';
+import { defaultProblem } from './vocab-params.mjs';
 
 const errors = [];
 const fail = (msg) => errors.push(msg);
@@ -129,9 +130,8 @@ function checkParams(at, params) {
     for (const k of Object.keys(p)) if (!['unit', 'enum', 'default'].includes(k)) fail(`${at}.params.${name}: unknown key ${k}`);
     if (!p.unit === !p.enum) fail(`${at}.params.${name} needs exactly one of unit or enum`);
     if (p.unit && !isUnit(p.unit)) fail(`${at}.params.${name}.unit ${p.unit} is not a unit concept`);
-    if (p.enum && !p.enum.includes(p.default)) fail(`${at}.params.${name}.default ${p.default} is not one of ${p.enum.join(', ')}`);
-    // A length may leave its default out when the treatment derives it (an inline's end wall matches its side walls).
-    if (p.unit && 'default' in p && typeof p.default !== 'number' && !/^\d*\.?\d+(stem|%em)$/.test(String(p.default))) fail(`${at}.params.${name}.default ${p.default} is neither a number nor a stem- or em-relative length`);
+    const wrong = defaultProblem(p);
+    if (wrong) fail(`${at}.params.${name}${wrong}`);
   }
 }
 
