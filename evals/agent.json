@@ -4056,6 +4056,150 @@
      "compatible": true
     }
    ]
+  },
+  {
+   "id": "treat-inline-open-ends",
+   "category": "treatment",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Give the n an inline: one thin white line down the middle of each stroke, running right out through the bottoms of the legs."
+   ],
+   "touches": [
+    "n"
+   ],
+   "calls": [
+    "apply inline n --end through"
+   ],
+   "expect": [
+    {
+     "treatment": "n/Light",
+     "type": "inline",
+     "count": 1
+    },
+    {
+     "treatment": "n/Bold",
+     "type": "inline",
+     "count": 1
+    },
+    {
+     "ink": "n/Light",
+     "y": 3,
+     "live": true,
+     "runs": 4
+    },
+    {
+     "ink": "n/Bold",
+     "y": 3,
+     "live": true,
+     "runs": 4
+    },
+    {
+     "ink": "n/Light",
+     "y": 200,
+     "live": true,
+     "runs": 4
+    },
+    {
+     "ink": "n/Bold",
+     "y": 200,
+     "live": true,
+     "runs": 4
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "treat-inline-open-existing",
+   "category": "treatment",
+   "glyph": "n",
+   "master": "Light",
+   "setup": [
+    "apply inline n --width 0.2stem --endWall 30"
+   ],
+   "turns": [
+    "The white line inside the n stops short of the feet. Let it run out through them, and keep it as wide as it is."
+   ],
+   "touches": [
+    "n"
+   ],
+   "calls": [
+    {
+     "tool": "tune",
+     "input": {
+      "targets": [
+       "t1"
+      ],
+      "glyph": "n",
+      "set": {
+       "end": "through"
+      }
+     }
+    }
+   ],
+   "expect": [
+    {
+     "treatment": "n/Light",
+     "type": "inline",
+     "count": 1
+    },
+    {
+     "treatment": "n/Bold",
+     "type": "inline",
+     "count": 1
+    },
+    {
+     "ink": "n/Light",
+     "y": 3,
+     "live": true,
+     "runs": 4
+    },
+    {
+     "ink": "n/Bold",
+     "y": 3,
+     "live": true,
+     "runs": 4
+    },
+    {
+     "ink": "n/Light",
+     "y": 200,
+     "live": true,
+     "runs": 4
+    },
+    {
+     "ink": "n/Bold",
+     "y": 200,
+     "live": true,
+     "runs": 4
+    },
+    {
+     "ink": "n/Light",
+     "y": 200,
+     "live": true,
+     "gaps": [
+      8,
+      320,
+      8
+     ],
+     "tolerance": 1.5
+    },
+    {
+     "ink": "n/Bold",
+     "y": 200,
+     "live": true,
+     "gaps": [
+      22,
+      240,
+      22
+     ],
+     "tolerance": 1.5
+    },
+    {
+     "compatible": true
+    }
+   ]
   }
  ]
 }

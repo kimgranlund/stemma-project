@@ -1,0 +1,242 @@
+{
+ "run": "2026-12-19T23:30:51.546Z",
+ "model": "claude-opus-5-5",
+ "git": "46f68a9",
+ "dirty": false,
+ "config": "9224233d15a7",
+ "system": "41e1bcebc8df",
+ "tools": "7b1bfa0c48d7",
+ "skills": "fcb10ceba92b",
+ "casesFile": "evals/agent.json",
+ "cases": "df7fe752fd5e",
+ "effort": "medium",
+ "repeats": [
+  {
+   "repeat": 1,
+   "summary": {
+    "cases": 2,
+    "scored": 2,
+    "infraErrors": 0,
+    "passed": 2,
+    "byCategory": {
+     "treatment": [
+      2,
+      2
+     ]
+    },
+    "askedWhenVague": "0/0",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 9,
+    "toolErrors": 0,
+    "modelCalls": 8,
+    "medianSeconds": 9.709,
+    "medianCost": 0.1399329,
+    "totalCost": 0.2798658,
+    "outputTokens": 1364
+   },
+   "records": [
+    {
+     "id": "treat-inline-open-ends",
+     "category": "treatment",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 5,
+     "toolErrors": 0,
+     "modelCalls": 4,
+     "usage": {
+      "input_tokens": 10,
+      "cache_creation_input_tokens": 22925,
+      "cache_read_input_tokens": 64567,
+      "output_tokens": 918
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I added a live inline (t1) to the whole n, and it draws in both Light and Bold:\n\n- **Width:** 0.15 of the stem, so the line gets thicker in Bold along with the strokes.\n- **Ends:** set to run through, so the white line cuts right out at the bottoms of both legs.\n- **Position:** centred on each stroke (no sideways offset).\n\nThe run-through setting covers every end of the stroke, not just the feet. So if the top-left of the stem counts as a stroke end, the line may open out there too. I haven't checked the drawn outline at that spot. If it does open there and you'd rather it stopped short, tell me and I'll look at fixing just that end.\n\nBecause it's live, you can change it later (for example a thicker line). It's one undo step: \"Give the n an inline running out through the legs.\""
+     ],
+     "ms": 12288,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Give the n an inline running out through the legs"
+     ],
+     "script": [
+      "# request: Give the n an inline: one thin white line down the middle of each stroke, running right out through the bottoms of the legs.",
+      "glyph n",
+      "master Light",
+      "status",
+      "help inline",
+      "apply inline n / all >> path --width 0.15stem --end through --why \"Give the n an inline running out through the legs\"",
+      "cuts",
+      "cuts --master Bold",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "treat-inline-open-existing",
+     "category": "treatment",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 4,
+     "toolErrors": 0,
+     "modelCalls": 4,
+     "usage": {
+      "input_tokens": 10,
+      "cache_creation_input_tokens": 22447,
+      "cache_read_input_tokens": 63662,
+      "output_tokens": 446
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "Taking \"the white line\" as the inline treatment t1 on the n.I took \"the white line\" to be the n's inline (t1). It now runs out through both feet in Light and Bold, and I didn't touch its width. It's still 0.2 stem: 8 units in Light, 22 in Bold.\n\nThe inline had an end wall of 30 set, which is ink left where the line stops. It does nothing now because the line no longer stops, but the setting is kept, so switching back to stopping short brings the same walls back. This is one undo step."
+     ],
+     "ms": 7130,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Run the n's inline out through the feet"
+     ],
+     "script": [
+      "# request: The white line inside the n stops short of the feet. Let it run out through them, and keep it as wide as it is.",
+      "glyph n",
+      "master Light",
+      "status",
+      "cuts",
+      "help inline",
+      "tune t1 --end through -- Run the n's inline out through the feet",
+      "# end of request"
+     ],
+     "unknownWords": []
+    }
+   ]
+  },
+  {
+   "repeat": 2,
+   "summary": {
+    "cases": 2,
+    "scored": 2,
+    "infraErrors": 0,
+    "passed": 2,
+    "byCategory": {
+     "treatment": [
+      2,
+      2
+     ]
+    },
+    "askedWhenVague": "0/0",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 12,
+    "toolErrors": 0,
+    "modelCalls": 12,
+    "medianSeconds": 12.5735,
+    "medianCost": 0.060310300000000004,
+    "totalCost": 0.12062060000000001,
+    "outputTokens": 1857
+   },
+   "records": [
+    {
+     "id": "treat-inline-open-ends",
+     "category": "treatment",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 5,
+     "toolErrors": 0,
+     "modelCalls": 4,
+     "usage": {
+      "input_tokens": 10,
+      "cache_creation_input_tokens": 2256,
+      "cache_read_input_tokens": 84949,
+      "output_tokens": 821
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I've given the n a live inline in both Light and Bold. It's a thin white channel down the centre of each stroke and through the junction where the arch meets the stem. It's set to run through the stroke ends, so it opens out at the bottom of both legs.\n\n- **Width:** 0.15 of the stem width, which is the font's default.\n- **Placement:** centred on each stroke, not shifted to either side.\n- **Live:** it stays attached and redraws when you edit the outline. It drew in both masters with no warnings.\n\nThe \"run through\" setting covers every stroke end, so the line probably also cuts out through the top of the left stem, not just the leg bottoms. I didn't check the outline to confirm. If you want it closed at the top, I can set it to stop short there. I can also change the width, for example thinner in Light and thicker in Bold."
+     ],
+     "ms": 10057,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Give the n an inline running out through the legs"
+     ],
+     "script": [
+      "# request: Give the n an inline: one thin white line down the middle of each stroke, running right out through the bottoms of the legs.",
+      "glyph n",
+      "master Light",
+      "help inline",
+      "status",
+      "apply inline n / all --end through --why \"Give the n an inline running out through the legs\"",
+      "cuts n",
+      "cuts n --master Bold",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "treat-inline-open-existing",
+     "category": "treatment",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 7,
+     "toolErrors": 0,
+     "modelCalls": 8,
+     "usage": {
+      "input_tokens": 18,
+      "cache_creation_input_tokens": 3926,
+      "cache_read_input_tokens": 177344,
+      "output_tokens": 1036
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I took \"the white line\" to be the n's inline (treatment t1), and changed only its end setting, from stop to through, in both masters.\n\n- **Width:** still 0.2 of the stem: 8 units in Light, 22 in Bold.\n- **Through the feet:** the channel now cuts out through the ends of the strokes, so the n splits into 3 pieces in each master.\n- **End wall:** the 30-unit end wall is still saved, but nothing uses it now that the line runs through.\n\n\"Through\" applies to every stroke end in the n, so the top end of the left stem is open too, not only the feet. If you want that end left closed, tell me; this treatment can't set it separately. One undo puts the old setting back."
+     ],
+     "ms": 15090,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Run the n's inline out through the feet, same width"
+     ],
+     "script": [
+      "# request: The white line inside the n stops short of the feet. Let it run out through them, and keep it as wide as it is.",
+      "glyph n",
+      "master Light",
+      "status",
+      "anatomy n",
+      "find n / all >> path",
+      "cuts n",
+      "tune t1 --glyph n",
+      "help inline",
+      "tune t1 --glyph n --end through -- Run the n's inline out through the feet, same width",
+      "# end of request"
+     ],
+     "unknownWords": []
+    }
+   ]
+  }
+ ]
+}
