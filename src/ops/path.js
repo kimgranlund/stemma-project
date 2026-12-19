@@ -76,6 +76,13 @@ const SPLIT_ROOM = 3;
 /** The order a key is dropped in when two reconciled splits crowd. */
 const KEY_ORDER = ['xmin', 'xmax', 'ymin', 'ymax'];
 
+/**
+ * The share of the smoothness allowance a node may turn at the instance halfway where the layers pair different extremes
+ * there (#516). A turn that uses all of it kinks once the points are rounded; with half, no curve of 480,000 random pairs
+ * that main drew smooth does.
+ */
+const MIXED_SHARE = 0.5;
+
 /** Merges splits within this much t, as addExtremes always has. */
 const MERGE_T = 0.01;
 
@@ -92,8 +99,8 @@ const MERGE_T = 0.01;
  * it, a layer that has it at its own t and one that lacks it at the mean of theirs, or at its own hidden extremum where
  * that has room and rounds clean. A reconciled split is never moved: where any layer has no room at its t (end nodes,
  * then other splits, then pieces that round clean, then a node that stays smooth halfway between the layers), the key is
- * skipped in every layer ('room'). So every layer makes the
- * same number of splits on the same segments in the same order, and gets the same new ids.
+ * skipped in every layer ('room'). So every layer makes the same number of splits on the same segments in the same order,
+ * and gets the same new ids.
  * @param {Record<string, Layer>} layers
  * @param {string[] | undefined} paths
  * @returns {ExtremesPlan}
@@ -167,12 +174,18 @@ function planSegment(segId, targets, cs, plan) {
     found.forEach((m, i) => { const t = m.get(key); if (t != null) distance[targets[i]] = Math.round(nearEnd(cs[i], t) * 100) / 100; });
     plan.skipped.push({ segment: segId, axis: /** @type {'x' | 'y'} */ (key[0]), side: /** @type {'min' | 'max'} */ (key.slice(1)), reason, ...(room ? { room } : {}), distance });
   };
-  /** The two pieces beside a key's split in layer i, between it and its neighbouring splits, as run leaves them. @param {Cubic} c @param {number} i @param {string} key @returns {Cubic[]} */
-  const besideSplit = (c, i, key) => {
-    const ts = [...at.values()].map((v) => v[i]).sort((a, b) => a - b);
-    const t = /** @type {number[]} */ (at.get(key))[i], k = ts.indexOf(t);
-    const lo = k > 0 ? ts[k - 1] : 0, hi = k < ts.length - 1 ? ts[k + 1] : 1;
-    return [trianglePiece(subCubic(c, lo, t)), trianglePiece(subCubic(c, t, hi))];
+  /** Layer i's splits in path order, each with its key. @param {number} i */
+  const inOrder = (i) => [...at].map(([key, ts]) => ({ key, t: ts[i] })).sort((a, b) => a.t - b.t);
+  /** The two pieces beside layer i's k-th split, between it and its neighbouring splits, as run leaves them. @param {Cubic} c @param {{ t: number }[]} order @param {number} k @returns {Cubic[]} */
+  const besideSplit = (c, order, k) => [trianglePiece(subCubic(c, order[k - 1]?.t ?? 0, order[k].t)), trianglePiece(subCubic(c, order[k].t, order[k + 1]?.t ?? 1))];
+  /** The places of the new nodes, as run pairs them across the layers by path order, that kink at the instance halfway between the layers. */
+  const kinksHalfway = () => {
+    const orders = cs.map((_, i) => inOrder(i));
+    return orders[0].flatMap(({ key }, k) => {
+      const sides = cs.map((c, i) => { const [l, r] = besideSplit(c, orders[i], k); return [sub(l[3], l[2]), sub(r[1], r[0])]; });
+      const mean = (/** @type {number} */ side) => scale(sides.reduce((sum, v) => add(sum, v[side]), { x: 0, y: 0 }), 1 / sides.length);
+      return blendKinks(mean(0), mean(1), orders.every((o) => o[k].key === key) ? 1 : MIXED_SHARE) ? [k] : [];
+    });
   };
   for (const key of keys) {
     const ts = found.map((m) => m.get(key));
@@ -211,15 +224,27 @@ function planSegment(segId, targets, cs, plan) {
   for (let changed = true; changed;) {
     changed = false;
     for (const key of [...reconciled].reverse()) {
-      const unsound = cs.some((c, i) => besideSplit(c, i, key).some((q) => !splitSound(q)));
+      const unsound = cs.some((c, i) => { const order = inOrder(i); return besideSplit(c, order, order.findIndex((x) => x.key === key)).some((q) => !splitSound(q)); });
       if (unsound) { skip(key, 'room', 'unsound'); changed = true; break; }
     }
     if (changed) continue;
-    for (const key of [...reconciled].reverse()) {
-      const sides = cs.map((c, i) => { const [l, r] = besideSplit(c, i, key); return [sub(l[3], l[2]), sub(r[1], r[0])]; });
-      const mean = (/** @type {number} */ k) => scale(sides.reduce((sum, v) => add(sum, v[k]), { x: 0, y: 0 }), 1 / sides.length);
-      if (blendKinks(mean(0), mean(1))) { skip(key, 'room', 'kink'); changed = true; break; }
-    }
+    // run pairs splits by path order (#516), so a key answers for a kink at any place it takes in some layer. Failing
+    // that, a key goes when fewer nodes kink without it.
+    const kinks = reconciled.size ? kinksHalfway() : [];
+    if (!kinks.length) break;
+    const last = [...reconciled].reverse();
+    /** @param {string} key */
+    const takes = (key) => cs.some((_, i) => kinks.includes(inOrder(i).findIndex((x) => x.key === key)));
+    /** @param {string} key */
+    const cures = (key) => {
+      const ts = /** @type {number[]} */ (at.get(key));
+      at.delete(key);
+      const fewer = kinksHalfway().length < kinks.length;
+      at.set(key, ts);
+      return fewer;
+    };
+    const key = last.find(takes) ?? last.find(cures);
+    if (key) { skip(key, 'room', 'kink'); changed = true; }
   }
   for (const key of reconciled) {
     const ts = /** @type {number[]} */ (at.get(key));
@@ -235,13 +260,13 @@ function planSegment(segId, targets, cs, plan) {
 /**
  * Whether a smooth node with these handle vectors (in, out) turns past outlineQuality's smoothness allowance: half a
  * degree, or the turn rounding to whole units can make on handles this long (src/measure/quality.js).
- * @param {Vec} vin @param {Vec} vout
+ * @param {Vec} vin @param {Vec} vout @param {number} [share] how much of the allowance it may use
  */
-function blendKinks(vin, vout) {
+function blendKinks(vin, vout, share = 1) {
   const a = Math.hypot(vin.x, vin.y), b = Math.hypot(vout.x, vout.y);
   if (a < 1e-9 || b < 1e-9) return false;
   const turn = Math.abs(Math.atan2(cross(vin, vout), vin.x * vout.x + vin.y * vout.y)) * 180 / Math.PI;
-  return turn > Math.max(CORNER_TOLERANCE, roundingTurn(a) + roundingTurn(b));
+  return turn > share * Math.max(CORNER_TOLERANCE, roundingTurn(a) + roundingTurn(b));
 }
 
 /** The part of a cubic from t a to t b. @param {Cubic} c @param {number} a @param {number} b @returns {Cubic} */
