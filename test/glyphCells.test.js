@@ -2,7 +2,7 @@
 // The browser half (counts, keyboard, focus) is scripts/glyph-cells-smoke.cjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cellWindow, cellSvg, cellCounts, glyphMatches, labelMark } from '../src/ui/glyphCells.js';
+import { cellWindow, cellSvg, cellCounts, glyphMatches, labelMark, glyphCategories, NO_CATEGORY } from '../src/ui/glyphCells.js';
 import { LABEL_COLORS, LABEL_NAMES, labelCss } from '../src/core/glyphProperties.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
@@ -161,4 +161,14 @@ test('a colour label is marked in its own colour and named; a glyph with none, o
   ]);
   assert.match(labelMark(6), /aria-label="light blue label" style="--label: rgb\(0% 67% 91%\)"/);
   for (const none of [undefined, 12, -1]) assert.equal(labelMark(none), '');
+});
+
+test('the category menu lists what the glyphs have: Glyphs\' order, then others by name, then none, each with its count', () => {
+  const of = (/** @type {(string | undefined)[]} */ ...list) => Object.fromEntries(list.map((category, i) => [`g${i}`, { category }]));
+  assert.deepEqual(glyphCategories(of('Symbol', 'Letter', undefined, 'Icon', 'Letter', 'Corner', '')), [
+    ['Letter', 'Letter', 2], ['Symbol', 'Symbol', 1], ['Corner', 'Corner', 1], ['Icon', 'Icon', 1], [NO_CATEGORY, 'No category', 2],
+  ]);
+  assert.deepEqual(glyphCategories({}), []);
+  // A file can hold a category that is not text: it counts as none, and the sort does not trip on it.
+  assert.deepEqual(glyphCategories(/** @type {any} */ (of(/** @type {any} */ (3), /** @type {any} */ (4), 'Letter'))), [['Letter', 'Letter', 1], [NO_CATEGORY, 'No category', 2]]);
 });

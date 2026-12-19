@@ -37,7 +37,8 @@
       <div class="pane-body">
         <section class="pane" data-pane="glyphs" aria-label="Glyphs" hidden>
           <header class="pane-head"><h2>Glyphs</h2><span class="pane-count"></span><span class="pane-head-actions"></span></header>
-          <label class="field-in glyph-filter"><span class="icon icon-magnifying-glass" aria-hidden="true"></span><input id="glyph-filter" type="search" autocomplete="off" spellcheck="false" aria-label="Filter glyphs by name, character or code point" placeholder="Name, character or U+"></label>
+          <div class="glyph-filters"><label class="field-in glyph-filter"><span class="icon icon-magnifying-glass" aria-hidden="true"></span><input id="glyph-filter" type="search" autocomplete="off" spellcheck="false" aria-label="Filter glyphs by name, character or code point" placeholder="Name, character or U+"></label>
+          <select id="glyph-category" aria-label="Glyph category"><option value="">All categories</option></select></div>
           <p class="empty-state glyph-filter-empty" role="status" hidden>No glyph matches.</p>
           <div id="glyph-list" class="glyph-list"></div>
         </section>
