@@ -9,7 +9,9 @@
 // point ids were renamed since (renamePoints, #65): its id now names another point.
 //
 // The interface is a Map's (get, set, has, keys, clear, size, entries), so code
-// that reads set.ids sees current addresses without knowing about ids.
+// that reads set.ids sees current addresses without knowing about ids. glyphIds
+// and idsOfGlyph read a set one glyph at a time, so a list of a font-wide find
+// redraws the glyph an edit changed and not all of them.
 
 import { parseAddress, formatAddress, masterById } from '../core/model.js';
 import { glyphIdOf, glyphNameOf } from '../core/ids.js';
@@ -25,6 +27,8 @@ function epochOf(font, glyphId, masterId) {
 /** fontOf: () => the session's current font. */
 export function createResultSets(fontOf) {
   const sets = new Map();
+  /** @type {WeakMap<object, Map<string, any[]>>} */
+  const grouped = new WeakMap();
 
   /** One address -> a ref by id. Addresses without a glyph or master keep what they have. */
   function toRef(addr) {
@@ -64,7 +68,25 @@ export function createResultSets(fontOf) {
     return { ...rest, ids, ...(missing ? { missing } : {}) };
   }
 
+  /** A set's refs by glyph id, sorted once: its refs never change. @param {any} stored @returns {Map<string, any[]>} */
+  function refsByGlyph(stored) {
+    let by = grouped.get(stored);
+    if (!by) {
+      by = new Map();
+      for (const ref of stored.refs) if (ref.glyphId) { const list = by.get(ref.glyphId); if (list) list.push(ref); else by.set(ref.glyphId, [ref]); }
+      grouped.set(stored, by);
+    }
+    return by;
+  }
+
   return {
+    /** The ids of the glyphs a set has matches in, in its order; a glyph since deleted stays. @param {string} handle @returns {string[]} */
+    glyphIds(handle) { const stored = sets.get(handle); return stored ? [...refsByGlyph(stored).keys()] : []; },
+    /** One glyph's addresses in a set, printed from the current font. @param {string} handle @param {string} glyphId @returns {string[]} */
+    idsOfGlyph(handle, glyphId) {
+      const stored = sets.get(handle);
+      return (stored ? refsByGlyph(stored).get(glyphId) ?? [] : []).map(toAddress).filter((/** @type {string | null} */ a) => a != null);
+    },
     /** Store a find result: { ids, count, ... }. */
     set(handle, result) {
       const { ids = [], ...rest } = result;

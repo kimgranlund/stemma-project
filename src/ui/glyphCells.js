@@ -112,7 +112,8 @@ export function glyphMatches(name, glyph, query) {
 /**
  * Mount the cells on host, an element inside the scroller. kind 'pane' is the left pane's list (a click or Enter or
  * Space shows the glyph); 'grid' is the Grid scene (a click or Space selects, Enter or a double-click opens). The
- * arrows move focus only, never the selection, on both. Returns draw(), which draws the window now, and dispose().
+ * arrows move focus only, never the selection, on both. Returns draw(), which draws the window now and returns how many
+ * glyphs the filter leaves, and dispose().
  * filter, when given, returns the query the cells are narrowed to (glyphMatches); draw() reads it each time.
  * @param {{ session: any, host: HTMLElement, scroller: HTMLElement, kind: 'pane' | 'grid', label: () => string,
  *   select: (name: string) => void, open?: (name: string) => void, filter?: () => string, signal: AbortSignal }} o
@@ -238,7 +239,7 @@ export function mountGlyphCells({ session, host, scroller, kind, label, select, 
 
   /** Draw the rows in view, the focused cell's and the glyph in view's; nothing else is touched. */
   function draw() {
-    if (signal.aborted) return;
+    if (signal.aborted) return 0;
     const font = session.font, s = session.state;
     const query = filter?.() ?? '';
     if (font.glyphs !== glyphsSeen || query !== querySeen) {
@@ -303,6 +304,7 @@ export function mountGlyphCells({ session, host, scroller, kind, label, select, 
     }
     for (const [name, cell] of cells) if (!drawn.has(name)) { if (cell.isConnected && cell !== doc.activeElement) cell.remove(); cells.delete(name); }
     if (hadFocus && heldFocus.isConnected && heldFocus !== doc.activeElement) heldFocus.focus({ preventScroll: true });
+    return n;
   }
 
   /** Put the row's cells in order without moving the one that has focus (a move would drop it). */
