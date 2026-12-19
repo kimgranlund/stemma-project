@@ -44,7 +44,7 @@ import { mountProposals } from './ui/proposalsPanel.js';
 import { mountInfo } from './ui/infoPanel.js';
 import { mountInspector } from './ui/inspector.js';
 import { mountShortcuts } from './ui/shortcuts.js';
-import { labelKeys } from './ui/keyLabels.js';
+import { keyText, labelKeys } from './ui/keyLabels.js';
 import { mountLog } from './ui/logPanel.js';
 import { mountGlyphCells, cellCounts } from './ui/glyphCells.js';
 import { mountFindMatches } from './ui/findMatches.js';
@@ -141,7 +141,7 @@ function setTool(id) {
   session.canvas.setUi({ tool: id });
   $('scene-area').dataset.tool = id;
   for (const b of $('tool-palette').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.tool === id));
-  statusMsg = id === 'pen' ? halves.main.pen.hint() : TOOL_HINTS[id] ?? '';
+  statusMsg = id === 'pen' ? halves.main.pen.hint() : keyText(TOOL_HINTS[id] ?? '');
   updateStatus();
   requestRender();
 }
