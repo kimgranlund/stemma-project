@@ -87,8 +87,10 @@ export function handleTask(task) {
  * apply's dry run: for each glyph, attach its fresh treatments in every master and drop the
  * ones a master skips, then run again so neighbours are judged without them (three rounds at
  * most). Layers arrive in the font's master order. Returns [{ glyph, fails: [[id, masterId, reason]] }].
- * task.envs holds each master's treatment env without the font's glyphs; task.glyphs is set only
- * inline on the main thread, for a corner component that reads its profile glyph.
+ * task.envs holds each master's treatment env without the font's glyphs. An inline and flow
+ * lines match each master to the glyph's first one, so its env gets the glyph from the task's own
+ * layers; task.glyphs, the whole font's, is set only inline on the main thread, for a corner
+ * component that reads its profile glyph.
  */
 function treatmentDryRun(task) {
   const byGlyph = new Map();
@@ -99,12 +101,15 @@ function treatmentDryRun(task) {
   const same = (a, b) => a.type === b.type && targetId(a.target) === targetId(b.target);
   return [...byGlyph].map(([glyph, layers]) => {
     let fresh = task.fresh[glyph] ?? [];
+    // In the glyph's own layer order, which says which master is first.
+    const own = new Map(layers), order = [...new Set([...Object.keys(task.existing[glyph] ?? {}), ...own.keys()])].filter((mid) => own.has(mid));
+    const glyphs = task.glyphs ?? { [glyph]: { name: glyph, layers: Object.fromEntries(order.map((mid) => [mid, own.get(mid)])) } };
     const fails = [];
     for (let round = 0; round < 3 && fresh.length; round++) {
       const fail = new Map();
       for (const [mid, layer] of layers) {
         const kept = (task.existing[glyph]?.[mid] ?? []).filter((t) => !fresh.some((f) => same(f, t)));
-        const r = liveLayer({ ...layer, treatments: [...kept, ...fresh] }, { ...task.envs[mid], glyphs: task.glyphs ?? {} });
+        const r = liveLayer({ ...layer, treatments: [...kept, ...fresh] }, { ...task.envs[mid], glyphs });
         for (const sk of r.skipped) if (fresh.some((f) => f.id === sk.id) && !fail.has(sk.id)) fail.set(sk.id, [mid, sk.reason]);
       }
       if (!fail.size) break;
