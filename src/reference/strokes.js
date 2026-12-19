@@ -26,6 +26,7 @@ const N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const SNAP = Math.tan(6 * Math.PI / 180); // level or plumb within 6 degrees is made exact
 const JOIN_TURN = 50; // degrees: branches turning less than this through a junction are one stroke
 const SAME_PLACE = 4; // pixels: thinning can leave one junction as a few pixels, with chains no longer than this between them
+const PLACE_SPAN = 8; // pixels: such a junction is no wider or taller than this
 const STRAIGHT = 30; // degrees: long branches turning less than this across such a junction are one straight stem
 const SMOOTH_TURN = 12; // degrees: a node turning more than this is a corner
 const RULE_GAP = 1.18; // widths within 18% of each other share a rule
@@ -212,9 +213,16 @@ function joined(chains, W) {
   /** @type {Map<number, number>} */
   const place = new Map();
   const placeOf = (/** @type {number} */ p) => { for (let q = place.get(p); q !== undefined; q = place.get(p)) p = q; return p; };
+  // A diagonal can thin to a staircase of such short chains, end to end: that is a stroke, not a place, so a place stays small.
+  /** @type {Map<number, number[]>} a place's own pixel -> the pixels it takes in */
+  const within = new Map();
   for (const c of chains) {
     const a = placeOf(c[0]), b = placeOf(c[c.length - 1]);
-    if (c.length <= SAME_PLACE && a !== b) place.set(a, b);
+    if (c.length > SAME_PLACE || a === b) continue;
+    const both = [...(within.get(a) ?? [a]), ...(within.get(b) ?? [b])], xs = both.map((p) => p % W), ys = both.map((p) => (p / W) | 0);
+    if (Math.max(...xs) - Math.min(...xs) >= PLACE_SPAN || Math.max(...ys) - Math.min(...ys) >= PLACE_SPAN) continue;
+    place.set(a, b);
+    within.set(b, both);
   }
   /** @type {Map<number, { i: number, start: boolean }[]>} */
   const spread = new Map();
