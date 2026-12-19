@@ -103,8 +103,7 @@ const ENVELOPE_PARTS = 3;
  *
  * A letter with an inline (issue #461), a thin channel of paper down each stroke, reads the same way:
  * the channels filled, so the walls either side are not read as strokes of their own, and inline
- * gives the channel in font units. inline: false reads such ink as drawn (compare and score do, since
- * the drawing carries the channel as a live treatment); lineFill: false does the same for a line-fill
+ * gives the channel in font units. inline: false reads such ink as drawn; lineFill: false does the same for a line-fill
  * (the stroke reader, whose monoline strokes look like one).
  * @param {Reference} r @param {PixelBox} box @param {number} scale font units per pixel
  * @param {{ asDrawn?: boolean, lineFill?: boolean, inline?: boolean }} [opts]
@@ -302,8 +301,10 @@ export function matchReference(r0, place, paths, { region = null, asDrawn = fals
   // fill. The silhouette is read first, on the region or on the whole image's ink, so the window
   // below grows by the envelope's parts and a strand the drawing misses still counts.
   // An inline reference is compared as drawn, channel and all: the drawing carries the channel as a live treatment.
-  const sil = silhouetteOf(r0, region ? regionBox(r0, region, place) : whole(r0), tf.scale, { asDrawn, inline: false });
-  const r = sil.ref;
+  // What was read of the channel goes with the result, so a solid drawing's miss can be explained (#537).
+  const sil = silhouetteOf(r0, region ? regionBox(r0, region, place) : whole(r0), tf.scale, { asDrawn });
+  const inline = sil.inline && { ...sil.inline, note: 'looks like an inline: compared as drawn, channel and all' };
+  const r = inline ? r0 : sil.ref;
   let win;
   if (region) win = regionBox(r, region, place);
   else {
@@ -317,7 +318,7 @@ export function matchReference(r0, place, paths, { region = null, asDrawn = fals
     const pad = Math.round(0.04 * Math.max(win.x1 - win.x0, win.y1 - win.y0)) + 2;
     win = { x0: Math.max(0, win.x0 - pad), y0: Math.max(0, win.y0 - pad), x1: Math.min(r.width, win.x1 + pad), y1: Math.min(r.height, win.y1 + pad) };
   }
-  return { result: { ...compareMasks(r.mask, drawn, r.width, r.height, win, tf), passAt: PASS_IOU, ...(sil.fill ? { lineFill: sil.fill } : {}) }, drawn, win, tf, ref: r };
+  return { result: { ...compareMasks(r.mask, drawn, r.width, r.height, win, tf), passAt: PASS_IOU, ...(sil.fill ? { lineFill: sil.fill } : {}), ...(inline ? { inline } : {}) }, drawn, win, tf, ref: r };
 }
 
 /**
@@ -353,7 +354,7 @@ export function scoreReference(r0, place, paths, { region = null, capHeight, asD
   // r is already the silhouette where the reference is a line-fill, so both briefs read solid shapes.
   const reference = briefReference(r, place, { region: window, capHeight, fixed: true, side: 'the reference', asDrawn: true });
   const drawing = briefReference(outline, place, { region: window, capHeight, fixed: true, loops, side: 'the outline', asDrawn: true });
-  return { window, ...scoringMatrix(reference, drawing), ...(result.lineFill ? { lineFill: result.lineFill } : {}) };
+  return { window, ...scoringMatrix(reference, drawing), ...(result.lineFill ? { lineFill: result.lineFill } : {}), ...(result.inline ? { inline: result.inline } : {}) };
 }
 
 /** A closed polygon with a point at least every step units along it, its corners kept. */
