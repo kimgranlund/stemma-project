@@ -589,7 +589,8 @@ function apply(/** @type {any} */ draft, /** @type {string} */ target, /** @type
   let added = 0;
   for (const edges of r.lines) {
     for (const edge of edges) {
-      const path = { id: newId(draft, 'p'), closed: true, points: /** @type {any[]} */ ([]) };
+      // A hatch is cut to its own master's outline, so no blend may pair its lines with another's (#540).
+      const path = { id: newId(draft, 'p'), closed: true, points: /** @type {any[]} */ ([]), ...(r.pattern === 'hatch' ? { perMaster: 'hatch' } : {}) };
       made.push(path);
       for (const p of edge) path.points.push({ id: newId(draft, 'n'), x: p.x, y: p.y, kind: 'node', nodeType: 'corner' });
       added += edge.length;

@@ -150,7 +150,7 @@ export function writeGlyphs(font, tree, sourcesDir, { now = Date.now(), omitSkip
     });
   }
   for (const n of skippedTreatments(label, skipped, { omitSkipped })) notes.add(n);
-  if (hatched.size && font.masters.length > 1) notes.add(`${[...hatched].slice(0, 5).join(', ')}${hatched.size > 5 ? ' and others' : ''} ${hatched.size === 1 ? 'carries a hatch, written' : 'carry a hatch, written'} as each master's own lines; Glyphs will find those masters incompatible unless their lines happen to match.`);
+  if (hatched.size && font.masters.length > 1) notes.add(`${[...hatched].slice(0, 5).join(', ')}${hatched.size > 5 ? ' and others' : ''} ${hatched.size === 1 ? 'carries a hatch, written' : 'carry a hatch, written'} as each master's own lines, which are not meant to interpolate: Glyphs pairs lines by their order, so it will find those masters incompatible or blend the wrong lines.`);
   if (treated) notes.add(`${treated} glyph${treated === 1 ? ' is' : 's are'} written with live treatments drawn in, as the canvas shows them; the treatments themselves stay in Stemma.`);
 
   const kerningLTR = {};
