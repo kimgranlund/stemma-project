@@ -8,7 +8,7 @@
 // nothing says so, and Escape clears it; Find runs a find from its Run button, lists the matches as a row per glyph
 // with its count, and each row opens the glyph and selects its matches in the master in view, also after another row; the
 // rows follow a deleted point, a renamed glyph and a deleted glyph, and an edit that changes none writes nothing; a
-// command that is not a find hides the matches; an example row fills the field with its whole line; there are no page errors; and all
+// command that is not a find hides the matches, and so does opening another project; an example row fills the field with its whole line; there are no page errors; and all
 // visible text keeps 4.5:1 contrast.
 
 const { chromium } = require('playwright');
@@ -103,6 +103,16 @@ async function run(browser, scheme) {
   check(await page.isHidden('#find-matches'), `${scheme}: a command that is not a find hides the matches`);
   const example = await page.evaluate(() => { const b = document.querySelector('#examples .row-pick'); b.click(); return [b.title, b.textContent]; });
   check(await page.inputValue('#cli-input') === example[0] && example[1] === example[0], `${scheme}: an example row shows its whole line and fills the field`, JSON.stringify(example));
+
+  // Another project opened while another pane shows, then a find of the agent's with the same handle: the old rows are over.
+  await page.fill('#cli-input', 'find all / all >> corner[sharp]');
+  await page.click('[data-cli-run]');
+  await page.waitForSelector('#find-matches:not([hidden])');
+  await openPane(page, 'glyphs');
+  await page.evaluate(async () => { const { session } = window.stemma; session.loadFont(structuredClone(session.font), { glyph: 'n' }); for (let i = 0; i < 4; i++) await session.tools.find('n / all >> handle'); });
+  await openPane(page, 'find');
+  await frames();
+  check(await page.isHidden('#find-matches'), `${scheme}: opening another project ends the matches`);
 
   check(!errors.length, `${scheme}: no page errors`, errors.join('; '));
   await page.close();
