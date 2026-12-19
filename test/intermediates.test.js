@@ -215,9 +215,9 @@ test('intermediates: a new layer takes ids and treatments from a layer the blend
     f.glyphs.o.layers.Black = makeLayer('o', 'Black', 800, [rect(40, 0, 720, 500)]);
     return f;
   };
-  const add = (/** @type {any} */ font, /** @type {number} */ wght) => {
+  const add = (/** @type {any} */ font, /** @type {number} */ wght, master = 'Light') => {
     const s = createSession({ font, glyph: 's' });
-    const r = /** @type {any} */ (s.tools.edit([{ op: 'addIntermediate', args: { glyph: 's', master: 'Light', location: { wght } } }], { why: 'Test' }));
+    const r = /** @type {any} */ (s.tools.edit([{ op: 'addIntermediate', args: { glyph: 's', master, location: { wght } } }], { why: 'Test' }));
     return { s, r, layer: /** @type {any} */ (Object.values(s.font.glyphs.s.intermediates ?? {})[0]) };
   };
   // Light takes no part at 800, has no trap and lists its points in another order.
@@ -238,6 +238,16 @@ test('intermediates: a new layer takes ids and treatments from a layer the blend
   const b = add(d, 500);
   assert.deepEqual(b.layer.treatments, [trap(20)]);
   assert.match(JSON.stringify(b.r.warnings), /treatmentsFromDonor.*has Light's/);
+  // A layer on Bold takes Bold's ids and Bold's trap, though Light comes first and weighs more at 500.
+  const e = three();
+  const bold = e.glyphs.s.layers.Bold;
+  bold.paths[0].points.forEach((/** @type {any} */ p, /** @type {number} */ i) => { p.id = `n${i + 41}`; });
+  bold.treatments = [{ ...trap(60), target: { node: 'n41' } }];
+  e.glyphs.s.layers.Light.treatments = [trap(20)];
+  const c = add(e, 500, 'Bold');
+  assert.deepEqual(c.layer.paths[0].points.map((/** @type {any} */ p) => p.id), bold.paths[0].points.map((/** @type {any} */ p) => p.id));
+  assert.deepEqual(c.layer.treatments, bold.treatments);
+  assert.match(JSON.stringify(c.r.warnings), /treatmentsFromDonor.*has Bold's/);
 });
 
 test('intermediates: a structural edit runs in the intermediate layers too, so they stay compatible', () => {
