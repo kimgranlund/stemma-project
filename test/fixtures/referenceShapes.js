@@ -108,3 +108,26 @@ export function linedC({ outer = 150, inner = 102, lines = 6, weight = 3.2, open
   }
   return { width: size, height: size, mask, solid };
 }
+
+/**
+ * A letter of straight strokes 48 px wide, each drawn as six even lines 3.2 px thick that stop short of
+ * the joints (issue #549), with 20 px of paper round it; solid is the letter they fill.
+ * @param {'T' | 'H' | 'L' | 'plus'} name
+ */
+export function linedLetter(name) {
+  // [x, y, width, height, the gap left at the start and the end of the stroke]; a stroke through a joint is two.
+  const [W, H, strokes, solids] = /** @type {Record<string, [number, number, number[][], number[][]]>} */ ({
+    T: [240, 336, [[0, 0, 96, 48, 0, 6], [144, 0, 96, 48, 6, 0], [96, 48, 48, 288, 8, 0]], [[0, 0, 240, 48], [96, 0, 48, 336]]],
+    H: [240, 336, [[0, 0, 48, 144, 0, 6], [0, 192, 48, 144, 6, 0], [192, 0, 48, 144, 0, 6], [192, 192, 48, 144, 6, 0], [48, 144, 144, 48, 8, 8]], [[0, 0, 48, 336], [192, 0, 48, 336], [0, 144, 240, 48]]],
+    L: [200, 336, [[0, 0, 48, 282, 0, 0], [54, 288, 146, 48, 0, 0]], [[0, 0, 48, 336], [0, 288, 200, 48]]],
+    plus: [288, 288, [[120, 0, 48, 120, 0, 6], [120, 168, 48, 120, 6, 0], [0, 120, 120, 48, 0, 6], [168, 120, 120, 48, 6, 0]], [[120, 0, 48, 288], [0, 120, 288, 48]]],
+  })[name];
+  const width = W + 40, height = H + 40, mask = new Uint8Array(width * height), solid = new Uint8Array(width * height);
+  for (const [x, y, w, h] of solids) for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) solid[(j + 20) * width + i + 20] = 1;
+  for (const [x, y, w, h, start, end] of strokes) for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) {
+    const upright = h > w || (w === 48 && h >= 96);
+    const across = upright ? i + 0.5 - x : j + 0.5 - y, along = upright ? j - y : i - x;
+    if (along >= start && along < (upright ? h : w) - end && Math.abs((across % 8) - 4) <= 1.6) mask[(j + 20) * width + i + 20] = 1;
+  }
+  return { width, height, mask, solid };
+}
