@@ -193,8 +193,7 @@ function appliedFacts(type, r) {
  * Bake treatments into ordinary nodes. ids: which ones (default all).
  * Baking a junction treatment removes overlap first. Treatments not baked stay
  * attached, and so does one that was skipped (its target is gone or ambiguous), so it can be recovered.
- * Baked paths are ordinary ones: the per-master mark of a drawn path is never stored (new path objects,
- * since the drawn layer is cached and shared).
+ * Baked paths are ordinary ones: the per-master mark of a drawn path is never stored.
  */
 export function bakeLayer(layer, env = {}, ids) {
   const all = layer.treatments ?? [];
