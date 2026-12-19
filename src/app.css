@@ -81,6 +81,9 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 
 .left-pane { position: relative; width: var(--left-pane); display: flex; flex-direction: column; min-height: 0; border-right: var(--border) solid var(--ground-edge); background: var(--ground-face); }
 .left-pane[hidden] { display: none; }
+/* A scroller places what is absolute inside it, above all visually hidden words: placed against the page instead, those
+   below the fold make the page itself scroll. */
+.pane-body, .tab-panel, .chat-log { position: relative; }
 .pane-body { flex: 1; overflow: auto; padding: var(--text-edge) var(--panel-inset); min-height: 0; }
 .pane h2, .tab-panel h2 { font-size: var(--text-ui); line-height: var(--line-ui); font-weight: 600; color: var(--ink); margin: var(--inset) 0 var(--text-edge); }
 .pane h3, .samples-popover h3 { font-size: var(--text-ui); line-height: var(--line-ui); color: var(--ink); font-weight: 600; margin: var(--gap-fields) 0 var(--gap-label); }
@@ -577,8 +580,6 @@ svg.proof { display: block; margin: var(--text-edge) var(--page-inset) var(--pag
 .alt-calt { cursor: pointer; }
 [data-subpane="alternates"] .warn, .alternates-pairs li[data-review] > .icon { color: var(--warn); }
 .alternates-trace li[data-rule] code.row-name { color: var(--accent-text); }
-/* The rows hold their visually hidden words, which are absolute: placed against the pane outside its scroller, those below the fold made the page scroll. */
-.alternates-pairs li, .alternates-trace li { position: relative; }
 .proof-missing { fill: none; stroke: var(--muted); stroke-dasharray: 3 3; }
 .proof-master { fill: var(--muted); font-size: var(--text-ui); }
 .proof-gap { fill: transparent; cursor: col-resize; }
@@ -686,8 +687,6 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
 .kern-list th.num, .kern-list td.num { text-align: end; }
 .kern-list th button { --button-face: transparent; --button-edge: transparent; --button-face-hover: var(--row-hover-face); --button-edge-hover: transparent; --button-face-disabled: transparent; --button-edge-disabled: transparent; min-block-size: var(--control-h-inline); padding: 0 var(--composite-edge); color: inherit; }
 .kern-list th[aria-sort] button { color: var(--ink); font-weight: 600; }
-/* Holds its visually hidden "wins", which is absolute and would otherwise stretch the page below a long pane. */
-.kern-candidates > li { position: relative; }
 .kern-list td { block-size: var(--control-h); }
 .kern-list input[type="number"] { inline-size: 5em; text-align: end; font-variant-numeric: tabular-nums; }
 .kern-find { margin-block-end: var(--text-edge); }
