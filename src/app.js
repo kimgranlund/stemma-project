@@ -39,6 +39,7 @@ import { mountProblems } from './ui/problems.js';
 import { mountScenes } from './ui/sceneViews.js';
 import { mountSamplesPopover } from './ui/samplesPopover.js';
 import { mountCmdk } from './ui/cmdk.js';
+import { keepFocusOnMove } from './ui/rowFocus.js';
 import { createViewState } from './ui/viewState.js';
 import { mountProposals } from './ui/proposalsPanel.js';
 import { mountInfo } from './ui/infoPanel.js';
@@ -69,6 +70,8 @@ try {
     onError: (e) => diagnostics.record({ source: 'worker', message: `${e.name && e.name !== 'Error' ? `${e.name}: ` : ''}${e.message}`, stack: e.stack, detail: `worker ${e.worker}${e.task ? `, job ${e.task}` : ''}` }),
   });
 } catch (err) { console.warn('Workers unavailable, font-wide jobs run on the main thread', err); }
+
+keepFocusOnMove(Element.prototype); // before any list is drawn
 
 // Before anything is mounted: labels name the key the canvas takes, Cmd or Ctrl.
 document.documentElement.toggleAttribute('data-ctrl-keys', !IS_MAC);

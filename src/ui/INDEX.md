@@ -31,6 +31,7 @@ Page chrome outside the canvas: layout, the File menu, decision cards, problems,
 | `questionCards.js` | Questions with choices, and canvas threads. |
 | `recentFinds.js` | The Find pane's recent lines (docs/design/screen-layout.md, 2026-12-18): the last finds run there, newest first, as rows that fill the field, like the examples below them. |
 | `redraw.js` | Listeners on markup that is thrown away and drawn again (P7; recipe in src/ui/INSTRUCTIONS.md). |
+| `rowFocus.js` | Keyboard focus through a move of the element that holds it, for browsers without Element.moveBefore (WebKit 27.2, checked 19 December 2026; #638). |
 | `samplesPopover.js` | Samples in the Proof bar (docs/design/screen-layout.md, 2026-12-18): saved proof texts, recalled into the Proof scene and compared against a build, opened from the bar's Samples … |
 | `sceneViews.js` | The scene buttons in the header and the three scenes that are views of the font rather than the editing stage: Proof, Grid and Table (docs/design/screen-layout.md). |
 | `shortcuts.js` | The keyboard shortcuts sheet (docs/design/screen-layout.md, 2026-12-19): every canvas shortcut in one dialog, opened with Cmd-/ (Ctrl-/) or the ⌘/ button in the Selection pane's … |
