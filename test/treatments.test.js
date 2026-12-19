@@ -1456,3 +1456,35 @@ test('#461 slice 2b: joinedSkeleton returns the pieces it added, as the strokes\
   assert.ok(Math.abs(bridge[0].y - 650) < 2 && Math.abs(bridge[1].y - 650) < 2, 'the bridge runs along the bar\'s centre line');
   assert.ok(Math.abs(carried[1].y - 650) < 2 && Math.abs(carried[1].x - 200) < 2, `the stem meets the bar at 200, 650, not ${carried[1].x}, ${carried[1].y}`);
 });
+
+test('#521: a treatment whose lengths are given per master bakes to what it drew, in every master', async () => {
+  const cases = /** @type {const} */ ([
+    ['o', 'fillLines', { shape: '*' }, { pattern: 'concentric', count: 3, weight: { Light: 4, Bold: 9 } }],
+    ['o', 'fillLines', { shape: '*' }, { pattern: 'hatch', step: { Light: 14, Bold: 20 }, weight: { Light: 4, Bold: 8 } }],
+    ['o', 'inline', { shape: '*' }, { width: { Light: 8, Bold: 16 } }],
+  ]);
+  for (const [glyph, type, target, params] of cases) {
+    const s = createSession({ font: createSampleFont(), glyph });
+    s.tools.edit([{ op: 'attachTreatment', glyph, args: { type, target, params } }], { why: 'Test', glyph });
+    const drawn = s.font.masters.map((/** @type {any} */ m) => liveLayer(s.font.glyphs[glyph].layers[m.id], treatmentEnv(s.font, m.id)));
+    assert.ok(drawn.every((d) => d.applied.length === 1), `${type} draws in every master`);
+    const r = s.tools.edit([{ op: 'bakeTreatments', glyph, args: {} }], { why: 'Test', glyph, caller: 'person' });
+    assert.ok(!r.proposal, 'the person\'s bake applies');
+    s.font.masters.forEach((/** @type {any} */ m, /** @type {number} */ i) => {
+      const layer = s.font.glyphs[glyph].layers[m.id];
+      assert.equal(layer.treatments, undefined);
+      const say = `${type} ${/** @type {any} */ (params).pattern ?? ''} in ${m.name}`;
+      assert.equal(layer.paths.length, drawn[i].layer.paths.length, say);
+      // A bake rounds to whole units and may join short curves, so the outlines are compared, not the nodes.
+      const off = (/** @type {any} */ q, /** @type {any[]} */ poly) => Math.min(...poly.map((a, k) => {
+        const b = poly[(k + 1) % poly.length], dx = b.x - a.x, dy = b.y - a.y, l = dx * dx + dy * dy;
+        const t = l ? Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / l)) : 0;
+        return Math.hypot(q.x - a.x - t * dx, q.y - a.y - t * dy);
+      }));
+      layer.paths.forEach((/** @type {any} */ p, /** @type {number} */ k) => {
+        const baked = flattenPath(p, 8), live = flattenPath(drawn[i].layer.paths[k], 8);
+        assert.ok(baked.every((q) => off(q, live) < 1) && live.every((q) => off(q, baked) < 1), `${say}, path ${k + 1}`);
+      });
+    });
+  }
+});

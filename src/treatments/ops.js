@@ -6,7 +6,7 @@
 // union; the agent's removeOverlap becomes a proposal (settings.agent.alwaysPropose, src/core/policy.js).
 
 import { S } from '../core/schema.js';
-import { localId, findPoint, findPath, segmentById } from '../core/model.js';
+import { localId, findPoint, findPath, segmentById, masterOfTarget } from '../core/model.js';
 import { pathOps, inkOutline } from '../pathops/index.js';
 import { treatments, bakeLayer, targetId, junctionCrossings } from './index.js';
 import { shapePaths } from './fillLines.js';
@@ -23,7 +23,7 @@ const target = {
 
 const env = {
   type: 'object',
-  description: 'Font context for lengths: { unitsPerEm, master: { id, name }, defaults: { inkTrap: {...} } }. The session fills it in.',
+  description: 'Font context for lengths: { unitsPerEm, masters: { m1: { id, name } }, defaults: { inkTrap: {...} } }. The session fills it in.',
 };
 
 function localTarget(t) {
@@ -185,7 +185,9 @@ export function register(registry) {
       // A smart layer never holds treatments (attaching is not structural), so there the ids are simply not here.
       if (unknown.length && !layer.smartId) ctx.fail(`no treatment ${unknown.join(', ')} on this layer. Treatments: ${have.map((t) => t.id).join(', ') || 'none'}`);
       if (!have.length) { ctx.warn('noTreatments', 'this layer has no live treatments to bake'); return { baked: [] }; }
-      const r = bakeLayer(layer, e, ids);
+      // The master is the layer's own, so a length given per master bakes as it is drawn (#521).
+      const master = /** @type {{ masters?: Record<string, any> }} */ (e).masters?.[masterOfTarget(ctx.env?.target ?? '')];
+      const r = bakeLayer(layer, master ? { ...e, master } : e, ids);
       // A treatment whose target is gone is not baked away: refuse, so the layer and history stay as they are.
       if (r.skipped.length) {
         const list = r.skipped.map((s) => `${s.id} at ${s.target} (${s.reason})`).join(', ');
