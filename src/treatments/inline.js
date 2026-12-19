@@ -1,6 +1,7 @@
 // The inline: one channel of the paper colour cut along each stroke's centre line, through its
 // junctions, as in an inline display face (GitHub #461, slice 2b). The letter keeps its outline;
-// the channel's contours are added after it, wound as holes.
+// the channel's contours are added after it, wound as holes. With end through (#519) the channel
+// runs out of each terminal, and inlineThrough.js joins its edges to the outline there.
 //
 //        ┌──────────────┐          The strokes come from the joined skeleton (skeleton.js): an
 //        │ ┌──────────┐ │ ← stop   H's stems run foot to top, and its bar meets both. Each stroke
@@ -28,6 +29,7 @@ import { polygonArea, pointInPolygon, lineIntersection, round2 as round, polygon
 import { resolveLength } from './inkTrap.js';
 import { shapePaths, partsOfShape, distanceToEdges } from './fillLines.js';
 import { skeletonOf, joinedSkeleton, signature } from './skeleton.js';
+import { outlineOf, openEnds, openingsKey, wallsBeside, joinArcs } from './inlineThrough.js';
 
 /** @import { Vec } from '../core/types.js' */
 
@@ -40,7 +42,6 @@ const CAP = 1.25; // the usable width is a stroke's width capped at this many ti
 const DEEP = 0.35; // deep ink lies at least this many stems from the outline
 const CORNER = 30; // degrees: a centre line that turns more within CORNER_SPAN samples has a corner
 const CORNER_SPAN = 3;
-const FOLLOW_UP = 519; // GitHub issue for end through
 const TOLERANCE = 0.5; // units the wall check forgives, for rounding
 
 export const inline = {
@@ -91,8 +92,7 @@ function plan(layer, target, params, env = {}) {
   const shape = target.startsWith('shape:') ? target.slice(6) : target;
   const where = shape === '*' ? (env.glyphs?.[layer.glyph]?.name ?? layer.glyph ?? 'the glyph') : shape;
   const end = params.end ?? 'stop';
-  if (end === 'through') return { ok: false, reason: `end through is not built yet (#${FOLLOW_UP}); use end stop` };
-  if (end !== 'stop') return { ok: false, reason: `end is stop or through, not ${end}` };
+  if (end !== 'stop' && end !== 'through') return { ok: false, reason: `end is stop or through, not ${end}` };
   const read = readShape(layer, shape, where, env);
   if ('reason' in read) return { ok: false, reason: read.reason };
   const ref = firstLayer(layer, env);
@@ -111,21 +111,99 @@ function plan(layer, target, params, env = {}) {
   }
   /** @type {P[][]} */
   const loops = [];
+  /** @type {{ source: any, contours: any[][] }[]} */
+  const opened = [];
+  const through = end === 'through';
   const facts = { width: 0, offset: 0, endWall: /** @type {number | null} */ (null), stem: 0 };
   // One stem for the whole glyph, its widest stroke's, so a length such as '0.15stem' is the same in every part.
-  const stem = Math.max(...read.parts.flatMap((/** @type {any} */ part) => part.strokes.map((/** @type {Stroke} */ st) => st.median)));
+  const stem = stemOf(read.parts);
+  const firstKeys = through && want ? openingsOfFirst(want, ref, params, env, where) : { keys: [] };
+  if ('reason' in firstKeys) return { ok: false, reason: `the first master's inline of ${where} cannot run through its ends (${firstKeys.reason}), so this master has nothing to match` };
   for (const [k, part] of read.parts.entries()) {
-    const built = buildPart(part, params, { env, where, stem, upm: read.upm, counts: want ? want.parts[k].counts : part.counts, flips: want ? want.parts[k].flips : part.flips });
+    const built = buildPart(part, params, { env, where, stem, upm: read.upm, counts: want ? want.parts[k].counts : part.counts, flips: want ? want.parts[k].flips : part.flips, through, openKey: firstKeys.keys[k] ?? null });
     if ('reason' in built) return { ok: false, reason: built.reason };
     loops.push(...built.loops);
+    opened.push(...built.opened);
     Object.assign(facts, { width: round(built.w), offset: round(built.off), endWall: built.endWall == null ? null : round(built.endWall), stem: round(stem) });
   }
-  return { ok: true, end, ...facts, contours: loops.length, skippedParts: read.skipped, loops };
+  // An end wall belongs to a stopped end; one left over from stop is kept on the treatment and said to do nothing.
+  const ignored = through && params.endWall != null ? { ignored: ['endWall'] } : {};
+  return { ok: true, end, ...facts, contours: loops.length + opened.reduce((n, o) => n + o.contours.length, 0), skippedParts: read.skipped, loops, ...(through ? { opened } : {}), ...ignored };
 }
 
-/** Put the channel's contours after the letter's own paths, on a draft layer. */
+/** The glyph's stem: its widest stroke's median width. @param {{ strokes: Stroke[] }[]} parts */
+const stemOf = (parts) => Math.max(...parts.flatMap((part) => part.strokes.map((st) => st.median)));
+
+/**
+ * The first master's openings, one key a part, with its own width and offset; kept on its cached
+ * reading by those lengths, so a frame of another master does not find them again.
+ * @param {any} first referenceOf's reading @param {any} refLayer @param {any} params @param {any} env @param {string} where
+ * @returns {{ keys: string[] } | { reason: string }}
+ */
+function openingsOfFirst(first, refLayer, params, env, where) {
+  const id = refLayer.masterId, master = env.masters?.find((/** @type {any} */ m) => m.id === id) ?? { id, name: id };
+  const lengths = lengthsOf({ ...params, endWall: null }, { stem: stemOf(first.parts), unitsPerEm: unitsPerEmOf(env), master });
+  if ('reason' in lengths) return lengths;
+  const { w, off } = lengths, key = `${w} ${off}`;
+  first.openings ??= new Map();
+  if (!first.openings.has(key)) {
+    const keys = [];
+    /** @type {any} */
+    let out = null;
+    for (const part of first.parts) {
+      const r = openPart(part, part.flips, { w, off, where });
+      if ('reason' in r) { out = { reason: r.reason }; break; }
+      keys.push(openingsKey(r.openings));
+    }
+    first.openings.set(key, out ?? { keys });
+  }
+  return first.openings.get(key);
+}
+
+/** Each stroke's offset to its own left: left of its reference direction, or outward on a ring. @param {Stroke[]} strokes @param {boolean[]} flips @param {number} off */
+const shiftsOf = (strokes, flips, off) => strokes.map((st, k) => (st.closed ? (polygonArea(st.points) > 0 ? -off : off) : flips[k] ? -off : off));
+
+/**
+ * One part's open ends, or why one cannot open, in words.
+ * @param {{ strokes: Stroke[], paths: any[] }} part @param {boolean[]} flips @param {{ w: number, off: number, where: string }} o
+ * @returns {{ openings: import('./inlineThrough.js').Opening[], outlines: import('./inlineThrough.js').Outline[] } | { reason: string }}
+ */
+function openPart(part, flips, { w, off, where }) {
+  const outlines = part.paths.map((p) => outlineOf(p, STEPS));
+  const r = openEnds(part.strokes, outlines, { w, off, need: 2 * w + 2 * Math.abs(off), shift: shiftsOf(part.strokes, flips, off) });
+  if ('openings' in r) return { ...r, outlines };
+  const near = `near ${at(r.at)}`;
+  const reasons = {
+    room: `the stroke ${near} in ${where} has no room near its end for an inline ${round(w)} wide; give a smaller width or offset`,
+    thin: `the stroke ${near} in ${where} is too thin or too pointed at its end for an inline to run through; use end stop`,
+    split: `the end ${near} in ${where} opens onto two paths at once; use end stop`,
+    direction: `the path ${near} in ${where} runs the wrong way round, so its end cannot open; correct its direction first`,
+    node: `the inline in ${where} would cross the outline on its node ${near}; change its width or offset a little`,
+    loose: `the end ${near} in ${where} has ink beside the inline that would come loose; use end stop`,
+  };
+  return { reason: reasons[r.refused] };
+}
+
+/** Put the channel's contours after the letter's own paths, on a draft layer, and an opened path's pieces in its place. */
 function apply(/** @type {any} */ draft, /** @type {string} */ target, /** @type {any} */ r) {
   let added = 0;
+  // The pieces hold the outline the plan read, so another treatment's change to it would be lost.
+  const same = (/** @type {any} */ p, /** @type {any} */ q) => p?.points.length === q.points.length && q.points.every((/** @type {any} */ a, /** @type {number} */ i) => a.id === p.points[i].id && a.x === p.points[i].x && a.y === p.points[i].y);
+  const moved = (r.opened ?? []).find((/** @type {any} */ o) => !same(draft.paths.find((/** @type {any} */ p) => p.id === o.source.id), o.source));
+  if (moved) return { ok: false, reason: `another treatment has changed ${moved.source.id}, which this inline runs through; detach or bake it first` };
+  for (const { source, contours } of r.opened ?? []) {
+    const i = draft.paths.findIndex((/** @type {any} */ p) => p.id === source.id);
+    const pieces = contours.map((/** @type {any[]} */ spots, /** @type {number} */ c) => ({
+      ...draft.paths[i],
+      id: c ? newId(draft, 'p') : source.id,
+      points: spots.map((s) => {
+        if (s.keep) return { ...s.keep };
+        added++;
+        return { id: s.id ?? newId(draft, 'n'), x: s.x, y: s.y, kind: s.kind, ...(s.kind === 'node' ? { nodeType: 'corner' } : {}) };
+      }),
+    }));
+    draft.paths.splice(i, 1, ...pieces);
+  }
   for (const loop of r.loops) {
     const path = { id: newId(draft, 'p'), closed: true, points: /** @type {any[]} */ ([]) };
     for (const p of loop) path.points.push({ id: newId(draft, 'n'), x: p.x, y: p.y, kind: 'node', nodeType: 'corner' });
@@ -164,7 +242,7 @@ function readShape(layer, shape, where, env) {
     const r = readPart(own, upm, where);
     if ('skip' in r) { skipped.push(own[0].id); keys.push('skip'); ids.push(own.map((p) => p.id)); continue; }
     if ('reason' in r) return { reason: r.reason };
-    parts.push({ ...r, outerSign: Math.sign(polygonArea(part.outer)), loops: [part.outer, ...part.counters], slot: keys.length });
+    parts.push({ ...r, outerSign: Math.sign(polygonArea(part.outer)), loops: [part.outer, ...part.counters], paths: own, slot: keys.length });
     keys.push(r.key);
     ids.push(own.map((p) => p.id));
   }
@@ -191,7 +269,7 @@ function referenceOf(refLayer, ids, where, env) {
         const r = readPart(part, unitsPerEmOf(env), where);
         if ('skip' in r) { keys.push('skip'); continue; }
         if ('reason' in r) { out = { reason: r.reason }; break; }
-        parts.push({ counts: r.counts, flips: r.flips, origins: r.origins });
+        parts.push({ counts: r.counts, flips: r.flips, origins: r.origins, strokes: r.strokes, paths: part });
         keys.push(r.key);
       }
       out ??= { key: keys.join(' || '), parts };
@@ -442,19 +520,22 @@ function crossings(a, b) {
  * first master's counts, the edges cut and spliced, then traced, wound and checked.
  * @param {any} part readPart's result plus outerSign and loops
  * @param {any} params
- * @param {{ env: any, where: string, stem: number, upm: number, counts: number[][], flips: boolean[] }} o stem: the glyph's widest stroke's median width
+ * @param {{ env: any, where: string, stem: number, upm: number, counts: number[][], flips: boolean[], through: boolean, openKey: string | null }} o stem: the glyph's widest stroke's median width; openKey: the first master's openings, to match
  */
-function buildPart(part, params, { env, where, stem, upm, counts, flips }) {
+function buildPart(part, params, { env, where, stem, upm, counts, flips, through, openKey }) {
   /** @type {Stroke[]} */
   const strokes = part.strokes;
-  const lengths = lengthsOf(params, { stem, unitsPerEm: upm, master: env.master });
+  const lengths = lengthsOf(through ? { ...params, endWall: null } : params, { stem, unitsPerEm: upm, master: env.master });
   if ('reason' in lengths) return lengths;
   const { w, off, endWall } = lengths, need = 2 * w + 2 * Math.abs(off);
-  // The offset, signed for each stroke's own direction: left of its reference direction, or outward on a ring.
-  const shift = strokes.map((st, k) => (st.closed ? (polygonArea(st.points) > 0 ? -off : off) : flips[k] ? -off : off));
+  const shift = shiftsOf(strokes, flips, off);
   const stopped = stopEnds(strokes, { w, off, endWall, need });
   if ('thin' in stopped) return { reason: `the stroke near ${at(stopped.thin)} in ${where} is too thin for an inline ${round(w)} wide: it needs ${round(need)}, but is at most ${round(stopped.most)}` };
   const { span, ends } = stopped;
+  const open = through ? openPart(part, flips, { w, off, where }) : { openings: [], outlines: [] };
+  if ('reason' in open) return open;
+  if (openKey != null && openingsKey(open.openings) !== openKey) return { reason: `the inline in ${where} leaves ${env.master?.name ?? 'this master'}'s outline by other segments than the first master's; make the ends match, or change the width or offset` };
+  for (const o of open.openings) { span[o.k][o.e] = o.at; ends[o.k][o.e] = Infinity; }
 
   const met = cutMeets(strokes, span, { shift, w, off });
   if ('miss' in met) return { reason: `the inline in ${where} misses the edge of the stroke it meets near ${at(met.miss)}; try a smaller offset` };
@@ -472,22 +553,30 @@ function buildPart(part, params, { env, where, stem, upm, counts, flips }) {
   }
 
   const cell = upm / CELL;
-  const tooClose = wallCheck(built, part.loops, { shift, ends, w, cell });
+  const walls = open.openings.length ? wallsBeside(open.outlines, open.openings, strokes) : part.loops;
+  const tooClose = wallCheck(built, part.loops, walls, { shift, ends, w, cell });
   if (tooClose) return { reason: `the inline in ${where} comes closer to the outline than one wall near ${at(tooClose)}; try a smaller width or offset` };
+  // An open end's edges end on the outline, as a meeting end's do on its host.
+  for (const o of open.openings) meetEnds.set(`${o.k} ${o.e}`, o.e ? [o.leave.pt, o.arrive.pt] : [o.arrive.pt, o.leave.pt]);
   const bent = cutEdges(built, part.sk, { shift, meetEnds, w });
   if (bent) return { reason: `the inline in ${where} folds near ${at(bent)}; try a smaller width or offset` };
-  const traced = traceLoops(built);
+  const traced = traceLoops(built, open.openings.map((o) => o.leave.pt));
   if ('fold' in traced) return { reason: `the inline in ${where} folds near ${at(traced.fold)}; try a smaller width or offset` };
   // The channel is a hole in the ink: wound against the letter's outline, and an island inside a ring with it.
   const loops = traced.loops.map((t) => (part.outerSign > 0 ? [t[0], ...t.slice(1).reverse()] : t));
-  const folded = foldsAt(loops);
+  const joined = open.openings.length ? joinArcs(open.outlines, open.openings, traced.chains) : { opened: [] };
+  if ('fold' in joined) return { reason: `two ends of ${where} open onto the same stretch of outline near ${at(joined.fold)}; use end stop` };
+  const folded = foldsAt([...loops, ...joined.opened.flatMap((o) => o.contours.map(polylineOf))]);
   if (folded) return { reason: `the inline in ${where} folds near ${at(folded)}; try a smaller width or offset` };
 
   // Deep ink is judged against this part's own strokes, so a light part beside a heavy one is still checked.
   const missed = uncovered(part.sk.balls, strokes, DEEP * Math.max(...strokes.map((st) => st.median)), cell);
   if (missed) return { reason: `part of ${where} near ${at(missed)} has no stroke; the inline would miss it. Apply it to the other paths only, or draw that part as a stroke` };
-  return { loops, w, off, endWall };
+  return { loops, opened: joined.opened, w, off, endWall };
 }
+
+/** An opened contour as a polyline, for the fold check. @param {import('./inlineThrough.js').Spot[]} spots @returns {P[]} */
+const polylineOf = (spots) => flattenPath(/** @type {any} */ ({ closed: true, points: spots.map((s, i) => ('keep' in s ? s.keep : { id: `x${i}`, ...s })) }), STEPS);
 
 /**
  * The channel's width, offset and end wall, resolved against the glyph's stem and master.
@@ -704,12 +793,12 @@ function resampleStroke(k, st, { counts, span, hostSpans, crossSpans, w, off, ne
  * (width / 2, so width in all) from the part's own outline and stays in the ink along every
  * segment. Near a stopped end the nearest ink is the terminal, an end wall beyond the channel's
  * cap. Returns the first point too close, or null.
- * @param {{ k: number, st: Stroke, C: P[] }[]} built @param {Vec[][]} outline
+ * @param {{ k: number, st: Stroke, C: P[] }[]} built @param {Vec[][]} outline the ink @param {Vec[][]} walls the outline that counts as wall: all of it, or what open ends leave
  * @param {{ shift: number[], ends: number[][], w: number, cell: number }} o
  * @returns {P | null}
  */
-function wallCheck(built, outline, { shift, ends, w, cell }) {
-  const dist = distanceToEdges(outline, 4 * cell);
+function wallCheck(built, outline, walls, { shift, ends, w, cell }) {
+  const dist = distanceToEdges(walls, 4 * cell);
   const inInk = (/** @type {P} */ p) => outline.filter((/** @type {Vec[]} */ l) => pointInPolygon(p, l)).length % 2 === 1;
   for (const b of built) {
     const { C, st } = b, n = C.length, d = shift[b.k];
@@ -795,11 +884,12 @@ function cutEdges(built, sk, { shift, meetEnds, w }) {
  * The channel's contours, traced: each channel's boundary runs with the channel on its left, the
  * pieces inside another channel dropped. Each loop starts at the first point of its lowest
  * stroke's left edge (else its right edge). A point that starts two pieces, or a piece with no
- * next, is a fold.
- * @param {{ k: number, st: Stroke, C: P[], L: P[], R: P[], drop: Set<string> }[]} built
- * @returns {{ loops: P[][] } | { fold: P }}
+ * next, is a fold. With open ends, the boundary from each point in opens runs to where it meets the
+ * outline again, and is returned as a chain.
+ * @param {{ k: number, st: Stroke, C: P[], L: P[], R: P[], drop: Set<string> }[]} built @param {P[]} opens
+ * @returns {{ loops: P[][], chains: P[][] } | { fold: P }}
  */
-function traceLoops(built) {
+function traceLoops(built, opens) {
   /** @type {{ a: P, b: P, k: number, edge: string, i: number }[]} */
   const segsAll = [];
   for (const b of built) {
@@ -825,6 +915,11 @@ function traceLoops(built) {
     from.set(s.a, i);
   }
   const used = new Uint8Array(segsAll.length);
+  const chains = opens.map((p) => {
+    const pts = [p];
+    for (let i = from.get(p); i != null && !used[i]; i = from.get(segsAll[i].b)) { used[i] = 1; pts.push(segsAll[i].b); }
+    return pts;
+  });
   /** @type {{ pts: P[], k: number, start: number }[]} */
   const traced = [];
   for (let i0 = 0; i0 < segsAll.length; i0++) {
@@ -850,7 +945,7 @@ function traceLoops(built) {
   // By lowest stroke, then in the order traced, which follows the segments' order and so is the
   // same in every master (an order by area would swap two islands whose sizes trade places).
   traced.sort((a, b) => a.k - b.k);
-  return { loops: traced.map((t) => t.pts) };
+  return { loops: traced.map((t) => t.pts), chains };
 }
 
 /**

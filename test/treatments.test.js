@@ -1324,7 +1324,7 @@ test('#461 slice 2b: the inline draws T, H, L and a plus in both masters with th
   assert.ok(Math.abs(lowest(T.plan('m-light')) - 42.5) < 0.01, `the stem's channel stops 42.5 above the foot, not ${lowest(T.plan('m-light'))}`);
   assert.ok(Math.abs(lowest(T.plan('m-light', { endWall: 10 })) - 10) < 0.01, 'endWall 10 stops it 10 above');
   for (const ew of [-1, 0, 0.001]) assert.match(T.plan('m-light', { endWall: ew }).reason, ew > 0 ? /endWall must be a length more than 0.*, which rounds to 0\)$/ : /endWall must be a length more than 0.*\(it is -?\d\)$/);
-  assert.match(T.plan('m-light', { end: 'through' }).reason, /end through is not built yet \(#519\)/);
+  assert.match(T.plan('m-light', { end: 'open' }).reason, /^end is stop or through, not open$/);
 });
 
 test('an inline refused for want of length says what helps, and that does (#531)', () => {
