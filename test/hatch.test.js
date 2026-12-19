@@ -12,6 +12,12 @@ import { polygonArea, pointInPolygon } from '../src/core/geometry.js';
 import { fillLines, partsOfShape } from '../src/treatments/fillLines.js';
 import { hatchParts, hatchStem } from '../src/treatments/hatchLines.js';
 import { liveLayer, treatmentEnv } from '../src/treatments/index.js';
+import { glyphAtPlaces, PER_MASTER } from '../src/core/interpolate.js';
+import { designAxesOf } from '../src/core/designspace.js';
+import { encodeLayers, decodeLayer } from '../src/workers/snapshot.js';
+import { handleTask } from '../src/workers/tasks.js';
+import { glyphAtInPool } from '../src/workers/jobs.js';
+import { flatPaths } from '../src/export/outlines.js';
 
 /** @import { Vec } from '../src/core/types.js' */
 
@@ -314,4 +320,54 @@ test('a piece whose ends close as one chord is counted with the slivers (Fable o
   const r = hatchParts(partsOfShape([bump, rect(800, 0, 100, 100)]), { angle: 0, step: 10, weight: 4, where: 'the bump' });
   assert.ok(r.ok);
   if (r.ok) assert.deepEqual({ pieces: r.lines.length, dropped: r.dropped }, { pieces: 15, dropped: 1 });
+});
+
+/** A font of a box B and a composite C of it, two masters, whose boxes are marked as drawn for one master when asked. */
+function boxFont(/** @type {boolean} */ marked) {
+  const metrics = { ascender: 750, capHeight: 700, xHeight: 500, baseline: 0, descender: -250 };
+  const masters = [{ id: 'm1', name: 'Light', location: { wght: 300 }, metrics }, { id: 'm2', name: 'Bold', location: { wght: 700 }, metrics }];
+  const B = { name: 'B', unicodes: [0x42], category: 'Letter', layers: /** @type {Record<string, any>} */ ({}) };
+  const C = { name: 'C', unicodes: [0x43], category: 'Letter', layers: /** @type {Record<string, any>} */ ({}) };
+  for (const [id, w] of /** @type {[string, number][]} */ ([['m1', 60], ['m2', 140]])) {
+    B.layers[id] = makeLayer('B', id, 300, [{ closed: true, points: [[50, 0], [50 + w, 0], [50 + w, 700], [50, 700]] }]);
+    if (marked) for (const p of B.layers[id].paths) p.perMaster = 'hatch';
+    C.layers[id] = { ...makeLayer('C', id, 300, []), components: [{ id: 'c1', base: 'B', transform: [1, 0, 0, 1, 0, 0] }] };
+  }
+  return /** @type {any} */ ({ familyName: 'Boxes', unitsPerEm: 1000, defaultMaster: 'm1', masters, glyphs: { B, C }, rev: 0, settings: { font: { derivedStyles: { m1: { angle: 9 } } } } });
+}
+
+test('a path drawn for one master does not blend, whatever the counts, and a blend never carries the mark (#540)', () => {
+  const place = [{ label: 'mid', location: { wght: 500 } }, { label: 'Light', location: { wght: 300 } }];
+  const axes = designAxesOf(boxFont(false));
+  const at = (/** @type {any} */ font) => glyphAtPlaces(font, 'B', place, { axes, draw: (l) => l });
+  const [mid, master] = at(boxFont(true));
+  assert.equal(mid.problem, PER_MASTER);
+  assert.equal(master.problem, undefined, 'a place on a master draws from it alone');
+  const blended = at(boxFont(false));
+  assert.equal(blended[0].problem, undefined);
+  for (const r of [master, ...blended]) assert.ok(r.layer?.paths.every((p) => !('perMaster' in p)), 'the blend has no such key');
+});
+
+test('the mark reaches the worker and a cubic path, and an unmarked path gets no key (#540)', async () => {
+  const over = (/** @type {boolean} */ marked) => {
+    const { layers } = boxFont(marked).glyphs.B;
+    return { layer: layers.m1, sent: decodeLayer(structuredClone(encodeLayers([{ glyph: 'B', master: 'm1', layer: layers.m1 }]).data[0])).paths[0], cubic: flatPaths(layers.m1, { glyphs: {} }).closed[0] };
+  };
+  for (const part of ['sent', 'cubic']) {
+    assert.equal(/** @type {any} */ (over(true))[part].perMaster, 'hatch', part);
+    assert.ok(!('perMaster' in /** @type {any} */ (over(false))[part]), part);
+  }
+  const font = boxFont(true), run = async (/** @type {any} */ task) => handleTask(structuredClone(task));
+  const r = await glyphAtInPool({ run }, font, 'B', [{ label: 'mid', location: { wght: 500 } }], { axes: designAxesOf(font), draw: (/** @type {any} */ l) => l });
+  assert.equal(r.reports[0].problem, PER_MASTER);
+});
+
+test('the variable font refuses a path drawn for one master, and its italic a composite of one too (#540)', async () => {
+  const { compileVariable } = await import('../src/export/variable.js');
+  const said = async (/** @type {any} */ font, /** @type {any} */ opts) => { try { return (await compileVariable(font, opts)) ? 'built' : 'nothing built'; } catch (err) { return /** @type {Error} */ (err).message; } };
+  assert.equal(await said(boxFont(false), {}), 'built');
+  assert.equal(await said(boxFont(false), { italic: true }), 'built');
+  const upright = await said(boxFont(true), {}), italic = await said(boxFont(true), { italic: true });
+  assert.match(upright, /1 glyph is not compatible between the masters: B .*drawn per master/);
+  assert.match(italic, /2 glyphs are not compatible between the masters: B .*C .*drawn per master/, 'the slant takes components apart');
 });

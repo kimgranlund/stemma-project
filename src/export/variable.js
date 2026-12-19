@@ -22,6 +22,7 @@ import { parseXML, firstElement } from '../formats/xml.js';
 import { fromElement, num } from '../formats/plist.js';
 import { featureVariations, variationLookups } from './featureVars.js';
 import { flatPaths, directionFlips, reversed, segmentList, compositeOK, asF2Dot14 } from './outlines.js';
+import { PER_MASTER } from '../core/interpolate.js';
 import { curvesToQuadratic } from './cu2qu.js';
 import { designModel, normalizeValue } from '../core/variation.js';
 import { boundsUnion, resolveInfo, postscriptName, notdefLayer, postNamesNote, caltForExport, weightValuesAreClasses } from './compile.js';
@@ -87,6 +88,7 @@ function compatibleGlyph(name, layers, flats, exported, maxErr) {
     }
   }
   const paths = layers.map((l, k) => flatPaths(l, flats[k]).closed);
+  if (paths.length > 1 && paths.some((ps) => ps.some((p) => p.perMaster))) return { problem: PER_MASTER };
   const n = paths[0].length;
   if (paths.some((p) => p.length !== n)) return { problem: `${paths.map((p) => p.length).join(' / ')} closed paths in the masters` };
   const flips = directionFlips(paths[0]);
