@@ -8,13 +8,13 @@ const seeded = (s) => () => (s = (s * 1664525 + 1013904223) % 4294967296) / 4294
 
 test('costFromEveryStart gives each start the summed squares that trying it would, for any length', () => {
   const r = seeded(5);
-  const ring = (n) => Array.from({ length: n }, () => ({ x: r() * 4 - 2, y: r() * 4 - 2 }));
+  const ring = (n) => ({ x: Float64Array.from({ length: n }, () => r() * 4 - 2), y: Float64Array.from({ length: n }, () => r() * 4 - 2) });
   for (const n of [1, 2, 3, 7, 8, 9, 31, 100]) {
     const a = ring(n), rings = [ring(n), ring(n)];
-    costFromEveryStart(a, rings).forEach((cost, j) => {
+    costFromEveryStart(a, rings[0], rings[1]).forEach((cost, j) => {
       assert.equal(cost.length, n);
       cost.forEach((c, k) => {
-        const tried = a.reduce((s, p, i) => { const q = rings[j][(i + k) % n]; return s + (p.x - q.x) ** 2 + (p.y - q.y) ** 2; }, 0);
+        const tried = a.x.reduce((s, x, i) => { const at = (i + k) % n; return s + (x - rings[j].x[at]) ** 2 + (a.y[i] - rings[j].y[at]) ** 2; }, 0);
         assert.ok(Math.abs(c - tried) < 1e-9, `${n} points, ring ${j}, start ${k}: ${c} for ${tried}`);
       });
     });

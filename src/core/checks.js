@@ -13,47 +13,50 @@ import { costFromEveryStart, matchesFromEveryStart } from './correlate.js';
 /** @typedef {{ id: string, path: string, y: number, metric: string, line: number, zone: number, place: 'on' | 'inside' | 'outside', off: number }} ZoneHit */
 /** What the layer checks read of a layer. @typedef {{ paths: Path[], components?: { id: string, base: string }[] }} CheckedLayer */
 
-/** How far apart two paths' points sit when paired by index, each path moved to its centre and scaled to unit spread
- * (root mean square). @param {{ x: number, y: number }[]} a @param {{ x: number, y: number }[]} b */
-function spreadCost(a, b) {
-  let s = 0;
-  for (let i = 0; i < a.length; i++) s += (a[i].x - b[i].x) ** 2 + (a[i].y - b[i].y) ** 2;
-  return Math.sqrt(s / a.length);
-}
-/** @param {Path['points']} pts */
+/** A path's points, moved to their centre and scaled to unit spread (root mean square): their places, and whether each is
+ * a handle (0), a corner (1) or another node (2). @typedef {{ x: Float64Array, y: Float64Array, types: Uint8Array }} Ring */
+/** @param {Path['points']} pts @returns {Ring} */
 function centred(pts) {
-  let x = 0, y = 0;
-  for (const p of pts) { x += p.x; y += p.y; }
-  x /= pts.length; y /= pts.length;
-  let s = 0;
-  for (const p of pts) s += (p.x - x) ** 2 + (p.y - y) ** 2;
-  s = Math.sqrt(s / pts.length) || 1;
-  return pts.map((p) => ({ x: (p.x - x) / s, y: (p.y - y) / s, kind: p.kind, corner: p.kind === 'node' && p.nodeType === 'corner' }));
+  const n = pts.length, x = new Float64Array(n), y = new Float64Array(n), types = new Uint8Array(n);
+  let mx = 0, my = 0, s = 0;
+  for (const p of pts) { mx += p.x; my += p.y; }
+  mx /= n; my /= n;
+  for (const p of pts) s += (p.x - mx) ** 2 + (p.y - my) ** 2;
+  s = Math.sqrt(s / n) || 1;
+  for (let i = 0; i < n; i++) {
+    const p = pts[i];
+    x[i] = (p.x - mx) / s; y[i] = (p.y - my) / s;
+    types[i] = p.kind !== 'node' ? 0 : p.nodeType === 'corner' ? 1 : 2;
+  }
+  return { x, y, types };
 }
-/** A handle, a corner node or any other node, as a number. @param {{ kind: string, corner: boolean }} p */
-const pointType = (p) => (p.kind !== 'node' ? 0 : p.corner ? 1 : 2);
-/** How many points bestInTurn compares before it gives up, for each point of the path. Paths in step need about 30 (#525). */
-const TURN_WORK = 64;
+/** The summed squared distance between two rings paired by index. @param {Ring} a @param {Ring} b */
+function squaresApart(a, b) {
+  let s = 0;
+  for (let i = 0; i < a.x.length; i++) s += (a.x[i] - b.x[i]) ** 2 + (a.y[i] - b.y[i]) ** 2;
+  return s;
+}
+/** How many points bestInTurn compares before it gives up, for each point of the path. Paths in step need about 22 at 3,000 points (#525). */
+const TURN_WORK = 32;
 /**
  * pairingMismatch's answer by trying each start in turn, giving a start up once it passes the best so far: the quicker way
  * for a small path or one in step. Undefined when that takes more than TURN_WORK comparisons a point.
- * @param {ReturnType<typeof centred>} A @param {ReturnType<typeof centred>} B @param {ReturnType<typeof centred>} back
+ * @param {Ring} A @param {Ring} B @param {Ring} back
  * @param {number} bar @param {number} tie
  * @returns {'reversed' | 'start' | null | undefined}
  */
 function bestInTurn(A, B, back, bar, tie) {
-  const n = A.length;
+  const n = A.x.length;
   let best = bar, left = TURN_WORK * n;
   /** @type {'reversed' | 'start' | null} */
   let found = null;
   for (const family of /** @type {const} */ (['start', 'reversed'])) {
-    const ring = family === 'start' ? B : back;
+    const { x, y, types } = family === 'start' ? B : back;
     for (let k = family === 'start' ? 1 : 0; k < n; k++) {
       let sum = 0, i = 0;
-      for (; i < n && sum < best; i++) {
-        const a = A[i], p = ring[i + k < n ? i + k : i + k - n];
-        if (p.kind !== a.kind || p.corner !== a.corner) break;
-        sum += (a.x - p.x) ** 2 + (a.y - p.y) ** 2;
+      for (let j = k; i < n && sum < best && types[j] === A.types[i]; i++) {
+        sum += (A.x[i] - x[j]) ** 2 + (A.y[i] - y[j]) ** 2;
+        if (++j === n) j = 0;
       }
       if (i === n && sum < best) { best = sum; found = family; }
       left -= i + 1;
@@ -81,21 +84,22 @@ export function pairingMismatch(ref, path) {
   const n = path.points.length;
   if (n < 2) return null;
   const A = centred(ref.points), B = centred(path.points);
-  const asIs = spreadCost(A, B);
-  // Identical, or a coordinate that is not a number (an outline other checks report): nothing to compare.
-  if (!(asIs > 0) || !Number.isFinite(asIs)) return null;
+  const asIs = squaresApart(A, B);
+  // The same shape but for its place, its size and rounding (the bar would then lie under the error of the sums below),
+  // or a coordinate that is not a number (an outline other checks report): nothing to compare.
+  if (!(asIs > 1e-10 * n) || !Number.isFinite(asIs)) return null;
   const back = centred(reversedPoints(path.points, path.closed));
-  const bar = (asIs / PAIRING_MARGIN) ** 2 * n;
-  const types = A.map(pointType);
-  if (!path.closed) return back.every((p, i) => pointType(p) === types[i]) && spreadCost(A, back) ** 2 * n < bar ? 'reversed' : null;
+  const bar = asIs / PAIRING_MARGIN ** 2;
+  if (!path.closed) return back.types.every((t, i) => t === A.types[i]) && squaresApart(A, back) < bar ? 'reversed' : null;
   // A shape that reads the same both ways ties, within rounding: that is a start.
   const tie = bar * 1e-6 + n * 1e-12;
   const inTurn = bestInTurn(A, B, back, bar, tie);
   if (inTurn !== undefined) return inTurn;
-  const [forward, reverse] = costFromEveryStart(A, [B, back]).map((cost, family) => {
-    const pairs = matchesFromEveryStart(types, (family ? back : B).map(pointType));
+  const costs = costFromEveryStart(A, B, back);
+  const [forward, reverse] = [B, back].map((ring, family) => {
+    const pairs = matchesFromEveryStart(A.types, ring.types);
     // The first start forwards is the pairing by index, which is never under the bar.
-    return cost.reduce((best, c, k) => (pairs[k] && c < best ? c : best), Infinity);
+    return costs[family].reduce((best, c, k) => (pairs[k] && c < best ? c : best), Infinity);
   });
   if (forward < bar && forward <= reverse + tie) return 'start';
   return reverse < bar ? 'reversed' : null;

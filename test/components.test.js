@@ -454,12 +454,16 @@ test('#525: a long path finds the same start or reversal as a short one', () => 
     assert.equal(pairingMismatch(lit('p0', light), lit('p0', shift(backwards(wide), n / 2))), 'reversed', `${n} turned`);
     assert.equal(pairingMismatch(lit('p0', typed(light)), lit('p0', typed(shift(wide, n / 2)))), null, `${n} moved, types as drawn`);
   }
+  // Every corner at one of two places: forwards and backwards fit equally well, which is a start.
+  const there = Array.from({ length: 900 }, (_, i) => [(i * i) % 7 < 3 ? 0 : 400, (i * i) % 7 < 3 ? 0 : 300, 'corner']);
+  assert.equal(pairingMismatch(lit('p0', there), lit('p0', shift(there, 3))), 'start');
   // Two long outlines with nothing in common: no start is closer by the margin.
   let s = 3;
   const noise = () => Array.from({ length: 900 }, () => [(s = (s * 16807) % 2147483647) % 500, (s = (s * 16807) % 2147483647) % 500, 'corner']);
   assert.equal(pairingMismatch(lit('p0', noise()), lit('p0', noise())), null);
-  // A ring wound twice fits itself half way round: scaled, it still pairs as it is.
-  const twice = [...ring(450), ...ring(450)];
+  // A ring wound round many times fits itself from many starts: scaled, it still pairs as it is, though every start is as
+  // good and none is given up early.
+  const twice = Array.from({ length: 1200 }, (_, i) => [[0, 0, 'corner'], [100, 0, 'corner'], [100, 50, 'corner']][i % 3]);
   for (const k of [1.1, 1.3, 1.7, 2.3]) assert.equal(pairingMismatch(lit('p0', twice), lit('p0', twice.map(([x, y, t]) => [x * k + 7, y * k, t]))), null, `scaled ${k}`);
 });
 
