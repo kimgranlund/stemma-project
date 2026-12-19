@@ -25,6 +25,20 @@ test('unicode: names follow AGLFN for ASCII and Latin-1, uniXXXX otherwise', () 
   assert.equal(parseCodePoint(75), 75);
   assert.equal(parseCodePoint('zz'), null);
   assert.deepEqual(guessCategory([0x4b]), { category: 'Letter', case: 'upper' });
+  // Combining marks of every kind: nonspacing, spacing and enclosing. A spacing accent such as ´ is a symbol.
+  for (const cp of [0x301, 0x903, 0x20dd]) assert.deepEqual(guessCategory([cp]), { category: 'Mark' });
+  assert.deepEqual(guessCategory([0xb4]), { category: 'Symbol' });
+});
+
+test('a mark made from its character takes a mark\'s default anchors, not a letter\'s', () => {
+  const r = runStepsOnFont(registry, createSampleFont(), 'Light', [
+    { op: 'createGlyph', args: { glyph: 'acutecomb', unicodes: ['U+0301'] } },
+    { op: 'addRectangle', glyph: 'acutecomb', args: { x: 100, y: 500, width: 100, height: 120 } },
+    { op: 'addMissingAnchors', glyph: 'acutecomb', args: {} },
+  ], { allMasters: true });
+  const mark = r.font.glyphs.acutecomb;
+  assert.equal(mark.category, 'Mark');
+  for (const layer of Object.values(mark.layers)) assert.deepEqual((layer.anchors ?? []).map((a) => a.name), ['_top', 'top']);
 });
 
 test('createGlyph is a font operation: a new glyph with a layer in every master, the input untouched', () => {
