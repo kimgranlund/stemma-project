@@ -647,6 +647,7 @@ test('compare and score name an inline the drawing lacks (#537)', async () => {
   session.tools.edit(channel.map((points) => ({ op: 'addPath', glyph: 'H.inline', args: { points, closed: true } })), { why: 'The channel as outlines', glyph: 'H.inline' });
   const cut = await call({ action: 'compare', glyph: 'H.inline' }), o = cut.toolContent ?? cut;
   assert.deepEqual([o.pass, o.next], [true, undefined], `IoU ${o.iou}`);
+  assert.match((await call({ action: 'score', glyph: 'H.inline' })).verdict, /Fidelity: all \d+ measured facets match$/);
   // With the inline live, the numbers pass and nothing is left to say.
   await call({ action: 'trace', glyph: 'H.inline', replace: true });
   const live = await call({ action: 'compare', glyph: 'H.inline' }), l = live.toolContent ?? live;

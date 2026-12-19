@@ -103,8 +103,8 @@ const ENVELOPE_PARTS = 3;
  *
  * A letter with an inline (issue #461), a thin channel of paper down each stroke, reads the same way:
  * the channels filled, so the walls either side are not read as strokes of their own, and inline
- * gives the channel in font units. inline: false reads such ink as drawn; lineFill: false does the same for a line-fill
- * (the stroke reader, whose monoline strokes look like one).
+ * gives the channel in font units. inline: false reads such ink as drawn; lineFill: false does the
+ * same for a line-fill (the stroke reader, whose monoline strokes look like one).
  * @param {Reference} r @param {PixelBox} box @param {number} scale font units per pixel
  * @param {{ asDrawn?: boolean, lineFill?: boolean, inline?: boolean }} [opts]
  * @returns {{ ref: Reference, fill: Record<string, any> | null, inline: Record<string, any> | null }}

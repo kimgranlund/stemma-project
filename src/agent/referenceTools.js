@@ -432,7 +432,7 @@ export function referenceTools(shared) {
       const quality = outlineQuality(layer, { upm: unitsPerEmOf(s.font), italicAngle: master.metrics?.italicAngle ?? 0, stem });
       const fidelity = m.off.length ? `${m.matched} of ${m.scored} facets match; off: ${m.off.join(', ')}` : `all ${m.scored} measured facets match`;
       const skipped = quality.rows.filter((q) => q.pass === null).map((q) => `${q.check} not judged: ${q.note}`);
-      const inlineLine = missingInline(layer, m.inline);
+      const inlineLine = m.off.length ? missingInline(layer, m.inline) : null;
       const typeLine = !layer.paths.length ? 'type quality: not judged, the glyph has no outline of its own (only components)'
         : quality.failing.length
           ? `type quality: ${quality.passed} of ${quality.judged} checks pass. Fix these before fidelity: ${quality.rows.filter((q) => q.pass === false).map((q) => `${q.check}${q.at.length ? ` at ${q.at.slice(0, 6).join(', ')}${q.at.length > 6 ? ' …' : ''}` : ''}${q.check === 'stems' ? ` (${q.note})` : ''}`).join('; ')}`
