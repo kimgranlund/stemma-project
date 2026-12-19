@@ -97,6 +97,25 @@ test('no worker task answers with paths, layers or glyphs', async () => {
   for (const m of messages) walk((await runOverLayers(null, font, entries, m)).results, m.type);
 });
 
+// #669: an inline or a hatch matches every master to the first one, in a worker as on the main thread.
+test('a dry run in the pool refuses the master that does not match the first one, as on the main thread', async () => {
+  const { dryRunInPool } = await import('../src/workers/jobs.js');
+  const { makeLayer } = await import('../src/core/model.js');
+  const font = createSampleFont(), base = font.glyphs.n;
+  // A bar whose flat top has a node: right of the channel in Bold, left of it in Light.
+  const bar = (/** @type {string} */ id, /** @type {number} */ x) => makeLayer('n', id, 700, [{ closed: true, points: [[0, 0], [100, 0], [100, 700], [x, 700], [0, 700]] }]);
+  const fresh = { n: [{ id: 't1', type: 'inline', target: { shape: '*' }, params: { end: 'through', width: 15 } }] };
+  const pool = createWorkerPool({ size: 2, factory: fakeWorkerFactory() });
+  for (const [order, fails] of /** @type {[string[], string][]} */ ([[['m-light', 'm-bold'], 'm-bold'], [['m-bold', 'm-light'], 'm-light']])) {
+    const layers = Object.fromEntries(order.map((id) => [id, bar(id, id === 'm-bold' ? 80 : 20)]));
+    const f = { ...font, glyphs: { ...font.glyphs, n: { ...base, layers } } };
+    const here = await dryRunInPool(null, f, fresh, { inline: true }), there = await dryRunInPool(pool, f, fresh);
+    assert.equal(here.results[0].fails[0]?.[1], fails);
+    assert.match(here.results[0].fails[0][2], /by other segments than the first master's/);
+    assert.deepEqual(there.results, here.results);
+  }
+});
+
 // P6: an edit that lands while a job runs makes the job run again on the new font.
 test('a find that a commit overtakes runs again on the new font', async () => {
   const { createSession } = await import('../src/agent/session.js');
