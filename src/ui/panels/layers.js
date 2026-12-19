@@ -1,12 +1,13 @@
 // The Layers pane: the masters with the glyph's intermediate (brace) layers nested under
-// each, the shapes (paths and components) of the layer in view, its live treatments and its
-// confirmed stroke endings. The shape list is Glyphs' Shapes sidebar (Glyphs 4 Handbook, Edit View >
+// each, the shapes (paths and components) of the layer in view and its confirmed stroke
+// endings, as rows of the shared pane anatomy (docs/design/ui-components.md). Live treatments
+// are listed once, in the Cuts section below it. The shape list is Glyphs' Shapes sidebar (Glyphs 4 Handbook, Edit View >
 // Shapes Sidebar, read 10 December 2026): a row selects its shape, a selected shape on the canvas lights
 // its row, and a path moves up or down the order with setPathOrder; components keep their own order. The first panel on the
 // panel host (src/ui/panels/index.js); it redraws when the font, the
 // glyph, the master in view or the selection changes. A Solid component (./solid.js).
 
-import { createMemo, Show, flush } from '../../vendor/solid/solid-js/solid.js';
+import { createMemo, createEffect, Show, flush } from '../../vendor/solid/solid-js/solid.js';
 import { tpl, solidPanel } from './solid.js';
 import { layerInView, masterOfTarget } from '../../core/model.js';
 
@@ -27,19 +28,22 @@ export function layersModel(font, glyphName, masterId, selection = []) {
   return {
     glyph: glyphName,
     masters: font.masters.map((m) => ({
-      id: m.id, name: m.name, current: m.id === masterId, parent: m.id === masterOfTarget(masterId),
+      id: m.id, name: m.name, where: place(m.location), current: m.id === masterId, parent: m.id === masterOfTarget(masterId),
       intermediates: ims.filter((/** @type {any} */ im) => im.master === m.id).map((/** @type {any} */ im) => ({ id: `${m.id}~${im.id}`, name: im.name, current: `${m.id}~${im.id}` === masterId })),
     })),
     paths: shapeRows(layer, selection),
     hasPaths: layer.paths.length > 0,
-    live: (layer.treatments ?? []).map((tr) => ({ id: tr.id ?? tr.type, text: `${tr.type} at ${typeof tr.target === 'string' ? tr.target : JSON.stringify(tr.target)}` })),
     // Ending tags are the designer's confirmed ones; until then the agent only infers endings.
-    endings: tags ? tags.map((e) => ({ id: e.segment, text: `${e.part} (${(e.nodes ?? []).join(' to ')})` })) : null,
+    endings: tags ? tags.map((e) => ({ id: e.segment, name: e.part ? e.part[0].toUpperCase() + e.part.slice(1) : 'Ending', text: (e.nodes ?? []).join(' to ') })) : null,
   };
 }
 
+/** A master's location as a designer reads it: "wght 300", axes joined by commas. @param {Record<string, number> | undefined} loc */
+const place = (loc) => Object.entries(loc ?? {}).map(([k, v]) => `${k} ${v}`).join(', ');
+
 /**
- * One row per shape, paths first in their order, then components. A row selects its nodes (`select`) and takes out all
+ * One row per shape, paths first in their order, then components. A path is named by its place in the order ("Path 1"),
+ * a component by its base glyph; the id goes beside it, muted. A row selects its nodes (`select`) and takes out all
  * its points, handles too (`points`); a path is selected when all its nodes are. `up` and `down` are the path order
  * with this path moved one place (null at an end, and for a component).
  * @param {any} layer @param {readonly string[]} selection
@@ -51,18 +55,26 @@ export function shapeRows(layer, selection) {
   return [
     ...layer.paths.map((/** @type {any} */ p, /** @type {number} */ i) => {
       const nodes = p.points.filter((/** @type {any} */ q) => q.kind === 'node').map((/** @type {any} */ q) => q.id);
-      return { id: p.id, text: `${nodes.length} nodes${p.closed ? '' : ', open'}`, select: nodes, points: p.points.map((/** @type {any} */ q) => q.id), selected: nodes.length > 0 && nodes.every((/** @type {string} */ n) => sel.has(n)), up: moved(i, i - 1), down: moved(i, i + 1) };
+      return { id: p.id, kind: 'path', name: `Path ${i + 1}`, text: `${nodes.length} nodes${p.closed ? '' : ', open'}`, select: nodes, points: p.points.map((/** @type {any} */ q) => q.id), selected: nodes.length > 0 && nodes.every((/** @type {string} */ n) => sel.has(n)), up: moved(i, i - 1), down: moved(i, i + 1) };
     }),
-    ...(layer.components ?? []).map((/** @type {any} */ c) => ({ id: c.id, text: `component of ${c.base}`, select: [c.id], points: [c.id], selected: sel.has(c.id), up: null, down: null })),
+    ...(layer.components ?? []).map((/** @type {any} */ c) => ({ id: c.id, kind: 'component', name: c.base, text: 'component', select: [c.id], points: [c.id], selected: sel.has(c.id), up: null, down: null })),
   ];
 }
 
-// The space after </code> goes inside the expression: html templates drop whitespace between a tag and an expression.
-const Item = (it) => tpl`<li><code>${it.id}</code>${` ${it.text}`}</li>`;
+/** A section header of the pane anatomy: its name and a muted count. */
+const Head = (/** @type {any} */ name, /** @type {any} */ count = '') => tpl`<div class="section-head"><h3><span class="section-title">${name}</span></h3><span class="section-count">${count}</span></div>`;
 
 /** The pane as a Solid component: redraws when the font, the glyph, the master in view or the selection changes. */
-function Layers({ session, ui }) {
+/** @param {import('./index.js').PanelContext} ctx */
+function Layers(ctx) {
+  const { session, ui, head } = ctx;
   const m = createMemo(() => layersModel(ui.font(), ui.glyph(), ui.master(), ui.selection()));
+  // The section's header carries the scope, the glyph and the layer in view, instead of each heading naming them.
+  createEffect(() => {
+    const v = m();
+    const im = v?.masters.flatMap((ms) => ms.intermediates).find((x) => x.current);
+    return v ? `${v.glyph}, ${im?.name ?? v.masters.find((ms) => ms.current)?.name ?? ''}` : '';
+  }, (/** @type {string} */ text) => head?.setCount(text));
   // Every action draws the rows again (a move reorders them). Run the redraw now and put the focus back on the same
   // row: on the same control, or, when a move took that one to an end and disabled it, on the other move.
   const refocus = (/** @type {Event} */ e, /** @type {string} */ id, /** @type {string} */ act) => {
@@ -87,21 +99,24 @@ function Layers({ session, ui }) {
     session.canvas.commitSteps([{ op: 'setPathOrder', args: { order: row[act] } }], `Move ${row.id} ${act}`);
     refocus(e, row.id, act);
   };
-  const Shape = (/** @type {any} */ row) => tpl`<li class="shape-row" data-shape-row=${row.id}>
-    <button type="button" class="link-btn" data-shape=${row.id} data-act="select" aria-pressed=${String(row.selected)} title=${`Select ${row.id}; Shift adds it to the selection`} onClick=${(/** @type {MouseEvent} */ e) => pick(row, e)}><code>${row.id}</code>${` ${row.text}`}</button>
+  const Icon = (/** @type {string} */ name) => tpl`<span class=${`icon icon-${name}`} aria-hidden="true"></span>`;
+  const Layer = (/** @type {any} */ l, /** @type {string} */ parent = '') => tpl`<li class=${`pane-row${parent ? ' row-nested' : ''}`} aria-current=${l.current ? 'true' : undefined}>
+    <button type="button" class="row-pick" data-master=${l.id} data-intermediate=${parent ? '' : undefined} aria-pressed=${String(l.current)} title=${parent ? `Intermediate layer ${l.name} of ${parent}` : `Show the ${l.name} master`} onClick=${() => session.canvas.setMaster(l.id)}>${Icon('stack')}<span class="row-name">${l.name}</span><span class="row-value">${parent ? 'intermediate' : l.where}</span></button></li>`;
+  const Shape = (/** @type {any} */ row) => tpl`<li class="pane-row shape-row" data-shape-row=${row.id}>
+    <button type="button" class="row-pick" data-shape=${row.id} data-act="select" aria-pressed=${String(row.selected)} title=${`Select ${row.id}; Shift adds it to the selection`} onClick=${(/** @type {MouseEvent} */ e) => pick(row, e)}>${Icon(row.kind === 'path' ? 'bezier-curve' : 'puzzle-piece')}<span class="row-name">${row.name}</span><span class="row-value">${row.kind === 'path' ? row.text : ''}</span><code class="row-value">${row.id}</code></button>
     ${row.up || row.down ? tpl`<span class="shape-order">
       <button type="button" class="icon-btn" data-act="up" aria-label=${`Move ${row.id} up`} title="Move up in the path order" disabled=${!row.up} onClick=${(/** @type {Event} */ e) => move(e, row, 'up')}><span class="icon icon-caret-down icon-turned" aria-hidden="true"></span></button>
       <button type="button" class="icon-btn" data-act="down" aria-label=${`Move ${row.id} down`} title="Move down in the path order" disabled=${!row.down} onClick=${(/** @type {Event} */ e) => move(e, row, 'down')}><span class="icon icon-caret-down" aria-hidden="true"></span></button>
     </span>` : ''}</li>`;
-  return tpl`<${Show} when=${m} fallback=${() => tpl`<p class="muted small">No layer in this master.</p>`}>${() => tpl`
-    <h3>Masters</h3>
-    <ul class="plain">${() => m().masters.map((ms) => tpl`<li><button type="button" class="link-btn" data-master=${ms.id} aria-pressed=${String(ms.current)} onClick=${() => session.canvas.setMaster(ms.id)}>${ms.name}</button>${ms.intermediates.length ? tpl`<ul class="plain layer-intermediates">${ms.intermediates.map((im) => tpl`<li><button type="button" class="link-btn" data-master=${im.id} data-intermediate aria-pressed=${String(im.current)} title=${`Intermediate layer ${im.name} of ${ms.name}`} onClick=${() => session.canvas.setMaster(im.id)}>${im.name}</button></li>`)}</ul>` : ''}</li>`)}</ul>
-    <h3>${() => `Shapes in ${m().glyph}`}</h3>
-    <ul class="plain shape-list">${() => m().paths.length ? '' : tpl`<li class="muted">No shapes</li>`}${() => m().paths.map(Shape)}</ul>
-    <h3>Live treatments</h3>
-    <ul class="plain">${() => m().live.length ? m().live.map(Item) : tpl`<li class="muted">None</li>`}</ul>
-    <h3>Stroke endings</h3>
-    <ul class="plain">${() => !m().endings ? tpl`<li class="muted">Not confirmed yet</li>` : m().endings.length ? m().endings.map(Item) : tpl`<li class="muted">None (confirmed)</li>`}</ul>`}</${Show}>`;
+  return tpl`<${Show} when=${m} fallback=${() => tpl`<div class="empty-state"><p>No layer in this master.</p></div>`}>${() => tpl`
+    ${Head('Layers', () => String(m().masters.length + m().masters.reduce((n, ms) => n + ms.intermediates.length, 0)))}
+    <ul class="plain layer-list">${() => m().masters.map((ms) => [Layer(ms), ...ms.intermediates.map((im) => Layer(im, ms.name))])}</ul>
+    ${Head('Shapes', () => String(m().paths.length || ''))}
+    ${() => m().paths.length ? tpl`<ul class="plain shape-list">${() => m().paths.map(Shape)}</ul>` : tpl`<div class="empty-state"><p>No shapes. Draw with the Pen (P).</p></div>`}
+    ${Head('Stroke endings', () => (m().endings?.length ? String(m().endings.length) : ''))}
+    ${() => !m().endings ? tpl`<div class="empty-state" data-endings="unconfirmed"><p>Not confirmed. The agent infers them until you confirm its proposal.</p></div>`
+      : m().endings.length ? tpl`<ul class="plain">${m().endings.map((e) => tpl`<li class="pane-row"><span class="row-name">${e.name}</span><span class="row-value">${e.text}</span><code class="row-value">${e.id}</code></li>`)}</ul>`
+      : tpl`<div class="empty-state"><p>None: confirmed that this glyph has no stroke endings.</p></div>`}`}</${Show}>`;
 }
 
 /** @type {import('./index.js').Panel} */
@@ -109,6 +124,6 @@ export default {
   id: 'layers',
   label: 'Layers',
   icon: 'stack',
-  title: 'Layers: masters, shapes and live treatments',
+  title: 'Layers: the masters and intermediate layers, shapes and stroke endings of the glyph in view',
   mount: solidPanel(Layers),
 };

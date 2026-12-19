@@ -7,7 +7,10 @@
 // tools the agent and the CLI use: cuts, tune, apply and edit.
 
 import { render } from '../../vendor/solid/web/web.js';
-import { For, Show, createMemo, createSignal } from '../../vendor/solid/solid-js/solid.js';
+import { For, Show, createEffect, createMemo, createSignal, onCleanup } from '../../vendor/solid/solid-js/solid.js';
+
+/** A treatment type as a designer names it: inkTrap reads "Ink trap". */
+export const typeName = (/** @type {string | null} */ type) => (type ? type[0].toUpperCase() + type.slice(1).replace(/[A-Z]/g, (c) => ` ${c.toLowerCase()}`) : '');
 
 const show = (v) => (v == null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v));
 
@@ -74,7 +77,7 @@ export default {
   label: 'Cuts',
   icon: 'scissors',
   title: 'Treatments: pick a live cut, see where its values come from, and change one',
-  mount(el, { session, ui }) {
+  mount(el, { session, ui, head }) {
     // The html template compiler needs a document when it loads, and tests import this file
     // without one (the panel list, the pure model), so it is loaded when the pane first opens.
     let dispose = null, stopped = false;
@@ -191,22 +194,28 @@ export default {
           (err) => tell({ text: err.message, warn: true }));
       };
 
+      // Pick on canvas is the section header's action, pressed while the cuts are marked there (J toggles it too). The
+      // header is outside this component's root, where Solid's delegated onClick does not reach, so it listens itself.
+      const listening = new AbortController();
+      onCleanup(() => listening.abort());
+      head?.actions.append(tpl`<button type="button" data-cut-mode aria-pressed=${() => String(ui.cutMode())} aria-label="Pick cuts on the canvas" aria-keyshortcuts="J" title="Mark the cuts on the canvas; a click there picks one (J)" ref=${(el) => el.addEventListener('click', () => session.canvas.setCutMode(!session.state.cutMode), { signal: listening.signal })}><kbd>J</kbd></button>`);
+      // The section header counts the placed cuts; the free corners are places to add one.
+      createEffect(() => String(model().rows.filter((r) => r.id).length || ''), (n) => head?.setCount(n));
+      /** @param {any} name @param {any} [count] */
+      const Head = (name, count = '') => tpl`<div class="section-head"><h3><span class="section-title">${name}</span></h3><span class="section-count">${count}</span></div>`;
       return tpl`
         <div class="cuts-pane">
-          <div class="actions">
-            <button type="button" aria-pressed=${() => String(ui.cutMode())} title="Mark the cuts on the canvas; a click there picks one" onClick=${() => session.canvas.setCutMode(!ui.cutMode())}>Pick on canvas (J)</button>
-          </div>
-          <h3>${() => `Cuts in ${ui.glyph()}`}</h3>
-          <Show when=${() => model().rows.length} fallback=${tpl`<p class="muted small">No inside corners or placed treatments in this master.</p>`}>
+          <Show when=${() => model().rows.length} fallback=${tpl`<div class="empty-state"><p>No inside corners or placed treatments in this master.</p></div>`}>
             <ul class="plain cut-list">
               <For each=${() => model().rows} keyed=${(r) => r.key}>${(row) => tpl`
-                <li class=${() => `cut-row${row().picked ? ' picked' : ''}${row().drawn === false ? ' failed' : ''}`}>
-                  <Show when=${() => row().id} fallback=${tpl`<span><code>${() => row().where}</code>${' '}<span class="muted">free corner</span>${' '}<button type="button" class="link-btn" onClick=${() => addTrap(row().where)}>Add ink trap</button></span>`}>
-                    <button type="button" class="link-btn" aria-pressed=${() => String(row().picked)} title="Shift-click (or Shift-Enter) adds it to the selection" onClick=${(e) => pick(row(), e.shiftKey)}>${() => row().id}</button>
-                    ${() => ` ${row().type ?? ''} at `}<code>${() => row().where}</code>
-                    <Show when=${() => row().stale}><span class="warn"> its node is gone</span></Show>
-                    <Show when=${() => row().ambiguous}><span class="warn"> its crossing is ambiguous: attach it again or detach it</span></Show>
-                    <Show when=${() => row().drawn === false && !row().ambiguous}><span class="warn">${() => ` not drawn: ${row().reason ?? ''}`}</span></Show>
+                <li class=${() => `cut-row${row().drawn === false ? ' failed' : ''}`}>
+                  <Show when=${() => row().id} fallback=${tpl`<div class="pane-row"><span class="row-name muted">Free corner</span><code class="row-value">${() => row().where}</code><button type="button" data-add-trap=${() => row().where} onClick=${() => addTrap(row().where)}>Add ink trap</button></div>`}>
+                    <div class="pane-row">
+                      <button type="button" class="row-pick" data-cut=${() => row().id} aria-pressed=${() => String(row().picked)} title="Shift-click (or Shift-Enter) adds it to the selection" onClick=${(e) => pick(row(), e.shiftKey)}><span class=${() => `icon ${row().drawn === false || row().stale || row().ambiguous ? 'icon-warning' : 'icon-scissors'}`} aria-hidden="true"></span><span class="row-name">${() => typeName(row().type)}</span><code class="row-value">${() => row().where}</code><code class="row-value">${() => row().id}</code></button>
+                    </div>
+                    <Show when=${() => row().stale}><p class="warn small">Its node is gone.</p></Show>
+                    <Show when=${() => row().ambiguous}><p class="warn small">Its crossing is ambiguous: attach it again or detach it.</p></Show>
+                    <Show when=${() => row().drawn === false && !row().ambiguous}><p class="warn small">${() => `Not drawn: ${row().reason ?? ''}`}</p></Show>
                   </Show>
                 </li>`}</For>
             </ul>
@@ -215,7 +224,7 @@ export default {
             <p class="warn small">${() => `More than one cut is under the pointer (${ui.cutPick().ambiguous.map((a) => a.treatment ?? 'a free corner').join(', ')}); pick one in the list.`}</p>
           </Show>
           <Show when=${() => model().picked.length}>
-            <h3>${() => `${preview() ? 'Preview of' : 'Params of'} ${model().picked.join(', ')}`}</h3>
+            ${Head(() => `${preview() ? 'Preview of' : 'Values of'} ${model().picked.join(', ')}`)}
             <table class="cut-params small">
               <tbody>
                 <For each=${() => model().params} keyed=${(p) => p.name}>${(p) => tpl`
@@ -234,11 +243,11 @@ export default {
                   </tr>`}</For>
               </tbody>
             </table>
-            <h3>Masters</h3>
+            ${Head('In each master')}
             <ul class="plain">
-              <For each=${() => model().masters} keyed=${(m) => m.name}>${(m) => tpl`<li>${() => m().name}: <span class=${() => (m().drawn ? '' : 'warn')}>${() => (m().drawn ? (m().facts || 'drawn') : `not drawn: ${m().reason}`)}</span></li>`}</For>
+              <For each=${() => model().masters} keyed=${(m) => m.name}>${(m) => tpl`<li class="pane-row" title=${() => (m().drawn ? (m().facts || 'drawn') : `not drawn: ${m().reason}`)}><span class="row-name">${() => m().name}</span><span class=${() => (m().drawn ? 'row-value' : 'row-value warn')}>${() => (m().drawn ? (m().facts || 'drawn') : `not drawn: ${m().reason}`)}</span></li>`}</For>
             </ul>
-            <div class="actions">
+            <div class="pane-actions">
               <button type="button" title="Keep the shape as ordinary nodes; the cut stops being live" onClick=${() => finish('bakeTreatments', 'Baked: the shape is now ordinary nodes.')}>Bake</button>
               <button type="button" title="Drop the cut; the outline goes back to its shape without it" onClick=${() => finish('detachTreatment', 'Removed; the outline is back to its shape without the cut.')}>Remove</button>
             </div>

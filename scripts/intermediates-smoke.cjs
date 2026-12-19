@@ -48,6 +48,9 @@ async function run(browser, scheme) {
   const L = '[data-subpane="layers"]';
   const btn = `${L} [data-master="${im.target}"]`;
   await page.waitForSelector(btn, { timeout: 2000 }).catch(() => fail(`${scheme}: the Layers pane does not list ${im.name} under ${im.lightName}`));
+  const marked = await page.evaluate(([b, light]) => ({ im: document.querySelector(b)?.getAttribute('data-intermediate'), master: document.querySelector(`[data-subpane="layers"] [data-master="${light}"]`)?.hasAttribute('data-intermediate') }), [btn, im.light]);
+  if (marked.im !== '' || marked.master !== false) fail(`${scheme}: the Layers pane should mark ${im.name}'s row, and only it, as an intermediate layer: ${JSON.stringify(marked)}`);
+  else ok(`${scheme}: the Layers pane marks ${im.name}'s row, nested under ${im.lightName}, as an intermediate layer`);
   await page.click(btn);
   await page.waitForTimeout(100);
   const inView = await page.evaluate(() => stemma.session.state.master);
