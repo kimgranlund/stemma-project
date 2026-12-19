@@ -169,6 +169,31 @@ test('interpolate: the worker pool gives the same answer as the main thread', as
   pool.terminate();
 });
 
+test('interpolate: the worker pool draws through intermediate layers, each with its own master\'s treatments (#600)', async () => {
+  const run = async (/** @type {any} */ font, /** @type {any} */ pool) => {
+    const s = createSession({ font, glyph: 'n', pool });
+    return s.tools.interpolate('n', { at: ['wght=100', 'wght=140', 'Bold'], design: true });
+  };
+  const s = createSession({ font: scrubFont(), glyph: 'n' });
+  s.tools.edit([{ op: 'addIntermediate', args: { glyph: 'n', master: 'Light', location: { wght: 100 } } }], { why: 'Test' });
+  const font = structuredClone(s.font);
+  const im = font.designspace.intermediates[0];
+  font.glyphs.n.intermediates[im.id].width += 100;
+  font.glyphs.n.intermediates[im.id].treatments = [{ id: 't1', type: 'roundCorner', target: 'n1', params: { radius: 10 } }];
+  for (const l of Object.values(font.glyphs.n.layers)) l.treatments = [{ id: 't1', type: 'roundCorner', target: 'n1', params: { radius: 10 } }];
+  const inline = await run(font, null);
+  let ran = 0;
+  const pool = createWorkerPool({ size: 1, factory: () => {
+    const w = { postMessage(/** @type {any} */ msg) { ran++; const data = structuredClone(msg); setTimeout(() => w.onmessage({ data: { id: data.id, ok: true, result: handleTask(data.task) } })); }, terminate() {} };
+    return w;
+  } });
+  const inPool = await run(font, pool);
+  assert.ok(ran > 0, 'the pool did the work');
+  assert.deepEqual(inline.places[0].weights, { '{100}': 1 }, 'the first place sits on the intermediate layer');
+  assert.deepEqual(inPool.places, inline.places);
+  pool.terminate();
+});
+
 test('interpolate: instances are looked up by id, so shared names still draw at their own places', async () => {
   const font = scrubFont();
   font.designspace.extra = ['<instances><instance stylename="Bold"><location><dimension name="Weight" uservalue="400"/></location></instance><instance stylename="Twin"><location><dimension name="Weight" uservalue="500"/></location></instance><instance stylename="Twin"><location><dimension name="Weight" uservalue="600"/></location></instance></instances>'];

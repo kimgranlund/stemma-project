@@ -7,6 +7,9 @@ import { handleTask } from './tasks.js';
 import { parseSelector, selectorOptions, scopeGlyphs, scopeMasters, summarize, smartPartsOf, refuseComponents } from '../select/selector.js';
 import { treatmentEnv } from '../treatments/index.js';
 import { layerInView, layerOrMaster, sourceTargets } from '../core/model.js';
+/** @import { Font } from '../core/types.js' */
+/** @import { DesignAxis } from '../core/variation.js' */
+/** @import { DrawLayer, glyphAtPlaces } from '../core/interpolate.js' */
 
 /**
  * Run one task over many layers: split by glyph across the pool's workers, or, with no pool,
@@ -112,15 +115,23 @@ export async function measureInPool(pool, font, measure, idsByGlyph) {
 
 /**
  * One glyph at several designspace places in a worker (glyphAtPlaces). draw(layer, masterId) gives
- * each master's layer as the font draws it; it runs here, on the main thread, since treatments
- * and components need the whole font.
+ * each source's layer as the font draws it, an intermediate layer with its own master's id; it runs
+ * here, on the main thread, since treatments and components need the whole font.
+ * @param {{ run: (task: any, transfer?: any) => Promise<any> }} pool
+ * @param {Font} font
+ * @param {string} glyph
+ * @param {Parameters<typeof glyphAtPlaces>[2]} places
+ * @param {{ axes: DesignAxis[], draw: DrawLayer, request?: number }} options
  */
 export async function glyphAtInPool(pool, font, glyph, places, { axes, draw, request = 0 }) {
   const g = font.glyphs[glyph];
   const entries = font.masters.filter((m) => g.layers[m.id]).map((m) => ({ glyph, master: m.id, layer: draw(g.layers[m.id], m.id) }));
+  const own = g.intermediates ?? {};
+  const intermediates = (font.designspace?.intermediates ?? []).filter((im) => own[im.id]);
+  for (const im of intermediates) entries.push({ glyph, master: `${im.master}~${im.id}`, layer: draw(own[im.id], im.master) });
   const { data, transfer } = encodeLayers(entries);
   const masters = font.masters.map((m) => ({ id: m.id, name: m.name, location: m.location ?? {} }));
-  const r = await pool.run({ type: 'glyphAt', request, glyph, places, axes, masters, defaultMaster: font.defaultMaster, layers: data }, transfer);
+  const r = await pool.run({ type: 'glyphAt', request, glyph, places, axes, masters, defaultMaster: font.defaultMaster, intermediates: intermediates.map((im) => ({ id: im.id, name: im.name, master: im.master, location: im.location ?? {} })), layers: data }, transfer);
   return { ...r, rev: font.rev ?? 0 };
 }
 
