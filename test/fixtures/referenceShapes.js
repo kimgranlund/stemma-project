@@ -108,3 +108,46 @@ export function linedC({ outer = 150, inner = 102, lines = 6, weight = 3.2, open
   }
   return { width: size, height: size, mask, solid };
 }
+
+/**
+ * A letter of straight strokes 48 px wide, each drawn as six even lines 3.2 px thick that stop short of
+ * the joints (issue #549), with 20 px of paper round it; solid is the letter they fill.
+ * @param {'T' | 'H' | 'L' | 'plus'} name
+ */
+export function linedLetter(name) {
+  // [x, y, width, height, the gap left at the start and the end of the stroke]; a stroke through a joint is two.
+  const [W, H, strokes, solids] = /** @type {Record<string, [number, number, number[][], number[][]]>} */ ({
+    T: [240, 336, [[0, 0, 96, 48, 0, 6], [144, 0, 96, 48, 6, 0], [96, 48, 48, 288, 8, 0]], [[0, 0, 240, 48], [96, 0, 48, 336]]],
+    H: [240, 336, [[0, 0, 48, 144, 0, 6], [0, 192, 48, 144, 6, 0], [192, 0, 48, 144, 0, 6], [192, 192, 48, 144, 6, 0], [48, 144, 144, 48, 8, 8]], [[0, 0, 48, 336], [192, 0, 48, 336], [0, 144, 240, 48]]],
+    L: [200, 336, [[0, 0, 48, 282, 0, 0], [54, 288, 146, 48, 0, 0]], [[0, 0, 48, 336], [0, 288, 200, 48]]],
+    plus: [288, 288, [[120, 0, 48, 120, 0, 6], [120, 168, 48, 120, 6, 0], [0, 120, 120, 48, 0, 6], [168, 120, 120, 48, 6, 0]], [[120, 0, 48, 288], [0, 120, 288, 48]]],
+  })[name];
+  const width = W + 40, height = H + 40, mask = new Uint8Array(width * height), solid = new Uint8Array(width * height);
+  for (const [x, y, w, h] of solids) for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) solid[(j + 20) * width + i + 20] = 1;
+  for (const [x, y, w, h, start, end] of strokes) for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) {
+    const upright = h > w || (w === 48 && h >= 96);
+    const across = upright ? i + 0.5 - x : j + 0.5 - y, along = upright ? j - y : i - x;
+    if (along >= start && along < (upright ? h : w) - end && Math.abs((across % 8) - 4) <= 1.6) mask[(j + 20) * width + i + 20] = 1;
+  }
+  return { width, height, mask, solid };
+}
+
+/**
+ * An A of three strokes 48 px wide, each drawn as six lines that stop short of the two joints (issue #549).
+ * The ends round a joint touch at their corners. solid is the letter they fill.
+ */
+export function linedA() {
+  const width = 280, height = 360, mask = new Uint8Array(width * height), solid = new Uint8Array(width * height);
+  // Centre lines [x0, y0, x1, y1, the gap left at the start and at the end]: each leg in two, then the bar.
+  const strokes = [-1, 1].flatMap((side) => [[140 + side * 24, 20, 140 + side * 81.5, 250, 0, 28], [140 + side * 81.5, 250, 140 + side * 104, 340, 28, 0]]);
+  for (const [x0, y0, x1, y1, start, end] of [...strokes, [58.5, 250, 221.5, 250, 32, 32]]) {
+    const length = Math.hypot(x1 - x0, y1 - y0), ux = (x1 - x0) / length, uy = (y1 - y0) / length;
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const dx = x + 0.5 - x0, dy = y + 0.5 - y0, along = dx * ux + dy * uy, across = dy * ux - dx * uy;
+      if (along < 0 || along > length || Math.abs(across) > 24) continue;
+      solid[y * width + x] = 1;
+      if (along >= start && along <= length - end && Math.abs(((across + 24) % 8) - 4) <= 1.6) mask[y * width + x] = 1;
+    }
+  }
+  return { width, height, mask, solid };
+}

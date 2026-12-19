@@ -4,10 +4,12 @@
 // gaps between the lines gives back the letterform they fill. Parallel lines are also measured
 // across them (acrossLines: angle, pitch, weight), so a rebuild can draw them as a live hatch (#499).
 // Lines that follow the form are counted across its strokes (alongLines), so a rebuild can draw them as
-// live flow lines (#549).
+// live flow lines, and the joints such lines leave open are filled (withJoints) (#549).
 
 import { distanceTo, partsOf } from './bitmap.js';
 import { strokeWidths, quantile } from './brief.js';
+
+/** @import { Vec } from '../core/types.js' */
 
 /**
  * Close a mask by r pixels: grow the ink by r, then shrink it by r, so gaps narrower than 2r
@@ -193,7 +195,7 @@ export function lineFillOf(mask, width, height) {
   const filled = withoutNotches(envelope, width, height, r, direction.mode === 'parallel' ? direction.angle : null);
   const along = direction.mode === 'follows-form' ? alongLines(mask, filled, width, height) : null;
   return {
-    lineFill, envelope: along ? widened(mask, filled, width, height, (along.pitch - along.weight) / 2, along.pitch) : filled, weight, gap, pitch, envWidth,
+    lineFill, envelope: along ? withJoints(mask, widened(mask, filled, width, height, (along.pitch - along.weight) / 2, along.pitch), width, height, along) : filled, weight, gap, pitch, envWidth,
     strands: Math.round(strands * 10) / 10,
     inkShare: Math.round(share * 100) / 100,
     regularity: spreadGap == null ? null : Math.round(spreadGap * 100) / 100,
@@ -266,7 +268,28 @@ function alongLines(mask, envelope, width, height) {
  * @returns {Uint8Array}
  */
 function widened(mask, envelope, width, height, by, pitch) {
-  const reach = Math.ceil(1.25 * pitch), row = width + 1;
+  const acrossHere = acrossAt(mask, width, height, Math.ceil(1.25 * pitch));
+  const toEnvelope = distanceTo(envelope, width, height), out = envelope.slice();
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const p = y * width + x;
+    if (envelope[p] || toEnvelope[p] > by + 1) continue;
+    const across = acrossHere(x, y);
+    const dx = Math.cos(across), dy = Math.sin(across);
+    for (let t = by; t > 0 && !out[p]; t -= 0.5) for (const way of [t, -t]) {
+      const i = Math.floor(x + 0.5 + way * dx), j = Math.floor(y + 0.5 + way * dy);
+      if (i >= 0 && j >= 0 && i < width && j < height && envelope[j * width + i]) out[p] = 1;
+    }
+  }
+  return out;
+}
+
+/**
+ * The way across the lines round a pixel, as an angle: the ink's gradient summed over reach pixels each way.
+ * @param {Uint8Array} mask @param {number} width @param {number} height @param {number} reach
+ * @returns {(x: number, y: number) => number}
+ */
+function acrossAt(mask, width, height, reach) {
+  const row = width + 1;
   // Running sums of the gradient's products, so a window's sum is four reads.
   const xx = new Float64Array(row * (height + 1)), yy = new Float64Array(xx.length), xy = new Float64Array(xx.length);
   const ink = (/** @type {number} */ x, /** @type {number} */ y) => (x < 0 || y < 0 || x >= width || y >= height ? 0 : mask[y * width + x]);
@@ -282,18 +305,121 @@ function widened(mask, envelope, width, height, by, pitch) {
     const x0 = Math.max(0, x - reach), x1 = Math.min(width, x + reach + 1), y0 = Math.max(0, y - reach) * row, y1 = Math.min(height, y + reach + 1) * row;
     return t[y1 + x1] - t[y0 + x1] - t[y1 + x0] + t[y0 + x0];
   };
-  const toEnvelope = distanceTo(envelope, width, height), out = envelope.slice();
-  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
-    const p = y * width + x;
-    if (envelope[p] || toEnvelope[p] > by + 1) continue;
-    const across = Math.atan2(2 * round(xy, x, y), round(xx, x, y) - round(yy, x, y)) / 2;
-    const dx = Math.cos(across), dy = Math.sin(across);
-    for (let t = by; t > 0 && !out[p]; t -= 0.5) for (const way of [t, -t]) {
-      const i = Math.floor(x + 0.5 + way * dx), j = Math.floor(y + 0.5 + way * dy);
-      if (i >= 0 && j >= 0 && i < width && j < height && envelope[j * width + i]) out[p] = 1;
+  return (x, y) => Math.atan2(2 * round(xy, x, y), round(xx, x, y) - round(yy, x, y)) / 2;
+}
+
+/**
+ * Where lines end at an envelope's edge: a run of edge pixels that faces along the lines, its middle and the way out of it.
+ * @typedef {{ x: number, y: number, ux: number, uy: number, points: Vec[] }} LineEnd
+ */
+
+/** How far apart two ends of one joint may stand, in strokes, and how squarely each must face the other (a cosine). */
+const JOINT_SPAN = 1.7, JOINT_FACING = 0.15;
+/** Edge pixels turn a corner, and two ends face different ways, where their directions' cosine is under this (40°). */
+const SAME_WAY = 0.766;
+
+/**
+ * An envelope with its open joints filled (issue #549). Fill with lines stops its lines short of a place
+ * where strokes meet, so the letter closes into separate strokes. The ends round such a place all face one
+ * another across it and look three ways or more; it is filled out to them. Ends that look two ways are the
+ * opening of a C, however uneven its ends, and stay open.
+ * @param {Uint8Array} mask @param {Uint8Array} envelope @param {number} width @param {number} height @param {{ count: number, pitch: number }} along
+ * @returns {Uint8Array}
+ */
+function withJoints(mask, envelope, width, height, { count, pitch }) {
+  const stroke = count * pitch;
+  const faces = (/** @type {LineEnd} */ a, /** @type {LineEnd} */ b) => {
+    const dx = b.x - a.x, dy = b.y - a.y, apart = Math.hypot(dx, dy);
+    return apart <= JOINT_SPAN * stroke && a.ux * dx + a.uy * dy > JOINT_FACING * apart;
+  };
+  // A step in a stroke's end leaves it in pieces that look one way, less than a stroke apart; they count once.
+  const pieces = (/** @type {LineEnd} */ a, /** @type {LineEnd} */ b) => a.ux * b.ux + a.uy * b.uy > SAME_WAY && Math.hypot(b.x - a.x, b.y - a.y) < stroke;
+  // A run under a quarter of a stroke is a step in the edge or the turn of a corner.
+  const left = new Set(lineEndsOf(mask, envelope, width, height, Math.ceil(1.25 * pitch)).filter((e) => e.points.length >= stroke / 4));
+  const out = envelope.slice();
+  for (const first of left) {
+    left.delete(first);
+    const joint = [first], ways = [first];
+    for (const b of left) {
+      if (!joint.every((a) => (faces(a, b) && faces(b, a)) || pieces(a, b))) continue;
+      left.delete(b);
+      joint.push(b);
+      if (!ways.some((a) => pieces(a, b))) ways.push(b);
     }
+    if (ways.length >= 3) fillHull(out, width, hullOf(joint.flatMap((e) => e.points)));
   }
   return out;
+}
+
+/**
+ * The ends of an envelope's lines. @param {Uint8Array} mask @param {Uint8Array} envelope @param {number} width @param {number} height @param {number} reach
+ * @returns {LineEnd[]}
+ */
+function lineEndsOf(mask, envelope, width, height, reach) {
+  const across = acrossAt(mask, width, height, reach);
+  const toEnvelope = distanceTo(envelope, width, height), toPaper = distanceTo(envelope.map((v) => (v ? 0 : 1)), width, height);
+  // The distance out of the envelope, negative inside it: it rises straight out of the edge.
+  const outOf = (/** @type {number} */ x, /** @type {number} */ y) => {
+    const p = Math.max(0, Math.min(height - 1, y)) * width + Math.max(0, Math.min(width - 1, x));
+    return toEnvelope[p] - toPaper[p];
+  };
+  /** @type {Map<number, Vec>} */
+  const way = new Map();
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const p = y * width + x;
+    if (!envelope[p] || toPaper[p] > 1) continue;
+    const ux = outOf(x + 3, y) - outOf(x - 3, y), uy = outOf(x, y + 3) - outOf(x, y - 3), rise = Math.hypot(ux, uy);
+    const t = across(x, y);
+    if (rise && Math.abs(ux * Math.cos(t) + uy * Math.sin(t)) < 0.6 * rise) way.set(p, { x: ux / rise, y: uy / rise });
+  }
+  // Runs of touching pixels that face one way: ends that touch at a corner are two.
+  /** @type {LineEnd[]} */
+  const ends = [];
+  for (const [from, u] of way) {
+    way.delete(from);
+    const run = [{ p: from, u }], sum = { x: 0, y: 0, ux: 0, uy: 0 };
+    /** @type {Vec[]} */
+    const points = [];
+    for (const { p, u: v } of run) {
+      const x = p % width, y = (p - x) / width;
+      points.push({ x, y });
+      sum.x += x; sum.y += y; sum.ux += v.x; sum.uy += v.y;
+      const l = Math.hypot(sum.ux, sum.uy);
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const q = p + dy * width + dx, w = x + dx >= 0 && x + dx < width ? way.get(q) : undefined;
+        if (w && w.x * sum.ux + w.y * sum.uy > SAME_WAY * l) { way.delete(q); run.push({ p: q, u: w }); }
+      }
+    }
+    const n = points.length, l = Math.hypot(sum.ux, sum.uy);
+    ends.push({ x: sum.x / n, y: sum.y / n, ux: sum.ux / l, uy: sum.uy / l, points });
+  }
+  return ends;
+}
+
+/** The convex hull of points (Andrew's monotone chain), its inside on the left of each side. @param {Vec[]} points @returns {Vec[]} */
+function hullOf(points) {
+  const sorted = [...points].sort((a, b) => a.x - b.x || a.y - b.y);
+  const half = (/** @type {Vec[]} */ list) => {
+    /** @type {Vec[]} */
+    const h = [];
+    for (const p of list) {
+      while (h.length > 1 && leftOf(h[h.length - 2], h[h.length - 1], p) <= 0) h.pop();
+      h.push(p);
+    }
+    return h.slice(0, -1);
+  };
+  return [...half(sorted), ...half(sorted.reverse())];
+}
+
+/** Twice the area of the triangle a, b, p: above 0 where p is left of the way from a to b. @param {Vec} a @param {Vec} b @param {Vec} p */
+const leftOf = (a, b, p) => (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+
+/** Set the pixels of a mask in or on a hull. @param {Uint8Array} mask @param {number} width @param {Vec[]} hull */
+function fillHull(mask, width, hull) {
+  const xs = hull.map((p) => p.x), ys = hull.map((p) => p.y);
+  for (let y = Math.min(...ys); y <= Math.max(...ys); y++) for (let x = Math.min(...xs); x <= Math.max(...xs); x++) {
+    if (hull.every((a, i) => leftOf(a, hull[(i + 1) % hull.length], { x, y }) >= 0)) mask[y * width + x] = 1;
+  }
 }
 
 /** Quarter-pixel bins for the projections across the lines. */
