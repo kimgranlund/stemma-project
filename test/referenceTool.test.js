@@ -676,6 +676,21 @@ test('compare and score name an inline the drawing lacks (#537)', async () => {
   assert.match((off.toolContent ?? off).next, hint);
 });
 
+test('trace with replace takes the cuts on nodes with the paths they sat on, so check has none to report (#537)', async () => {
+  const { session, call } = await inlineH(45);
+  const on = () => (session.font.glyphs['H.inline'].layers['m-light'].treatments ?? []).map((/** @type {any} */ t) => `${t.type} ${Object.keys(t.target)[0]}`);
+  session.tools.edit([{ op: 'addPath', glyph: 'H.inline', args: { points: [[0, 0], [100, 0], [100, 700], [0, 700]], closed: true } }], { why: 'A bar', glyph: 'H.inline' });
+  await session.tools.apply('roundCorner', 'H.inline / all >> corner', { radius: 20 });
+  const rounded = on();
+  assert.deepEqual([...new Set(rounded)], ['roundCorner node']);
+  await call({ action: 'trace', glyph: 'H.inline', replace: true });
+  assert.deepEqual(on(), ['inline shape'], 'only the inline read from the image is left');
+  const { warnings } = await session.tools.check('H.inline');
+  assert.deepEqual(warnings.filter((/** @type {any} */ w) => w.code === 'treatmentSkipped'), []);
+  session.tools.history('undo');
+  assert.deepEqual(on(), rounded, 'one undo brings the cuts back');
+});
+
 test('strokes with replace takes a treatment on a junction with the paths it sat on, in one undo step (#537)', async () => {
   const { session, call } = await inlineH(45);
   const types = () => session.font.glyphs['H.inline'].layers['m-light'].treatments?.map((/** @type {any} */ t) => [t.type, Object.keys(t.target)[0]]) ?? [];

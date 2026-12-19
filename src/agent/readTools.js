@@ -4,7 +4,7 @@
 // Each has a CLI spelling in cli.js.
 
 import { registry } from '../kernel/index.js';
-import { parseAddress, masterById, layerMetrics, layerBounds, componentUses, isInkAddress, layerInView, layerShown, masterOfTarget, resolveTarget, resolveLayerTarget, targetLabel, sourceTargets, brokenComponents } from '../core/model.js';
+import { parseAddress, masterById, layerMetrics, layerBounds, componentUses, isInkAddress, layerInView, layerShown, masterOfTarget, resolveTarget, resolveLayerTarget, splitTarget, targetLabel, sourceTargets, brokenComponents } from '../core/model.js';
 import { componentsAt } from '../core/interpolate.js';
 import { checkGlyph, checkZones } from '../core/checks.js';
 import { fieldLines } from '../core/projectFields.js';
@@ -296,8 +296,8 @@ export function readTools(shared) {
       // Otherwise the font is read when asked, not before the pool's job: an edit may land during it (P6).
       const proposed = p ? { ...s.font, glyphs: { ...s.font.glyphs, ...p.after } } : null;
       const broken = (g, font = proposed ?? s.font) => brokenComponents(font, [g.name]).map((b) => ({
-        glyph: g.name, master: masterName(b.master), code: 'brokenComponent',
-        message: b.reason === 'cycle' ? `${b.placement} places ${b.base}, which leads back to ${g.name}: a loop` : `${b.placement} places ${b.base}, which ${font.glyphs[b.base] ? 'is not drawn in this master' : 'is not in the font'}, so it draws nothing`,
+        glyph: g.name, master: targetLabel(font, b.target), code: 'brokenComponent',
+        message: b.reason === 'cycle' ? `${b.placement} places ${b.base}, which leads back to ${g.name}: a loop` : `${b.placement} places ${b.base}, which ${font.glyphs[b.base] ? `is not drawn in ${masterName(splitTarget(b.target)[0])}` : 'is not in the font'}, so it draws nothing`,
       }));
       const names = p || ref === undefined ? null
         : ref === 'all' ? Object.keys(s.font.glyphs)
