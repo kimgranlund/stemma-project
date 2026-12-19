@@ -4017,7 +4017,20 @@
     "master:Medium"
    ],
    "calls": [
-    "edit deleteHatchMark --glyph B --every-master -- Let the lines blend",
+    {
+     "tool": "edit",
+     "input": {
+      "steps": [
+       {
+        "op": "deleteHatchMark",
+        "glyph": "B",
+        "args": {},
+        "scope": "all"
+       }
+      ],
+      "why": "Let the lines blend"
+     }
+    },
     "edit addMaster name=Medium location.wght=500 copy=interpolate -- Add Medium"
    ],
    "expect": [
