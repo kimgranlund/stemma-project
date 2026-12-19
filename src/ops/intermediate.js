@@ -11,7 +11,7 @@
 import { clone } from '../core/model.js';
 import { mastersAt, blendLayers, weightedSources } from '../core/interpolate.js';
 import { mustGlyph } from './util.js';
-import { mustMaster, designAxesOf } from './master.js';
+import { mustMaster, designAxesOf, sameTreatments } from './master.js';
 /** @import { Registry } from '../core/registry.js' */
 
 const glyphName = { type: 'string', format: 'glyph-name', description: 'The glyph, such as s' };
@@ -53,8 +53,9 @@ const sameLoc = (/** @type {any[]} */ axes, /** @type {any} */ a, /** @type {any
 
 /**
  * The glyph's drawing at `loc` as it is drawn there now (through any intermediates it already has),
- * rounded to thousandths; or the master's own layer. Point ids and live treatments come from one layer, so every
- * treatment finds its target: the master's, or the first layer drawn from where the master's outline has another shape.
+ * rounded to thousandths; or the master's own layer. Point ids and live treatments come from one layer the blend
+ * uses, so every treatment finds its target and the new layer matches the others: the master's where it takes part, or the
+ * heaviest that does. Treatments are not blended; where the layers' differ, a warning says whose it has.
  * @param {any} font @param {any} g @param {any} master @param {Record<string, number>} loc @param {string} copy @param {any} ctx
  */
 function startingLayer(font, g, master, loc, copy, ctx) {
@@ -68,8 +69,10 @@ function startingLayer(font, g, master, loc, copy, ctx) {
   if (r.reason || !r.layer) return ctx.fail(`${g.name} can't be blended at ${braceName(axes, loc)} (${r.reason}); use copy "master" to start from ${master.name}'s drawing`);
   const b = /** @type {any} */ (r.layer);
   const { treatments: _own, ...base } = clone(own);
-  const fits = own.paths.length === b.paths.length && own.paths.every((/** @type {any} */ p, /** @type {number} */ i) => p.points.length === b.paths[i].points.length);
-  const first = fits ? own : src[0].layer;
+  const parts = src.filter((s) => Math.abs(s.w) > 1e-9);
+  const from = parts.find((s) => s.layer === own) ?? parts.reduce((a, s) => (s.w > a.w ? s : a));
+  const first = /** @type {any} */ (from.layer);
+  if (!parts.every((s) => sameTreatments(s.layer, first))) ctx.warn('treatmentsFromDonor', `live treatments differ between the layers ${g.name} blends at ${braceName(axes, loc)}; the new layer has ${from.label}'s, so its drawing may change there`);
   return {
     ...base, width: round3(b.width), seq: Math.max(own.seq ?? 0, ...src.map((s) => s.layer.seq ?? 0)),
     ...(first.treatments?.length ? { treatments: clone(first.treatments) } : {}),

@@ -202,6 +202,44 @@ test('intermediates: a new layer keeps the live treatments, so the glyph still b
   }
 });
 
+test('intermediates: a new layer takes ids and treatments from a layer the blend uses there, and warns where treatments differ (#604)', async () => {
+  const trap = (/** @type {number} */ depth) => ({ id: 't1', type: 'inkTrap', target: { node: 'n1' }, params: { depth } });
+  /** braceFont with a third master, Black at 900, and no intermediate; the middle of Bold and Black leaves Light out. */
+  const three = () => {
+    const f = /** @type {any} */ (braceFont());
+    f.masters.push({ id: 'Black', name: 'Black', location: { wght: 900 }, metrics: { ...metrics } });
+    f.designspace.axes[0].maximum = 900;
+    f.designspace.intermediates = [];
+    delete f.glyphs.s.intermediates;
+    f.glyphs.s.layers.Black = makeLayer('s', 'Black', 700, [rect(50, 0, 220, 500)]);
+    f.glyphs.o.layers.Black = makeLayer('o', 'Black', 800, [rect(40, 0, 720, 500)]);
+    return f;
+  };
+  const add = (/** @type {any} */ font, /** @type {number} */ wght) => {
+    const s = createSession({ font, glyph: 's' });
+    const r = /** @type {any} */ (s.tools.edit([{ op: 'addIntermediate', args: { glyph: 's', master: 'Light', location: { wght } } }], { why: 'Test' }));
+    return { s, r, layer: /** @type {any} */ (Object.values(s.font.glyphs.s.intermediates ?? {})[0]) };
+  };
+  // Light takes no part at 800, has no trap and lists its points in another order.
+  const f = three();
+  for (const m of ['Bold', 'Black']) f.glyphs.s.layers[m].treatments = [trap(20)];
+  const light = f.glyphs.s.layers.Light.paths[0];
+  light.points = [...light.points].reverse();
+  light.closed = false;
+  const a = add(f, 800);
+  assert.deepEqual(a.layer.treatments, [trap(20)]);
+  assert.equal(a.layer.paths[0].closed, true);
+  assert.deepEqual(a.layer.paths[0].points.map((/** @type {any} */ p) => p.id), a.s.font.glyphs.s.layers.Bold.paths[0].points.map((/** @type {any} */ p) => p.id));
+  assert.doesNotMatch(JSON.stringify(a.r.warnings ?? []), /treatmentsFromDonor/);
+  assert.equal(glyphAt(a.s.font, 's', { wght: 800 }, { axes: designAxes(a.s.font) }).problem, undefined);
+  // Between Light and Bold the traps differ in depth: Light's are kept, and the op says so.
+  const d = three();
+  for (const [m, depth] of /** @type {[string, number][]} */ ([['Light', 20], ['Bold', 60], ['Black', 60]])) d.glyphs.s.layers[m].treatments = [trap(depth)];
+  const b = add(d, 500);
+  assert.deepEqual(b.layer.treatments, [trap(20)]);
+  assert.match(JSON.stringify(b.r.warnings), /treatmentsFromDonor.*has Light's/);
+});
+
 test('intermediates: a structural edit runs in the intermediate layers too, so they stay compatible', () => {
   const s = createSession({ font: braceFont() });
   const p = s.font.glyphs.s.layers.Light.paths[0];
