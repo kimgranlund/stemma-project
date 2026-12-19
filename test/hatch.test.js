@@ -379,6 +379,34 @@ test('the hatch warning speaks only of lines that were drawn (#608)', () => {
   const made = [{ op: 'createGlyph', args: { glyph: 'x.box', width: 500 } }, { op: 'addRectangle', args: { x: 50, y: 0, width: 400, height: 700 } }, attach(hatch)];
   assert.deepEqual(said([], made), ['hatchDoesNotBlend: x.box carries a hatch']);
   assert.deepEqual(said([], [...made, bake]), ['hatchDoesNotBlend: x.box had a hatch, dr']);
+  // A glyph renamed in the same edit goes by its new name, before its treatment or after.
+  const rename = (/** @type {string} */ glyph, /** @type {string} */ to) => ({ op: 'renameGlyph', args: { glyph, to } });
+  assert.deepEqual(said([], [attach(hatch), rename('o', 'p')]), ['hatchDoesNotBlend: p carries a hatch, wh']);
+  assert.deepEqual(said([], [attach(hatch), bake, rename('o', 'p'), rename('p', 'q')]), ['hatchDoesNotBlend: q had a hatch, drawn ']);
+  assert.deepEqual(said([], [...made.slice(0, 2), rename('x.box', 'x.alt'), attach(hatch)]), ['hatchDoesNotBlend: x.alt carries a hatch']);
+});
+
+test('a font with one master says nothing of a hatch, and no tool shows the bake\'s own signal (#608)', async () => {
+  for (const masters of [1, 2]) {
+    const font = createSampleFont();
+    if (masters === 1) {
+      font.masters = font.masters.slice(0, 1);
+      for (const [name, g] of Object.entries(font.glyphs)) font.glyphs[name] = { ...g, layers: { 'm-light': g.layers['m-light'] } };
+    }
+    const hatched = () => {
+      const s = createSession({ font, glyph: 'o' });
+      const r = /** @type {any} */ (s.tools.edit([{ op: 'attachTreatment', args: { type: 'fillLines', target: { shape: '*' }, params: { pattern: 'hatch', angle: 90, step: 20, weight: 5 } } }], { why: 'Test', allMasters: true }));
+      assert.equal(/hatch/i.test(JSON.stringify(r.warnings ?? [])), masters === 2);
+      return s;
+    };
+    const bake = { op: 'bakeTreatments', args: {} };
+    const edited = /** @type {any} */ (hatched().tools.edit([bake], { why: 'Test', allMasters: true }));
+    assert.equal(/hatch/i.test(JSON.stringify(edited.warnings ?? [])), masters === 2);
+    assert.doesNotMatch(JSON.stringify(edited), /hatchBaked/);
+    const gesture = await runCommand(hatched(), `gesture ${JSON.stringify([bake])} -- Bake`);
+    assert.ok(Array.isArray(gesture.warnings), JSON.stringify(gesture));
+    assert.doesNotMatch(JSON.stringify(gesture), /hatchBaked/);
+  }
 });
 
 test('a hatch of the sample v at a typed decimal step loses no line in either master (#499)', async () => {

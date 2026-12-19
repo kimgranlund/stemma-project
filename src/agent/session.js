@@ -145,6 +145,8 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
   function summarizeWarnings(warnings) {
     const seen = new Set();
     return warnings.filter((w) => {
+      // A signal to edit, which says what it means (hatchWarnings); on its own it says nothing a person can use.
+      if (w.code === 'hatchBaked') return false;
       const key = `${w.code}|${w.message}`;
       if (seen.has(key)) return false;
       seen.add(key);
