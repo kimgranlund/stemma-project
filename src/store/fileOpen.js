@@ -13,7 +13,7 @@ import { backgroundImageHashes, attachmentCandidates } from '../core/backgroundI
 
 /**
  * The open and project-list tools over a file service's store, session, save state and samples.
- * @param {{ store: any, session: any, now: () => number, newSessionId: () => string, attachments: any, hooks: { beforeSave: Array<(extra: any) => Promise<void>>, beforeOpen: Array<() => void>, afterOpen: Array<(out: any, opened: any) => Promise<void>> }, saved: ReturnType<typeof import('./fileSave.js').saveState>, proof: ReturnType<typeof import('./proofSamples.js').proofSamples>, projectId: () => string | null }} parts
+ * @param {{ store: any, session: any, now: () => number, newSessionId: () => string, attachments: any, hooks: { beforeSave: Array<(extra: any) => Promise<void>>, beforeOpen: Array<(opening: object) => void>, openEnded: Array<(opening: object) => void>, afterOpen: Array<(out: any, opened: any) => Promise<void>> }, saved: ReturnType<typeof import('./fileSave.js').saveState>, proof: ReturnType<typeof import('./proofSamples.js').proofSamples>, projectId: () => string | null }} parts
  */
 export function openingTools({ store, session, now, newSessionId, attachments, hooks, saved, proof, projectId }) {
   const { dirty, pendingHistory } = saved;
@@ -124,23 +124,28 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
     proof.clear();
     // Set before the font loads, so what redraws on the load (the save state) reads it.
     saved.startOpen(fresh);
-    for (const fn of hooks.beforeOpen) fn();
-    // Images the chat sent before this open belong to the project that was open then.
-    attachments?.opened?.();
-    session.loadFont(font, { unknownWords, skills, keepHandles, digest });
-    saved.finishOpen(linkedTo);
-    const notes = [];
-    if (report.recovered) notes.push(`an interrupted save was ${report.recovered}`);
-    if (report.assignedIds) notes.push(`${report.assignedIds} point ids assigned`);
-    if (report.readOnly) notes.push('read-only');
-    if (report.migratedFrom) notes.push(`saved in format ${report.migratedFrom}; the next save upgrades it, and an older Stemma then opens it read-only`);
-    const set = session.skills;
-    const own = set?.list().filter((k) => k.source === 'project').map((k) => k.name) ?? [];
-    if (own.length) notes.push(`${own.length} project skill${own.length === 1 ? '' : 's'}: ${own.join(', ')}`);
-    const problems = [...report.problems, ...(set ? [...set.problems, ...set.warnings].map((p) => ({ file: p.split(':')[0], problem: p })) : [])];
-    const out = { opened: font.familyName, projectId: id, from: how, glyphs: Object.keys(font.glyphs).length, masters: font.masters.map((m) => m.name), notes, problems };
-    for (const fn of hooks.afterOpen) await fn(out, { font, report, projectId: id, closedProposals });
-    return out;
+    const opening = {}; // this open, so one that ends late does not end another's
+    for (const fn of hooks.beforeOpen) fn(opening);
+    try {
+      // Images the chat sent before this open belong to the project that was open then.
+      attachments?.opened?.();
+      session.loadFont(font, { unknownWords, skills, keepHandles, digest });
+      saved.finishOpen(linkedTo);
+      const notes = [];
+      if (report.recovered) notes.push(`an interrupted save was ${report.recovered}`);
+      if (report.assignedIds) notes.push(`${report.assignedIds} point ids assigned`);
+      if (report.readOnly) notes.push('read-only');
+      if (report.migratedFrom) notes.push(`saved in format ${report.migratedFrom}; the next save upgrades it, and an older Stemma then opens it read-only`);
+      const set = session.skills;
+      const own = set?.list().filter((k) => k.source === 'project').map((k) => k.name) ?? [];
+      if (own.length) notes.push(`${own.length} project skill${own.length === 1 ? '' : 's'}: ${own.join(', ')}`);
+      const problems = [...report.problems, ...(set ? [...set.problems, ...set.warnings].map((p) => ({ file: p.split(':')[0], problem: p })) : [])];
+      const out = { opened: font.familyName, projectId: id, from: how, glyphs: Object.keys(font.glyphs).length, masters: font.masters.map((m) => m.name), notes, problems };
+      for (const fn of hooks.afterOpen) await fn(out, { font, report, projectId: id, closedProposals });
+      return out;
+    } finally {
+      for (const fn of hooks.openEnded) fn(opening); // also when a step above failed
+    }
   }
 
   /**

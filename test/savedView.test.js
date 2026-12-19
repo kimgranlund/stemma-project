@@ -156,3 +156,47 @@ test('findLine gives the line of a lone find, as it can be run again, and nothin
   for (const l of ['find n / all >> handle', '/find n / all >> handle', '> find n / all >> handle', ' stemma find n / all >> handle ']) assert.equal(findLine(l), 'find n / all >> handle');
   for (const l of ['find n / all >> handle ; edit moveNodes ids=n2 dx=10 dy=0 -- Widen', 'find n / all >> corner | inspect', 'help find', 'finder', '']) assert.equal(findLine(l), null, l);
 });
+
+test('after an open that failed part way, a save keeps the view that changed since, and writes over nothing before', async () => {
+  const { run, rootFS, session, files } = setup({ font: threeMasterFont() });
+  await run('edit moveNodes ids=n2 dx=10 dy=0 -- Widen');
+  await run('master Bold');
+  session.canvas.addRecentFinds(['find n / all >> handle']);
+  await run('save');
+  const name = (await run('projects'))[0].name, stored = { master: 'm-bold', finds: ['find n / all >> handle'] };
+  files.hooks.afterOpen.unshift(async () => { throw new Error('a step of the open failed'); });
+  await assert.rejects(run(`open "${name}"`), /a step of the open failed/);
+  files.hooks.afterOpen.shift();
+  await run('save');
+  assert.deepEqual(read(rootFS), stored, 'nothing changed since: the stored view stays');
+  await run('master Light');
+  await run('save');
+  assert.deepEqual(read(rootFS), { master: 'm-light' });
+});
+
+test('an open that ends late does not end the one that overtook it', async () => {
+  const { run, rootFS, session, files } = setup({ font: threeMasterFont() });
+  await run('edit moveNodes ids=n2 dx=10 dy=0 -- Widen');
+  await run('master Bold');
+  await run('save');
+  const name = (await run('projects'))[0].name;
+  files.hooks.afterOpen.unshift(async () => {
+    for (const ended of files.hooks.openEnded) ended({}); // an open overtaken by this one ends
+    session.canvas.setMaster('m-light');
+    await files.save();
+  });
+  await run(`open "${name}"`);
+  assert.deepEqual(read(rootFS), { master: 'm-bold' });
+  assert.equal(session.state.master, 'm-bold');
+});
+
+test('a find run while a project is still opening goes before the lines it had', async () => {
+  const { run, session, files } = setup({ font: threeMasterFont() });
+  await run('edit moveNodes ids=n2 dx=10 dy=0 -- Widen');
+  session.canvas.addRecentFinds(['find n / all >> handle']);
+  await run('save');
+  const name = (await run('projects'))[0].name;
+  files.hooks.afterOpen.unshift(async () => { session.canvas.addRecentFinds(['find o / all >> node']); });
+  await run(`open "${name}"`);
+  assert.deepEqual(session.state.recentFinds, ['find o / all >> node', 'find n / all >> handle']);
+});
