@@ -65,6 +65,13 @@ async function run(browser, scheme) {
   // Without its colour a replaced row still says which rule replaced it, and the arrow and the advance are read as words.
   const spoken = await page.$$eval('.alternates-trace li', (lis) => lis.map((li) => { const c = li.cloneNode(true); for (const x of c.querySelectorAll('[aria-hidden="true"]')) x.remove(); return c.textContent.replace(/\s+/g, ' ').trim(); }));
   expect(spoken[2] === 'o becomes o.ss01 by calt advance 580' && spoken[0] === 'n becomes n advance 560', scheme, 'the trace reads as words and names the rule', JSON.stringify(spoken));
+  // Hundreds of rows scroll in the pane: the hidden words in rows below the fold must not make the page itself scroll.
+  await page.fill('[data-alt-trace-text]', 'no'.repeat(150));
+  await page.waitForFunction(() => document.querySelectorAll('.alternates-trace li').length === 300);
+  const tall = await page.evaluate(() => ({ page: document.documentElement.scrollHeight, window: innerHeight }));
+  expect(tall.page <= tall.window, scheme, 'a long trace leaves the page as tall as the window', JSON.stringify(tall));
+  await page.fill('[data-alt-trace-text]', 'noon');
+  await page.waitForFunction(() => document.querySelectorAll('.alternates-trace li').length === 4);
   await contrast(page, scheme, 'pane');
   await shot('pane');
 

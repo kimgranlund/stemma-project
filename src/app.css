@@ -576,6 +576,8 @@ svg.proof { display: block; margin: var(--text-edge) var(--page-inset) var(--pag
 .alt-calt { cursor: pointer; }
 [data-subpane="alternates"] .warn, .alternates-pairs li[data-review] > .icon { color: var(--warn); }
 .alternates-trace li[data-rule] code.row-name { color: var(--accent-text); }
+/* The rows hold their visually hidden words, which are absolute: placed against the pane outside its scroller, those below the fold made the page scroll. */
+.alternates-pairs li, .alternates-trace li { position: relative; }
 .proof-missing { fill: none; stroke: var(--muted); stroke-dasharray: 3 3; }
 .proof-master { fill: var(--muted); font-size: var(--text-ui); }
 .proof-gap { fill: transparent; cursor: col-resize; }
