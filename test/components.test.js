@@ -217,6 +217,29 @@ test('accepting part of a proposal is refused where an intermediate layer would 
   assert.deepEqual(s.tools.commit(p.proposal).accepted.sort(), ['part', 'v']);
 });
 
+test('on a smart layer a smart placement can loop and a plain one cannot (#664)', () => {
+  const place = (/** @type {string} */ base) => [{ id: 'c1', base, transform: [1, 0, 0, 1, 0, 0] }];
+  const axes = [{ name: 'Height', min: 0, max: 100 }];
+  const build = (/** @type {boolean} */ smartBase) => {
+    const font = /** @type {any} */ (createSampleFont()), { n, v } = font.glyphs, light = n.layers['m-light'];
+    font.glyphs.n = { ...n, axes, smartLayers: { 'm-light': [{ ...structuredClone(light), smartId: 's1', location: { Height: 0 }, components: place('v') }] } };
+    font.glyphs.v = { ...v, ...(smartBase ? { axes } : {}), layers: Object.fromEntries(Object.entries(v.layers).map(([m, l]) => [m, { .../** @type {any} */ (l), components: place('n') }])) };
+    return font;
+  };
+  assert.deepEqual(brokenComponents(build(false), ['n']), [], 'a plain v is not drawn from the smart layer');
+  assert.deepEqual(brokenComponents(build(true), ['n']).map((b) => `${b.target} ${b.reason}`), ['m-light~s1 cycle'], 'a smart v is');
+});
+
+test('check reads a broken placement on an intermediate layer the proposal itself adds, and its accept is refused (#664)', () => {
+  const font = /** @type {any} */ (createSampleFont()), v = font.glyphs.v;
+  font.glyphs.v = { ...v, layers: Object.fromEntries(Object.entries(v.layers).map(([m, l]) => [m, { .../** @type {any} */ (l), components: [{ id: 'c1', base: 'ghost', transform: [1, 0, 0, 1, 0, 0] }] }])) };
+  const s = createSession({ font, glyph: 'v' });
+  const p = /** @type {any} */ (s.tools.edit([{ op: 'addIntermediate', args: { glyph: 'v', master: 'Light', location: { wght: 500 }, copy: 'master' } }], { why: 'A layer at 500', propose: true }));
+  const broken = s.tools.check(p.proposal).filter((/** @type {any} */ w) => w.code === 'brokenComponent').map((/** @type {any} */ w) => w.master);
+  assert.equal(broken.length, 3, String(broken));
+  assert.throws(() => s.tools.commit(p.proposal), /ghost/);
+});
+
 test('accepting the deletion of a glyph that only an intermediate layer places is refused (#659)', () => {
   const font = /** @type {any} */ (createSampleFont());
   font.designspace = { ...font.designspace, intermediates: [{ id: 'i1', name: '{500}', master: 'm-light', location: { wght: 500 } }] };
@@ -249,7 +272,7 @@ test('check names each broken placement: a glyph that is gone, one not in that m
   assert.deepEqual(broken(all.warnings).sort(), [
     'n Bold: c1 places v, which leads back to n: a loop',
     'n Light: c1 places v, which leads back to n: a loop',
-    'o Bold: c1 places part, which is not drawn in this master, so it draws nothing',
+    'o Bold: c1 places part, which is not drawn in Bold, so it draws nothing',
     ...v,
   ]);
   // The command line's --strict, which a font repository's CI runs, now stops on one.

@@ -437,12 +437,13 @@ export function brokenComponents(font, names) {
     if (!g) continue;
     for (const [target, layer] of everyLayer(g)) {
       const [master, sub] = splitTarget(target);
-      // A smart layer's own placements are not drawn where the glyph is placed (smart.js), so they cannot loop.
       const smart = !!sub && layer !== g.intermediates?.[sub];
       for (const c of layer.components ?? []) {
         const base = font.glyphs[c.base];
         const missing = !base || (!isSmart(base) && !base.layers[master]);
-        const loops = !missing && !smart && (c.base === host || componentClosure(font, c.base, new Set(), sub).has(host));
+        // A smart layer's plain placements are not drawn where the glyph is placed, only its smart ones (smart.js). The way back is followed
+        // through master layers, so a loop that runs through a second glyph's smart layer is not found.
+        const loops = !missing && (!smart || isSmart(base)) && (c.base === host || componentClosure(font, c.base, new Set(), sub).has(host));
         if (missing || loops) out.push({ host, target, placement: c.id, base: c.base, reason: missing ? 'missing' : 'cycle' });
       }
     }
