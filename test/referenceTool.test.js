@@ -524,7 +524,7 @@ test('lines that follow the form (#549): strokes that cross are joined, so the l
 });
 
 test('lines that follow the form (#549): the joints they leave open are filled, and an opening between two ends is not', async () => {
-  const { linedC, linedLetter } = await import('./fixtures/referenceShapes.js');
+  const { linedC, linedLetter, linedA } = await import('./fixtures/referenceShapes.js');
   const { lineFillOf } = await import('../src/reference/linefill.js');
   const { partsOf } = await import('../src/reference/bitmap.js');
   const match = (/** @type {Uint8Array} */ a, /** @type {Uint8Array} */ b) => { let both = 0, either = 0; for (let p = 0; p < a.length; p++) { if (a[p] && b[p]) both++; if (a[p] || b[p]) either++; } return both / either; };
@@ -537,6 +537,18 @@ test('lines that follow the form (#549): the joints they leave open are filled, 
   // An n's arch leaves its stem at a slant; ends that do not face each other would fill too far.
   const n = await linedSample('n', 5), inside = /** @type {Uint8Array} */ (lineFillOf(n.mask, n.width, n.height).envelope);
   assert.ok(match(inside, n.solid) > 0.99, `n: ${match(inside, n.solid)}`);
+  // An A's stroke ends touch at their corners, and are still told apart.
+  const a = linedA(), filled = /** @type {Uint8Array} */ (lineFillOf(a.mask, a.width, a.height).envelope);
+  assert.equal(partsOf(filled, a.width, a.height).parts.length, 1, 'the A is one piece');
+  assert.ok(match(filled, a.solid) > 0.97, `A: ${match(filled, a.solid)}`);
+  // A nearly closed C whose lower end is uneven: its outer lines stop 16 px before the inner ones.
+  const u = linedC({ open: 12 });
+  for (const m of [u.mask, u.solid]) for (let p = 0; p < m.length; p++) {
+    const dx = (p % u.width) + 0.5 - u.width / 2, dy = Math.floor(p / u.width) + 0.5 - u.height / 2, r = Math.hypot(dx, dy);
+    if (dx > 0 && dy > 0 && r > 126 && (Math.atan2(dy, dx) - (12 * Math.PI) / 180) * r < 16) m[p] = 0;
+  }
+  const open = match(/** @type {Uint8Array} */ (lineFillOf(u.mask, u.width, u.height).envelope), u.solid);
+  assert.ok(open > 0.98, `the uneven C stays open: ${open}`);
   // An L's two ends and a nearly closed C's: two ends only, so nothing is filled between them.
   const l = linedLetter('L'), c = linedC({ open: 10 });
   assert.equal(partsOf(/** @type {Uint8Array} */ (lineFillOf(l.mask, l.width, l.height).envelope), l.width, l.height).parts.length, 2);

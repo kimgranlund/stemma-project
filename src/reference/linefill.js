@@ -315,29 +315,38 @@ function acrossAt(mask, width, height, reach) {
 
 /** How far apart two ends of one joint may stand, in strokes, and how squarely each must face the other (a cosine). */
 const JOINT_SPAN = 1.7, JOINT_FACING = 0.15;
+/** Edge pixels turn a corner, and two ends face different ways, where their directions' cosine is under this (40°). */
+const SAME_WAY = 0.766;
 
 /**
  * An envelope with its open joints filled (issue #549). Fill with lines stops its lines short of a place
- * where strokes meet, so the letter closes into separate strokes. The ends round such a place face each
- * other across it; where three or more do, it is filled out to them. Two ends that face each other are the
- * opening of a C, and stay open.
+ * where strokes meet, so the letter closes into separate strokes. The ends round such a place all face one
+ * another across it and look three ways or more; it is filled out to them. Ends that look two ways are the
+ * opening of a C, however uneven its ends, and stay open.
  * @param {Uint8Array} mask @param {Uint8Array} envelope @param {number} width @param {number} height @param {{ count: number, pitch: number }} along
  * @returns {Uint8Array}
  */
 function withJoints(mask, envelope, width, height, { count, pitch }) {
   const stroke = count * pitch;
-  const ends = lineEndsOf(mask, envelope, width, height, Math.ceil(1.25 * pitch));
   const faces = (/** @type {LineEnd} */ a, /** @type {LineEnd} */ b) => {
     const dx = b.x - a.x, dy = b.y - a.y, apart = Math.hypot(dx, dy);
     return apart <= JOINT_SPAN * stroke && a.ux * dx + a.uy * dy > JOINT_FACING * apart;
   };
-  const out = envelope.slice(), left = new Set(ends);
-  for (const first of ends) {
-    if (!left.delete(first)) continue;
-    const joint = [first];
-    for (const a of joint) for (const b of left) if (faces(a, b) && faces(b, a)) { left.delete(b); joint.push(b); }
-    if (joint.length < 3) continue;
-    fillHull(out, width, hullOf(joint.flatMap((e) => e.points)));
+  // A step in a stroke's end leaves it in pieces that look one way, less than a stroke apart; they count once.
+  const pieces = (/** @type {LineEnd} */ a, /** @type {LineEnd} */ b) => a.ux * b.ux + a.uy * b.uy > SAME_WAY && Math.hypot(b.x - a.x, b.y - a.y) < stroke;
+  // A run under a quarter of a stroke is a step in the edge or the turn of a corner.
+  const left = new Set(lineEndsOf(mask, envelope, width, height, Math.ceil(1.25 * pitch)).filter((e) => e.points.length >= stroke / 4));
+  const out = envelope.slice();
+  for (const first of left) {
+    left.delete(first);
+    const joint = [first], ways = [first];
+    for (const b of left) {
+      if (!joint.every((a) => (faces(a, b) && faces(b, a)) || pieces(a, b))) continue;
+      left.delete(b);
+      joint.push(b);
+      if (!ways.some((a) => pieces(a, b))) ways.push(b);
+    }
+    if (ways.length >= 3) fillHull(out, width, hullOf(joint.flatMap((e) => e.points)));
   }
   return out;
 }
@@ -354,7 +363,6 @@ function lineEndsOf(mask, envelope, width, height, reach) {
     const p = Math.max(0, Math.min(height - 1, y)) * width + Math.max(0, Math.min(width - 1, x));
     return toEnvelope[p] - toPaper[p];
   };
-  const at = new Uint8Array(envelope.length);
   /** @type {Map<number, Vec>} */
   const way = new Map();
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
@@ -362,22 +370,30 @@ function lineEndsOf(mask, envelope, width, height, reach) {
     if (!envelope[p] || toPaper[p] > 1) continue;
     const ux = outOf(x + 3, y) - outOf(x - 3, y), uy = outOf(x, y + 3) - outOf(x, y - 3), rise = Math.hypot(ux, uy);
     const t = across(x, y);
-    if (!rise || Math.abs(ux * Math.cos(t) + uy * Math.sin(t)) >= 0.6 * rise) continue;
-    at[p] = 1;
-    way.set(p, { x: ux / rise, y: uy / rise });
+    if (rise && Math.abs(ux * Math.cos(t) + uy * Math.sin(t)) < 0.6 * rise) way.set(p, { x: ux / rise, y: uy / rise });
   }
-  const { labels, parts } = partsOf(at, width, height);
-  /** @type {Map<number, LineEnd>} */
-  const ends = new Map(parts.map((part) => [part.label, { x: 0, y: 0, ux: 0, uy: 0, points: [] }]));
-  for (const [p, u] of way) {
-    const e = /** @type {LineEnd} */ (ends.get(labels[p])), x = p % width, y = (p - x) / width;
-    e.points.push({ x, y });
-    e.x += x; e.y += y; e.ux += u.x; e.uy += u.y;
+  // Runs of touching pixels that face one way: ends that touch at a corner are two.
+  /** @type {LineEnd[]} */
+  const ends = [];
+  for (const [from, u] of way) {
+    way.delete(from);
+    const run = [{ p: from, u }], sum = { x: 0, y: 0, ux: 0, uy: 0 };
+    /** @type {Vec[]} */
+    const points = [];
+    for (const { p, u: v } of run) {
+      const x = p % width, y = (p - x) / width;
+      points.push({ x, y });
+      sum.x += x; sum.y += y; sum.ux += v.x; sum.uy += v.y;
+      const l = Math.hypot(sum.ux, sum.uy);
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const q = p + dy * width + dx, w = x + dx >= 0 && x + dx < width ? way.get(q) : undefined;
+        if (w && w.x * sum.ux + w.y * sum.uy > SAME_WAY * l) { way.delete(q); run.push({ p: q, u: w }); }
+      }
+    }
+    const n = points.length, l = Math.hypot(sum.ux, sum.uy);
+    ends.push({ x: sum.x / n, y: sum.y / n, ux: sum.ux / l, uy: sum.uy / l, points });
   }
-  return [...ends.values()].map((e) => {
-    const n = e.points.length, l = Math.hypot(e.ux, e.uy) || 1;
-    return { x: e.x / n, y: e.y / n, ux: e.ux / l, uy: e.uy / l, points: e.points };
-  });
+  return ends;
 }
 
 /** The convex hull of points (Andrew's monotone chain), its inside on the left of each side. @param {Vec[]} points @returns {Vec[]} */

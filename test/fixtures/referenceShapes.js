@@ -131,3 +131,23 @@ export function linedLetter(name) {
   }
   return { width, height, mask, solid };
 }
+
+/**
+ * An A of three strokes 48 px wide, each drawn as six lines that stop short of the two joints (issue #549).
+ * The ends round a joint touch at their corners. solid is the letter they fill.
+ */
+export function linedA() {
+  const width = 280, height = 360, mask = new Uint8Array(width * height), solid = new Uint8Array(width * height);
+  // Centre lines [x0, y0, x1, y1, the gap left at the start and at the end]: each leg in two, then the bar.
+  const strokes = [-1, 1].flatMap((side) => [[140 + side * 24, 20, 140 + side * 81.5, 250, 0, 28], [140 + side * 81.5, 250, 140 + side * 104, 340, 28, 0]]);
+  for (const [x0, y0, x1, y1, start, end] of [...strokes, [58.5, 250, 221.5, 250, 32, 32]]) {
+    const length = Math.hypot(x1 - x0, y1 - y0), ux = (x1 - x0) / length, uy = (y1 - y0) / length;
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const dx = x + 0.5 - x0, dy = y + 0.5 - y0, along = dx * ux + dy * uy, across = dy * ux - dx * uy;
+      if (along < 0 || along > length || Math.abs(across) > 24) continue;
+      solid[y * width + x] = 1;
+      if (along >= start && along <= length - end && Math.abs(((across + 24) % 8) - 4) <= 1.6) mask[y * width + x] = 1;
+    }
+  }
+  return { width, height, mask, solid };
+}
