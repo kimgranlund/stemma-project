@@ -553,7 +553,7 @@ test('the Italic panel turns a recipe off and on again, and escapes what the per
 
 test('the Recipes panel classifies each line and draws a ready one on its anchors, without changing the font', async () => {
   const { setup } = await import('./support/files.js');
-  const { recipesModel, recipePreview } = await import('../src/ui/panels/recipes.js');
+  const { recipesModel, recipePreview, previewOf } = await import('../src/ui/panels/recipes.js');
   const { planRecipes } = await import('../src/agent/recipes.js');
   const { session: s } = setup();
   s.tools.edit([
@@ -585,6 +585,12 @@ test('the Recipes panel classifies each line and draws a ready one on its anchor
   assert.equal(s.font, font, 'previewing changes nothing');
   assert.equal(s.font.glyphs.Udieresisacute, undefined);
   assert.equal(recipesModel(font, '', 'm-light'), null, 'no lines: the pane shows how to write one');
+  // The preview: the picked recipe while it can be drawn, and never a ready one with no drawing in this master (#572).
+  const [a, b, c] = [{ recipe: 'a', ready: true, drawing: null }, { recipe: 'b', ready: true, drawing: {} }, { recipe: 'c', ready: true, drawing: {} }];
+  assert.equal(previewOf([a, b, c], null), b);
+  assert.equal(previewOf([a, b, c], 'c'), c);
+  assert.equal(previewOf([a, b, c], 'a'), b);
+  assert.equal(previewOf([a], 'a'), null);
   const twice = recipesModel(font, 'U+dieresiscomb=Q\nU+acutecomb=Q', 'm-light');
   assert.deepEqual(twice?.items.map((i) => i.status), ['Built twice', 'Built twice'], 'two lines building one glyph are both blocked');
   assert.equal(twice?.ready, 0);

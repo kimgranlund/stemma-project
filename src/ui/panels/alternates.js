@@ -143,8 +143,9 @@ export default {
           </label>
           <div class="alt-tools">
             <button type="button" data-alt-add-view title="Add the glyph in view to the defaults" onClick=${() => add([ui.glyph()])}>${() => `Add ${ui.glyph()}`}</button>
-            <button type="button" data-alt-add-found disabled=${() => !found().length} title=${() => (found().length ? `The glyphs of the last find: ${found().join(' ')}` : 'Find glyphs (⌘K, or find in the chat) to add them all at once')} onClick=${() => add(found())}>${() => (found().length ? `Add found glyphs (${found().length})` : 'Add found glyphs')}</button>
+            <button type="button" data-alt-add-found disabled=${() => !found().length} title=${() => (found().length ? `The glyphs of the last find: ${found().join(' ')}` : null)} aria-describedby=${() => (found().length ? null : 'alt-found-hint')} onClick=${() => add(found())}>${() => (found().length ? `Add found glyphs (${found().length})` : 'Add found glyphs')}</button>
           </div>
+          <Show when=${() => !found().length}><p class="muted small" id="alt-found-hint">${'Find glyphs (⌘K, or find in the chat) to add them all at once.'}</p></Show>
           <label class="field-in"><span class="field-label">Alternates</span>
             <input data-alt-alternates spellcheck="false" autocomplete="off" placeholder="B.ss01 C.ss01" aria-label="Alternates, in the same order" value=${() => fields().alternates} onInput=${(e) => edit('alternates', e.target.value)} />
           </label>
@@ -161,7 +162,7 @@ export default {
             ${Head('Pairs', () => draft().pairs.length)}
             <ol class="plain alternates-pairs">
               <For each=${() => draft().pairs}>${(p) => tpl`<li class="pane-row" data-review=${() => (val(p).review ? 'yes' : null)} title=${() => (val(p).review ? 'Check: the names differ, so this pairing goes to Decisions' : null)}>
-                <code>${() => val(p).default}</code><span class="muted" aria-label="becomes">→</span><code class="row-name">${() => val(p).alternate ?? '?'}</code>
+                <code>${() => val(p).default}</code><span class="muted" aria-hidden="true">→</span><span class="visually-hidden"> becomes </span><code class="row-name">${() => val(p).alternate ?? '?'}</code>
                 <Show when=${() => val(p).review}><span class="icon icon-warning" aria-hidden="true"></span></Show></li>`}</For>
             </ol>
           </Show>
@@ -184,7 +185,7 @@ export default {
         <Show when=${() => trace().missing.length}><p class="warn small">${() => `Not in this font: ${trace().missing.join(' ')}`}</p></Show>
         <ol class="plain alternates-trace">
           <For each=${() => trace().rows}>${(t) => tpl`<li class="pane-row" data-rule=${() => val(t).rule} title=${() => `${val(t).input} after ${val(t).context ?? 'nothing'}${val(t).rule ? `, replaced by ${val(t).rule}` : ''}; origin ${Math.round(val(t).x)}, advance ${Math.round(val(t).advance)} before kerning`}>
-            <code>${() => val(t).input}</code><span class="muted" aria-label="becomes">→</span><code class="row-name">${() => val(t).output}</code><span class="row-value">${() => Math.round(val(t).advance)}</span></li>`}</For>
+            <code>${() => val(t).input}</code><span class="muted" aria-hidden="true">→</span><span class="visually-hidden"> becomes </span><code class="row-name">${() => val(t).output}</code><Show when=${() => val(t).rule}><span class="visually-hidden"> by </span><span class="muted small" data-alt-rule>${() => val(t).rule}</span></Show><span class="visually-hidden"> advance </span><span class="row-value">${() => Math.round(val(t).advance)}</span></li>`}</For>
         </ol>`;
     }
     el.textContent = '';

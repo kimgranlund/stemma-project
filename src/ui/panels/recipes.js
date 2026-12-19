@@ -74,6 +74,17 @@ const recipeLines = (text) => String(text).split(/\n|,/).map((l) => l.trim()).fi
 
 let draft = ''; // what was typed survives closing the pane
 
+/**
+ * The recipe to draw under the list: the one picked while it is ready and has a drawing, else the first that is and has.
+ * A ready recipe has none where its first ingredient has no layer in the master in view. Pure.
+ * @template {{ recipe: string, ready: boolean, drawing: any }} T
+ * @param {T[]} items @param {string | null} picked @returns {T | null}
+ */
+export function previewOf(items, picked) {
+  const drawn = items.filter((i) => i.ready && i.drawing);
+  return drawn.find((i) => i.recipe === picked) ?? drawn[0] ?? null;
+}
+
 /** @type {import('./index.js').Panel} */
 export default {
   id: 'recipes',
@@ -102,11 +113,11 @@ function Pane({ session, ui }) {
   };
   /** @template T @param {T | (() => T)} x @returns {T} */
   const item = (x) => (typeof x === 'function' ? /** @type {() => T} */ (x)() : x);
-  // The recipe drawn under the list: the one picked while it stays ready, else the first ready one.
+  // The recipe drawn under the list: previewOf.
   const [pickedRecipe, setPickedRecipe] = createSignal(/** @type {string | null} */ (null));
   const shown = createMemo(() => {
     const items = model()?.items ?? [];
-    return items.find((i) => i.ready && i.recipe === pickedRecipe()) ?? items.find((i) => i.ready) ?? null;
+    return previewOf(items, pickedRecipe());
   });
   /** @param {any} name @param {any} [count] */
   const Head = (name, count = '') => tpl`<div class="section-head"><h3><span class="section-title">${name}</span></h3><span class="section-count">${count}</span></div>`;

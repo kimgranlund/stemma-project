@@ -185,6 +185,18 @@ async function run(browser, scheme) {
   }), R);
   check(ready.picks === 1 && ready.marked && ready.why && ready.drawn && ready.previews === 1 && ready.heads === 'Recipes1 of 2 ready|Previewodot' && ready.build === 'Build 1 ready', `${scheme}: Recipes draws the ready row under the list and marks the blocked one with why`, JSON.stringify(ready));
   await contrast('recipes with a ready row');
+  // Two ready recipes: the first is drawn until the other's row is picked.
+  await page.evaluate(() => stemma.run('edit addAnchor name=top x=280 y=560 --glyph n -- Where a mark sits'));
+  await page.fill(`${R} textarea`, 'o+dotcomb=odot\nn+dotcomb=ndot');
+  await page.waitForFunction((sel) => document.querySelectorAll(`${sel} [data-recipe]`).length === 2, R);
+  const preview = () => page.evaluate((sel) => ({ title: [...document.querySelectorAll(`${sel} .section-count`)].pop()?.textContent, d: document.querySelector(`${sel} .recipe-preview path`)?.getAttribute('d') ?? '', on: [...document.querySelectorAll(`${sel} [data-recipe][aria-pressed="true"]`)].map((b) => b.dataset.recipe).join(' ') }), R);
+  const one = await preview();
+  await page.click(`${R} [data-recipe="n+dotcomb=ndot"]`);
+  const two = await preview();
+  check(one.title === 'odot' && one.on === 'o+dotcomb=odot' && two.title === 'ndot' && two.on === 'n+dotcomb=ndot' && two.d && two.d !== one.d, `${scheme}: Recipes draws the recipe whose row is picked`, JSON.stringify({ one: { ...one, d: one.d.length }, two: { ...two, d: two.d.length } }));
+  await page.evaluate(() => stemma.run('undo'));
+  await page.fill(`${R} textarea`, 'o+dotcomb=odot\nU+nosuchmark=Unope');
+  await page.waitForFunction((sel) => document.querySelectorAll(`${sel} [data-recipe]`).length === 1, R);
   await page.click(`${R} [data-build]`);
   await page.waitForTimeout(100);
   check(await page.evaluate(() => !!stemma.session.state.font.glyphs.odot), `${scheme}: Recipes builds the ready one`);
