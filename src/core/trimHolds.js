@@ -1,10 +1,11 @@
-// Whether a trimmed stroke plan may be kept: what its outline must hold against the untrimmed one, and against the region
+// Whether a trimmed stroke plan, or one with freed ends, may be kept: what its outline must hold against the untrimmed one, and against the region
 // its skeleton sweeps, in every master (strokePlan in stroke.js, which plans the trims; docs/design/glyph-creation.md,
 // decisions of 17 and 18 December 2026).
 //
 //   curvesHold(outlines)      every new curve keeps its handles off their nodes and in their triangle once rounded
 //   areasHold(outlines)       no contour that enclosed area loses it once rounded
 //   trimsHold(segs, …)        the outline strays no further from the swept region than the untrimmed one
+//   freedHolds(masters)       a closed stroke's freed ends win ink back and lose none, in every master
 //   strokeRegion, byCell      that region, and a lookup by cell; INK_SLACK: how far from it counts as near. stroke.js
 //                             reads these for its own cuts (cutInside)
 
@@ -202,7 +203,44 @@ export function mostWrong(cells, fs) {
 
 /**
  * Whether a trimmed plan draws a stroke no further from the region its skeleton sweeps than the untrimmed plan, by
- * more than INK_SLACK: on a one-unit grid, where the two outlines fill differently (nonzero), the one that disagrees with
+ * more than INK_SLACK (inkWrong).
+ * @param {SkeletonSegment[]} segs the skeleton's segments @param {boolean} closed whether the skeleton is closed
+ * @param {number[]} widths @param {StrokePlan['caps']} planCaps
+ * @param {[Outline, Outline]} outlines the untrimmed and the trimmed plan, drawn
+ */
+export function trimsHold(segs, closed, widths, planCaps, outlines) {
+  const wrong = inkWrong(segs, closed, widths, planCaps, outlines);
+  if (!wrong) return true;
+  const trimmedWrong = wrong.depth(1);
+  // A closed stroke's untrimmed outline can be wrong deep in its loops all round (a 12-node star), so the worst against the
+  // worst would let a trim cut real ink anywhere as deep; there no cell the trim gets wrong may be deeper than its cut depth.
+  if (closed && trimmedWrong > cutDepth(widths)) return false;
+  return trimmedWrong <= wrong.depth(0) + INK_SLACK;
+}
+
+/** How deep a trim on a closed stroke may get a cell wrong (CUT_DEPTH, CUT_DEPTH_SHARE). @param {number[]} widths */
+const cutDepth = (widths) => Math.max(CUT_DEPTH, (CUT_DEPTH_SHARE * Math.max(...widths)) / 2);
+
+/**
+ * Whether freeing a closed stroke's folded ends (strokePlan) wins ink back: in every master the freed outline gets no more
+ * cells wrong than the one before it and none deeper than a trim may, and in some master it gets fewer wrong where the
+ * one before was wrong deeper than CUT_DEPTH. Without the gain a fold that cost no ink was redrawn for nothing, and on a gain
+ * of a cell or two the plan depended on the node the skeleton starts at (#538).
+ * @param {{ segs: SkeletonSegment[], widths: number[], drawn: [Outline, Outline] }[]} masters each with its outline before and after
+ */
+export function freedHolds(masters) {
+  let gains = false;
+  for (const { segs, widths, drawn } of masters) {
+    const wrong = inkWrong(segs, true, widths, null, drawn);
+    if (!wrong) continue;
+    if (wrong.cells[1] > wrong.cells[0] || wrong.depth(1) > cutDepth(widths)) return false;
+    gains ||= wrong.cells[1] < wrong.cells[0] && wrong.depth(0) > CUT_DEPTH;
+  }
+  return gains;
+}
+
+/**
+ * Where two outlines of one stroke fill differently, which is wrong and by how much: on a one-unit grid, where the two outlines fill differently (nonzero), the one that disagrees with
  * the region is wrong there by its distance to the region (ink on paper) or to its own edges (paper in the stroke). The
  * region is the normals c(t) ± h(t)·n(t) and a disc at each inner node, at every node of a closed stroke, and at each end
  * with a round cap. A cut that
@@ -210,9 +248,10 @@ export function mostWrong(cells, fs) {
  * trimmed piece strays (Fable's hook fuzz, 17 December 2026).
  * @param {SkeletonSegment[]} segs the skeleton's segments @param {boolean} closed whether the skeleton is closed
  * @param {number[]} widths @param {StrokePlan['caps']} planCaps
- * @param {[Outline, Outline]} outlines the untrimmed and the trimmed plan, drawn
+ * @param {[Outline, Outline]} outlines the outline before and after
+ * @returns {{ cells: [number, number], depth: (o: 0 | 1) => number } | null} the cells each gets wrong and its worst, or null where the two are the same
  */
-export function trimsHold(segs, closed, widths, planCaps, outlines) {
+function inkWrong(segs, closed, widths, planCaps, outlines) {
   const half = widths.map((w) => w / 2), region = strokeRegion(segs, half);
   const caps = planCaps ?? ['butt', 'butt'];
   const discs = segs.flatMap((seg, k) => [...(k > 0 || caps[0] === 'round' || closed ? [{ p: seg.c[0], h: half[seg.a] }] : []), ...(k === segs.length - 1 && caps[1] === 'round' ? [{ p: seg.c[3], h: half[seg.b] }] : [])]);
@@ -233,7 +272,7 @@ export function trimsHold(segs, closed, widths, planCaps, outlines) {
   });
   const E = outlines.map(edgesOf);
   const changed = changedBox(outlines[0], outlines[1]);
-  if (!changed) return true;
+  if (!changed) return null;
   const toEdges = (/** @type {Vec[][]} */ es, /** @type {Vec} */ q) => Math.min(...es.map(([a, b]) => { const v = sub(b, a), l = dot(v, v), t = l ? Math.max(0, Math.min(1, dot(sub(q, a), v) / l)) : 0; return dist(q, add(a, scale(v, t))); }));
   const toInk = (/** @type {Vec} */ q) => Math.max(0, Math.min(...near.map(({ p, h }) => dist(q, p) - h)));
   const ys = E.flat().map(([a]) => a.y);
@@ -265,9 +304,5 @@ export function trimsHold(segs, closed, widths, planCaps, outlines) {
     }
   }
   const by = (/** @type {number} */ o) => [toInk, (/** @type {Vec} */ q) => toEdges(E[o], q)];
-  const trimmedWrong = mostWrong(wrongAt[1], by(1));
-  // A closed stroke's untrimmed outline can be wrong deep in its loops all round (a 12-node star), so the worst against the
-  // worst would let a trim cut real ink anywhere as deep; there no cell the trim gets wrong may be deeper than its cut depth.
-  if (closed && trimmedWrong > Math.max(CUT_DEPTH, CUT_DEPTH_SHARE * Math.max(...half))) return false;
-  return trimmedWrong <= mostWrong(wrongAt[0], by(0)) + INK_SLACK;
+  return { cells: [wrongAt[0].length, wrongAt[1].length], depth: (o) => mostWrong(wrongAt[o], by(o)) };
 }

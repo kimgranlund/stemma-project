@@ -9,8 +9,8 @@
 // but for missingExtremum and are not now, the ink measure (the share of the true stroke, a union of discs along the
 // skeleton, left unfilled, and filled area more than 0.75 units outside it; worse by 0.5 % or 20 square units), the
 // largest rise in missing ink and how many rise by over 2 points, the plan's time in ms on both, and with --rotate whether
-// a trimmed stroke draws the same points, handles too, from every start node (only strokes whose plan differs from the
-// base are tested, so against a base that already trims closed strokes it tests nothing).
+// a stroke draws the same points, handles too, from every start node (rotDiff) and with its masters named in the other
+// order (orderDiff). Only strokes whose plan differs from the base are tested.
 // Changes nothing in the repo.
 //
 //   node scripts/closed-stroke-fuzz.mjs [--base origin/main] [--kinds bowl,round,...] [--seed 1] [--count 300] [--scale 1] [--rotate]
@@ -182,7 +182,7 @@ try { TA = await tree(baseDir); TB = await tree(repo); } finally {
 const report = {};
 for (const kind of kinds) {
   const r = rng(seed * 1000 + ALL.indexOf(kind));
-  const S = { strokes: 0, changed: 0, trimmed: 0, dropped: 0, gainAlone: {}, gainX: {}, lossAlone: {}, cleanGain: 0, cleanGainList: [], worseInk: [], betterInk: 0, msA: [], msB: [], rotDiff: 0, rotTested: 0, errors: 0 };
+  const S = { strokes: 0, changed: 0, trimmed: 0, dropped: 0, gainAlone: {}, gainX: {}, lossAlone: {}, cleanGain: 0, cleanGainList: [], worseInk: [], betterInk: 0, msA: [], msB: [], rotDiff: 0, rotTested: 0, orderDiff: 0, errors: 0 };
   for (let i = 0; i < count; i++) {
     const args = scaled(makeClosed(r, kind), scaleBy);
     const a = run(TA, args), b = run(TB, args);
@@ -206,7 +206,11 @@ for (const kind of kinds) {
       if (dm > 0.5 || eb.extra > ea.extra + 20) S.worseInk.push([i, m, +(ea.miss * 100).toFixed(2), +(eb.miss * 100).toFixed(2), Math.round(ea.extra), Math.round(eb.extra)]);
       else if (dm < -0.5 || eb.extra < ea.extra - 20) S.betterInk++;
     });
-    if (rotate && pb.joins.some((j) => j.left === 'trim' || j.right === 'trim')) {
+    if (rotate) {
+      // The plan may not depend on which master is named first.
+      const swapped = run(TB, { ...args, widths: args.widths.map((w) => ({ Light: w.Bold, Bold: w.Light })) });
+      const points = (ps) => JSON.stringify(ps?.map((m) => m.map((p) => p.map((q) => q.join(',')))));
+      if (!swapped.paths || points([...swapped.paths].reverse()) !== points(b.paths)) S.orderDiff++;
       S.rotTested++;
       const n = args.widths.length, ref = new Set();
       for (let k = 0; k < n; k++) {
