@@ -53,24 +53,26 @@ const sameLoc = (/** @type {any[]} */ axes, /** @type {any} */ a, /** @type {any
 
 /**
  * The glyph's drawing at `loc` as it is drawn there now (through any intermediates it already has),
- * rounded to thousandths, with the point ids of the first layer drawn from; or the master's own layer.
+ * rounded to thousandths; or the master's own layer. Point ids and live treatments come from one layer, so every
+ * treatment finds its target: the master's, or the first layer drawn from where the master's outline has another shape.
  * @param {any} font @param {any} g @param {any} master @param {Record<string, number>} loc @param {string} copy @param {any} ctx
  */
 function startingLayer(font, g, master, loc, copy, ctx) {
   const own = g.layers[master.id];
   if (!own) return ctx.fail(`${g.name} has no layer in ${master.name}, so it has nothing to start the intermediate from`);
-  if (copy === 'master') { const c = clone(own); delete c.treatments; return c; }
+  if (copy === 'master') return clone(own);
   const axes = designAxesOf(font);
   const src = weightedSources(font, g, loc, axes, mastersAt(font, loc, axes));
   if (src.some((s) => !s.layer)) return ctx.fail(`${g.name} is missing in a master this location needs; use copy "master" to start from ${master.name}'s drawing`);
   const r = blendLayers(src.map((s) => s.layer), src.map((s) => s.w), g.name);
   if (r.reason || !r.layer) return ctx.fail(`${g.name} can't be blended at ${braceName(axes, loc)} (${r.reason}); use copy "master" to start from ${master.name}'s drawing`);
   const b = /** @type {any} */ (r.layer);
-  const base = clone(own);
-  delete base.treatments;
-  const first = src[0].layer;
+  const { treatments: _own, ...base } = clone(own);
+  const fits = own.paths.length === b.paths.length && own.paths.every((/** @type {any} */ p, /** @type {number} */ i) => p.points.length === b.paths[i].points.length);
+  const first = fits ? own : src[0].layer;
   return {
-    ...base, width: round3(b.width), seq: Math.max(...src.map((s) => s.layer.seq ?? 0)),
+    ...base, width: round3(b.width), seq: Math.max(own.seq ?? 0, ...src.map((s) => s.layer.seq ?? 0)),
+    ...(first.treatments?.length ? { treatments: clone(first.treatments) } : {}),
     paths: b.paths.map((/** @type {any} */ p, /** @type {number} */ i) => ({ ...first.paths[i], points: p.points.map((/** @type {any} */ q, /** @type {number} */ j) => ({ ...first.paths[i].points[j], x: round3(q.x), y: round3(q.y) })) })),
     ...(b.anchors ? { anchors: b.anchors.map((/** @type {any} */ a) => ({ ...a, x: round3(a.x), y: round3(a.y) })) } : {}),
     ...(b.components ? { components: b.components.map((/** @type {any} */ c) => ({ ...c, transform: c.transform.map(round3) })) } : {}),
