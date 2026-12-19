@@ -7,7 +7,7 @@ import {
   findPoint, findPath, segmentsOf, segmentCubic, segmentById, segIdFor, pathRoles, pathDirection,
   makePath, newId, normalizeStart, segmentsAtNode, pathCubics, clone, layerBounds, masterById,
 } from '../core/model.js';
-import { dist, sub, add, scale, norm, cross, signedTurn, cubicAt, cubicExtrema, reversedPoints, lineIntersection, lineNearest, windingNumber, handlesInTriangle, interiorExtrema, extremumSide, insideMargin, splitCubic, splitSound, CORNER_TOLERANCE, roundingTurn } from '../core/geometry.js';
+import { dist, sub, add, scale, norm, cross, signedTurn, cubicAt, cubicExtrema, reversedPoints, lineIntersection, lineNearest, windingNumber, handlesInTriangle, interiorExtrema, extremumSide, insideMargin, splitCubic, splitSound, snap, CORNER_TOLERANCE, roundingTurn } from '../core/geometry.js';
 import { mustPoint, mustPoints, mustPaths, mustSegment } from './util.js';
 import { replaceBetween, splitSegmentAt } from '../core/pathEdit.js';
 import { pointsFor } from './shape.js';
@@ -92,8 +92,8 @@ const MERGE_T = 0.01;
  * it, a layer that has it at its own t and one that lacks it at the mean of theirs, or at its own hidden extremum where
  * that has room and rounds clean. A reconciled split is never moved: where any layer has no room at its t (end nodes,
  * then other splits, then pieces that round clean, then a node that stays smooth halfway between the layers), the key is
- * skipped in every layer ('room'). So every layer makes the
- * same number of splits on the same segments in the same order, and gets the same new ids.
+ * skipped in every layer ('room'). So every layer makes the same number of splits on the same segments in the same order,
+ * and gets the same new ids.
  * @param {Record<string, Layer>} layers
  * @param {string[] | undefined} paths
  * @returns {ExtremesPlan}
@@ -167,12 +167,28 @@ function planSegment(segId, targets, cs, plan) {
     found.forEach((m, i) => { const t = m.get(key); if (t != null) distance[targets[i]] = Math.round(nearEnd(cs[i], t) * 100) / 100; });
     plan.skipped.push({ segment: segId, axis: /** @type {'x' | 'y'} */ (key[0]), side: /** @type {'min' | 'max'} */ (key.slice(1)), reason, ...(room ? { room } : {}), distance });
   };
-  /** The two pieces beside a key's split in layer i, between it and its neighbouring splits, as run leaves them. @param {Cubic} c @param {number} i @param {string} key @returns {Cubic[]} */
-  const besideSplit = (c, i, key) => {
-    const ts = [...at.values()].map((v) => v[i]).sort((a, b) => a - b);
-    const t = /** @type {number[]} */ (at.get(key))[i], k = ts.indexOf(t);
-    const lo = k > 0 ? ts[k - 1] : 0, hi = k < ts.length - 1 ? ts[k + 1] : 1;
-    return [trianglePiece(subCubic(c, lo, t)), trianglePiece(subCubic(c, t, hi))];
+  /** Each layer's splits with these keys, and the pieces run leaves, both in path order: piece k ends at split k. @param {Map<string, number[]>} splits */
+  const cut = (splits) => cs.map((c, i) => {
+    const order = [...splits].map(([key, ts]) => ({ key, t: ts[i] })).sort((a, b) => a.t - b.t);
+    // From the end backward, as run splits, so that the pieces are the same to the last bit.
+    /** @type {Cubic[]} */
+    const pieces = [];
+    let left = c, span = 1;
+    for (const { t } of [...order].reverse()) {
+      const [l, r] = splitCubic(left, t / span);
+      pieces.unshift(trianglePiece(r));
+      left = l; span = t;
+    }
+    return { keys: order.map((x) => x.key), pieces: [trianglePiece(left), ...pieces] };
+  });
+  /** Whether both pieces beside a key's split are sound in every layer. @param {string} key @param {ReturnType<typeof cut>} layers */
+  const soundAt = (key, layers) => layers.every((l) => { const k = l.keys.indexOf(key); return splitSound(l.pieces[k]) && splitSound(l.pieces[k + 1]); });
+  /** How many new nodes, as run pairs them across the layers by path order, kink at the instance halfway between the rounded layers. @param {ReturnType<typeof cut>} layers */
+  const kinksHalfway = (layers) => {
+    const whole = layers.map((l) => l.pieces.map((q) => q.map((p) => snap(p))));
+    // Whole numbers are added before dividing, so the sum is exact and the order of the masters cannot change it.
+    const mean = whole[0].map((q, n) => q.map((_, p) => scale(whole.reduce((sum, l) => add(sum, l[n][p]), { x: 0, y: 0 }), 1 / cs.length)));
+    return mean.slice(1).filter((q, n) => blendKinks(mean[n], q)).length;
   };
   for (const key of keys) {
     const ts = found.map((m) => m.get(key));
@@ -205,21 +221,33 @@ function planSegment(segId, targets, cs, plan) {
       if (crowded) { skip(key, 'room', 'crowded'); changed = true; break; }
     }
   }
-  // Then pieces that round clean, and last a node that stays smooth at the instance halfway between the layers: a
-  // reconciled node whose blended handles turn past what rounding allows is a kink there (outlineQuality's smoothness;
-  // Fable's review of PR 513). A skip lengthens its neighbours' pieces, so both are tested again until nothing changes.
-  for (let changed = true; changed;) {
-    changed = false;
-    for (const key of [...reconciled].reverse()) {
-      const unsound = cs.some((c, i) => besideSplit(c, i, key).some((q) => !splitSound(q)));
-      if (unsound) { skip(key, 'room', 'unsound'); changed = true; break; }
+  // Then pieces that round clean. A skip lengthens its neighbours' pieces, so all are tested again.
+  let layers = cut(at);
+  for (;;) {
+    const key = [...reconciled].reverse().find((k) => !soundAt(k, layers));
+    if (!key) break;
+    skip(key, 'room', 'unsound');
+    layers = cut(at);
+  }
+  // Last, nodes that stay smooth at the instance halfway between the layers (outlineQuality's smoothness; Fable's review
+  // of PR 513). run pairs splits by path order (#516), so one key's node can kink because of another. Of all the ways to
+  // leave keys out, take one with the fewest kinks, and of those one that leaves out the fewest keys, the last first.
+  let fewest = reconciled.size ? kinksHalfway(layers) : 0;
+  if (fewest) {
+    /** @type {string[][]} */
+    let ways = [[]];
+    for (const key of [...reconciled].reverse()) ways = [...ways, ...ways.map((w) => [...w, key])];
+    /** @type {string[]} */
+    let out = [];
+    for (const way of ways.sort((a, b) => a.length - b.length)) {
+      const kept = cut(new Map([...at].filter(([k]) => !way.includes(k))));
+      const kinks = kinksHalfway(kept);
+      if (kinks >= fewest || [...reconciled].some((k) => !way.includes(k) && !soundAt(k, kept))) continue;
+      out = way; fewest = kinks;
+      if (!kinks) break;
     }
-    if (changed) continue;
-    for (const key of [...reconciled].reverse()) {
-      const sides = cs.map((c, i) => { const [l, r] = besideSplit(c, i, key); return [sub(l[3], l[2]), sub(r[1], r[0])]; });
-      const mean = (/** @type {number} */ k) => scale(sides.reduce((sum, v) => add(sum, v[k]), { x: 0, y: 0 }), 1 / sides.length);
-      if (blendKinks(mean(0), mean(1))) { skip(key, 'room', 'kink'); changed = true; break; }
-    }
+    // One that the skips before it left unsound says so.
+    for (const key of out) skip(key, 'room', soundAt(key, cut(at)) ? 'kink' : 'unsound');
   }
   for (const key of reconciled) {
     const ts = /** @type {number[]} */ (at.get(key));
@@ -233,21 +261,17 @@ function planSegment(segId, targets, cs, plan) {
 }
 
 /**
- * Whether a smooth node with these handle vectors (in, out) turns past outlineQuality's smoothness allowance: half a
- * degree, or the turn rounding to whole units can make on handles this long (src/measure/quality.js).
- * @param {Vec} vin @param {Vec} vout
+ * Whether the smooth node between two pieces turns past outlineQuality's smoothness allowance: half a degree, or the turn
+ * rounding to whole units can make on handles this long (src/measure/quality.js). A handle of no length has the direction
+ * of the next control point.
+ * @param {Vec[]} left @param {Vec[]} right
  */
-function blendKinks(vin, vout) {
-  const a = Math.hypot(vin.x, vin.y), b = Math.hypot(vout.x, vout.y);
-  if (a < 1e-9 || b < 1e-9) return false;
+function blendKinks(left, right) {
+  /** The direction a piece leaves its first point in. @param {Vec[]} c */
+  const leaves = (c) => c.slice(1).map((p) => sub(p, c[0])).find((v) => Math.hypot(v.x, v.y) > 1e-9) ?? { x: 0, y: 0 };
+  const vin = scale(leaves([...left].reverse()), -1), vout = leaves(right);
   const turn = Math.abs(Math.atan2(cross(vin, vout), vin.x * vout.x + vin.y * vout.y)) * 180 / Math.PI;
-  return turn > Math.max(CORNER_TOLERANCE, roundingTurn(a) + roundingTurn(b));
-}
-
-/** The part of a cubic from t a to t b. @param {Cubic} c @param {number} a @param {number} b @returns {Cubic} */
-function subCubic(c, a, b) {
-  const right = a > 0 ? splitCubic(c, a)[1] : c;
-  return b < 1 ? splitCubic(right, (b - a) / (1 - a))[0] : right;
+  return turn > Math.max(CORNER_TOLERANCE, roundingTurn(dist(left[3], left[2])) + roundingTurn(dist(right[0], right[1])));
 }
 
 /**

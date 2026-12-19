@@ -226,7 +226,7 @@ async function runFuzz(dir) {
             bucket.nodes++;
             if (kinked.has(node.q.id)) bucket.kinks++;
           }
-          // The rest of the new nodes are on keys every master has.
+          // The rest: nodes on keys every master has, and any reconciled node the 2-unit match above missed.
           rec.shared.nodes = fresh.length - rec.carried.nodes - rec.hidden.nodes;
           rec.shared.kinks = fresh.filter((/** @type {any} */ q) => kinked.has(q.id)).length - rec.carried.kinks - rec.hidden.kinks;
           for (const id of kinked) if (swappedSegs.has(originalSegment(g0.layers[masters[0]], rounded.layers[masters[0]], id))) rec.swapped.kinks++;

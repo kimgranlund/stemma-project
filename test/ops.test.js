@@ -5,6 +5,8 @@ import { segmentsOf, segmentCubic, pathDirection, findPoint, makeLayer, roundLay
 import { cubicAt, cubicNearest, cubicExtrema, splitCubic, dist, signedTurn, sub, cross, norm } from '../src/core/geometry.js';
 import { checkHandleTriangle } from '../src/core/checks.js';
 import { forAllMasters } from '../src/core/compose.js';
+import { blendLayers } from '../src/core/interpolate.js';
+import { outlineQuality } from '../src/measure/quality.js';
 import { ovalLayer, squareLayer, pt, near } from './helpers.js';
 
 const apply = (layer, op, args) => registry.apply(layer, { op, args });
@@ -350,13 +352,63 @@ for (const [rule, light, bold, key] of ruleCases) {
 }
 
 test('addExtremes tests soundness again after a kink skip lengthens a neighbour (#483, Fable\'s second review of PR 513)', () => {
-  // Skipping the vertical min for a kink lengthens the piece beside the vertical max, which then rounds past its triangle
-  // in Bold; that key goes too, as unsound.
+  // Skipping the vertical max for a kink lengthens the piece beside the vertical min, which then does not round clean;
+  // that key goes too, as unsound.
   const g = cubicGlyph({ L: [[463.14, 400], [463.14, 375.92], [462.51, 357.44], [450.12, 342.02]], B: [[370.59, 400], [370.59, 322.1], [442.04, 377.53], [446.04, 347.07]] });
-  assert.deepEqual(planOf(g).skipped.map((/** @type {any} */ x) => `${x.axis}${x.side}:${x.room}`), ['ymin:kink', 'ymax:unsound']);
+  assert.deepEqual(planOf(g).skipped.map((/** @type {any} */ x) => `${x.axis}${x.side}:${x.room}`), ['ymax:kink', 'ymin:unsound']);
   const r = extremesAll(g);
   assert.deepEqual(checkHandleTriangle(rounded(r.glyph.layers.B)), []);
   assert.deepEqual(structure(r.glyph.layers.L), structure(r.glyph.layers.B));
+});
+
+test('addExtremes tests a kink on the node it draws, where the masters meet their extremes in another order (#516)', () => {
+  /** @param {number[][]} L @param {number[][]} B */
+  const drawn = (L, B) => {
+    const g = cubicGlyph({ L, B }), r = extremesAll(g);
+    assert.deepEqual(structure(r.glyph.layers.L), structure(r.glyph.layers.B));
+    const halfway = blendLayers(['L', 'B'].map((m) => roundLayer(r.glyph.layers[m])), [0.5, 0.5], 'c').layer;
+    return { skipped: planOf(g).skipped.map((/** @type {any} */ x) => `${x.axis}${x.side}:${x.room}`), kinks: outlineQuality(halfway).rows.find((x) => x.check === 'smoothness')?.at.length ?? 0 };
+  };
+  // Each key's own splits kink as a pair, but the nodes drawn pair other splits and are smooth: main left the extreme out.
+  assert.deepEqual(drawn([[248, 293], [19, 129], [32, 72], [77, 239]], [[224, 230], [76, 204], [60, 67], [32, 171]]), { skipped: [], kinks: 0 });
+  // The other way round: the key's own splits are smooth as a pair, and the node drawn kinked on main.
+  assert.deepEqual(drawn([[110, 263], [191, 281], [224, 203], [169, 178]], [[58, 228], [144, 205], [178, 268], [176, 215]]), { skipped: ['ymin:kink'], kinks: 0 });
+  // Within what rounding may turn a handle, but a kink once each master is rounded: left out.
+  assert.deepEqual(drawn([[154, 156], [239, 115], [262, 206], [50, 102]], [[221, 94], [226, 138], [198, 154], [2, 68]]), { skipped: ['ymin:kink'], kinks: 0 });
+  // What rounding may turn a handle is read off the halfway outline's own handles, not twice as long.
+  assert.deepEqual(drawn([[145, 25], [227, 185], [70, 129], [106, 171]], [[240, 53], [161, 185], [45, 74], [161, 54]]), { skipped: [], kinks: 0 });
+  // And the reverse: smooth as it is drawn, so kept.
+  assert.deepEqual(drawn([[296, 46], [195, 238], [132, 41], [158, 153]], [[286, 16], [193, 293], [70, 105], [228, 94]]), { skipped: [], kinks: 0 });
+  // The extreme's own node is smooth, but splitting there kinks the node beside it, which pairs two other extremes.
+  assert.deepEqual(drawn([[110, 12], [206, 168], [105, 160], [169, 158]], [[31, 23], [278, 145], [101, 136], [108, 132]]), { skipped: ['xmin:kink'], kinks: 0 });
+  // The kink is at an extreme both masters have: leaving out either of the other two alone does not cure it, both do (the
+  // second review of PR #632).
+  const both = [[[340, 97], [529, 213], [926, 215], [622, 60]], [[578, 813], [436, 918], [435, 524], [353, 698]]];
+  assert.deepEqual(drawn(both[0], both[1]), { skipped: ['ymin:kink', 'xmax:unsound'], kinks: 0 });
+  // Cut as the drawing cuts it, from the end backward: cut piece by piece, rounding noise hid this kink (the same review).
+  assert.equal(drawn([[20, 161], [83, 119], [17, 59], [20, 161]], [[131, 127], [61, 98], [61, 98], [43, 165]]).kinks, 0);
+  // Either of two extremes cures the kink, and so does leaving out both: one goes.
+  assert.deepEqual(drawn([[127, 182], [71, 284], [36, 56], [182, 27]], [[187, 138], [214, 294], [19, 199], [68, 250]]), { skipped: ['xmax:kink'], kinks: 0 });
+  // Leaving out one extreme as unsound lengthens its neighbour's piece, which is then unsound too.
+  assert.deepEqual(drawn([[222, 58], [56, 252], [120, 292], [91, 100]], [[124, 225], [212, 215], [164, 112], [105, 98]]), { skipped: ['xmax:unsound', 'ymax:unsound'], kinks: 0 });
+  // A kink that leaving out an extreme would not cure takes no extreme with it.
+  assert.deepEqual(drawn([[215, 26], [159, 197], [271, 271], [73, 165]], [[191, 95], [99, 186], [167, 178], [246, 87]]), { skipped: [], kinks: 1 });
+  // Which master comes first does not decide what is left out.
+  for (const [L, B] of [[[[110, 263], [191, 281], [224, 203], [169, 178]], [[58, 228], [144, 205], [178, 268], [176, 215]]], [[[296, 46], [195, 238], [132, 41], [158, 153]], [[286, 16], [193, 293], [70, 105], [228, 94]]]]) {
+    assert.deepEqual(drawn(L, B).skipped, drawn(B, L).skipped);
+  }
+  // Nor with three, where thirds added in another order differ by a rounding error (the third review of PR #632).
+  const three = [
+    { A: [[230, 47], [150, 17], [249, 132], [235, 106]], B: [[167, 100], [159, -24], [291, 138], [214, 76]], C: [[154, 71], [152, 23], [204, 58], [229, 34]] },
+    { A: [[109, 268], [217, 131], [274, 336], [123, 191]], B: [[199, 322], [171, 200], [316, 252], [95, 200]], C: [[173, 234], [243, 188], [245, 246], [136, 124]] },
+  ];
+  for (const sets of three) {
+    const plans = ['ABC', 'ACB', 'BAC', 'BCA', 'CAB', 'CBA'].map((order) => planOf(cubicGlyph(Object.fromEntries([...order].map((m) => [m, sets[/** @type {'A' | 'B' | 'C'} */ (m)]])))));
+    for (const plan of plans) assert.deepEqual(plan.skipped.map((/** @type {any} */ x) => `${x.axis}${x.side}:${x.room}`), plans[0].skipped.map((/** @type {any} */ x) => `${x.axis}${x.side}:${x.room}`));
+  }
+  // Two splits whose handles point opposite ways nearly cancel: what is left is too short to judge by its own length
+  // before rounding, and kinks (the review of PR #632).
+  assert.equal(drawn([[167, 142], [225, 256], [8, 81], [207, 39]], [[256, 256], [66, 201], [223, 270], [122, 124]]).kinks, 0);
 });
 
 test('addExtremes splits a master that lacks an extreme at its own root hidden by the margin, where that has room (#483)', () => {
