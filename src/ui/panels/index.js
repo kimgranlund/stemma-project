@@ -30,6 +30,11 @@ import { groupPanel } from './group.js';
  * @property {Storage} [storage]  where a group remembers its open tab (localStorage in the page)
  * @property {string} [subpane]   the subpane to show first, when the pane was opened by a subpane's id
  * @property {(id: string) => void} [onSubpane]  a group reports the subpane in view (or its own id for a stack)
+ * @property {PaneHead} [head]  the header's count and actions while mounted: the pane's, or a stacked subpane's section's
+ *
+ * @typedef {object} PaneHead
+ * @property {(text: string) => void} setCount  the count beside the title ('' for none), such as "12" or "3 of 40"
+ * @property {HTMLElement} actions  where the panel appends its header buttons (icon buttons: ? and its one add)
  *
  * @typedef {object} Panel
  * @property {string} id      the rail id, also the pane's data-pane and the saved layout's rail value

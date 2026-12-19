@@ -249,6 +249,48 @@ async function run(browser, scheme) {
   check(shut, `${scheme}: Samples closes with Escape and unmounts`);
   await cli('scene letter');
 
+  // Pane anatomy (docs/design/ui-components.md): each part drawn in a pane, measured against its tokens.
+  await open('glyphs');
+  const anatomy = await page.evaluate(() => {
+    const pane = document.querySelector('[data-pane="glyphs"]');
+    const spec = document.createElement('div');
+    spec.innerHTML = `<div class="pane-scope"><span class="scope-chip">n</span></div>
+      <div class="section-head"><h3><span class="section-title">Section</span></h3><span class="section-count">2</span><span class="section-actions"><button type="button" aria-label="Add"><span class="icon icon-plus" aria-hidden="true"></span></button><button type="button" aria-label="Off" disabled><span class="icon icon-plus" aria-hidden="true"></span></button></span></div>
+      <div class="pane-row" aria-selected="true"><span class="row-name">Selected</span><span class="row-value">1</span></div>
+      <div class="pane-row"><span class="row-name">Row</span><span class="row-value">2</span></div>
+      <div class="field-grid three"><label class="field-in"><span class="field-label">L</span><input value="80" /></label><label class="field-in"><span class="field-label">W</span><input value="560" /></label><label class="field-in"><span class="field-label">R</span><input value="80" /></label></div>
+      <div class="empty-state"><p>Nothing here yet</p><button type="button">One action</button></div>`;
+    pane.append(spec);
+    const css = (el, k) => getComputedStyle(el)[k];
+    const probe = document.createElement('div'); pane.append(probe);
+    const token = (name, prop = 'color') => { probe.style[prop] = `var(${name})`; const v = css(probe, prop); probe.style[prop] = ''; return v; };
+    const h = (sel) => Math.round(spec.querySelector(sel).getBoundingClientRect().height);
+    const control = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--control-h'));
+    const fields = [...spec.querySelectorAll('.field-in')].map((f) => Math.round(f.getBoundingClientRect().width));
+    const input = spec.querySelector('.field-in input'); input.focus();
+    const ring = css(spec.querySelector('.field-in'), 'outlineStyle');
+    const head = pane.querySelector('.pane-head');
+    const bare = Math.round(head.getBoundingClientRect().height);
+    const act = document.createElement('button'); act.type = 'button'; act.setAttribute('aria-label', 'Help'); act.innerHTML = '<span class="icon icon-question" aria-hidden="true"></span>';
+    head.querySelector('.pane-head-actions')?.append(act) ?? head.append(act);
+    const withAction = Math.round(head.getBoundingClientRect().height); act.remove();
+    const out = {
+      control, scope: h('.pane-scope') >= control, section: h('.section-head'), row: h('.pane-row'), field: h('.field-in'),
+      threeEqual: Math.max(...fields) - Math.min(...fields) <= 1,
+      label: css(spec.querySelector('.field-label'), 'color') === token('--muted'),
+      selected: css(spec.querySelector('.pane-row[aria-selected]'), 'backgroundColor') === token('--row-selected', 'backgroundColor'),
+      quietAction: [...spec.querySelectorAll('.section-actions button')].every((b) => css(b, 'backgroundColor') === 'rgba(0, 0, 0, 0)' && css(b, 'borderTopColor') === 'rgba(0, 0, 0, 0)'),
+      ring, headSteady: bare === withAction, headTitle: head?.querySelector('h2')?.textContent ?? '', headLine: css(head, 'borderBottomStyle'),
+      empty: css(spec.querySelector('.empty-state p'), 'color') === token('--muted'),
+    };
+    spec.remove(); probe.remove();
+    return out;
+  });
+  check(anatomy.section === anatomy.control && anatomy.row === anatomy.control && anatomy.field === anatomy.control && anatomy.scope, `${scheme}: the section header, row and label-inside field are one control high`, JSON.stringify(anatomy));
+  check(anatomy.threeEqual && anatomy.label && anatomy.ring === 'solid', `${scheme}: label-inside fields share their grid, their labels are muted, and focus rings the field`, JSON.stringify(anatomy));
+  check(anatomy.selected && anatomy.quietAction && anatomy.empty, `${scheme}: a selected row takes the selection tint, a header action is quiet, an empty state is muted`, JSON.stringify(anatomy));
+  check(anatomy.headTitle === 'Glyphs' && anatomy.headLine === 'solid' && anatomy.headSteady, `${scheme}: the pane's title sits in its header, over a line, which an action does not make taller`, JSON.stringify(anatomy));
+
   // Layers: the shape list of o (two contours). Every action draws the rows again; the focus stays on the same row.
   await open('layers');
   const L = '[data-subpane="layers"]';

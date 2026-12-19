@@ -85,6 +85,43 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 .pane h2, .tab-panel h2 { font-size: var(--text-ui); line-height: var(--line-ui); font-weight: 600; color: var(--ink); margin: var(--inset) 0 var(--text-edge); }
 .pane h3, .samples-popover h3 { font-size: var(--text-ui); line-height: var(--line-ui); color: var(--ink); font-weight: 600; margin: var(--gap-fields) 0 var(--gap-label); }
 .pane-foot { border-top: var(--border) solid var(--line); padding: var(--text-edge) var(--panel-inset); max-height: 45%; overflow: auto; }
+/* Pane anatomy (docs/design/ui-components.md, "Pane anatomy"): the parts every pane is built from, top to bottom.
+   The header: the title, a count, then the pane's icon actions (? and its one add), on a line under the pane's edge. */
+/* One height whether or not it holds actions, so a tab that adds one moves nothing: an icon button and an inset either side. */
+.pane-head { display: flex; align-items: center; gap: var(--inset); min-block-size: calc(var(--control-h) + 2 * var(--inset)); margin: calc(-1 * var(--text-edge)) calc(-1 * var(--panel-inset)) var(--text-edge); padding: 0 calc(var(--panel-inset) - var(--inset)) 0 var(--panel-inset); border-bottom: var(--border) solid var(--line); }
+.pane .pane-head h2 { margin: 0; }
+.pane-count, .section-count { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+.pane-head-actions, .section-actions { display: inline-flex; gap: var(--composite-edge); margin-inline-start: auto; }
+/* Header actions are quiet icon buttons: no face or edge until hovered. */
+:is(.pane-head-actions, .section-actions) button { --button-face: transparent; --button-edge: transparent; --button-face-disabled: transparent; --button-edge-disabled: transparent; inline-size: var(--control-h); padding: 0; display: inline-grid; place-items: center; }
+/* The scope bar: what the pane acts on (the glyph, the master) once, under the header. */
+.pane-scope { display: flex; align-items: center; gap: var(--inset); min-block-size: var(--control-h); margin: calc(-1 * var(--text-edge)) calc(-1 * var(--panel-inset)) var(--text-edge); padding: 0 var(--panel-inset); border-bottom: var(--border) solid var(--line); color: var(--muted); }
+.scope-chip { display: inline-flex; align-items: center; gap: var(--composite-edge); min-block-size: var(--control-h-inline); padding: 0 var(--inset); border-radius: var(--radius-inner); background: var(--raised-face); color: var(--ink); }
+/* A section header: its name in sentence case, a count, and its actions on the right. */
+.section-head { display: flex; align-items: center; gap: var(--inset); min-block-size: var(--control-h); font-weight: 600; }
+.section-head h3 { display: flex; flex: 1; min-inline-size: 0; margin: 0; font: inherit; }
+.section-head .section-title { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A row: one thing in a list, its name growing and its value muted at the end; selected in the selection tint. */
+.pane-row { display: flex; align-items: center; gap: var(--text-edge); min-block-size: var(--control-h); margin-inline: calc(-1 * var(--text-edge)); padding: 0 var(--text-edge); border-radius: var(--radius-row); }
+.pane-row:hover { background: var(--row-hover-face); }
+.pane-row:is([aria-selected="true"], [aria-current="true"]) { background: var(--row-selected); }
+.pane-row .row-name { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pane-row .row-value { color: var(--muted); font-variant-numeric: tabular-nums; }
+/* A label-inside field: the label is a muted prefix inside the field's box, as Figma's Design panel. */
+.field-in { display: flex; align-items: center; gap: var(--inset); min-block-size: var(--control-h); padding: 0 calc(var(--text-edge) - var(--border)); border: var(--border) solid var(--field-edge); border-radius: var(--radius); background: var(--field-face); }
+.field-in:hover:not(:focus-within) { border-color: var(--field-hover-edge); }
+.field-in:focus-within { outline: var(--focus-w) solid var(--focus); outline-offset: var(--focus-o); }
+.field-in > .field-label { flex: none; color: var(--muted); }
+.field-in > input { flex: 1; min-inline-size: 0; min-block-size: 0; padding: 0; border: 0; background: transparent; font-variant-numeric: tabular-nums; }
+.field-in > input:focus-visible { outline: none; }
+/* Fields side by side: two columns, or three with .three. */
+.field-grid { --field-cols: 2; display: grid; grid-template-columns: repeat(var(--field-cols), minmax(0, 1fr)); gap: var(--text-edge); }
+.field-grid.three { --field-cols: 3; }
+/* An empty state: one muted line and, where it helps, one action. */
+.empty-state { display: flex; flex-direction: column; align-items: flex-start; gap: var(--text-edge); padding: var(--inset) 0; color: var(--muted); }
+.empty-state p { margin: 0; }
+/* A pane's actions: at its end, the one primary last. */
+.pane-actions { display: flex; justify-content: flex-end; gap: var(--inset); margin-block-start: var(--gap-fields); }
 .plain { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: var(--composite-edge); }
 .plain.layer-intermediates { margin: var(--composite-edge) 0 var(--composite-edge) var(--slot); }
 #master-axis small[data-intermediate] { color: inherit; font-size: var(--text-ui); }
@@ -630,8 +667,8 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
 /* Pane groups (src/ui/panels/group.js): a stack's subpanes under their own headers, or a group's tabs, drawn as the
    right pane's tabs (.tabs) but scoped apart so layout.js's tab wiring never takes them. */
 .subpane + .subpane { border-top: var(--border) solid var(--line); margin-top: var(--text-edge); }
-.pane h3.subpane-head { margin-inline: calc(-1 * var(--inset)); }
-.subpane-fold { display: flex; gap: var(--inset); align-items: center; inline-size: 100%; border: 0; border-radius: var(--radius); background: transparent; padding: var(--composite-edge) var(--inset); color: inherit; font: inherit; text-align: start; }
+.pane .subpane-head { margin: var(--gap-fields) calc(-1 * var(--inset)) var(--gap-label); }
+.subpane-fold { display: flex; gap: var(--inset); align-items: center; flex: 1; min-inline-size: 0; border: 0; border-radius: var(--radius); background: transparent; padding: var(--composite-edge) var(--inset); color: inherit; font: inherit; text-align: start; }
 .subpane-fold:hover { background: var(--row-hover-face); }
 .subpane-fold .icon-caret-down { color: var(--muted); }
 .subpane-fold[aria-expanded="false"] .icon-caret-down { transform: rotate(-90deg); }
