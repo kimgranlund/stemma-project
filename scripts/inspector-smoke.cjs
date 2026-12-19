@@ -139,7 +139,7 @@ const check = (cond, msg, detail = '') => (cond ? ok(msg) : fail(`${msg}${detail
   const mid = await page.textContent(`${P} [data-inspect-midpoint]`);
   check(/50000 units² at the midpoint/.test(mid) && await count('.context.midpoint.collapsed') === 0, 'after the repair the midpoint is 50,000 units²', mid);
   const light = await page.evaluate(() => JSON.stringify(window.stemma.session.font.glyphs.stem.layers['m-light']));
-  await page.keyboard.press('Control+z');
+  await page.keyboard.press('ControlOrMeta+z');
   await page.waitForTimeout(150);
   const back = await page.evaluate(() => window.stemma.session.font.glyphs.stem.layers['m-bold'].paths[0].points.map((q) => q.id).join(' '));
   check(back === 'n4 n5 n2 n3' && light === await page.evaluate(() => JSON.stringify(window.stemma.session.font.glyphs.stem.layers['m-light'])), 'Undo takes the repair back alone; Light never changed', back);

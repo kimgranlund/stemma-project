@@ -87,7 +87,7 @@ async function run(browser, scheme) {
   await page.click(`${P} button:has-text("Add master")`);
   await page.waitForTimeout(150);
   if (await rows() !== before + 1) fail(`${scheme}: Add master did not add a row: ${await status()}`); else ok(`${scheme}: Add master adds one`);
-  await page.keyboard.press('Control+z');
+  await page.keyboard.press('ControlOrMeta+z');
   await page.waitForTimeout(150);
   if (await rows() !== before) fail(`${scheme}: Undo did not take the new master back`);
 
@@ -98,7 +98,7 @@ async function run(browser, scheme) {
   const name = await page.textContent(`${row} [data-master]`);
   const open = await page.locator(`${row} details`).evaluate((d) => d.open);
   if (name !== 'Smoke' || !open) fail(`${scheme}: rename gave "${name}", Edit form open ${open}`); else ok(`${scheme}: rename updates the row in place`);
-  await page.keyboard.press('Control+z');
+  await page.keyboard.press('ControlOrMeta+z');
   await page.waitForTimeout(150);
   if ((await page.textContent(`${row} [data-master]`)) === 'Smoke') fail(`${scheme}: Undo did not take the rename back`);
 

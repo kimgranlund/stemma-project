@@ -80,14 +80,14 @@ async function run(browser, scheme, schemaCheck) {
   const back = await page.$$eval('[data-chat-images] .image-chip', (els) => els.length);
   if (back !== 1 || (await page.evaluate(() => stemma.chat.script()))) fail(`${scheme}: after a failed send ${back} chips`); else ok(`${scheme}: a failed send puts the image back and leaves the script empty`);
 
-  // Send: one image block, base64, before the words, to the gateway.
+  // Send: one image block, base64, then its name, the note on the view and the words, to the gateway.
   const posted = page.waitForRequest((r) => r.url().endsWith('/api/messages') && r.method() === 'POST');
   await page.fill('#chat textarea', 'draw a g like this one');
   await page.press('#chat textarea', 'Enter');
   const body = JSON.parse((await posted).postData());
   const content = body.messages.at(-1).content.filter((b) => !(b.type === 'text' && b.text.startsWith('<skills')));
   const img = content[0];
-  if (content.map((b) => b.type).join() !== 'image,text,text' || !content[1].text.includes(`sha256:${await page.evaluate(async (b64) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))))].map((x) => x.toString(16).padStart(2, '0')).join(''), img.source.data)}`) || img.source.type !== 'base64' || !/^image\/(png|jpeg)$/.test(img.source.media_type) || /\s/.test(img.source.data)) fail(`${scheme}: sent ${JSON.stringify(content.map((b) => b.type))}`);
+  if (content.map((b) => b.type).join() !== 'image,text,text,text' || !content[2].text.startsWith('[View when') || content[3].text !== 'draw a g like this one' || !content[1].text.includes(`sha256:${await page.evaluate(async (b64) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))))].map((x) => x.toString(16).padStart(2, '0')).join(''), img.source.data)}`) || img.source.type !== 'base64' || !/^image\/(png|jpeg)$/.test(img.source.media_type) || /\s/.test(img.source.data)) fail(`${scheme}: sent ${JSON.stringify(content.map((b) => b.type))}`);
   else ok(`${scheme}: Send posts the image as a base64 ${img.source.media_type} block, named by its hash, ahead of the words (${Math.round(img.source.data.length * 3 / 4 / 1024)} KB)`);
   await page.waitForFunction(() => !stemma.chat.busy);
   const chipsAfter = await page.$$eval('[data-chat-images] .image-chip', (els) => els.length);
