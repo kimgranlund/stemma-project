@@ -16,8 +16,8 @@
 // skills, hashed by evals/modelView.mjs) without adding a clean run recorded with the new ones
 // (Kim, 13 December 2026).
 //
-// What it cannot show: that a model wrote the script. A session can hand-write one; the keyed
-// Agent live workflow (evals/live-ci.mjs) runs the same cases again with the model to close that.
+// What it cannot show: that a model wrote the script. A session can hand-write one;
+// evals/live-ci.mjs, run by hand with a key, runs the same cases again with the model to close that.
 
 import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';

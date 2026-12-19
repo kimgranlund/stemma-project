@@ -1,25 +1,23 @@
-// Record the agent runs a change claims, again, live, in CI with the repository's own key (rule X10,
-// docs/design/agent-evals.md, decision of 14 December 2026).
+// Record the agent runs a change claims, again, live, by hand with a key (rule X10, docs/design/agent-evals.md).
+// It calls the model, which costs money, so no workflow runs it (Kim, 19 December 2026).
 //
 // grade-runs.mjs replays a recorded run's scripts, so it can show the script passes the base
-// branch's cases, but not that a model wrote it. This job closes that gap: when a pull request
+// branch's cases, but not that a model wrote it. This run closes that gap: when a change
 // changes what the model sees (evals/modelView.mjs), it sends the cases the change's run records
-// claim as passes through the real chat loop and the model, with the key held by GitHub, and scores
+// claim as passes through the real chat loop and the model, with your key, and scores
 // them against the base branch's case definitions (the change's own for cases new in it), at the
 // effort the run recorded. A case that fails live is run once more; a case that fails twice fails
-// the job. The runner and assertion code are still the change's own, so this shows a model passes
-// the cases with this code, not that the code is honest: review the diff before approving the run.
+// the run. The runner and assertion code are still the change's own, so this shows a model passes
+// the cases with this code, not that the code is honest: review the diff before you run it.
 //
-//   node evals/live-ci.mjs --base HEAD^1            CI (the Agent live workflow)
-//   node evals/live-ci.mjs --base origin/main --dry-run    print the cases it would run, no key needed;
-//                                                    in CI it writes needed=true|false to GITHUB_OUTPUT
+//   node evals/live-ci.mjs --base origin/main              run them; needs a key
+//   node evals/live-ci.mjs --base origin/main --dry-run    print the cases it would run, no key needed
 //
-// Flags: --head REF (the workflow passes HEAD^2 on a pull request and HEAD on a dispatch; default
-// HEAD^2 on a merge commit, else HEAD), --out DIR (run files, default
+// Flags: --head REF (default HEAD^2 on a merge commit, else HEAD), --out DIR (run files, default
 // a temporary folder), --max-cases N (default 30), --max-calls N (default 300, across both tries).
 // With no key (ANTHROPIC_API_KEY or STEMMA_ANTHROPIC_API_KEY) it says so and exits 0.
 
-import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, appendFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -101,21 +99,14 @@ const cost = (run) => (run.repeats ?? []).reduce((k, rep) => k + (rep.summary?.t
 async function main() {
   const { values } = parseArgs({ options: { base: { type: 'string' }, head: { type: 'string' }, out: { type: 'string' }, 'max-cases': { type: 'string', default: '30' }, 'max-calls': { type: 'string', default: '300' }, 'dry-run': { type: 'boolean' } } });
   if (!values.base) { console.error('usage: node evals/live-ci.mjs --base REF [--head REF] [--out DIR] [--dry-run]'); process.exitCode = 2; return; }
-  const summary = [];
-  const say = (line) => { console.log(line); summary.push(line.replace(/^::(error|warning|notice)::/, (_, k) => `**${k}:** `)); };
-  let needed = false;
-  const finish = (code) => {
-    // The workflow's first job runs --dry-run without the key and starts the keyed job only when needed.
-    if (values['dry-run'] && process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `needed=${needed}\n`);
-    if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## Agent runs, recorded live in CI\n\n${summary.join('\n\n')}\n`);
-    process.exitCode = code;
-  };
+  const say = (/** @type {string} */ line) => console.log(line.replace(/^::(error|warning|notice)::/, (_, k) => `${k}: `));
+  const finish = (/** @type {number} */ code) => { process.exitCode = code; };
   const base = values.base;
   const head = values.head ?? (gitShow('HEAD^2', 'package.json') !== null ? 'HEAD^2' : 'HEAD');
 
   // Only a change to what the model sees needs a live run; grade-runs.mjs asks the same question.
   let baseView = null, view;
-  try { baseView = viewAt(base); } catch (err) { console.log(`::warning::could not compute what the model sees at ${base}, so this counts as a change to it: ${err.message}`); }
+  try { baseView = viewAt(base); } catch (err) { say(`::warning::could not compute what the model sees at ${base}, so this counts as a change to it: ${err.message}`); }
   try { view = viewAt('HEAD'); } catch (err) { say(`::error::could not compute what the model sees in this change: ${err.message}`); finish(1); return; }
   const keys = baseView ? VIEW_KEYS.filter((k) => baseView[k] !== view[k]) : VIEW_KEYS;
   if (!keys.length) { say('What the model sees did not change, so there is nothing to record live.'); finish(0); return; }
@@ -144,9 +135,9 @@ async function main() {
   if (!plan.length) { say('::error::What the model sees changed, but none of the claimed cases exists in a case file, so nothing can run live.'); finish(1); return; }
   say(`What the model sees changed (${keys.join(', ')}). Running ${total} case${total === 1 ? '' : 's'} the change's runs cover, live, against the base branch's definitions: ${plan.map((p) => `${p.file}${p.effort ? ` at effort ${p.effort}` : ''} (${p.cases.map((c) => plain(c.id)).join(', ')})`).join('; ')}.`);
   for (const p of plan) if (p.fresh.length) say(`New in this change, scored against its own definition: ${p.fresh.map(plain).join(', ')}.`);
-  if (values['dry-run']) { needed = true; finish(0); return; }
+  if (values['dry-run']) { finish(0); return; }
   if (!process.env.ANTHROPIC_API_KEY && !process.env.STEMMA_ANTHROPIC_API_KEY) {
-    say('::notice::No ANTHROPIC_API_KEY secret reached this job, so nothing ran. Add it as a secret of the agent-live environment (Settings > Environments > agent-live), not as a repository secret, which any workflow can read.');
+    say('::notice::No STEMMA_ANTHROPIC_API_KEY or ANTHROPIC_API_KEY is set, so nothing ran.');
     finish(0); return;
   }
 
@@ -178,7 +169,7 @@ async function main() {
     }
     if (failing.length) failed = true;
   }
-  say(`Model cost about $${spent.toFixed(2)}. The run files are kept as this job's artifact.`);
+  say(`Model cost about $${spent.toFixed(2)}. The run files are in ${out}.`);
   finish(failed ? 1 : 0);
 }
 

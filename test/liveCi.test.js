@@ -1,7 +1,8 @@
-// The keyed CI job (evals/live-ci.mjs, rule X10): which cases a change's runs claim, and the bar they
-// are run against live. The model call itself needs the key and runs only in the Agent live workflow.
+// The live re-run of a change's recorded runs (evals/live-ci.mjs, rule X10): which cases they claim, and the bar
+// they are run against. The model call itself needs a key and runs by hand, never in CI; the test below holds that.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
 import { casesToRun, liveCases, effortOf, plain } from '../evals/live-ci.mjs';
 
 const rec = (id, extra = {}) => ({ id, pass: true, script: ['status'], ...extra });
@@ -45,4 +46,33 @@ test('the live run uses the effort the runs were recorded at, when they agree', 
 test('text from the model cannot issue a workflow command or break the log line', () => {
   assert.equal(plain('ok\n::add-mask::x'), 'ok : :add-mask: :x');
   assert.ok(!plain('a\n::error::b').includes('::'));
+});
+
+test('no workflow holds a secret, uses a paid runner or calls the model (Kim, 19 December 2026)', () => {
+  const dir = new URL('../.github/workflows/', import.meta.url);
+  const { scripts } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  /** What a workflow's text may cost money with: every problem found, so each rule below can be shown to bite. */
+  const problems = (/** @type {string} */ yaml) => {
+    // What runs, not what a comment says, with each npm script it names spelled out (npm run check runs others).
+    let text = yaml.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
+    const seen = new Set();
+    for (let m; (m = [...text.matchAll(/npm (?:run )?([\w:-]+)/g)].find((x) => scripts[x[1]] && !seen.has(x[1]))); seen.add(m[1])) text += `\n${scripts[m[1]].replaceAll(' && ', '\n')}`;
+    const lines = text.split('\n'), out = [];
+    if (/secrets\s*[.[]|secrets: *inherit|ANTHROPIC/.test(text.replace(/secrets\.GITHUB_TOKEN/g, ''))) out.push('secret');
+    if (lines.some((l) => /runs-on:/.test(l) && !/runs-on: ubuntu-latest\s*(#.*)?$/.test(l))) out.push('runner');
+    // agent-run.mjs calls the model unless it checks the reference answers or replays recorded runs.
+    if (lines.some((l) => /live-ci/.test(l) || (/agent-run/.test(l) && !/--reference|--replay-runs/.test(l)))) out.push('model');
+    return out;
+  };
+  const files = readdirSync(dir).filter((f) => /\.ya?ml$/.test(f));
+  assert.ok(files.includes('check.yml'));
+  for (const f of files) assert.deepEqual(problems(readFileSync(new URL(f, dir), 'utf8')), [], f);
+
+  assert.deepEqual(problems('env:\n  KEY: ${{ secrets.OTHER_NAME }}'), ['secret']);
+  assert.deepEqual(problems("env:\n  KEY: ${{ secrets['OTHER_NAME'] }}"), ['secret']);
+  assert.deepEqual(problems('runs-on: ubuntu-latest-8-cores'), ['runner']);
+  assert.deepEqual(problems('run: node evals/live-ci.mjs --base HEAD^1'), ['model']);
+  assert.deepEqual(problems('run: npm run eval:agent'), ['model'], 'reached through package.json');
+  assert.deepEqual(problems('runs-on: ubuntu-latest\nrun: npm run check # agent-run in a comment'), ['model'], 'a comment beside code counts, to be safe');
+  assert.deepEqual(problems('runs-on: ubuntu-latest\n# live-ci\nrun: npm run check'), []);
 });
