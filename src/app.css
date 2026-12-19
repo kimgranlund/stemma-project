@@ -108,7 +108,7 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 .pane-row:hover { background: var(--row-hover-face); }
 .pane-row:is([aria-selected="true"], [aria-current="true"]) { background: var(--row-selected); }
 .pane-row .row-name { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pane-row .row-value { color: var(--muted); font-variant-numeric: tabular-nums; }
+.pane-row .row-value { min-inline-size: 0; max-inline-size: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; }
 /* A row you pick: its pick is a quiet button that fills the row, so the row's hover and tint show and the button only
    adds its focus ring; a row's own icon buttons are quiet too. A nested row (a layer under its master) is indented. */
 .pane-row > .row-pick, .pane-row .icon-btn { --button-face: transparent; --button-edge: transparent; --button-face-hover: transparent; --button-edge-hover: transparent; --button-face-active: var(--pressed-face); --button-edge-active: transparent; --button-face-disabled: transparent; --button-edge-disabled: transparent; }
@@ -663,7 +663,11 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
 @media (max-width: 860px) { .scenes button { padding-inline: var(--inset); font-size: var(--text-ui); } .bar { gap: var(--inset); } }
 
 /* The Masters pane (src/ui/panels/masters.js): rows, out-of-step lines and the small edit forms. */
-[data-subpane="masters"] .master-row { padding: var(--inset) 0; border-bottom: var(--border) solid var(--line); }
+[data-subpane="masters"] .master-row { padding-block-end: var(--inset); border-bottom: var(--border) solid var(--line); }
+[data-subpane="masters"] .master-row > .pane-row .badge { flex: none; }
+/* The Zones tab (src/ui/panels/zones.js): a node outside its zone shows the warning icon in the warning colour. */
+.zone-outside .row-pick > .icon { color: var(--warn); }
+.zones-show { cursor: pointer; }
 [data-subpane="masters"] .warn { color: var(--warn); margin: 0; overflow-wrap: anywhere; }
 [data-subpane="masters"] .stack { display: flex; flex-direction: column; gap: var(--gap-hosted); margin: var(--inset) 0 var(--text-edge); }
 [data-subpane="masters"] .stack label { display: flex; gap: var(--inset); align-items: center; justify-content: space-between; }
@@ -735,7 +739,6 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
 /* The Cuts pane (src/ui/panels/treatments.js). */
 .cut-row.failed .row-pick > .icon { color: var(--warn); }
 .cut-row > .warn { margin: 0 0 var(--composite-edge); }
-.cuts-pane .pane-row > .row-value:last-child { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cut-params { border-collapse: collapse; width: 100%; }
 .cut-params th { text-align: left; font-weight: 500; padding: var(--composite-edge) var(--inset) var(--composite-edge) 0; }
 .cut-params td { padding: var(--composite-edge) var(--inset) var(--composite-edge) 0; }
