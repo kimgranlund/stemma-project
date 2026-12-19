@@ -8517,6 +8517,35 @@
    ]
   },
   {
+   "id": "image-compare-names-inline",
+   "category": "image",
+   "request": "Draw this H solid, then compare it with the image and say what it is missing.",
+   "images": [
+    "images/inline-h.png"
+   ],
+   "calls": [
+    "reference {\"action\":\"calibrate\",\"image\":\"sha256:348efa04c1305828a3ed8769a7955f38b73755195d8927e8e86c922e92d9b54f\",\"glyph\":\"H.inline\",\"height\":700,\"left\":0}",
+    "reference {\"action\":\"trace\",\"glyph\":\"H.inline\"}",
+    "edit detachTreatment ids=t1 --glyph H.inline --every-master -- Solid strokes only",
+    "reference {\"action\":\"compare\",\"glyph\":\"H.inline\"}"
+   ],
+   "expect": [
+    {
+     "result": "pass",
+     "equals": false
+    },
+    {
+     "result": "next",
+     "matches": "this drawing has none live"
+    },
+    {
+     "treatment": "H.inline/Light",
+     "type": "inline",
+     "count": 0
+    }
+   ]
+  },
+  {
    "id": "image-strokes-inline",
    "category": "image",
    "request": "Rebuild this H with its inline: a thin channel down the middle of each stroke.",

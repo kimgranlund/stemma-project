@@ -622,6 +622,44 @@ test('strokes and trace say whether the inline they attach draws, and why not (#
   assert.match(w.channel.reason, /too thin for an inline/);
 });
 
+test('compare and score name an inline the drawing lacks (#537)', async () => {
+  const { session, call } = await inlineH(45);
+  // The letter drawn solid: its three strokes without the channel.
+  const solid = [[[0, 0], [140, 0], [140, 700], [0, 700]], [[373, 0], [513, 0], [513, 700], [373, 700]], [[120, 257], [393, 257], [393, 362], [120, 362]]];
+  session.tools.edit(solid.map((points) => ({ op: 'addPath', glyph: 'H.inline', args: { points, closed: true } })), { why: 'A solid H', glyph: 'H.inline' });
+  const hint = /looks like it has an inline, a channel about 2[234](\.\d)? units wide .* if its strokes are solid, apply inline at that width$/;
+  const c = await call({ action: 'compare', glyph: 'H.inline' }), r = c.toolContent ?? c;
+  assert.equal(r.pass, false);
+  assert.equal(r.inline.channels > 0, true);
+  assert.match(r.inline.note, /compared as drawn/);
+  assert.match(r.next, hint);
+  assert.match((await call({ action: 'score', glyph: 'H.inline' })).verdict, hint);
+  // Read as drawn, the image has no inline to name.
+  const asDrawn = await call({ action: 'compare', glyph: 'H.inline', asDrawn: true }), d = asDrawn.toolContent ?? asDrawn;
+  assert.deepEqual([d.inline, d.next, d.iou], [undefined, undefined, r.iou]);
+  // Another treatment is no inline.
+  await session.tools.apply('inkTrap', 'H.inline / all >> corner[concave]', { depth: 5 });
+  assert.ok(session.font.glyphs['H.inline'].layers['m-light'].treatments.length);
+  const trapped = await call({ action: 'compare', glyph: 'H.inline' });
+  assert.match((trapped.toolContent ?? trapped).next, hint);
+  // A channel drawn as outlines passes as it is: there is nothing to apply.
+  const channel = [58, 432].map((x) => [[x, 58], [x, 642], [x + 23, 642], [x + 23, 58]]);
+  session.tools.edit(channel.map((points) => ({ op: 'addPath', glyph: 'H.inline', args: { points, closed: true } })), { why: 'The channel as outlines', glyph: 'H.inline' });
+  const cut = await call({ action: 'compare', glyph: 'H.inline' }), o = cut.toolContent ?? cut;
+  assert.deepEqual([o.pass, o.next], [true, undefined], `IoU ${o.iou}`);
+  assert.match((await call({ action: 'score', glyph: 'H.inline' })).verdict, /Fidelity: all \d+ measured facets match$/);
+  // With the inline live, the numbers pass and nothing is left to say.
+  await call({ action: 'trace', glyph: 'H.inline', replace: true });
+  const live = await call({ action: 'compare', glyph: 'H.inline' }), l = live.toolContent ?? live;
+  assert.deepEqual([l.pass, l.next], [true, undefined], `IoU ${l.iou}`);
+  assert.doesNotMatch((await call({ action: 'score', glyph: 'H.inline' })).verdict, /Inline:/);
+  // Detached, the channel is missed again.
+  const id = session.font.glyphs['H.inline'].layers['m-light'].treatments[0].id;
+  session.tools.edit([{ op: 'detachTreatment', glyph: 'H.inline', args: { ids: [id] } }], { why: 'Solid again', glyph: 'H.inline' });
+  const off = await call({ action: 'compare', glyph: 'H.inline' });
+  assert.match((off.toolContent ?? off).next, hint);
+});
+
 test('strokes with replace takes a treatment on a junction with the paths it sat on, in one undo step (#537)', async () => {
   const { session, call } = await inlineH(45);
   const types = () => session.font.glyphs['H.inline'].layers['m-light'].treatments?.map((/** @type {any} */ t) => [t.type, Object.keys(t.target)[0]]) ?? [];

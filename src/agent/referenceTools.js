@@ -326,6 +326,10 @@ export function referenceTools(shared) {
     return ref.lines != null ? judgeFlow(layer, env, ref) : null;
   }
 
+  /** What to do where the image has an inline and the drawing has none live; null otherwise (#537). @param {any} layer @param {Record<string, any> | undefined} inline */
+  const missingInline = (layer, inline) => (!inline || layer.treatments?.some((/** @type {any} */ t) => t.type === 'inline') ? null
+    : `the image looks like it has an inline, a channel about ${inline.width} units wide down each stroke, and this drawing has none live: if its strokes are solid, apply inline at that width`);
+
   async function reference(input) {
     // Taken before the image is decoded: by the time an edit runs, another caller's line may be running.
     const caller = shared.callerNow();
@@ -407,7 +411,8 @@ export function referenceTools(shared) {
       const place = placementOf(layer, hash, 'compare');
       const { result: c, fill } = await judged(layer, master, (paths) => compareReference(r, place, paths, { region: input.region ?? null, asDrawn: !!input.asDrawn }), !!input.asDrawn);
       const { diff, ...numbers } = c;
-      const text = { ...where, action, ...numbers, verdict: c.pass ? `passes: IoU ${c.iou} ≥ ${c.passAt}` : `does not pass yet: IoU ${c.iou} < ${c.passAt}; fix the differences and compare again`, image: diff ? `diff image ${diff.width}×${diff.height} px follows: ${DIFF_LEGEND}` : null, ...(fill ? { fill, ...(fill.next ? { next: fill.next } : {}) } : {}) };
+      const next = fill?.next ?? (c.pass ? null : missingInline(layer, c.inline));
+      const text = { ...where, action, ...numbers, verdict: c.pass ? `passes: IoU ${c.iou} ≥ ${c.passAt}` : `does not pass yet: IoU ${c.iou} < ${c.passAt}; fix the differences and compare again`, image: diff ? `diff image ${diff.width}×${diff.height} px follows: ${DIFF_LEGEND}` : null, ...(fill ? { fill } : {}), ...(next ? { next } : {}) };
       return diff ? { toolContent: text, toolImages: [{ media_type: 'image/png', data: toBase64(diff.png) }] } : text;
     }
 
@@ -427,11 +432,12 @@ export function referenceTools(shared) {
       const quality = outlineQuality(layer, { upm: unitsPerEmOf(s.font), italicAngle: master.metrics?.italicAngle ?? 0, stem });
       const fidelity = m.off.length ? `${m.matched} of ${m.scored} facets match; off: ${m.off.join(', ')}` : `all ${m.scored} measured facets match`;
       const skipped = quality.rows.filter((q) => q.pass === null).map((q) => `${q.check} not judged: ${q.note}`);
+      const inlineLine = m.off.length ? missingInline(layer, m.inline) : null;
       const typeLine = !layer.paths.length ? 'type quality: not judged, the glyph has no outline of its own (only components)'
         : quality.failing.length
           ? `type quality: ${quality.passed} of ${quality.judged} checks pass. Fix these before fidelity: ${quality.rows.filter((q) => q.pass === false).map((q) => `${q.check}${q.at.length ? ` at ${q.at.slice(0, 6).join(', ')}${q.at.length > 6 ? ' …' : ''}` : ''}${q.check === 'stems' ? ` (${q.note})` : ''}`).join('; ')}`
           : `type quality: all ${quality.judged} checks pass`;
-      return { ...where, action, quality, ...m, ...(fill ? { fill } : {}), verdict: `${typeLine}${skipped.length ? ` (${skipped.join('; ')})` : ''}. Fidelity: ${fidelity}${fill ? `. Lines: ${fill.drawn ? (fill.match ? 'the hatch matches the reference' : fill.next) : fill.next}` : ''}` };
+      return { ...where, action, quality, ...m, ...(fill ? { fill } : {}), verdict: `${typeLine}${skipped.length ? ` (${skipped.join('; ')})` : ''}. Fidelity: ${fidelity}${fill ? `. Lines: ${fill.drawn ? (fill.match ? 'the hatch matches the reference' : fill.next) : fill.next}` : ''}${inlineLine ? `. Inline: ${inlineLine}` : ''}` };
     }
 
     throw new Error(`reference: action is calibrate, trace, strokes, compare, brief, score, letter, specimen or label, not ${action}`);
