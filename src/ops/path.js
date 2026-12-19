@@ -186,7 +186,8 @@ function planSegment(segId, targets, cs, plan) {
   /** How many new nodes, as run pairs them across the layers by path order, kink at the instance halfway between the rounded layers. @param {ReturnType<typeof cut>} layers */
   const kinksHalfway = (layers) => {
     const whole = layers.map((l) => l.pieces.map((q) => q.map((p) => snap(p))));
-    const mean = whole[0].map((q, n) => q.map((_, p) => whole.reduce((sum, l) => add(sum, scale(l[n][p], 1 / cs.length)), { x: 0, y: 0 })));
+    // Whole numbers are added before dividing, so the sum is exact and the order of the masters cannot change it.
+    const mean = whole[0].map((q, n) => q.map((_, p) => scale(whole.reduce((sum, l) => add(sum, l[n][p]), { x: 0, y: 0 }), 1 / cs.length)));
     return mean.slice(1).filter((q, n) => blendKinks(mean[n], q)).length;
   };
   for (const key of keys) {

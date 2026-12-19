@@ -397,6 +397,15 @@ test('addExtremes tests a kink on the node it draws, where the masters meet thei
   for (const [L, B] of [[[[110, 263], [191, 281], [224, 203], [169, 178]], [[58, 228], [144, 205], [178, 268], [176, 215]]], [[[296, 46], [195, 238], [132, 41], [158, 153]], [[286, 16], [193, 293], [70, 105], [228, 94]]]]) {
     assert.deepEqual(drawn(L, B).skipped, drawn(B, L).skipped);
   }
+  // Nor with three, where thirds added in another order differ by a rounding error (the third review of PR #632).
+  const three = [
+    { A: [[230, 47], [150, 17], [249, 132], [235, 106]], B: [[167, 100], [159, -24], [291, 138], [214, 76]], C: [[154, 71], [152, 23], [204, 58], [229, 34]] },
+    { A: [[109, 268], [217, 131], [274, 336], [123, 191]], B: [[199, 322], [171, 200], [316, 252], [95, 200]], C: [[173, 234], [243, 188], [245, 246], [136, 124]] },
+  ];
+  for (const sets of three) {
+    const plans = ['ABC', 'ACB', 'BAC', 'BCA', 'CAB', 'CBA'].map((order) => planOf(cubicGlyph(Object.fromEntries([...order].map((m) => [m, sets[/** @type {'A' | 'B' | 'C'} */ (m)]])))));
+    for (const plan of plans) assert.deepEqual(plan.skipped.map((/** @type {any} */ x) => `${x.axis}${x.side}:${x.room}`), plans[0].skipped.map((/** @type {any} */ x) => `${x.axis}${x.side}:${x.room}`));
+  }
   // Two splits whose handles point opposite ways nearly cancel: what is left is too short to judge by its own length
   // before rounding, and kinks (the review of PR #632).
   assert.equal(drawn([[167, 142], [225, 256], [8, 81], [207, 39]], [[256, 256], [66, 201], [223, 270], [122, 124]]).kinks, 0);
