@@ -104,7 +104,18 @@ test('add missing anchors to a mark: one side for every layer, the file\'s subca
   old.s.tools.edit([{ op: 'addAnchor', glyph: 'mk', args: { name: '_top', x: 140, y: 500 } }], { why: 'Old' });
   const r = /** @type {any} */ (old.run());
   assert.deepEqual([old.names(L), old.names(B)], [['_top'], ['_top']]);
-  assert.match(JSON.stringify(r.warnings), /attachesElsewhere.*delete _top/);
+  assert.match(JSON.stringify(r.warnings), /attachesElsewhere.*delete _top and run/);
+  old.s.tools.edit([{ op: 'addAnchor', glyph: 'mk', args: { name: 'top', x: 140, y: 600 } }], { why: 'Old' });
+  assert.match(JSON.stringify(/** @type {any} */ (old.run()).warnings), /delete _top and top and run/, 'both anchors of the old pair');
+
+  // An incoming anchor by any other name is the designer's: nothing is added and nothing said against it.
+  for (const [name, y] of /** @type {[string, number][]} */ ([['_ogonek', -200], ['_top_1', -200], ['_center', 300], ['_topright', 560]])) {
+    const m = withMark({ [L]: [y, 100], [B]: [y, 100] });
+    m.s.tools.edit([{ op: 'addAnchor', glyph: 'mk', args: { name, x: 140, y: 0 } }], { why: 'Own' });
+    const answer = /** @type {any} */ (m.run());
+    assert.deepEqual([m.names(L), m.names(B)], [[name], [name]], name);
+    assert.doesNotMatch(JSON.stringify(answer), /attachesElsewhere/, name);
+  }
 
   // An intermediate layer of a composite mark takes its masters' side, though its base is drawn higher there.
   const f = /** @type {any} */ (createSampleFont());

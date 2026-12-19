@@ -183,11 +183,16 @@ export function register(registry) {
       const have = new Set((layer.anchors ?? []).map((a) => a.name));
       /** @type {string[]} */
       const created = [];
-      // A mark attaches from one side: where it has an incoming anchor for another, the pair for this one is not added.
+      // A mark attaches by one incoming anchor: where it has another (_ogonek, _center, _top_1), that one stands.
+      // Only this operation's own pair for the other side is worth a word: an earlier run gave it to marks below the letter (#601).
       const side = glyph.category === 'Mark' ? markSide(glyph, font) : null;
       const incoming = side && [...have].filter((n) => n.startsWith('_'));
-      if (incoming?.length && !incoming.includes(side === 'below' ? '_bottom' : '_top')) {
-        ctx.warn('attachesElsewhere', `${layer.glyph} sits ${side === 'below' ? 'below the baseline' : 'above the baseline'} but already attaches by ${incoming.join(', ')}, so no anchor was added. To attach it from ${side}, delete ${incoming.join(', ')} and run this again`);
+      const [own, other] = side === 'below' ? ['bottom', 'top'] : ['top', 'bottom'];
+      if (incoming?.length && !incoming.includes(`_${own}`)) {
+        if (incoming.includes(`_${other}`)) {
+          const old = [`_${other}`, other].filter((n) => have.has(n)).join(' and ');
+          ctx.warn('attachesElsewhere', `${layer.glyph} sits ${side} the baseline but already attaches by _${other}, so no anchor was added. To attach it from ${side}, delete ${old} and run this again`);
+        }
         return { created };
       }
       // Centred on the ink as drawn at this layer: components on an intermediate layer as the font draws them there.
