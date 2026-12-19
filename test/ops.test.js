@@ -387,6 +387,10 @@ test('addExtremes tests a kink on the node it draws, where the masters meet thei
   assert.deepEqual(drawn(both[0], both[1]), { skipped: ['ymin:kink', 'xmax:unsound'], kinks: 0 });
   // Cut as the drawing cuts it, from the end backward: cut piece by piece, rounding noise hid this kink (the same review).
   assert.equal(drawn([[20, 161], [83, 119], [17, 59], [20, 161]], [[131, 127], [61, 98], [61, 98], [43, 165]]).kinks, 0);
+  // Either of two extremes cures the kink, and so does leaving out both: one goes.
+  assert.deepEqual(drawn([[127, 182], [71, 284], [36, 56], [182, 27]], [[187, 138], [214, 294], [19, 199], [68, 250]]), { skipped: ['xmax:kink'], kinks: 0 });
+  // Leaving out one extreme as unsound lengthens its neighbour's piece, which is then unsound too.
+  assert.deepEqual(drawn([[222, 58], [56, 252], [120, 292], [91, 100]], [[124, 225], [212, 215], [164, 112], [105, 98]]), { skipped: ['xmax:unsound', 'ymax:unsound'], kinks: 0 });
   // A kink that leaving out an extreme would not cure takes no extreme with it.
   assert.deepEqual(drawn([[215, 26], [159, 197], [271, 271], [73, 165]], [[191, 95], [99, 186], [167, 178], [246, 87]]), { skipped: [], kinks: 1 });
   // Which master comes first does not decide what is left out.
