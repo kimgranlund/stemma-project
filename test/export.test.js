@@ -561,3 +561,46 @@ test('autohint: a stem on a zone edge takes no ghost there, so the two never ove
     assert.ok(stemsInOrder(g.hb));
   }
 });
+
+test('an export says which components are left out and which loop, in the glyphs its fonts hold', async () => {
+  const { brokenPlacementNotes } = await import('../src/store/fileExport.js');
+  const t = [1, 0, 0, 1, 0, 0];
+  const place = (/** @type {any} */ font, /** @type {string} */ host, /** @type {string} */ base, masters = ['m-light', 'm-bold']) => {
+    for (const m of masters) font.glyphs[host].layers[m] = { ...font.glyphs[host].layers[m], components: [...(font.glyphs[host].layers[m].components ?? []), { id: `c9${base}`, base, transform: t }] };
+  };
+  const whole = /** @type {any} */ (createSampleFont());
+  place(whole, 'v', 'o');
+  assert.deepEqual(brokenPlacementNotes(whole), [], 'a component that draws needs no note');
+
+  const font = /** @type {any} */ (createSampleFont());
+  place(font, 'v', 'ghost');
+  place(font, 'o', 'gone', ['m-bold']);
+  const missing = 'Components left out, because the glyph they place is not in the font or not in that master: ';
+  assert.deepEqual(brokenPlacementNotes(font), [`${missing}o places gone (Bold); v places ghost (Light, Bold).`]);
+
+  // A glyph the fonts leave out counts only where an exported one places it.
+  const skips = (/** @type {any} */ f) => { f.designspace = { ...f.designspace, extra: ['<lib><dict><key>public.skipExportGlyphs</key><array><string>v</string></array></dict></lib>'] }; return f; };
+  const hidden = skips(createSampleFont());
+  place(hidden, 'v', 'ghost');
+  assert.deepEqual(brokenPlacementNotes(hidden), []);
+  place(hidden, 'n', 'v');
+  assert.deepEqual(brokenPlacementNotes(hidden), [`${missing}v places ghost (Light, Bold).`]);
+
+  const loop = /** @type {any} */ (createSampleFont());
+  place(loop, 'v', 'v');
+  assert.deepEqual(brokenPlacementNotes(loop), ['Components that lead back to their own glyph, so their shapes are drawn over and over: v places v (Light, Bold).']);
+
+  const many = /** @type {any} */ (createSampleFont());
+  for (let i = 0; i < 7; i++) place(many, 'n', `gone${i}`);
+  assert.match(brokenPlacementNotes(many)[0], /n places gone4 \(Light, Bold\); and 2 more, which check all lists\.$/);
+
+  // Every font format says it, before anything is written; a UFO keeps the placement, so it does not.
+  const { createSession } = await import('../src/agent/session.js');
+  const { exportTools } = await import('../src/store/fileExport.js');
+  const session = createSession({ font, glyph: 'v' });
+  const tools = exportTools(/** @type {any} */ ({ store: {}, session, download() {}, now: () => 0, saved: { dirty: () => false, save: async () => ({}) }, proof: {}, projectId: () => 'x' }));
+  for (const [format, says] of /** @type {[string, boolean][]} */ ([['otf', true], ['ttf', true], ['variable', true], ['ufo', false], ['zip', false]])) {
+    const r = /** @type {any} */ (await tools.exportFont({ format, propose: true }));
+    assert.equal(r.notes.some((/** @type {string} */ n) => n.startsWith(missing)), says, format);
+  }
+});

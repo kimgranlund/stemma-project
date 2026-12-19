@@ -2,9 +2,9 @@
 // holds a proposal when the caller policy says so (src/core/policy.js) or the caller asks, and accept, which writes an accepted export or
 // saves an accepted skill. Split from files.js.
 
-import { settingsOf, defaultMasterOf } from '../core/model.js';
+import { settingsOf, defaultMasterOf, brokenComponents, componentClosure } from '../core/model.js';
 import { isSmart } from '../core/smart.js';
-import { exportTargets, selectTargets, fileNameClashes } from '../export/sources.js';
+import { exportTargets, selectTargets, fileNameClashes, skipExportGlyphs } from '../export/sources.js';
 import { plannedFiles, clashMessage } from '../export/compile.js';
 import { derivedTargets } from '../export/derive.js';
 import { EXPORT_FORMATS } from '../export/formats.js';
@@ -38,6 +38,33 @@ export function plannedExportFiles(font, format, options = {}) {
   return { files: planned.filter((p) => p.fileName).map((p) => p.fileName), clashes, refused };
 }
 
+/** How many broken placements one export note names before it only counts the rest. */
+const NAMED = 5;
+
+/**
+ * What a font build draws wrongly without failing: a component whose glyph is missing is left out, and
+ * one that leads back to its own glyph is drawn over and over. Read in the glyphs the fonts hold and the
+ * ones those place; every master is read, whichever fonts were asked for.
+ * @param {any} font @returns {string[]}
+ */
+export function brokenPlacementNotes(font) {
+  const skip = skipExportGlyphs(font);
+  const drawn = new Set(Object.keys(font.glyphs).filter((n) => !skip.has(n)));
+  for (const name of [...drawn]) componentClosure(font, name, drawn);
+  const name = (/** @type {string} */ id) => font.masters.find((/** @type {any} */ m) => m.id === id)?.name ?? id;
+  const lines = { missing: /** @type {Map<string, Set<string>>} */ (new Map()), cycle: /** @type {Map<string, Set<string>>} */ (new Map()) };
+  for (const b of brokenComponents(font, drawn)) {
+    const key = `${b.host} places ${b.base}`, at = lines[b.reason];
+    at.set(key, (at.get(key) ?? new Set()).add(name(b.master)));
+  }
+  const say = (/** @type {Map<string, Set<string>>} */ at, /** @type {string} */ what) => (at.size
+    ? [`${what}: ${[...at].slice(0, NAMED).map(([key, masters]) => `${key} (${[...masters].join(', ')})`).join('; ')}${at.size > NAMED ? `; and ${at.size - NAMED} more, which check all lists` : ''}.`]
+    : []);
+  return [
+    ...say(lines.missing, 'Components left out, because the glyph they place is not in the font or not in that master'),
+    ...say(lines.cycle, 'Components that lead back to their own glyph, so their shapes are drawn over and over'),
+  ];
+}
 
 /**
  * export and accept over a file service's store and session. download(bytes, fileName) hands a file
@@ -61,6 +88,7 @@ export function exportTools({ store, session, download, now, saved, proof, proje
     const traced = Object.values(font.glyphs).filter((g) => Object.values(g.layers).some((l) => l.backgroundImage)).length;
     if (traced && format === 'ufo') notes.push(`${traced} glyph${traced === 1 ? ' traces' : 's trace'} over an image; the UFOs keep its placement in com.stemma.backgroundImage, but not the image, which stays in the project's attachments folder.`);
     if (traced && (format === 'glyphs' || format === 'glyphspackage')) notes.push(`${traced} glyph${traced === 1 ? ' traces' : 's trace'} over an image; the Glyphs export leaves the images behind.`);
+    if (f.fonts || f.variable) notes.push(...brokenPlacementNotes(font));
     if (f.notes) notes.push(...f.notes(font));
     const out = { format, label: f.label, contents: f.summary, glyphs: Object.keys(font.glyphs).length, masters: font.masters.map((m) => m.name), notes };
     if (f.fonts) {
