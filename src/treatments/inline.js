@@ -505,7 +505,7 @@ function lengthsOf(params, scale) {
   }
   if (w == null || !(w > 0)) return { reason: `width must be a length more than 0, such as 12 or '0.15stem' (it is ${w})` };
   // An end wall of 0 (or one that rounds to 0) would lay the channel's cap on the terminal's own outline.
-  if (endWall != null && !(round(endWall) > 0)) return { reason: `endWall must be a length more than 0, such as 8 or '0.1stem' (it is ${endWall})` };
+  if (endWall != null && !(round(endWall) > 0)) return { reason: `endWall must be a length more than 0, such as 8 or '0.1stem' (it is ${endWall}${endWall > 0 ? ', which rounds to 0' : ''})` };
   return { w, off, endWall };
 }
 
@@ -646,11 +646,11 @@ function resampleStroke(k, st, { counts, span, hostSpans, crossSpans, w, off, ne
   for (let i = 0; i + 1 < cuts.length; i++) {
     if (!(cuts[i + 1] > cuts[i] + 1e-6)) {
       const p = pointAt(st, cuts[i]);
-      if (!st.closed && (i === 0 || i + 1 === cuts.length - 1)) return { reason: `the stroke near ${at(p)} in ${where} is too short for an inline ${round(w)} wide with its end walls (a meet or corner lands in an end wall)` };
-      return { reason: `two joins or corners on the stroke near ${at(p)} in ${where} are too close for an inline ${round(w)} wide` };
+      if (!st.closed && (i === 0 || i + 1 === cuts.length - 1)) return { reason: `the stroke near ${at(p)} in ${where} is too short for an inline ${round(w)} wide with its end walls (a meet or corner lands in an end wall); give a smaller width or endWall` };
+      return { reason: `two joins or corners on the stroke near ${at(p)} in ${where} are too close for an inline ${round(w)} wide; give a smaller width` };
     }
   }
-  if (!st.closed && cuts[cuts.length - 1] - cuts[0] < 2 * w) return { reason: `the stroke near ${at(pointAt(st, cuts[0]))} in ${where} is shorter than twice the inline's width` };
+  if (!st.closed && cuts[cuts.length - 1] - cuts[0] < 2 * w) return { reason: `the stroke near ${at(pointAt(st, cuts[0]))} in ${where} is shorter than twice the inline's width; give a width under ${round((cuts[cuts.length - 1] - cuts[0]) / 2)}` };
   // Fit: the usable width along the channel's span.
   for (let i = 0; i < st.points.length; i++) {
     const s = unwrapS(st, st.cum[i]);
@@ -663,7 +663,7 @@ function resampleStroke(k, st, { counts, span, hostSpans, crossSpans, w, off, ne
   // On a ring the last join and the first are neighbours too, across its origin.
   const pairs = joinsOn.slice(1).map((x, i) => [joinsOn[i], x]);
   if (st.closed && joinsOn.length > 1) pairs.push([joinsOn[joinsOn.length - 1], { ...joinsOn[0], lo: joinsOn[0].lo + L }]);
-  for (const [p, q] of pairs) if (q.lo - p.hi < 2 * wall) return { reason: `two strokes meet the stroke near ${at(pointAt(st, p.hi))} in ${where} too close together for an inline ${round(w)} wide` };
+  for (const [p, q] of pairs) if (q.lo - p.hi < 2 * wall) return { reason: `two strokes meet the stroke near ${at(pointAt(st, p.hi))} in ${where} too close together for an inline ${round(w)} wide; give a smaller width` };
   /** @type {P[]} */
   const C = [];
   /** @type {number[]} */
