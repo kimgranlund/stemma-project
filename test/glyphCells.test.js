@@ -153,8 +153,12 @@ test('the Glyphs filter matches part of a name, the character or the code point'
 });
 
 test('a colour label is marked in its own colour and named; a glyph with none, or a number past the twelve, has no mark', () => {
-  assert.equal(LABEL_NAMES.length, LABEL_COLORS.length);
-  assert.equal(labelCss(0), 'rgb(85% 26% 6%)');
+  // Every label by its number: two names or two colours swapped would mark a glyph wrongly.
+  assert.deepEqual(LABEL_COLORS.map((_, i) => `${LABEL_NAMES[i]} ${labelCss(i)}`), [
+    'red rgb(85% 26% 6%)', 'orange rgb(99% 62% 11%)', 'brown rgb(65% 48% 20%)', 'yellow rgb(97% 100% 0%)',
+    'light green rgb(67% 95% 38%)', 'dark green rgb(4% 57% 4%)', 'light blue rgb(0% 67% 91%)', 'dark blue rgb(18% 16% 78%)',
+    'purple rgb(50% 9% 79%)', 'magenta rgb(98% 36% 67%)', 'light gray rgb(75% 75% 75%)', 'charcoal rgb(25% 25% 25%)',
+  ]);
   assert.match(labelMark(6), /aria-label="light blue label" style="--label: rgb\(0% 67% 91%\)"/);
   for (const none of [undefined, 12, -1]) assert.equal(labelMark(none), '');
 });
