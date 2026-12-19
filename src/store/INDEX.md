@@ -24,7 +24,7 @@ Saving and opening: UFO 3 and the designspace, the .stemma project folder, zip, 
 | `samples.js` | Saved proof samples and the receipts of built fonts (issue #86). |
 | `savedProposals.js` | Open edit and export proposals kept in the project's proposals/ folder: written by each save and rebuilt on open (an edit from its steps, an export by asking for it again), so a … |
 | `savedReferences.js` | Reference records kept in the project's references/ folder (docs/design/specimen-ingestion.md): a specimen page read by the reference tool, its measured values and the model's … |
-| `savedView.js` | The master in view, kept with the project so a reopen starts where the designer left off (docs/design/masters-and-axes.md, decision of 16 December 2026). |
+| `savedView.js` | The master in view and the Find pane's recent lines, kept with the project so a reopen starts where the designer left off (docs/design/masters-and-axes.md, 16 December 2026; … |
 | `store.js` | The project store: every project's working copy, in one file system. |
 | `storeExport.js` | Files built from a saved project for the person: the .stemma.zip, the UFO zip, a .glyphs file or package, OpenType fonts with a receipt for each, and a sample compared against a … |
 | `storeImport.js` | Importing into the project store: picked folders, zips and .glyphs files become projects. |

@@ -42,6 +42,7 @@ export function createState(opts) {
     actor: null, // who is acting while a tool runs: 'agent' during a model call, else the person
     preview: null, // { glyph: name, data: glyph } while a drag is in progress
     lastFind: null, // { handle, glyphIds, count } of the last find, while its highlight shows
+    recentFinds: [], // the last find lines run in the Find pane, newest first (replaced, never mutated); kept with the project (src/store/savedView.js)
     line: null, // glyph names in the edit view's text line; null means the glyph in view and its neighbours in font order
     lineText: null, // the text that spelled the line, when one did: its runs say where a space or a missing character breaks a pair
     occurrence: null, // { index, glyphId }: which entry of the glyphs in view is edited ("nonvon" has three n); null means the glyph's first

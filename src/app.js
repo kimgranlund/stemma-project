@@ -4,7 +4,7 @@
 
 import { createSampleFont } from './data/sampleFont.js';
 import { createSession } from './agent/session.js';
-import { runCommand } from './agent/cli.js';
+import { runCommand, findLine } from './agent/cli.js';
 import { registerWebMcp } from './doors/webmcp.js';
 import { createModelTools } from './tools/modelTools.js';
 import { registry } from './kernel/index.js';
@@ -48,6 +48,7 @@ import { labelKeys } from './ui/keyLabels.js';
 import { mountLog } from './ui/logPanel.js';
 import { mountGlyphCells, cellCounts } from './ui/glyphCells.js';
 import { mountFindMatches } from './ui/findMatches.js';
+import { mountRecentFinds } from './ui/recentFinds.js';
 import { SCENES, sceneById, VIEW_PARTS } from './core/scenes.js';
 import { escapeHtml } from './core/html.js';
 
@@ -434,17 +435,24 @@ $field('glyph-filter').addEventListener('keydown', (e) => { if (e.key === 'Escap
 
 const findMatches = mountFindMatches({ session, box: $('find-matches'), signal: new AbortController().signal }); // the page's own signal
 
+/** Put a line in Find's field, ready to run or change. @param {string} line */
+function fillCli(line) { $field('cli-input').value = line; $field('cli-input').focus(); }
+
 function setupCli() {
   // Examples are rows that fill the field; each shows its whole line, cut at the end, and the full line on hover.
   $('examples').innerHTML = EXAMPLES.map((x) => `<li class="pane-row"><button type="button" class="row-pick" title="${escapeHtml(x)}"><code class="row-name">${escapeHtml(x)}</code></button></li>`).join('');
-  [...$('examples').querySelectorAll('button')].forEach((b, i) => { b.onclick = () => { $field('cli-input').value = EXAMPLES[i]; $field('cli-input').focus(); }; });
+  [...$('examples').querySelectorAll('button')].forEach((b, i) => { b.onclick = () => fillCli(EXAMPLES[i]); });
+  mountRecentFinds({ ui, box: $('recent-finds'), fill: fillCli, signal: new AbortController().signal }); // the page's own signal
   $('cli').addEventListener('submit', async (e) => {
     e.preventDefault();
     const line = $field('cli-input').value;
+    const at = session.state.sets.opened();
     let result = null;
     try {
       result = await runCommand(session, line);
       $('cli-out').textContent = `> ${line}\n${typeof result === 'string' ? result : JSON.stringify(result, null, 2)}`;
+      const found = findLine(line);
+      if (found && session.state.sets.opened() === at) session.canvas.addRecentFinds([found]); // not another project's, opened while it ran
     } catch (err) {
       $('cli-out').textContent = `> ${line}\n${err.message}`;
     }

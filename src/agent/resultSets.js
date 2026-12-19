@@ -121,6 +121,8 @@ export function createResultSets(fontOf) {
     keys: () => sets.keys(),
     delete: (handle) => sets.delete(handle),
     clear() { opened++; sets.clear(); },
+    /** How many times the sets were cleared, which is once for each font opened: a caller that awaits compares it to know whether its font is still the open one. */
+    opened: () => opened,
     get size() { return sets.size; },
     *entries() { for (const [k, v] of sets) yield [k, view(v)]; },
     [Symbol.iterator]() { return this.entries(); },

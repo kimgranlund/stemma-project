@@ -53,7 +53,7 @@ Atlas.stemma/
 ├── skills/*.md                 the project's own chat skills; replace built-ins of the same name; the chat proposes, the designer saves
 ├── attachments/<sha256>.<ext>  images sent in the chat or traced over, named by the hash of their bytes (chat-images.md)
 ├── eval/cases/, eval/runs/
-├── cache/                      disposable, never committed; view.json, the master last in view
+├── cache/                      disposable, never committed; view.json, the master last in view and the recent finds
 └── .gitignore                  written by Stemma: cache/ and vocab/
 ```
 

@@ -223,7 +223,7 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 /* Find: the command and Run on one line, a find's matches as a row per glyph, then the output and the examples as rows. */
 .cli-form { display: flex; gap: var(--gap-grouped); }
 .cli-form #cli-input { flex: 1; min-inline-size: 0; }
-.cli-form + #find-matches, #cli-out + .section-head { margin-block-start: var(--gap-fields); }
+.cli-form + #find-matches, #cli-out + #recent-finds, #recent-finds + .section-head { margin-block-start: var(--gap-fields); }
 .examples code { font-size: var(--text-code); }
 /* Glyphs: a filter above the cells; the header counts what it leaves. */
 .glyph-filter { margin-block-end: var(--gap-grouped); }
