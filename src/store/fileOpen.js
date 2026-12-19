@@ -115,7 +115,10 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
   /** Asks the store worker for the digest of the font last opened, once however often it is called; null when it is not the worker's to take. @type {(() => Promise<string | null>) | null} */
   let askDigest = null;
   // Before a save: the save gives the worker another base, and the digest is of the font as it was opened.
-  hooks.beforeSave.push(async () => { askDigest?.().catch(() => {}); });
+  // The client also asks before it posts one, as a save of the project before can still be under way.
+  const askFirst = () => { askDigest?.().catch(() => {}); };
+  hooks.beforeSave.push(async () => askFirst());
+  store.onSave?.(askFirst);
 
   /** Load an opened project into the session. Returns a summary with the open report. */
   async function opened({ font, report, unknownWords = null, skills = [], projectId: id, base = null }, how, { linkedTo = null, fresh = false, keepHandles = false, closedProposals = [] } = {}) {

@@ -191,6 +191,37 @@ test('the script\'s digest is taken in the store, on the font the page opened', 
   assert.deepEqual(await p.store.digest({ projectId: id, base: 'old' }), { digest: null });
 });
 
+test('a save of the project before, sent again while another opens, does not cost the new font its digest', async () => {
+  const p = page(createMemoryFS());
+  await p.files.save();
+  const id = p.session.font.project.manifest.id;
+  const other = (await p.store.save({ font: { ...createSampleFont(), familyName: 'Other' } })).projectId;
+  await p.files.open({ project: id, discard: true });
+  const before = wider(p.session.font, 'n'), load = p.client.load;
+  /** @type {Promise<any> | null} */
+  let late = null;
+  p.log.length = 0;
+  // Posted behind the load, so its delta finds another base and the client sends it whole.
+  p.client.load = (args) => { const r = load(args); late = p.client.save({ font: before }); return r; };
+  p.files.hooks.afterOpen.unshift(async () => { await late; });
+  await p.files.open({ project: other, discard: true });
+  assert.equal(p.log.filter((m) => m.method === 'save').length, 2, 'the save was sent again');
+  const digests = p.log.filter((m) => m.method === 'digest' && m.args.projectId === other);
+  assert.equal(digests.length, 1);
+  const eager = await modelDigest({ ...p.session.font, project: null });
+  let onPage = 0;
+  const subtle = globalThis.crypto.subtle, real = subtle.digest;
+  const answer = p.log.indexOf(digests[0]), again = p.log.findLastIndex((m) => m.method === 'save');
+  assert.ok(answer < again, 'the digest is asked for before the save that replaces the font it is of');
+  subtle.digest = function (...a) { onPage++; return real.apply(this, a); };
+  try {
+    await p.run('edit createGlyph glyph=K');
+    const script = await p.session.scriptFile({ project: other });
+    assert.match(script.text, new RegExp(`^# from ${eager}$`, 'm'));
+  } finally { subtle.digest = real; }
+  assert.ok(onPage <= 1, `the font is not hashed again on the page (${onPage})`);
+});
+
 test('a save renames the token before any other file, so one that dies part way has always changed it', async () => {
   const root = createMemoryFS();
   const a = createProjectStore(root, { remember: true, locks: null });
