@@ -75,12 +75,17 @@ export function mountSamplesPopover({ session, ui, root = document }) {
     body.textContent = '';
     if (back) button()?.focus();
   };
+  // Focus moves into the dialog (WAI-ARIA APG dialog pattern): its first control, or the popover itself.
+  const focusFirst = () => (/** @type {HTMLElement | null} */ (body.querySelector('input:not([disabled]), button:not([disabled]), select:not([disabled]), textarea:not([disabled])')) ?? pop).focus();
   root.addEventListener('click', (e) => {
     const b = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest?.(`[popovertarget="${SAMPLES_POPOVER}"]`));
     if (!b) return;
+    const was = half;
     anchor = b;
     half = b.closest('.scene-view')?.id ?? '';
     pop.dataset.half = half;
+    // Open under the other half's button: the browser's toggle would close it, so this click moves it instead.
+    if (was !== half && pop.matches(':popover-open')) { e.preventDefault(); place(); focusFirst(); }
   }, { signal, capture: true });
   // Escape closes the popover and nothing else: taken before the canvas's own Escape (src/canvas/selectTool.js),
   // which would clear the selection or leave cut editing, as a menu's Escape is (src/ui/controls.js). The Pen's
@@ -114,9 +119,7 @@ export function mountSamplesPopover({ session, ui, root = document }) {
     try {
       const stops = samples.mount(body, { session, ui, openPane() {}, selectTab() {} });
       stop = typeof stops === 'function' ? stops : null;
-      // Focus moves into the dialog (WAI-ARIA APG dialog pattern): its first control, or the popover itself.
-      const first = /** @type {HTMLElement | null} */ (body.querySelector('input:not([disabled]), button:not([disabled]), select:not([disabled]), textarea:not([disabled])'));
-      (first ?? pop).focus();
+      focusFirst();
     } catch (err) {
       console.error('samples: mount failed', err);
       body.textContent = 'Samples failed to open. The error is in the console.';

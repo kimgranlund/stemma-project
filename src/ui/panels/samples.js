@@ -93,6 +93,17 @@ function Pane({ session, ui }) {
     try { await fn(); } catch (err) { if (!closed) setError(err instanceof Error ? err.message : String(err)); }
     if (!closed) setChanged((n) => n + 1);
   };
+  /**
+   * A button whose click takes the button away: focus, when it was there, goes to next's answer, or to the
+   * popover itself (the Name field is disabled while the Proof has no text of its own), not to the page.
+   * @param {Event} e @param {() => any} fn @param {(list: HTMLElement) => HTMLElement | null | undefined} next
+   */
+  const actAndGo = async (e, fn, next) => {
+    const from = /** @type {HTMLElement} */ (e.currentTarget), pane = /** @type {HTMLElement} */ (from.closest('.panel-body'));
+    const held = from.ownerDocument.activeElement === from;
+    await act(fn);
+    if (held && !closed && !from.isConnected) (next(pane) ?? /** @type {HTMLElement | null} */ (pane.closest('[popover]')))?.focus();
+  };
   let latest = 0; // two quick compares can finish out of order; only the last one asked for is kept
   /** @param {Record<string, any>} input */
   const compare = async (input) => {
@@ -131,21 +142,38 @@ function Pane({ session, ui }) {
   /** @template T @param {T | (() => T)} x @returns {T} */
   const item = (x) => (typeof x === 'function' ? /** @type {() => T} */ (x)() : x);
   const model = () => listed().model;
+  // Rows are keyed by name, which is how a sample is addressed, so a Recall updates its row in place and keeps focus on it.
+  const byName = (/** @type {{ name: string }} */ s) => s.name;
+  /** @param {Event} e @param {string} name */
+  const remove = (e, name) => {
+    const at = model()?.rows.findIndex((r) => r.name === name) ?? 0;
+    actAndGo(e, () => files.sample({ action: 'delete', name }), (pane) => {
+      const left = /** @type {NodeListOf<HTMLElement>} */ (pane.querySelectorAll('[data-act="delete"]'));
+      return left[Math.min(at, left.length - 1)] ?? pane.querySelector('input[name="name"]:not([disabled])');
+    });
+  };
+  /** @param {Event} e */
+  const back = (e) => {
+    const name = model()?.rows.find((r) => r.on)?.name;
+    actAndGo(e, () => files.sample({ action: 'cancel' }), (pane) => [...pane.querySelectorAll('li')].find((li) => li.dataset.sample === name)?.querySelector('button'));
+  };
+  // A held Enter clicks whatever has focus, and Delete passes focus to the next Delete: without this it would empty the list.
+  const noRepeat = (/** @type {KeyboardEvent} */ e) => { if (e.repeat && e.key === 'Enter') e.preventDefault(); };
 
   return tpl`
     <Show when=${model} fallback=${() => tpl`<p class="small" role="alert">${() => listed().failed}</p>`}>
       <h3>Saved samples</h3>
-      <ul class="plain">
-        <For each=${() => model()?.rows ?? []} fallback=${tpl`<li class="muted small">No samples yet. Type a text in the Proof scene and save it here.</li>`}>${(x) => {
-          const s = item(x);
-          return tpl`<li data-sample=${s.name}>
-            <button type="button" class="link-btn" data-act="recall" aria-pressed=${String(s.on)} onClick=${() => act(() => files.sample({ action: 'recall', name: s.name }))}>${s.name}</button>
-            <span class="small">${s.text}</span><Show when=${!!s.occurrence}> <span class="muted">${s.occurrence}</span></Show><Show when=${!!s.build}> <span class="muted" title=${s.build?.digest}>${s.build?.short}</span></Show>
-            <span class="small"><button type="button" class="link-btn" data-act="compare" onClick=${() => act(() => compare({ sample: s.name }))}>Compare</button> <button type="button" class="link-btn" data-act="delete" onClick=${() => act(() => files.sample({ action: 'delete', name: s.name }))}>Delete</button></span>
+      <ul class="plain" onKeyDown=${noRepeat}>
+        <For each=${() => model()?.rows ?? []} keyed=${byName} fallback=${tpl`<li class="muted small">No samples yet. Type a text in the Proof scene and save it here.</li>`}>${(x) => {
+          const s = () => item(x);
+          return tpl`<li data-sample=${() => s().name}>
+            <button type="button" class="link-btn" data-act="recall" aria-pressed=${() => String(s().on)} onClick=${() => act(() => files.sample({ action: 'recall', name: s().name }))}>${() => s().name}</button>
+            <span class="small">${() => s().text}</span><Show when=${() => !!s().occurrence}> <span class="muted">${() => s().occurrence}</span></Show><Show when=${() => !!s().build}> <span class="muted" title=${() => s().build?.digest}>${() => s().build?.short}</span></Show>
+            <span class="small"><button type="button" class="link-btn" data-act="compare" onClick=${() => act(() => compare({ sample: s().name }))}>Compare</button> <button type="button" class="link-btn" data-act="delete" onClick=${(/** @type {Event} */ e) => remove(e, s().name)}>Delete</button></span>
           </li>`;
         }}</For>
       </ul>
-      <Show when=${() => model()?.showing}><p class="small"><button type="button" class="link-btn" data-act="cancel" onClick=${() => act(() => files.sample({ action: 'cancel' }))}>Back to the text before the recall</button></p></Show>
+      <Show when=${() => model()?.showing}><p class="small"><button type="button" class="link-btn" data-act="cancel" onClick=${back}>Back to the text before the recall</button></p></Show>
       <h3>Save the proof text</h3>
       <form data-form="save" onSubmit=${save}>
         <p class="muted">${() => model()?.saveText}</p>

@@ -12,7 +12,8 @@
 // close and reopen, and its Build button is off with nothing ready; Italic adds a recipe
 // from its form, keeps typed values when a change is refused, previews a slanted glyph as
 // two drawings, and clears the recipe; Samples saves the proof text, marks a recalled
-// sample and deletes it; Layers' shape list disables a move at each end, keeps the focus on the
+// sample and deletes it, keeping focus inside, moves to the other half's button in one click and stays
+// inside a narrow window; Layers' shape list disables a move at each end, keeps the focus on the
 // same row after a click, a Shift-click and a move by the keyboard, and a Shift-click takes a
 // selected path out with its handles; a closed pane leaves nothing behind; there are no page errors;
 // and all visible text in each pane keeps 4.5:1 contrast.
@@ -232,6 +233,14 @@ async function run(browser, scheme) {
     await page.click(`${S} [data-sample="smoke"] [data-act="recall"]`);
     await page.waitForFunction((sel) => document.querySelector(`${sel} [data-sample="smoke"] [data-act="recall"]`)?.getAttribute('aria-pressed') === 'true', S);
     ok(`${scheme}: Samples marks the recalled sample`);
+    const focused = (act) => page.waitForFunction(([sel, a]) => { const el = document.activeElement; return el?.getAttribute('data-act') === a && el.closest(sel)?.querySelector('[data-sample="smoke"]')?.contains(el); }, [S, act], { timeout: 2000 }).then(() => true, () => false);
+    check(await focused('recall'), `${scheme}: Samples keeps focus on the recalled row's button`);
+    await page.focus(`${S} [data-act="cancel"]`);
+    await page.keyboard.press('Enter');
+    await page.waitForSelector(`${S} [data-act="cancel"]`, { state: 'detached' });
+    check(await focused('recall'), `${scheme}: Samples' way back from a recall returns focus to its row`);
+    await page.click(`${S} [data-sample="smoke"] [data-act="recall"]`);
+    await page.waitForSelector(`${S} [data-act="cancel"]`);
     await contrast('samples');
     // Escape after a Recall: it closes only the popover (the selection stays), and focus returns to the Samples
     // button, which the Recall's redraw of the Proof bar replaced.
@@ -246,6 +255,28 @@ async function run(browser, scheme) {
     await page.click(`${S} [data-sample="smoke"] [data-act="delete"]`);
     await page.waitForFunction((sel) => !document.querySelector(`${sel} [data-sample="smoke"]`), S);
     ok(`${scheme}: Samples deletes the sample`);
+    const left = await page.waitForFunction((sel) => document.activeElement !== document.body && document.querySelector(sel).contains(document.activeElement), S, { timeout: 2000 }).then(() => true, () => false);
+    check(left, `${scheme}: Samples keeps focus inside after a delete`);
+    // A held Enter deletes one sample, not the list; and the last Delete keeps focus inside when the Name field is disabled.
+    for (const name of ['one', 'two', 'three']) {
+      await page.fill(`${S} input[name="name"]`, name);
+      await page.click(`${S} form[data-form="save"] button[type="submit"]`);
+      await page.waitForSelector(`${S} [data-sample="${name}"]`);
+    }
+    // No selection: after a pointer press, Enter belongs to the canvas while points are selected.
+    await page.evaluate(() => { const { canvas } = window.stemma.session; canvas.setSelection([]); canvas.setProofText(null); });
+    await page.waitForFunction((sel) => document.querySelector(`${sel} input[name="name"]`)?.disabled, S);
+    const count = () => page.locator(`${S} [data-sample]`).count();
+    await page.focus(`${S} [data-act="delete"]`);
+    for (let i = 0; i < 4; i++) { await page.keyboard.down('Enter'); await page.waitForTimeout(60); }
+    await page.keyboard.up('Enter');
+    check(await count() === 2, `${scheme}: a held Enter deletes one sample`, String(await count()));
+    for (let n = await count(); n > 0; n--) {
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(([sel, was]) => document.querySelectorAll(`${sel} [data-sample]`).length < was, [S, n], { timeout: 2000 }).catch(() => {});
+    }
+    const last = await page.evaluate((sel) => document.querySelectorAll(`${sel} [data-sample]`).length === 0 && document.querySelector(sel).contains(document.activeElement), S);
+    check(last, `${scheme}: Samples keeps focus inside when the last sample goes and the Name field is off`);
   }
   // Leaving the Proof scene without a click (the CLI, the agent) closes it too.
   await cli('scene letter');
@@ -274,6 +305,19 @@ async function run(browser, scheme) {
   await page.keyboard.press('Escape');
   const back = await page.waitForFunction((sb) => !document.querySelector('#samples-popover:popover-open') && document.activeElement === document.querySelector(sb), SB, { timeout: 2000 }).then(() => true, () => false);
   check(back, `${scheme}: Samples' Escape returns focus to the split's button, not the hidden one`);
+  // Both halves on Proof: one click on the other half's button moves the open popover there.
+  await page.evaluate(() => { const { canvas } = window.stemma.session; canvas.setFocus('main'); canvas.setScene('proof'); });
+  const MB = '#scene-view [data-proof-samples]';
+  await page.waitForSelector(`${MB}:visible`);
+  await page.click(MB);
+  await page.waitForSelector(`${S}:popover-open`);
+  await page.click(SB);
+  const across = await page.evaluate((sb) => { const pop = document.querySelector('#samples-popover'); return { open: pop.matches(':popover-open'), half: pop.dataset.half, focus: pop.contains(document.activeElement), below: pop.getBoundingClientRect().top >= document.querySelector(sb).getBoundingClientRect().bottom }; }, SB);
+  check(across.open && across.half === 'split-view' && across.focus && across.below, `${scheme}: one click on the other half's button moves Samples there`, JSON.stringify(across));
+  await page.click(SB);
+  check(await page.evaluate(() => !document.querySelector('#samples-popover').matches(':popover-open')), `${scheme}: a second click on the same button closes Samples`);
+  await page.evaluate(() => { const { canvas } = window.stemma.session; canvas.setFocus('main'); canvas.setScene('letter'); });
+  await page.waitForSelector(MB, { state: 'hidden' });
   // A Pen draft in the main half: Escape closes the popover and keeps the draft; the next Escape drops the draft.
   await page.evaluate(() => { window.stemma.session.canvas.setGlyph('H'); window.stemma.session.canvas.setSelection([]); });
   await page.keyboard.press('p');
@@ -298,6 +342,10 @@ async function run(browser, scheme) {
   await cli('scene proof HOH');
   await page.locator('[data-proof-samples]:visible').first().click();
   await page.waitForSelector(`${S}:popover-open h3`);
+  await page.setViewportSize({ width: 640, height: vp.height });
+  const narrow = await page.waitForFunction(() => { const p = document.querySelector('#samples-popover').getBoundingClientRect(); return innerWidth === 640 && p.width > 0 && p.left >= 0 && p.right <= document.documentElement.clientWidth; }, null, { timeout: 2000 }).then(() => true, () => false);
+  check(narrow, `${scheme}: Samples stays inside a window 640 px wide`);
+  await page.setViewportSize(vp);
   check(await page.evaluate(() => getComputedStyle(document.querySelector('#samples-popover h3')).fontSize === getComputedStyle(document.querySelector('#samples-popover h2')).fontSize), `${scheme}: Samples' section names take the panes' type`);
   await page.keyboard.press('Escape');
   // The toggle event that unmounts it is queued after the popover closes.
