@@ -384,6 +384,22 @@ test('a rename reaches the skip-export list, the designspace rules and derived s
       assert.deepEqual(read(s.font), before, `${step.op} undone`);
     }
   }
+  // Names XML must escape, and lists written with entities or a comment, are read and written as the parser does.
+  const x = make(true);
+  x.font.designspace = { ...x.font.designspace, extra: x.font.designspace.extra.map((/** @type {string} */ t) => t.replaceAll('<string>n</string>\n      <string>o', '<!-- kept --><string>&#110;</string>\n      <string>o').replace('<array>', '<!-- list --> <array>')) };
+  x.tools.edit([{ op: 'renameGlyph', args: { glyph: 'n', to: `n'"&<>` } }], { why: 'Test' });
+  assert.deepEqual([...skipExportGlyphs(x.font)], [`n'"&<>`, 'o']);
+  assert.deepEqual(readRules(x.font).rules.flatMap((r) => r.subs), [[`n'"&<>`, 'v'], ['o', `n'"&<>`]]);
+  x.tools.edit([{ op: 'renameGlyph', args: { glyph: `n'"&<>`, to: 'm' } }], { why: 'Test' });
+  assert.deepEqual(read(x.font).subs, [['m', 'v'], ['o', 'm']]);
+  // A proposal that changes the list cannot be accepted in part: the list would name a glyph that kept its name.
+  const p = make(false);
+  p.font.designspace = { ...p.font.designspace, extra: [] };
+  p.font.settings = { font: {}, agent: {} };
+  const made = /** @type {any} */ (p.tools.edit([{ op: 'renameGlyphs', args: { glyphs: ['n', 'v'], find: '', replace: '.alt' } }], { why: 'Test', propose: true }));
+  assert.throws(() => p.tools.commit(made.proposal, { glyphs: ['v', 'v.alt'] }), /glyphs left out of the export.*accept or reject it whole/);
+  p.tools.commit(made.proposal);
+  assert.deepEqual([...skipExportGlyphs(p.font)], ['n.alt', 'o']);
   // A rename of a glyph no list names replaces none of them.
   const s = make(true);
   s.tools.edit([{ op: 'createGlyph', args: { glyph: 'x.alt', width: 500 } }], { why: 'Test' });

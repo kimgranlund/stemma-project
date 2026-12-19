@@ -81,7 +81,7 @@ function carryNames(font, moves) {
   }
   const inXML = (/** @type {string} */ _, /** @type {string} */ open, /** @type {string} */ raw) => { const to = moves.get(xmlText(raw)); return open + (to === undefined ? raw : xmlAttr(to)); };
   const extra = (font.designspace?.extra ?? []).map((/** @type {string} */ x) => {
-    if (/^\s*<lib[\s>]/.test(x)) return x.replace(/<key>public\.skipExportGlyphs<\/key>\s*<array>[\s\S]*?<\/array>/, (list) => list.replace(/(<string>)([^<]*)/g, inXML));
+    if (/^\s*<lib[\s>]/.test(x)) return x.replace(/<key>public\.skipExportGlyphs<\/key>\s*(?:<!--[\s\S]*?-->\s*)*<array>[\s\S]*?<\/array>/, (list) => list.replace(/(<string>)([^<]*)/g, inXML));
     if (/^\s*<rules[\s>]/.test(x)) return x.replace(/<sub\b[^>]*>/g, (tag) => tag.replace(/(\s(?:name|with)\s*=\s*")([^"]*)/g, inXML).replace(/(\s(?:name|with)\s*=\s*')([^']*)/g, inXML));
     return x;
   });

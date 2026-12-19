@@ -225,5 +225,5 @@ export function solveG2(path, i) {
 export { cubicAt };
 
 // Text in the designspace's XML, which the model keeps as it was read (font.designspace.extra).
-export const xmlText = (/** @type {string} */ s) => s.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
-export const xmlAttr = (/** @type {string} */ s) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+export const xmlText = (/** @type {string} */ s) => s.replace(/&(?:#x([0-9a-f]+)|#(\d+)|(quot|apos|lt|gt|amp));/gi, (_, hex, dec, name) => (name ? /** @type {Record<string, string>} */ ({ quot: '"', apos: "'", lt: '<', gt: '>', amp: '&' })[name.toLowerCase()] : String.fromCodePoint(parseInt(hex ?? dec, hex ? 16 : 10))));
+export const xmlAttr = (/** @type {string} */ s) => s.replace(/[&"'<>]/g, (c) => `&${/** @type {Record<string, string>} */ ({ '&': 'amp', '"': 'quot', "'": 'apos', '<': 'lt', '>': 'gt' })[c]};`);

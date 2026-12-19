@@ -85,8 +85,9 @@ const FONTINFO_WORDS = {
   openTypeHheaAscender: 'hhea ascender', openTypeHheaDescender: 'hhea descender', openTypeHheaLineGap: 'hhea line gap',
   openTypeOS2WinAscent: 'win ascent', openTypeOS2WinDescent: 'win descent', openTypeOS2Selection: 'OS/2 selection flags (bit 7: Use Typo Metrics)',
 };
+/** The lib keys an operation sets. A rename changes the skip-export list, so a proposal of one that does is accepted whole. */
 /** @type {Record<string, string>} */
-const LIB_WORDS = { 'com.stemma.featuresFromNames': 'features from glyph names' };
+const LIB_WORDS = { 'com.stemma.featuresFromNames': 'features from glyph names', 'public.skipExportGlyphs': 'glyphs left out of the export' };
 
 /** @type {('metrics' | 'zones' | 'location')[]} */
 const MASTER_PARTS = ['metrics', 'zones', 'location'];
@@ -125,13 +126,13 @@ export function fieldChanges(a, b) {
         if (p === q) continue;
         for (const k of new Set([...Object.keys(p), ...Object.keys(q)])) push(`masters/${id}/${part}/${k}`, p[k], q[k]);
       }
-      // UFO font info (line metrics and the rest) and Stemma's own keys in the master lib.
+      // UFO font info (line metrics and the rest), and the master lib's keys that are Stemma's own or an operation sets.
       /** @type {Record<string, any>} */
       const fi = x.ufo?.fontinfo ?? {}, fj = y.ufo?.fontinfo ?? {};
       if (fi !== fj) for (const k of new Set([...Object.keys(fi), ...Object.keys(fj)])) push(`masters/${id}/fontinfo/${k}`, fi[k], fj[k]);
       /** @type {Record<string, any>} */
       const li = x.ufo?.lib ?? {}, lj = y.ufo?.lib ?? {};
-      if (li !== lj) for (const k of new Set([...Object.keys(li), ...Object.keys(lj)])) if (k.startsWith('com.stemma.')) push(`masters/${id}/lib/${k}`, li[k], lj[k]);
+      if (li !== lj) for (const k of new Set([...Object.keys(li), ...Object.keys(lj)])) if (k.startsWith('com.stemma.') || k in LIB_WORDS) push(`masters/${id}/lib/${k}`, li[k], lj[k]);
     }
   }
   push('defaultMaster', a.defaultMaster, b.defaultMaster);
