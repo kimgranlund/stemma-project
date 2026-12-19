@@ -104,8 +104,8 @@ export function skeletonOf(paths, { spacing, reach }) {
     const near = /** @type {{ x: number, y: number, r: number }} */ (e.ball);
     let best = widest.get(g) ?? near;
     for (let s = 0; s < S.n; s++) {
-      const d = Math.hypot(B.cx[s] - near.x, B.cy[s] - near.y);
-      if (d < near.r && B.r[s] > best.r) best = { x: B.cx[s], y: B.cy[s], r: B.r[s] };
+      // The radius first: few balls are wider than the widest so far, so few distances are measured.
+      if (B.r[s] > best.r && Math.hypot(B.cx[s] - near.x, B.cy[s] - near.y) < near.r) best = { x: B.cx[s], y: B.cy[s], r: B.r[s] };
     }
     widest.set(g, best);
   }
@@ -466,20 +466,32 @@ function balls(S) {
   const cx = (/** @type {number} */ v) => Math.min(W - 1, Math.max(0, Math.floor((v - x0) / size)));
   const cy = (/** @type {number} */ v) => Math.min(H - 1, Math.max(0, Math.floor((v - y0) / size)));
   for (let i = 0; i < n; i++) { const c = cy(y[i]) * W + cx(x[i]); next[i] = head[c]; head[c] = i; }
-  /** The sample nearest (qx, qy), other than any at (px, py). */
-  const nearest = (/** @type {number} */ qx, /** @type {number} */ qy, /** @type {number} */ px, /** @type {number} */ py) => {
-    let best = Infinity, at = -1;
+  // A cell's edge is computed, so a sample can lie past it by a rounding error.
+  const slack = size * 1e-9;
+  /**
+   * The sample nearest (qx, qy) and no farther than within, other than any at (px, py); at is -1
+   * when there is none. A caller only asks whether a sample lies inside its ball, so cells wholly
+   * outside the ball, or farther than the nearest sample so far, are not read (issue #529).
+   */
+  const nearest = (/** @type {number} */ qx, /** @type {number} */ qy, /** @type {number} */ px, /** @type {number} */ py, /** @type {number} */ within) => {
+    let best = within * within * (1 + 1e-9), at = -1;
     const gx = cx(qx), gy = cy(qy);
     // Cells r rings out are at least (r - 1) cells away; stop once nothing there can be nearer.
     for (let r = 0; r < Math.max(W, H); r++) {
       if (r > 0 && best <= ((r - 1) * size) ** 2) break;
       // Only the ring's own cells, in the same order as a scan of its square (so ties fall the same way).
-      for (let i = Math.max(0, gx - r); i <= Math.min(W - 1, gx + r); i++) for (let j = gy - r, step = i === gx - r || i === gx + r ? 1 : 2 * r; j <= gy + r; j += step) {
-        if (j < 0 || j >= H) continue;
-        for (let k = head[j * W + i]; k >= 0; k = next[k]) {
-          if (Math.abs(x[k] - px) < 1e-9 && Math.abs(y[k] - py) < 1e-9) continue;
-          const d = (x[k] - qx) ** 2 + (y[k] - qy) ** 2;
-          if (d < best) { best = d; at = k; }
+      for (let i = Math.max(0, gx - r); i <= Math.min(W - 1, gx + r); i++) {
+        const ax = Math.max(x0 + i * size - qx, qx - x0 - (i + 1) * size, 0) - slack;
+        if (ax > 0 && ax * ax > best) continue;
+        for (let j = gy - r, step = i === gx - r || i === gx + r ? 1 : 2 * r; j <= gy + r; j += step) {
+          if (j < 0 || j >= H) continue;
+          const ay = Math.max(y0 + j * size - qy, qy - y0 - (j + 1) * size, 0) - slack;
+          if (ay > 0 && ay * ay > best) continue;
+          for (let k = head[j * W + i]; k >= 0; k = next[k]) {
+            if (Math.abs(x[k] - px) < 1e-9 && Math.abs(y[k] - py) < 1e-9) continue;
+            const d = (x[k] - qx) ** 2 + (y[k] - qy) ** 2;
+            if (d < best) { best = d; at = k; }
+          }
         }
       }
     }
@@ -496,13 +508,13 @@ function balls(S) {
     /** The search that stopped the growing, kept for the first shrink, which asks the same. */
     let found = null;
     while (r < big) {
-      const q = nearest(x[i] + nx[i] * r, y[i] + ny[i] * r, x[i], y[i]);
+      const q = nearest(x[i] + nx[i] * r, y[i] + ny[i] * r, x[i], y[i], r);
       if (q.at >= 0 && q.d < r) { found = q; break; }
       r = Math.min(big, 2 * r);
     }
     for (let it = 0; it < 60; it++) {
       const qx = x[i] + nx[i] * r, qy = y[i] + ny[i] * r;
-      const q = (it === 0 && found) || nearest(qx, qy, x[i], y[i]);
+      const q = (it === 0 && found) || nearest(qx, qy, x[i], y[i], r);
       if (q.at < 0 || q.d >= r * (1 - 1e-9)) break;
       const dx = x[q.at] - x[i], dy = y[q.at] - y[i], dn = dx * nx[i] + dy * ny[i];
       if (!(dn > 1e-12)) break;
