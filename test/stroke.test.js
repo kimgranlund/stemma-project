@@ -1465,6 +1465,16 @@ test('stroke: a closed trim\'s cut depth grows with the half-width, by a twentie
   for (const k of [1, 2, 4]) assert.doesNotMatch(trimsOf(closedPlan(scaledStroke(star21, k))), /[LR]/, `star 21 at ${k}×`);
 });
 
+test('stroke: a piece cut by the trim across the closing join counts as cut, from every start node (#543)', () => {
+  // Closed fuzz figure-eights 36 (seed 1) and 126 (seed 2): no trim of theirs holds. With a piece's cuts read as p - 1 and
+  // p + 1 instead of round the side, each keeps two trims when started at node 1, and none from the other three nodes.
+  const eights = {
+    36: { points: [[398.08, 420.32, 'smooth'], [442.53, 615.87, 'o'], [472.15, 615.87, 'o'], [472.15, 420.32, 'smooth'], [472.15, 224.78, 'o'], [442.53, 224.78, 'o'], [398.08, 420.32, 'smooth'], [353.64, 615.87, 'o'], [324.01, 615.87, 'o'], [324.01, 420.32, 'smooth'], [324.01, 224.78, 'o'], [353.64, 224.78, 'o']], widths: [{ Light: 116.2, Bold: 161.28 }, { Light: 73.6, Bold: 102.15 }, { Light: 52.74, Bold: 73.2 }, { Light: 5.96, Bold: 8.27 }], join: 'bevel' },
+    126: { points: [[342.95, 367.62, 'smooth'], [365.31, 442.62, 'o'], [380.22, 442.62, 'o'], [380.22, 367.62, 'smooth'], [380.22, 292.62, 'o'], [365.31, 292.62, 'o'], [342.95, 367.62, 'smooth'], [320.59, 442.62, 'o'], [305.68, 442.62, 'o'], [305.68, 367.62, 'smooth'], [305.68, 292.62, 'o'], [320.59, 292.62, 'o']], widths: [{ Light: 6.44, Bold: 11.21 }, { Light: 67.13, Bold: 116.93 }, { Light: 24.06, Bold: 41.91 }, { Light: 42.55, Bold: 74.11 }], join: 'round' },
+  };
+  for (const [i, st] of Object.entries(eights)) for (let k = 0; k < 4; k++) assert.equal(trimsOf(closedPlan({ ...startAt(st.points, st.widths, k), join: st.join })), '|||', `figure-eight ${i} from node ${k}`);
+});
+
 test('stroke: a closed D refused at 2 units is trimmed, and fills the ink its fold left paper (#543, D 63 at 2×)', () => {
   // Closed fuzz seed 1, D 63 at twice its size: untrimmed, Bold leaves (836, 826) paper, 37 units inside the stroke.
   const st = scaledStroke({ points: [[336.94, 459.84], [379.66, 459.84, 'o'], [443.63, 442.95, 'o'], [443.63, 425.14, 'smooth'], [443.63, 407.33, 'o'], [379.66, 390.44, 'o'], [336.94, 390.44]], widths: [{ Light: 22.83, Bold: 29.52 }, { Light: 31.15, Bold: 40.27 }, { Light: 54.24, Bold: 70.12 }], join: 'miter' }, 2);
