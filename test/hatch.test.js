@@ -375,6 +375,10 @@ test('the hatch warning speaks only of lines that were drawn (#608)', () => {
   assert.deepEqual(said([attach(hatch)], [detach, attach(rings, 't2'), bake]), [], 'the hatch was detached, and rings were baked');
   assert.deepEqual(said([attach(hatch)], [tune(rings), bake]), [], 'tuned into rings, then baked');
   assert.deepEqual(said([], [attach({ ...hatch, step: 900 })]), [], 'a step wider than the glyph draws no line');
+  // Steps that name no glyph run on the glyph the edit has just made.
+  const made = [{ op: 'createGlyph', args: { glyph: 'x.box', width: 500 } }, { op: 'addRectangle', args: { x: 50, y: 0, width: 400, height: 700 } }, attach(hatch)];
+  assert.deepEqual(said([], made), ['hatchDoesNotBlend: x.box carries a hatch']);
+  assert.deepEqual(said([], [...made, bake]), ['hatchDoesNotBlend: x.box had a hatch, dr']);
 });
 
 test('a hatch of the sample v at a typed decimal step loses no line in either master (#499)', async () => {

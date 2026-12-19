@@ -314,7 +314,7 @@ export function editTools(shared) {
       // Compatibility is judged on the result, not between steps: a glyph drawn one master at a time is incompatible halfway.
       const warnings = [...renames, ...r.warnings.filter((w) => w.code !== 'incompatible' && w.code !== 'hatchBaked').map((w) => ({ ...w, glyph: w.glyph ?? null }))];
       for (const [name, g] of Object.entries(after)) if (g) warnings.push(...checkGlyph(g).filter((w) => w.code === 'incompatible').map((w) => ({ ...w, glyph: name })));
-      warnings.push(...hatchWarnings(r.font, normalized, after, defaultGlyph, r.warnings.filter((w) => w.code === 'hatchBaked').map((w) => w.glyph)));
+      warnings.push(...hatchWarnings(r.font, normalized, after, defaultGlyph, r.created, r.warnings.filter((w) => w.code === 'hatchBaked').map((w) => w.glyph)));
       // A plan takes no $p number, so the handles a later line makes keep their numbers on replay.
       const id = plan ? '$plan' : shared.nextId('$p');
       const proposal = {
@@ -590,14 +590,17 @@ const TREATMENT_OPS = new Set(['attachTreatment', 'setTreatmentParams', 'bakeTre
  * Both are read from the lines drawn, not from the steps, so a hatch that was detached or draws nothing
  * is not spoken of. Its own code, so it is never counted as an incompatible glyph.
  * @param {any} font the font after the edit @param {any[]} steps @param {Record<string, any>} after @param {string} defaultGlyph
- * @param {string[]} baked the glyphs in which bakeTreatments baked a hatch
+ * @param {string[]} created the glyphs the edit made @param {string[]} baked the glyphs in which bakeTreatments baked a hatch
  * @returns {{ code: string, message: string, ids: string[], glyph: string }[]}
  */
-function hatchWarnings(font, steps, after, defaultGlyph, baked) {
+function hatchWarnings(font, steps, after, defaultGlyph, created, baked) {
   if ((font.masters?.length ?? 0) < 2) return [];
-  const hatched = (/** @type {any} */ g) => Object.entries(g?.layers ?? {}).some(([mid, /** @type {any} */ l]) => l.treatments?.some((/** @type {any} */ t) => t.type === 'fillLines')
+  // Only a hatch is drawn to look at: drawing every line-fill here would do the canvas's work twice.
+  const pattern = treatmentDefaults(font, 'fillLines').pattern ?? 'flow';
+  const hatched = (/** @type {any} */ g) => Object.entries(g?.layers ?? {}).some(([mid, /** @type {any} */ l]) => l.treatments?.some((/** @type {any} */ t) => t.type === 'fillLines' && (t.params?.pattern ?? pattern) === 'hatch')
     && liveLayer(l, treatmentEnv(font, mid)).layer.paths.some((/** @type {any} */ p) => p.perMaster));
-  const names = [...new Set(steps.filter((st) => TREATMENT_OPS.has(st.op)).map((st) => st.glyph ?? defaultGlyph))];
+  // A step that names no glyph runs on the last one the edit made, so those count too.
+  const names = [...new Set([...steps.filter((st) => TREATMENT_OPS.has(st.op)).flatMap((st) => st.glyph ?? [defaultGlyph, ...created]), ...baked])];
   return names.filter((name) => hatched(after[name]) || baked.includes(name)).map((name) => ({
     code: 'hatchDoesNotBlend',
     message: hatched(after[name])
