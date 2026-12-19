@@ -45,7 +45,7 @@ const NAMED = 5;
  * What a font build gets wrong without saying which component did it: one whose glyph is missing is left
  * out. One that leads back to its own glyph repeats the outlines in the loop; with none there, a TTF or
  * variable build stops and an OTF glyph is empty. Read in the glyphs the fonts hold and the
- * ones those place; every layer is read, whichever fonts were asked for.
+ * ones their masters place, on every layer of each, whichever fonts were asked for.
  * @param {any} font @returns {string[]}
  */
 export function brokenPlacementNotes(font) {
