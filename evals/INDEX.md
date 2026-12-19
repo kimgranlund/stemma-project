@@ -28,6 +28,7 @@ Eval cases. `geometric.json` holds requests with reference calls and assertions 
 | `inline-h.png` |  |
 | `lettering-bands.png` |  |
 | `lettering-colour.png` |  |
+| `lined-c.png` |  |
 | `monoline-ho.png` |  |
 | `n-sketch.png` |  |
 | `n-width-spec.png` |  |

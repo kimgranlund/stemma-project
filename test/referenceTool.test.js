@@ -403,3 +403,117 @@ test('inkRunsAlong scans the way its angle turns: a strip at 20° read along 110
   assert.equal(slant.length, 1);
   assert.ok(Math.abs(slant[0][1] - slant[0][0] - want) < 1e-6, `${JSON.stringify(slant)}, expected ${want} long`);
 });
+
+// Issue #549: lines that follow the letter's form are counted across its strokes and come back as live flow lines.
+async function linedSetup(/** @type {any} */ shape) {
+  const { linedC } = await import('./fixtures/referenceShapes.js');
+  const { encodePalettePNG } = await import('../src/reference/png.js');
+  const c = linedC(shape);
+  const session = createSession({ font: createSampleFont(), glyph: 'n' });
+  const shelf = createImageShelf();
+  session.useImages(shelf);
+  const att = await makeAttachment({ bytes: await encodePalettePNG(c.width, c.height, c.mask, [[255, 255, 255], [0, 0, 0]]), width: c.width, height: c.height, name: 'c.png' });
+  shelf.keep(att);
+  const call = async (/** @type {any} */ input) => { const r = await session.tools.reference(input); return r.toolContent ?? r; };
+  await call({ action: 'calibrate', image: att.ref, glyph: 'C.line', left: 50 });
+  return { c, session, call };
+}
+
+test('lines that follow the form (#549): the reader counts them, and the letter it gives has its lines where the drawing has them', async () => {
+  const { linedC } = await import('./fixtures/referenceShapes.js');
+  const { lineFillOf } = await import('../src/reference/linefill.js');
+  for (const shape of [{}, { open: 0 }, { open: 20 }, { open: 66 }, { outer: 160, inner: 100, lines: 7, weight: 3.8 }, { outer: 120, inner: 80, lines: 5, weight: 3.6 }, { outer: 180, inner: 120, lines: 10, weight: 2.8 }]) {
+    const { lines = 6, weight = 3.2, outer = 150, inner = 102 } = /** @type {any} */ (shape);
+    const c = linedC(shape), r = lineFillOf(c.mask, c.width, c.height), at = JSON.stringify(shape);
+    assert.equal(r.along?.count, lines, at);
+    assert.ok(Math.abs(r.along.weight - weight) <= 0.7 && Math.abs(r.along.pitch - (outer - inner) / lines) <= 0.7, `${at}: ${JSON.stringify(r.along)}`);
+    let both = 0, either = 0;
+    for (let p = 0; p < c.solid.length; p++) { if (c.solid[p] && r.envelope?.[p]) both++; if (c.solid[p] || r.envelope?.[p]) either++; }
+    assert.ok(both / either > 0.98, `${at}: the letter matches at ${both / either}`);
+  }
+  // Arcs whose number changes round the letter have no one count.
+  const a = linedC({ open: 0 }), b = linedC({ open: 0, lines: 8, weight: 2.6 });
+  const mixed = a.mask.map((v, p) => (p % a.width < a.width / 2 ? v : b.mask[p]));
+  const m = lineFillOf(mixed, a.width, a.height);
+  assert.deepEqual([m.lineFill, m.direction?.mode, m.along], [true, 'follows-form', null]);
+});
+
+test('lines that follow the form (#549): trace and strokes attach them live, and compare counts them', async () => {
+  for (const action of ['trace', 'strokes']) {
+    const { session, call } = await linedSetup({});
+    const t = await call({ action, glyph: 'C.line', asDrawn: false });
+    assert.deepEqual(t.fill, { drawn: true, lines: 6 }, action);
+    assert.equal(t.fillNote, undefined);
+    const units = 700 / 300; // the C is 300 px tall, placed 700 units tall
+    assert.ok(Math.abs(t.lineFill.weight - 3.2 * units) < units / 2 && Math.abs(t.lineFill.pitch - 8 * units) < units / 2, JSON.stringify(t.lineFill));
+    for (const m of session.font.masters) {
+      const [f] = session.font.glyphs['C.line'].layers[m.id].treatments;
+      assert.deepEqual({ type: f.type, target: f.target, pattern: f.params.pattern, count: f.params.count }, { type: 'fillLines', target: { shape: '*' }, pattern: 'flow', count: 6 });
+      assert.match(String(f.params.weight), /^0\.\d+stem$/);
+    }
+    const c = await call({ action: 'compare', glyph: 'C.line' });
+    assert.ok(c.pass && c.fill.drawn && c.fill.match, JSON.stringify(c));
+    assert.ok(Math.abs(c.fill.weight - c.fill.reference.weight) < 0.1 * c.fill.reference.weight, JSON.stringify(c.fill));
+  }
+  const { session, call } = await linedSetup({});
+  await call({ action: 'trace', glyph: 'C.line' });
+  const id = session.font.glyphs['C.line'].layers[session.font.masters[0].id].treatments[0].id;
+  await runCommand(session, `tune C.line/${id} --count 4`);
+  const off = await call({ action: 'compare', glyph: 'C.line' });
+  assert.deepEqual([off.pass, off.fill.lines, off.fill.match], [true, 4, false]);
+  assert.match(off.next, /tune --count 6/);
+  await runCommand(session, `tune C.line/${id} --count 6`);
+  await runCommand(session, `tune C.line/${id} --weight 12`);
+  const heavy = await call({ action: 'compare', glyph: 'C.line' });
+  assert.deepEqual([heavy.fill.lines, heavy.fill.match], [6, false]);
+  assert.match(heavy.next, /tune --weight 0\.\d+stem/);
+  for (const m of session.font.masters) Object.assign(session.font.glyphs['C.line'].layers[m.id].treatments[0].params, { count: 30 });
+  const thick = await call({ action: 'compare', glyph: 'C.line' });
+  assert.deepEqual([thick.fill.drawn, thick.fill.placed], [false, id]);
+  assert.match(thick.next, /placed but not drawn/);
+  await runCommand(session, `edit [{"op":"detachTreatment","glyph":"C.line","args":{"ids":["${id}"]}}] -- No lines`);
+  const bare = await call({ action: 'compare', glyph: 'C.line' });
+  assert.equal(bare.fill.drawn, false);
+  assert.match(bare.next, /pattern flow and count 6/);
+});
+
+test('lines that follow the form (#549): on a letter with contrast the lines keep the weight read', async () => {
+  const { call } = await linedSetup({ outer: 190, inner: 120, contrast: 30, lines: 7, weight: 5.2 });
+  const t = await call({ action: 'trace', glyph: 'C.line' });
+  assert.deepEqual(t.fill, { drawn: true, lines: 7 });
+  const c = await call({ action: 'compare', glyph: 'C.line' });
+  assert.ok(c.fill.match && c.fill.weightOff < 0.02, JSON.stringify([t.lineFill, c.fill]));
+});
+
+test('lines that follow the form (#549): an image cropped to the ink reads as one with paper round it', async () => {
+  const { linedC } = await import('./fixtures/referenceShapes.js');
+  const { silhouetteOf } = await import('../src/reference/index.js');
+  const c = linedC({});
+  let x0 = c.width, x1 = 0, y0 = c.height, y1 = 0;
+  for (let p = 0; p < c.mask.length; p++) if (c.mask[p]) { const x = p % c.width, y = (p - x) / c.width; x0 = Math.min(x0, x); x1 = Math.max(x1, x + 1); y0 = Math.min(y0, y); y1 = Math.max(y1, y + 1); }
+  const k = silhouetteOf(/** @type {any} */ ({ width: c.width, height: c.height, mask: c.mask }), { x0, y0, x1, y1 }, 1);
+  let both = 0, either = 0;
+  for (let p = 0; p < c.solid.length; p++) { if (c.solid[p] && k.ref.mask[p]) both++; if (c.solid[p] || k.ref.mask[p]) either++; }
+  assert.ok(both / either > 0.985, `the letter matches at ${both / either}`);
+});
+
+test('lines that follow the form (#549): strokes that cross are joined, so the lines draw', async () => {
+  const { fillPolygons } = await import('../src/reference/raster.js');
+  const { encodePalettePNG } = await import('../src/reference/png.js');
+  const { liveLayer, treatmentEnv } = await import('../src/treatments/index.js');
+  const { flattenPath } = await import('../src/core/model.js');
+  // The sample v, filled with eight lines and drawn at 8 px a line.
+  const from = createSession({ font: createSampleFont(), glyph: 'v' }), m = from.font.masters[0].id;
+  from.tools.edit([{ op: 'attachTreatment', glyph: 'v', args: { type: 'fillLines', target: { shape: '*' }, params: { pattern: 'flow', count: 8, weight: 2 } } }], { why: 'Test', glyph: 'v' });
+  const live = liveLayer(from.font.glyphs.v.layers[m], treatmentEnv(from.font, m)), k = 8 / 5;
+  const polys = live.layer.paths.map((/** @type {any} */ p) => flattenPath(p, 12).map((q) => ({ x: (q.x + 70) * k, y: (780 - q.y) * k })));
+  const width = Math.ceil(760 * k), height = Math.ceil(860 * k);
+  const session = createSession({ font: createSampleFont(), glyph: 'n' }), shelf = createImageShelf();
+  session.useImages(shelf);
+  const att = await makeAttachment({ bytes: await encodePalettePNG(width, height, fillPolygons(polys, width, height), [[255, 255, 255], [0, 0, 0]]), width, height, name: 'v.png' });
+  shelf.keep(att);
+  await session.tools.reference({ action: 'calibrate', image: att.ref, glyph: 'v.line' });
+  const t = await session.tools.reference({ action: 'strokes', glyph: 'v.line', asDrawn: false });
+  assert.ok(t.count > 1, 'two strokes or more');
+  assert.deepEqual(t.fill, { drawn: true, lines: 8 });
+});
