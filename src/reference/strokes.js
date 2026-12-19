@@ -10,6 +10,7 @@
 //
 // Main export: readStrokes(mask, width, height, box, tf, options).
 
+import { JOIN_TURN } from '../core/geometry.js';
 import { distanceTo } from './bitmap.js';
 
 /** @import { PixelBox } from './bitmap.js' */
@@ -24,7 +25,6 @@ const N8 = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]
 const isLoop = (/** @type {number[]} */ chain) => chain.length > 8 && chain[0] === chain[chain.length - 1];
 const N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const SNAP = Math.tan(6 * Math.PI / 180); // level or plumb within 6 degrees is made exact
-const JOIN_TURN = 50; // degrees: branches turning less than this through a junction are one stroke
 const SAME_PLACE = 4; // pixels: thinning can leave one junction as a few pixels, with chains no longer than this between them
 const PLACE_SPAN = 8; // pixels: such a junction is no wider or taller than this
 const STRAIGHT = 30; // degrees: long branches turning less than this across such a junction are one straight stem

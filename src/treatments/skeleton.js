@@ -31,7 +31,7 @@
 // outline samples.
 
 import { segmentsOf, segmentCubic, flattenPath } from '../core/model.js';
-import { cubicAt, polygonArea, lineIntersection, lineNearest, pointInPolygon } from '../core/geometry.js';
+import { cubicAt, polygonArea, lineIntersection, lineNearest, pointInPolygon, JOIN_TURN } from '../core/geometry.js';
 
 /** @import { Vec } from '../core/types.js' */
 
@@ -149,12 +149,10 @@ export function signature(sk) {
  * @typedef {{ at: Vec, r: number, through: number[], meet: number[] }} Join
  */
 
-const THROUGH = 50; // degrees: branch ends turning less than this through a junction are one stroke (as strokes.js joins them)
-
 /**
  * The skeleton with its joins: the centre lines carried through every junction instead of stopping
  * at its widest inscribed circle, for a treatment that follows the ink's centre line (an inline,
- * issue #461). At each junction the ends that continue each other (turning under 50°, each ahead
+ * issue #461). At each junction the ends that continue each other (turning under JOIN_TURN, each ahead
  * of the other, the straightest first and near ties to the nearer pair) become one stroke through
  * it: an H's stems and a plus's two strokes run unbroken. Each end left over meets a stroke through
  * the junction where its own line, carried on, crosses it (a T's stem, an H's bar), or the
@@ -166,7 +164,7 @@ const THROUGH = 50; // degrees: branch ends turning less than this through a jun
  * 60° or run past three junction radii comes back as a reason, as skeletonOf's own refusals do, so
  * nothing is drawn by guess. A bridge over 20 units must also lean off each end's line by at most
  * half the turn plus 20°, a carried piece stay within half the stroke's width of its end's line,
- * and every added piece carry on within 30° of the way its stroke runs into it.
+ * and every added piece over 20 units carry on within 30° of the way its stroke runs into it.
  * @param {{ branches: Branch[], junctions: Junction[] }} sk skeletonOf's result
  * @param {any[]} paths the paths skeletonOf read (the outer path, then its counters)
  * @returns {{ strokes: JoinedStroke[], joins: Join[], added: [Vec, Vec][] } | { reason: string }} added: the pieces it
@@ -213,7 +211,7 @@ export function joinedSkeleton(sk, paths) {
       // good join past this).
       const gap = Math.hypot(d.x, d.y), lean = Math.cos(((turn / 2 + 20) * Math.PI) / 180);
       const along = gap <= 20 || ((d.x * u.x + d.y * u.y) / gap >= lean && -(d.x * v.x + d.y * v.y) / gap >= lean);
-      if (turn < THROUGH && ahead && along && staysIn(e.at, f.at)) pairs.push({ i, j, turn, gap });
+      if (turn < JOIN_TURN && ahead && along && staysIn(e.at, f.at)) pairs.push({ i, j, turn, gap });
     }
     // Straightest first; turns within 10° of each other are a tie (three collinear pieces of a bar
     // through a merged junction, or a narrow H's four stem ends), broken by the nearer pair, so the
@@ -299,7 +297,7 @@ export function joinedSkeleton(sk, paths) {
     }
     joins.push({ at: { ...J.at }, r: J.r, through, meet });
   }
-  // Last, every piece the joiner added (a bridge or a carried end) must carry on the way its stroke
+  // Last, every piece over 20 units the joiner added (a bridge or a carried end) must carry on the way its stroke
   // runs into it, read over the 8 units before it, to within 30°. An end's direction read over a
   // junction's radius can be misread near a corner or on a tight curve (a tab on a ring); a piece
   // that bends is refused, as Kim chose on 17 December 2026 once a bounded round left such joins
