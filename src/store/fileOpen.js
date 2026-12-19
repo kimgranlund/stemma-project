@@ -13,7 +13,7 @@ import { backgroundImageHashes, attachmentCandidates } from '../core/backgroundI
 
 /**
  * The open and project-list tools over a file service's store, session, save state and samples.
- * @param {{ store: any, session: any, now: () => number, newSessionId: () => string, attachments: any, hooks: { beforeSave: Array<(extra: any) => Promise<void>>, afterOpen: Array<(out: any, opened: any) => Promise<void>> }, saved: ReturnType<typeof import('./fileSave.js').saveState>, proof: ReturnType<typeof import('./proofSamples.js').proofSamples>, projectId: () => string | null }} parts
+ * @param {{ store: any, session: any, now: () => number, newSessionId: () => string, attachments: any, hooks: { beforeSave: Array<(extra: any) => Promise<void>>, beforeOpen: Array<() => void>, afterOpen: Array<(out: any, opened: any) => Promise<void>> }, saved: ReturnType<typeof import('./fileSave.js').saveState>, proof: ReturnType<typeof import('./proofSamples.js').proofSamples>, projectId: () => string | null }} parts
  */
 export function openingTools({ store, session, now, newSessionId, attachments, hooks, saved, proof, projectId }) {
   const { dirty, pendingHistory } = saved;
@@ -51,7 +51,7 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
     try {
       if (from) copy = await store.copy({ projectId: from, familyName: name, now: now() });
       const font = { ...renamed, project: copy ? { dir: copy.root, manifest: copy.manifest } : null };
-      const extra = { extraFiles: {}, removeFiles: [] };
+      const extra = { extraFiles: {}, removeFiles: [], newProject: true };
       for (const fn of hooks.beforeSave) await fn(extra);
       // Images not yet on disk go with the copy: those sent while this project was open, and those its layers trace over.
       Object.assign(extra.extraFiles, attachments?.pending(backgroundImageHashes(font)) ?? {});
@@ -124,6 +124,7 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
     proof.clear();
     // Set before the font loads, so what redraws on the load (the save state) reads it.
     saved.startOpen(fresh);
+    for (const fn of hooks.beforeOpen) fn();
     // Images the chat sent before this open belong to the project that was open then.
     attachments?.opened?.();
     session.loadFont(font, { unknownWords, skills, keepHandles, digest });

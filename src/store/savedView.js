@@ -9,7 +9,7 @@ import { splitTarget, masterById, defaultMasterOf } from '../core/model.js';
 
 export const VIEW_FILE = 'cache/view.json';
 
-/** @typedef {{ beforeSave: Array<(extra: any) => Promise<void>>, afterSave: Array<(extra: any) => void>, afterOpen: Array<(out: any, opened: any) => Promise<void>> }} ViewHooks */
+/** @typedef {{ beforeSave: Array<(extra: any) => Promise<void>>, afterSave: Array<(extra: any) => void>, beforeOpen: Array<() => void>, afterOpen: Array<(out: any, opened: any) => Promise<void>> }} ViewHooks */
 
 /**
  * Register the save and open hooks that keep the view. Of the layer in view only the master is kept: an
@@ -20,6 +20,8 @@ export const VIEW_FILE = 'cache/view.json';
 export function keepView({ session, store, hooks }) {
   /** What the file holds, or what an open with no file shows; null when the next save must write it. @type {string | null} */
   let onDisk = null;
+  /** From the start of an open until its file is read: a save then would write over a view not yet shown. */
+  let reading = false;
   /** The file's text. @param {string} master @param {string[]} finds */
   const textOf = (master, finds) => `${JSON.stringify({ master, ...(finds.length ? { finds } : {}) })}\n`;
   const projectOf = () => session.font.project?.manifest?.id ?? null;
@@ -27,7 +29,8 @@ export function keepView({ session, store, hooks }) {
   hooks.beforeSave.push(async (extra) => {
     const [master] = splitTarget(session.state.master);
     const text = textOf(master, session.state.recentFinds);
-    if (text === onDisk) return;
+    // A new project (save --as) starts without the file, whatever the original's holds.
+    if (!extra.newProject && (reading || text === onDisk)) return;
     extra.extraFiles[VIEW_FILE] = text;
     extra.viewText = text;
     extra.viewProject = projectOf();
@@ -37,11 +40,12 @@ export function keepView({ session, store, hooks }) {
     if (extra.viewText != null && extra.viewProject === projectOf()) onDisk = extra.viewText;
   });
 
+  hooks.beforeOpen.push(() => { reading = true; onDisk = null; });
   hooks.afterOpen.push(async (out, { projectId: id }) => {
-    onDisk = null;
-    if (!id || !store.readFiles) return;
+    if (!id || !store.readFiles) { reading = false; return; }
     const [[, text] = []] = await store.readFiles({ projectId: id, paths: [VIEW_FILE] });
     if (projectOf() !== id) return; // another project opened meanwhile
+    reading = false;
     // With no file, or one naming a master that is gone, the open shows the default master; a save
     // then writes the file only once the master in view differs from it.
     onDisk = textOf(defaultMasterOf(session.font).id, []);

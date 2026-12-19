@@ -114,6 +114,16 @@ async function run(browser, scheme) {
   await page.click('#recent-finds li:nth-child(2) .row-pick');
   const filled = await page.evaluate(() => `${document.querySelector('#cli-input').value} ${document.activeElement?.id}`);
   check(listed === 'find all / all >> corner[sharp] | find n / all >> handle' && filled === 'find n / all >> handle cli-input', `${scheme}: Find lists its recent lines, each once, and a row fills the field`, `${listed}; ${filled}`);
+  await page.focus('#recent-finds li:nth-child(2) .row-pick');
+  await page.evaluate(() => window.stemma.session.canvas.addRecentFinds(['find n / all >> handle']));
+  await frames();
+  const kept = await page.evaluate(() => `${document.activeElement?.textContent} at ${[...document.querySelectorAll('#recent-finds .row-pick')].indexOf(document.activeElement)}`);
+  check(kept === 'find n / all >> handle at 0', `${scheme}: a recent row that moves up keeps keyboard focus`, kept);
+  // A find that ends after another project opened is not that project's.
+  await page.evaluate(() => { const { session } = window.stemma, find = session.tools.find; session.tools.find = async (...a) => { session.tools.find = find; session.loadFont(structuredClone(session.font), { glyph: 'n' }); return find.apply(session.tools, a); }; });
+  await submit('find o / all >> handle');
+  check(await page.isHidden('#recent-finds'), `${scheme}: a find that ends in another project is not listed there`, await recents());
+  await submit('find all / all >> corner[sharp]');
   await contrast('Find with recent lines');
 
   // Another project opened while another pane shows, then a find of the agent's with the same handle: the old rows are over.

@@ -47,7 +47,7 @@ export { plannedExportFiles } from './fileExport.js';
  * @param {{ store: any, session: any, download?: (bytes: Uint8Array, fileName: string) => unknown, now?: () => number, newSessionId?: () => string, attachments?: any }} services
  */
 export function createFileService({ store, session, download = () => {}, now = () => Date.now(), newSessionId = () => globalThis.crypto.randomUUID().slice(0, 8), attachments = null }) {
-  const hooks = { beforeSave: [], afterSave: [], afterOpen: [], dirty: [] }; // the parts below extend save, open and dirty, in this order
+  const hooks = { beforeSave: [], afterSave: [], beforeOpen: [], afterOpen: [], dirty: [] }; // the parts below extend save, open and dirty, in this order
   const projectId = () => session.font.project?.manifest?.id ?? null;
   const saved = saveState({ store, session, now, newSessionId, attachments, hooks });
   const { save, dirty } = saved;

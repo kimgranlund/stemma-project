@@ -4,7 +4,7 @@
 
 import { createSampleFont } from './data/sampleFont.js';
 import { createSession } from './agent/session.js';
-import { runCommand } from './agent/cli.js';
+import { runCommand, findLine } from './agent/cli.js';
 import { registerWebMcp } from './doors/webmcp.js';
 import { createModelTools } from './tools/modelTools.js';
 import { registry } from './kernel/index.js';
@@ -446,11 +446,13 @@ function setupCli() {
   $('cli').addEventListener('submit', async (e) => {
     e.preventDefault();
     const line = $field('cli-input').value;
+    const at = session.state.sets.opened();
     let result = null;
     try {
       result = await runCommand(session, line);
       $('cli-out').textContent = `> ${line}\n${typeof result === 'string' ? result : JSON.stringify(result, null, 2)}`;
-      if (/^\s*find\s/i.test(line)) session.canvas.addRecentFinds([line]);
+      const found = findLine(line);
+      if (found && session.state.sets.opened() === at) session.canvas.addRecentFinds([found]); // not another project's, opened while it ran
     } catch (err) {
       $('cli-out').textContent = `> ${line}\n${err.message}`;
     }

@@ -729,6 +729,15 @@ function notReplayed(session, cmd, rest) {
   return commandSpec(cmd).once?.(tokenize(rest), session, cmd) ?? null;
 }
 
+/** A command line without what may stand before its command: "/", ">" or "stemma". @param {string} line */
+const bareLine = (line) => line.trim().replace(/^[/>]\s*/, '').replace(/^stemma\s+/, '');
+
+/** A line that is one find and nothing else, as it can be run again; null for any other, such as a find piped on or followed by an edit. @param {string} line */
+export function findLine(line) {
+  const text = bareLine(line);
+  return /^find\s/i.test(text) && !commandParts(text, ';') && !commandParts(text, '|') ? text : null;
+}
+
 /**
  * Run one command line against a session. Returns a result object. The line goes in the session
  * script (src/agent/script.js) as the person's, after the view lines it reads; record: false runs it
@@ -738,7 +747,7 @@ function notReplayed(session, cmd, rest) {
  * @param {any} session @param {string} line @param {{ record?: boolean, inner?: boolean }} [opts]
  */
 export async function runCommand(session, line, { record = true, inner = false } = {}) {
-  const text = line.trim().replace(/^[/>]\s*/, '').replace(/^stemma\s+/, '');
+  const text = bareLine(line);
   // "# …" is a comment: a script's notes, such as the image a request carried ("# image sha256:…").
   // "# request: …" and "# end of request" bracket a chat turn: unknown words queue only from the request's words.
   const req = text.match(/^#\s*request:\s*(.*)$/);

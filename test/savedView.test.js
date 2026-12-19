@@ -6,6 +6,7 @@ import { setup } from './support/files.js';
 import { threeMasterFont } from './helpers.js';
 import { VIEW_FILE } from '../src/store/savedView.js';
 import { unzipTree } from '../src/store/zip.js';
+import { findLine } from '../src/agent/cli.js';
 
 const viewFiles = (rootFS) => [...rootFS.files.keys()].filter((p) => p.endsWith(VIEW_FILE));
 const read = (rootFS) => JSON.parse(new TextDecoder().decode(rootFS.files.get(viewFiles(rootFS)[0])));
@@ -120,4 +121,38 @@ test('recent lines in a view file that names a gone master, or holds something e
     await run(`open "${name}"`);
     assert.deepEqual(session.state.recentFinds, want);
   }
+});
+
+test('a copy made with save --as takes the view along, saved before or not', async () => {
+  const { run, session } = setup({ font: threeMasterFont() });
+  await run('edit moveNodes ids=n2 dx=10 dy=0 -- Widen');
+  await run('master Bold');
+  session.canvas.addRecentFinds(['find n / all >> handle']);
+  await run('save');
+  await run('save --as "Brisa Height"');
+  assert.equal(session.font.familyName, 'Brisa Height');
+  assert.deepEqual(session.state.recentFinds, ['find n / all >> handle']);
+  assert.equal(session.state.master, 'm-bold');
+  assert.equal((await run('save')).filesChanged, 0, 'and the copy holds it');
+});
+
+test('a save while a project is still opening leaves the view it has not read yet', async () => {
+  const { run, rootFS, session, files } = setup({ font: threeMasterFont() });
+  await run('edit moveNodes ids=n2 dx=10 dy=0 -- Widen');
+  await run('master Bold');
+  session.canvas.addRecentFinds(['find n / all >> handle']);
+  await run('save');
+  const name = (await run('projects'))[0].name;
+  session.canvas.addRecentFinds(['find o / all >> node']);
+  let saved = null;
+  files.hooks.afterOpen.unshift(async () => { saved ??= await files.save(); }); // before the view is read
+  await run(`open "${name}"`);
+  assert.ok(saved, 'the save ran during the open');
+  assert.deepEqual(read(rootFS), { master: 'm-bold', finds: ['find n / all >> handle'] });
+  assert.deepEqual(session.state.recentFinds, ['find n / all >> handle']);
+});
+
+test('findLine gives the line of a lone find, as it can be run again, and nothing else', () => {
+  for (const l of ['find n / all >> handle', '/find n / all >> handle', '> find n / all >> handle', ' stemma find n / all >> handle ']) assert.equal(findLine(l), 'find n / all >> handle');
+  for (const l of ['find n / all >> handle ; edit moveNodes ids=n2 dx=10 dy=0 -- Widen', 'find n / all >> corner | inspect', 'help find', 'finder', '']) assert.equal(findLine(l), null, l);
 });
