@@ -501,7 +501,7 @@ function specs(registry) {
     {
       name: 'landmarks',
       effect: 'read-only',
-      description: 'Which point of each master interpolates with which point of the reference master (the default master unless named), for master compatibility: per master and path the start node, direction and point count, the current pairs, and findings where another start node, the other direction or another path order fits the reference shape better. Each finding names the steps that would repair that one master, or why none is offered (a tie, open paths, differing point counts, smart or intermediate layers). Use it when an instance or interpolate shows a path collapsing or twisting. Nothing is applied here: repairs lists each fix as edit steps for one master (scope "this"); pass them to edit as they are, which proposes them for the designer to accept.',
+      description: 'Which point of each master interpolates with which point of the reference master (the default master unless named), for master compatibility: per master and path the start node, direction and point count, the current pairs, and findings where another start node, the other direction or another path order fits the reference shape better. Each finding names the steps that would repair that one master, or why none is offered (a tie, differing point counts, smart or intermediate layers). Use it when an instance or interpolate shows a path collapsing or twisting. Nothing is applied here: repairs lists each fix as edit steps for one master (scope "this"); pass them to edit as they are, which proposes them for the designer to accept.',
       input_schema: {
         type: 'object',
         properties: { glyph: str('A glyph name; the glyph in view by default.'), reference: str('The master to compare against, by name; the default master by default.') },
@@ -562,6 +562,7 @@ function specs(registry) {
           points: { type: 'integer', minimum: 3, description: 'trace: at most this many nodes per path (polygon).' },
           replace: { type: 'boolean', description: 'trace: delete the glyph\'s paths first. specimen: read an id again, dropping its labels.' },
           apply: { type: 'boolean', description: 'trace: false returns the points only.' },
+          asDrawn: { type: 'boolean', description: 'trace, compare, brief, score: the ink as is, no inline or line-fill.' },
           invert: { type: 'boolean', description: 'Light marks on dark paper (detected when not given).' },
           why: str('The undo label.'),
           id: str('specimen, label: the record id, kebab-case.'),

@@ -285,6 +285,21 @@ async function hatchedSetup(file = HATCHED_O) {
   return { session, att, call };
 }
 
+test('a tight loop the trace reads as an inline is traced again as drawn, as the result advises (#537)', async () => {
+  const { session, att, call } = await hatchedSetup('images/tight-l.png');
+  await call({ action: 'calibrate', image: att.ref, glyph: 'l.script', baseline: 300, top: 30, height: 700 });
+  const drawn = () => session.font.glyphs['l.script'].layers['m-light'];
+  const first = await call({ action: 'trace', glyph: 'l.script' });
+  assert.ok(first.inline);
+  assert.match(first.next, /trace it again with asDrawn and replace/);
+  assert.deepEqual([drawn().paths.length, drawn().treatments.length], [1, 1]);
+  const again = await call({ action: 'trace', glyph: 'l.script', asDrawn: true, replace: true });
+  assert.equal(again.inline, undefined);
+  assert.doesNotMatch(again.next, /asDrawn/);
+  assert.deepEqual([drawn().paths.length, drawn().treatments?.length ?? 0], [2, 0]);
+  assert.ok((await call({ action: 'compare', glyph: 'l.script', asDrawn: true })).pass);
+});
+
 test('hatch (#499): trace attaches the lines as a live hatch in the same edit, and says whether it drew', async () => {
   const { session, att, call } = await hatchedSetup();
   await call({ action: 'calibrate', image: att.ref, glyph: 'O.hatch', left: 50 });
@@ -608,7 +623,8 @@ test('strokes and trace say whether the inline they attach draws, and why not (#
     assert.ok(r.inline, `${action} reads the inline`);
     assert.equal(r.channel.drawn, false);
     for (const m of ['Light', 'Bold']) assert.match(r.channel.reason, new RegExp(`${m}: the stroke near .* is too thin for an inline`));
-    assert.match(r.next, /^the inline did not draw \(Light: .*\); if it is too thin, folds or comes too close, tune it \(width, endWall\); if its strokes cannot be followed, detach it; then compare$/);
+    assert.match(r.next, /^the inline did not draw \(Light: .*\); if it is too thin, folds or comes too close, tune it \(width, endWall\); if its strokes cannot be followed, detach it; then compare/);
+    assert.equal(/trace it again with asDrawn and replace$/.test(r.next), action === 'trace', r.next);
     const thick = await inlineH(45), ok = await thick.call({ action, glyph: 'H.inline' });
     assert.deepEqual(ok.channel, { drawn: true });
     assert.doesNotMatch(ok.next, /did not draw/);
