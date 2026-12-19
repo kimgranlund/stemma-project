@@ -187,7 +187,9 @@ export function register(registry) {
       if (!have.length) { ctx.warn('noTreatments', 'this layer has no live treatments to bake'); return { baked: [] }; }
       // The master is the layer's own, so a length given per master bakes as it is drawn (#521).
       const master = /** @type {{ masters?: Record<string, any> }} */ (e).masters?.[masterOfTarget(ctx.env?.target ?? '')];
-      const r = bakeLayer(layer, master ? { ...e, master } : e, ids);
+      // An inline and flow lines match the glyph's first master, which is read as it was before this step, so a master baked after it still does (#666).
+      const glyphs = /** @type {any} */ (ctx.env?.font)?.glyphs;
+      const r = bakeLayer(layer, { ...e, ...(master ? { master } : {}), ...(glyphs ? { glyphs } : {}) }, ids);
       // A treatment whose target is gone is not baked away: refuse, so the layer and history stay as they are.
       if (r.skipped.length) {
         const list = r.skipped.map((s) => `${s.id} at ${s.target} (${s.reason})`).join(', ');
