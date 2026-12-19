@@ -27,6 +27,7 @@ function sharedLocks() {
   };
 }
 
+// Tests that take locks have a timeout: a lock asked for by its own holder would otherwise hang the run.
 const CACHE = /\/cache\/reopen\//;
 const SOURCE = /\/sources\//;
 /** Every layer of one glyph wider by `by`. @param {any} font @param {string} name */
@@ -127,7 +128,7 @@ test('the cache is written only for a project large enough, held by a store that
   assert.equal((await bring((await make({ reopenFrom: sources + 1 })).store))[0], 'off', 'one too few');
 });
 
-test('a piece is written only under the lock, at the token the store knows, with no batch left part way', async () => {
+test('a piece is written only under the lock, at the token the store knows, with no batch left part way', { timeout: 60_000 }, async () => {
   const start = async () => {
     const h = await cached();
     const { font } = await h.store.load({ projectId: h.projectId });
@@ -239,7 +240,7 @@ async function refill(h) {
   assert.equal((await bring(w)).at(-1), 'done');
 }
 
-test('a save or an import that runs out of room takes the caches away and goes through; without one it fails as before', async () => {
+test('a save or an import that runs out of room takes the caches away and goes through; without one it fails as before', { timeout: 60_000 }, async () => {
   const h = await cached();
   // A second project in the same storage, with a cache of its own.
   const b = createProjectStore(h.root, { remember: true, locks: h.locks, reopenFrom: 1 });
@@ -290,7 +291,7 @@ test('a save or an import that runs out of room takes the caches away and goes t
   assert.deepEqual([tries, cacheFiles(h.root).length > 0], [1, true]);
 });
 
-test('a save out of room behind a batch another tab left ready finishes that batch and still writes its own history', async () => {
+test('a save out of room behind a batch another tab left ready finishes that batch and still writes its own history', { timeout: 60_000 }, async () => {
   const h = await cached();
   const other = createProjectStore(h.root, { remember: true, locks: h.locks });
   const { font } = await other.load({ projectId: h.projectId });
@@ -322,7 +323,7 @@ test('a write that fails ends every write under way before it is tried again (ea
   assert.equal(started.length, 4, 'nothing starts later');
 });
 
-test('a copy, and an import whose save was cut short, take the caches away when room runs out', async () => {
+test('a copy, and an import whose save was cut short, take the caches away when room runs out', { timeout: 60_000 }, async () => {
   const h = await cached();
   const write = h.root.write;
   const limited = async (/** @type {string} */ p, /** @type {any} */ d) => { if (cacheFiles(h.root).length) throw full(); return write.call(h.root, p, d); };
@@ -346,7 +347,7 @@ test('a copy, and an import whose save was cut short, take the caches away when 
   assert.deepEqual([r.report.recovered, cacheFiles(h.root)], ['finished', []]);
 });
 
-test('a store that ran out of room writes no cache until storage is freed', async () => {
+test('a store that ran out of room writes no cache until storage is freed', { timeout: 60_000 }, async () => {
   const h = await cached();
   const write = h.root.write;
   h.root.write = async (/** @type {string} */ p, /** @type {any} */ d) => { if (cacheFiles(h.root).length) throw full(); return write.call(h.root, p, d); };
@@ -393,7 +394,7 @@ test('a cache that cannot be read or removed stops no deletion, no freeing and n
   assert.deepEqual([...h.root.files.keys()].filter((p) => p.startsWith(`projects/${h.projectId}/`)), []);
 });
 
-test('storage says what the caches take, and freeing it clears them until the next save', async () => {
+test('storage says what the caches take, and freeing it clears them until the next save or open', { timeout: 60_000 }, async () => {
   const { root, locks, store, font, projectId } = await cached();
   const parts = cacheFiles(root).filter((p) => /\.part$/.test(p)).reduce((n, p) => n + root.files.get(p).length, 0);
   assert.equal((await store.storage()).reopenCaches, parts);

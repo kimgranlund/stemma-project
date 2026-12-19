@@ -83,3 +83,14 @@ test('remove and rename reach a file under a folder another tab made again', asy
   await a.remove('projects/p1/c.txt');
   assert.deepEqual(await b.list('projects/p1'), []);
 });
+
+test('a write that fails lets go of its file, and the failure is the one reported', async () => {
+  for (const refuses of [false, true]) {
+    let aborted = 0;
+    const full = Object.assign(new Error('full'), { name: 'QuotaExceededError' });
+    const file = { kind: 'file', createWritable: async () => ({ write: async () => { throw full; }, close: async () => {}, abort: async () => { aborted++; if (refuses) throw new TypeError('closed'); } }) };
+    const fs = createDirectoryFS(/** @type {any} */ ({ kind: 'directory', getFileHandle: async () => file }));
+    await assert.rejects(fs.write('a.json', 'x'), (e) => e === full);
+    assert.equal(aborted, 1);
+  }
+});

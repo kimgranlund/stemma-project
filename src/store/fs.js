@@ -216,8 +216,14 @@ export function createDirectoryFS(root, { syncAccess = false } = {}) {
       return;
     }
     const w = await handle.createWritable();
-    await w.write(bytes);
-    await w.close();
+    try {
+      await w.write(bytes);
+      await w.close();
+    } catch (e) {
+      // Let go of the file, so it can be removed and written again. A stream that already closed itself refuses, which is fine.
+      await w.abort?.().catch(() => {});
+      throw e;
+    }
   }
   return fs;
 }
