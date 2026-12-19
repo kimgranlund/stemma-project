@@ -1323,7 +1323,7 @@
     {
       "id": "operation:add-missing-anchors", "code": "addMissingAnchors",
       "prefLabel": "add missing anchors",
-      "definition": "Add the anchors a glyph is expected to have and does not: top and bottom on a letter, _top and top on a mark, centred on the ink. Anchors that already exist keep their place, so running it again changes nothing.",
+      "definition": "Add the anchors a glyph is expected to have and does not: top and bottom on a letter, _top and top on a mark (_bottom and bottom on one below the baseline), centred on the ink. Anchors already there keep their place.",
       "namespace": "anchor",
       "effects": {
         "structural": true,
