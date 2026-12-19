@@ -84,6 +84,7 @@ export function guessCategory(unicodes) {
   if (/\p{Lu}/u.test(ch)) return { category: 'Letter', case: 'upper' };
   if (/\p{Ll}/u.test(ch)) return { category: 'Letter', case: 'lower' };
   if (/\p{L}/u.test(ch)) return { category: 'Letter' };
+  if (/\p{M}/u.test(ch)) return { category: 'Mark' };
   if (/\p{N}/u.test(ch)) return { category: 'Number' };
   if (/\p{P}/u.test(ch)) return { category: 'Punctuation' };
   if (/\p{S}/u.test(ch)) return { category: 'Symbol' };
