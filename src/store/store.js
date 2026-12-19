@@ -83,7 +83,14 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
   }
 
 
-  async function exists(id) { return (await rootFS.list(`projects/${id}`)).length > 0; }
+  /** Whether a folder holds a file at any depth: the first one found ends the look, so a large project is not listed. */
+  async function holdsFile(/** @type {string} */ dir) {
+    const names = await rootFS.children(dir);
+    if (names.some((n) => !n.endsWith('/'))) return true;
+    for (const n of names) if (await holdsFile(`${dir}/${n.slice(0, -1)}`)) return true;
+    return false;
+  }
+  const exists = (/** @type {string} */ id) => holdsFile(`projects/${id}`);
 
   const importer = createImporter({ rootFS, projectFS, deferCopy, holding, hold, exists, trash });
 
@@ -232,7 +239,7 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
         // The token is read before the files and again after: where there are no Web Locks, a save
         // that ran in between changed it, and then nothing read is remembered.
         const tokenAt = async (dir) => (dir == null ? null : toText(await fs.read(join(dir, SAVE_TOKEN))));
-        const before = await tokenAt(findProjectRoot(await fs.list()));
+        const before = await tokenAt(await shallowRoot(fs));
         const seen = new Map(), listed = new Set();
         const loaded = await loadProject(fs, { seen, listed });
         const after = await tokenAt(loaded.font.project.dir);
