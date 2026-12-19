@@ -191,8 +191,11 @@ export function outlineTools(shared) {
         if (pick.ambiguous) return { glyph: g.name, master: mname, ambiguous: pick.ambiguous.map(fmt), note: 'More than one target is under that point. Name one by its treatment id or address; nothing was picked.' };
         return { glyph: g.name, master: mname, pick: fmt(pick.hit) };
       }
+      // The masters whose lines were a hatch when baked: none of them blend until deleteHatchMark (#540). One master has nothing to blend with.
+      const hatched = s.font.masters.length > 1 ? s.font.masters.filter((/** @type {any} */ m) => g.layers[m.id]?.paths.some((/** @type {any} */ p) => p.perMaster)).map((/** @type {any} */ m) => m.name) : [];
       return {
         glyph: g.name, master: mname, unit: 'fontUnit',
+        ...(hatched.length ? { bakedHatch: hatched } : {}),
         targets: targets.map((t) => ({
           address: address(t.target), target: t.target, x: t.x == null ? null : round(t.x), y: t.y == null ? null : round(t.y),
           eligible: t.eligible, ...(t.stale ? { stale: true } : {}), ...(t.ambiguous ? { ambiguous: true } : {}), placed: placedOf(t.placed),

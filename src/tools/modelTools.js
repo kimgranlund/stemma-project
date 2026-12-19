@@ -673,15 +673,24 @@ export function createModelTools(registry, { needs: standIn = {} } = {}) {
     try { return !!refusal(needs(name)); } catch { return false; }
   }
 
-  /** null if the input is well formed for the tool, else a message that says what is wrong. */
-  function checkInput(name, input) {
+  // A pane's button may run an operation kept out of the model's list (agent: false), so a person's
+  // edit is checked against every operation there is.
+  const edit = /** @type {any} */ (byName.get('edit')?.input_schema);
+  const personEdit = edit && structuredClone(edit);
+  if (personEdit) personEdit.properties.steps.items.properties.op.enum = registry.names();
+
+  /**
+   * null if the input is well formed for the tool, else a message that says what is wrong.
+   * @param {string} name @param {any} input @param {{ by?: string }} [o] by: who calls; only a person may use an operation the model is not offered
+   */
+  function checkInput(name, input, { by = 'agent' } = {}) {
     const t = byName.get(name);
     if (!t) return `Unknown tool ${JSON.stringify(name)}. Tools: ${[...byName.keys()].join(', ')}.`;
     // The surface first: a tool it cannot run is refused before it starts, whatever the input (src/surfaces/).
     const no = refusal(needs(name));
     if (no) return `${name}: ${no.problem}`;
     if (input === null || typeof input !== 'object' || Array.isArray(input)) return `${name}: input must be a JSON object.`;
-    const problems = validate(/** @type {Schema} */ (t.input_schema), input, 'input');
+    const problems = validate(/** @type {Schema} */ (by === 'person' && name === 'edit' ? personEdit : t.input_schema), input, 'input');
     return problems.length ? `${name}: ${problems.join('; ')}` : null;
   }
 
@@ -740,7 +749,7 @@ export function createModelTools(registry, { needs: standIn = {} } = {}) {
       const no = refusal(needs(name));
       if (no) throw new SurfaceRefusal(name, no.problem, no.missing);
     }
-    const problem = checkInput(name, input);
+    const problem = checkInput(name, input, { by: 'person' });
     if (problem) throw new Error(problem);
     const cli = cliLine(name, input, viewOf(session));
     const before = session.scriptBegin?.();
