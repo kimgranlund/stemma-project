@@ -353,6 +353,44 @@ test('renameGlyphs: components and kerning follow; a chain is refused, since one
   assert.equal(s.state.glyph, 'o');
 });
 
+test('a rename reaches intermediate and smart layers: their own glyph and the components they place, and undo puts them back (#606)', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  const made = /** @type {any} */ (s.tools.edit([
+    { op: 'createGlyph', args: { glyph: 'nn', width: 600 } },
+    { op: 'addComponent', glyph: 'nn', args: { base: 'n' } },
+    { op: 'addIntermediate', args: { glyph: 'nn', master: 'Light', location: { wght: 500 } } },
+    { op: 'addIntermediate', args: { glyph: 'n', master: 'Light', location: { wght: 500 } } },
+    { op: 'createGlyph', args: { glyph: '_part.n', width: 600 } },
+    { op: 'addComponent', glyph: '_part.n', args: { base: 'n' } },
+    { op: 'addGlyphAxis', args: { glyph: '_part.n', name: 'Height', min: 0, max: 100 } },
+    { op: 'addSmartLayer', args: { glyph: '_part.n', location: { Height: 0 } } },
+  ], { why: 'Test' }));
+  assert.equal(made.applied, true, JSON.stringify(made).slice(0, 300));
+  /** Every layer of a glyph, whatever kind. @param {any} g @returns {any[]} */
+  const all = (g) => [...Object.values(g.layers), ...Object.values(g.intermediates ?? {}), ...Object.values(g.smartLayers ?? {}).flat()];
+  const bases = (/** @type {string} */ name) => all(s.font.glyphs[name]).map((l) => (l.components ?? []).map((/** @type {any} */ c) => c.base).join());
+  assert.deepEqual([bases('nn').length, bases('_part.n').length], [3, 4], 'two masters and an intermediate; two masters and two smart layers');
+  for (const step of [{ op: 'renameGlyph', args: { glyph: 'n', to: 'm' } }, { op: 'renameGlyphs', args: { glyphs: ['n'], find: 'n', replace: 'm' } }]) {
+    s.tools.edit([step], { why: 'Test' });
+    for (const g of ['nn', '_part.n']) assert.ok(bases(g).every((b) => b === 'm'), `${step.op} ${g}: ${bases(g)}`);
+    assert.ok(all(s.font.glyphs.m).length === 3 && all(s.font.glyphs.m).every((l) => l.glyph === 'm'), `${step.op}: its own layers carry the new name`);
+    await runCommand(s, 'undo');
+    for (const g of ['nn', '_part.n']) assert.ok(bases(g).every((b) => b === 'n'), `${step.op} undone, ${g}: ${bases(g)}`);
+  }
+  // A glyph only an intermediate layer places cannot be deleted from under it.
+  const font = structuredClone(s.font);
+  for (const g of ['nn', '_part.n']) for (const l of Object.values(font.glyphs[g].layers)) delete l.components;
+  const onlySmart = structuredClone(font);
+  for (const ls of Object.values(font.glyphs['_part.n'].smartLayers)) for (const l of ls) delete l.components;
+  assert.throws(() => registry.apply(font, { op: 'deleteGlyph', args: { glyph: 'n' } }), /: nn uses n as a component/);
+  // Nor one that only a smart layer places.
+  for (const l of Object.values(onlySmart.glyphs.nn.intermediates)) delete l.components;
+  assert.throws(() => registry.apply(onlySmart, { op: 'deleteGlyph', args: { glyph: 'n' } }), /: _part\.n uses n as a component/);
+  // A glyph with smart layers takes its own new name on them too.
+  s.tools.edit([{ op: 'renameGlyph', args: { glyph: '_part.n', to: '_part.m' } }], { why: 'Test' });
+  assert.deepEqual(all(s.font.glyphs['_part.m']).map((l) => l.glyph), Array(4).fill('_part.m'));
+});
+
 test('renameGlyphs: all or nothing; a clash, two names into one, a bad name or a missing glyph refuses the whole batch', () => {
   const font = createSampleFont();
   const refuse = (args, re) => assert.throws(() => registry.apply(font, { op: 'renameGlyphs', args }), re);

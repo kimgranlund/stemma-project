@@ -511,14 +511,32 @@ export function componentUses(font, name, masterId) {
 }
 
 /**
- * Glyphs that use `name` as a component directly.
- * @param {{ glyphs: Record<string, { name: string, layers: Record<string, { components?: Component[] }> }> }} font
+ * A glyph with fn run on every layer it has: the masters', its intermediate layers and its smart layers.
+ * A change that must reach all of them (a rename) goes through here, so none is left behind.
+ * @template {Pick<Glyph, 'layers' | 'intermediates' | 'smartLayers'>} G
+ * @param {G} glyph @param {(layer: Layer) => Layer} fn @returns {G}
+ */
+export function mapLayers(glyph, fn) {
+  const each = (/** @type {Record<string, Layer>} */ ls) => Object.fromEntries(Object.entries(ls).map(([id, l]) => [id, fn(l)]));
+  return {
+    ...glyph, layers: each(glyph.layers),
+    ...(glyph.intermediates ? { intermediates: each(glyph.intermediates) } : {}),
+    ...(glyph.smartLayers ? { smartLayers: Object.fromEntries(Object.entries(glyph.smartLayers).map(([mid, ls]) => [mid, ls.map(fn)])) } : {}),
+  };
+}
+
+/** A layer as far as its components go. @typedef {{ components?: Component[] }} Placing */
+
+/**
+ * Glyphs that use `name` as a component directly, on any layer: a master's, an intermediate or a smart one.
+ * @param {{ glyphs: Record<string, { name: string, layers: Record<string, Placing>, intermediates?: Record<string, Placing>, smartLayers?: Record<string, Placing[]> }> }} font
  * @param {string} name
  * @returns {string[]}
  */
 export function componentUsers(font, name) {
+  const places = (/** @type {Placing} */ l) => !!l.components?.some((c) => c.base === name);
   return Object.values(font.glyphs)
-    .filter((g) => Object.values(g.layers).some((l) => l.components?.some((c) => c.base === name)))
+    .filter((g) => Object.values(g.layers).some(places) || Object.values(g.intermediates ?? {}).some(places) || Object.values(g.smartLayers ?? {}).some((ls) => ls.some(places)))
     .map((g) => g.name);
 }
 
