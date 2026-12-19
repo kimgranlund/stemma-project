@@ -8,7 +8,8 @@ import { runStepsOnGlyph } from '../src/core/compose.js';
 import { correspondence } from '../src/core/correspondence.js';
 import { glyphAt } from '../src/core/interpolate.js';
 import { designAxes } from '../src/formats/designspace.js';
-import { pathArea } from '../src/core/model.js';
+import { pathArea, makeLayer } from '../src/core/model.js';
+import { checkCompatibility } from '../src/core/checks.js';
 
 const rect = (pts, id = 'p1', prefix = 'n') => ({ id, closed: true, points: pts.map(([x, y], i) => ({ id: `${prefix}${i + 1}`, x, y, kind: 'node', nodeType: 'corner' })) });
 const STEM = [[50, 0], [150, 0], [150, 500], [50, 500]]; // 100 x 500, counterclockwise from the lower left
@@ -61,6 +62,40 @@ test('landmarks: a reversed contour is repaired by reversePath and keeps its win
   ]);
   font.glyphs.stem = runStepsOnGlyph(registry, font.glyphs.stem, 'm-bold', f.repair.map(({ op, args }) => ({ op, args })), { allMasters: false }).glyph;
   assert.ok(Math.abs(midArea(font) - 50000) < 1e-6);
+});
+
+test('landmarks: an open path that runs the other way in one master is reported and repaired there, as check sees it (#526)', () => {
+  // An arm: a line, then a curve in the second case, whose node and handle pattern lines up only in reverse.
+  const arm = [[0, 0], [300, 40], [320, 400]], hook = [[0, 0], [300, 0], [380, 0, 'o'], [420, 60, 'o'], [420, 200]];
+  for (const points of [arm, hook]) {
+    const bold = points.map(([x, y, ...k]) => [x * 1.1, y + 10, ...k]).reverse();
+    const font = stemFont([{ closed: false, points }]);
+    const g = font.glyphs.stem, light = 'm-light', heavy = 'm-bold';
+    g.layers[light] = makeLayer('stem', light, 500, [{ closed: false, points }]);
+    g.layers[heavy] = makeLayer('stem', heavy, 500, [{ closed: false, points: bold }]);
+    assert.ok(checkCompatibility(g.layers).length, 'check reports it');
+    const { findings } = correspondence(font, 'stem').masters[0];
+    assert.equal(findings.length, 1);
+    assert.deepEqual([findings[0].kind, findings[0].problem], ['direction', 'p1 runs the other way from p1']);
+    assert.deepEqual(findings[0].repair.map((st) => st.op), ['reversePath', 'renamePoints'], 'an open path takes no new start');
+    const fixed = { ...font, glyphs: { ...font.glyphs, stem: runStepsOnGlyph(registry, g, heavy, findings[0].repair.map(({ op, args }) => ({ op, args })), { allMasters: false }).glyph } };
+    assert.deepEqual(checkCompatibility(fixed.glyphs.stem.layers), []);
+    assert.deepEqual(correspondence(fixed, 'stem').masters[0].findings, []);
+    assert.deepEqual(fixed.glyphs.stem.layers[heavy].paths[0].points.map((p) => p.id), g.layers[light].paths[0].points.map((p) => p.id));
+    assert.deepEqual(fixed.glyphs.stem.layers[light], g.layers[light]);
+  }
+});
+
+test('landmarks: an open path whose pattern lines up only in reverse is reversed, also where a corner differs (#526)', () => {
+  // The line then curve of Light; in Bold the curve comes first, and its middle node is smooth, so `check`'s pairing rule finds no match.
+  const points = [[0, 0], [300, 0], [380, 0, 'o'], [420, 60, 'o'], [420, 200]];
+  const font = stemFont([]);
+  font.glyphs.stem.layers = { 'm-light': makeLayer('stem', 'm-light', 500, [{ closed: false, points }]), 'm-bold': makeLayer('stem', 'm-bold', 500, [{ closed: false, points: [...points].reverse() }]) };
+  const middle = font.glyphs.stem.layers['m-bold'].paths[0].points.filter((p) => p.kind === 'node')[1];
+  middle.nodeType = middle.nodeType === 'corner' ? 'smooth' : 'corner';
+  const [f] = correspondence(font, 'stem').masters[0].findings;
+  assert.equal(f.kind, 'direction');
+  assert.equal(f.repair[0].op, 'reversePath');
 });
 
 test('landmarks: tied candidates, differing point counts and open paths get no repair', () => {

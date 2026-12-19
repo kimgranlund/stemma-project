@@ -7228,6 +7228,30 @@
    ]
   },
   {
+   "id": "variation-landmarks-repair-open-path",
+   "category": "variation",
+   "request": "The arm glyph is one open path, and it runs the other way in Bold than in Light. Repair Bold only, so its points pair with Light's again.",
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"arm\"}},{\"op\":\"addPath\",\"args\":{\"points\":[[50,0],[350,40],[370,400]],\"closed\":false},\"glyph\":\"arm\"}] -- Draw the arm (setup)",
+    "edit [{\"op\":\"reversePath\",\"args\":{\"path\":\"p1\"},\"glyph\":\"arm\",\"master\":\"Bold\",\"scope\":\"this\"}] -- Turn the Bold arm round (setup)",
+    "accept",
+    "landmarks arm",
+    "edit [{\"op\":\"reversePath\",\"args\":{\"path\":\"p1\"},\"glyph\":\"arm\",\"master\":\"Bold\",\"scope\":\"this\"}] -- Repair the direction of arm's p1 in Bold",
+    "accept",
+    "landmarks arm"
+   ],
+   "expect": [
+    {
+     "path": "arm/Bold/p1",
+     "startsAt": "n2"
+    },
+    {
+     "result": "count",
+     "equals": 0
+    }
+   ]
+  },
+  {
    "id": "variation-landmarks-repair-renames-ids",
    "category": "variation",
    "request": "The Bold o's points pair with the wrong points of the Light o, so it collapses between them. Repair Bold only, so each point also has the id of the Light point it pairs with.",
