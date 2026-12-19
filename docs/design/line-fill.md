@@ -113,7 +113,7 @@ Five slices, each its own PR. Each is done when its checks pass and `npm run che
 
 Registering the treatment leaves what the model sees unchanged: `node evals/modelView.mjs` gives the same hashes as main, so slice 1 needs no keyed live run (rule X10).
 
-### The inline's `end through` (#519; slice 1 built, slice 2 not)
+### The inline's `end through` (#519; slice 1 and the Cuts pane built, the agent case not)
 
 An inline with `end: 'through'` runs the channel out of each terminal, so the paper opens into it. The first version of this plan was reviewed on 19 December 2026 before any code (a Sonnet high-effort run of `fable-reviewer`, standing in for Fable), and so were the second and third on the same day; this fourth version answers all three and was approved, with notes that are worked in here.
 
@@ -150,7 +150,7 @@ An inline with `end: 'through'` runs the channel out of each terminal, so the pa
 
 That the letter comes apart is not a choice: it is what `through` means. A bridge of ink is `stop`.
 
-**Slices.** (1) The opening, tracing and matching, with bake and export, for cut and round ends. (2) The Cuts pane's wording and an agent case, whose recorded run costs money and needs Kim's go-ahead.
+**Slices.** (1) The opening, tracing and matching, with bake and export, for cut and round ends. (2) The Cuts pane's wording: the pane already showed `end` and each master's facts, so what was missing was that a leftover `endWall` has no effect, which `tune` and the pane now say (`ignored endWall`). Not built: an agent case, whose recorded run costs money and needs Kim's go-ahead.
 
 **Done when**
 
