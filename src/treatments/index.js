@@ -64,7 +64,7 @@ export function treatmentEnv(font, masterId) {
   const env = {
     unitsPerEm: unitsPerEmOf(font),
     master: m ? { id: m.id, name: m.name } : { id: masterId, name: masterId },
-    masters: font.masters.map((/** @type {any} */ x) => ({ id: x.id, name: x.name })),
+    masters: Object.fromEntries(font.masters.map((/** @type {any} */ x) => [x.id, { id: x.id, name: x.name }])),
     defaults: Object.fromEntries(Object.keys(treatments).map((t) => [t, treatmentDefaults(font, t)])),
     glyphs: font.glyphs,
   };

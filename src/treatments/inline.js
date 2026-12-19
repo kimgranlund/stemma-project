@@ -141,7 +141,7 @@ const stemOf = (parts) => Math.max(...parts.flatMap((part) => part.strokes.map((
  * @returns {{ keys: string[] } | { reason: string }}
  */
 function openingsOfFirst(first, refLayer, params, env, where) {
-  const id = refLayer.masterId, master = env.masters?.find((/** @type {any} */ m) => m.id === id) ?? { id, name: id };
+  const id = refLayer.masterId, master = env.masters?.[id] ?? { id, name: id };
   const lengths = lengthsOf({ ...params, endWall: null }, { stem: stemOf(first.parts), unitsPerEm: unitsPerEmOf(env), master });
   if ('reason' in lengths) return lengths;
   const { w, off } = lengths, key = `${w} ${off}`;

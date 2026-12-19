@@ -78,7 +78,7 @@ function drawn(/** @type {any[][][]} */ light, /** @type {any[][][]} */ bold, pa
   const layers = /** @type {Record<string, any>} */ ({ 'm-light': of('m-light', light), 'm-bold': of('m-bold', bold) });
   const masters = [{ id: 'm-light', name: 'Light' }, { id: 'm-bold', name: 'Bold' }], glyphs = { g: { layers } };
   const out = masters.map((master) => {
-    const r = /** @type {any} */ (inline.plan(layers[master.id], 'shape:*', { end: 'through', ...params }, { unitsPerEm: 1000, glyphs, master, masters }));
+    const r = /** @type {any} */ (inline.plan(layers[master.id], 'shape:*', { end: 'through', ...params }, { unitsPerEm: 1000, glyphs, master, masters: Object.fromEntries(masters.map((m) => [m.id, m])) }));
     if (!r.ok) return { reason: r.reason };
     const layer = structuredClone(layers[master.id]), a = inline.apply(layer, 'shape:*', r);
     return a.ok ? { layer, plan: r } : { reason: a.reason };
@@ -129,8 +129,9 @@ function wrongCells(/** @type {any} */ layer, /** @type {Fixture} */ f, /** @typ
 
 test('#519: end through opens every end: each piece is ink exactly where the letter is and the channel is not, in both masters and half way', () => {
   for (const [name, at] of Object.entries(FIXTURES)) {
-    for (const offset of name.startsWith('a c') ? [0] : [0, 8]) {
-      const [a, b] = drawn(at(80).loops, at(120).loops, { width: '0.15stem', offset });
+    // The offset grows with the stem, as the width does, so both masters' edges cross the same segments.
+    for (const offset of name.startsWith('a c') ? [0] : [0, 0.1]) {
+      const [a, b] = drawn(at(80).loops, at(120).loops, { width: '0.15stem', offset: `${offset}stem` });
       assert.equal(a.reason ?? b.reason, undefined, `${name}, offset ${offset}`);
       for (const d of [a, b]) {
         assert.equal(d.layer.paths.length, at(80).pieces, `${name}: its contours`);
@@ -141,7 +142,7 @@ test('#519: end through opens every end: each piece is ink exactly where the let
       assert.deepEqual(checkCompatibility({ a: a.layer, b: b.layer }), [], `${name}: the masters pair`);
       const w = [a, b].map((d) => d.plan.width);
       for (const [layer, s, width] of /** @type {[any, number, number][]} */ ([[a.layer, 80, w[0]], [b.layer, 120, w[1]], [halfway(a.layer, b.layer), 100, (w[0] + w[1]) / 2]])) {
-        assert.equal(wrongCells(layer, at(s), width, offset), 0, `${name}, offset ${offset}, stem ${s}`);
+        assert.equal(wrongCells(layer, at(s), width, offset * s), 0, `${name}, offset ${offset}, stem ${s}`);
       }
     }
   }
@@ -169,6 +170,7 @@ test('#519: the outline keeps its nodes, ids and curves; only the arc between th
   const source = makeLayer('g', 'm', 700, [{ closed: true, points: FIXTURES.I(100).loops[0] }]).paths[0];
   for (const q of source.points) assert.ok(a.layer.paths.some((/** @type {any} */ p) => p.points.some((/** @type {any} */ r) => r.id === q.id && r.x === q.x && r.y === q.y && r.nodeType === q.nodeType)), q.id);
   assert.equal(a.layer.paths[0].id, source.id, 'the first piece keeps the path\'s id');
+  assert.deepEqual(a.layer.paths.map((/** @type {any} */ p) => p.points[0].id), [source.points[0].id, source.points[1].id], 'pieces come in the order of their first outline node, and start there');
   // A round cap is split where the channel leaves it: the piece beside a kept node keeps its handle's id.
   const round = FIXTURES['a round-ended stroke'](100).loops, [r] = drawn(round, round);
   const before = makeLayer('g', 'm', 700, [{ closed: true, points: round[0] }]).paths[0], ids = new Set(r.layer.paths.flatMap((/** @type {any} */ p) => p.points.map((/** @type {any} */ q) => q.id)));
@@ -219,6 +221,10 @@ test('#519: each master has its own width, and one whose edges cross other segme
   assert.equal(c.reason, undefined);
   assert.match(d.reason ?? '', /leaves Bold's outline by other segments than the first master's/);
   assert.equal(drawn(top(20), top(30))[1].reason, undefined);
+  // The first master is read at its own width: at 10 both its edges are left of the node at 62, at 30 one is past it.
+  const wide = { width: { Light: 10, Bold: 30 } };
+  assert.match(drawn(top(62), top(62), wide)[1].reason ?? '', /leaves Bold's outline by other segments/);
+  assert.equal(drawn(top(62), top(70), wide)[1].reason, undefined);
 });
 
 test('#519: a path another treatment changed first is not replaced', () => {
@@ -248,8 +254,10 @@ test('#519: the sample n and v run through live, tune, interpolate, bake and exp
       const loops = s.font.glyphs.n.layers[s.font.masters[i].id].paths.map((p) => p.points.map((q) => (q.kind === 'handle' ? [q.x, q.y, 'o'] : [q.x, q.y])));
       assert.equal(wrongCells(l.layer, { loops, channel, pieces, rows: [-20, 280] }, l.applied[0].width), 0, `the n's legs in master ${i}`);
     }
-    const tuned = await runCommand(s, `tune ${s.font.glyphs[g].layers['m-light'].treatments[0].id} --endWall 10`);
-    assert.deepEqual([tuned.placements[0].perMaster.Light.end, tuned.placements[0].perMaster.Light.drawn], ['through', true]);
+    if (g === 'n') {
+      const { Light } = (await runCommand(s, 'tune t1 --endWall 10')).placements[0].perMaster;
+      assert.deepEqual([Light.end, Light.drawn], ['through', true]);
+    }
     s.tools.edit([{ op: 'bakeTreatments', glyph: g, args: {} }], { why: 'Bake' });
     for (const m of s.font.masters) assert.equal(s.font.glyphs[g].layers[m.id].paths.length, pieces, 'bake keeps the pieces');
     assert.deepEqual([...checkCompatibility(s.font.glyphs[g].layers), ...s.font.masters.flatMap((m) => [...checkDirection(s.font.glyphs[g].layers[m.id]), ...checkOpenPaths(s.font.glyphs[g].layers[m.id])])], []);

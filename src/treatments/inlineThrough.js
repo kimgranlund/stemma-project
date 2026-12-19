@@ -17,7 +17,7 @@ import { polygonArea, pointInPolygon, round2 as round } from '../core/geometry.j
 /** @import { Vec, Path, Point, Segment } from '../core/types.js' */
 
 const BEHIND = 3; // the stroke's direction at a start is read from this many samples behind it
-const REACH = 0.5; // an end may start, and an edge may run, this many of the stroke's median widths
+const REACH = 0.5; // an end starts within this many of the stroke's median widths of its tip
 const CLEAR = 1; // units an edge's first point lies inside the ink
 const LEAST_INK = 0.25; // ink beside a running edge, as a share of the channel's width
 const STRIP = 1; // units the dropped arc may go outside the channel's strip
@@ -65,10 +65,10 @@ export function openEnds(strokes, outlines, { w, off, need, shift }) {
       const tip = st.points[e ? st.points.length - 1 : 0];
       const start = startOf(st, e, loops, { w, need, shift: shift[k] });
       if (!start) return { refused: 'room', at: tip };
-      const { u, edges } = start, limit = REACH * st.median;
+      const { u, edges } = start;
       const hits = edges.map((p) => firstCrossing(loops, p, u));
       const [right, left] = hits;
-      if (!right || !left || right.run > limit || left.run > limit) return { refused: 'thin', at: tip };
+      if (!right || !left) return { refused: 'thin', at: tip };
       for (const [i, h] of /** @type {[number, { run: number }][]} */ ([[0, right], [1, left]])) if (leastInk(loops, edges[i], u, h.run, i ? 1 : -1, w) < LEAST_INK * w) return { refused: 'thin', at: tip };
       if (right.path !== left.path) return { refused: 'split', at: tip };
       const area = polygonArea(loops[right.path]);
@@ -76,6 +76,7 @@ export function openEnds(strokes, outlines, { w, off, need, shift }) {
       const [arrive, leave] = [right, left].map((h, i) => solve(outlines[h.path], h, edges[i], u));
       for (const x of [arrive, leave]) if (onNode(outlines[x.path], x)) return { refused: 'node', at: x.pt };
       const middle = { x: (edges[0].x + edges[1].x) / 2, y: (edges[0].y + edges[1].y) / 2 };
+      // A guard against losing ink without a word; no shape is known that the checks above let through to it.
       if (outside(loops[arrive.path], arrive.flat, leave.flat, middle, u) > w / 2 + STRIP) return { refused: 'loose', at: tip };
       openings.push({ k, e, at: st.cum[start.i], arrive, leave });
     }
