@@ -228,8 +228,8 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 .cli-form #cli-input { flex: 1; min-inline-size: 0; }
 .cli-form + #find-matches, #cli-out + #recent-finds, #recent-finds + .section-head { margin-block-start: var(--gap-fields); }
 .examples code { font-size: var(--text-code); }
-/* Glyphs: a filter above the cells; the header counts what it leaves. */
-.glyph-filter { margin-block-end: var(--gap-grouped); }
+/* Glyphs: a filter and the categories above the cells; the header counts what it leaves. */
+.glyph-filters { display: grid; gap: var(--gap-grouped); margin-block-end: var(--gap-grouped); }
 .glyph-filter > .icon { flex: none; color: var(--muted); }
 .glyph-filter-empty[hidden] { display: none; }
 .keys { padding-left: var(--slot); margin: 0; color: var(--muted); }

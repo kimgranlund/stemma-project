@@ -46,7 +46,7 @@ import { mountInspector } from './ui/inspector.js';
 import { mountShortcuts } from './ui/shortcuts.js';
 import { keyText, labelKeys } from './ui/keyLabels.js';
 import { mountLog } from './ui/logPanel.js';
-import { mountGlyphCells, cellCounts } from './ui/glyphCells.js';
+import { mountGlyphCells, cellCounts, glyphCategories } from './ui/glyphCells.js';
 import { mountFindMatches } from './ui/findMatches.js';
 import { mountRecentFinds } from './ui/recentFinds.js';
 import { SCENES, sceneById, VIEW_PARTS } from './core/scenes.js';
@@ -372,14 +372,29 @@ function renderGlyphList() {
     label: () => `Glyphs in ${masterById(session.font, masterOfTarget(session.state.master))?.name ?? ''}`,
     select: (name) => { session.canvas.setGlyph(name); fitAll(); },
     filter: () => $field('glyph-filter').value,
+    category: () => $field('glyph-category').value,
     signal: new AbortController().signal, // the page's own: the list lives as long as the page
   });
-  // The header counts the glyphs, or the ones the filter leaves of them.
+  drawCategories();
+  // The header counts the glyphs, or the ones the filter and the category leave of them.
   const shown = glyphCells.draw(), total = Object.keys(session.font.glyphs).length;
   /** @type {HTMLElement} */ (document.querySelector('[data-pane="glyphs"] .pane-count')).textContent = shown === total ? String(total) : `${shown} of ${total}`;
   /** @type {HTMLElement} */ (document.querySelector('.glyph-filter-empty')).hidden = shown > 0;
 }
 
+/** The category menu: the categories the glyphs have, written only when they change. One whose last glyph went falls back to all of them. */
+let categoriesOf = null, categoriesKey = '';
+function drawCategories() {
+  const glyphs = session.font.glyphs;
+  if (glyphs === categoriesOf) return;
+  categoriesOf = glyphs;
+  const list = glyphCategories(glyphs), key = JSON.stringify(list);
+  if (key === categoriesKey) return;
+  categoriesKey = key;
+  const menu = /** @type {HTMLSelectElement} */ (/** @type {unknown} */ ($('glyph-category'))), was = menu.value;
+  menu.replaceChildren(new Option('All categories', ''), ...list.map(([value, label, n]) => new Option(`${label} (${n})`, value)));
+  menu.value = list.some(([value]) => value === was) ? was : '';
+}
 
 // Accepting and rejecting, shared by the Decisions tab and the chat's cards.
 // A decision taken on the agent's own proposal, from a card or the Decisions tab, goes to the
@@ -431,6 +446,7 @@ const EXAMPLES = [
 
 // The Glyphs pane's filter narrows the cells as it is typed; Escape clears it.
 $field('glyph-filter').addEventListener('input', () => renderGlyphList());
+$('glyph-category').addEventListener('change', () => renderGlyphList());
 $field('glyph-filter').addEventListener('keydown', (e) => { if (e.key === 'Escape' && $field('glyph-filter').value) { e.stopPropagation(); $field('glyph-filter').value = ''; renderGlyphList(); } });
 
 const findMatches = mountFindMatches({ session, box: $('find-matches'), signal: new AbortController().signal }); // the page's own signal

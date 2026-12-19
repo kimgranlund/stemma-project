@@ -116,16 +116,34 @@ export function glyphMatches(name, glyph, query) {
   return name.toLowerCase().includes(q.toLowerCase());
 }
 
+/** The category menu's value for glyphs that have none. */
+export const NO_CATEGORY = '-';
+
+/**
+ * The categories the font's glyphs have, for the menu beside the filter: [value, label, count], in Glyphs' order, a
+ * category it does not know after them by name, and the glyphs with none last. Pure.
+ * @param {Record<string, { category?: string }>} glyphs @returns {[string, string, number][]}
+ */
+export function glyphCategories(glyphs) {
+  /** @type {Map<string, number>} */
+  const counts = new Map();
+  for (const name in glyphs) { const c = glyphs[name].category || NO_CATEGORY; counts.set(c, (counts.get(c) ?? 0) + 1); }
+  const order = ['Letter', 'Mark', 'Number', 'Punctuation', 'Symbol', 'Separator', 'Other'];
+  const rank = (/** @type {string} */ c) => (c === NO_CATEGORY ? order.length + 1 : order.includes(c) ? order.indexOf(c) : order.length);
+  return [...counts].sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b)).map(([c, n]) => [c, c === NO_CATEGORY ? 'No category' : c, n]);
+}
+
 /**
  * Mount the cells on host, an element inside the scroller. kind 'pane' is the left pane's list (a click or Enter or
  * Space shows the glyph); 'grid' is the Grid scene (a click or Space selects, Enter or a double-click opens). The
  * arrows move focus only, never the selection, on both. Returns draw(), which draws the window now and returns how many
  * glyphs the filter leaves, and dispose().
- * filter, when given, returns the query the cells are narrowed to (glyphMatches); draw() reads it each time.
+ * filter, when given, returns the query the cells are narrowed to (glyphMatches), and category the category ('' for
+ * all, NO_CATEGORY for those with none); draw() reads both each time.
  * @param {{ session: any, host: HTMLElement, scroller: HTMLElement, kind: 'pane' | 'grid', label: () => string,
- *   select: (name: string) => void, open?: (name: string) => void, filter?: () => string, signal: AbortSignal }} o
+ *   select: (name: string) => void, open?: (name: string) => void, filter?: () => string, category?: () => string, signal: AbortSignal }} o
  */
-export function mountGlyphCells({ session, host, scroller, kind, label, select, open = select, filter, signal: parent }) {
+export function mountGlyphCells({ session, host, scroller, kind, label, select, open = select, filter, category, signal: parent }) {
   const ac = childController(parent);
   const { signal } = ac;
   const doc = host.ownerDocument;
@@ -147,7 +165,7 @@ export function mountGlyphCells({ session, host, scroller, kind, label, select, 
   /** @type {string[]} */
   let names = [];
   let glyphsSeen = null;
-  let querySeen = '';
+  let querySeen = '', categorySeen = '';
   /** @type {string | null} */
   let focused = null;
   /** @type {string | null} */
@@ -248,12 +266,13 @@ export function mountGlyphCells({ session, host, scroller, kind, label, select, 
   function draw() {
     if (signal.aborted) return 0;
     const font = session.font, s = session.state;
-    const query = filter?.() ?? '';
-    if (font.glyphs !== glyphsSeen || query !== querySeen) {
+    const query = filter?.() ?? '', cat = category?.() ?? '';
+    if (font.glyphs !== glyphsSeen || query !== querySeen || cat !== categorySeen) {
       // A new filter shows the glyph in view again, also one it hid when that glyph was chosen (review of #575).
-      if (query !== querySeen) lastGlyph = null;
-      glyphsSeen = font.glyphs; querySeen = query;
+      if (query !== querySeen || cat !== categorySeen) lastGlyph = null;
+      glyphsSeen = font.glyphs; querySeen = query; categorySeen = cat;
       names = Object.keys(font.glyphs);
+      if (cat) names = names.filter((name) => (font.glyphs[name].category || NO_CATEGORY) === cat);
       if (query.trim()) names = names.filter((name) => glyphMatches(name, font.glyphs[name], query));
     }
     const n = names.length, cols = m.cols;

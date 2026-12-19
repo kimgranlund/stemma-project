@@ -5,7 +5,8 @@
 //   node scripts/glyphs-find-smoke.cjs [url]
 // In the light and the dark theme it checks: the Glyphs header counts the glyphs; the filter narrows the cells by
 // part of a name, by a character and by U+ code point, the header says how many it leaves, a filter that matches
-// nothing says so, and Escape clears it; Find runs a find from its Run button, lists the matches as a row per glyph
+// nothing says so, and Escape clears it; the category menu lists the glyphs' categories, narrows with the filter, and falls back to all when
+// its last glyph goes; Find runs a find from its Run button, lists the matches as a row per glyph
 // with its count, and each row opens the glyph and selects its matches in the master in view, also after another row; the
 // rows follow a deleted point, a renamed glyph and a deleted glyph, and an edit that changes none writes nothing; a
 // command that is not a find hides the matches, and so does opening another project; an example row fills the field with its whole line; there are no page errors; and all
@@ -56,6 +57,24 @@ async function run(browser, scheme) {
   await frames();
   const cleared = await state();
   check(await page.inputValue('#glyph-filter') === '' && cleared.count === String(total), `${scheme}: Escape clears the filter`, JSON.stringify(cleared));
+  // The category menu: what the glyphs have, with the filter, and back to all when its last glyph is deleted.
+  const change = async (steps) => { await page.evaluate((st) => window.stemma.session.tools.edit(st, { why: 'Smoke' }), steps); await frames(); };
+  const menu = () => page.evaluate(() => { const m = document.querySelector('#glyph-category'); return `${[...m.options].map((o) => o.text).join(', ')} | ${m.value}`; });
+  await change([{ op: 'createGlyph', args: { char: '!' } }]);
+  const offered = await menu();
+  await page.selectOption('#glyph-category', 'Punctuation');
+  await frames();
+  const marks = await state();
+  const both = await filtered('o');
+  await page.press('#glyph-filter', 'Escape');
+  await page.selectOption('#glyph-category', 'Letter');
+  const letters = await filtered('o');
+  await page.press('#glyph-filter', 'Escape');
+  await page.selectOption('#glyph-category', 'Punctuation');
+  await change([{ op: 'deleteGlyph', args: { glyph: 'exclam' } }]);
+  const after = await state();
+  check(offered === `All categories, Letter (${total}), Punctuation (1) | ` && marks.cells === 'exclam' && marks.count === `1 of ${total + 1}` && both.none && letters.cells === 'o'
+    && after.count === String(total) && await menu() === `All categories, Letter (${total}) | `, `${scheme}: the category menu narrows with the filter and goes back to all when its last glyph does`, JSON.stringify({ offered, marks, both, letters, after }));
   await contrast('Glyphs');
 
   // Find: Run, the matches, a row that opens and selects.
