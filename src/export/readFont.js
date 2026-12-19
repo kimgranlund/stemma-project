@@ -549,11 +549,16 @@ export function charstringContours(cs, gsubrs, subrs, budget = { left: CHARSTRIN
   return contours;
 }
 
-/** The whole font ran past a budget (fontBudget, pointBudget): refused, not opened glyph by glyph. */
+/**
+ * The whole font ran past a budget (fontBudget, pointBudget): refused, not opened glyph by glyph. At the
+ * points' ceiling the font may be a sound one that is larger than Stemma opens, so the message says that.
+ */
 export class FontBudgetError extends Error {
   /** @param {number} total @param {'operations' | 'points'} [what] */
   constructor(total, what = 'operations') {
-    super(what === 'points'
+    super(what === 'points' && total >= READ_LIMITS.points.max
+      ? `The font's outlines draw more than ${total} points in all, the most Stemma opens in one font so far. Open a version of it with fewer glyphs.`
+      : what === 'points'
       ? `The font's outlines draw more than ${total} points in all, more than a font of its size holds; it may be built to exhaust a reader's memory, so Stemma does not open it.`
       : `The font's charstrings run more than ${total} operations in all; it may be built to stall a reader, so Stemma does not open it.`);
   }
