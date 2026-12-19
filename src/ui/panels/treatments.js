@@ -199,9 +199,9 @@ export default {
       const listening = new AbortController();
       onCleanup(() => listening.abort());
       head?.actions.append(tpl`<button type="button" data-cut-mode aria-pressed=${() => String(ui.cutMode())} aria-label="Pick cuts on the canvas" aria-keyshortcuts="J" title="Mark the cuts on the canvas; a click there picks one (J)" ref=${(el) => el.addEventListener('click', () => session.canvas.setCutMode(!session.state.cutMode), { signal: listening.signal })}><kbd>J</kbd></button>`);
-      /** @param {any} name @param {any} [count] */
       // The section header counts the placed cuts; the free corners are places to add one.
       createEffect(() => String(model().rows.filter((r) => r.id).length || ''), (n) => head?.setCount(n));
+      /** @param {any} name @param {any} [count] */
       const Head = (name, count = '') => tpl`<div class="section-head"><h3><span class="section-title">${name}</span></h3><span class="section-count">${count}</span></div>`;
       return tpl`
         <div class="cuts-pane">

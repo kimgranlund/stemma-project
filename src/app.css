@@ -765,6 +765,12 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
   /* The chosen tab is Highlight with its underline; the others CanvasText on Canvas, their underline unseen. */
   .tabs [role="tab"] { forced-color-adjust: none; color: CanvasText; background: Canvas; border-bottom-color: Canvas; }
   .tabs [role="tab"][aria-selected="true"] { color: Highlight; border-bottom-color: Highlight; }
+  /* A pane row in view, selected or picked (the layer in view, a selected shape, a picked cut) and a pressed header
+     action (Cuts' J) are Highlight; a row's muted icon and values follow it in HighlightText. */
+  .pane-row:is([aria-current="true"], [aria-selected="true"], :has(> .row-pick[aria-pressed="true"])),
+  :is(.pane-head-actions, .section-actions) button[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight; }
+  .pane-row:is([aria-current="true"], [aria-selected="true"], :has(> .row-pick[aria-pressed="true"])) :is(.row-pick, .row-value, .icon, code) { color: HighlightText; }
+  .pane-row:is([aria-current="true"], [aria-selected="true"], :has(> .row-pick[aria-pressed="true"])) :focus-visible { outline-color: HighlightText; }
 }
 
 /* Icons: Phosphor, regular weight (src/vendor/phosphor/README.md). An icon is a mask over currentColor, so it
