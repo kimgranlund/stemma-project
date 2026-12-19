@@ -59,7 +59,7 @@ const json = (v) => JSON.stringify(v, null, 2) + '\n';
 export const SAVE_TOKEN = 'cache/saved.json';
 
 /** The save journal: listed while a batch is being written, or was left part way. */
-const JOURNAL = 'cache/journal.jsonl';
+export const JOURNAL = 'cache/journal.jsonl';
 
 /**
  * What a store remembers of one project's files between saves (docs/design/stemma-project-folder.md,
@@ -77,10 +77,13 @@ const JOURNAL = 'cache/journal.jsonl';
  *   glifs: layer -> { glyph, isDefault, bytes }, so a save does not write the .glif of an unchanged
  *     layer of an unchanged glyph again. The bytes are the object disk holds, so they are in memory once. Keyed by object: the font is immutable apart from glyph-id
  *     fills, which make a new glyph record in saveProject.
- * @returns {{ disk: Map<string, Uint8Array> | null, token: string | null, listing: Set<string> | null, glifs: WeakMap<object, { glyph: object, isDefault: boolean, bytes: Uint8Array }> }}
+ *   reopen: the parts of the reopen cache this store wrote or opened (reopenCache.js, its record).
+ *   reopenOff: a token at which that cache is not to be written: it failed, or the person freed its room.
+ * @typedef {{ disk: Map<string, Uint8Array> | null, token: string | null, listing: Set<string> | null, glifs: WeakMap<object, { glyph: object, isDefault: boolean, bytes: Uint8Array }>, reopen: { parts: any[] }, reopenOff: string | null }} SavedState
+ * @returns {SavedState}
  */
 export function savedState() {
-  return { disk: null, token: null, listing: null, glifs: new WeakMap() };
+  return { disk: null, token: null, listing: null, glifs: new WeakMap(), reopen: { parts: [] }, reopenOff: null };
 }
 
 // ---------------------------------------------------------------- find
@@ -90,6 +93,9 @@ export function findProjectRoot(paths) {
   const hits = paths.filter((p) => basename(p) === 'stemma.json').sort((a, b) => a.split('/').length - b.split('/').length);
   return hits.length ? dirname(hits[0]) : null;
 }
+
+/** The folder a project's sources are read from: its designspace's. @param {string} root @param {any} manifest @returns {string} */
+export function sourcesPrefix(root, manifest) { return dirname(join(root, manifest.sources?.designspace ?? '')); }
 
 /** For a folder with no manifest: its designspace, or its UFOs. */
 export function findSources(paths) {
@@ -148,7 +154,8 @@ export async function loadProject(fs, { seen = null, listed = null, parsed = nul
     }
   }
 
-  const tree = await readTree(fs, paths.filter((p) => (p === dsPath || p.startsWith(dirname(dsPath) ? dirname(dsPath) + '/' : '')) && !parsed?.has(p)));
+  const prefix = root != null ? sourcesPrefix(root, manifest) : dirname(dsPath);
+  const tree = await readTree(fs, paths.filter((p) => (p === dsPath || p.startsWith(prefix ? prefix + '/' : '')) && !parsed?.has(p)));
   if (seen && root != null) for (const [p, d] of tree) seen.set(p, toBytes(d));
   const { font, report: r } = await (drive ?? drain)(readSourcesSteps(tree, dsPath, { parsed }));
   report.assignedIds = r.assignedIds;
@@ -427,7 +434,7 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
 /** The folder a save writes a font's designspace and UFOs into, under the project folder root. */
 function sourcesDirOf(font, root) {
   const ds = font.project?.manifest?.sources?.designspace;
-  return font.project?.dir != null && ds ? dirname(join(root, ds)) : join(root, 'sources');
+  return font.project?.dir != null && ds ? sourcesPrefix(root, font.project.manifest) : join(root, 'sources');
 }
 
 const sameBytes = (a, b) => !!a && a.length === b.length && a.every((v, i) => v === b[i]);

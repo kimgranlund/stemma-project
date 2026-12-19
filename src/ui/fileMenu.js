@@ -194,6 +194,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
   const deletedMsg = (r) => `Deleted ${r.deleted}${r.permanently ? '' : ' (in the trash until Free storage)'}`;
   const freedMsg = (r) => [
     `Emptied the trash (${r.trashEmptied} item${r.trashEmptied === 1 ? '' : 's'})`,
+    r.reopenCaches && `cleared the fast-open copy of ${r.reopenCaches} project${r.reopenCaches === 1 ? '' : 's'}`,
     r.removed.length && `removed ${r.removed.length} unfinished cop${r.removed.length === 1 ? 'y' : 'ies'}`,
     r.kept.length && `kept ${r.kept.map((k) => `${k.id} (${k.why})`).join(', ')}`,
   ].filter(Boolean).join(' · ');
@@ -274,6 +275,8 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
   window.addEventListener('keydown', (e) => {
     if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); save(); }
   }, { capture: true, signal });
+  // A hidden page is how most sessions end: what is left of the reopen cache is written now (store/reopenRounds.js).
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') store.reopenWrite().catch(() => {}); /* without the cache the next open is only slower */ }, { signal });
   document.addEventListener('click', (e) => { if (!el.contains(/** @type {Node} */ (e.target))) closeMenus(); }, { signal });
 
   function confirmDiscard() {
