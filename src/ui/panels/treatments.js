@@ -178,21 +178,24 @@ export default {
         if (p) session.act('commit', { proposal: p.proposal, ...(reject ? { reject: true } : {}) });
         tell(reject ? { text: 'Rejected; nothing changed.' } : null);
       });
+      /** After an edit whose button goes with what it changed: say so, and move focus to the section header's button, not to the page. */
+      const settled = (done) => {
+        tell({ text: done });
+        /** @type {HTMLElement | null | undefined} */ (head?.actions.querySelector('[data-cut-mode]'))?.focus();
+      };
       // Bake keeps the shape as ordinary nodes; Remove drops the treatment and the outline goes back.
       const finish = (op, done) => run(() => {
         dropPreview();
         const list = ids();
-        const r = session.act('edit', { steps: [{ op, glyph: ui.glyph(), args: { ids: list }, scope: 'all' }], why: `${op === 'bakeTreatments' ? 'Bake' : 'Remove'} ${list.join(', ')} in ${ui.glyph()}` });
+        session.act('edit', { steps: [{ op, glyph: ui.glyph(), args: { ids: list }, scope: 'all' }], why: `${op === 'bakeTreatments' ? 'Bake' : 'Remove'} ${list.join(', ')} in ${ui.glyph()}` });
         setChosen(null);
-        tell(r?.proposal ? { text: `Proposed (${r.proposal}); accept it in Decisions.` } : { text: done });
+        settled(done);
       });
       // Every master at once: one marked line anywhere still stops the glyph from blending.
       const letBlend = () => run(() => {
         dropPreview();
-        const r = session.act('edit', { steps: [{ op: 'deleteHatchMark', glyph: ui.glyph(), args: {}, scope: 'all' }], why: `Let the hatch of ${ui.glyph()} blend` });
-        tell(r?.proposal ? { text: `Proposed (${r.proposal}); accept it in Decisions.` } : { text: 'The lines blend between masters now.' });
-        // The button goes with the mark, so focus moves to the section header's button, not to the page.
-        if (!r?.proposal) /** @type {HTMLElement | null | undefined} */ (head?.actions.querySelector('[data-cut-mode]'))?.focus();
+        session.act('edit', { steps: [{ op: 'deleteHatchMark', glyph: ui.glyph(), args: {}, scope: 'all' }], why: `Let the hatch of ${ui.glyph()} blend` });
+        settled('The lines blend between masters now.');
       });
       const addTrap = (where) => {
         dropPreview();
