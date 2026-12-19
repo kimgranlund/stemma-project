@@ -87,3 +87,37 @@ test('an open that finds no view file writes none on a save with nothing new; a 
   await run('save');
   assert.deepEqual(read(rootFS), { master: 'm-light' });
 });
+
+test('the Find pane\'s recent lines are kept with the project: each once, the last eight, and not another project\'s', async () => {
+  const { run, rootFS, session, files } = setup({ font: threeMasterFont() });
+  await run('edit moveNodes ids=n2 dx=10 dy=0 -- Widen');
+  for (let i = 1; i <= 9; i++) session.canvas.addRecentFinds([`find n / all >> handle[tension<0.${i}]`]);
+  session.canvas.addRecentFinds(['  find n / all >> handle[tension<0.3] ']);
+  const recent = session.state.recentFinds;
+  assert.deepEqual(recent.map((l) => l.at(-2)), ['3', '9', '8', '7', '6', '5', '4', '2'], 'newest first, a repeat moves up');
+  await run('save');
+  assert.deepEqual(read(rootFS).finds, recent);
+  assert.equal((await run('save')).filesChanged, 0, 'nothing new: nothing written');
+  session.canvas.addRecentFinds(['find all / all >> corner[sharp]']);
+  assert.equal(files.dirty(), false, 'a find asks for no save');
+  assert.equal(session.state.undoStack.length, 1, 'and is no undo step');
+  const name = (await run('projects'))[0].name;
+  await run(`open "${name}"`);
+  assert.deepEqual(session.state.recentFinds, recent, 'a reopen shows the lines of the last save');
+  assert.equal((await run('save')).filesChanged, 0, 'a reopen leaves nothing to write');
+  session.loadFont(threeMasterFont());
+  assert.deepEqual(session.state.recentFinds, [], 'another font starts with none');
+});
+
+test('recent lines in a view file that names a gone master, or holds something else, still open', async () => {
+  const { run, rootFS, session } = setup({ font: threeMasterFont() });
+  await run('edit moveNodes ids=n2 dx=10 dy=0 -- Widen');
+  await run('master Bold');
+  await run('save');
+  const name = (await run('projects'))[0].name, path = viewFiles(rootFS)[0];
+  for (const [finds, want] of [[['find n / all >> node', 7, null], ['find n / all >> node']], ['find', []]]) {
+    rootFS.files.set(path, new TextEncoder().encode(JSON.stringify({ master: 'm-black', finds })));
+    await run(`open "${name}"`);
+    assert.deepEqual(session.state.recentFinds, want);
+  }
+});

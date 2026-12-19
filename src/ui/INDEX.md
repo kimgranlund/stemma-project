@@ -29,6 +29,7 @@ Page chrome outside the canvas: layout, the File menu, decision cards, problems,
 | `problems.js` | The Problems UI (docs/design/problems-and-diagnostics.md): the bell in the header, the notice at the foot of the canvas, the Problems tab, the report form (a modal dialog with a … |
 | `proposalsPanel.js` | The Decisions tab's list: open edit proposals, export proposals and skill proposals, each with Accept (or Confirm) and Reject. |
 | `questionCards.js` | Questions with choices, and canvas threads. |
+| `recentFinds.js` | The Find pane's recent lines (docs/design/screen-layout.md, 2026-12-18): the last finds run there, newest first, as rows that fill the field, like the examples below them. |
 | `redraw.js` | Listeners on markup that is thrown away and drawn again (P7; recipe in src/ui/INSTRUCTIONS.md). |
 | `samplesPopover.js` | Samples in the Proof bar (docs/design/screen-layout.md, 2026-12-18): saved proof texts, recalled into the Proof scene and compared against a build, opened from the bar's Samples … |
 | `sceneViews.js` | The scene buttons in the header and the three scenes that are views of the font rather than the editing stage: Proof, Grid and Table (docs/design/screen-layout.md). |

@@ -32,6 +32,7 @@
     "problems.js",
     "proposalsPanel.js",
     "questionCards.js",
+    "recentFinds.js",
     "samplesPopover.js",
     "sceneViews.js",
     "shortcuts.js",

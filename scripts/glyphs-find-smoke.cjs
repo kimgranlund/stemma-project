@@ -104,6 +104,18 @@ async function run(browser, scheme) {
   const example = await page.evaluate(() => { const b = document.querySelector('#examples .row-pick'); b.click(); return [b.title, b.textContent]; });
   check(await page.inputValue('#cli-input') === example[0] && example[1] === example[0], `${scheme}: an example row shows its whole line and fills the field`, JSON.stringify(example));
 
+  // The finds run here are listed, newest first; a command that is not a find, and one that fails, are not. A row fills the field.
+  const recents = () => page.evaluate(() => [...document.querySelectorAll('#recent-finds .row-pick')].map((b) => b.textContent).join(' | '));
+  const submit = async (line) => { await page.fill('#cli-input', line); await page.press('#cli-input', 'Enter'); await page.waitForFunction((l) => document.querySelector('#cli-out')?.textContent.startsWith(`> ${l}`), line); await frames(); };
+  await submit('find n / all >> handle');
+  await submit('find n / all >> nonsense[');
+  await submit('find all / all >> corner[sharp]');
+  const listed = await recents();
+  await page.click('#recent-finds li:nth-child(2) .row-pick');
+  const filled = await page.evaluate(() => `${document.querySelector('#cli-input').value} ${document.activeElement?.id}`);
+  check(listed === 'find all / all >> corner[sharp] | find n / all >> handle' && filled === 'find n / all >> handle cli-input', `${scheme}: Find lists its recent lines, each once, and a row fills the field`, `${listed}; ${filled}`);
+  await contrast('Find with recent lines');
+
   // Another project opened while another pane shows, then a find of the agent's with the same handle: the old rows are over.
   await page.fill('#cli-input', 'find all / all >> corner[sharp]');
   await page.click('[data-cli-run]');
@@ -113,6 +125,7 @@ async function run(browser, scheme) {
   await openPane(page, 'find');
   await frames();
   check(await page.isHidden('#find-matches'), `${scheme}: opening another project ends the matches`);
+  check(await page.isHidden('#recent-finds'), `${scheme}: and its recent lines`);
 
   check(!errors.length, `${scheme}: no page errors`, errors.join('; '));
   await page.close();

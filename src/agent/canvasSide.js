@@ -10,6 +10,9 @@ import { glyphIdOf } from '../core/ids.js';
 import { kerningGaps } from '../core/kerning.js';
 import { PAGE_ACTIONS } from '../tools/modelTools.js';
 import { changesNothing, readOnlyRefusal } from './commitTools.js';
+
+/** How many find lines the Find pane remembers. */
+const RECENT_FINDS = 8;
 /** @import { TicketCard } from '../diag/tickets.js' */
 
 /** shared: the session's state and helpers, built by createSession in session.js. */
@@ -210,6 +213,16 @@ export function canvasSide(shared) {
     },
     /** Kerning in the Proof scene on or off. Off is a view switch: the kerning data stays as it is. */
     setProofKerning(on) { if (s.proofKerning !== !!on) { s.proofKerning = !!on; emit('scene'); } return s.proofKerning; },
+    /**
+     * Find lines run in the Find pane, newest first, put before those it has: each line once, the last RECENT_FINDS of
+     * them. View state: no undo step. With after, they go behind, as a reopened project's do behind any run meanwhile.
+     * @param {string[]} lines @param {{ after?: boolean }} [opts]
+     */
+    addRecentFinds(lines, { after = false } = {}) {
+      const all = after ? [...s.recentFinds, ...lines] : [...lines, ...s.recentFinds];
+      s.recentFinds = [...new Set(all.map((l) => l.trim()).filter(Boolean))].slice(0, RECENT_FINDS);
+      emit('recent-finds');
+    },
     /** The project's features.fea files, one { ufo, path, definesCalt } per master's UFO that has one; null when none was read. */
     setFeatureCode(files) { s.featureCode = files ? [files].flat().map((f) => ({ ufo: f.ufo ?? null, path: f.path, definesCalt: !!f.definesCalt })) : null; emit('scene'); },
     /** Turn a feature the Proof simulates on or off (calt only, for now). The font is not changed. */

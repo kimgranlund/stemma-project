@@ -25,6 +25,7 @@ const ROOTS = {
   selection: (s) => Object.freeze([...s.selection].sort()),
   preview: (s) => s.preview,
   highlight: (s) => s.highlight,
+  recentFinds: (s) => s.recentFinds,
   line: (s) => s.line,
   // The index set by a click or --at (null: the glyph's first); session.occurrence() resolves it.
   occurrence: (s) => s.occurrence?.index ?? null,
