@@ -6396,6 +6396,27 @@
    ]
   },
   {
+   "id": "anchor-below-mark",
+   "category": "anchor",
+   "request": "Add the missing anchors to a cedilla: it attaches below the letter.",
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"char\":\"\u0327\"}},{\"op\":\"addRectangle\",\"args\":{\"x\":100,\"y\":-200,\"width\":80,\"height\":200}}] -- A cedilla",
+    "edit addMissingAnchors --glyph uni0327 -- Add missing anchors"
+   ],
+   "expect": [
+    {
+     "anchor": "uni0327/Light/_bottom",
+     "x": 140,
+     "y": 0
+    },
+    {
+     "anchor": "uni0327/Bold/bottom",
+     "x": 140,
+     "y": -200
+    }
+   ]
+  },
+  {
    "id": "anchor-follows-left-sidebearing",
    "category": "anchor",
    "request": "Give U a top anchor at (300, 700), then loosen its left side by 12 in Light; the anchor moves with the ink.",

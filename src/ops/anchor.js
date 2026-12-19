@@ -8,7 +8,7 @@
 // master. Anchors move with the outline when the left sidebearing changes
 // (src/ops/metrics.js) and are addressed by id, never by name.
 
-import { newId, layerBounds } from '../core/model.js';
+import { newId, layerBounds, defaultMasterOf } from '../core/model.js';
 import { componentsAt } from '../core/interpolate.js';
 import { valueFor } from './shape.js';
 import { perMasterNumber } from './util.js';
@@ -34,7 +34,10 @@ function mustFreeName(layer, name, ctx, except = null) {
  * The anchors a glyph is expected to have, with default positions in this
  * master: a letter gets top (at cap height or x-height) and bottom (on the
  * baseline), centred on its ink; a mark gets _top where it attaches and top
- * above its ink for the next mark. A glyph with no ink gets none.
+ * above its ink for the next mark, or where it sits below the baseline, _bottom
+ * and bottom. A spacing mark (an Indic vowel sign) gets none: an incoming anchor
+ * makes it a mark in GDEF, which is for non-spacing ones (OpenType spec, GDEF,
+ * GlyphClassDef, read 19 December 2026). A glyph with no ink gets none.
  */
 function defaultAnchors(glyph, layer, master, font) {
   const box = layerBounds(layer, font);
@@ -42,6 +45,11 @@ function defaultAnchors(glyph, layer, master, font) {
   const cx = Math.round((box.xMin + box.xMax) / 2);
   const m = master?.metrics ?? {};
   if (glyph.category === 'Mark') {
+    if (/\p{Mc}/u.test(glyph.unicodes?.length ? String.fromCodePoint(glyph.unicodes[0]) : '')) return [];
+    // Above or below is read in the default master, so every master gets the same anchors.
+    const home = glyph.layers?.[defaultMasterOf(font)?.id] ?? layer;
+    const ink = layerBounds(home, font) ?? box;
+    if (ink.yMin + ink.yMax < 2 * (defaultMasterOf(font)?.metrics?.baseline ?? 0)) return [{ name: '_bottom', x: cx, y: m.baseline ?? 0 }, { name: 'bottom', x: cx, y: Math.round(box.yMin) }];
     return [{ name: '_top', x: cx, y: m.xHeight ?? Math.round(box.yMin) }, { name: 'top', x: cx, y: Math.round(box.yMax) }];
   }
   if (glyph.category && glyph.category !== 'Letter') return [];
@@ -146,7 +154,7 @@ export function register(registry) {
   registry.define({
     name: 'addMissingAnchors',
     namespace: 'anchor',
-    summary: 'Add the anchors a glyph is expected to have and does not: top and bottom on a letter, _top and top on a mark, centred on the ink. Anchors that already exist keep their place, so running it again changes nothing.',
+    summary: 'Add the anchors a glyph is expected to have and does not: top and bottom on a letter, _top and top on a mark (_bottom and bottom on one below the baseline), centred on the ink. Anchors already there keep their place.',
     args: { type: 'object', properties: {}, additionalProperties: false },
     effects: { structural: true, idempotent: true },
     masters: 'all',

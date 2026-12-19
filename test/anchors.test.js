@@ -50,6 +50,25 @@ test('add missing anchors twice neither duplicates nor moves a hand-tuned anchor
   assert.deepEqual(anchorsOf(s, 'n'), n);
 });
 
+test('add missing anchors: a mark below the baseline attaches by _bottom, in every master alike; a spacing mark gets none (#601)', () => {
+  const { session: s } = withU();
+  /** A mark with a box of ink in each master, then its default anchors. @param {string} char @param {number[][]} inks [y, height] per master */
+  const mark = (char, inks) => {
+    const r = s.tools.edit([{ op: 'createGlyph', args: { char } }], { why: 'Mark' });
+    const name = /** @type {any} */ (Object.values(s.font.glyphs)).find((/** @type {any} */ g) => g.unicodes?.includes(char.codePointAt(0)))?.name;
+    assert.ok(name, JSON.stringify(r).slice(0, 200));
+    const per = (/** @type {number} */ k) => ({ Light: inks[0][k], Bold: inks[1][k] });
+    s.tools.edit([{ op: 'addRectangle', glyph: name, args: { x: 100, y: per(0), width: 80, height: per(1) } }], { why: 'Ink' });
+    s.tools.edit([{ op: 'addMissingAnchors', glyph: name, args: {} }], { why: 'Anchors' });
+    return [anchorsOf(s, name), anchorsOf(s, name, B)];
+  };
+  assert.deepEqual(mark('\u0327', [[-200, 200], [-220, 230]]), [[['_bottom', 140, 0], ['bottom', 140, -200]], [['_bottom', 140, 0], ['bottom', 140, -220]]], 'cedilla');
+  assert.deepEqual(mark('\u0301', [[560, 120], [560, 140]]), [[['_top', 140, 500], ['top', 140, 680]], [['_top', 140, 500], ['top', 140, 700]]], 'acute');
+  // Bold's ink rises over the baseline; the default master still decides for both.
+  assert.deepEqual(mark('\u0323', [[-120, 80], [-40, 100]]).map((as) => as.map((/** @type {any[]} */ a) => a[0])), [['_bottom', 'bottom'], ['_bottom', 'bottom']], 'dot below');
+  assert.deepEqual(mark('\u0903', [[0, 400], [0, 400]]), [[], []], 'visarga, a spacing mark');
+});
+
 test('the left sidebearing moves anchors by the ink\'s displacement; the advance alone does not', () => {
   const { session: s } = withU();
   const r = s.tools.edit([{ op: 'setSidebearings', glyph: 'U', master: 'Light', args: { left: 72 } }], { why: 'Looser' });
