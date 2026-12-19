@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { makeLayer, segIdFor } from '../src/core/model.js';
+import { runCommand } from '../src/agent/cli.js';
 import { createMatchRows } from '../src/ui/findMatches.js';
 
 const SHARP = 'all / all >> corner[sharp]';
@@ -103,6 +104,18 @@ test('match rows found in an intermediate layer stay when its master is renamed 
   assert.ok(t.state.sets.get(handle).ids.every((/** @type {string} */ a) => a.startsWith('s/Thin~i1/')), 'and the set prints the new name');
   await edit('addMaster', null, { name: 'Black', location: { wght: 900 } });
   assert.equal(says(rows('m1~i1')), 's:3 of 3');
+});
+
+test('match rows drop the matches of a master whose points were renumbered, and keep the other master\'s', async () => {
+  const { t, rows } = await found('s / all >> node', { font: openPathFont(), glyph: 's' });
+  assert.equal(says(rows('m1')), 's:3 of 6');
+  const ids = t.font.glyphs.s.layers.m1.paths[0].points.map((/** @type {{ id: string }} */ p) => p.id);
+  await t.tools.edit([{ op: 'renamePoints', glyph: 's', master: 'Light', scope: 'this', args: { map: { [ids[0]]: ids[1], [ids[1]]: ids[0] } } }], { why: 'Renumber' });
+  await runCommand(t, 'accept'); // a renumbering always waits in Decisions
+  // Every id is still in the layer, but in Light two of them now name other points.
+  assert.deepEqual(t.font.glyphs.s.layers.m1.paths[0].points.map((/** @type {{ id: string }} */ p) => p.id), [ids[1], ids[0], ids[2]]);
+  assert.equal(says(rows('m1')), 's:0 of 3');
+  assert.equal(says(rows('m2')), 's:3 of 3');
 });
 
 test("match rows read a master whose name holds a '~'", async () => {
