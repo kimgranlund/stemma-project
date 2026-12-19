@@ -425,6 +425,24 @@ test('#492: a start node moved along the same direction is a start mismatch, nev
   assert.equal(pairingMismatch(lit('p0', rect(0, 0, 100, 100)), lit('p0', shift(rect(0, 0, 100, 100), 1))), 'start');
 });
 
+test('#525: an exact tie is a start, whatever the rounding', () => {
+  // Nodes at one place: the ring reads the same forwards and backwards, so both pairings fit equally well.
+  const corners = (pts) => lit('p0', pts.map(([x, y]) => [x, y, 'corner']));
+  for (const [light, bold] of [
+    [[[0, 50], [150, 150], [150, 150]], [[151, 145], [152, 152], [5, 45]]],
+    [[[0, 0], [100, 150], [0, 0]], [[1, 4], [0, -2], [100, 149]]],
+    [[[50, 150], [100, 50], [100, 50]], [[95, 53], [114, 31], [50, 166]]],
+  ]) assert.equal(pairingMismatch(corners(light), corners(bold)), 'start');
+});
+
+test('#525: a copy moved and scaled pairs as it is, and no pairing joins a corner to a smooth node', () => {
+  assert.equal(pairingMismatch(lit('p0', [[50, 150, 'smooth'], [100, 0, 'o']]), lit('p0', [[25, 155, 'smooth'], [74, 8, 'o']])), null);
+  const places = [[0, 0], [300, 0], [320, 200], [40, 90]], moved = shift(places, 1);
+  const typed = (pts, last) => lit('p0', pts.map(([x, y], i) => [x, y, i === 3 ? last : 'corner']));
+  assert.equal(pairingMismatch(typed(places, 'corner'), typed(moved, 'corner')), 'start');
+  assert.equal(pairingMismatch(typed(places, 'smooth'), typed(moved, 'smooth')), null);
+});
+
 test('#492: an open path reversed end to end is incompatible, a two-node line too', () => {
   const open = [[0, 0, 'corner'], [100, 50, 'corner'], [200, 200, 'corner'], [300, 210, 'corner']];
   assert.deepEqual(pairFindings(lit('p0', open, false), lit('p0', [...open].reverse(), false)), [REVERSED]);

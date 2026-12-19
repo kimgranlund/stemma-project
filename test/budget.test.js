@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { createProjectStore } from '../src/store/store.js';
 import { createMemoryFS } from '../src/store/fs.js';
 import { componentPaths } from '../src/core/model.js';
+import { checkCompatibility } from '../src/core/checks.js';
 
 const BUDGET_MS = 4;
 const median = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
@@ -211,4 +212,19 @@ test('a frame that slides a smart component\'s value redraws the interpolated pa
     return s.font.glyphs.h.layers[master];
   }, (layer) => assert.ok(componentPaths(layer, s.font).length));
   assert.ok(ms < BUDGET_MS, `a smart component took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
+});
+
+test('checking that two masters of 3,000 corners pair up (#525) fits the budget, in step and from another start', () => {
+  // A structural edit checks the glyph in view; corners alone give a search nothing to reject a start by.
+  const corners = (wide) => Array.from({ length: 3000 }, (_, i) => {
+    const a = (2 * Math.PI * i) / 3000, d = 200 + 60 * Math.sin(5 * a) + ((i * 7919) % 13);
+    return { id: `n${i}`, kind: 'node', nodeType: 'corner', x: wide * d * Math.cos(a), y: d * Math.sin(a) };
+  });
+  const layer = (points) => ({ paths: [{ id: 'p0', closed: true, points }] });
+  const light = layer(corners(1)), bold = corners(1.1);
+  for (const [name, from, found] of [['in step', 0, 0], ['from another start', 1500, 1]]) {
+    const other = layer([...bold.slice(from), ...bold.slice(0, from)]);
+    const ms = medianFrame(() => other, (b) => assert.equal(checkCompatibility({ light, b }).length, found));
+    assert.ok(ms < BUDGET_MS, `${name}: ${ms.toFixed(2)} ms (median), over the ${BUDGET_MS} ms budget`);
+  }
 });
