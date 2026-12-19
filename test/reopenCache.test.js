@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { createMemoryFS } from '../src/store/fs.js';
 import { loadProject, saveProject } from '../src/store/project.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
+import { digestOf } from '../src/core/digest.js';
 import { openReopenCache, reopenFS, reopenJob, removeReopenCache, reopenPrefixFits, REOPEN_DIR } from '../src/store/reopenCache.js';
 
 const ROOT = 'F.stemma', PREFIX = 'F.stemma/sources', DIR = `${ROOT}/${REOPEN_DIR}`;
@@ -59,9 +60,19 @@ test('a round writes parts up to their size, then the index, and the cache opens
   assert.deepEqual(now.record.parts.map((p) => p.length), [1000, 1000, 500]);
   await isTheFolder(root, now);
   assert.deepEqual((await root.children(DIR)).length, 4, 'three parts and the index, no temp file');
+  // What a stop part way left goes with the next index, and files listed in any order are kept in one.
+  root.files.set(`${DIR}/orphan.part`, bytesOf('x'));
+  root.files.set(`${DIR}/index.json.stemma-tmp`, bytesOf('{'));
+  now.listing = new Set([...now.listing].reverse());
+  now.record = { parts: [] };
+  now.token = 't1';
+  await round(root, now);
+  assert.equal((await root.children(DIR)).length, 4);
+  assert.deepEqual(now.record.parts.flatMap((p) => p.files.map((/** @type {any[]} */ f) => f[0])), [...now.listing].filter((p) => p.startsWith(`${PREFIX}/`)).reverse());
   // A file larger than a part has its own.
   const big = folder(2);
   big.put(`${PREFIX}/big.glif`, new Uint8Array(5000).fill(7));
+  big.put(`${PREFIX}/empty.glif`, new Uint8Array(0));
   await round(big.root, big.now);
   await isTheFolder(big.root, big.now);
 });
@@ -92,7 +103,7 @@ test('an edit rewrites one part; a deleted file leaves its part\'s list; a file 
   now.disk.delete(`${PREFIX}/g041.glif`);
   root.files.delete(`${PREFIX}/g041.glif`);
   now.token = 't4';
-  assert.deepEqual(await round(root, now), ['gone'], 'a listed file that is not there: nothing is written');
+  assert.equal((await round(root, now)).at(-1), 'gone', 'a listed file that is not there: no index is written');
   assert.equal(await open(root, now), null);
 });
 
@@ -127,6 +138,9 @@ test('a save between two jobs is seen by the next: its edit, its deletion and it
   }
 });
 
+/** An index's own digest. @param {any} x */
+const sealed = (x) => digestOf(bytesOf(JSON.stringify([x.token, x.prefix, x.parts])));
+
 test('the cache is not used where anything about it is wrong', async () => {
   const good = folder(25);
   await round(good.root, good.now);
@@ -135,6 +149,8 @@ test('the cache is not used where anything about it is wrong', async () => {
   /** @type {Record<string, (files: Map<string, Uint8Array>, x: any) => void>} */
   const harm = {
     'no index': (f) => f.delete(`${DIR}/index.json`),
+    'two lengths that make up for each other': (f, x) => { x.parts[0].files[0][1]++; x.parts[0].files[1][1]--; x.sha256 = index.sha256; },
+    'two paths the other way round': (f, x) => { const [a, b] = x.parts[0].files; [a[0], b[0]] = [b[0], a[0]]; x.sha256 = index.sha256; },
     'a torn index': (f) => f.set(`${DIR}/index.json`, /** @type {Uint8Array} */ (f.get(`${DIR}/index.json`)).slice(0, 80)),
     'another format': (f, x) => { x.format = 2; },
     'another token': (f, x) => { x.token = 't9'; },
@@ -150,16 +166,27 @@ test('the cache is not used where anything about it is wrong', async () => {
   for (const [what, fn] of Object.entries(harm)) {
     const root = createMemoryFS([...good.root.files]);
     const x = structuredClone(index);
+    delete x.sha256;
     fn(root.files, x);
-    if (JSON.stringify(x) !== JSON.stringify(index)) root.files.set(`${DIR}/index.json`, bytesOf(JSON.stringify(x)));
+    // Every other harm is to an index whose own digest is right, so it is the check of that harm that refuses it.
+    x.sha256 ??= await sealed(x);
+    if (JSON.stringify({ ...index, ...x }) !== JSON.stringify(index)) root.files.set(`${DIR}/index.json`, bytesOf(JSON.stringify(x)));
     assert.equal(await open(root, good.now), null, what);
   }
   assert.equal(await open(good.root, { ...good.now, token: null }), null, 'no token on disk');
   // A folder that cannot be cached is refused even by an index that names it.
   const inCache = createMemoryFS([...good.root.files]);
-  inCache.files.set(`${DIR}/index.json`, bytesOf(JSON.stringify(index).replaceAll(PREFIX, `${ROOT}/cache`)));
+  const moved = JSON.parse(JSON.stringify(index).replaceAll(PREFIX, `${ROOT}/cache`));
+  moved.sha256 = await sealed(moved);
+  inCache.files.set(`${DIR}/index.json`, bytesOf(JSON.stringify(moved)));
   assert.equal(await open(inCache, { ...good.now, prefix: `${ROOT}/cache` }), null, 'sources in cache/');
   assert.equal(await reopenJob(good.root, ROOT, { ...good.now, prefix: ROOT }), 'gone');
+  assert.equal(await reopenJob(good.root, ROOT, { ...good.now, token: '' }), 'gone');
+  // A read that fails is a cache that is not used, never an open that fails.
+  for (const bad of ['index.json', `${index.parts[1].id}.part`]) {
+    const fs = createMemoryFS([...good.root.files]);
+    assert.equal(await open({ ...fs, read: async (/** @type {string} */ p) => { if (p.endsWith(bad)) throw new Error('NotReadableError'); return fs.read(p); } }, good.now), null, bad);
+  }
   assert.ok(await open(good.root, good.now));
   assert.deepEqual([['F', 'F/sources'], ['F', 'F'], ['F', 'src'], ['F', 'F/cache'], ['F', 'F/cache/x'], ['', 'sources'], ['', '']].map(([r, p]) => reopenPrefixFits(r, p)), [true, false, false, false, false, true, false]);
   await removeReopenCache(good.root, ROOT);
@@ -176,11 +203,76 @@ test('another store\'s good cache is kept; parts another store took away are wri
   await isTheFolder(root, now);
 });
 
-test('bytes whose buffer was posted away are never written as a part', async () => {
-  const { root, now } = folder(5);
-  const b = now.disk.get(`${PREFIX}/g002.glif`);
-  structuredClone(b.buffer, { transfer: [b.buffer] });
-  await assert.rejects(reopenJob(root, ROOT, now), /the bytes of .*g002\.glif are gone/);
+test('bytes whose buffer was posted away are read again, before a part is written and after', async () => {
+  const { root, now } = folder(25);
+  const post = (/** @type {string} */ p) => { const b = now.disk.get(p); structuredClone(b.buffer, { transfer: [b.buffer] }); };
+  for (const p of [...root.files.keys()].filter((x) => x.endsWith('g002.glif'))) now.disk.set(p, root.files.get(p)?.slice());
+  post(`${PREFIX}/g002.glif`);
+  await round(root, now);
+  await isTheFolder(root, now);
+  now.disk.set(`${PREFIX}/g012.glif`, root.files.get(`${PREFIX}/g012.glif`)?.slice());
+  now.token = 't1';
+  await round(root, now);
+  post(`${PREFIX}/g012.glif`);
+  now.token = 't2';
+  assert.deepEqual(await round(root, now), ['part', 'index', 'done']);
+  await isTheFolder(root, now);
+});
+
+test('a damaged part is built again by the next jobs, with no save between', async () => {
+  const { root, now } = folder(25);
+  await round(root, now);
+  root.files.set(`${DIR}/${now.record.parts[1].id}.part`, new Uint8Array(1000));
+  now.record = { parts: [] }; // the store that opens is another one
+  assert.equal(await open(root, now), null);
+  assert.equal((await round(root, now)).at(-1), 'done');
+  await isTheFolder(root, now);
+});
+
+test('a job reads no more of the sources than its part needs', async () => {
+  const { root, now } = folder(300);
+  now.disk.clear();
+  now.partBytes = 2000;
+  let reads = 0;
+  const fs = { ...root, read: async (/** @type {string} */ p) => { if (p.startsWith(PREFIX)) reads++; return root.read(p); } };
+  assert.equal(await reopenJob(fs, ROOT, now), 'part');
+  assert.ok(reads < 100, `${reads} of 300 files`);
+  await round(fs, now);
+  assert.equal(reads, 300, 'each file once');
+  await isTheFolder(root, now);
+});
+
+test('an index that is no longer good frees its parts first, and a write that fails leaves no cache', async () => {
+  const { root, now, put } = folder(30);
+  await round(root, now);
+  for (let i = 0; i < 30; i++) put(`${PREFIX}/g${String(i).padStart(3, '0')}.glif`, bytesOf(`new ${i}`.padEnd(100, '.')));
+  now.token = 't1';
+  assert.equal(await reopenJob(root, ROOT, now), 'part');
+  assert.equal((await root.children(DIR)).length, 1, 'the new part alone: the three old ones are gone');
+  for (const what of ['write', 'rename']) {
+    await round(root, now);
+    now.token = `t-${what}`;
+    const full = { ...root, [what]: async () => { throw new Error('QuotaExceededError'); } };
+    if (what === 'write') put(`${PREFIX}/g000.glif`, bytesOf('again'));
+    await assert.rejects(reopenJob(full, ROOT, now), /QuotaExceededError/);
+    assert.deepEqual(await root.list(`${ROOT}/cache`), [], what);
+    now.record = { parts: [] };
+  }
+});
+
+test('a record follows its sources folder, and a removal that stops part way leaves nothing to open', async () => {
+  const { root, now } = folder(25);
+  await round(root, now);
+  const src = `${ROOT}/src`;
+  for (const [p, b] of [...root.files]) if (p.startsWith(`${PREFIX}/`)) { const q = p.replace(PREFIX, src); root.files.set(q, b); now.listing.add(q); now.disk.set(q, b); }
+  const moved = { ...now, prefix: src };
+  assert.equal((await round(root, moved)).at(-1), 'done', 'the parts of the old folder are dropped from the record');
+  assert.equal((await open(root, moved))?.files.size, 25);
+  assert.equal(await open(root, now), null);
+  assert.notDeepEqual(await round(root, now), ['done'], 'an index for another folder is not this one\'s');
+  await isTheFolder(root, now);
+  await assert.rejects(removeReopenCache({ ...root, removeTree: async () => { throw new Error('busy'); } }, ROOT), /busy/);
+  assert.equal(await open(root, now), null);
 });
 
 test('edits, deaths and other stores in any order: the cache opens as the folder or not at all, and parts stay few', async () => {
@@ -234,6 +326,10 @@ test('a project opened through the cache is the project opened from its files, a
   const through = reopenFS(seenFS, prefix, cache.files);
   const list = await through.list();
   assert.deepEqual(list, await root.list());
+  for (const at of [prefix, dir, list.find((p) => p.endsWith('.glif')) ?? '', `${dir}/stemma.json`]) assert.deepEqual(await through.list(at), await root.list(at), at);
+  touched.length = 0;
+  assert.equal(await through.read(`${prefix}/not-there.glif`), null);
+  assert.deepEqual(touched, [], 'a source the cache lacks is not there');
   const ids = () => { let i = 0; return () => `id${i++}`; };
   const a = await loadProject(through, { mint: ids() }), b = await loadProject(root, { mint: ids() });
   assert.deepEqual(a.font, b.font);
