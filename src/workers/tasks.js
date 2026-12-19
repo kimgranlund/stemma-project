@@ -87,8 +87,8 @@ export function handleTask(task) {
  * apply's dry run: for each glyph, attach its fresh treatments in every master and drop the
  * ones a master skips, then run again so neighbours are judged without them (three rounds at
  * most). Layers arrive in the font's master order. Returns [{ glyph, fails: [[id, masterId, reason]] }].
- * task.envs holds each master's treatment env without the font's glyphs. An inline or a hatch
- * matches each master to the glyph's first one, so its env gets the glyph from the task's own
+ * task.envs holds each master's treatment env without the font's glyphs. An inline and flow
+ * lines match each master to the glyph's first one, so its env gets the glyph from the task's own
  * layers; task.glyphs, the whole font's, is set only inline on the main thread, for a corner
  * component that reads its profile glyph.
  */

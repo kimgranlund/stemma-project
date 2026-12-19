@@ -97,7 +97,7 @@ test('no worker task answers with paths, layers or glyphs', async () => {
   for (const m of messages) walk((await runOverLayers(null, font, entries, m)).results, m.type);
 });
 
-// #669: an inline or a hatch matches every master to the first one, in a worker as on the main thread.
+// #669: an inline and flow lines match every master to the first one, in a worker as on the main thread.
 test('a dry run in the pool refuses the master that does not match the first one, as on the main thread', async () => {
   const { dryRunInPool } = await import('../src/workers/jobs.js');
   const { makeLayer } = await import('../src/core/model.js');
@@ -113,6 +113,15 @@ test('a dry run in the pool refuses the master that does not match the first one
     assert.equal(here.results[0].fails[0]?.[1], fails);
     assert.match(here.results[0].fails[0][2], /by other segments than the first master's/);
     assert.deepEqual(there.results, here.results);
+  }
+  // Flow lines went wrong both ways: a Bold cut steeply was passed, and one with an arm was refused.
+  const flow = { n: [{ id: 't1', type: 'fillLines', target: { shape: '*' }, params: { pattern: 'flow' } }] };
+  for (const [top, refused] of /** @type {[number[][], boolean][]} */ ([[[[100, 450], [50, 600]], true], [[[100, 600], [400, 600]], false]])) {
+    const bold = makeLayer('n', 'm-bold', 700, [{ closed: true, points: [[0, 0], [100, 0], ...top, [0, 700]] }]);
+    const f = { ...font, glyphs: { ...font.glyphs, n: { ...base, layers: { 'm-light': bar('m-light', 50), 'm-bold': bold } } } };
+    const here = await dryRunInPool(null, f, flow, { inline: true });
+    assert.equal(here.results[0].fails.length > 0, refused);
+    assert.deepEqual((await dryRunInPool(pool, f, flow)).results, here.results);
   }
 });
 
