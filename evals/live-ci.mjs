@@ -1,21 +1,19 @@
-// Record the agent runs a change claims, again, live, in CI with the repository's own key (rule X10,
-// docs/design/agent-evals.md, decision of 14 December 2026).
+// Record the agent runs a change claims, again, live, by hand with a key (rule X10, docs/design/agent-evals.md).
+// It calls the model, which costs money, so no workflow runs it (Kim, 19 December 2026).
 //
 // grade-runs.mjs replays a recorded run's scripts, so it can show the script passes the base
-// branch's cases, but not that a model wrote it. This job closes that gap: when a pull request
+// branch's cases, but not that a model wrote it. This run closes that gap: when a change
 // changes what the model sees (evals/modelView.mjs), it sends the cases the change's run records
-// claim as passes through the real chat loop and the model, with the key held by GitHub, and scores
+// claim as passes through the real chat loop and the model, with your key, and scores
 // them against the base branch's case definitions (the change's own for cases new in it), at the
 // effort the run recorded. A case that fails live is run once more; a case that fails twice fails
-// the job. The runner and assertion code are still the change's own, so this shows a model passes
-// the cases with this code, not that the code is honest: review the diff before approving the run.
+// the run. The runner and assertion code are still the change's own, so this shows a model passes
+// the cases with this code, not that the code is honest: review the diff before you run it.
 //
-//   node evals/live-ci.mjs --base HEAD^1            CI (the Agent live workflow)
-//   node evals/live-ci.mjs --base origin/main --dry-run    print the cases it would run, no key needed;
-//                                                    in CI it writes needed=true|false to GITHUB_OUTPUT
+//   node evals/live-ci.mjs --base origin/main              run them; needs a key
+//   node evals/live-ci.mjs --base origin/main --dry-run    print the cases it would run, no key needed
 //
-// Flags: --head REF (the workflow passes HEAD^2 on a pull request and HEAD on a dispatch; default
-// HEAD^2 on a merge commit, else HEAD), --out DIR (run files, default
+// Flags: --head REF (default HEAD^2 on a merge commit, else HEAD), --out DIR (run files, default
 // a temporary folder), --max-cases N (default 30), --max-calls N (default 300, across both tries).
 // With no key (ANTHROPIC_API_KEY or STEMMA_ANTHROPIC_API_KEY) it says so and exits 0.
 
@@ -146,7 +144,7 @@ async function main() {
   for (const p of plan) if (p.fresh.length) say(`New in this change, scored against its own definition: ${p.fresh.map(plain).join(', ')}.`);
   if (values['dry-run']) { needed = true; finish(0); return; }
   if (!process.env.ANTHROPIC_API_KEY && !process.env.STEMMA_ANTHROPIC_API_KEY) {
-    say('::notice::No ANTHROPIC_API_KEY secret reached this job, so nothing ran. Add it as a secret of the agent-live environment (Settings > Environments > agent-live), not as a repository secret, which any workflow can read.');
+    say('::notice::No STEMMA_ANTHROPIC_API_KEY or ANTHROPIC_API_KEY is set, so nothing ran.');
     finish(0); return;
   }
 

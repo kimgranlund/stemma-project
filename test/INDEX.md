@@ -82,7 +82,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `letteringPieces.test.js` | The lettering pieces fixture (test/fixtures/lettering/pieces.json, #386) holds what scripts/lettering-fit.mjs needs: each image's hash and size, a pen with its source, and copies … |
 | `linkRoute.test.js` | A show link (src/ui/linkRoute.js): the hash opens glyphs in the Line scene and a master, as Glyphs' URL scheme adds a tab of glyphs; a project the session cannot open is said in … |
 | `lint.test.js` | The lint checks' helpers that have logic of their own: proseStrings, the string reader behind the glossary check (N1). |
-| `liveCi.test.js` | The keyed CI job (evals/live-ci.mjs, rule X10): which cases a change's runs claim, and the bar they are run against live. |
+| `liveCi.test.js` | The live re-run of a change's recorded runs (evals/live-ci.mjs, rule X10): which cases they claim, and the bar they are run against. |
 | `manyGlyphs.test.js` | A font with 65,535 glyphs opens, saves and reloads on a small stack (issue #481). |
 | `markdown.test.js` | Tests `src/agent/markdown.js`. |
 | `marks.test.js` | Mark and mkmk positioning in exported static fonts (src/export/marks.js, src/export/tables.js), with the fixture of issue #81 and no precomposed glyph, so only GPOS can stack the … |

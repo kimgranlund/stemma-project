@@ -1,7 +1,8 @@
-// The keyed CI job (evals/live-ci.mjs, rule X10): which cases a change's runs claim, and the bar they
-// are run against live. The model call itself needs the key and runs only in the Agent live workflow.
+// The live re-run of a change's recorded runs (evals/live-ci.mjs, rule X10): which cases they claim, and the bar
+// they are run against. The model call itself needs a key and runs by hand, never in CI; the test below holds that.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
 import { casesToRun, liveCases, effortOf, plain } from '../evals/live-ci.mjs';
 
 const rec = (id, extra = {}) => ({ id, pass: true, script: ['status'], ...extra });
@@ -45,4 +46,15 @@ test('the live run uses the effort the runs were recorded at, when they agree', 
 test('text from the model cannot issue a workflow command or break the log line', () => {
   assert.equal(plain('ok\n::add-mask::x'), 'ok : :add-mask: :x');
   assert.ok(!plain('a\n::error::b').includes('::'));
+});
+
+test('no workflow is given a model key or runs a script that calls the model (Kim, 19 December 2026)', () => {
+  const dir = new URL('../.github/workflows/', import.meta.url);
+  const files = readdirSync(dir).filter((f) => /\.ya?ml$/.test(f));
+  assert.ok(files.includes('check.yml'));
+  for (const f of files) {
+    // What runs, not what a comment says.
+    const text = readFileSync(new URL(f, dir), 'utf8').split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
+    assert.doesNotMatch(text, /ANTHROPIC|live-ci|agent-run/, f);
+  }
 });
