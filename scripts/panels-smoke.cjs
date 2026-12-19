@@ -223,6 +223,9 @@ async function run(browser, scheme) {
   check(opened >= 100 && opened < 1000 && counted === '1001', `${scheme}: Kerning draws part of 1,000 pairs and says how many rows there are`, `${opened} drawn, aria-rowcount ${counted}`);
   await page.locator(`${K} tr[data-kern-pair]`).last().scrollIntoViewIfNeeded();
   check(await pairsOver(opened), `${scheme}: Kerning draws more pairs as the end of the list nears the view`, `${await drawnPairs()} drawn`);
+  const grown = await drawnPairs();
+  await page.locator(`${K} tr[data-kern-pair]`).last().scrollIntoViewIfNeeded();
+  check(await pairsOver(grown), `${scheme}: Kerning goes on drawing pairs each time the end nears`, `${grown}, then ${await drawnPairs()}`);
   // In value order the tightest pair is first. Loosened the most, it moves to the end, past the rows drawn; focus goes along.
   const first = 'n o';
   await page.fill(`${row(first)} [data-act="value"]`, '500');
@@ -238,6 +241,8 @@ async function run(browser, scheme) {
   // A change from elsewhere (the agent, an undo) that puts 300 pairs before the row being typed in leaves it there.
   await page.click(`${K} [data-kerning-list] th [data-sort="left"]`);
   await page.waitForTimeout(50);
+  const sorted = await drawnPairs();
+  check(sorted < full, `${scheme}: Kerning's list starts short again with a new sort`, `${full}, then ${sorted}`);
   const typing = await focusPair(60);
   await page.evaluate(() => {
     const s = window.stemma.session, more = Object.fromEntries(Array.from({ length: 300 }, (_, i) => [`b${i}`, -1]));

@@ -164,7 +164,7 @@ function Pane({ ui, session, head }) {
   // focus is still on the page (scripts/panels-smoke.cjs drives each case).
   const keys = createMemo(() => list().rows.map(rowKey));
   const byKey = createMemo(() => new Map(list().rows.map((r) => [rowKey(r), r])));
-  // A font can hold thousands of pairs, and a row costs about 0.15 ms to build, so the list starts with a page of rows and
+  // A font can hold thousands of pairs, and every row costs time to build, so the list starts with a page of rows and
   // grows as its end nears the view. A row once drawn stays until the search or the sort changes.
   const [limit, setLimit] = createSignal(ROWS_PAGE);
   const [held, setHeld] = createSignal(/** @type {string | null} */ (null));
