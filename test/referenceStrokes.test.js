@@ -91,6 +91,19 @@ test('the strokes eval image is rendered from MONO_HO', async () => {
   assert.deepEqual(file, await renderPNG(MONO_HO, { width: 900, height: 560, k: 0.7, ox: 30, oy: 520 }), 'evals/images/monoline-ho.png is rendered from MONO_HO');
 });
 
+test('two arms run on through a junction as one stroke while they turn under JOIN_TURN (#514)', async () => {
+  // Three thin arms from one point: the first two turn by the angle given, and the third turns further from both.
+  const arm = (/** @type {number} */ deg) => {
+    const a = (deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+    return [[0, -8], [330, -8], [330, 8], [0, 8]].map(([x, y]) => [Math.round(350 + x * c - y * s), Math.round(350 + x * s + y * c)]);
+  };
+  for (const [turn, count] of [[44, 2], [62, 3]]) {
+    const session = await placed([180, turn, 270 + turn / 2].map(arm), 'Y.r');
+    const r = /** @type {any} */ (await runCommand(session, 'reference {"action":"strokes","glyph":"Y.r","apply":false}'));
+    assert.equal(r.count, count, `${count} strokes where two arms turn ${turn} degrees`);
+  }
+});
+
 test('a square loop keeps its four corners, with its seam in the middle of its left side', async () => {
   const session = await placed([rect(0, 0, 700, 700), rect(80, 80, 620, 620).reverse()], 'box');
   const r = /** @type {any} */ (await runCommand(session, 'reference {"action":"strokes","glyph":"box","apply":false}'));

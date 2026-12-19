@@ -151,6 +151,9 @@ export const EXTREMUM_MARGIN = 0.02;
 /** Degrees of turn below which a node is not a corner, and a smooth node not a kink (measures and addExtremes, #483). */
 export const CORNER_TOLERANCE = 0.5;
 
+/** Degrees of turn below which two strokes run on through a junction as one (the stroke reader, the joined skeleton; #514). */
+export const JOIN_TURN = 50;
+
 /**
  * The turn, in degrees, that rounding to whole units alone can give a handle this long: its tip can move up to half a unit
  * each way, about atan(0.71 / length), more for short handles. @param {number} length
