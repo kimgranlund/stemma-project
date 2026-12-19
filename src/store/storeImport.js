@@ -75,7 +75,7 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
       // of the folder's lock, so no other tab saves between the files and their recovery.
       const journal = [...tree.keys()].some((p) => p.endsWith('cache/journal.jsonl'));
       const read = journal
-        ? await holding(id, async () => { await eachFile(tree, ([p, d]) => projectFS(id).write(p, d)); return loadProject(projectFS(id)); })
+        ? await holding(id, async () => { await withRoom(id, () => eachFile(tree, ([p, d]) => projectFS(id).write(p, d))); return loadProject(projectFS(id)); })
         : (await writeProject(id, [...tree]), await loadProject(createMemoryFS([...tree])));
       const { font, report, unknownWords, skills } = read;
       return { projectId: id, font, report, unknownWords, skills };

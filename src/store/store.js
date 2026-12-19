@@ -105,7 +105,7 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
   async function unremember(id) {
     const fs = projectFS(id), root = await shallowRoot(fs);
     if (root == null) return;
-    await reopener.drop(fs, root);
+    await reopener.drop(fs, root).catch(() => {}); // with the token gone an open uses no cache, so one that cannot be removed stops nothing
     await fs.remove(join(root, SAVE_TOKEN));
   }
 
@@ -176,6 +176,7 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
       const { entries: trashEmptied } = await trashEntries();
       await holding('trash', () => rootFS.removeTree('trash'));
       const reopenCaches = await reopener.dropAll();
+      reopener.room();
       if (held) held.known.reopenOff = held.known.token;
       const removed = [], kept = [];
       for (const u of await unfinished()) {
@@ -237,13 +238,14 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
         font = { ...font, project: { ...(font.project ?? {}), dir: null, manifest: { ...(font.project?.manifest ?? {}), id } } };
       }
       const known = remember ? (held?.id === id ? held.known : savedState()) : null;
-      if (full && known) { known.disk = null; known.listing = null; }
+      if (known && (full || known.unsure)) { known.disk = null; known.listing = null; known.unsure = false; }
       // Held while saving: a safe write replaces stemma.json by a rename, so for a moment it is not there.
-      const write = (/** @type {any[]} */ changes) => saveProject(projectFS(id), font, { history: changes, sessionId, now, extraFiles, removeFiles, unknownWords, unknownWordsBase, known });
-      const r = await holding(id, () => reopener.withRoom(id, () => write(history), async () => {
-        // A batch that was ready holds this save's history lines already: finished here, they are not added again.
+      const write = (opts = {}) => saveProject(projectFS(id), font, { history, sessionId, now, extraFiles, removeFiles, unknownWords, unknownWordsBase, known, ...opts });
+      const r = await holding(id, () => reopener.withRoom(id, write, async (/** @type {any} */ err) => {
         const root = await shallowRoot(projectFS(id)) ?? font.project?.dir;
-        return write(root != null && await recoverJournal(projectFS(id), root) === 'finished' ? [] : history);
+        if (root != null) await recoverJournal(projectFS(id), root);
+        // This save's own batch, finished here, holds its history lines and word counts already: they are not added again.
+        return write(err.batchReady ? { history: [], unknownWordsBase: unknownWords } : {});
       }));
       const base = keep(id, font, known, r);
       return { projectId: id, root: r.root, written: r.written, removed: r.removed, unchanged: r.unchanged, manifest: r.manifest, glyphIds: r.glyphIds, unknownWords: r.unknownWords, compared: r.compared, full: r.full, listed: r.listed, base };
@@ -353,7 +355,7 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
       const next = { ...manifest, id, name, created: iso, copiedFrom: { id: manifest.id ?? projectId, name: manifest.name ?? null, at: iso } };
       const fs = projectFS(id);
       try {
-        await holding(id, async () => {
+        await holding(id, () => reopener.withRoom(id, async () => {
           // The tree is re-based on the folder that holds the .stemma folder, so sources kept beside it
           // (sources.designspace "../src/…") land beside the copy's folder in the same place.
           const parent = dirname(root);
@@ -366,7 +368,7 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
             await fs.write(rel != null ? join(newRoot, rel) : q, d);
           }
           await fs.write(join(newRoot, 'stemma.json'), new TextEncoder().encode(JSON.stringify(next, null, 2) + '\n'));
-        });
+        }));
       } catch (err) {
         await holding(id, () => trash(id)).catch(() => {}); // the copy's own error is the one to report
         throw err;
@@ -398,9 +400,9 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
 
     async importFiles(req) { return imported(await importer.importFiles(req)); },
 
-    /** Sync the project to its linked folder on disk (storeLinked.js, syncToLinked); the next save then compares every file. */
+    /** Sync the project to its linked folder on disk (storeLinked.js, syncToLinked); the next save then compares every file. What is known of them stays, for the reopen cache. */
     async syncLinked({ projectId, linkedFS }) {
-      forget(projectId);
+      if (held?.id === projectId) held.known.unsure = true;
       return holding(projectId, () => syncToLinked(projectFS(projectId), linkedFS));
     },
 

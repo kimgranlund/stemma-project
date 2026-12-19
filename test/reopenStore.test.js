@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createMemoryFS } from '../src/store/fs.js';
+import { createMemoryFS, eachFile } from '../src/store/fs.js';
 import { createProjectStore } from '../src/store/store.js';
 import { sourcesPrefix } from '../src/store/project.js';
 import { reopenPrefixFits } from '../src/store/reopenCache.js';
@@ -232,6 +232,13 @@ test('the cache stays out of everything that leaves the project, and an import n
 /** An error as a full disk gives. */
 const full = () => Object.assign(new Error('no room'), { name: 'QuotaExceededError' });
 
+/** The project's cache written by a tab of its own: a store that ran out of room writes none. @param {any} h */
+async function refill(h) {
+  const w = createProjectStore(h.root, { remember: true, locks: h.locks, reopenFrom: 1 });
+  await w.load({ projectId: h.projectId });
+  assert.equal((await bring(w)).at(-1), 'done');
+}
+
 test('a save or an import that runs out of room takes the caches away and goes through; without one it fails as before', async () => {
   const h = await cached();
   // A second project in the same storage, with a cache of its own.
@@ -250,16 +257,19 @@ test('a save or an import that runs out of room takes the caches away and goes t
   assert.equal(lines(h.root), 1);
 
   // A batch that was ready when the room ran out holds its history lines: they are not added twice.
-  await bring(h.store);
+  await refill(h);
   const rename = h.root.rename;
   h.root.rename = async (/** @type {string} */ x, /** @type {string} */ y) => { if (cacheFiles(h.root).length && /n\.glif$/.test(y)) throw full(); return rename.call(h.root, x, y); };
   const twice = wider(saved, 'n');
-  await h.store.save({ font: twice, history: [{ why: 'Wider', glyphs: ['n'] }] });
+  const words = { version: 1, words: [{ term: 'spur', count: 1, firstSeen: '2026-12-19', lastSeen: '2026-12-19' }] };
+  await h.store.save({ font: twice, history: [{ why: 'Wider', glyphs: ['n'] }], unknownWords: words });
   h.root.rename = rename;
   assert.deepEqual([lines(h.root), await sourcesMatch(h.root, twice)], [2, []]);
+  const queue = JSON.parse(new TextDecoder().decode(h.root.files.get(`${h.at}/vocab/unknown.json`)));
+  assert.equal(queue.words.find((/** @type {any} */ w) => w.term === 'spur')?.count, 1, 'nor the words it counted');
 
   // An import, with the first project's cache in the way.
-  await bring(h.store);
+  await refill(h);
   h.root.write = limited;
   const apart = createProjectStore(createMemoryFS(), { locks: null });
   const zip = (await apart.exportZip({ projectId: (await apart.save({ font: createSampleFont() })).projectId })).bytes;
@@ -273,11 +283,114 @@ test('a save or an import that runs out of room takes the caches away and goes t
   // And any other failure is not tried again.
   h.root.write = write;
   await h.store.save({ font: wider(twice, 'o') });
-  await bring(h.store);
+  await refill(h);
   let tries = 0;
   h.root.write = async (/** @type {string} */ p, /** @type {any} */ d) => { if (/journal/.test(p)) { tries++; throw new Error('broken'); } return write.call(h.root, p, d); };
   await assert.rejects(h.store.save({ font: wider(twice, 'v') }), /broken/);
   assert.deepEqual([tries, cacheFiles(h.root).length > 0], [1, true]);
+});
+
+test('a save out of room behind a batch another tab left ready finishes that batch and still writes its own history', async () => {
+  const h = await cached();
+  const other = createProjectStore(h.root, { remember: true, locks: h.locks });
+  const { font } = await other.load({ projectId: h.projectId });
+  const rename = h.root.rename;
+  h.root.rename = async () => { throw new Error('the tab died'); };
+  await assert.rejects(other.save({ font: wider(font, 'o'), history: [{ why: 'Theirs', glyphs: ['o'] }] }), /died/);
+  h.root.rename = rename;
+  const write = h.root.write;
+  h.root.write = async (/** @type {string} */ p, /** @type {any} */ d) => { if (cacheFiles(h.root).length) throw full(); return write.call(h.root, p, d); };
+  const mine = wider(h.font, 'n');
+  await h.store.save({ font: mine, history: [{ why: 'Mine', glyphs: ['n'] }] });
+  const log = new TextDecoder().decode(h.root.files.get(`${h.at}/history/index.jsonl`));
+  assert.deepEqual([log.split('"Theirs"').length, log.split('"Mine"').length, await sourcesMatch(h.root, mine)], [2, 2, []]);
+});
+
+test('a write that fails ends every write under way before it is tried again (eachFile)', async () => {
+  /** @type {number[]} */
+  const started = [];
+  let under = 0;
+  const run = eachFile(Array.from({ length: 50 }, (_, i) => i), async (i) => {
+    started.push(i); under++;
+    await new Promise((r) => setTimeout(r, i === 1 ? 0 : 5));
+    under--;
+    if (i < 3) throw new Error(`item ${i}`);
+  }, 4);
+  await assert.rejects(run, /item 1/, 'the first failure is the one thrown');
+  assert.deepEqual([started, under], [[0, 1, 2, 3], 0]);
+  await new Promise((r) => setTimeout(r, 12));
+  assert.equal(started.length, 4, 'nothing starts later');
+});
+
+test('a copy, and an import whose save was cut short, take the caches away when room runs out', async () => {
+  const h = await cached();
+  const write = h.root.write;
+  const limited = async (/** @type {string} */ p, /** @type {any} */ d) => { if (cacheFiles(h.root).length) throw full(); return write.call(h.root, p, d); };
+  h.root.write = limited;
+  const copy = await h.store.copy({ projectId: h.projectId, familyName: 'Copy' });
+  h.root.write = write;
+  assert.deepEqual([cacheFiles(h.root), (await h.store.load({ projectId: copy.projectId })).font.familyName.length > 0], [[], true]);
+
+  await refill(h);
+  const apart = createMemoryFS(), there = createProjectStore(apart, { locks: null });
+  const { projectId, root } = await there.save({ font: createSampleFont() });
+  const rename = apart.rename;
+  apart.rename = async () => { throw new Error('the tab died'); };
+  await assert.rejects(there.save({ font: wider(createSampleFont(), 'n') }), /died/);
+  apart.rename = rename;
+  const at = `projects/${projectId}/`;
+  const files = [...apart.files].map(([p, d]) => [p.slice(at.length), d]);
+  assert.ok(files.some(([p]) => p === `${root}/cache/journal.jsonl`));
+  h.root.write = limited;
+  const r = await createProjectStore(h.root, { remember: true, locks: h.locks }).importFiles({ files });
+  assert.deepEqual([r.report.recovered, cacheFiles(h.root)], ['finished', []]);
+});
+
+test('a store that ran out of room writes no cache until storage is freed', async () => {
+  const h = await cached();
+  const write = h.root.write;
+  h.root.write = async (/** @type {string} */ p, /** @type {any} */ d) => { if (cacheFiles(h.root).length) throw full(); return write.call(h.root, p, d); };
+  await h.store.save({ font: wider(h.font, 'n') });
+  h.root.write = write;
+  assert.deepEqual(await bring(h.store), ['off']);
+  await h.store.save({ font: wider(h.font, 'o') });
+  assert.deepEqual(await bring(h.store), ['off'], 'nor after a later save');
+  await h.store.freeStorage();
+  await h.store.save({ font: wider(h.font, 'v') });
+  assert.equal((await bring(h.store)).at(-1), 'done');
+  // The cache's own write filled the disk.
+  await h.store.save({ font: wider(h.font, 'n') });
+  h.root.write = async (/** @type {string} */ p, /** @type {any} */ d) => { if (CACHE.test(p)) throw full(); return write.call(h.root, p, d); };
+  assert.deepEqual(await bring(h.store), ['failed']);
+  h.root.write = write;
+  await h.store.save({ font: wider(h.font, 'o') });
+  assert.deepEqual(await bring(h.store), ['off']);
+});
+
+test('a save followed by a linked sync still gets its cache, and the next save compares every file', async () => {
+  const { root, locks, store, font, projectId } = await cached();
+  await store.save({ font: wider(font, 'n') });
+  await store.syncLinked({ projectId, linkedFS: createMemoryFS() });
+  assert.equal((await bring(store)).at(-1), 'done');
+  assert.equal((await opened(root, locks, projectId)).r.fromCache, true);
+  const saves = [await store.save({ font: wider(font, 'n') }), await store.save({ font: wider(font, 'n') })];
+  assert.deepEqual(saves.map((s) => s.full), [true, false]);
+});
+
+test('a cache that cannot be read or removed stops no deletion, no freeing and no storage report', async () => {
+  const h = await cached();
+  const b = createProjectStore(h.root, { remember: true, locks: h.locks, reopenFrom: 1 });
+  const second = await b.save({ font: createSampleFont() });
+  await b.load({ projectId: second.projectId });
+  await bring(b);
+  const { read, remove } = h.root;
+  const broken = (/** @type {string} */ p) => CACHE.test(p) && p.startsWith(h.at);
+  h.root.read = async (/** @type {string} */ p) => { if (broken(p)) throw new Error('NotReadable'); return read.call(h.root, p); };
+  h.root.remove = async (/** @type {string} */ p) => { if (broken(p)) throw new Error('in use'); return remove.call(h.root, p); };
+  assert.ok((await h.store.storage()).reopenCaches > 1);
+  assert.equal((await h.store.freeStorage()).reopenCaches, 1, 'the other project gives up its cache');
+  await h.store.remove({ projectId: h.projectId, permanently: true });
+  assert.deepEqual([...h.root.files.keys()].filter((p) => p.startsWith(`projects/${h.projectId}/`)), []);
 });
 
 test('storage says what the caches take, and freeing it clears them until the next save', async () => {

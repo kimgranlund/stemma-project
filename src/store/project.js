@@ -78,12 +78,13 @@ export const JOURNAL = 'cache/journal.jsonl';
  *     layer of an unchanged glyph again. The bytes are the object disk holds, so they are in memory once. Keyed by object: the font is immutable apart from glyph-id
  *     fills, which make a new glyph record in saveProject.
  *   reopen: the parts of the reopen cache this store wrote or opened (reopenCache.js, its record).
+ *   unsure: the next save compares every file all the same (a linked sync ran), though disk and listing still hold.
  *   reopenOff: a token at which that cache is not to be written: it failed, or the person freed its room.
- * @typedef {{ disk: Map<string, Uint8Array> | null, token: string | null, listing: Set<string> | null, glifs: WeakMap<object, { glyph: object, isDefault: boolean, bytes: Uint8Array }>, reopen: { parts: any[] }, reopenOff: string | null }} SavedState
+ * @typedef {{ disk: Map<string, Uint8Array> | null, token: string | null, listing: Set<string> | null, glifs: WeakMap<object, { glyph: object, isDefault: boolean, bytes: Uint8Array }>, reopen: { parts: any[] }, reopenOff: string | null, unsure: boolean }} SavedState
  * @returns {SavedState}
  */
 export function savedState() {
-  return { disk: null, token: null, listing: null, glifs: new WeakMap(), reopen: { parts: [] }, reopenOff: null };
+  return { disk: null, token: null, listing: null, glifs: new WeakMap(), reopen: { parts: [] }, reopenOff: null, unsure: false };
 }
 
 // ---------------------------------------------------------------- find
@@ -441,7 +442,10 @@ const sameBytes = (a, b) => !!a && a.length === b.length && a.every((v, i) => v 
 
 // ---------------------------------------------------------------- journal
 
-/** first: a path of changes renamed into place before any other (SAVE_TOKEN). */
+/**
+ * first: a path of changes renamed into place before any other (SAVE_TOKEN). An error thrown once the batch
+ * is marked ready carries batchReady: recoverJournal finishes it, so a caller that tries again adds nothing twice.
+ */
 async function writeBatch(fs, root, changes, removals, { first = null } = {}) {
   if (!changes.size && !removals.length) return;
   const journal = join(root, JOURNAL);
@@ -449,10 +453,15 @@ async function writeBatch(fs, root, changes, removals, { first = null } = {}) {
   await fs.write(journal, JSON.stringify({ begin: Date.now(), files, remove: removals }) + '\n');
   await eachFile(changes, ([p, bytes]) => fs.write(p + TMP, bytes));
   await fs.write(journal, JSON.stringify({ begin: Date.now(), files, remove: removals }) + '\n' + JSON.stringify({ ready: true }) + '\n');
-  if (first && changes.has(first)) await fs.rename(first + TMP, first);
-  await eachFile(files.filter((p) => p !== first), (p) => fs.rename(p + TMP, p));
-  await eachFile(removals, (p) => fs.remove(p));
-  await fs.remove(journal);
+  try {
+    if (first && changes.has(first)) await fs.rename(first + TMP, first);
+    await eachFile(files.filter((p) => p !== first), (p) => fs.rename(p + TMP, p));
+    await eachFile(removals, (p) => fs.remove(p));
+    await fs.remove(journal);
+  } catch (err) {
+    if (err && typeof err === 'object') /** @type {any} */ (err).batchReady = true;
+    throw err;
+  }
 }
 
 /** Finish or roll back a save that was interrupted. Returns 'finished', 'rolled back' or null. */

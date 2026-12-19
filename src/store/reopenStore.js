@@ -8,7 +8,7 @@
 // Exports: createReopener.
 
 import { sourcesPrefix, SAVE_TOKEN, JOURNAL } from './project.js';
-import { openReopenCache, reopenFS, reopenJob, removeReopenCache, reopenCacheBytes } from './reopenCache.js';
+import { openReopenCache, reopenFS, reopenJob, removeReopenCache, reopenCacheBytes, REOPEN_DIR } from './reopenCache.js';
 import { join, toText } from '../formats/filePaths.js';
 import { ulid } from '../core/ids.js';
 
@@ -23,6 +23,8 @@ const storageFull = (err) => err?.name === 'QuotaExceededError';
  */
 export function createReopener({ rootFS, projectFS, rootOf, locks, lockName, remember, from }) {
   const on = remember && !!locks;
+  /** The disk filled up while this store wrote: a cache written again would take the room the next save needs, so none is until room() says there is some. */
+  let noRoom = false;
 
   /** The project's folder with its sources read from the cache, and the cache's parts; null where there is none to use. @param {any} fs @param {string | null} root @param {string | null} token */
   async function open(fs, root, token) {
@@ -40,7 +42,7 @@ export function createReopener({ rootFS, projectFS, rootOf, locks, lockName, rem
    */
   async function step({ id, root, manifest, known }) {
     const { token, disk, listing } = known;
-    if (!on || root == null || token == null || !disk || !listing || known.reopenOff === token) return 'off';
+    if (!on || noRoom || root == null || token == null || !disk || !listing || known.reopenOff === token) return 'off';
     const prefix = sourcesPrefix(root, manifest);
     let n = 0;
     for (const p of listing) if (p.startsWith(`${prefix}/`) && ++n >= from) break;
@@ -51,7 +53,8 @@ export function createReopener({ rootFS, projectFS, rootOf, locks, lockName, rem
       if (toText(await fs.read(join(root, SAVE_TOKEN))) !== token || await fs.read(join(root, JOURNAL)) != null) return 'off';
       try {
         return await reopenJob(fs, root, { token, prefix, listing, disk, record: known.reopen, mint: () => ulid() });
-      } catch {
+      } catch (err) {
+        if (storageFull(err)) noRoom = true;
         // The cache is only a faster open: without it the project opens as before.
         known.reopen.parts = [];
         known.reopenOff = token;
@@ -63,7 +66,7 @@ export function createReopener({ rootFS, projectFS, rootOf, locks, lockName, rem
 
   /** Take a project's cache away, inside its lock; whether there was one. @param {any} fs @param {string | null} root */
   async function drop(fs, root) {
-    if (root == null || !(await reopenCacheBytes(fs, root))) return false;
+    if (root == null || !(await fs.children(join(root, REOPEN_DIR))).length) return false;
     await removeReopenCache(fs, root);
     return true;
   }
@@ -71,12 +74,15 @@ export function createReopener({ rootFS, projectFS, rootOf, locks, lockName, rem
   /** Project ids with a folder here. */
   const ids = async () => (await rootFS.children('projects')).filter((/** @type {string} */ n) => n.endsWith('/')).map((/** @type {string} */ n) => n.slice(0, -1));
 
-  /** Take every project's cache away, passing over a project in use, the caller's own included while it holds that lock; how many went. */
+  /** Take every project's cache away, passing over a project in use, the caller's own included while it holds that lock, and one whose cache cannot be removed; how many went. */
   async function dropAll() {
     if (!locks) return 0; // no store has written one
     let n = 0;
     for (const id of await ids()) {
-      await locks.request(lockName(id), { ifAvailable: true }, async (/** @type {any} */ lock) => { if (lock && await drop(projectFS(id), await rootOf(projectFS(id)))) n++; });
+      await locks.request(lockName(id), { ifAvailable: true }, async (/** @type {any} */ lock) => {
+        // One project's cache that cannot be removed must not keep the others', or stop the save or the freeing this is for.
+        if (lock && await (async () => drop(projectFS(id), await rootOf(projectFS(id))))().catch(() => false)) n++;
+      });
     }
     return n;
   }
@@ -93,17 +99,21 @@ export function createReopener({ rootFS, projectFS, rootOf, locks, lockName, rem
 
   /**
    * Run a write that may run out of room, inside project id's lock; where it does, take the caches away
-   * and run it once more.
-   * @template T @param {string} id @param {() => Promise<T>} write @param {() => Promise<T>} [again] @returns {Promise<T>}
+   * and run it once more, again being told the error.
+   * @template T @param {string} id @param {() => Promise<T>} write @param {(err: any) => Promise<T>} [again] @returns {Promise<T>}
    */
   async function withRoom(id, write, again = write) {
     try { return await write(); } catch (err) {
       if (!storageFull(err)) throw err;
-      const own = await drop(projectFS(id), await rootOf(projectFS(id)));
+      const own = await (async () => drop(projectFS(id), await rootOf(projectFS(id))))().catch(() => false); // the write's own error is the one to report
       if (!(await dropAll()) && !own) throw err;
-      return again();
+      noRoom = true;
+      return again(err);
     }
   }
 
-  return { open, step, drop, dropAll, bytes, withRoom };
+  /** The person freed storage: caches may be written again. */
+  const room = () => { noRoom = false; };
+
+  return { open, step, drop, dropAll, bytes, withRoom, room };
 }

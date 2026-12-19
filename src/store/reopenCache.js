@@ -231,7 +231,7 @@ async function fill(fs, todo, disk, partBytes) {
 export async function reopenCacheBytes(fs, root) {
   const dir = join(root, REOPEN_DIR);
   if (!(await fs.children(dir)).length) return 0;
-  const index = await readIndex(fs, dir);
+  const index = await readIndex(fs, dir).catch(() => null); // an index that cannot be read counts as none
   return Math.max(1, (index?.parts ?? []).reduce((n, p) => n + p.length, 0));
 }
 
