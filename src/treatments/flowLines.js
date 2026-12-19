@@ -20,7 +20,7 @@
 // instead (skeleton.js), and branchStrands spreads strands along each of its branches the same
 // way, from that branch's lines across (slice 3).
 
-import { polygonArea, pointInPolygon, cubicAt, lineIntersection } from '../core/geometry.js';
+import { polygonArea, pointInPolygon, cubicAt, lineIntersection, round2 as round } from '../core/geometry.js';
 import { segmentsOf, segmentCubic } from '../core/model.js';
 
 /** @import { Vec } from '../core/types.js' */
@@ -454,4 +454,3 @@ export function strandOutline(c, half, sign, ends) {
   return sign > 0 ? loop : loop.reverse();
 }
 
-const round = (/** @type {number} */ v) => Math.round(v * 100) / 100;

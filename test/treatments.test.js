@@ -1247,8 +1247,16 @@ test('#461 slice 2b: the inline draws T, H, L and a plus in both masters with th
   const lowest = (/** @type {any} */ r) => Math.min(...r.loops[0].map((/** @type {any} */ p) => p.y));
   assert.ok(Math.abs(lowest(T.plan('m-light')) - 42.5) < 0.01, `the stem's channel stops 42.5 above the foot, not ${lowest(T.plan('m-light'))}`);
   assert.ok(Math.abs(lowest(T.plan('m-light', { endWall: 10 })) - 10) < 0.01, 'endWall 10 stops it 10 above');
-  for (const ew of [-1, 0, 0.001]) assert.match(T.plan('m-light', { endWall: ew }).reason, /endWall must be a length more than 0/);
+  for (const ew of [-1, 0, 0.001]) assert.match(T.plan('m-light', { endWall: ew }).reason, ew > 0 ? /endWall must be a length more than 0.*, which rounds to 0\)$/ : /endWall must be a length more than 0.*\(it is -?\d\)$/);
   assert.match(T.plan('m-light', { end: 'through' }).reason, /end through is not built yet \(#519\)/);
+});
+
+test('an inline refused for want of length says what helps, and that does (#531)', () => {
+  const bar = inlineGlyph([[[0, 0], [100, 0], [100, 120], [0, 120]]]);
+  assert.match(bar.plan('m-light', { width: 30 }).reason, /shorter than twice the inline's width; give a smaller endWall/);
+  // A narrower channel alone is refused again, because its end walls grow.
+  assert.match(bar.plan('m-light', { width: 24 }).reason, /give a smaller endWall/);
+  assert.equal(bar.plan('m-light', { width: 30, endWall: 10 }).reason, undefined);
 });
 
 test('#461 slice 2b: corners are found on each master\'s own centre line, so mitres sit on their own corners', () => {
@@ -1437,6 +1445,8 @@ test('#461 slice 2b: distanceToEdges gives the exact distance to the nearest edg
   let seed = 11;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const loops = [[[0, 0], [400, 0], [400, 700], [0, 700]], [[80, 80], [80, 310], [320, 310], [320, 80]], [[150, 400], [300, 450], [200, 640]]].map((l) => l.map(([x, y]) => ({ x, y })));
+  // Many short edges: the nearest one often lies in a side column of a ring of cells.
+  loops.push(Array.from({ length: 100 }, (_, i) => ({ x: 600 + 90 * Math.cos(i * Math.PI / 50), y: 350 + 90 * Math.sin(i * Math.PI / 50) })));
   const brute = (/** @type {{ x: number, y: number }} */ p) => Math.min(...loops.flatMap((l) => l.map((a, i) => { const b = l[(i + 1) % l.length], dx = b.x - a.x, dy = b.y - a.y, t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy))); return Math.hypot(a.x + dx * t - p.x, a.y + dy * t - p.y); })));
   for (const size of [4, 16, 100]) {
     const dist = distanceToEdges(loops, size);
@@ -1444,7 +1454,9 @@ test('#461 slice 2b: distanceToEdges gives the exact distance to the nearest edg
       const p = { x: rnd() * 1000 - 300, y: rnd() * 1300 - 300 };
       assert.ok(Math.abs(dist(p) - brute(p)) < 1e-9, `size ${size} at ${p.x}, ${p.y}: ${dist(p)} against ${brute(p)}`);
     }
+    for (const p of [{ x: -5000, y: 300 }, { x: 200, y: 9000 }]) assert.ok(Math.abs(dist(p) - brute(p)) < 1e-9, `size ${size}, far outside the grid`);
   }
+  for (const none of [[], [[]]]) assert.equal(distanceToEdges(none, 4)({ x: 0, y: 0 }), Infinity, 'no edge is nowhere near');
 });
 
 test('#461 slice 2b: joinedSkeleton returns the pieces it added, as the strokes\' own points', () => {
