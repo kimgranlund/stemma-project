@@ -23,7 +23,7 @@ import { designAxesOf } from './designspace.js';
 
 /** Why a layer with a path drawn for one master (Path.perMaster) does not blend: a live hatch, and one baked into nodes. */
 export const PER_MASTER = 'a hatch is drawn per master and does not interpolate';
-export const BAKED_PER_MASTER = 'its lines are a baked hatch, drawn per master, so they do not interpolate; the designer can clear the mark (deleteHatchMark) once they correspond';
+export const BAKED_PER_MASTER = 'its lines are a baked hatch, drawn per master, so they do not interpolate; deleteHatchMark clears the mark once they correspond';
 
 /**
  * The reason these paths do not blend between masters, or null. A live hatch is named first: it is the one to remove.

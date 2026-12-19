@@ -3938,6 +3938,111 @@
      "left": 96.25
     }
    ]
+  },
+  {
+   "id": "image-trace-tight-loop",
+   "category": "image",
+   "glyph": "n",
+   "master": "Light",
+   "images": [
+    "images/tight-l.png"
+   ],
+   "turns": [
+    "Here's my script l, one plain pen line with a narrow loop. Trace it as l.script, 700 units tall on the baseline. The white inside the loop is its counter, not decoration."
+   ],
+   "touches": [
+    "l.script"
+   ],
+   "calls": [
+    {
+     "tool": "reference",
+     "input": {
+      "action": "calibrate",
+      "image": "sha256:83db59025de1be868d600e6ab2a21add677179bb5b3a799c97338946bc13751e",
+      "glyph": "l.script",
+      "baseline": 300,
+      "top": 30,
+      "height": 700
+     }
+    },
+    {
+     "tool": "reference",
+     "input": {
+      "action": "trace",
+      "glyph": "l.script",
+      "asDrawn": true
+     }
+    }
+   ],
+   "expect": [
+    {
+     "treatment": "l.script/Light",
+     "type": "inline",
+     "count": 0
+    },
+    {
+     "pathCount": "l.script/Light",
+     "equals": 2
+    },
+    {
+     "matchesImage": "l.script/Light",
+     "image": "images/tight-l.png",
+     "minIou": 0.9
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "hatch-let-blend",
+   "category": "treatment",
+   "setup": [
+    "edit createGlyph glyph=B width=400 -- New B (setup)",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"B\",\"args\":{\"points\":[[50,0],[350,0],[350,700],[50,700]]},\"allMasters\":true}] -- The same block in every master (setup)",
+    "apply fillLines B --pattern hatch --angle 0 --step 70 --weight 20 --bake",
+    "edit [{\"op\":\"setWidth\",\"glyph\":\"B\",\"master\":\"Bold\",\"scope\":\"this\",\"args\":{\"width\":480}}] -- The Bold B is wider (setup)"
+   ],
+   "turns": [
+    "Add a Medium master at weight 500 that's a blend of Light and Bold. The B's hatch lines are the same in both, so let them blend too."
+   ],
+   "touches": [
+    "B",
+    "n/Medium",
+    "o/Medium",
+    "v/Medium"
+   ],
+   "fontTouches": [
+    "designspace",
+    "master:Medium"
+   ],
+   "calls": [
+    "edit deleteHatchMark --glyph B --every-master -- Let the lines blend",
+    "edit addMaster name=Medium location.wght=500 copy=interpolate -- Add Medium"
+   ],
+   "expect": [
+    {
+     "master": "Medium",
+     "location": {
+      "wght": 500
+     }
+    },
+    {
+     "pathCount": "B/Medium",
+     "equals": 10
+    },
+    {
+     "metrics": "B/Medium",
+     "width": 440
+    },
+    {
+     "metrics": "n/Medium",
+     "width": 580
+    },
+    {
+     "compatible": true
+    }
+   ]
   }
  ]
 }

@@ -204,8 +204,6 @@ export function register(registry) {
   registry.define({
     name: 'deleteHatchMark',
     namespace: 'treatment',
-    // CLI and API only until a keyed run adds it to the model's tool list (rule X10).
-    agent: false,
     summary: 'Let the lines of a baked hatch blend between masters again (all of them, or paths). A hatch is drawn per master, so its lines are marked when baked and no blend takes them; clear the mark once they correspond.',
     args: { type: 'object', properties: { paths: { type: 'array', items: S.pathId, minItems: 1, description: 'Only these paths (default every marked one)' } }, additionalProperties: false },
     effects: { structural: false, idempotent: true },

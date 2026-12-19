@@ -33,6 +33,7 @@ Eval cases. `geometric.json` holds requests with reference calls and assertions 
 | `n-sketch.png` |  |
 | `n-width-spec.png` |  |
 | `specimen-page.png` |  |
+| `tight-l.png` |  |
 
 ### `references/`
 

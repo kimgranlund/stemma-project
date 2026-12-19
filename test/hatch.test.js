@@ -316,7 +316,7 @@ test('a baked hatch does not blend until its mark is cleared: the page, the pool
   assert.match(tuned.warnings.join('\n'), /hatchDoesNotBlend: T carries a hatch.*refuses it\. /);
   assert.equal(await midOf(s), PER_MASTER, 'live: the hatch is what to remove');
   const baked = bake(s);
-  assert.match(baked.warnings.join('\n'), /hatchDoesNotBlend: T had a hatch.*the designer can clear the mark \(deleteHatchMark\)/);
+  assert.match(baked.warnings.join('\n'), /hatchDoesNotBlend: T had a hatch.*clear the mark with deleteHatchMark/);
   assert.ok(!baked.warnings.some((/** @type {string} */ w) => w.startsWith('hatchBaked')), 'the signal to edit is not shown');
   for (const l of Object.values(s.font.glyphs.T.layers)) assert.ok(l.paths.length === 50 && l.paths.every((/** @type {any} */ p) => p.perMaster === 'bakedHatch'), 'every line keeps the mark');
 
@@ -365,13 +365,19 @@ test('cuts and the Cuts pane name the masters with a baked hatch, until the mark
   const alone = structuredClone(s.font);
   alone.masters = alone.masters.filter((/** @type {any} */ m) => m.id === 'm-light');
   assert.deepEqual(shown(createSession({ font: alone, glyph: 'T' })), [], 'one master has nothing to blend with');
-  // The pane's button runs as the person, who may use the operation; a model's call may not until a keyed run adds it (X10).
+  // The model is offered the operation; one kept from it (agent: false, X10) is refused to the model and not to a person.
   const steps = [{ op: 'deleteHatchMark', glyph: 'T', args: {}, scope: 'all' }];
   const { createModelTools } = await import('../src/tools/modelTools.js');
   const { registry } = await import('../src/kernel/index.js');
-  const asModel = await createModelTools(registry).dispatch(s, 'edit', { steps, why: 'Let the hatch of T blend' });
-  assert.ok(asModel.isError && /op must be one of/.test(asModel.content));
-  assert.deepEqual(shown(), ['Light', 'Bold']);
+  const tools = createModelTools(registry);
+  const hidden = { steps: [{ op: 'setSkeleton', glyph: 'T', args: { skeleton: null } }], why: 'Forget the skeleton' };
+  const refused = await tools.dispatch(s, 'edit', hidden);
+  assert.ok(refused.isError && /op must be one of/.test(refused.content));
+  assert.equal(tools.checkInput('edit', hidden, { by: 'person' }), null);
+  const model = createSession({ font: structuredClone(s.font), glyph: 'T' });
+  const asModel = await tools.dispatch(model, 'edit', { steps, why: 'Let the hatch of T blend' });
+  assert.equal(asModel.isError, false, asModel.content);
+  assert.deepEqual(shown(model), []);
   assert.throws(() => s.act('edit', { steps: [{ op: 'noSuchOp', args: {} }], why: 'x' }), /op must be one of/, 'a person still needs a real one');
   s.act('edit', { steps, why: 'Let the hatch of T blend' });
   assert.deepEqual(shown(), []);
