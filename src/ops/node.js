@@ -2,12 +2,13 @@
 
 import { S } from '../core/schema.js';
 import { segmentsOf, segmentsAtNode, segmentCubic, findPoint, pointIndex, segIdFor } from '../core/model.js';
-import { sub, add, scale, len, norm, dist, cubicAt, cubicExtrema, fitTwoCubics, angleOf, signedTurn } from '../core/geometry.js';
+import { sub, add, scale, len, norm, dist, cubicAt, cubicExtrema, extremumSide, fitTwoCubics, angleOf, signedTurn } from '../core/geometry.js';
 import {
   mustPoint, mustPoints, mustSegment, nodeSides, nodeSidesTable, enforceNode, resolveT, solveG2,
 } from './util.js';
 import { splitSegmentAt, replaceBetween } from '../core/pathEdit.js';
 /** @import { Registry } from '../core/registry.js' */
+/** @import { Cubic, Layer } from '../core/types.js' */
 
 /** @param {Registry} registry */
 export function register(registry) {
@@ -43,21 +44,36 @@ export function register(registry) {
     inverse: 'deleteNodes',
     namespace: 'node',
     summary: 'Insert a node at the first horizontal or vertical extremum inside a curve segment.',
-    args: { type: 'object', properties: { segment: S.segment, axis: { enum: ['x', 'y', 'any'] } }, required: ['segment'], additionalProperties: false },
+    args: { type: 'object', properties: {
+      segment: S.segment, axis: { enum: ['x', 'y', 'any'] },
+      at: { type: 'object', description: 'Set by Stemma: the t in each master, decided once so they keep one structure', additionalProperties: { type: 'number', exclusiveMinimum: 0, exclusiveMaximum: 1 } },
+    }, required: ['segment'], additionalProperties: false },
     effects: { structural: true },
     masters: 'all',
     example: { segment: 's7', axis: 'any' },
-    run(layer, { segment, axis = 'any' }, ctx) {
+    // One extremum for every master, so none gets a node another lacks or has on another extremum (#503).
+    resolveArgs(layer, args, _env, layers) {
+      if (!layers || Object.keys(layers).length < 2) return args;
+      const at = sameExtremum(layer, layers, args.segment, args.axis);
+      if (!at) return args;
+      const missing = args.at && Object.keys(at).find((tg) => args.at[tg] == null);
+      if (missing) throw new Error(`insertNodeAtExtremum: at has no entry for layer ${missing}; leave at out and insertNodeAtExtremum decides it from every master`);
+      return args.at ? args : { ...args, at };
+    },
+    run(layer, { segment, axis = 'any', at }, ctx) {
       const { path, seg } = mustSegment(layer, segment, ctx);
       if (seg.type !== 'cubic') return ctx.fail(`segment ${segment} is a ${seg.type}; only curves have interior extrema`);
       const c = segmentCubic(path, seg);
-      const ts = (axis === 'any' ? [...cubicExtrema(c, 'x'), ...cubicExtrema(c, 'y')] : cubicExtrema(c, /** @type {'x' | 'y'} */ (axis))).sort((a, b) => a - b);
-      if (!ts.length) {
+      const ts = extremaOn(c, axis).map((e) => e.t);
+      if (at && at[ctx.env.target] == null) return ctx.fail(`at has no entry for layer ${ctx.env.target}; leave at out and insertNodeAtExtremum decides it from every master`);
+      const t = at ? at[ctx.env.target] : ts[0];
+      if (t == null) {
         ctx.warn('noExtremum', `segment ${segment} has no extremum inside it`, [segment]);
         return { created: [] };
       }
-      const node = splitSegmentAt(layer, path, seg, ts[0]);
-      return { created: [node.id], t: ts[0] };
+      if (at && !ts.includes(t)) ctx.warn('noExtremum', `segment ${segment} does not have the extremum another master has; its node goes in at t=${Math.round(t * 1000) / 1000}, so the masters keep one structure`, [segment]);
+      const node = splitSegmentAt(layer, path, seg, t);
+      return { created: [node.id], t };
     },
   });
 
@@ -266,6 +282,33 @@ function segmentLookup(layer, segId) {
     if (seg) return { path, seg };
   }
   return {};
+}
+
+/** A cubic's extrema on an axis, or on both, in the order the curve meets them. @param {Cubic} c @param {string} [axis] */
+const extremaOn = (c, axis = 'any') => /** @type {const} */ (['x', 'y']).filter((k) => axis === 'any' || axis === k)
+  .flatMap((k) => cubicExtrema(c, k).map((t) => ({ t, key: k + extremumSide(c, k, t) }))).sort((a, b) => a.t - b.t);
+
+/**
+ * Where each layer takes its node for one extremum, told apart by its axis and side: the first the edited layer has,
+ * or else the first any other has. A layer without it takes the mean t of those that have it. Null where none has one.
+ * @param {Layer} layer the edited layer
+ * @param {Record<string, Layer>} layers
+ * @param {string} segment @param {string} [axis]
+ * @returns {Record<string, number> | null}
+ */
+function sameExtremum(layer, layers, segment, axis) {
+  /** @param {Layer} l */
+  const of = (l) => {
+    const { path, seg } = segmentLookup(l, segment);
+    return seg?.type === 'cubic' ? extremaOn(segmentCubic(path, seg), axis) : null;
+  };
+  const found = Object.entries(layers).flatMap(([target, l]) => { const extrema = of(l); return extrema ? [{ target, extrema }] : []; });
+  const key = [of(layer), ...found.map((f) => f.extrema)].find((e) => e?.length)?.[0].key;
+  if (!key) return null;
+  const own = found.map((f) => f.extrema.find((e) => e.key === key)?.t);
+  const have = own.filter((t) => t != null);
+  const mean = have.reduce((sum, t) => sum + t, 0) / have.length;
+  return Object.fromEntries(found.map((f, i) => [f.target, own[i] ?? mean]));
 }
 
 /** Remove one node, refitting the curve over its two segments. */

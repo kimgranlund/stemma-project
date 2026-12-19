@@ -49,7 +49,7 @@
 /** @typedef {{ glyph: string, id: string }} DeleteSmartLayerArgs */
 /** @typedef {{ ids: Array<string> }} DetachTreatmentArgs */
 /** @typedef {{ segment: string, at?: { t: number } | { arc: number } | { extremum: "x" | "y" } | { nearest: Array<number> } }} InsertNodeArgs */
-/** @typedef {{ segment: string, axis?: "x" | "y" | "any" }} InsertNodeAtExtremumArgs */
+/** @typedef {{ segment: string, axis?: "x" | "y" | "any", at?: Record<string, any> }} InsertNodeAtExtremumArgs */
 /** @typedef {{ ids: Array<string> }} JoinCornerArgs */
 /** @typedef {{ segment: string }} LineToCurveArgs */
 /** @typedef {{ id: string, dx?: number, dy?: number }} MoveAnchorArgs */
