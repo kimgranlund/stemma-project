@@ -384,6 +384,15 @@ test('the hatch warning speaks only of lines that were drawn (#608)', () => {
   assert.deepEqual(said([], [attach(hatch), rename('o', 'p')]), ['hatchDoesNotBlend: p carries a hatch, wh']);
   assert.deepEqual(said([], [attach(hatch), bake, rename('o', 'p'), rename('p', 'q')]), ['hatchDoesNotBlend: q had a hatch, drawn ']);
   assert.deepEqual(said([], [...made.slice(0, 2), rename('x.box', 'x.alt'), attach(hatch)]), ['hatchDoesNotBlend: x.alt carries a hatch']);
+  // A name may come back, or be another glyph's later: the steps are followed in order.
+  const box = [{ op: 'createGlyph', args: { glyph: 'o', width: 500 } }, { op: 'addRectangle', args: { x: 50, y: 0, width: 400, height: 700 } }];
+  const swap = [rename('o', 'tmp'), rename('v', 'o'), rename('tmp', 'v')];
+  const onO = { ...attach(hatch), glyph: 'o' };
+  assert.deepEqual(said([], [attach(hatch), rename('o', 'p'), rename('p', 'o')]), ['hatchDoesNotBlend: o carries a hatch, wh']);
+  assert.deepEqual(said([], [rename('o', 'p'), rename('p', 'o'), onO]), ['hatchDoesNotBlend: o carries a hatch, wh']);
+  assert.deepEqual(said([], [rename('o', 'p'), ...box, attach(hatch)]), ['hatchDoesNotBlend: o carries a hatch, wh']);
+  assert.deepEqual(said([], [...swap, onO]), ['hatchDoesNotBlend: o carries a hatch, wh']);
+  assert.deepEqual(said([], [onO, { ...bake, glyph: 'o' }, ...swap]), ['hatchDoesNotBlend: v had a hatch, drawn ']);
 });
 
 test('a font with one master says nothing of a hatch, and no tool shows the bake\'s own signal (#608)', async () => {
