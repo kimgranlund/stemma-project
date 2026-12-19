@@ -6,6 +6,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup } from './support/files.js';
 import { readGlif, writeGlif } from '../src/store/glif.js';
+import { createSampleFont } from '../src/data/sampleFont.js';
+import { createSession } from '../src/agent/session.js';
+import { makeLayer } from '../src/core/model.js';
 
 const L = 'm-light', B = 'm-bold';
 const anchorsOf = (s, glyph, mid = L) => (s.font.glyphs[glyph].layers[mid].anchors ?? []).map((a) => [a.name, a.x, a.y]);
@@ -67,6 +70,53 @@ test('add missing anchors: a mark below the baseline attaches by _bottom, in eve
   // Bold's ink rises over the baseline; the default master still decides for both.
   assert.deepEqual(mark('\u0323', [[-120, 80], [-40, 100]]).map((as) => as.map((/** @type {any[]} */ a) => a[0])), [['_bottom', 'bottom'], ['_bottom', 'bottom']], 'dot below');
   assert.deepEqual(mark('\u0903', [[0, 400], [0, 400]]), [[], []], 'visarga, a spacing mark');
+});
+
+/** The sample font with a mark glyph: ink is [y, height] by master id, or null for an empty layer. @param {Record<string, number[] | null>} ink @param {any} [fields] */
+function withMark(ink, fields = {}) {
+  const font = /** @type {any} */ (createSampleFont());
+  const layers = Object.fromEntries(Object.entries(ink).map(([m, yh]) => [m, makeLayer('mk', m, 200, yh ? [{ closed: true, points: [[100, yh[0]], [180, yh[0]], [180, yh[0] + yh[1]], [100, yh[0] + yh[1]]] }] : [])]));
+  font.glyphs.mk = { name: 'mk', unicodes: [], category: 'Mark', layers, ...fields };
+  const s = createSession({ font, glyph: 'mk' });
+  const run = () => s.tools.edit([{ op: 'addMissingAnchors', glyph: 'mk', args: {} }], { why: 'Anchors' });
+  const names = (/** @type {string} */ m) => anchorsOf(s, 'mk', m).map((/** @type {any[]} */ a) => a[0]);
+  return { s, run, names };
+}
+
+test('add missing anchors to a mark: one side for every layer, the file\'s subcategory first, and no second side (#601)', () => {
+  // The default master is empty and Bold rises over the baseline: the first master with ink decides for the rest.
+  const font = /** @type {any} */ (createSampleFont());
+  assert.equal(font.masters[0].id, L);
+  const empty = withMark({ [L]: null, [B]: [-120, 80] });
+  empty.run();
+  assert.deepEqual([empty.names(L), empty.names(B)], [[], ['_bottom', 'bottom']]);
+
+  // A file's subcategory wins over the code point, both ways.
+  const nonspacing = withMark({ [L]: [560, 100], [B]: [560, 100] }, { unicodes: [0x903], subCategory: 'Nonspacing' });
+  nonspacing.run();
+  assert.deepEqual(nonspacing.names(L), ['_top', 'top']);
+  const spacing = withMark({ [L]: [-200, 200], [B]: [-200, 200] }, { unicodes: [0xb8], subCategory: 'Spacing' });
+  spacing.run();
+  assert.deepEqual(spacing.names(L), []);
+
+  // A cedilla an earlier run gave _top keeps it and nothing is added, with a word on what to do.
+  const old = withMark({ [L]: [-200, 200], [B]: [-200, 200] });
+  old.s.tools.edit([{ op: 'addAnchor', glyph: 'mk', args: { name: '_top', x: 140, y: 500 } }], { why: 'Old' });
+  const r = /** @type {any} */ (old.run());
+  assert.deepEqual([old.names(L), old.names(B)], [['_top'], ['_top']]);
+  assert.match(JSON.stringify(r.warnings), /attachesElsewhere.*delete _top/);
+
+  // An intermediate layer of a composite mark takes its masters' side, though its base is drawn higher there.
+  const f = /** @type {any} */ (createSampleFont());
+  const box = (/** @type {string} */ g, /** @type {string} */ m, /** @type {number} */ y) => makeLayer(g, m, 200, [{ closed: true, points: [[100, y], [180, y], [180, y + 100], [100, y + 100]] }]);
+  f.designspace = { ...f.designspace, intermediates: [{ id: 'i1', name: '{500}', master: L, location: { wght: 500 } }] };
+  f.glyphs.base = { name: 'base', unicodes: [], category: 'Mark', layers: { [L]: box('base', L, -80), [B]: box('base', B, -80) }, intermediates: { i1: box('base', L, 20) } };
+  const placed = (/** @type {string} */ m) => ({ ...makeLayer('mk', m, 200, []), components: [{ id: 'c1', base: 'base', transform: [1, 0, 0, 1, 0, 0] }] });
+  f.glyphs.mk = { name: 'mk', unicodes: [], category: 'Mark', layers: { [L]: placed(L), [B]: placed(B) }, intermediates: { i1: placed(L) } };
+  const s = createSession({ font: f, glyph: 'mk' });
+  s.tools.edit([{ op: 'addMissingAnchors', glyph: 'mk', args: {} }], { why: 'Anchors', allMasters: true });
+  const mk = s.font.glyphs.mk;
+  assert.deepEqual([...Object.values(mk.layers), ...Object.values(mk.intermediates)].map((/** @type {any} */ l) => (l.anchors ?? []).map((/** @type {any} */ a) => a.name).join()), Array(3).fill('_bottom,bottom'));
 });
 
 test('the left sidebearing moves anchors by the ink\'s displacement; the advance alone does not', () => {

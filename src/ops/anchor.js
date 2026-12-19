@@ -35,26 +35,40 @@ function mustFreeName(layer, name, ctx, except = null) {
  * master: a letter gets top (at cap height or x-height) and bottom (on the
  * baseline), centred on its ink; a mark gets _top where it attaches and top
  * above its ink for the next mark, or where it sits below the baseline, _bottom
- * and bottom. A spacing mark (an Indic vowel sign) gets none: an incoming anchor
- * makes it a mark in GDEF, which is for non-spacing ones (OpenType spec, GDEF,
- * GlyphClassDef, read 19 December 2026). A glyph with no ink gets none.
+ * and bottom. A glyph with no ink gets none. side: markSide's answer for a mark.
+ * @param {any} glyph @param {any} layer @param {any} master @param {any} font @param {'above' | 'below' | null} side
  */
-function defaultAnchors(glyph, layer, master, font) {
+function defaultAnchors(glyph, layer, master, font, side) {
   const box = layerBounds(layer, font);
   if (!box) return [];
   const cx = Math.round((box.xMin + box.xMax) / 2);
   const m = master?.metrics ?? {};
   if (glyph.category === 'Mark') {
-    if (/\p{Mc}/u.test(glyph.unicodes?.length ? String.fromCodePoint(glyph.unicodes[0]) : '')) return [];
-    // Above or below is read in the default master, so every master gets the same anchors.
-    const home = glyph.layers?.[defaultMasterOf(font)?.id] ?? layer;
-    const ink = layerBounds(home, font) ?? box;
-    if (ink.yMin + ink.yMax < 2 * (defaultMasterOf(font)?.metrics?.baseline ?? 0)) return [{ name: '_bottom', x: cx, y: m.baseline ?? 0 }, { name: 'bottom', x: cx, y: Math.round(box.yMin) }];
+    if (side === null) return [];
+    if (side === 'below') return [{ name: '_bottom', x: cx, y: m.baseline ?? 0 }, { name: 'bottom', x: cx, y: Math.round(box.yMin) }];
     return [{ name: '_top', x: cx, y: m.xHeight ?? Math.round(box.yMin) }, { name: 'top', x: cx, y: Math.round(box.yMax) }];
   }
   if (glyph.category && glyph.category !== 'Letter') return [];
   const top = glyph.case === 'upper' ? m.capHeight : m.xHeight;
   return [{ name: 'top', x: cx, y: top ?? Math.round(box.yMax) }, { name: 'bottom', x: cx, y: m.baseline ?? 0 }];
+}
+
+/**
+ * Where a mark attaches: 'above', 'below', or null for one that gets no default anchors. Read once for the glyph, from
+ * the first master with ink, the default first, so every layer gets the same anchors.
+ * A spacing mark (an Indic vowel sign) gets none: an incoming anchor makes it a mark in GDEF, which is for non-spacing
+ * ones (OpenType spec, GDEF, GlyphClassDef, read 19 December 2026). The subcategory a file gives wins over the code point.
+ * @param {any} glyph @param {any} font @returns {'above' | 'below' | null}
+ */
+function markSide(glyph, font) {
+  const spacing = glyph.subCategory ? /^spacing/i.test(glyph.subCategory) : /\p{Mc}/u.test(glyph.unicodes?.length ? String.fromCodePoint(glyph.unicodes[0]) : '');
+  if (spacing) return null;
+  const home = defaultMasterOf(font);
+  for (const m of [home, ...font.masters.filter((/** @type {any} */ x) => x !== home)]) {
+    const ink = glyph.layers?.[m.id] && layerBounds(glyph.layers[m.id], font);
+    if (ink) return ink.yMin + ink.yMax < 2 * (m.metrics?.baseline ?? 0) ? 'below' : 'above';
+  }
+  return 'above';
 }
 
 /** @param {Registry} registry */
@@ -167,9 +181,17 @@ export function register(registry) {
       const glyph = font.glyphs[/** @type {string} */ (layer.glyph)] ?? { name: layer.glyph };
       const master = font.masters.find((m) => m.id === layer.masterId);
       const have = new Set((layer.anchors ?? []).map((a) => a.name));
+      /** @type {string[]} */
       const created = [];
+      // A mark attaches from one side: where it has an incoming anchor for another, the pair for this one is not added.
+      const side = glyph.category === 'Mark' ? markSide(glyph, font) : null;
+      const incoming = side && [...have].filter((n) => n.startsWith('_'));
+      if (incoming?.length && !incoming.includes(side === 'below' ? '_bottom' : '_top')) {
+        ctx.warn('attachesElsewhere', `${layer.glyph} sits ${side === 'below' ? 'below the baseline' : 'above the baseline'} but already attaches by ${incoming.join(', ')}, so no anchor was added. To attach it from ${side}, delete ${incoming.join(', ')} and run this again`);
+        return { created };
+      }
       // Centred on the ink as drawn at this layer: components on an intermediate layer as the font draws them there.
-      for (const d of defaultAnchors(glyph, layer, master, componentsAt(font, ctx.env.target, layer).font)) {
+      for (const d of defaultAnchors(glyph, layer, master, componentsAt(font, ctx.env.target, layer).font, side)) {
         if (have.has(d.name)) continue;
         const a = { id: newId(layer, 'a'), name: d.name, x: d.x, y: d.y };
         (layer.anchors ??= []).push(a);
