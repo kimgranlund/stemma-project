@@ -216,20 +216,19 @@ export function scriptRecorder(s, { masterName }) {
     useOps(names) { for (const n of names) if (n) used.add(n); },
     /**
      * Another font opened: the saved file starts at the next line, from that font, and the next act
-     * writes its view lines whole, as on a fresh session. digest: the font's digest taken elsewhere
+     * writes its view lines whole, as on a fresh session. digest: asks for the font's digest taken elsewhere
      * (the store worker, store.js digest), so this font-wide pass stays off the page's main thread;
      * without it, or when it comes back null or fails, the digest is taken here, of the font opened,
      * and only when a saved file first needs it (digestLater).
-     * @param {Promise<string | null> | null} [digest]
+     * @param {(() => Promise<string | null>) | null} [digest]
      */
     restart(digest = null) {
       const later = digestLater(s.font);
       if (digest) {
-        // The fallback is chained only when from() is first called: a worker that answers null or
-        // fails at the open leaves the font-wide digest to the first saved file, as when none was given.
-        digest.catch(() => {});
+        // Asked for only when from() is first called: a worker that answers null or fails then
+        // leaves the font-wide digest to that saved file, as when none was given.
         let given = null;
-        from = () => (given ??= digest.then((d) => d ?? later(), () => later()));
+        from = () => (given ??= digest().then((d) => d ?? later(), () => later()));
       } else from = later;
       startAt = s.script.length; used = new Set(); seen = null; minted = []; queued.clear(); heldNext = null; epoch++;
     },

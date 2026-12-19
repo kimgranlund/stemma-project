@@ -80,8 +80,11 @@ export function createStoreClient({ scope = null, factory = () => new Worker(sto
     worker.onerror = (e) => { for (const job of pending.values()) job.reject(refusedByWorker({ message: e.message ?? 'store worker failed' })); pending.clear(); worker = null; sent = null; };
   }
 
+  /** Runs before every save is posted, one sent again included: the save gives the worker another base. @type {() => void} */
+  let beforeSave = () => {};
+
   async function call(method, args = {}) {
-    if (method === 'save') askPersist();
+    if (method === 'save') { askPersist(); beforeSave(); }
     if (worker) {
       return new Promise((resolve, reject) => {
         const id = nextId++;
@@ -165,6 +168,8 @@ export function createStoreClient({ scope = null, factory = () => new Worker(sto
     load: async (args) => holds(await call('load', args)),
     /** The digest of the font the worker holds as base (store.js digest), or { digest: null }. */
     digest: (args) => (worker ? call('digest', args) : Promise.resolve({ digest: null })),
+    /** What to ask of the font the worker holds before a save replaces it; one function, the last given. @param {() => void} fn */
+    onSave: (fn) => { beforeSave = fn; },
     remove: (args) => call('remove', args),
     storage: () => call('storage'),
     freeStorage: () => call('freeStorage'),
