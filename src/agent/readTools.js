@@ -4,7 +4,7 @@
 // Each has a CLI spelling in cli.js.
 
 import { registry } from '../kernel/index.js';
-import { parseAddress, masterById, layerMetrics, layerBounds, componentUses, isInkAddress, layerInView, layerShown, masterOfTarget, resolveTarget, resolveLayerTarget, targetLabel, sourceTargets } from '../core/model.js';
+import { parseAddress, masterById, layerMetrics, layerBounds, componentUses, isInkAddress, layerInView, layerShown, masterOfTarget, resolveTarget, resolveLayerTarget, targetLabel, sourceTargets, brokenComponents } from '../core/model.js';
 import { componentsAt } from '../core/interpolate.js';
 import { checkGlyph, checkZones } from '../core/checks.js';
 import { fieldLines } from '../core/projectFields.js';
@@ -291,6 +291,14 @@ export function readTools(shared) {
         const m = masterById(s.font, mid);
         return m?.zones ? checkZones(layer, m).map((w) => ({ glyph: g.name, master: m.name, code: w.code, message: w.message })) : [];
       });
+      // A placement whose glyph is missing or leads back to this one: it needs the whole font, so it is read here.
+      // A proposal is read with its own glyphs in place, so a glyph and what it places can arrive together.
+      // Otherwise the font is read when asked, not before the pool's job: an edit may land during it (P6).
+      const proposed = p ? { ...s.font, glyphs: { ...s.font.glyphs, ...p.after } } : null;
+      const broken = (g, font = proposed ?? s.font) => brokenComponents(font, [g.name]).map((b) => ({
+        glyph: g.name, master: masterName(b.master), code: 'brokenComponent',
+        message: b.reason === 'cycle' ? `${b.placement} places ${b.base}, which leads back to ${g.name}: a loop` : `${b.placement} places ${b.base}, which ${font.glyphs[b.base] ? 'is not drawn in this master' : 'is not in the font'}, so it draws nothing`,
+      }));
       const names = p || ref === undefined ? null
         : ref === 'all' ? Object.keys(s.font.glyphs)
           : (Array.isArray(ref) ? ref : String(ref).split(/[\s,]+/)).filter(Boolean);
@@ -304,7 +312,7 @@ export function readTools(shared) {
           warnings: results.flatMap((r) => {
             const g = s.font.glyphs[r.glyph];
             const live = g && Object.values(g.layers).some((l) => l.treatments?.length) ? skipped(g) : [];
-            return [...r.warnings.map((w) => ({ glyph: r.glyph, master: masterName(w.master), code: w.code, message: w.message })), ...(g ? zones(g) : []), ...live];
+            return [...r.warnings.map((w) => ({ glyph: r.glyph, master: masterName(w.master), code: w.code, message: w.message })), ...(g ? [...zones(g), ...broken(g)] : []), ...live];
           }),
           ranIn: s.pool ? 'workers' : 'main thread',
         }));
@@ -313,6 +321,7 @@ export function readTools(shared) {
       return glyphs.flatMap((g) => [
         ...checkGlyph(g).map((w) => ({ glyph: g.name, master: masterName(w.master), code: w.code, message: w.message })),
         ...zones(g),
+        ...broken(g),
         ...skipped(g),
       ]);
     },

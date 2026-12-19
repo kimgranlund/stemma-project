@@ -227,6 +227,33 @@ test('every pooled tool drops an answer an edit has overtaken', async () => {
   }
 });
 
+// The placements are read on the main thread after the pool answers, so they must be the new font's (#384).
+test('check all reads broken placements from the font an edit left during its job', async () => {
+  const { createSession } = await import('../src/agent/session.js');
+  const { runCommand } = await import('../src/agent/cli.js');
+  for (const ends of ['mended', 'broken']) {
+    const font = /** @type {any} */ (createSampleFont());
+    const light = font.glyphs.v.layers['m-light'];
+    font.glyphs.v = { ...font.glyphs.v, layers: { ...font.glyphs.v.layers, 'm-light': { ...light, components: [{ id: 'c1', base: 'ghost', transform: [1, 0, 0, 1, 0, 0] }] } } };
+    const real = createWorkerPool({ size: 2, factory: fakeWorkerFactory() });
+    let s = /** @type {any} */ (null), jobs = 0;
+    const add = () => s.tools.edit([{ op: 'createGlyph', args: { glyph: 'ghost' } }], { why: 'Ghost' });
+    /** The edit lands during the first job: it adds the glyph, or undoes the edit that added it. */
+    const run = async (/** @type {any} */ task, /** @type {any} */ transfer) => {
+      if (++jobs === 1) await (ends === 'mended' ? add() : runCommand(s, 'undo'));
+      return real.run(task, transfer);
+    };
+    const pool = { size: real.size, run };
+    s = createSession({ font, pool: /** @type {any} */ (pool), glyph: 'v' });
+    if (ends === 'broken') add();
+    const r = await s.tools.check('all');
+    assert.ok(jobs >= 2, 'the job ran again');
+    assert.equal(!!s.font.glyphs.ghost, ends === 'mended');
+    assert.equal(r.warnings.filter((/** @type {any} */ w) => w.code === 'brokenComponent').length, ends === 'mended' ? 0 : 1, ends);
+    real.terminate?.();
+  }
+});
+
 // W1: metrics in the pool adds components on the main thread, so a composite reads the same as in view.
 test('metrics of a composite glyph is the same in the pool and in view', async () => {
   const { createSession } = await import('../src/agent/session.js');

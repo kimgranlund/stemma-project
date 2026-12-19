@@ -180,6 +180,44 @@ test('brokenComponents reports a missing base and a loop', () => {
   assert.deepEqual([...new Set(reasons)].sort(), ['c2:cycle', 'c3:missing']);
 });
 
+test('check names each broken placement: a glyph that is gone, one not in that master, and a loop (#384)', async () => {
+  const t = [1, 0, 0, 1, 0, 0];
+  const put = (/** @type {any} */ font, /** @type {string} */ host, /** @type {string[]} */ masters, /** @type {string[]} */ bases) => {
+    const g = font.glyphs[host];
+    font.glyphs[host] = { ...g, layers: Object.fromEntries(Object.entries(g.layers).map(([m, l]) => [m, masters.includes(m) ? { ...l, components: bases.map((base, i) => ({ id: `c${i + 1}`, base, transform: t })) } : l])) };
+  };
+  const broken = (/** @type {any} */ list) => list.filter((/** @type {any} */ w) => w.code === 'brokenComponent').map((/** @type {any} */ w) => `${w.glyph} ${w.master}: ${w.message}`);
+  const font = /** @type {any} */ (createSampleFont());
+  const both = ['m-light', 'm-bold'];
+  put(font, 'n', both, ['v']);
+  put(font, 'v', ['m-light'], ['n', 'ghost']);
+  const only = { ...structuredClone(font.glyphs.o.layers['m-light']), glyph: 'part' };
+  font.glyphs.part = { name: 'part', unicodes: [], layers: { 'm-light': only } };
+  put(font, 'o', both, ['part']);
+  const s = createSession({ font, glyph: 'v' });
+  const v = ['v Light: c1 places n, which leads back to v: a loop', 'v Light: c2 places ghost, which is not in the font, so it draws nothing'];
+  assert.deepEqual(broken(s.tools.check()), v, 'the glyph in view');
+  const all = await s.tools.check('all');
+  assert.deepEqual(broken(all.warnings).sort(), [
+    'n Bold: c1 places v, which leads back to n: a loop',
+    'n Light: c1 places v, which leads back to n: a loop',
+    'o Bold: c1 places part, which is not drawn in this master, so it draws nothing',
+    ...v,
+  ]);
+  // The command line's --strict, which a font repository's CI runs, now stops on one.
+  await assert.rejects(runCommand(s, 'check o --strict'), /check --strict: .*places part, which is not drawn/s);
+
+  // A whole font has none, and a proposal is read with its own glyphs: one that adds the missing glyph mends what places it.
+  const clean = createSession({ font: createSampleFont(), glyph: 'n' });
+  assert.deepEqual(broken((await clean.tools.check('all')).warnings), []);
+  const lacking = /** @type {any} */ (createSampleFont());
+  put(lacking, 'v', both, ['ghost']);
+  const mend = createSession({ font: lacking, glyph: 'v' });
+  assert.equal(broken(mend.tools.check()).length, 2);
+  const draft = mend.tools.edit([{ op: 'createGlyph', args: { glyph: 'ghost', width: 100 } }, { op: 'nudge', glyph: 'v', args: { ids: ['v/Light/p1/n2'], dx: 5, dy: 0 } }], { why: 'Ghost', propose: true });
+  assert.deepEqual(broken(mend.tools.check(draft.proposal)), []);
+});
+
 // #62: which glyphs change if this glyph changes in one master.
 function usesFixture() {
   const s = createSession({ font: createSampleFont(), glyph: 'o' });
