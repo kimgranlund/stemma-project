@@ -885,7 +885,18 @@ test('key labels say Ctrl where the canvas takes Ctrl, and stay as written on a 
   assert.equal(keyText('Find glyphs (⌘K, or find in the chat)', true), 'Find glyphs (Ctrl-K, or find in the chat)');
   assert.equal(keyText('Nudge 1; Shift 10; Cmd 100', true), 'Nudge 1; Shift 10; Ctrl 100');
   assert.equal(keyText('Cmd- or Ctrl-scroll', true), 'Ctrl-scroll', 'one key, named once');
-  for (const [k, what] of SHORTCUTS.flatMap((g) => g.rows)) assert.doesNotMatch(keyText(`${k} ${what}`, true), /Cmd|⌘/);
+  assert.equal(keyText('Ctrl-Option: mirror; Option-click a line', true), 'Ctrl-Alt: mirror; Alt-click a line');
+  for (const [k, what] of SHORTCUTS.flatMap((g) => g.rows)) assert.doesNotMatch(keyText(`${k} ${what}`, true), /Cmd|⌘|Option/);
+});
+
+test('off the Mac, Ctrl-arrow is the nudge by 100 the sheet names, and Ctrl-/ opens the sheet', () => {
+  const key = (/** @type {Record<string, unknown>} */ e) => /** @type {KeyboardEvent} */ (/** @type {unknown} */ ({ metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, ...e }));
+  for (const mac of [true, false]) {
+    const cmd = { metaKey: mac, ctrlKey: !mac };
+    assert.deepEqual(canvasKey(key({ key: 'ArrowRight', code: 'ArrowRight', ...cmd }), { mac }), canvasKey(key({ key: 'ArrowRight', code: 'ArrowRight', metaKey: true }), { mac: true }));
+    assert.equal(opensSheet(key({ key: '/', code: 'Slash', ...cmd })), true);
+  }
+  assert.equal(opensSheet(key({ key: '/', code: 'Slash' })), false);
 });
 
 test('every Cmd key with a letter in the shortcuts sheet is one the canvas takes, on a Mac and off it', () => {

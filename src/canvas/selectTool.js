@@ -11,7 +11,7 @@ import { handleOwner } from '../ops/util.js';
 import { hitTest, pointsInRect, pointsInPolygon, hitTreatment, hitAnchor, hitComponent } from './hittest.js';
 import { runsAsSteps } from '../core/runs.js';
 import { selectedClosedPaths, cornerAction, nextPoint, fitCurveSegments, fitCurveTension, invertSelection } from './selectionActions.js';
-import { canvasKey, yieldsToControl, onKeyboardControl } from './keymap.js';
+import { canvasKey, yieldsToControl, onKeyboardControl, ALT_NAME } from './keymap.js';
 
 
 /**
@@ -442,15 +442,15 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
 
   function splitOrJoin() {
     const step = cornerAction(layer(), sel());
-    if (!step) { onStatus?.({ error: 'Option-J: select one inside corner node to split it, or the two nodes of a split corner to rejoin them' }); return; }
-    if ('error' in step) { onStatus?.({ error: `Option-J: ${step.error}` }); return; }
+    if (!step) { onStatus?.({ error: `${ALT_NAME}-J: select one inside corner node to split it, or the two nodes of a split corner to rejoin them` }); return; }
+    if ('error' in step) { onStatus?.({ error: `${ALT_NAME}-J: ${step.error}` }); return; }
     const had = new Set(layer().paths.flatMap((p) => p.points.map((q) => q.id)));
     try {
       const r = session.canvas.commitSteps([step], step.op === 'splitCorner' ? 'Split corner' : 'Join corner');
       // After a split the crossover's two nodes stay selected, so Option-J again rejoins them.
       if (step.op === 'splitCorner') session.canvas.setSelection([step.args.id, ...layer().paths.flatMap((p) => p.points.map((q) => q.id)).filter((id) => !had.has(id))]);
-      onStatus?.({ warnings: r.warnings, error: r.warnings?.length ? undefined : step.op === 'splitCorner' ? `Split ${step.args.id}: each edge now moves on its own; Option-J on its two nodes rejoins it` : `Rejoined ${step.args.ids.join(' and ')}` });
-    } catch (err) { onStatus?.({ error: `Option-J: ${err.message.split('\n')[0]}` }); }
+      onStatus?.({ warnings: r.warnings, error: r.warnings?.length ? undefined : step.op === 'splitCorner' ? `Split ${step.args.id}: each edge now moves on its own; ${ALT_NAME}-J on its two nodes rejoins it` : `Rejoined ${step.args.ids.join(' and ')}` });
+    } catch (err) { onStatus?.({ error: `${ALT_NAME}-J: ${err.message.split('\n')[0]}` }); }
   }
 
   function onKeyUp(e) {

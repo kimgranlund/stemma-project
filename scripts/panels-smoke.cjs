@@ -681,6 +681,13 @@ async function keyLabels(browser, platform, cmd) {
   const want = cmd ? ['⌘K', 'Undo (Cmd-Z)', 'Redo (Cmd-Shift-Z)', '⌘/', '⌘S'] : ['Ctrl-K', 'Undo (Ctrl-Z)', 'Redo (Ctrl-Shift-Z)', 'Ctrl-/', 'Ctrl-S'];
   const got = [said.cmdk, said.undo, said.redo, said.sheet, said.save];
   check(got.join() === want.join() && /Cmd|⌘/.test(said.rows) === cmd, `${platform}: the page names ${cmd ? 'Cmd' : 'Ctrl'} keys`, got.join());
+  // What is said later, not at the start: the File menu's tooltip, a tool's hint and a canvas message.
+  const status = () => page.evaluate(() => document.querySelector('#status')?.textContent ?? '');
+  await page.evaluate(() => { document.activeElement?.blur?.(); window.stemma.session.canvas.setSelection([]); });
+  await page.keyboard.press('z'); const zoomHint = await status();
+  await page.keyboard.press('v'); await page.keyboard.press('Alt+KeyJ'); const split = await status();
+  const brand = await page.evaluate(() => document.querySelector('summary.brand').title), alt = cmd ? 'Option' : 'Alt';
+  check(brand.includes(cmd ? 'Cmd-S' : 'Ctrl-S') && zoomHint.includes(`${alt}-click to zoom out`) && split.includes(`${alt}-J:`) && /\bOption\b/.test(said.rows) === cmd, `${platform}: the File menu, the Zoom hint, the split message and the sheet name ${alt} and ${cmd ? 'Cmd' : 'Ctrl'}`, [brand, zoomHint, split].join(' | '));
   const wide = await page.evaluate(() => [...document.querySelectorAll('[data-keys], [data-act="save"]')].filter((b) => b.scrollWidth > b.clientWidth + 1).map((b) => b.id || b.dataset.act || 'shortcuts'));
   check(wide.length === 0, `${platform}: no button cuts its key off`, wide.join());
   await page.close();
