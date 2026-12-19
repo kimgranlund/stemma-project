@@ -5,7 +5,7 @@
 // setKerningPair or deleteKerningPair (kernPairSteps) for that master through the session's edit,
 // one undo step each.
 
-import { createEffect, createMemo, createSignal } from '../../vendor/solid/solid-js/solid.js';
+import { createEffect, createMemo, createSignal, onCleanup } from '../../vendor/solid/solid-js/solid.js';
 import { explainPair, groupName } from '../../core/kerning.js';
 import { glyphNameOf } from '../../core/ids.js';
 import { masterOfTarget } from '../../core/model.js';
@@ -108,6 +108,18 @@ export function kernPairSteps(row, masterId, value) {
   return value === undefined ? [{ op: 'deleteKerningPair', args }] : [{ op: 'setKerningPair', args: { ...args, value } }];
 }
 
+/** Rows drawn when the list opens, and added each time its end nears the view (#556). */
+export const ROWS_PAGE = 100;
+
+/**
+ * The rows to draw: the first limit of them, and as far as the pair last edited (held), so an edit that the value sort
+ * moves down the list keeps its row and the focus in it. Pure.
+ * @param {string[]} keys @param {number} limit @param {string | null} held
+ */
+export function drawnRows(keys, limit, held) {
+  return keys.slice(0, Math.max(limit, held === null ? 0 : keys.indexOf(held) + 1));
+}
+
 /** A row's key, stable while the pair exists: a row keeps its elements, and focus, when its value changes. */
 const rowKey = (/** @type {Pick<KernRow, "first" | "second">} */ r) => `${r.first} ${r.second}`;
 
@@ -152,6 +164,24 @@ function Pane({ ui, session, head }) {
   // focus is still on the page (scripts/panels-smoke.cjs drives each case).
   const keys = createMemo(() => list().rows.map(rowKey));
   const byKey = createMemo(() => new Map(list().rows.map((r) => [rowKey(r), r])));
+  // A font can hold thousands of pairs, and a row costs about 0.15 ms to build, so the list starts with a page of rows and
+  // grows as its end nears the view. A row once drawn stays until the search or the sort changes.
+  const [limit, setLimit] = createSignal(ROWS_PAGE);
+  const [held, setHeld] = createSignal(/** @type {string | null} */ (null));
+  const drawn = createMemo(() => drawnRows(keys(), limit(), held()));
+  const restart = () => { setLimit(ROWS_PAGE); setHeld(null); };
+  /** @type {HTMLElement | null} */
+  let end = null;
+  /** @type {IntersectionObserver | null} */
+  let watching = null;
+  // Observed again after each draw: an observer reports once when it starts, so a page that does not fill the view asks for the next.
+  createEffect(() => drawn().length < keys().length && [drawn().length], (/** @type {number[] | false} */ more) => {
+    watching?.disconnect();
+    if (!more || !end) return;
+    watching = new IntersectionObserver((seen) => { if (seen.some((x) => x.isIntersecting)) setLimit(more[0] + ROWS_PAGE); }, { root: end.closest('.pane-body'), rootMargin: '600px 0px' });
+    watching.observe(end);
+  });
+  onCleanup(() => watching?.disconnect());
   /** @param {Element} from @param {string} key @param {'value' | 'delete'} act @param {number} [fallbackIndex] */
   const refocus = (from, key, act, fallbackIndex) => {
     const root = from.closest('[data-kerning-list]');
@@ -189,13 +219,13 @@ function Pane({ ui, session, head }) {
     </Show>
     <section data-kerning-list>
       ${Head('Pairs', () => String(list().total || ''))}
-      <label class="field-in kern-find"><span class="field-label">Find</span><input type="search" aria-label="Find pairs by either side; @name for a group" placeholder="glyph or @group" value=${query} onInput=${(e) => setQuery(e.currentTarget.value)} /></label>
+      <label class="field-in kern-find"><span class="field-label">Find</span><input type="search" aria-label="Find pairs by either side; @name for a group" placeholder="glyph or @group" value=${query} onInput=${(e) => { restart(); setQuery(e.currentTarget.value); }} /></label>
       <p class=${() => (note()?.warn ? 'warn small' : 'muted small')} role="status" aria-live="polite" data-kern-note>${() => note()?.text ?? ''}</p>
       <Show when=${() => list().rows.length > 0} fallback=${tpl`<div class="empty-state"><p>${() => (list().total ? 'No pair matches.' : 'No kerning in this master yet.')}</p></div>`}>
-        <table class="kern-list">
-          <thead><tr>${PAIR_SORTS.map((k) => tpl`<th scope="col" class=${k === 'value' ? 'num' : ''} aria-sort=${() => (sort() === k ? 'ascending' : undefined)}><button type="button" data-sort=${k} title=${`Sort by ${k}`} onClick=${() => setSort(k)}>${SORT_LABELS[k]}</button></th>`)}<th scope="col"><span class="visually-hidden">Delete</span></th></tr></thead>
+        <table class="kern-list" aria-rowcount=${() => String(keys().length + 1)}>
+          <thead><tr>${PAIR_SORTS.map((k) => tpl`<th scope="col" class=${k === 'value' ? 'num' : ''} aria-sort=${() => (sort() === k ? 'ascending' : undefined)}><button type="button" data-sort=${k} title=${`Sort by ${k}`} onClick=${() => { restart(); setSort(k); }}>${SORT_LABELS[k]}</button></th>`)}<th scope="col"><span class="visually-hidden">Delete</span></th></tr></thead>
           <tbody>
-          <For each=${keys}>${(/** @type {string} */ k) => {
+          <For each=${drawn}>${(/** @type {string} */ k) => {
             const key = item(k);
             const r = /** @type {KernRow} */ (byKey().get(key));
             const pair = `${r.left} ${r.right}`;
@@ -204,6 +234,7 @@ function Pane({ ui, session, head }) {
               <td class="num"><input type="number" step="any" size="5" data-act="value" aria-label=${`Kerning of ${pair}`} value=${stored}
                 onChange=${(e) => {
                   const field = e.currentTarget, value = parseKernValue(field.value);
+                  setHeld(key);
                   if (value === null || !commit(kernPairSteps(r, list().id, value), `Kern ${pair}`)) field.value = String(stored());
                 }} /></td>
               <td><button type="button" class="icon-btn" data-act="delete" title=${`Delete ${pair}`} aria-label=${`Delete ${pair}`} onClick=${(e) => {
@@ -212,6 +243,7 @@ function Pane({ ui, session, head }) {
               }}><span class="icon icon-x" aria-hidden="true"></span></button></td></tr>`;
           }}</For>
         </tbody></table>
+        <div data-kern-end ref=${(/** @type {HTMLElement} */ el) => { end = el; }}></div>
       </Show>
     </section>`;
 }

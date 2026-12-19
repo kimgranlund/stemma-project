@@ -246,7 +246,7 @@ test('kerning explain (#72a): all four levels, absent differs from a stored zero
 // ---------------------------------------------------------------- picking a gap in Proof (#72b)
 
 import { proofLines, proofGapReadout } from '../src/ui/sceneViews.js';
-import { kerningModel, kerningListModel, kernPairSteps, parseKernValue, PAIR_SORTS } from '../src/ui/panels/kerning.js';
+import { kerningModel, kerningListModel, kernPairSteps, parseKernValue, drawnRows, PAIR_SORTS } from '../src/ui/panels/kerning.js';
 import { runKerning } from '../src/core/kerning.js';
 import { textToGlyphs } from '../src/core/text.js';
 import { proofRunsOf } from '../src/core/scenes.js';
@@ -378,4 +378,13 @@ test('Kerning pane list: every pair of the master in view, searchable and sortab
   assert.equal(parseKernValue('0'), 0, 'a typed 0 is a value');
   await runCommand(s, 'undo');
   assert.deepEqual(pairs({ query: '@O' }), ['n @O −15']);
+});
+
+test('the Kerning pane draws a page of pairs, and as far as the pair last edited (#556)', () => {
+  const keys = Array.from({ length: 10 }, (_, i) => `k${i}`);
+  assert.deepEqual(drawnRows(keys, 3, null), ['k0', 'k1', 'k2']);
+  assert.deepEqual(drawnRows(keys, 3, 'k1'), ['k0', 'k1', 'k2'], 'a pair already drawn adds nothing');
+  assert.equal(drawnRows(keys, 3, 'k6').at(-1), 'k6', 'an edit the sort moves down the list keeps its row');
+  assert.deepEqual(drawnRows(keys, 3, 'gone'), ['k0', 'k1', 'k2'], 'a deleted pair holds nothing');
+  assert.deepEqual(drawnRows(keys, 100, null), keys);
 });
