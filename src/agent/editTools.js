@@ -11,7 +11,7 @@ import { checkGlyph } from '../core/checks.js';
 import { find as findSync, scopeGlyphs, refuseComponents } from '../select/selector.js';
 import { vocab } from '../vocab/index.js';
 import { validate } from '../core/schema.js';
-import { treatments, treatmentEnv, treatmentDefaults, targetId, SOURCED, sourceGlyphRefs, relevantParams } from '../treatments/index.js';
+import { treatments, treatmentEnv, treatmentDefaults, liveLayer, targetId, SOURCED, sourceGlyphRefs, relevantParams } from '../treatments/index.js';
 import { compileSkeleton, SKELETONS } from '../draw/index.js';
 import { withoutNulls } from '../core/skeleton.js';
 import { compileRecipe, recipesOf } from '../core/letterRecipes.js';
@@ -312,9 +312,9 @@ export function editTools(shared) {
       const r = runStepsOnFont(registry, s.font, m, normalized, { allMasters, defaultGlyph, viewDefault });
       const { before, after } = diffGlyphs(s.font, r.font);
       // Compatibility is judged on the result, not between steps: a glyph drawn one master at a time is incompatible halfway.
-      const warnings = [...renames, ...r.warnings.filter((w) => w.code !== 'incompatible').map((w) => ({ ...w, glyph: w.glyph ?? null }))];
+      const warnings = [...renames, ...r.warnings.filter((w) => w.code !== 'incompatible' && w.code !== 'hatchBaked').map((w) => ({ ...w, glyph: w.glyph ?? null }))];
       for (const [name, g] of Object.entries(after)) if (g) warnings.push(...checkGlyph(g).filter((w) => w.code === 'incompatible').map((w) => ({ ...w, glyph: name })));
-      warnings.push(...hatchWarnings(s.font, normalized, before, after, defaultGlyph));
+      warnings.push(...hatchWarnings(r.font, normalized, after, defaultGlyph, r.warnings.filter((w) => w.code === 'hatchBaked').map((w) => w.glyph)));
       // A plan takes no $p number, so the handles a later line makes keep their numbers on replay.
       const id = plan ? '$plan' : shared.nextId('$p');
       const proposal = {
@@ -587,20 +587,18 @@ const TREATMENT_OPS = new Set(['attachTreatment', 'setTreatmentParams', 'bakeTre
  * A hatch is drawn per master and is not meant to interpolate (#499, Kim on 18 December 2026), so
  * attaching, tuning or baking one in a font with more than one master says so, once per glyph. A live
  * hatch is refused wherever masters blend (#540); a baked one is ordinary nodes, which may blend wrongly.
- * Its own code, so it is never counted as an incompatible glyph.
- * @param {any} font @param {any[]} steps @param {Record<string, any>} before @param {Record<string, any>} after @param {string} defaultGlyph
+ * Both are read from the lines drawn, not from the steps, so a hatch that was detached or draws nothing
+ * is not spoken of. Its own code, so it is never counted as an incompatible glyph.
+ * @param {any} font the font after the edit @param {any[]} steps @param {Record<string, any>} after @param {string} defaultGlyph
+ * @param {string[]} baked the glyphs in which bakeTreatments baked a hatch
  * @returns {{ code: string, message: string, ids: string[], glyph: string }[]}
  */
-function hatchWarnings(font, steps, before, after, defaultGlyph) {
+function hatchWarnings(font, steps, after, defaultGlyph, baked) {
   if ((font.masters?.length ?? 0) < 2) return [];
-  const pattern = treatmentDefaults(font, 'fillLines').pattern ?? 'flow';
-  const hatched = (/** @type {any} */ g) => Object.values(g?.layers ?? {}).some((/** @type {any} */ l) => (l.treatments ?? []).some((/** @type {any} */ t) => t.type === 'fillLines' && (t.params?.pattern ?? pattern) === 'hatch'));
+  const hatched = (/** @type {any} */ g) => Object.entries(g?.layers ?? {}).some(([mid, /** @type {any} */ l]) => l.treatments?.some((/** @type {any} */ t) => t.type === 'fillLines')
+    && liveLayer(l, treatmentEnv(font, mid)).layer.paths.some((/** @type {any} */ p) => p.perMaster));
   const names = [...new Set(steps.filter((st) => TREATMENT_OPS.has(st.op)).map((st) => st.glyph ?? defaultGlyph))];
-  const on = (/** @type {any} */ st, /** @type {string} */ name) => (st.glyph ?? defaultGlyph) === name;
-  // Hatched after the edit, or baked from a hatch it had before or attached in this same edit.
-  const attached = (/** @type {string} */ name) => steps.some((st) => st.op === 'attachTreatment' && on(st, name) && st.args?.type === 'fillLines' && (st.args?.params?.pattern ?? pattern) === 'hatch');
-  const baked = (/** @type {string} */ name) => steps.some((st) => st.op === 'bakeTreatments' && on(st, name));
-  return names.filter((name) => hatched(after[name]) || (baked(name) && (hatched(before[name]) || attached(name)))).map((name) => ({
+  return names.filter((name) => hatched(after[name]) || baked.includes(name)).map((name) => ({
     code: 'hatchDoesNotBlend',
     message: hatched(after[name])
       ? `${name} carries a hatch, which is drawn per master and does not interpolate: a variable font or an instance between masters refuses it. Export the masters as static fonts, or remove the hatch to interpolate`

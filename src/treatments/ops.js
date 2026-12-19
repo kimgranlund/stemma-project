@@ -193,6 +193,8 @@ export function register(registry) {
       }
       for (const k of Object.keys(layer)) delete layer[k];
       Object.assign(layer, r.layer);
+      // edit says what this means for the font (hatchWarnings): only it knows whether there are other masters to blend with.
+      if (r.perMaster) ctx.warn('hatchBaked', 'the baked lines were a hatch, drawn for this master alone');
       return { baked: r.applied.map((a) => a.id), added: r.applied.flatMap((a) => a.added), skipped: r.skipped, removedOverlap: r.inked };
     },
   });

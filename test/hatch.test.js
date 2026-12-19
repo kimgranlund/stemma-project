@@ -358,6 +358,25 @@ test('attaching and baking a hatch in one step still warns that it does not blen
   assert.ok(!flow.warnings?.some((/** @type {string} */ w) => w.startsWith('hatchDoesNotBlend')), 'concentric lines blend, so no warning');
 });
 
+test('the hatch warning speaks only of lines that were drawn (#608)', () => {
+  const said = (/** @type {any[]} */ first, /** @type {any[]} */ then) => {
+    const s = createSession({ font: createSampleFont(), glyph: 'o' });
+    if (first.length) s.tools.edit(first, { why: 'Test', allMasters: true });
+    const r = /** @type {any} */ (s.tools.edit(then, { why: 'Test', allMasters: true }));
+    return (r.warnings ?? []).filter((/** @type {string} */ w) => /hatch/i.test(w)).map((/** @type {string} */ w) => w.slice(0, 40));
+  };
+  const attach = (/** @type {any} */ params, id = 't1') => ({ op: 'attachTreatment', args: { id, type: 'fillLines', target: { shape: '*' }, params } });
+  const hatch = { pattern: 'hatch', angle: 90, step: 20, weight: 5 }, rings = { pattern: 'concentric', count: 4 };
+  const bake = { op: 'bakeTreatments', args: {} }, detach = { op: 'detachTreatment', args: { ids: ['t1'] } };
+  const tune = (/** @type {any} */ set) => ({ op: 'setTreatmentParams', args: { id: 't1', set } });
+  assert.deepEqual(said([], [attach(hatch)]), ['hatchDoesNotBlend: o carries a hatch, wh']);
+  assert.deepEqual(said([attach(hatch)], [bake]), ['hatchDoesNotBlend: o had a hatch, drawn ']);
+  assert.deepEqual(said([], [attach(rings), tune(hatch), bake]), ['hatchDoesNotBlend: o had a hatch, drawn '], 'tuned into a hatch, then baked');
+  assert.deepEqual(said([attach(hatch)], [detach, attach(rings, 't2'), bake]), [], 'the hatch was detached, and rings were baked');
+  assert.deepEqual(said([attach(hatch)], [tune(rings), bake]), [], 'tuned into rings, then baked');
+  assert.deepEqual(said([], [attach({ ...hatch, step: 900 })]), [], 'a step wider than the glyph draws no line');
+});
+
 test('a hatch of the sample v at a typed decimal step loses no line in either master (#499)', async () => {
   const s = createSession({ font: createSampleFont(), glyph: 'v' });
   const r = await runCommand(s, 'apply fillLines v --pattern hatch --angle 0 --step 12.7 --weight 2.2');
