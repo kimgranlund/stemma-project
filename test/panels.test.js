@@ -101,6 +101,37 @@ test('a stacked group mounts every subpane under its header; one that fails show
   assert.deepEqual(log, ['mount a', 'mount b', 'mount c', 'stop a', 'stop c'], 'a stop that throws does not stop the others');
 });
 
+test('a subpane sets its own header: a stacked one its section\'s count and actions, a tab the pane\'s; each is emptied when it stops', () => {
+  const doc = fakeDoc();
+  /** A subpane that writes a count and adds one action to the head it is given. */
+  const headSub = (id) => ({ id, label: id, icon: 'stack', title: id, mount(el, ctx) { ctx.head.setCount(`${id}3`); ctx.head.actions.append(doc.createElement('button')); return () => {}; } });
+  const storage = memStore();
+  const stack = groupPanel({ id: 'st', label: 'Stack', icon: 'stack', title: 'Stack', layout: 'stack', subpanes: [headSub('a'), headSub('b')] });
+  const paneCount = { text: '' }, paneActions = doc.createElement('span');
+  const paneHead = { setCount: (t) => { paneCount.text = t; }, actions: paneActions };
+  let el = doc.createElement('div');
+  let stop = stack.mount(el, { storage, head: paneHead });
+  const count = (id) => el.find((x) => x.dataset?.subpane === id).find((x) => x.className === 'section-count');
+  const actions = (id) => el.find((x) => x.dataset?.subpane === id).find((x) => x.className === 'section-actions');
+  assert.equal(count('a').textContent, 'a3');
+  assert.equal(count('b').textContent, 'b3');
+  assert.equal(actions('a').children.length, 1);
+  assert.equal(paneCount.text, '', 'a stacked subpane leaves the pane header alone');
+  el.find((x) => x.id === 'st-fold-a').fire('click');
+  assert.equal(count('a').textContent, '', 'folding empties the section count');
+  assert.equal(actions('a').children.length, 0, 'and its actions');
+  stop();
+  const tabs = groupPanel({ id: 'tb', label: 'Tabs', icon: 'stack', title: 'Tabs', layout: 'tabs', subpanes: [headSub('x'), headSub('y')] });
+  el = doc.createElement('div');
+  stop = tabs.mount(el, { storage, head: paneHead, subpane: 'x' });
+  assert.equal(paneCount.text, 'x3');
+  assert.equal(paneActions.children.length, 1);
+  tabs.show('y');
+  assert.equal(paneCount.text, 'y3', 'the open tab writes the pane header');
+  assert.equal(paneActions.children.length, 1, 'the closed tab\'s actions are gone');
+  stop();
+});
+
 test('a stacked subpane folds away unmounted, stays folded when the group opens again, and opens when asked for by id', () => {
   const log = [], seen = [], storage = memStore();
   const g = groupPanel({ id: 'st', label: 'Stack', icon: 'stack', title: 'Stack', layout: 'stack', subpanes: [fakeSub('a', log), fakeSub('b', log)] });

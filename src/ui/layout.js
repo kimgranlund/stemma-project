@@ -67,7 +67,7 @@ export function writeLayout(storage, layout) {
 
 /**
  * Add a rail button and a pane section for each panel (src/ui/panels/), after Selection.
- * Returns each panel's body element by id. The panels' own code mounts into these.
+ * Returns each panel's body element and its header's count and actions by id. The panels' own code mounts into these.
  */
 function addPanels(root, panels) {
   const rail = root.querySelector('.rail');
@@ -76,6 +76,8 @@ function addPanels(root, panels) {
   let afterButton = rail.querySelector('[data-rail="selection"]');
   let afterPane = body.querySelector('[data-pane="selection"]');
   const bodies = {};
+  /** @type {Record<string, { count: HTMLElement, actions: HTMLElement }>} */
+  const heads = {};
   for (const p of panels) {
     const b = doc.createElement('button');
     b.type = 'button';
@@ -89,13 +91,20 @@ function addPanels(root, panels) {
     afterButton.after(b); afterButton = b;
     const sec = doc.createElement('section');
     sec.className = 'pane'; sec.dataset.pane = p.id; sec.setAttribute('aria-label', p.label); sec.hidden = true;
+    // The pane's header (docs/design/ui-components.md, "Pane anatomy"): its title, then a count and actions the panel
+    // sets through ctx.head while it is mounted.
+    const head = doc.createElement('header'); head.className = 'pane-head';
     const h = doc.createElement('h2'); h.textContent = p.label;
+    const count = doc.createElement('span'); count.className = 'pane-count';
+    const actions = doc.createElement('span'); actions.className = 'pane-head-actions';
+    head.append(h, count, actions);
     const div = doc.createElement('div'); div.className = 'panel-body';
-    sec.append(h, div);
+    sec.append(head, div);
+    heads[p.id] = { count, actions };
     afterPane.after(sec); afterPane = sec;
     bodies[p.id] = div;
   }
-  return bodies;
+  return { bodies, heads };
 }
 
 /**
@@ -113,7 +122,7 @@ export function mountLayout({ root = document, storage = globalThis.localStorage
   const $$ = (sel) => /** @type {NodeListOf<HTMLElement>} */ (root.querySelectorAll(sel));
   const layout = $('#layout');
   const left = $('#left-pane');
-  const bodies = addPanels(root, panels);
+  const { bodies, heads } = addPanels(root, panels);
   const homes = paneHomes(panels);
   const state = readLayout(storage, [...RAIL_ITEMS, ...panels.map((p) => p.id), ...homes.keys()]);
   /** What the left pane shows for the agent: the pane, or a group's subpane in view (a group reports it). */
@@ -127,6 +136,7 @@ export function mountLayout({ root = document, storage = globalThis.localStorage
   function stopMounted() {
     try { stopPanel?.(); } catch (err) { console.error(`panel ${mounted}: stop failed`, err); }
     if (mounted && bodies[mounted]) bodies[mounted].textContent = '';
+    if (mounted && heads[mounted]) { heads[mounted].count.textContent = ''; heads[mounted].actions.textContent = ''; }
     stopPanel = null;
     mounted = null;
   }
@@ -139,11 +149,16 @@ export function mountLayout({ root = document, storage = globalThis.localStorage
     mounted = name;
     let stop = null;
     try {
-      stop = p.mount(bodies[name], { ...panelContext, storage, subpane, onSubpane, openPane: (n) => openPane(n), selectTab: (n) => selectTab(n) }) ?? null;
+      const { count, actions } = heads[name];
+      // ctx.head: the header's count (text, '' for none) and its actions (an element the panel appends buttons to);
+      // the host empties both when the panel stops.
+      const head = { setCount: (/** @type {string} */ text) => { count.textContent = text; }, actions };
+      stop = p.mount(bodies[name], { ...panelContext, storage, subpane, onSubpane, head, openPane: (n) => openPane(n), selectTab: (n) => selectTab(n) }) ?? null;
     } catch (err) {
       // One broken panel must not stop the app or every reload that restores it.
       console.error(`panel ${name}: mount failed`, err);
       bodies[name].textContent = 'This panel failed to open. The error is in the console.';
+      heads[name].count.textContent = ''; heads[name].actions.textContent = '';
       return;
     }
     // The panel opened another pane while mounting: this one is no longer shown.

@@ -92,13 +92,16 @@ export function groupPanel({ id, label, icon, title, layout, subpanes, headings 
       /** @type {Map<string, (() => void) | null>} */
       const stops = new Map();
       const report = (/** @type {string} */ sub) => ctx.onSubpane?.(sub);
-      /** Mount one subpane; one that throws shows a line in its own place and the others still open. */
-      const mountSub = (/** @type {any} */ sub, /** @type {HTMLElement} */ body) => {
+      /** Mount one subpane; one that throws shows a line in its own place and the others still open. A subpane's
+       * ctx.head is its own section header's count and actions in a stack, and the pane's header in tabs (one tab is
+       * mounted at a time); either is emptied when the subpane stops, or when its mount throws. */
+      const mountSub = (/** @type {any} */ sub, /** @type {HTMLElement} */ body, /** @type {any} */ head) => {
         try {
-          stops.set(sub.id, sub.mount(body, ctx) ?? null);
+          stops.set(sub.id, sub.mount(body, { ...ctx, head }) ?? null);
         } catch (err) {
           console.error(`panel ${sub.id}: mount failed`, err);
           body.textContent = `${sub.label} failed to open. The error is in the console.`;
+          head?.setCount(''); if (head) head.actions.textContent = '';
         }
       };
       /** Stop one subpane; a stop that throws is reported, and the rest still stop. */
@@ -115,22 +118,30 @@ export function groupPanel({ id, label, icon, title, layout, subpanes, headings 
           const sec = doc.createElement('section');
           sec.className = 'subpane'; sec.dataset.subpane = sub.id; sec.setAttribute('aria-label', sub.label);
           // The header is a disclosure button (WAI-ARIA APG disclosure pattern): Enter or Space folds the subpane away.
-          const h = doc.createElement('h3'); h.className = 'subpane-head';
+          const h = doc.createElement('h3');
           const fold = doc.createElement('button');
           fold.type = 'button'; fold.className = 'subpane-fold'; fold.id = `${id}-fold-${sub.id}`;
           const caret = doc.createElement('span'); caret.setAttribute('aria-hidden', 'true'); caret.className = 'icon icon-caret-down';
           const ic = doc.createElement('span'); ic.setAttribute('aria-hidden', 'true'); ic.className = `icon icon-${sub.icon}`;
-          fold.append(caret, ic, doc.createTextNode(headings[sub.id] ?? sub.label));
+          const name = doc.createElement('span'); name.className = 'section-title'; name.textContent = headings[sub.id] ?? sub.label;
+          fold.append(caret, ic, name);
+          // The section header (docs/design/ui-components.md, "Pane anatomy"): the heading holds only the fold; the
+          // subpane's count and actions sit beside it, so the heading reads as its name and holds no other control.
+          const count = doc.createElement('span'); count.className = 'section-count';
+          const actions = doc.createElement('span'); actions.className = 'section-actions';
+          const head = { setCount: (/** @type {string} */ text) => { count.textContent = text; }, actions };
           h.append(fold);
+          const bar = doc.createElement('div'); bar.className = 'subpane-head section-head';
+          bar.append(h, count, actions);
           const body = doc.createElement('div'); body.className = 'panel-body'; body.id = `${id}-body-${sub.id}`;
           fold.setAttribute('aria-controls', body.id);
-          sec.append(h, body);
+          sec.append(bar, body);
           el.append(sec);
           // A folded subpane is stopped and emptied, as a closed pane is.
           const setFolded = (/** @type {boolean} */ folded) => {
             fold.setAttribute('aria-expanded', String(!folded));
             body.hidden = folded;
-            if (folded) { stopSub(sub.id); body.textContent = ''; } else if (!stops.has(sub.id)) mountSub(sub, body);
+            if (folded) { stopSub(sub.id); body.textContent = ''; count.textContent = ''; actions.textContent = ''; } else if (!stops.has(sub.id)) mountSub(sub, body, head);
           };
           // The section's own state is the truth; storage only seeds the next opening (it may refuse writes, or
           // another window may change it).
@@ -181,6 +192,8 @@ export function groupPanel({ id, label, icon, title, layout, subpanes, headings 
         if (sid !== open) {
           if (open) stopSub(open);
           body.textContent = '';
+          ctx.head?.setCount('');
+          if (ctx.head) ctx.head.actions.textContent = '';
           open = sid;
           for (const t of tabs) {
             const on = t.dataset.subtab === sid;
@@ -190,7 +203,7 @@ export function groupPanel({ id, label, icon, title, layout, subpanes, headings 
           panel.dataset.subpane = sid;
           panel.setAttribute('aria-labelledby', `${id}-tab-${sid}`);
           writeTab(ctx.storage, id, sid);
-          mountSub(sub, body);
+          mountSub(sub, body, ctx.head);
         }
         if (focus) tabs.find((t) => t.dataset.subtab === sid)?.focus();
         report(sid);

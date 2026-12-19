@@ -36,11 +36,11 @@
     <aside class="left-pane" id="left-pane" aria-label="Left pane" hidden>
       <div class="pane-body">
         <section class="pane" data-pane="glyphs" aria-label="Glyphs" hidden>
-          <h2>Glyphs</h2>
+          <header class="pane-head"><h2>Glyphs</h2><span class="pane-count"></span><span class="pane-head-actions"></span></header>
           <div id="glyph-list" class="glyph-list"></div>
         </section>
         <section class="pane" data-pane="selection" aria-label="Selection" hidden>
-          <h2>Selection</h2>
+          <header class="pane-head"><h2>Selection</h2><span class="pane-count"></span><span class="pane-head-actions"></span></header>
           <p class="muted small">The selection's numbers are pinned at the foot of this pane. Type a coordinate to move the point.</p>
           <ul class="keys small">
             <li>Drag a node: move it with its handles. Option: handles stay. Shift: 0/45/90°.</li>
@@ -57,7 +57,7 @@
           </ul>
         </section>
         <section class="pane" data-pane="find" aria-label="Find" hidden>
-          <h2>Find</h2>
+          <header class="pane-head"><h2>Find</h2><span class="pane-count"></span><span class="pane-head-actions"></span></header>
           <form id="cli">
             <input id="cli-input" autocomplete="off" spellcheck="false" aria-label="Command" placeholder="find all / all &gt;&gt; corner[concave][turnAngle&gt;=80]">
           </form>
