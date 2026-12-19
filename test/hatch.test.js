@@ -18,6 +18,8 @@ import { encodeLayers, decodeLayer } from '../src/workers/snapshot.js';
 import { handleTask } from '../src/workers/tasks.js';
 import { glyphAtInPool } from '../src/workers/jobs.js';
 import { flatPaths } from '../src/export/outlines.js';
+import { createMemoryFS } from '../src/store/fs.js';
+import { loadProject, saveProject } from '../src/store/project.js';
 
 /** @import { Vec } from '../src/core/types.js' */
 
@@ -304,14 +306,27 @@ test('a live hatch does not blend even where the masters\' counts match: the pag
 test('baking a hatch leaves no mark, so its lines are ordinary nodes, and the warning says which it is (#540)', async () => {
   const s = await hatchedTee();
   const t = s.font.glyphs.T.layers['m-light'].treatments[0].id;
-  const live = liveLayer(s.font.glyphs.T.layers['m-light'], treatmentEnv(s.font, 'm-light')).layer;
   const tuned = await runCommand(s, `tune ${t} --step 14`);
   assert.match(tuned.warnings.join('\n'), /hatchDoesNotBlend: T carries a hatch.*refuses it\. /);
   const baked = /** @type {any} */ (s.tools.edit([{ op: 'bakeTreatments', glyph: 'T', args: { ids: [t] }, allMasters: true }]));
   assert.match(baked.warnings.join('\n'), /hatchDoesNotBlend: T had a hatch.*ordinary nodes/);
   for (const l of Object.values(s.font.glyphs.T.layers)) assert.ok(l.paths.length === 50 && l.paths.every((/** @type {any} */ p) => !('perMaster' in p)), 'no path keeps the mark');
-  assert.ok(live.paths.every((/** @type {any} */ p) => p.perMaster === 'hatch'), 'and the drawn layer, which is shared, keeps its own');
   assert.equal((await s.tools.interpolate('T', { at: ['wght=500'] })).places[0].problem, undefined, 'baked lines whose counts match still blend: open on #540');
+});
+
+test('no saved file carries the mark of a live or a baked hatch, and the font opens without it (#540)', async () => {
+  const s = await hatchedTee();
+  for (const step of ['live', 'baked']) {
+    if (step === 'baked') s.tools.edit([{ op: 'bakeTreatments', glyph: 'T', args: {}, allMasters: true }]);
+    const fs = createMemoryFS();
+    await saveProject(fs, s.font);
+    const paths = await fs.list();
+    assert.ok(paths.some((p) => p.endsWith('.glif')));
+    for (const p of paths) assert.ok(!new TextDecoder().decode(/** @type {any} */ (await fs.read(p))).includes('perMaster'), `${step}: ${p}`);
+    const { font } = await loadProject(fs);
+    assert.equal(font.glyphs.T.layers['m-light'].paths.length, step === 'baked' ? 50 : 2, step);
+    assert.ok(!JSON.stringify(font).includes('perMaster'), step);
+  }
 });
 
 test('flow and concentric lines carry no mark and still blend (#540)', async () => {
