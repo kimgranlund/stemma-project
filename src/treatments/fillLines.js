@@ -495,7 +495,6 @@ function selfCrosses(poly) {
   return false;
 }
 
-
 /** Whether a closed line turns back on itself anywhere (two steps more than 120° apart). @param {Vec[]} c */
 function folds(c) {
   for (let i = 0, n = c.length; i < n; i++) {
@@ -601,7 +600,6 @@ function apply(/** @type {any} */ draft, /** @type {string} */ target, /** @type
   draft.paths = [...kept.slice(0, before), ...made, ...kept.slice(before)];
   return { ok: true, added };
 }
-
 
 /**
  * n points evenly along a closed loop, counterclockwise, from the point straight below the

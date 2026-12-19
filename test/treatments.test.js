@@ -1252,11 +1252,14 @@ test('#461 slice 2b: the inline draws T, H, L and a plus in both masters with th
 });
 
 test('an inline refused for want of length says what helps, and that does (#531)', () => {
-  const bar = inlineGlyph([[[0, 0], [100, 0], [100, 120], [0, 120]]]);
-  assert.match(bar.plan('m-light', { width: 30 }).reason, /shorter than twice the inline's width; give a smaller endWall/);
-  // A narrower channel alone is refused again, because its end walls grow.
-  assert.match(bar.plan('m-light', { width: 24 }).reason, /give a smaller endWall/);
-  assert.equal(bar.plan('m-light', { width: 30, endWall: 10 }).reason, undefined);
+  const bar = inlineGlyph([[[0, 0], [100, 0], [100, 120], [0, 120]]]), L = inlineGlyph(INLINE_SHAPES.L[0]);
+  const advice = /give a smaller width together with a smaller endWall/;
+  assert.match(bar.plan('m-light', { width: 30 }).reason, advice);
+  assert.match(L.plan('m-light', { width: 60 }).reason, advice);
+  // One without the other can be refused again: the short bar's end walls grow, and the L's corner has no room to turn.
+  assert.match(bar.plan('m-light', { width: 24 }).reason, advice);
+  assert.match(L.plan('m-light', { width: 60, endWall: 1 }).reason, advice);
+  for (const g of [bar, L]) assert.equal(g.plan('m-light', { width: 20, endWall: 10 }).reason, undefined);
 });
 
 test('#461 slice 2b: corners are found on each master\'s own centre line, so mitres sit on their own corners', () => {

@@ -453,4 +453,3 @@ export function strandOutline(c, half, sign, ends) {
   const loop = [...r, ...l.reverse()];
   return sign > 0 ? loop : loop.reverse();
 }
-

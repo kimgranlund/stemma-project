@@ -643,8 +643,9 @@ function resampleStroke(k, st, { counts, span, hostSpans, crossSpans, w, off, ne
   cuts.push(a1);
   if (st.closed && stops.length && stops[0].kind !== 'corner') marks.push({ at: cuts.length - 1, stop: stops[0] });
   if (st.closed && stops.length && stops[0].kind === 'corner') marks.push({ at: 0, stop: stops[0] });
-  // A narrower channel gets thicker default end walls, so at a stopped end only a smaller endWall is sure to leave more room.
-  const room = st.ends.every((x) => x === 'meet') ? 'give a smaller width' : 'give a smaller endWall (by default it is as thick as the side walls)';
+  // At a stopped end a narrower channel alone gets thicker default end walls, and a thinner wall alone cannot help a
+  // channel too wide to turn a corner, so the advice is both.
+  const room = st.ends.every((x) => x === 'meet') ? 'give a smaller width' : 'give a smaller width together with a smaller endWall, which is otherwise as thick as the side walls';
   for (let i = 0; i + 1 < cuts.length; i++) {
     if (!(cuts[i + 1] > cuts[i] + 1e-6)) {
       const p = pointAt(st, cuts[i]);
