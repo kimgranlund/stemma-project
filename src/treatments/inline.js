@@ -176,6 +176,7 @@ function openPart(part, flips, { w, off, where }) {
   const reasons = {
     room: `the stroke ${near} in ${where} has no room near its end for an inline ${round(w)} wide; give a smaller width or offset`,
     thin: `the stroke ${near} in ${where} is too thin or too pointed at its end for an inline to run through; use end stop`,
+    bent: `the stroke ${near} in ${where} bends or comes to a point at its end, so an inline cannot run straight through it; use end stop`,
     split: `the end ${near} in ${where} opens onto two paths at once; use end stop`,
     direction: `the path ${near} in ${where} runs the wrong way round, so its end cannot open; correct its direction first`,
     node: `the inline in ${where} would cross the outline on its node ${near}; change its width or offset a little`,

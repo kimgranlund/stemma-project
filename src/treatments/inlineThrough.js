@@ -16,17 +16,18 @@ import { polygonArea, pointInPolygon, round2 as round } from '../core/geometry.j
 
 /** @import { Vec, Path, Point, Segment } from '../core/types.js' */
 
-const BEHIND = 3; // the stroke's direction at a start is read from this many samples behind it
+const BEHIND = 3; // at a cut end, the stroke's direction at a start is read from this many samples behind it
+const BEND = 20; // degrees a round end's stroke may turn over half its width; more, and it bends too sharply to follow out
+const WIDENING = 0.8; // a round end is nearly full width half a width in: under this share of the width further in, it is a corner's point
 const REACH = 0.5; // an end starts within this many of the stroke's median widths of its tip
 const CLEAR = 1; // units an edge's first point lies inside the ink
 const LEAST_INK = 0.25; // ink beside a running edge, as a share of the channel's width
 const STRIP = 1; // units the dropped arc may go outside the channel's strip
-const CORNER_COS = Math.cos(Math.PI / 6); // an outline that turns more than 30° has a corner there
 const ON_NODE = 0.01; // a crossing this near an outline node would double it
 
 /**
  * @typedef {{ x: number, y: number }} P
- * @typedef {{ points: P[], cum: number[], closed: boolean, ends: string[], median: number, usable: number[] }} Line the parts of a stroke an opening reads
+ * @typedef {{ points: P[], cum: number[], closed: boolean, ends: string[], median: number, usable: number[], events: { s: number, kind: string }[] }} Line the parts of a stroke an opening reads
  * @typedef {{ source: Path, segs: Segment[], flat: P[], from: { seg: number, t: number }[] }} Outline one path, flattened, with the segment and place each flat point came from
  * @typedef {{ path: number, seg: number, t: number, flat: number, pt: P }} Crossing where an edge leaves the ink: flat is the place along the flattened path
  * @typedef {{ k: number, e: 0 | 1, at: number, arrive: Crossing, leave: Crossing }} Opening one open end: the outline, ink on its left, arrives at one crossing and leaves at the other
@@ -52,7 +53,7 @@ export function outlineOf(path, steps) {
  * along the stroke) and where its two edges cross the outline; or why an end cannot open.
  * @param {Line[]} strokes @param {Outline[]} outlines the part's outer path, then its counters
  * @param {{ w: number, off: number, need: number, shift: number[] }} o shift: each stroke's offset, to its left
- * @returns {{ openings: Opening[] } | { refused: 'room' | 'thin' | 'direction' | 'split' | 'node' | 'loose', at: P }}
+ * @returns {{ openings: Opening[] } | { refused: 'room' | 'thin' | 'bent' | 'direction' | 'split' | 'node' | 'loose', at: P }}
  */
 export function openEnds(strokes, outlines, { w, off, need, shift }) {
   const loops = outlines.map((o) => o.flat);
@@ -65,6 +66,7 @@ export function openEnds(strokes, outlines, { w, off, need, shift }) {
       const tip = st.points[e ? st.points.length - 1 : 0];
       const start = startOf(st, e, loops, { w, need, shift: shift[k] });
       if (!start) return { refused: 'room', at: tip };
+      if ('bent' in start) return { refused: 'bent', at: tip };
       const { u, edges } = start;
       const hits = edges.map((p) => firstCrossing(loops, p, u));
       const [right, left] = hits;
@@ -76,7 +78,7 @@ export function openEnds(strokes, outlines, { w, off, need, shift }) {
       const [arrive, leave] = [right, left].map((h, i) => solve(outlines[h.path], h, edges[i], u));
       for (const x of [arrive, leave]) if (onNode(outlines[x.path], x)) return { refused: 'node', at: x.pt };
       const middle = { x: (edges[0].x + edges[1].x) / 2, y: (edges[0].y + edges[1].y) / 2 };
-      // A guard against losing ink without a word; no shape is known that the checks above let through to it.
+      // An end that flares past the channel, as a dovetail does, would lose its points with the arc.
       if (outside(loops[arrive.path], arrive.flat, leave.flat, middle, u) > w / 2 + STRIP) return { refused: 'loose', at: tip };
       openings.push({ k, e, at: st.cum[start.i], arrive, leave });
     }
@@ -86,23 +88,49 @@ export function openEnds(strokes, outlines, { w, off, need, shift }) {
 
 /**
  * Where an end's edges start: the first sample from the end whose usable width holds the channel
- * and its walls and whose two edge points lie in the ink, clear of the outline.
+ * and its walls and whose two edge points lie in the ink, clear of the outline. The skeleton of a
+ * round end drifts near its tip, so there the search begins half a stroke width in.
  * @param {Line} st @param {0 | 1} e @param {P[][]} loops @param {{ w: number, need: number, shift: number }} o
- * @returns {{ i: number, u: Vec, edges: [P, P] } | null} u points out of the stroke; edges are the right and left one, looking along it
+ * @returns {{ i: number, u: Vec, edges: [P, P] } | { bent: true } | null} u points out of the stroke; edges are the right and left one, looking along it
  */
 function startOf(st, e, loops, { w, need, shift }) {
-  const n = st.points.length, step = e ? -1 : 1, tip = e ? n - 1 : 0;
-  for (let i = tip; i >= 0 && i < n && Math.abs(st.cum[i] - st.cum[tip]) <= REACH * st.median; i += step) {
-    if (st.usable[i] < need) continue;
-    const p = st.points[i], b = st.points[Math.max(0, Math.min(n - 1, i + BEHIND * step))], l = Math.hypot(p.x - b.x, p.y - b.y);
-    if (!l) continue;
-    const u = { x: (p.x - b.x) / l, y: (p.y - b.y) / l };
+  const n = st.points.length, step = e ? -1 : 1, tip = e ? n - 1 : 0, half = REACH * st.median;
+  const round = st.ends[e] === 'round', far = (/** @type {number} */ i) => Math.abs(st.cum[i] - st.cum[tip]);
+  for (let i = tip; i >= 0 && i < n && far(i) <= (round ? 2 : 1) * half; i += step) {
+    if (st.usable[i] < need || (round && far(i) < half)) continue;
+    const p = st.points[i], u = round ? wayOut(st, i, step, half) : direction(p, st.points[Math.max(0, Math.min(n - 1, i + BEHIND * step))]);
+    if (!u) continue;
+    if ('bent' in u) return u;
     // The shift is to the stroke's own left, which is the right looking out of its first end.
     const c = e ? shift : -shift;
     const edges = /** @type {[P, P]} */ ([c - w / 2, c + w / 2].map((d) => ({ x: p.x - u.y * d, y: p.y + u.x * d })));
     if (edges.every((q) => inInk(loops, q) && clearance(loops, q) >= CLEAR)) return { i, u, edges };
   }
   return null;
+}
+
+/** The unit vector to a point from another, or null when they are one. @param {P} to @param {P} from @returns {Vec | null} */
+function direction(to, from) {
+  const l = Math.hypot(to.x - from.x, to.y - from.y);
+  return l ? { x: (to.x - from.x) / l, y: (to.y - from.y) / l } : null;
+}
+
+/**
+ * The way out of a round end from a sample: the stroke's direction over the half width behind it,
+ * turned on by half as much as it turned from the half width before, which is a curved stroke's tangent there.
+ * A steep cut's centre line runs into its sharp corner, which its widening width or a corner of its own tells.
+ * @param {Line} st @param {number} i @param {number} step @param {number} half
+ * @returns {Vec | { bent: true } | null}
+ */
+function wayOut(st, i, step, half) {
+  const back = (/** @type {number} */ from) => { let k = from; while (k + step >= 0 && k + step < st.points.length && Math.abs(st.cum[k] - st.cum[from]) < half) k += step; return k; };
+  const j = back(i), a = direction(st.points[i], st.points[j]), b = direction(st.points[j], st.points[back(j)]);
+  if (!a || !b) return a;
+  const cos = a.x * b.x + a.y * b.y, sin = b.x * a.y - b.y * a.x;
+  const [lo, hi] = step > 0 ? [i, j] : [j, i], tip = step > 0 ? 0 : st.points.length - 1;
+  const widest = Math.max(...st.usable.slice(lo, hi + 1)), cornered = st.events.some((x) => x.kind === 'corner' && Math.abs(x.s - st.cum[tip]) < 3 * half);
+  if (cos < Math.cos((BEND * Math.PI) / 180) || st.usable[i] < WIDENING * widest || cornered) return { bent: true };
+  return direction({ x: a.x * (1 + cos) - a.y * sin, y: a.x * sin + a.y * (1 + cos) }, { x: 0, y: 0 });
 }
 
 /** @param {P[][]} loops @param {P} p */
@@ -192,7 +220,7 @@ function eventsOf(openings) {
 
 /**
  * The outline the wall check measures to: without each dropped arc and up to half a stroke width of
- * outline either side of it, stopping at a corner, as two-point loops.
+ * outline either side of it, as two-point loops.
  * @param {Outline[]} outlines @param {Opening[]} openings @param {Line[]} strokes
  * @returns {P[][]}
  */
@@ -221,17 +249,15 @@ export function wallsBeside(outlines, openings, strokes) {
   });
 }
 
-/** The place a distance along a flattened path from another, or the first corner on the way. @param {P[]} l @param {number} from @param {number} d */
+/** The place a distance along a flattened path from another. @param {P[]} l @param {number} from @param {number} d */
 function along(l, from, d) {
   const n = l.length, way = d < 0 ? -1 : 1;
-  const edge = (/** @type {number} */ i) => { const a = l[((i % n) + n) % n], b = l[(((i + 1) % n) + n) % n]; return { x: b.x - a.x, y: b.y - a.y, len: Math.hypot(b.x - a.x, b.y - a.y) }; };
+  const length = (/** @type {number} */ i) => { const a = l[((i % n) + n) % n], b = l[(((i + 1) % n) + n) % n]; return Math.hypot(b.x - a.x, b.y - a.y); };
   let left = Math.abs(d), i = Math.floor(from), v = from - i;
   for (let count = 0; count < n; count++) {
-    const e = edge(i), room = (way < 0 ? v : 1 - v) * e.len;
-    if (room >= left) return i + v + (way * left) / (e.len || 1);
+    const len = length(i), room = (way < 0 ? v : 1 - v) * len;
+    if (room >= left) return i + v + (way * left) / (len || 1);
     left -= room;
-    const f = edge(i + way);
-    if (e.x * f.x + e.y * f.y < CORNER_COS * e.len * f.len) return way < 0 ? i : i + 1;
     i += way;
     v = way < 0 ? 1 : 0;
   }

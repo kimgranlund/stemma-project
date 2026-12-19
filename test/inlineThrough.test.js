@@ -65,9 +65,24 @@ const FIXTURES = /** @type {Record<string, (s: number) => Fixture>} */ ({
     }, pieces: 3,
   }),
   'a round-ended stroke': (s) => ({ loops: [[...cap(s, s / 2, -1), ...cap(s, 600, 1)]], channel: (o) => [[s / 2 - o, -FAR, s / 2 - o, 700 + FAR]], pieces: 2, slack: 2 }),
+  // Its axis is an arc of radius 200 from 30° to 150°, and runs on straight through its round caps.
+  'a curved stroke with round ends': (s) => {
+    const r = s / 2, k = r * K, tip = (/** @type {number} */ deg, /** @type {1 | -1} */ way) => {
+      const a = (deg * Math.PI) / 180, m = [Math.cos(a) * way, Math.sin(a) * way], t = [-Math.sin(a) * way, Math.cos(a) * way];
+      const at = (/** @type {number} */ u, /** @type {number} */ v) => [350 + 200 * Math.cos(a) + m[0] * u + t[0] * v, 350 + 200 * Math.sin(a) + m[1] * u + t[1] * v];
+      return [[...at(r, k), 'o'], [...at(k, r), 'o'], [...at(0, r), 'smooth'], [...at(-k, r), 'o'], [...at(-r, k), 'o']];
+    };
+    const c = Math.cos(Math.PI / 6), h = Math.sin(Math.PI / 6);
+    return {
+      loops: [[...arc(200 + r, 30, 150), ...tip(150, 1), ...arc(200 - r, 150, 30), ...tip(30, -1)]],
+      channel: () => (x, y) => { const u = Math.abs(x - 350), v = y - 350; return Math.abs(Math.atan2(v, u) >= Math.PI / 6 ? Math.hypot(u, v) - 200 : u * c + v * h - 200); },
+      pieces: 2, slack: 2,
+    };
+  },
   'a c with a narrow aperture': (s) => ({
     loops: [[...arc(250 + s / 2, 12, 348), ...arc(250 - s / 2, 348, 12)]],
-    channel: () => (x, y) => { const q = Math.atan2(Math.abs(y - 350), x - 350), a = (12 * Math.PI) / 180; if (q >= a) return Math.abs(Math.hypot(x - 350, y - 350) - 250); const cx = 350 + 250 * Math.cos(a), cy = 250 * Math.sin(a), dy = Math.abs(y - 350); return Math.abs((x - cx) * Math.cos(a) + (dy - cy) * Math.sin(a)); },
+    // Read bottom to top, the c's left is its outside.
+    channel: (o) => (x, y) => { const q = Math.atan2(Math.abs(y - 350), x - 350), a = (12 * Math.PI) / 180; if (q >= a) return Math.abs(Math.hypot(x - 350, y - 350) - 250 - o); const cx = 350 + 250 * Math.cos(a), cy = 250 * Math.sin(a), dy = Math.abs(y - 350); return Math.abs((x - cx) * Math.cos(a) + (dy - cy) * Math.sin(a) - o); },
     pieces: 2, slack: 2,
   }),
 });
@@ -130,7 +145,7 @@ function wrongCells(/** @type {any} */ layer, /** @type {Fixture} */ f, /** @typ
 test('#519: end through opens every end: each piece is ink exactly where the letter is and the channel is not, in both masters and half way', () => {
   for (const [name, at] of Object.entries(FIXTURES)) {
     // The offset grows with the stem, as the width does, so both masters' edges cross the same segments.
-    for (const offset of name.startsWith('a c') ? [0] : [0, 0.1]) {
+    for (const offset of name.startsWith('a curved') ? [0] : [0, 0.1]) {
       const [a, b] = drawn(at(80).loops, at(120).loops, { width: '0.15stem', offset: `${offset}stem` });
       assert.equal(a.reason ?? b.reason, undefined, `${name}, offset ${offset}`);
       for (const d of [a, b]) {
@@ -145,6 +160,19 @@ test('#519: end through opens every end: each piece is ink exactly where the let
         assert.equal(wrongCells(layer, at(s), width, offset * s), 0, `${name}, offset ${offset}, stem ${s}`);
       }
     }
+  }
+});
+
+test('#519: a round end opens on the stroke\'s centre line from whichever node its path starts at', () => {
+  // The skeleton drifts up to 5 units near a round tip, by an amount that depends on the start node.
+  const at = FIXTURES['a round-ended stroke'], starts = at(80).loops[0].flatMap((p, i) => (p[2] === 'o' ? [] : [i]));
+  assert.ok(starts.length >= 6);
+  for (const k of starts) for (const offset of [0, 0.1]) {
+    const from = (/** @type {number} */ s) => { const l = at(s).loops[0]; return [[...l.slice(k), ...l.slice(0, k)]]; };
+    const [a, b] = drawn(from(80), from(120), { width: '0.15stem', offset: `${offset}stem` });
+    assert.equal(a.reason ?? b.reason, undefined, `from node ${k}`);
+    assert.deepEqual(checkCompatibility({ a: a.layer, b: b.layer }), []);
+    for (const [d, s] of /** @type {[any, number][]} */ ([[a, 80], [b, 120]])) assert.equal(wrongCells(d.layer, { ...at(s), slack: 1 }, d.plan.width, offset * s), 0, `from node ${k}, offset ${offset}, stem ${s}`);
   }
 });
 
@@ -191,7 +219,19 @@ test('#519: ends the channel cannot run through are refused by name, and nothing
   const refuse = (/** @type {any[][][]} */ loops, /** @type {RegExp} */ why, params = {}) => { const [a] = drawn(loops, loops, params); assert.match(a.reason ?? 'drawn', why); };
   refuse([[[0, 0], [100, 0], [50, 700]]], /no room near its end|too thin or too pointed/);
   refuse([[[0, 0], [100, 0], [54.6, 700], [45.4, 700]]], /no room near its end|too thin or too pointed/);
-  refuse([[[0, 0], [100, 0], [100, 500], [0, 673]]], /too thin or too pointed at its end/, { width: 8 });
+  refuse([[[0, 0], [100, 0], [100, 500], [0, 673]]], /bends or comes to a point at its end/, { width: 8 });
+  // Steep cuts, where the stroke's centre line runs into the sharp corner; the last one's bend is read as a corner.
+  const steep = (/** @type {number} */ deg) => [[[0, 0], [100, 0], [100, 700], [0, 700 + 100 * Math.tan((deg * Math.PI) / 180)]]];
+  for (const deg of [52, 54, 56, 60]) for (const offset of [0, 0.1, 0.2, -0.2]) assert.notEqual(drawn(steep(deg), steep(deg), { width: '0.15stem', offset: `${offset}stem` })[0].reason, undefined, `${deg}°, offset ${offset}`);
+  for (const offset of [0, 0.1, 0.2, -0.2]) assert.equal(drawn(steep(45), steep(45), { width: '0.15stem', offset: `${offset}stem` })[0].reason, undefined, '45° draws');
+  refuse([[[-30.6, 24.7], [-264.4, -265.3], [-270, -397.6], [30.6, -24.7]]], /bends or comes to a point at its end/, { width: 8.5, offset: 8.5 });
+  // A round-ended arm too short to read past its corner, and a taper whose centre line turns at its tip.
+  refuse([[[50, 0], [50, 476.5], [-65.4, 619.3], [-86.6, 636.9, 'o'], [-118.2, 634, 'o'], [-135.8, 612.7, 'smooth'], [-153.4, 591.5, 'o'], [-150.5, 560, 'o'], [-129.3, 542.3], [-50, 523.5], [-50, 0]]], /bends or comes to a point at its end/, { width: 16.9 });
+  refuse([[[0, 0], [100, 0], [93.1, 406.1], [42.6, 473.8]]], /bends or comes to a point at its end/, { width: 6.9 });
+  // Room for the channel and its walls at the start, but a sliver beside it before it is out.
+  refuse([[[0, 0], [100, 0], [100, 609.9], [73.4, 609.9], [73.4, 600], [17.3, 600], [17.3, 609.9], [0, 609.9]]], /too thin or too pointed at its end/, { width: 11.6 });
+  // A dovetail: its two points lie outside the channel and would come loose.
+  refuse([[[0, 0], [100, 0], [100, 680], [73, 689], [91, 700], [9, 700], [27, 689], [0, 629]]], /has ink beside the inline that would come loose/, { width: 23.5 });
   refuse([[[0, 0], [100, 0], [100, 560], [59, 640], [64, 700], [36, 700], [41, 640], [0, 560]]], /no room near its end/);
   // A knob on a thin neck: the channel would have to pass the neck.
   for (const offset of [0, 10]) refuse([[[0, 0], [100, 0], [100, 700], [55, 700], [55, 730], [70, 745], [70, 775], [30, 775], [30, 745], [45, 730], [45, 700], [0, 700]]], /too thin|no room near its end/, { offset });
