@@ -5,6 +5,8 @@ import { segmentsOf, segmentCubic, pathDirection, findPoint, makeLayer, roundLay
 import { cubicAt, cubicNearest, cubicExtrema, splitCubic, dist, signedTurn, sub, cross, norm } from '../src/core/geometry.js';
 import { checkHandleTriangle } from '../src/core/checks.js';
 import { forAllMasters } from '../src/core/compose.js';
+import { blendLayers } from '../src/core/interpolate.js';
+import { outlineQuality } from '../src/measure/quality.js';
 import { ovalLayer, squareLayer, pt, near } from './helpers.js';
 
 const apply = (layer, op, args) => registry.apply(layer, { op, args });
@@ -357,6 +359,22 @@ test('addExtremes tests soundness again after a kink skip lengthens a neighbour 
   const r = extremesAll(g);
   assert.deepEqual(checkHandleTriangle(rounded(r.glyph.layers.B)), []);
   assert.deepEqual(structure(r.glyph.layers.L), structure(r.glyph.layers.B));
+});
+
+test('addExtremes tests a kink on the node it draws, where the masters meet their extremes in another order (#516)', () => {
+  /** @param {number[][]} L @param {number[][]} B */
+  const drawn = (L, B) => {
+    const g = cubicGlyph({ L, B }), r = extremesAll(g);
+    assert.deepEqual(structure(r.glyph.layers.L), structure(r.glyph.layers.B));
+    const halfway = blendLayers(['L', 'B'].map((m) => roundLayer(r.glyph.layers[m])), [0.5, 0.5], 'c').layer;
+    return { skipped: planOf(g).skipped.map((/** @type {any} */ x) => `${x.axis}${x.side}:${x.room}`), kinks: outlineQuality(halfway).rows.find((x) => x.check === 'smoothness')?.at.length ?? 0 };
+  };
+  // Each key's own splits kink as a pair, but the nodes drawn pair other splits and are smooth: main left the extreme out.
+  assert.deepEqual(drawn([[248, 293], [19, 129], [32, 72], [77, 239]], [[224, 230], [76, 204], [60, 67], [32, 171]]), { skipped: [], kinks: 0 });
+  // The other way round: the key's own splits are smooth as a pair, and the node drawn kinked on main.
+  assert.deepEqual(drawn([[110, 263], [191, 281], [224, 203], [169, 178]], [[58, 228], [144, 205], [178, 268], [176, 215]]), { skipped: ['ymin:kink'], kinks: 0 });
+  // Within the whole rounding allowance, but a kink once rounded: only half of it is allowed where the keys are mixed.
+  assert.deepEqual(drawn([[154, 156], [239, 115], [262, 206], [50, 102]], [[221, 94], [226, 138], [198, 154], [2, 68]]), { skipped: ['ymin:kink'], kinks: 0 });
 });
 
 test('addExtremes splits a master that lacks an extreme at its own root hidden by the margin, where that has room (#483)', () => {
