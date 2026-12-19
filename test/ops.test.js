@@ -419,6 +419,84 @@ test('addExtremes refuses a plan that does not fit the masters, whole (#483)', (
   assert.equal(r.info.L.created.length, 1);
 });
 
+// #503, 19 December 2026: insertNodeAtExtremum takes one extremum, by axis and side, in every master.
+const atExtremum = (/** @type {any} */ glyph, /** @type {any} */ args = {}, /** @type {any} */ opts = {}) => forAllMasters(registry, 'insertNodeAtExtremum')(glyph, { segment: 's5', ...args }, opts);
+/** The axis on which the node a master got is an extremum of its curve. @param {any} r @param {string} m */
+const extremeAxes = (r, m) => {
+  const P = r.glyph.layers[m].paths[0].points, n = P.findIndex((/** @type {any} */ p) => p.id === r.info[m].created[0]);
+  return ['x', 'y'].filter((k) => near(P[n - 1][k], P[n][k]) && near(P[n + 1][k], P[n][k])).join('');
+};
+// Each has one lowest and one rightmost point; L meets the lowest first, B the rightmost.
+const lowFirst = [[130, 180], [190, 120], [170, 170], [170, 180]], rightFirst = [[50, 130], [160, 90], [120, 20], [70, 80]];
+
+test('insertNodeAtExtremum takes the edited master\'s first extremum in every master (#503)', () => {
+  const g = cubicGlyph({ L: lowFirst, B: rightFirst });
+  for (const [primary, axis] of [['L', 'y'], ['B', 'x']]) {
+    const r = atExtremum(g, {}, { primary });
+    assert.deepEqual(r.warnings, []);
+    assert.deepEqual([extremeAxes(r, 'L'), extremeAxes(r, 'B')], [axis, axis], `edited in ${primary}`);
+    assert.deepEqual(structure(r.glyph.layers.L), structure(r.glyph.layers.B));
+  }
+  assert.equal(extremeAxes(atExtremum(g, { axis: 'x' }, { primary: 'L' }), 'L'), 'x', 'on the axis asked for');
+});
+
+test('insertNodeAtExtremum tells a lowest point from a highest one (#503)', () => {
+  // L has a lowest point only; B meets a highest point first, then its lowest.
+  const bold = [[30, 80], [110, 190], [70, 120], [170, 150]];
+  const r = atExtremum(cubicGlyph({ L: [[50, 180], [110, 110], [80, 90], [140, 200]], B: bold }), { axis: 'y' }, { primary: 'L' });
+  assert.deepEqual(r.warnings, []);
+  const [highest, lowest] = cubicExtrema(bold.map(([x, y]) => ({ x, y })), 'y');
+  assert.ok(highest < lowest && near(r.info.B.t, lowest), `B has its node at t=${r.info.B.t}, its lowest point`);
+});
+
+test('insertNodeAtExtremum passes over an extremum that is only rounding beside an end (#503, self-review)', () => {
+  // L's first handle leans one unit left, so x has a lowest point at t=0.01, ahead of the top both masters have.
+  const lean = [[100, 0], [99, 100], [200, 100], [300, 0]], plumb = [[100, 0], [100, 120], [200, 120], [300, 0]];
+  const sliver = cubicExtrema(lean.map(([x, y]) => ({ x, y })), 'x');
+  assert.ok(sliver.length && sliver[0] < 0.02, `L has the sliver at t=${sliver[0]}`);
+  for (const g of [cubicGlyph({ L: lean, B: plumb }), cubicGlyph({ L: lean })]) {
+    const r = atExtremum(g, {}, { primary: 'L' });
+    assert.deepEqual(r.warnings, []);
+    for (const m of Object.keys(g.layers)) assert.ok(near(r.info[m].t, 0.5), `${m} has its node on the top`);
+  }
+  // Asked for the sliver's own axis, where no master has another, it is taken, at one t in both.
+  const x = atExtremum(cubicGlyph({ L: lean, B: plumb }), { axis: 'x' }, { primary: 'L' });
+  assert.equal(x.info.B.t, x.info.L.t);
+  // Where B has the same lowest point clear of its end, L takes B's t and not its own sliver.
+  const c = atExtremum(cubicGlyph({ L: lean, B: [[100, 0], [40, 100], [200, 100], [300, 0]] }), { axis: 'x' }, { primary: 'L' });
+  assert.equal(c.info.L.t, c.info.B.t);
+  assert.ok(c.info.L.t > 0.1);
+});
+
+test('insertNodeAtExtremum gives a master without the extremum its node at the others\' t, and warns there (#503)', () => {
+  for (const primary of ['L', 'B']) {
+    const g = cubicGlyph({ L: dip, B: flat });
+    const r = atExtremum(g, {}, { primary });
+    assert.deepEqual(r.info.L.created, r.info.B.created);
+    assert.equal(r.info.L.created.length, 1);
+    assert.equal(r.info.B.t, r.info.L.t);
+    assert.deepEqual(structure(r.glyph.layers.L), structure(r.glyph.layers.B));
+    assert.deepEqual(r.warnings.map((/** @type {any} */ w) => [w.code, w.master]), [['noExtremum', 'B']]);
+    for (const m of ['L', 'B']) assert.ok(deviation(r.glyph.layers[m], g.layers[m]) < 0.5, `${m} keeps its shape`);
+  }
+  const none = atExtremum(cubicGlyph({ L: flat, B: flat }));
+  assert.deepEqual([none.info.L.created, none.info.B.created], [[], []]);
+  assert.deepEqual(none.warnings.map((/** @type {any} */ w) => w.code), ['noExtremum', 'noExtremum']);
+});
+
+test('insertNodeAtExtremum splits intermediate and smart layers as their masters, and refuses an at that leaves one out (#503)', () => {
+  const g = cubicGlyph({ L: dip, B: flat });
+  g.intermediates = { i1: makeLayer('c', 'L', 600, [{ closed: false, points: [[0, 20], [40, 5, 'o'], [200, 100, 'o'], [200, 200]] }]) };
+  g.smartLayers = { L: [{ ...makeLayer('c', 'L', 600, [{ closed: false, points: [[0, 20], [40, 20, 'o'], [220, 100, 'o'], [220, 200]] }]), smartId: 'wide' }] };
+  const r = atExtremum(g), want = structure(r.glyph.layers.L);
+  for (const l of [r.glyph.layers.B, r.glyph.intermediates.i1, r.glyph.smartLayers.L[0]]) assert.deepEqual(structure(l), want);
+  assert.throws(() => atExtremum(cubicGlyph({ L: dip, B: flat }), { at: { L: 0.5 } }), /at has no entry for layer B; leave at out/);
+  assert.throws(() => atExtremum(cubicGlyph({ L: dip, B: flat }), { at: { L: 0.5 } }, { masters: ['B'] }), /at has no entry for layer B/);
+  assert.throws(() => atExtremum(cubicGlyph({ L: flat, B: flat }), { at: { L: 0.5 } }), /at has no entry for layer B/, 'also where no master has an extremum');
+  for (const bad of [1.5, 0, '0.5']) assert.throws(() => atExtremum(cubicGlyph({ L: dip, B: flat }), { at: { L: 0.5, B: bad } }), /not a number between 0 and 1/);
+  assert.throws(() => atExtremum(cubicGlyph({ L: dip }), { at: { L: 1.5 } }), /not a number between 0 and 1/, 'in one master too');
+});
+
 test('addExtremes on paths one master lacks skips that master, as any op does (#483)', () => {
   const g = cubicGlyph({ L: dip, B: flat });
   g.layers.L = { ...g.layers.L, paths: [...g.layers.L.paths, { ...g.layers.L.paths[0], id: 'p2', points: g.layers.L.paths[0].points.map((/** @type {any} */ q) => ({ ...q, id: q.id + 'b' })) }] };
