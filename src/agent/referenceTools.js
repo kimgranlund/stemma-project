@@ -204,7 +204,7 @@ export function referenceTools(shared) {
   }
 
   /**
-   * The deletePath steps that clear a glyph's paths before trace or strokes draws, refused unless
+   * The steps that clear a glyph's paths and the treatments on them before trace or strokes draws, refused unless
    * replace is given. addPath and deletePath run in every master, so every master's paths count,
    * and the masters must hold the same path ids for one step to clear them all.
    * @param {any} g @param {string} glyph @param {any} input @param {string} action @param {string} over @param {string} what
@@ -216,12 +216,11 @@ export function referenceTools(shared) {
     if (!input.replace) throw new Error(`reference ${action}: ${glyph} already has paths (in ${drawn.map((x) => x.name).join(', ')}); pass replace: true to ${over} (undo brings them back), or apply: false to read ${what} only.`);
     const ids = (/** @type {any} */ l) => (l.paths ?? []).map((/** @type {any} */ p) => p.id).sort().join(' ');
     if (new Set(layers.map((x) => ids(x.l))).size > 1) throw new Error(`reference ${action}: ${glyph}'s masters hold different paths (${layers.map((x) => `${x.name}: ${ids(x.l) || 'none'}`).join('; ')}), so replace cannot clear them in one step; delete them in each master first, or make the masters compatible.`);
-    // A treatment on the whole glyph (a line-fill, an inline) or on a junction outlives its paths, so
-    // it goes too: left, it would cut into the new drawing, or clash with the inline the rebuild attaches.
-    // A treatment on a node or an ending is left, as before; check reports it as skipped.
-    const shaped = [...new Set(layers.flatMap((x) => (x.l.treatments ?? []).filter((/** @type {any} */ t) => t.target?.shape != null || t.target?.junction != null).map((/** @type {any} */ t) => t.id)))];
+    // Every path goes, so every treatment has lost what it sits on: left, one on the whole glyph or a junction would cut
+    // into the new drawing, and one on a node or an ending would stay as a cut check reports as skipped (#537).
+    const live = [...new Set(layers.flatMap((x) => (x.l.treatments ?? []).map((/** @type {any} */ t) => t.id)))];
     return [
-      ...(shaped.length ? [{ op: 'detachTreatment', glyph, args: { ids: shaped } }] : []),
+      ...(live.length ? [{ op: 'detachTreatment', glyph, args: { ids: live } }] : []),
       ...drawn[0].l.paths.map((/** @type {any} */ p) => ({ op: 'deletePath', glyph, args: { path: p.id } })),
     ];
   }
