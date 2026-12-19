@@ -102,26 +102,37 @@ function Pane({ session, ui }) {
   };
   /** @template T @param {T | (() => T)} x @returns {T} */
   const item = (x) => (typeof x === 'function' ? /** @type {() => T} */ (x)() : x);
+  // The recipe drawn under the list: the one picked while it stays ready, else the first ready one.
+  const [pickedRecipe, setPickedRecipe] = createSignal(/** @type {string | null} */ (null));
+  const shown = createMemo(() => {
+    const items = model()?.items ?? [];
+    return items.find((i) => i.ready && i.recipe === pickedRecipe()) ?? items.find((i) => i.ready) ?? null;
+  });
+  /** @param {any} name @param {any} [count] */
+  const Head = (name, count = '') => tpl`<div class="section-head"><h3><span class="section-title">${name}</span></h3><span class="section-count">${count}</span></div>`;
   return tpl`
-    <textarea class="recipe-input" rows="4" spellcheck="false" aria-label="Recipes, one per line" placeholder="U+dieresiscomb=Udieresis" value=${text} onInput=${typed}></textarea>
+    <textarea class="recipe-input" rows="3" spellcheck="false" aria-label="Recipes, one per line" placeholder="U+dieresiscomb=Udieresis" value=${text} onInput=${typed}></textarea>
     <div class="recipe-list">
-      <Show when=${model} fallback=${tpl`<p class="muted small">One recipe per line, ingredients then the glyph to build: <code>U+dieresiscomb=Udieresis</code>. Name an anchor with @, as in <code>c+cedillacomb@bottom=ccedilla</code>.</p>`}>
+      <Show when=${model} fallback=${tpl`<div class="empty-state"><p>One recipe per line, ingredients then the glyph to build: <code>U+dieresiscomb=Udieresis</code>. Name an anchor with @, as in <code>c+cedillacomb@bottom=ccedilla</code>.</p></div>`}>
+        ${Head('Recipes', () => `${model()?.ready ?? 0} of ${model()?.total ?? 0} ready`)}
         <ul class="plain recipes">
           <For each=${() => model()?.items ?? []}>${(x) => {
             const r = item(x);
             return tpl`<li class=${r.ready ? 'recipe ready' : 'recipe blocked'}>
-              <div><code>${r.recipe}</code> <span class="recipe-status">${r.status}</span></div>
-              <Show when=${!!r.drawing}>
-                <svg class="recipe-preview" viewBox=${r.drawing?.viewBox} role="img" aria-label=${r.drawing?.label}><g transform="scale(1 -1)">
-                  <line class="recipe-baseline" x1=${r.drawing?.baseline.x1} y1="0" x2=${r.drawing?.baseline.x2} y2="0" /><path d=${r.drawing?.d} />
-                </g></svg>
+              <Show when=${r.ready} fallback=${tpl`<div class="pane-row"><span class="icon icon-warning" aria-hidden="true"></span><code class="row-name" title=${r.recipe}>${r.recipe}</code><span class="row-value recipe-status">${r.status}</span></div>
+                <ul class="plain recipe-problems small"><For each=${r.problems}>${(q) => tpl`<li>${item(q)}</li>`}</For></ul>`}>
+                <div class="pane-row"><button type="button" class="row-pick" data-recipe=${r.recipe} aria-pressed=${() => String(shown()?.recipe === r.recipe)} title=${`Draw ${r.recipe}`} onClick=${() => setPickedRecipe(r.recipe)}><code class="row-name">${r.recipe}</code></button><span class="row-value recipe-status">${r.status}</span></div>
               </Show>
-              <Show when=${r.problems.length > 0}><ul class="plain muted"><For each=${r.problems}>${(q) => tpl`<li>${item(q)}</li>`}</For></ul></Show>
             </li>`;
           }}</For>
         </ul>
-        <p class="small muted">${() => `${model()?.ready ?? 0} of ${model()?.total ?? 0} ready.`}</p>
-        <button type="button" data-build disabled=${() => !model()?.ready} onClick=${build}>${() => `Build ${model()?.ready ?? 0} ready`}</button>
+        <Show when=${shown}>
+          ${Head('Preview', () => shown()?.recipe.split('=').pop() ?? '')}
+          <svg class="recipe-preview" viewBox=${() => shown()?.drawing?.viewBox} role="img" aria-label=${() => shown()?.drawing?.label}><g transform="scale(1 -1)">
+            <line class="recipe-baseline" x1=${() => shown()?.drawing?.baseline.x1} y1="0" x2=${() => shown()?.drawing?.baseline.x2} y2="0" /><path d=${() => shown()?.drawing?.d} />
+          </g></svg>
+        </Show>
+        <div class="pane-actions"><button type="button" class="primary" data-build disabled=${() => !model()?.ready} onClick=${build}>${() => `Build ${model()?.ready ?? 0} ready`}</button></div>
       </Show>
       <Show when=${error}><p class="small recipe-error">${error}</p></Show>
     </div>`;

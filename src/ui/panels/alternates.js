@@ -127,61 +127,65 @@ export default {
       const set = () => { const f = fields(); if (run([draft().step], `Contextual alternates: ${parseNames(f.defaults).join(' ')} take ${parseNames(f.alternates).join(' ')} (${f.mode})`)) setEdits(null); };
       const del = () => { if (run([{ op: 'deleteAlternates', args: {} }], 'Delete the contextual alternates rule')) setEdits(null); };
 
+      /** @param {any} name @param {any} [count] @param {any} [actions] */
+      const Head = (name, count = '', actions = '') => tpl`<div class="section-head"><h3><span class="section-title">${name}</span></h3><span class="section-count">${count}</span><span class="section-actions">${actions}</span></div>`;
+      const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+
       return tpl`
-        <h3>Rule</h3>
-        <Show when=${() => rule()} fallback=${tpl`<p class="muted small">No calt rule. Type the defaults and their alternates below, in the same order.</p>`}>
-          <p class="small">${() => `${rule().pairs.length} pair${rule().pairs.length === 1 ? '' : 's'}, ${rule().mode} mode`}</p>
+        ${Head('Rule', () => (rule() ? `${plural(rule().pairs.length, 'pair')}, ${rule().mode}` : ''),
+          tpl`<button type="button" class="icon-btn" data-alt-delete title="Delete the rule (undo brings it back)" aria-label="Delete rule" disabled=${() => !rule()} onClick=${del}><span class="icon icon-x" aria-hidden="true"></span></button>`)}
+        <Show when=${() => rule()} fallback=${tpl`<div class="empty-state"><p>No calt rule yet. Type the defaults and their alternates, in the same order.</p></div>`}>
           <For each=${() => rule().problems}>${(p) => tpl`<p class="warn small">${p}</p>`}</For>
         </Show>
         <form class="alternates-form" data-alternates-form onSubmit=${(e) => { e.preventDefault(); if (draft().canSet && !waiting()) set(); }}>
-          <label>Defaults, in order
-            <input data-alt-defaults spellcheck="false" autocomplete="off" placeholder="B C Ccedilla" value=${() => fields().defaults} onInput=${(e) => edit('defaults', e.target.value)} />
+          <label class="field-in"><span class="field-label">Defaults</span>
+            <input data-alt-defaults spellcheck="false" autocomplete="off" placeholder="B C Ccedilla" aria-label="Defaults, in order" value=${() => fields().defaults} onInput=${(e) => edit('defaults', e.target.value)} />
           </label>
-          <div class="actions">
-            <button type="button" data-alt-add-view onClick=${() => add([ui.glyph()])}>${() => `Add ${ui.glyph()} to defaults`}</button>
-            <button type="button" data-alt-add-found disabled=${() => !found().length} aria-describedby="alt-found-hint" onClick=${() => add(found())}>${() => (found().length ? `Add found glyphs (${found().length})` : 'Add found glyphs')}</button>
+          <div class="alt-tools">
+            <button type="button" data-alt-add-view title="Add the glyph in view to the defaults" onClick=${() => add([ui.glyph()])}>${() => `Add ${ui.glyph()}`}</button>
+            <button type="button" data-alt-add-found disabled=${() => !found().length} title=${() => (found().length ? `The glyphs of the last find: ${found().join(' ')}` : 'Find glyphs (⌘K, or find in the chat) to add them all at once')} onClick=${() => add(found())}>${() => (found().length ? `Add found glyphs (${found().length})` : 'Add found glyphs')}</button>
           </div>
-          <p class="muted small" id="alt-found-hint">${() => (found().length ? `The glyphs of the last find: ${found().join(' ')}` : 'Find glyphs (⌘K, or find in the chat) to add them all at once.')}</p>
-          <label>Alternates, in the same order
-            <input data-alt-alternates spellcheck="false" autocomplete="off" placeholder="B.ss01 C.ss01 Ccedilla.ss01" value=${() => fields().alternates} onInput=${(e) => edit('alternates', e.target.value)} />
+          <label class="field-in"><span class="field-label">Alternates</span>
+            <input data-alt-alternates spellcheck="false" autocomplete="off" placeholder="B.ss01 C.ss01" aria-label="Alternates, in the same order" value=${() => fields().alternates} onInput=${(e) => edit('alternates', e.target.value)} />
           </label>
-          <div class="actions">
-            <label class="suffix">Suffix <input data-alt-suffix spellcheck="false" autocomplete="off" size="6" value=${suffix} onInput=${(e) => setSuffix(e.target.value)} /></label>
-            <button type="button" data-alt-by-suffix disabled=${() => !parseNames(fields().defaults).length || !suffix().trim()} onClick=${() => edit('alternates', alternatesBySuffix(fields().defaults, suffix()))}>Replace alternates with defaults + suffix</button>
+          <div class="alt-tools">
+            <label class="field-in alt-suffix"><span class="field-label">Suffix</span><input data-alt-suffix spellcheck="false" autocomplete="off" size="6" value=${suffix} onInput=${(e) => setSuffix(e.target.value)} /></label>
+            <button type="button" data-alt-by-suffix title="Replace the alternates with the defaults plus the suffix" disabled=${() => !parseNames(fields().defaults).length || !suffix().trim()} onClick=${() => edit('alternates', alternatesBySuffix(fields().defaults, suffix()))}>Fill from suffix</button>
           </div>
-          <label>Mode
+          <label class="pane-row alt-mode"><span class="row-name">Applies</span>
             <select data-alt-mode onChange=${(e) => edit('mode', e.target.value)}>
-              ${MODES.map((m) => tpl`<option value=${m} selected=${() => fields().mode === m}>${m === 'class' ? 'After any default in the list (class)' : 'Only after the same default (repeat)'}</option>`)}
+              ${MODES.map((m) => tpl`<option value=${m} title=${m === 'class' ? 'class mode: after any default in the list' : 'repeat mode: only after the same default'} selected=${() => fields().mode === m}>${m === 'class' ? 'After any default' : 'After the same one'}</option>`)}
             </select>
           </label>
-          <ol class="plain small alternates-pairs">
-            <For each=${() => draft().pairs}>${(p) => tpl`<li data-review=${() => (val(p).review ? 'yes' : null)}><code>${() => val(p).default}</code> → <code>${() => val(p).alternate ?? '?'}</code>${() => (val(p).review ? ' (check: the names differ)' : '')}</li>`}</For>
-          </ol>
+          <Show when=${() => draft().pairs.length}>
+            ${Head('Pairs', () => draft().pairs.length)}
+            <ol class="plain alternates-pairs">
+              <For each=${() => draft().pairs}>${(p) => tpl`<li class="pane-row" data-review=${() => (val(p).review ? 'yes' : null)} title=${() => (val(p).review ? 'Check: the names differ, so this pairing goes to Decisions' : null)}>
+                <code>${() => val(p).default}</code><span class="muted" aria-label="becomes">→</span><code class="row-name">${() => val(p).alternate ?? '?'}</code>
+                <Show when=${() => val(p).review}><span class="icon icon-warning" aria-hidden="true"></span></Show></li>`}</For>
+            </ol>
+          </Show>
           <For each=${() => draft().problems}>${(p) => tpl`<p class="warn small">${p}</p>`}</For>
           <Show when=${() => draft().review.length}><p class="small">${() => 'A pairing whose names differ goes to Decisions for review before it applies.'}</p></Show>
           <Show when=${() => draft().feaCalt}><p class="warn small" id="alt-fea" role="status" data-alt-fea>${() => `${draft().feaCalt} defines calt too, and export refuses a font with both. Delete the calt block in that file outside Stemma and reopen the project, or delete this rule.`}</p></Show>
-          <div class="actions">
-            <button type="submit" class="primary" data-alt-set aria-describedby=${() => (draft().feaCalt ? 'alt-fea' : null)} disabled=${() => !draft().canSet || waiting()}>Set rule</button>
+          <div class="pane-actions">
             <button type="button" data-alt-cancel disabled=${() => !edits()} onClick=${cancel}>Cancel</button>
-            <button type="button" data-alt-delete disabled=${() => !rule()} onClick=${del}>Delete rule</button>
+            <button type="submit" class="primary" data-alt-set aria-describedby=${() => (draft().feaCalt ? 'alt-fea' : null)} disabled=${() => !draft().canSet || waiting()}>Set rule</button>
           </div>
           <Show when=${() => edits() && draft().same}><p class="muted small">${'This is the rule as it stands (the rule keeps pairs, not the order typed).'}</p></Show>
           <Show when=${waiting}><p class="small">${'A rule change is waiting in Decisions: accept or reject it first.'}</p></Show>
           <Show when=${shownNote}><p class="small" data-alt-note>${shownNote}</p></Show>
         </form>
-        <h3>Trace</h3>
-        <label title="Contextual alternates (calt), simulated in the Proof; the font is not changed"><input type="checkbox" data-alt-calt checked=${() => ui.proofFeatures()?.calt !== false} onChange=${(e) => session.canvas.setProofFeature('calt', e.target.checked)} /> calt in the proof (simulated)</label>
-        <input data-alt-trace-text aria-label="Text to trace" spellcheck="false" autocomplete="off" placeholder=${() => (ui.proofText() ? 'The Proof\'s text' : 'The glyphs in view')} value=${typed} onInput=${(e) => setTyped(e.target.value)} />
-        <p class="muted small">${() => `${trace().changed} glyph${trace().changed === 1 ? '' : 's'} replaced · origin and advance in font units, before kerning`}</p>
+        ${Head('Trace', () => `${trace().changed} replaced`)}
+        <label class="pane-row alt-calt" title="Contextual alternates (calt), simulated in the Proof; the font is not changed"><input type="checkbox" data-alt-calt checked=${() => ui.proofFeatures()?.calt !== false} onChange=${(e) => session.canvas.setProofFeature('calt', e.target.checked)} /><span class="row-name">calt in the proof (simulated)</span></label>
+        <label class="field-in"><span class="field-label">Text</span>
+          <input data-alt-trace-text aria-label="Text to trace" spellcheck="false" autocomplete="off" placeholder=${() => (ui.proofText() ? 'The Proof\'s text' : 'The glyphs in view')} value=${typed} onInput=${(e) => setTyped(e.target.value)} />
+        </label>
         <Show when=${() => trace().missing.length}><p class="warn small">${() => `Not in this font: ${trace().missing.join(' ')}`}</p></Show>
-        <div class="alternates-trace-wrap"><table class="small alternates-trace">
-          <thead><tr><th>Text</th><th>Glyph</th><th>Before it</th><th>Rule</th><th>Output</th><th>Origin</th><th>Advance</th></tr></thead>
-          <tbody>
-            <For each=${() => trace().rows}>${(t) => tpl`<tr data-rule=${() => val(t).rule}>
-              <td>${() => traceText().slice(val(t).span[0], val(t).span[1])}</td><td><code>${() => val(t).input}</code></td><td>${() => val(t).context ?? '—'}</td>
-              <td>${() => val(t).rule ?? ''}</td><td><code>${() => val(t).output}</code></td><td>${() => Math.round(val(t).x)}</td><td>${() => Math.round(val(t).advance)}</td></tr>`}</For>
-          </tbody>
-        </table></div>`;
+        <ol class="plain alternates-trace">
+          <For each=${() => trace().rows}>${(t) => tpl`<li class="pane-row" data-rule=${() => val(t).rule} title=${() => `${val(t).input} after ${val(t).context ?? 'nothing'}${val(t).rule ? `, replaced by ${val(t).rule}` : ''}; origin ${Math.round(val(t).x)}, advance ${Math.round(val(t).advance)} before kerning`}>
+            <code>${() => val(t).input}</code><span class="muted" aria-label="becomes">→</span><code class="row-name">${() => val(t).output}</code><span class="row-value">${() => Math.round(val(t).advance)}</span></li>`}</For>
+        </ol>`;
     }
     el.textContent = '';
     return render(Pane, el);
