@@ -6,6 +6,9 @@ export function installGlobalCapture(diagnostics, win = globalThis) {
   const onError = (e) => {
     // A resource that failed to load fires error on the element, not the window; only script errors carry a message.
     if (!e?.message && !e?.error) return;
+    // A browser's notice, not a failure: a ResizeObserver callback changed a size it watches (the glyph cells set their
+    // own height), and the browser reports that size in the next frame instead.
+    if (!e.error && /^ResizeObserver loop /.test(e.message)) return;
     const err = e.error;
     diagnostics.record({
       source: 'page', message: err?.message ? `${err.name ?? 'Error'}: ${err.message}` : e.message,

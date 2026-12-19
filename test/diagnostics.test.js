@@ -247,6 +247,7 @@ test('page errors and unhandled rejections are recorded; resource load errors ar
   handlers.error({ message: 'Uncaught TypeError: x is undefined', error: Object.assign(new TypeError('x is undefined'), { stack: 'TypeError: x is undefined\n at f (http://localhost:5173/src/a.js:1:2)' }) });
   handlers.unhandledrejection({ reason: new Error('nope') });
   handlers.error({}); // an <img> that failed to load: no message, no error
+  handlers.error({ message: 'ResizeObserver loop completed with undelivered notifications.', error: null }); // a notice: the size comes in the next frame
   assert.deepEqual(d.all().map((e) => [e.source, e.message]), [['page', 'TypeError: x is undefined'], ['page', 'Unhandled rejection: nope']]);
   assert.ok(d.all()[0].stack.length >= 1);
   off();
