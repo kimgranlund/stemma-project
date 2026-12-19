@@ -14,6 +14,7 @@ import { saveProject, loadProject } from '../src/store/project.js';
 import { skipExportGlyphs } from '../src/export/sources.js';
 import { compileFonts } from '../src/export/compile.js';
 import * as opentype from '../src/vendor/opentype/opentype.min.mjs';
+import { fieldLines } from '../src/core/projectFields.js';
 import { readRules } from '../src/formats/designspace.js';
 
 test('unicode: names follow AGLFN for ASCII and Latin-1, uniXXXX otherwise', () => {
@@ -362,7 +363,7 @@ test('a rename reaches the skip-export list, the designspace rules and derived s
   const make = (/** @type {boolean} */ inLib) => {
     const font = /** @type {any} */ (createSampleFont());
     font.masters = font.masters.map((/** @type {any} */ m) => ({ ...m, ufo: { ...m.ufo, lib: { ...m.ufo?.lib, [SKIP]: ['n', 'o'], other: ['n'] } } }));
-    const rules = '<rules processing="last">\n  <rule name="n">\n    <conditionset><condition name="wght" minimum="500"/></conditionset>\n    <sub name="n" with="v"/>\n    <sub name=\'o\' with=\'n\'/>\n  </rule>\n</rules>';
+    const rules = '<rules processing="last">\n  <rule name="n">\n    <conditionset><condition name="wght" minimum="500"/></conditionset>\n    <sub name="n" with="v"/>\n    <sub name="v" with="n"/>\n    <sub name=\'o\' with=\'n\'/>\n  </rule>\n</rules>';
     const lib = `<lib>\n  <dict>\n    <key>a</key><string>n</string>\n    <key>${SKIP}</key>\n    <array>\n      <string>n</string>\n      <string>o</string>\n    </array>\n  </dict>\n</lib>`;
     font.designspace = { ...font.designspace, extra: inLib ? [rules, lib] : [rules] };
     font.settings = { font: { derivedStyles: { [font.masters[0].id]: { angle: 9, swaps: [['n', 'o'], ['v', 'n']] } } }, agent: {} };
@@ -379,7 +380,7 @@ test('a rename reaches the skip-export list, the designspace rules and derived s
       const s = make(inLib);
       const before = read(s.font);
       s.tools.edit([step], { why: 'Test' });
-      assert.deepEqual(read(s.font), { ...before, skip: ['m', 'o'], libs: [['m', 'o'], ['m', 'o']], subs: [['m', 'v'], ['o', 'm']], swaps: [[['m', 'o'], ['v', 'm']]] }, `${step.op} ${inLib}`);
+      assert.deepEqual(read(s.font), { ...before, skip: ['m', 'o'], libs: [['m', 'o'], ['m', 'o']], subs: [['m', 'v'], ['v', 'm'], ['o', 'm']], swaps: [[['m', 'o'], ['v', 'm']]] }, `${step.op} ${inLib}`);
       await runCommand(s, 'undo');
       assert.deepEqual(read(s.font), before, `${step.op} undone`);
     }
@@ -389,9 +390,9 @@ test('a rename reaches the skip-export list, the designspace rules and derived s
   x.font.designspace = { ...x.font.designspace, extra: x.font.designspace.extra.map((/** @type {string} */ t) => t.replaceAll('<string>n</string>\n      <string>o', '<!-- kept --><string>&#110;</string>\n      <string>o').replace('<array>', '<!-- list --> <array>')) };
   x.tools.edit([{ op: 'renameGlyph', args: { glyph: 'n', to: `n'"&<>` } }], { why: 'Test' });
   assert.deepEqual([...skipExportGlyphs(x.font)], [`n'"&<>`, 'o']);
-  assert.deepEqual(readRules(x.font).rules.flatMap((r) => r.subs), [[`n'"&<>`, 'v'], ['o', `n'"&<>`]]);
+  assert.deepEqual(readRules(x.font).rules.flatMap((r) => r.subs), [[`n'"&<>`, 'v'], ['v', `n'"&<>`], ['o', `n'"&<>`]]);
   x.tools.edit([{ op: 'renameGlyph', args: { glyph: `n'"&<>`, to: 'm' } }], { why: 'Test' });
-  assert.deepEqual(read(x.font).subs, [['m', 'v'], ['o', 'm']]);
+  assert.deepEqual(read(x.font).subs, [['m', 'v'], ['v', 'm'], ['o', 'm']]);
   // A proposal that changes the list cannot be accepted in part: the list would name a glyph that kept its name.
   const p = make(false);
   p.font.designspace = { ...p.font.designspace, extra: [] };
@@ -400,13 +401,27 @@ test('a rename reaches the skip-export list, the designspace rules and derived s
   assert.throws(() => p.tools.commit(made.proposal, { glyphs: ['v', 'v.alt'] }), /glyphs left out of the export.*accept or reject it whole/);
   p.tools.commit(made.proposal);
   assert.deepEqual([...skipExportGlyphs(p.font)], ['n.alt', 'o']);
+  // Only the designspace names it: whole too, and said as what it is, with no list of names in the preview.
+  const d = make(true);
+  d.font.masters = d.font.masters.map((/** @type {any} */ m) => ({ ...m, ufo: undefined }));
+  d.font.settings = { font: {}, agent: {} };
+  const inText = /** @type {any} */ (d.tools.edit([{ op: 'renameGlyphs', args: { glyphs: ['n', 'v'], find: '', replace: '.alt' } }], { why: 'Test', propose: true }));
+  assert.throws(() => d.tools.commit(inText.proposal, { glyphs: ['v', 'v.alt'] }), /changes designspace settings together.*the glyph edits were made against these values/);
+  assert.deepEqual(fieldLines(d.font, d.state.proposals.get(inText.proposal)?.fields), ['designspace settings changed']);
+  // A rename proposed before another rename still lands, whichever lists both change.
+  const w = make(true);
+  const open = /** @type {any} */ (w.tools.edit([{ op: 'renameGlyph', args: { glyph: 'n', to: 'q' } }], { why: 'Test', propose: true }));
+  assert.ok(fieldLines(w.font, w.state.proposals.get(open.proposal)?.fields).some((l) => l.endsWith('glyphs left out of the export changed')));
+  w.tools.edit([{ op: 'renameGlyph', args: { glyph: 'o', to: 'zero' } }], { why: 'Test' });
+  w.tools.commit(open.proposal);
+  assert.deepEqual([read(w.font).skip, read(w.font).swaps], [['q', 'zero'], [[['q', 'zero'], ['v', 'q']]]]);
   // A rename of a glyph no list names replaces none of them.
   const s = make(true);
   s.tools.edit([{ op: 'createGlyph', args: { glyph: 'x.alt', width: 500 } }], { why: 'Test' });
   const { masters, designspace } = s.font;
   s.tools.edit([{ op: 'renameGlyph', args: { glyph: 'x.alt', to: 'x.ss01' } }], { why: 'Test' });
   assert.equal(s.font.designspace, designspace);
-  assert.deepEqual(s.font.masters, masters);
+  assert.deepEqual(s.font.masters.map((/** @type {any} */ m, /** @type {number} */ i) => m.ufo === masters[i].ufo), masters.map(() => true));
   // The exported font leaves the renamed glyph out, as it did before.
   const t = make(true);
   for (const g of ['o']) t.tools.edit([{ op: 'renameGlyph', args: { glyph: g, to: 'zero' } }], { why: 'Test' });

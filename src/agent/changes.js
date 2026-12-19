@@ -13,6 +13,8 @@ import { PROJECT_FIELDS, fieldsDiff, applyFields, fieldChanges, readField, field
 /** Operation namespaces whose structural edits may run in one master, as a repair. */
 const LOCAL_REPAIR = new Set(['node', 'handle', 'segment', 'path']);
 
+const RENAMES = new Set(['renameGlyph', 'renameGlyphs']);
+
 /**
  * @param {any} s the session state
  * @param {{ masterName: (id: string) => string, mintId?: (name: string, taken: Set<string>) => string, useOps?: (names: string[]) => void }} helpers
@@ -184,7 +186,9 @@ export function changeHelpers(s, { masterName, mintId = () => ulid(), useOps = (
   /** The written leaves whose value now differs from what the proposal read: [{ key, label }]. */
   function staleReads(p) {
     if (!p.reads) return [];
-    return Object.entries(p.reads).filter(([key, h]) => isScalarLeaf(key) && fieldHash(readField(s.font, key)) !== h)
+    // A rename carries the names in a derived style's swaps as they are when it runs, so it overwrites no change there.
+    const onlyRenames = p.steps.every((/** @type {any} */ st) => RENAMES.has(st.op) || registry.get(st.op).scope !== 'font');
+    return Object.entries(p.reads).filter(([key, h]) => isScalarLeaf(key) && !(onlyRenames && key.startsWith('derivedStyles/')) && fieldHash(readField(s.font, key)) !== h)
       .map(([key]) => ({ key, label: fieldLabel(s.font, key) }));
   }
   /** The leaves an edit writes and a hash of each as it was: { fields, reads }. */

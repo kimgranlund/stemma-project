@@ -69,7 +69,8 @@ function renameOne(font, g, name, to) {
 /**
  * Carry renames into the places outside the glyphs that list glyph names: the skip-export list, in the masters'
  * UFO libs and the designspace's <lib>, the designspace's <rules>, and the swaps of derived styles.
- * Feature code is not in the model, so it is not changed.
+ * Feature code is not in the model, so it is not changed. The lists are read by skipExportGlyphs
+ * (src/export/sources.js) and readRules (src/formats/designspace.js), which ops may not import.
  * @param {any} font @param {Map<string, string>} moves old name to new
  */
 function carryNames(font, moves) {
