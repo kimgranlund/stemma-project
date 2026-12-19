@@ -45,7 +45,8 @@
  * @property {string} id
  * @property {boolean} closed
  * @property {Point[]} points
- * @property {'hatch'} [perMaster] on a drawn layer only, never stored: a treatment drew this path for its own master, so it does not blend with another's
+ * @property {'hatch' | 'bakedHatch'} [perMaster] the path was drawn for its own master, so it does not blend with another's: 'hatch'
+ *   on a drawn layer only, by a live treatment, never stored; 'bakedHatch' once baked, stored until deleteHatchMark clears it
  */
 
 /**

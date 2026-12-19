@@ -9753,6 +9753,52 @@
    ]
   },
   {
+   "id": "treat-hatch-baked-refused",
+   "category": "treatment",
+   "request": "Draw a block, hatch it with level lines, make them real paths, and show it halfway in weight, at 500 (#540).",
+   "calls": [
+    "edit createGlyph glyph=B width=400 -- New B",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"B\",\"args\":{\"points\":[[50,0],[350,0],[350,700],[50,700]]},\"allMasters\":true}] -- The same block in every master",
+    "apply fillLines B --pattern hatch --angle 0 --step 70 --weight 20 --bake",
+    "interpolate B wght=500"
+   ],
+   "expect": [
+    {
+     "result": "places.0.problem",
+     "matches": "baked hatch, drawn per master"
+    },
+    {
+     "pathCount": "B/Light",
+     "equals": 10
+    },
+    {
+     "pathCount": "B/Bold",
+     "equals": 10
+    }
+   ]
+  },
+  {
+   "id": "treat-hatch-mark-cleared",
+   "category": "treatment",
+   "request": "Draw a block, hatch it with level lines and make them real paths; the lines are the same in every master, so let them blend, and show it at 500 (#540).",
+   "calls": [
+    "edit createGlyph glyph=B width=400 -- New B",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"B\",\"args\":{\"points\":[[50,0],[350,0],[350,700],[50,700]]},\"allMasters\":true}] -- The same block in every master",
+    "apply fillLines B --pattern hatch --angle 0 --step 70 --weight 20 --bake",
+    "edit deleteHatchMark --glyph B --every-master -- Let the lines blend",
+    "interpolate B wght=500"
+   ],
+   "expect": [
+    {
+     "result": "places.0.paths.length",
+     "equals": 10
+    },
+    {
+     "undo": "Let the lines blend"
+    }
+   ]
+  },
+  {
    "id": "treat-fill-lines-hatch-refused",
    "category": "treatment",
    "request": "Hatch the o with lines 4 units apart and 5 units thick.",

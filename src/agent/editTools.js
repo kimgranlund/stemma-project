@@ -610,7 +610,7 @@ function treatedGlyphs(steps, results, warnings, defaultGlyph) {
 /**
  * A hatch is drawn per master and is not meant to interpolate (#499, Kim on 18 December 2026), so
  * attaching, tuning or baking one in a font with more than one master says so, once per glyph. A live
- * hatch is refused wherever masters blend (#540); a baked one is ordinary nodes, which may blend wrongly.
+ * hatch is refused wherever masters blend, and so is a baked one until its mark is cleared (#540).
  * Both are read from the lines drawn, not from the steps, so a hatch that was detached or draws nothing
  * is not spoken of. Its own code, so it is never counted as an incompatible glyph.
  * A layer drawn here is the canvas's next from liveLayer's cache, unless commit rounds it into a new one.
@@ -623,13 +623,13 @@ function hatchWarnings({ font, results, warnings }, steps, after, defaultGlyph) 
   // Only a hatch is drawn to look at: drawing every line-fill here would do the canvas's work twice.
   const pattern = treatmentDefaults(font, 'fillLines').pattern ?? 'flow';
   const hatched = (/** @type {any} */ g) => Object.entries(g?.layers ?? {}).some(([mid, /** @type {any} */ l]) => l.treatments?.some((/** @type {any} */ t) => t.type === 'fillLines' && (t.params?.pattern ?? pattern) === 'hatch')
-    && liveLayer(l, treatmentEnv(font, mid)).layer.paths.some((/** @type {any} */ p) => p.perMaster));
+    && liveLayer(l, treatmentEnv(font, mid)).layer.paths.some((/** @type {any} */ p) => p.perMaster === 'hatch'));
   const { names, baked } = treatedGlyphs(steps, results, warnings, defaultGlyph);
   return [...names].filter((name) => hatched(after[name]) || baked.has(name)).map((name) => ({
     code: 'hatchDoesNotBlend',
     message: hatched(after[name])
       ? `${name} carries a hatch, which is drawn per master and does not interpolate: a variable font or an instance between masters refuses it. Export the masters as static fonts, or remove the hatch to interpolate`
-      : `${name} had a hatch, drawn per master, and its lines are now ordinary nodes: where the masters' counts differ a variable font or an instance between masters refuses it, and where they happen to match it may blend the wrong lines. Export the masters as static fonts, or undo and remove the hatch to interpolate`,
+      : `${name} had a hatch, drawn per master, and its lines are now nodes marked so: a variable font or an instance between masters refuses it. Export the masters as static fonts, or, once the lines correspond, the designer can clear the mark (deleteHatchMark)`,
     ids: [],
     glyph: name,
   }));

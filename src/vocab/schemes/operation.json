@@ -699,6 +699,22 @@
       ]
     },
     {
+      "id": "operation:delete-hatch-mark", "code": "deleteHatchMark",
+      "prefLabel": "delete hatch mark",
+      "definition": "Let a baked hatch's lines, drawn per master, blend between masters again.",
+      "namespace": "treatment",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true
+      },
+      "masters": "all",
+      "altLabel": [
+        "clear hatch mark"
+      ]
+    },
+    {
       "id": "operation:remove-overlap", "code": "removeOverlap",
       "prefLabel": "remove overlap",
       "definition": "Merge overlapping closed paths into one outline (path union under nonzero winding). Proposed first when the agent runs it (alwaysPropose).",

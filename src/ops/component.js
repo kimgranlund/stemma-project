@@ -205,6 +205,7 @@ export function register(registry) {
           if (path.mirrored) pts = path.closed ? [pts[0], ...pts.slice(1).reverse()] : pts.reverse();
           const spec = { closed: path.closed, points: pts };
           const made = normalizeStart(makePath(layer, spec));
+          if (path.perMaster) made.perMaster = 'bakedHatch'; // stored now, whatever drew it
           layer.paths.push(made);
           created.push(made.id);
         }

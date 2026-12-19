@@ -22,7 +22,7 @@ import { parseXML, firstElement } from '../formats/xml.js';
 import { fromElement, num } from '../formats/plist.js';
 import { featureVariations, variationLookups } from './featureVars.js';
 import { flatPaths, directionFlips, reversed, segmentList, compositeOK, asF2Dot14 } from './outlines.js';
-import { PER_MASTER } from '../core/interpolate.js';
+import { perMasterReason } from '../core/interpolate.js';
 import { pairingMismatch } from '../core/checks.js';
 import { curvesToQuadratic } from './cu2qu.js';
 import { designModel, normalizeValue } from '../core/variation.js';
@@ -106,7 +106,8 @@ function compatibleGlyph(name, layers, flats, exported, maxErr, labels) {
     }
   }
   const paths = layers.map((l, k) => flatPaths(l, flats[k]).closed);
-  if (paths.length > 1 && paths.some((ps) => ps.some((p) => p.perMaster))) return { problem: PER_MASTER };
+  const perMaster = paths.length > 1 ? perMasterReason(paths.flat()) : null;
+  if (perMaster) return { problem: perMaster };
   const n = paths[0].length;
   if (paths.some((p) => p.length !== n)) return { problem: `${paths.map((p) => p.length).join(' / ')} closed paths in the masters` };
   // Deltas pair points by index, so a path run backwards in one master folds between them: refused (#524). One that

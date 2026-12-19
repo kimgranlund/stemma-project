@@ -12,12 +12,14 @@ import { polygonArea, pointInPolygon } from '../src/core/geometry.js';
 import { fillLines, partsOfShape } from '../src/treatments/fillLines.js';
 import { hatchParts, hatchStem } from '../src/treatments/hatchLines.js';
 import { liveLayer, treatmentEnv } from '../src/treatments/index.js';
-import { glyphAtPlaces, PER_MASTER } from '../src/core/interpolate.js';
+import { glyphAtPlaces, PER_MASTER, BAKED_PER_MASTER } from '../src/core/interpolate.js';
 import { designAxesOf } from '../src/core/designspace.js';
 import { encodeLayers, decodeLayer } from '../src/workers/snapshot.js';
 import { handleTask } from '../src/workers/tasks.js';
 import { glyphAtInPool } from '../src/workers/jobs.js';
 import { flatPaths } from '../src/export/outlines.js';
+import { inkOutline, pathOps } from '../src/pathops/index.js';
+import { readGlif, writeGlif } from '../src/store/glif.js';
 import { createMemoryFS } from '../src/store/fs.js';
 import { loadProject, saveProject } from '../src/store/project.js';
 
@@ -303,30 +305,172 @@ test('a live hatch does not blend even where the masters\' counts match: the pag
   assert.deepEqual(between.problems.map((/** @type {any} */ p) => [p.glyph, p.problem]), [['T', PER_MASTER]]);
 });
 
-test('baking a hatch leaves no mark, so its lines are ordinary nodes, and the warning says which it is (#540)', async () => {
+const bake = (/** @type {any} */ s, glyph = 'T') => /** @type {any} */ (s.tools.edit([{ op: 'bakeTreatments', glyph, args: {}, allMasters: true }], { why: 'Bake' }));
+const clear = (/** @type {any} */ s, glyph = 'T', args = {}) => /** @type {any} */ (s.tools.edit([{ op: 'deleteHatchMark', glyph, args, allMasters: true }], { why: 'Clear' }));
+const midOf = async (/** @type {any} */ s, glyph = 'T') => (await s.tools.interpolate(glyph, { at: ['wght=500'] })).places[0].problem;
+
+test('a baked hatch does not blend until its mark is cleared: the page, the pool and every export (#540)', async () => {
   const s = await hatchedTee();
   const t = s.font.glyphs.T.layers['m-light'].treatments[0].id;
   const tuned = await runCommand(s, `tune ${t} --step 14`);
   assert.match(tuned.warnings.join('\n'), /hatchDoesNotBlend: T carries a hatch.*refuses it\. /);
-  const baked = /** @type {any} */ (s.tools.edit([{ op: 'bakeTreatments', glyph: 'T', args: { ids: [t] }, allMasters: true }]));
-  assert.match(baked.warnings.join('\n'), /hatchDoesNotBlend: T had a hatch.*ordinary nodes/);
-  for (const l of Object.values(s.font.glyphs.T.layers)) assert.ok(l.paths.length === 50 && l.paths.every((/** @type {any} */ p) => !('perMaster' in p)), 'no path keeps the mark');
-  assert.equal((await s.tools.interpolate('T', { at: ['wght=500'] })).places[0].problem, undefined, 'baked lines whose counts match still blend: open on #540');
+  assert.equal(await midOf(s), PER_MASTER, 'live: the hatch is what to remove');
+  const baked = bake(s);
+  assert.match(baked.warnings.join('\n'), /hatchDoesNotBlend: T had a hatch.*the designer can clear the mark \(deleteHatchMark\)/);
+  assert.ok(!baked.warnings.some((/** @type {string} */ w) => w.startsWith('hatchBaked')), 'the signal to edit is not shown');
+  for (const l of Object.values(s.font.glyphs.T.layers)) assert.ok(l.paths.length === 50 && l.paths.every((/** @type {any} */ p) => p.perMaster === 'bakedHatch'), 'every line keeps the mark');
+
+  const { compileVariable } = await import('../src/export/variable.js');
+  const { exportTargets, resolveExportTarget } = await import('../src/export/sources.js');
+  const between = () => {
+    const { axes, targets: [light] } = exportTargets(s.font);
+    const at = resolveExportTarget(s.font, /** @type {any} */ ({ ...light, kind: 'instance', location: { wght: 500 } }), { axes });
+    return at.problems.map((/** @type {any} */ p) => [p.glyph, p.problem]);
+  };
+  const pooled = createSession({ font: s.font, glyph: 'T', pool: inlinePool() });
+  for (const x of [s, pooled]) {
+    assert.equal(await midOf(x), BAKED_PER_MASTER);
+    assert.equal(await midOf(x, 'U'), BAKED_PER_MASTER, 'a composite of it too: the mark is on the outline it places');
+    const light = (await x.tools.interpolate('T', { at: ['Light'] })).places[0];
+    assert.ok(light.problem === undefined && light.paths.length === 50, 'a place on a master still draws');
+  }
+  await assert.rejects(compileVariable(s.font), /not compatible between the masters: .*T .*baked hatch/);
+  await assert.rejects(compileVariable(s.font, { italic: true }), /not compatible between the masters: .*T .*baked hatch/);
+  assert.deepEqual(between().filter(([g]) => g === 'T'), [['T', BAKED_PER_MASTER]]);
+
+  // One line still marked is enough; the mark of every line gone, all of them blend, and undo brings it back.
+  const [first, ...rest] = s.font.glyphs.T.layers['m-light'].paths.map((/** @type {any} */ p) => p.id);
+  assert.equal(clear(s, 'T', { paths: rest }).applied, true);
+  assert.equal(await midOf(s), BAKED_PER_MASTER, `${first} is still marked`);
+  const done = clear(s);
+  assert.deepEqual(done.warnings, [], 'clearing the mark is the answer to the warning');
+  assert.equal(await midOf(s), undefined);
+  assert.equal(await midOf(s, 'U'), undefined);
+  assert.deepEqual(between(), []);
+  await compileVariable(s.font);
+  await runCommand(s, 'undo');
+  assert.equal(await midOf(s), BAKED_PER_MASTER);
 });
 
-test('no saved file carries the mark of a live or a baked hatch, and the font opens without it (#540)', async () => {
+test('deleteHatchMark: nothing marked warns, and a path one master lacks fails and changes nothing (#540)', async () => {
   const s = await hatchedTee();
-  for (const step of ['live', 'baked']) {
-    if (step === 'baked') s.tools.edit([{ op: 'bakeTreatments', glyph: 'T', args: {}, allMasters: true }]);
-    const fs = createMemoryFS();
-    await saveProject(fs, s.font);
-    const paths = await fs.list();
-    assert.ok(paths.some((p) => p.endsWith('.glif')));
-    for (const p of paths) assert.ok(!new TextDecoder().decode(/** @type {any} */ (await fs.read(p))).includes('perMaster'), `${step}: ${p}`);
-    const { font } = await loadProject(fs);
-    assert.equal(font.glyphs.T.layers['m-light'].paths.length, step === 'baked' ? 50 : 2, step);
-    assert.ok(!JSON.stringify(font).includes('perMaster'), step);
+  assert.match(clear(s).warnings.join('\n'), /noHatchMark/, 'a live hatch has no stored mark');
+  bake(s);
+  const before = JSON.stringify(s.font.glyphs.T);
+  assert.throws(() => clear(s, 'T', { paths: ['p999'] }), /no path p999/);
+  assert.equal(JSON.stringify(s.font.glyphs.T), before);
+});
+
+test('a bake that draws no hatch says nothing of one, though older baked lines are there (#540)', async () => {
+  const s = await hatchedTee();
+  bake(s);
+  const node = s.font.glyphs.T.layers['m-light'].paths[0].points.find((/** @type {any} */ q) => q.kind === 'node').id;
+  const r = /** @type {any} */ (s.tools.edit([{ op: 'attachTreatment', glyph: 'T', args: { type: 'roundCorner', target: { node }, params: { radius: 2 } }, allMasters: true }], { why: 'Round' }));
+  assert.equal(liveLayer(s.font.glyphs.T.layers['m-light'], treatmentEnv(s.font, 'm-light')).applied.length, 1, 'the corner is rounded');
+  for (const x of [r, bake(s)]) {
+    assert.equal(x.applied, true);
+    assert.deepEqual(x.warnings.filter((/** @type {string} */ w) => /hatch/i.test(w)), []);
   }
+  assert.equal(await midOf(s), BAKED_PER_MASTER, 'and the older lines keep their mark');
+});
+
+test('a hatch that draws nothing is not spoken of over older baked lines, and a Glyphs file says both kinds do not interpolate (#540)', async () => {
+  const { writeGlyphs } = await import('../src/store/glyphsApp/writeGlyphs.js');
+  const { writeSources } = await import('../src/store/ufo.js');
+  const s = await hatchedTee();
+  const notes = () => writeGlyphs(s.font, writeSources(s.font, 'sources').files, 'sources').notes.join('\n');
+  assert.match(notes(), /T carries a hatch, written as each master's own lines/);
+  bake(s);
+  assert.match(notes(), /T carries a hatch, written as each master's own lines/);
+  // Lines 4 units apart and 5 thick are refused, so the hatch attached here draws nothing.
+  const r = /** @type {any} */ (s.tools.edit([{ op: 'attachTreatment', glyph: 'T', args: { type: 'fillLines', target: { shape: '*' }, params: { pattern: 'hatch', step: 4, weight: 5 } }, allMasters: true }], { why: 'Hatch' }));
+  assert.equal(r.applied, true);
+  assert.equal(liveLayer(s.font.glyphs.T.layers['m-light'], treatmentEnv(s.font, 'm-light')).applied.length, 0, 'it draws nothing');
+  assert.deepEqual(r.warnings.filter((/** @type {string} */ w) => w.startsWith('hatchDoesNotBlend')), []);
+});
+
+test('operations that rebuild a baked hatch\'s paths keep its mark, and new paths have none (#540)', () => {
+  // Two overlapping squares and two open lines in both masters, with the path at one position marked as a baked hatch's.
+  const square = (/** @type {number} */ x) => ({ points: [[x, 0], [x + 100, 0], [x + 100, 100], [x, 100]] });
+  const withMark = (/** @type {number} */ at) => {
+    const font = /** @type {any} */ (createSampleFont());
+    const layers = Object.fromEntries(font.masters.map((/** @type {any} */ m) => {
+      const l = makeLayer('b', m.id, 400, [square(0), square(50), { closed: false, points: [[0, 300], [100, 300], [200, 300]] }, { closed: false, points: [[0, 500], [100, 500]] }]);
+      l.paths.forEach((/** @type {any} */ p, /** @type {number} */ i) => { if (i === at) p.perMaster = 'bakedHatch'; });
+      return [m.id, l];
+    }));
+    font.glyphs.b = { name: 'b', unicodes: [], layers };
+    return createSession({ font, glyph: 'b' });
+  };
+  const ids = withMark(0).font.glyphs.b.layers['m-light'].paths.map((/** @type {any} */ p) => ({ id: p.id, nodes: p.points.map((/** @type {any} */ q) => q.id) }));
+  const marks = (/** @type {any} */ s, glyph = 'b', mid = 'm-light') => s.font.glyphs[glyph].layers[mid].paths.map((/** @type {any} */ p) => p.perMaster ?? '-');
+  const run = (/** @type {any} */ s, /** @type {any} */ ...steps) => { const r = s.tools.edit(steps.map((/** @type {any} */ st) => ({ allMasters: true, ...st })), { why: 'Test' }); assert.equal(r.applied, true, JSON.stringify(r)); return s; };
+  const [a, b, c, d] = ids, M = 'bakedHatch';
+
+  assert.deepEqual(marks(run(withMark(0), { op: 'removeOverlap', args: {} })).sort(), ['-', '-', M], 'two squares merged into one');
+  assert.deepEqual(marks(run(withMark(2), { op: 'removeOverlap', args: { paths: [a.id, b.id] } })).sort(), ['-', '-', M].sort(), 'the squares have none to keep');
+  const inline = withMark(1);
+  assert.equal(inkOutline(inline.font.glyphs.b.layers['m-light']).layer.paths.filter((/** @type {any} */ p) => p.perMaster === M).length, 1, 'the ink outline a junction bake starts from');
+  assert.deepEqual(marks(run(withMark(2), { op: 'openPathAtNode', args: { id: c.nodes[1] } })), ['-', '-', M, M, '-'], 'both halves of a split line');
+  for (const i of [2, 3]) assert.deepEqual(marks(run(withMark(i), { op: 'connectEnds', args: { a: c.nodes.at(-1), b: d.nodes.at(-1) } })), ['-', '-', M], 'either line marked marks the joined one');
+  // Two crossing bars share only a square whose four corners are all crossings: no node of either is left.
+  const bar = (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ w, /** @type {number} */ h) => makeLayer('x', 'm', 0, [{ points: [[x, y], [x + w, y], [x + w, y + h], [x, y + h]] }]).paths[0];
+  const across = bar(0, 40, 100, 20), up = { ...bar(40, 0, 20, 100), id: 'p9', points: bar(40, 0, 20, 100).points.map((q, i) => ({ ...q, id: `n${i + 10}` })) };
+  for (const [x, y] of [[{ ...across, perMaster: M }, up], [across, { ...up, perMaster: M }]]) assert.deepEqual(pathOps.boolean([x], [y], 'intersection').paths.map((/** @type {any} */ p) => p.perMaster), [M], 'crossings alone');
+  const shadow = marks(run(withMark(0), { op: 'convertPathsToShadow', args: { offset: 20, paths: [a.id] } }));
+  assert.deepEqual([shadow.filter((/** @type {string} */ m) => m === M).length, shadow.at(-3)], [1, '-'], 'its shadow is marked, the others are not');
+  assert.ok(!marks(run(withMark(0), { op: 'convertPathsToShadow', args: { offset: 20, paths: [b.id] } })).slice(1).includes(M), 'the shadow of a plain path is not');
+  const host = run(withMark(0), { op: 'createGlyph', args: { glyph: 'host', width: 400 } }, { op: 'addComponent', glyph: 'host', args: { base: 'b' } }, { op: 'decomposeComponents', glyph: 'host', args: {} });
+  assert.deepEqual(marks(host, 'host'), [M, '-', '-', '-'], 'a placement drawn out');
+  const part = run(withMark(0), { op: 'convertPathsToComponent', args: { glyph: 'b', paths: [a.id], name: 'part' } });
+  assert.deepEqual([marks(part, 'part'), marks(part)], [[M], ['-', '-', '-']], 'a path made into a part');
+  const twin = run(withMark(0), { op: 'addMaster', args: { name: 'Twin', location: { wght: 600 }, from: 'Light', copy: 'outlines' } });
+  assert.deepEqual(marks(twin, 'b', twin.font.masters.find((/** @type {any} */ m) => m.name === 'Twin').id), [M, '-', '-', '-'], 'a copied master');
+  assert.deepEqual(marks(run(withMark(0), { op: 'addPath', args: square(200) })).at(-1), '-', 'a new path has none');
+});
+
+test('a baked hatch\'s mark is saved and reopened, and a live one\'s never is (#540)', async () => {
+  const KEY = 'com.stemma.bakedHatchPaths';
+  const s = await hatchedTee();
+  const saved = async (/** @type {any} */ font) => {
+    const fs = createMemoryFS();
+    await saveProject(fs, font);
+    const files = new Map();
+    for (const p of await fs.list()) if (p.endsWith('.glif')) files.set(p, new TextDecoder().decode(/** @type {any} */ (await fs.read(p))));
+    return { files, font: (await loadProject(fs)).font };
+  };
+  const live = await saved(s.font);
+  assert.ok(![...live.files.values()].some((x) => x.includes(KEY) || x.includes('perMaster')), 'live');
+  assert.ok(!JSON.stringify(live.font.glyphs).includes('perMaster'));
+  bake(s);
+  const baked = await saved(s.font);
+  assert.equal([...baked.files].filter(([p, x]) => x.includes(KEY)).length, 2, 'the T in both masters, and no other file');
+  for (const l of Object.values(baked.font.glyphs.T.layers)) assert.ok(l.paths.length === 50 && l.paths.every((/** @type {any} */ p) => p.perMaster === 'bakedHatch'));
+  assert.equal(await midOf(createSession({ font: baked.font, glyph: 'T' })), BAKED_PER_MASTER);
+  assert.deepEqual([...(await saved(baked.font)).files], [...baked.files], 'a second save writes the same bytes');
+  clear(s);
+  const cleared = await saved(s.font);
+  assert.ok(![...cleared.files.values()].some((x) => x.includes(KEY)), 'cleared');
+  assert.ok(!JSON.stringify(cleared.font.glyphs).includes('perMaster'));
+});
+
+test('the stored list of baked hatch paths: sorted ids, unknown ones ignored, and anything else kept as it was (#540)', () => {
+  const square = (/** @type {number} */ x) => ({ points: [[x, 0], [x + 10, 0], [x + 10, 10]] });
+  const layer = /** @type {any} */ (makeLayer('b', 'm1', 400, [square(0), square(20), square(40)]));
+  const glyph = { name: 'b', unicodes: [], layers: { m1: layer } };
+  const ids = layer.paths.map((/** @type {any} */ p) => p.id);
+  assert.deepEqual(ids, ['p1', 'p5', 'p9']);
+  const write = (/** @type {any} */ l) => writeGlif(glyph, l, { isDefault: true });
+  const listed = (/** @type {string} */ xml) => [.../com\.stemma\.bakedHatchPaths<\/key>\s*<array>([\s\S]*?)<\/array>/.exec(xml)?.[1].matchAll(/<string>(.*?)<\/string>/g) ?? []].map((m) => m[1]);
+  const marked = (/** @type {string[]} */ order, mark = 'bakedHatch') => ({ ...layer, paths: order.map((id) => ({ ...layer.paths.find((/** @type {any} */ p) => p.id === id), perMaster: mark })) });
+  assert.deepEqual(listed(write(marked(['p9', 'p1', 'p5']))), ['p1', 'p5', 'p9'], 'sorted, whatever the path order');
+  assert.ok(!write(marked(ids, 'hatch')).includes('bakedHatchPaths'), 'a live mark is never written');
+  const xml = write(marked(['p5']));
+  const marksOf = (/** @type {string} */ x) => readGlif(x, 'm1').layer.paths.map((/** @type {any} */ p) => p.perMaster ?? '-');
+  assert.deepEqual(marksOf(xml), ['bakedHatch']);
+  assert.deepEqual(marksOf(xml.replace('<string>p5</string>', '<string>p77</string>')), ['-'], 'an id that is not there');
+  const odd = readGlif(xml.replace(/(bakedHatchPaths<\/key>\s*)<array>[\s\S]*?<\/array>/, '$1<string>p5</string>'), 'm1').layer;
+  assert.deepEqual([odd.paths[0].perMaster, odd.lib['com.stemma.bakedHatchPaths']], [undefined, 'p5'], 'not a list: kept as unknown lib data');
 });
 
 test('flow and concentric lines carry no mark and still blend (#540)', async () => {
@@ -490,6 +634,11 @@ test('a path drawn for one master does not blend, whatever the counts, and a ble
   const blended = at(boxFont(false));
   assert.equal(blended[0].problem, undefined);
   for (const r of [master, ...blended]) assert.ok(r.layer?.paths.every((p) => !('perMaster' in p)), 'the blend has no such key');
+  const stored = boxFont(true);
+  for (const l of Object.values(stored.glyphs.B.layers)) for (const p of l.paths) p.perMaster = 'bakedHatch';
+  const [between, alone] = at(stored);
+  assert.equal(between.problem, BAKED_PER_MASTER);
+  assert.ok(alone.layer?.paths.every((p) => p.perMaster === 'bakedHatch'), 'a stored mark stays with a place on one master, so drawing it out keeps it');
 });
 
 test('the mark reaches the worker and a cubic path, and an unmarked path gets no key (#540)', async () => {

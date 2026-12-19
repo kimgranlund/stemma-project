@@ -1,4 +1,4 @@
-// treatment namespace: attachTreatment, detachTreatment, bakeTreatments, removeOverlap
+// treatment namespace: attachTreatment, detachTreatment, bakeTreatments, deleteHatchMark, removeOverlap
 //
 // Treatments are stored on the layer and drawn live; these operations add,
 // remove and bake them, so a treatment goes through the same proposals, undo
@@ -198,6 +198,25 @@ export function register(registry) {
       // edit says what this means for the font (hatchWarnings): only it knows whether there are other masters to blend with.
       if (r.perMaster) ctx.warn('hatchBaked', 'the baked lines were a hatch, drawn for this master alone');
       return { baked: r.applied.map((a) => a.id), added: r.applied.flatMap((a) => a.added), skipped: r.skipped, removedOverlap: r.inked };
+    },
+  });
+
+  registry.define({
+    name: 'deleteHatchMark',
+    namespace: 'treatment',
+    // CLI and API only until a keyed run adds it to the model's tool list (rule X10).
+    agent: false,
+    summary: 'Let the lines of a baked hatch blend between masters again (all of them, or paths). A hatch is drawn per master, so its lines are marked when baked and no blend takes them; clear the mark once they correspond.',
+    args: { type: 'object', properties: { paths: { type: 'array', items: S.pathId, minItems: 1, description: 'Only these paths (default every marked one)' } }, additionalProperties: false },
+    effects: { structural: false, idempotent: true },
+    masters: 'all',
+    example: {},
+    run(/** @type {any} */ layer, /** @type {{ paths?: string[] }} */ { paths }, /** @type {any} */ ctx) {
+      for (const id of paths ?? []) if (!findPath(layer, id)) ctx.fail(`no path ${id} on this layer`);
+      const marked = layer.paths.filter((/** @type {any} */ p) => p.perMaster && (!paths || paths.includes(p.id)));
+      if (!marked.length) { ctx.warn('noHatchMark', 'no baked hatch lines here to clear the mark of; nothing changed'); return { cleared: [] }; }
+      for (const p of marked) delete p.perMaster;
+      return { cleared: marked.map((/** @type {any} */ p) => p.id) };
     },
   });
 

@@ -164,7 +164,8 @@ export function register(registry) {
       }
       // The shape split where the strips start, so a strip's edge on the outline is the same curve as the outline's
       // (the boolean flattens both alike); a strip along a whole curve once crossed it at every flattening step.
-      const shape = contours.map((segs) => makePath(layer, { closed: true, points: segs.flatMap((sg) => pieces(sg, dx, dy).flatMap(({ pts }) => specOf(pts).slice(0, -1))) }));
+      // It keeps its path's per-master mark, which the booleans below carry on: a baked hatch's shadow is still drawn per master (#540).
+      const shape = contours.map((segs, k) => ({ ...makePath(layer, { closed: true, points: segs.flatMap((sg) => pieces(sg, dx, dy).flatMap(({ pts }) => specOf(pts).slice(0, -1))) }), ...(chosen[k].perMaster ? { perMaster: chosen[k].perMaster } : {}) }));
       const swept = contours.flatMap((segs) => strips(segs, dx, dy)).map((points) => makePath(layer, { closed: true, points }));
       const sweep = pathOps.boolean(shape, swept, 'union').paths;
       // Where the offset is far below a font unit, the difference leaves slivers with no area to speak of: drop those.

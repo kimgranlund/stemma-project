@@ -128,6 +128,7 @@ A history index line looks like this:
 - **Master id.** The designspace source name. In each UFO's lib, `com.stemma.masterId` keeps Stemma's internal id stable.
 - **Live treatments.** As built (PR 5), each layer carries its own stack, `layer.treatments = [{ id, type, target, params }]`, so the stack is written to every master's .glif under `com.stemma.treatments`. This replaces the draft's single stack in the default master with `perMaster` overrides.
 - **Node types UFO cannot say.** Tangent and G2 nodes are written as `smooth="yes"`, with the exact type in `com.stemma.nodeTypes`.
+- **Baked hatches.** The ids of the paths a hatch was baked into are in each layer's `com.stemma.bakedHatchPaths`, so they are not blended between masters after a reopen ([line-fill.md](line-fill.md), 19 December 2026).
 - **What Stemma does not model yet** is kept and written back unchanged: guidelines, images, notes, background layers, quadratic curves, axis maps, instances, other children of designspace `<source>` elements, and unknown lib and fontinfo keys.
 
 ## Browser storage
