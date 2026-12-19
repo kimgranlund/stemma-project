@@ -44,19 +44,42 @@ async function run(browser, scheme) {
   };
   const masters = await page.evaluate(() => window.stemma.session.font.masters.length);
 
+  // Spacing (panel redesign step 6): left, width and right as label-inside fields in one row, the neighbouring pairs
+  // as rows; ArrowUp nudges one unit as one undo step and keeps the field's focus; no nudge buttons are left.
+  await open('spacing');
+  const SP = '[data-subpane="spacing"]';
+  await page.evaluate(() => { const s = window.stemma.session; s.canvas.setGlyph('n'); });
+  await page.waitForSelector(`${SP} .field-grid.three [data-spacing="left"] input`);
+  const sp = await page.evaluate((sel) => ({
+    order: [...document.querySelectorAll(`${sel} .field-grid.three .field-in`)].map((f) => `${f.dataset.spacing}:${f.querySelector('.field-label').textContent}`).join(),
+    nudges: document.querySelectorAll(`${sel} [data-nudge]`).length,
+    pairs: [...document.querySelectorAll(`${sel} [data-spacing-pair]`)].map((r) => r.classList.contains('pane-row')),
+    head: document.querySelector(`${sel} > .subpane-head .section-count`)?.textContent,
+    lsb: document.querySelector(`${sel} [data-spacing="left"] input`).value,
+  }), SP);
+  check(sp.order === 'left:L,width:W,right:R' && sp.nudges === 0 && sp.pairs.join() === 'true,true' && /^n, /.test(sp.head ?? ''), `${scheme}: Spacing shows L, W and R in one row, its neighbours as rows and the glyph in its header, with no nudge buttons`, JSON.stringify(sp));
+  const spUndo = await page.evaluate(() => window.stemma.session.state.undoStack.length);
+  await page.focus(`${SP} [data-spacing="left"] input`);
+  await page.keyboard.press('ArrowUp');
+  const nudged = await page.evaluate(([sel, at]) => ({ lsb: document.querySelector(`${sel} [data-spacing="left"] input`).value, steps: window.stemma.session.state.undoStack.length - at, focus: document.activeElement?.closest('[data-spacing]')?.dataset.spacing }), [SP, spUndo]);
+  check(Number(nudged.lsb) === Number(sp.lsb) + 1 && nudged.steps === 1 && nudged.focus === 'left', `${scheme}: ArrowUp in Spacing's L nudges one unit as one undo step and keeps focus`, JSON.stringify(nudged));
+  await page.evaluate(() => window.stemma.session.tools.history('undo'));
+  await contrast('spacing');
+
   // Kerning: nothing picked, then a gap in Proof explained in every master.
   await open('kerning');
   const K = '[data-subpane="kerning"]';
   check(/Pick the gap/.test(await text(K)), `${scheme}: Kerning asks for a gap when none is picked`);
   await cli('scene proof vo');
   await cli('gap 0');
-  await page.waitForSelector(`${K} [data-kerning-pair]`);
+  await page.waitForSelector(`${K} [data-kerning-master]`); // drawn only once a gap is picked
   const kern = await page.evaluate((sel) => ({
     pair: document.querySelector(`${sel} [data-kerning-pair]`)?.textContent,
     sections: document.querySelectorAll(`${sel} [data-kerning-master]`).length,
-    rows: document.querySelectorAll(`${sel} [data-kerning-master] tr`).length,
+    rows: document.querySelectorAll(`${sel} [data-kerning-master] [data-candidate]`).length,
+    winners: [...document.querySelectorAll(`${sel} [data-kerning-master]`)].map((m) => m.querySelectorAll('[data-candidate][aria-current="true"]').length),
   }), K);
-  check(/v \| o/.test(kern.pair ?? '') && kern.sections === masters && kern.rows === 4 * masters, `${scheme}: Kerning explains the picked gap in every master, four candidates each`, JSON.stringify(kern));
+  check(/v \| o/.test(kern.pair ?? '') && kern.sections === masters && kern.rows === 4 * masters && kern.winners.every((n) => n <= 1), `${scheme}: Kerning explains the picked gap in every master, four candidate rows each, at most one marked as winning`, JSON.stringify(kern));
   await contrast('kerning');
 
   // Kerning list: a field edit (Enter, Tab) and Delete keep keyboard focus in the list, and write the master in view only.
@@ -65,6 +88,14 @@ async function run(browser, scheme) {
   await cli('edit setKerningPair first=v second=o value=-40 -- Kern');
   const row = (pair) => `${K} tr[data-kern-pair="${pair}"]`;
   await page.waitForSelector(row('o v'));
+  await page.mouse.move(0, 0);
+  const won = await page.evaluate((sel) => {
+    const rows = [...document.querySelectorAll(`${sel} [data-candidate][aria-current="true"]`)];
+    const probe = document.createElement('div'); probe.style.backgroundColor = 'var(--row-selected)'; document.querySelector(sel).append(probe);
+    const tint = getComputedStyle(probe).backgroundColor; probe.remove();
+    return { n: rows.length, name: rows[0]?.querySelector('.row-name')?.textContent, tinted: rows.every((r) => getComputedStyle(r).backgroundColor === tint) };
+  }, K);
+  check(won.n === 1 && won.name === 'Exception' && won.tinted, `${scheme}: once v o is kerned, its exception is the one winning candidate row, tinted`, JSON.stringify(won));
   const focused = () => page.evaluate(() => {
     const a = document.activeElement;
     return `${a?.closest('tr')?.getAttribute('data-kern-pair') ?? a?.tagName} ${a?.getAttribute('data-act') ?? a?.getAttribute('type') ?? ''}`.trim();
@@ -81,7 +112,8 @@ async function run(browser, scheme) {
   await page.keyboard.press('Tab');
   await page.waitForTimeout(50);
   check(await focused() === 'n o delete', `${scheme}: Kerning list moves focus to the row's Delete after Tab`, await focused());
-  await page.selectOption(`${K} [data-kerning-list] select`, 'value');
+  await page.click(`${K} [data-kerning-list] th [data-sort="value"]`);
+  check(await page.evaluate((sel) => [...document.querySelectorAll(`${sel} .kern-list th[aria-sort]`)].map((th) => th.querySelector('[data-sort]')?.dataset.sort).join(), K) === 'value', `${scheme}: Kerning's Value header sorts the pairs and is marked as the sort`);
   await page.focus(`${row('n o')} [data-act="value"]`);
   await page.fill(`${row('n o')} [data-act="value"]`, '-50');
   await page.keyboard.press('Enter');
