@@ -6,6 +6,8 @@ import assert from 'node:assert/strict';
 
 import { createMemoryFS } from '../src/store/fs.js';
 import { createProjectStore } from '../src/store/store.js';
+import { sourcesPrefix } from '../src/store/project.js';
+import { reopenPrefixFits } from '../src/store/reopenCache.js';
 import { createReopenRounds } from '../src/store/reopenRounds.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 
@@ -74,6 +76,14 @@ test('an open reads the sources from the cache, and is the open without it', asy
   assert.deepEqual([b.r.fromCache, b.reads.length > 5], [false, true], 'without Web Locks the files are read');
   const { base: _a, fromCache: _x, ...one } = a.r, { base: _b, fromCache: _y, ...two } = b.r;
   assert.deepEqual(one, two);
+  // Nothing in the answer is a view into a part: posting one would copy or take the whole part.
+  const views = (/** @type {any} */ x, /** @type {Set<any>} */ seen = new Set()) => {
+    if (!x || typeof x !== 'object' || seen.has(x)) return 0;
+    seen.add(x);
+    if (ArrayBuffer.isView(x)) return x.byteLength < x.buffer.byteLength ? 1 : 0;
+    return (x instanceof Map ? [...x.keys(), ...x.values()] : Object.values(x)).reduce((/** @type {number} */ n, /** @type {any} */ v) => n + views(v, seen), 0);
+  };
+  assert.equal(views(a.r), 0);
   assert.deepEqual(await sourcesMatch(root, font), []);
   // The next save trusts what the cache gave, and the one after it opens as saved.
   const edited = wider(a.r.font, 'n');
@@ -85,6 +95,18 @@ test('an open reads the sources from the cache, and is the open without it', asy
   assert.ok(did.includes('index'), did.join());
   const c = await opened(root, locks, projectId);
   assert.deepEqual([c.r.fromCache, await sourcesMatch(root, c.r.font), c.r.font.glyphs.n.layers['m-light'].width], [true, [], edited.glyphs.n.layers['m-light'].width]);
+});
+
+test('a project opened through the cache keeps its parts: a save that changes no source writes only the index', async () => {
+  const { root, locks, projectId } = await cached();
+  const { store, r } = await opened(root, locks, projectId);
+  await store.save({ font: r.font, history: [{ why: 'A note', glyphs: [] }] });
+  assert.deepEqual(await bring(store), ['index', 'done']);
+});
+
+test('a project whose sources are its own folder, or not named, has no cache', () => {
+  for (const manifest of [{}, { sources: { designspace: 'F.designspace' } }]) assert.equal(reopenPrefixFits('F.stemma', sourcesPrefix('F.stemma', manifest)), false);
+  assert.equal(reopenPrefixFits('F.stemma', sourcesPrefix('F.stemma', { sources: { designspace: 'sources/F.designspace' } })), true);
 });
 
 test('the cache is written only for a project large enough, held by a store that remembers and knows its files', async () => {
@@ -144,6 +166,13 @@ test('a write that fails takes the cache away and is not tried again until the n
   root.write = write;
   await store.save({ font: wider(font, 'o') });
   assert.equal((await bring(store)).at(-1), 'done');
+  // A call that fails outside a write takes it away too.
+  await store.save({ font: wider(font, 'v') });
+  const remove = root.remove;
+  root.remove = async (/** @type {string} */ p) => { if (CACHE.test(p)) { root.remove = remove; throw new Error('no'); } return remove.call(root, p); };
+  assert.deepEqual([await bring(store), cacheFiles(root)], [['failed'], []]);
+  await store.save({ font: wider(font, 'o') });
+  assert.equal((await bring(store)).at(-1), 'done');
   assert.equal((await opened(root, locks, projectId)).r.fromCache, true);
 });
 
@@ -164,6 +193,20 @@ test('deleting a project takes its cache first: stopped at any call, it opens fr
       assert.ok(dieAt < 400);
     }
   }
+});
+
+test('a permanent deletion that stops after some files leaves no cache to open', async () => {
+  const { root, locks, projectId } = await cached();
+  const removeTree = root.removeTree;
+  root.removeTree = async (/** @type {string} */ p) => {
+    if (p !== `projects/${projectId}`) return removeTree.call(root, p);
+    root.files.delete([...root.files.keys()].find((f) => /n\.glif$/.test(f)) ?? '');
+    throw new Error('the tab was closed');
+  };
+  await assert.rejects(createProjectStore(root, { remember: true, locks }).remove({ projectId, permanently: true }), /closed/);
+  root.removeTree = removeTree;
+  assert.deepEqual([cacheFiles(root), [...root.files.keys()].filter((p) => p.endsWith('/cache/saved.json'))], [[], []], 'nor a token by which a tab would trust what it remembers');
+  assert.equal((await opened(root, locks, projectId)).r.fromCache, false);
 });
 
 test('the cache stays out of everything that leaves the project, and an import never brings one in', async () => {
@@ -207,7 +250,7 @@ test('a save or an import that runs out of room takes the caches away and goes t
   assert.equal(lines(h.root), 1);
 
   // A batch that was ready when the room ran out holds its history lines: they are not added twice.
-  await bring(b.reopenWrite ? h.store : h.store);
+  await bring(h.store);
   const rename = h.root.rename;
   h.root.rename = async (/** @type {string} */ x, /** @type {string} */ y) => { if (cacheFiles(h.root).length && /n\.glif$/.test(y)) throw full(); return rename.call(h.root, x, y); };
   const twice = wider(saved, 'n');
@@ -218,7 +261,8 @@ test('a save or an import that runs out of room takes the caches away and goes t
   // An import, with the first project's cache in the way.
   await bring(h.store);
   h.root.write = limited;
-  const zip = (await h.store.exportZip({ projectId: h.projectId })).bytes;
+  const apart = createProjectStore(createMemoryFS(), { locks: null });
+  const zip = (await apart.exportZip({ projectId: (await apart.save({ font: createSampleFont() })).projectId })).bytes;
   const other = createProjectStore(h.root, { remember: true, locks: h.locks, deferCopy: true });
   await other.importZip({ bytes: zip.slice() });
   await other.settle();
@@ -248,6 +292,10 @@ test('storage says what the caches take, and freeing it clears them until the ne
   release(); await other; await new Promise((r) => setImmediate(r));
   assert.deepEqual([(await store.freeStorage()).reopenCaches, cacheFiles(root), (await store.storage()).reopenCaches], [1, [], 0]);
   assert.deepEqual(await bring(store), ['off'], 'the room stays free');
+  // A part with no index, left by a tab that was closed, counts too.
+  const at = [...root.files.keys()].find((p) => p.endsWith('/stemma.json'))?.replace('stemma.json', 'cache/reopen/x.part') ?? '';
+  await root.write(at, 'part');
+  assert.deepEqual([(await store.freeStorage()).reopenCaches, cacheFiles(root)], [1, []]);
   await store.save({ font: wider(font, 'n') });
   assert.equal((await bring(store)).at(-1), 'done');
 });
@@ -358,7 +406,7 @@ test('rounds: after a save and two quiet seconds, all of it; nothing after a req
 
 test('rounds: requests every second do not put it off past half a minute', async () => {
   const c = clockwork((n) => (n < 2 ? 'part' : 'done'));
-  for (let s = 0; s < 40; s++) { c.ask('readFiles'); if (s === 0) c.ask('save'); await c.to((s + 1) * 1000); }
+  for (let s = 0; s < 40; s++) { c.ask('save'); await c.to((s + 1) * 1000); }
   assert.equal(jobs(c.ran)[0], 30000);
 });
 

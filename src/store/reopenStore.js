@@ -3,12 +3,12 @@
 // is good for one save token, and only a lock keeps a save from running between the token and the files.
 //
 // Nothing here waits for a lock. open and drop run inside the project's lock, which the caller holds;
-// step and dropOthers ask for one with ifAvailable and pass over a project that is in use.
+// step and dropAll ask for one with ifAvailable and pass over a project that is in use.
 //
 // Exports: createReopener.
 
 import { sourcesPrefix, SAVE_TOKEN, JOURNAL } from './project.js';
-import { openReopenCache, reopenFS, reopenJob, removeReopenCache, reopenPrefixFits, reopenCacheBytes } from './reopenCache.js';
+import { openReopenCache, reopenFS, reopenJob, removeReopenCache, reopenCacheBytes } from './reopenCache.js';
 import { join, toText } from '../formats/filePaths.js';
 import { ulid } from '../core/ids.js';
 
@@ -42,7 +42,6 @@ export function createReopener({ rootFS, projectFS, rootOf, locks, lockName, rem
     const { token, disk, listing } = known;
     if (!on || root == null || token == null || !disk || !listing || known.reopenOff === token) return 'off';
     const prefix = sourcesPrefix(root, manifest);
-    if (!reopenPrefixFits(root, prefix)) return 'off';
     let n = 0;
     for (const p of listing) if (p.startsWith(`${prefix}/`) && ++n >= from) break;
     if (n < from) return 'off';
@@ -72,12 +71,11 @@ export function createReopener({ rootFS, projectFS, rootOf, locks, lockName, rem
   /** Project ids with a folder here. */
   const ids = async () => (await rootFS.children('projects')).filter((/** @type {string} */ n) => n.endsWith('/')).map((/** @type {string} */ n) => n.slice(0, -1));
 
-  /** Take every project's cache away but one's, passing over a project in use; how many went. @param {string | null} [except] */
-  async function dropOthers(except = null) {
+  /** Take every project's cache away, passing over a project in use, the caller's own included while it holds that lock; how many went. */
+  async function dropAll() {
     if (!locks) return 0; // no store has written one
     let n = 0;
     for (const id of await ids()) {
-      if (id === except) continue;
       await locks.request(lockName(id), { ifAvailable: true }, async (/** @type {any} */ lock) => { if (lock && await drop(projectFS(id), await rootOf(projectFS(id)))) n++; });
     }
     return n;
@@ -102,10 +100,10 @@ export function createReopener({ rootFS, projectFS, rootOf, locks, lockName, rem
     try { return await write(); } catch (err) {
       if (!storageFull(err)) throw err;
       const own = await drop(projectFS(id), await rootOf(projectFS(id)));
-      if (!(await dropOthers(id)) && !own) throw err;
+      if (!(await dropAll()) && !own) throw err;
       return again();
     }
   }
 
-  return { open, step, drop, dropOthers, bytes, withRoom };
+  return { open, step, drop, dropAll, bytes, withRoom };
 }

@@ -4,6 +4,7 @@
 // evals/geometric.json in one session, with undo, undo and redo after each case, saving after each;
 // the second test does it again with another writer that saves into the folder now and then and dies
 // at a random rename, its batch finished by a reload before the page's next save, after it, or never.
+// The third writes the reopen cache after each case and opens the project through it.
 // Most saves list no folder: they trust what the store remembers, checked by the token and the journal.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -29,10 +30,10 @@ function seeded(seed) {
  * of saves that went by delta and the number that listed nothing (a store that trusts its memory
  * reads the token and the journal by path and lists no folder: PR B, Fable's conditions on PR #466).
  */
-async function replay({ intrude = null } = {}) {
+async function replay({ intrude = null, locks = null, after = null } = {}) {
   const { cases } = JSON.parse(readFileSync(new URL('../evals/geometric.json', import.meta.url), 'utf8'));
   const root = createMemoryFS();
-  const p = page(root);
+  const p = page(root, { locks, reopenFrom: 1 });
   await p.files.save();
   const id = p.session.font.project.manifest.id;
   await p.files.open({ project: id, discard: true });
@@ -64,6 +65,7 @@ async function replay({ intrude = null } = {}) {
       try { await p.run(line); } catch { /* nothing to undo */ }
       await check(`${c.id} ${line}`);
     }
+    if (after) bad.push(...await after(root, id, p, c.id));
   }
   assert.equal(p.session.font.project.manifest.id, id);
   root.list = list;
@@ -74,6 +76,29 @@ test('delta saves keep the sources on disk equal to a full save over every eval 
   const { bad, deltas, unlisted } = await replay();
   assert.ok(deltas > 1000, `saves went by delta (${deltas})`);
   assert.ok(unlisted > 1000, `saves listed no folder (${unlisted})`);
+  assert.deepEqual(bad.slice(0, 5), []);
+});
+
+test('after every case, the project opened through its reopen cache is the one on disk, and the store knows its files', async () => {
+  const locks = { request: async (/** @type {string} */ _name, /** @type {any} */ a, /** @type {any} */ b) => (b ?? a)({}) }; // one tab
+  const CLOCK = 1765465200000; // the page's, so no session file is old enough to go
+  let opens = 0;
+  const after = async (/** @type {any} */ root, /** @type {string} */ id, /** @type {any} */ p, /** @type {string} */ label) => {
+    let did;
+    do ({ did } = await p.store.reopenWrite()); while (did === 'part' || did === 'index');
+    const copy = createMemoryFS([...root.files]);
+    const s = createProjectStore(copy, { remember: true, locks, reopenFrom: 1 });
+    const { font, fromCache } = await s.load({ projectId: id });
+    if (!fromCache) return [{ label, did, error: 'not opened from the cache' }];
+    opens++;
+    // A store that remembers nothing finds the folder as this font has it; the one that opened it, with no file listed.
+    const whole = await createProjectStore(createMemoryFS([...root.files]), { locks: null }).save({ font, now: CLOCK });
+    const own = await s.save({ font, now: CLOCK });
+    const off = [...whole.written, ...whole.removed, ...own.written, ...own.removed];
+    return off.length || own.listed ? [{ label, off, listed: own.listed }] : [];
+  };
+  const { bad } = await replay({ locks, after });
+  assert.ok(opens > 300, `${opens} opens`);
   assert.deepEqual(bad.slice(0, 5), []);
 });
 

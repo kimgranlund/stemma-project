@@ -175,7 +175,7 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
     async freeStorage() {
       const { entries: trashEmptied } = await trashEntries();
       await holding('trash', () => rootFS.removeTree('trash'));
-      const reopenCaches = await reopener.dropOthers();
+      const reopenCaches = await reopener.dropAll();
       if (held) held.known.reopenOff = held.known.token;
       const removed = [], kept = [];
       for (const u of await unfinished()) {
@@ -282,7 +282,7 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
 
     /** Write one piece of the open project's reopen cache, if there is one to write (reopenStore.js, step): { did }. */
     async reopenWrite() {
-      return { did: held && importer.unwrittenId() !== held.id ? await reopener.step(held) : 'off' };
+      return { did: held ? await reopener.step(held) : 'off' }; // a copy still to be written holds its folder's lock: 'busy'
     },
 
     /**
