@@ -774,6 +774,7 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
   :is(.glyph-cell, .grid-cell)[aria-selected="true"] :is(svg, span) { color: HighlightText; }
   :is(.glyph-cell, .grid-cell)[aria-selected="true"]:focus-visible { outline-color: HighlightText; }
   .cell-label { forced-color-adjust: none; border-color: CanvasText; }
+  :is(.glyph-cell, .grid-cell)[aria-selected="true"] .cell-label { border-color: HighlightText; }
   .menu-items button:hover, .rail button:hover, .ghost-btn:hover { outline: var(--border) solid ButtonText; outline-offset: calc(-1 * var(--border)); }
   /* A disabled solid is not chosen: it drops Highlight for the system's disabled text. */
   button.primary:disabled { forced-color-adjust: auto; background: ButtonFace; color: GrayText; border-color: GrayText; }
