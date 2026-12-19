@@ -2,7 +2,8 @@
 // The browser half (counts, keyboard, focus) is scripts/glyph-cells-smoke.cjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cellWindow, cellSvg, cellCounts, glyphMatches } from '../src/ui/glyphCells.js';
+import { cellWindow, cellSvg, cellCounts, glyphMatches, labelMark } from '../src/ui/glyphCells.js';
+import { LABEL_COLORS, LABEL_NAMES, labelCss } from '../src/core/glyphProperties.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { makeLayer } from '../src/core/model.js';
@@ -149,4 +150,11 @@ test('the Glyphs filter matches part of a name, the character or the code point'
   assert.equal(glyphMatches('eacute', eacute, '00e9'), true, 'the code point alone');
   assert.equal(glyphMatches('eacute', eacute, 'x'), false, 'neither');
   assert.equal(glyphMatches('a.ss01', undefined, 'e'), false, 'an unencoded glyph matches by name only');
+});
+
+test('a colour label is marked in its own colour and named; a glyph with none, or a number past the twelve, has no mark', () => {
+  assert.equal(LABEL_NAMES.length, LABEL_COLORS.length);
+  assert.equal(labelCss(0), 'rgb(85% 26% 6%)');
+  assert.match(labelMark(6), /aria-label="light blue label" style="--label: rgb\(0% 67% 91%\)"/);
+  for (const none of [undefined, 12, -1]) assert.equal(labelMark(none), '');
 });

@@ -14,6 +14,7 @@
 import { layerToSVG } from '../core/svgpath.js';
 import { masterById, layerShown, masterOfTarget } from '../core/model.js';
 import { escapeHtml } from '../core/html.js';
+import { LABEL_NAMES, labelCss } from '../core/glyphProperties.js';
 import { childController } from './redraw.js';
 
 /** Cells and SVG strings built since the page loaded: the smoke reads them to hold the window to its count. */
@@ -90,6 +91,12 @@ export function cellSvg(session, g, target, inView) {
   cellCounts.svgs++;
   if (deps) svgCache.set(key, { deps, svg });
   return svg;
+}
+
+/** The mark for a glyph's colour label, which a screen reader reads by its name; '' for a glyph with none. @param {number | undefined} label */
+export function labelMark(label) {
+  const css = labelCss(label);
+  return css ? `<i class="cell-label" role="img" aria-label="${LABEL_NAMES[label ?? 0]} label" style="--label: ${css}"></i>` : '';
 }
 
 const u4 = (/** @type {number} */ u) => `U+${u.toString(16).toUpperCase().padStart(4, '0')}`;
@@ -328,15 +335,16 @@ export function mountGlyphCells({ session, host, scroller, kind, label, select, 
       cell.setAttribute('role', 'gridcell');
       cell.className = cls;
       cell.dataset.glyph = name;
-      cell.title = kind === 'grid' ? `${name}: click to select, double-click or Enter to open` : name;
       cells.set(name, cell);
       cellCounts.cells++;
     }
     const svg = cellSvg(session, g, s.master, name === s.glyph);
     const code = kind === 'grid' && g.unicodes?.[0] != null ? u4(g.unicodes[0]) : '';
     const html = kind === 'grid'
-      ? `${svg}<span class="grid-name">${escapeHtml(name)}</span><span class="grid-code">${code}</span>`
-      : `${svg}<span>${escapeHtml(name)}</span>`;
+      ? `${svg}<span class="grid-name">${escapeHtml(name)}</span><span class="grid-code">${code}</span>${labelMark(g.label)}`
+      : `${svg}<span>${escapeHtml(name)}</span>${labelMark(g.label)}`;
+    const says = (labelCss(g.label) ? `${name} (${LABEL_NAMES[g.label]} label)` : name) + (kind === 'grid' ? ': click to select, double-click or Enter to open' : '');
+    if (cell.title !== says) cell.title = says;
     if (/** @type {any} */ (cell).drawn !== html) { cell.innerHTML = html; /** @type {any} */ (cell).drawn = html; }
     const sel = String(name === s.glyph);
     if (cell.getAttribute('aria-selected') !== sel) cell.setAttribute('aria-selected', sel);
