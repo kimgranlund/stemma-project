@@ -16,7 +16,7 @@
 // inside a narrow window; Escape with the shortcuts sheet open over a Pen draft closes the sheet and
 // keeps the draft; Layers' shape list disables a move at each end, keeps the focus on the
 // same row after a click, a Shift-click and a move by the keyboard, and a Shift-click takes a
-// selected path out with its handles; a closed pane leaves nothing behind; there are no page errors;
+// selected path out with its handles; Cuts' Bake and Remove keep focus in the section; a closed pane leaves nothing behind; there are no page errors;
 // Spacing's fields take every key they name and dim a field that is off; Kerning says which record wins in words, and in
 // forced colours underlines the sorted header; hidden words below the fold never make the page itself scroll;
 // and all visible text in each pane keeps 4.5:1 contrast.
@@ -724,6 +724,20 @@ async function run(browser, scheme) {
   await page.evaluate(() => window.stemma.session.tools.history('undo'));
   await page.waitForSelector(H);
   check(linesMarked > 0 && leftMarked === 0 && (await marked()) === linesMarked && !hatchRow.cut && /^Baked hatch/.test(hatchRow.name) && /Light and Bold/.test(hatchRow.says) && /blend/.test(said) && focusKept, `${scheme}: Cuts names a baked hatch, and its button clears the mark in every master as one step that undo takes back, keeping focus in the section`, JSON.stringify({ focusKept, linesMarked, leftMarked, said, ...hatchRow }));
+
+  // Bake and Remove take their own buttons away, so focus moves to the section header's button (#658).
+  for (const name of ['Bake', 'Remove']) {
+    const acts = `${T} .pane-actions`;
+    await page.evaluate(() => window.stemma.session.canvas.setGlyph('n'));
+    await page.waitForSelector(`${T} [data-cut]`);
+    if (!await page.$(acts)) await page.click(`${T} [data-cut]`);
+    await page.focus(`${acts} button:text-is("${name}")`);
+    await page.keyboard.press('Enter');
+    await page.waitForSelector(acts, { state: 'detached' });
+    const now = await page.evaluate((t) => ({ header: document.activeElement?.hasAttribute('data-cut-mode') ?? false, at: document.activeElement?.tagName, said: document.querySelector(`${t} [role="status"]`)?.textContent.trim() }), T);
+    await page.evaluate(() => window.stemma.session.tools.history('undo'));
+    check(now.header && now.said.startsWith(name === 'Bake' ? 'Baked' : 'Removed'), `${scheme}: Cuts' ${name} says what it did and keeps focus in the section`, JSON.stringify(now));
+  }
 
   // Closing the pane stops it: the body is emptied, and an edit afterwards raises nothing.
   await page.click('[data-rail="glyphs"]');
