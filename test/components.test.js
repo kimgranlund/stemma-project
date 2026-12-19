@@ -456,7 +456,7 @@ test('#525: a long path finds the same start or reversal as a short one', () => 
   }
   // Every corner at one of two places: forwards and backwards fit equally well, which is a start.
   const there = Array.from({ length: 900 }, (_, i) => [(i * i) % 7 < 3 ? 0 : 400, (i * i) % 7 < 3 ? 0 : 300, 'corner']);
-  assert.equal(pairingMismatch(lit('p0', there), lit('p0', shift(there, 3))), 'start');
+  for (const by of [1, 2, 3, 4]) assert.equal(pairingMismatch(lit('p0', there), lit('p0', shift(there, by))), 'start', `from start ${by}`);
   // Two long outlines with nothing in common: no start is closer by the margin.
   let s = 3;
   const noise = () => Array.from({ length: 900 }, () => [(s = (s * 16807) % 2147483647) % 500, (s = (s * 16807) % 2147483647) % 500, 'corner']);
