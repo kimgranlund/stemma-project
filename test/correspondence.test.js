@@ -86,16 +86,55 @@ test('landmarks: an open path that runs the other way in one master is reported 
   }
 });
 
-test('landmarks: an open path whose pattern lines up only in reverse is reversed, also where a corner differs (#526)', () => {
-  // The line then curve of Light; in Bold the curve comes first, and its middle node is smooth, so `check`'s pairing rule finds no match.
-  const points = [[0, 0], [300, 0], [380, 0, 'o'], [420, 60, 'o'], [420, 200]];
+/** The stem glyph as one open path a master. @param {any[][]} light @param {any[][]} bold */
+function openFont(light, bold) {
   const font = stemFont([]);
-  font.glyphs.stem.layers = { 'm-light': makeLayer('stem', 'm-light', 500, [{ closed: false, points }]), 'm-bold': makeLayer('stem', 'm-bold', 500, [{ closed: false, points: [...points].reverse() }]) };
-  const middle = font.glyphs.stem.layers['m-bold'].paths[0].points.filter((p) => p.kind === 'node')[1];
-  middle.nodeType = middle.nodeType === 'corner' ? 'smooth' : 'corner';
-  const [f] = correspondence(font, 'stem').masters[0].findings;
-  assert.equal(f.kind, 'direction');
-  assert.equal(f.repair[0].op, 'reversePath');
+  font.glyphs.stem.layers = Object.fromEntries([['m-light', light], ['m-bold', bold]].map(([m, points]) => [m, makeLayer('stem', m, 500, [{ closed: false, points }])]));
+  return font;
+}
+const boldFindings = (font, glyph = 'stem') => correspondence(font, glyph).masters[0].findings;
+
+test('landmarks: an open path reversed in one master is found also where a node is a corner in one master only (#526, self-review)', () => {
+  const arm = [[0, 0], [300, 40], [320, 400]];
+  const font = openFont(arm, [...arm].reverse());
+  font.glyphs.stem.layers['m-bold'].paths[0].points[1].nodeType = 'smooth';
+  assert.deepEqual(boldFindings(font).map((f) => [f.kind, f.repair[0].op]), [['direction', 'reversePath']]);
+});
+
+test('landmarks: open paths drawn the same way are never offered a reversal (#526, self-review)', () => {
+  // A line then a curve, and a curve then a line, both from left to right: the patterns line up only in reverse.
+  const lineFirst = [[0, 0], [300, 0], [400, 60, 'o'], [500, 60, 'o'], [600, 0]], curveFirst = [[0, 0], [100, 60, 'o'], [200, 60, 'o'], [300, 0], [600, 0]];
+  const [f, ...rest] = boldFindings(openFont(lineFirst, curveFirst));
+  assert.deepEqual([f.kind, f.repair, rest.length], ['points', null, 0]);
+  assert.match(f.why, /segment types differ/);
+  assert.deepEqual(boldFindings(openFont(lineFirst, lineFirst.slice(0, 2))).map((x) => [x.kind, x.why]), [['points', 'point counts differ']]);
+  const empty = openFont([], []);
+  for (const l of Object.values(empty.glyphs.stem.layers)) l.paths = [{ id: 'p1', closed: false, points: [] }];
+  assert.deepEqual(boldFindings(empty), [], 'a path with no points is nothing to pair');
+});
+
+test('landmarks: no reversal is offered for a path elsewhere in the order, nor for a profile drawn on another glyph (#526, self-review)', () => {
+  // A on the left runs up, B on the right runs down; Bold holds them as B, A with A turned, and a third path that fits nothing.
+  const at = (x, up) => ({ closed: false, points: (up ? [0, 100, 300] : [300, 100, 0]).map((y) => [x, y]) });
+  const font = stemFont([]);
+  const square = [[200, 0], [300, 0], [300, 300], [200, 300]];
+  font.glyphs.stem.layers = {
+    'm-light': makeLayer('stem', 'm-light', 600, [at(0, true), at(500, false), { closed: true, points: square }]),
+    'm-bold': makeLayer('stem', 'm-bold', 600, [at(500, false), at(0, false), { closed: true, points: [...square, [200, 150]] }]),
+  };
+  const turned = boldFindings(font).filter((f) => f.kind === 'direction');
+  assert.equal(turned.length, 1);
+  assert.equal(turned[0].repair, null);
+  assert.match(turned[0].why, /sits elsewhere in the path order/);
+  const arm = [[0, 0], [300, 40], [320, 400]];
+  for (const by of ['name', 'id']) {
+    const profile = openFont(arm, [...arm].reverse());
+    profile.glyphs.stem.id = 'g-stem';
+    profile.glyphs.n.layers['m-bold'].treatments = [{ id: 't1', type: 'cornerComponent', target: { node: 'n1' }, params: { source: by === 'id' ? 'g-stem' : 'stem' } }];
+    const [f] = boldFindings(profile);
+    assert.deepEqual([f.kind, f.repair], ['direction', null]);
+    assert.match(f.why, /stem is drawn at corners or line ends of n in Bold/);
+  }
 });
 
 test('landmarks: tied candidates, differing point counts and open paths get no repair', () => {
