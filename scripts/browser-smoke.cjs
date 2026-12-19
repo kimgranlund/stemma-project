@@ -41,7 +41,7 @@ const { openPane } = require('./smoke-panes.cjs');
   await page.evaluate(() => stemma.session.tools.history('undo'));
   await page.waitForFunction(() => /\(undone\)/.test(document.querySelector('#undo-list').textContent), null, { timeout: 2000 }).catch(() => fail('Changes: undo is not shown'));
   await openPane(page, 'layers');
-  await page.waitForFunction(() => /p\d+ \d+ nodes/.test(document.querySelector('[data-subpane="layers"]')?.textContent ?? ''), null, { timeout: 2000 }).catch(() => fail('Layers: the paths are not listed'));
+  await page.waitForFunction(() => { const r = document.querySelector('[data-subpane="layers"] .shape-row'); return r?.querySelector('.row-name')?.textContent === 'Path 1' && /^\d+ nodes/.test(r.querySelector('.row-value')?.textContent ?? '') && /^p\d+$/.test(r.querySelector('code.row-value')?.textContent ?? ''); }, null, { timeout: 2000 }).catch(() => fail('Layers: the paths are not listed'));
   await page.evaluate(() => stemma.session.canvas.setSelection([]));
   // Pane groups report what the left pane shows to the agent: a stack its own id, a group's tab its subpane id, and
   // the view tool's subpane id opens the group on that tab (src/ui/panels/group.js).

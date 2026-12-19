@@ -381,6 +381,75 @@ async function run(browser, scheme) {
   await page.click(`${shapeRow(p1)} [data-act="select"]`);
   await contrast('layers');
 
+  // Layers content (panel redesign step 5): the masters and shapes are rows of the pane anatomy. The layer in view takes
+  // the selection tint, a path is named by its place in the order with its id muted, and the section header carries the
+  // glyph and the layer in view.
+  await page.mouse.move(0, 0);
+  const layersView = await page.evaluate(() => {
+    const sec = document.querySelector('[data-subpane="layers"]');
+    const row = (q) => sec.querySelector(q)?.closest('.pane-row');
+    const bg = (el) => el && getComputedStyle(el).backgroundColor;
+    const s = window.stemma.session, m = s.font.masters.find((x) => x.id === s.state.master);
+    return {
+      current: row('.pane-row[aria-current="true"] [data-master]')?.querySelector('[data-master]').dataset.master === s.state.master,
+      tinted: bg(row('[aria-current="true"] [data-master]')) !== bg(row('.pane-row:not([aria-current]) [data-master]')),
+      count: sec.querySelector(':scope > .subpane-head .section-count')?.textContent, want: `o, ${m.name}`,
+      name: sec.querySelector('.shape-row .row-name')?.textContent, id: sec.querySelector('.shape-row code.row-value')?.textContent,
+      live: /Live treatments/.test(sec.textContent),
+    };
+  });
+  check(layersView.current && layersView.tinted && layersView.count === layersView.want, `${scheme}: Layers marks the layer in view as a tinted row and names the glyph and layer in its header`, JSON.stringify(layersView));
+  check(layersView.name === 'Path 1' && /^p\d+$/.test(layersView.id ?? '') && !layersView.live, `${scheme}: Layers names a path "Path 1" with its id muted, and leaves live treatments to Cuts`, JSON.stringify(layersView));
+
+  // Components: a placement is a row with label-inside offsets; Enter on X moves it as one undo step and the field keeps
+  // its focus; its row goes to the base, and the header's Back returns.
+  const C = '[data-subpane="components"]';
+  const comp = await page.evaluate(() => {
+    const s = window.stemma.session, l = s.font.glyphs.o.layers[s.state.master];
+    s.act('edit', { steps: [{ op: 'convertPathsToComponent', args: { glyph: 'o', paths: [l.paths[1].id], name: 'o.smoke' } }], why: 'Components smoke' });
+    s.canvas.setGlyph('o');
+    return s.font.glyphs.o.layers[s.state.master].components.at(-1).id;
+  });
+  await page.waitForSelector(`${C} [data-placement-row="${comp}"] .field-in [data-offset="x"]`);
+  check(await page.evaluate((q) => document.querySelector(q).hidden, `${C} [data-components-back]`), `${scheme}: Components shows no Back until the designer goes somewhere`);
+  const undoAt = await page.evaluate(() => window.stemma.session.state.undoStack.length);
+  await page.fill(`${C} [data-placement-row="${comp}"] [data-offset="x"]`, '12');
+  await page.press(`${C} [data-placement-row="${comp}"] [data-offset="x"]`, 'Enter');
+  const placed = await page.evaluate(([id, at]) => { const s = window.stemma.session; const c = s.font.glyphs.o.layers[s.state.master].components.find((x) => x.id === id); return { x: c.transform[4], steps: s.state.undoStack.length - at, focus: document.activeElement?.getAttribute('data-offset') }; }, [comp, undoAt]);
+  check(placed.x === 12 && placed.steps === 1 && placed.focus === 'x', `${scheme}: Components' X field moves the placement as one undo step and keeps its focus`, JSON.stringify(placed));
+  await page.click(`${C} [data-placement-row="${comp}"] [data-source="o.smoke"]`);
+  await page.waitForFunction(() => window.stemma.session.state.glyph === 'o.smoke');
+  await page.waitForSelector(`${C} [data-components-back]:not([hidden])`);
+  check(await page.getAttribute(`${C} [data-components-back]`, 'aria-label') === 'Back to o', `${scheme}: going to the base shows the header's Back, named for the glyph left`);
+  await page.click(`${C} [data-components-back]`);
+  await page.waitForFunction(() => window.stemma.session.state.glyph === 'o');
+  check(await page.evaluate((q) => document.querySelector(q).hidden, `${C} [data-components-back]`), `${scheme}: Back returns to o and hides itself`);
+  await contrast('components');
+
+  // Cuts: Pick on canvas is the header's J button, pressed while cut mode is on; a picked cut is a tinted row whose
+  // values and Bake and Remove follow it.
+  const T = '[data-subpane="treatments"]';
+  await page.evaluate(() => window.stemma.session.canvas.setGlyph('n'));
+  await page.waitForSelector(`${T} [data-add-trap]`);
+  await page.click(`${T} > .subpane-head [data-cut-mode]`);
+  const modeOn = await page.evaluate((q) => ({ pressed: document.querySelector(q).getAttribute('aria-pressed'), mode: window.stemma.session.state.cutMode, face: getComputedStyle(document.querySelector(q)).backgroundColor }), `${T} > .subpane-head [data-cut-mode]`);
+  check(modeOn.pressed === 'true' && modeOn.mode === true && modeOn.face !== 'rgba(0, 0, 0, 0)', `${scheme}: Cuts' J button turns cut mode on and shows pressed`, JSON.stringify(modeOn));
+  await page.click(`${T} > .subpane-head [data-cut-mode]`);
+  await page.click(`${T} [data-add-trap]`);
+  await page.waitForSelector(`${T} [data-cut]`);
+  const cutCount = await page.textContent(`${T} > .subpane-head .section-count`);
+  await page.click(`${T} [data-cut]`);
+  await page.waitForSelector(`${T} .pane-actions`);
+  await page.mouse.move(0, 0); // off the row, so its tint is the selection's and not the hover's
+  const cut = await page.evaluate((t) => {
+    const row = document.querySelector(`${t} [data-cut]`).closest('.pane-row');
+    const probe = document.createElement('div'); probe.style.backgroundColor = 'var(--row-selected)'; row.append(probe);
+    const want = getComputedStyle(probe).backgroundColor; probe.remove();
+    return { pressed: row.querySelector('[data-cut]').getAttribute('aria-pressed'), tint: getComputedStyle(row).backgroundColor === want, name: row.querySelector('.row-name').textContent, actions: [...document.querySelectorAll(`${t} .pane-actions button`)].map((b) => b.textContent) };
+  }, T);
+  check(cutCount === '1' && cut.pressed === 'true' && cut.tint && cut.name === 'Ink trap' && cut.actions.join() === 'Bake,Remove', `${scheme}: Cuts counts its cut in the header, picks it as a tinted "Ink trap" row and follows it with Bake and Remove`, JSON.stringify({ cutCount, ...cut }));
+  await contrast('treatments');
+
   // Closing the pane stops it: the body is emptied, and an edit afterwards raises nothing.
   await page.click('[data-rail="glyphs"]');
   await cli('edit addAnchor name=smoke x=10 y=10');

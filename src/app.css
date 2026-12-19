@@ -94,6 +94,8 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 .pane-head-actions, .section-actions { display: inline-flex; gap: var(--composite-edge); margin-inline-start: auto; }
 /* Header actions are quiet icon buttons: no face or edge until hovered. */
 :is(.pane-head-actions, .section-actions) button { --button-face: transparent; --button-edge: transparent; --button-face-disabled: transparent; --button-edge-disabled: transparent; inline-size: var(--control-h); padding: 0; display: inline-grid; place-items: center; }
+:is(.pane-head-actions, .section-actions) button[hidden] { display: none; }
+:is(.pane-head-actions, .section-actions) button[aria-pressed="true"] { --button-face: var(--pressed-face); --button-face-hover: var(--pressed-face); }
 /* The scope bar: what the pane acts on (the glyph, the master) once, under the header. */
 .pane-scope { display: flex; align-items: center; gap: var(--inset); min-block-size: var(--control-h); margin: calc(-1 * var(--text-edge)) calc(-1 * var(--panel-inset)) var(--text-edge); padding: 0 var(--panel-inset); border-bottom: var(--border) solid var(--line); color: var(--muted); }
 .scope-chip { display: inline-flex; align-items: center; gap: var(--composite-edge); min-block-size: var(--control-h-inline); padding: 0 var(--inset); border-radius: var(--radius-inner); background: var(--raised-face); color: var(--ink); }
@@ -107,6 +109,15 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 .pane-row:is([aria-selected="true"], [aria-current="true"]) { background: var(--row-selected); }
 .pane-row .row-name { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pane-row .row-value { color: var(--muted); font-variant-numeric: tabular-nums; }
+/* A row you pick: its pick is a quiet button that fills the row, so the row's hover and tint show and the button only
+   adds its focus ring; a row's own icon buttons are quiet too. A nested row (a layer under its master) is indented. */
+.pane-row > .row-pick, .pane-row .icon-btn { --button-face: transparent; --button-edge: transparent; --button-face-hover: transparent; --button-edge-hover: transparent; --button-face-active: var(--pressed-face); --button-edge-active: transparent; --button-face-disabled: transparent; --button-edge-disabled: transparent; }
+.pane-row > .row-pick { flex: 1; min-inline-size: 0; display: flex; align-items: center; gap: var(--text-edge); margin-inline: calc(-1 * var(--text-edge)); padding: 0 var(--text-edge); border-radius: var(--radius-row); color: inherit; text-align: start; }
+.pane-row .icon-btn:hover:not(:disabled) { --button-face-hover: var(--row-hover-face); }
+.pane-row:has(> .row-pick[aria-pressed="true"]) { background: var(--row-selected); }
+.pane-row.row-nested { padding-inline-start: var(--slot); }
+.pane-row > .icon { flex: none; }
+.pane-row .row-pick > .icon { flex: none; color: var(--muted); }
 /* A label-inside field: the label is a muted prefix inside the field's box, as Figma's Design panel. */
 .field-in { display: flex; align-items: center; gap: var(--inset); min-block-size: var(--control-h); padding: 0 calc(var(--text-edge) - var(--border)); border: var(--border) solid var(--field-edge); border-radius: var(--radius); background: var(--field-face); }
 .field-in:hover:not(:focus-within) { border-color: var(--field-hover-edge); }
@@ -130,7 +141,6 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 .inspector .pane-actions { justify-content: flex-start; margin-block-start: 0; }
 .pane-head-actions kbd { font: inherit; }
 .plain { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: var(--composite-edge); }
-.plain.layer-intermediates { margin: var(--composite-edge) 0 var(--composite-edge) var(--slot); }
 #master-axis small[data-intermediate] { color: inherit; font-size: var(--text-ui); }
 /* Glyph cells, the left pane's and the Grid's (src/ui/glyphCells.js; docs/design/ui-components.md, "Glyph cells"): an APG
    grid that draws only the rows in view. The host is as tall as every row, so the scroll bar is the whole list's; each
@@ -185,9 +195,10 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 .link-btn:hover { color: var(--ink); }
 .link-btn:active { color: var(--muted); }
 .link-btn:disabled { color: var(--subtle); text-decoration: none; cursor: default; }
-.placement-row .placement-edit { display: inline-flex; gap: var(--inset); align-items: center; margin-left: var(--inset); }
-.placement-row input { width: 4.5em; text-align: right; font-variant-numeric: tabular-nums; }
-.extract-row { display: flex; gap: var(--gap-grouped); align-items: center; }
+/* The Components section (src/ui/panels/components.js): a placement's row, then its offsets and Decompose on one line. */
+.placement-row .placement-edit { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: var(--inset); margin-block-end: var(--text-edge); }
+.extract-row { display: flex; gap: var(--inset); align-items: center; }
+.extract-row > .field-in { flex: 1; min-inline-size: 0; }
 .spacing-row { display: flex; align-items: center; gap: var(--gap-hosted); margin: var(--inset) 0; }
 .spacing-row label { display: flex; align-items: center; gap: var(--inset); min-width: 9.5em; justify-content: space-between; }
 /* Small buttons inside a row of values: the inline height h_o. */
@@ -723,8 +734,9 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
 [data-layer="selection"] .bounds-points { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
 [data-layer="selection"] .bounds-ink { stroke: var(--selection); stroke-width: 1; opacity: 0.7; }
 /* The Cuts pane (src/ui/panels/treatments.js). */
-.cut-row.picked { font-weight: 600; }
-.cut-row.failed .link-btn { color: var(--warn); }
+.cut-row.failed .row-pick > .icon { color: var(--warn); }
+.cut-row > .warn { margin: 0 0 var(--composite-edge); }
+.cuts-pane .pane-row > .row-value:last-child { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cut-params { border-collapse: collapse; width: 100%; }
 .cut-params th { text-align: left; font-weight: 500; padding: var(--composite-edge) var(--inset) var(--composite-edge) 0; }
 .cut-params td { padding: var(--composite-edge) var(--inset) var(--composite-edge) 0; }
@@ -787,8 +799,6 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
 .icon-x { --icon: url(vendor/phosphor/x.svg); }
 
 /* The Layers pane's shape list (src/ui/panels/layers.js): a row selects its shape; its path moves up or down. A selected
-   row is painted as the Table's and ⌘K's are (--row-selected and its edge, both in PAIRS). */
-.shape-row { display: flex; align-items: center; gap: var(--gap-grouped); padding-inline-start: var(--text-edge); border-radius: var(--radius-row); }
-.shape-row:has(> .link-btn[aria-pressed="true"]) { background: var(--row-selected); box-shadow: inset var(--composite-edge) 0 0 var(--selection); }
-.shape-row > .link-btn { flex: 1; text-align: start; }
+   row takes the selection tint with the Table's and ⌘K's edge (--row-selected and --selection, both in PAIRS). */
+.shape-row:has(> .row-pick[aria-pressed="true"]) { background: var(--row-selected); box-shadow: inset var(--composite-edge) 0 0 var(--selection); }
 .shape-order { display: inline-flex; }

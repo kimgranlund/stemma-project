@@ -258,7 +258,21 @@ test('the Layers panel shape list selects shapes, follows the canvas selection a
   for (const m of s.font.masters) assert.deepEqual(s.font.glyphs.o.layers[m.id].paths.map((p) => p.id), b.up);
   // A component row selects the component and never moves.
   const withComponent = { paths: [], components: [{ id: 'c1', base: 'n' }] };
-  assert.deepEqual(shapeRows(withComponent, ['c1']), [{ id: 'c1', text: 'component of n', select: ['c1'], points: ['c1'], selected: true, up: null, down: null }]);
+  assert.deepEqual(shapeRows(withComponent, ['c1']), [{ id: 'c1', kind: 'component', name: 'n', text: 'component', select: ['c1'], points: ['c1'], selected: true, up: null, down: null }]);
+  // A path is named by its place in the order, as Figma names layers; the id stays beside it.
+  assert.deepEqual(shapeRows(layer(), []).map((r) => r.name), ['Path 1', 'Path 2']);
+});
+
+test('the Layers pane model: each master with its location, no live treatments (Cuts lists them), endings named by part', async () => {
+  const font = createSampleFont();
+  const m = layersModel(font, 'n', 'm-light');
+  assert.deepEqual(m.masters.map((x) => [x.name, x.where, x.current]), font.masters.map((x) => [x.name, Object.entries(x.location).map(([k, v]) => `${k} ${v}`).join(', '), x.id === 'm-light']));
+  assert.equal('live' in m, false);
+  assert.equal(m.endings, null, 'no confirmed endings yet');
+  font.glyphs.n = { ...font.glyphs.n, anatomy: { endings: [{ segment: 's3', nodes: ['n2', 'n3'], part: 'terminal' }] } };
+  assert.deepEqual(layersModel(font, 'n', 'm-light').endings, [{ id: 's3', name: 'Terminal', text: 'n2 to n3' }]);
+  const { typeName } = await import('../src/ui/panels/treatments.js');
+  assert.deepEqual(['inkTrap', 'roundEnding', 'serif', null].map(typeName), ['Ink trap', 'Round ending', 'Serif', '']);
 });
 
 test("a panel file loads in Node: Solid's html tag is loaded only where there is a DOM", async () => {
