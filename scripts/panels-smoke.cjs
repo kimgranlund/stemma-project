@@ -208,6 +208,49 @@ async function run(browser, scheme) {
   await page.fill(`${row('o v')} [data-act="value"]`, '');
   await page.keyboard.press('Enter');
   check(await page.inputValue(`${row('o v')} [data-act="value"]`) === '-35' && (await stored('o', 'v')).includes(-35), `${scheme}: Kerning list restores an emptied field and writes nothing`);
+  // A long list draws a page of pairs and grows as its end nears the view; the font's own kerning comes back after.
+  await page.evaluate(() => {
+    const s = window.stemma.session, kerning = { n: { o: -2000 } }; // one pair the font can edit, the tightest
+    for (let i = 0; i < 999; i++) (kerning[`k${i % 20}`] ??= {})[`k${Math.floor(i / 20)}`] = i - 1000;
+    window.__font = s.state.font;
+    s.state.font = { ...s.font, masters: s.font.masters.map((m) => ({ ...m, kerning })) };
+    s.canvas.setGlyph(s.state.glyph);
+  });
+  const drawnPairs = () => page.evaluate((sel) => document.querySelectorAll(`${sel} tr[data-kern-pair]`).length, K);
+  const pairsOver = (n) => page.waitForFunction(([sel, min]) => document.querySelectorAll(`${sel} tr[data-kern-pair]`).length > min, [K, n], { timeout: 5000 }).then(() => true, () => false);
+  await pairsOver(50);
+  const opened = await drawnPairs(), counted = await page.getAttribute(`${K} .kern-list`, 'aria-rowcount');
+  check(opened >= 100 && opened < 1000 && counted === '1001', `${scheme}: Kerning draws part of 1,000 pairs and says how many rows there are`, `${opened} drawn, aria-rowcount ${counted}`);
+  await page.locator(`${K} tr[data-kern-pair]`).last().scrollIntoViewIfNeeded();
+  check(await pairsOver(opened), `${scheme}: Kerning draws more pairs as the end of the list nears the view`, `${await drawnPairs()} drawn`);
+  // In value order the tightest pair is first. Loosened the most, it moves to the end, past the rows drawn; focus goes along.
+  const first = 'n o';
+  await page.fill(`${row(first)} [data-act="value"]`, '500');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(50);
+  const at = await page.evaluate((sel) => [...document.querySelectorAll(`${sel} tr[data-kern-pair]`)].findIndex((tr) => tr.getAttribute('data-kern-pair') === 'n o'), K);
+  check(at === 999 && await focused() === `${first} value`, `${scheme}: Kerning keeps focus on a row an edit moves past the rows drawn`, `row ${at}, ${await focused()}`);
+  const focusPair = (n) => page.evaluate(([sel, i]) => { const tr = document.querySelectorAll(`${sel} tr[data-kern-pair]`)[i]; tr.querySelector('[data-act="value"]').focus(); return tr.getAttribute('data-kern-pair'); }, [K, n]);
+  const full = await drawnPairs();
+  await focusPair(5);
+  await page.waitForTimeout(50);
+  check(await drawnPairs() === full, `${scheme}: Kerning keeps the rows it has drawn when focus moves to another`, `${full}, then ${await drawnPairs()}`);
+  // A change from elsewhere (the agent, an undo) that puts 300 pairs before the row being typed in leaves it there.
+  await page.click(`${K} [data-kerning-list] th [data-sort="left"]`);
+  await page.waitForTimeout(50);
+  const typing = await focusPair(60);
+  await page.evaluate(() => {
+    const s = window.stemma.session, more = Object.fromEntries(Array.from({ length: 300 }, (_, i) => [`b${i}`, -1]));
+    s.state.font = { ...s.font, masters: s.font.masters.map((m) => ({ ...m, kerning: { ...m.kerning, a: more } })) };
+    s.canvas.setGlyph(s.state.glyph);
+  });
+  await page.waitForTimeout(50);
+  check(await focused() === `${typing} value`, `${scheme}: Kerning keeps the row being typed in when pairs arrive before it`, `${typing}, then ${await focused()}`);
+  await page.evaluate(() => { const s = window.stemma.session; s.state.font = { ...s.font, masters: s.font.masters.map((m) => ({ ...m, kerning: Object.fromEntries(Object.entries(m.kerning).filter(([k]) => k !== 'a')) })) }; s.canvas.setGlyph(s.state.glyph); });
+  await page.fill(`${K} [data-kerning-list] input[type="search"]`, 'k7');
+  check((await drawnPairs()) === 69 && await page.getAttribute(`${K} .kern-list`, 'aria-rowcount') === '70', `${scheme}: Kerning's Find searches the pairs not drawn yet too`, `${await drawnPairs()} drawn`);
+  await page.fill(`${K} [data-kerning-list] input[type="search"]`, '');
+  await page.evaluate(() => { const s = window.stemma.session; s.state.font = window.__font; delete window.__font; s.canvas.setGlyph(s.state.glyph); });
 
   // Recipes: typed lines are classified; the text survives closing the pane.
   await open('recipes');
