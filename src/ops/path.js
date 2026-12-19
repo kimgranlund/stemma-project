@@ -77,9 +77,9 @@ const SPLIT_ROOM = 3;
 const KEY_ORDER = ['xmin', 'xmax', 'ymin', 'ymax'];
 
 /**
- * The share of the rounding allowance a node may turn at the instance halfway where the layers pair different extremes
- * there (#516). With all of it, 185 of the 993 plans it changed on 240,000 random pairs (scattered by up to 80
- * units) drew a kink, once rounded, that was not there before; with half, none did.
+ * The share of the smoothness allowance a node may turn at the instance halfway where the layers pair different extremes
+ * there (#516). A turn that uses all of it kinks once the points are rounded; with half, no curve of 480,000 random pairs
+ * that main drew smooth does.
  */
 const MIXED_SHARE = 0.5;
 
@@ -174,20 +174,18 @@ function planSegment(segId, targets, cs, plan) {
     found.forEach((m, i) => { const t = m.get(key); if (t != null) distance[targets[i]] = Math.round(nearEnd(cs[i], t) * 100) / 100; });
     plan.skipped.push({ segment: segId, axis: /** @type {'x' | 'y'} */ (key[0]), side: /** @type {'min' | 'max'} */ (key.slice(1)), reason, ...(room ? { room } : {}), distance });
   };
-  /** Layer i's splits in path order. @param {number} i */
-  const inOrder = (i) => [...at.values()].map((v) => v[i]).sort((a, b) => a - b);
-  /** A key's place among layer i's splits in path order. @param {string} key @param {number} i */
-  const placeOf = (key, i) => inOrder(i).indexOf(/** @type {number[]} */ (at.get(key))[i]);
-  /** The two pieces beside layer i's k-th split, between it and its neighbouring splits, as run leaves them. @param {Cubic} c @param {number} i @param {number} k @returns {Cubic[]} */
-  const besideSplit = (c, i, k) => {
-    const ts = inOrder(i);
-    return [trianglePiece(subCubic(c, ts[k - 1] ?? 0, ts[k])), trianglePiece(subCubic(c, ts[k], ts[k + 1] ?? 1))];
-  };
-  /** Whether the k-th new node, as run pairs it across the layers, kinks at the instance halfway between them. @param {number} k @param {number} [share] of the rounding allowance */
-  const kinksHalfway = (k, share = 1) => {
-    const sides = cs.map((c, i) => { const [l, r] = besideSplit(c, i, k); return [sub(l[3], l[2]), sub(r[1], r[0])]; });
-    const mean = (/** @type {number} */ side) => scale(sides.reduce((sum, v) => add(sum, v[side]), { x: 0, y: 0 }), 1 / sides.length);
-    return blendKinks(mean(0), mean(1), share);
+  /** Layer i's splits in path order, each with its key. @param {number} i */
+  const inOrder = (i) => [...at].map(([key, ts]) => ({ key, t: ts[i] })).sort((a, b) => a.t - b.t);
+  /** The two pieces beside layer i's k-th split, between it and its neighbouring splits, as run leaves them. @param {Cubic} c @param {{ t: number }[]} order @param {number} k @returns {Cubic[]} */
+  const besideSplit = (c, order, k) => [trianglePiece(subCubic(c, order[k - 1]?.t ?? 0, order[k].t)), trianglePiece(subCubic(c, order[k].t, order[k + 1]?.t ?? 1))];
+  /** The places of the new nodes, as run pairs them across the layers by path order, that kink at the instance halfway between the layers. */
+  const kinksHalfway = () => {
+    const orders = cs.map((_, i) => inOrder(i));
+    return orders[0].flatMap(({ key }, k) => {
+      const sides = cs.map((c, i) => { const [l, r] = besideSplit(c, orders[i], k); return [sub(l[3], l[2]), sub(r[1], r[0])]; });
+      const mean = (/** @type {number} */ side) => scale(sides.reduce((sum, v) => add(sum, v[side]), { x: 0, y: 0 }), 1 / sides.length);
+      return blendKinks(mean(0), mean(1), orders.every((o) => o[k].key === key) ? 1 : MIXED_SHARE) ? [k] : [];
+    });
   };
   for (const key of keys) {
     const ts = found.map((m) => m.get(key));
@@ -226,16 +224,27 @@ function planSegment(segId, targets, cs, plan) {
   for (let changed = true; changed;) {
     changed = false;
     for (const key of [...reconciled].reverse()) {
-      const unsound = cs.some((c, i) => besideSplit(c, i, placeOf(key, i)).some((q) => !splitSound(q)));
+      const unsound = cs.some((c, i) => { const order = inOrder(i); return besideSplit(c, order, order.findIndex((x) => x.key === key)).some((q) => !splitSound(q)); });
       if (unsound) { skip(key, 'room', 'unsound'); changed = true; break; }
     }
     if (changed) continue;
-    for (const key of [...reconciled].reverse()) {
-      // run pairs splits by path order: where the layers meet a key at different places, it shifts every split between
-      // them too, so each of those nodes counts (#516).
-      const places = cs.map((_, i) => placeOf(key, i)), first = Math.min(...places), mixed = places.some((k) => k !== first);
-      if (Array.from({ length: Math.max(...places) - first + 1 }, (_, d) => first + d).some((k) => kinksHalfway(k, mixed ? MIXED_SHARE : 1))) { skip(key, 'room', 'kink'); changed = true; break; }
-    }
+    // run pairs splits by path order (#516), so a key answers for a kink at any place it takes in some layer. Failing
+    // that, a key goes when fewer nodes kink without it.
+    const kinks = reconciled.size ? kinksHalfway() : [];
+    if (!kinks.length) break;
+    const last = [...reconciled].reverse();
+    /** @param {string} key */
+    const takes = (key) => cs.some((_, i) => kinks.includes(inOrder(i).findIndex((x) => x.key === key)));
+    /** @param {string} key */
+    const cures = (key) => {
+      const ts = /** @type {number[]} */ (at.get(key));
+      at.delete(key);
+      const fewer = kinksHalfway().length < kinks.length;
+      at.set(key, ts);
+      return fewer;
+    };
+    const key = last.find(takes) ?? last.find(cures);
+    if (key) { skip(key, 'room', 'kink'); changed = true; }
   }
   for (const key of reconciled) {
     const ts = /** @type {number[]} */ (at.get(key));
@@ -251,13 +260,13 @@ function planSegment(segId, targets, cs, plan) {
 /**
  * Whether a smooth node with these handle vectors (in, out) turns past outlineQuality's smoothness allowance: half a
  * degree, or the turn rounding to whole units can make on handles this long (src/measure/quality.js).
- * @param {Vec} vin @param {Vec} vout @param {number} [share] how much of the rounding allowance it may use
+ * @param {Vec} vin @param {Vec} vout @param {number} [share] how much of the allowance it may use
  */
 function blendKinks(vin, vout, share = 1) {
   const a = Math.hypot(vin.x, vin.y), b = Math.hypot(vout.x, vout.y);
   if (a < 1e-9 || b < 1e-9) return false;
   const turn = Math.abs(Math.atan2(cross(vin, vout), vin.x * vout.x + vin.y * vout.y)) * 180 / Math.PI;
-  return turn > Math.max(CORNER_TOLERANCE, share * (roundingTurn(a) + roundingTurn(b)));
+  return turn > share * Math.max(CORNER_TOLERANCE, roundingTurn(a) + roundingTurn(b));
 }
 
 /** The part of a cubic from t a to t b. @param {Cubic} c @param {number} a @param {number} b @returns {Cubic} */
