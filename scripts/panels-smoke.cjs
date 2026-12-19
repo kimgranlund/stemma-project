@@ -272,6 +272,9 @@ async function run(browser, scheme) {
     for (let i = 0; i < 4; i++) { await page.keyboard.down('Enter'); await page.waitForTimeout(60); }
     await page.keyboard.up('Enter');
     check(await count() === 2, `${scheme}: a held Enter deletes one sample`, String(await count()));
+    // The button now focused names its sample, and the delete is said.
+    const heard = await page.evaluate((sel) => ({ focus: document.activeElement?.getAttribute('aria-label'), said: document.querySelector(`${sel} [data-samples-said][role="status"]`)?.textContent }), S);
+    check(heard.focus === 'Delete two' && heard.said === 'Deleted one', `${scheme}: Samples names the sample on its buttons and says what was deleted`, JSON.stringify(heard));
     for (let n = await count(); n > 0; n--) {
       await page.keyboard.press('Enter');
       await page.waitForFunction(([sel, was]) => document.querySelectorAll(`${sel} [data-sample]`).length < was, [S, n], { timeout: 2000 }).catch(() => {});
