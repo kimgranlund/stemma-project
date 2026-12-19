@@ -115,34 +115,52 @@ Registering the treatment leaves what the model sees unchanged: `node evals/mode
 
 ### Plan: the inline's `end through` (#519, not built)
 
-An inline with `end: 'through'` runs the channel out of each terminal, so the paper opens into it. Today it answers "not built yet".
+An inline with `end: 'through'` runs the channel out of each terminal, so the paper opens into it. Today it answers "not built yet". The first version of this plan was reviewed on 19 December 2026 before any code (a Sonnet high-effort run of `fable-reviewer`, standing in for Fable), and this one answers its seven findings.
 
-**What changes in the drawing.** The letter's outline is no longer kept whole: at a terminal the piece between the channel's two edges goes, and the edges join the outline on either side. An I comes apart into two bars, a T into three pieces, and an n into two. A ring with nothing leaving it has no terminal, so an o draws as with `stop`.
+**What changes in the drawing.** The letter's outline is no longer kept whole: at a terminal the piece between the channel's two edges goes, and the edges join the outline on either side. An I comes apart into two bars; a T and an n, with three terminals each, into three pieces. A shape with no terminal, such as an o, draws as with `stop`.
 
-**How it is cut: by construction, no boolean.** Measured on the sample n and v, an I, a T, a slanted bar and a round-ended stroke: carried straight on from each terminal, both edges of a channel 0.15 stem wide cross the outline exactly once, on the same segment in Light and Bold.
+**The opening.** At each terminal:
 
-1. At a through end the stroke is not shortened. Its last sample with room for the channel and both walls is kept, and from there both edges run straight on along the stroke's direction to the outline.
-2. Each edge must cross the outline once within reach, and the two crossings must be on one path, with the terminal between them. Anything else is refused, naming the place.
-3. The channel's cap at that end is left out, and the outline between the two crossings is dropped. The rest of the outline (its segments, curves split exactly by `splitCubic`) and the channel's edges are traced into closed contours, as `traceLoops` already does for the channel alone.
-4. The wall check stops at the terminal there, instead of asking for an end wall. The fold and coverage checks stay.
+1. *Start.* Step inward from the end to the first sample whose usable width holds the channel and both walls, and where both edge points lie in the ink at least 1 unit from the outline. (The skeleton's end sample lies on the outline itself.) The stroke is kept up to there.
+2. *Edges.* From the start both edges run straight outward along the stroke's direction, read over the samples behind it, and each ends at its **first** crossing of the outline. The two lengths differ on a slanted cut. No crossing within the distance back to the end plus twice the stroke's width is refused.
+3. *Angle.* An edge that meets the outline at under 30° is refused: "the stroke near x, y comes to a point; its inline cannot run through". Measured with a channel 0.15 stem wide, at offset 0 and 10: upright, 20° and 45° cuts, the n, the v, a narrow c, a short bar and a round end meet it at 45° to 90°; a point, and an offset channel in a wedge, at 3° to 4°, where each piece would end in a needle; a 60° cut at 15°, because the skeleton bends toward its tip.
+4. *Place.* Both crossings must be on one path, and one way round between them must hold the stroke's end. That arc is dropped.
+5. *Exact point.* The crossing is first found on the flattened outline, then solved on the segment itself (a line, or a cubic by bisection between the flattened step's ends), and the curve is split there by `splitCubic`. A crossing that rounds onto an outline node is refused, with the advice to change the offset or width a little, since the node would be doubled in one master and not in another.
 
-**Masters.** The segment each edge crosses, and which nodes are dropped, must match the first master's, as its events already must; otherwise the master says why it is not drawn. Contours and point counts then follow by construction. A check for this is the count and order of the contours in every master and in an instance between them.
+**The wall check** runs on the channel up to each start, as today, but leaves out of its distances the arc each opening drops and the rest of the one or two segments it crosses, where those meet the edge at 30° or more. The sides of the stroke still count. The fold check runs on the finished contours, and coverage is unchanged.
 
-**Nodes.** Outline nodes that stay keep their ids and types. The two crossings are new corner nodes. Contours that come from one path keep that path's id on the piece holding its first remaining node; the others get new ids.
+**Tracing.** Every contour of the result is traced with the ink on its left, from two kinds of piece: the outline's remaining arcs, in their own direction, and the channel's edges, opposite to the direction `traceLoops` gives them as a hole. So a closed edge that meets no outline (the inner edge of a ring's channel when a tab on the ring is open) comes out as ink or as a hole by construction, and nothing is reversed afterwards.
 
-**With other treatments.** Every treatment is planned on the untreated outline and applied in order. Where another treatment changes a segment or node the opening uses (a serif, a rounded ending or a corner cut on that terminal), the inline is refused there with that treatment's name, whichever was attached first.
+**Order and start points, the same in every master.** Contours that hold outline arcs come first, by path index and then by the index of their first remaining outline node; each starts at that node, or at its first crossing where no node is left. Contours made only of channel edges follow in `traceLoops`' order. A path with no opening keeps its place and its nodes. Equal counts are not enough: blends pair contours by index and start point.
 
-**`endWall`** means nothing with `end through`, as decided on 18 December 2026, so a value left from `stop` is kept and has no effect.
+**Matching the first master.** Every master's openings (terminal, path, segment crossed by each edge, nodes dropped) must equal the first master's, or the master is not drawn and says why. They depend on the first master's own width and offset, which may differ from this one's, so its openings are built with its own resolved lengths. The cached reference (`referenceOf`) keeps its strokes as now, and gains a second entry keyed by those lengths.
 
-**Choices (recommended option first; open to Kim)**
+**Ids.** Outline nodes that stay keep their ids and types. Crossings and channel points are new nodes. The first contour from a path keeps the path's id and its place in the list; the rest get new ids and follow it.
 
-- *Which ends run through:* every terminal, or a choice for each one. The first needs no new parameter; the second can be added later without changing it.
-- *A letter that comes apart:* allowed, since separate strips are what the style is; or held together by a bridge of ink.
+**Other treatments.** A shape treatment and another treatment cannot sit on the same path: `attachTreatment` refuses it, and that guard stays. A stored file can still hold both, so `apply` compares each path it is about to replace with the one it was planned on, and refuses if another treatment has changed it.
+
+**When one terminal cannot open,** the whole part is not drawn, as with every other refusal of the inline; no end is quietly left stopped.
+
+**Choices, the recommended option first (open to Kim)**
+
+- *Which ends run through:* every terminal; or a choice for each. The first needs no new parameter, and the second can be added later.
 - *Round ends:* opened straight through the curve; or refused.
+- *Pointed ends:* refused, with the reason; or drawn with their needles.
+- *`endWall` left over from `stop`:* kept and ignored, and said so in the result; or refused.
 
-**Slices.** (1) Cut ends and round ends, in both masters, with bake and export. (2) The refusals beside other treatments, the Cuts pane's wording, and an agent case, whose recorded run needs Kim's go-ahead because it costs money. No slice changes `stop`.
+That the letter comes apart is not a choice: it is what `through` means. A bridge of ink is `stop`.
 
-**Done when** I, T, H, n, v, a slanted bar and a round-ended stroke draw `through` in Light, Bold and an instance between; their ink equals the letter's less the channel's ribbon, measured on a grid; `check` finds no new `incompatible`, `openPath` or `wrongDirection`; `stop` draws the same points as before on every fixture; a drag frame stays in the budget; and an OTF export has the same contours.
+**Slices.** (1) The opening, tracing and matching, with bake and export, for cut and round ends. (2) The Cuts pane's wording and an agent case, whose recorded run costs money and needs Kim's go-ahead.
+
+**Done when**
+
+- *Drawn* in Light, Bold and an instance between: I, T, H, plus, n, v, bars cut at 20° and 45° each way, a round-ended stroke, a c with a narrow aperture, a tab on an o, a short bar; each also with an offset, and the I with a different width in each master. The number of contours is written out for each (I 2, T 3, H 4, plus 4, n 3).
+- *Refused, with the reason:* a point, a 60° cut, a crossing on a node, masters whose edges cross different segments, and a path changed by another treatment in a stored file.
+- *Ink:* on a one-unit grid, every cell further than 1 unit from any edge is ink exactly when it is in the letter and not within half a width of the shifted centre line, which is carried straight on past each terminal. The centre line in the test comes from the fixture's own drawing, not from the skeleton, so it does not repeat the construction.
+- *Masters:* contour count, node types and start points match, and the instance's ink passes the same grid test; the same test fails when one master's contours are put in another order or start elsewhere.
+- *Unchanged:* `stop` draws the same points as on main on every fixture, and what the model sees is the same.
+- *Cost:* a budget case for `through` on the n and on the ring with two bars and a tab, in a second master, the first frame after an edit of the first master included.
+- `check` finds no new `incompatible`, `openPath` or `wrongDirection`, and an OTF export has the same contours.
 
 ## Decisions
 
