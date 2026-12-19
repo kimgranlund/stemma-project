@@ -17,7 +17,7 @@
 // a temporary folder), --max-cases N (default 30), --max-calls N (default 300, across both tries).
 // With no key (ANTHROPIC_API_KEY or STEMMA_ANTHROPIC_API_KEY) it says so and exits 0.
 
-import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, appendFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -99,21 +99,14 @@ const cost = (run) => (run.repeats ?? []).reduce((k, rep) => k + (rep.summary?.t
 async function main() {
   const { values } = parseArgs({ options: { base: { type: 'string' }, head: { type: 'string' }, out: { type: 'string' }, 'max-cases': { type: 'string', default: '30' }, 'max-calls': { type: 'string', default: '300' }, 'dry-run': { type: 'boolean' } } });
   if (!values.base) { console.error('usage: node evals/live-ci.mjs --base REF [--head REF] [--out DIR] [--dry-run]'); process.exitCode = 2; return; }
-  const summary = [];
-  const say = (line) => { console.log(line); summary.push(line.replace(/^::(error|warning|notice)::/, (_, k) => `**${k}:** `)); };
-  let needed = false;
-  const finish = (code) => {
-    // The workflow's first job runs --dry-run without the key and starts the keyed job only when needed.
-    if (values['dry-run'] && process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `needed=${needed}\n`);
-    if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## Agent runs, recorded live in CI\n\n${summary.join('\n\n')}\n`);
-    process.exitCode = code;
-  };
+  const say = (/** @type {string} */ line) => console.log(line.replace(/^::(error|warning|notice)::/, (_, k) => `${k}: `));
+  const finish = (/** @type {number} */ code) => { process.exitCode = code; };
   const base = values.base;
   const head = values.head ?? (gitShow('HEAD^2', 'package.json') !== null ? 'HEAD^2' : 'HEAD');
 
   // Only a change to what the model sees needs a live run; grade-runs.mjs asks the same question.
   let baseView = null, view;
-  try { baseView = viewAt(base); } catch (err) { console.log(`::warning::could not compute what the model sees at ${base}, so this counts as a change to it: ${err.message}`); }
+  try { baseView = viewAt(base); } catch (err) { say(`::warning::could not compute what the model sees at ${base}, so this counts as a change to it: ${err.message}`); }
   try { view = viewAt('HEAD'); } catch (err) { say(`::error::could not compute what the model sees in this change: ${err.message}`); finish(1); return; }
   const keys = baseView ? VIEW_KEYS.filter((k) => baseView[k] !== view[k]) : VIEW_KEYS;
   if (!keys.length) { say('What the model sees did not change, so there is nothing to record live.'); finish(0); return; }
@@ -142,7 +135,7 @@ async function main() {
   if (!plan.length) { say('::error::What the model sees changed, but none of the claimed cases exists in a case file, so nothing can run live.'); finish(1); return; }
   say(`What the model sees changed (${keys.join(', ')}). Running ${total} case${total === 1 ? '' : 's'} the change's runs cover, live, against the base branch's definitions: ${plan.map((p) => `${p.file}${p.effort ? ` at effort ${p.effort}` : ''} (${p.cases.map((c) => plain(c.id)).join(', ')})`).join('; ')}.`);
   for (const p of plan) if (p.fresh.length) say(`New in this change, scored against its own definition: ${p.fresh.map(plain).join(', ')}.`);
-  if (values['dry-run']) { needed = true; finish(0); return; }
+  if (values['dry-run']) { finish(0); return; }
   if (!process.env.ANTHROPIC_API_KEY && !process.env.STEMMA_ANTHROPIC_API_KEY) {
     say('::notice::No STEMMA_ANTHROPIC_API_KEY or ANTHROPIC_API_KEY is set, so nothing ran.');
     finish(0); return;
@@ -176,7 +169,7 @@ async function main() {
     }
     if (failing.length) failed = true;
   }
-  say(`Model cost about $${spent.toFixed(2)}. The run files are kept as this job's artifact.`);
+  say(`Model cost about $${spent.toFixed(2)}. The run files are in ${out}.`);
   finish(failed ? 1 : 0);
 }
 
