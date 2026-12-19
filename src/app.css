@@ -122,6 +122,13 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 .empty-state p { margin: 0; }
 /* A pane's actions: at its end, the one primary last. */
 .pane-actions { display: flex; justify-content: flex-end; gap: var(--inset); margin-block-start: var(--gap-fields); }
+/* The Selection pane is the inspector (src/ui/inspector.js): while it shows, the footer drops what it repeats and keeps
+   the glyph's line and the smart-component sliders. */
+.left-pane:has(> .pane-body > [data-pane="selection"]:not([hidden])) .pane-foot [data-info-selection] { display: none; }
+.inspector .inspector-type { display: flex; margin-block-end: var(--text-edge); }
+.inspector .inspector-type button { flex: 1; }
+.inspector .pane-actions { justify-content: flex-start; margin-block-start: 0; }
+.pane-head-actions kbd { font: inherit; }
 .plain { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: var(--composite-edge); }
 .plain.layer-intermediates { margin: var(--composite-edge) 0 var(--composite-edge) var(--slot); }
 #master-axis small[data-intermediate] { color: inherit; font-size: var(--text-ui); }
@@ -618,6 +625,16 @@ svg.proof { display: block; margin: var(--text-edge) var(--page-inset) var(--pag
 .cmdk-open-label { font-size: var(--text-ui); }
 .cmdk { width: min(var(--palette-w), calc(100vw - 2 * var(--page-inset))); margin-top: 12vh; padding: 0; border: var(--border) solid var(--overlay-edge); border-radius: var(--radius-dialog); background: var(--overlay-face); color: var(--ink); box-shadow: var(--overlay-shadow-modal); }
 .cmdk::backdrop { background: var(--overlay-backdrop); }
+/* The keyboard shortcuts sheet (src/ui/shortcuts.js): a modal dialog, two columns of groups, keys then what they do. */
+.shortcuts-sheet { width: min(var(--dialog-wide), calc(100vw - 2 * var(--page-inset))); max-height: calc(100vh - 2 * var(--page-inset)); padding: 0; border: var(--border) solid var(--overlay-edge); border-radius: var(--radius-dialog); background: var(--overlay-face); color: var(--ink); box-shadow: var(--overlay-shadow-modal); }
+.shortcuts-sheet::backdrop { background: var(--overlay-backdrop); }
+.shortcuts-sheet > header { display: flex; align-items: center; gap: var(--inset); padding: var(--inset) var(--inset) var(--inset) var(--dialog-pad); border-bottom: var(--border) solid var(--line); }
+.shortcuts-sheet h2 { flex: 1; margin: 0; font-size: var(--text-ui); line-height: var(--line-ui); font-weight: 600; }
+.shortcuts-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: var(--gap-fields) var(--dialog-pad); padding: var(--dialog-pad); font-size: var(--text-ui); line-height: var(--line-ui); }
+.shortcuts-groups h3 { margin: 0 0 var(--gap-label); font-size: var(--text-ui); font-weight: 600; }
+.shortcuts-groups dl { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--composite-edge) var(--text-edge); margin: 0; }
+.shortcuts-groups dt { color: var(--ink); font-variant-numeric: tabular-nums; }
+.shortcuts-groups dd { margin: 0; color: var(--muted); }
 /* ⌘K's field, list rows and foot all start their text at d_c + T, one left edge. */
 .cmdk > input { width: 100%; box-sizing: border-box; border-radius: 0; padding: var(--gap-fields) calc(var(--frame-pad) + var(--text-edge)); border: 0; border-bottom: var(--border) solid var(--line); background: transparent; font-size: var(--text-ui); line-height: var(--line-ui); outline: none; }
 .cmdk-list { list-style: none; margin: 0; padding: var(--frame-pad); max-height: var(--scroll-md); overflow: auto; }

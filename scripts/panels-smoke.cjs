@@ -291,6 +291,65 @@ async function run(browser, scheme) {
   check(anatomy.selected && anatomy.quietAction && anatomy.empty, `${scheme}: a selected row takes the selection tint, a header action is quiet, an empty state is muted`, JSON.stringify(anatomy));
   check(anatomy.headTitle === 'Glyphs' && anatomy.headLine === 'solid' && anatomy.headSteady, `${scheme}: the pane's title sits in its header, over a line, which an action does not make taller`, JSON.stringify(anatomy));
 
+  // Selection is the inspector: the selection's values as fields that run the same ops a drag does, and the pinned
+  // footer hidden while it shows. Cmd-/ (Ctrl-/ here) and the header's button open the shortcuts sheet.
+  await page.evaluate(() => { const s = window.stemma.session; s.canvas.setGlyph('n'); s.canvas.setSelection([]); });
+  await open('selection');
+  await page.waitForSelector('#inspector [data-inspector="empty"]');
+  check(await page.isVisible('.pane-foot [data-info-glyph]') && await page.isHidden('.pane-foot [data-info-selection]'), `${scheme}: while the inspector shows, the footer keeps the glyph's line and drops what the inspector repeats`);
+  // A node on a curve, with a handle after it, so smooth has handles to line up.
+  const nodeId = await page.evaluate(() => { const s = window.stemma.session; const pts = s.layer.paths[0].points; const n = pts.find((q, i) => q.kind === 'node' && q.nodeType === 'corner' && pts[(i + 1) % pts.length].kind === 'handle' && pts[(i - 1 + pts.length) % pts.length].kind === 'handle') ?? pts.find((q, i) => q.kind === 'node' && pts[(i + 1) % pts.length].kind === 'handle'); s.canvas.setSelection([n.id]); return n.id; });
+  await page.waitForSelector('#inspector [data-inspector="one"] input[data-axis="x"]');
+  const was = await page.evaluate((id) => { const s = window.stemma.session; const n = s.layer.paths[0].points.find((q) => q.id === id); return { x: n.x, undo: s.tools.history().undo.length }; }, nodeId);
+  check(Number(await page.inputValue('#inspector input[data-axis="x"]')) === Math.round(was.x * 100) / 100, `${scheme}: the inspector shows the node's x`);
+  await page.fill('#inspector input[data-axis="x"]', String(was.x + 7));
+  await page.press('#inspector input[data-axis="x"]', 'Enter');
+  await page.waitForFunction(([id, x]) => window.stemma.session.layer.paths[0].points.find((q) => q.id === id).x === x, [nodeId, was.x + 7], { timeout: 2000 }).catch(() => {});
+  const moved = await page.evaluate((id) => { const s = window.stemma.session; return { x: s.layer.paths[0].points.find((q) => q.id === id).x, undo: s.tools.history().undo.length }; }, nodeId);
+  check(moved.x === was.x + 7 && moved.undo === was.undo + 1, `${scheme}: typing x moves the node as one undo step`, JSON.stringify({ was, moved }));
+  // A blank value commits nothing and the field shows the point again; Tab from X lands in Y after the redraw.
+  await page.fill('#inspector input[data-axis="x"]', '');
+  await page.press('#inspector input[data-axis="x"]', 'Enter');
+  await page.waitForTimeout(100);
+  const blank = await page.evaluate((id) => { const s = window.stemma.session; return { x: s.layer.paths[0].points.find((q) => q.id === id).x, undo: s.tools.history().undo.length, field: document.querySelector('#inspector input[data-axis="x"]').value }; }, nodeId);
+  check(blank.x === was.x + 7 && blank.undo === was.undo + 1 && Number(blank.field) === Math.round((was.x + 7) * 100) / 100, `${scheme}: a blank x moves nothing and the field shows the node's x again`, JSON.stringify(blank));
+  await page.fill('#inspector input[data-axis="x"]', String(was.x));
+  await page.press('#inspector input[data-axis="x"]', 'Tab');
+  const tabbed = await page.waitForFunction(() => document.activeElement?.matches?.('#inspector input[data-axis="y"]'), null, { timeout: 2000 }).then(() => true, () => false);
+  check(tabbed, `${scheme}: Tab from x after a commit lands in y, not on the canvas`);
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.click('#inspector [data-node-type="smooth"]');
+  // Smooth between a line and a curve is stored as tangent, and shows as Smooth.
+  await page.waitForFunction((id) => /smooth|tangent/.test(window.stemma.session.layer.paths[0].points.find((q) => q.id === id).nodeType), nodeId, { timeout: 2000 }).catch(() => {});
+  check(/smooth|tangent/.test(await page.evaluate((id) => window.stemma.session.layer.paths[0].points.find((q) => q.id === id).nodeType, nodeId)) && await page.getAttribute('#inspector [data-node-type="smooth"]', 'aria-pressed') === 'true', `${scheme}: the node type control sets and shows the type`);
+  await page.evaluate(() => { const s = window.stemma.session; s.canvas.setSelection(s.layer.paths[0].points.filter((q) => q.kind === 'node').slice(0, 3).map((q) => q.id)); });
+  // Align moves each node with its handles: the offset from a node to its handle is kept.
+  const offsetsBefore = await page.evaluate(() => { const s = window.stemma.session; const pts = s.layer.paths[0].points; const ids = new Set(s.state.selection); return pts.map((q, i) => (ids.has(q.id) && pts[(i + 1) % pts.length].kind === 'handle' ? Math.round((pts[(i + 1) % pts.length].x - q.x) * 100) : null)).filter((v) => v !== null); });
+  await page.click('#inspector [data-align="x"]');
+  await page.waitForTimeout(100);
+  const offsetsAfter = await page.evaluate(() => { const s = window.stemma.session; const pts = s.layer.paths[0].points; const ids = new Set(s.state.selection); return pts.map((q, i) => (ids.has(q.id) && pts[(i + 1) % pts.length].kind === 'handle' ? Math.round((pts[(i + 1) % pts.length].x - q.x) * 100) : null)).filter((v) => v !== null); });
+  check(JSON.stringify(offsetsBefore) === JSON.stringify(offsetsAfter), `${scheme}: Align carries each node's handles with it`, JSON.stringify({ offsetsBefore, offsetsAfter }));
+  const xs = await page.evaluate(() => { const s = window.stemma.session; const ids = [...s.state.selection]; return [...new Set(s.layer.paths[0].points.filter((q) => ids.includes(q.id)).map((q) => Math.round(q.x * 100)))]; });
+  check(xs.length === 1, `${scheme}: Align x puts the selected points on one x`, JSON.stringify(xs));
+  await page.keyboard.press('Control+/');
+  check(await page.evaluate(() => document.querySelector('#shortcuts-sheet').open), `${scheme}: Ctrl-/ opens the shortcuts sheet`);
+  await contrast('shortcuts');
+  const selBefore = await page.evaluate(() => window.stemma.session.state.selection.size);
+  await page.keyboard.press('v');
+  await page.keyboard.press('Escape');
+  const sheetShut = await page.evaluate(() => ({ open: document.querySelector('#shortcuts-sheet').open, sel: window.stemma.session.state.selection.size }));
+  check(!sheetShut.open && sheetShut.sel === selBefore && selBefore > 0, `${scheme}: Escape closes the sheet, and keys pressed in it never reach the canvas`, JSON.stringify({ selBefore, sheetShut }));
+  await page.focus('#chat textarea');
+  await page.keyboard.press('Control+/');
+  check(await page.evaluate(() => !document.querySelector('#shortcuts-sheet').open), `${scheme}: Ctrl-/ typed in a field leaves the sheet shut`);
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.click('[data-pane="selection"] [data-open-shortcuts]');
+  check(await page.evaluate(() => document.querySelector('#shortcuts-sheet').open), `${scheme}: the Selection header's button opens the sheet`);
+  await page.click('#shortcuts-sheet [aria-label="Close"]');
+  const focusBack = await page.waitForFunction(() => !document.querySelector('#shortcuts-sheet').open && document.activeElement?.hasAttribute('data-open-shortcuts'), null, { timeout: 2000 }).then(() => true, () => false);
+  check(focusBack, `${scheme}: closing the sheet returns focus to its button`);
+  await page.evaluate(() => window.stemma.session.canvas.setSelection([]));
+
   // Layers: the shape list of o (two contours). Every action draws the rows again; the focus stays on the same row.
   await open('layers');
   const L = '[data-subpane="layers"]';

@@ -41,6 +41,8 @@ import { mountCmdk } from './ui/cmdk.js';
 import { createViewState } from './ui/viewState.js';
 import { mountProposals } from './ui/proposalsPanel.js';
 import { mountInfo } from './ui/infoPanel.js';
+import { mountInspector } from './ui/inspector.js';
+import { mountShortcuts } from './ui/shortcuts.js';
 import { mountLog } from './ui/logPanel.js';
 import { mountGlyphCells, cellCounts } from './ui/glyphCells.js';
 import { SCENES, sceneById, VIEW_PARTS } from './core/scenes.js';
@@ -433,12 +435,20 @@ function setupCli() {
 
 // ---------------------------------------------------------------- wiring
 
+/** @type {null | (() => void)} */
+let stopInspector = null;
 let problems = null; // mounted below; the saved tab can be Problems, so onTab may run before it exists
 layout = mountLayout({
   panels: PANELS,
   // A panel that navigates (Components' Back) puts the viewport back as the designer left it.
   panelContext: { session, ui, viewport: { get: () => { const v = workHalf().view; return { zoom: v.zoom, tx: v.tx, ty: v.ty }; }, set: (v) => { workHalf().view.set(v); requestRender(); }, fit: () => fit() } },
-  onPane(name) { session.canvas.setUi({ pane: name }); if (name === 'glyphs') renderGlyphList(); },
+  onPane(name) {
+    session.canvas.setUi({ pane: name });
+    if (name === 'glyphs') renderGlyphList();
+    // The inspector is mounted only while the Selection pane shows, as a rail panel is.
+    if (name === 'selection') stopInspector ??= mountInspector({ ui, session, root: $('inspector'), measure: measureLayer });
+    else if (stopInspector) { stopInspector(); stopInspector = null; $('inspector').textContent = ''; }
+  },
   onTab(name) { session.canvas.setUi({ tab: name }); logPanel?.show(name === 'changes'); problems?.onTab(name); },
   onResize: requestRender,
 });
@@ -522,6 +532,7 @@ ui.effect(() => [ui.font(), ui.glyph(), ui.master(), ui.line(), ui.selection(), 
 ui.effect(() => ui.allMasters(), (on) => { $field('all-masters').checked = on; });
 // The Info pane follows a drag only when one point is selected (its coordinates move).
 mountInfo({ ui, session, root: $('info'), measure: measureLayer });
+mountShortcuts();
 logPanel = mountLog({ ui, session, logRoot: $('log'), undoRoot: $('undo-list'), scriptRoot: $('script'), script: () => page.stemma?.chat?.script() ?? '' });
 logPanel.show(layout?.state.tab === 'changes');
 // The tension slider follows the selection (and a pinned Measure slice re-reads after an edit).

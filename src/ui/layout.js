@@ -16,7 +16,7 @@ export const RAIL_ITEMS = ['glyphs', 'selection', 'find'];
 /** What the rail items in index.html show, for the UI manifest the agent reads (src/ui/uiManifest.js); titles match index.html (test/uiContext.test.js). */
 export const RAIL_INFO = {
   glyphs: { label: 'Glyphs', title: 'Glyphs' },
-  selection: { label: 'Selection', title: 'Selection: how to select and edit' },
+  selection: { label: 'Selection', title: "Selection: the selected points' values" },
   find: { label: 'Find', title: 'Find: selectors and commands' },
 };
 export const TABS = ['chat', 'decisions', 'changes', 'problems'];

@@ -120,6 +120,7 @@ export const PARTS = [
   { selector: '.split-label', layer: 'overlay', relief: 'ground', face: 'neutral', level: 'floating', what: 'a split half’s label' },
   { selector: '.cmdk', layer: 'overlay', relief: 'ground', face: 'neutral', level: 'modal', what: 'the ⌘K palette' },
   { selector: '.report-dialog', layer: 'overlay', relief: 'ground', face: 'neutral', level: 'modal', what: 'the problem report dialog' },
+  { selector: '.shortcuts-sheet', layer: 'overlay', relief: 'ground', face: 'neutral', level: 'modal', what: 'the keyboard shortcuts sheet' },
 ];
 
 /**
