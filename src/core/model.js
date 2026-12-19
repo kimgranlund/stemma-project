@@ -521,7 +521,7 @@ export function mapLayers(glyph, fn) {
   return {
     ...glyph, layers: each(glyph.layers),
     ...(glyph.intermediates ? { intermediates: each(glyph.intermediates) } : {}),
-    ...(glyph.smartLayers ? { smartLayers: Object.fromEntries(Object.entries(glyph.smartLayers).map(([mid, ls]) => [mid, ls.map((l) => ({ ...l, ...fn(l) }))])) } : {}),
+    ...(glyph.smartLayers ? { smartLayers: Object.fromEntries(Object.entries(glyph.smartLayers).map(([mid, ls]) => [mid, ls.map(fn)])) } : {}),
   };
 }
 

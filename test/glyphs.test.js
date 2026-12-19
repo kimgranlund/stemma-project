@@ -380,8 +380,15 @@ test('a rename reaches intermediate and smart layers: their own glyph and the co
   // A glyph only an intermediate layer places cannot be deleted from under it.
   const font = structuredClone(s.font);
   for (const g of ['nn', '_part.n']) for (const l of Object.values(font.glyphs[g].layers)) delete l.components;
+  const onlySmart = structuredClone(font);
   for (const ls of Object.values(font.glyphs['_part.n'].smartLayers)) for (const l of ls) delete l.components;
-  assert.throws(() => registry.apply(font, { op: 'deleteGlyph', args: { glyph: 'n' } }), /nn uses n as a component/);
+  assert.throws(() => registry.apply(font, { op: 'deleteGlyph', args: { glyph: 'n' } }), /: nn uses n as a component/);
+  // Nor one that only a smart layer places.
+  for (const l of Object.values(onlySmart.glyphs.nn.intermediates)) delete l.components;
+  assert.throws(() => registry.apply(onlySmart, { op: 'deleteGlyph', args: { glyph: 'n' } }), /: _part\.n uses n as a component/);
+  // A glyph with smart layers takes its own new name on them too.
+  s.tools.edit([{ op: 'renameGlyph', args: { glyph: '_part.n', to: '_part.m' } }], { why: 'Test' });
+  assert.deepEqual(all(s.font.glyphs['_part.m']).map((l) => l.glyph), Array(4).fill('_part.m'));
 });
 
 test('renameGlyphs: all or nothing; a clash, two names into one, a bad name or a missing glyph refuses the whole batch', () => {
