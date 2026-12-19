@@ -4,7 +4,7 @@
 // whose glyphs map is new, and they always cover every master. A glyph object
 // is replaced, never changed in place, so undo keeps the old one.
 
-import { makeLayer, componentUsers, unitsPerEmOf } from '../core/model.js';
+import { makeLayer, componentUsers, mapLayers, unitsPerEmOf } from '../core/model.js';
 import { glyphNameFor, codePointForName, parseCodePoint, guessCategory, glyphNameProblem, planGlyphSet } from '../core/unicode.js';
 import { mustGlyph } from './util.js';
 import { NOTE_CONTROL, TAG_CONTROL } from '../core/glyphProperties.js';
@@ -45,7 +45,7 @@ export function warnTaken(font, name, unicodes, ctx) {
 }
 
 /**
- * Rename one glyph that exists to a free name: its layers, the components that place it and kerning follow.
+ * Rename one glyph that exists to a free name: its layers, the components that place it on any layer, and kerning follow.
  * Returns the glyphs whose components were updated.
  * @param {any} font
  * @param {any} g
@@ -53,15 +53,12 @@ export function warnTaken(font, name, unicodes, ctx) {
  * @param {string} to
  */
 function renameOne(font, g, name, to) {
-  const layers = Object.fromEntries(Object.entries(g.layers).map(([mid, l]) => [mid, { .../** @type {any} */ (l), glyph: to }]));
-  font.glyphs = renameKey(font.glyphs, name, to, { ...g, name: to, layers });
+  font.glyphs = renameKey(font.glyphs, name, to, { ...mapLayers(g, (l) => ({ ...l, glyph: to })), name: to });
   /** @type {string[]} */
   const updated = [];
   for (const user of componentUsers(font, name)) {
-    const ug = font.glyphs[user];
-    const ul = Object.fromEntries(Object.entries(ug.layers).map(([mid, l]) => [mid, /** @type {any} */ (l).components?.some((/** @type {any} */ c) => c.base === name)
-      ? { .../** @type {any} */ (l), components: /** @type {any} */ (l).components.map((/** @type {any} */ c) => (c.base === name ? { ...c, base: to } : c)) } : l]));
-    font.glyphs[user] = { ...ug, layers: ul };
+    font.glyphs[user] = mapLayers(font.glyphs[user], (l) => (l.components?.some((c) => c.base === name)
+      ? { ...l, components: l.components.map((c) => (c.base === name ? { ...c, base: to } : c)) } : l));
     updated.push(user);
   }
   updateKerning(font, (/** @type {any} */ m) => renameInKerning(m, name, to));
