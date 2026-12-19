@@ -5,6 +5,9 @@
 /** @typedef {{ re: Float64Array, im: Float64Array }} Complex */
 /** @typedef {{ x: Float64Array, y: Float64Array }} Points */
 
+/** The last length's transform: a check compares masters of one length, frame after frame. @type {{ n: number, run: (z: Complex) => void } | null} */
+let last = null;
+
 /**
  * A discrete Fourier transform in place, radix 2, for one length that is a power of two. Its sines are worked out once,
  * since they cost as much as a transform. @param {number} n @returns {(z: Complex) => void}
@@ -42,7 +45,8 @@ export function costFromEveryStart(a, b1, b2) {
   const n = a.x.length;
   let size = 1;
   while (size < 2 * n) size *= 2;
-  const transform = transformOf(size);
+  if (last?.n !== size) last = { n: size, run: transformOf(size) };
+  const transform = last.run;
   /** @param {Points} p @returns {Complex} */
   const spectrum = (p) => {
     const z = { re: new Float64Array(size), im: new Float64Array(size) };

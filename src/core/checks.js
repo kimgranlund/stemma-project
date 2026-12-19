@@ -41,8 +41,7 @@ const TURN_WORK = 32;
 /**
  * pairingMismatch's answer by trying each start in turn, giving a start up once it passes the best so far: the quicker way
  * for a small path or one in step. Any part of a start's sum can pass the best, and neighbouring starts differ most at
- * about the same place, so each is compared round the point where the last differed most: on a large path that takes
- * about half the comparisons that beginning at the first point does. Undefined when that takes more than TURN_WORK comparisons a point.
+ * about the same place, so each is compared round the point where the last one given up on its sum differed most. Undefined when that takes more than TURN_WORK comparisons a point.
  * @param {Ring} A @param {Ring} B @param {Ring} back
  * @param {number} bar @param {number} tie
  * @returns {'reversed' | 'start' | null | undefined}
@@ -66,7 +65,8 @@ function bestInTurn(A, B, back, bar, tie) {
       }
       if (count === n && sum < best) { best = sum; found = family; }
       left -= count + 1;
-      from = (worst - (count >> 1) + n) % n;
+      // One given up on its types says nothing about distance, and the same place may stop the next at once.
+      if (sum >= best) from = (worst - (count >> 1) + n) % n;
       if (left < 0) return undefined;
     }
     if (found) best -= tie;

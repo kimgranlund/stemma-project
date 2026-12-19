@@ -467,6 +467,32 @@ test('#525: a long path finds the same start or reversal as a short one', () => 
   for (const k of [1.1, 1.3, 1.7, 2.3]) assert.equal(pairingMismatch(lit('p0', twice), lit('p0', twice.map(([x, y, t]) => [x * k + 7, y * k, t]))), null, `scaled ${k}`);
 });
 
+test('#525: the quick search answers as trying every start in full does', () => {
+  let s = 5;
+  const r = () => (s = (s * 48271) % 2147483647) / 2147483647;
+  const ring = (/** @type {any[][]} */ pts) => {
+    const n = pts.length, mx = pts.reduce((q, p) => q + p[0], 0) / n, my = pts.reduce((q, p) => q + p[1], 0) / n;
+    const spread = Math.sqrt(pts.reduce((q, p) => q + (p[0] - mx) ** 2 + (p[1] - my) ** 2, 0) / n);
+    return pts.map(([x, y, t]) => [(x - mx) / spread, (y - my) / spread, t]);
+  };
+  /** The least summed squared distance from any start whose types pair. */
+  const least = (/** @type {any[][]} */ a, /** @type {any[][]} */ b) => Math.min(Infinity, ...a.map((_, k) => a.reduce((q, p, i) => { const o = b[(i + k) % b.length]; return p[2] === o[2] ? q + (p[0] - o[0]) ** 2 + (p[1] - o[1]) ** 2 : Infinity; }, 0)));
+  const seen = /** @type {Record<string, number>} */ ({});
+  for (let c = 0; c < 3000; c++) {
+    const n = 3 + Math.floor(r() * 30), types = r() < 0.5 ? ['corner'] : ['corner', 'smooth', 'o'], period = 1 + Math.floor(r() * 3);
+    const pts = Array.from({ length: n }, (_, i) => [r() * 400, r() * 400, types[(i % period) % types.length]]);
+    // Moved points, up to far enough that a better pairing is a close call; half keep the types where they were.
+    const jitter = 400 * r() ** 2, near = pts.map(([x, y, t]) => [x * (0.8 + c % 5 / 10) + r() * jitter, y + r() * jitter, t]), moved = shift(near, Math.floor(r() * n));
+    const placed = c % 3 ? (c % 3 === 1 ? moved : backwards(moved)) : near, other = r() < 0.5 ? placed : placed.map(([x, y], i) => [x, y, pts[i][2]]);
+    const a = ring(pts), b = ring(other), asIs = a.reduce((q, p, i) => q + (p[0] - b[i][0]) ** 2 + (p[1] - b[i][1]) ** 2, 0);
+    const [start, reversed] = [least(a, b), least(a, backwards(b))], bar = asIs / PAIRING_MARGIN ** 2;
+    const want = Math.min(start, reversed) >= bar ? null : start <= reversed ? 'start' : 'reversed';
+    seen[String(want)] = (seen[String(want)] ?? 0) + 1;
+    assert.equal(pairingMismatch(lit('p0', pts), lit('p0', other)), want, `case ${c}, ${n} points`);
+  }
+  assert.ok(Object.keys(seen).length === 3 && Object.values(seen).every((n) => n > 300), JSON.stringify(seen));
+});
+
 test('#525: a copy moved and scaled pairs as it is, and no pairing joins a corner to a smooth node', () => {
   assert.equal(pairingMismatch(lit('p0', [[50, 150, 'smooth'], [100, 0, 'o']]), lit('p0', [[25, 155, 'smooth'], [74, 8, 'o']])), null);
   const places = [[0, 0], [300, 0], [320, 200], [40, 90]], moved = shift(places, 1);
