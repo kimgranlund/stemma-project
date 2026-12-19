@@ -549,6 +549,18 @@ test('lines that follow the form (#549): the joints they leave open are filled, 
   }
   const open = match(/** @type {Uint8Array} */ (lineFillOf(u.mask, u.width, u.height).envelope), u.solid);
   assert.ok(open > 0.98, `the uneven C stays open: ${open}`);
+  // A nearly closed C whose lines end raggedly: the odd bits of edge between them are no third end.
+  const g = linedC({ open: 10, outer: 120, inner: 80, lines: 5, weight: 3.6 }), ragged = g.mask.slice();
+  for (let p = 0; p < ragged.length; p++) {
+    const dx = (p % g.width) - g.width / 2, dy = Math.floor(p / g.width) - g.height / 2, r = Math.hypot(dx, dy);
+    if ((Math.abs(Math.atan2(dy, dx)) - Math.PI / 18) * r < (Math.floor(r / 8) * 37 + 75 * 13 + (dy > 0 ? 5 : 0)) % 20) ragged[p] = 0;
+  }
+  const still = match(/** @type {Uint8Array} */ (lineFillOf(ragged, g.width, g.height).envelope), g.solid);
+  assert.ok(still > 0.96, `the ragged C stays open: ${still}`);
+  // A T whose stem starts two strokes below its bar: three ends face one another, too far apart to be a joint.
+  const t = linedLetter('T');
+  t.mask.fill(0, 76 * t.width, 170 * t.width);
+  assert.ok(partsOf(/** @type {Uint8Array} */ (lineFillOf(t.mask, t.width, t.height).envelope), t.width, t.height).parts.length > 1, 'the far stem stays apart');
   // An L's two ends and a nearly closed C's: two ends only, so nothing is filled between them.
   const l = linedLetter('L'), c = linedC({ open: 10 });
   assert.equal(partsOf(/** @type {Uint8Array} */ (lineFillOf(l.mask, l.width, l.height).envelope), l.width, l.height).parts.length, 2);
