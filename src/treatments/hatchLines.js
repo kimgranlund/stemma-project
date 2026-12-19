@@ -14,7 +14,7 @@
 // Each strip walks only the outline edges that reach it; no path boolean runs (one took 43 to 56 ms
 // a frame on the sample o and n). Helpers only: fillLines.js plans and applies.
 
-import { polygonArea, pointInPolygon, strokeWidthOf } from '../core/geometry.js';
+import { polygonArea, pointInPolygon, strokeWidthOf, round2 as round } from '../core/geometry.js';
 
 /** @import { Vec } from '../core/types.js' */
 
@@ -249,5 +249,3 @@ function canonical(k, across, along) {
   }
   return [...k.slice(best), ...k.slice(0, best)];
 }
-
-const round = (/** @type {number} */ v) => Math.round(v * 100) / 100;

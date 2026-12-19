@@ -20,7 +20,7 @@
 // mode, because apply's --mode already says live or bake.
 
 import { newId, unitsPerEmOf, flattenPath } from '../core/model.js';
-import { polygonArea, pointInPolygon, polygonsCross, segmentsCross } from '../core/geometry.js';
+import { polygonArea, pointInPolygon, polygonsCross, segmentsCross, round2 as round } from '../core/geometry.js';
 import { inkOutline } from '../pathops/index.js';
 import { resolveLength } from './inkTrap.js';
 import { strokeOf, capsOf, strokeStem, flowStrands, strandOutline, crossesOut, branchStrands, trimmed } from './flowLines.js';
@@ -495,7 +495,6 @@ function selfCrosses(poly) {
   return false;
 }
 
-
 /** Whether a closed line turns back on itself anywhere (two steps more than 120° apart). @param {Vec[]} c */
 function folds(c) {
   for (let i = 0, n = c.length; i < n; i++) {
@@ -508,7 +507,7 @@ function folds(c) {
 }
 
 /**
- * A closed polygon prepared for many distance queries, on a grid of 8 by 8 cells over its bounds.
+ * A closed polygon prepared for many distance queries, on a grid whose cells are an eighth of its longer side.
  * @param {Vec[]} poly
  */
 function edgesOf(poly) {
@@ -520,6 +519,7 @@ function edgesOf(poly) {
 /**
  * Distance from a point to the nearest edge of any of the loops, from one grid over all their
  * edges (cells size wide, each listing the edges its box meets), searched ring by ring outward.
+ * Infinity when the loops have no edge.
  * @param {Vec[][]} loops @param {number} size
  * @returns {(p: Vec) => number}
  */
@@ -532,6 +532,7 @@ export function distanceToEdges(loops, size) {
     e.push(a.x, a.y, b.x - a.x, b.y - a.y);
     x0 = Math.min(x0, a.x); x1 = Math.max(x1, a.x); y0 = Math.min(y0, a.y); y1 = Math.max(y1, a.y);
   }
+  if (!e.length) return () => Infinity;
   const m = e.length / 4, W = Math.floor((x1 - x0) / size) + 1, H = Math.floor((y1 - y0) / size) + 1;
   const cx = (/** @type {number} */ v) => Math.min(W - 1, Math.max(0, Math.floor((v - x0) / size)));
   const cy = (/** @type {number} */ v) => Math.min(H - 1, Math.max(0, Math.floor((v - y0) / size)));
@@ -599,8 +600,6 @@ function apply(/** @type {any} */ draft, /** @type {string} */ target, /** @type
   draft.paths = [...kept.slice(0, before), ...made, ...kept.slice(before)];
   return { ok: true, added };
 }
-
-const round = (/** @type {number} */ v) => Math.round(v * 100) / 100;
 
 /**
  * n points evenly along a closed loop, counterclockwise, from the point straight below the
