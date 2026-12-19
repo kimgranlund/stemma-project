@@ -4,7 +4,7 @@
 //   node scripts/export-smoke.cjs [url] [outDir]
 // Checks: the header's Stemma > Export menu lists OpenType and TrueType; a
 // click downloads a zip of one font per master, built in the store worker; an
-// agent-style `export ttf --only Bold` holds a proposal that writes nothing
+// TrueType export of Bold by the agent holds a proposal that writes nothing
 // until "Accept and download" is clicked; and Chromium itself loads each font
 // with the FontFace API and lays text out with its advance widths; the menu
 // lists the variable font, and Chromium lays "nov" out with the variable font
@@ -38,13 +38,13 @@ const { join } = require('node:path');
   await dl.saveAs(zipPath);
   console.log(`ok header export downloaded ${dl.suggestedFilename()}`);
 
-  // The agent's spelling proposes; nothing downloads until the person accepts.
+  // The agent's export is held (a person's own line is not, src/core/policy.js); nothing downloads until the person accepts.
   let downloaded = false;
   page.on('download', () => { downloaded = true; });
-  const p = await page.evaluate(() => stemma.run('export ttf --only Bold'));
+  const p = await page.evaluate(() => stemma.session.asAgent(() => stemma.tools.project({ action: 'export', format: 'ttf', only: 'Bold' })));
   await page.waitForTimeout(300);
   if (!/^\$p\d+$/.test(p.proposal) || downloaded) fail(`proposal: ${JSON.stringify(p)} downloaded=${downloaded}`);
-  else console.log(`ok export ttf --only Bold held as ${p.proposal}: ${p.fonts.join(', ')}`);
+  else console.log(`ok the agent's export of Bold held as ${p.proposal}: ${p.fonts.join(', ')}`);
   // The held export waits in the Decisions tab.
   await page.click('#tab-decisions');
   const [dl2] = await Promise.all([page.waitForEvent('download'), page.click(`[data-accept-export="${p.proposal}"]`)]);

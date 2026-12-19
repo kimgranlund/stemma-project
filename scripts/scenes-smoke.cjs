@@ -97,7 +97,7 @@ async function run(browser, scheme) {
   await scene('proof');
   await page.fill('#scene-view [data-proof-text]', 'nov x');
   await page.waitForTimeout(150);
-  const proof = await page.evaluate(() => ({ glyphs: document.querySelectorAll('#scene-view .proof-glyph').length, missing: document.querySelectorAll('#scene-view .proof-missing').length, note: document.querySelector('#scene-view .proof-bar span').textContent, focused: document.activeElement?.matches('[data-proof-text]') }));
+  const proof = await page.evaluate(() => ({ glyphs: document.querySelectorAll('#scene-view .proof-glyph').length, missing: document.querySelectorAll('#scene-view .proof-missing').length, note: document.querySelector('#scene-view .proof-bar > span').textContent, focused: document.activeElement?.matches('[data-proof-text]') }));
   const masters = await page.evaluate(() => stemma.session.font.masters.length);
   if (proof.glyphs !== 3 * 3 * masters || proof.missing !== 3 * masters || !/not in this font: x/.test(proof.note) || !proof.focused) fail(`${scheme}: proof ${JSON.stringify(proof)}`);
   else ok(`${scheme}: the proof draws what is typed at three sizes in ${masters} masters, names x as missing, and keeps the focus`);

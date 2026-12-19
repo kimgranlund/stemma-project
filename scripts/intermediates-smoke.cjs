@@ -85,7 +85,7 @@ async function run(browser, scheme) {
   if (!info.includes(`n/${im.lightName}~`)) fail(`${scheme}: the Info pane should give the address n/${im.lightName}~…, saw "${info.slice(0, 120)}"`); else ok(`${scheme}: the Info pane names the intermediate layer`);
   await page.evaluate(() => stemma.session.canvas.setSelection([]));
 
-  await page.keyboard.press('Control+z');
+  await page.keyboard.press('ControlOrMeta+z');
   await page.waitForTimeout(150);
   const undone = await page.evaluate(([t, id]) => stemma.session.font.glyphs.n.intermediates[t.split('~')[1]].paths.flatMap((x) => x.points).find((q) => q.id === id).x, [im.target, node.id]);
   if (undone !== node.x) fail(`${scheme}: Undo should put ${node.id} back at ${node.x}, saw ${undone}`); else ok(`${scheme}: Undo takes the drag back`);
