@@ -216,8 +216,15 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 #log > .log-lines { margin-block-end: auto; }
 #log:has(> .log-lines:empty) { display: none; }
 #cli-input { width: 100%; min-block-size: var(--control-h); padding: calc(var(--inset) - var(--border)) calc(var(--text-edge) - var(--border)); border: var(--border) solid var(--field-edge); border-radius: var(--radius); background: var(--field-face); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--text-code); }
-.examples { display: flex; flex-wrap: wrap; gap: var(--gap-hosted); margin-top: var(--inset); }
-.examples button { min-block-size: var(--control-h); font-size: var(--text-ui); line-height: var(--line-ui); padding: 0 calc(var(--inset) - var(--border)); }
+/* Find: the command and Run on one line, a find's matches as a row per glyph, then the output and the examples as rows. */
+.cli-form { display: flex; gap: var(--gap-grouped); }
+.cli-form #cli-input { flex: 1; min-inline-size: 0; }
+.cli-form + #find-matches, #cli-out + .section-head { margin-block-start: var(--gap-fields); }
+.examples code { font-size: var(--text-code); }
+/* Glyphs: a filter above the cells; the header counts what it leaves. */
+.glyph-filter { margin-block-end: var(--gap-grouped); }
+.glyph-filter > .icon { flex: none; color: var(--muted); }
+.glyph-filter-empty[hidden] { display: none; }
 .keys { padding-left: var(--slot); margin: 0; color: var(--muted); }
 .info-grid { display: grid; grid-template-columns: auto 1fr; gap: var(--inset) var(--gap-grouped); align-items: center; }
 .info-grid input { width: 7em; min-block-size: var(--control-h-inline); border: var(--border) solid var(--field-edge); border-radius: var(--radius-inner); padding: 0 calc(var(--inset) - var(--border)); background: var(--field-face); font-variant-numeric: tabular-nums; }

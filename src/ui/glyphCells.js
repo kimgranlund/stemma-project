@@ -95,13 +95,29 @@ export function cellSvg(session, g, target, inView) {
 const u4 = (/** @type {number} */ u) => `U+${u.toString(16).toUpperCase().padStart(4, '0')}`;
 
 /**
+ * Whether a glyph matches the Glyphs pane's filter: part of its name (any case), its character, or its code point as
+ * U+00E9 or 00e9. An empty query matches every glyph. Pure, so tests read it without a DOM.
+ * @param {string} name @param {{ unicodes?: number[] } | undefined} glyph @param {string} query
+ */
+export function glyphMatches(name, glyph, query) {
+  const q = String(query ?? '').trim();
+  if (!q) return true;
+  const codes = glyph?.unicodes ?? [];
+  if ([...q].length === 1 && codes.includes(/** @type {number} */ (q.codePointAt(0)))) return true;
+  const hex = /^(?:u\+)?([0-9a-f]{4,6})$/i.exec(q);
+  if (hex && codes.includes(parseInt(hex[1], 16))) return true;
+  return name.toLowerCase().includes(q.toLowerCase());
+}
+
+/**
  * Mount the cells on host, an element inside the scroller. kind 'pane' is the left pane's list (a click or Enter or
  * Space shows the glyph); 'grid' is the Grid scene (a click or Space selects, Enter or a double-click opens). The
  * arrows move focus only, never the selection, on both. Returns draw(), which draws the window now, and dispose().
+ * filter, when given, returns the query the cells are narrowed to (glyphMatches); draw() reads it each time.
  * @param {{ session: any, host: HTMLElement, scroller: HTMLElement, kind: 'pane' | 'grid', label: () => string,
- *   select: (name: string) => void, open?: (name: string) => void, signal: AbortSignal }} o
+ *   select: (name: string) => void, open?: (name: string) => void, filter?: () => string, signal: AbortSignal }} o
  */
-export function mountGlyphCells({ session, host, scroller, kind, label, select, open = select, signal: parent }) {
+export function mountGlyphCells({ session, host, scroller, kind, label, select, open = select, filter, signal: parent }) {
   const ac = childController(parent);
   const { signal } = ac;
   const doc = host.ownerDocument;
@@ -123,6 +139,7 @@ export function mountGlyphCells({ session, host, scroller, kind, label, select, 
   /** @type {string[]} */
   let names = [];
   let glyphsSeen = null;
+  let querySeen = '';
   /** @type {string | null} */
   let focused = null;
   /** @type {string | null} */
@@ -223,7 +240,11 @@ export function mountGlyphCells({ session, host, scroller, kind, label, select, 
   function draw() {
     if (signal.aborted) return;
     const font = session.font, s = session.state;
-    if (font.glyphs !== glyphsSeen) { glyphsSeen = font.glyphs; names = Object.keys(font.glyphs); }
+    const query = filter?.() ?? '';
+    if (font.glyphs !== glyphsSeen || query !== querySeen) {
+      glyphsSeen = font.glyphs; querySeen = query;
+      names = Object.keys(font.glyphs).filter((name) => glyphMatches(name, font.glyphs[name], query));
+    }
     const n = names.length, cols = m.cols;
     // A glyph newly in view (from the canvas, ⌘K or the agent) is scrolled to, also while a cell has focus; the scroll
     // is written in the next frame. Not before the first measure: the pane or the Grid that opens on a far glyph
@@ -248,7 +269,7 @@ export function mountGlyphCells({ session, host, scroller, kind, label, select, 
     const hadFocus = !!heldFocus && heldFocus === doc.activeElement;
     const want = new Set();
     for (let r = win.first; r < win.last; r++) want.add(r);
-    const stop = focused && font.glyphs[focused] ? focused : font.glyphs[s.glyph] ? s.glyph : names[0];
+    const stop = focused && names.includes(focused) ? focused : names.includes(s.glyph) ? s.glyph : names[0]; // a filter can leave either out
     if (cols) for (const name of [stop, s.glyph]) { const i = names.indexOf(name); if (i >= 0) want.add(Math.floor(i / cols)); }
     // Rows that left: removed, never the one holding focus (it is in want while focused).
     for (const [r, row] of rows) if (!want.has(r)) { row.remove(); rows.delete(r); }
