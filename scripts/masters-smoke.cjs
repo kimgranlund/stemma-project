@@ -21,6 +21,7 @@ const { contrastReport } = require('./smoke-contrast.cjs');
 
 const url = process.argv[2] ?? 'http://localhost:5173/';
 let failed = 0;
+const check = (cond, msg, detail = '') => (cond ? ok(msg) : fail(`${msg}${detail ? ` (${detail})` : ''}`));
 const fail = (msg) => { failed++; console.error(`FAIL ${msg}`); };
 const ok = (msg) => console.log(`ok ${msg}`);
 
@@ -47,6 +48,31 @@ async function run(browser, scheme) {
   const pressed = await page.getAttribute(`${row} [data-master]`, 'aria-pressed');
   const same = await page.evaluate((sel) => window.__row === document.querySelector(sel), row);
   if (pressed !== 'true' || !same) fail(`${scheme}: a master click should put it in view (${pressed}) and keep its row (${same})`); else ok(`${scheme}: a master click puts it in view and keeps its row`);
+
+  // The pane anatomy (panel redesign step 7): the sections run as a designspace is built, axes first; a master is a row
+  // with its location, the one in view tinted, the default marked by a badge.
+  await page.mouse.move(0, 0);
+  const layout = await page.evaluate(([sel, inView]) => {
+    const pane = document.querySelector(sel);
+    const probe = document.createElement('div'); probe.style.backgroundColor = 'var(--row-selected)'; pane.append(probe);
+    const tint = getComputedStyle(probe).backgroundColor; probe.remove();
+    const head = (r) => r?.querySelector(':scope > .pane-row');
+    return {
+      sections: [...pane.querySelectorAll(':scope .section-head .section-title')].map((t) => t.textContent).filter((t) => ['Axes', 'Masters', 'Instances', 'Intermediate layers', 'Preview', 'Compare masters'].includes(t)).join(),
+      tinted: getComputedStyle(head(pane.querySelector(`[data-master-row="${inView}"]`))).backgroundColor === tint,
+      badges: pane.querySelectorAll('[data-master-row] [data-default-master]').length,
+      location: /\d/.test(head(pane.querySelector(`[data-master-row="${inView}"]`))?.querySelector('.row-value')?.textContent ?? ''),
+      // A long location (mapped, several axes) truncates and leaves the name readable (self-review).
+      // Both the master in view and the default master, whose badge shares the row (review).
+      nameKept: [pane.querySelector(`[data-master-row="${inView}"]`), pane.querySelector('[data-default-master]')?.closest('[data-master-row]')].every((r) => {
+        const row = head(r), v = row.querySelector('.row-value'), was = v.textContent;
+        v.textContent = 'wght 80 (user 400), wdth 100 (user 100), opsz 12 (user 12), slnt 0 (user 0)';
+        const n = row.querySelector('.row-name'), w = n.getBoundingClientRect().width, whole = n.scrollWidth <= n.clientWidth; v.textContent = was;
+        return whole && w >= row.getBoundingClientRect().width * 0.3;
+      }),
+    };
+  }, [P, second]);
+  check(layout.sections === 'Axes,Masters,Instances,Intermediate layers,Preview,Compare masters' && layout.tinted && layout.badges === 1 && layout.location && layout.nameKept, `${scheme}: Masters runs axes first, tints the master in view, marks one default and shows each location without hiding the name`, JSON.stringify(layout));
 
   await page.locator(`${P} summary`, { hasText: 'Add a master' }).click();
   const before = await rows();
@@ -76,7 +102,7 @@ async function run(browser, scheme) {
   await page.waitForTimeout(150);
   if ((await page.textContent(`${row} [data-master]`)) === 'Smoke') fail(`${scheme}: Undo did not take the rename back`);
 
-  const del = page.locator(`${P} [data-master-row]`).filter({ has: page.locator('span.muted', { hasText: 'default' }) }).locator('button[aria-label^="Delete master"]');
+  const del = page.locator(`${P} [data-master-row]`).filter({ has: page.locator('[data-default-master]') }).locator('button[aria-label^="Delete master"]');
   if (!(await del.isDisabled())) fail(`${scheme}: Delete should be off on the default master`); else ok(`${scheme}: Delete is off on the default master`);
 
   await page.locator(`${P} summary`, { hasText: 'Add an instance' }).click();
@@ -141,6 +167,26 @@ async function run(browser, scheme) {
 
   const low = (await page.evaluate(contrastReport)).filter((r) => r.ratio < 4.5);
   if (low.length) fail(`${scheme}: text under 4.5:1: ${low.map((r) => `${r.sel} "${r.text}" ${r.ratio}:1`).join('; ')}`); else ok(`${scheme}: contrast`);
+  // Zones: each master is a section whose header counts the nodes outside a zone; a node is a row that selects it.
+  await openPane(page, 'zones');
+  await page.evaluate(() => {
+    // o's round tops and bottoms overshoot the baseline and x-height, so with zones set they are listed.
+    const s = window.stemma.session;
+    s.tools.edit(s.font.masters.map((m) => ({ op: 'setMaster', args: { master: m.id, zones: { baseline: -14, xHeight: 14 } } })), { why: 'Zones smoke' });
+    s.canvas.setGlyph('o');
+  });
+  await page.waitForSelector('[data-subpane="zones"] [data-zones-master]');
+  const zones = await page.evaluate(() => {
+    const secs = [...document.querySelectorAll('[data-subpane="zones"] [data-zones-master]')];
+    return { heads: secs.map((x) => x.querySelector('.section-head .section-count')?.textContent ?? null), rows: secs.flatMap((x) => [...x.querySelectorAll('.pane-row [data-zone-node]')].map((b) => b.dataset.zoneNode)), toggle: !!document.querySelector('[data-subpane="zones"] .pane-row [data-zones-show]') };
+  });
+  check(zones.heads.length > 0 && zones.heads.every((h) => h === '' || /^\d+ outside$/.test(h)) && zones.toggle, `${scheme}: Zones shows each master as a section with its outside count and the canvas switch as a row`, JSON.stringify(zones));
+  check(zones.rows.length > 0, `${scheme}: Zones lists o's nodes in the zones as rows`, JSON.stringify(zones));
+  if (zones.rows.length) {
+    const id = zones.rows[0];
+    await page.click(`[data-subpane="zones"] [data-zone-node="${id}"]`);
+    check(await page.evaluate((n) => [...window.stemma.session.state.selection].join() === n, id), `${scheme}: a Zones row selects its node`);
+  }
   if (errors.length) fail(`${scheme}: page errors: ${errors.join(' | ')}`);
   await page.close();
 }

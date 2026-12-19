@@ -24,20 +24,22 @@ function Pane({ session, ui }) {
     session.canvas.setSelection([id]);
   };
   const sections = createMemo(() => zonesModel(ui.font(), ui.glyph(), ui.master()));
+  /** @param {any} name @param {any} [count] */
+  const Head = (name, count = '') => tpl`<div class="section-head"><h3><span class="section-title">${name}</span></h3><span class="section-count">${count}</span></div>`;
     return tpl`
-      <p><label><input type="checkbox" data-zones-show checked=${ui.showZones}
-        onChange=${(e) => session.canvas.setShowZones(e.currentTarget.checked)} /> Show on the canvas</label></p>
+      <label class="pane-row zones-show"><input type="checkbox" data-zones-show checked=${ui.showZones}
+        onChange=${(e) => session.canvas.setShowZones(e.currentTarget.checked)} /><span class="row-name">Show on the canvas</span></label>
       <For each=${sections}>${(sec) => {
         const m = typeof sec === 'function' ? sec() : sec;
         return tpl`<section data-zones-master=${m.master}>
-          <h3>${m.inView ? `${m.name} (in view)` : m.name}</h3>
-          <Show when=${() => m.zones} fallback=${tpl`<p class="muted small">No overshoot zones in this master. Set them with setMaster (zones).</p>`}>
+          ${Head(m.inView ? `${m.name} (in view)` : m.name, m.zones ? `${m.counts.outside} outside` : '')}
+          <Show when=${() => m.zones} fallback=${tpl`<div class="empty-state"><p>No overshoot zones in this master. Set them with setMaster (zones).</p></div>`}>
             <p class="muted small">${m.zones}</p>
-            <p class="small" data-zones-counts>${`${m.counts.outside} outside, ${m.counts.inside} inside, ${m.counts.on} on the line`}</p>
+            <p class="muted small" data-zones-counts>${`${m.counts.outside} outside, ${m.counts.inside} inside, ${m.counts.on} on the line`}</p>
             <ul class="plain">
               <For each=${() => m.rows}>${(row) => {
                 const r = typeof row === 'function' ? row() : row;
-                return tpl`<li class=${r.place === 'outside' ? 'warn' : ''}><button type="button" class="link-btn" data-zone-node=${r.id} onClick=${() => pick(m.master, r.id)}>${r.id}</button> y ${r.y}, ${r.words}</li>`;
+                return tpl`<li class=${`pane-row${r.place === 'outside' ? ' zone-outside' : ''}`}><button type="button" class="row-pick" data-zone-node=${r.id} title=${`Show ${m.name} and select ${r.id}`} onClick=${() => pick(m.master, r.id)}><span class=${`icon ${r.place === 'outside' ? 'icon-warning' : 'icon-align-top'}`} aria-hidden="true"></span><code class="row-name">${r.id}</code><span class="row-value" title=${`y ${r.y}, ${r.words}`}>${`y ${r.y}, ${r.words}`}</span></button></li>`;
               }}</For>
             </ul>
           </Show>

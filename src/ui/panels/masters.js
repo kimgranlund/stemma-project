@@ -309,6 +309,9 @@ const byTag = (x) => x.tag;
  */
 function mountPanel(html, el, { session, ui }) {
   const tpl = html.define({ For, Show });
+  /** A section header of the pane anatomy (docs/design/ui-components.md): its name and a muted count. @param {any} name @param {any} [count] */
+  const Head = (name, count = '') => tpl`<div class="section-head"><h3><span class="section-title">${name}</span></h3><span class="section-count">${count}</span></div>`;
+  const empty = (/** @type {any} */ text) => tpl`<div class="empty-state"><p>${text}</p></div>`;
   function Panel() {
     const model = createMemo(() => mastersModel(ui.font()));
     const [note, setNote] = createSignal(null);
@@ -344,11 +347,11 @@ function mountPanel(html, el, { session, ui }) {
       const deleteTitle = () => (one() ? 'The only master cannot be deleted'
         : get().isDefault ? 'Make another master the default first' : 'Delete this master and its layers (undo brings them back)');
       return tpl`<li class="master-row" data-master-row=${() => get().id}>
-        <div>
-          <button type="button" class="link-btn" data-master=${() => get().id} aria-pressed=${() => String(get().id === masterOfTarget(ui.master()))} onClick=${() => session.canvas.setMaster(get().id)}>${() => get().name}</button>
-          <Show when=${() => get().isDefault}><span class="muted small"> default</span></Show>
+        <div class="pane-row" aria-current=${() => (get().id === masterOfTarget(ui.master()) ? 'true' : undefined)}>
+          <button type="button" class="row-pick" data-master=${() => get().id} aria-pressed=${() => String(get().id === masterOfTarget(ui.master()))} title=${() => `Show the ${get().name} master`} onClick=${() => session.canvas.setMaster(get().id)}><span class="row-name">${() => get().name}</span></button>
+          <Show when=${() => get().isDefault}><span class="badge" data-default-master>Default</span></Show>
+          <span class="row-value" title=${() => `${locationText(get().location)} (design)`}>${() => locationText(get().location)}</span>
         </div>
-        <div class="muted small">${() => locationText(get().location)} (design)</div>
         <Show when=${() => outOfStepText(get())}>
           <div class="warn small">${() => outOfStepText(get())}</div>
           <div class="small">
@@ -389,7 +392,7 @@ function mountPanel(html, el, { session, ui }) {
         return `${fmt(a.minimum)} to ${fmt(a.maximum)}, default ${fmt(a.default)} (user)${a.map.length ? `; map ${a.map.map(([u, d]) => `${fmt(u)}→${fmt(d)}`).join(', ')} (user→design)` : ''}`;
       };
       return tpl`<li data-axis-row=${() => get().id}>
-        <div><code>${() => get().tag}</code>${() => ` ${get().name}${get().hidden ? ' (hidden)' : ''}`}</div>
+        <div class="pane-row"><code>${() => get().tag}</code><span class="row-name">${() => `${get().name}${get().hidden ? ' (hidden)' : ''}`}</span><span class="row-value">${() => `${fmt(get().minimum)}–${fmt(get().maximum)}`}</span></div>
         <div class="muted small">${range}</div>
         <For each=${() => get().advice}>${(t) => tpl`<div class="warn small">${t}</div>`}</For>
         <details>
@@ -416,8 +419,7 @@ function mountPanel(html, el, { session, ui }) {
         return i.linkedMaster ? `follows ${i.linkedMaster.name}` : `${locationText(i.location, 'user')} (user)`;
       };
       return tpl`<li data-instance-row=${() => get().id}>
-        <div>${() => get().styleName}</div>
-        <div class="muted small">${where}</div>
+        <div class="pane-row"><span class="row-name">${() => get().styleName}</span><span class="row-value" title=${where}>${where}</span></div>
         <Show when=${() => get().outside}><div class="warn small" data-instance-outside>${() => get().outside}</div></Show>
         <div class="actions">
           <Show when=${() => get().linkedMaster}>
@@ -442,8 +444,7 @@ function mountPanel(html, el, { session, ui }) {
         run([{ op: 'setIntermediate', args: { id: im.id, location: changed } }], `Move intermediate layer ${im.name}`);
       };
       return tpl`<li data-intermediate-row=${() => get().id} data-in-view=${() => String(ui.master() === target())}>
-        <div>${() => get().name}<span class="muted small">${() => ` in ${get().master.name}`}</span><Show when=${() => ui.master() === target()}><span class="small"> in view</span></Show></div>
-        <div class="muted small">${() => `${locationText(get().location)} (design)`}</div>
+        <div class="pane-row" aria-current=${() => (ui.master() === target() ? 'true' : undefined)}><span class="row-name">${() => `${get().name} in ${get().master.name}`}</span><span class="row-value" title=${() => `${locationText(get().location)} (design)`}>${() => locationText(get().location)}</span></div>
         <div class="small">
           <For each=${() => get().glyphs.slice(0, LIST_LIMIT)}>${(g) => tpl`<button type="button" class="link-btn" data-open-glyph=${g} aria-pressed=${() => String(g === ui.glyph() && ui.master() === target())} aria-label=${() => `Open ${g} at ${get().master.name} ${get().name}`} onClick=${() => openAt(g)}>${g}</button> `}</For>
           ${() => (get().glyphs.length > LIST_LIMIT ? `and ${get().glyphs.length - LIST_LIMIT} more` : '')}
@@ -555,7 +556,7 @@ function mountPanel(html, el, { session, ui }) {
     function Scrub() {
       const shown = () => preview()?.r?.places?.[0];
       return tpl`<section class="scrub" aria-label="Scrub the designspace">
-        <h3>Scrub</h3>
+        ${Head('Preview')}
         <p class="muted small">${() => `Draws ${ui.glyph()} anywhere between the masters, as an instance or the variable font would. Nothing changes.`}</p>
         <For each=${() => model().axes} keyed=${byId}>${(a) => tpl`<label class="scrub-axis">
           <code>${() => a().tag}</code>
@@ -611,8 +612,8 @@ function mountPanel(html, el, { session, ui }) {
     function Inspector() {
       const r = () => report()?.r;
       return tpl`<section class="inspector" aria-label="Inspect master compatibility" data-inspector>
-        <h3>Inspect</h3>
-        <Show when=${() => ui.inspect()} fallback=${tpl`<p><button type="button" data-inspect-start onClick=${startInspect}>${() => `Inspect ${ui.glyph()} in Masters`}</button></p>
+        ${Head('Compare masters')}
+        <Show when=${() => ui.inspect()} fallback=${tpl`<div class="pane-actions"><button type="button" data-inspect-start onClick=${startInspect}>${() => `Inspect ${ui.glyph()} in Masters`}</button></div>
           <p class="muted small">Shows path order, first nodes and direction in two masters, and the shape halfway between them. Nothing changes.</p>`}>
           <Show when=${r} fallback=${tpl`<p class="warn small">${() => report()?.error ?? ''}</p>`}>
             <label>${() => `${r().reference.name} (reference) with `}
@@ -657,22 +658,8 @@ function mountPanel(html, el, { session, ui }) {
 
     return tpl`
       <p class=${() => (note()?.warn ? 'warn small' : 'muted small')} role="status" aria-live="polite">${() => note()?.text ?? ''}</p>
-      <h3>Masters</h3>
-      <ul class="plain">
-        <For each=${() => model().masters} keyed=${byId}>${MasterRow}</For>
-      </ul>
-      <details>
-        <summary>Add a master</summary>
-        <form class="stack" onSubmit=${addMaster}>
-          <p class="muted small">${() => `Starts from ${inView().name}, the master in view. Give it a location where no master sits.`}</p>
-          <label>Name <input name="name" placeholder=${() => freeMasterName(ui.font(), `${inView().name} copy`)} /></label>
-          <For each=${() => model().axes} keyed=${byId}>${(a) => tpl`<label>${() => `${a().tag} (design)`} <input name=${() => `loc-${a().tag}`} type="number" step="any" /></label>`}</For>
-          <label><input name="copy" type="checkbox" checked /> Copy the outlines</label>
-          <div class="actions"><button type="submit">Add master</button></div>
-        </form>
-      </details>
-      <h3>Axes</h3>
-      <Show when=${() => model().axes.length} fallback=${tpl`<p class="muted small">No axes yet. Add one below.</p>`}>
+      ${Head('Axes', () => String(model().axes.length || ''))}
+      <Show when=${() => model().axes.length} fallback=${empty('No axes yet. Add one below.')}>
         <ul class="plain"><For each=${() => model().axes} keyed=${byId}>${AxisRow}</For></ul>
       </Show>
       <details data-add-axis>
@@ -689,8 +676,22 @@ function mountPanel(html, el, { session, ui }) {
           <div class="actions"><button type="submit">Add axis</button></div>
         </form>
       </details>
-      <h3>Instances</h3>
-      <Show when=${() => model().instances.length} fallback=${tpl`<p class="muted small">No named instances.</p>`}>
+      ${Head('Masters', () => String(model().masters.length))}
+      <ul class="plain">
+        <For each=${() => model().masters} keyed=${byId}>${MasterRow}</For>
+      </ul>
+      <details>
+        <summary>Add a master</summary>
+        <form class="stack" onSubmit=${addMaster}>
+          <p class="muted small">${() => `Starts from ${inView().name}, the master in view. Give it a location where no master sits.`}</p>
+          <label>Name <input name="name" placeholder=${() => freeMasterName(ui.font(), `${inView().name} copy`)} /></label>
+          <For each=${() => model().axes} keyed=${byId}>${(a) => tpl`<label>${() => `${a().tag} (design)`} <input name=${() => `loc-${a().tag}`} type="number" step="any" /></label>`}</For>
+          <label><input name="copy" type="checkbox" checked /> Copy the outlines</label>
+          <div class="actions"><button type="submit">Add master</button></div>
+        </form>
+      </details>
+      ${Head('Instances', () => String(model().instances.length || ''))}
+      <Show when=${() => model().instances.length} fallback=${empty('No named instances.')}>
         <ul class="plain"><For each=${() => model().instances} keyed=${byId}>${InstanceRow}</For></ul>
       </Show>
       <details>
@@ -702,8 +703,8 @@ function mountPanel(html, el, { session, ui }) {
           <div class="actions"><button type="submit">Add instance</button></div>
         </form>
       </details>
-      <h3>Intermediate layers</h3>
-      <Show when=${() => model().intermediates.length} fallback=${tpl`<p class="muted small">No intermediate layers. One gives a glyph its own drawing between the masters (a brace layer in Glyphs).</p>`}>
+      ${Head('Intermediate layers', () => String(model().intermediates.length || ''))}
+      <Show when=${() => model().intermediates.length} fallback=${empty('No intermediate layers. One gives a glyph its own drawing between the masters (a brace layer in Glyphs).')}>
         <ul class="plain"><For each=${() => model().intermediates} keyed=${byId}>${IntermediateRow}</For></ul>
       </Show>
       <Show when=${() => model().axes.length && !one()}>
@@ -717,10 +718,10 @@ function mountPanel(html, el, { session, ui }) {
           </form>
         </details>
       </Show>
-      ${Inspector}
       <Show when=${() => model().axes.length}>${Scrub}</Show>
+      ${Inspector}
       <Show when=${() => model().problems.length}>
-        <h3>Problems</h3>
+        ${Head('Problems', () => String(model().problems.length))}
         <ul class="plain"><For each=${() => model().problems}>${(p) => tpl`<li class="warn">${p}</li>`}</For></ul>
       </Show>`;
   }
