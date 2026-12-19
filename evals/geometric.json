@@ -8084,6 +8084,54 @@
    ]
   },
   {
+   "id": "image-strokes-hatched-h-40",
+   "category": "image",
+   "request": "Rebuild this H drawn in vertical lines from its strokes, with the lines. The lines cut its stems at another place.",
+   "images": [
+    "images/hatched-h-40.png"
+   ],
+   "calls": [
+    "reference {\"action\":\"calibrate\",\"image\":\"sha256:a54cd52ec4adbaf764dbf0f2a195ec622298631263f48688085ed1ba1585c929\",\"glyph\":\"H.hatch\",\"height\":700,\"left\":50}",
+    "reference {\"action\":\"strokes\",\"glyph\":\"H.hatch\",\"cap\":\"butt\",\"asDrawn\":false}"
+   ],
+   "expect": [
+    {
+     "result": "fill.drawn",
+     "equals": true
+    },
+    {
+     "treatment": "H.hatch/Light",
+     "type": "fillLines",
+     "count": 1
+    },
+    {
+     "matchesImage": "H.hatch/Light",
+     "image": "images/hatched-h-40.png",
+     "minIou": 0.93
+    },
+    {
+     "ink": "H.hatch/Light",
+     "live": true,
+     "angle": 0,
+     "through": [
+      130,
+      550
+     ],
+     "span": [
+      -70,
+      44
+     ],
+     "runs": [
+      6,
+      8
+     ],
+     "widths": 7,
+     "gaps": 11.7,
+     "relativeTolerance": 0.15
+    }
+   ]
+  },
+  {
    "id": "image-trace-sketch-not-line-fill",
    "category": "image",
    "request": "Trace this sketch of an n over the n.",
