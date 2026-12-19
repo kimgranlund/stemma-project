@@ -180,7 +180,7 @@ function Pane({ ui, session, head }) {
           <ul class="plain kern-candidates">
             <For each=${m.candidates}>${(y) => {
               const c = item(y);
-              return tpl`<li class="pane-row" data-candidate aria-current=${c.win ? 'true' : undefined} title=${c.win ? 'This record wins' : c.missing ?? ''}><span class="row-name">${c.scope}</span><code class="row-value">${c.pair}</code><span class="row-value">${c.value ?? 'none'}</span></li>`;
+              return tpl`<li class="pane-row" data-candidate aria-current=${c.win ? 'true' : undefined} title=${c.win ? 'This record wins' : c.missing ?? ''}><span class="row-name">${c.scope}</span><code class="row-value">${c.pair}</code><span class="row-value">${c.value ?? 'none'}</span><Show when=${c.win}><span class="visually-hidden"> wins</span></Show></li>`;
             }}</For>
           </ul>
         </section>`;

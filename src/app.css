@@ -125,6 +125,7 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 .field-in:hover:not(:focus-within) { border-color: var(--field-hover-edge); }
 .field-in:focus-within { outline: var(--focus-w) solid var(--focus); outline-offset: var(--focus-o); }
 .field-in > .field-label { flex: none; color: var(--muted); }
+.field-in:has(> input:disabled) > .field-label { color: var(--subtle); }
 .field-in > input { flex: 1; min-inline-size: 0; min-block-size: 0; padding: 0; border: 0; background: transparent; font-variant-numeric: tabular-nums; }
 .field-in > input:focus-visible { outline: none; }
 /* Fields side by side: two columns, or three with .three. */
@@ -685,6 +686,8 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
 .kern-list th.num, .kern-list td.num { text-align: end; }
 .kern-list th button { --button-face: transparent; --button-edge: transparent; --button-face-hover: var(--row-hover-face); --button-edge-hover: transparent; --button-face-disabled: transparent; --button-edge-disabled: transparent; min-block-size: var(--control-h-inline); padding: 0 var(--composite-edge); color: inherit; }
 .kern-list th[aria-sort] button { color: var(--ink); font-weight: 600; }
+/* Holds its visually hidden "wins", which is absolute and would otherwise stretch the page below a long pane. */
+.kern-candidates > li { position: relative; }
 .kern-list td { block-size: var(--control-h); }
 .kern-list input[type="number"] { inline-size: 5em; text-align: end; font-variant-numeric: tabular-nums; }
 .kern-find { margin-block-end: var(--text-edge); }
@@ -774,6 +777,8 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
   /* The chosen tab is Highlight with its underline; the others CanvasText on Canvas, their underline unseen. */
   .tabs [role="tab"] { forced-color-adjust: none; color: CanvasText; background: Canvas; border-bottom-color: Canvas; }
   .tabs [role="tab"][aria-selected="true"] { color: Highlight; border-bottom-color: Highlight; }
+  /* The sorted column's header: weight alone is little to go by once its colour is gone. */
+  .kern-list th[aria-sort] button { text-decoration: underline; }
   /* A pane row in view, selected or picked (the layer in view, a selected shape, a picked cut) and a pressed header
      action (Cuts' J) are Highlight; a row's muted icon and values follow it in HighlightText. */
   .pane-row:is([aria-current="true"], [aria-selected="true"], :has(> .row-pick[aria-pressed="true"])),
