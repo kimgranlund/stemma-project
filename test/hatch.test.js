@@ -229,7 +229,7 @@ test('the sample o hatched draws in both masters, warns that it does not blend, 
   assert.equal(facts.angle, 30);
   assert.ok(Math.abs(facts.step - 0.2 * facts.stem) < 0.02 && facts.lineCount > 20);
   const mid = await s.tools.interpolate('o', { at: ['wght=500'] });
-  assert.match(mid.places[0].problem, /path counts differ between masters/);
+  assert.equal(mid.places[0].problem, PER_MASTER);
   // Through the worker pool too: the worker reads the same live outline and refuses the same way.
   const { handleTask } = await import('../src/workers/tasks.js');
   const { createWorkerPool } = await import('../src/workers/pool.js');
@@ -241,7 +241,7 @@ test('the sample o hatched draws in both masters, warns that it does not blend, 
   const pooled = createSession({ font: structuredClone(s.font), glyph: 'o', pool });
   const inPool = await pooled.tools.interpolate('o', { at: ['wght=500'] });
   assert.equal(inPool.ranIn, 'workers');
-  assert.match(inPool.places[0].problem, /path counts differ between masters/);
+  assert.equal(inPool.places[0].problem, PER_MASTER);
   pool.terminate();
   const { compileVariable } = await import('../src/export/variable.js');
   await assert.rejects(compileVariable(s.font), /not compatible between the masters: o/);
@@ -261,15 +261,77 @@ test('the sample o hatched draws in both masters, warns that it does not blend, 
   assert.deepEqual(s.font.masters.map((m) => s.font.glyphs.o.layers[m.id].paths.length), counts, 'each master keeps its own lines as outlines');
 });
 
-test('a hatch whose masters happen to give matching counts still blends today: the known gap #540 closes', async () => {
+/** The T hatched so that both masters happen to draw 50 lines, with a composite U of it and a slant for the variable italic. */
+async function hatchedTee() {
   const { teeFont } = await import('./helpers.js');
-  const s = createSession({ font: teeFont(), glyph: 'T' });
+  const font = /** @type {any} */ (teeFont());
+  font.defaultMaster = 'm-light';
+  font.settings = { font: { derivedStyles: { 'm-light': { angle: 9 } } } };
+  const s = createSession({ font, glyph: 'T' });
+  s.tools.edit([{ op: 'createGlyph', args: { glyph: 'U', width: 520 } }, { op: 'addComponent', glyph: 'U', args: { base: 'T' } }], { why: 'Test' });
+  s.canvas.setGlyph('T');
   const r = await runCommand(s, 'apply fillLines T --pattern hatch --angle 0 --step 14 --weight 5');
   assert.equal(r.applied, true, JSON.stringify(r.skipped));
   const counts = s.font.masters.map((m) => liveLayer(s.font.glyphs.T.layers[m.id], treatmentEnv(s.font, m.id)).layer.paths.length);
-  const mid = await s.tools.interpolate('T', { at: ['wght=500'] });
   assert.deepEqual(counts, [50, 50], 'the T\'s masters happen to give the same 50 lines');
-  assert.ok(!mid.places[0].problem, 'so they blend with no problem reported, mis-paired or not (#540 closes this)');
+  return s;
+}
+const inlinePool = () => /** @type {any} */ ({ size: 1, run: async (/** @type {any} */ task) => handleTask(structuredClone(task)) });
+
+test('a live hatch does not blend even where the masters\' counts match: the page, the pool and every export (#540)', async () => {
+  const s = await hatchedTee();
+  const pooled = createSession({ font: s.font, glyph: 'T', pool: inlinePool() });
+  for (const x of [s, pooled]) {
+    const r = await x.tools.interpolate('T', { at: ['wght=500', 'Light'] });
+    assert.equal(r.places[0].problem, PER_MASTER);
+    assert.equal(r.places[1].problem, undefined, 'a place on a master still draws');
+    assert.equal(r.places[1].paths.length, 50, 'with its hatch');
+  }
+  // A composite blends its base's stored outline here, as the canvas draws it.
+  const u = (await s.tools.interpolate('U', { at: ['wght=500'] })).places[0];
+  assert.equal(u.problem, undefined);
+  assert.equal(u.paths.length, 2, 'the T\'s two outlines, no lines');
+  const { compileVariable } = await import('../src/export/variable.js');
+  await assert.rejects(compileVariable(s.font), /1 glyph is not compatible between the masters: T .*drawn per master/);
+  await assert.rejects(compileVariable(s.font, { italic: true }), /2 glyphs are not compatible between the masters: T .*U .*drawn per master/);
+  const { exportTargets, resolveExportTarget } = await import('../src/export/sources.js');
+  const { axes, targets: [light] } = exportTargets(s.font);
+  assert.equal(resolveExportTarget(s.font, light, { axes }).layers.T.paths.length, 50, 'a master exports with its own lines');
+  const between = resolveExportTarget(s.font, /** @type {any} */ ({ ...light, kind: 'instance', location: { wght: 500 } }), { axes });
+  assert.deepEqual(between.problems.map((/** @type {any} */ p) => [p.glyph, p.problem]), [['T', PER_MASTER]]);
+});
+
+test('baking a hatch leaves no mark, so its lines are ordinary nodes, and the warning says which it is (#540)', async () => {
+  const s = await hatchedTee();
+  const t = s.font.glyphs.T.layers['m-light'].treatments[0].id;
+  const live = liveLayer(s.font.glyphs.T.layers['m-light'], treatmentEnv(s.font, 'm-light')).layer;
+  const tuned = await runCommand(s, `tune ${t} --step 14`);
+  assert.match(tuned.warnings.join('\n'), /hatchDoesNotBlend: T carries a hatch.*refuses it\. /);
+  const baked = /** @type {any} */ (s.tools.edit([{ op: 'bakeTreatments', glyph: 'T', args: { ids: [t] }, allMasters: true }]));
+  assert.match(baked.warnings.join('\n'), /hatchDoesNotBlend: T had a hatch.*ordinary nodes/);
+  for (const l of Object.values(s.font.glyphs.T.layers)) assert.ok(l.paths.length === 50 && l.paths.every((/** @type {any} */ p) => !('perMaster' in p)), 'no path keeps the mark');
+  assert.ok(live.paths.every((/** @type {any} */ p) => p.perMaster === 'hatch'), 'and the drawn layer, which is shared, keeps its own');
+  assert.equal((await s.tools.interpolate('T', { at: ['wght=500'] })).places[0].problem, undefined, 'baked lines whose counts match still blend: open on #540');
+});
+
+test('flow and concentric lines carry no mark and still blend (#540)', async () => {
+  for (const pattern of ['flow', 'concentric']) {
+    const s = createSession({ font: createSampleFont(), glyph: 'o' });
+    const r = await runCommand(s, `apply fillLines o --pattern ${pattern} --count 4`);
+    assert.equal(r.applied, true, JSON.stringify(r.skipped));
+    assert.ok(liveLayer(s.font.glyphs.o.layers['m-light'], treatmentEnv(s.font, 'm-light')).layer.paths.every((/** @type {any} */ p) => !('perMaster' in p)));
+    assert.equal((await s.tools.interpolate('o', { at: ['wght=500'] })).places[0].problem, undefined, pattern);
+  }
+});
+
+test('a new master or intermediate layer between hatched masters blends the plain outline (#540)', async () => {
+  const s = await hatchedTee();
+  for (const step of [{ op: 'addMaster', args: { name: 'Mid', location: { wght: 500 }, copy: 'interpolate' } }, { op: 'addIntermediate', args: { glyph: 'T', master: 'Light', location: { wght: 400 } } }]) {
+    const r = /** @type {any} */ (s.tools.edit([step], { why: 'Test' }));
+    assert.equal(r.applied, true, JSON.stringify(r).slice(0, 300));
+  }
+  const im = Object.values(s.font.glyphs.T.intermediates ?? {})[0];
+  assert.equal(im.paths.length, 2, 'the T\'s two outlines, no lines');
 });
 
 test('attaching and baking a hatch in one step still warns that it does not blend (#499)', async () => {
@@ -343,6 +405,13 @@ test('a path drawn for one master does not blend, whatever the counts, and a ble
   const [mid, master] = at(boxFont(true));
   assert.equal(mid.problem, PER_MASTER);
   assert.equal(master.problem, undefined, 'a place on a master draws from it alone');
+  // One marked path in one layer is enough: a hatch can be drawn in one master and refused in another.
+  for (const id of ['m1', 'm2']) {
+    const one = boxFont(true);
+    for (const p of one.glyphs.B.layers[id].paths) delete p.perMaster;
+    one.glyphs.B.layers[id === 'm1' ? 'm2' : 'm1'].paths.unshift({ id: 'p9', closed: true, points: [] });
+    assert.equal(at(one)[0].problem, PER_MASTER, `marked only outside ${id}, after a plain path`);
+  }
   const blended = at(boxFont(false));
   assert.equal(blended[0].problem, undefined);
   for (const r of [master, ...blended]) assert.ok(r.layer?.paths.every((p) => !('perMaster' in p)), 'the blend has no such key');
@@ -353,6 +422,7 @@ test('the mark reaches the worker and a cubic path, and an unmarked path gets no
     const { layers } = boxFont(marked).glyphs.B;
     return { layer: layers.m1, sent: decodeLayer(structuredClone(encodeLayers([{ glyph: 'B', master: 'm1', layer: layers.m1 }]).data[0])).paths[0], cubic: flatPaths(layers.m1, { glyphs: {} }).closed[0] };
   };
+  assert.ok(!('perMaster' in encodeLayers([{ glyph: 'B', master: 'm1', layer: boxFont(false).glyphs.B.layers.m1 }]).data[0].paths[0]), 'nor does the record sent');
   for (const part of ['sent', 'cubic']) {
     assert.equal(/** @type {any} */ (over(true))[part].perMaster, 'hatch', part);
     assert.ok(!('perMaster' in /** @type {any} */ (over(false))[part]), part);

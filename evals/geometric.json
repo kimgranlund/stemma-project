@@ -9428,6 +9428,26 @@
    ]
   },
   {
+   "id": "variation-hatch-refused",
+   "category": "variation",
+   "request": "Hatch the n with level lines, then show it halfway in weight, at 500.",
+   "glyph": "n",
+   "calls": [
+    "apply fillLines n --pattern hatch --angle 0 --step 20 --weight 5",
+    "interpolate n wght=500"
+   ],
+   "expect": [
+    {
+     "result": "places.0.problem",
+     "matches": "a hatch is drawn per master and does not interpolate"
+    },
+    {
+     "metrics": "n/Light",
+     "width": 560
+    }
+   ]
+  },
+  {
    "id": "treat-fill-lines-hatch",
    "category": "treatment",
    "request": "Hatch the o with upright lines 20 units apart and 5 units thick, and the n with level lines.",

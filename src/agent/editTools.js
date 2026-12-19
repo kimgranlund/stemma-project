@@ -585,8 +585,9 @@ const TREATMENT_OPS = new Set(['attachTreatment', 'setTreatmentParams', 'bakeTre
 
 /**
  * A hatch is drawn per master and is not meant to interpolate (#499, Kim on 18 December 2026), so
- * attaching, tuning or baking one in a font with more than one master says so, once per glyph. Its
- * own code, so it is never counted as an incompatible glyph.
+ * attaching, tuning or baking one in a font with more than one master says so, once per glyph. A live
+ * hatch is refused wherever masters blend (#540); a baked one is ordinary nodes, which may blend wrongly.
+ * Its own code, so it is never counted as an incompatible glyph.
  * @param {any} font @param {any[]} steps @param {Record<string, any>} before @param {Record<string, any>} after @param {string} defaultGlyph
  * @returns {{ code: string, message: string, ids: string[], glyph: string }[]}
  */
@@ -601,7 +602,9 @@ function hatchWarnings(font, steps, before, after, defaultGlyph) {
   const baked = (/** @type {string} */ name) => steps.some((st) => st.op === 'bakeTreatments' && on(st, name));
   return names.filter((name) => hatched(after[name]) || (baked(name) && (hatched(before[name]) || attached(name)))).map((name) => ({
     code: 'hatchDoesNotBlend',
-    message: `${name} carries a hatch, which is drawn per master and does not interpolate: a variable font or an instance between masters refuses it when the masters' lines differ, and may blend wrongly when their counts happen to match. Export the masters as static fonts, or remove the hatch to interpolate`,
+    message: hatched(after[name])
+      ? `${name} carries a hatch, which is drawn per master and does not interpolate: a variable font or an instance between masters refuses it. Export the masters as static fonts, or remove the hatch to interpolate`
+      : `${name} had a hatch, drawn per master, and its lines are now ordinary nodes: where the masters' counts differ a variable font or an instance between masters refuses it, and where they happen to match it may blend the wrong lines. Export the masters as static fonts, or undo and remove the hatch to interpolate`,
     ids: [],
     glyph: name,
   }));
