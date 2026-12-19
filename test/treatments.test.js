@@ -1212,6 +1212,61 @@ const inlineGlyph = (/** @type {number[][][]} */ light, /** @type {number[][][]}
   const plan = (/** @type {'m-light' | 'm-bold'} */ m, params = {}) => /** @type {any} */ (inline.plan(layers[m], 'shape:*', params, { unitsPerEm: 1000, glyphs, master: { id: m, name: m === 'm-light' ? 'Light' : 'Bold' } }));
   return { layers, plan };
 };
+test('#514: each limit of a junction\'s joins holds on both sides of it, on junctions drawn by hand', () => {
+  const at = (/** @type {number} */ x, /** @type {number} */ y) => ({ x, y });
+  /** A branch 40 wide along a centre line, both ends at the junction or the first one cut. */
+  const branch = (/** @type {{ x: number, y: number }[]} */ c, ends = ['cut', 'junction']) => {
+    const across = c.map((p, i) => {
+      const a = c[Math.max(0, i - 1)], b = c[Math.min(c.length - 1, i + 1)], l = Math.hypot(b.x - a.x, b.y - a.y);
+      return { x: (-(b.y - a.y) / l) * 20, y: ((b.x - a.x) / l) * 20 };
+    });
+    return { a: c.map((p, i) => at(p.x + across[i].x, p.y + across[i].y)), b: c.map((p, i) => at(p.x - across[i].x, p.y - across[i].y)), closed: false, ends, walls: [0, 0] };
+  };
+  const box = (/** @type {number[]} */ ...[x0, y0, x1, y1]) => makeLayer('g', 'm', 600, [{ closed: true, points: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]] }]).paths[0];
+  const block = box(0, 0, 1000, 1000);
+  const join = (/** @type {any[]} */ branches, /** @type {any} */ J, paths = [block]) => /** @type {any} */ (joinedSkeleton(/** @type {any} */ ({ branches, junctions: [J] }), paths));
+  /** One stroke running right to (500, 500), carried to a junction's centre dx, dy from there. */
+  const run = Array.from({ length: 51 }, (_, i) => at(300 + 4 * i, 500));
+  const carried = (/** @type {number} */ dx, /** @type {number} */ dy, line = run) => {
+    const end = line[line.length - 1];
+    return join([branch(line)], { at: at(end.x + dx, end.y + dy), r: 50, ends: [{ branch: 0, side: 1 }] }).reason ?? 'joined';
+  };
+  const turned = (/** @type {number} */ length, /** @type {number} */ deg) => carried(length * Math.cos((deg * Math.PI) / 180), length * Math.sin((deg * Math.PI) / 180));
+  // Half the stroke's width to the side, three radii ahead, and 60 degrees off its way.
+  assert.equal(carried(100, 19.5), 'joined');
+  assert.match(carried(100, 20.5), /no clear stroke to meet/);
+  assert.equal(carried(149, 0), 'joined');
+  assert.match(carried(151, 0), /no clear stroke to meet/);
+  assert.equal(turned(18, 58), 'joined');
+  assert.match(turned(18, 62), /no clear stroke to meet/);
+  // ADDED: a piece bending 40 degrees is judged from 20 units on.
+  assert.equal(turned(19.5, 40), 'joined');
+  assert.match(turned(20.5, 40), /bends more than 30/);
+  // LEAD: the way a stroke runs is read over its last 8 units, so a bend of 40 degrees counts once it fills most of them.
+  const bent = (/** @type {number} */ units) => {
+    const line = [...run, ...Array.from({ length: 10 }, (_, i) => at(501 + i, 500))];
+    for (let i = 0; i < units; i++) { const p = line[line.length - 1]; line.push(at(p.x + Math.cos((40 * Math.PI) / 180), p.y + Math.sin((40 * Math.PI) / 180))); }
+    return line;
+  };
+  assert.equal(carried(60, 0, bent(6)), 'joined');
+  assert.match(carried(60, 0, bent(7)), /bends more than 30/);
+  // Two ends that face each other over a hole are not one stroke: each goes round it, to the junction's centre.
+  const facing = [branch(run.slice(0, 26)), branch(run.slice(0, 26).map((p) => at(1000 - p.x, p.y)))];
+  const J = { at: at(500, 512), r: 50, ends: [{ branch: 0, side: 1 }, { branch: 1, side: 1 }] };
+  assert.equal(join(facing, J).strokes.length, 1, 'with ink between them they are one stroke');
+  const holed = join(facing, J, [block, box(490, 495, 510, 505)]);
+  assert.deepEqual([holed.strokes?.length, holed.joins?.[0].meet], [2, [0, 1]]);
+  // One end has nowhere to go round: a piece that would cross the hole is refused.
+  const alone = (/** @type {any[]} */ paths) => join([facing[0]], { ...J, at: at(500, 500), ends: [{ branch: 0, side: 1 }] }, paths).reason ?? 'joined';
+  assert.equal(alone([block, box(490, 505, 510, 515)]), 'joined');
+  assert.match(alone([block, box(480, 495, 490, 505)]), /no clear stroke to meet/);
+  // An end that comes back to a junction its own stroke runs through is not joined to the piece of itself just behind it.
+  const loop = [[550, 500], [700, 500], [700, 750], [500, 750], ...Array.from({ length: 41 }, (_, i) => [500, 746 - 4 * i])].map(([x, y]) => at(x, y));
+  const six = join([branch(run.slice(0, 39)), branch(loop, ['junction', 'junction'])], { at: at(500, 545), r: 20, ends: [{ branch: 0, side: 1 }, { branch: 1, side: 0 }, { branch: 1, side: 1 }] });
+  assert.equal(six.reason, undefined);
+  assert.deepEqual([six.strokes.length, six.strokes[0].points.at(-1)], [1, { x: 500, y: 545 }]);
+});
+
 test('#514: the angles and lengths the joined skeleton reads corners and bends by, each with a shape that another value reads differently', () => {
   const read = (/** @type {number[][][]} */ loops) => {
     const { paths } = makeLayer('g', 'm', 600, loops.map((points) => ({ closed: true, points })));
