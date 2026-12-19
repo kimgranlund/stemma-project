@@ -36,11 +36,12 @@ function squaresApart(a, b) {
   for (let i = 0; i < a.x.length; i++) s += (a.x[i] - b.x[i]) ** 2 + (a.y[i] - b.y[i]) ** 2;
   return s;
 }
-/** How many points bestInTurn compares before it gives up, for each point of the path. Paths in step need about 22 at 3,000 points (#525). */
+/** How many points bestInTurn compares before it gives up, for each point of the path. Paths of 3,000 points in step need about 22 when one is a fifth wider (#525). */
 const TURN_WORK = 32;
 /**
  * pairingMismatch's answer by trying each start in turn, giving a start up once it passes the best so far: the quicker way
- * for a small path or one in step. Undefined when that takes more than TURN_WORK comparisons a point.
+ * for a small path or one in step. Any part of a start's sum can pass the best, and neighbouring starts differ most at
+ * about the same place, so each is compared round the point where the last one given up on its sum differed most. Undefined when that takes more than TURN_WORK comparisons a point.
  * @param {Ring} A @param {Ring} B @param {Ring} back
  * @param {number} bar @param {number} tie
  * @returns {'reversed' | 'start' | null | undefined}
@@ -52,14 +53,20 @@ function bestInTurn(A, B, back, bar, tie) {
   let found = null;
   for (const family of /** @type {const} */ (['start', 'reversed'])) {
     const { x, y, types } = family === 'start' ? B : back;
+    let from = 0;
     for (let k = family === 'start' ? 1 : 0; k < n; k++) {
-      let sum = 0, i = 0;
-      for (let j = k; i < n && sum < best && types[j] === A.types[i]; i++) {
-        sum += (A.x[i] - x[j]) ** 2 + (A.y[i] - y[j]) ** 2;
+      let sum = 0, count = 0, most = -1, worst = from;
+      for (let i = from, j = (from + k) % n; count < n && sum < best && types[j] === A.types[i]; count++) {
+        const d = (A.x[i] - x[j]) ** 2 + (A.y[i] - y[j]) ** 2;
+        sum += d;
+        if (d > most) { most = d; worst = i; }
+        if (++i === n) i = 0;
         if (++j === n) j = 0;
       }
-      if (i === n && sum < best) { best = sum; found = family; }
-      left -= i + 1;
+      if (count === n && sum < best) { best = sum; found = family; }
+      left -= count + 1;
+      // One given up on its types says nothing about distance, and the same place may stop the next at once.
+      if (sum >= best) from = (worst - (count >> 1) + n) % n;
       if (left < 0) return undefined;
     }
     if (found) best -= tie;
