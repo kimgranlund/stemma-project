@@ -588,7 +588,19 @@ test('an export says which components are left out and which loop, in the glyphs
 
   const loop = /** @type {any} */ (createSampleFont());
   place(loop, 'v', 'v');
-  assert.deepEqual(brokenPlacementNotes(loop), ['Components that lead back to their own glyph, so their shapes are drawn over and over: v places v (Light, Bold).']);
+  assert.deepEqual(brokenPlacementNotes(loop), ['Components that lead back to their own glyph, so it comes out empty or with its shapes repeated, or the build stops: v places v (Light, Bold).']);
+
+  // What the note says of a loop, in real builds: repeated outlines, or with none an empty glyph or a stop.
+  const { compileVariable } = await import('../src/export/variable.js');
+  const build = (/** @type {'otf' | 'ttf'} */ format) => compileFonts(loop, { format, masters: true });
+  const size = async () => opentype.parse((await build('otf')).fonts[0].bytes.slice().buffer).charToGlyph('v').path.commands.length;
+  const repeated = await size();
+  assert.ok(repeated > 0);
+  assert.equal((await build('ttf')).failed.length, 0);
+  for (const l of Object.values(loop.glyphs.v.layers)) /** @type {any} */ (l).paths = [];
+  assert.equal(await size(), 0);
+  assert.match((await build('ttf')).failed[0].reason, /Component loop at v/);
+  await assert.rejects(compileVariable(loop, {}), /Component loop at v/);
 
   const many = /** @type {any} */ (createSampleFont());
   for (let i = 0; i < 7; i++) place(many, 'n', `gone${i}`);

@@ -42,8 +42,9 @@ export function plannedExportFiles(font, format, options = {}) {
 const NAMED = 5;
 
 /**
- * What a font build draws wrongly without failing: a component whose glyph is missing is left out, and
- * one that leads back to its own glyph is drawn over and over. Read in the glyphs the fonts hold and the
+ * What a font build gets wrong without saying which component did it: one whose glyph is missing is left
+ * out. One that leads back to its own glyph repeats the outlines in the loop; with none there, a TTF or
+ * variable build stops and an OTF glyph is empty. Read in the glyphs the fonts hold and the
  * ones those place; every master is read, whichever fonts were asked for.
  * @param {any} font @returns {string[]}
  */
@@ -62,7 +63,7 @@ export function brokenPlacementNotes(font) {
     : []);
   return [
     ...say(lines.missing, 'Components left out, because the glyph they place is not in the font or not in that master'),
-    ...say(lines.cycle, 'Components that lead back to their own glyph, so their shapes are drawn over and over'),
+    ...say(lines.cycle, 'Components that lead back to their own glyph, so it comes out empty or with its shapes repeated, or the build stops'),
   ];
 }
 
