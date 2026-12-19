@@ -157,6 +157,9 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 .glyph-cells-probe { position: absolute; inset-block-start: 0; inset-inline-start: 0; inline-size: var(--cell-min); block-size: var(--cell-h); visibility: hidden; pointer-events: none; }
 .glyph-cells-row { --r: 0; position: absolute; inset-inline: 0; inset-block-start: calc(var(--r) * (var(--cell-h) + var(--gutter))); display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: var(--gutter); }
 .glyph-cell { display: flex; flex-direction: column; align-items: center; gap: var(--composite-edge); padding: var(--inset); block-size: var(--cell-h); min-inline-size: 0; border: var(--border) solid var(--button-edge, var(--raised-edge)); border-radius: var(--radius); background: var(--button-face, var(--raised-face)); cursor: pointer; }
+/* A glyph's colour label: Glyphs' own colour (src/core/glyphProperties.js), ringed so a light or a dark one shows on any face. */
+:is(.glyph-cell, .grid-cell) { position: relative; }
+.cell-label { --label: transparent; position: absolute; inset-block-start: var(--composite-edge); inset-inline-start: var(--composite-edge); inline-size: calc(var(--mark) / 2); block-size: calc(var(--mark) / 2); border: var(--border) solid var(--line-strong); border-radius: 50%; background: var(--label); }
 .glyph-cell svg { width: 100%; height: var(--thumb-sm); color: var(--ink); }
 .glyph-cell span { max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-ui); line-height: var(--line-ui); color: var(--muted); }
 :is(.glyph-cell, .grid-cell):hover { background: var(--button-face-hover, var(--raised-hover-face)); border-color: var(--button-edge-hover, var(--raised-hover-edge)); }
@@ -770,6 +773,7 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
   :is(.glyph-cell, .grid-cell)[aria-selected="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight; }
   :is(.glyph-cell, .grid-cell)[aria-selected="true"] :is(svg, span) { color: HighlightText; }
   :is(.glyph-cell, .grid-cell)[aria-selected="true"]:focus-visible { outline-color: HighlightText; }
+  .cell-label { forced-color-adjust: none; border-color: CanvasText; }
   .menu-items button:hover, .rail button:hover, .ghost-btn:hover { outline: var(--border) solid ButtonText; outline-offset: calc(-1 * var(--border)); }
   /* A disabled solid is not chosen: it drops Highlight for the system's disabled text. */
   button.primary:disabled { forced-color-adjust: auto; background: ButtonFace; color: GrayText; border-color: GrayText; }

@@ -314,6 +314,20 @@ const READ_MS = 300;
   if (!fc.focused || !fc.selected || fc.focused.bg === fc.selected.bg) fail(`in forced colours a focused cell and the selected cell should differ by more than the ring: ${JSON.stringify(fc)}`);
   else ok(`in forced colours the selected cell is filled (${fc.selected.bg}), the focused one ringed (${fc.focused.outline})`);
 
+  // A colour label marks its cell in both lists, follows an edit and its undo, and is named.
+  await page.evaluate(() => { const s = window.stemma.session; s.canvas.setScene?.('grid'); s.tools.edit([{ op: 'setGlyphProperties', args: { glyph: s.state.glyph, label: 4 } }]); });
+  await frames(3);
+  const labels = () => page.evaluate(() => [...document.querySelectorAll(`[data-glyph="${window.stemma.session.state.glyph}"] .cell-label`)].map((m) => {
+    const a = m.getBoundingClientRect(), c = m.closest('[data-glyph]'), b = c.getBoundingClientRect();
+    return { name: m.getAttribute('aria-label'), color: getComputedStyle(m).backgroundColor, inside: a.width > 4 && a.left >= b.left && a.top >= b.top && a.right <= b.right && a.bottom <= b.bottom, title: c.title.includes('(light green label)') };
+  }));
+  const on = await labels();
+  await page.evaluate(() => document.getElementById('undo').click());
+  await frames(3);
+  const off = await labels();
+  if (on.length !== 2 || on.some((m) => m.name !== 'light green label' || m.color !== 'rgb(171, 242, 97)' || !m.inside || !m.title) || off.length) fail(`a colour label should mark its cell in the pane and the Grid, and go with undo: ${JSON.stringify({ on, off })}`);
+  else ok('a colour label marks its cell in the pane and the Grid, named, and goes with undo');
+
   if (errors.length) fail(`page errors: ${errors.join('; ')}`);
   await browser.close();
   if (failed) { console.error(`${failed} glyph cells check(s) failed`); process.exitCode = 1; }

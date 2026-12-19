@@ -24,6 +24,15 @@ export const LABEL_COLORS = [
   '0.5,0.09,0.79,1', '0.98,0.36,0.67,1', '0.75,0.75,0.75,1', '0.25,0.25,0.25,1',
 ];
 
+/** Each label's colour by name, as Glyphs' scripting reference lists glyph.color (https://docu.glyphsapp.com/, read 18 December 2026). */
+export const LABEL_NAMES = ['red', 'orange', 'brown', 'yellow', 'light green', 'dark green', 'light blue', 'dark blue', 'purple', 'magenta', 'light gray', 'charcoal'];
+
+/** A label's colour for a stylesheet, or null when it is not one of the twelve. @param {number | undefined} label @returns {string | null} */
+export function labelCss(label) {
+  const c = LABEL_COLORS[label ?? -1];
+  return c ? `rgb(${c.split(',').slice(0, 3).map((x) => `${Math.round(Number(x) * 100)}%`).join(' ')})` : null;
+}
+
 /** The label a public.markColor names, or null when it is not one of the twelve. @param {unknown} color */
 export function labelOfColor(color) {
   const i = LABEL_COLORS.indexOf(String(color ?? '').replace(/\s+/g, ''));
