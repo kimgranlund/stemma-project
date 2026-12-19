@@ -398,20 +398,23 @@ export function everyLayer(glyph) {
 }
 
 /**
- * The glyph names a glyph reaches through its components, on any layer (itself excluded unless it loops).
+ * The glyph names a glyph reaches through its components, in every master (itself excluded unless it loops). With an
+ * intermediate's id, a glyph that has a layer there is followed through that layer, as it is drawn there.
  * @param {Font} font
  * @param {string} name
  * @param {Set<string>} [seen]
+ * @param {string | null} [intermediate]
  * @returns {Set<string>}
  */
-export function componentClosure(font, name, seen = new Set()) {
+export function componentClosure(font, name, seen = new Set(), intermediate) {
   const g = font.glyphs[name];
   if (!g) return seen;
-  for (const [, layer] of everyLayer(g)) {
+  const there = intermediate && g.intermediates?.[intermediate];
+  for (const layer of there ? [there] : Object.values(g.layers)) {
     for (const c of layer.components ?? []) {
       if (seen.has(c.base)) continue;
       seen.add(c.base);
-      componentClosure(font, c.base, seen);
+      componentClosure(font, c.base, seen, intermediate);
     }
   }
   return seen;
@@ -433,11 +436,13 @@ export function brokenComponents(font, names) {
     const g = font.glyphs[host];
     if (!g) continue;
     for (const [target, layer] of everyLayer(g)) {
-      const [master] = splitTarget(target);
+      const [master, sub] = splitTarget(target);
+      // A smart layer's own placements are not drawn where the glyph is placed (smart.js), so they cannot loop.
+      const smart = !!sub && layer !== g.intermediates?.[sub];
       for (const c of layer.components ?? []) {
         const base = font.glyphs[c.base];
         const missing = !base || (!isSmart(base) && !base.layers[master]);
-        const loops = !missing && (c.base === host || componentClosure(font, c.base).has(host));
+        const loops = !missing && !smart && (c.base === host || componentClosure(font, c.base, new Set(), sub).has(host));
         if (missing || loops) out.push({ host, target, placement: c.id, base: c.base, reason: missing ? 'missing' : 'cycle' });
       }
     }
