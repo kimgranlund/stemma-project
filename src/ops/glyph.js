@@ -6,7 +6,8 @@
 
 import { makeLayer, componentUsers, mapLayers, unitsPerEmOf } from '../core/model.js';
 import { glyphNameFor, codePointForName, parseCodePoint, guessCategory, glyphNameProblem, planGlyphSet } from '../core/unicode.js';
-import { mustGlyph } from './util.js';
+import { mustGlyph, xmlText, xmlAttr } from './util.js';
+import { applyFields } from '../core/projectFields.js';
 import { NOTE_CONTROL, TAG_CONTROL } from '../core/glyphProperties.js';
 import { renameInKerning, deleteFromKerning } from '../core/kerning.js';
 import { skeletonShapeProblem, heldValuesProblem, drawnOutlines } from '../core/skeleton.js';
@@ -63,6 +64,33 @@ function renameOne(font, g, name, to) {
   }
   updateKerning(font, (/** @type {any} */ m) => renameInKerning(m, name, to));
   return updated;
+}
+
+/**
+ * Carry renames into the places outside the glyphs that list glyph names: the skip-export list, in the masters'
+ * UFO libs and the designspace's <lib>, the designspace's <rules>, and the swaps of derived styles.
+ * Feature code is not in the model, so it is not changed.
+ * @param {any} font @param {Map<string, string>} moves old name to new
+ */
+function carryNames(font, moves) {
+  const SKIP = 'public.skipExportGlyphs';
+  const now = (/** @type {string} */ n) => moves.get(n) ?? n;
+  const listed = (/** @type {any} */ m) => Array.isArray(m.ufo?.lib?.[SKIP]) && m.ufo.lib[SKIP].some((/** @type {string} */ n) => moves.has(n));
+  if (font.masters.some(listed)) {
+    font.masters = font.masters.map((/** @type {any} */ m) => (listed(m) ? { ...m, ufo: { ...m.ufo, lib: { ...m.ufo.lib, [SKIP]: m.ufo.lib[SKIP].map(now) } } } : m));
+  }
+  const inXML = (/** @type {string} */ _, /** @type {string} */ open, /** @type {string} */ raw) => { const to = moves.get(xmlText(raw)); return open + (to === undefined ? raw : xmlAttr(to)); };
+  const extra = (font.designspace?.extra ?? []).map((/** @type {string} */ x) => {
+    if (/^\s*<lib[\s>]/.test(x)) return x.replace(/<key>public\.skipExportGlyphs<\/key>\s*<array>[\s\S]*?<\/array>/, (list) => list.replace(/(<string>)([^<]*)/g, inXML));
+    if (/^\s*<rules[\s>]/.test(x)) return x.replace(/<sub\b[^>]*>/g, (tag) => tag.replace(/(\s(?:name|with)\s*=\s*")([^"]*)/g, inXML).replace(/(\s(?:name|with)\s*=\s*')([^']*)/g, inXML));
+    return x;
+  });
+  if (extra.some((/** @type {string} */ x, /** @type {number} */ i) => x !== font.designspace.extra[i])) font.designspace = { ...font.designspace, extra };
+  const styles = font.settings?.font?.derivedStyles;
+  if (Object.values(styles ?? {}).some((/** @type {any} */ r) => r?.swaps?.some((/** @type {string[]} */ sw) => sw.some((n) => moves.has(n))))) {
+    const next = Object.fromEntries(Object.entries(styles).map(([id, /** @type {any} */ r]) => [id, r?.swaps ? { ...r, swaps: r.swaps.map((/** @type {string[]} */ sw) => sw.map(now)) } : r]));
+    Object.assign(font, applyFields(font, { derivedStyles: next }));
+  }
 }
 
 /**
@@ -245,7 +273,9 @@ export function register(registry) {
       if (problem) return ctx.fail(problem);
       if (to === name) { ctx.warn('sameName', `${name} already has that name`); return {}; }
       if (Object.hasOwn(font.glyphs, to)) return ctx.fail(`${to} already exists`);
-      return { renamed: { [name]: to }, componentsUpdated: renameOne(font, g, name, to) };
+      const componentsUpdated = renameOne(font, g, name, to);
+      carryNames(font, new Map([[name, to]]));
+      return { renamed: { [name]: to }, componentsUpdated };
     },
   });
 
@@ -275,6 +305,7 @@ export function register(registry) {
       if (plan.unchanged.length) ctx.warn('unchanged', `${plan.unchanged.length} name${plan.unchanged.length === 1 ? '' : 's'} had no match and kept: ${plan.unchanged.join(', ')}`);
       const updated = new Set();
       for (const [from, to] of plan.moves) for (const u of renameOne(font, font.glyphs[from], from, to)) updated.add(u);
+      carryNames(font, new Map(plan.moves));
       return { renamed: Object.fromEntries(plan.moves), unchanged: plan.unchanged, componentsUpdated: [...updated] };
     },
   });

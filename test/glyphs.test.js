@@ -11,6 +11,10 @@ import { runCommand } from '../src/agent/cli.js';
 import { createModelTools } from '../src/tools/modelTools.js';
 import { createMemoryFS } from '../src/store/fs.js';
 import { saveProject, loadProject } from '../src/store/project.js';
+import { skipExportGlyphs } from '../src/export/sources.js';
+import { compileFonts } from '../src/export/compile.js';
+import * as opentype from '../src/vendor/opentype/opentype.min.mjs';
+import { readRules } from '../src/formats/designspace.js';
 
 test('unicode: names follow AGLFN for ASCII and Latin-1, uniXXXX otherwise', () => {
   assert.equal(glyphNameFor(0x4b), 'K');
@@ -351,6 +355,50 @@ test('renameGlyphs: components and kerning follow; a chain is refused, since one
   await runCommand(s, 'undo');
   assert.deepEqual(Object.keys(s.font.glyphs), ['n', 'o', 'v']);
   assert.equal(s.state.glyph, 'o');
+});
+
+test('a rename reaches the skip-export list, the designspace rules and derived swaps, and undo puts them back (#609)', async () => {
+  const SKIP = 'public.skipExportGlyphs';
+  const make = (/** @type {boolean} */ inLib) => {
+    const font = /** @type {any} */ (createSampleFont());
+    font.masters = font.masters.map((/** @type {any} */ m) => ({ ...m, ufo: { ...m.ufo, lib: { ...m.ufo?.lib, [SKIP]: ['n', 'o'], other: ['n'] } } }));
+    const rules = '<rules processing="last">\n  <rule name="n">\n    <conditionset><condition name="wght" minimum="500"/></conditionset>\n    <sub name="n" with="v"/>\n    <sub name=\'o\' with=\'n\'/>\n  </rule>\n</rules>';
+    const lib = `<lib>\n  <dict>\n    <key>a</key><string>n</string>\n    <key>${SKIP}</key>\n    <array>\n      <string>n</string>\n      <string>o</string>\n    </array>\n  </dict>\n</lib>`;
+    font.designspace = { ...font.designspace, extra: inLib ? [rules, lib] : [rules] };
+    font.settings = { font: { derivedStyles: { [font.masters[0].id]: { angle: 9, swaps: [['n', 'o'], ['v', 'n']] } } }, agent: {} };
+    return createSession({ font, glyph: 'n' });
+  };
+  /** Everything that lists names, as the app reads it. @param {any} font */
+  const read = (font) => ({
+    skip: [...skipExportGlyphs(font)], libs: font.masters.map((/** @type {any} */ m) => m.ufo.lib[SKIP]), other: font.masters.map((/** @type {any} */ m) => m.ufo.lib.other),
+    subs: readRules(font).rules.flatMap((r) => r.subs), rule: /<rule name="([^"]*)"/.exec(font.designspace.extra[0])?.[1], condition: /<condition name="([^"]*)"/.exec(font.designspace.extra[0])?.[1],
+    key: /<key>a<\/key><string>([^<]*)/.exec(font.designspace.extra[1] ?? '')?.[1], swaps: Object.values(font.settings.font.derivedStyles).map((/** @type {any} */ r) => r.swaps),
+  });
+  for (const inLib of [true, false]) {
+    for (const step of [{ op: 'renameGlyph', args: { glyph: 'n', to: 'm' } }, { op: 'renameGlyphs', args: { glyphs: ['n'], find: 'n', replace: 'm' } }]) {
+      const s = make(inLib);
+      const before = read(s.font);
+      s.tools.edit([step], { why: 'Test' });
+      assert.deepEqual(read(s.font), { ...before, skip: ['m', 'o'], libs: [['m', 'o'], ['m', 'o']], subs: [['m', 'v'], ['o', 'm']], swaps: [[['m', 'o'], ['v', 'm']]] }, `${step.op} ${inLib}`);
+      await runCommand(s, 'undo');
+      assert.deepEqual(read(s.font), before, `${step.op} undone`);
+    }
+  }
+  // A rename of a glyph no list names replaces none of them.
+  const s = make(true);
+  s.tools.edit([{ op: 'createGlyph', args: { glyph: 'x.alt', width: 500 } }], { why: 'Test' });
+  const { masters, designspace } = s.font;
+  s.tools.edit([{ op: 'renameGlyph', args: { glyph: 'x.alt', to: 'x.ss01' } }], { why: 'Test' });
+  assert.equal(s.font.designspace, designspace);
+  assert.deepEqual(s.font.masters, masters);
+  // The exported font leaves the renamed glyph out, as it did before.
+  const t = make(true);
+  for (const g of ['o']) t.tools.edit([{ op: 'renameGlyph', args: { glyph: g, to: 'zero' } }], { why: 'Test' });
+  t.font.designspace = { ...t.font.designspace, extra: t.font.designspace.extra.slice(1) };
+  const { fonts } = await compileFonts(t.font, { format: 'otf', masters: true });
+  const { glyphs } = opentype.parse(new Uint8Array(fonts[0].bytes).buffer);
+  const names = Array.from({ length: glyphs.length }, (_, i) => glyphs.get(i).name);
+  assert.ok(names.includes('v') && !names.includes('zero') && !names.includes('n'), names.join());
 });
 
 test('a rename reaches intermediate and smart layers: their own glyph and the components they place, and undo puts them back (#606)', async () => {
