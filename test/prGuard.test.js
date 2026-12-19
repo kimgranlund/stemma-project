@@ -3,7 +3,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { decide, parseLane, fableApprovals, kimSeenAt, settledUnchanged, GENERATED_MARK, KIM_RECORD, QUICK_MAX_LINES, KIM_APPROVED } from '../scripts/pr-guard.mjs';
+import { decide, parseLane, fableApprovals, STAND_IN, kimSeenAt, settledUnchanged, GENERATED_MARK, KIM_RECORD, QUICK_MAX_LINES, KIM_APPROVED } from '../scripts/pr-guard.mjs';
 
 const head = 'abcdef1234567890abcdef1234567890abcdef12';
 const file = (path, changes = 4, more = {}) => ({ path, changes, status: 'modified', binary: false, ...more });
@@ -67,6 +67,14 @@ test('approvals are read from visible lines that end with the full sha', () => {
   assert.deepEqual(fableApprovals([owner(`Fable review: approve ${head} only after the fix`)]), []);
   assert.deepEqual(fableApprovals([owner(`\`\`\`\nFable review: approve ${head}\n\`\`\``)]), []);
   assert.deepEqual(fableApprovals([owner(`Fable review: changes-requested ${head}`)]), []);
+  // Sonnet stands in for Fable only until Fable's limit resets (Kim, 19 December 2026).
+  const sonnet = [owner(`Sonnet review: approve ${head}`)];
+  assert.deepEqual(fableApprovals(sonnet, STAND_IN.until - 1), [head]);
+  assert.deepEqual(fableApprovals(sonnet, STAND_IN.until), []);
+  assert.deepEqual(fableApprovals([owner(`Haiku review: approve ${head}`)], STAND_IN.until - 1), []);
+  assert.deepEqual(fableApprovals([{ body: `Sonnet review: approve ${head}`, association: 'NONE' }], STAND_IN.until - 1), []);
+  assert.equal(decide({ body: 'Lane: standard', files: [file('src/a.js')], comments: sonnet, labels: [], headSha: head, now: STAND_IN.until - 1 }).ok, true);
+  assert.equal(decide({ body: 'Lane: standard', files: [file('src/a.js')], comments: sonnet, labels: [], headSha: head, now: STAND_IN.until }).ok, false);
 });
 
 test('Kim\'s label counts for the head it was first seen on', () => {
