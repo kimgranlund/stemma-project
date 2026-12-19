@@ -18,6 +18,7 @@
   "public": [
     "boundsControl.js",
     "inspectGuides.js",
+    "keymap.js",
     "measureTool.js",
     "penTool.js",
     "render.js",

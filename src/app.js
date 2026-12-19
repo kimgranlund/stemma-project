@@ -17,6 +17,7 @@ import { createStageHalf, drawHalf, fitHalf } from './canvas/stageHalf.js';
 import { sceneEntryAt } from './canvas/sceneContext.js';
 import { mountTensionControl } from './canvas/tensionControl.js';
 import { mountBoundsControl } from './canvas/boundsControl.js';
+import { IS_MAC } from './canvas/keymap.js';
 import { masterById, layerInView, masterOfTarget, targetLabel, targetSpelling } from './core/model.js';
 import { componentsAt } from './core/interpolate.js';
 import { imageHash } from './core/backgroundImage.js';
@@ -43,6 +44,7 @@ import { mountProposals } from './ui/proposalsPanel.js';
 import { mountInfo } from './ui/infoPanel.js';
 import { mountInspector } from './ui/inspector.js';
 import { mountShortcuts } from './ui/shortcuts.js';
+import { labelKeys } from './ui/keyLabels.js';
 import { mountLog } from './ui/logPanel.js';
 import { mountGlyphCells, cellCounts } from './ui/glyphCells.js';
 import { mountFindMatches } from './ui/findMatches.js';
@@ -67,6 +69,9 @@ try {
   });
 } catch (err) { console.warn('Workers unavailable, font-wide jobs run on the main thread', err); }
 
+// Before anything is mounted: labels name the key the canvas takes, Cmd or Ctrl.
+document.documentElement.toggleAttribute('data-ctrl-keys', !IS_MAC);
+labelKeys(document);
 const session = createSession({ font: createSampleFont(), pool, glyph: 'n' });
 // The chat's images, and the images the open project's layers trace over (src/agent/images.js).
 const chatImages = { draft: createImageDraft(), shelf: createImageShelf() };

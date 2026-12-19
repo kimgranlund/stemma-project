@@ -21,6 +21,7 @@ import { For, Show, createSignal, createMemo } from '../../vendor/solid/solid-js
 import { caltRule, checkPairs, proofTrace, MODES } from '../../core/alternates.js';
 import { defaultProofText } from '../../core/text.js';
 import { defaultMasterOf, masterOfTarget } from '../../core/model.js';
+import { keyText } from '../keyLabels.js';
 
 // Solid's html templates build a <template> when they load, so they load only where there is a
 // document; Node tests import this file for its pure functions.
@@ -145,7 +146,7 @@ export default {
             <button type="button" data-alt-add-view title="Add the glyph in view to the defaults" onClick=${() => add([ui.glyph()])}>${() => `Add ${ui.glyph()}`}</button>
             <button type="button" data-alt-add-found disabled=${() => !found().length} title=${() => (found().length ? `The glyphs of the last find: ${found().join(' ')}` : null)} aria-describedby=${() => (found().length ? null : 'alt-found-hint')} onClick=${() => add(found())}>${() => (found().length ? `Add found glyphs (${found().length})` : 'Add found glyphs')}</button>
           </div>
-          <Show when=${() => !found().length}><p class="muted small" id="alt-found-hint">${'Find glyphs (⌘K, or find in the chat) to add them all at once.'}</p></Show>
+          <Show when=${() => !found().length}><p class="muted small" id="alt-found-hint">${keyText('Find glyphs (⌘K, or find in the chat) to add them all at once.')}</p></Show>
           <label class="field-in"><span class="field-label">Alternates</span>
             <input data-alt-alternates spellcheck="false" autocomplete="off" placeholder="B.ss01 C.ss01" aria-label="Alternates, in the same order" value=${() => fields().alternates} onInput=${(e) => edit('alternates', e.target.value)} />
           </label>

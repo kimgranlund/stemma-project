@@ -650,9 +650,28 @@ async function run(browser, scheme) {
   await page.close();
 }
 
+/** The keys the page names, on a Mac and on Windows: every label follows the platform, and nothing names the other one's key. */
+async function keyLabels(browser, platform, cmd) {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await page.addInitScript((p) => Object.defineProperty(Navigator.prototype, 'platform', { get: () => p }), platform);
+  await page.goto(url);
+  await page.waitForFunction(() => window.stemma?.session && document.querySelector('#shortcuts-sheet'));
+  const said = await page.evaluate(() => ({
+    cmdk: document.querySelector('#cmdk-open kbd').textContent, undo: document.querySelector('#undo').title, redo: document.querySelector('#redo').title,
+    sheet: document.querySelector('[data-open-shortcuts] kbd').textContent, save: document.querySelector('[data-act="save"] kbd').textContent,
+    rows: document.querySelector('#shortcuts-sheet').textContent,
+  }));
+  const want = cmd ? ['⌘K', 'Undo (Cmd-Z)', 'Redo (Cmd-Shift-Z)', '⌘/', '⌘S'] : ['Ctrl-K', 'Undo (Ctrl-Z)', 'Redo (Ctrl-Shift-Z)', 'Ctrl-/', 'Ctrl-S'];
+  const got = [said.cmdk, said.undo, said.redo, said.sheet, said.save];
+  check(got.join() === want.join() && /Cmd|⌘/.test(said.rows) === cmd, `${platform}: the page names ${cmd ? 'Cmd' : 'Ctrl'} keys`, got.join());
+  const wide = await page.evaluate(() => [...document.querySelectorAll('[data-keys], [data-act="save"]')].filter((b) => b.scrollWidth > b.clientWidth + 1).map((b) => b.id || b.dataset.act || 'shortcuts'));
+  check(wide.length === 0, `${platform}: no button cuts its key off`, wide.join());
+  await page.close();
+}
+
 (async () => {
   const browser = await chromium.launch();
-  try { for (const scheme of ['light', 'dark']) await run(browser, scheme); } finally { await browser.close(); }
+  try { for (const scheme of ['light', 'dark']) await run(browser, scheme); await keyLabels(browser, 'MacIntel', true); await keyLabels(browser, 'Win32', false); } finally { await browser.close(); }
   if (failed) { console.error(`${failed} failure(s)`); process.exit(1); }
   console.log('panels smoke passed');
 })();
