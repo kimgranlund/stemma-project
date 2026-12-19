@@ -880,7 +880,9 @@ test('the shortcuts sheet lists every group once, each with rows, and Cmd-/ or C
   assert.equal(opensSheet(/** @type {any} */ ({ key: '/', metaKey: true })), true);
   assert.equal(opensSheet(/** @type {any} */ ({ key: '/', ctrlKey: true })), true);
   assert.equal(opensSheet(/** @type {any} */ ({ key: '/' })), false, 'a bare slash is typing');
-  assert.equal(opensSheet(/** @type {any} */ ({ key: '/', metaKey: true, shiftKey: true })), false);
+  assert.equal(opensSheet(/** @type {any} */ ({ key: '/', code: 'Slash', metaKey: true, shiftKey: true })), false);
+  assert.equal(opensSheet(/** @type {any} */ ({ key: '/', code: 'Digit7', metaKey: true, shiftKey: true })), true, 'a German layout types / with Shift-7');
+  assert.equal(opensSheet(/** @type {any} */ ({ key: '/', code: 'Slash', ctrlKey: true, altKey: true })), false);
 });
 
 test('the inspector names what is selected, and offers the three node types setNodeType takes', () => {
