@@ -44,6 +44,8 @@ const UNDRAWN_FILL = {
   unread: 'the direction of the lines could not be read',
 };
 
+/** What to try when a rebuild's inline does not draw. */
+const TUNE_INLINE = 'if it is too thin, folds or comes too close, tune it (width, endWall); if its strokes cannot be followed, detach it; then compare';
 /** What to tune where rebuilt lines did not draw, by the pattern. */
 const TUNE_FILL = { hatch: 'tune them (tune --step, --weight)', flow: 'tune them (tune --count, --weight)' };
 
@@ -253,27 +255,46 @@ export function referenceTools(shared) {
   }
 
   /**
-   * Whether the lines a rebuild attached draw, in every master (#499, #549): fill with lines planned on
-   * the edit's result, which is the font once applied or the proposal's glyph while it waits, so a
-   * proposal reports it too. lineCount and dropped are the call's master's.
-   * @param {any} applied the edit's result @param {string} glyph @param {any} master the call's master
+   * Whether a treatment a rebuild attached draws, in every master: planned on the edit's result, which is
+   * the font once applied or the proposal's glyph while it waits, so a proposal reports it too.
+   * @param {any} applied the edit's result @param {string} glyph
+   * @param {(layer: any) => any} placementOn the treatment's placement on a layer @param {string} none what to say where there is none
+   * @returns {{ missing: string[], drawn: Map<string, any> }} the masters where it does not draw, each with its reason, and its plan in the others
    */
-  function drewFill(applied, glyph, master, pattern) {
+  function drewTreatment(applied, glyph, placementOn, none) {
     const g = applied?.proposal ? s.proposals.get(applied.proposal)?.after?.[glyph] : s.font.glyphs[glyph];
-    if (!g) return { drawn: false, reason: `no glyph ${glyph} after the edit` };
     /** @type {string[]} */
     const missing = [];
     /** @type {Map<string, any>} */
     const drawn = new Map();
+    if (!g) return { missing: [`no glyph ${glyph} after the edit`], drawn };
     for (const m of s.font.masters) {
       const layer = g.layers[m.id];
       if (!layer) continue;
-      const t = fillPlacement(layer);
+      const t = placementOn(layer);
       const live = t ? liveLayer(layer, treatmentEnv(s.font, m.id), { only: [t.id] }) : null;
       const done = t && live ? live.applied.find((a) => a.id === t.id) : null;
       if (done) drawn.set(m.id, done);
-      else missing.push(`${m.name}: ${(t && live?.skipped.find((k) => k.id === t.id)?.reason) ?? 'no fill with lines'}`);
+      else missing.push(`${m.name}: ${(t && live?.skipped.find((k) => k.id === t.id)?.reason) ?? none}`);
     }
+    return { missing, drawn };
+  }
+
+  /**
+   * Whether the inline a rebuild attached draws, in every master (#537). @param {any} applied @param {string} glyph
+   * @returns {{ drawn: boolean, reason?: string }}
+   */
+  function drewInline(applied, glyph) {
+    const { missing } = drewTreatment(applied, glyph, (layer) => layer.treatments?.find((/** @type {any} */ t) => t.type === 'inline'), 'no inline');
+    return missing.length ? { drawn: false, reason: missing.join('; ') } : { drawn: true };
+  }
+
+  /**
+   * Whether the lines a rebuild attached draw, in every master (#499, #549). lineCount and dropped are the call's master's.
+   * @param {any} applied the edit's result @param {string} glyph @param {any} master the call's master
+   */
+  function drewFill(applied, glyph, master, pattern) {
+    const { missing, drawn } = drewTreatment(applied, glyph, fillPlacement, 'no fill with lines');
     const mine = drawn.get(master.id) ?? drawn.values().next().value;
     return { drawn: !missing.length, ...(missing.length ? { reason: missing.join('; ') } : {}), ...(pattern === 'flow' ? { lines: mine?.count ?? 0 } : { lineCount: mine?.lineCount ?? 0, dropped: mine?.dropped ?? 0 }) };
   }
@@ -345,8 +366,9 @@ export function referenceTools(shared) {
       if (hatch && 'op' in hatch) steps.push(hatch);
       const applied = shared.tools.edit(steps, { why: input.why ?? `Trace the reference into ${glyph}${hatch && 'op' in hatch ? ', with its lines live' : ''}`, glyph, caller });
       const fill = hatch && 'op' in hatch ? drewFill(applied, glyph, master, hatch.args.params.pattern) : null;
-      const step = fill && !fill.drawn ? `the lines did not draw (${fill.reason}); ${TUNE_FILL['lines' in fill ? 'flow' : 'hatch']} or detach them, then compare` : `compare it now${t.inline ? ' (compare reads the image with its channel, and the drawing draws the channel live)' : ''}${fill ? ' (compare judges the letterform without the lines, and reports the lines beside it)' : ''}; the paths are in every master, so derive the others (offsetPaths in that master) once it passes`;
-      return { ...result, ...(fill ? { fill } : {}), ...(hatch && 'note' in hatch ? { fillNote: hatch.note } : {}), applied: summary(applied), next: nextAfter(applied, step) };
+      const channel = t.inline ? drewInline(applied, glyph) : null;
+      const step = channel && !channel.drawn ? `the inline did not draw (${channel.reason}); ${TUNE_INLINE}` : fill && !fill.drawn ? `the lines did not draw (${fill.reason}); ${TUNE_FILL['lines' in fill ? 'flow' : 'hatch']} or detach them, then compare` : `compare it now${t.inline ? ' (compare reads the image with its channel, and the drawing draws the channel live)' : ''}${fill ? ' (compare judges the letterform without the lines, and reports the lines beside it)' : ''}; the paths are in every master, so derive the others (offsetPaths in that master) once it passes`;
+      return { ...result, ...(channel ? { channel } : {}), ...(fill ? { fill } : {}), ...(hatch && 'note' in hatch ? { fillNote: hatch.note } : {}), applied: summary(applied), next: nextAfter(applied, step) };
     }
 
     if (action === 'strokes') {
@@ -372,11 +394,12 @@ export function referenceTools(shared) {
       if (hatch && 'op' in hatch) steps.push(hatch);
       const applied = shared.tools.edit(steps, { why: input.why ?? `Draw ${glyph} from the strokes of the reference${k.inline ? ', with its inline' : ''}${hatch && 'op' in hatch ? ', with its lines live' : ''}`, glyph, caller });
       const fill = hatch && 'op' in hatch ? drewFill(applied, glyph, master, hatch.args.params.pattern) : null;
-      const next = fill && !fill.drawn ? `the lines did not draw (${fill.reason}); ${TUNE_FILL['lines' in fill ? 'flow' : 'hatch']} or detach them, then compare`
+      const channel = k.inline ? drewInline(applied, glyph) : null;
+      const next = channel && !channel.drawn ? `the inline did not draw (${channel.reason}); ${TUNE_INLINE}` : fill && !fill.drawn ? `the lines did not draw (${fill.reason}); ${TUNE_FILL['lines' in fill ? 'flow' : 'hatch']} or detach them, then compare`
         : k.inline
           ? 'check it, then compare it: compare reads the image with its channel, and the drawing draws the channel live; tune the inline (width, endWall) if the channel differs, or read again with inline: false if the image has no inline (a tight loop can look like one)'
           : `check it, then compare it${fill ? ' (compare judges the letterform without the lines, and reports the lines beside it)' : ''}; each stroke is its own path, so remove overlap only when the designer asks`;
-      return { ...result, ...(fill ? { fill } : {}), ...(hatch && 'note' in hatch ? { fillNote: hatch.note } : {}), applied: summary(applied), next: nextAfter(applied, next) };
+      return { ...result, ...(channel ? { channel } : {}), ...(fill ? { fill } : {}), ...(hatch && 'note' in hatch ? { fillNote: hatch.note } : {}), applied: summary(applied), next: nextAfter(applied, next) };
     }
 
     if (action === 'compare') {

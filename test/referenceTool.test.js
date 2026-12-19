@@ -11,6 +11,7 @@ import { createModelTools } from '../src/tools/modelTools.js';
 import { registry } from '../src/kernel/index.js';
 import { pathDirection } from '../src/core/model.js';
 import { BOLT_M, renderPNG } from './fixtures/referenceShapes.js';
+import { encodeRGBPNG } from '../src/reference/png.js';
 
 async function setup() {
   const session = createSession({ font: createSampleFont(), glyph: 'n' });
@@ -583,4 +584,55 @@ test('lines that follow the form (#549): where flow lines are refused, the next 
   const t = await call({ action: 'trace', glyph: 'C.line' });
   assert.deepEqual([t.fill.drawn, t.fill.lines], [false, 0]);
   assert.match(t.next, /tune --count, --weight/);
+});
+
+/** An H, 300 x 360 pixels, whose 60-pixel stems carry a 10-pixel channel, with a bar of the given thickness. @param {number} bar */
+async function inlineH(bar) {
+  const W = 300, H = 360, ink = [[40, 30, 100, 330], [200, 30, 260, 330], [100, 175, 200, 175 + bar]], paper = [[65, 55, 75, 305], [225, 55, 235, 305]];
+  const has = (/** @type {number[][]} */ boxes, /** @type {number} */ x, /** @type {number} */ y) => boxes.some((b) => x >= b[0] && x < b[2] && y >= b[1] && y < b[3]);
+  const rgb = new Uint8Array(W * H * 3).fill(255);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (has(ink, x, y) && !has(paper, x, y)) rgb.fill(0, (y * W + x) * 3, (y * W + x) * 3 + 3);
+  const session = createSession({ font: createSampleFont(), glyph: 'n' }), shelf = createImageShelf();
+  session.useImages(shelf);
+  const att = await makeAttachment({ bytes: await encodeRGBPNG(W, H, rgb), width: W, height: H, name: 'h.png' });
+  shelf.keep(att);
+  const call = async (/** @type {any} */ input) => /** @type {any} */ (await session.tools.reference(input));
+  await call({ action: 'calibrate', image: att.ref, glyph: 'H.inline', height: 700, left: 0 });
+  return { session, call };
+}
+
+test('strokes and trace say whether the inline they attach draws, and why not (#537)', async () => {
+  for (const action of ['strokes', 'trace']) {
+    // A 12-pixel bar is too thin for a channel as wide as the stems'.
+    const thin = await inlineH(12), r = await thin.call({ action, glyph: 'H.inline' });
+    assert.ok(r.inline, `${action} reads the inline`);
+    assert.equal(r.channel.drawn, false);
+    for (const m of ['Light', 'Bold']) assert.match(r.channel.reason, new RegExp(`${m}: the stroke near .* is too thin for an inline`));
+    assert.match(r.next, /^the inline did not draw \(Light: .*\); if it is too thin, folds or comes too close, tune it \(width, endWall\); if its strokes cannot be followed, detach it; then compare$/);
+    const thick = await inlineH(45), ok = await thick.call({ action, glyph: 'H.inline' });
+    assert.deepEqual(ok.channel, { drawn: true });
+    assert.doesNotMatch(ok.next, /did not draw/);
+  }
+  // While the drawing waits for the person, the proposal's glyph is judged.
+  const held = await inlineH(12);
+  held.session.font.settings.agent.alwaysPropose.push('attachTreatment');
+  const w = JSON.parse(String((await createModelTools(registry).dispatch(held.session, 'reference', { action: 'trace', glyph: 'H.inline' })).content));
+  assert.ok(w.applied.proposal, 'the drawing waits');
+  assert.equal(held.session.font.glyphs['H.inline'].layers['m-light'].paths.length, 0, 'nothing is drawn yet');
+  assert.match(w.channel.reason, /too thin for an inline/);
+});
+
+test('strokes with replace takes a treatment on a junction with the paths it sat on, in one undo step (#537)', async () => {
+  const { session, call } = await inlineH(45);
+  const types = () => session.font.glyphs['H.inline'].layers['m-light'].treatments?.map((/** @type {any} */ t) => [t.type, Object.keys(t.target)[0]]) ?? [];
+  const bar = (/** @type {number[][]} */ points) => ({ op: 'addPath', glyph: 'H.inline', args: { points, closed: true } });
+  session.tools.edit([bar([[0, 0], [100, 0], [100, 700], [0, 700]]), bar([[50, 300], [400, 300], [400, 400], [50, 400]])], { why: 'Two bars', glyph: 'H.inline' });
+  await session.tools.apply('inkTrap', 'H.inline / all >> corner[concave]', { depth: 20 });
+  const trapped = types();
+  assert.ok(trapped.length && trapped.every(([type, on]) => type === 'inkTrap' && on === 'junction'), `traps on junctions: ${JSON.stringify(trapped)}`);
+  const r = await call({ action: 'strokes', glyph: 'H.inline', replace: true });
+  assert.deepEqual(types(), [['inline', 'shape']], 'only the inline read from the image is left');
+  assert.deepEqual(r.channel, { drawn: true });
+  session.tools.history('undo');
+  assert.deepEqual(types(), trapped, 'one undo brings the traps back');
 });

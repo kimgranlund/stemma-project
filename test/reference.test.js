@@ -297,6 +297,12 @@ test('#461 slice 3: inlineOf reads an inline H as its envelope plus the channel,
   // A slot wider than the walls beside it (a stencil cut, or a counter) is no inline.
   const wide = [[55, 55, 85, 305], [215, 55, 245, 305], [85, 172.5, 215, 192.5]];
   assert.equal(inlineOf(maskOf(hInk, wide), W, H).inline, false, 'a slot half the stroke wide is no inline');
+  // Near the limits (#537): a channel may be 0.8 of the wall beside it, and must run along half the strokes.
+  const stems = (/** @type {number} */ across, /** @type {number} */ y0, /** @type {number} */ y1) => [70, 230].map((x) => [x - across / 2, y0, x + across / 2, y1]);
+  assert.equal(inlineOf(maskOf(hInk, stems(16, 55, 305)), W, H).inline, true, 'a channel 0.73 of its wall is an inline');
+  assert.equal(inlineOf(maskOf(hInk, stems(18, 55, 305)), W, H).inline, false, 'a channel 0.86 of its wall is none');
+  assert.equal(inlineOf(maskOf(hInk, stems(10, 90, 270)), W, H).inline, true, 'channels along 0.55 of the strokes are an inline');
+  assert.equal(inlineOf(maskOf(hInk, stems(10, 100, 260)), W, H).inline, false, 'channels along 0.49 of the strokes are none');
   // The other eval images: none carries an inline.
   for (const f of ['hatched-zero', 'monoline-ho', 'n-sketch', 'bolt-m']) {
     const r = readReference(await decodeImage(new Uint8Array(readFileSync(new URL(`../evals/images/${f}.png`, import.meta.url)))));
