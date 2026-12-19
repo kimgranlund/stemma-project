@@ -62,6 +62,9 @@ async function run(browser, scheme) {
   // Each traced glyph is a row (input, output, advance); the glyph before it, the rule and the origin are in its title.
   const rows = await page.$$eval('.alternates-trace li', (lis) => lis.map((li) => [...li.querySelectorAll('code, .row-value')].map((c) => c.textContent.trim()).concat(li.dataset.rule ?? '', (li.title.match(/origin (\d+)/) ?? [])[1]).join('|')));
   expect(rows.join(' / ') === 'n|n|560||0 / o|o|560||560 / o|o.ss01|580|calt|1120 / n|n|560||1700', scheme, 'the trace of noon replaces the second o and moves the last n', rows.join(' / '));
+  // Without its colour a replaced row still says which rule replaced it, and the arrow and the advance are read as words.
+  const spoken = await page.$$eval('.alternates-trace li', (lis) => lis.map((li) => { const c = li.cloneNode(true); for (const x of c.querySelectorAll('[aria-hidden="true"]')) x.remove(); return c.textContent.replace(/\s+/g, ' ').trim(); }));
+  expect(spoken[2] === 'o becomes o.ss01 by calt advance 580' && spoken[0] === 'n becomes n advance 560', scheme, 'the trace reads as words and names the rule', JSON.stringify(spoken));
   await contrast(page, scheme, 'pane');
   await shot('pane');
 
@@ -95,10 +98,14 @@ async function run(browser, scheme) {
   await page.click('[data-alt-delete]');
   await page.waitForTimeout(100);
   expect(/Done: Delete the contextual alternates rule/.test(await pane.innerText()), scheme, 'Delete keeps its note');
+  // With nothing found, the pane says how to find glyphs; with a find, the hint goes.
+  const hint = () => page.isVisible('#alt-found-hint');
+  const hinted = await hint();
   // Capture: the glyphs of a find become the defaults, and a suffix names their alternates.
   await page.evaluate(async () => { await stemma.session.tools.find('o,n / all >> node'); });
   await page.waitForTimeout(100);
   const foundLabel = await page.innerText('[data-alt-add-found]');
+  expect(hinted && !(await hint()), scheme, 'the find hint shows until there is a find');
   await page.click('[data-alt-add-found]');
   await page.click('[data-alt-by-suffix]');
   await page.waitForTimeout(50);
