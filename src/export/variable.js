@@ -75,6 +75,23 @@ const regionKey = (r) => r.map((t) => t.join(':')).join('|');
 const regionOf = (support, axes) => axes.map((a) => support[a.tag] ?? [0, 0, 0]);
 
 /**
+ * Which masters to name where some pair a path another way than the rest: the fewer of the two groups are the odd ones,
+ * so one bad master is named even where it comes first. With as many on each side, neither is known to be wrong.
+ * @param {boolean[]} differs whether each master pairs otherwise than the first @param {string[]} labels
+ */
+function oddMasters(differs, labels) {
+  const groups = [true, false].map((v) => labels.filter((_, k) => differs[k] === v));
+  const [odd, rest] = groups[0].length <= groups[1].length ? groups : groups.reverse();
+  return { odd: odd.join(', '), other: rest.join(', '), tie: odd.length === rest.length };
+}
+
+/** A flattened path as its designer finds it: by its id, and the component it comes from ('c3:p1'). @param {string} id @param {any} layer */
+function pathName(id, layer) {
+  const parts = id.split(':'), comp = parts.length > 1 && layer.components?.find((/** @type {any} */ c) => c.id === parts[0]);
+  return `path ${parts[parts.length - 1]}${comp ? ` of its component ${comp.base}` : ''}`;
+}
+
+/**
  * The glyph in every master that has it, as TrueType data: { kind: 'composite', comps: [[{ base, transform }]] }
  * or { kind: 'simple', contours: [[[{ x, y, on }]]] } (outer index: master), or { problem }, which names masters by `labels`.
  */
@@ -97,12 +114,19 @@ function compatibleGlyph(name, layers, flats, exported, maxErr, labels) {
   /** @type {string[]} */
   const hints = [];
   for (let i = 0; i < n; i++) {
-    const at = (/** @type {number} */ k) => paths[k][i].points;
-    for (let k = 1; k < paths.length; k++) {
-      if (at(k).length !== at(0).length || at(k).some((p, j) => p.kind !== at(0)[j].kind)) continue; // the segments below say how they differ
-      const mismatch = pairingMismatch(paths[0][i], paths[k][i]);
-      if (mismatch === 'reversed') return { problem: `path ${i + 1} runs the other way in ${labels[k]} than in ${labels[0]}; reverse it there` };
-      if (mismatch === 'start') hints.push(`${name}: path ${i + 1} starts at another node in ${labels[k]} than in ${labels[0]}, so it distorts between them; set its start node there.`);
+    const ref = paths[0][i].points;
+    const found = paths.map((ps) => {
+      const pts = ps[i].points;
+      // Where the points differ in kind or number, the segments below say how.
+      return pts.length === ref.length && pts.every((p, j) => p.kind === ref[j].kind) ? pairingMismatch(paths[0][i], ps[i]) : null;
+    });
+    if (found.includes('reversed')) {
+      const { odd, other, tie } = oddMasters(found.map((m) => m === 'reversed'), labels);
+      return { problem: `${pathName(paths[0][i].id, layers[0])} runs the other way in ${odd} than in ${other}; reverse it ${tie ? 'in one of them' : 'there'}` };
+    }
+    if (found.includes('start')) {
+      const { odd, other, tie } = oddMasters(found.map((m) => m === 'start'), labels);
+      hints.push(`${name}: ${pathName(paths[0][i].id, layers[0])} starts at another node in ${odd} than in ${other}, so it distorts between them; set its start node ${tie ? 'in one of them' : 'there'}.`);
     }
   }
   const flips = directionFlips(paths[0]);

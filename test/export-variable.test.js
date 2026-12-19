@@ -407,25 +407,49 @@ test('variable export: incompatible masters and a single master are refused with
 test('variable export: a path reversed in one master is refused, one started elsewhere is noted, each with the fix (#524)', async () => {
   const { tree, font } = await loadFixture();
   const { registry } = await import('../src/kernel/index.js');
-  const black = font.masters.find((/** @type {any} */ m) => m.name === 'Black').id;
-  const first = font.masters[0].name;
-  /** @param {string} op @param {(path: any) => any} args */
-  const withH = (op, args) => {
-    const f = structuredClone(font), path = f.glyphs.H.layers[black].paths[0];
-    f.glyphs.H.layers[black] = registry.get(op).fn(f.glyphs.H.layers[black], args(path), {}).layer;
+  const names = font.masters.map((/** @type {any} */ m) => m.name);
+  const others = (/** @type {string[]} */ odd) => names.filter((/** @type {string} */ n) => !odd.includes(n)).join(', ');
+  /** The font exported with an op run on H's first path in some masters. @param {string[]} masters @param {string} op @param {(path: any) => any} args @param {any[]} [keep] */
+  const withH = (masters, op, args, keep = font.masters) => {
+    const f = structuredClone(font);
+    for (const m of f.masters.filter((/** @type {any} */ x) => masters.includes(x.name))) {
+      const l = f.glyphs.H.layers[m.id];
+      f.glyphs.H.layers[m.id] = registry.get(op).fn(l, args(l.paths[0]), {}).layer;
+    }
+    f.masters = f.masters.filter((/** @type {any} */ m) => keep.some((k) => k.id === m.id));
     return compileVariable(f, { tree, srcDir: 'src', now: NOW });
   };
-  await assert.rejects(withH('reversePath', (p) => ({ path: p.id })), (/** @type {Error} */ e) => {
-    assert.ok(e.message.includes(`H (path 1 runs the other way in Black than in ${first}; reverse it there)`), e.message);
-    return true;
-  });
+  /** @param {Promise<any>} run @param {string} text */
+  const refused = (run, text) => assert.rejects(run, (/** @type {Error} */ e) => { assert.ok(e.message.includes(text), e.message); return true; });
+  const reverse = (/** @type {any} */ p) => ({ path: p.id });
+  const id = font.glyphs.H.layers[font.masters[0].id].paths[0].id;
+  // The one odd master is named, also where it comes first and the rest are compared with it.
+  for (const odd of ['Black', names[0]]) await refused(withH([odd], 'reversePath', reverse), `H (path ${id} runs the other way in ${odd} than in ${others([odd])}; reverse it there)`);
+  // Hflip draws H through a component it decomposes: the component is named, not a path Hflip lacks.
+  await refused(withH(['Black'], 'reversePath', reverse), `(path ${id} of its component H runs the other way in Black`);
   // A node more in one master is named as that, before any pairing.
-  await assert.rejects(withH('insertNode', (p) => ({ segment: `s${p.points[1].id.slice(1)}` })), /H \(path 1 has a line in one master where another has a curve, or more segments\)/);
-  const nodes = (/** @type {any} */ p) => p.points.filter((/** @type {any} */ q) => q.kind === 'node');
-  const moved = await withH('setStartNode', (p) => ({ id: nodes(p)[1].id }));
-  const note = `H: path 1 starts at another node in Black than in ${first}, so it distorts between them; set its start node there.`;
-  assert.ok(moved.notes.includes(note), moved.notes.join('\n'));
+  await refused(withH(['Black'], 'insertNode', (p) => ({ segment: `s${p.points[1].id.slice(1)}` })), 'H (path 1 has a line in one master where another has a curve, or more segments)');
+  const second = (/** @type {any} */ p) => ({ id: p.points.filter((/** @type {any} */ q) => q.kind === 'node')[1].id });
+  for (const odd of ['Black', names[0]]) {
+    const { notes } = await withH([odd], 'setStartNode', second);
+    assert.deepEqual(notes.filter((/** @type {string} */ n) => n.startsWith('H: ') && n.includes('another node')), [`H: path ${id} starts at another node in ${odd} than in ${others([odd])}, so it distorts between them; set its start node there.`]);
+  }
   assert.ok(!(await loadFixture()).built.notes.some((/** @type {string} */ n) => /another node/.test(n)), 'no note where the starts agree');
+});
+
+test('variable export: with two masters, neither is said to be the wrong one (#524)', async () => {
+  const { registry } = await import('../src/kernel/index.js');
+  const { makeLayer } = await import('../src/core/model.js');
+  const metrics = { ascender: 750, descender: -250, xHeight: 500, capHeight: 700 };
+  const L = (/** @type {number} */ x) => [[0, 0], [x, 0], [x, 100], [100, 100], [100, 500], [0, 500]];
+  const layer = (/** @type {string} */ m, /** @type {number} */ x) => makeLayer('L', m, x + 50, [{ closed: true, points: L(x) }]);
+  const bold = layer('b', 400);
+  const font = {
+    familyName: 'Two', unitsPerEm: 1000, rev: 0,
+    masters: [{ id: 'a', name: 'Light', location: { wght: 100 }, metrics }, { id: 'b', name: 'Bold', location: { wght: 900 }, metrics }],
+    glyphs: { L: { name: 'L', unicodes: [76], layers: { a: layer('a', 300), b: registry.get('reversePath').fn(bold, { path: bold.paths[0].id }, {}).layer } } },
+  };
+  await assert.rejects(compileVariable(font), /L \(path p1 runs the other way in Bold than in Light; reverse it in one of them\)/);
 });
 
 test('variable export: a Glyphs file with smart components builds, drawn out at each master (GlyphsUnitTestSans3 h, m, n)', async () => {
