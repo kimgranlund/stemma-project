@@ -7,6 +7,7 @@
 import { makeLayer } from '../core/model.js';
 import { applyFields } from '../core/projectFields.js';
 import { mustBeValid } from './master.js';
+import { xmlText, xmlAttr } from './util.js';
 import { partProblem, namesProblem, BUILTIN_PARTS, expandParts, skeletonPartsOf } from '../core/parts.js';
 import { recipeProblem, compileRecipe } from '../core/letterRecipes.js';
 import { FEATURES_FROM_NAMES_KEY, NAME_FEATURES, NAME_FEATURE_TAG, featuresFromNamesOf } from '../core/nameFeatures.js';
@@ -48,8 +49,6 @@ const masterRecord = {
 
 /** The file name Glyphs and glyphsLib give a variable font setting: the family, "-" and its name unless Regular, and VF, without spaces. */
 const glyphsVFName = (/** @type {string} */ family, /** @type {string} */ vfName) => `${family}${vfName !== 'Regular' ? `-${vfName}` : ''}VF`.replace(/ /g, '');
-const xmlText = (/** @type {string} */ s) => s.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
-const xmlAttr = (/** @type {string} */ s) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 
 /** The system spec's values: what draw reads instead of measuring (src/draw/measure.js). */
 const SYSTEM_KEYS = /** @type {[string, string][]} */ ([

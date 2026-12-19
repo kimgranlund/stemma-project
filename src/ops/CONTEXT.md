@@ -10,6 +10,6 @@ One file per thing an op acts on. Outlines: `node.js`, `handle.js`, `segment.js`
 
 **Settled decisions** ([docs/INDEX.md](../../docs/INDEX.md)): SD2.
 
-**Design decisions that name this folder** (each doc's Decisions section, by date): [code-rubric.md](../../docs/design/code-rubric.md) 2026-12-12, 2026-12-16; [glyph-creation.md](../../docs/design/glyph-creation.md) 2026-12-16; [masters-and-axes.md](../../docs/design/masters-and-axes.md) 2026-12-13.
+**Design decisions that name this folder** (each doc's Decisions section, by date): [code-rubric.md](../../docs/design/code-rubric.md) 2026-12-12, 2026-12-16; [glyph-creation.md](../../docs/design/glyph-creation.md) 2026-12-16, 2026-12-19; [masters-and-axes.md](../../docs/design/masters-and-axes.md) 2026-12-13.
 
 <!-- end of generated part -->

@@ -7,9 +7,12 @@
 //           font.masters travels in the entry's own masters record (with kerning and metrics).
 //   fields  the exact leaves an edit changes, for review and for stale checks:
 //           familyName, defaultMaster, designspace, system, derivedStyles/<targetId>,
+//           designspace/settings (only what it keeps as text changed: its rules, its lib, its variable fonts),
 //           masters/<id> (a master added or deleted), masters/<id>/name,
 //           masters/<id>/metrics/<key>, masters/<id>/zones/<key>, masters/<id>/location/<tag>,
-//           masters/<id>/fontinfo/<UFO key> and masters/<id>/lib/<com.stemma.* key>.
+//           masters/<id>/fontinfo/<UFO key>, masters/<id>/lib/<com.stemma.* key> and
+//           masters/<id>/lib/public.skipExportGlyphs, which a rename changes. designspace,
+//           designspace/settings and the skip-export list say that they changed, not from what to what.
 //           A missing before or after means absent, so absent, null, [] and 0 stay apart in JSON.
 //
 // Keys are made here from the font, never taken from a caller: there are no raw property paths.
@@ -85,8 +88,9 @@ const FONTINFO_WORDS = {
   openTypeHheaAscender: 'hhea ascender', openTypeHheaDescender: 'hhea descender', openTypeHheaLineGap: 'hhea line gap',
   openTypeOS2WinAscent: 'win ascent', openTypeOS2WinDescent: 'win descent', openTypeOS2Selection: 'OS/2 selection flags (bit 7: Use Typo Metrics)',
 };
+const SKIP_KEY = 'public.skipExportGlyphs';
 /** @type {Record<string, string>} */
-const LIB_WORDS = { 'com.stemma.featuresFromNames': 'features from glyph names' };
+const LIB_WORDS = { 'com.stemma.featuresFromNames': 'features from glyph names', [SKIP_KEY]: 'glyphs left out of the export' };
 
 /** @type {('metrics' | 'zones' | 'location')[]} */
 const MASTER_PARTS = ['metrics', 'zones', 'location'];
@@ -125,17 +129,22 @@ export function fieldChanges(a, b) {
         if (p === q) continue;
         for (const k of new Set([...Object.keys(p), ...Object.keys(q)])) push(`masters/${id}/${part}/${k}`, p[k], q[k]);
       }
-      // UFO font info (line metrics and the rest) and Stemma's own keys in the master lib.
+      // UFO font info (line metrics and the rest), and Stemma's own keys in the master lib.
       /** @type {Record<string, any>} */
       const fi = x.ufo?.fontinfo ?? {}, fj = y.ufo?.fontinfo ?? {};
       if (fi !== fj) for (const k of new Set([...Object.keys(fi), ...Object.keys(fj)])) push(`masters/${id}/fontinfo/${k}`, fi[k], fj[k]);
       /** @type {Record<string, any>} */
       const li = x.ufo?.lib ?? {}, lj = y.ufo?.lib ?? {};
       if (li !== lj) for (const k of new Set([...Object.keys(li), ...Object.keys(lj)])) if (k.startsWith('com.stemma.')) push(`masters/${id}/lib/${k}`, li[k], lj[k]);
+      // Listed, so a proposal that renames a glyph in it is accepted whole; the list itself can be long.
+      if (li !== lj && !same(li[SKIP_KEY], lj[SKIP_KEY])) out.push({ key: `masters/${id}/lib/${SKIP_KEY}` });
     }
   }
   push('defaultMaster', a.defaultMaster, b.defaultMaster);
-  if (a.designspace !== b.designspace && !same(a.designspace, b.designspace)) out.push({ key: 'designspace' });
+  if (a.designspace !== b.designspace && !same(a.designspace, b.designspace)) {
+    const bare = (/** @type {any} */ d) => ({ ...d, extra: null });
+    out.push({ key: a.designspace && b.designspace && same(bare(a.designspace), bare(b.designspace)) ? 'designspace/settings' : 'designspace' });
+  }
   const sys = PROJECT_FIELDS.system;
   if (sys.get(a) !== sys.get(b)) push('system', sys.get(a), sys.get(b));
   const ds = PROJECT_FIELDS.derivedStyles;
@@ -157,7 +166,7 @@ export function fieldLabel(font, key) {
   const masterName = (mid) => font.masters.find((m) => m.id === mid)?.name ?? mid;
   if (head === 'familyName') return 'family name';
   if (head === 'defaultMaster') return 'default master';
-  if (head === 'designspace') return 'axes and instances';
+  if (head === 'designspace') return id === 'settings' ? 'designspace settings' : 'axes and instances';
   if (head === 'system') return 'system spec';
   if (head === 'derivedStyles') return `${font.masters.find((m) => m.id === id)?.name ?? (font.designspace?.instances ?? []).find((/** @type {{ id?: string, styleName?: string }} */ i) => i.id === id)?.styleName ?? id} italic`;
   if (head === 'masters' && !part) return `master ${masterName(id)}`;
@@ -249,5 +258,5 @@ function cyrb53(str) {
 export function fieldLines(font, fields) {
   /** @param {any} v */
   const show = (v) => (v === undefined ? 'none' : JSON.stringify(v));
-  return labelledFields(font, fields).map((f) => (f.key === 'designspace' ? `${f.label} changed` : `${f.label}: ${show(f.before)} → ${show(f.after)}`));
+  return labelledFields(font, fields).map((f) => (f.key.startsWith('designspace') || f.key.endsWith(`/${SKIP_KEY}`) ? `${f.label} changed` : `${f.label}: ${show(f.before)} → ${show(f.after)}`));
 }
