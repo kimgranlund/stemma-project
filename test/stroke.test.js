@@ -1411,16 +1411,67 @@ test('stroke: a trim is refused where its outline strays further from the stroke
   assert.ok(plan.joins.every((j) => j.left !== 'trim' && j.right !== 'trim'), 'the closed figure-eight');
 });
 
-test('stroke: a trim on a closed stroke gets no cell wrong deeper than CUT_DEPTH (#488, the 12-node star)', () => {
+/** Closed fuzz seed 1, star 8: a 12-node star whose untrimmed outline is wrong deep in the loops at every inner node. */
+const STAR_8 = { points: [[504.81, 204.12, 'smooth'], [536.03, 210.48, 'o'], [506.34, 270.43, 'o'], [530.2, 291.55, 'smooth'], [554.06, 312.66, 'o'], [609.95, 275.91, 'o'], [620.06, 306.13, 'smooth'], [630.16, 336.35, 'o'], [563.4, 340.6, 'o'], [557.04, 371.83, 'smooth'], [550.68, 403.05, 'o'], [610.46, 433.08, 'o'], [589.34, 456.94, 'smooth'], [568.22, 480.8, 'o'], [531.15, 425.11, 'o'], [500.93, 435.21, 'smooth'], [470.72, 445.31, 'o'], [474.6, 512.1, 'o'], [443.37, 505.74, 'smooth'], [412.15, 499.38, 'o'], [441.85, 439.43, 'o'], [417.99, 418.32, 'smooth'], [394.13, 397.2, 'o'], [338.23, 433.95, 'o'], [328.13, 403.73, 'smooth'], [318.02, 373.52, 'o'], [384.79, 369.26, 'o'], [391.15, 338.04, 'smooth'], [397.51, 306.82, 'o'], [337.73, 276.78, 'o'], [358.85, 252.92, 'smooth'], [379.96, 229.07, 'o'], [417.03, 284.75, 'o'], [447.25, 274.65, 'smooth'], [477.47, 264.55, 'o'], [473.59, 197.76, 'o']], widths: [{ Light: 97.16, Bold: 116.43 }, { Light: 105.06, Bold: 125.9 }, { Light: 97.27, Bold: 116.56 }, { Light: 63.08, Bold: 75.59 }, { Light: 67.55, Bold: 80.95 }, { Light: 111.3, Bold: 133.37 }, { Light: 89.57, Bold: 107.33 }, { Light: 85.43, Bold: 102.38 }, { Light: 75.77, Bold: 90.8 }, { Light: 61.73, Bold: 73.98 }, { Light: 105.21, Bold: 126.07 }, { Light: 121.87, Bold: 146.04 }], join: 'round' };
+
+test('stroke: a trim on a closed stroke gets no cell wrong deeper than its cut depth (#488, the 12-node star)', () => {
   // Closed fuzz seed 1, star 8. Its untrimmed outline is wrong deep in the loops at every inner node, so measured worst
   // against worst a trim was let cut the outer side of a lobe 8 units into real ink in Light; (618, 432) lies 7 units
   // inside the swept stroke and was paper.
-  const st = { points: [[504.81, 204.12, 'smooth'], [536.03, 210.48, 'o'], [506.34, 270.43, 'o'], [530.2, 291.55, 'smooth'], [554.06, 312.66, 'o'], [609.95, 275.91, 'o'], [620.06, 306.13, 'smooth'], [630.16, 336.35, 'o'], [563.4, 340.6, 'o'], [557.04, 371.83, 'smooth'], [550.68, 403.05, 'o'], [610.46, 433.08, 'o'], [589.34, 456.94, 'smooth'], [568.22, 480.8, 'o'], [531.15, 425.11, 'o'], [500.93, 435.21, 'smooth'], [470.72, 445.31, 'o'], [474.6, 512.1, 'o'], [443.37, 505.74, 'smooth'], [412.15, 499.38, 'o'], [441.85, 439.43, 'o'], [417.99, 418.32, 'smooth'], [394.13, 397.2, 'o'], [338.23, 433.95, 'o'], [328.13, 403.73, 'smooth'], [318.02, 373.52, 'o'], [384.79, 369.26, 'o'], [391.15, 338.04, 'smooth'], [397.51, 306.82, 'o'], [337.73, 276.78, 'o'], [358.85, 252.92, 'smooth'], [379.96, 229.07, 'o'], [417.03, 284.75, 'o'], [447.25, 274.65, 'smooth'], [477.47, 264.55, 'o'], [473.59, 197.76, 'o']], widths: [{ Light: 97.16, Bold: 116.43 }, { Light: 105.06, Bold: 125.9 }, { Light: 97.27, Bold: 116.56 }, { Light: 63.08, Bold: 75.59 }, { Light: 67.55, Bold: 80.95 }, { Light: 111.3, Bold: 133.37 }, { Light: 89.57, Bold: 107.33 }, { Light: 85.43, Bold: 102.38 }, { Light: 75.77, Bold: 90.8 }, { Light: 61.73, Bold: 73.98 }, { Light: 105.21, Bold: 126.07 }, { Light: 121.87, Bold: 146.04 }], join: 'round' };
+  const st = STAR_8;
   const skeleton = { points: st.points, closed: true };
   const plan = strokePlan(skeleton, { join: st.join, masters: ['Light', 'Bold'].map((m) => ({ skeleton, widths: st.widths.map((w) => w[m]) })) });
   assert.ok(plan.joins.some((j) => j.left === 'trim' || j.right === 'trim'), 'still trimmed where the cut is shallow');
   const { paths } = expandStroke(skeleton, { widths: st.widths.map((w) => w.Light), plan });
   assert.notEqual(windingAt(paths, 618, 432), 0);
+});
+
+/** A fuzz stroke with its points and widths scaled about the origin. */
+function scaledStroke(st, k) {
+  return { ...st, points: st.points.map(([x, y, t]) => (t ? [x * k, y * k, t] : [x * k, y * k])), widths: st.widths.map((w) => ({ Light: w.Light * k, Bold: w.Bold * k })) };
+}
+/** A closed fuzz stroke's plan, made from both masters. */
+function closedPlan(st) {
+  const skeleton = { points: st.points, closed: true };
+  return strokePlan(skeleton, { join: st.join, masters: ['Light', 'Bold'].map((m) => ({ skeleton, widths: st.widths.map((w) => w[m]) })) });
+}
+/** Which side of each join is trimmed, as one string to compare. */
+const trimsOf = (plan) => plan.joins.map((j) => (j.left === 'trim' ? 'L' : '') + (j.right === 'trim' ? 'R' : '')).join('|');
+
+test('stroke: a closed shape is trimmed at the same joins at 1×, 2× and 4× (#543)', () => {
+  // Closed fuzz seed 1, rounds 72 and 77. With a cut depth of 2 units at any size, both were trimmed at 1× and refused at
+  // 4×, where the measure's own error grows with the shape; a depth that grows with the half-width keeps them trimmed.
+  const rounds = {
+    72: { points: [[335.82, 80.58, 'smooth'], [367.31, 80.58, 'o'], [392.83, 211.71, 'o'], [392.83, 373.47, 'smooth'], [392.83, 535.24, 'o'], [367.31, 666.37, 'o'], [335.82, 666.37, 'smooth'], [304.34, 666.37, 'o'], [278.82, 535.24, 'o'], [278.82, 373.47, 'smooth'], [278.82, 211.71, 'o'], [304.34, 80.58, 'o']], widths: [{ Light: 147.51, Bold: 375.36 }, { Light: 7.17, Bold: 18.25 }, { Light: 131.12, Bold: 333.64 }, { Light: 30.02, Bold: 76.39 }], join: 'miter' },
+    77: { points: [[544.3, 279.55, 'smooth'], [552.29, 299.87, 'o'], [503.79, 337.95, 'o'], [435.96, 364.61, 'smooth'], [368.14, 391.27, 'o'], [306.69, 396.41, 'o'], [298.7, 376.09, 'smooth'], [290.71, 355.77, 'o'], [339.22, 317.68, 'o'], [407.04, 291.03, 'smooth'], [474.86, 264.37, 'o'], [536.31, 259.23, 'o']], widths: [{ Light: 75.68, Bold: 113.22 }, { Light: 80.27, Bold: 120.1 }, { Light: 121.83, Bold: 182.27 }, { Light: 6.57, Bold: 9.83 }], join: 'round' },
+  };
+  for (const [i, st] of Object.entries(rounds)) {
+    const at1 = trimsOf(closedPlan(st));
+    assert.match(at1, /[LR]/, `round ${i} is trimmed at 1×`);
+    for (const k of [2, 4]) assert.equal(trimsOf(closedPlan(scaledStroke(st, k))), at1, `round ${i} at ${k}×`);
+  }
+});
+
+test('stroke: a closed trim\'s cut depth grows with the half-width, by a twentieth of it (#543, stars 8 and 21)', () => {
+  // Star 8 at 4× keeps the trims it has at 1×: at 2 units it lost them all, and at a tenth of the half-width it gained
+  // trims that cut ink, leaving (2472, 1714) paper in Light, 23 units inside the stroke.
+  const at4 = scaledStroke(STAR_8, 4), plan = closedPlan(at4);
+  assert.equal(trimsOf(plan), trimsOf(closedPlan(STAR_8)));
+  const { paths } = expandStroke({ points: at4.points, closed: true }, { widths: at4.widths.map((w) => w.Light), join: at4.join, plan });
+  assert.notEqual(windingAt(paths, 2472, 1714), 0);
+  // Closed fuzz seed 1, star 21: never trimmed. From 0.065 of the half-width it is trimmed at 2× and 4×, and at a tenth
+  // it loses ink in Bold at 4×.
+  const star21 = { points: [[286.99, 550.48, 'smooth'], [251.27, 540.71, 'o'], [290.29, 473.48, 'o'], [264.24, 447.16, 'smooth'], [238.2, 420.85, 'o'], [170.56, 459.18, 'o'], [161.16, 423.37, 'smooth'], [151.76, 387.56, 'o'], [229.5, 387.73, 'o'], [239.27, 352.02, 'smooth'], [249.03, 316.3, 'o'], [182.02, 276.9, 'o'], [208.33, 250.85, 'smooth'], [234.64, 224.8, 'o'], [273.36, 292.22, 'o'], [309.18, 282.82, 'smooth'], [344.99, 273.41, 'o'], [345.6, 195.68, 'o'], [381.32, 205.44, 'smooth'], [417.03, 215.21, 'o'], [378.01, 282.44, 'o'], [404.06, 308.76, 'smooth'], [430.11, 335.07, 'o'], [497.74, 296.74, 'o'], [507.14, 332.55, 'smooth'], [516.54, 368.36, 'o'], [438.8, 368.19, 'o'], [429.04, 403.9, 'smooth'], [419.27, 439.62, 'o'], [486.29, 479.02, 'o'], [459.97, 505.07, 'smooth'], [433.66, 531.12, 'o'], [394.94, 463.7, 'o'], [359.13, 473.1, 'smooth'], [323.32, 482.5, 'o'], [322.7, 560.24, 'o']], widths: [{ Light: 65.46, Bold: 147.15 }, { Light: 103.46, Bold: 232.59 }, { Light: 68.05, Bold: 152.98 }, { Light: 46.17, Bold: 103.79 }, { Light: 71.5, Bold: 160.74 }, { Light: 49.78, Bold: 111.92 }, { Light: 44.39, Bold: 99.79 }, { Light: 62.5, Bold: 140.49 }, { Light: 65.13, Bold: 146.43 }, { Light: 94.31, Bold: 212.02 }, { Light: 59.4, Bold: 133.54 }, { Light: 94.79, Bold: 213.1 }], join: 'miter' };
+  for (const k of [1, 2, 4]) assert.doesNotMatch(trimsOf(closedPlan(scaledStroke(star21, k))), /[LR]/, `star 21 at ${k}×`);
+});
+
+test('stroke: a closed D refused at 2 units is trimmed, and fills the ink its fold left paper (#543, D 63 at 2×)', () => {
+  // Closed fuzz seed 1, D 63 at twice its size: untrimmed, Bold leaves (836, 826) paper, 37 units inside the stroke.
+  const st = scaledStroke({ points: [[336.94, 459.84], [379.66, 459.84, 'o'], [443.63, 442.95, 'o'], [443.63, 425.14, 'smooth'], [443.63, 407.33, 'o'], [379.66, 390.44, 'o'], [336.94, 390.44]], widths: [{ Light: 22.83, Bold: 29.52 }, { Light: 31.15, Bold: 40.27 }, { Light: 54.24, Bold: 70.12 }], join: 'miter' }, 2);
+  const plan = closedPlan(st);
+  assert.equal(trimsOf(plan), 'R||');
+  const { paths } = expandStroke({ points: st.points, closed: true }, { widths: st.widths.map((w) => w.Bold), join: st.join, plan });
+  assert.notEqual(windingAt(paths, 836, 826), 0);
 });
 
 test('stroke: a trimmed end piece is tested against the grid as it is drawn, from its round cap\'s stop (#339, Fable\'s review of #485, finding 3)', async () => {
