@@ -94,14 +94,15 @@ function Pane({ session, ui }) {
     if (!closed) setChanged((n) => n + 1);
   };
   /**
-   * A button whose click takes the button away: focus, when it was there, goes to next's answer, not to the page.
+   * A button whose click takes the button away: focus, when it was there, goes to next's answer, or to the
+   * popover itself (the Name field is disabled while the Proof has no text of its own), not to the page.
    * @param {Event} e @param {() => any} fn @param {(list: HTMLElement) => HTMLElement | null | undefined} next
    */
   const actAndGo = async (e, fn, next) => {
     const from = /** @type {HTMLElement} */ (e.currentTarget), pane = /** @type {HTMLElement} */ (from.closest('.panel-body'));
     const held = from.ownerDocument.activeElement === from;
     await act(fn);
-    if (held && !closed && !from.isConnected) next(pane)?.focus();
+    if (held && !closed && !from.isConnected) (next(pane) ?? /** @type {HTMLElement | null} */ (pane.closest('[popover]')))?.focus();
   };
   let latest = 0; // two quick compares can finish out of order; only the last one asked for is kept
   /** @param {Record<string, any>} input */
@@ -154,13 +155,15 @@ function Pane({ session, ui }) {
   /** @param {Event} e */
   const back = (e) => {
     const name = model()?.rows.find((r) => r.on)?.name;
-    actAndGo(e, () => files.sample({ action: 'cancel' }), (pane) => [...pane.querySelectorAll('li')].find((li) => li.dataset.sample === name)?.querySelector('button') ?? pane.querySelector('button'));
+    actAndGo(e, () => files.sample({ action: 'cancel' }), (pane) => [...pane.querySelectorAll('li')].find((li) => li.dataset.sample === name)?.querySelector('button'));
   };
+  // A held Enter clicks whatever has focus, and Delete passes focus to the next Delete: without this it would empty the list.
+  const noRepeat = (/** @type {KeyboardEvent} */ e) => { if (e.repeat && e.key === 'Enter') e.preventDefault(); };
 
   return tpl`
     <Show when=${model} fallback=${() => tpl`<p class="small" role="alert">${() => listed().failed}</p>`}>
       <h3>Saved samples</h3>
-      <ul class="plain">
+      <ul class="plain" onKeyDown=${noRepeat}>
         <For each=${() => model()?.rows ?? []} keyed=${byName} fallback=${tpl`<li class="muted small">No samples yet. Type a text in the Proof scene and save it here.</li>`}>${(x) => {
           const s = () => item(x);
           return tpl`<li data-sample=${() => s().name}>

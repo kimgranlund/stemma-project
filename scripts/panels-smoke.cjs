@@ -257,6 +257,26 @@ async function run(browser, scheme) {
     ok(`${scheme}: Samples deletes the sample`);
     const left = await page.waitForFunction((sel) => document.activeElement !== document.body && document.querySelector(sel).contains(document.activeElement), S, { timeout: 2000 }).then(() => true, () => false);
     check(left, `${scheme}: Samples keeps focus inside after a delete`);
+    // A held Enter deletes one sample, not the list; and the last Delete keeps focus inside when the Name field is disabled.
+    for (const name of ['one', 'two', 'three']) {
+      await page.fill(`${S} input[name="name"]`, name);
+      await page.click(`${S} form[data-form="save"] button[type="submit"]`);
+      await page.waitForSelector(`${S} [data-sample="${name}"]`);
+    }
+    // No selection: after a pointer press, Enter belongs to the canvas while points are selected.
+    await page.evaluate(() => { const { canvas } = window.stemma.session; canvas.setSelection([]); canvas.setProofText(null); });
+    await page.waitForFunction((sel) => document.querySelector(`${sel} input[name="name"]`)?.disabled, S);
+    const count = () => page.locator(`${S} [data-sample]`).count();
+    await page.focus(`${S} [data-act="delete"]`);
+    for (let i = 0; i < 4; i++) { await page.keyboard.down('Enter'); await page.waitForTimeout(60); }
+    await page.keyboard.up('Enter');
+    check(await count() === 2, `${scheme}: a held Enter deletes one sample`, String(await count()));
+    for (let n = await count(); n > 0; n--) {
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(([sel, was]) => document.querySelectorAll(`${sel} [data-sample]`).length < was, [S, n], { timeout: 2000 }).catch(() => {});
+    }
+    const last = await page.evaluate((sel) => document.querySelectorAll(`${sel} [data-sample]`).length === 0 && document.querySelector(sel).contains(document.activeElement), S);
+    check(last, `${scheme}: Samples keeps focus inside when the last sample goes and the Name field is off`);
   }
   // Leaving the Proof scene without a click (the CLI, the agent) closes it too.
   await cli('scene letter');
