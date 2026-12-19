@@ -748,8 +748,8 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
 
 /* Forced colours (CSS Color Adjustment Level 1, https://www.w3.org/TR/css-color-adjust-1/#forced, checked 2026-12-15):
    the browser repaints every face, edge and text in system colours and drops shadows, so a state told by a fill or an
-   inset ring disappears. Selected, pressed and open parts are painted Highlight by hand; a row under the pointer takes
-   an outline, which survives. The components pass (#380) styles each control's remaining states. */
+   inset ring disappears. Selected, pressed and open parts are painted Highlight by hand; a row or button under the
+   pointer takes an outline, which survives (a pane row through its pick button). The components pass (#380) styles each control's remaining states. */
 @media (forced-colors: active) {
   .segmented button[aria-pressed="true"], .split-toggle[aria-pressed="true"], .agent-toggle[aria-expanded="true"], button.primary,
   .cmdk-list li[aria-selected="true"], .scene-table tr[aria-selected="true"], .rail button[aria-expanded="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight; }
@@ -769,6 +769,8 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
      action (Cuts' J) are Highlight; a row's muted icon and values follow it in HighlightText. */
   .pane-row:is([aria-current="true"], [aria-selected="true"], :has(> .row-pick[aria-pressed="true"])),
   :is(.pane-head-actions, .section-actions) button[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight; }
+  .pane-row.shape-row:has(> .row-pick[aria-pressed="true"]) { box-shadow: none; }
+  .pane-row:is([aria-current="true"], [aria-selected="true"], :has(> .row-pick[aria-pressed="true"])) .icon-btn:not(:disabled) { color: HighlightText; }
   .pane-row:is([aria-current="true"], [aria-selected="true"], :has(> .row-pick[aria-pressed="true"])) :is(.row-pick, .row-value, .icon, code) { color: HighlightText; }
   .pane-row:is([aria-current="true"], [aria-selected="true"], :has(> .row-pick[aria-pressed="true"])) :focus-visible { outline-color: HighlightText; }
 }
@@ -806,5 +808,5 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
 
 /* The Layers pane's shape list (src/ui/panels/layers.js): a row selects its shape; its path moves up or down. A selected
    row takes the selection tint with the Table's and ⌘K's edge (--row-selected and --selection, both in PAIRS). */
-.shape-row:has(> .row-pick[aria-pressed="true"]) { background: var(--row-selected); box-shadow: inset var(--composite-edge) 0 0 var(--selection); }
+.shape-row:has(> .row-pick[aria-pressed="true"]) { box-shadow: inset var(--composite-edge) 0 0 var(--selection); }
 .shape-order { display: inline-flex; }

@@ -448,24 +448,26 @@ async function run(browser, scheme) {
     return { pressed: row.querySelector('[data-cut]').getAttribute('aria-pressed'), tint: getComputedStyle(row).backgroundColor === want, name: row.querySelector('.row-name').textContent, actions: [...document.querySelectorAll(`${t} .pane-actions button`)].map((b) => b.textContent) };
   }, T);
   check(cutCount === '1' && cut.pressed === 'true' && cut.tint && cut.name === 'Ink trap' && cut.actions.join() === 'Bake,Remove', `${scheme}: Cuts counts its cut in the header, picks it as a tinted "Ink trap" row and follows it with Bake and Remove`, JSON.stringify({ cutCount, ...cut }));
-  // In forced colours the tints are repainted away, so the layer in view, the picked cut and the pressed J button are
-  // Highlight (review of PR 566).
-  await page.click(`${T} > .subpane-head [data-cut-mode]`);
-  await page.emulateMedia({ forcedColors: 'active' });
-  const forced = await page.evaluate((t) => {
+  // In forced colours the tints are repainted away, so the layer in view, a selected shape, the picked cut and the
+  // pressed J button are Highlight (review of PR 566, rounds 1 and 2).
+  const highlighted = (sels) => page.evaluate((qs) => {
     const probe = document.createElement('div'); probe.style.backgroundColor = 'Highlight'; document.body.append(probe);
     const hl = getComputedStyle(probe).backgroundColor; probe.remove();
-    const bg = (el) => el && getComputedStyle(el).backgroundColor;
-    return {
-      layer: bg(document.querySelector('[data-subpane="layers"] .pane-row[aria-current="true"]')) === hl,
-      other: bg(document.querySelector('[data-subpane="layers"] .pane-row:not([aria-current]):has([data-master])')) !== hl,
-      cut: bg(document.querySelector(`${t} [data-cut]`).closest('.pane-row')) === hl,
-      mode: bg(document.querySelector(`${t} > .subpane-head [data-cut-mode]`)) === hl,
-    };
-  }, T);
+    return Object.fromEntries(Object.entries(qs).map(([k, q]) => { const el = document.querySelector(q); const cs = el && getComputedStyle(el); return [k, !!cs && cs.backgroundColor === hl && cs.boxShadow === 'none']; }));
+  }, sels);
+  await page.click(`${T} > .subpane-head [data-cut-mode]`);
+  await page.mouse.move(0, 0);
+  await page.emulateMedia({ forcedColors: 'active' });
+  const forcedN = await highlighted({ layer: '[data-subpane="layers"] .pane-row[aria-current="true"]', other: '[data-subpane="layers"] .pane-row:not([aria-current]):has([data-master])', cut: `${T} .pane-row:has([data-cut])`, mode: `${T} > .subpane-head [data-cut-mode]` });
   await page.emulateMedia({ forcedColors: 'none' });
   await page.click(`${T} > .subpane-head [data-cut-mode]`);
-  check(forced.layer && forced.other && forced.cut && forced.mode, `${scheme}: in forced colours the layer in view, the picked cut and the pressed J button are Highlight, other rows are not`, JSON.stringify(forced));
+  await page.evaluate(() => window.stemma.session.canvas.setGlyph('o'));
+  await page.click(`${shapeRow(p1)} [data-act="select"]`);
+  await page.mouse.move(0, 0);
+  await page.emulateMedia({ forcedColors: 'active' });
+  const forced = { ...forcedN, ...(await highlighted({ shape: shapeRow(p1) })) };
+  await page.emulateMedia({ forcedColors: 'none' });
+  check(forced.layer && !forced.other && forced.cut && forced.mode && forced.shape, `${scheme}: in forced colours the layer in view, a selected shape, the picked cut and the pressed J button are Highlight, other rows are not`, JSON.stringify(forced));
   await contrast('treatments');
 
   // Closing the pane stops it: the body is emptied, and an edit afterwards raises nothing.
