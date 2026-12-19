@@ -23,6 +23,7 @@ import { fromElement, num } from '../formats/plist.js';
 import { featureVariations, variationLookups } from './featureVars.js';
 import { flatPaths, directionFlips, reversed, segmentList, compositeOK, asF2Dot14 } from './outlines.js';
 import { PER_MASTER } from '../core/interpolate.js';
+import { pairingMismatch } from '../core/checks.js';
 import { curvesToQuadratic } from './cu2qu.js';
 import { designModel, normalizeValue } from '../core/variation.js';
 import { boundsUnion, resolveInfo, postscriptName, notdefLayer, postNamesNote, caltForExport, weightValuesAreClasses } from './compile.js';
@@ -75,9 +76,9 @@ const regionOf = (support, axes) => axes.map((a) => support[a.tag] ?? [0, 0, 0])
 
 /**
  * The glyph in every master that has it, as TrueType data: { kind: 'composite', comps: [[{ base, transform }]] }
- * or { kind: 'simple', contours: [[[{ x, y, on }]]] } (outer index: master), or { problem }.
+ * or { kind: 'simple', contours: [[[{ x, y, on }]]] } (outer index: master), or { problem }, which names masters by `labels`.
  */
-function compatibleGlyph(name, layers, flats, exported, maxErr) {
+function compatibleGlyph(name, layers, flats, exported, maxErr, labels) {
   // Composites stay composites when every master can keep them and only the offsets vary.
   const comps = layers.map((l) => l.components ?? []);
   const sameBases = comps.every((c) => c.length === comps[0].length && c.every((x, i) => x.base === comps[0][i].base));
@@ -91,6 +92,19 @@ function compatibleGlyph(name, layers, flats, exported, maxErr) {
   if (paths.length > 1 && paths.some((ps) => ps.some((p) => p.perMaster))) return { problem: PER_MASTER };
   const n = paths[0].length;
   if (paths.some((p) => p.length !== n)) return { problem: `${paths.map((p) => p.length).join(' / ')} closed paths in the masters` };
+  // Deltas pair points by index, so a path run backwards in one master folds between them: refused (#524). One that
+  // starts elsewhere may only lose area there, which is a hint, not a refusal, as at an instance (test/collapse.test.js).
+  /** @type {string[]} */
+  const hints = [];
+  for (let i = 0; i < n; i++) {
+    const at = (/** @type {number} */ k) => paths[k][i].points;
+    for (let k = 1; k < paths.length; k++) {
+      if (at(k).length !== at(0).length || at(k).some((p, j) => p.kind !== at(0)[j].kind)) continue; // the segments below say how they differ
+      const mismatch = pairingMismatch(paths[0][i], paths[k][i]);
+      if (mismatch === 'reversed') return { problem: `path ${i + 1} runs the other way in ${labels[k]} than in ${labels[0]}; reverse it there` };
+      if (mismatch === 'start') hints.push(`${name}: path ${i + 1} starts at another node in ${labels[k]} than in ${labels[0]}, so it distorts between them; set its start node there.`);
+    }
+  }
   const flips = directionFlips(paths[0]);
   const segs = paths.map((ps) => ps.map((p, i) => segmentList(flips[i] ? reversed(p) : p)));
   for (let i = 0; i < n; i++) {
@@ -113,7 +127,7 @@ function compatibleGlyph(name, layers, flats, exported, maxErr) {
       contours[k].push([out[0], ...out.slice(1).reverse()]);
     });
   }
-  return { kind: 'simple', contours };
+  return { kind: 'simple', contours, hints };
 }
 
 function boundsOfPoints(pts) {
@@ -272,6 +286,7 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
   const exported = new Set(glyphNames);
   const gidOf = new Map(glyphNames.map((n, i) => [n, i]));
   const sources = [...resolved.map((r) => ({ layers: r.layers, flat: r.layers })), ...braced];
+  const labels = [...font.masters.map((m) => m.name), ...braced.map((b) => b.name)];
   const flats = sources.map((r) => ({ glyphs: Object.fromEntries(Object.entries(r.flat).map(([n, l]) => [n, { layers: { export: l } }])) }));
 
   const problems = [];
@@ -296,7 +311,7 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
       idx = has.map((h, i) => (h ? i : -1)).filter((i) => i >= 0);
       layers = idx.map((i) => sources[i].layers[name] ?? sources[i].flat[name]);
       flatsFor = idx.map((i) => flats[i]);
-      return compatibleGlyph(name, layers, flatsFor, exported, maxErr);
+      return compatibleGlyph(name, layers, flatsFor, exported, maxErr, idx.map((i) => labels[i]));
     };
     if (openNames.has(name)) open++;
     let g = pick();
@@ -308,6 +323,7 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
       if (more.some((h, i) => h !== has[i])) { has = more; g = pick(); }
     }
     if (g.problem) { problems.push(`${name} (${g.problem})`); continue; }
+    g.hints?.forEach((h) => notes.add(h));
     const d = idx.indexOf(defIdx);
     const advances = layers.map((l) => Math.max(0, otRound(l.width ?? 0)));
     const glyph = { name, unicodes: name === '.notdef' ? [] : [...(font.glyphs[name]?.unicodes ?? [])], advance: advances[d] };

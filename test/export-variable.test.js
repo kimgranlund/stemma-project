@@ -404,6 +404,30 @@ test('variable export: incompatible masters and a single master are refused with
   await assert.rejects(compileVariable(one, { tree, srcDir: 'src', now: NOW }), /at least two masters/);
 });
 
+test('variable export: a path reversed in one master is refused, one started elsewhere is noted, each with the fix (#524)', async () => {
+  const { tree, font } = await loadFixture();
+  const { registry } = await import('../src/kernel/index.js');
+  const black = font.masters.find((/** @type {any} */ m) => m.name === 'Black').id;
+  const first = font.masters[0].name;
+  /** @param {string} op @param {(path: any) => any} args */
+  const withH = (op, args) => {
+    const f = structuredClone(font), path = f.glyphs.H.layers[black].paths[0];
+    f.glyphs.H.layers[black] = registry.get(op).fn(f.glyphs.H.layers[black], args(path), {}).layer;
+    return compileVariable(f, { tree, srcDir: 'src', now: NOW });
+  };
+  await assert.rejects(withH('reversePath', (p) => ({ path: p.id })), (/** @type {Error} */ e) => {
+    assert.ok(e.message.includes(`H (path 1 runs the other way in Black than in ${first}; reverse it there)`), e.message);
+    return true;
+  });
+  // A node more in one master is named as that, before any pairing.
+  await assert.rejects(withH('insertNode', (p) => ({ segment: `s${p.points[1].id.slice(1)}` })), /H \(path 1 has a line in one master where another has a curve, or more segments\)/);
+  const nodes = (/** @type {any} */ p) => p.points.filter((/** @type {any} */ q) => q.kind === 'node');
+  const moved = await withH('setStartNode', (p) => ({ id: nodes(p)[1].id }));
+  const note = `H: path 1 starts at another node in Black than in ${first}, so it distorts between them; set its start node there.`;
+  assert.ok(moved.notes.includes(note), moved.notes.join('\n'));
+  assert.ok(!(await loadFixture()).built.notes.some((/** @type {string} */ n) => /another node/.test(n)), 'no note where the starts agree');
+});
+
 test('variable export: a Glyphs file with smart components builds, drawn out at each master (GlyphsUnitTestSans3 h, m, n)', async () => {
   const { createProjectStore } = await import('../src/store/store.js');
   const { createMemoryFS } = await import('../src/store/fs.js');
