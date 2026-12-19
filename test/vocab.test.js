@@ -121,7 +121,7 @@ test('describe returns the fields an agent plans with', () => {
 test('the glossary is compact enough to load every session', () => {
   const g = vocab.glossary();
   assert.ok(g.includes('inkTrap: ink trap'));
-  assert.ok(g.length < 54000, `glossary is ${g.length} characters`); // 53000 until deleteHatchMark (Kim, 19 December 2026, #520); 52000 until the Glyphs parity slices (head components, rounded endings, glyph properties, extrude, kerning tidy), 16 December 2026 (Kim); 40000 until offsetPaths and the design-quality and classification schemes (reference images), 46000 until the specimen scheme (specimen ingestion), 50000 until setLineMetrics and setFeaturesFromNames (chat commands), all 14 December 2026
+  assert.ok(g.length < 54000, `glossary is ${g.length} characters`); // 53000 until deleteHatchMark, 19 December 2026 (#520); 52000 until the Glyphs parity slices (head components, rounded endings, glyph properties, extrude, kerning tidy), 16 December 2026 (Kim); 40000 until offsetPaths and the design-quality and classification schemes (reference images), 46000 until the specimen scheme (specimen ingestion), 50000 until setLineMetrics and setFeaturesFromNames (chat commands), all 14 December 2026
 });
 
 test('a length the treatment derives has no default, and the glossary lists it bare', () => {

@@ -629,7 +629,7 @@ function hatchWarnings({ font, results, warnings }, steps, after, defaultGlyph) 
     code: 'hatchDoesNotBlend',
     message: hatched(after[name])
       ? `${name} carries a hatch, which is drawn per master and does not interpolate: a variable font or an instance between masters refuses it. Export the masters as static fonts, or remove the hatch to interpolate`
-      : `${name} had a hatch, drawn per master, and its lines are now nodes marked so: a variable font or an instance between masters refuses it. Export the masters as static fonts, or, once the lines correspond, the designer can clear the mark (deleteHatchMark)`,
+      : `${name} had a hatch, drawn per master, and its lines are now ordinary nodes that keep that mark: a variable font or an instance between masters refuses it. Export the masters as static fonts, or, once the lines correspond, the designer can clear the mark (deleteHatchMark)`,
     ids: [],
     glyph: name,
   }));

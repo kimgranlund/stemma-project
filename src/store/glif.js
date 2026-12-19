@@ -142,6 +142,8 @@ export function readGlif(text, masterId) {
     const pts = elements(el, 'point');
     const path = { id: claim(el.attrs.identifier, 'path'), closed: !(pts[0]?.attrs.type === 'move'), points: [] };
     if (!path.id) pending.push([path, 'p']);
+    // By the id in the file: one that merging overlaps gave (px1) is replaced below, and the mark must not go with it.
+    if (bakedHatch.includes(el.attrs.identifier)) path.perMaster = 'bakedHatch';
     for (const pe of pts) {
       const type = pe.attrs.type;
       const isNode = NODE_TYPES.has(type);
@@ -177,7 +179,6 @@ export function readGlif(text, masterId) {
 
   if (Array.isArray(treatmentStack) && treatmentStack.length) layer.treatments = upgradeTreatments(mapTreatments(treatmentStack, codeName));
   Object.assign(layer, layerFields);
-  for (const path of layer.paths) if (bakedHatch.includes(path.id)) path.perMaster = 'bakedHatch';
   if (componentValues) for (const c of layer.components ?? []) if (componentValues[c.id]) c.values = componentValues[c.id];
   if (componentBindings) for (const c of layer.components ?? []) if (componentBindings[c.id]) c.bind = componentBindings[c.id];
   if (Object.keys(extraLib).length) layer.lib = extraLib;

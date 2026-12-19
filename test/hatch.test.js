@@ -352,7 +352,7 @@ test('a baked hatch does not blend until its mark is cleared: the page, the pool
   assert.equal(await midOf(s), BAKED_PER_MASTER);
 });
 
-test('deleteHatchMark: nothing marked warns, and a path one master lacks fails and changes nothing (#540)', async () => {
+test('deleteHatchMark: nothing marked warns, and a path no master has fails and changes nothing (#540)', async () => {
   const s = await hatchedTee();
   assert.match(clear(s).warnings.join('\n'), /noHatchMark/, 'a live hatch has no stored mark');
   bake(s);
@@ -417,6 +417,7 @@ test('operations that rebuild a baked hatch\'s paths keep its mark, and new path
   const bar = (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ w, /** @type {number} */ h) => makeLayer('x', 'm', 0, [{ points: [[x, y], [x + w, y], [x + w, y + h], [x, y + h]] }]).paths[0];
   const across = bar(0, 40, 100, 20), up = { ...bar(40, 0, 20, 100), id: 'p9', points: bar(40, 0, 20, 100).points.map((q, i) => ({ ...q, id: `n${i + 10}` })) };
   for (const [x, y] of [[{ ...across, perMaster: M }, up], [across, { ...up, perMaster: M }]]) assert.deepEqual(pathOps.boolean([x], [y], 'intersection').paths.map((/** @type {any} */ p) => p.perMaster), [M], 'crossings alone');
+  assert.deepEqual(pathOps.boolean([{ ...across, perMaster: M }], [{ ...up, perMaster: 'hatch' }], 'union').paths.map((/** @type {any} */ p) => p.perMaster), ['hatch'], 'a live hatch is the one to name');
   const shadow = marks(run(withMark(0), { op: 'convertPathsToShadow', args: { offset: 20, paths: [a.id] } }));
   assert.deepEqual([shadow.filter((/** @type {string} */ m) => m === M).length, shadow.at(-3)], [1, '-'], 'its shadow is marked, the others are not');
   assert.ok(!marks(run(withMark(0), { op: 'convertPathsToShadow', args: { offset: 20, paths: [b.id] } })).slice(1).includes(M), 'the shadow of a plain path is not');
@@ -469,6 +470,8 @@ test('the stored list of baked hatch paths: sorted ids, unknown ones ignored, an
   const marksOf = (/** @type {string} */ x) => readGlif(x, 'm1').layer.paths.map((/** @type {any} */ p) => p.perMaster ?? '-');
   assert.deepEqual(marksOf(xml), ['bakedHatch']);
   assert.deepEqual(marksOf(xml.replace('<string>p5</string>', '<string>p77</string>')), ['-'], 'an id that is not there');
+  const renamed = readGlif(xml.replaceAll('"p5"', '"px1"').replace('<string>p5</string>', '<string>px1</string>'), 'm1').layer.paths[0];
+  assert.ok(/^p\d+$/.test(renamed.id) && renamed.perMaster === 'bakedHatch', 'an id from merging overlaps is replaced on reading, and keeps its mark');
   const odd = readGlif(xml.replace(/(bakedHatchPaths<\/key>\s*)<array>[\s\S]*?<\/array>/, '$1<string>p5</string>'), 'm1').layer;
   assert.deepEqual([odd.paths[0].perMaster, odd.lib['com.stemma.bakedHatchPaths']], [undefined, 'p5'], 'not a list: kept as unknown lib data');
 });
