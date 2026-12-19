@@ -307,3 +307,22 @@ test('#519: the sample n and v run through live, tune, interpolate, bake and exp
   const f = /** @type {any} */ (opentype).parse(/** @type {any} */ (otf.fonts[0].bytes).slice().buffer);
   for (const [g, pieces] of /** @type {const} */ ([['n', 3], ['v', 2]])) assert.equal(f.charToGlyph(g).path.commands.filter((/** @type {any} */ c) => c.type === 'M').length, pieces, `${g} in the OTF`);
 });
+
+test('#519: tune and the Cuts pane say that an end wall has no effect once the ends are open', async () => {
+  const { createSampleFont } = await import('../src/data/sampleFont.js');
+  const { createSession } = await import('../src/agent/session.js');
+  const { treatmentsModel } = await import('../src/ui/panels/treatments.js');
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  await s.tools.apply('inline', 'n / all', { endWall: 12 });
+  const cuts = () => s.tools.cuts('n', { master: 'Light' });
+  const id = cuts().targets.flatMap((/** @type {any} */ t) => t.placed)[0].id;
+  const facts = (/** @type {any} */ report) => treatmentsModel(cuts(), report, {}).masters.map((m) => m.facts);
+  const stopped = s.tools.tune([id], { glyph: 'n' });
+  assert.equal(stopped.placements[0].perMaster.Light.ignored, undefined);
+  assert.ok(facts(stopped).every((f) => /endWall 12/.test(f) && !/ignored/.test(f)), facts(stopped).join(' | '));
+  s.tools.tune([id], { glyph: 'n', set: { end: 'through' } });
+  const opened = s.tools.tune([id], { glyph: 'n' });
+  assert.deepEqual(Object.values(opened.placements[0].perMaster).map((/** @type {any} */ m) => m.ignored), [['endWall'], ['endWall']]);
+  assert.equal(opened.placements[0].explicit.endWall, 12, 'kept for when the ends are stopped again');
+  assert.ok(facts(opened).every((f) => /end through/.test(f) && /ignored endWall/.test(f)), facts(opened).join(' | '));
+});

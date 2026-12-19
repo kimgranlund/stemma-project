@@ -150,6 +150,8 @@ export function tuneTools(shared) {
               const resolved = Object.fromEntries([
                 ...['pattern', 'end'].filter((k) => typeof done[k] === 'string').map((k) => [k, done[k]]),
                 ...['depth', 'aperture', 'radius', 'drawnRadius', 'length', 'turn', 'extend', 'thickness', 'bracket', 'count', 'weight', 'inset', 'width', 'offset', 'endWall', 'angle', 'step', 'lineCount', 'dropped', 'contours', 'stem'].filter((k) => typeof done[k] === 'number').map((k) => [k, round(done[k])]),
+                // Set, but with no effect on this drawing: an end wall on an inline that runs through its ends.
+                ...(done.ignored?.length ? [['ignored', done.ignored]] : []),
               ]);
               perMaster[m.name] = { drawn: true, ...resolved };
             } else {
