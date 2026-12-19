@@ -91,6 +91,12 @@ const roundOut = (/** @type {number} */ x) => Math.sign(x) * Math.round(Math.abs
 /** JSON with sorted keys, so two records that differ only in key order compare equal. */
 const canon = (/** @type {any} */ v) => JSON.stringify(v, (_, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : x));
 
+/** Whether two layers carry the same live treatments, their ids aside. @param {any} a @param {any} b @returns {boolean} */
+export function sameTreatments(a, b) {
+  const plain = (/** @type {any} */ l) => canon((l?.treatments ?? []).map((/** @type {any} */ t) => { const { id: _i, ...rest } = t; return rest; }));
+  return plain(a) === plain(b);
+}
+
 /** A kerning record's value in force in one master: the record itself, else the weaker records it falls back to (groups being the same in every master). */
 function effectiveKern(/** @type {any} */ m, /** @type {string} */ l, /** @type {string} */ r) {
   const { first: m1, second: m2 } = kerningMembership(m.groups ?? {});
@@ -147,9 +153,7 @@ function blendAt(font, location, from, id, ctx) {
     const names = new Set(src.flatMap((l) => (l.anchors ?? []).map((/** @type {any} */ a) => a.name)));
     if (names.size > anchors.length) anchorsDropped.push(`${name} (${[...names].filter((n) => !anchors.some((/** @type {any} */ a) => a.name === n)).join(', ')})`);
     const heights = src.map((l) => l.height);
-    const noIds = (/** @type {any[]} */ ts) => ts.map(({ id: _i, ...t }) => t);
-    const sameT = src.every((l) => canon(noIds(l.treatments ?? [])) === canon(noIds(base?.treatments ?? [])));
-    if (!sameT) treatmentsDiffer.push(name);
+    if (!src.every((l) => sameTreatments(l, base))) treatmentsDiffer.push(name);
     const { idEpoch: _e, seq: _s, ...rest } = clone(base ?? makeLayer(name, id, b.width));
     const layer = {
       ...rest, masterId: id, width: round3(b.width), seq, ...(idSource.idEpoch ? { idEpoch: idSource.idEpoch } : {}),
