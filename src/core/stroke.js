@@ -1463,7 +1463,9 @@ function changedBox(a, b) {
  * 28 deep. Above this floor the depth grows with the stroke (CUT_DEPTH_SHARE), so the same shape is not refused more as it grows. */
 const CUT_DEPTH = 2;
 /** The depth a closed trim may get a cell wrong, as a share of the master's largest half-width (#543). 0.05 is the largest
- * share tried that cut no ink in the closed fuzz at 1×, 2× and 4×; 0.065 already lets a star and a blob lose ink at 4×. */
+ * share tried with which no stroke of the closed fuzz's seed 1 lost ink at 1×, 2× or 4×; 0.065 already let a star and a
+ * blob lose ink at 4×. Seeds 2 and 3 and 600 stars flag a few strokes whose extra ink falls further than their missing
+ * ink rises (docs/design/glyph-creation.md, 18 December 2026). */
 const CUT_DEPTH_SHARE = 0.05;
 /** trimsHold's grid cells in blocks this many units square at first, halved down to SMALL_BLOCK (mostWrong). */
 const BLOCK = 32;
