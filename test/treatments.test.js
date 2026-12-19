@@ -1212,6 +1212,27 @@ const inlineGlyph = (/** @type {number[][][]} */ light, /** @type {number[][][]}
   const plan = (/** @type {'m-light' | 'm-bold'} */ m, params = {}) => /** @type {any} */ (inline.plan(layers[m], 'shape:*', params, { unitsPerEm: 1000, glyphs, master: { id: m, name: m === 'm-light' ? 'Light' : 'Bold' } }));
   return { layers, plan };
 };
+test('#514: the angles and lengths the joined skeleton reads corners and bends by, each with a shape that another value reads differently', () => {
+  const read = (/** @type {number[][][]} */ loops) => {
+    const { paths } = makeLayer('g', 'm', 600, loops.map((points) => ({ closed: true, points })));
+    const sk = skeletonOf(paths, { spacing: 8, reach: 10 });
+    if ('reason' in sk) return sk.reason;
+    const j = joinedSkeleton(sk, paths);
+    return 'reason' in j ? j.reason : j.strokes.map((x) => x.ends.join('-')).join(', ');
+  };
+  // SHARP, 30 degrees: an H whose slanted bar leaves the stem at a shallow angle keeps its join (20 loses it) ...
+  assert.equal(read([[[0, 0], [129, 0], [129, 239], [167, 317], [167, 0], [296, 0], [296, 449], [167, 449], [167, 388], [129, 310], [129, 449], [0, 449]]]), 'cut-cut, meet-cut');
+  // ... and an L with cut corners is one stroke (45 splits it in two).
+  assert.equal(read([[[27, 0], [268, 0], [268, 85], [146, 85], [106, 114], [106, 774], [0, 774], [0, 27]]]), 'cut-cut');
+  // BEND, 30 degrees: a leaning stem bends too far into its bar (45 draws it).
+  assert.match(read([[[0, 755], [0, 688], [221, 688], [322, 0], [381, 0], [345, 688], [382, 688], [382, 755]]]), /bends more than 30° off its stroke/);
+  // ADDED, 20 units: a tab low on a ring is carried on by a piece long enough to judge (40 draws it).
+  assert.match(read([[[0, 0], [424, 0], [424, 13], [541, 13], [541, 78], [424, 78], [424, 393], [0, 393]], [[43, 43], [43, 350], [381, 350], [381, 43]]]), /near 395, 22 bends more than 30°/);
+  // CORNER, 40 degrees: blunt arms on a Y end round (30 reads them as cut), slightly sharper ones end cut (55 reads them as round).
+  assert.equal(read([[[231, 0], [360, 0], [360, 218], [592, 418], [463, 437], [296, 347], [129, 437], [0, 418], [231, 218]]]), 'cut-meet, meet-round, meet-round');
+  assert.equal(read([[[262, 0], [335, 0], [335, 285], [597, 557], [524, 571], [298, 358], [73, 571], [0, 557], [262, 285]]]), 'cut-cut, meet-cut');
+});
+
 /** A ring of width W and height H with walls t and a tab s thick and L long on its right side, from y0 (Fable's generator). */
 const tabRing = (/** @type {number} */ W, /** @type {number} */ H, /** @type {number} */ t, /** @type {number} */ s, /** @type {number} */ L, /** @type {number} */ y0) => [
   [[0, 0], [W, 0], [W, y0], [W + L, y0], [W + L, y0 + s], [W, y0 + s], [W, H], [0, H]].filter((p, i, a) => i === 0 || p[0] !== a[i - 1][0] || p[1] !== a[i - 1][1]),
