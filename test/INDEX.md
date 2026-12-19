@@ -49,6 +49,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `faces.test.js` | The faces measure: which white space each segment looks onto (counter or outside), and the tools that surface it to the agent (anatomy, inspect, find), metrics for any glyph, … |
 | `features.test.js` | The feature compiler (src/formats/fea.js, src/export/feaBuild.js, src/export/layout.js): features.fea compiled into the fonts Stemma exports, merged with its own kern, mark, mkmk … |
 | `files.test.js` | The files service and its commands: save, projects, open, export, accept. |
+| `findMatches.test.js` | The Find pane's match rows (src/ui/findMatches.js): what a find's rows say after the font has changed since (#576). |
 | `fontImport.test.js` | Opening a compiled font without the glif round trip (docs/design/opening-compiled-fonts.md, decision of 16 December 2026): the import builds the model straight from the reader, … |
 | `fsDirectory.test.js` | createDirectoryFS over a stand-in for a FileSystemDirectoryHandle (OPFS). |
 | `gateway.test.js` | Tests `src/agent/session.js`, `src/agent/chat.js`, `src/agent/cli.js`. |

@@ -14,6 +14,7 @@ Page chrome outside the canvas: layout, the File menu, decision cards, problems,
 | `decisionCards.js` | Decision cards in the chat log: a full card when a decision arrives, a one-line link once the talk moves on, and "Decided … Undo" once answered. |
 | `decisions.js` | Decision cards: the state behind the chat's cards that shrink (docs/design/screen-layout.md, "A decision's states in the chat"). |
 | `fileMenu.js` | File controls in the top bar: one menu under the Stemma name (Kim's pick in the round 3 screens exploration) holding Save, Open and Export, and the save state beside it. |
+| `findMatches.js` | The Find pane's matches (docs/design/screen-layout.md, 2026-12-19): a row per glyph with its count; a row opens the glyph and selects its matches in the master in view. |
 | `glyphCells.js` | The glyph cells of the left pane's Glyphs list and of the Grid scene, drawn only where they can be seen (docs/design/ui-components.md, "Glyph cells", decision of 16 December 2026). |
 | `gridPrepare.js` | The Grid's glyph-set bar (#78): add the glyphs of a character set to the open family, with a preview of what would be created, what is already there and what clashes, before … |
 | `infoModel.js` | What the Info panel shows, as plain data: pure, so tests read it without a DOM (src/ui/infoPanel.js draws it). |

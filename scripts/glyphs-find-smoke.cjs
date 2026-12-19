@@ -6,8 +6,9 @@
 // In the light and the dark theme it checks: the Glyphs header counts the glyphs; the filter narrows the cells by
 // part of a name, by a character and by U+ code point, the header says how many it leaves, a filter that matches
 // nothing says so, and Escape clears it; Find runs a find from its Run button, lists the matches as a row per glyph
-// with its count, and each row opens the glyph and selects its matches in the master in view, also after another row; a command that is not a
-// find hides the matches; an example row fills the field with its whole line; there are no page errors; and all
+// with its count, and each row opens the glyph and selects its matches in the master in view, also after another row; the
+// rows follow a deleted point, a renamed glyph and a deleted glyph, and an edit that changes none writes nothing; a
+// command that is not a find hides the matches, and so does opening another project; an example row fills the field with its whole line; there are no page errors; and all
 // visible text keeps 4.5:1 contrast.
 
 const { chromium } = require('playwright');
@@ -76,12 +77,42 @@ async function run(browser, scheme) {
   const second = await page.evaluate(() => ({ glyph: window.stemma.session.state.glyph, selected: window.stemma.session.state.selection.size }));
   check(second.glyph === 'n' && second.selected === 7, `${scheme}: a second match row still selects its glyph's matches`, JSON.stringify(second));
   await contrast('Find with matches');
+  // The rows follow the font (#576): a deleted point leaves its row, a renamed glyph keeps it, a deleted glyph has none.
+  const edit = async (steps) => { await page.evaluate((st) => window.stemma.session.tools.edit(st, { why: 'Smoke' }), steps); await frames(); };
+  const shown = () => page.evaluate(() => `${document.querySelector('#find-matches .section-count')?.textContent} | ${[...document.querySelectorAll('#find-matches [data-find-glyph]')].map((b) => `${b.dataset.findGlyph}:${b.querySelector('.row-value')?.textContent}`).join(' ')}`);
+  await page.focus('#find-matches [data-find-glyph="v"]');
+  await page.evaluate(() => { window.smokeWrites = 0; new MutationObserver((m) => { window.smokeWrites += m.length; }).observe(document.querySelector('#find-matches'), { childList: true, subtree: true, characterData: true }); });
+  await edit([{ op: 'moveNodes', glyph: 'v', args: { ids: ['n4'], dx: 0, dy: 4 } }]);
+  check(await page.evaluate(() => window.smokeWrites) === 0, `${scheme}: an edit that changes no match row writes nothing to the live region`);
+  await edit([{ op: 'deleteNodes', glyph: 'v', args: { ids: ['n4'] } }]);
+  const fewer = await shown();
+  const focus = await page.evaluate(() => /** @type {any} */ (document.activeElement)?.dataset?.findGlyph);
+  check(fewer === '18 in 2 glyphs | n:7 of 14 v:2 of 4' && focus === 'v', `${scheme}: a deleted point leaves its match row, which keeps focus`, `${fewer}; focus ${focus}`);
+  await edit([{ op: 'renameGlyph', args: { glyph: 'v', to: 'v.alt' } }]);
+  const renamed = await shown();
+  await page.click('#find-matches [data-find-glyph="v.alt"]', { timeout: 2000 }).catch(() => {});
+  await frames();
+  const reopened = await page.evaluate(() => `${window.stemma.session.state.glyph} ${[...window.stemma.session.state.selection].sort().join(' ')}`);
+  check(renamed === '18 in 2 glyphs | n:7 of 14 v.alt:2 of 4' && reopened === 'v.alt n6 n8', `${scheme}: a renamed glyph keeps its match row, which opens it`, `${renamed}; ${reopened}`);
+  await edit([{ op: 'deleteGlyph', args: { glyph: 'v.alt' } }]);
+  const gone = await shown();
+  check(gone === '14 in 1 glyph | n:7 of 14', `${scheme}: a deleted glyph has no match row`, gone);
   await page.fill('#cli-input', 'help moveHandle');
   await page.press('#cli-input', 'Enter');
   await page.waitForFunction(() => /moveHandle/.test(document.querySelector('#cli-out')?.textContent ?? ''));
   check(await page.isHidden('#find-matches'), `${scheme}: a command that is not a find hides the matches`);
   const example = await page.evaluate(() => { const b = document.querySelector('#examples .row-pick'); b.click(); return [b.title, b.textContent]; });
   check(await page.inputValue('#cli-input') === example[0] && example[1] === example[0], `${scheme}: an example row shows its whole line and fills the field`, JSON.stringify(example));
+
+  // Another project opened while another pane shows, then a find of the agent's with the same handle: the old rows are over.
+  await page.fill('#cli-input', 'find all / all >> corner[sharp]');
+  await page.click('[data-cli-run]');
+  await page.waitForSelector('#find-matches:not([hidden])');
+  await openPane(page, 'glyphs');
+  await page.evaluate(async () => { const { session } = window.stemma; session.loadFont(structuredClone(session.font), { glyph: 'n' }); for (let i = 0; i < 4; i++) await session.tools.find('n / all >> handle'); });
+  await openPane(page, 'find');
+  await frames();
+  check(await page.isHidden('#find-matches'), `${scheme}: opening another project ends the matches`);
 
   check(!errors.length, `${scheme}: no page errors`, errors.join('; '));
   await page.close();

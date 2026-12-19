@@ -17,7 +17,7 @@ import { createStageHalf, drawHalf, fitHalf } from './canvas/stageHalf.js';
 import { sceneEntryAt } from './canvas/sceneContext.js';
 import { mountTensionControl } from './canvas/tensionControl.js';
 import { mountBoundsControl } from './canvas/boundsControl.js';
-import { masterById, layerInView, masterOfTarget, targetLabel, targetSpelling, isInkAddress } from './core/model.js';
+import { masterById, layerInView, masterOfTarget, targetLabel, targetSpelling } from './core/model.js';
 import { componentsAt } from './core/interpolate.js';
 import { imageHash } from './core/backgroundImage.js';
 import { measureLayer } from './measure/index.js';
@@ -44,7 +44,8 @@ import { mountInfo } from './ui/infoPanel.js';
 import { mountInspector } from './ui/inspector.js';
 import { mountShortcuts } from './ui/shortcuts.js';
 import { mountLog } from './ui/logPanel.js';
-import { mountGlyphCells, cellCounts, glyphMatches } from './ui/glyphCells.js';
+import { mountGlyphCells, cellCounts } from './ui/glyphCells.js';
+import { mountFindMatches } from './ui/findMatches.js';
 import { SCENES, sceneById, VIEW_PARTS } from './core/scenes.js';
 import { escapeHtml } from './core/html.js';
 
@@ -355,7 +356,7 @@ function fillPickers() {
 
 // Panes draw only while they show. The list draws only the cells in view (src/ui/glyphCells.js): an edit redraws the
 // cells whose drawing changed, so the list keys on nothing of its own.
-/** @type {{ draw: () => void, dispose: () => void } | null} */
+/** @type {{ draw: () => number, dispose: () => void } | null} */
 let glyphCells = null;
 function renderGlyphList() {
   if (layout?.state.rail !== 'glyphs') return;
@@ -367,10 +368,8 @@ function renderGlyphList() {
     filter: () => $field('glyph-filter').value,
     signal: new AbortController().signal, // the page's own: the list lives as long as the page
   });
-  glyphCells.draw();
   // The header counts the glyphs, or the ones the filter leaves of them.
-  const glyphs = session.font.glyphs, total = Object.keys(glyphs).length, query = $field('glyph-filter').value;
-  const shown = query.trim() ? Object.keys(glyphs).filter((name) => glyphMatches(name, glyphs[name], query)).length : total;
+  const shown = glyphCells.draw(), total = Object.keys(session.font.glyphs).length;
   /** @type {HTMLElement} */ (document.querySelector('[data-pane="glyphs"] .pane-count')).textContent = shown === total ? String(total) : `${shown} of ${total}`;
   /** @type {HTMLElement} */ (document.querySelector('.glyph-filter-empty')).hidden = shown > 0;
 }
@@ -428,6 +427,8 @@ const EXAMPLES = [
 $field('glyph-filter').addEventListener('input', () => renderGlyphList());
 $field('glyph-filter').addEventListener('keydown', (e) => { if (e.key === 'Escape' && $field('glyph-filter').value) { e.stopPropagation(); $field('glyph-filter').value = ''; renderGlyphList(); } });
 
+const findMatches = mountFindMatches({ session, box: $('find-matches'), signal: new AbortController().signal }); // the page's own signal
+
 function setupCli() {
   // Examples are rows that fill the field; each shows its whole line, cut at the end, and the full line on hover.
   $('examples').innerHTML = EXAMPLES.map((x) => `<li class="pane-row"><button type="button" class="row-pick" title="${escapeHtml(x)}"><code class="row-name">${escapeHtml(x)}</code></button></li>`).join('');
@@ -442,40 +443,7 @@ function setupCli() {
     } catch (err) {
       $('cli-out').textContent = `> ${line}\n${err.message}`;
     }
-    showMatches(result);
-  });
-}
-
-/**
- * A find's matches as a row per glyph with its count; a row opens the glyph and selects its matches in the master in
- * view. Anything but a find hides the section.
- * @param {any} result
- */
-function showMatches(result) {
-  const box = $('find-matches');
-  const byGlyph = result && typeof result === 'object' && result.byGlyph ? Object.entries(result.byGlyph) : null;
-  box.hidden = !byGlyph;
-  if (!byGlyph) return;
-  /** @type {HTMLElement} */ (box.querySelector('.section-count')).textContent = `${result.count} in ${result.glyphCount} glyph${result.glyphCount === 1 ? '' : 's'}`;
-  const list = /** @type {HTMLElement} */ (box.querySelector('[data-find-matches]'));
-  const found = [...(session.state.highlight ?? [])]; // the find's addresses, kept: opening a glyph clears the highlight
-  // The points a row selects: its glyph's in the layer in view as addresses spell it (Light, or Light~i1 for an
-  // intermediate), as the canvas highlight reads them; ink-outline junctions are not drawn points, so they are left out,
-  // as the CLI's select leaves them.
-  const idsIn = (/** @type {string} */ name) => {
-    const layer = targetSpelling(session.font, session.state.master);
-    return found.filter((a) => !isInkAddress(a)).map((a) => String(a).split('/')).filter((p) => p[0] === name && p[1] === layer).map((p) => p[p.length - 1]);
-  };
-  const layerName = targetSpelling(session.font, session.state.master);
-  list.innerHTML = byGlyph.map(([name, n]) => {
-    const here = idsIn(name).length;
-    return `<li class="pane-row"><button type="button" class="row-pick" data-find-glyph="${escapeHtml(name)}" title="${escapeHtml(`Open ${name} and select its ${here} match${here === 1 ? '' : 'es'} in ${layerName} (${n} in every layer searched)`)}"><span class="row-name">${escapeHtml(name)}</span><span class="row-value">${here} of ${n}</span></button></li>`;
-  }).join('');
-  for (const b of list.querySelectorAll('button')) b.addEventListener('click', () => {
-    const name = /** @type {HTMLElement} */ (b).dataset.findGlyph ?? '';
-    const ids = idsIn(name);
-    session.canvas.setGlyph(name);
-    if (session.state.glyph === name && ids.length) session.canvas.setSelection(ids); // a glyph since renamed or deleted opens nothing
+    findMatches.show(result);
   });
 }
 
@@ -491,6 +459,7 @@ layout = mountLayout({
   onPane(name) {
     session.canvas.setUi({ pane: name });
     if (name === 'glyphs') renderGlyphList();
+    if (name === 'find') findMatches.draw();
     // The inspector is mounted only while the Selection pane shows, as a rail panel is.
     if (name === 'selection') stopInspector ??= mountInspector({ ui, session, root: $('inspector'), measure: measureLayer });
     else if (stopInspector) { stopInspector(); stopInspector = null; $('inspector').textContent = ''; }
@@ -553,6 +522,7 @@ resized.observe($('split-half'));
 // Each panel redraws when the roots it reads change, and only then (.claude/rules/state.md).
 // Effects run after Solid flushes, once per batch of session changes.
 ui.effect(() => [ui.font(), ui.glyph(), ui.master()], () => { fillPickers(); });
+ui.effect(() => [ui.font(), ui.master()], () => { if (layout.state.rail === 'find') findMatches.draw(); });
 // The view fell back from an intermediate layer the glyph has no drawing for: say so once, on the status line (#251).
 // A component base that cannot be blended at the intermediate layer in view is drawn as in its master: say that too.
 ui.effect(() => [ui.font(), ui.glyph(), ui.master()], () => {
