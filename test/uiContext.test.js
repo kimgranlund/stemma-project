@@ -96,6 +96,14 @@ test('the view note names the open pane, what it shows and the tool that reads i
   assert.match(s.viewContext().note, /Left pane: closed/);
 });
 
+test('the view note joins a pane group\'s reads with "and", and one pane\'s with "or" (#561)', () => {
+  const s = inPage();
+  s.canvas.setUi({ pane: 'metrics' }); // Spacing and Kerning, stacked
+  assert.match(s.viewContext().note, /read it with metrics and spacing and kerning\)/);
+  s.canvas.setUi({ pane: 'find' });
+  assert.match(s.viewContext().note, /read it with find or describe\)/);
+});
+
 test('the chat sends the view note only when the view changed since the newest one sent', async () => {
   const s = inPage();
   const requests = [];
