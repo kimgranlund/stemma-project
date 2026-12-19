@@ -605,7 +605,8 @@ test('sfnt: 65,000 directory records over the whole file cost a view each, not a
   assert.throws(() => readSfnt(big.slice(0, 1000)), /lists \d+ tables but the file ends before it does/);
 });
 
-test('a font whose outlines draw more points than its size allows is refused fast, before it fills memory', HOSTILE, async () => {
+/** A font whose 20,000 glyphs draw about 18,000 points each. */
+async function pointBomb() {
   // Each glyph calls a subroutine fan-out of 6 x 8 x 8 hlineto runs of 47 lines: about 18,000 points
   // a glyph, within the glyph's operation budget, from a 3-byte charstring.
   const run = [...Array.from({ length: 47 }, (_, k) => (k % 2 ? -10 : 10)), 'hlineto'];
@@ -613,11 +614,28 @@ test('a font whose outlines draw more points than its size allows is refused fas
   const eight = (callee) => asm([...Array.from({ length: 8 }, () => [callee - 107, 'callgsubr']).flat(), 'return']);
   const gsubrs = [leaf, eight(0), eight(1)];
   const glyph = asm([0, 0, 'rmoveto', ...Array.from({ length: 6 }, () => [2 - 107, 'callgsubr']).flat(), 'endchar']);
-  const font = withGlyphs(await sampleOtf(), 20000, { charString: glyph, gsubrs });
-  await assert.rejects(inWorker('readOpenTypeFont', font), new RegExp(`draw more than ${pointBudget(font.length)} points in all`));
+  return withGlyphs(await sampleOtf(), 20000, { charString: glyph, gsubrs });
+}
+
+test('a font whose outlines draw more points than its size allows is refused fast, before it fills memory', HOSTILE, async () => {
+  const font = await pointBomb();
+  await assert.rejects(inWorker('readOpenTypeFont', font), new RegExp(`draw more than ${pointBudget(font.length)} points in all, more than a font of its size holds`));
   // Each read is timed alone, the reader's and the sliced one's (Fable's review of PR #480, note 6).
   assert.equal(readTimes.length, 2);
   for (const ms of readTimes) assert.ok(ms < 2000, `refused in ${readTimes.map(Math.round).join(' and ')} ms`);
+});
+
+test('a font refused by the 2-million ceiling is called too large, not built to harm (#527)', HOSTILE, async () => {
+  const font = await pointBomb();
+  const large = new Uint8Array(1_100_000); // the file's size allows 2.2 million points, so the ceiling refuses it
+  large.set(font);
+  assert.ok(font.length < large.length);
+  assert.throws(() => readOpenTypeFont(large), (/** @type {Error} */ e) => {
+    assert.ok(e instanceof FontBudgetError);
+    assert.match(e.message, /more than 2000000 points in all, the most Stemma opens in one font so far\. Open a version of it with fewer glyphs/);
+    assert.doesNotMatch(e.message, /built to|its size/);
+    return true;
+  });
 });
 
 test('the point budget is two points a byte, from 250,000 to 2 million, pinned to its numbers', () => {
