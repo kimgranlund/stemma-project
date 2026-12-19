@@ -104,8 +104,8 @@ export function skeletonOf(paths, { spacing, reach }) {
     const near = /** @type {{ x: number, y: number, r: number }} */ (e.ball);
     let best = widest.get(g) ?? near;
     for (let s = 0; s < S.n; s++) {
-      const d = Math.hypot(B.cx[s] - near.x, B.cy[s] - near.y);
-      if (d < near.r && B.r[s] > best.r) best = { x: B.cx[s], y: B.cy[s], r: B.r[s] };
+      // The radius first: few balls are wider than the widest so far, so few distances are measured.
+      if (B.r[s] > best.r && Math.hypot(B.cx[s] - near.x, B.cy[s] - near.y) < near.r) best = { x: B.cx[s], y: B.cy[s], r: B.r[s] };
     }
     widest.set(g, best);
   }
