@@ -113,6 +113,37 @@ Five slices, each its own PR. Each is done when its checks pass and `npm run che
 
 Registering the treatment leaves what the model sees unchanged: `node evals/modelView.mjs` gives the same hashes as main, so slice 1 needs no keyed live run (rule X10).
 
+### Plan: the inline's `end through` (#519, not built)
+
+An inline with `end: 'through'` runs the channel out of each terminal, so the paper opens into it. Today it answers "not built yet".
+
+**What changes in the drawing.** The letter's outline is no longer kept whole: at a terminal the piece between the channel's two edges goes, and the edges join the outline on either side. An I comes apart into two bars, a T into three pieces, and an n into two. A ring with nothing leaving it has no terminal, so an o draws as with `stop`.
+
+**How it is cut: by construction, no boolean.** Measured on the sample n and v, an I, a T, a slanted bar and a round-ended stroke: carried straight on from each terminal, both edges of a channel 0.15 stem wide cross the outline exactly once, on the same segment in Light and Bold.
+
+1. At a through end the stroke is not shortened. Its last sample with room for the channel and both walls is kept, and from there both edges run straight on along the stroke's direction to the outline.
+2. Each edge must cross the outline once within reach, and the two crossings must be on one path, with the terminal between them. Anything else is refused, naming the place.
+3. The channel's cap at that end is left out, and the outline between the two crossings is dropped. The rest of the outline (its segments, curves split exactly by `splitCubic`) and the channel's edges are traced into closed contours, as `traceLoops` already does for the channel alone.
+4. The wall check stops at the terminal there, instead of asking for an end wall. The fold and coverage checks stay.
+
+**Masters.** The segment each edge crosses, and which nodes are dropped, must match the first master's, as its events already must; otherwise the master says why it is not drawn. Contours and point counts then follow by construction. A check for this is the count and order of the contours in every master and in an instance between them.
+
+**Nodes.** Outline nodes that stay keep their ids and types. The two crossings are new corner nodes. Contours that come from one path keep that path's id on the piece holding its first remaining node; the others get new ids.
+
+**With other treatments.** Every treatment is planned on the untreated outline and applied in order. Where another treatment changes a segment or node the opening uses (a serif, a rounded ending or a corner cut on that terminal), the inline is refused there with that treatment's name, whichever was attached first.
+
+**`endWall`** means nothing with `end through`, as decided on 18 December 2026, so a value left from `stop` is kept and has no effect.
+
+**Choices (recommended option first; open to Kim)**
+
+- *Which ends run through:* every terminal, or a choice for each one. The first needs no new parameter; the second can be added later without changing it.
+- *A letter that comes apart:* allowed, since separate strips are what the style is; or held together by a bridge of ink.
+- *Round ends:* opened straight through the curve; or refused.
+
+**Slices.** (1) Cut ends and round ends, in both masters, with bake and export. (2) The refusals beside other treatments, the Cuts pane's wording, and an agent case, whose recorded run needs Kim's go-ahead because it costs money. No slice changes `stop`.
+
+**Done when** I, T, H, n, v, a slanted bar and a round-ended stroke draw `through` in Light, Bold and an instance between; their ink equals the letter's less the channel's ribbon, measured on a grid; `check` finds no new `incompatible`, `openPath` or `wrongDirection`; `stop` draws the same points as before on every fixture; a drag frame stays in the budget; and an OTF export has the same contours.
+
 ## Decisions
 
 - **2026-12-19. The model may clear a baked hatch's mark (#540; Kim approved the keyed run, 19 December 2026).** `deleteHatchMark` is in the model's operation list now, and the refusals name it instead of sending the model to the designer. Nothing else about it changes: it is one undo step, in every master. The agent case `hatch-let-blend` asks for a blended master of a glyph whose lines are marked, with another width in Bold; left marked, the new master takes Light's drawing and the case fails. This replaces "kept out of the model's list" in the entry below.
