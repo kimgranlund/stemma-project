@@ -667,6 +667,20 @@ test('a save that trusts what it remembers lists nothing: it reads the token and
   assert.equal(width(await onDisk(root, projectId)), width(font) + 20);
 });
 
+test('an open lists the project folder once, and a project that is not there is refused without listing any', async () => {
+  const root = createMemoryFS();
+  const { projectId } = await createProjectStore(root, { remember: true, locks: null }).save({ font: createSampleFont() });
+  for (const remember of [true, false]) {
+    const w = watch(root);
+    const r = await createProjectStore(root, { remember, locks: null }).load({ projectId });
+    assert.equal(width(r.font), width(createSampleFont()));
+    assert.equal(w.n.lists, 1, `remember ${remember}: loadProject's own listing and no other`);
+  }
+  const w = watch(root);
+  await assert.rejects(createProjectStore(root, { locks: null }).load({ projectId: '01ZZZZZZZZZZZZZZZZZZZZZZZZ' }), /No project 01Z/);
+  assert.equal(w.n.lists, 0);
+});
+
 test('a null token never counts as one the store saw: the folder is listed, and the save writes a token so the next one need not', async () => {
   const root = createMemoryFS();
   const store = createProjectStore(root, { remember: true, locks: null });

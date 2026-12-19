@@ -63,7 +63,7 @@ function scheduler(random) {
 function view(root, sched) {
   const me = { dead: false, calls: 0, dieAt: Infinity };
   const fs = {};
-  for (const m of ['list', 'read', 'write', 'remove', 'removeTree', 'rename']) {
+  for (const m of ['list', 'children', 'read', 'write', 'remove', 'removeTree', 'rename']) {
     fs[m] = async (...args) => {
       await sched.gate();
       if (me.dead || ++me.calls >= me.dieAt) { me.dead = true; throw new Error('the tab was closed'); }
