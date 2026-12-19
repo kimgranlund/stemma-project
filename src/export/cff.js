@@ -87,12 +87,22 @@ function readReal(b, i) {
   return { value: Number(s), end: i };
 }
 
-/** A DICT as entries [{ op, operands, raw }], in file order. */
+/**
+ * Bounds on one DICT, so a font whose Top DICT claims a whole table as its Private is refused before it fills memory
+ * (issue #528): a DICT costs about 320 bytes of memory a byte when every byte is an operator. 64 KB is the bound a
+ * CIDFont's DICTs have (CID_LIMITS); Source Han Sans's 18 Privates total 604 bytes at most. An operator takes at most
+ * 48 operands (TN 5176, section 4, as #528 cites it).
+ */
+const DICT_LIMITS = { bytes: 65_536, operands: 48 };
+
+/** A DICT as entries [{ op, operands, raw }], in file order, within DICT_LIMITS. */
 export function readDict(b) {
+  if (b.length > DICT_LIMITS.bytes) throw new Error(`CFF: a DICT takes ${b.length} bytes, more than the ${DICT_LIMITS.bytes} Stemma reads`);
   const entries = [];
   let ops = [], start = 0, i = 0;
   while (i < b.length) {
     const v = b[i];
+    if (v > 21 && ops.length === DICT_LIMITS.operands) throw new Error(`CFF: a DICT operator has more than the ${DICT_LIMITS.operands} operands it may take`);
     if (v <= 21) {
       let op = v;
       if (v === 12) { op = 1200 + b[i + 1]; i += 2; } else i += 1;

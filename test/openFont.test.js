@@ -625,6 +625,21 @@ test('a font whose outlines draw more points than its size allows is refused fas
   for (const ms of readTimes) assert.ok(ms < 2000, `refused in ${readTimes.map(Math.round).join(' and ')} ms`);
 });
 
+test('CFF: a name-keyed font whose Private DICT claims megabytes is refused at once (#528)', HOSTILE, async () => {
+  // Every byte an operator: 4 MB took 1.8 s and 1.2 GB, and the font still opened.
+  const font = patchedCff(await sampleOtf(), (cff) => { cff.privateDict = [{ op: 21, operands: [], raw: new Uint8Array(4_000_000).fill(21) }]; });
+  await assert.rejects(inWorker('readOpenTypeFont', font), /a DICT takes 4000000 bytes, more than the 65536 Stemma reads/);
+  for (const ms of readTimes) assert.ok(ms < 500, `refused in ${readTimes.map(Math.round).join(' and ')} ms`);
+});
+
+test('CFF: a DICT is read up to its limits and refused one past them (#528)', () => {
+  assert.equal(readDict(new Uint8Array(65_536).fill(21)).length, 65_536);
+  assert.throws(() => readDict(new Uint8Array(65_537).fill(21)), /a DICT takes 65537 bytes/);
+  const operands = (/** @type {number} */ n) => Uint8Array.of(...new Array(n).fill(139), 6);
+  assert.equal(readDict(operands(48))[0].operands.length, 48);
+  assert.throws(() => readDict(operands(49)), /more than the 48 operands it may take/);
+});
+
 test('a font refused by the 2-million ceiling is called too large, not built to harm (#527)', HOSTILE, async () => {
   const font = await pointBomb();
   const large = new Uint8Array(1_100_000); // the file's size allows 2.2 million points, so the ceiling refuses it
