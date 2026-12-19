@@ -174,7 +174,7 @@ function offsetEnds(seg, sign, h0, h1, free = NOT_FREE) {
     const d = cubicDerivative(c, t), speed = len(d);
     const f = fAt(t);
     if (free[t] === 'tip' && f > 0) return T; // a master that does not fold here
-    if (free[t] === 'tip' && !free[1 - t]) {
+    if (free[t] === 'tip') {
       const [here, there] = t === 0 ? [q0, q3] : [q3, q0], O = t === 0 ? along(1, T1, h1) : along(0, T0, h0);
       const tip = add(there, scale(O, dot(sub(here, there), O) / 2));
       const v = t === 0 ? sub(tip, here) : sub(here, tip);
@@ -638,7 +638,7 @@ function foldedCurveEnds(segs, sign, widths) {
  * its counter lost 13 % (#538). Those ends are freed instead and aimed halfway along the other end's tangent line (offsetEnds'
  * `tip`), which draws the fold as it runs with no extreme inside the side. That may still round a handle onto its node or
  * pair a counter's points in reverse across masters, so the freed plan is kept only where its outline holds in every master
- * and wins ink back (freedHolds). A counter closed by less than half a unit a side then rounds flat, and check says so
+ * and ink was badly wrong (freedHolds), and never where both ends of one segment fold. A counter closed by less than half a unit a side then rounds flat, and check says so
  * (zeroArea).
  * @param {Skeleton} skeleton
  * @param {StrokeOptions} [options]
@@ -655,6 +655,8 @@ export function strokePlan(skeleton, options = {}) {
   if (owns.some((segs) => segs.length !== plan.joins.length)) return plan;
   const [left, right] = [1, -1].map((sign) => [...new Set(owns.flatMap((segs, m) => foldedCurveEnds(segs, sign, shapes[m].widths)))]);
   if (!left.length && !right.length) return plan;
+  // Both ends of one segment: the width is past both its radii, and the piece drawn paired in reverse once addExtremes split it.
+  if ([left, right].some((keys) => keys.some((key) => key.endsWith(':0:tip') && keys.includes(key.replace(':0:tip', ':1:tip'))))) return plan;
   const draw = (/** @type {StrokePlan} */ p) => shapes.map((shape) => expandStroke(shape.skeleton, { widths: shape.widths, plan: p }).paths);
   const before = draw(plan);
   const freed = planWith(skeleton, options, { left, right });

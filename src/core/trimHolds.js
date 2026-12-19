@@ -223,8 +223,8 @@ const cutDepth = (widths) => Math.max(CUT_DEPTH, (CUT_DEPTH_SHARE * Math.max(...
 
 /**
  * Whether freeing a closed stroke's folded ends (strokePlan) wins ink back: in every master the freed outline gets no more
- * cells wrong than the one before it and none deeper than a trim may, and in some master it gets fewer wrong where the
- * one before was wrong deeper than CUT_DEPTH. Without the gain a fold that cost no ink was redrawn for nothing, and on a gain
+ * cells wrong than the one before it and none deeper than a trim may, and in some master the one before was wrong deeper
+ * than CUT_DEPTH. Without that a fold that cost no ink was redrawn for nothing, and on a gain
  * of a cell or two the plan depended on the node the skeleton starts at (#538).
  * @param {{ segs: SkeletonSegment[], widths: number[], drawn: [Outline, Outline] }[]} masters each with its outline before and after
  */
@@ -234,7 +234,7 @@ export function freedHolds(masters) {
     const wrong = inkWrong(segs, true, widths, null, drawn);
     if (!wrong) continue;
     if (wrong.cells[1] > wrong.cells[0] || wrong.depth(1) > cutDepth(widths)) return false;
-    gains ||= wrong.cells[1] < wrong.cells[0] && wrong.depth(0) > CUT_DEPTH;
+    gains ||= wrong.depth(0) > CUT_DEPTH;
   }
   return gains;
 }

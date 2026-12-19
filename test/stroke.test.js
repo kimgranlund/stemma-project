@@ -1294,6 +1294,9 @@ const FREED = {
   constant194: [oval(327.76, 423.11, 202.54, 76.58), [[143.15, 401.45], [143.15, 401.45], [143.15, 401.45], [143.15, 401.45]], 'bevel'],
   d2: [[[333.66, 382.89], [385.28, 382.89, 'o'], [441.08, 358.98, 'o'], [441.08, 336.52, 'smooth'], [441.08, 314.05, 'o'], [385.28, 290.14, 'o'], [333.66, 290.14]], [[57.32, 120.65], [21.82, 45.94], [47.7, 100.42]], 'round'],
   d233: [[[421.22, 444.12], [464.12, 444.12, 'o'], [486.87, 441.42, 'o'], [486.87, 433.07, 'smooth'], [486.87, 424.72, 'o'], [464.12, 422.01, 'o'], [421.22, 422.01]], [[16.22, 29.73], [24.39, 44.7], [6.5, 11.91]], 'round'],
+  round276: [[[347.45, 202.97, 'smooth'], [436.44, 202.97, 'o'], [508.59, 280.05, 'o'], [508.59, 375.14, 'smooth'], [508.59, 470.23, 'o'], [436.44, 547.31, 'o'], [347.45, 547.31, 'smooth'], [258.45, 547.31, 'o'], [186.31, 470.23, 'o'], [186.31, 375.14, 'smooth'], [186.31, 280.05, 'o'], [258.45, 202.97, 'o']], [[29.09, 85.34], [153.72, 451], [149.59, 438.87], [149.25, 437.9]], 'round'],
+  d58: [[[447.28, 582.39], [381.91, 582.39, 'o'], [290.37, 511.44, 'o'], [290.37, 471.15, 'smooth'], [290.37, 430.85, 'o'], [381.91, 359.9, 'o'], [447.28, 359.9]], [[114.94, 203.06], [30.7, 54.24], [76.42, 135.01]], 'miter'],
+  bowl62: [[[402.27, 336.49], [469.41, 313.51, 'o'], [508.44, 342.39, 'o'], [518.83, 372.75, 'smooth'], [529.22, 403.1, 'o'], [516.09, 449.85, 'o'], [448.96, 472.83]], [[94.99, 240.54], [88.99, 225.35], [65.73, 166.45]], 'round'],
 };
 const freedPlan = ([points, widths, join], order = [0, 1]) => {
   const skeleton = { points, closed: true };
@@ -1310,6 +1313,20 @@ test('stroke: a closed stroke\'s folded ends are freed only where that wins ink 
   // Not freed, each for one rule: a handle would round onto its node (constant194), a counter would pair in reverse across the
   // masters (round13), no ink is won (round49), more of it goes wrong (d233), or some goes deeper wrong than a trim may (round46).
   for (const name of ['constant194', 'round13', 'round49', 'd233', 'round46']) assert.equal(freedPlan(FREED[name]).free, undefined, name);
+});
+
+test('stroke: a folded end is aimed at a tip only where it is level or plumb, between two curves, with its segment\'s other end kept (#538)', async () => {
+  const tips = (name) => Object.values(freedPlan(FREED[name]).free ?? {}).flat().filter((key) => key.endsWith(':tip'));
+  // A D: its line runs from node 2 to node 0, so only the ends at node 1 lie between two curves.
+  const d = tips('d58');
+  assert.ok(d.length && d.every((key) => key === '0:1:tip' || key === '1:0:tip'), `beside a line: ${d}`);
+  assert.deepEqual(tips('bowl62'), [], 'the folded end is at a slant');
+  // Bold's half-width is past both radii, so both ends of two segments fold. Freed, the masters were compatible as drawn and
+  // paired in reverse once addExtremes split the sides (the review of #656).
+  assert.deepEqual(tips('round276'), [], 'both ends of a segment fold');
+  const [points, widths, join] = FREED.round276;
+  const found = await strokeFindings({ points, widths: widths.map(([Light, Bold]) => ({ Light, Bold })), join, closed: true });
+  assert.ok(!found.includes('incompatible'), String(found));
 });
 
 test('stroke: a width refused in one master of a closed round names that master (#538)', async () => {
