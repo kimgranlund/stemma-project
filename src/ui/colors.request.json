@@ -1,25 +1,39 @@
 {
-  "neutrals": {},
+  "settings": {
+    "toneMax": 96.5,
+    "darkTone": 11.5
+  },
+  "neutrals": {
+    "ground": {
+      "tint": 0
+    },
+    "surface": {
+      "tint": 0
+    },
+    "ink": {
+      "tint": 0
+    }
+  },
   "anchors": [
     {
       "role": "ground",
-      "value": "#f6f5f2",
-      "dark": "#ececef"
+      "value": "#f5f5f5",
+      "dark": "#ececec"
     },
     {
       "role": "ink",
-      "value": "#1b1b1f",
-      "dark": "#17171a"
+      "value": "#1e1e1e",
+      "dark": "#1e1e1e"
     },
     {
       "role": "surface",
       "value": "#ffffff",
-      "dark": "#212126"
+      "dark": "#2c2c2c"
     },
     {
       "role": "primary",
-      "value": "#2f5bd3",
-      "dark": "#3460d8"
+      "value": "#206ec4",
+      "dark": "#206ec4"
     },
     {
       "role": "secondary",
@@ -70,6 +84,64 @@
       "of": "#000000",
       "alpha": 0.32,
       "darkAlpha": 0.56
+    }
+  },
+  "modes": {
+    "light-contrast": {
+      "anchors": [
+        {
+          "role": "ground",
+          "value": "#f5f5f5",
+          "dark": "#ececec"
+        },
+        {
+          "role": "ink",
+          "value": "#000000",
+          "dark": "#1e1e1e"
+        },
+        {
+          "role": "surface",
+          "value": "#ffffff",
+          "dark": "#2c2c2c"
+        },
+        {
+          "role": "primary",
+          "value": "#206ec4",
+          "dark": "#206ec4"
+        },
+        {
+          "role": "secondary",
+          "value": "#b04ad8"
+        }
+      ]
+    },
+    "dark-contrast": {
+      "anchors": [
+        {
+          "role": "ground",
+          "value": "#f5f5f5",
+          "dark": "#ffffff"
+        },
+        {
+          "role": "ink",
+          "value": "#1e1e1e",
+          "dark": "#1e1e1e"
+        },
+        {
+          "role": "surface",
+          "value": "#ffffff",
+          "dark": "#2c2c2c"
+        },
+        {
+          "role": "primary",
+          "value": "#206ec4",
+          "dark": "#206ec4"
+        },
+        {
+          "role": "secondary",
+          "value": "#b04ad8"
+        }
+      ]
     }
   }
 }
