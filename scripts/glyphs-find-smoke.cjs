@@ -73,6 +73,11 @@ async function run(browser, scheme) {
   await page.selectOption('#glyph-category', 'Punctuation');
   await change([{ op: 'deleteGlyph', args: { glyph: 'exclam' } }]);
   const after = await state();
+  // A category from a file can be any text: a long one is cut off in the menu and does not widen the pane.
+  await change([{ op: 'createGlyph', args: { glyph: 'odd', category: 'A very long category name for a menu this wide' } }]);
+  const wide = await page.evaluate(() => { const b = document.querySelector('#glyph-category').closest('.pane-body'); return `${b.scrollWidth} in ${b.clientWidth}`; });
+  check(wide.split(' in ')[0] === wide.split(' in ')[1], `${scheme}: a long category name does not widen the pane`, wide);
+  await change([{ op: 'deleteGlyph', args: { glyph: 'odd' } }]);
   check(offered === `All categories, Letter (${total}), Punctuation (1) | ` && marks.cells === 'exclam' && marks.count === `1 of ${total + 1}` && both.none && letters.cells === 'o'
     && after.count === String(total) && await menu() === `All categories, Letter (${total}) | `, `${scheme}: the category menu narrows with the filter and goes back to all when its last glyph does`, JSON.stringify({ offered, marks, both, letters, after }));
   await contrast('Glyphs');
