@@ -199,11 +199,6 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 .placement-row .placement-edit { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: var(--inset); margin-block-end: var(--text-edge); }
 .extract-row { display: flex; gap: var(--inset); align-items: center; }
 .extract-row > .field-in { flex: 1; min-inline-size: 0; }
-.spacing-row { display: flex; align-items: center; gap: var(--gap-hosted); margin: var(--inset) 0; }
-.spacing-row label { display: flex; align-items: center; gap: var(--inset); min-width: 9.5em; justify-content: space-between; }
-/* Small buttons inside a row of values: the inline height h_o. */
-.spacing-row button { min-block-size: var(--control-h); padding: 0 calc(var(--inset) - var(--border)); font-variant-numeric: tabular-nums; }
-.spacing-row input { width: 5em; text-align: right; font-variant-numeric: tabular-nums; }
 /* A pressed link button, and the Samples button whose popover is open, in the half that opened it. */
 .link-btn[aria-pressed="true"],
 body:has(#samples-popover[data-half="scene-view"]:popover-open) #scene-view [data-proof-samples],
@@ -586,9 +581,6 @@ svg.proof { display: block; margin: var(--text-edge) var(--page-inset) var(--pag
 .proof-gap-readout { margin: var(--inset) var(--page-inset) 0; }
 .proof-occurrence { fill: var(--accent-text); pointer-events: none; }
 .proof-occurrence-bar { margin: var(--inset) var(--page-inset) 0; display: flex; gap: var(--gap-grouped); align-items: baseline; }
-.kern-candidates { border-collapse: collapse; width: 100%; }
-.kern-candidates th, .kern-candidates td { padding: var(--composite-edge) var(--inset); text-align: left; }
-.kern-candidates tr.win { background: var(--card-face); font-weight: 600; }
 .scene-grid { margin: var(--page-inset); }
 .grid-bar { padding: var(--gap-fields) var(--page-inset) 0; display: flex; flex-direction: column; gap: var(--inset); }
 .grid-bar-row, .grid-bar-new { display: flex; flex-wrap: wrap; gap: var(--gap-grouped); align-items: center; }
@@ -676,9 +668,16 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
 [data-subpane="masters"] .stack { display: flex; flex-direction: column; gap: var(--gap-hosted); margin: var(--inset) 0 var(--text-edge); }
 [data-subpane="masters"] .stack label { display: flex; gap: var(--inset); align-items: center; justify-content: space-between; }
 [data-subpane="masters"] .stack input[type="number"], [data-subpane="masters"] .stack input:not([type]) { width: 9em; }
-.kern-list th { text-align: left; font-weight: normal; }
-.kern-list input[type="number"] { width: 5em; font-variant-numeric: tabular-nums; }
-.kern-list-bar { display: flex; flex-wrap: wrap; gap: var(--gap-fields); align-items: center; }
+/* The Kerning section (src/ui/panels/kerning.js): a pair table whose column headers sort it (aria-sort). */
+.kern-list { inline-size: 100%; border-collapse: collapse; }
+.kern-list th { text-align: start; font-weight: normal; color: var(--muted); }
+.kern-list th.num, .kern-list td.num { text-align: end; }
+.kern-list th button { --button-face: transparent; --button-edge: transparent; --button-face-hover: var(--row-hover-face); --button-edge-hover: transparent; --button-face-disabled: transparent; --button-edge-disabled: transparent; min-block-size: var(--control-h-inline); padding: 0 var(--composite-edge); color: inherit; }
+.kern-list th[aria-sort] button { color: var(--ink); font-weight: 600; }
+.kern-list td { block-size: var(--control-h); }
+.kern-list input[type="number"] { inline-size: 5em; text-align: end; font-variant-numeric: tabular-nums; }
+.kern-find { margin-block-end: var(--text-edge); }
+.kern-list .icon-btn { --button-face: transparent; --button-edge: transparent; --button-face-hover: var(--row-hover-face); --button-edge-hover: transparent; }
 [data-subpane="masters"] .actions { display: flex; flex-wrap: wrap; gap: var(--gap-grouped); }
 [data-subpane="masters"] .scrub-axis { display: grid; grid-template-columns: 3em 1fr 4em; gap: var(--inset); align-items: center; }
 [data-subpane="masters"] .scrub-axis output { text-align: right; font-variant-numeric: tabular-nums; }
@@ -781,6 +780,9 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
 .icon { display: inline-block; flex: none; inline-size: var(--icon-md); block-size: var(--icon-md); background: currentColor; mask: var(--icon) center / contain no-repeat; }
 /* An icon turned over: caret-down as "up", since caret-up is not vendored. */
 .icon-turned { transform: scaleY(-1); }
+/* caret-down as "previous" and "next" along a line, since caret-left and caret-right are not vendored. */
+.icon-turned-left { transform: rotate(90deg); }
+.icon-turned-right { transform: rotate(-90deg); }
 /* Forced colours would paint the mask's background as Canvas and hide the icon; take the parent's forced text colour
    instead (CSS Color Adjustment Level 1, preserve-parent-color: https://www.w3.org/TR/css-color-adjust-1/#forced-color-adjust-prop, checked 2026-12-15). */
 @media (forced-colors: active) { .icon { forced-color-adjust: preserve-parent-color; } }

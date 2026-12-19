@@ -5,7 +5,7 @@
 // setKerningPair or deleteKerningPair (kernPairSteps) for that master through the session's edit,
 // one undo step each.
 
-import { createMemo, createSignal } from '../../vendor/solid/solid-js/solid.js';
+import { createEffect, createMemo, createSignal } from '../../vendor/solid/solid-js/solid.js';
 import { explainPair, groupName } from '../../core/kerning.js';
 import { glyphNameOf } from '../../core/ids.js';
 import { masterOfTarget } from '../../core/model.js';
@@ -124,11 +124,16 @@ export default {
  * The pane, a Solid component.
  * @param {import('./index.js').PanelContext} ctx
  */
-function Pane({ ui, session }) {
+function Pane({ ui, session, head }) {
   const model = createMemo(() => kerningModel(ui.font(), ui.proofGap(), { kerningShown: ui.proofKerning() }));
   const [query, setQuery] = createSignal('');
   const [sort, setSort] = createSignal('left');
   const list = createMemo(() => kerningListModel(ui.font(), masterOfTarget(ui.master()), { query: query(), sort: sort() }));
+  // The section's header carries the scope: the master whose pairs the list shows.
+  createEffect(() => list().master, (/** @type {string} */ t) => head?.setCount(t));
+  /** @param {any} name @param {any} [count] */
+  const Head = (name, count = '') => tpl`<div class="section-head"><h3><span class="section-title">${name}</span></h3><span class="section-count">${count}</span></div>`;
+  const SORT_LABELS = { left: 'Left', right: 'Right', value: 'Value' };
   // Kerning ops work on the font, not a glyph, so they go through the session's edit, as the Grid's bar does. The
   // note line says what happened: applied, waiting in Decisions (a caller that must propose), or refused.
   const [note, setNote] = createSignal(/** @type {{ text: string, warn: boolean } | null} */ (null));
@@ -161,36 +166,34 @@ function Pane({ ui, session }) {
   /** @template T @param {T | (() => T)} x @returns {T} */
   const item = (x) => (typeof x === 'function' ? /** @type {() => T} */ (x)() : x);
   return tpl`
-    <Show when=${model} fallback=${tpl`<p class="muted small">Pick the gap between two letters in Proof (click between them) to see where its kerning comes from.</p>`}>
-      <p data-kerning-pair><strong>${() => model()?.pair}</strong><Show when=${() => !model()?.kerningShown}> <span class="muted small">(Proof is drawn without kerning)</span></Show></p>
+    <div class="section-head"><h3><span class="section-title">Picked gap</span></h3><span class="section-count" data-kerning-pair>${() => model()?.pair ?? ''}</span></div>
+    <Show when=${model} fallback=${tpl`<div class="empty-state"><p>Pick the gap between two letters in Proof (click between them) to see where its kerning comes from.</p></div>`}>
+      <Show when=${() => !model()?.kerningShown}><p class="muted small">Proof is drawn without kerning.</p></Show>
       <For each=${() => model()?.masters ?? []}>${(x) => {
         const m = item(x);
         return tpl`<section data-kerning-master=${m.id}>
-          <h3>${m.title}</h3>
+          <div class="section-head"><h3><span class="section-title">${m.title}</span></h3></div>
           <p class="small muted">${m.groups}</p>
           <Show when=${m.ambiguous.length > 0}>
-            <ul class="plain"><For each=${m.ambiguous}>${(a) => tpl`<li class="warn">${item(a)}</li>`}</For></ul>
+            <ul class="plain"><For each=${m.ambiguous}>${(a) => tpl`<li class="warn small">${item(a)}</li>`}</For></ul>
           </Show>
-          <table class="kern-candidates small"><tbody>
+          <ul class="plain kern-candidates">
             <For each=${m.candidates}>${(y) => {
               const c = item(y);
-              return tpl`<tr class=${c.win ? 'win' : ''}><th scope="row">${c.scope}</th><td><code>${c.pair}</code></td><td class="num">${c.value ?? tpl`<span class="muted">${c.missing}</span>`}</td><td>${c.win ? 'wins' : ''}</td></tr>`;
+              return tpl`<li class="pane-row" data-candidate aria-current=${c.win ? 'true' : undefined} title=${c.win ? 'This record wins' : c.missing ?? ''}><span class="row-name">${c.scope}</span><code class="row-value">${c.pair}</code><span class="row-value">${c.value ?? 'none'}</span></li>`;
             }}</For>
-          </tbody></table>
+          </ul>
         </section>`;
       }}</For>
       <p class="small muted">Strongest first: an exception beats glyph-group, group-glyph and group pairs. A stored 0 wins; "none" means no record.</p>
     </Show>
     <section data-kerning-list>
-      <h3>${() => `Every pair in ${list().master} (${list().total})`}</h3>
-      <div class="kern-list-bar">
-        <label>Search <input type="search" size="10" aria-label="Find pairs by either side; @name for a group" value=${query} onInput=${(e) => setQuery(e.currentTarget.value)} /></label>
-        <label>Sort <select aria-label="Sort the pairs" onChange=${(e) => setSort(e.currentTarget.value)}>${PAIR_SORTS.map((k) => tpl`<option value=${k}>${k}</option>`)}</select></label>
-      </div>
+      ${Head('Pairs', () => String(list().total || ''))}
+      <label class="field-in kern-find"><span class="field-label">Find</span><input type="search" aria-label="Find pairs by either side; @name for a group" placeholder="glyph or @group" value=${query} onInput=${(e) => setQuery(e.currentTarget.value)} /></label>
       <p class=${() => (note()?.warn ? 'warn small' : 'muted small')} role="status" aria-live="polite" data-kern-note>${() => note()?.text ?? ''}</p>
-      <Show when=${() => list().rows.length > 0} fallback=${tpl`<p class="muted small">${() => (list().total ? 'No pair matches.' : 'No kerning in this master yet.')}</p>`}>
-        <table class="kern-list small">
-          <thead><tr><th scope="col">Left</th><th scope="col">Right</th><th scope="col" class="num">Value</th><th scope="col"><span class="visually-hidden">Delete</span></th></tr></thead>
+      <Show when=${() => list().rows.length > 0} fallback=${tpl`<div class="empty-state"><p>${() => (list().total ? 'No pair matches.' : 'No kerning in this master yet.')}</p></div>`}>
+        <table class="kern-list">
+          <thead><tr>${PAIR_SORTS.map((k) => tpl`<th scope="col" class=${k === 'value' ? 'num' : ''} aria-sort=${() => (sort() === k ? 'ascending' : undefined)}><button type="button" data-sort=${k} title=${`Sort by ${k}`} onClick=${() => setSort(k)}>${SORT_LABELS[k]}</button></th>`)}<th scope="col"><span class="visually-hidden">Delete</span></th></tr></thead>
           <tbody>
           <For each=${keys}>${(/** @type {string} */ k) => {
             const key = item(k);
@@ -203,10 +206,10 @@ function Pane({ ui, session }) {
                   const field = e.currentTarget, value = parseKernValue(field.value);
                   if (value === null || !commit(kernPairSteps(r, list().id, value), `Kern ${pair}`)) field.value = String(stored());
                 }} /></td>
-              <td><button type="button" data-act="delete" aria-label=${`Delete ${pair}`} onClick=${(e) => {
+              <td><button type="button" class="icon-btn" data-act="delete" title=${`Delete ${pair}`} aria-label=${`Delete ${pair}`} onClick=${(e) => {
                 const at = keys().indexOf(key);
                 if (commit(kernPairSteps(r, list().id), `Delete kerning ${pair}`)) refocus(e.currentTarget, key, 'delete', at);
-              }}>Delete</button></td></tr>`;
+              }}><span class="icon icon-x" aria-hidden="true"></span></button></td></tr>`;
           }}</For>
         </tbody></table>
       </Show>
