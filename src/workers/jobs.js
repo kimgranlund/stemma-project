@@ -128,7 +128,10 @@ export async function glyphAtInPool(pool, font, glyph, places, { axes, draw, req
   const entries = font.masters.filter((m) => g.layers[m.id]).map((m) => ({ glyph, master: m.id, layer: draw(g.layers[m.id], m.id) }));
   const own = g.intermediates ?? {};
   const intermediates = (font.designspace?.intermediates ?? []).filter((im) => own[im.id]);
-  for (const im of intermediates) entries.push({ glyph, master: `${im.master}~${im.id}`, layer: draw(own[im.id], im.master) });
+  for (const im of intermediates) {
+    const target = `${im.master}~${im.id}`;
+    entries.push({ glyph, master: target, layer: draw(own[im.id], im.master, target) });
+  }
   const { data, transfer } = encodeLayers(entries);
   const masters = font.masters.map((m) => ({ id: m.id, name: m.name, location: m.location ?? {} }));
   const r = await pool.run({ type: 'glyphAt', request, glyph, places, axes, masters, defaultMaster: font.defaultMaster, intermediates: intermediates.map((im) => ({ id: im.id, name: im.name, master: im.master, location: im.location ?? {} })), layers: data }, transfer);

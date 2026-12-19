@@ -14,6 +14,7 @@ import { latestOnly } from '../src/workers/jobs.js';
 import { createWorkerPool } from '../src/workers/pool.js';
 import { readSources } from '../src/store/ufo.js';
 import { exportTargets, resolveExportTarget } from '../src/export/sources.js';
+import { compileVariable } from '../src/export/variable.js';
 
 const MAP = '<map input="300" output="20"/><map input="400" output="60"/><map input="700" output="180"/>';
 
@@ -215,6 +216,9 @@ test('interpolate: a composite on its own intermediate layer draws its base as i
   assert.deepEqual(placed.weights, { '{100}': 1 });
   assert.deepEqual(placed.bounds, base.bounds, 'n at 100, not the Light n');
   assert.deepEqual(placed.paths.map((/** @type {any} */ p) => p.area), base.paths.map((/** @type {any} */ p) => p.area));
+  // After a rename too: the layer is told by its address, not by the glyph name it carries.
+  s.tools.edit([{ op: 'renameGlyph', args: { glyph: 'nn', to: 'mm' } }], { why: 'Test' });
+  assert.deepEqual((await pageAndPool(s.font, 'mm', at))[0].bounds, base.bounds);
 });
 
 test('interpolate: two layers of a glyph at one place are its own problem, and the rest of a line still draws (#600)', async () => {
@@ -228,6 +232,10 @@ test('interpolate: two layers of a glyph at one place are its own problem, and t
   const [line] = await pageAndPool(font, 'n', { at: ['wght=140'], design: true, text: 'on' });
   assert.match(JSON.stringify(line), /two of its layers sit at the same location/);
   assert.ok(line.width > 0 || line.advance > 0, JSON.stringify(line).slice(0, 300));
+  // Export never drops the layer without a word.
+  await assert.rejects(compileVariable(font), /same location/);
+  const { axes, targets } = exportTargets(font);
+  assert.throws(() => resolveExportTarget(font, /** @type {any} */ ({ ...targets[0], kind: 'instance', location: { wght: 140 } }), { axes }), /same location/);
 });
 
 test('interpolate: instances are looked up by id, so shared names still draw at their own places', async () => {

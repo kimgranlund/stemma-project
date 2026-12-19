@@ -18,8 +18,8 @@ import { designAxesOf } from './designspace.js';
 /** @import { Layer, Glyph, Master, Font } from './types.js' */
 /** @import { DesignAxis } from './variation.js' */
 
-/** A layer a glyph is drawn from, and where. @typedef {{ layer: Layer, masterId: string, label: string, location: Record<string, number> }} GlyphSource */
-/** Turns a source layer into what the binary draws. @typedef {(layer: Layer, masterId: string) => Layer} DrawLayer */
+/** A layer a glyph is drawn from, and where. @typedef {{ layer: Layer, masterId: string, label: string, location: Record<string, number>, target?: string }} GlyphSource target: an intermediate layer's address, 'm1~i1' */
+/** Turns a source layer into what the binary draws; target names an intermediate layer ('m1~i1'). @typedef {(layer: Layer, masterId: string, target?: string) => Layer} DrawLayer */
 
 /**
  * Interpolate layers that share their structure; a reason when they do not.
@@ -86,10 +86,11 @@ export function mastersAt(font, location, axes) {
  * @returns {GlyphSource[]}
  */
 export function glyphSources(font, g) {
+  /** @type {GlyphSource[]} */
   const out = font.masters.map((m) => ({ layer: g.layers[m.id], masterId: m.id, label: m.name, location: m.location ?? {} }));
   for (const im of font.designspace?.intermediates ?? []) {
     const layer = g.intermediates?.[im.id];
-    if (layer) out.push({ layer, masterId: im.master, label: im.name, location: im.location ?? {} });
+    if (layer) out.push({ layer, masterId: im.master, label: im.name, location: im.location ?? {}, target: `${im.master}~${im.id}` });
   }
   return out;
 }
@@ -128,15 +129,9 @@ export function weightedSources(font, g, location, axes, used) {
 export function glyphAt(font, glyph, location, { axes = /** @type {DesignAxis[]} */ ([]), used = mastersAt(font, location, axes), draw = (l, mid) => drawOutSmart(font, { ...l, masterId: mid }) } = {}) {
   const g = font.glyphs[glyph];
   if (!g) return { problem: `no glyph ${glyph}` };
-  let src;
-  try { src = weightedSources(font, g, location, axes, used); } catch (err) {
-    // Only this glyph's own intermediate layers can fail here (the masters were weighed in `used`), so only it is named:
-    // a .glyphs file can hold a brace layer at one place under two masters.
-    const message = err instanceof Error ? err.message : String(err);
-    return { problem: /same location/.test(message) ? 'two of its layers sit at the same location; move or delete one of its intermediate layers' : message };
-  }
+  const src = weightedSources(font, g, location, axes, used);
   if (src.some((s) => !s.layer)) return { problem: 'missing in a master this location needs' };
-  const r = blendLayers(src.map((s) => draw(s.layer, s.masterId)), src.map((s) => s.w), glyph);
+  const r = blendLayers(src.map((s) => draw(s.layer, s.masterId, s.target)), src.map((s) => s.w), glyph);
   if (r.reason !== undefined) return { problem: r.reason };
   return { layer: r.layer, weights: Object.fromEntries(src.map((s) => [s.label, s.w])), sources: src.map((s) => ({ label: s.label, w: s.w })) };
 }
@@ -158,9 +153,9 @@ export function glyphAtPlaces(font, glyph, places, { axes, draw = null }) {
   /** @type {Map<Layer, Layer>} */
   const drawnBy = new Map();
   /** @type {DrawLayer} */
-  const drawnLayer = (l, mid) => {
+  const drawnLayer = (l, mid, target) => {
     let d = drawnBy.get(l);
-    if (!d) { d = draw ? draw(l, mid) : drawOutSmart(font, { ...l, masterId: mid }); drawnBy.set(l, d); }
+    if (!d) { d = draw ? draw(l, mid, target) : drawOutSmart(font, { ...l, masterId: mid }); drawnBy.set(l, d); }
     return d;
   };
   return places.map((place) => {
@@ -168,7 +163,14 @@ export function glyphAtPlaces(font, glyph, places, { axes, draw = null }) {
     const used = mastersAt(font, place.location, axes);
     /** @type {Layer[]} */
     const drawnHere = [];
-    const r = glyphAt(font, glyph, place.location, { axes, used, draw: (l, mid) => { const d = drawnLayer(l, mid); drawnHere.push(d); return d; } });
+    /** @type {ReturnType<typeof glyphAt>} */
+    let r;
+    try { r = glyphAt(font, glyph, place.location, { axes, used, draw: (l, mid, target) => { const d = drawnLayer(l, mid, target); drawnHere.push(d); return d; } }); } catch (err) {
+      // A .glyphs file can hold a brace layer at one place under two masters. The masters were weighed in `used`, so it is
+      // this glyph's own layers that meet: its report says so and the rest of a line still draws. Export stops on it.
+      if (!(err instanceof Error && /same location/.test(err.message))) throw err;
+      r = { problem: 'two of its layers sit at the same location; move or delete one of its intermediate layers' };
+    }
     if (r.problem !== undefined) return { ...head, problem: r.problem };
     const contours = r.layer.paths.map((p, i) => {
       if (!p.closed) return { path: p.id, area: null, areaRatio: null, direction: 'open' };
