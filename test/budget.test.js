@@ -177,6 +177,34 @@ test('a drag frame under a live inline on the n (#461) redraws it, its coverage 
   assert.ok(ms < BUDGET_MS, `a live inline took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
 });
 
+test('a drag frame on a large ring with two bars, under a live inline or flow strands (#529), redraws inside the budget', async (t) => {
+  // 400 by 900 with walls and bars of 80: the most outline the skeleton is read from here, with four junctions.
+  const oval = (/** @type {number} */ rx, /** @type {number} */ ry) => {
+    const a = 0.5523;
+    return [[0, -1, 'smooth'], [a, -1, 'o'], [1, -a, 'o'], [1, 0, 'smooth'], [1, a, 'o'], [a, 1, 'o'], [0, 1, 'smooth'], [-a, 1, 'o'], [-1, a, 'o'], [-1, 0, 'smooth'], [-1, -a, 'o'], [-a, -1, 'o']]
+      .map(([x, y, type]) => [300 + Number(x) * rx, 350 + Number(y) * ry, type]);
+  };
+  const [first, ...rest] = oval(120, 370);
+  const bar = (/** @type {number} */ y) => [[140, y], [460, y], [460, y + 80], [140, y + 80]];
+  const parts = [oval(200, 450), [first, ...rest.reverse()], bar(160), bar(460)];
+  for (const [name, command] of [['a live inline', 'apply inline g'], ['live flow strands', 'apply fillLines g --pattern flow --count 6 --weight 4']]) {
+    const s = createSession({ font: createSampleFont(), glyph: 'n' });
+    s.tools.edit([
+      { op: 'createGlyph', args: { glyph: 'g' } },
+      ...parts.map((points) => ({ op: 'addPath', glyph: 'g', args: { points, closed: true } })),
+      { op: 'removeOverlap', glyph: 'g', args: {} },
+    ], { why: 'A ring with two bars' });
+    await runCommand(s, command);
+    const master = s.state.master, layer = s.font.glyphs.g.layers[master];
+    assert.equal(layer.paths.length, 4, 'the ring and its three counters');
+    assert.equal(s.live(layer, master).applied.length, 1, `the ring carries ${name}`);
+    const node = layer.paths[0].points.find((/** @type {any} */ p) => p.kind === 'node').id;
+    const ms = frameMedian(layer, (i) => ({ op: 'moveNodes', args: { ids: [node], dx: i % 2 ? -1 : 1, dy: 0 } }), (l) => assert.equal(s.live(l, master).applied.length, 1));
+    t.diagnostic(`${name}: ${ms.toFixed(2)} ms a frame`);
+    assert.ok(ms < BUDGET_MS, `${name} on a ring with two bars took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
+  }
+});
+
 test('a drag frame on a glyph with a live corner component redraws the fitted profile inside the budget', async () => {
   const s = createSession({ font: profileFont(), glyph: 'F' });
   const r = await s.tools.apply('cornerComponent', ['F/Light/p1/n2'], { source: '_corner.round', scaleX: 1.5, scaleY: 1 });
