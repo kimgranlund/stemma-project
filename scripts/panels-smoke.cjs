@@ -155,7 +155,7 @@ async function run(browser, scheme) {
   await page.waitForSelector(`${R} li.recipe`);
   const rec = await page.evaluate((sel) => ({
     items: [...document.querySelectorAll(`${sel} li.recipe`)].map((li) => li.querySelector('.recipe-status')?.textContent),
-    count: document.querySelector(`${sel} .recipe-list p.small.muted`)?.textContent,
+    count: document.querySelector(`${sel} .section-count`)?.textContent,
     off: document.querySelector(`${sel} [data-build]`)?.disabled,
   }), R);
   check(rec.items.length === 2 && rec.items.every((s) => s && s !== 'Ready') && /0 of 2 ready/.test(rec.count ?? '') && rec.off === true, `${scheme}: Recipes classifies each line and keeps Build off with nothing ready`, JSON.stringify(rec));
@@ -163,6 +163,30 @@ async function run(browser, scheme) {
   await open('kerning');
   await open('recipes');
   check((await page.inputValue(`${R} textarea`)).startsWith('U+nosuchmark'), `${scheme}: Recipes keeps the typed text across a close and reopen`);
+  // A ready recipe is a row that picks the one preview under the list; a blocked one is marked and says why.
+  await page.evaluate(() => {
+    stemma.run('edit createGlyph name=dotcomb width=0 -- A mark');
+    stemma.run('edit addRectangle x=-40 y=0 width=80 height=80 --glyph dotcomb -- Draw it');
+    stemma.run('edit addAnchor name=_top x=0 y=0 --glyph dotcomb -- Where it attaches');
+    stemma.run('edit addAnchor name=top x=280 y=560 --glyph o -- Where a mark sits');
+  });
+  await page.fill(`${R} textarea`, 'o+dotcomb=odot\nU+nosuchmark=Unope');
+  await page.waitForSelector(`${R} [data-recipe]`);
+  const ready = await page.evaluate((sel) => ({
+    picks: document.querySelectorAll(`${sel} li.recipe.ready .row-pick[aria-pressed="true"]`).length,
+    marked: !!document.querySelector(`${sel} li.recipe.blocked .pane-row > .icon-warning`),
+    why: document.querySelector(`${sel} li.recipe.blocked .recipe-problems li`)?.textContent ?? '',
+    drawn: (document.querySelector(`${sel} .recipe-preview path`)?.getAttribute('d') ?? '').length > 0,
+    previews: document.querySelectorAll(`${sel} .recipe-preview`).length,
+    heads: [...document.querySelectorAll(`${sel} .section-head`)].map((h) => h.textContent).join('|'),
+    build: document.querySelector(`${sel} .pane-actions [data-build]`)?.textContent,
+  }), R);
+  check(ready.picks === 1 && ready.marked && ready.why && ready.drawn && ready.previews === 1 && ready.heads === 'Recipes1 of 2 ready|Previewodot' && ready.build === 'Build 1 ready', `${scheme}: Recipes draws the ready row under the list and marks the blocked one with why`, JSON.stringify(ready));
+  await contrast('recipes with a ready row');
+  await page.click(`${R} [data-build]`);
+  await page.waitForTimeout(100);
+  check(await page.evaluate(() => !!stemma.session.state.font.glyphs.odot), `${scheme}: Recipes builds the ready one`);
+  await page.evaluate(() => { for (let i = 0; i < 5; i++) stemma.run('undo'); });
   await page.fill(`${R} textarea`, '');
 
   // Italic: add a recipe, a refused change keeps what was typed, preview, clear.

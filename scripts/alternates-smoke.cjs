@@ -59,8 +59,9 @@ async function run(browser, scheme) {
 
   await page.fill('[data-alt-trace-text]', 'noon');
   await page.waitForTimeout(50);
-  const rows = await page.$$eval('.alternates-trace tbody tr', (trs) => trs.map((tr) => [...tr.children].map((td) => td.textContent.trim()).join('|')));
-  expect(rows.join(' / ') === 'n|n|—||n|0|560 / o|o|n||o|560|560 / o|o|o|calt|o.ss01|1120|580 / n|n|o.ss01||n|1700|560', scheme, 'the trace of noon replaces the second o and moves the last n', rows.join(' / '));
+  // Each traced glyph is a row (input, output, advance); the glyph before it, the rule and the origin are in its title.
+  const rows = await page.$$eval('.alternates-trace li', (lis) => lis.map((li) => [...li.querySelectorAll('code, .row-value')].map((c) => c.textContent.trim()).concat(li.dataset.rule ?? '', (li.title.match(/origin (\d+)/) ?? [])[1]).join('|')));
+  expect(rows.join(' / ') === 'n|n|560||0 / o|o|560||560 / o|o.ss01|580|calt|1120 / n|n|560||1700', scheme, 'the trace of noon replaces the second o and moves the last n', rows.join(' / '));
   await contrast(page, scheme, 'pane');
   await shot('pane');
 
