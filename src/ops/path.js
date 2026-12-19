@@ -7,7 +7,7 @@ import {
   findPoint, findPath, segmentsOf, segmentCubic, segmentById, segIdFor, pathRoles, pathDirection,
   makePath, newId, normalizeStart, segmentsAtNode, pathCubics, clone, layerBounds, masterById,
 } from '../core/model.js';
-import { dist, sub, add, scale, norm, cross, signedTurn, cubicAt, cubicExtrema, reversedPoints, lineIntersection, lineNearest, windingNumber, handlesInTriangle, interiorExtrema, extremumSide, insideMargin, splitCubic, splitSound, CORNER_TOLERANCE, roundingTurn } from '../core/geometry.js';
+import { dist, sub, add, scale, norm, cross, signedTurn, cubicAt, cubicExtrema, reversedPoints, lineIntersection, lineNearest, windingNumber, handlesInTriangle, interiorExtrema, extremumSide, insideMargin, splitCubic, splitSound, snap, CORNER_TOLERANCE, roundingTurn } from '../core/geometry.js';
 import { mustPoint, mustPoints, mustPaths, mustSegment } from './util.js';
 import { replaceBetween, splitSegmentAt } from '../core/pathEdit.js';
 import { pointsFor } from './shape.js';
@@ -75,13 +75,6 @@ const SPLIT_ROOM = 3;
 
 /** The order a key is dropped in when two reconciled splits crowd. */
 const KEY_ORDER = ['xmin', 'xmax', 'ymin', 'ymax'];
-
-/**
- * The share of the smoothness allowance a node may turn at the instance halfway where the layers pair different extremes
- * there (#516). A turn that uses all of it kinks once the points are rounded; with half, no curve of 480,000 random pairs
- * that main drew smooth does.
- */
-const MIXED_SHARE = 0.5;
 
 /** Merges splits within this much t, as addExtremes always has. */
 const MERGE_T = 0.01;
@@ -178,13 +171,14 @@ function planSegment(segId, targets, cs, plan) {
   const inOrder = (i) => [...at].map(([key, ts]) => ({ key, t: ts[i] })).sort((a, b) => a.t - b.t);
   /** The two pieces beside layer i's k-th split, between it and its neighbouring splits, as run leaves them. @param {Cubic} c @param {{ t: number }[]} order @param {number} k @returns {Cubic[]} */
   const besideSplit = (c, order, k) => [trianglePiece(subCubic(c, order[k - 1]?.t ?? 0, order[k].t)), trianglePiece(subCubic(c, order[k].t, order[k + 1]?.t ?? 1))];
-  /** The places of the new nodes, as run pairs them across the layers by path order, that kink at the instance halfway between the layers. */
+  /** The places of the new nodes, as run pairs them across the layers by path order, that kink at the instance halfway between the rounded layers. */
   const kinksHalfway = () => {
     const orders = cs.map((_, i) => inOrder(i));
-    return orders[0].flatMap(({ key }, k) => {
-      const sides = cs.map((c, i) => { const [l, r] = besideSplit(c, orders[i], k); return [sub(l[3], l[2]), sub(r[1], r[0])]; });
-      const mean = (/** @type {number} */ side) => scale(sides.reduce((sum, v) => add(sum, v[side]), { x: 0, y: 0 }), 1 / sides.length);
-      return blendKinks(mean(0), mean(1), orders.every((o) => o[k].key === key) ? 1 : MIXED_SHARE) ? [k] : [];
+    return orders[0].flatMap((_, k) => {
+      const pieces = cs.map((c, i) => besideSplit(c, orders[i], k).map((q) => q.map((p) => snap(p))));
+      /** @param {number} side @returns {Vec[]} */
+      const mean = (side) => [0, 1, 2, 3].map((p) => scale(pieces.reduce((sum, v) => add(sum, v[side][p]), { x: 0, y: 0 }), 1 / cs.length));
+      return blendKinks(mean(0), mean(1)) ? [k] : [];
     });
   };
   for (const key of keys) {
@@ -258,15 +252,17 @@ function planSegment(segId, targets, cs, plan) {
 }
 
 /**
- * Whether a smooth node with these handle vectors (in, out) turns past outlineQuality's smoothness allowance: half a
- * degree, or the turn rounding to whole units can make on handles this long (src/measure/quality.js).
- * @param {Vec} vin @param {Vec} vout @param {number} [share] how much of the allowance it may use
+ * Whether the smooth node between two pieces turns past outlineQuality's smoothness allowance: half a degree, or the turn
+ * rounding to whole units can make on handles this long (src/measure/quality.js). A handle of no length has the direction
+ * of the next control point.
+ * @param {Vec[]} left @param {Vec[]} right
  */
-function blendKinks(vin, vout, share = 1) {
-  const a = Math.hypot(vin.x, vin.y), b = Math.hypot(vout.x, vout.y);
-  if (a < 1e-9 || b < 1e-9) return false;
+function blendKinks(left, right) {
+  /** The direction a piece leaves its first point in. @param {Vec[]} c */
+  const leaves = (c) => c.slice(1).map((p) => sub(p, c[0])).find((v) => Math.hypot(v.x, v.y) > 1e-9) ?? { x: 0, y: 0 };
+  const vin = scale(leaves([...left].reverse()), -1), vout = leaves(right);
   const turn = Math.abs(Math.atan2(cross(vin, vout), vin.x * vout.x + vin.y * vout.y)) * 180 / Math.PI;
-  return turn > share * Math.max(CORNER_TOLERANCE, roundingTurn(a) + roundingTurn(b));
+  return turn > Math.max(CORNER_TOLERANCE, roundingTurn(dist(left[3], left[2])) + roundingTurn(dist(right[0], right[1])));
 }
 
 /** The part of a cubic from t a to t b. @param {Cubic} c @param {number} a @param {number} b @returns {Cubic} */
