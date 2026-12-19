@@ -92,7 +92,7 @@ test('the strokes eval image is rendered from MONO_HO', async () => {
 });
 
 test('two arms run on through a junction as one stroke while they turn under JOIN_TURN (#514)', async () => {
-  // Three thin arms from one point: the first two turn by the angle given, and the third turns further from both.
+  // Three thin arms from one point: the first two turn by the angle given, and the third always turns more than JOIN_TURN from both.
   const arm = (/** @type {number} */ deg) => {
     const a = (deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
     return [[0, -8], [330, -8], [330, 8], [0, 8]].map(([x, y]) => [Math.round(350 + x * c - y * s), Math.round(350 + x * s + y * c)]);
