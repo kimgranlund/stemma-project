@@ -64,6 +64,7 @@ export function treatmentEnv(font, masterId) {
   const env = {
     unitsPerEm: unitsPerEmOf(font),
     master: m ? { id: m.id, name: m.name } : { id: masterId, name: masterId },
+    masters: Object.fromEntries(font.masters.map((/** @type {any} */ x) => [x.id, { id: x.id, name: x.name }])),
     defaults: Object.fromEntries(Object.keys(treatments).map((t) => [t, treatmentDefaults(font, t)])),
     glyphs: font.glyphs,
   };
@@ -184,7 +185,7 @@ function appliedFacts(type, r) {
   if (type === 'headComponent') return { source: r.source, angle: r.angle };
   if (type === 'roundCorner') return { radius: r.radius, drawnRadius: r.drawnRadius, turn: r.turn };
   if (type === 'chamfer') return { length: r.length, turn: r.turn };
-  if (type === 'inline') return { width: r.width, end: r.end, offset: r.offset, endWall: r.endWall, stem: r.stem, contours: r.contours, skippedParts: r.skippedParts };
+  if (type === 'inline') return { width: r.width, end: r.end, offset: r.offset, endWall: r.endWall, stem: r.stem, contours: r.contours, skippedParts: r.skippedParts, ...(r.ignored ? { ignored: r.ignored } : {}) };
   if (type === 'fillLines') return r.pattern === 'hatch' ? { pattern: r.pattern, angle: r.angle, step: r.step, weight: r.weight, stem: r.stem, lineCount: r.lineCount, dropped: r.dropped, contours: r.contours } : { pattern: r.pattern, count: r.count, weight: r.weight, inset: r.inset, stem: r.stem, contours: r.contours };
   return { stem: r.stem, depth: r.depth, aperture: r.aperture };
 }

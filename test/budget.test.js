@@ -205,6 +205,22 @@ test('a drag frame on a large ring with two bars, under a live inline or flow st
   }
 });
 
+test('a drag frame under a live inline run through its ends (#519), on the n and on a ring with a tab, in either master, redraws inside the budget', async (t) => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  const ring = [[[0, 0], [500, 0], [500, 300], [700, 300], [700, 400], [500, 400], [500, 700], [0, 700]], [[100, 100], [100, 600], [400, 600], [400, 100]]];
+  s.tools.edit([{ op: 'createGlyph', args: { glyph: 'ring' } }, ...ring.map((points) => ({ op: 'addPath', glyph: 'ring', args: { points, closed: true } }))], { why: 'A ring with a tab' });
+  for (const g of ['n', 'ring']) {
+    const r = await runCommand(s, `apply inline ${g} --end through`);
+    assert.equal(r.applied, true, JSON.stringify(r.skipped));
+    for (const m of s.font.masters) {
+      const layer = s.font.glyphs[g].layers[m.id], node = layer.paths[0].points.find((p) => p.kind === 'node').id;
+      const ms = frameMedian(layer, (i) => ({ op: 'moveNodes', args: { ids: [node], dx: i % 2 ? -1 : 1, dy: 0 } }), (l) => assert.equal(s.live(l, m.id).applied.length, 1));
+      t.diagnostic(`${g} ${m.name}: ${ms.toFixed(2)} ms`);
+      assert.ok(ms < BUDGET_MS, `an inline through the ends of the ${g} in ${m.name} took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
+    }
+  }
+});
+
 test('a drag frame on a glyph with a live corner component redraws the fitted profile inside the budget', async () => {
   const s = createSession({ font: profileFont(), glyph: 'F' });
   const r = await s.tools.apply('cornerComponent', ['F/Light/p1/n2'], { source: '_corner.round', scaleX: 1.5, scaleY: 1 });
