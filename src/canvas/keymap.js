@@ -4,6 +4,7 @@
 //
 //   canvasKey(e, { mac })  -> { cmd, ...params } | null
 //   cmdKey(e, mac)         Cmd on a Mac, Ctrl elsewhere
+//   IS_MAC                 which of the two this is, for the labels too (src/ui/keyLabels.js)
 //   yieldsToControl(k, e)  whether a command leaves the key to a control reached by the keyboard
 //   onKeyboardControl(t)   whether a key's target is a chrome control focused by the keyboard
 //
@@ -13,7 +14,8 @@
 // are matched by key code (e.code): on a Mac Option changes the character,
 // so Option-P arrives as e.key "π".
 
-const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
+/** Whether Cmd is the command key here; elsewhere it is Ctrl. */
+export const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 
 /** @typedef {{ key: string, code?: string, metaKey?: boolean, ctrlKey?: boolean, altKey?: boolean, shiftKey?: boolean }} KeyLike */
 

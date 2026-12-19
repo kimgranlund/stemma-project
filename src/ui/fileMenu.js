@@ -20,6 +20,7 @@ import { createFileService } from '../store/files.js';
 import { escapeHtml } from '../core/html.js';
 import { masterById, masterOfTarget } from '../core/model.js';
 import { glyphDrawings, glyphImagesFile } from '../store/glyphImages.js';
+import { keyText } from './keyLabels.js';
 import './controls.js'; // <ui-menu-button>, around the app menu
 
 /**
@@ -47,9 +48,9 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
 
   el.innerHTML = `
     <ui-menu-button><details class="menu app-menu" data-menu="app">
-      <summary class="brand" title="File: save, open and export (Cmd-S saves)">Stemma</summary>
+      <summary class="brand" title="${keyText('File: save, open and export (Cmd-S saves)')}">Stemma</summary>
       <div class="menu-items" role="menu">
-        <button type="button" role="menuitem" data-act="save" title="Save to this browser; also writes to the linked folder">Save <kbd>⌘S</kbd></button>
+        <button type="button" role="menuitem" data-act="save" title="Save to this browser; also writes to the linked folder">Save <kbd>${keyText('⌘S')}</kbd></button>
         <form data-act="save-as" class="menu-group" title="Save the open font as a new project with its own family name and folder; the copy stays open and the original is unchanged">
           <input name="family" type="text" placeholder="Family name of the copy" aria-label="Family name of the copy" autocomplete="off">
           <button type="submit" role="menuitem">Save as a copy</button>

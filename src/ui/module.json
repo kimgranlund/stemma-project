@@ -25,6 +25,7 @@
     "glyphCells.js",
     "infoPanel.js",
     "inspector.js",
+    "keyLabels.js",
     "layout.js",
     "logPanel.js",
     "panels/index.js",

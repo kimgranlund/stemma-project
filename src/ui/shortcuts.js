@@ -2,9 +2,11 @@
 // opened with Cmd-/ (Ctrl-/) or the ⌘/ button in the Selection pane's header. The shortcuts used to fill the Selection pane, which
 // is now the inspector; a sheet keeps them one key away without taking the pane, as Figma's own shortcut panel does.
 
+import { keyText } from './keyLabels.js';
+
 /** @typedef {{ title: string, rows: [string, string][] }} ShortcutGroup */
 
-/** The shortcuts by what they act on. Keys first, then what they do. @type {ShortcutGroup[]} */
+/** The shortcuts by what they act on. Keys first, by their Mac names (keyText gives the others), then what they do. @type {ShortcutGroup[]} */
 export const SHORTCUTS = [
   { title: 'Tools', rows: [
     ['V', 'Select'], ['Shift-V', 'Lasso (again: back to Select)'], ['P', 'Pen'], ['L', 'Measure'], ['H', 'Hand'], ['Z', 'Zoom'],
@@ -20,7 +22,7 @@ export const SHORTCUTS = [
     ['Option-drag a curve', 'Change its fullness'],
     ['Option-click a line', 'Make it a curve'],
     ['One handle, or the two nodes of a curve', 'A slider sets both tensions; Escape puts it back'],
-    ['Opt-Cmd-P', 'Balance handles'],
+    ['Cmd-K, then balance', 'Balance handles'],
     ['Cmd-Shift-R', 'Correct path direction'],
   ] },
   { title: 'Move and select', rows: [
@@ -81,8 +83,8 @@ export function mountShortcuts({ root = document } = {}) {
     const h = root.createElement('h3'); h.textContent = g.title;
     const dl = root.createElement('dl');
     for (const [keys, what] of g.rows) {
-      const dt = root.createElement('dt'); dt.textContent = keys;
-      const dd = root.createElement('dd'); dd.textContent = what;
+      const dt = root.createElement('dt'); dt.textContent = keyText(keys);
+      const dd = root.createElement('dd'); dd.textContent = keyText(what);
       dl.append(dt, dd);
     }
     sec.append(h, dl);

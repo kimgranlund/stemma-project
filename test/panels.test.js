@@ -877,6 +877,27 @@ test('Masters pane: the axis form builds addAxis, or setAxis with only what chan
 // ---------------------------------------------------------------- The inspector and the shortcuts sheet
 import { SHORTCUTS, opensSheet } from '../src/ui/shortcuts.js';
 import { inspectorTitle, NODE_TYPES } from '../src/ui/inspector.js';
+import { keyText } from '../src/ui/keyLabels.js';
+import { canvasKey } from '../src/canvas/keymap.js';
+
+test('key labels say Ctrl where the canvas takes Ctrl, and stay as written on a Mac', () => {
+  for (const t of ['⌘K', 'Undo (Cmd-Z)', 'Cmd- or Ctrl-scroll']) assert.equal(keyText(t, false), t);
+  assert.equal(keyText('Find glyphs (⌘K, or find in the chat)', true), 'Find glyphs (Ctrl-K, or find in the chat)');
+  assert.equal(keyText('Nudge 1; Shift 10; Cmd 100', true), 'Nudge 1; Shift 10; Ctrl 100');
+  assert.equal(keyText('Cmd- or Ctrl-scroll', true), 'Ctrl-scroll', 'one key, named once');
+  for (const [k, what] of SHORTCUTS.flatMap((g) => g.rows)) assert.doesNotMatch(keyText(`${k} ${what}`, true), /Cmd|⌘/);
+});
+
+test('every Cmd key with a letter in the shortcuts sheet is one the canvas takes, on a Mac and off it', () => {
+  // Cmd-K and Cmd-/ are the page's (cmdk.js, shortcuts.js), not the canvas's.
+  const keys = SHORTCUTS.flatMap((g) => g.rows).map(([k]) => k).filter((k) => /Cmd-/.test(k) && !/^Cmd-(K|\/|\s)/.test(k));
+  assert.ok(keys.length >= 5, keys.join());
+  for (const k of keys) for (const mac of [true, false]) {
+    const letter = k.slice(-1);
+    const e = { key: letter.toLowerCase(), code: `Key${letter}`, metaKey: mac, ctrlKey: !mac, shiftKey: /Shift/.test(k), altKey: /Opt/.test(k) };
+    assert.ok(canvasKey(e, { mac }), `${k} does nothing${mac ? '' : ' off the Mac'}`);
+  }
+});
 
 test('the shortcuts sheet lists every group once, each with rows, and Cmd-/ or Ctrl-/ alone opens it', () => {
   const titles = SHORTCUTS.map((g) => g.title);

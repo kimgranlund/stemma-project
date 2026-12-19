@@ -18,14 +18,14 @@
     <ui-segmented id="scenes" class="segmented scenes" role="group" aria-label="Scene"></ui-segmented>
     <button id="split-toggle" type="button" class="split-toggle" aria-pressed="false" aria-controls="split-half" title="Split: a second half beside the canvas, a proof at first. Click a half, then a scene button, to change that half; Letter, Line and Masters edit in either half">Split</button>
     <span class="spacer"></span>
-    <button id="cmdk-open" type="button" class="cmdk-open" aria-haspopup="dialog" aria-controls="cmdk" title="Go to a glyph or scene, run a command, or ask the agent (Cmd-K, Ctrl-K)"><kbd>⌘K</kbd><span class="cmdk-open-label">Go, do or ask</span></button>
+    <button id="cmdk-open" data-keys type="button" class="cmdk-open" aria-haspopup="dialog" aria-controls="cmdk" title="Go to a glyph or scene, run a command, or ask the agent (Cmd-K)"><kbd>⌘K</kbd><span class="cmdk-open-label">Go, do or ask</span></button>
     <button id="agent-toggle" type="button" class="agent-toggle" aria-controls="right-pane" aria-expanded="false" title="Show the agent's chat, decisions, changes and problems">Agent <span class="badge dot" data-badge="agent" hidden></span></button>
     <button id="problems-bell" type="button" class="icon-btn bell" title="Problems: errors from the page, the workers, the chat and the canvas" aria-label="Problems" aria-controls="panel-problems">
       <span class="icon icon-bell" aria-hidden="true"></span>
       <span class="badge alert" hidden></span>
     </button>
-    <button id="undo" type="button" class="icon-btn" title="Undo (Cmd-Z)" aria-label="Undo"><span class="icon icon-arrow-u-up-left" aria-hidden="true"></span></button>
-    <button id="redo" type="button" class="icon-btn" title="Redo (Cmd-Shift-Z)" aria-label="Redo"><span class="icon icon-arrow-u-up-right" aria-hidden="true"></span></button>
+    <button id="undo" data-keys type="button" class="icon-btn" title="Undo (Cmd-Z)" aria-label="Undo"><span class="icon icon-arrow-u-up-left" aria-hidden="true"></span></button>
+    <button id="redo" data-keys type="button" class="icon-btn" title="Redo (Cmd-Shift-Z)" aria-label="Redo"><span class="icon icon-arrow-u-up-right" aria-hidden="true"></span></button>
   </header>
   <main class="layout" id="layout">
     <nav class="rail" aria-label="Panes">
@@ -42,7 +42,7 @@
           <div id="glyph-list" class="glyph-list"></div>
         </section>
         <section class="pane" data-pane="selection" aria-label="Selection" hidden>
-          <header class="pane-head"><h2>Selection</h2><span class="pane-count"></span><span class="pane-head-actions"><button type="button" data-open-shortcuts aria-label="Keyboard shortcuts" aria-keyshortcuts="Meta+Slash Control+Slash" title="Keyboard shortcuts (Cmd-/, Ctrl-/)"><kbd>⌘/</kbd></button></span></header>
+          <header class="pane-head"><h2>Selection</h2><span class="pane-count"></span><span class="pane-head-actions"><button type="button" data-open-shortcuts data-keys aria-label="Keyboard shortcuts" aria-keyshortcuts="Meta+Slash Control+Slash" title="Keyboard shortcuts (Cmd-/)"><kbd>⌘/</kbd></button></span></header>
           <div id="inspector" class="inspector"></div>
         </section>
         <section class="pane" data-pane="find" aria-label="Find" hidden>
