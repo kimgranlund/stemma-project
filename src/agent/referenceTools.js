@@ -45,7 +45,7 @@ const UNDRAWN_FILL = {
 };
 
 /** What to try when a rebuild's inline does not draw. */
-const TUNE_INLINE = 'tune it (width, endWall) or detach it, then compare';
+const TUNE_INLINE = 'if it is too thin, folds or comes too close, tune it (width, endWall); if its strokes cannot be followed, detach it; then compare';
 /** What to tune where rebuilt lines did not draw, by the pattern. */
 const TUNE_FILL = { hatch: 'tune them (tune --step, --weight)', flow: 'tune them (tune --count, --weight)' };
 
