@@ -159,12 +159,15 @@ async function run(browser, scheme) {
     ok(`${scheme}: Italic clears the recipe`);
   }
 
-  // Samples: save the proof text, recall it, delete it.
-  await open('samples');
-  const S = '[data-pane="samples"]';
+  // Samples, opened from the Proof bar: save the proof text, recall it, delete it; closed, it unmounts.
+  await cli('scene proof HOH');
+  await page.locator('[data-proof-samples]:visible').first().click();
+  const S = '#samples-popover';
+  await page.waitForSelector(`${S}:popover-open`);
+  const place = await page.evaluate(() => { const p = document.querySelector('#samples-popover').getBoundingClientRect(), b = document.querySelector('[data-proof-samples]').getBoundingClientRect(); return { below: p.top >= b.bottom, inside: p.right <= document.documentElement.clientWidth }; });
+  check(place.below && place.inside, `${scheme}: Samples opens under its button, inside the window`, JSON.stringify(place));
   if (!files) check(/No project store/.test(await text(S)), `${scheme}: Samples says when no project store is attached`);
   else {
-    await cli('scene proof HOH');
     await page.waitForFunction((sel) => !document.querySelector(`${sel} input[name="name"]`)?.disabled, S);
     await page.fill(`${S} input[name="name"]`, 'smoke');
     await page.click(`${S} form[data-form="save"] button[type="submit"]`);
@@ -174,10 +177,77 @@ async function run(browser, scheme) {
     await page.waitForFunction((sel) => document.querySelector(`${sel} [data-sample="smoke"] [data-act="recall"]`)?.getAttribute('aria-pressed') === 'true', S);
     ok(`${scheme}: Samples marks the recalled sample`);
     await contrast('samples');
+    // Escape after a Recall: it closes only the popover (the selection stays), and focus returns to the Samples
+    // button, which the Recall's redraw of the Proof bar replaced.
+    const ids = await page.evaluate(() => { const s = window.stemma.session; const two = s.layer.paths[0].points.slice(0, 2).map((q) => q.id); s.canvas.setSelection(two); return two.length; });
+    await page.keyboard.press('Escape');
+    // The toggle event that returns focus is queued after the popover closes.
+    await page.waitForFunction(() => !document.querySelector('#samples-popover:popover-open') && document.activeElement?.hasAttribute('data-proof-samples'), null, { timeout: 2000 }).catch(() => {});
+    const after = await page.evaluate(() => ({ kept: window.stemma.session.state.selection.size, focus: document.activeElement?.hasAttribute('data-proof-samples') ?? false }));
+    check(after.kept === ids && after.focus, `${scheme}: Samples' Escape keeps the selection and returns focus to its button`, JSON.stringify(after));
+    await page.locator('[data-proof-samples]:visible').first().click();
+    await page.waitForSelector(`${S}:popover-open [data-sample="smoke"]`);
     await page.click(`${S} [data-sample="smoke"] [data-act="delete"]`);
     await page.waitForFunction((sel) => !document.querySelector(`${sel} [data-sample="smoke"]`), S);
     ok(`${scheme}: Samples deletes the sample`);
   }
+  // Leaving the Proof scene without a click (the CLI, the agent) closes it too.
+  await cli('scene letter');
+  const gone = await page.waitForFunction(() => !document.querySelector('#samples-popover:popover-open'), null, { timeout: 2000 }).then(() => true, () => false);
+  check(gone, `${scheme}: Samples closes when the Proof scene goes`);
+  // The split's Proof, while the main half keeps its hidden Proof bar (a half that leaves Proof keeps its markup):
+  // the popover opens under the split's button, follows it on a resize, and Escape returns focus to it.
+  await page.click('#split-toggle');
+  const SB = '#split-view [data-proof-samples]';
+  await page.waitForSelector(`${SB}:visible`);
+  await page.click(SB);
+  await page.waitForSelector(`${S}:popover-open`);
+  const vp = page.viewportSize();
+  await page.setViewportSize({ width: vp.width - 40, height: vp.height });
+  await page.waitForTimeout(100);
+  // Where popoverPlace puts it under the split's button, kept inside the window.
+  const under = await page.evaluate((sb) => {
+    const pop = document.querySelector('#samples-popover'), p = pop.getBoundingClientRect(), b = document.querySelector(sb).getBoundingClientRect();
+    const margin = parseFloat(getComputedStyle(pop).getPropertyValue('--inset')) || 0;
+    const want = Math.max(margin, Math.min(b.left, document.documentElement.clientWidth - p.width - margin));
+    return { below: p.top >= b.bottom, left: Math.round(p.left), want: Math.round(want) };
+  }, SB);
+  await page.setViewportSize(vp);
+  check(under.below && Math.abs(under.left - under.want) <= 1, `${scheme}: Samples opens under the split's button and stays there on a resize`, JSON.stringify(under));
+  check(await page.evaluate(() => document.querySelector('#samples-popover').contains(document.activeElement)), `${scheme}: Samples takes focus when it opens`);
+  await page.keyboard.press('Escape');
+  const back = await page.waitForFunction((sb) => !document.querySelector('#samples-popover:popover-open') && document.activeElement === document.querySelector(sb), SB, { timeout: 2000 }).then(() => true, () => false);
+  check(back, `${scheme}: Samples' Escape returns focus to the split's button, not the hidden one`);
+  // A Pen draft in the main half: Escape closes the popover and keeps the draft; the next Escape drops the draft.
+  await page.evaluate(() => { window.stemma.session.canvas.setGlyph('H'); window.stemma.session.canvas.setSelection([]); });
+  await page.keyboard.press('p');
+  const stage = await page.locator('#stage').boundingBox();
+  await page.mouse.click(stage.x + stage.width * 0.4, stage.y + stage.height * 0.4);
+  await page.mouse.click(stage.x + stage.width * 0.5, stage.y + stage.height * 0.4);
+  await page.click(SB);
+  await page.waitForSelector(`${S}:popover-open`);
+  // Focus on the popover itself, not its Name field: the Pen leaves keys typed into a field alone, so only a
+  // non-field target tests that the Pen yields an open popover's Escape.
+  await page.evaluate(() => document.querySelector('#samples-popover').focus());
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.querySelector('#samples-popover:popover-open'), null, { timeout: 2000 }).catch(() => {});
+  const kept = await page.evaluate(() => ({ open: Boolean(document.querySelector('#samples-popover:popover-open')), status: document.querySelector('#status')?.textContent ?? '' }));
+  check(!kept.open && !/draft cancelled/.test(kept.status), `${scheme}: Samples' Escape closes it and keeps a Pen draft`, JSON.stringify(kept));
+  await page.locator('#stage').hover();
+  await page.keyboard.press('Escape');
+  check(/draft cancelled/.test(await page.textContent('#status')), `${scheme}: the next Escape drops the Pen draft`);
+  await page.keyboard.press('v');
+  await page.click('#split-toggle');
+  await page.waitForSelector(`${SB}`, { state: 'hidden' });
+  await cli('scene proof HOH');
+  await page.locator('[data-proof-samples]:visible').first().click();
+  await page.waitForSelector(`${S}:popover-open h3`);
+  check(await page.evaluate(() => getComputedStyle(document.querySelector('#samples-popover h3')).fontSize === getComputedStyle(document.querySelector('#samples-popover h2')).fontSize), `${scheme}: Samples' section names take the panes' type`);
+  await page.keyboard.press('Escape');
+  // The toggle event that unmounts it is queued after the popover closes.
+  const shut = await page.waitForFunction(() => !document.querySelector('#samples-popover:popover-open') && document.querySelector('#samples-popover .panel-body').textContent === '', null, { timeout: 2000 }).then(() => true, () => false);
+  check(shut, `${scheme}: Samples closes with Escape and unmounts`);
+  await cli('scene letter');
 
   // Layers: the shape list of o (two contours). Every action draws the rows again; the focus stays on the same row.
   await open('layers');
@@ -211,7 +281,7 @@ async function run(browser, scheme) {
   await contrast('layers');
 
   // Closing the pane stops it: the body is emptied, and an edit afterwards raises nothing.
-  await page.click('[data-rail="samples"]');
+  await page.click('[data-rail="glyphs"]');
   await cli('edit addAnchor name=smoke x=10 y=10');
   check(errors.length === 0, `${scheme}: no page errors`, errors.join(' | '));
   await page.close();

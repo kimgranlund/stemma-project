@@ -83,7 +83,7 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 .left-pane[hidden] { display: none; }
 .pane-body { flex: 1; overflow: auto; padding: var(--text-edge) var(--panel-inset); min-height: 0; }
 .pane h2, .tab-panel h2 { font-size: var(--text-ui); line-height: var(--line-ui); font-weight: 600; color: var(--ink); margin: var(--inset) 0 var(--text-edge); }
-.pane h3 { font-size: var(--text-ui); line-height: var(--line-ui); color: var(--ink); font-weight: 600; margin: var(--gap-fields) 0 var(--gap-label); }
+.pane h3, .samples-popover h3 { font-size: var(--text-ui); line-height: var(--line-ui); color: var(--ink); font-weight: 600; margin: var(--gap-fields) 0 var(--gap-label); }
 .pane-foot { border-top: var(--border) solid var(--line); padding: var(--text-edge) var(--panel-inset); max-height: 45%; overflow: auto; }
 .plain { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: var(--composite-edge); }
 .plain.layer-intermediates { margin: var(--composite-edge) 0 var(--composite-edge) var(--slot); }
@@ -149,7 +149,10 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 /* Small buttons inside a row of values: the inline height h_o. */
 .spacing-row button { min-block-size: var(--control-h); padding: 0 calc(var(--inset) - var(--border)); font-variant-numeric: tabular-nums; }
 .spacing-row input { width: 5em; text-align: right; font-variant-numeric: tabular-nums; }
-.link-btn[aria-pressed="true"] { font-weight: 600; text-decoration: none; color: var(--ink); }
+/* A pressed link button, and the Samples button whose popover is open, in the half that opened it. */
+.link-btn[aria-pressed="true"],
+body:has(#samples-popover[data-half="scene-view"]:popover-open) #scene-view [data-proof-samples],
+body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [data-proof-samples] { font-weight: 600; text-decoration: none; color: var(--ink); }
 .stage { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: default; }
 .muted { color: var(--muted); margin: 0; }
 .small { font-size: var(--text-ui); line-height: var(--line-ui); }
@@ -415,6 +418,11 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 .menu-check:hover, .menu-check:focus-within { background: var(--row-hover-face); box-shadow: inset 0 0 0 var(--border) var(--row-hover-edge); }
 /* The canvas bar sits at the foot of the canvas, so its menu opens upward. */
 .axis-bar .menu-items { top: auto; bottom: calc(100% + var(--frame-pad)); }
+
+/* The Proof bar's Samples popover (src/ui/samplesPopover.js): in the top layer, placed under the button that opened it. */
+.samples-popover { --popover-x: var(--page-inset); --popover-y: var(--page-inset); position: fixed; inset: auto; left: var(--popover-x); top: var(--popover-y); margin: 0; inline-size: var(--popover-w); max-block-size: calc(100vh - var(--popover-y) - var(--page-inset)); overflow: auto; padding: var(--text-edge) var(--panel-inset); color: var(--ink); background: var(--overlay-face); border: var(--border) solid var(--overlay-edge); border-radius: var(--radius-frame); box-shadow: var(--overlay-shadow-popup); }
+.samples-popover h2 { font-size: var(--text-ui); line-height: var(--line-ui); font-weight: 600; margin: 0 0 var(--text-edge); }
+.proof-bar [data-proof-samples] { display: inline-flex; gap: var(--composite-edge); align-items: center; white-space: nowrap; }
 /* The parts the View menu hides (src/core/scenes.js VIEW_PARTS; anchors are left out by the renderer). */
 .stage[data-hide~="nodes"] [data-layer="nodes"], .stage[data-hide~="nodes"] [data-layer="handles"],
 .stage[data-hide~="metrics"] [data-layer="metrics"], .stage[data-hide~="image"] [data-layer="background"] { display: none; }

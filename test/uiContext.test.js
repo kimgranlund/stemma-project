@@ -30,7 +30,8 @@ test('the manifest lists every scene, rail pane, tab and tool the screen is buil
   assert.deepEqual(designspace.subpanes, ['masters', 'zones', 'italic']);
   assert.deepEqual(designspace.reads, ['context', 'interpolate', 'check', 'derive']);
   assert.equal(m.panes.find((x) => x.id === 'zones').group, 'designspace');
-  assert.equal(m.panes.find((x) => x.id === 'samples').group, undefined);
+  assert.equal(m.panes.find((x) => x.id === 'find').group, undefined);
+  assert.equal(m.panes.some((x) => x.id === 'samples'), false, 'Samples opens from the Proof bar, not the rail');
   assert.deepEqual(m.tabs.map((x) => x.id), TABS);
   assert.deepEqual(m.tools.map((x) => x.id), TOOLS.map((t) => t.id));
   for (const list of Object.values(m)) for (const part of list) assert.ok(part.label && part.title, `${part.id} has a label and a title`);

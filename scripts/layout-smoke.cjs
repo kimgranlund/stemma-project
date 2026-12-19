@@ -140,7 +140,7 @@ async function run(browser, scheme) {
   const low = [];
   for (const tab of ['chat', 'decisions', 'changes', 'problems']) {
     await page.click(`#tab-${tab}`);
-    for (const rail of ['glyphs', 'selection', 'structure', 'metrics', 'designspace', 'features', 'samples', 'find']) {
+    for (const rail of ['glyphs', 'selection', 'structure', 'metrics', 'designspace', 'features', 'find']) {
       await page.click(`[data-rail="${rail}"]`);
       if (!(await railOpen())) await page.click(`[data-rail="${rail}"]`);
       await page.evaluate(() => stemma.session.canvas.setSelection(['n2']));

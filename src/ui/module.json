@@ -29,6 +29,7 @@
     "problems.js",
     "proposalsPanel.js",
     "questionCards.js",
+    "samplesPopover.js",
     "sceneViews.js",
     "uiManifest.js",
     "viewState.js",

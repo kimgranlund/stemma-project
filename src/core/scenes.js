@@ -30,7 +30,7 @@ export const SCENES = [
   { id: 'letter', label: 'Letter', canvas: true, title: 'One glyph, its neighbours as ghosts' },
   { id: 'line', label: 'Line', canvas: true, title: 'Edit inside a line of text: type the line, click a glyph to edit it' },
   { id: 'masters', label: 'Masters', canvas: true, title: 'The glyph in every master side by side, the selection linked' },
-  { id: 'proof', label: 'Proof', canvas: false, title: 'A proof you type into, in every master and three sizes' },
+  { id: 'proof', label: 'Proof', canvas: false, title: 'A proof you type into, in every master and three sizes; its bar\'s Samples button keeps proof texts and compares them with a build (the sample tool)' },
   { id: 'grid', label: 'Grid', canvas: false, title: 'Every glyph as a cell; double-click to open one' },
   { id: 'table', label: 'Table', canvas: false, title: 'Every glyph with its unicode, widths, nodes and state' },
 ];
