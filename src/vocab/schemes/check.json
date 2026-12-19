@@ -12,6 +12,7 @@
     { "id": "check:handle-triangle", "code": "handleTriangle", "prefLabel": "handle triangle", "altLabel": ["triangle rule"], "definition": "A handle reaches past the point where the two handle extensions cross." },
     { "id": "check:missing-extremum", "code": "missingExtremum", "prefLabel": "missing extremum", "altLabel": ["missing extremes", "no extremes"], "definition": "A curve has a horizontal or vertical extreme inside it with no node there." },
     { "id": "check:tension-range", "code": "tensionRange", "prefLabel": "uneven tension", "definition": "Handle tension outside 0.55 to 0.75, or two tensions differing by more than 0.15." },
-    { "id": "check:treatment-skipped", "code": "treatmentSkipped", "prefLabel": "treatment skipped", "altLabel": ["suspended treatment", "trap not drawn"], "definition": "A live treatment that cannot be drawn on the current outline, with the reason: the corner is gone, is no longer an inside corner, or is too shallow for the trap." }
+    { "id": "check:treatment-skipped", "code": "treatmentSkipped", "prefLabel": "treatment skipped", "altLabel": ["suspended treatment", "trap not drawn"], "definition": "A live treatment that cannot be drawn on the current outline, with the reason: the corner is gone, is no longer an inside corner, or is too shallow for the trap." },
+    { "id": "check:broken-component", "code": "brokenComponent", "prefLabel": "broken component", "altLabel": ["missing component", "missing base glyph"], "definition": "A component whose glyph is not in the font or not drawn in that master, or leads back to the glyph that places it." }
   ]
 }

@@ -293,8 +293,9 @@ export function readTools(shared) {
       });
       // A placement whose glyph is missing or leads back to this one: it needs the whole font, so it is read here.
       // A proposal is read with its own glyphs in place, so a glyph and what it places can arrive together.
-      const font = p ? { ...s.font, glyphs: Object.fromEntries(Object.entries({ ...s.font.glyphs, ...p.after }).filter(([, g]) => g)) } : s.font;
-      const broken = (g) => brokenComponents(font, [g.name]).map((b) => ({
+      // Otherwise the font is read when asked, not before the pool's job: an edit may land during it (P6).
+      const proposed = p ? { ...s.font, glyphs: { ...s.font.glyphs, ...p.after } } : null;
+      const broken = (g, font = proposed ?? s.font) => brokenComponents(font, [g.name]).map((b) => ({
         glyph: g.name, master: masterName(b.master), code: 'brokenComponent',
         message: b.reason === 'cycle' ? `${b.placement} places ${b.base}, which leads back to ${g.name}: a loop` : `${b.placement} places ${b.base}, which ${font.glyphs[b.base] ? 'is not drawn in this master' : 'is not in the font'}, so it draws nothing`,
       }));
