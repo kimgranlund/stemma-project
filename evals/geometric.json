@@ -8486,6 +8486,37 @@
    ]
   },
   {
+   "id": "image-trace-inline-not-drawn",
+   "category": "image",
+   "request": "Trace this H with its inline, 60 units high, and say whether the inline draws.",
+   "images": [
+    "images/inline-h.png"
+   ],
+   "calls": [
+    "reference {\"action\":\"calibrate\",\"image\":\"sha256:348efa04c1305828a3ed8769a7955f38b73755195d8927e8e86c922e92d9b54f\",\"glyph\":\"H.inline\",\"height\":60,\"left\":0}",
+    "reference {\"action\":\"trace\",\"glyph\":\"H.inline\"}"
+   ],
+   "expect": [
+    {
+     "result": "channel.drawn",
+     "equals": false
+    },
+    {
+     "result": "next",
+     "matches": "the inline did not draw"
+    },
+    {
+     "pathCount": "H.inline/Light",
+     "equals": 1
+    },
+    {
+     "treatment": "H.inline/Light",
+     "type": "inline",
+     "count": 1
+    }
+   ]
+  },
+  {
    "id": "image-strokes-inline",
    "category": "image",
    "request": "Rebuild this H with its inline: a thin channel down the middle of each stroke.",
