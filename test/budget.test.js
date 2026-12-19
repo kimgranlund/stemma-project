@@ -214,7 +214,7 @@ test('a frame that slides a smart component\'s value redraws the interpolated pa
   assert.ok(ms < BUDGET_MS, `a smart component took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
 });
 
-test('checking that two masters of 3,000 corners pair up (#525) fits the budget, in step and from another start', () => {
+test('checking that masters of 3,000 corners pair up (#525) fits the budget: four in step, or one from another start', () => {
   // A structural edit checks the glyph in view; corners alone give a search nothing to reject a start by.
   const corners = (wide) => Array.from({ length: 3000 }, (_, i) => {
     const a = (2 * Math.PI * i) / 3000, d = 200 + 60 * Math.sin(5 * a) + ((i * 7919) % 13);
@@ -222,9 +222,10 @@ test('checking that two masters of 3,000 corners pair up (#525) fits the budget,
   });
   const layer = (points) => ({ paths: [{ id: 'p0', closed: true, points }] });
   const light = layer(corners(1)), bold = corners(1.1);
-  for (const [name, from, found] of [['in step', 0, 0], ['from another start', 1500, 1]]) {
-    const other = layer([...bold.slice(from), ...bold.slice(0, from)]);
-    const ms = medianFrame(() => other, (b) => assert.equal(checkCompatibility({ light, b }).length, found));
+  const moved = { light, bold: layer([...bold.slice(1500), ...bold.slice(0, 1500)]) };
+  const inStep = { light, regular: layer(corners(1.05)), bold: layer(bold), black: layer(corners(1.2)) };
+  for (const [name, layers, found] of /** @type {const} */ ([['four in step', inStep, 0], ['one from another start', moved, 1]])) {
+    const ms = medianFrame(() => layers, (l) => assert.equal(checkCompatibility(l).length, found));
     assert.ok(ms < BUDGET_MS, `${name}: ${ms.toFixed(2)} ms (median), over the ${BUDGET_MS} ms budget`);
   }
 });

@@ -435,6 +435,34 @@ test('#525: an exact tie is a start, whatever the rounding', () => {
   ]) assert.equal(pairingMismatch(corners(light), corners(bold)), 'start');
 });
 
+test('#525: a nearly symmetrical path reversed in one master is reversed, not a moved start', () => {
+  const pts = [[0, 0], [300, 0.01], [700, 100.01], [1000, 0], [700, 100], [300, 0]].map(([x, y]) => [x, y, 'corner']);
+  assert.equal(pairingMismatch(lit('p0', pts), lit('p0', backwards(pts))), 'reversed');
+  // Another start is closer by the margin too, but the reversal fits exactly.
+  const corners = (p) => lit('p0', p.map(([x, y]) => [x, y, 'corner']));
+  assert.equal(pairingMismatch(corners([[50, 50], [0, 50], [150, 50], [50, 100], [150, 100], [0, 0], [50, 0], [50, 100]]),
+    corners([[150, 100], [50, 100], [150, 50], [0, 50], [50, 50], [50, 100], [50, 0], [0, 0]])), 'reversed');
+});
+
+test('#525: a long path finds the same start or reversal as a short one', () => {
+  // Long enough, and alike enough all round, that trying each start in turn is given up for the transform.
+  const ring = (n) => Array.from({ length: n }, (_, i) => { const a = (2 * Math.PI * i) / n, d = 200 + 60 * Math.sin(5 * a) + 40 * Math.cos(2 * a); return [d * Math.cos(a), d * Math.sin(a), 'corner']; });
+  for (const n of [12, 900]) {
+    const light = ring(n), wide = light.map(([x, y, t]) => [x * 1.1, y, t]), typed = (pts) => pts.map(([x, y], i) => [x, y, i < n - 1 ? 'corner' : 'smooth']);
+    assert.equal(pairingMismatch(lit('p0', light), lit('p0', wide)), null, `${n} in step`);
+    assert.equal(pairingMismatch(lit('p0', light), lit('p0', shift(wide, n / 2))), 'start', `${n} moved`);
+    assert.equal(pairingMismatch(lit('p0', light), lit('p0', shift(backwards(wide), n / 2))), 'reversed', `${n} turned`);
+    assert.equal(pairingMismatch(lit('p0', typed(light)), lit('p0', typed(shift(wide, n / 2)))), null, `${n} moved, types as drawn`);
+  }
+  // Two long outlines with nothing in common: no start is closer by the margin.
+  let s = 3;
+  const noise = () => Array.from({ length: 900 }, () => [(s = (s * 16807) % 2147483647) % 500, (s = (s * 16807) % 2147483647) % 500, 'corner']);
+  assert.equal(pairingMismatch(lit('p0', noise()), lit('p0', noise())), null);
+  // A ring wound twice fits itself half way round: scaled, it still pairs as it is.
+  const twice = [...ring(450), ...ring(450)];
+  for (const k of [1.1, 1.3, 1.7, 2.3]) assert.equal(pairingMismatch(lit('p0', twice), lit('p0', twice.map(([x, y, t]) => [x * k + 7, y * k, t]))), null, `scaled ${k}`);
+});
+
 test('#525: a copy moved and scaled pairs as it is, and no pairing joins a corner to a smooth node', () => {
   assert.equal(pairingMismatch(lit('p0', [[50, 150, 'smooth'], [100, 0, 'o']]), lit('p0', [[25, 155, 'smooth'], [74, 8, 'o']])), null);
   const places = [[0, 0], [300, 0], [320, 200], [40, 90]], moved = shift(places, 1);

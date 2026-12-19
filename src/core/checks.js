@@ -32,6 +32,38 @@ function centred(pts) {
 }
 /** A handle, a corner node or any other node, as a number. @param {{ kind: string, corner: boolean }} p */
 const pointType = (p) => (p.kind !== 'node' ? 0 : p.corner ? 1 : 2);
+/** How many points bestInTurn compares before it gives up, for each point of the path. Paths in step need about 30 (#525). */
+const TURN_WORK = 64;
+/**
+ * pairingMismatch's answer by trying each start in turn, giving a start up once it passes the best so far: the quicker way
+ * for a small path or one in step. Undefined when that takes more than TURN_WORK comparisons a point.
+ * @param {ReturnType<typeof centred>} A @param {ReturnType<typeof centred>} B @param {ReturnType<typeof centred>} back
+ * @param {number} bar @param {number} tie
+ * @returns {'reversed' | 'start' | null | undefined}
+ */
+function bestInTurn(A, B, back, bar, tie) {
+  const n = A.length;
+  let best = bar, left = TURN_WORK * n;
+  /** @type {'reversed' | 'start' | null} */
+  let found = null;
+  for (const family of /** @type {const} */ (['start', 'reversed'])) {
+    const ring = family === 'start' ? B : back;
+    for (let k = family === 'start' ? 1 : 0; k < n; k++) {
+      let sum = 0, i = 0;
+      for (; i < n && sum < best; i++) {
+        const a = A[i], p = ring[i + k < n ? i + k : i + k - n];
+        if (p.kind !== a.kind || p.corner !== a.corner) break;
+        sum += (a.x - p.x) ** 2 + (a.y - p.y) ** 2;
+      }
+      if (i === n && sum < best) { best = sum; found = family; }
+      left -= i + 1;
+      if (left < 0) return undefined;
+    }
+    if (found) best -= tie;
+  }
+  return found;
+}
+
 /** A pairing other than by index must be at least this many times closer for a path to count as reversed or started
  * elsewhere (issue #492, measured 18 December 2026 in docs/design/masters-and-axes.md). */
 export const PAIRING_MARGIN = 2;
@@ -50,21 +82,23 @@ export function pairingMismatch(ref, path) {
   if (n < 2) return null;
   const A = centred(ref.points), B = centred(path.points);
   const asIs = spreadCost(A, B);
-  // The same shape but for place, size and rounding, or a coordinate that is not a number (an outline other checks
-  // report): nothing to compare.
-  if (!(asIs > 1e-5) || !Number.isFinite(asIs)) return null;
+  // Identical, or a coordinate that is not a number (an outline other checks report): nothing to compare.
+  if (!(asIs > 0) || !Number.isFinite(asIs)) return null;
   const back = centred(reversedPoints(path.points, path.closed));
   const bar = (asIs / PAIRING_MARGIN) ** 2 * n;
   const types = A.map(pointType);
   if (!path.closed) return back.every((p, i) => pointType(p) === types[i]) && spreadCost(A, back) ** 2 * n < bar ? 'reversed' : null;
+  // A shape that reads the same both ways ties, within rounding: that is a start.
+  const tie = bar * 1e-6 + n * 1e-12;
+  const inTurn = bestInTurn(A, B, back, bar, tie);
+  if (inTurn !== undefined) return inTurn;
   const [forward, reverse] = costFromEveryStart(A, [B, back]).map((cost, family) => {
     const pairs = matchesFromEveryStart(types, (family ? back : B).map(pointType));
+    // The first start forwards is the pairing by index, which is never under the bar.
     return cost.reduce((best, c, k) => (pairs[k] && c < best ? c : best), Infinity);
   });
-  // The pairing by index is among the starts forwards, and never under the bar.
-  if (Math.min(forward, reverse) >= bar) return null;
-  // A shape that reads the same both ways ties: that is a start.
-  return forward <= reverse + n * 1e-9 ? 'start' : 'reversed';
+  if (forward < bar && forward <= reverse + tie) return 'start';
+  return reverse < bar ? 'reversed' : null;
 }
 
 /** Compatibility across masters: the same components, path count, point count and closure, point types index by index,
