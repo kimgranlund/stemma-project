@@ -129,8 +129,8 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
      * @param {any} font
      * keepHandles: the handle counters go on from where they are, so a handle from before the load ($p2)
      * never comes to name another proposal (the Node host's reload of a folder changed on disk).
-     * digest: the font's digest, taken by the store worker on the same font (store.js digest), for the saved script's header.
-     * @param {{ glyph?: string, unknownWords?: any, skills?: { path: string, text: string }[], keepHandles?: boolean, digest?: Promise<string | null> | null }} [opts]
+     * digest: asks for the font's digest, taken by the store worker on the same font (store.js digest), for the saved script's header.
+     * @param {{ glyph?: string, unknownWords?: any, skills?: { path: string, text: string }[], keepHandles?: boolean, digest?: (() => Promise<string | null>) | null }} [opts]
      */
     loadFont(font, { glyph, unknownWords = null, skills = [], keepHandles = false, digest = null } = {}) {
       s.font = font;

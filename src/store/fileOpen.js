@@ -112,13 +112,22 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
     if (dirty() && !discard) throw new Error(`There are unsaved changes. Save first (save), or ${what} with --discard to drop them.`);
   }
 
+  /** Asks the store worker for the digest of the font last opened, once however often it is called; null when it is not the worker's to take. @type {(() => Promise<string | null>) | null} */
+  let askDigest = null;
+  // Before a save: the save gives the worker another base, and the digest is of the font as it was opened.
+  hooks.beforeSave.push(async () => { askDigest?.().catch(() => {}); });
+
   /** Load an opened project into the session. Returns a summary with the open report. */
   async function opened({ font, report, unknownWords = null, skills = [], projectId: id, base = null }, how, { linkedTo = null, fresh = false, keepHandles = false, closedProposals = [] } = {}) {
     // The script's digest of the font is taken by the store worker, which holds the same font as base,
-    // unless an id is filled here, which changes the font from the one the worker holds.
+    // unless an id is filled here, which changes the font from the one the worker holds. It hashes the whole
+    // font, and the worker answers in turn, so it is asked for after what the opening reads, or sooner by a save.
     const sameAsHeld = !!base && !!store.digest && Object.values(font.glyphs).every((g) => g.id);
     ensureGlyphIds(font);
-    const digest = sameAsHeld ? store.digest({ projectId: id, base }).then((d) => d.digest) : null;
+    /** @type {Promise<string | null> | null} */
+    let asked = null;
+    const digest = sameAsHeld ? () => (asked ??= store.digest({ projectId: id, base }).then((/** @type {{ digest: string | null }} */ d) => d.digest)) : null;
+    askDigest = digest;
     // The old project's samples go before the new font shows: a pane that redraws on the new font
     // must not read them back (the hook below reads the new project's samples).
     proof.clear();
@@ -145,6 +154,7 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
       return out;
     } finally {
       for (const fn of hooks.openEnded) fn(opening); // also when a step above failed
+      digest?.().catch(() => {}); // a failure leaves the digest to the first saved file (script.js restart)
     }
   }
 
