@@ -2,7 +2,8 @@
 // fields, its measures, the same point in the other masters, and a slider
 // per smart-component axis. A Solid component with html templates
 // (docs/design/code-rubric.md, section P). It draws infoModel (infoModel.js)
-// and turns typing into the same operations a drag or the agent uses.
+// and turns typing into the same operations a drag or the agent uses. The parts the Selection pane's inspector
+// repeats are marked data-info-selection, and hide while it shows; the glyph's line and the smart sliders stay.
 
 import { render } from '../vendor/solid/web/web.js';
 import { Switch, Match, createMemo } from '../vendor/solid/solid-js/solid.js';
@@ -28,7 +29,7 @@ export function mountInfo({ ui, session, root, measure }) {
     const glyphLine = createMemo(() => { ui.font(); ui.glyph(); ui.master(); ui.allMasters(); const s = session.state; return glyphInfo(session.font, s.glyph, session.layer); });
     return tpl`${() => GlyphLine(glyphLine())}<${Switch}>
       <${Match} when=${() => model().kind === 'layer'}>${() => Layer(model())}</${Match}>
-      <${Match} when=${() => model().kind === 'many'}>${() => tpl`<p>${`${manyText(model())} selected${model().byAgent ? ' by the agent' : ''}${model().size ? `, ${model().components ? 'the points ' : ''}${model().size.width} × ${model().size.height} u` : ''}.`}</p>`}</${Match}>
+      <${Match} when=${() => model().kind === 'many'}>${() => tpl`<p data-info-selection>${`${manyText(model())} selected${model().byAgent ? ' by the agent' : ''}${model().size ? `, ${model().components ? 'the points ' : ''}${model().size.width} × ${model().size.height} u` : ''}.`}</p>`}</${Match}>
       <${Match} when=${() => model().kind === 'one'}>${() => One(model())}</${Match}>
       <${Match} when=${() => model().kind === 'component'}>${() => Component(model())}</${Match}>
     </${Switch}>`;
@@ -52,7 +53,7 @@ export function mountInfo({ ui, session, root, measure }) {
   }
 
   function Layer(m) {
-    return tpl`<p class="muted">${`${m.paths} paths, ${m.nodes} nodes. Click a node or handle, or drag a marquee.`}</p>
+    return tpl`<p class="muted" data-info-selection>${`${m.paths} paths, ${m.nodes} nodes. Click a node or handle, or drag a marquee.`}</p>
       ${m.smart.length ? tpl`<h3>Smart components</h3>${m.smart.map(SmartRow)}` : ''}`;
   }
 
@@ -77,7 +78,7 @@ export function mountInfo({ ui, session, root, measure }) {
       const v = Number(e.currentTarget.value);
       commit([{ op: 'moveComponent', args: { id: m.id, dx: axis === 'x' ? v - m.rawX : 0, dy: axis === 'y' ? v - m.rawY : 0 } }], 'Set position');
     };
-    return tpl`<div class="info-grid">
+    return tpl`<div class="info-grid" data-info-selection>
       <span class="muted">id</span><span>${m.address}</span>
       <span class="muted">base</span><span>${m.base}</span>
       <span class="muted">x</span><span><input data-axis="x" type="number" step="1" value=${m.x} onChange=${set('x')} /></span>
@@ -96,7 +97,7 @@ export function mountInfo({ ui, session, root, measure }) {
       const step = p.kind === 'handle' ? { op: 'moveHandle', args: { id: p.id, ...d } } : { op: 'moveNodes', args: { ids: [p.id], ...d } };
       commit([step], 'Set position');
     };
-    return tpl`<div class="info-grid">
+    return tpl`<div class="info-grid" data-info-selection>
       <span class="muted">id</span><span>${m.address}</span>
       <span class="muted">x</span><span><input data-axis="x" type="number" step="1" value=${p.x} onChange=${set('x')} /></span>
       <span class="muted">y</span><span><input data-axis="y" type="number" step="1" value=${p.y} onChange=${set('y')} /></span>

@@ -23,6 +23,7 @@
     "fileMenu.js",
     "glyphCells.js",
     "infoPanel.js",
+    "inspector.js",
     "layout.js",
     "logPanel.js",
     "panels/index.js",
@@ -31,6 +32,7 @@
     "questionCards.js",
     "samplesPopover.js",
     "sceneViews.js",
+    "shortcuts.js",
     "uiManifest.js",
     "viewState.js",
     "linkRoute.js"

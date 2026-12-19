@@ -853,3 +853,27 @@ test('Masters pane: the axis form builds addAxis, or setAxis with only what chan
   s.tools.edit([{ op: 'addMaster', args: { name: 'Condensed', from: 'm-regular', copy: 'outlines', location: { wdth: 25 } } }], { why: 'Add master Condensed' });
   assert.equal(s.font.masters.length, 4);
 });
+
+// ---------------------------------------------------------------- The inspector and the shortcuts sheet
+import { SHORTCUTS, opensSheet } from '../src/ui/shortcuts.js';
+import { inspectorTitle, NODE_TYPES } from '../src/ui/inspector.js';
+
+test('the shortcuts sheet lists every group once, each with rows, and Cmd-/ or Ctrl-/ alone opens it', () => {
+  const titles = SHORTCUTS.map((g) => g.title);
+  assert.equal(new Set(titles).size, titles.length);
+  for (const g of SHORTCUTS) assert.ok(g.rows.length > 0 && g.rows.every(([k, v]) => k && v), g.title);
+  assert.ok(SHORTCUTS.some((g) => g.rows.some(([k]) => k === 'Cmd-/')), 'the sheet names its own key');
+  assert.equal(opensSheet(/** @type {any} */ ({ key: '/', metaKey: true })), true);
+  assert.equal(opensSheet(/** @type {any} */ ({ key: '/', ctrlKey: true })), true);
+  assert.equal(opensSheet(/** @type {any} */ ({ key: '/' })), false, 'a bare slash is typing');
+  assert.equal(opensSheet(/** @type {any} */ ({ key: '/', metaKey: true, shiftKey: true })), false);
+});
+
+test('the inspector names what is selected, and offers the three node types setNodeType takes', () => {
+  assert.equal(inspectorTitle(/** @type {any} */ ({ kind: 'one', point: { kind: 'node', id: 'n4' } })), 'Node n4');
+  assert.equal(inspectorTitle(/** @type {any} */ ({ kind: 'one', point: { kind: 'handle', id: 'h2' } })), 'Handle h2');
+  assert.equal(inspectorTitle(/** @type {any} */ ({ kind: 'many', count: 3, components: 1 })), '2 points and 1 component');
+  assert.equal(inspectorTitle(/** @type {any} */ ({ kind: 'component', id: 'c1' })), 'Component c1');
+  assert.equal(inspectorTitle(/** @type {any} */ ({ kind: 'none' })), '');
+  assert.deepEqual(NODE_TYPES.map((t) => t.type), ['corner', 'smooth', 'g2']);
+});

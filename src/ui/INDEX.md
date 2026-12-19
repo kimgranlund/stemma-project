@@ -18,6 +18,7 @@ Page chrome outside the canvas: layout, the File menu, decision cards, problems,
 | `gridPrepare.js` | The Grid's glyph-set bar (#78): add the glyphs of a character set to the open family, with a preview of what would be created, what is already there and what clashes, before … |
 | `infoModel.js` | What the Info panel shows, as plain data: pure, so tests read it without a DOM (src/ui/infoPanel.js draws it). |
 | `infoPanel.js` | The Info panel under the canvas: what is selected, its coordinates as fields, its measures, the same point in the other masters, and a slider per smart-component axis. |
+| `inspector.js` | The Selection pane as an inspector (docs/design/screen-layout.md, 2026-12-19; Kim chose it on 18 December): the selection's values, top to bottom as Figma's Design panel orders … |
 | `layout.js` | The screen layout's chrome: the rail and its left pane, the two pane resizers, and the right pane's tabs (docs/design/screen-layout.md). |
 | `linkRoute.js` | A link that opens a project and a line of glyphs, as Glyphs' URL scheme does: glyphsapp://show/ opens files by path and adds a tab of glyphs chosen by name, with layer ids, … |
 | `logModel.js` | The Log and Changes tabs' content as plain data: pure, so tests read it without a DOM (src/ui/logPanel.js draws it). |
@@ -29,6 +30,7 @@ Page chrome outside the canvas: layout, the File menu, decision cards, problems,
 | `redraw.js` | Listeners on markup that is thrown away and drawn again (P7; recipe in src/ui/INSTRUCTIONS.md). |
 | `samplesPopover.js` | Samples in the Proof bar (docs/design/screen-layout.md, 2026-12-18): saved proof texts, recalled into the Proof scene and compared against a build, opened from the bar's Samples … |
 | `sceneViews.js` | The scene buttons in the header and the three scenes that are views of the font rather than the editing stage: Proof, Grid and Table (docs/design/screen-layout.md). |
+| `shortcuts.js` | The keyboard shortcuts sheet (docs/design/screen-layout.md, 2026-12-19): every canvas shortcut in one dialog, opened with Cmd-/ (Ctrl-/) or the Selection pane's ? button. |
 | `skillProposal.js` | The body of a skill proposal, shared by the chat's decision card and the Decisions tab: what the person approves, shown before they click. |
 | `uiColors.js` | The colours of Stemma's chrome and canvas (docs/design/ui-colors.md). |
 | `uiGeometry.js` | The lengths of Stemma's chrome (docs/design/ui-geometry.md): every padding, height, radius, gap, icon and type size outside the glyph canvas, as a line a·n + b in the root font … |
