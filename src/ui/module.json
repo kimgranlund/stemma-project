@@ -33,6 +33,7 @@
     "proposalsPanel.js",
     "questionCards.js",
     "recentFinds.js",
+    "rowFocus.js",
     "samplesPopover.js",
     "sceneViews.js",
     "shortcuts.js",

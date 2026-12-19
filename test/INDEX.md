@@ -120,6 +120,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `roundEnding.test.js` | Tests `src/core/model.js`, `src/treatments/index.js`, `src/treatments/roundEnding.js`. |
 | `roundTrip.test.js` | S3: every file format has a reader and a writer with mirror names, and survives a round trip. |
 | `routes.md` | Whether a fresh agent, with no history, finds the right files for a real task from the entry files alone. |
+| `rowFocus.test.js` | Focus kept through a moved row where the browser has no Element.moveBefore (src/ui/rowFocus.js, #638). |
 | `rubric.test.js` | Rubric rules that only a run can check (docs/design/code-rubric.md, decision of 13 December 2026): A2, the one step envelope, and A5, a treatment's plan() only reads and its bake … |
 | `samples.test.js` | Saved proof samples and comparison against the exact bytes of a build (issue #86). |
 | `savedView.test.js` | The master in view is kept with the project (src/store/savedView.js): a reopen shows it, a master that is gone falls back to the default with a note, and switching masters never … |
