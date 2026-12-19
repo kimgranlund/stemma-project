@@ -128,7 +128,13 @@ export function weightedSources(font, g, location, axes, used) {
 export function glyphAt(font, glyph, location, { axes = /** @type {DesignAxis[]} */ ([]), used = mastersAt(font, location, axes), draw = (l, mid) => drawOutSmart(font, { ...l, masterId: mid }) } = {}) {
   const g = font.glyphs[glyph];
   if (!g) return { problem: `no glyph ${glyph}` };
-  const src = weightedSources(font, g, location, axes, used);
+  let src;
+  try { src = weightedSources(font, g, location, axes, used); } catch (err) {
+    // Only this glyph's own intermediate layers can fail here (the masters were weighed in `used`), so only it is named:
+    // a .glyphs file can hold a brace layer at one place under two masters.
+    const message = err instanceof Error ? err.message : String(err);
+    return { problem: /same location/.test(message) ? 'two of its layers sit at the same location; move or delete one of its intermediate layers' : message };
+  }
   if (src.some((s) => !s.layer)) return { problem: 'missing in a master this location needs' };
   const r = blendLayers(src.map((s) => draw(s.layer, s.masterId)), src.map((s) => s.w), glyph);
   if (r.reason !== undefined) return { problem: r.reason };

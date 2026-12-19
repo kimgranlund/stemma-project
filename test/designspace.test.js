@@ -194,6 +194,42 @@ test('interpolate: the worker pool draws through intermediate layers, each with 
   pool.terminate();
 });
 
+/** One answer on the page and one through the pool's own task handler, which must agree. @param {any} font @param {string} glyph @param {any} args */
+async function pageAndPool(font, glyph, args) {
+  const pool = { size: 1, run: async (/** @type {any} */ task) => handleTask(structuredClone(task)) };
+  const page = await createSession({ font, glyph }).tools.interpolate(glyph, args);
+  const inPool = await createSession({ font, glyph, pool: /** @type {any} */ (pool) }).tools.interpolate(glyph, args);
+  assert.deepEqual(inPool.places, page.places, 'the pool and the page agree');
+  return page.places;
+}
+
+test('interpolate: a composite on its own intermediate layer draws its base as it is at that place, as the canvas does (#600)', async () => {
+  const s = createSession({ font: scrubFont(), glyph: 'n' });
+  s.tools.edit([
+    { op: 'createGlyph', args: { glyph: 'nn', width: 600 } },
+    { op: 'addComponent', glyph: 'nn', args: { base: 'n' } },
+    { op: 'addIntermediate', args: { glyph: 'nn', master: 'Light', location: { wght: 100 } } },
+  ], { why: 'Test' });
+  const at = { at: ['wght=100'], design: true };
+  const [base] = await pageAndPool(s.font, 'n', at), [placed] = await pageAndPool(s.font, 'nn', at);
+  assert.deepEqual(placed.weights, { '{100}': 1 });
+  assert.deepEqual(placed.bounds, base.bounds, 'n at 100, not the Light n');
+  assert.deepEqual(placed.paths.map((/** @type {any} */ p) => p.area), base.paths.map((/** @type {any} */ p) => p.area));
+});
+
+test('interpolate: two layers of a glyph at one place are its own problem, and the rest of a line still draws (#600)', async () => {
+  const s = createSession({ font: scrubFont(), glyph: 'n' });
+  s.tools.edit([{ op: 'addIntermediate', args: { glyph: 'n', master: 'Light', location: { wght: 100 } } }], { why: 'Test' });
+  const font = structuredClone(s.font), [im] = font.designspace.intermediates;
+  font.designspace.intermediates.push({ ...im, id: 'twin', master: font.masters[1].id });
+  font.glyphs.n.intermediates.twin = { ...structuredClone(font.glyphs.n.intermediates[im.id]), masterId: font.masters[1].id };
+  const [place] = await pageAndPool(font, 'n', { at: ['wght=140'], design: true });
+  assert.match(place.problem, /two of its layers sit at the same location/);
+  const [line] = await pageAndPool(font, 'n', { at: ['wght=140'], design: true, text: 'on' });
+  assert.match(JSON.stringify(line), /two of its layers sit at the same location/);
+  assert.ok(line.width > 0 || line.advance > 0, JSON.stringify(line).slice(0, 300));
+});
+
 test('interpolate: instances are looked up by id, so shared names still draw at their own places', async () => {
   const font = scrubFont();
   font.designspace.extra = ['<instances><instance stylename="Bold"><location><dimension name="Weight" uservalue="400"/></location></instance><instance stylename="Twin"><location><dimension name="Weight" uservalue="500"/></location></instance><instance stylename="Twin"><location><dimension name="Weight" uservalue="600"/></location></instance></instances>'];

@@ -9,7 +9,7 @@ import { anatomyOf } from '../measure/anatomy.js';
 import { layerToD } from '../core/svgpath.js';
 import { glyphAtInPool } from '../workers/jobs.js';
 import { designAxes, readInstances, resolveLocation, mapToUser } from '../store/ufo.js';
-import { glyphAtPlaces, mastersAt } from '../core/interpolate.js';
+import { glyphAtPlaces, mastersAt, componentsAt } from '../core/interpolate.js';
 import { flattenKerning } from '../core/kerning.js';
 import { textToGlyphs } from '../core/text.js';
 import { drawOutSmart } from '../core/smart.js';
@@ -220,9 +220,14 @@ export function outlineTools(shared) {
       if (!named.length) throw new Error('The designspace names no instances. Give axis values instead, such as wght=550.');
       const places = named.map((x) => resolveLocation(s.font, x, { axes, instances, design }));
       // Each master as the font draws it: live treatments drawn in, smart parts drawn out, components flattened.
+      // An intermediate layer's components draw their bases as they are at its place, as on the canvas (componentsAt).
+      const targetOf = (layer, mid) => {
+        const own = Object.entries(s.font.glyphs[layer.glyph]?.intermediates ?? {}).find(([, l]) => l === layer);
+        return own ? `${mid}~${own[0]}` : mid;
+      };
       const draw = (layer, mid) => {
         const d = drawOutSmart(s.font, { ...liveOf(layer, mid).layer, masterId: mid });
-        return d.components?.length ? { ...d, paths: [...d.paths, ...componentPaths(d, s.font)], components: [] } : d;
+        return d.components?.length ? { ...d, paths: [...d.paths, ...componentPaths(d, componentsAt(s.font, targetOf(layer, mid), layer).font)], components: [] } : d;
       };
       const reportsOf = async (glyph) => (s.pool
         ? (await whileCurrent(() => glyphAtInPool(s.pool, s.font, glyph, places, { axes, draw }), 'interpolate')).reports
