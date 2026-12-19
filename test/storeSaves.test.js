@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 
 import { createMemoryFS } from '../src/store/fs.js';
 import { createProjectStore } from '../src/store/store.js';
+import { saveProject, loadProject, savedState, SAVE_TOKEN } from '../src/store/project.js';
 import { createStoreClient } from '../src/store/client.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { modelDigest } from '../src/core/digest.js';
@@ -43,6 +44,32 @@ test('a save with no edit reads and writes no .glif; a one-glyph edit writes one
   assert.equal(c.n.reads, 0);
   assert.equal(c.n.writes, 1, 'one layer of one glyph changed: one .glif');
   assert.deepEqual(edited.written.filter((p) => GLIF.test(p)).map((p) => p.split('/').pop()), ['n.glif']);
+});
+
+test('a file a save did not change keeps the bytes object remembered for it, and the glyph memory holds the same one (#498)', async () => {
+  const fs = createMemoryFS();
+  await saveProject(fs, createSampleFont(), { known: savedState() });
+  // As an open fills it: the bytes read, and no .glif written yet by this store.
+  const known = savedState(), seen = new Map();
+  let { font } = await loadProject(fs, { seen });
+  known.disk = new Map([...seen].map(([p, b]) => [p, b.slice()]));
+  known.token = new TextDecoder().decode((await fs.read([...await fs.list()].find((p) => p.endsWith(SAVE_TOKEN)) ?? '')) ?? undefined);
+  for (const round of ['first', 'second']) {
+    const before = new Map(known.disk);
+    font = wider(font, 'n');
+    const r = await saveProject(fs, font, { known });
+    assert.equal(r.full, false, round);
+    const disk = /** @type {Map<string, Uint8Array>} */ (/** @type {unknown} */ (known.disk));
+    const other = [...disk].filter(([p, b]) => before.has(p) && before.get(p) !== b).map(([p]) => p);
+    assert.deepEqual(other.filter((p) => !r.written.includes(p)), [], `${round}: every new object is of a file that was written`);
+    assert.equal(other.filter((p) => p.endsWith('.glif')).length, 1, round);
+    for (const p of disk.keys()) assert.deepEqual(disk.get(p), await fs.read(p), p);
+    const held = new Set(disk.values());
+    for (const g of Object.values(font.glyphs)) for (const l of Object.values(g.layers)) {
+      const made = known.glifs.get(l);
+      if (made) assert.ok(held.has(made.bytes), `${round}: ${g.name} is in memory once`);
+    }
+  }
 });
 
 test('the page posts only the glyphs that changed; the rest stay on disk', async () => {

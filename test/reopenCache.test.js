@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createMemoryFS } from '../src/store/fs.js';
-import { loadProject, saveProject } from '../src/store/project.js';
+import { loadProject, saveProject, savedState, SAVE_TOKEN } from '../src/store/project.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { digestOf } from '../src/core/digest.js';
 import { openReopenCache, reopenFS, reopenJob, removeReopenCache, reopenPrefixFits, REOPEN_DIR } from '../src/store/reopenCache.js';
@@ -335,4 +335,31 @@ test('a project opened through the cache is the project opened from its files, a
   assert.deepEqual(a.font, b.font);
   assert.equal(JSON.stringify(a.font), JSON.stringify(b.font), 'in the same order');
   assert.deepEqual(touched.filter((t) => t.includes('/sources') || t.startsWith('list')), []);
+});
+
+test('a save after an open through the cache leaves every part but the one that held the edit', async () => {
+  const root = createMemoryFS();
+  const { root: dir } = await saveProject(root, createSampleFont(), { known: savedState() });
+  const prefix = `${dir}/sources`;
+  const token = async () => new TextDecoder().decode((await root.read(`${dir}/${SAVE_TOKEN}`)) ?? undefined);
+  let ids = 0;
+  const now = { token: await token(), prefix, listing: new Set(await root.list()), disk: new Map(), record: { parts: /** @type {any[]} */ ([]) }, mint: () => `p${ids++}`, partBytes: 1500 };
+  const bring = async () => { const did = []; do did.push(await reopenJob(root, dir, now)); while (!['done', 'gone'].includes(did.at(-1) ?? '')); return did; };
+  await bring();
+
+  // Another tab opens the project through the cache, and saves one glyph wider.
+  const cache = await openReopenCache(root, dir, now);
+  assert.ok(cache && cache.parts.length > 4, `${cache?.parts.length} parts`);
+  const known = savedState(), seen = new Map();
+  const { font } = await loadProject(reopenFS(root, prefix, cache.files), { seen });
+  Object.assign(known, { disk: seen, token: now.token });
+  const g = font.glyphs.n, l = g.layers['m-light'];
+  await saveProject(root, { ...font, glyphs: { ...font.glyphs, n: { ...g, layers: { ...g.layers, 'm-light': { ...l, width: l.width + 10 } } } } }, { known });
+  Object.assign(now, { token: await token(), listing: known.listing, disk: known.disk, record: { parts: cache.parts } });
+  assert.equal(await openReopenCache(root, dir, now), null, 'the save changed the token');
+  const did = await bring();
+  assert.ok(did.filter((x) => x === 'part').length <= 2, did.join());
+  assert.ok(now.record.parts.filter((p) => cache.parts.includes(p)).length >= cache.parts.length - 2);
+  const again = await openReopenCache(root, dir, now);
+  for (const p of (await root.list()).filter((x) => x.startsWith(`${prefix}/`))) assert.deepEqual([...again?.files.get(p) ?? []], [...await root.read(p) ?? []], p);
 });

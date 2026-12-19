@@ -68,13 +68,14 @@ const JOURNAL = 'cache/journal.jsonl';
  *     after a save's batch is written (a save that fails sets it to null), and trusted only while the
  *     token on disk is `token`, every path in it is still listed and no save journal is (a batch left
  *     part way; the token is renamed before any other file of a batch, so such a batch changed it).
+ *     A file a save did not change keeps the bytes object it had, so an object tells whether it changed.
  *   token: the SAVE_TOKEN text on disk when disk was last set (null when there was none).
  *   listing: every file path in the project's file system, from a real list() and kept up to date by
  *     each batch this store wrote, or null. A save skips listing the folder only while the token on disk,
  *     read by path, is a token (not null) equal to `token` and no save journal is there (read by path):
  *     every save of any tab renews the token, so the folder is then as this store left it.
  *   glifs: layer -> { glyph, isDefault, bytes }, so a save does not write the .glif of an unchanged
- *     layer of an unchanged glyph again. Keyed by object: the font is immutable apart from glyph-id
+ *     layer of an unchanged glyph again. The bytes are the object disk holds, so they are in memory once. Keyed by object: the font is immutable apart from glyph-id
  *     fills, which make a new glyph record in saveProject.
  * @returns {{ disk: Map<string, Uint8Array> | null, token: string | null, listing: Set<string> | null, glifs: WeakMap<object, { glyph: object, isDefault: boolean, bytes: Uint8Array }> }}
  */
@@ -290,13 +291,15 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
   const unfinished = existing.has(join(root, JOURNAL));
   const disk = known?.disk && !unfinished && tokenOnDisk === known.token && [...known.disk.keys()].every((p) => existing.has(p)) ? known.disk : null;
   if (known) { known.disk = null; known.listing = null; } // set again only once this save's batch is written
+  const glifOf = new Map(); // bytes -> what known.glifs holds for them
   const glif = known
     ? (g, layer, opts) => {
       const hit = known.glifs.get(layer);
       if (hit && hit.glyph === g && hit.isDefault === opts.isDefault) return hit.bytes;
-      const bytes = writeGlifBytes(g, layer, opts);
-      known.glifs.set(layer, { glyph: g, isDefault: opts.isDefault, bytes });
-      return bytes;
+      const made = { glyph: g, isDefault: opts.isDefault, bytes: writeGlifBytes(g, layer, opts) };
+      known.glifs.set(layer, made);
+      glifOf.set(made.bytes, made);
+      return made.bytes;
     }
     : writeGlifBytes;
   const { files, designspace, ufoDirs } = writeSources(font, sourcesDir, { glif });
@@ -381,7 +384,13 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
     const b = bytes.get(p);
     let was = disk?.get(p);
     if (was === undefined) { compared++; was = await fs.read(p); }
-    if (was === b || sameBytes(was, b)) same.add(p);
+    if (was !== b && !sameBytes(was, b)) return;
+    same.add(p);
+    const kept = disk?.get(p);
+    if (!kept || kept === b) return;
+    bytes.set(p, kept);
+    const made = glifOf.get(b);
+    if (made) made.bytes = kept;
   });
   for (const [p, b] of bytes) {
     if (same.has(p)) { unchanged++; continue; }
