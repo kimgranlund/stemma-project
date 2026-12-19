@@ -8,7 +8,8 @@ import { runStepsOnGlyph } from '../src/core/compose.js';
 import { correspondence } from '../src/core/correspondence.js';
 import { glyphAt } from '../src/core/interpolate.js';
 import { designAxes } from '../src/formats/designspace.js';
-import { pathArea } from '../src/core/model.js';
+import { pathArea, makeLayer } from '../src/core/model.js';
+import { checkCompatibility } from '../src/core/checks.js';
 
 const rect = (pts, id = 'p1', prefix = 'n') => ({ id, closed: true, points: pts.map(([x, y], i) => ({ id: `${prefix}${i + 1}`, x, y, kind: 'node', nodeType: 'corner' })) });
 const STEM = [[50, 0], [150, 0], [150, 500], [50, 500]]; // 100 x 500, counterclockwise from the lower left
@@ -61,6 +62,79 @@ test('landmarks: a reversed contour is repaired by reversePath and keeps its win
   ]);
   font.glyphs.stem = runStepsOnGlyph(registry, font.glyphs.stem, 'm-bold', f.repair.map(({ op, args }) => ({ op, args })), { allMasters: false }).glyph;
   assert.ok(Math.abs(midArea(font) - 50000) < 1e-6);
+});
+
+test('landmarks: an open path that runs the other way in one master is reported and repaired there, as check sees it (#526)', () => {
+  // An arm: a line, then a curve in the second case, whose node and handle pattern lines up only in reverse.
+  const arm = [[0, 0], [300, 40], [320, 400]], hook = [[0, 0], [300, 0], [380, 0, 'o'], [420, 60, 'o'], [420, 200]];
+  for (const points of [arm, hook]) {
+    const bold = points.map(([x, y, ...k]) => [x * 1.1, y + 10, ...k]).reverse();
+    const font = stemFont([{ closed: false, points }]);
+    const g = font.glyphs.stem, light = 'm-light', heavy = 'm-bold';
+    g.layers[light] = makeLayer('stem', light, 500, [{ closed: false, points }]);
+    g.layers[heavy] = makeLayer('stem', heavy, 500, [{ closed: false, points: bold }]);
+    assert.ok(checkCompatibility(g.layers).length, 'check reports it');
+    const { findings } = correspondence(font, 'stem').masters[0];
+    assert.equal(findings.length, 1);
+    assert.deepEqual([findings[0].kind, findings[0].problem], ['direction', 'p1 runs the other way from p1']);
+    assert.deepEqual(findings[0].repair.map((st) => st.op), ['reversePath', 'renamePoints'], 'an open path takes no new start');
+    const fixed = { ...font, glyphs: { ...font.glyphs, stem: runStepsOnGlyph(registry, g, heavy, findings[0].repair.map(({ op, args }) => ({ op, args })), { allMasters: false }).glyph } };
+    assert.deepEqual(checkCompatibility(fixed.glyphs.stem.layers), []);
+    assert.deepEqual(correspondence(fixed, 'stem').masters[0].findings, []);
+    assert.deepEqual(fixed.glyphs.stem.layers[heavy].paths[0].points.map((p) => p.id), g.layers[light].paths[0].points.map((p) => p.id));
+    assert.deepEqual(fixed.glyphs.stem.layers[light], g.layers[light]);
+  }
+});
+
+/** The stem glyph as one open path a master. @param {any[][]} light @param {any[][]} bold */
+function openFont(light, bold) {
+  const font = stemFont([]);
+  font.glyphs.stem.layers = Object.fromEntries([['m-light', light], ['m-bold', bold]].map(([m, points]) => [m, makeLayer('stem', m, 500, [{ closed: false, points }])]));
+  return font;
+}
+const boldFindings = (font, glyph = 'stem') => correspondence(font, glyph).masters[0].findings;
+
+test('landmarks: an open path reversed in one master is found also where a node is a corner in one master only (#526, self-review)', () => {
+  const arm = [[0, 0], [300, 40], [320, 400]];
+  const font = openFont(arm, [...arm].reverse());
+  font.glyphs.stem.layers['m-bold'].paths[0].points[1].nodeType = 'smooth';
+  assert.deepEqual(boldFindings(font).map((f) => [f.kind, f.repair[0].op]), [['direction', 'reversePath']]);
+});
+
+test('landmarks: open paths drawn the same way are never offered a reversal (#526, self-review)', () => {
+  // A line then a curve, and a curve then a line, both from left to right: the patterns line up only in reverse.
+  const lineFirst = [[0, 0], [300, 0], [400, 60, 'o'], [500, 60, 'o'], [600, 0]], curveFirst = [[0, 0], [100, 60, 'o'], [200, 60, 'o'], [300, 0], [600, 0]];
+  const [f, ...rest] = boldFindings(openFont(lineFirst, curveFirst));
+  assert.deepEqual([f.kind, f.repair, rest.length], ['points', null, 0]);
+  assert.match(f.why, /segment types differ/);
+  assert.deepEqual(boldFindings(openFont(lineFirst, lineFirst.slice(0, 2))).map((x) => [x.kind, x.why]), [['points', 'point counts differ']]);
+  const empty = openFont([], []);
+  for (const l of Object.values(empty.glyphs.stem.layers)) l.paths = [{ id: 'p1', closed: false, points: [] }];
+  assert.deepEqual(boldFindings(empty), [], 'a path with no points is nothing to pair');
+});
+
+test('landmarks: no reversal is offered for a path elsewhere in the order, nor for a profile drawn on another glyph (#526, self-review)', () => {
+  // A on the left runs up, B on the right runs down; Bold holds them as B, A with A turned, and a third path that fits nothing.
+  const at = (x, up) => ({ closed: false, points: (up ? [0, 100, 300] : [300, 100, 0]).map((y) => [x, y]) });
+  const font = stemFont([]);
+  const square = [[200, 0], [300, 0], [300, 300], [200, 300]];
+  font.glyphs.stem.layers = {
+    'm-light': makeLayer('stem', 'm-light', 600, [at(0, true), at(500, false), { closed: true, points: square }]),
+    'm-bold': makeLayer('stem', 'm-bold', 600, [at(500, false), at(0, false), { closed: true, points: [...square, [200, 150]] }]),
+  };
+  const turned = boldFindings(font).filter((f) => f.kind === 'direction');
+  assert.equal(turned.length, 1);
+  assert.equal(turned[0].repair, null);
+  assert.match(turned[0].why, /sits elsewhere in the path order/);
+  const arm = [[0, 0], [300, 40], [320, 400]];
+  for (const by of ['name', 'id']) {
+    const profile = openFont(arm, [...arm].reverse());
+    profile.glyphs.stem.id = 'g-stem';
+    profile.glyphs.n.layers['m-bold'].treatments = [{ id: 't1', type: 'cornerComponent', target: { node: 'n1' }, params: { source: by === 'id' ? 'g-stem' : 'stem' } }];
+    const [f] = boldFindings(profile);
+    assert.deepEqual([f.kind, f.repair], ['direction', null]);
+    assert.match(f.why, /stem is drawn at corners or line ends of n in Bold/);
+  }
 });
 
 test('landmarks: tied candidates, differing point counts and open paths get no repair', () => {
