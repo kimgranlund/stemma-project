@@ -46,6 +46,12 @@ async function run(browser, scheme) {
   };
   const masters = await page.evaluate(() => window.stemma.session.font.masters.length);
 
+  // Which of these elements are drawn in Highlight, read while forced colours are on.
+  const highlighted = (sels) => page.evaluate((qs) => {
+    const probe = document.createElement('div'); probe.style.backgroundColor = 'Highlight'; document.body.append(probe);
+    const hl = getComputedStyle(probe).backgroundColor; probe.remove();
+    return Object.fromEntries(Object.entries(qs).map(([k, q]) => { const el = document.querySelector(q); const cs = el && getComputedStyle(el); return [k, !!cs && cs.backgroundColor === hl && cs.boxShadow === 'none']; }));
+  }, sels);
   // Spacing (panel redesign step 6): left, width and right as label-inside fields in one row, the neighbouring pairs
   // as rows; ArrowUp nudges one unit as one undo step and keeps the field's focus; no nudge buttons are left.
   await open('spacing');
@@ -66,6 +72,28 @@ async function run(browser, scheme) {
   const nudged = await page.evaluate(([sel, at]) => ({ lsb: document.querySelector(`${sel} [data-spacing="left"] input`).value, steps: window.stemma.session.state.undoStack.length - at, focus: document.activeElement?.closest('[data-spacing]')?.dataset.spacing }), [SP, spUndo]);
   check(Number(nudged.lsb) === Number(sp.lsb) + 1 && nudged.steps === 1 && nudged.focus === 'left', `${scheme}: ArrowUp in Spacing's L nudges one unit as one undo step and keeps focus`, JSON.stringify(nudged));
   await page.evaluate(() => window.stemma.session.tools.history('undo'));
+  {
+    // The field's other keys: Shift-arrow is 10, Enter sets, Escape and leaving the field put the stored value back.
+    const L = `${SP} [data-spacing="left"] input`, lsb = () => page.inputValue(L), steps = () => page.evaluate(() => window.stemma.session.state.undoStack.length);
+    const from = Number(await lsb()), at0 = await steps(), keys = {};
+    await page.focus(L);
+    await page.keyboard.press('Shift+ArrowUp'); keys.shift = Number(await lsb()) - from;
+    await page.fill(L, String(from + 3)); await page.keyboard.press('Enter'); keys.enter = Number(await lsb()) - from;
+    await page.fill(L, '999'); await page.keyboard.press('Escape'); keys.escape = Number(await lsb()) - from;
+    await page.fill(L, '999'); await page.evaluate(() => document.activeElement.blur()); keys.blur = Number(await lsb()) - from;
+    keys.steps = await steps() - at0;
+    check(JSON.stringify(keys) === '{"shift":10,"enter":3,"escape":3,"blur":3,"steps":2}', `${scheme}: in Spacing's L, Shift-arrow nudges 10, Enter sets, Escape and leaving put the value back`, JSON.stringify(keys));
+    for (let i = 0; i < keys.steps; i++) await page.evaluate(() => window.stemma.session.tools.history('undo'));
+    // Previous and next step through the glyph's places in the line.
+    const line = await page.evaluate(() => { const s = window.stemma.session; const was = s.state.line; s.canvas.setLine(['n', 'o', 'n']); s.canvas.setOccurrence(0); return was; });
+    const where = () => page.evaluate((sel) => `${window.stemma.session.occurrence().index} ${document.querySelector(`${sel} [data-occurrence-prev]`).disabled ? '-' : 'prev'} ${document.querySelector(`${sel} [data-occurrence-next]`).disabled ? '-' : 'next'}`, SP);
+    await page.waitForFunction((sel) => !document.querySelector(`${sel} [data-occurrence-next]`).disabled, SP);
+    const walk = [await where()];
+    await page.click(`${SP} [data-occurrence-next]`); walk.push(await where());
+    await page.click(`${SP} [data-occurrence-prev]`); walk.push(await where());
+    check(walk.join() === '0 - next,2 prev -,0 - next', `${scheme}: Spacing's previous and next step through the glyph's places in the line`, walk.join());
+    await page.evaluate((was) => { const s = window.stemma.session; s.canvas.setLine(was?.names ?? was ?? null, { text: was?.text ?? null }); }, line);
+  }
   await contrast('spacing');
 
   // Kerning: nothing picked, then a gap in Proof explained in every master.
@@ -98,6 +126,17 @@ async function run(browser, scheme) {
     return { n: rows.length, name: rows[0]?.querySelector('.row-name')?.textContent, tinted: rows.every((r) => getComputedStyle(r).backgroundColor === tint) };
   }, K);
   check(won.n === 1 && won.name === 'Exception' && won.tinted, `${scheme}: once v o is kerned, its exception is the one winning candidate row, tinted`, JSON.stringify(won));
+  {
+    // The winning record is a Highlight row in forced colours, and says so in words.
+    const [win, lose] = ['[data-candidate][aria-current="true"]', '[data-candidate]:not([aria-current])'].map((q) => `${K} ${q}`);
+    if (await page.locator(win).count()) {
+      await page.emulateMedia({ forcedColors: 'active' });
+      const won = await highlighted({ win, lose });
+      await page.emulateMedia({ forcedColors: 'none' });
+      const said = await page.evaluate(([a, b]) => [a, b].map((q) => / wins$/.test(document.querySelector(q).textContent)).join(), [win, lose]);
+      check(won.win && !won.lose && said === 'true,false', `${scheme}: Kerning's winning record is Highlight in forced colours and says it wins`, JSON.stringify({ won, said }));
+    } else fail(`${scheme}: no winning kerning record to check`);
+  }
   const focused = () => page.evaluate(() => {
     const a = document.activeElement;
     return `${a?.closest('tr')?.getAttribute('data-kern-pair') ?? a?.tagName} ${a?.getAttribute('data-act') ?? a?.getAttribute('type') ?? ''}`.trim();
@@ -116,6 +155,10 @@ async function run(browser, scheme) {
   check(await focused() === 'n o delete', `${scheme}: Kerning list moves focus to the row's Delete after Tab`, await focused());
   await page.click(`${K} [data-kerning-list] th [data-sort="value"]`);
   check(await page.evaluate((sel) => [...document.querySelectorAll(`${sel} .kern-list th[aria-sort]`)].map((th) => th.querySelector('[data-sort]')?.dataset.sort).join(), K) === 'value', `${scheme}: Kerning's Value header sorts the pairs and is marked as the sort`);
+  await page.emulateMedia({ forcedColors: 'active' });
+  const lined = await page.evaluate((sel) => [...document.querySelectorAll(`${sel} .kern-list th [data-sort]`)].map((b) => `${b.dataset.sort}:${getComputedStyle(b).textDecorationLine}`).join(), K);
+  await page.emulateMedia({ forcedColors: 'none' });
+  check(lined === 'left:none,right:none,value:underline', `${scheme}: in forced colours the sorted header alone is underlined`, lined);
   await page.focus(`${row('n o')} [data-act="value"]`);
   await page.fill(`${row('n o')} [data-act="value"]`, '-50');
   await page.keyboard.press('Enter');
@@ -570,11 +613,6 @@ async function run(browser, scheme) {
   check(cutCount === '1' && cut.pressed === 'true' && cut.tint && cut.name === 'Ink trap' && cut.actions.join() === 'Bake,Remove', `${scheme}: Cuts counts its cut in the header, picks it as a tinted "Ink trap" row and follows it with Bake and Remove`, JSON.stringify({ cutCount, ...cut }));
   // In forced colours the tints are repainted away, so the layer in view, a selected shape, the picked cut and the
   // pressed J button are Highlight (review of PR 566, rounds 1 and 2).
-  const highlighted = (sels) => page.evaluate((qs) => {
-    const probe = document.createElement('div'); probe.style.backgroundColor = 'Highlight'; document.body.append(probe);
-    const hl = getComputedStyle(probe).backgroundColor; probe.remove();
-    return Object.fromEntries(Object.entries(qs).map(([k, q]) => { const el = document.querySelector(q); const cs = el && getComputedStyle(el); return [k, !!cs && cs.backgroundColor === hl && cs.boxShadow === 'none']; }));
-  }, sels);
   await page.click(`${T} > .subpane-head [data-cut-mode]`);
   await page.mouse.move(0, 0);
   await page.emulateMedia({ forcedColors: 'active' });
