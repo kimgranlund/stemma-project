@@ -30,7 +30,7 @@ export function parseParam(text) {
  *   cuts:     tools.cuts() for the glyph and master in view
  *   report:   tools.tune(ids) with nothing set (inspect), or null when nothing is picked
  *   schemas:  { [type]: params.properties } from describe(type)
- * Returns { rows, params, masters, picked }.
+ * Returns { rows, params, masters, picked, bakedHatch }, the last the masters with a baked hatch's marked lines.
  */
 export function treatmentsModel(cuts, report, schemas = {}) {
   const picked = new Set((report?.placements ?? []).map((p) => p.id));
@@ -68,7 +68,7 @@ export function treatmentsModel(cuts, report, schemas = {}) {
     const facts = per.length === 1 && !failed ? Object.entries(per[0]).filter(([k]) => k !== 'drawn').map(([k, v]) => `${k} ${v}`).join(', ') : '';
     return { name: m, drawn: !failed, reason: failed?.reason ?? null, facts: [facts, missing.length ? `${missing.join(', ')} not placed here` : ''].filter(Boolean).join('; ') };
   });
-  return { rows, params, masters, picked: [...picked] };
+  return { rows, params, masters, picked: [...picked], bakedHatch: cuts?.bakedHatch ?? [] };
 }
 
 /** @type {import('./index.js').Panel} */
@@ -186,6 +186,12 @@ export default {
         setChosen(null);
         tell(r?.proposal ? { text: `Proposed (${r.proposal}); accept it in Decisions.`, proposal: r.proposal, glyph: ui.glyph() } : { text: done });
       });
+      // Every master at once: one marked line anywhere still stops the glyph from blending.
+      const letBlend = () => run(() => {
+        dropPreview();
+        const r = session.act('edit', { steps: [{ op: 'deleteHatchMark', glyph: ui.glyph(), args: {}, scope: 'all' }], why: `Let the hatch of ${ui.glyph()} blend` });
+        tell(r?.proposal ? { text: `Proposed (${r.proposal}); accept it in Decisions.`, proposal: r.proposal } : { text: 'The lines blend between masters now.' });
+      });
       const addTrap = (where) => {
         dropPreview();
         // act throws a surface refusal at once, so the promise wraps the call to catch it with the rest.
@@ -219,6 +225,10 @@ export default {
                   </Show>
                 </li>`}</For>
             </ul>
+          </Show>
+          <Show when=${() => model().bakedHatch.length}>
+            <p class="small">${() => `${ui.glyph()} does not blend between masters.`}</p>
+            <div class="pane-row" title=${() => `Baked in ${model().bakedHatch.join(', ')}. Each master's lines are its own, so a variable font or an instance refuses this glyph`}><span class="row-name">Baked hatch</span><button type="button" data-hatch-blend title="Let the lines blend between masters, once they correspond, as after copying one master's lines to the others" onClick=${letBlend}>Let it blend</button></div>
           </Show>
           <Show when=${() => ui.cutPick()?.ambiguous}>
             <p class="warn small">${() => `More than one cut is under the pointer (${ui.cutPick().ambiguous.map((a) => a.treatment ?? 'a free corner').join(', ')}); pick one in the list.`}</p>

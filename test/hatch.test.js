@@ -352,6 +352,31 @@ test('a baked hatch does not blend until its mark is cleared: the page, the pool
   assert.equal(await midOf(s), BAKED_PER_MASTER);
 });
 
+test('cuts and the Cuts pane name the masters with a baked hatch, until the mark is cleared (#540)', async () => {
+  const { treatmentsModel } = await import('../src/ui/panels/treatments.js');
+  const s = await hatchedTee();
+  const shown = (/** @type {any} */ x = s) => treatmentsModel(x.tools.cuts('T'), null).bakedHatch;
+  assert.deepEqual(shown(), [], 'a live hatch has its own row');
+  bake(s);
+  assert.deepEqual(shown(), ['Light', 'Bold']);
+  const font = structuredClone(s.font);
+  for (const p of font.glyphs.T.layers['m-light'].paths) delete p.perMaster;
+  assert.deepEqual(shown(createSession({ font, glyph: 'T' })), ['Bold'], 'also where only another master has one');
+  const alone = structuredClone(s.font);
+  alone.masters = alone.masters.filter((/** @type {any} */ m) => m.id === 'm-light');
+  assert.deepEqual(shown(createSession({ font: alone, glyph: 'T' })), [], 'one master has nothing to blend with');
+  // The pane's button runs as the person, who may use the operation; a model's call may not until a keyed run adds it (X10).
+  const steps = [{ op: 'deleteHatchMark', glyph: 'T', args: {}, scope: 'all' }];
+  const { createModelTools } = await import('../src/tools/modelTools.js');
+  const { registry } = await import('../src/kernel/index.js');
+  const asModel = await createModelTools(registry).dispatch(s, 'edit', { steps, why: 'Let the hatch of T blend' });
+  assert.ok(asModel.isError && /op must be one of/.test(asModel.content));
+  assert.deepEqual(shown(), ['Light', 'Bold']);
+  assert.throws(() => s.act('edit', { steps: [{ op: 'noSuchOp', args: {} }], why: 'x' }), /op must be one of/, 'a person still needs a real one');
+  s.act('edit', { steps, why: 'Let the hatch of T blend' });
+  assert.deepEqual(shown(), []);
+});
+
 test('deleteHatchMark: nothing marked warns, and a path no master has fails and changes nothing (#540)', async () => {
   const s = await hatchedTee();
   assert.match(clear(s).warnings.join('\n'), /noHatchMark/, 'a live hatch has no stored mark');
