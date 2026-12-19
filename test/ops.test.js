@@ -375,6 +375,12 @@ test('addExtremes tests a kink on the node it draws, where the masters meet thei
   assert.deepEqual(drawn([[110, 263], [191, 281], [224, 203], [169, 178]], [[58, 228], [144, 205], [178, 268], [176, 215]]), { skipped: ['ymin:kink'], kinks: 0 });
   // Within the whole rounding allowance, but a kink once rounded: only half of it is allowed where the keys are mixed.
   assert.deepEqual(drawn([[154, 156], [239, 115], [262, 206], [50, 102]], [[221, 94], [226, 138], [198, 154], [2, 68]]), { skipped: ['ymin:kink'], kinks: 0 });
+  // The extreme's own node is smooth, but splitting there kinks the node beside it, which pairs two other extremes.
+  assert.deepEqual(drawn([[110, 12], [206, 168], [105, 160], [169, 158]], [[31, 23], [278, 145], [101, 136], [108, 132]]), { skipped: ['xmin:kink'], kinks: 0 });
+  // Which master comes first does not decide what is left out.
+  const pair = [[[296, 46], [195, 238], [132, 41], [158, 153]], [[286, 16], [193, 293], [70, 105], [228, 94]]];
+  assert.deepEqual(drawn(pair[0], pair[1]).skipped, ['ymin:kink']);
+  assert.deepEqual(drawn(pair[1], pair[0]).skipped, ['ymin:kink']);
 });
 
 test('addExtremes splits a master that lacks an extreme at its own root hidden by the margin, where that has room (#483)', () => {
