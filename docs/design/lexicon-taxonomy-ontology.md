@@ -356,7 +356,6 @@ The vocabulary should live in the repo as one JSON file per scheme, with a valid
 
 ### Decisions
 
-- **2026-12-19. Only a length may leave its default out (#520).** The validator let any treatment param with a unit go without a default, though only a length can be derived by its treatment (an inline's end wall matches its side walls). `defaultProblem` in `scripts/vocab-params.mjs` now asks every other unit for a default of its own type, and `test/vocab.test.js` shows it refuse each wrong kind.
 Kim Granlund decided these on 11 December 2026.
 
 - **Corner angles:** the convention above is confirmed. When no number is given, "sharp" means a turn of 85° or more.
@@ -389,6 +388,10 @@ Added 14 December 2026, for drawing from a reference image (`reference-images.md
 1. Test the resolver on 50 real requests and record every word it couldn't map. `vocab.scan(sentence)` now finds the known phrases in a request and returns the leftover words, which is the tool for this.
 1. ~~Persist the unknown-word queue with the request it came from.~~ Done (11 December 2026): each session keeps a queue (`src/vocab/queue.js`) fed by `describe`, `find` and `apply` misses, holding only words that occur in the designer's request, and it is saved in the project as `vocab/unknown.json`. The CLI lists it with `words`. The agent eval set found the first real gap: "super-smooth" (Glyphs' plain word for a G2 node) is not a label of `g2`.
 1. Add `script`, `glyphSubcategory` and `gdefClass`, generated from Glyphs glyph data, and replace match strings with structured targets when the UFO importer starts.
+
+Later decisions, recommended and open to review:
+
+- **2026-12-19. Only a length may leave its default out (#520).** The validator let any treatment param with a unit go without a default, though only a length can be derived by its treatment (an inline's end wall matches its side walls). `defaultProblem` in `scripts/vocab-params.mjs` now asks every other unit for a default of its own type, and `test/vocab.test.js` shows it refuse each wrong kind.
 
 ## Decisions
 
