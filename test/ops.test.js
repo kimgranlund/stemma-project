@@ -449,6 +449,25 @@ test('insertNodeAtExtremum tells a lowest point from a highest one (#503)', () =
   assert.ok(highest < lowest && near(r.info.B.t, lowest), `B has its node at t=${r.info.B.t}, its lowest point`);
 });
 
+test('insertNodeAtExtremum passes over an extremum that is only rounding beside an end (#503, self-review)', () => {
+  // L's first handle leans one unit left, so x has a lowest point at t=0.01, ahead of the top both masters have.
+  const lean = [[100, 0], [99, 100], [200, 100], [300, 0]], plumb = [[100, 0], [100, 120], [200, 120], [300, 0]];
+  const sliver = cubicExtrema(lean.map(([x, y]) => ({ x, y })), 'x');
+  assert.ok(sliver.length && sliver[0] < 0.02, `L has the sliver at t=${sliver[0]}`);
+  for (const g of [cubicGlyph({ L: lean, B: plumb }), cubicGlyph({ L: lean })]) {
+    const r = atExtremum(g, {}, { primary: 'L' });
+    assert.deepEqual(r.warnings, []);
+    for (const m of Object.keys(g.layers)) assert.ok(near(r.info[m].t, 0.5), `${m} has its node on the top`);
+  }
+  // Asked for the sliver's own axis, where no master has another, it is taken, at one t in both.
+  const x = atExtremum(cubicGlyph({ L: lean, B: plumb }), { axis: 'x' }, { primary: 'L' });
+  assert.equal(x.info.B.t, x.info.L.t);
+  // Where B has the same lowest point clear of its end, L takes B's t and not its own sliver.
+  const c = atExtremum(cubicGlyph({ L: lean, B: [[100, 0], [40, 100], [200, 100], [300, 0]] }), { axis: 'x' }, { primary: 'L' });
+  assert.equal(c.info.L.t, c.info.B.t);
+  assert.ok(c.info.L.t > 0.1);
+});
+
 test('insertNodeAtExtremum gives a master without the extremum its node at the others\' t, and warns there (#503)', () => {
   for (const primary of ['L', 'B']) {
     const g = cubicGlyph({ L: dip, B: flat });
@@ -473,6 +492,9 @@ test('insertNodeAtExtremum splits intermediate and smart layers as their masters
   for (const l of [r.glyph.layers.B, r.glyph.intermediates.i1, r.glyph.smartLayers.L[0]]) assert.deepEqual(structure(l), want);
   assert.throws(() => atExtremum(cubicGlyph({ L: dip, B: flat }), { at: { L: 0.5 } }), /at has no entry for layer B; leave at out/);
   assert.throws(() => atExtremum(cubicGlyph({ L: dip, B: flat }), { at: { L: 0.5 } }, { masters: ['B'] }), /at has no entry for layer B/);
+  assert.throws(() => atExtremum(cubicGlyph({ L: flat, B: flat }), { at: { L: 0.5 } }), /at has no entry for layer B/, 'also where no master has an extremum');
+  for (const bad of [1.5, 0, '0.5']) assert.throws(() => atExtremum(cubicGlyph({ L: dip, B: flat }), { at: { L: 0.5, B: bad } }), /not a number between 0 and 1/);
+  assert.throws(() => atExtremum(cubicGlyph({ L: dip }), { at: { L: 1.5 } }), /not a number between 0 and 1/, 'in one master too');
 });
 
 test('addExtremes on paths one master lacks skips that master, as any op does (#483)', () => {
