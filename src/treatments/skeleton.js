@@ -50,6 +50,7 @@ const LOCAL = 4; // a pair whose contacts are fewer than this many radii apart a
 const FACING = Math.cos((145 * Math.PI) / 180); // contacts less than 145° apart round the ball are a corner, not two walls
 const JUMP = 4; // wall samples a partner may move between neighbours and still be the same wall
 const MIN_RUN = 2; // a run of fewer wall samples is noise at a junction
+const SOFT = 10; // degrees: a sample this much under CORNER may have a corner beside it
 const CORNER = 40; // degrees: a cap's corners turn this much, measured over reach (as flowLines.js does)
 
 /**
@@ -135,9 +136,10 @@ export function skeletonOf(paths, { spacing, reach }) {
  * What must match between masters for their strands to correspond: each branch's ends and the
  * loops its walls run along, in order.
  * @param {{ branches: Branch[] }} sk
+ * @param {(end: string) => string} [kind] how an end is named; a reader that draws two kinds alike gives them one name
  */
-export function signature(sk) {
-  return sk.branches.map((b) => (b.closed ? `ring ${b.walls.join('/')}` : `${b.ends.join('-')} ${b.walls.join('/')}`)).join(', ');
+export function signature(sk, kind = (end) => end) {
+  return sk.branches.map((b) => (b.closed ? `ring ${b.walls.join('/')}` : `${b.ends.map(kind).join('-')} ${b.walls.join('/')}`)).join(', ');
 }
 
 /**
@@ -370,6 +372,7 @@ function meetOn(line, closed, own, at, dir, J) {
 function sampleLoops(paths, spacing) {
   /** @type {number[]} */ const x = [], y = [], nx = [], ny = [], loop = [], s = [], u = [];
   /** @type {number[]} */ const first = [], count = [], total = [];
+  /** @type {{ pts: Vec[], cum: number[] }[]} each loop's whole polyline, with its length to each point */ const flat = [];
   for (const [L, path] of paths.entries()) {
     /** @type {Vec[]} */ let pts = [];
     /** @type {number[]} */ let us = [];
@@ -441,8 +444,11 @@ function sampleLoops(paths, spacing) {
     }
     count.push(x.length - first[first.length - 1]);
     total.push(arc);
+    /** @type {number[]} */ const cum = [0];
+    for (let i = 0; i < m; i++) { const a = pts[i], b = pts[(i + 1) % m]; cum.push(cum[i] + Math.hypot(b.x - a.x, b.y - a.y)); }
+    flat.push({ pts, cum });
   }
-  return { x: Float64Array.from(x), y: Float64Array.from(y), nx: Float64Array.from(nx), ny: Float64Array.from(ny), loop: Int32Array.from(loop), s: Float64Array.from(s), u: Float64Array.from(u), first, count, total, n: x.length };
+  return { x: Float64Array.from(x), y: Float64Array.from(y), nx: Float64Array.from(nx), ny: Float64Array.from(ny), loop: Int32Array.from(loop), s: Float64Array.from(s), u: Float64Array.from(u), first, count, total, flat, n: x.length };
 }
 
 /** @typedef {ReturnType<typeof sampleLoops>} Samples */
@@ -724,26 +730,28 @@ function branchOf(S, B, runs, runOf, paired, pa, pb, reach) {
       // A terminal: the walls run on through the cap to its corners, or to its tip.
       const cap = [from, ...between(S, from, to), to];
       const corners = capCorners(S, cap, reach);
+      /** @type {Place} */
       let ca, cb;
       if (corners.length >= 2) { ca = corners[0]; cb = corners[corners.length - 1]; ends[e] = 'cut'; } else {
-        const m = e === 0 ? { x: (a[0].x + b[0].x) / 2, y: (a[0].y + b[0].y) / 2 } : { x: (a[a.length - 1].x + b[b.length - 1].x) / 2, y: (a[a.length - 1].y + b[b.length - 1].y) / 2 };
-        let far = -1, tip = cap.length >> 1;
-        if (corners.length === 1) tip = corners[0]; else for (const [k, i] of cap.entries()) { const d = Math.hypot(S.x[i] - m.x, S.y[i] - m.y); if (d > far) { far = d; tip = k; } }
-        ca = tip; cb = tip; ends[e] = 'round';
+        const k = e === 0 ? 0 : a.length - 1;
+        ca = cb = corners[0] ?? tipOf(cap.map(pos), a[k], b[k]); ends[e] = 'round';
       }
       // e = 1: A runs on from its end to ca, B back from its start to cb (cap order is A to B).
-      const wallA = cap.slice(0, ca + 1).map(pos), wallB = cap.slice(cb).reverse().map(pos);
+      const upTo = (/** @type {Place} */ c) => [...cap.slice(0, Math.ceil(c.k)).map(pos), c.p], after = (/** @type {Place} */ c) => [c.p, ...cap.slice(Math.floor(c.k) + 1).map(pos)];
+      const wallA = upTo(ca), wallB = after(cb).reverse();
       const ext = pairUp(wallA, wallB, reach / 2);
       if (e === 1) { a = [...a, ...ext.a.slice(1)]; b = [...b, ...ext.b.slice(1)]; } else {
         // e = 0: the cap runs from B's end to A's start, so B's side comes first.
         // Both walls are walked from the cap's edge inward, so the lines come out in order.
-        const x = pairUp(cap.slice(cb).map(pos), cap.slice(0, ca + 1).reverse().map(pos), reach / 2);
+        const x = pairUp(after(cb), upTo(ca).reverse(), reach / 2);
         a = [...x.a.slice(0, -1), ...a]; b = [...x.b.slice(0, -1), ...b];
       }
     }
   }
   return { cross: { a, b }, closed, ends, endBalls };
 }
+
+/** @typedef {{ k: number, p: Vec }} Place a place in a cap: between samples, as a fraction of their index, and its point */
 
 /** The samples strictly between i and j going forward along their loop. @param {Samples} S @param {number} i @param {number} j */
 function between(S, i, j) {
@@ -753,39 +761,66 @@ function between(S, i, j) {
 }
 
 /**
- * Positions in a cap (a list of samples) where the outline turns CORNER° or more outward over reach,
- * as indices into the cap; of corners closer than reach, the sharper one.
+ * Places in a cap (a list of samples) where the outline turns CORNER° or more outward over reach;
+ * of corners closer than reach, the sharper one. A rounded corner is placed between the samples,
+ * where it turns most, so two alike are read alike wherever the path starts.
  * @param {Samples} S @param {number[]} cap @param {number} reach
+ * @returns {Place[]}
  */
 function capCorners(S, cap, reach) {
-  const L = S.loop[cap[0]], f = S.first[L], c = S.count[L], t = S.total[L];
+  const L = S.loop[cap[0]], t = S.total[L], { pts, cum } = S.flat[L];
+  // Read on the whole outline, not from sample to sample, which would depend on where they fall.
   const at = (/** @type {number} */ d) => {
     d = ((d % t) + t) % t;
-    // The last sample at or before d along the loop, and the next.
-    let lo = 0, hi = c - 1;
-    while (lo < hi) { const m = (lo + hi + 1) >> 1; if (S.s[f + m] <= d) lo = m; else hi = m - 1; }
-    const p = f + lo, q = f + ((lo + 1) % c), span = (((S.s[q] - S.s[p]) % t) + t) % t || 1, w = (d - S.s[p]) / span;
-    return { x: S.x[p] + (S.x[q] - S.x[p]) * w, y: S.y[p] + (S.y[q] - S.y[p]) * w };
+    let lo = 0, hi = pts.length - 1;
+    while (lo < hi) { const m = (lo + hi + 1) >> 1; if (cum[m] <= d) lo = m; else hi = m - 1; }
+    const p = pts[lo], q = pts[(lo + 1) % pts.length], w = (d - cum[lo]) / (cum[lo + 1] - cum[lo] || 1);
+    return { x: p.x + (q.x - p.x) * w, y: p.y + (q.y - p.y) * w };
   };
-  const turns = cap.map((i) => {
-    const p = { x: S.x[i], y: S.y[i] }, q = at(S.s[i] - reach), r = at(S.s[i] + reach);
+  const turnAt = (/** @type {number} */ d) => {
+    const p = at(d), q = at(d - reach), r = at(d + reach);
     const ux = p.x - q.x, uy = p.y - q.y, vx = r.x - p.x, vy = r.y - p.y, l = Math.hypot(ux, uy) * Math.hypot(vx, vy);
     // Only a convex turn (to the left, the inside) is a corner of the cap; a concave one is where the cap meets another stroke.
     return l < 1e-12 || ux * vy - uy * vx <= 0 ? 0 : Math.acos(Math.max(-1, Math.min(1, (ux * vx + uy * vy) / l))) * (180 / Math.PI);
-  });
-  /** @type {number[]} */
-  const out = [];
+  };
+  // Lengths from the cap's first sample, so a cap over the loop's start still runs forward.
+  const s0 = S.s[cap[0]], own = cap.map((i) => (((S.s[i] - s0) % t) + t) % t), turns = own.map((d) => turnAt(s0 + d));
+  /** @type {{ k: number, p: Vec, d: number, turn: number }[]} */
+  const peaks = [];
   for (let k = 0; k < cap.length; k++) {
-    if (turns[k] < CORNER) continue;
-    let peak = true;
-    for (let m = 0; m < cap.length && peak; m++) {
-      if (m === k) continue;
-      const d = Math.abs(S.s[cap[m]] - S.s[cap[k]]), gap = Math.min(d, t - d);
-      if (gap <= reach && (turns[m] > turns[k] + 1e-9 || (Math.abs(turns[m] - turns[k]) <= 1e-9 && m < k))) peak = false;
+    if (turns[k] < CORNER - SOFT || turns[k] < (turns[k - 1] ?? 0) || turns[k] < (turns[k + 1] ?? 0)) continue;
+    let lo = own[Math.max(0, k - 1)], hi = own[Math.min(cap.length - 1, k + 1)], d = own[k], turn = turns[k];
+    for (let n = 0; n < 12; n++) {
+      const u = lo + (hi - lo) / 3, v = hi - (hi - lo) / 3;
+      if (turnAt(s0 + u) < turnAt(s0 + v)) lo = u; else hi = v;
     }
-    if (peak) out.push(k);
+    const mid = (lo + hi) / 2, best = turnAt(s0 + mid);
+    // A sharp corner is a sample of its own and keeps its place.
+    if (best > turn + 0.01) { d = mid; turn = best; }
+    if (turn < CORNER) continue;
+    let at0 = k;
+    if (d !== own[k]) { at0 = d < own[k] ? k - 1 : k; at0 += (d - own[at0]) / (own[at0 + 1] - own[at0]); }
+    peaks.push({ k: at0, p: d === own[k] ? { x: S.x[cap[k]], y: S.y[cap[k]] } : at(s0 + d), d, turn });
   }
-  return out;
+  return peaks.filter((c, i) => !peaks.some((o, j) => j !== i && Math.abs(o.d - c.d) <= reach && (o.turn > c.turn + 1e-9 || (Math.abs(o.turn - c.turn) <= 1e-9 && j < i))));
+}
+
+/**
+ * The tip of a round cap: where the stroke's axis, square to its last line across, leaves the cap.
+ * @param {Vec[]} cap @param {Vec} a @param {Vec} b the last line across
+ * @returns {Place}
+ */
+function tipOf(cap, a, b) {
+  const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, ux = b.x - a.x, uy = b.y - a.y;
+  const side = cap.map((p) => (p.x - m.x) * ux + (p.y - m.y) * uy);
+  let best = { k: cap.length >> 1, p: cap[cap.length >> 1] }, far = -1;
+  for (let k = 0; k + 1 < cap.length; k++) {
+    if (side[k] > 0 === side[k + 1] > 0) continue;
+    const w = side[k] / (side[k] - side[k + 1]), p = { x: cap[k].x + (cap[k + 1].x - cap[k].x) * w, y: cap[k].y + (cap[k + 1].y - cap[k].y) * w };
+    const d = Math.hypot(p.x - m.x, p.y - m.y);
+    if (d > far) { far = d; best = { k: k + w, p }; }
+  }
+  return best;
 }
 
 /**
