@@ -78,6 +78,8 @@ function Pane({ session, ui }) {
   onCleanup(() => { closed = true; face.release(); });
   // Samples are view state the session does not emit for, so a change made here bumps changed().
   const [changed, setChanged] = createSignal(0);
+  // What a screen reader is told: a deleted row is gone, so nothing else says it went. A Recall's button says it is pressed.
+  const [said, setSaid] = createSignal('');
   const [error, setError] = createSignal(/** @type {string | null} */ (null));
   const [compared, setCompared] = createSignal(/** @type {{ model: ReturnType<typeof compareModel>, family: string | null } | null} */ (null));
   const listed = createMemo(() => {
@@ -90,6 +92,7 @@ function Pane({ session, ui }) {
   /** @param {() => any} fn */
   const act = async (fn) => {
     setError(null);
+    setSaid(''); // so the same words are said again
     try { await fn(); } catch (err) { if (!closed) setError(err instanceof Error ? err.message : String(err)); }
     if (!closed) setChanged((n) => n + 1);
   };
@@ -147,7 +150,7 @@ function Pane({ session, ui }) {
   /** @param {Event} e @param {string} name */
   const remove = (e, name) => {
     const at = model()?.rows.findIndex((r) => r.name === name) ?? 0;
-    actAndGo(e, () => files.sample({ action: 'delete', name }), (pane) => {
+    actAndGo(e, async () => { await files.sample({ action: 'delete', name }); setSaid(`Deleted ${name}`); }, (pane) => {
       const left = /** @type {NodeListOf<HTMLElement>} */ (pane.querySelectorAll('[data-act="delete"]'));
       return left[Math.min(at, left.length - 1)] ?? pane.querySelector('input[name="name"]:not([disabled])');
     });
@@ -163,13 +166,14 @@ function Pane({ session, ui }) {
   return tpl`
     <Show when=${model} fallback=${() => tpl`<p class="small" role="alert">${() => listed().failed}</p>`}>
       <h3>Saved samples</h3>
+      <p class="visually-hidden" role="status" data-samples-said>${said}</p>
       <ul class="plain" onKeyDown=${noRepeat}>
         <For each=${() => model()?.rows ?? []} keyed=${byName} fallback=${tpl`<li class="muted small">No samples yet. Type a text in the Proof scene and save it here.</li>`}>${(x) => {
           const s = () => item(x);
           return tpl`<li data-sample=${() => s().name}>
             <button type="button" class="link-btn" data-act="recall" aria-pressed=${() => String(s().on)} onClick=${() => act(() => files.sample({ action: 'recall', name: s().name }))}>${() => s().name}</button>
             <span class="small">${() => s().text}</span><Show when=${() => !!s().occurrence}> <span class="muted">${() => s().occurrence}</span></Show><Show when=${() => !!s().build}> <span class="muted" title=${() => s().build?.digest}>${() => s().build?.short}</span></Show>
-            <span class="small"><button type="button" class="link-btn" data-act="compare" onClick=${() => act(() => compare({ sample: s().name }))}>Compare</button> <button type="button" class="link-btn" data-act="delete" onClick=${(/** @type {Event} */ e) => remove(e, s().name)}>Delete</button></span>
+            <span class="small"><button type="button" class="link-btn" data-act="compare" aria-label=${() => `Compare ${s().name}`} onClick=${() => act(() => compare({ sample: s().name }))}>Compare</button> <button type="button" class="link-btn" data-act="delete" aria-label=${() => `Delete ${s().name}`} onClick=${(/** @type {Event} */ e) => remove(e, s().name)}>Delete</button></span>
           </li>`;
         }}</For>
       </ul>
