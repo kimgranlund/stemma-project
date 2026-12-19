@@ -15,7 +15,7 @@
 //   - it drops its record when a job throws, and tries again only after another save
 //   - reopenFS is used on a cache it has just opened, still under the lock
 //
-// Exports: openReopenCache, reopenFS, reopenJob, removeReopenCache, reopenPrefixFits, REOPEN_DIR.
+// Exports: openReopenCache, reopenFS, reopenJob, removeReopenCache, reopenCacheBytes, reopenPrefixFits, REOPEN_DIR.
 
 import { eachFile } from './fs.js';
 import { join, toText } from '../formats/filePaths.js';
@@ -225,6 +225,14 @@ async function fill(fs, todo, disk, partBytes) {
   let at = 0;
   for (const b of held.values()) { body.set(b, at); at += b.length; }
   return { body, files, held };
+}
+
+/** The bytes a cache's parts take by its index, read without them; 1 where files are there with no index to say. @param {any} fs @param {string} root @returns {Promise<number>} */
+export async function reopenCacheBytes(fs, root) {
+  const dir = join(root, REOPEN_DIR);
+  if (!(await fs.children(dir)).length) return 0;
+  const index = await readIndex(fs, dir).catch(() => null); // an index that cannot be read counts as none
+  return Math.max(1, (index?.parts ?? []).reduce((n, p) => n + p.length, 0));
 }
 
 /** Take the cache away, its index first, so a stop part way leaves nothing an open would use. @param {any} fs @param {string} root */
