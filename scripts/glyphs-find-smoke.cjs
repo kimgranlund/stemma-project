@@ -66,7 +66,7 @@ async function run(browser, scheme) {
     count: document.querySelector('#find-matches .section-count')?.textContent,
     rows: [...document.querySelectorAll('#find-matches [data-find-glyph]')].map((b) => `${b.dataset.findGlyph}:${b.querySelector('.row-value')?.textContent}`).join(' '),
   }));
-  check(matches.count === '20 in 2 glyphs' && matches.rows === 'n:14 v:6', `${scheme}: Find lists a find's matches as a row per glyph`, JSON.stringify(matches));
+  check(matches.count === '20 in 2 glyphs' && matches.rows === 'n:7 of 14 v:3 of 6', `${scheme}: Find lists a find's matches as a row per glyph`, JSON.stringify(matches));
   await page.click('#find-matches [data-find-glyph="v"]');
   await frames();
   const picked = await page.evaluate(() => ({ glyph: window.stemma.session.state.glyph, selected: [...window.stemma.session.state.selection].sort().join(' ') }));

@@ -38,7 +38,7 @@
         <section class="pane" data-pane="glyphs" aria-label="Glyphs" hidden>
           <header class="pane-head"><h2>Glyphs</h2><span class="pane-count"></span><span class="pane-head-actions"></span></header>
           <label class="field-in glyph-filter"><span class="icon icon-magnifying-glass" aria-hidden="true"></span><input id="glyph-filter" type="search" autocomplete="off" spellcheck="false" aria-label="Filter glyphs by name, character or code point" placeholder="Name, character or U+"></label>
-          <p class="empty-state glyph-filter-empty" hidden>No glyph matches.</p>
+          <p class="empty-state glyph-filter-empty" role="status" hidden>No glyph matches.</p>
           <div id="glyph-list" class="glyph-list"></div>
         </section>
         <section class="pane" data-pane="selection" aria-label="Selection" hidden>
@@ -51,7 +51,7 @@
             <input id="cli-input" autocomplete="off" spellcheck="false" aria-label="Command" placeholder="find all / all &gt;&gt; corner[concave][turnAngle&gt;=80]">
             <button type="submit" class="primary" data-cli-run>Run</button>
           </form>
-          <div id="find-matches" hidden>
+          <div id="find-matches" role="status" hidden>
             <div class="section-head"><h3><span class="section-title">Matches</span></h3><span class="section-count"></span></div>
             <ul class="plain" data-find-matches></ul>
           </div>

@@ -242,14 +242,17 @@ export function mountGlyphCells({ session, host, scroller, kind, label, select, 
     const font = session.font, s = session.state;
     const query = filter?.() ?? '';
     if (font.glyphs !== glyphsSeen || query !== querySeen) {
+      // A new filter shows the glyph in view again, also one it hid when that glyph was chosen (review of #575).
+      if (query !== querySeen) lastGlyph = null;
       glyphsSeen = font.glyphs; querySeen = query;
-      names = Object.keys(font.glyphs).filter((name) => glyphMatches(name, font.glyphs[name], query));
+      names = Object.keys(font.glyphs);
+      if (query.trim()) names = names.filter((name) => glyphMatches(name, font.glyphs[name], query));
     }
     const n = names.length, cols = m.cols;
     // A glyph newly in view (from the canvas, ⌘K or the agent) is scrolled to, also while a cell has focus; the scroll
     // is written in the next frame. Not before the first measure: the pane or the Grid that opens on a far glyph
     // reveals it once the ResizeObserver has measured the columns and the row height.
-    if (s.glyph !== lastGlyph && m.cols && m.rowH) {
+    if (s.glyph !== lastGlyph && m.cols && m.rowH && names.includes(s.glyph)) {
       lastGlyph = s.glyph;
       const top = reveal(names.indexOf(s.glyph));
       if (top != null) {

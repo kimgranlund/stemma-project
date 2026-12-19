@@ -458,14 +458,22 @@ function showMatches(result) {
   if (!byGlyph) return;
   /** @type {HTMLElement} */ (box.querySelector('.section-count')).textContent = `${result.count} in ${result.glyphCount} glyph${result.glyphCount === 1 ? '' : 's'}`;
   const list = /** @type {HTMLElement} */ (box.querySelector('[data-find-matches]'));
-  list.innerHTML = byGlyph.map(([name, n]) => `<li class="pane-row"><button type="button" class="row-pick" data-find-glyph="${escapeHtml(name)}" title="Open ${escapeHtml(name)} and select its matches"><span class="row-name">${escapeHtml(name)}</span><span class="row-value">${n}</span></button></li>`).join('');
   const found = [...(session.state.highlight ?? [])]; // the find's addresses, kept: opening a glyph clears the highlight
+  // The points a row selects: its glyph's in the layer in view as addresses spell it (Light, or Light~i1 for an
+  // intermediate), as the canvas highlight reads them; ink-outline junctions are not drawn points, so they are left out,
+  // as the CLI's select leaves them.
+  const idsIn = (/** @type {string} */ name) => {
+    const layer = targetSpelling(session.font, session.state.master);
+    return found.filter((a) => !isInkAddress(a)).map((a) => String(a).split('/')).filter((p) => p[0] === name && p[1] === layer).map((p) => p[p.length - 1]);
+  };
+  const layerName = targetSpelling(session.font, session.state.master);
+  list.innerHTML = byGlyph.map(([name, n]) => {
+    const here = idsIn(name).length;
+    return `<li class="pane-row"><button type="button" class="row-pick" data-find-glyph="${escapeHtml(name)}" title="${escapeHtml(`Open ${name} and select its ${here} match${here === 1 ? '' : 'es'} in ${layerName} (${n} in every layer searched)`)}"><span class="row-name">${escapeHtml(name)}</span><span class="row-value">${here} of ${n}</span></button></li>`;
+  }).join('');
   for (const b of list.querySelectorAll('button')) b.addEventListener('click', () => {
     const name = /** @type {HTMLElement} */ (b).dataset.findGlyph ?? '';
-    // The layer in view as addresses spell it (Light, or Light~i1 for an intermediate), as the canvas highlight reads
-    // them; ink-outline junctions are not drawn points, so they are not selected, as the CLI's select leaves them.
-    const layer = targetSpelling(session.font, session.state.master);
-    const ids = found.filter((a) => !isInkAddress(a)).map((a) => String(a).split('/')).filter((p) => p[0] === name && p[1] === layer).map((p) => p[p.length - 1]);
+    const ids = idsIn(name);
     session.canvas.setGlyph(name);
     if (session.state.glyph === name && ids.length) session.canvas.setSelection(ids); // a glyph since renamed or deleted opens nothing
   });
