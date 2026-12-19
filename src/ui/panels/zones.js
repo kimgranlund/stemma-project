@@ -24,8 +24,8 @@ function Pane({ session, ui }) {
     session.canvas.setSelection([id]);
   };
   const sections = createMemo(() => zonesModel(ui.font(), ui.glyph(), ui.master()));
-    /** @param {any} name @param {any} [count] */
-    const Head = (name, count = '') => tpl`<div class="section-head"><h3><span class="section-title">${name}</span></h3><span class="section-count">${count}</span></div>`;
+  /** @param {any} name @param {any} [count] */
+  const Head = (name, count = '') => tpl`<div class="section-head"><h3><span class="section-title">${name}</span></h3><span class="section-count">${count}</span></div>`;
     return tpl`
       <label class="pane-row zones-show"><input type="checkbox" data-zones-show checked=${ui.showZones}
         onChange=${(e) => session.canvas.setShowZones(e.currentTarget.checked)} /><span class="row-name">Show on the canvas</span></label>

@@ -63,12 +63,13 @@ async function run(browser, scheme) {
       badges: pane.querySelectorAll('[data-master-row] [data-default-master]').length,
       location: /\d/.test(head(pane.querySelector(`[data-master-row="${inView}"]`))?.querySelector('.row-value')?.textContent ?? ''),
       // A long location (mapped, several axes) truncates and leaves the name readable (self-review).
-      nameKept: (() => {
-        const row = head(pane.querySelector(`[data-master-row="${inView}"]`)), v = row.querySelector('.row-value'), was = v.textContent;
+      // Both the master in view and the default master, whose badge shares the row (review).
+      nameKept: [pane.querySelector(`[data-master-row="${inView}"]`), pane.querySelector('[data-default-master]')?.closest('[data-master-row]')].every((r) => {
+        const row = head(r), v = row.querySelector('.row-value'), was = v.textContent;
         v.textContent = 'wght 80 (user 400), wdth 100 (user 100), opsz 12 (user 12), slnt 0 (user 0)';
-        const w = row.querySelector('.row-name').getBoundingClientRect().width; v.textContent = was;
-        return w >= row.getBoundingClientRect().width * 0.3;
-      })(),
+        const n = row.querySelector('.row-name'), w = n.getBoundingClientRect().width, whole = n.scrollWidth <= n.clientWidth; v.textContent = was;
+        return whole && w >= row.getBoundingClientRect().width * 0.3;
+      }),
     };
   }, [P, second]);
   check(layout.sections === 'Axes,Masters,Instances,Intermediate layers,Preview,Compare masters' && layout.tinted && layout.badges === 1 && layout.location && layout.nameKept, `${scheme}: Masters runs axes first, tints the master in view, marks one default and shows each location without hiding the name`, JSON.stringify(layout));

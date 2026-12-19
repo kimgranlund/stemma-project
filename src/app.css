@@ -109,6 +109,8 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 .pane-row:is([aria-selected="true"], [aria-current="true"]) { background: var(--row-selected); }
 .pane-row .row-name { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pane-row .row-value { min-inline-size: 0; max-inline-size: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; }
+/* A row that also carries a badge gives its value less, so the name still reads beside both (review). */
+.pane-row:has(> .badge) .row-value { max-inline-size: 33%; }
 /* A row you pick: its pick is a quiet button that fills the row, so the row's hover and tint show and the button only
    adds its focus ring; a row's own icon buttons are quiet too. A nested row (a layer under its master) is indented. */
 .pane-row > .row-pick, .pane-row .icon-btn { --button-face: transparent; --button-edge: transparent; --button-face-hover: transparent; --button-edge-hover: transparent; --button-face-active: var(--pressed-face); --button-edge-active: transparent; --button-face-disabled: transparent; --button-edge-disabled: transparent; }
