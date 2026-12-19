@@ -1,5 +1,5 @@
 // The keyboard shortcuts sheet (docs/design/screen-layout.md, 2026-12-19): every canvas shortcut in one dialog,
-// opened with Cmd-/ (Ctrl-/) or the Selection pane's ? button. The shortcuts used to fill the Selection pane, which
+// opened with Cmd-/ (Ctrl-/) or the ⌘/ button in the Selection pane's header. The shortcuts used to fill the Selection pane, which
 // is now the inspector; a sheet keeps them one key away without taking the pane, as Figma's own shortcut panel does.
 
 /** @typedef {{ title: string, rows: [string, string][] }} ShortcutGroup */
@@ -49,8 +49,12 @@ export const SHORTCUTS = [
   ] },
 ];
 
-/** Whether a key press opens the sheet: Cmd-/ on a Mac, Ctrl-/ elsewhere, with no other modifier. @param {KeyboardEvent} e */
-export const opensSheet = (e) => e.key === '/' && Boolean(e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey;
+/**
+ * Whether a key press opens the sheet: Cmd-/ on a Mac, Ctrl-/ elsewhere, with no Option. Shift counts only as part of
+ * typing the slash, on a layout where it is needed (German has it on Shift-7), so not on a key that is a slash without it.
+ * @param {KeyboardEvent} e
+ */
+export const opensSheet = (e) => e.key === '/' && Boolean(e.metaKey || e.ctrlKey) && !e.altKey && !(e.shiftKey && e.code === 'Slash');
 
 /**
  * Add the sheet to the page: a modal dialog, opened by Cmd-/ (Ctrl-/) and by any `[data-open-shortcuts]` button.

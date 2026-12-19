@@ -31,7 +31,7 @@ Page chrome outside the canvas: layout, the File menu, decision cards, problems,
 | `redraw.js` | Listeners on markup that is thrown away and drawn again (P7; recipe in src/ui/INSTRUCTIONS.md). |
 | `samplesPopover.js` | Samples in the Proof bar (docs/design/screen-layout.md, 2026-12-18): saved proof texts, recalled into the Proof scene and compared against a build, opened from the bar's Samples … |
 | `sceneViews.js` | The scene buttons in the header and the three scenes that are views of the font rather than the editing stage: Proof, Grid and Table (docs/design/screen-layout.md). |
-| `shortcuts.js` | The keyboard shortcuts sheet (docs/design/screen-layout.md, 2026-12-19): every canvas shortcut in one dialog, opened with Cmd-/ (Ctrl-/) or the Selection pane's ? button. |
+| `shortcuts.js` | The keyboard shortcuts sheet (docs/design/screen-layout.md, 2026-12-19): every canvas shortcut in one dialog, opened with Cmd-/ (Ctrl-/) or the ⌘/ button in the Selection pane's … |
 | `skillProposal.js` | The body of a skill proposal, shared by the chat's decision card and the Decisions tab: what the person approves, shown before they click. |
 | `uiColors.js` | The colours of Stemma's chrome and canvas (docs/design/ui-colors.md). |
 | `uiGeometry.js` | The lengths of Stemma's chrome (docs/design/ui-geometry.md): every padding, height, radius, gap, icon and type size outside the glyph canvas, as a line a·n + b in the root font … |

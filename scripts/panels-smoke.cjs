@@ -13,7 +13,8 @@
 // from its form, keeps typed values when a change is refused, previews a slanted glyph as
 // two drawings, and clears the recipe; Samples saves the proof text, marks a recalled
 // sample and deletes it, keeping focus inside, moves to the other half's button in one click and stays
-// inside a narrow window; Layers' shape list disables a move at each end, keeps the focus on the
+// inside a narrow window; Escape with the shortcuts sheet open over a Pen draft closes the sheet and
+// keeps the draft; Layers' shape list disables a move at each end, keeps the focus on the
 // same row after a click, a Shift-click and a move by the keyboard, and a Shift-click takes a
 // selected path out with its handles; a closed pane leaves nothing behind; there are no page errors;
 // and all visible text in each pane keeps 4.5:1 contrast.
@@ -452,6 +453,21 @@ async function run(browser, scheme) {
   await page.click('#shortcuts-sheet [aria-label="Close"]');
   const focusBack = await page.waitForFunction(() => !document.querySelector('#shortcuts-sheet').open && document.activeElement?.hasAttribute('data-open-shortcuts'), null, { timeout: 2000 }).then(() => true, () => false);
   check(focusBack, `${scheme}: closing the sheet returns focus to its button`);
+  // A Pen draft: Escape with the sheet open closes the sheet and keeps the draft, also with focus on the page behind it,
+  // where the sheet's own key listener does not see the key; the next Escape drops the draft.
+  await page.evaluate(() => { document.activeElement?.blur(); window.stemma.session.canvas.setSelection([]); });
+  await page.keyboard.press('p');
+  const board = await page.locator('#stage').boundingBox();
+  await page.mouse.click(board.x + board.width * 0.4, board.y + board.height * 0.4);
+  await page.mouse.click(board.x + board.width * 0.5, board.y + board.height * 0.4);
+  await page.keyboard.press('Control+/');
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.keyboard.press('Escape');
+  const pen = await page.evaluate(() => ({ open: document.querySelector('#shortcuts-sheet').open, status: document.querySelector('#status')?.textContent ?? '' }));
+  check(!pen.open && !/draft cancelled/.test(pen.status), `${scheme}: Escape closes the sheet and keeps a Pen draft`, JSON.stringify(pen));
+  await page.keyboard.press('Escape');
+  check(/draft cancelled/.test(await page.textContent('#status')), `${scheme}: the next Escape after the sheet drops the Pen draft`);
+  await page.keyboard.press('v');
   await page.evaluate(() => window.stemma.session.canvas.setSelection([]));
 
   // Layers: the shape list of o (two contours). Every action draws the rows again; the focus stays on the same row.
