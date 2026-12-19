@@ -230,6 +230,23 @@ async function run(browser, scheme) {
   await page.waitForTimeout(50);
   const at = await page.evaluate((sel) => [...document.querySelectorAll(`${sel} tr[data-kern-pair]`)].findIndex((tr) => tr.getAttribute('data-kern-pair') === 'n o'), K);
   check(at === 999 && await focused() === `${first} value`, `${scheme}: Kerning keeps focus on a row an edit moves past the rows drawn`, `row ${at}, ${await focused()}`);
+  const focusPair = (n) => page.evaluate(([sel, i]) => { const tr = document.querySelectorAll(`${sel} tr[data-kern-pair]`)[i]; tr.querySelector('[data-act="value"]').focus(); return tr.getAttribute('data-kern-pair'); }, [K, n]);
+  const full = await drawnPairs();
+  await focusPair(5);
+  await page.waitForTimeout(50);
+  check(await drawnPairs() === full, `${scheme}: Kerning keeps the rows it has drawn when focus moves to another`, `${full}, then ${await drawnPairs()}`);
+  // A change from elsewhere (the agent, an undo) that puts 300 pairs before the row being typed in leaves it there.
+  await page.click(`${K} [data-kerning-list] th [data-sort="left"]`);
+  await page.waitForTimeout(50);
+  const typing = await focusPair(60);
+  await page.evaluate(() => {
+    const s = window.stemma.session, more = Object.fromEntries(Array.from({ length: 300 }, (_, i) => [`b${i}`, -1]));
+    s.state.font = { ...s.font, masters: s.font.masters.map((m) => ({ ...m, kerning: { ...m.kerning, a: more } })) };
+    s.canvas.setGlyph(s.state.glyph);
+  });
+  await page.waitForTimeout(50);
+  check(await focused() === `${typing} value`, `${scheme}: Kerning keeps the row being typed in when pairs arrive before it`, `${typing}, then ${await focused()}`);
+  await page.evaluate(() => { const s = window.stemma.session; s.state.font = { ...s.font, masters: s.font.masters.map((m) => ({ ...m, kerning: Object.fromEntries(Object.entries(m.kerning).filter(([k]) => k !== 'a')) })) }; s.canvas.setGlyph(s.state.glyph); });
   await page.fill(`${K} [data-kerning-list] input[type="search"]`, 'k7');
   check((await drawnPairs()) === 69 && await page.getAttribute(`${K} .kern-list`, 'aria-rowcount') === '70', `${scheme}: Kerning's Find searches the pairs not drawn yet too`, `${await drawnPairs()} drawn`);
   await page.fill(`${K} [data-kerning-list] input[type="search"]`, '');

@@ -112,8 +112,8 @@ export function kernPairSteps(row, masterId, value) {
 export const ROWS_PAGE = 100;
 
 /**
- * The rows to draw: the first limit of them, and as far as the pair last edited (held), so an edit that the value sort
- * moves down the list keeps its row and the focus in it. Pure.
+ * The rows to draw: the first limit of them, and as far as the pair that last had focus (held), so an edit that moves it
+ * down the list, here or from the agent, keeps its row and the focus in it. Pure.
  * @param {string[]} keys @param {number} limit @param {string | null} held
  */
 export function drawnRows(keys, limit, held) {
@@ -170,6 +170,13 @@ function Pane({ ui, session, head }) {
   const [held, setHeld] = createSignal(/** @type {string | null} */ (null));
   const drawn = createMemo(() => drawnRows(keys(), limit(), held()));
   const restart = () => { setLimit(ROWS_PAGE); setHeld(null); };
+  /** Holds the row focus moves to; the rows drawn for the one before it stay. @param {FocusEvent} e */
+  const hold = (e) => {
+    const key = /** @type {Element} */ (e.target).closest('tr')?.getAttribute('data-kern-key');
+    if (!key) return;
+    setLimit(Math.max(limit(), drawn().length));
+    setHeld(key);
+  };
   /** @type {HTMLElement | null} */
   let end = null;
   /** @type {IntersectionObserver | null} */
@@ -224,7 +231,7 @@ function Pane({ ui, session, head }) {
       <Show when=${() => list().rows.length > 0} fallback=${tpl`<div class="empty-state"><p>${() => (list().total ? 'No pair matches.' : 'No kerning in this master yet.')}</p></div>`}>
         <table class="kern-list" aria-rowcount=${() => String(keys().length + 1)}>
           <thead><tr>${PAIR_SORTS.map((k) => tpl`<th scope="col" class=${k === 'value' ? 'num' : ''} aria-sort=${() => (sort() === k ? 'ascending' : undefined)}><button type="button" data-sort=${k} title=${`Sort by ${k}`} onClick=${() => { restart(); setSort(k); }}>${SORT_LABELS[k]}</button></th>`)}<th scope="col"><span class="visually-hidden">Delete</span></th></tr></thead>
-          <tbody>
+          <tbody onFocusIn=${hold}>
           <For each=${drawn}>${(/** @type {string} */ k) => {
             const key = item(k);
             const r = /** @type {KernRow} */ (byKey().get(key));
@@ -234,7 +241,6 @@ function Pane({ ui, session, head }) {
               <td class="num"><input type="number" step="any" size="5" data-act="value" aria-label=${`Kerning of ${pair}`} value=${stored}
                 onChange=${(e) => {
                   const field = e.currentTarget, value = parseKernValue(field.value);
-                  setHeld(key);
                   if (value === null || !commit(kernPairSteps(r, list().id, value), `Kern ${pair}`)) field.value = String(stored());
                 }} /></td>
               <td><button type="button" class="icon-btn" data-act="delete" title=${`Delete ${pair}`} aria-label=${`Delete ${pair}`} onClick=${(e) => {

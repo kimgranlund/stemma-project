@@ -380,7 +380,7 @@ test('Kerning pane list: every pair of the master in view, searchable and sortab
   assert.deepEqual(pairs({ query: '@O' }), ['n @O −15']);
 });
 
-test('the Kerning pane draws a page of pairs, and as far as the pair last edited (#556)', () => {
+test('the Kerning pane draws a page of pairs, and as far as the pair that last had focus (#556)', () => {
   const keys = Array.from({ length: 10 }, (_, i) => `k${i}`);
   assert.deepEqual(drawnRows(keys, 3, null), ['k0', 'k1', 'k2']);
   assert.deepEqual(drawnRows(keys, 3, 'k1'), ['k0', 'k1', 'k2'], 'a pair already drawn adds nothing');
