@@ -1387,11 +1387,36 @@ test('#461 slice 2b: the sample n, o and v draw live in both masters, interpolat
   assert.equal(tuned.placements[0].perMaster.Bold.width, 8);
   s.tools.edit([{ op: 'bakeTreatments', glyph: 'n', args: {} }], { why: 'Bake' });
   for (const m of s.font.masters) assert.equal(s.font.glyphs.n.layers[m.id].paths.length, 2, 'bake keeps the channel');
+  assert.deepEqual(checkCompatibility(s.font.glyphs.n.layers), [], 'and the masters still interpolate (#666)');
   // An inline and another shape treatment on the same paths refuse each other, and the inline is not said to replace them.
   assert.throws(() => s.tools.edit([{ op: 'attachTreatment', args: { type: 'inline', target: { shape: '*' } } }, { op: 'attachTreatment', args: { type: 'fillLines', target: { shape: '*' } } }], { glyph: 'o', why: 'both' }), /already sits on|which this fillLines replaces/);
   const t = createSession({ font: createSampleFont(), glyph: 'o' });
   t.tools.edit([{ op: 'attachTreatment', args: { type: 'fillLines', target: { shape: '*' } } }], { why: 'lines' });
   assert.throws(() => t.tools.edit([{ op: 'attachTreatment', args: { type: 'inline', target: { shape: '*' } } }], { why: 'inline' }), /which this inline cuts into; detach or bake/);
+});
+
+test('a bake matches each master to the first one as it was before the bake, also after an edit in the same batch (#666)', async () => {
+  for (const g of ['n', 'v', 'o']) {
+    const open = async () => { const s = createSession({ font: createSampleFont(), glyph: g }); await runCommand(s, `apply inline ${g}`); return s; };
+    const live = (/** @type {any} */ s) => s.font.masters.map((/** @type {any} */ m) => liveLayer(s.font.glyphs[g].layers[m.id], treatmentEnv(s.font, m.id)).layer.paths.map((/** @type {any} */ p) => p.points.map((/** @type {any} */ q) => [q.x, q.y])));
+    const stored = (/** @type {any} */ s) => s.font.masters.map((/** @type {any} */ m) => s.font.glyphs[g].layers[m.id].paths.map((/** @type {any} */ p) => p.points.map((/** @type {any} */ q) => [q.x, q.y])));
+    // A commit rounds to whole units, so the baked points are the live ones within half a unit.
+    const same = (/** @type {number[][][][]} */ a, /** @type {number[][][][]} */ b, /** @type {string} */ why) => {
+      assert.deepEqual(a.map((l) => l.map((p) => p.length)), b.map((l) => l.map((p) => p.length)), why);
+      const flat = [a, b].map((x) => x.flat(3));
+      assert.ok(flat[0].every((v, i) => Math.abs(v - flat[1][i]) <= 0.51), why);
+    };
+    const whole = await open(), drawn = live(whole);
+    whole.tools.edit([{ op: 'bakeTreatments', glyph: g, args: {} }], { why: 'Bake' });
+    same(stored(whole), drawn, `${g}: the bake is what was drawn live`);
+    // The first master's straight legs made longer in the same batch: the others count from it as edited.
+    if (g !== 'o') {
+      const batch = await open(), ids = batch.font.glyphs[g].layers['m-light'].paths.flatMap((p) => p.points.filter((q) => q.y === 0).map((q) => q.id));
+      batch.tools.edit([{ op: 'moveNodes', glyph: g, args: { ids, dx: 0, dy: -60 } }, { op: 'bakeTreatments', glyph: g, args: {} }], { why: 'Longer, then bake' });
+      assert.deepEqual(checkCompatibility(batch.font.glyphs[g].layers), [], `${g}: after an edit in the batch`);
+      assert.notEqual(stored(batch)[0].at(-1)?.length, drawn[0].at(-1)?.length, 'the edit changed the count');
+    }
+  }
 });
 
 test('#461 slice 2b: forms the inline cannot draw, and shapes its checks refuse, each say why', () => {
