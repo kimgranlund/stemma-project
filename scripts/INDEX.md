@@ -44,7 +44,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `make-export-fixture.py` | Regenerates test/fixtures/export: a five-master, two-axis designspace written by fontTools for the OTF and TTF export tests, then builds it with fontmake and writes what fontmake … |
 | `make-features-fixture.py` | Regenerates test/fixtures/features/expected.json: the feature-compiler fixture (test/support/features.js) built by Stemma and by fontmake from the same UFO sources, shaped by … |
 | `make-glyphs-fixture.py` |  |
-| `make-hatched-h.mjs` | Writes evals/images/hatched-h.png: an H drawn as vertical lines (font angle 90°), 8 px apart and 3 px thick, for the eval case that rebuilds a hatched letter from its strokes with … |
+| `make-hatched-h.mjs` | Writes evals/images/hatched-h.png and hatched-h-40.png: an H drawn as vertical lines (font angle 90°), 8 px apart and 3 px thick, for the eval cases that rebuild a hatched letter … |
 | `make-hatched-o.mjs` | Writes evals/images/hatched-o.png: an O drawn as straight parallel lines that run up to the right at 30° (font angle 30°, image angle 150°), 8 px apart and 3 px thick, for the … |
 | `make-hatched-zero.mjs` | Writes evals/images/hatched-zero.png: a 0 with contrast drawn as horizontal hairlines filling its shape (a line-fill, issue #299), for the eval case that traces a line-fill as its … |
 | `make-inline-h.mjs` | Writes evals/images/inline-h.png: a sans H whose strokes each carry an inline, a thin channel of paper down the middle of the stroke that stops short of its ends, the bar's … |

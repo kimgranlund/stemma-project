@@ -4,7 +4,7 @@
 // gaps between the lines gives back the letterform they fill. Parallel lines are also measured
 // across them (acrossLines: angle, pitch, weight), so a rebuild can draw them as a live hatch (#499).
 
-import { distanceTo } from './bitmap.js';
+import { distanceTo, partsOf } from './bitmap.js';
 import { strokeWidths, quantile } from './brief.js';
 
 /**
@@ -25,6 +25,37 @@ export function closeMask(mask, width, height, r) {
   const out = new Uint8Array(width * height);
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) out[y * width + x] = toPaper[(y + o) * PW + x + o] > r ? 1 : 0;
   return out;
+}
+
+/**
+ * An envelope with a straight edge where its lines end (issue #550). Closing leaves a notch between
+ * two line ends, and the stroke reader's thinning bends its axis to them. A larger disc fills most of
+ * each notch; short gaps along the rows and columns fill the rest, which no disc does. Lines at a
+ * slant leave longer notches, so there the gap may be as long as the lines stand apart along that
+ * row or column. Both also fill the bend of an inner corner, so only specks no larger than a notch
+ * are kept: corners and counters stay as they were.
+ * @param {Uint8Array} envelope @param {number} width @param {number} height @param {number} r the radius it was closed by
+ * @param {number | null} angle the lines' angle in image degrees, null when they are not parallel
+ * @returns {Uint8Array}
+ */
+function withoutNotches(envelope, width, height, r, angle) {
+  const t = angle == null ? null : (angle * Math.PI) / 180;
+  // Lines nearly along the row or column (within about 14°) leave no notch there that a gap could tell from a counter.
+  const apart = (/** @type {number} */ slant) => (slant < 0.25 ? 2 * r : (2 * r) / slant);
+  const alongRow = t == null ? 2 * r : apart(Math.abs(Math.sin(t))), alongCol = t == null ? 2 * r : apart(Math.abs(Math.cos(t)));
+  const added = closeMask(envelope, width, height, 3 * r).map((v, p) => (v && !envelope[p] ? 1 : 0));
+  for (const [n, m, dn, dm, most] of [[height, width, width, 1, alongRow], [width, height, 1, width, alongCol]]) {
+    for (let i = 0; i < n; i++) for (let j = 0, last = -1; j < m; j++) {
+      const p = i * dn + j * dm;
+      if (!envelope[p]) continue;
+      if (last >= 0 && j - last - 1 <= most) for (let k = last + 1; k < j; k++) added[i * dn + k * dm] = 1;
+      last = j;
+    }
+  }
+  const { labels, parts } = partsOf(added, width, height);
+  const notch = (r * Math.max(alongRow, alongCol)) / 2;
+  const small = new Set(parts.filter((p) => p.pixels <= notch).map((p) => p.label));
+  return envelope.map((v, p) => (v || small.has(labels[p]) ? 1 : 0));
 }
 
 /**
@@ -157,7 +188,7 @@ export function lineFillOf(mask, width, height) {
   const spreadGap = gaps.length ? (quantile(gaps, 0.75) - quantile(gaps, 0.25)) / (gap || 1) : null;
   const direction = directionOf(mask, width, height);
   return {
-    lineFill, envelope, weight, gap, pitch, envWidth,
+    lineFill, envelope: withoutNotches(envelope, width, height, r, direction.mode === 'parallel' ? direction.angle : null), weight, gap, pitch, envWidth,
     strands: Math.round(strands * 10) / 10,
     inkShare: Math.round(share * 100) / 100,
     regularity: spreadGap == null ? null : Math.round(spreadGap * 100) / 100,

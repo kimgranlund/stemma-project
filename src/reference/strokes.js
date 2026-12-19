@@ -25,6 +25,9 @@ const isLoop = (/** @type {number[]} */ chain) => chain.length > 8 && chain[0] =
 const N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const SNAP = Math.tan(6 * Math.PI / 180); // level or plumb within 6 degrees is made exact
 const JOIN_TURN = 50; // degrees: branches turning less than this through a junction are one stroke
+const SAME_PLACE = 4; // pixels: thinning can leave one junction as a few pixels, with chains no longer than this between them
+const PLACE_SPAN = 8; // pixels: such a junction is no wider or taller than this
+const STRAIGHT = 30; // degrees: long branches turning less than this across such a junction are one straight stem
 const SMOOTH_TURN = 12; // degrees: a node turning more than this is a corner
 const RULE_GAP = 1.18; // widths within 18% of each other share a rule
 
@@ -205,11 +208,48 @@ function joined(chains, W) {
   /** @type {Map<string, { i: number, start: boolean }>} */
   const link = new Map();
   const limit = -Math.cos(JOIN_TURN * Math.PI / 180);
+  // A stem that runs straight across a junction of several pixels is joined first, or it would end where
+  // a bar meets it (issue #550). What turns there is left to the pass below, which follows the pixels.
+  /** @type {Map<number, number>} */
+  const place = new Map();
+  const placeOf = (/** @type {number} */ p) => { for (let q = place.get(p); q !== undefined; q = place.get(p)) p = q; return p; };
+  // A diagonal can thin to a staircase of such short chains, end to end: that is a stroke, not a place, so a place stays small.
+  /** @type {Map<number, number[]>} a place's own pixel -> the pixels it takes in */
+  const within = new Map();
+  for (const c of chains) {
+    const a = placeOf(c[0]), b = placeOf(c[c.length - 1]);
+    if (c.length > SAME_PLACE || a === b) continue;
+    const both = [...(within.get(a) ?? [a]), ...(within.get(b) ?? [b])], xs = both.map((p) => p % W), ys = both.map((p) => (p / W) | 0);
+    if (Math.max(...xs) - Math.min(...xs) >= PLACE_SPAN || Math.max(...ys) - Math.min(...ys) >= PLACE_SPAN) continue;
+    place.set(a, b);
+    within.set(b, both);
+  }
+  /** @type {Map<number, { i: number, start: boolean }[]>} */
+  const spread = new Map();
+  const shared = new Set([...place.keys()].map(placeOf)); // the places of more than one pixel
+  for (const [p, list] of at) {
+    const q = placeOf(p);
+    if (shared.has(q)) spread.set(q, [...(spread.get(q) ?? []), ...list.filter((e) => chains[e.i].length > 12)]);
+  }
+  const straight = -Math.cos(STRAIGHT * Math.PI / 180);
+  for (const list of spread.values()) {
+    const pairs = [];
+    for (let a = 0; a < list.length; a++) for (let b = a + 1; b < list.length; b++) {
+      if (list[a].i === list[b].i) continue;
+      const [ux, uy] = away(chains[list[a].i], list[a].start), [vx, vy] = away(chains[list[b].i], list[b].start);
+      const cos = ux * vx + uy * vy;
+      if (cos <= straight) pairs.push({ a: list[a], b: list[b], cos });
+    }
+    for (const { a, b } of pairs.sort((p, q) => p.cos - q.cos)) {
+      const ka = `${a.i}:${a.start}`, kb = `${b.i}:${b.start}`;
+      if (!link.has(ka) && !link.has(kb)) { link.set(ka, b); link.set(kb, a); }
+    }
+  }
   for (const [, list] of at) {
     if (list.length < 2) continue;
     const pairs = [];
     for (let a = 0; a < list.length; a++) for (let b = a + 1; b < list.length; b++) {
-      if (list[a].i === list[b].i) continue;
+      if (list[a].i === list[b].i || link.has(`${list[a].i}:${list[a].start}`) || link.has(`${list[b].i}:${list[b].start}`)) continue;
       const [ux, uy] = away(chains[list[a].i], list[a].start), [vx, vy] = away(chains[list[b].i], list[b].start);
       pairs.push({ a: list[a], b: list[b], cos: ux * vx + uy * vy });
     }
@@ -234,6 +274,7 @@ function joined(chains, W) {
       if (prev.i === i) break;
       cur = { i: prev.i, start: !prev.start };
     }
+    const ring = link.has(`${cur.i}:${cur.start}`); // the joins go all the way round
     /** @type {number[]} */
     const chain = [];
     /** @type {{ i: number, start: boolean } | null} */
@@ -246,6 +287,8 @@ function joined(chains, W) {
       const next = link.get(`${step.i}:${!step.start}`);
       step = next ? { i: next.i, start: next.start } : null;
     }
+    // A ring joined across a junction of several pixels comes back a pixel or two from where it left.
+    if (ring && chain[0] !== chain[chain.length - 1]) chain.push(chain[0]);
     out.push(chain);
   }
   return out;

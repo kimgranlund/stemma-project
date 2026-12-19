@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { decodeImage, readReference, calibrate, traceReference, compareReference, briefReference, transformOf, PASS_IOU } from '../src/reference/index.js';
+import { decodeImage, readReference, calibrate, traceReference, strokesReference, matchReference, compareReference, briefReference, transformOf, PASS_IOU } from '../src/reference/index.js';
 import { decodePNG, encodePalettePNG } from '../src/reference/png.js';
 import { otsu, distanceTo } from '../src/reference/bitmap.js';
 import { polygonArea } from '../src/core/geometry.js';
@@ -362,4 +362,52 @@ test('line-fill (#499): rings hatched at any angle read their angle within 1°, 
     const a = lineFillOf(r.mask, r.width, r.height).across;
     assert.ok(a && turn(a.fontAngle, font) <= 1 && Math.abs(a.weight - 3) <= 0.5 && Math.abs(a.pitch - 8) <= 0.4, `${size} px at ${font}°: ${JSON.stringify(a)}`);
   }
+});
+
+// Issue #550: where the lines happen to cut a stem must not change the strokes read from it.
+test('strokes (#550): an H hatched with its lines at any of eight places reads the strokes of the solid H', async () => {
+  const { letterH, hatchedAt } = await import('./fixtures/specimenPage.js');
+  const W = 320, H = 360, s = 700 / 300;
+  const place = /** @type {any} */ ({ x: 0, y: -30 * s, height: H * s });
+  const read = async (/** @type {any} */ shape) => {
+    const idx = new Uint8Array(W * H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) idx[y * W + x] = shape.inside(x + 0.5, y + 0.5) ? 1 : 0;
+    return readReference(await decodeImage(await encodePalettePNG(W, H, idx, [[255, 255, 255], [0, 0, 0]])));
+  };
+  /** A straight stroke from its first point to its last, as an outline. @param {any} k */
+  const bar = (k) => {
+    const [a, b] = [k.points[0], k.points.at(-1)], d = Math.hypot(b[0] - a[0], b[1] - a[1]), w = k.width / 2;
+    const nx = (-(b[1] - a[1]) / d) * w, ny = ((b[0] - a[0]) / d) * w;
+    return [[a[0] + nx, a[1] + ny], [b[0] + nx, b[1] + ny], [b[0] - nx, b[1] - ny], [a[0] - nx, a[1] - ny]];
+  };
+  // Upright lines still bend a stem's axis by up to 9 units where the bar joins; the solid H's is straight.
+  // Lines square to the stems' ends or sides end on straight edges; slanted ones leave longer notches and read less exactly.
+  for (const [angle, most, least] of [[90, 10, 0.94], [0, 1, 0.94], [60, 20, 0.88], [45, 20, 0.85], [75, Infinity, 0.72]]) for (let x = 40; x < 48; x++) {
+    const solid = await read(letterH(x, 30, 300));
+    const { strokes } = strokesReference(await read(hatchedAt(letterH(x, 30, 300), angle, 8, 3)), place, { asDrawn: false, reach: [true, true] });
+    const at = `lines at ${angle}°, H at ${x}`;
+    if (angle !== 75) assert.equal(strokes.length, 3, at); // at 75° one place reads a fourth
+    for (const k of strokes) {
+      const [a, b] = [k.points[0], k.points.at(-1)], d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      for (const [px, py] of k.points) {
+        const off = Math.abs((px - a[0]) * (b[1] - a[1]) - (py - a[1]) * (b[0] - a[0])) / d;
+        assert.ok(off <= most, `${at}: a point ${off.toFixed(1)} units off its stroke's line`);
+      }
+    }
+    const { result } = matchReference(solid, place, asPaths(strokes.map(bar)));
+    assert.ok(result.iou >= least, `${at}: IoU ${result.iou} with the solid H`);
+  }
+  // Solid letters: a plus is two strokes though its crossing thins to a few pixels side by side, and a
+  // diagonal that thins to a staircase of short chains is one stroke, not one long crossing.
+  const limb = (/** @type {number} */ ax, /** @type {number} */ ay, /** @type {number} */ bx, /** @type {number} */ by, /** @type {number} */ w) => (/** @type {number} */ x, /** @type {number} */ y) => {
+    const dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy, t = ((x - ax) * dx + (y - ay) * dy) / l;
+    return t >= 0 && t <= 1 && Math.abs((x - ax) * dy - (y - ay) * dx) / Math.sqrt(l) <= w / 2;
+  };
+  const count = async (/** @type {any[]} */ limbs) => strokesReference(await read({ inside: (/** @type {number} */ x, /** @type {number} */ y) => limbs.some((f) => f(x, y)) }), place).strokes.length;
+  for (const w of [15, 24, 33, 42]) assert.equal(await count([limb(160, 40, 160, 320, w), limb(50, 180, 270, 180, w)]), 2, `a plus of ${w} px strokes`);
+  for (const w of [18, 39]) assert.equal(await count([limb(60, 50, 260, 50, w), limb(250, 50, 70, 310, w), limb(60, 310, 260, 310, w)]), 3, `a Z of ${w} px strokes`);
+  // A ring joined across such a place is still closed.
+  const zero = readReference(await decodeImage(new Uint8Array(readFileSync(new URL('../evals/images/hatched-zero.png', import.meta.url)))));
+  const ring = strokesReference(zero, { x: 0, y: 0, height: 700 }, { asDrawn: false }).strokes;
+  assert.deepEqual(ring.map((k) => k.closed), [true], 'the hatched zero is one closed stroke');
 });
