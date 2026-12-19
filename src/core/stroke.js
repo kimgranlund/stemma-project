@@ -647,7 +647,8 @@ function foldedCurveEnds(segs, sign, widths) {
 export function strokePlan(skeleton, options = {}) {
   const plan = planWith(skeleton, options);
   const shapes = options.masters ?? (options.widths ? [{ skeleton, widths: options.widths }] : []);
-  if (!skeleton.closed || !shapes.length) return plan;
+  // A width expandStroke refuses is refused there, with its master named.
+  if (!skeleton.closed || !shapes.length || shapes.some((shape) => !shape.widths.every((w) => w > 0))) return plan;
   /** @type {SkeletonSegment[][]} */
   let owns;
   try { owns = shapes.map((shape) => skeletonSegments(shape.skeleton.points, true).segs); } catch { return plan; } // refused, with its master named, when it is expanded

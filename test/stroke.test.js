@@ -1312,6 +1312,13 @@ test('stroke: a closed stroke\'s folded ends are freed only where that wins ink 
   for (const name of ['constant194', 'round13', 'round49', 'd233', 'round46']) assert.equal(freedPlan(FREED[name]).free, undefined, name);
 });
 
+test('stroke: a width refused in one master of a closed round names that master (#538)', async () => {
+  const points = oval(400, 400, 150, 25);
+  for (const [width, master] of [[{ Light: 52, Bold: 0 }, 'Bold'], [{ Light: 0, Bold: 52 }, 'Light']]) {
+    await assert.rejects(strokeFindings({ points, width, closed: true }), new RegExp(`every stroke width must be above 0[^]*in master ${master}`));
+  }
+});
+
 test('stroke: a freed plan does not depend on the master named first or the node the skeleton starts at (#538)', () => {
   for (const name of ['round38', 'round167']) {
     const [points, widths, join] = FREED[name];
