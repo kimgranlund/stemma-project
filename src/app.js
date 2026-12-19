@@ -17,7 +17,7 @@ import { createStageHalf, drawHalf, fitHalf } from './canvas/stageHalf.js';
 import { sceneEntryAt } from './canvas/sceneContext.js';
 import { mountTensionControl } from './canvas/tensionControl.js';
 import { mountBoundsControl } from './canvas/boundsControl.js';
-import { masterById, layerInView, masterOfTarget, targetLabel, targetSpelling } from './core/model.js';
+import { masterById, layerInView, masterOfTarget, targetLabel, targetSpelling, isInkAddress } from './core/model.js';
 import { componentsAt } from './core/interpolate.js';
 import { imageHash } from './core/backgroundImage.js';
 import { measureLayer } from './measure/index.js';
@@ -44,7 +44,7 @@ import { mountInfo } from './ui/infoPanel.js';
 import { mountInspector } from './ui/inspector.js';
 import { mountShortcuts } from './ui/shortcuts.js';
 import { mountLog } from './ui/logPanel.js';
-import { mountGlyphCells, cellCounts } from './ui/glyphCells.js';
+import { mountGlyphCells, cellCounts, glyphMatches } from './ui/glyphCells.js';
 import { SCENES, sceneById, VIEW_PARTS } from './core/scenes.js';
 import { escapeHtml } from './core/html.js';
 
@@ -364,9 +364,15 @@ function renderGlyphList() {
     session, host, scroller: /** @type {HTMLElement} */ (host.closest('.pane-body')), kind: 'pane',
     label: () => `Glyphs in ${masterById(session.font, masterOfTarget(session.state.master))?.name ?? ''}`,
     select: (name) => { session.canvas.setGlyph(name); fitAll(); },
+    filter: () => $field('glyph-filter').value,
     signal: new AbortController().signal, // the page's own: the list lives as long as the page
   });
   glyphCells.draw();
+  // The header counts the glyphs, or the ones the filter leaves of them.
+  const glyphs = session.font.glyphs, total = Object.keys(glyphs).length, query = $field('glyph-filter').value;
+  const shown = query.trim() ? Object.keys(glyphs).filter((name) => glyphMatches(name, glyphs[name], query)).length : total;
+  /** @type {HTMLElement} */ (document.querySelector('[data-pane="glyphs"] .pane-count')).textContent = shown === total ? String(total) : `${shown} of ${total}`;
+  /** @type {HTMLElement} */ (document.querySelector('.glyph-filter-empty')).hidden = shown > 0;
 }
 
 
@@ -418,18 +424,58 @@ const EXAMPLES = [
   'check',
 ];
 
+// The Glyphs pane's filter narrows the cells as it is typed; Escape clears it.
+$field('glyph-filter').addEventListener('input', () => renderGlyphList());
+$field('glyph-filter').addEventListener('keydown', (e) => { if (e.key === 'Escape' && $field('glyph-filter').value) { e.stopPropagation(); $field('glyph-filter').value = ''; renderGlyphList(); } });
+
 function setupCli() {
-  $('examples').innerHTML = EXAMPLES.map((x) => `<button type="button" title="${escapeHtml(x)}">${escapeHtml(x.split(' ').slice(0, 3).join(' '))}…</button>`).join('');
-  [.../** @type {HTMLCollectionOf<HTMLElement>} */ ($('examples').children)].forEach((b, i) => { b.onclick = () => { $field('cli-input').value = EXAMPLES[i]; $field('cli-input').focus(); }; });
+  // Examples are rows that fill the field; each shows its whole line, cut at the end, and the full line on hover.
+  $('examples').innerHTML = EXAMPLES.map((x) => `<li class="pane-row"><button type="button" class="row-pick" title="${escapeHtml(x)}"><code class="row-name">${escapeHtml(x)}</code></button></li>`).join('');
+  [...$('examples').querySelectorAll('button')].forEach((b, i) => { b.onclick = () => { $field('cli-input').value = EXAMPLES[i]; $field('cli-input').focus(); }; });
   $('cli').addEventListener('submit', async (e) => {
     e.preventDefault();
     const line = $field('cli-input').value;
+    let result = null;
     try {
-      const r = await runCommand(session, line);
-      $('cli-out').textContent = `> ${line}\n${typeof r === 'string' ? r : JSON.stringify(r, null, 2)}`;
+      result = await runCommand(session, line);
+      $('cli-out').textContent = `> ${line}\n${typeof result === 'string' ? result : JSON.stringify(result, null, 2)}`;
     } catch (err) {
       $('cli-out').textContent = `> ${line}\n${err.message}`;
     }
+    showMatches(result);
+  });
+}
+
+/**
+ * A find's matches as a row per glyph with its count; a row opens the glyph and selects its matches in the master in
+ * view. Anything but a find hides the section.
+ * @param {any} result
+ */
+function showMatches(result) {
+  const box = $('find-matches');
+  const byGlyph = result && typeof result === 'object' && result.byGlyph ? Object.entries(result.byGlyph) : null;
+  box.hidden = !byGlyph;
+  if (!byGlyph) return;
+  /** @type {HTMLElement} */ (box.querySelector('.section-count')).textContent = `${result.count} in ${result.glyphCount} glyph${result.glyphCount === 1 ? '' : 's'}`;
+  const list = /** @type {HTMLElement} */ (box.querySelector('[data-find-matches]'));
+  const found = [...(session.state.highlight ?? [])]; // the find's addresses, kept: opening a glyph clears the highlight
+  // The points a row selects: its glyph's in the layer in view as addresses spell it (Light, or Light~i1 for an
+  // intermediate), as the canvas highlight reads them; ink-outline junctions are not drawn points, so they are left out,
+  // as the CLI's select leaves them.
+  const idsIn = (/** @type {string} */ name) => {
+    const layer = targetSpelling(session.font, session.state.master);
+    return found.filter((a) => !isInkAddress(a)).map((a) => String(a).split('/')).filter((p) => p[0] === name && p[1] === layer).map((p) => p[p.length - 1]);
+  };
+  const layerName = targetSpelling(session.font, session.state.master);
+  list.innerHTML = byGlyph.map(([name, n]) => {
+    const here = idsIn(name).length;
+    return `<li class="pane-row"><button type="button" class="row-pick" data-find-glyph="${escapeHtml(name)}" title="${escapeHtml(`Open ${name} and select its ${here} match${here === 1 ? '' : 'es'} in ${layerName} (${n} in every layer searched)`)}"><span class="row-name">${escapeHtml(name)}</span><span class="row-value">${here} of ${n}</span></button></li>`;
+  }).join('');
+  for (const b of list.querySelectorAll('button')) b.addEventListener('click', () => {
+    const name = /** @type {HTMLElement} */ (b).dataset.findGlyph ?? '';
+    const ids = idsIn(name);
+    session.canvas.setGlyph(name);
+    if (session.state.glyph === name && ids.length) session.canvas.setSelection(ids); // a glyph since renamed or deleted opens nothing
   });
 }
 

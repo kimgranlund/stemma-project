@@ -2,7 +2,7 @@
 // The browser half (counts, keyboard, focus) is scripts/glyph-cells-smoke.cjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cellWindow, cellSvg, cellCounts } from '../src/ui/glyphCells.js';
+import { cellWindow, cellSvg, cellCounts, glyphMatches } from '../src/ui/glyphCells.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { makeLayer } from '../src/core/model.js';
@@ -138,4 +138,15 @@ test("an intermediate layer is drawn each time, so its components follow the int
   assert.notEqual(a, '');
   const moved = { ...s.font, designspace: { ...s.font.designspace, intermediates: [{ ...s.font.designspace.intermediates[0], location: { wght: 650 } }] } };
   assert.notEqual(cellSvg(viewOf(s, moved), moved.glyphs.c, 'Light~i1', true), a, 'o is drawn wider nearer Bold');
+});
+
+test('the Glyphs filter matches part of a name, the character or the code point', () => {
+  const eacute = { unicodes: [0xe9] };
+  assert.equal(glyphMatches('eacute', eacute, ''), true, 'an empty filter matches every glyph');
+  assert.equal(glyphMatches('eacute', eacute, 'ACU'), true, 'part of the name, in any case');
+  assert.equal(glyphMatches('eacute', eacute, 'é'), true, 'the character');
+  assert.equal(glyphMatches('eacute', eacute, 'U+00E9'), true, 'the code point with U+');
+  assert.equal(glyphMatches('eacute', eacute, '00e9'), true, 'the code point alone');
+  assert.equal(glyphMatches('eacute', eacute, 'x'), false, 'neither');
+  assert.equal(glyphMatches('a.ss01', undefined, 'e'), false, 'an unencoded glyph matches by name only');
 });

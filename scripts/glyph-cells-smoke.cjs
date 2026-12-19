@@ -249,6 +249,18 @@ const READ_MS = 300;
   if (!(await inView('#glyph-list', onOpen))) fail(`the pane opened on ${onOpen} without scrolling to it`);
   else ok('the pane that opens on a far glyph scrolls to it');
 
+  // A glyph picked through the filter is scrolled to once the filter is cleared (review of #575).
+  const viaFilter = await nameAt(0.8);
+  await page.fill('#glyph-filter', viaFilter);
+  await frames();
+  await page.click(`#glyph-list [data-glyph="${viaFilter}"]`);
+  await page.press('#glyph-filter', 'Escape');
+  await frames(4);
+  if (!(await inView('#glyph-list', viaFilter))) fail(`after clearing the filter, the glyph picked through it (${viaFilter}) was not scrolled into view`);
+  else ok('a glyph picked through the filter is scrolled to when the filter is cleared');
+  await page.evaluate((n) => window.stemma.session.canvas.setGlyph(n), onOpen); // the Grid checks below open on it
+  await frames();
+
   // The Grid scene: the same cells; Space selects, Enter opens in Letter.
   await page.click('[data-scene="grid"]');
   await frames(3);
