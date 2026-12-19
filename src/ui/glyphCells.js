@@ -119,6 +119,9 @@ export function glyphMatches(name, glyph, query) {
 /** The category menu's value for glyphs that have none. */
 export const NO_CATEGORY = '-';
 
+/** A glyph's category for the menu and its filter; a file can hold one that is not text, which counts as none. @param {{ category?: unknown }} glyph */
+const categoryOf = (glyph) => (typeof glyph.category === 'string' && glyph.category ? glyph.category : NO_CATEGORY);
+
 /**
  * The categories the font's glyphs have, for the menu beside the filter: [value, label, count], in Glyphs' order, a
  * category it does not know after them by name, and the glyphs with none last. Pure.
@@ -127,7 +130,7 @@ export const NO_CATEGORY = '-';
 export function glyphCategories(glyphs) {
   /** @type {Map<string, number>} */
   const counts = new Map();
-  for (const name in glyphs) { const c = glyphs[name].category || NO_CATEGORY; counts.set(c, (counts.get(c) ?? 0) + 1); }
+  for (const name in glyphs) { const c = categoryOf(glyphs[name]); counts.set(c, (counts.get(c) ?? 0) + 1); }
   const order = ['Letter', 'Mark', 'Number', 'Punctuation', 'Symbol', 'Separator', 'Other'];
   const rank = (/** @type {string} */ c) => (c === NO_CATEGORY ? order.length + 1 : order.includes(c) ? order.indexOf(c) : order.length);
   return [...counts].sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b)).map(([c, n]) => [c, c === NO_CATEGORY ? 'No category' : c, n]);
@@ -272,7 +275,7 @@ export function mountGlyphCells({ session, host, scroller, kind, label, select, 
       if (query !== querySeen || cat !== categorySeen) lastGlyph = null;
       glyphsSeen = font.glyphs; querySeen = query; categorySeen = cat;
       names = Object.keys(font.glyphs);
-      if (cat) names = names.filter((name) => (font.glyphs[name].category || NO_CATEGORY) === cat);
+      if (cat) names = names.filter((name) => categoryOf(font.glyphs[name]) === cat);
       if (query.trim()) names = names.filter((name) => glyphMatches(name, font.glyphs[name], query));
     }
     const n = names.length, cols = m.cols;

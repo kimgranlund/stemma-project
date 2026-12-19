@@ -165,4 +165,6 @@ test('the category menu lists what the glyphs have: Glyphs\' order, then others 
     ['Letter', 'Letter', 2], ['Symbol', 'Symbol', 1], ['Corner', 'Corner', 1], ['Icon', 'Icon', 1], [NO_CATEGORY, 'No category', 2],
   ]);
   assert.deepEqual(glyphCategories({}), []);
+  // A file can hold a category that is not text: it counts as none, and the sort does not trip on it.
+  assert.deepEqual(glyphCategories(/** @type {any} */ (of(/** @type {any} */ (3), /** @type {any} */ (4), 'Letter'))), [['Letter', 'Letter', 1], [NO_CATEGORY, 'No category', 2]]);
 });
