@@ -352,7 +352,7 @@ function keyed({ sk, strokes, joins }, upm, hints) {
   // The key: the skeleton's signature, each stroke's branches, and its events in order with their sides.
   // A cut and a round terminal are drawn alike, and one soft cap can read as either at two stem widths.
   const kind = (/** @type {string} */ e) => (e === 'cut' || e === 'round' ? 'open' : e);
-  const key = `${signature(sk, kind)} :: ${strokes.map((st, k) => {
+  const key = `${signature(sk)} :: ${strokes.map((st, k) => {
     const ends = st.closed ? 'ring' : st.ends.map((e, i) => (e === 'meet' ? `meet ${st.meets.find((x) => x.end === i)?.host}${sideName(st.meets.find((x) => x.end === i)?.side ?? 0)}` : kind(e))).join('-');
     return `${k}(${st.branches.join('.')}) ${ends}: ${st.events.map((e) => `${e.kind}${e.kind === 'corner' ? '' : ` ${e.other}`}${sideName(e.side)}`).join(', ')}`;
   }).join('; ')}`;

@@ -1065,6 +1065,24 @@ test('#675: a blunter shoulder pairs with a clear corner at the other wall, from
     assert.deepEqual([...branch(layer).ends].sort(), ['cut', 'round'], `an off-centre tip from start ${i}`);
     for (const c of plan(layer).opened[0].contours) for (const s of c) if (!s.keep && s.kind === 'node' && s.y > 400) assert.ok(Math.abs(Math.abs(s.x) - 12) < 3, `start ${i}: the channel's edge at ${s.x}`);
   }
+  // Two soft shoulders alike, one of which turns just over 40° at some starts: both lie well inside the walls, so this is a round
+  // end. Without the limit of 0.85 the pair was read as a cut, 41 units off.
+  for (const [i, layer] of starts(bar(160, 0.5, 0.1, 0.1)).entries()) {
+    const through = /** @type {any} */ (inline.plan(layer, 'shape:*', { end: 'through', width: 12 }, { unitsPerEm: 1000 }));
+    assert.ok(through.ok, through.reason);
+    for (const c of through.opened[0].contours) for (const s of c) if (!s.keep && s.kind === 'node' && s.y > 400) assert.ok(Math.abs(Math.abs(s.x) - 6) < 3, `a deep soft cap from start ${i}: the channel's edge at ${s.x}`);
+  }
+  // A bent stroke cut at 50° at both ends: each end's corners are judged across the stroke at that end, not at the other.
+  const k50 = 50 * Math.tan((50 * Math.PI) / 180);
+  for (const [i, layer] of starts([[0, 0], [600 - k50, 0], [600 + k50, 100], [100, 100], [100, 600 + k50], [0, 600 - k50]]).entries()) assert.deepEqual(branch(layer).ends, ['cut', 'cut'], `an elbow from start ${i}`);
+  // Two weights of one lopsided cap, read as a cut in the light and as round in the bold: flow lines draw both, with the same points.
+  const light = bar(67.09, 0.3126, 0.7238, 0.2872, -0.0237), bold = bar(133.96, 0.358, 0.5969, 0.2916, -0.0237);
+  const layers = { light: makeLayer('g', 'light', 600, [{ closed: true, points: light }]), bold: makeLayer('g', 'bold', 600, [{ closed: true, points: bold }]) };
+  assert.notDeepEqual(branch(layers.light).ends, branch(layers.bold).ends, 'the two weights read their ends differently');
+  const flow = (/** @type {'light' | 'bold'} */ id) => /** @type {any} */ (fillLines.plan(layers[id], 'shape:*', { pattern: 'flow', count: 3 }, { unitsPerEm: 1000, glyphs: { g: { name: 'g', layers } }, master: { id, name: id } }));
+  const [fl, fb] = [flow('light'), flow('bold')];
+  assert.ok(fl.ok && fb.ok, fl.reason ?? fb.reason);
+  assert.deepEqual(fl.lines.map((/** @type {any[][]} */ l) => l.map((e) => e.length)), fb.lines.map((/** @type {any[][]} */ l) => l.map((e) => e.length)));
   // A side that turns twice, by 34° and then 48°, has both corners at one wall: no cut. Read as one, the channel went 59 units off.
   for (const [i, layer] of starts([[-80, 0], [80, 0], [80, 800], [68.8, 816.6], [37.1, 821, 'o'], [24, 856, 'o'], [0, 856, 'smooth'], [-64, 856, 'o'], [-80, 844.8, 'o'], [-80, 800]]).entries()) {
     assert.deepEqual([...branch(layer).ends].sort(), ['cut', 'round'], `a side that turns twice from start ${i}`);

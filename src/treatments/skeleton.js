@@ -144,11 +144,12 @@ export function skeletonOf(paths, { spacing, reach }) {
 
 /**
  * What must match between masters for their strands to correspond: each branch's ends and the
- * loops its walls run along, in order.
+ * loops its walls run along, in order. A cut and a round terminal count as one kind: every reader gives both the
+ * same points, and one soft cap can read as either at two stem widths.
  * @param {{ branches: Branch[] }} sk
- * @param {(end: string) => string} [kind] how an end is named; a reader that draws two kinds alike gives them one name
  */
-export function signature(sk, kind = (end) => end) {
+export function signature(sk) {
+  const kind = (/** @type {string} */ end) => (end === 'cut' || end === 'round' ? 'open' : end);
   return sk.branches.map((b) => (b.closed ? `ring ${b.walls.join('/')}` : `${b.ends.map(kind).join('-')} ${b.walls.join('/')}`)).join(', ');
 }
 
