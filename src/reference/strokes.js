@@ -318,7 +318,7 @@ function smoothed(chain, W, r = 3) {
  * the last points are laid on the line again, up to half a width short of the ink's edge.
  * @param {XY[]} pts @param {boolean} last the end to set: the last point or the first @param {number} wide the stroke's width
  * @param {(x: number, y: number) => boolean} inInk
- * @returns {{ short: number, from: number } | null} how far the end now lies from the ink's edge and how many points were set, or null where it was left alone
+ * @returns {{ short: number, from: number, to: number } | null} how far the end now lies from the ink's edge, how many points were set and the last point of the straight part, or null where it was left alone
  */
 function straightened(pts, last, wide, inInk) {
   const n = pts.length, at = (/** @type {number} */ k) => pts[last ? n - 1 - k : k];
@@ -344,7 +344,7 @@ function straightened(pts, last, wide, inInk) {
   const { mx, my, u, to } = line, off = (/** @type {XY} */ p) => (p[1] - my) * u[0] - (p[0] - mx) * u[1], down = (/** @type {XY} */ p) => (p[0] - mx) * u[0] + (p[1] - my) * u[1];
   if (Math.abs(off(at(0))) <= STRAY) return null;
   // A gentle curve strays from the line by no more than a pixel too: where the bow of the steady part, carried on, accounts for
-  // half of how far the end lies off, the end belongs to the curve.
+  // more than BOW of how far the end lies off, the end belongs to the curve.
   let s2 = 0, s3 = 0, bow = 0, size = 0;
   for (let k = from; k <= to; k++) { const s = down(at(k)); s2 += s * s; s3 += s * s * s; }
   const arch = (/** @type {number} */ s) => s * s - (s3 / s2) * s - s2 / (to - from + 1);
@@ -361,7 +361,20 @@ function straightened(pts, last, wide, inInk) {
   }
   const tip = Math.max(s0, edge - wide / 2);
   for (let k = 0; k < from; k++) { const s = s0 + ((tip - s0) * (from - k)) / from, p = at(k); p[0] = mx + u[0] * s; p[1] = my + u[1] * s; }
-  return { short: edge - tip, from };
+  return { short: edge - tip, from, to };
+}
+
+/**
+ * The width a straightened end takes: the stroke's usual one, or, where the stroke tapers, the width its straight part comes
+ * to at that end, on a line fitted through its widths, since a single one can be off.
+ * @param {number[]} widths of the straight part, from the end in @param {number} typical
+ */
+function endWidth(widths, typical) {
+  const n = widths.length, mid = (n - 1) / 2, mean = widths.reduce((a, b) => a + b, 0) / n;
+  let sw = 0, ss = 0;
+  widths.forEach((v, k) => { sw += (k - mid) * (v - mean); ss += (k - mid) ** 2; });
+  const w = mean - (sw / ss) * mid;
+  return Math.max(w, typical) <= RULE_GAP * Math.min(w, typical) ? typical : w;
 }
 
 /** @param {number} ax @param {number} ay @param {number} bx @param {number} by */
@@ -647,8 +660,8 @@ export function readStrokes(mask, W, H, box, tf, { maxHole = 60, minInk = 80, re
     const short = [0, 1].map((end) => {
       const set = !loop && free(chain[end ? chain.length - 1 : 0]) ? straightened(pts, end === 1, typical, inInk) : null;
       if (!set) return null;
-      // The width read in the hook is a corner's, not the stroke's, so the end takes the stroke's usual width.
-      const n = along.length, w0 = typical;
+      // The width read in the hook is a corner's, not the stroke's.
+      const n = along.length, w0 = endWidth(end ? along.slice(n - 1 - set.to, n - set.from).reverse() : along.slice(set.from, set.to + 1), typical);
       for (let k = 0; k < set.from; k++) along[end ? n - 1 - k : k] = w0;
       return set.short;
     });

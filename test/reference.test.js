@@ -410,8 +410,14 @@ test('#679: the square or slanted end of a straight stroke is read on its axis, 
   const taper = ends((a, b) => Math.abs(a) <= 75 && Math.abs(b) <= 13 - (a + 75) / 75, 25, [true, true]);
   for (const e of [taper.first, taper.last]) assert.ok(e.off < 1.6, `a tapered stroke's end ${e.off} off its axis`);
   // Cut 20° at both ends and nicked one width from each: the ends take the stroke's usual width, not the width at the nick.
-  const nicked = ends((a, b) => Math.abs(a - b * Math.tan((20 * Math.PI) / 180)) <= 75 && Math.abs(b) <= 12 - (Math.abs(Math.abs(a) - 51) < 4 ? 5 : 0), 70, [true, true]);
-  assert.ok(Math.abs(nicked.width - 24) < 2, `a nicked stroke 24 wide reads ${nicked.width} wide`);
+  // Nor, where the nick is shallower, the line through the widths there, which it pulls down by less than 18%.
+  for (const [cut, deg, at, deep] of [[20, 70, 51, 5], [40, 35, 48.6, 3]]) {
+    const nicked = ends((a, b) => Math.abs(a - b * Math.tan((cut * Math.PI) / 180)) <= 75 && Math.abs(b) <= 12 - (Math.abs(Math.abs(a) - at) < 4 ? deep : 0), deg, [true, true]);
+    assert.ok(Math.abs(nicked.width - 24) < 2, `a nicked stroke 24 wide, cut ${cut}°, reads ${nicked.width} wide`);
+  }
+  // A stroke that narrows from 36 to 12, cut 25° at both ends: its thin end takes the width the stroke has there, not its usual one.
+  const narrows = ends((a, b) => Math.abs(a - b * Math.tan((25 * Math.PI) / 180)) <= 85 && Math.abs(b) <= 12 - (a * 12) / 170, 60, [true, true]);
+  assert.ok(Math.min(...(narrows.widths ?? [narrows.width]).slice(-1)) < 18, `the thin end of a stroke 36 to 12 wide reads ${narrows.widths}`);
   // A thin arc, 40° of a circle of radius 200: it bows by under a pixel over the part a line is taken from, and its ends stay on it.
   const arc = new Uint8Array(N * N), [cx, cy] = [-11.4, 271.4];
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) arc[y * N + x] = Math.abs(Math.hypot(x + 0.5 - cx, y + 0.5 - cy) - 200) <= 3 && Math.abs(Math.atan2(cy - y - 0.5, x + 0.5 - cx) - Math.PI / 4) <= Math.PI / 9 ? 1 : 0;
