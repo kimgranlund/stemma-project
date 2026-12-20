@@ -1013,6 +1013,39 @@ test('roundCorner on a curved side: cut by arc length, and the radius drawn is r
   assert.ok(Math.abs(a.drawnRadius - 15) > 0.5, `drawnRadius ${a.drawnRadius} is the radius asked for; on a curved side it should be the circle actually drawn`);
 });
 
+test('#514: P, b and 4 keep their whole bowl, and an X is two strokes that cross, from any start node', () => {
+  const read = (/** @type {number[][][]} */ loops) => {
+    const paths = makeLayer('g', 'm', 500, loops.map((points) => ({ closed: true, points }))).paths;
+    const sk = skeletonOf(paths, { spacing: 8, reach: 10 });
+    assert.ok(!('reason' in sk), 'reason' in sk ? sk.reason : '');
+    const j = joinedSkeleton(/** @type {any} */ (sk), paths);
+    assert.ok(!('reason' in j), 'reason' in j ? j.reason : '');
+    return { sk: /** @type {any} */ (sk), j: /** @type {any} */ (j) };
+  };
+  const length = (/** @type {{ x: number, y: number }[]} */ p) => p.reduce((s, q, i) => (i ? s + Math.hypot(q.x - p[i - 1].x, q.y - p[i - 1].y) : 0), 0);
+  const turned = (/** @type {number[][]} */ l, /** @type {number} */ k) => [...l.slice(k % l.length), ...l.slice(0, k % l.length)];
+  // Square letters of stem 80: the stem's line is 700 long, and the bowl's the rectangle down the middle of its ink.
+  const P = [[[0, 0], [80, 0], [80, 300], [400, 300], [400, 700], [0, 700]], [[80, 380], [80, 620], [320, 620], [320, 380]]];
+  const b = [[[0, 0], [400, 0], [400, 420], [80, 420], [80, 700], [0, 700]], [[80, 80], [80, 340], [320, 340], [320, 80]]];
+  for (const [name, [outer, counter], long] of /** @type {[string, number[][][], number][]} */ ([['P', P, 700 - 40 + 320 + 320 + 320], ['b', b, 700 - 40 + 320 + 340 + 320]])) {
+    for (let i = 0; i < outer.length; i++) for (let k = 0; k < counter.length; k++) {
+      const { j } = read([turned(outer, i), turned(counter, k)]);
+      const all = j.strokes.reduce((/** @type {number} */ s, /** @type {any} */ x) => s + length(x.points), 0);
+      assert.ok(Math.abs(all - long) < 45, `${name} from nodes ${i} and ${k}: ${Math.round(all)} of centre line, drawn ${long}`);
+    }
+  }
+  const X = [[0, 0], [100, 0], [200, 280], [300, 0], [400, 0], [250, 350], [400, 700], [300, 700], [200, 420], [100, 700], [0, 700], [150, 350]];
+  for (let i = 0; i < X.length; i++) {
+    const { sk, j } = read([turned(X, i)]);
+    assert.equal(sk.branches.length, 4, `X from node ${i}: four arms, and no piece between them`);
+    assert.ok(sk.junctions.every((/** @type {any} */ J) => J.ends.every((/** @type {any} */ e) => sk.branches[e.branch])), 'every end at a junction names a branch that is there');
+    assert.equal(j.strokes.length, 2, `X from node ${i}: two strokes`);
+    for (const s of j.strokes) assert.ok(Math.abs(length(s.points) - Math.hypot(300, 700)) < 12, `an X stroke ${Math.round(length(s.points))} long`);
+    const r = /** @type {any} */ (inline.plan(makeLayer('g', 'm', 500, [{ closed: true, points: turned(X, i) }]), 'shape:*', { width: 15 }, { unitsPerEm: 1000 }));
+    assert.ok(r.ok, `an inline on the X from node ${i}: ${r.reason}`);
+  }
+});
+
 // Issue #461, slice 1: the skeleton with its joins, for an inline that follows the ink's centre line.
 test('#461 slice 1: joinedSkeleton carries centre lines through junctions: T, H, a crossing and a ring', () => {
   const read = (/** @type {number[][][]} */ loops) => {
@@ -1428,8 +1461,6 @@ test('#461 slice 2b: forms the inline cannot draw, and shapes its checks refuse,
     star.push([300 + 100 * Math.cos(c), 300 + 100 * Math.sin(c)], [300 + 280 * u[0] - 50 * v[0], 300 + 280 * u[1] - 50 * v[1]], [300 + 280 * u[0] + 50 * v[0], 300 + 280 * u[1] + 50 * v[1]]);
   }
   const cases = /** @type {[string, number[][][], RegExp, any?][]} */ ([
-    // An X: the skeleton's own reason.
-    ['X', [[[0, 0], [100, 0], [200, 280], [300, 0], [400, 0], [250, 350], [400, 700], [300, 700], [200, 420], [100, 700], [0, 700], [150, 350]]], /shorter than the junction it meets is wide/],
     ['asterisk', [star], /more than two strokes run through one join|cannot draw yet/],
     ['Y at 120°', [[[391.5, 181.7], [441.5, 268.3], [250, 378.9], [250, 600], [150, 600], [150, 378.9], [-41.5, 268.3], [8.5, 181.7], [200, 292.3]]], /cannot draw yet \(nothing runs through the join\) near 200, 350/],
     ['a T with a stem too thin', [[[0, 640], [190, 640], [190, 0], [210, 0], [210, 640], [400, 640], [400, 700], [0, 700]]], /too thin for an inline 15 wide: it needs 30, but is/, { width: 15 }],
