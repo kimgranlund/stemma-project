@@ -64,7 +64,10 @@ export function digestLater(font) {
 /** One "name=ULID" piece of a "# ids" line: the name runs up to the last "=", and the ULID is Crockford base 32. */
 const ID_PAIR = /^\s*(.+)=\s*([0-9A-HJKMNP-TV-Z]{26})\s*$/i;
 
-/** @typedef {{ line: string, by: import('../core/policy.js').CallerKind | 'view', error?: string, step?: 'file' }} ScriptEntry */
+/** @typedef {{ line: string, by: import('../core/policy.js').CallerKind | 'view', error?: string, stopped?: boolean, step?: 'file' }} ScriptEntry */
+
+/** An entry that did not run as the script's comment says it: a failed act, or an edit stopped before it ran, which a replay skips. @param {ScriptEntry} e */
+const notRun = (e) => (e.stopped ? `# not run (${e.by}, unseen change): ${e.line}` : `# failed (${e.by}): ${e.line}`);
 
 /**
  * @param {any} s the session state (sessionState.js)
@@ -147,9 +150,9 @@ export function scriptRecorder(s, { masterName }) {
      * right before it, so a replay, which runs as the person, runs it under the agent's row and holds it
      * again for the accept the script goes on to (src/core/policy.js). Every act of a caller that changes
      * nothing (ci) is marked the same way, so the script says who ran it and a replay refuses what was refused.
-     * @param {{ by?: import('../core/policy.js').CallerKind, before?: ReturnType<typeof viewNow>, error?: string, step?: 'file', held?: boolean }} [opts]
+     * @param {{ by?: import('../core/policy.js').CallerKind, before?: ReturnType<typeof viewNow>, error?: string, stopped?: boolean, step?: 'file', held?: boolean }} [opts]
      */
-    record(line, { by = 'person', before = viewNow(), error, step, held = false } = {}) {
+    record(line, { by = 'person', before = viewNow(), error, stopped, step, held = false } = {}) {
       // The ids belong to this act; whatever a replay queued for it is spent either way, even when
       // the act has no line (a tool that writes none).
       const ids = minted;
@@ -158,6 +161,8 @@ export function scriptRecorder(s, { masterName }) {
       if (!line) return;
       line = oneLine(line);
       const idsLine = ids.length ? { line: `# ids ${ids.map(([name, id]) => `${name}=${id}`).join(', ')}`, by } : null;
+      // An edit stopped before it ran made nothing, so it has no ids for the next act to take.
+      if (stopped) { s.script.push({ line, by, error, stopped }); return; }
       // A failed act that still created a glyph keeps its ids, so the replayed failure mints the same.
       // A marked act that failed (a CI run's refused edit) keeps its mark, so a replay refuses it again.
       if (error) { if (idsLine) s.script.push(idsLine); if (held) s.script.push({ line: `# by ${by}`, by }); s.script.push({ line, by, error }); return; }
@@ -251,7 +256,7 @@ export function scriptRecorder(s, { masterName }) {
       const entries = s.script.slice(startAt);
       if (!entries.some((e) => e.by !== 'view' && !e.line.startsWith('#'))) return null;
       const header = scriptHeader({ registry, used: [...used], project, from: await from() });
-      const lines = entries.map((e) => (e.error ? `# failed (${e.by}): ${e.line}` : e.step === 'file' ? `# ${e.line} (a project file step, not replayed)` : e.line));
+      const lines = entries.map((e) => (e.error ? notRun(e) : e.step === 'file' ? `# ${e.line} (a project file step, not replayed)` : e.line));
       const text = [header, ...lines].join('\n') + '\n';
       const committed = [header, ...entries.map(committedLine).filter((l) => l !== null)].join('\n') + '\n';
       return { text, committed };
@@ -267,7 +272,7 @@ export function scriptRecorder(s, { masterName }) {
     text({ by } = {}) {
       return s.script
         .filter((e) => !by || e.by === by || e.by === 'view')
-        .map((e) => (e.error ? `# failed (${e.by}): ${e.line}` : e.line))
+        .map((e) => (e.error ? notRun(e) : e.line))
         .join('\n');
     },
   };

@@ -119,7 +119,7 @@ test('during an answer, who landed a proposal decides its number: the designer\'
   ], { before: (i) => {
     if (i !== 1) return;
     s.tools.commit([...s.state.proposals.keys()][0]);
-    s.tools.edit(width(620).steps, { why: 'Mine', propose: true });
+    s.tools.edit([{ op: 'moveNodes', args: { ids: ['n2'], dx: 1, dy: 0 } }], { why: 'Mine', propose: true });
   } });
   await chat.send('tighten the n');
   assert.deepEqual(steps(s), [

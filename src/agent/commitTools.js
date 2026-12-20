@@ -6,8 +6,9 @@ import { runStepsOnGlyph, runStepsOnFont } from '../core/compose.js';
 import { glyphIdOf, glyphNameOf } from '../core/ids.js';
 import { readField, fieldChanges, fieldLabel, labelledFields } from '../core/projectFields.js';
 import { designspacePreview, designspaceLines } from './designspacePreview.js';
-import { layerInView, masterOfTarget, glyphNamed } from '../core/model.js';
-import { POLICY, callerLabel } from '../core/policy.js';
+import { layerInView, masterOfTarget, glyphNamed, settingsOf } from '../core/model.js';
+import { POLICY, callerLabel, decide } from '../core/policy.js';
+import { UnseenChange } from './unseen.js';
 import { turnStepCount } from './turnSteps.js';
 
 
@@ -265,9 +266,13 @@ export function commitTools(shared) {
       // the person left out: refuse before anything changes, and keep the proposal open.
       const broken = newlyBrokenComponents(changes);
       if (broken.length) throw componentRefusal(p, broken, new Set(Object.keys(after).map(follow)), changes);
-      s.proposals.delete(p.id);
       const accepted = Object.keys(changes);
       if (mastersAfter) entry.masters = { before: s.font.masters, after: mastersAfter };
+      // The chat's agent is stopped once before it writes over a change it has not been told of, whether it edits or accepts (unseen.js).
+      const unseen = turn == null ? null : shared.unseen.meets({ ...entry, ...(meta ? { meta } : {}) });
+      const asked = unseen && decide(who, { glyphs: accepted.length, unseen: true }, settingsOf(s.font).agent);
+      if (asked?.verdict === 'refuse') throw new UnseenChange(/** @type {string} */ (asked.reason), unseen);
+      s.proposals.delete(p.id);
       if (accepted.length || entry.masters || meta) {
         const orderBefore = Object.keys(s.font.glyphs);
         const fontBefore = s.font;

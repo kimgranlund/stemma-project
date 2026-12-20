@@ -12,7 +12,7 @@ import { splitWhy } from './pipeline.js';
 import { shortPaths } from '../core/shortPaths.js';
 import { jsonWord } from '../core/words.js';
 
-/** @typedef {{ line: string, by: string, error?: string, step?: 'file', answered?: { choice: number | null } }} ScriptEntry */
+/** @typedef {{ line: string, by: string, error?: string, stopped?: boolean, step?: 'file', answered?: { choice: number | null } }} ScriptEntry */
 
 /** A line whose why, after a lone -- or as --why "…", has its paths cut; the words of the act stay as they are. @param {string} line */
 function shortWhy(line) {
@@ -47,12 +47,12 @@ function askWithoutText(line) {
  * @param {ScriptEntry} entry
  * @returns {string | null}
  */
-export function committedLine({ line, by, error, step, answered }) {
+export function committedLine({ line, by, error, stopped, step, answered }) {
   const note = /^#\s*/.exec(line)?.[0] ?? '';
   const cmd = line.slice(note.length).split(/\s/, 1)[0].toLowerCase();
   // Without the colon of the whole copy's "# failed (agent): edit …": replayScript runs what follows one, and a bare
   // command is another act (accept takes the newest proposal).
-  if (error) return `# failed (${by})${Object.hasOwn(COMMAND_SPECS, cmd) ? ` ${cmd}` : ''}`;
+  if (error) return `# ${stopped ? 'not run' : 'failed'} (${by})${Object.hasOwn(COMMAND_SPECS, cmd) ? ` ${cmd}` : ''}`;
   if (note && cmd === 'request:') return null;
   if (cmd === 'ticket') return '# ticket (its text is not kept here)';
   if (/^(ids|by)$/.test(cmd) && note) return line;

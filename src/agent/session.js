@@ -159,6 +159,8 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
 
   const counters = { $c: 0, $p: 0, $q: 0 };
   const nextId = (prefix) => `${prefix}${++counters[prefix]}`;
+  /** Give back the number just taken, for an act that is stopped before anything holds it. */
+  const dropId = (/** @type {keyof typeof counters} */ prefix) => { counters[prefix]--; };
   /** A font opened: handles count from 1 again, as on the fresh session a saved script replays on. */
   const resetIds = () => { for (const k of Object.keys(counters)) counters[/** @type {keyof typeof counters} */ (k)] = 0; };
   // What the tool families and the canvas side share. tools and api are set below.
@@ -177,7 +179,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     stepAuthor: (by, { acceptedBy = null, turn = null } = {}) => ({ by, ...(acceptedBy ? { acceptedBy } : {}), ...(turn != null ? { turn } : {}) }),
     // What the chat's agent has not been told of the changes others made (unseen.js).
     unseen: createUnseen({ font: () => s.font }),
-    nextId, resetIds, tools: null, api: null, toolRefusal: /** @type {any} */ (null), toolNeeds: /** @type {Record<string, string[]>} */ ({}),
+    nextId, dropId, resetIds, tools: null, api: null, toolRefusal: /** @type {any} */ (null), toolNeeds: /** @type {Record<string, string[]>} */ ({}),
   };
   const families = { ...readTools(shared), ...outlineTools(shared), ...textTools(shared), ...editTools(shared), ...commitTools(shared), ...tuneTools(shared), ...projectTools(shared), ...questionTools(shared), ...ticketTools(shared), ...viewTools(shared), ...referenceTools(shared), ...systemTools(shared) };
   // A tool that declares needs asks the surface each time it is called, whoever calls it (a command line

@@ -6,6 +6,8 @@ import { createSession } from '../src/agent/session.js';
 import { createChat } from '../src/agent/chat.js';
 import { runCommand } from '../src/agent/cli.js';
 import { createUnseen } from '../src/agent/unseen.js';
+import { replayScript } from '../src/agent/scriptFile.js';
+import { registry } from '../src/kernel/index.js';
 import { turnEvents } from './support/sse.js';
 
 const HEAD = '[Changed since you last looked, not by you.';
@@ -192,13 +194,14 @@ test('a change of glyph order alone is told', () => {
   assert.deepEqual(lines(), ['- font: glyph order changed (Order)']);
 });
 
-test('the agent\'s own edit on top of a change it has not been told of leaves that change untold', async () => {
-  const s = fresh();
-  const move = ['edit', { steps: [{ op: 'moveNodes', args: { ids: ['n2'], dx: 0, dy: 5 } }], why: 'Lift' }];
-  const { chat, told } = chatOf(s, [[], [move], []], { 1: () => { drag(s, 'n2', 8); } });
-  await chat.send('look');
-  await chat.send('lift it');
-  assert.deepEqual(told(2), ['- n Light: point changed: n2 to (80, 13) (Drag, Lift)']);
+test('the agent\'s own change on top of one it has not been told of leaves that untold', () => {
+  const { font } = fresh();
+  const at = (/** @type {number} */ width) => ({ ...font.glyphs.n, layers: { ...font.glyphs.n.layers, 'm-light': { ...font.glyphs.n.layers['m-light'], width } } });
+  const { held, unseen, lines } = listOf(font);
+  held.font = /** @type {any} */ ({ ...font, glyphs: { ...font.glyphs, n: at(710) } });
+  unseen.moved({ label: 'Wider', glyphs: { n: { before: at(560), after: at(700) } } }, 'redo', false);
+  unseen.moved({ label: 'Own', glyphs: { n: { before: at(700), after: at(710) } } }, 'redo', true);
+  assert.deepEqual(lines(), ['- n Light: width 560 to 710 (Wider, Own)']);
 });
 
 test('a drag that lands while a tool waits is told after it', async () => {
@@ -349,4 +352,206 @@ test('one step that changes many kerning pairs is one part of a line: four named
   assert.deepEqual(note(200, 200), ['- Light: 40000 kerning pairs changed: a0 b0, a0 b1, a0 b2, a0 b3 and 39996 more (Looser)']);
   const took = performance.now() - start;
   assert.ok(took < 5000, `${Math.round(took)} ms for 40,000 pairs`);
+});
+
+// ---------------------------------------------------------------- stop once
+
+const results = (/** @type {any[]} */ request) => request.at(-1).content.filter((/** @type {any} */ c) => c.type === 'tool_result');
+
+test('an edit over a change the agent has not been told of is stopped once, whole, and told; sent again it applies', async () => {
+  const s = fresh();
+  const { chat, requests, told } = chatOf(s, [[edit(606, 'Tighten')], [edit(610, 'Tighter')], [edit(610, 'Tighter')], [['edit', { steps: [{ op: 'setWidth', args: { width: 612 } }], why: 'Held', propose: true }]], []], {
+    1: () => { runCommand(s, 'edit setWidth width=700 -- Wider'); },
+  });
+  await chat.send('tighten');
+  const after = results(requests[2])[0];
+  assert.equal(after.is_error, true);
+  assert.match(after.content, /^Not run, and the font was not changed: the agent has not been told of a change to what this edit writes\. Changed since you last looked:\n- n Light: width 606 to 700 \(Wider\)\nIf what you asked for still fits/);
+  assert.equal(told(2), null, 'the error told it, so no note repeats it');
+  assert.equal(results(requests[3])[0].is_error, undefined);
+  assert.deepEqual(s.state.undoStack.map((/** @type {any} */ e) => e.label), ['Tighten', 'Wider', 'Tighter']);
+  assert.ok(s.state.proposals.has('$p4'), `the stopped edit kept no number: ${[...s.state.proposals.keys()]}`);
+  assert.ok(!('stopped' in after), 'the API is sent no field of ours');
+});
+
+test('two edits in one model answer are both stopped, since the agent reads neither result before the second runs', async () => {
+  const s = fresh();
+  const { chat, requests } = chatOf(s, [[edit(606, 'A')], [edit(610, 'B'), edit(612, 'C')], []], { 1: () => { runCommand(s, 'edit setWidth width=700 -- Wider'); } });
+  await chat.send('tighten');
+  assert.deepEqual(results(requests[2]).map((/** @type {any} */ r) => r.is_error), [true, true]);
+  assert.equal(s.font.glyphs.n.layers['m-light'].width, 700);
+});
+
+test('an edit that writes other values applies, and the change is told after it', async () => {
+  const s = fresh();
+  const { chat, requests, told } = chatOf(s, [[edit(606, 'A')], [['edit', { steps: [{ op: 'moveNodes', args: { ids: ['n3'], dx: 0, dy: 4 } }], why: 'Lift' }], ['edit', { steps: [{ op: 'setWidth', master: 'Bold', args: { width: 650 } }], why: 'Bold' }]], []], {
+    1: () => { runCommand(s, 'edit setWidth width=700 -- Wider'); },
+  });
+  await chat.send('tighten');
+  assert.deepEqual(results(requests[2]).map((/** @type {any} */ r) => (r.is_error ? r.content : 'ok')), ['ok', 'ok']);
+  assert.deepEqual(told(2), ['- n Light: width 606 to 700 (Wider)']);
+});
+
+test('only the chat\'s own direct edits are stopped: not a typed line, a door, a replayed line or a proposal', async () => {
+  const s = fresh();
+  await chatOf(s, [[]]).chat.send('look');
+  await runCommand(s, 'edit setWidth width=700 -- Wider');
+  await runCommand(s, 'edit setWidth width=701 -- Mine again');
+  await s.asAgent(() => runCommand(s, 'edit setWidth width=702 -- Replayed'));
+  assert.ok((await s.asCaller('mcp', () => runCommand(s, 'edit setWidth width=703 -- Door'), { untilSettled: true })).proposal);
+  const stop = () => s.asCaller('agent', () => s.tools.edit([{ op: 'setWidth', args: { width: 704 } }], { why: 'Chat' }), { turn: 9 });
+  const open = [...s.state.proposals.keys()], log = s.state.log?.length;
+  assert.throws(stop, /Not run, and the font was not changed/);
+  assert.deepEqual([[...s.state.proposals.keys()], s.state.log?.length], [open, log], 'a stopped edit leaves no proposal and no log entry');
+  assert.ok(s.asCaller('agent', () => s.tools.edit([{ op: 'setWidth', args: { width: 704 } }], { why: 'Chat', propose: true }), { turn: 9 }).proposal);
+});
+
+test('a long note says the last change on its line too, and the agent may then write that value', async () => {
+  const s = fresh();
+  s.unseen.begin();
+  const names = Object.keys(s.font.glyphs).slice(0, 4);
+  for (let i = 0; i < 9; i++) await runCommand(s, `edit setKerningGroup glyphs=["${names[i % names.length]}"] side=${i % 2 ? 'left' : 'right'} group=${'group'.repeat(8)}${i} --master Light -- Group ${i}`);
+  await runCommand(s, 'edit setMaster master=Light metrics={"xHeight":510} -- Taller');
+  assert.match(s.unseen.tell() ?? '', /x-height 500 to 510/, 'told, so the agent may write it');
+  assert.doesNotThrow(() => s.asCaller('agent', () => s.tools.edit([{ op: 'setMaster', args: { master: 'Light', metrics: { xHeight: 520 } } }], { why: 'Own' }), { turn: 1 }));
+});
+
+test('what covers what: a renumbered layer, a new or deleted glyph, and two hands on one path', async () => {
+  const meets = async (/** @type {(run: (l: string) => Promise<any>, s: any) => any} */ theirs, /** @type {any} */ step) => {
+    const s = fresh();
+    s.unseen.begin();
+    await theirs((l) => runCommand(s, l), s);
+    try { s.asCaller('agent', () => s.tools.edit([step], { why: 'Chat' }), { turn: 1 }); return null; } catch (err) { if (err.name !== 'UnseenChange') throw err; return err.message.split('\n').slice(1, -1); }
+  };
+  const bold = { op: 'moveNodes', master: 'Bold', args: { ids: ['n4'], dx: 0, dy: 3 } };
+  assert.deepEqual(await meets(async (run) => { await run('edit renamePoints path=p1 map={"n2":"n3","n3":"n2"} --master Bold -- Ids'); await run('accept'); }, bold), ['- n Bold: redrawn or renumbered, so its point ids name other points (Ids)']);
+  assert.deepEqual(await meets((run) => run('edit createGlyph char=K -- New'), { op: 'setWidth', glyph: 'K', args: { width: 500 } }), ['- K: added (New)']);
+  assert.match((await meets((run) => run('edit setWidth width=700 --glyph o -- Wider'), { op: 'deleteGlyph', args: { glyph: 'o' } }) ?? [])[0], /^- o Light: width \d+ to 700 \(Wider\)$/);
+  assert.deepEqual(await meets((run) => run('edit setKerningPair first=n second=o value=-20 masters=["Light"] -- Kern'), { op: 'setKerningPair', args: { first: 'n', second: 'o', value: -30, masters: ['Light'] } }), ['- Light: kerning n o none to -20 (Kern)']);
+  assert.equal(await meets((run) => run('edit setKerningPair first=n second=o value=-20 masters=["Light"] -- Kern'), { op: 'setKerningPair', args: { first: 'o', second: 'n', value: -30, masters: ['Light'] } }), null);
+  const add = (/** @type {string} */ segment) => ({ op: 'insertNode', args: { segment, at: { arc: 0.5 } } });
+  assert.match((await meets((_, s) => s.tools.edit([add('s7')], { why: 'Mine' }), add('s2')) ?? [])[0], /^- n Light: points added: h23, n22, h24 \(Mine\)$/, 'where a point lands depends on the others of its path');
+  assert.deepEqual(await meets((run) => run('edit setWidth width=700 --master Bold -- Wider'), { op: 'deleteMaster', args: { master: 'Bold' } }), ['- n Bold: width 600 to 700 (Wider)'], 'deleting a master covers what changed in it');
+  assert.match((await meets((_, s) => s.tools.edit([{ op: 'setDerivedStyle', args: { target: 'm-light', recipe: { angle: 9 } } }], { why: 'Slant' }), { op: 'setDerivedStyle', args: { target: 'm-light', recipe: { angle: 12 } } }) ?? [])[0], /^- font: derived styles changed \(Slant\)$/);
+});
+
+test('a stop is no malformed call: three in a row do not end the answer', async () => {
+  const s = fresh();
+  let w = 700;
+  const wider = () => { runCommand(s, `edit setWidth width=${++w} -- Wider ${w}`); };
+  const { chat } = chatOf(s, [[edit(606, 'A')], [edit(610, 'B')], [edit(610, 'B')], [edit(610, 'B')], [edit(610, 'B')], [edit(610, 'B')], []], { 1: wider, 2: wider, 3: wider, 4: wider });
+  assert.equal(await chat.send('tighten'), true);
+  assert.equal(s.state.undoStack.at(-1).label, 'B');
+});
+
+test('a stopped edit is a comment in both copies of the script, and a replay skips it', async () => {
+  const s = fresh();
+  const start = structuredClone(s.font);
+  s.loadFont(structuredClone(start), { glyph: 'n' });
+  const { chat } = chatOf(s, [[edit(606, 'A')], [edit(610, 'Tighten for Ada')], []], { 1: () => { runCommand(s, 'edit setWidth width=700 -- Wider'); } });
+  await chat.send('tighten');
+  const { text, committed } = await s.scriptFile();
+  assert.match(text, /^# not run \(agent, unseen change\): edit \[.*Tighten for Ada$/m);
+  assert.match(committed, /^# not run \(agent\) edit$/m);
+  for (const t of [text, committed]) {
+    const again = fresh();
+    again.loadFont(structuredClone(start), { glyph: 'n' });
+    assert.deepEqual((await replayScript(t, { registry, run: (line) => runCommand(again, line, { record: false }) })).failures, []);
+    assert.equal(again.font.glyphs.n.layers['m-light'].width, 700);
+    assert.equal(again.state.undoStack.length, 2);
+  }
+});
+
+test('the agent accepting a proposal over a change it has not been told of is stopped once too, and the proposal stays open', async () => {
+  const s = fresh();
+  const held = ['edit', { .../** @type {any} */ (edit(610, 'Held')[1]), propose: true }];
+  const { chat, requests } = chatOf(s, [[held], [['commit', { proposal: '$p1' }]], [['commit', { proposal: '$p1' }]], []], { 1: () => { runCommand(s, 'edit setWidth width=700 -- Wider'); } });
+  await chat.send('propose, then accept it');
+  const [first] = results(requests[2]);
+  assert.equal(first.is_error, true);
+  assert.match(first.content, /- n Light: width \d+ to 700 \(Wider\)/);
+  assert.equal(results(requests[3])[0].is_error, undefined, results(requests[3])[0].content);
+  assert.equal(s.font.glyphs.n.layers['m-light'].width, 610);
+  const t = fresh();
+  const open = chatOf(t, [[held], [['commit', { proposal: '$p1' }]], []], { 1: () => { runCommand(t, 'edit setWidth width=700 -- Wider'); } });
+  await open.chat.send('propose, then accept it');
+  assert.ok(t.state.proposals.has('$p1'));
+  await runCommand(t, 'accept $p1');
+  assert.equal(t.font.glyphs.n.layers['m-light'].width, 610, 'the designer accepts it without a stop');
+});
+
+test('a stop names every change it covers, and the next note repeats none of it', async () => {
+  const s = fresh();
+  const { chat, told, requests } = chatOf(s, [[['edit', { steps: [{ op: 'setWidth', glyph: 'K', args: { width: 500 } }], why: 'K' }]], []], { 0: () => { runCommand(s, 'edit createGlyph char=K -- New'); } });
+  await chat.send('set K');
+  assert.match(results(requests[1])[0].content, /\n- K: added \(New\)\n/);
+  assert.equal(told(1), null);
+  await chat.send('go on');
+  assert.equal(told(2), null);
+});
+
+test('past ten, a stop names the rest and they count as told; a step of many glyphs stops an edit to any of them', () => {
+  const font = createSampleFont();
+  const glyph = (/** @type {number} */ i, /** @type {number} */ width) => ({ ...font.glyphs.n, id: `g${i}`, name: `g${i}`, layers: { 'm-light': { ...font.glyphs.n.layers['m-light'], width } } });
+  const sides = (/** @type {number} */ from, /** @type {number} */ to, /** @type {number} */ a, /** @type {number} */ b) => Object.fromEntries(Array.from({ length: to - from }, (_, i) => [`g${from + i}`, { before: glyph(from + i, a), after: glyph(from + i, b) }]));
+  const glyphs = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`g${i}`, glyph(i, 700)]));
+  const { unseen, lines: note } = listOf({ ...font, glyphs });
+  unseen.moved({ label: 'Some', glyphs: sides(0, 15, 600, 700) }, 'redo', false);
+  unseen.moved({ label: 'Many', glyphs: sides(20, 60, 600, 700) }, 'redo', false);
+  assert.equal(unseen.meets({ label: 'Own', glyphs: sides(15, 20, 700, 710) }), null);
+  const hit = unseen.meets({ label: 'Own', glyphs: sides(0, 15, 700, 710) });
+  assert.equal(hit?.length, 11);
+  assert.equal(hit?.at(-1), 'and in 5 more: g10 Light, g11 Light, g12 Light, g13 Light, g14 Light');
+  assert.deepEqual(unseen.meets({ label: 'Own', glyphs: sides(59, 60, 700, 710) }), [`40 glyphs changed: ${Array.from({ length: 40 }, (_, i) => `g${20 + i}`).join(', ')} (Many)`]);
+  assert.equal(note(), null, 'all of it is told');
+  const past = listOf({ ...font, glyphs });
+  past.unseen.moved({ label: 'Some', glyphs: sides(0, 12, 600, 700) }, 'redo', false);
+  past.unseen.moved({ label: 'Many', glyphs: sides(12, 34, 600, 700) }, 'redo', false);
+  assert.equal(past.unseen.meets({ label: 'Own', glyphs: sides(0, 34, 700, 710) })?.at(-1), `and in 3 more: g10 Light, g11 Light, 22 glyphs changed: ${Array.from({ length: 22 }, (_, i) => `g${12 + i}`).join(', ')}`);
+  for (let i = 0; i < 25; i++) unseen.moved({ label: 'One', glyphs: sides(i, i + 1, 600, 700) }, 'redo', false);
+  const wide = { label: 'Own', glyphs: sides(0, 40, 700, 710) };
+  assert.equal(unseen.meets(wide)?.[0], 'g0 Light: width 600 to 700 (One)', 'the agent\'s own step of many glyphs is read value by value');
+  unseen.end(false);
+  assert.equal(note()?.length, 11, 'an answer dropped right after a stop has told nothing');
+});
+
+test('a master the designer added or deleted covers its layer in every glyph, and deleting one covers what changed in it', () => {
+  const { font } = fresh();
+  const n = font.glyphs.n, [light, bold] = font.masters;
+  const wider = { ...n, layers: { ...n.layers, 'm-bold': { ...n.layers['m-bold'], width: 900 } } };
+  const gone = { ...n, layers: { 'm-light': n.layers['m-light'] } };
+  const added = listOf(font);
+  added.unseen.moved({ label: 'New', glyphs: { n: { before: gone, after: n } }, masters: { before: [light], after: [light, bold] } }, 'redo', false);
+  assert.deepEqual(added.unseen.meets({ label: 'Own', glyphs: { n: { before: n, after: wider } } }), ['Bold: added (New)']);
+  const { held, unseen } = listOf(font);
+  held.font = /** @type {any} */ ({ ...font, glyphs: { ...font.glyphs, n: wider } });
+  unseen.moved({ label: 'Wider', glyphs: { n: { before: n, after: wider } } }, 'redo', false);
+  assert.match(unseen.meets({ label: 'Own', glyphs: { n: { before: wider, after: gone } }, masters: { before: [light, bold], after: [light] } })?.[0] ?? '', /^n Bold: width \d+ to 900 \(Wider\)$/);
+});
+
+test('what a stop named in a dropped answer is untold again, and the next answer\'s note says it', async () => {
+  const s = fresh();
+  const { chat, told } = chatOf(s, [[edit(606, 'A')], [edit(610, 'B')], new Error('the line dropped'), []], { 1: () => { runCommand(s, 'edit setWidth width=700 -- Wider'); } });
+  assert.equal(await chat.send('tighten'), false);
+  await chat.send('try again');
+  assert.equal(told(3)?.length, 1);
+  assert.match(told(3)?.[0] ?? '', /^- n Light: width 560 to 700 \(A, Wider\)$/);
+});
+
+test('a stopped call has no command line in the transcript, so a replay of it runs nothing', async () => {
+  const s = fresh();
+  const { chat } = chatOf(s, [[edit(606, 'A')], [edit(610, 'B')], []], { 1: () => { runCommand(s, 'edit setWidth width=700 -- Wider'); } });
+  await chat.send('tighten');
+  assert.deepEqual(chat.transcript.filter((/** @type {any} */ e) => e.tool).map((/** @type {any} */ e) => [e.isError, e.cli === null]), [[false, false], [true, true]]);
+});
+
+test('a value the designer changes again after a stop named it is told again', () => {
+  const { font } = fresh();
+  const at = (/** @type {number} */ width) => ({ ...font.glyphs.n, layers: { ...font.glyphs.n.layers, 'm-light': { ...font.glyphs.n.layers['m-light'], width } } });
+  const { held, unseen, lines } = listOf(font);
+  const theirs = (/** @type {number} */ from, /** @type {number} */ to) => { held.font = /** @type {any} */ ({ ...font, glyphs: { ...font.glyphs, n: at(to) } }); unseen.moved({ label: `To ${to}`, glyphs: { n: { before: at(from), after: at(to) } } }, 'redo', false); };
+  theirs(560, 700);
+  assert.equal(unseen.meets({ label: 'Own', glyphs: { n: { before: at(700), after: at(610) } } })?.length, 1);
+  theirs(700, 720);
+  assert.deepEqual(lines(), ['- n Light: width 560 to 720 (To 700, To 720)']);
 });

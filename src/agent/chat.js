@@ -222,13 +222,14 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     for (const b of blocks) {
       const why = refusal(b);
       // A refused call has no CLI line: it changed nothing, and a replayed script must not run it.
-      /** @type {{ isError: boolean, content: any, cli: string | null, refused?: boolean, surface?: boolean }} */
+      /** @type {{ isError: boolean, content: any, cli: string | null, refused?: boolean, surface?: boolean, stopped?: boolean }} */
       const r = why ? { isError: true, content: why, cli: null, refused: true } : await tools.dispatch(session, b.name, b.input, { turn: chat.turn });
-      chat.transcript.push({ tool: b.name, input: b.input, cli: r.cli, isError: r.isError, ...(r.refused ? { refused: true } : {}) });
+      chat.transcript.push({ tool: b.name, input: b.input, cli: r.stopped ? null : r.cli, isError: r.isError, ...(r.refused ? { refused: true } : {}) });
       emit({ type: 'tool', name: b.name, input: b.input, cli: r.cli, isError: r.isError, result: toolResultText(r.content), ...(r.refused ? { refused: true } : {}) });
       if (b.name === 'skill' && b.input?.name && !r.isError) activate(session.skills.get(b.input.name));
+      // stopped: the edit met a change the agent had not been told of; its next try applies, so it counts as neither too.
       // surface: the surface lacks what the tool needs (src/surfaces/); counted neither as malformed nor as a skill refusal.
-      results.push({ type: 'tool_result', tool_use_id: b.id, content: r.content, ...(r.isError ? { is_error: true } : {}), ...(r.refused ? { refused: true } : {}), ...(r.surface ? { surface: true } : {}) });
+      results.push({ type: 'tool_result', tool_use_id: b.id, content: r.content, ...(r.isError ? { is_error: true } : {}), ...(r.refused ? { refused: true } : {}), ...(r.surface ? { surface: true } : {}), ...(r.stopped ? { stopped: true } : {}) });
     }
     return results;
   }
@@ -417,12 +418,12 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
           // Skill refusals are counted apart from malformed calls, with their own limit and message.
           // A surface refusal is the surface's, not the skill's: it leaves the skill count where it was
           // and has its own, so a model that keeps asking for what the surface lacks is stopped too.
-          const real = results.filter((r) => !r.refused && !r.surface);
+          const real = results.filter((r) => !r.refused && !r.surface && !r.stopped);
           const skillRefused = results.some((r) => r.refused);
           refusals = real.length ? 0 : skillRefused ? refusals + 1 : refusals;
-          surfaceRounds = real.length || skillRefused ? 0 : surfaceRounds + 1;
+          surfaceRounds = real.length || skillRefused || results.some((r) => r.stopped) ? 0 : surfaceRounds + 1;
           repairs = real.length && real.every((r) => r.is_error) ? repairs + 1 : (real.length ? 0 : repairs);
-          const sent = capToolImages(results.map(({ refused, surface, ...r }) => r), pending);
+          const sent = capToolImages(results.map(({ refused, surface, stopped, ...r }) => r), pending);
           const left = lim.maxRounds - rounds;
           // After the results: every call of this answer ran before the agent reads any of them.
           const userContent = [...sent, ...changeBlocks(), ...(left > 0 && left <= lim.warnRounds ? [budgetNote(left)] : [])];

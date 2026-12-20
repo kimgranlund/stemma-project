@@ -20,6 +20,7 @@ import { labelledFields } from '../core/projectFields.js';
 import { EXAMPLES, fmtLength, kerningSummary, describeSteps, noGlyph } from './toolOutput.js';
 import { pathOps } from '../pathops/index.js';
 import { idEpochsOf, argGlyphIdsOf } from './commitTools.js';
+import { UnseenChange } from './unseen.js';
 import { decide } from '../core/policy.js';
 import { designspacePreview } from './designspacePreview.js';
 import { editDiff, diffText } from './diffFormat.js';
@@ -395,7 +396,12 @@ export function editTools(shared) {
       if (!propose && !held) {
         s.proposals.set(id, proposal);
         s.log.push({ tool: 'edit', proposal: id, steps, why: proposal.why, direct: true, by: caller });
-        const c = shared.tools.commit(id, { caller, turn });
+        let c;
+        try { c = shared.tools.commit(id, { caller, turn }); } catch (err) {
+          // Stopped before it landed: it leaves no proposal, log entry or number behind.
+          if (err instanceof UnseenChange) { s.proposals.delete(id); s.log.pop(); shared.dropId('$p'); }
+          throw err;
+        }
         return { applied: true, why: proposal.why, glyphs: c.accepted, ...extra, masters, stale: c.stale, steps: steps.length, undoLabel: c.undoLabel, glyphInView: s.glyph, warnings: warningText };
       }
       // Who made it: a caller that may not accept may still reject its own (commitTools).
