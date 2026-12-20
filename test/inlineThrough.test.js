@@ -176,6 +176,28 @@ test('#519: a round end opens on the stroke\'s centre line from whichever node i
   }
 });
 
+test('#670: a soft cap opens on the stroke\'s axis, whatever its shape, its stem and the node its path starts at', () => {
+  /** A stroke whose caps are q of their half width deep, with handles h of each side long. */
+  const soft = (/** @type {number} */ s, /** @type {number} */ q, /** @type {number} */ h) => {
+    const r = s / 2, y = q * r, k = r * h, l = y * h, t = 500;
+    return [[r, 0], [r, t], [r, t + l, 'o'], [k, t + y, 'o'], [0, t + y, 'smooth'], [-k, t + y, 'o'], [-r, t + l, 'o'], [-r, t], [-r, 0], [-r, -l, 'o'], [-k, -y, 'o'], [0, -y, 'smooth'], [k, -y, 'o'], [r, -l, 'o']];
+  };
+  for (const h of [0.35, 0.45, K, 0.75]) for (const q of [0.15, 0.3, 0.44, 0.6, 1]) {
+    const starts = soft(80, q, h).flatMap((p, i) => (p[2] === 'o' ? [] : [i]));
+    for (const i of starts) {
+      const [light, bold] = [80, 200].map((s) => { const p = soft(s, q, h); return [[...p.slice(i), ...p.slice(0, i)]]; });
+      const out = drawn(light, bold, { width: '0.1stem' }), at = `depth ${q}, handles ${h.toFixed(2)}, from node ${i}`;
+      for (const d of out) {
+        assert.equal(d.reason, undefined, at);
+        const cut = d.plan.opened[0].contours.flat().filter((/** @type {any} */ p) => !p.keep && p.kind === 'node');
+        assert.ok(cut.length >= 4, at);
+        for (const p of cut) assert.ok(Math.abs(Math.abs(p.x) - d.plan.width / 2) < 0.7, `${at}: ${p.x}, ${p.y} is off the axis`);
+      }
+      assert.deepEqual(checkCompatibility({ a: out[0].layer, b: out[1].layer }), [], at);
+    }
+  }
+});
+
 test('#519: the grid test fails for a stopped channel, for contours in another order or start, and for the wrong arc', () => {
   const at = FIXTURES.H, [a, b] = drawn(at(80).loops, at(120).loops), w = a.plan.width;
   const [stopped] = drawn(at(80).loops, at(120).loops, { end: 'stop' });
