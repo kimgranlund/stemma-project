@@ -33,7 +33,7 @@ const PATTERNS = ['concentric', 'flow', 'hatch'];
 const POINTS = 64; // points per line edge, the same in every master
 const STEPS = 12; // line pieces per curve when measuring distances
 const SAMPLES = 9; // exact distance samples along each spoke
-const SLANTED = 1.5; // stroke widths at most that a line along a cut end counts for in the stem
+const SLANTED = 1 / Math.cos((50 * Math.PI) / 180); // stroke widths a line along a cut of 50° is long
 const LOOP_REACH = 12; // edges ahead each edge of a line is checked against for a small loop
 const SKELETON_SPACING = 125; // a skeleton samples the outline every em / this many units
 
@@ -260,8 +260,9 @@ function planFlow(layer, parts, { count, params, env, where, paths, flat, overla
 }
 
 /**
- * The widest line across a branch. Lines along a steep cut are far longer than the stroke is wide, so from a cut end in
- * they count for no more than SLANTED times the width square to the middle line, up to the first line that is no longer than that.
+ * The widest line across a branch. Lines along a cut of more than 50° are far longer than the stroke is wide, and the same end
+ * can read as round in another master, with no such lines. So from such an end in, each line counts for the width square to
+ * the middle line, up to the first that lies square to it.
  * @param {{ a: Vec[], b: Vec[], ends: string[] }} branch
  */
 function widestOf({ a, b, ends }) {
@@ -269,12 +270,13 @@ function widestOf({ a, b, ends }) {
   for (const end of [0, 1]) for (let k = 0; ends[end] === 'cut' && k < n; k++) {
     const i = end ? n - 1 - k : k, p = Math.max(0, i - 1), q = Math.min(n - 1, i + 1);
     const tx = a[q].x + b[q].x - a[p].x - b[p].x, ty = a[q].y + b[q].y - a[p].y - b[p].y;
-    const most = (SLANTED * Math.abs((b[i].x - a[i].x) * ty - (b[i].y - a[i].y) * tx)) / (Math.hypot(tx, ty) || 1);
-    if (wide[i] <= most) break;
-    wide[i] = most;
+    const square = Math.abs((b[i].x - a[i].x) * ty - (b[i].y - a[i].y) * tx) / (Math.hypot(tx, ty) || 1);
+    if (wide[i] <= square * (k ? 1.01 : SLANTED)) break;
+    wide[i] = square;
   }
   return Math.max(...wide);
 }
+
 /** "3 branches" from a signature. @param {string} sig */
 const branchCount = (sig) => { const n = sig ? sig.split(', ').length : 0; return `${n} branch${n === 1 ? '' : 'es'}`; };
 

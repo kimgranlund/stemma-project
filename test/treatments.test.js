@@ -1083,11 +1083,20 @@ test('#675: a blunter shoulder pairs with a clear corner at the other wall, from
   const [fl, fb] = [flow('light'), flow('bold')];
   assert.ok(fl.ok && fb.ok, fl.reason ?? fb.reason);
   assert.deepEqual(fl.lines.map((/** @type {any[][]} */ l) => l.map((e) => e.length)), fb.lines.map((/** @type {any[][]} */ l) => l.map((e) => e.length)));
-  // A 51° cut is a slanted line 1.6 times as long as the stroke is wide: the default strand weight comes from the stroke, so eight still fit.
-  for (const deg of [51, 54]) {
-    const k = 40 * Math.tan((deg * Math.PI) / 180), cut = fillLines.plan(makeLayer('g', 'm', 600, [{ closed: true, points: [[0, 0], [80, 0], [80, 400 + k], [0, 400 - k]] }]), 'shape:*', { pattern: 'flow' }, { unitsPerEm: 1000 });
-    assert.ok(cut.ok, `flow lines on a ${deg}° cut: ${/** @type {any} */ (cut).reason}`);
+  // The line along a 51° cut is 1.6 times as long as the stroke is wide: the default strand weight comes from the stroke, so eight
+  // still fit, with one end cut or both.
+  const slant = (/** @type {number} */ s, /** @type {number} */ h, /** @type {number} */ deg, both = false) => { const k = (s / 2) * Math.tan((deg * Math.PI) / 180), f = both ? k : 0; return [[0, -f], [s, f], [s, h + k], [0, h - k]]; };
+  for (const deg of [51, 54]) for (const both of [false, true]) {
+    const cut = /** @type {any} */ (fillLines.plan(makeLayer('g', 'm', 600, [{ closed: true, points: slant(80, 400, deg, both) }]), 'shape:*', { pattern: 'flow' }, { unitsPerEm: 1000 }));
+    assert.ok(cut.ok, `flow lines on a ${deg}° cut: ${cut.reason}`);
+    assert.ok(Math.abs(cut.stem - 80) < 2, `a ${deg}° cut: a stem 80 wide reads ${cut.stem}`);
   }
+  // One cut of 59° that reads as round in the light and as a cut in the bold: the strands take the same share of both.
+  const thin = slant(48.93, 4.263 * 48.93, 58.993), thick = slant(104.75, 4.263 * 104.75, 58.993);
+  const two = { thin: makeLayer('g', 'thin', 600, [{ closed: true, points: thin }]), thick: makeLayer('g', 'thick', 600, [{ closed: true, points: thick }]) };
+  assert.notDeepEqual(branch(two.thin).ends, branch(two.thick).ends, 'the two weights read their cut differently');
+  const share = (/** @type {'thin' | 'thick'} */ id, /** @type {number} */ s) => { const r = /** @type {any} */ (fillLines.plan(two[id], 'shape:*', { pattern: 'flow' }, { unitsPerEm: 1000, glyphs: { g: { name: 'g', layers: two } }, master: { id, name: id } })); assert.ok(r.ok, r.reason); return r.weight / s; };
+  assert.ok(Math.abs(share('thick', 104.75) / share('thin', 48.93) - 1) < 0.05, 'the strands are as heavy for their stroke in both weights');
   // A side that turns twice, by 34° and then 48°, has both corners at one wall: no cut. Read as one, the channel went 59 units off.
   for (const [i, layer] of starts([[-80, 0], [80, 0], [80, 800], [68.8, 816.6], [37.1, 821, 'o'], [24, 856, 'o'], [0, 856, 'smooth'], [-64, 856, 'o'], [-80, 844.8, 'o'], [-80, 800]]).entries()) {
     assert.deepEqual([...branch(layer).ends].sort(), ['cut', 'round'], `a side that turns twice from start ${i}`);
