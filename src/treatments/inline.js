@@ -1243,13 +1243,20 @@ function rayHit(p, dir, line, closed) {
   return best;
 }
 
-/** The crossing of two polylines nearest a point. @param {P[]} a @param {boolean} ac @param {P[]} b @param {boolean} bc @param {P} near */
+/**
+ * The crossing of two polylines nearest a point. It is searched from the first line's part nearest the point outward,
+ * and a segment farther off than the best crossing so far is passed over, so a long line costs little more than a short one.
+ * @param {P[]} a @param {boolean} ac @param {P[]} b @param {boolean} bc @param {P} near
+ */
 function nearestCrossing(a, ac, b, bc, near) {
-  let best = null, bd = Infinity;
-  for (let i = 0; i < (ac ? a.length : a.length - 1); i++) {
-    const p = a[i], q = a[(i + 1) % a.length];
+  const na = ac ? a.length : a.length - 1, nb = bc ? b.length : b.length - 1;
+  let best = null, bd = Infinity, from = 0, fd = Infinity;
+  for (let i = 0; i < na; i++) { const d = norm(a[i].x - near.x, a[i].y - near.y); if (d < fd) { fd = d; from = i; } }
+  for (let m = 0; m < na; m++) {
+    const i = (from + (m % 2 ? na - (m + 1) / 2 : m / 2)) % na, p = a[i], q = a[(i + 1) % a.length];
     const x0 = Math.min(p.x, q.x), x1 = Math.max(p.x, q.x), y0 = Math.min(p.y, q.y), y1 = Math.max(p.y, q.y);
-    for (let k = 0; k < (bc ? b.length : b.length - 1); k++) {
+    if (x0 - near.x > bd || near.x - x1 > bd || y0 - near.y > bd || near.y - y1 > bd) continue;
+    for (let k = 0; k < nb; k++) {
       const r = b[k], s = b[(k + 1) % b.length];
       if ((r.x < x0 && s.x < x0) || (r.x > x1 && s.x > x1) || (r.y < y0 && s.y < y0) || (r.y > y1 && s.y > y1)) continue; // their boxes are apart
       const x = lineIntersection(p, { x: q.x - p.x, y: q.y - p.y }, r, { x: s.x - r.x, y: s.y - r.y });
