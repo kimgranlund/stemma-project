@@ -467,6 +467,26 @@ test('#680: a cap cut at its node reaches the ink\'s edge past a knot of unread 
   assert.ok(closing.x > 84, `the 6 closes at x ${closing.x}`);
 });
 
+test('#686: a stroke that really slants by a few degrees keeps its slant, and one a hair off level or plumb is made exact', async () => {
+  const { readStrokes } = await import('../src/reference/strokes.js');
+  const N = 260;
+  /** How far apart the two ends of a bar 160 pixels long lie across level (or plumb), in pixels. @param {number} deg @param {number} w @param {boolean} upright @param {number} scale */
+  const rise = (deg, w, upright, scale) => {
+    const t = ((deg + (upright ? 90 : 0)) * Math.PI) / 180, c = Math.cos(t), s = Math.sin(t), m = new Uint8Array(N * N);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const dx = x + 0.5 - 130, dy = y + 0.5 - 130; m[y * N + x] = Math.abs(dx * c + dy * s) <= 80 && Math.abs(dy * c - dx * s) <= w / 2 ? 1 : 0; }
+    const tf = { scale, toUnits: (/** @type {{ x: number, y: number }} */ p) => ({ x: scale * p.x, y: 700 - scale * p.y }) };
+    const { strokes } = readStrokes(m, N, N, { x0: 0, y0: 0, x1: N, y1: N }, tf, { reach: [true, true] });
+    assert.equal(strokes.length, 1);
+    const p = strokes[0].points, k = upright ? 0 : 1;
+    return Math.abs(Number(p[0][k]) - Number(p[p.length - 1][k])) / scale;
+  };
+  for (const scale of [0.25, 1, 4]) for (const upright of [false, true]) for (const w of [16, 18]) {
+    const name = `${w} wide, ${upright ? 'upright' : 'level'}, ${scale} units a pixel`;
+    assert.ok(Math.abs(rise(5, w, upright, scale) - 160 * Math.sin((5 * Math.PI) / 180)) < 4, `5° off, ${name}: ${rise(5, w, upright, scale)} pixels across`);
+    assert.equal(rise(0.6, w, upright, scale), 0, `0.6° off, ${name}`);
+  }
+});
+
 // Issue #499: parallel lines are measured across them, so a hatch can be rebuilt at their angle, pitch and weight.
 test('line-fill (#499): rings hatched at any angle read their angle within 1°, pitch within 0.4 px and weight within 0.5 px', async () => {
   const { lineFillOf } = await import('../src/reference/linefill.js');
