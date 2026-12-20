@@ -11,7 +11,7 @@
 //        │ ┌─┘      └─┐ │          are cut on the host's near edge and those two points go into
 //        └─┘          └─┘          it; where two strokes cross, each one's edges cut the other's.
 //                                  The outline is built by construction, with no general boolean,
-// so its point count follows from the join forms: a host with meets, a right-angle crossing, and
+// so its point count follows from the join forms: a host with meets, a crossing, and
 // a ring with meets. Any other form is refused by name.
 //
 // Every master reads its own strokes and finds its own events along each (its ends, joins and

@@ -1592,6 +1592,8 @@ test('#514: an inline draws a stroke that crosses itself (a 4, and an hourglass 
   // A ring that crosses itself has no inside: wherever its outline starts, it runs the same way and is offset to the same side.
   for (const offset of [0, '0.1stem']) {
     const [outer, ...rest] = letters.hourglass(60), first = inlineGlyph([outer, ...rest]).plan('m-light', { offset });
+    // It runs up the diagonal from 400, 0 to 0, 600, which the other crosses from its right; 6 to the right of it is 7.2 across: in the channel there, and in an island as far to its left.
+    if (offset) assert.deepEqual([307.2, 292.8].map((x) => first.loops.filter((/** @type {any[]} */ l) => pointInPolygonOf({ x, y: 150 }, l)).length), [1, 2], 'the offset is to the right of the way it runs');
     for (let n = 1; n < 6; n++) {
       const r = inlineGlyph([[...outer.slice(n), ...outer.slice(0, n)], ...rest]).plan('m-light', { offset });
       assert.ok(r.ok, r.reason);
