@@ -1,6 +1,7 @@
 // The session's API: what the page, the CLI, the chat and the file service call, beside the
 // tools. Split from session.js; it reads the state and helpers the tool families share.
 
+import { plainLines } from './turnSteps.js';
 import { SurfaceRefusal } from '../core/registry.js';
 import { registry } from '../kernel/index.js';
 import { parseAddress, masterById, findPoint, settingsOf, layerInView, defaultMasterOf, glyphNamed } from '../core/model.js';
@@ -265,7 +266,8 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
     undoTurn(action, turn) {
       const before = script.begin();
       const r = tools.history(action, { turn });
-      for (let n = r[action].length; n > 0; n--) api.recordLine(action, { by: 'person', before });
+      // Only the first line is read with the view from before: the rest leave it as the act did.
+      plainLines(r).forEach((line, i) => api.recordLine(line, { by: 'person', ...(i ? {} : { before }) }));
       return r;
     },
     /** Tell listeners something changed outside the tools (an export was written). */

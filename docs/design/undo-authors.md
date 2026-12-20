@@ -41,10 +41,11 @@ The history files do not say who made a change yet: git keeps them, so in an ope
 `history('undo', { turn })` takes back the steps of one turn, newest first; `redo` is its mirror. The command is `undo --turn`, for the turn the newest step belongs to.
 
 - It runs only when the turn's steps on the stack are the newest ones, with nothing between them. Otherwise it changes nothing and names the step in the way, as a decision card does.
-- It is written to the session script as that many plain `undo` lines: a replay cannot know the turn. `undo --turn` throws when the newest step has no turn or another step is in the way, so its `# failed` line fails again on replay.
+- It is written to the session script as that many plain `undo` lines: a replay cannot know the turn. Only the first takes the view lines from before the act. `undo --turn` throws when the newest step has no turn or another step is in the way, so its `# failed` line fails again on replay.
 - A proposal the person accepted is not in the turn: accepting was their decision, and its card has an Undo. One the agent accepted when asked is.
-- After an answer that left steps, the chat shows "3 edits · Undo all", then "Redo all" once undone, until a new edit clears the redo steps. An answer that was stopped or failed shows it too, since its edits stay. The line is a decision card's closed row, with its link button (`docs/design/ui-components.md`).
-- Not covered: if the agent itself undid something during the turn, "Undo all" does not bring that back, and the line says so.
+- After an answer that left steps, the chat shows "3 edits" with Undo all, then "3 edits undone" with Redo all once undone, until a new edit clears the redo steps. An answer that was stopped or failed shows it too, since its edits stay. The line is one of the log's quiet lines, as "with 3 points" under a message is, with a link button (`docs/design/ui-components.md`).
+- A step of the turn that the agent took back itself stays undone through "Undo all" and "Redo all", which returns to the font the answer left.
+- Not covered: if the agent undid a step from before the turn, "Undo all" does not bring that back, and the line says so. An older step the agent redid in the turn stays, or is the step in the way.
 
 The `history` tool's schema does not change: the model already undoes step by step.
 

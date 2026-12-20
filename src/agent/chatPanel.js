@@ -18,8 +18,6 @@ import { turnLine, turnState } from './turnSteps.js';
 // Tool lines longer than this show their start only, until clicked.
 const TOOL_LINE_CHARS = 140;
 /** The words for each trace step's status shape. */
-/** The session's events that can change the undo stacks; a drag's preview, sent every frame, is not one. */
-const TURN_EVENTS = new Set(['commit', 'history', 'gesture', 'font']);
 const STEP_STATUS = { read: 'no change to the font', edit: 'changed the font', failed: 'failed' };
 
 /**
@@ -252,31 +250,41 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
 
   // Under each answer that changed the font: how many edits it made, and one button that undoes or redoes them
   // all (docs/design/undo-authors.md). It follows the undo stacks, so Cmd-Z and the Changes tab keep it true.
-  /** @type {{ turn: number, el: HTMLElement, text: HTMLElement, button: HTMLButtonElement, note: HTMLElement, action: 'undo' | 'redo' | null }[]} */
+  /** @type {{ turn: number, el: HTMLElement, text: HTMLElement, button: HTMLButtonElement, note: HTMLElement, hadEdits: boolean, action: 'undo' | 'redo' | null }[]} */
   const turnRows = [];
   function drawTurnRow(row) {
     const now = turnLine(turnState(session.state, row.turn));
-    // Only what changed is written, so a screen reader hears each change once.
+    // Only what changed is written, so a screen reader, which the log tells of changes, hears each once.
     const say = (/** @type {HTMLElement} */ el, /** @type {string} */ text) => { if (el.textContent !== text) el.textContent = text; };
     const focused = document.activeElement === row.button;
     row.action = now.action;
+    row.hadEdits ||= !!now.action;
+    row.el.hidden = !row.hadEdits && !turnState(session.state, row.turn).undid.length;
     say(row.text, now.text);
     say(row.button, now.button);
     row.button.hidden = !now.action;
     say(row.note, now.note);
     if (focused && !now.action) input.focus(); // its button went away under the keyboard
   }
+  // Drawn again when a stack moved: compared by a few identities, so a drag's event every frame costs no more (P2).
+  let stacks = /** @type {any[]} */ ([]);
+  function showTurnRows() {
+    const { undoStack: u, redoStack: r, turnUndid: t } = session.state ?? {};
+    const now = u ? [u, u.length, u.at(-1), r, r.length, r.at(-1), t, t.length] : [];
+    if (now.length === stacks.length && now.every((v, i) => v === stacks[i])) return;
+    stacks = now;
+    turnRows.forEach(drawTurnRow);
+  }
   function addTurnRow(turn) {
-    if (turn == null || !turnState(session.state, turn).applied) return;
+    const now = turn == null ? null : turnState(session.state, turn);
+    if (!now?.applied && !now?.undid.length) return;
     const el = line('attached turn-line', '');
     const part = (/** @type {string} */ tag) => document.createElement(tag);
     const text = part('span'), note = part('span'), button = /** @type {HTMLButtonElement} */ (part('button'));
-    text.setAttribute('role', 'status');
-    note.setAttribute('role', 'status');
     button.type = 'button';
     button.className = 'link-btn';
     el.append(text, button, note);
-    const row = { turn, el, text, button, note, action: /** @type {'undo' | 'redo' | null} */ (null) };
+    const row = { turn, el, text, button, note, hadEdits: false, action: /** @type {'undo' | 'redo' | null} */ (null) };
     onClick.set(button, () => {
       if (!row.action) return;
       // Refused when a later edit is in the way: nothing changes, and the line names it.
@@ -429,7 +437,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     session.canvas.setSelectionInChat(false); input.focus();
   }, { signal });
   // showContext keys on the chip's label and draws only when it changes, so it can run on every emit (P2).
-  if (session.subscribe) signal.addEventListener('abort', session.subscribe((/** @type {string} */ why) => { showContext(); if (TURN_EVENTS.has(why)) turnRows.forEach(drawTurnRow); }));
+  if (session.subscribe) signal.addEventListener('abort', session.subscribe(() => { showContext(); showTurnRows(); }));
   showContext();
 
   form.addEventListener('submit', (e) => { e.preventDefault(); submit(); }, { signal });

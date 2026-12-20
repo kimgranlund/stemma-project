@@ -48,7 +48,7 @@ test('a later edit in the way: nothing changes, and it is named', async () => {
   const chat = chatOf(s, [[edit(610, 'A')], [edit(612, 'B')], []], (i) => { if (i === 1) s.canvas.commitSteps([{ op: 'moveNodes', args: { ids: ['n2'], dx: 1, dy: 0 } }], 'Between'); });
   await chat.send('tighten');
   const was = s.font;
-  assert.throws(() => s.undoTurn('undo', 1), /"Between" came after that answer's edits, so undo it first\. Nothing was changed/);
+  assert.throws(() => s.undoTurn('undo', 1), /"Between" came between that answer's edits, so undo step by step\. Nothing was changed/);
   await runCommand(s, 'edit setWidth width=700 -- Mine after');
   const then = s.font, script = s.scriptText();
   assert.throws(() => s.undoTurn('undo', 1), /"Mine after" came after/);
@@ -92,6 +92,92 @@ test('the script holds plain undo lines, and replays to the same font in the who
   }
 });
 
+/** Replays both copies of a session's script from start, and hands each session it left to check. */
+async function replayed(/** @type {any} */ s, /** @type {any} */ start, /** @type {(again: any) => void} */ check) {
+  const { text, committed } = await s.scriptFile();
+  for (const t of [text, committed]) {
+    const again = fresh();
+    again.loadFont(structuredClone(start), { glyph: 'n' });
+    const r = await replayScript(t, { registry, run: (line) => runCommand(again, line, { record: false }) });
+    assert.deepEqual(r.failures, []);
+    check(again);
+  }
+}
+
+test('undo and redo of an answer that moved the view or the selection replay to the same font', async () => {
+  for (const [undo, redo] of [[(/** @type {any} */ s) => s.undoTurn('undo', 1), (/** @type {any} */ s) => s.undoTurn('redo', 1)], [(/** @type {any} */ s) => runCommand(s, 'undo --turn'), (/** @type {any} */ s) => runCommand(s, 'redo --turn')]]) {
+    const s = fresh();
+    const start = structuredClone(s.font);
+    s.loadFont(structuredClone(start), { glyph: 'n' });
+    await chatOf(s, [[['edit', { steps: [{ op: 'createGlyph', args: { glyph: 'zz' } }], why: 'New' }], ['edit', { steps: [{ op: 'setWidth', glyph: 'n', args: { width: 610 } }], why: 'n' }]], []]).send('go');
+    await runCommand(s, 'glyph n');
+    await undo(s);
+    await redo(s);
+    await runCommand(s, 'edit setWidth width=333 -- Here');
+    const widths = (/** @type {any} */ x) => ['n', 'zz'].map((g) => x.font.glyphs[g].layers['m-light'].width);
+    await replayed(s, start, (again) => assert.deepEqual(widths(again), widths(s)));
+  }
+  const s = fresh();
+  const start = structuredClone(s.font);
+  s.loadFont(structuredClone(start), { glyph: 'n' });
+  const ids = () => s.font.glyphs.n.layers['m-light'].paths[0].points.map((/** @type {any} */ p) => p.id);
+  const was = new Set(ids());
+  await chatOf(s, [[['edit', { steps: [{ op: 'insertNode', args: { segment: 's7', at: { arc: 0.5 } } }], why: 'Point' }], edit(610, 'Width')], []]).send('go');
+  await runCommand(s, `select --ids ${ids().find((/** @type {string} */ id) => !was.has(id))}`);
+  s.undoTurn('undo', 1);
+  await replayed(s, start, (again) => assert.equal(again.state.undoStack.length, 0));
+});
+
+test('a step the agent took back itself stays undone through Undo all and Redo all, until it is redone alone', async () => {
+  const s = fresh();
+  await chatOf(s, [[edit(610, 'A'), edit(650, 'Slip'), ['history', { action: 'undo' }]], []]).send('tighten');
+  s.undoTurn('undo', 1);
+  const line = () => turnLine(turnState(s.state, 1));
+  assert.deepEqual([line().text, line().button], ['1 edit undone', 'Redo']);
+  assert.deepEqual(s.undoTurn('redo', 1), { redo: ['A'] });
+  assert.equal(widthOf(s), 610, 'back to the font the answer left');
+  await assert.rejects(runCommand(s, 'redo --turn'), /no step left to redo/);
+  await runCommand(s, 'redo');
+  assert.deepEqual([line().text, line().button], ['2 edits', 'Undo all'], 'redone by the designer, it is the answer\'s again');
+});
+
+test('what is in the way is said as it is: after, between, or before on redo', async () => {
+  const s = fresh();
+  const chat = chatOf(s, [[edit(610, 'A')], [edit(612, 'B')], []], (i) => { if (i === 1) s.canvas.commitSteps([{ op: 'moveNodes', args: { ids: ['n2'], dx: 1, dy: 0 } }], 'Between'); });
+  await chat.send('tighten');
+  assert.throws(() => s.undoTurn('undo', 1), /"Between" came between that answer's edits, so undo step by step\. Nothing was changed/);
+  const r = fresh();
+  await chatOf(r, [[edit(610, 'A')], []]).send('tighten');
+  r.undoTurn('undo', 1);
+  r.undoTurn('redo', 1);
+  await runCommand(r, 'edit setWidth width=700 -- Later');
+  await runCommand(r, 'undo');
+  await runCommand(r, 'undo');
+  await assert.doesNotReject(runCommand(r, 'redo --turn'));
+  const q = fresh();
+  await runCommand(q, 'edit setWidth width=590 -- Earlier');
+  await chatOf(q, [[edit(610, 'A')], []]).send('tighten');
+  await runCommand(q, 'undo');
+  await runCommand(q, 'undo');
+  assert.throws(() => q.undoTurn('redo', 1), /"Earlier" comes before that answer's edits, so redo it first/);
+  await assert.rejects(runCommand(q, 'undo --turn 3'), /takes the agent's newest answer and nothing after it, not "3"/);
+});
+
+test('no listener runs while an answer is half undone', async () => {
+  const s = fresh();
+  await chatOf(s, [[edit(610, 'A'), edit(612, 'B')], []]).send('tighten');
+  const seen = /** @type {number[]} */ ([]);
+  s.subscribe(() => seen.push(s.state.undoStack.length));
+  s.undoTurn('undo', 1);
+  assert.deepEqual([...new Set(seen)], [0]);
+});
+
+test('a call made inside another has no number of its own', () => {
+  const s = fresh();
+  s.asCaller('agent', () => s.asCaller('agent', () => s.tools.edit([{ op: 'setWidth', args: { width: 610 } }], { why: 'Inner' })), { turn: 4 });
+  assert.equal(s.state.undoStack.at(-1).turn, undefined);
+});
+
 test('a script line replayed during an answer is not part of it', async () => {
   const s = fresh();
   const chat = chatOf(s, [[edit(610, 'A')], [edit(612, 'B')], []]);
@@ -129,9 +215,13 @@ test('the chat\'s line: what is left to undo, what can be redone, and what the a
   await runCommand(s, 'undo');
   assert.deepEqual(says(), ['2 edits undone', 'Redo all', 'redo', '']);
   await runCommand(s, 'edit setWidth width=580 -- Mine again');
-  assert.deepEqual(says(), ['No edits left to undo', '', null, '']);
+  assert.deepEqual(says(), ['The agent undid "Mine"', '', null, '']);
   s.loadFont(createSampleFont());
   assert.deepEqual(s.state.turnUndid, [], 'another font starts empty');
+  const only = fresh();
+  await runCommand(only, 'edit setWidth width=590 -- Mine');
+  await chatOf(only, [[undo], []]).send('take that back');
+  assert.equal(turnLine(turnState(only.state, 1)).text, 'The agent undid "Mine"', 'an answer that only undid says so');
 });
 
 test('a step the agent undid and redid in the same answer is not called undone', async () => {

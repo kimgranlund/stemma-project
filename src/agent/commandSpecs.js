@@ -22,6 +22,8 @@
 // tools       the session tools it runs (test/surfaceGate.test.js checks them against the command's code), so a
 //             pipeline asks the surface about every stage before any runs (src/surfaces/)
 
+import { plainLines } from './turnSteps.js';
+
 /** @typedef {'read' | 'view' | 'edit' | 'file' | 'browser' | 'help'} Effect */
 /**
  * @typedef {object} CommandSpec
@@ -76,8 +78,7 @@ export const COMMAND_SPECS = {
     tools: ['history'],
     effect: 'edit',
     flags: { turn: 'bool' },
-    // --turn is written as that many plain lines: a replay has no chat, so it cannot know an answer's steps.
-    writes: (r, text) => (Array.isArray(r?.undo ?? r?.redo) ? (r.undo ?? r.redo).map(() => (r.undo ? 'undo' : 'redo')) : [text]),
+    writes: (r, text) => (Array.isArray(r?.undo ?? r?.redo) ? plainLines(r) : [text]),
   },
   redo: { alias: 'undo' },
   history: { tools: ['history'], effect: 'read' },

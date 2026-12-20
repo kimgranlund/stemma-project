@@ -354,7 +354,12 @@ export const COMMAND_TABLE = {
   commit: (c) => COMMAND_TABLE.accept(c),
   reject: ({ t, rest }) => t.commit(rest || undefined, { reject: true }),
   // undo --turn: every step of the agent's last answer, or none (turnSteps.js).
-  undo: ({ t, rest, cmd }) => t.history(cmd, { turn: takeFlags(rest, ['turn']).found.has('turn') || null }),
+  undo: ({ t, rest, cmd }) => {
+    const flags = takeFlags(rest, ['turn']);
+    if (!flags.found.has('turn')) return t.history(cmd);
+    if (flags.rest.trim()) throw new Error(`${cmd} --turn takes the agent's newest answer and nothing after it, not "${flags.rest.trim()}"`);
+    return t.history(cmd, { turn: true });
+  },
   redo: (c) => COMMAND_TABLE.undo(c),
   history: ({ t }) => t.history('list'),
   async check({ t, rest }) {
@@ -894,7 +899,8 @@ async function runOne(session, text, cmd, rest, record) {
     const r = await COMMAND_TABLE[cmd]({ session, t: session.tools, rest, cmd });
     // An act on the project store is a comment in the saved file: a replay has no store to act on.
     const lines = commandSpec(cmd).writes?.(r, text) ?? [text];
-    if (record) for (const l of lines) session.recordLine?.(l, { by: 'person', before, ...(commandSpec(cmd).effect === 'file' ? { step: 'file' } : {}) });
+    // The view from before goes with the first line only: a later one would put it back, as the act never did.
+    if (record) for (const [i, l] of lines.entries()) session.recordLine?.(l, { by: 'person', ...(i ? {} : { before }), ...(commandSpec(cmd).effect === 'file' ? { step: 'file' } : {}) });
     return r;
   } catch (err) {
     // A surface refusal ran nothing, so it writes no line: a replay where the surface serves it runs it.
