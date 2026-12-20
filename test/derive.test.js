@@ -318,6 +318,19 @@ test('derive: a binding that could not follow before the swap does not block the
   assert.match(bad.failed.find((f) => f.font === 'Italic')?.reason ?? '', /Hq: nothing placed before q has a top anchor/);
 });
 
+test('a derive restore line keeps each name one word, quotes and spaces included (#705)', async () => {
+  const { session, run } = setup();
+  const { createModelTools } = await import('../src/tools/modelTools.js');
+  const { registry } = await import('../src/kernel/index.js');
+  const mt = createModelTools(registry);
+  const recipes = () => JSON.stringify(session.font.settings?.font?.derivedStyles ?? null);
+  await run('derive set Bold --angle 8 --style "Bold it\'s" --styleMapStyleName "bold italic" --ps "It\'s \\u0022B\\u0022 --on"');
+  const named = recipes();
+  assert.match(named, /"postscriptFontName":"It's \\"B\\" --on"/);
+  await run(JSON.parse((await mt.dispatch(session, 'derive', { action: 'set', target: 'Bold', angle: 3 })).content).restore);
+  assert.equal(recipes(), named);
+});
+
 test('derive as a model tool: set answers with a restore line that puts the recipe back exactly, and each call replays as its CLI line', async () => {
   const { session, run } = setup();
   const { createModelTools } = await import('../src/tools/modelTools.js');

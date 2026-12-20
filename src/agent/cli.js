@@ -113,6 +113,13 @@ export function parseArgs(op, tokens) {
 /** A line's words as text (src/core/words.js). Where a word that starts with -- may be a value, read wordsOf() and isFlag. @param {string} s */
 const tokenize = (s) => wordsOf(s).map((w) => w.text);
 
+/** takeOption for a master's name: one given as "" is refused, since a tool reads no name as the default. @param {string} rest @param {string} name */
+function namedOption(rest, name) {
+  const option = takeOption(rest, name);
+  if (option.value === '') throw new Error(`No master "": give --${name} a master's name`);
+  return option;
+}
+
 const APPLY_OPTIONS = new Set(['mode', 'why']);
 
 /** "inkTrap $c1 --depth 0.5stem --bake" -> [treatment, target, params, options] */
@@ -205,23 +212,23 @@ export const COMMAND_TABLE = {
   },
   uses({ t, rest }) {
     // uses [glyph] [--master Bold]: the glyphs that draw this one through components, direct and nested
-    const { value: master, rest: name } = takeOption(rest, 'master');
+    const { value: master, rest: name } = namedOption(rest, 'master');
     return t.uses(name || undefined, master ? { master } : {});
   },
   metrics({ t, rest }) {
     // metrics [o,n|all] [--master Bold]: advance width, sidebearings and bounds of any glyph
-    const { value: master, rest: names } = takeOption(rest, 'master');
+    const { value: master, rest: names } = namedOption(rest, 'master');
     return t.metrics(names || undefined, master ? { master } : {});
   },
   kerning({ t, rest }) {
     // kerning [T odieresis | W] [--master Bold]: why a pair has its value, a glyph's groups, or every group
-    const { value: master, rest: names } = takeOption(rest, 'master');
+    const { value: master, rest: names } = namedOption(rest, 'master');
     return t.kerning(names ? names.split(/\s+/) : [], master ? { master } : {});
   },
   spacing({ t, rest }) {
     // spacing [refresh] [O,W] [--master Bold] [-- why]
     const [head = '', why] = (' ' + rest).split(/\s+--\s+/);
-    const { value: master, rest: names } = takeOption(head, 'master');
+    const { value: master, rest: names } = namedOption(head, 'master');
     const list = names.split(/\s+/).filter(Boolean);
     const action = list[0] === 'refresh' || list[0] === 'status' ? list.shift() : 'status';
     return t.spacing({ action, glyphs: list.join(',') || undefined, master, why });
@@ -245,7 +252,7 @@ export const COMMAND_TABLE = {
   },
   landmarks({ t, rest }) {
     // landmarks [glyph] [--reference Bold]: point pairs across masters and one-master repairs, read-only.
-    const { value: reference, rest: names } = takeOption(rest, 'reference');
+    const { value: reference, rest: names } = namedOption(rest, 'reference');
     const [glyph] = tokenize(names);
     return t.landmarks(glyph ?? undefined, reference ? { reference } : {});
   },

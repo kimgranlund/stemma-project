@@ -96,6 +96,8 @@ test('a tool call\'s line carries names and texts whole through the command line
     assert.equal((await back(line('apply', { treatment: 'inkTrap', target: '$a', why: `${v}.` })))[3].why, `${v}.`, said);
     const skill = await back(line('writeSkill', { action: 'create', text: v, why: v }));
     assert.deepEqual([skill[0], skill[1].text, skill[1].why], ['create', v, v], said);
+    const piece = await back(`system score --piece ${quoteWord(v)}`);
+    assert.equal(piece[1].piece, v, said);
     const skeleton = { strokes: [{ note: v }] };
     assert.deepEqual(JSON.parse((await back(line('draw', { glyph: 'n', skeleton })))[1].skeleton), skeleton, said);
     // JSON bodies: the steps, the glyph and master beside them, and the why after.
@@ -111,6 +113,21 @@ test('a tool call\'s line carries names and texts whole through the command line
     const { s, got } = session();
     await runCommand(s, `edit createGlyph glyph=paren char=${ch} -- the paren`);
     assert.deepEqual([got[0][0][0].args.char, got[0][1].why], [ch, 'the paren']);
+  }
+});
+
+test('the script names the glyph and master in view whatever they are called (#705)', async () => {
+  for (const name of ['--x', 'a "b"', `it's "c" -- d`]) {
+    const font = createSampleFont();
+    font.masters.find((/** @type {any} */ m) => m.id === 'm-bold').name = name;
+    font.glyphs[name] = { ...structuredClone(font.glyphs.o), name };
+    const s = createSession({ font: structuredClone(font), glyph: 'n' });
+    s.canvas.setGlyph(name);
+    s.canvas.setMaster('m-bold');
+    await runCommand(s, 'find corner');
+    const again = createSession({ font, glyph: 'n' });
+    for (const l of s.scriptText().split('\n').filter(Boolean)) await runCommand(again, l);
+    assert.deepEqual([again.state.glyph, again.state.master], [name, 'm-bold'], s.scriptText());
   }
 });
 
@@ -130,6 +147,10 @@ test('the session script\'s own lines and a scene\'s text read back (#705)', asy
   }
   // A quoted selector, a quoted comparison source, a quoted flag-like glyph, and a gesture's own steps.
   assert.deepEqual((await runCommand(s, `find ${quoteWord("n / all >> corner")}`)).count, (await runCommand(s, 'find n / all >> corner')).count);
+  assert.equal((await runCommand(s, 'find "all / all >> corner\\u000a"')).count, (await runCommand(s, 'find all / all >> corner')).count, 'the escapes are read in a quoted selector');
+  // A quoted word is never an option, and an option given nothing is refused, not left out.
+  await assert.rejects(runCommand(s, 'system show "--case"'), /unexpected --case/);
+  for (const l of ['metrics n --master ""', 'uses n --master ""', 'kerning --master ""', 'spacing n --master ""', 'landmarks n --reference ""']) await assert.rejects(runCommand(s, l), /No master/i, l);
   await runCommand(s, `scene inspect compare ${quoteWord(font.masters[1].name)}`);
   assert.equal(s.state.inspect.compare, 'm-bold');
   await assert.rejects(runCommand(s, 'explain inkTrap --depth 20 --on "--x"'), (/** @type {any} */ e) => !/needs a value/.test(e.message) && /--x/.test(e.message));
