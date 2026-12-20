@@ -161,7 +161,7 @@ function numberLike(read, first) {
  * stroke, each master can keep another one, and the key, which holds only their order and sides, is the same. An open
  * stroke can do that only with a step left on it; on any other, a wider bowl moves a corner and it is still the same one.
  * A ring can also be numbered from another corner, so there the places always count. Two steps can lie within that
- * allowance of each other, so a corner must also lie by the same node of the outline, or the next.
+ * allowance of each other, so a corner with another close by must also lie by the same node of the outline, or the next.
  * @param {any} read @param {any} first
  */
 function cornersAlike(read, first) {
@@ -171,10 +171,17 @@ function cornersAlike(read, first) {
     if ((!st.jogged && !of.jogged) || (!st.closed && !step(st) && !step(of))) return true;
     const along = (/** @type {Stroke} */ s, /** @type {Event} */ e) => (s.closed ? (e.s - s.origin + s.length) % s.length : e.s) / s.length;
     const far = SHIFT * Math.min(st.median / st.length, of.median / of.length);
+    /** Whether the corner n has another corner beside it within a stem. @param {Stroke} s @param {number} n */
+    const close = (s, n) => [n - 1, n + 1].some((m) => {
+      const f = s.events[m] ?? (s.closed ? s.events.at(m < 0 ? -1 : 0) : undefined);
+      return f && f !== s.events[n] && f.kind === 'corner' && norm(f.at.x - s.events[n].at.x, f.at.y - s.events[n].at.y) < s.median;
+    });
     return st.events.every((e, n) => {
       if (e.kind !== 'corner') return true;
       const d = Math.abs(along(st, e) - along(of, of.events[n]));
       if (Math.min(d, st.closed ? 1 - d : d) > far) return false;
+      // A lone corner of an even ring lies as near the counter's node as the outline's: only a step's corners are compared.
+      if (!close(st, n) && !close(of, n)) return true;
       const [a, b] = [nodeNear(part.paths, e.at), nodeNear(first.parts[k].paths, of.events[n].at)];
       return a.path === b.path && Math.min((a.k - b.k + a.n) % a.n, (b.k - a.k + a.n) % a.n) <= 1;
     });

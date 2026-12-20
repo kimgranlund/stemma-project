@@ -1571,6 +1571,9 @@ test('a channel runs straight past the step where a b\'s foot meets its bowl, in
   for (const [first, second, width] of /** @type {[number[][][], number[][][], number][]} */ ([[ring(6, 6, 50), ring(36, 12, 50), 12], [ring(12, 44, 30), ring(36, 28, 30), 8]])) assert.match(pair(first, second, width)[1].reason, /^the strokes of b join differently in Bold than in the first master/);
   // Or each keeps another of two close steps that moved along, within the allowance for a corner's place.
   assert.match(pair([[[0, 0], [187, 0], [200, 52], [260, 0], [295, 0], [300, 20], [360, 0], [600, 0], [600, 500], [0, 500]], ring(6, 6, 50)[1]], [[[0, 0], [135, 0], [140, 20], [200, 0], [231, 0], [240, 36], [300, 0], [600, 0], [600, 500], [0, 500]], ring(6, 6, 50)[1]], 8)[1].reason, /^the strokes of b join differently/);
+  // A ring with one step that only deepens is the same in both, however its corners lie between the outline and the counter.
+  const counter = [[90, 90], [90, 410], [310, 410], [310, 80], [290, 80]];
+  assert.equal(pair([[[0, 0], [177, 0], [180, 12], [290, -10], [400, -10], [400, 500], [0, 500]], counter], [[[0, 0], [172.5, 0], [180, 30], [290, -10], [400, -10], [400, 500], [0, 500]], counter], 8)[1].reason, undefined);
   // With one step, straight in both, a much wider bowl or taller stem moves the other corners along, and they are still the same ones.
   const grown = (/** @type {number} */ wide, /** @type {number} */ tall) => b(14).map((l) => l.map(([x, y]) => [x > 90 ? 90 + (x - 90) * wide : x, y > 440 ? 440 + (y - 440) * tall : y]));
   for (const [wide, tall] of [[1.7, 1], [0.7, 1], [1, 2.5]]) for (const [first, second] of [[b(14), grown(wide, tall)], [grown(wide, tall), b(14)]]) assert.equal(pair(first, second, 8)[1].reason, undefined, `${wide} times as wide, ${tall} as tall`);
