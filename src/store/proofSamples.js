@@ -46,7 +46,8 @@ export function proofSamples({ session, store, projectId, dirty }) {
   function sampleAction({ action = 'list', name, by = 1, occurrence, ...rest } = {}) {
     if (action === 'list') return { samples: samples.list(), groups: samples.groups(), showing: samples.view };
     if (action === 'save') {
-      if (samples.has(name)) notHeld(`save over the sample "${samples.get(name).name}"`, 'give the new one another name');
+      const there = samples.under(name);
+      if (there) notHeld(`save over the sample "${there.name}"`, 'give the new one another name');
       const r = samples.save({ name, occurrence, ...rest }, { font: session.font });
       return { saved: r.sample.name, replaced: r.replaced, sample: r.sample, note: 'Samples are saved with the project on the next save; they are view state, not an undo step.' };
     }

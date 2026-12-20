@@ -318,9 +318,11 @@ test('samples: a caller whose edits are held as proposals may save a new one, no
   const save = (by, name, text) => tools.dispatch(session, 'sample', { action: 'save', name, text }, { by });
   files.sample({ action: 'save', name: 'Mine', text: 'nnn' });
   for (const by of ['mcp', 'web']) {
-    const r = await save(by, 'mine', 'ooo');
-    assert.ok(r.isError, `${by} is refused, whatever the case of the name`);
-    assert.match(String(r.content), /may not save over the sample "Mine"; give the new one another name/);
+    for (const name of ['Mine', 'MINE', ' mine ']) {
+      const r = await save(by, name, 'ooo');
+      assert.ok(r.isError, `${by} is refused, whatever the case of the name or the spaces around it`);
+      assert.match(String(r.content), /may not save over the sample "Mine"; give the new one another name/);
+    }
     assert.equal((await save(by, `from ${by}`, 'ooo')).isError, false, `${by} may save a new one`);
     assert.throws(() => session.asCaller(by, () => files.sample({ action: 'delete', name: 'Mine' })), /may not delete a saved sample/);
   }
