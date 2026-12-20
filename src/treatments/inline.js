@@ -160,7 +160,8 @@ function numberLike(read, first) {
  * Whether the corners of each stroke with a straightened jog lie where the first master's do. With two jogs on a
  * stroke, each master can keep another one, and the key, which holds only their order and sides, is the same. An open
  * stroke can do that only with a step left on it; on any other, a wider bowl moves a corner and it is still the same one.
- * A ring can also be numbered from another corner, so there the places always count.
+ * A ring can also be numbered from another corner, so there the places always count. Two steps can lie within that
+ * allowance of each other, so a corner must also lie by the same node of the outline, or the next.
  * @param {any} read @param {any} first
  */
 function cornersAlike(read, first) {
@@ -170,8 +171,24 @@ function cornersAlike(read, first) {
     if ((!st.jogged && !of.jogged) || (!st.closed && !step(st) && !step(of))) return true;
     const along = (/** @type {Stroke} */ s, /** @type {Event} */ e) => (s.closed ? (e.s - s.origin + s.length) % s.length : e.s) / s.length;
     const far = SHIFT * Math.min(st.median / st.length, of.median / of.length);
-    return st.events.every((e, n) => { if (e.kind !== 'corner') return true; const d = Math.abs(along(st, e) - along(of, of.events[n])); return Math.min(d, st.closed ? 1 - d : d) <= far; });
+    return st.events.every((e, n) => {
+      if (e.kind !== 'corner') return true;
+      const d = Math.abs(along(st, e) - along(of, of.events[n]));
+      if (Math.min(d, st.closed ? 1 - d : d) > far) return false;
+      const [a, b] = [nodeNear(part.paths, e.at), nodeNear(first.parts[k].paths, of.events[n].at)];
+      return a.path === b.path && Math.min((a.k - b.k + a.n) % a.n, (b.k - a.k + a.n) % a.n) <= 1;
+    });
   }));
+}
+
+/** The outline node nearest a point: its path's place, its own, and how many its path has. @param {any[]} paths @param {P} at */
+function nodeNear(paths, at) {
+  let best = { path: 0, k: 0, n: 1 }, d = Infinity;
+  paths.forEach((path, pi) => path.points.forEach((/** @type {P} */ q, /** @type {number} */ qi) => {
+    const dq = norm(q.x - at.x, q.y - at.y);
+    if (dq < d) { d = dq; best = { path: pi, k: qi, n: path.points.length }; }
+  }));
+  return best;
 }
 
 /** Every contour a plan draws, as polygons. @param {{ loops: P[][], opened?: { contours: any[][] }[] }} drawn */
