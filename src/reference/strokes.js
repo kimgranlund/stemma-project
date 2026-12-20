@@ -562,8 +562,9 @@ export function readStrokes(mask, W, H, box, tf, { maxHole = 60, minInk = 80, re
     touches.set(p, (touches.get(p) ?? 0) + (i === 0 || i === c.length - 1 ? 1 : 2));
   }
   const free = (/** @type {number} */ p) => touches.get(p) === 1;
+  // A pixel's place is its centre, half a pixel in from the corner its index names (#677).
   /** @param {XY} p */
-  const U = (p) => { const u = tf.toUnits({ x: p[0] + box.x0, y: p[1] + box.y0 }); return /** @type {XY} */ ([u.x, u.y]); };
+  const U = (p) => { const u = tf.toUnits({ x: p[0] + box.x0 + 0.5, y: p[1] + box.y0 + 0.5 }); return /** @type {XY} */ ([u.x, u.y]); };
   const read = [];
   for (let chain of chains) {
     const loop = isLoop(chain);

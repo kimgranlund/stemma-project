@@ -353,6 +353,22 @@ test('#461 slice 3: strokes read an inline H as three strokes and the channel; c
   assert.ok(!m.lineFill && m.iou < 0.95, `a solid H matches the inline H at IoU ${m.iou}, which counts the channel`);
 });
 
+test('#677: strokes are placed from pixel centres, so a level or upright stroke lands on the ink', async () => {
+  const { readStrokes } = await import('../src/reference/strokes.js');
+  const N = 120, tf = { scale: 1, toUnits: (/** @type {{ x: number, y: number }} */ p) => p };
+  for (const w of [9, 10, 17, 18]) for (const upright of [true, false]) {
+    const m = new Uint8Array(N * N);
+    for (let a = 10; a < 110; a++) for (let b = 40; b < 40 + w; b++) m[upright ? a * N + b : b * N + a] = 1;
+    const { strokes } = readStrokes(m, N, N, { x0: 0, y0: 0, x1: N, y1: N }, tf);
+    assert.equal(strokes.length, 1);
+    // An odd width has a middle pixel; an even one's middle falls between two, and thinning takes either.
+    for (const p of strokes[0].points) {
+      const off = Math.abs(Number(p[upright ? 0 : 1]) - (40 + w / 2));
+      assert.ok(off <= (w % 2 ? 0.05 : 0.55), `${w} pixels wide, ${upright ? 'upright' : 'level'}: ${off} pixels off`);
+    }
+  }
+});
+
 // Issue #499: parallel lines are measured across them, so a hatch can be rebuilt at their angle, pitch and weight.
 test('line-fill (#499): rings hatched at any angle read their angle within 1°, pitch within 0.4 px and weight within 0.5 px', async () => {
   const { lineFillOf } = await import('../src/reference/linefill.js');
