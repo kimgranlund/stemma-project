@@ -36,6 +36,7 @@ import { outlineOf, openEnds, openingsKey, wallsBeside, joinArcs } from './inlin
 const STEPS = 12; // line pieces per curve when flattening the outline
 const SKELETON_SPACING = 125; // the skeleton samples the outline every em / this many units
 const SKELETON_REACH = 100; // and measures a corner's turn over em / this many
+const BETWEEN = [0.5, 0.4, 0.6, 0.3, 0.7]; // the places between two masters where the channel is checked for tangles
 const POINT_SPACING = 62.5; // a piece between events gets a point every em / this many units of the first master's length
 const CELL = 250; // em / this: deep ink farther than this from a ribbon is missed, and the wall check samples this often
 const CAP = 1.25; // the usable width is a stroke's width capped at this many times its median
@@ -126,9 +127,47 @@ function plan(layer, target, params, env = {}) {
     opened.push(...built.opened);
     Object.assign(facts, { width: round(built.w), offset: round(built.off), endWall: built.endWall == null ? null : round(built.endWall), stem: round(stem) });
   }
+  const tangle = want && betweenMasters(drawnOfFirst(want, ref, target, params, env), outlinesOf({ loops, opened }));
+  if (tangle) return { ok: false, reason: `the inline in ${where} would cross itself between the first master and ${env.master?.name ?? layer.masterId}, near ${at(tangle)}: their strokes turn in different places; draw each corner in the same place, and as sharp, in every master` };
   // An end wall belongs to a stopped end; one left over from stop is kept on the treatment and said to do nothing.
   const ignored = through && params.endWall != null ? { ignored: ['endWall'] } : {};
   return { ok: true, end, ...facts, contours: loops.length + opened.reduce((n, o) => n + o.contours.length, 0), skippedParts: read.skipped, loops, ...(through ? { opened } : {}), ...ignored };
+}
+
+/** Every contour a plan draws, as polygons. @param {{ loops: P[][], opened?: { contours: any[][] }[] }} drawn */
+const outlinesOf = ({ loops, opened = [] }) => [...loops, ...opened.flatMap((o) => o.contours.map(polylineOf))];
+
+/**
+ * What the first master draws, as polygons, or null where it draws nothing; kept on its cached reading by its
+ * lengths, so a frame of another master does not build it again.
+ * @param {any} first referenceOf's reading @param {any} refLayer @param {string} target @param {any} params @param {any} env
+ * @returns {P[][] | null}
+ */
+function drawnOfFirst(first, refLayer, target, params, env) {
+  const id = refLayer.masterId, master = env.masters?.[id] ?? { id, name: id };
+  const lengths = lengthsOf(params, { stem: stemOf(first.parts), unitsPerEm: unitsPerEmOf(env), master });
+  if ('reason' in lengths) return null;
+  const key = `${params.end ?? 'stop'} ${lengths.w} ${lengths.off} ${lengths.endWall}`;
+  first.drawn ??= new Map();
+  if (!first.drawn.has(key)) {
+    const r = /** @type {any} */ (plan(refLayer, target, params, { ...env, master }));
+    first.drawn.set(key, r.ok ? outlinesOf(r) : null);
+  }
+  return first.drawn.get(key);
+}
+
+/**
+ * Where the drawing between two masters crosses itself, or null. Strokes are matched by the order and side of their
+ * corners, so two masters can match with a corner in different places, and then only what lies between them is wrong.
+ * @param {P[][] | null} a @param {P[][]} b @returns {P | null}
+ */
+function betweenMasters(a, b) {
+  if (!a || a.length !== b.length || a.some((l, i) => l.length !== b[i].length)) return null;
+  for (const t of BETWEEN) {
+    const tangle = foldsAt(a.map((l, i) => l.map((p, k) => ({ x: p.x + t * (b[i][k].x - p.x), y: p.y + t * (b[i][k].y - p.y) }))));
+    if (tangle) return tangle;
+  }
+  return null;
 }
 
 /** The glyph's stem: its widest stroke's median width. @param {{ strokes: Stroke[] }[]} parts */
