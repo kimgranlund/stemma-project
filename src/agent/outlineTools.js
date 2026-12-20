@@ -225,7 +225,7 @@ export function outlineTools(shared) {
       // Each master as the font draws it: live treatments drawn in, smart parts drawn out, components flattened.
       // An intermediate layer's components draw their bases as they are at its place, as on the canvas (componentsAt).
       const draw = (layer, mid, target = mid) => {
-        const d = drawOutSmart(s.font, { ...liveOf(layer, mid).layer, masterId: mid });
+        const d = drawOutSmart(s.font, { ...liveOf(layer, target).layer, masterId: mid });
         return d.components?.length ? { ...d, paths: [...d.paths, ...componentPaths(d, componentsAt(s.font, target, layer).font)], components: [] } : d;
       };
       const reportsOf = async (glyph) => (s.pool

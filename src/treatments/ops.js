@@ -8,7 +8,7 @@
 import { S } from '../core/schema.js';
 import { localId, findPoint, findPath, segmentById, masterOfTarget } from '../core/model.js';
 import { pathOps, inkOutline } from '../pathops/index.js';
-import { treatments, bakeLayer, targetId, junctionCrossings } from './index.js';
+import { treatments, bakeLayer, targetId, junctionCrossings, treatmentEnv } from './index.js';
 import { shapePaths } from './fillLines.js';
 
 const target = {
@@ -188,8 +188,10 @@ export function register(registry) {
       // The master is the layer's own, so a length given per master bakes as it is drawn (#521).
       const master = /** @type {{ masters?: Record<string, any> }} */ (e).masters?.[masterOfTarget(ctx.env?.target ?? '')];
       // An inline and flow lines match the glyph's first master, which is read as it was before this step, so a master baked after it still does (#666).
-      const glyphs = /** @type {any} */ (ctx.env?.font)?.glyphs;
-      const r = bakeLayer(layer, { ...e, ...(master ? { master } : {}), ...(glyphs ? { glyphs } : {}) }, ids);
+      const font = /** @type {any} */ (ctx.env?.font), glyphs = font?.glyphs;
+      // The layer is the one baked, not the one in view: an intermediate of the first master matches the first (#700).
+      const at = ctx.env?.target ? { layer: ctx.env.target, ...(font?.masters ? { sources: treatmentEnv(font, ctx.env.target).sources } : {}) } : {};
+      const r = bakeLayer(layer, { ...e, ...(master ? { master } : {}), ...(glyphs ? { glyphs } : {}), ...at }, ids);
       // A treatment whose target is gone is not baked away: refuse, so the layer and history stay as they are.
       if (r.skipped.length) {
         const list = r.skipped.map((s) => `${s.id} at ${s.target} (${s.reason})`).join(', ');

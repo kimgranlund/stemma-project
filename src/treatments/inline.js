@@ -84,11 +84,18 @@ function deps(params, env, layer) {
   return first ? [first] : [];
 }
 
-/** The glyph's first master's layer, when it is not this one. @param {any} layer @param {any} env */
+/** The layer drawn, by name: its master's, or an intermediate layer's ('Light~i1 ({500})'). @param {any} layer @param {any} env */
+const layerName = (layer, env) => env?.sources?.find((/** @type {any} */ s) => s.target === env.layer)?.name ?? env?.master?.name ?? layer.masterId;
+
+/**
+ * The glyph's first master's layer, when it is not this one. The layer drawn is the env's (`layer`, such as 'm1~i1'),
+ * so an intermediate layer of the first master matches the first too; without it, the layer's own master.
+ * @param {any} layer @param {any} env
+ */
 function firstLayer(layer, env) {
   const layers = layer && env?.glyphs?.[layer.glyph]?.layers;
   const first = layers ? Object.keys(layers)[0] : null;
-  return first && first !== layer.masterId ? layers[first] : null;
+  return first && first !== (env?.layer ?? layer.masterId) ? layers[first] : null;
 }
 
 /** @typedef {{ x: number, y: number }} P */
@@ -121,7 +128,7 @@ function plan(layer, target, params, env = {}) {
       read = again;
       if (same()) break;
     }
-    if (!same()) return { ok: false, reason: `the strokes of ${where} join differently in ${env.master?.name ?? layer.masterId} than in the first master; make them meet the same way in every master` };
+    if (!same()) return { ok: false, reason: `the strokes of ${where} join differently in ${layerName(layer, env)} than in the first master; make them meet the same way in every master` };
   }
   /** @type {P[][]} */
   const loops = [];
@@ -214,7 +221,7 @@ function drawnOfFirst(first, refLayer, target, params, env) {
   const key = `${params.end ?? 'stop'} ${lengths.w} ${lengths.off} ${lengths.endWall}`;
   first.drawn ??= new Map();
   if (!first.drawn.has(key)) {
-    const r = /** @type {any} */ (plan(refLayer, target, params, { ...env, master }));
+    const r = /** @type {any} */ (plan(refLayer, target, params, { ...env, master, layer: id }));
     return keep(first.drawn, key, r.ok ? outlinesOf(r) : null);
   }
   return keep(first.drawn, key, first.drawn.get(key));

@@ -101,9 +101,10 @@ function treatmentDryRun(task) {
   const same = (a, b) => a.type === b.type && targetId(a.target) === targetId(b.target);
   return [...byGlyph].map(([glyph, layers]) => {
     let fresh = task.fresh[glyph] ?? [];
-    // In the glyph's own layer order, which says which master is first.
-    const own = new Map(layers), order = [...new Set([...Object.keys(task.existing[glyph] ?? {}), ...own.keys()])].filter((mid) => own.has(mid));
-    const glyphs = task.glyphs ?? { [glyph]: { name: glyph, layers: Object.fromEntries(order.map((mid) => [mid, own.get(mid)])) } };
+    // In the glyph's own layer order, which says which master is first; intermediate layers ('m1~i1') are never first.
+    const own = new Map(layers), order = [...new Set([...Object.keys(task.existing[glyph] ?? {}), ...own.keys()])].filter((mid) => own.has(mid) && !mid.includes('~'));
+    const intermediates = Object.fromEntries([...own].filter(([t]) => t.includes('~')).map(([t, l]) => [t.slice(t.indexOf('~') + 1), l]));
+    const glyphs = task.glyphs ?? { [glyph]: { name: glyph, layers: Object.fromEntries(order.map((mid) => [mid, own.get(mid)])), ...(Object.keys(intermediates).length ? { intermediates } : {}) } };
     const fails = [];
     for (let round = 0; round < 3 && fresh.length; round++) {
       const fail = new Map();

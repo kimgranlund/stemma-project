@@ -20,10 +20,11 @@
 //
 //   liveLayer(layer, env)      the outline with every treatment applied, cached per layer
 //   bakeLayer(layer, env, ids) the same, as ordinary nodes, with those treatments removed
-//   treatmentEnv(font, master) the env for a font and master
+//   treatmentEnv(font, target) the env for a font and a layer: a master ('m1'), or one of its sub-layers ('m1~i1')
 
 import { inkOutline } from '../pathops/index.js';
-import { clone, settingsOf, masterById, unitsPerEmOf } from '../core/model.js';
+import { clone, settingsOf, masterById, unitsPerEmOf, splitTarget } from '../core/model.js';
+import { designAxesOf } from '../core/designspace.js';
 import { vocab } from '../vocab/index.js';
 import { treatments } from './registry.generated.js';
 
@@ -52,24 +53,53 @@ export function treatmentDefaults(font, type) {
 
 const envCache = new WeakMap();
 
-/** Everything a treatment needs from the font: units per em, defaults, the master. Memoised per font and master. */
-export function treatmentEnv(font, masterId) {
-  // Keyed by the settings object, which survives glyph edits, so live outlines stay cached.
+/**
+ * Everything a treatment needs from the font: units per em, defaults, the master, and which layer it draws (`layer`, a
+ * master id or 'm1~i1') among the sources a glyph blends between (`sources`, the masters and intermediate layers, each
+ * at a location with every axis filled). Memoised per font and layer; a sub-layer takes its master's defaults.
+ * @param {any} font @param {string} target
+ */
+export function treatmentEnv(font, target) {
+  // Keyed by the settings object, which survives glyph edits, so live outlines stay cached. The masters, the
+  // intermediate layers, the axes and the default master place the sources, and a designspace op replaces them.
   const key = font.settings ?? font;
-  let byMaster = envCache.get(key);
-  if (!byMaster || byMaster.upm !== font.unitsPerEm) { byMaster = new Map(); byMaster.upm = font.unitsPerEm; envCache.set(key, byMaster); }
+  const ds = font.designspace;
+  let byTarget = envCache.get(key);
+  const stale = !byTarget || byTarget.upm !== font.unitsPerEm || byTarget.masters !== font.masters || byTarget.intermediates !== ds?.intermediates || byTarget.axes !== ds?.axes || byTarget.defaultMaster !== font.defaultMaster;
+  if (stale) {
+    byTarget = Object.assign(new Map(), { upm: font.unitsPerEm, masters: font.masters, intermediates: ds?.intermediates, axes: ds?.axes, defaultMaster: font.defaultMaster });
+    envCache.set(key, byTarget);
+  }
   // The font's glyphs move on with every edit: a corner component reads its profile from them.
-  if (byMaster.has(masterId)) { const e = byMaster.get(masterId); e.glyphs = font.glyphs; return e; }
+  if (byTarget.has(target)) { const e = byTarget.get(target); e.glyphs = font.glyphs; return e; }
+  const [masterId] = splitTarget(target);
   const m = masterById(font, masterId);
+  byTarget.sources ??= sourcesOf(font);
   const env = {
     unitsPerEm: unitsPerEmOf(font),
     master: m ? { id: m.id, name: m.name } : { id: masterId, name: masterId },
+    layer: String(target),
+    sources: byTarget.sources,
     masters: Object.fromEntries(font.masters.map((/** @type {any} */ x) => [x.id, { id: x.id, name: x.name }])),
     defaults: Object.fromEntries(Object.keys(treatments).map((t) => [t, treatmentDefaults(font, t)])),
     glyphs: font.glyphs,
   };
-  byMaster.set(masterId, env);
+  byTarget.set(target, env);
   return env;
+}
+
+/**
+ * The masters and intermediate layers a glyph can blend between, each with its location in design coordinates and
+ * every axis filled with its default.
+ * @param {any} font @returns {{ target: string, name: string, location: Record<string, number> }[]}
+ */
+function sourcesOf(font) {
+  const axes = designAxesOf(font);
+  const fill = (/** @type {Record<string, number> | undefined} */ loc) => Object.fromEntries(axes.map((a) => [a.tag, Number(loc?.[a.tag] ?? a.default)]));
+  return [
+    ...font.masters.map((/** @type {any} */ m) => ({ target: m.id, name: m.name, location: fill(m.location) })),
+    ...(font.designspace?.intermediates ?? []).map((/** @type {any} */ x) => ({ target: `${x.master}~${x.id}`, name: `${masterById(font, x.master)?.name ?? x.master}~${x.id} (${x.name})`, location: fill(x.location) })),
+  ];
 }
 
 const isJunction = (target) => typeof target?.junction === 'string';

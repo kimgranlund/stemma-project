@@ -177,8 +177,8 @@ export function viewHelpers(s, { masterName }) {
 
   /** The live outline of a layer: its treatments applied. Cached per layer. */
   function liveOf(layer, masterId = s.master, font = s.font) {
-    // An intermediate layer is drawn with its master's treatment defaults.
-    return liveLayer(layer, treatmentEnv(font, masterOfTarget(masterId)));
+    // An intermediate layer is drawn with its master's treatment defaults, and knows which layer it is (#700).
+    return liveLayer(layer, treatmentEnv(font, masterId));
   }
 
   /**
