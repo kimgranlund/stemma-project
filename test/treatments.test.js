@@ -1656,6 +1656,51 @@ test('#695: masters whose corners match in order but not in place are refused wh
   }
   // Each draws with a master like itself, and so do masters whose corners are in the same places.
   for (const f of [four(110, 110, 0), four(0, 110, 110), four(0, 0, 0)]) assert.ok(inlineGlyph(f).plan('m-bold').ok);
+
+  // The first master is drawn with its own lengths, and what is kept of it answers only for those (#700): each
+  // frame of a scrub says what a glyph seen for the first time says, the place of the tangle included.
+  const masters = { 'm-light': { id: 'm-light', name: 'Light' }, 'm-bold': { id: 'm-bold', name: 'Bold' } };
+  const pair = () => inlineGlyph(four(130, 130, 0), four(0, 130, 130)).layers;
+  const ask = (/** @type {any} */ layers, /** @type {any} */ params) => /** @type {any} */ (inline.plan(layers['m-bold'], 'shape:*', params, { unitsPerEm: 1000, glyphs: { g: { name: 'g', layers } }, masters, master: masters['m-bold'] }));
+  const kept = pair();
+  const said = [];
+  for (const params of [{ width: 4 }, { width: 4, offset: 18 }, { width: 4, offset: -18 }, { width: 9 }, { width: 4 }, { width: { Light: 4, Bold: 9 } }, { width: { Light: 12, Bold: 9 } }]) {
+    const r = ask(kept, params);
+    assert.match(r.reason, /would cross itself between the first master and Bold/, JSON.stringify(params));
+    assert.equal(r.reason, ask(pair(), params).reason, JSON.stringify(params));
+    said.push(r.reason);
+  }
+  assert.ok(new Set(said).size > 3, 'the place moves with the lengths, so an answer kept for other lengths would show');
+});
+
+test('#700: an inline keeps its reading of an outline only while the outline is the same, and as its own copy', () => {
+  const env = { unitsPerEm: 1000, master: { id: 'm-light', name: 'Light' } };
+  const draw = (/** @type {any} */ layer, /** @type {any} */ params) => JSON.stringify(inline.plan(layer, 'shape:*', { width: 12, ...params }, env));
+  const h = () => structuredClone(inlineGlyph(INLINE_SHAPES.H[0]).layers['m-light']);
+  const layer = h(), first = draw(layer, {}), through = draw(layer, { end: 'through' });
+  assert.match(first, /"ok":true/);
+  // A wider channel and back: the same drawing, so a kept reading is not changed by use.
+  assert.notEqual(draw(layer, { width: 20 }), first);
+  assert.equal(draw(h(), {}), first);
+  // The same paths moved in place: read again, and the kept reading of the old outline still answers for it.
+  for (const p of layer.paths) for (const q of p.points) q.x += 25;
+  assert.notEqual(draw(layer, {}), first);
+  assert.equal(draw(h(), {}), first);
+  assert.equal(draw(h(), { end: 'through' }), through);
+  // Through the ends, the plan hands on the points it keeps: the layer's as it is now, not another layer's.
+  const opened = JSON.parse(draw(layer, { end: 'through' }));
+  if (opened.ok) for (const o of opened.opened) assert.deepEqual(o.source.points.map((/** @type {any} */ q) => [q.id, q.x]), layer.paths.find((/** @type {any} */ p) => p.id === o.source.id).points.map((/** @type {any} */ q) => [q.id, q.x]));
+  assert.ok(opened.ok, opened.reason);
+
+  // A ring is numbered from the first master's start. The same ring drawn as a first master and then as the second of one
+  // that starts at another corner keeps both numberings apart.
+  const box = (/** @type {number} */ tilt) => [[[0, 0], [400, 0], [400, 600], [0, 600]], [[100, 100], [100, 500], [300, 500], [300, 100]]].map((ring) => ring.map(([x, y]) => [x, y + tilt * x]));
+  const alone = () => JSON.stringify(inlineGlyph(box(0)).plan('m-light', { width: 12 }));
+  const was = alone();
+  const under = inlineGlyph(box(-0.1), box(0)).plan('m-bold', { width: 12 });
+  assert.ok(under.ok, under.reason);
+  assert.notDeepEqual(under.loops[0][0], JSON.parse(was).loops[0][0], 'the tilted master starts the ring at its other bottom corner');
+  assert.equal(alone(), was);
 });
 
 test('#461 slice 2b: masters that join differently are refused, and the offset keeps its side in every master', () => {

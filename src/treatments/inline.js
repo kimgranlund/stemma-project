@@ -151,9 +151,9 @@ function drawnOfFirst(first, refLayer, target, params, env) {
   first.drawn ??= new Map();
   if (!first.drawn.has(key)) {
     const r = /** @type {any} */ (plan(refLayer, target, params, { ...env, master }));
-    first.drawn.set(key, r.ok ? outlinesOf(r) : null);
+    return keep(first.drawn, key, r.ok ? outlinesOf(r) : null);
   }
-  return first.drawn.get(key);
+  return keep(first.drawn, key, first.drawn.get(key));
 }
 
 /**
@@ -194,9 +194,9 @@ function openingsOfFirst(first, refLayer, params, env, where) {
       if ('reason' in r) { out = { reason: r.reason }; break; }
       keys.push(openingsKey(r.openings));
     }
-    first.openings.set(key, out ?? { keys });
+    return keep(first.openings, key, out ?? { keys });
   }
-  return first.openings.get(key);
+  return keep(first.openings, key, first.openings.get(key));
 }
 
 /** Each stroke's offset to its own left: left of its reference direction, or outward on a ring (to the right of one that crosses itself, which has no outside). @param {Stroke[]} strokes @param {boolean[]} flips @param {number} off */
@@ -260,19 +260,41 @@ const norm = (/** @type {number} */ x, /** @type {number} */ y) => Math.sqrt(x *
 
 // ------------------------------------------------------------------ reading
 
+/** The readings of the last few outlines, the latest last. @type {Map<string, any>} */
+const readings = new Map();
+const KEPT = 12; // readings kept, and drawings kept on a reading of the first master: a glyph in a few masters, and the widths just tried
+
+/** Keep a value as the latest of a map, and drop the oldest past KEPT. @template T @param {Map<string, T>} map @param {string} key @param {T} value @returns {T} */
+function keep(map, key, value) {
+  map.delete(key);
+  map.set(key, value);
+  for (const old of map.keys()) { if (map.size <= KEPT) break; map.delete(old); }
+  return value;
+}
+
 /**
- * The glyph's parts, each read as joined strokes with their events, and the key every master must
- * share. A part with no two walls (a dot) is skipped and named.
+ * The glyph's parts as readOutlines reads them. Reading is most of a plan's cost and only the outline decides
+ * it, so a scrub of the width, or a frame of another master, takes the kept one. An edit copies the layer, so
+ * the paths are known by what they hold, and the reading keeps its own copy. Each caller gets its own strokes, since numbering a ring changes them.
  * @param {any} layer @param {string} shape @param {string} where @param {any} env
  */
 function readShape(layer, shape, where, env) {
   const covered = shapePaths(layer, shape);
   if ('reason' in covered) return { reason: covered.reason };
-  /** @type {any[]} */
-  const paths = covered.paths;
+  const upm = unitsPerEmOf(env), key = JSON.stringify([where, upm, covered.paths]);
+  const read = keep(readings, key, readings.get(key) ?? readOutlines(structuredClone(covered.paths), where, upm));
+  if ('reason' in read) return read;
+  return { ...read, keys: [...read.keys], parts: read.parts.map((/** @type {any} */ part) => ({ ...part, strokes: part.strokes.map((/** @type {Stroke} */ st) => ({ ...st, events: [...st.events] })) })) };
+}
+
+/**
+ * The parts of some paths, each read as joined strokes with their events, and the key every master must
+ * share. A part with no two walls (a dot) is skipped and named.
+ * @param {any[]} paths @param {string} where @param {number} upm
+ */
+function readOutlines(paths, where, upm) {
   const flat = paths.map((/** @type {any} */ p) => flattenPath(p, STEPS));
   if (flat.some((a, i) => flat.some((b, j) => j > i && polygonsCross(a, b)))) return { reason: `the paths of ${where} overlap; run removeOverlap first` };
-  const upm = unitsPerEmOf(env);
   // Parts in the order of their outer paths, which is the same in every master.
   const parts0 = partsOfShape(flat).sort((a, b) => flat.indexOf(a.outer) - flat.indexOf(b.outer));
   if (!parts0.length) return { reason: `${where} draws nothing` };

@@ -235,6 +235,23 @@ test('a drag frame under a live inline run through its ends (#519), on the n and
   }
 });
 
+test('a frame of a width scrub under a live inline (#700), in the first master and the second, redraws inside the budget', async (t) => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  for (const end of ['stop', 'through']) {
+    const r = await runCommand(s, `apply inline n --end ${end}`);
+    assert.equal(r.applied, true, JSON.stringify(r.skipped));
+    for (const m of s.font.masters) {
+      const layer = s.font.glyphs.n.layers[m.id];
+      // Every frame has a new width, so the first master's drawing is never one already kept.
+      const frame = (/** @type {number} */ i) => { const l = structuredClone(layer); l.treatments[0].params.width = `${(0.1 + i * 0.0005).toFixed(4)}stem`; return l; };
+      const ms = medianFrame(frame, (l) => assert.equal(s.live(l, m.id).applied.length, 1));
+      t.diagnostic(`${end}, ${m.name}: ${ms.toFixed(2)} ms`);
+      assert.ok(ms < BUDGET_MS, `a width scrub in ${m.name}, end ${end}, took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
+    }
+    s.tools.history('undo');
+  }
+});
+
 test('a drag frame on a glyph with a live corner component redraws the fitted profile inside the budget', async () => {
   const s = createSession({ font: profileFont(), glyph: 'F' });
   const r = await s.tools.apply('cornerComponent', ['F/Light/p1/n2'], { source: '_corner.round', scaleX: 1.5, scaleY: 1 });
