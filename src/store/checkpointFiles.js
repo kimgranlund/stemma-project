@@ -40,9 +40,9 @@ export function checkpointTools({ session, store, now, save, projectId, forceFul
    * that name, or by id), as one edit: restoreGlyphs. A "Before restore"
    * checkpoint is taken first, so the restore can be undone after a reload too.
    * Over the agent's review threshold the agent's restore is a proposal, like any of its edits (src/core/policy.js).
-   * @param {{ checkpoint?: string, caller?: import('../core/policy.js').CallerKind }} [opts] caller: who asks, taken before the store's reads.
+   * @param {{ checkpoint?: string, caller?: import('../core/policy.js').CallerKind, turn?: number | null }} [opts] caller: who asks, and turn: the chat request it answers, both taken before the store's reads.
    */
-  async function restore({ checkpoint: ref, caller } = {}) {
+  async function restore({ checkpoint: ref, caller, turn = null } = {}) {
     // Who asks is taken by the caller before the store's reads, so the edit after them is judged right.
     if (!CALLER_KINDS.includes(/** @type {any} */ (caller))) throw new Error(`restore: say who asks (caller ${CALLER_KINDS.join(', ')}), not ${JSON.stringify(caller)}`);
     const all = await readCheckpoints();
@@ -56,7 +56,7 @@ export function checkpointTools({ session, store, now, save, projectId, forceFul
     const before = await checkpoint({ name: `Before restore ${c.name}`, why: `Taken automatically before restoring ${c.name}` });
     // The masters go back first, so restoreGlyphs finds a layer slot for every master it restores.
     const steps = [...(plan.project ? [{ op: 'restoreProject', args: plan.project }] : []), { op: 'restoreGlyphs', args: plan.args }];
-    const r = session.tools.edit(steps, { why: `Restore ${c.name}`, caller });
+    const r = session.tools.edit(steps, { why: `Restore ${c.name}`, caller, turn });
     // A restore can bring back many glyphs at once: the next save sends the whole font and compares every file.
     forceFull();
     return {

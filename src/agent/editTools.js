@@ -285,12 +285,12 @@ export function editTools(shared) {
      * With plan: true it runs the steps, returns the diff (diffFormat.js) and drops the result: no
      * $p number, no history, no checkpoint, nothing changed; propose then only says the real run would propose.
      * impliedOps: ops the steps amount to without naming them (a bake at a junction removes overlap), judged by the caller policy as if they ran.
-     * @param {{ why?: string, glyph?: string, master?: string, allMasters?: boolean, propose?: boolean, proposeReason?: string, impliedOps?: string[], plan?: boolean, skipped?: any[], caller?: import('../core/policy.js').CallerKind }} [opts]
+     * @param {{ why?: string, glyph?: string, master?: string, allMasters?: boolean, propose?: boolean, proposeReason?: string, impliedOps?: string[], plan?: boolean, skipped?: any[], caller?: import('../core/policy.js').CallerKind, turn?: number | null }} [opts]
      */
-    edit(steps, { why = '', glyph, master, allMasters, propose = false, proposeReason, impliedOps = [], plan = false, skipped, caller: given } = {}) {
+    edit(steps, { why = '', glyph, master, allMasters, propose = false, proposeReason, impliedOps = [], plan = false, skipped, caller: given, turn: givenTurn = null } = {}) {
       // Who asks: the caller a tool passes (one that waits on workers takes it before it waits), else the
-      // caller whose call is running now (asCaller), else the person.
-      const caller = given ?? shared.callerNow();
+      // caller whose call is running now (asCaller), else the person. turn, the chat request answered, goes with it.
+      const { caller, turn } = given ? { caller: given, turn: givenTurn } : shared.whoNow();
       if (!Array.isArray(steps)) steps = [steps];
       for (const st of steps) checkStep(st); // one envelope (A2), before anything reads a step
       // Baking needs the font's units per em, treatment defaults and master names.
@@ -395,7 +395,7 @@ export function editTools(shared) {
       if (!propose && !held) {
         s.proposals.set(id, proposal);
         s.log.push({ tool: 'edit', proposal: id, steps, why: proposal.why, direct: true, by: caller });
-        const c = shared.tools.commit(id, { caller });
+        const c = shared.tools.commit(id, { caller, turn });
         return { applied: true, why: proposal.why, glyphs: c.accepted, ...extra, masters, stale: c.stale, steps: steps.length, undoLabel: c.undoLabel, glyphInView: s.glyph, warnings: warningText };
       }
       // Who made it: a caller that may not accept may still reject its own (commitTools).
@@ -423,7 +423,7 @@ export function editTools(shared) {
      */
     async apply(treatment, target, params = {}, { masters = 'all', mode = 'live', why, propose = false, plan = false } = {}) {
       // Taken before the first wait: by the time the edit runs, another caller's line may be running.
-      const caller = shared.callerNow();
+      const { caller, turn } = shared.whoNow();
       const type = vocab.resolve(treatment) ?? treatment;
       const T = Object.hasOwn(treatments, type) ? treatments[type] : undefined;
       if (!T) {
@@ -535,7 +535,7 @@ export function editTools(shared) {
         propose,
         // Baking at a junction removes overlap, so the caller policy judges it as removeOverlap too.
         ...(bakeJunctions ? { impliedOps: ['removeOverlap'] } : {}),
-        plan, skipped, caller,
+        plan, skipped, caller, turn,
       });
       // Re-applying to a corner that already has a trap replaces its params; say so once.
       const replaced = r.warnings.filter((w) => w.startsWith('treatmentReplaced')).length;

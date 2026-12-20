@@ -1,6 +1,7 @@
 // The session's API: what the page, the CLI, the chat and the file service call, beside the
 // tools. Split from session.js; it reads the state and helpers the tool families share.
 
+import { plainLines } from './turnSteps.js';
 import { SurfaceRefusal } from '../core/registry.js';
 import { registry } from '../kernel/index.js';
 import { parseAddress, masterById, findPoint, settingsOf, layerInView, defaultMasterOf, glyphNamed } from '../core/model.js';
@@ -141,7 +142,7 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
       s.glyph = glyph && glyphNamed(font, glyph) ? glyph : Object.keys(font.glyphs)[0];
       s.master = defaultMasterOf(font).id; // the project's saved master, if any, is put in view after the open (src/store/savedView.js)
       s.selection.clear(); s.sets.clear(); s.proposals.clear(); s.exports.clear(); s.questions.clear();
-      s.undoStack = []; s.redoStack = []; s.preview = null; s.highlight = null; s.lastFind = null; s.recentFinds = []; s.line = null; s.lineText = null; s.occurrence = null; s.proofText = null; s.proofGap = null; s.proofOccurrence = null; s.proofFeatures = { calt: true }; s.featureCode = null; s.selectionInChat = true;
+      s.undoStack = []; s.redoStack = []; s.turnUndid = []; s.preview = null; s.highlight = null; s.lastFind = null; s.recentFinds = []; s.line = null; s.lineText = null; s.occurrence = null; s.proofText = null; s.proofGap = null; s.proofOccurrence = null; s.proofFeatures = { calt: true }; s.featureCode = null; s.selectionInChat = true;
       s.allMasters = settingsOf(font).font.moveInAllMasters;
       if (!keepHandles) shared.resetIds?.(); // handles ($p1, $q1) count from 1, as on a fresh session
       script.restart(digest); // the saved script starts from this font
@@ -236,12 +237,14 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
      * else runs meanwhile. The model's tool dispatch runs each call in it.
      * Two calls with untilSettled must not overlap: the later one's restore would undo the earlier one's
      * caller out of order. Replays run one act at a time, so they never do.
-     * @template T @param {import('../core/policy.js').CallerKind} caller @param {() => T} fn @param {{ untilSettled?: boolean }} [opts] @returns {T}
+     * turn: the chat request the call answers (nextTurn), for a call the chat makes; a call without one,
+     * a replayed line during an answer among them, belongs to none.
+     * @template T @param {import('../core/policy.js').CallerKind} caller @param {() => T} fn @param {{ untilSettled?: boolean, turn?: number | null }} [opts] @returns {T}
      */
-    asCaller(caller, fn, { untilSettled = false } = {}) {
-      const was = s.actor;
-      s.actor = caller;
-      const done = () => { s.actor = was; };
+    asCaller(caller, fn, { untilSettled = false, turn = null } = {}) {
+      const was = s.actor, wasTurn = s.actorTurn;
+      s.actor = caller; s.actorTurn = turn;
+      const done = () => { s.actor = was; s.actorTurn = wasTurn; };
       let r;
       try { r = fn(); } catch (err) { done(); throw err; }
       if (untilSettled && r && typeof (/** @type {any} */ (r)).then === 'function') return /** @type {any} */ (r).finally(done);
@@ -253,10 +256,20 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
      * @template T @param {() => T} fn @returns {T}
      */
     asAgent(fn) { return api.asCaller('agent', fn, { untilSettled: true }); },
-    /** The chat starts answering a request: the steps its agent lands until endTurn carry this number. @returns {number} */
-    beginTurn() { s.turn = ++s.turns; return s.turn; },
-    /** The answer ended, however it ended. */
-    endTurn() { s.turn = null; },
+    /** The number of the request the chat starts answering: each call it makes carries it (asCaller), and so do the steps they land. @returns {number} */
+    nextTurn: () => ++s.turns,
+    /**
+     * Undo (or redo) one answer's steps for the person, all or none (src/agent/turnSteps.js), each written to the
+     * script as its own line: a replay has no chat, so it cannot know which steps an answer made.
+     * @param {'undo' | 'redo'} action @param {number} turn
+     */
+    undoTurn(action, turn) {
+      const before = script.begin();
+      const r = tools.history(action, { turn });
+      // Only the first line is read with the view from before: the rest leave it as the act did.
+      plainLines(r).forEach((line, i) => api.recordLine(line, { by: 'person', ...(i ? {} : { before }) }));
+      return r;
+    },
     /** Tell listeners something changed outside the tools (an export was written). */
     notify(why) { emit(why); },
     /**

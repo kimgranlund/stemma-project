@@ -13,6 +13,7 @@ import { backgroundImageHashes } from '../core/backgroundImage.js';
 import { escapeHtml } from '../core/html.js';
 import { changedView, beforeAfterHtml } from './glyphThumbs.js';
 import { masterOfTarget } from '../core/model.js';
+import { turnLine, turnState } from './turnSteps.js';
 
 // Tool lines longer than this show their start only, until clicked.
 const TOOL_LINE_CHARS = 140;
@@ -247,6 +248,53 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     log.scrollTop = log.scrollHeight;
   }
 
+  // Under each answer that changed the font: how many edits it made, and one button that undoes or redoes them
+  // all (docs/design/undo-authors.md). It follows the undo stacks, so Cmd-Z and the Changes tab keep it true.
+  /** @type {{ turn: number, el: HTMLElement, text: HTMLElement, button: HTMLButtonElement, note: HTMLElement, hadEdits: boolean, action: 'undo' | 'redo' | null }[]} */
+  const turnRows = [];
+  function drawTurnRow(row) {
+    const now = turnLine(turnState(session.state, row.turn));
+    // Only what changed is written, so a screen reader, which the log tells of changes, hears each once.
+    const say = (/** @type {HTMLElement} */ el, /** @type {string} */ text) => { if (el.textContent !== text) el.textContent = text; };
+    const focused = document.activeElement === row.button;
+    row.action = now.action;
+    row.hadEdits ||= !!now.action;
+    row.el.hidden = !row.hadEdits && !turnState(session.state, row.turn).undid.length;
+    say(row.text, now.text);
+    say(row.button, now.button);
+    row.button.hidden = !now.action;
+    say(row.note, now.note);
+    if (focused && !now.action) input.focus(); // its button went away under the keyboard
+  }
+  // Drawn again when a stack moved: compared by a few identities, so a drag's event every frame costs no more (P2).
+  let stacks = /** @type {any[]} */ ([]);
+  function showTurnRows() {
+    const { undoStack: u, redoStack: r, turnUndid: t } = session.state ?? {};
+    const now = u ? [u, u.length, u.at(-1), r, r.length, r.at(-1), t, t.length] : [];
+    if (now.length === stacks.length && now.every((v, i) => v === stacks[i])) return;
+    stacks = now;
+    turnRows.forEach(drawTurnRow);
+  }
+  function addTurnRow(turn) {
+    const now = turn == null ? null : turnState(session.state, turn);
+    if (!now?.applied && !now?.undid.length) return;
+    const el = line('attached turn-line', '');
+    const part = (/** @type {string} */ tag) => document.createElement(tag);
+    const text = part('span'), note = part('span'), button = /** @type {HTMLButtonElement} */ (part('button'));
+    button.type = 'button';
+    button.className = 'link-btn';
+    el.append(text, button, note);
+    const row = { turn, el, text, button, note, hadEdits: false, action: /** @type {'undo' | 'redo' | null} */ (null) };
+    onClick.set(button, () => {
+      if (!row.action) return;
+      // Refused when a later edit is in the way: nothing changes, and the line names it.
+      try { session.undoTurn(row.action, turn); } catch (err) { note.textContent = /** @type {Error} */ (err).message.replace(/^\w+: /, ''); }
+    });
+    turnRows.push(row);
+    drawTurnRow(row);
+    log.scrollTop = log.scrollHeight;
+  }
+
   // Messages from the cards (an answer to a question, a decision taken) that came while the agent
   // was answering: they go one at a time, each as its own message, from the moment its turn ends.
   /** @type {string[]} */
@@ -310,14 +358,16 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     // The images are the agent's to use while the turn runs (reference calibrate, addImage);
     // they are written to the project only if the turn is kept, below (issue #276).
     for (const att of sent) images?.shelf.hold(att);
-    let kept = false;
-    try { kept = await chat.send(text, { context, view: session.viewContext?.()?.note ?? null, images: sent }); }
+    let kept = false, turn = null;
+    try { kept = await chat.send(text, { context, view: session.viewContext?.()?.note ?? null, images: sent }); turn = chat.turn; }
     catch (err) { line('error', err.message); }
     finally { showBusy(false); reply = null; }
     // A kept turn's images are in the chat, so the next save writes them; otherwise (refused,
     // failed, stopped) the chat kept nothing, and they wait in the composer again. An image a
     // layer now traces over stays either way, so the canvas can draw it and a save writes it.
     images?.shelf.settle(sent, { kept, used: backgroundImageHashes(session.font) });
+    // Shown however the answer ended: a stopped or failed one keeps its edits.
+    addTurnRow(turn);
     if (!kept) for (const att of sent) { try { images?.draft.add(att); } catch { /* the draft filled up meanwhile; the person sees the error above */ } }
     sendWaiting(kept);
   }
@@ -387,7 +437,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     session.canvas.setSelectionInChat(false); input.focus();
   }, { signal });
   // showContext keys on the chip's label and draws only when it changes, so it can run on every emit (P2).
-  if (session.subscribe) signal.addEventListener('abort', session.subscribe(() => showContext()));
+  if (session.subscribe) signal.addEventListener('abort', session.subscribe(() => { showContext(); showTurnRows(); }));
   showContext();
 
   form.addEventListener('submit', (e) => { e.preventDefault(); submit(); }, { signal });

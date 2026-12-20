@@ -82,7 +82,7 @@ function editsAfterAwait() {
       const firstAwait = body.search(/\bawait\b/);
       if (firstAwait < 0) continue;
       // edit names its caller; any other tool that edits, or a read of the running caller, after a wait is flagged.
-      for (const call of body.slice(firstAwait).matchAll(/\b(?:tools|t)\.(edit|tune|recipes|spacing|draw|derive|anatomy|apply|reference|ticket|writeSkill)\(|\bcallerNow\(|\.act\(/g)) {
+      for (const call of body.slice(firstAwait).matchAll(/\b(?:tools|t)\.(edit|tune|recipes|spacing|draw|derive|anatomy|apply|reference|ticket|writeSkill)\(|\b(?:callerNow|whoNow)\(|\.act\(/g)) {
         const at = firstAwait + /** @type {number} */ (call.index) + call[0].length;
         out.push({ file, line: src.slice(0, start + at).split('\n').length, what: call[0], args: body.slice(at, close(body, at, '(', ')')) });
       }
@@ -98,5 +98,7 @@ test('an edit an async function makes after a wait names its caller, since the c
   for (const f of found) {
     assert.match(f.what, /\.edit\($/, `${f.file}:${f.line} calls ${f.what} after a wait; take the caller before the wait and pass it to edit`);
     assert.match(f.args, /[,{]\s*caller\b/, `${f.file}:${f.line} edits after a wait without naming its caller`);
+    // A reopened proposal answers no chat request; every other one hands on the number it took with the caller.
+    if (!f.file.endsWith('savedProposals.js')) assert.match(f.args, /[,{]\s*turn\b/, `${f.file}:${f.line} edits after a wait without its chat request's number (whoNow)`);
   }
 });

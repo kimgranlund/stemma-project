@@ -331,7 +331,7 @@ export function referenceTools(shared) {
 
   async function reference(input) {
     // Taken before the image is decoded: by the time an edit runs, another caller's line may be running.
-    const caller = shared.callerNow();
+    const { caller, turn } = shared.whoNow();
     const { action } = input;
     if (action === 'specimen') return specimen(input);
     if (action === 'label') return label(input);
@@ -350,7 +350,7 @@ export function referenceTools(shared) {
       steps.push(placed
         ? { op: 'setImage', glyph, master: master.name, args: { ...cal.placement } }
         : { op: 'addImage', glyph, master: master.name, args: { image: `sha256:${hash}`, ...cal.placement, opacity: 0.5 } });
-      const applied = summary(shared.tools.edit(steps, { why: input.why ?? `Calibrate the reference behind ${glyph}`, glyph, caller }));
+      const applied = summary(shared.tools.edit(steps, { why: input.why ?? `Calibrate the reference behind ${glyph}`, glyph, caller, turn }));
       // An edit can come back as a proposal (the person's review settings); then nothing is placed yet,
       // and trace would only say to calibrate again.
       const waiting = applied?.proposal ? { next: `the placement is proposal ${applied.proposal}, waiting for the person to accept it; trace once it is accepted, and do not calibrate again` } : {};
@@ -367,7 +367,7 @@ export function referenceTools(shared) {
       if (t.inline) steps.push(keepInline(glyph, t.inline));
       const hatch = t.lineFill ? weighed(steps, fillStep(glyph, t.lineFill), t.lineFill, glyph, master) : null;
       if (hatch && 'op' in hatch) steps.push(hatch);
-      const applied = shared.tools.edit(steps, { why: input.why ?? `Trace the reference into ${glyph}${hatch && 'op' in hatch ? ', with its lines live' : ''}`, glyph, caller });
+      const applied = shared.tools.edit(steps, { why: input.why ?? `Trace the reference into ${glyph}${hatch && 'op' in hatch ? ', with its lines live' : ''}`, glyph, caller, turn });
       const fill = hatch && 'op' in hatch ? drewFill(applied, glyph, master, hatch.args.params.pattern) : null;
       const channel = t.inline ? drewInline(applied, glyph) : null;
       const step = channel && !channel.drawn ? `the inline did not draw (${channel.reason}); ${TUNE_INLINE}` : fill && !fill.drawn ? `the lines did not draw (${fill.reason}); ${TUNE_FILL['lines' in fill ? 'flow' : 'hatch']} or detach them, then compare` : `compare it now${t.inline ? ' (compare reads the image with its channel, and the drawing draws the channel live)' : ''}${fill ? ' (compare judges the letterform without the lines, and reports the lines beside it)' : ''}; the paths are in every master, so derive the others (offsetPaths in that master) once it passes`;
@@ -395,7 +395,7 @@ export function referenceTools(shared) {
       if (fillOf && 'op' in fillOf && fillOf.args.params.pattern === 'flow' && strokes.length > 1) steps.push({ op: 'removeOverlap', glyph, args: {} });
       const hatch = weighed(steps, fillOf, k.lineFill, glyph, master);
       if (hatch && 'op' in hatch) steps.push(hatch);
-      const applied = shared.tools.edit(steps, { why: input.why ?? `Draw ${glyph} from the strokes of the reference${k.inline ? ', with its inline' : ''}${hatch && 'op' in hatch ? ', with its lines live' : ''}`, glyph, caller });
+      const applied = shared.tools.edit(steps, { why: input.why ?? `Draw ${glyph} from the strokes of the reference${k.inline ? ', with its inline' : ''}${hatch && 'op' in hatch ? ', with its lines live' : ''}`, glyph, caller, turn });
       const fill = hatch && 'op' in hatch ? drewFill(applied, glyph, master, hatch.args.params.pattern) : null;
       const channel = k.inline ? drewInline(applied, glyph) : null;
       const next = channel && !channel.drawn ? `the inline did not draw (${channel.reason}); ${TUNE_INLINE}` : fill && !fill.drawn ? `the lines did not draw (${fill.reason}); ${TUNE_FILL['lines' in fill ? 'flow' : 'hatch']} or detach them, then compare`

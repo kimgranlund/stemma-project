@@ -46,6 +46,7 @@ The session and everything that talks to the model: the session tools, the CLI a
 | `ticketTools.js` | The session's ticket tool (docs/design/problems-and-diagnostics.md, "Tickets the agent drafts"): the agent drafts a ticket of one of the kinds in src/diag/ticketKinds.json (bug, … |
 | `toolOutput.js` | Shared text and number formatting for the session's tools: examples the teaching errors quote, and how numbers and step lists print. |
 | `tuneTools.js` | The session's tools that adjust what is already drawn: recipes (accented letters built from components), spacing (metrics-key links) and tune (a treatment placement's parameters). |
+| `turnSteps.js` | The undo steps of one answer (docs/design/undo-authors.md, "Undo a turn"): which ones undo or redo takes together, and what the chat's line under an answer says. |
 | `viewTools.js` | The session's view tool: what the canvas and the page show, set by the agent, the CLI or a script (docs/design/agent-tool-api.md, "The agent changes the view"). |
 
 <!-- end of generated part -->

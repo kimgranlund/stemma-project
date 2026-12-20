@@ -8,6 +8,7 @@ import { readField, fieldChanges, fieldLabel, labelledFields } from '../core/pro
 import { designspacePreview, designspaceLines } from './designspacePreview.js';
 import { layerInView, masterOfTarget, glyphNamed } from '../core/model.js';
 import { POLICY, callerLabel } from '../core/policy.js';
+import { turnStepCount } from './turnSteps.js';
 
 
 /**
@@ -122,13 +123,13 @@ export function commitTools(shared) {
      * Accept a proposal (whole or by glyph), or reject it. Changes the font.
      * byPerson: the person's own accept (a button or the CLI's accept), which anatomy tags need.
      * caller: who asks, as edit takes it (a tool that waited passes the caller it took first); else the
-     * running caller. A caller that may not land changes (landsChanges) may not accept, and may reject
+     * running caller; turn goes with it. A caller that may not land changes (landsChanges) may not accept, and may reject
      * only the proposals it made.
      * @param {string} id
-     * @param {{ reject?: boolean, glyphs?: string[], exceptGlyphs?: string[], byPerson?: boolean, caller?: import('../core/policy.js').CallerKind }} [opts]
+     * @param {{ reject?: boolean, glyphs?: string[], exceptGlyphs?: string[], byPerson?: boolean, caller?: import('../core/policy.js').CallerKind, turn?: number | null }} [opts]
      */
-    commit(id, { reject = false, glyphs, exceptGlyphs, byPerson = false, caller } = {}) {
-      const who = caller ?? shared.callerNow();
+    commit(id, { reject = false, glyphs, exceptGlyphs, byPerson = false, caller, turn: givenTurn = null } = {}) {
+      const { caller: who, turn } = caller ? { caller, turn: givenTurn } : shared.whoNow();
       // A caller that changes nothing is refused whatever the spelling: the person's "accept" typed in a CI run is still CI's.
       if (changesNothing(who)) throw readOnlyRefusal('commit', who, `${reject ? 'reject' : 'accept'} a proposal`);
       const guest = !byPerson && !landsChanges(who);
@@ -248,7 +249,7 @@ export function commitTools(shared) {
       const viewId = glyphIdOf(s.font, s.glyph);
       const viewEpoch = viewIdEpoch();
       // A proposal that waited has its maker in by (author, once reopened from a file); a direct edit is its caller's.
-      const entry = { label: p.why, ...(p.by ? shared.stepAuthor(p.author ?? p.by, who) : shared.stepAuthor(who)), glyphs: {} };
+      const entry = { label: p.why, ...(p.by ? shared.stepAuthor(p.author ?? p.by, { acceptedBy: who, turn }) : shared.stepAuthor(who, { turn })), glyphs: {} };
       const changes = {};
       // A renamed glyph is rounded against the glyph it was before the rename.
       const renamedFrom = new Map(Object.entries(p.renamed ?? {}).map(([from, to]) => [to, from]));
@@ -288,35 +289,54 @@ export function commitTools(shared) {
       if (viewChanged || entry.order || entry.meta || entry.masters) emit('glyph');
       return { accepted, stale, undoLabel: p.why, kerningChanged: !!entry.masters && kerningDiffers(entry.masters.before, entry.masters.after), changed: [...(entry.masters && entry.meta ? ['masters'] : []), ...(entry.meta?.keys ?? [])], ...(entry.fields ? { fields: labelledFields(s.font, entry.fields) } : {}) };
     },
-    /** Undo, redo, list. Changes the font. */
-    history(action = 'list') {
+    /**
+     * Undo, redo, list. Changes the font.
+     * turn: every step of one answer, newest first, or none: a request's number, or true for the answer the next
+     * step belongs to. The result then lists the labels; a step in the way throws before anything changes.
+     * @param {string} [action] @param {{ turn?: number | true | null }} [opts]
+     */
+    history(action = 'list', { turn = null } = {}) {
       if (action === 'undo' || action === 'redo') {
-        const who = shared.callerNow();
+        const { caller: who, turn: answering } = shared.whoNow();
         if (changesNothing(who)) throw readOnlyRefusal('history', who, action);
         if (!landsChanges(who)) throw new Error(`history: ${callerLabel(who)} may list the history but not ${action}: that changes the font directly, so the designer does it in Stemma. To take back your own open proposal, reject it.`);
         const from = action === 'undo' ? s.undoStack : s.redoStack;
         const to = action === 'undo' ? s.redoStack : s.undoStack;
-        const entry = from.pop();
-        if (!entry) return { [action]: null };
-        const changes = Object.fromEntries(Object.entries(entry.glyphs).map(([name, { before, after }]) => [name, action === 'undo' ? before : after]));
-        const had = new Set(Object.keys(s.font.glyphs));
-        const viewId = glyphIdOf(s.font, s.glyph);
-        const viewEpoch = viewIdEpoch();
-        applyGlyphChanges(changes, entry.order?.[action === 'undo' ? 'before' : 'after'], entry.masters?.[action === 'undo' ? 'before' : 'after'], entry.meta?.[action === 'undo' ? 'before' : 'after']);
-        const fell = keepMasterInView();
-        to.push(entry);
-        // A glyph that reappears (undoing a rename or a delete, redoing a create) comes into view.
-        const appeared = Object.keys(changes).filter((n) => changes[n] && !had.has(n));
-        // The glyph in view, renamed by the step (several at once in a batch rename), is followed by its id.
-        const sameGlyph = !glyphNamed(s.font, s.glyph) && viewId ? glyphNameOf(s.font, viewId) : null;
-        const viewChanged = ensureView(sameGlyph ?? (appeared.length === 1 && (!glyphNamed(s.font, s.glyph) || action === 'redo') ? appeared[0] : undefined), { beforeId: viewId });
-        pruneSelection(glyphIdOf(s.font, s.glyph) === viewId ? viewEpoch : undefined);
-        emit('history');
-        if (fell) emit('master');
-        if (viewChanged || entry.order || entry.meta) emit('glyph');
+        // Every step first, then the events: no listener runs while an answer is half undone.
+        const count = turn == null ? Math.min(1, from.length) : turnStepCount(s, action, turn);
+        if (!count) return { [action]: null };
+        const events = new Set(['history']);
+        const moved = [];
+        for (let n = count; n > 0; n--) moved.push(move());
+        for (const why of ['history', 'master', 'glyph']) if (events.has(why)) emit(why);
         // The agent is told when the step was not its own doing: the designer's, or one they accepted.
-        const others = who === 'agent' ? Object.fromEntries(['by', 'acceptedBy'].filter((k) => entry[k] && entry[k] !== who).map((k) => [k, callerLabel(entry[k])])) : {};
-        return { [action]: entry.label, ...others };
+        const [entry] = moved;
+        const others = who === 'agent' && turn == null ? Object.fromEntries(['by', 'acceptedBy'].filter((k) => entry[k] && entry[k] !== who).map((k) => [k, callerLabel(entry[k])])) : {};
+        return { [action]: turn == null ? entry.label : moved.map((e) => e.label), ...others };
+
+        /** Takes the next step from one stack to the other, and returns it. */
+        function move() {
+          const entry = from.pop();
+          // What the agent undoes in an answer stays undone when the answer is undone and redone, until it is redone by itself.
+          if (action === 'redo') s.turnUndid = s.turnUndid.filter((/** @type {any} */ u) => u.entry !== entry);
+          else if (answering != null) s.turnUndid.push({ turn: answering, entry });
+          const changes = Object.fromEntries(Object.entries(entry.glyphs).map(([name, { before, after }]) => [name, action === 'undo' ? before : after]));
+          const had = new Set(Object.keys(s.font.glyphs));
+          const viewId = glyphIdOf(s.font, s.glyph);
+          const viewEpoch = viewIdEpoch();
+          applyGlyphChanges(changes, entry.order?.[action === 'undo' ? 'before' : 'after'], entry.masters?.[action === 'undo' ? 'before' : 'after'], entry.meta?.[action === 'undo' ? 'before' : 'after']);
+          const fell = keepMasterInView();
+          to.push(entry);
+          // A glyph that reappears (undoing a rename or a delete, redoing a create) comes into view.
+          const appeared = Object.keys(changes).filter((n) => changes[n] && !had.has(n));
+          // The glyph in view, renamed by the step (several at once in a batch rename), is followed by its id.
+          const sameGlyph = !glyphNamed(s.font, s.glyph) && viewId ? glyphNameOf(s.font, viewId) : null;
+          const viewChanged = ensureView(sameGlyph ?? (appeared.length === 1 && (!glyphNamed(s.font, s.glyph) || action === 'redo') ? appeared[0] : undefined), { beforeId: viewId });
+          pruneSelection(glyphIdOf(s.font, s.glyph) === viewId ? viewEpoch : undefined);
+          if (fell) events.add('master');
+          if (viewChanged || entry.order || entry.meta) events.add('glyph');
+          return entry;
+        }
       }
       return { undo: s.undoStack.map((e) => e.label), redo: s.redoStack.map((e) => e.label) };
     },

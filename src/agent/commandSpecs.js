@@ -22,6 +22,8 @@
 // tools       the session tools it runs (test/surfaceGate.test.js checks them against the command's code), so a
 //             pipeline asks the surface about every stage before any runs (src/surfaces/)
 
+import { plainLines } from './turnSteps.js';
+
 /** @typedef {'read' | 'view' | 'edit' | 'file' | 'browser' | 'help'} Effect */
 /**
  * @typedef {object} CommandSpec
@@ -29,6 +31,7 @@
  * @property {Record<string, 'bool' | 'value'>} [flags]
  * @property {boolean} [params]
  * @property {(tokens: string[], session: any, cmd: string) => string | null} [once]
+ * @property {(result: any, text: string) => string[]} [writes] the script lines a line that ran writes, when they are not the line itself
  * @property {boolean} [returnsSet]
  * @property {string} [alias]
  * @property {boolean} [freeText] its words are prose or proof text, so a line it starts is never split on | or ;
@@ -71,7 +74,12 @@ export const COMMAND_SPECS = {
   },
   commit: { alias: 'accept' },
   reject: { tools: ['commit'], effect: 'edit' },
-  undo: { tools: ['history'], effect: 'edit' },
+  undo: {
+    tools: ['history'],
+    effect: 'edit',
+    flags: { turn: 'bool' },
+    writes: (r, text) => (Array.isArray(r?.undo ?? r?.redo) ? plainLines(r) : [text]),
+  },
   redo: { alias: 'undo' },
   history: { tools: ['history'], effect: 'read' },
   check: { tools: ['check'], effect: 'read', flags: { strict: 'bool' } },
