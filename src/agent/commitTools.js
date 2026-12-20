@@ -6,7 +6,7 @@ import { runStepsOnGlyph, runStepsOnFont } from '../core/compose.js';
 import { glyphIdOf, glyphNameOf } from '../core/ids.js';
 import { readField, fieldChanges, fieldLabel, labelledFields } from '../core/projectFields.js';
 import { designspacePreview, designspaceLines } from './designspacePreview.js';
-import { layerInView, masterOfTarget } from '../core/model.js';
+import { layerInView, masterOfTarget, glyphNamed } from '../core/model.js';
 import { POLICY, callerLabel } from '../core/policy.js';
 
 
@@ -50,7 +50,7 @@ function glyphArgs(st) {
 export function argGlyphIdsOf(font, steps) {
   /** @type {Record<string, string>} */
   const ids = {};
-  for (const st of steps) for (const [, names] of glyphArgs(st)) for (const n of names) if (font.glyphs[n]?.id) ids[n] = font.glyphs[n].id;
+  for (const st of steps) for (const [, names] of glyphArgs(st)) for (const n of names) if (glyphNamed(font, n)?.id) ids[n] = font.glyphs[n].id;
   return ids;
 }
 
@@ -73,7 +73,7 @@ function followStep(st, follow) {
 
 /** Per glyph, each layer's id epoch (renamePoints and setLayerFrom set it), for glyphs that exist. */
 export function idEpochsOf(font, names) {
-  return Object.fromEntries(names.filter((n) => font.glyphs[n]).map((n) => [n, Object.fromEntries(Object.entries(font.glyphs[n].layers).map(([mid, l]) => [mid, l.idEpoch ?? 0]))]));
+  return Object.fromEntries(names.filter((n) => glyphNamed(font, n)).map((n) => [n, Object.fromEntries(Object.entries(font.glyphs[n].layers).map(([mid, l]) => [mid, l.idEpoch ?? 0]))]));
 }
 
 /** Whether the paths a proposal's union names differ, in any master, between its preview and the glyph now. name: the glyph's name when proposed. */
@@ -178,7 +178,7 @@ export function commitTools(shared) {
         const now = gid ? glyphNameOf(s.font, gid) : null;
         if (now && now !== name) renamedSince[name] = now;
       }
-      const follow = (name) => renamedSince[name] ?? name;
+      const follow = (name) => (Object.hasOwn(renamedSince, name) ? renamedSince[name] : name);
       const wanted = (name) => (!glyphs || glyphs.includes(name) || glyphs.includes(follow(name))) && !exceptGlyphs?.includes(name) && !exceptGlyphs?.includes(follow(name));
       let names = Object.keys(p.after).filter(wanted).map(follow);
       const stale = [];
@@ -190,7 +190,7 @@ export function commitTools(shared) {
       // Point ids were renamed in a glyph since the proposal was made (or the renaming was undone):
       // its steps would land on other points, so it is not rebased.
       const renumbered = Object.keys(p.after).filter(wanted).filter((name) => {
-        const was = p.idEpochs?.[name], now = idEpochsOf(s.font, [follow(name)])[follow(name)];
+        const was = Object.hasOwn(p.idEpochs ?? {}, name) ? p.idEpochs[name] : undefined, now = idEpochsOf(s.font, [follow(name)])[follow(name)];
         return was && now && Object.entries(was).some(([mid, e]) => mid in now && now[mid] !== e);
       }).map(follow);
       if (renumbered.length) {
@@ -238,7 +238,7 @@ export function commitTools(shared) {
         after = { ...p.after };
         for (const name of moved) {
           const steps = p.steps.filter((st) => (st.glyph ?? p.defaultGlyph) === name);
-          const g = s.font.glyphs[name];
+          const g = glyphNamed(s.font, name);
           const m = p.viewDefault && !layerInView(g, p.master) ? masterOfTarget(p.master) : p.master; // as runStepsOnFont's viewDefault
           try { after[name] = runStepsOnGlyph(registry, g, m, steps, { allMasters: p.allMasters, env: { font: s.font } }).glyph; }
           catch { stale.push(name); }
@@ -250,12 +250,12 @@ export function commitTools(shared) {
       const entry = { label: p.why, glyphs: {} };
       const changes = {};
       // A renamed glyph is rounded against the glyph it was before the rename.
-      const renamedFrom = Object.fromEntries(Object.entries(p.renamed ?? {}).map(([from, to]) => [to, from]));
+      const renamedFrom = new Map(Object.entries(p.renamed ?? {}).map(([from, to]) => [to, from]));
       for (const name of names) {
-        const now = s.font.glyphs[name];
-        let next = name in after ? after[name] : now;
+        const now = glyphNamed(s.font, name);
+        let next = Object.hasOwn(after, name) ? after[name] : now;
         if (next === now) continue;
-        if (next && !p.exact) next = finish(now ?? s.font.glyphs[renamedFrom[name]], next);
+        if (next && !p.exact) next = finish(now ?? glyphNamed(s.font, renamedFrom.get(name)), next);
         entry.glyphs[name] = { before: now, after: next };
         changes[name] = next;
       }
@@ -279,7 +279,7 @@ export function commitTools(shared) {
         s.undoStack.push(entry); s.redoStack = [];
       }
       // Show the glyph the edit created; follow a rename of the glyph in view.
-      const made = (p.created ?? []).filter((n) => s.font.glyphs[n]).pop();
+      const made = (p.created ?? []).filter((n) => glyphNamed(s.font, n)).pop();
       const viewChanged = ensureView(made ?? p.renamed?.[s.glyph], { beforeId: viewId });
       pruneSelection(glyphIdOf(s.font, s.glyph) === viewId ? viewEpoch : undefined);
       s.log.push({ tool: 'commit', proposal: p.id, accepted, ...(entry.fields ? { fields: entry.fields.map((f) => f.key) } : {}) });
@@ -307,8 +307,8 @@ export function commitTools(shared) {
         // A glyph that reappears (undoing a rename or a delete, redoing a create) comes into view.
         const appeared = Object.keys(changes).filter((n) => changes[n] && !had.has(n));
         // The glyph in view, renamed by the step (several at once in a batch rename), is followed by its id.
-        const sameGlyph = !s.font.glyphs[s.glyph] && viewId ? glyphNameOf(s.font, viewId) : null;
-        const viewChanged = ensureView(sameGlyph ?? (appeared.length === 1 && (!s.font.glyphs[s.glyph] || action === 'redo') ? appeared[0] : undefined), { beforeId: viewId });
+        const sameGlyph = !glyphNamed(s.font, s.glyph) && viewId ? glyphNameOf(s.font, viewId) : null;
+        const viewChanged = ensureView(sameGlyph ?? (appeared.length === 1 && (!glyphNamed(s.font, s.glyph) || action === 'redo') ? appeared[0] : undefined), { beforeId: viewId });
         pruneSelection(glyphIdOf(s.font, s.glyph) === viewId ? viewEpoch : undefined);
         emit('history');
         if (fell) emit('master');

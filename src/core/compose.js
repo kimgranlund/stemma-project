@@ -8,7 +8,7 @@
 //   runStepsOnFont(registry, font, masterId, steps, opts)        steps that may create, rename or delete glyphs
 
 import { checkCompatibility } from './checks.js';
-import { localId, masterById, resolveTarget, splitTarget, masterOfTarget, layerInView as targetLayer, withLayerInView as withTargetLayer } from './model.js';
+import { localId, masterById, resolveTarget, splitTarget, masterOfTarget, layerInView as targetLayer, withLayerInView as withTargetLayer, glyphNamed } from './model.js';
 import { resolveBindings, liveGlyphs } from './bindings.js';
 import { SurfaceRefusal } from './registry.js';
 /** @import { Layer, Glyph, Font } from './types.js' */
@@ -315,7 +315,7 @@ export function runStepsOnFont(registry, font, masterId, steps, opts = {}) {
       continue;
     }
     const name = step.glyph ?? lastCreated ?? opts.defaultGlyph;
-    const g = name == null ? undefined : current.glyphs[name];
+    const g = glyphNamed(current, name);
     if (!g || name == null) throw new Error(`No glyph ${name}. Create it first with createGlyph, or name an existing glyph.`);
     // A master this run added is named by its name or id only once it exists.
     const target = step.master != null && !g.layers[step.master] ? resolveTarget(current, step.master) ?? step.master : step.master;

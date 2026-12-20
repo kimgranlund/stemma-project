@@ -6,7 +6,7 @@ import { encodeLayers } from './snapshot.js';
 import { handleTask } from './tasks.js';
 import { parseSelector, selectorOptions, scopeGlyphs, scopeMasters, summarize, smartPartsOf, refuseComponents } from '../select/selector.js';
 import { treatmentEnv } from '../treatments/index.js';
-import { layerInView, layerOrMaster, sourceTargets } from '../core/model.js';
+import { layerInView, layerOrMaster, sourceTargets, glyphNamed } from '../core/model.js';
 /** @import { Font } from '../core/types.js' */
 /** @import { DesignAxis } from '../core/variation.js' */
 /** @import { DrawLayer, glyphAtPlaces } from '../core/interpolate.js' */
@@ -32,7 +32,7 @@ export async function runOverLayers(pool, font, entries, message, { anatomy = fa
   const results = await Promise.all(chunks.filter((c) => c.length).map((part) => {
     const { data, transfer } = encodeLayers(part);
     // Ending tags live on the glyph, not the layer: send them along for the tag predicates.
-    const tags = anatomy ? Object.fromEntries(part.filter((e) => font.glyphs[e.glyph]?.anatomy).map((e) => [e.glyph, font.glyphs[e.glyph].anatomy])) : null;
+    const tags = anatomy ? Object.fromEntries(part.filter((e) => glyphNamed(font, e.glyph)?.anatomy).map((e) => [e.glyph, font.glyphs[e.glyph].anatomy])) : null;
     const task = { ...(typeof message === 'function' ? message(part) : message), layers: data, ...(tags ? { anatomy: tags } : {}) };
     return pool ? pool.run(task, transfer) : Promise.resolve(handleTask(task));
   }));
@@ -77,7 +77,7 @@ export async function inkTargetsInPool(pool, font, sel, ctx = {}) {
  * reads its profile from other glyphs, which a worker does not have, so that type runs inline.
  */
 export async function dryRunInPool(pool, font, fresh, { inline = false } = {}) {
-  const glyphs = Object.keys(fresh).filter((g) => font.glyphs[g]);
+  const glyphs = Object.keys(fresh).filter((g) => glyphNamed(font, g));
   const entries = glyphs.flatMap((g) => font.masters.filter((m) => font.glyphs[g].layers[m.id]).map((m) => ({ glyph: g, master: m.id, layer: font.glyphs[g].layers[m.id] })));
   const existing = Object.fromEntries(glyphs.map((g) => [g, Object.fromEntries(Object.entries(font.glyphs[g].layers).map(([mid, l]) => [mid, l.treatments ?? []]))]));
   const envs = Object.fromEntries(font.masters.map((m) => { const { glyphs: _, ...env } = treatmentEnv(font, m.id); return [m.id, env]; }));
@@ -89,7 +89,7 @@ export async function dryRunInPool(pool, font, fresh, { inline = false } = {}) {
 /** checkGlyph over whole glyphs: { rev, results: [{ glyph, warnings }] }. */
 export async function checkInPool(pool, font, glyphs) {
   // A rerun may follow an edit that deleted a glyph: skip names that are gone.
-  const entries = glyphs.filter((g) => font.glyphs[g]).flatMap((g) => Object.entries(font.glyphs[g].layers).map(([master, layer]) => ({ glyph: g, master, layer })));
+  const entries = glyphs.filter((g) => glyphNamed(font, g)).flatMap((g) => Object.entries(font.glyphs[g].layers).map(([master, layer]) => ({ glyph: g, master, layer })));
   return runOverLayers(pool, font, entries, { type: 'checkGlyphs' });
 }
 
@@ -101,7 +101,7 @@ export async function checkInPool(pool, font, glyphs) {
  * @param {string[] | null} masterIds layer targets (Light's id, or 'm1~i1' for an intermediate layer); null for every source of each glyph, its intermediate layers too
  */
 export async function boundsInPool(pool, font, glyphs, masterIds) {
-  const entries = glyphs.filter((g) => font.glyphs[g]).flatMap((g) => (masterIds ?? sourceTargets(font.glyphs[g]))
+  const entries = glyphs.filter((g) => glyphNamed(font, g)).flatMap((g) => (masterIds ?? sourceTargets(font.glyphs[g]))
     .filter((mid) => layerInView(font.glyphs[g], mid))
     .map((mid) => ({ glyph: g, master: mid, layer: layerInView(font.glyphs[g], mid) })));
   return runOverLayers(pool, font, entries, { type: 'outlineBounds' });
@@ -109,7 +109,7 @@ export async function boundsInPool(pool, font, glyphs, masterIds) {
 
 /** One measure at given ids per glyph, every master: { rev, results: [{ glyph, master, values }] }. */
 export async function measureInPool(pool, font, measure, idsByGlyph) {
-  const entries = Object.keys(idsByGlyph).filter((g) => font.glyphs[g]).flatMap((g) => Object.entries(font.glyphs[g].layers).map(([master, layer]) => ({ glyph: g, master, layer })));
+  const entries = Object.keys(idsByGlyph).filter((g) => glyphNamed(font, g)).flatMap((g) => Object.entries(font.glyphs[g].layers).map(([master, layer]) => ({ glyph: g, master, layer })));
   return runOverLayers(pool, font, entries, { type: 'measureIds', measure, ids: idsByGlyph });
 }
 

@@ -8,7 +8,7 @@
 // recipe before anything is built; only a ready recipe gets steps, so an
 // incomplete one never counts as drawn.
 
-import { componentClosure, masterById } from '../core/model.js';
+import { componentClosure, masterById, glyphNamed } from '../core/model.js';
 import { anchorMap } from '../core/bindings.js';
 import { codePointForName } from '../core/unicode.js';
 
@@ -56,7 +56,7 @@ function planRecipe(font, line, { replace = false } = {}) {
   const add = (status, glyph, master, detail) => problems.push({ status, glyph, ...(master ? { master } : {}), detail });
   const names = r.ingredients.map((i) => i.glyph);
   if (names.includes(r.target) || names.some((n) => font.glyphs[n] && componentClosure(font, n).has(r.target))) add('cycle', r.target, null, `${r.target} would contain itself`);
-  for (const n of names) if (!font.glyphs[n]) add('missing', n, null, /comb$/.test(n) ? `no glyph ${n}; it can be a combining slot (category Mark, advance 0) once it is drawn` : `no glyph ${n}`);
+  for (const n of names) if (!glyphNamed(font, n)) add('missing', n, null, /comb$/.test(n) ? `no glyph ${n}; it can be a combining slot (category Mark, advance 0) once it is drawn` : `no glyph ${n}`);
   const mids = font.masters.map((m) => m.id);
   const mname = (mid) => masterById(font, mid)?.name ?? mid;
   if (!problems.length) {
@@ -75,7 +75,7 @@ function planRecipe(font, line, { replace = false } = {}) {
     }
     if (DOTLESS[base] && anchors.includes('top')) add('dotless', base, null, `a mark above ${base} replaces its dot; build it on ${DOTLESS[base]}`);
   }
-  const existing = font.glyphs[r.target];
+  const existing = glyphNamed(font, r.target);
   if (existing && !replace && !problems.length) {
     const same = Object.values(existing.layers).every((l) => !l.paths.length && JSON.stringify((l.components ?? []).map((c) => c.base)) === JSON.stringify(names));
     const empty = Object.values(existing.layers).every((l) => !hasInk(l));

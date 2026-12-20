@@ -12,7 +12,7 @@ import { decodeImage, readReference, calibrate, traceReference, strokesReference
 import { vocab } from '../vocab/index.js';
 import { registry } from '../kernel/index.js';
 import { runStepsOnFont } from '../core/compose.js';
-import { masterById, masterOfTarget, resolveTarget, unitsPerEmOf } from '../core/model.js';
+import { masterById, masterOfTarget, resolveTarget, unitsPerEmOf, glyphNamed } from '../core/model.js';
 import { outlineQuality } from '../measure/quality.js';
 import { imageHash } from '../core/backgroundImage.js';
 import { toBase64 } from './images.js';
@@ -184,7 +184,7 @@ export function referenceTools(shared) {
     const mid = input.master ? resolveTarget(s.font, input.master) : masterOfTarget(s.master);
     const master = masterById(s.font, mid ?? input.master);
     if (!master) throw new Error(`reference: no master ${input.master}. Masters: ${s.font.masters.map((m) => m.name).join(', ')}`);
-    const g = s.font.glyphs[glyph];
+    const g = glyphNamed(s.font, glyph);
     return { glyph, g, master, layer: g?.layers[master.id] ?? null };
   }
 

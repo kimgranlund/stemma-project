@@ -362,7 +362,7 @@ export function componentPaths(layer, font, depth = 0, prefix = '') {
   if (!layer.components?.length || depth > 16) return out;
   for (const comp of layer.components) {
     // A smart part is drawn at this placement's values (src/core/smart.js).
-    const g = font.glyphs[comp.base];
+    const g = glyphNamed(font, comp.base);
     const base = isSmart(g) ? smartBase(font, comp.base, layer.masterId, comp.values) : g?.layers[/** @type {string} */ (layer.masterId)];
     if (!base) continue;
     const pre = `${prefix}${comp.id}:`;
@@ -407,7 +407,7 @@ export function everyLayer(glyph) {
  * @returns {Set<string>}
  */
 export function componentClosure(font, name, seen = new Set(), intermediate) {
-  const g = font.glyphs[name];
+  const g = glyphNamed(font, name);
   if (!g) return seen;
   const there = intermediate && g.intermediates?.[intermediate];
   for (const layer of there ? [there] : Object.values(g.layers)) {
@@ -433,13 +433,13 @@ export function brokenComponents(font, names) {
   /** @type {{ host: string, target: string, placement: string, base: string, reason: 'missing' | 'cycle' }[]} */
   const out = [];
   for (const host of names) {
-    const g = font.glyphs[host];
+    const g = glyphNamed(font, host);
     if (!g) continue;
     for (const [target, layer] of everyLayer(g)) {
       const [master, sub] = splitTarget(target);
       const smart = !!sub && layer !== g.intermediates?.[sub];
       for (const c of layer.components ?? []) {
-        const base = font.glyphs[c.base];
+        const base = glyphNamed(font, c.base);
         const missing = !base || (!isSmart(base) && !base.layers[master]);
         // A smart layer's plain placements are not drawn where the glyph is placed, only its smart ones (smart.js). The way back is followed
         // through master layers, so a loop that runs through a second glyph's smart layer is not found.
@@ -470,7 +470,7 @@ const USES_LIMIT = 2000;
  * @param {string} masterId
  */
 export function componentUses(font, name, masterId) {
-  if (!font.glyphs[name]) throw new Error(`No glyph ${name}`);
+  if (!glyphNamed(font, name)) throw new Error(`No glyph ${name}`);
   if (!font.masters.some((m) => m.id === masterId)) throw new Error(`No master ${masterId}. Masters: ${font.masters.map((m) => m.id).join(', ')}`);
   // Reverse edges in this master: base -> placements of it.
   const into = new Map();
@@ -775,6 +775,18 @@ export const masterOfTarget = (target) => splitTarget(target)[0];
 function intermediateOf(glyph, mid, sid) {
   const l = glyph?.intermediates?.[sid];
   return l && (l.masterId == null || l.masterId === mid) && !glyph.smartLayers?.[mid]?.some((/** @type {any} */ x) => x.smartId === sid) ? l : null;
+}
+
+/**
+ * The glyph of this name, or undefined. Use it for a name a person or a model gave: font.glyphs is a plain
+ * object, so font.glyphs['constructor'] is Object's own when the font has no such glyph.
+ * @template T
+ * @param {{ glyphs: Record<string, T> }} font
+ * @param {string | null | undefined} name
+ * @returns {T | undefined}
+ */
+export function glyphNamed(font, name) {
+  return name != null && Object.hasOwn(font.glyphs, name) ? font.glyphs[name] : undefined;
 }
 
 /**

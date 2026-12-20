@@ -3,7 +3,7 @@
 // crosses), interpolate (the glyph at designspace places) and landmarks (whether its masters'
 // points correspond). Split from readTools.js. Each has a CLI spelling in cli.js.
 
-import { masterById, resolveTarget, componentPaths, unitsPerEmOf, layerInView } from '../core/model.js';
+import { masterById, resolveTarget, componentPaths, unitsPerEmOf, layerInView, glyphNamed } from '../core/model.js';
 import { measureLayer, measures } from '../measure/index.js';
 import { anatomyOf } from '../measure/anatomy.js';
 import { layerToD } from '../core/svgpath.js';
@@ -118,7 +118,7 @@ export function outlineTools(shared) {
      * @param {{ horizontal?: boolean, tag?: boolean, why?: string, taper?: number, flatTol?: number }} [opts]
      */
     anatomy(glyphName = s.glyph, { horizontal = false, tag = false, why, taper, flatTol } = {}) {
-      const g = s.font.glyphs[glyphName];
+      const g = glyphNamed(s.font, glyphName);
       if (!g) throw noGlyph(s.font, glyphName);
       const tuning = {};
       for (const [k, v, max] of /** @type {const} */ ([['taper', taper, 45], ['flatTol', flatTol, 100]])) {
@@ -174,7 +174,7 @@ export function outlineTools(shared) {
      * @param {{ master?: string, at?: { x: number, y: number }, r?: number }} [o]
      */
     cuts(glyphName = s.glyph, { master, at, r = 12 } = {}) {
-      const g = s.font.glyphs[glyphName];
+      const g = glyphNamed(s.font, glyphName);
       if (!g) throw noGlyph(s.font, glyphName);
       const mid = master ? resolveTarget(s.font, master) ?? master : s.master;
       const layer = layerInView(g, mid);
@@ -211,7 +211,7 @@ export function outlineTools(shared) {
      * Runs in the worker pool when there is one; nothing is stored or changed.
      */
     async interpolate(glyphName = s.glyph, { at = /** @type {any} */ (undefined), design = false, outline = false, text = /** @type {string | undefined} */ (undefined), kern = true } = {}) {
-      if (text == null && !s.font.glyphs[glyphName]) throw noGlyph(s.font, glyphName);
+      if (text == null && !glyphNamed(s.font, glyphName)) throw noGlyph(s.font, glyphName);
       const axes = designAxes(s.font);
       if (!axes.length) throw new Error('The font has no axes: it has one master, so there is nothing to interpolate.');
       const { instances } = readInstances(s.font, axes);
@@ -263,7 +263,7 @@ export function outlineTools(shared) {
      * is offered (tied candidates, mismatched counts or types). Nothing is applied.
      */
     landmarks(glyphName = s.glyph, { reference = /** @type {string | undefined} */ (undefined) } = {}) {
-      if (!s.font.glyphs[glyphName]) throw noGlyph(s.font, glyphName);
+      if (!glyphNamed(s.font, glyphName)) throw noGlyph(s.font, glyphName);
       const r = correspondence(s.font, glyphName, { reference });
       const count = r.masters.reduce((n, m) => n + m.findings.length, 0);
       const repairs = r.masters.flatMap((m) => m.findings.filter((f) => f.repair?.length).map((f) => ({ master: m.master, path: f.path, steps: f.repair })));

@@ -12,7 +12,7 @@
 
 import { vocab, normalizeLabel } from '../vocab/index.js';
 import { measureLayer, measures } from '../measure/index.js';
-import { segmentsOf, segmentCubic, segIdFor, masterById, settingsOf, INK_PATH, layerOrMaster, targetSpelling } from '../core/model.js';
+import { segmentsOf, segmentCubic, segIdFor, masterById, settingsOf, INK_PATH, layerOrMaster, targetSpelling, glyphNamed } from '../core/model.js';
 import { cubicInflections } from '../core/geometry.js';
 import { parseCodePoint } from '../core/unicode.js';
 import { isSmart } from '../core/smart.js';
@@ -645,9 +645,9 @@ export function scopeGlyphs(font, scope, ctx = {}) {
   if (scope.all) return all;
   if (scope.current) return ctx.glyph ? [ctx.glyph] : all.slice(0, 1);
   if (scope.names) {
-    const missing = scope.names.filter((n) => !font.glyphs[n]);
+    const missing = scope.names.filter((n) => !glyphNamed(font, n));
     if (missing.length === scope.names.length) throw new SelectorError(`No glyphs named ${missing.join(', ')} in this font.`);
-    return scope.names.filter((n) => font.glyphs[n]);
+    return scope.names.filter((n) => glyphNamed(font, n));
   }
   const cat = scope.filter.category;
   if (cat != null && !vocab.enumOf('glyphCategory').includes(cat)) {

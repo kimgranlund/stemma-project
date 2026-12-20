@@ -88,7 +88,7 @@ function index(font) {
  * @returns {string | null}
  */
 export function glyphIdOf(font, name) {
-  return font.glyphs[name]?.id ?? null;
+  return (Object.hasOwn(font.glyphs, name) ? font.glyphs[name].id : null) ?? null;
 }
 
 /**

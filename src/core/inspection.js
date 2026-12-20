@@ -14,7 +14,7 @@
 //     { glyph, reference, compare, others, findings, sources, displaced, midpoint, node }
 
 import { correspondence } from './correspondence.js';
-import { defaultMasterOf, formatAddress, pathArea, segmentsOf, findPoint, masterOfTarget } from './model.js';
+import { defaultMasterOf, formatAddress, pathArea, segmentsOf, findPoint, masterOfTarget, glyphNamed } from './model.js';
 /** @import { Layer, Master, Font, Point, Path } from './types.js' */
 /** Where a point sits, by address. @typedef {{ address: string, x: number, y: number }} PlacedPoint */
 /** A displaced point: the reference point it pairs with now, and the one its shape fits. @typedef {{ now: string | null, fits: string }} Displaced */
@@ -100,7 +100,7 @@ function midpointOf(refLayer, cmpLayer, refName, cmpName) {
  * @param {{ reference?: string | null, compare?: string | null, current?: string | null, select?: string | null }} [options]
  */
 export function inspection(font, glyph, { reference = /** @type {string | null} */ (null), compare = /** @type {string | null} */ (null), current = /** @type {string | null} */ (null), select = /** @type {string | null} */ (null) } = {}) {
-  const g = font.glyphs[glyph];
+  const g = glyphNamed(font, glyph);
   if (!g) throw new Error(`No glyph ${glyph}.`);
   const ref = masterOf(font, reference) ?? defaultMasterOf(font);
   if (reference != null && !masterOf(font, reference)) throw new Error(`No master ${reference}. Masters: ${font.masters.map((m) => m.name).join(', ')}`);
@@ -196,7 +196,7 @@ function nodeInfo(font, glyph, ref, cmp, pairs, displaced, inView, id) {
  */
 export function inspectionInView(font, st) {
   const c = st.inspect?.compare ?? null;
-  const fits = c != null && c !== defaultMasterOf(font).id && !!font.glyphs[st.glyph]?.layers[c] && font.masters.some((m) => m.id === c);
+  const fits = c != null && c !== defaultMasterOf(font).id && !!glyphNamed(font, st.glyph)?.layers[c] && font.masters.some((m) => m.id === c);
   const [select = null] = [...st.selection];
   return inspection(font, st.glyph, { compare: fits ? c : null, current: masterOfTarget(st.master), select });
 }

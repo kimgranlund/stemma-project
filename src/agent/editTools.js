@@ -5,7 +5,7 @@
 
 import { registry } from '../kernel/index.js';
 import { runStepsOnFont, checkStep } from '../core/compose.js';
-import { parseAddress, masterById, resolveTarget, findPoint, settingsOf, layerInView, masterOfTarget } from '../core/model.js';
+import { parseAddress, masterById, resolveTarget, findPoint, settingsOf, layerInView, masterOfTarget, glyphNamed } from '../core/model.js';
 import { inkTargetsInPool, dryRunInPool } from '../workers/jobs.js';
 import { checkGlyph } from '../core/checks.js';
 import { find as findSync, scopeGlyphs, refuseComponents } from '../select/selector.js';
@@ -40,7 +40,7 @@ import { editDiff, diffText } from './diffFormat.js';
  */
 export function drawSteps(font, name, sk, { master, codePoint = null, held } = {}) {
   const steps = [];
-  const g = font.glyphs[name];
+  const g = glyphNamed(font, name);
   if (!g) {
     steps.push({ op: 'createGlyph', args: { glyph: name, ...(codePoint != null ? { unicodes: [codePoint] } : {}) } });
   } else {
@@ -103,7 +103,7 @@ export function editTools(shared) {
    * the same structure in each. Throws a teaching error otherwise.
    */
   function profileGlyph(ref) {
-    const g = s.font.glyphs[ref] ?? Object.values(s.font.glyphs).find((x) => x.id === ref);
+    const g = glyphNamed(s.font, ref) ?? Object.values(s.font.glyphs).find((x) => x.id === ref);
     if (!g) throw new Error(`apply cornerComponent: no glyph ${ref}. Draw the profile as one open path in its own glyph (Glyphs names them _corner.something), with the corner at its origin.`);
     let shape = null;
     for (const m of s.font.masters) {
@@ -119,7 +119,7 @@ export function editTools(shared) {
 
   /** A head component's glyph, checked in every master: closed paths and the anchors origin and direction. */
   function headGlyph(ref) {
-    const g = s.font.glyphs[ref] ?? Object.values(s.font.glyphs).find((x) => x.id === ref);
+    const g = glyphNamed(s.font, ref) ?? Object.values(s.font.glyphs).find((x) => x.id === ref);
     if (!g) throw new Error(`apply headComponent: no glyph ${ref}. Draw the head as closed paths in its own glyph (Glyphs names them _head.something), with the anchors origin (where it docks) and direction (the way back along the path).`);
     let shape = null;
     for (const m of s.font.masters) {
@@ -156,7 +156,7 @@ export function editTools(shared) {
     const skipped = [];
     /** @param {string} gname @param {string} shape */
     const add = (gname, shape) => {
-      if (!s.font.glyphs[gname]) { skipped.push({ glyph: gname, target: shape, reason: `there is no glyph ${gname}` }); return; }
+      if (!glyphNamed(s.font, gname)) { skipped.push({ glyph: gname, target: shape, reason: `there is no glyph ${gname}` }); return; }
       if (!byGlyph.has(gname)) byGlyph.set(gname, new Map());
       byGlyph.get(gname).set(shape, { shape });
     };
@@ -174,7 +174,7 @@ export function editTools(shared) {
         const parts = tok.split('/');
         const last = parts[parts.length - 1];
         add(parts[0], isShape(last) ? bare(last) : '*');
-      } else if (tok === '*' || tok.startsWith('shape:') || (/^p\d+$/.test(tok) && !s.font.glyphs[tok])) add(s.glyph, bare(tok));
+      } else if (tok === '*' || tok.startsWith('shape:') || (/^p\d+$/.test(tok) && !glyphNamed(s.font, tok))) add(s.glyph, bare(tok));
       else add(tok, '*');
     }
     return { byGlyph, skipped, selector };
@@ -192,7 +192,7 @@ export function editTools(shared) {
     const tags = new Map();
     const skipped = [];
     const anatomyFor = (name) => {
-      const g = s.font.glyphs[name];
+      const g = glyphNamed(s.font, name);
       if (g.anatomy?.endings) return g.anatomy;
       if (!tags.has(name)) tags.set(name, inferredEndings(g));
       return { ...(g.anatomy ?? {}), endings: tags.get(name) };
@@ -306,7 +306,7 @@ export function editTools(shared) {
       steps = steps.map((st) => { const r = registry.renamed(st); if (!r) return st; renames.push({ ...r.warning, glyph: null }); return r.step; });
       const normalized = normalizeSteps(steps);
       const defaultGlyph = glyph ?? s.glyph;
-      if (!s.font.glyphs[defaultGlyph] && !normalized.some((st) => registry.get(st.op).scope === 'font')) throw noGlyph(s.font, defaultGlyph);
+      if (!glyphNamed(s.font, defaultGlyph) && !normalized.some((st) => registry.get(st.op).scope === 'font')) throw noGlyph(s.font, defaultGlyph);
       const m = master ? resolveTarget(s.font, master) ?? master : s.master;
       const viewDefault = !master; // no master named: the layer in view, or the master for glyphs without it
       const r = runStepsOnFont(registry, s.font, m, normalized, { allMasters, defaultGlyph, viewDefault });
@@ -357,7 +357,7 @@ export function editTools(shared) {
       const tags = normalized.find((st) => registry.get(st.op).namespace === 'anatomy');
       if (tags) { propose = true; proposal.personOnly = 'anatomy'; }
       // Baking a corner or head component cuts it loose from its source: the designer reviews the geometry first.
-      const bakesProfile = normalized.some((st) => st.op === 'bakeTreatments' && Object.values(s.font.glyphs[st.glyph ?? defaultGlyph]?.layers ?? {})
+      const bakesProfile = normalized.some((st) => st.op === 'bakeTreatments' && Object.values(glyphNamed(s.font, st.glyph ?? defaultGlyph)?.layers ?? {})
         .some((l) => (l.treatments ?? []).some((t) => SOURCED.has(t.type) && (!st.args?.ids || st.args.ids.includes(t.id)))));
       if (bakesProfile) { propose = true; proposeReason ??= 'baking a corner or head component detaches it from its profile or head glyph, so its geometry is reviewed first'; }
       const warningText = proposal.warnings.map((w) => `${w.code}: ${w.message}`);
@@ -425,7 +425,7 @@ export function editTools(shared) {
       // Taken before the first wait: by the time the edit runs, another caller's line may be running.
       const caller = shared.callerNow();
       const type = vocab.resolve(treatment) ?? treatment;
-      const T = treatments[type];
+      const T = Object.hasOwn(treatments, type) ? treatments[type] : undefined;
       if (!T) {
         const c = vocab.get(type);
         if (!c && !plan) s.words.add(treatment, { source: 'apply' }); // a plan keeps nothing, the queue included
@@ -456,7 +456,7 @@ export function editTools(shared) {
       const freshFor = () => {
         const out = {};
         for (const [gname, wanted] of byGlyph) {
-          const g = s.font.glyphs[gname];
+          const g = glyphNamed(s.font, gname);
           if (!g) continue;
           const existing = masterIds.flatMap((mid) => g.layers[mid]?.treatments ?? []);
           const taken = new Set(existing.map((t) => t.id));
@@ -568,7 +568,7 @@ export function editTools(shared) {
       }
       sk ??= SKELETONS[name];
       if (!sk) throw new Error(`draw: there is no built-in skeleton for ${name}. Built in: ${Object.keys(SKELETONS).join(' ')}. Pass one as skeleton: { case: "upper", width: 0.7, sides: ["straight", "round"], strokes: [{ points: [["stem/2", 0], ["stem/2", "H"]], width: "stem", cap: "horizontal" }] } (expressions use W, H, stem, roundStem, thin, diag, os, xh, cap, asc).`);
-      const g = s.font.glyphs[name];
+      const g = glyphNamed(s.font, name);
       if (g && !replace && Object.values(g.layers).some((l) => l.paths.length || l.components?.length)) throw new Error(`draw: ${name} already has an outline. Draw over it with replace: true (CLI: draw ${target} --replace), or edit it instead.`);
       const cp = chars.length === 1 ? chars[0].codePointAt(0) : codePointForName(name);
       const { steps, compiled } = drawSteps(s.font, name, sk, { master: s.master, codePoint: cp });
