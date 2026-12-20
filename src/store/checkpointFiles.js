@@ -56,9 +56,12 @@ export function checkpointTools({ session, store, now, save, projectId, forceFul
       return { restored: c.name, unchanged: true, scope: plan.scope, note: `Every glyph${plan.scope === 'glyphs only' ? '' : ' and project field'} is already as it was at this checkpoint.`, notes: plan.notes };
     }
     const name = `Before restore ${c.name}`;
-    const before = safety?.font === session.font && safety.name === name ? safety.taken : await checkpoint({ name, why: `Taken automatically before restoring ${c.name}` });
+    const held = safety?.font === session.font && safety.name === name ? safety : null;
+    const { glyphs } = session.font;
+    const before = held ? held.taken : await checkpoint({ name, why: `Taken automatically before restoring ${c.name}` });
     // An agent's restore that is stopped (src/agent/unseen.js) and sent again finds the font as it was, and this checkpoint of it.
-    safety = { font: session.font, name, taken: before };
+    // Not when an edit landed during the save, which is not in the checkpoint: every edit copies the glyph map, and the save does not.
+    safety = held ?? (session.font.glyphs === glyphs ? { font: session.font, name, taken: before } : null);
     // The masters go back first, so restoreGlyphs finds a layer slot for every master it restores.
     const steps = [...(plan.project ? [{ op: 'restoreProject', args: plan.project }] : []), { op: 'restoreGlyphs', args: plan.args }];
     const r = session.tools.edit(steps, { why: `Restore ${c.name}`, caller, turn });

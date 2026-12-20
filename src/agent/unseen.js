@@ -113,6 +113,19 @@ function touched(a, b, without) {
 }
 
 /**
+ * Whether glyphs both orders hold change places: one added, deleted or renamed does not move the others.
+ * @param {string[]} from @param {string[]} to @param {Map<string, { a?: any, b?: any }>} [byId] the glyphs changed between them, which a rename is followed by
+ */
+function reordered(from, to, byId = new Map()) {
+  const was = new Map(), now = new Map();
+  for (const [id, { a, b }] of byId) if (a && b && a.name !== b.name) { was.set(a.name, id); now.set(b.name, id); }
+  const old = from.map((n) => was.get(n) ?? n), here = to.map((n) => now.get(n) ?? n);
+  const [inOld, inHere] = [new Set(old), new Set(here)];
+  const stayed = here.filter((n) => inOld.has(n));
+  return old.filter((n) => inHere.has(n)).some((n, i) => n !== stayed[i]);
+}
+
+/**
  * Every value a step changed, by key, with its value before. way: 'redo' for a step that landed or came back,
  * 'undo' for one taken back. A master that came or went is its own key, which covers its layer in every glyph.
  * @param {UndoStep} step @param {'undo' | 'redo'} way @param {ReadonlySet<string> | null} [only] read these glyphs alone, each value by value however many the step changed @returns {Map<string, any>}
@@ -136,7 +149,7 @@ function stepValues(step, way, only = null) {
   else for (const [, { a, b }] of changed) add(changedValues(glyphValues(a, b), glyphValues(b, a)));
   if (step.masters) add(changedValues(masterValues(step.masters[from], step.masters[to]), masterValues(step.masters[to], step.masters[from])));
   for (const k of step.meta?.keys ?? []) out.set(key('font', k), step.meta[from]?.[k]);
-  if (step.order && changed.length <= MANY && !changed.some(([, { a, b }]) => !a || !b || a.name !== b.name)) out.set(key('order'), step.order[from]);
+  if (step.order && reordered(step.order[from], step.order[to], byId)) out.set(key('order'), step.order[from]);
   return out;
 }
 
@@ -214,7 +227,7 @@ export function createUnseen({ font }) {
       const parts = k.split(SEP);
       const now = parts[0] === 'font' ? PROJECT_FIELDS[/** @type {keyof typeof PROJECT_FIELDS} */ (parts[1])].get(f)
         : parts[0] === 'many' ? { ...item.was, state: states.get(k) } : values.get(k);
-      if (parts[0] === 'many' ? item.was.state === now.state : same(item.was, now)) items.delete(k); // changed back
+      if (parts[0] === 'many' ? item.was.state === now.state : parts[0] === 'order' ? !reordered(item.was, now) : same(item.was, now)) items.delete(k); // changed back
       else out.set(k, { ...item, now });
     }
     return out;
@@ -255,7 +268,6 @@ export function createUnseen({ font }) {
       const keys = [...untold.keys()].map((k) => ({ k, parts: k.split(SEP) }));
       const ids = new Set(keys.filter(({ parts }) => parts[0] === 'glyph').map(({ parts }) => parts[1]));
       const writes = new Set(stepValues(step, 'redo', ids).keys());
-      if (step.order) writes.add(key('order')); // also in a step that adds, deletes or renames glyphs, where stepValues leaves it out
       const around = new Set([...writes].flatMap(covers));
       const sides = Object.values(step.glyphs);
       const hit = new Set(keys.filter(({ k, parts: [kind, id, ...rest] }) => around.has(k) || covers(k).some((c) => writes.has(c))

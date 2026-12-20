@@ -455,6 +455,46 @@ test('a write that puts the glyph order back over the designer\'s reorder is sto
   assert.equal(await meets(['v', 'n', 'o', 'k'], (s) => ({ k: { ...s.font.glyphs.n, id: 'k-id', name: 'k', unicodes: [] } })), null);
 });
 
+test('a reorder is told and kept from being undone whatever else its step did; a rename or a new glyph moves nothing', async () => {
+  const run = (/** @type {any} */ s, /** @type {string[]} */ order, /** @type {any} */ glyphs, /** @type {any} */ opts) => {
+    const r = s.tools.edit([{ op: 'restoreGlyphs', args: { glyphs, order } }], opts);
+    if (r.proposal) s.tools.commit(r.proposal);
+  };
+  const more = (/** @type {any} */ s, /** @type {number} */ n) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`k${i}`, { ...s.font.glyphs.n, id: `k-${i}`, name: `k${i}`, unicodes: [] }]));
+  for (const n of [1, 25]) {
+    const s = fresh();
+    s.unseen.begin();
+    run(s, ['v', 'n', 'o'], more(s, n), { why: 'Sort' });
+    const width = { n: { ...s.font.glyphs.n, layers: { ...s.font.glyphs.n.layers, 'm-light': { ...s.font.glyphs.n.layers['m-light'], width: 640 } } } };
+    assert.throws(() => s.asCaller('agent', () => run(s, ['n', 'o', 'v'], width, { why: 'Chat' }), { turn: 1 }), /- font: glyph order changed \(Sort\)/, `with ${n} new`);
+  }
+  /** The designer sorts v first, changing o, after the agent's proposal if there is one; then the agent acts. */
+  const sorted = (/** @type {any[]} */ steps, /** @type {boolean} */ held) => {
+    const s = fresh(), agent = (/** @type {() => any} */ fn) => s.asCaller('agent', fn, { turn: 1 });
+    s.unseen.begin();
+    const p = held ? agent(() => s.tools.edit(steps, { why: 'Held', propose: true })).proposal : null;
+    s.tools.edit([{ op: 'renameGlyph', args: { glyph: 'v', to: 'vee' } }], { why: 'Name' });
+    s.unseen.tell();
+    run(s, ['vee', 'n', 'o'], { o: { ...s.font.glyphs.o, unicodes: ['00F8'] } }, { why: 'Sort' });
+    try { agent(() => (p ? s.tools.commit(p) : s.tools.edit(steps, { why: 'Chat', propose: false }))); return null; } catch (err) { if (err.name !== 'UnseenChange') throw err; return err.message.split('\n').slice(1, -1); }
+  };
+  assert.deepEqual(sorted([{ op: 'setWidth', glyph: 'n', args: { width: 640 } }], true), ['- font: glyph order changed (Sort)'], 'the proposal\'s order has no vee, which would go last');
+  assert.equal(sorted([{ op: 'deleteGlyph', args: { glyph: 'vee' } }], false), null, 'a delete moves no other glyph');
+  // Moved and moved back, with a glyph added between, is no change of order.
+  const s = fresh();
+  s.unseen.begin();
+  const wide = (/** @type {number} */ w) => ({ o: { ...s.font.glyphs.o, layers: { ...s.font.glyphs.o.layers, 'm-light': { ...s.font.glyphs.o.layers['m-light'], width: w } } } });
+  run(s, ['v', 'n', 'o'], wide(555), { why: 'Sort' });
+  run(s, ['n', 'o', 'v', 'k0'], more(s, 1), { why: 'Back' });
+  assert.doesNotMatch(s.unseen.tell() ?? '', /glyph order/);
+  // The agent swaps two names over a reorder: no glyph moves.
+  run(s, ['v', 'k0', 'n', 'o'], wide(560), { why: 'Sort again' });
+  const rename = (/** @type {string} */ glyph, /** @type {string} */ to) => ({ op: 'renameGlyph', args: { glyph, to } });
+  const r = s.asCaller('agent', () => s.tools.edit([rename('v', 'x'), rename('n', 'v'), rename('x', 'n')], { why: 'Swap' }), { turn: 1 });
+  if (r.proposal) s.asCaller('agent', () => s.tools.commit(r.proposal), { turn: 1 });
+  assert.deepEqual(Object.keys(s.font.glyphs), ['n', 'k0', 'v', 'o']);
+});
+
 test('a stop names ten glyphs with what changed, then a hundred by name, then counts', () => {
   const { font } = fresh();
   const glyph = (/** @type {number} */ i, /** @type {number} */ w) => ({ ...font.glyphs.n, id: `g${i}`, name: `g${i}`, layers: { 'm-light': { ...font.glyphs.n.layers['m-light'], width: w } } });
@@ -465,6 +505,7 @@ test('a stop names ten glyphs with what changed, then a hundred by name, then co
   const said = unseen.meets({ label: 'Own', glyphs: Object.fromEntries(Array.from({ length: N }, (_, i) => [`g${i}`, { before: glyph(i, 700), after: glyph(i, 710) }])) }) ?? [];
   assert.equal(said.length, 11);
   assert.match(said[10], /^and in 120 more: g10 Light, .*, g109 Light and 20 more$/);
+  assert.equal(unseen.tell(), null, 'all of them count as told');
 });
 
 test('a stop is no malformed call: three in a row do not end the answer', async () => {

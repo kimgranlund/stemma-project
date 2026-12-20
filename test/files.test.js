@@ -310,6 +310,26 @@ test('a restore the agent sends again after a stop takes no second safety checkp
   assert.deepEqual(await safety(), ['other', 'base', 'base'], 'a later restore is another act');
 });
 
+test('an edit that lands while the safety checkpoint is saved is in the one the restore sent again takes', async () => {
+  const { session, store, run } = setup();
+  await run('checkpoint base');
+  await run('edit setWidth width=690 -- Wide');
+  session.unseen.begin();
+  const save = store.save;
+  store.save = async (/** @type {any[]} */ ...args) => {
+    store.save = save;
+    await run('edit setWidth width=700 -- During the save');
+    return save.apply(store, args);
+  };
+  const restore = () => session.asCaller('agent', () => run('restore base'), { turn: 1 });
+  await assert.rejects(restore(), /Not run, and the font was not changed/);
+  session.unseen.tell();
+  assert.equal((await restore()).applied, true);
+  const last = (await run('checkpoints')).filter((/** @type {any} */ c) => c.name === 'Before restore base').at(-1);
+  await run(`restore ${last.id}`);
+  assert.equal(session.font.glyphs.n.layers['m-light'].width, 700);
+});
+
 test('restore over the agent\'s review threshold is a proposal', async () => {
   const { session, run } = setup();
   await run('checkpoint base');
