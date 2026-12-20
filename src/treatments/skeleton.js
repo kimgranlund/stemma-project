@@ -112,6 +112,8 @@ export function skeletonOf(paths, { spacing, reach }) {
   }
   /** @type {Branch[]} */
   const branches = [];
+  /** Each branch kept, by its place among those read. @type {Map<number, number>} */
+  const kept = new Map();
   for (const [k, b] of raw.entries()) {
     let { a, b: bb } = b.cross;
     // Lines whose middle is inside a junction's circle are dropped, from that end inward.
@@ -122,13 +124,20 @@ export function skeletonOf(paths, { spacing, reach }) {
       const inside = (/** @type {number} */ m) => Math.hypot((a[m].x + bb[m].x) / 2 - J.x, (a[m].y + bb[m].y) / 2 - J.y) < J.r;
       if (side === 0) { let m = 0; while (m < a.length && inside(m)) m++; a = a.slice(m); bb = bb.slice(m); } else { let m = a.length; while (m > 0 && inside(m - 1)) m--; a = a.slice(0, m); bb = bb.slice(0, m); }
     }
-    if (a.length < 2) return { reason: 'a stroke is shorter than the junction it meets is wide' };
+    if (a.length < 2) {
+      // A piece whose two ends lie in one junction (between the halves of an X's crossing) is part of it, not a stroke.
+      const [e0, e1] = [0, 1].map((side) => ends.findIndex((e) => e.k === k && e.side === side));
+      if (e0 >= 0 && e1 >= 0 && find(e0) === find(e1) && raw.length > 1) continue;
+      return { reason: 'a stroke is shorter than the junction it meets is wide' };
+    }
+    kept.set(k, branches.length);
     branches.push({ a, b: bb, closed: b.closed, ends: b.ends, walls: [runs[ordered[k][0]].loop, runs[ordered[k][1]].loop] });
   }
+  if (!branches.length) return { reason: 'a stroke is shorter than the junction it meets is wide' };
   // Each junction lists the branch ends that meet there, so a reader can carry centre lines through it (joinedSkeleton).
   return { branches, balls: B, junctions: [...new Set(ends.map((_, i) => find(i)))].map((g) => {
     const J = /** @type {{ x: number, y: number, r: number }} */ (widest.get(g));
-    return { at: { x: J.x, y: J.y }, r: J.r, ends: ends.flatMap((e, i) => (find(i) === g ? [{ branch: e.k, side: /** @type {0 | 1} */ (e.side) }] : [])) };
+    return { at: { x: J.x, y: J.y }, r: J.r, ends: ends.flatMap((e, i) => (find(i) === g && kept.has(e.k) ? [{ branch: /** @type {number} */ (kept.get(e.k)), side: /** @type {0 | 1} */ (e.side) }] : [])) };
   }) };
 }
 
@@ -657,7 +666,9 @@ function branchOf(S, B, runs, runOf, paired, pa, pb, reach) {
   const closed = A.cyclic && Bw.cyclic;
   // Fractions along each wall: A forward from its start, B backward from its end.
   const arc = (/** @type {number} */ L, /** @type {number} */ from, /** @type {number} */ to) => { const t = S.total[L], d = S.s[to] - S.s[from]; return ((d % t) + t) % t; };
-  const lenA = closed ? S.total[A.loop] : arc(A.loop, A.start, A.end), lenB = closed ? S.total[Bw.loop] : arc(Bw.loop, Bw.start, Bw.end);
+  // A wall can run all the way round a counter from a corner back to the same corner (a P's bowl): a whole lap, not none.
+  const lengthOf = (/** @type {Run} */ r) => arc(r.loop, r.start, r.end) || (r.all.length > S.count[r.loop] / 2 ? S.total[r.loop] : 0);
+  const lenA = closed ? S.total[A.loop] : lengthOf(A), lenB = closed ? S.total[Bw.loop] : lengthOf(Bw);
   const originB = closed ? B.partner[A.start] : Bw.end;
   // The same, from a length along the loop (where a ball touches between samples).
   const along = (/** @type {number} */ L, /** @type {number} */ from, /** @type {number} */ to) => { const t = S.total[L], d = to - from; return ((d % t) + t) % t; };
