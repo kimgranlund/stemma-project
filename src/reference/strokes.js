@@ -518,9 +518,9 @@ function ownLine(P) {
 
 /**
  * A centre line fitted between its node places: a line where the points lie near the chord, or,
- * where the run has a free end, near their own line without a bow (its free ends then move onto that
- * line, since thinning lets an end stray by a pixel), else a cubic, split at its worst point while the error is over tol.
- * The free ends it moves change in `pts`.
+ * where the run holds an end of an open stroke, near their own line without a bow (that end then moves
+ * onto the line, since thinning lets an end stray by a pixel), else a cubic, split at its worst point while the error is over tol.
+ * The ends it moves change in `pts`.
  * @param {XY[]} pts @param {[number, NodeKind][]} places @param {{ tol: number }} opts
  */
 function fitted(pts, places, { tol }) {

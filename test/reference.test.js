@@ -535,6 +535,15 @@ test('#692: a slightly slanted bar is read as one straight line, and a gentle ar
     const off = Math.max(...along(p).map((q) => Math.abs(Math.hypot(q[0] - N / 2 - cx, q[1] - N / 2 - cy) - R)));
     assert.ok(off < 1.1, `a ${sweep}° arc of radius ${R}, ${w} wide, lies ${off} pixels off its circle`);
   }
+  // A tilted S shows no bow, so only the limit on how far its points stray keeps it curved. Each is 100 pixels long and 3 high.
+  for (const [w, deg] of [[8, 12], [12, 30]]) {
+    const c = Math.cos((deg * Math.PI) / 180), s = Math.sin((deg * Math.PI) / 180);
+    const p = read((x, y) => {
+      const along = x * c + y * s, across = y * c - x * s;
+      return Math.abs(along) <= 50 && Math.abs(across - 3 * Math.sin((along * Math.PI) / 50)) <= w / 2;
+    });
+    assert.ok(curves(p) > 0, `an S ${w} wide at ${deg}° is curved`);
+  }
 });
 
 // Issue #499: parallel lines are measured across them, so a hatch can be rebuilt at their angle, pitch and weight.
