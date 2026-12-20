@@ -25,7 +25,7 @@
 // centre keeps width / 2 plus one wall from the outline and stays in the ink along every segment,
 // which a channel cut across a counter fails. And the channel's own outline must not fold.
 
-import { newId, unitsPerEmOf, flattenPath } from '../core/model.js';
+import { newId, unitsPerEmOf, flattenPath, splitTarget } from '../core/model.js';
 import { polygonArea, pointInPolygon, lineIntersection, lineNearest, round2 as round, polygonsCross, segmentsCross } from '../core/geometry.js';
 import { resolveLength } from './inkTrap.js';
 import { shapePaths, partsOfShape, distanceToEdges } from './fillLines.js';
@@ -81,7 +81,51 @@ export const inline = {
  */
 function deps(params, env, layer) {
   const first = firstLayer(layer, env);
-  return first ? [first] : [];
+  if (!first) return [];
+  const g = env.glyphs[layer.glyph];
+  // The sources this layer blends from are drawn without their own neighbours, so none of theirs count here.
+  return [first, ...towardFirst(layer, env).map((s) => layerAt(g, s)).filter((l) => l && l !== first)];
+}
+
+/** A glyph's layer at a target: a master's, or an intermediate layer's ('m1~i1'). @param {any} g @param {string} target */
+const layerAt = (g, target) => { const [mid, sid] = splitTarget(target); return sid ? g?.intermediates?.[sid] ?? null : g?.layers?.[mid] ?? null; };
+
+/** The sources each glyph's layer blends from, by env, then by glyph and the targets it has layers at. @type {WeakMap<any, Map<string, string[]>>} */
+const towards = new WeakMap();
+
+/**
+ * The targets of the sources a layer blends from, toward the first master: for each axis on which it lies away from
+ * the first, the nearest source on that axis between it and the first (the first included) that the glyph has a layer
+ * at and that lies where this layer does on every other axis. On one axis, or along a grid's lines, that is the source
+ * the font blends this layer with. None found, the first master; for the first master itself, none. Without the
+ * env's layer and sources (an env built by hand), the first master.
+ * @param {any} layer @param {any} env @returns {string[]}
+ */
+function towardFirst(layer, env) {
+  const g = env?.glyphs?.[layer.glyph];
+  const first = g ? Object.keys(g.layers)[0] : null;
+  const me = env?.layer ?? layer.masterId;
+  if (!first || me === first) return [];
+  if (!env.sources) return [first];
+  const sub = Object.keys(g.intermediates ?? {}).join(' ');
+  const key = `${layer.glyph} ${Object.keys(g.layers).join(' ')} | ${sub} | ${me}`;
+  let byGlyph = towards.get(env);
+  if (!byGlyph) { byGlyph = new Map(); towards.set(env, byGlyph); }
+  if (byGlyph.has(key)) return /** @type {string[]} */ (byGlyph.get(key));
+  const find = (/** @type {string} */ target) => env.sources.find((/** @type {any} */ s) => s.target === target);
+  const here = find(me)?.location, to = find(first)?.location;
+  /** @type {string[]} */
+  let out = [first];
+  if (here && to) {
+    const axes = Object.keys(here), have = env.sources.filter((/** @type {any} */ s) => s.target !== me && layerAt(g, s.target));
+    const found = axes.filter((a) => here[a] !== to[a]).map((a) => {
+      const on = have.filter((/** @type {any} */ s) => axes.every((b) => b === a || s.location[b] === here[b]) && (s.location[a] - here[a]) * (to[a] - here[a]) > 0 && Math.abs(s.location[a] - here[a]) <= Math.abs(to[a] - here[a]));
+      on.sort((/** @type {any} */ x, /** @type {any} */ y) => Math.abs(x.location[a] - here[a]) - Math.abs(y.location[a] - here[a]));
+      return on[0]?.target;
+    }).filter(Boolean);
+    if (found.length) out = [...new Set(found)];
+  }
+  return keep(byGlyph, key, out);
 }
 
 /** The layer drawn, by name: its master's, or an intermediate layer's ('Light~i1 ({500})'). @param {any} layer @param {any} env */
@@ -147,8 +191,17 @@ function plan(layer, target, params, env = {}) {
     opened.push(...built.opened);
     Object.assign(facts, { width: round(built.w), offset: round(built.off), endWall: built.endWall == null ? null : round(built.endWall), stem: round(stem) });
   }
-  const tangle = want && betweenMasters(drawnOfFirst(want, ref, target, params, env), outlinesOf({ loops, opened }));
-  if (tangle) return { ok: false, reason: `the inline in ${where} would cross itself between the first master and ${env.master?.name ?? layer.masterId}, near ${at(tangle)}: their strokes turn in different places; draw each corner in the same place, and as sharp, in every master` };
+  // Each source this layer blends from is drawn without its own neighbours, so nothing chains (#700).
+  if (want && !env.alone) {
+    const mine = outlinesOf({ loops, opened });
+    for (const from of towardFirst(layer, env)) {
+      const theirs = from === ref.masterId ? drawnOfFirst(want, ref, target, params, env) : drawnOfSource(want, layerAt(env.glyphs[layer.glyph], from), from, target, params, env);
+      const tangle = betweenMasters(theirs, mine);
+      if (!tangle) continue;
+      const name = env.sources?.find((/** @type {any} */ s) => s.target === from)?.name ?? env.masters?.[from]?.name ?? (from === ref.masterId ? 'the first master' : from), mineName = layerName(layer, env);
+      return { ok: false, reason: `the inline in ${where} would cross itself between ${name} and ${mineName}, ${tangle.t} of the way from ${name} to ${mineName}, near ${at(tangle.at)}: their strokes turn in different places; draw each corner in the same place, and as sharp, in every master` };
+    }
+  }
   // An end wall belongs to a stopped end; one left over from stop is kept on the treatment and said to do nothing.
   const ignored = through && params.endWall != null ? { ignored: ['endWall'] } : {};
   return { ok: true, end, ...facts, contours: loops.length + opened.reduce((n, o) => n + o.contours.length, 0), skippedParts: read.skipped, loops, ...(through ? { opened } : {}), ...ignored };
@@ -228,15 +281,38 @@ function drawnOfFirst(first, refLayer, target, params, env) {
 }
 
 /**
- * Where the drawing between two masters crosses itself, or null. Strokes are matched by the order and side of their
- * corners, so two masters can match with a corner in different places, and then only what lies between them is wrong.
- * @param {P[][] | null} a @param {P[][]} b @returns {P | null}
+ * What another source than the first draws, as polygons, or null where it draws nothing: drawn alone, without its own
+ * neighbours, and kept by its layer and the first master's reading it matched, so an edit to either draws it again.
+ * @param {any} first referenceOf's reading @param {any} srcLayer @param {string} from its target @param {string} target @param {any} params @param {any} env
+ * @returns {P[][] | null}
+ */
+function drawnOfSource(first, srcLayer, from, target, params, env) {
+  if (!srcLayer) return null;
+  let byFirst = sourceDrawings.get(srcLayer);
+  if (!byFirst) { byFirst = new WeakMap(); sourceDrawings.set(srcLayer, byFirst); }
+  let kept = byFirst.get(first);
+  if (!kept) { kept = new Map(); byFirst.set(first, kept); }
+  const key = `${from} ${target} ${JSON.stringify(params)}`;
+  if (kept.has(key)) return keep(kept, key, /** @type {P[][] | null} */ (kept.get(key)));
+  const [mid] = splitTarget(from), master = env.masters?.[mid] ?? { id: mid, name: mid };
+  const r = /** @type {any} */ (plan(srcLayer, target, params, { ...env, master, layer: from, alone: true }));
+  return keep(kept, key, r.ok ? outlinesOf(r) : null);
+}
+
+/** Drawings of sources other than the first, by their layer, then the first master's reading. @type {WeakMap<any, WeakMap<any, Map<string, P[][] | null>>>} */
+const sourceDrawings = new WeakMap();
+
+/**
+ * Where the drawing between two masters crosses itself, and how far along from the first, or null. Strokes are matched
+ * by the order and side of their corners, so two masters can match with a corner in different places, and then only
+ * what lies between them is wrong.
+ * @param {P[][] | null} a @param {P[][]} b @returns {{ at: P, t: number } | null}
  */
 function betweenMasters(a, b) {
   if (!a || a.length !== b.length || a.some((l, i) => l.length !== b[i].length)) return null;
   for (const t of BETWEEN) {
     const tangle = foldsAt(a.map((l, i) => l.map((p, k) => ({ x: p.x + t * (b[i][k].x - p.x), y: p.y + t * (b[i][k].y - p.y) }))));
-    if (tangle) return tangle;
+    if (tangle) return { at: tangle, t };
   }
   return null;
 }
@@ -757,6 +833,8 @@ function selfCrossings(st, J) {
  * @param {{ env: any, where: string, stem: number, upm: number, counts: number[][], flips: boolean[], through: boolean, openKey: string | null }} o stem: the glyph's widest stroke's median width; openKey: the first master's openings, to match
  */
 function buildPart(part, params, { env, where, stem, upm, counts, flips, through, openKey }) {
+  // A source drawn only to blend with (#700) skips the checks that refuse a drawing without changing it: its own plan makes them.
+  const lean = !!env.alone;
   /** @type {Stroke[]} */
   const strokes = part.strokes;
   const lengths = lengthsOf(through ? { ...params, endWall: null } : params, { stem, unitsPerEm: upm, master: env.master });
@@ -787,8 +865,8 @@ function buildPart(part, params, { env, where, stem, upm, counts, flips, through
   }
 
   const cell = upm / CELL;
-  const walls = open.openings.length ? wallsBeside(open.outlines, open.openings, strokes) : part.loops;
-  const tooClose = wallCheck(built, part.loops, walls, { shift, ends, w, cell });
+  const walls = lean ? null : open.openings.length ? wallsBeside(open.outlines, open.openings, strokes) : part.loops;
+  const tooClose = !lean && wallCheck(built, part.loops, walls, { shift, ends, w, cell });
   if (tooClose) return { reason: `the inline in ${where} comes closer to the outline than one wall near ${at(tooClose)}; try a smaller width or offset` };
   // An open end's edges end on the outline, as a meeting end's do on its host.
   for (const o of open.openings) meetEnds.set(`${o.k} ${o.e}`, o.e ? [o.leave.pt, o.arrive.pt] : [o.arrive.pt, o.leave.pt]);
@@ -804,6 +882,7 @@ function buildPart(part, params, { env, where, stem, upm, counts, flips, through
   if (folded) return { reason: `the inline in ${where} folds near ${at(folded)}; try a smaller width or offset` };
 
   // Deep ink is judged against this part's own strokes, so a light part beside a heavy one is still checked.
+  if (lean) return { loops, opened: joined.opened, w, off, endWall };
   const missed = uncovered(part.sk.balls, strokes, DEEP * Math.max(...strokes.map((st) => st.median)), cell);
   if (missed) return { reason: `part of ${where} near ${at(missed)} has no stroke; the inline would miss it. Apply it to the other paths only, or draw that part as a stroke` };
   const arm = missedArm(part.loops, strokes, part.outerSign);
