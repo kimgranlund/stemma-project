@@ -6,7 +6,7 @@ import { encodeLayers } from './snapshot.js';
 import { handleTask } from './tasks.js';
 import { parseSelector, selectorOptions, scopeGlyphs, scopeMasters, summarize, smartPartsOf, refuseComponents } from '../select/selector.js';
 import { treatmentEnv } from '../treatments/index.js';
-import { layerInView, layerOrMaster, sourceTargets, glyphNamed } from '../core/model.js';
+import { layerInView, layerOrMaster, sourceTargets, glyphNamed, splitTarget } from '../core/model.js';
 /** @import { Font } from '../core/types.js' */
 /** @import { DesignAxis } from '../core/variation.js' */
 /** @import { DrawLayer, glyphAtPlaces } from '../core/interpolate.js' */
@@ -73,14 +73,21 @@ export async function inkTargetsInPool(pool, font, sel, ctx = {}) {
 
 /**
  * apply's dry run over the glyphs in `fresh` ({ glyph: [{ id, type, target, params }] }), in the
- * pool (W1): { rev, results: [{ glyph, fails: [[id, masterId, reason]] }] }. A corner component
+ * pool (W1): { rev, results: [{ glyph, fails: [[id, target, reason]] }] }, the target a master id or an
+ * intermediate layer's ('m1~i1'), which the treatments are attached to as well. A corner component
  * reads its profile from other glyphs, which a worker does not have, so that type runs inline.
  */
 export async function dryRunInPool(pool, font, fresh, { inline = false } = {}) {
   const glyphs = Object.keys(fresh).filter((g) => glyphNamed(font, g));
-  const entries = glyphs.flatMap((g) => font.masters.filter((m) => font.glyphs[g].layers[m.id]).map((m) => ({ glyph: g, master: m.id, layer: font.glyphs[g].layers[m.id] })));
-  const existing = Object.fromEntries(glyphs.map((g) => [g, Object.fromEntries(Object.entries(font.glyphs[g].layers).map(([mid, l]) => [mid, l.treatments ?? []]))]));
-  const envs = Object.fromEntries(font.masters.map((m) => { const { glyphs: _, ...env } = treatmentEnv(font, m.id); return [m.id, env]; }));
+  // The masters' layers, then the intermediate layers', each under its own target (#700).
+  const layersOf = (/** @type {string} */ g) => [
+    ...font.masters.filter((m) => font.glyphs[g].layers[m.id]).map((m) => [m.id, font.glyphs[g].layers[m.id]]),
+    ...(font.designspace?.intermediates ?? []).filter((im) => font.glyphs[g].intermediates?.[im.id]).map((im) => [`${im.master}~${im.id}`, font.glyphs[g].intermediates[im.id]]),
+  ];
+  const entries = glyphs.flatMap((g) => layersOf(g).map(([target, layer]) => ({ glyph: g, master: target, layer })));
+  const existing = Object.fromEntries(glyphs.map((g) => [g, Object.fromEntries([...Object.entries(font.glyphs[g].layers), ...layersOf(g).filter(([t]) => splitTarget(t)[1])].map(([t, l]) => [t, l.treatments ?? []]))]));
+  const targets = [...font.masters.map((m) => m.id), ...(font.designspace?.intermediates ?? []).map((im) => `${im.master}~${im.id}`)];
+  const envs = Object.fromEntries(targets.map((t) => { const { glyphs: _, ...env } = treatmentEnv(font, t); return [t, env]; }));
   // Each chunk gets only its own glyphs' treatments.
   const pick = (part, all) => Object.fromEntries([...new Set(part.map((e) => e.glyph))].map((g) => [g, all[g]]));
   return runOverLayers(inline ? null : pool, font, entries, (part) => ({ type: 'treatmentDryRun', fresh: pick(part, fresh), existing: pick(part, existing), envs, ...(inline ? { glyphs: font.glyphs } : {}) }));

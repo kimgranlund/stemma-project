@@ -96,14 +96,16 @@ function treatmentDryRun(task) {
   const byGlyph = new Map();
   for (const rec of task.layers) {
     if (!byGlyph.has(rec.glyph)) byGlyph.set(rec.glyph, []);
-    byGlyph.get(rec.glyph).push([rec.master, decodeLayer(rec)]);
+    // A layer keeps its master's id, as live, where a treatment reads its profile or first master by it (#700).
+    byGlyph.get(rec.glyph).push([rec.master, { ...decodeLayer(rec), masterId: splitTarget(rec.master)[0] }]);
   }
   const same = (a, b) => a.type === b.type && targetId(a.target) === targetId(b.target);
   return [...byGlyph].map(([glyph, layers]) => {
     let fresh = task.fresh[glyph] ?? [];
-    // In the glyph's own layer order, which says which master is first.
-    const own = new Map(layers), order = [...new Set([...Object.keys(task.existing[glyph] ?? {}), ...own.keys()])].filter((mid) => own.has(mid));
-    const glyphs = task.glyphs ?? { [glyph]: { name: glyph, layers: Object.fromEntries(order.map((mid) => [mid, own.get(mid)])) } };
+    // In the glyph's own layer order, which says which master is first; intermediate layers ('m1~i1') are never first.
+    const own = new Map(layers), order = [...new Set([...Object.keys(task.existing[glyph] ?? {}), ...own.keys()])].filter((mid) => own.has(mid) && !splitTarget(mid)[1]);
+    const intermediates = Object.fromEntries([...own].filter(([t]) => splitTarget(t)[1]).map(([t, l]) => [splitTarget(t)[1], l]));
+    const glyphs = task.glyphs ?? { [glyph]: { name: glyph, layers: Object.fromEntries(order.map((mid) => [mid, own.get(mid)])), ...(Object.keys(intermediates).length ? { intermediates } : {}) } };
     const fails = [];
     for (let round = 0; round < 3 && fresh.length; round++) {
       const fail = new Map();

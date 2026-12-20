@@ -18,7 +18,7 @@ import { designAxes, readInstances, mapToUser, readRules, ruleSwapsAt } from '..
 import { glyphAt, mastersAt } from '../core/interpolate.js';
 import { liveLayer, treatmentEnv, sourceGlyphRefs } from '../treatments/index.js';
 import { drawOutSmart } from '../core/smart.js';
-import { pathArea } from '../core/model.js';
+import { pathArea, masterOfTarget } from '../core/model.js';
 import { flattenKerning } from '../core/kerning.js';
 
 export { flattenKerning };
@@ -143,19 +143,21 @@ const COPIED_INFO = new Set(['copyright', 'familyName', 'note', 'openTypeGaspRan
 
 /**
  * A layer with its live treatments drawn in, as every export target draws it (the binary, and .glyphs).
- * A treatment that could not be drawn (its target is gone) is added to `skipped`, so export can name it.
+ * A treatment that could not be drawn (its target is gone) is added to `skipped`, so export can name it. `target` is
+ * the layer's: a master id, or 'm1~i1' for an intermediate layer, which is drawn as the session draws it.
  */
-export function treatedLayer(font, layer, masterId, skipped = null, glyph = layer.glyph) {
+export function treatedLayer(font, layer, target, skipped = null, glyph = layer.glyph) {
   if (!layer.treatments?.length) return layer;
-  const r = liveLayer(layer, treatmentEnv(font, masterId));
+  const r = liveLayer(layer, treatmentEnv(font, target));
+  const masterId = masterOfTarget(target);
   const master = font.masters.find((m) => m.id === masterId)?.name ?? masterId;
   for (const s of r.skipped) skipped?.push({ glyph, master, id: s.id, target: s.target, reason: s.reason, ...(s.ambiguous ? { ambiguous: true } : {}) });
   return r.layer;
 }
 
 /** A layer as the font binary draws it: live treatments drawn in, then smart placements drawn out at their values. */
-function drawn(font, layer, masterId, skipped = null, glyph = layer.glyph) {
-  return drawOutSmart(font, { ...treatedLayer(font, layer, masterId, skipped, glyph), masterId });
+function drawn(font, layer, target, skipped = null, glyph = layer.glyph) {
+  return drawOutSmart(font, { ...treatedLayer(font, layer, target, skipped, glyph), masterId: masterOfTarget(target) });
 }
 
 /**
@@ -260,7 +262,7 @@ export function resolveExportTarget(font, target, { tree = null, srcDir = '', ax
   const layers = {}, skipped = [], hints = [];
   for (const name of Object.keys(font.glyphs)) {
     const sources = [];
-    const r = glyphAt(font, name, target.location, { axes, used, draw: (l, mid) => { const d = drawn(font, l, mid, skipped, name); sources.push(d); return d; } });
+    const r = glyphAt(font, name, target.location, { axes, used, draw: (l, mid, at) => { const d = drawn(font, l, at ?? mid, skipped, name); sources.push(d); return d; } });
     if (r.problem) { problems.push({ glyph: name, problem: r.problem }); continue; }
     const collapsed = collapsedContours(sources, r.layer, r.sources.map((x) => x.w), hints, name);
     if (collapsed.length) problems.push({ glyph: name, problem: collapsed.join('; '), collapse: true });

@@ -136,3 +136,18 @@ test('CLI: apply cornerComponent with a source and scales', async () => {
   assert.equal(r.params.source, '_corner.round');
   assert.deepEqual(at(s, 'L', 'n2', 'm-light'), [60, 60]);
 });
+
+test('a corner component applies to a glyph with an intermediate layer, and the dry run judges that layer with its own kept treatments (#700)', async () => {
+  const s = session();
+  s.tools.edit([{ op: 'addIntermediate', args: { glyph: 'L', master: 'Light', location: { wght: 500 } } }], { why: 'Test' });
+  // The intermediate layer finds the profile by its master, in the dry run as live.
+  const r = /** @type {any} */ (await s.tools.apply('cornerComponent', ['L/Light/p1/n2'], { source: '_corner.round' }));
+  assert.equal(r.corners, 1, JSON.stringify(r.skipped));
+  assert.equal(s.live(s.font.glyphs.L.intermediates.i1, 'm-light~i1').applied.length, 1);
+  // A corner cut on the intermediate layer alone takes the corner there, so a second cut is refused there by name.
+  s.tools.edit([{ op: 'attachTreatment', args: { id: 't9', type: 'roundCorner', target: { node: 'n3' }, params: { radius: 10 } }, allMasters: false }], { glyph: 'L', master: 'm-light~i1', why: 'Test' });
+  assert.deepEqual(Object.values(s.font.glyphs.L.layers).map((l) => (l.treatments ?? []).length), [1, 1], 'kept on the intermediate layer alone');
+  const again = /** @type {any} */ (await s.tools.apply('chamfer', ['L/Light/p1/n3'], { length: 20 }));
+  assert.equal(again.applied, false);
+  assert.match(again.skipped[0].reason, /^Light~i1: n3 was already cut by t9/);
+});

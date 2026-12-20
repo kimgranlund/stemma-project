@@ -17,6 +17,8 @@ import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { forAllMasters } from '../src/core/compose.js';
 import { registry } from '../src/kernel/index.js';
+import { treatmentEnv } from '../src/treatments/index.js';
+import { runCommand } from '../src/agent/cli.js';
 
 const metrics = { ascender: 750, capHeight: 700, xHeight: 500, baseline: 0, descender: -250 };
 const rect = (x, y, w, h) => ({ closed: true, points: [[x, y], [x + w, y], [x + w, y + h], [x, y + h]] });
@@ -537,4 +539,73 @@ test('intermediates: decompose, useWidth and default anchors at {500} use the ba
   const s4 = createSession({ font: f4, glyph: 'ss' });
   s4.canvas.setMaster('Light~i1');
   assert.deepEqual(xsOf(s4.live().layer), ['50,140,140,50', '750,770,770,750', '500,590,590,500', '1200,1220,1220,1200']);
+});
+
+test('intermediates: a treatment env names the layer it draws and every source, and is new when the designspace moves (#700)', () => {
+  // With settings, as every real font has: the env is kept across edits, keyed by them.
+  const s = createSession({ font: { ...braceFont(), settings: { font: {} } }, glyph: 's' });
+  const env = treatmentEnv(s.font, 'Light~i1');
+  s.tools.edit([{ op: 'setWidth', glyph: 's', args: { width: 410 } }], { why: 'Test' });
+  assert.equal(treatmentEnv(s.font, 'Light~i1'), env, 'a glyph edit keeps it');
+  assert.equal(env.layer, 'Light~i1');
+  assert.deepEqual(env.master, { id: 'Light', name: 'Light' }, 'an intermediate layer takes its master and its defaults');
+  assert.deepEqual(env.sources, [
+    { target: 'Light', name: 'Light', location: { wght: 300 } },
+    { target: 'Bold', name: 'Bold', location: { wght: 700 } },
+    { target: 'Light~i1', name: 'Light~i1 ({500})', location: { wght: 500 } },
+  ]);
+  assert.equal(treatmentEnv(s.font, 'Light~i1'), env, 'kept per target');
+  assert.equal(treatmentEnv(s.font, 'Light').layer, 'Light');
+  s.tools.edit([{ op: 'setMaster', args: { master: 'Bold', name: 'Black', location: { wght: 900 } } }], { why: 'Test' });
+  const moved = treatmentEnv(s.font, 'Light~i1');
+  assert.notEqual(moved, env);
+  assert.deepEqual(moved.sources[1], { target: 'Bold', name: 'Black', location: { wght: 900 } });
+  assert.equal(treatmentEnv(s.font, 'Bold').masters.Bold.name, 'Black', 'a renamed master is named anew');
+  s.tools.edit([{ op: 'addIntermediate', args: { glyph: 'o', master: 'Black', location: { wght: 600 } } }], { why: 'Test' });
+  assert.deepEqual(treatmentEnv(s.font, 'Light~i1').sources.map((x) => x.target), ['Light', 'Bold', 'Light~i1', 'Bold~i2']);
+  // A coordinate a source leaves out is the axis default, which is the default master's.
+  s.tools.edit([{ op: 'addAxis', args: { tag: 'wdth', minimum: 50, default: 100, maximum: 100 } }], { why: 'Test' });
+  assert.deepEqual(treatmentEnv(s.font, 'Light~i1').sources.find((x) => x.target === 'Light~i1').location, { wght: 500, wdth: 100 });
+  s.tools.edit([{ op: 'setMaster', args: { master: 'Bold', location: { wght: 900, wdth: 50 } } }], { why: 'Test' });
+  treatmentEnv(s.font, 'Light~i1');
+  s.tools.edit([{ op: 'setDefaultMaster', args: { master: 'Black' } }], { why: 'Test' });
+  assert.deepEqual(treatmentEnv(s.font, 'Light~i1').sources.find((x) => x.target === 'Light~i1').location, { wght: 500, wdth: 50 }, 'the default master moved the default');
+});
+
+test('intermediates: an intermediate layer of the first master matches the first with its inline, live, in export and in the blend (#700)', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  assert.equal((await runCommand(s, 'apply inline n')).applied, true);
+  s.tools.edit([{ op: 'addIntermediate', args: { glyph: 'n', master: 'Light', location: { wght: 450 } } }], { why: 'Test' });
+  const g = s.font.glyphs.n, count = (/** @type {any} */ l) => l.paths.reduce((n, p) => n + p.points.length, 0);
+  const live = s.live(g.intermediates.i1, 'm-light~i1').layer;
+  assert.equal(count(live), count(s.live(g.layers['m-light'], 'm-light').layer), 'as many points as the first master: it was matched to itself before');
+  const axes = designAxes(s.font);
+  for (const wght of [380, 550]) assert.equal(glyphAt(s.font, 'n', { wght }, { axes, draw: (l, mid, at) => s.live(l, at ?? mid).layer }).problem, undefined, `the blend at ${wght}`);
+  const exported = resolveExportTarget(s.font, { kind: 'instance', styleName: '450', location: { wght: 450 } }, { axes }).layers.n;
+  const xy = (/** @type {any} */ l) => l.paths.map((p) => p.points.map((q) => [Math.round(q.x * 1000) / 1000, Math.round(q.y * 1000) / 1000]));
+  assert.deepEqual(xy(exported), xy(live), 'export draws the intermediate layer as the canvas does');
+  const { writeGlyphs } = await import('../src/store/glyphsApp/writeGlyphs.js');
+  const { readGlyphs } = await import('../src/store/glyphsApp/readGlyphs.js');
+  const back = readGlyphs(writeGlyphs(s.font, writeSources(s.font, 'sources').files, 'sources').text, { fileName: 'again.glyphs' });
+  const again = readSources(back.tree, back.designspace).font;
+  assert.equal(count(again.glyphs.n.intermediates[again.designspace.intermediates[0].id]), count(live), 'a .glyphs brace layer is drawn as the canvas draws it');
+  const scrub = /** @type {any} */ (await s.tools.interpolate('n', { at: ['wght=380', 'wght=550'] }));
+  assert.deepEqual(scrub.places.map((/** @type {any} */ p) => p.problem), [undefined, undefined], 'the interpolate tool blends through it too');
+  s.tools.edit([{ op: 'bakeTreatments', glyph: 'n', args: {}, allMasters: true }], { why: 'Test' });
+  assert.equal(count(s.font.glyphs.n.intermediates.i1), count(s.font.glyphs.n.layers['m-light']), 'and bakes as it is drawn');
+});
+
+test('intermediates: an inline on an intermediate layer of the first master that joins differently is refused, live and in apply\'s dry run (#700)', async () => {
+  const tee = (/** @type {string} */ m, /** @type {number} */ b) => makeLayer('t', m, 600, [{ closed: true, points: [[60, 700], [540, 700], [540, 700 - b], [300 + b / 2, 700 - b], [300 + b / 2, 0], [300 - b / 2, 0], [300 - b / 2, 700 - b], [60, 700 - b]] }]);
+  // The same eight points as a corner: the stem moved to the bar's end.
+  const corner = (/** @type {string} */ m, /** @type {number} */ b) => makeLayer('t', m, 600, [{ closed: true, points: [[60, 700], [540, 700], [540, 700 - b], [60 + b, 700 - b], [60 + b, 0], [60, 0], [60, 300], [60, 650 - b]] }]);
+  const font = braceFont();
+  font.glyphs = { t: { name: 't', unicodes: [0x74], layers: { Light: tee('Light', 80), Bold: tee('Bold', 120) }, intermediates: { i1: corner('Light', 100) } } };
+  const s = createSession({ font, glyph: 't' });
+  const r = /** @type {any} */ (await runCommand(s, 'apply inline t'));
+  assert.equal(r.applied, false);
+  assert.match(r.skipped[0].reason, /^Light~i1: the strokes of t join differently in Light~i1 \(\{500\}\) than in the first master/);
+  s.tools.edit([{ op: 'attachTreatment', glyph: 't', args: { id: 't1', type: 'inline', target: { shape: '*' }, params: {} }, allMasters: true }], { why: 'Test' });
+  assert.match(s.live(s.font.glyphs.t.intermediates.i1, 'Light~i1').skipped[0].reason, /join differently in Light~i1/);
+  assert.deepEqual(s.live(s.font.glyphs.t.layers.Bold, 'Bold').skipped, [], 'the masters match each other');
 });

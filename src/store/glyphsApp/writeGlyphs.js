@@ -121,7 +121,7 @@ export function writeGlyphs(font, tree, sourcesDir, { now = Date.now(), omitSkip
       const l = g.intermediates?.[im.id];
       if (!l || !font.masters.some((m) => m.id === im.master)) continue;
       if (l.treatments?.length) anyTreated = true;
-      const gl = glyphsLayer(im.master, treatedLayer(font, l, im.master, skipped, g.name), l, notes);
+      const gl = glyphsLayer(im.master, treatedLayer(font, l, `${im.master}~${im.id}`, skipped, g.name), l, notes);
       layers.push({ ...gl, associatedMasterId: im.master, attr: { coordinates: axes.map((a) => r5(im.location?.[a.tag] ?? 0)) }, layerId: `${im.master}.${im.id}`, name: im.name });
     }
     (bracketLayers.get(g.name) ?? []).forEach(({ m, layer, info }, i) => {
