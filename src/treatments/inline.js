@@ -319,13 +319,12 @@ function readPart(paths, upm, where) {
       continue;
     }
     const hk = J.through[0], host = strokes[hk];
-    if (J.meet.includes(hk)) return form('a stroke meets itself', J.at);
     if (new Set(J.meet).size !== J.meet.length) return form('a stroke meets one join twice', J.at);
     for (const mk of J.meet) {
       const m = strokes[mk], first = m.points[0], last = m.points[m.points.length - 1];
       const end = norm(first.x - J.at.x, first.y - J.at.y) <= norm(last.x - J.at.x, last.y - J.at.y) ? 0 : 1;
       const tip = end ? last : first;
-      const s = project(host, tip);
+      const s = projectFrom(host, tip, m === host ? end : null, 2 * J.r);
       // Which side of the host the meeting stroke comes from: a point of it some way back from its end.
       const back = pointAt(m, end ? Math.max(0, m.length - 2 * J.r) : Math.min(m.length, 2 * J.r));
       const t = tangentAt(host, s);
@@ -655,7 +654,7 @@ function cutMeets(strokes, span, { shift, w, off }) {
       if (!cuts[0] || !cuts[1]) return { miss: m.points[mt.end ? m.points.length - 1 : 0] };
       const pts = /** @type {[P, P]} */ (cuts.map((p) => ({ x: round(/** @type {P} */ (p).x), y: round(/** @type {P} */ (p).y) })));
       meetEnds.set(`${mk} ${mt.end}`, pts);
-      const s = pts.map((p) => unwrap(host, project(host, p), host.events.find((e) => e.join === mt.join && e.other === mk)?.s ?? 0));
+      const s = pts.map((p) => unwrap(host, projectFrom(host, p, m === host ? mt.end : null, 2 * w), host.events.find((e) => e.join === mt.join && e.other === mk)?.s ?? 0));
       const list = hostSpans.get(mt.host) ?? [];
       list.push({ lo: Math.min(s[0], s[1]), hi: Math.max(s[0], s[1]), near: mt.side, pts: s[0] <= s[1] ? pts : [pts[1], pts[0]], other: mk, join: mt.join });
       hostSpans.set(mt.host, list);
@@ -1062,6 +1061,18 @@ function project(st, p) {
     if (d2 < best) { best = d2; s = st.cum[i] + t * Math.sqrt(l2); }
   }
   return s;
+}
+
+/**
+ * The place on a stroke nearest a point. A stroke that meets itself is its own host: the stretch beside its
+ * meeting end (gap long) is left out, or the end would be nearest to itself.
+ * @param {Stroke} st @param {P} p @param {number | null} end @param {number} gap
+ */
+function projectFrom(st, p, end, gap) {
+  if (end == null) return project(st, p);
+  const keep = st.points.map((_, i) => i).filter((i) => (end ? st.length - st.cum[i] : st.cum[i]) > gap);
+  const part = /** @type {Stroke} */ ({ ...st, points: keep.map((i) => st.points[i]), cum: keep.map((i) => st.cum[i]) });
+  return keep.length < 2 ? project(st, p) : project(part, p);
 }
 
 /** On a ring, the copy of s (plus or minus a length) nearest near; elsewhere s. @param {Stroke} st @param {number} s @param {number} near */
