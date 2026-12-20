@@ -318,22 +318,28 @@ function readPart(paths, upm, where) {
     }
     if (paired > 2 * J.through.length) return form('a stroke runs through one join twice', J.at);
     if (J.through.length === 2) {
-      if (J.meet.length) return form('a stroke meets a crossing', J.at);
       const [a, b] = J.through.map((k) => strokes[k]);
-      const hits = crossings(a, b);
-      if (hits.length !== 1) return form(`two strokes through one join cross ${hits.length} times`, J.at);
-      const h = hits[0];
-      a.events.push({ s: h.sa, kind: 'cross', other: J.through[1], side: Math.sign(h.turn), at: h.p, join: ji });
-      b.events.push({ s: h.sb, kind: 'cross', other: J.through[0], side: -Math.sign(h.turn), at: h.p, join: ji });
-      continue;
+      // Where strokes also end here the two need not cross: a K's arm ends on its stem, close to where its leg ends on
+      // the arm. A touch within half a stroke's width of either one's end is that end, not a crossing.
+      const inside = (/** @type {Stroke} */ st, /** @type {number} */ s) => st.closed || (s > st.median / 2 && s < st.length - st.median / 2);
+      const hits = J.meet.length ? crossings(a, b).filter((h) => norm(h.p.x - J.at.x, h.p.y - J.at.y) < 3 * J.r && inside(a, h.sa) && inside(b, h.sb)) : crossings(a, b);
+      if (hits.length > 1 || (!hits.length && !J.meet.length)) return form(`two strokes through one join cross ${hits.length} times`, J.at);
+      for (const h of hits) {
+        a.events.push({ s: h.sa, kind: 'cross', other: J.through[1], side: Math.sign(h.turn), at: h.p, join: ji });
+        b.events.push({ s: h.sb, kind: 'cross', other: J.through[0], side: -Math.sign(h.turn), at: h.p, join: ji });
+      }
     }
-    const hk = J.through[0], host = strokes[hk];
     if (new Set(J.meet).size !== J.meet.length) return form('a stroke meets one join twice', J.at);
     for (const mk of J.meet) {
       const m = strokes[mk], first = m.points[0], last = m.points[m.points.length - 1];
       const end = norm(first.x - J.at.x, first.y - J.at.y) <= norm(last.x - J.at.x, last.y - J.at.y) ? 0 : 1;
       const tip = end ? last : first;
-      const s = projectFrom(host, tip, m === host ? end : null, 2 * J.r);
+      // The stroke its end lies on is its host, of the one or two that run through.
+      const on = J.through.map((k) => {
+        const host = strokes[k], s = projectFrom(host, tip, m === host ? end : null, 2 * J.r), q = pointAt(host, s);
+        return { hk: k, host, s, off: norm(q.x - tip.x, q.y - tip.y) };
+      });
+      const { hk, host, s } = on.length > 1 && on[1].off < on[0].off ? on[1] : on[0];
       // Which side of the host the meeting stroke comes from: a point of it some way back from its end.
       const back = pointAt(m, end ? Math.max(0, m.length - 2 * J.r) : Math.min(m.length, 2 * J.r));
       const t = tangentAt(host, s);

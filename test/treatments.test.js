@@ -1524,7 +1524,7 @@ test('#461 slice 2b: forms the inline cannot draw, and shapes its checks refuse,
     ['a stem with a pinched waist', [[[0, 0], [100, 0], [100, 300], [64, 350], [100, 400], [100, 700], [0, 700], [0, 400], [36, 350], [0, 300]]], /near 50, 350 in g is too thin for an inline 15 wide: it needs 30, but is 28/],
     // A heavy H whose counter is barely wider than its stems: the skeleton reads its two joins as one
     // join that both stems run through and the bar meets, so it is refused, named (#514).
-    ['a heavy H with a narrow counter', [[[0, 0], [140, 0], [140, 300], [290, 300], [290, 0], [430, 0], [430, 700], [290, 700], [290, 420], [140, 420], [140, 700], [0, 700]]], /cannot draw yet \(a stroke meets a crossing\)/],
+    ['a heavy H with a narrow counter', [[[0, 0], [140, 0], [140, 300], [290, 300], [290, 0], [430, 0], [430, 700], [290, 700], [290, 420], [140, 420], [140, 700], [0, 700]]], /cannot draw yet \(a stroke meets one join twice\)/],
     ['a stem with a 50-unit arm', [[[0, 0], [150, 0], [150, 300], [200, 300], [200, 400], [150, 400], [150, 700], [0, 700]]], /lands in an end wall/],
     ['overlapping paths', [[[0, 0], [100, 0], [100, 700], [0, 700]], [[50, 300], [300, 300], [300, 400], [50, 400]]], /the paths of g overlap; run removeOverlap first/],
     // Three of Fable's four wrong classes, one held by each check (the fourth, a stroke meeting itself, is drawn: #514).
@@ -1601,6 +1601,25 @@ test('#514: an inline draws a stroke that crosses itself (a 4, and an hourglass 
         for (const [m, q] of l.entries()) assert.ok(Math.hypot(q.x - first.loops[k][m].x, q.y - first.loops[k][m].y) < 1, `the outline started at node ${n}, offset ${offset}: loop ${k} point ${m} is where it was`);
       }
     }
+  }
+});
+
+test('#514: an inline draws a K, whose leg ends on its arm close to where the arm ends on the stem, in masters that blend', () => {
+  // The arm's centre line runs up at 45° from 0, 250; the leg's falls 1.4 for 1 across from 200, 450, on the arm.
+  const K = (/** @type {number} */ s) => {
+    const a = (s / 2) * Math.SQRT2, b = (s / 2) * 1.2289, leg = (/** @type {number} */ y, /** @type {number} */ d) => 200 + (450 - y) / 1.4 + d;
+    // Where the leg's side at d meets the arm's lower side, y = x + 250 - a.
+    const fork = (/** @type {number} */ d) => { const x = (200 + d + (200 + a) / 1.4) / (1 + 1 / 1.4); return [x, x + 250 - a]; };
+    return [[[0, 0], [s, 0], [s, s + 250 - a], fork(-b), [leg(0, -b), 0], [leg(0, b), 0], fork(b), [450 + a, 700], [450 - a, 700], [s, s + 250 + a], [s, 700], [0, 700]]];
+  };
+  for (const offset of [0, '0.1stem', '-0.1stem']) {
+    const g = inlineGlyph(K(90), K(110)), light = g.plan('m-light', { offset }), bold = g.plan('m-bold', { offset });
+    assert.ok(light.ok && bold.ok, `at ${offset}: ${light.reason ?? bold.reason}`);
+    assert.equal(light.loops.length, 1, 'stem, arm and leg are one channel');
+    assert.equal(light.loops[0].length, bold.loops[0].length, 'the same points in both masters');
+    for (const t of [0, 0.5, 1]) assert.equal(selfCrossings(light.loops[0].map((/** @type {any} */ p, /** @type {number} */ k) => ({ x: p.x + t * (bold.loops[0][k].x - p.x), y: p.y + t * (bold.loops[0][k].y - p.y) }))), 0, `at ${offset}, ${t} of the way: the channel crosses itself`);
+    // Each stroke's middle is paper: stem, arm past the fork, arm before it, and leg.
+    if (!offset) for (const [s, r] of /** @type {[number, any][]} */ ([[90, light], [110, bold]])) for (const p of [{ x: s / 2, y: 120 }, { x: 320, y: 570 }, { x: 120, y: 370 }, { x: 300, y: 310 }]) assert.ok(pointInPolygonOf(p, r.loops[0]), `${s} wide: ${p.x}, ${p.y} is in the channel`);
   }
 });
 
