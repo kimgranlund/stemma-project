@@ -1013,7 +1013,7 @@ test('roundCorner on a curved side: cut by arc length, and the radius drawn is r
   assert.ok(Math.abs(a.drawnRadius - 15) > 0.5, `drawnRadius ${a.drawnRadius} is the radius asked for; on a curved side it should be the circle actually drawn`);
 });
 
-test('#514: P, b and 4 keep their whole bowl, and an X is two strokes that cross, from any start node', () => {
+test('#514: P and b keep their whole bowl, and an X is two strokes that cross, from any start node', () => {
   const read = (/** @type {number[][][]} */ loops) => {
     const paths = makeLayer('g', 'm', 500, loops.map((points) => ({ closed: true, points }))).paths;
     const sk = skeletonOf(paths, { spacing: 8, reach: 10 });
