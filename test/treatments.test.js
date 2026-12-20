@@ -1515,10 +1515,21 @@ test('an arm too short to have a stroke is refused, named; a thin stub, a shallo
     return /** @type {any} */ (inline.plan(makeLayer('g', 'm', 500, [{ closed: true, points: flip ? pts.reverse() : pts }]), 'shape:*', { width: 16 }, { unitsPerEm: 1000 }));
   };
   for (const flip of [false, true]) {
-    assert.match(four(56, 135, flip).reason ?? 'drew', /^the arm of g near 516, 26[78](\.5)? is too short to have a stroke of its own, so the inline would miss it; make the arm longer$/);
+    assert.match(four(56, 135, flip).reason ?? 'drew', /^the arm of g near 516, 26[78](\.5)? is too short to have a stroke of its own, so the inline would miss it; make the arm at least 0\.6 times as long as it is thick$/);
     for (const [what, deep, thick] of /** @type {[string, number, number][]} */ ([['no arm', 0, 0], ['a thin stub, as a serif is', 56, 40], ['a stub just under half a stem thick', 36, 76], ['a bump', 24, 135], ['an arm with its own stroke', 300, 135]])) {
       assert.equal(four(deep, thick, flip).reason, undefined, what);
     }
+  }
+  const read = (/** @type {number[][][]} */ loops) => /** @type {any} */ (inline.plan(makeLayer('g', 'm', 500, loops.map((points) => ({ closed: true, points }))), 'shape:*', { width: 16 }, { unitsPerEm: 1000 })).reason ?? 'drew';
+  // A node doubled at the arm's corner hides nothing.
+  assert.match(read([[[300, 0], [460, 0], [460, 200], [516, 200], [516, 200], [516, 335], [460, 335], [460, 700], [300, 700], [300, 335], [0, 335], [0, 200], [300, 200]]]), /^the arm of g near 516, 268/);
+  // A tab on a square ring's inner side, 80 thick and 28 into the counter.
+  const ring = [[0, 0], [500, 0], [500, 500], [0, 500]];
+  assert.match(read([ring, [[100, 100], [100, 210], [128, 210], [128, 290], [100, 290], [100, 400], [400, 400], [400, 100]]]), /^the arm of g near 128, 250/);
+  // The mouth of a U has an outside corner on either side, so it is no arm's end, level or not.
+  const half = (/** @type {number} */ r) => Array.from({ length: 17 }, (_, i) => [200 - r * Math.cos((i * Math.PI) / 16), 200 - r * Math.sin((i * Math.PI) / 16)]);
+  for (const [left, right] of [[0, 0], [20, 0], [0, 20]]) {
+    assert.equal(read([[...half(200), [400, 600 + right], [300, 600 + right], ...half(100).reverse(), [100, 600 + left], [0, 600 + left]]]), 'drew', `a U, its tops ${left} and ${right} higher`);
   }
 });
 

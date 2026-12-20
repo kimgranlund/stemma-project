@@ -734,7 +734,7 @@ function buildPart(part, params, { env, where, stem, upm, counts, flips, through
   const missed = uncovered(part.sk.balls, strokes, DEEP * Math.max(...strokes.map((st) => st.median)), cell);
   if (missed) return { reason: `part of ${where} near ${at(missed)} has no stroke; the inline would miss it. Apply it to the other paths only, or draw that part as a stroke` };
   const arm = missedArm(part.loops, strokes, part.outerSign);
-  if (arm) return { reason: `the arm of ${where} near ${at(arm)} is too short to have a stroke of its own, so the inline would miss it; make the arm longer` };
+  if (arm) return { reason: `the arm of ${where} near ${at(arm)} is too short to have a stroke of its own, so the inline would miss it; make the arm at least 0.6 times as long as it is thick` };
   return { loops, opened: joined.opened, w, off, endWall };
 }
 
@@ -1187,8 +1187,8 @@ function uncovered(balls, strokes, margin, cell) {
 
 /**
  * The middle of the first flat arm end that no stroke runs toward, or null: the outline leaves a stroke at an inside
- * corner, goes round an end at least half a stem wide, and comes back at another. A serif is thinner, and a tip that a
- * stroke runs to has its ribbon in it, so neither is one (#683).
+ * corner, goes round an end at least half a stem wide, and comes back at another. Most serifs are thinner, a slab
+ * has no inside corner on its flat side, and a tip that a stroke runs to has its ribbon in it, so none is one (#683).
  * @param {P[][]} loops @param {Stroke[]} strokes @param {number} sign the outer contour's winding
  * @returns {P | null}
  */
