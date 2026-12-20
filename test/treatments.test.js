@@ -1508,6 +1508,20 @@ test('a bake matches each master to the first one as it was before the bake, als
   }
 });
 
+test('an arm too short to have a stroke is refused, named; a thin stub, a shallow one and an arm a stroke runs into draw (#683)', () => {
+  // A stem 160 wide with a bar to its left, as a heavy 4 has, and a stub on its right: deep out of the stem, thick along it.
+  const four = (/** @type {number} */ deep, /** @type {number} */ thick, flip = false) => {
+    const pts = [[300, 0], [460, 0], [460, 200], ...(deep ? [[460 + deep, 200], [460 + deep, 200 + thick], [460, 200 + thick]] : []), [460, 700], [300, 700], [300, 200 + 135], [0, 200 + 135], [0, 200], [300, 200]];
+    return /** @type {any} */ (inline.plan(makeLayer('g', 'm', 500, [{ closed: true, points: flip ? pts.reverse() : pts }]), 'shape:*', { width: 16 }, { unitsPerEm: 1000 }));
+  };
+  for (const flip of [false, true]) {
+    assert.match(four(56, 135, flip).reason ?? 'drew', /^the arm of g near 516, 26[78](\.5)? is too short to have a stroke of its own, so the inline would miss it; make the arm longer$/);
+    for (const [what, deep, thick] of /** @type {[string, number, number][]} */ ([['no arm', 0, 0], ['a thin stub, as a serif is', 56, 40], ['a stub just under half a stem thick', 36, 76], ['a bump', 24, 135], ['an arm with its own stroke', 300, 135]])) {
+      assert.equal(four(deep, thick, flip).reason, undefined, what);
+    }
+  }
+});
+
 test('#461 slice 2b: forms the inline cannot draw, and shapes its checks refuse, each say why', () => {
   const plan = (/** @type {number[][][]} */ loops, params = {}) => /** @type {any} */ (inline.plan(makeLayer('g', 'm', 500, loops.map((points) => ({ closed: true, points }))), 'shape:*', params, { unitsPerEm: 1000 }));
   // An asterisk: three bars through one point.
