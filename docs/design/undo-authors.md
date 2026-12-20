@@ -33,7 +33,7 @@ An undo step gains fields and loses none. It stays one object per edit, never me
 - A proposal reopened from the project's files keeps its author for `by`, taken from the saved record, whichever caller it reopens as, and a save writes that author back. An author that is no caller kind reads as the person.
 - A replay runs most lines as the person, so it does not rebuild `by` or `turn`. The font digest does not read them, and the replay of recorded runs compares labels only.
 
-Shown: the Changes tab marks a step that is not the person's or the shell's ("Agent", "MCP client"). An agent's `undo` or `redo` answers with `by` when the step was not its own. The `history` list keeps its two lists of labels. The chat's note when it stops at a limit counts the turn's own steps, where today it counts the designer's too.
+Shown: the Changes tab marks a step that is not the person's or the shell's ("Agent", "MCP client"). An agent's `undo` or `redo` answers with `by` ("the designer") when the step was not its own, and with `acceptedBy` when the designer accepted it. A proposal the designer made stays unmarked when the agent accepts it. The `history` list keeps its two lists of labels. The chat's note when it stops at a limit counts the turn's own steps, where today it counts the designer's too.
 
 The history files do not say who made a change yet: git keeps them, so in an open font repository that is published. It is an open question for Kim.
 
@@ -85,7 +85,7 @@ Glyphs are keyed by id, so a rename is followed, and a glyph deleted and made ag
 Each is its own pull request.
 
 1. `by`, `acceptedBy` and `turn` on the step; the Changes tab, the agent's undo result and the limit note.
-2. Undo and redo of a turn: the session, the command and the chat line.
+2. The chat marks its calls, so a script line replayed during an answer takes no turn; undo and redo of a turn: the session, the command and the chat line.
 3. The list, and telling the agent.
 4. The policy column, alone, with its dated entry beside the table in `docs/design/foundation-gaps.md`. No geometric case can reach this column, so the entry says that the unit test and the chat tests cover it.
 5. The stop.
@@ -105,3 +105,4 @@ Found and left alone: Stop does not stop calls of the same model answer that hav
 ## Decisions
 
 - **2026-12-20. Kim chose the recommended option on all four questions (#702).** Cmd-Z keeps taking back one step, and "Undo all" in the chat takes back the answer. "Undo all" changes nothing when the designer has edited since, and names the edit. An agent about to overwrite an edit it has not been told about is stopped once and told. The agent may undo a step the designer made, and its result says whose it was.
+- **2026-12-20. The first slice's calls (#702).** The Changes tab leaves the shell's steps unmarked, since the shell is the designer at a keyboard. The history files do not say who made a change until Kim decides, since git keeps what they say.

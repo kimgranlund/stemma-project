@@ -49,6 +49,7 @@ test('a step says who made it, and who accepted it when it waited', async () => 
   await runCommand(s, 'propose setWidth width=606 -- My own proposal');
   await runCommand(s, 'accept');
   await s.asCaller('shell', () => runCommand(s, 'edit setWidth width=607 -- In the shell'), { untilSettled: true });
+  await s.asCaller('shell', () => runCommand(s, 'gesture [{"op":"moveNodes","args":{"ids":["n2"],"dx":1,"dy":0}}] -- Shell gesture'), { untilSettled: true });
   assert.deepEqual(steps(s), [
     { label: 'Typed', by: 'person' },
     { label: 'Dragged', by: 'person' },
@@ -58,6 +59,7 @@ test('a step says who made it, and who accepted it when it waited', async () => 
     { label: 'From a door', by: 'mcp', acceptedBy: 'person' },
     { label: 'My own proposal', by: 'person', acceptedBy: 'person' },
     { label: 'In the shell', by: 'shell' },
+    { label: 'Shell gesture', by: 'shell' },
   ]);
   // The steps are the same objects through undo and redo: the save state and the decision cards hold them.
   const top = s.state.undoStack.at(-1);
@@ -108,6 +110,24 @@ test('the steps of one answer carry its number: not a drag while a tool waits, n
   assert.ok(all.findIndex((/** @type {any} */ e) => e.label === 'Dragged') < all.findIndex((/** @type {any} */ e) => e.label === 'Traps'), 'the drag landed while the tool was waiting');
 });
 
+test('during an answer, who landed a proposal decides its number: the designer\'s accept has none, the agent\'s has', async () => {
+  const s = fresh();
+  const { chat } = chatOf(s, [
+    [['edit', { ...width(610, 'Held'), propose: true }]],
+    [['commit', {}]],
+    ['Done.'],
+  ], { before: (i) => {
+    if (i !== 1) return;
+    s.tools.commit([...s.state.proposals.keys()][0]);
+    s.tools.edit(width(620).steps, { why: 'Mine', propose: true });
+  } });
+  await chat.send('tighten the n');
+  assert.deepEqual(steps(s), [
+    { label: 'Held', by: 'agent', acceptedBy: 'person' },
+    { label: 'Mine', by: 'person', acceptedBy: 'agent', turn: 1 },
+  ]);
+});
+
 test('an answer that fails closes its number, and one that stops at a limit counts only its own steps', async () => {
   const failed = fresh();
   const a = chatOf(failed, [[['edit', width(610, 'Kept')]], new Error('the line dropped')]);
@@ -116,6 +136,7 @@ test('an answer that fails closes its number, and one that stops at a limit coun
   assert.deepEqual(steps(failed), [{ label: 'Kept', by: 'agent', turn: 1 }]);
 
   const s = fresh();
+  await call(s, 'edit', width(609, 'An earlier step of the agent'));
   const { chat, events } = chatOf(s, [[['edit', width(610, 'Agent one')]], [['edit', width(611, 'Agent two')]]], {
     limits: { maxRounds: 2, warnRounds: 0 },
     before: (i) => { if (i === 1) s.canvas.commitSteps([{ op: 'moveNodes', args: { ids: ['n2'], dx: 1, dy: 0 } }], 'Mine'); },
@@ -148,7 +169,10 @@ test('a proposal reopened from the project keeps its author, through two reloads
 
 test('the history git keeps does not say who made a change', async () => {
   const { session, run, rootFS } = setup();
-  await call(session, 'edit', width(610, 'Tighter'));
+  // A step that has all three: the agent accepts a waiting proposal while it answers.
+  const { chat } = chatOf(session, [[['edit', { ...width(610, 'Tighter'), propose: true }]], [['commit', {}]], ['Done.']]);
+  await chat.send('tighten');
+  assert.deepEqual(steps(session), [{ label: 'Tighter', by: 'agent', acceptedBy: 'agent', turn: 1 }]);
   await run('save');
   const files = [...rootFS.files.keys()].filter((p) => /\/history\/(index\.jsonl|sessions\/)/.test(p));
   assert.equal(files.length, 2);

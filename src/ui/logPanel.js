@@ -38,7 +38,7 @@ function mountIn({ ui, session, logRoot, undoRoot, scriptRoot, script }) {
     // With For's default keyed mapping, Solid 2.0.5 passes the item itself (checked 12 December 2026).
     return it.undone
       ? tpl`<li class="muted" title="Undone; Redo brings it back">${`${it.label} (undone)`}${it.who ? ` · ${it.who}` : ''}</li>`
-      : tpl`<li aria-current=${it.current ? 'step' : undefined}>${it.label}${it.who ? tpl` <span class="muted">· ${it.who}</span>` : ''}</li>`;
+      : tpl`<li aria-current=${it.current ? 'step' : undefined}>${it.who ? `${it.label} ` : it.label}${it.who ? tpl`<span class="muted">· ${it.who}</span>` : ''}</li>`;
   }}</${For}>`, undoRoot);
   const stopScript = ui.effect(() => [open(), ui.log()], ([on]) => { if (on) scriptRoot.textContent = script(); });
 

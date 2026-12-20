@@ -21,7 +21,7 @@ export function logLines(log, last = 12) {
   });
 }
 
-/** @typedef {{ label: string, by?: import('../core/policy.js').CallerKind }} Step an undo step, as far as the list reads it */
+/** @typedef {{ label: string, by?: import('../core/policy.js').CallerKind }} UndoStep an undo step, as far as the list reads it */
 
 /** Who made a step, for the list, or null when the designer did. @param {import('../core/policy.js').CallerKind | undefined} by */
 function whoMark(by) {
@@ -33,7 +33,7 @@ function whoMark(by) {
 /**
  * The Changes list: undone steps first (Redo brings them back), then the undo stack, newest first.
  * who marks a step that is not the designer's own ("Agent", "MCP client"); the shell is the designer at a keyboard.
- * @param {{ undo: Step[], redo: Step[] }} history the session's undo and redo stacks
+ * @param {{ undo: UndoStep[], redo: UndoStep[] }} history the session's undo and redo stacks
  * @returns {{ label: string, who: string | null, undone: boolean, current: boolean }[]}
  */
 export function undoItems({ undo, redo }) {
