@@ -371,6 +371,8 @@ async function run(browser, scheme) {
     await page.waitForFunction(() => !document.querySelector('#samples-popover:popover-open') && document.activeElement?.hasAttribute('data-proof-samples'), null, { timeout: 2000 }).catch(() => {});
     const after = await page.evaluate(() => ({ kept: window.stemma.session.state.selection.size, focus: document.activeElement?.hasAttribute('data-proof-samples') ?? false }));
     check(after.kept === ids && after.focus, `${scheme}: Samples' Escape keeps the selection and returns focus to its button`, JSON.stringify(after));
+    for (const by of ['1', '-1']) await page.locator(`[data-proof-step="${by}"]:visible`).first().click();
+    check(await page.evaluate(() => document.activeElement?.getAttribute('data-proof-step')) === '-1', `${scheme}: the Proof bar's Previous keeps focus`);
     await page.locator('[data-proof-samples]:visible').first().click();
     await page.waitForSelector(`${S}:popover-open [data-sample="smoke"]`);
     await page.click(`${S} [data-sample="smoke"] [data-act="delete"]`);
@@ -379,7 +381,7 @@ async function run(browser, scheme) {
     const left = await page.waitForFunction((sel) => document.activeElement !== document.body && document.querySelector(sel).contains(document.activeElement), S, { timeout: 2000 }).then(() => true, () => false);
     check(left, `${scheme}: Samples keeps focus inside after a delete`);
     const lines = await page.evaluate(() => window.stemma.session.state.script.map((e) => e.line).filter((l) => /^sample /.test(l)));
-    check(['sample save smoke ', 'sample recall smoke', 'sample cancel', 'sample delete smoke'].every((l) => lines.some((x) => x.startsWith(l))), `${scheme}: Samples writes its saves, recalls and deletes to the session script`, JSON.stringify(lines));
+    check(['sample save smoke ', 'sample recall smoke', 'sample cancel', 'sample next', 'sample prev', 'sample delete smoke'].every((l) => lines.some((x) => x.startsWith(l))), `${scheme}: Samples writes its saves, recalls, steps and deletes to the session script`, JSON.stringify(lines));
     // A held Enter deletes one sample, not the list; and the last Delete keeps focus inside when the Name field is disabled.
     for (const name of ['one', 'two', 'three']) {
       await page.fill(`${S} input[name="name"]`, name);

@@ -123,7 +123,7 @@ test('every op that takes a glyph name answers constructor as it answers any unk
       if (ENGINE.test(a.said)) wrong.push(`${op} ${JSON.stringify(args)}: ${a.said}`);
       // A name the op gives to something new is refused for a glyph, and free for an anchor or a family.
       if (/cannot be constructor/.test(a.said)) continue;
-      if (a.failed !== b.failed) wrong.push(`${op} ${JSON.stringify(args)}: ${a.said} | ${b.said}`);
+      if (a.failed !== b.failed || (a.failed && a.said.replaceAll('constructor', 'banana') !== b.said)) wrong.push(`${op} ${JSON.stringify(args)}: ${a.said} | ${b.said}`);
     }
     if (def.scope !== 'font') {
       const a = await run({ op, glyph: 'constructor', args: example });
@@ -135,6 +135,12 @@ test('every op that takes a glyph name answers constructor as it answers any unk
   const shown = createSession({ font: createSampleFont(), glyph: 'n' });
   shown.canvas.setGlyph('constructor');
   assert.equal(shown.state.glyph, 'n');
+  // Restoring nothing under the name deletes nothing, and an imported glyph an order leaves out stays.
+  assert.deepEqual(registry.apply(createSampleFont(), { op: 'restoreGlyphs', args: { glyphs: { constructor: null } } }).info.deleted, []);
+  const imported = createSampleFont();
+  imported.glyphs.constructor = { ...structuredClone(imported.glyphs.o), name: 'constructor' };
+  const { font: ordered } = registry.apply(imported, { op: 'restoreGlyphs', args: { glyphs: {}, order: ['v', 'o'] } });
+  assert.deepEqual(Object.keys(ordered.glyphs), ['v', 'o', 'n', 'constructor']);
   // A metrics key names its source inside an object the op's example need not fill.
   const keyed = (/** @type {string} */ glyph) => run({ op: 'setMetricsKey', args: { glyph: 'n', side: 'left', key: { glyph } } });
   const [odd, plain] = [await keyed('constructor'), await keyed('banana')];
