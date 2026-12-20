@@ -13,6 +13,7 @@
 // tool list it sends upstream, and the page imports it to run the calls.
 
 import { validate } from '../core/schema.js';
+import { quoteWord, jsonWord } from '../core/words.js';
 import { EXPORT_FORMATS } from '../export/formats.js';
 import { TICKET_KINDS } from '../diag/tickets.js';
 import { refusal } from '../surfaces/index.js';
@@ -43,9 +44,8 @@ export const PAGE_ACTIONS = Object.freeze({
 /** Each ticket kind's field ids, required ones starred, from src/diag/ticketKinds.json: "bug what-happened*, steps; feature …". */
 const TICKET_FIELDS = TICKET_KINDS.map((k) => `${k.id} ${k.fields.filter((f) => !f.person).map((f) => `${f.id}${f.required ? '*' : ''}`).join(', ')}`).join('; ');
 
-function quote(s) {
-  return /\s/.test(s) ? `"${s}"` : s;
-}
+/** A value as one word of a line; nothing for an absent one. @param {string | undefined} s */
+const quote = (s) => (s ? quoteWord(s) : '');
 
 function specs(registry) {
   return [
@@ -170,7 +170,7 @@ function specs(registry) {
       },
       run: (s, i) => s.tools.edit(i.steps, { why: i.why, propose: !!i.propose }),
       // Pinned to the glyph and master in view when the call ran (view), so the line replays alone on any session.
-      cli: (i, view) => `edit ${JSON.stringify(i.steps)}${view ? ` --glyph ${quote(view.glyph)} --master ${quote(view.master)}` : ''}${i.propose ? ' --propose' : ''} -- ${i.why}`,
+      cli: (i, view) => `edit ${jsonWord(i.steps)}${view ? ` --glyph ${quote(view.glyph)} --master ${quote(view.master)}` : ''}${i.propose ? ' --propose' : ''} -- ${i.why}`,
     },
     {
       name: 'draw',
@@ -193,7 +193,7 @@ function specs(registry) {
       }),
       cli: (i) => [
         'draw', i.glyph ?? '', i.replace ? '--replace' : '', i.propose ? '--propose' : '',
-        i.skeleton ? `--skeleton '${JSON.stringify(i.skeleton)}'` : '', i.why ? `-- ${i.why}` : '',
+        i.skeleton ? `--skeleton ${quoteWord(JSON.stringify(i.skeleton))}` : '', i.why ? `-- ${i.why}` : '',
       ].filter(Boolean).join(' '),
     },
     {
@@ -219,8 +219,8 @@ function specs(registry) {
       }),
       cli: (i) => [
         'apply', quote(i.treatment), i.ids ? `--ids ${i.ids.join(',')}` : i.target ?? '',
-        ...Object.entries(i.params ?? {}).map(([k, v]) => `--${k} ${quote(typeof v === 'string' ? v : JSON.stringify(v))}`),
-        i.mode ? `--${i.mode}` : '', i.propose ? '--propose' : '', i.why ? `--why ${JSON.stringify(i.why)}` : '',
+        ...Object.entries(i.params ?? {}).map(([k, v]) => `--${k} ${quoteWord(typeof v === 'string' ? v : JSON.stringify(v))}`),
+        i.mode ? `--${i.mode}` : '', i.propose ? '--propose' : '', i.why ? `--why ${quoteWord(i.why)}` : '',
       ].filter(Boolean).join(' '),
     },
     {
@@ -339,7 +339,7 @@ function specs(registry) {
       },
       run: (s, i) => s.tools.writeSkill(i.action, { text: i.text, name: i.name, why: i.why }),
       // One JSON object, so a skill body that quotes "edit ... -- why" never splits the line.
-      cli: (i) => (i.action === 'draft' ? `writeSkill draft${i.name ? ` ${i.name}` : ''}` : `writeSkill ${JSON.stringify(i)}`),
+      cli: (i) => (i.action === 'draft' ? `writeSkill draft${i.name ? ` ${i.name}` : ''}` : `writeSkill ${jsonWord(i)}`),
     },
     {
       // After writeSkill, so the earlier definitions keep their cache prefix.
@@ -359,7 +359,7 @@ function specs(registry) {
         additionalProperties: false,
       },
       run: (s, i) => s.tools.ask(i),
-      cli: (i) => `ask ${JSON.stringify(i)}`,
+      cli: (i) => `ask ${jsonWord(i)}`,
     },
     {
       name: 'cuts',
@@ -398,7 +398,7 @@ function specs(registry) {
       run: (s, i) => s.tools.tune(i.targets, { set: i.set ?? {}, clear: i.clear ?? [], ...(i.glyph ? { glyph: i.glyph } : {}), ...(i.preview ? { preview: true } : {}), ...(i.why ? { why: i.why } : {}) }),
       cli: (i) => [
         'tune', i.targets.join(','), i.glyph ? `--glyph ${quote(i.glyph)}` : '',
-        ...Object.entries(i.set ?? {}).map(([k, v]) => `--${k} ${quote(typeof v === 'string' ? v : JSON.stringify(v))}`),
+        ...Object.entries(i.set ?? {}).map(([k, v]) => `--${k} ${quoteWord(typeof v === 'string' ? v : JSON.stringify(v))}`),
         i.clear?.length ? `--clear ${i.clear.join(',')}` : '', i.preview ? '--preview' : '', i.why ? `-- ${i.why}` : '',
       ].filter(Boolean).join(' '),
     },
@@ -461,13 +461,13 @@ function specs(registry) {
       },
       run: (s, i) => s.tools.sample(i),
       cli: (i) => {
-        const opt = (k, v) => (v == null ? '' : ` --${k} ${quote(String(v))}`);
+        const opt = (k, v) => (v == null ? '' : ` --${k} ${quoteWord(String(v))}`);
         const name = i.name ? ` ${quote(i.name)}` : '';
         if (i.action === 'save') return `sample save${name} ${quote(i.text ?? '')}${opt('size', i.size)}${opt('group', i.group)}${opt('at', i.at)}${opt('build', i.build)}`;
         if (i.action === 'compare') return `sample compare${name}${i.name ? '' : opt('text', i.text)}${opt('build', i.build)}${opt('at', i.at)}`;
         if (i.action === 'recall') return `sample recall${name}${opt('at', i.at)}`;
         // The trace's CLI spelling is the scene command the Proof bar uses, so a transcript replays.
-        if (i.action === 'trace') return `scene trace${i.text ? ` "${i.text}"` : ''}`; // always quoted: scene trace strips one outer pair
+        if (i.action === 'trace') return `scene trace${i.text ? ` ${quoteWord(i.text)}` : ''}`;
         return `sample ${i.action}${name}`.trimEnd();
       },
     },
@@ -533,7 +533,7 @@ function specs(registry) {
       },
       run: (s, i) => s.tools.derive(i),
       cli: (i) => {
-        const opt = (k, v) => (v == null ? '' : ` --${k} ${quote(String(v))}`);
+        const opt = (k, v) => (v == null ? '' : ` --${k} ${quoteWord(String(v))}`);
         const t = i.target ? ` ${quote(i.target)}` : '';
         if (i.action === 'set' || i.action === 'preview') {
           const swaps = i.swaps == null ? '' : ` --swap ${i.swaps.length ? i.swaps.map((p) => String(p).replace(/\s+/g, '')).join(',') : 'none'}`;
@@ -578,7 +578,7 @@ function specs(registry) {
         additionalProperties: false,
       },
       run: (/** @type {any} */ s, /** @type {any} */ i) => s.tools.reference(i),
-      cli: (/** @type {any} */ i) => `reference ${JSON.stringify(i)}`,
+      cli: (/** @type {any} */ i) => `reference ${jsonWord(i)}`,
     },
     {
       // Last, so the earlier tool definitions keep their cache prefix.
@@ -646,7 +646,7 @@ function specs(registry) {
         additionalProperties: false,
       },
       run: (/** @type {any} */ s, /** @type {any} */ i) => s.tools.ticket(i),
-      cli: (/** @type {any} */ i) => `ticket ${JSON.stringify(i)}`,
+      cli: (/** @type {any} */ i) => `ticket ${jsonWord(i)}`,
     },
   ];
 }
@@ -801,7 +801,7 @@ export function viewLine(i) {
     const v = i[key];
     if (v === undefined) continue;
     const text = typeof v === 'boolean' ? (v ? 'on' : 'off') : Array.isArray(v) ? (v.length ? v.join(',') : 'none') : String(v);
-    parts.push(`--${flag}`, text === '' ? '""' : quote(text));
+    parts.push(`--${flag}`, quoteWord(text));
   }
   return parts.join(' ');
 }

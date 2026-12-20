@@ -7,6 +7,7 @@
 import { createMemo, createSignal, onCleanup } from '../../vendor/solid/solid-js/solid.js';
 import { solidPanel, tpl } from './solid.js';
 import { textCharacters } from '../../core/text.js';
+import { quoteWord } from '../../core/words.js';
 import { createBinaryFaceSlot } from '../binaryFace.js';
 
 /** @param {number} n @param {string} word */
@@ -151,7 +152,7 @@ function Pane({ session, ui }) {
   /** @param {Event} e @param {string} name */
   const remove = (e, name) => {
     const at = model()?.rows.findIndex((r) => r.name === name) ?? 0;
-    actAndGo(e, async () => { await session.recorded(`sample delete ${/\s/.test(name) ? `"${name}"` : name}`, () => files.sample({ action: 'delete', name })); setSaid(`Deleted ${name}`); }, (pane) => {
+    actAndGo(e, async () => { await session.recorded(`sample delete ${quoteWord(name)}`, () => files.sample({ action: 'delete', name })); setSaid(`Deleted ${name}`); }, (pane) => {
       const left = /** @type {NodeListOf<HTMLElement>} */ (pane.querySelectorAll('[data-act="delete"]'));
       return left[Math.min(at, left.length - 1)] ?? pane.querySelector('input[name="name"]:not([disabled])');
     });

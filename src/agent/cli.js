@@ -74,6 +74,7 @@ import { SurfaceRefusal } from '../core/registry.js';
 import { CALLER_KINDS, noLooser } from '../core/policy.js';
 import { SCENES, sceneById } from '../core/scenes.js';
 import { namesForText } from '../core/text.js';
+import { wordsOf, isFlag, unquote, takeOption } from '../core/words.js';
 import { inspectionInView } from '../core/inspection.js';
 import { isInkAddress, masterOfTarget, glyphNamed } from '../core/model.js';
 import { parseSystemValues, parseSystemNames } from './systemTools.js';
@@ -109,12 +110,8 @@ export function parseArgs(op, tokens) {
   return args;
 }
 
-function tokenize(s) {
-  // A quoted run may sit inside a token, so familyName="Stemma Sans" is one token.
-  // Quotes inside a value (width={"Light":40}) are kept; only a quoted whole token or whole value is unwrapped.
-  // A lone quote (Kim's, O'Neil) is an ordinary character.
-  return s.match(/(?:"[^"]*"|'[^']*'|[^\s"']+|["'])+/g)?.map((t) => t.replace(/^(["'])([^]*)\1$/, '$2').replace(/^([^"'=\s]+=)(["'])([^]*)\2$/, '$1$3')) ?? [];
-}
+/** A line's words as text (src/core/words.js). Where a word that starts with -- may be a value, read wordsOf() and isFlag. @param {string} s */
+const tokenize = (s) => wordsOf(s).map((w) => w.text);
 
 const APPLY_OPTIONS = new Set(['mode', 'why']);
 
@@ -177,9 +174,8 @@ export const COMMAND_TABLE = {
     // find <selector> --as $name stores the set under that name, as the model's find({ name }) does.
     const m = rest.match(/^(.*?)\s+--as\s+(\S+)$/);
     // A selector typed in quotes, as a shell would want it, is the selector inside them.
-    const unquote = (/** @type {string} */ x) => x.trim().replace(/^(["'])([^]*)\1$/, '$2');
     if (m && /^\$_/.test(m[2])) throw new Error(`find: ${m[2]} starts with $_, which a pipeline keeps for its own sets for the line; name the set another way, as in --as $sharp.`);
-    return m ? t.find(unquote(m[1]), { name: m[2] }) : t.find(unquote(rest));
+    return m ? t.find(unquote(m[1].trim()), { name: m[2] }) : t.find(unquote(rest.trim()));
   },
   async select({ session, t, rest }) {
     // select --ids n2,n4 | select --none: the selection by id, as the script writes it before an act that reads it.
@@ -209,51 +205,49 @@ export const COMMAND_TABLE = {
   },
   uses({ t, rest }) {
     // uses [glyph] [--master Bold]: the glyphs that draw this one through components, direct and nested
-    const m = rest.match(/(^|\s)--master\s+(\S+)/);
-    const name = rest.replace(/(^|\s)--master\s+\S+/, '').trim();
-    return t.uses(name || undefined, m ? { master: m[2] } : {});
+    const { value: master, rest: name } = takeOption(rest, 'master');
+    return t.uses(name || undefined, master ? { master } : {});
   },
   metrics({ t, rest }) {
     // metrics [o,n|all] [--master Bold]: advance width, sidebearings and bounds of any glyph
-    const m = rest.match(/(^|\s)--master\s+(\S+)/);
-    const names = rest.replace(/(^|\s)--master\s+\S+/, '').trim();
-    return t.metrics(names || undefined, m ? { master: m[2] } : {});
+    const { value: master, rest: names } = takeOption(rest, 'master');
+    return t.metrics(names || undefined, master ? { master } : {});
   },
   kerning({ t, rest }) {
     // kerning [T odieresis | W] [--master Bold]: why a pair has its value, a glyph's groups, or every group
-    const m = rest.match(/(^|\s)--master\s+(\S+)/);
-    const names = rest.replace(/(^|\s)--master\s+\S+/, '').trim();
-    return t.kerning(names ? names.split(/\s+/) : [], m ? { master: m[2] } : {});
+    const { value: master, rest: names } = takeOption(rest, 'master');
+    return t.kerning(names ? names.split(/\s+/) : [], master ? { master } : {});
   },
   spacing({ t, rest }) {
     // spacing [refresh] [O,W] [--master Bold] [-- why]
     const [head = '', why] = (' ' + rest).split(/\s+--\s+/);
-    const m = head.match(/(^|\s)--master\s+(\S+)/);
-    const words = head.replace(/(^|\s)--master\s+\S+/, '').trim().split(/\s+/).filter(Boolean);
-    const action = words[0] === 'refresh' || words[0] === 'status' ? words.shift() : 'status';
-    return t.spacing({ action, glyphs: words.join(',') || undefined, master: m?.[2], why });
+    const { value: master, rest: names } = takeOption(head, 'master');
+    const list = names.split(/\s+/).filter(Boolean);
+    const action = list[0] === 'refresh' || list[0] === 'status' ? list.shift() : 'status';
+    return t.spacing({ action, glyphs: list.join(',') || undefined, master, why });
   },
   interpolate({ session, t, rest }) {
     // interpolate [glyph] [place ...] [--design] [--outline]: a glyph at designspace places, read-only.
     // A place is a master or instance name, axis values (wght=550,wdth=90) or "instances"; none means
     // every master and instance. Values are user coordinates unless --design.
     // --text "IIII" sets a line at each place instead (raw advances plus blended kerning; --no-kern leaves it out).
-    const toks = tokenize(rest);
-    const ti = toks.indexOf('--text');
-    const text = ti >= 0 ? toks.splice(ti, 2)[1] : undefined;
-    if (ti >= 0 && (text == null || text.startsWith('--'))) throw new Error('interpolate: give the text right after --text, such as interpolate --text nnoo wght=500 (quote it if it holds spaces)');
-    const design = toks.includes('--design'), outline = toks.includes('--outline'), kern = !toks.includes('--no-kern');
-    const words = toks.filter((x) => x !== '--design' && x !== '--outline' && x !== '--no-kern');
-    if (text != null && words.length && session.font.glyphs[words[0]] && !session.font.masters.some((m) => m.name === words[0])) throw new Error(`interpolate: --text sets the line instead of one glyph; drop ${words[0]}, or spell it in the text (/${words[0]})`);
-    const glyph = text == null && words.length && session.font.glyphs[words[0]] ? words.shift() : undefined;
-    const at = !words.length ? undefined : words.length === 1 ? words[0] : words;
+    const all = wordsOf(rest);
+    const ti = all.findIndex((w) => isFlag(w) && w.text === '--text');
+    const given = ti >= 0 ? all.splice(ti, 2)[1] : undefined;
+    const text = given?.text;
+    if (ti >= 0 && (!given || isFlag(given))) throw new Error('interpolate: give the text right after --text, such as interpolate --text nnoo wght=500 (quote it if it holds spaces)');
+    const flags = all.filter(isFlag).map((w) => w.text), names = all.filter((w) => !isFlag(w)).map((w) => w.text);
+    const design = flags.includes('--design'), outline = flags.includes('--outline'), kern = !flags.includes('--no-kern');
+    if (text != null && names.length && glyphNamed(session.font, names[0]) && !session.font.masters.some((m) => m.name === names[0])) throw new Error(`interpolate: --text sets the line instead of one glyph; drop ${names[0]}, or spell it in the text (/${names[0]})`);
+    const glyph = text == null && names.length && glyphNamed(session.font, names[0]) ? names.shift() : undefined;
+    const at = !names.length ? undefined : names.length === 1 ? names[0] : names;
     return t.interpolate(glyph, { at, design, outline, ...(text != null ? { text, kern } : {}) });
   },
   landmarks({ t, rest }) {
     // landmarks [glyph] [--reference Bold]: point pairs across masters and one-master repairs, read-only.
-    const m = rest.match(/(^|\s)--reference\s+(\S+)/);
-    const [glyph] = tokenize(rest.replace(/(^|\s)--reference\s+\S+/, '').trim());
-    return t.landmarks(glyph ?? undefined, m ? { reference: m[2] } : {});
+    const { value: reference, rest: names } = takeOption(rest, 'reference');
+    const [glyph] = tokenize(names);
+    return t.landmarks(glyph ?? undefined, reference ? { reference } : {});
   },
   anatomy({ t, rest }) {
     // anatomy [glyph] [--horizontal] [--taper 6] [--flat-tol 6]: counters, stems and endings in every master
@@ -284,8 +278,8 @@ export const COMMAND_TABLE = {
     body = body.replace(/(^|\s)--(this|every)-master(?=\s|$)/, (_, pre, w) => { scope = w === 'this' ? 'this' : 'all'; return ' '; });
     const scoped = (list) => (scope ? list.map((st) => ({ scope, ...st })) : list);
     // --glyph and --master: the glyph and master the steps default to (the model's lines name the ones in view).
-    body = body.replace(/(^|\s)--glyph\s+("[^"]*"|\S+)(?=\s|$)/, (_, pre, g) => { opts.glyph = g.replace(/^"(.*)"$/, '$1'); return ' '; });
-    body = body.replace(/(^|\s)--master\s+("[^"]*"|\S+)(?=\s|$)/, (_, pre, m) => { opts.master = m.replace(/^"(.*)"$/, '$1'); return ' '; }).trim();
+    for (const name of ['glyph', 'master']) { const o = takeOption(body, name); if (o.value !== undefined) opts[name] = o.value; body = o.rest; }
+    body = body.trim();
     if (body.startsWith('[') || body.startsWith('{')) { const parsed = JSON.parse(body); return t.edit(scoped(Array.isArray(parsed) ? parsed : [parsed]), opts); }
     const [op, ...tokens] = tokenize(body);
     const args = parseArgs(op, tokens);
@@ -437,14 +431,15 @@ export const COMMAND_TABLE = {
   system({ t, rest, plan }) {
     // system show [--case upper] | system set name=value ... [--case upper] [--master Bold] [--propose] [-- why] | system name name=expr ... [--case upper] [-- why] | system redraw [glyphs] [--plan] [-- why] | system score --piece '{...}' [--master Bold]
     const [body, why] = rest.split(/\s+--\s+/);
-    const toks = tokenize(body ?? '');
-    const action = toks.shift() ?? 'show';
+    const read = wordsOf(body ?? ''), toks = read.map((w) => w.text);
+    const action = toks[0] ?? 'show';
     const opts = /** @type {Record<string, any>} */ ({ ...(why ? { why } : {}), ...(plan ? { plan } : {}) });
     const words = [];
-    for (let i = 0; i < toks.length; i++) {
-      if (toks[i] === '--case' || toks[i] === '--master') {
+    for (let i = 1; i < toks.length; i++) {
+      if (!isFlag(read[i])) words.push(toks[i]);
+      else if (toks[i] === '--case' || toks[i] === '--master') {
         const v = toks[i + 1];
-        if (v === undefined || v.startsWith('--')) throw new Error(`system: ${toks[i]} needs a value, such as ${toks[i] === '--case' ? '--case upper' : '--master Bold'}`);
+        if (v === undefined || isFlag(read[i + 1])) throw new Error(`system: ${toks[i]} needs a value, such as ${toks[i] === '--case' ? '--case upper' : '--master Bold'}`);
         opts[toks[i].slice(2)] = v;
         i++;
       } else if (toks[i] === '--propose') opts.propose = true;
@@ -469,12 +464,12 @@ export const COMMAND_TABLE = {
   },
   save({ t, rest }) {
     // save | save --as "New family": a copy as a new project, which stays open (#88)
-    const toks = tokenize(rest);
+    const toks = wordsOf(rest);
     const usage = 'save takes no arguments, or --as "Family" to save a copy as a new project';
-    if (toks[0] === '--as') {
-      const name = toks.slice(1);
-      if (name.some((t) => t.startsWith('--'))) throw new Error(`${usage}; ${name.find((t) => t.startsWith('--'))} is not an option of save --as`);
-      return t.project({ action: 'copy', name: name.join(' ') }, PERSON);
+    if (isFlag(toks[0]) && toks[0].text === '--as') {
+      const name = toks.slice(1), flag = name.find(isFlag);
+      if (flag) throw new Error(`${usage}; ${flag.text} is not an option of save --as`);
+      return t.project({ action: 'copy', name: name.map((w) => w.text).join(' ') }, PERSON);
     }
     if (toks.length) throw new Error(usage);
     return t.project({ action: 'save' }, PERSON);
@@ -516,12 +511,12 @@ export const COMMAND_TABLE = {
   checkpoints: ({ t }) => t.project({ action: 'checkpoints' }, PERSON),
   restore: ({ t, rest }) => t.project({ action: 'restore', name: tokenize(rest).join(' ') || undefined }, PERSON),
   export({ t, rest }) {
-    const toks = tokenize(rest);
+    const read = wordsOf(rest), toks = read.filter(isFlag).map((w) => w.text);
     const propose = toks.includes('--propose');
-    const at = toks.indexOf('--only');
-    const only = at >= 0 ? toks[at + 1] : null;
-    if (at >= 0 && (!only || only.startsWith('--'))) throw new Error('export: --only needs a master or instance name, as in: export otf --only Bold (or, for export variable, a variable font name)');
-    const format = toks.find((x, i) => !x.startsWith('--') && (at < 0 || i !== at + 1)) ?? 'zip';
+    const at = read.findIndex((w) => isFlag(w) && w.text === '--only');
+    const only = at >= 0 ? read[at + 1]?.text : null;
+    if (at >= 0 && (!only || isFlag(read[at + 1]))) throw new Error('export: --only needs a master or instance name, as in: export otf --only Bold (or, for export variable, a variable font name)');
+    const format = read.find((w, i) => !isFlag(w) && (at < 0 || i !== at + 1))?.text ?? 'zip';
     return t.project({ action: 'export', format, propose, only, masters: toks.includes('--masters'), keepOverlaps: toks.includes('--keep-overlaps'), omitSkipped: toks.includes('--omit-skipped'), autohint: toks.includes('--autohint') }, PERSON);
   },
   words({ t, rest }) {
@@ -672,7 +667,7 @@ export const COMMAND_TABLE = {
     if (name === 'trace') {
       // The sample tool's trace, which this line spells: with no text, the Proof's own (its typed text,
       // or the glyphs in view and then the font). Through the tool, so the surface asks what it needs.
-      const text = sp2 < 0 ? undefined : rest.slice(sp2 + 1).trim().replace(/^(["'])(.*)\1$/s, '$2');
+      const text = sp2 < 0 ? undefined : unquote(rest.slice(sp2 + 1).trim());
       return session.tools.sample({ action: 'trace', ...(text !== undefined ? { text } : {}) });
     }
     if (name === 'split' || name === 'focus') {
@@ -697,7 +692,7 @@ export const COMMAND_TABLE = {
       tail = tail.slice(0, close + 1 + atMatch.index).trim();
       if (sceneById(name)?.id !== 'line') throw new Error('scene: --at picks an occurrence in the line, as in: scene line "AVAV" --at 3');
     }
-    const body = tail.replace(/^(["'])(.*)\1$/s, '$2');
+    const body = unquote(tail);
     // Refuse an occurrence the new line does not have before anything changes.
     if (at !== null && body) {
       const count = namesForText(session.font, body).length;
@@ -901,20 +896,17 @@ async function runOne(session, text, cmd, rest, record) {
 
 /** "sample save EVE EVE --at 'last E' --size 96" and the other sample actions, as files.sample and files.compare take them. */
 function parseSample(rest) {
-  const toks = tokenize(rest);
+  const read = wordsOf(rest), toks = read.map((w) => w.text);
   const opts = {};
   const words = [];
   for (let i = 0; i < toks.length; i++) {
     const t = toks[i];
+    if (!isFlag(read[i])) { words.push(t); continue; }
     if (t === '--rtl') { opts.direction = 'rtl'; continue; }
-    if (t.startsWith('--')) {
-      const v = toks[i + 1];
-      if (v == null || v.startsWith('--')) throw new Error(`sample: ${t} needs a value`);
-      opts[t.slice(2)] = v;
-      i++;
-      continue;
-    }
-    words.push(t);
+    const v = toks[i + 1];
+    if (v == null || isFlag(read[i + 1])) throw new Error(`sample: ${t} needs a value`);
+    opts[t.slice(2)] = v;
+    i++;
   }
   const [action = 'list', ...args] = words;
   const features = opts.features ? Object.fromEntries(opts.features.split(',').map((kv) => {
@@ -948,20 +940,17 @@ async function runSample(session, rest) {
 function runDerive(session, rest) {
   const f = session.files;
   if (!f) throw new Error('derive: no project store is attached to this session.');
-  const toks = tokenize(rest);
+  const read = wordsOf(rest), toks = read.map((w) => w.text);
   const opts = {};
   const words = [];
   for (let i = 0; i < toks.length; i++) {
     const t = toks[i];
+    if (!isFlag(read[i])) { words.push(t); continue; }
     if (t === '--off' || t === '--on') { opts.enabled = t === '--on'; continue; }
-    if (t.startsWith('--')) {
-      const v = toks[i + 1];
-      if (v == null || v.startsWith('--')) throw new Error(`derive: ${t} needs a value`);
-      opts[t.slice(2)] = v;
-      i++;
-      continue;
-    }
-    words.push(t);
+    const v = toks[i + 1];
+    if (v == null || isFlag(read[i + 1])) throw new Error(`derive: ${t} needs a value`);
+    opts[t.slice(2)] = v;
+    i++;
   }
   const [action = 'list', ...target] = words;
   const { style, ps, swap, ...other } = opts;
@@ -987,7 +976,7 @@ function sceneInspect(session, arg) {
   else if (what === 'off') session.canvas.setInspect(null);
   else if (what === 'compare') {
     if (!value) throw new Error('scene inspect compare: give a master name, or auto for the master in view, such as "scene inspect compare Bold"');
-    session.canvas.setInspect({ compare: value === 'auto' ? null : arg.slice(what.length).trim().replace(/^(["'])(.*)\1$/s, '$2') });
+    session.canvas.setInspect({ compare: value === 'auto' ? null : unquote(arg.slice(what.length).trim()) });
   } else if (what === 'segments' || what === 'landmarks') session.canvas.setInspect({ [what]: onOff(value, what) });
   else if (what) throw new Error(`scene inspect: give on, off, compare NAME, segments on|off or landmarks on|off, not "${what}"`);
   const st = session.state;

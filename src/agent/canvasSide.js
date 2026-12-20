@@ -8,6 +8,7 @@ import { masterById, defaultMasterOf, splitTarget, layerInView, glyphNamed } fro
 import { SCENES, sceneById, VIEW_PARTS } from '../core/scenes.js';
 import { glyphIdOf } from '../core/ids.js';
 import { kerningGaps } from '../core/kerning.js';
+import { jsonWord } from '../core/words.js';
 import { PAGE_ACTIONS } from '../tools/modelTools.js';
 import { changesNothing, readOnlyRefusal } from './commitTools.js';
 
@@ -52,7 +53,7 @@ export function canvasSide(shared) {
       s.log.push({ tool: 'gesture', label, steps, glyph: s.glyph, master: s.master, ...(allMasters !== undefined ? { allMasters } : {}) });
       // The script line replays the gesture through the same method, on the glyph and master the view lines name.
       const scope = allMasters === true ? ' --all-masters' : allMasters === false ? ' --this-master' : '';
-      if (record) shared.script.record(`gesture ${JSON.stringify(steps)}${scope} -- ${given}`, { by: 'person', before });
+      if (record) shared.script.record(`gesture ${jsonWord(steps)}${scope} -- ${given}`, { by: 'person', before });
       emit('gesture');
       return { warnings: summarizeWarnings(r.warnings) };
     },

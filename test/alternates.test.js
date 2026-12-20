@@ -258,7 +258,7 @@ test('#69: the agent traces from chat through the sample tool, and its CLI line 
   assert.equal(r.changed, 3);
   assert.equal(r.simulated, true);
   const line = tools.cliLine('sample', input);
-  assert.equal(line, 'scene trace "BOOKKEEPER"');
+  assert.equal(line, 'scene trace BOOKKEEPER');
   for (const text of ['"BOOK"', "'OO'", 'B O  O', 'B"O']) {
     const one = { action: 'trace', text };
     assert.equal((await runCommand(s, tools.cliLine('sample', one))).text, text, `round trip of ${text}`);

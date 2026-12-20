@@ -47,5 +47,6 @@ The model and the machinery every other folder builds on: plain-data font model,
 | `types.js` | The model's shapes, typed once (rule T2). |
 | `unicode.js` | Unicode helpers for creating glyphs: a character's glyph name, category and case. |
 | `variation.js` | Interpolation between masters at normalised locations: a port of fontTools' varLib.models (fontTools 4.69.1, MIT License, checked 11 December 2026): supportScalar, VariationModel … |
+| `words.js` | The words of a command line: how a value is written into one and read back (#705). |
 
 <!-- end of generated part -->

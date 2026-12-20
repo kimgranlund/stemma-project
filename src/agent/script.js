@@ -22,6 +22,7 @@
 
 import { settingsOf } from '../core/model.js';
 import { ulid } from '../core/ids.js';
+import { quoteWord } from '../core/words.js';
 import { modelDigest } from '../core/digest.js';
 import { scriptHeader } from './scriptFile.js';
 
@@ -111,7 +112,6 @@ export function scriptRecorder(s, { masterName }) {
    */
   function viewLines(from, to) {
     const out = [];
-    const quote = (x) => (/[\s"']/.test(x) ? `"${x}"` : x);
     // A fresh session shows the letter scene, no split and nothing selected, so the first line only names the glyph and master.
     from ??= { scene: 'letter', split: null, focus: 'main', glyph: null, master: null, allMasters: defaultAllMasters(), selection: '' };
     if (from.split !== to.split) out.push(to.split ? `scene split ${to.split}` : 'scene split off');
@@ -123,9 +123,9 @@ export function scriptRecorder(s, { masterName }) {
       if (to.focus !== 'main') out.push(`scene focus ${to.focus}`);
     } else if (focus !== to.focus) out.push(`scene focus ${to.focus}`);
     const glyphMoved = from.glyph !== to.glyph;
-    if (glyphMoved) out.push(`glyph ${quote(to.glyph)}`);
+    if (glyphMoved) out.push(`glyph ${quoteWord(to.glyph)}`);
     const masterMoved = from.master !== to.master;
-    if (masterMoved) out.push(`master ${quote(to.master)}`);
+    if (masterMoved) out.push(`master ${quoteWord(to.master)}`);
     if (from.allMasters !== to.allMasters) out.push(`masters ${to.allMasters ? 'all' : 'current'}`);
     const cleared = glyphMoved || masterMoved; // switching glyph or master empties the selection
     const had = cleared ? '' : from.selection;

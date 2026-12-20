@@ -383,10 +383,10 @@ async function run(browser, scheme) {
     const lines = await page.evaluate(() => window.stemma.session.state.script.map((e) => e.line).filter((l) => /^sample /.test(l)));
     check(['sample save smoke ', 'sample recall smoke', 'sample cancel', 'sample next', 'sample prev', 'sample delete smoke'].every((l) => lines.some((x) => x.startsWith(l))), `${scheme}: Samples writes its saves, recalls, steps and deletes to the session script`, JSON.stringify(lines));
     // A held Enter deletes one sample, not the list; and the last Delete keeps focus inside when the Name field is disabled.
-    for (const name of ['one', 'two', 'three']) {
+    for (const name of ['one', 'two', 'it\'s "3"']) {
       await page.fill(`${S} input[name="name"]`, name);
       await page.click(`${S} form[data-form="save"] button[type="submit"]`);
-      await page.waitForSelector(`${S} [data-sample="${name}"]`);
+      await page.waitForSelector(`${S} [data-sample=${JSON.stringify(name)}]`);
     }
     // No selection: after a pointer press, Enter belongs to the canvas while points are selected.
     await page.evaluate(() => { const { canvas } = window.stemma.session; canvas.setSelection([]); canvas.setProofText(null); });
@@ -404,6 +404,8 @@ async function run(browser, scheme) {
       await page.waitForFunction(([sel, was]) => document.querySelectorAll(`${sel} [data-sample]`).length < was, [S, n], { timeout: 2000 }).catch(() => {});
     }
     const last = await page.evaluate((sel) => document.querySelectorAll(`${sel} [data-sample]`).length === 0 && document.querySelector(sel).contains(document.activeElement), S);
+    const odd = await page.evaluate(() => window.stemma.session.state.script.map((e) => e.line).filter((l) => l.startsWith('sample delete')).pop());
+    check(odd === 'sample delete "it\\u0027s \\u00223\\u0022"', `${scheme}: a deleted sample's line keeps the quotes in its name`, odd);
     check(last, `${scheme}: Samples keeps focus inside when the last sample goes and the Name field is off`);
   }
   // Leaving the Proof scene without a click (the CLI, the agent) closes it too.
