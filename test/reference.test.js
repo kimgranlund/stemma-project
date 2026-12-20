@@ -485,6 +485,11 @@ test('#686: a stroke that really slants by a few degrees keeps its slant, and on
     assert.ok(Math.abs(rise(5, w, upright, scale) - 160 * Math.sin((5 * Math.PI) / 180)) < 4, `5° off, ${name}: ${rise(5, w, upright, scale)} pixels across`);
     assert.equal(rise(0.6, w, upright, scale), 0, `0.6° off, ${name}`);
   }
+  // The limit is a tenth of the width, and 1 pixel for a thin stroke: the first two lie inside it and the last two outside.
+  assert.equal(rise(0.65, 8, false, 1), 0, '8 wide, 0.65° off');
+  assert.equal(rise(1.5, 40, false, 1), 0, '40 wide, 1.5° off');
+  assert.ok(rise(3, 40, false, 1) > 6, `40 wide, 3° off: ${rise(3, 40, false, 1)} pixels across`);
+  assert.ok(rise(1.5, 12, false, 1) > 2, `12 wide, 1.5° off: ${rise(1.5, 12, false, 1)} pixels across`);
 });
 
 // Issue #499: parallel lines are measured across them, so a hatch can be rebuilt at their angle, pitch and weight.
