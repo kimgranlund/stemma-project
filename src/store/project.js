@@ -35,6 +35,7 @@ import { storedId, codeName, mapTreatmentKeys } from './storedIds.js';
 import { writeGlifBytes } from './glif.js';
 import { eachFile } from './fs.js';
 import { drain } from '../core/slices.js';
+import { shortPaths } from '../core/shortPaths.js';
 
 export const FORMAT = 'stemma-project';
 // 2.0 (12 December 2026): treatment types and anatomy tags are stored as scheme:kebab ids (storedIds.js).
@@ -347,7 +348,8 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
     const indexPath = join(root, 'history/index.jsonl');
     const ids = (names) => names.map((n) => font.glyphs[n]?.id ?? n);
     const masterName = (id) => font.masters.find((m) => m.id === id)?.name ?? id;
-    const entries = history.map((h) => ({ id: h.id ?? ulid(now), t: h.t ?? iso, ...h }));
+    // Git keeps these files, so a path in a reason is cut to the file's name; the session's undo label stays whole.
+    const entries = history.map((h) => ({ id: h.id ?? ulid(now), t: h.t ?? iso, ...h, ...(h.why ? { why: shortPaths(h.why) } : {}) }));
     const index = entries.map((h) => JSON.stringify({ id: h.id, t: h.t, session: sid, why: h.why, glyphs: h.glyphs?.length ?? 0, glyphIds: ids(h.glyphs ?? []), masters: (h.masters ?? []).map(masterName), ...(h.fields?.length ? { fields: h.fields } : {}), outcome: h.outcome ?? 'applied' }) + '\n').join('');
     files.set(indexPath, (toText(await fs.read(indexPath)) ?? '') + index);
     const sessionsDir = join(root, 'history/sessions');

@@ -37,6 +37,7 @@
     "runs.js",
     "scenes.js",
     "schema.js",
+    "shortPaths.js",
     "skeleton.js",
     "slices.js",
     "smart.js",
