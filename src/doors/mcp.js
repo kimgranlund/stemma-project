@@ -65,9 +65,10 @@ const INSTRUCTIONS = [
 /**
  * MCP tool annotations from a tool's effect, as Stemma states it. Hosts treat them as hints only.
  * @param {string | undefined} effect
+ * @param {boolean} [writes] the tool keeps something though its effect is read-only (tools.writes)
  */
-export function annotationsOf(effect) {
-  const readOnly = effect === 'read-only';
+export function annotationsOf(effect, writes = false) {
+  const readOnly = effect === 'read-only' && !writes;
   return { readOnlyHint: readOnly, destructiveHint: effect === 'changes the font', idempotentHint: readOnly, openWorldHint: false };
 }
 
@@ -95,7 +96,7 @@ export function mcpContent(content) {
  * The handler. session: a Stemma session (src/agent/session.js) with a project attached; tools: the
  * model tool table (createModelTools). name and version name the server in discover and initialize.
  * extraTools: read-only tools for MCP hosts only (ExtraTool), listed after the model tools.
- * @param {{ session: any, tools: { names: () => string[], definitions: (o?: { eagerInputStreaming?: boolean }) => { name: string, description: string, input_schema: object }[], effect: (n: string) => string | undefined, dispatch: (session: any, name: string, input: any, o?: { by?: string }) => Promise<{ isError: boolean, content: unknown, cli: string | null }> }, name?: string, version?: string, log?: (line: string) => void, extraTools?: ExtraTool[] }} options
+ * @param {{ session: any, tools: { names: () => string[], definitions: (o?: { eagerInputStreaming?: boolean }) => { name: string, description: string, input_schema: object }[], effect: (n: string) => string | undefined, writes: (n: string) => boolean, dispatch: (session: any, name: string, input: any, o?: { by?: string }) => Promise<{ isError: boolean, content: unknown, cli: string | null }> }, name?: string, version?: string, log?: (line: string) => void, extraTools?: ExtraTool[] }} options
  */
 export function createMcpServer({ session, tools, name = 'stemma', version = '0.1.0', log = () => {}, extraTools = [] }) {
   /** The legacy revision an initialize agreed, for this process; null until one does. */
@@ -106,7 +107,7 @@ export function createMcpServer({ session, tools, name = 'stemma', version = '0.
     name: d.name,
     description: d.description,
     inputSchema: d.input_schema,
-    annotations: annotationsOf(tools.effect(d.name)),
+    annotations: annotationsOf(tools.effect(d.name), tools.writes(d.name)),
   }));
   const known = new Set(toolList.map((t) => t.name));
   /** @type {Map<string, ExtraTool>} */

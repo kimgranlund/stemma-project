@@ -5,6 +5,8 @@
 import { createSampleBook, occurrenceIndex, SAMPLES_FILE, BUILDS_FILE } from './samples.js';
 import { textCharacters } from '../core/text.js';
 import { digestOf } from '../core/digest.js';
+import { settingsOf } from '../core/model.js';
+import { callerLabel, decide } from '../core/policy.js';
 
 /**
  * sample and compare over a file service's session and store. register(hooks) adds the save and
@@ -21,6 +23,8 @@ export function proofSamples({ session, store, projectId, dirty }) {
    * Saved proof samples: view state, so nothing here is an undo step.
    *   save    { name, text, size, direction, language, features, from, occurrence, group }
    *   list | recall { name, occurrence } | step { by } | cancel | delete { name }
+   * A caller whose edits are held as proposals (an MCP client, a web page) may save a new sample, but not save
+   * over one or delete one: there is no proposal to hold that as, and no undo. CI may, as its samples never leave its session.
    * Recall shows the sample's text in the Proof scene; cancel puts back what showed before.
    * @param {{ action?: string, name?: string, by?: number, occurrence?: string | number | null, [field: string]: any }} [input]
    */
@@ -33,10 +37,16 @@ export function proofSamples({ session, store, projectId, dirty }) {
     session.canvas.setProofOccurrence?.(s ? { sample: s.name, index: v.occurrence, text: s.text } : null);
     return r;
   }
+  /** Refuse a caller whose edits the policy holds as proposals. @param {string} what @param {string} instead */
+  function notHeld(what, instead) {
+    const who = session.callerNow?.() ?? 'person';
+    if (decide(who, { glyphs: 1 }, settingsOf(session.font).agent).verdict === 'propose') throw new Error(`sample: ${callerLabel(who)} may not ${what}; ${instead}`);
+  }
   /** @param {{ action?: string, name?: string, by?: number, occurrence?: string | number | null, [field: string]: any }} [input] */
   function sampleAction({ action = 'list', name, by = 1, occurrence, ...rest } = {}) {
     if (action === 'list') return { samples: samples.list(), groups: samples.groups(), showing: samples.view };
     if (action === 'save') {
+      if (samples.has(name)) notHeld(`save over the sample "${samples.get(name).name}"`, 'give the new one another name');
       const r = samples.save({ name, occurrence, ...rest }, { font: session.font });
       return { saved: r.sample.name, replaced: r.replaced, sample: r.sample, note: 'Samples are saved with the project on the next save; they are view state, not an undo step.' };
     }
@@ -59,6 +69,7 @@ export function proofSamples({ session, store, projectId, dirty }) {
       if (back) session.canvas.setProofText(back.proofText ?? null);
       return { showing: back?.sample ?? null, occurrence: back?.occurrence ?? null, text: session.state.proofText };
     }
+    if (action === 'delete') notHeld('delete a saved sample', 'the designer does it in Stemma');
     if (action === 'delete') return { deleted: samples.delete(name).name };
     throw new Error(`sample: the actions are save, list, recall, step, cancel and delete, not ${action}`);
   }

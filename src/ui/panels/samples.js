@@ -127,7 +127,8 @@ function Pane({ session, ui }) {
     const form = /** @type {HTMLFormElement} */ (e.currentTarget);
     const data = new FormData(form);
     // The form stays mounted, so empty it once the save went through (a failed save keeps the typing).
-    act(async () => { await files.sample({ action: 'save', name: String(data.get('name') ?? ''), text: session.state.proofText ?? '', occurrence: String(data.get('occurrence') ?? '') || null }); form.reset(); });
+    const at = String(data.get('occurrence') ?? '');
+    act(async () => { const saved = session.act('sample', { action: 'save', name: String(data.get('name') ?? ''), text: session.state.proofText ?? '', ...(at ? { at } : {}) }); await saved; form.reset(); });
   };
   /** @param {Event} e */
   const pick = (e) => {
@@ -150,7 +151,7 @@ function Pane({ session, ui }) {
   /** @param {Event} e @param {string} name */
   const remove = (e, name) => {
     const at = model()?.rows.findIndex((r) => r.name === name) ?? 0;
-    actAndGo(e, async () => { await files.sample({ action: 'delete', name }); setSaid(`Deleted ${name}`); }, (pane) => {
+    actAndGo(e, async () => { await session.recorded(`sample delete ${/\s/.test(name) ? `"${name}"` : name}`, () => files.sample({ action: 'delete', name })); setSaid(`Deleted ${name}`); }, (pane) => {
       const left = /** @type {NodeListOf<HTMLElement>} */ (pane.querySelectorAll('[data-act="delete"]'));
       return left[Math.min(at, left.length - 1)] ?? pane.querySelector('input[name="name"]:not([disabled])');
     });
@@ -158,7 +159,7 @@ function Pane({ session, ui }) {
   /** @param {Event} e */
   const back = (e) => {
     const name = model()?.rows.find((r) => r.on)?.name;
-    actAndGo(e, () => files.sample({ action: 'cancel' }), (pane) => [...pane.querySelectorAll('li')].find((li) => li.dataset.sample === name)?.querySelector('button'));
+    actAndGo(e, () => session.act('sample', { action: 'cancel' }), (pane) => [...pane.querySelectorAll('li')].find((li) => li.dataset.sample === name)?.querySelector('button'));
   };
   // A held Enter clicks whatever has focus, and Delete passes focus to the next Delete: without this it would empty the list.
   const noRepeat = (/** @type {KeyboardEvent} */ e) => { if (e.repeat && e.key === 'Enter') e.preventDefault(); };
@@ -171,7 +172,7 @@ function Pane({ session, ui }) {
         <For each=${() => model()?.rows ?? []} keyed=${byName} fallback=${tpl`<li class="muted small">No samples yet. Type a text in the Proof scene and save it here.</li>`}>${(x) => {
           const s = () => item(x);
           return tpl`<li data-sample=${() => s().name}>
-            <button type="button" class="link-btn" data-act="recall" aria-pressed=${() => String(s().on)} onClick=${() => act(() => files.sample({ action: 'recall', name: s().name }))}>${() => s().name}</button>
+            <button type="button" class="link-btn" data-act="recall" aria-pressed=${() => String(s().on)} onClick=${() => act(() => session.act('sample', { action: 'recall', name: s().name }))}>${() => s().name}</button>
             <span class="small">${() => s().text}</span><Show when=${() => !!s().occurrence}> <span class="muted">${() => s().occurrence}</span></Show><Show when=${() => !!s().build}> <span class="muted" title=${() => s().build?.digest}>${() => s().build?.short}</span></Show>
             <span class="small"><button type="button" class="link-btn" data-act="compare" aria-label=${() => `Compare ${s().name}`} onClick=${() => act(() => compare({ sample: s().name }))}>Compare</button> <button type="button" class="link-btn" data-act="delete" aria-label=${() => `Delete ${s().name}`} onClick=${(/** @type {Event} */ e) => remove(e, s().name)}>Delete</button></span>
           </li>`;
