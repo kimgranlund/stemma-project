@@ -736,8 +736,10 @@ export function createModelTools(registry, { needs: standIn = {} } = {}) {
       const content = String(err?.message ?? err);
       // A surface refusal ran nothing, so it writes no line (src/surfaces/).
       if (err instanceof SurfaceRefusal) return { isError: true, content, cli: null, surface: true };
-      session.recordLine?.(cli, { by, before, error: content });
-      return { isError: true, content, cli };
+      // stopped: the edit would have written over a change the agent had not been told of, so it never ran (src/agent/unseen.js).
+      const stopped = /** @type {any} */ (err)?.name === 'UnseenChange';
+      session.recordLine?.(cli, { by, before, error: content, ...(stopped ? { stopped } : {}) });
+      return { isError: true, content, cli, ...(stopped ? { stopped } : {}) };
     }
   }
 
