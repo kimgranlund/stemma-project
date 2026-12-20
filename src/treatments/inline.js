@@ -25,7 +25,7 @@
 // which a channel cut across a counter fails. And the channel's own outline must not fold.
 
 import { newId, unitsPerEmOf, flattenPath } from '../core/model.js';
-import { polygonArea, pointInPolygon, lineIntersection, round2 as round, polygonsCross, segmentsCross } from '../core/geometry.js';
+import { polygonArea, pointInPolygon, lineIntersection, lineNearest, round2 as round, polygonsCross, segmentsCross } from '../core/geometry.js';
 import { resolveLength } from './inkTrap.js';
 import { shapePaths, partsOfShape, distanceToEdges } from './fillLines.js';
 import { skeletonOf, joinedSkeleton, signature } from './skeleton.js';
@@ -297,8 +297,9 @@ function readPart(paths, upm, where) {
   const j = joinedSkeleton(sk, paths);
   if ('reason' in j) return { reason: `${j.reason} in ${where}` };
   /** @type {Stroke[]} */
-  const strokes = j.strokes.map((read) => {
-    const st = read.closed ? upward(read) : read;
+  const strokes = j.strokes.map((read, k) => {
+    const twice = read.closed ? j.joins.filter((J, ji) => passesTwice(sk.junctions[ji], J) && J.through[0] === k) : [];
+    const st = twice.length ? upward(read, twice) : read;
     const cum = cumulative(st.points, st.closed), sorted = [...st.widths].sort((a, b) => a - b), median = sorted[sorted.length >> 1];
     return { ...st, cum, length: cum[cum.length - 1], median, usable: st.widths.map((w) => Math.min(w, CAP * median)), events: [], origin: 0, meets: [] };
   });
@@ -308,8 +309,8 @@ function readPart(paths, upm, where) {
     const paired = sk.junctions[ji].ends.length - J.meet.length;
     if (!J.through.length) return form('nothing runs through the join', J.at);
     if (J.through.length > 2) return form('more than two strokes run through one join', J.at);
-    if (paired === 4 && J.through.length === 1 && !J.meet.length) {
-      const k = J.through[0], st = strokes[k], hits = crossings(st, st).filter((h) => norm(h.p.x - J.at.x, h.p.y - J.at.y) < 2 * J.r);
+    if (passesTwice(sk.junctions[ji], J)) {
+      const k = J.through[0], st = strokes[k], hits = selfCrossings(st, J);
       if (hits.length !== 1) return form(`a stroke crosses itself ${hits.length} times in one join`, J.at);
       const h = hits[0], side = Math.sign(h.turn);
       st.events.push({ s: h.sa, kind: 'cross', other: k, side, at: h.p, join: ji, twin: h.sb }, { s: h.sb, kind: 'cross', other: k, side: -side, at: h.p, join: ji, twin: h.sa });
@@ -402,13 +403,16 @@ function piecesOf(st) {
   return out;
 }
 
+/** Whether a junction holds one stroke, passing twice, and nothing else. @param {{ ends: any[] }} junction @param {{ through: number[], meet: number[] }} join */
+const passesTwice = (junction, join) => junction.ends.length === 4 && join.through.length === 1 && !join.meet.length;
+
 /**
  * A ring that crosses itself, like an 8, has no inside to say which way it runs, so two masters could run it
  * opposite ways. It runs up the pass it starts from: at its lowest crossing, the one crossed from its right.
- * @template {{ points: Vec[], widths: number[], closed: boolean, branches: number[] }} T @param {T} ring @returns {T & { eight?: boolean }}
+ * @template {{ points: Vec[], widths: number[], closed: boolean, branches: number[] }} T @param {T} ring @param {{ at: Vec, r: number }[]} joins the junctions it passes twice @returns {T & { eight?: boolean }}
  */
-function upward(ring) {
-  const st = { ...ring, cum: cumulative(ring.points, true) }, hits = crossings(st, st);
+function upward(ring, joins) {
+  const st = { ...ring, cum: cumulative(ring.points, true) }, hits = joins.flatMap((J) => selfCrossings(st, J));
   if (!hits.length) return ring;
   const h = hits.reduce((a, b) => (b.p.y < a.p.y ? b : a)), t = h.turn > 0 ? h.ta : h.tb;
   if (t.y > 0 || (t.y === 0 && t.x > 0)) return { ...ring, eight: true };
@@ -517,7 +521,7 @@ function cornersOf(st) {
 
 /**
  * Where two strokes' centre lines cross: each crossing's position along both and which way the
- * second crosses the first. A stroke against itself: each place it crosses itself, once.
+ * second crosses the first.
  * @param {Pick<Stroke, 'points' | 'closed' | 'cum'>} a @param {Pick<Stroke, 'points' | 'closed' | 'cum'>} b
  */
 function crossings(a, b) {
@@ -525,14 +529,31 @@ function crossings(a, b) {
   const na = a.closed ? a.points.length : a.points.length - 1, nb = b.closed ? b.points.length : b.points.length - 1;
   for (let i = 0; i < na; i++) {
     const p = a.points[i], q = a.points[(i + 1) % a.points.length];
-    for (let k = a === b ? i + 2 : 0; k < nb; k++) {
-      if (a === b && a.closed && i === 0 && k === nb - 1) continue; // a ring's last segment touches its first
+    for (let k = 0; k < nb; k++) {
       const r = b.points[k], s = b.points[(k + 1) % b.points.length];
       const x = lineIntersection(p, { x: q.x - p.x, y: q.y - p.y }, r, { x: s.x - r.x, y: s.y - r.y });
       if (!x || x.s < 0 || x.s >= 1 || x.u < 0 || x.u >= 1) continue;
       const da = { x: q.x - p.x, y: q.y - p.y }, db = { x: s.x - r.x, y: s.y - r.y };
-      out.push({ p: x.point, sa: a.cum[i] + x.s * (a.cum[i + 1] - a.cum[i]), sb: b.cum[k] + x.u * (b.cum[k + 1] - b.cum[k]), turn: da.x * db.y - da.y * db.x, ta: da, tb: db });
+      out.push({ p: x.point, sa: a.cum[i] + x.s * (a.cum[i + 1] - a.cum[i]), sb: b.cum[k] + x.u * (b.cum[k + 1] - b.cum[k]), turn: da.x * db.y - da.y * db.x });
     }
+  }
+  return out;
+}
+
+/**
+ * Where a stroke crosses itself at a junction: as crossings, each place once. Only segments that come within twice the
+ * junction's radius of it are compared, since comparing every two would not fit in a frame.
+ * @param {Pick<Stroke, 'points' | 'closed' | 'cum'>} st @param {{ at: Vec, r: number }} J
+ */
+function selfCrossings(st, J) {
+  const P = st.points, n = P.length, reach = 2 * J.r, out = [], near = [];
+  for (let i = 0; i < (st.closed ? n : n - 1); i++) if (lineNearest(P[i], P[(i + 1) % n], J.at).distance < reach) near.push(i);
+  for (const [m, i] of near.entries()) for (const k of near.slice(m + 1)) {
+    if (k === i + 1 || (st.closed && i === 0 && k === n - 1)) continue; // neighbours touch
+    const p = P[i], r = P[k], q = P[(i + 1) % n], s = P[(k + 1) % n], ta = { x: q.x - p.x, y: q.y - p.y }, tb = { x: s.x - r.x, y: s.y - r.y };
+    const x = lineIntersection(p, ta, r, tb);
+    if (!x || x.s < 0 || x.s >= 1 || x.u < 0 || x.u >= 1 || norm(x.point.x - J.at.x, x.point.y - J.at.y) >= reach) continue;
+    out.push({ p: x.point, sa: st.cum[i] + x.s * norm(ta.x, ta.y), sb: st.cum[k] + x.u * norm(tb.x, tb.y), turn: ta.x * tb.y - ta.y * tb.x, ta, tb });
   }
   return out;
 }
@@ -1227,8 +1248,10 @@ function nearestCrossing(a, ac, b, bc, near) {
   let best = null, bd = Infinity;
   for (let i = 0; i < (ac ? a.length : a.length - 1); i++) {
     const p = a[i], q = a[(i + 1) % a.length];
+    const x0 = Math.min(p.x, q.x), x1 = Math.max(p.x, q.x), y0 = Math.min(p.y, q.y), y1 = Math.max(p.y, q.y);
     for (let k = 0; k < (bc ? b.length : b.length - 1); k++) {
       const r = b[k], s = b[(k + 1) % b.length];
+      if ((r.x < x0 && s.x < x0) || (r.x > x1 && s.x > x1) || (r.y < y0 && s.y < y0) || (r.y > y1 && s.y > y1)) continue; // their boxes are apart
       const x = lineIntersection(p, { x: q.x - p.x, y: q.y - p.y }, r, { x: s.x - r.x, y: s.y - r.y });
       if (!x || x.s < 0 || x.s > 1 || x.u < 0 || x.u > 1) continue;
       const d = norm(x.point.x - near.x, x.point.y - near.y);

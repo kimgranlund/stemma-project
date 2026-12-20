@@ -205,6 +205,20 @@ test('a drag frame on a large ring with two bars, under a live inline or flow st
   }
 });
 
+test('a drag frame on a ring that crosses itself, like an 8, under a live inline (#514), redraws inside the budget', async (t) => {
+  // An hourglass 80 wide: level at 0 and 600, with two diagonals 400 across that cross at 200, 300.
+  const parts = [[[-75, -40], [475, -40], [248, 300], [475, 640], [-75, 640], [152, 300]], [[75, 40], [200, 228], [325, 40]], [[75, 560], [325, 560], [200, 372]]];
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  s.tools.edit([{ op: 'createGlyph', args: { glyph: 'g' } }, ...parts.map((points) => ({ op: 'addPath', glyph: 'g', args: { points, closed: true } }))], { why: 'An hourglass' });
+  await runCommand(s, 'apply inline g');
+  const master = s.state.master, layer = s.font.glyphs.g.layers[master];
+  assert.equal(s.live(layer, master).applied.length, 1, 'the hourglass carries a live inline');
+  const node = layer.paths[0].points[0].id;
+  const ms = frameMedian(layer, (i) => ({ op: 'moveNodes', args: { ids: [node], dx: i % 2 ? -1 : 1, dy: 0 } }), (l) => assert.equal(s.live(l, master).applied.length, 1));
+  t.diagnostic(`a live inline on a ring that crosses itself: ${ms.toFixed(2)} ms a frame`);
+  assert.ok(ms < BUDGET_MS, `a live inline on a ring that crosses itself took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
+});
+
 test('a drag frame under a live inline run through its ends (#519), on the n and on a ring with a tab, in either master, redraws inside the budget', async (t) => {
   const s = createSession({ font: createSampleFont(), glyph: 'n' });
   const ring = [[[0, 0], [500, 0], [500, 300], [700, 300], [700, 400], [500, 400], [500, 700], [0, 700]], [[100, 100], [100, 600], [400, 600], [400, 100]]];
