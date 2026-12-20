@@ -1083,6 +1083,11 @@ test('#675: a blunter shoulder pairs with a clear corner at the other wall, from
   const [fl, fb] = [flow('light'), flow('bold')];
   assert.ok(fl.ok && fb.ok, fl.reason ?? fb.reason);
   assert.deepEqual(fl.lines.map((/** @type {any[][]} */ l) => l.map((e) => e.length)), fb.lines.map((/** @type {any[][]} */ l) => l.map((e) => e.length)));
+  // A 51° cut is a slanted line 1.6 times as long as the stroke is wide: the default strand weight comes from the stroke, so eight still fit.
+  for (const deg of [51, 54]) {
+    const k = 40 * Math.tan((deg * Math.PI) / 180), cut = fillLines.plan(makeLayer('g', 'm', 600, [{ closed: true, points: [[0, 0], [80, 0], [80, 400 + k], [0, 400 - k]] }]), 'shape:*', { pattern: 'flow' }, { unitsPerEm: 1000 });
+    assert.ok(cut.ok, `flow lines on a ${deg}° cut: ${/** @type {any} */ (cut).reason}`);
+  }
   // A side that turns twice, by 34° and then 48°, has both corners at one wall: no cut. Read as one, the channel went 59 units off.
   for (const [i, layer] of starts([[-80, 0], [80, 0], [80, 800], [68.8, 816.6], [37.1, 821, 'o'], [24, 856, 'o'], [0, 856, 'smooth'], [-64, 856, 'o'], [-80, 844.8, 'o'], [-80, 800]]).entries()) {
     assert.deepEqual([...branch(layer).ends].sort(), ['cut', 'round'], `a side that turns twice from start ${i}`);

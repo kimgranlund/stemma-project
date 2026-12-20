@@ -33,6 +33,7 @@ const PATTERNS = ['concentric', 'flow', 'hatch'];
 const POINTS = 64; // points per line edge, the same in every master
 const STEPS = 12; // line pieces per curve when measuring distances
 const SAMPLES = 9; // exact distance samples along each spoke
+const SLANTED = 1.5; // stroke widths at most that a line along a cut end counts for in the stem
 const LOOP_REACH = 12; // edges ahead each edge of a line is checked against for a small loop
 const SKELETON_SPACING = 125; // a skeleton samples the outline every em / this many units
 
@@ -222,7 +223,7 @@ function planFlow(layer, parts, { count, params, env, where, paths, flat, overla
     }
     // A branch is as wide as its widest line across; the default weight scales with the widest.
     let stem = 0;
-    for (const b of sk.branches) for (let i = 0; i < b.a.length; i++) stem = Math.max(stem, Math.hypot(b.b[i].x - b.a[i].x, b.b[i].y - b.a[i].y));
+    for (const b of sk.branches) stem = Math.max(stem, widestOf(b));
     pieces.push({ branches: sk.branches, stem, sign: part.sign });
   }
   const stem = Math.max(...pieces.map((x) => x.stem));
@@ -258,6 +259,22 @@ function planFlow(layer, parts, { count, params, env, where, paths, flat, overla
   return { ok: true, pattern: 'flow', count, weight: round(w), inset: round(gap), stem: round(stem), contours, lines, replace: paths.map((/** @type {any} */ p) => p.id) };
 }
 
+/**
+ * The widest line across a branch. Lines along a steep cut are far longer than the stroke is wide, so from a cut end in
+ * they count for no more than SLANTED times the width square to the middle line, up to the first line that is no longer than that.
+ * @param {{ a: Vec[], b: Vec[], ends: string[] }} branch
+ */
+function widestOf({ a, b, ends }) {
+  const n = a.length, wide = a.map((p, i) => Math.hypot(b[i].x - p.x, b[i].y - p.y));
+  for (const end of [0, 1]) for (let k = 0; ends[end] === 'cut' && k < n; k++) {
+    const i = end ? n - 1 - k : k, p = Math.max(0, i - 1), q = Math.min(n - 1, i + 1);
+    const tx = a[q].x + b[q].x - a[p].x - b[p].x, ty = a[q].y + b[q].y - a[p].y - b[p].y;
+    const most = (SLANTED * Math.abs((b[i].x - a[i].x) * ty - (b[i].y - a[i].y) * tx)) / (Math.hypot(tx, ty) || 1);
+    if (wide[i] <= most) break;
+    wide[i] = most;
+  }
+  return Math.max(...wide);
+}
 /** "3 branches" from a signature. @param {string} sig */
 const branchCount = (sig) => { const n = sig ? sig.split(', ').length : 0; return `${n} branch${n === 1 ? '' : 'es'}`; };
 
