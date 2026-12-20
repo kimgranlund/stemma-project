@@ -19,6 +19,7 @@ import { createStoreClient, readDirectoryHandle, readFileList } from '../store/c
 import { createFileService } from '../store/files.js';
 import { escapeHtml } from '../core/html.js';
 import { masterById, masterOfTarget } from '../core/model.js';
+import { quoteWord } from '../core/words.js';
 import { glyphDrawings, glyphImagesFile } from '../store/glyphImages.js';
 import { keyText } from './keyLabels.js';
 import './controls.js'; // <ui-menu-button>, around the app menu
@@ -207,7 +208,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
     e.preventDefault();
     const input = q('save-as').elements.family;
     const name = input.value;
-    run(() => session.recorded(`save --as "${name.replace(/"/g, '')}"`, () => project({ action: 'copy', name })), (r) => { input.value = ''; return `Saved a copy as ${r.familyName} (${r.saved}); ${r.copiedFrom ? 'the original is unchanged' : 'it is a new project'}`; }, name.trim() ? { action: 'save as', file: name.trim() } : undefined);
+    run(() => session.recorded(`save --as ${quoteWord(name)}`, () => project({ action: 'copy', name })), (r) => { input.value = ''; return `Saved a copy as ${r.familyName} (${r.saved}); ${r.copiedFrom ? 'the original is unchanged' : 'it is a new project'}`; }, name.trim() ? { action: 'save as', file: name.trim() } : undefined);
   };
   el.querySelector('[data-menu="app"]').addEventListener('toggle', (e) => { if (/** @type {HTMLDetailsElement} */ (e.target).open) refreshProjects(); }, { signal });
   // The save state stays on show beside the menu.

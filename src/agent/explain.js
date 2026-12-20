@@ -13,6 +13,7 @@ import { registry } from '../kernel/index.js';
 import { vocab } from '../vocab/index.js';
 import { treatments } from '../treatments/index.js';
 import { parseAddress, layerInView, masterOfTarget, glyphNamed } from '../core/model.js';
+import { quoteWord, wordsOf, isFlag } from '../core/words.js';
 import { createSession } from './session.js';
 import { splitWhy } from './pipeline.js';
 
@@ -24,16 +25,16 @@ import { splitWhy } from './pipeline.js';
  */
 function takeValue(rest, name) {
   const { body, why, has } = splitWhy(rest);
-  const toks = [...body.matchAll(/(?:"[^"]*"|'[^']*'|[^\s"']+|["'])+/g)];
-  const k = toks.findIndex((m) => m[0] === `--${name}`);
+  const toks = wordsOf(body);
+  const k = toks.findIndex((w) => isFlag(w) && w.text === `--${name}`);
   if (k < 0) {
-    if (toks.some((m) => m[0].startsWith(`--${name}=`))) throw new Error(`explain: write --${name}=… as --${name} …, with a space.`);
+    if (toks.some((w) => isFlag(w) && w.text.startsWith(`--${name}=`))) throw new Error(`explain: write --${name}=… as --${name} …, with a space.`);
     return { value: null, rest };
   }
   const v = toks[k + 1];
-  if (!v || v[0].startsWith('--')) throw new Error(`explain: --${name} needs a value, as in explain insertNode segment=s7 --on n.`);
-  const kept = body.slice(0, toks[k].index) + body.slice(/** @type {number} */ (v.index) + v[0].length);
-  return { value: v[0].replace(/^(["'])([^]*)\1$/, '$2'), rest: kept.replace(/\s+/g, ' ').trim() + (has ? ` -- ${why}` : '') };
+  if (!v || isFlag(v)) throw new Error(`explain: --${name} needs a value, as in explain insertNode segment=s7 --on n.`);
+  const kept = body.slice(0, toks[k].from) + body.slice(v.to);
+  return { value: v.text, rest: kept.replace(/\s+/g, ' ').trim() + (has ? ` -- ${why}` : '') };
 }
 
 /**
@@ -69,7 +70,7 @@ export async function explainLine(session, rest, run, treatmentOf) {
   // The same font (never changed in place), the session's sets and word queue, and its selection when it is in this glyph.
   const scratch = createSession({ font: session.font, glyph, unknownWords: session.words, toolNeeds: session.toolNeeds ?? {} });
   for (const [k, v] of session.state.sets?.entries?.() ?? []) scratch.state.sets.set(k, v);
-  if (master.value) await run(scratch, `master ${master.value}`);
+  if (master.value) await run(scratch, `master ${quoteWord(master.value)}`);
   // An intermediate layer in view is kept only for a glyph that has it; otherwise its master.
   else if (session.state.master) scratch.canvas.setMaster(layerInView(session.font.glyphs[glyph], session.state.master) ? session.state.master : masterOfTarget(session.state.master));
   if (glyph === session.state.glyph && scratch.state.master === session.state.master && session.state.selection?.size) scratch.canvas.setSelection([...session.state.selection]);

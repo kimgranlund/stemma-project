@@ -5,19 +5,17 @@
 import { vocab } from '../vocab/index.js';
 import { changesNothing, readOnlyRefusal } from './commitTools.js';
 import { registry } from '../kernel/index.js';
+import { quoteWord } from '../core/words.js';
 import { createModelTools } from '../tools/modelTools.js';
 import { skillsFor, skillText, checkWrittenSkill, textHash, lineChanges, lineDiff, LIMITS as SKILL_LIMITS, ALWAYS_ALLOWED } from '../skills/index.js';
-
-// Style names never hold a double quote or start with -- (normalizeDerived refuses both), so quoting is enough.
-const quoteArg = (v) => (/\s/.test(v) ? `"${v}"` : v);
 
 /** The CLI line that sets a recipe exactly as it is stored, on an upright by id. */
 function deriveSetLine(id, r) {
   return [
-    'derive set', id, `--angle ${r.angle}`, `--style ${quoteArg(r.styleName)}`,
+    'derive set', id, `--angle ${r.angle}`, r.styleName ? `--style ${quoteWord(r.styleName)}` : '',
     `--swap ${r.swaps?.length ? r.swaps.map((p) => p.join('=')).join(',') : 'none'}`,
     r.overlap === 'keep' ? '--overlap keep' : '--overlap remove', r.enabled === false ? '--off' : '--on',
-    r.styleMapStyleName ? `--styleMapStyleName ${quoteArg(r.styleMapStyleName)}` : '', r.postscriptFontName ? `--ps ${quoteArg(r.postscriptFontName)}` : '',
+    r.styleMapStyleName ? `--styleMapStyleName ${quoteWord(r.styleMapStyleName)}` : '', r.postscriptFontName ? `--ps ${quoteWord(r.postscriptFontName)}` : '',
   ].filter(Boolean).join(' ');
 }
 

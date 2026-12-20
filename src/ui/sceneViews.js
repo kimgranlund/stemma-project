@@ -252,7 +252,7 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
     // Picking redraws the proof from scratch: put the focus back on what was used.
     const refocus = (sel) => { flush(); view.querySelector(sel)?.focus(); };
     view.querySelector('[data-proof-kerning]').onclick = () => { session.canvas.setProofKerning(!session.state.proofKerning); refocus('[data-proof-kerning]'); };
-    // Stepping is the same call as `sample next` and `sample prev`.
+    // Stepping is `sample next` and `sample prev`, and the script says so.
     for (const b of view.querySelectorAll('[data-proof-step]')) {
       b.addEventListener('click', () => {
         const by = Number(b.getAttribute('data-proof-step'));
@@ -260,7 +260,7 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
         const refused = session.toolRefusal?.('sample');
         if (refused) { b.title = refused.message; return; }
         // The sample can be gone under the bar (deleted elsewhere): then the bar goes too.
-        try { session.files?.sample({ action: 'step', by }); } catch { session.canvas.setProofOccurrence(null); return; }
+        session.act('sample', { action: by > 0 ? 'next' : 'prev' }).catch(() => session.canvas.setProofOccurrence(null));
         refocus(`[data-proof-step="${by}"]`);
       }, { signal: sig });
     }

@@ -45,6 +45,7 @@
     "svgpath.js",
     "text.js",
     "unicode.js",
-    "variation.js"
+    "variation.js",
+    "words.js"
   ]
 }

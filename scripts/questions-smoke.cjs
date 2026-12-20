@@ -91,9 +91,12 @@ async function run(browser, scheme) {
   const idle = () => page.waitForFunction(() => !stemma.chat.busy);
   await idle();
   await page.check('#chat [data-question="$q1"] input[type=radio][value="1"]');
+  await page.fill('#chat [data-question="$q1"] input[data-field="Height"]', '40 "or" so, it\'s fine');
   await page.click('#chat [data-question="$q1"] [data-act="answer"]');
   await page.waitForTimeout(150);
-  check(/^Answer to \$q1 \(Which serif for the n\?\): 2\. Slab; Height 40$/.test(await said()), `${scheme}: a question with a field answers with Answer ("${await said()}")`);
+  check(/^Answer to \$q1 \(Which serif for the n\?\): 2\. Slab; Height 40 "or" so, it's fine \(changed by me\)$/.test(await said()), `${scheme}: a question with a field answers with Answer ("${await said()}")`);
+  const wrote = await page.evaluate(() => stemma.session.state.script.map((e) => e.line).filter((l) => l.startsWith('answer $q1')).pop());
+  check(wrote === 'answer $q1 2 "Height=40 \\u0022or\\u0022 so, it\\u0027s fine"', `${scheme}: the answer's line keeps the field as typed (${wrote})`);
 
   // A plain question: its choices are buttons, and one click answers, leaving the composer's draft alone.
   await idle();

@@ -10,6 +10,7 @@
 
 import { escapeHtml as esc } from '../core/html.js';
 import { layerToD } from '../core/svgpath.js';
+import { quoteWord } from '../core/words.js';
 import { redrawScope } from './redraw.js';
 
 const LETTERS = 'ABCD';
@@ -85,8 +86,7 @@ export function mountQuestionCards({ session, chatRoot, pin, send, tag, onShow =
     // A second click before the cards redraw finds the question answered already.
     if ((i < 0 && !comment) || session.state.questions.get(id)?.status !== 'open') return;
     try {
-      const q = (v) => (/[\s"]/.test(v) ? `"${String(v).replace(/"/g, "'")}"` : v);
-      const line = [`answer ${id}${i >= 0 ? ` ${i + 1}` : ''}`, ...Object.entries(d.fields ?? {}).map(([k, v]) => `${q(k)}=${q(String(v))}`), ...(comment ? [`-- ${comment}`] : [])].join(' ');
+      const line = [`answer ${id}${i >= 0 ? ` ${i + 1}` : ''}`, ...Object.entries(d.fields ?? {}).map(([k, v]) => quoteWord(`${k}=${v}`)), ...(comment ? [`-- ${comment}`] : [])].join(' ');
       const r = session.recorded(line, () => session.tools.answer(id, { ...(i >= 0 ? { choice: i + 1 } : {}), fields: d.fields, comment }));
       if (shown === id) show(null, -1);
       send(r.text);
