@@ -1013,7 +1013,7 @@ test('roundCorner on a curved side: cut by arc length, and the radius drawn is r
   assert.ok(Math.abs(a.drawnRadius - 15) > 0.5, `drawnRadius ${a.drawnRadius} is the radius asked for; on a curved side it should be the circle actually drawn`);
 });
 
-test('#514: P, b and 4 keep their whole bowl, and an X is two strokes that cross, from any start node', () => {
+test('#514: P and b keep their whole bowl, and an X is two strokes that cross, from any start node', () => {
   const read = (/** @type {number[][][]} */ loops) => {
     const paths = makeLayer('g', 'm', 500, loops.map((points) => ({ closed: true, points }))).paths;
     const sk = skeletonOf(paths, { spacing: 8, reach: 10 });
@@ -1239,6 +1239,16 @@ test('#461 slice 1 review: closing segments, own strokes, the 50° ceiling, narr
 
 // Issue #461, slice 2b: the inline, one channel along each stroke's centre line.
 /** A one-glyph, two-master stand-in: each master's layer read from its own loops, the first master first. */
+/** How many pairs of a closed loop's sides cross. @param {{ x: number, y: number }[]} l */
+const selfCrossings = (l) => {
+  const side = (/** @type {any} */ a, /** @type {any} */ b, /** @type {any} */ p) => Math.sign((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x));
+  let n = 0;
+  for (let i = 0; i < l.length; i++) for (let j = i + 2; j < l.length; j++) {
+    const a = l[i], b = l[i + 1], c = l[j], d = l[(j + 1) % l.length];
+    if ((i || j < l.length - 1) && side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0) n++;
+  }
+  return n;
+};
 const inlineGlyph = (/** @type {number[][][]} */ light, /** @type {number[][][]} */ bold = light) => {
   const layers = { 'm-light': makeLayer('g', 'm-light', 500, light.map((points) => ({ closed: true, points }))), 'm-bold': makeLayer('g', 'm-bold', 500, bold.map((points) => ({ closed: true, points }))) };
   const glyphs = { g: { layers } };
@@ -1471,8 +1481,7 @@ test('#461 slice 2b: forms the inline cannot draw, and shapes its checks refuse,
     ['a heavy H with a narrow counter', [[[0, 0], [140, 0], [140, 300], [290, 300], [290, 0], [430, 0], [430, 700], [290, 700], [290, 420], [140, 420], [140, 700], [0, 700]]], /cannot draw yet \(a stroke meets a crossing\)/],
     ['a stem with a 50-unit arm', [[[0, 0], [150, 0], [150, 300], [200, 300], [200, 400], [150, 400], [150, 700], [0, 700]]], /lands in an end wall/],
     ['overlapping paths', [[[0, 0], [100, 0], [100, 700], [0, 700]], [[50, 300], [300, 300], [300, 400], [50, 400]]], /the paths of g overlap; run removeOverlap first/],
-    // Fable's four wrong classes, one held by each check.
-    ['A: a stroke meeting itself', tabRing(400, 500, 100, 100, 200, 40), /cannot draw yet \(a stroke meets itself\)/],
+    // Three of Fable's four wrong classes, one held by each check (the fourth, a stroke meeting itself, is drawn: #514).
     ['B: a ring broken at its tab', tabRing(240, 500, 80, 60, 80, 80), /cannot draw yet \(nothing runs through the join\)/],
     ['C: a swallowed tab', tabRing(240, 500, 20, 100, 80, 0), /part of g near \d+, \d+ has no stroke; the inline would miss it/],
     ['D: a thin ring whose channel crosses its counter', tabRing(240, 500, 12, 20, 80, 40), /comes closer to the outline than one wall/],
@@ -1490,6 +1499,29 @@ test('#461 slice 2b: forms the inline cannot draw, and shapes its checks refuse,
   const tab = plan(tabRing(400, 700, 100, 100, 250, 300));
   assert.ok(tab.ok, tab.reason);
   assert.deepEqual(tab.loops.map((/** @type {any[]} */ l) => Math.sign(polygonArea(l))), [-1, 1], 'the channel is a hole, the island inside it ink');
+});
+
+test('#514: an inline draws a stroke that meets itself (P, b, e, 6, a ring with a tab in line with its foot), in masters that blend', () => {
+  const bowl = (/** @type {number} */ s, /** @type {number} */ y0, /** @type {number} */ y1) => [[s, y0 + s], [s, y1 - s], [400 - s, y1 - s], [400 - s, y0 + s]];
+  const letters = /** @type {Record<string, (s: number) => number[][][]>} */ ({
+    P: (s) => [[[0, 0], [s, 0], [s, 300], [400, 300], [400, 700], [0, 700]], bowl(s, 300, 700)],
+    b: (s) => [[[0, 0], [400, 0], [400, 420], [s, 420], [s, 700], [0, 700]], bowl(s, 0, 420)],
+    e: (s) => [[[0, 0], [400, 0], [400, s], [s, s], [s, 250 - s / 2], [400, 250 - s / 2], [400, 500], [0, 500]], bowl(s, 250 - s / 2, 500)],
+    6: (s) => [[[0, 0], [400, 0], [400, 420], [s, 420], [s, 700 - s], [400, 700 - s], [400, 700], [0, 700]], bowl(s, 0, 420)],
+  });
+  for (const [name, f] of Object.entries(letters)) for (const offset of [0, '0.1stem', '-0.1stem']) {
+    const g = inlineGlyph(f(60), f(100)), light = g.plan('m-light', { offset }), bold = g.plan('m-bold', { offset });
+    assert.ok(light.ok && bold.ok, `${name} at ${offset}: ${light.reason ?? bold.reason}`);
+    // One channel round the bowl with the ink inside it left as an island, not a slit that stops at the join.
+    assert.deepEqual(light.loops.map((/** @type {any[]} */ l) => Math.sign(polygonArea(l))).sort(), [-1, 1], `${name}: a channel and its island`);
+    assert.deepEqual(light.loops.map((/** @type {any[]} */ l) => l.length), bold.loops.map((/** @type {any[]} */ l) => l.length), `${name}: the same points in both masters`);
+    for (const t of [0, 0.5, 1]) for (const [i, l] of light.loops.entries()) {
+      const mid = l.map((/** @type {any} */ p, /** @type {number} */ k) => ({ x: p.x + t * (bold.loops[i][k].x - p.x), y: p.y + t * (bold.loops[i][k].y - p.y) }));
+      assert.equal(selfCrossings(mid), 0, `${name} at ${offset}, ${t} of the way: loop ${i} crosses itself`);
+    }
+  }
+  const tab = /** @type {any} */ (inline.plan(makeLayer('g', 'm', 500, tabRing(400, 500, 100, 100, 200, 40).map((points) => ({ closed: true, points }))), 'shape:*', {}, { unitsPerEm: 1000 }));
+  assert.ok(tab.ok, tab.reason);
 });
 
 test('#461 slice 2b: masters that join differently are refused, and the offset keeps its side in every master', () => {
