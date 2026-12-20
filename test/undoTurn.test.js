@@ -230,3 +230,18 @@ test('a step the agent undid and redid in the same answer is not called undone',
   await chatOf(s, [[['history', { action: 'undo' }], ['history', { action: 'redo' }], edit(610, 'A')], []]).send('look');
   assert.deepEqual(turnState(s.state, 1), { applied: 1, undone: 0, undid: [] });
 });
+
+test('undo and redo with nothing to take, and what they tell the app', async () => {
+  const s = fresh();
+  assert.deepEqual([s.tools.history('undo'), s.tools.history('redo')], [{ undo: null }, { redo: null }]);
+  await runCommand(s, 'edit createGlyph char=K -- New');
+  const seen = /** @type {string[]} */ ([]);
+  s.subscribe((/** @type {string} */ why) => seen.push(why));
+  s.tools.history('undo');
+  assert.deepEqual(seen, ['history', 'glyph'], 'the glyph in view went, so the view is told');
+  s.tools.edit([{ op: 'addMaster', args: { name: 'Wide', location: { wght: 900 }, copy: 'empty' } }], { why: 'Wide' });
+  await runCommand(s, 'master Wide');
+  seen.length = 0;
+  s.tools.history('undo');
+  assert.ok(seen.includes('master'), `the master in view went, so the view is told: ${seen}`);
+});
