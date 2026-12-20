@@ -253,6 +253,10 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
      * @template T @param {() => T} fn @returns {T}
      */
     asAgent(fn) { return api.asCaller('agent', fn, { untilSettled: true }); },
+    /** The chat starts answering a request: the steps its agent lands until endTurn carry this number. @returns {number} */
+    beginTurn() { s.turn = ++s.turns; return s.turn; },
+    /** The answer ended, however it ended. */
+    endTurn() { s.turn = null; },
     /** Tell listeners something changed outside the tools (an export was written). */
     notify(why) { emit(why); },
     /**

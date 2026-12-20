@@ -331,13 +331,13 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     chat.messages = trimToolImages(chat.messages);
     let pending = [...chat.messages, { role: 'user', content }];
     let rounds = 0, repairs = 0, refusals = 0, surfaceRounds = 0, rebound = false;
-    const undoAtStart = session.state?.undoStack?.length ?? 0;
+    const turnNo = session.beginTurn?.() ?? null;
     try {
       for (;;) {
         // Both stops keep the turn, closed with a note, as the edits already made stay in the font
         // and in undo: the next request then knows what happened.
         const stopWith = (why) => {
-          const labels = (session.state?.undoStack ?? []).slice(undoAtStart).map((e) => e.label);
+          const labels = (session.state?.undoStack ?? []).filter((e) => turnNo != null && e.turn === turnNo).map((e) => e.label);
           const done = labels.length ? `${labels.length} edit${labels.length === 1 ? '' : 's'} applied and kept in undo: ${labels.join('; ')}.` : 'No edits were applied.';
           const note = `${why} ${done}`;
           chat.messages = [...pending, { role: 'assistant', content: [{ type: 'text', text: `(${note})` }] }];
@@ -426,6 +426,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
       else emit({ type: 'error', code: err instanceof StreamError ? 'stream' : 'failed', message: String(err?.message ?? err), stack: err?.stack });
       return false;
     } finally {
+      session.endTurn?.();
       session.words?.note(null);
       if (request && (session.scriptLength?.() ?? 0) > requestAt) {
         session.noteLine?.(`# request: ${request.replace(/\s+/g, ' ').trim()}`, requestAt);

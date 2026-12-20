@@ -199,8 +199,9 @@ export async function proposalRecord(font, p, { now = Date.now() } = {}) {
     steps: p.steps, master: p.master, ...(p.allMasters !== undefined ? { allMasters: p.allMasters } : {}), defaultGlyph: p.defaultGlyph,
     glyphs, base, warnings: p.warnings,
     // Who proposed it (the caller kind), so a reopened proposal is still that caller's: an MCP client may
-    // reject its own after a restart, and the person's stays the person's.
-    ...(typeof p.by === 'string' ? { by: p.by } : {}),
+    // reject its own after a restart, and the person's stays the person's. One reopened as another caller's
+    // (the agent's, reopened as the person's) keeps its author.
+    ...(typeof p.by === 'string' ? { by: p.author ?? p.by } : {}),
     // Version 2 (issue #60): the project leaves the proposal writes, each with a hash of the value it
     // read, so a proposal reopened after an independent change to one of them is found stale.
     ...(p.reads && Object.keys(p.reads).length ? { version: 2, fieldHash: FIELD_HASH, reads: p.reads, fields: p.fields.map((f) => f.key) } : {}),

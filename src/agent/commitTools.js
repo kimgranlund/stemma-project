@@ -247,7 +247,8 @@ export function commitTools(shared) {
       }
       const viewId = glyphIdOf(s.font, s.glyph);
       const viewEpoch = viewIdEpoch();
-      const entry = { label: p.why, glyphs: {} };
+      // A proposal that waited has its maker in by (author, once reopened from a file); a direct edit is its caller's.
+      const entry = { label: p.why, ...(p.by ? shared.stepAuthor(p.author ?? p.by, who) : shared.stepAuthor(who)), glyphs: {} };
       const changes = {};
       // A renamed glyph is rounded against the glyph it was before the rename.
       const renamedFrom = new Map(Object.entries(p.renamed ?? {}).map(([from, to]) => [to, from]));
@@ -313,7 +314,9 @@ export function commitTools(shared) {
         emit('history');
         if (fell) emit('master');
         if (viewChanged || entry.order || entry.meta) emit('glyph');
-        return { [action]: entry.label };
+        // The agent is told when the step was not its own doing: the designer's, or one they accepted.
+        const others = who === 'agent' ? Object.fromEntries(['by', 'acceptedBy'].filter((k) => entry[k] && entry[k] !== who).map((k) => [k, callerLabel(entry[k])])) : {};
+        return { [action]: entry.label, ...others };
       }
       return { undo: s.undoStack.map((e) => e.label), redo: s.redoStack.map((e) => e.label) };
     },

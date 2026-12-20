@@ -1,0 +1,108 @@
+# Who made each undo step
+
+Status: spec.
+Purpose: An undo step says who made it, an agent's answer is undone in one go, and the agent is stopped once before it overwrites an edit it has not been told about.
+
+> Exported from the live design doc: https://claude.ai/artifact/UU1UqLW3Ux32YvBBNYgawR
+
+2026-12-20 · Issue #702
+
+## What happens on main today
+
+Reproduced at c2007f5:
+
+- An undo step holds a label and its glyphs, and nothing about who made it. Two edits for one request are two steps with nothing tying them together.
+- The agent read the n, the designer set its width to 700, and the agent's 610 then applied with no warning. The same happens after the designer undoes an agent's edit.
+- The agent's `undo` took back the designer's own last step, and its result did not say whose it was.
+
+Proposals are checked against changes made since (`commit` in `src/agent/commitTools.js`); direct edits are not.
+
+## The step's shape
+
+An undo step gains fields and loses none. It stays one object per edit, never merged or copied: the save state, the Node host and the decision cards hold steps by identity.
+
+| Field | Holds |
+|---|---|
+| `by` | The caller kind that made the edit (`src/core/policy.js`): for a proposal, the one that proposed it |
+| `acceptedBy` | The caller that accepted it, only on a proposal that waited |
+| `turn` | The id of the chat request the agent was answering, only on a step it landed itself |
+
+- `commit` already takes the caller its tool took before any wait, so `by` is right when a drag lands while `apply` waits on a worker. A canvas gesture takes the running caller, which is the person's outside a replay.
+- `turn` is a counter on the session. It is open only while the chat's `send` runs: set at its start, cleared in its `finally`. The chat stays busy until a running tool settles, so no tool of one request lands in the next. Below, "a call the chat makes" is the agent's call while a turn is open; evals without a chat, typed lines and replays are never one.
+- A session has one chat. A second one on the same session is not supported.
+- A proposal reopened from the project's files keeps its author for `by`, taken from the saved record, whichever caller it reopens as, and a save writes that author back. An author that is no caller kind reads as the person.
+- A replay runs most lines as the person, so it does not rebuild `by` or `turn`. The font digest does not read them, and the replay of recorded runs compares labels only.
+
+Shown: the Changes tab marks a step that is not the person's or the shell's ("Agent", "MCP client"). An agent's `undo` or `redo` answers with `by` ("the designer") when the step was not its own, and with `acceptedBy` when the designer accepted it. A proposal the designer made stays unmarked when the agent accepts it. The `history` list keeps its two lists of labels. The chat's note when it stops at a limit counts the turn's own steps, where today it counts the designer's too.
+
+The history files do not say who made a change yet: git keeps them, so in an open font repository that is published. It is an open question for Kim.
+
+## Undo a turn
+
+`history('undo', { turn })` takes back the steps of one turn, newest first; `redo` is its mirror. The command is `undo --turn`, for the turn the newest step belongs to.
+
+- It runs only when the turn's steps on the stack are the newest ones, with nothing between them. Otherwise it changes nothing and names the step in the way, as a decision card does.
+- It is written to the session script as that many plain `undo` lines: a replay cannot know the turn. `undo --turn` throws when the newest step has no turn or another step is in the way, so its `# failed` line fails again on replay.
+- A proposal the person accepted is not in the turn: accepting was their decision, and its card has an Undo. One the agent accepted when asked is.
+- After an answer that left steps, the chat shows "3 edits · Undo all", then "Redo all" once undone, until a new edit clears the redo steps. An answer that was stopped or failed shows it too, since its edits stay. The line is a decision card's closed row, with its link button (`docs/design/ui-components.md`).
+- Not covered: if the agent itself undid something during the turn, "Undo all" does not bring that back, and the line says so.
+
+The `history` tool's schema does not change: the model already undoes step by step.
+
+## Edits the agent has not seen
+
+**The list.** From the chat's first request, the session keeps the changes its agent has not been told about: each step that no call the chat makes lands, undoes or redoes (the chat marks its calls, so a script replayed during an answer is not one), as keys of what it changed. Steps are kept by reference when they land and compared only when the list is read, so a drag costs nothing more.
+
+| Part of a step | Keys |
+|---|---|
+| Glyphs, per master | width; each point, path, component, anchor and treatment by id |
+| Masters | each kerning pair and group; each metric |
+| Project fields | each field's leaf key |
+| Anything else that changed | the whole layer, glyph or master, so no change is without a key |
+
+Glyphs are keyed by id, so a rename is followed, and a glyph deleted and made again by name is a change to the whole glyph. A renumbering of point ids counts as the whole layer. A whole layer, glyph or master covers every key inside it. A change undone back to where it was leaves the list.
+
+**Tell.** The next request carries the list ahead of the words, and so does the next tool result during a turn: at most ten lines, such as "n Light: width 605 to 700 (Wider)", then a count of the rest.
+
+- A change is *told* once a model call has gone out with its line. The tools of one model answer all run before the model reads any result, so a line attached to the first result does not cover an edit in the second.
+- Lines past the ten stay untold and go with the next result.
+- Told changes leave the list for good when the chat keeps the turn. When a turn is dropped (stopped, refused or failed), what it was told goes back on the list, and the steps the agent made in it join the list. Nothing goes back when another font was opened in it. The lines on the last results of a turn that ends at a limit never went out, so they go with the next request.
+- A new chat or another font empties it.
+
+**Stop once.** An edit that a call the chat makes would apply directly is refused when it changes an untold key. The error names every such key with its value now (a layer with many is named once), and once it has gone out those keys are told, so the same edit sent again applies. An edit that touches other values applies.
+
+- The verdict is the caller policy's: `decide` gains `unseen: true` on an act, and the table a column for it. The agent, `mcp`, `web` and `ci` refuse in it; the person and the shell act directly. Every guest row is then as strict as the agent's, so `noLooser` gives the same answers as today. Only the chat's agent ever reaches it: doors propose, and a proposal has its own check.
+- It is asked on its own, after the diff and before the `$p` number is taken. The existing question stays after the number, since moving it would renumber the replays of saved scripts. `unseen` is passed only for an edit that would otherwise apply directly, so a large edit still becomes a proposal.
+- A stop has its own flag on the tool result, as a skill's refusal has, so it does not count as a malformed call.
+- `edit --plan` says when the real run would be stopped, and what it names counts as told.
+- The script keeps a stopped edit as `# not run (agent, unseen change): edit …`, which nothing reads as an act. The committed copy keeps only `# not run (agent) edit`.
+- A stopped edit leaves no handle, queued word, view change or undo step.
+
+**The limit.** Once told, the agent can still choose badly. Only a live run shows how it acts on the list.
+
+## Build order
+
+Each is its own pull request.
+
+1. `by`, `acceptedBy` and `turn` on the step; the Changes tab, the agent's undo result and the limit note.
+2. The chat marks its calls, so a script line replayed during an answer takes no turn; undo and redo of a turn: the session, the command and the chat line.
+3. The list, and telling the agent.
+4. The policy column, alone, with its dated entry beside the table in `docs/design/foundation-gaps.md`. No geometric case can reach this column, so the entry says that the unit test and the chat tests cover it.
+5. The stop.
+
+Checks in each: the model view (`evals/modelView.mjs`) is unchanged, all recorded runs replay, and every rule has a control that fails without it. The scripted chat tests cover:
+
+- a drag while a tool waits, and an edit made in the middle of a turn;
+- two edits in one model answer, with the designer's edit landing before the first;
+- a stopped and a failed turn, and a retry that applies;
+- one row for each part of a step in the table above;
+- a change undone back, and a glyph deleted and made again.
+
+In 5, the stop never fires in a recorded run or a reference solution. No geometric case can reach slices 3 and 5, which need a chat: the scripted chat tests assert the font's state in their place (X10). How the model acts on the list is unproven until a live run, which waits for Kim's word.
+
+Found and left alone: Stop does not stop calls of the same model answer that have not started; their edits land, and the list covers them.
+
+## Decisions
+
+- **2026-12-20. Kim chose the recommended option on all four questions (#702).** Cmd-Z keeps taking back one step, and "Undo all" in the chat takes back the answer. "Undo all" changes nothing when the designer has edited since, and names the edit. An agent about to overwrite an edit it has not been told about is stopped once and told. The agent may undo a step the designer made, and its result says whose it was.
+- **2026-12-20. The first slice's calls (#702).** The Changes tab leaves the shell's steps unmarked, since the shell is the designer at a keyboard. The history files do not say who made a change until Kim decides, since git keeps what they say.
