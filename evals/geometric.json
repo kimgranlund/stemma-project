@@ -8594,6 +8594,54 @@
    ]
   },
   {
+   "id": "image-trace-inline-wide",
+   "category": "image",
+   "request": "Trace this H with its inline, a channel a third as wide as the stroke, down the middle of each stroke.",
+   "images": [
+    "images/inline-h-wide.png"
+   ],
+   "calls": [
+    "reference {\"action\":\"calibrate\",\"image\":\"sha256:504853dfb00e234ea8e3db18ee24088dfce192329b30c8cc89e811d19ff2d0f1\",\"glyph\":\"H.inline\",\"height\":700,\"left\":0}",
+    "reference {\"action\":\"trace\",\"glyph\":\"H.inline\"}",
+    "reference {\"action\":\"compare\",\"glyph\":\"H.inline\"}"
+   ],
+   "expect": [
+    {
+     "result": "pass",
+     "equals": true
+    },
+    {
+     "pathCount": "H.inline/Light",
+     "equals": 1
+    },
+    {
+     "treatment": "H.inline/Light",
+     "type": "inline",
+     "count": 1
+    },
+    {
+     "ink": "H.inline/Light",
+     "y": 175,
+     "live": true,
+     "runs": 4,
+     "tolerance": 6
+    },
+    {
+     "ink": "H.inline/Light",
+     "x": 350,
+     "live": true,
+     "runs": 2,
+     "tolerance": 6
+    },
+    {
+     "matchesImage": "H.inline/Light",
+     "image": "images/inline-h-wide.png",
+     "live": true,
+     "minIou": 0.97
+    }
+   ]
+  },
+  {
    "id": "image-strokes-inline-again",
    "category": "image",
    "request": "Rebuild the inline H from its reference over the square filled with lines that is there now.",

@@ -300,7 +300,25 @@ test('#461 slice 3: inlineOf reads an inline H as its envelope plus the channel,
   // Near the limits (#537): a channel may be 0.8 of the wall beside it, and must run along half the strokes.
   const stems = (/** @type {number} */ across, /** @type {number} */ y0, /** @type {number} */ y1) => [70, 230].map((x) => [x - across / 2, y0, x + across / 2, y1]);
   assert.equal(inlineOf(maskOf(hInk, stems(16, 55, 305)), W, H).inline, true, 'a channel 0.73 of its wall is an inline');
-  assert.equal(inlineOf(maskOf(hInk, stems(18, 55, 305)), W, H).inline, false, 'a channel 0.86 of its wall is none');
+  // A wider channel, up to 1.5 walls, when no stroke is left bare and it keeps its width (#537).
+  assert.equal(inlineOf(maskOf(hInk, stems(18, 55, 305)), W, H).inline, true, 'a channel 0.86 of its wall is an inline');
+  const thirds = inlineOf(maskOf(hInk, [[60, 55, 80, 305], [220, 55, 240, 305], [80, 172.5, 220, 192.5]]), W, H);
+  assert.ok(thirds.inline && Math.abs(/** @type {number} */ (thirds.width) - 20) < 1, `an equal-thirds H is an inline ${thirds.width} px wide, drawn 20`);
+  assert.equal(inlineOf(maskOf(hInk, stems(26, 55, 305)), W, H).inline, true, 'a channel 1.5 of its wall is an inline');
+  assert.equal(inlineOf(maskOf(hInk, stems(28, 55, 305)), W, H).inline, false, 'a channel 1.75 of its wall is none');
+  // The same even, straight-sided eye in a pen's loop is none: its tails are bare, however short.
+  for (const eye of [18, 20, 22]) for (const tail of [8, 16, 64]) {
+    const x0 = 150 - eye / 2, x1 = 150 + eye / 2;
+    const l = inlineOf(maskOf([[x0 - 16, 60, x1 + 16, 300], [x0 - 16 - tail, 284, x0, 300], [x1, 284, x1 + 16 + tail, 300]], [[x0, 76, x1, 284]]), W, H);
+    assert.equal(l.inline, false, `a loop with a ${eye}-pixel eye and ${tail}-pixel tails is no inline`);
+  }
+  // One short bare spur is enough: 16 pixels of it on the equal-thirds H, whose walls are 20 wide.
+  const spur = inlineOf(maskOf([...hInk, [260, 100, 276, 120]], [[60, 55, 80, 305], [220, 55, 240, 305], [80, 172.5, 220, 192.5]]), W, H);
+  assert.equal(spur.inline, false, 'a wide channel beside a bare spur is no inline');
+  // Nor is a wide channel that swells from 14 to 24 pixels, with no stroke bare.
+  const swell = [70, 230].flatMap((x) => [[x - 7, 55, x + 7, 150], [x - 12, 150, x + 12, 305]]);
+  const swollen = inlineOf(maskOf(hInk, swell), W, H);
+  assert.equal(swollen.inline, false, `a channel that swells is no wide inline (${JSON.stringify({ ...swollen, envelope: null })})`);
   assert.equal(inlineOf(maskOf(hInk, stems(10, 90, 270)), W, H).inline, true, 'channels along 0.55 of the strokes are an inline');
   assert.equal(inlineOf(maskOf(hInk, stems(10, 100, 260)), W, H).inline, false, 'channels along 0.49 of the strokes are none');
   // The other eval images: none carries an inline.

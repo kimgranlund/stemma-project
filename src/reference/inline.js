@@ -10,8 +10,13 @@
 import { partsOf, distanceTo } from './bitmap.js';
 import { strokeWidths, quantile } from './brief.js';
 
-const THIN = 0.8; // a channel is narrower than the walls beside it: at most this share of the ink's own stroke (each wall)
-const LONG = 6; // and at least this many times as long as it is wide
+const THIN = 0.8; // a thin channel is narrower than the walls beside it: at most this share of the ink's own stroke (each wall)
+// A wider channel (#537) could be the eye of a pen loop, so it must also keep its width and leave no stroke bare once filled.
+const WIDE = 1.5; // at most this share of a wall
+const BARE = 1.5; // bare: under this many walls across once filled, as a loop's tails are
+const STUB = 0.25; // bare ridge this many walls long says no: a spur about 0.7 of a wall long, as a spur's first pixels are not bare
+const EVEN = 0.8; // its width at the narrowest tenth is at least this share of its width at the widest
+const LONG = 6; // a channel is at least this many times as long as it is wide
 const SHARE = 0.5; // an inline has channels along at least half the length of the strokes
 const MIDDLE = 0.35; // a channel's paper lies at least this share of the letter's stroke from its edge
 const BLOB = 0.7; // filled, the letter's stroke is under this share of its narrower side: it still has strokes
@@ -56,48 +61,67 @@ export function inlineOf(mask, width, height) {
   }
   const acrossOf = (/** @type {{ label: number, pixels: number }} */ h) => h.pixels / Math.max(1, (edge.get(h.label) ?? 0) / 2);
   const holes = parts.filter((h) => h.box.x0 > 0 && h.box.y0 > 0 && h.box.x1 < PW && h.box.y1 < PH);
-  const thin = holes.filter((h) => {
+  const upTo = (/** @type {number} */ most) => holes.filter((h) => {
     const across = acrossOf(h);
-    return 2 * (deepest.get(h.label) ?? 0) <= 2 * THIN * wall && across <= THIN * wall && h.pixels >= LONG * across * across;
+    return 2 * (deepest.get(h.label) ?? 0) <= 2 * most * wall && across <= most * wall && h.pixels >= LONG * across * across;
   });
-  if (!thin.length) return no;
-  const take = new Set(thin.map((h) => h.label));
-  const envelope = new Uint8Array(width * height);
-  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
-    const p = (y + 1) * PW + x + 1;
-    envelope[y * width + x] = !paper[p] || take.has(labels[p]) ? 1 : 0;
+  const thin = upTo(THIN), wide = upTo(WIDE);
+  const first = thin.length ? reading(thin) : no;
+  if (first.inline || wide.length === thin.length) return first;
+  const second = reading(wide, true);
+  return second.inline ? second : first;
+
+  /**
+   * The reading with these holes filled. careful: some are wide, so the tests for a pen loop apply.
+   * @param {typeof holes} filled @param {boolean} [careful] @returns {Inline}
+   */
+  function reading(filled, careful = false) {
+    const take = new Set(filled.map((h) => h.label));
+    const envelope = new Uint8Array(width * height);
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const p = (y + 1) * PW + x + 1;
+      envelope[y * width + x] = !paper[p] || take.has(labels[p]) ? 1 : 0;
+    }
+    // The letter's stroke, and how far in from its edge the channel lies.
+    const widths = strokeWidths(envelope, width, height, whole, 1);
+    const stroke = quantile(widths, 0.5);
+    if (careful) {
+      const bare = widths.filter((w) => w < BARE * wall).length; // a ridge pixel is about a pixel of stroke
+      const channel = new Uint8Array(width * height);
+      for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) channel[y * width + x] = take.has(labels[(y + 1) * PW + x + 1]) ? 1 : 0;
+      const ch = strokeWidths(channel, width, height, whole, 1);
+      if (bare > STUB * wall || quantile(ch, 0.1) < EVEN * quantile(ch, 0.9)) return no;
+    }
+    const toEdge = distanceTo(envelope.map((v) => 1 - v), width, height);
+    /** @type {number[]} */
+    const depth = [];
+    let chPixels = 0, chLength = 0;
+    /** @type {number[]} */
+    const across = [];
+    for (const h of filled) {
+      const w = acrossOf(h);
+      across.push(w);
+      chPixels += h.pixels;
+      chLength += h.pixels / Math.max(1, w);
+    }
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) if (take.has(labels[(y + 1) * PW + x + 1])) depth.push(toEdge[y * width + x]);
+    let inEnv = 0;
+    for (const v of envelope) inEnv += v;
+    // The strokes' length: the letter's area over its stroke.
+    const strokesLength = stroke > 0 ? inEnv / stroke : 0;
+    const channelWidth = quantile(across, 0.5);
+    const along = strokesLength ? chLength / strokesLength : 0;
+    const middle = stroke > 0 ? quantile(depth, 0.5) / stroke : 0;
+    const share = stroke > 0 ? channelWidth / stroke : 0;
+    const r2 = (/** @type {number} */ v) => Math.round(v * 100) / 100;
+    const read = { channels: filled.length, width: channelWidth, stroke, share: r2(share), along: r2(along), middle: r2(middle) };
+    // A heavy condensed O, 0 or D has a counter that is thin, long and centred too. Filled, such a
+    // letter is one blob whose stroke is about as wide as the letter; an H, or an O with an inline,
+    // keeps strokes much narrower than itself, so it is read as an inline and the blob is not.
+    // Judged on the largest part, so a line of letters is judged on one of them.
+    const big = partsOf(envelope, width, height).parts[0].box;
+    const strokes = stroke < BLOB * Math.min(big.x1 - big.x0, big.y1 - big.y0);
+    const inline = along >= SHARE && middle >= MIDDLE && strokes && chPixels > 0;
+    return inline ? { inline, envelope, ...read } : { ...no, ...read };
   }
-  // The letter's stroke, and how far in from its edge the channel lies.
-  const stroke = quantile(strokeWidths(envelope, width, height, whole, 1), 0.5);
-  const toEdge = distanceTo(envelope.map((v) => 1 - v), width, height);
-  /** @type {number[]} */
-  const depth = [];
-  let chPixels = 0, chLength = 0;
-  /** @type {number[]} */
-  const across = [];
-  for (const h of thin) {
-    const w = acrossOf(h);
-    across.push(w);
-    chPixels += h.pixels;
-    chLength += h.pixels / Math.max(1, w);
-  }
-  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) if (take.has(labels[(y + 1) * PW + x + 1])) depth.push(toEdge[y * width + x]);
-  let inEnv = 0;
-  for (const v of envelope) inEnv += v;
-  // The strokes' length: the letter's area over its stroke.
-  const strokesLength = stroke > 0 ? inEnv / stroke : 0;
-  const channelWidth = quantile(across, 0.5);
-  const along = strokesLength ? chLength / strokesLength : 0;
-  const middle = stroke > 0 ? quantile(depth, 0.5) / stroke : 0;
-  const share = stroke > 0 ? channelWidth / stroke : 0;
-  const r2 = (/** @type {number} */ v) => Math.round(v * 100) / 100;
-  const read = { channels: thin.length, width: channelWidth, stroke, share: r2(share), along: r2(along), middle: r2(middle) };
-  // A heavy condensed O, 0 or D has a counter that is thin, long and centred too. Filled, such a
-  // letter is one blob whose stroke is about as wide as the letter; an H, or an O with an inline,
-  // keeps strokes much narrower than itself, so it is read as an inline and the blob is not.
-  // Judged on the largest part, so a line of letters is judged on one of them.
-  const big = partsOf(envelope, width, height).parts[0].box;
-  const strokes = stroke < BLOB * Math.min(big.x1 - big.x0, big.y1 - big.y0);
-  const inline = along >= SHARE && middle >= MIDDLE && strokes && chPixels > 0;
-  return inline ? { inline, envelope, ...read } : { ...no, ...read };
 }
