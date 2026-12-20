@@ -379,10 +379,29 @@ function endWidth(widths, typical) {
   return Math.max(w, typical) <= RULE_GAP * Math.min(w, typical) ? typical : w;
 }
 
+/**
+ * The widths a straight stroke has at its two ends, on a line with the median of the slopes between points half the
+ * stroke apart and the median height, which a junction's wide places and the narrow places at a cut do not pull. Where
+ * few widths were read for the points given, a slope would be a guess: both ends take the usual width.
+ * @param {number[]} along the width at each point @param {number[]} given points at each end whose width was not read there
+ */
+function taperOf(along, given) {
+  const widths = along.slice(given[0], along.length - given[1]), n = widths.length, half = n >> 1;
+  const mid = (/** @type {number[]} */ v) => v.sort((a, b) => a - b)[v.length >> 1];
+  if (given[0] + given[1] > GUESSED * n) { const usual = mid([...along]); return [usual, usual]; }
+  const slope = mid(Array.from({ length: n - half }, (_, i) => (widths[i + half] - widths[i]) / half));
+  const start = mid(widths.map((w, i) => w - slope * i));
+  const most = FLARE * Math.max(...widths);
+  return [start - slope * given[0], start + slope * (n - 1 + given[1])].map((w) => Math.min(most, Math.max(1, w))); // a stroke to a point still needs a width
+}
+
 /** @param {number} ax @param {number} ay @param {number} bx @param {number} by */
 const turnOf = (ax, ay, bx, by) => Math.abs(Math.atan2(ax * by - ay * bx, ax * bx + ay * by)) * 180 / Math.PI;
 
 const HOOK = 1.2; // widths from a free end within which a square cut bends the thinned line
+const GUESSED = 2; // points given for each width read past which a straight stroke's taper is not known
+const FLARE = 1.3; // times the largest width read that a taper may come to at an end
+const WIDE_END = 1.1; // times the usual width past which an end is measured by its own width
 const BEYOND = 2; // pixels outside a stroke's sides where ink means it bends
 const KNOT = 6; // pixels: a chain no longer than this is not a stroke
 const NEAR = 2; // pixels from an end with a knot within which another stroke's line means the end lies on it
@@ -698,13 +717,18 @@ export function readStrokes(mask, W, H, box, tf, { maxHole = 60, minInk = 80, re
     let pts = smoothed(chain, w);
     let along = chain.map((p) => 2 * dist[p]);
     const typical = [...along].sort((a, b) => a - b)[along.length >> 1];
+    /** The stroke's width at an end: a wide end's corner reaches further in than the usual width says. @param {number} end */
+    const wideAt = (end) => { const k = Math.min(along.length - 1, Math.round(1.5 * typical)); const v = along[end ? along.length - 1 - k : k]; return v > WIDE_END * typical ? v : typical; };
+    /** Points at each end whose width was not read there. */
+    const given = [0, 0];
     /** How far each end lies from the ink's edge, where it was set straight. @type {(number | null)[]} */
     const short = [0, 1].map((end) => {
-      const set = !loop && free(chain, end) ? straightened(pts, end === 1, typical, inInk) : null;
+      const set = !loop && free(chain, end) ? straightened(pts, end === 1, wideAt(end), inInk) : null;
       if (!set) return null;
       // The width read in the hook is a corner's, not the stroke's.
       const n = along.length, w0 = endWidth(end ? along.slice(n - 1 - set.to, n - set.from).reverse() : along.slice(set.from, set.to + 1), typical);
       for (let k = 0; k < set.from; k++) along[end ? n - 1 - k : k] = w0;
+      given[end] = set.from;
       return set.short;
     });
     // Thinning stops a free end about half a width short of the ink's edge; a butt cap needs it back.
@@ -715,6 +739,8 @@ export function readStrokes(mask, W, H, box, tf, { maxHole = 60, minInk = 80, re
         return Array.from({ length: Math.round(d) }, (_, k) => /** @type {XY} */ ([a[0] + u[0] * (k + 1), a[1] + u[1] * (k + 1)]));
       };
       const head = reach[0] && free(chain, 0) ? out(0).reverse() : [], tail = reach[1] && free(chain, 1) ? out(1) : [];
+      given[0] += head.length;
+      given[1] += tail.length;
       pts = [...head, ...pts, ...tail];
       along = [...head.map(() => along[0]), ...along, ...tail.map(() => along[along.length - 1])];
     }
@@ -724,8 +750,10 @@ export function readStrokes(mask, W, H, box, tf, { maxHole = 60, minInk = 80, re
     if (length < Math.max(8, 1.2 * median)) continue;
     const fit = fitted(pts, nodePlaces(pts, { minGap: Math.max(8, Math.round(median * 0.6)), loop }), { tol: Math.max(1.5, median * 0.12) });
     const near = (/** @type {number} */ i) => { const a = along.slice(Math.max(0, i - 3), i + 4).sort((x, y) => x - y); return a[a.length >> 1]; };
-    // A junction widens the axis's reach; a node's width stays within 0.6 and 1.25 of the stroke's median.
-    const widths = fit.nodes.map(([i]) => Math.min(median * 1.25, Math.max(median * 0.6, near(i))));
+    // A junction widens the axis's reach, so a node's width stays within 0.6 and 1.25 of the stroke's median. A straight
+    // stroke may narrow by more, and its line is fitted past such places.
+    const straight = fit.segs.length === 1 && fit.segs[0].line;
+    const widths = straight ? taperOf(along, given) : fit.nodes.map(([i]) => Math.min(median * 1.25, Math.max(median * 0.6, near(i))));
     read.push({ chain, pts, fit, median, widths, length, loop });
   }
   // The rules: stroke widths that repeat, clustered where neighbours differ by under 18%.
@@ -747,8 +775,8 @@ export function readStrokes(mask, W, H, box, tf, { maxHole = 60, minInk = 80, re
     // Each node's width goes to the nearest rule within 18%: what is left varying is contrast, not noise.
     const ruleOf = (/** @type {number} */ v) => rules.reduce((best, r) => (Math.abs(r.width - v) < Math.abs(best - v) ? r.width : best), Infinity);
     s.widths = s.widths.map((v) => { const r = ruleOf(v); return Math.abs(r - v) <= v * (RULE_GAP - 1) ? r : v; });
-    // One segment cannot carry a width change cleanly (its offset sides bow past their nodes), so it keeps one width.
-    const varies = !(monoline && rule) && s.widths.length > 2 && Math.max(...s.widths) / Math.min(...s.widths) > 1.35;
+    // One curve cannot carry a width change cleanly (its offset sides bow past their nodes), so it keeps one width; a straight piece can.
+    const varies = !(monoline && rule) && (s.widths.length > 2 || s.fit.segs[0].line) && Math.max(...s.widths) / Math.min(...s.widths) > 1.35;
     const { points, widths, closed } = toPoints(s.pts, s.fit, s.widths, U, s.loop, Math.max(1, SHIFT * s.median) * tf.scale);
     const shut = closed ? { closed: true } : {};
     const pixels = s.chain.map((p) => /** @type {XY} */ ([(p % w) + box.x0, ((p / w) | 0) + box.y0]));
