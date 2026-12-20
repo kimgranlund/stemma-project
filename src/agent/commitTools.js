@@ -115,6 +115,13 @@ export function readOnlyRefusal(tool, caller, what) {
   return new Error(`${tool}: ${callerLabel(caller)} may not ${what}: it reads, checks and exports, and never changes the font or its folder. Make the change in Stemma, or with the stemma binary without --ci, and commit the result.`);
 }
 
+/** The glyph order now and as applyGlyphChanges would leave it: names the given order lacks go last. @param {string[]} now @param {string[] | null} order @param {Record<string, any>} changes */
+function orderStep(now, order, changes) {
+  if (!order) return {};
+  const listed = new Set(order);
+  return { order: { before: now, after: [...order, ...now.filter((n) => !listed.has(n) && !(n in changes && !changes[n]))] } };
+}
+
 /** shared: the session's state and helpers, built by createSession in session.js. */
 export function commitTools(shared) {
   const { s, emit, finish, diffGlyphs, applyGlyphChanges, newlyBrokenComponents, componentRefusal, metaDiff, metaStale, staleReads, keepMasterInView, ensureView, pruneSelection, viewIdEpoch } = shared;
@@ -269,7 +276,7 @@ export function commitTools(shared) {
       const accepted = Object.keys(changes);
       if (mastersAfter) entry.masters = { before: s.font.masters, after: mastersAfter };
       // The chat's agent is stopped once before it writes over a change it has not been told of, whether it edits or accepts (unseen.js).
-      const unseen = turn == null ? null : shared.unseen.meets({ ...entry, ...(meta ? { meta } : {}) });
+      const unseen = turn == null ? null : shared.unseen.meets({ ...entry, ...(meta ? { meta } : {}), ...orderStep(Object.keys(s.font.glyphs), order, changes) });
       const asked = unseen && decide(who, { glyphs: accepted.length, unseen: true }, settingsOf(s.font).agent);
       if (asked?.verdict === 'refuse') throw new UnseenChange(/** @type {string} */ (asked.reason), unseen);
       s.proposals.delete(p.id);

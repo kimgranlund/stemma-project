@@ -8,6 +8,8 @@ import { ulid } from '../core/ids.js';
 
 /** checkpoint, checkpoints and restore over a file service's store, session and save. */
 export function checkpointTools({ session, store, now, save, projectId, forceFull = () => {} }) {
+  /** The last checkpoint a restore took, and the font it holds: every change makes a new font object. @type {{ font: any, name: string, taken: { checkpoint: string } } | null} */
+  let safety = null;
   const requireStore = (what) => { if (!store.readFiles) throw new Error(`${what}: this store cannot read project files.`); };
 
   async function readCheckpoints() {
@@ -53,7 +55,13 @@ export function checkpointTools({ session, store, now, save, projectId, forceFul
     if (!plan.project && !Object.keys(plan.args.glyphs).length && Object.keys(session.font.glyphs).join('\n') === c.order.filter((n) => session.font.glyphs[n]).join('\n')) {
       return { restored: c.name, unchanged: true, scope: plan.scope, note: `Every glyph${plan.scope === 'glyphs only' ? '' : ' and project field'} is already as it was at this checkpoint.`, notes: plan.notes };
     }
-    const before = await checkpoint({ name: `Before restore ${c.name}`, why: `Taken automatically before restoring ${c.name}` });
+    const name = `Before restore ${c.name}`;
+    const held = safety?.font === session.font && safety.name === name ? safety : null;
+    const { glyphs } = session.font;
+    const before = held ? held.taken : await checkpoint({ name, why: `Taken automatically before restoring ${c.name}` });
+    // An agent's restore that is stopped (src/agent/unseen.js) and sent again finds the font as it was, and this checkpoint of it.
+    // Not when an edit landed during the save, which is not in the checkpoint: every edit copies the glyph map, and the save does not.
+    safety = held ?? (session.font.glyphs === glyphs ? { font: session.font, name, taken: before } : null);
     // The masters go back first, so restoreGlyphs finds a layer slot for every master it restores.
     const steps = [...(plan.project ? [{ op: 'restoreProject', args: plan.project }] : []), { op: 'restoreGlyphs', args: plan.args }];
     const r = session.tools.edit(steps, { why: `Restore ${c.name}`, caller, turn });

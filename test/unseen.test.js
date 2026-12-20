@@ -348,10 +348,11 @@ test('one step that changes many kerning pairs is one part of a line: four named
   assert.deepEqual(note(1, 4), ['- Light: kerning a0 b0 -10 to -20; kerning a0 b1 -10 to -20; kerning a0 b2 -10 to -20; kerning a0 b3 -10 to -20 (Looser)']);
   assert.deepEqual(note(1, 5), ['- Light: 5 kerning pairs changed: a0 b0, a0 b1, a0 b2, a0 b3 and 1 more (Looser)']);
   // Work that grew with the square of the pairs took 33 seconds here; this takes a fraction of one.
-  const start = performance.now();
+  // Measured against a quarter of the pairs, best of three, so a slow machine does not matter: 4 times the pairs takes about 4 times as long, not 16.
   assert.deepEqual(note(200, 200), ['- Light: 40000 kerning pairs changed: a0 b0, a0 b1, a0 b2, a0 b3 and 39996 more (Looser)']);
-  const took = performance.now() - start;
-  assert.ok(took < 5000, `${Math.round(took)} ms for 40,000 pairs`);
+  const took = (/** @type {number} */ rows) => Math.min(...[0, 1, 2].map(() => { const start = performance.now(); note(rows, 200); return performance.now() - start; }));
+  const [some, all] = [took(50), took(200)];
+  assert.ok(all < 10 * some, `${Math.round(all)} ms for 40,000 pairs, ${Math.round(some)} ms for 10,000`);
 });
 
 // ---------------------------------------------------------------- stop once
@@ -433,6 +434,93 @@ test('what covers what: a renumbered layer, a new or deleted glyph, and two hand
   assert.match((await meets((_, s) => s.tools.edit([add('s7')], { why: 'Mine' }), add('s2')) ?? [])[0], /^- n Light: points added: h23, n22, h24 \(Mine\)$/, 'where a point lands depends on the others of its path');
   assert.deepEqual(await meets((run) => run('edit setWidth width=700 --master Bold -- Wider'), { op: 'deleteMaster', args: { master: 'Bold' } }), ['- n Bold: width 600 to 700 (Wider)'], 'deleting a master covers what changed in it');
   assert.match((await meets((_, s) => s.tools.edit([{ op: 'setDerivedStyle', args: { target: 'm-light', recipe: { angle: 9 } } }], { why: 'Slant' }), { op: 'setDerivedStyle', args: { target: 'm-light', recipe: { angle: 12 } } }) ?? [])[0], /^- font: derived styles changed \(Slant\)$/);
+});
+
+test('a write that puts the glyph order back over the designer\'s reorder is stopped, also where it adds a glyph; one that keeps it is not', async () => {
+  const order = (/** @type {any} */ s, /** @type {string[]} */ names, /** @type {Record<string, any>} */ glyphs, /** @type {any} */ opts) => s.tools.edit([{ op: 'restoreGlyphs', args: { glyphs, order: names } }], opts);
+  const width = (/** @type {any} */ g, /** @type {number} */ w) => ({ ...g, layers: Object.fromEntries(Object.entries(g.layers).map(([m, l]) => [m, { ...l, width: w }])) });
+  const meets = (/** @type {string[]} */ names, /** @type {(s: any) => Record<string, any>} */ glyphs, theirs = ['v', 'n', 'o']) => {
+    const s = fresh();
+    s.unseen.begin();
+    order(s, theirs, { v: width(s.font.glyphs.v, 555) }, { why: 'Reorder' });
+    assert.deepEqual(Object.keys(s.font.glyphs), theirs);
+    try { s.asCaller('agent', () => order(s, names, glyphs(s), { why: 'Chat' }), { turn: 1 }); return null; } catch (err) { if (err.name !== 'UnseenChange') throw err; return err.message.split('\n').slice(1, -1); }
+  };
+  const n = (/** @type {any} */ s) => ({ n: width(s.font.glyphs.n, 640) });
+  assert.deepEqual(await meets(['n', 'o', 'v'], n), ['- font: glyph order changed (Reorder)']);
+  assert.deepEqual(await meets(['n', 'o', 'v', 'k'], (s) => ({ k: { ...s.font.glyphs.n, id: 'k-id', name: 'k', unicodes: [] } })), ['- font: glyph order changed (Reorder)']);
+  // Both in one stop, where the glyph it deletes was changed too.
+  assert.deepEqual((await meets(['n', 'o'], () => ({ v: null }), ['o', 'n', 'v']))?.slice(-1), ['- font: glyph order changed (Reorder)']);
+  assert.equal(await meets(['v', 'n', 'o'], n), null);
+  assert.equal(await meets(['v', 'n', 'o', 'k'], (s) => ({ k: { ...s.font.glyphs.n, id: 'k-id', name: 'k', unicodes: [] } })), null);
+});
+
+test('a reorder is told and kept from being undone whatever else its step did; a rename or a new glyph moves nothing', async () => {
+  const run = (/** @type {any} */ s, /** @type {string[]} */ order, /** @type {any} */ glyphs, /** @type {any} */ opts) => {
+    const r = s.tools.edit([{ op: 'restoreGlyphs', args: { glyphs, order } }], opts);
+    if (r.proposal) s.tools.commit(r.proposal);
+  };
+  const more = (/** @type {any} */ s, /** @type {number} */ n) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`k${i}`, { ...s.font.glyphs.n, id: `k-${i}`, name: `k${i}`, unicodes: [] }]));
+  for (const n of [1, 25]) {
+    const s = fresh();
+    s.unseen.begin();
+    run(s, ['v', 'n', 'o'], more(s, n), { why: 'Sort' });
+    const width = { n: { ...s.font.glyphs.n, layers: { ...s.font.glyphs.n.layers, 'm-light': { ...s.font.glyphs.n.layers['m-light'], width: 640 } } } };
+    assert.throws(() => s.asCaller('agent', () => run(s, ['n', 'o', 'v'], width, { why: 'Chat' }), { turn: 1 }), /- font: glyph order changed \(Sort\)/, `with ${n} new`);
+  }
+  /** The designer sorts v first, changing o, after the agent's proposal if there is one; then the agent acts. */
+  const sorted = (/** @type {any[]} */ steps, /** @type {boolean} */ held) => {
+    const s = fresh(), agent = (/** @type {() => any} */ fn) => s.asCaller('agent', fn, { turn: 1 });
+    s.unseen.begin();
+    const p = held ? agent(() => s.tools.edit(steps, { why: 'Held', propose: true })).proposal : null;
+    s.tools.edit([{ op: 'renameGlyph', args: { glyph: 'v', to: 'vee' } }], { why: 'Name' });
+    s.unseen.tell();
+    run(s, ['vee', 'n', 'o'], { o: { ...s.font.glyphs.o, unicodes: ['00F8'] } }, { why: 'Sort' });
+    try { agent(() => (p ? s.tools.commit(p) : s.tools.edit(steps, { why: 'Chat', propose: false }))); return null; } catch (err) { if (err.name !== 'UnseenChange') throw err; return err.message.split('\n').slice(1, -1); }
+  };
+  assert.deepEqual(sorted([{ op: 'setWidth', glyph: 'n', args: { width: 640 } }], true), ['- font: glyph order changed (Sort)'], 'the proposal\'s order has no vee, which would go last');
+  assert.equal(sorted([{ op: 'deleteGlyph', args: { glyph: 'vee' } }], false), null, 'a delete moves no other glyph');
+  // The glyph that moved is then renamed, in the same step or the next, or deleted and brought back: the reorder is still told.
+  const order = /- font: glyph order changed/;
+  for (const steps of [1, 2]) {
+    const s = fresh();
+    s.unseen.begin();
+    const sort = { op: 'restoreGlyphs', args: { glyphs: { o: { ...s.font.glyphs.o, unicodes: ['00F8'] } }, order: ['v', 'n', 'o'] } }, name = { op: 'renameGlyph', args: { glyph: 'v', to: 'vee' } };
+    for (const edit of steps === 1 ? [[sort, name]] : [[sort], [name]]) s.tools.edit(edit, { why: 'Sort' });
+    assert.deepEqual(Object.keys(s.font.glyphs), ['vee', 'n', 'o']);
+    assert.throws(() => s.asCaller('agent', () => run(s, ['n', 'o', 'vee'], { n: { ...s.font.glyphs.n, unicodes: ['00F1'] } }, { why: 'Chat' }), { turn: 1 }), order, `renamed in ${steps}`);
+  }
+  const d = fresh();
+  d.unseen.begin();
+  run(d, ['v', 'n', 'o'], { o: { ...d.font.glyphs.o, unicodes: ['00F8'] } }, { why: 'Sort' });
+  d.tools.edit([{ op: 'deleteGlyph', args: { glyph: 'v' } }], { why: 'Drop' });
+  assert.match(d.unseen.tell() ?? '', order);
+  // Moved and moved back, with a glyph added between, is no change of order.
+  const s = fresh();
+  s.unseen.begin();
+  const wide = (/** @type {number} */ w) => ({ o: { ...s.font.glyphs.o, layers: { ...s.font.glyphs.o.layers, 'm-light': { ...s.font.glyphs.o.layers['m-light'], width: w } } } });
+  run(s, ['v', 'n', 'o'], wide(555), { why: 'Sort' });
+  run(s, ['n', 'o', 'v', 'k0'], more(s, 1), { why: 'Back' });
+  assert.doesNotMatch(s.unseen.tell() ?? '', /glyph order/);
+  // The agent swaps two names over a reorder: no glyph moves.
+  run(s, ['v', 'k0', 'n', 'o'], wide(560), { why: 'Sort again' });
+  const rename = (/** @type {string} */ glyph, /** @type {string} */ to) => ({ op: 'renameGlyph', args: { glyph, to } });
+  const r = s.asCaller('agent', () => s.tools.edit([rename('v', 'x'), rename('n', 'v'), rename('x', 'n')], { why: 'Swap' }), { turn: 1 });
+  if (r.proposal) s.asCaller('agent', () => s.tools.commit(r.proposal), { turn: 1 });
+  assert.deepEqual(Object.keys(s.font.glyphs), ['n', 'k0', 'v', 'o']);
+});
+
+test('a stop names ten glyphs with what changed, then a hundred by name, then counts', () => {
+  const { font } = fresh();
+  const glyph = (/** @type {number} */ i, /** @type {number} */ w) => ({ ...font.glyphs.n, id: `g${i}`, name: `g${i}`, layers: { 'm-light': { ...font.glyphs.n.layers['m-light'], width: w } } });
+  const { held, unseen } = listOf(font);
+  const N = 130;
+  held.font = /** @type {any} */ ({ ...font, glyphs: Object.fromEntries(Array.from({ length: N }, (_, i) => [`g${i}`, glyph(i, 700)])) });
+  for (let i = 0; i < N; i++) unseen.moved({ label: 'Wider', glyphs: { [`g${i}`]: { before: glyph(i, 600), after: glyph(i, 700) } } }, 'redo', false);
+  const said = unseen.meets({ label: 'Own', glyphs: Object.fromEntries(Array.from({ length: N }, (_, i) => [`g${i}`, { before: glyph(i, 700), after: glyph(i, 710) }])) }) ?? [];
+  assert.equal(said.length, 11);
+  assert.match(said[10], /^and in 120 more: g10 Light, .*, g109 Light and 20 more$/);
+  assert.equal(unseen.tell(), null, 'all of them count as told');
 });
 
 test('a stop is no malformed call: three in a row do not end the answer', async () => {

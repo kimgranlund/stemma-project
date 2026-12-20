@@ -25,7 +25,7 @@ const NAMED = 4;
 const MANY = 20;
 /** How long one name, label or value may be. A line is never cut, since all it stands for counts as told: past NAMED it counts. */
 const WORDS = 60;
-/** How many glyphs a step that changed many names. */
+/** How many glyphs a step that changed many names, and how many a stop names past its lines. */
 const GLYPHS = 100;
 const SEP = '\u0000';
 const key = (/** @type {string[]} */ ...parts) => parts.join(SEP);
@@ -113,6 +113,19 @@ function touched(a, b, without) {
 }
 
 /**
+ * Whether glyphs both orders hold change places: one added, deleted or renamed does not move the others.
+ * @param {string[]} from @param {string[]} to @param {Map<string, { a?: any, b?: any }>} [byId] the glyphs changed between them, which a rename is followed by
+ */
+function reordered(from, to, byId = new Map()) {
+  const was = new Map(), now = new Map();
+  for (const [id, { a, b }] of byId) if (a && b && a.name !== b.name) { was.set(a.name, id); now.set(b.name, id); }
+  const old = from.map((n) => was.get(n) ?? n), here = to.map((n) => now.get(n) ?? n);
+  const [inOld, inHere] = [new Set(old), new Set(here)];
+  const stayed = here.filter((n) => inOld.has(n));
+  return old.filter((n) => inHere.has(n)).some((n, i) => n !== stayed[i]);
+}
+
+/**
  * Every value a step changed, by key, with its value before. way: 'redo' for a step that landed or came back,
  * 'undo' for one taken back. A master that came or went is its own key, which covers its layer in every glyph.
  * @param {UndoStep} step @param {'undo' | 'redo'} way @param {ReadonlySet<string> | null} [only] read these glyphs alone, each value by value however many the step changed @returns {Map<string, any>}
@@ -136,7 +149,7 @@ function stepValues(step, way, only = null) {
   else for (const [, { a, b }] of changed) add(changedValues(glyphValues(a, b), glyphValues(b, a)));
   if (step.masters) add(changedValues(masterValues(step.masters[from], step.masters[to]), masterValues(step.masters[to], step.masters[from])));
   for (const k of step.meta?.keys ?? []) out.set(key('font', k), step.meta[from]?.[k]);
-  if (step.order && changed.length <= MANY && !changed.some(([, { a, b }]) => !a || !b || a.name !== b.name)) out.set(key('order'), step.order[from]);
+  if (step.order && reordered(step.order[from], step.order[to], byId)) out.set(key('order'), step.order[from]);
   return out;
 }
 
@@ -214,7 +227,10 @@ export function createUnseen({ font }) {
       const parts = k.split(SEP);
       const now = parts[0] === 'font' ? PROJECT_FIELDS[/** @type {keyof typeof PROJECT_FIELDS} */ (parts[1])].get(f)
         : parts[0] === 'many' ? { ...item.was, state: states.get(k) } : values.get(k);
-      if (parts[0] === 'many' ? item.was.state === now.state : same(item.was, now)) items.delete(k); // changed back
+      // An order is back only while every glyph the agent knew is there by its name: one renamed or gone since may be the one that moved.
+      const back = parts[0] === 'many' ? item.was.state === now.state
+        : parts[0] === 'order' ? !reordered(item.was, now) && item.was.every((/** @type {string} */ n) => Object.hasOwn(f.glyphs, n)) : same(item.was, now);
+      if (back) items.delete(k);
       else out.set(k, { ...item, now });
     }
     return out;
@@ -273,7 +289,7 @@ export function createUnseen({ font }) {
       for (const [k, { now }] of said) named.set(k, now);
       const lines = unseenLines(said, font());
       const rest = lines.slice(LINES);
-      return [...lines.slice(0, LINES).map((l) => l.text), ...(rest.length ? [`and in ${rest.length} more: ${rest.map((l) => l.head).join(', ')}`] : [])];
+      return [...lines.slice(0, LINES).map((l) => l.text), ...(rest.length ? [`and in ${rest.length} more: ${rest.slice(0, GLYPHS).map((l) => l.head).join(', ')}${rest.length > GLYPHS ? ` and ${rest.length - GLYPHS} more` : ''}`] : [])];
     },
     /** The answer ended. kept: the chat keeps it. A dropped one's words are gone, so what it told, and what it changed, is untold again. @param {boolean} kept */
     end(kept) {
