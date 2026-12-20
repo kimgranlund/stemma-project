@@ -1637,6 +1637,27 @@ test('#514: an inline draws a K, whose leg ends on its arm close to where the ar
   assert.equal(both[0].loops[0].length, both[1].loops[0].length, 'the same points in both masters');
 });
 
+test('#695: masters whose corners match in order but not in place are refused where the inline between them would tangle', () => {
+  // A square 4 whose stroke turns three times, any of the turns rounded to a radius; each rounded corner is seven points.
+  const soft = (/** @type {number[][]} */ pts, /** @type {Record<number, number>} */ radii) => pts.flatMap((p, i) => {
+    const r = radii[i], a = pts[(i + pts.length - 1) % pts.length], b = pts[(i + 1) % pts.length];
+    if (!r) return [p];
+    return Array.from({ length: 7 }, (_, k) => [0, 1].map((q) => p[q] + r * (1 - Math.sin((k * Math.PI) / 12)) * Math.sign(a[q] - p[q]) + r * (1 - Math.cos((k * Math.PI) / 12)) * Math.sign(b[q] - p[q])));
+  });
+  const four = (/** @type {number} */ a, /** @type {number} */ b, /** @type {number} */ c) => [
+    soft([[330, 0], [330, 170], [450, 170], [450, 230], [330, 230], [330, 700], [0, 700], [0, 170], [270, 170], [270, 0]], { 5: a && a + 30, 6: b && b + 30, 7: c && c + 30 }),
+    soft([[60, 230], [60, 640], [270, 640], [270, 230]], { 0: c && c - 30, 1: b && b - 30, 2: a && a - 30 }),
+  ];
+  // Each master keeps one sharp corner: the last turn in one, the first in the other. Rounded to 130, the channel is clean
+  // half way between them and tangled on either side.
+  for (const r of [110, 130]) for (const [g, params] of [inlineGlyph(four(r, r, 0), four(0, r, r))].flatMap((g) => /** @type {[any, any][]} */ ([[g, {}], [g, { end: 'through' }]]))) {
+    assert.ok(g.plan('m-light', params).ok, g.plan('m-light', params).reason);
+    assert.match(g.plan('m-bold', params).reason, /would cross itself between the first master and Bold, near \d+, \d+: their strokes turn in different places/);
+  }
+  // Each draws with a master like itself, and so do masters whose corners are in the same places.
+  for (const f of [four(110, 110, 0), four(0, 110, 110), four(0, 0, 0)]) assert.ok(inlineGlyph(f).plan('m-bold').ok);
+});
+
 test('#461 slice 2b: masters that join differently are refused, and the offset keeps its side in every master', () => {
   // The same eight points, read as a T in Light and as a bent stroke (a corner, no meet) in Bold.
   const H = INLINE_SHAPES.H[0];
