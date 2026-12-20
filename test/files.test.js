@@ -288,6 +288,28 @@ test('checkpoint, edit, restore: every glyph comes back exactly, as one undo ste
   await assert.rejects(run('restore nothing'), /no checkpoint "nothing"/);
 });
 
+test('a restore the agent sends again after a stop takes no second safety checkpoint; any other restore takes its own', async () => {
+  const { session, run } = setup();
+  await run('checkpoint base');
+  await run('edit setWidth width=690 -- Wide');
+  await run('checkpoint other');
+  session.unseen.begin();
+  await run('edit setWidth width=700 -- Wider');
+  const restore = (/** @type {string} */ name) => session.asCaller('agent', () => run(`restore ${name}`), { turn: 1 });
+  /** The safety checkpoints so far. */
+  const safety = async () => (await run('checkpoints')).map((/** @type {any} */ x) => x.name).filter((/** @type {string} */ n) => n.startsWith('Before')).map((/** @type {string} */ n) => n.slice('Before restore '.length));
+  await assert.rejects(restore('other'), /Not run, and the font was not changed/);
+  await assert.rejects(restore('base'), /Not run, and the font was not changed/);
+  assert.deepEqual(await safety(), ['other', 'base'], 'each is named for its own restore');
+  session.unseen.tell(); // the stops' results went out
+  const r = await restore('base');
+  assert.deepEqual([r.applied, r.safety], [true, 'Before restore base']);
+  assert.deepEqual(await safety(), ['other', 'base'], 'the same restore, sent again');
+  await run('undo');
+  await run('restore base');
+  assert.deepEqual(await safety(), ['other', 'base', 'base'], 'a later restore is another act');
+});
+
 test('restore over the agent\'s review threshold is a proposal', async () => {
   const { session, run } = setup();
   await run('checkpoint base');

@@ -75,8 +75,9 @@ Glyphs are keyed by id, so a rename is followed, and a glyph deleted and made ag
 - The verdict is the caller policy's: `decide` gains `unseen: true` on an act, and the table a column for it. The agent, `mcp`, `web` and `ci` refuse in it; the person and the shell act directly. Every guest row is then as strict as the agent's, so `noLooser` gives the same answers as today. Only the chat's agent ever reaches it: doors propose, and the person accepts.
 - It is asked where a change lands (`commit`), so it covers an edit and the agent accepting a proposal, its own or another's, once everything else has let the change through. A large edit still becomes a proposal. A stopped edit gives its `$p` number back, since nothing holds it yet; a stopped accept leaves the proposal open.
 - A path's list of points is one value, so two hands adding points to one path do meet: where a point lands depends on the points around it.
-- The error names ten glyphs or masters in full and the rest by name, and all of them count as told. What a glyph or master named as a whole covers is told with it.
-- A stopped `restore` has already written its "Before restore" checkpoint, so sending it again writes a second one; both hold the font as it was.
+- The error names ten glyphs or masters in full and up to a hundred more by name, then counts; all of them count as told. What a glyph or master named as a whole covers is told with it.
+- A stopped `restore` has already written its "Before restore" checkpoint; sent again on the same font, it uses that one.
+- A write that would put glyphs in another place over an untold reorder is stopped too, also when it adds, deletes or renames glyphs.
 - A stop has its own flag on the tool result, as a skill's refusal has, so it does not count as a malformed call.
 - No tool of the model's plans an edit, so `edit --plan`, which only a typed line takes, has nothing to say of it.
 - The script keeps a stopped edit as `# not run (agent, unseen change): edit …`, which nothing reads as an act. The committed copy keeps only `# not run (agent) edit`.
@@ -108,6 +109,7 @@ Found and left alone: Stop does not stop calls of the same model answer that hav
 
 ## Decisions
 
+- **2026-12-20. Four gaps in the stop are closed (#714).** A restore over the designer's reorder is stopped for the order, which no undo step had carried when the stop was asked. A stopped restore sent again writes no second safety checkpoint. The stop names at most 110 glyphs and counts the rest. The speed test compares two sizes instead of a time limit. *Left as they are:* a glyph made again by name, a redo over the designer's undo (each is rare, and the first is told in the next note), and one key for the whole `designspace`.
 - **2026-12-20. Kim chose the recommended option on all four questions (#702).** Cmd-Z keeps taking back one step, and "Undo all" in the chat takes back the answer. "Undo all" changes nothing when the designer has edited since, and names the edit. An agent about to overwrite an edit it has not been told about is stopped once and told. The agent may undo a step the designer made, and its result says whose it was.
 - **2026-12-20. The first slice's calls (#702).** The Changes tab leaves the shell's steps unmarked, since the shell is the designer at a keyboard. The history files do not say who made a change until Kim decides, since git keeps what they say.
 - **2026-12-20. A call carries its answer's number (#702, the second slice).** The plan had the session hold one open turn while the chat answered. A number on the call needs no closing, and a replayed line cannot take it.

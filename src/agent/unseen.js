@@ -25,7 +25,7 @@ const NAMED = 4;
 const MANY = 20;
 /** How long one name, label or value may be. A line is never cut, since all it stands for counts as told: past NAMED it counts. */
 const WORDS = 60;
-/** How many glyphs a step that changed many names. */
+/** How many glyphs a step that changed many names, and how many a stop names past its lines. */
 const GLYPHS = 100;
 const SEP = '\u0000';
 const key = (/** @type {string[]} */ ...parts) => parts.join(SEP);
@@ -255,6 +255,7 @@ export function createUnseen({ font }) {
       const keys = [...untold.keys()].map((k) => ({ k, parts: k.split(SEP) }));
       const ids = new Set(keys.filter(({ parts }) => parts[0] === 'glyph').map(({ parts }) => parts[1]));
       const writes = new Set(stepValues(step, 'redo', ids).keys());
+      if (step.order) writes.add(key('order')); // also in a step that adds, deletes or renames glyphs, where stepValues leaves it out
       const around = new Set([...writes].flatMap(covers));
       const sides = Object.values(step.glyphs);
       const hit = new Set(keys.filter(({ k, parts: [kind, id, ...rest] }) => around.has(k) || covers(k).some((c) => writes.has(c))
@@ -273,7 +274,7 @@ export function createUnseen({ font }) {
       for (const [k, { now }] of said) named.set(k, now);
       const lines = unseenLines(said, font());
       const rest = lines.slice(LINES);
-      return [...lines.slice(0, LINES).map((l) => l.text), ...(rest.length ? [`and in ${rest.length} more: ${rest.map((l) => l.head).join(', ')}`] : [])];
+      return [...lines.slice(0, LINES).map((l) => l.text), ...(rest.length ? [`and in ${rest.length} more: ${rest.slice(0, GLYPHS).map((l) => l.head).join(', ')}${rest.length > GLYPHS ? ` and ${rest.length - GLYPHS} more` : ''}`] : [])];
     },
     /** The answer ended. kept: the chat keeps it. A dropped one's words are gone, so what it told, and what it changed, is untold again. @param {boolean} kept */
     end(kept) {
