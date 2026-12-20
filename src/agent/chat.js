@@ -265,6 +265,12 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     return last === note ? [] : [{ type: 'text', text: note }];
   }
 
+  /** The changes the agent has not been told about, as a block for the next message, or nothing. */
+  function changeBlocks() {
+    const note = session.unseen?.tell();
+    return note ? [{ type: 'text', text: note }] : [];
+  }
+
   /** null if these images may go with the next message, else why not. */
   function imageProblem(images) {
     if (!images.length) return null;
@@ -324,6 +330,9 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     // Each is followed by its name, so a step can place it to trace over (addImage).
     for (const img of images) blocks.push(imageBlock(img), { type: 'text', text: imageLabel(img) });
     blocks.push(...viewBlocks(view));
+    // What others changed since the agent was last told, ahead of the words that may be about it.
+    session.unseen?.begin();
+    blocks.push(...changeBlocks());
     if (typeof context === 'string' && context.trim()) blocks.push({ type: 'text', text: context });
     if (request) blocks.push({ type: 'text', text: request });
     else if (slash) blocks.push({ type: 'text', text: `Use the ${slash.skill.name} skill on what is in view.` });
@@ -332,6 +341,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     // Old diff images go only here, between requests, so no tool call is waiting on its thinking.
     chat.messages = trimToolImages(chat.messages);
     let pending = [...chat.messages, { role: 'user', content }];
+    let kept = false; // the chat keeps this answer, so what it told the agent stays told
     let rounds = 0, repairs = 0, refusals = 0, surfaceRounds = 0, rebound = false;
     const turnNo = chat.turn = session.nextTurn?.() ?? null;
     try {
@@ -343,6 +353,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
           const done = labels.length ? `${labels.length} edit${labels.length === 1 ? '' : 's'} applied and kept in undo: ${labels.join('; ')}.` : 'No edits were applied.';
           const note = `${why} ${done}`;
           chat.messages = [...pending, { role: 'assistant', content: [{ type: 'text', text: `(${note})` }] }];
+          kept = true;
           keepImages();
           emit({ type: 'error', code: 'limit', message: note });
           return false;
@@ -413,12 +424,14 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
           repairs = real.length && real.every((r) => r.is_error) ? repairs + 1 : (real.length ? 0 : repairs);
           const sent = capToolImages(results.map(({ refused, surface, ...r }) => r), pending);
           const left = lim.maxRounds - rounds;
-          const userContent = left > 0 && left <= lim.warnRounds ? [...sent, budgetNote(left)] : sent;
+          // After the results: every call of this answer ran before the agent reads any of them.
+          const userContent = [...sent, ...changeBlocks(), ...(left > 0 && left <= lim.warnRounds ? [budgetNote(left)] : [])];
           pending = [...pending, { role: 'assistant', content }, { role: 'user', content: userContent }];
           continue;
         }
         pending = [...pending, { role: 'assistant', content }];
         chat.messages = pending;
+        kept = true;
         keepImages();
         emit({ type: 'complete', stopReason: turn.stopReason, model: turn.message.model ?? null, usage: numbers(turn.usage) });
         return true;
@@ -428,6 +441,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
       else emit({ type: 'error', code: err instanceof StreamError ? 'stream' : 'failed', message: String(err?.message ?? err), stack: err?.stack });
       return false;
     } finally {
+      session.unseen?.end(kept);
       session.words?.note(null);
       if (request && (session.scriptLength?.() ?? 0) > requestAt) {
         session.noteLine?.(`# request: ${request.replace(/\s+/g, ' ').trim()}`, requestAt);
@@ -442,7 +456,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
   return {
     send,
     stop() { chat.controller?.abort(); },
-    reset() { if (!chat.busy) { chat.messages = []; chat.transcript = []; } },
+    reset() { if (!chat.busy) { chat.messages = []; chat.transcript = []; session.unseen?.reset(); } },
     get messages() { return chat.messages; },
     get transcript() { return chat.transcript; },
     get busy() { return chat.busy; },

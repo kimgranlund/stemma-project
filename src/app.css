@@ -281,6 +281,7 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 .msg.attached { color: var(--muted); font-size: var(--text-ui); line-height: var(--line-ui); padding: 0 var(--text-edge); margin-top: calc(-1 * var(--composite-edge)); }
 /* Under an answer that changed the font: its edits, Undo all, and what is in the way. */
 .msg.turn-line { display: flex; flex-wrap: wrap; column-gap: var(--inset); }
+.msg.turn-line[hidden] { display: none; }
 .msg.failed, .msg.error { color: var(--warn); }
 /* Agent replies rendered from Markdown (src/agent/markdown.js): blocks carry the spacing, so white space folds. */
 .msg.assistant { white-space: normal; }

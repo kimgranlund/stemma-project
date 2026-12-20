@@ -102,6 +102,8 @@ async function turnLine(browser, scheme) {
     turnEvents([edit('t1', 610, 'Tighten the n'), edit('t2', 612, 'A little more')], { stopReason: 'tool_use' }),
     turnEvents([{ type: 'text', text: 'Tightened.' }]),
     turnEvents([{ type: 'text', text: 'Nothing to change.' }]),
+    turnEvents([{ type: 'tool_use', id: 't3', name: 'history', input: { action: 'undo' } }], { stopReason: 'tool_use' }),
+    turnEvents([{ type: 'text', text: 'Taken back.' }]),
   ];
   await page.route('**/api/messages', (r) => r.fulfill({ contentType: 'text/event-stream', body: toSSE(answers.shift()) }));
   await page.goto(url);
@@ -134,6 +136,11 @@ async function turnLine(browser, scheme) {
   check(await says() === '2 edits | Undo all', `${scheme}: once that edit is undone the line is as before`);
   await send('anything else?', 'Nothing to change.');
   check(await row.count() === 1, `${scheme}: an answer without edits has no such line`);
+  await send('take that back', 'Taken back.');
+  const last = row.last();
+  check(/^The agent undid "/.test(await last.innerText()), `${scheme}: an answer that only undid a step says so (${await last.innerText()})`);
+  await page.evaluate(() => stemma.run('redo'));
+  check(await last.isHidden(), `${scheme}: once that step is redone the line goes`);
   check(!errors.length, `${scheme}: no page errors ${errors.join('; ')}`);
   await context.close();
 }

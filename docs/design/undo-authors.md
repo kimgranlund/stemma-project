@@ -56,15 +56,16 @@ The `history` tool's schema does not change: the model already undoes step by st
 | Part of a step | Keys |
 |---|---|
 | Glyphs, per master | width; each point, path, component, anchor and treatment by id |
-| Masters | each kerning pair and group; each metric |
-| Project fields | each field's leaf key |
+| Masters | each kerning pair and group; each metric; a master that came or went, which covers its layer in every glyph |
+| Project fields | each field |
+| A step that changed more than 20 glyphs | the step, as one change that covers those glyphs |
 | Anything else that changed | the whole layer, glyph or master, so no change is without a key |
 
-Glyphs are keyed by id, so a rename is followed, and a glyph deleted and made again by name is a change to the whole glyph. A renumbering of point ids counts as the whole layer. A whole layer, glyph or master covers every key inside it. A change undone back to where it was leaves the list.
+Glyphs are keyed by id, so a rename is followed, and a glyph deleted and made again by name is a change to the whole glyph. A renumbering of point ids counts as the whole layer. A whole layer, glyph or master covers every key inside it. A change undone back to where it was leaves the list. The agent's own change on top of an untold one leaves it there, with the value as it is now.
 
-**Tell.** The next request carries the list ahead of the words, and so does the next tool result during a turn: at most ten lines, such as "n Light: width 605 to 700 (Wider)", then a count of the rest.
+**Tell.** The next request carries the list ahead of the words, and so does the next tool result during a turn: at most ten lines, such as "n Light: width 605 to 700 (Wider)", then a count of the rest. Names, labels and values someone typed are folded to one line and cut at 60 characters, so none can start a line of its own. A line is never cut, since everything it stands for counts as told: past four of a kind it names four and counts the rest, as in "9 kerning groups changed: …".
 
-- A change is *told* once a model call has gone out with its line. The tools of one model answer all run before the model reads any result, so a line attached to the first result does not cover an edit in the second.
+- A change is *told* once its line is in a message. The note goes after the results of every call of one model answer, since those all ran before the model reads any of them; no edit can run between the note and the model call that carries it.
 - Lines past the ten stay untold and go with the next result.
 - Told changes leave the list for good when the chat keeps the turn. When a turn is dropped (stopped, refused or failed), what it was told goes back on the list, and the steps the agent made in it join the list. Nothing goes back when another font was opened in it. The lines on the last results of a turn that ends at a limit never went out, so they go with the next request.
 - A new chat or another font empties it.
@@ -107,3 +108,4 @@ Found and left alone: Stop does not stop calls of the same model answer that hav
 - **2026-12-20. Kim chose the recommended option on all four questions (#702).** Cmd-Z keeps taking back one step, and "Undo all" in the chat takes back the answer. "Undo all" changes nothing when the designer has edited since, and names the edit. An agent about to overwrite an edit it has not been told about is stopped once and told. The agent may undo a step the designer made, and its result says whose it was.
 - **2026-12-20. The first slice's calls (#702).** The Changes tab leaves the shell's steps unmarked, since the shell is the designer at a keyboard. The history files do not say who made a change until Kim decides, since git keeps what they say.
 - **2026-12-20. A call carries its answer's number (#702, the second slice).** The plan had the session hold one open turn while the chat answered. A number on the call needs no closing, and a replayed line cannot take it.
+- **2026-12-20. What the list keeps and says (#702, the third slice).** A change counts as told once its line is in a message, not once a model call has gone out, since no edit can run between the two. A step that changes more than 20 glyphs is one line that names up to 100 of them, and a new or deleted master covers its layers: with a line for each glyph, adding a master to 65,003 glyphs took 8.6 seconds a round and never ran out. The agent's own edit on an untold value does not count as hearing of it.

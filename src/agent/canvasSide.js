@@ -47,7 +47,9 @@ export function canvasSide(shared) {
       s.preview = null;
       replaceGlyph(s.glyph, next);
       if (allMasters && registry.get(steps[0]?.op)?.masters !== 'all') label = `${label} (all masters)`;
-      s.undoStack.push({ label, ...shared.stepAuthor(shared.callerNow()), glyphs: { [s.glyph]: { before: g, after: next } } });
+      const entry = { label, ...shared.stepAuthor(shared.callerNow()), glyphs: { [s.glyph]: { before: g, after: next } } };
+      s.undoStack.push(entry);
+      shared.unseen.moved(entry, 'redo', false);
       s.redoStack = [];
       pruneSelection();
       s.log.push({ tool: 'gesture', label, steps, glyph: s.glyph, master: s.master, ...(allMasters !== undefined ? { allMasters } : {}) });
