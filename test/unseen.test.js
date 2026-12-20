@@ -480,6 +480,21 @@ test('a reorder is told and kept from being undone whatever else its step did; a
   };
   assert.deepEqual(sorted([{ op: 'setWidth', glyph: 'n', args: { width: 640 } }], true), ['- font: glyph order changed (Sort)'], 'the proposal\'s order has no vee, which would go last');
   assert.equal(sorted([{ op: 'deleteGlyph', args: { glyph: 'vee' } }], false), null, 'a delete moves no other glyph');
+  // The glyph that moved is then renamed, in the same step or the next, or deleted and brought back: the reorder is still told.
+  const order = /- font: glyph order changed/;
+  for (const steps of [1, 2]) {
+    const s = fresh();
+    s.unseen.begin();
+    const sort = { op: 'restoreGlyphs', args: { glyphs: { o: { ...s.font.glyphs.o, unicodes: ['00F8'] } }, order: ['v', 'n', 'o'] } }, name = { op: 'renameGlyph', args: { glyph: 'v', to: 'vee' } };
+    for (const edit of steps === 1 ? [[sort, name]] : [[sort], [name]]) s.tools.edit(edit, { why: 'Sort' });
+    assert.deepEqual(Object.keys(s.font.glyphs), ['vee', 'n', 'o']);
+    assert.throws(() => s.asCaller('agent', () => run(s, ['n', 'o', 'vee'], { n: { ...s.font.glyphs.n, unicodes: ['00F1'] } }, { why: 'Chat' }), { turn: 1 }), order, `renamed in ${steps}`);
+  }
+  const d = fresh();
+  d.unseen.begin();
+  run(d, ['v', 'n', 'o'], { o: { ...d.font.glyphs.o, unicodes: ['00F8'] } }, { why: 'Sort' });
+  d.tools.edit([{ op: 'deleteGlyph', args: { glyph: 'v' } }], { why: 'Drop' });
+  assert.match(d.unseen.tell() ?? '', order);
   // Moved and moved back, with a glyph added between, is no change of order.
   const s = fresh();
   s.unseen.begin();

@@ -227,7 +227,10 @@ export function createUnseen({ font }) {
       const parts = k.split(SEP);
       const now = parts[0] === 'font' ? PROJECT_FIELDS[/** @type {keyof typeof PROJECT_FIELDS} */ (parts[1])].get(f)
         : parts[0] === 'many' ? { ...item.was, state: states.get(k) } : values.get(k);
-      if (parts[0] === 'many' ? item.was.state === now.state : parts[0] === 'order' ? !reordered(item.was, now) : same(item.was, now)) items.delete(k); // changed back
+      // An order is back only while every glyph the agent knew is there by its name: one renamed or gone since may be the one that moved.
+      const back = parts[0] === 'many' ? item.was.state === now.state
+        : parts[0] === 'order' ? !reordered(item.was, now) && item.was.every((/** @type {string} */ n) => Object.hasOwn(f.glyphs, n)) : same(item.was, now);
+      if (back) items.delete(k);
       else out.set(k, { ...item, now });
     }
     return out;
