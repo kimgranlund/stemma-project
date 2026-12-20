@@ -47,7 +47,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `make-hatched-h.mjs` | Writes evals/images/hatched-h.png and hatched-h-40.png: an H drawn as vertical lines (font angle 90°), 8 px apart and 3 px thick, for the eval cases that rebuild a hatched letter … |
 | `make-hatched-o.mjs` | Writes evals/images/hatched-o.png: an O drawn as straight parallel lines that run up to the right at 30° (font angle 30°, image angle 150°), 8 px apart and 3 px thick, for the … |
 | `make-hatched-zero.mjs` | Writes evals/images/hatched-zero.png: a 0 with contrast drawn as horizontal hairlines filling its shape (a line-fill, issue #299), for the eval case that traces a line-fill as its … |
-| `make-inline-h.mjs` | Writes evals/images/inline-h.png: a sans H whose strokes each carry an inline, a thin channel of paper down the middle of the stroke that stops short of its ends, the bar's … |
+| `make-inline-h.mjs` | Writes evals/images/inline-h.png and inline-h-wide.png: a sans H whose strokes each carry an inline, a channel of paper down the middle of the stroke that stops short of its ends, … |
 | `make-iup-fixture.mjs` | The Stemma half of the IUP fixture (scripts/make-iup-fixture.py runs it): node scripts/make-iup-fixture.mjs OUTDIR writes into OUTDIR the variable fonts Stemma builds with every … |
 | `make-iup-fixture.py` | Writes test/fixtures/export/expected-iup.json: which gvar deltas fontTools keeps after IUP optimisation, and the bytes it writes for each glyph, for test/export-iup.test.js. |
 | `make-lettering-colour.mjs` | Writes evals/images/lettering-colour.png: seven diagonal words of three monoline strokes, side by side, red and blue in turn on white, drawn as test/specimenTool.test.js draws … |
