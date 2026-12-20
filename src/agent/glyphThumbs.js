@@ -105,8 +105,9 @@ export function beforeAfterHtml({ before, after, target, names, escape, live = (
   if (!names.length) return '';
   const metrics = (after?.masters ?? before?.masters ?? []).find((m) => m.id === masterOfTarget(target))?.metrics ?? {};
   const shown = names.slice(0, THUMBS_MAX).map((name) => {
-    const sa = layerOf(before?.glyphs?.[name], target), sb = layerOf(after?.glyphs?.[name], target);
-    const a = sa && live(sa, target, before), b = sb && live(sb, target, after);
+    // A glyph with no layer at an intermediate place shows its master's, drawn as that master (#700).
+    const fa = before?.glyphs?.[name] ? layerOrMaster(before.glyphs[name], target) : null, fb = after?.glyphs?.[name] ? layerOrMaster(after.glyphs[name], target) : null;
+    const a = fa && live(fa.layer, fa.target, before), b = fb && live(fb.layer, fb.target, after);
     const { marks, largest } = nodeMoves(a, b);
     const what = !a ? ' · new' : largest !== null ? ` · ${largest}\u2009u` : marks.length ? ` · ${marks.length} new node${marks.length === 1 ? '' : 's'}` : '';
     const caption = `${name}${masterLabel ? ` (${masterLabel})` : ''}${what}`;

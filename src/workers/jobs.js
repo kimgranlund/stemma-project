@@ -6,7 +6,7 @@ import { encodeLayers } from './snapshot.js';
 import { handleTask } from './tasks.js';
 import { parseSelector, selectorOptions, scopeGlyphs, scopeMasters, summarize, smartPartsOf, refuseComponents } from '../select/selector.js';
 import { treatmentEnv } from '../treatments/index.js';
-import { layerInView, layerOrMaster, sourceTargets, glyphNamed } from '../core/model.js';
+import { layerInView, layerOrMaster, sourceTargets, glyphNamed, splitTarget } from '../core/model.js';
 /** @import { Font } from '../core/types.js' */
 /** @import { DesignAxis } from '../core/variation.js' */
 /** @import { DrawLayer, glyphAtPlaces } from '../core/interpolate.js' */
@@ -85,7 +85,7 @@ export async function dryRunInPool(pool, font, fresh, { inline = false } = {}) {
     ...(font.designspace?.intermediates ?? []).filter((im) => font.glyphs[g].intermediates?.[im.id]).map((im) => [`${im.master}~${im.id}`, font.glyphs[g].intermediates[im.id]]),
   ];
   const entries = glyphs.flatMap((g) => layersOf(g).map(([target, layer]) => ({ glyph: g, master: target, layer })));
-  const existing = Object.fromEntries(glyphs.map((g) => [g, Object.fromEntries([...Object.entries(font.glyphs[g].layers), ...layersOf(g).filter(([t]) => t.includes('~'))].map(([t, l]) => [t, l.treatments ?? []]))]));
+  const existing = Object.fromEntries(glyphs.map((g) => [g, Object.fromEntries([...Object.entries(font.glyphs[g].layers), ...layersOf(g).filter(([t]) => splitTarget(t)[1])].map(([t, l]) => [t, l.treatments ?? []]))]));
   const targets = [...font.masters.map((m) => m.id), ...(font.designspace?.intermediates ?? []).map((im) => `${im.master}~${im.id}`)];
   const envs = Object.fromEntries(targets.map((t) => { const { glyphs: _, ...env } = treatmentEnv(font, t); return [t, env]; }));
   // Each chunk gets only its own glyphs' treatments.

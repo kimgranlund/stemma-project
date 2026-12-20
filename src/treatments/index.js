@@ -78,7 +78,8 @@ export function treatmentEnv(font, target) {
   const env = {
     unitsPerEm: unitsPerEmOf(font),
     master: m ? { id: m.id, name: m.name } : { id: masterId, name: masterId },
-    layer: String(target),
+    // No target names no layer, and a treatment falls back to the layer's own master.
+    ...(target == null ? {} : { layer: String(target) }),
     sources: byTarget.sources,
     masters: Object.fromEntries(font.masters.map((/** @type {any} */ x) => [x.id, { id: x.id, name: x.name }])),
     defaults: Object.fromEntries(Object.keys(treatments).map((t) => [t, treatmentDefaults(font, t)])),

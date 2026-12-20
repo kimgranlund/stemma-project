@@ -583,7 +583,8 @@ test('intermediates: an intermediate layer of the first master matches the first
   for (const wght of [380, 550]) assert.equal(glyphAt(s.font, 'n', { wght }, { axes, draw: (l, mid, at) => s.live(l, at ?? mid).layer }).problem, undefined, `the blend at ${wght}`);
   const exported = resolveExportTarget(s.font, { kind: 'instance', styleName: '450', location: { wght: 450 } }, { axes }).layers.n;
   const xy = (/** @type {any} */ l) => l.paths.map((p) => p.points.map((q) => [Math.round(q.x * 1000) / 1000, Math.round(q.y * 1000) / 1000]));
-  assert.deepEqual(xy(exported), xy(live), 'export draws the intermediate layer as the canvas does');  const { writeGlyphs } = await import('../src/store/glyphsApp/writeGlyphs.js');
+  assert.deepEqual(xy(exported), xy(live), 'export draws the intermediate layer as the canvas does');
+  const { writeGlyphs } = await import('../src/store/glyphsApp/writeGlyphs.js');
   const { readGlyphs } = await import('../src/store/glyphsApp/readGlyphs.js');
   const back = readGlyphs(writeGlyphs(s.font, writeSources(s.font, 'sources').files, 'sources').text, { fileName: 'again.glyphs' });
   const again = readSources(back.tree, back.designspace).font;
