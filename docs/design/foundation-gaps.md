@@ -57,18 +57,18 @@ Move the permission policy into one table, keyed by caller kind and by what an a
 
 **Design.** Every call carries a caller kind, set by the surface, never by the caller itself. The edit tool asks `decide(caller, act, settings)` (`src/core/policy.js`) once per edit, with the act's glyph and kerning-pair counts and its ops, and gets back `direct`, `propose` or `refuse` with the column and a reason. An export asks with `{ export: true }`. The font's `settings.agent` keeps its values and becomes the agent's row, so the agent behaves as it does today. The person's row is a change: a typed line past the review threshold, or one that runs an op in alwaysPropose (SD3), now applies directly instead of becoming a proposal.
 
-Defaults, approved by Kim on 14 December 2026:
+Defaults, approved by Kim on 14 December 2026 (the last column on 20 December):
 
-| Caller | Read | Edit, up to the review threshold (SD3, `docs/INDEX.md`) | Edit, past it | Ops in alwaysPropose | Export |
-| --- | --- | --- | --- | --- | --- |
-| Person (canvas, pane, typed line) | direct | direct | direct | direct | direct |
-| Agent (chat) | direct | direct | propose | propose | propose |
-| Shell (`stemma` binary) | direct | direct | direct | direct | direct |
-| MCP client | direct | propose | propose | propose | propose |
-| Web page (WebMCP) | direct | propose | propose | refuse | refuse |
-| CI (`stemma FOLDER --ci`) | direct | refuse | refuse | refuse | direct |
+| Caller | Read | Edit, up to the review threshold (SD3, `docs/INDEX.md`) | Edit, past it | Ops in alwaysPropose | Export | Writes a value changed since it was told |
+| --- | --- | --- | --- | --- | --- | --- |
+| Person (canvas, pane, typed line) | direct | direct | direct | direct | direct | direct |
+| Agent (chat) | direct | direct | propose | propose | propose | refuse, once |
+| Shell (`stemma` binary) | direct | direct | direct | direct | direct | direct |
+| MCP client | direct | propose | propose | propose | propose | refuse (never reached) |
+| Web page (WebMCP) | direct | propose | propose | refuse | refuse | refuse (never reached) |
+| CI (`stemma FOLDER --ci`) | direct | refuse | refuse | refuse | direct | refuse (never reached) |
 
-**Check.** One eval per row and column, by geometry (the font is unchanged, or a proposal exists). A lint check refuses any other code path that reads `alwaysPropose` or `reviewThreshold`.
+**Check.** One eval per row and column, by geometry (the font is unchanged, or a proposal exists); the last column needs a chat, so `test/policy.test.js` and the scripted chat tests cover it. A lint check refuses any other code path that reads `alwaysPropose` or `reviewThreshold`.
 
 **Size.** M. The table and `decide` (one PR, a shared contract), then moving `editTools` onto it. Both are built: `src/core/policy.js`, asked by `edit` (`src/agent/editTools.js`) and by export (`src/store/fileExport.js`), and the lint check `policy-readers` (rule A9).
 
@@ -107,5 +107,6 @@ Kim approved the recommended answer to each open question on 14 December 2026.
 - **2026-12-14. `decide` judges a whole act, not one `registry.apply`.** `registry.apply` runs one step on one layer, so it cannot count the glyphs an edit changes or see the other ops beside it. `decide(caller, act, settings)` in `src/core/policy.js` takes the act (`read`, `export`, `glyphs`, `pairs`, `ops`) and the font's `settings.agent`, and returns the strictest verdict of the columns the act falls in, with the column and a reason worded for a hold or a refusal; on a tie the first of export, listed, large and edit names it. It fails closed: an unknown caller, a read that also changes something, or a missing or bad count is an error. An export is its own column only while `alwaysPropose` lists `export`, so taking `export` out still lets the agent export directly, as it did before the table; a web page's refusal stands either way. Kerning pairs count against the same threshold as glyphs. The edit tool calls it once per edit (the next PR), where it applies the threshold and `alwaysPropose` today, and combines it with `stricter` with the reasons that are about the edit, not the caller (a structural edit in one master, anatomy tags, a review warning, baking a corner component), which stay for every caller.
 - **2026-12-19. The committed script keeps reasons, and drops what only says what was typed (#703; Kim's choice).** The designer's words also reached `history/scripts/` through failed lines, questions and answers, bug reports and typed paths, and in a public font repository those are published. `src/agent/scriptCommitted.js` now writes that copy line by line. Reasons stay, with any path in them cut to the file's name. A failed line keeps only who ran it and which command, spelled so that a replay does not run the bare command. A question keeps its number of choices and fields, its points and its variants, with neutral words, and its answer is written by number, since a pick among proposals changes the font and has to replay. A ticket becomes a comment. A step on project files, which is a comment, keeps the file's name. The copy in `vocab/scripts/`, out of git, is whole. Known limits: a reason the agent wrote can repeat the designer's words; a path in a reason is cut up to the first space in a folder's name; what an act or a read holds (names, a note's text, font information, a search) stays; and files already committed change only when their session saves again.
 - **2026-12-19. History shortens paths in reasons too (Kim's choice, after #703).** A reason in `history/index.jsonl`, `history/sessions/` or `history/checkpoints/` has each path in it cut to the file's name as it is written (`src/core/shortPaths.js`, the rule the committed script uses). The undo label on screen stays whole. Lines and checkpoints already saved are not rewritten. Names keep their slashes: a checkpoint is restored by its name. Known limits: a path is cut only up to the first space in a folder's name, a relative path is left alone, and a checkpoint's name is stored whole even when it is a path. Not covered: the reason of an open proposal, which git keeps in `proposals/` as it was written until the proposal is closed.
+- **2026-12-20. A column for an edit to a value the caller has not been told of (#702, Kim's choice).** The chat's agent is refused once and told what changed; the same edit sent again applies (`docs/design/undo-authors.md`, "Stop once"). An MCP client, a web page and CI refuse in it too, so that a `# by mcp` mark read while the agent runs still holds (`noLooser`); their own edits propose or are refused before it. Nothing passes the mark until the slice that stops the edit.
 
 This doc lands in `docs/design/` through a PR, with each decision dated in the Decisions section (project rule).

@@ -18,13 +18,14 @@
 
 /** The kinds of caller, as the surface names them. @typedef {'person' | 'agent' | 'shell' | 'mcp' | 'web' | 'ci'} CallerKind */
 /** What a caller gets: run it, make it a proposal the person accepts, or refuse it. @typedef {'direct' | 'propose' | 'refuse'} Verdict */
-/** The columns of the table. @typedef {'read' | 'edit' | 'large' | 'listed' | 'export'} PolicyColumn */
+/** The columns of the table. @typedef {'read' | 'edit' | 'large' | 'listed' | 'export' | 'unseen'} PolicyColumn */
 /**
  * An act as decide reads it. read: it only reads (nothing else may be set). export: it writes a font
  * file. glyphs: how many glyphs an edit changes, created and deleted ones included (required unless
  * the act is a read or an export). pairs: how many kerning pairs it changes. ops: the ops it runs, by
- * their current names (an old name could dodge alwaysPropose).
- * @typedef {{ read?: boolean, export?: boolean, glyphs?: number, pairs?: number, ops?: string[] }} PolicyAct
+ * their current names (an old name could dodge alwaysPropose). unseen: it writes a value another caller
+ * changed and this one has not been told of (docs/design/undo-authors.md, "Stop once").
+ * @typedef {{ read?: boolean, export?: boolean, glyphs?: number, pairs?: number, ops?: string[], unseen?: boolean }} PolicyAct
  */
 /** The settings that split the columns: the font's settings.agent. @typedef {{ reviewThreshold: { glyphs: number }, alwaysPropose: readonly string[] }} PolicySettings */
 /** What decide returns: the verdict, the column that set it, and why when it is not direct. @typedef {{ verdict: Verdict, column: PolicyColumn, reason: string | null }} PolicyDecision */
@@ -38,15 +39,17 @@ export const CALLER_KINDS = Object.freeze(['person', 'agent', 'shell', 'mcp', 'w
  * The ci row (a font repo's CI run, stemma FOLDER --ci) is Kim's decision of the same day
  * (docs/design/cli-ideas.md, section 5): it reads, and it exports into a folder as a build artifact,
  * without a proposal; whatever would write the font is refused, never held, since nobody is there to accept.
+ * The unseen column is Kim's decision of 20 December 2026: the agent is refused once and told. The guests and CI
+ * refuse in it too, so their rows stay at least as strict as the agent's (noLooser); their edits never reach it.
  * @type {Readonly<Record<CallerKind, Readonly<Record<PolicyColumn, Verdict>>>>}
  */
 export const POLICY = Object.freeze({
-  person: Object.freeze({ read: 'direct', edit: 'direct', large: 'direct', listed: 'direct', export: 'direct' }),
-  agent: Object.freeze({ read: 'direct', edit: 'direct', large: 'propose', listed: 'propose', export: 'propose' }),
-  shell: Object.freeze({ read: 'direct', edit: 'direct', large: 'direct', listed: 'direct', export: 'direct' }),
-  mcp: Object.freeze({ read: 'direct', edit: 'propose', large: 'propose', listed: 'propose', export: 'propose' }),
-  web: Object.freeze({ read: 'direct', edit: 'propose', large: 'propose', listed: 'refuse', export: 'refuse' }),
-  ci: Object.freeze({ read: 'direct', edit: 'refuse', large: 'refuse', listed: 'refuse', export: 'direct' }),
+  person: Object.freeze({ read: 'direct', edit: 'direct', large: 'direct', listed: 'direct', export: 'direct', unseen: 'direct' }),
+  agent: Object.freeze({ read: 'direct', edit: 'direct', large: 'propose', listed: 'propose', export: 'propose', unseen: 'refuse' }),
+  shell: Object.freeze({ read: 'direct', edit: 'direct', large: 'direct', listed: 'direct', export: 'direct', unseen: 'direct' }),
+  mcp: Object.freeze({ read: 'direct', edit: 'propose', large: 'propose', listed: 'propose', export: 'propose', unseen: 'refuse' }),
+  web: Object.freeze({ read: 'direct', edit: 'propose', large: 'propose', listed: 'refuse', export: 'refuse', unseen: 'refuse' }),
+  ci: Object.freeze({ read: 'direct', edit: 'refuse', large: 'refuse', listed: 'refuse', export: 'direct', unseen: 'refuse' }),
 });
 
 /** Each caller kind as a person reads it in a reason. */
@@ -107,7 +110,7 @@ export function decide(caller, act, settings) {
   if (!settings?.reviewThreshold || !Array.isArray(settings.alwaysPropose)) throw new Error("decide: give the font's settings.agent, with reviewThreshold.glyphs and alwaysPropose");
   const row = POLICY[caller];
   if (act.read) {
-    if (act.export || act.ops?.length || act.glyphs || act.pairs) throw new Error('decide: a read changes nothing, so it takes no export, ops, glyphs or pairs; give those as an edit or an export');
+    if (act.export || act.ops?.length || act.glyphs || act.pairs || act.unseen) throw new Error('decide: a read changes nothing, so it takes no export, ops, glyphs, pairs or unseen; give those as an edit or an export');
     return { verdict: row.read, column: 'read', reason: null };
   }
   const limit = count('reviewThreshold.glyphs', settings.reviewThreshold.glyphs, '20');
@@ -121,6 +124,7 @@ export function decide(caller, act, settings) {
 
   /** @type {{ column: PolicyColumn, held: string, refused: string }[]} */
   const falls = [];
+  if (act.unseen) falls.push({ column: 'unseen', held: 'it writes a value that changed since', refused: `${who} has not been told of a change to what this edit writes` });
   // An export is a column of its own while alwaysPropose lists it; without it, an export is judged as
   // an ordinary edit, as the setting worked before the table. A refusal stands either way.
   // A row that refuses edits but not exports (ci) is judged on the export column too: its export builds
@@ -141,9 +145,9 @@ export function decide(caller, act, settings) {
   // An export that changes no glyph, pair or op of its own is not an edit: the export column alone judges
   // it. In every row but ci's the export column is at least as strict as the edit column, so this changes
   // no other verdict.
-  const exportOnly = falls.length === 1 && falls[0].column === 'export' && !glyphs && !pairs && ops.every((op) => op === 'export');
+  const exportOnly = !act.unseen && falls.length === 1 && falls[0].column === 'export' && !glyphs && !pairs && ops.every((op) => op === 'export');
   if (!exportOnly) falls.push({ column: 'edit', held: `edits by ${who} are reviewed first`, refused: `${who} may not edit the font${Object.hasOwn(ELSEWHERE, caller) ? `; make the change ${there}` : ''}` });
-  // The column with the strictest verdict; on a tie, the first (export, then listed, then large, then edit) names it.
+  // The column with the strictest verdict; on a tie, the first (unseen, then export, then listed, then large, then edit) names it.
   let worst = falls[0];
   for (const f of falls) if (RANK[row[f.column]] > RANK[row[worst.column]]) worst = f;
   const verdict = row[worst.column];

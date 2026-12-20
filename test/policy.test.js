@@ -15,16 +15,17 @@ const ACTS = {
   large: { glyphs: 21, ops: ['moveNodes'] },
   listed: { glyphs: 1, ops: ['removeOverlap'] },
   export: { export: true },
+  unseen: { glyphs: 1, ops: ['setWidth'], unseen: true },
 };
 
 test('every caller gets what the approved table says, in every column, with a reason exactly when held back', () => {
   const want = {
-    person: ['direct', 'direct', 'direct', 'direct', 'direct'],
-    agent: ['direct', 'direct', 'propose', 'propose', 'propose'],
-    shell: ['direct', 'direct', 'direct', 'direct', 'direct'],
-    mcp: ['direct', 'propose', 'propose', 'propose', 'propose'],
-    web: ['direct', 'propose', 'propose', 'refuse', 'refuse'],
-    ci: ['direct', 'refuse', 'refuse', 'refuse', 'direct'],
+    person: ['direct', 'direct', 'direct', 'direct', 'direct', 'direct'],
+    agent: ['direct', 'direct', 'propose', 'propose', 'propose', 'refuse'],
+    shell: ['direct', 'direct', 'direct', 'direct', 'direct', 'direct'],
+    mcp: ['direct', 'propose', 'propose', 'propose', 'propose', 'refuse'],
+    web: ['direct', 'propose', 'propose', 'refuse', 'refuse', 'refuse'],
+    ci: ['direct', 'refuse', 'refuse', 'refuse', 'direct', 'refuse'],
   };
   assert.deepEqual([...CALLER_KINDS], Object.keys(want));
   for (const caller of CALLER_KINDS) {
@@ -72,6 +73,14 @@ test('the strictest column wins; on a tie the first names it, with words for a r
   assert.equal(decide('person', { glyphs: 500, ops: ['removeOverlap'], export: true }, settings).reason, null);
   assert.equal(stricter('direct', 'propose'), 'propose');
   assert.equal(stricter('refuse', 'propose'), 'refuse');
+});
+
+test('an edit to a value the caller has not been told of: the agent is refused, and only the mark makes it so', () => {
+  const act = { glyphs: 1, ops: ['setWidth'] };
+  assert.deepEqual(decide('agent', { ...act, unseen: true }, settings), { verdict: 'refuse', column: 'unseen', reason: 'the agent has not been told of a change to what this edit writes' });
+  assert.equal(decide('agent', { ...act, unseen: false }, settings).verdict, 'direct');
+  assert.equal(decide('person', { ...act, unseen: true }, settings).verdict, 'direct');
+  assert.throws(() => decide('agent', { read: true, unseen: true }, settings), /a read changes nothing/);
 });
 
 test('decide fails closed: an act or a caller it cannot read is an error, never direct', () => {
