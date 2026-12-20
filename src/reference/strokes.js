@@ -24,6 +24,7 @@ const N8 = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]
 /** A chain that comes back to where it started: one threshold for finding, smoothing and drawing loops. */
 const isLoop = (/** @type {number[]} */ chain) => chain.length > 8 && chain[0] === chain[chain.length - 1];
 const N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+const STRAIGHT_BOW = 0.4; // pixels of ownLine's bow a straight bar may show: an arc about 0.8 pixels high
 const SNAP = Math.tan(6 * Math.PI / 180); // level or plumb within 6 degrees is made exact
 const SHIFT = 0.1; // of a stroke's width: the farthest that may move a node of a straight piece
 const SAME_PLACE = 4; // pixels: thinning can leave one junction as a few pixels, with chains no longer than this between them
@@ -494,8 +495,32 @@ function fitCubic(P, t0, t1) {
 }
 
 /**
- * A centre line fitted between its node places: a line where the points lie within `straight` of
- * the chord, else a cubic, split at its worst point while the error is over tol.
+ * The straight line through all the points of a run (least squares), how far the points stray from it, and how far the
+ * run bows: the middle half's mean distance from the line against the outer quarters'. One-pixel steps along a
+ * straight bar average out of the bow; a real arc keeps about half its height.
+ * @param {XY[]} P @returns {{ stray: number, bow: number, onto: (p: XY) => XY }}
+ */
+function ownLine(P) {
+  const n = P.length;
+  let mx = 0, my = 0, xx = 0, xy = 0, yy = 0;
+  for (const [x, y] of P) { mx += x / n; my += y / n; }
+  for (const [x, y] of P) { xx += (x - mx) ** 2; xy += (x - mx) * (y - my); yy += (y - my) ** 2; }
+  const t = Math.atan2(2 * xy, xx - yy) / 2, ux = Math.cos(t), uy = Math.sin(t);
+  const off = (/** @type {XY} */ p) => (p[0] - mx) * uy - (p[1] - my) * ux;
+  const d = P.map(off), q = Math.round(n / 4);
+  const mean = (/** @type {number[]} */ a) => a.reduce((s, v) => s + v, 0) / (a.length || 1);
+  return {
+    stray: Math.max(...d.map(Math.abs)),
+    bow: Math.abs(mean(d.slice(q, n - q)) - mean([...d.slice(0, q), ...d.slice(n - q)])),
+    onto: (p) => [p[0] - off(p) * uy, p[1] + off(p) * ux],
+  };
+}
+
+/**
+ * A centre line fitted between its node places: a line where the points lie near the chord, or,
+ * where the run has a free end, near their own line without a bow (its free ends then move onto that
+ * line, since thinning lets an end stray by a pixel), else a cubic, split at its worst point while the error is over tol.
+ * The free ends it moves change in `pts`.
  * @param {XY[]} pts @param {[number, NodeKind][]} places @param {{ tol: number }} opts
  */
 function fitted(pts, places, { tol }) {
@@ -508,7 +533,13 @@ function fitted(pts, places, { tol }) {
     const [i, ki] = nodes[nodes.length - 1], [j, kj] = queue[k];
     const P = pts.slice(i, j + 1), a = P[0], b = P[P.length - 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
     const dev = Math.max(...P.map((p) => Math.abs((p[0] - a[0]) * (b[1] - a[1]) - (p[1] - a[1]) * (b[0] - a[0])) / L));
-    if (dev <= 1.2) { segs.push({ line: true }); nodes.push(queue[k]); continue; }
+    const own = dev > 1.2 && (ki === 'end' || kj === 'end') ? ownLine(P) : null;
+    if (dev <= 1.2 || (own && own.stray <= 1.3 && own.bow <= STRAIGHT_BOW)) {
+      if (own) for (const [at, kind] of [nodes[nodes.length - 1], queue[k]]) if (kind === 'end') pts[at] = own.onto(pts[at]);
+      segs.push({ line: true });
+      nodes.push(queue[k]);
+      continue;
+    }
     const back = tangentAt(pts, j, kj, -1);
     const f = fitCubic(P, tangentAt(pts, i, ki, 1), [-back[0], -back[1]]);
     if (f.err > tol && P.length > 12) { queue.splice(k, 0, [i + f.at, 'smooth']); k--; continue; }
@@ -550,7 +581,7 @@ function splitAt(c, t) {
  * it continues. Widths are per node, interpolated at the splits.
  * @param {XY[]} pts @param {ReturnType<typeof fitted>} fit @param {number[]} widths @param {(p: XY) => XY} U
  * @param {boolean} [loop] a closed stroke: the last node is the first, so it is dropped and the path closes
- * @param {number} [shift] the farthest that making a straight piece level or plumb may move its nodes, in font units
+ * @param {number} [shift] the farthest that making a straight piece or a handle level or plumb may move a node or the handle's tip, in font units
  */
 function toPoints(pts, fit, widths, U, loop = false, shift = Infinity) {
   const N = fit.nodes.map(([i, kind], k) => ({ p: U(pts[i]), kind, w: widths[k], hin: /** @type {XY | null} */ (null), hout: /** @type {XY | null} */ (null) }));
@@ -575,7 +606,7 @@ function toPoints(pts, fit, widths, U, loop = false, shift = Infinity) {
   for (const n of N) for (const h of [n.hin, n.hout]) {
     if (!h) continue;
     const dx = Math.abs(h[0] - n.p[0]), dy = Math.abs(h[1] - n.p[1]);
-    if (dy <= dx * SNAP) h[1] = n.p[1]; else if (dx <= dy * SNAP) h[0] = n.p[0];
+    if (dy <= dx * SNAP && dy <= shift) h[1] = n.p[1]; else if (dx <= dy * SNAP && dx <= shift) h[0] = n.p[0];
   }
   /** @type {(XY | [number, number, string])[]} */
   const out = [[...N[0].p]];
