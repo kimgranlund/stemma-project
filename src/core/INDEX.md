@@ -36,6 +36,7 @@ The model and the machinery every other folder builds on: plain-data font model,
 | `runs.js` | Runs of a selection: the pieces of outline that copy and paste carry. |
 | `scenes.js` | Scenes: what the canvas shows (docs/design/screen-layout.md). |
 | `schema.js` | A small JSON Schema subset validator, enough for operation arguments. |
+| `shortPaths.js` | Paths on the person's computer, cut to the file's name in what git keeps: the committed session script (agent/scriptCommitted.js), and the reasons in history/ (store/project.js, … |
 | `skeleton.js` | A glyph's stored skeleton: the skeleton `draw` built it from, kept so a change to the system spec can draw it again (docs/design/glyph-creation.md, decision of 15 December 2026). |
 | `slices.js` | Long reads run as generators, so one pass serves a worker, which runs it to the end at once (drain), and the page, which runs it in slices of a few milliseconds between which the … |
 | `smart.js` | Live smart components: a part glyph with axes, smart layers at locations on them, and placements (components) with values. |

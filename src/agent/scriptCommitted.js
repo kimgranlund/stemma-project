@@ -9,15 +9,10 @@
 
 import { COMMAND_SPECS } from './commandSpecs.js';
 import { splitWhy } from './pipeline.js';
+import { shortPaths } from '../core/shortPaths.js';
 import { jsonWord } from '../core/words.js';
 
 /** @typedef {{ line: string, by: string, error?: string, step?: 'file', answered?: { choice: number | null } }} ScriptEntry */
-
-/** A path on the person's computer, up to its last part: ~/…, file://…, C:\… or a folder at the root of a Mac or Linux disk. */
-const FOLDERS = /(?<![\w.])(?:file:\/\/\/?|~\/|\/(?:Users|home|Volumes|private|tmp|var|mnt|media|root|opt)\/|\b[A-Za-z]:\\)(?:[^\s"'/\\]+[/\\])*/g;
-
-/** Text with each path in it cut to the file's name. @param {string} text */
-const shortPaths = (text) => text.replace(FOLDERS, '');
 
 /** A line whose why, after a lone -- or as --why "…", has its paths cut; the words of the act stay as they are. @param {string} line */
 function shortWhy(line) {

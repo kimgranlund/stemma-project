@@ -25,6 +25,7 @@ import { writeGlif, readGlif, glyphSourceMaster, dropGlyphOwned } from './glif.j
 import { defaultMasterOf } from '../core/model.js';
 import { sha256Hex } from '../formats/filePaths.js';
 import { ulid } from '../core/ids.js';
+import { shortPaths } from '../core/shortPaths.js';
 import { guessCategory } from '../core/unicode.js';
 import { FIELD_HASH, PROJECT_FIELDS } from '../core/projectFields.js';
 
@@ -85,7 +86,7 @@ export async function makeCheckpoint(font, { name, why = '', now = Date.now(), i
   files[projectObjectPath(project.hash)] = project.text;
   const t = new Date(now).toISOString().replace(/\.\d+Z$/, 'Z');
   const checkpoint = {
-    id, name: name || `Checkpoint ${t.slice(0, 16).replace('T', ' ')}`, t, why,
+    id, name: name || `Checkpoint ${t.slice(0, 16).replace('T', ' ')}`, t, why: shortPaths(why),
     version: CHECKPOINT_VERSION, scope: ['glyphs', 'project'],
     masters: font.masters.map((m) => m.id), defaultMaster: defaultMasterOf(font).id,
     order: Object.keys(font.glyphs), glyphs, project: project.hash,

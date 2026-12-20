@@ -40,7 +40,7 @@ Atlas.stemma/
 │   └── treatments.json         per-font treatment defaults
 ├── recipes/                    saved treatment + params + selector, re-runnable
 ├── history/
-│   ├── index.jsonl             one line per request: id, time, why, glyphs touched
+│   ├── index.jsonl             one line per change: id, time, why (paths cut to the file's name), glyphs touched
 │   ├── sessions/*.jsonl        full log of one agent session
 │   ├── scripts/*.stemma-script the session's script, without request text; kept with the index
 │   └── checkpoints/*.json      checkpoint: glyph list, base revisions, object refs

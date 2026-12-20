@@ -473,6 +473,23 @@ test('opening a project reads each master\'s features.fea, and the pane follows 
 
 const textAt = (fs, suffix, within = '') => new TextDecoder().decode(fs.files.get([...fs.files.keys()].find((p) => p.endsWith(suffix) && p.includes(within))));
 
+test('history and checkpoints keep reasons, with paths cut to the file name; names and the undo label stay whole', async () => {
+  const { session, run, rootFS } = setup();
+  await run('edit moveNodes ids=n2 dx=10 dy=0 -- Widen and/or match n/Light/n2, as in /Users/SECRETme/Work/Brief.pdf');
+  await run('checkpoint v1/final -- Sent from ~/SECRETclients/Atlas/b.txt');
+  const all = [...rootFS.files.keys()];
+  const committed = all.filter((p) => /\/history\//.test(p));
+  assert.equal(committed.filter((p) => /index\.jsonl$|\/sessions\/|\/checkpoints\/|\/scripts\//.test(p)).length, 4, committed.join('\n'));
+  for (const p of committed) assert.ok(!new TextDecoder().decode(rootFS.files.get(p)).includes('SECRET'), p);
+  const why = 'Widen and/or match n/Light/n2, as in Brief.pdf';
+  assert.equal(JSON.parse(textAt(rootFS, 'history/index.jsonl')).why, why);
+  const detail = all.find((p) => /\/history\/sessions\//.test(p));
+  assert.equal(JSON.parse(new TextDecoder().decode(rootFS.files.get(detail))).why, why);
+  assert.deepEqual((await run('checkpoints')).map((c) => [c.name, c.why]), [['v1/final', 'Sent from b.txt']]);
+  assert.match(session.state.undoStack[0].label, /\/Users\/SECRETme\/Work\/Brief\.pdf$/, 'the label on screen is as it was written');
+  assert.equal((await run('restore v1/final')).unchanged, true);
+});
+
 test('a family rename makes the project dirty, saves with a history line and reopens with no geometry change', async () => {
   const rootFS = createMemoryFS();
   const a = setup({ rootFS });
