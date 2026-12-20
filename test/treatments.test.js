@@ -1623,6 +1623,18 @@ test('#514: an inline draws a K, whose leg ends on its arm close to where the ar
     // Each stroke's middle is paper: stem, arm past the fork, arm before it, and leg.
     if (!offset) for (const [s, r] of /** @type {[number, any][]} */ ([[90, light], [110, bold]])) for (const p of [{ x: s / 2, y: 120 }, { x: 320, y: 570 }, { x: 120, y: 370 }, { x: 300, y: 310 }]) assert.ok(pointInPolygonOf(p, r.loops[0]), `${s} wide: ${p.x}, ${p.y} is in the channel`);
   }
+  // The same leg on an arm that runs on through the stem: the arm truly crosses it, at 300, 350.
+  const through = [
+    [[330, 0], [330, 337], [360, 367], [599, 36], [648, 71], [403, 410], [590, 597], [547, 640], [330, 423], [330, 700], [270, 700], [270, 363], [137, 230], [180, 187], [270, 277], [270, 0]],
+    [[340, 0], [340, 333], [359, 352], [591, 30], [656, 77], [416, 409], [597, 590], [540, 647], [340, 447], [340, 700], [260, 700], [260, 367], [130, 237], [187, 180], [260, 253], [260, 0]],
+  ];
+  const x = inlineGlyph([through[0]], [through[1]]), both = [x.plan('m-light'), x.plan('m-bold')];
+  for (const r of both) {
+    assert.ok(r.ok, r.reason);
+    assert.equal(r.loops.length, 1, 'one channel');
+    for (const q of [{ x: 300, y: 350 }, { x: 300, y: 100 }, { x: 300, y: 600 }, { x: 210, y: 260 }, { x: 490, y: 540 }, { x: 494, y: 234 }]) assert.ok(pointInPolygonOf(q, r.loops[0]), `${q.x}, ${q.y} is in the channel`);
+  }
+  assert.equal(both[0].loops[0].length, both[1].loops[0].length, 'the same points in both masters');
 });
 
 test('#461 slice 2b: masters that join differently are refused, and the offset keeps its side in every master', () => {
