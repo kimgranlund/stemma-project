@@ -391,7 +391,9 @@ test('#690: a straight stroke that tapers is one piece with a width at each end,
     const name = `${from} to ${to}, ${len} long at ${deg}°, cut ${cut}°`, [s, ...rest] = read({ from, to, len, deg, cut });
     assert.equal(rest.length, 0, name);
     assert.equal(s.points.length, 2, `${name}: ${s.points.length} points`);
-    const w = [...(s.widths ?? [])].sort((p, q) => q - p);
+    // The `from` end is the one further back along the axis.
+    const c = Math.cos((deg * Math.PI) / 180), d = Math.sin((deg * Math.PI) / 180), back = (/** @type {any} */ p) => p[0] * c + p[1] * d;
+    const w = back(s.points[0]) < back(s.points[1]) ? [...(s.widths ?? [])] : [...(s.widths ?? [])].reverse();
     assert.equal(w.length, 2, `${name}: one width, ${s.width}`);
     assert.ok(Math.abs(w[0] - from) < 2.5 && Math.abs(w[1] - to) < 2.5, `${name} reads ${w}`);
     // Drawn again, the stroke's sides are two straight lines that far apart at the ends.
@@ -400,6 +402,10 @@ test('#690: a straight stroke that tapers is one piece with a width at each end,
   }
   // An even stroke keeps one width, and one joined by a bar is not read as tapering for its wide place there.
   for (const s of [...read({ from: 24, to: 24, len: 170, deg: 35 }), ...read({ from: 24, to: 24, len: 170, deg: 0, extra: (a, b) => Math.abs(a - 50) < 12 && b > 0 && b < 80 })]) assert.ok(Math.abs((s.width ?? 0) - 24) < 2, `24 wide reads ${s.width ?? s.widths}`);
+  // Nor does a short one taper for the few widths read between its cut ends.
+  for (const [w, len, deg, cut] of [[24, 72, 110, 20], [12, 42, 170, 0]]) for (const s of read({ from: w, to: w, len, deg, cut })) assert.ok(Math.abs((s.width ?? 0) - w) < 2, `${w} wide and ${len} long reads ${s.width ?? s.widths}`);
+  // However a short stroke is cut, no end is read much wider than its ink.
+  for (const deg of [0, 20, 40, 60, 80]) for (const s of read({ from: 12, to: 12, len: 26, deg, cut: 40 })) for (const w of s.widths ?? [s.width ?? 0]) assert.ok(w < 18, `12 wide and 26 long at ${deg}° reads ${s.widths ?? s.width}`);
   // A stroke that comes to a point still has a width there, as the stroke operation needs.
   for (const len of [60, 78, 150]) for (const s of read({ from: 24, to: 0, len, deg: 20 })) assert.ok((s.widths ?? [s.width ?? 0]).every((w) => w >= 1), `a point reads ${s.widths}`);
 });

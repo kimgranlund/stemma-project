@@ -380,23 +380,27 @@ function endWidth(widths, typical) {
 }
 
 /**
- * The widths a straight stroke has at its two ends, on the line with the median slope and the median height (Theil and
- * Sen), which a junction's wide places and the narrow places at a cut do not pull.
+ * The widths a straight stroke has at its two ends, on a line with the median of the slopes between points half the
+ * stroke apart and the median height, which a junction's wide places and the narrow places at a cut do not pull. Where
+ * few widths were read for the points given, a slope would be a guess: both ends take the usual width.
  * @param {number[]} along the width at each point @param {number[]} given points at each end whose width was not read there
  */
 function taperOf(along, given) {
   const widths = along.slice(given[0], along.length - given[1]), n = widths.length, half = n >> 1;
-  if (n < 7) return [along[0], along[along.length - 1]];
   const mid = (/** @type {number[]} */ v) => v.sort((a, b) => a - b)[v.length >> 1];
+  if (given[0] + given[1] > GUESSED * n) { const usual = mid([...along]); return [usual, usual]; }
   const slope = mid(Array.from({ length: n - half }, (_, i) => (widths[i + half] - widths[i]) / half));
   const start = mid(widths.map((w, i) => w - slope * i));
-  return [start - slope * given[0], start + slope * (n - 1 + given[1])].map((w) => Math.max(1, w)); // a stroke to a point still needs a width
+  const most = FLARE * Math.max(...widths);
+  return [start - slope * given[0], start + slope * (n - 1 + given[1])].map((w) => Math.min(most, Math.max(1, w))); // a stroke to a point still needs a width
 }
 
 /** @param {number} ax @param {number} ay @param {number} bx @param {number} by */
 const turnOf = (ax, ay, bx, by) => Math.abs(Math.atan2(ax * by - ay * bx, ax * bx + ay * by)) * 180 / Math.PI;
 
 const HOOK = 1.2; // widths from a free end within which a square cut bends the thinned line
+const GUESSED = 2; // points given for each width read past which a straight stroke's taper is not known
+const FLARE = 1.3; // times the largest width read that a taper may come to at an end
 const WIDE_END = 1.1; // times the usual width past which an end is measured by its own width
 const BEYOND = 2; // pixels outside a stroke's sides where ink means it bends
 const KNOT = 6; // pixels: a chain no longer than this is not a stroke
@@ -746,7 +750,8 @@ export function readStrokes(mask, W, H, box, tf, { maxHole = 60, minInk = 80, re
     if (length < Math.max(8, 1.2 * median)) continue;
     const fit = fitted(pts, nodePlaces(pts, { minGap: Math.max(8, Math.round(median * 0.6)), loop }), { tol: Math.max(1.5, median * 0.12) });
     const near = (/** @type {number} */ i) => { const a = along.slice(Math.max(0, i - 3), i + 4).sort((x, y) => x - y); return a[a.length >> 1]; };
-    // A junction widens the axis's reach; a node's width stays within 0.6 and 1.25 of the stroke's median.
+    // A junction widens the axis's reach, so a node's width stays within 0.6 and 1.25 of the stroke's median. A straight
+    // stroke may narrow by more, and its line is fitted past such places.
     const straight = fit.segs.length === 1 && fit.segs[0].line;
     const widths = straight ? taperOf(along, given) : fit.nodes.map(([i]) => Math.min(median * 1.25, Math.max(median * 0.6, near(i))));
     read.push({ chain, pts, fit, median, widths, length, loop });
