@@ -292,7 +292,7 @@ function referenceOf(refLayer, ids, where, env) {
  * @returns {{ skip: true } | { reason: string } | { sk: any, strokes: Stroke[], joins: any[], key: string, counts: number[][], flips: boolean[], origins: (Vec | null)[] }}
  */
 function readPart(paths, upm, where) {
-  const sk = skeletonOf(paths, { spacing: upm / SKELETON_SPACING, reach: upm / SKELETON_REACH });
+  const sk = skeletonOf(paths, { spacing: upm / SKELETON_SPACING, reach: upm / SKELETON_REACH, blunt: true });
   if ('reason' in sk) return /no two walls/.test(sk.reason) ? { skip: true } : { reason: `${sk.reason} in ${where}` };
   const j = joinedSkeleton(sk, paths);
   if ('reason' in j) return { reason: `${j.reason} in ${where}` };

@@ -1046,6 +1046,52 @@ test('#514: P and b keep their whole bowl, and an X is two strokes that cross, f
   }
 });
 
+test('#675: a blunter shoulder pairs with a clear corner at the other wall, from any start node, and a tip does not', () => {
+  const starts = (/** @type {any[][]} */ p) => p.flatMap((c, i) => (c[2] === 'o' ? [] : [makeLayer('g', 'm', 600, [{ closed: true, points: [...p.slice(i), ...p.slice(0, i)] }])]));
+  const branch = (/** @type {any} */ layer) => /** @type {any} */ (skeletonOf(layer.paths, { spacing: 8, reach: 10, blunt: true })).branches[0];
+  const plan = (/** @type {any} */ layer) => /** @type {any} */ (inline.plan(layer, 'shape:*', { end: 'through', width: '0.15stem' }, { unitsPerEm: 1000 }));
+  /** A bar five widths long with a cap of two cubics: its depth, left and right handles and how far its tip is off the axis, in widths. */
+  const bar = (/** @type {number} */ s, /** @type {number} */ depth, /** @type {number} */ hl, /** @type {number} */ hr, off = 0) => {
+    const r = s / 2, H = 5 * s, y = depth * s, x = off * s;
+    return [[-r, 0], [r, 0], [r, H], [r, H + y * hr, 'o'], [x + (r - x) * hr, H + y, 'o'], [x, H + y, 'smooth'], [x - (r + x) * hl, H + y, 'o'], [-r, H + y * hl, 'o'], [-r, H]];
+  };
+  const steep = [[0, 0], [100, 0], [100, 600 + 50 * Math.tan((50 * Math.PI) / 180)], [0, 600 - 50 * Math.tan((50 * Math.PI) / 180)]];
+  for (const [name, p] of /** @type {[string, any[][]][]} */ ([['a lopsided cap', bar(100, 0.25, 0.3, 0.8)], ['a cut of 50°', steep]])) for (const [i, layer] of starts(p).entries()) {
+    assert.deepEqual(branch(layer).ends, ['cut', 'cut'], `${name} from start ${i}`);
+    assert.ok(plan(layer).ok, `${name} from start ${i}: ${plan(layer).reason}`);
+  }
+  // The tip of this cap turns 30° or more beside one clear shoulder. Read as a corner, it put the channel 47 units off.
+  for (const [i, layer] of starts(bar(160, 0.4, 0.3, 0.1, 0.1)).entries()) {
+    assert.deepEqual([...branch(layer).ends].sort(), ['cut', 'round'], `an off-centre tip from start ${i}`);
+    for (const c of plan(layer).opened[0].contours) for (const s of c) if (!s.keep && s.kind === 'node' && s.y > 400) assert.ok(Math.abs(Math.abs(s.x) - 12) < 3, `start ${i}: the channel's edge at ${s.x}`);
+  }
+  // Two soft shoulders alike, one of which turns just over 40° at some starts: both lie well inside the walls, so this is a round
+  // end. Without the limit of 0.85 the pair was read as a cut, 41 units off.
+  // The second cap's tip is far off the axis, 0.6 of the way to a wall: with that limit the channel went 23 units off.
+  for (const p of [bar(160, 0.5, 0.1, 0.1), bar(180, 0.25, 0.5, 0.1, 0.3)]) for (const [i, layer] of starts(p).entries()) {
+    const through = /** @type {any} */ (inline.plan(layer, 'shape:*', { end: 'through', width: 12 }, { unitsPerEm: 1000 }));
+    assert.ok(through.ok, through.reason);
+    for (const c of through.opened[0].contours) for (const s of c) if (!s.keep && s.kind === 'node' && s.y > 400) assert.ok(Math.abs(Math.abs(s.x) - 6) < 3, `a deep soft cap from start ${i}: the channel's edge at ${s.x}`);
+  }
+  // A bent stroke cut at 50° at both ends: each end's corners are judged across the stroke at that end, not at the other.
+  const k50 = 50 * Math.tan((50 * Math.PI) / 180);
+  for (const [i, layer] of starts([[0, 0], [600 - k50, 0], [600 + k50, 100], [100, 100], [100, 600 + k50], [0, 600 - k50]]).entries()) assert.deepEqual(branch(layer).ends, ['cut', 'cut'], `an elbow from start ${i}`);
+  // Flow lines read an end as they did: their strands run into a cut's corners, and a steep one leaves no room for them. A bar cut at
+  // 51° and a tapered one cut at 49° keep eight strands at the default weight.
+  const k51 = 40 * Math.tan((51 * Math.PI) / 180);
+  for (const p of [[[0, 0], [80, 0], [80, 400 + k51], [0, 400 - k51]], [[-50, 0], [50, 0], [30, 434.5], [-30, 365.5]]]) for (const layer of starts(p)) {
+    const flow = /** @type {any} */ (fillLines.plan(layer, 'shape:*', { pattern: 'flow' }, { unitsPerEm: 1000 }));
+    assert.ok(flow.ok, flow.reason);
+  }
+  // A side that turns twice, by 34° and then 48°, has both corners at one wall: no cut. Read as one, the channel went 59 units off.
+  for (const [i, layer] of starts([[-80, 0], [80, 0], [80, 800], [68.8, 816.6], [37.1, 821, 'o'], [24, 856, 'o'], [0, 856, 'smooth'], [-64, 856, 'o'], [-80, 844.8, 'o'], [-80, 800]]).entries()) {
+    assert.deepEqual([...branch(layer).ends].sort(), ['cut', 'round'], `a side that turns twice from start ${i}`);
+    for (const c of plan(layer).opened[0].contours) for (const s of c) if (!s.keep && s.kind === 'node' && s.y > 400) assert.ok(Math.abs(Math.abs(s.x) - 12) < 6, `start ${i}: the channel's edge at ${s.x}`);
+  }
+  // The walls run to the sample before a corner placed between samples, so a straight side stays straight up to its cap.
+  for (const layer of starts(bar(80, 0.2, 0.75, 0.75))) for (const w of [branch(layer).a, branch(layer).b]) for (const v of w) if (v.y > 10 && v.y < 400) assert.ok(40 - Math.abs(v.x) < 0.1, `the side at ${v.x}, ${v.y}`);
+});
+
 // Issue #461, slice 1: the skeleton with its joins, for an inline that follows the ink's centre line.
 test('#461 slice 1: joinedSkeleton carries centre lines through junctions: T, H, a crossing and a ring', () => {
   const read = (/** @type {number[][][]} */ loops) => {
@@ -1238,7 +1284,6 @@ test('#461 slice 1 review: closing segments, own strokes, the 50° ceiling, narr
 });
 
 // Issue #461, slice 2b: the inline, one channel along each stroke's centre line.
-/** A one-glyph, two-master stand-in: each master's layer read from its own loops, the first master first. */
 /** How many pairs of a closed loop's sides cross. @param {{ x: number, y: number }[]} l */
 const selfCrossings = (l) => {
   const side = (/** @type {any} */ a, /** @type {any} */ b, /** @type {any} */ p) => Math.sign((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x));
@@ -1249,6 +1294,7 @@ const selfCrossings = (l) => {
   }
   return n;
 };
+/** A one-glyph, two-master stand-in: each master's layer read from its own loops, the first master first. */
 const inlineGlyph = (/** @type {number[][][]} */ light, /** @type {number[][][]} */ bold = light) => {
   const layers = { 'm-light': makeLayer('g', 'm-light', 500, light.map((points) => ({ closed: true, points }))), 'm-bold': makeLayer('g', 'm-bold', 500, bold.map((points) => ({ closed: true, points }))) };
   const glyphs = { g: { layers } };

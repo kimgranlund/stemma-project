@@ -244,8 +244,8 @@ test('#519: ends the channel cannot run through are refused by name, and nothing
   refuse([[[0, 0], [100, 0], [100, 500], [0, 673]]], /bends or comes to a point at its end/, { width: 8 });
   // Steep cuts, where the stroke's centre line runs into the sharp corner; the last one's bend is read as a corner.
   const steep = (/** @type {number} */ deg) => [[[0, 0], [100, 0], [100, 700], [0, 700 + 100 * Math.tan((deg * Math.PI) / 180)]]];
-  for (const deg of [52, 54, 56, 60]) for (const offset of [0, 0.1, 0.2, -0.2]) assert.notEqual(drawn(steep(deg), steep(deg), { width: '0.15stem', offset: `${offset}stem` })[0].reason, undefined, `${deg}°, offset ${offset}`);
-  for (const offset of [0, 0.1, 0.2, -0.2]) assert.equal(drawn(steep(45), steep(45), { width: '0.15stem', offset: `${offset}stem` })[0].reason, undefined, '45° draws');
+  for (const deg of [60, 63, 66]) for (const offset of [0, 0.1, 0.2, -0.2]) assert.notEqual(drawn(steep(deg), steep(deg), { width: '0.15stem', offset: `${offset}stem` })[0].reason, undefined, `${deg}°, offset ${offset}`);
+  for (const offset of [0, 0.1, 0.2, -0.2]) for (const deg of [45, 52]) assert.equal(drawn(steep(deg), steep(deg), { width: '0.15stem', offset: `${offset}stem` })[0].reason, undefined, `${deg}° draws`);
   refuse([[[-30.6, 24.7], [-264.4, -265.3], [-270, -397.6], [30.6, -24.7]]], /bends or comes to a point at its end/, { width: 8.5, offset: 8.5 });
   // A round-ended arm too short to read past its corner, and a taper whose centre line turns at its tip.
   refuse([[[50, 0], [50, 476.5], [-65.4, 619.3], [-86.6, 636.9, 'o'], [-118.2, 634, 'o'], [-135.8, 612.7, 'smooth'], [-153.4, 591.5, 'o'], [-150.5, 560, 'o'], [-129.3, 542.3], [-50, 523.5], [-50, 0]]], /bends or comes to a point at its end/, { width: 16.9 });

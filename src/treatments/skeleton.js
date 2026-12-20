@@ -51,16 +51,19 @@ const FACING = Math.cos((145 * Math.PI) / 180); // contacts less than 145° apar
 const JUMP = 4; // wall samples a partner may move between neighbours and still be the same wall
 const MIN_RUN = 2; // a run of fewer wall samples is noise at a junction
 const SOFT = 10; // degrees: a sample this much under CORNER may have a corner beside it
+const SHOULDER = 0.85; // of half the width: a blunter corner pairs with a sharp one when both lie at least this far to their own side of the axis
 const CORNER = 40; // degrees: a cap's corners turn this much, measured over reach (as flowLines.js does)
 
 /**
  * The skeleton of one part: an outer path and the counters inside it.
  * @param {any[]} paths the outer path first, then its counters
- * @param {{ spacing: number, reach: number }} o sample spacing and the length a corner's turn is measured over
+ * @param {{ spacing: number, reach: number, blunt?: boolean }} o sample spacing, the length a corner's turn is measured over, and
+ *   whether a blunter corner may pair with a clear one at a cap: for an inline, which follows the middle of the ends; strands
+ *   run into a cap's corners, and one cut more steeply than its stem holds no room for them
  * @returns {{ branches: Branch[], junctions: Junction[], balls: Balls } | { reason: string }} balls: the inscribed ball at
  *   every outline sample (centres cx, cy and radii r), whose union is the ink, for a caller that checks what its strokes cover
  */
-export function skeletonOf(paths, { spacing, reach }) {
+export function skeletonOf(paths, { spacing, reach, blunt = false }) {
   const S = sampleLoops(paths, spacing);
   if (S.n < 8) return { reason: 'the shape is too small to follow' };
   const B = balls(S);
@@ -87,7 +90,7 @@ export function skeletonOf(paths, { spacing, reach }) {
   const paired = new Set(pairs.flat());
   // Wall A is the run that comes first along the paths; the branch runs forward along it.
   const ordered = pairs.map(([p, q]) => (before(runs[p], runs[q]) ? [p, q] : [q, p])).sort((x, y) => (before(runs[x[0]], runs[y[0]]) ? -1 : 1));
-  const raw = ordered.map(([p, q]) => branchOf(S, B, runs, runOf, paired, p, q, reach));
+  const raw = ordered.map(([p, q]) => branchOf(S, B, runs, runOf, paired, p, q, reach, blunt));
   // Ends that meet at a junction: their end lines lie within each other's balls.
   const ends = raw.flatMap((b, k) => b.endBalls.map((ball, side) => ({ k, side, ball }))).filter((e) => e.ball);
   /** @type {number[]} */
@@ -658,9 +661,9 @@ const before = (p, q) => p.key < q.key;
  * One branch from its two walls: the lines across it, the kind of each end, and the ball at each
  * end that is a junction.
  * @param {Samples} S @param {Balls} B @param {Run[]} runs @param {Int32Array} runOf @param {Set<number>} paired
- * @param {number} pa @param {number} pb @param {number} reach
+ * @param {number} pa @param {number} pb @param {number} reach @param {boolean} blunt
  */
-function branchOf(S, B, runs, runOf, paired, pa, pb, reach) {
+function branchOf(S, B, runs, runOf, paired, pa, pb, reach, blunt) {
   const A = runs[pa], Bw = runs[pb];
   const pos = (/** @type {number} */ i) => ({ x: S.x[i], y: S.y[i] });
   const closed = A.cyclic && Bw.cyclic;
@@ -740,12 +743,11 @@ function branchOf(S, B, runs, runOf, paired, pa, pb, reach) {
       }
       // A terminal: the walls run on through the cap to its corners, or to its tip.
       const cap = [from, ...between(S, from, to), to];
-      const corners = capCorners(S, cap, reach);
+      const last = e === 0 ? 0 : a.length - 1, corners = shoulders(capCorners(S, cap, reach), a[last], b[last], blunt);
       /** @type {Place} */
       let ca, cb;
       if (corners.length >= 2) { ca = corners[0]; cb = corners[corners.length - 1]; ends[e] = 'cut'; } else {
-        const k = e === 0 ? 0 : a.length - 1;
-        ca = cb = corners[0] ?? tipOf(cap.map(pos), a[k], b[k]); ends[e] = 'round';
+        ca = cb = corners[0] ?? tipOf(cap.map(pos), a[last], b[last]); ends[e] = 'round';
       }
       // e = 1: A runs on from its end to ca, B back from its start to cb (cap order is A to B).
       const upTo = (/** @type {Place} */ c) => [...cap.slice(0, Math.ceil(c.k)).map(pos), c.p], after = (/** @type {Place} */ c) => [c.p, ...cap.slice(Math.floor(c.k) + 1).map(pos)];
@@ -772,11 +774,11 @@ function between(S, i, j) {
 }
 
 /**
- * Places in a cap (a list of samples) where the outline turns CORNER° or more outward over reach;
+ * Places in a cap (a list of samples) where the outline turns CORNER - SOFT° or more outward over reach;
  * of corners closer than reach, the sharper one. A rounded corner is placed between the samples,
  * where it turns most, so two alike are read alike wherever the path starts.
  * @param {Samples} S @param {number[]} cap @param {number} reach
- * @returns {Place[]}
+ * @returns {(Place & { turn: number })[]}
  */
 function capCorners(S, cap, reach) {
   const L = S.loop[cap[0]], t = S.total[L], { pts, cum } = S.flat[L];
@@ -808,12 +810,28 @@ function capCorners(S, cap, reach) {
     const mid = (lo + hi) / 2, best = turnAt(s0 + mid);
     // A sharp corner is a sample of its own and keeps its place.
     if (best > turn + 0.01) { d = mid; turn = best; }
-    if (turn < CORNER) continue;
+    if (turn < CORNER - SOFT) continue;
     let at0 = k;
     if (d !== own[k]) { at0 = d < own[k] ? k - 1 : k; at0 += (d - own[at0]) / (own[at0 + 1] - own[at0]); }
     peaks.push({ k: at0, p: d === own[k] ? { x: S.x[cap[k]], y: S.y[cap[k]] } : at(s0 + d), d, turn });
   }
   return peaks.filter((c, i) => !peaks.some((o, j) => j !== i && Math.abs(o.d - c.d) <= reach && (o.turn > c.turn + 1e-9 || (Math.abs(o.turn - c.turn) <= 1e-9 && j < i))));
+}
+
+/**
+ * A cap's corners of CORNER° or more. Where there is one, the sharpest of the blunter ones joins it if the two
+ * lie at opposite walls: the softer shoulder of a lopsided cap, or the blunt corner of a steep cut, but not the cap's tip.
+ * @param {(Place & { turn: number })[]} found @param {Vec} a @param {Vec} b the last line across
+ * @param {boolean} blunt whether a blunter one may join
+ * @returns {Place[]}
+ */
+function shoulders(found, a, b, blunt) {
+  const sharp = found.filter((c) => c.turn >= CORNER);
+  if (!blunt || sharp.length !== 1) return sharp;
+  const ux = b.x - a.x, uy = b.y - a.y, half = (ux * ux + uy * uy) / 2;
+  const side = (/** @type {Place} */ c) => ((c.p.x - (a.x + b.x) / 2) * ux + (c.p.y - (a.y + b.y) / 2) * uy) / (half || 1);
+  const own = side(sharp[0]), other = found.filter((c) => c.turn < CORNER && side(c) * own < 0 && Math.min(Math.abs(side(c)), Math.abs(own)) >= SHOULDER).sort((c, d) => d.turn - c.turn)[0];
+  return other ? [sharp[0], other].sort((c, d) => c.k - d.k) : sharp;
 }
 
 /**
