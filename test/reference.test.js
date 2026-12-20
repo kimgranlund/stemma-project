@@ -492,6 +492,60 @@ test('#686: a stroke that really slants by a few degrees keeps its slant, and on
   assert.ok(rise(1.5, 12, false, 1) > 2, `12 wide, 1.5° off: ${rise(1.5, 12, false, 1)} pixels across`);
 });
 
+test('#692: a slightly slanted bar is read as one straight line, and a gentle arc stays an arc', async () => {
+  const { readStrokes } = await import('../src/reference/strokes.js');
+  const N = 360, tf = { scale: 1, toUnits: (/** @type {{ x: number, y: number }} */ p) => p };
+  /** The one stroke read from the pixels `inside` covers, measured from the centre. @param {(x: number, y: number) => boolean} inside */
+  const read = (inside) => {
+    const m = new Uint8Array(N * N);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) m[y * N + x] = inside(x + 0.5 - N / 2, y + 0.5 - N / 2) ? 1 : 0;
+    const { strokes } = readStrokes(m, N, N, { x0: 0, y0: 0, x1: N, y1: N }, tf, { reach: [true, true] });
+    assert.equal(strokes.length, 1);
+    return strokes[0].points;
+  };
+  const curves = (/** @type {any[]} */ p) => p.filter((q) => q[2] === 'o').length / 2;
+  /** The stroke's line, each curve sampled at 16 places. @param {any[]} p @returns {number[][]} */
+  const along = (p) => {
+    const out = [p[0]];
+    for (let i = 0; i < p.length - 1;) {
+      if (p[i + 1][2] !== 'o') { out.push(p[++i]); continue; }
+      const q = p.slice(i, i + 4);
+      for (let k = 1; k <= 16; k++) { const t = k / 16, u = 1 - t; out.push([0, 1].map((c) => u ** 3 * q[0][c] + 3 * u * u * t * q[1][c] + 3 * u * t * t * q[2][c] + t ** 3 * q[3][c])); }
+      i += 3;
+    }
+    return out;
+  };
+  // Length, width and degrees of bars whose thinned ends stray from their line.
+  for (const [len, w, deg] of [[160, 17, 3], [160, 17, 93], [300, 34, 7], [160, 34, 7], [100, 24, 4], [100, 24, 86]]) {
+    const c = Math.cos((deg * Math.PI) / 180), s = Math.sin((deg * Math.PI) / 180);
+    const p = read((x, y) => Math.abs(x * c + y * s) <= len / 2 && Math.abs(y * c - x * s) <= w / 2);
+    assert.equal(curves(p), 0, `${len} long, ${w} wide at ${deg}° is straight: ${JSON.stringify(p)}`);
+    const off = Math.max(...p.map((q) => Math.abs((q[1] - N / 2) * c - (q[0] - N / 2) * s)));
+    assert.ok(off < 0.75, `${len} long, ${w} wide at ${deg}° lies ${off} pixels off its axis`);
+  }
+  // Radius, width, sweep and tilt of arcs: the first would read as two straight pieces if any near line did, and the
+  // rest have an end a few degrees off level or plumb that must not be turned.
+  for (const [R, w, sweep, tilt] of [[150, 12, 40, 0], [200, 9, 40, 25], [200, 6, 40, 25], [250, 9, 70, 0]]) {
+    const t = ((tilt - 90) * Math.PI) / 180, cx = -R * Math.cos(t), cy = -R * Math.sin(t);
+    const p = read((x, y) => {
+      const a = Math.atan2(y - cy, x - cx) - t;
+      return Math.abs(Math.hypot(x - cx, y - cy) - R) <= w / 2 && Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) <= (sweep * Math.PI) / 360;
+    });
+    assert.ok(curves(p) > 0, `a ${sweep}° arc of radius ${R} is curved`);
+    const off = Math.max(...along(p).map((q) => Math.abs(Math.hypot(q[0] - N / 2 - cx, q[1] - N / 2 - cy) - R)));
+    assert.ok(off < 1.1, `a ${sweep}° arc of radius ${R}, ${w} wide, lies ${off} pixels off its circle`);
+  }
+  // A tilted S shows no bow, so only the limit on how far its points stray keeps it curved. Each is 100 pixels long and 3 high.
+  for (const [w, deg] of [[8, 12], [12, 30]]) {
+    const c = Math.cos((deg * Math.PI) / 180), s = Math.sin((deg * Math.PI) / 180);
+    const p = read((x, y) => {
+      const along = x * c + y * s, across = y * c - x * s;
+      return Math.abs(along) <= 50 && Math.abs(across - 3 * Math.sin((along * Math.PI) / 50)) <= w / 2;
+    });
+    assert.ok(curves(p) > 0, `an S ${w} wide at ${deg}° is curved`);
+  }
+});
+
 // Issue #499: parallel lines are measured across them, so a hatch can be rebuilt at their angle, pitch and weight.
 test('line-fill (#499): rings hatched at any angle read their angle within 1°, pitch within 0.4 px and weight within 0.5 px', async () => {
   const { lineFillOf } = await import('../src/reference/linefill.js');
