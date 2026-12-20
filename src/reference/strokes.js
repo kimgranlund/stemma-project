@@ -382,6 +382,8 @@ const turnOf = (ax, ay, bx, by) => Math.abs(Math.atan2(ax * by - ay * bx, ax * b
 
 const HOOK = 1.2; // widths from a free end within which a square cut bends the thinned line
 const BEYOND = 2; // pixels outside a stroke's sides where ink means it bends
+const KNOT = 6; // pixels: a chain no longer than this is not a stroke
+const NEAR = 2; // pixels from an end with a knot within which another stroke's line means the end lies on it
 const STEADY = 1; // widths of stroke before that which must be straight
 const LONG = 4; // widths of stroke at most that its line is taken from
 const BOW = 0.15; // of an end's distance off the line: what the steady part's own curve may account for
@@ -623,17 +625,24 @@ export function readStrokes(mask, W, H, box, tf, { maxHole = 60, minInk = 80, re
   const dist = distanceTo(ink.map((v) => (v ? 0 : 1)), w, h);
   const sk = thinned(ink, w, h);
   const graph = joined(pruned(chainsOf(sk, w, h), dist), w);
-  const chains = graph.filter((c) => c.length > 6);
-  // A free end: an end of one chain only, and not on another chain. Read from the pruned graph, so an
-  // end whose corner spurs were pruned still counts as free.
+  const chains = graph.filter((c) => c.length > KNOT);
+  // A free end: an end of one chain only, and not on another. Corner spurs are pruned by now, but a cut can leave a knot
+  // of chains too short to read at the end: those count only where they lead to another chain that is read (#680).
   /** @type {Map<number, number>} */
-  const touches = new Map();
-  for (const c of graph) for (let i = 0; i < c.length; i++) {
-    const p = c[i];
-    if (i > 0 && i < c.length - 1 && p === c[0]) continue;
-    touches.set(p, (touches.get(p) ?? 0) + (i === 0 || i === c.length - 1 ? 1 : 2));
-  }
-  const free = (/** @type {number} */ p) => touches.get(p) === 1;
+  const knot = new Map();
+  const knotOf = (/** @type {number} */ p) => { for (let q = knot.get(p); q !== undefined; q = knot.get(p)) p = q; return p; };
+  for (const c of graph) if (c.length <= KNOT) for (const p of c) { const a = knotOf(c[0]), b = knotOf(p); if (a !== b) knot.set(b, a); }
+  /** @type {Map<number, { c: number[], i: number }[]>} */
+  const visits = new Map();
+  for (const c of chains) c.forEach((p, i) => { const q = knotOf(p); visits.set(q, [...(visits.get(q) ?? []), { c, i }]); });
+  // A stroke joined straight across a junction of several pixels can pass a knot without sharing a pixel with it.
+  const knots = new Set([...knot.keys()].map(knotOf));
+  const passes = (/** @type {number[]} */ c, /** @type {number} */ p) => chains.some((o) => o !== c && o.some((q) => Math.max(Math.abs((q % w) - (p % w)), Math.abs(((q / w) | 0) - ((p / w) | 0))) <= NEAR));
+  /** Whether nothing else that is read comes to a chain's end, nor the chain itself from further along. @param {number[]} c @param {number} end */
+  const free = (c, end) => {
+    const e = end ? c.length - 1 : 0, q = knotOf(c[e]);
+    return (visits.get(q) ?? []).every((v) => v.c === c && Math.abs(v.i - e) <= KNOT) && !(knots.has(q) && passes(c, c[e]));
+  };
   // A pixel's place is its centre, half a pixel in from the corner its index names (#677).
   /** @param {XY} p */
   const U = (p) => { const u = tf.toUnits({ x: p[0] + box.x0 + 0.5, y: p[1] + box.y0 + 0.5 }); return /** @type {XY} */ ([u.x, u.y]); };
@@ -658,7 +667,7 @@ export function readStrokes(mask, W, H, box, tf, { maxHole = 60, minInk = 80, re
     const typical = [...along].sort((a, b) => a - b)[along.length >> 1];
     /** How far each end lies from the ink's edge, where it was set straight. @type {(number | null)[]} */
     const short = [0, 1].map((end) => {
-      const set = !loop && free(chain[end ? chain.length - 1 : 0]) ? straightened(pts, end === 1, typical, inInk) : null;
+      const set = !loop && free(chain, end) ? straightened(pts, end === 1, typical, inInk) : null;
       if (!set) return null;
       // The width read in the hook is a corner's, not the stroke's.
       const n = along.length, w0 = endWidth(end ? along.slice(n - 1 - set.to, n - set.from).reverse() : along.slice(set.from, set.to + 1), typical);
@@ -672,7 +681,7 @@ export function readStrokes(mask, W, H, box, tf, { maxHole = 60, minInk = 80, re
         const u = unit([a[0] - b[0], a[1] - b[1]]), d = short[end] ?? dist[end ? chain[chain.length - 1] : chain[0]];
         return Array.from({ length: Math.round(d) }, (_, k) => /** @type {XY} */ ([a[0] + u[0] * (k + 1), a[1] + u[1] * (k + 1)]));
       };
-      const head = reach[0] && free(chain[0]) ? out(0).reverse() : [], tail = reach[1] && free(chain[chain.length - 1]) ? out(1) : [];
+      const head = reach[0] && free(chain, 0) ? out(0).reverse() : [], tail = reach[1] && free(chain, 1) ? out(1) : [];
       pts = [...head, ...pts, ...tail];
       along = [...head.map(() => along[0]), ...along, ...tail.map(() => along[along.length - 1])];
     }
