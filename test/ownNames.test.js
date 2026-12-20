@@ -89,6 +89,9 @@ for (const view of ['n', 'constructor']) test(`a font that comes with a glyph na
   assert.deepEqual(s.font.glyphs.constructor.layers, font.glyphs.constructor.layers);
 });
 
+/** The glyphs the ops' examples name, as ones the sample font has. @type {Record<string, string>} */
+const STAND_INS = { T: 'n', K: 'n', A: 'n', O: 'n', H: 'o', odieresis: 'o' };
+
 test('every op that takes a glyph name answers constructor as it answers any unknown name (#701)', async () => {
   /** The example's glyph names, one at a time, changed to name. @param {any} args @param {any} schema @param {string} name @returns {any[]} */
   const named = (args, schema, name) => {
@@ -111,9 +114,8 @@ test('every op that takes a glyph name answers constructor as it answers any unk
   const wrong = [];
   for (const op of registry.names()) {
     const def = registry.get(op);
-    // Each string argument in turn, with the rest of the example, whose glyphs and points are made ones the sample font has.
-    const local = (/** @type {string} */ text) => text.replaceAll('"T"', '"n"').replaceAll('"K"', '"n"').replaceAll('"A"', '"n"');
-    const example = JSON.parse(local(JSON.stringify(def.example ?? {})));
+    // Each string argument in turn, with the rest of the example; its glyphs become ones the sample font has, so only the odd name can fail.
+    const example = JSON.parse(JSON.stringify(def.example ?? {}), (_, v) => (typeof v === 'string' && Object.hasOwn(STAND_INS, v) ? STAND_INS[v] : v));
     const [odd, plain] = ['constructor', 'banana'].map((name) => named(example, def.args, name));
     for (const [i, args] of odd.entries()) {
       const a = await run({ op, args }), b = await run({ op, args: plain[i] });
@@ -129,6 +131,10 @@ test('every op that takes a glyph name answers constructor as it answers any unk
       assert.doesNotMatch(a.said, ENGINE, op);
     }
   }
+  // Nor does the canvas show a glyph the font does not have.
+  const shown = createSession({ font: createSampleFont(), glyph: 'n' });
+  shown.canvas.setGlyph('constructor');
+  assert.equal(shown.state.glyph, 'n');
   // A metrics key names its source inside an object the op's example need not fill.
   const keyed = (/** @type {string} */ glyph) => run({ op: 'setMetricsKey', args: { glyph: 'n', side: 'left', key: { glyph } } });
   const [odd, plain] = [await keyed('constructor'), await keyed('banana')];
