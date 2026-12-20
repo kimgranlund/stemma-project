@@ -1566,6 +1566,9 @@ test('a channel runs straight past the step where a b\'s foot meets its bowl, in
   const teeth = (/** @type {number} */ one, /** @type {number} */ two) => [[[0, 0], [200 - one / 4, 0], [200, one], [230, 0], [500 - two / 4, 0], [500, two], [530, 0], [800, 0], [800, 90], [0, 90]]];
   assert.match(pair(teeth(44, 10), teeth(10, 52), 8)[1].reason, /^the strokes of b join differently in Bold than in the first master/);
   assert.equal(pair(teeth(44, 10), teeth(38, 14), 8)[1].reason, undefined, 'the same one kept');
+  // On a ring the corners can be numbered from another place too: a lower edge that rises to both ends, with two steps.
+  const ring = (/** @type {number} */ one, /** @type {number} */ two, /** @type {number} */ rise) => [[[600, 500], [0, 500], [0, rise], [240, 0], [300, one], [300 + one / 4, 0], [340, 0], [400, two], [400 + two / 4, 0], [600, rise]], [[90, 90], [90, 410], [510, 410], [510, 90]]];
+  for (const [first, second, width] of /** @type {[number[][][], number[][][], number][]} */ ([[ring(6, 6, 50), ring(36, 12, 50), 12], [ring(12, 44, 30), ring(36, 28, 30), 8]])) assert.match(pair(first, second, width)[1].reason, /^the strokes of b join differently in Bold than in the first master/);
   // With one step, straight in both, a much wider bowl or taller stem moves the other corners along, and they are still the same ones.
   const grown = (/** @type {number} */ wide, /** @type {number} */ tall) => b(14).map((l) => l.map(([x, y]) => [x > 90 ? 90 + (x - 90) * wide : x, y > 440 ? 440 + (y - 440) * tall : y]));
   for (const [wide, tall] of [[1.7, 1], [0.7, 1], [1, 2.5]]) for (const [first, second] of [[b(14), grown(wide, tall)], [grown(wide, tall), b(14)]]) assert.equal(pair(first, second, 8)[1].reason, undefined, `${wide} times as wide, ${tall} as tall`);

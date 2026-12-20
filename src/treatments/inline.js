@@ -158,15 +158,16 @@ function numberLike(read, first) {
 
 /**
  * Whether the corners of each stroke with a straightened jog lie where the first master's do. With two jogs on a
- * stroke, each master can keep another one, and the key, which holds only their order and sides, is the same. Only a
- * stroke with a step left on it can do that; on any other, a wider bowl moves a corner and it is still the same one.
+ * stroke, each master can keep another one, and the key, which holds only their order and sides, is the same. An open
+ * stroke can do that only with a step left on it; on any other, a wider bowl moves a corner and it is still the same one.
+ * A ring can also be numbered from another corner, so there the places always count.
  * @param {any} read @param {any} first
  */
 function cornersAlike(read, first) {
   return read.parts.every((/** @type {any} */ part, /** @type {number} */ k) => part.strokes.every((/** @type {Stroke} */ st, /** @type {number} */ i) => {
     const of = /** @type {Stroke} */ (first.parts[k].strokes[i]);
     const step = (/** @type {Stroke} */ s) => s.events.some((e, n) => e.kind === 'corner' && s.events[n + 1]?.kind === 'corner' && norm(e.at.x - s.events[n + 1].at.x, e.at.y - s.events[n + 1].at.y) < s.median);
-    if ((!st.jogged && !of.jogged) || !(step(st) || step(of))) return true;
+    if ((!st.jogged && !of.jogged) || (!st.closed && !step(st) && !step(of))) return true;
     const along = (/** @type {Stroke} */ s, /** @type {Event} */ e) => (s.closed ? (e.s - s.origin + s.length) % s.length : e.s) / s.length;
     const far = SHIFT * Math.min(st.median / st.length, of.median / of.length);
     return st.events.every((e, n) => { if (e.kind !== 'corner') return true; const d = Math.abs(along(st, e) - along(of, of.events[n])); return Math.min(d, st.closed ? 1 - d : d) <= far; });
