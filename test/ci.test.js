@@ -594,10 +594,14 @@ test('stemma eval --out: a case\'s export goes into --out, or a temporary folder
   assert.deepEqual(await readdir(cwd), []);
   // Cases that export nothing leave no temporary folder behind.
   await writeFile(join(folder, 'eval', 'cases', 'build.json'), JSON.stringify({ id: 'reads', calls: ['check all'], expect: [{ result: 'glyphs', atLeast: 1 }] }));
-  const before = (await readdir(tmpdir())).filter((n) => n.startsWith('stemma-eval-')).length;
-  const read = await runProjectEvals(folder);
-  assert.deepEqual([read.cases, read.failed, read.exported], [1, 0, []]);
-  assert.ok((await readdir(tmpdir())).filter((n) => n.startsWith('stemma-eval-')).length <= before);
+  // The run gets a temporary folder of its own: another test run on this computer makes such folders in the shared one (#688).
+  const temp = await mkdtemp(join(tmpdir(), 'stemma-ci-tmp-')), { TMPDIR } = process.env;
+  process.env.TMPDIR = temp;
+  try {
+    const read = await runProjectEvals(folder);
+    assert.deepEqual([read.cases, read.failed, read.exported], [1, 0, []]);
+    assert.deepEqual(await readdir(temp), []);
+  } finally { if (TMPDIR === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = TMPDIR; }
   assert.match(spawnSync(process.execPath, [BIN, '--help'], { encoding: 'utf8' }).stdout, /stemma eval FOLDER\.stemma \[--out DIR\]/);
   const after = await snapshot(folder);
   for (const [p, h] of Object.entries(files)) if (!p.endsWith('build.json')) assert.equal(after[p], h, p);
