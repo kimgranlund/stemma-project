@@ -409,6 +409,21 @@ test('#679: the square or slanted end of a straight stroke is read on its axis, 
   // A stroke that tapers from 26 to 22: a line taken from one width of it pointed the ends 11 pixels off.
   const taper = ends((a, b) => Math.abs(a) <= 75 && Math.abs(b) <= 13 - (a + 75) / 75, 25, [true, true]);
   for (const e of [taper.first, taper.last]) assert.ok(e.off < 1.6, `a tapered stroke's end ${e.off} off its axis`);
+  // Cut 20° at both ends and nicked one width from each: the ends take the stroke's usual width, not the width at the nick.
+  const nicked = ends((a, b) => Math.abs(a - b * Math.tan((20 * Math.PI) / 180)) <= 75 && Math.abs(b) <= 12 - (Math.abs(Math.abs(a) - 51) < 4 ? 5 : 0), 70, [true, true]);
+  assert.ok(Math.abs(nicked.width - 24) < 2, `a nicked stroke 24 wide reads ${nicked.width} wide`);
+  // A thin arc, 40° of a circle of radius 200: it bows by under a pixel over the part a line is taken from, and its ends stay on it.
+  const arc = new Uint8Array(N * N), [cx, cy] = [-11.4, 271.4];
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) arc[y * N + x] = Math.abs(Math.hypot(x + 0.5 - cx, y + 0.5 - cy) - 200) <= 3 && Math.abs(Math.atan2(cy - y - 0.5, x + 0.5 - cx) - Math.PI / 4) <= Math.PI / 9 ? 1 : 0;
+  const [curve] = readStrokes(arc, N, N, { x0: 0, y0: 0, x1: N, y1: N }, tf, { reach: [true, true] }).strokes;
+  for (let k = 0; k + 1 < curve.points.length;) {
+    const bend = curve.points[k + 1][2] === 'o', q = (bend ? [0, 1, 2, 3] : [0, 0, 1, 1]).map((j) => curve.points[k + j].map(Number));
+    for (let s = 0; s <= 10; s++) {
+      const u = s / 10, v = 1 - u, at = (/** @type {number} */ i) => v ** 3 * q[0][i] + 3 * v * v * u * q[1][i] + 3 * v * u * u * q[2][i] + u ** 3 * q[3][i], off = Math.abs(Math.hypot(at(0) - cx, at(1) - cy) - 200);
+      assert.ok(off < 1, `a thin arc's line lies ${off} off it`);
+    }
+    k += bend ? 3 : 1;
+  }
   // A V with level tops, its arms about 24 wide there: the tops read as the arm does, where the corner's width was 16.
   const outline = [[40, 20], [68.1, 20], [130, 171.3], [191.9, 20], [220, 20], [130, 240]], v = new Uint8Array(N * N);
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
@@ -417,7 +432,7 @@ test('#679: the square or slanted end of a straight stroke is read on its axis, 
     v[y * N + x] = inside ? 1 : 0;
   }
   for (const s of readStrokes(v, N, N, { x0: 0, y0: 0, x1: N, y1: N }, tf, { reach: [true, true] }).strokes) {
-    const tops = s.points.filter((p) => p[2] !== 'o').flatMap((p, i) => (Number(p[1]) < 40 ? [s.widths?.[i] ?? s.width] : []));
+    const tops = s.points.flatMap((p, i) => (p[2] !== 'o' && Number(p[1]) < 40 ? [s.widths?.[i] ?? s.width] : []));
     for (const top of tops) assert.ok(Math.abs(Number(top) - 24) < 3, `a V's top reads ${top} wide`);
   }
 });

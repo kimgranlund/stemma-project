@@ -326,7 +326,7 @@ function straightened(pts, last, wide, inInk) {
   const from = far(HOOK * wide);
   // The line through the steady part, through its middle and along its main direction: over as many widths as stay straight,
   // since the end lies beyond it and a short part gives a poor direction.
-  /** @type {{ mx: number, my: number, u: XY } | null} */
+  /** @type {{ mx: number, my: number, u: XY, to: number } | null} */
   let line = null;
   for (let widths = STEADY; widths <= LONG; widths++) {
     const to = far((HOOK + widths) * wide), N = to - from + 1;
@@ -338,11 +338,18 @@ function straightened(pts, last, wide, inInk) {
     let stray = 0;
     for (let k = from; k <= to; k++) stray = Math.max(stray, Math.abs((at(k)[1] - my) * u[0] - (at(k)[0] - mx) * u[1]));
     if (stray > STRAY) break;
-    line = { mx, my, u: (at(0)[0] - mx) * u[0] + (at(0)[1] - my) * u[1] < 0 ? [-u[0], -u[1]] : u };
+    line = { mx, my, to, u: (at(0)[0] - mx) * u[0] + (at(0)[1] - my) * u[1] < 0 ? [-u[0], -u[1]] : u };
   }
   if (!line) return null;
-  const { mx, my, u } = line, off = (/** @type {XY} */ p) => Math.abs((p[1] - my) * u[0] - (p[0] - mx) * u[1]);
-  if (off(at(0)) <= STRAY) return null;
+  const { mx, my, u, to } = line, off = (/** @type {XY} */ p) => (p[1] - my) * u[0] - (p[0] - mx) * u[1], down = (/** @type {XY} */ p) => (p[0] - mx) * u[0] + (p[1] - my) * u[1];
+  if (Math.abs(off(at(0))) <= STRAY) return null;
+  // A gentle curve strays from the line by no more than a pixel too: where the bow of the steady part, carried on, accounts for
+  // half of how far the end lies off, the end belongs to the curve.
+  let s2 = 0, s3 = 0, bow = 0, size = 0;
+  for (let k = from; k <= to; k++) { const s = down(at(k)); s2 += s * s; s3 += s * s * s; }
+  const arch = (/** @type {number} */ s) => s * s - (s3 / s2) * s - s2 / (to - from + 1);
+  for (let k = from; k <= to; k++) { const a = arch(down(at(k))); bow += a * off(at(k)); size += a * a; }
+  if (((bow / size) * arch(down(at(0)))) / off(at(0)) > BOW) return null;
   // Out along the line to the ink's edge, then back half a width.
   const s0 = (at(from)[0] - mx) * u[0] + (at(from)[1] - my) * u[1];
   let edge = s0;
@@ -364,6 +371,7 @@ const HOOK = 1.2; // widths from a free end within which a square cut bends the 
 const BEYOND = 2; // pixels outside a stroke's sides where ink means it bends
 const STEADY = 1; // widths of stroke before that which must be straight
 const LONG = 4; // widths of stroke at most that its line is taken from
+const BOW = 0.15; // of an end's distance off the line: what the steady part's own curve may account for
 const STRAY = 1; // pixels off its line that a straight stroke may stray
 
 /**
@@ -639,8 +647,8 @@ export function readStrokes(mask, W, H, box, tf, { maxHole = 60, minInk = 80, re
     const short = [0, 1].map((end) => {
       const set = !loop && free(chain[end ? chain.length - 1 : 0]) ? straightened(pts, end === 1, typical, inInk) : null;
       if (!set) return null;
-      // The width read in the hook is a corner's, not the stroke's: it is the width where the straight part starts.
-      const n = along.length, w0 = along[end ? n - 1 - set.from : set.from];
+      // The width read in the hook is a corner's, not the stroke's, so the end takes the stroke's usual width.
+      const n = along.length, w0 = typical;
       for (let k = 0; k < set.from; k++) along[end ? n - 1 - k : k] = w0;
       return set.short;
     });
