@@ -49,11 +49,12 @@ test('Log keeps the last twelve lines; Changes lists undone steps, then the newe
   const lines = logLines(log);
   assert.equal(lines.length, 12);
   assert.equal(lines.at(-1), 'find $14 (14): all');
-  assert.deepEqual(undoItems({ undo: ['a', 'b'], redo: ['c'] }), [
-    { label: 'c', undone: true, current: false },
-    { label: 'b', undone: false, current: true },
-    { label: 'a', undone: false, current: false },
+  assert.deepEqual(undoItems({ undo: [{ label: 'a' }, { label: 'b', by: 'agent' }], redo: [{ label: 'c', by: 'mcp' }] }), [
+    { label: 'c', who: 'MCP client', undone: true, current: false },
+    { label: 'b', who: 'Agent', undone: false, current: true },
+    { label: 'a', who: null, undone: false, current: false },
   ]);
+  assert.deepEqual(undoItems({ undo: [{ label: 'a', by: 'person' }, { label: 'b', by: 'shell' }], redo: [] }).map((i) => i.who), [null, null], 'the designer\'s own steps stay unmarked');
 });
 
 test('one handle: its length and tension', () => {

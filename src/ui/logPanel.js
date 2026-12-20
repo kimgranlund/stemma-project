@@ -32,13 +32,13 @@ function mountIn({ ui, session, logRoot, undoRoot, scriptRoot, script }) {
   // decision of 16 December 2026). The lines sit in one wrapper, whose auto margin keeps a few lines at the top.
   const stopLog = render(() => tpl`<span class="log-lines">${lines}</span>`, logRoot);
 
-  const items = createMemo(() => { ui.log(); ui.font(); return open() ? undoItems(session.tools.history()) : []; });
+  const items = createMemo(() => { ui.log(); ui.font(); return open() ? undoItems({ undo: session.state.undoStack, redo: session.state.redoStack }) : []; });
   undoRoot.textContent = '';
   const stopUndo = render(() => tpl`<${For} each=${items} fallback=${() => tpl`<li class="muted">No changes yet</li>`}>${(it) => {
     // With For's default keyed mapping, Solid 2.0.5 passes the item itself (checked 12 December 2026).
     return it.undone
-      ? tpl`<li class="muted" title="Undone; Redo brings it back">${`${it.label} (undone)`}</li>`
-      : tpl`<li aria-current=${it.current ? 'step' : undefined}>${it.label}</li>`;
+      ? tpl`<li class="muted" title="Undone; Redo brings it back">${`${it.label} (undone)`}${it.who ? ` · ${it.who}` : ''}</li>`
+      : tpl`<li aria-current=${it.current ? 'step' : undefined}>${it.label}${it.who ? tpl` <span class="muted">· ${it.who}</span>` : ''}</li>`;
   }}</${For}>`, undoRoot);
   const stopScript = ui.effect(() => [open(), ui.log()], ([on]) => { if (on) scriptRoot.textContent = script(); });
 

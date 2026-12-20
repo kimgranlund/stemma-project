@@ -75,6 +75,8 @@ export function keepProposals({ session, store, now, hooks, exportFont }) {
     const r = session.tools.edit(rec.steps, { why: rec.why, propose: true, proposeReason: 'saved proposal', caller: callerOf(rec), master: rec.master, allMasters: rec.allMasters, glyph: rec.defaultGlyph });
     const p = session.state.proposals.get(r.proposal);
     p.fileId = id; p.createdAt = rec.created;
+    // Its undo step names who made it, whichever caller it reopens as (docs/design/undo-authors.md).
+    p.author = CALLER_KINDS.includes(rec.by) ? rec.by : 'person';
     // The leaves as they were when it was proposed, not as the re-run read them: a field changed
     // since is then stale, and commit refuses it rather than overwrite the change (issue #60).
     if (rec.reads && rec.fieldHash === FIELD_HASH) p.reads = { ...p.reads, ...rec.reads };

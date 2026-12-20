@@ -39,6 +39,8 @@ export function createState(opts) {
     redoStack: [],
     log: [],
     script: [], // the session script: one CLI line per act, whoever made it, with the view lines before it (script.js)
+    turn: null, // the number of the chat request being answered, or null between requests (docs/design/undo-authors.md)
+    turns: 0, // how many requests the chat has sent in this session
     actor: null, // who is acting while a tool runs: 'agent' during a model call, else the person
     preview: null, // { glyph: name, data: glyph } while a drag is in progress
     lastFind: null, // { handle, glyphIds, count } of the last find, while its highlight shows
