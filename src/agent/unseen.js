@@ -282,7 +282,11 @@ function changeText(parts, fieldWords) {
   if (many) return `${many[1].was.glyphs.size} glyphs ${many[1].was.how}: ${some([...many[1].was.glyphs.values()], GLYPHS)}`;
   const all = parts.find(([p]) => !p.length || p[0] === 'all');
   if (all) return all[1].now === undefined ? 'deleted' : all[1].was === undefined ? 'added' : 'redrawn or renumbered, so its point ids name other points';
-  const of = (/** @type {string} */ kind) => parts.filter(([p]) => p[0] === kind);
+  // Grouped once: a step can change many thousands of pairs.
+  /** @type {Map<string, typeof parts>} */
+  const byKind = new Map();
+  for (const part of parts) { const list = byKind.get(part[0][0]); if (list) list.push(part); else byKind.set(part[0][0], [part]); }
+  const of = (/** @type {string} */ kind) => byKind.get(kind) ?? [];
   const out = [];
   const wordsOf = (/** @type {string[]} */ [kind, a = '', b = '']) => {
     if (['metrics', 'zones', 'location', 'fontinfo', 'lib'].includes(kind)) return clean(fieldWords([kind, a]));

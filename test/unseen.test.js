@@ -331,3 +331,22 @@ test('a step over more than 100 glyphs names 100 and counts the rest', () => {
   unseen.moved(step(20), 'redo', false);
   assert.equal(lines()?.at(-1), '- and 10 more changes, listed next time.', 'up to 20 glyphs have a line each');
 });
+
+test('one step that changes many kerning pairs is one part of a line: four named, the rest counted, and quickly', () => {
+  const { font } = fresh();
+  const pairs = (/** @type {number} */ value, /** @type {number} */ rows, /** @type {number} */ each) => Object.fromEntries(Array.from({ length: rows }, (_, i) => [`a${i}`, Object.fromEntries(Array.from({ length: each }, (_, j) => [`b${j}`, value]))]));
+  const note = (/** @type {number} */ rows, /** @type {number} */ each) => {
+    const { held, unseen, lines } = listOf(font);
+    const [before, after] = [-10, -20].map((v) => [{ ...font.masters[0], kerning: pairs(v, rows, each) }, font.masters[1]]);
+    held.font = /** @type {any} */ ({ ...font, masters: after });
+    unseen.moved({ label: 'Looser', glyphs: {}, masters: { before, after } }, 'redo', false);
+    return lines();
+  };
+  assert.deepEqual(note(1, 4), ['- Light: kerning a0 b0 -10 to -20; kerning a0 b1 -10 to -20; kerning a0 b2 -10 to -20; kerning a0 b3 -10 to -20 (Looser)']);
+  assert.deepEqual(note(1, 5), ['- Light: 5 kerning pairs changed: a0 b0, a0 b1, a0 b2, a0 b3 and 1 more (Looser)']);
+  // Work that grew with the square of the pairs took 33 seconds here; this takes a fraction of one.
+  const start = performance.now();
+  assert.deepEqual(note(200, 200), ['- Light: 40000 kerning pairs changed: a0 b0, a0 b1, a0 b2, a0 b3 and 39996 more (Looser)']);
+  const took = performance.now() - start;
+  assert.ok(took < 5000, `${Math.round(took)} ms for 40,000 pairs`);
+});
