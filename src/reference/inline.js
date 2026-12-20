@@ -3,8 +3,8 @@
 // stands, each wall of a stroke reads as a stroke of its own and the channel as a counter; filling
 // the channel gives back the letter, and the channel is reported beside it for the inline treatment.
 //
-// A channel here is a hole in the ink (paper with ink all round it) that is thin next to the
-// strokes beside it and long for its width. A channel that stops short of the stroke's ends is
+// A channel here is a hole in the ink (paper with ink all round it) that is no wider than
+// about one and a half of the walls beside it and long for its width. A channel that stops short of the stroke's ends is
 // such a hole; one that runs out through a terminal is not, and is not read yet (#519).
 
 import { partsOf, distanceTo } from './bitmap.js';
@@ -15,6 +15,7 @@ const THIN = 0.8; // a thin channel is narrower than the walls beside it: at mos
 const WIDE = 1.5; // at most this share of a wall
 const BARE = 1.5; // bare: under this many walls across once filled, as a loop's tails are
 const STUB = 0.25; // bare ridge this many walls long says no: a spur about 0.7 of a wall long, as a spur's first pixels are not bare
+const DUST = 4; // a detached part under this many walls squared; an inline's stroke is over two walls across
 const EVEN = 0.8; // its width at the narrowest tenth is at least this share of its width at the widest
 const LONG = 6; // a channel is at least this many times as long as it is wide
 const SHARE = 0.5; // an inline has channels along at least half the length of the strokes
@@ -86,7 +87,10 @@ export function inlineOf(mask, width, height) {
     const widths = strokeWidths(envelope, width, height, whole, 1);
     const stroke = quantile(widths, 0.5);
     if (careful) {
-      const bare = widths.filter((w) => w < BARE * wall).length; // a ridge pixel is about a pixel of stroke
+      // Bare stroke, a ridge pixel being about a pixel of it. A detached part too small to be a stroke is dust.
+      const ink = partsOf(envelope, width, height), dust = new Set(ink.parts.filter((p) => p.pixels < DUST * wall * wall).map((p) => p.label));
+      const clean = dust.size ? envelope.map((v, i) => (dust.has(ink.labels[i]) ? 0 : v)) : envelope;
+      const bare = (dust.size ? strokeWidths(clean, width, height, whole, 1) : widths).filter((w) => w < BARE * wall).length;
       const channel = new Uint8Array(width * height);
       for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) channel[y * width + x] = take.has(labels[(y + 1) * PW + x + 1]) ? 1 : 0;
       const ch = strokeWidths(channel, width, height, whole, 1);

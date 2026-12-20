@@ -290,11 +290,11 @@ test('#461 slice 3: inlineOf reads an inline H as its envelope plus the channel,
   const dashed = inlineOf(maskOf(hInk, dashes), W, H);
   assert.equal(dashed.inline, false, `short dashes are no inline (${JSON.stringify({ ...dashed, envelope: null })})`);
   // A tight monoline loop (a cursive l: a 16-pixel pen round a 20-pixel eye) is no inline: its eye is
-  // wider than the walls beside it, where an inline's channel is narrower.
+  // wider than the walls beside it, and filling it leaves the pen's entry and exit bare.
   // With its entry and exit strokes, so the filled loop is no blob and the eye's width alone decides.
   const loop = inlineOf(maskOf([[124, 60, 176, 300], [60, 284, 124, 300], [176, 284, 240, 300]], [[140, 76, 160, 284]]), W, H);
   assert.equal(loop.inline, false, `a tight loop is no inline (${JSON.stringify({ ...loop, envelope: null })})`);
-  // A slot wider than the walls beside it (a stencil cut, or a counter) is no inline.
+  // A slot twice as wide as the walls beside it (a stencil cut, or a counter) is no inline.
   const wide = [[55, 55, 85, 305], [215, 55, 245, 305], [85, 172.5, 215, 192.5]];
   assert.equal(inlineOf(maskOf(hInk, wide), W, H).inline, false, 'a slot half the stroke wide is no inline');
   // Near the limits (#537): a channel may be 0.8 of the wall beside it, and must run along half the strokes.
@@ -306,7 +306,7 @@ test('#461 slice 3: inlineOf reads an inline H as its envelope plus the channel,
   assert.ok(thirds.inline && Math.abs(/** @type {number} */ (thirds.width) - 20) < 1, `an equal-thirds H is an inline ${thirds.width} px wide, drawn 20`);
   assert.equal(inlineOf(maskOf(hInk, stems(26, 55, 305)), W, H).inline, true, 'a channel 1.5 of its wall is an inline');
   assert.equal(inlineOf(maskOf(hInk, stems(28, 55, 305)), W, H).inline, false, 'a channel 1.75 of its wall is none');
-  // The same even, straight-sided eye in a pen's loop is none: its tails are bare, however short.
+  // The same even, straight-sided eye in a pen's loop is none: its tails are bare, or so short that it is one blob.
   for (const eye of [18, 20, 22]) for (const tail of [8, 16, 64]) {
     const x0 = 150 - eye / 2, x1 = 150 + eye / 2;
     const l = inlineOf(maskOf([[x0 - 16, 60, x1 + 16, 300], [x0 - 16 - tail, 284, x0, 300], [x1, 284, x1 + 16 + tail, 300]], [[x0, 76, x1, 284]]), W, H);
@@ -315,6 +315,12 @@ test('#461 slice 3: inlineOf reads an inline H as its envelope plus the channel,
   // One short bare spur is enough: 16 pixels of it on the equal-thirds H, whose walls are 20 wide.
   const spur = inlineOf(maskOf([...hInk, [260, 100, 276, 120]], [[60, 55, 80, 305], [220, 55, 240, 305], [80, 172.5, 220, 192.5]]), W, H);
   assert.equal(spur.inline, false, 'a wide channel beside a bare spur is no inline');
+  // Dust beside it is not a stroke, so it changes nothing.
+  const dusty = inlineOf(maskOf([...hInk, [4, 4, 12, 12], [280, 340, 288, 348]], [[60, 55, 80, 305], [220, 55, 240, 305], [80, 172.5, 220, 192.5]]), W, H);
+  assert.equal(dusty.inline, true, 'a wide inline with two specks of dust beside it is still an inline');
+  // Where the thin channels alone make an inline, that reading stands: the 21-pixel slot in the block above the bar stays paper.
+  const first = inlineOf(maskOf([...hInk, [115, 10, 185, 155]], [[62, 55, 78, 305], [78, 174, 223, 190], [223, 55, 237, 305], [139.5, 22, 160.5, 143]]), W, H);
+  assert.deepEqual([first.inline, first.channels], [true, 1], 'a letter read by its thin channels does not take in a wide one');
   // Nor is a wide channel that swells from 14 to 24 pixels, with no stroke bare.
   const swell = [70, 230].flatMap((x) => [[x - 7, 55, x + 7, 150], [x - 12, 150, x + 12, 305]]);
   const swollen = inlineOf(maskOf(hInk, swell), W, H);
