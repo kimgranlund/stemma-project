@@ -1722,6 +1722,125 @@ test('#514: an inline draws a K, whose leg ends on its arm close to where the ar
   assert.equal(both[0].loops[0].length, both[1].loops[0].length, 'the same points in both masters');
 });
 
+/** The square 4 of #695 that turns three times, any turn rounded (A = four(130, 130, 0), B = four(0, 130, 130)): A and B tangle between them. */
+const four695 = (/** @type {number} */ a, /** @type {number} */ b, /** @type {number} */ c) => {
+  const soft = (/** @type {number[][]} */ pts, /** @type {Record<number, number>} */ radii) => pts.flatMap((p, i) => {
+    const r = radii[i], u = pts[(i + pts.length - 1) % pts.length], v = pts[(i + 1) % pts.length];
+    if (!r) return [p];
+    return Array.from({ length: 7 }, (_, k) => [0, 1].map((q) => p[q] + r * (1 - Math.sin((k * Math.PI) / 12)) * Math.sign(u[q] - p[q]) + r * (1 - Math.cos((k * Math.PI) / 12)) * Math.sign(v[q] - p[q])));
+  });
+  return [
+    soft([[330, 0], [330, 170], [450, 170], [450, 230], [330, 230], [330, 700], [0, 700], [0, 170], [270, 170], [270, 0]], { 5: a && a + 30, 6: b && b + 30, 7: c && c + 30 }),
+    soft([[60, 230], [60, 640], [270, 640], [270, 230]], { 0: c && c - 30, 1: b && b - 30, 2: a && a - 30 }),
+  ];
+};
+
+/**
+ * A font of one glyph g with a live inline, its sources given as [target, location, loops], masters first; an
+ * intermediate layer's target is 'Master~id'. Returns why the inline is refused at each target, or '' where it draws.
+ * @param {[string, Record<string, number>, number[][][]][]} sources @param {string[]} axes
+ */
+const inlineFont = (sources, axes = ['wght']) => {
+  const layer = (/** @type {string} */ m, /** @type {number[][][]} */ loops) => ({ ...makeLayer('g', m, 500, loops.map((points) => ({ closed: true, points }))), treatments: [{ id: 't1', type: 'inline', target: { shape: '*' }, params: {} }] });
+  const masters = sources.filter(([t]) => !t.includes('~')), subs = sources.filter(([t]) => t.includes('~'));
+  const font = {
+    familyName: 'F', unitsPerEm: 1000, rev: 0, defaultMaster: masters[0][0], settings: { font: {} },
+    masters: masters.map(([id, location]) => ({ id, name: id, location, metrics: { ascender: 750, capHeight: 700, xHeight: 500, baseline: 0, descender: -250 } })),
+    designspace: {
+      axes: axes.map((tag, i) => ({ id: `axis${i + 1}`, tag, name: tag, minimum: Math.min(...sources.map(([, l]) => l[tag])), default: masters[0][1][tag], maximum: Math.max(...sources.map(([, l]) => l[tag])), inner: '' })),
+      instances: [], extra: [], extraSources: [],
+      intermediates: subs.map(([t, location]) => ({ id: t.split('~')[1], name: `{${Object.values(location).join(',')}}`, master: t.split('~')[0], location })),
+    },
+    glyphs: { g: {
+      name: 'g', unicodes: [0x67],
+      layers: Object.fromEntries(masters.map(([id, , loops]) => [id, layer(id, loops)])),
+      ...(subs.length ? { intermediates: Object.fromEntries(subs.map(([t, , loops]) => [t.split('~')[1], layer(t.split('~')[0], loops)])) } : {}),
+    } },
+  };
+  const at = (/** @type {string} */ g, /** @type {string} */ t) => (t.includes('~') ? font.glyphs[g].intermediates[t.split('~')[1]] : font.glyphs[g].layers[t]);
+  const why = (/** @type {string} */ t, g = 'g') => liveLayer(at(g, t), treatmentEnv(font, t)).skipped[0]?.reason ?? '';
+  return { font, layer, why };
+};
+/** @param {[string, Record<string, number>, number[][][]][]} sources @param {string[]} [axes] */
+const inlineSources = (sources, axes) => { const { why } = inlineFont(sources, axes); return Object.fromEntries(sources.map(([t]) => [t, why(t)])); };
+
+test('#700: an inline is checked between each layer and the source it blends from, toward the first master', () => {
+  const A = four695(130, 130, 0), B = four695(0, 130, 130);
+  const tangle = (/** @type {string} */ from, /** @type {string} */ to) => new RegExp(`^the inline in g would cross itself between ${from.replace(/[{}()~]/g, '\\$&')} and ${to.replace(/[{}()~]/g, '\\$&')}, 0\\.[3-7] of the way from `);
+  // Three masters on one axis: Bold blends with Regular, not Light, so it is refused though it matches Light.
+  let r = inlineSources([['Light', { wght: 300 }, A], ['Regular', { wght: 500 }, B], ['Bold', { wght: 700 }, A]]);
+  assert.equal(r.Light, '');
+  assert.match(r.Regular, tangle('Light', 'Regular'));
+  assert.match(r.Bold, tangle('Regular', 'Bold'));
+  // A source past this layer, away from the first master, is not one it blends from.
+  r = inlineSources([['Light', { wght: 300 }, A], ['Bold', { wght: 700 }, A], ['Black', { wght: 800 }, B]]);
+  assert.equal(r.Bold, '');
+  assert.match(r.Black, tangle('Bold', 'Black'));
+  // Blending well along the axis, all three draw, though Bold and Light would tangle.
+  r = inlineSources([['Light', { wght: 300 }, A], ['Regular', { wght: 500 }, B], ['Bold', { wght: 700 }, B]]);
+  assert.deepEqual([r.Light, r.Bold], ['', ''], 'Bold blends with Regular');
+  // An intermediate layer of the first master is compared with it, and Bold, which blends through it, with it.
+  r = inlineSources([['Light', { wght: 300 }, A], ['Bold', { wght: 700 }, A], ['Light~i1', { wght: 400 }, B]]);
+  assert.match(r['Light~i1'], tangle('Light', 'Light~i1 ({400})'));
+  assert.match(r.Bold, tangle('Light~i1 ({400})', 'Bold'));
+  // An intermediate layer of Bold blends with Regular, the source between it and Light, and draws.
+  r = inlineSources([['Light', { wght: 300 }, A], ['Regular', { wght: 400 }, B], ['Bold', { wght: 700 }, B], ['Bold~i1', { wght: 600 }, B]]);
+  assert.equal(r['Bold~i1'], '');
+  // A 2×2 grid: the far corner blends with Bold and with Light Condensed, and draws where both match it.
+  const grid = (/** @type {number[][][][]} */ [l, b, lc, bc]) => inlineSources([['Light', { wght: 300, wdth: 100 }, l], ['Bold', { wght: 700, wdth: 100 }, b], ['LightCond', { wght: 300, wdth: 50 }, lc], ['BoldCond', { wght: 700, wdth: 50 }, bc]], ['wght', 'wdth']);
+  assert.equal(grid([A, B, B, B]).BoldCond, '', 'it never blends with Light alone');
+  assert.match(grid([A, A, B, A]).BoldCond, tangle('LightCond', 'BoldCond'), 'along the first axis');
+  assert.match(grid([A, B, A, A]).BoldCond, tangle('Bold', 'BoldCond'), 'along the second');
+  // Off the grid, a master with no source between it and the first along any axis is compared with the first.
+  r = inlineSources([['Light', { wght: 300, wdth: 100 }, A], ['Bold', { wght: 700, wdth: 100 }, A], ['Odd', { wght: 500, wdth: 50 }, B]], ['wght', 'wdth']);
+  assert.match(r.Odd, tangle('Light', 'Odd'));
+});
+
+test('#700: apply and bake judge each layer with the source it blends from, an intermediate layer among them', async () => {
+  // A blends with M and M with B, but A and B tangle: with M between them, B draws.
+  const A = four695(130, 130, 0), M = four695(130, 0, 130), B = four695(0, 130, 130);
+  for (const sources of /** @type {[string, Record<string, number>, number[][][]][][]} */ ([
+    [['Light', { wght: 300 }, A], ['Regular', { wght: 500 }, M], ['Bold', { wght: 700 }, B]],
+    [['Light', { wght: 300 }, A], ['Bold', { wght: 700 }, B], ['Bold~i1', { wght: 500 }, M]],
+  ])) {
+    const { font } = inlineFont(sources);
+    for (const l of [...Object.values(font.glyphs.g.layers), ...Object.values(font.glyphs.g.intermediates ?? {})]) delete l.treatments;
+    const s = createSession({ font, glyph: 'g' });
+    const r = /** @type {any} */ (await runCommand(s, 'apply inline g'));
+    assert.equal(r.applied, true, `${sources.map(([t]) => t).join(', ')}: ${JSON.stringify(r.skipped)}`);
+    s.tools.edit([{ op: 'bakeTreatments', glyph: 'g', args: {}, allMasters: true }], { why: 'Test' });
+    assert.ok(Object.values(s.font.glyphs.g.layers).every((l) => l.paths.length > 2 && !l.treatments?.length), 'baked in every master');
+  }
+});
+
+test('#700: what an inline is checked against follows each glyph\'s own layers and every edit to them', () => {
+  const A = four695(130, 130, 0), B = four695(0, 130, 130);
+  const { font, layer, why } = inlineFont([['Light', { wght: 300 }, A], ['Bold', { wght: 700 }, B], ['Bold~i1', { wght: 600 }, B]]);
+  // h has the intermediate layer and g does not: one env serves both, and each finds its own neighbour.
+  const asH = (/** @type {any} */ l) => ({ ...l, glyph: 'h' });
+  font.glyphs.h = { name: 'h', layers: { Light: asH(font.glyphs.g.layers.Light), Bold: asH(font.glyphs.g.layers.Bold) }, intermediates: { i1: asH(font.glyphs.g.intermediates.i1) } };
+  font.glyphs.g = { ...font.glyphs.g, intermediates: undefined };
+  assert.match(why('Bold'), /between Light and Bold/);
+  assert.equal(why('Bold', 'h'), '', 'h\'s Bold blends with its intermediate layer');
+  // An edit to h's intermediate layer redraws h's Bold, and deleting it there alone sends h's Bold back to Light.
+  font.glyphs = { ...font.glyphs, h: { ...font.glyphs.h, intermediates: { i1: asH(layer('Bold', A)) } } };
+  assert.match(why('Bold', 'h'), /between Bold~i1 \(\{600\}\) and Bold/);
+  font.glyphs = { ...font.glyphs, h: { ...font.glyphs.h, intermediates: {} } };
+  assert.match(why('Bold', 'h'), /between Light and Bold/);
+  // An edit to Regular redraws Bold.
+  const three = inlineFont([['Light', { wght: 300 }, A], ['Regular', { wght: 500 }, B], ['Bold', { wght: 700 }, B]]);
+  assert.equal(three.why('Bold'), '');
+  three.font.glyphs = { g: { ...three.font.glyphs.g, layers: { ...three.font.glyphs.g.layers, Regular: three.layer('Regular', A) } } };
+  assert.match(three.why('Bold'), /between Regular and Bold/);
+  // Regular's drawing is kept for the first master it matched: a wider Light has other point counts, and Regular's
+  // drawing kept from before would not match Bold's, so the tangle would go unseen.
+  const wide = (/** @type {number[][][]} */ loops) => loops.map((l) => l.map(([x, y]) => [x * 1.3, y]));
+  three.font.glyphs = { g: { ...three.font.glyphs.g, layers: { ...three.font.glyphs.g.layers, Regular: three.layer('Regular', B), Bold: three.layer('Bold', A) } } };
+  assert.match(three.why('Bold'), /between Regular and Bold/);
+  three.font.glyphs = { g: { ...three.font.glyphs.g, layers: { ...three.font.glyphs.g.layers, Light: three.layer('Light', wide(A)) } } };
+  assert.match(three.why('Bold'), /between Regular and Bold/);
+});
+
 test('#695: masters whose corners match in order but not in place are refused where the inline between them would tangle', () => {
   // A square 4 whose stroke turns three times, any of the turns rounded to a radius; each rounded corner is seven points.
   const soft = (/** @type {number[][]} */ pts, /** @type {Record<number, number>} */ radii) => pts.flatMap((p, i) => {
@@ -1737,7 +1856,7 @@ test('#695: masters whose corners match in order but not in place are refused wh
   // half way between them and tangled on either side.
   for (const r of [110, 130]) for (const [g, params] of [inlineGlyph(four(r, r, 0), four(0, r, r))].flatMap((g) => /** @type {[any, any][]} */ ([[g, {}], [g, { end: 'through' }]]))) {
     assert.ok(g.plan('m-light', params).ok, g.plan('m-light', params).reason);
-    assert.match(g.plan('m-bold', params).reason, /would cross itself between the first master and Bold, near \d+, \d+: their strokes turn in different places/);
+    assert.match(g.plan('m-bold', params).reason, /would cross itself between the first master and Bold, 0\.[3-7] of the way from the first master to Bold, near \d+, \d+: their strokes turn in different places/);
   }
   // Each draws with a master like itself, and so do masters whose corners are in the same places.
   for (const f of [four(110, 110, 0), four(0, 110, 110), four(0, 0, 0)]) assert.ok(inlineGlyph(f).plan('m-bold').ok);
@@ -1751,7 +1870,7 @@ test('#695: masters whose corners match in order but not in place are refused wh
   const said = [];
   for (const params of [{ width: 4 }, { width: 4, offset: 18 }, { width: 4, offset: -18 }, { width: 9 }, { width: 4 }, { width: { Light: 4, Bold: 9 } }, { width: { Light: 12, Bold: 9 } }]) {
     const r = ask(kept, params);
-    assert.match(r.reason, /would cross itself between the first master and Bold/, JSON.stringify(params));
+    assert.match(r.reason, /would cross itself between Light and Bold, 0\.[3-7] of the way from Light to Bold/, JSON.stringify(params));
     assert.equal(r.reason, ask(pair(), params).reason, JSON.stringify(params));
     said.push(r.reason);
   }

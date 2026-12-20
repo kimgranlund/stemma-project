@@ -283,8 +283,10 @@ export function readTools(shared) {
      */
     check(ref) {
       const p = typeof ref === 'string' && s.proposals.get(ref);
-      const skipped = (g) => Object.entries(g.layers).flatMap(([mid, layer]) => liveOf(layer, mid).skipped.map((sk) => ({
-        glyph: g.name, master: masterName(mid), code: 'treatmentSkipped', message: `${sk.id} at ${sk.target} is not drawn: ${sk.reason}`,
+      // Every layer a glyph is drawn from, its intermediate layers too, under its own target (#700).
+      const sourcesOf = (g) => [...Object.entries(g.layers), ...(s.font.designspace?.intermediates ?? []).filter((im) => g.intermediates?.[im.id]).map((im) => [`${im.master}~${im.id}`, g.intermediates[im.id]])];
+      const skipped = (g) => sourcesOf(g).flatMap(([target, layer]) => liveOf(layer, target).skipped.map((sk) => ({
+        glyph: g.name, master: masterName(target), code: 'treatmentSkipped', message: `${sk.id} at ${sk.target} is not drawn: ${sk.reason}`,
       })));
       // Nodes that overshoot past an overshoot zone of their master (issue #78). Cheap, so read here.
       const zones = (g) => Object.entries(g.layers).flatMap(([mid, layer]) => {

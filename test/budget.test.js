@@ -266,6 +266,23 @@ test('a frame of a width scrub under a live inline (#700), in the first master a
   }
 });
 
+test('a frame of a width scrub at the far corner of a 2×2 grid, and in the farthest of three masters, checks each source it blends from inside the budget (#700)', async (t) => {
+  for (const grid of [true, false]) {
+    const s = createSession({ font: createSampleFont(), glyph: 'n' });
+    const r = await runCommand(s, 'apply inline n --end through');
+    assert.equal(r.applied, true, JSON.stringify(r.skipped));
+    // The far corner blends with Bold and with Light Condensed, drawn anew on every frame; Black, with Bold.
+    s.tools.edit(grid
+      ? [{ op: 'addAxis', args: { tag: 'wdth', minimum: 50, default: 100, maximum: 100 } }, { op: 'addMaster', args: { name: 'LightCond', location: { wght: 300, wdth: 50 }, from: 'Light' } }, { op: 'addMaster', args: { name: 'BoldCond', location: { wght: 700, wdth: 50 }, from: 'Bold' } }]
+      : [{ op: 'addMaster', args: { name: 'Black', location: { wght: 900 }, from: 'Bold' } }], { why: 'More masters' });
+    const m = s.font.masters.at(-1), layer = s.font.glyphs.n.layers[m.id];
+    const frame = (/** @type {number} */ i) => { const l = structuredClone(layer); l.treatments[0].params.width = `${(0.1 + i * 0.0005).toFixed(4)}stem`; return l; };
+    const ms = medianFrame(frame, (l) => assert.equal(s.live(l, m.id).applied.length, 1));
+    t.diagnostic(`${m.name}: ${ms.toFixed(2)} ms`);
+    assert.ok(ms < BUDGET_MS, `a width scrub in ${m.name} took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
+  }
+});
+
 test('a drag frame on a glyph with a live corner component redraws the fitted profile inside the budget', async () => {
   const s = createSession({ font: profileFont(), glyph: 'F' });
   const r = await s.tools.apply('cornerComponent', ['F/Light/p1/n2'], { source: '_corner.round', scaleX: 1.5, scaleY: 1 });

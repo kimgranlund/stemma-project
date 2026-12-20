@@ -6880,6 +6880,36 @@
    ]
   },
   {
+   "id": "check-inline-on-intermediate",
+   "category": "check",
+   "request": "Inline the n, give it its own drawing at weight 450 between Light and Bold, make the stem there 60 units thinner from the left, then check it.",
+   "glyph": "n",
+   "calls": [
+    "apply inline n",
+    "edit addIntermediate glyph=n master=Light location.wght=450 -- Brace layer for n at 450",
+    "edit [{\"op\":\"moveNodes\",\"args\":{\"ids\":[\"n/Light~i1/n2\",\"n/Light~i1/n21\"],\"dx\":60,\"dy\":0}}] -- Thin the stem at 450",
+    "check"
+   ],
+   "expect": [
+    {
+     "result": "0.master",
+     "equals": "Light~i1"
+    },
+    {
+     "result": "0.code",
+     "equals": "treatmentSkipped"
+    },
+    {
+     "result": "0.message",
+     "matches": "is not drawn: the stroke near \\d+, \\d+ in n is too thin for an inline"
+    },
+    {
+     "result": "length",
+     "equals": 1
+    }
+   ]
+  },
+  {
    "id": "edit-intermediate-in-view",
    "category": "masters",
    "request": "With n's {500} layer open on the canvas, move its shoulder node 10 units right.",
