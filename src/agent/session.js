@@ -38,6 +38,7 @@
 // are rounded, so off-grid points it did not touch stay where they were.
 // Canvas drags go through the same operations via preview() and commitSteps().
 
+import { createUnseen } from './unseen.js';
 import { CALLER_KINDS } from '../core/policy.js';
 import { parseAddress, masterById, targetSpelling, settingsOf, roundChangedLayers, isInkAddress } from '../core/model.js';
 import { parseSelector, selectorOptions } from '../select/selector.js';
@@ -174,6 +175,8 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     // What an undo step says of its author: by, the caller that made the edit; acceptedBy, the one that accepted it,
     // for a proposal that waited; turn, the chat request whose call landed it.
     stepAuthor: (by, { acceptedBy = null, turn = null } = {}) => ({ by, ...(acceptedBy ? { acceptedBy } : {}), ...(turn != null ? { turn } : {}) }),
+    // What the chat's agent has not been told of the changes others made (unseen.js).
+    unseen: createUnseen({ font: () => s.font }),
     nextId, resetIds, tools: null, api: null, toolRefusal: /** @type {any} */ (null), toolNeeds: /** @type {Record<string, string[]>} */ ({}),
   };
   const families = { ...readTools(shared), ...outlineTools(shared), ...textTools(shared), ...editTools(shared), ...commitTools(shared), ...tuneTools(shared), ...projectTools(shared), ...questionTools(shared), ...ticketTools(shared), ...viewTools(shared), ...referenceTools(shared), ...systemTools(shared) };

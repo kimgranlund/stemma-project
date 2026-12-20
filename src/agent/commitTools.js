@@ -279,6 +279,7 @@ export function commitTools(shared) {
         const orderAfter = Object.keys(s.font.glyphs);
         if (orderBefore.join('\n') !== orderAfter.join('\n')) entry.order = { before: orderBefore, after: orderAfter };
         s.undoStack.push(entry); s.redoStack = [];
+        shared.unseen.moved(entry, 'redo', turn != null);
       }
       // Show the glyph the edit created; follow a rename of the glyph in view.
       const made = (p.created ?? []).filter((n) => glyphNamed(s.font, n)).pop();
@@ -327,6 +328,7 @@ export function commitTools(shared) {
           applyGlyphChanges(changes, entry.order?.[action === 'undo' ? 'before' : 'after'], entry.masters?.[action === 'undo' ? 'before' : 'after'], entry.meta?.[action === 'undo' ? 'before' : 'after']);
           const fell = keepMasterInView();
           to.push(entry);
+          shared.unseen.moved(entry, action, answering != null);
           // A glyph that reappears (undoing a rename or a delete, redoing a create) comes into view.
           const appeared = Object.keys(changes).filter((n) => changes[n] && !had.has(n));
           // The glyph in view, renamed by the step (several at once in a batch rename), is followed by its id.

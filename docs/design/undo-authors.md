@@ -64,7 +64,7 @@ Glyphs are keyed by id, so a rename is followed, and a glyph deleted and made ag
 
 **Tell.** The next request carries the list ahead of the words, and so does the next tool result during a turn: at most ten lines, such as "n Light: width 605 to 700 (Wider)", then a count of the rest.
 
-- A change is *told* once a model call has gone out with its line. The tools of one model answer all run before the model reads any result, so a line attached to the first result does not cover an edit in the second.
+- A change is *told* once its line is in a message. The note goes after the results of every call of one model answer, since those all ran before the model reads any of them; no edit can run between the note and the model call that carries it.
 - Lines past the ten stay untold and go with the next result.
 - Told changes leave the list for good when the chat keeps the turn. When a turn is dropped (stopped, refused or failed), what it was told goes back on the list, and the steps the agent made in it join the list. Nothing goes back when another font was opened in it. The lines on the last results of a turn that ends at a limit never went out, so they go with the next request.
 - A new chat or another font empties it.

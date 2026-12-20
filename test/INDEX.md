@@ -162,6 +162,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `uiPanels.test.js` | The Info, Log and Changes panels' pure models (src/ui/infoModel.js, src/ui/logModel.js), read on a deep-frozen font: a panel only reads. |
 | `undoAuthors.test.js` | Who made each undo step (#702; docs/design/undo-authors.md). |
 | `undoTurn.test.js` | Undo and redo of one answer (#702; docs/design/undo-authors.md, "Undo a turn"). |
+| `unseen.test.js` | What the chat's agent is told of the changes others made (#702; docs/design/undo-authors.md, "Edits the agent has not seen"). |
 | `variable-features.test.js` | Variable features (issue #233): Glyphs' condition, #ifdef VARIABLE and variable positions, converted as glyphsLib 6.17.2 converts them, and feaLib's conditionset, variation blocks … |
 | `variable-fonts.test.js` | Every variable font a designspace describes (issue #236): a <variable-fonts> element, as in Mutator Sans (LettError/mutatorSans), and one font per value of a discrete axis, each … |
 | `variation.test.js` | The VariationModel port against fontTools 4.69.1's own results (test/fixtures/variation, made by running fontTools). |

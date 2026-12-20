@@ -142,7 +142,7 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
       s.glyph = glyph && glyphNamed(font, glyph) ? glyph : Object.keys(font.glyphs)[0];
       s.master = defaultMasterOf(font).id; // the project's saved master, if any, is put in view after the open (src/store/savedView.js)
       s.selection.clear(); s.sets.clear(); s.proposals.clear(); s.exports.clear(); s.questions.clear();
-      s.undoStack = []; s.redoStack = []; s.turnUndid = []; s.preview = null; s.highlight = null; s.lastFind = null; s.recentFinds = []; s.line = null; s.lineText = null; s.occurrence = null; s.proofText = null; s.proofGap = null; s.proofOccurrence = null; s.proofFeatures = { calt: true }; s.featureCode = null; s.selectionInChat = true;
+      s.undoStack = []; s.redoStack = []; s.turnUndid = []; shared.unseen.fontOpened(); s.preview = null; s.highlight = null; s.lastFind = null; s.recentFinds = []; s.line = null; s.lineText = null; s.occurrence = null; s.proofText = null; s.proofGap = null; s.proofOccurrence = null; s.proofFeatures = { calt: true }; s.featureCode = null; s.selectionInChat = true;
       s.allMasters = settingsOf(font).font.moveInAllMasters;
       if (!keepHandles) shared.resetIds?.(); // handles ($p1, $q1) count from 1, as on a fresh session
       script.restart(digest); // the saved script starts from this font
@@ -258,6 +258,8 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
     asAgent(fn) { return api.asCaller('agent', fn, { untilSettled: true }); },
     /** The number of the request the chat starts answering: each call it makes carries it (asCaller), and so do the steps they land. @returns {number} */
     nextTurn: () => ++s.turns,
+    /** What the chat's agent has not been told of the changes others made: begin(), tell(), end(kept), reset() (unseen.js). */
+    unseen: shared.unseen,
     /**
      * Undo (or redo) one answer's steps for the person, all or none (src/agent/turnSteps.js), each written to the
      * script as its own line: a replay has no chat, so it cannot know which steps an answer made.
