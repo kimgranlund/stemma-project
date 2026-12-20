@@ -19,8 +19,9 @@
 // points in each piece between events is taken from the first master. So every master gives the
 // same contours with the same point counts in the same order, or says why not.
 //
-// Three checks guard what is drawn. Coverage: the ink deeper than 0.35 stem must lie within one
-// cell of a stroke's ribbon, or a stroke was dropped or mis-split. The wall check: the channel's
+// Four checks guard what is drawn. Coverage: the ink deeper than 0.35 stem must lie within one
+// cell of a stroke's ribbon, or a stroke was dropped or mis-split. A flat-ended arm too shallow for
+// that check, and that no stroke runs into, is refused too. The wall check: the channel's
 // centre keeps width / 2 plus one wall from the outline and stays in the ink along every segment,
 // which a channel cut across a counter fails. And the channel's own outline must not fold.
 
@@ -41,6 +42,8 @@ const POINT_SPACING = 62.5; // a piece between events gets a point every em / th
 const CELL = 250; // em / this: deep ink farther than this from a ribbon is missed, and the wall check samples this often
 const CAP = 1.25; // the usable width is a stroke's width capped at this many times its median
 const DEEP = 0.35; // deep ink lies at least this many stems from the outline
+/** A missed arm: corners past this many degrees, an end at least this many stems wide, sides at least this many long, of which this part is bare of any stroke. */
+const ARM = { corner: 40, wide: 0.5, deep: 0.2, bare: 0.75 };
 const CORNER = 30; // degrees: a centre line that turns more within CORNER_SPAN samples has a corner
 const CORNER_SPAN = 3;
 const TOLERANCE = 0.5; // units the wall check forgives, for rounding
@@ -684,6 +687,8 @@ function buildPart(part, params, { env, where, stem, upm, counts, flips, through
   // Deep ink is judged against this part's own strokes, so a light part beside a heavy one is still checked.
   const missed = uncovered(part.sk.balls, strokes, DEEP * Math.max(...strokes.map((st) => st.median)), cell);
   if (missed) return { reason: `part of ${where} near ${at(missed)} has no stroke; the inline would miss it. Apply it to the other paths only, or draw that part as a stroke` };
+  const arm = missedArm(part.loops, strokes, part.outerSign);
+  if (arm) return { reason: `the arm of ${where} near ${at(arm)} is too short to have a stroke of its own, so the inline would miss it; make the arm longer` };
   return { loops, opened: joined.opened, w, off, endWall };
 }
 
@@ -1132,6 +1137,45 @@ function uncovered(balls, strokes, margin, cell) {
     }
   }
   return null;
+}
+
+/**
+ * The middle of the first flat arm end that no stroke runs toward, or null: the outline leaves a stroke at an inside
+ * corner, goes round an end at least half a stem wide, and comes back at another. A serif is thinner, and a tip that a
+ * stroke runs to has its ribbon in it, so neither is one (#683).
+ * @param {P[][]} loops @param {Stroke[]} strokes @param {number} sign the outer contour's winding
+ * @returns {P | null}
+ */
+function missedArm(loops, strokes, sign) {
+  const stem = Math.max(...strokes.map((st) => st.median));
+  for (const loop of loops) {
+    const L = loop.filter((p, i) => { const q = loop[(i + 1) % loop.length]; return norm(q.x - p.x, q.y - p.y) > TOLERANCE; }), n = L.length;
+    const corners = L.flatMap((p, i) => {
+      const a = L[(i + n - 1) % n], b = L[(i + 1) % n], ux = p.x - a.x, uy = p.y - a.y, vx = b.x - p.x, vy = b.y - p.y;
+      const turn = (sign * Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy) * 180) / Math.PI;
+      return Math.abs(turn) > ARM.corner ? [{ p, out: turn > 0 }] : [];
+    });
+    for (let i = 0; corners.length >= 4 && i < corners.length; i++) {
+      const [a, b, c, d] = [0, 1, 2, 3].map((k) => corners[(i + k) % corners.length]);
+      if (a.out || !b.out || !c.out || d.out || norm(c.p.x - b.p.x, c.p.y - b.p.y) < ARM.wide * stem) continue;
+      const deep = Math.min(norm(b.p.x - a.p.x, b.p.y - a.p.y), norm(d.p.x - c.p.x, d.p.y - c.p.y)), mid = { x: (b.p.x + c.p.x) / 2, y: (b.p.y + c.p.y) / 2 };
+      if (deep >= ARM.deep * stem && beyond(mid, strokes) >= ARM.bare * deep) return mid;
+    }
+  }
+  return null;
+}
+
+/** How far a point lies outside every stroke's ribbon. @param {P} p @param {Stroke[]} strokes */
+function beyond(p, strokes) {
+  let least = Infinity;
+  for (const st of strokes) {
+    const n = st.points.length;
+    for (let i = 0; i < (st.closed ? n : n - 1); i++) {
+      const j = (i + 1) % n, { distance, t } = lineNearest(st.points[i], st.points[j], p);
+      least = Math.min(least, distance - (st.usable[i] + (st.usable[j] - st.usable[i]) * t) / 2);
+    }
+  }
+  return least;
 }
 
 // ------------------------------------------------------------------ polyline geometry
