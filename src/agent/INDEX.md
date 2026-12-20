@@ -33,6 +33,7 @@ The session and everything that talks to the model: the session tools, the CLI a
 | `resultSets.js` | Named result sets ($c1, $c2...) from find, held by stable id. |
 | `screenView.js` | What the agent sees of the screen around the canvas (docs/design/agent-tool-api.md, "What the agent sees of the screen"): the scene and split, the open left pane, the right tab, … |
 | `script.js` | The session script: one CLI line per act, whoever made it (the agent's tool calls, a command typed in the chat, the CLI box or ⌘K, a pane's button, a canvas gesture), so a session … |
+| `scriptCommitted.js` | The session script as git keeps it (#703; docs/design/foundation-gaps.md, "Saved, versioned scripts"): history/scripts/ is committed, and in a public font repository published. |
 | `scriptFile.js` | The header of a saved session script (docs/design/foundation-gaps.md, "Saved, versioned scripts"): comment lines ahead of the acts that say which format the file is, which op set … |
 | `session.js` | The session: the harness state that the canvas, the agent and the CLI share. |
 | `sessionApi.js` | The session's API: what the page, the CLI, the chat and the file service call, beside the tools. |

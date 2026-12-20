@@ -185,7 +185,7 @@ Atlas.stemma/
   settings/font.json, agent.json, treatments.json
   history/index.jsonl         one line per change (committed to git)
   history/sessions/*.jsonl    full detail per session, dropped after 90 days
-  history/scripts/*.stemma-script  the session's script, without the request text (committed; kept with the index)
+  history/scripts/*.stemma-script  the session's script, without request, question or failed text (committed; kept with the index)
   history/checkpoints/*.json  named checkpoints: glyph ids, names, order, a hash per master layer, a hash of the project fields
   objects/ab/cdef….glif       content-addressed layer snapshots the checkpoints point at (….json: the project fields)
   proposals/*.json            open proposals, saved as their steps

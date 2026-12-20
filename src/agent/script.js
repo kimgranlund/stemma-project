@@ -25,6 +25,7 @@ import { ulid } from '../core/ids.js';
 import { quoteWord } from '../core/words.js';
 import { modelDigest } from '../core/digest.js';
 import { scriptHeader } from './scriptFile.js';
+import { committedLine } from './scriptCommitted.js';
 
 /** A line as one line: an act's text (a why the model wrote) can hold a newline, and a replay must never run what follows it. @param {string} line */
 const oneLine = (line) => line.replace(/\s*[\r\n]+\s*/g, ' ');
@@ -163,7 +164,9 @@ export function scriptRecorder(s, { masterName }) {
       for (const v of viewLines(seen, before)) s.script.push({ line: v, by: 'view' });
       if (idsLine) s.script.push(idsLine);
       if (held) s.script.push({ line: `# by ${by}`, by });
-      s.script.push({ line, by, ...(step ? { step } : {}) });
+      // Which choice an answer took, read from the log: its line may name it by words the committed copy leaves out.
+      const answered = /^answer\b/i.test(line) ? s.log.findLast((/** @type {any} */ e) => e.tool === 'answer') : null;
+      s.script.push({ line, by, ...(step ? { step } : {}), ...(answered ? { answered: { choice: answered.choice } } : {}) });
       // An act that opened a font (open, new, save --as) belongs to the chain it began in: the new one starts after it.
       if (before.epoch !== epoch) { startAt = s.script.length; seen = null; return; }
       // Replaying the act leaves the replaying session where this one is now.
@@ -238,8 +241,8 @@ export function scriptRecorder(s, { masterName }) {
     takeHeld() { const h = heldNext; heldNext = null; return h; },
     /**
      * The saved file (docs/design/foundation-gaps.md, "Saved, versioned scripts"): the header, then
-     * every line since the session began or last opened a font. committed: the same with the
-     * "# request:" lines taken out, for the copy git keeps (the designer's own words stay local).
+     * every line since the session began or last opened a font. committed: the same for the copy git
+     * keeps, without what only says what the person typed (scriptCommitted.js).
      * Null when no act has been written since.
      * @param {{ registry: Parameters<typeof scriptHeader>[0]['registry'], project?: string | null }} opts
      * @returns {Promise<{ text: string, committed: string } | null>}
@@ -250,7 +253,7 @@ export function scriptRecorder(s, { masterName }) {
       const header = scriptHeader({ registry, used: [...used], project, from: await from() });
       const lines = entries.map((e) => (e.error ? `# failed (${e.by}): ${e.line}` : e.step === 'file' ? `# ${e.line} (a project file step, not replayed)` : e.line));
       const text = [header, ...lines].join('\n') + '\n';
-      const committed = [header, ...lines.filter((l) => !/^#\s*request:/.test(l))].join('\n') + '\n';
+      const committed = [header, ...entries.map(committedLine).filter((l) => l !== null)].join('\n') + '\n';
       return { text, committed };
     },
     /** After an act that recorded no line (a replay, a step that is not replayed): its ids are spent. */

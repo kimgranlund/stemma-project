@@ -209,6 +209,79 @@ test('opening a font through a command starts the saved script after that comman
   assert.equal(await content(s.font), await content(session.font));
 });
 
+test('the committed script says what was done, not what was typed: no request, failed line, question, answer or path (#703)', async () => {
+  const tools = (await import('../src/tools/modelTools.js')).createModelTools(registry);
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  const start = structuredClone(s.font);
+  const run = (/** @type {string} */ line) => runCommand(s, line);
+  const call = async (/** @type {string} */ name, /** @type {any} */ input) => { const r = await tools.dispatch(s, name, input); assert.equal(r.isError, false, String(r.content)); return r; };
+  s.noteLine('# request: SECRETrequest');
+  await run('edit moveNodes ids=n2 dx=10 dy=0 -- Widen, as in /Users/SECRETname/Work/SECRETclient/Brief.pdf and ~/SECRETdir/b.txt');
+  await assert.rejects(run('edit moveNodes ids=SECRETid dx=1 dy=0 -- SECRETtried'));
+  s.recordLine('SECRETword make it bolder', { by: 'person', error: 'no such command' });
+  assert.ok((await tools.dispatch(s, 'edit', { steps: [{ op: 'moveNodes', args: { ids: ['SECRETop'], dx: 1, dy: 0 } }], why: 'SECRETtool' })).isError);
+  await run('apply inkTrap \'n / all >> corner[concave]\' --depth 20 --why "From /home/SECRETname/notes.md"');
+  // Questions: by the model, answered by number, by a choice's words with a field, and in the person's own words.
+  await call('ask', { question: 'SECRETq1?', choices: ['SECRETleft', 'SECRETright'], fields: { SECRETfield: 'SECRETvalue' }, at: ['n/Light/n2'] });
+  await run('answer $q1 SECRETright SECRETfield=SECRETtyped -- SECRETcomment');
+  await call('ask', { question: 'SECRETq2?', choices: ['SECRETa', 'SECRETb'] });
+  await run('answer -- SECRETown words');
+  // A pick among proposals is a change to the font, so it has to replay.
+  for (const dy of [5, 9]) await call('edit', { steps: [{ op: 'moveNodes', args: { ids: ['n3'], dx: 0, dy } }], why: `Raise by ${dy}`, propose: true });
+  const variants = [...s.state.proposals.keys()];
+  await call('ask', { question: 'SECRETq3?', choices: ['SECRETlow', 'SECREThigh'], variants });
+  await run('answer $q3 SECREThigh');
+  s.recordLine('open "/Users/SECRETname/My SECRETfonts/Atlas.stemma"', { by: 'person', step: 'file' });
+  s.recordLine('checkpoint "Before review" -- Sent from /Users/SECRETname/Desktop/x.txt', { by: 'person', step: 'file' });
+  s.noteLine('# open SECRETfolder/Atlas.stemma --discard (drops unsaved changes; not replayed)');
+  s.recordLine('save --as "SECRETclients/Atlas Two"', { by: 'person', step: 'file' });
+  s.noteLine('# accepted $e1: exported /Users/SECRETname/Out/Atlas.otf (not replayed)');
+  s.recordLine('ticket {"kind":"bug","title":"SECRETtitle"}', { by: 'agent' });
+  await run('edit createGlyph glyph=K -- A K');
+
+  const f = await s.scriptFile();
+  assert.ok(f);
+  const typed = ['request', 'name', 'client', 'dir', 'id', 'tried', 'word', 'op', 'tool', 'q1', 'left', 'right', 'field', 'value', 'typed', 'comment', 'q2', 'own', 'q3', 'low', 'high', 'fonts', 'folder', 'clients', 'title'];
+  assert.deepEqual(typed.filter((w) => !f.text.includes(`SECRET${w}`)), [], 'the copy on this computer keeps every word');
+  assert.deepEqual(f.committed.split('\n').filter((l) => /SECRET/.test(l)), [], f.committed);
+  // What is kept: the reasons, which command failed and whose it was, and the names of files.
+  for (const want of [/ -- Widen, as in Brief\.pdf and b\.txt$/m, /--why "From notes\.md"$/m, /^# failed \(person\) edit$/m, /^# failed \(person\)$/m, /^# failed \(agent\) edit$/m, /^answer \$q1 2$/m, /^answer -- in their own words$/m, /^answer \$q3 2$/m,
+    /^# open "Atlas\.stemma" \(a project file step, not replayed\)$/m, /^# checkpoint "Before review" -- Sent from x\.txt \(a/m, /^# open Atlas\.stemma --discard \(drops/m, /^# save --as "Atlas Two" \(a/m, /^# accepted \$e1: exported Atlas\.otf \(not/m, /^# ticket \(/m, /"at":\["n\/Light\/n2"\]/]) assert.match(f.committed, want);
+  // It still rebuilds the font, the picked proposal included.
+  const { s: again, r } = await replayOn(f.committed, start);
+  assert.deepEqual(r, { warning: null, failures: [] });
+  assert.equal(await content(again.font), await content(s.font));
+  assert.notEqual(await content(again.font), await content((await replayOn(f.committed.replace('answer $q3 2', 'answer $q3 1'), start)).s.font), 'the pick is what the replay reads');
+});
+
+test('the committed script never replays as another act: failed commands, answers without an id, names with a slash (#703)', async () => {
+  const propose = 'edit moveNodes ids=n3 dx=0 dy=5 --propose -- Raise';
+  // A failed accept, reject, undo or check must not run as the bare command, which takes the newest proposal or step.
+  for (const failed of ['accept $p99', 'reject $p99', 'edit moveNodes ids=zz dx=1 dy=0']) {
+    const s = createSession({ font: createSampleFont(), glyph: 'n' });
+    const start = structuredClone(s.font);
+    await runCommand(s, propose);
+    await assert.rejects(async () => runCommand(s, failed));
+    s.recordLine('undo', { by: 'person', error: 'a failed undo' });
+    await runCommand(s, 'edit moveNodes ids=n2 dx=3 dy=0 -- Nudge');
+    const f = await s.scriptFile();
+    const { s: again, r } = await replayOn(f?.committed ?? '', start);
+    assert.deepEqual(r, { warning: null, failures: [] }, failed);
+    assert.equal(await content(again.font), await content(s.font), failed);
+    assert.equal([...again.state.proposals.keys()].length, 1, 'the proposal is still open');
+  }
+  // An answer keeps the id its line had, or none.
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  for (const line of ['ask {"question":"One?","choices":["a","b"],"note":"SECRETkey"}', 'answer b', 'ask {"question":"Two?","choices":["a","b"]}', 'answer $q2 a -- SECRETwords', 'edit createGlyph glyph=K']) await runCommand(s, line);
+  // A name with a slash is the act's own word, and a slash inside a reason is no path.
+  s.recordLine('restore v1/final', { by: 'agent' });
+  s.recordLine('export otf --only Bold/Italic --propose', { by: 'agent' });
+  s.recordLine('edit moveNodes ids=n2 dx=1 dy=0 -- Match the and/or, n/Light/n2 and a/tmp/b', { by: 'agent' });
+  const text = (await s.scriptFile())?.committed ?? '';
+  assert.ok(!text.includes('SECRET'), text);
+  for (const want of [/^answer 2$/m, /^answer \$q2 1$/m, /^restore v1\/final$/m, /^export otf --only Bold\/Italic --propose$/m, /-- Match the and\/or, n\/Light\/n2 and a\/tmp\/b$/m]) assert.match(text, want);
+});
+
 test('a line break in an act never reaches the saved file as a line of its own', async () => {
   const s = createSession({ font: createSampleFont(), glyph: 'n' });
   const tools = (await import('../src/tools/modelTools.js')).createModelTools(registry);
