@@ -12,7 +12,8 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { createProjectStore } from '../src/store/store.js';
 import { createMemoryFS } from '../src/store/fs.js';
-import { componentPaths } from '../src/core/model.js';
+import { componentPaths, makeLayer } from '../src/core/model.js';
+import { inline } from '../src/treatments/inline.js';
 import { checkCompatibility } from '../src/core/checks.js';
 
 const BUDGET_MS = 4;
@@ -232,6 +233,19 @@ test('a drag frame under a live inline run through its ends (#519), on the n and
       t.diagnostic(`${g} ${m.name}: ${ms.toFixed(2)} ms`);
       assert.ok(ms < BUDGET_MS, `an inline through the ends of the ${g} in ${m.name} took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
     }
+  }
+});
+
+test('a frame of a later master whose inline is read again to follow the first, or is refused after that (#683), stays inside the budget', (t) => {
+  // A b with two notches, each so deep: where its foot meets its bowl, and in the top of the bowl. The refused one is read three times.
+  const b = (/** @type {number} */ deep, top = 0) => [[[0, 0], [90 - deep / 4, 0], [90, deep], [200, -10], [340, -10], [340, 440], [250, 440], [230, 440 - top], [225, 440], [90, 440], [90, 700], [0, 700]], [[90, 90], [90, 350], [250, 350], [250, 80], [200, 80]]];
+  const layer = (/** @type {number[][][]} */ loops, /** @type {string} */ id) => makeLayer('g', id, 500, loops.map((points) => ({ closed: true, points })));
+  for (const [what, first, second, drawn] of /** @type {[string, number[][][], number[][][], boolean][]} */ ([['follows the first', b(14), b(0, 14), true], ['is refused', b(0, 30), b(14), false]])) {
+    const layers = { Light: layer(first, 'Light'), Bold: layer(second, 'Bold') };
+    const frame = (/** @type {number} */ i) => { const l = structuredClone(layers.Bold); l.paths[0].points[0].x -= i / 100; return l; };
+    const ms = medianFrame(frame, (l) => assert.equal(!inline.plan(l, 'shape:*', { width: 12 }, { unitsPerEm: 1000, glyphs: { g: { name: 'b', layers: { ...layers, Bold: l } } }, master: { id: 'Bold', name: 'Bold' } }).reason, drawn, what));
+    t.diagnostic(`${what}: ${ms.toFixed(2)} ms`);
+    assert.ok(ms < BUDGET_MS, `a later master that ${what} took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
   }
 });
 

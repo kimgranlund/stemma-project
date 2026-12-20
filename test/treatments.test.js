@@ -1562,6 +1562,10 @@ test('a channel runs straight past the step where a b\'s foot meets its bowl, in
     assert.equal(bold.reason, undefined);
     assert.deepEqual(bold.loops.map((/** @type {any[]} */ l) => l.length), light.loops.map((/** @type {any[]} */ l) => l.length));
   }
+  // Two steps on one stroke, each master with another one it would keep: matched by their order alone, the channel between them would leave the ink.
+  const teeth = (/** @type {number} */ one, /** @type {number} */ two) => [[[0, 0], [200 - one / 4, 0], [200, one], [230, 0], [500 - two / 4, 0], [500, two], [530, 0], [800, 0], [800, 90], [0, 90]]];
+  assert.match(pair(teeth(44, 10), teeth(10, 52), 8)[1].reason, /^the strokes of b join differently in Bold than in the first master/);
+  assert.equal(pair(teeth(44, 10), teeth(38, 14), 8)[1].reason, undefined, 'the same one kept');
   // A master made to run straight past a notch it has no room beside says that.
   assert.match(pair(b(30), b(36, 70), '0.15stem')[1].reason, /^the stroke near 94, 48 in b is too thin for an inline 13\.5 wide/);
   // Corners that are no step stay: each shape is drawn, and its channel still turns where the ink does.

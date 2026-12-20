@@ -46,10 +46,11 @@ const DEEP = 0.35; // deep ink lies at least this many stems from the outline
 const ARM = { corner: 40, wide: 0.5, deep: 0.2, bare: 0.75 };
 const CORNER = 30; // degrees: a centre line that turns more within CORNER_SPAN samples has a corner
 const CORNER_SPAN = 3;
-/** A jog: two opposite corners within this many stems, that together turn under this many degrees; the stems either side it is straightened over; the part of its least width the straight piece keeps; and how many stems away the next corner, or the stroke's end, is at least. */
+/** A jog: two corners within this many stems, that together turn under this many degrees, so one way and back; the stems either side it is straightened over; the part of its least width the straight piece keeps; and how many stems away the next corner, or the stroke's end, is at least. */
 const JOG = { apart: 0.2, turn: 30, over: 0.5, keeps: 0.45, alone: 0.35 };
 /** How a master is read again when its corners do not match the first master's: with every jog kept, then with jogs past the limits straightened too. The checks of what is drawn still apply. */
 const FOLLOW = [null, { ...JOG, apart: 0.35, keeps: 0, alone: 0.1 }];
+const SHIFT = 1; // stems that a corner may lie further along its stroke than the first master's, where a jog was straightened
 const TOLERANCE = 0.5; // units the wall check forgives, for rounding
 
 export const inline = {
@@ -110,13 +111,17 @@ function plan(layer, target, params, env = {}) {
     if ('reason' in r) return { ok: false, reason: `the first master's strokes of ${where} cannot be read (${r.reason}), so this master has nothing to match` };
     want = r;
     numberLike(read, r);
+    const same = () => r.key === read.key && cornersAlike(read, r);
     // Each master judges its own jogs, so one near a limit can be straight here and not there: the first decides.
-    for (const jog of FOLLOW) {
-      if (r.key === read.key) break;
+    for (const jog of same() ? [] : FOLLOW) {
+      if (!jog && !read.parts.some((/** @type {any} */ part) => part.strokes.some((/** @type {Stroke} */ st) => st.jogged))) continue; // it kept them all
       const again = readShape(layer, shape, where, env, jog);
-      if (!('reason' in again) && numberLike(again, r) === r.key) read = again;
+      if ('reason' in again) continue;
+      numberLike(again, r);
+      read = again;
+      if (same()) break;
     }
-    if (r.key !== read.key) return { ok: false, reason: `the strokes of ${where} join differently in ${env.master?.name ?? layer.masterId} than in the first master; make them meet the same way in every master` };
+    if (!same()) return { ok: false, reason: `the strokes of ${where} join differently in ${env.master?.name ?? layer.masterId} than in the first master; make them meet the same way in every master` };
   }
   /** @type {P[][]} */
   const loops = [];
@@ -149,6 +154,21 @@ function numberLike(read, first) {
     read.keys[part.slot] = part.key;
   }
   return (read.key = read.keys.join(' || '));
+}
+
+/**
+ * Whether the corners of each stroke with a straightened jog lie where the first master's do. With two jogs on a
+ * stroke, each master can keep another one, and the key, which holds only their order and sides, is the same.
+ * @param {any} read @param {any} first
+ */
+function cornersAlike(read, first) {
+  return read.parts.every((/** @type {any} */ part, /** @type {number} */ k) => part.strokes.every((/** @type {Stroke} */ st, /** @type {number} */ i) => {
+    const of = /** @type {Stroke} */ (first.parts[k].strokes[i]);
+    if (!st.jogged && !of.jogged) return true;
+    const along = (/** @type {Stroke} */ s, /** @type {Event} */ e) => (s.closed ? (e.s - s.origin + s.length) % s.length : e.s) / s.length;
+    const far = SHIFT * Math.min(st.median / st.length, of.median / of.length);
+    return st.events.every((e, n) => { if (e.kind !== 'corner') return true; const d = Math.abs(along(st, e) - along(of, of.events[n])); return Math.min(d, st.closed ? 1 - d : d) <= far; });
+  }));
 }
 
 /** Every contour a plan draws, as polygons. @param {{ loops: P[][], opened?: { contours: any[][] }[] }} drawn */
@@ -360,7 +380,7 @@ function referenceOf(refLayer, ids, where, env) {
 
 /**
  * @typedef {{ s: number, kind: 'corner' | 'meet' | 'cross', other: number, side: number, at: P, join?: number, turn?: number, twin?: number }} Event (turn: a corner's, in radians; twin: where a stroke that crosses itself passes again)
- * @typedef {{ points: P[], widths: number[], closed: boolean, ends: string[], branches: number[], cum: number[], length: number, median: number, usable: number[], events: Event[], origin: number, meets: { join: number, end: 0 | 1, host: number, side: number }[], eight?: boolean }} Stroke (eight: a ring that crosses itself)
+ * @typedef {{ points: P[], widths: number[], closed: boolean, ends: string[], branches: number[], cum: number[], length: number, median: number, usable: number[], events: Event[], origin: number, meets: { join: number, end: 0 | 1, host: number, side: number }[], eight?: boolean, jogged?: boolean }} Stroke (eight: a ring that crosses itself; jogged: a jog on it was straightened)
  */
 
 /**
@@ -569,7 +589,7 @@ function cornersPastJogs(st, paths, jog) {
   }
   if (!moved) return events;
   const cum = cumulative(moved.points, st.closed);
-  Object.assign(st, { ...moved, usable: moved.widths.map((w) => Math.min(w, CAP * st.median)), cum, length: cum[cum.length - 1] });
+  Object.assign(st, { jogged: true, ...moved, usable: moved.widths.map((w) => Math.min(w, CAP * st.median)), cum, length: cum[cum.length - 1] });
   return cornersOf(st);
 }
 
