@@ -10,16 +10,20 @@
 // A step is kept by reference when it lands, and read only when the list is, so a drag costs nothing more. Each
 // value a step changes has a key (a width, a point, a kerning pair), with the value as the agent last knew it.
 
-import { fieldLabel } from '../core/projectFields.js';
+import { fieldLabel, PROJECT_FIELDS } from '../core/projectFields.js';
 
 /** @import { Font } from '../core/types.js' */
 /** @typedef {{ was: any, why: string[] }} Item a changed value as the agent last knew it, and the steps that changed it */
-/** @typedef {{ label: string, by?: import('../core/policy.js').CallerKind, glyphs: Record<string, { before: any, after: any }>, masters?: { before: any[], after: any[] } | null, meta?: any, order?: { before: string[], after: string[] } }} Step an undo step, as far as this file reads it */
+/** @typedef {{ label: string, by?: import('../core/policy.js').CallerKind, glyphs: Record<string, { before: any, after: any }>, masters?: { before: any[], after: any[] } | null, meta?: any, order?: { before: string[], after: string[] } }} UndoStep an undo step, as far as this file reads it */
 
 /** How many lines one note says; the rest wait for the next one. */
 const LINES = 10;
 /** How many points, pairs or fields one line names before it counts the rest. */
 const NAMED = 4;
+/** A step that changes more glyphs than this is one change, named as a whole, so the list and the work stay small in a large font. */
+const MANY = 20;
+/** How long one name, label or value, and one line, may be. */
+const WORDS = 60, LINE = 400;
 const SEP = '\u0000';
 const key = (/** @type {string[]} */ ...parts) => parts.join(SEP);
 
@@ -46,12 +50,12 @@ function layerValues(l, put) {
   for (const k of Object.keys(l)) if (!LAYER_SKIP.has(k)) put(l[k], 'other', k);
 }
 
-/** A glyph's values, by key, but for the layers it shares with skip. @param {any} g @param {any} [skip] @returns {Map<string, any>} */
+/** A glyph's values, by key, but for what it shares with skip. @param {any} g @param {any} [skip] @returns {Map<string, any>} */
 function glyphValues(g, skip = null) {
   const out = new Map();
   if (!g) return out;
   out.set(key('glyph', g.id), true);
-  for (const k of Object.keys(g)) if (k !== 'id' && k !== 'layers') out.set(key('glyph', g.id, 'field', k), g[k]);
+  for (const k of Object.keys(g)) if (k !== 'id' && k !== 'layers' && !(skip && skip[k] === g[k])) out.set(key('glyph', g.id, 'field', k), g[k]);
   for (const [mid, l] of Object.entries(g.layers ?? {})) {
     if (l === skip?.layers?.[mid]) continue;
     // all: whether the layer is there and which points its ids name. A change to it covers every key inside.
@@ -61,20 +65,23 @@ function glyphValues(g, skip = null) {
   return out;
 }
 
-/** The masters' values by key: each pair, each group, each number, and anything else whole. @param {readonly any[] | undefined} masters @param {readonly any[]} [skip] @returns {Map<string, any>} */
+/** The masters' values by key: each pair, each group, each number, and anything else whole; what a master shares with its namesake in skip is left out. @param {readonly any[] | undefined} masters @param {readonly any[]} [skip] @returns {Map<string, any>} */
 function masterValues(masters, skip = []) {
   const out = new Map();
   for (const m of masters ?? []) {
-    if (skip.includes(m)) continue;
+    const other = skip.find((o) => o.id === m.id);
+    if (other === m) continue;
     out.set(key('master', m.id), true);
     for (const [k, v] of Object.entries(m)) {
-      if (k === 'id') continue;
-      if (k === 'kerning') for (const [a, row] of Object.entries(v ?? {})) for (const [b, n] of Object.entries(/** @type {any} */ (row))) out.set(key('master', m.id, 'kerning', a, b), n);
-      else if (['groups', 'metrics', 'zones', 'location'].includes(k)) for (const [a, x] of Object.entries(v ?? {})) out.set(key('master', m.id, k, a), x);
+      const held = other?.[k];
+      if (k === 'id' || (other && held === v)) continue;
+      const each = (/** @type {any} */ from, /** @type {any} */ to, /** @type {string[]} */ ...at) => { for (const [a, x] of Object.entries(from ?? {})) if (!(to && a in to && to[a] === x)) out.set(key('master', m.id, ...at, a), x); };
+      if (k === 'kerning') { for (const [a, row] of Object.entries(v ?? {})) if (held?.[a] !== row) each(row, held?.[a], 'kerning', a); }
+      else if (['groups', 'metrics', 'zones', 'location'].includes(k)) each(v, held, k);
       else if (k === 'ufo') {
-        for (const [part, held] of Object.entries(v ?? {})) {
-          if (held && typeof held === 'object') for (const [a, x] of Object.entries(held)) out.set(key('master', m.id, part, a), x);
-          else out.set(key('master', m.id, part), held);
+        for (const [part, x] of Object.entries(v ?? {})) {
+          if (x && typeof x === 'object') each(x, held?.[part], part);
+          else out.set(key('master', m.id, part), x);
         }
       } else out.set(key('master', m.id, k), v);
     }
@@ -90,15 +97,30 @@ function changedValues(a, b) {
   return out;
 }
 
+/** The steps that changed many glyphs, each by a number of its own. @type {WeakMap<UndoStep, string>} */
+const manyIds = new WeakMap();
+let manyCount = 0;
+const manyId = (/** @type {UndoStep} */ step) => { if (!manyIds.has(step)) manyIds.set(step, String(++manyCount)); return /** @type {string} */ (manyIds.get(step)); };
+
+/** Whether a glyph changed at all, but for the layers of masters that came or went: what it shares is compared by reference. @param {any} a @param {any} b @param {ReadonlySet<string>} without */
+function touched(a, b, without) {
+  if (!a || !b) return true;
+  if ([...new Set([...Object.keys(a), ...Object.keys(b)])].some((k) => k !== 'layers' && a[k] !== b[k])) return true;
+  return [...new Set([...Object.keys(a.layers ?? {}), ...Object.keys(b.layers ?? {})])].some((m) => !without.has(m) && a.layers?.[m] !== b.layers?.[m]);
+}
+
 /**
  * Every value a step changed, by key, with its value before. way: 'redo' for a step that landed or came back,
- * 'undo' for one taken back.
- * @param {Step} step @param {'undo' | 'redo'} way @returns {Map<string, any>}
+ * 'undo' for one taken back. A master that came or went is its own key, which covers its layer in every glyph.
+ * @param {UndoStep} step @param {'undo' | 'redo'} way @returns {Map<string, any>}
  */
 function stepValues(step, way) {
   const [from, to] = way === 'redo' ? /** @type {const} */ (['before', 'after']) : /** @type {const} */ (['after', 'before']);
   const out = new Map();
   const add = (/** @type {Map<string, any>} */ m) => { for (const [k, v] of m) out.set(k, v); };
+  const held = (/** @type {'before' | 'after'} */ side) => new Set((step.masters?.[side] ?? []).map((m) => m.id));
+  const [old, now] = [held(from), held(to)];
+  const without = new Set([...old, ...now].filter((id) => !old.has(id) || !now.has(id)));
   // Glyphs are matched by id, so a rename is one glyph, and one deleted and made again by name is two.
   /** @type {Map<string, { a?: any, b?: any }>} */
   const byId = new Map();
@@ -106,34 +128,40 @@ function stepValues(step, way) {
     if (sides[from]) byId.set(sides[from].id, { ...byId.get(sides[from].id), a: sides[from] });
     if (sides[to]) byId.set(sides[to].id, { ...byId.get(sides[to].id), b: sides[to] });
   }
-  for (const { a, b } of byId.values()) add(changedValues(glyphValues(a, b), glyphValues(b, a)));
+  const changed = [...byId.entries()].filter(([, { a, b }]) => touched(a, b, without));
+  if (changed.length > MANY) out.set(key('many', manyId(step)), { state: way === 'redo' ? 'undone' : 'done', glyphs: new Map(changed.map(([id, { a, b }]) => [id, (b ?? a).name])) });
+  else for (const [, { a, b }] of changed) add(changedValues(glyphValues(a, b), glyphValues(b, a)));
   if (step.masters) add(changedValues(masterValues(step.masters[from], step.masters[to]), masterValues(step.masters[to], step.masters[from])));
   for (const k of step.meta?.keys ?? []) out.set(key('font', k), step.meta[from]?.[k]);
-  if (step.order && ![...byId.values()].some(({ a, b }) => !a || !b || a.name !== b.name)) out.set(key('order'), step.order[from]);
+  if (step.order && changed.length <= MANY && !changed.some(([, { a, b }]) => !a || !b || a.name !== b.name)) out.set(key('order'), step.order[from]);
   return out;
 }
 
 /** @param {{ font: () => Font }} opts */
 export function createUnseen({ font }) {
   let on = false;
-  /** @type {{ step: Step, way: 'undo' | 'redo', own: boolean }[]} */
+  /** @type {{ step: UndoStep, way: 'undo' | 'redo', own: boolean }[]} */
   let moves = [];
   /** What the agent has not been told. @type {Map<string, Item>} */
   let items = new Map();
   /** What this answer told it or changed itself: the chat forgets both if it drops the answer. @type {Map<string, Item>} */
   let known = new Map();
-  const clear = () => { moves = []; items = new Map(); known = new Map(); };
+  /** Whether each step that changed many glyphs is in the font now. @type {Map<string, 'done' | 'undone'>} */
+  const states = new Map();
+  const clear = () => { moves = []; items = new Map(); known = new Map(); states.clear(); };
 
   /** Read the steps that landed since the last time. */
   function fold() {
     for (const { step, way, own } of moves) {
       const why = way === 'undo' ? `undone: ${step.label}` : step.label;
       for (const [k, was] of stepValues(step, way)) {
+        if (k.startsWith(`many${SEP}`)) states.set(k, way === 'redo' ? 'done' : 'undone');
         const item = items.get(k) ?? { was, why: [] };
         if (!item.why.includes(why)) item.why.push(why);
         if (!own) { items.set(k, item); continue; }
-        // The agent's own change is its to know, unless the answer is dropped.
-        items.delete(k);
+        // The agent's own change is its to know, unless the answer is dropped. One on top of a change it has not been
+        // told of leaves that untold, with what the value is now.
+        if (items.has(k)) continue;
         const before = known.get(k);
         if (!before) known.set(k, item);
         else if (!before.why.includes(why)) before.why.push(why);
@@ -145,16 +173,21 @@ export function createUnseen({ font }) {
   /** The untold values that still differ from what the agent knew, each with its value now. */
   function open() {
     fold();
-    const f = font();
-    const values = new Map([...masterValues(f.masters), [key('order'), Object.keys(f.glyphs)]]);
-    const ids = new Set([...items.keys()].filter((k) => k.startsWith(`glyph${SEP}`)).map((k) => k.split(SEP)[1]));
-    for (const g of Object.values(f.glyphs)) if (ids.has(g.id ?? '')) for (const [k, v] of glyphValues(g)) values.set(k, v);
     /** @type {Map<string, Item & { now: any }>} */
     const out = new Map();
+    if (!items.size) return out;
+    const f = font();
+    // Only the glyphs and masters on the list are read, so a large font costs no more than a small one.
+    const ids = { glyph: new Set(), master: new Set() };
+    for (const k of items.keys()) { const [kind, id] = k.split(SEP); if (kind === 'glyph' || kind === 'master') ids[kind].add(id); }
+    const values = masterValues(f.masters.filter((m) => ids.master.has(m.id)));
+    if (items.has(key('order'))) values.set(key('order'), Object.keys(f.glyphs));
+    if (ids.glyph.size) for (const g of Object.values(f.glyphs)) if (ids.glyph.has(g.id ?? '')) for (const [k, v] of glyphValues(g)) values.set(k, v);
     for (const [k, item] of items) {
       const parts = k.split(SEP);
-      const now = parts[0] === 'font' ? /** @type {any} */ (f)[parts[1]] : values.get(k);
-      if (same(item.was, now)) items.delete(k); // changed back
+      const now = parts[0] === 'font' ? PROJECT_FIELDS[/** @type {keyof typeof PROJECT_FIELDS} */ (parts[1])].get(f)
+        : parts[0] === 'many' ? { ...item.was, state: states.get(k) } : values.get(k);
+      if (parts[0] === 'many' ? item.was.state === now.state : same(item.was, now)) items.delete(k); // changed back
       else out.set(k, { ...item, now });
     }
     return out;
@@ -163,20 +196,21 @@ export function createUnseen({ font }) {
   return {
     /** A request starts. Before the chat's first one nothing is kept: the agent knows nothing that could be out of date. */
     begin() { on = true; },
-    /** A step landed, was undone or was redone. @param {Step} step @param {'undo' | 'redo'} way @param {boolean} own a call the chat made did it */
+    /** A step landed, was undone or was redone. @param {UndoStep} step @param {'undo' | 'redo'} way @param {boolean} own a call the chat made did it */
     moved(step, way, own) { if (on) moves.push({ step, way, own }); },
     /** The note for the model, or null. What it says counts as told; lines past the tenth wait for the next note. @returns {string | null} */
     tell() {
       if (!on) return null;
-      const lines = unseenLines(open(), font());
-      if (!lines.length) return null;
+      const untold = open();
+      if (!untold.size) return null;
+      const lines = unseenLines(untold, font());
       const said = lines.slice(0, LINES);
       for (const l of said) for (const k of l.keys) { if (!known.has(k)) known.set(k, /** @type {Item} */ (items.get(k))); items.delete(k); }
       const rest = lines.length - said.length;
       return [
         '[Changed since you last looked, not by you. What you read before about these is out of date.]',
         ...said.map((l) => `- ${l.text}`),
-        ...(rest ? [`- and ${rest} more change${rest === 1 ? '' : 's'}, listed next time; read a glyph again before you edit it.`] : []),
+        ...(rest ? [`- and ${rest} more change${rest === 1 ? '' : 's'}, listed next time.`] : []),
       ].join('\n');
     },
     /** The answer ended. kept: the chat keeps it. A dropped one's words are gone, so what it told, and what it changed, is untold again. @param {boolean} kept */
@@ -192,54 +226,66 @@ export function createUnseen({ font }) {
   };
 }
 
-const num = (/** @type {any} */ v) => (typeof v === 'number' ? String(Math.round(v * 100) / 100) : v == null ? 'none' : typeof v === 'string' ? v : null);
-const short = (/** @type {string} */ t) => (t.length > 60 ? `${t.slice(0, 59)}…` : t);
+/** Text someone typed, as one line of bounded length: a line break in a name or a label cannot start a line of its own in the note. @param {string} t @param {number} [max] */
+const clean = (t, max = WORDS) => {
+  const line = t.slice(0, max * 4).replace(/[\s\p{Cc}\p{Cf}]+/gu, ' ').trim();
+  return line.length > max || t.length > max * 4 ? `${line.slice(0, max - 1)}…` : line;
+};
+const num = (/** @type {any} */ v) => (typeof v === 'number' ? String(Math.round(v * 100) / 100) : v == null ? 'none' : typeof v === 'string' ? clean(v) : null);
 /** The first few, then a count. @param {string[]} list @param {string} [what] */
-const some = (list, what = 'more') => (list.length > NAMED ? `${list.slice(0, NAMED).join(', ')} and ${list.length - NAMED} ${what}` : list.join(', '));
+const some = (list, what = 'more') => (list.length > NAMED ? `${list.slice(0, NAMED).map((x) => clean(x)).join(', ')} and ${list.length - NAMED} ${what}` : list.map((x) => clean(x)).join(', '));
+
+/** The stored fields whose names are the code's, in words. @type {Record<string, string>} */
+const FIELD_WORDS = { familyName: 'family name', defaultMaster: 'default master', designspace: 'axes and instances', system: 'type system', derivedStyles: 'derived styles', metricsKeys: 'spacing links', dir: 'direction', intermediates: 'intermediate layers' };
 
 /**
  * The untold changes as lines, one per glyph and master, with the keys each line tells.
  * @param {Map<string, Item & { now: any }>} open @param {Font} font @returns {{ text: string, keys: string[] }[]}
  */
 function unseenLines(open, font) {
-  const masterName = (/** @type {string} */ id) => font.masters.find((m) => m.id === id)?.name ?? id;
-  const glyphName = new Map(Object.entries(font.glyphs).map(([name, g]) => [g.id, name]));
-  /** @type {Map<string, { head: string, keys: string[], parts: [string[], Item & { now: any }][] }>} */
+  const masterName = (/** @type {string} */ id) => font.masters.find((m) => m.id === id)?.name ?? open.get(key('master', id, 'name'))?.was ?? id;
+  const ids = new Set([...open.keys()].map((k) => k.split(SEP)).filter(([kind]) => kind === 'glyph').map(([, id]) => id));
+  const glyphName = new Map(ids.size ? Object.entries(font.glyphs).filter(([, g]) => ids.has(g.id ?? '')).map(([name, g]) => [g.id, name]) : []);
+  /** @type {Map<string, { head: string, master: string, keys: string[], parts: [string[], Item & { now: any }][] }>} */
   const groups = new Map();
   for (const [k, item] of open) {
     const parts = k.split(SEP);
     const [kind, id] = parts;
-    // A glyph or master that came or went is one line, which covers everything inside it.
-    const whole = kind !== 'font' && kind !== 'order' && open.has(key(kind, id));
     const layer = kind === 'glyph' && parts[2] === 'layer' ? parts[3] : null;
+    // A glyph or master that came or went is one line, which covers everything inside it.
+    const around = (kind === 'glyph' || kind === 'master') && open.has(key(kind, id)) ? key(kind, id) : layer && open.has(key('master', layer)) ? key('master', layer) : null;
     const name = kind === 'glyph' ? glyphName.get(id) ?? open.get(key('glyph', id, 'field', 'name'))?.was ?? id : kind === 'master' ? masterName(id) : '';
-    const at = whole ? key(kind, id) : key(kind, id ?? '', layer ?? '');
-    const group = groups.get(at) ?? { head: layer && !whole ? `${name} ${masterName(layer)}` : kind === 'glyph' || kind === 'master' ? name : 'font', keys: [], parts: [] };
+    const at = around ?? (kind === 'font' || kind === 'order' ? 'font' : key(kind, id ?? '', layer ?? ''));
+    const head = around === key('master', layer ?? '') ? clean(masterName(layer ?? '')) : layer && !around ? `${clean(name)} ${clean(masterName(layer))}`
+      : kind === 'many' ? '' : name ? clean(name) : 'font';
+    const group = groups.get(at) ?? { head, master: kind === 'master' ? id : '', keys: [], parts: [] };
     group.keys.push(k);
-    if (!whole || parts.length === 2) group.parts.push([layer ? parts.slice(4) : parts.slice(kind === 'font' || kind === 'order' ? 0 : 2), item]);
+    if (!around || k === around) group.parts.push([layer ? parts.slice(4) : parts.slice(kind === 'glyph' || kind === 'master' ? 2 : 0), item]);
     groups.set(at, group);
   }
-  return [...groups.values()].map(({ head, keys, parts }) => {
+  return [...groups.values()].map(({ head, master, keys, parts }) => {
     // A master's number or font info in Glyphs' words, without the master's name, which the line opens with.
-    const label = (/** @type {string[]} */ p) => fieldLabel(font, ['masters', keys[0].split(SEP)[1], ...p].join('/')).replace(`${head} `, '');
-    const why = [...new Set(keys.flatMap((k) => /** @type {Item} */ (open.get(k)).why))].map(short);
-    return { text: `${head}: ${changeText(parts, label)} (${some(why)})`, keys };
+    const label = (/** @type {string[]} */ p) => fieldLabel(font, ['masters', master, ...p].join('/')).replace(`${masterName(master)} `, '');
+    const why = [...new Set(keys.flatMap((k) => /** @type {Item} */ (open.get(k)).why))];
+    return { text: `${clean(`${head && `${head}: `}${changeText(parts, label)}`, LINE)} (${some(why)})`, keys };
   });
 }
 
 /** What changed in one glyph, layer or master. @param {[string[], Item & { now: any }][]} parts @param {(parts: string[]) => string} fieldWords @returns {string} */
 function changeText(parts, fieldWords) {
+  const many = parts.find(([p]) => p[0] === 'many');
+  if (many) return `${many[1].was.glyphs.size} glyphs changed: ${some([...many[1].was.glyphs.values()])}`;
   const all = parts.find(([p]) => !p.length || p[0] === 'all');
   if (all) return all[1].now === undefined ? 'deleted' : all[1].was === undefined ? 'added' : 'redrawn or renumbered, so its point ids name other points';
   const of = (/** @type {string} */ kind) => parts.filter(([p]) => p[0] === kind);
   const out = [];
   for (const [p, { was, now }] of parts) {
-    const label = { width: 'width', field: p[1], font: p[1], kerning: `kerning ${p[1]} ${p[2]}`, groups: `kerning group ${p[1]}`, other: p[1], order: 'glyph order' }[p[0]]
-      ?? (['metrics', 'zones', 'location', 'fontinfo', 'lib'].includes(p[0]) ? fieldWords(p) : undefined);
+    const label = { width: 'width', field: FIELD_WORDS[p[1]] ?? p[1], font: FIELD_WORDS[p[1]] ?? p[1], kerning: `kerning ${clean(p[1] ?? '')} ${clean(p[2] ?? '')}`, groups: `kerning group ${clean(p[1] ?? '')}`, other: FIELD_WORDS[p[1]] ?? p[1], order: 'glyph order' }[p[0]]
+      ?? (['metrics', 'zones', 'location', 'fontinfo', 'lib'].includes(p[0]) ? clean(fieldWords(p)) : undefined);
     if (p[0] === 'kerning' && of('kerning').length > NAMED) continue;
     if (['path', 'point', 'component', 'anchor', 'treatment'].includes(p[0])) continue;
     const a = num(was), b = num(now);
-    out.push(a != null && b != null ? `${label ?? p[0]} ${a} to ${b}` : `${label ?? p[0]} changed`);
+    out.push(a != null && b != null ? `${label ?? clean(p[0])} ${a} to ${b}` : `${label ?? clean(p[0])} changed`);
   }
   if (of('kerning').length > NAMED) out.push(`${of('kerning').length} kerning pairs changed`);
   // A path's points are told by their path when it came or went.
