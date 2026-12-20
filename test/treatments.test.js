@@ -1515,11 +1515,82 @@ test('an arm too short to have a stroke is refused, named; a thin stub, a shallo
     return /** @type {any} */ (inline.plan(makeLayer('g', 'm', 500, [{ closed: true, points: flip ? pts.reverse() : pts }]), 'shape:*', { width: 16 }, { unitsPerEm: 1000 }));
   };
   for (const flip of [false, true]) {
-    assert.match(four(56, 135, flip).reason ?? 'drew', /^the arm of g near 516, 26[78](\.5)? is too short to have a stroke of its own, so the inline would miss it; make the arm longer$/);
+    assert.match(four(56, 135, flip).reason ?? 'drew', /^the arm of g near 516, 26[78](\.5)? is too short to have a stroke of its own, so the inline would miss it; make the arm at least 0\.6 times as long as it is thick$/);
     for (const [what, deep, thick] of /** @type {[string, number, number][]} */ ([['no arm', 0, 0], ['a thin stub, as a serif is', 56, 40], ['a stub just under half a stem thick', 36, 76], ['a bump', 24, 135], ['an arm with its own stroke', 300, 135]])) {
       assert.equal(four(deep, thick, flip).reason, undefined, what);
     }
   }
+  const read = (/** @type {number[][][]} */ loops) => /** @type {any} */ (inline.plan(makeLayer('g', 'm', 500, loops.map((points) => ({ closed: true, points }))), 'shape:*', { width: 16 }, { unitsPerEm: 1000 })).reason ?? 'drew';
+  // A node doubled at the arm's corner hides nothing.
+  assert.match(read([[[300, 0], [460, 0], [460, 200], [516, 200], [516, 200], [516, 335], [460, 335], [460, 700], [300, 700], [300, 335], [0, 335], [0, 200], [300, 200]]]), /^the arm of g near 516, 268/);
+  // A tab on a square ring's inner side, 80 thick and 28 into the counter.
+  const ring = [[0, 0], [500, 0], [500, 500], [0, 500]];
+  assert.match(read([ring, [[100, 100], [100, 210], [128, 210], [128, 290], [100, 290], [100, 400], [400, 400], [400, 100]]]), /^the arm of g near 128, 250/);
+  // The mouth of a U has an outside corner on either side, so it is no arm's end, level or not.
+  const half = (/** @type {number} */ r) => Array.from({ length: 17 }, (_, i) => [200 - r * Math.cos((i * Math.PI) / 16), 200 - r * Math.sin((i * Math.PI) / 16)]);
+  for (const [left, right] of [[0, 0], [20, 0], [0, 20]]) {
+    assert.equal(read([[...half(200), [400, 600 + right], [300, 600 + right], ...half(100).reverse(), [100, 600 + left], [0, 600 + left]]]), 'drew', `a U, its tops ${left} and ${right} higher`);
+  }
+});
+
+test('a channel runs straight past the step where a b\'s foot meets its bowl, in every master; other corners stay (#683)', () => {
+  // A b with its stem 90 wide and its bowl's bottom level with the foot; a notch `deep` units high parts the two.
+  const b = (/** @type {number} */ deep, foot = 90 - deep / 4) => [[[0, 0], [foot, 0], [90, deep], [200, -10], [340, -10], [340, 440], [90, 440], [90, 700], [0, 700]], [[90, 90], [90, 350], [250, 350], [250, 80], [200, 80]]];
+  const layer = (/** @type {number[][][]} */ loops, id = 'm') => makeLayer('g', id, 500, loops.map((points) => ({ closed: true, points })));
+  const plan = (/** @type {number[][][]} */ loops, /** @type {any} */ width = 12) => /** @type {any} */ (inline.plan(layer(loops), 'shape:*', { width }, { unitsPerEm: 1000 }));
+  /** The steepest piece of the channel between the stem and the bowl, in degrees from level. @param {any} r */
+  const steepest = (r) => {
+    const turns = r.loops.flatMap((/** @type {any[]} */ l) => l.flatMap((p, i) => {
+      const q = l[(i + 1) % l.length], inside = (/** @type {any} */ v) => v.x > 55 && v.x < 215 && v.y < 80;
+      return inside(p) && inside(q) ? [(Math.atan2(Math.abs(q.y - p.y), Math.abs(q.x - p.x)) * 180) / Math.PI] : [];
+    }));
+    assert.ok(turns.length, 'the channel has pieces there');
+    return Math.max(...turns);
+  };
+  for (const deep of [0, 7, 10, 14, 18, 22, 26, 30, 34]) for (const back of [false, true]) {
+    const r = plan(b(deep).map((l) => (back ? [...l].reverse() : l)));
+    assert.equal(r.reason, undefined, `a notch ${deep} high${back ? ', wound the other way' : ''}`);
+    assert.ok(steepest(r) < 17, `a notch ${deep} high: ${steepest(r).toFixed(0)}° from level`);
+  }
+  // Two masters have the same contours and counts, also where one alone would be straightened and the other would not: the first decides.
+  const pair = (/** @type {number[][][]} */ first, /** @type {number[][][]} */ second, /** @type {any} */ width) => {
+    const layers = { Light: layer(first, 'Light'), Bold: layer(second, 'Bold') };
+    return ['Light', 'Bold'].map((m) => /** @type {any} */ (inline.plan(/** @type {any} */ (layers)[m], 'shape:*', { width }, { unitsPerEm: 1000, glyphs: { g: { name: 'b', layers } }, master: { id: m, name: m } })));
+  };
+  for (const [first, second, width] of /** @type {[number[][][], number[][][], any][]} */ ([[b(7), b(30), 12], [b(34), b(36), 8], [b(36), b(34), 8], [b(24), b(24, 60), '0.15stem'], [b(24, 60), b(24), '0.15stem']])) {
+    const [light, bold] = pair(first, second, width);
+    assert.equal(bold.reason, undefined);
+    assert.deepEqual(bold.loops.map((/** @type {any[]} */ l) => l.length), light.loops.map((/** @type {any[]} */ l) => l.length));
+  }
+  // Two steps on one stroke, each master with another one it would keep: matched by their order alone, the channel between them would leave the ink.
+  const teeth = (/** @type {number} */ one, /** @type {number} */ two) => [[[0, 0], [200 - one / 4, 0], [200, one], [230, 0], [500 - two / 4, 0], [500, two], [530, 0], [800, 0], [800, 90], [0, 90]]];
+  assert.match(pair(teeth(44, 10), teeth(10, 52), 8)[1].reason, /^the strokes of b join differently in Bold than in the first master/);
+  assert.equal(pair(teeth(44, 10), teeth(38, 14), 8)[1].reason, undefined, 'the same one kept');
+  // On a ring the corners can be numbered from another place too: a lower edge that rises to both ends, with two steps.
+  const ring = (/** @type {number} */ one, /** @type {number} */ two, /** @type {number} */ rise) => [[[600, 500], [0, 500], [0, rise], [240, 0], [300, one], [300 + one / 4, 0], [340, 0], [400, two], [400 + two / 4, 0], [600, rise]], [[90, 90], [90, 410], [510, 410], [510, 90]]];
+  for (const [first, second, width] of /** @type {[number[][][], number[][][], number][]} */ ([[ring(6, 6, 50), ring(36, 12, 50), 12], [ring(12, 44, 30), ring(36, 28, 30), 8]])) assert.match(pair(first, second, width)[1].reason, /^the strokes of b join differently in Bold than in the first master/);
+  // Or each keeps another of two close steps that moved along, within the allowance for a corner's place.
+  assert.match(pair([[[0, 0], [187, 0], [200, 52], [260, 0], [295, 0], [300, 20], [360, 0], [600, 0], [600, 500], [0, 500]], ring(6, 6, 50)[1]], [[[0, 0], [135, 0], [140, 20], [200, 0], [231, 0], [240, 36], [300, 0], [600, 0], [600, 500], [0, 500]], ring(6, 6, 50)[1]], 8)[1].reason, /^the strokes of b join differently/);
+  // A ring with one step that only deepens is the same in both, however its corners lie between the outline and the counter.
+  const counter = [[90, 90], [90, 410], [310, 410], [310, 80], [290, 80]];
+  assert.equal(pair([[[0, 0], [177, 0], [180, 12], [290, -10], [400, -10], [400, 500], [0, 500]], counter], [[[0, 0], [172.5, 0], [180, 30], [290, -10], [400, -10], [400, 500], [0, 500]], counter], 8)[1].reason, undefined);
+  // With one step, straight in both, a much wider bowl or taller stem moves the other corners along, and they are still the same ones.
+  const grown = (/** @type {number} */ wide, /** @type {number} */ tall) => b(14).map((l) => l.map(([x, y]) => [x > 90 ? 90 + (x - 90) * wide : x, y > 440 ? 440 + (y - 440) * tall : y]));
+  for (const [wide, tall] of [[1.7, 1], [0.7, 1], [1, 2.5]]) for (const [first, second] of [[b(14), grown(wide, tall)], [grown(wide, tall), b(14)]]) assert.equal(pair(first, second, 8)[1].reason, undefined, `${wide} times as wide, ${tall} as tall`);
+  // A master made to run straight past a notch it has no room beside says that.
+  assert.match(pair(b(30), b(36, 70), '0.15stem')[1].reason, /^the stroke near 94, 48 in b is too thin for an inline 13\.5 wide/);
+  // Corners that are no step stay: each shape is drawn, and its channel still turns where the ink does.
+  const drawn = (/** @type {number[][][]} */ loops, /** @type {string} */ what) => { const r = plan(loops); assert.equal(r.reason, undefined, what); return r.loops.flat(); };
+  drawn(b(40, 65), 'a wide notch too deep to run straight past');
+  assert.equal(plan([b(30, 76)[0].map(([x, y]) => [x === 340 ? 430 : x, y]), [[90, 70], [90, 350], [340, 350], [340, 70], [200, 70]]], 8).reason, undefined, 'one whose straight piece would have no room for the channel');
+  drawn([[[0, 0], [150, 0], [170, 40], [190, 0], [400, -20], [400, 80], [0, 100]]], 'a nick, whose third corner comes back down');
+  drawn([[[0, 0], [135, 0], [160, 50], [180, 0], [400, 30], [400, 130], [0, 100]]], 'two corners close together that leave the line turned');
+  drawn([[[0, 0], [115, 0], [120, 60], [155, 0], [400, 280], [400, 380], [0, 100]]], 'a step with the next corner near, which keeps a straight run');
+  drawn([[[0, 0], [80, 0], [95, 45], [115, 0], [400, 0], [400, 100], [0, 100]]], 'two corners further apart');
+  const dips = drawn([[[0, 0], [115, 0], [130, 60], [150, 0], [400, 30], [400, 130], [0, 100]]], 'two corners that leave the line turned');
+  assert.ok(dips.some((/** @type {any} */ p) => p.x > 145 && p.x < 180 && p.y < 53), 'the channel dips past the nick');
+  const rises = drawn([[[0, 0], [135, 0], [135, 35], [330, -45], [330, 20], [135, 100], [0, 100]]], 'a step a third of the bar high');
+  assert.ok(rises.some((/** @type {any} */ p) => p.y > 70), 'the channel rises to the step');
 });
 
 test('#461 slice 2b: forms the inline cannot draw, and shapes its checks refuse, each say why', () => {

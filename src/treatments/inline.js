@@ -46,6 +46,11 @@ const DEEP = 0.35; // deep ink lies at least this many stems from the outline
 const ARM = { corner: 40, wide: 0.5, deep: 0.2, bare: 0.75 };
 const CORNER = 30; // degrees: a centre line that turns more within CORNER_SPAN samples has a corner
 const CORNER_SPAN = 3;
+/** A jog: two corners within this many stems, that together turn under this many degrees, so one way and back; the stems either side it is straightened over; the part of its least width the straight piece keeps; and how many stems away the next corner, or the stroke's end, is at least. */
+const JOG = { apart: 0.2, turn: 30, over: 0.5, keeps: 0.45, alone: 0.35 };
+/** How a master is read again when its corners do not match the first master's: with every jog kept, then with jogs past the limits straightened too. The checks of what is drawn still apply. */
+const FOLLOW = [null, { ...JOG, apart: 0.35, keeps: 0, alone: 0.1 }];
+const SHIFT = 1; // stems that a corner may lie further along its stroke, as a part of its length, than the first master's, where one jog was straightened and another kept
 const TOLERANCE = 0.5; // units the wall check forgives, for rounding
 
 export const inline = {
@@ -97,7 +102,7 @@ function plan(layer, target, params, env = {}) {
   const where = shape === '*' ? (env.glyphs?.[layer.glyph]?.name ?? layer.glyph ?? 'the glyph') : shape;
   const end = params.end ?? 'stop';
   if (end !== 'stop' && end !== 'through') return { ok: false, reason: `end is stop or through, not ${end}` };
-  const read = readShape(layer, shape, where, env);
+  let read = readShape(layer, shape, where, env);
   if ('reason' in read) return { ok: false, reason: read.reason };
   const ref = firstLayer(layer, env);
   let want = null;
@@ -105,13 +110,18 @@ function plan(layer, target, params, env = {}) {
     const r = referenceOf(ref, read.ids, where, env);
     if ('reason' in r) return { ok: false, reason: `the first master's strokes of ${where} cannot be read (${r.reason}), so this master has nothing to match` };
     want = r;
-    // Number each ring from the first master's origin, then compare.
-    for (const [k, part] of read.parts.entries()) if (part.strokes.some((/** @type {Stroke} */ st) => st.closed)) {
-      Object.assign(part, keyed(part, read.upm, r.parts[k]?.origins ?? null));
-      read.keys[part.slot] = part.key;
+    numberLike(read, r);
+    const same = () => r.key === read.key && cornersAlike(read, r);
+    // Each master judges its own jogs, so one near a limit can be straight here and not there: the first decides.
+    for (const jog of same() ? [] : FOLLOW) {
+      if (!jog && !read.parts.some((/** @type {any} */ part) => part.strokes.some((/** @type {Stroke} */ st) => st.jogged))) continue; // it kept them all
+      const again = readShape(layer, shape, where, env, jog);
+      if ('reason' in again) continue;
+      numberLike(again, r);
+      read = again;
+      if (same()) break;
     }
-    read.key = read.keys.join(' || ');
-    if (r.key !== read.key) return { ok: false, reason: `the strokes of ${where} join differently in ${env.master?.name ?? layer.masterId} than in the first master; make them meet the same way in every master` };
+    if (!same()) return { ok: false, reason: `the strokes of ${where} join differently in ${env.master?.name ?? layer.masterId} than in the first master; make them meet the same way in every master` };
   }
   /** @type {P[][]} */
   const loops = [];
@@ -135,6 +145,57 @@ function plan(layer, target, params, env = {}) {
   // An end wall belongs to a stopped end; one left over from stop is kept on the treatment and said to do nothing.
   const ignored = through && params.endWall != null ? { ignored: ['endWall'] } : {};
   return { ok: true, end, ...facts, contours: loops.length + opened.reduce((n, o) => n + o.contours.length, 0), skippedParts: read.skipped, loops, ...(through ? { opened } : {}), ...ignored };
+}
+
+/** Number each ring of a reading from the first master's origin; returns the reading's key after. @param {any} read @param {any} first @returns {string} */
+function numberLike(read, first) {
+  for (const [k, part] of read.parts.entries()) if (part.strokes.some((/** @type {Stroke} */ st) => st.closed)) {
+    Object.assign(part, keyed(part, read.upm, first.parts[k]?.origins ?? null));
+    read.keys[part.slot] = part.key;
+  }
+  return (read.key = read.keys.join(' || '));
+}
+
+/**
+ * Whether the corners of each stroke with a straightened jog lie where the first master's do. With two jogs on a
+ * stroke, each master can keep another one, and the key, which holds only their order and sides, is the same. An open
+ * stroke can do that only with a step left on it; on any other, a wider bowl moves a corner and it is still the same one.
+ * A ring can also be numbered from another corner, so there the places always count. Two steps can lie within that
+ * allowance of each other, so a corner with another close by must also lie by the same node of the outline, or the next.
+ * @param {any} read @param {any} first
+ */
+function cornersAlike(read, first) {
+  return read.parts.every((/** @type {any} */ part, /** @type {number} */ k) => part.strokes.every((/** @type {Stroke} */ st, /** @type {number} */ i) => {
+    const of = /** @type {Stroke} */ (first.parts[k].strokes[i]);
+    const step = (/** @type {Stroke} */ s) => s.events.some((e, n) => e.kind === 'corner' && s.events[n + 1]?.kind === 'corner' && norm(e.at.x - s.events[n + 1].at.x, e.at.y - s.events[n + 1].at.y) < s.median);
+    if ((!st.jogged && !of.jogged) || (!st.closed && !step(st) && !step(of))) return true;
+    const along = (/** @type {Stroke} */ s, /** @type {Event} */ e) => (s.closed ? (e.s - s.origin + s.length) % s.length : e.s) / s.length;
+    const far = SHIFT * Math.min(st.median / st.length, of.median / of.length);
+    /** Whether the corner n has another corner beside it within a stem. @param {Stroke} s @param {number} n */
+    const close = (s, n) => [n - 1, n + 1].some((m) => {
+      const f = s.events[m] ?? (s.closed ? s.events.at(m < 0 ? -1 : 0) : undefined);
+      return f && f !== s.events[n] && f.kind === 'corner' && norm(f.at.x - s.events[n].at.x, f.at.y - s.events[n].at.y) < s.median;
+    });
+    return st.events.every((e, n) => {
+      if (e.kind !== 'corner') return true;
+      const d = Math.abs(along(st, e) - along(of, of.events[n]));
+      if (Math.min(d, st.closed ? 1 - d : d) > far) return false;
+      // A lone corner of an even ring lies as near the counter's node as the outline's: only a step's corners are compared.
+      if (!close(st, n) && !close(of, n)) return true;
+      const [a, b] = [nodeNear(part.paths, e.at), nodeNear(first.parts[k].paths, of.events[n].at)];
+      return a.path === b.path && Math.min((a.k - b.k + a.n) % a.n, (b.k - a.k + a.n) % a.n) <= 1;
+    });
+  }));
+}
+
+/** The outline node nearest a point: its path's place, its own, and how many its path has. @param {any[]} paths @param {P} at */
+function nodeNear(paths, at) {
+  let best = { path: 0, k: 0, n: 1 }, d = Infinity;
+  paths.forEach((path, pi) => path.points.forEach((/** @type {P} */ q, /** @type {number} */ qi) => {
+    const dq = norm(q.x - at.x, q.y - at.y);
+    if (dq < d) { d = dq; best = { path: pi, k: qi, n: path.points.length }; }
+  }));
+  return best;
 }
 
 /** Every contour a plan draws, as polygons. @param {{ loops: P[][], opened?: { contours: any[][] }[] }} drawn */
@@ -265,6 +326,8 @@ const norm = (/** @type {number} */ x, /** @type {number} */ y) => Math.sqrt(x *
 
 /** The readings of the last few outlines, the latest last. @type {Map<string, any>} */
 const readings = new Map();
+/** Each outline's skeletons, by part, whatever limits it is read with. @type {Map<string, Map<string, any>>} */
+const skeletons = new Map();
 const KEPT = 12; // readings kept, and drawings kept on a reading of the first master: a glyph in a few masters, and the widths just tried
 
 /** Keep a value as the latest of a map, and drop the oldest past KEPT. @template T @param {Map<string, T>} map @param {string} key @param {T} value @returns {T} */
@@ -279,13 +342,15 @@ function keep(map, key, value) {
  * The glyph's parts as readOutlines reads them. Reading is most of a plan's cost and only the outline decides
  * it, so a scrub of the width, or a frame of another master, takes the kept one. An edit copies the layer, so
  * the paths are known by what they hold, and the reading keeps its own copy. Each caller gets its own strokes, since numbering a ring changes them.
- * @param {any} layer @param {string} shape @param {string} where @param {any} env
+ * @param {any} layer @param {string} shape @param {string} where @param {any} env @param {typeof JOG | null} [jog] the jogs to straighten
  */
-function readShape(layer, shape, where, env) {
+function readShape(layer, shape, where, env, jog = JOG) {
   const covered = shapePaths(layer, shape);
   if ('reason' in covered) return { reason: covered.reason };
-  const upm = unitsPerEmOf(env), key = JSON.stringify([where, upm, covered.paths]);
-  const read = keep(readings, key, readings.get(key) ?? readOutlines(structuredClone(covered.paths), where, upm));
+  const upm = unitsPerEmOf(env), outline = JSON.stringify([where, upm, covered.paths]), key = `${JSON.stringify(jog)} ${outline}`;
+  // A master read again with other limits shares the skeletons, which take most of a reading.
+  const sks = keep(skeletons, outline, skeletons.get(outline) ?? new Map());
+  const read = keep(readings, key, readings.get(key) ?? readOutlines(structuredClone(covered.paths), where, upm, jog, sks));
   if ('reason' in read) return read;
   return { ...read, keys: [...read.keys], parts: read.parts.map((/** @type {any} */ part) => ({ ...part, strokes: part.strokes.map((/** @type {Stroke} */ st) => ({ ...st, events: [...st.events] })) })) };
 }
@@ -293,9 +358,9 @@ function readShape(layer, shape, where, env) {
 /**
  * The parts of some paths, each read as joined strokes with their events, and the key every master must
  * share. A part with no two walls (a dot) is skipped and named.
- * @param {any[]} paths @param {string} where @param {number} upm
+ * @param {any[]} paths @param {string} where @param {number} upm @param {typeof JOG | null} jog @param {Map<string, any>} [sks] skeletons already read, by part
  */
-function readOutlines(paths, where, upm) {
+function readOutlines(paths, where, upm, jog, sks = new Map()) {
   const flat = paths.map((/** @type {any} */ p) => flattenPath(p, STEPS));
   if (flat.some((a, i) => flat.some((b, j) => j > i && polygonsCross(a, b)))) return { reason: `the paths of ${where} overlap; run removeOverlap first` };
   // Parts in the order of their outer paths, which is the same in every master.
@@ -304,7 +369,7 @@ function readOutlines(paths, where, upm) {
   const parts = [], skipped = [], keys = [], ids = [];
   for (const part of parts0) {
     const own = [part.outer, ...part.counters].map((poly) => paths[flat.indexOf(poly)]);
-    const r = readPart(own, upm, where);
+    const r = readPart(own, upm, where, jog, sks);
     if ('skip' in r) { skipped.push(own[0].id); keys.push('skip'); ids.push(own.map((p) => p.id)); continue; }
     if ('reason' in r) return { reason: r.reason };
     parts.push({ ...r, outerSign: Math.sign(polygonArea(part.outer)), loops: [part.outer, ...part.counters], paths: own, slot: keys.length });
@@ -346,19 +411,23 @@ function referenceOf(refLayer, ids, where, env) {
 
 /**
  * @typedef {{ s: number, kind: 'corner' | 'meet' | 'cross', other: number, side: number, at: P, join?: number, turn?: number, twin?: number }} Event (turn: a corner's, in radians; twin: where a stroke that crosses itself passes again)
- * @typedef {{ points: P[], widths: number[], closed: boolean, ends: string[], branches: number[], cum: number[], length: number, median: number, usable: number[], events: Event[], origin: number, meets: { join: number, end: 0 | 1, host: number, side: number }[], eight?: boolean }} Stroke (eight: a ring that crosses itself)
+ * @typedef {{ points: P[], widths: number[], closed: boolean, ends: string[], branches: number[], cum: number[], length: number, median: number, usable: number[], events: Event[], origin: number, meets: { join: number, end: 0 | 1, host: number, side: number }[], eight?: boolean, jogged?: boolean }} Stroke (eight: a ring that crosses itself; jogged: a jog on it was straightened)
  */
 
 /**
  * One part read as joined strokes, its join forms checked, and each stroke's events found.
  * @param {any[]} paths the outer path, then its counters
- * @param {number} upm @param {string} where
+ * @param {number} upm @param {string} where @param {typeof JOG | null} [jog] the jogs to straighten @param {Map<string, any>} [sks] skeletons already read, by part, which no reading changes
  * @returns {{ skip: true } | { reason: string } | { sk: any, strokes: Stroke[], joins: any[], key: string, counts: number[][], flips: boolean[], origins: (Vec | null)[] }}
  */
-function readPart(paths, upm, where) {
-  const sk = skeletonOf(paths, { spacing: upm / SKELETON_SPACING, reach: upm / SKELETON_REACH, blunt: true });
+function readPart(paths, upm, where, jog = JOG, sks = new Map()) {
+  const id = paths.map((p) => p.id).join(' ');
+  if (!sks.has(id)) {
+    const sk = skeletonOf(paths, { spacing: upm / SKELETON_SPACING, reach: upm / SKELETON_REACH, blunt: true });
+    sks.set(id, 'reason' in sk ? { sk } : { sk, j: joinedSkeleton(sk, paths) });
+  }
+  const { sk, j } = /** @type {{ sk: ReturnType<typeof skeletonOf>, j: ReturnType<typeof joinedSkeleton> }} */ (sks.get(id));
   if ('reason' in sk) return /no two walls/.test(sk.reason) ? { skip: true } : { reason: `${sk.reason} in ${where}` };
-  const j = joinedSkeleton(sk, paths);
   if ('reason' in j) return { reason: `${j.reason} in ${where}` };
   /** @type {Stroke[]} */
   const strokes = j.strokes.map((read, k) => {
@@ -367,7 +436,7 @@ function readPart(paths, upm, where) {
     const cum = cumulative(st.points, st.closed), sorted = [...st.widths].sort((a, b) => a - b), median = sorted[sorted.length >> 1];
     return { ...st, cum, length: cum[cum.length - 1], median, usable: st.widths.map((w) => Math.min(w, CAP * median)), events: [], origin: 0, meets: [] };
   });
-  for (const st of strokes) st.events.push(...cornersOf(st));
+  for (const st of strokes) st.events.push(...(jog ? cornersPastJogs(st, paths, jog) : cornersOf(st)));
   const form = (/** @type {string} */ what, /** @type {Vec} */ at) => ({ reason: `the strokes of ${where} join in a way the inline cannot draw yet (${what}) near ${Math.round(at.x)}, ${Math.round(at.y)}` });
   for (const [ji, J] of j.joins.entries()) {
     const paired = sk.junctions[ji].ends.length - J.meet.length;
@@ -518,6 +587,54 @@ function originOf(st, hint) {
 }
 
 /**
+ * A stroke's corners, once each jog is straightened. Where an outline steps aside, as at the notch between a b's foot
+ * and its bowl, the centre line steps with it: two sharp corners one way and back, close together. The samples round
+ * such a pair move onto one straight piece, and their widths are read again from the outline (#683).
+ * @param {Stroke} st @param {any[]} paths the part's paths @param {typeof JOG} jog the limits @returns {Event[]}
+ */
+function cornersPastJogs(st, paths, jog) {
+  const { points: P, widths } = st, s = st.cum, events = cornersOf(st);
+  const where = events.map((e) => P.indexOf(e.at)); // a corner that was sharpened has a new point: -1
+  /** @type {{ points: P[], widths: number[] } | null} */ let moved = null;
+  /** @type {((p: P) => number) | null} */ let dist = null;
+  for (let i = 0; i + 1 < events.length; i++) {
+    const [a, b] = [where[i], where[i + 1]];
+    if (a < CORNER_SPAN || b < a || b > P.length - 1 - CORNER_SPAN || s[b] - s[a] > jog.apart * st.median) continue;
+    // The turns are read from the runs either side: neighbouring samples at a corner can lie on one spot.
+    const u = turnAt(P[a - CORNER_SPAN], P[a], P[b]), v = turnAt(P[a], P[b], P[b + CORNER_SPAN]);
+    if (Math.abs(u + v) > jog.turn) continue;
+    const clear = (/** @type {Event | undefined} */ e, /** @type {number} */ k) => (e ? norm(e.at.x - P[k].x, e.at.y - P[k].y) / st.median : Infinity);
+    // On a ring the first corner follows the last.
+    const next = (/** @type {number} */ k) => events[k] ?? (st.closed && events.length > 2 ? events.at(k < 0 ? -1 : 0) : undefined);
+    const toStart = st.closed ? Infinity : s[a] / st.median, toEnd = st.closed ? Infinity : (s[P.length - 1] - s[b]) / st.median;
+    const before = Math.min(toStart, clear(next(i - 1), a)), after = Math.min(toEnd, clear(next(i + 2), b));
+    // A third corner beside the pair makes a jagged tip, and a pair at the stroke's end a hook: neither is a jog.
+    if (Math.min(before, after) < jog.alone) continue;
+    // Half way to the next corner at most, so that corner keeps a straight run.
+    let lo = a, hi = b;
+    while (lo > 0 && s[a] - s[lo] < Math.min(jog.over, before / 2) * st.median) lo--;
+    while (hi < P.length - 1 && s[hi] - s[b] < Math.min(jog.over, after / 2) * st.median) hi++;
+    const line = P.slice(lo, hi + 1).map((p) => lineNearest(P[lo], P[hi], p));
+    dist ??= distanceToEdges(paths.map((p) => flattenPath(p, STEPS)), st.median);
+    const across = line.map((q) => 2 * /** @type {(p: P) => number} */ (dist)(q.point));
+    // In a deep notch the straight piece would run into the notch's wall.
+    if (Math.min(...across) < jog.keeps * Math.min(...widths.slice(lo, hi + 1))) continue;
+    moved ??= { points: [...P], widths: [...widths] };
+    for (const [k, q] of line.entries()) { moved.points[lo + k] = q.point; moved.widths[lo + k] = across[k]; }
+  }
+  if (!moved) return events;
+  const cum = cumulative(moved.points, st.closed);
+  Object.assign(st, { jogged: true, ...moved, usable: moved.widths.map((w) => Math.min(w, CAP * st.median)), cum, length: cum[cum.length - 1] });
+  return cornersOf(st);
+}
+
+/** The turn at b on the way from a to c, in degrees. @param {P} a @param {P} b @param {P} c */
+function turnAt(a, b, c) {
+  const ux = b.x - a.x, uy = b.y - a.y, vx = c.x - b.x, vy = c.y - b.y;
+  return (Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy) * 180) / Math.PI;
+}
+
+/**
  * The corners inside a stroke: where its centre line turns more than CORNER° within CORNER_SPAN
  * samples either side, one per run of such samples. The skeleton rounds a corner off over a few
  * samples (and cuts a ring's corner where its path starts), so each corner is made sharp: the
@@ -530,14 +647,9 @@ function cornersOf(st) {
   const P = st.points, n = P.length, K = CORNER_SPAN;
   if (n < 2 * K + 1) return [];
   const wrap = (/** @type {number} */ i) => ((i % n) + n) % n;
-  const turn = (/** @type {number} */ i) => {
-    const a = P[wrap(i - K)], p = P[i], b = P[wrap(i + K)];
-    const ux = p.x - a.x, uy = p.y - a.y, vx = b.x - p.x, vy = b.y - p.y;
-    return (Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy) * 180) / Math.PI;
-  };
   const lo = st.closed ? 0 : K, hi = st.closed ? n : n - K;
   const t = new Float64Array(n);
-  for (let i = lo; i < hi; i++) t[i] = turn(i);
+  for (let i = lo; i < hi; i++) t[i] = turnAt(P[wrap(i - K)], P[i], P[wrap(i + K)]);
   const sharp = (/** @type {number} */ i) => i >= lo && i < hi && Math.abs(t[i]) > CORNER;
   // Runs of sharp samples turning one way; a ring's run may wrap past its first sample.
   let start = lo;
@@ -688,7 +800,7 @@ function buildPart(part, params, { env, where, stem, upm, counts, flips, through
   const missed = uncovered(part.sk.balls, strokes, DEEP * Math.max(...strokes.map((st) => st.median)), cell);
   if (missed) return { reason: `part of ${where} near ${at(missed)} has no stroke; the inline would miss it. Apply it to the other paths only, or draw that part as a stroke` };
   const arm = missedArm(part.loops, strokes, part.outerSign);
-  if (arm) return { reason: `the arm of ${where} near ${at(arm)} is too short to have a stroke of its own, so the inline would miss it; make the arm longer` };
+  if (arm) return { reason: `the arm of ${where} near ${at(arm)} is too short to have a stroke of its own, so the inline would miss it; make the arm at least 0.6 times as long as it is thick` };
   return { loops, opened: joined.opened, w, off, endWall };
 }
 
@@ -1141,8 +1253,8 @@ function uncovered(balls, strokes, margin, cell) {
 
 /**
  * The middle of the first flat arm end that no stroke runs toward, or null: the outline leaves a stroke at an inside
- * corner, goes round an end at least half a stem wide, and comes back at another. A serif is thinner, and a tip that a
- * stroke runs to has its ribbon in it, so neither is one (#683).
+ * corner, goes round an end at least half a stem wide, and comes back at another. Most serifs are thinner, a slab
+ * has no inside corner on its flat side, and a tip that a stroke runs to has its ribbon in it, so none is one (#683).
  * @param {P[][]} loops @param {Stroke[]} strokes @param {number} sign the outer contour's winding
  * @returns {P | null}
  */
@@ -1151,8 +1263,7 @@ function missedArm(loops, strokes, sign) {
   for (const loop of loops) {
     const L = loop.filter((p, i) => { const q = loop[(i + 1) % loop.length]; return norm(q.x - p.x, q.y - p.y) > TOLERANCE; }), n = L.length;
     const corners = L.flatMap((p, i) => {
-      const a = L[(i + n - 1) % n], b = L[(i + 1) % n], ux = p.x - a.x, uy = p.y - a.y, vx = b.x - p.x, vy = b.y - p.y;
-      const turn = (sign * Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy) * 180) / Math.PI;
+      const turn = sign * turnAt(L[(i + n - 1) % n], p, L[(i + 1) % n]);
       return Math.abs(turn) > ARM.corner ? [{ p, out: turn > 0 }] : [];
     });
     for (let i = 0; corners.length >= 4 && i < corners.length; i++) {
