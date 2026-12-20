@@ -43,7 +43,8 @@ export function mountInfo({ ui, session, root, measure }) {
 
   /** Name and Unicode, then left sidebearing, width and right sidebearing, each with its spacing link if it has one. */
   function GlyphLine(g) {
-    const side = (label, value, key) => [tpl`<span class="muted">${label}</span>`, tpl`<span>${value}${key ? tpl` <span class="muted">${key}</span>` : ''}</span>`];
+    // The space is in the string: a template drops one between its start and an element.
+    const side = (label, value, key) => [tpl`<span class="muted">${label}</span>`, tpl`<span>${value}${key ? tpl`<span class="muted">${` ${key}`}</span>` : ''}</span>`];
     return tpl`<div class="info-grid" data-info-glyph>
       <span class="muted">glyph</span><span>${`${g.name}  ${g.unicode}`}</span>
       ${side('left', g.left, g.keys.left)}

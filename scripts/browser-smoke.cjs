@@ -33,6 +33,10 @@ const { openPane } = require('./smoke-panes.cjs');
   // The glyph's own line (glyphInfo in src/ui/infoModel.js) heads the panel whatever is selected.
   const line = await page.evaluate(() => ({ text: [...(document.querySelector('#info [data-info-glyph]')?.children ?? [])].map((e) => e.textContent.trim()).join(' ').replace(/\s+/g, ' '), glyph: stemma.session.state.glyph }));
   if (!line.text.includes(`glyph ${line.glyph}`) || !/left \S+ width \S+ right \S+/.test(line.text)) fail(`Info: the glyph line reads "${line.text}"`);
+  await page.evaluate((name) => stemma.run(`edit setMetricsKey glyph=${name} side=left key={"glyph":"o"} -- Link`), line.glyph);
+  const linked = await page.evaluate(() => document.querySelector('#info [data-info-glyph]').textContent);
+  if (!/\d as o's left/.test(linked)) fail(`Info: a spacing link runs into its number: "${linked.replace(/\s+/g, ' ')}"`);
+  await page.evaluate(() => stemma.session.tools.history('undo'));
   await page.fill('#info input[data-axis="x"]', String(node.x + 10));
   await page.press('#info input[data-axis="x"]', 'Tab');
   await page.waitForFunction((n) => stemma.session.layer.paths[0].points.find((q) => q.id === n.id).x === n.x + 10, node, { timeout: 2000 }).catch(() => fail('Info: typing x did not move the node'));
