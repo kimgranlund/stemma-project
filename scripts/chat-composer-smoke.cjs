@@ -9,7 +9,10 @@
 // shows the stop mark with a turning ring; Enter does not send a second message then; a
 // double-click stops the turn without sending the draft, and the button is Send again; a click
 // sends when idle and Enter on the button stops; a double-click on Send sends once and keeps
-// the turn; with reduced motion the ring does not turn.
+// the turn; with reduced motion the ring does not turn. Then, with a scripted model in place of the
+// gateway: an answer that made two edits ends with "2 edits" and Undo all; from the keyboard that
+// undoes both, and Redo all keeps the focus and brings them back; with a later edit of the
+// designer's, it changes nothing and names the edit; an answer without edits has no such line.
 
 const { chromium } = require('playwright');
 
@@ -87,10 +90,59 @@ async function run(browser, scheme, reducedMotion) {
   await context.close();
 }
 
+/** The line under an answer that changed the font (docs/design/undo-authors.md). */
+async function turnLine(browser, scheme) {
+  const { turnEvents, toSSE } = await import('../test/support/sse.js');
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: scheme, deviceScaleFactor: shots ? 2 : 1 });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const edit = (id, width, why) => ({ type: 'tool_use', id, name: 'edit', input: { steps: [{ op: 'setWidth', args: { width } }], why } });
+  const answers = [
+    turnEvents([edit('t1', 610, 'Tighten the n'), edit('t2', 612, 'A little more')], { stopReason: 'tool_use' }),
+    turnEvents([{ type: 'text', text: 'Tightened.' }]),
+    turnEvents([{ type: 'text', text: 'Nothing to change.' }]),
+  ];
+  await page.route('**/api/messages', (r) => r.fulfill({ contentType: 'text/event-stream', body: toSSE(answers.shift()) }));
+  await page.goto(url);
+  await page.waitForFunction(() => window.stemma?.chat);
+  await page.evaluate(() => document.querySelector('#tab-chat')?.click());
+  const send = async (text, reply) => {
+    await page.fill('#chat textarea', text);
+    await page.press('#chat textarea', 'Enter');
+    await page.getByText(reply).waitFor({ timeout: 5000 });
+    await page.waitForFunction(() => !document.getElementById('chat').classList.contains('busy'), null, { timeout: 5000 });
+  };
+  const width = () => page.evaluate(() => { const { font, glyph, master } = stemma.session.state; return font.glyphs[glyph].layers[master].width; });
+  const row = page.locator('#chat .turn-line');
+  const says = () => row.evaluate((el) => [...el.children].filter((c) => !c.hidden).map((c) => c.textContent).filter(Boolean).join(' | '));
+  const was = await width();
+  await send('tighten the n', 'Tightened.');
+  check(await says() === '2 edits | Undo all' && await width() === 612, `${scheme}: an answer with two edits ends with "2 edits" and Undo all (${await says()})`);
+  if (shots) await row.screenshot({ path: `${shots}/${scheme}-turn.png` });
+  await row.getByRole('button').focus();
+  await page.keyboard.press('Enter');
+  check(await says() === '2 edits undone | Redo all' && await width() === was, `${scheme}: Undo all takes both back (${await says()})`);
+  check(await row.getByRole('button').evaluate((b) => b === document.activeElement), `${scheme}: the button keeps the focus`);
+  await page.keyboard.press('Enter');
+  check(await says() === '2 edits | Undo all' && await width() === 612, `${scheme}: Redo all brings both back`);
+  await page.evaluate(() => stemma.run('edit setWidth width=700 -- Wider by hand'));
+  await row.getByRole('button').click();
+  check(/"Wider by hand" came after that answer's edits, so undo it first/.test(await says()) && await width() === 700, `${scheme}: a later edit in the way is named and nothing changes (${await says()})`);
+  if (shots) await row.screenshot({ path: `${shots}/${scheme}-turn-blocked.png` });
+  await page.evaluate(() => stemma.run('undo'));
+  check(await says() === '2 edits | Undo all', `${scheme}: once that edit is undone the line is as before`);
+  await send('anything else?', 'Nothing to change.');
+  check(await row.count() === 1, `${scheme}: an answer without edits has no such line`);
+  check(!errors.length, `${scheme}: no page errors ${errors.join('; ')}`);
+  await context.close();
+}
+
 (async () => {
   const browser = await chromium.launch();
   try {
     for (const scheme of ['light', 'dark']) await run(browser, scheme, 'no-preference');
     await run(browser, 'dark', 'reduce');
+    await Promise.all(['light', 'dark'].map((scheme) => turnLine(browser, scheme)));
   } finally { await browser.close(); }
 })().catch((err) => { fail(err.message); });

@@ -154,6 +154,8 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     messages: [],
     transcript: [], // { tool, input, cli, isError }
     busy: false,
+    /** @type {number | null} the newest request's number, which each of its tool calls carries */
+    turn: null,
     controller: null,
     active: new Map(), // skills loaded in this request: name -> record. They limit the tools until the request ends.
   };
@@ -221,7 +223,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
       const why = refusal(b);
       // A refused call has no CLI line: it changed nothing, and a replayed script must not run it.
       /** @type {{ isError: boolean, content: any, cli: string | null, refused?: boolean, surface?: boolean }} */
-      const r = why ? { isError: true, content: why, cli: null, refused: true } : await tools.dispatch(session, b.name, b.input);
+      const r = why ? { isError: true, content: why, cli: null, refused: true } : await tools.dispatch(session, b.name, b.input, { turn: chat.turn });
       chat.transcript.push({ tool: b.name, input: b.input, cli: r.cli, isError: r.isError, ...(r.refused ? { refused: true } : {}) });
       emit({ type: 'tool', name: b.name, input: b.input, cli: r.cli, isError: r.isError, result: toolResultText(r.content), ...(r.refused ? { refused: true } : {}) });
       if (b.name === 'skill' && b.input?.name && !r.isError) activate(session.skills.get(b.input.name));
@@ -331,7 +333,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     chat.messages = trimToolImages(chat.messages);
     let pending = [...chat.messages, { role: 'user', content }];
     let rounds = 0, repairs = 0, refusals = 0, surfaceRounds = 0, rebound = false;
-    const turnNo = session.beginTurn?.() ?? null;
+    const turnNo = chat.turn = session.nextTurn?.() ?? null;
     try {
       for (;;) {
         // Both stops keep the turn, closed with a note, as the edits already made stay in the font
@@ -426,7 +428,6 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
       else emit({ type: 'error', code: err instanceof StreamError ? 'stream' : 'failed', message: String(err?.message ?? err), stack: err?.stack });
       return false;
     } finally {
-      session.endTurn?.();
       session.words?.note(null);
       if (request && (session.scriptLength?.() ?? 0) > requestAt) {
         session.noteLine?.(`# request: ${request.replace(/\s+/g, ' ').trim()}`, requestAt);
@@ -445,6 +446,8 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     get messages() { return chat.messages; },
     get transcript() { return chat.transcript; },
     get busy() { return chat.busy; },
+    /** The number of the newest request, which the undo steps its calls landed carry, or null before the first. */
+    get turn() { return chat.turn; },
     /** Names of the skills active in the request being answered. */
     get activeSkills() { return [...chat.active.keys()]; },
     /** The session script (every caller's acts as CLI lines, src/agent/script.js); the chat's own tool calls when the session keeps none. */

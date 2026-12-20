@@ -168,13 +168,12 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     // The caller whose call is running now (sessionApi asCaller), else the person. A value that is no
     // caller kind is read as the agent, the stricter row, so a mistake fails closed.
     callerNow: () => (s.actor == null ? 'person' : CALLER_KINDS.includes(s.actor) ? s.actor : 'agent'),
+    // Who the running call is: its caller, and the chat request it answers when the chat makes it. A tool that
+    // waits takes both before it waits and hands them to edit, so neither is another call's.
+    whoNow: () => ({ caller: shared.callerNow(), turn: /** @type {number | null} */ (s.actorTurn) }),
     // What an undo step says of its author: by, the caller that made the edit; acceptedBy, the one that accepted it,
-    // for a proposal that waited; turn, the chat request it was landed in, when the agent landed it.
-    stepAuthor: (by, acceptedBy = null) => ({
-      by,
-      ...(acceptedBy ? { acceptedBy } : {}),
-      ...(s.turn != null && (acceptedBy ?? by) === 'agent' ? { turn: s.turn } : {}),
-    }),
+    // for a proposal that waited; turn, the chat request whose call landed it.
+    stepAuthor: (by, { acceptedBy = null, turn = null } = {}) => ({ by, ...(acceptedBy ? { acceptedBy } : {}), ...(turn != null ? { turn } : {}) }),
     nextId, resetIds, tools: null, api: null, toolRefusal: /** @type {any} */ (null), toolNeeds: /** @type {Record<string, string[]>} */ ({}),
   };
   const families = { ...readTools(shared), ...outlineTools(shared), ...textTools(shared), ...editTools(shared), ...commitTools(shared), ...tuneTools(shared), ...projectTools(shared), ...questionTools(shared), ...ticketTools(shared), ...viewTools(shared), ...referenceTools(shared), ...systemTools(shared) };

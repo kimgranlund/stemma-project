@@ -31,7 +31,7 @@
 //   landmarks n --reference Light   (which point pairs with which across masters, and one-master repairs; read-only)
 //   reference {"action":"trace","mode":"polygon"}   (a reference image: calibrate, trace, compare, brief, letter; the model tool's input as JSON)
 //   uses o --master Light          (the glyphs that draw o through components, direct and nested)
-//   undo  redo  history  status  check  help [name]  man [name]  define <word>  select <selector>
+//   undo [--turn]  redo [--turn]  history  status  check  help [name]  man [name]  define <word>  select <selector>
 //   explain insertNode segment=s7 at.arc=0.5 --on n     explain inkTrap --depth 0.5stem --on n --master Bold     explain --selector 'corner[sharp]' --on n
 //   words             words all         (the unknown-word queue)
 //   apply inkTrap $c1 --depth 0.5stem --shape round      apply inkTrap 'all / all >> corner[concave][sharp]'
@@ -353,7 +353,8 @@ export const COMMAND_TABLE = {
   },
   commit: (c) => COMMAND_TABLE.accept(c),
   reject: ({ t, rest }) => t.commit(rest || undefined, { reject: true }),
-  undo: ({ t, cmd }) => t.history(cmd),
+  // undo --turn: every step of the agent's last answer, or none (turnSteps.js).
+  undo: ({ t, rest, cmd }) => t.history(cmd, { turn: takeFlags(rest, ['turn']).found.has('turn') || null }),
   redo: (c) => COMMAND_TABLE.undo(c),
   history: ({ t }) => t.history('list'),
   async check({ t, rest }) {
@@ -892,7 +893,8 @@ async function runOne(session, text, cmd, rest, record) {
   try {
     const r = await COMMAND_TABLE[cmd]({ session, t: session.tools, rest, cmd });
     // An act on the project store is a comment in the saved file: a replay has no store to act on.
-    if (record) session.recordLine?.(text, { by: 'person', before, ...(commandSpec(cmd).effect === 'file' ? { step: 'file' } : {}) });
+    const lines = commandSpec(cmd).writes?.(r, text) ?? [text];
+    if (record) for (const l of lines) session.recordLine?.(l, { by: 'person', before, ...(commandSpec(cmd).effect === 'file' ? { step: 'file' } : {}) });
     return r;
   } catch (err) {
     // A surface refusal ran nothing, so it writes no line: a replay where the surface serves it runs it.

@@ -98,7 +98,7 @@ test('the steps of one answer carry its number: not a drag while a tool waits, n
     queueMicrotask(() => queueMicrotask(() => s.canvas.commitSteps([{ op: 'moveNodes', args: { ids: ['n3'], dx: 1, dy: 0 } }], 'Dragged')));
   });
   await chat.send('tighten the n');
-  assert.equal(s.state.turn, null, 'the number closes with the answer');
+  assert.equal(s.state.actorTurn, null, 'the number goes with the call');
   const held = [...s.state.proposals.keys()][0];
   await runCommand(s, `accept ${held}`);
   await call(s, 'edit', width(613, 'Outside the chat'));
@@ -128,19 +128,18 @@ test('during an answer, who landed a proposal decides its number: the designer\'
   ]);
 });
 
-test('an answer that fails closes its number, and one that stops at a limit counts only its own steps', async () => {
+test('an answer that fails keeps its number on its steps, and one that stops at a limit counts only its own steps', async () => {
   const failed = fresh();
   const a = chatOf(failed, [[['edit', width(610, 'Kept')]], new Error('the line dropped')]);
   assert.equal(await a.chat.send('tighten'), false);
-  assert.equal(failed.state.turn, null);
   assert.deepEqual(steps(failed), [{ label: 'Kept', by: 'agent', turn: 1 }]);
 
   const s = fresh();
-  await call(s, 'edit', width(609, 'An earlier step of the agent'));
-  const { chat, events } = chatOf(s, [[['edit', width(610, 'Agent one')]], [['edit', width(611, 'Agent two')]]], {
+  const { chat, events } = chatOf(s, [[['edit', width(609, 'An earlier answer')]], ['Done.'], [['edit', width(610, 'Agent one')]], [['edit', width(611, 'Agent two')]]], {
     limits: { maxRounds: 2, warnRounds: 0 },
-    before: (i) => { if (i === 1) s.canvas.commitSteps([{ op: 'moveNodes', args: { ids: ['n2'], dx: 1, dy: 0 } }], 'Mine'); },
+    before: (i) => { if (i === 3) s.canvas.commitSteps([{ op: 'moveNodes', args: { ids: ['n2'], dx: 1, dy: 0 } }], 'Mine'); },
   });
+  await chat.send('first');
   await chat.send('tighten');
   assert.match(events.at(-1).message, /2 edits applied and kept in undo: Agent one; Agent two\.$/);
 });

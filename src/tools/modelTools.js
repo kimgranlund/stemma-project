@@ -710,8 +710,9 @@ export function createModelTools(registry, { needs: standIn = {} } = {}) {
   /**
    * Run one tool call. Never throws: a bad input or a failing tool comes back as
    * { isError: true, content } so the model reads the teaching error and retries.
+   * turn: the chat request the call answers, which the steps it lands carry (docs/design/undo-authors.md).
    */
-  async function dispatch(session, name, input, { by = 'agent' } = {}) {
+  async function dispatch(session, name, input, { by = 'agent', turn = null } = {}) {
     let problem;
     // checkInput throws only on a malformed need, which the lint check surface-needs refuses; a call still answers.
     try { problem = checkInput(name, input); } catch (err) { problem = String(/** @type {any} */ (err)?.message ?? err); }
@@ -724,7 +725,7 @@ export function createModelTools(registry, { needs: standIn = {} } = {}) {
       const tool = /** @type {any} */ (byName.get(name));
       const run = () => tool.run(session, input);
       // The caller holds while the call starts; a tool that waits takes it first (sessionApi asCaller).
-      const result = await (session.asCaller ? session.asCaller(by, run) : run());
+      const result = await (session.asCaller ? session.asCaller(by, run, { turn }) : run());
       // A proposal a call opened without asking to propose was held by the caller policy, which lets the
       // person's line through (src/core/policy.js). Any tool can reach edit (tune, spacing, restore…), so
       // the mark is on the script line, "# by agent" (or mcp, web), and a replay holds the act again.

@@ -8,6 +8,7 @@ import { readField, fieldChanges, fieldLabel, labelledFields } from '../core/pro
 import { designspacePreview, designspaceLines } from './designspacePreview.js';
 import { layerInView, masterOfTarget, glyphNamed } from '../core/model.js';
 import { POLICY, callerLabel } from '../core/policy.js';
+import { turnStepCount } from './turnSteps.js';
 
 
 /**
@@ -122,13 +123,13 @@ export function commitTools(shared) {
      * Accept a proposal (whole or by glyph), or reject it. Changes the font.
      * byPerson: the person's own accept (a button or the CLI's accept), which anatomy tags need.
      * caller: who asks, as edit takes it (a tool that waited passes the caller it took first); else the
-     * running caller. A caller that may not land changes (landsChanges) may not accept, and may reject
+     * running caller; turn goes with it. A caller that may not land changes (landsChanges) may not accept, and may reject
      * only the proposals it made.
      * @param {string} id
-     * @param {{ reject?: boolean, glyphs?: string[], exceptGlyphs?: string[], byPerson?: boolean, caller?: import('../core/policy.js').CallerKind }} [opts]
+     * @param {{ reject?: boolean, glyphs?: string[], exceptGlyphs?: string[], byPerson?: boolean, caller?: import('../core/policy.js').CallerKind, turn?: number | null }} [opts]
      */
-    commit(id, { reject = false, glyphs, exceptGlyphs, byPerson = false, caller } = {}) {
-      const who = caller ?? shared.callerNow();
+    commit(id, { reject = false, glyphs, exceptGlyphs, byPerson = false, caller, turn: givenTurn = null } = {}) {
+      const { caller: who, turn } = caller ? { caller, turn: givenTurn } : shared.whoNow();
       // A caller that changes nothing is refused whatever the spelling: the person's "accept" typed in a CI run is still CI's.
       if (changesNothing(who)) throw readOnlyRefusal('commit', who, `${reject ? 'reject' : 'accept'} a proposal`);
       const guest = !byPerson && !landsChanges(who);
@@ -248,7 +249,7 @@ export function commitTools(shared) {
       const viewId = glyphIdOf(s.font, s.glyph);
       const viewEpoch = viewIdEpoch();
       // A proposal that waited has its maker in by (author, once reopened from a file); a direct edit is its caller's.
-      const entry = { label: p.why, ...(p.by ? shared.stepAuthor(p.author ?? p.by, who) : shared.stepAuthor(who)), glyphs: {} };
+      const entry = { label: p.why, ...(p.by ? shared.stepAuthor(p.author ?? p.by, { acceptedBy: who, turn }) : shared.stepAuthor(who, { turn })), glyphs: {} };
       const changes = {};
       // A renamed glyph is rounded against the glyph it was before the rename.
       const renamedFrom = new Map(Object.entries(p.renamed ?? {}).map(([from, to]) => [to, from]));
@@ -288,16 +289,27 @@ export function commitTools(shared) {
       if (viewChanged || entry.order || entry.meta || entry.masters) emit('glyph');
       return { accepted, stale, undoLabel: p.why, kerningChanged: !!entry.masters && kerningDiffers(entry.masters.before, entry.masters.after), changed: [...(entry.masters && entry.meta ? ['masters'] : []), ...(entry.meta?.keys ?? [])], ...(entry.fields ? { fields: labelledFields(s.font, entry.fields) } : {}) };
     },
-    /** Undo, redo, list. Changes the font. */
-    history(action = 'list') {
+    /**
+     * Undo, redo, list. Changes the font.
+     * turn: every step of one answer, newest first, or none: a request's number, or true for the answer the next
+     * step belongs to. The result then lists the labels; a step in the way throws before anything changes.
+     * @param {string} [action] @param {{ turn?: number | true | null }} [opts]
+     */
+    history(action = 'list', { turn = null } = {}) {
       if (action === 'undo' || action === 'redo') {
-        const who = shared.callerNow();
+        const { caller: who, turn: answering } = shared.whoNow();
         if (changesNothing(who)) throw readOnlyRefusal('history', who, action);
         if (!landsChanges(who)) throw new Error(`history: ${callerLabel(who)} may list the history but not ${action}: that changes the font directly, so the designer does it in Stemma. To take back your own open proposal, reject it.`);
         const from = action === 'undo' ? s.undoStack : s.redoStack;
         const to = action === 'undo' ? s.redoStack : s.undoStack;
+        if (turn != null) {
+          const steps = turnStepCount(from, action, turn);
+          return { [action]: Array.from({ length: steps }, () => this.history(action)[action]) };
+        }
         const entry = from.pop();
         if (!entry) return { [action]: null };
+        // A step from before this answer that the agent undoes in it: undoing the answer does not bring it back.
+        if (action === 'undo' && answering != null && entry.turn !== answering) s.turnUndid.push({ turn: answering, entry });
         const changes = Object.fromEntries(Object.entries(entry.glyphs).map(([name, { before, after }]) => [name, action === 'undo' ? before : after]));
         const had = new Set(Object.keys(s.font.glyphs));
         const viewId = glyphIdOf(s.font, s.glyph);

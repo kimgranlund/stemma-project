@@ -29,6 +29,7 @@
  * @property {Record<string, 'bool' | 'value'>} [flags]
  * @property {boolean} [params]
  * @property {(tokens: string[], session: any, cmd: string) => string | null} [once]
+ * @property {(result: any, text: string) => string[]} [writes] the script lines a line that ran writes, when they are not the line itself
  * @property {boolean} [returnsSet]
  * @property {string} [alias]
  * @property {boolean} [freeText] its words are prose or proof text, so a line it starts is never split on | or ;
@@ -71,7 +72,13 @@ export const COMMAND_SPECS = {
   },
   commit: { alias: 'accept' },
   reject: { tools: ['commit'], effect: 'edit' },
-  undo: { tools: ['history'], effect: 'edit' },
+  undo: {
+    tools: ['history'],
+    effect: 'edit',
+    flags: { turn: 'bool' },
+    // --turn is written as that many plain lines: a replay has no chat, so it cannot know an answer's steps.
+    writes: (r, text) => (Array.isArray(r?.undo ?? r?.redo) ? (r.undo ?? r.redo).map(() => (r.undo ? 'undo' : 'redo')) : [text]),
+  },
   redo: { alias: 'undo' },
   history: { tools: ['history'], effect: 'read' },
   check: { tools: ['check'], effect: 'read', flags: { strict: 'bool' } },
