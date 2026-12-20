@@ -63,5 +63,6 @@ Kim's settled decisions, from the project instructions; reopen one only if Kim a
 | `ui-components.md` | (spec) Every control's states and keyboard: recipes on native elements, two patterns with their own behaviour, and their tests. |
 | `ui-geometry.md` | (spec) The chrome's lengths: every padding, height, radius, gap and type size as a line in one root font size. |
 | `ui-materials.md` | (spec) How the chrome parts are painted: the Flat material, line for more contrast, and the parts table. |
+| `undo-authors.md` | (spec) An undo step says who made it, an agent's answer is undone in one go, and the agent is stopped once before it overwrites an edit it has not been told about. |
 
 <!-- end of generated part -->
