@@ -1679,6 +1679,11 @@ test('#700: an inline keeps its reading of an outline only while the outline is 
   const h = () => structuredClone(inlineGlyph(INLINE_SHAPES.H[0]).layers['m-light']);
   const layer = h(), first = draw(layer, {}), through = draw(layer, { end: 'through' });
   assert.match(first, /"ok":true/);
+  // Another size of em reads the outline again, as a layer seen for the first time there does.
+  const em = (/** @type {any} */ l, /** @type {number} */ unitsPerEm) => JSON.stringify(inline.plan(l, 'shape:*', { width: 12 }, { ...env, unitsPerEm }));
+  const tiny = [400, 1000, 16000].map((u) => em(h(), u));
+  assert.deepEqual([16000, 400, 1000].map((u) => em(h(), u)), [tiny[2], tiny[0], tiny[1]]);
+  assert.ok(new Set(tiny).size > 1, 'the size of the em changes the reading');
   // A wider channel and back: the same drawing, so a kept reading is not changed by use.
   assert.notEqual(draw(layer, { width: 20 }), first);
   assert.equal(draw(h(), {}), first);
