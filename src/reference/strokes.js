@@ -25,6 +25,7 @@ const N8 = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]
 const isLoop = (/** @type {number[]} */ chain) => chain.length > 8 && chain[0] === chain[chain.length - 1];
 const N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const SNAP = Math.tan(6 * Math.PI / 180); // level or plumb within 6 degrees is made exact
+const SHIFT = 0.1; // of a stroke's width: the farthest that may move a node of a straight piece
 const SAME_PLACE = 4; // pixels: thinning can leave one junction as a few pixels, with chains no longer than this between them
 const PLACE_SPAN = 8; // pixels: such a junction is no wider or taller than this
 const STRAIGHT = 30; // degrees: long branches turning less than this across such a junction are one straight stem
@@ -549,8 +550,9 @@ function splitAt(c, t) {
  * it continues. Widths are per node, interpolated at the splits.
  * @param {XY[]} pts @param {ReturnType<typeof fitted>} fit @param {number[]} widths @param {(p: XY) => XY} U
  * @param {boolean} [loop] a closed stroke: the last node is the first, so it is dropped and the path closes
+ * @param {number} [shift] the farthest that making a straight piece level or plumb may move its nodes, in font units
  */
-function toPoints(pts, fit, widths, U, loop = false) {
+function toPoints(pts, fit, widths, U, loop = false, shift = Infinity) {
   const N = fit.nodes.map(([i, kind], k) => ({ p: U(pts[i]), kind, w: widths[k], hin: /** @type {XY | null} */ (null), hout: /** @type {XY | null} */ (null) }));
   fit.segs.forEach((seg, k) => { if (seg.line === false) { N[k].hout = U(seg.h1); N[k + 1].hin = U(seg.h2); } });
   const move = (/** @type {typeof N[0]} */ n, /** @type {number} */ x, /** @type {number} */ y) => {
@@ -567,8 +569,8 @@ function toPoints(pts, fit, widths, U, loop = false) {
   fit.segs.forEach((seg, k) => {
     if (!seg.line) return;
     const a = N[k], b = N[k + 1], dx = Math.abs(b.p[0] - a.p[0]), dy = Math.abs(b.p[1] - a.p[1]);
-    if (dx <= dy * SNAP) { const m = (a.p[0] + b.p[0]) / 2; moveAt(k, m, a.p[1]); moveAt(k + 1, m, b.p[1]); }
-    else if (dy <= dx * SNAP) { const m = (a.p[1] + b.p[1]) / 2; moveAt(k, a.p[0], m); moveAt(k + 1, b.p[0], m); }
+    if (dx <= dy * SNAP && dx / 2 <= shift) { const m = (a.p[0] + b.p[0]) / 2; moveAt(k, m, a.p[1]); moveAt(k + 1, m, b.p[1]); }
+    else if (dy <= dx * SNAP && dy / 2 <= shift) { const m = (a.p[1] + b.p[1]) / 2; moveAt(k, a.p[0], m); moveAt(k + 1, b.p[0], m); }
   });
   for (const n of N) for (const h of [n.hin, n.hout]) {
     if (!h) continue;
@@ -716,7 +718,7 @@ export function readStrokes(mask, W, H, box, tf, { maxHole = 60, minInk = 80, re
     s.widths = s.widths.map((v) => { const r = ruleOf(v); return Math.abs(r - v) <= v * (RULE_GAP - 1) ? r : v; });
     // One segment cannot carry a width change cleanly (its offset sides bow past their nodes), so it keeps one width.
     const varies = !(monoline && rule) && s.widths.length > 2 && Math.max(...s.widths) / Math.min(...s.widths) > 1.35;
-    const { points, widths, closed } = toPoints(s.pts, s.fit, s.widths, U, s.loop);
+    const { points, widths, closed } = toPoints(s.pts, s.fit, s.widths, U, s.loop, Math.max(1, SHIFT * s.median) * tf.scale);
     const shut = closed ? { closed: true } : {};
     const pixels = s.chain.map((p) => /** @type {XY} */ ([(p % w) + box.x0, ((p / w) | 0) + box.y0]));
     const r1 = (/** @type {number} */ v) => Math.round(v * tf.scale * 10) / 10;
