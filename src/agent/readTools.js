@@ -4,7 +4,7 @@
 // Each has a CLI spelling in cli.js.
 
 import { registry } from '../kernel/index.js';
-import { parseAddress, masterById, layerMetrics, layerBounds, componentUses, isInkAddress, layerInView, layerShown, masterOfTarget, resolveTarget, resolveLayerTarget, splitTarget, targetLabel, sourceTargets, brokenComponents } from '../core/model.js';
+import { parseAddress, masterById, layerMetrics, layerBounds, componentUses, isInkAddress, layerInView, layerShown, masterOfTarget, resolveTarget, resolveLayerTarget, splitTarget, targetLabel, sourceTargets, brokenComponents, glyphNamed } from '../core/model.js';
 import { componentsAt } from '../core/interpolate.js';
 import { checkGlyph, checkZones } from '../core/checks.js';
 import { fieldLines } from '../core/projectFields.js';
@@ -124,7 +124,7 @@ export function readTools(shared) {
       const addrs = typeof ref === 'string' && ref.startsWith('$') ? (s.sets.get(ref)?.ids ?? []).filter((a) => !isInkAddress(a)) : null;
       const items = addrs ? addrs.map(parseAddress) : resolveIds(ref).map((id) => ({ glyph: s.glyph, master: masterName(s.master), id }));
       for (const a of items.slice(0, full ? 500 : 20)) {
-        const g = s.font.glyphs[a.glyph ?? s.glyph];
+        const g = glyphNamed(s.font, a.glyph ?? s.glyph);
         if (!g) throw noGlyph(s.font, a.glyph ?? s.glyph);
         const mid = (a.master ? resolveTarget(s.font, a.master) : null) ?? s.master;
         const layer = layerInView(g, mid);
@@ -157,12 +157,12 @@ export function readTools(shared) {
       if (typeof list === 'string') list = [list];
       const addrs = list.map(parseAddress);
       // A component id (c3, h/Light/c3, or one selected on the canvas) has no measures: refuse it as a component set is.
-      const isComponent = (/** @type {any} */ a) => Object.values(s.font.glyphs[a.glyph ?? s.glyph]?.layers ?? {}).some((/** @type {any} */ l) => l.components?.some((/** @type {any} */ c) => c.id === (a.id ?? a.path)));
+      const isComponent = (/** @type {any} */ a) => Object.values(glyphNamed(s.font, a.glyph ?? s.glyph)?.layers ?? {}).some((/** @type {any} */ l) => l.components?.some((/** @type {any} */ c) => c.id === (a.id ?? a.path)));
       if (addrs.some(isComponent)) refuseComponents({ element: 'component' }, 'measure');
       const glyphs = [...new Set(addrs.map((a) => a.glyph ?? s.glyph))];
       if (glyphs.length > 1) {
         // Ids in many glyphs (a font-wide find): measured in the worker pool, inline with none.
-        const unknown = glyphs.filter((n) => !s.font.glyphs[n]);
+        const unknown = glyphs.filter((n) => !glyphNamed(s.font, n));
         if (unknown.length) throw noGlyph(s.font, unknown);
         const idsByGlyph = Object.fromEntries(glyphs.map((n) => [n, [...new Set(addrs.filter((a) => (a.glyph ?? s.glyph) === n).map((a) => a.id ?? a.path))]]));
         const key = Object.keys(measures).find((k) => measures[k] === m);
@@ -173,7 +173,7 @@ export function readTools(shared) {
         });
       }
       const glyphName = glyphs[0] ?? s.glyph;
-      const g = s.font.glyphs[glyphName];
+      const g = glyphNamed(s.font, glyphName);
       if (!g) throw noGlyph(s.font, glyphName);
       const ids = [...new Set(addrs.map((a) => a.id ?? a.path))];
       const per = {};
@@ -191,7 +191,7 @@ export function readTools(shared) {
      * @param {{ master?: string }} [opts]
      */
     uses(glyph = s.glyph, { master } = {}) {
-      if (!s.font.glyphs[glyph]) throw noGlyph(s.font, glyph);
+      if (!glyphNamed(s.font, glyph)) throw noGlyph(s.font, glyph);
       // Where a glyph is placed is per master: Light~i1 reads as Light.
       const mm = masterById(s.font, masterOfTarget(resolveLayerTarget(s.font, master) ?? s.master));
       if (!mm) throw new Error(`No master ${master ?? s.master}. Masters: ${s.font.masters.map((x) => x.name).join(', ')}`);
@@ -216,7 +216,7 @@ export function readTools(shared) {
       const inView = !names.length;
       if (inView) names = [s.glyph];
       if (names.includes('all')) names = Object.keys(s.font.glyphs);
-      const missing = names.filter((n) => !s.font.glyphs[n]);
+      const missing = names.filter((n) => !glyphNamed(s.font, n));
       if (missing.length) throw noGlyph(s.font, missing);
       // Every source of each glyph (its masters, then its intermediate layers), or the one layer named:
       // a master, or an intermediate layer of one (Light~i1).
@@ -245,9 +245,9 @@ export function readTools(shared) {
       };
       /** @param {{ glyph: string, master: string, bounds: any }[]} results */
       const answer = (results) => {
-        const out = Object.fromEntries(names.filter((n) => s.font.glyphs[n]).map((n) => [n, {}]));
+        const out = Object.fromEntries(names.filter((n) => glyphNamed(s.font, n)).map((n) => [n, {}]));
         for (const r of results) {
-          const g = s.font.glyphs[r.glyph];
+          const g = glyphNamed(s.font, r.glyph);
           const layer = layerInView(g, r.master);
           if (!layer) continue;
           // A worker sees only the layer's own paths: components are added here, as the font draws them there.
@@ -297,7 +297,7 @@ export function readTools(shared) {
       const proposed = p ? { ...s.font, glyphs: { ...s.font.glyphs, ...p.after } } : null;
       const broken = (g, font = proposed ?? s.font) => brokenComponents(font, [g.name]).map((b) => ({
         glyph: g.name, master: targetLabel(font, b.target), code: 'brokenComponent',
-        message: b.reason === 'cycle' ? `${b.placement} places ${b.base}, which leads back to ${g.name}: a loop` : `${b.placement} places ${b.base}, which ${font.glyphs[b.base] ? `is not drawn in ${masterName(splitTarget(b.target)[0])}` : 'is not in the font'}, so it draws nothing`,
+        message: b.reason === 'cycle' ? `${b.placement} places ${b.base}, which leads back to ${g.name}: a loop` : `${b.placement} places ${b.base}, which ${glyphNamed(font, b.base) ? `is not drawn in ${masterName(splitTarget(b.target)[0])}` : 'is not in the font'}, so it draws nothing`,
       }));
       const names = p || ref === undefined ? null
         : ref === 'all' ? Object.keys(s.font.glyphs)
@@ -305,12 +305,12 @@ export function readTools(shared) {
       if (names) {
         // Many glyphs: the geometry checks run in the worker pool (inline with none); the skipped
         // treatments need the whole font, so they are read here, only for glyphs that have treatments.
-        const unknown = names.filter((n) => !s.font.glyphs[n]);
+        const unknown = names.filter((n) => !glyphNamed(s.font, n));
         if (unknown.length) throw new Error(`check: no glyph ${unknown.join(', ')}. Name glyphs, 'all', a proposal ($p1), or nothing for the glyph in view.`);
         return whileCurrent(() => checkInPool(s.pool, s.font, names), 'check').then(({ results }) => ({
           glyphs: results.length,
           warnings: results.flatMap((r) => {
-            const g = s.font.glyphs[r.glyph];
+            const g = glyphNamed(s.font, r.glyph);
             const live = g && Object.values(g.layers).some((l) => l.treatments?.length) ? skipped(g) : [];
             return [...r.warnings.map((w) => ({ glyph: r.glyph, master: masterName(w.master), code: w.code, message: w.message })), ...(g ? [...zones(g), ...broken(g)] : []), ...live];
           }),

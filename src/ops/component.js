@@ -6,7 +6,7 @@
 // the base changes every glyph that uses it. Operations read other glyphs
 // through ctx.env.font.
 
-import { newId, makePath, normalizeStart, componentClosure, componentPaths, segIdFor } from '../core/model.js';
+import { newId, makePath, normalizeStart, componentClosure, componentPaths, segIdFor, glyphNamed } from '../core/model.js';
 import { valueFor } from './shape.js';
 import { resolveLayerBindings } from '../core/bindings.js';
 import { isSmart } from '../core/smart.js';
@@ -65,7 +65,7 @@ export function register(registry) {
     run(layer, args, ctx) {
       const font = ctx.env.font;
       if (!font) return ctx.fail('needs the font to check the base glyph; run it through an edit');
-      if (!font.glyphs[args.base]) return ctx.fail(`no glyph ${args.base} to place. Create it first, or pick one of: ${Object.keys(font.glyphs).slice(0, 30).join(', ')}`);
+      if (!glyphNamed(font, args.base)) return ctx.fail(`no glyph ${args.base} to place. Create it first, or pick one of: ${Object.keys(font.glyphs).slice(0, 30).join(', ')}`);
       if (args.base === layer.glyph || componentClosure(font, args.base).has(/** @type {string} */ (layer.glyph))) {
         ctx.fail(`${args.base} contains ${layer.glyph} (directly or through its components), so placing it here would make a loop`);
       }

@@ -92,8 +92,9 @@ export function guessCategory(unicodes) {
   return {};
 }
 
-/** A glyph name UFO accepts: at least one character, no control characters, no /; and not `__proto__`,
- * which as a key of the font's glyphs object would set its prototype and lose the glyph.
+/** A glyph name UFO accepts: at least one character, no control characters, no /; and not a
+ * name every JavaScript object already has (`__proto__`, `constructor`, `toString`): a table keyed by glyph name
+ * would seem to hold it, and an edit could lose the glyph without a word.
  * @param {unknown} name
  * @returns {string | null}
  */
@@ -102,7 +103,7 @@ export function glyphNameProblem(name) {
   // eslint-disable-next-line no-control-regex
   if (/[\u0000-\u001f\u007f]/.test(name)) return 'a glyph name cannot contain control characters';
   if (name.includes('/')) return 'a glyph name cannot contain / (Stemma addresses use it: K/Bold/p1/n4)';
-  if (name === '__proto__') return 'a glyph name cannot be __proto__ (it is reserved in JavaScript objects)';
+  if (name in Object.prototype) return `a glyph name cannot be ${name} (it is reserved in JavaScript objects)`;
   return null;
 }
 
@@ -159,7 +160,7 @@ export function planGlyphSet(font, spec) {
   const conflicts = [];
   for (const cp of parseCharSet(spec)) {
     const name = glyphNameFor(cp);
-    const g = font.glyphs[name];
+    const g = Object.hasOwn(font.glyphs, name) ? font.glyphs[name] : undefined;
     const held = holder.get(cp);
     if (held !== undefined) existing.push({ name: held, cp });
     else if (g) conflicts.push({ name, cp, message: `${name} exists with ${(g.unicodes ?? []).map(hex).join(', ') || 'no code point'}, not ${hex(cp)}` });

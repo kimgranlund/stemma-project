@@ -13,7 +13,7 @@
 
 import { designModel } from './variation.js';
 import { drawOutSmart, isSmart } from './smart.js';
-import { pathArea, pathDirection, layerBounds, ZERO_AREA, splitTarget, masterById, componentClosure } from './model.js';
+import { pathArea, pathDirection, layerBounds, ZERO_AREA, splitTarget, masterById, componentClosure, glyphNamed } from './model.js';
 import { designAxesOf } from './designspace.js';
 /** @import { Layer, Glyph, Master, Font, Path } from './types.js' */
 /** @import { DesignAxis } from './variation.js' */
@@ -145,7 +145,7 @@ export function weightedSources(font, g, location, axes, used) {
  * @returns {{ layer: Layer, weights: Record<string, number>, sources: { label: string, w: number }[], problem?: undefined } | { problem: string, layer?: undefined, weights?: undefined, sources?: undefined }}
  */
 export function glyphAt(font, glyph, location, { axes = /** @type {DesignAxis[]} */ ([]), used = mastersAt(font, location, axes), draw = (l, mid) => drawOutSmart(font, { ...l, masterId: mid }) } = {}) {
-  const g = font.glyphs[glyph];
+  const g = glyphNamed(font, glyph);
   if (!g) return { problem: `no glyph ${glyph}` };
   const src = weightedSources(font, g, location, axes, used);
   if (src.some((s) => !s.layer)) return { problem: 'missing in a master this location needs' };
@@ -166,7 +166,7 @@ export function glyphAt(font, glyph, location, { axes = /** @type {DesignAxis[]}
  * @param {{ axes: DesignAxis[], draw?: DrawLayer | null }} options
  */
 export function glyphAtPlaces(font, glyph, places, { axes, draw = null }) {
-  const g = font.glyphs[glyph];
+  const g = glyphNamed(font, glyph);
   if (!g) throw new Error(`No glyph ${glyph}.`);
   /** @type {Map<Layer, Layer>} */
   const drawnBy = new Map();
@@ -245,7 +245,7 @@ export function componentsAt(font, target, layer) {
   };
   while (queue.length) {
     const name = /** @type {string} */ (queue.shift());
-    const g = font.glyphs[name];
+    const g = glyphNamed(font, name);
     if (!g || isSmart(g)) continue; // a smart part keeps its own drawing at the placement's values
     const r = glyphAt(font, name, location, { axes });
     if (r.layer) {

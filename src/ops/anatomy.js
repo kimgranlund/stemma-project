@@ -13,7 +13,7 @@
 // designer confirmed that the glyph has no endings (an o). Selectors read them: find
 // 'n >> ending' matches the nodes of tagged endings, and apply serif goes on them.
 
-import { segmentById, localId } from '../core/model.js';
+import { segmentById, localId, glyphNamed } from '../core/model.js';
 /** @import { Registry } from '../core/registry.js' */
 
 const PARTS = ['ending', 'terminal', 'serifPart'];
@@ -47,7 +47,7 @@ export function register(registry) {
     masters: 'all',
     example: { glyph: 'n', endings: [{ segment: 's3' }, { segment: 's12' }, { segment: 's21' }] },
     run(font, { glyph, endings }, ctx) {
-      const g = font.glyphs[glyph];
+      const g = glyphNamed(font, glyph);
       if (!g) return ctx.fail(`no glyph ${glyph}`);
       const layers = Object.entries(g.layers);
       if (!layers.length) return ctx.fail(`${glyph} has no layers`);

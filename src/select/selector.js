@@ -12,7 +12,7 @@
 
 import { vocab, normalizeLabel } from '../vocab/index.js';
 import { measureLayer, measures } from '../measure/index.js';
-import { segmentsOf, segmentCubic, segIdFor, masterById, settingsOf, INK_PATH, layerOrMaster, targetSpelling } from '../core/model.js';
+import { segmentsOf, segmentCubic, segIdFor, masterById, settingsOf, INK_PATH, layerOrMaster, targetSpelling, glyphNamed } from '../core/model.js';
 import { cubicInflections } from '../core/geometry.js';
 import { parseCodePoint } from '../core/unicode.js';
 import { isSmart } from '../core/smart.js';
@@ -645,9 +645,9 @@ export function scopeGlyphs(font, scope, ctx = {}) {
   if (scope.all) return all;
   if (scope.current) return ctx.glyph ? [ctx.glyph] : all.slice(0, 1);
   if (scope.names) {
-    const missing = scope.names.filter((n) => !font.glyphs[n]);
+    const missing = scope.names.filter((n) => !glyphNamed(font, n));
     if (missing.length === scope.names.length) throw new SelectorError(`No glyphs named ${missing.join(', ')} in this font.`);
-    return scope.names.filter((n) => font.glyphs[n]);
+    return scope.names.filter((n) => glyphNamed(font, n));
   }
   const cat = scope.filter.category;
   if (cat != null && !vocab.enumOf('glyphCategory').includes(cat)) {
@@ -729,9 +729,10 @@ export function summarize(font, sel, perLayer) {
     for (const id of junctions) ids.push(`${glyph}/${mName}/${INK_PATH}/${id}`);
     junctionCount += junctions.length;
     const local = [...drawn, ...junctions];
-    if (local.length) byGlyph[glyph] = (byGlyph[glyph] ?? 0) + local.length;
-    byMaster[mName] = (byMaster[mName] ?? 0) + local.length;
-    (sets[glyph] ??= []).push(local.slice().sort().join(','));
+    if (local.length) byGlyph[glyph] = (Object.hasOwn(byGlyph, glyph) ? byGlyph[glyph] : 0) + local.length;
+    byMaster[mName] = (Object.hasOwn(byMaster, mName) ? byMaster[mName] : 0) + local.length;
+    if (!Object.hasOwn(sets, glyph)) sets[glyph] = [];
+    sets[glyph].push(local.slice().sort().join(','));
   }
   const sameInAllMasters = Object.values(sets).every((s) => s.every((x) => x === s[0]));
   return {

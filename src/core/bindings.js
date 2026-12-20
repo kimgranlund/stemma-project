@@ -13,7 +13,7 @@
 // were placed). The resolved offset is written into the transform, so other
 // readers of the UFO see the same positions.
 
-import { componentUsers } from './model.js';
+import { componentUsers, glyphNamed } from './model.js';
 /** @import { Anchor, Layer, Glyph, Font, Component } from './types.js' */
 
 /** What binding reads of a layer. @typedef {{ components?: Component[], masterId?: string, width: number, anchors?: Anchor[] }} BoundLayer */
@@ -53,7 +53,7 @@ export function resolveLayerBindings(layer, font) {
   let width = layer.width;
   let changed = false;
   const next = comps.map((c) => {
-    const base = layer.masterId === undefined ? undefined : font.glyphs[c.base]?.layers[layer.masterId];
+    const base = layer.masterId === undefined ? undefined : glyphNamed(font, c.base)?.layers[layer.masterId];
     let comp = c;
     if (c.bind?.mode === 'live' && base) {
       if (c.bind.width && base.width !== width) { width = base.width; changed = true; }
@@ -102,7 +102,7 @@ export function resolveBindings(font, names) {
   const todo = new Set();
   /** @param {string} n */
   const visit = (n) => { for (const u of componentUsers(font, n)) if (!todo.has(u)) { todo.add(u); visit(u); } };
-  for (const n of names) { if (font.glyphs[n]) todo.add(n); visit(n); }
+  for (const n of names) { if (glyphNamed(font, n)) todo.add(n); visit(n); }
   // Users after what they use: order by depth of the component tree.
   /** @type {Map<string, number>} */
   const depth = new Map();
@@ -112,7 +112,7 @@ export function resolveBindings(font, names) {
     if (known !== undefined) return known;
     if (seen.has(n)) return 0;
     seen.add(n);
-    const g = font.glyphs[n];
+    const g = glyphNamed(font, n);
     let v = 0;
     for (const layer of Object.values(g?.layers ?? {})) for (const c of layer.components ?? []) v = Math.max(v, 1 + d(c.base, seen));
     depth.set(n, v);
@@ -125,7 +125,7 @@ export function resolveBindings(font, names) {
   /** @type {(BindingProblem & { glyph: string, master: string })[]} */
   const problems = [];
   for (const n of order) {
-    const g = current.glyphs[n];
+    const g = glyphNamed(current, n);
     if (!g) continue;
     /** @type {Record<string, BoundLayer> | null} */
     let layers = null;
@@ -175,8 +175,8 @@ export function liveGlyphs(font, prev, touched) {
   if (set) return set;
   const from = prev && touched && fontSets.get(prev.glyphs);
   if (from) {
-    set = new Set([...from].filter((n) => font.glyphs[n]));
-    for (const n of touched) if (font.glyphs[n] && glyphFollows(font.glyphs[n])) set.add(n); else set.delete(n);
+    set = new Set([...from].filter((n) => glyphNamed(font, n)));
+    for (const n of touched) if (glyphNamed(font, n) && glyphFollows(font.glyphs[n])) set.add(n); else set.delete(n);
   } else {
     set = new Set(Object.keys(font.glyphs).filter((n) => glyphFollows(font.glyphs[n])));
   }

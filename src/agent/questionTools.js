@@ -1,7 +1,7 @@
 // The session's question tools: ask and answer. The agent asks the person, with
 // choices or variants, and only the person answers.
 
-import { parseAddress, masterById, findPoint, resolveTarget, layerInView } from '../core/model.js';
+import { parseAddress, masterById, findPoint, resolveTarget, layerInView, glyphNamed } from '../core/model.js';
 import { landsChanges } from './commitTools.js';
 
 /** shared: the session's state and helpers, built by createSession in session.js. */
@@ -14,7 +14,7 @@ export function questionTools(shared) {
    */
   function addressError(a, r, g, m, id) {
     // The example is a real point of the glyph in view, never the id that just failed.
-    const g0 = s.font.glyphs[s.glyph];
+    const g0 = glyphNamed(s.font, s.glyph);
     const real = (g0 && layerInView(g0, s.master)?.paths.flatMap((p) => p.points).find((p) => p.kind === 'node')?.id) ?? 'n4';
     const how = `An address is glyph/master/point (the path is optional), such as ${s.glyph}/${masterName(s.master)}/${real}, or the point id alone (${real}) for ${s.glyph} in view.`;
     if (!g) return `ask: ${a} names glyph "${r.glyph}", which the font does not have. ${how}`;
@@ -58,7 +58,7 @@ export function questionTools(shared) {
       const points = (at == null ? [] : Array.isArray(at) ? at : [at]).map(String);
       for (const a of points) {
         const r = parseAddress(a);
-        const g = s.font.glyphs[r.glyph ?? s.glyph];
+        const g = glyphNamed(s.font, r.glyph ?? s.glyph);
         const m = r.master ? resolveTarget(s.font, r.master) : s.master;
         const id = r.id ?? r.path;
         if (!g || !m || !findPoint(layerInView(g, m), id)) throw new Error(addressError(a, r, g, m, id));

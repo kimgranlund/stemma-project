@@ -75,7 +75,7 @@ import { CALLER_KINDS, noLooser } from '../core/policy.js';
 import { SCENES, sceneById } from '../core/scenes.js';
 import { namesForText } from '../core/text.js';
 import { inspectionInView } from '../core/inspection.js';
-import { isInkAddress, masterOfTarget } from '../core/model.js';
+import { isInkAddress, masterOfTarget, glyphNamed } from '../core/model.js';
 import { parseSystemValues, parseSystemNames } from './systemTools.js';
 
 export { COMMANDS };
@@ -302,7 +302,7 @@ export const COMMAND_TABLE = {
     // glyph NAME: the glyph in view (the canvas edits it; tools default to it). No name: which one it is.
     const name = tokenize(rest)[0];
     if (name) {
-      if (!session.font.glyphs[name]) throw new Error(`glyph: no glyph ${name} in this font. "glyph" alone names the glyph in view; context lists the glyphs.`);
+      if (!glyphNamed(session.font, name)) throw new Error(`glyph: no glyph ${name} in this font. "glyph" alone names the glyph in view; context lists the glyphs.`);
       session.canvas.setGlyph(name);
     }
     return { glyph: session.state.glyph };

@@ -18,7 +18,7 @@
 // fits within TIE of the best, and a tied or mismatched path is reported without a
 // repair. An open path can only be reversed, never started elsewhere.
 
-import { pathDirection, defaultMasterOf } from './model.js';
+import { pathDirection, defaultMasterOf, glyphNamed } from './model.js';
 import { reversedPoints } from './geometry.js';
 import { pairingMismatch } from './checks.js';
 /** @import { Point, Path, Layer, Font } from './types.js' */
@@ -147,7 +147,7 @@ function pathOrder(refPaths, paths) {
  * @param {{ reference?: string }} [options]
  */
 export function correspondence(font, glyph, { reference = /** @type {string | undefined} */ (undefined) } = {}) {
-  const g = font.glyphs[glyph];
+  const g = glyphNamed(font, glyph);
   if (!g) throw new Error(`No glyph ${glyph}.`);
   const refMaster = reference ? font.masters.find((m) => m.id === reference || m.name === reference) : defaultMasterOf(font);
   if (!refMaster) throw new Error(`No master ${reference}. Masters: ${font.masters.map((m) => m.name).join(', ')}`);

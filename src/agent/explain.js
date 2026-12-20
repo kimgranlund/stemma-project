@@ -12,7 +12,7 @@
 import { registry } from '../kernel/index.js';
 import { vocab } from '../vocab/index.js';
 import { treatments } from '../treatments/index.js';
-import { parseAddress, layerInView, masterOfTarget } from '../core/model.js';
+import { parseAddress, layerInView, masterOfTarget, glyphNamed } from '../core/model.js';
 import { createSession } from './session.js';
 import { splitWhy } from './pipeline.js';
 
@@ -65,7 +65,7 @@ export async function explainLine(session, rest, run, treatmentOf) {
   if (/(^|\s)--glyph(\s|=|$)/.test(words)) throw new Error('explain: name the glyph with --on, as in explain inkTrap --on o; explain draws that glyph.');
   if (selector.value && (words || has)) throw new Error('explain: --selector shows matches only; explain an op or a treatment on its own line, without --selector.');
   const glyph = on.value ?? session.state.glyph;
-  if (!session.font.glyphs[glyph]) throw new Error(`explain: no glyph ${glyph} in this font. Name one with --on, as in explain insertNode segment=s7 --on n.`);
+  if (!glyphNamed(session.font, glyph)) throw new Error(`explain: no glyph ${glyph} in this font. Name one with --on, as in explain insertNode segment=s7 --on n.`);
   // The same font (never changed in place), the session's sets and word queue, and its selection when it is in this glyph.
   const scratch = createSession({ font: session.font, glyph, unknownWords: session.words, toolNeeds: session.toolNeeds ?? {} });
   for (const [k, v] of session.state.sets?.entries?.() ?? []) scratch.state.sets.set(k, v);

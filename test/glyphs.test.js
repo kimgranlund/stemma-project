@@ -313,17 +313,17 @@ test('renameGlyphs: every match in a name is replaced, plain and regex, as in Gl
   assert.deepEqual(twice.info.renamed, { o: 'o.sc' });
 });
 
-test('renameGlyphs and renameGlyph: names that are Object.prototype keys are not glyphs, __proto__ is no name, and \\N beyond the groups is refused', () => {
+test('renameGlyphs and renameGlyph: names that are Object.prototype keys are not glyphs and no glyph may take one, and \\N beyond the groups is refused', () => {
   const font = createSampleFont();
   const refuse = (op, args, re) => assert.throws(() => registry.apply(font, { op, args }), re);
   refuse('renameGlyphs', { glyphs: ['constructor'], find: '', replace: '.alt' }, /constructor does not exist/);
   refuse('renameGlyph', { glyph: 'constructor', to: 'x' }, /no glyph constructor/);
-  assert.deepEqual(registry.apply(font, { op: 'renameGlyphs', args: { glyphs: ['n'], find: 'n', replace: 'toString' } }).info.renamed, { n: 'toString' });
-  assert.deepEqual(registry.apply(font, { op: 'renameGlyph', args: { glyph: 'n', to: 'toString' } }).info.renamed, { n: 'toString' });
+  refuse('renameGlyphs', { glyphs: ['n'], find: 'n', replace: 'toString' }, /n would become "toString": a glyph name cannot be toString/);
+  refuse('renameGlyph', { glyph: 'n', to: 'toString' }, /cannot be toString/);
   refuse('renameGlyph', { glyph: 'n', to: '__proto__' }, /cannot be __proto__/);
   refuse('renameGlyphs', { glyphs: ['n'], find: 'n', replace: '__proto__' }, /n would become "__proto__": a glyph name cannot be __proto__/);
   refuse('createGlyph', { glyph: '__proto__' }, /cannot be __proto__/);
-  assert.deepEqual(registry.apply(font, { op: 'createGlyph', args: { glyph: 'constructor' } }).info.created, ['constructor']);
+  refuse('createGlyph', { glyph: 'constructor' }, /cannot be constructor/);
   refuse('renameGlyphs', { glyphs: ['n'], find: '(n)', replace: '\\2', regex: true }, /replace refers to \\2, but find has 1 bracketed group/);
   refuse('renameGlyphs', { glyphs: ['n'], find: 'n', replace: 'x\\0', regex: true }, /replace refers to \\0, but find has 0 bracketed groups/);
   assert.deepEqual(Object.keys(font.glyphs), ['n', 'o', 'v']);

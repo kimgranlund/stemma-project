@@ -9,7 +9,7 @@
 // text, glyph and master (each clears the selection), selection, modes, page parts. Every field is
 // checked before any applies, and a failure part-way puts the view back, so a refused call changes nothing.
 
-import { masterById } from '../core/model.js';
+import { masterById, glyphNamed } from '../core/model.js';
 import { namesForText } from '../core/text.js';
 import { sceneById } from '../core/scenes.js';
 import { PAGE_ACTIONS } from '../tools/modelTools.js';
@@ -91,7 +91,7 @@ export function viewTools(shared) {
       if (!names.includes(glyph)) glyph = names[0];
     }
     if (req.glyph !== undefined) {
-      if (!s.font.glyphs[req.glyph]) throw new Error(`view: no glyph ${req.glyph} in this font. context lists the glyphs.`);
+      if (!glyphNamed(s.font, req.glyph)) throw new Error(`view: no glyph ${req.glyph} in this font. context lists the glyphs.`);
       glyph = req.glyph;
     }
     let master = s.master;
@@ -143,7 +143,7 @@ export function viewTools(shared) {
       if (req.at !== undefined) c.setOccurrence(req.at);
       if (req.proofText !== undefined) c.setProofText(req.proofText);
       if (req.glyph !== undefined) {
-        if (!s.font.glyphs[req.glyph]) throw new Error(`view: no glyph ${req.glyph} in this font. context lists the glyphs.`);
+        if (!glyphNamed(s.font, req.glyph)) throw new Error(`view: no glyph ${req.glyph} in this font. context lists the glyphs.`);
         c.setGlyph(req.glyph);
       }
       if (req.master !== undefined) {

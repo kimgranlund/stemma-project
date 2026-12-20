@@ -2,7 +2,7 @@
 // it has) and sample (saved proof samples, their text and the fonts built for them). Split from
 // readTools.js. Each has a CLI spelling in cli.js.
 
-import { masterById, masterOfTarget, resolveLayerTarget } from '../core/model.js';
+import { masterById, masterOfTarget, resolveLayerTarget, glyphNamed } from '../core/model.js';
 import { explainPair, groupName, groupProblems, kerningMembership } from '../core/kerning.js';
 import { noGlyph } from './toolOutput.js';
 import { proofTrace } from '../core/alternates.js';
@@ -27,7 +27,7 @@ export function textTools(shared) {
         if (!mm) throw new Error(`No master ${master ?? s.master}. Masters: ${s.font.masters.map((x) => x.name).join(', ')}`);
         ms = [mm];
       }
-      for (const g of parts) if (!s.font.glyphs[g]) throw noGlyph(s.font, g);
+      for (const g of parts) if (!glyphNamed(s.font, g)) throw noGlyph(s.font, g);
       const note = 'Right group: the glyph\'s group when it comes first in a pair (UFO public.kern1). Left group: when it comes second (public.kern2). Precedence: exact pair, glyph-group, group-glyph, group-group; an explicit 0 suppresses inheritance.';
       if (parts.length === 2) {
         const perMaster = {};

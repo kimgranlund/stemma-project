@@ -127,8 +127,8 @@ export function writeSources(font, dir, { glif = writeGlif } = {}) {
     const known = m.ufo?.contents ?? {};
     const taken = new Set();
     const contents = {};
-    for (const name of order) if (font.glyphs[name].layers[m.id] && known[name]) { contents[name] = known[name]; taken.add(known[name].toLowerCase()); }
-    for (const name of order) if (font.glyphs[name].layers[m.id] && !contents[name]) contents[name] = glyphFileName(name, taken);
+    for (const name of order) if (font.glyphs[name].layers[m.id] && Object.hasOwn(known, name)) { contents[name] = known[name]; taken.add(known[name].toLowerCase()); }
+    for (const name of order) if (font.glyphs[name].layers[m.id] && !Object.hasOwn(contents, name)) contents[name] = glyphFileName(name, taken);
     files.set(join(ufo, 'glyphs/contents.plist'), writePlist(sortKeys(contents)));
     for (const name of order) {
       const g = font.glyphs[name], layer = g.layers[m.id];

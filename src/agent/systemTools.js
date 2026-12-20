@@ -22,7 +22,7 @@
 
 import { registry } from '../kernel/index.js';
 import { decide } from '../core/policy.js';
-import { settingsOf } from '../core/model.js';
+import { settingsOf, glyphNamed } from '../core/model.js';
 import { measureFont } from '../draw/measure.js';
 import { editedSinceDrawn } from '../core/skeleton.js';
 import { drawSteps } from './editTools.js';
@@ -253,7 +253,7 @@ export function systemTools(shared) {
    */
   function redraw(named, { why, plan, kase }) {
     for (const n of named) {
-      if (!s.font.glyphs[n]) throw new Error(`system redraw: no glyph ${n}`);
+      if (!glyphNamed(s.font, n)) throw new Error(`system redraw: no glyph ${n}`);
       if (!s.font.glyphs[n].skeleton?.skeleton) throw new Error(`system redraw: ${n} has no stored skeleton; draw it first (draw ${n})`);
     }
     const candidates = named.length ? named.filter((n) => !kase || s.font.glyphs[n].skeleton.skeleton.case === kase) : Object.values(s.font.glyphs).filter((/** @type {any} */ g) => g.skeleton?.skeleton && (!kase || g.skeleton.skeleton.case === kase)).map((/** @type {any} */ g) => g.name);
@@ -266,7 +266,7 @@ export function systemTools(shared) {
     /** @type {string[]} */
     const refused = [];
     for (const name of Object.keys(s.font.glyphs).filter((n) => candidates.includes(n))) {
-      const g = s.font.glyphs[name];
+      const g = glyphNamed(s.font, name);
       const rec = /** @type {any} */ (g.skeleton);
       // Live treatments target this outline's nodes and junctions, which a redraw replaces; bake or
       // detach them first.

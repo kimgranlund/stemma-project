@@ -3,7 +3,7 @@
 // goes through edit, as one undo step or a proposal.
 
 import { planRecipes } from './recipes.js';
-import { masterById, layerMetrics, layerInView, masterOfTarget, resolveLayerTarget } from '../core/model.js';
+import { masterById, layerMetrics, layerInView, masterOfTarget, resolveLayerTarget, glyphNamed } from '../core/model.js';
 import { validate } from '../core/schema.js';
 import { treatments, liveLayer, treatmentEnv, treatmentDefaults, targetId, effectiveParams, relevantParams } from '../treatments/index.js';
 import { resolveSpacing, refreshSteps } from '../core/spacing.js';
@@ -43,7 +43,7 @@ export function tuneTools(shared) {
     spacing({ action = 'status', glyphs = undefined, master = undefined, why = undefined } = {}) {
       let names = typeof glyphs === 'string' ? glyphs.split(',').map((x) => x.trim()).filter(Boolean) : glyphs ?? null;
       if (names && !names.length) names = null;
-      const missing = (names ?? []).filter((n) => !s.font.glyphs[n]);
+      const missing = (names ?? []).filter((n) => !glyphNamed(s.font, n));
       if (missing.length) throw noGlyph(s.font, missing);
       let mids = s.font.masters.map((m) => m.id);
       if (master) {
@@ -100,7 +100,7 @@ export function tuneTools(shared) {
         const parts = String(ref).split('/');
         const gname = parts.length > 1 ? parts[0] : glyph ?? s.glyph;
         const key = parts[parts.length - 1];
-        const g = s.font.glyphs[gname];
+        const g = glyphNamed(s.font, gname);
         if (!g) throw new Error(`tune: no glyph ${gname}`);
         const placed = new Map();
         for (const layer of Object.values(g.layers)) for (const t of layer.treatments ?? []) placed.set(t.id, t);
@@ -118,7 +118,7 @@ export function tuneTools(shared) {
       /** @param {Record<string, any> | undefined} p */
       const tuned = (p) => { const q = { ...(p ?? {}), ...set }; for (const k of clear) delete q[k]; return q; };
       for (const [gname, ids] of byGlyph) {
-        const g = s.font.glyphs[gname];
+        const g = glyphNamed(s.font, gname);
         for (const id of ids) {
           const anyLayer = Object.values(g.layers).find((l) => l.treatments?.some((t) => t.id === id));
           const stored = anyLayer.treatments.find((t) => t.id === id);

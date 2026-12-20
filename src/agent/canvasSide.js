@@ -4,7 +4,7 @@
 
 import { registry } from '../kernel/index.js';
 import { runStepsOnGlyph } from '../core/compose.js';
-import { masterById, defaultMasterOf, splitTarget, layerInView } from '../core/model.js';
+import { masterById, defaultMasterOf, splitTarget, layerInView, glyphNamed } from '../core/model.js';
 import { SCENES, sceneById, VIEW_PARTS } from '../core/scenes.js';
 import { glyphIdOf } from '../core/ids.js';
 import { kerningGaps } from '../core/kerning.js';
@@ -232,7 +232,7 @@ export function canvasSide(shared) {
       return s.proofFeatures;
     },
     setGlyph(name) {
-      if (!s.font.glyphs[name]) return;
+      if (!glyphNamed(s.font, name)) return;
       s.glyph = name; s.occurrence = null; s.selection.clear(); s.highlight = null; s.cutPick = null;
       const fell = keepMasterInView(); // an intermediate layer this glyph has no drawing for falls back to its master
       emit('glyph');

@@ -5,7 +5,7 @@
 
 import { registry } from '../kernel/index.js';
 import { localizeArgs, checkStep } from '../core/compose.js';
-import { parseAddress, masterById, resolveTarget, brokenComponents, everyLayer, targetLabel } from '../core/model.js';
+import { parseAddress, masterById, resolveTarget, brokenComponents, everyLayer, targetLabel, glyphNamed } from '../core/model.js';
 import { ensureGlyphIds, ulid } from '../core/ids.js';
 import { kerningChanges } from '../core/kerning.js';
 import { PROJECT_FIELDS, fieldsDiff, applyFields, fieldChanges, readField, fieldHash, isScalarLeaf, fieldLabel } from '../core/projectFields.js';
@@ -80,9 +80,10 @@ export function changeHelpers(s, { masterName, mintId = () => ulid(), useOps = (
   function diffGlyphs(a, b) {
     const before = {}, after = {};
     for (const name of new Set([...Object.keys(a.glyphs), ...Object.keys(b.glyphs)])) {
-      if (a.glyphs[name] === b.glyphs[name]) continue;
-      before[name] = a.glyphs[name];
-      after[name] = b.glyphs[name];
+      const was = glyphNamed(a, name), now = glyphNamed(b, name);
+      if (was === now) continue;
+      before[name] = was;
+      after[name] = now;
     }
     return { before, after };
   }
@@ -117,8 +118,8 @@ export function changeHelpers(s, { masterName, mintId = () => ulid(), useOps = (
     let ordered = glyphs;
     if (order) {
       ordered = {};
-      for (const name of order) if (name in glyphs) ordered[name] = glyphs[name];
-      for (const name of Object.keys(glyphs)) if (!(name in ordered)) ordered[name] = glyphs[name];
+      for (const name of order) if (Object.hasOwn(glyphs, name)) ordered[name] = glyphs[name];
+      for (const name of Object.keys(glyphs)) if (!Object.hasOwn(ordered, name)) ordered[name] = glyphs[name];
     }
     s.font = { ...(meta ? applyFields(s.font, meta) : s.font), glyphs: ordered, ...(masters ? { masters } : {}), rev: (s.font.rev ?? 0) + 1 };
     // A glyph an edit created gets its id here, not in the op, so ops stay deterministic. The script
@@ -143,9 +144,9 @@ export function changeHelpers(s, { masterName, mintId = () => ulid(), useOps = (
     // The changed glyphs, and every glyph that places one of them.
     const hosts = new Set(Object.keys(changes).filter((n) => glyphs[n]));
     for (const g of Object.values(glyphs)) {
-      if (everyLayer(g).some(([, l]) => l.components?.some((c) => c.base in changes))) hosts.add(g.name);
+      if (everyLayer(g).some(([, l]) => l.components?.some((c) => Object.hasOwn(changes, c.base)))) hosts.add(g.name);
     }
-    const idOf = (font, name) => font.glyphs[name]?.id ?? name;
+    const idOf = (font, name) => glyphNamed(font, name)?.id ?? name;
     const key = (font, b) => [idOf(font, b.host), b.target, b.placement, b.base, b.reason].join('|');
     const ids = new Set([...hosts].map((n) => idOf(candidate, n)));
     const was = Object.keys(s.font.glyphs).filter((n) => ids.has(idOf(s.font, n)) || hosts.has(n));
@@ -156,7 +157,7 @@ export function changeHelpers(s, { masterName, mintId = () => ulid(), useOps = (
   /** The error commit throws for a partial accept that would break components. */
   function componentRefusal(p, broken, inProposal, changes) {
     const required = [...new Set(broken.flatMap((b) => [b.base, b.host]))]
-      .filter((n) => inProposal.has(n) && !(n in changes));
+      .filter((n) => inProposal.has(n) && !Object.hasOwn(changes, n));
     const byPlacement = new Map();
     for (const b of broken) {
       const k = `${b.host}|${b.placement}|${b.base}|${b.reason}`;
