@@ -166,7 +166,7 @@ export function scriptRecorder(s, { masterName }) {
       if (held) s.script.push({ line: `# by ${by}`, by });
       // Which choice an answer took, read from the log: its line may name it by words the committed copy leaves out.
       const answered = /^answer\b/i.test(line) ? s.log.findLast((/** @type {any} */ e) => e.tool === 'answer') : null;
-      s.script.push({ line, by, ...(step ? { step } : {}), ...(answered ? { answered: { question: answered.question, choice: answered.choice } } : {}) });
+      s.script.push({ line, by, ...(step ? { step } : {}), ...(answered ? { answered: { choice: answered.choice } } : {}) });
       // An act that opened a font (open, new, save --as) belongs to the chain it began in: the new one starts after it.
       if (before.epoch !== epoch) { startAt = s.script.length; seen = null; return; }
       // Replaying the act leaves the replaying session where this one is now.
