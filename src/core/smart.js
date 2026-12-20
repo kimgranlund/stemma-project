@@ -14,6 +14,7 @@
 // every point coordinate is interpolated. Nested smart placements inside a part
 // are drawn out first, in every layer, so their points interpolate too.
 
+import { glyphNamed } from './model.js';
 import { VariationModel, normalizeValue } from './variation.js';
 import { reversedPoints } from './geometry.js';
 /** @import { Vec, Layer, Glyph, Font, Component, Path, Transform } from './types.js' */
@@ -87,7 +88,7 @@ function modelFor(font, glyph, masterId) {
 function flatPaths(font, layer, depth) {
   const out = layer.paths.map((p) => ({ ...p, points: p.points.map((q) => ({ ...q })) }));
   for (const c of layer.components ?? []) {
-    const g = font.glyphs[c.base];
+    const g = glyphNamed(font, c.base);
     if (!isSmart(g)) continue;
     const base = smartBase(font, c.base, layer.masterId, c.values, depth + 1);
     if (!base) continue;
@@ -113,12 +114,12 @@ const apply = ([a, b, c, d, e, f], p) => ({ x: a * p.x + c * p.y + e, y: b * p.x
  * @returns {SmartLayer | null}
  */
 export function smartBase(font, name, masterId, values = {}, depth = 0) {
-  const glyph = font.glyphs[name];
+  const glyph = glyphNamed(font, name);
   if (masterId === undefined) return null;
   const master = glyph?.layers[masterId];
   if (!master || depth > 16) return master ?? null;
   if (!isSmart(glyph) || !glyph.axes) return master;
-  const hasNestedSmart = (master.components ?? []).some((c) => isSmart(font.glyphs[c.base]));
+  const hasNestedSmart = (master.components ?? []).some((c) => isSmart(glyphNamed(font, c.base)));
   const entry = modelFor(font, glyph, masterId);
   if (!entry) return hasNestedSmart ? { ...master, paths: flatPaths(font, master, depth), components: plain(font, master) } : master;
   if ('error' in entry) return { ...master, smartProblem: entry.error };
@@ -135,7 +136,7 @@ export function smartBase(font, name, masterId, values = {}, depth = 0) {
 }
 
 /** @param {FontGlyphs} font @param {Layer} layer @returns {Component[]} */
-const plain = (font, layer) => (layer.components ?? []).filter((c) => !isSmart(font.glyphs[c.base]));
+const plain = (font, layer) => (layer.components ?? []).filter((c) => !isSmart(glyphNamed(font, c.base)));
 
 /**
  * Every smart placement in a layer drawn out into paths (for files that other tools read).
@@ -144,7 +145,7 @@ const plain = (font, layer) => (layer.components ?? []).filter((c) => !isSmart(f
  * @returns {Layer}
  */
 export function drawOutSmart(font, layer) {
-  const smart = (layer.components ?? []).filter((c) => isSmart(font.glyphs[c.base]));
+  const smart = (layer.components ?? []).filter((c) => isSmart(glyphNamed(font, c.base)));
   if (!smart.length) return layer;
   const paths = [...layer.paths];
   for (const c of smart) {

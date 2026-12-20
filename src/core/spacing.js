@@ -12,7 +12,7 @@
 // changes when a refresh applies it (setSidebearings steps, src/agent/session.js),
 // so the resolver here is read-only.
 
-import { layerMetrics, settingsOf } from './model.js';
+import { layerMetrics, settingsOf, glyphNamed } from './model.js';
 /** @import { Glyph, Font, SpacingRule } from './types.js' */
 
 /** @typedef {'left' | 'right'} Side */
@@ -72,7 +72,7 @@ export function resolveSpacing(font, masterId) {
   const actual = (name, side) => {
     const k = `${name}/${side}`;
     if (!actualOf.has(k)) {
-      const layer = font.glyphs[name]?.layers[masterId];
+      const layer = glyphNamed(font, name)?.layers[masterId];
       const m = layer ? layerMetrics(layer, font) : null;
       actualOf.set(k, m ? m[side] : null);
     }
@@ -94,7 +94,7 @@ export function resolveSpacing(font, masterId) {
     const known = memo.get(k);
     if (known) return known;
     if (visiting.has(k)) return { value: null, reason: `cycle through ${k}`, chain: [], cycle: true };
-    const g = font.glyphs[name];
+    const g = glyphNamed(font, name);
     const { rule } = g ? fieldRule(g, masterId, side) : { rule: null };
     /** @type {Target} */
     let out;

@@ -193,8 +193,9 @@ let questions = null;
 
 function currentProposal() {
   const shown = shownVariant && session.state.proposals.get(shownVariant);
-  if (shown?.after[session.state.glyph]) return shown;
-  const props = [...session.state.proposals.values()].filter((p) => p.after[session.state.glyph]);
+  const touches = (/** @type {any} */ p) => !!p && Object.hasOwn(p.after, session.state.glyph) && !!p.after[session.state.glyph];
+  if (touches(shown)) return shown;
+  const props = [...session.state.proposals.values()].filter(touches);
   return props[props.length - 1] ?? null;
 }
 

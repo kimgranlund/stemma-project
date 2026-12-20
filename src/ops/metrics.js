@@ -5,7 +5,7 @@
 // (xMax) to the advance width. The box is exact: curve extrema count, handles
 // that stick out do not.
 
-import { layerBounds, settingsOf, masterById } from '../core/model.js';
+import { layerBounds, settingsOf, masterById, glyphNamed } from '../core/model.js';
 import { ruleProblem, resolveSpacing, SPACING_SIDES } from '../core/spacing.js';
 import { componentsAt } from '../core/interpolate.js';
 /** @import { Registry } from '../core/registry.js' */
@@ -103,13 +103,13 @@ export function register(registry) {
     masters: 'all',
     example: { glyph: 'O', side: 'left', key: { glyph: 'H', factor: 0.5 } },
     run(font, { glyph, side, key, master }, ctx) {
-      const g = font.glyphs[glyph];
+      const g = glyphNamed(font, glyph);
       if (!g) return ctx.fail(`no glyph ${glyph}`);
       let rule = null;
       if (key) {
         if ('value' in key) rule = { value: key.value };
         else {
-          const src = font.glyphs[key.glyph];
+          const src = glyphNamed(font, key.glyph);
           if (!src) return ctx.fail(`no glyph ${key.glyph}`);
           if (!src.id) return ctx.fail(`${key.glyph} has no glyph id yet; save or reopen the font first`);
           rule = { glyph: src.id, side: key.side ?? side, ...(key.factor !== undefined ? { factor: key.factor } : {}), ...(key.offset !== undefined ? { offset: key.offset } : {}) };

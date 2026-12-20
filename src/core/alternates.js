@@ -20,6 +20,7 @@
 // longer a default when the third is read. Anything that is not a glyph (a space the font cannot
 // draw, a missing character, a line break) breaks adjacency, and so does any glyph outside the rule.
 
+import { glyphNamed } from './model.js';
 import { glyphNameOf } from './ids.js';
 import { textToGlyphs } from './text.js';
 /** @import { Glyph, Font } from './types.js' */
@@ -65,10 +66,10 @@ export function checkPairs(font, defaults, alternates) {
   const dup = (list) => list.filter((n, i) => list.indexOf(n) !== i);
   for (const n of new Set(dup(defaults))) problems.push(`${n} is listed twice as a default`);
   for (const n of new Set(dup(alternates))) problems.push(`${n} is listed twice as an alternate`);
-  for (const n of [...defaults, ...alternates]) if (!font.glyphs[n]) problems.push(`no glyph ${n}`);
+  for (const n of [...defaults, ...alternates]) if (!glyphNamed(font, n)) problems.push(`no glyph ${n}`);
   const both = defaults.filter((n) => alternates.includes(n));
   if (both.length) problems.push(`${both.join(', ')} ${both.length === 1 ? 'is' : 'are'} both a default and an alternate; the two sets must not overlap`);
-  for (const n of alternates) if (font.glyphs[n] && !hasDrawing(font.glyphs[n])) problems.push(`${n} is empty: draw it before it can be an alternate`);
+  for (const n of alternates) if (glyphNamed(font, n) && !hasDrawing(font.glyphs[n])) problems.push(`${n} is empty: draw it before it can be an alternate`);
   if (!problems.length) {
     defaults.forEach((d, i) => { if (baseOf(d) !== baseOf(alternates[i])) review.push({ default: d, alternate: alternates[i] }); });
   }
@@ -181,7 +182,7 @@ export function applyCalt(font, runs, { master = font.masters?.[0]?.id, enabled 
  * @param {string | undefined} master
  */
 function advanceOf(font, run, master) {
-  const layerOf = (/** @type {string} */ name) => (master === undefined ? undefined : font.glyphs[name]?.layers[master]);
+  const layerOf = (/** @type {string} */ name) => (master === undefined ? undefined : glyphNamed(font, name)?.layers[master]);
   if (run.glyph) return layerOf(run.glyph)?.width ?? 0;
   if (run.space) return layerOf('space')?.width ?? 250;
   if (run.missing) return 560;

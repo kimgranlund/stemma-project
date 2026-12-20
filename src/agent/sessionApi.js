@@ -3,7 +3,7 @@
 
 import { SurfaceRefusal } from '../core/registry.js';
 import { registry } from '../kernel/index.js';
-import { parseAddress, masterById, findPoint, settingsOf, layerInView, defaultMasterOf } from '../core/model.js';
+import { parseAddress, masterById, findPoint, settingsOf, layerInView, defaultMasterOf, glyphNamed } from '../core/model.js';
 import { vocab } from '../vocab/index.js';
 import { createWordQueue } from '../vocab/queue.js';
 import { ensureGlyphIds } from '../core/ids.js';
@@ -138,7 +138,7 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
       s.words = createWordQueue(unknownWords, { vocab });
       s.projectSkills = [...(skills ?? [])];
       s.skills = skillsFor({ project: s.projectSkills, words: s.words });
-      s.glyph = glyph && font.glyphs[glyph] ? glyph : Object.keys(font.glyphs)[0];
+      s.glyph = glyph && glyphNamed(font, glyph) ? glyph : Object.keys(font.glyphs)[0];
       s.master = defaultMasterOf(font).id; // the project's saved master, if any, is put in view after the open (src/store/savedView.js)
       s.selection.clear(); s.sets.clear(); s.proposals.clear(); s.exports.clear(); s.questions.clear();
       s.undoStack = []; s.redoStack = []; s.preview = null; s.highlight = null; s.lastFind = null; s.recentFinds = []; s.line = null; s.lineText = null; s.occurrence = null; s.proofText = null; s.proofGap = null; s.proofOccurrence = null; s.proofFeatures = { calt: true }; s.featureCode = null; s.selectionInChat = true;

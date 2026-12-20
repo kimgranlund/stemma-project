@@ -160,7 +160,7 @@ export function planGlyphSet(font, spec) {
   const conflicts = [];
   for (const cp of parseCharSet(spec)) {
     const name = glyphNameFor(cp);
-    const g = font.glyphs[name];
+    const g = Object.hasOwn(font.glyphs, name) ? font.glyphs[name] : undefined;
     const held = holder.get(cp);
     if (held !== undefined) existing.push({ name: held, cp });
     else if (g) conflicts.push({ name, cp, message: `${name} exists with ${(g.unicodes ?? []).map(hex).join(', ') || 'no code point'}, not ${hex(cp)}` });

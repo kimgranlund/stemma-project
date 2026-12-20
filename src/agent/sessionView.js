@@ -5,7 +5,7 @@
 // families, the canvas side and the API share one copy (passed on in `shared`).
 
 import { lineOccurrence } from '../core/text.js';
-import { masterById, findPoint, componentPaths, defaultMasterOf, unitsPerEmOf, layerInView, masterOfTarget, splitTarget, targetLabel } from '../core/model.js';
+import { masterById, findPoint, componentPaths, defaultMasterOf, unitsPerEmOf, layerInView, masterOfTarget, splitTarget, targetLabel, glyphNamed } from '../core/model.js';
 import { componentsAt } from '../core/interpolate.js';
 import { anatomyOf } from '../measure/anatomy.js';
 import { liveLayer, treatmentEnv } from '../treatments/index.js';
@@ -42,14 +42,14 @@ export function viewHelpers(s, { masterName }) {
   }
 
 
-  const currentGlyph = () => s.font.glyphs[s.glyph];
+  const currentGlyph = () => glyphNamed(s.font, s.glyph);
 
   /**
    * The glyphs the edit view shows, in order: the text line when one is set, else the glyph
    * in view between its neighbours in font order (what the canvas draws).
    */
   function glyphsInView() {
-    const line = (s.line ?? []).filter((n) => s.font.glyphs[n]);
+    const line = (s.line ?? []).filter((n) => glyphNamed(s.font, n));
     if (line.length) return line.includes(s.glyph) ? line : [...line, s.glyph];
     const names = Object.keys(s.font.glyphs);
     const i = names.indexOf(s.glyph);
@@ -163,8 +163,8 @@ export function viewHelpers(s, { masterName }) {
   /** Keep the view on a glyph that exists; returns true when the glyph in view changed. */
   function ensureView(prefer, { beforeId = null } = {}) {
     const before = s.glyph;
-    if (prefer && s.font.glyphs[prefer]) s.glyph = prefer;
-    if (!s.font.glyphs[s.glyph]) s.glyph = Object.keys(s.font.glyphs)[0];
+    if (prefer && glyphNamed(s.font, prefer)) s.glyph = prefer;
+    if (!glyphNamed(s.font, s.glyph)) s.glyph = Object.keys(s.font.glyphs)[0];
     if (s.glyph === before) return false;
     keepMasterInView();
     // The same glyph under a new name (a rename, or undoing one) keeps its selection and highlight.

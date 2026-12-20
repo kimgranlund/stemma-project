@@ -12,7 +12,7 @@
 // The session reports every glyph pair whose value an edit changes, per master.
 
 import { KERN1, KERN2, groupKey, groupName, isGroupKey, kerningMembership, explainPair, groupProblems } from '../core/kerning.js';
-import { masterById } from '../core/model.js';
+import { masterById, glyphNamed } from '../core/model.js';
 /** @import { Registry } from '../core/registry.js' */
 
 const side = { type: 'string', format: 'glyph-name', description: 'A glyph name, @name for a kerning group, or a public.kern1./public.kern2. key' };
@@ -29,7 +29,7 @@ function pairKey(raw, first, font, groupsByMaster, ctx) {
   if (isGroupKey(key)) {
     const missing = groupsByMaster.filter(([, g]) => !g?.[key]).map(([m]) => m.name);
     if (missing.length) return ctx.fail(`no ${first ? 'right' : 'left'} kerning group ${groupName(key)} (${key}) in ${missing.join(', ')}; make it with setKerningGroup`);
-  } else if (!font.glyphs[key]) ctx.fail(`no glyph ${key}`);
+  } else if (!glyphNamed(font, key)) ctx.fail(`no glyph ${key}`);
   return key;
 }
 
@@ -203,7 +203,7 @@ export function register(registry) {
         const groups = m.groups ?? {};
         /** @type {Record<string, Record<string, number>>} */
         const kerning = Object.fromEntries(Object.entries(m.kerning ?? {}).map(([l, row]) => [l, { ...row }]));
-        const live = (/** @type {string} */ k) => (isGroupKey(k) ? (groups[k]?.length ?? 0) > 0 : !!font.glyphs[k]);
+        const live = (/** @type {string} */ k) => (isGroupKey(k) ? (groups[k]?.length ?? 0) > 0 : !!glyphNamed(font, k));
         const drop = (/** @type {string} */ l, /** @type {string} */ r) => { delete kerning[l][r]; if (!Object.keys(kerning[l]).length) delete kerning[l]; };
         const records = () => Object.entries(kerning).flatMap(([l, row]) => Object.keys(row).map((r) => [l, r])).sort((a, b) => (a[0] + ' ' + a[1]).localeCompare(b[0] + ' ' + b[1]));
         let removed = 0, moved = 0, redundant = 0;
@@ -272,7 +272,7 @@ export function register(registry) {
     masters: 'all',
     example: { glyphs: ['W'], side: 'right', group: 'W' },
     run(font, { glyphs, side: s, group }, ctx) {
-      for (const g of glyphs) if (!font.glyphs[g]) ctx.fail(`no glyph ${g}`);
+      for (const g of glyphs) if (!glyphNamed(font, g)) ctx.fail(`no glyph ${g}`);
       const prefix = s === 'right' ? KERN1 : KERN2;
       const target = group == null ? null : groupKey(group, s);
       // The groups this edit touches: the target and every group a glyph leaves.

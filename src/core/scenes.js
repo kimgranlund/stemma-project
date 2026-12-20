@@ -6,7 +6,7 @@
 import { checkCompatibility } from './checks.js';
 import { textForNames, textToGlyphs } from './text.js';
 import { glyphNameOf } from './ids.js';
-import { layerInView, masterOfTarget } from './model.js';
+import { layerInView, masterOfTarget, glyphNamed } from './model.js';
 /** @import { Vec, Layer, Font, Master } from './types.js' */
 /** Something drawn beside the active glyph, in font units from its origin. @typedef {{ offset: number, width: number }} Entry */
 /** An entry of Line (with index) or Masters (with master). @typedef {Entry & { name: string, index?: number, master?: string }} SceneEntry */
@@ -88,7 +88,7 @@ export function lineEntries(font, names, index, master) {
   // master may be an intermediate layer in view ('m1~i1', #251): the glyph edited is drawn from it, its neighbours from the master.
   const mid = masterOfTarget(master);
   /** @param {string} n */
-  const width = (n) => font.glyphs[n]?.layers[mid]?.width ?? 0;
+  const width = (n) => glyphNamed(font, n)?.layers[mid]?.width ?? 0;
   /** @type {(Entry & { name: string, index: number })[]} */
   const out = [];
   let x = 0;
@@ -108,7 +108,7 @@ export function lineEntries(font, names, index, master) {
  * @param {string} current
  */
 export function masterEntries(font, glyph, current) {
-  const g = font.glyphs[glyph];
+  const g = glyphNamed(font, glyph);
   const ms = font.masters;
   const sub = String(current).includes('~');
   const i = Math.max(0, ms.findIndex((m) => m.id === masterOfTarget(current)));

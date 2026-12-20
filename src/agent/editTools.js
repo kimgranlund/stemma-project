@@ -561,12 +561,12 @@ export function editTools(shared) {
       }
       // A letter the font has a recipe for is drawn from it (src/core/letterRecipes.js); else the built-in skeleton.
       const recipes = recipesOf(s.font);
-      let source = skeleton ? 'given' : recipes[name] ? 'recipe' : 'built-in';
+      let source = skeleton ? 'given' : Object.hasOwn(recipes, name) ? 'recipe' : 'built-in';
       let sk = skeleton;
-      if (!sk && recipes[name]) {
+      if (!sk && Object.hasOwn(recipes, name)) {
         try { sk = compileRecipe(name, recipes, s.font.settings?.font?.system?.names ?? {}); } catch (err) { throw new Error(`draw: ${/** @type {Error} */ (err).message}`); }
       }
-      sk ??= SKELETONS[name];
+      sk ??= Object.hasOwn(SKELETONS, name) ? SKELETONS[name] : undefined;
       if (!sk) throw new Error(`draw: there is no built-in skeleton for ${name}. Built in: ${Object.keys(SKELETONS).join(' ')}. Pass one as skeleton: { case: "upper", width: 0.7, sides: ["straight", "round"], strokes: [{ points: [["stem/2", 0], ["stem/2", "H"]], width: "stem", cap: "horizontal" }] } (expressions use W, H, stem, roundStem, thin, diag, os, xh, cap, asc).`);
       const g = glyphNamed(s.font, name);
       if (g && !replace && Object.values(g.layers).some((l) => l.paths.length || l.components?.length)) throw new Error(`draw: ${name} already has an outline. Draw over it with replace: true (CLI: draw ${target} --replace), or edit it instead.`);

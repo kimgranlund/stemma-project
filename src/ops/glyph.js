@@ -4,7 +4,7 @@
 // whose glyphs map is new, and they always cover every master. A glyph object
 // is replaced, never changed in place, so undo keeps the old one.
 
-import { makeLayer, componentUsers, mapLayers, unitsPerEmOf } from '../core/model.js';
+import { makeLayer, componentUsers, mapLayers, unitsPerEmOf, glyphNamed } from '../core/model.js';
 import { glyphNameFor, codePointForName, parseCodePoint, guessCategory, glyphNameProblem, planGlyphSet } from '../core/unicode.js';
 import { mustGlyph, xmlText, xmlAttr } from './util.js';
 import { applyFields } from '../core/projectFields.js';
@@ -332,11 +332,11 @@ export function register(registry) {
       const restored = [], deleted = [];
       for (const [name, g] of Object.entries(glyphs)) {
         if (g === null) {
-          if (font.glyphs[name]) { delete font.glyphs[name]; deleted.push(name); }
+          if (glyphNamed(font, name)) { delete font.glyphs[name]; deleted.push(name); }
           continue;
         }
         if (!g || typeof g !== 'object' || !g.layers) return ctx.fail(`${name}: give a glyph with layers, or null`);
-        const now = font.glyphs[name];
+        const now = glyphNamed(font, name);
         const layers = /** @type {Record<string, any>} */ ({});
         for (const m of font.masters) {
           let layer = g.layers[m.id];
@@ -352,8 +352,8 @@ export function register(registry) {
       }
       if (order) {
         const out = /** @type {Record<string, any>} */ ({});
-        for (const n of order) if (font.glyphs[n]) out[n] = font.glyphs[n];
-        for (const [n, g] of Object.entries(font.glyphs)) if (!(n in out)) out[n] = g;
+        for (const n of order) if (glyphNamed(font, n)) out[n] = font.glyphs[n];
+        for (const [n, g] of Object.entries(font.glyphs)) if (!Object.hasOwn(out, n)) out[n] = g;
         font.glyphs = out;
       }
       if (Object.keys(font.glyphs).length === 0) return ctx.fail('a font keeps at least one glyph');
