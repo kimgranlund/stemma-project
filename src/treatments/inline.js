@@ -326,6 +326,8 @@ const norm = (/** @type {number} */ x, /** @type {number} */ y) => Math.sqrt(x *
 
 /** The readings of the last few outlines, the latest last. @type {Map<string, any>} */
 const readings = new Map();
+/** Each outline's skeletons, by part, whatever limits it is read with. @type {Map<string, Map<string, any>>} */
+const skeletons = new Map();
 const KEPT = 12; // readings kept, and drawings kept on a reading of the first master: a glyph in a few masters, and the widths just tried
 
 /** Keep a value as the latest of a map, and drop the oldest past KEPT. @template T @param {Map<string, T>} map @param {string} key @param {T} value @returns {T} */
@@ -345,8 +347,10 @@ function keep(map, key, value) {
 function readShape(layer, shape, where, env, jog = JOG) {
   const covered = shapePaths(layer, shape);
   if ('reason' in covered) return { reason: covered.reason };
-  const upm = unitsPerEmOf(env), key = JSON.stringify([where, upm, jog, covered.paths]);
-  const read = keep(readings, key, readings.get(key) ?? readOutlines(structuredClone(covered.paths), where, upm, jog));
+  const upm = unitsPerEmOf(env), outline = JSON.stringify([where, upm, covered.paths]), key = `${JSON.stringify(jog)} ${outline}`;
+  // A master read again with other limits shares the skeletons, which take most of a reading.
+  const sks = keep(skeletons, outline, skeletons.get(outline) ?? new Map());
+  const read = keep(readings, key, readings.get(key) ?? readOutlines(structuredClone(covered.paths), where, upm, jog, sks));
   if ('reason' in read) return read;
   return { ...read, keys: [...read.keys], parts: read.parts.map((/** @type {any} */ part) => ({ ...part, strokes: part.strokes.map((/** @type {Stroke} */ st) => ({ ...st, events: [...st.events] })) })) };
 }
@@ -354,9 +358,9 @@ function readShape(layer, shape, where, env, jog = JOG) {
 /**
  * The parts of some paths, each read as joined strokes with their events, and the key every master must
  * share. A part with no two walls (a dot) is skipped and named.
- * @param {any[]} paths @param {string} where @param {number} upm @param {typeof JOG | null} jog
+ * @param {any[]} paths @param {string} where @param {number} upm @param {typeof JOG | null} jog @param {Map<string, any>} [sks] skeletons already read, by part
  */
-function readOutlines(paths, where, upm, jog) {
+function readOutlines(paths, where, upm, jog, sks = new Map()) {
   const flat = paths.map((/** @type {any} */ p) => flattenPath(p, STEPS));
   if (flat.some((a, i) => flat.some((b, j) => j > i && polygonsCross(a, b)))) return { reason: `the paths of ${where} overlap; run removeOverlap first` };
   // Parts in the order of their outer paths, which is the same in every master.
@@ -365,7 +369,7 @@ function readOutlines(paths, where, upm, jog) {
   const parts = [], skipped = [], keys = [], ids = [];
   for (const part of parts0) {
     const own = [part.outer, ...part.counters].map((poly) => paths[flat.indexOf(poly)]);
-    const r = readPart(own, upm, where, jog);
+    const r = readPart(own, upm, where, jog, sks);
     if ('skip' in r) { skipped.push(own[0].id); keys.push('skip'); ids.push(own.map((p) => p.id)); continue; }
     if ('reason' in r) return { reason: r.reason };
     parts.push({ ...r, outerSign: Math.sign(polygonArea(part.outer)), loops: [part.outer, ...part.counters], paths: own, slot: keys.length });
@@ -413,13 +417,17 @@ function referenceOf(refLayer, ids, where, env) {
 /**
  * One part read as joined strokes, its join forms checked, and each stroke's events found.
  * @param {any[]} paths the outer path, then its counters
- * @param {number} upm @param {string} where @param {typeof JOG | null} [jog] the jogs to straighten
+ * @param {number} upm @param {string} where @param {typeof JOG | null} [jog] the jogs to straighten @param {Map<string, any>} [sks] skeletons already read, by part, which no reading changes
  * @returns {{ skip: true } | { reason: string } | { sk: any, strokes: Stroke[], joins: any[], key: string, counts: number[][], flips: boolean[], origins: (Vec | null)[] }}
  */
-function readPart(paths, upm, where, jog = JOG) {
-  const sk = skeletonOf(paths, { spacing: upm / SKELETON_SPACING, reach: upm / SKELETON_REACH, blunt: true });
+function readPart(paths, upm, where, jog = JOG, sks = new Map()) {
+  const id = paths.map((p) => p.id).join(' ');
+  if (!sks.has(id)) {
+    const sk = skeletonOf(paths, { spacing: upm / SKELETON_SPACING, reach: upm / SKELETON_REACH, blunt: true });
+    sks.set(id, 'reason' in sk ? { sk } : { sk, j: joinedSkeleton(sk, paths) });
+  }
+  const { sk, j } = /** @type {{ sk: ReturnType<typeof skeletonOf>, j: ReturnType<typeof joinedSkeleton> }} */ (sks.get(id));
   if ('reason' in sk) return /no two walls/.test(sk.reason) ? { skip: true } : { reason: `${sk.reason} in ${where}` };
-  const j = joinedSkeleton(sk, paths);
   if ('reason' in j) return { reason: `${j.reason} in ${where}` };
   /** @type {Stroke[]} */
   const strokes = j.strokes.map((read, k) => {
