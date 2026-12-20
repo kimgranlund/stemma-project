@@ -443,6 +443,30 @@ test('#679: the square or slanted end of a straight stroke is read on its axis, 
   }
 });
 
+test('#680: a cap cut at its node reaches the ink\'s edge past a knot of unread pixels, but an end on a stroke goes no further', async () => {
+  const { readStrokes } = await import('../src/reference/strokes.js');
+  const N = 260, tf = { scale: 1, toUnits: (/** @type {{ x: number, y: number }} */ p) => p };
+  /** The strokes of ink given along and across an axis at deg through the middle. @param {number} deg @param {(a: number, b: number) => boolean} ink */
+  const read = (deg, ink) => {
+    const c = Math.cos((deg * Math.PI) / 180), s = Math.sin((deg * Math.PI) / 180), m = new Uint8Array(N * N);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const dx = x + 0.5 - 130, dy = y + 0.5 - 130; m[y * N + x] = ink(dx * c + dy * s, dy * c - dx * s) ? 1 : 0; }
+    return readStrokes(m, N, N, { x0: 0, y0: 0, x1: N, y1: N }, tf, { reach: [true, true] }).strokes.map((st) => [st.points[0], st.points[st.points.length - 1]].map((p) => ({ x: Number(p[0]), y: Number(p[1]), along: (Number(p[0]) - 130) * c + (Number(p[1]) - 130) * s })));
+  };
+  // Each of these left a knot at an end, which then stopped about half a width short: 62 to 69 of 80.
+  for (const [w, cut, deg] of [[30, 20, 120], [22, 20, 130], [22, 0, 80]]) {
+    const [bar] = read(deg, (a, b) => Math.abs(b) <= w / 2 && Math.abs(a - b * Math.tan((cut * Math.PI) / 180)) <= 80);
+    for (const e of bar) assert.ok(Math.abs(Math.abs(e.along) - 80) < 3, `${w} wide, cut ${cut}°, at ${deg}°: an end ${e.along} along it`);
+  }
+  // A stem that ends on a bar starts at the bar's line (y 70), not half a width past it.
+  const tee = read(0, (a, b) => (Math.abs(b + 60) <= 7 && Math.abs(a) <= 70) || (Math.abs(a) <= 7 && b >= -60 && b <= 70));
+  const stem = tee.find(([p, q]) => Math.abs(p.x - q.x) < 1);
+  assert.ok(stem && Math.min(stem[0].y, stem[1].y) > 69, `the stem of a T starts at y ${stem && Math.min(stem[0].y, stem[1].y)}`);
+  // The stroke of a 6 ends on its own side (x 85), and is not carried out through it.
+  const [six] = read(0, (a, b) => Math.abs(Math.hypot(a, b - 30) - 45) <= 7 || (Math.abs(a + 45) <= 7 && b <= 30 && b >= -80));
+  const closing = six.reduce((p, q) => (q.y > p.y ? q : p));
+  assert.ok(closing.x > 84, `the 6 closes at x ${closing.x}`);
+});
+
 // Issue #499: parallel lines are measured across them, so a hatch can be rebuilt at their angle, pitch and weight.
 test('line-fill (#499): rings hatched at any angle read their angle within 1°, pitch within 0.4 px and weight within 0.5 px', async () => {
   const { lineFillOf } = await import('../src/reference/linefill.js');
