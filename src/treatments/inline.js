@@ -160,8 +160,8 @@ function openingsOfFirst(first, refLayer, params, env, where) {
   return first.openings.get(key);
 }
 
-/** Each stroke's offset to its own left: left of its reference direction, or outward on a ring. @param {Stroke[]} strokes @param {boolean[]} flips @param {number} off */
-const shiftsOf = (strokes, flips, off) => strokes.map((st, k) => (st.closed ? (polygonArea(st.points) > 0 ? -off : off) : flips[k] ? -off : off));
+/** Each stroke's offset to its own left: left of its reference direction, or outward on a ring (to the right of one that crosses itself, which has no outside). @param {Stroke[]} strokes @param {boolean[]} flips @param {number} off */
+const shiftsOf = (strokes, flips, off) => strokes.map((st, k) => (st.closed ? (st.eight || polygonArea(st.points) > 0 ? -off : off) : flips[k] ? -off : off));
 
 /**
  * One part's open ends, or why one cannot open, in words.
@@ -281,8 +281,8 @@ function referenceOf(refLayer, ids, where, env) {
 }
 
 /**
- * @typedef {{ s: number, kind: 'corner' | 'meet' | 'cross', other: number, side: number, at: P, join?: number, turn?: number }} Event (turn: a corner's, in radians)
- * @typedef {{ points: P[], widths: number[], closed: boolean, ends: string[], branches: number[], cum: number[], length: number, median: number, usable: number[], events: Event[], origin: number, meets: { join: number, end: 0 | 1, host: number, side: number }[] }} Stroke
+ * @typedef {{ s: number, kind: 'corner' | 'meet' | 'cross', other: number, side: number, at: P, join?: number, turn?: number, twin?: number }} Event (turn: a corner's, in radians; twin: where a stroke that crosses itself passes again)
+ * @typedef {{ points: P[], widths: number[], closed: boolean, ends: string[], branches: number[], cum: number[], length: number, median: number, usable: number[], events: Event[], origin: number, meets: { join: number, end: 0 | 1, host: number, side: number }[], eight?: boolean }} Stroke (eight: a ring that crosses itself)
  */
 
 /**
@@ -297,7 +297,8 @@ function readPart(paths, upm, where) {
   const j = joinedSkeleton(sk, paths);
   if ('reason' in j) return { reason: `${j.reason} in ${where}` };
   /** @type {Stroke[]} */
-  const strokes = j.strokes.map((st) => {
+  const strokes = j.strokes.map((read) => {
+    const st = read.closed ? upward(read) : read;
     const cum = cumulative(st.points, st.closed), sorted = [...st.widths].sort((a, b) => a - b), median = sorted[sorted.length >> 1];
     return { ...st, cum, length: cum[cum.length - 1], median, usable: st.widths.map((w) => Math.min(w, CAP * median)), events: [], origin: 0, meets: [] };
   });
@@ -307,6 +308,13 @@ function readPart(paths, upm, where) {
     const paired = sk.junctions[ji].ends.length - J.meet.length;
     if (!J.through.length) return form('nothing runs through the join', J.at);
     if (J.through.length > 2) return form('more than two strokes run through one join', J.at);
+    if (paired === 4 && J.through.length === 1 && !J.meet.length) {
+      const k = J.through[0], st = strokes[k], hits = crossings(st, st).filter((h) => norm(h.p.x - J.at.x, h.p.y - J.at.y) < 2 * J.r);
+      if (hits.length !== 1) return form(`a stroke crosses itself ${hits.length} times in one join`, J.at);
+      const h = hits[0], side = Math.sign(h.turn);
+      st.events.push({ s: h.sa, kind: 'cross', other: k, side, at: h.p, join: ji, twin: h.sb }, { s: h.sb, kind: 'cross', other: k, side: -side, at: h.p, join: ji, twin: h.sa });
+      continue;
+    }
     if (paired > 2 * J.through.length) return form('a stroke runs through one join twice', J.at);
     if (J.through.length === 2) {
       if (J.meet.length) return form('a stroke meets a crossing', J.at);
@@ -395,9 +403,22 @@ function piecesOf(st) {
 }
 
 /**
+ * A ring that crosses itself, like an 8, has no inside to say which way it runs, so two masters could run it
+ * opposite ways. It runs up the pass it starts from: at its lowest crossing, the one crossed from its right.
+ * @template {{ points: Vec[], widths: number[], closed: boolean, branches: number[] }} T @param {T} ring @returns {T & { eight?: boolean }}
+ */
+function upward(ring) {
+  const st = { ...ring, cum: cumulative(ring.points, true) }, hits = crossings(st, st);
+  if (!hits.length) return ring;
+  const h = hits.reduce((a, b) => (b.p.y < a.p.y ? b : a)), t = h.turn > 0 ? h.ta : h.tb;
+  if (t.y > 0 || (t.y === 0 && t.x > 0)) return { ...ring, eight: true };
+  return { ...ring, eight: true, points: [...ring.points].reverse(), widths: [...ring.widths].reverse(), branches: [...ring.branches].reverse() };
+}
+
+/**
  * Where a ring is read from: a join with the lowest other stroke's index, else a corner; of those,
  * the one nearest the hint (the first master's origin as a place in the ring's bounds), else the
- * lowest-leftmost. With neither, the point straight below the middle of its bounds.
+ * lowest-leftmost. A ring that crosses itself passes one point twice: the pass crossed from its right is taken. With neither, the point straight below the middle of its bounds.
  * @param {Stroke} st @param {Vec | null} hint
  */
 function originOf(st, hint) {
@@ -407,7 +428,7 @@ function originOf(st, hint) {
   const candidates = joins.length ? joins.filter((e) => e.other === first) : st.events;
   if (candidates.length) {
     const near = (/** @type {Event} */ e) => { const q = placeIn(st, e.at); return hint ? norm(q.x - hint.x, q.y - hint.y) : low(e); };
-    return [...candidates].sort((a, b) => near(a) - near(b))[0].s;
+    return [...candidates].sort((a, b) => near(a) - near(b) || b.side - a.side)[0].s;
   }
   let x0 = Infinity, x1 = -Infinity;
   for (const p of st.points) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); }
@@ -496,20 +517,21 @@ function cornersOf(st) {
 
 /**
  * Where two strokes' centre lines cross: each crossing's position along both and which way the
- * second crosses the first.
- * @param {Stroke} a @param {Stroke} b
+ * second crosses the first. A stroke against itself: each place it crosses itself, once.
+ * @param {Pick<Stroke, 'points' | 'closed' | 'cum'>} a @param {Pick<Stroke, 'points' | 'closed' | 'cum'>} b
  */
 function crossings(a, b) {
   const out = [];
   const na = a.closed ? a.points.length : a.points.length - 1, nb = b.closed ? b.points.length : b.points.length - 1;
   for (let i = 0; i < na; i++) {
     const p = a.points[i], q = a.points[(i + 1) % a.points.length];
-    for (let k = 0; k < nb; k++) {
+    for (let k = a === b ? i + 2 : 0; k < nb; k++) {
+      if (a === b && a.closed && i === 0 && k === nb - 1) continue; // a ring's last segment touches its first
       const r = b.points[k], s = b.points[(k + 1) % b.points.length];
       const x = lineIntersection(p, { x: q.x - p.x, y: q.y - p.y }, r, { x: s.x - r.x, y: s.y - r.y });
       if (!x || x.s < 0 || x.s >= 1 || x.u < 0 || x.u >= 1) continue;
       const da = { x: q.x - p.x, y: q.y - p.y }, db = { x: s.x - r.x, y: s.y - r.y };
-      out.push({ p: x.point, sa: a.cum[i] + x.s * (a.cum[i + 1] - a.cum[i]), sb: b.cum[k] + x.u * (b.cum[k + 1] - b.cum[k]), turn: da.x * db.y - da.y * db.x });
+      out.push({ p: x.point, sa: a.cum[i] + x.s * (a.cum[i + 1] - a.cum[i]), sb: b.cum[k] + x.u * (b.cum[k + 1] - b.cum[k]), turn: da.x * db.y - da.y * db.x, ta: da, tb: db });
     }
   }
   return out;
@@ -665,6 +687,7 @@ function cutMeets(strokes, span, { shift, w, off }) {
 
 /**
  * Crossings: each stroke's two edges cut the other's two edges, four points shared by both.
+ * A stroke that crosses itself is read only near each pass, or an edge would be cut by its own other end.
  * Returns each stroke's span across each crossing, or a crossing whose edges do not meet.
  * @param {Stroke[]} strokes @param {{ shift: number[], w: number }} o
  * @returns {{ spans: Map<string, { lo: number, hi: number, left: [P, P], right: [P, P] }> } | { fold: P }}
@@ -673,21 +696,27 @@ function cutCrossings(strokes, { shift, w }) {
   /** @type {Map<string, { lo: number, hi: number, left: [P, P], right: [P, P] }>} */
   const crossSpans = new Map();
   for (const [ak, a] of strokes.entries()) for (const e of a.events) {
-    if (e.kind !== 'cross' || e.other < ak) continue;
-    const bk = e.other, b = strokes[bk];
-    const aL = offsetLine(a, shift[ak] + w / 2), aR = offsetLine(a, shift[ak] - w / 2), bL = offsetLine(b, shift[bk] + w / 2), bR = offsetLine(b, shift[bk] - w / 2);
-    /** @type {Record<string, P>} */
-    const X = {};
-    for (const [na, ea] of /** @type {[string, P[]][]} */ ([['L', aL], ['R', aR]])) for (const [nb, eb] of /** @type {[string, P[]][]} */ ([['L', bL], ['R', bR]])) {
-      const hit = nearestCrossing(ea, a.closed, eb, b.closed, e.at);
+    if (e.kind !== 'cross' || e.other < ak || (e.twin != null && e.twin < e.s)) continue;
+    const bk = e.other, b = strokes[bk], s2 = e.twin ?? b.events.find((x) => x.kind === 'cross' && x.other === ak && x.join === e.join)?.s ?? 0;
+    const apart = Math.abs(s2 - e.s), reach = e.twin == null ? null : (a.closed ? Math.min(apart, a.length - apart) : apart) / 2;
+    const near = /** @type {const} */ ([[a, ak, e.s], [b, bk, s2]]).map(([st, k, s]) => {
+      const idx = reach == null ? null : stretch(st, s, reach), line = (/** @type {number} */ d) => { const l = offsetLine(st, shift[k] + d); return idx ? idx.map(({ i }) => l[i]) : l; };
+      const part = idx ? /** @type {Stroke} */ ({ ...st, closed: false, points: idx.map(({ i }) => st.points[i]), cum: idx.map((x) => x.s) }) : st;
+      return { closed: part.closed, left: line(w / 2), right: line(-w / 2), at: (/** @type {P} */ p) => unwrap(part, project(part, p), s) };
+    });
+    const [A, B] = near;
+    /** @type {P[]} a's left edge on b's left and right, then a's right edge */
+    const X = [];
+    for (const ea of [A.left, A.right]) for (const eb of [B.left, B.right]) {
+      const hit = nearestCrossing(ea, A.closed, eb, B.closed, e.at);
       if (!hit) return { fold: e.at };
-      X[na + nb] = { x: round(hit.x), y: round(hit.y) };
+      X.push({ x: round(hit.x), y: round(hit.y) });
     }
-    const sortOn = (/** @type {Stroke} */ st, /** @type {P[]} */ ps, /** @type {number} */ s0) => /** @type {[P, P]} */ ([...ps].sort((p, q) => unwrap(st, project(st, p), s0) - unwrap(st, project(st, q), s0)));
-    const sa = [X.LL, X.LR, X.RL, X.RR].map((p) => unwrap(a, project(a, p), e.s)), eb = b.events.find((x) => x.kind === 'cross' && x.other === ak);
-    const sb = [X.LL, X.LR, X.RL, X.RR].map((p) => unwrap(b, project(b, p), eb?.s ?? 0));
-    crossSpans.set(`${ak} ${e.join}`, { lo: Math.min(...sa), hi: Math.max(...sa), left: sortOn(a, [X.LL, X.LR], e.s), right: sortOn(a, [X.RL, X.RR], e.s) });
-    crossSpans.set(`${bk} ${e.join}`, { lo: Math.min(...sb), hi: Math.max(...sb), left: sortOn(b, [X.LL, X.RL], eb?.s ?? 0), right: sortOn(b, [X.LR, X.RR], eb?.s ?? 0) });
+    const [LL, LR, RL, RR] = X;
+    for (const [M, key, left, right] of /** @type {[typeof A, string, [P, P], [P, P]][]} */ ([[A, `${ak} ${e.join} ${e.s}`, [LL, LR], [RL, RR]], [B, `${bk} ${e.join} ${s2}`, [LL, RL], [LR, RR]]])) {
+      const s = X.map(M.at), sorted = (/** @type {[P, P]} */ [p, q]) => /** @type {[P, P]} */ (M.at(p) <= M.at(q) ? [p, q] : [q, p]);
+      crossSpans.set(key, { lo: Math.min(...s), hi: Math.max(...s), left: sorted(left), right: sorted(right) });
+    }
   }
   return { spans: crossSpans };
 }
@@ -708,7 +737,7 @@ function resampleStroke(k, st, { counts, span, hostSpans, crossSpans, w, off, ne
   const stops = [];
   for (const e of st.events) {
     if (e.kind === 'corner') { stops.push({ lo: unwrapS(st, e.s), hi: unwrapS(st, e.s), kind: 'corner', ref: e }); continue; }
-    const sp = e.kind === 'meet' ? hostSpans.get(k)?.find((x) => x.join === e.join && x.other === e.other) : crossSpans.get(`${k} ${e.join}`);
+    const sp = e.kind === 'meet' ? hostSpans.get(k)?.find((x) => x.join === e.join && x.other === e.other) : crossSpans.get(`${k} ${e.join} ${e.s}`);
     if (!sp) return { reason: `the inline in ${where} folds near ${at(e.at)}; try a smaller width or offset` };
     const mid = unwrapS(st, e.s);
     stops.push({ lo: unwrap(st, sp.lo, mid), hi: unwrap(st, sp.hi, mid), kind: e.kind, ref: sp });
@@ -1073,6 +1102,19 @@ function projectFrom(st, p, end, gap) {
   const keep = st.points.map((_, i) => i).filter((i) => (end ? st.length - st.cum[i] : st.cum[i]) > gap);
   const part = /** @type {Stroke} */ ({ ...st, points: keep.map((i) => st.points[i]), cum: keep.map((i) => st.cum[i]) });
   return keep.length < 2 ? project(st, p) : project(part, p);
+}
+
+/**
+ * The centre line's points within reach of s either way, each with its place; on a ring they run across its origin.
+ * @param {Stroke} st @param {number} s @param {number} reach @returns {{ i: number, s: number }[]}
+ */
+function stretch(st, s, reach) {
+  const out = [];
+  for (const lap of st.closed ? [-1, 0, 1] : [0]) for (let i = 0; i < st.points.length; i++) {
+    const at = st.cum[i] + lap * st.length;
+    if (Math.abs(at - s) <= reach) out.push({ i, s: at });
+  }
+  return out;
 }
 
 /** On a ring, the copy of s (plus or minus a length) nearest near; elsewhere s. @param {Stroke} st @param {number} s @param {number} near */

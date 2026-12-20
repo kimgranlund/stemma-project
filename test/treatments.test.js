@@ -1570,6 +1570,40 @@ test('#514: an inline draws a stroke that meets itself (P, b, e, 6, a ring with 
   assert.ok(tab.ok, tab.reason);
 });
 
+test('#514: an inline draws a stroke that crosses itself (a 4, and an hourglass that is one ring), in masters that blend', () => {
+  const letters = /** @type {Record<string, (s: number) => number[][][]>} */ ({
+    4: (s) => { const h = s / 2; return [[[300 - h, 0], [300 + h, 0], [300 + h, 200 - h], [450, 200 - h], [450, 200 + h], [300 + h, 200 + h], [300 + h, 700], [0, 700], [0, 200 - h], [300 - h, 200 - h]], [[s, 200 + h], [s, 700 - s], [300 - h, 700 - s], [300 - h, 200 + h]]]; },
+    // Centre lines: level at 0 and 600, and two diagonals 400 across that cross at 200, 300.
+    hourglass: (s) => { const h = s / 2, d = 1.869 * h, x = 1.2019 * h, y = 1.8028 * h; return [[[-d, -h], [400 + d, -h], [200 + x, 300], [400 + d, 600 + h], [-d, 600 + h], [200 - x, 300]], [[d, h], [200, 300 - y], [400 - d, h]], [[d, 600 - h], [400 - d, 600 - h], [200, 300 + y]]]; },
+  });
+  const cross = /** @type {Record<string, number[]>} */ ({ 4: [300, 200], hourglass: [200, 300] }), islands = /** @type {Record<string, number>} */ ({ 4: 1, hourglass: 2 });
+  for (const [name, f] of Object.entries(letters)) for (const offset of [0, '0.1stem', '-0.1stem']) {
+    const g = inlineGlyph(f(60), f(90)), light = g.plan('m-light', { offset }), bold = g.plan('m-bold', { offset });
+    assert.ok(light.ok && bold.ok, `${name} at ${offset}: ${light.reason ?? bold.reason}`);
+    assert.deepEqual(light.loops.map((/** @type {any[]} */ l) => Math.sign(polygonArea(l))).sort(), [-1, ...Array(islands[name]).fill(1)], `${name}: one channel and its islands`);
+    assert.deepEqual(light.loops.map((/** @type {any[]} */ l) => l.length), bold.loops.map((/** @type {any[]} */ l) => l.length), `${name}: the same points in both masters`);
+    // The crossing is open paper: its middle is in the channel and in no island.
+    if (!offset) for (const r of [light, bold]) assert.deepEqual(r.loops.filter((/** @type {any[]} */ l) => pointInPolygonOf({ x: cross[name][0], y: cross[name][1] }, l)).map((/** @type {any[]} */ l) => Math.sign(polygonArea(l))), [-1], `${name}: the crossing is open`);
+    for (const t of [0, 0.5, 1]) for (const [i, l] of light.loops.entries()) {
+      const mid = l.map((/** @type {any} */ p, /** @type {number} */ k) => ({ x: p.x + t * (bold.loops[i][k].x - p.x), y: p.y + t * (bold.loops[i][k].y - p.y) }));
+      assert.equal(selfCrossings(mid), 0, `${name} at ${offset}, ${t} of the way: loop ${i} crosses itself`);
+    }
+  }
+  // A ring that crosses itself has no inside: wherever its outline starts, it runs the same way and is offset to the same side.
+  for (const offset of [0, '0.1stem']) {
+    const [outer, ...rest] = letters.hourglass(60), first = inlineGlyph([outer, ...rest]).plan('m-light', { offset });
+    for (let n = 1; n < 6; n++) {
+      const r = inlineGlyph([[...outer.slice(n), ...outer.slice(0, n)], ...rest]).plan('m-light', { offset });
+      assert.ok(r.ok, r.reason);
+      assert.equal(r.loops.length, first.loops.length);
+      for (const [k, l] of r.loops.entries()) {
+        assert.equal(l.length, first.loops[k].length, `the outline started at node ${n}: loop ${k} has the same points`);
+        for (const [m, q] of l.entries()) assert.ok(Math.hypot(q.x - first.loops[k][m].x, q.y - first.loops[k][m].y) < 1, `the outline started at node ${n}, offset ${offset}: loop ${k} point ${m} is where it was`);
+      }
+    }
+  }
+});
+
 test('#461 slice 2b: masters that join differently are refused, and the offset keeps its side in every master', () => {
   // The same eight points, read as a T in Light and as a bent stroke (a corner, no meet) in Bold.
   const H = INLINE_SHAPES.H[0];
