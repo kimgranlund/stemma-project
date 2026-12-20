@@ -51,6 +51,7 @@ const FACING = Math.cos((145 * Math.PI) / 180); // contacts less than 145° apar
 const JUMP = 4; // wall samples a partner may move between neighbours and still be the same wall
 const MIN_RUN = 2; // a run of fewer wall samples is noise at a junction
 const SOFT = 10; // degrees: a sample this much under CORNER may have a corner beside it
+const SHOULDER = 0.85; // of half the width: a blunter corner pairs with a sharp one when both lie at least this far to their own side of the axis
 const CORNER = 40; // degrees: a cap's corners turn this much, measured over reach (as flowLines.js does)
 
 /**
@@ -740,12 +741,11 @@ function branchOf(S, B, runs, runOf, paired, pa, pb, reach) {
       }
       // A terminal: the walls run on through the cap to its corners, or to its tip.
       const cap = [from, ...between(S, from, to), to];
-      const corners = capCorners(S, cap, reach);
+      const last = e === 0 ? 0 : a.length - 1, corners = shoulders(capCorners(S, cap, reach), a[last], b[last]);
       /** @type {Place} */
       let ca, cb;
       if (corners.length >= 2) { ca = corners[0]; cb = corners[corners.length - 1]; ends[e] = 'cut'; } else {
-        const k = e === 0 ? 0 : a.length - 1;
-        ca = cb = corners[0] ?? tipOf(cap.map(pos), a[k], b[k]); ends[e] = 'round';
+        ca = cb = corners[0] ?? tipOf(cap.map(pos), a[last], b[last]); ends[e] = 'round';
       }
       // e = 1: A runs on from its end to ca, B back from its start to cb (cap order is A to B).
       const upTo = (/** @type {Place} */ c) => [...cap.slice(0, Math.ceil(c.k)).map(pos), c.p], after = (/** @type {Place} */ c) => [c.p, ...cap.slice(Math.floor(c.k) + 1).map(pos)];
@@ -772,11 +772,11 @@ function between(S, i, j) {
 }
 
 /**
- * Places in a cap (a list of samples) where the outline turns CORNER° or more outward over reach;
+ * Places in a cap (a list of samples) where the outline turns CORNER - SOFT° or more outward over reach;
  * of corners closer than reach, the sharper one. A rounded corner is placed between the samples,
  * where it turns most, so two alike are read alike wherever the path starts.
  * @param {Samples} S @param {number[]} cap @param {number} reach
- * @returns {Place[]}
+ * @returns {(Place & { turn: number })[]}
  */
 function capCorners(S, cap, reach) {
   const L = S.loop[cap[0]], t = S.total[L], { pts, cum } = S.flat[L];
@@ -808,12 +808,27 @@ function capCorners(S, cap, reach) {
     const mid = (lo + hi) / 2, best = turnAt(s0 + mid);
     // A sharp corner is a sample of its own and keeps its place.
     if (best > turn + 0.01) { d = mid; turn = best; }
-    if (turn < CORNER) continue;
+    if (turn < CORNER - SOFT) continue;
     let at0 = k;
     if (d !== own[k]) { at0 = d < own[k] ? k - 1 : k; at0 += (d - own[at0]) / (own[at0 + 1] - own[at0]); }
     peaks.push({ k: at0, p: d === own[k] ? { x: S.x[cap[k]], y: S.y[cap[k]] } : at(s0 + d), d, turn });
   }
   return peaks.filter((c, i) => !peaks.some((o, j) => j !== i && Math.abs(o.d - c.d) <= reach && (o.turn > c.turn + 1e-9 || (Math.abs(o.turn - c.turn) <= 1e-9 && j < i))));
+}
+
+/**
+ * A cap's corners of CORNER° or more. Where there is one, the sharpest of the blunter ones joins it if the two
+ * lie at opposite walls: the softer shoulder of a lopsided cap, or the blunt corner of a steep cut, but not the cap's tip.
+ * @param {(Place & { turn: number })[]} found @param {Vec} a @param {Vec} b the last line across
+ * @returns {Place[]}
+ */
+function shoulders(found, a, b) {
+  const sharp = found.filter((c) => c.turn >= CORNER);
+  if (sharp.length !== 1) return sharp;
+  const ux = b.x - a.x, uy = b.y - a.y, half = (ux * ux + uy * uy) / 2;
+  const side = (/** @type {Place} */ c) => ((c.p.x - (a.x + b.x) / 2) * ux + (c.p.y - (a.y + b.y) / 2) * uy) / (half || 1);
+  const own = side(sharp[0]), other = found.filter((c) => c.turn < CORNER && side(c) * own < 0 && Math.min(Math.abs(side(c)), Math.abs(own)) >= SHOULDER).sort((c, d) => d.turn - c.turn)[0];
+  return other ? [sharp[0], other].sort((c, d) => c.k - d.k) : sharp;
 }
 
 /**
