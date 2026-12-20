@@ -46,6 +46,8 @@ const DEEP = 0.35; // deep ink lies at least this many stems from the outline
 const ARM = { corner: 40, wide: 0.5, deep: 0.2, bare: 0.75 };
 const CORNER = 30; // degrees: a centre line that turns more within CORNER_SPAN samples has a corner
 const CORNER_SPAN = 3;
+/** A jog: two opposite corners within this many stems, that together turn under this many degrees and step the line this many stems aside at most; the stems either side it is straightened over; the part of its least width the straight piece keeps; and how many stems away the next corner, or the stroke's end, is at least. */
+const JOG = { apart: 0.35, turn: 30, aside: 0.2, over: 0.5, keeps: 0.45, alone: 0.35 };
 const TOLERANCE = 0.5; // units the wall check forgives, for rounding
 
 export const inline = {
@@ -367,7 +369,7 @@ function readPart(paths, upm, where) {
     const cum = cumulative(st.points, st.closed), sorted = [...st.widths].sort((a, b) => a - b), median = sorted[sorted.length >> 1];
     return { ...st, cum, length: cum[cum.length - 1], median, usable: st.widths.map((w) => Math.min(w, CAP * median)), events: [], origin: 0, meets: [] };
   });
-  for (const st of strokes) st.events.push(...cornersOf(st));
+  for (const st of strokes) st.events.push(...cornersPastJogs(st, paths));
   const form = (/** @type {string} */ what, /** @type {Vec} */ at) => ({ reason: `the strokes of ${where} join in a way the inline cannot draw yet (${what}) near ${Math.round(at.x)}, ${Math.round(at.y)}` });
   for (const [ji, J] of j.joins.entries()) {
     const paired = sk.junctions[ji].ends.length - J.meet.length;
@@ -518,6 +520,55 @@ function originOf(st, hint) {
 }
 
 /**
+ * A stroke's corners, once each jog is straightened. Where an outline steps aside, as at the notch between a b's foot
+ * and its bowl, the centre line steps with it: two sharp corners one way and back, close together. The samples round
+ * such a pair move onto one straight piece, and their widths are read again from the outline (#683).
+ * @param {Stroke} st @param {any[]} paths the part's paths @returns {Event[]}
+ */
+function cornersPastJogs(st, paths) {
+  const { points: P, widths } = st, s = st.cum, events = cornersOf(st);
+  const where = events.map((e) => P.indexOf(e.at)); // a corner that was sharpened has a new point: -1
+  /** @type {{ points: P[], widths: number[] } | null} */ let moved = null;
+  /** @type {((p: P) => number) | null} */ let dist = null;
+  for (let i = 0; i + 1 < events.length; i++) {
+    const [a, b] = [where[i], where[i + 1]];
+    if (a < CORNER_SPAN || b < a || b > P.length - 1 - CORNER_SPAN || s[b] - s[a] > JOG.apart * st.median) continue;
+    // The turns are read from the runs either side: neighbouring samples at a corner can lie on one spot.
+    const u = turnAt(P[a - CORNER_SPAN], P[a], P[b]), v = turnAt(P[a], P[b], P[b + CORNER_SPAN]);
+    if (u * v >= 0 || Math.abs(u + v) > JOG.turn) continue;
+    const clear = (/** @type {Event | undefined} */ e, /** @type {number} */ k) => (e ? norm(e.at.x - P[k].x, e.at.y - P[k].y) / st.median : Infinity);
+    // On a ring the first corner follows the last.
+    const next = (/** @type {number} */ k) => events[k] ?? (st.closed && events.length > 2 ? events.at(k < 0 ? -1 : 0) : undefined);
+    const toStart = st.closed ? Infinity : s[a] / st.median, toEnd = st.closed ? Infinity : (s[P.length - 1] - s[b]) / st.median;
+    const before = Math.min(toStart, clear(next(i - 1), a)), after = Math.min(toEnd, clear(next(i + 2), b));
+    // A third corner beside the pair makes a jagged tip, and a pair at the stroke's end a hook: neither is a jog.
+    if (Math.min(before, after) < JOG.alone) continue;
+    // Half way to the next corner at most, so that corner keeps a straight run.
+    let lo = a, hi = b;
+    while (lo > 0 && s[a] - s[lo] < Math.min(JOG.over, before / 2) * st.median) lo--;
+    while (hi < P.length - 1 && s[hi] - s[b] < Math.min(JOG.over, after / 2) * st.median) hi++;
+    const line = P.slice(lo, hi + 1).map((p) => lineNearest(P[lo], P[hi], p));
+    if (line.some((q) => q.distance > JOG.aside * st.median)) continue;
+    dist ??= distanceToEdges(paths.map((p) => flattenPath(p, STEPS)), st.median);
+    const across = line.map((q) => 2 * /** @type {(p: P) => number} */ (dist)(q.point));
+    // In a deep notch the straight piece would run into the notch's wall.
+    if (Math.min(...across) < JOG.keeps * Math.min(...widths.slice(lo, hi + 1))) continue;
+    moved ??= { points: [...P], widths: [...widths] };
+    for (const [k, q] of line.entries()) { moved.points[lo + k] = q.point; moved.widths[lo + k] = across[k]; }
+  }
+  if (!moved) return events;
+  const cum = cumulative(moved.points, st.closed);
+  Object.assign(st, { ...moved, usable: moved.widths.map((w) => Math.min(w, CAP * st.median)), cum, length: cum[cum.length - 1] });
+  return cornersOf(st);
+}
+
+/** The turn at b on the way from a to c, in degrees. @param {P} a @param {P} b @param {P} c */
+function turnAt(a, b, c) {
+  const ux = b.x - a.x, uy = b.y - a.y, vx = c.x - b.x, vy = c.y - b.y;
+  return (Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy) * 180) / Math.PI;
+}
+
+/**
  * The corners inside a stroke: where its centre line turns more than CORNER° within CORNER_SPAN
  * samples either side, one per run of such samples. The skeleton rounds a corner off over a few
  * samples (and cuts a ring's corner where its path starts), so each corner is made sharp: the
@@ -530,14 +581,9 @@ function cornersOf(st) {
   const P = st.points, n = P.length, K = CORNER_SPAN;
   if (n < 2 * K + 1) return [];
   const wrap = (/** @type {number} */ i) => ((i % n) + n) % n;
-  const turn = (/** @type {number} */ i) => {
-    const a = P[wrap(i - K)], p = P[i], b = P[wrap(i + K)];
-    const ux = p.x - a.x, uy = p.y - a.y, vx = b.x - p.x, vy = b.y - p.y;
-    return (Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy) * 180) / Math.PI;
-  };
   const lo = st.closed ? 0 : K, hi = st.closed ? n : n - K;
   const t = new Float64Array(n);
-  for (let i = lo; i < hi; i++) t[i] = turn(i);
+  for (let i = lo; i < hi; i++) t[i] = turnAt(P[wrap(i - K)], P[i], P[wrap(i + K)]);
   const sharp = (/** @type {number} */ i) => i >= lo && i < hi && Math.abs(t[i]) > CORNER;
   // Runs of sharp samples turning one way; a ring's run may wrap past its first sample.
   let start = lo;
@@ -1151,8 +1197,7 @@ function missedArm(loops, strokes, sign) {
   for (const loop of loops) {
     const L = loop.filter((p, i) => { const q = loop[(i + 1) % loop.length]; return norm(q.x - p.x, q.y - p.y) > TOLERANCE; }), n = L.length;
     const corners = L.flatMap((p, i) => {
-      const a = L[(i + n - 1) % n], b = L[(i + 1) % n], ux = p.x - a.x, uy = p.y - a.y, vx = b.x - p.x, vy = b.y - p.y;
-      const turn = (sign * Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy) * 180) / Math.PI;
+      const turn = sign * turnAt(L[(i + n - 1) % n], p, L[(i + 1) % n]);
       return Math.abs(turn) > ARM.corner ? [{ p, out: turn > 0 }] : [];
     });
     for (let i = 0; corners.length >= 4 && i < corners.length; i++) {

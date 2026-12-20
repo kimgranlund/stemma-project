@@ -1522,6 +1522,37 @@ test('an arm too short to have a stroke is refused, named; a thin stub, a shallo
   }
 });
 
+test('a channel runs straight past the step where a b\'s foot meets its bowl, in every master; other corners stay (#683)', () => {
+  // A b with its stem 90 wide and its bowl's bottom level with the foot; a notch `deep` units high parts the two.
+  const b = (/** @type {number} */ deep, foot = 90 - deep / 4) => [[[0, 0], [foot, 0], [90, deep], [200, -10], [340, -10], [340, 440], [90, 440], [90, 700], [0, 700]], [[90, 90], [90, 350], [250, 350], [250, 80], [200, 80]]];
+  const layer = (/** @type {number[][][]} */ loops, id = 'm') => makeLayer('g', id, 500, loops.map((points) => ({ closed: true, points })));
+  const plan = (/** @type {number[][][]} */ loops) => /** @type {any} */ (inline.plan(layer(loops), 'shape:*', { width: 12 }, { unitsPerEm: 1000 }));
+  /** The steepest piece of the channel between the stem and the bowl, in degrees from level. @param {any} r */
+  const steepest = (r) => Math.max(...r.loops.flatMap((/** @type {any[]} */ l) => l.flatMap((p, i) => {
+    const q = l[(i + 1) % l.length], inside = (/** @type {any} */ v) => v.x > 55 && v.x < 215 && v.y < 80;
+    return inside(p) && inside(q) ? [(Math.atan2(Math.abs(q.y - p.y), Math.abs(q.x - p.x)) * 180) / Math.PI] : [];
+  })));
+  for (const deep of [0, 7, 10, 14, 18, 22, 26, 30, 34]) for (const back of [false, true]) {
+    const r = plan(b(deep).map((l) => (back ? [...l].reverse() : l)));
+    assert.equal(r.reason, undefined, `a notch ${deep} high${back ? ', wound the other way' : ''}`);
+    assert.ok(steepest(r) < 17, `a notch ${deep} high: ${steepest(r).toFixed(0)}° from level`);
+  }
+  // Two masters, one with a shallow notch and one with a deep one: the same contours and counts.
+  const layers = { Light: layer(b(7), 'Light'), Bold: layer(b(30), 'Bold') };
+  const [light, bold] = ['Light', 'Bold'].map((m) => /** @type {any} */ (inline.plan(/** @type {any} */ (layers)[m], 'shape:*', { width: 12 }, { unitsPerEm: 1000, glyphs: { g: { name: 'b', layers } }, master: { id: m, name: m } })));
+  assert.equal(bold.reason, undefined);
+  assert.deepEqual(bold.loops.map((/** @type {any[]} */ l) => l.length), light.loops.map((/** @type {any[]} */ l) => l.length));
+  // Corners that are no step stay: each shape is drawn, and its channel still turns where the ink does.
+  const drawn = (/** @type {number[][][]} */ loops, /** @type {string} */ what) => { const r = plan(loops); assert.equal(r.reason, undefined, what); return r.loops.flat(); };
+  drawn(b(40, 65), 'a wide notch too deep to run straight past');
+  drawn([[[0, 0], [150, 0], [170, 40], [190, 0], [400, -20], [400, 80], [0, 100]]], 'a nick, whose third corner comes back down');
+  drawn([[[0, 0], [80, 0], [95, 45], [115, 0], [400, 0], [400, 100], [0, 100]]], 'two corners further apart');
+  const dips = drawn([[[0, 0], [115, 0], [130, 60], [150, 0], [400, 30], [400, 130], [0, 100]]], 'two corners that leave the line turned');
+  assert.ok(dips.some((/** @type {any} */ p) => p.x > 145 && p.x < 180 && p.y < 53), 'the channel dips past the nick');
+  const rises = drawn([[[0, 0], [135, 0], [135, 35], [330, -45], [330, 20], [135, 100], [0, 100]]], 'a step a third of the bar high');
+  assert.ok(rises.some((/** @type {any} */ p) => p.y > 70), 'the channel rises to the step');
+});
+
 test('#461 slice 2b: forms the inline cannot draw, and shapes its checks refuse, each say why', () => {
   const plan = (/** @type {number[][][]} */ loops, params = {}) => /** @type {any} */ (inline.plan(makeLayer('g', 'm', 500, loops.map((points) => ({ closed: true, points }))), 'shape:*', params, { unitsPerEm: 1000 }));
   // An asterisk: three bars through one point.
