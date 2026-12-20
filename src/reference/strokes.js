@@ -312,8 +312,59 @@ function smoothed(chain, W, r = 3) {
   });
 }
 
+/**
+ * A free end set back on its stroke's line, in place. The thinned line of a square-cut slanted stroke hooks into a corner
+ * of the cut over its last width (#679). Where the stroke is straight before that and there is no ink outside its sides,
+ * the last points are laid on the line again, up to half a width short of the ink's edge.
+ * @param {XY[]} pts @param {boolean} last the end to set: the last point or the first @param {number} wide the stroke's width
+ * @param {(x: number, y: number) => boolean} inInk
+ * @returns {{ short: number, from: number } | null} how far the end now lies from the ink's edge and how many points were set, or null where it was left alone
+ */
+function straightened(pts, last, wide, inInk) {
+  const n = pts.length, at = (/** @type {number} */ k) => pts[last ? n - 1 - k : k];
+  const far = (/** @type {number} */ d) => { let k = 0; while (k < n - 1 && Math.hypot(at(k)[0] - at(0)[0], at(k)[1] - at(0)[1]) < d) k++; return k; };
+  const from = far(HOOK * wide);
+  // The line through the steady part, through its middle and along its main direction: over as many widths as stay straight,
+  // since the end lies beyond it and a short part gives a poor direction.
+  /** @type {{ mx: number, my: number, u: XY } | null} */
+  let line = null;
+  for (let widths = STEADY; widths <= LONG; widths++) {
+    const to = far((HOOK + widths) * wide), N = to - from + 1;
+    if (to >= n - 1 || N < 7) break;
+    let mx = 0, my = 0, xx = 0, xy = 0, yy = 0;
+    for (let k = from; k <= to; k++) { mx += at(k)[0] / N; my += at(k)[1] / N; }
+    for (let k = from; k <= to; k++) { const x = at(k)[0] - mx, y = at(k)[1] - my; xx += x * x; xy += x * y; yy += y * y; }
+    const t = Math.atan2(2 * xy, xx - yy) / 2, u = /** @type {XY} */ ([Math.cos(t), Math.sin(t)]);
+    let stray = 0;
+    for (let k = from; k <= to; k++) stray = Math.max(stray, Math.abs((at(k)[1] - my) * u[0] - (at(k)[0] - mx) * u[1]));
+    if (stray > STRAY) break;
+    line = { mx, my, u: (at(0)[0] - mx) * u[0] + (at(0)[1] - my) * u[1] < 0 ? [-u[0], -u[1]] : u };
+  }
+  if (!line) return null;
+  const { mx, my, u } = line, off = (/** @type {XY} */ p) => Math.abs((p[1] - my) * u[0] - (p[0] - mx) * u[1]);
+  if (off(at(0)) <= STRAY) return null;
+  // Out along the line to the ink's edge, then back half a width.
+  const s0 = (at(from)[0] - mx) * u[0] + (at(from)[1] - my) * u[1];
+  let edge = s0;
+  while (inInk(mx + u[0] * (edge + 0.5), my + u[1] * (edge + 0.5))) edge += 0.5;
+  // Ink beyond the stroke's own sides means it really bends there, or has a foot or a serif.
+  for (const side of [-1, 1]) for (let s = s0, seen = 0; s <= edge + wide / 2; s++) {
+    const o = side * (wide / 2 + BEYOND);
+    if (inInk(mx + u[0] * s - u[1] * o, my + u[1] * s + u[0] * o) && ++seen > 1) return null;
+  }
+  const tip = Math.max(s0, edge - wide / 2);
+  for (let k = 0; k < from; k++) { const s = s0 + ((tip - s0) * (from - k)) / from, p = at(k); p[0] = mx + u[0] * s; p[1] = my + u[1] * s; }
+  return { short: edge - tip, from };
+}
+
 /** @param {number} ax @param {number} ay @param {number} bx @param {number} by */
 const turnOf = (ax, ay, bx, by) => Math.abs(Math.atan2(ax * by - ay * bx, ax * bx + ay * by)) * 180 / Math.PI;
+
+const HOOK = 1.2; // widths from a free end within which a square cut bends the thinned line
+const BEYOND = 2; // pixels outside a stroke's sides where ink means it bends
+const STEADY = 1; // widths of stroke before that which must be straight
+const LONG = 4; // widths of stroke at most that its line is taken from
+const STRAY = 1; // pixels off its line that a straight stroke may stray
 
 /**
  * Where a centre line needs nodes: its ends, its corners, and its horizontal and vertical extremes,
@@ -565,6 +616,7 @@ export function readStrokes(mask, W, H, box, tf, { maxHole = 60, minInk = 80, re
   // A pixel's place is its centre, half a pixel in from the corner its index names (#677).
   /** @param {XY} p */
   const U = (p) => { const u = tf.toUnits({ x: p[0] + box.x0 + 0.5, y: p[1] + box.y0 + 0.5 }); return /** @type {XY} */ ([u.x, u.y]); };
+  const inInk = (/** @type {number} */ x, /** @type {number} */ y) => { const i = Math.round(x), j = Math.round(y); return i >= 0 && j >= 0 && i < w && j < h && ink[j * w + i] === 1; };
   const read = [];
   for (let chain of chains) {
     const loop = isLoop(chain);
@@ -582,11 +634,21 @@ export function readStrokes(mask, W, H, box, tf, { maxHole = 60, minInk = 80, re
     }
     let pts = smoothed(chain, w);
     let along = chain.map((p) => 2 * dist[p]);
+    const typical = [...along].sort((a, b) => a - b)[along.length >> 1];
+    /** How far each end lies from the ink's edge, where it was set straight. @type {(number | null)[]} */
+    const short = [0, 1].map((end) => {
+      const set = !loop && free(chain[end ? chain.length - 1 : 0]) ? straightened(pts, end === 1, typical, inInk) : null;
+      if (!set) return null;
+      // The width read in the hook is a corner's, not the stroke's: it is the width where the straight part starts.
+      const n = along.length, w0 = along[end ? n - 1 - set.from : set.from];
+      for (let k = 0; k < set.from; k++) along[end ? n - 1 - k : k] = w0;
+      return set.short;
+    });
     // Thinning stops a free end about half a width short of the ink's edge; a butt cap needs it back.
     if ((reach[0] || reach[1]) && !loop) {
       const out = (/** @type {number} */ end) => {
         const n = pts.length, a = end ? pts[n - 1] : pts[0], b = end ? pts[Math.max(0, n - 7)] : pts[Math.min(n - 1, 6)];
-        const u = unit([a[0] - b[0], a[1] - b[1]]), d = dist[end ? chain[chain.length - 1] : chain[0]];
+        const u = unit([a[0] - b[0], a[1] - b[1]]), d = short[end] ?? dist[end ? chain[chain.length - 1] : chain[0]];
         return Array.from({ length: Math.round(d) }, (_, k) => /** @type {XY} */ ([a[0] + u[0] * (k + 1), a[1] + u[1] * (k + 1)]));
       };
       const head = reach[0] && free(chain[0]) ? out(0).reverse() : [], tail = reach[1] && free(chain[chain.length - 1]) ? out(1) : [];

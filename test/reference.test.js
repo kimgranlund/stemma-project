@@ -367,6 +367,59 @@ test('#677: strokes are placed from pixel centres, so a level or upright stroke 
       assert.ok(off <= (w % 2 ? 0.05 : 0.55), `${w} pixels wide, ${upright ? 'upright' : 'level'}: ${off} pixels off`);
     }
   }
+  // The half pixel is the image's, so it is scaled and turned over with the rest: 2 units a pixel, y up.
+  const m = new Uint8Array(N * N);
+  for (let a = 10; a < 110; a++) for (let b = 40; b < 49; b++) m[b * N + a] = 1;
+  const { strokes } = readStrokes(m, N, N, { x0: 0, y0: 0, x1: N, y1: N }, { scale: 2, toUnits: (/** @type {{ x: number, y: number }} */ p) => ({ x: 2 * p.x, y: 700 - 2 * p.y }) });
+  for (const p of strokes[0].points) assert.ok(Math.abs(Number(p[1]) - (700 - 2 * 44.5)) < 0.1, `the level stroke's line at y ${p[1]}`);
+});
+
+test('#679: the square or slanted end of a straight stroke is read on its axis, and a real bend is kept', async () => {
+  const { readStrokes } = await import('../src/reference/strokes.js');
+  const N = 260, tf = { scale: 1, toUnits: (/** @type {{ x: number, y: number }} */ p) => p };
+  /** @param {(a: number, b: number) => boolean} ink along and across the axis @param {number} deg @param {[boolean, boolean]} reach */
+  const ends = (ink, deg, reach) => {
+    const c = Math.cos((deg * Math.PI) / 180), s = Math.sin((deg * Math.PI) / 180), m = new Uint8Array(N * N);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const dx = x + 0.5 - 130, dy = y + 0.5 - 130; m[y * N + x] = ink(dx * c + dy * s, dy * c - dx * s) ? 1 : 0; }
+    const { strokes } = readStrokes(m, N, N, { x0: 0, y0: 0, x1: N, y1: N }, tf, { reach });
+    assert.equal(strokes.length, 1);
+    const pts = strokes[0].points.map((p) => ({ along: (Number(p[0]) - 130) * c + (Number(p[1]) - 130) * s, off: Math.abs((Number(p[1]) - 130) * c - (Number(p[0]) - 130) * s) }));
+    return { nodes: pts.length, first: pts[0], last: pts[pts.length - 1], width: strokes[0].width, widths: strokes[0].widths };
+  };
+  for (const deg of [20, 35, 70, 160]) for (const w of [16, 30]) for (const cut of [0, 20]) for (const butt of deg === 70 ? [false, true] : [false]) {
+    const skew = Math.tan((cut * Math.PI) / 180), name = `${deg}°, ${w} wide, cut ${cut}°, ${butt ? 'butt' : 'plain'}`;
+    const r = ends((a, b) => Math.abs(b) <= w / 2 && Math.abs(a - b * skew) <= 80, deg, [butt, butt]);
+    assert.equal(r.nodes, 2, `${name}: ${r.nodes} nodes`);
+    for (const e of [r.first, r.last]) {
+      assert.ok(e.off < 1.6, `${name}: an end ${e.off} off the axis`);
+      assert.ok(Math.abs(Math.abs(e.along) - (butt ? 80 : 80 - w / 2)) < 2.6, `${name}: an end at ${e.along} along it`);
+    }
+  }
+  // A stroke that really turns 45° over its last half width: there is ink outside the straight stroke's sides.
+  const w = 24, foot = (/** @type {number} */ a, /** @type {number} */ b) => { const t = Math.max(0, Math.min(12, ((a - 60) + b) / Math.SQRT2)); return Math.hypot(a - 60 - t / Math.SQRT2, b - t / Math.SQRT2) <= w / 2; };
+  const bent = ends((a, b) => (Math.abs(b) <= w / 2 && a >= -80 && a <= 60) || foot(a, b), 20, [false, false]);
+  assert.ok(Math.max(bent.first.off, bent.last.off) > 5, `a real bend was flattened: ${JSON.stringify(bent)}`);
+  // A bend of 35° with a leg of one and a half widths: no straight width lies before the end, so it is not laid on a line across the bend.
+  const cos = Math.cos((35 * Math.PI) / 180), sin = Math.sin((35 * Math.PI) / 180);
+  const leg = ends((a, b) => (Math.abs(b) <= 13 && a >= -80 && a <= 40) || (Math.abs(b * cos - (a - 40) * sin) <= 13 && (a - 40) * cos + b * sin >= 0 && (a - 40) * cos + b * sin <= 39), 20, [true, true]);
+  assert.ok([leg.first, leg.last].some((e) => Math.hypot(e.along - (40 + 39 * cos), e.off - 39 * sin) < 2.5), `the leg's end: ${JSON.stringify(leg)}`);
+  // An end laid straight takes the stroke's width, not the corner's it was read in, and so do the points that carry it out to the edge.
+  const steep = ends((a, b) => Math.abs(b) <= 17 && Math.abs(a - b * Math.tan((40 * Math.PI) / 180)) <= 80, 45, [true, true]);
+  assert.ok(Math.abs(steep.width - 34) < 3, `a stroke 34 wide cut 40° at both ends reads ${steep.width} wide`);
+  // A stroke that tapers from 26 to 22: a line taken from one width of it pointed the ends 11 pixels off.
+  const taper = ends((a, b) => Math.abs(a) <= 75 && Math.abs(b) <= 13 - (a + 75) / 75, 25, [true, true]);
+  for (const e of [taper.first, taper.last]) assert.ok(e.off < 1.6, `a tapered stroke's end ${e.off} off its axis`);
+  // A V with level tops, its arms about 24 wide there: the tops read as the arm does, where the corner's width was 16.
+  const outline = [[40, 20], [68.1, 20], [130, 171.3], [191.9, 20], [220, 20], [130, 240]], v = new Uint8Array(N * N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    let inside = false;
+    for (let i = 0, j = outline.length - 1; i < outline.length; j = i++) { const [x0, y0] = outline[j], [x1, y1] = outline[i]; if ((y0 > y + 0.5) !== (y1 > y + 0.5) && x + 0.5 < ((x1 - x0) * (y + 0.5 - y0)) / (y1 - y0) + x0) inside = !inside; }
+    v[y * N + x] = inside ? 1 : 0;
+  }
+  for (const s of readStrokes(v, N, N, { x0: 0, y0: 0, x1: N, y1: N }, tf, { reach: [true, true] }).strokes) {
+    const tops = s.points.filter((p) => p[2] !== 'o').flatMap((p, i) => (Number(p[1]) < 40 ? [s.widths?.[i] ?? s.width] : []));
+    for (const top of tops) assert.ok(Math.abs(Number(top) - 24) < 3, `a V's top reads ${top} wide`);
+  }
 });
 
 // Issue #499: parallel lines are measured across them, so a hatch can be rebuilt at their angle, pitch and weight.
