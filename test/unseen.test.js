@@ -263,19 +263,20 @@ test('a step that changes many glyphs is one line; undone, it goes, and a master
   const { chat, told } = chatOf(s, []);
   await chat.send('look');
   const names = Object.keys(s.font.glyphs);
+  const hs = Array.from({ length: 30 }, (_, i) => `h${i}`).join(', ');
   const many = Array.from({ length: 30 }, (_, i) => ({ op: 'createGlyph', args: { glyph: `h${i}`, unicodes: [`E1${i.toString(16).padStart(2, '0')}`] } }));
   s.tools.edit(many, { why: 'Set', propose: false });
   if (s.state.proposals.size) s.tools.commit([...s.state.proposals.keys()].at(-1));
   assert.equal(Object.keys(s.font.glyphs).length, names.length + 30);
   await chat.send('go on');
-  assert.deepEqual(told(1), ['- 30 glyphs changed: h0, h1, h2, h3 and 26 more (Set)']);
+  assert.deepEqual(told(1), [`- 30 glyphs added: ${hs} (Set)`]);
   await runCommand(s, 'undo');
   await runCommand(s, 'redo');
   await chat.send('and now');
   assert.equal(told(2), null, 'undone and redone, it is where it was');
   await runCommand(s, 'undo');
   await chat.send('and now');
-  assert.deepEqual(told(3), ['- 30 glyphs changed: h0, h1, h2, h3 and 26 more (undone: Set)']);
+  assert.deepEqual(told(3), [`- 30 glyphs deleted: ${hs} (undone: Set)`]);
   s.tools.edit([{ op: 'addMaster', args: { name: 'Wide', location: { wght: 900 } } }], { why: 'Wide' });
   await chat.send('and now');
   assert.deepEqual(told(4), ['- Wide: added (Wide)', '- font: axes and instances changed (Wide)']);
@@ -302,4 +303,31 @@ test('the list costs little in a large font: no work with nothing on it, and one
   unseen.moved({ label: 'Wide', glyphs: Object.fromEntries(Object.keys(was).map((n) => [n, { before: was[n], after: now[n] }])), masters: { before: masters, after: wide } }, 'redo', false);
   assert.deepEqual(unseen.tell()?.split('\n').slice(1), ['- Wide: added (Wide)']);
   assert.equal(unseen.tell(), null);
+});
+
+test('a line says each kind of change in it, however many there are, so nothing told goes unsaid', async () => {
+  const s = fresh();
+  const { chat, told } = chatOf(s, []);
+  await chat.send('look');
+  const names = Object.keys(s.font.glyphs).slice(0, 4);
+  for (let i = 0; i < 9; i++) await runCommand(s, `edit setKerningGroup glyphs=["${names[i % names.length]}"] side=${i % 2 ? 'left' : 'right'} group=${'group'.repeat(8)}${i} --master Light -- Group ${i}`);
+  await runCommand(s, 'edit setMaster master=Light metrics={"xHeight":510} -- Taller');
+  await chat.send('go on');
+  const light = told(1)?.find((/** @type {string} */ l) => l.startsWith('- Light: ')) ?? '';
+  assert.match(light, /^- Light: \d+ kerning groups changed: .* and \d+ more; x-height 500 to 510 \(/);
+  assert.ok(!light.includes('…'), light);
+  await chat.send('and now');
+  assert.equal(told(2), null);
+});
+
+test('a step over more than 100 glyphs names 100 and counts the rest', () => {
+  const { font } = fresh();
+  const glyph = (/** @type {number} */ i, /** @type {number} */ width) => ({ ...font.glyphs.n, id: `g${i}`, name: `g${i}`, layers: { 'm-light': { ...font.glyphs.n.layers['m-light'], width } } });
+  const step = (/** @type {number} */ n) => ({ label: 'Wide', glyphs: Object.fromEntries(Array.from({ length: n }, (_, i) => [`g${i}`, { before: glyph(i, 600), after: glyph(i, 700) }])) });
+  const { held, unseen, lines } = listOf(font);
+  held.font = /** @type {any} */ ({ ...font, glyphs: Object.fromEntries(Array.from({ length: 120 }, (_, i) => [`g${i}`, glyph(i, 700)])) });
+  unseen.moved(step(120), 'redo', false);
+  assert.match(lines()?.[0] ?? '', /^- 120 glyphs changed: g0, g1, .*, g99 and 20 more \(Wide\)$/);
+  unseen.moved(step(20), 'redo', false);
+  assert.equal(lines()?.at(-1), '- and 10 more changes, listed next time.', 'up to 20 glyphs have a line each');
 });

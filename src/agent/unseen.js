@@ -22,8 +22,10 @@ const LINES = 10;
 const NAMED = 4;
 /** A step that changes more glyphs than this is one change, named as a whole, so the list and the work stay small in a large font. */
 const MANY = 20;
-/** How long one name, label or value, and one line, may be. */
-const WORDS = 60, LINE = 400;
+/** How long one name, label or value may be. A line is never cut, since all it stands for counts as told: past NAMED it counts. */
+const WORDS = 60;
+/** How many glyphs a step that changed many names. */
+const GLYPHS = 100;
 const SEP = '\u0000';
 const key = (/** @type {string[]} */ ...parts) => parts.join(SEP);
 
@@ -129,7 +131,7 @@ function stepValues(step, way) {
     if (sides[to]) byId.set(sides[to].id, { ...byId.get(sides[to].id), b: sides[to] });
   }
   const changed = [...byId.entries()].filter(([, { a, b }]) => touched(a, b, without));
-  if (changed.length > MANY) out.set(key('many', manyId(step)), { state: way === 'redo' ? 'undone' : 'done', glyphs: new Map(changed.map(([id, { a, b }]) => [id, (b ?? a).name])) });
+  if (changed.length > MANY) out.set(key('many', manyId(step)), { state: way === 'redo' ? 'undone' : 'done', how: changed.every(([, { a }]) => !a) ? 'added' : changed.every(([, { b }]) => !b) ? 'deleted' : 'changed', glyphs: new Map(changed.map(([id, { a, b }]) => [id, (b ?? a).name])) });
   else for (const [, { a, b }] of changed) add(changedValues(glyphValues(a, b), glyphValues(b, a)));
   if (step.masters) add(changedValues(masterValues(step.masters[from], step.masters[to]), masterValues(step.masters[to], step.masters[from])));
   for (const k of step.meta?.keys ?? []) out.set(key('font', k), step.meta[from]?.[k]);
@@ -232,8 +234,8 @@ const clean = (t, max = WORDS) => {
   return line.length > max || t.length > max * 4 ? `${line.slice(0, max - 1)}…` : line;
 };
 const num = (/** @type {any} */ v) => (typeof v === 'number' ? String(Math.round(v * 100) / 100) : v == null ? 'none' : typeof v === 'string' ? clean(v) : null);
-/** The first few, then a count. @param {string[]} list @param {string} [what] */
-const some = (list, what = 'more') => (list.length > NAMED ? `${list.slice(0, NAMED).map((x) => clean(x)).join(', ')} and ${list.length - NAMED} ${what}` : list.map((x) => clean(x)).join(', '));
+/** The first few, then a count. @param {string[]} list @param {number} [most] */
+const some = (list, most = NAMED) => (list.length > most ? `${list.slice(0, most).map((x) => clean(x)).join(', ')} and ${list.length - most} more` : list.map((x) => clean(x)).join(', '));
 
 /** The stored fields whose names are the code's, in words. @type {Record<string, string>} */
 const FIELD_WORDS = { familyName: 'family name', defaultMaster: 'default master', designspace: 'axes and instances', system: 'type system', derivedStyles: 'derived styles', metricsKeys: 'spacing links', dir: 'direction', intermediates: 'intermediate layers' };
@@ -267,27 +269,39 @@ function unseenLines(open, font) {
     // A master's number or font info in Glyphs' words, without the master's name, which the line opens with.
     const label = (/** @type {string[]} */ p) => fieldLabel(font, ['masters', master, ...p].join('/')).replace(`${masterName(master)} `, '');
     const why = [...new Set(keys.flatMap((k) => /** @type {Item} */ (open.get(k)).why))];
-    return { text: `${clean(`${head && `${head}: `}${changeText(parts, label)}`, LINE)} (${some(why)})`, keys };
+    return { text: `${head && `${head}: `}${changeText(parts, label)} (${some(why)})`, keys };
   });
 }
+
+/** What more than NAMED of one kind are called. @type {Record<string, string>} */
+const KINDS = { kerning: 'kerning pairs', groups: 'kerning groups', metrics: 'metrics', zones: 'zones', location: 'axis positions', fontinfo: 'font info values', lib: 'settings', field: 'fields', font: 'fields', other: 'fields' };
 
 /** What changed in one glyph, layer or master. @param {[string[], Item & { now: any }][]} parts @param {(parts: string[]) => string} fieldWords @returns {string} */
 function changeText(parts, fieldWords) {
   const many = parts.find(([p]) => p[0] === 'many');
-  if (many) return `${many[1].was.glyphs.size} glyphs changed: ${some([...many[1].was.glyphs.values()])}`;
+  if (many) return `${many[1].was.glyphs.size} glyphs ${many[1].was.how}: ${some([...many[1].was.glyphs.values()], GLYPHS)}`;
   const all = parts.find(([p]) => !p.length || p[0] === 'all');
   if (all) return all[1].now === undefined ? 'deleted' : all[1].was === undefined ? 'added' : 'redrawn or renumbered, so its point ids name other points';
   const of = (/** @type {string} */ kind) => parts.filter(([p]) => p[0] === kind);
   const out = [];
+  const wordsOf = (/** @type {string[]} */ [kind, a = '', b = '']) => {
+    if (['metrics', 'zones', 'location', 'fontinfo', 'lib'].includes(kind)) return clean(fieldWords([kind, a]));
+    if (kind === 'kerning') return `kerning ${clean(a)} ${clean(b)}`;
+    if (kind === 'groups') return `kerning group ${clean(a)}`;
+    if (['field', 'font', 'other'].includes(kind)) return FIELD_WORDS[a] ?? clean(a);
+    return kind === 'order' ? 'glyph order' : clean(kind);
+  };
   for (const [p, { was, now }] of parts) {
-    const label = { width: 'width', field: FIELD_WORDS[p[1]] ?? p[1], font: FIELD_WORDS[p[1]] ?? p[1], kerning: `kerning ${clean(p[1] ?? '')} ${clean(p[2] ?? '')}`, groups: `kerning group ${clean(p[1] ?? '')}`, other: FIELD_WORDS[p[1]] ?? p[1], order: 'glyph order' }[p[0]]
-      ?? (['metrics', 'zones', 'location', 'fontinfo', 'lib'].includes(p[0]) ? clean(fieldWords(p)) : undefined);
-    if (p[0] === 'kerning' && of('kerning').length > NAMED) continue;
+    const label = wordsOf(p);
     if (['path', 'point', 'component', 'anchor', 'treatment'].includes(p[0])) continue;
     const a = num(was), b = num(now);
-    out.push(a != null && b != null ? `${label ?? clean(p[0])} ${a} to ${b}` : `${label ?? clean(p[0])} changed`);
+    const alike = of(p[0]);
+    if (alike.length > NAMED) {
+      if (alike[0][0] === p) out.push(`${alike.length} ${KINDS[p[0]] ?? p[0]} changed: ${some(alike.map(([q]) => (['kerning', 'groups'].includes(q[0]) ? q.slice(1).join(' ') : wordsOf(q))))}`);
+      continue;
+    }
+    out.push(a != null && b != null ? `${label} ${a} to ${b}` : `${label} changed`);
   }
-  if (of('kerning').length > NAMED) out.push(`${of('kerning').length} kerning pairs changed`);
   // A path's points are told by their path when it came or went.
   const paths = of('path');
   const listed = new Set(paths.filter(([, i]) => !i.was || !i.now).flatMap(([, i]) => (i.was ?? i.now).points));
