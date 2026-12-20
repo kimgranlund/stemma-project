@@ -109,6 +109,8 @@ export function createSampleBook({ samples = [], builds = [] } = {}) {
       return out;
     },
     get: find,
+    /** The sample a save under this name would replace, or undefined. @param {unknown} name */
+    under: (name) => book.get(String(name ?? '').trim().toLowerCase()),
     delete(name) { const s = find(name); book.delete(s.name.toLowerCase()); if (view?.sample === s.name) view = null; return s; },
     /** Show a sample; the view it replaces is kept for cancel. */
     recall(name, { occurrence = null, font = null } = {}) {

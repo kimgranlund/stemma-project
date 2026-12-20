@@ -13,6 +13,9 @@ import { readSources } from '../src/store/ufo.js';
 import { exportTargets } from '../src/export/sources.js';
 import { createSession } from '../src/agent/session.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
+import { createModelTools } from '../src/tools/modelTools.js';
+import { registry } from '../src/kernel/index.js';
+import { annotationsOf } from '../src/doors/mcp.js';
 import { createFileService } from '../src/store/files.js';
 import { textCharacters } from '../src/core/text.js';
 
@@ -309,3 +312,27 @@ test('samples: the Proof mark follows a resave, starts from no letter, and never
   assert.ok(seen.every((v) => v === 'null'), `no emit during the open saw the old sample: ${seen.join(', ')}`);
 });
 
+test('samples: a caller whose edits are held as proposals may save a new one, not replace or delete one (#701)', async () => {
+  const tools = createModelTools(registry);
+  const { session, files } = setup();
+  const save = (by, name, text) => tools.dispatch(session, 'sample', { action: 'save', name, text }, { by });
+  files.sample({ action: 'save', name: 'Mine', text: 'nnn' });
+  for (const by of ['mcp', 'web']) {
+    for (const name of ['Mine', 'MINE', ' mine ']) {
+      const r = await save(by, name, 'ooo');
+      assert.ok(r.isError, `${by} is refused, whatever the case of the name or the spaces around it`);
+      assert.match(String(r.content), /may not save over the sample "Mine"; give the new one another name/);
+    }
+    assert.equal((await save(by, `from ${by}`, 'ooo')).isError, false, `${by} may save a new one`);
+    assert.throws(() => session.asCaller(by, () => files.sample({ action: 'delete', name: 'Mine' })), /may not delete a saved sample/);
+  }
+  assert.equal(files.samples.get('Mine').text, 'nnn', 'the designer\'s sample is as it was');
+  for (const by of ['ci', 'agent', 'shell', 'person']) assert.equal((await save(by, 'Mine', by)).isError, false, `${by} may save over it`);
+  assert.equal(files.samples.get('Mine').text, 'person');
+  files.sample({ action: 'delete', name: 'Mine' });
+
+  // Saving keeps something, so a host is not told the tool only reads; the words the model reads stay as they were.
+  assert.equal(annotationsOf(tools.effect('sample'), tools.writes('sample')).readOnlyHint, false);
+  assert.equal(annotationsOf(tools.effect('find'), tools.writes('find')).readOnlyHint, true);
+  assert.match(tools.definitions().find((t) => t.name === 'sample')?.description ?? '', /Effect: read-only\./);
+});

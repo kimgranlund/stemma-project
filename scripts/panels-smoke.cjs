@@ -378,6 +378,8 @@ async function run(browser, scheme) {
     ok(`${scheme}: Samples deletes the sample`);
     const left = await page.waitForFunction((sel) => document.activeElement !== document.body && document.querySelector(sel).contains(document.activeElement), S, { timeout: 2000 }).then(() => true, () => false);
     check(left, `${scheme}: Samples keeps focus inside after a delete`);
+    const lines = await page.evaluate(() => window.stemma.session.state.script.map((e) => e.line).filter((l) => /^sample /.test(l)));
+    check(['sample save smoke ', 'sample recall smoke', 'sample cancel', 'sample delete smoke'].every((l) => lines.some((x) => x.startsWith(l))), `${scheme}: Samples writes its saves, recalls and deletes to the session script`, JSON.stringify(lines));
     // A held Enter deletes one sample, not the list; and the last Delete keeps focus inside when the Name field is disabled.
     for (const name of ['one', 'two', 'three']) {
       await page.fill(`${S} input[name="name"]`, name);

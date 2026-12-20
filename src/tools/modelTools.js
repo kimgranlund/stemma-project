@@ -441,7 +441,9 @@ function specs(registry) {
     {
       // After recipes, so the earlier definitions keep their cache prefix.
       name: 'sample',
+      // It never changes the font, as its description tells the model, but save keeps a sample: writes tells a host so.
       effect: 'read-only',
+      writes: true,
       description: 'Saved proof samples (view state, never an undo step) and comparison with a built font. save: a named sample of literal text, with size, direction, language, feature switches and an active occurrence ("last E", "2 E" or an index into the characters). list. recall: show a sample in the Proof scene; cancel puts back what showed before. next and prev: step the active occurrence. compare: the sample (or text) in the saved source against the exact bytes of the last build, named by SHA-256 digest; it reports the glyph, advance and offset to the next glyph of each character on both sides, characters the binary lacks, and whether the build is stale or superseded by a later build of the same file name. No shaping engine runs: it measures a sequence of advances. trace: the Proof\'s simulated calt for text (default the Proof\'s own text), one row per glyph with input, context, rule, output and origin; simulated, not the built font.',
       input_schema: {
         type: 'object',
@@ -776,7 +778,17 @@ export function createModelTools(registry, { needs: standIn = {} } = {}) {
     return [...list];
   };
 
-  return { names: () => [...byName.keys()], definitions, checkInput, cliLine, dispatch, act, effect: (n) => byName.get(n)?.effect, needs };
+  /**
+   * Whether a tool keeps anything in the project: every effect but read-only does, and so does a read-only
+   * tool that declares writes. For the hints a host reads (src/doors/); not in definitions(), so the model's tool list is unchanged.
+   * @param {string} n
+   */
+  const writes = (n) => {
+    const t = /** @type {{ effect: string, writes?: boolean } | undefined} */ (byName.get(n));
+    return !!t && (t.writes === true || t.effect !== 'read-only');
+  };
+
+  return { names: () => [...byName.keys()], definitions, checkInput, cliLine, dispatch, act, effect: (n) => byName.get(n)?.effect, writes, needs };
 }
 
 /**
