@@ -57,11 +57,13 @@ const CORNER = 40; // degrees: a cap's corners turn this much, measured over rea
 /**
  * The skeleton of one part: an outer path and the counters inside it.
  * @param {any[]} paths the outer path first, then its counters
- * @param {{ spacing: number, reach: number }} o sample spacing and the length a corner's turn is measured over
+ * @param {{ spacing: number, reach: number, blunt?: boolean }} o sample spacing, the length a corner's turn is measured over, and
+ *   whether a blunter corner may pair with a clear one at a cap: for an inline, which follows the middle of the ends; strands
+ *   run into a cap's corners, and one cut more steeply than its stem holds no room for them
  * @returns {{ branches: Branch[], junctions: Junction[], balls: Balls } | { reason: string }} balls: the inscribed ball at
  *   every outline sample (centres cx, cy and radii r), whose union is the ink, for a caller that checks what its strokes cover
  */
-export function skeletonOf(paths, { spacing, reach }) {
+export function skeletonOf(paths, { spacing, reach, blunt = false }) {
   const S = sampleLoops(paths, spacing);
   if (S.n < 8) return { reason: 'the shape is too small to follow' };
   const B = balls(S);
@@ -88,7 +90,7 @@ export function skeletonOf(paths, { spacing, reach }) {
   const paired = new Set(pairs.flat());
   // Wall A is the run that comes first along the paths; the branch runs forward along it.
   const ordered = pairs.map(([p, q]) => (before(runs[p], runs[q]) ? [p, q] : [q, p])).sort((x, y) => (before(runs[x[0]], runs[y[0]]) ? -1 : 1));
-  const raw = ordered.map(([p, q]) => branchOf(S, B, runs, runOf, paired, p, q, reach));
+  const raw = ordered.map(([p, q]) => branchOf(S, B, runs, runOf, paired, p, q, reach, blunt));
   // Ends that meet at a junction: their end lines lie within each other's balls.
   const ends = raw.flatMap((b, k) => b.endBalls.map((ball, side) => ({ k, side, ball }))).filter((e) => e.ball);
   /** @type {number[]} */
@@ -144,12 +146,11 @@ export function skeletonOf(paths, { spacing, reach }) {
 
 /**
  * What must match between masters for their strands to correspond: each branch's ends and the
- * loops its walls run along, in order. A cut and a round terminal count as one kind: every reader gives both the
- * same points, and one soft cap can read as either at two stem widths.
+ * loops its walls run along, in order.
  * @param {{ branches: Branch[] }} sk
+ * @param {(end: string) => string} [kind] how an end is named; a reader that draws two kinds alike gives them one name
  */
-export function signature(sk) {
-  const kind = (/** @type {string} */ end) => (end === 'cut' || end === 'round' ? 'open' : end);
+export function signature(sk, kind = (end) => end) {
   return sk.branches.map((b) => (b.closed ? `ring ${b.walls.join('/')}` : `${b.ends.map(kind).join('-')} ${b.walls.join('/')}`)).join(', ');
 }
 
@@ -660,9 +661,9 @@ const before = (p, q) => p.key < q.key;
  * One branch from its two walls: the lines across it, the kind of each end, and the ball at each
  * end that is a junction.
  * @param {Samples} S @param {Balls} B @param {Run[]} runs @param {Int32Array} runOf @param {Set<number>} paired
- * @param {number} pa @param {number} pb @param {number} reach
+ * @param {number} pa @param {number} pb @param {number} reach @param {boolean} blunt
  */
-function branchOf(S, B, runs, runOf, paired, pa, pb, reach) {
+function branchOf(S, B, runs, runOf, paired, pa, pb, reach, blunt) {
   const A = runs[pa], Bw = runs[pb];
   const pos = (/** @type {number} */ i) => ({ x: S.x[i], y: S.y[i] });
   const closed = A.cyclic && Bw.cyclic;
@@ -742,7 +743,7 @@ function branchOf(S, B, runs, runOf, paired, pa, pb, reach) {
       }
       // A terminal: the walls run on through the cap to its corners, or to its tip.
       const cap = [from, ...between(S, from, to), to];
-      const last = e === 0 ? 0 : a.length - 1, corners = shoulders(capCorners(S, cap, reach), a[last], b[last]);
+      const last = e === 0 ? 0 : a.length - 1, corners = shoulders(capCorners(S, cap, reach), a[last], b[last], blunt);
       /** @type {Place} */
       let ca, cb;
       if (corners.length >= 2) { ca = corners[0]; cb = corners[corners.length - 1]; ends[e] = 'cut'; } else {
@@ -821,11 +822,12 @@ function capCorners(S, cap, reach) {
  * A cap's corners of CORNER° or more. Where there is one, the sharpest of the blunter ones joins it if the two
  * lie at opposite walls: the softer shoulder of a lopsided cap, or the blunt corner of a steep cut, but not the cap's tip.
  * @param {(Place & { turn: number })[]} found @param {Vec} a @param {Vec} b the last line across
+ * @param {boolean} blunt whether a blunter one may join
  * @returns {Place[]}
  */
-function shoulders(found, a, b) {
+function shoulders(found, a, b, blunt) {
   const sharp = found.filter((c) => c.turn >= CORNER);
-  if (sharp.length !== 1) return sharp;
+  if (!blunt || sharp.length !== 1) return sharp;
   const ux = b.x - a.x, uy = b.y - a.y, half = (ux * ux + uy * uy) / 2;
   const side = (/** @type {Place} */ c) => ((c.p.x - (a.x + b.x) / 2) * ux + (c.p.y - (a.y + b.y) / 2) * uy) / (half || 1);
   const own = side(sharp[0]), other = found.filter((c) => c.turn < CORNER && side(c) * own < 0 && Math.min(Math.abs(side(c)), Math.abs(own)) >= SHOULDER).sort((c, d) => d.turn - c.turn)[0];

@@ -1048,7 +1048,7 @@ test('#514: P and b keep their whole bowl, and an X is two strokes that cross, f
 
 test('#675: a blunter shoulder pairs with a clear corner at the other wall, from any start node, and a tip does not', () => {
   const starts = (/** @type {any[][]} */ p) => p.flatMap((c, i) => (c[2] === 'o' ? [] : [makeLayer('g', 'm', 600, [{ closed: true, points: [...p.slice(i), ...p.slice(0, i)] }])]));
-  const branch = (/** @type {any} */ layer) => /** @type {any} */ (skeletonOf(layer.paths, { spacing: 8, reach: 10 })).branches[0];
+  const branch = (/** @type {any} */ layer) => /** @type {any} */ (skeletonOf(layer.paths, { spacing: 8, reach: 10, blunt: true })).branches[0];
   const plan = (/** @type {any} */ layer) => /** @type {any} */ (inline.plan(layer, 'shape:*', { end: 'through', width: '0.15stem' }, { unitsPerEm: 1000 }));
   /** A bar five widths long with a cap of two cubics: its depth, left and right handles and how far its tip is off the axis, in widths. */
   const bar = (/** @type {number} */ s, /** @type {number} */ depth, /** @type {number} */ hl, /** @type {number} */ hr, off = 0) => {
@@ -1067,7 +1067,8 @@ test('#675: a blunter shoulder pairs with a clear corner at the other wall, from
   }
   // Two soft shoulders alike, one of which turns just over 40° at some starts: both lie well inside the walls, so this is a round
   // end. Without the limit of 0.85 the pair was read as a cut, 41 units off.
-  for (const [i, layer] of starts(bar(160, 0.5, 0.1, 0.1)).entries()) {
+  // The second cap's tip is far off the axis, 0.6 of the way to a wall: with that limit the channel went 23 units off.
+  for (const p of [bar(160, 0.5, 0.1, 0.1), bar(180, 0.25, 0.5, 0.1, 0.3)]) for (const [i, layer] of starts(p).entries()) {
     const through = /** @type {any} */ (inline.plan(layer, 'shape:*', { end: 'through', width: 12 }, { unitsPerEm: 1000 }));
     assert.ok(through.ok, through.reason);
     for (const c of through.opened[0].contours) for (const s of c) if (!s.keep && s.kind === 'node' && s.y > 400) assert.ok(Math.abs(Math.abs(s.x) - 6) < 3, `a deep soft cap from start ${i}: the channel's edge at ${s.x}`);
@@ -1075,28 +1076,13 @@ test('#675: a blunter shoulder pairs with a clear corner at the other wall, from
   // A bent stroke cut at 50° at both ends: each end's corners are judged across the stroke at that end, not at the other.
   const k50 = 50 * Math.tan((50 * Math.PI) / 180);
   for (const [i, layer] of starts([[0, 0], [600 - k50, 0], [600 + k50, 100], [100, 100], [100, 600 + k50], [0, 600 - k50]]).entries()) assert.deepEqual(branch(layer).ends, ['cut', 'cut'], `an elbow from start ${i}`);
-  // Two weights of one lopsided cap, read as a cut in the light and as round in the bold: flow lines draw both, with the same points.
-  const light = bar(67.09, 0.3126, 0.7238, 0.2872, -0.0237), bold = bar(133.96, 0.358, 0.5969, 0.2916, -0.0237);
-  const layers = { light: makeLayer('g', 'light', 600, [{ closed: true, points: light }]), bold: makeLayer('g', 'bold', 600, [{ closed: true, points: bold }]) };
-  assert.notDeepEqual(branch(layers.light).ends, branch(layers.bold).ends, 'the two weights read their ends differently');
-  const flow = (/** @type {'light' | 'bold'} */ id) => /** @type {any} */ (fillLines.plan(layers[id], 'shape:*', { pattern: 'flow', count: 3 }, { unitsPerEm: 1000, glyphs: { g: { name: 'g', layers } }, master: { id, name: id } }));
-  const [fl, fb] = [flow('light'), flow('bold')];
-  assert.ok(fl.ok && fb.ok, fl.reason ?? fb.reason);
-  assert.deepEqual(fl.lines.map((/** @type {any[][]} */ l) => l.map((e) => e.length)), fb.lines.map((/** @type {any[][]} */ l) => l.map((e) => e.length)));
-  // The line along a 51° cut is 1.6 times as long as the stroke is wide: the default strand weight comes from the stroke, so eight
-  // still fit, with one end cut or both.
-  const slant = (/** @type {number} */ s, /** @type {number} */ h, /** @type {number} */ deg, both = false) => { const k = (s / 2) * Math.tan((deg * Math.PI) / 180), f = both ? k : 0; return [[0, -f], [s, f], [s, h + k], [0, h - k]]; };
-  for (const deg of [51, 54]) for (const both of [false, true]) {
-    const cut = /** @type {any} */ (fillLines.plan(makeLayer('g', 'm', 600, [{ closed: true, points: slant(80, 400, deg, both) }]), 'shape:*', { pattern: 'flow' }, { unitsPerEm: 1000 }));
-    assert.ok(cut.ok, `flow lines on a ${deg}° cut: ${cut.reason}`);
-    assert.ok(Math.abs(cut.stem - 80) < 2, `a ${deg}° cut: a stem 80 wide reads ${cut.stem}`);
+  // Flow lines read an end as they did: their strands run into a cut's corners, and a steep one leaves no room for them. A bar cut at
+  // 51° and a tapered one cut at 49° keep eight strands at the default weight.
+  const k51 = 40 * Math.tan((51 * Math.PI) / 180);
+  for (const p of [[[0, 0], [80, 0], [80, 400 + k51], [0, 400 - k51]], [[-50, 0], [50, 0], [30, 434.5], [-30, 365.5]]]) for (const layer of starts(p)) {
+    const flow = /** @type {any} */ (fillLines.plan(layer, 'shape:*', { pattern: 'flow' }, { unitsPerEm: 1000 }));
+    assert.ok(flow.ok, flow.reason);
   }
-  // One cut of 59° that reads as round in the light and as a cut in the bold: the strands take the same share of both.
-  const thin = slant(48.93, 4.263 * 48.93, 58.993), thick = slant(104.75, 4.263 * 104.75, 58.993);
-  const two = { thin: makeLayer('g', 'thin', 600, [{ closed: true, points: thin }]), thick: makeLayer('g', 'thick', 600, [{ closed: true, points: thick }]) };
-  assert.notDeepEqual(branch(two.thin).ends, branch(two.thick).ends, 'the two weights read their cut differently');
-  const share = (/** @type {'thin' | 'thick'} */ id, /** @type {number} */ s) => { const r = /** @type {any} */ (fillLines.plan(two[id], 'shape:*', { pattern: 'flow' }, { unitsPerEm: 1000, glyphs: { g: { name: 'g', layers: two } }, master: { id, name: id } })); assert.ok(r.ok, r.reason); return r.weight / s; };
-  assert.ok(Math.abs(share('thick', 104.75) / share('thin', 48.93) - 1) < 0.05, 'the strands are as heavy for their stroke in both weights');
   // A side that turns twice, by 34° and then 48°, has both corners at one wall: no cut. Read as one, the channel went 59 units off.
   for (const [i, layer] of starts([[-80, 0], [80, 0], [80, 800], [68.8, 816.6], [37.1, 821, 'o'], [24, 856, 'o'], [0, 856, 'smooth'], [-64, 856, 'o'], [-80, 844.8, 'o'], [-80, 800]]).entries()) {
     assert.deepEqual([...branch(layer).ends].sort(), ['cut', 'round'], `a side that turns twice from start ${i}`);
