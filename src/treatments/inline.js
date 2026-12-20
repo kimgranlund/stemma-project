@@ -50,7 +50,7 @@ const CORNER_SPAN = 3;
 const JOG = { apart: 0.2, turn: 30, over: 0.5, keeps: 0.45, alone: 0.35 };
 /** How a master is read again when its corners do not match the first master's: with every jog kept, then with jogs past the limits straightened too. The checks of what is drawn still apply. */
 const FOLLOW = [null, { ...JOG, apart: 0.35, keeps: 0, alone: 0.1 }];
-const SHIFT = 1; // stems that a corner may lie further along its stroke than the first master's, where a jog was straightened
+const SHIFT = 1; // stems that a corner may lie further along its stroke, as a part of its length, than the first master's, where one jog was straightened and another kept
 const TOLERANCE = 0.5; // units the wall check forgives, for rounding
 
 export const inline = {
@@ -158,13 +158,15 @@ function numberLike(read, first) {
 
 /**
  * Whether the corners of each stroke with a straightened jog lie where the first master's do. With two jogs on a
- * stroke, each master can keep another one, and the key, which holds only their order and sides, is the same.
+ * stroke, each master can keep another one, and the key, which holds only their order and sides, is the same. Only a
+ * stroke with a step left on it can do that; on any other, a wider bowl moves a corner and it is still the same one.
  * @param {any} read @param {any} first
  */
 function cornersAlike(read, first) {
   return read.parts.every((/** @type {any} */ part, /** @type {number} */ k) => part.strokes.every((/** @type {Stroke} */ st, /** @type {number} */ i) => {
     const of = /** @type {Stroke} */ (first.parts[k].strokes[i]);
-    if (!st.jogged && !of.jogged) return true;
+    const step = (/** @type {Stroke} */ s) => s.events.some((e, n) => e.kind === 'corner' && s.events[n + 1]?.kind === 'corner' && norm(e.at.x - s.events[n + 1].at.x, e.at.y - s.events[n + 1].at.y) < s.median);
+    if ((!st.jogged && !of.jogged) || !(step(st) || step(of))) return true;
     const along = (/** @type {Stroke} */ s, /** @type {Event} */ e) => (s.closed ? (e.s - s.origin + s.length) % s.length : e.s) / s.length;
     const far = SHIFT * Math.min(st.median / st.length, of.median / of.length);
     return st.events.every((e, n) => { if (e.kind !== 'corner') return true; const d = Math.abs(along(st, e) - along(of, of.events[n])); return Math.min(d, st.closed ? 1 - d : d) <= far; });
