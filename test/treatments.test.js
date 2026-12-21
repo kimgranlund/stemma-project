@@ -1822,8 +1822,9 @@ test('#700: an inline is checked between each layer and the source it blends fro
 });
 
 test('#700: apply and bake judge each layer with the source it blends from, an intermediate layer among them', async () => {
-  // A blends with M and M with B, but A and B tangle: with M between them, B draws.
-  const A = four695(130, 130, 0), M = four695(130, 0, 130), B = four695(0, 130, 130);
+  // A blends with M and M with B, but between A and B the channel comes near the outline: with M between them, B draws.
+  // (Until #722 this used three of #695's 4s, whose rounded corners lie on other nodes, so that between them the outline itself is lost.)
+  const A = steps722(6, 52), B = steps722(12, 6), M = blend722(A, B, 0.5);
   for (const sources of /** @type {[string, Record<string, number>, number[][][]][][]} */ ([
     [['Light', { wght: 300 }, A], ['Regular', { wght: 500 }, M], ['Bold', { wght: 700 }, B]],
     [['Light', { wght: 300 }, A], ['Bold', { wght: 700 }, B], ['Bold~i1', { wght: 500 }, M]],
@@ -1836,6 +1837,78 @@ test('#700: apply and bake judge each layer with the source it blends from, an i
     s.tools.edit([{ op: 'bakeTreatments', glyph: 'g', args: {}, allMasters: true }], { why: 'Test' });
     assert.ok(Object.values(s.font.glyphs.g.layers).every((l) => l.paths.length > 2 && !l.treatments?.length), 'baked in every master');
   }
+});
+
+/**
+ * A ring whose lower edge has two steps, one `one` high at x 260 and one `two` high at x 360 (#722). Masters with the
+ * steps at other heights match, and between some of them the channel comes nearer the outline than half a wall.
+ * @param {number} one @param {number} two
+ */
+const steps722 = (one, two) => [[[600, 500], [0, 500], [0, 30], [200, 0], [260, one], [260 + one / 4, 0], [300, 0], [360, two], [360 + two / 4, 0], [600, 30]], [[90, 90], [90, 410], [510, 410], [510, 90]]];
+/** Point lists t of the way from a to b. @param {number[][][]} a @param {number[][][]} b @param {number} t */
+const blend722 = (a, b, t) => a.map((l, i) => l.map((p, k) => [p[0] + t * (b[i][k][0] - p[0]), p[1] + t * (b[i][k][1] - p[1])]));
+
+test('#722: an inline keeps half a wall from the outline between two masters, or says between which and where', () => {
+  const A = steps722(6, 52), B = steps722(12, 6), M = blend722(A, B, 0.5);
+  const stem = (/** @type {number} */ tall) => [[700, 0], [790, 0], [790, tall], [700, tall]];
+  const layer = (/** @type {number[][][]} */ loops, /** @type {string} */ id) => makeLayer('g', id, 800, loops.map((points) => ({ closed: true, points })));
+  /** @param {number[][][]} first @param {number[][][]} second @param {any} params */
+  const pair = (first, second, params) => {
+    const layers = { Light: layer(first, 'Light'), Bold: layer(second, 'Bold') };
+    const env = (/** @type {string} */ m, alone = false) => ({ unitsPerEm: 1000, glyphs: { g: { name: 'g', layers } }, masters: { Light: { id: 'Light', name: 'Light' }, Bold: { id: 'Bold', name: 'Bold' } }, master: { id: m, name: m }, alone });
+    const [light, bold] = ['Light', 'Bold'].map((m) => /** @type {any} */ (inline.plan(/** @type {any} */ (layers)[m], 'shape:*', params, env(m))));
+    /**
+     * The geometry, read apart from the check: the least distance between the channel's closed contours and the
+     * outline, t of the way from Light to Bold, each master's channel drawn without its neighbour; negative where a
+     * point of one lies on the wrong side of the other.
+     * @param {number} t
+     */
+    const room = (t) => {
+      const [a, b] = ['Light', 'Bold'].map((m) => /** @type {any} */ (inline.plan(/** @type {any} */ (layers)[m], 'shape:*', params, env(m, true))));
+      const mix = (/** @type {any[][]} */ x, /** @type {any[][]} */ y) => x.map((l, i) => l.map((p, k) => ({ x: p.x + t * (y[i][k].x - p.x), y: p.y + t * (y[i][k].y - p.y) })));
+      const outline = mix(layers.Light.paths.map((q) => flattenPath(q, 12)), layers.Bold.paths.map((q) => flattenPath(q, 12))), channel = mix(a.loops, b.loops);
+      const inside = (/** @type {any} */ p, /** @type {any[][]} */ loops) => loops.filter((l) => pointInPolygonOf(p, l)).length % 2 === 1;
+      const [toOutline, toChannel] = [outline, channel].map((loops) => distanceToEdges(loops, 10));
+      const least = Math.min(...channel.flat().map((p) => (inside(p, outline) ? 1 : -1) * toOutline(p)), ...outline.flat().map((p) => (inside(p, channel) ? -1 : 1) * toChannel(p)));
+      return { least, wall: (t * b.width + (1 - t) * a.width) / 2 };
+    };
+    return { light, bold, room };
+  };
+  for (const end of ['stop', 'through']) {
+    // Between A and B the channel comes within half a wall of the step that rises in A, and is refused there, by name.
+    const far = pair([...A, stem(500)], [...B, stem(560)], { end });
+    assert.equal(far.light.reason, undefined);
+    const said = far.bold.reason.match(/^the inline in g would come closer to the outline than half a wall between Light and Bold, (0\.[3-7]) of the way from Light to Bold, near (\d+), (\d+): /);
+    assert.ok(said, far.bold.reason);
+    const { least, wall } = far.room(Number(said[1]));
+    assert.ok(least < wall / 2, `${end}: ${least.toFixed(1)} from the outline at ${said[1]}, with half a wall ${(wall / 2).toFixed(1)}`);
+    assert.ok(Math.abs(Number(said[2]) - 360) < 20 && Number(said[3]) < 60, `${end}: named near the step, at ${said[2]}, ${said[3]}`);
+    // With M between, each keeps its wall everywhere checked, and draws; the stem's open ends, which change height, are no wall to lose.
+    for (const [first, second] of [[A, M], [M, B]]) {
+      const near = pair([...first, stem(500)], [...second, stem(530)], { end });
+      assert.equal(near.bold.reason, undefined, end);
+      if (end === 'through') assert.equal(near.bold.opened.length, 1, 'the stem opens at both ends');
+      for (const t of [0.3, 0.4, 0.5, 0.6, 0.7]) { const r = near.room(t); assert.ok(r.least >= r.wall / 2, `${end} at ${t}: ${r.least.toFixed(1)}`); }
+    }
+  }
+  // A width that differs by master is blended too: Light's 13.5 is wide enough to be refused, though Bold's 4 alone is not.
+  const wide = pair([...A, stem(500)], [...B, stem(560)], { width: { Light: 13.5, Bold: 4 } });
+  const at = wide.bold.reason.match(/than half a wall between Light and Bold, (0\.[3-7]) of the way/);
+  assert.ok(at, wide.bold.reason);
+  const { least: some, wall: blended } = wide.room(Number(at[1]));
+  // Bold's own half wall, 1 unit, it keeps: so the refusal comes from the width blended.
+  assert.ok(some < blended / 2 && some > 1, `${some.toFixed(1)} from the outline, with half a wall ${(blended / 2).toFixed(1)}`);
+  // A stopped end keeps the end wall asked for, a part of it between masters as of the side walls: 3 units here, under half a side wall.
+  assert.equal(pair([...A, stem(500)], [...M, stem(530)], { endWall: 3 }).bold.reason, undefined);
+  // Each layer is judged with the source it blends from: a third master with its neighbour, and an intermediate layer.
+  const wall = (/** @type {string} */ from, /** @type {string} */ to) => new RegExp(`^the inline in g would come closer to the outline than half a wall between ${from.replace(/[{}()~]/g, '\\$&')} and ${to.replace(/[{}()~]/g, '\\$&')}, 0\\.[3-7] of the way from `);
+  let r = inlineSources([['Light', { wght: 300 }, A], ['Regular', { wght: 500 }, M], ['Bold', { wght: 700 }, B]]);
+  assert.deepEqual(Object.values(r), ['', '', ''], 'M lies between A and B');
+  r = inlineSources([['Light', { wght: 300 }, A], ['Regular', { wght: 500 }, A], ['Bold', { wght: 700 }, B]]);
+  assert.equal(r.Regular, '');
+  assert.match(r.Bold, wall('Regular', 'Bold'));
+  r = inlineSources([['Light', { wght: 300 }, A], ['Bold', { wght: 700 }, A], ['Light~i1', { wght: 400 }, B]]);
+  assert.match(r['Light~i1'], wall('Light', 'Light~i1 ({400})'));
 });
 
 test('#700: what an inline is checked against follows each glyph\'s own layers and every edit to them', () => {
