@@ -623,7 +623,19 @@ test('intermediates: flow strands on an intermediate layer of the first master m
   const more = start(bar('Light', [[0, 0], [40, 0], [100, 0], [100, 400], [0, 400]]));
   const r = /** @type {any} */ (await runCommand(more, 'apply fillLines b --count 2 --weight 6'));
   assert.equal(r.applied, false);
-  assert.match(r.skipped[0].reason, /^Light~i1: Light~i1 \(\{500\}\) does not have the nodes the glyph has in the first master/);
+  assert.match(r.skipped[0].reason, /\(Light~i1 \(\{500\}\) also has other nodes than the first master, which may move its ends\)$/);
+  // A node more, last, on the left end of the masters' bar, moves no end: too heavy, it is told the weight first.
+  const wall = start(bar('Light', [[0, 0], [100, 0], [100, 400], [0, 400], [0, 200]]));
+  assert.equal((await runCommand(wall, 'apply fillLines b --count 2 --weight 6')).applied, true);
+  const heavy = start(wall.font.glyphs.b.intermediates.i1);
+  heavy.tools.edit([{ op: 'attachTreatment', glyph: 'b', args: { id: 't1', type: 'fillLines', target: { shape: '*' }, params: { pattern: 'flow', count: 2, weight: 300 } }, allMasters: true }], { why: 'Test' });
+  assert.match(heavy.live(heavy.font.glyphs.b.intermediates.i1, 'Light~i1').skipped[0].reason, /use a lighter weight or fewer strands.*\(Light~i1 \(\{500\}\) also has other nodes than the first master, which may move its ends\)$/);
+  // An end node of the first master's missing: that is what to mend.
+  const gone = start(bar('Light', box(100, 400)));
+  const ids = gone.font.glyphs.b.layers.Light.paths[0].points.map((/** @type {any} */ p) => p.id);
+  const i1 = gone.font.glyphs.b.intermediates.i1;
+  gone.state.font = { ...gone.font, glyphs: { b: { ...gone.font.glyphs.b, intermediates: { i1: { ...i1, paths: [{ ...i1.paths[0], points: i1.paths[0].points.map((/** @type {any} */ p, /** @type {number} */ k) => ({ ...p, id: k ? ids[k] : 'nX' })) }] } } } } };
+  assert.match(/** @type {any} */ (await runCommand(gone, 'apply fillLines b --count 2 --weight 6')).skipped[0].reason, /does not have the end nodes the glyph has in the first master/);
 });
 
 test('intermediates: an inline on an intermediate layer of the first master that joins differently is refused, live and in apply\'s dry run (#700)', async () => {

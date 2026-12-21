@@ -196,8 +196,14 @@ function planFlow(layer, parts, { count, params, env, where, paths, flat, overla
   const shape = { spacing: upm / SKELETON_SPACING, reach: upm / 100 };
   /** @type {any[]} */
   const pieces = [];
-  // A single stroke takes its ends from the first master by node, so where the nodes differ that is what to mend, not the weight.
-  let unlike = '';
+  // A single stroke takes its ends from the first master by node id. Where this layer lacks one of them that is what to
+  // mend; where it has them but other nodes as well, the measured reason stands and the difference is named beside it.
+  const unlike = (/** @type {any} */ own, /** @type {any} */ ref, /** @type {{ caps: string[][] }} */ caps, /** @type {string} */ why) => {
+    if (!refLayer) return why;
+    const ids = new Set(own.points.map((/** @type {any} */ p) => p.id));
+    if (caps.caps.flat().some((/** @type {string} */ id) => !ids.has(id))) return `${layerName(layer, env)} does not have the end nodes ${where} has in the first master, so its strands cannot run between the same ends; make the layers compatible first`;
+    return nodesOf(own) === nodesOf(ref) ? why : `${why} (${layerName(layer, env)} also has other nodes than the first master, which may move its ends)`;
+  };
   for (const part of parts) {
     const own = [part.outer, ...part.counters].map((poly) => paths[flat.indexOf(poly)]);
     // The same paths in the first master, or this one when it is the first.
@@ -205,11 +211,10 @@ function planFlow(layer, parts, { count, params, env, where, paths, flat, overla
     if (ref.some((p) => !p)) return { ok: false, reason: `${layerName(layer, env)} does not have the paths ${where} has in the first master; make the layers compatible first` };
     const one = part.counters.length ? null : singleStroke(ref[0], upm);
     if (one && 'caps' in one) {
-      if (nodesOf(own[0]) !== nodesOf(ref[0])) unlike ||= `${layerName(layer, env)} does not have the nodes ${where} has in the first master, so its strands cannot run between the same ends; make the layers compatible first`;
       const stroke = strokeOf(own[0]);
       const stem = strokeStem(stroke, one.caps);
-      if ('reason' in stem) return { ok: false, reason: unlike || `${stem.reason} in ${where}` };
-      pieces.push({ stroke, caps: one.caps, stem: stem.stem, sign: part.sign });
+      if ('reason' in stem) return { ok: false, reason: unlike(own[0], ref[0], one.caps, `${stem.reason} in ${where}`) };
+      pieces.push({ stroke, caps: one.caps, stem: stem.stem, sign: part.sign, own: own[0], ref: ref[0] });
       continue;
     }
     const sk = skeletonOf(own, shape);
@@ -236,10 +241,10 @@ function planFlow(layer, parts, { count, params, env, where, paths, flat, overla
   for (const piece of pieces) {
     if (!piece.branches) {
       const r = flowStrands(piece.stroke, piece.caps, { count, inset: gap, weight: w });
-      if ('reason' in r) return { ok: false, reason: unlike || `${r.reason} in ${where}` };
+      if ('reason' in r) return { ok: false, reason: unlike(piece.own, piece.ref, piece.caps, `${r.reason} in ${where}`) };
       for (const [k, strand] of r.strands.entries()) {
         const edge = strandOutline(strand, w / 2, piece.sign, r.ends);
-        if (!edge || selfCrosses(edge)) return unlike ? { ok: false, reason: unlike } : tight(k);
+        if (!edge || selfCrosses(edge)) return { ok: false, reason: unlike(piece.own, piece.ref, piece.caps, tight(k).reason) };
         lines.push([edge]);
       }
       continue;
