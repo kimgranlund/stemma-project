@@ -1155,7 +1155,7 @@ const cssLayers = {
     if (!order) return [...found, { key: file, message: `${file}: the first statement is not the layer order (@layer a, b, …, forced;); declare every layer there (rule U7)` }];
     if (order.at(-1) !== 'forced') found.push({ key: file, message: `${file}: the layer order ends with ${order.at(-1)}, not forced; forced colours must come last so no family's own colour wins there (rule U7)` });
     return [...found, ...rest.flatMap(({ prelude, block }) => {
-      if (/^@import\b/.test(prelude)) return [{ key: file, message: `${file}: an @import after the layer order is ignored by the browser; give it a layer (@import url(…) layer(name)) and put it before the order, or fold the sheet in (rule U7)` }];
+      if (/^@import\b/.test(prelude)) return [{ key: file, message: `${file}: an @import brings in rules this check cannot see, outside every layer unless it names one; fold that sheet's rules into one of the layers here instead (rule U7)` }];
       const m = prelude.match(/^@layer\s+([\w-]+)$/);
       if (!block || !m) return [{ key: file, message: `${file}: "${prelude.slice(0, 60)}" is outside every layer; put it in one of ${order.join(', ')} (rule U7)` }];
       return order.includes(m[1]) ? [] : [{ key: file, message: `${file}: the layer ${m[1]} is not in the order on the first line (rule U7)` }];
