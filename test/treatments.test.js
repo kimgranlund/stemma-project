@@ -5,7 +5,7 @@ import { createSession } from '../src/agent/session.js';
 import { parseApply, runCommand } from '../src/agent/cli.js';
 import { checkCompatibility } from '../src/core/checks.js';
 import { findPoint, makeLayer, layerBounds, flattenPath } from '../src/core/model.js';
-import { polygonArea, lineNearest, pointInPolygon as pointInPolygonOf, segmentsCross } from '../src/core/geometry.js';
+import { polygonArea, lineNearest, pointInPolygon as pointInPolygonOf, segmentsCross, sideOf } from '../src/core/geometry.js';
 import { strandOutline } from '../src/treatments/flowLines.js';
 import { wallsBeside } from '../src/treatments/inlineThrough.js';
 import { fillLines, distanceToEdges, selfCrosses } from '../src/treatments/fillLines.js';
@@ -2102,6 +2102,70 @@ test('#737: the skeleton keeps every sample of a long outline, and passes over o
   const odd = /** @type {any} */ (skeletonOf(makeLayer('g', 'A', 600, [[[0, 0], [300, 0], [300, 400], [0, 400]], [[NaN, 60], [60, 340], [240, 340], [240, 60]]].map((points) => ({ closed: true, points }))).paths, { spacing: 8, reach: 30 }));
   const partner = Array.from(odd.balls.partner), r = Array.from(odd.balls.r);
   assert.deepEqual([partner.length, partner.reduce((a, b) => a + b, 0), Math.round(r.reduce((a, b) => a + b, 0) * 1000) / 1000], [178, 19009, 14231.161]);
+});
+
+test('#737: a point\'s side of a line is positive on its left, negative on its right, and nought on it', () => {
+  // The fold sweep asks for a strict change of side; a shared end is on the line, so it is never a crossing.
+  assert.ok(sideOf(0, 0, 10, 0, 3, 2) > 0);
+  assert.ok(sideOf(0, 0, 10, 0, 3, -2) < 0);
+  assert.equal(sideOf(0, 0, 10, 0, 10, 0), 0);
+  assert.equal(sideOf(0, 0, 10, 0, 3, 2), -sideOf(10, 0, 0, 0, 3, 2));
+});
+
+test('#737: the nearest-sample search stops a ring, or passes over a cell, only where nothing in it can be nearer', () => {
+  // The b of the #683 frames, read every 4 units. A search that stopped a ring 0.004 of a cell too soon would give
+  // sample 381 the partner 360; one that passed over a cell's box 0.0002 of a cell too soon would give 482 the partner 596.
+  const loops = [[[0, 0], [86.5, 0], [90, 14], [200, -10], [340, -10], [340, 440], [250, 440], [230, 440], [225, 440], [90, 440], [90, 700], [0, 700]], [[90, 90], [90, 350], [250, 350], [250, 80], [200, 80]]];
+  const sk = /** @type {any} */ (skeletonOf(makeLayer('g', 'A', 600, loops.map((points) => ({ closed: true, points }))).paths, { spacing: 4, reach: 20 }));
+  const partner = Array.from(sk.balls.partner);
+  assert.equal(partner.length, 795);
+  assert.deepEqual(partner.slice(377, 384), [365, 364, 363, 362, 361, 360, 336]);
+  assert.deepEqual([482, 589, 597, 604].map((i) => partner[i]), [597, 489, 482, 475]);
+  // A counter whose second point has no height, not its first: the skeleton still reads it, one ball's centre has no
+  // place, and the rest are read as before. (Filing the unplaced samples in a cell changes nothing here either: a
+  // distance that is not a number is never the nearest.)
+  const odd = /** @type {any} */ (skeletonOf(makeLayer('g', 'A', 600, [[[0, 0], [300, 0], [300, 400], [0, 400]], [[60, 60], [60, NaN], [240, 340], [240, 60]]].map((points) => ({ closed: true, points }))).paths, { spacing: 8, reach: 30 }));
+  const r = Array.from(odd.balls.r), unplaced = Array.from(odd.balls.cx).filter((x) => Number.isNaN(x)).length;
+  assert.deepEqual([r.length, unplaced, Array.from(odd.balls.partner).reduce((a, b) => a + b, 0), Math.round(r.reduce((a, b) => a + b, 0) * 1000) / 1000], [200, 1, 26418, 14394.67]);
+  // A ring 200 by 3000 read every 4 units: its outer loop alone has more samples than the arrays first hold, so the
+  // counter's are all written after they grow, and the one branch still runs between loop 0 and loop 1.
+  const tall = /** @type {any} */ (skeletonOf(makeLayer('g', 'A', 600, [[[0, 0], [200, 0], [200, 3000], [0, 3000]], [[40, 40], [40, 2960], [160, 2960], [160, 40]]].map((points) => ({ closed: true, points }))).paths, { spacing: 4, reach: 20 }));
+  assert.deepEqual([tall.balls.r.length, tall.branches.map((/** @type {any} */ b) => [b.closed, b.walls, b.a.length])], [3156, [[true, [0, 1], 1587]]]);
+});
+
+test('#737: a later master read again for the first master\'s jogs draws what a fresh reading draws, after any edit', async () => {
+  // The #683 b's: Bold, with a notch in the top of its bowl, is read again to follow Light, with one in its foot; and a
+  // pair where Bold is refused after three readings. Each plan is checked against one from a copy of the module that
+  // has read nothing, after each edit that changes what a reading keeps: a point of either master moved, an outline
+  // read before come back, the width and the end changed.
+  const b = (/** @type {number} */ deep, top = 0) => [[[0, 0], [90 - deep / 4, 0], [90, deep], [200, -10], [340, -10], [340, 440], [250, 440], [230, 440 - top], [225, 440], [90, 440], [90, 700], [0, 700]], [[90, 90], [90, 350], [250, 350], [250, 80], [200, 80]]];
+  const layer = (/** @type {number[][][]} */ loops, /** @type {string} */ id) => makeLayer('g', id, 500, loops.map((points) => ({ closed: true, points })));
+  const full = (/** @type {any} */ p) => JSON.stringify(p) + JSON.stringify(p.inks ?? null);
+  let fresh = 0;
+  for (const [first, second, drawn] of /** @type {[number[][][], number[][][], boolean][]} */ ([[b(14), b(0, 14), true], [b(0, 30), b(14), false]])) {
+    let layers = { Light: layer(first, 'Light'), Bold: layer(second, 'Bold') };
+    const moved = (/** @type {any} */ l, /** @type {number} */ dx) => { const c = structuredClone(l); c.paths[0].points[0].x += dx; return c; };
+    const start = layers.Bold;
+    /** @type {[string, () => void, any][]} */
+    const edits = [
+      ['as drawn', () => {}, { width: 12 }],
+      ['a Bold point moved', () => { layers = { ...layers, Bold: moved(layers.Bold, -0.5) }; }, { width: 12 }],
+      ['a Light point moved', () => { layers = { ...layers, Light: moved(layers.Light, 0.5) }; }, { width: 12 }],
+      ['Bold back as it was', () => { layers = { ...layers, Bold: start }; }, { width: 12 }],
+      ['a new width', () => {}, { width: 20 }],
+      ['through its ends', () => {}, { width: 12, end: 'through' }],
+    ];
+    for (const [what, edit, params] of edits) {
+      edit();
+      const env = { unitsPerEm: 1000, glyphs: { g: { name: 'b', layers } }, master: { id: 'Bold', name: 'Bold' } };
+      const warm = inline.plan(layers.Bold, 'shape:*', params, env);
+      const { inline: cold } = await import(new URL(`../src/treatments/inline.js?fresh=${fresh++}`, import.meta.url).href);
+      assert.equal(full(warm), full(cold.plan(layers.Bold, 'shape:*', params, env)), what);
+      if (what === 'as drawn') assert.equal(!warm.reason, drawn, what);
+      // As main draws it: a reading that wrote into what is kept would move the bowl's right side, warm and fresh alike.
+      if (what === 'as drawn' && drawn) assert.deepEqual(warm.loops[0][50], { x: 289, y: 223.69 }, what);
+    }
+  }
 });
 
 test('#737: the walls beside open ends leave out each opening, one across the loop\'s start too', () => {
