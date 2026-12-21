@@ -32,6 +32,114 @@ test('a proposal across glyphs is one undo step; partial accept works', () => {
   assert.equal(s.font.glyphs.v.layers['m-light'].paths[0].points[0].x, 228);
 });
 
+test('accepting a proposal leaves a later reorder alone, unless it orders glyphs itself', () => {
+  const order = (/** @type {any} */ s) => Object.keys(s.font.glyphs);
+  const sort = (/** @type {any} */ s, /** @type {string[]} */ names) => s.tools.edit([{ op: 'restoreGlyphs', args: { glyphs: {}, order: names } }], { why: 'Sort' });
+  const width = { op: 'setWidth', glyph: 'n', args: { width: 640 } };
+  let s = fresh();
+  const p = s.tools.edit([width], { propose: true }).proposal;
+  sort(s, ['v', 'o', 'n']);
+  assert.deepEqual(order(s), ['v', 'o', 'n'], 'a change of order alone lands');
+  s.tools.commit(p);
+  assert.equal(s.font.glyphs.n.layers['m-light'].width, 640);
+  assert.deepEqual(order(s), ['v', 'o', 'n']);
+  s.tools.history('undo');
+  s.tools.history('undo');
+  assert.deepEqual(order(s), ['n', 'o', 'v']);
+  s.tools.history('redo');
+  assert.deepEqual([order(s), s.tools.history().undo], [['v', 'o', 'n'], ['Sort']]);
+  // A proposal to sort, or to add a glyph, is worked out again on the font as it is now.
+  s = fresh();
+  const made = s.tools.edit([{ op: 'createGlyph', args: { glyph: 'k' } }], { propose: true }).proposal;
+  sort(s, ['v', 'o', 'n']);
+  s.tools.commit(made);
+  assert.deepEqual(order(s), ['v', 'o', 'n', 'k']);
+  // An order that is the one already there is no step.
+  s = fresh();
+  sort(s, ['n', 'o', 'v']);
+  assert.deepEqual(s.tools.history().undo, []);
+});
+
+test('a rename or a delete left out of an accept leaves its glyph where it is; half a rename is refused', () => {
+  const name = (/** @type {string} */ glyph, /** @type {string} */ to) => ({ op: 'renameGlyph', args: { glyph, to } });
+  const drop = (/** @type {string} */ glyph) => ({ op: 'deleteGlyph', args: { glyph } });
+  const width = (/** @type {string} */ glyph) => ({ op: 'setWidth', glyph, args: { width: 640 } });
+  /** The order after part of a proposal is accepted, the glyphs by the letter they were, and the undo steps. */
+  const accept = (/** @type {any[]} */ steps, /** @type {any} */ part) => {
+    const s = fresh(), was = new Map(Object.entries(s.font.glyphs).map(([n, g]) => [g.id, n]));
+    const p = s.tools.edit(steps, { propose: true }).proposal;
+    try { s.tools.commit(p, part); } catch (err) {
+      assert.deepEqual([err.code, s.state.proposals.has(p), Object.keys(s.font.glyphs), s.state.undoStack.length], ['atomic-group', true, ['n', 'o', 'v'], 0]);
+      return err.message;
+    }
+    return [Object.entries(s.font.glyphs).map(([n, g]) => `${n}=${was.get(g.id)}`).join(' '), s.state.undoStack.length];
+  };
+  const swap = [name('n', 'tmp'), name('o', 'n'), name('tmp', 'o'), width('v')], chain = [name('n', 'en'), name('o', 'n'), width('v')];
+  const same = 'n=n o=o v=v';
+  for (const [steps, part, want] of /** @type {[any[], any, any][]} */ ([
+    [[name('n', 'en'), width('o')], { glyphs: ['o'] }, [same, 1]],
+    [[name('n', 'en'), width('o')], undefined, ['en=n o=o v=v', 1]],
+    [[drop('o'), width('n')], { glyphs: ['n'] }, [same, 1]],
+    [[drop('n'), width('v')], { glyphs: ['v'] }, [same, 1]],
+    [[drop('o'), name('n', 'en')], { exceptGlyphs: ['o'] }, ['en=n o=o v=v', 1]],
+    [[drop('n'), drop('o'), width('v')], { glyphs: ['v'] }, [same, 1]],
+    [[drop('v'), name('n', 'en')], { exceptGlyphs: ['v'] }, ['en=n o=o v=v', 1]],
+    [swap, { glyphs: ['v'] }, [same, 1]],
+    [swap, { glyphs: ['n', 'o'] }, ['o=n n=o v=v', 1]],
+    [chain, { glyphs: ['v'] }, [same, 1]],
+    [[drop('n')], { exceptGlyphs: ['n'] }, [same, 0]],
+    [swap.slice(0, 3), { exceptGlyphs: ['n', 'o'] }, [same, 0]],
+  ])) assert.deepEqual(accept(steps, part), want, JSON.stringify([steps, part]));
+  // A sort in the same proposal still sorts, the glyph whose rename is left out included.
+  const sort = { op: 'restoreGlyphs', args: { glyphs: {}, order: ['v', 'o', 'n'] } };
+  assert.deepEqual(accept([sort, name('n', 'en'), width('o')], { glyphs: ['o'] }), ['v=v o=o n=n', 1]);
+  assert.deepEqual(accept([sort, name('n', 'en')], { exceptGlyphs: ['n', 'en'] }), [same, 0], 'nothing accepted, nothing sorted');
+  assert.match(accept([name('n', 'en'), width('o')], { glyphs: ['en'] }), /renames n to en: accept both names or leave both out/);
+  assert.match(accept([name('n', 'en'), width('o')], { exceptGlyphs: ['en'] }), /renames n to en/);
+  assert.match(accept(swap, { glyphs: ['n'] }), /renames n to o and o to n/);
+});
+
+test('a rename or a delete that changes kerning cannot be left out of an accept, and a proposal that no longer fits leaves no step', () => {
+  const s = fresh();
+  s.tools.edit([{ op: 'setKerningPair', args: { first: 'n', second: 'o', value: -20 } }], { why: 'Kern' });
+  const font = s.font;
+  for (const step of [{ op: 'renameGlyph', args: { glyph: 'n', to: 'en' } }, { op: 'deleteGlyph', args: { glyph: 'n' } }]) {
+    const p = s.tools.edit([step, { op: 'setWidth', glyph: 'v', args: { width: 640 } }], { propose: true }).proposal;
+    assert.throws(() => s.tools.commit(p, { glyphs: ['v'] }), /also changes the kerning of n(, en)?, which you left out/);
+    assert.equal(s.font, font);
+    s.tools.commit(p, { reject: true });
+  }
+  // The name goes to another glyph, or the kerning names a glyph the proposal makes.
+  const rename = (/** @type {string} */ glyph, /** @type {string} */ to) => ({ op: 'renameGlyph', args: { glyph, to } }), wide = (/** @type {string} */ glyph) => ({ op: 'setWidth', glyph, args: { width: 640 } });
+  const make = (/** @type {string} */ glyph) => ({ op: 'createGlyph', args: { glyph } }), kern = (/** @type {string} */ second) => ({ op: 'setKerningPair', args: { first: 'o', second, value: -9 } });
+  for (const [steps, name] of /** @type {[any[], string][]} */ ([
+    [[{ op: 'deleteGlyph', args: { glyph: 'o' } }, rename('v', 'o'), wide('n')], 'v|o'], [[{ op: 'deleteGlyph', args: { glyph: 'o' } }, make('o'), wide('n')], 'o'],
+    [[rename('v', 'vee'), kern('vee'), wide('n')], 'vee'], [[make('k'), kern('k'), wide('n')], 'k'],
+    [[{ op: 'setKerningGroup', args: { side: 'left', group: 'k', glyphs: ['v'] } }, rename('v', 'vee'), wide('n')], 'v'],
+  ])) {
+    const p = s.tools.edit(steps, { propose: true }).proposal;
+    assert.throws(() => s.tools.commit(p, { glyphs: ['n'] }), new RegExp(`changes the kerning of (${name})`), JSON.stringify(steps));
+    s.tools.commit(p, { reject: true });
+  }
+  assert.equal(s.font, font);
+  // Two glyphs made, one left out: the other does not take its place.
+  const two = fresh();
+  two.tools.commit(two.tools.edit([make('k'), make('m'), { op: 'restoreGlyphs', args: { glyphs: {}, order: ['k', 'n', 'o', 'v', 'm'] } }], { propose: true }).proposal, { glyphs: ['m'] });
+  assert.deepEqual(Object.keys(two.font.glyphs), ['n', 'o', 'v', 'm']);
+  // v has no kerning, so its rename may be left out.
+  const both = s.tools.edit([{ op: 'renameGlyph', args: { glyph: 'n', to: 'en' } }, { op: 'renameGlyph', args: { glyph: 'v', to: 'vee' } }], { propose: true }).proposal;
+  s.tools.commit(both, { glyphs: ['n', 'en'] });
+  assert.deepEqual(Object.keys(s.font.glyphs), ['en', 'o', 'v']);
+  assert.equal(s.tools.kerning(['en', 'o'], { master: 'Light' }).perMaster.Light.value, -20);
+  const t = fresh();
+  const gone = t.tools.edit([{ op: 'restoreGlyphs', args: { glyphs: {}, order: ['v', 'o', 'n'] } }, { op: 'deleteGlyph', args: { glyph: 'v' } }], { propose: true }).proposal;
+  t.tools.edit([{ op: 'deleteGlyph', args: { glyph: 'v' } }], { why: 'Drop' });
+  assert.deepEqual(t.tools.commit(gone).accepted, []);
+  assert.deepEqual([Object.keys(t.font.glyphs), t.tools.history().undo], [['n', 'o'], ['Drop']]);
+  const sorted = t.tools.edit([{ op: 'restoreGlyphs', args: { glyphs: {}, order: ['o', 'n'] } }], { propose: true }).proposal;
+  assert.deepEqual(t.tools.commit(sorted).changed, ['glyph order'], 'an accept that only sorts says so');
+});
+
 test('a proposal rebases by stable id when the glyph changed meanwhile', () => {
   const s = fresh();
   const p = s.tools.edit([{ op: 'nudgeNodes', args: { ids: ['n2'], dx: 0, dy: 10 } }], { propose: true });

@@ -115,11 +115,68 @@ export function readOnlyRefusal(tool, caller, what) {
   return new Error(`${tool}: ${callerLabel(caller)} may not ${what}: it reads, checks and exports, and never changes the font or its folder. Make the change in Stemma, or with the stemma binary without --ci, and commit the result.`);
 }
 
-/** The glyph order now and as applyGlyphChanges would leave it: names the given order lacks go last. @param {string[]} now @param {string[] | null} order @param {Record<string, any>} changes */
-function orderStep(now, order, changes) {
+/**
+ * The step of a change's glyph order, matched by glyph and not by name, or nothing where no name moves. order lists the
+ * glyphs as the whole change leaves them. One whose rename is left out takes that glyph's place under the name it keeps,
+ * and one whose delete is left out stays behind the glyph it follows now.
+ * @param {Record<string, any>} glyphs the font's now
+ * @param {string[] | null} order @param {Record<string, any>} whole the whole change's glyphs, by name @param {Record<string, any>} changes the accepted ones
+ */
+function orderStep(glyphs, order, whole, changes) {
   if (!order) return {};
-  const listed = new Set(order);
-  return { order: { before: now, after: [...order, ...now.filter((n) => !listed.has(n) && !(n in changes && !changes[n]))] } };
+  const now = Object.keys(glyphs);
+  const at = (/** @type {Record<string, any>} */ part, /** @type {string} */ n) => (Object.hasOwn(part, n) ? part[n] : glyphs[n]);
+  const which = (/** @type {any} */ g, /** @type {string} */ n) => g.id ?? `+${n}`;
+  const stay = new Map([...new Set([...now, ...Object.keys(changes)])].filter((n) => at(changes, n)).map((n) => [n, which(at(changes, n), n)]));
+  const named = new Map([...stay].map(([n, id]) => [id, n]));
+  const placed = new Set();
+  for (const n of order) {
+    const g = at(whole, n), id = g && which(g, n);
+    const name = stay.get(n) === id ? n : named.get(id);
+    if (name) placed.add(name);
+  }
+  // Every glyph is placed unless a delete was left out: those stay behind the placed glyph they follow now ('' for none).
+  /** @type {Map<string, string[]>} */
+  const behind = new Map([['', []]]);
+  let last = '';
+  if (placed.size < stay.size) for (const n of now) {
+    const name = named.get(which(glyphs[n], n));
+    if (name && placed.has(name)) { last = name; if (!behind.has(name)) behind.set(name, []); }
+    else if (name) /** @type {string[]} */ (behind.get(last)).push(name);
+  }
+  const after = [.../** @type {string[]} */ (behind.get('')), ...[...placed].flatMap((n) => [n, ...(behind.get(n) ?? [])])];
+  return after.join('\n') === now.join('\n') ? {} : { order: { before: now, after } };
+}
+
+/**
+ * Renames an accept would split: [from, to] where one name is accepted and the other left out. Both sides of a swap
+ * are two renames, so they are accepted together too.
+ * @param {Record<string, any>} glyphs the font's now @param {Record<string, any>} whole @param {string[]} names the accepted ones
+ * @returns {{ split: [string, string][], out: string[] }} out: the names left out that the whole change would give to another glyph, or to none
+ */
+function leftOut(glyphs, whole, names) {
+  const taken = new Set(names), to = new Map(Object.entries(whole).filter(([, g]) => g?.id).map(([n, g]) => [g.id, n]));
+  /** @type {[string, string][]} */
+  const split = [];
+  const out = [];
+  for (const [n, g] of Object.entries(whole)) {
+    const was = Object.hasOwn(glyphs, n) ? glyphs[n] : null;
+    const now = was?.id ? to.get(was.id) : undefined;
+    if (was && g && now === n) continue;
+    if (now && taken.has(n) !== taken.has(now)) split.push([n, now]);
+    if (!taken.has(n)) out.push(n);
+  }
+  return { split, out };
+}
+
+/** Every glyph name the masters' kerning and groups hold. @param {any[]} masters @returns {Set<string>} */
+function kernedNames(masters) {
+  const names = new Set();
+  for (const { kerning, groups } of masters) {
+    for (const [first, row] of Object.entries(kerning ?? {})) { names.add(first); for (const second of Object.keys(row)) names.add(second); }
+    for (const members of Object.values(groups ?? {})) for (const n of members) names.add(n);
+  }
+  return names;
 }
 
 /** shared: the session's state and helpers, built by createSession in session.js. */
@@ -191,7 +248,8 @@ export function commitTools(shared) {
       const wanted = (name) => (!glyphs || glyphs.includes(name) || glyphs.includes(follow(name))) && !exceptGlyphs?.includes(name) && !exceptGlyphs?.includes(follow(name));
       let names = Object.keys(p.after).filter(wanted).map(follow);
       const stale = [];
-      let after = p.after, order = p.order, mastersAfter = p.masters?.after ?? null, meta = p.meta;
+      // Only a font op makes, renames, deletes or orders glyphs. Any other edit leaves the order as it is now, whatever it was when it was proposed.
+      let after = p.after, order = p.hasFontOps ? p.order : null, mastersAfter = p.masters?.after ?? null, meta = p.meta;
       /** @type {any} */
       let staleDesignspace;
       const renamed = Object.keys(renamedSince).length > 0;
@@ -235,7 +293,7 @@ export function commitTools(shared) {
           }
         } catch {
           stale.push(...names, ...(p.masters ? [p.meta ? '(masters)' : 'kerning'] : []), ...(p.meta ? p.meta.keys.map((k) => `(${k})`) : []));
-          names = []; mastersAfter = null; meta = null;
+          names = []; order = null; mastersAfter = null; meta = null;
         }
       }
       if (staleDesignspace !== undefined) {
@@ -253,6 +311,17 @@ export function commitTools(shared) {
           catch { stale.push(name); }
         }
         names = names.filter((n) => !stale.includes(n));
+      }
+      // Half a rename would leave the glyph under both names or neither, and the kerning, which lands whole, would not fit a glyph whose rename, delete or making is left out.
+      if ((glyphs || exceptGlyphs) && p.hasFontOps && !stale.length) {
+        const { split, out } = leftOut(s.font.glyphs, after, names);
+        const refuse = (/** @type {string} */ why) => Object.assign(new Error(`${p.id} ${why} Nothing changed; ${p.id} is still open.`), { code: 'atomic-group', proposal: p.id });
+        if (split.length) throw refuse(`renames ${split.map(([a, b]) => `${a} to ${b}`).join(' and ')}: accept both names or leave both out.`);
+        const held = out.length && mastersAfter && kerningDiffers(s.font.masters, mastersAfter) ? kernedNames([...s.font.masters, ...mastersAfter]) : null;
+        const kerned = held ? out.filter((n) => held.has(n)) : [];
+        if (kerned.length) throw refuse(`also changes the kerning of ${kerned.join(', ')}, which you left out: accept ${kerned.length > 1 ? 'them' : 'it'} too, or reject the proposal.`);
+        // With no glyph accepted there is no part to put in order, and masters copied with their kerning as it was are no change.
+        if (!names.length) { order = null; if (mastersAfter && !kerningDiffers(s.font.masters, mastersAfter)) mastersAfter = null; }
       }
       const viewId = glyphIdOf(s.font, s.glyph);
       const viewEpoch = viewIdEpoch();
@@ -276,14 +345,15 @@ export function commitTools(shared) {
       const accepted = Object.keys(changes);
       if (mastersAfter) entry.masters = { before: s.font.masters, after: mastersAfter };
       // The chat's agent is stopped once before it writes over a change it has not been told of, whether it edits or accepts (unseen.js).
-      const unseen = turn == null ? null : shared.unseen.meets({ ...entry, ...(meta ? { meta } : {}), ...orderStep(Object.keys(s.font.glyphs), order, changes) });
+      const sorted = orderStep(s.font.glyphs, order, after, changes);
+      const unseen = turn == null ? null : shared.unseen.meets({ ...entry, ...(meta ? { meta } : {}), ...sorted });
       const asked = unseen && decide(who, { glyphs: accepted.length, unseen: true }, settingsOf(s.font).agent);
       if (asked?.verdict === 'refuse') throw new UnseenChange(/** @type {string} */ (asked.reason), unseen);
       s.proposals.delete(p.id);
-      if (accepted.length || entry.masters || meta) {
+      if (accepted.length || entry.masters || meta || sorted.order) {
         const orderBefore = Object.keys(s.font.glyphs);
         const fontBefore = s.font;
-        applyGlyphChanges(changes, order, mastersAfter, meta?.after);
+        applyGlyphChanges(changes, sorted.order?.after, mastersAfter, meta?.after);
         if (meta) entry.meta = meta;
         const fields = fieldChanges(fontBefore, s.font);
         if (fields.length) entry.fields = fields;
@@ -300,7 +370,7 @@ export function commitTools(shared) {
       s.log.push({ tool: 'commit', proposal: p.id, accepted, ...(entry.fields ? { fields: entry.fields.map((f) => f.key) } : {}) });
       emit('commit');
       if (viewChanged || entry.order || entry.meta || entry.masters) emit('glyph');
-      return { accepted, stale, undoLabel: p.why, kerningChanged: !!entry.masters && kerningDiffers(entry.masters.before, entry.masters.after), changed: [...(entry.masters && entry.meta ? ['masters'] : []), ...(entry.meta?.keys ?? [])], ...(entry.fields ? { fields: labelledFields(s.font, entry.fields) } : {}) };
+      return { accepted, stale, undoLabel: p.why, kerningChanged: !!entry.masters && kerningDiffers(entry.masters.before, entry.masters.after), changed: [...(entry.order && !accepted.length ? ['glyph order'] : []), ...(entry.masters && entry.meta ? ['masters'] : []), ...(entry.meta?.keys ?? [])], ...(entry.fields ? { fields: labelledFields(s.font, entry.fields) } : {}) };
     },
     /**
      * Undo, redo, list. Changes the font.

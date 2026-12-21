@@ -478,7 +478,7 @@ test('a reorder is told and kept from being undone whatever else its step did; a
     run(s, ['vee', 'n', 'o'], { o: { ...s.font.glyphs.o, unicodes: ['00F8'] } }, { why: 'Sort' });
     try { agent(() => (p ? s.tools.commit(p) : s.tools.edit(steps, { why: 'Chat', propose: false }))); return null; } catch (err) { if (err.name !== 'UnseenChange') throw err; return err.message.split('\n').slice(1, -1); }
   };
-  assert.deepEqual(sorted([{ op: 'setWidth', glyph: 'n', args: { width: 640 } }], true), ['- font: glyph order changed (Sort)'], 'the proposal\'s order has no vee, which would go last');
+  assert.deepEqual(sorted([{ op: 'setWidth', glyph: 'n', args: { width: 640 } }], true), null, 'a proposal to change a width moves no glyph, whatever was sorted or renamed since');
   assert.equal(sorted([{ op: 'deleteGlyph', args: { glyph: 'vee' } }], false), null, 'a delete moves no other glyph');
   // The glyph that moved is then renamed, in the same step or the next, or deleted and brought back: the reorder is still told.
   const order = /- font: glyph order changed/;
