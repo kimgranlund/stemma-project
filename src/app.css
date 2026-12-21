@@ -1,3 +1,7 @@
+/* The cascade layers, in order (docs/design/ui-components.md, Decisions of 21 December 2026): a later layer wins over an
+   earlier one whatever their specificity, so icons come before the parts that size them, and forced colours come last. */
+@layer base, controls, icons, layout, panes, chat, canvas, menus, scenes, panels, forced;
+@layer base {
 :root {
   /* Colours are roles of the generated system (src/colors.css), named in src/ui/uiColors.js and written into
      src/tokens.css (docs/design/ui-colors.md); light, dark and the two higher-contrast modes switch there.
@@ -20,6 +24,8 @@ body { margin: 0; height: 100vh; display: flex; flex-direction: column; }
 .bar > * { flex-shrink: 0; white-space: nowrap; }
 .bar > .spacer { flex-shrink: 1; min-width: 0; }
 .project-name { color: var(--muted); }
+}
+@layer controls {
 /* An icon-only button is a square control, h × h, with its icon at a.md. */
 .icon-btn { display: inline-grid; place-items: center; inline-size: var(--control-h); padding: 0; }
 /* Controls (docs/design/ui-components.md): one recipe per kind of control, every state styled. A control paints with
@@ -55,14 +61,21 @@ select { min-block-size: var(--control-h); padding: calc(var(--inset) - var(--bo
 select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); border-color: var(--raised-hover-edge); }
 /* Forced colours (CSS Color Adjustment Level 1, https://www.w3.org/TR/css-color-adjust-1/#forced, checked 2026-12-15):
    the browser repaints faces and edges in system colours, which drops every state told by a fill. Solid faces are
-   painted Highlight in the block before the icons; here hover becomes a heavier ring in ButtonText, disabled takes
-   GrayText and the focus ring is Highlight; the chosen tab and a disabled solid are in the block before the icons, after
-   the rules they override. */
+   painted Highlight in the forced layer; here hover becomes a heavier ring in ButtonText and the focus ring is
+   Highlight. Disabled takes GrayText in the next block, and the chosen tab and a disabled solid are in the forced layer
+   after it: that layer is last, so a family's colour in an earlier layer does not win there. */
 @media (forced-colors: active) {
   button:where(:hover:not(:disabled)), select:where(:hover:not(:disabled)), .menu > summary:hover { outline: calc(2 * var(--border)) solid ButtonText; outline-offset: calc(-2 * var(--border)); }
-  button:disabled, select:disabled, input:disabled { forced-color-adjust: auto; color: GrayText; border-color: GrayText; }
   :focus-visible, button:where(:hover):focus-visible { outline: var(--focus-w) solid Highlight; outline-offset: var(--focus-o); }
 }
+}
+@layer forced {
+/* A disabled control is GrayText in forced colours: in the last layer, so no family's colour in an earlier layer wins over it; a later forced rule (the disabled solid) still does. */
+@media (forced-colors: active) {
+  button:disabled, select:disabled, input:disabled { forced-color-adjust: auto; color: GrayText; border-color: GrayText; }
+}
+}
+@layer layout {
 /* The screen layout (docs/design/screen-layout.md): rail | left pane | canvas | right pane.
    Pane widths are set by src/ui/layout.js from the saved layout. */
 .layout { position: relative; --left-pane: var(--pane-left); --right-pane: var(--pane-right); flex: 1; display: grid; grid-template-columns: var(--rail-w) auto minmax(0, 1fr) var(--right-pane); min-height: 0; }
@@ -88,6 +101,8 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 .pane h2, .tab-panel h2 { font-size: var(--text-ui); line-height: var(--line-ui); font-weight: 600; color: var(--ink); margin: var(--inset) 0 var(--text-edge); }
 .pane h3, .samples-popover h3 { font-size: var(--text-ui); line-height: var(--line-ui); color: var(--ink); font-weight: 600; margin: var(--gap-fields) 0 var(--gap-label); }
 .pane-foot { border-top: var(--border) solid var(--line); padding: var(--text-edge) var(--panel-inset); max-height: 45%; overflow: auto; }
+}
+@layer panes {
 /* Pane anatomy (docs/design/ui-components.md, "Pane anatomy"): the parts every pane is built from, top to bottom.
    The header: the title, a count, then the pane's icon actions (? and its one add), on a line under the pane's edge. */
 /* One height whether or not it holds actions, so a tab that adds one moves nothing: an icon button and an inset either side. */
@@ -167,6 +182,11 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 :is(.glyph-cell, .grid-cell)[aria-selected="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 var(--border) var(--accent); }
 /* The ring sits inside the cell, so the scroller's edge never clips it. */
 :is(.glyph-cell, .grid-cell):focus-visible { outline-offset: calc(-1 * var(--focus-w)); }
+/* The Grid scene's own cells: in this layer with the shared cell states above, so their hover, held and selected faces still win. */
+.grid-cell { display: grid; grid-template-rows: 1fr auto auto; justify-items: center; gap: var(--composite-edge); padding: var(--inset); block-size: var(--cell-h); min-inline-size: 0; border: var(--border) solid var(--button-edge, var(--raised-edge)); border-radius: var(--radius); background: var(--button-face, var(--raised-face)); cursor: pointer; }
+.grid-cell svg { width: 100%; height: var(--thumb-md); color: var(--ink); }
+.grid-name { max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-ui); line-height: var(--line-ui); }
+.grid-code { font-size: var(--text-ui); line-height: var(--line-ui); color: var(--muted); font-variant-numeric: tabular-nums; }
 
 .resizer { position: absolute; top: 0; bottom: 0; width: var(--text-edge); z-index: 5; cursor: col-resize; touch-action: none; }
 .left-pane > .resizer { right: calc(-1 * var(--inset)); }
@@ -240,6 +260,8 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 .smart-slider { display: flex; align-items: center; gap: var(--gap-grouped); }
 .info-grid .smart-slider input { width: auto; flex: 1; min-width: 0; padding: 0; border: 0; background: none; }
 .smart-slider output { min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; }
+}
+@layer chat {
 /* Cards pad d and round R = h/2 (affine: the corner does not grow with the padding). */
 .proposal { border: var(--border) solid var(--card-edge); background: var(--card-face); border-radius: var(--radius-card); padding: calc(var(--card-pad) - var(--border)); margin-bottom: var(--gap-blocks); }
 .proposal .why { font-weight: 600; }
@@ -395,7 +417,9 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 @media (prefers-reduced-motion: reduce) {
   .stop-ring { animation: none; stroke-dasharray: none; opacity: 0.6; }
 }
+}
 
+@layer canvas {
 /* SVG render layers */
 .metric { stroke: var(--metric); stroke-width: 1; }
 .metric.baseline { stroke: var(--metric-strong); }
@@ -459,6 +483,8 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 .anchor.attach path { fill: var(--panel); }
 .anchor.selected path { fill: var(--selection); stroke: var(--selection); }
 .recipe-input { width: 100%; box-sizing: border-box; font: var(--text-code)/var(--line-code) ui-monospace, monospace; }
+}
+@layer menus {
 /* A recipe is a row: a ready one picks the preview under the list; a blocked one is marked and says why under it. */
 .recipe-error, .recipe.blocked .recipe-status, .recipe.blocked .pane-row > .icon { color: var(--warn); }
 .recipe-problems { margin: 0 0 var(--composite-edge); padding-inline-start: var(--slot); color: var(--muted); }
@@ -559,7 +585,9 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 .report-preview { padding: var(--gap-fields) var(--dialog-pad); display: grid; grid-template-rows: auto 1fr; gap: var(--text-edge); min-height: 0; }
 .report-preview .out { max-height: none; height: min(52vh, var(--scroll-lg)); margin: 0; }
 @media (max-width: 720px) { .report-body { grid-template-columns: 1fr; overflow: auto; } .report-fields { border-right: 0; } }
+}
 
+@layer scenes {
 /* Scenes (docs/design/screen-layout.md): the buttons in the header, the Line scene's text, and
    Proof, Grid and Table, which cover the stage with HTML. */
 .canvas-wrap:not([data-scene="letter"]):not([data-scene="line"]):not([data-scene="masters"]) > #stage,
@@ -601,10 +629,6 @@ svg.proof { display: block; margin: var(--text-edge) var(--page-inset) var(--pag
 .grid-bar-row, .grid-bar-new { display: flex; flex-wrap: wrap; gap: var(--gap-grouped); align-items: center; }
 .grid-bar-list { margin: var(--inset) 0 0; max-height: 6em; overflow: auto; font-variant-numeric: tabular-nums; }
 .grid-bar [data-grid-bar-message]:empty { display: none; }
-.grid-cell { display: grid; grid-template-rows: 1fr auto auto; justify-items: center; gap: var(--composite-edge); padding: var(--inset); block-size: var(--cell-h); min-inline-size: 0; border: var(--border) solid var(--button-edge, var(--raised-edge)); border-radius: var(--radius); background: var(--button-face, var(--raised-face)); cursor: pointer; }
-.grid-cell svg { width: 100%; height: var(--thumb-md); color: var(--ink); }
-.grid-name { max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-ui); line-height: var(--line-ui); }
-.grid-code { font-size: var(--text-ui); line-height: var(--line-ui); color: var(--muted); font-variant-numeric: tabular-nums; }
 .scene-table-wrap { padding: var(--text-edge) var(--page-inset); }
 .scene-table { border-collapse: collapse; width: 100%; background: var(--card-face); }
 /* A table row is a control height: a line of text, I above and below, and the rule. */
@@ -676,7 +700,9 @@ svg.proof { display: block; margin: var(--text-edge) var(--page-inset) var(--pag
 body:has(.layout.narrow) .agent-toggle { display: inline-flex; gap: var(--inset); align-items: center; }
 body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-label { display: none; }
 @media (max-width: 860px) { .scenes button { padding-inline: var(--inset); font-size: var(--text-ui); } .bar { gap: var(--inset); } }
+}
 
+@layer panels {
 /* The Masters pane (src/ui/panels/masters.js): rows, out-of-step lines and the small edit forms. */
 [data-subpane="masters"] .master-row { padding-block-end: var(--inset); border-bottom: var(--border) solid var(--line); }
 [data-subpane="masters"] .master-row > .pane-row .badge { flex: none; }
@@ -722,10 +748,14 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
 .subpane-tabs [role="tab"] { background: transparent; border: 0; border-radius: 0; padding: var(--inset) var(--inset) calc(var(--inset) - var(--composite-edge)); color: var(--muted); border-bottom: var(--composite-edge) solid transparent; }
 .subpane-tabs [role="tab"]:hover { color: var(--ink); }
 .subpane-tabs [role="tab"][aria-selected="true"] { color: var(--ink); border-bottom-color: var(--solid-face); }
+}
+@layer forced {
 @media (forced-colors: active) {
   .subpane-tabs [role="tab"] { forced-color-adjust: none; color: CanvasText; background: Canvas; border-bottom-color: Canvas; }
   .subpane-tabs [role="tab"][aria-selected="true"] { color: Highlight; border-bottom-color: Highlight; }
 }
+}
+@layer panels {
 
 /* Tool overlays (src/canvas/overlay.js), in the screen layer. */
 [data-layer="selection"] .pen-draft { fill: none; stroke: var(--selection); stroke-width: 1.5; }
@@ -762,7 +792,9 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
 .cuts-pane .warn, .proposal.warn { color: var(--warn); }
 .visually-hidden { position: absolute; width: 1px; height: 1px; /* raw px: the standard visually-hidden box, not a length of the system */ overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .cut-params select { min-width: 6.5em; }
+}
 
+@layer forced {
 /* Forced colours (CSS Color Adjustment Level 1, https://www.w3.org/TR/css-color-adjust-1/#forced, checked 2026-12-15):
    the browser repaints every face, edge and text in system colours and drops shadows, so a state told by a fill or an
    inset ring disappears. Selected, pressed and open parts are painted Highlight by hand; a row or button under the
@@ -795,7 +827,9 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
   .pane-row:is([aria-current="true"], [aria-selected="true"], :has(> .row-pick[aria-pressed="true"])) :is(.row-pick, .row-value, .icon, code) { color: HighlightText; }
   .pane-row:is([aria-current="true"], [aria-selected="true"], :has(> .row-pick[aria-pressed="true"])) :focus-visible { outline-color: HighlightText; }
 }
+}
 
+@layer icons {
 /* Icons: Phosphor, regular weight (src/vendor/phosphor/README.md). An icon is a mask over currentColor, so it
    takes the text colour; its size is a.md in a control and a.lg in the rail. One rule per icon names its file;
    test/icons.test.js checks every icon class in the page has a rule and a file, and every file is used. */
@@ -807,7 +841,11 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
 .icon-turned-right { transform: rotate(-90deg); }
 /* Forced colours would paint the mask's background as Canvas and hide the icon; take the parent's forced text colour
    instead (CSS Color Adjustment Level 1, preserve-parent-color: https://www.w3.org/TR/css-color-adjust-1/#forced-color-adjust-prop, checked 2026-12-15). */
+}
+@layer forced {
 @media (forced-colors: active) { .icon { forced-color-adjust: preserve-parent-color; } }
+}
+@layer icons {
 .icon-align-top { --icon: url(vendor/phosphor/align-top.svg); }
 .icon-arrow-u-up-left { --icon: url(vendor/phosphor/arrow-u-up-left.svg); }
 .icon-arrow-u-up-right { --icon: url(vendor/phosphor/arrow-u-up-right.svg); }
@@ -829,8 +867,11 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
 .icon-text-italic { --icon: url(vendor/phosphor/text-italic.svg); }
 .icon-warning { --icon: url(vendor/phosphor/warning.svg); }
 .icon-x { --icon: url(vendor/phosphor/x.svg); }
+}
 
+@layer panels {
 /* The Layers pane's shape list (src/ui/panels/layers.js): a row selects its shape; its path moves up or down. A selected
    row takes the selection tint with the Table's and ⌘K's edge (--row-selected and --selection, both in PAIRS). */
 .shape-row:has(> .row-pick[aria-pressed="true"]) { box-shadow: inset var(--composite-edge) 0 0 var(--selection); }
 .shape-order { display: inline-flex; }
+}

@@ -314,6 +314,30 @@ const READ_MS = 300;
   if (!fc.focused || !fc.selected || fc.focused.bg === fc.selected.bg) fail(`in forced colours a focused cell and the selected cell should differ by more than the ring: ${JSON.stringify(fc)}`);
   else ok(`in forced colours the selected cell is filled (${fc.selected.bg}), the focused one ringed (${fc.focused.outline})`);
 
+  // Outside forced colours a Grid cell shows the shared cell states (the cascade layers keep the Grid's own cell rules
+  // in the panes layer with them, docs/design/ui-components.md, Decisions of 21 December 2026): under the pointer its
+  // face and edge change, held its face changes again, and the selected cell has the accent edge.
+  const gridLook = (sel) => page.evaluate((sel) => { const c = document.querySelector(sel); if (!c) return null; const s = getComputedStyle(c); return { bg: s.backgroundColor, edge: s.borderTopColor, shadow: s.boxShadow }; }, sel);
+  const accent = await page.evaluate(() => { const p = document.createElement('i'); p.style.color = 'var(--accent)'; document.body.append(p); const c = getComputedStyle(p).color; p.remove(); return c; });
+  const idle = await page.evaluate(() => [...document.querySelectorAll('#scene-view .grid-cell[aria-selected="false"]')].find((c) => { const r = c.getBoundingClientRect(), v = document.querySelector('#scene-view').getBoundingClientRect(); return r.top > v.top && r.bottom < v.bottom; })?.dataset.glyph);
+  const cellSel = `#scene-view .grid-cell[data-glyph="${idle}"]`;
+  await page.mouse.move(1, 1);
+  await frames();
+  const rest = await gridLook(cellSel);
+  await page.hover(cellSel);
+  await frames();
+  const hover = await gridLook(cellSel);
+  await page.mouse.down();
+  await frames();
+  const held = await gridLook(cellSel);
+  await page.mouse.move(1, 1);
+  await page.mouse.up();
+  await frames();
+  const chosen = await gridLook('#scene-view .grid-cell[aria-selected="true"]');
+  if (!rest || rest.bg === hover.bg || rest.edge === hover.edge || held.bg === hover.bg || !chosen || chosen.edge !== accent || !chosen.shadow.includes(accent))
+    fail(`a Grid cell should show hover, held and selected outside forced colours: ${JSON.stringify({ rest, hover, held, chosen, accent })}`);
+  else ok('outside forced colours a Grid cell shows its hover face and edge, its held face, and the selected accent edge');
+
   // A colour label marks its cell in both lists, follows an edit and its undo, and is named.
   await page.evaluate(() => { const s = window.stemma.session; s.canvas.setScene?.('grid'); s.tools.edit([{ op: 'setGlyphProperties', args: { glyph: s.state.glyph, label: 4 } }]); });
   await frames(3);
