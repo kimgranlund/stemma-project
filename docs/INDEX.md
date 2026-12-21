@@ -51,6 +51,7 @@ Kim's settled decisions, from the project instructions; reopen one only if Kim a
 | `line-fill.md` | (spec) The line-fill treatment: a glyph drawn as thin lines following its skeleton, as concentric rings, or as parallel hatching, built in slices. |
 | `masters-and-axes.md` | (spec) Masters, axes and named instances: the model, the operations and the designspace mapping. |
 | `model-gateway.md` | (spec) The local model gateway: how a chat turn flows, who owns the key, safety rules, and the live, replay and test modes. |
+| `noise-ui-study.md` | (study) Compares five parts of the noise project's UI design system with Stemma's and puts what moving each would cost to Kim as decision cards. |
 | `opening-compiled-fonts.md` | (spec) How Stemma opens an OTF or TTF as a new project, what comes across, what is lost, and the order to build it in. |
 | `problems-and-diagnostics.md` | (spec) The Problems tab, the bell, the canvas notice and the report form: how Stemma collects and reports every error. |
 | `reference-images.md` | (spec) Drawing from a reference image: calibrate, trace, compare and fix, with a score that says when the drawing matches. |

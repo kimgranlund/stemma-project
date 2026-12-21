@@ -413,6 +413,7 @@ const ELSEWHERE = [
   /^evals\/references\/local\//, // git-ignored local copies of reference images (specimen-ingestion.md)
   /^\.\.\/sources\//, // a linked project's sources folder, outside the .stemma folder (stemma-project-folder.md)
   /^scripts\/system\.mjs$/, // the ui-colors design skill's generator, not this repo's (ui-colors.md)
+  /^noise\//, // the noise project, Kim's MIT music app in its own repository, read at 255a03ea (noise-ui-study.md)
   /^src\/types\/?$/, // the rubric's planned types folder, never built: folded into src/core/types.js (code-rubric.md)
 ];
 
