@@ -487,3 +487,60 @@ test('hand-edited review settings are read, never thrown on: a number in a strin
     assert.equal(settingsOf(f).agent.reviewThreshold.glyphs, 20, String(glyphs));
   }
 });
+
+test('an accept keeps apart the glyph that gave a name up and the one the proposal gives it to, after a rename meanwhile (#731)', () => {
+  const rename = (/** @type {string} */ glyph, /** @type {string} */ to) => ({ op: 'renameGlyph', args: { glyph, to } });
+  /** The glyphs as name=the name it had at first, after the proposal waits through a rename and is accepted. @param {any[]} steps @param {[string, string]} meanwhile */
+  const land = (steps, meanwhile) => {
+    const s = fresh(), first = new Map(Object.values(s.font.glyphs).map((/** @type {any} */ g) => [g.id, g.name]));
+    const p = s.tools.edit(steps, { propose: true }).proposal;
+    s.tools.edit([rename(...meanwhile)], { why: 'Meanwhile' });
+    const r = s.tools.commit(p);
+    return [Object.entries(s.font.glyphs).map(([n, /** @type {any} */ g]) => `${n}=${first.get(g.id) ?? 'new'}`).join(' '), r.stale];
+  };
+  const sort = (/** @type {string[]} */ ...order) => ({ op: 'restoreGlyphs', args: { glyphs: {}, order } });
+  // (a) o is deleted and n takes its name: the o renamed meanwhile goes, and the new o lands, sorted where o was put.
+  assert.deepEqual(land([{ op: 'deleteGlyph', args: { glyph: 'o' } }, rename('n', 'o'), sort('v', 'o')], ['o', 'zero']), ['v=v o=n', []]);
+  // (c) the name a rename gives is a new one: it does not follow the glyph that had it.
+  assert.deepEqual(land([rename('o', 'oh'), rename('n', 'o')], ['o', 'zero']), ['o=n oh=o v=v', []]);
+  // A glyph made under a freed name is its own, and a later step that names it means the new one.
+  assert.deepEqual(land([rename('o', 'oh'), { op: 'createGlyph', args: { glyph: 'o' } }, sort('o', 'oh', 'n', 'v')], ['o', 'zero']), ['o=new oh=o n=n v=v', []]);
+  // The same where a batch rename frees the name or gives it, so no one step's own bookkeeping covers for another's.
+  const batch = (/** @type {string} */ glyph, /** @type {string} */ find, /** @type {string} */ replace) => ({ op: 'renameGlyphs', args: { glyphs: [glyph], find, replace } });
+  assert.deepEqual(land([batch('o', '', '.alt'), rename('n', 'o'), sort('o', 'v')], ['o', 'zero']), ['o=n v=v zero.alt=o', []]);
+  assert.deepEqual(land([batch('o', '', '.alt'), { op: 'createGlyph', args: { glyph: 'o' } }, sort('o', 'v')], ['o', 'zero']), ['o=new v=v n=n zero.alt=o', []]);
+  assert.deepEqual(land([{ op: 'deleteGlyph', args: { glyph: 'o' } }, batch('n', 'n', 'o'), sort('o', 'v')], ['o', 'zero']), ['o=n v=v', []]);
+  // Part of it accepted: a freed name stands for the glyph that had it and the one that gets it.
+  const part = fresh(), nId = part.font.glyphs.n.id;
+  const some = part.tools.edit([{ op: 'deleteGlyph', args: { glyph: 'o' } }, rename('n', 'o'), { op: 'setWidth', glyph: 'v', args: { width: 640 } }], { propose: true }).proposal;
+  part.tools.edit([rename('o', 'zero')], { why: 'Meanwhile' });
+  assert.deepEqual(part.tools.commit(some, { exceptGlyphs: ['v'] }).accepted.sort(), ['n', 'o', 'zero']);
+  assert.deepEqual(Object.entries(part.font.glyphs).map(([n, /** @type {any} */ g]) => [n, g.id === nId]), [['o', true], ['v', false]]);
+  // A composite made meanwhile follows a rename that is accepted whole, though the proposal never saw it.
+  const c = fresh(), named = c.tools.edit([rename('n', 'en')], { propose: true }).proposal;
+  c.tools.edit([{ op: 'createGlyph', args: { glyph: 'nn' } }, { op: 'addComponent', glyph: 'nn', args: { base: 'n' } }], { why: 'Composite' });
+  c.tools.commit(named);
+  assert.deepEqual(c.font.glyphs.nn.layers['m-light'].components.map((/** @type {any} */ x) => x.base), ['en']);
+  // (b) a restore of a glyph renamed meanwhile restores it under its new name.
+  const s = fresh(), was = s.font.glyphs.n;
+  s.tools.edit([{ op: 'setWidth', glyph: 'n', args: { width: 640 } }], { why: 'Wide' });
+  const p = s.tools.edit([{ op: 'restoreGlyphs', args: { glyphs: { n: was }, order: ['v', 'n', 'o'] } }], { propose: true }).proposal;
+  s.tools.edit([rename('n', 'en')], { why: 'Name' });
+  assert.deepEqual(s.tools.commit(p).accepted, ['en']);
+  assert.deepEqual(Object.keys(s.font.glyphs), ['v', 'en', 'o']);
+  assert.deepEqual([s.font.glyphs.en.id, s.font.glyphs.en.layers['m-light'].width], [was.id, was.layers['m-light'].width]);
+});
+
+test('an edit that changes nothing says so and gives no undo label; one that changes part of the project names only that (#731)', () => {
+  const s = fresh();
+  const kern = [{ op: 'setKerningPair', args: { first: 'n', second: 'o', value: -20 } }];
+  assert.equal(s.tools.edit(kern, { why: 'Kern' }).undoLabel, 'Kern');
+  const steps = s.state.undoStack.length, again = s.tools.edit(kern, { why: 'Kern again' });
+  assert.deepEqual([again.applied, again.undoLabel, s.state.undoStack.length], [true, null, steps]);
+  assert.match(again.warnings.join(), /noChange: .*no undo step was added/);
+  const direct = fresh(), waited = fresh();
+  const family = [{ op: 'restoreProject', args: { familyName: 'Other', masters: structuredClone(direct.font.masters) } }];
+  const changes = direct.tools.edit(family).changes;
+  assert.deepEqual(changes, ['familyName']);
+  assert.deepEqual(waited.tools.commit(waited.tools.edit(family, { propose: true }).proposal).changed, changes);
+});

@@ -367,7 +367,8 @@ export function editTools(shared) {
       if (Object.keys(r.renamed).length) extra.renamed = r.renamed;
       if (r.results?.length) extra.results = r.results.filter((x) => EXACT_NAMESPACES.includes(registry.get(x.op).namespace));
       if (!extra.results?.length) delete extra.results;
-      if (proposal.meta && proposal.masters) extra.changes = ['masters', ...proposal.meta.keys];
+      // Masters copied with nothing in them changed are no change, as an accept has it.
+      if (proposal.meta && proposal.masters && JSON.stringify(proposal.masters.before) !== JSON.stringify(proposal.masters.after)) extra.changes = ['masters', ...proposal.meta.keys];
       else if (proposal.meta) extra.changes = proposal.meta.keys;
       if (proposal.fields.length) extra.fields = labelledFields(r.font, proposal.fields);
       if (proposal.kerning) extra.kerning = kerningSummary(proposal.kerning);
@@ -402,6 +403,7 @@ export function editTools(shared) {
           if (err instanceof UnseenChange) { s.proposals.delete(id); s.log.pop(); shared.dropId('$p'); }
           throw err;
         }
+        if (!c.undoLabel && !c.stale.length) warningText.push('noChange: the font already had these values, so nothing changed and no undo step was added');
         return { applied: true, why: proposal.why, glyphs: c.accepted, ...extra, masters, stale: c.stale, steps: steps.length, undoLabel: c.undoLabel, glyphInView: s.glyph, warnings: warningText };
       }
       // The answer that made it, so the glyphs the person accepts are marked as that answer's (turnSteps.js).
