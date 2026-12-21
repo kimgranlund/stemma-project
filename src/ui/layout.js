@@ -2,7 +2,7 @@
 // resizers, and the right pane's tabs (docs/design/screen-layout.md). No
 // geometry lives here; it only shows, hides and sizes parts of the page.
 //
-// The pure helpers (clampWidth, readLayout, writeLayout, paneFit, shownWidth) run in Node tests.
+// The pure helpers (clampWidth, readLayout, writeLayout, paneFit, shownWidth, widestBeside) run in Node tests.
 
 import { childController } from './redraw.js';
 import { nextIndex, modified } from './controls.js';
@@ -32,6 +32,8 @@ export const TAB_INFO = {
 /** The rail's width (--rail-w) and the narrowest canvas between the panes, round 3's floor for a letter (screen-layout.md). */
 const RAIL_W = 48;
 const CANVAS_MIN = 400;
+/** How far the pointer moves sideways on a pane's edge, in px, before the press is a drag. */
+const DRAG_MIN = 3;
 /** The widest window whose panes may slim or float: 48 + 240 + 360 + 400 px of canvas is 1048. */
 export const NARROW_MAX = RAIL_W + PANES.left.start + PANES.right.start + CANVAS_MIN - 1;
 /** The rail's groups, top to bottom, by data-rail-group in index.html; a panel names its group (railGroup). */
@@ -80,9 +82,32 @@ export function paneFit(width, { left, right, sized = {} }) {
   return shownWidth('left', left, 'slim', sized.left) + shownWidth('right', right, 'slim', sized.right) <= room ? 'slim' : 'float';
 }
 
-/** The width a pane is drawn at in a fit: its slim width in a slim fit unless the person dragged it, else its own. */
+/**
+ * The width a pane is drawn at in a fit: its slim width in a slim fit unless the person dragged it, else its own.
+ * @param {'left' | 'right'} side
+ * @param {number} px  the pane's kept width
+ * @param {'full' | 'slim' | 'float' | undefined} fit
+ * @param {boolean} [sized]  whether the person dragged it
+ * @returns {number}
+ */
 export function shownWidth(side, px, fit, sized = false) {
   return fit === 'slim' && !sized ? Math.min(px, PANES[side].slim) : px;
+}
+
+/**
+ * The widest the person can make a pane by dragging or keys. Beside the canvas in a window that may slim or float, it
+ * stops where the canvas reaches its floor with the other pane as narrow as a slim fit makes it: a wider one would
+ * float the panes, and the right pane would vanish while it was being resized.
+ * @param {'left' | 'right'} side
+ * @param {number} width  the window's width in px
+ * @param {{ left: number, right: number, sized?: { left?: boolean, right?: boolean } }} panes
+ * @returns {number}
+ */
+export function widestBeside(side, width, panes) {
+  const { max } = PANES[side];
+  if (width > NARROW_MAX || paneFit(width, panes) === 'float') return max;
+  const other = side === 'left' ? 'right' : 'left';
+  return Math.min(max, width - RAIL_W - CANVAS_MIN - shownWidth(other, panes[other], 'slim', panes.sized?.[other]));
 }
 
 /**
@@ -207,20 +232,27 @@ export function mountLayout({ root = document, storage = pageStorage(), panels =
   // ---------------------------------------------------------------- widths
   /** The width a pane is drawn at: its own, or its slim width in a slim fit. The kept width never changes for a fit. */
   const shown = (side) => shownWidth(side, state[side], state.fit, state.sized[side]);
+  const view = layout.ownerDocument?.defaultView ?? null;
+  const widest = (side) => (view ? widestBeside(side, view.innerWidth, state) : PANES[side].max);
   function showWidth(side) {
     const px = shown(side);
     layout.style.setProperty(`--${side}-pane`, `${px}px`);
     const sep = $(`[data-resize="${side}"]`);
-    sep.setAttribute('aria-valuenow', px);
+    sep.setAttribute('aria-valuenow', String(px));
     sep.setAttribute('aria-valuemin', PANES[side].min);
-    sep.setAttribute('aria-valuemax', PANES[side].max);
+    sep.setAttribute('aria-valuemax', widest(side));
     sep.setAttribute('aria-valuetext', `${px} pixels wide`);
   }
-  /** Set a pane's width, as the person does by dragging: from then on no fit changes it. */
+  /** Set a pane's width: from then on no fit changes it. */
   function setWidth(side, px) {
     state[side] = clampWidth(side, px);
     state.sized[side] = true;
     showWidth(side);
+  }
+  /** Resize a pane by a drag or a key, as far as it can stand beside the canvas. The width it already has sets nothing. */
+  function resizeTo(side, px) {
+    const to = clampWidth(side, Math.min(px, widest(side)));
+    if (to !== shown(side)) setWidth(side, to);
   }
   for (const side of ['left', 'right']) {
     showWidth(side);
@@ -234,7 +266,13 @@ export function mountLayout({ root = document, storage = pageStorage(), panels =
       layout.classList.add('resizing');
       // One drag's listeners share a signal: whichever of up and cancel comes first removes all three.
       const drag = childController(signal);
-      const move = (ev) => { setWidth(side, w0 + sign * (ev.clientX - x0)); onResize(); };
+      let dragging = false; // a press that slips a pixel or two is not a drag, and must not count the width as set
+      const move = (ev) => {
+        const dx = ev.clientX - x0;
+        if (!dragging && Math.abs(dx) < DRAG_MIN) return;
+        dragging = true;
+        resizeTo(side, w0 + sign * dx); onResize();
+      };
       const up = () => {
         drag.abort();
         layout.classList.remove('resizing');
@@ -254,7 +292,7 @@ export function mountLayout({ root = document, storage = pageStorage(), panels =
       else if (e.key === 'End') w = PANES[side].max;
       if (w == null) return;
       e.preventDefault();
-      setWidth(side, w); refit(); save(); onResize();
+      resizeTo(side, w); refit(); save(); onResize();
     }, { signal });
   }
 
@@ -352,12 +390,11 @@ export function mountLayout({ root = document, storage = pageStorage(), panels =
     lines.observe(log, { childList: true });
     signal.addEventListener('abort', () => lines.disconnect(), { once: true });
   }
-  const view = layout.ownerDocument?.defaultView ?? null;
   /** Fit the panes to the window: on mounting, when the window resizes and when a pane's width is set. */
   function refit() {
     if (!view) return;
     const fit = paneFit(view.innerWidth, state);
-    if (fit === state.fit) return;
+    if (fit === state.fit) { showWidth('left'); showWidth('right'); return; } // the widest each can go follows the window
     const wasFloat = state.fit === 'float';
     state.fit = fit;
     layout.dataset.paneFit = fit;

@@ -2,7 +2,8 @@
 // A panel is a module whose default export is a Panel; adding one is a new
 // file here and one line in a group below or in PANELS, never an edit to
 // app.js, layout.js or index.html (src/ui/panels/INSTRUCTIONS.md). The rail
-// shows them after Selection, in this order. Most panels are subpanes of a
+// shows them in this order, each in its rail group (railGroup, glyph work after
+// Selection by default). Most panels are subpanes of a
 // group (group.js): the rail has seven panes, not fourteen. Samples is not a
 // rail pane: it opens from the Proof bar (src/ui/samplesPopover.js), and
 // docs/design/screen-layout.md, 2026-12-18, says why.

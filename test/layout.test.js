@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { paneFit, shownWidth, readLayout, writeLayout, PANES, NARROW_MAX, RAIL_GROUPS, RAIL_ITEMS } from '../src/ui/layout.js';
+import { paneFit, shownWidth, widestBeside, readLayout, writeLayout, PANES, NARROW_MAX, RAIL_GROUPS, RAIL_ITEMS } from '../src/ui/layout.js';
 import { PANELS } from '../src/ui/panels/index.js';
 
 const start = { left: PANES.left.start, right: PANES.right.start };
@@ -40,7 +40,24 @@ test('a slim fit narrows only the panes the person has not dragged, and never be
   assert.equal(paneFit(1000, { left: 360, right: 360, sized: { left: true, right: true } }), 'float');
   // Both dragged narrow: they fit beside the canvas as they are.
   assert.equal(paneFit(900, { left: 160, right: 280, sized: { left: true, right: true } }), 'full');
+  assert.equal(paneFit(888, { left: 160, right: 280, sized: { left: true, right: true } }), 'full', 'exactly 400 px of canvas is enough');
   assert.equal(paneFit(887, { left: 160, right: 280, sized: { left: true, right: true } }), 'float');
+});
+
+test('a resize stops where the canvas reaches 400 px, so it never floats the pane being resized', () => {
+  for (const width of [976, 1000, 1047]) {
+    for (const side of ['left', 'right']) {
+      const other = side === 'left' ? 'right' : 'left';
+      const most = widestBeside(side, width, start);
+      assert.equal(most, Math.min(PANES[side].max, width - 448 - PANES[other].slim));
+      const set = (px) => paneFit(width, { ...start, [side]: px, sized: { [side]: true } });
+      assert.notEqual(set(most), 'float', `${side} at ${width}`);
+      if (most < PANES[side].max) assert.equal(set(most + 1), 'float', `${side} at ${width}, one wider`);
+    }
+  }
+  assert.equal(widestBeside('left', 1048, start), PANES.left.max, 'a wide window sets no limit');
+  assert.equal(widestBeside('right', 900, start), PANES.right.max, 'nor do floating panes');
+  assert.equal(shownWidth('left', 180, 'slim'), 180, 'a slim fit never widens a pane');
 });
 
 test('the saved layout keeps which widths the person dragged; an older layout counts a width off its start as dragged', () => {
