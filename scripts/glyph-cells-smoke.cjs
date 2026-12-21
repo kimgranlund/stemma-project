@@ -402,6 +402,22 @@ const READ_MS = 300;
     const open1 = await other.evaluate(() => ({ cols: document.querySelector('#glyph-list').getAttribute('aria-colcount'), pressed: document.querySelector('#glyph-as-list').getAttribute('aria-pressed'), pane: Math.round(document.querySelector('#left-pane').getBoundingClientRect().width), over: [...document.querySelectorAll('#glyph-list [data-glyph]')].some((c) => c.scrollWidth > c.clientWidth) }));
     if (open1.cols !== '1' || open1.pressed !== 'true' || open1.pane !== 208 || open1.over) fail(`a page that opens on a saved list, in a slim pane: ${JSON.stringify(open1)}`);
     else ok('a page opens on the saved list, whole in a 208 px pane');
+    // Room for the name: at the pane's narrowest the code point goes and the name stays, at 208 px both show; a name
+    // too long for its row ends in an ellipsis; and a filtered count stays on one line beside the header's button.
+    await other.evaluate(() => { const s = window.stemma.session; s.tools.edit([['adieresis', 0xe4], ['grinning', 0x1f600], ['a.very.long.glyph.name.that.no.row.can.hold', 0xe5]].flatMap(([glyph, u]) => [{ op: 'createGlyph', args: { glyph } }, { op: 'setUnicodes', args: { glyph, unicodes: [u.toString(16).padStart(4, '0')] } }]), { why: 'Names' }); });
+    const rowAt = async (px) => {
+      await other.evaluate((w) => window.stemma.layout.setWidth('left', w), px);
+      await other.waitForTimeout(80);
+      return other.evaluate(() => Object.fromEntries(['adieresis', 'grinning', 'a.very.long.glyph.name.that.no.row.can.hold'].map((n) => {
+        const c = document.querySelector(`#glyph-list [data-glyph="${CSS.escape(n)}"]`), name = c.querySelector('.grid-name'), code = c.querySelector('.grid-code'), box = c.querySelector('.glyph-row-text').getBoundingClientRect();
+        return [n.slice(0, 9), { whole: name.scrollWidth <= name.clientWidth, room: Math.round(name.clientWidth), dots: getComputedStyle(name).textOverflow === 'ellipsis', code: code.getBoundingClientRect().top < box.bottom - 1 && code.getBoundingClientRect().right <= box.right + 1 }];
+      })));
+    };
+    const narrow = await rowAt(160), slim = await rowAt(208), long = 'a.very.lo';
+    const head = await other.evaluate(() => { const c = document.querySelector('[data-pane="glyphs"] .pane-count'); c.textContent = '1234 of 37800'; window.stemma.layout.setWidth('left', 160); return { lines: Math.round(c.getBoundingClientRect().height / parseFloat(getComputedStyle(c).lineHeight)), room: c.clientWidth }; });
+    if (!narrow.adieresis.whole || !narrow.grinning.whole || narrow.adieresis.code || narrow.grinning.code || !slim.adieresis.code || !slim.grinning.code || !slim[long].code || [narrow, slim].some((w) => w[long].whole || !w[long].dots || w[long].room < 30) || head.lines !== 1 || head.room < 20)
+      fail(`names and code points in a narrow list: ${JSON.stringify({ narrow, slim, head })}`);
+    else ok('at 160 px a row drops its code point and keeps its name, at 208 px it shows both, and a filtered count stays on one line');
     await other.close();
   }
 

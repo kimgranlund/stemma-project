@@ -174,9 +174,9 @@ test('the category menu lists what the glyphs have: Glyphs\' order, then others 
 });
 
 test("a cell's markup: the name alone in the pane, and the code point beside it in a list or the Grid", () => {
-  const cell = (/** @type {object} */ glyph, /** @type {boolean} */ withCode) => cellHtml({ name: 'a<b', glyph, svg: '<svg></svg>', withCode });
-  assert.equal(cell({ unicodes: [0xe9] }, false), '<svg></svg><span class="grid-name">a&lt;b</span>');
-  assert.equal(cell({ unicodes: [0xe9, 0x41] }, true), '<svg></svg><span class="grid-name">a&lt;b</span><span class="grid-code">U+00E9</span>');
-  assert.equal(cell({}, true), '<svg></svg><span class="grid-name">a&lt;b</span><span class="grid-code"></span>', 'a glyph with no code point keeps the column');
-  assert.match(cell({ label: 4 }, true), /light green label/);
+  const cell = (/** @type {object} */ glyph, /** @type {'cell' | 'row' | 'grid'} */ as) => cellHtml({ name: 'a<b', glyph, svg: '<svg></svg>', as });
+  assert.equal(cell({ unicodes: [0xe9] }, 'cell'), '<svg></svg><span class="grid-name">a&lt;b</span>');
+  assert.equal(cell({ unicodes: [0xe9, 0x41] }, 'grid'), '<svg></svg><span class="grid-name">a&lt;b</span><span class="grid-code">U+00E9</span>');
+  assert.equal(cell({}, 'row'), '<svg></svg><span class="glyph-row-text"><span class="grid-name">a&lt;b</span><span class="grid-code"></span></span>');
+  assert.match(cell({ label: 4 }, 'row'), /light green label/);
 });

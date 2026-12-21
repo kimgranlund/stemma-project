@@ -117,6 +117,7 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 .pane-head { display: flex; align-items: center; gap: var(--inset); min-block-size: calc(var(--control-h) + 2 * var(--inset)); margin: calc(-1 * var(--text-edge)) calc(-1 * var(--panel-inset)) var(--text-edge); padding: 0 calc(var(--panel-inset) - var(--inset)) 0 var(--panel-inset); border-bottom: var(--border) solid var(--line); }
 .pane .pane-head h2 { margin: 0; }
 .pane-count, .section-count { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+.pane-count { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pane-head-actions, .section-actions { display: inline-flex; gap: var(--composite-edge); margin-inline-start: auto; }
 /* Header actions are quiet icon buttons: no face or edge until hovered. */
 :is(.pane-head-actions, .section-actions) button { --button-face: transparent; --button-edge: transparent; --button-face-disabled: transparent; --button-edge-disabled: transparent; inline-size: var(--control-h); padding: 0; display: inline-grid; place-items: center; }
@@ -195,7 +196,8 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
    so it reads beside the selected cell's accent and the focus ring inside it. While the answer runs the ring is
    solid; when it ends the solid ring fades over --dur-agent-fade (at once under reduced motion) to a dashed one, the
    agent's dash on the canvas, which stays until the next typed request. The ring stands off the border by no more than
-   half the gutter allows, so two rings side by side never touch at a small root size. Two pseudo-elements, so the fade is opacity alone
+   half the gutter allows, so two rings side by side never touch at a small root size. In the list's narrow gutter it lies on the
+   row's own edge, which is clear there. Two pseudo-elements, so the fade is opacity alone
    and a cell the list draws again starts as it ends, with nothing to replay. Adapted from noise's
    ui/patterns/presence.css (commit 255a03ea): its ring on a pseudo-element and its fade by a transition. */
 :is(.glyph-cell, .grid-cell)[data-agent-mark]::before, :is(.glyph-cell, .grid-cell)[data-agent-mark]::after {
@@ -208,7 +210,10 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 /* The Glyphs pane as a list: the same cells in one column, each a quiet row of thumbnail, name and code point. */
 .glyph-cells-list .glyph-cell { --button-face: transparent; --button-edge: transparent; flex-direction: row; gap: var(--text-edge); padding: 0 var(--text-edge); }
 .glyph-cells-list .glyph-cell svg { flex: none; inline-size: calc(2 * var(--slot)); block-size: 100%; }
-.glyph-cells-list .glyph-cell .grid-name { flex: 1; min-inline-size: 0; color: var(--ink); }
+/* The name keeps two slots at least. Where the code point does not fit beside that, it wraps to a second line, which is
+   cut: a narrow pane drops it whole rather than the name. */
+.glyph-cells-list .glyph-row-text { flex: 1; min-inline-size: 0; display: flex; flex-wrap: wrap; column-gap: var(--text-edge); block-size: var(--line-ui); }
+.glyph-cells-list .glyph-cell .grid-name { flex: 1 1 calc(2 * var(--slot)); min-inline-size: 0; color: var(--ink); }
 .glyph-cells-list .glyph-cell .grid-code { flex: none; }
 .glyph-cells-list .cell-label { inset-block-start: calc(50% - var(--mark) / 4); }
 /* The Grid scene's own cells: in this layer with the shared cell states above, so their hover, held and selected faces still win. */
