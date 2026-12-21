@@ -1,6 +1,6 @@
 // Keeping the chat's history valid for the thinking blocks in it.
 //
-// Opus 5.5 (and every model in gateway/config.json) signs each thinking block with a record of
+// Opus 5.6 (and every model in gateway/config.json) signs each thinking block with a record of
 // everything before it: the system prompt, the tools and every earlier message. When the
 // conversation comes back, the API checks that record, and the gateway asks for a 400 when it
 // fails (thinking.block_binding.prefix_mismatch_behavior "error"). So the chat never changes a

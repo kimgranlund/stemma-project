@@ -55,7 +55,7 @@ function call(app, { method = 'GET', path = '/', headers = {}, body } = {}) {
 
 test('the config is checked and the endpoint can not be configured', () => {
   const cfg = loadConfig();
-  assert.equal(cfg.model, 'claude-opus-5-5');
+  assert.equal(cfg.model, 'claude-opus-5-6');
   assert.ok(!('temperature' in cfg.request), 'API version 2026-10-21 rejects sampling parameters');
   const dir = mkdtempSync(join(tmpdir(), 'gw-'));
   writeFileSync(join(dir, 'system.md'), 'x');
@@ -66,7 +66,7 @@ test('the config is checked and the endpoint can not be configured', () => {
 test('the body sent upstream comes from the gateway, not the page', () => {
   const gw = createGateway(loadConfig(), { key: KEY });
   const b = gw.body(hi);
-  assert.equal(b.model, 'claude-opus-5-5');
+  assert.equal(b.model, 'claude-opus-5-6');
   assert.equal(b.stream, true);
   assert.deepEqual(b.tool_choice, { type: 'auto' });
   assert.ok(b.system.includes('Stemma'));
@@ -78,9 +78,9 @@ test('the page picks a model and an effort only from the allow-list in the confi
   const cfg = loadConfig();
   const gw = createGateway(cfg, { key: KEY });
   const st = gw.status();
-  assert.deepEqual(st.choices.models.map((m) => m.id), ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5']);
+  assert.deepEqual(st.choices.models.map((m) => m.id), ['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5']);
   assert.deepEqual(st.choices.efforts, ['low', 'medium', 'high']);
-  assert.equal(st.model, 'claude-opus-5-5');
+  assert.equal(st.model, 'claude-opus-5-6');
   assert.equal(st.effort, 'medium', 'medium stays the default: the evals scored it level with high');
   assert.ok(st.choices.models.every((m) => !('request' in m)), 'status shows ids and labels only');
 
@@ -127,12 +127,12 @@ test('the config refuses choices that leave out the defaults or reach past the r
   const dir = mkdtempSync(join(tmpdir(), 'gw-'));
   writeFileSync(join(dir, 'system.md'), 'x');
   const write = (patch) => { writeFileSync(join(dir, 'config.json'), JSON.stringify({ ...cfg, system: undefined, ...patch })); return join(dir, 'config.json'); };
-  assert.throws(() => loadConfig(write({ choices: { models: [{ id: 'claude-sonnet-5-5', label: 'S' }], efforts: ['medium'] } })), /default model claude-opus-5-5 must be in choices.models/);
+  assert.throws(() => loadConfig(write({ choices: { models: [{ id: 'claude-sonnet-5-5', label: 'S' }], efforts: ['medium'] } })), /default model claude-opus-5-6 must be in choices.models/);
   assert.throws(() => loadConfig(write({ choices: { ...cfg.choices, efforts: ['low', 'high'] } })), /default effort medium must be in choices.efforts/);
   assert.throws(() => loadConfig(write({ choices: { ...cfg.choices, efforts: ['medium', 'turbo'] } })), /choices.efforts must list some of/);
   assert.throws(() => loadConfig(write({ choices: { ...cfg.choices, models: [...cfg.choices.models, { id: 'gpt-x', label: 'X' }] } })), /must be a Claude model id/);
   for (const k of ['system', 'tool_choice', 'max_tokens', 'output_config', 'cache_control']) {
-    assert.throws(() => loadConfig(write({ choices: { ...cfg.choices, models: [{ id: 'claude-opus-5-5', label: 'O', request: { [k]: 'x' } }] } })), new RegExp(`request may set only thinking and fallbacks, not ${k}`), k);
+    assert.throws(() => loadConfig(write({ choices: { ...cfg.choices, models: [{ id: 'claude-opus-5-6', label: 'O', request: { [k]: 'x' } }] } })), new RegExp(`request may set only thinking and fallbacks, not ${k}`), k);
   }
   assert.throws(() => loadConfig(write({ choices: undefined })), /choices must list models and efforts/);
 });
@@ -228,7 +228,7 @@ test('live: the request carries the pinned headers and the stream passes through
     assert.equal(req.init.headers['anthropic-version'], '2026-10-21');
     assert.equal(req.init.headers['anthropic-workspace-id'], 'wrk_1');
     assert.match(req.init.headers['anthropic-beta'], /server-side-fallback-2026-07-01/);
-    assert.equal(req.body.model, 'claude-opus-5-5');
+    assert.equal(req.body.model, 'claude-opus-5-6');
     assert.equal(req.body.fallbacks, 'default');
     assert.deepEqual(req.body.messages, hi);
   } finally { app.server.close(); }
