@@ -25,6 +25,7 @@ import { inkOutline } from '../pathops/index.js';
 import { resolveLength } from './inkTrap.js';
 import { strokeOf, capsOf, strokeStem, flowStrands, strandOutline, crossesOut, branchStrands, trimmed } from './flowLines.js';
 import { skeletonOf, signature } from './skeleton.js';
+import { firstLayer, layerName } from './firstMaster.js';
 import { hatchParts, hatchStem } from './hatchLines.js';
 
 /** @import { Vec } from '../core/types.js' */
@@ -75,10 +76,9 @@ function paramsFor(params) {
  * @param {any} params @param {any} env @param {any} layer
  */
 function deps(params, env, layer) {
-  if ((params.pattern ?? 'flow') !== 'flow' || !layer) return [];
-  const layers = env?.glyphs?.[layer.glyph]?.layers;
-  const first = layers ? Object.keys(layers)[0] : null;
-  return first && first !== layer.masterId ? [layers[first]] : [];
+  if ((params.pattern ?? 'flow') !== 'flow') return [];
+  const first = firstLayer(layer, env);
+  return first ? [first] : [];
 }
 
 /** The shape a target id names: '*' or a path id. */
@@ -192,9 +192,7 @@ function planHatch(parts, params, env, where, paths) {
 function planFlow(layer, parts, { count, params, env, where, paths, flat, overlap }) {
   if (overlap) return { ok: false, reason: `the paths of ${where} overlap; flow strands follow one outline at a time, so remove overlap first or fill one path` };
   const upm = unitsPerEmOf(env);
-  const layers = env.glyphs?.[layer.glyph]?.layers;
-  const firstMaster = layers ? Object.keys(layers)[0] : null;
-  const refLayer = firstMaster && firstMaster !== layer.masterId ? layers[firstMaster] : null;
+  const refLayer = firstLayer(layer, env);
   const shape = { spacing: upm / SKELETON_SPACING, reach: upm / 100 };
   /** @type {any[]} */
   const pieces = [];
@@ -218,7 +216,7 @@ function planFlow(layer, parts, { count, params, env, where, paths, flat, overla
       const want = refSignature(refLayer, ref, shape);
       if (want.reason) return { ok: false, reason: `the first master's skeleton of ${where} cannot be read (${want.reason}), so this master's strands have nothing to match` };
       const have = signature(sk);
-      if (want.sig !== have) return { ok: false, reason: `the skeleton of ${where} has ${branchCount(have)} in ${env.master?.name ?? layer.masterId} but ${branchCount(want.sig)} in the first master, so their strands would not match; make the strokes meet the same way in every master` };
+      if (want.sig !== have) return { ok: false, reason: `the skeleton of ${where} has ${branchCount(have)} in ${layerName(layer, env)} but ${branchCount(want.sig)} in the first master, so their strands would not match; make the strokes meet the same way in every master` };
     }
     // A branch is as wide as its widest line across; the default weight scales with the widest.
     let stem = 0;
