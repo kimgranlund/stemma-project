@@ -641,7 +641,9 @@ function recordFailedFileAction(failure) {
 
 // Images in the chat: the composer's draft, and the shelf of those sent, which each save writes to attachments/.
 // The theme chosen in the File menu (src/ui/theme.js); index.html has already put it on the root before the first paint.
-const theme = mountTheme();
+// onChange keeps the menu's rows in step when the theme changes elsewhere (another tab, forced colours).
+let showTheme = () => {};
+const theme = mountTheme({ onChange: () => showTheme() });
 const files = mountFileControls({
   session, el: $('file-controls'), storageScope: preview?.scope ?? null, attachments: chatImages.shelf, theme,
   // Resolved on click: the Problems UI is mounted after the menu.
@@ -653,6 +655,7 @@ const files = mountFileControls({
   onOpened() { decisions.seed(); requestAnimationFrame(() => fitAll()); },
   onFailed: recordFailedFileAction,
 });
+showTheme = files.showTheme;
 
 setupCli(); // the panels draw from their effects above
 // A show link (#show?project=ID&glyphs=n,o,v&master=Bold) opens its project and glyphs, now and on each hash change.

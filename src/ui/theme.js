@@ -18,6 +18,8 @@
 // index.html puts the classes on before the first paint with the same rule as `themeClasses` and `inEffect`, so the
 // page never shows the OS's mode first; test/theme.test.js runs that script and holds the two to each other.
 
+import { pageStorage } from '../core/pageStorage.js';
+
 /** The localStorage key. Kept only while a theme is forced. */
 export const THEME_KEY = 'stemma.theme.v1';
 /** @typedef {'system' | 'light' | 'dark'} Theme */
@@ -29,18 +31,7 @@ const MORE = '(prefers-contrast: more)';
 const DARK = '(prefers-color-scheme: dark)';
 const FORCED_COLORS = '(forced-colors: active)';
 
-/**
- * This browser's localStorage, or null where reading it throws (a sandboxed frame, blocked cookies), where there is
- * none, or where something not a Storage stands in its place. src/agent/chatSettings.js keeps its own guard, private
- * to the agent folder.
- * @returns {Storage | null}
- */
-export function browserStorage() {
-  try {
-    const s = globalThis.localStorage;
-    return typeof s?.getItem === 'function' ? s : null;
-  } catch { return null; }
-}
+
 
 /**
  * The theme kept in this browser; anything else, or storage that refuses, is System.
@@ -96,9 +87,10 @@ export function applyTheme(root, theme, contrastMore) {
 /**
  * The theme on the page: read the kept one, apply it, and keep it in step with the OS's contrast and forced colours,
  * and with a choice made in another tab of this browser (the `storage` event, which fires only in the other tabs).
+ * onChange runs when the theme chosen changes, here or in another tab, and when forced colours start or end.
  * @param {{ root?: Element, storage?: Storage | null, media?: (query: string) => MediaQueryList, events?: EventTarget | null, onChange?: (theme: Theme) => void }} [options]
  */
-export function mountTheme({ root = document.documentElement, storage = browserStorage(), media = globalThis.matchMedia?.bind(globalThis), events = globalThis.window ?? null, onChange = () => {} } = {}) {
+export function mountTheme({ root = document.documentElement, storage = pageStorage(), media = globalThis.matchMedia?.bind(globalThis), events = globalThis.window ?? null, onChange = () => {} } = {}) {
   const ac = new AbortController();
   const more = media?.(MORE) ?? null;
   const dark = media?.(DARK) ?? null;
@@ -108,16 +100,21 @@ export function mountTheme({ root = document.documentElement, storage = browserS
   const apply = () => applyTheme(root, now(), Boolean(more?.matches));
   apply();
   more?.addEventListener('change', apply, { signal: ac.signal });
-  forced?.addEventListener('change', apply, { signal: ac.signal });
+  forced?.addEventListener('change', () => { apply(); onChange(theme); }, { signal: ac.signal });
   events?.addEventListener('storage', (/** @type {any} */ e) => {
     if (e.key !== THEME_KEY && e.key !== null) return;
-    theme = readTheme(storage);
+    if (e.storageArea && e.storageArea !== storage) return; // sessionStorage, or a storage this page does not read
+    const next = readTheme(storage);
+    if (next === theme) return;
+    theme = next;
     apply();
     onChange(theme);
   }, { signal: ac.signal });
   return {
     /** The theme chosen: System, Light or Dark (forced colours may set it aside; see `shown`). */
     get: () => theme,
+    /** Whether forced colours are on, so the theme chosen is set aside until they end. */
+    forced: () => Boolean(forced?.matches),
     /** The scheme on screen now: the theme in effect, else the OS's. @returns {'light' | 'dark'} */
     shown: () => { const t = now(); return t === 'system' ? (dark?.matches ? 'dark' : 'light') : t; },
     /** Choose a theme: applied at once, and kept. @param {Theme} next */

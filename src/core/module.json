@@ -31,6 +31,7 @@
     "nameFeatures.js",
     "parts.js",
     "pathEdit.js",
+    "pageStorage.js",
     "policy.js",
     "projectFields.js",
     "registry.js",

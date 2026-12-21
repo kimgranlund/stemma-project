@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { THEME_KEY, THEMES, readTheme, writeTheme, themeClasses, applyTheme, mountTheme, inEffect, browserStorage } from '../src/ui/theme.js';
+import { THEME_KEY, THEMES, readTheme, writeTheme, themeClasses, applyTheme, mountTheme, inEffect } from '../src/ui/theme.js';
+import { pageStorage } from '../src/core/pageStorage.js';
 import { MODE_CLASSES } from '../src/ui/uiColors.js';
 
 /** A localStorage stand-in; `refuse` throws on every call, as a blocked storage does. */
@@ -105,16 +106,19 @@ test('forced colours set a chosen theme aside, and it comes back when they end',
   assert.equal(inEffect('dark', false), 'dark');
   const r = root();
   const m = media({ dark: true, forced: true });
-  const theme = mountTheme({ root: r, storage: storage({ [THEME_KEY]: 'light' }), media: m, events: null });
+  let told = 0;
+  const theme = mountTheme({ root: r, storage: storage({ [THEME_KEY]: 'light' }), media: m, events: null, onChange: () => { told += 1; } });
   assert.deepEqual([...r.set], [], 'no theme class while forced colours are active');
   assert.equal(theme.get(), 'light', 'the choice is kept');
   assert.equal(theme.shown(), 'dark', 'the scheme on screen is the OS one');
   m.set({ forced: false });
   assert.deepEqual([...r.set], ['light'], 'it comes back when forced colours end');
+  assert.equal(told, 1, 'the menu is told, so its rows can say whether forced colours are on');
   m.set({ forced: true });
   assert.deepEqual([...r.set], []);
   theme.set('dark');
   assert.deepEqual([...r.set], [], 'a choice made in forced colours waits for them to end');
+  assert.equal(theme.forced(), true);
   theme.dispose();
 });
 
@@ -122,7 +126,7 @@ test('a localStorage that throws is no storage, and a choice in another tab reac
   const had = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, get() { throw new Error('SecurityError'); } });
   try {
-    assert.equal(browserStorage(), null);
+    assert.equal(pageStorage(), null);
     const theme = mountTheme({ root: root(), media: media(), events: null });
     assert.equal(theme.get(), 'system');
     assert.doesNotThrow(() => theme.set('dark'));
@@ -145,7 +149,17 @@ test('a localStorage that throws is no storage, and a choice in another tab reac
   events.dispatchEvent(Object.assign(new Event('storage'), { key: null })); // the other tab cleared the storage
   assert.deepEqual([...r.set], []);
   assert.deepEqual(seen, ['dark', 'system']);
+  // The same value again, or a write to another storage (sessionStorage), changes nothing and tells no one.
+  events.dispatchEvent(Object.assign(new Event('storage'), { key: THEME_KEY, storageArea: s }));
+  s.map.set(THEME_KEY, 'light');
+  events.dispatchEvent(Object.assign(new Event('storage'), { key: THEME_KEY, storageArea: storage() }));
+  assert.deepEqual(seen, ['dark', 'system']);
+  assert.deepEqual([...r.set], []);
+  // Once disposed, another tab's choice no longer reaches this page.
   theme.dispose();
+  events.dispatchEvent(Object.assign(new Event('storage'), { key: THEME_KEY, storageArea: s }));
+  assert.deepEqual([...r.set], [], 'the storage listener went with dispose');
+  assert.deepEqual(seen, ['dark', 'system']);
 });
 
 test("index.html's pre-paint script puts on the very classes mountTheme does, before the first paint", () => {

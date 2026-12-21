@@ -12,7 +12,8 @@
 //   and Down move without choosing, Left and Right do nothing, Space chooses and keeps the menu open, Enter chooses
 //   and closes it, and Home goes to the menu's first item.
 // - In forced colours a chosen theme is set aside, so the canvas outline keeps its contrast on the OS's Canvas.
-// - A choice made in another tab reaches this one.
+// - A choice made in another tab reaches this one, and its open menu follows; in forced colours the rows say so.
+// - A localStorage whose getter throws stops nothing.
 
 const { chromium } = require('playwright');
 
@@ -151,11 +152,17 @@ const read = (page) => page.evaluate(() => {
   });
   const fc = await contrast();
   check(fc.classes === '' && fc.ratio >= 3, `in forced colours a chosen Light is set aside: the outline ${fc.outline} on ${fc.ground} is ${fc.ratio}:1 (classes ${fc.classes || 'none'})`);
+  await page.evaluate(() => { document.querySelector('[data-menu="app"]').open = true; });
+  const forcedTitle = await page.evaluate(() => document.querySelector('input[name="stemma-theme"][value="light"]').closest('label').title);
+  check(/Forced colours are on/.test(forcedTitle), `the theme rows say forced colours are on (${forcedTitle})`);
+  await page.evaluate(() => { document.querySelector('[data-menu="app"]').open = false; });
   await page.emulateMedia({ colorScheme: 'dark', forcedColors: 'none' });
   await page.waitForFunction(() => document.documentElement.classList.contains('light'), null, { timeout: 2000 }).catch(() => {});
   check((await page.evaluate(() => document.documentElement.className)) === 'light', 'the chosen Light comes back when forced colours end');
 
   // A choice in another tab of this browser reaches this one (the storage event).
+  check(!/Forced colours/.test(await page.evaluate(() => document.querySelector('input[name="stemma-theme"][value="light"]').closest('label').title)), 'the rows stop saying so when forced colours end');
+  await page.evaluate(() => { document.querySelector('[data-menu="app"]').open = true; }); // left open while the other tab chooses
   const tab = await context.newPage();
   await tab.goto(url);
   await tab.waitForSelector('#tool-palette button');
@@ -163,7 +170,23 @@ const read = (page) => page.evaluate(() => {
   await tab.check('input[name="stemma-theme"][value="dark"]');
   await page.waitForFunction(() => document.documentElement.classList.contains('dark'), null, { timeout: 2000 }).catch(() => {});
   check((await page.evaluate(() => document.documentElement.className)) === 'dark', 'Dark chosen in another tab reaches this one');
+  check(await page.evaluate(() => document.querySelector('input[name="stemma-theme"][value="dark"]').checked), "this tab's open menu checks Dark too");
   await tab.close();
+
+  // A localStorage whose getter throws (a sandboxed frame, blocked cookies) keeps nothing but stops nothing: the page
+  // boots and the File menu still has its rows (src/core/pageStorage.js).
+  {
+    const blocked = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const p = await blocked.newPage();
+    const boot = [];
+    p.on('pageerror', (e) => boot.push(e.message));
+    await p.addInitScript(() => Object.defineProperty(window, 'localStorage', { configurable: true, get() { throw new DOMException('blocked', 'SecurityError'); } }));
+    await p.goto(url);
+    const booted = await p.waitForSelector('#tool-palette button', { timeout: 15000 }).then(() => true, () => false);
+    const rows = await p.evaluate(() => document.querySelectorAll('input[name="stemma-theme"]').length).catch(() => 0);
+    check(booted && rows === 3 && boot.length === 0, `with a localStorage that throws the page still boots (${booted ? 'booted' : 'did not boot'}, ${rows} rows, errors: ${boot.join('; ') || 'none'})`);
+    await blocked.close();
+  }
 
   check(errors.length === 0, `no page errors (${errors.join('; ')})`);
   await browser.close();

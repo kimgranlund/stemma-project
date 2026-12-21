@@ -148,8 +148,10 @@ class UISegmented extends Base {
  * A menu button over a `<details>` whose `<summary>` opens a `[role="menu"]` of `[role="menuitem"]` buttons
  * (APG menu button): Enter, Space or Down on the trigger opens the menu on its first item, Up on its last; in the menu
  * Up and Down move and wrap, Home and End go to the ends, Escape closes and returns focus to the trigger, and choosing an
- * item closes. Tab and Shift-Tab move as they do anywhere, through a field in the menu too (a name to save under), and
- * the menu closes once focus leaves it. Up and Down also leave that field for the items around it.
+ * item closes. A checkbox or radio row (menuitemcheckbox, menuitemradio) is an item too: Space toggles or chooses it and
+ * keeps the menu open, Enter does the same and closes, and Left and Right do nothing, since there is no menubar. Tab
+ * and Shift-Tab move as they do anywhere, through a field in the menu too (a name to save under), and the menu closes
+ * once focus leaves it. Up and Down also leave that field for the items around it.
  */
 class UIMenuButton extends Base {
   /** @type {AbortController | null} */
