@@ -2,7 +2,7 @@
 // The browser half (counts, keyboard, focus) is scripts/glyph-cells-smoke.cjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cellWindow, cellSvg, cellCounts, glyphMatches, labelMark, glyphCategories, NO_CATEGORY } from '../src/ui/glyphCells.js';
+import { cellWindow, cellSvg, cellCounts, glyphMatches, labelMark, glyphCategories, NO_CATEGORY, cellHtml } from '../src/ui/glyphCells.js';
 import { LABEL_COLORS, LABEL_NAMES, labelCss } from '../src/core/glyphProperties.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
@@ -171,4 +171,12 @@ test('the category menu lists what the glyphs have: Glyphs\' order, then others 
   assert.deepEqual(glyphCategories({}), []);
   // A file can hold a category that is not text: it counts as none, and the sort does not trip on it.
   assert.deepEqual(glyphCategories(/** @type {any} */ (of(/** @type {any} */ (3), /** @type {any} */ (4), 'Letter'))), [['Letter', 'Letter', 1], [NO_CATEGORY, 'No category', 2]]);
+});
+
+test("a cell's markup: the name alone in the pane, and the code point beside it in a list or the Grid", () => {
+  const cell = (/** @type {object} */ glyph, /** @type {boolean} */ withCode) => cellHtml({ name: 'a<b', glyph, svg: '<svg></svg>', withCode });
+  assert.equal(cell({ unicodes: [0xe9] }, false), '<svg></svg><span class="grid-name">a&lt;b</span>');
+  assert.equal(cell({ unicodes: [0xe9, 0x41] }, true), '<svg></svg><span class="grid-name">a&lt;b</span><span class="grid-code">U+00E9</span>');
+  assert.equal(cell({}, true), '<svg></svg><span class="grid-name">a&lt;b</span><span class="grid-code"></span>', 'a glyph with no code point keeps the column');
+  assert.match(cell({ label: 4 }, true), /light green label/);
 });

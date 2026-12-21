@@ -177,6 +177,7 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 .glyph-cells { --rows: 0; --cols: 1; position: relative; gap: var(--gutter); block-size: calc(var(--rows) * (var(--cell-h) + var(--gutter)) - var(--gutter)); }
 .glyph-cells-pane { --cell-min: calc(var(--thumb-sm) + 2 * var(--inset)); --cell-h: calc(2 * var(--border) + 2 * var(--inset) + var(--thumb-sm) + var(--composite-edge) + var(--line-ui)); }
 .glyph-cells-grid { --cell-min: var(--thumb-lg); --cell-h: calc(2 * var(--border) + 2 * var(--inset) + var(--thumb-md) + 2 * var(--composite-edge) + 2 * var(--line-ui)); }
+.glyph-cells-list { --gutter: var(--gap-label); --cell-min: 100%; --cell-h: calc(2 * var(--border) + var(--control-h)); }
 .glyph-cells-probe { position: absolute; inset-block-start: 0; inset-inline-start: 0; inline-size: var(--cell-min); block-size: var(--cell-h); visibility: hidden; pointer-events: none; }
 .glyph-cells-row { --r: 0; position: absolute; inset-inline: 0; inset-block-start: calc(var(--r) * (var(--cell-h) + var(--gutter))); display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: var(--gutter); }
 .glyph-cell { display: flex; flex-direction: column; align-items: center; gap: var(--composite-edge); padding: var(--inset); block-size: var(--cell-h); min-inline-size: 0; border: var(--border) solid var(--button-edge, var(--raised-edge)); border-radius: var(--radius); background: var(--button-face, var(--raised-face)); cursor: pointer; }
@@ -204,6 +205,12 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 :is(.glyph-cell, .grid-cell)[data-agent-mark]::after { border-style: dashed; }
 :is(.glyph-cell, .grid-cell)[data-agent-mark]::before { opacity: 0; transition: opacity var(--dur-agent-fade) ease-out; }
 :is(.glyph-cell, .grid-cell)[data-agent-mark="running"]::before { opacity: 1; transition-duration: 0s; }
+/* The Glyphs pane as a list: the same cells in one column, each a quiet row of thumbnail, name and code point. */
+.glyph-cells-list .glyph-cell { --button-face: transparent; --button-edge: transparent; flex-direction: row; gap: var(--text-edge); padding: 0 var(--text-edge); }
+.glyph-cells-list .glyph-cell svg { flex: none; inline-size: calc(2 * var(--slot)); block-size: 100%; }
+.glyph-cells-list .glyph-cell .grid-name { flex: 1; min-inline-size: 0; color: var(--ink); }
+.glyph-cells-list .glyph-cell .grid-code { flex: none; }
+.glyph-cells-list .cell-label { inset-block-start: calc(50% - var(--mark) / 4); }
 /* The Grid scene's own cells: in this layer with the shared cell states above, so their hover, held and selected faces still win. */
 .grid-cell { display: grid; grid-template-rows: 1fr auto auto; justify-items: center; gap: var(--composite-edge); padding: var(--inset); block-size: var(--cell-h); min-inline-size: 0; border: var(--border) solid var(--button-edge, var(--raised-edge)); border-radius: var(--radius); background: var(--button-face, var(--raised-face)); cursor: pointer; }
 .grid-cell svg { width: 100%; height: var(--thumb-md); color: var(--ink); }
@@ -889,6 +896,7 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
 .icon-quotes { --icon: url(vendor/phosphor/quotes.svg); }
 .icon-scissors { --icon: url(vendor/phosphor/scissors.svg); }
 .icon-sliders-horizontal { --icon: url(vendor/phosphor/sliders-horizontal.svg); }
+.icon-rows { --icon: url(vendor/phosphor/rows.svg); }
 .icon-stack { --icon: url(vendor/phosphor/stack.svg); }
 .icon-text-aa { --icon: url(vendor/phosphor/text-aa.svg); }
 .icon-text-italic { --icon: url(vendor/phosphor/text-italic.svg); }

@@ -61,6 +61,7 @@ export function readLayout(storage, items = RAIL_ITEMS) {
     sized: { left: sized('left', left), right: sized('right', right) },
     rail: items.includes(r.rail) ? r.rail : r.rail === null ? null : 'glyphs',
     tab: TABS.includes(r.tab) ? r.tab : 'chat',
+    glyphList: r.glyphList === true, // the Glyphs pane shows a list, not cells
   };
 }
 
@@ -410,5 +411,5 @@ export function mountLayout({ root = document, storage = pageStorage(), panels =
   /** Show the right pane on a narrow window (a no-op when it is docked). */
   function showAgent() { if (state.narrow) setAgentOpen(true); }
   // Asking for a tab from elsewhere (a decision's link, the bell) shows the right pane on a narrow window.
-  return { state, openPane, selectTab: (name, o) => { showAgent(); selectTab(name, o); }, badge, setWidth: (side, px) => { setWidth(side, px); refit(); }, showAgent, setAgentOpen, dispose: () => { ac.abort(); stopMounted(); } };
+  return { state, openPane, selectTab: (name, o) => { showAgent(); selectTab(name, o); }, badge, setWidth: (side, px) => { setWidth(side, px); refit(); }, showAgent, setAgentOpen, setGlyphList: (/** @type {boolean} */ on) => { state.glyphList = on; save(); }, dispose: () => { ac.abort(); stopMounted(); } };
 }

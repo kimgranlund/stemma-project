@@ -83,3 +83,11 @@ test('the rail groups glyph work, font-wide work and find, in the order the keyb
   assert.deepEqual(order, { glyph: ['glyphs', 'selection', 'structure', 'metrics'], font: ['designspace', 'features'], find: ['find'] });
   assert.deepEqual(RAIL_GROUPS.flatMap((g) => order[g]), ['glyphs', 'selection', 'structure', 'metrics', 'designspace', 'features', 'find']);
 });
+
+test('the saved layout keeps whether the Glyphs pane is a list; anything but true is cells', () => {
+  assert.equal(readLayout(memory()).glyphList, false);
+  assert.equal(readLayout(memory({ glyphList: 'yes' })).glyphList, false);
+  const storage = memory();
+  writeLayout(storage, { ...readLayout(storage), glyphList: true });
+  assert.equal(readLayout(storage).glyphList, true);
+});

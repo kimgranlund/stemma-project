@@ -378,8 +378,10 @@ function renderGlyphList() {
     select: (name) => { session.canvas.setGlyph(name); fitAll(); },
     filter: () => $field('glyph-filter').value,
     category: () => $field('glyph-category').value,
+    asList: () => layout.state.glyphList,
     signal: new AbortController().signal, // the page's own: the list lives as long as the page
   });
+  $('glyph-as-list').setAttribute('aria-pressed', String(layout.state.glyphList));
   drawCategories();
   // The header counts the glyphs, or the ones the filter and the category leave of them.
   const shown = glyphCells.draw(), total = Object.keys(session.font.glyphs).length;
@@ -452,6 +454,7 @@ const EXAMPLES = [
 // The Glyphs pane's filter narrows the cells as it is typed; Escape clears it.
 $field('glyph-filter').addEventListener('input', () => renderGlyphList());
 $('glyph-category').addEventListener('change', () => renderGlyphList());
+$('glyph-as-list').addEventListener('click', () => { layout.setGlyphList(!layout.state.glyphList); renderGlyphList(); });
 $field('glyph-filter').addEventListener('keydown', (e) => { if (e.key === 'Escape' && $field('glyph-filter').value) { e.stopPropagation(); $field('glyph-filter').value = ''; renderGlyphList(); } });
 
 const findMatches = mountFindMatches({ session, box: $('find-matches'), signal: new AbortController().signal }); // the page's own signal

@@ -3,6 +3,7 @@
 //
 //   cellWindow(o)          pure: the rows to draw for a scroll position, with an overscan above and below
 //   cellSvg(session, …)    a cell's SVG string, built once per drawn layer and kept while what it draws is unchanged
+//   cellHtml(o)            a cell's markup: a thumbnail over the name, or a list's row (thumbnail, name, code point)
 //   mountGlyphCells(o)     an APG grid on a host element: a spacer as tall as every row, the rows in view drawn
 //                          from a pool keyed by glyph name, one Tab stop, and the grid keyboard
 //   cellCounts             how many cells and SVG strings were built, read through window.stemma.debug
@@ -103,6 +104,16 @@ export function labelMark(label) {
   return css ? `<i class="cell-label" role="img" aria-label="${LABEL_NAMES[label ?? 0]} label" style="--label: ${css}"></i>` : '';
 }
 
+/**
+ * A cell's markup. In the pane a cell is the drawing over the name; in the pane's list, and in the Grid, the code point
+ * is shown too. Pure: svg is the cell's own drawing (cellSvg).
+ * @param {{ name: string, glyph: { unicodes?: number[], label?: number }, svg: string, withCode: boolean }} o @returns {string}
+ */
+export function cellHtml({ name, glyph, svg, withCode }) {
+  const code = withCode ? `<span class="grid-code">${glyph.unicodes?.[0] != null ? u4(glyph.unicodes[0]) : ''}</span>` : '';
+  return `${svg}<span class="grid-name">${escapeHtml(name)}</span>${code}${labelMark(glyph.label)}`;
+}
+
 const u4 = (/** @type {number} */ u) => `U+${u.toString(16).toUpperCase().padStart(4, '0')}`;
 
 /**
@@ -147,10 +158,12 @@ export function glyphCategories(glyphs) {
  * glyphs the filter leaves, and dispose().
  * filter, when given, returns the query the cells are narrowed to (glyphMatches), and category the category ('' for
  * all, NO_CATEGORY for those with none); draw() reads both each time.
+ * asList, when given, says whether the pane shows the glyphs as a list: the same grid with one column of rows, so the
+ * keys, the filter, the colour labels and the presence marks are the cells' own.
  * @param {{ session: any, host: HTMLElement, scroller: HTMLElement, kind: 'pane' | 'grid', label: () => string,
- *   select: (name: string) => void, open?: (name: string) => void, filter?: () => string, category?: () => string, signal: AbortSignal }} o
+ *   select: (name: string) => void, open?: (name: string) => void, filter?: () => string, category?: () => string, asList?: () => boolean, signal: AbortSignal }} o
  */
-export function mountGlyphCells({ session, host, scroller, kind, label, select, open = select, filter, category, signal: parent }) {
+export function mountGlyphCells({ session, host, scroller, kind, label, select, open = select, filter, category, asList, signal: parent }) {
   const ac = childController(parent);
   const { signal } = ac;
   const doc = host.ownerDocument;
@@ -178,6 +191,7 @@ export function mountGlyphCells({ session, host, scroller, kind, label, select, 
   /** @type {string | null} */
   let lastGlyph = null;
   let scrollTo = null;
+  let listSeen = false;
 
   function measure() {
     const gap = parseFloat(getComputedStyle(host).rowGap) || 0;
@@ -191,6 +205,7 @@ export function mountGlyphCells({ session, host, scroller, kind, label, select, 
   const ro = new ResizeObserver(() => { measure(); draw(); });
   ro.observe(host);
   ro.observe(scroller);
+  ro.observe(probe); // a change between cells and list changes its size
   if (host.previousElementSibling) ro.observe(host.previousElementSibling); // the Grid's bar above the cells
   signal.addEventListener('abort', () => ro.disconnect(), { once: true });
 
@@ -273,7 +288,15 @@ export function mountGlyphCells({ session, host, scroller, kind, label, select, 
   function draw() {
     if (signal.aborted) return 0;
     const font = session.font, s = session.state;
-    const query = filter?.() ?? '', cat = category?.() ?? '';
+    const query = filter?.() ?? '', cat = category?.() ?? '', list = asList?.() ?? false;
+    if (list !== listSeen) {
+      // The other shape's row height is not known until the browser has laid it out: draw nothing now, and the
+      // ResizeObserver measures it and draws in the same frame, with the glyph in view scrolled to.
+      listSeen = list;
+      host.classList.toggle('glyph-cells-list', list);
+      m.cols = 0;
+      lastGlyph = null;
+    }
     if (font.glyphs !== glyphsSeen || query !== querySeen || cat !== categorySeen) {
       // A new filter shows the glyph in view again, also one it hid when that glyph was chosen (review of #575).
       if (query !== querySeen || cat !== categorySeen) lastGlyph = null;
@@ -365,10 +388,7 @@ export function mountGlyphCells({ session, host, scroller, kind, label, select, 
       cellCounts.cells++;
     }
     const svg = cellSvg(session, g, s.master, name === s.glyph);
-    const code = kind === 'grid' && g.unicodes?.[0] != null ? u4(g.unicodes[0]) : '';
-    const html = kind === 'grid'
-      ? `${svg}<span class="grid-name">${escapeHtml(name)}</span><span class="grid-code">${code}</span>${labelMark(g.label)}`
-      : `${svg}<span>${escapeHtml(name)}</span>${labelMark(g.label)}`;
+    const html = cellHtml({ name, glyph: g, svg, withCode: kind === 'grid' || listSeen });
     const says = (labelCss(g.label) ? `${name} (${LABEL_NAMES[g.label]} label)` : name) + (kind === 'grid' ? ': click to select, double-click or Enter to open' : '');
     // The cell carries the glyph's stable id beside its name, the address a presence mark and a script read.
     if (g.id && cell.dataset.id !== g.id) cell.dataset.id = g.id;
