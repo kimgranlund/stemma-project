@@ -404,6 +404,8 @@ export function editTools(shared) {
         }
         return { applied: true, why: proposal.why, glyphs: c.accepted, ...extra, masters, stale: c.stale, steps: steps.length, undoLabel: c.undoLabel, glyphInView: s.glyph, warnings: warningText };
       }
+      // The answer that made it, so the glyphs the person accepts are marked as that answer's (turnSteps.js).
+      if (turn != null) proposal.proposedIn = turn;
       // Who made it: a caller that may not accept may still reject its own (commitTools).
       /** @type {any} */ (proposal).by = caller;
       s.proposals.set(id, proposal);

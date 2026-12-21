@@ -142,7 +142,7 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
       s.glyph = glyph && glyphNamed(font, glyph) ? glyph : Object.keys(font.glyphs)[0];
       s.master = defaultMasterOf(font).id; // the project's saved master, if any, is put in view after the open (src/store/savedView.js)
       s.selection.clear(); s.sets.clear(); s.proposals.clear(); s.exports.clear(); s.questions.clear();
-      s.undoStack = []; s.redoStack = []; s.turnUndid = []; shared.unseen.fontOpened(); s.preview = null; s.highlight = null; s.lastFind = null; s.recentFinds = []; s.line = null; s.lineText = null; s.occurrence = null; s.proofText = null; s.proofGap = null; s.proofOccurrence = null; s.proofFeatures = { calt: true }; s.featureCode = null; s.selectionInChat = true;
+      s.undoStack = []; s.redoStack = []; s.turnUndid = []; s.turnRedid = []; shared.unseen.fontOpened(); s.preview = null; s.highlight = null; s.lastFind = null; s.recentFinds = []; s.line = null; s.lineText = null; s.occurrence = null; s.proofText = null; s.proofGap = null; s.proofOccurrence = null; s.proofFeatures = { calt: true }; s.featureCode = null; s.selectionInChat = true;
       s.allMasters = settingsOf(font).font.moveInAllMasters;
       if (!keepHandles) shared.resetIds?.(); // handles ($p1, $q1) count from 1, as on a fresh session
       script.restart(digest); // the saved script starts from this font
@@ -237,7 +237,7 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
      * else runs meanwhile. The model's tool dispatch runs each call in it.
      * Two calls with untilSettled must not overlap: the later one's restore would undo the earlier one's
      * caller out of order. Replays run one act at a time, so they never do.
-     * turn: the chat request the call answers (nextTurn), for a call the chat makes; a call without one,
+     * turn: the chat request the call answers (beginTurn), for a call the chat makes; a call without one,
      * a replayed line during an answer among them, belongs to none.
      * @template T @param {import('../core/policy.js').CallerKind} caller @param {() => T} fn @param {{ untilSettled?: boolean, turn?: number | null }} [opts] @returns {T}
      */
@@ -256,8 +256,13 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
      * @template T @param {() => T} fn @returns {T}
      */
     asAgent(fn) { return api.asCaller('agent', fn, { untilSettled: true }); },
-    /** The number of the request the chat starts answering: each call it makes carries it (asCaller), and so do the steps they land. @returns {number} */
-    nextTurn: () => { s.turns++; s.turnRunning = true; emit('turn'); return s.turns; },
+    /**
+     * The chat starts answering a request: its number, which each call it makes carries (asCaller), and so do the steps
+     * they land. fromCard: a card's message (a question answered, a proposal decided), not one the person typed, so
+     * the presence marks of the answer before it stay.
+     * @param {{ fromCard?: boolean }} [opts] @returns {number}
+     */
+    beginTurn: ({ fromCard = false } = {}) => { s.turns++; if (!fromCard || !s.marksFrom) s.marksFrom = s.turns; s.turnRunning = true; emit('turn'); return s.turns; },
     /** The chat's answer to the newest request ended, however it ended: its presence marks fade (src/ui/presence.js). */
     endTurn: () => { if (!s.turnRunning) return; s.turnRunning = false; emit('turn'); },
     /** What the chat's agent has not been told of the changes others made: begin(), tell(), end(kept), reset() (unseen.js). */

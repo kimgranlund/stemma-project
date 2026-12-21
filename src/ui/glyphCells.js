@@ -310,7 +310,7 @@ export function mountGlyphCells({ session, host, scroller, kind, label, select, 
     if (cols) for (const name of [stop, s.glyph]) { const i = names.indexOf(name); if (i >= 0) want.add(Math.floor(i / cols)); }
     // Rows that left: removed, never the one holding focus (it is in want while focused).
     for (const [r, row] of rows) if (!want.has(r)) { row.remove(); rows.delete(r); }
-    const drawn = new Set();
+    const drawn = new Set(), marks = turnMarks(s);
     for (const r of [...want].sort((a, b) => a - b)) {
       let row = rows.get(r);
       if (!row) {
@@ -330,7 +330,7 @@ export function mountGlyphCells({ session, host, scroller, kind, label, select, 
       for (let c = 0; c < cols; c++) {
         const name = names[r * cols + c];
         if (name === undefined) break;
-        list.push(cellFor(name, c, name === stop));
+        list.push(cellFor(name, c, name === stop, marks));
         drawn.add(name);
       }
       place(row, list);
@@ -353,8 +353,8 @@ export function mountGlyphCells({ session, host, scroller, kind, label, select, 
   }
 
   /** The cell for a glyph from the pool, its drawing and states brought up to date. */
-  function cellFor(/** @type {string} */ name, /** @type {number} */ col, /** @type {boolean} */ isStop) {
-    const s = session.state, g = session.font.glyphs[name], marks = turnMarks(s);
+  function cellFor(/** @type {string} */ name, /** @type {number} */ col, /** @type {boolean} */ isStop, /** @type {import('./presence.js').TurnMarks} */ marks) {
+    const s = session.state, g = session.font.glyphs[name];
     let cell = cells.get(name);
     if (!cell) {
       cell = doc.createElement('div');
@@ -370,11 +370,11 @@ export function mountGlyphCells({ session, host, scroller, kind, label, select, 
       ? `${svg}<span class="grid-name">${escapeHtml(name)}</span><span class="grid-code">${code}</span>${labelMark(g.label)}`
       : `${svg}<span>${escapeHtml(name)}</span>${labelMark(g.label)}`;
     const says = (labelCss(g.label) ? `${name} (${LABEL_NAMES[g.label]} label)` : name) + (kind === 'grid' ? ': click to select, double-click or Enter to open' : '');
-    // Marked by id, so a glyph the answer renamed keeps its mark. The description holds the whole tooltip, the note
-    // after it, since a description replaces the title for a screen reader.
     // The cell carries the glyph's stable id beside its name, the address a presence mark and a script read.
     if (g.id && cell.dataset.id !== g.id) cell.dataset.id = g.id;
-    const mark = g.id && marks.ids.has(g.id) ? (marks.running ? 'running' : 'ended') : null;
+    // Marked by id, so a glyph the answer renamed keeps its mark. The description holds the whole tooltip, the note
+    // after it, since a description replaces the title for a screen reader.
+    const mark = marks.of(g.id);
     const tip = mark ? `${says}. ${MARK_NOTE}` : says;
     if (cell.title !== tip) cell.title = tip;
     if (cell.dataset.agentMark !== (mark ?? undefined)) { if (mark) cell.dataset.agentMark = mark; else delete cell.dataset.agentMark; }

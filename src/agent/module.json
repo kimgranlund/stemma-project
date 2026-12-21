@@ -31,6 +31,7 @@
     "glyphThumbs.js",
     "images.js",
     "recipes.js",
-    "session.js"
+    "session.js",
+    "turnSteps.js"
   ]
 }

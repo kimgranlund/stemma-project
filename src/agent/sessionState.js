@@ -40,9 +40,11 @@ export function createState(opts) {
     log: [],
     script: [], // the session script: one CLI line per act, whoever made it, with the view lines before it (script.js)
     turns: 0, // how many requests the chat has sent in this session (docs/design/undo-authors.md)
-    turnRunning: false, // true from the chat's nextTurn() to its endTurn(): the presence marks hold while the answer runs (src/ui/presence.js)
+    marksFrom: 0, // the newest typed request's number: the presence marks show what it and the card messages since changed (src/ui/presence.js)
+    turnRunning: false, // true from the chat's beginTurn() to its endTurn(): the presence marks hold while the answer runs (src/ui/presence.js)
     actorTurn: null, // the number of the chat request the running call answers, or null for any other call
     turnUndid: [], // steps from before an answer that the agent undid in it: { turn, entry }
+    turnRedid: [], // undone steps, not its own, that the agent redid in an answer: { turn, entry }
     actor: null, // who is acting while a tool runs: 'agent' during a model call, else the person
     preview: null, // { glyph: name, data: glyph } while a drag is in progress
     lastFind: null, // { handle, glyphIds, count } of the last find, while its highlight shows
