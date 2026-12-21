@@ -19,6 +19,7 @@ import { createGridBar } from './gridPrepare.js';
 import { redrawScope } from './redraw.js';
 import { mountGlyphCells } from './glyphCells.js';
 import { SAMPLES_POPOVER } from './samplesPopover.js';
+import { pageStorage } from '../core/pageStorage.js';
 
 
 /**
@@ -26,7 +27,7 @@ import { SAMPLES_POPOVER } from './samplesPopover.js';
  * ('main' or 'split'), or with resized when opening or closing the split
  * changed the main half's width, so the app can fit and redraw that half's stage.
  */
-export function mountScenes({ session, root = document, storage = globalThis.localStorage, onShow = () => {} }) {
+export function mountScenes({ session, root = document, storage = pageStorage(), onShow = () => {} }) {
   const ac = new AbortController(); // P7: dispose() takes every listener and subscription with it
   const { signal } = ac;
   // Proof, Grid and Table are drawn from scratch: their listeners go with the markup they sit on.

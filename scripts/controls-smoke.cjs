@@ -170,7 +170,8 @@ async function keyboard(page) {
   await page.keyboard.press('Escape');
 
   // The View menu (the canvas bar): it opens upward on its checkbox rows, Home and End reach its ends, Space hides a
-  // part without closing it, and the stage hides that part's group.
+  // part without closing it, and the stage hides that part's group; Left and Right do nothing, and Enter toggles and
+  // closes.
   const view = '[data-menu="view"]';
   const focusedPart = () => page.evaluate(() => /** @type {HTMLElement} */ (document.activeElement)?.dataset?.viewPart);
   await page.focus(`${view} > summary`);
@@ -188,6 +189,18 @@ async function keyboard(page) {
   await page.keyboard.press('Space');
   await page.waitForFunction(() => !document.querySelector('#stage').dataset.hide, null, { timeout: 2000 }).catch(() => {});
   check(await page.evaluate(() => getComputedStyle(document.querySelector('#nodes')).display !== 'none'), 'Space again shows them');
+  // Left and Right do nothing on a checkbox row (APG menu, no menubar); Enter toggles it and closes the menu.
+  const checked = () => page.evaluate(() => document.querySelector('[data-view-part="nodes"]').checked);
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowLeft');
+  check(await focusedPart() === 'nodes' && await checked() === true && await page.evaluate((v) => document.querySelector(v).open, view), 'Left and Right neither move nor toggle a View row');
+  await page.keyboard.press('Enter');
+  check(await checked() === false && await page.evaluate((v) => !document.querySelector(v).open && document.activeElement?.matches(`${v} > summary`), view), 'Enter toggles the View row and closes the menu, focus on its trigger');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => !document.querySelector('#stage').dataset.hide, null, { timeout: 2000 }).catch(() => {});
+  check(await checked() === true, 'Enter again shows the nodes');
+  await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Escape');
   check(await page.evaluate((v) => !document.querySelector(v).open && document.activeElement?.matches(`${v} > summary`), view), 'Escape closes the View menu and returns focus to its trigger');
 

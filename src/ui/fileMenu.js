@@ -11,6 +11,7 @@
 //   Storage         delete a saved project (to the trash, or permanently with Shift), and Free storage:
 //                   empty the trash and unfinished copies; both work while a failed copy still fails
 //   Export          .stemma.zip, UFO zip, .glyphs, .glyphspackage, .otf, .ttf, variable .ttf; a click here is the person's own act, so it downloads now
+//   Theme           System, Light or Dark (src/ui/theme.js): a view setting of this browser, never an undo step
 //
 // The markup hangs off data-act hooks, so the header can be restyled or moved
 // without changing the behaviour here.
@@ -22,14 +23,19 @@ import { masterById, masterOfTarget } from '../core/model.js';
 import { quoteWord } from '../core/words.js';
 import { glyphDrawings, glyphImagesFile } from '../store/glyphImages.js';
 import { keyText } from './keyLabels.js';
+import { THEMES, THEME_LABELS } from './theme.js';
 import './controls.js'; // <ui-menu-button>, around the app menu
+
+/** @param {import('./theme.js').Theme} t */
+const themeTitle = (t) => (t === 'system' ? 'Follow the light or dark setting of your computer' : `Always ${THEME_LABELS[t].toLowerCase()}, whatever your computer is set to`);
 
 /**
  * extraItems: [{ label, act, run }] added at the foot of the menu (the Problems commands); run is called on click.
  * attachments: files the chat holds for the project (createFileService's attachments; the chat's images).
- * @param {{ session: any, el: HTMLElement, storageScope?: string | null, onStatus?: (message: string) => void, onOpened?: (font: any) => void, onFailed?: (failure: { action: 'open' | 'save' | 'save as' | 'link', file: string, error: any }) => void, extraItems?: Array<{ label: string, act: string, run: () => unknown }>, attachments?: any }} options
+ * theme: the page's theme (src/ui/theme.js mountTheme); with none the menu has no Theme rows.
+ * @param {{ session: any, el: HTMLElement, storageScope?: string | null, onStatus?: (message: string) => void, onOpened?: (font: any) => void, onFailed?: (failure: { action: 'open' | 'save' | 'save as' | 'link', file: string, error: any }) => void, extraItems?: Array<{ label: string, act: string, run: () => unknown }>, attachments?: any, theme?: { get: () => import('./theme.js').Theme, set: (theme: import('./theme.js').Theme) => void, forced?: () => boolean } | null }} options
  */
-export function mountFileControls({ session, el, storageScope = null, onStatus = () => {}, onOpened = () => {}, onFailed = () => {}, extraItems = [], attachments = null }) {
+export function mountFileControls({ session, el, storageScope = null, onStatus = () => {}, onOpened = () => {}, onFailed = () => {}, extraItems = [], attachments = null, theme = null }) {
   const ac = new AbortController(); // P7: dispose() takes every listener and subscription with it
   const { signal } = ac;
   const store = createStoreClient({ scope: storageScope });
@@ -73,6 +79,9 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
         <div data-act="formats" class="menu-group"></div>
         <button type="button" role="menuitem" data-act="svg-one" title="The glyph in view as an SVG image, in the layer in view, live treatments and components drawn in">SVG of the glyph in view</button>
         <button type="button" role="menuitem" data-act="svg-all" title="Every glyph as an SVG image, one file each in a zip, as the Grid shows them: the glyph in view in the layer in view, the others in its master">SVG of every glyph (zip)</button>
+        ${theme ? `<hr>
+        <div class="menu-label muted small" id="theme-label">Theme</div>
+        <div data-act="theme" class="menu-group" role="group" aria-labelledby="theme-label">${THEMES.map((t) => `<label class="menu-check" data-title="${themeTitle(t)}" title="${themeTitle(t)}"><input type="radio" name="stemma-theme" role="menuitemradio" value="${t}"> ${THEME_LABELS[t]}</label>`).join('')}</div>` : ''}
         ${extraItems.length ? `<hr>${extraItems.map((it) => `<button type="button" role="menuitem" data-extra="${escapeHtml(it.act)}">${escapeHtml(it.label)}</button>`).join('')}` : ''}
       </div>
     </details></ui-menu-button>
@@ -243,6 +252,25 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
   };
   q('svg-one').onclick = () => { closeMenus(); exportImages(false).catch((err) => status(`Image export failed: ${err.message}`)); };
   q('svg-all').onclick = () => { closeMenus(); exportImages(true).catch((err) => status(`Image export failed: ${err.message}`)); };
+  // The theme rows are radios (APG menuitemradio, as the View menu's rows are checkboxes): the one checked is the theme
+  // in force, read again each time the menu opens, and a choice applies at once and leaves the menu open.
+  /** Check the row of the theme chosen; the page calls it when the theme changes elsewhere (another tab). */
+  let showTheme = () => {};
+  if (theme) {
+    const radios = () => /** @type {HTMLInputElement[]} */ ([...q('theme').querySelectorAll('input[name="stemma-theme"]')]);
+    // In forced colours the choice is set aside (src/ui/theme.js inEffect), and each row's title says so.
+    showTheme = () => {
+      const forced = Boolean(theme.forced?.());
+      for (const r of radios()) {
+        r.checked = r.value === theme.get();
+        const row = /** @type {HTMLElement} */ (r.closest('label'));
+        row.title = forced ? `${row.dataset.title}. Forced colours are on, so the colours of your computer show until they end` : `${row.dataset.title}`;
+      }
+    };
+    showTheme();
+    el.querySelector('details.app-menu')?.addEventListener('toggle', showTheme, { signal });
+    for (const r of radios()) r.addEventListener('change', () => { if (r.checked) theme.set(/** @type {import('./theme.js').Theme} */ (r.value)); }, { signal });
+  }
   q('open-zip').onclick = () => { closeMenus(); if (confirmDiscard()) q('zip-input').click(); };
   q('zip-input').onchange = async (e) => {
     const f = e.target.files[0];
@@ -284,6 +312,6 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
   fillFormats();
   refreshProjects();
   showState();
-  return { store, files, save, download, refreshFormats: fillFormats, get linked() { return files.linked; }, dispose: () => ac.abort() };
+  return { store, files, save, download, refreshFormats: fillFormats, showTheme: () => showTheme(), get linked() { return files.linked; }, dispose: () => ac.abort() };
 }
 

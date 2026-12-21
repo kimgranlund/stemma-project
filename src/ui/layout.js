@@ -6,6 +6,7 @@
 
 import { childController } from './redraw.js';
 import { nextIndex, modified } from './controls.js';
+import { pageStorage } from '../core/pageStorage.js';
 
 export const PANES = {
   left: { min: 160, max: 360, start: 240 },
@@ -111,9 +112,9 @@ function addPanels(root, panels) {
  * Wire the chrome. onPane(name|null) and onTab(name) let the app render a
  * pane only while it shows; onResize() runs after a width changes. panels
  * (src/ui/panels/) get a rail button and a pane each, mounted while open.
- * @param {{ root?: Document | HTMLElement, storage?: Storage, panels?: any[], panelContext?: object, onPane?: (name: string | null) => void, onTab?: (name: string) => void, onResize?: () => void }} [options]
+ * @param {{ root?: Document | HTMLElement, storage?: Storage | null, panels?: any[], panelContext?: object, onPane?: (name: string | null) => void, onTab?: (name: string) => void, onResize?: () => void }} [options]
  */
-export function mountLayout({ root = document, storage = globalThis.localStorage, panels = [], panelContext = {}, onPane = () => {}, onTab = () => {}, onResize = () => {} } = {}) {
+export function mountLayout({ root = document, storage = pageStorage(), panels = [], panelContext = {}, onPane = () => {}, onTab = () => {}, onResize = () => {} } = {}) {
   const ac = new AbortController(); // P7: dispose() takes every listener and subscription with it
   const { signal } = ac;
   /** @param {string} sel */

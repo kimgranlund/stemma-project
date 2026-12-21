@@ -148,8 +148,10 @@ class UISegmented extends Base {
  * A menu button over a `<details>` whose `<summary>` opens a `[role="menu"]` of `[role="menuitem"]` buttons
  * (APG menu button): Enter, Space or Down on the trigger opens the menu on its first item, Up on its last; in the menu
  * Up and Down move and wrap, Home and End go to the ends, Escape closes and returns focus to the trigger, and choosing an
- * item closes. Tab and Shift-Tab move as they do anywhere, through a field in the menu too (a name to save under), and
- * the menu closes once focus leaves it. Up and Down also leave that field for the items around it.
+ * item closes. A checkbox or radio row (menuitemcheckbox, menuitemradio) is an item too: Space toggles or chooses it and
+ * keeps the menu open, Enter does the same and closes, and Left and Right do nothing, since there is no menubar. Tab
+ * and Shift-Tab move as they do anywhere, through a field in the menu too (a name to save under), and the menu closes
+ * once focus leaves it. Up and Down also leave that field for the items around it.
  */
 class UIMenuButton extends Base {
   /** @type {AbortController | null} */
@@ -164,8 +166,9 @@ class UIMenuButton extends Base {
     /** Items and fields in their order on the page, the ones that can take focus now. */
     const stops = () => /** @type {HTMLElement[]} */ ([...details.querySelectorAll('[role="menuitem"], [role="menu"] input')])
       .filter((el) => !el.matches(':disabled, [aria-disabled="true"]') && /** @type {HTMLElement} */ (el).offsetParent !== null);
-    // A checkbox row (role menuitemcheckbox, as the View menu's) is an item the keyboard opens on, and it toggles without closing.
-    const items = () => stops().filter((el) => el.matches('[role="menuitem"], [role="menuitemcheckbox"]'));
+    // A checkbox row (role menuitemcheckbox, as the View menu's) or a radio row (menuitemradio, as the File menu's
+    // theme) is an item the keyboard opens on, and it toggles without closing.
+    const items = () => stops().filter((el) => el.matches('[role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]'));
     const close = (/** @type {boolean} */ refocus) => { details.open = false; if (refocus) summary.focus(); };
     summary.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && details.open) { e.preventDefault(); close(true); return; }
@@ -183,11 +186,25 @@ class UIMenuButton extends Base {
     details.addEventListener('keydown', (e) => {
       if (e.target === summary || !details.open) return;
       if (e.key === 'Escape') { e.preventDefault(); close(true); return; }
+      // A checkbox or radio row as APG's menu says (https://www.w3.org/WAI/ARIA/apg/patterns/menubar/, read
+      // 21 December 2026): Enter chooses the row and closes the menu; Left and Right do nothing in a menu with no
+      // menubar, so the browser's own move through a radio group, which would check the next row, is stopped.
+      const row = /** @type {HTMLInputElement} */ (e.target);
+      if (row.matches('[role="menu"] input[type="checkbox"], [role="menu"] input[type="radio"]') && !modified(e)) {
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); return; }
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          if (!(row.type === 'radio' && row.checked)) row.click();
+          close(true);
+          return;
+        }
+      }
       const all = stops();
       const at = all.indexOf(/** @type {HTMLElement} */ (e.target));
       if (at < 0) return;
-      // In a text field, Home and End move the caret; only Up and Down leave it. A checkbox row takes them all.
-      const field = /** @type {HTMLElement} */ (e.target).matches('input:not([type="checkbox"])');
+      // In a text field, Home and End move the caret; only Up and Down leave it. A checkbox or radio row takes them all,
+      // and Up and Down move between radio rows without choosing one, as APG's menuitemradio does; Space chooses.
+      const field = /** @type {HTMLElement} */ (e.target).matches('input:not([type="checkbox"]):not([type="radio"])');
       if ((field && e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || modified(e)) return;
       const to = nextIndex(e.key, at, all.length, 'vertical');
       if (to === null) return;
