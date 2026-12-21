@@ -475,16 +475,19 @@ export function strandOutline(c, half, sign, ends) {
     return { x: -ty / l, y: tx / l };
   };
   const left = [], right = [];
+  // Each piece's normal once: the bend at i reads the pieces before and after it (#737).
+  const normals = [];
+  for (let i = 0; i < n - 1; i++) normals.push(normal(i));
   for (let i = 0; i < n; i++) {
     let mx, my;
     if (i === 0 || i === n - 1) {
       // Along the cap line, far enough that the edge sits half the weight from the strand.
-      const nn = normal(i === 0 ? 0 : n - 2), u = ends[i === 0 ? 0 : 1];
+      const nn = normals[i === 0 ? 0 : n - 2], u = ends[i === 0 ? 0 : 1];
       const s = u.x * nn.x + u.y * nn.y;
       if (Math.abs(s) < 0.3) return null;
       mx = u.x / s; my = u.y / s;
     } else {
-      const n1 = normal(i - 1), n2 = normal(i);
+      const n1 = normals[i - 1], n2 = normals[i];
       const k = 1 + n1.x * n2.x + n1.y * n2.y;
       if (k < 0.1) return null;
       mx = (n1.x + n2.x) / k; my = (n1.y + n2.y) / k;

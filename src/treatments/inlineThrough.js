@@ -237,8 +237,11 @@ export function wallsBeside(outlines, openings, strokes) {
     const point = (/** @type {number} */ i, /** @type {number} */ v) => { const a = l[i], b = l[(i + 1) % n]; return { x: a.x + (b.x - a.x) * v, y: a.y + (b.y - a.y) * v }; };
     for (let i = 0; i < n; i++) {
       let v = 0;
-      for (const [a, b] of gaps) {
-        if (b <= i + v || a >= i + 1) continue;
+      // The gaps are in order of where they start, so none after one that starts past this edge reaches it (#737).
+      for (let g = 0; g < gaps.length; g++) {
+        const a = gaps[g][0], b = gaps[g][1];
+        if (a >= i + 1) break;
+        if (b <= i + v) continue;
         if (a > i + v) kept.push([point(i, v), point(i, a - i)]);
         v = Math.min(1, b - i);
         if (v >= 1) break;

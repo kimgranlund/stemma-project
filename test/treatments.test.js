@@ -5,8 +5,10 @@ import { createSession } from '../src/agent/session.js';
 import { parseApply, runCommand } from '../src/agent/cli.js';
 import { checkCompatibility } from '../src/core/checks.js';
 import { findPoint, makeLayer, layerBounds, flattenPath } from '../src/core/model.js';
-import { polygonArea, lineNearest, pointInPolygon as pointInPolygonOf } from '../src/core/geometry.js';
-import { fillLines, distanceToEdges } from '../src/treatments/fillLines.js';
+import { polygonArea, lineNearest, pointInPolygon as pointInPolygonOf, segmentsCross } from '../src/core/geometry.js';
+import { strandOutline } from '../src/treatments/flowLines.js';
+import { wallsBeside } from '../src/treatments/inlineThrough.js';
+import { fillLines, distanceToEdges, selfCrosses } from '../src/treatments/fillLines.js';
 import { inline, nearestEdge, wallCheck, betweenMasters } from '../src/treatments/inline.js';
 import { skeletonOf, joinedSkeleton } from '../src/treatments/skeleton.js';
 import { measureLayer } from '../src/measure/index.js';
@@ -1976,7 +1978,7 @@ test('#734: between two masters the fold check looks at nine places, and each en
   // would stop the sweep at the second before it reached the first.
   const still = P([[0, 0], [10, 0], [10, 10], [0, 10]]), beyond = P([[30, 20], [40, 20], [35, 28]]);
   const passing = betweenMasters({ outlines: [still, beyond, P([[-30, 2], [-12, 2], [-21, 8]])], inks: [] }, /** @type {any} */ ({ outlines: [still, beyond, P([[150, 2], [168, 2], [159, 8]])], inks: [] }));
-  assert.equal(passing?.t, 0.2);
+  assert.deepEqual(passing, { at: { x: 6, y: 2 }, t: 0.2 }, 'the moving triangle\'s edge, where it first meets the square');
   // One loop that twists into a bow tie only past 0.86 of the way.
   const twisting = betweenMasters({ outlines: [P([[0, 0], [100, 0], [100, 100], [0, 100]])], inks: [] }, /** @type {any} */ ({ outlines: [P([[0, 0], [100, 0], [42, 100], [58, 100]])], inks: [] }));
   assert.deepEqual(twisting, { at: { x: 52.2, y: 100 }, t: 0.9 });
@@ -1987,6 +1989,127 @@ test('#734: between two masters the fold check looks at nine places, and each en
   assert.deepEqual(judged(0, 40), { at: { x: 100, y: 195 }, t: 0.5, wall: true });
   assert.deepEqual(judged(40, 0), { at: { x: 100, y: 195 }, t: 0.5, wall: true });
   assert.equal(judged(0, 0), null);
+});
+
+/**
+ * A stroke's ink in a box 200 square, its centre line from the middle to 5 below the top wall, w wide (#737): it keeps
+ * half a wall while 0.75·w less the tolerance stays under 5, so as w is blended it is refused first where w passes 7.33.
+ * @param {number} w @param {{ x: number, y: number }[]} [box] @param {any} [opens]
+ */
+const ink737 = (w, box = [{ x: 0, y: 0 }, { x: 200, y: 0 }, { x: 200, y: 200 }, { x: 0, y: 200 }], opens = null) => ({ paths: 'p1', outline: [box], centres: [{ C: [{ x: 100, y: 100 }, { x: 100, y: 195 }], closed: false, ends: [Infinity, Infinity] }], w, cell: 40, opens });
+const none737 = { outlines: [] };
+/** @param {any} a @param {any} b */
+const between737 = (a, b) => betweenMasters(/** @type {any} */ ({ ...none737, inks: [a] }), /** @type {any} */ ({ ...none737, inks: [b] }));
+
+test('#737: the wall between masters is read at 0.1, 0.8 and 0.9 too, on a long outline as on a short one', () => {
+  const at = (/** @type {number} */ wa, /** @type {number} */ wb, /** @type {any} */ box) => between737(ink737(wa, box), ink737(wb, box))?.t ?? null;
+  // A box of 4 edges is searched edge by edge, and one of 400 through a grid (GRID_EDGES is 128): both answer alike.
+  const square = [{ x: 0, y: 0 }, { x: 200, y: 0 }, { x: 200, y: 200 }, { x: 0, y: 200 }];
+  const long = square.flatMap((p, i) => { const q = square[(i + 1) % 4]; return Array.from({ length: 100 }, (_, k) => ({ x: p.x + ((q.x - p.x) * k) / 100, y: p.y + ((q.y - p.y) * k) / 100 })); });
+  for (const box of [square, long]) {
+    assert.equal(at(2, 8.2, box), 0.9, 'too wide only past 0.8 of the way');
+    assert.equal(at(2, 9, box), 0.8, 'too wide past 0.7');
+    assert.equal(at(8.2, 2, box), 0.1, 'too wide only before 0.2');
+    assert.equal(at(2, 2, box), null);
+  }
+});
+
+test('#737: between masters an opening is blended straight from the first master\'s place to the second\'s', () => {
+  // The same box and line; the top wall opens round the line's end, under the first master's opening, and the second's
+  // lies 80 units along. Blended straight, the wall comes back over the line's end past 0.75 of the way, so the first
+  // place it is read too close is 0.8: kept where the first master has it, it would never come back, and blended the
+  // other way it would come back before 0.25.
+  const box = [{ x: 0, y: 0 }, { x: 200, y: 0 }, { x: 200, y: 200 }, { x: 0, y: 200 }];
+  const opens = (/** @type {number} */ arrive) => ({ outlines: [{ flat: box }], openings: [{ k: 0, arrive: { path: 0, flat: arrive }, leave: { flat: arrive + 0.1 } }], medians: [100] });
+  assert.deepEqual(between737(ink737(8, box, opens(2.45)), ink737(8, box, opens(2.05))), { at: { x: 100, y: 195 }, t: 0.8, wall: true });
+  assert.equal(between737(ink737(8, box, opens(2.45)), ink737(8, box, opens(2.45))), null, 'an opening that stays over the end leaves no wall there');
+});
+
+test('#737: one master\'s inline that folds is refused, and the sweep reads on past a pair whose heights are apart', () => {
+  // A K whose arms meet the stem at one point: every earlier check passes it, and only the drawn channel's own
+  // crossing near the join refuses it.
+  const K = makeLayer('g', 'A', 600, [{ closed: true, points: [[0, 0], [60, 0], [60, 210], [310, 0], [388, 0], [120, 270], [388, 700], [310, 700], [60, 330], [60, 700], [0, 700]] }]);
+  const why = /** @type {any} */ (inline.plan(K, 'shape:*', { width: '0.15stem' }, { unitsPerEm: 1000, glyphs: { g: { name: 'g', layers: { A: K } } }, master: { id: 'A', name: 'A' } })).reason;
+  assert.match(why ?? '', /^the inline in g folds near 6\d, 2[56]\d; try a smaller width or offset$/);
+  // In one loop, the segment that sorts first spans all of x low down; the next in x order lies above it, and only
+  // the one after crosses it. A sweep that stopped at the pair apart in height would not reach the crossing.
+  const P = (/** @type {number[][]} */ l) => l.map(([x, y]) => ({ x, y }));
+  const low = P([[0, 0], [100, 0], [100, 4], [0, 4]]), high = P([[10, 50], [20, 50], [20, 60]]), down = P([[30, -5], [40, -5], [35, 10]]);
+  const drawn = { outlines: [low, high, down], inks: [] };
+  assert.deepEqual(betweenMasters(/** @type {any} */ (drawn), /** @type {any} */ (drawn)), { at: { x: 0, y: 0 }, t: 0.5 });
+  assert.equal(betweenMasters(/** @type {any} */ ({ outlines: [low, high], inks: [] }), /** @type {any} */ ({ outlines: [low, high], inks: [] })), null);
+});
+
+test('#737: a strand\'s edge is checked for small loops where segmentsCross reads a crossing and the boxes meet, and its outline is mitred at each bend', () => {
+  // Every edge against its next twelve, the pair that would close the loop left out: a crossing where the two edges'
+  // boxes meet and segmentsCross reads one. Edges whose boxes are apart cannot cross, though segmentsCross can read
+  // rounding as a crossing of two lying on one line.
+  /** @param {{ x: number, y: number }} a @param {{ x: number, y: number }} b @param {{ x: number, y: number }} c @param {{ x: number, y: number }} d */
+  const apart = (a, b, c, d) => Math.max(c.x, d.x) < Math.min(a.x, b.x) || Math.min(c.x, d.x) > Math.max(a.x, b.x) || Math.max(c.y, d.y) < Math.min(a.y, b.y) || Math.min(c.y, d.y) > Math.max(a.y, b.y);
+  const reach = (/** @type {{ x: number, y: number }[]} */ poly) => {
+    const n = poly.length;
+    for (let i = 0; i < n; i++) for (let k = 2; k <= 12 && k < n - 1; k++) {
+      const j = (i + k) % n, a = poly[i], b = poly[(i + 1) % n], c = poly[j], d = poly[(j + 1) % n];
+      if (!apart(a, b, c, d) && segmentsCross(a, b, c, d)) return true;
+    }
+    return false;
+  };
+  let seed = 11;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  // Wandering lines of 4 to 30 points, some of which turn back over themselves: on whole units, and unrounded.
+  for (const whole of [true, false]) {
+    let crossed = 0;
+    for (let k = 0; k < 400; k++) {
+      let x = 0, y = 0, a = 0;
+      const poly = Array.from({ length: 4 + Math.floor(rnd() * 27) }, () => { a += (rnd() - 0.5) * 2.4; x += 10 * Math.cos(a); y += 10 * Math.sin(a); return whole ? { x: Math.round(x), y: Math.round(y) } : { x, y }; });
+      const want = reach(poly);
+      if (want) crossed++;
+      assert.equal(selfCrosses(poly), want, JSON.stringify(poly));
+    }
+    assert.ok(crossed > 40 && crossed < 360, `${crossed} of 400 loop back`);
+  }
+  // A long slanted bar whose strands' edges include two on one line, 286 apart, whose sides segmentsCross reads as
+  // ±9e-13: main refused it as too tight; they cannot cross, and it draws.
+  const bar = makeLayer('g', 'A', 600, [{ closed: true, points: [[0, 40], [1224, 856], [1160, 952], [-64, 136]] }]);
+  const drawn = /** @type {any} */ (fillLines.plan(bar, 'shape:*', { pattern: 'flow', count: 5, weight: 10 }, { unitsPerEm: 1000, glyphs: { g: { name: 'g', layers: { A: bar } } }, master: { id: 'A', name: 'A' } }));
+  assert.equal(drawn.reason, undefined);
+  // A strand that runs right, up, then up and right, 10 to each side: each corner is mitred from the pieces either side.
+  const c = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }, { x: 160, y: 160 }];
+  assert.deepEqual(strandOutline(c, 10, 1, [{ x: 0, y: 1 }, { x: 0.6, y: -0.8 }]), [{ x: 0, y: -10 }, { x: 110, y: -10 }, { x: 110, y: 95.86 }, { x: 166.06, y: 151.92 }, { x: 153.94, y: 168.08 }, { x: 90, y: 104.14 }, { x: 90, y: 10 }, { x: 0, y: 10 }]);
+});
+
+test('#737: the skeleton\'s ball at each sample shrinks to the same partner, ties broken as before', () => {
+  // A bar 40 by 200: the ball at its first corner sample touches two samples at the same distance, and the later one
+  // in the search's order, 59, is its partner.
+  const paths = makeLayer('g', 'A', 600, [{ closed: true, points: [[0, 0], [40, 0], [40, 200], [0, 200]] }]).paths;
+  const sk = /** @type {any} */ (skeletonOf(paths, { spacing: 8, reach: 30 }));
+  assert.deepEqual(Array.from(sk.balls.partner), [59, 59, 58, 7, 6, 4, 4, 3, 57, 56, 55, 54, 53, 52, 51, 50, 49, 48, 47, 46, 45, 44, 43, 42, 41, 40, 39, 38, 32, 31, 29, 29, 28, 37, 36, 36, 34, 33, 27, 26, 25, 24, 23, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 2, 1]);
+  // A bar 40 by 300: the ball at sample 43, at the far cap, shrinks to 42, which a cell passed over 0.02 of a cell too
+  // soon would miss.
+  const long = /** @type {any} */ (skeletonOf(makeLayer('g', 'A', 600, [{ closed: true, points: [[0, 0], [40, 0], [40, 300], [0, 300]] }]).paths, { spacing: 8, reach: 30 }));
+  assert.deepEqual(Array.from(long.balls.partner).slice(40, 46), [51, 45, 44, 42, 42, 41]);
+});
+
+test('#737: the skeleton keeps every sample of a long outline, and passes over one with no place', () => {
+  // A bar 40 by 3000 read every 4 units has 1520 samples, more than the arrays first hold: each ball along its middle
+  // is 20 across, centred on the bar's axis.
+  const bar = /** @type {any} */ (skeletonOf(makeLayer('g', 'A', 600, [{ closed: true, points: [[0, 0], [40, 0], [40, 3000], [0, 3000]] }]).paths, { spacing: 4, reach: 20 }));
+  assert.equal(bar.balls.r.length, 1520);
+  const middle = Array.from(bar.balls.r).map((r, i) => ({ r, x: bar.balls.cx[i], y: bar.balls.cy[i] })).filter((b) => b.y > 100 && b.y < 2900);
+  assert.ok(middle.length > 1300 && middle.every((b) => Math.abs(b.r - 20) < 1e-9 && Math.abs(b.x - 20) < 1e-9));
+  // A counter whose first point is not a number gives a sample with no place: it is in no cell, so no ball finds it,
+  // and the samples beside it in the grid are all still read.
+  const odd = /** @type {any} */ (skeletonOf(makeLayer('g', 'A', 600, [[[0, 0], [300, 0], [300, 400], [0, 400]], [[NaN, 60], [60, 340], [240, 340], [240, 60]]].map((points) => ({ closed: true, points }))).paths, { spacing: 8, reach: 30 }));
+  const partner = Array.from(odd.balls.partner), r = Array.from(odd.balls.r);
+  assert.deepEqual([partner.length, partner.reduce((a, b) => a + b, 0), Math.round(r.reduce((a, b) => a + b, 0) * 1000) / 1000], [178, 19009, 14231.161]);
+});
+
+test('#737: the walls beside open ends leave out each opening, one across the loop\'s start too', () => {
+  // A square 100 across with an opening from 70 to 75 along its first edge, and one from 0.1 before its start to 0.1
+  // after: the first edge keeps 10 to 70 and 75 to 100, the last edge stops 10 short of the start.
+  const sq = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }, { x: 0, y: 100 }];
+  const walls = wallsBeside(/** @type {any} */ ([{ flat: sq }]), /** @type {any} */ ([{ k: 0, arrive: { path: 0, flat: 0.7 }, leave: { flat: 0.75 } }, { k: 0, arrive: { path: 0, flat: 3.9 }, leave: { flat: 4.1 } }]), /** @type {any} */ ([{ median: 0 }]));
+  assert.deepEqual(walls, [[{ x: 9.999999999999964, y: 0 }, { x: 70, y: 0 }], [{ x: 74.99999999999997, y: 0 }, { x: 100, y: 0 }], [{ x: 100, y: 0 }, { x: 100, y: 100 }], [{ x: 100, y: 100 }, { x: 0, y: 100 }], [{ x: 0, y: 100 }, { x: 0, y: 10.000000000000014 }]]);
 });
 
 test('#700: what an inline is checked against follows each glyph\'s own layers and every edit to them', () => {

@@ -580,10 +580,16 @@ export function tunni(c) {
   return { point: T, t1: dist(p0, p1) / dist(p0, T), t2: dist(p3, p2) / dist(p3, T) };
 }
 
+/**
+ * Which side of the line from p to q the point r lies: twice the signed area of the triangle p, q, r, positive to the
+ * left. Plain numbers, for a caller that keeps its points in flat arrays (#737).
+ * @param {number} px @param {number} py @param {number} qx @param {number} qy @param {number} rx @param {number} ry
+ */
+export const sideOf = (px, py, qx, qy, rx, ry) => (qx - px) * (ry - py) - (qy - py) * (rx - px);
+
 /** Whether segments a-b and c-d cross at a point inside both. @param {Vec} a @param {Vec} b @param {Vec} c @param {Vec} d */
 export function segmentsCross(a, b, c, d) {
-  const side = (/** @type {Vec} */ p, /** @type {Vec} */ q, /** @type {Vec} */ r) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
-  return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
+  return sideOf(a.x, a.y, b.x, b.y, c.x, c.y) * sideOf(a.x, a.y, b.x, b.y, d.x, d.y) < 0 && sideOf(c.x, c.y, d.x, d.y, a.x, a.y) * sideOf(c.x, c.y, d.x, d.y, b.x, b.y) < 0;
 }
 
 const CROSS_CELLS = 64; // most cells a side of the grid polygonsCross buckets edges on
