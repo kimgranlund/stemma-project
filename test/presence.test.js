@@ -196,11 +196,16 @@ test("a listener that throws as the answer ends does not leave the chat busy", a
 
 test('nor does a listener that throws as the answer starts', async () => {
   const s = fresh();
-  s.subscribe((/** @type {string} */ why) => { if (why === 'turn' && s.state.turnRunning) throw new Error('listener'); });
-  const chat = chatOf(s, [[]]);
-  await chat.send('look').catch(() => {});
+  let broken = false;
+  s.subscribe((/** @type {string} */ why) => { if (broken && why === 'turn' && s.state.turnRunning) throw new Error('listener'); });
+  const chat = chatOf(s, [[], []]);
+  await chat.send('look');
+  assert.equal(chat.turn, 1);
+  broken = true;
+  await chat.send('look again').catch(() => {});
   assert.equal(chat.busy, false);
   assert.equal(s.state.turnRunning, false);
+  assert.equal(chat.turn, null, "the panel does not draw the earlier answer's undo row again");
 });
 
 test('a font that opens drops the steps the last answer redid', async () => {

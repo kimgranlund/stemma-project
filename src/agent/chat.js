@@ -345,7 +345,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     let pending = [...chat.messages, { role: 'user', content }];
     let kept = false; // the chat keeps this answer, so what it told the agent stays told
     let rounds = 0, repairs = 0, refusals = 0, surfaceRounds = 0, rebound = false;
-    let turnNo = null;
+    let turnNo = chat.turn = null; // not the last answer's, should the start fail
     try {
       turnNo = chat.turn = session.beginTurn?.({ fromCard }) ?? null; // inside the try: a listener that throws must not leave the chat busy
       for (;;) {
