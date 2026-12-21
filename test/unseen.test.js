@@ -643,3 +643,17 @@ test('a value the designer changes again after a stop named it is told again', (
   theirs(700, 720);
   assert.deepEqual(lines(), ['- n Light: width 560 to 720 (To 700, To 720)']);
 });
+
+test('an accept is stopped by the policy table, not always: the agent once, a caller the table lets write over an unseen change not at all (#731)', () => {
+  /** The agent proposes a width of n, the designer then changes n, and caller accepts the proposal in answer 1. @param {any} caller */
+  const accept = (caller) => {
+    const s = fresh();
+    s.unseen.begin();
+    const p = s.asCaller('agent', () => s.tools.edit([{ op: 'setWidth', glyph: 'n', args: { width: 640 } }], { why: 'Wider', propose: true }), { turn: 1 }).proposal;
+    s.tools.edit([{ op: 'setWidth', glyph: 'n', args: { width: 610 } }], { why: 'Mine' });
+    try { s.asCaller(caller, () => s.tools.commit(p), { turn: 1 }); } catch (err) { if (/** @type {any} */ (err).name !== 'UnseenChange') throw err; return 'stopped'; }
+    return s.font.glyphs.n.layers['m-light'].width;
+  };
+  assert.equal(accept('agent'), 'stopped');
+  assert.equal(accept('shell'), 640, 'the shell writes over it, as its column says');
+});
