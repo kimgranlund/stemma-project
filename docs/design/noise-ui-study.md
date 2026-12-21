@@ -3,13 +3,13 @@
 Status: study.
 Purpose: Compares five parts of the noise project's UI design system with Stemma's and puts what moving each would cost to Kim as decision cards.
 
-noise is Kim's music app, MIT licensed and Kim's own. It shares Stemma's habits: tokens for every length and colour, the ui-materials skill, and a chat agent that edits through one command bus. Its UI went through four design rounds, from 17 to 19 December 2026, This study reads noise at commit `255a03ea` (19 December 2026, with no tracked file changed) and Stemma at `origin/main` on 21 December 2026. Every noise path below is at that commit and lives in noise's own repository, not in this one.
+noise is Kim's music app, MIT licensed and Kim's own. It shares Stemma's habits: tokens for every length and colour, the ui-materials skill, and a chat agent that edits through one command bus. Its UI went through four design rounds, from 17 to 19 December 2026. This study reads noise at commit `255a03ea` (19 December 2026, with no tracked file changed) and Stemma at `origin/main` on 21 December 2026. Every noise path below is at that commit and lives in noise's own repository, not in this one.
 
 The study read code only. It did not open either app in a browser: the ports this session may use host neither app, and starting a second server for each was outside the time this study had. Measured looks come later, with each card's first slice.
 
-Browser support was checked on 21 December 2026, on MDN:
+Browser support was checked on 21 December 2026, on MDN and, for `@scope`'s engine dates, in caniuse-lite 1.0.30001810:
 - `@layer` is Baseline, widely available ([MDN @layer](https://developer.mozilla.org/en-US/docs/Web/CSS/@layer)).
-- `light-dark()` is Baseline, newly available since May 2024 ([MDN light-dark()](https://developer.mozilla.org/en-US/docs/Web/CSS/color_value/light-dark)).
+- `light-dark()` is Baseline, widely available, across browsers since May 2024 ([MDN light-dark()](https://developer.mozilla.org/en-US/docs/Web/CSS/color_value/light-dark)).
 - `@scope` is newly Baseline: Chrome 118 (October 2023) and Safari 17.4 (March 2024) had it, and Firefox 146 (9 December 2025) was the last engine to ship it, per caniuse-lite 1.0.30001810 ([MDN @scope](https://developer.mozilla.org/en-US/docs/Web/CSS/@scope)).
 
 ## 1. CSS layer order and `@scope`
@@ -21,20 +21,20 @@ Browser support was checked on 21 December 2026, on MDN:
 
 **Stemma.**
 - `src/app.css` is 836 lines with no layer and no scope. Tokens come from `src/tokens.css` and `src/colors.css`.
-- The order is the source order plus specificity. The forced-colours block near the top of `src/app.css` wins today by specificity and source order, not by a layer.
+- The order is the source order plus specificity. The forced-colours block near the top of `src/app.css` wins today by specificity alone; the later forced-colours blocks win by coming after the rules they override (`src/app.css`, the comment above the first block).
 
 **What moving would cost.**
 - Layers alone take one `@layer` line and wrapping each section of `src/app.css` in its layer. The rules stay as they are.
 - Scopes mean splitting `src/app.css` into files by area, which touches every rule. `.claude/rules/ui.md` (U1, U4, U5, U6) would have to follow the split, and so would the five tests that read `src/app.css` by name (`test/icons.test.js`, `test/splitCanvas.test.js`, `test/uiColors.test.js`, `test/uiGeometry.test.js`, `test/uiMaterial.test.js`). The `raw-px` and `raw-color` lint checks already walk every stylesheet under `src/`.
 
 **Risks.**
-- Unlayered CSS beats every layer. Stemma injects no stylesheet today; the unlayered sheets would be `src/tokens.css` and `src/colors.css`, which hold only custom properties.
+- Unlayered CSS beats every layer. Stemma injects no stylesheet today; the unlayered sheets would be `src/tokens.css` and `src/colors.css`, which hold custom properties and `color-scheme`, neither of which a recipe sets.
 - Layer order outranks specificity across layers. A rule in an earlier section that wins today by specificity, such as the forced-colours block, would lose to a later layer, so each section's place must be checked, not assumed.
 - `@scope` is only newly Baseline. A browser without it drops the whole block, so a missed fallback leaves a pane unstyled.
 
 **Decision card 1: how the chrome's CSS is ordered.**
 - **A (recommended).** Declare a layer order in `src/app.css` and wrap its existing sections in their layers; no `@scope` and no file split yet. Cost: one PR touching one file, checked by the browser smokes in both themes and forced colours. Risk: medium; a rule that wins by specificity today can lose to a later layer, so every section's order is checked before and after.
-- **B.** Layers plus a file per area under `@scope`, as noise does. Cost: a multi-PR rewrite of every rule, with the lint checks moved to the new files. Risk: high; older browsers lose whole panes, and every open UI thread conflicts with it.
+- **B.** Layers plus a file per area under `@scope`, as noise does. Cost: a multi-PR rewrite of every rule, with the five tests that read `src/app.css` moved to the new files. Risk: high; older browsers lose whole panes, and every open UI thread conflicts with it.
 - **C.** Keep source order. Cost: none. Risk: specificity fights keep growing as panes are added.
 
 ## 2. Panels generated from module descriptors
@@ -99,17 +99,17 @@ Browser support was checked on 21 December 2026, on MDN:
 
 **Stemma.**
 - One material, Flat, which turns to line under `prefers-contrast: more` and forced colours. Kim decided this on 15 December 2026 (`docs/design/ui-materials.md`).
-- The theme follows the OS only (`docs/design/ui-colors.md`). The generated `src/colors.css` already has forcing classes for every mode (`.light`, `.dark` and their `.contrast-more` twins), and its media rules apply only under `:not(.light):not(.dark)`. What follows media only is the rest: `src/tokens.css`, the elevation shadows and the appended Display P3 patch.
+- The theme follows the OS only (`docs/design/ui-colors.md`). The generated `src/colors.css` already has forcing classes for every mode (`.light`, `.dark` and their `.contrast-more` twins), and its media rules apply only under `:not(.light):not(.dark)`. What follows media only is the rest: the re-pointing in `src/tokens.css` and the elevation shadows. The appended Display P3 patch needs no change: under a forcing class the two-class rules outrank it.
 
 **What moving would cost.**
-- **A theme choice** sets `.light` or `.dark` on the root, which the colour file already obeys. The work is the rest: `src/tokens.css` re-points under media only (from `scripts/build-tokens.mjs`), the elevation shadows follow media, the P3 patch `scripts/build-colors.mjs` appends is media-only, and `cascade()` in `src/ui/uiColors.js` treats a forcing class as never set, so the contrast checks would need to resolve it.
+- **A theme choice** sets `.light` or `.dark` on the root, which the colour file already obeys. The work is the rest: the re-pointing in `src/tokens.css` is media only (written by `colorsCss()` in `src/ui/uiColors.js`; `scripts/build-tokens.mjs` only joins it in), the elevation shadows follow media, and `cascade()` in `src/ui/uiColors.js` treats a forcing class as never set, so the contrast checks would need to resolve it.
 - **A material choice** reopens the Flat decision of 15 December 2026.
 
 **Risks.**
 - Under a forced `.dark`, the `prefers-contrast: more` rules stop matching unless script also sets `.contrast-more`, so the choice must read the OS's contrast and set both classes.
 
 **Decision card 4: choosing a look.**
-- **A (recommended).** A light, dark or system choice in the File menu, kept in `localStorage` and read before the first paint, as noise's `look.mjs` does. Flat stays the only material. Cost: a Standard PR in `scripts/build-tokens.mjs`, the P3 patch and `cascade()`, with the contrast checks run under each forced class. Risk: medium; the higher-contrast twin must follow the OS under a forced mode.
+- **A (recommended).** A light, dark or system choice in the File menu, kept in `localStorage` and read before the first paint, as noise's `look.mjs` does. Flat stays the only material. Cost: a Standard PR in `colorsCss()` and `cascade()` in `src/ui/uiColors.js`, with the contrast checks run under each forced class. Risk: medium; the higher-contrast twin must follow the OS under a forced mode.
 - **B.** Theme choice plus a material choice (Flat, line, maybe a physical one). Cost: A plus a new parts table per material. Risk: high; it reopens the 15 December decision, and the canvas's marks were tuned for Flat.
 - **C.** Keep following the OS. Cost: none. Risk: a designer cannot check a glyph on the other ground without changing the OS.
 
