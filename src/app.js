@@ -556,6 +556,7 @@ resized.observe($('split-half'));
 // Each panel redraws when the roots it reads change, and only then (.claude/rules/state.md).
 // Effects run after Solid flushes, once per batch of session changes.
 ui.effect(() => [ui.font(), ui.glyph(), ui.master()], () => { fillPickers(); });
+ui.effect(() => ui.agentTurn(), () => renderGlyphList()); // the presence marks (src/ui/presence.js)
 ui.effect(() => [ui.font(), ui.master()], () => { if (layout.state.rail === 'find') findMatches.draw(); });
 // The view fell back from an intermediate layer the glyph has no drawing for: say so once, on the status line (#251).
 // A component base that cannot be blended at the intermediate layer in view is drawn as in its master: say that too.
@@ -578,7 +579,7 @@ ui.effect(() => ui.glyph(), () => {
 ui.effect(() => [ui.scene(), ui.split(), ui.focus()], () => placeChrome());
 ui.effect(() => [ui.glyph(), ui.scene(), ui.split(), ui.focus()], () => questions?.drawPin());
 ui.effect(() => [ui.scene(), ui.split(), ui.focus(), ui.proofText(), ui.proofGap(), ui.proofKerning(), ui.proofFeatures(), ui.proofOccurrence()], () => scenes?.update());
-ui.effect(() => [ui.font(), ui.glyph(), ui.master(), ui.line(), ui.selection(), ui.highlight()], () => scenes?.render());
+ui.effect(() => [ui.font(), ui.glyph(), ui.master(), ui.line(), ui.selection(), ui.highlight(), ui.agentTurn()], () => scenes?.render());
 ui.effect(() => ui.allMasters(), (on) => { $field('all-masters').checked = on; });
 // The Info pane follows a drag only when one point is selected (its coordinates move).
 mountInfo({ ui, session, root: $('info'), measure: measureLayer });

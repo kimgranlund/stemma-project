@@ -7,6 +7,9 @@
 //                          from a pool keyed by glyph name, one Tab stop, and the grid keyboard
 //   cellCounts             how many cells and SVG strings were built, read through window.stemma.debug
 //
+// A cell the chat's last answer changed carries data-agent-mark, "running" while the answer runs and "ended" after
+// (src/ui/presence.js); src/app.css rings it in --agent and fades the ring when the answer ends.
+//
 // Nothing here reads layout while a font opens or an edit lands: the column count, the row height and the grid's
 // offset in its scroller are measured in a ResizeObserver callback (after the browser's own layout), and the scroll
 // position is kept from scroll events. A draw then only does arithmetic and writes the rows that changed.
@@ -16,6 +19,7 @@ import { masterById, layerShown, masterOfTarget } from '../core/model.js';
 import { escapeHtml } from '../core/html.js';
 import { LABEL_NAMES, labelCss } from '../core/glyphProperties.js';
 import { childController } from './redraw.js';
+import { turnMarks, MARK_NOTE } from './presence.js';
 
 /** Cells and SVG strings built since the page loaded: the smoke reads them to hold the window to its count. */
 export const cellCounts = { cells: 0, svgs: 0 };
@@ -350,7 +354,7 @@ export function mountGlyphCells({ session, host, scroller, kind, label, select, 
 
   /** The cell for a glyph from the pool, its drawing and states brought up to date. */
   function cellFor(/** @type {string} */ name, /** @type {number} */ col, /** @type {boolean} */ isStop) {
-    const s = session.state, g = session.font.glyphs[name];
+    const s = session.state, g = session.font.glyphs[name], marks = turnMarks(s);
     let cell = cells.get(name);
     if (!cell) {
       cell = doc.createElement('div');
@@ -366,7 +370,15 @@ export function mountGlyphCells({ session, host, scroller, kind, label, select, 
       ? `${svg}<span class="grid-name">${escapeHtml(name)}</span><span class="grid-code">${code}</span>${labelMark(g.label)}`
       : `${svg}<span>${escapeHtml(name)}</span>${labelMark(g.label)}`;
     const says = (labelCss(g.label) ? `${name} (${LABEL_NAMES[g.label]} label)` : name) + (kind === 'grid' ? ': click to select, double-click or Enter to open' : '');
-    if (cell.title !== says) cell.title = says;
+    // Marked by id, so a glyph the answer renamed keeps its mark. The description holds the whole tooltip, the note
+    // after it, since a description replaces the title for a screen reader.
+    // The cell carries the glyph's stable id beside its name, the address a presence mark and a script read.
+    if (g.id && cell.dataset.id !== g.id) cell.dataset.id = g.id;
+    const mark = g.id && marks.ids.has(g.id) ? (marks.running ? 'running' : 'ended') : null;
+    const tip = mark ? `${says}. ${MARK_NOTE}` : says;
+    if (cell.title !== tip) cell.title = tip;
+    if (cell.dataset.agentMark !== (mark ?? undefined)) { if (mark) cell.dataset.agentMark = mark; else delete cell.dataset.agentMark; }
+    if ((cell.getAttribute('aria-description') ?? '') !== (mark ? tip : '')) { if (mark) cell.setAttribute('aria-description', tip); else cell.removeAttribute('aria-description'); }
     if (/** @type {any} */ (cell).drawn !== html) { cell.innerHTML = html; /** @type {any} */ (cell).drawn = html; }
     const sel = String(name === s.glyph);
     if (cell.getAttribute('aria-selected') !== sel) cell.setAttribute('aria-selected', sel);

@@ -25,7 +25,7 @@ const url = `http://127.0.0.1:${port}/`;
 // it presses the panes' buttons, which no unit test does. It is last, after everything that is timed. theme-smoke.cjs
 // follows it (docs/design/ui-colors.md, decision of 21 December 2026): the File menu's theme rows by keyboard, the
 // theme before the first paint and in forced colours, none of which a unit test can see.
-const SMOKES = [['scripts/browser-smoke.cjs', url], ['scripts/perf-smoke.cjs', url], ['scripts/controls-smoke.cjs', url], ['scripts/glyph-cells-smoke.cjs', url], ['scripts/webmcp-smoke.cjs', url], ['scripts/panels-smoke.cjs', url], ['scripts/theme-smoke.cjs', url]];
+const SMOKES = [['scripts/browser-smoke.cjs', url], ['scripts/perf-smoke.cjs', url], ['scripts/controls-smoke.cjs', url], ['scripts/glyph-cells-smoke.cjs', url], ['scripts/webmcp-smoke.cjs', url], ['scripts/panels-smoke.cjs', url], ['scripts/theme-smoke.cjs', url], ['scripts/presence-smoke.cjs', url]];
 
 const env = { ...process.env };
 delete env.ANTHROPIC_API_KEY;

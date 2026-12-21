@@ -61,6 +61,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `panels-smoke.cjs` | Rail panels smoke test for the panes drawn as Solid components from a pure model: Kerning, Recipes, Italic and Samples (docs/design/code-rubric.md, section P), and the Layers … |
 | `perf-smoke.cjs` | Open and export time budget in the browser (GitHub issue #190, docs/design/stemma-project-folder.md). |
 | `pr-guard.mjs` | The pull request guard: decides whether a pull request may merge, from its lane, its changed files, Fable's review and Kim's label, and posts that as the commit status `pr-guard` … |
+| `presence-smoke.cjs` | Presence marks in the browser (src/ui/presence.js; docs/design/ui-components.md, decision of 21 December 2026). |
 | `preview-smoke.cjs` | Check a built static preview in Chromium, served from a sub-path the way GitHub Pages serves it. |
 | `problems-smoke.cjs` | Problems and diagnostics smoke test (docs/design/problems-and-diagnostics.md). |
 | `questions-smoke.cjs` | Questions and canvas threads smoke test (docs/design/screen-layout.md). |

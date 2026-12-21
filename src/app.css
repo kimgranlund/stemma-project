@@ -11,7 +11,11 @@
   font: var(--text-ui)/var(--line-ui) system-ui, -apple-system, "Segoe UI", sans-serif;
   color: var(--ink);
   background: var(--bg);
+  /* The chrome's one duration: a presence mark's solid ring fades over it once the agent's answer ends (the glyph
+     cells, in panes). A time, not a length, so it is not in src/ui/uiGeometry.js. Under reduced motion it is 0. */
+  --dur-agent-fade: 2400ms;
 }
+@media (prefers-reduced-motion: reduce) { :root { --dur-agent-fade: 0ms; } }
 * { box-sizing: border-box; }
 body { margin: 0; height: 100vh; display: flex; flex-direction: column; }
 .bar { display: flex; gap: var(--gap-grouped); align-items: center; height: var(--header-h); padding: 0 var(--text-edge); border-bottom: var(--border) solid var(--ground-edge); background: var(--ground-face); }
@@ -182,6 +186,19 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 :is(.glyph-cell, .grid-cell)[aria-selected="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 var(--border) var(--accent); }
 /* The ring sits inside the cell, so the scroller's edge never clips it. */
 :is(.glyph-cell, .grid-cell):focus-visible { outline-offset: calc(-1 * var(--focus-w)); }
+/* Presence marks (src/ui/presence.js): a cell the agent's last answer changed is ringed in --agent, outside its border
+   so it reads beside the selected cell's accent and the focus ring inside it. While the answer runs the ring is
+   solid; when it ends the solid ring fades over --dur-agent-fade (at once under reduced motion) to a dashed one, the
+   agent's dash on the canvas, which stays until the next request. Two pseudo-elements, so the fade is opacity alone
+   and a cell the list draws again starts as it ends, with nothing to replay. Adapted from noise's
+   ui/patterns/presence.css (commit 255a03ea): its ring on a pseudo-element and its fade by a transition. */
+:is(.glyph-cell, .grid-cell)[data-agent-mark]::before, :is(.glyph-cell, .grid-cell)[data-agent-mark]::after {
+  content: ""; position: absolute; inset: calc(-1 * (2 * var(--border) + var(--focus-w))); pointer-events: none;
+  border: var(--focus-w) solid var(--agent); border-radius: calc(var(--radius) + var(--border) + var(--focus-w));
+}
+:is(.glyph-cell, .grid-cell)[data-agent-mark]::after { border-style: dashed; }
+:is(.glyph-cell, .grid-cell)[data-agent-mark]::before { opacity: 0; transition: opacity var(--dur-agent-fade) ease-out; }
+:is(.glyph-cell, .grid-cell)[data-agent-mark="running"]::before { opacity: 1; transition-duration: 0s; }
 /* The Grid scene's own cells: in this layer with the shared cell states above, so their hover, held and selected faces still win. */
 .grid-cell { display: grid; grid-template-rows: 1fr auto auto; justify-items: center; gap: var(--composite-edge); padding: var(--inset); block-size: var(--cell-h); min-inline-size: 0; border: var(--border) solid var(--button-edge, var(--raised-edge)); border-radius: var(--radius); background: var(--button-face, var(--raised-face)); cursor: pointer; }
 .grid-cell svg { width: 100%; height: var(--thumb-md); color: var(--ink); }
@@ -810,6 +827,8 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
   :is(.glyph-cell, .grid-cell)[aria-selected="true"]:focus-visible { outline-color: HighlightText; }
   .cell-label { forced-color-adjust: none; border-color: CanvasText; }
   :is(.glyph-cell, .grid-cell)[aria-selected="true"] .cell-label { border-color: HighlightText; }
+  /* The presence ring is outside the cell, on the page's Canvas, so it is CanvasText there, selected or not. */
+  :is(.glyph-cell, .grid-cell)[data-agent-mark]::before, :is(.glyph-cell, .grid-cell)[data-agent-mark]::after { forced-color-adjust: none; border-color: CanvasText; }
   .menu-items button:hover, .rail button:hover, .ghost-btn:hover { outline: var(--border) solid ButtonText; outline-offset: calc(-1 * var(--border)); }
   /* A disabled solid is not chosen: it drops Highlight for the system's disabled text. */
   button.primary:disabled { forced-color-adjust: auto; background: ButtonFace; color: GrayText; border-color: GrayText; }
