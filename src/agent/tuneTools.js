@@ -3,7 +3,7 @@
 // goes through edit, as one undo step or a proposal.
 
 import { planRecipes } from './recipes.js';
-import { masterById, layerMetrics, layerInView, masterOfTarget, resolveLayerTarget, glyphNamed } from '../core/model.js';
+import { masterById, layerMetrics, layerInView, masterOfTarget, resolveLayerTarget, glyphNamed, sourceTargets, splitTarget } from '../core/model.js';
 import { validate } from '../core/schema.js';
 import { treatments, liveLayer, treatmentEnv, treatmentDefaults, targetId, effectiveParams, relevantParams } from '../treatments/index.js';
 import { resolveSpacing, refreshSteps } from '../core/spacing.js';
@@ -130,10 +130,12 @@ export function tuneTools(shared) {
           const params = { ...(stored.params ?? {}), ...set };
           for (const k of clear) delete params[k];
           const perMaster = {};
-          for (const m of s.font.masters) {
-            const layer = g.layers[m.id];
+          // Every master, then the glyph's intermediate layers, which the step changes too (#727).
+          for (const target of [...s.font.masters.map((m) => m.id), ...sourceTargets(g).filter((t) => splitTarget(t)[1])]) {
+            const layer = layerInView(g, target);
             if (!layer?.treatments?.some((t) => t.id === id)) continue;
-            const env = treatmentEnv(s.font, m.id);
+            const name = masterName(target);
+            const env = treatmentEnv(s.font, target);
             // Inspecting changes nothing, so the layer as it stands is both before and after.
             // Every placement this call tunes in the glyph changes at once, so two that share a side are judged together.
             const hyp = inspect ? layer : { ...layer, treatments: layer.treatments.map((t) => (ids.has(t.id) ? { ...t, params: tuned(t.params) } : t)) };
@@ -144,7 +146,7 @@ export function tuneTools(shared) {
             // A new value can also push a neighbour off (two cuts that would meet on a shared side):
             // that master would draw one placement fewer than the others, so it is refused too.
             const lost = before.applied.filter((a) => a.id !== id && !after.applied.some((b) => b.id === a.id));
-            if (!inspect && JSON.stringify(after.layer.paths) !== JSON.stringify(before.layer.paths)) affected.add(`${gname}/${m.name}`);
+            if (!inspect && JSON.stringify(after.layer.paths) !== JSON.stringify(before.layer.paths)) affected.add(`${gname}/${name}`);
             if (done && !lost.length) {
               // A line-fill's pattern and an inline's end are words, not numbers, but they say what the master drew.
               const resolved = Object.fromEntries([
@@ -153,13 +155,13 @@ export function tuneTools(shared) {
                 // Set, but with no effect on this drawing: an end wall on an inline that runs through its ends.
                 ...(done.ignored?.length ? [['ignored', done.ignored]] : []),
               ]);
-              perMaster[m.name] = { drawn: true, ...resolved };
+              perMaster[name] = { drawn: true, ...resolved };
             } else {
               rejected = true;
               const reason = done
                 ? lost.map((a) => `${a.id} would no longer be drawn: ${after.skipped.find((k) => k.id === a.id)?.reason ?? 'not drawn'}`).join('; ')
                 : after.skipped.find((k) => k.id === id)?.reason ?? 'not drawn';
-              perMaster[m.name] = { drawn: false, reason, ...(wasDrawn ? {} : { invalidated: true }) };
+              perMaster[name] = { drawn: false, reason, ...(wasDrawn ? {} : { invalidated: true }) };
             }
           }
           const defaults = treatmentDefaults(s.font, stored.type);
@@ -184,7 +186,7 @@ export function tuneTools(shared) {
       if (inspect) return { inspect: true, placements, values, skippedMasters };
       if (rejected) {
         s.log.push({ tool: 'tune', refs: list, set, clear, result: 'rejected' });
-        return { applied: false, rejected: true, ...report, note: 'Nothing changed: every placement must still be drawn in every master. Change the value for the masters named (a length can be per master, such as { Light: 20, Bold: 40 }) or pick other targets.' };
+        return { applied: false, rejected: true, ...report, note: 'Nothing changed: every placement must still be drawn in every master. Change the value for the masters or intermediate layers named (a length can be per master, such as { Light: 20, Bold: 40 }; an intermediate layer takes its master\'s value) or pick other targets.' };
       }
       // A count, an angle, a pattern or a switch is not a length: only lengths read as units.
       const plain = (/** @type {string} */ k, /** @type {any} */ v) => typeof v === 'boolean' || placements.some((p) => {

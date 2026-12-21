@@ -254,6 +254,53 @@ export function flowStrands(stroke, caps, { count, inset, weight }) {
 }
 
 /**
+ * Whether a stroke's ends, named by node id from another layer, are still ends here. A node is at a corner when the
+ * corner's peak is within reach of it along the outline, or lies inside the run of curved pieces that starts at the node,
+ * either way, up to the first straight one (a rounded corner's peak falls on its arc, however far from its nodes and
+ * however many nodes split it). An end's two nodes must be at the same corner (an end shorter than reach) or at
+ * neighbouring ones. Round ends have no corners to judge by.
+ * @param {Stroke} stroke @param {Caps} caps @param {number} reach
+ */
+export function endsStay({ pts, ids }, { caps, round }, reach) {
+  if (round) return true;
+  const n = pts.length, corners = cornersOf(pts, reach), m = corners.length, cum = lengths(pts);
+  /** How many points on from a to b, round the outline. @param {number} a @param {number} b */
+  const ahead = (a, b) => (b - a + n) % n;
+  /** The node after i (step 1) or before it (step -1). @param {number} i @param {number} step */
+  const nodeFrom = (i, step) => { let k = i; do k = (k + step + n) % n; while (ids[k] == null && k !== i); return k; };
+  /** Where the run of curved pieces from node i ends, going one way; a straight piece has no samples between its nodes. @param {number} i @param {number} step */
+  const runFrom = (i, step) => {
+    let at = i;
+    for (let guard = 0; guard < n; guard++) {
+      const k = nodeFrom(at, step);
+      if ((step > 0 ? ahead(at, k) : ahead(k, at)) <= 1 || k === i) break;
+      at = k;
+    }
+    return at;
+  };
+  /** The corners a node is at, by their place among the corners. @param {string} id @returns {number[]} */
+  const cornersAt = (id) => {
+    const i = ids.indexOf(id);
+    if (i < 0) return [];
+    const next = runFrom(i, 1), prev = runFrom(i, -1);
+    let near = -1, least = Infinity;
+    const at = new Set();
+    for (const [k, c] of corners.entries()) {
+      const d = Math.min(span(cum, i, c), span(cum, c, i));
+      if (d < least) { least = d; near = k; }
+      const on = ahead(i, c), back = ahead(prev, c);
+      if ((on > 0 && on < ahead(i, next)) || (back > 0 && back < ahead(prev, i))) at.add(k);
+    }
+    if (least <= reach) at.add(near);
+    return [...at];
+  };
+  return caps.every(([s, e]) => {
+    const js = cornersAt(e);
+    return cornersAt(s).some((i) => js.some((j) => i === j || (i + 1) % m === j || (j + 1) % m === i));
+  });
+}
+
+/**
  * Where the outline turns CORNER° or more, as point indices: the turn at each point is measured
  * between the chords reach back and reach on along the outline, and of the points within reach
  * of each other that pass, the one that turns most is the corner.
@@ -301,7 +348,7 @@ function nearestNode(ids, i) {
 function wallsOf({ pts, ids }, { caps }) {
   const n = pts.length;
   const at = caps.map(([s, e]) => [ids.indexOf(s), ids.indexOf(e)]);
-  if (at.some(([s, e]) => s < 0 || e < 0)) return { reason: 'the ends of the stroke are not on the same nodes in every master; make the masters compatible first' };
+  if (at.some(([s, e]) => s < 0 || e < 0)) return { reason: 'the stroke has an end node on top of the node beside it, so its strands have no end to start from' };
   const [[s1, e1], [s2, e2]] = at;
   // Counterclockwise, the inside is on the left: from the end of cap 1 to the start of cap 2 is
   // the right wall, and from the end of cap 2 back to the start of cap 1 the left, reversed.

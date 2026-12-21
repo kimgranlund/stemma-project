@@ -619,23 +619,170 @@ test('intermediates: flow strands on an intermediate layer of the first master m
   s.tools.history('undo');
   s.tools.edit([{ op: 'bakeTreatments', glyph: 'b', args: {}, allMasters: true }], { why: 'Test' });
   across(s.font.glyphs.b.intermediates.i1, 100, 'baked');
-  // Another number of nodes: what to mend is the outline, and not the weight.
+  // Another number of nodes, so that the end nodes are no longer its corners: what to mend is the outline, and not the weight.
   const more = start(bar('Light', [[0, 0], [40, 0], [100, 0], [100, 400], [0, 400]]));
   const r = /** @type {any} */ (await runCommand(more, 'apply fillLines b --count 2 --weight 6'));
   assert.equal(r.applied, false);
-  assert.match(r.skipped[0].reason, /\(Light~i1 \(\{500\}\) also has other nodes than the first master, which may move its ends\)$/);
+  assert.match(r.skipped[0].reason, /^Light~i1: the nodes of Light~i1 \(\{500\}\) are not the first master's in number or order, and the stroke's end nodes in the glyph are not neighbouring corners there, so its strands cannot run between the same ends; make the layers compatible first$/);
   // A node more, last, on the left end of the masters' bar, moves no end: too heavy, it is told the weight first.
   const wall = start(bar('Light', [[0, 0], [100, 0], [100, 400], [0, 400], [0, 200]]));
   assert.equal((await runCommand(wall, 'apply fillLines b --count 2 --weight 6')).applied, true);
   const heavy = start(wall.font.glyphs.b.intermediates.i1);
   heavy.tools.edit([{ op: 'attachTreatment', glyph: 'b', args: { id: 't1', type: 'fillLines', target: { shape: '*' }, params: { pattern: 'flow', count: 2, weight: 300 } }, allMasters: true }], { why: 'Test' });
-  assert.match(heavy.live(heavy.font.glyphs.b.intermediates.i1, 'Light~i1').skipped[0].reason, /use a lighter weight or fewer strands.*\(Light~i1 \(\{500\}\) also has other nodes than the first master, which may move its ends\)$/);
+  assert.match(heavy.live(heavy.font.glyphs.b.intermediates.i1, 'Light~i1').skipped[0].reason, /use a lighter weight or fewer strands in the glyph \(the nodes of Light~i1 \(\{500\}\) are not the first master's in number or order\)$/);
   // An end node of the first master's missing: that is what to mend.
   const gone = start(bar('Light', box(100, 400)));
   const ids = gone.font.glyphs.b.layers.Light.paths[0].points.map((/** @type {any} */ p) => p.id);
   const i1 = gone.font.glyphs.b.intermediates.i1;
   gone.state.font = { ...gone.font, glyphs: { b: { ...gone.font.glyphs.b, intermediates: { i1: { ...i1, paths: [{ ...i1.paths[0], points: i1.paths[0].points.map((/** @type {any} */ p, /** @type {number} */ k) => ({ ...p, id: k ? ids[k] : 'nX' })) }] } } } } };
   assert.match(/** @type {any} */ (await runCommand(gone, 'apply fillLines b --count 2 --weight 6')).skipped[0].reason, /does not have the end nodes the glyph has in the first master/);
+});
+
+test('intermediates: a flow refusal on an intermediate layer says when its nodes are not the first master\'s, per stroke, and the ends it cannot find (#727)', async () => {
+  const bars = (/** @type {string} */ m, /** @type {number[][][]} */ paths) => makeLayer('b', m, 900, paths.map((points) => ({ closed: true, points })));
+  const box = (/** @type {number} */ x, /** @type {number} */ w, /** @type {number} */ h) => [[x, 0], [x + w, 0], [x + w, h], [x, h]];
+  // Two bars side by side, wider than tall in both masters.
+  const start = (/** @type {number[][][]} */ mid) => {
+    const font = braceFont();
+    font.glyphs = { b: { name: 'b', unicodes: [0x62], layers: { Light: bars('Light', [box(0, 400, 100), box(500, 400, 100)]), Bold: bars('Bold', [box(0, 420, 130), box(500, 420, 130)]) }, intermediates: { i1: bars('Light', mid) } } };
+    return createSession({ font, glyph: 'b' });
+  };
+  /** One path of the intermediate layer, changed, its ids kept. @param {any} s @param {number} k @param {(points: any[]) => any[]} change */
+  const path = (s, k, change) => {
+    const i1 = s.font.glyphs.b.intermediates.i1;
+    s.state.font = { ...s.font, glyphs: { b: { ...s.font.glyphs.b, intermediates: { i1: { ...i1, paths: i1.paths.map((/** @type {any} */ q, /** @type {number} */ j) => (j === k ? { ...q, points: change(q.points) } : q)) } } } } };
+  };
+  const second = (/** @type {any} */ s, /** @type {(points: any[]) => any[]} */ change) => path(s, 1, change);
+  // Attached in every layer and read live in the intermediate one, so a master that refuses too does not answer first.
+  const refusal = async (/** @type {any} */ s, /** @type {string} */ args) => {
+    s.tools.edit([{ op: 'attachTreatment', glyph: 'b', args: { id: 't1', type: 'fillLines', target: { shape: '*' }, params: { pattern: 'flow', count: 2, weight: Number(args.split(' ')[1]) } }, allMasters: true }], { why: 'Test' });
+    return s.live(s.font.glyphs.b.intermediates.i1, 'Light~i1').skipped.map((/** @type {any} */ k) => k.reason);
+  };
+  const note = /\(the nodes of Light~i1 \(\{500\}\) are not the first master's in number or order\)$/;
+  // The second bar's end nodes are no longer at its corners, the first bar's are: the second bar's nodes are named, so each stroke is judged by its own.
+  assert.match((await refusal(start([box(0, 100, 400), [[500, 0], [540, 0], [600, 0], [600, 400], [500, 400]]]), '--weight 6'))[0], /^the nodes of Light~i1 \(\{500\}\) are not the first master's in number or order, and the stroke's end nodes in the glyph are not neighbouring corners there/);
+  // The same nodes, starting at another one: the ends stay, and the weight leads with the order named after it.
+  const moved = start([box(0, 100, 400), box(500, 100, 250)]);
+  second(moved, (points) => [...points.slice(1), points[0]]);
+  assert.match((await refusal(moved, '--weight 150'))[0], /use a lighter weight or fewer strands/);
+  assert.match((await refusal(moved, '--weight 150'))[0], note);
+  // Two handles more, on an end: the same.
+  const handles = start([box(0, 100, 400), box(500, 100, 250)]);
+  second(handles, (points) => [points[0], points[1], { id: 'hx1', x: 620, y: 80, kind: 'handle' }, { id: 'hx2', x: 620, y: 170, kind: 'handle' }, points[2], points[3]]);
+  assert.match((await refusal(handles, '--weight 150'))[0], note);
+  // The first bar holds that weight and the second does not; with the first master's nodes, no note.
+  assert.doesNotMatch((await refusal(start([box(0, 100, 400), box(500, 100, 250)]), '--weight 150'))[0], /nodes of/);
+  // The first bar, the smaller, which is read first, has a node more on its left wall and draws; the second, with the first
+  // master's nodes, is too narrow at its ends: its refusal is its own, with no note.
+  const each = start([box(0, 60, 400), box(500, 200, 250)]);
+  path(each, 0, (points) => [...points, { id: 'nx1', x: 0, y: 200, kind: 'node', nodeType: 'corner' }]);
+  assert.doesNotMatch((await refusal(each, '--weight 150'))[0], /nodes of/);
+  // A notch between the two nodes of an end: they are still corners, but not neighbouring ones, so the end is not the first master's.
+  const notch = start([box(0, 100, 400), box(500, 100, 250)]);
+  second(notch, (points) => [points[0], points[1], ...[[600, 100], [560, 125], [600, 150]].map(([x, y], k) => ({ id: `nx${k + 1}`, x, y, kind: 'node', nodeType: 'corner' })), points[2], points[3]]);
+  assert.match((await refusal(notch, '--weight 150'))[0], /^the nodes of Light~i1 \(\{500\}\) are not the first master's in number or order, and the stroke's end nodes/);
+  // An end node on top of the node beside it: the stroke's ends cannot be found there.
+  // The first bar, smaller and read first, has a node more and draws; the note is not the second's.
+  const onTop = start([box(0, 40, 400), [[500, 0], [600, 0], [600, 400], [600, 400]]]);
+  path(onTop, 0, (points) => [...points, { id: 'nx1', x: 0, y: 200, kind: 'node', nodeType: 'corner' }]);
+  assert.match((await refusal(onTop, '--weight 6'))[0], /^the stroke has an end node on top of the node beside it, so its strands have no end to start from in the glyph$/);
+});
+
+test('intermediates: a flow end is judged at the corner within reach of its nodes, so rounded corners of other sizes and an end narrower than reach keep the measured reason (#727)', () => {
+  const k = 0.55;
+  /** A w by h bar whose four corners are rounded rx by ry, each by two nodes and two handles. @param {number} w @param {number} h @param {number} rx @param {number} ry */
+  const rounded = (w, h, rx, ry) => [
+    [rx, 0], [w - rx, 0], [w - rx + k * rx, 0, 'o'], [w, ry - k * ry, 'o'], [w, ry], [w, h - ry], [w, h - ry + k * ry, 'o'], [w - rx + k * rx, h, 'o'],
+    [w - rx, h], [rx, h], [rx - k * rx, h, 'o'], [0, h - ry + k * ry, 'o'], [0, h - ry], [0, ry], [0, ry - k * ry, 'o'], [rx - k * rx, 0, 'o'],
+  ];
+  const plain = (/** @type {number} */ w, /** @type {number} */ h) => [[0, 0], [w, 0], [w, h], [0, h]];
+  const layerOf = (/** @type {string} */ m, /** @type {any[]} */ points) => makeLayer('b', m, 600, [{ closed: true, points }]);
+  /** The intermediate layer as given, then changed with its ids kept; read live in it with flow at a weight. */
+  const reason = (/** @type {any[][]} */ masters, /** @type {any[]} */ mid, /** @type {(points: any[]) => any[]} */ change, /** @type {number} */ weight) => {
+    const font = braceFont();
+    font.glyphs = { b: { name: 'b', unicodes: [0x62], layers: { Light: layerOf('Light', masters[0]), Bold: layerOf('Bold', masters[1]) }, intermediates: { i1: layerOf('Light', mid) } } };
+    const i1 = font.glyphs.b.intermediates.i1;
+    i1.paths[0].points = change(i1.paths[0].points);
+    const s = createSession({ font, glyph: 'b' });
+    s.tools.edit([{ op: 'attachTreatment', glyph: 'b', args: { id: 't1', type: 'fillLines', target: { shape: '*' }, params: { pattern: 'flow', count: 2, weight } }, allMasters: true }], { why: 'Test' });
+    return s.live(s.font.glyphs.b.intermediates.i1, 'Light~i1').skipped[0]?.reason ?? null;
+  };
+  const note = /^2 strands 40 wide need 80, .*; use a lighter weight or fewer strands in the glyph \(the nodes of Light~i1 \(\{500\}\) are not the first master's in number or order\)$/;
+  const masters = [rounded(400, 100, 6, 6), rounded(420, 130, 6, 6)];
+  const moved = (/** @type {any[]} */ points) => [...points.slice(1), points[0]];
+  const more = (/** @type {any[]} */ points) => [points[0], { id: 'nx1', x: 200, y: 0, kind: 'node', nodeType: 'corner' }, ...points.slice(1)];
+  // Corners of other sizes against 6 by 6, and 13 by 13 in every layer, whose peaks lie between nodes farther apart than reach.
+  for (const [first, [rx, ry]] of /** @type {[any[][], number[]][]} */ ([[masters, [7, 6]], [masters, [6, 5]], [masters, [9, 4]], [masters, [4, 9]], [masters, [12, 6]], [[rounded(400, 100, 13, 13), rounded(420, 130, 13, 13)], [13, 13]]])) {
+    for (const [what, change] of /** @type {[string, (points: any[]) => any[]][]} */ ([['a moved start', moved], ['a node more on a wall', more]])) {
+      assert.equal(reason(first, rounded(400, 60, rx, ry), change, 6), null, `${what}, corners ${rx} by ${ry}: it draws`);
+      assert.match(/** @type {string} */ (reason(first, rounded(400, 60, rx, ry), change, 40)), note, `${what}, corners ${rx} by ${ry}: the weight leads`);
+    }
+  }
+  // A node more on each corner's arc, the curve split at half and its shape unchanged: the peak may fall on the piece away
+  // from the named node, which the run of curved pieces from the node still reaches.
+  const lerp = (/** @type {any} */ a, /** @type {any} */ b, /** @type {number} */ t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+  const halves = (/** @type {any[]} */ points) => {
+    const out = [];
+    let n = 0;
+    for (let i = 0; i < points.length; i++) {
+      const [a, h1, h2, b] = [0, 1, 2, 3].map((d) => points[(i + d) % points.length]);
+      if (a.kind !== 'node' || h1.kind !== 'handle') { out.push(a); continue; }
+      const ab = lerp(a, h1, 0.5), bc = lerp(h1, h2, 0.5), cd = lerp(h2, b, 0.5), abc = lerp(ab, bc, 0.5), bcd = lerp(bc, cd, 0.5);
+      out.push(a, { id: `sh${++n}`, ...ab, kind: 'handle' }, { id: `sh${++n}`, ...abc, kind: 'handle' }, { id: `sn${++n}`, ...lerp(abc, bcd, 0.5), kind: 'node', nodeType: 'smooth' }, { id: `sh${++n}`, ...bcd, kind: 'handle' }, { id: `sh${++n}`, ...cd, kind: 'handle' });
+      i += 2;
+    }
+    return out;
+  };
+  for (const [first, [rx, ry]] of /** @type {[any[][], number[]][]} */ ([[masters, [12, 6]], [[rounded(400, 100, 13, 13), rounded(420, 130, 13, 13)], [13, 13]]])) {
+    assert.equal(reason(first, rounded(400, 60, rx, ry), halves, 2), null, `corners ${rx} by ${ry} split at half: it draws`);
+    assert.match(/** @type {string} */ (reason(first, rounded(400, 60, rx, ry), halves, 40)), note, `corners ${rx} by ${ry} split at half: the weight leads`);
+  }
+  // A square first master, and a layer rounded 13 whose corners keep the square's ids on their first node: the peak lies
+  // in the piece after that node, farther than reach from it.
+  const square = [plain(400, 100), plain(420, 130)];
+  const firstNodes = (/** @type {any[]} */ points) => {
+    const keep = { '387,0': 'n3', '400,47': 'n4', '13,60': 'n5', '0,13': 'n2' };
+    let n = 0;
+    return points.map((q) => (q.kind === 'node' ? { ...q, id: /** @type {any} */ (keep)[`${q.x},${q.y}`] ?? `nk${++n}` } : { ...q, id: `hk${++n}` }));
+  };
+  assert.equal(reason(square, rounded(400, 60, 13, 13), firstNodes, 2), null, 'rounded 13 against a square: it draws');
+  assert.match(/** @type {string} */ (reason(square, rounded(400, 60, 13, 13), firstNodes, 40)), note, 'rounded 13 against a square: the weight leads');
+  // The limit: corners 15 by 15 are too round to be read as corners, so against 6 by 6 the outline leads.
+  assert.match(/** @type {string} */ (reason(masters, rounded(400, 60, 15, 15), moved, 40)), /are not neighbouring corners there/);
+  // An end node 40 from the nearest corner is at no corner, though that corner neighbours its partner's: refused, the outline leads.
+  const off = (/** @type {any[]} */ points) => [[0, 0, 'n2'], [60, 0, 'n3'], [100, 0, 'n4'], [100, 400, 'n6'], [0, 400, 'n5']].map(([x, y, id]) => ({ id, x, y, kind: 'node', nodeType: 'corner' }));
+  assert.match(/** @type {string} */ (reason([plain(400, 100), plain(420, 130)], plain(100, 400), off, 40)), /^the nodes of Light~i1 \(\{500\}\) are not the first master's in number or order, and the stroke's end nodes in the glyph are not neighbouring corners there/);
+  // The same with the piece from it to the corner a curve: a peak on the node that ends the run is the next node's, not its.
+  const offCurve = (/** @type {any[]} */ points) => { const p = off(points); return [p[0], p[1], { id: 'hc1', x: 75, y: 0, kind: 'handle' }, { id: 'hc2', x: 90, y: 0, kind: 'handle' }, ...p.slice(2)]; };
+  assert.match(/** @type {string} */ (reason([plain(400, 100), plain(420, 130)], plain(100, 400), offCurve, 40)), /are not neighbouring corners there/);
+  // An end 6 wide, under the reach of a corner, with a node more on a wall: its two nodes share one corner.
+  assert.match(/** @type {string} */ (reason([plain(400, 100), plain(420, 130)], plain(400, 6), more, 6)), /use a lighter weight or fewer strands in the glyph \(the nodes of Light~i1/);
+});
+
+test('intermediates: tune judges a treatment in the intermediate layers too, and refuses a value one of them cannot draw (#727)', async () => {
+  const font = braceFont();
+  // The ends of the bar are 100 and 130 wide in the masters and 60 in the intermediate layer.
+  const bar = (/** @type {string} */ m, /** @type {number} */ h) => makeLayer('b', m, 600, [{ closed: true, points: [[0, 0], [400, 0], [400, h], [0, h]] }]);
+  font.glyphs = { b: { name: 'b', unicodes: [0x62], layers: { Light: bar('Light', 100), Bold: bar('Bold', 130) }, intermediates: { i1: bar('Light', 60) } } };
+  const s = createSession({ font, glyph: 'b' });
+  s.tools.edit([{ op: 'attachTreatment', glyph: 'b', args: { id: 't1', type: 'fillLines', target: { shape: '*' }, params: { pattern: 'flow', count: 2, weight: 6 } }, allMasters: true }], { why: 'Test' });
+  const looked = /** @type {any} */ (s.tools.tune(['t1'], { glyph: 'b' }));
+  assert.deepEqual(Object.keys(looked.placements[0].perMaster), ['Light', 'Bold', 'Light~i1'], 'the masters first, then the intermediate layer');
+  const r = /** @type {any} */ (s.tools.tune(['t1'], { glyph: 'b', set: { weight: 40 } }));
+  assert.equal(r.applied, false);
+  assert.deepEqual(r.skippedMasters.map((/** @type {any} */ k) => k.master), ['Light~i1']);
+  assert.match(r.skippedMasters[0].reason, /2 strands 40 wide need 80, but the stroke is 60 wide/);
+  assert.equal(s.font.glyphs.b.intermediates.i1.treatments[0].params.weight, 6, 'nothing changed');
+  assert.equal(/** @type {any} */ (s.tools.tune(['t1'], { glyph: 'b', set: { weight: 20 } })).applied, true);
+  assert.equal(s.font.glyphs.b.intermediates.i1.treatments[0].params.weight, 20, 'and a value every layer draws lands in all of them');
+  // Judged with its own env: an intermediate layer 60 by 400 runs its strands between the first master's ends, which are 400
+  // long there, and draws a weight of 40; read as a master of its own, its ends would be its 60-wide sides and refuse it.
+  const tall = braceFont();
+  tall.glyphs = { b: { name: 'b', unicodes: [0x62], layers: { Light: bar('Light', 100), Bold: bar('Bold', 130) }, intermediates: { i1: makeLayer('b', 'Light', 600, [{ closed: true, points: [[0, 0], [60, 0], [60, 400], [0, 400]] }]) } } };
+  const t = createSession({ font: tall, glyph: 'b' });
+  t.tools.edit([{ op: 'attachTreatment', glyph: 'b', args: { id: 't1', type: 'fillLines', target: { shape: '*' }, params: { pattern: 'flow', count: 2, weight: 6 } }, allMasters: true }], { why: 'Test' });
+  const own = /** @type {any} */ (t.tools.tune(['t1'], { glyph: 'b', set: { weight: 40 } }));
+  assert.deepEqual([own.applied, own.skippedMasters], [true, []]);
 });
 
 test('intermediates: an inline on an intermediate layer of the first master that joins differently is refused, live and in apply\'s dry run (#700)', async () => {

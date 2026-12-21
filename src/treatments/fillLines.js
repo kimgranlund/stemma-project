@@ -23,7 +23,7 @@ import { newId, unitsPerEmOf, flattenPath } from '../core/model.js';
 import { polygonArea, pointInPolygon, polygonsCross, segmentsCross, round2 as round } from '../core/geometry.js';
 import { inkOutline } from '../pathops/index.js';
 import { resolveLength } from './inkTrap.js';
-import { strokeOf, capsOf, strokeStem, flowStrands, strandOutline, crossesOut, branchStrands, trimmed } from './flowLines.js';
+import { strokeOf, capsOf, endsStay, strokeStem, flowStrands, strandOutline, crossesOut, branchStrands, trimmed } from './flowLines.js';
 import { skeletonOf, signature } from './skeleton.js';
 import { firstLayer, layerName } from './firstMaster.js';
 import { hatchParts, hatchStem } from './hatchLines.js';
@@ -196,13 +196,17 @@ function planFlow(layer, parts, { count, params, env, where, paths, flat, overla
   const shape = { spacing: upm / SKELETON_SPACING, reach: upm / 100 };
   /** @type {any[]} */
   const pieces = [];
-  // A single stroke takes its ends from the first master by node id. Where this layer lacks one of them that is what to
-  // mend; where it has them but other nodes as well, the measured reason stands and the difference is named beside it.
-  const unlike = (/** @type {any} */ own, /** @type {any} */ ref, /** @type {{ caps: string[][] }} */ caps, /** @type {string} */ why) => {
+  // A single stroke takes its ends from the first master by node id. Where this layer lacks one of them, or its nodes
+  // differ and the end nodes are not at neighbouring corners here, that is what to mend; where its nodes differ but
+  // they are, the measured reason stands and the difference is named beside it.
+  const unlike = (/** @type {any} */ own, /** @type {any} */ ref, /** @type {{ caps: [string, string][], round: boolean }} */ caps, /** @type {any} */ stroke, /** @type {string} */ why) => {
     if (!refLayer) return why;
+    const name = layerName(layer, env);
     const ids = new Set(own.points.map((/** @type {any} */ p) => p.id));
-    if (caps.caps.flat().some((/** @type {string} */ id) => !ids.has(id))) return `${layerName(layer, env)} does not have the end nodes ${where} has in the first master, so its strands cannot run between the same ends; make the layers compatible first`;
-    return nodesOf(own) === nodesOf(ref) ? why : `${why} (${layerName(layer, env)} also has other nodes than the first master, which may move its ends)`;
+    if (caps.caps.flat().some((/** @type {string} */ id) => !ids.has(id))) return `${name} does not have the end nodes ${where} has in the first master, so its strands cannot run between the same ends; make the layers compatible first`;
+    if (nodesOf(own) === nodesOf(ref)) return why;
+    if (!endsStay(stroke, caps, upm / 100)) return `the nodes of ${name} are not the first master's in number or order, and the stroke's end nodes in ${where} are not neighbouring corners there, so its strands cannot run between the same ends; make the layers compatible first`;
+    return `${why} (the nodes of ${name} are not the first master's in number or order)`;
   };
   for (const part of parts) {
     const own = [part.outer, ...part.counters].map((poly) => paths[flat.indexOf(poly)]);
@@ -213,7 +217,7 @@ function planFlow(layer, parts, { count, params, env, where, paths, flat, overla
     if (one && 'caps' in one) {
       const stroke = strokeOf(own[0]);
       const stem = strokeStem(stroke, one.caps);
-      if ('reason' in stem) return { ok: false, reason: unlike(own[0], ref[0], one.caps, `${stem.reason} in ${where}`) };
+      if ('reason' in stem) return { ok: false, reason: unlike(own[0], ref[0], one.caps, stroke, `${stem.reason} in ${where}`) };
       pieces.push({ stroke, caps: one.caps, stem: stem.stem, sign: part.sign, own: own[0], ref: ref[0] });
       continue;
     }
@@ -241,10 +245,10 @@ function planFlow(layer, parts, { count, params, env, where, paths, flat, overla
   for (const piece of pieces) {
     if (!piece.branches) {
       const r = flowStrands(piece.stroke, piece.caps, { count, inset: gap, weight: w });
-      if ('reason' in r) return { ok: false, reason: unlike(piece.own, piece.ref, piece.caps, `${r.reason} in ${where}`) };
+      if ('reason' in r) return { ok: false, reason: unlike(piece.own, piece.ref, piece.caps, piece.stroke, `${r.reason} in ${where}`) };
       for (const [k, strand] of r.strands.entries()) {
         const edge = strandOutline(strand, w / 2, piece.sign, r.ends);
-        if (!edge || selfCrosses(edge)) return { ok: false, reason: unlike(piece.own, piece.ref, piece.caps, tight(k).reason) };
+        if (!edge || selfCrosses(edge)) return { ok: false, reason: unlike(piece.own, piece.ref, piece.caps, piece.stroke, tight(k).reason) };
         lines.push([edge]);
       }
       continue;
