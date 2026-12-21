@@ -23,7 +23,8 @@
 // cell of a stroke's ribbon, or a stroke was dropped or mis-split. A flat-ended arm too shallow for
 // that check, and that no stroke runs into, is refused too. The wall check: the channel's
 // centre keeps width / 2 plus one wall from the outline and stays in the ink along every segment,
-// which a channel cut across a counter fails. And the channel's own outline must not fold.
+// which a channel cut across a counter fails. And the channel's own outline must not fold. Between this
+// layer and each source it blends from, the channel must still not fold, and keep half a wall (#722).
 
 import { firstLayer, layerName } from './firstMaster.js';
 import { newId, unitsPerEmOf, flattenPath, splitTarget } from '../core/model.js';
@@ -38,7 +39,7 @@ import { outlineOf, openEnds, openingsKey, wallsBeside, joinArcs } from './inlin
 const STEPS = 12; // line pieces per curve when flattening the outline
 const SKELETON_SPACING = 125; // the skeleton samples the outline every em / this many units
 const SKELETON_REACH = 100; // and measures a corner's turn over em / this many
-const BETWEEN = [0.5, 0.4, 0.6, 0.3, 0.7]; // the places between two masters where the channel is checked for tangles
+const BETWEEN = [0.5, 0.4, 0.6, 0.3, 0.7]; // the places between two masters where the channel is checked for tangles, then for its wall
 const POINT_SPACING = 62.5; // a piece between events gets a point every em / this many units of the first master's length
 const CELL = 250; // em / this: deep ink farther than this from a ribbon is missed, and the wall check samples this often
 const CAP = 1.25; // the usable width is a stroke's width capped at this many times its median
@@ -53,6 +54,7 @@ const JOG = { apart: 0.2, turn: 30, over: 0.5, keeps: 0.45, alone: 0.35 };
 const FOLLOW = [null, { ...JOG, apart: 0.35, keeps: 0, alone: 0.1 }];
 const SHIFT = 1; // stems that a corner may lie further along its stroke, as a part of its length, than the first master's, where one jog was straightened and another kept
 const TOLERANCE = 0.5; // units the wall check forgives, for rounding
+const BLENDED_WALL = 0.5; // the part of a wall the channel keeps between two masters, where curves blended point for point come nearer each other (#722)
 
 export const inline = {
   id: 'inline',
@@ -165,6 +167,8 @@ function plan(layer, target, params, env = {}) {
   const loops = [];
   /** @type {{ source: any, contours: any[][] }[]} */
   const opened = [];
+  /** @type {Ink[]} */
+  const inks = [];
   const through = end === 'through';
   const facts = { width: 0, offset: 0, endWall: /** @type {number | null} */ (null), stem: 0 };
   // One stem for the whole glyph, its widest stroke's, so a length such as '0.15stem' is the same in every part.
@@ -176,23 +180,37 @@ function plan(layer, target, params, env = {}) {
     if ('reason' in built) return { ok: false, reason: built.reason };
     loops.push(...built.loops);
     opened.push(...built.opened);
+    inks.push(built.ink);
     Object.assign(facts, { width: round(built.w), offset: round(built.off), endWall: built.endWall == null ? null : round(built.endWall), stem: round(stem) });
   }
   // Each source this layer blends from is drawn without its own neighbours, so nothing chains (#700).
   if (want && !env.alone) {
-    const mine = outlinesOf({ loops, opened });
+    const mine = { outlines: outlinesOf({ loops, opened }), inks };
     for (const from of towardFirst(layer, env)) {
       const theirs = from === ref.masterId ? drawnOfFirst(want, ref, target, params, env) : drawnOfSource(want, layerAt(env.glyphs[layer.glyph], from), from, target, params, env);
-      const tangle = betweenMasters(theirs, mine);
-      if (!tangle) continue;
+      const between = betweenMasters(theirs, mine);
+      if (!between) continue;
       const name = env.sources?.find((/** @type {any} */ s) => s.target === from)?.name ?? env.masters?.[from]?.name ?? (from === ref.masterId ? 'the first master' : from), mineName = layerName(layer, env);
-      return { ok: false, reason: `the inline in ${where} would cross itself between ${name} and ${mineName}, ${tangle.t} of the way from ${name} to ${mineName}, near ${at(tangle.at)}: their strokes turn in different places; draw each corner in the same place, and as sharp, in every master` };
+      const how = `between ${name} and ${mineName}, ${between.t} of the way from ${name} to ${mineName}, near ${at(between.at)}`;
+      if (between.wall) return { ok: false, reason: `the inline in ${where} would come closer to the outline than half a wall ${how}: the channel and the outline move differently between them; draw each corner in the same place in every master, or try a smaller width or offset` };
+      return { ok: false, reason: `the inline in ${where} would cross itself ${how}: their strokes turn in different places; draw each corner in the same place, and as sharp, in every master` };
     }
   }
   // An end wall belongs to a stopped end; one left over from stop is kept on the treatment and said to do nothing.
   const ignored = through && params.endWall != null ? { ignored: ['endWall'] } : {};
-  return { ok: true, end, ...facts, contours: loops.length + opened.reduce((n, o) => n + o.contours.length, 0), skippedParts: read.skipped, loops, ...(through ? { opened } : {}), ...ignored };
+  const result = { ok: true, end, ...facts, contours: loops.length + opened.reduce((n, o) => n + o.contours.length, 0), skippedParts: read.skipped, loops, ...(through ? { opened } : {}), ...ignored };
+  // What the wall check read, for a master that blends with this one; not part of what a plan reports.
+  return Object.defineProperty(result, 'inks', { value: inks });
 }
+
+/**
+ * What one part's wall check read: its paths' ids, its outline, the channel's centre lines and width, and where its
+ * ends open, as plain numbers that blend.
+ * @typedef {{ paths: string, outline: P[][], centres: Centre[], w: number, cell: number, opens: Opens | null }} Ink
+ * @typedef {{ outlines: { flat: P[] }[], openings: { k: number, arrive: { path: number, flat: number }, leave: { flat: number } }[], medians: number[] }} Opens
+ */
+
+/** @typedef {{ outlines: P[][], inks: Ink[] }} Drawn what a source draws, and what its wall check read */
 
 /** Number each ring of a reading from the first master's origin; returns the reading's key after. @param {any} read @param {any} first @returns {string} */
 function numberLike(read, first) {
@@ -252,7 +270,7 @@ const outlinesOf = ({ loops, opened = [] }) => [...loops, ...opened.flatMap((o) 
  * What the first master draws, as polygons, or null where it draws nothing; kept on its cached reading by its
  * lengths, so a frame of another master does not build it again.
  * @param {any} first referenceOf's reading @param {any} refLayer @param {string} target @param {any} params @param {any} env
- * @returns {P[][] | null}
+ * @returns {Drawn | null}
  */
 function drawnOfFirst(first, refLayer, target, params, env) {
   const id = refLayer.masterId, master = env.masters?.[id] ?? { id, name: id };
@@ -262,7 +280,7 @@ function drawnOfFirst(first, refLayer, target, params, env) {
   first.drawn ??= new Map();
   if (!first.drawn.has(key)) {
     const r = /** @type {any} */ (plan(refLayer, target, params, { ...env, master, layer: id }));
-    return keep(first.drawn, key, r.ok ? outlinesOf(r) : null);
+    return keep(first.drawn, key, r.ok ? { outlines: outlinesOf(r), inks: r.inks } : null);
   }
   return keep(first.drawn, key, first.drawn.get(key));
 }
@@ -271,7 +289,7 @@ function drawnOfFirst(first, refLayer, target, params, env) {
  * What another source than the first draws, as polygons, or null where it draws nothing: drawn alone, without its own
  * neighbours, and kept by its layer and the first master's reading it matched, so an edit to either draws it again.
  * @param {any} first referenceOf's reading @param {any} srcLayer @param {string} from its target @param {string} target @param {any} params @param {any} env
- * @returns {P[][] | null}
+ * @returns {Drawn | null}
  */
 function drawnOfSource(first, srcLayer, from, target, params, env) {
   if (!srcLayer) return null;
@@ -280,28 +298,102 @@ function drawnOfSource(first, srcLayer, from, target, params, env) {
   let kept = byFirst.get(first);
   if (!kept) { kept = new Map(); byFirst.set(first, kept); }
   const key = `${from} ${target} ${JSON.stringify(params)}`;
-  if (kept.has(key)) return keep(kept, key, /** @type {P[][] | null} */ (kept.get(key)));
+  if (kept.has(key)) return keep(kept, key, /** @type {Drawn | null} */ (kept.get(key)));
   const [mid] = splitTarget(from), master = env.masters?.[mid] ?? { id: mid, name: mid };
   const r = /** @type {any} */ (plan(srcLayer, target, params, { ...env, master, layer: from, alone: true }));
-  return keep(kept, key, r.ok ? outlinesOf(r) : null);
+  return keep(kept, key, r.ok ? { outlines: outlinesOf(r), inks: r.inks } : null);
 }
 
-/** Drawings of sources other than the first, by their layer, then the first master's reading. @type {WeakMap<any, WeakMap<any, Map<string, P[][] | null>>>} */
+/** Drawings of sources other than the first, by their layer, then the first master's reading. @type {WeakMap<any, WeakMap<any, Map<string, Drawn | null>>>} */
 const sourceDrawings = new WeakMap();
 
 /**
- * Where the drawing between two masters crosses itself, and how far along from the first, or null. Strokes are matched
- * by the order and side of their corners, so two masters can match with a corner in different places, and then only
- * what lies between them is wrong.
- * @param {P[][] | null} a @param {P[][]} b @returns {{ at: P, t: number } | null}
+ * Where the drawing between two masters crosses itself, or comes closer to the outline than one wall, and how far
+ * along from the first, or null. Strokes are matched by the order and side of their corners, so two masters can match
+ * with a corner in different places, and then only what lies between them is wrong (#722).
+ * @param {Drawn | null} a @param {Drawn} b @returns {{ at: P, t: number, wall?: true } | null}
  */
 function betweenMasters(a, b) {
-  if (!a || a.length !== b.length || a.some((l, i) => l.length !== b[i].length)) return null;
+  if (!a || a.outlines.length !== b.outlines.length || a.outlines.some((l, i) => l.length !== b.outlines[i].length)) return null;
   for (const t of BETWEEN) {
-    const tangle = foldsAt(a.map((l, i) => l.map((p, k) => ({ x: p.x + t * (b[i][k].x - p.x), y: p.y + t * (b[i][k].y - p.y) }))));
+    const tangle = foldsAt(blend(a.outlines, b.outlines, t));
     if (tangle) return { at: tangle, t };
   }
+  for (const t of BETWEEN) for (const [k, ink] of a.inks.entries()) {
+    const close = wallsBetween(ink, b.inks[k], t);
+    if (close) return { at: close, t, wall: true };
+  }
   return null;
+}
+
+/** Point lists, t of the way from a to b. @param {P[][]} a @param {P[][]} b @param {number} t @returns {P[][]} */
+const blend = (a, b, t) => a.map((l, i) => l.map((p, k) => ({ x: p.x + t * (b[i][k].x - p.x), y: p.y + t * (b[i][k].y - p.y) })));
+
+/** Whether two lists of point lists have the same lengths. @param {{ length: number }[]} a @param {{ length: number }[]} b */
+const sameCounts = (a, b) => a.length === b.length && a.every((l, i) => l.length === b[i].length);
+
+/**
+ * The wall check on one part, t of the way from one master's reading to another's: the outline, the channel's centre
+ * lines, its width, the ink at its ends and where they open, each blended; half a wall must be left, since curves
+ * blended point for point come a little nearer each other where both masters keep a whole one. Returns the first point too close, or null,
+ * also where the two cannot be blended point for point (the fold check passes them too).
+ * @param {Ink} a @param {Ink | undefined} b @param {number} t @returns {P | null}
+ */
+function wallsBetween(a, b, t) {
+  if (!b || a.paths !== b.paths || !sameCounts(a.outline, b.outline) || !sameCounts(a.centres.map((c) => c.C), b.centres.map((c) => c.C)) || !a.opens !== !b.opens) return null;
+  const mix = (/** @type {number} */ x, /** @type {number} */ y) => (x === Infinity || y === Infinity ? Infinity : x + t * (y - x));
+  const outline = blend(a.outline, b.outline, t);
+  const centres = a.centres.map((c, i) => ({ C: blend([c.C], [b.centres[i].C], t)[0], closed: c.closed, ends: c.ends.map((e, j) => mix(e, b.centres[i].ends[j])) }));
+  let walls = outline;
+  if (a.opens && b.opens) {
+    const [p, q] = [a.opens, b.opens];
+    if (!sameCounts(p.outlines.map((o) => o.flat), q.outlines.map((o) => o.flat)) || p.openings.length !== q.openings.length) return null;
+    // A place along a flattened path, by the shorter way round.
+    const along = (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ n) => { const d = ((((y - x) % n) + n + n / 2) % n) - n / 2; return (((x + t * d) % n) + n) % n; };
+    const outlines = blend(p.outlines.map((o) => o.flat), q.outlines.map((o) => o.flat), t).map((flat) => ({ flat }));
+    const openings = p.openings.map((o, i) => {
+      const n = p.outlines[o.arrive.path].flat.length;
+      return { k: o.k, arrive: { path: o.arrive.path, flat: along(o.arrive.flat, q.openings[i].arrive.flat, n) }, leave: { flat: along(o.leave.flat, q.openings[i].leave.flat, n) } };
+    });
+    walls = wallsBeside(/** @type {any} */ (outlines), /** @type {any} */ (openings), /** @type {any} */ (p.medians.map((m, i) => ({ median: mix(m, q.medians[i]) }))));
+  }
+  return wallCheck(centres, outline, walls, { w: mix(a.w, b.w), cell: a.cell, keep: BLENDED_WALL });
+}
+
+/**
+ * The distance from a point to the nearest edge of any of the loops, searched one by one.
+ * @param {Vec[][]} loops @returns {(p: Vec) => number}
+ */
+function nearestEdge(loops) {
+  const e = new Float64Array(4 * loops.reduce((n, l) => n + l.length, 0));
+  let m = 0;
+  for (const l of loops) for (let i = 0; i < l.length; i++) {
+    const a = l[i], b = l[(i + 1) % l.length];
+    e[m++] = a.x; e[m++] = a.y; e[m++] = b.x - a.x; e[m++] = b.y - a.y;
+  }
+  return (p) => {
+    let best = Infinity;
+    for (let k = 0; k < m; k += 4) {
+      const dx = e[k + 2], dy = e[k + 3], l2 = dx * dx + dy * dy;
+      const t = l2 ? Math.max(0, Math.min(1, ((p.x - e[k]) * dx + (p.y - e[k + 1]) * dy) / l2)) : 0;
+      const d = (e[k] + dx * t - p.x) ** 2 + (e[k + 1] + dy * t - p.y) ** 2;
+      if (d < best) best = d;
+    }
+    return Math.sqrt(best);
+  };
+}
+
+/**
+ * Where a part's ends open, as wallsBeside reads them: each path flattened, and each opening's stroke and places.
+ * @param {{ outlines: import('./inlineThrough.js').Outline[], openings: import('./inlineThrough.js').Opening[] }} open @param {Stroke[]} strokes
+ * @returns {Opens}
+ */
+function opensOf(open, strokes) {
+  return {
+    outlines: open.outlines.map((o) => ({ flat: o.flat })),
+    openings: open.openings.map((o) => ({ k: o.k, arrive: { path: o.arrive.path, flat: o.arrive.flat }, leave: { flat: o.leave.flat } })),
+    medians: strokes.map((st) => st.median),
+  };
 }
 
 /** The glyph's stem: its widest stroke's median width. @param {{ strokes: Stroke[] }[]} parts */
@@ -852,8 +944,8 @@ function buildPart(part, params, { env, where, stem, upm, counts, flips, through
   }
 
   const cell = upm / CELL;
-  const walls = lean ? null : open.openings.length ? wallsBeside(open.outlines, open.openings, strokes) : part.loops;
-  const tooClose = !lean && wallCheck(built, part.loops, walls, { shift, ends, w, cell });
+  const centres = centresOf(built, shift, ends);
+  const tooClose = !lean && wallCheck(centres, part.loops, open.openings.length ? wallsBeside(open.outlines, open.openings, strokes) : part.loops, { w, cell });
   if (tooClose) return { reason: `the inline in ${where} comes closer to the outline than one wall near ${at(tooClose)}; try a smaller width or offset` };
   // An open end's edges end on the outline, as a meeting end's do on its host.
   for (const o of open.openings) meetEnds.set(`${o.k} ${o.e}`, o.e ? [o.leave.pt, o.arrive.pt] : [o.arrive.pt, o.leave.pt]);
@@ -868,13 +960,15 @@ function buildPart(part, params, { env, where, stem, upm, counts, flips, through
   const folded = foldsAt([...loops, ...joined.opened.flatMap((o) => o.contours.map(polylineOf))]);
   if (folded) return { reason: `the inline in ${where} folds near ${at(folded)}; try a smaller width or offset` };
 
+  // What the wall check read, kept so the channel between two masters can be checked the same way (#722).
+  const ink = { paths: part.paths.map((/** @type {any} */ p) => p.id).join(' '), outline: part.loops, centres, w, cell, opens: open.openings.length ? opensOf(open, strokes) : null };
   // Deep ink is judged against this part's own strokes, so a light part beside a heavy one is still checked.
-  if (lean) return { loops, opened: joined.opened, w, off, endWall };
+  if (lean) return { loops, opened: joined.opened, w, off, endWall, ink };
   const missed = uncovered(part.sk.balls, strokes, DEEP * Math.max(...strokes.map((st) => st.median)), cell);
   if (missed) return { reason: `part of ${where} near ${at(missed)} has no stroke; the inline would miss it. Apply it to the other paths only, or draw that part as a stroke` };
   const arm = missedArm(part.loops, strokes, part.outerSign);
   if (arm) return { reason: `the arm of ${where} near ${at(arm)} is too short to have a stroke of its own, so the inline would miss it; make the arm at least 0.6 times as long as it is thick` };
-  return { loops, opened: joined.opened, w, off, endWall };
+  return { loops, opened: joined.opened, w, off, endWall, ink };
 }
 
 /** An opened contour as a polyline, for the fold check. @param {import('./inlineThrough.js').Spot[]} spots @returns {P[]} */
@@ -1098,39 +1192,56 @@ function resampleStroke(k, st, { counts, span, hostSpans, crossSpans, w, off, ne
 }
 
 /**
+ * Each built stroke's channel centre: its centre line moved by its shift, mitred, with the ink left at its two ends
+ * (Infinity at a meet, on a ring and at an open end).
+ * @param {{ k: number, st: Stroke, C: P[] }[]} built @param {number[]} shift @param {number[][]} ends
+ * @returns {Centre[]}
+ */
+function centresOf(built, shift, ends) {
+  return built.map(({ k, st, C }) => {
+    const nrm = mitres(C, st.closed) ?? C.map(() => ({ x: 0, y: 0 })), d = shift[k];
+    return { C: C.map((p, i) => ({ x: p.x + nrm[i].x * d, y: p.y + nrm[i].y * d })), closed: st.closed, ends: ends[k] };
+  });
+}
+
+/** @typedef {{ C: P[], closed: boolean, ends: number[] }} Centre a channel's centre line and the ink left at its ends */
+
+/**
  * The wall check, before any edge is cut: the channel's centre keeps half its width and one wall
  * (width / 2, so width in all) from the part's own outline and stays in the ink along every
  * segment. Near a stopped end the nearest ink is the terminal, an end wall beyond the channel's
  * cap. Returns the first point too close, or null.
- * @param {{ k: number, st: Stroke, C: P[] }[]} built @param {Vec[][]} outline the ink @param {Vec[][]} walls the outline that counts as wall: all of it, or what open ends leave
- * @param {{ shift: number[], ends: number[][], w: number, cell: number }} o
+ * @param {Centre[]} centres @param {Vec[][]} outline the ink @param {Vec[][]} walls the outline that counts as wall: all of it, or what open ends leave
+ * @param {{ w: number, cell: number, keep?: number }} o keep: the part of a wall that must be left, all of it in a master
  * @returns {P | null}
  */
-function wallCheck(built, outline, walls, { shift, ends, w, cell }) {
-  const dist = distanceToEdges(walls, 4 * cell);
+function wallCheck(centres, outline, walls, { w, cell, keep = 1 }) {
+  // A master's walk asks many places, so its edges are listed in a grid first; a blend's asks few (#722), and a grid would take longer to build than to search them all.
+  const dist = keep === 1 ? distanceToEdges(walls, 4 * cell) : nearestEdge(walls);
   const inInk = (/** @type {P} */ p) => outline.filter((/** @type {Vec[]} */ l) => pointInPolygon(p, l)).length % 2 === 1;
-  for (const b of built) {
-    const { C, st } = b, n = C.length, d = shift[b.k];
-    const nrm = mitres(C, st.closed) ?? C.map(() => ({ x: 0, y: 0 }));
-    const centre = C.map((p, i) => ({ x: p.x + nrm[i].x * d, y: p.y + nrm[i].y * d }));
-    // Each segment is walked in steps as long as the clearance to spare (at least a quarter cell),
+  for (const { C: centre, closed, ends } of centres) {
+    const n = centre.length;
+    // The line is walked in steps as long as the clearance to spare (at least a quarter cell),
     // so nothing between two samples comes nearer the outline unseen by more than that; and a walk that never touches the outline stays
     // on the side it started, so being in the ink is tested once per stroke.
     // Near a stopped end the nearest ink is the terminal, an end wall beyond the channel's cap.
-    const needed = w - TOLERANCE, total = cumulative(centre, false).at(-1) ?? 0;
-    const want = (/** @type {number} */ along) => Math.min(needed, along + ends[b.k][0] - TOLERANCE, total - along + ends[b.k][1] - TOLERANCE);
+    const needed = w / 2 + (keep * w) / 2 - TOLERANCE, total = cumulative(centre, false).at(-1) ?? 0;
+    const want = (/** @type {number} */ along) => Math.min(needed, along + keep * ends[0] - TOLERANCE, total - along + keep * ends[1] - TOLERANCE);
     if (!inInk(centre[0])) return centre[0];
-    let along = 0;
-    for (let i = 0; i < (st.closed ? n : n - 1); i++) {
+    // The steps run on across the centre line's points, so a long stroke with room to spare is read in a few.
+    let along = 0, next = 0;
+    for (let i = 0; i < (closed ? n : n - 1); i++) {
       const p = centre[i], q = centre[(i + 1) % n], len = norm(q.x - p.x, q.y - p.y);
-      for (let u = 0; ;) {
-        const x = { x: p.x + ((q.x - p.x) * u) / (len || 1), y: p.y + ((q.y - p.y) * u) / (len || 1) }, c = dist(x), wanted = want(along + u);
+      for (; next <= along + len; ) {
+        const u = next - along, x = { x: p.x + ((q.x - p.x) * u) / (len || 1), y: p.y + ((q.y - p.y) * u) / (len || 1) }, c = dist(x), wanted = want(next);
         if (c < wanted) return x;
-        if (u >= len) break;
-        u = Math.min(len, u + Math.max(cell / 4, c - wanted));
+        next += Math.max(cell / 4, c - wanted);
       }
       along += len;
     }
+    // And the line's last point, where a stopped end's cap is.
+    const last = centre[closed ? 0 : n - 1];
+    if (dist(last) < want(along)) return last;
   }
   return null;
 }

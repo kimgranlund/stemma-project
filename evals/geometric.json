@@ -10058,6 +10058,65 @@
    ]
   },
   {
+   "id": "treat-inline-wall-between-masters",
+   "category": "treatment",
+   "request": "Run an inline round the g, a ring whose lower edge steps up in two places, at other heights in Light and Bold.",
+   "glyph": "g",
+   "calls": [
+    "edit createGlyph glyph=g width=600 -- New g",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"g\",\"master\":\"Light\",\"args\":{\"points\":[[600,500],[0,500],[0,30],[200,0],[260,6],[261.5,0],[300,0],[360,52],[373,0],[600,30]],\"closed\":true}},{\"op\":\"addPath\",\"glyph\":\"g\",\"master\":\"Light\",\"args\":{\"points\":[[90,90],[90,410],[510,410],[510,90]],\"closed\":true}},{\"op\":\"addPath\",\"glyph\":\"g\",\"master\":\"Bold\",\"args\":{\"points\":[[600,500],[0,500],[0,30],[200,0],[260,12],[263,0],[300,0],[360,6],[361.5,0],[600,30]],\"closed\":true}},{\"op\":\"addPath\",\"glyph\":\"g\",\"master\":\"Bold\",\"args\":{\"points\":[[90,90],[90,410],[510,410],[510,90]],\"closed\":true}}] -- A ring with two steps, the second tall in Light and the first in Bold",
+    "apply inline g"
+   ],
+   "expect": [
+    {
+     "result": "applied",
+     "equals": false
+    },
+    {
+     "result": "skipped.0.reason",
+     "matches": "^Bold: the inline in g would come closer to the outline than half a wall between Light and Bold, 0\\.3 of the way from Light to Bold, near 35\\d, 4\\d"
+    },
+    {
+     "ink": "g/Bold",
+     "x": 450,
+     "live": true,
+     "runs": 2
+    },
+    {
+     "undoDepth": 2
+    }
+   ]
+  },
+  {
+   "id": "treat-inline-wall-between-masters-drawn",
+   "category": "treatment",
+   "request": "Run an inline round the g, a ring whose lower edge steps up in two places, a little higher in Bold.",
+   "glyph": "g",
+   "calls": [
+    "edit createGlyph glyph=g width=600 -- New g",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"g\",\"master\":\"Light\",\"args\":{\"points\":[[600,500],[0,500],[0,30],[200,0],[260,6],[261.5,0],[300,0],[360,52],[373,0],[600,30]],\"closed\":true}},{\"op\":\"addPath\",\"glyph\":\"g\",\"master\":\"Light\",\"args\":{\"points\":[[90,90],[90,410],[510,410],[510,90]],\"closed\":true}},{\"op\":\"addPath\",\"glyph\":\"g\",\"master\":\"Bold\",\"args\":{\"points\":[[600,500],[0,500],[0,30],[200,0],[260,9],[262.25,0],[300,0],[360,29],[367.25,0],[600,30]],\"closed\":true}},{\"op\":\"addPath\",\"glyph\":\"g\",\"master\":\"Bold\",\"args\":{\"points\":[[90,90],[90,410],[510,410],[510,90]],\"closed\":true}}] -- A ring with two steps, in each master",
+    "apply inline g"
+   ],
+   "expect": [
+    {
+     "result": "applied",
+     "equals": true
+    },
+    {
+     "ink": "g/Bold",
+     "x": 450,
+     "live": true,
+     "runs": 4
+    },
+    {
+     "ink": "g/Light",
+     "x": 450,
+     "live": true,
+     "runs": 4
+    }
+   ]
+  },
+  {
    "id": "treat-round-corner-outside",
    "category": "treatment",
    "request": "Round the outside corners of the n's stems, radius 10.",
