@@ -19,22 +19,27 @@
 // on disk (project.js, savedState). A save may then send only the glyphs that changed since that
 // base (delta), and the digest of that font is taken here, off the page's main thread. A save that
 // cannot be read against the base answers { stale: true } and the page sends the whole font.
+//
+// With remember and Web Locks, a large project's sources are also kept in a few files that its next
+// open reads in their place (reopenStore.js). reopenWrite() writes one piece of them; the store worker
+// asks for it while it has nothing else to do (reopenRounds.js).
 
 import { subFS, eachFile } from './fs.js';
-import { loadProject, saveProject, exportTree, findProjectRoot, ensureGlyphIds, savedState, SAVE_TOKEN } from './project.js';
+import { loadProject, saveProject, recoverJournal, exportTree, findProjectRoot, ensureGlyphIds, savedState, SAVE_TOKEN } from './project.js';
 import { modelDigest } from '../core/digest.js';
 import { join, dirname, basename, toText, safeName } from '../formats/filePaths.js';
 import { ulid } from '../core/ids.js';
 import { createImporter } from './storeImport.js';
 import { zipProject, buildExportFile, compareSavedSample } from './storeExport.js';
 import { syncToLinked } from './storeLinked.js';
+import { createReopener } from './reopenStore.js';
 
 /**
  * Requests the store worker runs while a failed import copy still fails to write (retryCopy): the
  * ones that only read the project list or free storage, so the person can make room from inside
- * Stemma. Every other request waits for the copy, so none reads or saves over half a project.
+ * Stemma, and reopenWrite, which then does nothing. Every other request waits for the copy, so none reads or saves over half a project.
  */
-export const RUNS_WHILE_COPY_FAILS = new Set(['list', 'storage', 'remove', 'freeStorage']);
+export const RUNS_WHILE_COPY_FAILS = new Set(['list', 'storage', 'remove', 'freeStorage', 'reopenWrite']);
 
 /**
  * locks: a Web Locks manager (navigator.locks in a page or worker), shared by every tab of the origin;
@@ -43,16 +48,17 @@ export const RUNS_WHILE_COPY_FAILS = new Set(['list', 'storage', 'remove', 'free
  * estimate: navigator.storage.estimate, for the usage and quota storage() reports.
  * remember: keep the last opened, imported or saved project (its font, a base token and its
  * savedState), so a save can send only changed glyphs (save's delta) and digest() can run here.
+ * reopenFrom: the fewest source files for which the reopen cache is written.
  */
-export function createProjectStore(rootFS, { deferCopy = false, locks = globalThis.navigator?.locks ?? null, lockPrefix = 'stemma-store', estimate = null, remember = false } = {}) {
+export function createProjectStore(rootFS, { deferCopy = false, locks = globalThis.navigator?.locks ?? null, lockPrefix = 'stemma-store', estimate = null, remember = false, reopenFrom = 2000 } = {}) {
   const projectFS = (id) => subFS(rootFS, `projects/${id}`);
 
-  /** @type {{ id: string, base: string, font: any, known: ReturnType<typeof savedState> } | null} the project this store holds (remember) */
+  /** @type {{ id: string, base: string, font: any, known: ReturnType<typeof savedState>, root: string | null, manifest: any } | null} the project this store holds (remember); root and manifest as they are on disk */
   let held = null;
   /** Hold a project's font as the page now holds it; returns the new base token, or undefined without remember. */
-  function keep(id, font, known) {
+  function keep(id, font, known, { root = font.project?.dir ?? null, manifest = font.project?.manifest ?? null } = {}) {
     if (!remember) return undefined;
-    held = { id, base: ulid(), font, known };
+    held = { id, base: ulid(), font, known, root, manifest };
     return held.base;
   }
   /** What the store knows of a project's files on disk is no longer to be trusted: its next save lists and reads them all. */
@@ -92,10 +98,20 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
   }
   const exists = (/** @type {string} */ id) => holdsFile(`projects/${id}`);
 
-  const importer = createImporter({ rootFS, projectFS, deferCopy, holding, hold, exists, trash });
+  const reopener = createReopener({ rootFS, projectFS, rootOf: shallowRoot, locks, lockName, remember, from: reopenFrom });
+  const importer = createImporter({ rootFS, projectFS, deferCopy, holding, hold, exists, trash, withRoom: reopener.withRoom });
+
+  /** Before a project's files go: its reopen cache and then its token, so one left part way is opened from the files that are left. */
+  async function unremember(id) {
+    const fs = projectFS(id), root = await shallowRoot(fs);
+    if (root == null) return;
+    await reopener.drop(fs, root).catch(() => {}); // with the token gone an open uses no cache, so one that cannot be removed stops nothing
+    await fs.remove(join(root, SAVE_TOKEN));
+  }
 
   /** Move a project to trash/. The trash is kept until freeStorage() empties it. */
   async function trash(id) {
+    await unremember(id);
     const files = await rootFS.list(`projects/${id}`);
     const dest = `trash/${id}-${Date.now()}`;
     await holding('trash', () => eachFile(files, (p) => rootFS.rename(p, dest + p.slice(`projects/${id}`.length))));
@@ -140,24 +156,28 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
 
     /**
      * What takes room in browser storage: { projects, trash: { entries, files }, unfinished: [{ id,
-     * files, own }], usage, quota }. Unfinished folders have no stemma.json; own marks the opened font
+     * files, own }], reopenCaches, usage, quota }. reopenCaches: the bytes kept to open large projects faster. Unfinished folders have no stemma.json; own marks the opened font
      * whose copy this store is still trying to write. usage and quota are the browser's estimate for the
      * whole origin, in bytes, or null where it gives none.
      */
     async storage() {
       const est = estimate ? await estimate().catch(() => null) : null;
-      return { projects: (await this.list()).length, trash: await trashEntries(), unfinished: await unfinished(), usage: est?.usage ?? null, quota: est?.quota ?? null };
+      return { projects: (await this.list()).length, trash: await trashEntries(), unfinished: await unfinished(), reopenCaches: await reopener.bytes(), usage: est?.usage ?? null, quota: est?.quota ?? null };
     },
 
     /**
-     * Free storage: empty trash/ and remove project folders with no stemma.json that no tab is writing.
+     * Free storage: empty trash/, take away the reopen caches (reopenCaches: of how many projects; the one
+     * open here gets a new one after its next save) and remove project folders with no stemma.json that no tab is writing.
      * A folder whose lock another tab holds is kept (inUse), as is the opened font whose copy this
      * store is still trying to write (own). Without Web Locks no tab can tell, so every unfinished
-     * folder is kept. Returns { trashEmptied, removed, kept: [{ id, why }] }.
+     * folder is kept. Returns { trashEmptied, reopenCaches, removed, kept: [{ id, why }] }.
      */
     async freeStorage() {
       const { entries: trashEmptied } = await trashEntries();
       await holding('trash', () => rootFS.removeTree('trash'));
+      const reopenCaches = await reopener.dropAll();
+      reopener.room();
+      if (held) held.known.reopenOff = held.known.token;
       const removed = [], kept = [];
       for (const u of await unfinished()) {
         if (u.own) { kept.push({ id: u.id, why: 'the font open here, still to be written' }); continue; }
@@ -171,7 +191,7 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
         });
         if (done) removed.push(u.id); else kept.push({ id: u.id, why: 'another tab is writing it, or it was finished meanwhile' });
       }
-      return { trashEmptied, removed, kept };
+      return { trashEmptied, reopenCaches, removed, kept };
     },
 
     /** Projects in the store: [{ id, name, root }]. Each project folder is looked into level by level (shallowRoot), never listed whole. */
@@ -218,10 +238,16 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
         font = { ...font, project: { ...(font.project ?? {}), dir: null, manifest: { ...(font.project?.manifest ?? {}), id } } };
       }
       const known = remember ? (held?.id === id ? held.known : savedState()) : null;
-      if (full && known) { known.disk = null; known.listing = null; }
+      if (known && (full || known.unsure)) { known.disk = null; known.listing = null; known.unsure = false; }
       // Held while saving: a safe write replaces stemma.json by a rename, so for a moment it is not there.
-      const r = await holding(id, () => saveProject(projectFS(id), font, { history, sessionId, now, extraFiles, removeFiles, unknownWords, unknownWordsBase, known }));
-      const base = keep(id, font, known);
+      const write = (opts = {}) => saveProject(projectFS(id), font, { history, sessionId, now, extraFiles, removeFiles, unknownWords, unknownWordsBase, known, ...opts });
+      const r = await holding(id, () => reopener.withRoom(id, write, async (/** @type {any} */ err) => {
+        const root = await shallowRoot(projectFS(id)) ?? font.project?.dir;
+        if (root != null) await recoverJournal(projectFS(id), root);
+        // This save's own batch, finished here, holds its history lines and word counts already: they are not added again.
+        return write(err.batchReady ? { history: [], unknownWordsBase: unknownWords } : {});
+      }));
+      const base = keep(id, font, known, r);
       return { projectId: id, root: r.root, written: r.written, removed: r.removed, unchanged: r.unchanged, manifest: r.manifest, glyphIds: r.glyphIds, unknownWords: r.unknownWords, compared: r.compared, full: r.full, listed: r.listed, base };
     },
 
@@ -229,27 +255,36 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
      * Open a project. Held under its folder's lock: opening may finish or roll back a batch left part
      * way (recoverJournal), and what a remembering store keeps of the files must be one moment of the
      * folder, so no other tab's save or recovery may run between its reads and the token it keeps.
+     * fromCache in the answer: its sources were read from the reopen cache.
      */
     async load({ projectId }) {
       if (!(await exists(projectId))) throw new Error(`No project ${projectId} in this browser.`);
       const fs = projectFS(projectId);
       if (!remember) return { projectId, ...(await holding(projectId, () => loadProject(fs))) };
       const known = savedState();
+      let fromCache = false;
       const r = await holding(projectId, async () => {
         // The token is read before the files and again after: where there are no Web Locks, a save
         // that ran in between changed it, and then nothing read is remembered.
         const tokenAt = async (dir) => (dir == null ? null : toText(await fs.read(join(dir, SAVE_TOKEN))));
-        const before = await tokenAt(await shallowRoot(fs));
+        const root = await shallowRoot(fs), before = await tokenAt(root);
+        const cache = await reopener.open(fs, root, before);
+        fromCache = !!cache;
         const seen = new Map(), listed = new Set();
-        const loaded = await loadProject(fs, { seen, listed });
+        const loaded = await loadProject(cache?.fs ?? fs, { seen, listed });
         const after = await tokenAt(loaded.font.project.dir);
         // The files read are what is on disk: a save with no edit then reads none of them again, and
         // lists the folder only if another save has written it since.
-        if (before === after && loaded.report.recovered == null) { known.disk = seen; known.listing = listed; }
+        if (before === after && loaded.report.recovered == null) { known.disk = seen; known.listing = listed; known.reopen.parts = cache?.parts ?? []; }
         known.token = after;
         return loaded;
       });
-      return { projectId, ...r, base: keep(projectId, r.font, known) };
+      return { projectId, ...r, fromCache, base: keep(projectId, r.font, known) };
+    },
+
+    /** Write one piece of the open project's reopen cache, if there is one to write (reopenStore.js, step): { did }. */
+    async reopenWrite() {
+      return { did: held ? await reopener.step(held) : 'off' }; // a copy still to be written holds its folder's lock: 'busy'
     },
 
     /**
@@ -291,7 +326,7 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
       importer.dropUnwritten(projectId);
       if (held?.id === projectId) held = null;
       if (permanently) {
-        await holding(projectId, () => rootFS.removeTree(`projects/${projectId}`));
+        await holding(projectId, async () => { await unremember(projectId); await rootFS.removeTree(`projects/${projectId}`); });
         return { removed: projectId };
       }
       await holding(projectId, () => trash(projectId));
@@ -320,7 +355,7 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
       const next = { ...manifest, id, name, created: iso, copiedFrom: { id: manifest.id ?? projectId, name: manifest.name ?? null, at: iso } };
       const fs = projectFS(id);
       try {
-        await holding(id, async () => {
+        await holding(id, () => reopener.withRoom(id, async () => {
           // The tree is re-based on the folder that holds the .stemma folder, so sources kept beside it
           // (sources.designspace "../src/…") land beside the copy's folder in the same place.
           const parent = dirname(root);
@@ -333,7 +368,7 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
             await fs.write(rel != null ? join(newRoot, rel) : q, d);
           }
           await fs.write(join(newRoot, 'stemma.json'), new TextEncoder().encode(JSON.stringify(next, null, 2) + '\n'));
-        });
+        }));
       } catch (err) {
         await holding(id, () => trash(id)).catch(() => {}); // the copy's own error is the one to report
         throw err;
@@ -365,9 +400,9 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
 
     async importFiles(req) { return imported(await importer.importFiles(req)); },
 
-    /** Sync the project to its linked folder on disk (storeLinked.js, syncToLinked); the next save then compares every file. */
+    /** Sync the project to its linked folder on disk (storeLinked.js, syncToLinked); the next save then compares every file. What is known of them stays, for the reopen cache. */
     async syncLinked({ projectId, linkedFS }) {
-      forget(projectId);
+      if (held?.id === projectId) held.known.unsure = true;
       return holding(projectId, () => syncToLinked(projectFS(projectId), linkedFS));
     },
 

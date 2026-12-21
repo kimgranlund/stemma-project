@@ -34,8 +34,8 @@ export function fakeWorker(store, log = [], { delay = 0 } = {}) {
 }
 
 /** A session and a files service on a store client whose worker runs a remembering store over root. */
-export function page(root, { log = [], clock = 1765465200000 } = {}) {
-  const store = createProjectStore(root, { remember: true, locks: null });
+export function page(root, { log = [], clock = 1765465200000, locks = null, reopenFrom = undefined } = {}) {
+  const store = createProjectStore(root, { remember: true, locks, reopenFrom });
   let worker = null;
   const client = createStoreClient({ factory: () => (worker = fakeWorker(store, log)), local: () => createProjectStore(root, { locks: null }) });
   const session = createSession({ font: createSampleFont(), glyph: 'n' });

@@ -173,6 +173,8 @@ export function createStoreClient({ scope = null, factory = () => new Worker(sto
     remove: (args) => call('remove', args),
     storage: () => call('storage'),
     freeStorage: () => call('freeStorage'),
+    /** The page was hidden: the worker writes what is left of the reopen cache now (reopenRounds.js). */
+    reopenWrite: () => (worker ? call('reopenWrite') : Promise.resolve(null)),
     copy: (args) => call('copy', args),
     exportZip: (args) => call('exportZip', args),
     exportFile: (args) => call('exportFile', args),

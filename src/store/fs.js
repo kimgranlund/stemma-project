@@ -16,6 +16,8 @@ import { toBytes, normalize } from '../formats/filePaths.js';
 /**
  * Run fn on every item, at most `limit` at a time, and wait for all. The store reads and writes
  * thousands of files on open and export; one at a time, each OPFS call waits on the last (issue #190).
+ * After the first failure no further item is started, and the error is thrown once those under way have
+ * ended, so a caller that tries again never runs beside the first try.
  * @template T
  * @param {Iterable<T>} items
  * @param {(item: T) => Promise<unknown>} fn
@@ -25,8 +27,15 @@ import { toBytes, normalize } from '../formats/filePaths.js';
 export async function eachFile(items, fn, limit = 32) {
   const list = [...items];
   let next = 0;
-  const run = async () => { while (next < list.length) await fn(list[next++]); };
+  /** @type {{ err: unknown } | null} */
+  let failed = null;
+  const run = async () => {
+    while (!failed && next < list.length) {
+      try { await fn(list[next++]); } catch (err) { failed ??= { err }; }
+    }
+  };
   await Promise.all(Array.from({ length: Math.min(limit, list.length) }, run));
+  if (failed) throw /** @type {{ err: unknown }} */ (failed).err;
 }
 
 /**
@@ -207,8 +216,14 @@ export function createDirectoryFS(root, { syncAccess = false } = {}) {
       return;
     }
     const w = await handle.createWritable();
-    await w.write(bytes);
-    await w.close();
+    try {
+      await w.write(bytes);
+      await w.close();
+    } catch (e) {
+      // Let go of the file, so it can be removed and written again. A stream that already closed itself refuses, which is fine.
+      await w.abort?.().catch(() => {});
+      throw e;
+    }
   }
   return fs;
 }

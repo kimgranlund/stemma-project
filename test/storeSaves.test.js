@@ -583,6 +583,7 @@ const UNLOCKED = {
   storage: 'counts files; remembers nothing',
   freeStorage: 'takes each unfinished folder\'s lock itself, ifAvailable',
   digest: 'memory only',
+  reopenWrite: 'takes the folder\'s lock itself, ifAvailable',
   exportFile: 'reads only and remembers nothing; a build would hold the lock for its whole compile',
   compareSample: 'reads only and remembers nothing; the same',
   importGlyphs: 'writes through importTree, as importZip, which is checked',
@@ -833,7 +834,8 @@ const FORGETS = {
   settle: 'awaits the import copy, whose files are the ones the import saved and remembers',
 };
 const WRITES_NONE = {
-  freeStorage: 'removes only folders with no stemma.json, which no store holds',
+  freeStorage: 'removes only folders with no stemma.json, which no store holds, and reopen caches, which no save reads',
+  reopenWrite: 'writes cache/reopen/, which no save reads or lists for',
   list: 'reads', storage: 'reads', digest: 'memory', readFiles: 'reads', exportZip: 'reads', exportFile: 'reads',
   compareSample: 'reads', ensureGlyphIds: 'memory', request: 'runs the others',
 };

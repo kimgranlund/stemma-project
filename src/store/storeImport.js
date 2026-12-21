@@ -15,13 +15,13 @@ import { fontFromBytes } from './fontFile.js';
 /**
  * Imports into a project store: a tree of files (a picked folder, a zip, a converted .glyphs file)
  * becomes a project, written under its folder's lock. The store passes in its file system, locks,
- * exists and trash.
- * @param {{ rootFS: any, projectFS: (id: string) => any, deferCopy: boolean, holding: (id: string, fn: () => any) => Promise<any>, hold: (id: string) => Promise<() => void>, exists: (id: string) => Promise<boolean>, trash: (id: string) => Promise<void> }} parts
+ * exists and trash, and withRoom, which runs a write again once there is more room (reopenStore.js).
+ * @param {{ rootFS: any, projectFS: (id: string) => any, deferCopy: boolean, holding: (id: string, fn: () => any) => Promise<any>, hold: (id: string) => Promise<() => void>, exists: (id: string) => Promise<boolean>, trash: (id: string) => Promise<void>, withRoom: (id: string, write: () => Promise<any>) => Promise<any> }} parts
  */
-/** A save token, or one a save left part way was still writing. */
-const isToken = (/** @type {string} */ p) => /(^|\/)cache\/saved\.json(\.stemma-tmp)?$/.test(p);
+/** A save token, or one a save left part way was still writing; or a file of the reopen cache, which is good for one token of one store. */
+const isToken = (/** @type {string} */ p) => /(^|\/)cache\/(saved\.json(\.stemma-tmp)?$|reopen\/)/.test(p);
 
-export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, exists, trash }) {
+export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, exists, trash, withRoom }) {
   // With deferCopy (the store worker), an import answers as soon as the font is read from memory and
   // its files are written to storage afterwards; the worker awaits settle() before its next request,
   // so nothing reads a half-written project. stemma.json goes last: until it is written the folder is
@@ -37,10 +37,10 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
     const fs = projectFS(id);
     const isManifest = (p) => basename(p) === 'stemma.json';
     const put = async ([p, d]) => fs.write(p, typeof d === 'function' ? await d() : d);
-    const copy = async () => {
+    const copy = () => withRoom(id, async () => {
       await eachFile(entries.filter(([p]) => !isManifest(p)), put);
       await eachFile(entries.filter(([p]) => isManifest(p)), put);
-    };
+    });
     if (!deferCopy) return holding(id, copy);
     const release = await hold(id);
     copying = copy().then(release, (err) => {
@@ -75,7 +75,7 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
       // of the folder's lock, so no other tab saves between the files and their recovery.
       const journal = [...tree.keys()].some((p) => p.endsWith('cache/journal.jsonl'));
       const read = journal
-        ? await holding(id, async () => { await eachFile(tree, ([p, d]) => projectFS(id).write(p, d)); return loadProject(projectFS(id)); })
+        ? await holding(id, async () => { await withRoom(id, () => eachFile(tree, ([p, d]) => projectFS(id).write(p, d))); return loadProject(projectFS(id)); })
         : (await writeProject(id, [...tree]), await loadProject(createMemoryFS([...tree])));
       const { font, report, unknownWords, skills } = read;
       return { projectId: id, font, report, unknownWords, skills };

@@ -9,6 +9,7 @@
 
 import { createDirectoryFS, opfsRoot } from './fs.js';
 import { createProjectStore } from './store.js';
+import { createReopenRounds } from './reopenRounds.js';
 
 let storePromise = null;
 // A static preview's storage scope comes in the worker URL (?scope=pr-12); see opfsRoot.
@@ -20,8 +21,13 @@ const options = { deferCopy: true, remember: true, locks: navigator.locks ?? nul
 const store = () => (storePromise ??= opfsRoot(scope).then((root) => createProjectStore(createDirectoryFS(root, { syncAccess: true }), options)));
 
 let queue = Promise.resolve();
+// The reopen cache is written between requests, a short job at a time.
+const rounds = createReopenRounds({ step: async () => (await (await store()).request('reopenWrite')).did, enqueue: (job) => { queue = queue.then(job); } });
 self.onmessage = (event) => {
   const { id, method, args = {} } = event.data;
+  // The page was hidden: a whole round, not the one piece the store's method writes.
+  if (method === 'reopenWrite') { rounds.begin(); self.postMessage({ id, ok: true, result: null }); return; }
+  rounds.arrived();
   queue = queue.then(async () => {
     try {
       const s = await store();
@@ -39,5 +45,6 @@ self.onmessage = (event) => {
     // Hold the queue until an import's files are in storage, after the font has gone to the page.
     // A copy that fails is kept and written again by retryCopy() before the next request.
     await store().then((s) => s.settle()).catch(() => {});
+    rounds.answered(method);
   });
 };
