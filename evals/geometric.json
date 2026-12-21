@@ -6973,6 +6973,40 @@
    ]
   },
   {
+   "id": "tune-flow-refused-on-intermediate",
+   "category": "check",
+   "request": "Give n its own drawing at weight 450 between Light and Bold, fill it with lines, add a bar to the 450 drawing alone, then make it four lines.",
+   "glyph": "n",
+   "calls": [
+    "edit addIntermediate glyph=n master=Light location.wght=450 -- Brace layer for n at 450",
+    "apply fillLines n --pattern flow --count 3",
+    "edit [{\"op\":\"addRectangle\",\"args\":{\"x\":600,\"y\":0,\"width\":40,\"height\":200},\"allMasters\":false,\"master\":\"Light~i1\"}] -- A bar at 450 alone",
+    "tune t1 --count 4"
+   ],
+   "expect": [
+    {
+     "result": "rejected",
+     "equals": true
+    },
+    {
+     "result": "skippedMasters.length",
+     "equals": 1
+    },
+    {
+     "result": "skippedMasters.0.master",
+     "equals": "Light~i1"
+    },
+    {
+     "result": "skippedMasters.0.reason",
+     "matches": "^Light~i1 .* does not have the paths the glyph has in the first master"
+    },
+    {
+     "result": "placements.0.perMaster.Bold.drawn",
+     "equals": true
+    }
+   ]
+  },
+  {
    "id": "edit-intermediate-in-view",
    "category": "masters",
    "request": "With n's {500} layer open on the canvas, move its shoulder node 10 units right.",
