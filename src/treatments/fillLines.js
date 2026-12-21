@@ -196,17 +196,25 @@ function planFlow(layer, parts, { count, params, env, where, paths, flat, overla
   const shape = { spacing: upm / SKELETON_SPACING, reach: upm / 100 };
   /** @type {any[]} */
   const pieces = [];
+  // A single stroke takes its ends from the first master by node id. Where this layer lacks one of them that is what to
+  // mend; where it has them but other nodes as well, the measured reason stands and the difference is named beside it.
+  const unlike = (/** @type {any} */ own, /** @type {any} */ ref, /** @type {{ caps: string[][] }} */ caps, /** @type {string} */ why) => {
+    if (!refLayer) return why;
+    const ids = new Set(own.points.map((/** @type {any} */ p) => p.id));
+    if (caps.caps.flat().some((/** @type {string} */ id) => !ids.has(id))) return `${layerName(layer, env)} does not have the end nodes ${where} has in the first master, so its strands cannot run between the same ends; make the layers compatible first`;
+    return nodesOf(own) === nodesOf(ref) ? why : `${why} (${layerName(layer, env)} also has other nodes than the first master, which may move its ends)`;
+  };
   for (const part of parts) {
     const own = [part.outer, ...part.counters].map((poly) => paths[flat.indexOf(poly)]);
     // The same paths in the first master, or this one when it is the first.
     const ref = refLayer ? own.map((p) => refLayer.paths.find((/** @type {any} */ q) => q.id === p.id)) : own;
-    if (ref.some((p) => !p)) return { ok: false, reason: `the paths of ${where} are not the same in every master; make the masters compatible first` };
+    if (ref.some((p) => !p)) return { ok: false, reason: `${layerName(layer, env)} does not have the paths ${where} has in the first master; make the layers compatible first` };
     const one = part.counters.length ? null : singleStroke(ref[0], upm);
     if (one && 'caps' in one) {
       const stroke = strokeOf(own[0]);
       const stem = strokeStem(stroke, one.caps);
-      if ('reason' in stem) return { ok: false, reason: `${stem.reason} in ${where}` };
-      pieces.push({ stroke, caps: one.caps, stem: stem.stem, sign: part.sign });
+      if ('reason' in stem) return { ok: false, reason: unlike(own[0], ref[0], one.caps, `${stem.reason} in ${where}`) };
+      pieces.push({ stroke, caps: one.caps, stem: stem.stem, sign: part.sign, own: own[0], ref: ref[0] });
       continue;
     }
     const sk = skeletonOf(own, shape);
@@ -214,7 +222,7 @@ function planFlow(layer, parts, { count, params, env, where, paths, flat, overla
     if ('reason' in sk) return { ok: false, reason: `${one && 'reason' in one ? one.reason : sk.reason} in ${where}` };
     if (refLayer) {
       const want = refSignature(refLayer, ref, shape);
-      if (want.reason) return { ok: false, reason: `the first master's skeleton of ${where} cannot be read (${want.reason}), so this master's strands have nothing to match` };
+      if (want.reason) return { ok: false, reason: `the first master's skeleton of ${where} cannot be read (${want.reason}), so the strands of ${layerName(layer, env)} have nothing to match` };
       const have = signature(sk);
       if (want.sig !== have) return { ok: false, reason: `the skeleton of ${where} has ${branchCount(have)} in ${layerName(layer, env)} but ${branchCount(want.sig)} in the first master, so their strands would not match; make the strokes meet the same way in every master` };
     }
@@ -233,10 +241,10 @@ function planFlow(layer, parts, { count, params, env, where, paths, flat, overla
   for (const piece of pieces) {
     if (!piece.branches) {
       const r = flowStrands(piece.stroke, piece.caps, { count, inset: gap, weight: w });
-      if ('reason' in r) return { ok: false, reason: `${r.reason} in ${where}` };
+      if ('reason' in r) return { ok: false, reason: unlike(piece.own, piece.ref, piece.caps, `${r.reason} in ${where}`) };
       for (const [k, strand] of r.strands.entries()) {
         const edge = strandOutline(strand, w / 2, piece.sign, r.ends);
-        if (!edge || selfCrosses(edge)) return tight(k);
+        if (!edge || selfCrosses(edge)) return { ok: false, reason: unlike(piece.own, piece.ref, piece.caps, tight(k).reason) };
         lines.push([edge]);
       }
       continue;
@@ -255,6 +263,9 @@ function planFlow(layer, parts, { count, params, env, where, paths, flat, overla
   const contours = lines.reduce((n, l) => n + l.length, 0);
   return { ok: true, pattern: 'flow', count, weight: round(w), inset: round(gap), stem: round(stem), contours, lines, replace: paths.map((/** @type {any} */ p) => p.id) };
 }
+
+/** A path's points, by id and type, in order. @param {any} path */
+const nodesOf = (path) => path.points.map((/** @type {any} */ p) => `${p.id}${p.kind === 'node' ? '' : ' handle'}`).join(' ');
 
 /** "3 branches" from a signature. @param {string} sig */
 const branchCount = (sig) => { const n = sig ? sig.split(', ').length : 0; return `${n} branch${n === 1 ? '' : 'es'}`; };

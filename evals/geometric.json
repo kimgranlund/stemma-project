@@ -6910,6 +6910,36 @@
    ]
   },
   {
+   "id": "check-flow-on-intermediate",
+   "category": "check",
+   "request": "Fill the n with lines, give it its own drawing at weight 450 between Light and Bold, bake the lines in Light alone, then check it.",
+   "glyph": "n",
+   "calls": [
+    "apply fillLines n --pattern flow --count 3",
+    "edit addIntermediate glyph=n master=Light location.wght=450 -- Brace layer for n at 450",
+    "edit [{\"op\":\"bakeTreatments\",\"args\":{},\"allMasters\":false,\"master\":\"Light\"}] -- Bake Light alone",
+    "check"
+   ],
+   "expect": [
+    {
+     "result": "2.master",
+     "equals": "Light~i1"
+    },
+    {
+     "result": "2.code",
+     "equals": "treatmentSkipped"
+    },
+    {
+     "result": "2.message",
+     "matches": "is not drawn: Light~i1 .* does not have the paths the glyph has in the first master"
+    },
+    {
+     "result": "length",
+     "equals": 3
+    }
+   ]
+  },
+  {
    "id": "edit-intermediate-in-view",
    "category": "masters",
    "request": "With n's {500} layer open on the canvas, move its shoulder node 10 units right.",
