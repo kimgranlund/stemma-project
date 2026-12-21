@@ -106,12 +106,19 @@ The generator is not in this repo, so CI never runs it. `--from` refuses an outp
 ## Decisions
 
 - **2026-12-21. A light, dark or system theme in the File menu (Kim's option A on card 4 of `docs/design/noise-ui-study.md`).**
-  - **The choice.** System, Light and Dark are radio rows (APG menuitemradio) in the File menu. Up and Down move between them, and Space chooses one; the menu stays open, as the View menu's checkbox rows do.
-  - **Where it is kept.** A forced theme is kept in this browser's localStorage under `stemma.theme.v1`, and System takes the key out. It is a view setting: never an undo step, never in the font or the session script.
+  - **The choice.** System, Light and Dark are radio rows (menuitemradio) in the File menu. They follow the APG menu pattern (https://www.w3.org/WAI/ARIA/apg/patterns/menubar/, read 21 December 2026):
+    - Up and Down move between the rows without choosing one;
+    - Space chooses one and keeps the menu open;
+    - Enter chooses one and closes the menu, so a View menu checkbox row now toggles on Enter too;
+    - Left and Right do nothing, since this menu has no menubar; `src/ui/controls.js` stops the browser's own move through a radio group, which would choose the next theme;
+    - Home and End go to the menu's ends.
+  - **Where it is kept.** A forced theme is kept in this browser's localStorage under `stemma.theme.v1`, and System takes the key out. It is a view setting: never an undo step, never in the font or the session script. A localStorage that cannot be read, even by its getter, counts as none. A choice made in another tab reaches the open ones through the `storage` event.
   - **Before the first paint.** A one-line script in `index.html` puts the classes on before any stylesheet is read, so the page never shows the OS's mode first. `test/theme.test.js` runs it and holds it to `themeClasses`.
   - **Contrast.** A forced theme keeps the OS's contrast: `contrast-more` follows `prefers-contrast: more` and changes with it. Flat stays the only material; the line material still follows the OS's media query, which is the same answer.
+  - **Forced colours.** Under `forced-colors: active` the browser paints the chrome in the OS's system colours, but the canvas's SVG marks keep their tokens, so a forced Light on a dark OS drew its outline at 1.3:1 on the black Canvas (Fable's review). While forced colours are active the theme counts as System (`inEffect` in `src/ui/theme.js`, and the script in `index.html`); the choice is kept and comes back when they end. `scripts/theme-smoke.cjs` holds the outline at 3:1 or more there.
   - **Checks.** A forced theme must be the very mode the OS would show. `forcedLeaks` compares every variable of src/colors.css under the 16 forced environments (four modes, two gamuts, either OS scheme) with the OS's environment of the same mode, and every pair floor is measured under them too (`pairProblems`). The tokens and shadows of src/tokens.css are checked the same way in `test/uiColors.test.js`. On 21 December 2026 all 16 resolve exactly as their OS twins.
   - **The report.** The problem report's theme is the scheme on screen, chosen or followed. The agent's `context` does not report the theme: it changes no glyph and no measure.
+  - **CI.** `scripts/theme-smoke.cjs` runs in CI with the other browser smokes (`scripts/timing-smokes.mjs`).
   - **Not done.** A material choice (card 4 B) reopens the Flat decision of 15 December 2026 and was not taken.
 - **2026-12-15. One generated colour system, light and dark, with a higher-contrast twin of each.** Kim asked for the colour pass of the UI overhaul (issue #378) with the ui-colors skill. The skill's default dim mode is left out: the app has no use for a third dark. The contrast twins follow the OS setting with no control in the app.
 - **2026-12-15. The app's colours pinned, not redesigned.** The page, panel and ink of both schemes and the light primary and agent colours are anchors, so the app reads as it did; the system fills in every step between, and dark generates its own accents. A brand-exact dark accent was not asked for.

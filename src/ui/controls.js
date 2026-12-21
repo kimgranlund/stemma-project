@@ -184,6 +184,19 @@ class UIMenuButton extends Base {
     details.addEventListener('keydown', (e) => {
       if (e.target === summary || !details.open) return;
       if (e.key === 'Escape') { e.preventDefault(); close(true); return; }
+      // A checkbox or radio row as APG's menu says (https://www.w3.org/WAI/ARIA/apg/patterns/menubar/, read
+      // 21 December 2026): Enter chooses the row and closes the menu; Left and Right do nothing in a menu with no
+      // menubar, so the browser's own move through a radio group, which would check the next row, is stopped.
+      const row = /** @type {HTMLInputElement} */ (e.target);
+      if (row.matches('[role="menu"] input[type="checkbox"], [role="menu"] input[type="radio"]') && !modified(e)) {
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); return; }
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          if (!(row.type === 'radio' && row.checked)) row.click();
+          close(true);
+          return;
+        }
+      }
       const all = stops();
       const at = all.indexOf(/** @type {HTMLElement} */ (e.target));
       if (at < 0) return;

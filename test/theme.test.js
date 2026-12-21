@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { THEME_KEY, THEMES, readTheme, writeTheme, themeClasses, applyTheme, mountTheme } from '../src/ui/theme.js';
+import { THEME_KEY, THEMES, readTheme, writeTheme, themeClasses, applyTheme, mountTheme, inEffect, browserStorage } from '../src/ui/theme.js';
 import { MODE_CLASSES } from '../src/ui/uiColors.js';
 
 /** A localStorage stand-in; `refuse` throws on every call, as a blocked storage does. */
@@ -23,20 +23,23 @@ function root() {
   return /** @type {any} */ ({ classList: { add: (...c) => c.forEach((x) => set.add(x)), toggle: (c, on) => (on ? set.add(c) : set.delete(c)), contains: (c) => set.has(c) }, set });
 }
 /** matchMedia with answers the test can change, firing change listeners as the browser does. */
-function media({ dark = false, more = false } = {}) {
-  const state = { dark, more };
+function media({ dark = false, more = false, forced = false } = {}) {
+  const state = { dark, more, forced };
   /** @type {Map<string, Set<Function>>} */
   const listeners = new Map();
   const fn = (/** @type {string} */ q) => ({
-    get matches() { return q.includes('prefers-contrast: more') ? state.more : q.includes('prefers-color-scheme: dark') ? state.dark : false; },
+    get matches() { return q.includes('prefers-contrast: more') ? state.more : q.includes('prefers-color-scheme: dark') ? state.dark : q.includes('forced-colors: active') ? state.forced : false; },
     addEventListener: (_, f, { signal } = {}) => {
       const s = listeners.get(q) ?? new Set(); s.add(f); listeners.set(q, s);
       signal?.addEventListener('abort', () => s.delete(f));
     },
   });
+  // As the browser does, a change event reaches only the queries whose answer changed.
+  const answer = (/** @type {string} */ q) => fn(q).matches;
   fn.set = (/** @type {Partial<typeof state>} */ next) => {
+    const before = new Map([...listeners.keys()].map((q) => [q, answer(q)]));
     Object.assign(state, next);
-    for (const s of listeners.values()) for (const f of s) f();
+    for (const [q, s] of listeners) if (answer(q) !== before.get(q)) for (const f of s) f();
   };
   return fn;
 }
@@ -76,7 +79,7 @@ test('mountTheme applies the kept theme, follows the OS contrast while forced, a
   const m = media({ dark: true });
   /** @type {string[]} */
   const changes = [];
-  const theme = mountTheme({ root: r, storage: s, media: m, onChange: (t) => changes.push(t) });
+  const theme = mountTheme({ root: r, storage: s, media: m, events: null, onChange: (t) => changes.push(t) });
   assert.equal(theme.get(), 'light');
   assert.deepEqual([...r.set], ['light']);
   assert.equal(theme.shown(), 'light', 'a forced light on a dark OS shows light');
@@ -97,6 +100,54 @@ test('mountTheme applies the kept theme, follows the OS contrast while forced, a
   assert.deepEqual(THEMES, ['system', 'light', 'dark']);
 });
 
+test('forced colours set a chosen theme aside, and it comes back when they end', () => {
+  assert.equal(inEffect('light', true), 'system');
+  assert.equal(inEffect('dark', false), 'dark');
+  const r = root();
+  const m = media({ dark: true, forced: true });
+  const theme = mountTheme({ root: r, storage: storage({ [THEME_KEY]: 'light' }), media: m, events: null });
+  assert.deepEqual([...r.set], [], 'no theme class while forced colours are active');
+  assert.equal(theme.get(), 'light', 'the choice is kept');
+  assert.equal(theme.shown(), 'dark', 'the scheme on screen is the OS one');
+  m.set({ forced: false });
+  assert.deepEqual([...r.set], ['light'], 'it comes back when forced colours end');
+  m.set({ forced: true });
+  assert.deepEqual([...r.set], []);
+  theme.set('dark');
+  assert.deepEqual([...r.set], [], 'a choice made in forced colours waits for them to end');
+  theme.dispose();
+});
+
+test('a localStorage that throws is no storage, and a choice in another tab reaches this one', () => {
+  const had = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, get() { throw new Error('SecurityError'); } });
+  try {
+    assert.equal(browserStorage(), null);
+    const theme = mountTheme({ root: root(), media: media(), events: null });
+    assert.equal(theme.get(), 'system');
+    assert.doesNotThrow(() => theme.set('dark'));
+    theme.dispose();
+  } finally {
+    if (had) Object.defineProperty(globalThis, 'localStorage', had); else delete /** @type {any} */ (globalThis).localStorage;
+  }
+  const s = storage();
+  const r = root();
+  const events = new EventTarget();
+  /** @type {string[]} */
+  const seen = [];
+  const theme = mountTheme({ root: r, storage: s, media: media(), events, onChange: (t) => seen.push(t) });
+  s.map.set(THEME_KEY, 'dark'); // another tab wrote it
+  events.dispatchEvent(Object.assign(new Event('storage'), { key: THEME_KEY }));
+  assert.deepEqual([...r.set], ['dark']);
+  assert.equal(theme.get(), 'dark');
+  events.dispatchEvent(Object.assign(new Event('storage'), { key: 'stemma.layout.v1' }));
+  s.map.delete(THEME_KEY);
+  events.dispatchEvent(Object.assign(new Event('storage'), { key: null })); // the other tab cleared the storage
+  assert.deepEqual([...r.set], []);
+  assert.deepEqual(seen, ['dark', 'system']);
+  theme.dispose();
+});
+
 test("index.html's pre-paint script puts on the very classes mountTheme does, before the first paint", () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
@@ -104,18 +155,25 @@ test("index.html's pre-paint script puts on the very classes mountTheme does, be
   const head = html.slice(0, html.indexOf('</head>'));
   assert.ok(head.indexOf('<script>') < head.indexOf('<link rel="stylesheet"'), 'it runs before any stylesheet is read');
   assert.ok(scripts[0].includes(THEME_KEY), 'it reads the key theme.js keeps');
-  const run = (/** @type {string} */ code, /** @type {string | null} */ kept, /** @type {boolean} */ more) => {
+  const run = (/** @type {string} */ code, /** @type {string | null} */ kept, /** @type {boolean} */ more, forced = false) => {
     const r = root();
     const s = storage(kept === null ? {} : { [THEME_KEY]: kept });
-    vm.runInNewContext(code, { localStorage: s, document: { documentElement: r }, matchMedia: media({ more }) });
+    vm.runInNewContext(code, { localStorage: s, document: { documentElement: r }, matchMedia: media({ more, forced }) });
     return [...r.set].sort();
   };
-  for (const kept of [null, 'light', 'dark', 'sepia']) for (const more of [false, true]) {
-    const want = themeClasses(readTheme(storage(kept === null ? {} : { [THEME_KEY]: kept })), more).sort();
-    assert.deepEqual(run(scripts[0], kept, more), want, `kept ${kept}, contrast ${more}`);
+  for (const kept of [null, 'light', 'dark', 'sepia']) for (const more of [false, true]) for (const forced of [false, true]) {
+    const want = themeClasses(inEffect(readTheme(storage(kept === null ? {} : { [THEME_KEY]: kept })), forced), more).sort();
+    assert.deepEqual(run(scripts[0], kept, more, forced), want, `kept ${kept}, contrast ${more}, forced colours ${forced}`);
   }
-  // Blocked storage leaves the root as it is.
+  // Blocked storage, or a localStorage whose getter throws, leaves the root as it is.
   assert.doesNotThrow(() => vm.runInNewContext(scripts[0], { localStorage: storage({}, true), document: { documentElement: root() }, matchMedia: media() }));
+  const throwing = vm.createContext({ document: { documentElement: root() }, matchMedia: media() });
+  Object.defineProperty(throwing, 'localStorage', { get() { throw new Error('SecurityError'); } });
+  assert.doesNotThrow(() => vm.runInContext(scripts[0], throwing));
+  // Negative control: a script that forgets forced colours forces the theme there.
+  const blind = scripts[0].replace(" && !matchMedia('(forced-colors: active)').matches", '');
+  assert.notEqual(blind, scripts[0]);
+  assert.deepEqual(run(blind, 'light', false, true), ['light']);
   // Negative control: a script that forgets the OS contrast fails the comparison.
   const forgetful = scripts[0].replace(/matchMedia\('\(prefers-contrast: more\)'\)\.matches/, 'false');
   assert.notEqual(forgetful, scripts[0]);

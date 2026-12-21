@@ -10,8 +10,13 @@
 // is forced, `contrast-more` on the root follows it, so a person who asks the OS for more contrast keeps the
 // higher-contrast twin of the theme they chose.
 //
-// index.html puts the classes on before the first paint with the same rule as `themeClasses`, so the page never shows
-// the OS's mode first; test/theme.test.js runs that script and holds the two to each other.
+// In forced colours (Windows High Contrast and the like, `forced-colors: active`) the browser paints the chrome in the
+// OS's system colours, but the canvas's SVG marks keep their tokens. A forced theme there would draw a light theme's
+// outline on the OS's black Canvas, or the reverse, so while forced colours are active the theme counts as System and
+// the tokens follow the OS, as the system colours do. The choice is kept and comes back when forced colours end.
+//
+// index.html puts the classes on before the first paint with the same rule as `themeClasses` and `inEffect`, so the
+// page never shows the OS's mode first; test/theme.test.js runs that script and holds the two to each other.
 
 /** The localStorage key. Kept only while a theme is forced. */
 export const THEME_KEY = 'stemma.theme.v1';
@@ -22,6 +27,20 @@ export const THEMES = ['system', 'light', 'dark'];
 export const THEME_LABELS = /** @type {Readonly<Record<Theme, string>>} */ ({ system: 'System', light: 'Light', dark: 'Dark' });
 const MORE = '(prefers-contrast: more)';
 const DARK = '(prefers-color-scheme: dark)';
+const FORCED_COLORS = '(forced-colors: active)';
+
+/**
+ * This browser's localStorage, or null where reading it throws (a sandboxed frame, blocked cookies), where there is
+ * none, or where something not a Storage stands in its place. src/agent/chatSettings.js keeps its own guard, private
+ * to the agent folder.
+ * @returns {Storage | null}
+ */
+export function browserStorage() {
+  try {
+    const s = globalThis.localStorage;
+    return typeof s?.getItem === 'function' ? s : null;
+  } catch { return null; }
+}
 
 /**
  * The theme kept in this browser; anything else, or storage that refuses, is System.
@@ -56,6 +75,16 @@ export function themeClasses(theme, contrastMore) {
 }
 
 /**
+ * The theme in effect: the one chosen, except that forced colours make it System, since the OS's system colours then
+ * paint the chrome and the canvas must follow the same scheme.
+ * @param {Theme} theme @param {boolean} forcedColors what `forced-colors: active` answers
+ * @returns {Theme}
+ */
+export function inEffect(theme, forcedColors) {
+  return forcedColors ? 'system' : theme;
+}
+
+/**
  * Put a theme's classes on the root and take the others off.
  * @param {Element} root @param {Theme} theme @param {boolean} contrastMore
  */
@@ -65,22 +94,32 @@ export function applyTheme(root, theme, contrastMore) {
 }
 
 /**
- * The theme on the page: read the kept one, apply it, and keep contrast-more in step with the OS while it is forced.
- * @param {{ root?: Element, storage?: Storage | null, media?: (query: string) => MediaQueryList, onChange?: (theme: Theme) => void }} [options]
+ * The theme on the page: read the kept one, apply it, and keep it in step with the OS's contrast and forced colours,
+ * and with a choice made in another tab of this browser (the `storage` event, which fires only in the other tabs).
+ * @param {{ root?: Element, storage?: Storage | null, media?: (query: string) => MediaQueryList, events?: EventTarget | null, onChange?: (theme: Theme) => void }} [options]
  */
-export function mountTheme({ root = document.documentElement, storage = globalThis.localStorage, media = globalThis.matchMedia?.bind(globalThis), onChange = () => {} } = {}) {
+export function mountTheme({ root = document.documentElement, storage = browserStorage(), media = globalThis.matchMedia?.bind(globalThis), events = globalThis.window ?? null, onChange = () => {} } = {}) {
   const ac = new AbortController();
   const more = media?.(MORE) ?? null;
   const dark = media?.(DARK) ?? null;
+  const forced = media?.(FORCED_COLORS) ?? null;
   let theme = readTheme(storage);
-  const apply = () => applyTheme(root, theme, Boolean(more?.matches));
+  const now = () => inEffect(theme, Boolean(forced?.matches));
+  const apply = () => applyTheme(root, now(), Boolean(more?.matches));
   apply();
   more?.addEventListener('change', apply, { signal: ac.signal });
+  forced?.addEventListener('change', apply, { signal: ac.signal });
+  events?.addEventListener('storage', (/** @type {any} */ e) => {
+    if (e.key !== THEME_KEY && e.key !== null) return;
+    theme = readTheme(storage);
+    apply();
+    onChange(theme);
+  }, { signal: ac.signal });
   return {
-    /** The theme chosen: System, Light or Dark. */
+    /** The theme chosen: System, Light or Dark (forced colours may set it aside; see `shown`). */
     get: () => theme,
-    /** The scheme on screen now: the forced theme, else the OS's. @returns {'light' | 'dark'} */
-    shown: () => (theme === 'system' ? (dark?.matches ? 'dark' : 'light') : theme),
+    /** The scheme on screen now: the theme in effect, else the OS's. @returns {'light' | 'dark'} */
+    shown: () => { const t = now(); return t === 'system' ? (dark?.matches ? 'dark' : 'light') : t; },
     /** Choose a theme: applied at once, and kept. @param {Theme} next */
     set(next) {
       if (!THEMES.includes(next)) throw new Error(`theme: ${next} is not one of ${THEMES.join(', ')}`);

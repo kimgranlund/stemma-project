@@ -8,7 +8,11 @@
 // - A forced theme is kept over a reload, and wins over the OS.
 // - Choosing System takes the key out.
 // - Under a forced theme the OS's request for more contrast still gives the higher-contrast twin.
-// - The rows work by keyboard: Up and Down move without choosing, Space chooses, and Home goes to the menu's first item.
+// - The rows work by keyboard (APG menu, https://www.w3.org/WAI/ARIA/apg/patterns/menubar/, read 21 December 2026): Up
+//   and Down move without choosing, Left and Right do nothing, Space chooses and keeps the menu open, Enter chooses
+//   and closes it, and Home goes to the menu's first item.
+// - In forced colours a chosen theme is set aside, so the canvas outline keeps its contrast on the OS's Canvas.
+// - A choice made in another tab reaches this one.
 
 const { chromium } = require('playwright');
 
@@ -75,13 +79,14 @@ const read = (page) => page.evaluate(() => {
   const more = await read(page);
   check(more.classes === 'contrast-more dark', `the OS's more contrast adds .contrast-more to a forced dark (${more.classes})`);
   const osMore = await (async () => {
-    const p = await context.newPage();
-    await p.addInitScript(() => localStorage.removeItem('stemma.theme.v1'));
+    // A context of its own: clearing the key in this one would reach the first tab as a storage event.
+    const other = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const p = await other.newPage();
     await p.emulateMedia({ colorScheme: 'dark', contrast: 'more' });
     await p.goto(url);
     await p.waitForSelector('#tool-palette button');
     const r = await read(p);
-    await p.close();
+    await other.close();
     return r;
   })();
   check(more.selection === osMore.selection && more.bg === osMore.bg, `forced dark with more contrast is the OS's dark with more contrast (${more.selection} vs ${osMore.selection})`);
@@ -105,6 +110,22 @@ const read = (page) => page.evaluate(() => {
   const system = await read(page);
   check(system.classes === '' && system.kept === null && system.bg === light.bg, `Space on System takes the class and the key away (${system.classes || 'none'}, ${system.kept})`);
 
+  // Left and Right do nothing on a row: the browser's own move through a radio group would choose the next theme.
+  await page.evaluate(() => { document.querySelector('[data-menu="app"]').open = true; });
+  await page.focus('input[name="stemma-theme"][value="light"]');
+  for (const key of ['ArrowRight', 'ArrowLeft', 'ArrowRight']) await page.keyboard.press(key);
+  const sideways = await read(page);
+  check(sideways.classes === '' && sideways.kept === null && await page.evaluate(() => document.activeElement?.value) === 'light', `Left and Right neither choose nor move (${sideways.classes || 'none'}, ${sideways.kept})`);
+  // Enter chooses the row and closes the menu, focus back on its button.
+  await page.keyboard.press('Enter');
+  const entered = await read(page);
+  const closed = await page.evaluate(() => [document.querySelector('[data-menu="app"]').open, document.activeElement?.matches('[data-menu="app"] summary')]);
+  check(entered.classes === 'light' && entered.kept === 'light' && closed[0] === false && closed[1] === true, `Enter chooses Light and closes the menu (${entered.classes}, open ${closed[0]})`);
+  await page.evaluate(() => { document.querySelector('[data-menu="app"]').open = true; });
+  await page.focus('input[name="stemma-theme"][value="system"]');
+  await page.keyboard.press('Space');
+  check((await read(page)).classes === '', 'Space on System takes Light off again');
+
   // Home and End take a row to the ends of the menu, as they do any item (APG menu); a radio is no text field.
   await page.evaluate(() => { document.querySelector('[data-menu="app"]').open = true; });
   await page.focus('input[name="stemma-theme"][value="light"]');
@@ -112,6 +133,37 @@ const read = (page) => page.evaluate(() => {
   check(await page.evaluate(() => document.activeElement?.dataset.act) === 'save', 'Home on a theme row goes to the first item, Save');
   check((await read(page)).classes === '', 'Home chooses nothing');
   await page.keyboard.press('Escape');
+
+  // Forced colours: the OS paints the chrome in its system colours, so a chosen Light on a dark OS is set aside and
+  // the canvas outline keeps its contrast on the black Canvas.
+  await page.evaluate(() => localStorage.setItem('stemma.theme.v1', 'light'));
+  await page.emulateMedia({ colorScheme: 'dark', forcedColors: 'active' });
+  await page.reload();
+  await page.waitForSelector('#stage .outline');
+  const contrast = () => page.evaluate(() => {
+    const ctx = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d');
+    const rgb = (/** @type {string} */ c) => { ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = '#000'; ctx.fillStyle = c; ctx.fillRect(0, 0, 1, 1); return [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3); };
+    const lum = (/** @type {number[]} */ c) => { const [r, g, b] = c.map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+    const outline = getComputedStyle(document.querySelector('#stage .outline')).stroke;
+    const ground = getComputedStyle(document.documentElement).backgroundColor;
+    const [a, b] = [lum(rgb(outline)), lum(rgb(ground))].sort((x, y) => y - x);
+    return { classes: document.documentElement.className, outline, ground, ratio: Math.round(((a + 0.05) / (b + 0.05)) * 10) / 10 };
+  });
+  const fc = await contrast();
+  check(fc.classes === '' && fc.ratio >= 3, `in forced colours a chosen Light is set aside: the outline ${fc.outline} on ${fc.ground} is ${fc.ratio}:1 (classes ${fc.classes || 'none'})`);
+  await page.emulateMedia({ colorScheme: 'dark', forcedColors: 'none' });
+  await page.waitForFunction(() => document.documentElement.classList.contains('light'), null, { timeout: 2000 }).catch(() => {});
+  check((await page.evaluate(() => document.documentElement.className)) === 'light', 'the chosen Light comes back when forced colours end');
+
+  // A choice in another tab of this browser reaches this one (the storage event).
+  const tab = await context.newPage();
+  await tab.goto(url);
+  await tab.waitForSelector('#tool-palette button');
+  await tab.evaluate(() => { document.querySelector('[data-menu="app"]').open = true; });
+  await tab.check('input[name="stemma-theme"][value="dark"]');
+  await page.waitForFunction(() => document.documentElement.classList.contains('dark'), null, { timeout: 2000 }).catch(() => {});
+  check((await page.evaluate(() => document.documentElement.className)) === 'dark', 'Dark chosen in another tab reaches this one');
+  await tab.close();
 
   check(errors.length === 0, `no page errors (${errors.join('; ')})`);
   await browser.close();
