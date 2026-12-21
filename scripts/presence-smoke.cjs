@@ -8,7 +8,8 @@
 //   solid while it runs, and the solid ring fades to the dashed one when it ends; the person's own edit made while the
 //   answer runs marks nothing.
 // - The Grid, open from the start of an answer to its end, marks the cell as it starts and fades it as it ends.
-// - A card's message keeps the marks of the answer before it.
+// - A card's message keeps the marks of the answer before it; a request typed in ⌘K clears them, as one from the
+//   composer does. Both go through the page's own chat, whose model answers the smoke writes.
 // - The mark is the tooltip's last sentence and the cell's description, which keeps the Grid's hint.
 // - The mark comes back with a cell the pane draws again after a scroll away and back.
 // - An undo of the step clears it, and so does the next request.
@@ -135,6 +136,38 @@ async function open(browser, options = {}) {
   await page.waitForTimeout(60);
   const gridNext = await cellOf(page, '#scene-view', glyph);
   check(gridRuns?.mark === 'running' && gridEnds?.mark === 'ended' && gridNext?.mark === null, `an open Grid follows the answer (${gridRuns?.mark}, ${gridEnds?.mark}, then ${gridNext?.mark})`);
+  // The page's own routes to the agent: a card's message is not a typed request, one typed in ⌘K is, also when it
+  // waited for a running answer. Each model answer is a line of text the smoke sends when it is ready to.
+  const { turnEvents, toSSE } = await import('../test/support/sse.js');
+  const held = [];
+  await page.route('**/api/messages', (r) => { held.push(r); });
+  const reply = async () => {
+    for (let i = 0; !held.length && i < 100; i++) await page.waitForTimeout(20);
+    await held.shift().fulfill({ contentType: 'text/event-stream', body: toSSE(turnEvents([{ type: 'text', text: 'Done.' }])) });
+  };
+  const idle = () => page.waitForFunction(() => !window.stemma.chat.busy);
+  const inCmdk = async (text) => { await page.click('.cmdk-open'); await page.fill('#cmdk-input', text); await page.keyboard.press('Enter'); };
+  const now = async () => ({ mark: (await cellOf(page, list, glyph))?.mark, turns: await page.evaluate(() => window.stemma.session.state.turns) });
+  await page.click('[data-scene="letter"]');
+  await answer(page, [[glyph, 630]]);
+  const start = await now();
+  await page.evaluate(() => window.stemma.chat.deliver('Accepted.'));
+  await reply(); await idle();
+  const byCard = await now();
+  check(byCard.mark === 'ended' && byCard.turns === start.turns + 1, `a card's message through the page keeps the marks (${JSON.stringify(byCard)})`);
+  await inCmdk('does this letter look right to you');
+  await reply(); await idle();
+  const byCmdk = await now();
+  check(byCmdk.mark === null && byCmdk.turns === byCard.turns + 1, `a request typed in ⌘K clears them (${JSON.stringify(byCmdk)})`);
+  await answer(page, [[glyph, 640]]);
+  await page.evaluate(() => window.stemma.chat.deliver('Accepted.'));
+  await inCmdk('and is this one right too'); // waits: the card's message is being answered
+  const queued = await now();
+  await reply();
+  await page.waitForFunction((t) => window.stemma.session.state.turns > t, queued.turns);
+  await reply(); await idle();
+  const after = await now();
+  check(queued.mark === 'ended' && after.mark === null && after.turns === queued.turns + 1, `a ⌘K request that waited for a running answer clears them as it goes (${JSON.stringify(queued)}, then ${JSON.stringify(after)})`);
   check(!errors.length, `no page errors (${errors.join('; ')})`);
   await context.close();
 

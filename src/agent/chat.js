@@ -345,8 +345,9 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     let pending = [...chat.messages, { role: 'user', content }];
     let kept = false; // the chat keeps this answer, so what it told the agent stays told
     let rounds = 0, repairs = 0, refusals = 0, surfaceRounds = 0, rebound = false;
-    const turnNo = chat.turn = session.beginTurn?.({ fromCard }) ?? null;
+    let turnNo = null;
     try {
+      turnNo = chat.turn = session.beginTurn?.({ fromCard }) ?? null; // inside the try: a listener that throws must not leave the chat busy
       for (;;) {
         // Both stops keep the turn, closed with a note, as the edits already made stay in the font
         // and in undo: the next request then knows what happened.

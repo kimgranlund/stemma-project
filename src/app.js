@@ -693,13 +693,13 @@ const cmdk = mountCmdk({
       return `> ${it.value}\n${typeof r === 'string' ? r : JSON.stringify(r, null, 2)}`;
     }
     // Ask: the question goes through the chat's own composer, as if typed there.
-    sendToChat(it.value);
+    sendToChat(it.value, { typed: true });
     return null;
   },
 });
 questions = mountQuestionCards({
   session, ui, chatRoot: $('chat'), pin: $('thread-pin'),
-  send: sendToChat,
+  send: (text) => sendToChat(text),
   tag(id, words) {
     layout.selectTab('chat');
     const input = /** @type {HTMLTextAreaElement} */ ($('chat').querySelector('form.composer textarea'));
@@ -711,11 +711,11 @@ questions = mountQuestionCards({
   onShow(id) { shownVariant = id; requestRender(); },
 });
 
-/** Send a line through the chat's own composer, as if the person typed it. */
-// An answer from a card or ⌘K goes straight to the agent (queued while a turn runs), leaving the composer's draft alone.
-function sendToChat(text) {
+// An answer from a card, or a request typed in ⌘K, goes straight to the agent (queued while a turn runs), leaving the composer's draft alone.
+/** @param {string} text @param {{ typed?: boolean }} [opts] typed: the person typed it as a request, in ⌘K */
+function sendToChat(text, opts) {
   layout.selectTab('chat');
-  chat.deliver(text);
+  chat.deliver(text, opts);
 }
 page.stemma = { ui, requestRender, cmdk, questions, session, tools: session.tools, run: (line) => runCommand(session, line), chat, view: halves.main.view, halves, pool, frames, files, theme, layout, decisions, diagnostics, problems, debug: { cells: cellCounts } };
 

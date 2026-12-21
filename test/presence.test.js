@@ -194,6 +194,26 @@ test("a listener that throws as the answer ends does not leave the chat busy", a
   assert.equal(chat.busy, false);
 });
 
+test('nor does a listener that throws as the answer starts', async () => {
+  const s = fresh();
+  s.subscribe((/** @type {string} */ why) => { if (why === 'turn' && s.state.turnRunning) throw new Error('listener'); });
+  const chat = chatOf(s, [[]]);
+  await chat.send('look').catch(() => {});
+  assert.equal(chat.busy, false);
+  assert.equal(s.state.turnRunning, false);
+});
+
+test('a font that opens drops the steps the last answer redid', async () => {
+  const s = fresh();
+  await runCommand(s, 'edit setWidth width=590 -- Mine');
+  s.tools.history('undo');
+  await chatOf(s, [[['history', { action: 'redo' }]], []]).send('bring it back');
+  assert.equal(s.state.turnRedid.length, 1);
+  s.loadFont(structuredClone(s.font));
+  assert.deepEqual(s.state.turnRedid, []);
+  assert.deepEqual(marked(s), []);
+});
+
 test('a new step costs its own glyphs, not those of the answer before it, at 50,000 glyphs', () => {
   const glyphs = Object.fromEntries(Array.from({ length: 50000 }, (_, i) => [`g${i}`, { before: null, after: { id: `i${i}` } }]));
   const state = { turns: 1, marksFrom: 1, turnRunning: true, undoStack: [{ label: 'big', turn: 1, glyphs }], turnUndid: [], turnRedid: [] };

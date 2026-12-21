@@ -295,29 +295,37 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     log.scrollTop = log.scrollHeight;
   }
 
-  // Messages from the cards (an answer to a question, a decision taken) that came while the agent
+  // Messages from the cards (an answer to a question, a decision taken) and from ⌘K that came while the agent
   // was answering: they go one at a time, each as its own message, from the moment its turn ends.
-  /** @type {string[]} */
+  /** @type {{ text: string, typed: boolean }[]} */
   const waiting = [];
   let waitingLine = null;
+  const waitingText = () => `Sends when the agent finishes: ${waiting.map((w) => w.text).join(' ')}`;
 
   /**
-   * A message from a card rather than the composer: an answer to a question, or a decision the
-   * person took on the agent's proposal. It goes to the agent at once, starting its next turn, or
+   * A message from outside the composer: an answer to a question, a decision the person took on the
+   * agent's proposal, or a request typed in ⌘K (typed: true, so it counts as the person's next request
+   * and the presence marks start again, as they do from the composer). It goes to the agent at once, starting its next turn, or
    * waits for the turn that is running; the words being typed in the composer stay where they are.
    * @param {string} text
+   * @param {{ typed?: boolean }} [opts]
    */
-  function deliver(text) {
+  function deliver(text, { typed = false } = {}) {
     if (!text?.trim()) return;
-    if (!chat.busy) { submit(text.trim()); return; }
-    waiting.push(text.trim());
+    if (!chat.busy) { submit(text.trim(), { typed }); return; }
+    waiting.push({ text: text.trim(), typed });
     waitingLine ??= line('attached waiting', '');
-    waitingLine.textContent = `Sends when the agent finishes: ${waiting.join(' ')}`;
+    waitingLine.textContent = waitingText();
   }
 
-  /** quiet: a queued message flushed at a turn's end, which must not shrink a card the agent just made. */
-  async function submit(fromCard = null, { quiet = false } = {}) {
-    const text = fromCard ?? input.value.trim();
+  /**
+   * delivered: a message that did not come from the composer (deliver); typed: the person typed it all the same.
+   * quiet: a queued message flushed at a turn's end, which must not shrink a card the agent just made.
+   * @param {string | null} [delivered]
+   * @param {{ quiet?: boolean, typed?: boolean }} [opts]
+   */
+  async function submit(delivered = null, { quiet = false, typed = false } = {}) {
+    const text = delivered ?? input.value.trim();
     if ((!text && !images?.draft.size) || chat.busy) return;
     // A message tagged /$q1 (or /q1) is about that question: its thread goes with it as context.
     const tag = text.match(/^\/\$?(q\d+)\b\s*/i);
@@ -326,9 +334,9 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     const command = !thread && (text.startsWith('>') || (text.startsWith('/') && (!word || isCommand(word))));
     // Commands run on their own; waiting images stay for the next message to the agent, and so
     // does the composer's draft when a card sends.
-    const sent = command || fromCard ? [] : images?.draft.take() ?? [];
+    const sent = command || delivered ? [] : images?.draft.take() ?? [];
     if (!text && !sent.length) return;
-    if (!fromCard) input.value = '';
+    if (!delivered) input.value = '';
     if (!quiet) onSubmit(text);
     if (text) line('user', text);
     if (sent.length) imageLine(sent);
@@ -359,7 +367,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     // they are written to the project only if the turn is kept, below (issue #276).
     for (const att of sent) images?.shelf.hold(att);
     let kept = false, turn = null;
-    try { kept = await chat.send(text, { context, view: session.viewContext?.()?.note ?? null, images: sent, fromCard: fromCard != null }); turn = chat.turn; }
+    try { kept = await chat.send(text, { context, view: session.viewContext?.()?.note ?? null, images: sent, fromCard: delivered != null && !typed }); turn = chat.turn; }
     catch (err) { line('error', err.message); }
     finally { showBusy(false); reply = null; }
     // A kept turn's images are in the chat, so the next save writes them; otherwise (refused,
@@ -380,17 +388,17 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
   function sendWaiting(kept) {
     if (!waiting.length || chat.busy || signal.aborted) return;
     if (!kept) {
-      input.value = [input.value.trim(), ...waiting.splice(0)].filter(Boolean).join('\n');
+      input.value = [input.value.trim(), ...waiting.splice(0).map((w) => w.text)].filter(Boolean).join('\n');
       waitingLine?.remove();
       waitingLine = null;
       return;
     }
-    const text = waiting.shift();
+    const { text, typed } = waiting.shift();
     if (waitingLine) {
-      if (waiting.length) waitingLine.textContent = `Sends when the agent finishes: ${waiting.join(' ')}`;
+      if (waiting.length) waitingLine.textContent = waitingText();
       else { waitingLine.remove(); waitingLine = null; }
     }
-    submit(text, { quiet: true });
+    submit(text, { quiet: true, typed });
   }
 
   // The selection as a chip in the composer: it goes with the next message, updates as the
