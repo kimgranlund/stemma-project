@@ -26,7 +26,7 @@ Page chrome outside the canvas: layout, the File menu, decision cards, problems,
 | `logModel.js` | The Log and Changes tabs' content as plain data: pure, so tests read it without a DOM (src/ui/logPanel.js draws it). |
 | `logPanel.js` | The Log and Changes tabs as Solid components (docs/design/code-rubric.md, section P), drawing logLines and undoItems from logModel.js. |
 | `module.json` | The folder's manifest: tier ui, may import core, agent, store, diag, vocab, skills, tools, vendor; runs in page, node; touches the DOM. |
-| `presence.js` | Presence marks (docs/design/ui-components.md, "Glyph cells", decision of 21 December 2026; Kim's option A on card 3 of docs/design/noise-ui-study.md): what the chat's last answer … |
+| `presence.js` | Presence marks (docs/design/ui-components.md, "Glyph cells", decisions of 21 December 2026; Kim's option A on card 3 of docs/design/noise-ui-study.md): what the chat's last answer … |
 | `problems.js` | The Problems UI (docs/design/problems-and-diagnostics.md): the bell in the header, the notice at the foot of the canvas, the Problems tab, the report form (a modal dialog with a … |
 | `proposalsPanel.js` | The Decisions tab's list: open edit proposals, export proposals and skill proposals, each with Accept (or Confirm) and Reject. |
 | `questionCards.js` | Questions with choices, and canvas threads. |

@@ -11,7 +11,7 @@
   font: var(--text-ui)/var(--line-ui) system-ui, -apple-system, "Segoe UI", sans-serif;
   color: var(--ink);
   background: var(--bg);
-  /* The chrome's one duration: a presence mark's solid ring fades over it once the agent's answer ends (the glyph
+  /* The chrome's one duration token: a presence mark's solid ring fades over it once the agent's answer ends (the glyph
      cells, in panes). A time, not a length, so it is not in src/ui/uiGeometry.js. Under reduced motion it is 0. */
   --dur-agent-fade: 2400ms;
 }
@@ -193,11 +193,12 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 /* Presence marks (src/ui/presence.js): a cell the agent's last answer changed is ringed in --agent, outside its border
    so it reads beside the selected cell's accent and the focus ring inside it. While the answer runs the ring is
    solid; when it ends the solid ring fades over --dur-agent-fade (at once under reduced motion) to a dashed one, the
-   agent's dash on the canvas, which stays until the next request. Two pseudo-elements, so the fade is opacity alone
+   agent's dash on the canvas, which stays until the next typed request. The ring stands off the border by no more than
+   half the gutter allows, so two rings side by side never touch at a small root size. Two pseudo-elements, so the fade is opacity alone
    and a cell the list draws again starts as it ends, with nothing to replay. Adapted from noise's
    ui/patterns/presence.css (commit 255a03ea): its ring on a pseudo-element and its fade by a transition. */
 :is(.glyph-cell, .grid-cell)[data-agent-mark]::before, :is(.glyph-cell, .grid-cell)[data-agent-mark]::after {
-  content: ""; position: absolute; inset: calc(-1 * (2 * var(--border) + var(--focus-w))); pointer-events: none;
+  content: ""; position: absolute; inset: calc(-1 * min(2 * var(--border) + var(--focus-w), (var(--gutter) + var(--border)) / 2)); pointer-events: none;
   border: var(--focus-w) solid var(--agent); border-radius: calc(var(--radius) + var(--border) + var(--focus-w));
 }
 :is(.glyph-cell, .grid-cell)[data-agent-mark]::after { border-style: dashed; }

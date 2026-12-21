@@ -336,7 +336,7 @@ export function commitTools(shared) {
       const viewId = glyphIdOf(s.font, s.glyph);
       const viewEpoch = viewIdEpoch();
       // A proposal that waited has its maker in by (author, once reopened from a file); a direct edit is its caller's.
-      const entry = { label: p.why, ...(p.by ? shared.stepAuthor(p.author ?? p.by, { acceptedBy: who, turn }) : shared.stepAuthor(who, { turn })), glyphs: {} };
+      const entry = { label: p.why, ...(p.by ? shared.stepAuthor(p.author ?? p.by, { acceptedBy: who, turn }) : shared.stepAuthor(who, { turn })), ...(p.proposedIn != null ? { proposedIn: p.proposedIn } : {}), glyphs: {} };
       const changes = {};
       // A renamed glyph is rounded against the glyph it was before the rename.
       const renamedFrom = new Map(Object.entries(p.renamed ?? {}).map(([from, to]) => [to, from]));
@@ -411,8 +411,16 @@ export function commitTools(shared) {
         function move() {
           const entry = from.pop();
           // What the agent undoes in an answer stays undone when the answer is undone and redone, until it is redone by itself.
-          if (action === 'redo') s.turnUndid = s.turnUndid.filter((/** @type {any} */ u) => u.entry !== entry);
-          else if (answering != null) s.turnUndid.push({ turn: answering, entry });
+          // What it redoes of others' is its change too, until it is undone; back where the answer found it is no change.
+          const back = (/** @type {any[]} */ list) => answering != null && list.some((u) => u.entry === entry && u.turn === answering);
+          const without = (/** @type {any[]} */ list) => list.filter((u) => u.entry !== entry);
+          if (action === 'redo') {
+            if (answering != null && entry.turn !== answering && !back(s.turnUndid)) s.turnRedid.push({ turn: answering, entry });
+            s.turnUndid = without(s.turnUndid);
+          } else {
+            if (answering != null && !back(s.turnRedid)) s.turnUndid.push({ turn: answering, entry });
+            s.turnRedid = without(s.turnRedid);
+          }
           const changes = Object.fromEntries(Object.entries(entry.glyphs).map(([name, { before, after }]) => [name, action === 'undo' ? before : after]));
           const had = new Set(Object.keys(s.font.glyphs));
           const viewId = glyphIdOf(s.font, s.glyph);

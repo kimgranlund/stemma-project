@@ -359,7 +359,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     // they are written to the project only if the turn is kept, below (issue #276).
     for (const att of sent) images?.shelf.hold(att);
     let kept = false, turn = null;
-    try { kept = await chat.send(text, { context, view: session.viewContext?.()?.note ?? null, images: sent }); turn = chat.turn; }
+    try { kept = await chat.send(text, { context, view: session.viewContext?.()?.note ?? null, images: sent, fromCard: fromCard != null }); turn = chat.turn; }
     catch (err) { line('error', err.message); }
     finally { showBusy(false); reply = null; }
     // A kept turn's images are in the chat, so the next save writes them; otherwise (refused,

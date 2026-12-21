@@ -294,9 +294,10 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
    * images: attachments from src/agent/images.js (makeAttachment, prepareImage), sent ahead of the text.
    * view: the screen when the message was sent (session.viewContext().note); sent only when it changed.
    * @param {string} text
-   * @param {{ context?: string | null, view?: string | null, images?: ReadonlyArray<import('./images.js').Attachment> }} [opts]
+   * fromCard: a card's message (an answered question, a decision on a proposal), not one the person typed.
+   * @param {{ context?: string | null, view?: string | null, fromCard?: boolean, images?: ReadonlyArray<import('./images.js').Attachment> }} [opts]
    */
-  async function send(text, { context = null, view = null, images = [] } = {}) {
+  async function send(text, { context = null, view = null, images = [], fromCard = false } = {}) {
     if (typeof text !== 'string') throw new Error('The message must be text.');
     if (!text.trim() && !images.length) throw new Error('The message is empty.');
     const imgWhy = imageProblem(images);
@@ -344,7 +345,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     let pending = [...chat.messages, { role: 'user', content }];
     let kept = false; // the chat keeps this answer, so what it told the agent stays told
     let rounds = 0, repairs = 0, refusals = 0, surfaceRounds = 0, rebound = false;
-    const turnNo = chat.turn = session.nextTurn?.() ?? null;
+    const turnNo = chat.turn = session.beginTurn?.({ fromCard }) ?? null;
     try {
       for (;;) {
         // Both stops keep the turn, closed with a note, as the edits already made stay in the font
@@ -449,9 +450,9 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
         session.noteLine?.('# end of request');
       }
       chat.active.clear();
-      session.endTurn?.();
       chat.busy = false;
       chat.controller = null;
+      session.endTurn?.(); // last: it emits, and a listener that throws must not leave the chat busy
     }
   }
 

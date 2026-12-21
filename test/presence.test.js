@@ -14,7 +14,7 @@ import { turnEvents } from './support/sse.js';
 const fresh = () => createSession({ font: createSampleFont(), glyph: 'n' });
 const edit = (/** @type {string} */ glyph, /** @type {number} */ width, /** @type {string} */ why) => ['edit', { steps: [{ op: 'setWidth', glyph, args: { width } }], why }];
 const idOf = (/** @type {any} */ s, /** @type {string} */ name) => s.font.glyphs[name].id;
-const marked = (/** @type {any} */ s) => [...turnMarks(s.state).ids].sort();
+const marked = (/** @type {any} */ s) => [...turnMarks(s.state).ids()].sort();
 
 /** A chat that answers with these rounds of tool calls, then ends; before(i) runs as round i is asked for. */
 function chatOf(/** @type {any} */ session, /** @type {any[][]} */ rounds, before = (/** @type {number} */ _i) => {}) {
@@ -31,9 +31,8 @@ function chatOf(/** @type {any} */ session, /** @type {any[][]} */ rounds, befor
 
 test('no request yet marks nothing', () => {
   const m = turnMarks(fresh().state);
-  assert.equal(m.turn, null);
-  assert.equal(m.running, false);
-  assert.equal(m.ids.size, 0);
+  assert.equal(m.of(idOf(fresh(), 'n')), null);
+  assert.equal(m.ids().size, 0);
 });
 
 test('an answer marks the glyphs it changed, by id, running while it answers and ended after', async () => {
@@ -41,11 +40,11 @@ test('an answer marks the glyphs it changed, by id, running while it answers and
   /** @type {any} */
   let during = null;
   await chatOf(s, [[edit('n', 600, 'A'), edit('o', 610, 'B')], []], (i) => { if (i === 1) during = turnMarks(s.state); }).send('widen');
-  assert.equal(during.running, true);
-  assert.deepEqual([...during.ids].sort(), [idOf(s, 'n'), idOf(s, 'o')].sort());
+  assert.equal(during.of(idOf(s, 'n')), 'running');
+  assert.deepEqual([...during.ids()].sort(), [idOf(s, 'n'), idOf(s, 'o')].sort());
   const after = turnMarks(s.state);
-  assert.equal(after.running, false);
-  assert.deepEqual([...after.ids].sort(), [idOf(s, 'n'), idOf(s, 'o')].sort());
+  assert.equal(after.of(idOf(s, 'n')), 'ended');
+  assert.deepEqual([...after.ids()].sort(), [idOf(s, 'n'), idOf(s, 'o')].sort());
 });
 
 test("the person's own edit marks nothing, and leaves the answer's marks as they were", async () => {
@@ -72,8 +71,8 @@ test('the next request clears the last one\'s marks, also when it changes nothin
   /** @type {any} */
   let during = null;
   await chatOf(s, [[]], () => { during = turnMarks(s.state); }).send('just look');
-  assert.equal(during.running, true);
-  assert.equal(during.ids.size, 0, 'cleared as the request starts');
+  assert.equal(s.state.turns, 2);
+  assert.equal(during.ids().size, 0, 'cleared as the request starts');
   assert.deepEqual(marked(s), []);
 });
 
@@ -82,7 +81,7 @@ test('a glyph the answer renamed keeps its mark under its new name', async () =>
   const id = idOf(s, 'o');
   await chatOf(s, [[['edit', { steps: [{ op: 'renameGlyph', args: { glyph: 'o', to: 'o.ss01' } }], why: 'Rename' }]], []]).send('rename');
   assert.equal(idOf(s, 'o.ss01'), id);
-  assert.ok(turnMarks(s.state).ids.has(id));
+  assert.ok(turnMarks(s.state).of(id));
 });
 
 test("a step of the person's that the answer undid is marked; a step the answer took back itself is not", async () => {
@@ -114,7 +113,7 @@ test('turnMarks is kept while the stacks and the turn are the same, and read aga
   assert.equal(turnMarks(s.state), a);
   await runCommand(s, 'edit setWidth width=595 -- Mine');
   assert.notEqual(turnMarks(s.state), a, 'a new step reads the stacks again');
-  assert.deepEqual([...turnMarks(s.state).ids], [...a.ids]);
+  assert.deepEqual([...turnMarks(s.state).ids()], [...a.ids()]);
 });
 
 test('a glyph the answer made is marked by the id it was given; one it deleted leaves no mark on any cell', async () => {
@@ -122,9 +121,91 @@ test('a glyph the answer made is marked by the id it was given; one it deleted l
   await chatOf(s, [[['edit', { steps: [{ op: 'createGlyph', args: { char: 'A' } }], why: 'Make A' }]], []]).send('make A');
   const a = s.font.glyphs.A;
   assert.ok(a?.id, 'the new glyph has an id');
-  assert.ok(turnMarks(s.state).ids.has(a.id), 'the new glyph is marked');
+  assert.ok(turnMarks(s.state).of(a.id), 'the new glyph is marked');
   const o = idOf(s, 'o');
   await chatOf(s, [[['edit', { steps: [{ op: 'deleteGlyph', args: { glyph: 'o' } }], why: 'Delete o' }]], []]).send('delete o');
   assert.ok(!s.font.glyphs.o);
   assert.deepEqual(marked(s), [o], "the deleted glyph's id, which no cell carries");
+});
+
+/** A session with 25 more glyphs, so an agent's edit of them all waits for review, and the edit's tool call. */
+function wide() {
+  const s = fresh();
+  const chars = [...'ABCDEFGHIJKLMQRSTUVWXYZ0123'].filter((c) => !Object.values(s.font.glyphs).some((g) => g.unicodes?.includes(c.codePointAt(0)))).slice(0, 25);
+  s.tools.edit(chars.map((char) => ({ op: 'createGlyph', args: { char } })), { why: 'Glyphs' });
+  const names = chars.map((c) => Object.values(s.font.glyphs).find((g) => g.unicodes?.includes(c.codePointAt(0))).name);
+  return { s, names, call: ['edit', { steps: names.map((glyph) => ({ op: 'setWidth', glyph, args: { width: 640 } })), why: 'All wide' }] };
+}
+
+test("a proposal over 20 glyphs that the person accepts marks the accepted glyphs as the answer's, and stays the person's step", async () => {
+  const { s, names, call } = wide();
+  await chatOf(s, [[call], []]).send('widen them all');
+  assert.equal(s.state.proposals.size, 1, 'the edit waits for review');
+  assert.deepEqual(marked(s), [], 'nothing is marked while it waits');
+  const taken = names.slice(0, 22);
+  s.tools.commit([...s.state.proposals.keys()][0], { byPerson: true, glyphs: taken });
+  assert.deepEqual(marked(s), taken.map((n) => idOf(s, n)).sort(), 'only the accepted ones');
+  assert.throws(() => s.undoTurn('undo', s.state.turns), /no step left/, 'undoing the answer leaves what the person accepted');
+  s.tools.history('undo');
+  assert.deepEqual(marked(s), [], 'an undo clears them');
+});
+
+test('a proposal accepted after the next typed request marks nothing', async () => {
+  const { s, call } = wide();
+  await chatOf(s, [[call], []]).send('widen them all');
+  await chatOf(s, [[]]).send('something else');
+  s.tools.commit([...s.state.proposals.keys()][0], { byPerson: true });
+  assert.deepEqual(marked(s), []);
+});
+
+test("a card's message keeps the marks of the answer before it, ended, beside its own; a typed request clears both", async () => {
+  const s = fresh();
+  await chatOf(s, [[edit('n', 600, 'A')], []]).send('widen, and ask');
+  /** @type {any} */
+  let during = null;
+  await chatOf(s, [[edit('o', 610, 'B')], []], (i) => { if (i === 1) during = turnMarks(s.state); }).send('Answer to $q1: 1. Wider', { fromCard: true });
+  assert.equal(during.of(idOf(s, 'n')), 'ended', "the asking answer's glyph does not run again");
+  assert.equal(during.of(idOf(s, 'o')), 'running');
+  assert.deepEqual(marked(s), [idOf(s, 'n'), idOf(s, 'o')].sort());
+  await chatOf(s, [[]]).send('next');
+  assert.deepEqual(marked(s), []);
+});
+
+test("an undone step of the person's that the answer redoes is marked; one it puts back where it was is not", async () => {
+  const s = fresh();
+  await runCommand(s, 'edit setWidth width=590 -- Mine');
+  s.tools.history('undo');
+  await chatOf(s, [[['history', { action: 'redo' }]], []]).send('bring it back');
+  assert.deepEqual(marked(s), [idOf(s, 'n')], 'redone by the answer');
+  s.tools.history('undo');
+  assert.deepEqual(marked(s), [], "the person's undo clears it");
+  await chatOf(s, [[['history', { action: 'redo' }], ['history', { action: 'undo' }]], []]).send('try it');
+  assert.deepEqual(marked(s), [], 'redone and undone again');
+  s.tools.history('redo');
+  await chatOf(s, [[['history', { action: 'undo' }], ['history', { action: 'redo' }]], []]).send('look without it');
+  assert.deepEqual(marked(s), [], 'undone and redone again');
+});
+
+test("a listener that throws as the answer ends does not leave the chat busy", async () => {
+  const s = fresh();
+  s.subscribe((/** @type {string} */ why) => { if (why === 'turn' && !s.state.turnRunning) throw new Error('listener'); });
+  const chat = chatOf(s, [[]]);
+  await chat.send('look').catch(() => {});
+  assert.equal(chat.busy, false);
+});
+
+test('a new step costs its own glyphs, not those of the answer before it, at 50,000 glyphs', () => {
+  const glyphs = Object.fromEntries(Array.from({ length: 50000 }, (_, i) => [`g${i}`, { before: null, after: { id: `i${i}` } }]));
+  const state = { turns: 1, marksFrom: 1, turnRunning: true, undoStack: [{ label: 'big', turn: 1, glyphs }], turnUndid: [], turnRedid: [] };
+  assert.equal(turnMarks(state).of('i49999'), 'running');
+  const times = [];
+  for (let k = 0; k < 40; k++) {
+    state.undoStack.push({ label: 'small', turn: 1, glyphs: { a: { before: null, after: { id: `new${k}` } } } });
+    const t0 = performance.now();
+    const m = turnMarks(state);
+    assert.equal(m.of(`new${k}`), 'running');
+    times.push(performance.now() - t0);
+  }
+  const ms = times.sort((a, b) => a - b)[20];
+  assert.ok(ms < 1, `${ms.toFixed(2)} ms after a small step`);
 });

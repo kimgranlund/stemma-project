@@ -2,11 +2,13 @@
 // Presence marks in the browser (src/ui/presence.js; docs/design/ui-components.md, decision of 21 December 2026).
 // Needs Playwright's Chromium and a running server: npm start, then
 //   node scripts/presence-smoke.cjs [url]
-// It drives an answer through the session as the chat does (nextTurn, calls as the agent with the turn, endTurn), so
+// It drives an answer through the session as the chat does (beginTurn, calls as the agent with the turn, endTurn), so
 // no model runs. Checks:
 // - A cell carries its glyph's stable id. A cell the answer changed is marked in the Glyphs pane and in the Grid,
 //   solid while it runs, and the solid ring fades to the dashed one when it ends; the person's own edit made while the
 //   answer runs marks nothing.
+// - The Grid, open from the start of an answer to its end, marks the cell as it starts and fades it as it ends.
+// - A card's message keeps the marks of the answer before it.
 // - The mark is the tooltip's last sentence and the cell's description, which keeps the Grid's hint.
 // - The mark comes back with a cell the pane draws again after a scroll away and back.
 // - An undo of the step clears it, and so does the next request.
@@ -20,12 +22,12 @@ const fail = (msg) => { console.error('FAIL', msg); process.exitCode = 1; };
 const check = (ok, msg) => (ok ? console.log('ok', msg) : fail(msg));
 
 /** An answer as the chat makes one: a new request, the edits as the agent in its turn, and an end unless open. */
-const answer = (page, edits, { open = false } = {}) => page.evaluate(({ edits, open }) => {
+const answer = (page, edits, { open = false, fromCard = false } = {}) => page.evaluate(({ edits, open, fromCard }) => {
   const s = window.stemma.session;
-  const turn = s.nextTurn();
+  const turn = s.beginTurn({ fromCard });
   for (const [glyph, width] of edits) s.asCaller('agent', () => s.tools.edit([{ op: 'setWidth', glyph, args: { width } }], { why: `Widen ${glyph}` }), { turn });
   if (!open) s.endTurn();
-}, { edits, open });
+}, { edits, open, fromCard });
 
 /** A cell's mark, tooltip, description and its two rings' computed style. */
 const cellOf = (page, scope, name) => page.evaluate(({ scope, name }) => {
@@ -71,7 +73,8 @@ async function open(browser, options = {}) {
   const running = await cellOf(page, list, other), runningSel = await cellOf(page, list, glyph);
   check(running?.mark === 'running' && running.before.opacity === '1' && running.before.style === 'solid' && running.after.style === 'dashed', `while the answer runs the cell has a solid ring over the dashed one (${JSON.stringify(running?.before)})`);
   check(runningSel?.mark === 'running' && runningSel.selected === 'true', 'the glyph in view is marked and stays selected');
-  check(running?.before.color === runningSel?.before.color && running.before.color !== runningSel?.edge, `the ring is the agent's colour, not the selected edge's (${running?.before.color} vs ${runningSel?.edge})`);
+  const agent = await page.evaluate(() => { const d = document.createElement('i'); d.style.color = 'var(--agent)'; document.body.append(d); const v = getComputedStyle(d).color; d.remove(); return v; });
+  check([running, runningSel].every((c) => c?.before.color === agent && c.after.color === agent), `the ring is --agent, on the selected cell too (${running?.before.color}, ${agent})`);
   check(parseFloat(running?.before.top ?? '0') < 0, `the ring stands outside the cell (${running?.before.top})`);
   check(running?.title.endsWith("Changed in the agent's last answer.") && running.description === running.title, `the tooltip ends with the mark and the description is the tooltip (${running?.title})`);
 
@@ -113,9 +116,25 @@ async function open(browser, options = {}) {
   // An undo of the answer's last step clears that glyph's mark; the next request clears the rest.
   await page.evaluate(() => { const h = window.stemma.session.tools.history; h('undo'); h('undo'); }); // the person's step, then the answer's last
   check((await cellOf(page, list, other))?.mark === null && (await cellOf(page, list, glyph))?.mark === 'ended', "an undo of the answer's step clears its mark, and only its");
+  await answer(page, [], { open: true, fromCard: true });
+  check((await cellOf(page, list, glyph))?.mark === 'ended', "a card's message keeps the marks of the answer before it, ended");
+  await page.evaluate(() => window.stemma.session.endTurn());
   await answer(page, [], { open: true });
   check((await cellOf(page, list, glyph))?.mark === null, 'the next request clears the marks as it starts');
   await page.evaluate(() => window.stemma.session.endTurn());
+
+  // The Grid stays open across an answer: only the agentTurn root redraws it as the answer ends and the next one starts.
+  await page.click('[data-scene="grid"]');
+  await page.waitForSelector('#scene-view [data-glyph]');
+  await answer(page, [[glyph, 620]], { open: true });
+  const gridRuns = await cellOf(page, '#scene-view', glyph);
+  await page.evaluate(() => window.stemma.session.endTurn());
+  await page.waitForTimeout(60);
+  const gridEnds = await cellOf(page, '#scene-view', glyph);
+  await answer(page, []);
+  await page.waitForTimeout(60);
+  const gridNext = await cellOf(page, '#scene-view', glyph);
+  check(gridRuns?.mark === 'running' && gridEnds?.mark === 'ended' && gridNext?.mark === null, `an open Grid follows the answer (${gridRuns?.mark}, ${gridEnds?.mark}, then ${gridNext?.mark})`);
   check(!errors.length, `no page errors (${errors.join('; ')})`);
   await context.close();
 

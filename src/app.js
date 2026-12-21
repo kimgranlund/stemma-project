@@ -579,7 +579,7 @@ ui.effect(() => ui.glyph(), () => {
 ui.effect(() => [ui.scene(), ui.split(), ui.focus()], () => placeChrome());
 ui.effect(() => [ui.glyph(), ui.scene(), ui.split(), ui.focus()], () => questions?.drawPin());
 ui.effect(() => [ui.scene(), ui.split(), ui.focus(), ui.proofText(), ui.proofGap(), ui.proofKerning(), ui.proofFeatures(), ui.proofOccurrence()], () => scenes?.update());
-ui.effect(() => [ui.font(), ui.glyph(), ui.master(), ui.line(), ui.selection(), ui.highlight(), ui.agentTurn()], () => scenes?.render());
+ui.effect(() => [ui.font(), ui.glyph(), ui.master(), ui.line(), ui.selection(), ui.highlight(), ui.scene() === 'grid' || ui.split() === 'grid' ? ui.agentTurn() : null], () => scenes?.render()); // only the Grid shows presence marks
 ui.effect(() => ui.allMasters(), (on) => { $field('all-masters').checked = on; });
 // The Info pane follows a drag only when one point is selected (its coordinates move).
 mountInfo({ ui, session, root: $('info'), measure: measureLayer });
