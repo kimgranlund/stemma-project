@@ -7,7 +7,7 @@
 // opens and closes its pane; the panes resize within their ranges by pointer
 // and by keyboard; the canvas (at least 400 px) and the header (nothing cut off)
 // at 1440, 1280, 1024 and 720 px wide with the rail open and closed; the pane fit,
-// full at 1048 px, slim from 1047 to 968 and floating at 967, keeping a width the
+// full at 1048 px, slim from 1047 to 976 and floating at 975, keeping a width the
 // person set; the rail's three groups and their Tab order; on a narrow
 // window the right pane folds behind the Agent button; ⌘K goes to a glyph and
 // runs a command; and a decision arrives as a full card,
@@ -77,33 +77,46 @@ async function run(browser, scheme) {
   else console.log(`ok ${scheme}: the rail groups ${groups.map((g) => `${g.label} (${g.items.length})`).join(', ')}, a line between groups, and Tab goes ${tabbed.join(', ')}`);
 
   // The pane fit (paneFit in src/ui/layout.js): full over 1047 px, then slim (each pane the person has not dragged at
-  // its slim width, both still beside the canvas), then float under 968 px.
+  // its slim width, both still beside the canvas), then float under 976 px.
   const fitAt = async (width) => {
     await page.setViewportSize({ width, height: 800 });
     await page.waitForTimeout(60);
     return page.evaluate(() => {
       const w = (id) => Math.round(document.getElementById(id).getBoundingClientRect().width);
       const L = document.getElementById('layout');
-      return { fit: L.dataset.paneFit, narrow: L.classList.contains('narrow'), left: w('left-pane'), right: w('right-pane'), canvas: w('canvas-wrap') };
+      const c = document.getElementById('canvas-wrap').getBoundingClientRect(), a = document.querySelector('#canvas-wrap > .axis-bar')?.getBoundingClientRect();
+      const bar = document.querySelector('.bar');
+      return { fit: L.dataset.paneFit, narrow: L.classList.contains('narrow'), left: w('left-pane'), right: w('right-pane'), canvas: w('canvas-wrap'), barInside: !a || (a.left >= c.left && a.right <= c.right), head: bar.scrollWidth - bar.clientWidth };
     });
   };
-  const fits = { 1048: await fitAt(1048), 1047: await fitAt(1047), 1000: await fitAt(1000), 968: await fitAt(968), 967: await fitAt(967) };
-  const want = { 1048: ['full', 240, 360], 1047: ['slim', 200, 320], 1000: ['slim', 200, 320], 968: ['slim', 200, 320], 967: ['float', 240] };
+  const fits = { 1048: await fitAt(1048), 1047: await fitAt(1047), 1000: await fitAt(1000), 976: await fitAt(976), 975: await fitAt(975) };
+  const want = { 1048: ['full', 240, 360], 1047: ['slim', 208, 320], 1000: ['slim', 208, 320], 976: ['slim', 208, 320], 975: ['float', 240] };
   const fitBad = Object.entries(want).filter(([w, [fit, left, right]]) => {
     const f = fits[w];
-    return f.fit !== fit || f.narrow !== (fit === 'float') || f.left !== left || (right !== undefined && f.right !== right) || (fit !== 'float' && f.canvas < 400);
+    return f.fit !== fit || f.narrow !== (fit === 'float') || f.left !== left || (right !== undefined && f.right !== right) || (fit !== 'float' && (f.canvas < 400 || !f.barInside)) || f.head > 0;
   });
   if (fitBad.length) fail(`${scheme}: pane fit ${JSON.stringify(fits)}`);
-  else console.log(`ok ${scheme}: the panes stand full at 1048 px, slim at 1047 to 968 (canvas ${fits[1000].canvas} px at 1000, ${fits[968].canvas} at 968), and float at 967`);
-  // A width the person set is kept: one keyboard step on the slim left pane, and it stays 208 px at any fit.
+  else console.log(`ok ${scheme}: the panes stand full at 1048 px, slim at 1047 to 976 (canvas ${fits[1000].canvas} px at 1000, ${fits[976].canvas} at 976), and float at 975; the tool bar stays inside the canvas and the header fits`);
+  // A width the person set is kept: one keyboard step on the slim left pane, and it stays 216 px at any fit.
   await fitAt(1000);
+  // The slim left pane cuts nothing: the Recipes tab's example recipes wrap, and the Spacing pane's width field shows
+  // its value whole (the two that ran past 200 px; screen-layout.md, 21 December 2026).
+  await page.evaluate(() => stemma.layout.openPane('recipes'));
+  await page.waitForTimeout(80);
+  const recipesOver = await page.evaluate(() => { const l = document.querySelector('.recipe-list'); return l.scrollWidth - l.clientWidth; });
+  await page.evaluate(() => stemma.layout.openPane('spacing'));
+  await page.waitForTimeout(80);
+  const fieldsOver = await page.evaluate(() => Math.max(0, ...[...document.querySelectorAll('#left-pane [data-subpane="spacing"] input')].filter((e) => e.getClientRects().length).map((e) => e.scrollWidth - e.clientWidth)));
+  await page.evaluate(() => stemma.layout.openPane('glyphs'));
+  if (recipesOver > 1 || fieldsOver > 1) fail(`${scheme}: the slim left pane cuts Recipes by ${recipesOver} px and a Spacing field by ${fieldsOver} px`);
+  else console.log(`ok ${scheme}: the slim left pane cuts neither the example recipes nor the Spacing fields`);
   await page.focus('[data-resize="left"]');
   await page.keyboard.press('ArrowRight');
   const kept = { 1000: await fitAt(1000), 1010: await fitAt(1010), 1040: await fitAt(1040) };
   const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('stemma.layout.v1')));
-  if (kept[1000].left !== 208 || kept[1010].left !== 208 || kept[1010].right !== 320 || kept[1040].fit !== 'full' || kept[1040].left !== 208 || kept[1040].right !== 360 || !stored.sized.left || stored.sized.right || stored.right !== 360) {
+  if (kept[1000].left !== 216 || kept[1010].left !== 216 || kept[1010].right !== 320 || kept[1040].fit !== 'full' || kept[1040].left !== 216 || kept[1040].right !== 360 || !stored.sized.left || stored.sized.right || stored.right !== 360) {
     fail(`${scheme}: a set width ${JSON.stringify(kept)}, saved ${JSON.stringify(stored)}`);
-  } else console.log(`ok ${scheme}: a width the person set stays 208 px through slim and full, the slim right pane takes its saved 360 again once 208 + 360 fit (1040 px)`);
+  } else console.log(`ok ${scheme}: a width the person set stays 216 px through slim and full, the slim right pane takes its saved 360 again once 216 + 360 fit (1040 px)`);
   // A key step that leaves no room refits at once: End on the left edge at 1000 px floats the panes.
   await fitAt(1000);
   await page.focus('[data-resize="left"]');

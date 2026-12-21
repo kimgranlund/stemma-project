@@ -10,7 +10,7 @@ import { pageStorage } from '../core/pageStorage.js';
 
 /** Each pane's range, start width and slim width (the width an undragged pane takes in a slim fit, paneFit). */
 export const PANES = {
-  left: { min: 160, max: 360, start: 240, slim: 200 },
+  left: { min: 160, max: 360, start: 240, slim: 208 },
   right: { min: 280, max: 480, start: 360, slim: 320 },
 };
 /** The rail items written into index.html; panels from src/ui/panels/ join them, each in its rail group. */
@@ -29,11 +29,11 @@ export const TAB_INFO = {
   changes: { label: 'Changes', title: 'The undo history, newest first, and the chat\'s tool calls as a script' },
   problems: { label: 'Problems', title: 'Errors the app and the chat recorded, and the problem report' },
 };
-/** The widest window whose panes may slim or float: 48 + 240 + 360 + 400 px of canvas is 1048. */
-export const NARROW_MAX = 1047;
-/** The rail's width and the narrowest canvas between the panes, round 3's floor for a letter (screen-layout.md). */
+/** The rail's width (--rail-w) and the narrowest canvas between the panes, round 3's floor for a letter (screen-layout.md). */
 const RAIL_W = 48;
 const CANVAS_MIN = 400;
+/** The widest window whose panes may slim or float: 48 + 240 + 360 + 400 px of canvas is 1048. */
+export const NARROW_MAX = RAIL_W + PANES.left.start + PANES.right.start + CANVAS_MIN - 1;
 /** The rail's groups, top to bottom, by data-rail-group in index.html; a panel names its group (railGroup). */
 export const RAIL_GROUPS = ['glyph', 'font', 'find'];
 const KEY = 'stemma.layout.v1';

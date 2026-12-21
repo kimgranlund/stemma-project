@@ -12,12 +12,12 @@ const memory = (value) => {
   return { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
 };
 
-test('the panes stand beside the canvas at their start widths down to 1048 px, and slim down to 968', () => {
+test('the panes stand beside the canvas at their start widths down to 1048 px, and slim down to 976', () => {
   assert.equal(paneFit(NARROW_MAX + 1, start), 'full');
   assert.equal(paneFit(NARROW_MAX, start), 'slim');
-  // 48 rail + 200 + 320 slim widths + 400 px of canvas
+  // 48 rail + 208 + 320 slim widths + 400 px of canvas
   const slimMin = 48 + PANES.left.slim + PANES.right.slim + 400;
-  assert.equal(slimMin, 968);
+  assert.equal(slimMin, 976);
   assert.equal(paneFit(slimMin, start), 'slim');
   assert.equal(paneFit(slimMin - 1, start), 'float');
   assert.equal(paneFit(720, start), 'float');
