@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>Stemma prototype</title>
+<!-- The theme chosen in the File menu, on the root before the first paint; src/ui/theme.js keeps it from then on and
+     test/theme.test.js holds this script to its themeClasses. -->
+<script>try { const t = localStorage.getItem('stemma.theme.v1'); if (t === 'light' || t === 'dark') document.documentElement.classList.add(t, ...(matchMedia('(prefers-contrast: more)').matches ? ['contrast-more'] : [])); } catch {}</script>
 <link rel="stylesheet" href="src/colors.css">
 <link rel="stylesheet" href="src/tokens.css">
 <link rel="stylesheet" href="src/app.css">

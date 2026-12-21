@@ -37,6 +37,7 @@
     "samplesPopover.js",
     "sceneViews.js",
     "shortcuts.js",
+    "theme.js",
     "uiManifest.js",
     "viewState.js",
     "linkRoute.js"

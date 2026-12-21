@@ -24,6 +24,7 @@ import { imageHash } from './core/backgroundImage.js';
 import { measureLayer } from './measure/index.js';
 import { treatmentTargets } from './treatments/targets.js';
 import { mountFileControls } from './ui/fileMenu.js';
+import { mountTheme } from './ui/theme.js';
 import { mountLinkRoute } from './ui/linkRoute.js';
 import { replayTransport } from './agent/chat.js';
 import { previewConfig, loadPreview } from './preview.js';
@@ -639,8 +640,10 @@ function recordFailedFileAction(failure) {
 }
 
 // Images in the chat: the composer's draft, and the shelf of those sent, which each save writes to attachments/.
+// The theme chosen in the File menu (src/ui/theme.js); index.html has already put it on the root before the first paint.
+const theme = mountTheme();
 const files = mountFileControls({
-  session, el: $('file-controls'), storageScope: preview?.scope ?? null, attachments: chatImages.shelf,
+  session, el: $('file-controls'), storageScope: preview?.scope ?? null, attachments: chatImages.shelf, theme,
   // Resolved on click: the Problems UI is mounted after the menu.
   extraItems: [
     { label: 'Report a problem…', act: 'report-problem', run: () => problems?.openForm({ from: document.querySelector('[data-menu="app"] summary') }) },
@@ -710,7 +713,7 @@ function sendToChat(text) {
   layout.selectTab('chat');
   chat.deliver(text);
 }
-page.stemma = { ui, requestRender, cmdk, questions, session, tools: session.tools, run: (line) => runCommand(session, line), chat, view: halves.main.view, halves, pool, frames, files, layout, decisions, diagnostics, problems, debug: { cells: cellCounts } };
+page.stemma = { ui, requestRender, cmdk, questions, session, tools: session.tools, run: (line) => runCommand(session, line), chat, view: halves.main.view, halves, pool, frames, files, theme, layout, decisions, diagnostics, problems, debug: { cells: cellCounts } };
 
 // WebMCP: offer the model tools to an agent in the browser, where the browser has the API (secure contexts only):
 // window.toolManager (Chrome's WebMCPv2), else document.modelContext (Chrome's WebMCP, the one
@@ -724,20 +727,19 @@ if (webMcpManager && isSecureContext) {
 }
 
 /** What a problem report needs from the page: the chat as seen, the script, the session log, where and what this is. */
+// env.theme is the scheme on screen: the theme chosen in the File menu, else the OS's (src/ui/theme.js).
 function reportInputs(chatMode) {
   const s = session.state;
   const ua = navigator.userAgent;
   const browser = (ua.match(/(Edg|Chrome|Firefox|Version)\/(\d+)/) ?? []).slice(1, 3).join(' ').replace(/^Version/, 'Safari').replace(/^Edg/, 'Edge');
   const os = /Mac OS X/.test(ua) ? 'macOS' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : 'other';
-  // The app follows the OS scheme only (docs/design/ui-colors.md).
-  const dark = matchMedia('(prefers-color-scheme: dark)').matches;
   return {
     turns: diagnostics.chat.turns,
     chatImages: () => chatImages.shelf.all(),
     script: chat.script(),
     log: s.log,
     app: { name: 'Stemma prototype', version: '0.1.0', page: location.origin + location.pathname },
-    env: { browser: `${browser || 'unknown browser'}, ${os}`, theme: dark ? 'dark' : 'light', window: `${innerWidth}×${innerHeight}`, workers: pool?.size ?? 0, gateway: chatMode ?? $('chat').querySelector('[data-chat-mode]')?.textContent ?? 'unknown' },
+    env: { browser: `${browser || 'unknown browser'}, ${os}`, theme: theme.shown(), window: `${innerWidth}×${innerHeight}`, workers: pool?.size ?? 0, gateway: chatMode ?? $('chat').querySelector('[data-chat-mode]')?.textContent ?? 'unknown' },
     context: { project: session.font.familyName ?? '', scene: `${sceneById(s.scene)?.label ?? s.scene}${s.split ? ` + ${sceneById(s.split)?.label} (split, ${s.focus} half focused)` : ''}`, glyph: s.glyph, master: targetLabel(session.font, s.master) },
   };
 }

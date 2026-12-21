@@ -9,20 +9,21 @@
 //     scripts/build-tokens.mjs writes them into src/tokens.css; every rule in src/app.css reads them.
 //
 // PAIRS is the contract the canvas and the chrome are tuned against: each foreground on its background with an
-// APCA floor, checked in every mode on an sRGB and on a Display P3 screen (the media cascade the page resolves) by
+// APCA floor, checked in every mode on an sRGB and on a Display P3 screen, followed from the OS by media queries or
+// forced by the theme the person chose in the File menu (a class on the root, src/ui/theme.js), by
 // `node scripts/build-colors.mjs --check` (npm run validate) and test/uiColors.test.js. A pair that falls under its floor fails loudly; the fix is a different role in COLORS, or
 // a regenerated system, never a hand-picked hex.
 //
-// Main exports: COLORS, PAIRS, DISTINCT, colorsCss(), ENVIRONMENTS, rulesOf(css), cascade(rules, env),
-// environmentsOf(css), modesOf(css), p3Leaks(css), p3Patch(body), PATCH_MARK, roleIn(token, mode), resolve(vars,
+// Main exports: COLORS, PAIRS, DISTINCT, colorsCss(), ENVIRONMENTS, FORCED, MODE_CLASSES, rulesOf(css), cascade(rules, env),
+// environmentsOf(css), forcedOf(css), forcedLeaks(css), modesOf(css), p3Leaks(css), p3Patch(body), PATCH_MARK, roleIn(token, mode), resolve(vars,
 // token, mode, gamut), apcaLc(text, back, gamut), deltaE(a, b, gamut), STATES, DIMMED, KNOWN, pairProblems(css).
 
 /** @typedef {'light' | 'dark' | 'light-contrast' | 'dark-contrast'} Mode */
 /** @typedef {string | { light: string, dark?: string, 'light-contrast'?: string, 'dark-contrast'?: string }} Role */
 
 /**
- * The modes of src/colors.css, with the media query src/tokens.css re-points a token under. The page follows the OS:
- * each mode is the cascade of the file's media rules in that environment (`environmentsOf`), never a forcing class.
+ * The modes of src/colors.css, with the media query src/tokens.css re-points a token under when the page follows the
+ * OS, and the classes on the root that force the mode when the person chose a theme (`MODE_CLASSES`, src/ui/theme.js).
  * @type {readonly { mode: Mode, scheme: 'light' | 'dark', media: string }[]}
  */
 const MODES = [
@@ -230,6 +231,16 @@ export const KNOWN = {
   'dark-contrast p3 --selection and --agent': 9.3,
 };
 
+/**
+ * The classes on the root that force each mode: the person's theme, and `contrast-more` set from the OS's
+ * prefers-contrast while a theme is forced (src/ui/theme.js). With none, the page follows the OS by media queries.
+ * @type {Readonly<Record<Mode, readonly string[]>>}
+ */
+export const MODE_CLASSES = { light: ['light'], dark: ['dark'], 'light-contrast': ['light', 'contrast-more'], 'dark-contrast': ['dark', 'contrast-more'] };
+
+/** A rule that applies under a mode's media query while no theme is forced, and the same under its forcing classes. */
+const selectorsFor = (/** @type {Mode} */ mode) => [':root:not(.light):not(.dark)', `:root${MODE_CLASSES[mode].map((c) => `.${c}`).join('')}`];
+
 /** The colour tokens as CSS, for src/tokens.css: light on the root, then only what another mode re-points. */
 export function colorsCss() {
   const width = Math.max(...COLORS.map(([t]) => t.length));
@@ -241,15 +252,17 @@ export function colorsCss() {
     ...COLORS.map(([token, , what]) => line(token, 'light', '  ', what)),
     '}',
   ];
-  // A dark contrast mode applies on top of dark (both media queries match), so it re-points what differs from dark; the
-  // others re-point what differs from light. Stemma follows the OS preference only: src/colors.css also declares
-  // forcing classes (.dark, .light.contrast-more), but nothing in the app sets them, and the elevation shadows follow the
-  // media query alone, so the tokens are not re-pointed on them (docs/design/ui-colors.md).
+  // A dark contrast mode applies on top of dark (both its media queries match, and its classes include .dark), so it
+  // re-points what differs from dark; the others re-point what differs from light. Each mode is written twice, as
+  // src/colors.css writes it: under its media query on a root with no theme class, (0,3,0), so a forced theme turns
+  // the OS's off, and under its forcing classes, (0,2,0) or (0,3,0), after the media rule of the same mode.
   for (const { mode, media } of MODES.slice(1)) {
     const base = mode === 'dark-contrast' ? 'dark' : 'light';
     const moved = COLORS.filter(([token]) => roleIn(token, mode) !== roleIn(token, base)).map(([token]) => token);
     if (!moved.length) continue;
-    out.push(`@media ${media} {`, '  :root {', ...moved.map((t) => line(t, mode, '    ')), '  }', '}');
+    const [os, forced] = selectorsFor(mode);
+    out.push(`@media ${media} {`, `  ${os} {`, ...moved.map((t) => line(t, mode, '    ')), '  }', '}');
+    out.push(`${forced} {`, ...moved.map((t) => line(t, mode, '  ')), '}');
   }
   return [...out, ''].join('\n');
 }
@@ -257,8 +270,10 @@ export function colorsCss() {
 /** @typedef {'srgb' | 'p3'} Gamut */
 /**
  * One environment the page can be shown in: a mode on a screen of a gamut. Its name is the mode, with " p3" on a
- * Display P3 screen, so the sRGB environments keep the mode names KNOWN uses.
- * @typedef {{ name: string, mode: Mode, scheme: 'light' | 'dark', contrast: boolean, gamut: Gamut }} Environment
+ * Display P3 screen, so the sRGB environments keep the mode names KNOWN uses. `scheme` and `contrast` are what the
+ * OS's media queries answer; `classes` are the forcing classes on the root, none while the page follows the OS.
+ * `key` is the name of the OS environment showing the same mode, so a forced one shares its KNOWN entries.
+ * @typedef {{ name: string, key?: string, mode: Mode, scheme: 'light' | 'dark', contrast: boolean, gamut: Gamut, classes?: readonly string[] }} Environment
  */
 /** @type {readonly Environment[]} */
 export const ENVIRONMENTS = /** @type {const} */ (['srgb', 'p3']).flatMap((gamut) => MODES.map(({ mode, scheme }) => ({
@@ -266,10 +281,21 @@ export const ENVIRONMENTS = /** @type {const} */ (['srgb', 'p3']).flatMap((gamut
 })));
 
 /**
- * A rule of src/colors.css as data. `media` is its media features, flattened over nested @media blocks; `specificity`
- * counts the classes of its selector, or is null for a forcing class, which the app never puts on the root;
+ * The same modes forced by the person's theme, under either OS scheme: the root carries the mode's classes, and
+ * `contrast-more` follows the OS's prefers-contrast (src/ui/theme.js), so the OS's contrast is the mode's.
+ * @type {readonly Environment[]}
+ */
+export const FORCED = ENVIRONMENTS.flatMap((env) => /** @type {const} */ (['light', 'dark']).map((os) => ({
+  ...env, name: `${env.name} (forced, OS ${os})`, key: env.name, scheme: os, classes: MODE_CLASSES[env.mode],
+})));
+
+/**
+ * A rule of src/colors.css as data. `media` is its media features, flattened over nested @media blocks; `requires`
+ * and `excludes` are the root classes its selector needs and refuses (`.dark.contrast-more`, `:not(.light)`);
+ * `specificity` counts the classes of its selector, those inside :not() included (Selectors 4,
+ * https://www.w3.org/TR/selectors-4/#specificity-rules, checked 2026-12-21);
  * `derived` marks a rule of the patch build-colors.mjs appends after the generated body.
- * @typedef {{ media: string[], selector: string, specificity: number | null, order: number, derived: boolean, decls: Map<string, string> }} Rule
+ * @typedef {{ media: string[], selector: string, requires: string[], excludes: string[], specificity: number, order: number, derived: boolean, decls: Map<string, string> }} Rule
  */
 
 /** Where the patch build-colors.mjs appends after the generated body starts (docs/design/ui-colors.md, issue #395). */
@@ -309,7 +335,7 @@ function parseRules(css, derived) {
     if (prelude.startsWith('@')) throw new Error(`src/colors.css: ${prelude} is not read by src/ui/uiColors.js; teach rulesOf it`);
     const end = text.indexOf('}', at);
     const decls = new Map([...text.slice(at + 1, end).matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
-    out.push({ media: open.flat(), selector: prelude, specificity: specificityOf(prelude), derived, decls });
+    out.push({ media: open.flat(), selector: prelude, ...selectorOf(prelude), derived, decls });
     i = end + 1;
   }
   if (open.length || text.slice(i).trim()) throw new Error('src/colors.css ends inside a block');
@@ -335,12 +361,19 @@ const FEATURES = {
   'color-gamut': (/** @type {Environment} */ env, /** @type {string} */ v) => v === 'srgb' || (v === 'p3' && env.gamut === 'p3'),
 };
 
-/** @param {string} selector @returns {number | null} */
-function specificityOf(selector) {
-  if (/^(\.[\w-]+)+$/.test(selector)) return null;
+/**
+ * The root classes a selector of the file needs and refuses, and its specificity.
+ * @param {string} selector @returns {{ requires: string[], excludes: string[], specificity: number }}
+ */
+function selectorOf(selector) {
+  if (/^(\.[\w-]+)+$/.test(selector)) {
+    const requires = selector.slice(1).split('.');
+    return { requires, excludes: [], specificity: requires.length };
+  }
   const m = selector.match(/^:where\(:root\)((?::not\(\.[\w-]+\))*)$/);
   if (!m) throw new Error(`src/colors.css: the selector ${selector} is not read by src/ui/uiColors.js`);
-  return (m[1].match(/:not\(/g) ?? []).length;
+  const excludes = [...m[1].matchAll(/:not\(\.([\w-]+)\)/g)].map((x) => x[1]);
+  return { requires: [], excludes, specificity: excludes.length };
 }
 
 /** @param {string} f @param {Environment} env */
@@ -350,8 +383,8 @@ const matches = (f, env) => {
 };
 
 /**
- * Every variable as the page resolves it in one environment, on a root with no class (the app sets none): the
- * matching rule of highest specificity wins, then the later one (CSS Cascade 4, https://www.w3.org/TR/css-cascade-4/#cascade-sort,
+ * Every variable as the page resolves it in one environment, on a root with that environment's classes (none while
+ * the page follows the OS): the matching rule of highest specificity wins, then the later one (CSS Cascade 4, https://www.w3.org/TR/css-cascade-4/#cascade-sort,
  * checked 2026-12-15).
  * @param {Rule[]} rules
  * @param {Environment} env
@@ -361,10 +394,11 @@ export function cascade(rules, env) {
   /** @type {Map<string, { value: string, rule: Rule }>} */
   const out = new Map();
   for (const rule of rules) {
-    if (rule.specificity === null || !rule.media.every((f) => matches(f, env))) continue;
+    const classes = env.classes ?? [];
+    if (!rule.media.every((f) => matches(f, env)) || !rule.requires.every((c) => classes.includes(c)) || rule.excludes.some((c) => classes.includes(c))) continue;
     for (const [name, value] of rule.decls) {
       const won = out.get(name);
-      if (!won || /** @type {number} */ (won.rule.specificity) <= rule.specificity) out.set(name, { value, rule });
+      if (!won || won.rule.specificity <= rule.specificity) out.set(name, { value, rule });
     }
   }
   return out;
@@ -378,6 +412,34 @@ export function cascade(rules, env) {
 export function environmentsOf(css) {
   const rules = rulesOf(css);
   return ENVIRONMENTS.map((env) => ({ ...env, vars: new Map([...cascade(rules, env)].map(([k, v]) => [k, v.value])) }));
+}
+
+/**
+ * Every forced environment (`FORCED`) as a map from variable to the value the page resolves.
+ * @param {string} css the text of src/colors.css
+ * @returns {(Environment & { vars: Map<string, string> })[]}
+ */
+export function forcedOf(css) {
+  const rules = rulesOf(css);
+  return FORCED.map((env) => ({ ...env, vars: new Map([...cascade(rules, env)].map(([k, v]) => [k, v.value])) }));
+}
+
+/**
+ * Variables a forced theme shows otherwise than the OS shows the same mode: a theme chosen in the File menu must be
+ * the very mode the OS would give, so every floor measured on the OS's modes holds under it.
+ * @param {string} css the text of src/colors.css
+ * @returns {{ env: string, name: string, got: string | undefined, want: string | undefined }[]}
+ */
+export function forcedLeaks(css) {
+  const shown = new Map(environmentsOf(css).map((e) => [e.name, e.vars]));
+  const out = [];
+  for (const env of forcedOf(css)) {
+    const want = /** @type {Map<string, string>} */ (shown.get(/** @type {string} */ (env.key)));
+    for (const name of new Set([...want.keys(), ...env.vars.keys()])) {
+      if (env.vars.get(name) !== want.get(name)) out.push({ env: env.name, name, got: env.vars.get(name), want: want.get(name) });
+    }
+  }
+  return out;
 }
 
 /**
@@ -569,7 +631,10 @@ export function pairProblems(css) {
   /** @type {{ key: string, value: number, message: string }[]} */
   const problems = [];
   const table = [];
-  for (const { name: env, mode, gamut, vars } of environmentsOf(css)) {
+  for (const { name: shown, key, mode, gamut, vars } of [...environmentsOf(css), ...forcedOf(css)]) {
+    // A forced environment is measured too, under its OS twin's name, so KNOWN covers both; the table is the OS's.
+    const env = key ?? shown;
+    const measured = key !== undefined;
     const lift = mode.endsWith('-contrast') ? CONTRAST_LIFT : 0;
     const colour = (/** @type {string} */ token) => resolve(vars, token, mode, gamut);
     for (const { fg, bg: tint, on, min, why } of PAIRS) {
@@ -578,7 +643,7 @@ export function pairProblems(css) {
       const text = colour(fg);
       const lc = Math.abs(apcaLc(over(text, back), back.rgb, gamut));
       const floor = Math.min(min + lift, CEILING);
-      table.push({ mode: env, fg, bg, lc: Math.round(lc * 10) / 10, min: floor });
+      if (!measured) table.push({ mode: env, fg, bg, lc: Math.round(lc * 10) / 10, min: floor });
       if (lc < floor) problems.push({ key: `${env} ${fg} on ${bg}`, value: lc, message: `${env}: ${fg} on ${bg} is Lc ${lc.toFixed(1)}, under its floor ${floor} (${why})` });
     }
     for (const [a, b, min, why] of DISTINCT) {
@@ -614,8 +679,16 @@ export function pairProblems(css) {
   /** @type {Map<string, string[]>} */
   const leaked = new Map();
   for (const { env, name } of p3Leaks(css)) leaked.set(env, [...(leaked.get(env) ?? []), name]);
-  const leaks = [...leaked].map(([env, names]) => `${env}: ${names.length} variable${names.length === 1 ? '' : 's'} resolve${names.length === 1 ? 's' : ''} to another mode's value on a P3 screen (${names.slice(0, 4).join(', ')}${names.length > 4 ? ', …' : ''}); rebuild the P3 patch with node scripts/build-colors.mjs --from DIR`);
+  /** @type {Map<string, string[]>} */
+  const forced = new Map();
+  for (const { env, name } of forcedLeaks(css)) forced.set(env, [...(forced.get(env) ?? []), name]);
+  const leaks = [...[...forced].map(([env, names]) => `${env}: ${names.length} variable${names.length === 1 ? '' : 's'} differ${names.length === 1 ? 's' : ''} from the mode the OS would show (${names.slice(0, 4).join(', ')}${names.length > 4 ? ', …' : ''}); a chosen theme must be the same mode (src/ui/theme.js)`), ...[...leaked].map(([env, names]) => `${env}: ${names.length} variable${names.length === 1 ? '' : 's'} resolve${names.length === 1 ? 's' : ''} to another mode's value on a P3 screen (${names.slice(0, 4).join(', ')}${names.length > 4 ? ', …' : ''}); rebuild the P3 patch with node scripts/build-colors.mjs --from DIR`)];
   const keys = new Set(problems.map((p) => p.key));
+  // A forced environment that misses as its OS twin does repeats the twin's line: keep the worst of each.
+  /** @type {Map<string, { key: string, value: number, message: string }>} */
+  const worst = new Map();
+  for (const p of problems) if (!worst.has(p.key) || p.value < /** @type {any} */ (worst.get(p.key)).value) worst.set(p.key, p);
+  problems.splice(0, problems.length, ...worst.values());
   // Every value here is a floor reached from below, so a miss worsens as its value falls.
   const worsened = (/** @type {{ key: string, value: number }} */ p) => p.value < KNOWN[p.key] - 0.5;
   return {

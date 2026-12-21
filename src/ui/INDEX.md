@@ -36,6 +36,7 @@ Page chrome outside the canvas: layout, the File menu, decision cards, problems,
 | `sceneViews.js` | The scene buttons in the header and the three scenes that are views of the font rather than the editing stage: Proof, Grid and Table (docs/design/screen-layout.md). |
 | `shortcuts.js` | The keyboard shortcuts sheet (docs/design/screen-layout.md, 2026-12-19): every canvas shortcut in one dialog, opened with Cmd-/ (Ctrl-/) or the ⌘/ button in the Selection pane's … |
 | `skillProposal.js` | The body of a skill proposal, shared by the chat's decision card and the Decisions tab: what the person approves, shown before they click. |
+| `theme.js` | The theme the person chose in the File menu: System, Light or Dark (docs/design/ui-colors.md, decision of 21 December 2026; Kim's option A on card 4 of … |
 | `uiColors.js` | The colours of Stemma's chrome and canvas (docs/design/ui-colors.md). |
 | `uiGeometry.js` | The lengths of Stemma's chrome (docs/design/ui-geometry.md): every padding, height, radius, gap, icon and type size outside the glyph canvas, as a line a·n + b in the root font … |
 | `uiManifest.js` | The UI manifest: every part of the screen the designer can point at (scenes, left-rail panes, right-pane tabs, canvas tools and view modes), as plain data the chat agent reads … |

@@ -130,7 +130,11 @@ function shadow(s, scheme) {
   }).join(', ');
 }
 
-/** The custom properties, light scheme in :root and the dark scheme's shadows in its media query. */
+/**
+ * The custom properties, light scheme in :root and the dark scheme's shadows twice, as the colour tokens are
+ * (src/ui/uiColors.js colorsCss): under its media query on a root with no theme class, and under the .dark class a
+ * chosen theme puts on the root (src/ui/theme.js).
+ */
 export function tokensCss(n = ROOT) {
   const px = lengthsAt(n);
   const width = Math.max(...LENGTHS.map(([t]) => t.length));
@@ -150,9 +154,12 @@ export function tokensCss(n = ROOT) {
     shadows('light', '  '),
     '}',
     '@media (prefers-color-scheme: dark) {',
-    '  :root {',
+    '  :root:not(.light):not(.dark) {',
     shadows('dark', '    '),
     '  }',
+    '}',
+    ':root.dark {',
+    shadows('dark', '  '),
     '}',
     '',
   ].join('\n');

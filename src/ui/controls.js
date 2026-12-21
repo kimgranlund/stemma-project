@@ -164,8 +164,9 @@ class UIMenuButton extends Base {
     /** Items and fields in their order on the page, the ones that can take focus now. */
     const stops = () => /** @type {HTMLElement[]} */ ([...details.querySelectorAll('[role="menuitem"], [role="menu"] input')])
       .filter((el) => !el.matches(':disabled, [aria-disabled="true"]') && /** @type {HTMLElement} */ (el).offsetParent !== null);
-    // A checkbox row (role menuitemcheckbox, as the View menu's) is an item the keyboard opens on, and it toggles without closing.
-    const items = () => stops().filter((el) => el.matches('[role="menuitem"], [role="menuitemcheckbox"]'));
+    // A checkbox row (role menuitemcheckbox, as the View menu's) or a radio row (menuitemradio, as the File menu's
+    // theme) is an item the keyboard opens on, and it toggles without closing.
+    const items = () => stops().filter((el) => el.matches('[role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]'));
     const close = (/** @type {boolean} */ refocus) => { details.open = false; if (refocus) summary.focus(); };
     summary.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && details.open) { e.preventDefault(); close(true); return; }
@@ -186,8 +187,9 @@ class UIMenuButton extends Base {
       const all = stops();
       const at = all.indexOf(/** @type {HTMLElement} */ (e.target));
       if (at < 0) return;
-      // In a text field, Home and End move the caret; only Up and Down leave it. A checkbox row takes them all.
-      const field = /** @type {HTMLElement} */ (e.target).matches('input:not([type="checkbox"])');
+      // In a text field, Home and End move the caret; only Up and Down leave it. A checkbox or radio row takes them all,
+      // and Up and Down move between radio rows without choosing one, as APG's menuitemradio does; Space chooses.
+      const field = /** @type {HTMLElement} */ (e.target).matches('input:not([type="checkbox"]):not([type="radio"])');
       if ((field && e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || modified(e)) return;
       const to = nextIndex(e.key, at, all.length, 'vertical');
       if (to === null) return;

@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { COLORS, PAIRS, DISTINCT, DIMMED, STATES, KNOWN, ENVIRONMENTS, roleIn, modesOf, environmentsOf, rulesOf, cascade, p3Leaks, p3Patch, PATCH_MARK, resolve, apcaLc, deltaE, colorsCss, pairProblems } from '../src/ui/uiColors.js';
+import { COLORS, PAIRS, DISTINCT, DIMMED, STATES, KNOWN, ENVIRONMENTS, FORCED, MODE_CLASSES, forcedOf, forcedLeaks, roleIn, modesOf, environmentsOf, rulesOf, cascade, p3Leaks, p3Patch, PATCH_MARK, resolve, apcaLc, deltaE, colorsCss, pairProblems } from '../src/ui/uiColors.js';
 
 const css = readFileSync(new URL('../src/colors.css', import.meta.url), 'utf8');
 const hex = (/** @type {string} */ h) => /** @type {[number, number, number]} */ ([1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255));
@@ -87,14 +87,99 @@ test('a pair that falls under its floor fails, and a known miss that passes asks
 test('src/tokens.css carries the colour tokens as they are named, and a dark mode re-points only what moves', () => {
   const tokens = readFileSync(new URL('../src/tokens.css', import.meta.url), 'utf8');
   assert.ok(tokens.includes(colorsCss()));
-  const dark = colorsCss().split('@media (prefers-color-scheme: dark) {')[1].split('}')[0];
+  const dark = colorsCss().split('@media (prefers-color-scheme: dark) {\n  :root:not(.light):not(.dark) {')[1].split('}')[0];
   assert.match(dark, /--selection:\s+var\(--colors-primary-11\)/);
   assert.doesNotMatch(dark, /--bg:/);
   // A dark contrast mode re-points against dark, so it names the selection again (dark's would otherwise stand).
   const darkMore = colorsCss().split('@media (prefers-color-scheme: dark) and (prefers-contrast: more) {')[1].split('}')[0];
   assert.match(darkMore, /--selection:\s+var\(--colors-primary-9\)/);
-  // The app follows the OS only: no forcing class re-points a token (the shadows could not follow it).
-  assert.doesNotMatch(colorsCss(), /:root\.|\.dark|\.light/);
+  // A chosen theme re-points the same tokens by class: each mode's class rule holds exactly its media rule's lines.
+  for (const [mode, classes] of Object.entries(MODE_CLASSES)) {
+    if (mode === 'light') continue;
+    const media = colorsCss().split(':root:not(.light):not(.dark) {').map((b) => b.split('}')[0]);
+    const forced = colorsCss().split(`\n:root${classes.map((c) => `.${c}`).join('')} {`)[1]?.split('}')[0];
+    assert.ok(forced, `${mode}: a rule for :root.${classes.join('.')}`);
+    assert.ok(media.some((m) => m.replace(/^ {4}/gm, '  ').trim() === forced.trim()), `${mode}: the class rule re-points what the media rule does`);
+  }
+});
+
+/**
+ * The tokens of src/tokens.css as the page resolves them on a root in one environment: a minimal cascade over its
+ * :root rules, independent of uiColors.js's own (selectors :root, :root.a.b and :root:not(.a), media as in colors.css).
+ * @param {string} text @param {{ scheme: string, contrast: boolean, classes?: readonly string[] }} env
+ */
+function tokensIn(text, env) {
+  const classes = env.classes ?? [];
+  const holds = (/** @type {string} */ q) => q.split(/\s*,\s*/).some((alt) => alt.split(/\s+and\s+/).every((f) => {
+    const [, k, v] = /** @type {RegExpMatchArray} */ (f.match(/\(([\w-]+): ([\w-]+)\)/));
+    if (k === 'prefers-color-scheme') return env.scheme === v;
+    if (k === 'prefers-contrast') return (env.contrast ? 'more' : 'no-preference') === v;
+    if (k === 'forced-colors') return v === 'none';
+    throw new Error(`tokensIn: ${f}`);
+  }));
+  /** @type {Map<string, { value: string, spec: number }>} */
+  const out = new Map();
+  const src = text.replace(/\/\*[\s\S]*?\*\//g, '');
+  let media = null;
+  for (const m of src.matchAll(/(@media [^{]+)\{|([^{}]+)\{([^{}]*)\}|\}/g)) {
+    if (m[1]) { media = m[1].slice(7).trim(); continue; }
+    if (!m[2]) { media = null; continue; }
+    const sel = m[2].trim();
+    const r = sel.match(/^:root((?:\.[\w-]+)*)((?::not\(\.[\w-]+\))*)$/);
+    assert.ok(r, `tokensIn: the selector ${sel}`);
+    const need = r[1].split('.').filter(Boolean);
+    const not = [...r[2].matchAll(/:not\(\.([\w-]+)\)/g)].map((x) => x[1]);
+    if ((media && !holds(media)) || !need.every((c) => classes.includes(c)) || not.some((c) => classes.includes(c))) continue;
+    const spec = 1 + need.length + not.length;
+    for (const d of m[3].matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) if (!out.has(d[1]) || /** @type {any} */ (out.get(d[1])).spec <= spec) out.set(d[1], { value: d[2].trim(), spec });
+  }
+  return new Map([...out].map(([k, v]) => [k, v.value]));
+}
+
+test('a chosen theme gives the page every token and shadow the OS gives the same mode', () => {
+  const tokens = readFileSync(new URL('../src/tokens.css', import.meta.url), 'utf8');
+  const srgb = ENVIRONMENTS.filter((e) => e.gamut === 'srgb');
+  for (const env of FORCED.filter((e) => e.gamut === 'srgb')) {
+    const os = /** @type {any} */ (srgb.find((e) => e.name === env.key));
+    const want = tokensIn(tokens, os), got = tokensIn(tokens, env);
+    for (const [token] of COLORS) assert.equal(got.get(token), `var(--colors-${roleIn(token, env.mode)})`, `${env.name}: ${token}`);
+    for (const [k, v] of want) if (k.startsWith('--shadow-')) assert.equal(got.get(k), v, `${env.name}: ${k}`);
+    assert.deepEqual(got, want, env.name);
+  }
+  // Negative control: a forced dark theme on a light OS, had the tokens stayed under media queries alone, shows light.
+  const old = tokens.replace(/\n:root\.dark(\.contrast-more)? \{[^}]*\}/g, '').replace(/:root:not\(\.light\):not\(\.dark\)/g, ':root');
+  const forcedDark = /** @type {any} */ (FORCED.find((e) => e.name === 'dark (forced, OS light)'));
+  assert.equal(tokensIn(old, forcedDark).get('--selection'), `var(--colors-${roleIn('--selection', 'light')})`);
+  assert.notEqual(tokensIn(old, forcedDark).get('--selection'), tokensIn(tokens, forcedDark).get('--selection'));
+});
+
+test('src/colors.css resolves every forced theme to the mode the OS would show, on both screens and under either OS scheme', () => {
+  assert.equal(FORCED.length, 16);
+  assert.deepEqual(forcedLeaks(css), []);
+  for (const env of forcedOf(css)) assert.ok(env.vars.size > 300, `${env.name}: ${env.vars.size} variables`);
+  // Negative control: a forcing class that misses one variable leaks it, and pairProblems says so.
+  const at = css.indexOf('\n.dark.contrast-more {\n');
+  assert.ok(at > 0);
+  // A variable the dark contrast mode gives another value than dark: without its line the class rule falls back to .dark.
+  const modes = modesOf(css);
+  const name = /** @type {string} */ ([...modes['dark-contrast'].keys()].find((k) => modes['dark-contrast'].get(k) !== modes.dark.get(k) && /^--colors-[a-z]+-\d+$/.test(k)));
+  const cut = css.slice(0, at) + css.slice(at).replace(new RegExp(`^ {2}${name}: [^;]+;\\n`, 'm'), '');
+  assert.notEqual(cut, css);
+  assert.ok(forcedLeaks(cut).some((l) => l.name === name && l.env.startsWith('dark-contrast (forced')), name);
+  assert.ok(pairProblems(cut).problems.some((p) => p.includes('from the mode the OS would show')));
+});
+
+test('every pair floor is measured under each forced theme too', () => {
+  // Negative control: pull the agent's colour onto the selection's in the forced dark contrast rule only. The OS's
+  // media rule is untouched, so only a forced theme sees it.
+  const at = css.indexOf('\n.dark.contrast-more {\n');
+  const end = css.indexOf('\n}', at + 1);
+  const block = css.slice(at, end);
+  const pulled = block.replace(/(--colors-secondary-9:)\s*[^;]+;/, (_, k) => `${k} ${/** @type {RegExpMatchArray} */ (block.match(/--colors-primary-9:\s*([^;]+);/))[1]};`);
+  assert.notEqual(pulled, block);
+  const { problems } = pairProblems(css.slice(0, at) + pulled + css.slice(end));
+  assert.ok(problems.some((p) => p.includes('--selection and --agent') && p.includes('worse now')), problems.join('\n'));
+  assert.deepEqual(pairProblems(css).problems, []);
 });
 
 test('a known miss that worsens fails, and so does a new one', () => {
@@ -154,7 +239,7 @@ test('a neutral control’s held face is a state of its own', () => {
 const at = css.indexOf(PATCH_MARK);
 const body = css.slice(css.indexOf('\n') + 1, at);
 
-test('the cascade: specificity first, then order, and a forcing class never applies', () => {
+test('the cascade: specificity first, then order, and a forcing class applies only on a root that has it', () => {
   // Hand-written fixture, independent of the generated file.
   const fixture = [
     ':where(:root) { --a: oklch(1 0 0); --b: oklch(1 0 0); }',
@@ -181,6 +266,13 @@ test('the cascade: specificity first, then order, and a forcing class never appl
   assert.throws(() => rulesOf('@supports (color: red) { :root { --a: red; } }'), /not read/);
   assert.throws(() => rulesOf('body { --a: red; }'), /not read/);
   assert.equal(ENVIRONMENTS.length, 8);
+  // A forced theme: .dark on the root turns the media rule off and the class rule on, whatever the OS asks.
+  const forced = (/** @type {string} */ name) => /** @type {any} */ (FORCED.find((e) => e.name === name));
+  const getF = (/** @type {string} */ name, /** @type {string} */ v) => cascade(rules, forced(name)).get(v)?.value;
+  assert.equal(getF('dark (forced, OS light)', '--a'), 'oklch(0.5 0 0)');
+  assert.equal(getF('dark (forced, OS dark)', '--a'), 'oklch(0.5 0 0)', ':not(.dark) keeps the OS rule off');
+  assert.equal(getF('light (forced, OS dark)', '--a'), 'oklch(1 0 0)', 'a forced light ignores a dark OS');
+  assert.equal(getF('light p3 (forced, OS dark)', '--a'), 'oklch(0.9 0.2 30)');
 });
 
 test('the generated body alone shows the dark contrast mode in plain dark on a P3 screen', () => {

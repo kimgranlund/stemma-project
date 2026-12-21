@@ -71,12 +71,18 @@
   --shadow-modal: 0 0.5px 1px rgb(0 0 0 / 0.0695), 0 1px 2px rgb(0 0 0 / 0.0521), 0 2px 4px rgb(0 0 0 / 0.0391), 0 4px 8px rgb(0 0 0 / 0.0293);
 }
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not(.light):not(.dark) {
     --shadow-raised: 0 0.125px 0.25px rgb(0 0 0 / 0.1646), 0 0.25px 0.5px rgb(0 0 0 / 0.1234), 0 0.5px 1px rgb(0 0 0 / 0.0926), 0 1px 2px rgb(0 0 0 / 0.0694);
     --shadow-popup: 0 0.25px 0.5px rgb(0 0 0 / 0.1646), 0 0.5px 1px rgb(0 0 0 / 0.1234), 0 1px 2px rgb(0 0 0 / 0.0926), 0 2px 4px rgb(0 0 0 / 0.0694);
     --shadow-floating: 0 0.375px 0.75px rgb(0 0 0 / 0.1646), 0 0.75px 1.5px rgb(0 0 0 / 0.1234), 0 1.5px 3px rgb(0 0 0 / 0.0926), 0 3px 6px rgb(0 0 0 / 0.0694);
     --shadow-modal: 0 0.5px 1px rgb(0 0 0 / 0.1646), 0 1px 2px rgb(0 0 0 / 0.1234), 0 2px 4px rgb(0 0 0 / 0.0926), 0 4px 8px rgb(0 0 0 / 0.0694);
   }
+}
+:root.dark {
+  --shadow-raised: 0 0.125px 0.25px rgb(0 0 0 / 0.1646), 0 0.25px 0.5px rgb(0 0 0 / 0.1234), 0 0.5px 1px rgb(0 0 0 / 0.0926), 0 1px 2px rgb(0 0 0 / 0.0694);
+  --shadow-popup: 0 0.25px 0.5px rgb(0 0 0 / 0.1646), 0 0.5px 1px rgb(0 0 0 / 0.1234), 0 1px 2px rgb(0 0 0 / 0.0926), 0 2px 4px rgb(0 0 0 / 0.0694);
+  --shadow-floating: 0 0.375px 0.75px rgb(0 0 0 / 0.1646), 0 0.75px 1.5px rgb(0 0 0 / 0.1234), 0 1.5px 3px rgb(0 0 0 / 0.0926), 0 3px 6px rgb(0 0 0 / 0.0694);
+  --shadow-modal: 0 0.5px 1px rgb(0 0 0 / 0.1646), 0 1px 2px rgb(0 0 0 / 0.1234), 0 2px 4px rgb(0 0 0 / 0.0926), 0 4px 8px rgb(0 0 0 / 0.0694);
 }
 /* Colour tokens: roles of the colour system in src/colors.css, named in src/ui/uiColors.js (docs/design/ui-colors.md). */
 :root {
@@ -125,7 +131,7 @@
   --segment-quadratic: var(--colors-amber-10); /* a quadratic segment (also dashed): amber, never the agent’s purple */
 }
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not(.light):not(.dark) {
     --accent-hover:      var(--colors-primary-solid-active);
     --accent-active:     var(--colors-primary-6);
     --agent-solid:       var(--colors-secondary-solid-active);
@@ -133,8 +139,15 @@
     --selection:         var(--colors-primary-11);
   }
 }
+:root.dark {
+  --accent-hover:      var(--colors-primary-solid-active);
+  --accent-active:     var(--colors-primary-6);
+  --agent-solid:       var(--colors-secondary-solid-active);
+  --alert:             var(--colors-critical-solid-active);
+  --selection:         var(--colors-primary-11);
+}
 @media (prefers-color-scheme: light) and (prefers-contrast: more) {
-  :root {
+  :root:not(.light):not(.dark) {
     --panel-hover:       var(--colors-surface-2);
     --panel-active:      var(--colors-surface-3);
     --accent-subtle:     var(--colors-primary-2);
@@ -143,8 +156,16 @@
     --row-selected:      var(--colors-primary-2);
   }
 }
+:root.light.contrast-more {
+  --panel-hover:       var(--colors-surface-2);
+  --panel-active:      var(--colors-surface-3);
+  --accent-subtle:     var(--colors-primary-2);
+  --agent-solid:       var(--colors-secondary-solid);
+  --alert:             var(--colors-critical-solid);
+  --row-selected:      var(--colors-primary-2);
+}
 @media (prefers-color-scheme: dark) and (prefers-contrast: more) {
-  :root {
+  :root:not(.light):not(.dark) {
     --panel-hover:       var(--colors-surface-2);
     --panel-active:      var(--colors-surface-3);
     --accent-hover:      var(--colors-primary-solid-hover);
@@ -159,6 +180,21 @@
     --segment-cubic:     var(--colors-grass-9);
     --segment-quadratic: var(--colors-amber-9);
   }
+}
+:root.dark.contrast-more {
+  --panel-hover:       var(--colors-surface-2);
+  --panel-active:      var(--colors-surface-3);
+  --accent-hover:      var(--colors-primary-solid-hover);
+  --accent-active:     var(--colors-primary-solid-active);
+  --agent:             var(--colors-secondary-9);
+  --agent-solid:       var(--colors-secondary-solid);
+  --alert:             var(--colors-critical-solid);
+  --handle:            var(--colors-neutral-9);
+  --selection:         var(--colors-primary-9);
+  --row-selected:      var(--colors-primary-2);
+  --segment-line:      var(--colors-cyan-9);
+  --segment-cubic:     var(--colors-grass-9);
+  --segment-quadratic: var(--colors-amber-9);
 }
 /* Material tokens: flat, from src/ui/uiMaterial.js (docs/design/ui-materials.md). Delineation turns to line under (prefers-contrast: more), (forced-colors: active). */
 :root {
