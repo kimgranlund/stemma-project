@@ -449,6 +449,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
         session.noteLine?.('# end of request');
       }
       chat.active.clear();
+      session.endTurn?.();
       chat.busy = false;
       chat.controller = null;
     }

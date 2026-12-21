@@ -40,6 +40,7 @@ export function createState(opts) {
     log: [],
     script: [], // the session script: one CLI line per act, whoever made it, with the view lines before it (script.js)
     turns: 0, // how many requests the chat has sent in this session (docs/design/undo-authors.md)
+    turnRunning: false, // true from the chat's nextTurn() to its endTurn(): the presence marks hold while the answer runs (src/ui/presence.js)
     actorTurn: null, // the number of the chat request the running call answers, or null for any other call
     turnUndid: [], // steps from before an answer that the agent undid in it: { turn, entry }
     actor: null, // who is acting while a tool runs: 'agent' during a model call, else the person

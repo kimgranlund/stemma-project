@@ -47,6 +47,8 @@ const ROOTS = {
   decisions: (s) => `${s.proposals.size}|${[...s.proposals.keys()].join(',')}|${s.exports.size}|${[...s.exports.keys()].join(',')}`,
   questions: (s) => `${s.questions?.size ?? 0}|${[...(s.questions?.values() ?? [])].map((q) => `${q.id}:${q.status}`).join(',')}`,
   log: (s) => s.log.length,
+  // The chat's newest request and whether its answer runs: the presence marks clear and fade by it (src/ui/presence.js).
+  agentTurn: (s) => `${s.turns ?? 0}|${s.turnRunning ? 'running' : 'ended'}`,
 };
 const EQUALS = { selection: sameList };
 

@@ -257,7 +257,9 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
      */
     asAgent(fn) { return api.asCaller('agent', fn, { untilSettled: true }); },
     /** The number of the request the chat starts answering: each call it makes carries it (asCaller), and so do the steps they land. @returns {number} */
-    nextTurn: () => ++s.turns,
+    nextTurn: () => { s.turns++; s.turnRunning = true; emit('turn'); return s.turns; },
+    /** The chat's answer to the newest request ended, however it ended: its presence marks fade (src/ui/presence.js). */
+    endTurn: () => { if (!s.turnRunning) return; s.turnRunning = false; emit('turn'); },
     /** What the chat's agent has not been told of the changes others made: begin(), tell(), end(kept), reset() (unseen.js). */
     unseen: shared.unseen,
     /**
