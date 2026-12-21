@@ -595,6 +595,37 @@ test('intermediates: an intermediate layer of the first master matches the first
   assert.equal(count(s.font.glyphs.n.intermediates.i1), count(s.font.glyphs.n.layers['m-light']), 'and bakes as it is drawn');
 });
 
+test('intermediates: flow strands on an intermediate layer of the first master match it live, in export, in the blend, in apply\'s dry run and baked, and a refusal names the layer (#723, #727)', async () => {
+  const bar = (/** @type {string} */ m, /** @type {number[][]} */ points) => makeLayer('b', m, 600, [{ closed: true, points }]);
+  const box = (/** @type {number} */ w, /** @type {number} */ h) => [[0, 0], [w, 0], [w, h], [0, h]];
+  const start = (/** @type {any} */ mid) => {
+    const font = braceFont();
+    font.glyphs = { b: { name: 'b', unicodes: [0x62], layers: { Light: bar('Light', box(400, 100)), Bold: bar('Bold', box(420, 130)) }, intermediates: { i1: mid } } };
+    return createSession({ font, glyph: 'b' });
+  };
+  // Taller than it is wide at 500, wider than tall in both masters: every strand runs across.
+  const s = start(bar('Light', box(100, 400)));
+  const across = (/** @type {any} */ l, /** @type {number} */ w, /** @type {string} */ where) => { const xs = l.paths[0].points.map((/** @type {any} */ p) => p.x); assert.ok(Math.abs(Math.max(...xs) - Math.min(...xs) - w) < 1, `${where}: ${Math.max(...xs) - Math.min(...xs)}, not ${w}`); };
+  assert.equal((await runCommand(s, 'apply fillLines b --count 2 --weight 6')).applied, true);
+  const live = () => s.live(s.font.glyphs.b.intermediates.i1, 'Light~i1');
+  across(live().layer, 100, 'live');
+  const axes = designAxes(s.font), draw = (/** @type {any} */ l, /** @type {string} */ mid, /** @type {string} */ at) => s.live(l, at ?? mid).layer;
+  const blend = glyphAt(s.font, 'b', { wght: 400 }, { axes, draw });
+  assert.equal(blend.problem, undefined);
+  across(blend.layer, 250, 'half way to it');
+  across(resolveExportTarget(s.font, { kind: 'instance', styleName: '500', location: { wght: 500 } }, { axes }).layers.b, 100, 'export');
+  s.tools.edit([{ op: 'bakeTreatments', glyph: 'b', args: {}, allMasters: false, master: 'Light' }], { why: 'Test' });
+  assert.match(live().skipped[0].reason, /^Light~i1 \(\{500\}\) does not have the paths the glyph has in the first master; make the layers compatible first/, 'the first master alone is baked');
+  s.tools.history('undo');
+  s.tools.edit([{ op: 'bakeTreatments', glyph: 'b', args: {}, allMasters: true }], { why: 'Test' });
+  across(s.font.glyphs.b.intermediates.i1, 100, 'baked');
+  // Another number of nodes: what to mend is the outline, and not the weight.
+  const more = start(bar('Light', [[0, 0], [40, 0], [100, 0], [100, 400], [0, 400]]));
+  const r = /** @type {any} */ (await runCommand(more, 'apply fillLines b --count 2 --weight 6'));
+  assert.equal(r.applied, false);
+  assert.match(r.skipped[0].reason, /^Light~i1: Light~i1 \(\{500\}\) does not have the nodes the glyph has in the first master/);
+});
+
 test('intermediates: an inline on an intermediate layer of the first master that joins differently is refused, live and in apply\'s dry run (#700)', async () => {
   const tee = (/** @type {string} */ m, /** @type {number} */ b) => makeLayer('t', m, 600, [{ closed: true, points: [[60, 700], [540, 700], [540, 700 - b], [300 + b / 2, 700 - b], [300 + b / 2, 0], [300 - b / 2, 0], [300 - b / 2, 700 - b], [60, 700 - b]] }]);
   // The same eight points as a corner: the stem moved to the bar's end.
