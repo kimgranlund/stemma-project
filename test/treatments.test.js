@@ -744,6 +744,31 @@ test('#295 slice 3 review: an edit to the first master redraws the other masters
   assert.equal(r.ok, true, r.reason);
 });
 
+test('#723: flow strands on an intermediate layer of the first master match the first master', () => {
+  const bar = (/** @type {string} */ m, /** @type {number[][]} */ points) => ({ ...makeLayer('g', m, 600, [{ closed: true, points }]), treatments: [{ id: 't1', type: 'fillLines', target: { shape: '*' }, params: { pattern: 'flow', count: 2, weight: 6 } }] });
+  const box = (/** @type {number} */ w, /** @type {number} */ h) => [[0, 0], [w, 0], [w, h], [0, h]];
+  const font = (/** @type {number[][]} */ light, /** @type {number[][]} */ mid) => ({
+    familyName: 'F', unitsPerEm: 1000, defaultMaster: 'Light', settings: { font: {} }, masters: [['Light', 300], ['Bold', 700]].map(([id, wght]) => ({ id, name: id, location: { wght } })),
+    designspace: { axes: [{ id: 'a1', tag: 'wght', name: 'Weight', minimum: 300, default: 300, maximum: 700, inner: '' }], instances: [], intermediates: [{ id: 'i1', name: '{500}', master: 'Light', location: { wght: 500 } }] },
+    glyphs: { g: { name: 'g', layers: { Light: bar('Light', light), Bold: bar('Bold', light) }, intermediates: { i1: bar('Light', mid) } } },
+  });
+  /** How far the first strand runs across and up, in the intermediate layer. */
+  const run = (/** @type {any} */ f, env = treatmentEnv(f, 'Light~i1')) => {
+    const [p] = liveLayer(f.glyphs.g.intermediates.i1, env).layer.paths;
+    return ['x', 'y'].map((k) => { const at = p.points.map((/** @type {any} */ q) => q[k]); return Math.round(Math.max(...at) - Math.min(...at)); });
+  };
+  // Taller than it is wide, the layer alone would run its strands up; the first master's run across.
+  const f = font(box(400, 100), box(100, 400));
+  assert.deepEqual(run(f), [100, 6]);
+  // The kept strands follow an edit to the first master.
+  const edited = { ...f, glyphs: { g: { ...f.glyphs.g, layers: { ...f.glyphs.g.layers, Light: bar('Light', box(100, 400)) } } } };
+  assert.deepEqual(run(edited), [6, 400]);
+  // An L that is a T in the first master is refused, and the reason names the layer.
+  const ell = [[0, 0], [400, 0], [400, 100], [100, 100], [100, 500], [0, 500]], tee = [[0, 0], [400, 0], [400, 100], [250, 100], [250, 500], [150, 500], [150, 100], [0, 100]];
+  const apart = font(tee, ell);
+  assert.match(liveLayer(apart.glyphs.g.intermediates.i1, treatmentEnv(apart, 'Light~i1')).skipped[0].reason, /^the skeleton of the glyph has \d branch(es)? in Light~i1 \(\{500\}\) but 3 branches in the first master/);
+});
+
 test('#295 slice 3: live flow strands through the n interpolate, bake and export', async () => {
   const s = createSession({ font: createSampleFont(), glyph: 'n' });
   await runCommand(s, 'apply fillLines n --pattern flow --count 5 --weight 6');

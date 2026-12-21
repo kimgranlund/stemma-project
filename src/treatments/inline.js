@@ -25,6 +25,7 @@
 // centre keeps width / 2 plus one wall from the outline and stays in the ink along every segment,
 // which a channel cut across a counter fails. And the channel's own outline must not fold.
 
+import { firstLayer, layerName } from './firstMaster.js';
 import { newId, unitsPerEmOf, flattenPath, splitTarget } from '../core/model.js';
 import { polygonArea, pointInPolygon, lineIntersection, lineNearest, round2 as round, polygonsCross, segmentsCross } from '../core/geometry.js';
 import { resolveLength } from './inkTrap.js';
@@ -126,20 +127,6 @@ function towardFirst(layer, env) {
     if (found.length) out = [...new Set(found)];
   }
   return keep(byGlyph, key, out);
-}
-
-/** The layer drawn, by name: its master's, or an intermediate layer's ('Light~i1 ({500})'). @param {any} layer @param {any} env */
-const layerName = (layer, env) => env?.sources?.find((/** @type {any} */ s) => s.target === env.layer)?.name ?? env?.master?.name ?? layer.masterId;
-
-/**
- * The glyph's first master's layer, when it is not this one. The layer drawn is the env's (`layer`, such as 'm1~i1'),
- * so an intermediate layer of the first master matches the first too; without it, the layer's own master.
- * @param {any} layer @param {any} env
- */
-function firstLayer(layer, env) {
-  const layers = layer && env?.glyphs?.[layer.glyph]?.layers;
-  const first = layers ? Object.keys(layers)[0] : null;
-  return first && first !== (env?.layer ?? layer.masterId) ? layers[first] : null;
 }
 
 /** @typedef {{ x: number, y: number }} P */
