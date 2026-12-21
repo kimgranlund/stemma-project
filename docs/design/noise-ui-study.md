@@ -28,7 +28,7 @@ Browser support was checked on 21 December 2026, on MDN and, for `@scope`'s engi
 - Scopes mean splitting `src/app.css` into files by area, which touches every rule. `.claude/rules/ui.md` (U1, U4, U5, U6) would have to follow the split, and so would the five tests that read `src/app.css` by name (`test/icons.test.js`, `test/splitCanvas.test.js`, `test/uiColors.test.js`, `test/uiGeometry.test.js`, `test/uiMaterial.test.js`). The `raw-px` and `raw-color` lint checks already walk every stylesheet under `src/`.
 
 **Risks.**
-- Unlayered CSS beats every layer. Stemma injects no stylesheet today; the unlayered sheets would be `src/tokens.css` and `src/colors.css`, which hold custom properties and `color-scheme`, neither of which a recipe sets.
+- Unlayered CSS beats every layer. Stemma injects no stylesheet today; the unlayered sheets would be `src/tokens.css` and `src/colors.css`, which hold custom properties and `color-scheme`, none of whose properties a recipe sets.
 - Layer order outranks specificity across layers. A rule in an earlier section that wins today by specificity, such as the forced-colours block, would lose to a later layer, so each section's place must be checked, not assumed.
 - `@scope` is only newly Baseline. A browser without it drops the whole block, so a missed fallback leaves a pane unstyled.
 
@@ -99,7 +99,7 @@ Browser support was checked on 21 December 2026, on MDN and, for `@scope`'s engi
 
 **Stemma.**
 - One material, Flat, which turns to line under `prefers-contrast: more` and forced colours. Kim decided this on 15 December 2026 (`docs/design/ui-materials.md`).
-- The theme follows the OS only (`docs/design/ui-colors.md`). The generated `src/colors.css` already has forcing classes for every mode (`.light`, `.dark` and their `.contrast-more` twins), and its media rules apply only under `:not(.light):not(.dark)`. What follows media only is the rest: the re-pointing in `src/tokens.css` and the elevation shadows. The appended Display P3 patch needs no change: under a forcing class the two-class rules outrank it.
+- The theme follows the OS only (`docs/design/ui-colors.md`). The generated `src/colors.css` already has forcing classes for every mode (`.light`, `.dark` and their `.contrast-more` twins), and its media rules apply only under `:not(.light):not(.dark)`. What follows media only is the rest: the re-pointing in `src/tokens.css` and the elevation shadows. The appended Display P3 patch needs no change: it never applies under a forcing class, and the two-class rules outrank the P3 `.dark` rule it corrects.
 
 **What moving would cost.**
 - **A theme choice** sets `.light` or `.dark` on the root, which the colour file already obeys. The work is the rest: the re-pointing in `src/tokens.css` is media only (written by `colorsCss()` in `src/ui/uiColors.js`; `scripts/build-tokens.mjs` only joins it in), the elevation shadows follow media, and `cascade()` in `src/ui/uiColors.js` treats a forcing class as never set, so the contrast checks would need to resolve it.
@@ -109,7 +109,7 @@ Browser support was checked on 21 December 2026, on MDN and, for `@scope`'s engi
 - Under a forced `.dark`, the `prefers-contrast: more` rules stop matching unless script also sets `.contrast-more`, so the choice must read the OS's contrast and set both classes.
 
 **Decision card 4: choosing a look.**
-- **A (recommended).** A light, dark or system choice in the File menu, kept in `localStorage` and read before the first paint, as noise's `look.mjs` does. Flat stays the only material. Cost: a Standard PR in `colorsCss()` and `cascade()` in `src/ui/uiColors.js`, with the contrast checks run under each forced class. Risk: medium; the higher-contrast twin must follow the OS under a forced mode.
+- **A (recommended).** A light, dark or system choice in the File menu, kept in `localStorage` and read before the first paint, as noise's `look.mjs` does. Flat stays the only material. Cost: a Standard PR in `colorsCss()` and `cascade()` in `src/ui/uiColors.js` and `tokensCss()` in `src/ui/uiGeometry.js` (the shadows), with the contrast checks run under each forced class. Risk: medium; the higher-contrast twin must follow the OS under a forced mode.
 - **B.** Theme choice plus a material choice (Flat, line, maybe a physical one). Cost: A plus a new parts table per material. Risk: high; it reopens the 15 December decision, and the canvas's marks were tuned for Flat.
 - **C.** Keep following the OS. Cost: none. Risk: a designer cannot check a glyph on the other ground without changing the OS.
 
@@ -151,4 +151,12 @@ Kim allowed copying code from noise on 21 December 2026. Each copied file opens 
 
 ## Decisions
 
+- **2026-12-21. Kim took option A on all five cards.**
+  - **Card 1:** a layer order in `src/app.css`, with no `@scope` and no file split.
+  - **Card 2:** hand-written panels stay. A shared `paramRows(schema)` comes when a second pane needs it, so no work now.
+  - **Card 3:** presence marks in `--agent`, glyph cells first. Locks wait for a design doc of their own.
+  - **Card 4:** a light, dark or system choice, kept in `localStorage`. Flat stays the only material.
+  - **Card 5:** a pure pane-fit function with a slim step, and a grouped rail. It amends the 1048 px decision of 12 December 2026 in `docs/design/screen-layout.md`.
+
+  Card 1 goes first, because cards 3 and 5 restyle `src/app.css` on top of its layers. Card 4 runs beside it, in the colour and geometry builders. Each card's own decision is dated in its home doc when it lands.
 - **2026-12-21. Study all five, copy with a note.** Kim asked for a study of all five parts of noise's UI system: layers and scope, descriptor panels, presence and lock marks, the material and theme switch, and the rail and drawer. Kim also allowed code to be copied from noise when each copied file names its source path and commit. The five cards above are open until Kim answers them; this study changes no code.
