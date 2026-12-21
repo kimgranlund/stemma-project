@@ -28,7 +28,7 @@
 
 import { firstLayer, layerName } from './firstMaster.js';
 import { newId, unitsPerEmOf, flattenPath, splitTarget } from '../core/model.js';
-import { polygonArea, pointInPolygon, lineIntersection, lineNearest, round2 as round, polygonsCross, segmentsCross } from '../core/geometry.js';
+import { polygonArea, pointInPolygon, lineIntersection, lineNearest, round2 as round, polygonsCross, segmentsCross, sideOf } from '../core/geometry.js';
 import { resolveLength } from './inkTrap.js';
 import { shapePaths, partsOfShape, distanceToEdges } from './fillLines.js';
 import { skeletonOf, joinedSkeleton, signature } from './skeleton.js';
@@ -317,7 +317,7 @@ const sourceDrawings = new WeakMap();
 export function betweenMasters(a, b) {
   if (!a || a.outlines.length !== b.outlines.length || a.outlines.some((l, i) => l.length !== b.outlines[i].length)) return null;
   // One order of segments carries from place to place: the next place's is nearly the same, and is sorted again quickly.
-  const order = { last: /** @type {Uint32Array | null} */ (null) };
+  const order = { last: /** @type {Uint32Array | null} */ (null), arrays: /** @type {Sweep | null} */ (null) };
   for (const t of BETWEEN) {
     const tangle = foldsBetween(a.outlines, b.outlines, t, order);
     if (tangle) return { at: tangle, t };
@@ -1688,12 +1688,18 @@ function nearestCrossing(a, ac, b, bc, near) {
  * in the order of their least x, so the first crossing found is the same however the arrays are built.
  * The order can be handed on between calls on the same loops (`was`): it starts from the last one and is mended by
  * insertion, which is quick where little has moved, and gives the same order as a sort.
- * @param {P[][]} a @param {P[][]} b @param {number} t @param {{ last: Uint32Array | null }} [was] @returns {P | null}
+ * @param {P[][]} a @param {P[][]} b @param {number} t @param {{ last: Uint32Array | null, arrays?: Sweep | null }} [was] @returns {P | null}
  */
 function foldsBetween(a, b, t, was) {
   const n = a.reduce((s, l) => s + l.length, 0);
-  const x0 = new Float64Array(n), y0 = new Float64Array(n), x1 = new Float64Array(n), y1 = new Float64Array(n);
-  const loop = new Int32Array(n), at = new Int32Array(n), size = new Int32Array(n);
+  // The arrays are kept between the places of one pair of masters (`was`), since only the blend changes (#737).
+  let s = was?.arrays;
+  if (!s || s.n !== n) {
+    const f = () => new Float64Array(n), k = () => new Int32Array(n);
+    s = { n, x0: f(), y0: f(), x1: f(), y1: f(), lox: f(), hix: f(), loy: f(), hiy: f(), box: new Float64Array(4 * n), loop: k(), at: k(), size: k(), filled: false };
+    if (was) was.arrays = s;
+  }
+  const { x0, y0, x1, y1, lox, hix, loy, hiy, box, loop, at, size } = s;
   let m = 0;
   for (let li = 0; li < a.length; li++) {
     const p = a[li], q = b[li], len = p.length;
@@ -1701,10 +1707,14 @@ function foldsBetween(a, b, t, was) {
       const j = (i + 1) % len;
       x0[m] = p[i].x + t * (q[i].x - p[i].x); y0[m] = p[i].y + t * (q[i].y - p[i].y);
       x1[m] = p[j].x + t * (q[j].x - p[j].x); y1[m] = p[j].y + t * (q[j].y - p[j].y);
-      loop[m] = li; at[m] = i; size[m] = len; m++;
+      m++;
     }
   }
-  const lox = new Float64Array(n), hix = new Float64Array(n), loy = new Float64Array(n), hiy = new Float64Array(n);
+  if (!s.filled) {
+    m = 0;
+    for (let li = 0; li < a.length; li++) for (let i = 0, len = a[li].length; i < len; i++) { loop[m] = li; at[m] = i; size[m] = len; m++; }
+    s.filled = true;
+  }
   for (let i = 0; i < n; i++) { lox[i] = Math.min(x0[i], x1[i]); hix[i] = Math.max(x0[i], x1[i]); loy[i] = Math.min(y0[i], y1[i]); hiy[i] = Math.max(y0[i], y1[i]); }
   const before = (/** @type {number} */ i, /** @type {number} */ j) => lox[i] < lox[j] || (lox[i] === lox[j] && i < j);
   let order;
@@ -1722,13 +1732,18 @@ function foldsBetween(a, b, t, was) {
     order.sort((i, j) => lox[i] - lox[j] || i - j);
   }
   if (was) was.last = order;
-  const side = (/** @type {number} */ px, /** @type {number} */ py, /** @type {number} */ qx, /** @type {number} */ qy, /** @type {number} */ rx, /** @type {number} */ ry) => (qx - px) * (ry - py) - (qy - py) * (rx - px);
-  for (let oi = 0; oi < n; oi++) for (let oj = oi + 1; oj < n; oj++) {
-    const i = order[oi], j = order[oj];
-    if (lox[j] > hix[i]) break;
-    if (hiy[i] < loy[j] || hiy[j] < loy[i]) continue;
-    if (loop[i] === loop[j] && (at[j] === (at[i] + 1) % size[i] || at[i] === (at[j] + 1) % size[i])) continue;
-    if (side(x0[i], y0[i], x1[i], y1[i], x0[j], y0[j]) * side(x0[i], y0[i], x1[i], y1[i], x1[j], y1[j]) < 0 && side(x0[j], y0[j], x1[j], y1[j], x0[i], y0[i]) * side(x0[j], y0[j], x1[j], y1[j], x1[i], y1[i]) < 0) return { x: x0[i], y: y0[i] };
+  // The boxes again in sweep order, side by side, so the inner loop reads them in turn; the pairs are the same, in the
+  // same order, so the same crossing is found first (#737).
+  for (let o = 0; o < n; o++) { const i = order[o]; box[4 * o] = lox[i]; box[4 * o + 1] = hix[i]; box[4 * o + 2] = loy[i]; box[4 * o + 3] = hiy[i]; }
+  for (let oi = 0; oi < n; oi++) {
+    const hx = box[4 * oi + 1], ly = box[4 * oi + 2], hy = box[4 * oi + 3];
+    for (let oj = oi + 1; oj < n; oj++) {
+      if (box[4 * oj] > hx) break;
+      if (hy < box[4 * oj + 2] || box[4 * oj + 3] < ly) continue;
+      const i = order[oi], j = order[oj];
+      if (loop[i] === loop[j] && (at[j] === (at[i] + 1) % size[i] || at[i] === (at[j] + 1) % size[i])) continue;
+      if (sideOf(x0[i], y0[i], x1[i], y1[i], x0[j], y0[j]) * sideOf(x0[i], y0[i], x1[i], y1[i], x1[j], y1[j]) < 0 && sideOf(x0[j], y0[j], x1[j], y1[j], x0[i], y0[i]) * sideOf(x0[j], y0[j], x1[j], y1[j], x1[i], y1[i]) < 0) return { x: x0[i], y: y0[i] };
+    }
   }
   return null;
 }
@@ -1740,3 +1755,8 @@ function foldsBetween(a, b, t, was) {
  * @param {P[][]} loops
  */
 const foldsAt = (/** @type {P[][]} */ loops) => foldsBetween(loops, loops, 0);
+
+/**
+ * The fold sweep's arrays for one count of segments, kept from place to place between one pair of masters (#737).
+ * @typedef {{ n: number, x0: Float64Array, y0: Float64Array, x1: Float64Array, y1: Float64Array, lox: Float64Array, hix: Float64Array, loy: Float64Array, hiy: Float64Array, box: Float64Array, loop: Int32Array, at: Int32Array, size: Int32Array, filled: boolean }} Sweep
+ */

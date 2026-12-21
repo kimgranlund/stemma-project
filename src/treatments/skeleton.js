@@ -382,7 +382,15 @@ function meetOn(line, closed, own, at, dir, J) {
  * @param {any[]} paths @param {number} spacing
  */
 function sampleLoops(paths, spacing) {
-  /** @type {number[]} */ const x = [], y = [], nx = [], ny = [], loop = [], s = [], u = [];
+  // The samples go straight into typed arrays, doubled as they fill (#737).
+  let cap = 1024, n = 0;
+  let x = new Float64Array(cap), y = new Float64Array(cap), nx = new Float64Array(cap), ny = new Float64Array(cap), loop = new Int32Array(cap), s = new Float64Array(cap), u = new Float64Array(cap);
+  /** @template {Float64Array | Int32Array} T @param {T} a @returns {T} */
+  const grown = (a) => { const b = /** @type {T} */ (a instanceof Int32Array ? new Int32Array(2 * cap) : new Float64Array(2 * cap)); b.set(a); return b; };
+  const put = (/** @type {number} */ px, /** @type {number} */ py, /** @type {number} */ qx, /** @type {number} */ qy, /** @type {number} */ l, /** @type {number} */ sv, /** @type {number} */ uv) => {
+    if (n === cap) { x = grown(x); y = grown(y); nx = grown(nx); ny = grown(ny); loop = grown(loop); s = grown(s); u = grown(u); cap *= 2; }
+    x[n] = px; y[n] = py; nx[n] = qx; ny[n] = qy; loop[n] = l; s[n] = sv; u[n] = uv; n++;
+  };
   /** @type {number[]} */ const first = [], count = [], total = [];
   /** @type {{ pts: Vec[], cum: number[] }[]} each loop's whole polyline, with its length to each point */ const flat = [];
   for (const [L, path] of paths.entries()) {
@@ -421,7 +429,7 @@ function sampleLoops(paths, spacing) {
       return Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy) * (180 / Math.PI);
     });
     const anchors = pts.map((_, i) => i).filter((i) => i === 0 || Math.abs(turn[i]) > SHARP);
-    first.push(x.length);
+    first.push(n);
     let arc = 0;
     for (const [ai, i] of anchors.entries()) {
       const j = anchors[(ai + 1) % anchors.length] === 0 && ai === anchors.length - 1 ? m : anchors[ai + 1] ?? m;
@@ -431,11 +439,11 @@ function sampleLoops(paths, spacing) {
         const k = Math.ceil(-turn[i] / FAN) + 1, a = (turn[i] * Math.PI) / 180;
         for (let f = 0; f < k; f++) {
           const t = (a * f) / (k - 1), c = Math.cos(t), sn = Math.sin(t);
-          x.push(pts[i].x); y.push(pts[i].y); nx.push(n1.x * c - n1.y * sn); ny.push(n1.x * sn + n1.y * c); loop.push(L); s.push(arc); u.push(us[i]);
+          put(pts[i].x, pts[i].y, n1.x * c - n1.y * sn, n1.x * sn + n1.y * c, L, arc, us[i]);
         }
       } else {
         const bx = n1.x + n2.x, by = n1.y + n2.y, l = Math.hypot(bx, by) || 1;
-        x.push(pts[i].x); y.push(pts[i].y); nx.push(bx / l); ny.push(by / l); loop.push(L); s.push(arc); u.push(us[i]);
+        put(pts[i].x, pts[i].y, bx / l, by / l, L, arc, us[i]);
       }
       // Evenly along the polyline to the next anchor.
       /** @type {number[]} */ const cum = [0];
@@ -450,17 +458,17 @@ function sampleLoops(paths, spacing) {
         // Each piece of the polyline is straight, so its samples share its normal.
         const na = left((i + q) % m);
         const ua = us[(i + q) % m], ub = (i + q + 1) % m === 0 ? wrap : us[(i + q + 1) % m];
-        x.push(a.x + (b.x - a.x) * t); y.push(a.y + (b.y - a.y) * t); nx.push(na.x); ny.push(na.y); loop.push(L); s.push(arc + d); u.push(ua + (ub - ua) * t);
+        put(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, na.x, na.y, L, arc + d, ua + (ub - ua) * t);
       }
       arc += len;
     }
-    count.push(x.length - first[first.length - 1]);
+    count.push(n - first[first.length - 1]);
     total.push(arc);
     /** @type {number[]} */ const cum = [0];
     for (let i = 0; i < m; i++) { const a = pts[i], b = pts[(i + 1) % m]; cum.push(cum[i] + Math.hypot(b.x - a.x, b.y - a.y)); }
     flat.push({ pts, cum });
   }
-  return { x: Float64Array.from(x), y: Float64Array.from(y), nx: Float64Array.from(nx), ny: Float64Array.from(ny), loop: Int32Array.from(loop), s: Float64Array.from(s), u: Float64Array.from(u), first, count, total, flat, n: x.length };
+  return { x: x.slice(0, n), y: y.slice(0, n), nx: nx.slice(0, n), ny: ny.slice(0, n), loop: loop.slice(0, n), s: s.slice(0, n), u: u.slice(0, n), first, count, total, flat, n };
 }
 
 /** @typedef {ReturnType<typeof sampleLoops>} Samples */
@@ -478,16 +486,38 @@ function balls(S) {
   for (let i = 0; i < n; i++) { if (x[i] < x0) x0 = x[i]; if (x[i] > x1) x1 = x[i]; if (y[i] < y0) y0 = y[i]; if (y[i] > y1) y1 = y[i]; }
   const size = Math.max(x1 - x0, y1 - y0, 1e-6) / 24;
   const W = Math.floor((x1 - x0) / size) + 1, H = Math.floor((y1 - y0) / size) + 1;
-  const head = new Int32Array(W * H).fill(-1), next = new Int32Array(n);
   const cx = (/** @type {number} */ v) => Math.min(W - 1, Math.max(0, Math.floor((v - x0) / size)));
   const cy = (/** @type {number} */ v) => Math.min(H - 1, Math.max(0, Math.floor((v - y0) / size)));
-  for (let i = 0; i < n; i++) { const c = cy(y[i]) * W + cx(x[i]); next[i] = head[c]; head[c] = i; }
+  // Each cell's samples side by side, latest first (#737): the order a list built by pushing each onto its cell's head
+  // reads them in, so ties fall as they did.
+  const cellOf = new Int32Array(n), start = new Int32Array(W * H + 1);
+  // A sample with no place (a coordinate that is not a number) is in no cell, and never found, as before.
+  for (let i = 0; i < n; i++) {
+    const c = cy(y[i]) * W + cx(x[i]);
+    cellOf[i] = c >= 0 ? c : -1;
+    if (c >= 0) start[c + 1]++;
+  }
+  for (let c = 0; c < W * H; c++) start[c + 1] += start[c];
+  const fill = start.slice(0, W * H), id = new Int32Array(n), gxs = new Float64Array(n), gys = new Float64Array(n);
+  for (let i = n - 1; i >= 0; i--) { if (cellOf[i] < 0) continue; const e = fill[cellOf[i]]++; id[e] = i; gxs[e] = x[i]; gys[e] = y[i]; }
+  // And the box round each cell's own samples, which lie along the outline and fill few cells' width: no sample in a
+  // cell is nearer than that box, worked out from the same coordinates, so a cell whose box is no nearer than the
+  // nearest so far holds nothing to find.
+  const box = new Float64Array(4 * W * H);
+  for (let c = 0; c < W * H; c++) {
+    let lx = Infinity, hx = -Infinity, ly = Infinity, hy = -Infinity;
+    for (let e = start[c]; e < start[c + 1]; e++) { lx = Math.min(lx, gxs[e]); hx = Math.max(hx, gxs[e]); ly = Math.min(ly, gys[e]); hy = Math.max(hy, gys[e]); }
+    box[4 * c] = lx; box[4 * c + 1] = hx; box[4 * c + 2] = ly; box[4 * c + 3] = hy;
+  }
+  /** The sample the last search found, or -1. */
+  let nearAt = -1;
   // A cell's edge is computed, so a sample can lie past it by a rounding error.
   const slack = size * 1e-9;
   /**
    * The sample nearest (qx, qy) and no farther than within, other than any at (px, py); at is -1
    * when there is none. A caller only asks whether a sample lies inside its ball, so cells wholly
-   * outside the ball, or farther than the nearest sample so far, are not read (issue #529).
+   * outside the ball, or farther than the nearest sample so far, are not read (issue #529). Returns the distance, and
+   * leaves the sample in nearAt.
    */
   const nearest = (/** @type {number} */ qx, /** @type {number} */ qy, /** @type {number} */ px, /** @type {number} */ py, /** @type {number} */ within) => {
     let best = within * within * (1 + 1e-9), at = -1;
@@ -503,15 +533,17 @@ function balls(S) {
           if (j < 0 || j >= H) continue;
           const ay = Math.max(y0 + j * size - qy, qy - y0 - (j + 1) * size, 0) - slack;
           if (ay > 0 && ay * ay > best) continue;
-          for (let k = head[j * W + i]; k >= 0; k = next[k]) {
-            if (Math.abs(x[k] - px) < 1e-9 && Math.abs(y[k] - py) < 1e-9) continue;
-            const d = (x[k] - qx) ** 2 + (y[k] - qy) ** 2;
-            if (d < best) { best = d; at = k; }
+          const c = j * W + i, from = start[c], end = start[c + 1];
+          if (from === end || Math.max(box[4 * c] - qx, qx - box[4 * c + 1], 0) ** 2 + Math.max(box[4 * c + 2] - qy, qy - box[4 * c + 3], 0) ** 2 >= best) continue;
+          for (let e = from; e < end; e++) {
+            const sx = gxs[e], sy = gys[e], d = (sx - qx) ** 2 + (sy - qy) ** 2;
+            if (d < best && !(Math.abs(sx - px) < 1e-9 && Math.abs(sy - py) < 1e-9)) { best = d; at = id[e]; }
           }
         }
       }
     }
-    return { at, d: Math.sqrt(best) };
+    nearAt = at;
+    return Math.sqrt(best);
   };
   const R = new Float64Array(n), CX = new Float64Array(n), CY = new Float64Array(n), partner = new Int32Array(n).fill(-1);
   const TX = new Float64Array(n), TY = new Float64Array(n), TS = new Float64Array(n);
@@ -522,21 +554,22 @@ function balls(S) {
     // ball that holds no sample cannot shrink, so it would stop too small.
     let r = Math.min(big, 2 * guess), mate = -1;
     /** The search that stopped the growing, kept for the first shrink, which asks the same. */
-    let found = null;
+    let foundAt = -1, foundD = 0;
     while (r < big) {
-      const q = nearest(x[i] + nx[i] * r, y[i] + ny[i] * r, x[i], y[i], r);
-      if (q.at >= 0 && q.d < r) { found = q; break; }
+      const d = nearest(x[i] + nx[i] * r, y[i] + ny[i] * r, x[i], y[i], r);
+      if (nearAt >= 0 && d < r) { foundAt = nearAt; foundD = d; break; }
       r = Math.min(big, 2 * r);
     }
     for (let it = 0; it < 60; it++) {
       const qx = x[i] + nx[i] * r, qy = y[i] + ny[i] * r;
-      const q = (it === 0 && found) || nearest(qx, qy, x[i], y[i], r);
-      if (q.at < 0 || q.d >= r * (1 - 1e-9)) break;
-      const dx = x[q.at] - x[i], dy = y[q.at] - y[i], dn = dx * nx[i] + dy * ny[i];
+      let at, d;
+      if (it === 0 && foundAt >= 0) { at = foundAt; d = foundD; } else { d = nearest(qx, qy, x[i], y[i], r); at = nearAt; }
+      if (at < 0 || d >= r * (1 - 1e-9)) break;
+      const dx = x[at] - x[i], dy = y[at] - y[i], dn = dx * nx[i] + dy * ny[i];
       if (!(dn > 1e-12)) break;
       const r2 = (dx * dx + dy * dy) / (2 * dn);
       if (!(r2 < r)) break;
-      r = r2; mate = q.at;
+      r = r2; mate = at;
     }
     // At a fanned corner every sample sits on one point: the partner is the one facing the ball.
     if (mate >= 0) {
@@ -553,7 +586,7 @@ function balls(S) {
     if (mate >= 0) {
       const L = S.loop[mate], f = S.first[L], c = S.count[L], t = S.total[L];
       let best = Infinity;
-      for (const step of [-1, 1]) {
+      for (let step = -1; step <= 1; step += 2) {
         // The neighbour that side, past any samples on the same point (a fan).
         let k = mate;
         for (let g = 0; g < c && x[k] === x[mate] && y[k] === y[mate]; g++) k = f + ((k - f + step + c) % c);

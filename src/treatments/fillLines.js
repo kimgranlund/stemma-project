@@ -20,7 +20,7 @@
 // mode, because apply's --mode already says live or bake.
 
 import { newId, unitsPerEmOf, flattenPath } from '../core/model.js';
-import { polygonArea, pointInPolygon, polygonsCross, segmentsCross, round2 as round } from '../core/geometry.js';
+import { polygonArea, pointInPolygon, polygonsCross, segmentsCross, round2 as round, sideOf } from '../core/geometry.js';
 import { inkOutline } from '../pathops/index.js';
 import { resolveLength } from './inkTrap.js';
 import { strokeOf, capsOf, endsStay, strokeStem, flowStrands, strandOutline, crossesOut, branchStrands, trimmed } from './flowLines.js';
@@ -495,14 +495,21 @@ function deepestPoint(poly) {
  * the nonzero fill draws as one band.)
  * @param {Vec[]} poly
  */
-function selfCrosses(poly) {
+export function selfCrosses(poly) {
   const n = poly.length;
+  // The points once into flat arrays, and each pair's boxes compared before its sides, since this runs on every strand
+  // every frame (#737). Two edges whose boxes are apart cannot cross, though segmentsCross can read the rounding of two
+  // on one line as a crossing: so they are passed over, and such a strand is no longer refused.
+  const X = new Float64Array(n), Y = new Float64Array(n);
+  for (let i = 0; i < n; i++) { X[i] = poly[i].x; Y[i] = poly[i].y; }
   for (let i = 0; i < n; i++) {
-    const a = poly[i], b = poly[(i + 1) % n];
+    const i2 = (i + 1) % n, ax = X[i], ay = Y[i], bx = X[i2], by = Y[i2];
+    const lx = Math.min(ax, bx), hx = Math.max(ax, bx), ly = Math.min(ay, by), hy = Math.max(ay, by);
     // The next edge shares a point with this one, so the search starts one further on.
     for (let k = 2; k <= LOOP_REACH && k < n - 1; k++) {
-      const j = (i + k) % n;
-      if (segmentsCross(a, b, poly[j], poly[(j + 1) % n])) return true;
+      const j = (i + k) % n, j2 = (j + 1) % n, cx = X[j], cy = Y[j], dx = X[j2], dy = Y[j2];
+      if ((cx < lx && dx < lx) || (cx > hx && dx > hx) || (cy < ly && dy < ly) || (cy > hy && dy > hy)) continue;
+      if (sideOf(ax, ay, bx, by, cx, cy) * sideOf(ax, ay, bx, by, dx, dy) < 0 && sideOf(cx, cy, dx, dy, ax, ay) * sideOf(cx, cy, dx, dy, bx, by) < 0) return true;
     }
   }
   return false;
