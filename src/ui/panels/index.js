@@ -42,6 +42,8 @@ import { groupPanel } from './group.js';
  * @property {string} icon    the rail button's icon: a Phosphor name with a file in src/vendor/phosphor/ and an
  *   `.icon-<name>` rule in src/app.css
  * @property {string} title   the rail button's tooltip
+ * @property {'glyph' | 'font' | 'find'} [railGroup]  the rail group its button joins (layout.js RAIL_GROUPS): work on the
+ *   glyph in view, font-wide work, or find; glyph when left out
  * @property {(el: HTMLElement, ctx: PanelContext) => (void | (() => void))} mount
  *   draw into el while the pane is open; return a function that stops it (ui.effect returns one)
  * @property {'stack' | 'tabs'} [layout]  a group's: its subpanes stacked under headers, or one tab at a time
@@ -51,22 +53,22 @@ import { groupPanel } from './group.js';
 
 /** Layers: what the glyph in view is made of, used together, so stacked. */
 const structure = groupPanel({
-  id: 'structure', label: 'Layers', icon: layers.icon, title: 'Layers: masters and shapes, components and cuts of the glyph in view',
+  id: 'structure', label: 'Layers', icon: layers.icon, title: 'Layers: masters and shapes, components and cuts of the glyph in view', railGroup: 'glyph',
   layout: 'stack', subpanes: [layers, components, treatments], headings: { layers: 'Masters and shapes' },
 });
 /** Metrics: spacing and kerning, read side by side. */
 const metrics = groupPanel({
-  id: 'metrics', label: 'Metrics', icon: spacing.icon, title: 'Metrics: spacing and kerning',
+  id: 'metrics', label: 'Metrics', icon: spacing.icon, title: 'Metrics: spacing and kerning', railGroup: 'glyph',
   layout: 'stack', subpanes: [spacing, kerning],
 });
 /** Masters: the design space, visited one part at a time, so tabs. */
 const designspace = groupPanel({
-  id: 'designspace', label: 'Masters', icon: masters.icon, title: 'Masters: masters and axes, zones and italic',
+  id: 'designspace', label: 'Masters', icon: masters.icon, title: 'Masters: masters and axes, zones and italic', railGroup: 'font',
   layout: 'tabs', subpanes: [masters, zones, italic],
 });
 /** Features: glyph recipes and alternates. */
 const features = groupPanel({
-  id: 'features', label: 'Features', icon: recipes.icon, title: 'Features: glyph recipes and alternates',
+  id: 'features', label: 'Features', icon: recipes.icon, title: 'Features: glyph recipes and alternates', railGroup: 'font',
   layout: 'tabs', subpanes: [recipes, alternates],
 });
 

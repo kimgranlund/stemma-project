@@ -90,6 +90,10 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 .status { position: absolute; left: var(--text-edge); top: var(--text-edge); right: var(--text-edge); pointer-events: none; color: var(--muted); font-size: var(--text-ui); line-height: var(--line-ui); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .rail { display: flex; flex-direction: column; gap: var(--gap-hosted); padding: var(--inset); border-right: var(--border) solid var(--ground-edge); background: var(--ground-face); }
+/* The rail's groups (glyph work, font-wide work, find): the same gap inside a group, a line and the gap again between two. */
+.rail [role="group"] { display: flex; flex-direction: column; gap: var(--gap-hosted); }
+.rail [role="group"]:empty { display: none; }
+.rail [role="group"]:not(:empty) ~ [role="group"]:not(:empty) { padding-block-start: var(--gap-hosted); border-block-start: var(--border) solid var(--ground-edge); }
 .rail button { position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--composite-edge); border: 0; border-radius: var(--radius); padding: var(--inset) 0; color: var(--muted); }
 .rail button .icon { inline-size: var(--icon-lg); block-size: var(--icon-lg); }
 /* Icons only, as Figma's rail: the word stays for assistive tech (.visually-hidden) and shows as the button's title on hover. */
@@ -504,6 +508,7 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 @layer menus {
 /* A recipe is a row: a ready one picks the preview under the list; a blocked one is marked and says why under it. */
 .recipe-error, .recipe.blocked .recipe-status, .recipe.blocked .pane-row > .icon { color: var(--warn); }
+.recipe-list .empty-state code { overflow-wrap: anywhere; } /* the example recipes wrap rather than run past a slim pane */
 .recipe-problems { margin: 0 0 var(--composite-edge); padding-inline-start: var(--slot); color: var(--muted); }
 .recipe-preview { display: block; height: var(--thumb-md); max-width: 100%; margin: var(--inset) auto; }
 .recipe-preview path { fill: var(--ink); }

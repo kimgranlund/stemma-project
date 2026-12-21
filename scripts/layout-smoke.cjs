@@ -6,7 +6,9 @@
 // visible piece of text has 4.5:1 contrast with what is behind it; the rail
 // opens and closes its pane; the panes resize within their ranges by pointer
 // and by keyboard; the canvas (at least 400 px) and the header (nothing cut off)
-// at 1440, 1280, 1024 and 720 px wide with the rail open and closed; on a narrow
+// at 1440, 1280, 1024 and 720 px wide with the rail open and closed; the pane fit,
+// full at 1048 px, slim from 1047 to 968 and floating at 967, keeping a width the
+// person set; the rail's three groups and their Tab order; on a narrow
 // window the right pane folds behind the Agent button; ⌘K goes to a glyph and
 // runs a command; and a decision arrives as a full card,
 // shrinks to a link with an "1 open" chip when the person sends a message,
@@ -57,6 +59,70 @@ async function run(browser, scheme) {
     const line = `${scheme} ${width}×800: canvas ${open.w}×${open.h} with the rail open, ${closed.w}×${closed.h} closed, header ${bar ? `${bar} px cut off` : 'fits'}`;
     if (open.w < 400 || bar > 0) fail(line); else console.log(`ok ${line}`);
   }
+
+  // The rail's groups: glyph work, font-wide work and find, labelled, a line between two, and Tab goes down the rail.
+  const groups = await page.evaluate(() => [...document.querySelectorAll('.rail [role="group"]')].map((g) => ({
+    label: g.getAttribute('aria-label'), items: [...g.querySelectorAll('[data-rail]')].map((b) => b.dataset.rail), line: parseFloat(getComputedStyle(g).borderTopWidth),
+  })));
+  const order = ['glyphs', 'selection', 'structure', 'metrics', 'designspace', 'features', 'find'];
+  // Reached by the keyboard, from the header's last button: the rail's buttons were clicked above, and Tab on a
+  // control focused by a click steps through points instead (src/canvas/selectTool.js).
+  await page.keyboard.press('Shift');
+  await page.evaluate(() => [...document.querySelectorAll('header.bar button')].filter((b) => b.offsetParent).at(-1).focus());
+  const tabbed = [];
+  for (let i = 0; i < order.length; i++) { await page.keyboard.press('Tab'); tabbed.push(await page.evaluate(() => document.activeElement?.dataset.rail ?? null)); }
+  const groupsOk = JSON.stringify(groups.map((g) => [g.label, g.items])) === JSON.stringify([['Glyph work', order.slice(0, 4)], ['Font-wide work', order.slice(4, 6)], ['Find', ['find']]])
+    && groups[0].line === 0 && groups[1].line > 0 && groups[2].line > 0;
+  if (!groupsOk || JSON.stringify(tabbed) !== JSON.stringify(order)) fail(`${scheme}: rail groups ${JSON.stringify(groups)}, Tab order ${tabbed.join(' ')}`);
+  else console.log(`ok ${scheme}: the rail groups ${groups.map((g) => `${g.label} (${g.items.length})`).join(', ')}, a line between groups, and Tab goes ${tabbed.join(', ')}`);
+
+  // The pane fit (paneFit in src/ui/layout.js): full over 1047 px, then slim (each pane the person has not dragged at
+  // its slim width, both still beside the canvas), then float under 968 px.
+  const fitAt = async (width) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.waitForTimeout(60);
+    return page.evaluate(() => {
+      const w = (id) => Math.round(document.getElementById(id).getBoundingClientRect().width);
+      const L = document.getElementById('layout');
+      return { fit: L.dataset.paneFit, narrow: L.classList.contains('narrow'), left: w('left-pane'), right: w('right-pane'), canvas: w('canvas-wrap') };
+    });
+  };
+  const fits = { 1048: await fitAt(1048), 1047: await fitAt(1047), 1000: await fitAt(1000), 968: await fitAt(968), 967: await fitAt(967) };
+  const want = { 1048: ['full', 240, 360], 1047: ['slim', 200, 320], 1000: ['slim', 200, 320], 968: ['slim', 200, 320], 967: ['float', 240] };
+  const fitBad = Object.entries(want).filter(([w, [fit, left, right]]) => {
+    const f = fits[w];
+    return f.fit !== fit || f.narrow !== (fit === 'float') || f.left !== left || (right !== undefined && f.right !== right) || (fit !== 'float' && f.canvas < 400);
+  });
+  if (fitBad.length) fail(`${scheme}: pane fit ${JSON.stringify(fits)}`);
+  else console.log(`ok ${scheme}: the panes stand full at 1048 px, slim at 1047 to 968 (canvas ${fits[1000].canvas} px at 1000, ${fits[968].canvas} at 968), and float at 967`);
+  // A width the person set is kept: one keyboard step on the slim left pane, and it stays 208 px at any fit.
+  await fitAt(1000);
+  await page.focus('[data-resize="left"]');
+  await page.keyboard.press('ArrowRight');
+  const kept = { 1000: await fitAt(1000), 1010: await fitAt(1010), 1040: await fitAt(1040) };
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('stemma.layout.v1')));
+  if (kept[1000].left !== 208 || kept[1010].left !== 208 || kept[1010].right !== 320 || kept[1040].fit !== 'full' || kept[1040].left !== 208 || kept[1040].right !== 360 || !stored.sized.left || stored.sized.right || stored.right !== 360) {
+    fail(`${scheme}: a set width ${JSON.stringify(kept)}, saved ${JSON.stringify(stored)}`);
+  } else console.log(`ok ${scheme}: a width the person set stays 208 px through slim and full, the slim right pane takes its saved 360 again once 208 + 360 fit (1040 px)`);
+  // A key step that leaves no room refits at once: End on the left edge at 1000 px floats the panes.
+  await fitAt(1000);
+  await page.focus('[data-resize="left"]');
+  await page.keyboard.press('End');
+  const byKey = await page.evaluate(() => document.getElementById('layout').dataset.paneFit);
+  if (byKey !== 'float') fail(`${scheme}: End on the left edge at 1000 px left the fit ${byKey}, want float`);
+  else console.log(`ok ${scheme}: a 360 px left pane at 1000 px floats the panes as soon as End sets it`);
+  // And a drag refits when it ends, not before: dragged out to 360 px, the panes float once the pointer is up.
+  await page.evaluate(() => stemma.layout.setWidth('left', 200));
+  const edge = await page.locator('[data-resize="left"]').boundingBox();
+  await page.mouse.move(edge.x + 3, edge.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(edge.x + 200, edge.y + 200, { steps: 4 });
+  const midDrag = await page.evaluate(() => document.getElementById('layout').dataset.paneFit);
+  await page.mouse.up();
+  const byDrag = await page.evaluate(() => document.getElementById('layout').dataset.paneFit);
+  if (midDrag !== 'slim' || byDrag !== 'float') fail(`${scheme}: a drag at 1000 px: ${midDrag} while dragging, ${byDrag} after, want slim then float`);
+  else console.log(`ok ${scheme}: a drag at 1000 px stays slim under the pointer and floats the panes when it ends`);
+  await page.evaluate(() => stemma.layout.setWidth('left', 240));
 
   // Narrow windows: the panes float, and the right pane opens from the Agent button and closes with Escape.
   await page.setViewportSize({ width: 720, height: 800 });

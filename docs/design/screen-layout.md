@@ -14,7 +14,7 @@ The window is a 44 px header over four columns: the rail, its pane, the canvas a
 | Region | Holds | Size |
 |---|---|---|
 | Header | Stemma file menu, project name, the six scene buttons, Saved dot, the Problems bell, undo and redo | 44 px high |
-| Rail | Glyphs, Selection, Layers, Metrics, Masters, Features and Find. Clicking one opens its pane; clicking it again closes it | 48 px wide |
+| Rail | Glyphs, Selection, Layers, Metrics, Masters, Features and Find, in three groups: glyph work, font-wide work and find. Clicking one opens its pane; clicking it again closes it | 48 px wide |
 | Left pane | The open rail item. The selection's numbers are pinned at its foot, with the same point in the other masters | 240 px, 160 to 360 |
 | Canvas | The scene. In Letter, Line and Masters the master axis (masters, All masters, Fit) floats at its bottom | The rest |
 | Right pane | Tabs: Chat, Decisions, Changes, Problems | 360 px, 280 to 480 |
@@ -81,13 +81,18 @@ Arrow keys choose, Enter runs, Escape or a click outside closes. Nothing here ed
 
 ## Narrow windows
 
-Below 1048 px of window width (48 rail + 240 + 360 start widths + 400 px of canvas), the layout goes narrow:
+How the window holds the two panes is the pane fit (`paneFit` in `src/ui/layout.js`), one of three:
 
-- The left pane floats over the canvas instead of taking its width.
-- The right pane folds away behind an **Agent** button in the header. Agent opens it over the canvas, and Escape inside it or Agent again closes it. A new chat line while it is folded puts a dot on Agent, and anything that asks for a tab (a decision's link, the Problems bell) opens it.
-- The header drops the font's name and the ⌘K label, and below 860 px the scene buttons tighten, so nothing is cut off at 720 px.
+- **Full.** Over 1047 px (48 rail + 240 + 360 start widths + 400 px of canvas), the panes stand beside the canvas at their widths, as they always have. Below it they still do while 400 px of canvas stays between them, which a person who dragged both panes narrow gets.
+- **Slim.** Otherwise, while it keeps 400 px of canvas, each pane the person has not dragged takes its slim width, 200 px on the left and 320 px on the right, and both stay beside the canvas: at the start widths, from 1047 down to 968 px. A width the person dragged is never changed to make room.
+- **Float.** Below that, the layout goes narrow:
+  - The left pane floats over the canvas instead of taking its width.
+  - The right pane folds away behind an **Agent** button in the header. Agent opens it over the canvas, and Escape inside it or Agent again closes it. A new chat line while it is folded puts a dot on Agent, and anything that asks for a tab (a decision's link, the Problems bell) opens it.
+  - The header drops the font's name and the ⌘K label, and below 860 px the scene buttons tighten, so nothing is cut off at 720 px.
 
-Measured in Chromium at 800 px high: the canvas is 672 px wide at 720 and 976 px at 1024, whether the rail is open or not.
+The fit counts the left pane whether the rail is open or not, so opening the rail never moves the right pane. It is worked out when the page loads, when the window resizes and when a drag or a key step sets a width, never during a drag.
+
+Measured in Chromium at 800 px high, at the start widths: with the rail open the canvas is 400 px wide at 1048 (full), 400 at 968 and 456 at 1024 (slim), and 672 px at 720 (float, whether the rail is open or not).
 
 ## Decision cards
 
@@ -127,7 +132,7 @@ The agent asks with its `ask` tool (CLI `ask {json}`): a question, 2 to 6 choice
 
 `test/questions.test.js` runs `ask` and `answer` against a real session: refusals (an address read back part by part), answering by number or label with fields and a comment, answering in the person's own words, variants accepted and rejected, the canvas marks and the tag context; `test/decisions.test.js` checks what the agent is told when the person settles its proposal. `scripts/questions-smoke.cjs` checks the cards, the pinned thread, the marks, the ghost, tagging, a one-click answer and an answer in words in Chromium in both themes.
 
-`test/decisions.test.js` runs the card states against a real session: arrive, shrink, expand, apply, partial accept, stale, reject from the CLI and the agent, exports, another project opening, Undo binding and undo and redo, and the pane width limits and saved layout. `scripts/layout-smoke.cjs` drives the page in Chromium in the light and the dark theme: the rail, the resizers by pointer and keyboard, canvas sizes at 1440, 1280, 1024 and 720 px, the decision flow, and 4.5:1 contrast for every visible piece of text in every tab and pane.
+`test/decisions.test.js` runs the card states against a real session: arrive, shrink, expand, apply, partial accept, stale, reject from the CLI and the agent, exports, another project opening, Undo binding and undo and redo, and the pane width limits and saved layout. `scripts/layout-smoke.cjs` drives the page in Chromium in the light and the dark theme: the rail, the resizers by pointer and keyboard, canvas sizes at 1440, 1280, 1024 and 720 px, the pane fit at 1048, 1047, 1000, 968 and 967 px with a width the person set kept, the rail's groups and their Tab order, the decision flow, and 4.5:1 contrast for every visible piece of text in every tab and pane.
 
 ## Decisions
 
@@ -193,3 +198,10 @@ The agent asks with its `ask` tool (CLI `ask {json}`): a question, 2 to 6 choice
 - **2026-12-19. A list row that moves keeps focus in Safari too (#638; accepted by Kim on 20 December 2026).** Solid moves the rows of a keyed list with `moveBefore`, which keeps focus. WebKit 27.2 has none (checked 19 December 2026), so a Kerning value that moved its row in the value sort dropped focus to the page. `src/ui/rowFocus.js` adds a `moveBefore` where the browser has none: it moves the element and puts focus back if the move dropped it. One place covers every keyed list, and the vendored Solid stays as it ships. One limit stays: if someone else's change moves the row while a value is typed and not yet entered, WebKit fires no `change` on leaving the field, so that value is not saved.
 - **2026-12-19. The Kerning pane draws its pairs a page at a time (#556; accepted by Kim on 20 December 2026).** With 5,000 pairs the pane built every row when it opened, which took 0.6 to 0.9 s when the issue was filed and 0.22 s on a faster Mac; there it now takes 0.03 s. It now draws 100 and adds 100 each time the list's end comes within 600 px of the view. Rows already drawn stay, so keyboard focus, Tab order and Delete's move to the next row work as before, and the rows drawn are always the first ones. A sliding window, as the Glyphs cells use, was set aside: it would remove the row that has focus. Find, sorting and the count read every pair, and the table says how many rows it has (`aria-rowcount`). When an edit, here or by the agent, moves the row that has focus past the drawn rows, the list draws as far as that row, so it keeps focus. The list gets shorter again only with a new search or sort. The browser's own find sees only the drawn rows.
 - **2026-12-19. The Samples popover keeps focus, and moves between halves in one click (#559, #560).** Sample rows are keyed by name, so a Recall updates its row in place and focus stays on it; Delete passes focus to the next row's Delete, or when none is left to the Name field (the popover itself while that field is disabled); a held Enter's repeats are ignored in the list, so it deletes one sample, not all of them; and "Back to the text before the recall" passes it to the row that was recalled. With both halves on Proof, a click on the other half's Samples button moves the open popover there, since the browser's own toggle would close it. A click on the button it is already under still closes it.
+- **2026-12-21. A slim step between beside and float, and the rail in three groups (Kim's option A on card 5 of `docs/design/noise-ui-study.md`).** This amends the 12 December breakpoint. Between 968 and 1047 px the panes used to float and the right pane folded behind Agent, though the canvas had room for both slimmer. Now the panes take one of three fits (`paneFit` in `src/ui/layout.js`, on the model of noise's `paneFit` in `ui/views/shell-model.mjs` at 255a03ea, with Stemma's own widths and floor): full, slim or float, as "Narrow windows" above says. The 400 px canvas floor and the 1048 px edge of full are unchanged.
+  - **The slim widths come from measuring each pane in Chromium.** At 200 px on the left only the Recipes tab's empty state ran past the pane, under 216 px; its example recipes now wrap. The right pane's four tabs cut nothing at 280, 320 or 360 px. 200 is the left start width less a sixth, as noise slims its pane; 320 keeps 40 px over the right pane's floor.
+  - **A width the person dragged is never changed to make room.** The saved layout keeps which widths were set (`sized`); a layout saved before this counts a width off its start as set. A pane the person dragged keeps its width in every fit, and the other one alone slims, or both float.
+  - **The fit is worked out on load, on a window resize and after a drag or a key step, never during a drag,** so a pane never jumps from beside the canvas to over it under the pointer.
+  - **The fit counts the left pane even when the rail is closed,** as the 1048 px breakpoint did, so opening the rail never moves the right pane.
+  - **The rail's groups are glyph work (Glyphs, Selection, Layers, Metrics), font-wide work (Masters, Features) and find (Find).** Each is a `role="group"` with a label, with a line between two groups. A panel names its group (`railGroup` in `src/ui/panels/index.js`). The buttons keep their order, so Tab and the screen reader go down the rail as before. Spacing and kerning count as glyph work, since both panes show the glyph in view.
+  - **Known: the bar at the canvas foot is 620 px wide and is cut off on a narrower canvas.** It already was between 1048 and 1267 px at the start widths; the slim step adds 968 to 1047. A follow-up should wrap or shorten it, rather than raise the 400 px floor, which is Kim's.
