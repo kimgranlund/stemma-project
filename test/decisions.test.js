@@ -133,13 +133,13 @@ test('pane widths are clamped and the saved layout is checked field by field', (
   assert.equal(clampWidth('right', NaN), PANES.right.start);
   const mem = new Map();
   const storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
-  assert.deepEqual(readLayout(storage), { left: 240, right: 360, rail: 'glyphs', tab: 'chat' });
+  assert.deepEqual(readLayout(storage), { left: 240, right: 360, sized: { left: false, right: false }, rail: 'glyphs', tab: 'chat' });
   writeLayout(storage, { left: 500, right: 100, rail: null, tab: 'changes' });
-  assert.deepEqual(readLayout(storage), { left: 360, right: 280, rail: null, tab: 'changes' });
+  assert.deepEqual(readLayout(storage), { left: 360, right: 280, sized: { left: true, right: true }, rail: null, tab: 'changes' });
   storage.setItem('stemma.layout.v1', '{not json');
-  assert.deepEqual(readLayout(storage), { left: 240, right: 360, rail: 'glyphs', tab: 'chat' });
+  assert.deepEqual(readLayout(storage), { left: 240, right: 360, sized: { left: false, right: false }, rail: 'glyphs', tab: 'chat' });
   storage.setItem('stemma.layout.v1', JSON.stringify({ rail: 'nope', tab: 'nope' }));
-  assert.deepEqual(readLayout(storage), { left: 240, right: 360, rail: 'glyphs', tab: 'chat' });
+  assert.deepEqual(readLayout(storage), { left: 240, right: 360, sized: { left: false, right: false }, rail: 'glyphs', tab: 'chat' });
 });
 
 test('settling the agent\'s own proposal tells the agent what happened; the person\'s own proposals tell it nothing', async () => {

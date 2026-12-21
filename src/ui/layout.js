@@ -2,17 +2,18 @@
 // resizers, and the right pane's tabs (docs/design/screen-layout.md). No
 // geometry lives here; it only shows, hides and sizes parts of the page.
 //
-// The pure helpers (clampWidth, readLayout, writeLayout) run in Node tests.
+// The pure helpers (clampWidth, readLayout, writeLayout, paneFit, shownWidth, widestBeside) run in Node tests.
 
 import { childController } from './redraw.js';
 import { nextIndex, modified } from './controls.js';
 import { pageStorage } from '../core/pageStorage.js';
 
+/** Each pane's range, start width and slim width (the width an undragged pane takes in a slim fit, paneFit). */
 export const PANES = {
-  left: { min: 160, max: 360, start: 240 },
-  right: { min: 280, max: 480, start: 360 },
+  left: { min: 160, max: 360, start: 240, slim: 208 },
+  right: { min: 280, max: 480, start: 360, slim: 320 },
 };
-/** The rail items written into index.html; panels from src/ui/panels/ join them after Selection. */
+/** The rail items written into index.html; panels from src/ui/panels/ join them, each in its rail group. */
 export const RAIL_ITEMS = ['glyphs', 'selection', 'find'];
 /** What the rail items in index.html show, for the UI manifest the agent reads (src/ui/uiManifest.js); titles match index.html (test/uiContext.test.js). */
 export const RAIL_INFO = {
@@ -28,8 +29,15 @@ export const TAB_INFO = {
   changes: { label: 'Changes', title: 'The undo history, newest first, and the chat\'s tool calls as a script' },
   problems: { label: 'Problems', title: 'Errors the app and the chat recorded, and the problem report' },
 };
-/** The widest window that floats the panes: 48 + 240 + 360 + 400 px of canvas is 1048. */
-export const NARROW_MAX = 1047;
+/** The rail's width (--rail-w) and the narrowest canvas between the panes, round 3's floor for a letter (screen-layout.md). */
+const RAIL_W = 48;
+const CANVAS_MIN = 400;
+/** How far the pointer moves sideways on a pane's edge, in px, before the press is a drag. */
+const DRAG_MIN = 3;
+/** The widest window whose panes may slim or float: 48 + 240 + 360 + 400 px of canvas is 1048. */
+export const NARROW_MAX = RAIL_W + PANES.left.start + PANES.right.start + CANVAS_MIN - 1;
+/** The rail's groups, top to bottom, by data-rail-group in index.html; a panel names its group (railGroup). */
+export const RAIL_GROUPS = ['glyph', 'font', 'find'];
 const KEY = 'stemma.layout.v1';
 
 /** A pane width kept inside its range; anything not a number gives the start width. */
@@ -44,12 +52,62 @@ export function readLayout(storage, items = RAIL_ITEMS) {
   let raw = null;
   try { raw = JSON.parse(storage?.getItem(KEY) ?? 'null'); } catch { raw = null; }
   const r = raw && typeof raw === 'object' ? raw : {};
+  const left = clampWidth('left', r.left), right = clampWidth('right', r.right);
+  // sized: the widths the person dragged. A layout saved before it was kept counts a width off its start as dragged.
+  const sized = (side, px) => (typeof r.sized?.[side] === 'boolean' ? r.sized[side] : px !== PANES[side].start);
   return {
-    left: clampWidth('left', r.left),
-    right: clampWidth('right', r.right),
+    left,
+    right,
+    sized: { left: sized('left', left), right: sized('right', right) },
     rail: items.includes(r.rail) ? r.rail : r.rail === null ? null : 'glyphs',
     tab: TABS.includes(r.tab) ? r.tab : 'chat',
   };
+}
+
+/**
+ * How a window holds the two panes (the pane fit; docs/design/screen-layout.md, 21 December 2026): 'full', beside
+ * the canvas at their widths; 'slim', beside it with each pane the person has not dragged at its slim width; 'float',
+ * over the canvas. A window wider than NARROW_MAX is always full. Below it the panes stand beside the canvas as long
+ * as 400 px of canvas stays between them, counting the left pane whether it is open or not, so opening the rail
+ * never moves the right pane; a width the person dragged is never changed to make room.
+ * Modelled on paneFit in noise ui/views/shell-model.mjs at 255a03ea, with Stemma's own widths and floor.
+ * @param {number} width  the window's width in px
+ * @param {{ left: number, right: number, sized?: { left?: boolean, right?: boolean } }} panes
+ * @returns {'full' | 'slim' | 'float'}
+ */
+export function paneFit(width, { left, right, sized = {} }) {
+  if (width > NARROW_MAX) return 'full';
+  const room = width - RAIL_W - CANVAS_MIN;
+  if (left + right <= room) return 'full';
+  return shownWidth('left', left, 'slim', sized.left) + shownWidth('right', right, 'slim', sized.right) <= room ? 'slim' : 'float';
+}
+
+/**
+ * The width a pane is drawn at in a fit: its slim width in a slim fit unless the person dragged it, else its own.
+ * @param {'left' | 'right'} side
+ * @param {number} px  the pane's kept width
+ * @param {'full' | 'slim' | 'float' | undefined} fit
+ * @param {boolean} [sized]  whether the person dragged it
+ * @returns {number}
+ */
+export function shownWidth(side, px, fit, sized = false) {
+  return fit === 'slim' && !sized ? Math.min(px, PANES[side].slim) : px;
+}
+
+/**
+ * The widest the person can make a pane by dragging or keys. Beside the canvas in a window that may slim or float, it
+ * stops where the canvas reaches its floor with the other pane as narrow as a slim fit makes it: a wider one would
+ * float the panes, and the right pane would vanish while it was being resized.
+ * @param {'left' | 'right'} side
+ * @param {number} width  the window's width in px
+ * @param {{ left: number, right: number, sized?: { left?: boolean, right?: boolean } }} panes
+ * @returns {number}
+ */
+export function widestBeside(side, width, panes) {
+  const { max } = PANES[side];
+  if (width > NARROW_MAX || paneFit(width, panes) === 'float') return max;
+  const other = side === 'left' ? 'right' : 'left';
+  return Math.min(max, width - RAIL_W - CANVAS_MIN - shownWidth(other, panes[other], 'slim', panes.sized?.[other]));
 }
 
 /**
@@ -67,14 +125,15 @@ export function writeLayout(storage, layout) {
 }
 
 /**
- * Add a rail button and a pane section for each panel (src/ui/panels/), after Selection.
+ * Add a rail button and a pane section for each panel (src/ui/panels/): the button in the panel's rail group, the
+ * section after Selection's.
  * Returns each panel's body element and its header's count and actions by id. The panels' own code mounts into these.
  */
 function addPanels(root, panels) {
   const rail = root.querySelector('.rail');
   const body = root.querySelector('#left-pane .pane-body');
   const doc = root.ownerDocument ?? root;
-  let afterButton = rail.querySelector('[data-rail="selection"]');
+  const glyphWork = rail.querySelector('[data-rail-group="glyph"]');
   let afterPane = body.querySelector('[data-pane="selection"]');
   const bodies = {};
   /** @type {Record<string, { count: HTMLElement, actions: HTMLElement }>} */
@@ -89,7 +148,8 @@ function addPanels(root, panels) {
     const icon = doc.createElement('span'); icon.setAttribute('aria-hidden', 'true'); icon.className = `icon icon-${p.icon}`;
     const label = doc.createElement('span'); label.className = 'visually-hidden'; label.textContent = p.label;
     b.append(icon, label);
-    afterButton.after(b); afterButton = b;
+    // A panel joins its rail group, after the items already there (glyph work, after Selection, by default).
+    (rail.querySelector(`[data-rail-group="${p.railGroup ?? 'glyph'}"]`) ?? glyphWork).append(b);
     const sec = doc.createElement('section');
     sec.className = 'pane'; sec.dataset.pane = p.id; sec.setAttribute('aria-label', p.label); sec.hidden = true;
     // The pane's header (docs/design/ui-components.md, "Pane anatomy"): its title, then a count and actions the panel
@@ -166,34 +226,57 @@ export function mountLayout({ root = document, storage = pageStorage(), panels =
     if (mounted !== name) { try { stop?.(); } catch (err) { console.error(`panel ${name}: stop failed`, err); } return; }
     stopPanel = stop;
   }
-  const save = () => writeLayout(storage, state);
+  // The fit is the window's, not the person's: it is worked out again on every load, never kept.
+  const save = () => { const { fit, narrow, ...kept } = state; writeLayout(storage, kept); };
 
   // ---------------------------------------------------------------- widths
+  /** The width a pane is drawn at: its own, or its slim width in a slim fit. The kept width never changes for a fit. */
+  const shown = (side) => shownWidth(side, state[side], state.fit, state.sized[side]);
+  const view = layout.ownerDocument?.defaultView ?? null;
+  const widest = (side) => (view ? widestBeside(side, view.innerWidth, state) : PANES[side].max);
+  function showWidth(side) {
+    const px = shown(side);
+    layout.style.setProperty(`--${side}-pane`, `${px}px`);
+    const sep = $(`[data-resize="${side}"]`);
+    sep.setAttribute('aria-valuenow', String(px));
+    sep.setAttribute('aria-valuemin', PANES[side].min);
+    sep.setAttribute('aria-valuemax', widest(side));
+    sep.setAttribute('aria-valuetext', `${px} pixels wide`);
+  }
+  /** Set a pane's width: from then on no fit changes it. */
   function setWidth(side, px) {
     state[side] = clampWidth(side, px);
-    layout.style.setProperty(`--${side}-pane`, `${state[side]}px`);
-    const sep = $(`[data-resize="${side}"]`);
-    sep.setAttribute('aria-valuenow', state[side]);
-    sep.setAttribute('aria-valuemin', PANES[side].min);
-    sep.setAttribute('aria-valuemax', PANES[side].max);
-    sep.setAttribute('aria-valuetext', `${state[side]} pixels wide`);
+    state.sized[side] = true;
+    showWidth(side);
+  }
+  /** Resize a pane by a drag or a key, as far as it can stand beside the canvas. The width it already has sets nothing. */
+  function resizeTo(side, px) {
+    const to = clampWidth(side, Math.min(px, widest(side)));
+    if (to !== shown(side)) setWidth(side, to);
   }
   for (const side of ['left', 'right']) {
-    setWidth(side, state[side]);
+    showWidth(side);
     const sep = $(`[data-resize="${side}"]`);
     // The left pane grows to the right; the right pane grows to the left.
     const sign = side === 'left' ? 1 : -1;
     sep.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       sep.setPointerCapture(e.pointerId);
-      const x0 = e.clientX, w0 = state[side];
+      const x0 = e.clientX, w0 = shown(side);
       layout.classList.add('resizing');
       // One drag's listeners share a signal: whichever of up and cancel comes first removes all three.
       const drag = childController(signal);
-      const move = (ev) => { setWidth(side, w0 + sign * (ev.clientX - x0)); onResize(); };
+      let dragging = false; // a press that slips a pixel or two is not a drag, and must not count the width as set
+      const move = (ev) => {
+        const dx = ev.clientX - x0;
+        if (!dragging && Math.abs(dx) < DRAG_MIN) return;
+        dragging = true;
+        resizeTo(side, w0 + sign * dx); onResize();
+      };
       const up = () => {
         drag.abort();
         layout.classList.remove('resizing');
+        refit(); // after the drag, not during it: a pane never jumps from beside the canvas to over it under the pointer
         save();
       };
       sep.addEventListener('pointermove', move, { signal: drag.signal });
@@ -203,13 +286,13 @@ export function mountLayout({ root = document, storage = pageStorage(), panels =
     sep.addEventListener('keydown', (e) => {
       const step = e.shiftKey ? 40 : 8;
       let w = null;
-      if (e.key === 'ArrowRight') w = state[side] + sign * step;
-      else if (e.key === 'ArrowLeft') w = state[side] - sign * step;
+      if (e.key === 'ArrowRight') w = shown(side) + sign * step;
+      else if (e.key === 'ArrowLeft') w = shown(side) - sign * step;
       else if (e.key === 'Home') w = PANES[side].min;
       else if (e.key === 'End') w = PANES[side].max;
       if (w == null) return;
       e.preventDefault();
-      setWidth(side, w); save(); onResize();
+      resizeTo(side, w); refit(); save(); onResize();
     }, { signal });
   }
 
@@ -281,8 +364,9 @@ export function mountLayout({ root = document, storage = pageStorage(), panels =
     new MutationObserver(() => { if (state.tab !== 'chat') badge('chat', true); }).observe(log, { childList: true });
   }
 
-  // ---------------------------------------------------------------- narrow windows
-  // Below NARROW_MAX px the panes float over the canvas; the right pane opens from the Agent button.
+  // ---------------------------------------------------------------- the pane fit
+  // Below NARROW_MAX px the panes slim, then float over the canvas (paneFit); floating, the right pane opens from the
+  // Agent button.
   const agentBtn = $('#agent-toggle');
   const right = $('#right-pane');
   let agentOpen = false;
@@ -306,13 +390,25 @@ export function mountLayout({ root = document, storage = pageStorage(), panels =
     lines.observe(log, { childList: true });
     signal.addEventListener('abort', () => lines.disconnect(), { once: true });
   }
-  const mq = typeof matchMedia === 'function' ? matchMedia(`(max-width: ${NARROW_MAX}px)`) : null;
-  if (mq) { setNarrow(mq.matches); mq.addEventListener('change', (e) => setNarrow(e.matches), { signal }); }
+  /** Fit the panes to the window: on mounting, when the window resizes and when a pane's width is set. */
+  function refit() {
+    if (!view) return;
+    const fit = paneFit(view.innerWidth, state);
+    if (fit === state.fit) { showWidth('left'); showWidth('right'); return; } // the widest each can go follows the window
+    const wasFloat = state.fit === 'float';
+    state.fit = fit;
+    layout.dataset.paneFit = fit;
+    showWidth('left'); showWidth('right');
+    if (state.narrow === undefined || wasFloat !== (fit === 'float')) setNarrow(fit === 'float');
+    onResize();
+  }
+  refit();
+  view?.addEventListener('resize', refit, { signal });
 
   openPane(state.rail);
   selectTab(state.tab);
   /** Show the right pane on a narrow window (a no-op when it is docked). */
   function showAgent() { if (state.narrow) setAgentOpen(true); }
   // Asking for a tab from elsewhere (a decision's link, the bell) shows the right pane on a narrow window.
-  return { state, openPane, selectTab: (name, o) => { showAgent(); selectTab(name, o); }, badge, setWidth, showAgent, setAgentOpen, dispose: () => { ac.abort(); stopMounted(); } };
+  return { state, openPane, selectTab: (name, o) => { showAgent(); selectTab(name, o); }, badge, setWidth: (side, px) => { setWidth(side, px); refit(); }, showAgent, setAgentOpen, dispose: () => { ac.abort(); stopMounted(); } };
 }

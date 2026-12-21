@@ -6,7 +6,9 @@
 // visible piece of text has 4.5:1 contrast with what is behind it; the rail
 // opens and closes its pane; the panes resize within their ranges by pointer
 // and by keyboard; the canvas (at least 400 px) and the header (nothing cut off)
-// at 1440, 1280, 1024 and 720 px wide with the rail open and closed; on a narrow
+// at 1440, 1280, 1024 and 720 px wide with the rail open and closed; the pane fit,
+// full at 1048 px, slim from 1047 to 976 and floating at 975, keeping a width the
+// person set; the rail's three groups and their Tab order; on a narrow
 // window the right pane folds behind the Agent button; ⌘K goes to a glyph and
 // runs a command; and a decision arrives as a full card,
 // shrinks to a link with an "1 open" chip when the person sends a message,
@@ -57,6 +59,105 @@ async function run(browser, scheme) {
     const line = `${scheme} ${width}×800: canvas ${open.w}×${open.h} with the rail open, ${closed.w}×${closed.h} closed, header ${bar ? `${bar} px cut off` : 'fits'}`;
     if (open.w < 400 || bar > 0) fail(line); else console.log(`ok ${line}`);
   }
+
+  // The rail's groups: glyph work, font-wide work and find, labelled, a line between two, and Tab goes down the rail.
+  const groups = await page.evaluate(() => [...document.querySelectorAll('.rail [role="group"]')].map((g) => ({
+    label: g.getAttribute('aria-label'), items: [...g.querySelectorAll('[data-rail]')].map((b) => b.dataset.rail), line: parseFloat(getComputedStyle(g).borderTopWidth),
+  })));
+  const order = ['glyphs', 'selection', 'structure', 'metrics', 'designspace', 'features', 'find'];
+  // Reached by the keyboard, from the header's last button: the rail's buttons were clicked above, and Tab on a
+  // control focused by a click steps through points instead (src/canvas/selectTool.js).
+  await page.keyboard.press('Shift');
+  await page.evaluate(() => [...document.querySelectorAll('header.bar button')].filter((b) => b.offsetParent).at(-1).focus());
+  const tabbed = [];
+  for (let i = 0; i < order.length; i++) { await page.keyboard.press('Tab'); tabbed.push(await page.evaluate(() => document.activeElement?.dataset.rail ?? null)); }
+  const groupsOk = JSON.stringify(groups.map((g) => [g.label, g.items])) === JSON.stringify([['Glyph work', order.slice(0, 4)], ['Font-wide work', order.slice(4, 6)], ['Find', ['find']]])
+    && groups[0].line === 0 && groups[1].line > 0 && groups[2].line > 0;
+  if (!groupsOk || JSON.stringify(tabbed) !== JSON.stringify(order)) fail(`${scheme}: rail groups ${JSON.stringify(groups)}, Tab order ${tabbed.join(' ')}`);
+  else console.log(`ok ${scheme}: the rail groups ${groups.map((g) => `${g.label} (${g.items.length})`).join(', ')}, a line between groups, and Tab goes ${tabbed.join(', ')}`);
+
+  // The pane fit (paneFit in src/ui/layout.js): full over 1047 px, then slim (each pane the person has not dragged at
+  // its slim width, both still beside the canvas), then float under 976 px.
+  const fitAt = async (width) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.waitForTimeout(60);
+    return page.evaluate(() => {
+      const w = (id) => Math.round(document.getElementById(id).getBoundingClientRect().width);
+      const L = document.getElementById('layout');
+      const c = document.getElementById('canvas-wrap').getBoundingClientRect(), a = document.querySelector('#canvas-wrap > .axis-bar')?.getBoundingClientRect();
+      const bar = document.querySelector('.bar');
+      return { fit: L.dataset.paneFit, narrow: L.classList.contains('narrow'), left: w('left-pane'), right: w('right-pane'), canvas: w('canvas-wrap'), barInside: !a || (a.left >= c.left && a.right <= c.right), head: bar.scrollWidth - bar.clientWidth };
+    });
+  };
+  const fits = { 1048: await fitAt(1048), 1047: await fitAt(1047), 1000: await fitAt(1000), 976: await fitAt(976), 975: await fitAt(975) };
+  const want = { 1048: ['full', 240, 360], 1047: ['slim', 208, 320], 1000: ['slim', 208, 320], 976: ['slim', 208, 320], 975: ['float', 240] };
+  const fitBad = Object.entries(want).filter(([w, [fit, left, right]]) => {
+    const f = fits[w];
+    return f.fit !== fit || f.narrow !== (fit === 'float') || f.left !== left || (right !== undefined && f.right !== right) || (fit !== 'float' && (f.canvas < 400 || !f.barInside)) || f.head > 0;
+  });
+  if (fitBad.length) fail(`${scheme}: pane fit ${JSON.stringify(fits)}`);
+  else console.log(`ok ${scheme}: the panes stand full at 1048 px, slim at 1047 to 976 (canvas ${fits[1000].canvas} px at 1000, ${fits[976].canvas} at 976), and float at 975; the tool bar stays inside the canvas and the header fits`);
+  await fitAt(1000);
+  // The slim left pane cuts no field: the Recipes tab's example recipes wrap, and the Spacing and Alternates fields
+  // show their values whole (what ran past the pane or was cut when it was measured; screen-layout.md, 21 December 2026).
+  await page.evaluate(() => stemma.layout.openPane('recipes'));
+  await page.waitForTimeout(80);
+  const recipesOver = await page.evaluate(() => { const l = document.querySelector('.recipe-list'); return l.scrollWidth - l.clientWidth; });
+  const cut = {};
+  for (const id of ['spacing', 'alternates']) {
+    await page.evaluate((pane) => stemma.layout.openPane(pane), id);
+    await page.waitForTimeout(80);
+    cut[id] = await page.evaluate((pane) => { const f = [...document.querySelectorAll(`#left-pane [data-subpane="${pane}"] input:not([type="checkbox"])`)].filter((e) => e.value && e.getClientRects().length); return f.length ? Math.max(...f.map((e) => e.scrollWidth - e.clientWidth)) : null; }, id);
+  }
+  const fieldsOver = Object.values(cut).some((px) => px === null || px > 1);
+  await page.evaluate(() => stemma.layout.openPane('glyphs'));
+  if (recipesOver > 1 || fieldsOver) fail(`${scheme}: the slim left pane cuts Recipes by ${recipesOver} px and fields by ${JSON.stringify(cut)} px (null: no field shown)`);
+  else console.log(`ok ${scheme}: the slim left pane cuts neither the example recipes nor the Spacing and Alternates fields`);
+  // A press on the edge that slips a pixel is not a drag: the width is not counted as set.
+  const grip = await page.locator('[data-resize="left"]').boundingBox();
+  await page.mouse.move(grip.x + 3, grip.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + 4, grip.y + 206, { steps: 3 });
+  await page.mouse.up();
+  const slipped = await page.evaluate(() => ({ ...stemma.layout.state.sized, left: stemma.layout.state.sized.left, px: stemma.layout.state.left, now: document.querySelector('[data-resize="left"]').getAttribute('aria-valuenow') }));
+  if (slipped.left || slipped.px !== 240 || slipped.now !== '208') fail(`${scheme}: a press that slipped 1 px set the width: ${JSON.stringify(slipped)}`);
+  else console.log(`ok ${scheme}: a press on the left edge that slips a pixel sets no width, and the edge says 208, the width drawn`);
+  // A width the person set is kept: one keyboard step on the slim left pane, and it stays 216 px at any fit.
+  await page.focus('[data-resize="left"]');
+  await page.keyboard.press('ArrowRight');
+  const kept = { 1000: await fitAt(1000), 1010: await fitAt(1010), 1040: await fitAt(1040) };
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('stemma.layout.v1')));
+  if (kept[1000].left !== 216 || kept[1010].left !== 216 || kept[1010].right !== 320 || kept[1040].fit !== 'full' || kept[1040].left !== 216 || kept[1040].right !== 360 || !stored.sized.left || stored.sized.right || stored.right !== 360) {
+    fail(`${scheme}: a set width ${JSON.stringify(kept)}, saved ${JSON.stringify(stored)}`);
+  } else console.log(`ok ${scheme}: a width the person set stays 216 px through slim and full, the slim right pane takes its saved 360 again once 216 + 360 fit (1040 px)`);
+  // A resize stops where the canvas reaches 400 px: neither End nor a long drag floats the panes, so the pane being
+  // resized never vanishes. At 1000 px the left pane can reach 232 px beside a slim right one, and the right 336 beside it.
+  await fitAt(1000);
+  const edgeAt = (side) => page.evaluate((s) => { const e = document.querySelector(`[data-resize="${s}"]`); return { fit: document.getElementById('layout').dataset.paneFit, now: e.getAttribute('aria-valuenow'), max: e.getAttribute('aria-valuemax'), focus: document.activeElement === e, canvas: Math.round(document.getElementById('canvas-wrap').getBoundingClientRect().width) }; }, side);
+  await page.focus('[data-resize="left"]');
+  await page.keyboard.press('End');
+  const byKey = await edgeAt('left');
+  await page.evaluate(() => stemma.layout.setWidth('left', 216));
+  const edge = await page.locator('[data-resize="left"]').boundingBox();
+  await page.mouse.move(edge.x + 3, edge.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(edge.x + 200, edge.y + 200, { steps: 4 });
+  await page.mouse.up();
+  const byDrag = await edgeAt('left');
+  await page.evaluate(() => stemma.layout.setWidth('left', 216));
+  await page.focus('[data-resize="right"]');
+  for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowLeft');
+  const right6 = await edgeAt('right');
+  if (byKey.fit === 'float' || byKey.now !== '232' || byKey.max !== '232' || !byKey.focus || byKey.canvas !== 400) fail(`${scheme}: End on the left edge at 1000 px: ${JSON.stringify(byKey)}`);
+  else if (byDrag.fit === 'float' || byDrag.now !== '232') fail(`${scheme}: a long drag at 1000 px: ${JSON.stringify(byDrag)}`);
+  else if (right6.fit === 'float' || right6.now !== '336' || !right6.focus || right6.canvas !== 400) fail(`${scheme}: six steps wider on the right edge at 1000 px: ${JSON.stringify(right6)}`);
+  else console.log(`ok ${scheme}: at 1000 px End and a long drag stop at 232 px and the right pane at 336, each beside a 400 px canvas, and the edge keeps focus`);
+  await page.evaluate(() => { stemma.layout.setWidth('right', 360); stemma.layout.state.sized.right = false; });
+  // The tool bar is one row between the panes at their start widths in a 1280 px window.
+  await page.evaluate(() => stemma.layout.setWidth('left', 240));
+  await fitAt(1280);
+  const rows = await page.evaluate(() => { const bar = document.querySelector('#canvas-wrap > .axis-bar'); return bar ? new Set([...bar.children].filter((e) => e.getClientRects().length).map((e) => { const r = e.getBoundingClientRect(); return Math.round((r.top + r.bottom) / 20); })).size : 0; });
+  if (rows !== 1) fail(`${scheme}: the tool bar takes ${rows} rows at 1280 px, want 1`); else console.log(`ok ${scheme}: the tool bar is one row at 1280 px`);
 
   // Narrow windows: the panes float, and the right pane opens from the Agent button and closes with Escape.
   await page.setViewportSize({ width: 720, height: 800 });

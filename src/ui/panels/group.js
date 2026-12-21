@@ -74,16 +74,17 @@ export function writeFolded(storage, subpaneId, folded) {
 
 /**
  * A Panel made of subpanes.
- * @param {{ id: string, label: string, icon: string, title: string, layout: 'stack' | 'tabs',
+ * @param {{ id: string, label: string, icon: string, title: string, railGroup?: 'glyph' | 'font' | 'find',
+ *   layout: 'stack' | 'tabs',
  *   subpanes: import('./index.js').Panel[], headings?: Record<string, string> }} spec
  *   headings: a stack section's header where the subpane's own label would repeat the group's
  * @returns {import('./index.js').Panel}
  */
-export function groupPanel({ id, label, icon, title, layout, subpanes, headings = {} }) {
+export function groupPanel({ id, label, icon, title, railGroup, layout, subpanes, headings = {} }) {
   /** @type {null | ((subpane: string) => void)} */
   let showLive = null;
   return {
-    id, label, icon, title, layout, subpanes,
+    id, label, icon, title, railGroup, layout, subpanes,
     show(subpane) { showLive?.(subpane); },
     mount(el, ctx) {
       const ac = new AbortController(); // P7: the tab listeners go with the group
