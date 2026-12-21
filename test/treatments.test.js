@@ -7,7 +7,7 @@ import { checkCompatibility } from '../src/core/checks.js';
 import { findPoint, makeLayer, layerBounds, flattenPath } from '../src/core/model.js';
 import { polygonArea, lineNearest, pointInPolygon as pointInPolygonOf } from '../src/core/geometry.js';
 import { fillLines, distanceToEdges } from '../src/treatments/fillLines.js';
-import { inline } from '../src/treatments/inline.js';
+import { inline, nearestEdge, wallCheck, betweenMasters } from '../src/treatments/inline.js';
 import { skeletonOf, joinedSkeleton } from '../src/treatments/skeleton.js';
 import { measureLayer } from '../src/measure/index.js';
 import { registry } from '../src/kernel/index.js';
@@ -1909,6 +1909,84 @@ test('#722: an inline keeps half a wall from the outline between two masters, or
   assert.match(r.Bold, wall('Regular', 'Bold'));
   r = inlineSources([['Light', { wght: 300 }, A], ['Bold', { wght: 700 }, A], ['Light~i1', { wght: 400 }, B]]);
   assert.match(r['Light~i1'], wall('Light', 'Light~i1 ({400})'));
+});
+
+/**
+ * Two masters of a ring, judged as #722's test does: each master's answer, with the masters named.
+ * @param {number[][][]} first @param {number[][][]} second @param {any} params
+ */
+const pair734 = (first, second, params) => {
+  const layer = (/** @type {number[][][]} */ loops, /** @type {string} */ id) => makeLayer('g', id, 800, loops.map((points) => ({ closed: true, points })));
+  const layers = { Light: layer(first, 'Light'), Bold: layer(second, 'Bold') };
+  const env = (/** @type {string} */ m) => ({ unitsPerEm: 1000, glyphs: { g: { name: 'g', layers } }, masters: { Light: { id: 'Light', name: 'Light' }, Bold: { id: 'Bold', name: 'Bold' } }, master: { id: m, name: m } });
+  return ['Light', 'Bold'].map((m) => /** @type {any} */ (inline.plan(/** @type {any} */ (layers)[m], 'shape:*', params, env(m))).reason);
+};
+/** A ring whose lower edge has steps `one` and `two` high, ending at x `at1` and `at2`, its sides `rise` high. @param {number} one @param {number} two @param {number} rise @param {number} at1 @param {number} at2 */
+const ring734 = (one, two, rise, at1, at2) => [[[600, 500], [0, 500], [0, rise], [at1 - 60, 0], [at1, one], [at1 + one / 4, 0], [at2 - 60, 0], [at2, two], [at2 + two / 4, 0], [600, rise]], [[90, 90], [90, 410], [510, 410], [510, 90]]];
+
+test('#734: the wall between masters is checked at nine places, 0.1 to 0.9, and keeps half a wall', () => {
+  // Out of the ink only from about 0.07 to 0.25 of the way, by 5.5 units at 0.15 (Fable's review of #722): five
+  // places from 0.3 to 0.7 let it draw.
+  const A = [[[600, 500], [0, 500], [0, 30], [140, 0], [200, 6], [201.5, 0], [300, 0], [360, 52], [373, 0], [600, 30]], [[90, 90], [90, 410], [510, 410], [510, 90]]];
+  const B = [[[600, 500], [0, 500], [0, 30], [140, 0], [200, 24], [206, 0], [340, 0], [400, 6], [401.5, 0], [600, 30]], [[90, 90], [90, 410], [510, 410], [510, 90]]];
+  const [light, bold] = pair734(A, B, { width: 12 });
+  assert.equal(light, undefined);
+  assert.match(bold, /closer to the outline than half a wall between Light and Bold, 0\.[12] of the way from Light to Bold, near 3\d\d, \d\d: /);
+  // This pair keeps more than half a wall at every place, but less than three quarters of one near 0.1: half is the line.
+  assert.deepEqual(pair734(ring734(6, 44, 50, 200, 360), ring734(24, 6, 50, 300, 460), { width: 8 }), [undefined, undefined]);
+  // Each master's width is blended: a narrow first master and a wide second are refused, though the first's 4 alone is not.
+  const steps = (/** @type {number} */ one, /** @type {number} */ two) => [[[600, 500], [0, 500], [0, 30], [200, 0], [260, one], [260 + one / 4, 0], [300, 0], [360, two], [360 + two / 4, 0], [600, 30]], [[90, 90], [90, 410], [510, 410], [510, 90]]];
+  assert.match(pair734(steps(6, 52), steps(12, 6), { width: { Light: 4, Bold: 13.5 } })[1] ?? '', /than half a wall between Light and Bold/);
+  // Every part is judged, not only the first: here the ring comes after a stem.
+  const stem = (/** @type {number} */ tall) => [[700, 0], [790, 0], [790, tall], [700, tall]];
+  assert.match(pair734([stem(500), ...steps(6, 52)], [stem(560), ...steps(12, 6)], {})[1] ?? '', /than half a wall between Light and Bold/);
+});
+
+test('#734: nearestEdge measures as distanceToEdges does, a two-point loop as one edge', () => {
+  let seed = 3;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let k = 0; k < 40; k++) {
+    const loops = Array.from({ length: 1 + Math.floor(rnd() * 3) }, () => Array.from({ length: rnd() < 0.3 ? 2 : 3 + Math.floor(rnd() * 6) }, () => ({ x: rnd() * 400, y: rnd() * 400 })));
+    const near = nearestEdge(loops), grid = distanceToEdges(loops, 20);
+    for (let j = 0; j < 20; j++) { const p = { x: rnd() * 500 - 50, y: rnd() * 500 - 50 }; assert.ok(Math.abs(near(p) - grid(p)) < 1e-9, `${near(p)} against ${grid(p)}`); }
+  }
+});
+
+test('#734: the wall check reads a stopped end at its last point, a part of the end wall between masters, and steps no further than the room to spare', () => {
+  const box = [{ x: 0, y: 0 }, { x: 200, y: 0 }, { x: 200, y: 200 }, { x: 0, y: 200 }];
+  const line = (/** @type {any[]} */ C, ends = [Infinity, Infinity]) => [{ C, closed: false, ends }];
+  // One step from the middle, room to spare, lands past the end's last sample: only the last point is 5 from the wall.
+  const toEnd = [{ x: 100, y: 100 }, { x: 100, y: 195 }];
+  assert.deepEqual(wallCheck(line(toEnd), [box], [box], { w: 10, cell: 40 }), { x: 100, y: 195 });
+  // Between masters an end keeps half its end wall: 8 left past the cap asks 4 there, and the cap is 5 from the wall;
+  // 16 asks 8, more than it has.
+  assert.equal(wallCheck(line(toEnd, [Infinity, 8]), [box], [box], { w: 10, cell: 40, keep: 0.5 }), null);
+  assert.deepEqual(wallCheck(line(toEnd, [Infinity, 16]), [box], [box], { w: 10, cell: 40, keep: 0.5 }), { x: 100, y: 195 });
+  // A small island 8 above the line, which a step of twice the room to spare would pass over.
+  const island = [{ x: 120, y: 108 }, { x: 124, y: 108 }, { x: 124, y: 112 }, { x: 120, y: 112 }];
+  const past = wallCheck(line([{ x: 10, y: 100 }, { x: 190, y: 100 }]), [box, island], [box, island], { w: 10, cell: 4 });
+  assert.ok(past && past.x > 110 && past.x < 125, JSON.stringify(past));
+});
+
+test('#734: between two masters the fold check looks at nine places, and each end keeps the ink both masters leave', () => {
+  const P = (/** @type {number[][]} */ l) => l.map(([x, y]) => ({ x, y }));
+  const none = { outlines: [], inks: [] };
+  // A triangle that passes over a square only between about 0.05 and 0.25 of the way, and a second that stays put
+  // beyond it, which the moving one passes: an order of segments kept from the middle place, and not sorted again,
+  // would stop the sweep at the second before it reached the first.
+  const still = P([[0, 0], [10, 0], [10, 10], [0, 10]]), beyond = P([[30, 20], [40, 20], [35, 28]]);
+  const passing = betweenMasters({ outlines: [still, beyond, P([[-30, 2], [-12, 2], [-21, 8]])], inks: [] }, /** @type {any} */ ({ outlines: [still, beyond, P([[150, 2], [168, 2], [159, 8]])], inks: [] }));
+  assert.equal(passing?.t, 0.2);
+  // One loop that twists into a bow tie only past 0.86 of the way.
+  const twisting = betweenMasters({ outlines: [P([[0, 0], [100, 0], [100, 100], [0, 100]])], inks: [] }, /** @type {any} */ ({ outlines: [P([[0, 0], [100, 0], [42, 100], [58, 100]])], inks: [] }));
+  assert.deepEqual(twisting, { at: { x: 52.2, y: 100 }, t: 0.9 });
+  // A stopped end 5 from the wall: the ink past its cap is blended from both masters, and half of it is kept.
+  const box = P([[0, 0], [200, 0], [200, 200], [0, 200]]);
+  const ink = (/** @type {number} */ end) => ({ paths: 'p1', outline: [box], centres: [{ C: P([[100, 100], [100, 195]]), closed: false, ends: [Infinity, end] }], w: 10, cell: 40, opens: null });
+  const judged = (/** @type {number} */ source, /** @type {number} */ mine) => betweenMasters(/** @type {any} */ ({ ...none, inks: [ink(source)] }), /** @type {any} */ ({ ...none, inks: [ink(mine)] }));
+  assert.deepEqual(judged(0, 40), { at: { x: 100, y: 195 }, t: 0.5, wall: true });
+  assert.deepEqual(judged(40, 0), { at: { x: 100, y: 195 }, t: 0.5, wall: true });
+  assert.equal(judged(0, 0), null);
 });
 
 test('#700: what an inline is checked against follows each glyph\'s own layers and every edit to them', () => {
