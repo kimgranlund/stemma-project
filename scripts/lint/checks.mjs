@@ -1120,6 +1120,51 @@ const rawColor = {
   expect: ['src/a.css', 'src/b.css', 'src/d.js', 'src/e.css', 'src/f.css', 'src/g.js', 'src/h.js', 'src/i.js', 'src/j.js'],
 };
 
+// U6: src/app.css declares its cascade layers once, on its first line, and every rule sits inside one of them
+// (docs/design/ui-components.md, Decisions of 21 December 2026). Under layers the order of the layers decides between
+// two rules before their specificity does, so a rule left outside every layer would beat them all, and a layer missing
+// from the first line would take its place from wherever it first appears. Flagged: a rule, an at-rule or a block at the
+// top level outside an @layer block; an @layer block whose name the first line does not declare; and a file whose first
+// statement is not the @layer order.
+/** The top-level statements of a stylesheet: each block's prelude, or a statement ending in a semicolon. */
+function topLevel(/** @type {string} */ text) {
+  const code = text.replace(/\/\*[\s\S]*?\*\//g, ' ');
+  const out = [];
+  let depth = 0, start = 0, quote = '';
+  for (let i = 0; i < code.length; i++) {
+    const c = code[i];
+    if (quote) { if (c === '\\') i++; else if (c === quote) quote = ''; continue; }
+    if (c === '"' || c === "'") quote = c;
+    else if (c === '{') { if (depth === 0) out.push({ prelude: code.slice(start, i).trim(), block: true }); depth++; }
+    else if (c === '}') { depth--; if (depth === 0) start = i + 1; }
+    else if (c === ';' && depth === 0) { out.push({ prelude: code.slice(start, i).trim(), block: false }); start = i + 1; }
+  }
+  return out;
+}
+const cssLayers = {
+  name: 'css-layers',
+  criteria: 'U6',
+  input: (root) => [{ file: 'src/app.css', text: readFileSync(join(root, 'src/app.css'), 'utf8') }],
+  scan: (files) => files.flatMap(({ file, text }) => {
+    const [first, ...rest] = topLevel(text);
+    const order = first && !first.block && /^@layer\s/.test(first.prelude) ? first.prelude.slice(7).split(',').map((s) => s.trim()) : null;
+    if (!order) return [{ key: file, message: `${file}: the first statement is not the layer order (@layer a, b, …;); declare every layer there (rule U6)` }];
+    return rest.flatMap(({ prelude, block }) => {
+      const m = prelude.match(/^@layer\s+([\w-]+)$/);
+      if (!block || !m) return [{ key: file, message: `${file}: "${prelude.slice(0, 60)}" is outside every layer; put it in one of ${order.join(', ')} (rule U6)` }];
+      return order.includes(m[1]) ? [] : [{ key: file, message: `${file}: the layer ${m[1]} is not in the order on the first line (rule U6)` }];
+    });
+  }),
+  bad: [
+    { file: 'src/app.css', text: '/* the order */\n@layer base, controls;\n@layer base { .a { color: var(--ink); } }\n.b { color: var(--ink); }\n' },
+    { file: 'src/b.css', text: '@layer base;\n@layer base { .a { content: "}"; } }\n@layer extra { .c { gap: 0; } }\n' },
+    { file: 'src/c.css', text: '.a { gap: 0; }\n@layer base;\n' },
+    { file: 'src/d.css', text: '@layer base, menus;\n@layer base { @media (forced-colors: active) { .a { color: CanvasText; } } }\n@layer menus { .b { gap: 0; } }\n@layer base { .c { gap: 0; } }\n' },
+  ],
+  exact: true,
+  expect: ['src/app.css', 'src/b.css', 'src/c.css'],
+};
+
 // X10: every op is exercised by at least one geometric eval case. The cases run with each op's
 // function wrapped, so an op counts however a case reaches it (edit, propose then commit, tune,
 // derive, anatomy --tag, a restore). An op counts only if a call that ran it, or the commit that
@@ -1207,4 +1252,4 @@ const opEvals = {
 
 export const CHECKS = [layers, modules, opNames, argNames, opEffects, opPairs, cliParity, uniqueExports, duplicates,
   unusedExports, deps, silentCatch, noIndexAddress, noDirectGeometry, signalWrites, listenerSignal, glossary, terms, rubricRules,
-  fontWriters, policyReaders, surfaceNeeds, eventSwitch, modelTypedefs, promptBudget, citations, decisions, rawPx, rawColor, opEvals];
+  fontWriters, policyReaders, surfaceNeeds, eventSwitch, modelTypedefs, promptBudget, citations, decisions, rawPx, rawColor, cssLayers, opEvals];
