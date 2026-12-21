@@ -39,7 +39,7 @@ import { outlineOf, openEnds, openingsKey, wallsBeside, joinArcs } from './inlin
 const STEPS = 12; // line pieces per curve when flattening the outline
 const SKELETON_SPACING = 125; // the skeleton samples the outline every em / this many units
 const SKELETON_REACH = 100; // and measures a corner's turn over em / this many
-const BETWEEN = [0.5, 0.4, 0.6, 0.3, 0.7]; // the places between two masters where the channel is checked for tangles, then for its wall
+const BETWEEN = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8, 0.1, 0.9]; // the places between two masters where the channel is checked for tangles, then for its wall (nine, Kim, #734)
 const POINT_SPACING = 62.5; // a piece between events gets a point every em / this many units of the first master's length
 const CELL = 250; // em / this: deep ink farther than this from a ribbon is missed, and the wall check samples this often
 const CAP = 1.25; // the usable width is a stroke's width capped at this many times its median
@@ -54,6 +54,7 @@ const JOG = { apart: 0.2, turn: 30, over: 0.5, keeps: 0.45, alone: 0.35 };
 const FOLLOW = [null, { ...JOG, apart: 0.35, keeps: 0, alone: 0.1 }];
 const SHIFT = 1; // stems that a corner may lie further along its stroke, as a part of its length, than the first master's, where one jog was straightened and another kept
 const TOLERANCE = 0.5; // units the wall check forgives, for rounding
+const GRID_EDGES = 128; // a blended wall check lists the outline's edges in a grid above this many, where a grid is faster than a scan (#734)
 const BLENDED_WALL = 0.5; // the part of a wall the channel keeps between two masters, where curves blended point for point come nearer each other (#722)
 
 export const inline = {
@@ -308,15 +309,17 @@ function drawnOfSource(first, srcLayer, from, target, params, env) {
 const sourceDrawings = new WeakMap();
 
 /**
- * Where the drawing between two masters crosses itself, or comes closer to the outline than one wall, and how far
+ * Where the drawing between two masters crosses itself, or comes closer to the outline than half a wall, and how far
  * along from the first, or null. Strokes are matched by the order and side of their corners, so two masters can match
  * with a corner in different places, and then only what lies between them is wrong (#722).
  * @param {Drawn | null} a @param {Drawn} b @returns {{ at: P, t: number, wall?: true } | null}
  */
-function betweenMasters(a, b) {
+export function betweenMasters(a, b) {
   if (!a || a.outlines.length !== b.outlines.length || a.outlines.some((l, i) => l.length !== b.outlines[i].length)) return null;
+  // One order of segments carries from place to place: the next place's is nearly the same, and is sorted again quickly.
+  const order = { last: /** @type {Uint32Array | null} */ (null) };
   for (const t of BETWEEN) {
-    const tangle = foldsAt(blend(a.outlines, b.outlines, t));
+    const tangle = foldsBetween(a.outlines, b.outlines, t, order);
     if (tangle) return { at: tangle, t };
   }
   for (const t of BETWEEN) for (const [k, ink] of a.inks.entries()) {
@@ -348,26 +351,30 @@ function wallsBetween(a, b, t) {
   if (a.opens && b.opens) {
     const [p, q] = [a.opens, b.opens];
     if (!sameCounts(p.outlines.map((o) => o.flat), q.outlines.map((o) => o.flat)) || p.openings.length !== q.openings.length) return null;
-    // A place along a flattened path, by the shorter way round.
-    const along = (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ n) => { const d = ((((y - x) % n) + n + n / 2) % n) - n / 2; return (((x + t * d) % n) + n) % n; };
+    // A place along a flattened path, blended straight: an opening leaves every master by the same segment, or the
+    // layer is refused first (inlineThrough.js), and no segment's places run past the path's start (#734).
+    const along = (/** @type {number} */ x, /** @type {number} */ y) => x + t * (y - x);
     const outlines = blend(p.outlines.map((o) => o.flat), q.outlines.map((o) => o.flat), t).map((flat) => ({ flat }));
     const openings = p.openings.map((o, i) => {
-      const n = p.outlines[o.arrive.path].flat.length;
-      return { k: o.k, arrive: { path: o.arrive.path, flat: along(o.arrive.flat, q.openings[i].arrive.flat, n) }, leave: { flat: along(o.leave.flat, q.openings[i].leave.flat, n) } };
+      return { k: o.k, arrive: { path: o.arrive.path, flat: along(o.arrive.flat, q.openings[i].arrive.flat) }, leave: { flat: along(o.leave.flat, q.openings[i].leave.flat) } };
     });
     walls = wallsBeside(/** @type {any} */ (outlines), /** @type {any} */ (openings), /** @type {any} */ (p.medians.map((m, i) => ({ median: mix(m, q.medians[i]) }))));
   }
   return wallCheck(centres, outline, walls, { w: mix(a.w, b.w), cell: a.cell, keep: BLENDED_WALL });
 }
 
+/** How many edges the loops have, a loop of two points being one. @param {Vec[][]} loops */
+const edgeCount = (loops) => loops.reduce((n, l) => n + (l.length === 2 ? 1 : l.length), 0);
+
 /**
- * The distance from a point to the nearest edge of any of the loops, searched one by one.
+ * The distance from a point to the nearest edge of any of the loops, searched one by one. A loop of two points, as
+ * wallsBeside gives the walls beside open ends, is one edge, not the same one twice (#734).
  * @param {Vec[][]} loops @returns {(p: Vec) => number}
  */
-function nearestEdge(loops) {
-  const e = new Float64Array(4 * loops.reduce((n, l) => n + l.length, 0));
+export function nearestEdge(loops) {
+  const e = new Float64Array(4 * edgeCount(loops));
   let m = 0;
-  for (const l of loops) for (let i = 0; i < l.length; i++) {
+  for (const l of loops) for (let i = 0; i < (l.length === 2 ? 1 : l.length); i++) {
     const a = l[i], b = l[(i + 1) % l.length];
     e[m++] = a.x; e[m++] = a.y; e[m++] = b.x - a.x; e[m++] = b.y - a.y;
   }
@@ -1215,9 +1222,10 @@ function centresOf(built, shift, ends) {
  * @param {{ w: number, cell: number, keep?: number }} o keep: the part of a wall that must be left, all of it in a master
  * @returns {P | null}
  */
-function wallCheck(centres, outline, walls, { w, cell, keep = 1 }) {
-  // A master's walk asks many places, so its edges are listed in a grid first; a blend's asks few (#722), and a grid would take longer to build than to search them all.
-  const dist = keep === 1 ? distanceToEdges(walls, 4 * cell) : nearestEdge(walls);
+export function wallCheck(centres, outline, walls, { w, cell, keep = 1 }) {
+  // A master's walk asks many places, so its edges are listed in a grid first. A blend's asks few (#722): there a grid pays
+  // only on a long outline, as a heavy letter's is, and a short one is searched edge by edge (#734).
+  const dist = keep === 1 || edgeCount(walls) > GRID_EDGES ? distanceToEdges(walls, 4 * cell) : nearestEdge(walls);
   const inInk = (/** @type {P} */ p) => outline.filter((/** @type {Vec[]} */ l) => pointInPolygon(p, l)).length % 2 === 1;
   for (const { C: centre, closed, ends } of centres) {
     const n = centre.length;
@@ -1674,21 +1682,61 @@ function nearestCrossing(a, ac, b, bc, near) {
   return best;
 }
 
-/** A point where a contour crosses itself or another, or null. @param {P[][]} loops */
-function foldsAt(loops) {
-  /** @type {[P, P, number, number][]} */
-  const segs = [];
-  for (const [li, l] of loops.entries()) for (let i = 0; i < l.length; i++) segs.push([l[i], l[(i + 1) % l.length], li, i]);
-  const box = segs.map(([a, b]) => [Math.min(a.x, b.x), Math.min(a.y, b.y), Math.max(a.x, b.x), Math.max(a.y, b.y)]);
-  // Sweep along x: only segments whose x ranges overlap are compared.
-  const order = segs.map((_, i) => i).sort((i, j) => box[i][0] - box[j][0]);
-  for (let oi = 0; oi < order.length; oi++) for (let oj = oi + 1; oj < order.length; oj++) {
-    const i = order[oi], j = order[oj], A = box[i], B = box[j];
-    if (B[0] > A[2]) break;
-    if (A[3] < B[1] || B[3] < A[1]) continue;
-    const [a, b] = segs[i], [c, d] = segs[j];
-    if (a === c || a === d || b === c || b === d) continue;
-    if (segmentsCross(a, b, c, d)) return a;
+/**
+ * Where the drawings t of the way from a to b cross themselves or each other, or null. They are blended into flat arrays,
+ * since nine places a frame are asked of it (#734), and swept along x: only segments whose x ranges overlap are compared,
+ * in the order of their least x, so the first crossing found is the same however the arrays are built.
+ * The order can be handed on between calls on the same loops (`was`): it starts from the last one and is mended by
+ * insertion, which is quick where little has moved, and gives the same order as a sort.
+ * @param {P[][]} a @param {P[][]} b @param {number} t @param {{ last: Uint32Array | null }} [was] @returns {P | null}
+ */
+function foldsBetween(a, b, t, was) {
+  const n = a.reduce((s, l) => s + l.length, 0);
+  const x0 = new Float64Array(n), y0 = new Float64Array(n), x1 = new Float64Array(n), y1 = new Float64Array(n);
+  const loop = new Int32Array(n), at = new Int32Array(n), size = new Int32Array(n);
+  let m = 0;
+  for (let li = 0; li < a.length; li++) {
+    const p = a[li], q = b[li], len = p.length;
+    for (let i = 0; i < len; i++) {
+      const j = (i + 1) % len;
+      x0[m] = p[i].x + t * (q[i].x - p[i].x); y0[m] = p[i].y + t * (q[i].y - p[i].y);
+      x1[m] = p[j].x + t * (q[j].x - p[j].x); y1[m] = p[j].y + t * (q[j].y - p[j].y);
+      loop[m] = li; at[m] = i; size[m] = len; m++;
+    }
+  }
+  const lox = new Float64Array(n), hix = new Float64Array(n), loy = new Float64Array(n), hiy = new Float64Array(n);
+  for (let i = 0; i < n; i++) { lox[i] = Math.min(x0[i], x1[i]); hix[i] = Math.max(x0[i], x1[i]); loy[i] = Math.min(y0[i], y1[i]); hiy[i] = Math.max(y0[i], y1[i]); }
+  const before = (/** @type {number} */ i, /** @type {number} */ j) => lox[i] < lox[j] || (lox[i] === lox[j] && i < j);
+  let order;
+  if (was?.last && was.last.length === n) {
+    order = was.last;
+    for (let k = 1; k < n; k++) {
+      const v = order[k];
+      let h = k - 1;
+      for (; h >= 0 && before(v, order[h]); h--) order[h + 1] = order[h];
+      order[h + 1] = v;
+    }
+  } else {
+    order = new Uint32Array(n);
+    for (let i = 0; i < n; i++) order[i] = i;
+    order.sort((i, j) => lox[i] - lox[j] || i - j);
+  }
+  if (was) was.last = order;
+  const side = (/** @type {number} */ px, /** @type {number} */ py, /** @type {number} */ qx, /** @type {number} */ qy, /** @type {number} */ rx, /** @type {number} */ ry) => (qx - px) * (ry - py) - (qy - py) * (rx - px);
+  for (let oi = 0; oi < n; oi++) for (let oj = oi + 1; oj < n; oj++) {
+    const i = order[oi], j = order[oj];
+    if (lox[j] > hix[i]) break;
+    if (hiy[i] < loy[j] || hiy[j] < loy[i]) continue;
+    if (loop[i] === loop[j] && (at[j] === (at[i] + 1) % size[i] || at[i] === (at[j] + 1) % size[i])) continue;
+    if (side(x0[i], y0[i], x1[i], y1[i], x0[j], y0[j]) * side(x0[i], y0[i], x1[i], y1[i], x1[j], y1[j]) < 0 && side(x0[j], y0[j], x1[j], y1[j], x0[i], y0[i]) * side(x0[j], y0[j], x1[j], y1[j], x1[i], y1[i]) < 0) return { x: x0[i], y: y0[i] };
   }
   return null;
 }
+
+/**
+ * A point where a contour crosses itself or another, or null: the blend's sweep at no way along, which gives each point
+ * exactly. A shared end is never a crossing (segmentsCross asks for a strict change of side), so skipping the
+ * segments that follow each other in a loop is only quicker.
+ * @param {P[][]} loops
+ */
+const foldsAt = (/** @type {P[][]} */ loops) => foldsBetween(loops, loops, 0);
