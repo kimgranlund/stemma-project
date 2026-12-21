@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "model": "claude-opus-5-5",
+  "model": "claude-opus-5-6",
   "anthropicVersion": "2026-10-21",
   "betas": [
     "server-side-fallback-2026-07-01",
@@ -20,6 +20,8 @@
   },
   "choices": {
     "models": [
+      { "id": "claude-opus-5-6", "label": "Opus 5.6" },
+      { "id": "claude-sonnet-5-6", "label": "Sonnet 5.6" },
       { "id": "claude-opus-5-5", "label": "Opus 5.5" },
       { "id": "claude-sonnet-5-5", "label": "Sonnet 5.5" },
       { "id": "claude-haiku-5-5", "label": "Haiku 5.5", "request": { "thinking": { "type": "adaptive", "block_binding": { "prefix_mismatch_behavior": "error" } }, "fallbacks": null } }

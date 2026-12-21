@@ -11,10 +11,10 @@ function memoryStorage(init = {}) {
   return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), map: m };
 }
 
-test('with nothing saved the chat uses the gateway defaults: Opus 5.5 at medium', () => {
+test('with nothing saved the chat uses the gateway defaults: Opus 5.6 at medium', () => {
   const s = createChatSettings({ storage: memoryStorage() });
-  assert.deepEqual(s.useStatus(status), { model: 'claude-opus-5-5', effort: 'medium' });
-  assert.deepEqual(s.pick(), { model: 'claude-opus-5-5', effort: 'medium' });
+  assert.deepEqual(s.useStatus(status), { model: 'claude-opus-5-6', effort: 'medium' });
+  assert.deepEqual(s.pick(), { model: 'claude-opus-5-6', effort: 'medium' });
   assert.equal(modelLabel(status, 'claude-sonnet-5-5'), 'Sonnet 5.5');
 });
 
@@ -32,20 +32,20 @@ test('a pick is saved in this browser and comes back on the next load', () => {
 });
 
 test('a saved pick the gateway no longer lists falls back to its default, and junk is ignored', () => {
-  assert.deepEqual(reconcile({ model: 'claude-mythos-5-2', effort: 'max' }, status), { model: 'claude-opus-5-5', effort: 'medium' });
+  assert.deepEqual(reconcile({ model: 'claude-mythos-5-2', effort: 'max' }, status), { model: 'claude-opus-5-6', effort: 'medium' });
   assert.deepEqual(reconcile({ model: 'claude-haiku-5-5', effort: 'turbo' }, status), { model: 'claude-haiku-5-5', effort: 'medium' });
   const s = createChatSettings({ storage: memoryStorage({ [STORAGE_KEY]: '{not json' }) });
-  assert.deepEqual(s.useStatus(status), { model: 'claude-opus-5-5', effort: 'medium' });
+  assert.deepEqual(s.useStatus(status), { model: 'claude-opus-5-6', effort: 'medium' });
   const t = createChatSettings({ storage: memoryStorage() });
   t.useStatus(status);
-  assert.deepEqual(t.set({ model: 'gpt-x' }), { model: 'claude-opus-5-5', effort: 'medium' }, 'set keeps to the list too');
+  assert.deepEqual(t.set({ model: 'gpt-x' }), { model: 'claude-opus-5-6', effort: 'medium' }, 'set keeps to the list too');
 });
 
 test('blocked storage still works for the page, and only a live gateway gets a pick', () => {
   const broken = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } };
   const s = createChatSettings({ storage: broken });
   s.useStatus(status);
-  assert.deepEqual(s.set({ effort: 'low' }), { model: 'claude-opus-5-5', effort: 'low' });
+  assert.deepEqual(s.set({ effort: 'low' }), { model: 'claude-opus-5-6', effort: 'low' });
   const replay = createChatSettings({ storage: memoryStorage() });
   replay.useStatus({ ...status, mode: 'replay' });
   assert.deepEqual(replay.pick(), {}, 'a replay serves its recording whatever is picked');

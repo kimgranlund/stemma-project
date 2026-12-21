@@ -41,9 +41,11 @@ import { uiManifest } from '../src/ui/uiManifest.js';
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 
 // Published per-token prices, in US dollars per million tokens, used only for the cost estimate.
-// Source: Claude API model table for claude-opus-5-5 (cached 3 November 2026, read 11 December 2026):
-// input $4, output $20, cache reads $0.20; cache writes (5-minute) at 1.25x input.
-export const PRICES = { 'claude-opus-5-5': { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 } };
+// Source: platform.claude.com/docs/en/about-claude/pricing (checked 21 December 2026): cache reads at
+// 0.05x input, cache writes (5-minute) at 1.25x. Opus 5.5 and Sonnet 5.5 cost the same as their 5.6 versions.
+const OPUS = { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 };
+const SONNET = { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 };
+export const PRICES = { 'claude-opus-5-6': OPUS, 'claude-sonnet-5-6': SONNET, 'claude-opus-5-5': OPUS, 'claude-sonnet-5-5': SONNET };
 
 const CASE_KEYS = new Set(['id', 'category', 'glyph', 'master', 'turns', 'followUp', 'shouldAsk', 'changesNothing', 'touches', 'fontTouches', 'selection', 'setup', 'calls', 'expect', 'images', 'view']);
 
@@ -274,8 +276,8 @@ export async function runReplays(dir, casesByFile) {
 }
 
 /** Cost of one record's usage at published prices, in dollars. */
-export function costOf(usage, model = 'claude-opus-5-5') {
-  const p = PRICES[model] ?? PRICES['claude-opus-5-5'];
+export function costOf(usage, model = 'claude-opus-5-6') {
+  const p = PRICES[model] ?? PRICES['claude-opus-5-6'];
   return ((usage.input_tokens ?? 0) * p.input + (usage.output_tokens ?? 0) * p.output
     + (usage.cache_read_input_tokens ?? 0) * p.cacheRead + (usage.cache_creation_input_tokens ?? 0) * p.cacheWrite) / 1e6;
 }

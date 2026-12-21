@@ -34,7 +34,7 @@ export const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'
 
 export const IMAGE_LIMITS = {
   // Long edge after shrinking. 1,568 px is the standard tier's own limit, so no model resizes it
-  // again, and it holds an image to at most 3,136 visual tokens (about 1.3 US cents on Opus 5.5).
+  // again, and it holds an image to at most 3,136 visual tokens (about 1.3 US cents on Opus 5.6).
   longEdge: 1568,
   // Bytes the page sends for one image, before base64. 3 MB is 4 MB encoded, well under the API's 10 MB.
   maxBytes: 3 * 1024 * 1024,
