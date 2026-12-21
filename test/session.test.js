@@ -82,6 +82,8 @@ test('a rename or a delete left out of an accept leaves its glyph where it is; h
     [[drop('o'), width('n')], { glyphs: ['n'] }, [same, 1]],
     [[drop('n'), width('v')], { glyphs: ['v'] }, [same, 1]],
     [[drop('o'), name('n', 'en')], { exceptGlyphs: ['o'] }, ['en=n o=o v=v', 1]],
+    [[drop('n'), drop('o'), width('v')], { glyphs: ['v'] }, [same, 1]],
+    [[drop('v'), name('n', 'en')], { exceptGlyphs: ['v'] }, ['en=n o=o v=v', 1]],
     [swap, { glyphs: ['v'] }, [same, 1]],
     [swap, { glyphs: ['n', 'o'] }, ['o=n n=o v=v', 1]],
     [chain, { glyphs: ['v'] }, [same, 1]],
@@ -103,10 +105,27 @@ test('a rename or a delete that changes kerning cannot be left out of an accept,
   const font = s.font;
   for (const step of [{ op: 'renameGlyph', args: { glyph: 'n', to: 'en' } }, { op: 'deleteGlyph', args: { glyph: 'n' } }]) {
     const p = s.tools.edit([step, { op: 'setWidth', glyph: 'v', args: { width: 640 } }], { propose: true }).proposal;
-    assert.throws(() => s.tools.commit(p, { glyphs: ['v'] }), /also changes the kerning of n, which you left out/);
+    assert.throws(() => s.tools.commit(p, { glyphs: ['v'] }), /also changes the kerning of n(, en)?, which you left out/);
     assert.equal(s.font, font);
     s.tools.commit(p, { reject: true });
   }
+  // The name goes to another glyph, or the kerning names a glyph the proposal makes.
+  const rename = (/** @type {string} */ glyph, /** @type {string} */ to) => ({ op: 'renameGlyph', args: { glyph, to } }), wide = (/** @type {string} */ glyph) => ({ op: 'setWidth', glyph, args: { width: 640 } });
+  const make = (/** @type {string} */ glyph) => ({ op: 'createGlyph', args: { glyph } }), kern = (/** @type {string} */ second) => ({ op: 'setKerningPair', args: { first: 'o', second, value: -9 } });
+  for (const [steps, name] of /** @type {[any[], string][]} */ ([
+    [[{ op: 'deleteGlyph', args: { glyph: 'o' } }, rename('v', 'o'), wide('n')], 'v|o'], [[{ op: 'deleteGlyph', args: { glyph: 'o' } }, make('o'), wide('n')], 'o'],
+    [[rename('v', 'vee'), kern('vee'), wide('n')], 'vee'], [[make('k'), kern('k'), wide('n')], 'k'],
+    [[{ op: 'setKerningGroup', args: { side: 'left', group: 'k', glyphs: ['v'] } }, rename('v', 'vee'), wide('n')], 'v'],
+  ])) {
+    const p = s.tools.edit(steps, { propose: true }).proposal;
+    assert.throws(() => s.tools.commit(p, { glyphs: ['n'] }), new RegExp(`changes the kerning of (${name})`), JSON.stringify(steps));
+    s.tools.commit(p, { reject: true });
+  }
+  assert.equal(s.font, font);
+  // Two glyphs made, one left out: the other does not take its place.
+  const two = fresh();
+  two.tools.commit(two.tools.edit([make('k'), make('m'), { op: 'restoreGlyphs', args: { glyphs: {}, order: ['k', 'n', 'o', 'v', 'm'] } }], { propose: true }).proposal, { glyphs: ['m'] });
+  assert.deepEqual(Object.keys(two.font.glyphs), ['n', 'o', 'v', 'm']);
   // v has no kerning, so its rename may be left out.
   const both = s.tools.edit([{ op: 'renameGlyph', args: { glyph: 'n', to: 'en' } }, { op: 'renameGlyph', args: { glyph: 'v', to: 'vee' } }], { propose: true }).proposal;
   s.tools.commit(both, { glyphs: ['n', 'en'] });

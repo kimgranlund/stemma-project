@@ -135,14 +135,16 @@ function orderStep(glyphs, order, whole, changes) {
     const name = stay.get(n) === id ? n : named.get(id);
     if (name) placed.add(name);
   }
-  const after = [...placed];
-  // Every glyph is placed unless a delete was left out.
-  let last = -1;
+  // Every glyph is placed unless a delete was left out: those stay behind the placed glyph they follow now ('' for none).
+  /** @type {Map<string, string[]>} */
+  const behind = new Map([['', []]]);
+  let last = '';
   if (placed.size < stay.size) for (const n of now) {
     const name = named.get(which(glyphs[n], n));
-    if (name && placed.has(name)) last = after.indexOf(name);
-    else if (name) after.splice(++last, 0, name);
+    if (name && placed.has(name)) { last = name; if (!behind.has(name)) behind.set(name, []); }
+    else if (name) /** @type {string[]} */ (behind.get(last)).push(name);
   }
+  const after = [.../** @type {string[]} */ (behind.get('')), ...[...placed].flatMap((n) => [n, ...(behind.get(n) ?? [])])];
   return after.join('\n') === now.join('\n') ? {} : { order: { before: now, after } };
 }
 
@@ -150,7 +152,7 @@ function orderStep(glyphs, order, whole, changes) {
  * Renames an accept would split: [from, to] where one name is accepted and the other left out. Both sides of a swap
  * are two renames, so they are accepted together too.
  * @param {Record<string, any>} glyphs the font's now @param {Record<string, any>} whole @param {string[]} names the accepted ones
- * @returns {{ split: [string, string][], out: string[] }} out: the names left out that the whole change would rename or delete
+ * @returns {{ split: [string, string][], out: string[] }} out: the names left out that the whole change would give to another glyph, or to none
  */
 function leftOut(glyphs, whole, names) {
   const taken = new Set(names), to = new Map(Object.entries(whole).filter(([, g]) => g?.id).map(([n, g]) => [g.id, n]));
@@ -160,11 +162,21 @@ function leftOut(glyphs, whole, names) {
   for (const [n, g] of Object.entries(whole)) {
     const was = Object.hasOwn(glyphs, n) ? glyphs[n] : null;
     const now = was?.id ? to.get(was.id) : undefined;
-    if (!was || now === n) continue;
+    if (was && g && now === n) continue;
     if (now && taken.has(n) !== taken.has(now)) split.push([n, now]);
-    if (!taken.has(n) && (now || !g)) out.push(n);
+    if (!taken.has(n)) out.push(n);
   }
   return { split, out };
+}
+
+/** Every glyph name the masters' kerning and groups hold. @param {any[]} masters @returns {Set<string>} */
+function kernedNames(masters) {
+  const names = new Set();
+  for (const { kerning, groups } of masters) {
+    for (const [first, row] of Object.entries(kerning ?? {})) { names.add(first); for (const second of Object.keys(row)) names.add(second); }
+    for (const members of Object.values(groups ?? {})) for (const n of members) names.add(n);
+  }
+  return names;
 }
 
 /** shared: the session's state and helpers, built by createSession in session.js. */
@@ -300,12 +312,13 @@ export function commitTools(shared) {
         }
         names = names.filter((n) => !stale.includes(n));
       }
-      // Half a rename would leave the glyph under both names or neither, and kerning that a rename or a delete changed would no longer fit a glyph left as it is.
+      // Half a rename would leave the glyph under both names or neither, and the kerning, which lands whole, would not fit a glyph whose rename, delete or making is left out.
       if ((glyphs || exceptGlyphs) && p.hasFontOps && !stale.length) {
         const { split, out } = leftOut(s.font.glyphs, after, names);
         const refuse = (/** @type {string} */ why) => Object.assign(new Error(`${p.id} ${why} Nothing changed; ${p.id} is still open.`), { code: 'atomic-group', proposal: p.id });
         if (split.length) throw refuse(`renames ${split.map(([a, b]) => `${a} to ${b}`).join(' and ')}: accept both names or leave both out.`);
-        const kerned = mastersAfter && kerningDiffers(s.font.masters, mastersAfter) ? out.filter((n) => s.font.masters.some((/** @type {any} */ m) => JSON.stringify([m.kerning ?? null, m.groups ?? null]).includes(JSON.stringify(n)))) : [];
+        const held = out.length && mastersAfter && kerningDiffers(s.font.masters, mastersAfter) ? kernedNames([...s.font.masters, ...mastersAfter]) : null;
+        const kerned = held ? out.filter((n) => held.has(n)) : [];
         if (kerned.length) throw refuse(`also changes the kerning of ${kerned.join(', ')}, which you left out: accept ${kerned.length > 1 ? 'them' : 'it'} too, or reject the proposal.`);
         // With no glyph accepted there is no part to put in order, and masters copied with their kerning as it was are no change.
         if (!names.length) { order = null; if (mastersAfter && !kerningDiffers(s.font.masters, mastersAfter)) mastersAfter = null; }
