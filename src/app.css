@@ -508,7 +508,7 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 @layer menus {
 /* A recipe is a row: a ready one picks the preview under the list; a blocked one is marked and says why under it. */
 .recipe-error, .recipe.blocked .recipe-status, .recipe.blocked .pane-row > .icon { color: var(--warn); }
-.recipe-list .empty-state code { } /* the example recipes wrap rather than run past a slim pane */
+.recipe-list .empty-state code { overflow-wrap: anywhere; } /* the example recipes wrap rather than run past a slim pane */
 .recipe-problems { margin: 0 0 var(--composite-edge); padding-inline-start: var(--slot); color: var(--muted); }
 .recipe-preview { display: block; height: var(--thumb-md); max-width: 100%; margin: var(--inset) auto; }
 .recipe-preview path { fill: var(--ink); }
