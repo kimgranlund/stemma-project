@@ -63,14 +63,14 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
    the browser repaints faces and edges in system colours, which drops every state told by a fill. Solid faces are
    painted Highlight in the forced layer; here hover becomes a heavier ring in ButtonText and the focus ring is
    Highlight. Disabled takes GrayText in the next block, and the chosen tab and a disabled solid are in the forced layer
-   after it: that layer is last, so no family's own colour wins there. */
+   after it: that layer is last, so a family's colour in an earlier layer does not win there. */
 @media (forced-colors: active) {
   button:where(:hover:not(:disabled)), select:where(:hover:not(:disabled)), .menu > summary:hover { outline: calc(2 * var(--border)) solid ButtonText; outline-offset: calc(-2 * var(--border)); }
   :focus-visible, button:where(:hover):focus-visible { outline: var(--focus-w) solid Highlight; outline-offset: var(--focus-o); }
 }
 }
 @layer forced {
-/* A disabled control is GrayText in forced colours whatever its family paints: in the last layer, so no class rule wins. */
+/* A disabled control is GrayText in forced colours: in the last layer, so no family's colour in an earlier layer wins over it; a later forced rule (the disabled solid) still does. */
 @media (forced-colors: active) {
   button:disabled, select:disabled, input:disabled { forced-color-adjust: auto; color: GrayText; border-color: GrayText; }
 }
@@ -182,6 +182,11 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 :is(.glyph-cell, .grid-cell)[aria-selected="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 var(--border) var(--accent); }
 /* The ring sits inside the cell, so the scroller's edge never clips it. */
 :is(.glyph-cell, .grid-cell):focus-visible { outline-offset: calc(-1 * var(--focus-w)); }
+/* The Grid scene's own cells: in this layer with the shared cell states above, so their hover, held and selected faces still win. */
+.grid-cell { display: grid; grid-template-rows: 1fr auto auto; justify-items: center; gap: var(--composite-edge); padding: var(--inset); block-size: var(--cell-h); min-inline-size: 0; border: var(--border) solid var(--button-edge, var(--raised-edge)); border-radius: var(--radius); background: var(--button-face, var(--raised-face)); cursor: pointer; }
+.grid-cell svg { width: 100%; height: var(--thumb-md); color: var(--ink); }
+.grid-name { max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-ui); line-height: var(--line-ui); }
+.grid-code { font-size: var(--text-ui); line-height: var(--line-ui); color: var(--muted); font-variant-numeric: tabular-nums; }
 
 .resizer { position: absolute; top: 0; bottom: 0; width: var(--text-edge); z-index: 5; cursor: col-resize; touch-action: none; }
 .left-pane > .resizer { right: calc(-1 * var(--inset)); }
@@ -624,10 +629,6 @@ svg.proof { display: block; margin: var(--text-edge) var(--page-inset) var(--pag
 .grid-bar-row, .grid-bar-new { display: flex; flex-wrap: wrap; gap: var(--gap-grouped); align-items: center; }
 .grid-bar-list { margin: var(--inset) 0 0; max-height: 6em; overflow: auto; font-variant-numeric: tabular-nums; }
 .grid-bar [data-grid-bar-message]:empty { display: none; }
-.grid-cell { display: grid; grid-template-rows: 1fr auto auto; justify-items: center; gap: var(--composite-edge); padding: var(--inset); block-size: var(--cell-h); min-inline-size: 0; border: var(--border) solid var(--button-edge, var(--raised-edge)); border-radius: var(--radius); background: var(--button-face, var(--raised-face)); cursor: pointer; }
-.grid-cell svg { width: 100%; height: var(--thumb-md); color: var(--ink); }
-.grid-name { max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-ui); line-height: var(--line-ui); }
-.grid-code { font-size: var(--text-ui); line-height: var(--line-ui); color: var(--muted); font-variant-numeric: tabular-nums; }
 .scene-table-wrap { padding: var(--text-edge) var(--page-inset); }
 .scene-table { border-collapse: collapse; width: 100%; background: var(--card-face); }
 /* A table row is a control height: a line of text, I above and below, and the rule. */
@@ -747,10 +748,14 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
 .subpane-tabs [role="tab"] { background: transparent; border: 0; border-radius: 0; padding: var(--inset) var(--inset) calc(var(--inset) - var(--composite-edge)); color: var(--muted); border-bottom: var(--composite-edge) solid transparent; }
 .subpane-tabs [role="tab"]:hover { color: var(--ink); }
 .subpane-tabs [role="tab"][aria-selected="true"] { color: var(--ink); border-bottom-color: var(--solid-face); }
+}
+@layer forced {
 @media (forced-colors: active) {
   .subpane-tabs [role="tab"] { forced-color-adjust: none; color: CanvasText; background: Canvas; border-bottom-color: Canvas; }
   .subpane-tabs [role="tab"][aria-selected="true"] { color: Highlight; border-bottom-color: Highlight; }
 }
+}
+@layer panels {
 
 /* Tool overlays (src/canvas/overlay.js), in the screen layer. */
 [data-layer="selection"] .pen-draft { fill: none; stroke: var(--selection); stroke-width: 1.5; }
@@ -836,7 +841,11 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
 .icon-turned-right { transform: rotate(-90deg); }
 /* Forced colours would paint the mask's background as Canvas and hide the icon; take the parent's forced text colour
    instead (CSS Color Adjustment Level 1, preserve-parent-color: https://www.w3.org/TR/css-color-adjust-1/#forced-color-adjust-prop, checked 2026-12-15). */
+}
+@layer forced {
 @media (forced-colors: active) { .icon { forced-color-adjust: preserve-parent-color; } }
+}
+@layer icons {
 .icon-align-top { --icon: url(vendor/phosphor/align-top.svg); }
 .icon-arrow-u-up-left { --icon: url(vendor/phosphor/arrow-u-up-left.svg); }
 .icon-arrow-u-up-right { --icon: url(vendor/phosphor/arrow-u-up-right.svg); }

@@ -1120,49 +1120,59 @@ const rawColor = {
   expect: ['src/a.css', 'src/b.css', 'src/d.js', 'src/e.css', 'src/f.css', 'src/g.js', 'src/h.js', 'src/i.js', 'src/j.js'],
 };
 
-// U6: src/app.css declares its cascade layers once, on its first line, and every rule sits inside one of them
-// (docs/design/ui-components.md, Decisions of 21 December 2026). Under layers the order of the layers decides between
-// two rules before their specificity does, so a rule left outside every layer would beat them all, and a layer missing
-// from the first line would take its place from wherever it first appears. Flagged: a rule, an at-rule or a block at the
-// top level outside an @layer block; an @layer block whose name the first line does not declare; and a file whose first
-// statement is not the @layer order.
-/** The top-level statements of a stylesheet: each block's prelude, or a statement ending in a semicolon. */
+// U7: src/app.css declares its cascade layers once, on its first line, ending with forced, and every rule sits inside one
+// of them (docs/design/ui-components.md, Decisions of 21 December 2026). Under layers the order of the layers decides
+// between two rules before their specificity does, so a rule left outside every layer would beat them all, a layer
+// missing from the first line would take its place from wherever it first appears, and a lost brace would nest every
+// later layer inside the one before it. Flagged: a first statement that is not the order, an order whose last layer is
+// not forced, a rule, an at-rule or a block at the top level outside an @layer block (an @import among them), an @layer
+// block whose name the order does not declare, and braces that do not balance.
+/** The top-level statements of a stylesheet (each block's prelude, or a statement ending in a semicolon), read with its
+ * strings and comments both skipped in one pass, so neither can hide the other, and whether its braces balance. */
 function topLevel(/** @type {string} */ text) {
-  const code = text.replace(/\/\*[\s\S]*?\*\//g, ' ');
   const out = [];
-  let depth = 0, start = 0, quote = '';
-  for (let i = 0; i < code.length; i++) {
-    const c = code[i];
-    if (quote) { if (c === '\\') i++; else if (c === quote) quote = ''; continue; }
-    if (c === '"' || c === "'") quote = c;
-    else if (c === '{') { if (depth === 0) out.push({ prelude: code.slice(start, i).trim(), block: true }); depth++; }
-    else if (c === '}') { depth--; if (depth === 0) start = i + 1; }
-    else if (c === ';' && depth === 0) { out.push({ prelude: code.slice(start, i).trim(), block: false }); start = i + 1; }
+  let depth = 0, start = 0, prelude = '', balanced = true;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '/' && text[i + 1] === '*') { const end = text.indexOf('*/', i + 2); i = end < 0 ? text.length : end + 1; continue; }
+    if (c === '"' || c === "'") { let j = i + 1; while (j < text.length && text[j] !== c) j += text[j] === '\\' ? 2 : 1; if (depth === 0) prelude += text.slice(i, j + 1); i = j; continue; }
+    if (depth === 0 && c !== '{' && c !== '}' && c !== ';') { prelude += c; continue; }
+    if (c === '{') { if (depth === 0) { out.push({ prelude: prelude.trim(), block: true }); prelude = ''; } depth++; }
+    else if (c === '}') { depth--; if (depth < 0) { balanced = false; depth = 0; } if (depth === 0) prelude = ''; }
+    else if (c === ';' && depth === 0) { out.push({ prelude: prelude.trim(), block: false }); prelude = ''; }
   }
-  return out;
+  if (depth !== 0 || prelude.trim()) balanced = false;
+  return { statements: out, balanced };
 }
 const cssLayers = {
   name: 'css-layers',
-  criteria: 'U6',
+  criteria: 'U7',
   input: (root) => [{ file: 'src/app.css', text: readFileSync(join(root, 'src/app.css'), 'utf8') }],
   scan: (files) => files.flatMap(({ file, text }) => {
-    const [first, ...rest] = topLevel(text);
+    const { statements: [first, ...rest], balanced } = topLevel(text);
+    const found = balanced ? [] : [{ key: file, message: `${file}: its braces do not balance, so a later layer nests inside the one before it; find the lost { or } (rule U7)` }];
     const order = first && !first.block && /^@layer\s/.test(first.prelude) ? first.prelude.slice(7).split(',').map((s) => s.trim()) : null;
-    if (!order) return [{ key: file, message: `${file}: the first statement is not the layer order (@layer a, b, …;); declare every layer there (rule U6)` }];
-    return rest.flatMap(({ prelude, block }) => {
+    if (!order) return [...found, { key: file, message: `${file}: the first statement is not the layer order (@layer a, b, …, forced;); declare every layer there (rule U7)` }];
+    if (order.at(-1) !== 'forced') found.push({ key: file, message: `${file}: the layer order ends with ${order.at(-1)}, not forced; forced colours must come last so no family's own colour wins there (rule U7)` });
+    return [...found, ...rest.flatMap(({ prelude, block }) => {
+      if (/^@import\b/.test(prelude)) return [{ key: file, message: `${file}: an @import after the layer order is ignored by the browser; give it a layer (@import url(…) layer(name)) and put it before the order, or fold the sheet in (rule U7)` }];
       const m = prelude.match(/^@layer\s+([\w-]+)$/);
-      if (!block || !m) return [{ key: file, message: `${file}: "${prelude.slice(0, 60)}" is outside every layer; put it in one of ${order.join(', ')} (rule U6)` }];
-      return order.includes(m[1]) ? [] : [{ key: file, message: `${file}: the layer ${m[1]} is not in the order on the first line (rule U6)` }];
-    });
+      if (!block || !m) return [{ key: file, message: `${file}: "${prelude.slice(0, 60)}" is outside every layer; put it in one of ${order.join(', ')} (rule U7)` }];
+      return order.includes(m[1]) ? [] : [{ key: file, message: `${file}: the layer ${m[1]} is not in the order on the first line (rule U7)` }];
+    })];
   }),
   bad: [
-    { file: 'src/app.css', text: '/* the order */\n@layer base, controls;\n@layer base { .a { color: var(--ink); } }\n.b { color: var(--ink); }\n' },
-    { file: 'src/b.css', text: '@layer base;\n@layer base { .a { content: "}"; } }\n@layer extra { .c { gap: 0; } }\n' },
-    { file: 'src/c.css', text: '.a { gap: 0; }\n@layer base;\n' },
-    { file: 'src/d.css', text: '@layer base, menus;\n@layer base { @media (forced-colors: active) { .a { color: CanvasText; } } }\n@layer menus { .b { gap: 0; } }\n@layer base { .c { gap: 0; } }\n' },
+    { file: 'src/app.css', text: '/* the order */\n@layer base, forced;\n@layer base { .a { color: var(--ink); } }\n.b { color: var(--ink); }\n' },
+    { file: 'src/b.css', text: '@layer base, forced;\n@layer base { .a { content: "}"; } }\n@layer extra { .c { gap: 0; } }\n' },
+    { file: 'src/c.css', text: '.a { gap: 0; }\n@layer base, forced;\n' },
+    { file: 'src/d.css', text: '@layer base, menus, forced;\n@layer base { @media (forced-colors: active) { .a { color: CanvasText; } } }\n@layer menus { .b { gap: 0; } }\n@layer base { .c { content: "/*"; } }\n' },
+    { file: 'src/e.css', text: '@layer base, forced;\n@layer base { .a { gap: 0; }\n@layer forced { .b { gap: 0; } }\n' },
+    { file: 'src/f.css', text: '@layer base, forced, menus;\n@layer base { .a { gap: 0; } }\n' },
+    { file: 'src/g.css', text: '@layer base, forced;\n@import url(x.css);\n' },
+    { file: 'src/h.css', text: '@layer base, forced;\n@layer base { .a { content: "/*"; } }\n.b { gap: 0; }\n' },
   ],
   exact: true,
-  expect: ['src/app.css', 'src/b.css', 'src/c.css'],
+  expect: ['src/app.css', 'src/b.css', 'src/c.css', 'src/e.css', 'src/f.css', 'src/g.css', 'src/h.css'],
 };
 
 // X10: every op is exercised by at least one geometric eval case. The cases run with each op's
