@@ -1126,8 +1126,8 @@ const rawColor = {
 // missing from the first line would take its place from wherever it first appears, and a lost brace would nest every
 // later layer inside the one before it. Flagged: a first statement that is not the order, an order whose last layer is
 // not forced, a rule, an at-rule or a block at the top level outside an @layer block (an @import among them), an @layer
-// block whose name the order does not declare, braces that do not balance, a layer named twice or out of CSS_LAYERS'
-// order, a layer inside another, and a forced-colours block outside forced and controls (its one exception, in U7).
+// block whose name the order does not declare, braces that do not balance, a layer named twice, an empty name, or a name out of
+// CSS_LAYERS' order, a layer inside another, and a forced-colours block outside forced and controls (its one exception, in U7).
 /** The layers' order, and the one home of it: moving a name here is a change of which rules win, so it goes with a dated
  * decision in docs/design/ui-components.md. A sheet declares all of these or some of them, in this order. */
 const CSS_LAYERS = ['base', 'controls', 'icons', 'layout', 'panes', 'chat', 'canvas', 'menus', 'scenes', 'panels', 'forced'];
@@ -1167,8 +1167,9 @@ const cssLayers = {
     const order = first && !first.block && /^@layer\s/.test(first.prelude) ? first.prelude.slice(7).split(',').map((s) => s.trim()) : null;
     if (!order) return [...found, { key: file, message: `${file}: the first statement is not the layer order (@layer a, b, …, forced;); declare every layer there (rule U7)` }];
     if (order.at(-1) !== 'forced') found.push({ key: file, message: `${file}: the layer order ends with ${order.at(-1)}, not forced; forced colours must come last so no family's own colour wins there (rule U7)` });
-    const twice = order.find((l, i) => order.indexOf(l) !== i), unknown = order.find((l) => !CSS_LAYERS.includes(l));
-    if (twice) found.push({ key: file, message: `${file}: the layer order names ${twice} twice, and a repeated name keeps its first place; name it once (rule U7)` });
+    const empty = order.some((l) => !l), twice = order.find((l, i) => order.indexOf(l) !== i), unknown = order.find((l) => !CSS_LAYERS.includes(l));
+    if (empty) found.push({ key: file, message: `${file}: the layer order has an empty name, so a browser drops the whole line and takes the order from the blocks; remove the extra comma (rule U7)` });
+    else if (twice) found.push({ key: file, message: `${file}: the layer order names ${twice} twice, and a repeated name keeps its first place; name it once (rule U7)` });
     else if (unknown) found.push({ key: file, message: `${file}: the layer ${unknown} has no place in the order; add it to CSS_LAYERS in scripts/lint/checks.mjs where it belongs, with a dated decision in docs/design/ui-components.md (rule U7)` });
     else {
       const out = order.find((l, i) => i > 0 && CSS_LAYERS.indexOf(l) < CSS_LAYERS.indexOf(order[i - 1]));
@@ -1179,9 +1180,9 @@ const cssLayers = {
       const m = prelude.match(/^@layer\s+([\w-]+)$/);
       if (!block || !m) return [{ key: file, message: `${file}: "${prelude.slice(0, 60)}" is outside every layer; put it in one of ${order.join(', ')} (rule U7)` }];
       if (!order.includes(m[1])) return [{ key: file, message: `${file}: the layer ${m[1]} is not in the order on the first line (rule U7)` }];
-      const sub = inside.find((p) => /^@layer\b/.test(p));
+      const sub = inside.find((p) => /^@layer\b/i.test(p));
       if (sub) return [{ key: file, message: `${file}: "${sub.slice(0, 60)}" sits inside the layer ${m[1]}, so its rules lose to the rest of that layer; put them in one of ${order.join(', ')} (rule U7)` }];
-      const early = m[1] !== 'forced' && m[1] !== 'controls' && inside.find((p) => /^@media\b.*forced-colors\s*:\s*active/s.test(p));
+      const early = m[1] !== 'forced' && m[1] !== 'controls' && inside.find((p) => /^@media\b.*forced-colors(?!\s*:\s*none)/is.test(p));
       return early ? [{ key: file, message: `${file}: a forced-colours block sits in the layer ${m[1]}, where a later layer's own colour beats it; put it in forced (rule U7)` }] : [];
     })];
   }),
@@ -1194,15 +1195,17 @@ const cssLayers = {
     { file: 'src/f.css', text: '@layer base, forced, menus;\n@layer base { .a { gap: 0; } }\n' },
     { file: 'src/g.css', text: '@layer base, forced;\n@import url(x.css);\n' },
     { file: 'src/h.css', text: '@layer base, forced;\n@layer base { .a { content: "/*"; } }\n.b { gap: 0; }\n' },
-    { file: 'src/i.css', text: '@layer forced, base, forced;\n@layer base { .a { gap: 0; } }\n' },
+    { file: 'src/i.css', text: '@layer base, base, forced;\n@layer base { .a { gap: 0; } }\n' },
     { file: 'src/j.css', text: '@layer base, layout, icons, forced;\n@layer icons { .a { gap: 0; } }\n' },
-    { file: 'src/k.css', text: '@layer base, extra, forced;\n@layer extra { .a { gap: 0; } }\n' },
+    { file: 'src/k.css', text: '@layer extra, base, forced;\n@layer extra { .a { gap: 0; } }\n' },
     { file: 'src/l.css', text: '@layer base, forced;\n@layer base { @media (width > 1px) { @layer sub { .a { gap: 0; } } } }\n' },
     { file: 'src/m.css', text: '@layer base, forced;\n@layer base { @media (forced-colors: active) { .a { color: CanvasText; } } }\n' },
-    { file: 'src/n.css', text: '@layer base, controls, forced;\n@layer base { .a { content: "@layer x {"; } /* @layer y { */ }\n@layer controls { @media (forced-colors: none) { .b { gap: 0; } } }\n' },
+    { file: 'src/n.css', text: '@layer base, controls, forced;\n@layer base { .a { content: "@layer x {"; } /* @layer y { */ @media (forced-colors: none) { .b { gap: 0; } } }\n@layer forced { @media (forced-colors: active) { .b { gap: 0; } } }\n' },
+    { file: 'src/o.css', text: '@layer base, , forced;\n@layer base { .a { gap: 0; } }\n' },
+    { file: 'src/p.css', text: '@layer base, forced;\n@layer base { @media (forced-colors) { .a { color: CanvasText; } } }\n' },
   ],
   exact: true,
-  expect: ['src/app.css', 'src/b.css', 'src/c.css', 'src/e.css', 'src/f.css', 'src/g.css', 'src/h.css', 'src/i.css', 'src/j.css', 'src/k.css', 'src/l.css', 'src/m.css'],
+  expect: ['src/app.css', 'src/b.css', 'src/c.css', 'src/e.css', 'src/f.css', 'src/g.css', 'src/h.css', 'src/i.css', 'src/j.css', 'src/k.css', 'src/l.css', 'src/m.css', 'src/o.css', 'src/p.css'],
 };
 
 // X10: every op is exercised by at least one geometric eval case. The cases run with each op's
