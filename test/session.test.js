@@ -32,6 +32,40 @@ test('a proposal across glyphs is one undo step; partial accept works', () => {
   assert.equal(s.font.glyphs.v.layers['m-light'].paths[0].points[0].x, 228);
 });
 
+test('accepting a proposal moves only the glyphs it moves: not over a later reorder, and not one whose rename is left out', () => {
+  const order = (/** @type {any} */ s) => Object.keys(s.font.glyphs);
+  const sort = (/** @type {any} */ s, /** @type {string[]} */ names) => s.tools.edit([{ op: 'restoreGlyphs', args: { glyphs: {}, order: names } }], { why: 'Sort' });
+  const width = { op: 'setWidth', glyph: 'n', args: { width: 640 } };
+  let s = fresh();
+  const p = s.tools.edit([width], { propose: true }).proposal;
+  sort(s, ['v', 'o', 'n']);
+  assert.deepEqual(order(s), ['v', 'o', 'n'], 'a change of order alone lands');
+  s.tools.commit(p);
+  assert.equal(s.font.glyphs.n.layers['m-light'].width, 640);
+  assert.deepEqual(order(s), ['v', 'o', 'n']);
+  s.tools.history('undo');
+  s.tools.history('undo');
+  assert.deepEqual(order(s), ['n', 'o', 'v']);
+  s.tools.history('redo');
+  assert.deepEqual([order(s), s.tools.history().undo], [['v', 'o', 'n'], ['Sort']]);
+  // A proposal to sort, or to add a glyph, is worked out again on the font as it is now.
+  s = fresh();
+  const made = s.tools.edit([{ op: 'createGlyph', args: { glyph: 'k' } }], { propose: true }).proposal;
+  sort(s, ['v', 'o', 'n']);
+  s.tools.commit(made);
+  assert.deepEqual(order(s), ['v', 'o', 'n', 'k']);
+  // The rename is left out, so n keeps its name and its place; accepted, it keeps its place too.
+  for (const [glyphs, names] of [[['o'], ['n', 'o', 'v']], [undefined, ['en', 'o', 'v']]]) {
+    s = fresh();
+    s.tools.commit(s.tools.edit([{ op: 'renameGlyph', args: { glyph: 'n', to: 'en' } }, { ...width, glyph: 'o' }], { propose: true }).proposal, { glyphs });
+    assert.deepEqual(order(s), names);
+  }
+  // An order that is the one already there is no step.
+  s = fresh();
+  sort(s, ['n', 'o', 'v']);
+  assert.deepEqual(s.tools.history().undo, []);
+});
+
 test('a proposal rebases by stable id when the glyph changed meanwhile', () => {
   const s = fresh();
   const p = s.tools.edit([{ op: 'nudgeNodes', args: { ids: ['n2'], dx: 0, dy: 10 } }], { propose: true });

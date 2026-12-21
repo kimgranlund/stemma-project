@@ -115,11 +115,12 @@ export function readOnlyRefusal(tool, caller, what) {
   return new Error(`${tool}: ${callerLabel(caller)} may not ${what}: it reads, checks and exports, and never changes the font or its folder. Make the change in Stemma, or with the stemma binary without --ci, and commit the result.`);
 }
 
-/** The glyph order now and as applyGlyphChanges would leave it: names the given order lacks go last. @param {string[]} now @param {string[] | null} order @param {Record<string, any>} changes */
+/** The glyph order now and as applyGlyphChanges would leave it: names the given order lacks go last. Nothing where they are the same. @param {string[]} now @param {string[] | null} order @param {Record<string, any>} changes */
 function orderStep(now, order, changes) {
   if (!order) return {};
-  const listed = new Set(order);
-  return { order: { before: now, after: [...order, ...now.filter((n) => !listed.has(n) && !(n in changes && !changes[n]))] } };
+  const listed = new Set(order), had = new Set(now);
+  const after = [...order, ...now.filter((n) => !listed.has(n))].filter((n) => (Object.hasOwn(changes, n) ? changes[n] : had.has(n)));
+  return after.join('\n') === now.join('\n') ? {} : { order: { before: now, after } };
 }
 
 /** shared: the session's state and helpers, built by createSession in session.js. */
@@ -191,7 +192,8 @@ export function commitTools(shared) {
       const wanted = (name) => (!glyphs || glyphs.includes(name) || glyphs.includes(follow(name))) && !exceptGlyphs?.includes(name) && !exceptGlyphs?.includes(follow(name));
       let names = Object.keys(p.after).filter(wanted).map(follow);
       const stale = [];
-      let after = p.after, order = p.order, mastersAfter = p.masters?.after ?? null, meta = p.meta;
+      // Only a font op makes, renames, deletes or orders glyphs. Any other edit leaves the order as it is now, whatever it was when it was proposed.
+      let after = p.after, order = p.hasFontOps ? p.order : null, mastersAfter = p.masters?.after ?? null, meta = p.meta;
       /** @type {any} */
       let staleDesignspace;
       const renamed = Object.keys(renamedSince).length > 0;
@@ -235,7 +237,7 @@ export function commitTools(shared) {
           }
         } catch {
           stale.push(...names, ...(p.masters ? [p.meta ? '(masters)' : 'kerning'] : []), ...(p.meta ? p.meta.keys.map((k) => `(${k})`) : []));
-          names = []; mastersAfter = null; meta = null;
+          names = []; order = null; mastersAfter = null; meta = null;
         }
       }
       if (staleDesignspace !== undefined) {
@@ -276,14 +278,17 @@ export function commitTools(shared) {
       const accepted = Object.keys(changes);
       if (mastersAfter) entry.masters = { before: s.font.masters, after: mastersAfter };
       // The chat's agent is stopped once before it writes over a change it has not been told of, whether it edits or accepts (unseen.js).
-      const unseen = turn == null ? null : shared.unseen.meets({ ...entry, ...(meta ? { meta } : {}), ...orderStep(Object.keys(s.font.glyphs), order, changes) });
+      // A rename left out of the accept: its glyph keeps its place under the name it has.
+      const stays = (/** @type {string} */ n) => (renamedFrom.has(n) && !Object.hasOwn(changes, n) && !glyphNamed(s.font, n) ? follow(renamedFrom.get(n)) : n);
+      const sorted = orderStep(Object.keys(s.font.glyphs), order?.map(stays) ?? null, changes);
+      const unseen = turn == null ? null : shared.unseen.meets({ ...entry, ...(meta ? { meta } : {}), ...sorted });
       const asked = unseen && decide(who, { glyphs: accepted.length, unseen: true }, settingsOf(s.font).agent);
       if (asked?.verdict === 'refuse') throw new UnseenChange(/** @type {string} */ (asked.reason), unseen);
       s.proposals.delete(p.id);
-      if (accepted.length || entry.masters || meta) {
+      if (accepted.length || entry.masters || meta || sorted.order) {
         const orderBefore = Object.keys(s.font.glyphs);
         const fontBefore = s.font;
-        applyGlyphChanges(changes, order, mastersAfter, meta?.after);
+        applyGlyphChanges(changes, sorted.order?.after, mastersAfter, meta?.after);
         if (meta) entry.meta = meta;
         const fields = fieldChanges(fontBefore, s.font);
         if (fields.length) entry.fields = fields;

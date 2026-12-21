@@ -288,6 +288,25 @@ test('checkpoint, edit, restore: every glyph comes back exactly, as one undo ste
   await assert.rejects(run('restore nothing'), /no checkpoint "nothing"/);
 });
 
+test('a restore that changes only the glyph order puts it back, as one undo step that is saved', async () => {
+  const { session, run } = setup();
+  const order = () => Object.keys(session.font.glyphs);
+  await run('checkpoint base');
+  await run(`edit restoreGlyphs glyphs={} order=["v","o","n"] -- Sort`);
+  await run('checkpoint sorted');
+  await run('restore base');
+  assert.deepEqual(order(), ['n', 'o', 'v']);
+  assert.equal((await run('restore base')).unchanged, true);
+  await run('undo');
+  assert.deepEqual(order(), ['v', 'o', 'n']);
+  await run('redo');
+  await run('save');
+  const before = session.font;
+  await run(`open "${(await run('projects'))[0].name}" --discard`);
+  assert.notEqual(session.font, before);
+  assert.deepEqual(order(), ['n', 'o', 'v'], 'reopened');
+});
+
 test('a restore the agent sends again after a stop takes no second safety checkpoint; any other restore takes its own', async () => {
   const { session, run } = setup();
   await run('checkpoint base');
