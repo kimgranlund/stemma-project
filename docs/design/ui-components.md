@@ -104,7 +104,7 @@ The skill's other patterns (listbox, combobox, slider, dialog, tooltip…) have 
     - `icons` comes before `layout`, so a context can still size an icon, as `.rail button .icon` does.
     - `.icon-btn` sits in `controls` with the button recipe, before it in the file; it wins there by specificity, as before.
     - The Grid scene's own cell rules (`.grid-cell` and its parts) moved into `panes` beside the shared cell states, so a Grid cell's hover, held and selected faces still win.
-    - `forced` is last. Three forced-colours blocks moved into it: the disabled rule of the first block, the subpane tabs' block and the icons' one. The first block's hover ring and focus ring stay in `controls`: in `forced` they would beat rules that set their own focus ring, such as the chat's text field.
+    - `forced` is last. Three forced-colours blocks moved into it: the disabled rule of the first block, the subpane tabs' block and the icons' one. The first block's hover ring and focus ring stay in `controls`, where they already win; moving the whole block into `forced` gave two more differences in a trial than moving the disabled rule alone.
   - **Proof.** The computed style of every element was compared with main:
     - seven media (light, dark, both higher-contrast modes, forced colours light and dark, reduced motion) at three widths;
     - each rail pane, each right tab and each scene;
@@ -115,7 +115,7 @@ The skill's other patterns (listbox, combobox, slider, dialog, tooltip…) have 
     157,808 entries were compared; main against itself differs in none. Menus, popovers and dialogs were left closed, so the View menu's rows and the Samples popover were not compared.
   - **What changed.** 66 entries differ, all in forced colours:
     - 60 are controls the probe disabled that the app does not disable: the File menu's items, the rail's buttons, the command line, the Glyphs pane's rows and the right pane's tabs. They now take `GrayText` from `button:disabled` where a class colour of the same or higher specificity won before. A later forced-colours rule that names a disabled control, such as the disabled solid, still wins over it. Every control the app itself disables, in every pane the probe opened, is unchanged.
-    - 6 are a right-pane tab under the pointer. It now takes `CanvasText`, the forced block's colour, where the hover's theme ink won before. A subpane tab takes the same, since its block moved too. The ButtonText hover ring is unchanged.
+    - 6 are a right-pane tab under the pointer. It now takes `CanvasText`, the forced block's colour, where the hover's theme ink won before. A subpane tab under the pointer now takes `CanvasText` as well, since its block moved too; that follows from the cascade, and the probe did not hover one. The ButtonText hover ring is unchanged.
   - **Checks.**
     - The `css-layers` lint check fails a rule outside a declared layer, an order that does not end in `forced`, and braces that do not balance.
     - `scripts/glyph-cells-smoke.cjs` checks a Grid cell's hover, held and selected edge outside forced colours.
