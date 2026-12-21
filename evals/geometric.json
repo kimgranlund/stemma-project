@@ -1431,6 +1431,39 @@
    ]
   },
   {
+   "id": "autonomy-partial-accept-sort-and-rename",
+   "category": "autonomy",
+   "request": "Propose sorting v first, renaming o to oh and widening n, then accept only n.",
+   "calls": [
+    "propose [{\"op\":\"restoreGlyphs\",\"args\":{\"glyphs\":{},\"order\":[\"v\",\"n\",\"o\"]}},{\"op\":\"renameGlyph\",\"args\":{\"glyph\":\"o\",\"to\":\"oh\"}},{\"op\":\"setWidth\",\"glyph\":\"n\",\"args\":{\"width\":640}}]",
+    "accept --glyphs n"
+   ],
+   "expect": [
+    {
+     "result": "accepted",
+     "equals": [
+      "n"
+     ]
+    },
+    {
+     "metrics": "n/Light",
+     "width": 640
+    },
+    {
+     "glyph": "o",
+     "exists": true
+    },
+    {
+     "glyph": "oh",
+     "exists": false
+    },
+    {
+     "glyph": "v",
+     "before": "n"
+    }
+   ]
+  },
+  {
    "id": "autonomy-partial-accept-keeps-components",
    "category": "autonomy",
    "request": "Propose a shared part that n places, then accept only n.",

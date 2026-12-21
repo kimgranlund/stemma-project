@@ -39,6 +39,8 @@ function glyphArgs(st) {
     const v = st.args?.[key];
     if (schema?.format === 'glyph-name' && typeof v === 'string') out.push([key, [v]]);
     else if (schema?.items?.format === 'glyph-name' && Array.isArray(v)) out.push([key, v.filter((x) => typeof x === 'string')]);
+    // A sort's order names glyphs too, so a glyph renamed while it waits keeps its place (#731).
+    else if (st.op === 'restoreGlyphs' && key === 'order' && Array.isArray(v)) out.push([key, v.filter((x) => typeof x === 'string')]);
   }
   return out;
 }
@@ -168,6 +170,12 @@ function leftOut(glyphs, whole, names) {
   }
   return { split, out };
 }
+
+/** How many names a refusal lists before it counts the rest, as a stop does (unseen.js: ten lines, then a hundred names). */
+const NAMES = 110;
+
+/** A list of names, the first NAMES of them, then how many more. @param {string[]} list */
+const someNames = (list) => (list.length > NAMES ? `${list.slice(0, NAMES).join(', ')} and ${list.length - NAMES} more` : list.join(', '));
 
 /** Every glyph name the masters' kerning and groups hold. @param {any[]} masters @returns {Set<string>} */
 function kernedNames(masters) {
@@ -316,13 +324,15 @@ export function commitTools(shared) {
       if ((glyphs || exceptGlyphs) && p.hasFontOps && !stale.length) {
         const { split, out } = leftOut(s.font.glyphs, after, names);
         const refuse = (/** @type {string} */ why) => Object.assign(new Error(`${p.id} ${why} Nothing changed; ${p.id} is still open.`), { code: 'atomic-group', proposal: p.id });
-        if (split.length) throw refuse(`renames ${split.map(([a, b]) => `${a} to ${b}`).join(' and ')}: accept both names or leave both out.`);
+        if (split.length) throw refuse(`renames ${split.length > NAMES ? someNames(split.map(([a, b]) => `${a} to ${b}`)) : split.map(([a, b]) => `${a} to ${b}`).join(' and ')}: accept both names or leave both out.`);
         const held = out.length && mastersAfter && kerningDiffers(s.font.masters, mastersAfter) ? kernedNames([...s.font.masters, ...mastersAfter]) : null;
         const kerned = held ? out.filter((n) => held.has(n)) : [];
-        if (kerned.length) throw refuse(`also changes the kerning of ${kerned.join(', ')}, which you left out: accept ${kerned.length > 1 ? 'them' : 'it'} too, or reject the proposal.`);
+        if (kerned.length) throw refuse(`also changes the kerning of ${someNames(kerned)}, which you left out: accept ${kerned.length > 1 ? 'them' : 'it'} too, or reject the proposal.`);
         // With no glyph accepted there is no part to put in order, and masters copied with their kerning as it was are no change.
         if (!names.length) { order = null; if (mastersAfter && !kerningDiffers(s.font.masters, mastersAfter)) mastersAfter = null; }
       }
+      // Masters copied with nothing in them changed are no change, and leave no empty undo step (#731).
+      if (mastersAfter && JSON.stringify(mastersAfter) === JSON.stringify(s.font.masters)) mastersAfter = null;
       const viewId = glyphIdOf(s.font, s.glyph);
       const viewEpoch = viewIdEpoch();
       // A proposal that waited has its maker in by (author, once reopened from a file); a direct edit is its caller's.

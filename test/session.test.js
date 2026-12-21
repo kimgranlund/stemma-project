@@ -140,6 +140,38 @@ test('a rename or a delete that changes kerning cannot be left out of an accept,
   assert.deepEqual(t.tools.commit(sorted).changed, ['glyph order'], 'an accept that only sorts says so');
 });
 
+test('an accept follows a rename into a held sort, leaves no empty step, keeps a left-out plain edit of a kerned glyph, and caps its refusals (#731)', () => {
+  // A sort held while n is renamed puts en where n was sorted to, not last.
+  const s = fresh();
+  const sort = s.tools.edit([{ op: 'restoreGlyphs', args: { glyphs: {}, order: ['n', 'v', 'o'] } }], { propose: true }).proposal;
+  s.tools.edit([{ op: 'renameGlyph', args: { glyph: 'n', to: 'en' } }], { why: 'Name' });
+  s.tools.commit(sort);
+  assert.deepEqual(Object.keys(s.font.glyphs), ['en', 'v', 'o']);
+  // Kerning set to the value it has copies the masters and changes nothing: no undo step.
+  const k = fresh();
+  k.tools.edit([{ op: 'setKerningPair', args: { first: 'n', second: 'o', value: -20 } }], { why: 'Kern' });
+  const steps = k.state.undoStack.length, font = k.font;
+  const same = k.tools.commit(k.tools.edit([{ op: 'setKerningPair', args: { first: 'n', second: 'o', value: -20 } }], { propose: true }).proposal);
+  assert.deepEqual([same.accepted, same.changed, same.kerningChanged, k.state.undoStack.length, k.font], [[], [], false, steps, font]);
+  // A plain edit of a kerned glyph may be left out: it gives its name to no other glyph, and the kerning lands whole.
+  const plain = k.tools.edit([{ op: 'setWidth', glyph: 'n', args: { width: 640 } }, { op: 'setKerningPair', args: { first: 'n', second: 'o', value: -30 } }, { op: 'setWidth', glyph: 'v', args: { width: 650 } }], { propose: true }).proposal;
+  const widthOf = (/** @type {string} */ g) => k.font.glyphs[g].layers['m-light'].width, nWas = widthOf('n');
+  assert.deepEqual(k.tools.commit(plain, { glyphs: ['v'] }).accepted, ['v']);
+  assert.deepEqual([widthOf('n'), widthOf('v'), k.tools.kerning(['n', 'o'], { master: 'Light' }).perMaster.Light.value], [nWas, 650, -30]);
+  // 120 glyphs, each kerned with o: a refusal names 110 of them and counts the rest.
+  const big = fresh();
+  const n = big.font.glyphs.n, names = Array.from({ length: 120 }, (_, i) => `g${i}`);
+  big.state.font = { ...big.font, glyphs: { ...big.font.glyphs, ...Object.fromEntries(names.map((g, i) => [g, { ...n, id: `gid${i}`, name: g, unicodes: [] }])) } };
+  big.tools.edit(names.map((g) => ({ op: 'setKerningPair', args: { first: g, second: 'o', value: -5 } })), { why: 'Kern' });
+  const gone = big.tools.edit([...names.map((glyph) => ({ op: 'deleteGlyph', args: { glyph } })), { op: 'setKerningPair', args: { first: 'v', second: 'o', value: -7 } }, { op: 'setWidth', glyph: 'v', args: { width: 650 } }], { propose: true }).proposal;
+  assert.throws(() => big.tools.commit(gone, { glyphs: ['v'] }), (/** @type {any} */ e) => /changes the kerning of g0, g1, .*, g109 and 10 more, which you left out/.test(e.message) && !e.message.includes('g110'));
+  big.tools.commit(gone, { reject: true });
+  const moved = big.tools.edit(names.map((glyph) => ({ op: 'renameGlyph', args: { glyph, to: `h${glyph}` } })), { propose: true }).proposal;
+  assert.throws(() => big.tools.commit(moved, { glyphs: names }), (/** @type {any} */ e) => /renames g0 to hg0, .*, g109 to hg109 and 10 more: accept both names/.test(e.message) && !e.message.includes('g110 to'));
+  // Under the cap the renames are joined as before.
+  assert.throws(() => big.tools.commit(moved, { glyphs: names.slice(0, 2) }), /renames g0 to hg0 and g1 to hg1: accept both names/);
+});
+
 test('a proposal rebases by stable id when the glyph changed meanwhile', () => {
   const s = fresh();
   const p = s.tools.edit([{ op: 'nudgeNodes', args: { ids: ['n2'], dx: 0, dy: 10 } }], { propose: true });
