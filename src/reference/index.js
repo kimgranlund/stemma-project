@@ -46,7 +46,7 @@ export { RUBRIC, GRADE_ANCHORS } from './rubric.js';
 export { COLLECTION_LIMITS, buildCollection, validateCollection } from './collection.js';
 export { checkRecord, RECORD_SCHEMA };
 export { extractNumerals } from './numerals.js';
-export { OBSERVATION_SCHEMA, specimenLocators, checkObservations, confirmedDetail } from './observation.js';
+export { OBSERVATION_SCHEMA, specimenLocators, checkObservations, confirmedDetail, observable } from './observation.js';
 export { checkReferenceSubject } from './subjects.js';
 export { checkReferencePhrase, checkReferenceRequest } from './referenceRequest.js';
 export { checkReferenceAnswer, checkReferenceCursor } from './referenceAnswer.js';
