@@ -38,14 +38,13 @@ function glifsByFolder(paths) {
 /**
  * The glyph files on disk before a save. A file is Stemma's when its folder's contents.plist lists it for a
  * glyph whose own drawing one of the font's masters has there too: without that drawing the glyph was never read, so nobody deleted it
- * here and its smart and intermediate layers are kept. So is one that an unfinished save was writing or
- * removing, since its contents.plist may be on disk already.
+ * here and its smart and intermediate layers are kept. A save that stopped part way has been finished or undone
+ * by now (saveProject), so contents.plist and the files agree.
  * @param {{ read: (path: string) => Promise<Uint8Array | null> }} fs
  * @param {Set<string>} existing every path in the project
- * @param {{ sourcesDir: string, masterDirs: Iterable<string>, disk: Map<string, Uint8Array> | null, journaled: Iterable<string> }} at masterDirs: the masters' UFO folders, in sourcesDir; disk: bytes known to be on disk
+ * @param {{ sourcesDir: string, masterDirs: Iterable<string>, disk: Map<string, Uint8Array> | null }} at masterDirs: the masters' UFO folders, in sourcesDir; disk: bytes known to be on disk
  */
-export async function glyphFilesOnDisk(fs, existing, { sourcesDir, masterDirs, disk, journaled }) {
-  const ofSave = new Set(journaled);
+export async function glyphFilesOnDisk(fs, existing, { sourcesDir, masterDirs, disk }) {
   /** @type {string[]} */
   const inSources = [], lists = [];
   for (const p of existing) {
@@ -72,7 +71,6 @@ export async function glyphFilesOnDisk(fs, existing, { sourcesDir, masterDirs, d
     if (!files) {
       files = new Set(folders.get(dir));
       if (files.size) for (const [name, file] of listingOf(contents.get(dir))) if (files.has(file) && wasRead(name)) files.delete(file);
-      for (const file of [...files]) if (ofSave.has(join(dir, file))) files.delete(file);
       kept.set(dir, files);
     }
     return files;

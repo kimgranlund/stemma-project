@@ -3,6 +3,7 @@
 // CLI "save" and a header Save, which share one file service, never write the same history twice.
 
 import { ensureGlyphIds } from './project.js';
+import { ulid } from '../core/ids.js';
 import { backgroundImageHashes } from '../core/backgroundImage.js';
 
 /** Whether a write reached the project's sources: a designspace, or a file in a UFO. @param {{ written: string[], removed?: string[] }} r */
@@ -25,6 +26,8 @@ const savedThatWay = (n) => `${n} thing${n === 1 ? '' : 's'} changed or left out
 export function saveState({ store, session, now, newSessionId, attachments, hooks }) {
   const projectId = () => session.font.project?.manifest?.id ?? null;
   const savedEntries = new WeakSet(); // undo entries already written to history
+  /** Each undo entry's id in history, given once: a save tried again writes no line twice (#886). @type {WeakMap<object, string>} */
+  const lineIds = new WeakMap();
   let sessionId = null;
   let savedRev = null;
   /** @type {{ handle: any, name: string } | null} */
@@ -60,8 +63,9 @@ export function saveState({ store, session, now, newSessionId, attachments, hook
       for (const { before, after } of Object.values(e.glyphs)) {
         for (const m of Object.keys(after?.layers ?? before?.layers ?? {})) if (before?.layers[m] !== after?.layers[m]) masters.add(m);
       }
+      if (!lineIds.has(e)) lineIds.set(e, ulid(now()));
       // A change to project fields lists the leaf keys, so the history says what changed when no glyph did.
-      out.push({ entry: e, line: { why: e.label, glyphs: Object.keys(e.glyphs), masters: [...masters], ...(e.fields ? { fields: e.fields.map((f) => f.key) } : {}), outcome: 'applied' } });
+      out.push({ entry: e, line: { id: lineIds.get(e), why: e.label, glyphs: Object.keys(e.glyphs), masters: [...masters], ...(e.fields ? { fields: e.fields.map((f) => f.key) } : {}), outcome: 'applied' } });
     }
     return out;
   }
@@ -97,10 +101,14 @@ export function saveState({ store, session, now, newSessionId, attachments, hook
     }
     const attached = attachments?.pending(backgroundImageHashes(session.font)) ?? {};
     Object.assign(extra.extraFiles, attached);
-    const words = session.words;
+    const words = session.words, sent = words?.toJSON();
     const full = fullNext;
     checkProject();
-    const r = await store.save({ font: session.font, history: pending.map((p) => p.line), sessionId, now: now(), extraFiles: extra.extraFiles, removeFiles: extra.removeFiles, ...(full ? { full } : {}), ...(words ? { unknownWords: words.toJSON(), unknownWordsBase: words.base() } : {}) });
+    const r = await store.save({ font: session.font, history: pending.map((p) => p.line), sessionId, now: now(), extraFiles: extra.extraFiles, removeFiles: extra.removeFiles, ...(full ? { full } : {}), ...(words ? { unknownWords: sent, unknownWordsBase: words.base() } : {}) }).catch((/** @type {any} */ err) => {
+      // What failed is on disk all the same, or will be: only words used since are still to be counted (#886).
+      if (err?.landed && sent) words.countedTo(sent);
+      throw err;
+    });
     checkProject();
     if (full) fullNext = false;
     words?.markSaved(r.unknownWords);

@@ -75,6 +75,9 @@ export function createWordQueue(saved = null, { vocab = null, now = () => new Da
     /** After a save: the merged queue that was written becomes this queue and its base. */
     markSaved(merged) { if (merged) reset(merged); },
 
+    /** After a save that failed but will be on disk: what it sent becomes the base, and the words since stay. @param {any} sent */
+    countedTo(sent) { base = normalizeSaved(sent); },
+
     /** The saved form: entries sorted by term, so the file diffs cleanly. */
     toJSON() {
       return { version: QUEUE_VERSION, words: [...entries.values()].sort((a, b) => a.term.localeCompare(b.term)).map((e) => ({ ...e })) };

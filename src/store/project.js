@@ -280,20 +280,32 @@ function settingsFiles(font) {
  *   and the journal, read by path, say no other save wrote the folder since, the folder is not listed
  *   either. Without it, or when the token on disk says another save wrote the folder since, the
  *   folder is listed and every file is read and compared.
+ * opts.batch: an object whose `landed` is set once this save's journal is ready: from then on whoever recovers it finishes it
  * Returns { root, written: [path], unchanged, removed: [path], manifest, unknownWords, glyphIds, compared, full, listed }:
  * compared counts the files read back from disk to compare, full is true when `known` was not
  * trusted (or not given), so every file that exists was read, and listed is true when the folder was
  * listed. SAVE_TOKEN is never in written.
  */
-export async function saveProject(fs, font, { history = [], sessionId = null, unknownWords = null, unknownWordsBase = null, now = Date.now(), extraFiles = null, removeFiles = null, known = null } = {}) {
+export async function saveProject(fs, font, { history = [], sessionId = null, unknownWords = null, unknownWordsBase = null, now = Date.now(), extraFiles = null, removeFiles = null, known = null, batch = null } = {}) {
   if (font.project?.readOnly) throw new Error('This project was made by a newer Stemma and is open read-only.');
   const root = font.project?.dir ?? `${safeName(font.familyName, 'Untitled')}.stemma`;
   // What this store last saw on disk, if nothing else has written the folder since: the token and the
   // journal are read by path, and the folder is listed only when they do not say so.
   const tokenPath = join(root, SAVE_TOKEN);
-  const tokenOnDisk = known ? toText(await fs.read(tokenPath)) : null;
-  const trusted = !!known?.listing && known.token != null && tokenOnDisk === known.token && (await fs.read(join(root, JOURNAL))) == null;
-  const existing = trusted ? new Set(known.listing) : new Set(await fs.list());
+  const look = async () => {
+    const tokenOnDisk = known ? toText(await fs.read(tokenPath)) : null;
+    const trusted = !!known?.listing && known.token != null && tokenOnDisk === known.token && (await fs.read(join(root, JOURNAL))) == null;
+    return { tokenOnDisk, trusted, existing: trusted ? new Set(known.listing) : new Set(await fs.list()) };
+  };
+  let seen = await look();
+  if (seen.existing.has(join(root, JOURNAL))) {
+    // A save stopped part way, whoever made it: finish or undo it before anything of the folder is used, so this
+    // save's journal never takes the place of one still needed (#886). Then look again, trusting nothing.
+    if (known) { known.disk = null; known.listing = null; }
+    await recoverJournal(fs, root);
+    seen = await look();
+  }
+  const { tokenOnDisk, trusted, existing } = seen;
   if (font.project?.dir == null && existing.has(join(root, 'stemma.json')) && font.project?.manifest?.id == null) {
     // Importing into a folder that already holds a different project: refuse rather than merge.
     const other = JSON.parse(toText(await fs.read(join(root, 'stemma.json'))));
@@ -306,10 +318,7 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
   const missingIds = Object.values(font.glyphs).filter((g) => !g.id);
   if (missingIds.length) font = { ...font, glyphs: Object.fromEntries(Object.entries(font.glyphs).map(([n, g]) => [n, g.id ? g : { ...g, id: ulid(now) }])) };
 
-  // An unfinished batch (cache/journal.jsonl listed) may have replaced some files and not others,
-  // whoever wrote it, so its files are read whatever the token says.
-  const unfinished = existing.has(join(root, JOURNAL));
-  const disk = known?.disk && !unfinished && tokenOnDisk === known.token && [...known.disk.keys()].every((p) => existing.has(p)) ? known.disk : null;
+  const disk = known?.disk && tokenOnDisk === known.token && [...known.disk.keys()].every((p) => existing.has(p)) ? known.disk : null;
   if (known) { known.disk = null; known.listing = null; } // set again only once this save's batch is written
   const glifOf = new Map(); // bytes -> what known.glifs holds for them
   const glif = known
@@ -322,8 +331,7 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
       return made.bytes;
     }
     : writeGlifBytes;
-  const left = unfinished ? await readJournal(fs, root) : null;
-  const onDisk = await glyphFilesOnDisk(fs, existing, { sourcesDir, masterDirs: ufoDirsOf(font).values(), disk, journaled: [...(left?.begin?.files ?? []), ...(left?.begin?.remove ?? [])] });
+  const onDisk = await glyphFilesOnDisk(fs, existing, { sourcesDir, masterDirs: ufoDirsOf(font).values(), disk });
   const { files, designspace, ufoDirs } = writeSources(font, sourcesDir, { glif, takenIn: onDisk.takenIn, mayKeepName: onDisk.mayKeepName });
   // A duplicated master (addMaster) gets the files Stemma does not model (kerning, groups, features,
   // background layers) from its donor's folder, once: a file already in its own folder is never overwritten.
@@ -362,7 +370,8 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
     if (!ignore.split('\n').some((l) => /^\/?vocab\/?$/.test(l.trim()))) files.set(ignorePath, `${ignore}${ignore && !ignore.endsWith('\n') ? '\n' : ''}vocab/\n`);
   }
 
-  // History: one index line per change, full detail in the session file.
+  // History: one index line per change, full detail in the session file. A line whose id a file has already came
+  // with an earlier try at this save, which stopped and was finished since, so it is not added again (#886).
   const removals = [];
   if (history.length) {
     const sid = sessionId ?? 'local';
@@ -371,12 +380,15 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
     const masterName = (id) => font.masters.find((m) => m.id === id)?.name ?? id;
     // Git keeps these files, so a path in a reason is cut to the file's name; the session's undo label stays whole.
     const entries = history.map((h) => ({ id: h.id ?? ulid(now), t: h.t ?? iso, ...h, ...(h.why ? { why: shortPaths(h.why) } : {}) }));
-    const index = entries.map((h) => JSON.stringify({ id: h.id, t: h.t, session: sid, why: h.why, glyphs: h.glyphs?.length ?? 0, glyphIds: ids(h.glyphs ?? []), masters: (h.masters ?? []).map(masterName), ...(h.fields?.length ? { fields: h.fields } : {}), outcome: h.outcome ?? 'applied' }) + '\n').join('');
-    files.set(indexPath, (toText(await fs.read(indexPath)) ?? '') + index);
+    const linesBefore = async (path) => { const text = toText(await fs.read(path)) ?? ''; return { text, ids: new Set([...text.matchAll(/^\{"id":"([^"]+)"/gm)].map((m) => m[1])) }; };
+    const inIndex = await linesBefore(indexPath);
+    const index = entries.filter((h) => !inIndex.ids.has(h.id)).map((h) => JSON.stringify({ id: h.id, t: h.t, session: sid, why: h.why, glyphs: h.glyphs?.length ?? 0, glyphIds: ids(h.glyphs ?? []), masters: (h.masters ?? []).map(masterName), ...(h.fields?.length ? { fields: h.fields } : {}), outcome: h.outcome ?? 'applied' }) + '\n').join('');
+    files.set(indexPath, inIndex.text + index);
     const sessionsDir = join(root, 'history/sessions');
     const sessionFile = [...existing].find((p) => p.startsWith(sessionsDir + '/') && p.endsWith(`_${sid}.jsonl`)) ?? join(sessionsDir, `${iso.replace(/[-:]/g, '').replace(/(\d{4})(\d{2})(\d{2})T(\d{4})\d{2}Z/, '$1-$2-$3T$4Z')}_${sid}.jsonl`);
-    const detail = entries.map((h) => JSON.stringify({ ...h, glyphIds: ids(h.glyphs ?? []) }) + '\n').join('');
-    files.set(sessionFile, (toText(await fs.read(sessionFile)) ?? '') + detail);
+    const inSession = await linesBefore(sessionFile);
+    const detail = entries.filter((h) => !inSession.ids.has(h.id)).map((h) => JSON.stringify({ ...h, glyphIds: ids(h.glyphs ?? []) }) + '\n').join('');
+    files.set(sessionFile, inSession.text + detail);
   }
   // Session detail past keepSessionsDays is dropped; index lines stay.
   const keep = manifest.history.keepSessionsDays;
@@ -419,23 +431,19 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
   const token = renew ? JSON.stringify({ saved: ulid(now) }) + '\n' : tokenOnDisk;
   if (renew) changes.set(tokenPath, toBytes(token));
   // The token is renamed before any other file, so a save that dies part way has always changed it.
-  await writeBatch(fs, root, changes, removals, { first: tokenPath });
+  await writeBatch(fs, root, changes, removals, { first: tokenPath, batch });
   if (known) {
     // The batch is on disk: remember what is there now.
     const next = disk ?? new Map();
     for (const [p, b] of bytes) next.set(p, b);
     for (const p of removals) next.delete(p);
-    // A batch was left part way when this save began: another opener may be finishing it, which
-    // changes files without a new token, so remember nothing and let the next save compare every file.
-    known.disk = unfinished ? null : next;
+    known.disk = next;
     known.token = token;
     // The folder as this batch left it: what was there, with what it wrote, less what it removed.
-    if (!unfinished) {
-      const listing = existing;
-      for (const p of changes.keys()) listing.add(p);
-      for (const p of removals) listing.delete(p);
-      known.listing = listing;
-    }
+    const listing = existing;
+    for (const p of changes.keys()) listing.add(p);
+    for (const p of removals) listing.delete(p);
+    known.listing = listing;
   }
   return { root, written, unchanged, removed: removals, manifest, unknownWords: mergedWords, glyphIds: Object.fromEntries(Object.values(font.glyphs).map((g) => [g.name, g.id])), compared, full: !disk, listed: !trusted };
 }
@@ -450,14 +458,24 @@ const sameBytes = (a, b) => !!a && a.length === b.length && a.every((v, i) => v 
 
 // ---------------------------------------------------------------- journal
 
-/** first: a path of changes renamed into place before any other (SAVE_TOKEN). */
-async function writeBatch(fs, root, changes, removals, { first = null } = {}) {
+/**
+ * first: a path of changes renamed into place before any other (SAVE_TOKEN). batch.landed is set once the journal is
+ * ready. If the write that says so throws, the journal is read back; if that throws too it counts as not ready, so
+ * words are at worst counted twice, never lost.
+ */
+async function writeBatch(fs, root, changes, removals, { first = null, batch = null } = {}) {
   if (!changes.size && !removals.length) return;
   const journal = join(root, JOURNAL);
   const files = [...changes.keys()];
   await fs.write(journal, JSON.stringify({ begin: Date.now(), files, remove: removals }) + '\n');
   await eachFile(changes, ([p, bytes]) => fs.write(p + TMP, bytes));
-  await fs.write(journal, JSON.stringify({ begin: Date.now(), files, remove: removals }) + '\n' + JSON.stringify({ ready: true }) + '\n');
+  try {
+    await fs.write(journal, JSON.stringify({ begin: Date.now(), files, remove: removals }) + '\n' + JSON.stringify({ ready: true }) + '\n');
+  } catch (err) {
+    if (batch) batch.landed = await readJournal(fs, root).then((j) => !!j?.ready, () => false);
+    throw err;
+  }
+  if (batch) batch.landed = true;
   if (first && changes.has(first)) await fs.rename(first + TMP, first);
   await eachFile(files.filter((p) => p !== first), (p) => fs.rename(p + TMP, p));
   await eachFile(removals, (p) => fs.remove(p));
@@ -482,7 +500,7 @@ export async function cutSaveRoot(fs, paths) {
   for (const p of paths) {
     if (basename(p) !== `stemma.json${TMP}`) continue;
     const left = await readJournal(fs, dirname(p));
-    if (left?.ready && left.begin?.files.includes(join(dirname(p), 'stemma.json'))) return dirname(p);
+    if (left?.ready && left.begin?.files?.includes(join(dirname(p), 'stemma.json'))) return dirname(p);
   }
   return null;
 }
@@ -500,7 +518,7 @@ export async function recoverJournal(fs, root) {
   if (!left) return null;
   const { begin, ready } = left;
   if (!begin) { await fs.remove(journal); return null; }
-  for (const p of begin.files) {
+  for (const p of begin.files ?? []) {
     const tmp = await fs.read(p + TMP);
     if (tmp == null) continue;
     if (ready) await fs.rename(p + TMP, p);

@@ -3,7 +3,7 @@
 // font, by a store that remembers nothing, would leave there. Replays every call of
 // evals/geometric.json in one session, with undo, undo and redo after each case, saving after each;
 // the second test does it again with another writer that saves into the folder now and then and dies
-// at a random rename, its batch finished by a reload before the page's next save, after it, or never.
+// at a random rename, its batch finished by a reload before the page's next save, or by that save.
 // Most saves list no folder: they trust what the store remembers, checked by the token and the journal.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -82,7 +82,7 @@ test('the same holds when another writer saves into the folder and dies at a ran
   const stats = { intrusions: 0, died: 0, recovered: 0, recoveredFirst: 0 };
   let recoverNext = false;
   const intrude = async (root, id) => {
-    // A reload of the other writer's tab, asked for at the previous save: it finishes the batch left part way.
+    // A reload of the other writer's tab, asked for at the previous save, which has finished the batch by now.
     if (recoverNext) {
       recoverNext = false;
       const r = await createProjectStore(root, { locks: null }).load({ projectId: id });
@@ -122,7 +122,7 @@ test('the same holds when another writer saves into the folder and dies at a ran
   };
   const { bad, deltas, unlisted } = await replay({ intrude });
   assert.ok(unlisted > 800, `saves listed no folder (${unlisted})`);
-  assert.ok(stats.died > 50 && stats.recovered >= 5 && stats.recoveredFirst >= 5 && stats.intrusions > stats.died, `the other writer saved, died part way and had its batch finished (${JSON.stringify(stats)})`);
+  assert.ok(stats.died > 50 && stats.recovered === 0 && stats.recoveredFirst >= 5 && stats.intrusions > stats.died, `the other writer saved, died part way and had its batch finished (${JSON.stringify(stats)})`);
   assert.ok(deltas > 1000, `saves went by delta (${deltas})`);
   assert.deepEqual(bad.slice(0, 5), []);
 });

@@ -25,7 +25,7 @@ export function fakeWorker(store, log = [], { delay = 0 } = {}) {
           const result = await store.request(data.method, data.args);
           w.onmessage({ data: structuredClone({ id: data.id, ok: true, result }) });
         } catch (err) {
-          w.onmessage({ data: { id: data.id, ok: false, error: { message: err.message } } });
+          w.onmessage({ data: { id: data.id, ok: false, error: { message: err.message, ...(err.landed ? { landed: true } : {}) } } });
         }
       });
     },
