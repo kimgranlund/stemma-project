@@ -159,7 +159,7 @@ const liveCache = new WeakMap();
  */
 /**
  * @param {any} layer
- * @param {object} [env]
+ * @param {any} [env]
  * @param {{ only?: string[] }} [options]
  */
 export function liveLayer(layer, env = {}, { only } = {}) {
@@ -169,17 +169,21 @@ export function liveLayer(layer, env = {}, { only } = {}) {
   // first master's layer for flow strands).
   const deps = list.flatMap((t) => getTreatment(t.type).deps?.(effectiveParams(t, env), env, layer) ?? []);
   let hit = !only && liveCache.get(layer);
-  if (hit && hit.env === env && hit.deps.length === deps.length && hit.deps.every((d, i) => d === deps[i])) return hit.result;
+  const same = (/** @type {any[]} */ a, /** @type {any[]} */ b) => a.length === b.length && a.every((d, i) => d === b[i]);
+  // Every master's layer of this glyph but this one, for a plan that compared them all (a refusal naming the odd one out).
+  const otherLayers = () => Object.values(env.glyphs?.[layer.glyph]?.layers ?? {}).filter((l) => l !== layer);
+  if (hit && hit.env === env && same(hit.deps, deps) && (!hit.others || same(hit.others, otherLayers()))) return hit.result;
   const inked = list.some((t) => isJunction(t.target));
   const ink = inked ? inkOutline(layer) : null;
   const base = inked ? ink.layer : layer;
-  // Plan every treatment on the untreated outline, then cut them in order.
+  // Plan every treatment on the untreated outline, then cut them in order. The layer as it is stored goes along, since
+  // its ink outline can have fewer paths.
   const plans = list.map((t) => {
     const id = targetId(t.target);
     const unsure = ink && ambiguousJunction(t, ink.source);
     if (unsure) return { t, id, r: { ok: false, reason: unsure, ambiguous: true } };
     try {
-      return { t, id, r: getTreatment(t.type).plan(base, id, effectiveParams(t, env), env) };
+      return { t, id, r: getTreatment(t.type).plan(base, id, effectiveParams(t, env), env, layer) };
     } catch (err) {
       return { t, id, r: { ok: false, reason: err.message } };
     }
@@ -205,7 +209,7 @@ export function liveLayer(layer, env = {}, { only } = {}) {
     else skipped.push({ id: t.id, target: id, reason: res.reason });
   }
   const result = { layer: draft, applied, skipped, inked };
-  if (!only) liveCache.set(layer, { env, deps, result });
+  if (!only) liveCache.set(layer, { env, deps, others: plans.some((/** @type {any} */ p) => p.r.comparedAll) ? otherLayers() : null, result });
   return result;
 }
 

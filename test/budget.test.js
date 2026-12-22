@@ -19,7 +19,8 @@ import { checkCompatibility } from '../src/core/checks.js';
 const BUDGET_MS = 4;
 // 2026-12-21 (#737, which stays open): flow strands on the ring with two bars took 4.0 to 4.7 ms a frame on 2 of 47 CI
 // runs (the other 45, 1.88 to 3.70 ms; about 0.8 ms here). The #737 change made it about 8% cheaper, which leaves such a
-// run near 4.3 ms. That one frame is held to 6 ms until CI's slowest run of it is under 3.5 ms; every other frame keeps
+// run near 4.3 ms. That frame, and flow strands in a later master whose path starts elsewhere (#727), which read the
+// skeleton twice, are held to 6 ms until CI's slowest run of each is under 3.5 ms; every other frame keeps
 // 4, the later master that follows the first (#683, 4.37 and 4.65 ms on two runs) included.
 const RING_FLOW_MS = 6;
 const median = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
@@ -146,6 +147,19 @@ test('a drag frame under live flow strands on many parts in a later master (#727
   const ms = frameMedian(layer, (i) => ({ op: 'moveNodes', args: { ids: [node], dx: i % 2 ? -1 : 1, dy: 0 } }), (l) => assert.equal(s.live(l, master).applied.length, 1));
   t.diagnostic(`live flow strands on 36 parts of a later master: ${ms.toFixed(2)} ms a frame`);
   assert.ok(ms < BUDGET_MS, `live strands on 36 parts took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
+});
+
+test('a drag frame under live concentric lines in a later master (#727), whose order is compared with the first\'s, redraws them inside the budget', async (t) => {
+  // An o over a bar and a dot: a part with a counter and two without, whose deepest points are searched for each frame.
+  const s = createSession({ font: createSampleFont(), glyph: 'o' });
+  s.tools.edit([[0, -160, 160, 120], [240, -160, 120, 120]].map(([x, y, w, h]) => ({ op: 'addPath', glyph: 'o', args: { points: [[x, y], [x + w, y], [x + w, y + h], [x, y + h]], closed: true }, allMasters: true })), { why: 'A bar and a dot' });
+  await runCommand(s, 'apply fillLines o --pattern concentric --count 4 --weight 2');
+  const master = 'm-bold', layer = s.font.glyphs.o.layers[master];
+  assert.equal(s.live(layer, master).applied[0]?.contours, 24, 'the three parts carry four rings each');
+  const node = layer.paths[0].points.find((/** @type {any} */ p) => p.kind === 'node').id;
+  const ms = frameMedian(layer, (i) => ({ op: 'moveNodes', args: { ids: [node], dx: i % 2 ? -1 : 1, dy: 0 } }), (l) => assert.equal(s.live(l, master).applied.length, 1));
+  t.diagnostic(`live concentric lines on three parts of a later master: ${ms.toFixed(2)} ms a frame`);
+  assert.ok(ms < BUDGET_MS, `live concentric lines took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
 });
 
 test('a drag frame on an o hatched with live lines (#499) redraws them inside the budget', async () => {
