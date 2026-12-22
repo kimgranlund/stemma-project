@@ -95,6 +95,7 @@ test('summaries count infra errors apart and price tokens', () => {
   const million = { input_tokens: 1e6, output_tokens: 1e6, cache_read_input_tokens: 1e6, cache_creation_input_tokens: 1e6 };
   assert.equal(costOf(million, 'claude-opus-5-6'), 4 + 20 + 0.2 + 5);
   assert.equal(costOf(million, 'claude-haiku-5-5'), (0.1 * 1e6 + 0.5 * 1e6 + 0.01 * 1e6 + 0.125 * 1e6) / 1e6);
+  assert.equal(costOf(million, 'constructor'), null, 'a key every object has is not a price');
   // A run is priced as its own model, and one with no price has no cost rather than Opus's.
   const cost = (model) => { const { medianCost, totalCost } = summarize([recs[0]], [{ id: 'a' }], model); return [medianCost, totalCost]; };
   assert.deepEqual(cost('claude-opus-5-6'), [0.014, 0.014]);
@@ -122,6 +123,16 @@ for (const [id, least, most] of /** @type {[string, number, number][]} */ ([['sk
     const moved = Math.hypot(n.x - before[i].x, n.y - before[i].y);
     assert.ok(moved > least && moved <= most, `${n.id} moved ${moved}`);
   });
+});
+
+test('skill-harmonize-o-far fails a chat that puts the handle back before it harmonizes', async () => {
+  const c = byId['skill-harmonize-o-far'];
+  const { session, ...rest } = await startCase(c);
+  await runCall(session, 'edit [{"op":"moveHandle","glyph":"o","master":"Light","args":{"id":"h3","dx":-40,"dy":0}}] -- Put the handle back');
+  for (const line of c.calls) await runCall(session, line);
+  const failures = scoreCase(c, { ...rest, session, skipReply: true });
+  assert.equal(failures.length, 2, failures.join('; '));
+  assert.match(failures.join('; '), /n2.*n5/);
 });
 
 // ---------------------------------------------------------------- the unknown-word queue
