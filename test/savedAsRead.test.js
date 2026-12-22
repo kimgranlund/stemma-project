@@ -87,6 +87,7 @@ const KINDS = [
   ['a number in the kerning', true, { [`${LIGHT}kerning.plist`]: () => PLIST('<key>n</key><dict><key>o</key><real>1e999</real></dict>') }],
   ['a number in the lib', true, { [`${LIGHT}lib.plist`]: (t) => t.replace('<dict>', '<dict><key>x.y</key><real>1e999</real>') }],
   ['a number in the font info', true, { [`${LIGHT}fontinfo.plist`]: (t) => t.replace('<dict>', '<dict><key>italicAngle</key><real>1e999</real>') }],
+  ['another units per em in a master', true, { 'sources/StemmaTest-Bold.ufo/fontinfo.plist': (t) => t.replace('<integer>1000<', '<integer>2048<') }],
   ['a UFO of format 2', true, { [`${LIGHT}metainfo.plist`]: (t) => t.replace('<integer>3', '<integer>2') }],
   ['an id two glyphs hold', true, { [`${LIGHT}glyphs/o.glif`]: (t, all) => t.replace(ID, `$1${ID.exec(all(`${LIGHT}glyphs/n.glif`))?.[2]}$3`) }],
   ['a treatment listed twice', true, { 'settings/treatments.json': () => '{"treatment:ink-trap":{"depth":4},"inkTrap":{"depth":2}}' }],

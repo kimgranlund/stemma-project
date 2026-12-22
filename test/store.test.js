@@ -884,3 +884,150 @@ test('a number that cannot be read in the UFO lib, a smart layer or an intermedi
   assert.match((await open(/\{500\}[^/]*\/n\.glif$/, x)).join('\n'), /^in Light \{500\} had a number that cannot be read: the x of point n\d+ was 1e999/m);
   assert.deepEqual(await open(/Light\.ufo\/lib\.plist$/, (t) => t.replace('<dict>', '<dict><key>com.example.grid</key><array><integer>5</integer><real>-1e999</real></array>')), ['Light: the lib entry com.example.grid was -1e999, which is not a number a font can hold, so it was left out. Set it again']);
 });
+
+/**
+ * The sample font (Light and Bold) as somebody else's UFOs, with these texts put in a master's fontinfo.plist, or a key left out (null).
+ * @param {Record<'Light' | 'Bold', Record<string, string | null>>} info
+ */
+async function sourcesWith(info) {
+  const fs = createMemoryFS();
+  await saveProject(fs, createSampleFont());
+  const root = 'StemmaTest.stemma/sources/';
+  const tree = new Map([...fs.files].filter(([p]) => p.startsWith(root)).map(([p, d]) => [p.slice(root.length), d]));
+  for (const [master, values] of Object.entries(info)) {
+    const path = `StemmaTest-${master}.ufo/fontinfo.plist`;
+    let t = new TextDecoder().decode(tree.get(path));
+    for (const [key, value] of Object.entries(values)) {
+      const was = t;
+      t = t.replace(new RegExp(`(\\s*<key>${key}</key>)\\s*<(\\w+)>[^<]*</\\2>`), value == null ? '' : `$1${value}`);
+      assert.notEqual(t, was, key);
+    }
+    tree.set(path, new TextEncoder().encode(t));
+  }
+  return tree;
+}
+/** @param {any} fs @param {string} master */
+const infoOf = (fs, master) => parsePlist(text(fs, `StemmaTest.stemma/sources/StemmaTest-${master}.ufo/fontinfo.plist`));
+
+test('a save leaves a master its own styleName when the designspace names the master otherwise; a rename writes the new name (#872)', async () => {
+  const fs = createMemoryFS([...await sourcesWith({ Light: { styleName: '<string>Leicht</string>' }, Bold: {} })]);
+  const { font } = await loadProject(fs);
+  assert.deepEqual(font.masters.map((m) => m.name), ['Light', 'Bold']);
+  await saveProject(fs, font);
+  assert.deepEqual(['Light', 'Bold'].map((m) => infoOf(fs, m).styleName), ['Leicht', 'Bold']);
+
+  // The project opened again still has both names; an edit elsewhere in the master leaves them.
+  const s = createSession({ font: (await loadProject(fs)).font });
+  assert.equal(s.font.masters[0].name, 'Light');
+  s.tools.edit([{ op: 'setMaster', args: { master: 'Light', metrics: { xHeight: 481 } } }], { why: 'Lower' });
+  await saveProject(fs, s.font);
+  assert.deepEqual([infoOf(fs, 'Light').styleName, infoOf(fs, 'Light').xHeight], ['Leicht', 481]);
+
+  s.tools.edit([{ op: 'setMaster', args: { master: 'Light', name: 'Thin' } }], { why: 'Rename' });
+  await saveProject(fs, s.font);
+  assert.equal(infoOf(fs, 'Light').styleName, 'Thin');
+  s.tools.history('undo');
+  await saveProject(fs, s.font);
+  assert.equal(infoOf(fs, 'Light').styleName, 'Leicht', 'the rename undone');
+});
+
+test('masters that differ in units per em are named on opening, the default master\'s value is used, and nothing is scaled (#872)', async () => {
+  const fs = createMemoryFS([...await sourcesWith({ Light: {}, Bold: { unitsPerEm: '<integer>2048</integer>' } })]);
+  const { font, report } = await loadProject(fs);
+  assert.equal(font.defaultMaster, 'm-light');
+  assert.equal(font.unitsPerEm, 1000);
+  const said = report.problems.filter((p) => p.problem.includes('units per em'));
+  assert.deepEqual(said, [{
+    problem: 'The masters differ in units per em: 1000 in Light; 2048 in Bold. The font now uses 1000 (Light), and a save writes it in every master. Nothing was scaled: scale a master drawn to another size in its own app, and open the font again',
+    fix: 'The next save writes 1000 in every master.', altered: true,
+  }]);
+  assert.equal(geometry(font), geometry(createSampleFont()));
+  await saveProject(fs, font);
+  assert.deepEqual(['Light', 'Bold'].map((m) => infoOf(fs, m).unitsPerEm), [1000, 1000]);
+  assert.deepEqual((await loadProject(fs)).report.problems, [], 'saved, they agree');
+
+  // The import reads the folder twice, the second time as its own save left it: the line is said all the same.
+  const { report: imported } = await createProjectStore(createMemoryFS()).importFiles({ files: [...await sourcesWith({ Light: {}, Bold: { unitsPerEm: '<integer>2048</integer>' } })] });
+  assert.equal(imported.problems.filter((p) => p.problem.includes('units per em')).length, 1);
+});
+
+test('a master without units per em is no disagreement: the others\' value is used, and a save writes it there (#872)', async () => {
+  for (const [light, bold, used] of [[null, '2048', 2048], ['2048', null, 2048], [null, null, 1000]]) {
+    const value = (/** @type {string | null} */ v) => ({ unitsPerEm: v && `<integer>${v}</integer>` });
+    const fs = createMemoryFS([...await sourcesWith({ Light: value(light), Bold: value(bold) })]);
+    const { font, report } = await loadProject(fs);
+    assert.equal(font.unitsPerEm, used);
+    assert.deepEqual(report.problems, []);
+    await saveProject(fs, font);
+    assert.deepEqual(['Light', 'Bold'].map((m) => infoOf(fs, m).unitsPerEm), [used, used]);
+  }
+});
+
+test('when the default master gives no units per em and the others differ, the first that does is used; a long list is cut short (#872)', async () => {
+  const s = createSession({ font: createSampleFont() });
+  for (const [name, wght] of [['A', 400], ['B', 450], ['C', 500], ['D', 550], ['E', 600]]) s.tools.edit([{ op: 'addMaster', args: { name, location: { wght }, from: 'Light' } }], { why: 'Add' });
+  const fs = createMemoryFS();
+  await saveProject(fs, s.font);
+  const units = { Light: null, Bold: 2048, A: 2048, B: 2048, C: 1000, D: 500, E: 250 };
+  for (const [name, v] of Object.entries(units)) {
+    const path = `StemmaTest.stemma/sources/StemmaTest-${name}.ufo/fontinfo.plist`;
+    await fs.write(path, text(fs, path).replace(/<key>unitsPerEm<\/key>\s*<integer>1000<\/integer>/, v == null ? '' : `<key>unitsPerEm</key><integer>${v}</integer>`));
+  }
+  const { font, report } = await loadProject(fs);
+  assert.equal(font.defaultMaster, 'm-light');
+  assert.equal(font.unitsPerEm, 2048);
+  assert.match(report.problems[0].problem, /: 2048 in Bold, A and 1 more; 1000 in C; 500 in D; and 1 more\. The font now uses 2048 \(Bold\),/);
+});
+
+test('the default master\'s units per em are used wherever the designspace lists it (#872)', async () => {
+  const tree = await sourcesWith({ Light: {}, Bold: { unitsPerEm: '<integer>2048</integer>' } });
+  const ds = new TextDecoder().decode(tree.get('StemmaTest.designspace'));
+  const [light, bold] = /** @type {string[]} */ (ds.match(/<source [\s\S]*?<\/source>/g));
+  tree.set('StemmaTest.designspace', new TextEncoder().encode(ds.replace(light, '@').replace(bold, light).replace('@', bold)));
+  const { font, report } = await loadProject(createMemoryFS([...tree]));
+  assert.deepEqual([font.masters.map((m) => m.name), font.defaultMaster, font.unitsPerEm], [['Bold', 'Light'], 'm-light', 1000]);
+  assert.match(report.problems[0].problem, /: 1000 in Light; 2048 in Bold\. The font now uses 1000 \(Light\),/);
+});
+
+test('units per em that are no number above zero count as none, and the open says what was there (#872)', async () => {
+  const bad = [
+    ['<string>1000</string>', 'the text "1000"'], ['<string></string>', 'an empty text'], ['<true/>', 'true'], ['<array><integer>1000</integer></array>', 'a list'],
+    ['<dict><key>a</key><integer>1</integer></dict>', 'a dictionary'], ['<date>2026-12-22T00:00:00Z</date>', 'a date'], ['<data>AAAA</data>', 'data'],
+    ['<integer>1OO</integer>', '1OO'], ['<real>1e999</real>', '1e999'], ['<integer></integer>', 'empty'], ['<integer>0</integer>', '0'], ['<real>0</real>', '0'], ['<integer>-1000</integer>', '-1000'],
+  ];
+  const line = (/** @type {string} */ master, /** @type {string} */ said, /** @type {string} */ now) => `${master}: the font info unitsPerEm was ${said}, which is not a number a font can hold, so it was left out. ${now}, and a save writes it here. To use another, set it in the file and open the font again`;
+  const units = '<integer>2048</integer>';
+  for (const [xml, said] of bad) {
+    // In the default master, in the other one, and in both.
+    for (const [light, bold, used, lines] of /** @type {[string, string, number, string[]][]} */ ([
+      [xml, units, 2048, [line('Light', said, 'The font now uses 2048 (Bold)')]],
+      [units, xml, 2048, [line('Bold', said, 'The font now uses 2048 (Light)')]],
+      [xml, xml, 1000, ['Light', 'Bold'].map((m) => line(m, said, 'No master has one that can be used, so the font now uses 1000'))],
+    ])) {
+      const fs = createMemoryFS([...await sourcesWith({ Light: { unitsPerEm: light }, Bold: { unitsPerEm: bold } })]);
+      const { font, report } = await loadProject(fs);
+      assert.equal(font.unitsPerEm, used, xml);
+      assert.deepEqual(report.problems.map((p) => p.problem), lines);
+      for (const p of report.problems) assert.deepEqual([p.fix, p.altered], [`The next save writes ${used} in the file.`, true]);
+      await saveProject(fs, font);
+      assert.deepEqual(['Light', 'Bold'].map((m) => infoOf(fs, m).unitsPerEm), [used, used], 'the fix is true');
+      assert.deepEqual((await loadProject(fs)).report.problems, []);
+    }
+  }
+});
+
+test('a fraction is a sound units per em, and is saved as it was (#872)', async () => {
+  const value = { unitsPerEm: '<real>1000.5</real>' };
+  const fs = createMemoryFS([...await sourcesWith({ Light: value, Bold: value })]);
+  const { font, report } = await loadProject(fs);
+  assert.deepEqual([font.unitsPerEm, report.problems], [1000.5, []]);
+  await saveProject(fs, font);
+  assert.deepEqual(['Light', 'Bold'].map((m) => infoOf(fs, m).unitsPerEm), [1000.5, 1000.5]);
+});
+
+test('two masters of one name are told apart by their UFOs when their units per em differ (#872)', async () => {
+  const tree = await sourcesWith({ Light: {}, Bold: { unitsPerEm: '<integer>2048</integer>' } });
+  tree.set('StemmaTest.designspace', new TextEncoder().encode(new TextDecoder().decode(tree.get('StemmaTest.designspace')).replace('stylename="Bold"', 'stylename="Light"')));
+  const { report } = await loadProject(createMemoryFS([...tree]));
+  assert.match(report.problems[0].problem, /: 1000 in StemmaTest-Light\.ufo; 2048 in StemmaTest-Bold\.ufo\. The font now uses 1000 \(StemmaTest-Light\.ufo\),/);
+});
