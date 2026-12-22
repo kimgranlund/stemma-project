@@ -2,8 +2,9 @@
 // frame budget (browser-smoke.cjs: a 20-node drag and a pan on a 500-node glyph) and the open
 // and export limits (perf-smoke.cjs: open under 5 s, each export under 10 s), and the WebMCP
 // door on the browser's real model context (webmcp-smoke.cjs, issue #363), and the glyph cells drawn only in view
-// (glyph-cells-smoke.cjs: counts, the grid keyboard, focus), the rail panes (panels-smoke.cjs) and the theme
-// (theme-smoke.cjs). CI runs it on
+// (glyph-cells-smoke.cjs: counts, the grid keyboard, focus), the rail panes (panels-smoke.cjs), the theme
+// (theme-smoke.cjs), the presence marks (presence-smoke.cjs), the screen layout (layout-smoke.cjs) and the Glyphs and
+// Find panes (glyphs-find-smoke.cjs). CI runs it on
 // every pull request as its own job (docs/design/code-rubric.md, decision of 13 December 2026).
 //
 //   npm run smoke:timing                 needs Playwright's Chromium: npx playwright install chromium
@@ -24,8 +25,9 @@ const url = `http://127.0.0.1:${port}/`;
 // server and the same Chromium, launched with the WebMCP switch. So does panels-smoke.cjs (Kim, 19 December 2026):
 // it presses the panes' buttons, which no unit test does. It is last, after everything that is timed. theme-smoke.cjs
 // follows it (docs/design/ui-colors.md, decision of 21 December 2026): the File menu's theme rows by keyboard, the
-// theme before the first paint and in forced colours, none of which a unit test can see.
-const SMOKES = [['scripts/browser-smoke.cjs', url], ['scripts/perf-smoke.cjs', url], ['scripts/controls-smoke.cjs', url], ['scripts/glyph-cells-smoke.cjs', url], ['scripts/webmcp-smoke.cjs', url], ['scripts/panels-smoke.cjs', url], ['scripts/theme-smoke.cjs', url], ['scripts/presence-smoke.cjs', url]];
+// theme before the first paint and in forced colours, none of which a unit test can see. layout-smoke.cjs and
+// glyphs-find-smoke.cjs come last (Kim, 22 December 2026; docs/design/code-rubric.md).
+const SMOKES = [['scripts/browser-smoke.cjs', url], ['scripts/perf-smoke.cjs', url], ['scripts/controls-smoke.cjs', url], ['scripts/glyph-cells-smoke.cjs', url], ['scripts/webmcp-smoke.cjs', url], ['scripts/panels-smoke.cjs', url], ['scripts/theme-smoke.cjs', url], ['scripts/presence-smoke.cjs', url], ['scripts/layout-smoke.cjs', url], ['scripts/glyphs-find-smoke.cjs', url]];
 
 const env = { ...process.env };
 delete env.ANTHROPIC_API_KEY;
