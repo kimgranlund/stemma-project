@@ -2,6 +2,8 @@
 // the layers in scope, sends snapshots, and merges the answers. With no pool
 // the same task handler runs inline, so a result never depends on where it ran.
 
+import { compileReferencePredicates } from '../reference/index.js';
+import { vocab } from '../vocab/index.js';
 import { encodeLayers } from './snapshot.js';
 import { handleTask } from './tasks.js';
 import { parseSelector, selectorOptions, scopeGlyphs, scopeMasters, summarize, smartPartsOf, refuseComponents } from '../select/selector.js';
@@ -158,21 +160,44 @@ export function latestOnly(run) {
   };
 }
 
+/** @typedef {{run: (task: any) => Promise<any>} | null} ReferencePool */
+/** @typedef {{project: number, revision: number, pins: Pin[], observations: (pin: Pin) => any[]}} ReferenceRegistry */
+
+/**
+ * Only validated search requests may load rows or dispatch to the pool.
+ * @param {ReferencePool} pool @param {ReferenceRegistry} registry @param {Pin} pin
+ * @param {unknown} request @param {string} [mode]
+ */
+export async function searchPredicates(pool, registry, pin, request, mode = 'confirmed') {
+  compileReferencePredicates(request, vocab, mode);
+  // Queued jobs can wait for a worker before their messages are copied.
+  return runReferenceSearch(pool, registry, pin, { type: 'searchPredicates', request: structuredClone(request), mode });
+}
+
+/**
+ * @param {ReferencePool} pool @param {ReferenceRegistry} registry @param {Pin} pin
+ * @param {Parameters<typeof import('../reference/index.js').searchObservations>[1]} query
+ */
+export async function searchReferences(pool, registry, pin, query) {
+  return runReferenceSearch(pool, registry, pin, { type: 'searchReferences', query });
+}
+
 /**
  * Pin the validated registry snapshot for a complete reference search. Restore
  * can clear active installations without advancing the revision or changing
  * the requested pins, so check availability again after a worker yields.
- * @param {{run: (task: any) => Promise<any>} | null} pool
- * @param {{project: number, revision: number, pins: Pin[], observations: (pin: Pin) => any[]}} registry
- * @param {Pin} pin
- * @param {Parameters<typeof import('../reference/index.js').searchObservations>[1]} query
+ * @template {{type: 'searchReferences' | 'searchPredicates'}} T
+ * @param {ReferencePool} pool @param {ReferenceRegistry} registry @param {Pin} pin
+ * @param {T} job
  */
-export async function searchReferences(pool, registry, pin, query) {
+async function runReferenceSearch(pool, registry, pin, job) {
   const { project, revision } = registry;
   const current = registry.pins.find(p => p.id === pin.id && p.digest === pin.digest && p.version === pin.version);
   if (!current) throw new Error('Collection pin is unavailable or stale');
-  const task = { type: 'searchReferences', rows: registry.observations(current), query };
-  /** @type {ReturnType<typeof import('../reference/index.js').searchObservations>} */
+  const task = { ...job, rows: registry.observations(current) };
+  /** @type {T['type'] extends 'searchReferences'
+   *   ? ReturnType<typeof import('../reference/index.js').searchObservations>
+   *   : ReturnType<typeof import('../reference/index.js').searchBoundObservations>} */
   const result = pool ? await pool.run(task) : handleTask(task);
   if (registry.project !== project || registry.revision !== revision || !registry.pins.includes(current)) {
     throw new Error('Stale reference search');
