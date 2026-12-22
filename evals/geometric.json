@@ -1816,9 +1816,9 @@
   {
    "id": "error-arc-not-finite",
    "category": "teaching",
-   "request": "Put a node on n's segment s13 at 1e999 of its length, a number too large to hold.",
+   "request": "Put a node on n's segment s7 at 1e999 of its length, a number too large to hold.",
    "calls": [
-    "edit [{\"op\":\"insertNode\",\"args\":{\"segment\":\"s13\",\"at\":{\"arc\":1e999}}}] -- Add a node"
+    "edit [{\"op\":\"insertNode\",\"args\":{\"segment\":\"s7\",\"at\":{\"arc\":1e999}}}] -- Add a node"
    ],
    "expect": [
     {

@@ -112,6 +112,7 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
     const r = await importTree(new Map([...tree].map(([p, t]) => [join('sources', p), t])));
     const skipped = Object.entries(report.notImported);
     if (skipped.length) r.report.problems.push({ file: fileName, problem: `not imported from Glyphs: ${skipped.map(([k, n]) => `${k}${n > 1 ? ` (${n})` : ''}`).join(', ')}`, fix: 'Keep the Glyphs file for these; Stemma does not read them yet.' });
+    for (const p of report.unreadable) r.report.problems.push(p);
     r.report.notImported = report.notImported;
     r.report.glyphsFormat = formatVersion;
     return r;

@@ -768,3 +768,17 @@ test('a project saved with such a number opens again, says so, and is sound once
   await saveProject(fs, opened);
   assert.deepEqual((await loadProject(fs)).report.problems, []);
 });
+
+test('a designspace number that cannot be read takes the axis default, or is left out, and is named', async () => {
+  const cases = /** @type {[(t: string) => string, RegExp][]} */ ([
+    [(t) => t.replace(/(stylename="Bold"[\s\S]*?xvalue=)"[^"]*"/, '$1"1e999"'), /^Bold: its place on Weight was 1e999, .* so it sits at the axis default\. Set it again$/],
+    [(t) => t.replace(/maximum="[^"]*"/, 'maximum="1e999"'), /^the maximum of the axis Weight was Infinity, .* so it is now 300\. Set it again$/],
+    [(t) => t.replace(/(<axis [^>]*?)\/>/, '$1><map input="300" output="300"/><map input="700" output="1e999"/></axis>'), /^the axis Weight: its map from 700 was 1e999, .* that step of the map was left out/],
+    [(t) => t.replace('</designspace>', '<instances><instance stylename="Mid"><location><dimension name="Weight" xvalue="nan"/></location></instance></instances></designspace>'), /^Mid: its place on Weight was NaN, .* so it sits at the axis default/],
+  ]);
+  for (const [change, words] of cases) {
+    const r = await createProjectStore(createMemoryFS()).importFiles({ files: await sampleSources(/\.designspace$/, change) });
+    assert.ok(r.report.problems.some((/** @type {any} */ p) => words.test(p.problem)), `${words}: ${JSON.stringify(r.report.problems)}`);
+    assert.ok(!notFinite(r.font), String(words));
+  }
+});

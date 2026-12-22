@@ -22,6 +22,7 @@ import { axisMap } from '../src/core/designspace.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { setup } from './support/files.js';
+import { problemLines } from '../bin/terminal.mjs';
 
 const FIX = (name) => fileURLToPath(new URL(`./fixtures/glyphs/${name}`, import.meta.url));
 const r5 = (v) => Math.round(v * 1e5) / 1e5;
@@ -486,11 +487,13 @@ test('a Glyphs number that cannot be read is said by glyph and place, and the fo
     const changed = change(source);
     assert.notEqual(changed, source);
     const r = await createProjectStore(createMemoryFS()).importGlyphs({ bytes: new TextEncoder().encode(changed), fileName: 'Test.glyphs' });
-    assert.ok(!JSON.stringify(r.font.glyphs, (_k, v) => (typeof v === 'number' && !Number.isFinite(v) ? 'NOT FINITE' : v)).includes('NOT FINITE'));
-    return r.report.problems.map((/** @type {any} */ p) => `${p.glyph ?? ''} ${p.problem}`).join('\n');
+    assert.ok(!JSON.stringify(r.font, (_k, v) => (typeof v === 'number' && !Number.isFinite(v) ? 'NOT FINITE' : v)).includes('NOT FINITE'));
+    return problemLines(r.report.problems, 50).join('\n'); // as the stemma binary prints them
   };
   assert.match(await open((t) => t.replace('\n(555,700,l)', '\n(1e999,700,l)')), /^A in \S.* had a number that cannot be read: the x of point n\d+ was Infinity and is now 0\. Set it again in A$/m);
   assert.match(await open((t) => t.replace(/(glyphname = A;[\s\S]*?\nwidth = )\d+;/, '$11e999;')), /^A in \S.*: the width was Infinity and is now 0/m);
-  assert.match(await open((t) => t.replace(/(kerningLTR = \{[\s\S]*?= )-?\d+;/, '$11e999;')), /not imported from Glyphs: .*the kerning of \S+ and \S+ in [^,]+, which is Infinity/);
-  assert.match(await open((t) => t.replace(/(metricValues = \(\n\{\n(?:over = -?\d+;\n)?pos = )-?\d+;/, '$11e999;')), /not imported from Glyphs: .*ascender in [^,]+, which is Infinity/);
+  assert.match(await open((t) => t.replace(/(kerningLTR = \{[\s\S]*?= )-?\d+;/, '$11e999;')), /^Test\.glyphs Light: the kerning of the group A and the group J was Infinity, which is not a number a font can hold, so it was left out\. Set it again$/m);
+  assert.match(await open((t) => t.replace(/(metricValues = \(\n\{\n(?:over = -?\d+;\n)?pos = )-?\d+;/, '$11e999;')), /^Test\.glyphs Light: the ascender was Infinity, which is not a number a font can hold, so it was left out\. Set it again$/m);
+  assert.match(await open((t) => t.replace(/(topValue = )-?\d+;/, '$11e999;')), /^Test\.glyphs \S+: its smart component axes was Infinity.* left out\. Set it again$/m);
+  assert.match(await open((t) => t.replace(/(axesValues = \(\n)[-\d.]+/, '$11e999')), /^\S+\.designspace Light: its place on Weight was Infinity, .* so it sits at the axis default\. Set it again$/m);
 });
