@@ -307,6 +307,22 @@ test('an answer that put a step back itself is not the first to move it (Kim, #7
   assert.deepEqual(marked(r), [idOf(r, 'n')], 'the reverse');
 });
 
+test('what an answer did and straight away put back is no move, so the change before or after it is marked (Kim, #751)', async () => {
+  const line = (/** @type {any} */ s, /** @type {number} */ turn) => { const { undid, redid } = turnState(s.state, turn); return { undid, redid }; };
+  const s = fresh();
+  await runCommand(s, 'edit setWidth width=590 -- Mine');
+  await chatOf(s, [[undo], [redo], [redo], []], (i) => { if (i === 2) s.tools.history('undo'); }).send('take it back, no, keep it');
+  assert.deepEqual([marked(s), line(s, 1)], [[idOf(s, 'n')], { undid: [], redid: ['Mine'] }], 'in one answer: undone, redone, undone by the person, redone');
+  const r = fresh();
+  await runCommand(r, 'edit setWidth width=590 -- Mine');
+  await chatOf(r, [[undo], []]).send('take it back, and ask');
+  r.tools.history('redo');
+  await chatOf(r, [[undo], [redo], []]).send('Answer to $q1: 1. Keep it', card);
+  assert.deepEqual(marked(r), [], 'the person has it back');
+  r.tools.history('undo');
+  assert.deepEqual([marked(r), line(r, 1), line(r, 2)], [[idOf(r, 'n')], { undid: ['Mine'], redid: [] }, { undid: [], redid: [] }], 'as the first answer left it');
+});
+
 test('no mark where the person moves a step while an answer runs', async () => {
   const s = fresh();
   await runCommand(s, 'edit setWidth width=590 -- Mine');

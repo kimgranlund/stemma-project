@@ -13,7 +13,7 @@ export const GLYPHS = 24;
  */
 export function walk(seed, { session: s, turnMarks, names }) {
   const next = rng(seed);
-  /** @type {Map<any, { name: string, made: number, moves: { turn: number, action: string }[] }>} made: the answer that made the step, or 0 */
+  /** @type {Map<any, { name: string, made: number, moves: { turn: number, action: string }[] }>} made: the answer that made the step, or 0; moves: everyone's, turn 0 for the person's */
   const steps = new Map();
   const free = [...names];
   /** @type {string[]} */
@@ -32,7 +32,7 @@ export function walk(seed, { session: s, turnMarks, names }) {
       const step = (kind === 'undo' ? undoStack : redoStack).at(-1);
       if (!step) return;
       call(agent, () => s.tools.history(kind));
-      if (agent) steps.get(step)?.moves.push({ turn, action: kind });
+      steps.get(step)?.moves.push({ turn: agent ? turn : 0, action: kind });
       acts.push(`${agent ? `answer ${turn}` : 'person'} ${kind}es ${steps.get(step)?.name}`);
     } else if (kind === 'accept') {
       const p = /** @type {any} */ (offered.shift());
@@ -54,20 +54,20 @@ export function walk(seed, { session: s, turnMarks, names }) {
       const ring = now.of(s.font.glyphs[name].id);
       if (ring) { said.push(`${name} ${ring}`); asked.ringed++; }
       const applied = s.state.undoStack.includes(step);
-      const since = moves.filter((m) => m.turn >= from);
-      const last = since.at(-1)?.action;
-      // The first answer to move it, leaving out one that ended its own moves the other way than it began them.
-      const first = [...new Set(since.map((m) => m.turn))].map((t) => since.filter((m) => m.turn === t)).find((of) => of[0].action === of.at(-1)?.action)?.[0].action;
-      let must = null; // whether the ring must be there, or null where only one side of the rule speaks
+      // What was done and at once put back by the same hand, the person's or one answer's, did not happen.
+      const real = [];
+      for (const m of moves) {
+        const prev = real.at(-1);
+        if (prev && prev.turn === m.turn && prev.action !== m.action) real.pop(); else real.push(m);
+      }
+      const since = real.filter((m) => m.turn && m.turn >= from);
+      const first = since[0]?.action, last = since.at(-1)?.action;
+      let must; // whether the ring must be there
       if (!from) must = false;
       else if (made >= from) must = applied; // an answer's own edit is its change while it is applied, whoever put it back
-      else if (!first || first !== last) { must = false; asked.nothing++; } // the answers together left it as they found it
-      else if (applied !== (last === 'redo')) must = false; // the person has moved it away
-      else {
-        const lately = since.filter((m) => m.turn === since.at(-1)?.turn);
-        if (lately[0].action === last) { must = true; asked.held++; }
-      }
-      if (must != null && must !== !!ring) broke.push(`${name} is ${ring ?? 'not marked'}, after: ${acts.join('; ')}`);
+      else if (!since.length || first !== last) { must = false; asked.nothing++; } // the answers together left it as they found it
+      else { must = applied === (last === 'redo'); if (must) asked.held++; } // else the person has moved it away
+      if (must !== !!ring) broke.push(`${name} is ${ring ?? 'not marked'}, after: ${acts.join('; ')}`);
     }
     marks.push(said.join(', '));
   }

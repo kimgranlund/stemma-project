@@ -16,25 +16,36 @@
  */
 
 /**
- * The others' steps that are now as one answer left them, and what it did to each. An answer that put a
- * step back as it found it did nothing to it, so the answer before it still counts; a step a later answer left the
- * other way, or one the person has moved since, is not here, until they put it back as the answers left it.
+ * The answers' undos and redos of each step not their own, in order, without the pairs in which one answer put the step
+ * straight back. Two moves the same way with none between mean the person moved the step back between them, so
+ * the second is a change of its own, in one answer or two.
+ * @template {TurnStep} T
+ * @param {readonly { turn: number, entry: T, action: 'undo' | 'redo' }[]} turnMoved
+ */
+function keptMoves(turnMoved) {
+  /** @type {Map<T, { kept: { turn: number, entry: T, action: 'undo' | 'redo' }[], last: any }>} */
+  const steps = new Map();
+  for (const m of turnMoved) {
+    const was = steps.get(m.entry) ?? { kept: [], last: null };
+    const top = was.kept.at(-1);
+    if (top && top === was.last && top.turn === m.turn && top.action !== m.action) was.kept.pop();
+    else was.kept.push(m);
+    was.last = m;
+    steps.set(m.entry, was);
+  }
+  return [...steps.values()].flatMap(({ kept }) => (kept.length ? [kept] : []));
+}
+
+/**
+ * The others' steps that are now as one answer left them, and what it did to each: the last move kept (keptMoves) was
+ * that answer's, and nobody has moved the step away since, or it is back.
  * @template {TurnStep} T
  * @param {TurnStacks<T>} state
  * @param {number} turn
  * @returns {{ entry: T, action: 'undo' | 'redo' }[]}
  */
 function heldMoves({ undoStack = [], turnMoved = [] }, turn) {
-  /** @type {Map<T, { turn: number, first: string, last: string, before: any, held: any }>} */
-  const steps = new Map();
-  for (const m of turnMoved) {
-    const was = steps.get(m.entry);
-    const now = was?.turn === m.turn ? was : { turn: m.turn, first: m.action, last: m.action, before: was?.held ?? null, held: null };
-    now.last = m.action;
-    now.held = m.action === now.first ? m : now.before;
-    steps.set(m.entry, now);
-  }
-  const left = [...steps.values()].flatMap(({ last, held }) => (held?.turn === turn && held.action === last ? [held] : []));
+  const left = keptMoves(turnMoved).flatMap((kept) => kept.filter((m, i) => i === kept.length - 1 && m.turn === turn));
   const applied = new Set(left.length ? undoStack : []); // read only when asked: the chat has a line for each answer
   return left.filter((m) => applied.has(m.entry) === (m.action === 'redo'));
 }
@@ -64,8 +75,8 @@ export function answerSteps(state, turn) {
 /**
  * The steps that hold what the answers from one to the newest changed together, by answer: answerSteps' without those
  * the first of these answers to move them found as they are now. A step one answer undid and a later one redid is no
- * change, nor is one that an answer made and a later one undid. An answer that moved a step and put it back itself is
- * not the first to move it.
+ * change, nor is one that an answer made and a later one undid. What an answer did and straight
+ * away put back is no move at all (keptMoves).
  * @template {TurnStep} T
  * @param {TurnStacks<T> & { turns?: number }} state
  * @param {number} from the first answer's number
@@ -73,21 +84,8 @@ export function answerSteps(state, turn) {
  */
 export function stepsSince(state, from) {
   const turns = Array.from({ length: (state.turns ?? 0) - from + 1 }, (_, i) => from + i);
-  /** @type {{ entry: T, turn: number, first: 'undo' | 'redo', last: 'undo' | 'redo' }[]} what each answer did to each step, in order */
-  const moves = [];
-  /** @type {Map<T, typeof moves[number]>} */
-  const latest = new Map();
-  for (const { turn, entry, action } of state.turnMoved ?? []) {
-    if (turn < from) continue;
-    const move = latest.get(entry);
-    if (move?.turn === turn) { move.last = action; continue; }
-    const next = { entry, turn, first: action, last: action };
-    latest.set(entry, next);
-    moves.push(next);
-  }
-  /** @type {Map<T, 'undo' | 'redo'>} each step's first move by an answer that did not put it back itself: undone by it, the step was applied before it */
-  const first = new Map();
-  for (const m of moves) if (m.first === m.last && !first.has(m.entry)) first.set(m.entry, m.first);
+  /** @type {Map<T, 'undo' | 'redo'>} each step's first kept move: undone by it, the step was applied before it */
+  const first = new Map(keptMoves((state.turnMoved ?? []).filter((m) => m.turn >= from)).map(([m]) => [m.entry, m.action]));
   const madeSince = (/** @type {T} */ e) => (e.turn ?? e.proposedIn ?? 0) >= from;
   return new Map(turns.map((turn) => {
     const { own, accepted, undid, redid } = answerSteps(state, turn);
