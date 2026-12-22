@@ -69,6 +69,16 @@ Keep shared collections read-only and local to the installation. Store project p
 
 Build disposable indexes in a worker by concept, digit, part, source and comparable measurement. Key caches by collection, vocabulary, method and project revision. Resolve terms, filter, then rank by exactness, comparable distance from a requested measure and stable id. Prefer one match per family before repeats. Explicit exclusions require reviewed absence. A requested conjunction applies to one occurrence unless the request explicitly compares a set.
 
+### Collection format version 1
+
+Use [buildCollection and validateCollection](../../src/reference/collection.js) with the [synthetic package examples](../../test/collection.test.js). Each returns a complete map of files and a pin with the collection id, version and SHA-256 digest of the canonical UTF-8 manifest. A change to any byte requires a new pin. Treat the returned bytes as read-only and revalidate them at installation.
+
+- `manifest.json` pins `numeral-collection/1`, `glyph-observation/1`, the vocabulary version, all method and version pairs including earlier readings, and `numeral-index/1`. Source entries identify a release and one original byte digest each. Observations carry their own digest and path. Originals stay external.
+- Sort observations and parts by stable id and claims by subject and concept, using code unit order. Preserve history order. Assign contiguous file slots starting at zero, for example `observations/0.json` and its optional `previews/0.rgba`. Never turn an id into a file path.
+- Count each confirmed occurrence once per digit, trait and applicable pilot facet. Multiple qualifying parts count once. A swash terminal contributes to both ending and extension. Missing trait and facet counts mean zero confirmed examples, with no inference of absence.
+- Supply independent occurrence pins and vocabulary as above, plus a vocabulary version, supported method versions, and a source catalog keyed by source id with the release and permissions per original digest. Each optional preview needs a separate approval keyed by occurrence id, including the record or file digest, preview digest, dimensions and permissions. Only approved storage, processing and redistribution together allow packaging a derivative. Keep display permission separate and recheck at use. No preview approval is needed for metadata alone.
+- Before loading external data, enforce the same bounds as the validator. Allow at most 2,048 observations, 128 KiB per observation, 16 MiB in all files combined, JSON depth 16 and 2,097,152 total preview pixels. Previews are raw RGBA, four bytes per pixel, so no decompression is needed. Reject duplicate paths before constructing the map. The validator accepts only the exact canonical files rebuilt against the requested pin. Activation belongs to the registry.
+
 ## Agent tools
 
 Add read-only actions to the existing [reference tool](agent-tool-api.md) with the same command line behaviour. Proposed example, with an illustrative part predicate expressed in words below.
@@ -104,6 +114,7 @@ Checked 2026-12-22. The [record implementation](../../src/reference/record.js), 
 
 ## Decisions
 
+- **2026-12-22.** Rebuild the complete collection from independent source and derivative approvals before accepting a pin (#790). Keep originals external and limit optional previews to raw RGBA so the byte and pixel costs are known before decoding.
 - **2026-12-22.** Begin with Latin digits and the 2/3/5 comparison (#785). Track positive and negative evidence at the smallest relevant part because a family or even one glyph can mix unrelated details.
 - **2026-12-22.** Keep the page record intact and pin observations separately so corrections cannot silently move a citation. Use rebuildable offline indexes and measure the effect on actual edits before expanding to other scripts or search methods.
 - **2026-12-22.** Validate each occurrence against an independently resolved pin and keep a review history per subject and concept (#789). A changed capture invalidates the citation even when the glyph id survives. Allow a null pixel size for unhinted outlines because a vector has no fixed raster size.

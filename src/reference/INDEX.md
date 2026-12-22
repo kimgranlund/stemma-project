@@ -10,6 +10,7 @@ Reference images: read a picture, calibrate it to font units, trace it to polygo
 | `bitmap.js` | Bitmaps of a reference image: grey levels, the ink mask, connected parts and the distance transform. |
 | `brief.js` | The style brief: measurements of a reference's ink that describe its style rather than its exact shape, for "like this" requests. |
 | `calibrate.js` | Calibration: how a reference image's pixels map to font units. |
+| `collection.js` | Build an immutable numeral collection and verify a complete package before installation (#790, docs/design/ornamental-numerals.md). |
 | `compare.js` | Render and compare: the reference's ink against an outline filled on the same pixel grid. |
 | `contours.js` | Contours of a reference image: marching squares over ink darkness, with the crossing placed between pixel centres by linear interpolation, so an anti-aliased edge is read to a … |
 | `diagonals.js` | Straight strokes of one letter, upright and slanted (docs/design/reference-images.md, item 10, "Letter"): the diagonals of N, V, W and Z, and the upright stems beside them, read … |
