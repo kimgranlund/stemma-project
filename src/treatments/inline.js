@@ -573,7 +573,10 @@ function referenceOf(refLayer, ids, where, env) {
     const paths = ids.map((part) => part.map((id) => refLayer.paths.find((/** @type {any} */ p) => p.id === id)));
     /** @type {any} */
     let out;
-    if (paths.some((part) => part.some((p) => !p))) out = { reason: 'its paths are not the same as this master\'s; make the masters compatible first' };
+    // All its paths together, since each part is read by itself below (#737).
+    const missing = paths.some((part) => part.some((p) => !p)), beyond = missing ? null : tooLarge(paths.flat(), unitsPerEmOf(env) / SKELETON_SPACING);
+    if (missing) out = { reason: 'its paths are not the same as this master\'s; make the masters compatible first' };
+    else if (beyond) out = { reason: beyond };
     else {
       const parts = [], keys = [];
       for (const part of paths) {

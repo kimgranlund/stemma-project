@@ -216,9 +216,13 @@ function planFlow(layer, parts, { count, params, env, where, paths, flat, overla
   const upm = unitsPerEmOf(env);
   const refLayer = firstLayer(layer, env);
   const shape = { spacing: upm / SKELETON_SPACING, reach: upm / 100 };
+  const unread = (/** @type {string} */ why) => ({ ok: false, reason: `the first master's skeleton of ${where} cannot be read (${why}), so the strands of ${layerName(layer, env)} have nothing to match` });
   if (refLayer) {
     const refused = elsewhere(layer, refLayer, env, paths, stored, 'strands');
     if (refused) return refused;
+    // All the paths the strands will match, together, since each part's is read by itself below (#737).
+    const beyond = tooLarge(paths.map((p) => refLayer.paths.find((/** @type {any} */ q) => q.id === p.id)).filter(Boolean), shape.spacing);
+    if (beyond) return unread(beyond);
   }
   inPathOrder(parts, layer, refLayer, paths, new Map(flat.map((poly, i) => [poly, [i]])));
   /** @type {any[]} */
@@ -265,7 +269,7 @@ function planFlow(layer, parts, { count, params, env, where, paths, flat, overla
     if ('reason' in sk) return { ok: false, reason: `${one && 'reason' in one ? one.reason : sk.reason} in ${where}` };
     if (refLayer) {
       const want = refSignature(refLayer, ref, shape);
-      if (want.reason) return { ok: false, reason: `the first master's skeleton of ${where} cannot be read (${want.reason}), so the strands of ${layerName(layer, env)} have nothing to match` };
+      if (want.reason) return unread(want.reason);
       const have = signature(sk);
       if (want.sig !== have) return { ok: false, reason: `the skeleton of ${where} has ${branchCount(have)} in ${layerName(layer, env)} but ${branchCount(want.sig)} in the first master, so their strands would not match; make the strokes meet the same way in every master` };
     }

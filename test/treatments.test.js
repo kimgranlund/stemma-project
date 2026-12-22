@@ -2282,15 +2282,18 @@ test('#737: tooLarge measures an outline before any line follows it, and names a
 test('#737: tooLarge refuses an outline that stands too far from 0, 0 for its curves to be placed, and says where', () => {
   const of = (/** @type {any[][]} */ loops) => tooLarge(makeLayer('g', 'A', 600, loops.map((points) => ({ closed: true, points }))).paths, 8, 'g');
   const far = (/** @type {string} */ at) => `the outline of g stands too far from 0, 0 to draw lines in, near ${at}; move it back`;
-  for (const [x, y] of [[1e12 - 100, 0], [100 - 1e12, 0], [0, 1e12 - 600]]) assert.equal(of([box(x, y, 100, 600)]), null, 'within it');
-  assert.equal(of([box(1e12, 0, 100, 600)]), far('1000000000100, 0'), 'one point past it');
-  assert.equal(of([box(0, -2e12, 100, 600)]), far('0, -2000000000000'));
+  for (const [x, y] of [[1e9 - 100, 0], [100 - 1e9, 0], [0, 1e9 - 600]]) assert.equal(of([box(x, y, 100, 600)]), null, 'within it');
+  assert.equal(of([box(1e9 - 50, 0, 100, 600)]), far('1000000050, 0'), 'two points past it');
+  assert.equal(of([box(0, -2e9, 100, 600)]), far('0, -2000000000'));
   assert.equal(of([box(0, 0, 100, 600), box(3e19, 0, 100, 600)]), far('3.00e+19, 0'), 'one path of two');
-  // Out there the length is rounding, so a path that stands there whole is asked back however long it measures.
+  // Out there the length says little, so a path that stands there is asked back however long it measures.
   assert.equal(of([box(1e300, 0, 100, 600)]), far('1.00e+300, 0'));
   assert.equal(of([box(0, 0, 100, 600), [[1e21, 0], [1e21 + 2e5, 0], [1e21, 600]]]), far('1.00e+21, 0'));
-  // One node there is a node that strayed.
-  assert.match(of([[...box(0, 0, 100, 600), [3e12, 5]]]) ?? '', /is too large to draw lines in: .*; bring back the node or handle near 3000000000000, 5,/);
+  assert.equal(of([[[0, 0], [2e9, 0], [2e9, 600], [2e9 - 100, 600]]]), far('2000000000, 0'), 'three corners of four: the one left at 0, 0 has not strayed');
+  // One node there is a node that strayed; where another path stands there too, that path is named and not the node.
+  const strayed = [...box(0, 0, 100, 600), [3e9, 5]];
+  assert.match(of([strayed]) ?? '', /is too large to draw lines in: .*; bring back the node or handle near 3000000000, 5,/);
+  assert.equal(of([strayed, box(0, 7e9, 100, 600)]), far('0, 7000000000'));
 });
 
 test('#737: concentric lines, flow strands and an inline refuse an outline over the bound and draw one under it', () => {
@@ -2356,14 +2359,14 @@ test('#737: outlines moved whole are refused beyond the distance from 0, 0, in m
     return run.stdout.trim() || `no answer (${run.signal ?? run.stderr.slice(0, 200)})`;
   };
   assert.match(ask('discs', 2e19, 'inline'), /stands too far from 0, 0 to draw lines in, near 2.00e\+19, -90; move it back$/);
-  // The first master is not planned: only skeletonOf asks there.
+  // The first master is not planned, so what reads it asks.
   for (const fill of ['flow', 'inline']) for (const first of [false, true]) assert.match(ask('counter', 1e21, fill, first), /stands too far from 0, 0 to draw lines in, near 1.00e\+21, /, `${fill}, first master ${first}`);
   // A straight outline and concentric lines, which had no such noise, give up there too, and draw within it.
   for (const fill of ['concentric', 'flow', 'inline']) assert.match(ask('bar', 1e300, fill), /stands too far from 0, 0/, fill);
-  for (const fill of ['flow', 'inline']) assert.equal(ask('bar', 9e11, fill), 'drew', fill);
+  for (const fill of ['flow', 'inline']) assert.equal(ask('bar', 9e8, fill), 'drew', fill);
   // Discs have no stroke for an inline, but each is read first. That takes about as long as beside 0, 0; with noise to follow it took over a hundred times that.
-  assert.equal(ask('discs', 9e11, 'inline'), 'g has no stroke for an inline: none of its parts has two walls');
-  const times = Number(ask('discs', 9e11, 'inline', false, true));
+  assert.equal(ask('discs', 9e8, 'inline'), 'g has no stroke for an inline: none of its parts has two walls');
+  const times = Number(ask('discs', 9e8, 'inline', false, true));
   assert.ok(times < 10, `${times} times as long`);
 });
 
@@ -2374,12 +2377,20 @@ test('#737: a stroke whose two ends share a corner is refused by flow strands in
 });
 
 test('#737: strands and an inline that match a first master over the bound are refused, and say it is the first master', () => {
-  // The first master is read by skeletonOf, not planned, so the bound must hold there too.
+  // The first master is read part by part and not planned, so the bound must hold there too, for all its parts together.
   const H = (/** @type {number} */ k) => [[[0, 0], [100, 0], [100, 300], [300, 300], [300, 0], [400, 0], [400, 700], [300, 700], [300, 400], [100, 400], [100, 700], [0, 700]].map(([x, y]) => [x * k, y * k])];
   for (const [treatment, params] of /** @type {[any, any][]} */ ([[fillLines, { pattern: 'flow', count: 2, weight: 4 }], [inline, {}]])) {
     assert.equal(planOf(treatment, H(1), params, H(1.1)).reason, undefined);
     assert.match(planOf(treatment, H(1), params, H(60)).reason ?? 'drew', /^the first master's (skeleton|strokes) of (g|the glyph) cannot be read \(the outline is too large to draw lines in/);
+    const four = (/** @type {number} */ em) => Array.from({ length: 4 }, (_, i) => box(i * 200, 0, 100, em * 500 - 100)), small = four(1.5);
+    assert.equal(planOf(treatment, small, params, four(24)).reason, undefined, 'four parts, 96 em together');
+    assert.match(planOf(treatment, small, params, four(26)).reason ?? 'drew', /^the first master's (skeleton|strokes) of (g|the glyph) cannot be read \(the outline is too large to draw lines in: its paths together are 104000 units long, and lines can follow 100000 at most; draw a smaller shape\), so /);
+    // The same with parts that are read as skeletons, not single strokes.
+    const rings = (/** @type {number} */ em) => Array.from({ length: 4 }, (_, i) => bigRing(em).map((loop) => loop.map(([x, y]) => [x + i * em * 200, y]))).flat();
+    assert.match(planOf(treatment, rings(1), params, rings(26)).reason ?? 'drew', /^the first master's (skeleton|strokes) of (g|the glyph) cannot be read \(the outline is too large to draw lines in: its paths together are 104000 units long/);
   }
+  // A reader of one part that does not ask is held by skeletonOf.
+  assert.match(/** @type {any} */ (skeletonOf(makeLayer('g', 'A', 600, longBar(101).map((points) => ({ closed: true, points }))).paths, { spacing: 8, reach: 10 })).reason ?? 'read', /^the outline is too large/);
 });
 
 test('#737: a live fill gives up while a node is far away, leaves the plain outline drawn, and draws again', async () => {
@@ -2413,12 +2424,16 @@ test('#737: a live fill gives up while a node is far away, leaves the plain outl
 
 test('#737: a distance asked far from a small loop, or along a long slanted or thin one, takes no more work', () => {
   const at = (/** @type {number[][]} */ l) => l.map(([x, y]) => ({ x, y }));
-  // The first in cells of 1 is a grid longer than an array can be, and so is the second's side. Without a start at the first
-  // ring of cells that holds one the third does not end. So they run in a process that is stopped after 20 seconds.
-  const slant = [at([[0, 0], [1e9, 1e9], [1e9 - 70, 1e9 + 70], [-70, 70]])], thin = [at([[0, 0], [1e30, 0], [1e30, 1], [0, 1]])], small = [at([[0, 0], [8, 0], [8, 8], [0, 8]])];
-  const asked = [[slant, at([[5e8, 5e8 + 60], [0, 1e9], [1e9, 0], [-3e9, 40]])], [thin, at([[5, 9], [-40, 0], [1e20, -7]])], [small, at([[1e12, 4], [4, -1e12], [11, 12], [4, 5]])]];
+  // In cells of 1 the first two have grids of 4 million cells unless they are held to about 2^18, so the memory
+  // of the grid is what is asked. Without a start at the first ring of cells that holds one the third does not end, so
+  // they run in a process that is stopped after 20 seconds.
+  const slant = [at([[0, 0], [2048, 2048], [1978, 2118], [-70, 70]])], thin = [at([[0, 0], [2 ** 22, 0], [2 ** 22, 1], [0, 1]])], small = [at([[0, 0], [8, 0], [8, 8], [0, 8]])];
+  const asked = [[slant, at([[1024, 1084], [0, 2048], [2048, 0], [-3e4, 40]])], [thin, at([[5, 9], [-40, 0], [1e6, -7]])], [small, at([[1e12, 4], [4, -1e12], [11, 12], [4, 5]])]];
   const code = `import { distanceToEdges } from ${JSON.stringify(new URL('../src/treatments/fillLines.js', import.meta.url).href)};
-    console.log(JSON.stringify(${JSON.stringify(asked)}.map(([loops, points]) => points.map(distanceToEdges(loops, 1)))));`;
+    console.log(JSON.stringify(${JSON.stringify(asked)}.map(([loops, points]) => {
+      const before = process.memoryUsage().arrayBuffers, d = distanceToEdges(loops, 1), size = process.memoryUsage().arrayBuffers - before;
+      return size < 8e6 ? points.map(d) : 'a grid of ' + size + ' bytes';
+    })));`;
   const run = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8', timeout: 20000, killSignal: 'SIGKILL' });
   assert.equal(run.stdout.trim(), JSON.stringify(asked.map(([loops, points]) => points.map(nearestEdge(loops)))), run.stderr.slice(0, 400));
 });
