@@ -37,6 +37,7 @@ Kim's settled decisions, from the project instructions; reopen one only if Kim a
 | `agent-tool-api.md` | (spec) The agent tool API: the tiers, the consolidated tools, the selector language and the proposal model every caller shares. |
 | `app-as-cli.md` | (study) Why an app should give every action a command line that the screen, the agent and the shell all call. |
 | `bezier-editor-spec.md` | (spec) The path editor: node types, the typed operations on nodes, handles and segments, and the SVG view that draws the model. |
+| `chat-commands.md` | (spec) Let the chat's model run any Stemma command line as the agent, with the designer's own steps still theirs, and keep it so as commands are added. |
 | `chat-images.md` | (spec) Images in the chat: pasting, dropping or picking one, and how it reaches the model. |
 | `cli-ideas.md` | (spec) Seven extensions of the one command line (pipes, dry runs, man and explain, the stemma binary and more), each a mini-spec. |
 | `code-rubric.md` | (spec) The reasons, options weighed and history behind the code rules in .claude/rules/, and the cleanup slices that applied them. |
