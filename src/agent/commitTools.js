@@ -113,7 +113,7 @@ export function namingOf(results) {
  * proposal showed apart would land under one name, and where a step names a glyph that is gone and another has its name
  * now. A step on a gone glyph that the accept leaves out is left out too, and so is a glyph it leaves out whose name is
  * another's now. Throws with needs where a step that lands names that one, which a refusal then asks for.
- * @param {{ steps: readonly any[], naming: ReturnType<typeof namingOf>, defaultGlyph: string, before: Record<string, any>, after: Record<string, any>, masters?: { before: any[], after: any[] } | null }} p
+ * @param {{ steps: readonly any[], naming: ReturnType<typeof namingOf>, defaultGlyph: string, before: Record<string, any>, after: Record<string, any>, masters?: { before: any[], after: any[] } | null, argGlyphIds?: Record<string, string> }} p
  * @param {any} font the font now
  * @param {ReadonlyMap<string, { now: string, id: string }>} renamedSince the glyphs renamed since the proposal was made, by the name it knows them by
  * @param {ReadonlySet<string>} gone the names of the glyphs gone since @param {(name: string) => boolean} wanted whether the accept takes the glyph the proposal knows by that name
@@ -147,7 +147,8 @@ function followSteps(p, font, renamedSince, gone, wanted) {
       const absent = uses.filter((n) => left.has(n)), by = on ?? st.args.defaults?.find(wanted), kerning = registry.get(st.op).namespace === 'kerning';
       if (absent.length) {
         // One the edit takes away again is asked for only where what it shows still names it.
-        const at = absent.find((n) => (kerning ? kernedNames(p.masters?.after ?? []).has(last(n)) : by && p.after[last(by)] && (p.after[last(n)] || st.op === 'addComponent')));
+        // Without a kerning step on a record that takes a glyph's name, what an earlier one did to that glyph would stay.
+        const at = absent.find((n) => (kerning ? p.argGlyphIds?.[n] || kernedNames(p.masters?.after ?? []).has(last(n)) : by && p.after[last(by)] && (p.after[last(n)] || st.op === 'addComponent')));
         if (at) throw Object.assign(taken(at), { needs: { name: last(at), at, by: kerning ? null : by } });
         const others = st.args.glyphs?.filter((/** @type {string} */ n) => !absent.includes(n)); // a kerning group's
         if (!others?.length) return drop(gets);
@@ -527,10 +528,10 @@ export function commitTools(shared) {
             if (shown(now) !== shown(p.designspace)) staleDesignspace = now;
           }
         } catch (/** @type {any} */ err) {
-          // Its name is another glyph's now, so picking it too would go stale until that one has another name.
-          const { name, at, by, again } = err.needs ?? {}, free = `and ${at} is another glyph's name now.`;
-          if (by) throw refuse(`was not accepted: ${both(by, follow(by))} uses ${both(name)}, which this selection leaves out, ${free} Leave ${by} out, or rename that glyph and pick ${name} too.`, { code: 'component-broken' });
-          if (name) throw refuse(`also changes the kerning of ${again ? both(name, follow(name)) : both(name)}, which you left out, ${free} ${again ? 'Reject the proposal and make the edit again' : `Rename that glyph and accept ${name} too, or reject the proposal`}.`);
+          // Where its name is another glyph's now, picking it too would go stale until that one has another name. One of a range can be left out with another's name taken.
+          const { name, at, by, again } = err.needs ?? {}, free = `and ${at} is another glyph's name now.`, inUse = at && glyphNamed(s.font, at);
+          if (by) throw refuse(`was not accepted: ${both(by, follow(by))} uses ${both(name)}, which this selection leaves out${inUse ? `, ${free} Leave ${by} out, or rename that glyph and pick ${name} too` : `. Include ${both(name)}, or revise your selection`}.`, { code: 'component-broken' });
+          if (name) throw refuse(`also changes the kerning of ${again ? both(name, follow(name)) : both(name)}, which you left out${!inUse ? ': accept it too, or reject the proposal' : `, ${free} ${again ? 'Reject the proposal and make the edit again' : `Rename that glyph and accept ${name} too, or reject the proposal`}`}.`);
           stale.push(...names, ...(p.masters ? [p.meta ? '(masters)' : 'kerning'] : []), ...(p.meta ? p.meta.keys.map((k) => `(${k})`) : []));
           names = []; order = null; mastersAfter = null; meta = null;
         }
