@@ -24,8 +24,10 @@ import { SHARED } from './shared-paths.mjs';
  * `docs/INDEX.md` counts only when its settled-decisions section changes (`SETTLED_PATH`; Kim's choice, 18 December 2026). */
 export const KIM_PATHS = [/^package(-lock)?\.json$/, /^\.npmrc$/, /^\.github\//, /^scripts\/pr-guard\.mjs$/, /^scripts\/shared-paths\.mjs$/, /^test\/prGuard\.test\.js$/, /^docs\/(INDEX|INTENT)\.md$/, /^\.claude\/(settings[^/]*\.json|agents\/)/, /^src\/vendor\//];
 /** Paths a Quick pull request may not touch: the rules, the stop hook, lint, the root entry files (AGENTS.md, the CLAUDE.md that imports it, and CONTEXT.md
- * with the Facts every session reads), the principles and the docs index steer every later change. */
+ * with the Facts every session reads), the principles and the docs index steer every later change. CONTEXT.md may change in one whose files are all DOCS. */
 export const NOT_QUICK = [/^\.claude\//, /^scripts\/stop-hook\.mjs$/, /^scripts\/lint\//, /^(CLAUDE|AGENTS|CONTEXT)\.md$/, /^docs\/(INDEX|INTENT)\.md$/];
+/** Documentation: Markdown outside the chat's prompt and skills, which change what the model does (Kim's choice, 22 December 2026). */
+export const DOCS = /^(?!gateway\/|src\/skills\/).*\.md$/;
 /** A Quick pull request changes at most this many lines, added and deleted together. */
 export const QUICK_MAX_LINES = 100;
 /** Whether a Quick pull request may merge without Fable's review (Kim's choice, 16 December 2026). */
@@ -155,10 +157,11 @@ export function decide({ body, files, comments, labels, headSha, kimSeenAt: seen
   if (files.length >= MAX_FILES) { kim.push(`${files.length} files`); notes.push(`GitHub lists only ${MAX_FILES} changed files, so Kim merges this one.`); }
   if (lane === 'quick') {
     const lines = files.reduce((n, f) => n + f.changes, 0);
+    const steers = match(NOT_QUICK).filter((p) => !(p === 'CONTEXT.md' && paths.every((q) => DOCS.test(q))));
     const why = [
       lines > QUICK_MAX_LINES && `it changes ${lines} lines, over ${QUICK_MAX_LINES}`,
       match(SHARED).length > 0 && `it changes a shared contract (${match(SHARED).join(', ')})`,
-      match(NOT_QUICK).length > 0 && `it changes ${match(NOT_QUICK).join(', ')}`,
+      steers.length > 0 && `it changes ${steers.join(', ')}`,
       files.some((f) => f.previous || f.status === 'renamed') && 'it moves a file',
       files.some((f) => f.binary) && 'it changes a binary file',
     ].filter(Boolean);

@@ -33,7 +33,11 @@ test('a Quick pull request that is big, shared, steering, moved or binary is Sta
     [file('scripts/stop-hook.mjs', 2)],
     [file('AGENTS.md', 2)],
     [file('CLAUDE.md', 2)],
-    [file('CONTEXT.md', 2)],
+    [file('CONTEXT.md', 2), file('src/ops/path.js', 2)],
+    [file('CONTEXT.md', 2), file('gateway/system.md', 2)],
+    [file('CONTEXT.md', 2), file('src/skills/builtin/make-condensed.md', 2)],
+    [file('CONTEXT.md', 2), file('AGENTS.md', 2)],
+    [file('CONTEXT.md', 101)],
     [file('docs/INTENT.md', 2)],
     [file('docs/INDEX.md', 2, { settledUnchanged: true })],
     [file('docs/x.md', 0, { status: 'renamed', previous: 'docs/y.md' })],
@@ -62,7 +66,9 @@ test('dependencies, CI, the guard, the settled decisions, the principles, agents
     assert.deepEqual([v.kim, v.ok], [[path], false], path);
     assert.equal(pr('Lane: standard', [file(path, 1)], [owner(`Fable review: approve ${head}`)], [KIM_APPROVED]).ok, true, path);
   }
-  // A fact in the root CONTEXT.md needs a review, not Kim; a folder's CONTEXT.md may still be Quick.
+  // A fact in the root CONTEXT.md may be Quick where the rest is documentation too (Kim, 22 December 2026), and never needs Kim; a folder's CONTEXT.md may be Quick.
+  const facts = pr('Lane: quick', [file('CONTEXT.md', 2), file('docs/design/ops.md', 2), file('test/routes.md', 2)]);
+  assert.deepEqual([facts.lane, facts.fableRequired, facts.ok], ['quick', false, true]);
   assert.deepEqual(pr('Lane: standard', [file('CONTEXT.md', 1)]).kim, []);
   assert.equal(pr('Lane: quick', [file('src/ops/CONTEXT.md', 1)]).lane, 'quick');
   // Moving a file out of a Kim path still counts the old path.
