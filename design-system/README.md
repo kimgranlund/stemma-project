@@ -2,6 +2,23 @@
 
 Run `npm start` and open [the guide](http://localhost:5173/design-system/). The local server serves the source links too. The static editor preview copies only the app and its replay, so it omits this guide. The guide is a development reference. Its editorial sizes and page layout apply here only.
 
+## Reopen a checked build
+
+The [review record](index.html#evidence) separates two checked examples from other live samples, gaps and proposals. A development checkout is unverified. To check a named revision, use a clean checkout of that commit with the repo dependencies installed. Run from its root.
+
+```sh
+npx playwright install chromium webkit
+node design-system/check.mjs
+node design-system/verify.mjs
+```
+
+The last command prints the commit and a command to serve the result. Run that command and open the printed URL. Add `--port 5280` for a stable local port. The link includes the full SHA. Use Copy link in the moved proposal or Copy control link for the finished reply. Reopening requires the same review server. Rebuild from the same commit to check it again.
+
+- [Build](build.mjs) reads committed HEAD, including the editor and replay data, into a temporary directory. It adds approved guide files and resolves omitted documents and checks against that revision. Source links on GitHub require repository access. The build never publishes a preview.
+- [Verification](verify.mjs) runs [two replays](replay-check.mjs) in fresh contexts on Chromium and WebKit at 320 px. It checks acceptance and Undo, the finished mark and emulated media settings. It checks link destinations in the rendered view. Other examples, physical devices, assistive technology and public deployment are outside that result.
+- [Serving](serve.mjs) reads the files into memory once. At startup it compares every path and SHA-256 digest, the revision and the build time with the local browser record. A different snapshot shows **Out of date**. A missing record shows **Unverified**. Restart to load any disk changes. Keep the temporary directory together, including the private `checked.json` beside `site/`. Use only your own trusted builds. This local check detects drift and provides no signature or independent attestation.
+- To inspect one decision, follow **View evidence** → **Replay checks** → **Move before Apply**. The Light master should show 515, then 575 after Accept and 515 after Undo. The browser reads the status from `design-system/review.json` on the review server. It never needs access to the full digest list.
+
 ## Find a decision
 
 | Question | Live guide | Owner | Check |
