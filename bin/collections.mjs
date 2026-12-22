@@ -1,7 +1,7 @@
 // Read-only Node installation for #830. The operator owns this tree, including all its parents.
 // Resolve only a checked digest and numbered slots. The project and manifest supply no file names.
 import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
-import { isAbsolute, join, relative, sep } from 'node:path';
+import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { collectionKey, collectionProvider } from '../src/agent/collectionApprovals.js';
 import { COLLECTION_LIMITS } from '../src/reference/index.js';
 
@@ -15,7 +15,14 @@ function directory(path) {
 function installation(root, project) {
   if (!isAbsolute(root)) throw new Error('Expected an absolute installation root');
   const base = realpathSync(directory(root));
-  const target = realpathSync(project);
+  // On --from the project is opened before its destination exists. Resolve the closest existing
+  // parent first so a symlink in that parent cannot hide an overlap with the installation.
+  let parent = project;
+  while (!lstatSync(parent, { throwIfNoEntry: false })) {
+    if (parent === dirname(parent)) throw new Error('Missing project parent');
+    parent = dirname(parent);
+  }
+  const target = join(realpathSync(parent), relative(parent, project));
   for (const delta of [relative(base, target), relative(target, base)]) {
     if (!isAbsolute(delta) && delta !== '..' && !delta.startsWith('..' + sep)) throw new Error('Keep collections separate from projects');
   }

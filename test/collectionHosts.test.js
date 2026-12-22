@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { writeCollectionApproval, collectionProvider, approvedCollection } from '../src/agent/collectionApprovals.js';
 import { createNumeralRegistry } from '../src/agent/numeralRegistry.js';
+import { zipTree } from '../src/store/zip.js';
 import { hostCollection, projectWith, snapshot } from './fixtures/hostCollection.js';
 
 async function temporary(t) {
@@ -25,10 +26,10 @@ function child(root, args) {
 }
 
 // The second process receives only a durable citation and a stale session token from the first.
-function fresh(root, folder, previous = null) {
+function fresh(root, folder, previous = null, from = '') {
   const { stdout } = child(root, ['--input-type=module', '-e', `
     import { openHost } from './bin/host.mjs';
-    const { session, opened } = await openHost({ folder: process.argv[1] });
+    const { session, opened } = await openHost({ folder: process.argv[1], from: process.argv[3] || null });
     const api = session.numerals;
     const previous = JSON.parse(process.argv[2]);
     let rows = [], pixels = null, stale = false;
@@ -41,7 +42,7 @@ function fresh(root, folder, previous = null) {
       pixels = [...api.preview(pin, previous?.id ?? rows[0].id).rgba];
     } catch (error) { if (!opened.problems.length) throw error; }
     console.log(JSON.stringify({ pins: api.pins, rows, pixels, stale, cursor: api.cursorScope, problems: opened.problems }));
-  `, folder, JSON.stringify(previous)]);
+  `, folder, JSON.stringify(previous), from]);
   return JSON.parse(stdout);
 }
 
@@ -62,6 +63,11 @@ test('fresh offline processes revalidate durable citations and refuse session cu
   assert.deepEqual(again.pins, [pin]);
   assert.deepEqual(again.pixels, [...rgba]);
   assert.equal(again.stale, true);
+  const archive = join(base, 'Fixture.stemma.zip');
+  await writeFile(archive, await zipTree(new Map(original)));
+  const imported = fresh(root, join(base, 'nested', 'Copy.stemma'), citation, archive);
+  assert.deepEqual(imported.problems, []);
+  assert.deepEqual(imported.rows, [row]);
   await rm(record);
   const denied = fresh(root, folder, citation);
   assert.deepEqual(denied.pins, [pin]);
