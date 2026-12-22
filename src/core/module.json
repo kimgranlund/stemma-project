@@ -33,6 +33,7 @@
     "pathEdit.js",
     "pageStorage.js",
     "policy.js",
+    "problemIds.js",
     "projectFields.js",
     "registry.js",
     "runs.js",
