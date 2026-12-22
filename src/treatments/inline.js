@@ -609,7 +609,7 @@ function readPart(paths, upm, where, jog = JOG, sks = new Map()) {
   }
   const kept = /** @type {{ sk: ReturnType<typeof skeletonOf>, j: ReturnType<typeof joinedSkeleton>, strokes?: { st: Stroke, sharp: Sharp }[] }} */ (sks.get(id));
   const { sk, j } = kept;
-  if ('reason' in sk) return /no two walls/.test(sk.reason) ? { skip: true } : { reason: `${sk.reason} in ${where}` };
+  if ('reason' in sk) return /no two walls/.test(sk.reason) ? { skip: true } : { reason: sk.large ? sk.reason : `${sk.reason} in ${where}` };
   if ('reason' in j) return { reason: `${j.reason} in ${where}` };
   // Each stroke as joined, and with its corners made sharp, is the same whatever the jogs: kept with the skeleton, so a
   // reading for the first master's jogs starts from them (#737). No reading writes into them; each takes its own copy.

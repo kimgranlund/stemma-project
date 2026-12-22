@@ -37,7 +37,7 @@ const POINTS = 64; // points per line edge, the same in every master
 const STEPS = 12; // line pieces per curve when measuring distances
 const SAMPLES = 9; // exact distance samples along each spoke
 const LOOP_REACH = 12; // edges ahead each edge of a line is checked against for a small loop
-const MOST_CELLS = 2 ** 18; // of the grid that answers how far a point is from the outline
+const MOST_CELLS = 2 ** 18; // about, in the grid that answers how far a point is from the outline: along a side, and in all (three times this and one at the very most)
 const SKELETON_SPACING = 125; // a skeleton samples the outline every em / this many units
 
 export const fillLines = {
@@ -262,7 +262,7 @@ function planFlow(layer, parts, { count, params, env, where, paths, flat, overla
     }
     if (!sk) continue;
     // A stroke with no counter that is neither one stroke nor a skeleton: its ends say more.
-    if ('reason' in sk) return { ok: false, reason: `${one && 'reason' in one ? one.reason : sk.reason} in ${where}` };
+    if ('reason' in sk) return { ok: false, reason: sk.large ? sk.reason : `${one && 'reason' in one ? one.reason : sk.reason} in ${where}` };
     if (refLayer) {
       const want = refSignature(refLayer, ref, shape);
       if (want.reason) return { ok: false, reason: `the first master's skeleton of ${where} cannot be read (${want.reason}), so the strands of ${layerName(layer, env)} have nothing to match` };
@@ -753,7 +753,7 @@ export function distanceToEdges(loops, cell) {
   }
   if (!e.length) return () => Infinity;
   // The answer is the same whatever the cells, but a long slanted stroke would have a grid as large as its square (#737).
-  const size = Math.max(cell, Math.sqrt(((x1 - x0) * (y1 - y0)) / MOST_CELLS));
+  const wide = x1 - x0, tall = y1 - y0, size = Math.max(cell, Math.sqrt(wide / MOST_CELLS) * Math.sqrt(tall), Math.max(wide, tall) / MOST_CELLS);
   const m = e.length / 4, W = Math.floor((x1 - x0) / size) + 1, H = Math.floor((y1 - y0) / size) + 1;
   const cx = (/** @type {number} */ v) => Math.min(W - 1, Math.max(0, Math.floor((v - x0) / size)));
   const cy = (/** @type {number} */ v) => Math.min(H - 1, Math.max(0, Math.floor((v - y0) / size)));

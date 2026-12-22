@@ -7213,7 +7213,7 @@
     },
     {
      "result": "1.message",
-     "matches": "is not drawn: the outline of n is too large to draw lines in: .*bring back the node or handle near 90\\d{3}, "
+     "matches": "is not drawn: the outline of n is too large to draw lines in: .*bring back the node or handle near 90\\d{3}, .*, far from the others"
     },
     {
      "result": "length",
@@ -7242,7 +7242,7 @@
     },
     {
      "result": "1.message",
-     "matches": "is not drawn: the outline of the glyph is too large to draw lines in: .*bring back the node or handle near 90\\d{3}, "
+     "matches": "is not drawn: the outline of the glyph is too large to draw lines in: .*bring back the node or handle near 90\\d{3}, .*, far from the others"
     },
     {
      "result": "length",

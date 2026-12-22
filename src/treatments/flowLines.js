@@ -357,7 +357,9 @@ function wallsOf({ pts, ids }, { caps }) {
     for (let i = from; i !== to; ) { i = (i + 1) % n; out.push(pts[i]); }
     return out;
   };
-  return { a: run(e1, s2), b: run(e2, s1).reverse() };
+  const a = run(e1, s2), b = run(e2, s1).reverse();
+  if (a.length < 2 || b.length < 2) return { reason: 'the stroke has a side with no length, so its strands have nothing to run along' };
+  return { a, b };
 }
 
 /** Running lengths along a closed outline, with the closing edge's at the end. @param {Vec[]} pts */
