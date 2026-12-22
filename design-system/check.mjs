@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { createAppServer } from '../scripts/serve.mjs';
+import { checkTypeTools } from './type-check.mjs';
 import { checkInspector } from './inspect-check.mjs';
 import { checkReview } from './review-check.mjs';
 import { checkCoordinates } from './coordinate-check.mjs';
@@ -116,6 +117,7 @@ try {
   await checkTrace(browser, base);
   await checkCoordinates(browser, base);
   await checkInventory(browser, base);
+  await checkTypeTools(browser, base);
   console.log('Design system passed in Chromium ' + browser.version());
 } finally {
   await browser.close();

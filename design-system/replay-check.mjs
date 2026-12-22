@@ -80,6 +80,15 @@ export async function checkReplay(browser, base, sha) {
     }
   }
 
+  await visit(guide + '?tool=autohint&study=Counters#type-tools', async page => {
+    assert.match(await page.innerText('#tool-info'), /Autohint a static OTF/);
+    await page.selectOption('[data-param=letter]', 'n');
+    assert.match(await page.innerText('.study-read'), /142,614/);
+    await page.click('.study-picker button:text("Overlap")');
+    await page.selectOption('[data-param=operation]', 'Exclude');
+    assert.match(await page.innerText('.study-read'), /3 contours/);
+  });
+
   const proposal = await visit(guide, async page => {
     await page.selectOption('#theme', 'dark');
     await page.press('[data-master=m-light]', 'Enter');
