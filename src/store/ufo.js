@@ -38,7 +38,7 @@ import { userToDesign, axesOf, DESIGNSPACE_LIB_KEY } from '../core/designspace.j
 import { fromElement, toPlistLines } from '../formats/plist.js';
 import { readInstance } from '../formats/designspace.js';
 import { drain } from '../core/slices.js';
-import { soundEntries, unreadableProblem } from './unreadable.js';
+import { soundEntries, textOfNumber, unreadableProblem } from './unreadable.js';
 import { unlistedGlyphFiles } from './glyphFiles.js';
 
 /** @import { Master } from '../core/types.js' */
@@ -573,7 +573,7 @@ function settleUnits(masters, defaultMaster, read) {
 }
 
 /** A plist value where a number belongs, as a place keeps it. @param {any} v */
-const textOfValue = (v) => (typeof v === 'string' ? v : v && typeof v === 'object' && !(v instanceof UnreadNumber) && !('$real' in v) ? JSON.stringify(v) : String(num(v)));
+const textOfValue = (v) => (typeof v === 'string' ? v : v && typeof v === 'object' && !(v instanceof UnreadNumber) && !('$real' in v) ? JSON.stringify(v) : textOfNumber(num(v)));
 
 /** A plist value where a number belongs, as a report says it. @param {any} v */
 function valueText(v) {
@@ -612,7 +612,7 @@ function readLayerGlyphs(tree, ufo, dir, report, parsed, where, master) {
   const glyphs = new Map();
   for (const [name, file] of Object.entries(t == null ? {} : parsePlist(t))) {
     const g = glifAt(tree, join(ufo, dir, file), parsed);
-    if (g == null) { report.problems.push({ file: join(ufo, dir, file), problem: `layer ${dir} lists ${name} but the file is missing`, fix: 'Restore the file or remove it from that layer\'s contents.plist.', altered: true, places: [{ kind: 'missing', file: join(ufo, dir, file), at: [], glyph: name, master }] }); continue; }
+    if (g == null) { report.problems.push({ file: join(ufo, dir, file), problem: `layer ${dir} lists ${name} but the file is missing`, fix: 'Restore the file or remove it from that layer\'s contents.plist.', altered: true, places: [{ kind: 'missing', file: join(ufo, dir, file), at: [name], glyph: name, master }] }); continue; }
     if (g.unreadable) report.problems.push(unreadableProblem(name, where, g.unreadable, join(ufo, dir, file), master));
     glyphs.set(name, g);
   }
@@ -635,7 +635,7 @@ function* readUFO(tree, ufo, report, parsed, styleName) {
   const master = styleName ?? rawInfo.styleName ?? basename(ufo);
   // master and the glyphs' ids are not known here: readSourcesSteps and settlePlaces put them in the places.
   /** @param {any} record @param {string} what @param {string} file the plist @param {string[]} [at] what the keys are under */
-  const sound = (record, what, file, at = []) => soundEntries(record, (key, value) => report.problems.push({ file: ufo, problem: `${master}: ${what}${key} was ${value}, which is not a number a font can hold, so it was left out. Set it again`, fix: 'The next save writes the file without it.', altered: true, places: [{ kind: 'unread', file: join(ufo, file), at: [...at, key], was: value }] }));
+  const sound = (record, what, file, at = []) => soundEntries(record, (key, value, was) => report.problems.push({ file: ufo, problem: `${master}: ${what}${key} was ${value}, which is not a number a font can hold, so it was left out. Set it again`, fix: 'The next save writes the file without it.', altered: true, places: [{ kind: 'unread', file: join(ufo, file), at: [...at, key], was }] }));
   const info = sound(rawInfo, 'the font info ', 'fontinfo.plist');
   const lib = sound(plist('lib.plist', {}, true), 'the lib entry ', 'lib.plist');
   const layerList = plist('layercontents.plist', [['public.default', 'glyphs']]);
@@ -647,7 +647,7 @@ function* readUFO(tree, ufo, report, parsed, styleName) {
   for (const [n, dir] of layerList.filter(isSmartLayer).sort((a, b) => Number(a[0].slice(SMART_LAYER.length)) - Number(b[0].slice(SMART_LAYER.length)))) {
     for (const [name, file] of Object.entries(plist(join(dir, 'contents.plist'), {}))) {
       const g = glifAt(tree, join(ufo, dir, file), parsed);
-      if (g == null) { report.problems.push({ file: join(ufo, dir, file), problem: `smart layer ${n} of ${name} is listed but the file is missing`, fix: 'Restore the file or remove it from that layer\'s contents.plist.', altered: true, places: [{ kind: 'missing', file: join(ufo, dir, file), at: [], glyph: name }] }); continue; }
+      if (g == null) { report.problems.push({ file: join(ufo, dir, file), problem: `smart layer ${n} of ${name} is listed but the file is missing`, fix: 'Restore the file or remove it from that layer\'s contents.plist.', altered: true, places: [{ kind: 'missing', file: join(ufo, dir, file), at: [name], glyph: name }] }); continue; }
       if (g.unreadable) report.problems.push(unreadableProblem(name, `${master} smart layer ${n.slice(SMART_LAYER.length)}`, g.unreadable, join(ufo, dir, file)));
       (smart.get(name) ?? smart.set(name, []).get(name)).push(g.layer);
     }
@@ -657,7 +657,7 @@ function* readUFO(tree, ufo, report, parsed, styleName) {
   const glyphs = new Map();
   for (const [name, file] of Object.entries(contents)) {
     const g = glifAt(tree, join(glyphDir, file), parsed);
-    if (g == null) { report.problems.push({ file: join(glyphDir, file), problem: `glyph ${name} is listed in contents.plist but the file is missing`, fix: 'Remove it from contents.plist or restore the file.', altered: true, places: [{ kind: 'missing', file: join(glyphDir, file), at: [], glyph: name }] }); continue; }
+    if (g == null) { report.problems.push({ file: join(glyphDir, file), problem: `glyph ${name} is listed in contents.plist but the file is missing`, fix: 'Remove it from contents.plist or restore the file.', altered: true, places: [{ kind: 'missing', file: join(glyphDir, file), at: [name], glyph: name }] }); continue; }
     report.assignedIds += g.assignedIds;
     if (g.unreadable) report.problems.push(unreadableProblem(name, master, g.unreadable, join(glyphDir, file)));
     glyphs.set(name, g);

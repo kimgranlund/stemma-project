@@ -17,12 +17,12 @@ const HEADER = '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "
 
 /** A number as the file has it, where the text is no number, or one past what a number holds (1e999). */
 export class UnreadNumber {
-  #text; #tag;
-  /** @param {string} text @param {string} [tag] real or integer */
-  constructor(text, tag = 'real') { this.#text = text; this.#tag = tag; }
-  /** What a report says it was. */
-  toString() { return this.#text || 'empty'; }
-  toXML() { return `<${this.#tag}>${escapeText(this.#text)}</${this.#tag}>`; }
+  #tag; #said;
+  /** @param {string} text @param {string} [tag] real or integer @param {string} [said] what a report says it was */
+  constructor(text, tag = 'real', said = text.trim() || 'empty') { this.text = text; this.#tag = tag; this.#said = said; }
+  /** What a report says it was. text is what the file has, which can be nothing at all. */
+  toString() { return this.#said; }
+  toXML() { return `<${this.#tag}>${escapeText(this.text.trim())}</${this.#tag}>`; }
 }
 
 /** The DTD's real (https://www.apple.com/DTDs/PropertyList-1.0.dtd, checked 22 December 2026), and also .5 and an exponent with no sign. */
@@ -31,9 +31,9 @@ const NUMBER = /^[+-]?(\d+(\.\d*)?|\.\d+)(e[+-]?\d+)?$/i;
 
 /** @param {any} el @param {boolean} keepText @returns {any} a number, or an UnreadNumber */
 function numberOf(el, keepText) {
-  const text = textOf(el).trim();
+  const raw = textOf(el), text = raw.trim();
   const v = NUMBER.test(text) ? Number(text) : NaN;
-  return keepText && !Number.isFinite(v) ? new UnreadNumber(text, el.name) : v;
+  return keepText && !Number.isFinite(v) ? new UnreadNumber(raw, el.name) : v;
 }
 
 /** @param {any} text the plist's text, or its root element @param {{ keepText?: boolean }} [opts] @returns {any} */

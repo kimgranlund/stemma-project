@@ -59,7 +59,8 @@ A line of the opening report stays as it is, and the save's notice still counts 
 |---|---|---|
 | A bad number, code point or lib entry in a glyph | the `.glif` | the element and its attribute or key |
 | A bad number in font info, kerning, the groups or the UFO's lib | that plist | the key; for kerning, both sides |
-| A listed file is missing, or a file is not listed | the `.glif` | none |
+| A listed file is missing | the `.glif` | the glyph that lists it |
+| A file is not listed | the `.glif` | none |
 | Two glyphs share an id | the `.glif` of the glyph that got a new one | the glyph id key |
 | A glyph had no id | its `.glif` | the glyph id key |
 | One file is listed for two glyphs | the `contents.plist`, one place for each that lists it so | the glyph that gets a copy |
@@ -67,7 +68,7 @@ A line of the opening report stays as it is, and the save's notice still counts 
 | A UFO of another format | its `metainfo.plist` | the key |
 | Point ids or counts that differ between masters, or smart layers that do not match | the `.glif` in each master that differs from the first one, one place for each, so mending one leaves the others' ids | the kind of difference |
 | Export names that clash, or that no disk can hold | the designspace | the targets that clash, or the instance |
-| Settings, samples, a skill, a proposal, a reference or the manifest | that file | the key, or none when it is not JSON or the app gives only a sentence |
+| Settings, samples, a skill, a proposal, a reference or the manifest | that file | the key, and for a skill the tag, tool or operation; none when it is not JSON or the app gives only a sentence |
 | What a Glyphs file or a compiled font leaves out or changes | the name of the file that was brought in | what was left out or changed |
 | Content that a save drops and no reader reports | the file | none: one for each file |
 
@@ -157,5 +158,9 @@ repair    edit [{"op":"moveNodes","glyph":"n","master":"Light","args":{"ids":["n
   - What an open answers does not show places. They are on each problem, where JSON, a copy and a comparison do not see them, so no line, count or command output changed. This was compared with the base on every kind of problem, from the app, the binary, its JSON, MCP and a folder read again, and for folders, Glyphs files and a compiled font.
   - A difference between masters is one place for each master that differs from the first. The first differing master alone, as this doc had it, would have given a new id when that one was mended.
   - An element without an id in its file goes by its place in the file. A save gives it an id, so a place found again after a save can have another id.
-  - Two glyphs that list one missing file have one id between them, and so have two complaints about one skill: neither gives more to tell them apart.
+  - Two complaints about one key of a skill, such as its name, have one id between them. Two about its tags or tools each name the tag or tool. A skill that is taken with a tag dropped is `left-out` or `changed`, not `refused`.
+  - The old text is the file's own, also when it is empty or only spaces, though the line says "empty". A Glyphs file's widths and coordinates are the exception: they are read from the `.glif` it was converted to.
+  - The ids of a difference between masters change when the designspace's sources are reordered, since the first one is what the others are compared with.
+  - A renamed glyph gets another file at the next save, and so another id. Step 3 therefore matches a recorded place on its glyph and master, not on its id alone.
+  - The copy of the report that crosses to the page costs about 50 ms and 27 MB at 48,000 places (measured in Fable's review).
   - On 3,000 glyphs in two masters, an open with nothing wrong took as long as before and held as much. With 48,000 bad numbers it took about a tenth longer, and each place took about 250 bytes.

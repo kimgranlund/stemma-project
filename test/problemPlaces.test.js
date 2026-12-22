@@ -10,8 +10,9 @@ import { readCff, writeCff } from '../src/export/cff.js';
 import { readSfnt, writeSfnt } from '../src/export/sfnt.js';
 import { createMemoryFS } from '../src/store/fs.js';
 import { saveProject } from '../src/store/project.js';
+import { createProjectStore } from '../src/store/store.js';
 import { setup } from './support/files.js';
-import { KINDS, LIGHT, PLIST, SMART, openBroken, richFont } from './support/problemKinds.js';
+import { KINDS, LIGHT, PLIST, SMART, openBroken, richFont, withLayer } from './support/problemKinds.js';
 
 /** @typedef {import('../src/core/problemIds.js').ProblemPlace} ProblemPlace */
 /** @typedef {import('../src/store/openingReport.js').OpeningProblem} OpeningProblem */
@@ -21,6 +22,7 @@ const width = (/** @type {string} */ t) => t.replace(/<advance width="[^"]*"/, '
 const units = (/** @type {string} */ to) => (/** @type {string} */ t) => t.replace('<integer>1000<', `<integer>${to}<`);
 const noLastPoint = (/** @type {string} */ t) => t.replace(/<point[^>]*\/>\s*(?=<\/contour>)/, '');
 const instance = (/** @type {string} */ name, file = '') => `<instance name="${name}" familyname="Stemma Test" stylename="${name}"${file && ` filename="${file}"`}><location><dimension name="Weight" xvalue="500"/></location></instance>`;
+const skill = (/** @type {string} */ name, /** @type {string[]} */ ...lines) => `---\nname: ${name}\ndescription: What it does\n${lines.join('\n')}\n---\n\nSteps.\n`;
 const bad = '<key>params</key><dict><key>depth</key><real>1e999</real></dict>';
 
 /** More kinds, on richFont. @type {[string, import('./support/problemKinds.js').Edits][]} */
@@ -38,6 +40,23 @@ const MORE = [
   ['a newer format', { 'stemma.json': (t) => t.replace(/"formatVersion": "[^"]*"/, '"formatVersion": "9.0"') }],
   ['an intermediate layer\'s glyph with no file', { [`${LIGHT}glyphs.wght500/contents.plist`]: (t) => t.replace('<dict>', '<dict><key>o</key><string>gone.glif</string>') }],
   ['a number in a smart layer and in an intermediate one', { [`${LIGHT}glyphs.${SMART}/n.glif`]: width, [`${LIGHT}glyphs.wght500/n.glif`]: width }],
+  ['smart layers of another shape in two masters', Object.fromEntries([LIGHT, MEDIUM].flatMap((ufo) => [
+    [`${ufo}glyphs.${SMART}/contents.plist`, () => PLIST('<key>n</key><string>n.glif</string>')],
+    [`${ufo}glyphs.${SMART}/n.glif`, (/** @type {string} */ t, /** @type {(p: string) => string} */ all) => `${noLastPoint(all(`${LIGHT}glyphs/n.glif`))}<!-- ${t.length} -->`],
+    ...(ufo === LIGHT ? [] : [[`${ufo}layercontents.plist`, (/** @type {string} */ t) => withLayer(t, SMART)]]),
+  ]))],
+  ['two glyphs that list one missing file', { [`${LIGHT}glyphs/contents.plist`]: (t) => t.replace('>o.glif<', '>gone.glif<').replace('>v.glif<', '>gone.glif<') }],
+  ['numbers with no text, a word or only spaces', {
+    [`${LIGHT}fontinfo.plist`]: (t) => t.replace('<integer>1000<', '<integer><'),
+    [`${LIGHT}kerning.plist`]: () => PLIST('<key>n</key><dict><key>o</key><real></real></dict>'),
+    [`${LIGHT}lib.plist`]: (t) => t.replace('<dict>', '<dict><key>x.a</key><real></real><key>x.b</key><real>empty</real><key>x.c</key><real>  </real>'),
+    [N]: (t) => t.replace(/<lib>\s*<dict>/, '$&<key>x.y</key><real></real>'),
+  }],
+  ['a manifest whose format is an object', { 'stemma.json': (t) => t.replace(/"format": "[^"]*"/, '"format": {"name": "x"}') }],
+  ['a skill that is taken with its tags changed, and one with two bad tools', {
+    'skills/fine.md': () => skill('fine', 'tags: [inkTrap, blorptangle, zimwaddle]', 'tools: [describe]'),
+    'skills/wrong.md': () => skill('wrong', 'tags: [treatment:ink-trap]', 'tools: [hammer, saw]'),
+  }],
   ['a smart layer of another shape', { [`${LIGHT}glyphs.${SMART}/n.glif`]: noLastPoint }],
   ['a glyph that differs in two masters', { [`${MEDIUM}glyphs/o.glif`]: noLastPoint, [`${BOLD}glyphs/o.glif`]: noLastPoint }],
   ['export names that clash, and one no disk can hold', { 'sources/StemmaTest.designspace': (t) => t.replace('</designspace>', `<instances>${instance('Book')}${instance('Book')}${instance('Text', 'con.ufo')}</instances></designspace>`) }],
@@ -46,8 +65,8 @@ const MORE = [
 
 /** @type {Record<string, string[]>} */
 const EXPECTED = {
-  'a glyph with no file': ['missing | Light glyphs/lost.glif |  |  | m-light'],
-  'a smart layer\'s glyph with no file': ['missing | Light glyphs.com.stemma.smart.1/n.glif |  |  | n m-light'],
+  'a glyph with no file': ['missing | Light glyphs/lost.glif | lost |  | m-light'],
+  'a smart layer\'s glyph with no file': ['missing | Light glyphs.com.stemma.smart.1/n.glif | n |  | n m-light'],
   'a number in a glyph': ['unread | Light glyphs/n.glif | advance width | "1e999" > 0 | n m-light'],
   'a number in the kerning': ['unread | Light kerning.plist | n o | "1e999" > undefined | m-light'],
   'a number in the lib': ['unread | Light lib.plist | x.y | "1e999" > undefined | m-light'],
@@ -118,10 +137,38 @@ const EXPECTED = {
     'unlisted | Light glyphs/x2.glif |  |  | m-light',
   ],
   'a newer format': ['format | stemma.json | formatVersion | "9.0" > undefined |'],
-  'an intermediate layer\'s glyph with no file': ['missing | Light glyphs.wght500/gone.glif |  |  | o m-light'],
+  'an intermediate layer\'s glyph with no file': ['missing | Light glyphs.wght500/gone.glif | o |  | o m-light'],
   'a number in a smart layer and in an intermediate one': [
     'unread | Light glyphs.com.stemma.smart.1/n.glif | advance width | "1e999" > 0 | n m-light',
     'unread | Light glyphs.wght500/n.glif | advance width | "1e999" > 0 | n m-light',
+  ],
+  'smart layers of another shape in two masters': [
+    'masters-differ | Light glyphs/n.glif | smart layers |  | n m-light',
+    'masters-differ | Medium glyphs/n.glif | smart layers |  | n m-medium',
+  ],
+  'two glyphs that list one missing file': [
+    'missing | Light glyphs/gone.glif | o |  | o m-light',
+    'missing | Light glyphs/gone.glif | v |  | v m-light',
+    'unlisted | Light glyphs/o.glif |  |  | m-light',
+    'unlisted | Light glyphs/v.glif |  |  | m-light',
+    'no-glyph-id | Medium glyphs/o.glif | lib com.stemma.glyphId |  | o m-medium',
+    'no-glyph-id | Medium glyphs/v.glif | lib com.stemma.glyphId |  | v m-medium',
+  ],
+  'numbers with no text, a word or only spaces': [
+    'unread | Light lib.plist | x.a | "" > undefined | m-light',
+    'unread | Light lib.plist | x.b | "empty" > undefined | m-light',
+    'unread | Light lib.plist | x.c | "  " > undefined | m-light',
+    'unread | Light glyphs/n.glif | lib x.y | "" > undefined | n m-light',
+    'unread | Light kerning.plist | n o | "" > undefined | m-light',
+    'unread | Light fontinfo.plist | unitsPerEm | "" > 1000 | m-light',
+  ],
+  'a manifest whose format is an object': ['format | stemma.json | format | "{\\"name\\":\\"x\\"}" > undefined |'],
+  'a skill that is taken with its tags changed, and one with two bad tools': [
+    'refused | skills/wrong.md | tools hammer |  |',
+    'refused | skills/wrong.md | tools saw |  |',
+    'changed | skills/fine.md | tags inkTrap |  |',
+    'left-out | skills/fine.md | tags blorptangle |  |',
+    'left-out | skills/fine.md | tags zimwaddle |  |',
   ],
   'a smart layer of another shape': ['masters-differ | Light glyphs/n.glif | smart layers |  | n m-light'],
   'a glyph that differs in two masters': [
@@ -151,7 +198,7 @@ const placesOf = (problems) => problems.flatMap((p) => p.places ?? assert.fail(`
 
 for (const [what, edits, font] of [...KINDS.map(([what, , edits]) => /** @type {const} */ ([what, edits, createSampleFont])), ...MORE.map(([what, edits]) => /** @type {const} */ ([what, edits, richFont]))]) {
   test(`places: ${what}`, async () => {
-    const { session, open, opened, report } = await openBroken(edits, font());
+    const { session, open, opened, report, rootFS, id } = await openBroken(edits, font());
     const places = placesOf(opened.problems);
     assert.deepEqual(places.map((p) => line(session.font, p)), EXPECTED[what]);
     for (const p of opened.problems) assert.ok(p.places?.length, p.problem);
@@ -160,7 +207,9 @@ for (const [what, edits, font] of [...KINDS.map(([what, , edits]) => /** @type {
     assert.equal(new Set(ids).size, ids.length);
     assert.deepEqual(await problemIds(placesOf((await open()).problems)), ids);
     // The store's report crosses to the page by a structured clone; what the open answers is printed and compared.
-    assert.deepEqual(structuredClone(report), report);
+    // Asserted on the copy itself: deepEqual passes over a property that is not enumerable, and a clone drops it.
+    const inWorker = (await createProjectStore(rootFS, { remember: true }).load({ projectId: id })).report;
+    for (const r of [report, inWorker]) for (const p of structuredClone(r).problems) assert.ok(Object.keys(p).includes('places') && p.places?.length, p.problem);
     assert.doesNotMatch(JSON.stringify(opened), /"places"/);
     for (const p of opened.problems) assert.ok(!Object.keys(p).includes('places'));
   });
@@ -221,12 +270,29 @@ glyphs = ({ glyphname = A; unicode = (65,"6S","7S"); partsSettings = ({ name = H
     'left-out | T.glyphs | font stems |  |',
     'unread | T.glyphs | glyph A unicode 2 | "6S" > undefined | A',
     'unread | T.glyphs | glyph A unicode 3 | "7S" > undefined | A',
-    'unread | T.glyphs | glyph A layer m1 com.stemma.glyphAxes | "Infinity" > undefined | A m1',
-    'unread | T.glyphs | kerning m1 A B | "Infinity" > undefined | m1',
-    'unread | T.glyphs | kerning m2 A B | "Infinity" > undefined | m2',
-    'unread | T.glyphs | master m1 versionMinor | "NaN" > undefined | m1',
-    'unread | T.glyphs | master m2 versionMinor | "NaN" > undefined | m2',
+    'unread | T.glyphs | glyph A layer m1 com.stemma.glyphAxes | "1e999" > undefined | A m1',
+    'unread | T.glyphs | kerning m1 A B | "1e999" > undefined | m1',
+    'unread | T.glyphs | kerning m2 A B | "1e999" > undefined | m2',
+    'unread | T.glyphs | master m1 versionMinor | "1OO" > undefined | m1',
+    'unread | T.glyphs | master m2 versionMinor | "1OO" > undefined | m2',
   ]);
+});
+
+test('places: a Glyphs 2 file, with the text it has', async () => {
+  const source = `{ familyName = T; unitsPerEm = 1000; fontMaster = ({ id = m1; ascender = 7OO; customParameters = ({ name = panose; value = (2,x); }); });
+glyphs = ({ glyphname = A; unicode = "0041,6S "; layers = ({ layerId = m1; width = 1; }); }); }`;
+  const lines = await imported((files) => files.openGlyphs({ bytes: new TextEncoder().encode(source), name: 'T.glyphs', discard: true }));
+  assert.deepEqual(lines.filter((l) => l.startsWith('unread')), [
+    'unread | T.glyphs | glyph A unicode 2 | "6S " > undefined | A',
+    'unread | T.glyphs | master m1 openTypeOS2Panose | "x" > undefined | m1',
+    'unread | T.glyphs | master m1 ascender | "7OO" > undefined | m1',
+  ]);
+});
+
+test('a bad number in a variable font setting does not get into the designspace unsaid', async () => {
+  const source = `{ .formatVersion = 3; familyName = T; axes = ({ name = Weight; tag = wght; }); fontMaster = ({ id = m1; name = Light; axesValues = (0); }, { id = m2; name = Bold; axesValues = (100); });
+instances = ({ name = V; type = variable; customParameters = ({ name = panose; value = (2,x); }); }); glyphs = (); }`;
+  await assert.rejects(setup().files.openGlyphs({ bytes: new TextEncoder().encode(source), name: 'T.glyphs', discard: true }), /cannot write NaN/);
 });
 
 test('places: a compiled font', async () => {
@@ -265,7 +331,7 @@ test('an open makes no id, and a font with nothing wrong has no places', async (
  * @param {string} code @returns {string[]} each literal's first characters
  */
 function withoutPlaces(code) {
-  const found = [], token = /\/\/[^\n]*|\/\*[\s\S]*?\*\/|'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`|\$\{|[{}]|\b(problem|places)\b(?=\s*[:,}])/g;
+  const found = [], token = /\/\/[^\n]*|\/\*[\s\S]*?\*\/|'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`|\$\{|[{}]|\b(problem|places)\b(?=\s*[:,}])|(\.problem\s*=(?![=>]))/g;
   /** @type {{ at: number, says: boolean, gives: boolean, inText: boolean }[]} */
   const open = [];
   for (let m; (m = token.exec(code));) {
@@ -286,7 +352,8 @@ function withoutPlaces(code) {
         if (code[token.lastIndex] === '`') token.lastIndex++;
       }
     } else if (top && m[1] === 'problem' && !/\.\s*$/.test(code.slice(0, m.index))) top.says = true;
-    else if (top && m[1] === 'places') top.gives = true;
+    else if (top && m[1] === 'places') top.gives = !/^\s*:\s*\[\s*\]/.test(code.slice(token.lastIndex)); // an empty list is none
+    else if (m[2]) found.push(code.slice(m.index, m.index + 90)); // set apart from its places: one literal is to say both
   }
   return found;
 }
@@ -294,6 +361,7 @@ function withoutPlaces(code) {
 test('every maker of a problem gives its places, also one written after this test', () => {
   assert.equal(withoutPlaces('report.problems.push({ file, problem: `lists ${[{ a: 1 }].map((x) => `${x}`)} } {`, fix: "}" });').length, 1);
   assert.equal(withoutPlaces('const f = (problem) => ({ ...(file ? { file } : {}), problem });').length, 1);
+  for (const maker of ['out.push({ problem, places: [] });', 'out.push({ places: [ ], problem });', 'const p = { file }; p.problem = `a`; out.push(p);', 'Object.assign(p, { problem: `a` });', 'out.push(Object.assign({ file }, { problem }, {}));']) assert.equal(withoutPlaces(maker).length, 1, maker);
   assert.deepEqual(withoutPlaces('/* { problem: 1 } */ out.push({ problem: `a ${b} c`, places: [{ kind, file, at: [] }] }); f(p.problem, { a });'), []);
   assert.deepEqual(withoutPlaces('const { info, problem } = f(); g(`${problem}.`);'), []);
   const store = new URL('../src/store/', import.meta.url);

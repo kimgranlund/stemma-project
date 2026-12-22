@@ -29,6 +29,11 @@ const PROPERTIES = [['copyright', 'copyrights', true], ['designer', 'designers',
 
 /** A .glyphs number field, or fallback when it is missing or empty. */
 export const numberOr = (v, fallback = 0) => (v === undefined || v === null || v === '' ? fallback : Number(v));
+/** numberOr for a number that only soundEntries reads next: one that cannot be read comes with its text. @param {any} v @param {number} [fallback] @returns {any} */
+export const numberOrText = (v, fallback = 0) => {
+  const n = v instanceof UnreadNumber ? v : numberOr(v, fallback);
+  return typeof n === 'number' && !Number.isFinite(n) ? new UnreadNumber(String(v), 'real', String(n)) : n;
+};
 const param = (list, name) => (list ?? []).find((p) => p.name === name && String(p.disabled) !== '1')?.value;
 const withoutParams = (list, names) => { const out = (list ?? []).filter((p) => !names.includes(p.name)); return out.length ? out : undefined; };
 
@@ -89,7 +94,7 @@ export function upgradeGlyphs2(src) {
       axesValues: axes.map((a) => numberOr(m[AXIS_KEYS[a.index]], a.def)),
       customParameters: withoutParams(m.customParameters, ['Master Name']),
       id: m.id,
-      metricValues: [{ pos: numberOr(m.ascender, 800) }, { pos: numberOr(m.capHeight, 700) }, { pos: numberOr(m.xHeight, 500) }, {}, { pos: numberOr(m.descender, -200) }],
+      metricValues: [{ pos: numberOrText(m.ascender, 800) }, { pos: numberOrText(m.capHeight, 700) }, { pos: numberOrText(m.xHeight, 500) }, {}, { pos: numberOrText(m.descender, -200) }],
       name: param(m.customParameters, 'Master Name') || m.name || joinName(m),
     };
   });
@@ -128,7 +133,7 @@ function upgradeGlyph(g) {
   const out = { ...rest };
   if (leftKerningGroup) out.kernLeft = leftKerningGroup;
   if (rightKerningGroup) out.kernRight = rightKerningGroup;
-  if (unicode !== undefined && unicode !== '') out.unicode = String(unicode).split(',').map((h) => hexCodePoint(h) ?? new UnreadNumber(h.trim())); // readGlyphs.js says which it leaves out
+  if (unicode !== undefined && unicode !== '') out.unicode = String(unicode).split(',').map((h) => hexCodePoint(h) ?? new UnreadNumber(h)); // readGlyphs.js says which it leaves out
   out.layers = (layers ?? []).map(upgradeLayer);
   return out;
 }

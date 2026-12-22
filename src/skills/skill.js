@@ -106,97 +106,110 @@ export function parseSkillText(text, path = 'skill.md') {
 
 const fileName = (path) => String(path).split('/').pop().replace(/\.md$/i, '');
 
+/** What a message about a skill is about. @typedef {{ file: string, kind: 'refused' | 'left-out' | 'changed', at: string[] }} SkillPlace */
+/** The place of each message, by the message. @typedef {Map<string, SkillPlace>} Places */
+
 /**
  * Check a parsed skill and return the normalised record and its problems.
  * strict (built-ins): tags must be exact vocabulary concept ids.
  * lenient (project skills): a tag may be any label the vocabulary resolves; an
  * unknown tag is dropped and returned in unknownTags (the caller queues it).
+ * places says of each message what it is about, for the opening report (src/core/problemIds.js): the key and its value.
  */
 function checkSkill({ meta, body }, { path = 'skill.md', strict = true, vocab = defaultVocab } = {}) {
+  /** @type {string[]} */
   const problems = [];
+  /** @type {string[]} */
   const warnings = [];
   const unknownTags = [];
-  const say = (p) => problems.push(`${path}: ${p}`);
-  for (const k of Object.keys(meta)) if (!KEYS.has(k)) say(`unknown key ${k}; keys are ${[...KEYS].join(', ')}`);
+  /** @type {Places} */
+  const places = new Map();
+  const note = (/** @type {string[]} */ list, /** @type {string} */ p, /** @type {SkillPlace['kind']} */ kind, /** @type {string[]} */ at) => {
+    list.push(`${path}: ${p}`);
+    places.set(`${path}: ${p}`, { file: path, kind, at });
+  };
+  const say = (/** @type {string} */ p, /** @type {string[]} */ ...at) => note(problems, p, 'refused', at);
+  const warn = (/** @type {string} */ p, /** @type {SkillPlace['kind']} */ kind, /** @type {string[]} */ ...at) => note(warnings, p, kind, at);
+  for (const k of Object.keys(meta)) if (!KEYS.has(k)) say(`unknown key ${k}; keys are ${[...KEYS].join(', ')}`, k);
   for (const k of Object.keys(meta)) {
-    if (LISTS.has(k) && !Array.isArray(meta[k])) say(`${k} must be a list, such as ${k}: [a, b]`);
-    if (!LISTS.has(k) && KEYS.has(k) && typeof meta[k] !== 'string') say(`${k} must be one line of text, not a list`);
+    if (LISTS.has(k) && !Array.isArray(meta[k])) say(`${k} must be a list, such as ${k}: [a, b]`, k);
+    if (!LISTS.has(k) && KEYS.has(k) && typeof meta[k] !== 'string') say(`${k} must be one line of text, not a list`, k);
   }
   const list = (k) => (Array.isArray(meta[k]) ? meta[k].map(String) : []);
 
   const name = typeof meta.name === 'string' ? meta.name : '';
-  if (!name) say('name is required');
+  if (!name) say('name is required', 'name');
   else {
-    if (!NAME.test(name) || name.length > LIMITS.name) say(`name "${name}" must be lower-case words joined by hyphens, at most ${LIMITS.name} characters`);
-    if (name !== fileName(path)) say(`name "${name}" must match the file name (${fileName(path)}.md)`);
-    if (isCommand(name)) say(`name "${name}" is a command; /${name} would run the command, so pick another name`);
-    if (modelTools.names().includes(name)) say(`name "${name}" is a tool name; pick another name`);
+    if (!NAME.test(name) || name.length > LIMITS.name) say(`name "${name}" must be lower-case words joined by hyphens, at most ${LIMITS.name} characters`, 'name');
+    if (name !== fileName(path)) say(`name "${name}" must match the file name (${fileName(path)}.md)`, 'name');
+    if (isCommand(name)) say(`name "${name}" is a command; /${name} would run the command, so pick another name`, 'name');
+    if (modelTools.names().includes(name)) say(`name "${name}" is a tool name; pick another name`, 'name');
   }
   const description = typeof meta.description === 'string' ? meta.description.trim() : '';
-  if (!description) say('description is required: one sentence on what the skill does and when to use it');
-  else if (description.length > LIMITS.description) say(`description is ${description.length} characters; the limit is ${LIMITS.description}`);
+  if (!description) say('description is required: one sentence on what the skill does and when to use it', 'description');
+  else if (description.length > LIMITS.description) say(`description is ${description.length} characters; the limit is ${LIMITS.description}`, 'description');
 
   const tags = [];
-  if (!list('tags').length) say('tags needs at least one vocabulary term, such as tags: [treatment:ink-trap]');
+  if (!list('tags').length) say('tags needs at least one vocabulary term, such as tags: [treatment:ink-trap]', 'tags');
   for (const t of list('tags')) {
     // Tags are stored ids (treatment:ink-trap). A camelCase code name (inkTrap) is
     // still read until the next release, with a warning each time.
     const code = vocab.code(t);
     if (code) {
-      if (code === t && vocab.uid(t) !== t) warnings.push(`${path}: tag "${t}" is a code name; write ${vocab.uid(t)}. Code names in tags are read until the next release.`);
+      if (code === t && vocab.uid(t) !== t) warn(`tag "${t}" is a code name; write ${vocab.uid(t)}. Code names in tags are read until the next release.`, 'changed', 'tags', t);
       if (!tags.includes(code)) tags.push(code);
       continue;
     }
     if (strict) {
       const id = vocab.resolve(t);
-      say(`tag "${t}" is not a vocabulary concept id${id ? `; did you mean ${vocab.uid(id)}?` : '; add the term to src/vocab/schemes first'}`);
+      say(`tag "${t}" is not a vocabulary concept id${id ? `; did you mean ${vocab.uid(id)}?` : '; add the term to src/vocab/schemes first'}`, 'tags', t);
       continue;
     }
     const senses = vocab.senses(t);
     const id = vocab.resolve(t);
     if (id) { if (!tags.includes(id)) tags.push(id); }
-    else if (senses.length) warnings.push(`${path}: tag "${t}" has several senses (${senses.map((x) => vocab.uid(x.id)).join(', ')}); use one of those ids. Dropped.`);
-    else { unknownTags.push(t); warnings.push(`${path}: tag "${t}" is not in Stemma's vocabulary. Dropped and queued as an unknown word.`); }
+    else if (senses.length) warn(`tag "${t}" has several senses (${senses.map((x) => vocab.uid(x.id)).join(', ')}); use one of those ids. Dropped.`, 'left-out', 'tags', t);
+    else { unknownTags.push(t); warn(`tag "${t}" is not in Stemma's vocabulary. Dropped and queued as an unknown word.`, 'left-out', 'tags', t); }
   }
 
   const triggers = list('triggers').map((t) => t.trim()).filter(Boolean);
-  if (triggers.length > LIMITS.triggers) say(`triggers has ${triggers.length} phrases; the limit is ${LIMITS.triggers}`);
-  for (const t of triggers) if (t.length > LIMITS.trigger) say(`trigger "${t.slice(0, 30)}..." is longer than ${LIMITS.trigger} characters`);
+  if (triggers.length > LIMITS.triggers) say(`triggers has ${triggers.length} phrases; the limit is ${LIMITS.triggers}`, 'triggers');
+  for (const t of triggers) if (t.length > LIMITS.trigger) say(`trigger "${t.slice(0, 30)}..." is longer than ${LIMITS.trigger} characters`, 'triggers', t);
 
   const toolNames = modelTools.names();
   const tools = list('tools');
-  if (!tools.length) say(`tools needs at least one tool: ${toolNames.filter((n) => n !== 'skill').join(', ')}`);
+  if (!tools.length) say(`tools needs at least one tool: ${toolNames.filter((n) => n !== 'skill').join(', ')}`, 'tools');
   for (const t of tools) {
-    if (t === 'skill') say('tools: skill is always allowed; leave it out');
-    else if (!toolNames.includes(t)) say(`tools: "${t}" is not a tool; tools are ${toolNames.filter((n) => n !== 'skill').join(', ')}`);
+    if (t === 'skill') say('tools: skill is always allowed; leave it out', 'tools', t);
+    else if (!toolNames.includes(t)) say(`tools: "${t}" is not a tool; tools are ${toolNames.filter((n) => n !== 'skill').join(', ')}`, 'tools', t);
   }
   const ops = list('ops');
-  for (const o of ops) if (!registry.has(o)) say(`ops: "${o}" is not an operation; describe() lists them`);
-  if (ops.length && !tools.includes('edit')) say('ops lists operations for edit, so tools must include edit');
+  for (const o of ops) if (!registry.has(o)) say(`ops: "${o}" is not an operation; describe() lists them`, 'ops', o);
+  if (ops.length && !tools.includes('edit')) say('ops lists operations for edit, so tools must include edit', 'ops');
 
   let scope = null;
   if (meta.scope !== undefined) {
     scope = String(meta.scope).trim();
     try { parseSelector(`${scope} / all >> node`); }
-    catch (err) { say(`scope "${scope}" is not a glyph filter (${err.message}); for example case=lower or n,o`); }
+    catch (err) { say(`scope "${scope}" is not a glyph filter (${err.message}); for example case=lower or n,o`, 'scope'); }
   }
 
-  if (!body) say('the body is empty: write the steps after the frontmatter');
-  else if (body.length > LIMITS.body) say(`the body is ${body.length} characters; the limit is ${LIMITS.body}`);
+  if (!body) say('the body is empty: write the steps after the frontmatter', 'body');
+  else if (body.length > LIMITS.body) say(`the body is ${body.length} characters; the limit is ${LIMITS.body}`, 'body');
 
   // edits: a tool can change the font. proposes: it only holds proposals the person saves (writeSkill).
   const effects = tools.map((t) => modelTools.effect(t)).filter(Boolean);
   const effect = effects.some((e) => e !== 'read-only' && e !== 'proposes a project change') ? 'edits' : effects.includes('proposes a project change') ? 'proposes' : 'read-only';
   const record = { name, description, tags, triggers, tools: [...new Set(tools)], ops: [...new Set(ops)], scope, effect, body };
-  return { record, problems, warnings, unknownTags };
+  return { record, problems, warnings, unknownTags, places };
 }
 
-/** Parse and check one file. Never throws: a parse error is a problem. */
+/** Parse and check one file. Never throws: a parse error is a problem. @returns {{ record: any, problems: string[], warnings: string[], unknownTags: string[], places: Places }} */
 export function readSkill(text, path, opts = {}) {
   try { return checkSkill(parseSkillText(text, path), { path, ...opts }); }
   catch (err) {
     if (!(err instanceof SkillError)) throw err;
-    return { record: null, problems: [err.message], warnings: [], unknownTags: [] };
+    return { record: null, problems: [err.message], warnings: [], unknownTags: [], places: new Map([[err.message, { file: path, kind: 'refused', at: [] }]]) };
   }
 }
 
@@ -216,11 +229,14 @@ export function createSkillSet({ builtins = [], project = [], words = null, voca
   const byName = new Map();
   const problems = [];
   const warnings = [];
+  /** @type {Places} */
+  const places = new Map();
   for (const b of builtins) byName.set(b.name, { ...b, source: 'built-in' });
   for (const f of project ?? []) {
     const path = f.path ?? 'skills/?.md';
     const r = readSkill(f.text ?? '', path, { strict: false, vocab });
     warnings.push(...r.warnings);
+    for (const [message, place] of r.places) places.set(message, place);
     for (const t of r.unknownTags) words?.add?.(t, { source: `skill ${r.record?.name || fileName(path)}`, request: null });
     if (r.problems.length) { problems.push(...r.problems); continue; }
     const over = byName.get(r.record.name);
@@ -267,6 +283,8 @@ export function createSkillSet({ builtins = [], project = [], words = null, voca
     match,
     problems,
     warnings,
+    /** What a message of problems or warnings is about; undefined for one about the whole set. @param {string} message */
+    placeOf: (message) => places.get(message),
     /** Changes when the set does: the chat sends a fresh catalog then. */
     signature: all.map((s) => `${s.source}:${s.name}:${s.description}:${s.tags.join(',')}:${s.triggers.join(',')}`).join('|'),
   };

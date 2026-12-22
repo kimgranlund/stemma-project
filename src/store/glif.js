@@ -93,7 +93,7 @@ export function readGlif(text, masterId) {
     return [];
   });
   const libEl = firstElement(root, 'lib');
-  const lib = libEl && elements(libEl)[0] ? soundLib(fromElement(elements(libEl)[0], { keepText: true }), (what, value, at) => unreadable.push({ say: () => ({ what, at }), value, was: value })) : {};
+  const lib = libEl && elements(libEl)[0] ? soundLib(fromElement(elements(libEl)[0], { keepText: true }), (what, value, at, was) => unreadable.push({ say: () => ({ what, at }), value, was })) : {};
 
   const glyphFields = {};
   const extraLib = {};
@@ -216,15 +216,15 @@ const placeOf = (kind, called, id, own, nth, key) => ({ what: `the ${key} of ${k
 
 /**
  * A glif's lib without what holds a number that cannot be read: a treatment on its own, any other entry whole.
- * @param {Record<string, any>} lib @param {(what: string, value: string, at: string[]) => void} leftOut
+ * @param {Record<string, any>} lib @param {(what: string, value: string, at: string[], was: string) => void} leftOut
  */
 function soundLib(lib, leftOut) {
   const stack = lib[LIB.treatments];
   if (Array.isArray(stack)) {
-    const kept = Object.values(soundEntries({ ...stack }, (i, value) => leftOut(`treatment ${stack[Number(i)]?.id ?? Number(i) + 1}`, value, ['lib', LIB.treatments, ...(typeof stack[Number(i)]?.id === 'string' && stack.filter((t) => t?.id === stack[Number(i)].id).length === 1 ? ['id', stack[Number(i)].id] : ['place', String(Number(i) + 1)])])));
+    const kept = Object.values(soundEntries({ ...stack }, (i, value, was) => leftOut(`treatment ${stack[Number(i)]?.id ?? Number(i) + 1}`, value, ['lib', LIB.treatments, ...(typeof stack[Number(i)]?.id === 'string' && stack.filter((t) => t?.id === stack[Number(i)].id).length === 1 ? ['id', stack[Number(i)].id] : ['place', String(Number(i) + 1)])], was)));
     if (kept.length < stack.length) lib = { ...lib, [LIB.treatments]: kept };
   }
-  return soundEntries(lib, (key, value) => leftOut(`the lib entry ${key}`, value, ['lib', key]));
+  return soundEntries(lib, (key, value, was) => leftOut(`the lib entry ${key}`, value, ['lib', key], was));
 }
 
 /**

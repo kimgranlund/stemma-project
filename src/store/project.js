@@ -127,7 +127,7 @@ export async function loadProject(fs, { seen = null, listed = null, parsed = nul
   if (listed) for (const p of paths) listed.add(p);
   /** @type {{ assignedIds: number, recovered: any, problems: import('./openingReport.js').OpeningProblem[], readOnly: boolean, imported: boolean, migratedFrom?: string }} */
   const report = { assignedIds: 0, recovered, problems: [], readOnly: false, imported: root == null };
-  const inManifest = (/** @type {string} */ key) => [{ kind: /** @type {const} */ ('format'), file: 'stemma.json', at: [key], ...(manifest[key] === undefined ? {} : { was: String(manifest[key]) }) }];
+  const inManifest = (/** @type {string} */ key) => [{ kind: /** @type {const} */ ('format'), file: 'stemma.json', at: [key], ...(manifest[key] === undefined ? {} : { was: typeof manifest[key] === 'string' ? manifest[key] : JSON.stringify(manifest[key]) }) }];
   let manifest = null, dsPath, unknownWords = null;
   const skills = [];
 

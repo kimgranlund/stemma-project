@@ -2,7 +2,7 @@
 // The readers put the value a missing one has in its place, or leave the entry out, and say so with these words, so
 // none gets into the font and one bad number does not keep the rest of the font shut (docs/design/stemma-project-folder.md).
 //
-// Exports: soundEntries, hexCodePoint, unreadableText, unreadableProblem.
+// Exports: soundEntries, textOfNumber, hexCodePoint, unreadableText, unreadableProblem.
 
 import { UnreadNumber } from '../formats/plist.js';
 
@@ -15,17 +15,20 @@ import { UnreadNumber } from '../formats/plist.js';
 /**
  * A record without the entries that hold a number that is not finite, at any depth; the same record when there are none.
  * @template {Record<string, any>} T
- * @param {T} record @param {(key: string, value: string) => void} leftOut told each key left out and the number it held, as the file has it when the plist was read with keepText
+ * @param {T} record @param {(key: string, value: string, was: string) => void} leftOut told each key left out, the number it held in words, and its text in the file, when it was read with keepText
  * @returns {T}
  */
 export function soundEntries(record, leftOut) {
   if (firstNotFinite(record) === undefined) return record;
   return /** @type {T} */ (Object.fromEntries(Object.entries(record).filter(([k, v]) => {
     const bad = firstNotFinite(v);
-    if (bad !== undefined) leftOut(k, String(bad));
+    if (bad !== undefined) leftOut(k, String(bad), textOfNumber(bad));
     return bad === undefined;
   })));
 }
+
+/** A number's text as the file has it, where the reader kept it. @param {number | UnreadNumber} v */
+export const textOfNumber = (v) => (v instanceof UnreadNumber ? v.text : String(v));
 
 /** The first number in a value that is not finite, or undefined when every one is. @param {any} v @returns {number | UnreadNumber | undefined} */
 function firstNotFinite(v) {
