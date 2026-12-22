@@ -38,6 +38,7 @@
 // are rounded, so off-grid points it did not touch stay where they were.
 // Canvas drags go through the same operations via preview() and commitSteps().
 
+export { approvedCollection, collectionKey, collectionProvider } from './collectionApprovals.js';
 import { createUnseen } from './unseen.js';
 import { CALLER_KINDS } from '../core/policy.js';
 import { parseAddress, masterById, targetSpelling, settingsOf, roundChangedLayers, isInkAddress } from '../core/model.js';

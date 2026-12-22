@@ -37,7 +37,10 @@ export function keepReferences({ session, store, hooks }) {
       try {
         const [entry] = await store.readFiles({ projectId, paths: [PINS] });
         if (!entry || before !== registry.revision || registry.dirty) return;
-        await registry.restore(JSON.parse(entry[1]));
+        let pins;
+        try { pins = JSON.parse(entry[1]); }
+        catch { throw new Error('Invalid collection pins. Supply a JSON array of exact releases.'); }
+        await registry.restore(pins);
       } catch (err) {
         if (generation === registry.project) out.problems.push({ file: PINS, problem: String(err),
           fix: 'Check the collection pins and install the exact approved releases.' });

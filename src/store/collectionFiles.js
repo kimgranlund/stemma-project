@@ -12,6 +12,12 @@ function folder(root, digest) {
 /** @param {any} root @param {Function} holding */
 export function collectionFiles(root, holding) {
   return {
+    /** @param {{digest: string}} input */
+    async removeCollection({ digest }) {
+      const fs = folder(root, digest);
+      return holding(digest, () => fs.removeTree(''));
+    },
+
     /** @param {{digest: string, files: Map<string, Uint8Array>}} input */
     async writeCollection({ digest, files }) {
       const fs = folder(root, digest);

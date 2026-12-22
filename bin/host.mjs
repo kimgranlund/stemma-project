@@ -14,6 +14,7 @@
 
 import { readFile, writeFile, mkdir, rm, rename, readdir, stat, lstat, realpath } from 'node:fs/promises';
 import { join, resolve, basename, dirname, extname, sep } from 'node:path';
+import { nodeCollections } from './collections.mjs';
 import { createSession } from '../src/agent/session.js';
 import { runCommand } from '../src/agent/cli.js';
 import { createFileService } from '../src/store/files.js';
@@ -306,11 +307,13 @@ export async function openHost({ folder, from = null, family = null, surface = '
   const link = { reload: null, synced: () => {} };
   const mem = createMemoryFS();
   const store = linkingStore(createProjectStore(mem, { locks: null }), mem, link);
+  const { collectionContext, readCollection } = nodeCollections(target);
+  store.readCollection = readCollection;
   const session = createSession({ font: createSampleFont(), glyph: 'n' });
   /** @type {string[]} */
   const exported = [];
   const files = createFileService({
-    store, session,
+    store, session, collectionContext,
     download: async (/** @type {Uint8Array} */ bytes, /** @type {string} */ fileName) => {
       const path = join(resolve(out), basename(fileName));
       await mkdir(dirname(path), { recursive: true });

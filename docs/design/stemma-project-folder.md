@@ -155,6 +155,35 @@ OPFS root/
 
 Sync to a linked folder writes only the files that changed. It keeps a hash per file from the last sync, or from the moment the folder was opened, in `cache/linked.json`. A file that changed on disk since then is not overwritten; it is listed as a conflict. The zip is the same tree without `cache/`.
 
+## Provisioning offline reference collections
+
+Only the operator supplies packages and approvals (#830). A project requests a release with a pin in `settings/collections.json`. A missing file means no requested releases. An invalid or missing installation produces an opening problem while the font and independently available releases stay readable. Opening or looking up a reference never rewrites a pin.
+
+1. **Review the release separately.** Obtain the expected `{ id, version, digest }` and the independent source records from the curator. Inspect the original digest, source release, occurrence locators and instances, method versions, vocabulary version, original permissions and each derivative's digest, source revision, size and permissions. Keep the approval restricted to the shared release. Keep private project references in the project. Never build an approval from claims in the project or package.
+2. **Encode the approval.** In an operator script use `collectionApproval(pin, context)` from `src/agent/collectionApprovals.js`. The context has the same maps as `validateCollection` in `src/reference/collection.js`. The resulting `collection-approval/1` string stores maps as entry arrays and sets as arrays. Keep the exact JSON bytes, without a trailing newline. The host supplies its own vocabulary. Check `await approvedCollection({ pin, files }, approval)` before publication, where `files` is a map from package slots to Uint8Arrays. Use the returned validated files. See `test/fixtures/hostCollection.js` for a synthetic example.
+3. **Install on each host.** Use the same approved bytes and independent record. Shared sources can include opaque identifiers, exact Unicode strings and instance information. The installation keys depend only on the release digest. Character inventory does not count as reviewed evidence. The current numeral validator still requires `glyph-observation/1`. Wider subjects need the versioned contract in #836.
+4. **Reopen and verify.** Each open compares the full pin, reconstructs the package and checks every digest under the current grants. A durable reference uses the full pin plus occurrence id. Resolve it again through the active registry. A cursor scope expires on restart, project change, replacement of private evidence or release change. Keep the cursor in the current session only.
+
+### Shell, CI and MCP
+
+Set `STEMMA_COLLECTIONS` in the operator environment to an absolute, operator-controlled directory separate from every project. Keep its parents trusted. The binary reads from this directory only. Under it put the validated files at `packages/<hex>/manifest.json`, `packages/<hex>/observations/<n>.json` and optional `packages/<hex>/previews/<n>.rgba`. Use the 64 lowercase hex digits after `sha256:` and the exact numbered slots in the validated map. Use regular files and directories without links. Publish the UTF-8 approval last at `approvals/<hex>.json`. Run `node bin/stemma.mjs Font.stemma -e 'check all'` and inspect opening problems.
+
+Remove the approval first to revoke access. Remove the corresponding package directory to reclaim space. For a replacement, provision the new digest separately. A new release requires an explicit project pin update. A package on disk is checked again on the next open. An active session uses the verified snapshot and rereads the approval on each access.
+
+### Browser editor
+
+On a trusted editor origin, in the operator's browser profile, use the following module from a local provisioning script. Supply the independently reviewed values above. Pass the editor's storage scope for a static preview and omit it for the main editor.
+
+```js
+const { browserCollections } = await import('./src/ui/browserCollections.js');
+const operator = browserCollections();
+await operator.install({ pin, files }, approval);
+```
+
+The editor writes the checked package in its OPFS `collections/<hex>/` folder, then saves the separate approval in [local storage](https://html.spec.whatwg.org/multipage/webstorage.html#the-localstorage-attribute) (HTML Living Standard, checked 22 December 2026). Grant access only on an origin whose scripts you trust. If storage is disabled, full or cleared, restore access to storage and provision again. The editor reads no approval for an unpinned project. Call `operator.revoke(pin.digest)` to withdraw a grant or `await operator.remove(pin.digest)` to revoke and remove the files. Changed grants require reopening. A failed lookup never fetches a replacement.
+
+Run `node --test test/collectionHosts.test.js test/numeralRegistry.test.js` for fresh processes and project isolation. Run `node scripts/collection-hosts-smoke.mjs` with Playwright Chromium installed for a persistent-profile restart and byte comparison. Both use temporary synthetic projects.
+
 ## Checkpoints and saved proposals
 
 A checkpoint is one JSON file plus the layer snapshots it points at:
@@ -310,6 +339,8 @@ Not done yet: no shaping engine runs, so the comparison is a sequence of advance
 - **Open runs a check.** It checks that the designspace and every UFO it names exist, that every glyph has a glyph id, and that node ids match across compatible masters. It also finishes or rolls back any unfinished journal. Problems appear in one list, with a fix for each.
 
 ## Decisions
+
+- **2026-12-22. Host approval of offline reference releases (#830).** Keep the operator's independent approval and installation outside project data. Scope each to the exact release and recheck the local grant on access. A copied project can request a release without acquiring the rights or paths of the original host.
 
 - **2026-12-22.** Save [numeral collection pins](ornamental-numerals.md#offline-registry) with project work under SD1 (#794). Store packages outside the project so old projects need no change and a copy carries only the pins.
 

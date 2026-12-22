@@ -16,6 +16,7 @@
 // The markup hangs off data-act hooks, so the header can be restyled or moved
 // without changing the behaviour here.
 
+import { browserCollections } from './browserCollections.js';
 import { createStoreClient, readDirectoryHandle, readFileList } from '../store/client.js';
 import { createFileService } from '../store/files.js';
 import { openedMessage } from '../store/openingReport.js';
@@ -43,7 +44,8 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
   /** The File System Access folder picker, where the browser has one (Chromium). */
   const picker = /** @type {Window & { showDirectoryPicker?: (options: { id: string, mode: string }) => Promise<FileSystemDirectoryHandle> }} */ (window);
   const canLink = typeof picker.showDirectoryPicker === 'function';
-  const files = createFileService({ store, session, download, attachments });
+  const { collectionContext } = browserCollections(storageScope);
+  const files = createFileService({ store, session, download, attachments, collectionContext });
   // Every menu item that has a CLI spelling goes through the one file method the CLI and the agent use
   // (session.tools.project, rubric S4), as the person. The file pickers (open a folder, a zip or a
   // .glyphs file, link a folder) carry bytes only a click can give, so they call the service.
