@@ -43,9 +43,9 @@ const NONE = Object.freeze({ of: () => null, ids: () => new Set() });
 /**
  * What the last answer changed. Read on every draw of the cells, so it is kept per state object while the stacks'
  * lengths and newest steps, the turns and whether one runs are the same (the undo stack is pushed to, never replaced
- * but by a font that opens; the lists of steps the answers moved are read by identity and length). When one of them
- * changed, the record of each answer is brought up to date, not made again, so read the marks and let them go: a later
- * call moves what an earlier result says.
+ * but by a font that opens; the list of what the answers moved is only added to). When one of them changed, the record
+ * of each answer is brought up to date, not made again, so read the marks and let them go: a later call moves what an
+ * earlier result says.
  * @param {import('../agent/turnSteps.js').TurnStacks<MarkStep> & { turns?: number, marksFrom?: number, turnRunning?: boolean }} state
  * @returns {TurnMarks}
  */
@@ -53,7 +53,7 @@ export function turnMarks(state) {
   const last = state.turns ?? 0;
   if (!last) return NONE;
   const { marksFrom = last, turnRunning = false } = state;
-  const key = [last, marksFrom, turnRunning, ...[state.undoStack, state.turnUndid, state.turnRedid, state.turnMoved].flatMap((l) => [l, l?.length, l?.at(-1)])];
+  const key = [last, marksFrom, turnRunning, ...[state.undoStack, state.turnMoved].flatMap((l) => [l, l?.length, l?.at(-1)])];
   const hit = cache.get(state);
   if (hit && hit.key.every((v, i) => v === key[i])) return hit.marks;
   /** @type {Map<number, Changed>} */

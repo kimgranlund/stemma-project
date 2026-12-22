@@ -231,6 +231,14 @@ test('a step the agent undid and redid in the same answer is not called undone',
   assert.deepEqual(turnState(s.state, 1), { applied: 1, undone: 0, undid: [], redid: [] });
 });
 
+test("the chat's line reads well for one step and for several, undone, redone or both", () => {
+  const says = (/** @type {string[]} */ undid, /** @type {string[]} */ redid) => [0, 1].map((applied) => { const l = turnLine({ applied, undone: 0, undid, redid }); return applied ? l.note : l.text; });
+  assert.deepEqual(says([], []), ['No edits left to undo', '']);
+  assert.deepEqual(says(['A', 'B'], []), ['The agent undid "A" and "B"', 'The agent also undid "A" and "B", which stay undone.']);
+  assert.deepEqual(says(['A'], ['B', 'C']), ['The agent undid "A", and redid "B" and "C"', 'The agent also undid "A", which stays undone, and redid "B" and "C", which stay applied.']);
+  assert.deepEqual(says([], ['A', 'B', 'C']), ['The agent redid "A", "B" and "C"', 'The agent also redid "A", "B" and "C", which stay applied.']);
+});
+
 test("the chat's line names a step the agent redid, for as long as it is applied", async () => {
   const says = (/** @type {any} */ s, turn = 1) => { const l = turnLine(turnState(s.state, turn)); return [l.text, l.button, l.note]; };
   const redo = ['history', { action: 'redo' }];

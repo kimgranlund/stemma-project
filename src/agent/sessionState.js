@@ -45,7 +45,7 @@ export function createState(opts) {
     actorTurn: null, // the number of the chat request the running call answers, or null for any other call
     turnUndid: [], // steps from before an answer that the agent undid in it: { turn, entry }
     turnRedid: [], // undone steps, not its own, that the agent redid in an answer: { turn, entry }
-    turnMoved: [], // what each answer had undone or redone when it ended, kept whoever moves the step later: { turn, entry, action } (turnSteps.js)
+    turnMoved: [], // every undo and redo the answers made of a step not their own, in order, whoever moves it later: { turn, entry, action } (turnSteps.js)
     actor: null, // who is acting while a tool runs: 'agent' during a model call, else the person
     preview: null, // { glyph: name, data: glyph } while a drag is in progress
     lastFind: null, // { handle, glyphIds, count } of the last find, while its highlight shows

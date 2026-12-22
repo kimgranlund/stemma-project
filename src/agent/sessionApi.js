@@ -1,7 +1,7 @@
 // The session's API: what the page, the CLI, the chat and the file service call, beside the
 // tools. Split from session.js; it reads the state and helpers the tool families share.
 
-import { movesOf, plainLines } from './turnSteps.js';
+import { plainLines } from './turnSteps.js';
 import { SurfaceRefusal } from '../core/registry.js';
 import { registry } from '../kernel/index.js';
 import { parseAddress, masterById, findPoint, settingsOf, layerInView, defaultMasterOf, glyphNamed } from '../core/model.js';
@@ -263,11 +263,8 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
      * @param {{ fromCard?: boolean }} [opts] @returns {number}
      */
     beginTurn: ({ fromCard = false } = {}) => { s.turns++; if (!fromCard || !s.marksFrom) s.marksFrom = s.turns; s.turnRunning = true; emit('turn'); return s.turns; },
-    /**
-     * The chat's answer to the newest request ended, however it ended: its presence marks fade (src/ui/presence.js),
-     * and the steps it moved are kept, so one the person moves away and back is the answer's again (turnSteps.js).
-     */
-    endTurn: () => { if (!s.turnRunning) return; s.turnRunning = false; s.turnMoved.push(...movesOf(s, s.turns)); emit('turn'); },
+    /** The chat's answer to the newest request ended, however it ended: its presence marks fade (src/ui/presence.js). */
+    endTurn: () => { if (!s.turnRunning) return; s.turnRunning = false; emit('turn'); },
     /** What the chat's agent has not been told of the changes others made: begin(), tell(), end(kept), reset() (unseen.js). */
     unseen: shared.unseen,
     /**
