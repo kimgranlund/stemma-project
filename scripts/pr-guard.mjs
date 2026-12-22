@@ -47,9 +47,6 @@ export const STALE_LABEL = 'stale';
 export const STALE_HOURS = 48;
 /** Comment authors whose `Fable review:` line counts: the repository is public. */
 export const TRUSTED = ['OWNER', 'MEMBER', 'COLLABORATOR'];
-/** While Fable is over its monthly limit, a `Sonnet review: approve <sha>` line from a Sonnet high-effort run of the
- * fable-reviewer agent counts as Fable's, until Fable's limit resets (Kim's choice, 19 December 2026; code-rubric.md). */
-export const STAND_IN = { name: 'sonnet', until: Date.parse('2026-12-23T01:00:00Z') };
 /** The guard's own comment recording the head commit Kim's label was first seen on. */
 export const KIM_RECORD = 'pr-guard: kim-approved seen at';
 /** The files endpoint lists at most 3,000 files; past that a path could go unseen. */
@@ -76,15 +73,12 @@ export function parseLane(body) {
 
 /**
  * The head commits Fable approved: a trusted comment's line
- * `Fable review: approve <the full 40-digit sha>`, the sha ending the line; before
- * `STAND_IN.until`, a `Sonnet review: approve <sha>` line counts too.
+ * `Fable review: approve <the full 40-digit sha>`, the sha ending the line.
  * @param {Comment[]} comments
- * @param {number} [now] the time, in milliseconds since 1970
  * @returns {string[]}
  */
-export function fableApprovals(comments, now = Date.now()) {
-  const names = now < STAND_IN.until ? `fable|${STAND_IN.name}` : 'fable';
-  const line = new RegExp(`^\\s*\\**(?:${names}) review\\**\\s*:\\s*\\**\\s*approve\\s+\`?([0-9a-f]{40})\`?\\.?\\s*$`, 'gim');
+export function fableApprovals(comments) {
+  const line = /^\s*\**fable review\**\s*:\s*\**\s*approve\s+`?([0-9a-f]{40})`?\.?\s*$/gim;
   const shas = [];
   for (const c of comments) {
     if (!TRUSTED.includes(c.association)) continue;
@@ -142,10 +136,10 @@ export function kimSeenAt(comments) {
  * Whether a pull request may merge.
  * Kim's label counts for the head it was first seen on, which the guard records
  * in a comment (`kimSeenAt`); on a later head the guard takes the label off.
- * @param {{ body: string | null, files: ChangedFile[], comments: Comment[], labels: string[], headSha: string, kimSeenAt?: string | null, quickSkipsFable?: boolean, draft?: boolean, now?: number }} pr
+ * @param {{ body: string | null, files: ChangedFile[], comments: Comment[], labels: string[], headSha: string, kimSeenAt?: string | null, quickSkipsFable?: boolean, draft?: boolean }} pr
  * @returns {Verdict}
  */
-export function decide({ body, files, comments, labels, headSha, kimSeenAt: seenAt = null, quickSkipsFable = QUICK_SKIPS_FABLE, draft = false, now = Date.now() }) {
+export function decide({ body, files, comments, labels, headSha, kimSeenAt: seenAt = null, quickSkipsFable = QUICK_SKIPS_FABLE, draft = false }) {
   const notes = [];
   const paths = files.flatMap((f) => (f.previous ? [f.path, f.previous] : [f.path]));
   const match = (/** @type {RegExp[]} */ rules) => [...new Set(paths.filter((p) => rules.some((r) => r.test(p))))];
@@ -169,14 +163,14 @@ export function decide({ body, files, comments, labels, headSha, kimSeenAt: seen
   }
   const fableRequired = !(lane === 'quick' && quickSkipsFable);
   const head = headSha.toLowerCase();
-  const fableApproved = fableApprovals(comments, now).includes(head);
+  const fableApproved = fableApprovals(comments).includes(head);
   const labelled = labels.includes(KIM_APPROVED);
   /** @type {Verdict['kimAction']} */
   const kimAction = !labelled ? null : seenAt === null ? 'record' : seenAt === head ? null : 'revoke';
   const kimApproved = labelled && kimAction !== 'revoke';
   if (kimAction === 'revoke') notes.push(`Kim approved ${seenAt?.slice(0, 7)}, not this head: the ${KIM_APPROVED} label comes off until Kim adds it again.`);
   if (kim.length && !kimApproved) notes.push(`Kim merges this one (${kim.join(', ')}): Kim adds the ${KIM_APPROVED} label.`);
-  if (fableRequired && !fableApproved) notes.push(`Waiting for Fable: comment "Fable review: approve ${head}" after the review${now < STAND_IN.until ? ` (until ${new Date(STAND_IN.until).toISOString().slice(0, 10)}, "Sonnet review: approve ${head}" after a Sonnet high-effort review counts too)` : ''}.`);
+  if (fableRequired && !fableApproved) notes.push(`Waiting for Fable: comment "Fable review: approve ${head}" after the review.`);
   const waitingOnKim = !draft && kim.length > 0 && !kimApproved && (!fableRequired || fableApproved);
   return { lane, kim, fableRequired, fableApproved, kimAction, waitingOnKim, ok: (kim.length === 0 || kimApproved) && (!fableRequired || fableApproved), notes };
 }
