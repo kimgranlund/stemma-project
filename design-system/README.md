@@ -36,6 +36,7 @@ The last command prints the commit and a command to serve the result. Run that c
 | How does Apply change under the pointer? | [Fill comparison](index.html#trace) | [Button styles](../src/app.css), [colour checks](../src/ui/uiColors.js) | Compare Rest, Hover and Held in all four appearances |
 | What gets stored after Tab? | [Coordinates](index.html#coordinates) | [Selection](../src/ui/inspector.js), [Info](../src/ui/infoPanel.js) | Compare blank, incomplete and explicit zero edits in independent sessions |
 | What happens if I delete a zero pair? | [Kerning](./?kerning=zero#kerning) | [Kerning pane](../src/ui/panels/kerning.js), [Proof](../src/ui/sceneViews.js) | Delete v o, hide kerning and undo the deletion |
+| Which o changed the first gap? | [Alternates](./?alternates=class.2#alternates) | [Trace](../src/core/alternates.js), [Proof](../src/ui/sceneViews.js) | Change Applies, set the rule and compare origins with kerning off |
 | Where is a value used? | [Inventory](index.html#inventory) | [Manifest](../src/ui/uiManifest.js), [reference scan](inventory.js) | Search by token or use and inspect the source |
 | How do I use the Stemma mark? | [Logo and wordmark](index.html#identity) | [Two peaks](identity.js), [decision](../docs/design/ui-components.md) | [Rendered sizes and SVG downloads](identity-check.mjs) |
 | What can carry into an identity? | [Origins](index.html#origins) | [Layout](../docs/design/screen-layout.md), [colour](../docs/design/ui-colors.md), [Noise study](../docs/design/noise-ui-study.md) | Check original scope before reusing a visual choice |
@@ -97,6 +98,14 @@ Open [the original pair](./?kerning=start#kerning) and choose either numbered v 
 Compare [zero](./?kerning=zero#kerning), [deleted](./?kerning=delete#kerning) and [Proof off](./?kerning=off#kerning). Loading a preset replays the steps up to that point, including the zero before deletion. Reset returns to the original pair. Copy example link shares the preset, without local edits or a project.
 
 [Guide checks](kerning-check.mjs) exercise both masters, presets, selection, focus and reset. [Editor checks](kerning-host-check.mjs) compare the winning records, drawn paths and origins, total advances and edit counts against the real Proof scene.
+
+## Contextual alternates
+
+[After any default](./?alternates=class.2#alternates) replaces the first o and the final v in voov. [After the same one](./?alternates=repeat.3#alternates) replaces only the second o. The two [temporary alternates](alternate-sample.js) share their originals’ widths. Only v o has a kerning pair. Pick any position to compare the trace origin with the origin after kerning in both masters.
+
+[Start without a rule](./?alternates=start.2#alternates) to build the mapping. Enter v o, fill from the .ss01 suffix and set the rule. The Trace text field is local to the pane. Clear it to follow the proof again. Loading an example replaces local edits. Links carry the loaded example and position. Undo in the repeat example restores the first rule and then removes it.
+
+The [guide checks](alternates-check.mjs) exercise selection, drafts, links and focus. The [editor comparison](alternates-host-check.mjs) follows eleven states through the actual Alternates pane and Proof scene. This covers the editor’s simulation. Exported fonts need their own verification.
 
 ## Type tools
 
