@@ -169,6 +169,7 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
       });
       const problems = [...report.problems, ...ofSkills];
       const out = { opened: font.familyName, projectId: id, from: how, glyphs: Object.keys(font.glyphs).length, masters: font.masters.map((m) => m.name), notes, problems };
+      saved.openFound(problems);
       const generation = session.numerals?.project;
       const references = session.state.references;
       // Only a committed project switch supersedes the remaining reads. An attempt that

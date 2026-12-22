@@ -337,7 +337,7 @@ export async function openHost({ folder, from = null, family = null, surface = '
     else if (family) opened = await files.newFamily({ familyName: family });
     else throw new Error(`${folder} does not exist. Make it with --new "Family Name", or bring a font in with --from Font.ufo (a UFO, a designspace's folder, a .glyphs file, a .glyphspackage, a .stemma.zip or an .otf font)`);
     await mkdir(target, { recursive: true });
-    await files.link(disk, disk.name);
+    await files.link(disk, disk.name, { quiet: true }); // nobody reads this save's result, so the first save line says what it saved
     opened = { ...opened, created: target };
   }
   // The folder is this session's one project: a line that opens, starts, copies or deletes one would move
