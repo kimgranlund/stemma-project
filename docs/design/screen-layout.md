@@ -15,9 +15,9 @@ The window is a 44 px header over four columns: the rail, its pane, the canvas a
 |---|---|---|
 | Header | Stemma file menu, project name, the six scene buttons, Saved dot, the Problems bell, undo and redo | 44 px high |
 | Rail | Glyphs, Selection, Layers, Metrics, Masters, Features and Find, in three groups: glyph work, font-wide work and find. Clicking one opens its pane; clicking it again closes it | 48 px wide |
-| Left pane | The open rail item. The selection's numbers are pinned at its foot, with the same point in the other masters | 240 px, 160 to 360 |
+| Left pane | The open rail item. The selection's numbers are pinned at its foot, with the same point in the other masters | 240 px, 160 to 360, and no wider beside the canvas than leaves it 400 px ("Narrow windows") |
 | Canvas | The scene. In Letter, Line and Masters the master axis (masters, All masters, Fit) floats at its bottom | The rest |
-| Right pane | Tabs: Chat, Decisions, Changes, Problems | 360 px, 280 to 480 |
+| Right pane | Tabs: Chat, Decisions, Changes, Problems | 360 px, 280 to 480, with the same limit |
 
 **Panels.** A rail panel other than Glyphs, Selection and Find lives in its own file under `src/ui/panels/` and is listed once in `src/ui/panels/index.js`; the rail button and the pane come from that list, after Selection, and the panel is mounted while its pane is open and stopped when it closes. Most panels are subpanes of a pane group (`src/ui/panels/group.js`): Layers stacks Layers, Components and Cuts; Metrics stacks Spacing and Kerning; Masters has tabs for Masters, Zones and Italic; Features has tabs for Recipes and Alternates. A stack shows each subpane under its own header, which folds it away (unmounted, so a slow subpane such as Kerning on a large font costs nothing until it is opened); tabs mount only the open one. A subpane's id still opens it (the agent's `view --pane zones`, a saved layout, a panel's `openPane`), on its group's tab, and the page reports the tab in view, or a stack's own id (`metrics`), whichever subpane was asked for. A panel that navigates gets `viewport` in its context to put the canvas view back. The recipe is `src/ui/panels/INSTRUCTIONS.md`.
 
@@ -92,6 +92,8 @@ How the window holds the two panes is the pane fit (`paneFit` in `src/ui/layout.
 
 The fit counts the left pane whether the rail is open or not, so opening the rail never moves the right pane. It is worked out when the page loads, when the window resizes and when a drag or a key step sets a width, never during a drag.
 
+**The resize limit** (`widestBeside`). Below 1048 px, a pane beside the canvas can be dragged or stepped only as wide as leaves the canvas 400 px, with the other pane at its slim width unless the person set it. The limit is where a resize ends. While a drag goes on, the other pane keeps the width it has, so the canvas can be under 400 px until the release: at 1040 px, with the left pane set to 216 and dragged to 272, it is 360 px until the right pane slims from 360 to 320.
+
 Measured in Chromium at 800 px high, at the start widths: with the rail open the canvas is 400 px wide at 1048 (full), 400 at 976 and 448 at 1024 (slim), and 672 px at 720 (float, whether the rail is open or not).
 
 ## Decision cards
@@ -132,7 +134,7 @@ The agent asks with its `ask` tool (CLI `ask {json}`): a question, 2 to 6 choice
 
 `test/questions.test.js` runs `ask` and `answer` against a real session: refusals (an address read back part by part), answering by number or label with fields and a comment, answering in the person's own words, variants accepted and rejected, the canvas marks and the tag context; `test/decisions.test.js` checks what the agent is told when the person settles its proposal. `scripts/questions-smoke.cjs` checks the cards, the pinned thread, the marks, the ghost, tagging, a one-click answer and an answer in words in Chromium in both themes.
 
-`test/decisions.test.js` runs the card states against a real session: arrive, shrink, expand, apply, partial accept, stale, reject from the CLI and the agent, exports, another project opening, Undo binding and undo and redo, and the pane width limits and saved layout. `scripts/layout-smoke.cjs` drives the page in Chromium in the light and the dark theme: the rail, the resizers by pointer and keyboard, canvas sizes at 1440, 1280, 1024 and 720 px, the pane fit at 1048, 1047, 1000, 976 and 975 px with a width the person set kept, the rail's groups and their Tab order, the decision flow, and 4.5:1 contrast for every visible piece of text in every tab and pane.
+`test/decisions.test.js` runs the card states against a real session: arrive, shrink, expand, apply, partial accept, stale, reject from the CLI and the agent, exports, another project opening, Undo binding and undo and redo, and the pane width limits and saved layout. `scripts/layout-smoke.cjs` drives the page in Chromium in the light and the dark theme: the rail, the resizers by pointer and keyboard, canvas sizes at 1440, 1280, 1024 and 720 px, the pane fit at 1048, 1047, 1000, 976 and 975 px with a width the person set kept, the resize limits and a drag that changes no fit until it ends, the rail's groups and their Tab order, the decision flow, and 4.5:1 contrast for every visible piece of text in every tab and pane.
 
 ## Decisions
 
