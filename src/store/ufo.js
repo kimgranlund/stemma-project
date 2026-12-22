@@ -447,7 +447,7 @@ function readLayerGlyphs(tree, ufo, dir, report, parsed, where) {
   const glyphs = new Map();
   for (const [name, file] of Object.entries(t == null ? {} : parsePlist(t))) {
     const g = glifAt(tree, join(ufo, dir, file), parsed);
-    if (g == null) { report.problems.push({ file: join(ufo, dir, file), problem: `layer ${dir} lists ${name} but the file is missing`, fix: 'Restore the file or remove it from that layer\'s contents.plist.' }); continue; }
+    if (g == null) { report.problems.push({ file: join(ufo, dir, file), problem: `layer ${dir} lists ${name} but the file is missing`, fix: 'Restore the file or remove it from that layer\'s contents.plist.', altered: true }); continue; }
     if (g.unreadable) report.problems.push(unreadableProblem(name, where, g.unreadable));
     glyphs.set(name, g);
   }
@@ -463,11 +463,11 @@ function* readUFO(tree, ufo, report, parsed, styleName) {
   };
   if (!tree.has(join(ufo, 'metainfo.plist'))) throw new Error(`The UFO ${ufo} is missing or has no metainfo.plist.`);
   const meta = plist('metainfo.plist', {});
-  if (num(meta.formatVersion) !== 3) report.problems.push({ file: ufo, problem: `UFO format ${num(meta.formatVersion)}; Stemma reads UFO 3`, fix: 'Convert it with ufoLib or fontmake first.' });
+  if (num(meta.formatVersion) !== 3) report.problems.push({ file: ufo, problem: `UFO format ${num(meta.formatVersion)}; Stemma reads UFO 3`, fix: 'Convert it with ufoLib or fontmake first.', altered: true });
   const rawInfo = plist('fontinfo.plist', {});
   const master = styleName ?? rawInfo.styleName ?? basename(ufo);
   /** @param {any} record @param {string} what */
-  const sound = (record, what) => soundEntries(record, (key, value) => report.problems.push({ file: ufo, problem: `${master}: ${what}${key} was ${value}, which is not a number a font can hold, so it was left out. Set it again`, fix: 'The next save writes the file without it.' }));
+  const sound = (record, what) => soundEntries(record, (key, value) => report.problems.push({ file: ufo, problem: `${master}: ${what}${key} was ${value}, which is not a number a font can hold, so it was left out. Set it again`, fix: 'The next save writes the file without it.', altered: true }));
   const info = sound(rawInfo, 'the font info ');
   const lib = sound(plist('lib.plist', {}), 'the lib entry ');
   const layerList = plist('layercontents.plist', [['public.default', 'glyphs']]);
@@ -479,7 +479,7 @@ function* readUFO(tree, ufo, report, parsed, styleName) {
   for (const [n, dir] of layerList.filter(isSmartLayer).sort((a, b) => Number(a[0].slice(SMART_LAYER.length)) - Number(b[0].slice(SMART_LAYER.length)))) {
     for (const [name, file] of Object.entries(plist(join(dir, 'contents.plist'), {}))) {
       const g = glifAt(tree, join(ufo, dir, file), parsed);
-      if (g == null) { report.problems.push({ file: join(ufo, dir, file), problem: `smart layer ${n} of ${name} is listed but the file is missing`, fix: 'Restore the file or remove it from that layer\'s contents.plist.' }); continue; }
+      if (g == null) { report.problems.push({ file: join(ufo, dir, file), problem: `smart layer ${n} of ${name} is listed but the file is missing`, fix: 'Restore the file or remove it from that layer\'s contents.plist.', altered: true }); continue; }
       if (g.unreadable) report.problems.push(unreadableProblem(name, `${master} smart layer ${n.slice(SMART_LAYER.length)}`, g.unreadable));
       (smart.get(name) ?? smart.set(name, []).get(name)).push(g.layer);
     }
@@ -489,7 +489,7 @@ function* readUFO(tree, ufo, report, parsed, styleName) {
   const glyphs = new Map();
   for (const [name, file] of Object.entries(contents)) {
     const g = glifAt(tree, join(glyphDir, file), parsed);
-    if (g == null) { report.problems.push({ file: join(glyphDir, file), problem: `glyph ${name} is listed in contents.plist but the file is missing`, fix: 'Remove it from contents.plist or restore the file.' }); continue; }
+    if (g == null) { report.problems.push({ file: join(glyphDir, file), problem: `glyph ${name} is listed in contents.plist but the file is missing`, fix: 'Remove it from contents.plist or restore the file.', altered: true }); continue; }
     report.assignedIds += g.assignedIds;
     if (g.unreadable) report.problems.push(unreadableProblem(name, master, g.unreadable));
     glyphs.set(name, g);

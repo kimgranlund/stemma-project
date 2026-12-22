@@ -120,10 +120,11 @@ export function proofSamples({ session, store, projectId, dirty }) {
       knownSampleFiles = false;
       if (!id || !store.readFiles) return;
       const read = new Map(await store.readFiles({ projectId: id, paths: [SAMPLES_FILE, BUILDS_FILE] }));
+      // Every save writes the samples again, so ones that cannot be read are lost with it; the receipts wait for a build.
       const parse = (path, key) => {
         const text = read.get(path);
         if (text == null) return [];
-        try { return JSON.parse(text)[key] ?? []; } catch { out.problems.push({ file: path, problem: 'not valid JSON', fix: 'Fix or delete the file.' }); return []; }
+        try { return JSON.parse(text)[key] ?? []; } catch { out.problems.push({ file: path, problem: 'not valid JSON', fix: 'Fix or delete the file.', ...(path === SAMPLES_FILE ? { altered: true } : {}) }); return []; }
       };
       samples = createSampleBook({ samples: parse(SAMPLES_FILE, 'samples'), builds: parse(BUILDS_FILE, 'builds') });
       knownSampleFiles = read.has(SAMPLES_FILE);

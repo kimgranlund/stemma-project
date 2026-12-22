@@ -79,9 +79,9 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs' } = {}) {
   const src = formatVersion === 2 ? upgradeGlyphs2(doc) : doc;
   const notImported = {};
   const skip = (what, k = 1) => { notImported[what] = (notImported[what] ?? 0) + k; };
-  /** Numbers the file has that a font cannot hold, each left out. @type {{ file: string, problem: string, fix: string }[]} */
+  /** Numbers the file has that a font cannot hold, each left out. @type {import('../openingReport.js').OpeningProblem[]} */
   const unreadable = [];
-  const unread = (/** @type {string} */ what, /** @type {string} */ value) => { unreadable.push({ file: fileName, problem: `${what} was ${value}, which is not a number a font can hold, so it was left out. Set it again`, fix: 'Set it in Stemma, or mend it in Glyphs and open the file again.' }); };
+  const unread = (/** @type {string} */ what, /** @type {string} */ value) => { unreadable.push({ file: fileName, problem: `${what} was ${value}, which is not a number a font can hold, so it was left out. Set it again`, fix: 'Set it in Stemma, or mend it in Glyphs and open the file again.', altered: true }); };
   for (const k of Object.keys(src)) if (!KNOWN_FONT_KEYS.has(k)) skip(`font ${k}`);
   const fontInfo = {};
   const fontMapped = infoFromParams(src.customParameters, fontInfo);

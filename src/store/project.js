@@ -161,7 +161,7 @@ export async function loadProject(fs, { seen = null, listed = null, parsed = nul
     const read = async (p) => { const t = toText(await fs.read(join(root, p))); return t == null ? undefined : JSON.parse(t); };
     const storedDefaults = (await read('settings/treatments.json')) ?? {};
     const treatmentDefaults = mapTreatmentKeys(storedDefaults, codeName);
-    if (Object.keys(treatmentDefaults).length < Object.keys(storedDefaults).length) report.problems.push({ file: 'settings/treatments.json', problem: 'a treatment is listed twice, once by its id and once by its code name', fix: 'The id spelling was kept; delete the other key.' });
+    if (Object.keys(treatmentDefaults).length < Object.keys(storedDefaults).length) report.problems.push({ file: 'settings/treatments.json', problem: 'a treatment is listed twice, once by its id and once by its code name', fix: 'The id spelling was kept; delete the other key.', altered: true });
     font.settings = { font: { ...((await read('settings/font.json')) ?? {}), ...(Object.keys(treatmentDefaults).length ? { treatments: treatmentDefaults } : {}) }, agent: (await read('settings/agent.json')) ?? {} };
     unknownWords = (await read('vocab/unknown.json')) ?? null;
     for (const p of paths.filter((x) => x.startsWith(join(root, 'skills') + '/') && /^[^/]+\.md$/i.test(x.slice(join(root, 'skills').length + 1))).sort()) {
@@ -182,7 +182,7 @@ export async function loadProject(fs, { seen = null, listed = null, parsed = nul
     const some = repeated.slice(0, 5).map(([name, first]) => `${name} had ${first}'s`).join(', ');
     report.problems.push({
       problem: `${repeated.length} glyph${repeated.length === 1 ? '' : 's'} had the Stemma glyph id of another glyph: ${some}${repeated.length > 5 ? ` and ${repeated.length - 5} more` : ''}`,
-      fix: 'Each got an id of its own, written on the next save. Spacing links, history and proposals saved with the shared id now mean the glyph that kept it, and a checkpoint made before this holds only one of the glyphs that shared it.',
+      fix: 'Each got an id of its own, written on the next save. Spacing links, history and proposals saved with the shared id now mean the glyph that kept it, and a checkpoint made before this holds only one of the glyphs that shared it.', altered: true,
     });
   }
   return { font, report, unknownWords, skills };

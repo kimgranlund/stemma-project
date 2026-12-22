@@ -46,6 +46,6 @@ export function unreadableProblem(glyph, where, list) {
   const some = list.slice(0, 3).map(({ what, value, used }) => `${what} was ${value === '' ? 'empty' : value} and ${used === undefined ? 'was left out' : `is now ${used}`}`).join('; ');
   return {
     glyph, problem: `in ${where} had ${list.length === 1 ? 'a number' : 'numbers'} that cannot be read: ${some}${list.length > 3 ? `; and ${list.length - 3} more` : ''}. Set ${list.length === 1 ? 'it' : 'them'} again in ${glyph}`,
-    fix: `Look at ${glyph} in ${where} and set the values named; the next save writes them.`,
+    fix: `Look at ${glyph} in ${where} and set the values named; the next save writes them.`, altered: true,
   };
 }

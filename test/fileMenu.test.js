@@ -66,7 +66,7 @@ test('a zip opened from the File menu puts what the open found in the status lin
   assert.deepEqual(said, ['Opened Stemma Test from Copied.stemma.zip · 1 glyph had the Stemma glyph id of another glyph: o had n\'s']);
   // The first save says it goes ahead with what was read, and only the first (#737).
   await el.querySelector('[data-act="save"]').onclick();
-  assert.match(said[1], /^Saved .* · 1 problem found on opening is now saved as read\./);
+  assert.match(said[1], /^Saved .* · 1 thing changed or left out on opening is now saved that way\./);
   await el.querySelector('[data-act="save"]').onclick();
-  assert.doesNotMatch(said[2], /saved as read/);
+  assert.doesNotMatch(said[2], /saved that way/);
 });
