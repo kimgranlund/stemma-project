@@ -1,5 +1,5 @@
-// A glyph's first master, which the treatments that count from it (the inline, and the flow pattern of fill with
-// lines) match every other layer to, so that the glyph's layers interpolate; whether its parts come in another order in a
+// A glyph's first master, which the treatments that count from it (the inline, and the flow and
+// concentric patterns of fill with lines) match every other layer to, so that the glyph's layers interpolate; whether its parts come in another order in a
 // later layer (movedPaths); and whether the first master is itself the one that differs (oddFirst).
 
 import { PAIRING_MARGIN } from '../core/checks.js';
@@ -18,46 +18,100 @@ export function firstLayer(layer, env) {
 /** The layer drawn, by name: its master's, or an intermediate layer's ('Light~i1 ({500})'). @param {any} layer @param {any} env */
 export const layerName = (layer, env) => env?.sources?.find((/** @type {any} */ s) => s.target === env.layer)?.name ?? env?.master?.name ?? layer.masterId;
 
+/** The glyph's first master, by name. @param {any} layer @param {any} env */
+export const firstName = (layer, env) => { const [id] = Object.keys(env.glyphs[layer.glyph].layers); return env.masters?.[id]?.name ?? id; };
+
 /** Under this squared distance, a hundredth of the glyph's box, a path is where its pair is. */
 const IN_PLACE = 1e-4;
 
-/**
- * Each path's box, by its nodes, as [left, bottom, right, top] in the box of them all, which runs from 0 to 1.
- * @param {any[]} paths
- */
-function boxesOf(paths) {
-  const boxes = paths.map((path) => {
-    const b = [Infinity, Infinity, -Infinity, -Infinity];
-    for (const p of path.points) {
-      if (p.kind !== 'node') continue;
-      if (p.x < b[0]) b[0] = p.x;
-      if (p.y < b[1]) b[1] = p.y;
-      if (p.x > b[2]) b[2] = p.x;
-      if (p.y > b[3]) b[3] = p.y;
-    }
-    return b;
-  });
+/** The box round a list of boxes, each [left, bottom, right, top]. @param {number[][]} boxes */
+function boxRound(boxes) {
   const all = [Infinity, Infinity, -Infinity, -Infinity];
   for (const b of boxes) for (let k = 0; k < 4; k++) all[k] = k < 2 ? Math.min(all[k], b[k]) : Math.max(all[k], b[k]);
-  const w = all[2] - all[0] || 1, h = all[3] - all[1] || 1;
+  return all;
+}
+
+/** Each path's box, by its nodes. @param {any[]} paths */
+const boxesOf = (paths) => paths.map((path) => {
+  const b = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const p of path.points) {
+    if (p.kind !== 'node') continue;
+    if (p.x < b[0]) b[0] = p.x;
+    if (p.y < b[1]) b[1] = p.y;
+    if (p.x > b[2]) b[2] = p.x;
+    if (p.y > b[3]) b[3] = p.y;
+  }
+  return b;
+});
+
+/** The boxes in the box of them all, which runs from 0 to 1 each way. @param {number[][]} boxes */
+function inOwnBox(boxes) {
+  const all = boxRound(boxes), w = all[2] - all[0] || 1, h = all[3] - all[1] || 1;
   return boxes.map((b) => [(b[0] - all[0]) / w, (b[1] - all[1]) / h, (b[2] - all[0]) / w, (b[3] - all[1]) / h]);
 }
 
+/** Two lists of boxes, each from the middle of the box of them all, at one scale for both lists and both directions: the longest side is 1. @param {number[][][]} lists */
+function atOneScale(...lists) {
+  const all = lists.map(boxRound), side = Math.max(...all.flatMap((b) => [b[2] - b[0], b[3] - b[1]])) || 1;
+  return lists.map((boxes, n) => { const x = (all[n][0] + all[n][2]) / 2, y = (all[n][1] + all[n][3]) / 2; return boxes.map((b) => [(b[0] - x) / side, (b[1] - y) / side, (b[2] - x) / side, (b[3] - y) / side]); });
+}
+
+/** Which side of box b box a lies on, left or right (k 0) or below or above (k 1): -1, 1, or 0 where they overlap that way. @param {number[]} a @param {number[]} b @param {number} k */
+const sideOn = (a, b, k) => (a[k + 2] <= b[k] ? -1 : b[k + 2] <= a[k] ? 1 : 0);
+
+/** Whether two of these paths, paired as they are, change sides (left and right, or below and above) and keep none: so they pass each other on the way. @param {number[][]} A @param {number[][]} B @param {number[]} round */
+const passing = (A, B, round) => round.some((i, n) => round.slice(n + 1).some((j) => {
+  const x = sideOn(A[i], A[j], 0) * sideOn(B[i], B[j], 0), y = sideOn(A[i], A[j], 1) * sideOn(B[i], B[j], 1);
+  return Math.min(x, y) < 0 && Math.max(x, y) <= 0;
+}));
+
+/** How far apart two boxes are in size, squared. @param {number[]} a @param {number[]} b */
+const sizesApart = (a, b) => (a[2] - a[0] - b[2] + b[0]) ** 2 + (a[3] - a[1] - b[3] + b[1]) ** 2;
+
+/** Whether one pairing is at least PAIRING_MARGIN times closer than another, both as squared distances, the margin `check` uses for a path's start. @param {number} than @param {number} asIs */
+const clearlyCloser = (than, asIs) => than * PAIRING_MARGIN ** 2 < asIs;
+
 /**
- * The paths, by their place in the lists, that change places among themselves between two lists paired by place: each lies
- * nearest to where another of the first list does, following them from one to the next comes back round, and so paired
- * they are at least PAIRING_MARGIN times closer, the margin `check` uses for a path's start. So a part that a design
- * moves or resizes is not taken for another. `check`, which pairs paths by place, says nothing of these. Places are
- * compared by box, as landmarks does, which tells a counter from the path round it. Lists of one length.
- * @param {any[]} ref @param {any[]} own @returns {Set<number>}
+ * The paths, by their place in the lists, that change places among themselves between two lists paired by place, each with
+ * the place of the path it lies where: each lies nearest to where another of the first list does, and following them from
+ * one to the next comes back round. `check`, which pairs paths by place, says nothing of these. Paths are compared by box,
+ * which tells a counter from the path round it, in two readings:
+ *
+ * 1. Each list in the box of its own glyph, as landmarks does, so that a wider master compares. So paired the paths must be
+ *    clearly closer, so a part that a design moves or resizes is not taken for another.
+ * 2. Both at one scale. In a narrow stacked glyph a part that moves far sideways widens the glyph's box, and the first
+ *    reading then says little. Here two of the paths must pass each other as they are paired now, their sizes must fit no
+ *    worse the other way, and either their places or their sizes must be clearly closer so. So parts that keep their sides
+ *    are never refused by this reading, nor is a part that passes another and keeps its own size.
+ *
+ * Lists of one length.
+ * @param {any[]} ref @param {any[]} own @returns {Map<number, number>}
  */
 export function movedPaths(ref, own) {
-  /** @type {Set<number>} */
-  const moved = new Set();
+  /** @type {Map<number, number>} */
+  const moved = new Map();
   if (own.length < 2) return moved;
   const A = boxesOf(ref), B = boxesOf(own);
+  for (const { round, asIs, swapped } of roundsOf(inOwnBox(A), inOwnBox(B))) if (clearlyCloser(swapped, asIs)) for (const [j, at] of round) moved.set(j, at);
+  const [P, Q] = atOneScale(A, B);
+  for (const { round, asIs, swapped } of roundsOf(P, Q)) {
+    if (moved.has(round[0][0]) || !passing(A, B, round.map(([j]) => j))) continue;
+    let size = 0, sizeSwapped = 0;
+    for (const [j, at] of round) { size += sizesApart(A[j], B[j]); sizeSwapped += sizesApart(A[at], B[j]); }
+    if (sizeSwapped <= size && (clearlyCloser(swapped, asIs) || clearlyCloser(sizeSwapped, size))) for (const [j, at] of round) moved.set(j, at);
+  }
+  return moved;
+}
+
+/**
+ * The rounds of boxes that lie where others of the first list do, each box with the place of the one it lies where, and
+ * how far apart the round is as it is paired and as swapped so (squared).
+ * @param {number[][]} A @param {number[][]} B
+ * @returns {{ round: [number, number][], asIs: number, swapped: number }[]}
+ */
+function roundsOf(A, B) {
   const apart = (/** @type {number} */ i, /** @type {number} */ j) => { let s = 0; for (let k = 0; k < 4; k++) s += (A[i][k] - B[j][k]) ** 2; return s; };
-  /** For each path that lies nearest to where another of the first list does: which, and how near. @type {Map<number, { at: number, d: number }>} */
+  /** For each box that lies nearest to where another of the first list does: which, and how near. @type {Map<number, { at: number, d: number }>} */
   const to = new Map();
   for (let j = 0; j < B.length; j++) {
     let at = j, d = apart(j, j);
@@ -65,29 +119,33 @@ export function movedPaths(ref, own) {
     for (let i = 0; i < A.length; i++) { const e = apart(i, j); if (e < d) { d = e; at = i; } }
     if (at !== j) to.set(j, { at, d });
   }
+  const rounds = [];
+  const seen = new Set();
   for (const start of to.keys()) {
-    if (moved.has(start)) continue;
-    const round = [start];
-    let asIs = apart(start, start), swapped = 0;
-    for (let next = to.get(start); next && round.length <= to.size; next = to.get(next.at)) {
+    if (seen.has(start)) continue;
+    /** @type {[number, number][]} */
+    const round = [];
+    let asIs = 0, swapped = 0, j = start;
+    for (let next = to.get(j); next && round.length < to.size; next = to.get(j)) {
+      round.push([j, next.at]);
+      asIs += apart(j, j);
       swapped += next.d;
-      if (next.at === start) { if (swapped * PAIRING_MARGIN ** 2 < asIs) for (const k of round) moved.add(k); break; }
-      round.push(next.at);
-      asIs += apart(next.at, next.at);
+      j = next.at;
+      if (j === start) { rounds.push({ round, asIs, swapped }); for (const [k] of round) seen.add(k); break; }
     }
   }
-  return moved;
+  return rounds;
 }
 
 /**
- * The first master's name, when it is the odd one out: a later layer does not match it, and that layer and the
- * masters that match the layer are more than half of the glyph's. Then what to mend is the first master, not each of them.
+ * The first master's name, when it is the odd one out: a later layer does not match it, and the masters that match that
+ * layer, its own included when it is a master, are more than half of the glyph's. Then what to mend is the first master,
+ * not each of them. An intermediate layer is no master, so it adds nothing to either side.
  * @param {any} layer @param {any} env @param {(other: any) => boolean} alike whether another master matches this layer
  * @returns {string | null}
  */
 export function oddFirst(layer, env, alike) {
-  const [[id], ...later] = Object.entries(env.glyphs[layer.glyph].layers);
-  const others = later.filter(([mid]) => mid !== (env.layer ?? layer.masterId)).map(([, l]) => l);
-  const same = 1 + others.filter(alike).length;
-  return same * 2 > others.length + 2 ? env.masters?.[id]?.name ?? id : null;
+  const layers = env.glyphs[layer.glyph].layers, [, ...later] = Object.keys(layers), me = env.layer ?? layer.masterId;
+  const same = later.filter((id) => id === me || alike(layers[id])).length;
+  return same * 2 > later.length + 1 ? firstName(layer, env) : null;
 }

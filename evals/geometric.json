@@ -7087,6 +7087,74 @@
    ]
   },
   {
+   "id": "treatment-flow-swap-moved",
+   "category": "treatment",
+   "request": "Fill with flowing lines a narrow i whose stem is drawn first in Bold, where its dot also sits far to the right.",
+   "glyph": "i",
+   "calls": [
+    "edit createGlyph glyph=i width=400 -- New i",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"i\",\"master\":\"Light\",\"args\":{\"points\":[[70,600],[130,600],[130,700],[70,700]],\"closed\":true}},{\"op\":\"addPath\",\"glyph\":\"i\",\"master\":\"Light\",\"args\":{\"points\":[[70,0],[130,0],[130,500],[70,500]],\"closed\":true}},{\"op\":\"addPath\",\"glyph\":\"i\",\"master\":\"Bold\",\"args\":{\"points\":[[60,0],[180,0],[180,500],[60,500]],\"closed\":true}},{\"op\":\"addPath\",\"glyph\":\"i\",\"master\":\"Bold\",\"args\":{\"points\":[[230,600],[370,600],[370,700],[230,700]],\"closed\":true}}] -- A dot over a stem, the other way round in Bold and the dot moved right",
+    "apply fillLines i --pattern flow --count 1 --weight 6"
+   ],
+   "expect": [
+    {
+     "result": "applied",
+     "equals": false
+    },
+    {
+     "result": "skipped.0.reason",
+     "matches": "come in another order in Bold than in the first master, .*landmarks with Light as its reference shows the order"
+    }
+   ]
+  },
+  {
+   "id": "treatment-concentric-part-order",
+   "category": "treatment",
+   "request": "Draw one ring inside each bar of an equals sign whose lower bar is the longer in Light and the shorter in Bold, and show it halfway in weight, at 500.",
+   "glyph": "equal",
+   "calls": [
+    "edit createGlyph glyph=equal width=500 -- New equals",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"equal\",\"master\":\"Light\",\"args\":{\"points\":[[50,100],[452,100],[452,160],[50,160]],\"closed\":true}},{\"op\":\"addPath\",\"glyph\":\"equal\",\"master\":\"Light\",\"args\":{\"points\":[[50,300],[450,300],[450,360],[50,360]],\"closed\":true}},{\"op\":\"addPath\",\"glyph\":\"equal\",\"master\":\"Bold\",\"args\":{\"points\":[[50,80],[450,80],[450,180],[50,180]],\"closed\":true}},{\"op\":\"addPath\",\"glyph\":\"equal\",\"master\":\"Bold\",\"args\":{\"points\":[[50,280],[452,280],[452,380],[50,380]],\"closed\":true}}] -- Two bars, one two units longer than the other",
+    "apply fillLines equal --pattern concentric --count 1 --weight 10",
+    "interpolate equal wght=500"
+   ],
+   "expect": [
+    {
+     "result": "places.0.paths.length",
+     "equals": 4
+    },
+    {
+     "result": "places.0.bounds.yMin",
+     "atLeast": 100
+    },
+    {
+     "result": "places.0.bounds.yMax",
+     "atLeast": 350
+    }
+   ]
+  },
+  {
+   "id": "treatment-concentric-path-order",
+   "category": "treatment",
+   "request": "Fill with concentric lines an i whose dot is drawn first in Light and whose stem is drawn first in Bold.",
+   "glyph": "i",
+   "calls": [
+    "edit createGlyph glyph=i width=200 -- New i",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"i\",\"master\":\"Light\",\"args\":{\"points\":[[40,600],[160,600],[160,700],[40,700]],\"closed\":true}},{\"op\":\"addPath\",\"glyph\":\"i\",\"master\":\"Light\",\"args\":{\"points\":[[60,0],[140,0],[140,500],[60,500]],\"closed\":true}},{\"op\":\"addPath\",\"glyph\":\"i\",\"master\":\"Bold\",\"args\":{\"points\":[[40,0],[160,0],[160,500],[40,500]],\"closed\":true}},{\"op\":\"addPath\",\"glyph\":\"i\",\"master\":\"Bold\",\"args\":{\"points\":[[20,600],[180,600],[180,700],[20,700]],\"closed\":true}}] -- A dot and a stem, the other way round in Bold",
+    "apply fillLines i --pattern concentric --count 1 --weight 6"
+   ],
+   "expect": [
+    {
+     "result": "applied",
+     "equals": false
+    },
+    {
+     "result": "skipped.0.reason",
+     "matches": "come in another order in Bold than in the first master, so its lines .*with setPathOrder and renamePoints on that layer alone"
+    }
+   ]
+  },
+  {
    "id": "check-flow-on-intermediate",
    "category": "check",
    "request": "Fill the n with lines, give it its own drawing at weight 450 between Light and Bold, bake the lines in Light alone, then check it.",
