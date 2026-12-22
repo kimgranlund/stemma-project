@@ -467,6 +467,12 @@ export function commitTools(shared) {
         return now === n ? n : `${n} (now ${now})`;
       };
       const say = (/** @type {string} */ name) => both(shownAs(name)[0] ?? name, name);
+      // An accept that takes none of the glyphs shown would land the kerning alone, or close the proposal with nothing landed (Kim, 22 December 2026).
+      const shown = Object.keys(p.after);
+      if (shown.length && !shown.some(wanted)) {
+        const left = shown.filter((n) => !gone.has(n)), kerns = p.masters && kerningDiffers(p.masters.before, p.masters.after);
+        throw refuse(`${kerns ? 'also changes kerning, and' : 'was not accepted, because'} this selection leaves out every glyph it shows: ${left.length ? `pick at least one (${someNames(left.map((n) => both(n, follow(n))))}), accept the whole proposal, or reject it` : 'they are gone from the font, so accept the whole proposal or reject it'}.`);
+      }
       // A glyph gone since, with its name free, is back only where the edit, run again, makes it.
       const missing = (/** @type {string} */ name) => gone.has(name) && !glyphNamed(s.font, name) && !(rerun && after[name]);
       const toPick = (/** @type {string} */ name) => (missing(name) ? undefined : shownAs(name).find((n) => !wanted(n)));
@@ -598,8 +604,6 @@ export function commitTools(shared) {
         const unmade = Object.keys(p.after).filter((n) => !wanted(n) && !after[n] && !glyphNamed(s.font, n));
         const kerned = held ? [...out, ...unmade].filter((n) => held.has(n)) : [];
         if (kerned.length) throw refuse(`also changes the kerning of ${someNames(kerned.map(say))}, which you left out: accept ${kerned.some((n) => !toPick(n)) ? 'the whole proposal' : `${kerned.length > 1 ? 'them' : 'it'} too`}, or reject the proposal.`);
-        // With no glyph accepted there is no part to put in order, and masters copied with their kerning as it was are no change.
-        if (!names.length) { order = null; if (mastersAfter && !kerningDiffers(s.font.masters, mastersAfter)) mastersAfter = null; }
       }
       // Masters copied with nothing in them changed are no change, and leave no empty undo step (#731).
       if (mastersAfter && JSON.stringify(mastersAfter) === JSON.stringify(s.font.masters)) mastersAfter = null;
