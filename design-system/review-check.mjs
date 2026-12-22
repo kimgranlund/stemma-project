@@ -12,6 +12,11 @@ export async function checkReview(browser, base) {
     return page;
   };
   const page = await fresh();
+  // The empty card container is in index.html. Wait for the replayed decision before reading its result.
+  const reloadDecision = async () => {
+    await page.reload();
+    await page.locator('#card [data-decision]').waitFor();
+  };
   const press = selector => page.locator(selector).press('Enter');
   const focus = selector => page.waitForSelector(selector + ':focus');
   const path = p => p.locator('#outline .outline').first().getAttribute('d');
@@ -58,7 +63,7 @@ export async function checkReview(browser, base) {
           await focus('#rewind');
           await metric(start + 70);
           assert.equal(await path(page), moved, 'same outline, different order');
-          await page.reload();
+          await reloadDecision();
           assert.match(await page.innerText('#card'), /later edits first/);
           assert.equal(await page.locator(undo).count(), 0);
           await press('#rewind');
@@ -81,7 +86,7 @@ export async function checkReview(browser, base) {
       if (decisions) await press('#proposal [data-act=show]');
       await press(decisions ? '[data-reject]' : '#proposal [data-act=reject]');
       await focus('#reset');
-      await page.reload();
+      await reloadDecision();
       assert.match(await page.innerText('#card'), /Rejected/);
     }
   }
@@ -106,7 +111,7 @@ export async function checkReview(browser, base) {
   await page.waitForSelector(undo);
   await metric(575);
   await press(undo);
-  await page.reload();
+  await reloadDecision();
   await metric(515);
   assert.match(await page.innerText('#card'), /Undone/);
   // A longer explanation beside the drawing must not change its magnification.

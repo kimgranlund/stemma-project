@@ -1,4 +1,7 @@
 // The guide hosts the product's renderer and both decision surfaces. No project store or gateway.
+import { mountSurfaces } from './surfaces.js';
+import { mountGeometry } from './geometry.js';
+import { mountOwnership } from './ownership.js';
 import { mountKit } from './kit.js';
 import { mountMaterials } from './materials.js';
 import { mountIdentity } from './identity.js';
@@ -15,7 +18,7 @@ import { mountReview } from './review.js';
 
 const el = (selector) => document.querySelector(selector);
 
-let showInventory, drawTrace;
+let showInventory, drawTrace, drawOwnership, drawGeometry, drawSurfaces;
 const theme = mountTheme({ storage: null, events: null, onChange: refresh });
 
 const css = getComputedStyle(document.documentElement);
@@ -25,6 +28,9 @@ function refresh() {
   filterRoles();
   showInventory?.refresh();
   drawTrace?.();
+  drawOwnership?.();
+  drawGeometry?.();
+  drawSurfaces?.();
 }
 
 const featured = [
@@ -63,6 +69,7 @@ refresh();
 mountReview(theme);
 mountInspector();
 mountCoordinates(el('#coordinate-demo'));
+drawGeometry = mountGeometry(el('#geometry'));
 mountTypeTools();
 mountIdentity();
 mountKit(el('#kit-demo'));
@@ -77,9 +84,10 @@ async function loadSource(selector, mount) {
   }
 }
 const target = el(':target');
-[showInventory, drawTrace] = await Promise.all([
-  loadSource('#inventory-guide', mountInventory), loadSource('#trace', mountTrace),
+[showInventory, drawTrace, drawOwnership] = await Promise.all([
+  loadSource('#inventory-guide', mountInventory), loadSource('#trace', mountTrace), loadSource('#owner-demo', mountOwnership),
 ]);
+drawSurfaces = mountSurfaces(el('#surface-demo'));
 await mountEvidence();
 refresh();
 // The new samples above the destination change its position after the initial fragment scroll.
