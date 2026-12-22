@@ -6974,12 +6974,12 @@
   {
    "id": "treatment-flow-start-node",
    "category": "treatment",
-   "request": "Start the path of n at the next node in Bold alone, then fill the n with flowing lines.",
-   "glyph": "n",
+   "request": "Start the outer path of o at the next node in Bold alone, then fill the o with flowing lines.",
+   "glyph": "o",
    "calls": [
-    "propose [{\"op\":\"setStartNode\",\"glyph\":\"n\",\"master\":\"Bold\",\"scope\":\"this\",\"args\":{\"id\":\"n3\"}}]",
+    "propose [{\"op\":\"setStartNode\",\"glyph\":\"o\",\"master\":\"Bold\",\"scope\":\"this\",\"args\":{\"id\":\"n5\"}}]",
     "accept",
-    "apply fillLines n --count 2 --weight 6"
+    "apply fillLines o --count 2 --weight 6"
    ],
    "expect": [
     {
@@ -6988,7 +6988,7 @@
     },
     {
      "result": "skipped.0.reason",
-     "matches": "pair with the first master's from another start node in Bold, .*; landmarks names the steps that mend it"
+     "matches": "pair with the first master's from another start node in Bold, .*with setStartNode and renamePoints on that layer alone"
     }
    ]
   },
