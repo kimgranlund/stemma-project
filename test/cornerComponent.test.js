@@ -151,3 +151,31 @@ test('a corner component applies to a glyph with an intermediate layer, and the 
   assert.equal(again.applied, false);
   assert.match(again.skipped[0].reason, /^Light~i1: n3 was already cut by t9/);
 });
+
+test('a bake is refused only when what it bakes draws from a profile that holds a number that is not finite (#737)', async () => {
+  for (const bad of [NaN, Infinity]) {
+    const s = session();
+    await s.tools.apply('cornerComponent', ['L/Light/p1/n2'], { source: '_corner.round' });
+    await s.tools.apply('cornerComponent', ['L/Light/p1/n3'], { source: '_corner.copy', mirror: true });
+    const trap = s.font.glyphs.F.layers['m-light'].paths[0].points.find((/** @type {any} */ p) => p.id === 'n2');
+    s.tools.edit([{ op: 'attachTreatment', args: { type: 'roundCorner', target: { node: trap.id }, params: { radius: 10 } } }], { glyph: 'F', allMasters: true, why: 'Round F' });
+    const profile = s.font.glyphs['_corner.round'].layers['m-bold'].paths[0].points[0];
+    const was = profile.x;
+    profile.x = bad;
+    // F reads no profile, and L's other corner reads a sound one.
+    await runCommand(s, 'edit bakeTreatments --glyph F -- Bake F');
+    assert.equal(s.font.glyphs.F.layers['m-light'].treatments, undefined);
+    const [round, copy] = s.font.glyphs.L.layers['m-light'].treatments.map((/** @type {any} */ t) => t.id);
+    const plan = s.tools.edit([{ op: 'bakeTreatments', args: { ids: [copy] } }], { glyph: 'L', allMasters: true, why: 'Bake the sound one' });
+    assert.equal(s.state.proposals.get(plan.proposal).steps[0].args.env, undefined, 'the step holds nothing of the font');
+    // The corner that reads the bad one is refused in every master, though only Bold holds the number.
+    const before = JSON.stringify(s.font);
+    const message = new RegExp(`cannot bake ${round}, which draws from _corner\\.round: _corner\\.round\\.Bold\\.paths\\[0\\]\\.points\\[0\\]\\.x must be a finite number, got ${bad}`);
+    await assert.rejects(async () => runCommand(s, 'edit bakeTreatments --glyph L -- Bake L'), message);
+    await assert.rejects(async () => runCommand(s, `edit bakeTreatments ids=${round} --glyph L -- Bake one`), message);
+    assert.equal(JSON.stringify(s.font), before);
+    // Mended, it bakes.
+    profile.x = was;
+    assert.ok((/** @type {any} */ (await runCommand(s, 'edit bakeTreatments --glyph L -- Bake L'))).proposal);
+  }
+});

@@ -11,7 +11,7 @@ import { checkGlyph } from '../core/checks.js';
 import { find as findSync, scopeGlyphs, refuseComponents } from '../select/selector.js';
 import { vocab } from '../vocab/index.js';
 import { validate } from '../core/schema.js';
-import { treatments, treatmentEnv, treatmentDefaults, liveLayer, targetId, SOURCED, sourceGlyphRefs, relevantParams } from '../treatments/index.js';
+import { treatments, treatmentEnv, treatmentDefaults, liveLayer, targetId, SOURCED, relevantParams } from '../treatments/index.js';
 import { compileSkeleton, SKELETONS } from '../draw/index.js';
 import { withoutNulls } from '../core/skeleton.js';
 import { compileRecipe, recipesOf } from '../core/letterRecipes.js';
@@ -134,14 +134,6 @@ export function editTools(shared) {
       shape = kinds;
     }
     return { id: g.id ?? g.name, name: g.name };
-  }
-
-  function bakeEnv() {
-    const e = treatmentEnv(s.font, masterOfTarget(s.master));
-    // Corner and head components bake from their source glyphs: only those travel with the step.
-    const used = sourceGlyphRefs(s.font);
-    const glyphs = Object.fromEntries(Object.values(s.font.glyphs).filter((g) => used.has(g.id) || used.has(g.name)).map((g) => [g.name, g]));
-    return { unitsPerEm: e.unitsPerEm, defaults: e.defaults, ...(Object.keys(glyphs).length ? { glyphs } : {}), masters: Object.fromEntries(s.font.masters.map((m) => [m.id, { id: m.id, name: m.name }])) };
   }
 
   /**
@@ -294,8 +286,6 @@ export function editTools(shared) {
       const { caller, turn } = given ? { caller: given, turn: givenTurn } : shared.whoNow();
       if (!Array.isArray(steps)) steps = [steps];
       for (const st of steps) checkStep(st); // one envelope (A2), before anything reads a step
-      // Baking needs the font's units per em, treatment defaults and master names.
-      steps = steps.map((st) => (st.op === 'bakeTreatments' && !st.args?.env ? { ...st, args: { ...st.args, env: bakeEnv() } } : st));
       for (const st of steps) registry.get(st.op); // an unknown operation fails before anything runs
       // An image is placed by its hash: one the chat was never sent, or the project does not hold, would draw nothing.
       for (const st of steps) {
