@@ -179,7 +179,7 @@ export function readGlif(text, masterId) {
   // Anchors without an id get theirs after the outline's, so point ids do not
   // depend on whether a master has anchors.
   for (const el of anchorEls) {
-    const a = { id: claim(el.attrs.identifier, 'anchor'), name: el.attrs.name ?? '', x: number(el.attrs.x ?? '0', 0, () => `the x of anchor ${el.attrs.name ?? ''}`), y: number(el.attrs.y ?? '0', 0, () => `the y of anchor ${el.attrs.name ?? ''}`) };
+    const a = { id: claim(el.attrs.identifier, 'anchor'), name: el.attrs.name ?? '', x: number(el.attrs.x ?? '0', 0, () => `the x of anchor ${a.name || a.id}`), y: number(el.attrs.y ?? '0', 0, () => `the y of anchor ${a.name || a.id}`) };
     const attrs = Object.fromEntries(Object.entries(el.attrs).filter(([k]) => !ANCHOR_KNOWN.has(k)));
     if (Object.keys(attrs).length) a.attrs = attrs;
     if (!a.id) pending.push([a, 'a']);

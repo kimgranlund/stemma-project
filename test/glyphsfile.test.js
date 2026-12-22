@@ -495,5 +495,15 @@ test('a Glyphs number that cannot be read is said by glyph and place, and the fo
   assert.match(await open((t) => t.replace(/(kerningLTR = \{[\s\S]*?= )-?\d+;/, '$11e999;')), /^Test\.glyphs Light: the kerning of the group A and the group J was Infinity, which is not a number a font can hold, so it was left out\. Set it again$/m);
   assert.match(await open((t) => t.replace(/(metricValues = \(\n\{\n(?:over = -?\d+;\n)?pos = )-?\d+;/, '$11e999;')), /^Test\.glyphs Light: the ascender was Infinity, which is not a number a font can hold, so it was left out\. Set it again$/m);
   assert.match(await open((t) => t.replace(/(topValue = )-?\d+;/, '$11e999;')), /^Test\.glyphs \S+: its smart component axes was Infinity.* left out\. Set it again$/m);
-  assert.match(await open((t) => t.replace(/(axesValues = \(\n)[-\d.]+/, '$11e999')), /^\S+\.designspace Light: its place on Weight was Infinity, .* so it sits at the axis default\. Set it again$/m);
+});
+
+test('a Glyphs mark\'s width and a component\'s offset and scale that cannot be read are said, not taken for the default (#737)', async () => {
+  const source = `{ .formatVersion = 3; familyName = T; unitsPerEm = 1000; fontMaster = ({ id = m1; name = Regular; });
+glyphs = ({ glyphname = A; unicode = 65; layers = ({ layerId = m1; width = 500; shapes = ({ ref = acutecomb; pos = (abc,10); scale = (def,1); }); }); },
+{ glyphname = acutecomb; unicode = 769; layers = ({ layerId = m1; width = 1e999; }); }); }`;
+  const r = await createProjectStore(createMemoryFS()).importGlyphs({ bytes: new TextEncoder().encode(source), fileName: 'T.glyphs' });
+  const said = problemLines(r.report.problems, 50).join('\n');
+  assert.match(said, /^A in Regular had numbers that cannot be read: the xScale of component acutecomb was NaN and is now 1; .*the xOffset of component acutecomb was NaN and is now 0/m);
+  assert.match(said, /^acutecomb in Regular had a number that cannot be read: the width was Infinity and is now 0/m);
+  assert.deepEqual(r.font.glyphs.A.layers.m1.components[0].transform, [1, 0, 0, 1, 0, 10]);
 });

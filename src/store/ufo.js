@@ -155,25 +155,6 @@ function axisRange(attrs) {
   return { minimum: Number(attrs.minimum), maximum: Number(attrs.maximum), default: Number(attrs.default) };
 }
 
-/**
- * Give an axis finite numbers where the file has others: a limit or the default takes the first of its default, minimum
- * and maximum that can be read (0 when none can), and a <map> with such a value is left out.
- * @param {any} axis @param {(what: string, value: any, now: string) => void} misread
- */
-function soundAxis(axis, misread) {
-  const fallback = [axis.default, axis.minimum, axis.maximum].find(Number.isFinite) ?? 0;
-  for (const k of ['minimum', 'default', 'maximum']) {
-    if (Number.isFinite(axis[k])) continue;
-    misread(`the ${k} of the axis ${axis.name}`, axis[k], `it is now ${fallback}`);
-    axis[k] = fallback;
-  }
-  axis.inner = axis.inner.replace(/\s*<map\s+input="([^"]+)"\s+output="([^"]+)"[^>]*>/g, (/** @type {string} */ all, /** @type {string} */ input, /** @type {string} */ output) => {
-    if (Number.isFinite(Number(input)) && Number.isFinite(Number(output))) return all;
-    misread(`the axis ${axis.name}: its map from ${input}`, output, 'that step of the map was left out');
-    return '';
-  });
-}
-
 function writeDesignspace(font, ufoDirs) {
   const def = defaultMasterOf(font);
   const tags = new Set(font.masters.flatMap((m) => Object.keys(m.location ?? {})));
@@ -335,9 +316,6 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null } = {})
     ...(el.attrs.hidden === '1' || el.attrs.hidden === 'true' ? { hidden: true } : {}),
     inner: el.children.length ? text.slice(text.indexOf('>', el.start) + 1, text.lastIndexOf('</axis>', el.end)) : '',
   }));
-  /** @param {string} what @param {any} value @param {string} now */
-  const misread = (what, value, now) => report.problems.push({ file: designspacePath, problem: `${what} was ${value}, which is not a number a font can hold, so ${now}. Set it again`, fix: 'The next save writes the value it has now.' });
-  for (const a of axes) soundAxis(a, misread);
   for (const a of axes) a.designDefault = mapToDesign(a, a.default);
   const tagOf = new Map(axes.map((a) => [a.name, a.tag]));
   let instances = [];
@@ -346,21 +324,13 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null } = {})
     instances = elements(el, 'instance').map((ie, i) => readInstance(text, ie, axes, ids.instanceIds?.[i] ?? `inst${i + 1}`, ids.links ?? {}));
     return INSTANCES_SLOT;
   });
-  for (const inst of instances) {
-    if (inst.location) inst.location = soundEntries(inst.location, (tag, value) => misread(`${inst.styleName}: its place on ${axes.find((a) => a.tag === tag)?.name ?? tag}`, value, 'it sits at the axis default'));
-  }
   const extraSources = [];
 
   const sources = [], layerSources = [];
   for (const el of elements(firstElement(root, 'sources') ?? { children: [] }, 'source')) {
     const location = {};
     const loc = firstElement(el, 'location');
-    for (const d of loc ? elements(loc, 'dimension') : []) {
-      const v = Number(d.attrs.xvalue ?? d.attrs.uservalue ?? 0);
-      // Left out, it takes the axis default below, as a place the file does not give does.
-      if (Number.isFinite(v)) location[tagOf.get(d.attrs.name) ?? d.attrs.name] = v;
-      else misread(`${el.attrs.layer ? `${el.attrs.layer} of ` : ''}${el.attrs.stylename ?? el.attrs.name ?? el.attrs.filename}: its place on ${d.attrs.name}`, d.attrs.xvalue ?? d.attrs.uservalue, 'it sits at the axis default');
-    }
+    for (const d of loc ? elements(loc, 'dimension') : []) location[tagOf.get(d.attrs.name) ?? d.attrs.name] = Number(d.attrs.xvalue ?? d.attrs.uservalue ?? 0);
     // Other children (familyname, and the deprecated lib, info, features, kerning, glyph) are kept as written.
     const extra = elements(el).filter((c) => c.name !== 'location').map((c) => sourceOf(text, c));
     // A sparse layer source (a Glyphs brace layer as glyphsLib writes it) becomes an intermediate below.

@@ -13,6 +13,7 @@ import { runCommand } from '../src/agent/cli.js';
 import { createModelTools } from '../src/tools/modelTools.js';
 import { registry } from '../src/kernel/index.js';
 import { setup } from './support/files.js';
+import { unreadableText } from '../src/store/unreadable.js';
 
 const geometry = (font) => JSON.stringify(Object.fromEntries(Object.entries(font.glyphs).map(([n, g]) => [n, Object.fromEntries(Object.entries(g.layers).map(([m, l]) => [m, { w: l.width, paths: l.paths }]))])));
 
@@ -996,4 +997,10 @@ test('a checkpoint that holds a number that cannot be drawn is refused by glyph 
   assert.equal(JSON.stringify(session.font), before);
   assert.deepEqual((await run('checkpoints')).map((/** @type {any} */ c) => c.name), ['sound', 'broken'], 'no safety checkpoint for a restore that cannot run');
   assert.equal((await run('restore sound')).applied, true);
+});
+
+test('a restore names three numbers that cannot be drawn and counts the rest (#737)', () => {
+  const list = ['1e999', '', 'nan', 'x', 'y'].map((value, i) => ({ what: `the x of point n${i + 1}`, value }));
+  assert.equal(unreadableText(list), 'the x of point n1 (1e999), the x of point n2 (empty), the x of point n3 (nan) and 2 more');
+  assert.equal(unreadableText(list.slice(0, 1)), 'the x of point n1 (1e999)');
 });

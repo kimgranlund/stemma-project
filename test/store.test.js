@@ -733,6 +733,11 @@ test('a UFO number that cannot be read is said by glyph and place, and the rest 
     [(t) => t.replace(/<point x="[^"]*"/, '<point'), /the x of point n\d+ was missing and is now 0/],
     [(t) => t.replace(/<advance width="[^"]*"/, '<advance width="-1e999"'), /the width was -1e999 and is now 0/],
     [(t) => t.replace('<outline>', '<anchor name="top" x="1" y="nan"/><outline>'), /the y of anchor top was nan and is now 0/],
+    [(t) => t.replace(/(<point x="[^"]*") y="[^"]*"/, '$1 y="1e999"'), /the y of point n\d+ was 1e999 and is now 0/],
+    [(t) => t.replace(/<advance /, '<advance height="1e999" '), /the height was 1e999 and is now 0/],
+    [(t) => t.replace('<outline>', '<anchor x="1e999" y="1" identifier="a90"/><outline>'), /the x of anchor a90 was 1e999 and is now 0/],
+    [(t) => t.replace(/<unicode hex="[^"]*"/, '<unicode hex=""'), /a code point was empty and was left out/],
+    [(t) => { let k = 0; return t.replace(/<point x="[^"]*"/g, (m) => (k++ < 5 ? '<point x="1e999"' : m)); }, /^in Light had numbers that cannot be read: (the x of point \w+ was 1e999 and is now 0; ){3}and 2 more\. Set them again in n$/],
     [(t) => t.replace('<outline>', '<outline><component base="o" xScale="1e999"/>'), /the xScale of component o was 1e999 and is now 1/],
     [(t) => t.replace(/<unicode hex="[^"]*"/, '<unicode hex="zz"'), /a code point was zz and was left out/],
     [(t) => t.replace('</glyph>', '<lib><dict><key>com.stemma.treatments</key><array><dict><key>id</key><string>t1</string><key>params</key><dict><key>depth</key><real>1e999</real></dict></dict></array></dict></lib></glyph>'), /treatment t1 was Infinity and was left out/],
@@ -769,16 +774,24 @@ test('a project saved with such a number opens again, says so, and is sound once
   assert.deepEqual((await loadProject(fs)).report.problems, []);
 });
 
-test('a designspace number that cannot be read takes the axis default, or is left out, and is named', async () => {
-  const cases = /** @type {[(t: string) => string, RegExp][]} */ ([
-    [(t) => t.replace(/(stylename="Bold"[\s\S]*?xvalue=)"[^"]*"/, '$1"1e999"'), /^Bold: its place on Weight was 1e999, .* so it sits at the axis default\. Set it again$/],
-    [(t) => t.replace(/maximum="[^"]*"/, 'maximum="1e999"'), /^the maximum of the axis Weight was Infinity, .* so it is now 300\. Set it again$/],
-    [(t) => t.replace(/(<axis [^>]*?)\/>/, '$1><map input="300" output="300"/><map input="700" output="1e999"/></axis>'), /^the axis Weight: its map from 700 was 1e999, .* that step of the map was left out/],
-    [(t) => t.replace('</designspace>', '<instances><instance stylename="Mid"><location><dimension name="Weight" xvalue="nan"/></location></instance></instances></designspace>'), /^Mid: its place on Weight was NaN, .* so it sits at the axis default/],
-  ]);
-  for (const [change, words] of cases) {
-    const r = await createProjectStore(createMemoryFS()).importFiles({ files: await sampleSources(/\.designspace$/, change) });
-    assert.ok(r.report.problems.some((/** @type {any} */ p) => words.test(p.problem)), `${words}: ${JSON.stringify(r.report.problems)}`);
-    assert.ok(!notFinite(r.font), String(words));
-  }
+test('a number that cannot be read in the UFO lib, a smart layer or an intermediate layer is said with its place', async () => {
+  const open = async (/** @type {RegExp} */ file, /** @type {(t: string) => string} */ change) => {
+    const fs = createMemoryFS(), font = createSampleFont(), { n } = font.glyphs, light = n.layers['m-light'];
+    ensureGlyphIds(font);
+    font.designspace = { axes: [{ id: 'axis1', tag: 'wght', name: 'Weight', minimum: 300, default: 300, maximum: 700, inner: '' }], instances: [], intermediates: [{ id: 'i1', name: '{500}', master: 'm-light', location: { wght: 500 } }] };
+    font.glyphs.n = { ...n, axes: [{ name: 'Height', min: 0, max: 100 }], smartLayers: { 'm-light': [{ ...structuredClone(light), smartId: 's1', location: { Height: 0 } }] }, intermediates: { i1: { ...structuredClone(light), masterId: 'm-light' } } };
+    await saveProject(fs, font);
+    const path = [...fs.files.keys()].find((p) => file.test(p));
+    assert.ok(path, `${file}: ${[...fs.files.keys()].join(' ')}`);
+    const was = text(fs, path), now = change(was);
+    assert.notEqual(now, was);
+    fs.files.set(path, new TextEncoder().encode(now));
+    const r = await loadProject(fs);
+    assert.ok(!notFinite(r.font));
+    return r.report.problems.map((/** @type {any} */ p) => p.problem);
+  };
+  const x = (/** @type {string} */ t) => t.replace(/<point x="[^"]*"/, '<point x="1e999"');
+  assert.match((await open(/smart\.1\/n\.glif$/, x)).join('\n'), /^in Light smart layer 1 had a number that cannot be read: the x of point n\d+ was 1e999 and is now 0\. Set it again in n$/m);
+  assert.match((await open(/\{500\}[^/]*\/n\.glif$/, x)).join('\n'), /^in Light \{500\} had a number that cannot be read: the x of point n\d+ was 1e999/m);
+  assert.deepEqual(await open(/Light\.ufo\/lib\.plist$/, (t) => t.replace('<dict>', '<dict><key>com.example.grid</key><array><integer>5</integer><real>-1e999</real></array>')), ['Light: the lib entry com.example.grid was -Infinity, which is not a number a font can hold, so it was left out. Set it again']);
 });

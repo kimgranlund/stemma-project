@@ -20,10 +20,16 @@ import { validate } from '../core/schema.js';
 export function soundEntries(record, leftOut) {
   if (!validate(null, record).length) return record;
   return /** @type {T} */ (Object.fromEntries(Object.entries(record).filter(([k, v]) => {
-    const [problem] = validate(null, v);
-    if (problem) leftOut(k, /[^ ]+$/.exec(problem)?.[0] ?? '');
-    return !problem;
+    const bad = firstNotFinite(v);
+    if (bad !== undefined) leftOut(k, String(bad));
+    return bad === undefined;
   })));
+}
+
+/** The first number in a value that is not finite, or undefined when every one is. @param {any} v @returns {number | undefined} */
+function firstNotFinite(v) {
+  if (typeof v === 'number') return Number.isFinite(v) ? undefined : v;
+  return v && typeof v === 'object' ? Object.values(v).map(firstNotFinite).find((x) => x !== undefined) : undefined;
 }
 
 /** @param {Unreadable[]} list */
