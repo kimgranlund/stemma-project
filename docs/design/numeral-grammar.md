@@ -152,6 +152,16 @@ Keep the original observations, derived index, lexicon and grammar outside the p
 
 The local prototype measured 130,574 bytes for 64 minified records, 8,935 for the projected index and 290 for one query with a proposed match (534 with two definitions). These are illustrative serialized sizes. The production answer includes stronger citation and revision requirements. Measure bytes independently of model tokens and record the actual wire representation.
 
+### Paging a ranked result
+
+The host creates [a local page service](../../src/agent/evidencePages.js) for one active registry and pin. Supply a trusted getter of the eight snapshot revision strings described above, including a stable project id. Advance those revisions when the corresponding data changes. Recreate the service on project switch. Pass a producer that returns all ranked citation groups for that pin, request and review mode. It must establish eligibility, position, pending status and compatible instances before paging. The service accepts both request versions for detail lookup. Inventory and shaping still require #836.
+
+Call `page(request, { mode, limit, cursor })` for a compact answer. The service rechecks the registry's generation after asynchronous work and validates the whole envelope before delivery. Each page reconstructs a disposable [occurrence index](../../src/agent/evidenceProjection.js) from the pinned row order. A cursor holds a local binding, offset and digest of the ordered proof. Presentation and session ids stay out of permanent citations. A successful continuation consumes the token. The oldest of 64 outstanding tokens expires first. On expiry or a changed result, repeat the original search.
+
+Supply public opaque identifiers. The projection refuses paths or prose in id fields. The extractor’s structured record, panel and glyph address is allowed only when it matches the pinned image locator.
+
+Resolve an occurrence using `inspect(snapshot, occurrenceId)`. The locator and instance references link the hit to the complete row under that snapshot. Request preview pixels explicitly with `{ preview: true }`. A denied preview leaves the metadata available while the underlying approval remains current. `exportCollection(snapshot)` separately checks redistribution. `define(concept)` reads one canonical id. None of these local calls adds a model tool or modifies the project.
+
 ## Compatibility and verification
 
 | Input or change | Required outcome |
@@ -189,6 +199,7 @@ The [workflow tracker](https://github.com/kimgranlund/stemma-project/issues/814)
 
 - **2026-12-22.** Reuse the vocabulary and require an explicit witness for each modifier (#814). This preserves the difference between a curl on one ending and a curl elsewhere on the same numeral.
 - **2026-12-22.** Define upper and lower by geometry in version 1. Reserve anatomical roles for reviewed evidence because an opaque id or a box cannot establish the role.
+- **2026-12-22.** Bind #822 continuations to the full ranked proof and session. Rebuild the index from the approved release so a cached page cannot authorize inspection or export.
 - **2026-12-22.** Keep mapping read-only and bound the whole answer in bytes. Require fresh permission checks when resolving a citation. The small representation can be rebuilt and never replaces the full record.
 
 - **2026-12-22.** Freeze synthetic English requests and confirmed evidence separately from the installed collection (#819). Keep paraphrases of each normalized request together. Publish corrections as a new evaluation version.

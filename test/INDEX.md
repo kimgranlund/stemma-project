@@ -42,6 +42,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `draw.test.js` | Tests `src/core/expr.js`, `src/draw/measure.js`, `src/measure/ink.js`. |
 | `drawing.test.js` | Drawing on the canvas (#74 to #77, #64a to c): the Pen's draft and the ops it commits, copy and paste of runs, a union of the selected paths only, the split corner pair, the … |
 | `evals.test.js` |  |
+| `evidencePages.test.js` | Compact evidence from a synthetic ranked producer and an installed, validated release (#822). |
 | `explain.test.js` | man and explain (src/agent/explain.js, readTools.js describe; docs/design/cli-ideas.md section 7). |
 | `export-iup.test.js` | IUP optimisation of gvar deltas (src/export/iup.js), against fontTools 4.69.1: for the variable fonts of the export fixture, the sample font and GlyphsUnitTestSans3, and for … |
 | `export-real-fonts.test.js` | Export cases that real families hit and the fixtures did not (GitHub #182 to #185, from the hands-on test of 12 December 2026 with Work Sans, Intel One Mono and Playfair 2): a … |
