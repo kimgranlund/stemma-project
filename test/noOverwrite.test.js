@@ -211,6 +211,24 @@ const picked = (p, at = (f) => f) => [...p.fs.files].flatMap(([f, d]) => {
   return to == null ? [] : [/** @type {[string, any]} */ ([to, d])];
 });
 
+test('a master that asked for a numbered folder and got the next one is in it again after a checkpoint is brought back', async () => {
+  const p = await project();
+  add(p);
+  add(p, 'Bl ack', 950);
+  await p.files.save();
+  assert.deepEqual(p.ufos(), ['Black-2', 'Black-3', 'Bold', 'Light']);
+  await p.files.checkpoint({ name: 'Both' });
+  await p.open();
+  const features = `${p.sources}StemmaTest-Black-3.ufo/features.fea`;
+  p.fs.files.set(features, bytes('# of Bl ack'));
+  await p.files.restore({ checkpoint: 'Both', caller: 'person' });
+  widen(p, 'n', 951, 'Bl ack');
+  await p.files.save();
+  assert.deepEqual(p.ufos(), ['Black-2', 'Black-3', 'Bold', 'Light'], 'no fourth folder');
+  assert.equal(widths(await p.reopened(), 'Bl ack').n, 951);
+  assert.equal(text(p.fs.files.get(features)), '# of Bl ack');
+});
+
 test('which folders are the masters\' own is asked anew when the project comes in again, as a folder or a zip', async () => {
   for (const zip of [false, true]) {
     // Another version of the project, where Black has the folder that was somebody else's here, and a features.fea.
