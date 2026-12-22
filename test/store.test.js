@@ -1,5 +1,4 @@
 import { test } from 'node:test';
-import { registry } from '../src/kernel/index.js';
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -17,6 +16,7 @@ import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { makeCheckpoint, planRestore, snapshotGlyph, objectPath } from '../src/store/checkpoints.js';
 import { ensureGlyphIds } from '../src/core/ids.js';
+import { registry } from '../src/kernel/index.js';
 
 const text = (fs, p) => new TextDecoder().decode(fs.files.get(p));
 const geometry = (font) => JSON.stringify(Object.fromEntries(Object.entries(font.glyphs).map(([n, g]) => [n, Object.fromEntries(Object.entries(g.layers).map(([m, l]) => [m, { w: l.width, seq: l.seq, paths: l.paths }]))])));
