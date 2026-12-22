@@ -117,6 +117,8 @@ export async function checkInspector(browser, base) {
     await page.goForward();
     await page.locator('#variants [data-state=moved][aria-pressed=true]').waitFor();
     await page.goto(url + '?control=undo.later.undone#controls');
+    // The notice exists in the HTML before the inspector has restored its fallback.
+    await page.locator('#variants [data-state=moved][aria-pressed=true]').waitFor();
     assert.match(await page.innerText('#inspect-notice'), /Unknown/);
     assert.deepEqual(errors, []);
   } finally {
