@@ -281,7 +281,7 @@ export async function runReplays(dir, casesByFile) {
 
 /** Cost of one record's usage at the model's published prices, in dollars; null for a model with no price here. */
 export function costOf(usage, model) {
-  const p = PRICES[model];
+  const p = Object.hasOwn(PRICES, model) ? PRICES[model] : undefined;
   if (!p) return null;
   return ((usage.input_tokens ?? 0) * p.input + (usage.output_tokens ?? 0) * p.output
     + (usage.cache_read_input_tokens ?? 0) * p.cacheRead + (usage.cache_creation_input_tokens ?? 0) * p.cacheWrite) / 1e6;
@@ -295,7 +295,7 @@ const median = (xs) => { const s = [...xs].sort((a, b) => a - b); return s.lengt
  * for a model with no price.
  */
 export function summarize(records, cases, model) {
-  const priced = model in PRICES;
+  const priced = Object.hasOwn(PRICES, model);
   const scored = records.filter((r) => !r.infra);
   const byCat = {};
   for (const r of scored) { byCat[r.category] ??= [0, 0]; byCat[r.category][0] += r.pass; byCat[r.category][1]++; }

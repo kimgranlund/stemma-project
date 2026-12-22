@@ -101,6 +101,7 @@ test('summaries count infra errors apart and price tokens', () => {
   assert.deepEqual(cost('claude-sonnet-5-6'), [0.007, 0.007]);
   assert.deepEqual(cost('claude-haiku-5-5'), [0.00035, 0.00035]);
   assert.deepEqual(cost('recorded'), [null, null]);
+  assert.deepEqual(cost('constructor'), [null, null], 'a key every object has is not a price');
 });
 
 test('every model the chat can pick has a price', () => {
@@ -108,8 +109,8 @@ test('every model the chat can pick has a price', () => {
   assert.deepEqual([model, ...choices.models.map((m) => m.id)].filter((id) => !PRICES[id]), []);
 });
 
-test('skill-harmonize-o starts with a jump at n2 and n5, and harmonizing moves each only a few units', async () => {
-  const c = byId['skill-harmonize-o'];
+for (const [id, least, most] of /** @type {[string, number, number][]} */ ([['skill-harmonize-o', 0, 5], ['skill-harmonize-o-far', 15, 30]])) test(`${id} starts with a jump at n2 and n5, and harmonizing moves each ${least} to ${most} units`, async () => {
+  const c = byId[id];
   const { session } = await startCase(c);
   const nodes = async () => [await runCommand(session, 'inspect o/Light/p1/n2'), await runCommand(session, 'inspect o/Light/p1/n5')].flatMap((r) => r.items ?? r);
   const before = await nodes();
@@ -119,7 +120,7 @@ test('skill-harmonize-o starts with a jump at n2 and n5, and harmonizing moves e
   assert.deepEqual(after.map((n) => [n.id, n.continuity]), [['n2', 'G2'], ['n5', 'G2']]);
   after.forEach((n, i) => {
     const moved = Math.hypot(n.x - before[i].x, n.y - before[i].y);
-    assert.ok(moved > 0 && moved <= 5, `${n.id} moved ${moved}`);
+    assert.ok(moved > least && moved <= most, `${n.id} moved ${moved}`);
   });
 });
 
