@@ -371,16 +371,16 @@ async function menus(browser, name, options) {
   await page.keyboard.press('ArrowUp');
   const last = await page.evaluate(() => { const r = document.activeElement.getBoundingClientRect(); return { inMenu: !!document.activeElement.closest('[data-menu="app"] .menu-items'), bottom: Math.round(r.bottom), window: innerHeight }; });
   if (!last.inMenu || last.bottom > last.window) bad.push(`900 × 420, the File menu's last row is out of reach of the keyboard: ${JSON.stringify(last)}`);
-  // And of the wheel, which scrolls the menu and not the page.
+  // And of the wheel, which scrolls the menu and not the page. The menu grows when the project list arrives, up to half a
+  // second after it opens, so a wheel that came too soon is given again.
   await only('');
   await page.evaluate(() => { document.querySelector('[data-menu="app"] .menu-items').scrollTop = 0; scrollTo(0, 0); });
   await only('app');
   const box = await page.locator('[data-menu="app"] .menu-items').boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + 40);
-  await page.mouse.wheel(0, 2000);
   const wheeled = () => page.evaluate(() => { const rows = [...document.querySelectorAll('[data-menu="app"] .menu-items :is(button, label, a)')].filter((r) => r.getClientRects().length); return { page: Math.round(scrollY), bottom: Math.round(rows.at(-1).getBoundingClientRect().bottom), window: innerHeight }; });
-  let end = await wheeled();
-  for (let i = 0; i < 20 && end.bottom > end.window && end.page === 0; i++) { await page.waitForTimeout(50); end = await wheeled(); }
+  let end = { page: 0, bottom: Infinity, window: 0 };
+  for (let i = 0; i < 20 && end.bottom > end.window && end.page === 0; i++) { await page.mouse.wheel(0, 2000); await page.waitForTimeout(100); end = await wheeled(); }
   if (end.page !== 0 || end.bottom > end.window) bad.push(`900 × 420, the wheel over the File menu does not bring its last row into the window, or moves the page: ${JSON.stringify(end)}`);
   // Open while the window narrows, and never opened again: the View menu follows, and nothing watches once it closes.
   await only('');
