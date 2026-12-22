@@ -96,9 +96,14 @@ export function mcpContent(content) {
  * The handler. session: a Stemma session (src/agent/session.js) with a project attached; tools: the
  * model tool table (createModelTools). name and version name the server in discover and initialize.
  * extraTools: read-only tools for MCP hosts only (ExtraTool), listed after the model tools.
- * @param {{ session: any, tools: { names: () => string[], definitions: (o?: { eagerInputStreaming?: boolean }) => { name: string, description: string, input_schema: object }[], effect: (n: string) => string | undefined, writes: (n: string) => boolean, dispatch: (session: any, name: string, input: any, o?: { by?: string }) => Promise<{ isError: boolean, content: unknown, cli: string | null }> }, name?: string, version?: string, log?: (line: string) => void, extraTools?: ExtraTool[] }} options
+ * notices: takes what the client has not been told yet, such as the problems found on opening the font; each goes
+ * out as a text block after a tool's own result. A tool result is what a client hands its model
+ * (https://modelcontextprotocol.io/specification/2026-07-28/server/tools, "Message Flow", checked 22 December 2026).
+ * instructions would not do: a modern client need not ask for server/discover, the answer is cached as the same for
+ * every caller, a legacy client MAY leave it out of the prompt, and a font's own text does not belong there.
+ * @param {{ session: any, tools: { names: () => string[], definitions: (o?: { eagerInputStreaming?: boolean }) => { name: string, description: string, input_schema: object }[], effect: (n: string) => string | undefined, writes: (n: string) => boolean, dispatch: (session: any, name: string, input: any, o?: { by?: string }) => Promise<{ isError: boolean, content: unknown, cli: string | null }> }, name?: string, version?: string, log?: (line: string) => void, extraTools?: ExtraTool[], notices?: () => string[] }} options
  */
-export function createMcpServer({ session, tools, name = 'stemma', version = '0.1.0', log = () => {}, extraTools = [] }) {
+export function createMcpServer({ session, tools, name = 'stemma', version = '0.1.0', log = () => {}, extraTools = [], notices = () => [] }) {
   /** The legacy revision an initialize agreed, for this process; null until one does. */
   let legacy = null;
   let queue = Promise.resolve();
@@ -205,7 +210,9 @@ export function createMcpServer({ session, tools, name = 'stemma', version = '0.
       case 'tools/call': {
         if (typeof params.name !== 'string' || !known.has(params.name)) return fail(id, ERR.params, `Unknown tool: ${params.name}. Tools: ${[...known].join(', ')}`);
         if (params.arguments !== undefined && (params.arguments === null || typeof params.arguments !== 'object' || Array.isArray(params.arguments))) return fail(id, ERR.params, `${params.name}: arguments must be a JSON object`);
-        return ok(id, await call(params, modern));
+        const r = await call(params, modern);
+        r.content.push(...notices().flatMap((text) => mcpContent(text)));
+        return ok(id, r);
       }
       default: break;
     }

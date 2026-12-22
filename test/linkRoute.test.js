@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { mountLinkRoute } from '../src/ui/linkRoute.js';
+import { openedMessage } from '../src/store/openingReport.js';
 
 /** A window with only what the route reads: its hash and hashchange. */
 function fakeWindow(hash) {
@@ -127,7 +128,7 @@ test('a show link opens a saved project, then shows its glyphs; a failed glyph a
   assert.equal(session.font.project?.manifest?.id, a, 'the linked project is the one open');
   assert.equal(opened, 1, 'onOpened ran once');
   assert.deepEqual(session.state.line, ['o', 'n']);
-  assert.equal(said.at(-1), `Opened the link to ${a}: o n`);
+  assert.equal(said.at(-1), `Opened the link to ${a}: o n · Opened Stemma Test from this browser`);
 
   await run('new Third --discard');
   await run('save');
@@ -135,7 +136,7 @@ test('a show link opens a saved project, then shows its glyphs; a failed glyph a
   await route.follow();
   assert.equal(session.font.project?.manifest?.id, a);
   assert.equal(opened, 2);
-  assert.equal(said.at(-1), `Opened ${a}, but the link did not show its glyphs: the font has no glyph nope`);
+  assert.equal(said.at(-1), `Opened ${a}, but the link did not show its glyphs: the font has no glyph nope · Opened Stemma Test from this browser`);
   route.dispose();
 });
 
@@ -162,4 +163,63 @@ test('show links follow one at a time, and one a newer hash overtook changes not
   assert.deepEqual(s.state.line, ['v'], 'the newer link wins');
   assert.ok(!said.some((m) => /slow/.test(m)), `the overtaken link says nothing: ${said.join(' | ')}`);
   route.dispose();
+});
+
+test('a show link says every problem its open found, in the File menu\'s words, and no later line replaces it (#737)', async () => {
+  const { setup } = await import('./support/files.js');
+  const { session, run, rootFS: fs } = setup();
+  await run('save');
+  const a = session.font.project?.manifest?.id;
+  await run('new Other --discard');
+  await run('save');
+  // Two glyphs are listed in the saved project with no file.
+  const path = (await fs.list()).find((p) => p.includes(a) && /StemmaTest-Light\.ufo\/glyphs\/contents\.plist$/.test(p));
+  const text = new TextDecoder().decode(await fs.read(path));
+  await fs.write(path, text.replace('</dict>', '<key>lost0</key><string>lost0.glif</string><key>lost1</key><string>lost1.glif</string></dict>'));
+  const opened = await session.tools.project({ action: 'open', project: a }, { by: 'person' });
+  assert.equal(opened.problems.length, 2);
+  const report = openedMessage(opened);
+  await run('new Third --discard');
+  await run('save');
+
+  const said = [];
+  const win = fakeWindow(`#show?project=${a}&glyphs=o`);
+  const route = mountLinkRoute({ session, onStatus: (m) => said.push(m), win: /** @type {any} */ (win) });
+  await route.follow();
+  assert.equal(said.at(-1), `Opened the link to ${a}: o · ${report}`);
+  assert.equal(said.filter((m) => m.includes('lost1')).length, 1, 'said once');
+  win.location.hash = '#show?glyphs=n';
+  await route.follow();
+  assert.equal(said.at(-1), 'Opened the link: n', 'a link that opens nothing says only its own line');
+
+  await run('new Fourth --discard');
+  await run('save');
+  win.location.hash = `#show?project=${a}&glyphs=nope`;
+  await route.follow();
+  assert.equal(said.at(-1), `Opened ${a}, but the link did not show its glyphs: the font has no glyph nope · ${report}`);
+  route.dispose();
+});
+
+test('a link that a newer one overtook after its open leaves its report for the newer one to say (#737)', async () => {
+  for (const next of ['#show?project=slow&glyphs=v', '#show?project=gone&glyphs=v', '#elsewhere']) {
+    const s = createSession({ font: createSampleFont(), glyph: 'n' });
+    const said = [];
+    let release = () => {}, current = false;
+    s.tools.project = async (req) => {
+      if (req.action === 'list') return [{ id: 'slow', name: 'Slow', current }];
+      if (req.project !== 'slow') throw new Error('no such project');
+      await new Promise((r) => { release = r; });
+      current = true;
+      return { opened: 'Slow', from: 'this browser', notes: [], problems: [{ glyph: 'n', problem: 'node ids differ' }] };
+    };
+    const win = fakeWindow('#show?project=slow&glyphs=o');
+    const route = mountLinkRoute({ session: s, onStatus: (m) => said.push(m), win: /** @type {any} */ (win) });
+    await new Promise((r) => setTimeout(r, 0));
+    win.go(next);
+    release();
+    await new Promise((r) => setTimeout(r, 5));
+    assert.equal(said.length, 1, `${next}: ${said.join(' | ')}`);
+    assert.match(said[0], /Opened Slow from this browser · n node ids differ$/, next);
+    route.dispose();
+  }
 });

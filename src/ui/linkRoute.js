@@ -5,6 +5,8 @@
 // changes; the project is one saved in this browser, opened as the File menu opens it, and the glyphs go to the
 // Line scene through the view tool, as ⌘K's "line" does.
 
+import { openedMessage } from '../store/openingReport.js';
+
 /**
  * What a show link asks for, or null when the hash is not one. Names are kept as written; the route refuses the link
  * unless the font has every one. Pure.
@@ -23,13 +25,16 @@ function parseShowLink(hash) {
  * Follow show links now and on each hash change. Opening a project goes through session.tools.project as the person
  * (rubric S4), so unsaved changes are kept: the open is refused, and the refusal is the status line. A link must never
  * pass discard: an address anyone can send would then drop the person's unsaved work. Follows run one at a time, and
- * one that a newer hash change has overtaken stops before it changes the view.
+ * one that a newer hash change has overtaken stops before it changes the view; what its open found is then said by
+ * the newer one.
  * @param {{ session: any, onStatus: (message: string) => void, onOpened?: () => void, onFailed?: (failure: { action: 'open', file: string, error: any }) => void, win?: Window }} options
  * @returns {{ dispose: () => void, follow: () => Promise<void> }} dispose stops following; follow reads the hash now
  */
 export function mountLinkRoute({ session, onStatus, onOpened = () => {}, onFailed = () => {}, win = window }) {
   const ac = new AbortController();
   let latest = 0;
+  /** What a link's open found, in the File menu's words, until a status line has said it. */
+  let report = '';
   /** @type {Promise<void>} */
   let chain = Promise.resolve();
 
@@ -47,23 +52,30 @@ export function mountLinkRoute({ session, onStatus, onOpened = () => {}, onFaile
     return hits.length === 1 ? hits[0] : null;
   }
 
+  /** The status line: what the link did, then what its open found, so neither replaces the other. @param {string} line */
+  function say(line) {
+    onStatus([line, report].filter(Boolean).join(' · '));
+    report = '';
+  }
+
   /** @param {number} n this follow's place; a newer one overtakes it */
   async function run(n) {
     const link = parseShowLink(win.location.hash);
-    if (!link) return;
+    if (!link) { if (report) say(''); return; }
     let opened = false;
     if (link.project) {
       try {
         const hit = await resolve(link.project);
         if (!hit?.current) {
           // Never { discard: true } here; see above.
-          await session.tools.project({ action: 'open', project: hit ? hit.id : link.project }, { by: 'person' });
+          const r = await session.tools.project({ action: 'open', project: hit ? hit.id : link.project }, { by: 'person' });
           opened = true;
+          report = r?.opened ? openedMessage(r) : '';
           onOpened();
         }
       } catch (err) {
         if (n === latest) {
-          onStatus(`The link did not open its project ${link.project}: ${messageOf(err)}`);
+          say(`The link did not open its project ${link.project}: ${messageOf(err)}`);
           onFailed({ action: 'open', file: link.project, error: err });
         }
         return;
@@ -81,9 +93,9 @@ export function mountLinkRoute({ session, onStatus, onOpened = () => {}, onFaile
           why: 'a show link',
         });
       }
-      onStatus(`Opened the link${link.project ? ` to ${link.project}` : ''}${link.glyphs.length ? `: ${link.glyphs.join(' ')}` : ''}`);
+      say(`Opened the link${link.project ? ` to ${link.project}` : ''}${link.glyphs.length ? `: ${link.glyphs.join(' ')}` : ''}`);
     } catch (err) {
-      onStatus(`${opened ? `Opened ${link.project}, but the` : 'The'} link did not show its ${link.master && !link.glyphs.length ? 'master' : 'glyphs'}: ${messageOf(err)}`);
+      say(`${opened ? `Opened ${link.project}, but the` : 'The'} link did not show its ${link.master && !link.glyphs.length ? 'master' : 'glyphs'}: ${messageOf(err)}`);
     }
   }
 
