@@ -53,7 +53,13 @@ export function drawing(paths) {
   const edges = [];
   for (let y = 0; y < size; y++) {
     const row = detail.subarray(y * size, (y + 1) * size);
-    if (row.includes(1)) for (const x of [row.indexOf(1), row.lastIndexOf(1)]) {
+    // Coincident diagonal edges can produce a single hit on a scanline.
+    // Only count support spanning at least two adjacent subpixels.
+    let left = row.indexOf(1), right = row.lastIndexOf(1);
+    while (left >= 0 && !row[left + 1]) left = row.indexOf(1, left + 1);
+    if (left < 0) continue;
+    while (!row[right - 1]) right = row.lastIndexOf(1, right - 1);
+    for (const x of [left, right]) {
       edges.push({ x: (x + 0.5) / zoom, y: (y + 0.5) / zoom });
     }
   }
