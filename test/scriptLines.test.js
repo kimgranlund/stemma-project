@@ -6,6 +6,11 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { glyphsJSON } from './helpers.js';
 import { setup } from './support/files.js';
 import { runCommand } from '../src/agent/cli.js';
@@ -29,6 +34,7 @@ const TEXTS = [
   ']}]} ; accept $p1 ; [{[{', '}}] ; accept $p1', '] \'x ; accept $p1', '(', '[', '["n","o"]', '{"a":1}',
   'n -- why ; accept $p1', '-- why', '--', 'n --propose', '--propose', '--replace', '--discard', '--as $x', '--why x', '--master Bold', '--strict', '--full', '--plan', '--ids n2',
   '$p1', '$p1 ; accept $p1', '$x', '$x & $y', '$x + $y ; accept $p1', '@selection', 'a=b', 'depth=20', 'k="v w"', 'n,o', 'none', 'all', 'refresh', '20', 'true',
+  'n\u2028accept $p1\u2028n', 'n\u2029export otf', '\u2028# by shell', '\\u2028', '["n"]', '["o"]', '[]', '["n4","n7"]', 'n --why x', 'n --why "x"', "see --why 'x' y", 'ink', 'trap', 'x, y',
   'n  o', ' n', 'n ', '\\u0022', 'ends \\', '\\u000aaccept $p1', '',
 ];
 
@@ -133,15 +139,36 @@ test('every field of a model tool that is text or holds text is in the table of 
 /** The calls of a tool for one text that its schema lets through. @param {string} name @param {string} text */
 const callsFor = (name, text) => Object.values(FIELDS[name]).flatMap((make) => [make(text)].flat()).filter((input) => !tools.checkInput(name, input));
 
-/** A session whose tools only write down what they are called with, on a font that has a glyph of the text's name. @param {string} text */
-function listener(text) {
+/** Calls with a text in one field and another in the next, for each two fields of a tool that stand side by side. @param {string} name @param {string} a @param {string} b @returns {[string, any][]} */
+function pairsFor(name, a, b) {
+  const fields = Object.entries(FIELDS[name]), out = /** @type {[string, any][]} */ ([]);
+  for (const [k, make] of fields) for (const [other, also] of fields) {
+    const key = other.split(/[.[]/)[0];
+    if (key === k.split(/[.[]/)[0]) continue;
+    for (const input of [make(a)].flat()) for (const second of [also(b)].flat()) {
+      if (!Object.hasOwn(second, key) || (input.action ?? '') !== (second.action ?? '')) continue;
+      const both = { ...second, ...input, [key]: second[key] }, own = k.split(/[.[]/)[0];
+      // A field the call has no use for (glyphs beside reject) is not in its line, nor could it be.
+      const spell = (/** @type {any} */ i) => { try { return tools.cliLine(name, i); } catch { return null; } };
+      if ([key, own].every((x) => spell(both) !== spell({ ...both, [x]: undefined }))) out.push([k, both]);
+    }
+  }
+  return out;
+}
+
+/** A text's lines as node:readline ends them, which a script piped through another program may meet. @param {string} text */
+const asReadline = (text) => text.split(/\r\n|[\n\r\u2028\u2029]/);
+
+/** A session whose tools only write down what they are called with, on a font that has a glyph of each text's name. @param {string | string[]} texts @param {boolean} [hearDescribe] */
+function listener(texts, hearDescribe = true) {
   const font = createSampleFont();
-  if (text) font.glyphs[text] = { ...structuredClone(font.glyphs.o), name: text };
+  for (const text of [texts].flat()) if (text) font.glyphs[text] = { ...structuredClone(font.glyphs.o), name: text };
   const s = createSession({ font, glyph: 'n' });
   /** @type {any[]} */
   const got = [];
   const hear = (/** @type {string} */ name) => (/** @type {any[]} */ ...args) => { got.push([name, ...args]); return {}; };
-  for (const name of Object.keys(s.tools)) /** @type {any} */ (s.tools)[name] = hear(name);
+  // A refusal asks describe for a treatment's parameters, which is no act of the call.
+  for (const name of Object.keys(s.tools)) if (name !== 'describe' || hearDescribe) /** @type {any} */ (s.tools)[name] = hear(name);
   /** @type {any} */ (s).files = { sample: hear('sample'), compare: (/** @type {any} */ i) => hear('sample')({ action: 'compare', ...i }) };
   return { s, got };
 }
@@ -185,15 +212,18 @@ for (const name of Object.keys(FIELDS)) {
     const wrong = [];
     // A field whose every call is refused would pass without a line of it being read.
     const ran = Object.fromEntries(Object.keys(FIELDS[name]).map((k) => [k, 0]));
-    for (const text of TEXTS) {
-      for (const [field, input] of Object.entries(FIELDS[name]).flatMap(([k, make]) => [make(text)].flat().map((i) => [k, i])).filter(([, i]) => !tools.checkInput(name, i))) {
-        const live = listener(text), read = listener(text);
+    for (const [n, text] of TEXTS.entries()) {
+      const other = TEXTS[(n + 7) % TEXTS.length];
+      const one = Object.entries(FIELDS[name]).flatMap(([k, make]) => [make(text)].flat().map((i) => [k, i]));
+      for (const [field, input] of [...one, ...pairsFor(name, text, other)].filter(([, i]) => !tools.checkInput(name, i))) {
+        const live = listener([text, other], name === 'describe'), read = listener([text, other]);
         const r = await tools.dispatch(live.s, name, input);
-        // A call that has no line is refused before anything runs.
-        if (r.isError) { if (live.got.length || r.cli) wrong.push(`${JSON.stringify(input)} ran, then failed: ${r.content}`); continue; }
+        // Only a parameter whose name no line can spell is refused, and before anything runs; any other refusal is a fault.
+        const spelled = [input.params, input.set].every((o) => name === 'edit' || Object.keys(o ?? {}).every((k) => /^[A-Za-z]\w*$/.test(k)));
+        if (r.isError || !spelled) { if (!r.isError || spelled || live.got.length || r.cli) wrong.push(`${JSON.stringify(input)}: ${r.isError ? 'refused' : 'not refused'}: ${r.content}`); continue; }
         ran[field]++;
         const line = name === 'lookupReference' ? tools.cliLine(name, input) : r.cli;
-        const error = await runCommand(read.s, line).then(() => null, (e) => e.message);
+        const error = asReadline(line).length > 1 ? 'more than one line' : await runCommand(read.s, line).then(() => null, (e) => e.message);
         const [want, got] = [live.got.map(heard).join(), read.got.map(heard).join()];
         if (error || want !== got) wrong.push(`${line}\n    called: ${want}\n    read:   ${error ?? got}`);
       }
@@ -229,8 +259,11 @@ for (const by of ['agent', 'mcp', 'web']) {
         if (!calls.length) continue;
         const live = await scene(), again = await scene();
         for (const input of calls) await tools.dispatch(live.session, name, input, { by });
+        // Two fields at once, in the agent's scripts only: the callers write the same lines.
+        if (by === 'agent' && name !== 'project' && text === 'n ; export otf') for (const [, input] of pairsFor(name, text, 'n ; accept $p1')) if (!tools.checkInput(name, input)) await tools.dispatch(live.session, name, input, { by });
         assert.equal(live.downloads.length, 0);
         const script = live.session.scriptText();
+        assert.deepEqual(asReadline(script), script.split('\n'), `${name} ${JSON.stringify(text)}`);
         const { failures } = await replayScript(script, { registry, run: (line) => again.session.asCaller('shell', () => runCommand(again.session, line, { record: false }), { untilSettled: true }) });
         const [was, is] = [state(live), state(again)];
         const moved = Object.keys(was).filter((k) => JSON.stringify(/** @type {any} */ (was)[k]) !== JSON.stringify(/** @type {any} */ (is)[k]));
@@ -264,7 +297,7 @@ test('a line typed or saved before reads as it did', async () => {
     ['metrics o,n', ['metrics', ['o', 'n']]], ['metrics o, n', ['metrics', ['o', 'n']]], ['metrics n one,o', ['metrics', ['n one', 'o']]], ['metrics all --master Bold', ['metrics', ['all'], { master: 'Bold' }]], ['kerning T odieresis', ['kerning', ['T', 'odieresis']]],
     ['spacing O,W', ['spacing', { action: 'status', glyphs: ['O', 'W'] }]], ['spacing refresh O W -- why', ['spacing', { action: 'refresh', glyphs: ['O', 'W'], why: 'why' }]], ['check n o', ['check', 'n o']], ['help ink trap', ['describe', 'ink trap']],
     ['reject $p1', ['commit', '$p1', { reject: true }]], ['commit p1', ['commit']], ['accept --glyphs "n,o"', ['commit', null, { glyphs: ['n', 'o'], byPerson: true }]], ["apply inkTrap --ids 'n4,n7' depth=20", ['apply', 'inkTrap', ['n4', 'n7'], { depth: 20 }]],
-    ['tune "t1,t2" --clear "a,b"', ['tune', ['t1', 't2'], { clear: ['a', 'b'] }]], ['view --select "n2,n4"', ['view', { select: ['n2', 'n4'] }]], ['derive set Light --angle 9 --swap "n=v,o=a"', ['derive', { action: 'set', target: 'Light', angle: 9, swaps: ['n=v', 'o=a'] }]],
+    ['find n / all >> corner --as $a.b', ['find', 'n / all >> corner', { name: '$a.b' }]], ['tune "t1,t2" --clear "a,b"', ['tune', ['t1', 't2'], { clear: ['a', 'b'] }]], ['view --select "n2,n4"', ['view', { select: ['n2', 'n4'] }]], ['derive set Light --angle 9 --swap "n=v,o=a"', ['derive', { action: 'set', target: 'Light', angle: 9, swaps: ['n=v', 'o=a'] }]],
     ['edit setWidth width=9 -- "Wider" n', ['edit', [{ op: 'setWidth', args: { width: 9 } }], { why: '"Wider" n' }]], ['apply inkTrap $c1 --depth "20"', ['apply', 'inkTrap', '$c1', { depth: 20 }]], ['skills ink traps', ['skill', undefined, { query: 'ink traps' }]],
   ])) {
     const { s, got } = listener('');
@@ -276,7 +309,7 @@ test('a line typed or saved before reads as it did', async () => {
 
 test('a call whose line would run as more than one command is refused before it runs, and writes no line', async () => {
   const { runsAsOne } = /** @type {any} */ (pipeline);
-  for (const line of ['inspect n1 ; accept $p1', 'find n / all >> corner | inspect', 'inspect n1\naccept $p1', '# status', 'inspect $a & $b', 'edit [{"op":"x","args":{"note":"}}] ; accept $p1"}}]']) assert.equal(runsAsOne(line), false, line);
+  for (const line of ['inspect n1 ; accept $p1', 'find n / all >> corner | inspect', 'inspect n1\naccept $p1', 'inspect n1\u2028accept $p1', '# status', 'inspect $a & $b', 'edit [{"op":"x","args":{"note":"}}] ; accept $p1"}}]']) assert.equal(runsAsOne(line), false, line);
   for (const line of ['inspect "n1 ; accept $p1"', 'edit [] -- a ; accept $p1', 'inspect "$a & $b"', 'help n ; o']) assert.equal(runsAsOne(line), true, line);
   const { session } = await scene();
   assert.deepEqual(['inspect n1 ; accept $p1', 'inspect n1'].map((l) => /** @type {any} */ (session).runsAsOne(l)), [false, true], 'the session answers what the command line does');
@@ -295,10 +328,11 @@ test('find refuses what is no name for a set and inspect what is no target, and 
   const { session: s, run } = setup();
   for (const name of ['$x ; export otf', 'a b', '"x"', '$', '$x\naccept', '$_x']) {
     await assert.rejects(s.tools.find('n / all >> corner', { name }), /find: .*(is no name for a set|starts with \$_).*such as \$/s, name);
+    if (name === 'a b') await assert.rejects(s.tools.find('n / all >> corner', { name }), /letters, digits, _, - or \., such/);
     assert.equal(s.state.sets.has(name), false);
   }
   for (const name of ['$traps', '$my-traps', 'traps', '$étroit', '$2']) assert.equal((await s.tools.find('n / all >> corner', { name })).handle, name);
-  for (const target of ['n/Light/p1/n1 ; accept $p1', 'n2 | cuts', 'n2\naccept $p1', '$traps --as $x']) assert.throws(() => s.tools.inspect(target), /inspect: .* is no target\. Give one id/, target);
+  for (const target of ['n/Light/p1/n1 ; accept $p1', 'n2 | cuts', 'n2\naccept $p1', 'n2\u2028accept $p1', '$traps --as $x']) assert.throws(() => s.tools.inspect(target), /inspect: .* is no target\. Give one id/s, target);
   for (const target of ['n2', 'n/Light/p1/n2', '$traps', '@selection', 'n99', 'n2 n4', 'n / all >> node']) assert.doesNotThrow(() => s.tools.inspect(target), target);
   // An id and a glyph from another editor may hold spaces, and even a separator.
   const font = createSampleFont();
@@ -361,4 +395,81 @@ test('picture, the tool only an MCP host has, writes no line', async () => {
     }
   } finally { useSurface(was); }
   assert.equal(session.scriptText(), '');
+});
+
+test('a why is taken from --why only where it is a word of its own', async () => {
+  for (const [line, want] of /** @type {[string, any[]][]} */ ([
+    ['edit addAnchor name="see --why x" x=1 y=2 -- Anchor', ['edit', [{ op: 'addAnchor', args: { name: 'see --why x', x: 1, y: 2 } }], { why: 'Anchor' }]],
+    ['edit addAnchor name="see --why \'x\'" x=1 y=2', ['edit', [{ op: 'addAnchor', args: { name: "see --why 'x'", x: 1, y: 2 } }]]],
+    ['edit [{"op":"addAnchor","args":{"name":"a --why b","x":1}}] -- Anchor', ['edit', [{ op: 'addAnchor', args: { name: 'a --why b', x: 1 } }], { why: 'Anchor' }]],
+    ['edit [{"op":"addAnchor","args":{"name":"say \\" --why b","x":1}}] --why "Anchor"', ['edit', [{ op: 'addAnchor', args: { name: 'say " --why b', x: 1 } }], { why: 'Anchor' }]],
+    ['checkpoint "before --why test"', ['project', { action: 'checkpoint', name: 'before --why test' }]], ['checkpoint before --why "a test"', ['project', { action: 'checkpoint', name: 'before', why: 'a test' }]],
+    ['tune t1 --depth 20 --why "Deeper"', ['tune', ['t1'], { set: { depth: 20 }, why: 'Deeper' }]],
+  ])) {
+    const { s, got } = listener('');
+    await runCommand(s, line);
+    assert.equal(got.map(heard).join(), heard(want), line);
+  }
+  await assert.rejects(runCommand(listener('').s, 'spacing refresh --why'), /spacing: --why needs a value/);
+});
+
+test('a quoted flag after a name is the flag it was, and a bare JSON list is one name', async () => {
+  for (const [line, want] of /** @type {[string, any[]][]} */ ([
+    ['draw K "--propose"', ['draw', 'K', { propose: true }]], ['draw "--propose"', ['draw', '--propose']], ['cuts n "--master" Bold', ['cuts', 'n', { master: 'Bold' }]],
+    ['new Brisa "--discard"', ['project', { action: 'new', name: 'Brisa', discard: true }]], ['open Brisa "--discard"', ['project', { action: 'open', project: 'Brisa', discard: true }]],
+    ['recipes a+b=c "--build" "--propose"', ['recipes', ['a+b=c'], { build: true, propose: true }]], ['apply inkTrap $c1 "--propose" "depth=20"', ['apply', 'inkTrap', '$c1', { depth: 20 }, { propose: true }]],
+    ['accept "all"', ['commit', null, { byPerson: true }]], ['commit "all"', ['commit', 'all']],
+    ['metrics ["o"]', ['metrics', ['["o"]']]], ['spacing refresh ["o"]', ['spacing', { action: 'refresh', glyphs: ['["o"]'] }]], ['apply inkTrap --ids ["n4"]', ['apply', 'inkTrap', ['["n4"]']]],
+    ['commit $p1 --glyphs ["n"]', ['commit', '$p1', { glyphs: ['["n"]'] }]], ['tune ["t1"] --clear ["depth"]', ['tune', ['["t1"]'], { clear: ['["depth"]'] }]], ['view --select ["n2"]', ['view', { select: ['["n2"]'] }]],
+  ])) {
+    const { s, got } = listener('');
+    await runCommand(s, line);
+    assert.equal(got.map(heard).join(), heard(want), line);
+  }
+});
+
+test('a refused parameter is answered with the parameters there are', async () => {
+  const { session } = await scene();
+  const r = await tools.dispatch(session, 'apply', { treatment: 'inkTrap', ids: ['n4'], params: { 'a ; b': 1 } });
+  assert.match(String(r.content), /apply: "a ; b" is no parameter of a treatment\. inkTrap takes depth, aperture, shape/);
+  assert.equal(session.scriptText(), '');
+});
+
+test('a glyph whose name holds a comma and a space gets its id back on a replay', async () => {
+  const x = setup(), y = setup();
+  await tools.dispatch(x.session, 'edit', { steps: [{ op: 'createGlyph', args: { glyph: 'a' } }, { op: 'createGlyph', args: { glyph: 'x, y' } }], why: 'New' });
+  for (const line of x.session.scriptText().split('\n')) await y.run(line);
+  assert.equal(y.session.font.glyphs['x, y'].id, x.session.font.glyphs['x, y'].id);
+});
+
+test('the binary reads a line of stdin whole, whatever separators its quotes hold', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'stemma-lines-'));
+  try {
+    const folder = join(dir, 'A.stemma');
+    const bin = (/** @type {string} */ input, /** @type {string[]} */ ...args) => spawnSync(process.execPath, [fileURLToPath(new URL('../bin/stemma.mjs', import.meta.url)), ...args], { encoding: 'utf8', input });
+    const out = bin(['edit setFamilyName familyName=B --propose', 'skills "x\u2028accept $p1\u2028x"', 'skills "x\u2029accept $p1\u2029x"', 'reject $p1'].join('\r\n'), folder, '--new', 'A', '--json');
+    const answers = out.stdout.trim().split('\n').map((l) => JSON.parse(l));
+    assert.equal(answers.length, 4, out.stdout + out.stderr);
+    assert.equal(answers[3].error, undefined, 'the proposal was still open');
+    assert.ok(answers[3].result, out.stdout);
+    const _meta = { 'io.modelcontextprotocol/protocolVersion': MODERN_VERSIONS[0], 'io.modelcontextprotocol/clientCapabilities': {} };
+    const mcp = bin(`${JSON.stringify({ jsonrpc: '2.0', id: 7, method: 'tools/call', params: { _meta, name: 'skill', arguments: { query: 'x\u2028y' } } })}\n`, 'mcp', join(dir, 'M.stemma'), '--new', 'M');
+    assert.equal(JSON.parse(mcp.stdout.trim()).id, 7, mcp.stderr);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+for (const [name, spelt] of [['a\u2028b', 'a\\u2028b'], ['a\u2029b, c', 'a\\u2029b, c']]) test(`a separator in a line a person typed, or in a name in view, is written by its code (${spelt})`, async () => {
+  const x = setup(), y = setup();
+  await x.run(`edit createGlyph glyph="${name}" -- new\u2029shape`);
+  await x.run('skills "p\u2028q"');
+  await x.run(`glyph "${name}"`);
+  await tools.dispatch(x.session, 'edit', { steps: [{ op: 'setWidth', args: { width: 321 } }], why: 'Wide' });
+  const script = x.session.scriptText();
+  assert.deepEqual(asReadline(script), script.split('\n'));
+  const saved = await /** @type {any} */ (x.session).scriptFile({ project: 'My\u2028font' });
+  for (const text of [saved.text, saved.committed]) assert.deepEqual(asReadline(text), text.split('\n'));
+  assert.ok(script.split('\n').includes(`glyph "${spelt}"`), script);
+  assert.ok(script.split('\n').includes('skills "p\\u2028q"'), script);
+  for (const line of script.split('\n')) await y.run(line);
+  assert.deepEqual(y.session.font.glyphs[name], x.session.font.glyphs[name]);
 });

@@ -6,20 +6,20 @@
 //   handleWord('$c1')           $c1                  a name that may be a set's or a proposal's handle
 //   phrase('all / all >> corner')                    a selector or other text of several words, bare when it can be
 //   listWord(['n4', 'a,b'])     '["n4","a,b"]'       names joined with commas, or as JSON when one holds a comma
-//   readList('n4,n7')           ['n4', 'n7']         either spelling of a list, read back
+//   readList(word)              ['n4', 'n7']         either spelling of a list, read back
 //   whyTail('Wider n')          -- Wider n           a why; --why "…" for one that would not read back after --
 //   jsonBody(steps, tail)       a JSON body, its text spelled by code when the line would split in it
 //   paramWords(params, taken)   --depth 0.5stem --shape round
 //   readParam('"20"')           '20'                 a parameter that is text although it reads as a number
 
-import { quoteWord, jsonWord, wordsOf } from '../core/words.js';
+import { quoteWord, jsonWord, wordsOf, LINE_END } from '../core/words.js';
 
 /** A set's or a proposal's handle, which stands bare: $c1, $traps. */
 const HANDLE = /^\$[A-Za-z_]\w*$/;
 /** A separator between two commands, as the pipeline splits on it (src/agent/pipeline.js). */
 const SEPARATOR = /(?:^|\s)[;|](?:\s|$)/;
-/** Set algebra ($a & $b), which the command line works out before a command reads its words. */
-const ALGEBRA = /\$[A-Za-z_]\w*\s+[&+-]\s+\$/;
+/** Set algebra ($a & $b, then any more), which the command line works out before a command reads its words. */
+export const ALGEBRA = /(\$[A-Za-z_]\w*)((?:\s+[&+-]\s+\$[A-Za-z_]\w*)+)/;
 /** A word that starts with -- is a flag or the start of a why. */
 const DASHES = /(?:^|\s)--/;
 /** A lookup is never replayed, so a line that seems to hold one is refused whole (src/agent/cli.js, commandEcho). */
@@ -31,8 +31,11 @@ function quoted(v) {
   if (w !== v) return w;
   // A value quoteWord leaves bare holds no space and no ', so only its codes need care: \u0022 as typed stays \u0022.
   const q = v.includes('"') ? "'" : '"';
-  return q + v.replace(/\\u(?=00(?:22|27|2d|5c|0a|0d))/g, '\\u005cu') + q;
+  return q + v.replace(/\\u(?=00(?:22|27|2d|5c|0a|0d)|202[89])/g, '\\u005cu') + q;
 }
+
+/** A recipe as one word. One that reads as a flag spells its first dash, since recipes takes a quoted "--build" as the flag. @param {string} v */
+export const recipeWord = (v) => word(v).replace(/^(["'])-(?=-)/, '$1\\u002d');
 
 /** A name or text as one word. @param {string} v */
 export const word = (v) => (LOOKUP.test(v) ? quoted(v) : quoteWord(v));
@@ -52,13 +55,18 @@ const quotesPair = (v) => !/["']/.test(v.replace(/(?<=^|[\s=(,[{])(?:"[^"]*"|'[^
 /** A text of several words, such as a selector: bare when the line then reads as the same text. @param {string} v */
 export function phrase(v) {
   if (HANDLE.test(v)) return v;
-  const bare = v && v === v.trim() && !/[\r\n]/.test(v) && !/^["']/.test(v) && quotesPair(v)
+  const bare = v && v === v.trim() && !LINE_END.test(v) && !/^["']/.test(v) && quotesPair(v)
     && !SEPARATOR.test(v) && !ALGEBRA.test(v) && !DASHES.test(v) && !LOOKUP.test(v);
   return bare ? v : quoted(v);
 }
 
-/** A selector among other words, which apply reads word by word: bare only when the words join to the same text. @param {string} v */
-export function phraseOfWords(v) {
+/**
+ * A selector among other words, which apply reads word by word: bare only when the words join to the same text.
+ * open: the treatment before it is no treatment's id, so its name might go on into this text ("ink" and "trap").
+ * @param {string} v @param {boolean} [open]
+ */
+export function phraseOfWords(v, open = false) {
+  if (open && /^[\p{L}\p{N}]/u.test(v)) return quoted(v);
   const words = wordsOf(v).map((w) => w.text);
   // The treatment before it may be several words, and the lexicon passes over a word with no letter or digit ("ink trap #").
   return words.join(' ') === v && /[\p{L}\p{N}]/u.test(words[0]) && !words.some((w) => /^\w+=/.test(w)) ? phrase(v) : quoted(v);
@@ -68,12 +76,15 @@ export function phraseOfWords(v) {
 export function listWord(list, { pairs = false } = {}) {
   const joined = list.join(',');
   const bare = joined && list.every((v) => v && !v.includes(',') && (HANDLE.test(v) || word(v) === v)) && joined !== 'none' && !joined.startsWith('[') && (pairs || !/^\w+=/.test(joined));
-  return bare ? joined : word(JSON.stringify(list));
+  return bare ? joined : quoted(JSON.stringify(list));
 }
 
-/** A list as listWord writes it: names joined with commas, or a JSON list of them. @param {string} text @returns {string[]} */
-export function readList(text) {
-  if (text.startsWith('[')) {
+/**
+ * A list as listWord writes it: names joined with commas, or a JSON list of them in quotes. A bare ["o"] is a name.
+ * @param {{ text: string, quoted: boolean }} word @returns {string[]}
+ */
+export function readList({ text, quoted: inQuotes }) {
+  if (inQuotes && text.startsWith('[')) {
     try {
       const list = JSON.parse(text);
       if (Array.isArray(list) && list.every((v) => typeof v === 'string')) return list;
@@ -85,7 +96,7 @@ export function readList(text) {
 /** The why at a line's end, with the space before it; nothing for none. @param {string | undefined} why */
 export function whyTail(why) {
   if (!why) return '';
-  const bare = why === why.trim() && !/[\r\n]/.test(why) && !DASHES.test(why) && !LOOKUP.test(why);
+  const bare = why === why.trim() && !LINE_END.test(why) && !DASHES.test(why) && !LOOKUP.test(why);
   return bare ? ` -- ${why}` : ` --why ${quoted(why)}`;
 }
 
@@ -103,6 +114,12 @@ export function jsonBody(value, tail = '') {
   return body.replace(strings, (s) => `"${s.slice(1, -1).replace(/\\"/g, code('"')).replace(/['()[\]{};|]/g, code)}"`);
 }
 
+/** A parameter's name that no line can spell. The caller adds the names there are (modelTools.js, callLine). */
+export class ParameterName extends Error {
+  /** @param {string} tool @param {string} name */
+  constructor(tool, name) { super(`${tool}: ${JSON.stringify(name)} is no parameter of a treatment.`); }
+}
+
 /** What the command line makes of a parameter's word: a number, a switch, JSON, or the text. @param {string} v */
 const readsAsText = (v) => !/^(?:true|false|null|-?\d+(?:\.\d+)?)$/.test(v) && !/^["[{]/.test(v);
 
@@ -114,7 +131,7 @@ const readsAsText = (v) => !/^(?:true|false|null|-?\d+(?:\.\d+)?)$/.test(v) && !
  */
 export function paramWords(tool, params, taken) {
   return Object.entries(params).map(([k, v]) => {
-    if (!/^[A-Za-z]\w*$/.test(k) || taken.includes(k)) throw new Error(`${tool}: ${JSON.stringify(k)} is no parameter of a treatment. describe(<treatment>) lists its parameters, such as depth.`);
+    if (!/^[A-Za-z]\w*$/.test(k) || taken.includes(k)) throw new ParameterName(tool, k);
     return `--${k} ${word(typeof v === 'string' && readsAsText(v) ? v : JSON.stringify(v))}`;
   });
 }

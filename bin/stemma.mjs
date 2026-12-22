@@ -206,20 +206,34 @@ try {
 if (!values.json && !mcp) tell(`${oneLine(host.opened.opened)}: ${host.opened.glyphs} glyphs, masters ${host.opened.masters.map(oneLine).join(', ')}${host.opened.created ? ` (made ${host.folder})` : ''}`);
 foundOnOpen(host.opened.problems, !!values.from);
 
+/**
+ * The lines of a stream, ended by a line feed with or without a carriage return before it, as --script reads its file.
+ * node:readline also ends one at U+2028, U+2029 and a lone carriage return, which a quoted name or an MCP message may hold.
+ * @param {NodeJS.ReadStream} input
+ */
+async function* linesOf(input) {
+  let rest = '';
+  for await (const chunk of input.setEncoding('utf8')) {
+    const parts = String(chunk).split('\n');
+    parts[0] = rest + parts[0];
+    rest = /** @type {string} */ (parts.pop());
+    for (const line of parts) yield line.replace(/\r$/, '');
+  }
+  if (rest) yield rest.replace(/\r$/, '');
+}
+
 if (mcp) {
   // One process, one session: $c and $p handles last as long as the server. An MCP host has no canvas, so
   // it also gets picture, a PNG of a glyph (src/doors/pictureTool.js); the chat's tool list does not.
   const server = createMcpServer({ session: host.session, tools: createModelTools(registry), extraTools: [createPictureTool()], log: tell, notices: () => untold.splice(0).flatMap((o) => problemsForClient(o.problems, o) ?? []) });
-  const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
-  rl.on('line', async (line) => {
+  const answer = async (/** @type {string} */ line) => {
     const out = await server.handleLine(line);
     if (out) write(process.stdout, `${out}\n`);
-  });
+  };
   // With nobody to answer, the server ends as it does when its stdin closes.
-  process.stdout.on('error', () => { process.exitCode = 1; rl.close(); });
-  rl.on('close', () => {
-    if (host.files.dirty()) tell('stemma mcp: unsaved changes were dropped; an MCP client saves with project action save.');
-  });
+  process.stdout.on('error', () => { process.exitCode = 1; process.stdin.destroy(); });
+  try { for await (const line of linesOf(process.stdin)) answer(line); } catch (err) { if (/** @type {any} */ (err).code !== 'ERR_STREAM_PREMATURE_CLOSE') throw err; }
+  if (host.files.dirty()) tell('stemma mcp: unsaved changes were dropped; an MCP client saves with project action save.');
 } else {
   let failed = false;
   /** Run one line and print what it returned. @param {string} line */
@@ -238,7 +252,7 @@ if (mcp) {
     for await (const l of rl) { if (/^(exit|quit)$/.test(l.trim())) break; await one(l); failed = false; await written; rl.prompt(); }
     rl.close();
   } else {
-    for await (const l of createInterface({ input: process.stdin, crlfDelay: Infinity })) await one(l);
+    for await (const l of linesOf(process.stdin)) await one(l);
   }
   const skipped = values.save && !values['save-anyway'] && failed;
   if (values['save-anyway'] || (values.save && !failed)) await one('save');

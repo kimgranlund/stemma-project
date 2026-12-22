@@ -15,7 +15,7 @@
 import { lookupSchema, LOOKUP_SUMMARY } from './lookupSchema.js';
 import { validate } from '../core/schema.js';
 import { quoteWord } from '../core/words.js';
-import { word, handleWord, proposalWord, nameWord, phrase, phraseOfWords, listWord, whyTail, jsonBody, paramWords } from './lineWords.js';
+import { word, handleWord, proposalWord, nameWord, recipeWord, phrase, phraseOfWords, listWord, whyTail, jsonBody, paramWords, ParameterName } from './lineWords.js';
 import { EXPORT_FORMATS } from '../export/formats.js';
 import { TICKET_KINDS } from '../diag/tickets.js';
 import { refusal } from '../surfaces/index.js';
@@ -46,7 +46,7 @@ export const PAGE_ACTIONS = Object.freeze({
 /** Each ticket kind's field ids, required ones starred, from src/diag/ticketKinds.json: "bug what-happened*, steps; feature …". */
 const TICKET_FIELDS = TICKET_KINDS.map((k) => `${k.id} ${k.fields.filter((f) => !f.person).map((f) => `${f.id}${f.required ? '*' : ''}`).join(', ')}`).join('; ');
 
-export { listWord, readList, readParam, jsonBody, whyTail } from './lineWords.js';
+export { ALGEBRA, listWord, readList, readParam, jsonBody, whyTail } from './lineWords.js';
 
 /** A value as one word of a line; nothing for an absent one. @param {string | undefined} s */
 const quote = (s) => (s ? word(s) : '');
@@ -60,7 +60,11 @@ const SPACING_ACTIONS = ['refresh', 'status'];
 /** Whether glyph names can be joined with commas as one bare word. @param {string[]} names @param {string[]} [taken] */
 const plainNames = (names, taken = []) => names.every((g) => g && nameWord(g, taken) === g);
 
+/** The treatments' ids, as attachTreatment lists them. @param {any} registry @returns {string[]} */
+const treatmentsOf = (registry) => registry.get('attachTreatment')?.args?.properties?.type?.enum ?? [];
+
 function specs(registry) {
+  const treatmentIds = treatmentsOf(registry);
   return [
     {
       name: 'context',
@@ -234,7 +238,7 @@ function specs(registry) {
         ...(i.mode ? { mode: i.mode } : {}), ...(i.why ? { why: i.why } : {}), ...(i.propose ? { propose: true } : {}),
       }),
       cli: (i) => [
-        'apply', word(i.treatment), i.ids ? `--ids ${listWord(i.ids)}` : i.target == null ? '' : phraseOfWords(i.target),
+        'apply', word(i.treatment), i.ids ? `--ids ${listWord(i.ids)}` : i.target == null ? '' : phraseOfWords(i.target, !treatmentIds.includes(i.treatment)),
         ...paramWords('apply', i.params ?? {}, ['ids', 'mode', 'why', 'bake', 'live', 'propose', 'plan', 'json']),
         i.mode ? `--${i.mode}` : '', i.propose ? '--propose' : '', i.why ? `--why ${word(i.why)}` : '',
       ].filter(Boolean).join(' '),
@@ -453,7 +457,7 @@ function specs(registry) {
         additionalProperties: false,
       },
       run: (s, i) => s.tools.recipes(i.recipes, { build: !!i.build, replace: !!i.replace, propose: !!i.propose, ...(i.why ? { why: i.why } : {}) }),
-      cli: (i) => ['recipes', ...i.recipes.map((/** @type {string} */ x) => word(x)), i.build ? '--build' : '', i.replace ? '--replace' : '', i.propose ? '--propose' : '', whyTail(i.why).trimStart()].filter(Boolean).join(' '),
+      cli: (i) => ['recipes', ...i.recipes.map((/** @type {string} */ x) => recipeWord(x)), i.build ? '--build' : '', i.replace ? '--replace' : '', i.propose ? '--propose' : '', whyTail(i.why).trimStart()].filter(Boolean).join(' '),
     },
     {
       // After recipes, so the earlier definitions keep their cache prefix.
@@ -751,7 +755,12 @@ export function createModelTools(registry, { needs: standIn = {} } = {}) {
    * @param {any} session @param {string} name @param {unknown} input
    */
   function callLine(session, name, input) {
-    const cli = recordedLine(session, name, input);
+    let cli;
+    try { cli = recordedLine(session, name, input); } catch (err) {
+      if (!(err instanceof ParameterName)) throw err;
+      const treatment = /** @type {any} */ (input).treatment, known = treatmentsOf(registry).includes(treatment) ? Object.keys(session.tools?.describe?.(treatment)?.params?.properties ?? {}) : [];
+      throw new Error(`${err.message} ${known.length ? `${treatment} takes ${known.join(', ')}.` : name === 'tune' ? 'tune with the targets and nothing to set lists the parameters of each.' : 'describe(<treatment>) lists its parameters, such as depth.'}`);
+    }
     if (cli && cli !== LOOKUP_SUMMARY && session.runsAsOne?.(cli) === false) throw new Error(`${name}: nothing was run, because this call cannot be written as one line of the session script. Call it again without ; and | between spaces, line breaks and -- in its texts.`);
     return cli;
   }

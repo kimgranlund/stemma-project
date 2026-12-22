@@ -25,7 +25,7 @@ import { COMMAND_SPECS, commandPage } from './commandSpecs.js';
 const SET_NAME = /^\$?[\p{L}\p{N}_][\p{L}\p{N}\p{M}_.-]*$/u;
 
 /** What no target holds, but a second command or a flag after one does: a lone ; or |, a line break, a --. */
-const MORE_THAN_A_TARGET = /(?:^|\s)(?:[;|](?:\s|$)|--)|[\r\n]/;
+const MORE_THAN_A_TARGET = /(?:^|\s)(?:[;|](?:\s|$)|--)|[\n\r\u2028\u2029]/;
 
 /** shared: the session's state and helpers, built by createSession in session.js. */
 export function readTools(shared) {
@@ -117,7 +117,7 @@ export function readTools(shared) {
      */
     async find(selector, { name, inPool = true } = {}) {
       // A name with a space, a quote or a separator in it could not be given to the next tool or line as a set.
-      if (name != null && !SET_NAME.test(name)) throw new Error(`find: ${JSON.stringify(name)} is no name for a set; give one word of letters, digits, _ or -, such as $traps.`);
+      if (name != null && !SET_NAME.test(name)) throw new Error(`find: ${JSON.stringify(name)} is no name for a set; give one word of letters, digits, _, - or ., such as $traps.`);
       if (name?.startsWith('$_')) throw new Error(`find: ${name} starts with $_, which a pipeline keeps for its own sets for the line; name the set another way, such as $sharp.`);
       const ctx = { glyph: s.glyph, master: s.master };
       const sel = parseQueued(selector, 'find');

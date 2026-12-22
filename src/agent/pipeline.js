@@ -19,6 +19,8 @@
 // proof text and JSON keep their pipes and semicolons.
 
 import { commandSpec, COMMAND_SPECS } from './commandSpecs.js';
+import { ALGEBRA } from '../tools/modelTools.js';
+import { LINE_END } from '../core/words.js';
 
 /**
  * Walk a line outside quotes and brackets, calling visit(i, depth) at each other character until it
@@ -75,9 +77,6 @@ export function splitTop(text, ch) {
   return parts;
 }
 
-const HANDLE = /\$[A-Za-z_]\w*/;
-const ALGEBRA = new RegExp(`(${HANDLE.source})((?:\\s+[&+-]\\s+${HANDLE.source})+)`, 'g');
-
 /**
  * Replace each set expression in a command's words ($a & $b, $a + $b, $a - $b, read left to right) with a
  * set made for the line. Quoted words and the why are left alone.
@@ -95,7 +94,7 @@ export function expandSetAlgebra(sets, rest, nextName) {
   walk(body, () => false, (open, close) => { pieces.push(body.slice(from, open), body.slice(open, close + 1)); from = close + 1; });
   pieces.push(body.slice(from));
   for (let k = 0; k < pieces.length; k += 2) {
-    pieces[k] = pieces[k].replace(ALGEBRA, (expr) => {
+    pieces[k] = pieces[k].replace(new RegExp(ALGEBRA, 'g'), (expr) => {
       const words = expr.trim().split(/\s+/);
       const get = (/** @type {string} */ h) => {
         const set = sets.get(h);
@@ -144,11 +143,11 @@ export function commandParts(text, ch) {
  * @param {string} line
  */
 export function runsAsOne(line) {
-  if (/[\r\n]/.test(line) || line.trimStart().startsWith('#') || commandParts(line, ';') || commandParts(line, '|')) return false;
+  if (LINE_END.test(line) || line.trimStart().startsWith('#') || commandParts(line, ';') || commandParts(line, '|')) return false;
   const { body } = splitWhy(line);
   let bare = '', from = 0;
   walk(body, () => false, (open, close) => { bare += `${body.slice(from, open)} '' `; from = close + 1; });
-  return !new RegExp(ALGEBRA.source).test(bare + body.slice(from));
+  return !ALGEBRA.test(bare + body.slice(from));
 }
 
 /** Whether words name a set handle ($_ or any other), outside quotes and the why. @param {string} rest */
