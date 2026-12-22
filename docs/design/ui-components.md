@@ -100,6 +100,8 @@ The skill's other patterns (listbox, combobox, slider, dialog, tooltip…) have 
 
 ## Decisions
 
+- **2026-12-22. Increase the Stemma wordmark to Inter SemiBold.** Kim asked for a bolder name. The [guide](../../design-system/index.html#identity) steps from weight 500 to 600 in the header, proofs and downloads. Keep the Two peaks symbol, type sizes, placement and pair adjustments. Both settings use the new weight’s own letter widths.
+
 - **2026-12-22. Pair Two peaks with Inter Medium in the guide.** Kim chose the smaller, closer setting after comparing drawn letters, Paper Mono and Inter. This replaces the provisional lowercase lettering below. The [guide](../../design-system/index.html#identity) uses the full logo in its header and offers the symbol, icon, title-case wordmark and combined logo separately. The [handoff](../../design-system/README.md) records the spacing and the fitted 16 px version. The editor stays unchanged.
 
 - **2026-12-22. Use Two peaks in the design system guide.** Kim chose A in round 06 of the Stemma identity study (Poster, variation 62). The [drawing](../../design-system/identity.js) retains the equal bows and the two visible controls. The same S begins the wordmark. The [guide](../../design-system/index.html#identity) shows the isolated mark, framed icon and lettering. Fit the icon separately at 16, 24 and 32 px. Treat the colours and lettering as starting values. The choice applies to the guide. The editor keeps the File menu treatment recorded below.
