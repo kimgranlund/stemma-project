@@ -40,6 +40,17 @@ For example, a labelled 2 can have an upper part with an accepted ball and a low
 
 Measure ball diameter perpendicular to the incoming stroke at the widest part of the bulb. Divide by the local adjoining stroke width before the flare, measured normal to the stroke. Store both widths in the same units, sample locations, axis convention and method revision. Withhold the ratio for ambiguous joins, clipping or inadequate resolution. Never assign a set median to an individual glyph. Keep raw line pitch in its original units. Compare across sizes only with a named common denominator.
 
+### Reading and validating version 1
+
+The [validator](../../src/reference/observation.js) takes an array of `glyph-observation/1` objects and returns a list of field errors. See the [round-trip examples](../../test/observation.test.js). Pass `checkObservations(rows, { pins, vocab })` the installed vocabulary and an independent map keyed by occurrence id. Each pin contains `sourceId`, `release`, `instance` and `locator`. Obtain pins from the trusted revision before inspecting submitted rows. Copying a locator from a row would let a stale citation validate itself.
+
+- Use `null` for unknown release, family id, style id, form, spacing, alternate, axes or features. Use an empty map for known empty settings. Record both axes and feature values by four-character tag.
+- For images, resolve the glyph id through `await specimenLocators(record)`. Page is the zero-based image index. Record digest covers the UTF-8 canonical JSON of the complete record. Image hash covers the original bytes. Use `sha256:` followed by 64 lowercase hex digits. A record without a hash remains readable. Reacquire the source before citing it.
+- For fonts, supply the file digest, zero-based face index, nonzero glyph id, bounds and rendering settings from the selected face. Add its `glyphCount` to the pin. Use `ppem: null` for unhinted vector outlines. Source adapters verify file bytes, glyph selection and mapping.
+- Glyph and part boxes are absolute `[xMin, yMin, xMax, yMax]` with exclusive upper bounds. Image coordinates are integer pixels increasing down the page. Font coordinates are font units increasing upwards. Each part id is local to its occurrence.
+- `identity` and each unique `(partId, concept)` claim's `history` start at revision 1. Append a revision for each change with the producer, method and version, basis, review decision, actor, reason and UTC time to the second. Each revision cites its occurrence, part (null for the whole glyph) and record or file digest. Identity uses a digit string or null. A measured present part can carry raw ball widths or line pitch with sample positions in the same coordinate space.
+- On validated rows, `confirmedDetail(row, '2', 'head', ['specimen:ball-terminal', 'specimen:inward-curl'])` requires accepted, undisputed identity and both present traits on that part. A later pending, rejected or disputed revision blocks the earlier reading. A source statement alone cannot confirm a match. Omit part and concepts to check only the digit.
+
 ## Acquisition
 
 Maintain a matrix of digit × characteristic × form, counting distinct families and explicit negative examples. Prioritise empty cells. Expand designer terms through the lexicon and search for foundry character sets, alternate tables and specimen PDFs, for example `"ornamental numerals" "character set" filetype:pdf`. Follow reposts to the original. Record rejected candidates and why. A promotional claim can guide discovery but cannot establish a glyph match.
@@ -94,3 +105,4 @@ Checked 2026-12-22. The [record implementation](../../src/reference/record.js), 
 
 - **2026-12-22.** Begin with Latin digits and the 2/3/5 comparison (#785). Track positive and negative evidence at the smallest relevant part because a family or even one glyph can mix unrelated details.
 - **2026-12-22.** Keep the page record intact and pin observations separately so corrections cannot silently move a citation. Use rebuildable offline indexes and measure the effect on actual edits before expanding to other scripts or search methods.
+- **2026-12-22.** Validate each occurrence against an independently resolved pin and keep a review history per subject and concept (#789). A changed capture invalidates the citation even when the glyph id survives. Allow a null pixel size for unhinted outlines because a vector has no fixed raster size.
