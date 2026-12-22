@@ -17,23 +17,21 @@
 
 /**
  * The answers' undos and redos of each step not their own, in order, without the pairs in which one answer put the step
- * straight back. Two moves the same way with none between mean the person moved the step back between them, so
- * the second is a change of its own, in one answer or two.
+ * straight back; what then stands side by side can be such a pair too. Two moves the same way with none between mean
+ * the person moved the step back between them, so the second is a change of its own, in one answer or two.
  * @template {TurnStep} T
  * @param {readonly { turn: number, entry: T, action: 'undo' | 'redo' }[]} turnMoved
  */
 function keptMoves(turnMoved) {
-  /** @type {Map<T, { kept: { turn: number, entry: T, action: 'undo' | 'redo' }[], last: any }>} */
+  /** @type {Map<T, { turn: number, entry: T, action: 'undo' | 'redo' }[]>} */
   const steps = new Map();
   for (const m of turnMoved) {
-    const was = steps.get(m.entry) ?? { kept: [], last: null };
-    const top = was.kept.at(-1);
-    if (top && top === was.last && top.turn === m.turn && top.action !== m.action) was.kept.pop();
-    else was.kept.push(m);
-    was.last = m;
-    steps.set(m.entry, was);
+    const kept = steps.get(m.entry) ?? [], top = kept.at(-1);
+    if (top && top.turn === m.turn && top.action !== m.action) kept.pop();
+    else kept.push(m);
+    steps.set(m.entry, kept);
   }
-  return [...steps.values()].flatMap(({ kept }) => (kept.length ? [kept] : []));
+  return [...steps.values()].filter((kept) => kept.length);
 }
 
 /**
