@@ -49,11 +49,13 @@ function resolve(tokens, accept) {
   if (/\b(then|apply|define|find|compare|delete|ignore|draw)\b/.test(text)) return reject('trailing-instruction');
   if (/\bwithin\b/.test(text)) return reject('tolerance');
   if (/\bat the\b/.test(text)) return reject('part-role');
-  if (tokens.some(({ word }) => vocab.senses(word).length || !/^\p{Script=Latin}[\p{Script=Latin}\p{M}]*$/u.test(word))
-      || /\b(a|an|the|upper|lower|and|or|without|somewhere|to|inward|outward|curl|curling|curled|ball|with|for|on|at|in)\b/.test(text)) {
-    return reject('grammar');
+  const reserved = /^(a|an|the|upper|lower|and|or|without|somewhere|to|inward|outward|curl|curling|curled|ball|with|for|on|at|in)$/;
+  const unfamiliar = ({ word }) => !reserved.test(word) && !vocab.senses(word).length
+    && /^\p{Script=Latin}[\p{Script=Latin}\p{M}]*$/u.test(word);
+  if (tokens.length > 1 && unfamiliar(tokens[0]) && senses(label(tokens.slice(1))).some(accept)) {
+    return ask([tokens[0]], 'modifier');
   }
-  return ask(tokens, 'unknown');
+  return tokens.every(unfamiliar) ? ask(tokens, 'unknown') : reject('grammar');
 }
 
 /** @param {Token[]} tokens @param {boolean} paired @returns {Predicate[] | Stop} */
@@ -111,8 +113,10 @@ function details(tokens, intent, digits, choice) {
     if (Array.isArray(part)) predicates.push(...part);
     else {
       const other = parts[1 - index];
-      if (part.intent !== 'clarify' || part.reason !== 'attachment' || !Array.isArray(other)
-          || !terminal(other[0].concept) || (absent && index === 0)) return part;
+      // Only a shared part binds a bare curl to the named terminal.
+      const attached = absent ? index === 1 : scope === 'samePart';
+      if (part.intent !== 'clarify' || part.reason !== 'attachment' || !attached
+          || !Array.isArray(other) || !terminal(other[0].concept)) return part;
       const position = groups[index].find(t => ['upper', 'lower'].includes(t.word))?.word;
       predicates.push({ concept: 'specimen:terminal-curl', state: 'present', ...(position && { position }) });
     }

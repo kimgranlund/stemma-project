@@ -11,6 +11,7 @@ function question(request) {
     case 'scope': return request.choices.includes('samePart')
       ? 'Must both traits occur on the same part, anywhere on the digit, or on different parts?'
       : 'May the traits occur anywhere on the digit, or must they be on different parts?';
+    case 'modifier': return 'What does this modifier mean?';
     case 'terminal': return 'Which terminal shape do you mean?';
     case 'attachment': return 'Which terminal turns?';
     case 'sense': return request.choices.includes('specimen:observed-inline')

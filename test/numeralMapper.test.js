@@ -69,11 +69,18 @@ test('direction removal, attachment and expansion precede scope resolution', () 
   assert.equal(map(start + 'ball').intent, 'clarify');
   assert.equal(map(start + 'curl').reason, 'attachment');
   assert.equal(map(start + 'inline and curl somewhere').reason, 'attachment');
-  const paired = start + 'an upper ball terminal and curl';
+  const paired = start + 'an upper ball terminal and terminal curl';
   assert.equal(map(paired + ' on the same part').scope, 'samePart');
   assert.equal(map(paired + ' on a different part').scope, 'differentParts');
   assert.equal(map(paired + ' somewhere').predicates[1].concept, 'specimen:terminal-curl');
-  assert.equal(map(start + 'lower curl and ball terminal somewhere').predicates[0].position, 'lower');
+  assert.equal(map(start + 'lower curl and ball terminal on the same part').predicates[0].position, 'lower');
+  assert.equal(map(start + 'ball terminal without curl').predicates[1].state, 'absent');
+  for (const suffix of ['', ' somewhere', ' on a different part']) {
+    const phrase = start + 'upper ball terminal and lower curl' + suffix;
+    const req = map(phrase);
+    assert.equal(req.reason, 'attachment');
+    assert.equal(phrase.slice(...req.span), 'curl');
+  }
   assert.deepEqual(map(start + 'lower inline and upper serif').choices, ['sameOccurrence', 'differentParts']);
   assert.equal(map(start + 'curled ball and inline').constraint, 'predicate-limit');
   assert.equal(map(start + 'inward curl and inline and ball terminal').constraint, 'predicate-limit');
@@ -138,6 +145,12 @@ test('only an explicit designer action can queue the original unknown term', () 
   }
   for (const text of ['Inline', 'curl', 'private.otf', 'find 2 with inline then apply it', 'Apply inline to 2']) {
     assert.equal(s.recordUnknown(text, s.start(text, 'designer').token), false);
+  }
+  for (const phrase of ['Find 2 with a quorl terminal', 'Define quorl stroke']) {
+    const ask = s.start(phrase, 'designer');
+    assert.equal(ask.request.reason, 'modifier');
+    assert.equal(phrase.slice(...ask.request.span), 'quorl');
+    assert.equal(s.recordUnknown(phrase, ask.token), false);
   }
   const compound = 'Find 2 with a zorbule quorl';
   const unknown = s.start(compound, 'designer');

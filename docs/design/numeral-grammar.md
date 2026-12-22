@@ -192,7 +192,8 @@ path or broken word cannot become a valid label. Resolve the complete label in
 each slot through all applicable vocabulary senses. For example, “round cap”
 can fill the terminal slot in “upper round cap curling outward”. Missing direction
 after “curling” leaves the construction incomplete. “Curled round cap” explicitly
-asks for the parent. No phrase triggers a search or changes a drawing here.
+asks for the parent. A bare “curl” needs a terminal on that same part. Ask what
+turns if the terminal could occur elsewhere. No phrase triggers a search or changes a drawing here.
 
 Create [one mapper](../../src/agent/numeralMapper.js) per project session with
 the local word queue and a callback for the current project id and project,
