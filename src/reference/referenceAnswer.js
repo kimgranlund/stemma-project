@@ -112,6 +112,27 @@ function proof(hit, path, request, vocab) {
   return pending;
 }
 
+// One current identity per occurrence, one position per part and one reading
+// per observed concept. A second group may cite another part or another child.
+/** @param {Map<string,string>} readings @param {any} hit @param {string} instance @param {any} target @param {string} path */
+function consistent(readings, hit, instance, target, path) {
+  const { occurrenceId, sourceId, locatorId, status, basis, shaping } = hit;
+  remember([occurrenceId], [instance, sourceId, locatorId, target, status, basis, shaping ?? null], 'identity');
+  for (const w of hit.witnesses) {
+    if (w.position) remember([occurrenceId, w.partId], w.position, 'position');
+    remember([occurrenceId, w.partId, w.actual], [w.state, w.status, w.basis, w.measurement ?? null], 'claim');
+  }
+
+  /** @param {any[]} id @param {any} value @param {string} label */
+  function remember(id, value, label) {
+    const key = canonicalJSON(id), reading = canonicalJSON(value);
+    if (readings.has(key) && readings.get(key) !== reading) {
+      rejectField(path + '.occurrenceId', 'Use a consistent ' + label + ' for this occurrence across all groups.');
+    }
+    readings.set(key, reading);
+  }
+}
+
 /** @param {any} input @param {string} path */
 function shaping(input, path) {
   const s = refFields(input, path, 'script language direction features glyphs');
@@ -131,9 +152,9 @@ function shaping(input, path) {
 
 /**
  * @param {unknown} input @param {string} path @param {any} request
- * @param {typeof referenceVersions[number]} version @param {Vocabulary} vocab @param {Map<string,string>} identities
+ * @param {typeof referenceVersions[number]} version @param {Vocabulary} vocab @param {Map<string,string>} readings
  */
-function group(input, path, request, version, vocab, identities) {
+function group(input, path, request, version, vocab, readings) {
   const { instance, hits } = refFields(input, path, 'instance hits');
   refText(instance, path + '.instance');
   const targets = request[version.key], ids = new Set();
@@ -159,11 +180,6 @@ function group(input, path, request, version, vocab, identities) {
       const occurrence = refText(h.occurrenceId, at + '.occurrenceId');
       if (ids.has(occurrence)) rejectField(at, 'Cite a separate occurrence for each subject.');
       ids.add(occurrence);
-      const key = canonicalJSON([instance, h.sourceId, h.locatorId, target, h.status, h.basis]);
-      if (identities.has(occurrence) && identities.get(occurrence) !== key) {
-        rejectField(at + '.occurrenceId', 'Use a consistent identity for this occurrence across all groups.');
-      }
-      identities.set(occurrence, key);
       let output = target.kind === 'glyph' ? target : null;
       if (shape) {
         output = shaping(h.shaping, at + '.shaping');
@@ -175,6 +191,7 @@ function group(input, path, request, version, vocab, identities) {
         face = output;
       }
       pending = proof(h, at, request, vocab) || pending;
+      consistent(readings, h, instance, target, at);
     }
   }
   return pending;
@@ -224,11 +241,11 @@ export function checkReferenceAnswer(input, expected, vocab) {
   for (const key of ['unresolved', 'missing']) {
     for (const code of refList(a[key], key, 0, 512)) refText(code, key);
   }
-  const identities = new Map();
+  const readings = new Map();
   for (const key of ['confirmed', 'proposals']) {
     for (const [i, row] of a[key].entries()) {
       const path = key + '[' + i + ']';
-      if (group(row, path, a.request, version, vocab, identities) !== (key === 'proposals')) rejectField(path, 'Separate confirmed and pending evidence.');
+      if (group(row, path, a.request, version, vocab, readings) !== (key === 'proposals')) rejectField(path, 'Separate confirmed and pending evidence.');
     }
   }
   return true;

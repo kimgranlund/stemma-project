@@ -140,6 +140,9 @@ test('pending evidence requires opt-in and a separate group, absence requires ex
   assert.throws(() => checkReferenceAnswer(conflict, context, vocab), /consistent identity/);
   result.proposals[0].hits[0].status = 'accepted';
   result.proposals[0].hits[0].witnesses[0].status = 'pending';
+  assert.throws(() => checkReferenceAnswer(conflict, context, vocab), /consistent claim/);
+  for (const w of result.proposals[0].hits[0].witnesses) w.partId = 'other';
+  roundTrip(conflict, context);
   roundTrip(result, context);
   assert.throws(() => checkReferenceAnswer({ ...result, mode: 'confirmed' }, binding(find), vocab), { field: 'proposals' });
   const without = { ...find, predicates: [upper, { concept: curl, state: 'absent' }] };
