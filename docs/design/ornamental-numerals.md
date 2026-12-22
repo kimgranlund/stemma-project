@@ -61,6 +61,15 @@ Maintain a matrix of digit × characteristic × form, counting distinct families
 3. **Fonts.** Use permitted, versioned font inputs and record the actual glyph selected for each configured digit. Capture default and alternate output separately. Verify the rendered glyph against its claimed mapping. Unsupported features, missing glyphs and fallback fonts cannot become examples.
 4. Review the glyph and part evidence. A second reviewer checks every held-out example independently. Adjudicate disagreements before scoring, retain both readings and report exclusions. Keep private assets outside distributable fixtures.
 
+### Capturing a verified font digit
+
+Run `node scripts/capture-font-digit.mjs request.json source.ttf` offline for one known release and instance. The [fixture](../../test/fontDigit.test.js) builds the request from the source drawing and feature rule. Use a trusted rights record and an independently checked mapping for each request. Never populate the expected glyph id from the result being tested.
+
+- Supply `permissions.process` as true only for an approved source. Include `sourceId`, `release`, `familyId`, `styleId`, `fileDigest`, `digit` (one string), `expectedGlyphId`, UTC `at` and integer `ppem` from 1 to 1024. Use face 0. Include `form` and `spacing` where known.
+- Use `axes` in user coordinates. The [script](../../scripts/capture-font-digit.mjs) fills omitted axes from the face. Use an empty `features` map for the default or set one of `onum`, `lnum`, `tnum`, `pnum`, `salt` or `ss01`–`ss20` to 1. An alternate must select a different glyph than the default at those coordinates. Shaping uses Latin, English, left to right.
+- For a verified vertical terminal, optionally provide `ball` with `id`, `box`, centre line `x`, widest `bulbY` and pre-flare `stemY` in font units. Bound the entire bulb and the adjacent stem. The probe reads horizontal ink spans from a nonzero fill sampled four times per axis. It withholds clipped or unresolved spans. Omit the probe for slanted or ambiguous joins.
+- The output contains the observation, its independent source pin, a raster digest and any withholding reason. The unhinted raster stays in memory. The output is pending visual review. The script does not install a font or change the working project.
+
 ## Collection and lookup
 
 Publish immutable versions with a manifest listing collection id, schema and vocabulary revisions, source and observation digests, asset permissions, counts by digit and facet, and index format. Validate ids, units, bounds, references, digests and compatibility before activating a version. Reject a bad update atomically and keep the previous version usable. Set and test limits for record count, bytes and decoded pixels before accepting external data.
@@ -107,3 +116,4 @@ Checked 2026-12-22. The [record implementation](../../src/reference/record.js), 
 - **2026-12-22.** Begin with Latin digits and the 2/3/5 comparison (#785). Track positive and negative evidence at the smallest relevant part because a family or even one glyph can mix unrelated details.
 - **2026-12-22.** Keep the page record intact and pin observations separately so corrections cannot silently move a citation. Use rebuildable offline indexes and measure the effect on actual edits before expanding to other scripts or search methods.
 - **2026-12-22.** Validate each occurrence against an independently resolved pin and keep a review history per subject and concept (#789). A changed capture invalidates the citation even when the glyph id survives. Allow a null pixel size for unhinted outlines because a vector has no fixed raster size.
+- **2026-12-22.** Capture one verified digit in an offline developer script (#792). Use the existing [development shaper](stemma-project-folder.md) to select and draw the same glyph. Keep raster samples and automatic identity readings pending until reviewed.
