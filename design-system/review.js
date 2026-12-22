@@ -43,7 +43,7 @@ export function mountReview(theme) {
     notice.textContent = '';
     const url = link(current);
     const params = new URL(location.href).searchParams;
-    for (const key of ['control', 'kit', 'plate', 'owner', 'surface', 'geometry', 'states', 'keys']) {
+    for (const key of ['control', 'kit', 'plate', 'owner', 'surface', 'geometry', 'states', 'keys', 'spacing']) {
       if (params.has(key)) url.searchParams.set(key, params.get(key));
     }
     if (change.theme) url.hash = location.hash;
