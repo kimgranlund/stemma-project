@@ -76,35 +76,43 @@ function followStep(st, follow) {
 }
 
 /**
- * The steps with the glyphs they name followed to the names they have now, step by step: once a step of the proposal
- * renames or deletes a glyph, or gives its name to another, that name means what the proposal made of it, and is not
- * followed any more. A name a step gives is a new one and is never followed (#731).
- * @param {readonly any[]} steps
+ * What each font step of an edit made of the glyph names, in order: a proposal keeps it, so commit knows which step
+ * gives which name, whatever the operation. @param {readonly Record<string, any>[]} results as runStepsOnFont returns them
+ * @returns {{ created: string[], renamed: Record<string, string> }[]}
+ */
+export function namingOf(results) {
+  return results.map(({ created = [], renamed = {} }) => ({ created, renamed }));
+}
+
+/**
+ * The steps with the glyphs they name followed to the names they have now, step by step. A name is followed until a step
+ * of the proposal gives it to another glyph: from there on it means that glyph (#731).
+ * @param {{ steps: readonly any[], naming: ReturnType<typeof namingOf> }} p
  * @param {ReadonlyMap<string, { now: string, id: string }>} renamedSince the glyphs renamed since the proposal was made, by the name it knows them by
  */
-function followSteps(steps, renamedSince) {
+function followSteps(p, renamedSince) {
   const names = new Map(renamedSince);
   const follow = (/** @type {string} */ name) => names.get(name)?.now ?? name;
-  return steps.map((st) => {
-    if (st.op === 'createGlyph') { names.delete(st.args?.glyph); return st; }
-    if (st.op === 'renameGlyph') {
-      const { glyph, to } = st.args;
-      const step = { ...followStep(st, follow), args: { ...st.args, glyph: follow(glyph) } };
-      names.delete(glyph); names.delete(to);
-      return step;
-    }
-    if (st.op === 'restoreGlyphs') {
-      // A record of the renamed glyph, or null to delete it, goes to its new name; another glyph's takes the name as it is.
+  let fontStep = 0;
+  return p.steps.flatMap((st) => {
+    if (registry.get(st.op).scope !== 'font') return [followStep(st, follow)];
+    const { created, renamed } = p.naming[fontStep++], moves = Object.entries(renamed);
+    let next = [followStep(st, follow)];
+    if (st.op === 'renameGlyph') next = [{ ...st, args: { ...st.args, glyph: follow(st.args.glyph) } }]; // to is a new name
+    // Find and replace would run on a name the designer gave since: each glyph takes the name it was shown with.
+    else if (st.op === 'renameGlyphs' && moves.some(([from]) => names.has(from))) next = moves.map(([from, to]) => ({ ...st, op: 'renameGlyph', args: { glyph: follow(from), to } }));
+    else if (st.op === 'createGlyph') next = [st];
+    else if (st.op === 'restoreGlyphs') {
+      // A record of the renamed glyph, or null to delete it, goes to its new name; another glyph's record takes the name as it is.
       const glyphs = Object.fromEntries(Object.entries(st.args.glyphs ?? {}).map(([name, g]) => {
-        const at = names.get(name), same = at && (g === null || !g?.id || g.id === at.id);
-        if (g === null || !same) names.delete(name);
+        const at = names.get(name), same = at && (g === null || !g.id || g.id === at.id);
+        if (!same) names.delete(name);
         return [same ? at.now : name, g];
       }));
-      return followStep({ ...st, args: { ...st.args, glyphs } }, follow);
+      next = [followStep({ ...st, args: { ...st.args, glyphs } }, follow)];
     }
-    const step = followStep(st, follow);
-    if (st.op === 'deleteGlyph') names.delete(st.args?.glyph);
-    return step;
+    for (const name of [...created, ...moves.map(([, to]) => to)]) names.delete(name);
+    return next;
   });
 }
 
@@ -321,11 +329,12 @@ export function commitTools(shared) {
       if (rerun) {
         // The font changed while the proposal was open: run the whole edit again on it,
         // with the glyphs it names followed to their current names.
-        const steps = renamed ? followSteps(p.steps, renamedSince) : p.steps;
+        const steps = renamed ? followSteps(p, renamedSince) : p.steps;
         try {
           const r = runStepsOnFont(registry, s.font, p.master, steps, { allMasters: p.allMasters, defaultGlyph: follow(p.defaultGlyph), viewDefault: p.viewDefault });
           after = diffGlyphs(s.font, r.font).after;
-          if (!glyphs && !exceptGlyphs) names = Object.keys(after); // whole: all the edit does to the font as it is now
+          // Whole: what it does to other glyphs of the font as it is now lands too, such as a composite made meanwhile whose base it renames.
+          if (!glyphs && !exceptGlyphs) names = [...new Set([...names, ...Object.keys(after).filter((n) => glyphNamed(s.font, n))])];
           order = Object.keys(r.font.glyphs);
           mastersAfter = r.font.masters !== s.font.masters ? r.font.masters : null;
           meta = metaDiff(s.font, r.font);
@@ -361,7 +370,7 @@ export function commitTools(shared) {
       if ((glyphs || exceptGlyphs) && p.hasFontOps && !stale.length) {
         const { split, out } = leftOut(s.font.glyphs, after, names);
         const refuse = (/** @type {string} */ why) => Object.assign(new Error(`${p.id} ${why} Nothing changed; ${p.id} is still open.`), { code: 'atomic-group', proposal: p.id });
-        if (split.length) throw refuse(`renames ${split.length > NAMES ? someNames(split.map(([a, b]) => `${a} to ${b}`)) : split.map(([a, b]) => `${a} to ${b}`).join(' and ')}: accept both names or leave both out.`);
+        if (split.length) throw refuse(`renames ${split.length === 2 ? split.map(([a, b]) => `${a} to ${b}`).join(' and ') : someNames(split.map(([a, b]) => `${a} to ${b}`))}: accept both names or leave both out.`);
         const held = out.length && mastersAfter && kerningDiffers(s.font.masters, mastersAfter) ? kernedNames([...s.font.masters, ...mastersAfter]) : null;
         const kerned = held ? out.filter((n) => held.has(n)) : [];
         if (kerned.length) throw refuse(`also changes the kerning of ${someNames(kerned)}, which you left out: accept ${kerned.length > 1 ? 'them' : 'it'} too, or reject the proposal.`);
@@ -375,13 +384,11 @@ export function commitTools(shared) {
       // A proposal that waited has its maker in by (author, once reopened from a file); a direct edit is its caller's.
       const entry = { label: p.why, ...(p.by ? shared.stepAuthor(p.author ?? p.by, { acceptedBy: who, turn }) : shared.stepAuthor(who, { turn })), ...(p.proposedIn != null ? { proposedIn: p.proposedIn } : {}), glyphs: {} };
       const changes = {};
-      // A renamed glyph is rounded against the glyph it was before the rename.
-      const renamedFrom = new Map(Object.entries(p.renamed ?? {}).map(([from, to]) => [to, follow(from)]));
       for (const name of names) {
         const now = glyphNamed(s.font, name);
         let next = Object.hasOwn(after, name) ? after[name] : now;
         if (next === now) continue;
-        if (next && !p.exact) next = finish(now ?? glyphNamed(s.font, renamedFrom.get(name)), next);
+        if (next && !p.exact) next = finish(now ?? glyphNamed(s.font, next.id ? glyphNameOf(s.font, next.id) : null), next); // a renamed glyph is rounded against itself before the rename
         entry.glyphs[name] = { before: now, after: next };
         changes[name] = next;
       }
@@ -413,7 +420,7 @@ export function commitTools(shared) {
       }
       // Show the glyph the edit created; follow a rename of the glyph in view.
       const made = (p.created ?? []).filter((n) => glyphNamed(s.font, n)).pop();
-      const viewChanged = ensureView(made ?? Object.entries(p.renamed ?? {}).find(([from]) => follow(from) === s.glyph)?.[1], { beforeId: viewId });
+      const viewChanged = ensureView(made ?? (viewId ? glyphNameOf(s.font, viewId) : null) ?? undefined, { beforeId: viewId });
       pruneSelection(glyphIdOf(s.font, s.glyph) === viewId ? viewEpoch : undefined);
       s.log.push({ tool: 'commit', proposal: p.id, accepted, ...(entry.fields ? { fields: entry.fields.map((f) => f.key) } : {}) });
       emit('commit');

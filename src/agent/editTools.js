@@ -19,7 +19,7 @@ import { glyphNameFor, codePointForName } from '../core/unicode.js';
 import { labelledFields } from '../core/projectFields.js';
 import { EXAMPLES, fmtLength, kerningSummary, describeSteps, noGlyph } from './toolOutput.js';
 import { pathOps } from '../pathops/index.js';
-import { idEpochsOf, argGlyphIdsOf } from './commitTools.js';
+import { idEpochsOf, argGlyphIdsOf, namingOf } from './commitTools.js';
 import { UnseenChange } from './unseen.js';
 import { decide } from '../core/policy.js';
 import { designspacePreview } from './designspacePreview.js';
@@ -326,7 +326,7 @@ export function editTools(shared) {
         meta: metaDiff(s.font, r.font),
         // The exact project leaves the edit writes, and a hash of each as it was (issue #60).
         ...fieldRecord(s.font, r.font),
-        before, after, order: Object.keys(r.font.glyphs), created: r.created, renamed: r.renamed,
+        before, after, order: Object.keys(r.font.glyphs), created: r.created, renamed: r.renamed, naming: namingOf(r.results),
         warnings: summarizeWarnings(warnings), fontRev: s.font.rev,
         // Which renaming of point ids each glyph's layers were at (#65): ids the steps name mean other points after one.
         idEpochs: idEpochsOf(s.font, Object.keys(after)),
@@ -403,7 +403,7 @@ export function editTools(shared) {
           if (err instanceof UnseenChange) { s.proposals.delete(id); s.log.pop(); shared.dropId('$p'); }
           throw err;
         }
-        if (!c.undoLabel && !c.stale.length) warningText.push('noChange: the font already had these values, so nothing changed and no undo step was added');
+        if (!c.undoLabel) warningText.push('noChange: the edit left the font as it was, so no undo step was added');
         return { applied: true, why: proposal.why, glyphs: c.accepted, ...extra, masters, stale: c.stale, steps: steps.length, undoLabel: c.undoLabel, glyphInView: s.glyph, warnings: warningText };
       }
       // The answer that made it, so the glyphs the person accepts are marked as that answer's (turnSteps.js).

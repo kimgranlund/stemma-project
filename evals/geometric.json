@@ -1465,6 +1465,34 @@
    ]
   },
   {
+   "id": "autonomy-accept-gives-a-freed-name",
+   "category": "autonomy",
+   "request": "Propose deleting o, giving n its name and sorting it first. Rename the old o to zero, then accept.",
+   "calls": [
+    "propose [{\"op\":\"deleteGlyph\",\"args\":{\"glyph\":\"o\"}},{\"op\":\"renameGlyph\",\"args\":{\"glyph\":\"n\",\"to\":\"o\"}},{\"op\":\"setWidth\",\"glyph\":\"o\",\"args\":{\"width\":640}},{\"op\":\"restoreGlyphs\",\"args\":{\"glyphs\":{},\"order\":[\"o\",\"v\"]}}]",
+    "edit renameGlyph glyph=o to=zero",
+    "accept"
+   ],
+   "expect": [
+    {
+     "metrics": "o/Light",
+     "width": 640
+    },
+    {
+     "glyph": "n",
+     "exists": false
+    },
+    {
+     "glyph": "zero",
+     "exists": false
+    },
+    {
+     "glyph": "o",
+     "before": "v"
+    }
+   ]
+  },
+  {
    "id": "autonomy-partial-accept-keeps-components",
    "category": "autonomy",
    "request": "Propose a shared part that n places, then accept only n.",

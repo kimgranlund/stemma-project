@@ -507,8 +507,8 @@ test('an accept keeps apart the glyph that gave a name up and the one the propos
   assert.deepEqual(land([rename('o', 'oh'), { op: 'createGlyph', args: { glyph: 'o' } }, sort('o', 'oh', 'n', 'v')], ['o', 'zero']), ['o=new oh=o n=n v=v', []]);
   // The same where a batch rename frees the name or gives it, so no one step's own bookkeeping covers for another's.
   const batch = (/** @type {string} */ glyph, /** @type {string} */ find, /** @type {string} */ replace) => ({ op: 'renameGlyphs', args: { glyphs: [glyph], find, replace } });
-  assert.deepEqual(land([batch('o', '', '.alt'), rename('n', 'o'), sort('o', 'v')], ['o', 'zero']), ['o=n v=v zero.alt=o', []]);
-  assert.deepEqual(land([batch('o', '', '.alt'), { op: 'createGlyph', args: { glyph: 'o' } }, sort('o', 'v')], ['o', 'zero']), ['o=new v=v n=n zero.alt=o', []]);
+  assert.deepEqual(land([batch('o', '', '.alt'), rename('n', 'o'), sort('o', 'v')], ['o', 'zero']), ['o=n v=v o.alt=o', []]);
+  assert.deepEqual(land([batch('o', '', '.alt'), { op: 'createGlyph', args: { glyph: 'o' } }, sort('o', 'v')], ['o', 'zero']), ['o=new v=v n=n o.alt=o', []]);
   assert.deepEqual(land([{ op: 'deleteGlyph', args: { glyph: 'o' } }, batch('n', 'n', 'o'), sort('o', 'v')], ['o', 'zero']), ['o=n v=v', []]);
   // Part of it accepted: a freed name stands for the glyph that had it and the one that gets it.
   const part = fresh(), nId = part.font.glyphs.n.id;
@@ -543,4 +543,54 @@ test('an edit that changes nothing says so and gives no undo label; one that cha
   const changes = direct.tools.edit(family).changes;
   assert.deepEqual(changes, ['familyName']);
   assert.deepEqual(waited.tools.commit(waited.tools.edit(family, { propose: true }).proposal).changed, changes);
+});
+
+test('a held step means the glyphs it was shown with, whichever operation gave or freed the name (#731)', () => {
+  const rename = (/** @type {string} */ glyph, /** @type {string} */ to) => ({ op: 'renameGlyph', args: { glyph, to } });
+  const batch = (/** @type {string[]} */ glyphs, /** @type {string} */ find, /** @type {string} */ replace) => ({ op: 'renameGlyphs', args: { glyphs, find, replace } });
+  const restore = (/** @type {Record<string, any>} */ glyphs, /** @type {string[]} */ order) => ({ op: 'restoreGlyphs', args: { glyphs, ...(order ? { order } : {}) } });
+  /** The glyphs as name=first name, and what the accept returned. @param {any[]} steps @param {[string, string][]} meanwhile @param {any} [s] @param {any} [part] */
+  const land = (steps, meanwhile, s = fresh(), part = {}) => {
+    const first = new Map(Object.values(s.font.glyphs).map((/** @type {any} */ g) => [g.id, g.name]));
+    const p = s.tools.edit(steps, { propose: true }).proposal;
+    for (const m of meanwhile) s.tools.edit([rename(...m)], { why: 'Meanwhile' });
+    const r = s.tools.commit(p, part);
+    assert.deepEqual(r.stale, []);
+    return Object.entries(s.font.glyphs).map(([n, /** @type {any} */ g]) => `${n}=${first.get(g.id) ?? 'new'}`).join(' ');
+  };
+  // A batch rename lands the names it showed, whether or not its find matches the name the designer gave since.
+  assert.equal(land([batch(['o', 'v'], 'o', 'oh')], [['o', 'zero']]), 'n=n oh=o v=v');
+  assert.equal(land([batch(['o'], 'o', 'oh')], [['o', 'zzz']]), 'n=n oh=o v=v');
+  // A glyph made from its character, under a name a batch rename freed, is the one a later sort means.
+  assert.equal(land([batch(['o'], '', '.alt'), { op: 'createGlyph', args: { char: 'o' } }, restore({}, ['o', 'v'])], [['o', 'zero']]), 'o=new v=v n=n o.alt=o');
+  // A later step that names a glyph as the batch renamed it means that glyph, not one the designer gave the name.
+  assert.equal(land([batch(['n'], 'n', 'en'), restore({}, ['v', 'en'])], [['n', 'x']]), 'v=v en=n o=o');
+  // A name the proposal deleted stays deleted: a later sort does not move the designer's glyph that took it.
+  assert.equal(land([{ op: 'deleteGlyph', args: { glyph: 'n' } }, restore({}, ['n', 'o'])], [['n', 'zero'], ['v', 'n']]), 'o=o n=v');
+  // A restore: null deletes the glyph under its new name; another glyph's record takes the name as it is.
+  assert.equal(land([restore({ o: null }, ['v'])], [['o', 'zero']]), 'v=v n=n');
+  const other = fresh(), mine = { ...structuredClone(other.font.glyphs.o), id: 'gid-other' };
+  assert.equal(land([restore({ o: mine }, ['v', 'o'])], [['o', 'zero']], other), 'v=v o=new n=n zero=o');
+  // The glyph in view, not the font's first, is kept in view through a batch rename and a chain of renames.
+  for (const steps of [[batch(['o'], 'o', 'oh')], [rename('o', 'x'), rename('x', 'oh')]]) {
+    const s = createSession({ font: createSampleFont(), glyph: 'o' });
+    land(steps, [['o', 'm'], ['n', 'a']], s);
+    assert.deepEqual([s.state.glyph, Object.keys(s.font.glyphs)[0]], ['oh', 'a']);
+  }
+  // What the proposal never showed is not made: here the o a range skipped, deleted meanwhile.
+  const r = fresh(), range = r.tools.edit([{ op: 'createGlyphs', args: { chars: 'n-p' } }], { propose: true }).proposal;
+  assert.ok(range);
+  r.tools.edit([{ op: 'deleteGlyph', args: { glyph: 'o' } }], { why: 'Meanwhile' });
+  assert.deepEqual(r.tools.commit(range).accepted, ['p']);
+  // A left-out glyph that the part needs is named as the proposal has it.
+  const c = fresh(), held = c.tools.edit([{ op: 'deleteGlyph', args: { glyph: 'o' } }, rename('n', 'o'), { op: 'addComponent', glyph: 'v', args: { base: 'o' } }], { propose: true }).proposal;
+  c.tools.edit([rename('o', 'zero')], { why: 'Meanwhile' });
+  assert.throws(() => c.tools.commit(held, { glyphs: ['v'] }), /Include o to keep the new component/);
+});
+
+test('a refused part of a long rename names at most 2,000 characters of names (#731)', () => {
+  const s = fresh(), n = s.font.glyphs.n, names = Array.from({ length: 100 }, (_, i) => `g${'x'.repeat(50)}${i}`);
+  s.state.font = { ...s.font, glyphs: { ...s.font.glyphs, ...Object.fromEntries(names.map((g, i) => [g, { ...n, id: `gid${i}`, name: g, unicodes: [] }])) } };
+  const p = s.tools.edit([{ op: 'renameGlyphs', args: { glyphs: names, find: '', replace: '.alt' } }], { propose: true }).proposal;
+  assert.throws(() => s.tools.commit(p, { glyphs: names }), (/** @type {any} */ e) => /renames g.* and \d+ more: accept both names/.test(e.message) && e.message.length < 2300);
 });
