@@ -19,7 +19,8 @@
 // The flow pattern (strands along a stroke) is in flowLines.js. The parameter is pattern, not
 // mode, because apply's --mode already says live or bake.
 
-import { newId, unitsPerEmOf, flattenPath } from '../core/model.js';
+import { newId, unitsPerEmOf, flattenPath, masterOfTarget } from '../core/model.js';
+import { pairingMismatch } from '../core/checks.js';
 import { polygonArea, pointInPolygon, polygonsCross, segmentsCross, round2 as round, sideOf } from '../core/geometry.js';
 import { inkOutline } from '../pathops/index.js';
 import { resolveLength } from './inkTrap.js';
@@ -214,6 +215,11 @@ function planFlow(layer, parts, { count, params, env, where, paths, flat, overla
     const ref = refLayer ? own.map((p) => refLayer.paths.find((/** @type {any} */ q) => q.id === p.id)) : own;
     if (ref.some((p) => !p)) return { ok: false, reason: `${layerName(layer, env)} does not have the paths ${where} has in the first master; make the layers compatible first` };
     const one = part.counters.length ? null : singleStroke(ref[0], upm);
+    // Strands that would run between other ends than the first master's, or blend into the far side, are refused (#727).
+    for (const [k, path] of refLayer ? own.entries() : []) {
+      const turned = pairedElsewhere(ref[k], path, !!one && 'caps' in one);
+      if (turned) return { ok: false, reason: `the points of ${where} pair with the first master's ${turned === 'start' ? 'from another start node' : 'the other way round'} in ${layerName(layer, env)}, so its strands would not match; ${mendStart(layer, env)}` };
+    }
     if (one && 'caps' in one) {
       const stroke = strokeOf(own[0]);
       const stem = strokeStem(stroke, one.caps);
@@ -267,6 +273,34 @@ function planFlow(layer, parts, { count, params, env, where, paths, flat, overla
   const contours = lines.reduce((n, l) => n + l.length, 0);
   return { ok: true, pattern: 'flow', count, weight: round(w), inset: round(gap), stem: round(stem), contours, lines, replace: paths.map((/** @type {any} */ p) => p.id) };
 }
+
+/**
+ * Whether a later layer's path pairs with the first master's from another start, or the other way round, as its strands
+ * read it: a single stroke takes its ends by node id, so its points are put in the first master's id order; a skeleton
+ * reads the paths from their start, so there they pair by place. Null where the points differ in number, or no start
+ * pairs their nodes and handles.
+ * @param {any} ref @param {any} path @param {boolean} byId
+ */
+function pairedElsewhere(ref, path, byId) {
+  const at = new Map(path.points.map((/** @type {any} */ p) => [p.id, p]));
+  const points = byId ? ref.points.map((/** @type {any} */ p) => at.get(p.id)) : path.points;
+  if (path.points.length !== ref.points.length || points.some((/** @type {any} */ p) => !p)) return null;
+  // Nodes and handles in another order pair with none as they are: from another start they may.
+  const kinds = (/** @type {any[]} */ list) => list.map((p) => (p.kind === 'node' ? 'n' : 'h')).join('');
+  const want = kinds(ref.points), have = kinds(points);
+  if (have !== want) {
+    const k = (have + have).indexOf(want);
+    if (k < 0) return [...have].reverse().join('').repeat(2).includes(want) ? 'reversed' : null;
+    // Turned so that they line up, the path may still fit better backwards.
+    return pairingMismatch(ref, { ...path, points: [...points.slice(k), ...points.slice(0, k)] }) === 'reversed' ? 'reversed' : 'start';
+  }
+  return pairingMismatch(ref, { ...path, points });
+}
+
+/** What mends a path paired from another start: landmarks names the steps for a master, and has none for an intermediate layer. @param {any} layer @param {any} env */
+const mendStart = (layer, env) => (masterOfTarget(env.layer ?? layer.masterId) !== (env.layer ?? layer.masterId)
+  ? 'give its path the first master\'s start node and point ids, with setStartNode and renamePoints on that layer alone (scope "this")'
+  : 'landmarks names the steps that mend it');
 
 /** A path's points, by id and type, in order. @param {any} path */
 const nodesOf = (path) => path.points.map((/** @type {any} */ p) => `${p.id}${p.kind === 'node' ? '' : ' handle'}`).join(' ');

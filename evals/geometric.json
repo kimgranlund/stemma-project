@@ -6972,6 +6972,27 @@
    ]
   },
   {
+   "id": "treatment-flow-start-node",
+   "category": "treatment",
+   "request": "Start the path of n at the next node in Bold alone, then fill the n with flowing lines.",
+   "glyph": "n",
+   "calls": [
+    "propose [{\"op\":\"setStartNode\",\"glyph\":\"n\",\"master\":\"Bold\",\"scope\":\"this\",\"args\":{\"id\":\"n3\"}}]",
+    "accept",
+    "apply fillLines n --count 2 --weight 6"
+   ],
+   "expect": [
+    {
+     "result": "applied",
+     "equals": false
+    },
+    {
+     "result": "skipped.0.reason",
+     "matches": "pair with the first master's from another start node in Bold, .*; landmarks names the steps that mend it"
+    }
+   ]
+  },
+  {
    "id": "check-flow-on-intermediate",
    "category": "check",
    "request": "Fill the n with lines, give it its own drawing at weight 450 between Light and Bold, bake the lines in Light alone, then check it.",

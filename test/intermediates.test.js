@@ -2,7 +2,7 @@
 // the model and store round trip, blending through them, static instances, deleting their master.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { makeLayer, layerInView, masterOfTarget, targetLabel, targetSpelling, sourceTargets } from '../src/core/model.js';
+import { layerBounds, makeLayer, layerInView, masterOfTarget, targetLabel, targetSpelling, sourceTargets } from '../src/core/model.js';
 import { layersModel } from '../src/ui/panels/layers.js';
 import { spacingModel, spacingSteps } from '../src/ui/panels/spacingModel.js';
 import { infoModel } from '../src/ui/infoModel.js';
@@ -798,4 +798,69 @@ test('intermediates: an inline on an intermediate layer of the first master that
   s.tools.edit([{ op: 'attachTreatment', glyph: 't', args: { id: 't1', type: 'inline', target: { shape: '*' }, params: {} }, allMasters: true }], { why: 'Test' });
   assert.match(s.live(s.font.glyphs.t.intermediates.i1, 'Light~i1').skipped[0].reason, /join differently in Light~i1/);
   assert.deepEqual(s.live(s.font.glyphs.t.layers.Bold, 'Bold').skipped, [], 'the masters match each other');
+});
+
+test('intermediates: flow strands are refused where a layer\'s path starts at another node than the first master\'s, and the steps named mend it (#727)', async () => {
+  /** @param {string} m @param {number[][][]} loops */
+  const drawn = (m, loops) => makeLayer('b', m, 600, loops.map((points) => ({ closed: true, points })));
+  /** @param {any[]} list @param {number} k */
+  const from = (list, k) => [...list.slice(k), ...list.slice(0, k)];
+  const box = (/** @type {number} */ w, /** @type {number} */ h, x = 0) => [[x, x], [x + w, x], [x + w, x + h], [x, x + h]];
+  const flow = { id: 't1', type: 'fillLines', target: { shape: '*' }, params: { pattern: 'flow', count: 2, weight: 6 } };
+  const start = (/** @type {any} */ light, /** @type {any} */ bold, /** @type {any} */ mid = undefined) => {
+    const font = braceFont();
+    font.glyphs = { b: { name: 'b', unicodes: [0x62], layers: { Light: light, Bold: bold }, ...(mid ? { intermediates: { i1: mid } } : {}) } };
+    const s = createSession({ font, glyph: 'b' });
+    s.tools.edit([{ op: 'attachTreatment', glyph: 'b', args: flow, allMasters: true }], { why: 'Test' });
+    return s;
+  };
+  const why = (/** @type {any} */ s, at = 'Bold') => s.live(at === 'Bold' ? s.font.glyphs.b.layers.Bold : s.font.glyphs.b.intermediates.i1, at).skipped[0]?.reason ?? null;
+  /** The first strand's width and height. @param {any} s */
+  const size = (s, at = 'Bold') => {
+    const l = s.live(at === 'Bold' ? s.font.glyphs.b.layers.Bold : s.font.glyphs.b.intermediates.i1, at).layer, b = /** @type {any} */ (layerBounds({ ...l, paths: l.paths.slice(0, 1) }));
+    return [Math.round(b.xMax - b.xMin), Math.round(b.yMax - b.yMin)];
+  };
+  const land = (/** @type {any} */ s, /** @type {any[]} */ steps) => { const r = s.tools.edit(steps, { why: 'Mend' }); if (r.proposal) s.tools.commit(r.proposal); };
+  const light = () => drawn('Light', [box(80, 600)]);
+  // One stroke, from every other start: it drew across the bar, or its strands blended into the far side.
+  for (const k of [1, 2, 3]) {
+    const s = start(light(), drawn('Bold', [from(box(120, 600), k)]));
+    assert.match(why(s), /^the points of the glyph pair with the first master's from another start node in Bold, .*; landmarks names the steps that mend it$/);
+    const [finding] = /** @type {any} */ (await runCommand(s, 'landmarks b')).masters[0].findings;
+    land(s, finding.repair);
+    assert.deepEqual([why(s), size(s)], [null, [6, 600]], `mended from ${k}`);
+  }
+  // Its ends go by node id: a start moved with its ids still draws along the bar.
+  const moved = start(light(), drawn('Bold', [box(120, 600)]));
+  land(moved, [{ op: 'setStartNode', glyph: 'b', master: 'Bold', scope: 'this', args: { id: moved.font.glyphs.b.layers.Bold.paths[0].points[1].id } }]);
+  assert.deepEqual([why(moved), size(moved)], [null, [6, 600]]);
+  // The other way round, and with its curve at another place in the order, from another start and the other way round.
+  const slope = (/** @type {number} */ w) => [[0, 0], [w, 0], [w, 600], [0, 400]];
+  assert.match(why(start(drawn('Light', [slope(80)]), drawn('Bold', [[...slope(120)].reverse()]))), /pair with the first master's the other way round in Bold/);
+  const round = (/** @type {number} */ w) => [[0, 0], [w, 0], [w, 600], { x: w, y: 640, handle: true }, { x: 0, y: 640, handle: true }, [0, 600]].map((p) => (Array.isArray(p) ? { x: p[0], y: p[1], kind: 'node' } : { x: p.x, y: p.y, kind: 'handle' }));
+  const curved = (/** @type {string} */ m, /** @type {any[]} */ pts) => { const l = drawn(m, [pts.map((p) => [p.x, p.y])]); l.paths[0].points = l.paths[0].points.map((/** @type {any} */ q, /** @type {number} */ i) => ({ ...q, kind: pts[i].kind })); return l; };
+  assert.equal(why(start(curved('Light', round(80)), curved('Bold', round(120)))), null);
+  assert.match(why(start(curved('Light', round(80)), curved('Bold', from(round(120), 1)))), /from another start node in Bold/);
+  const bump = (/** @type {number} */ w) => { const [a, b, c, h, i, d] = round(w); return [a, b, { x: w, y: 300, kind: 'node' }, c, h, i, d]; };
+  assert.match(why(start(curved('Light', bump(80)), curved('Bold', [...bump(120)].reverse()))), /the other way round in Bold/);
+  // Curves with one, two and three nodes between them: only backwards do its nodes and handles line up at all.
+  const twist = (/** @type {number} */ w) => [...'nhhnnhhnnnhh'].map((k, i) => ({ x: Math.round(w * Math.cos((i * Math.PI) / 6)), y: Math.round(300 * Math.sin((i * Math.PI) / 6)), kind: k === 'n' ? 'node' : 'handle' }));
+  assert.match(why(start(curved('Light', twist(80)), curved('Bold', [...twist(120)].reverse()))), /the other way round in Bold/);
+  // A ring reads its paths from their start: either loop from another start is refused, with its ids or without.
+  const ring = (/** @type {string} */ m, /** @type {number} */ w, out = 0, inn = 0) => drawn(m, [from(box(w, 600), out), from([...box(w - 160, 440, 80)].reverse(), inn)]);
+  assert.equal(why(start(ring('Light', 400), ring('Bold', 440))), null);
+  for (const [out, inn] of [[1, 0], [2, 0], [3, 0], [0, 1], [0, 2]]) assert.match(why(start(ring('Light', 400), ring('Bold', 440, out, inn))), /from another start node in Bold/, `${out} ${inn}`);
+  const turned = start(ring('Light', 400), ring('Bold', 440));
+  land(turned, [{ op: 'setStartNode', glyph: 'b', master: 'Bold', scope: 'this', args: { id: turned.font.glyphs.b.layers.Bold.paths[0].points[1].id } }]);
+  assert.match(why(turned), /from another start node in Bold/);
+  // Changes a design makes draw as before: wider, narrower, slanted, and wider than tall where the first is nearly square.
+  for (const to of [box(300, 600), box(20, 600), [[0, 0], [120, 0], [320, 600], [200, 600]]]) assert.equal(why(start(light(), drawn('Bold', [to]))), null);
+  assert.equal(why(start(drawn('Light', [box(200, 220)]), drawn('Bold', [box(220, 200)]))), null);
+  // An intermediate layer: landmarks has no steps for it, so the refusal names the two operations, and they mend it.
+  const s = start(light(), drawn('Bold', [box(120, 600)]), drawn('Light', [from(box(100, 600), 1)]));
+  assert.match(why(s, 'Light~i1'), /from another start node in Light~i1 \(\{500\}\), .*; give its path the first master's start node and point ids, with setStartNode and renamePoints on that layer alone \(scope "this"\)$/);
+  const pts = s.font.glyphs.b.intermediates.i1.paths[0].points.map((/** @type {any} */ p) => p.id), want = s.font.glyphs.b.layers.Light.paths[0].points.map((/** @type {any} */ p) => p.id);
+  const only = { glyph: 'b', master: 'Light~i1', scope: 'this' };
+  land(s, [{ op: 'setStartNode', ...only, args: { id: pts[3] } }, { op: 'renamePoints', ...only, args: { path: s.font.glyphs.b.intermediates.i1.paths[0].id, map: Object.fromEntries(from(pts, 3).map((id, i) => [id, want[i]]).filter(([a, b]) => a !== b)) } }]);
+  assert.deepEqual([why(s, 'Light~i1'), size(s, 'Light~i1')], [null, [6, 600]]);
 });
