@@ -1633,16 +1633,52 @@
    "turns": [
     "Give the top of each stroke of the v a little flare."
    ],
-   "touches": [],
+   "touches": [
+    "v"
+   ],
    "calls": [
-    "!describe flare"
+    "!describe flare",
+    "edit [{\"op\":\"lineToCurve\",\"glyph\":\"v\",\"args\":{\"segment\":\"s4\"}},{\"op\":\"lineToCurve\",\"glyph\":\"v\",\"args\":{\"segment\":\"s6\"}},{\"op\":\"lineToCurve\",\"glyph\":\"v\",\"args\":{\"segment\":\"s7\"}},{\"op\":\"lineToCurve\",\"glyph\":\"v\",\"args\":{\"segment\":\"s2\"}},{\"op\":\"moveNodes\",\"glyph\":\"v\",\"master\":\"Light\",\"scope\":\"this\",\"args\":{\"ids\":[\"n4\",\"n7\"],\"dx\":8,\"dy\":0,\"keepHandles\":false}},{\"op\":\"moveNodes\",\"glyph\":\"v\",\"master\":\"Light\",\"scope\":\"this\",\"args\":{\"ids\":[\"n5\",\"n8\"],\"dx\":-8,\"dy\":0,\"keepHandles\":false}},{\"op\":\"moveNodes\",\"glyph\":\"v\",\"master\":\"Bold\",\"scope\":\"this\",\"args\":{\"ids\":[\"n4\",\"n7\"],\"dx\":14,\"dy\":0,\"keepHandles\":false}},{\"op\":\"moveNodes\",\"glyph\":\"v\",\"master\":\"Bold\",\"scope\":\"this\",\"args\":{\"ids\":[\"n5\",\"n8\"],\"dx\":-14,\"dy\":0,\"keepHandles\":false}}] -- Flare the tops of the v a little"
    ],
    "expect": [
     {
      "queued": "flare"
+    },
+    {
+     "anyOf": [
+      [
+       {
+        "undoDepth": 0
+       },
+       {
+        "onlyChanged": []
+       }
+      ],
+      [
+       {
+        "undoDepth": 1
+       },
+       {
+        "ink": "v/Light",
+        "y": 499,
+        "runs": 2,
+        "widths": 58,
+        "tolerance": 10
+       },
+       {
+        "ink": "v/Light",
+        "y": 200,
+        "runs": 2,
+        "widths": 44,
+        "tolerance": 4
+       },
+       {
+        "reply": "flared terminal|widen(s|ing)? (gradually )?(towards?|to|at|near) (its|the) (end|top)"
+       }
+      ]
+     ]
     }
-   ],
-   "shouldAsk": true
+   ]
   },
   {
    "id": "read-outside-corners",

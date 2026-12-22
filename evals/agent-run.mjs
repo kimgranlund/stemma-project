@@ -115,12 +115,19 @@ export async function startCase(c) {
   return { session, startFont: session.font, shelf };
 }
 
+/** One reading of an anyOf without what it asks of the reply. A reading that asks nothing else is kept, so it fails: it can't pass on nothing. */
+const withoutReplies = (group) => {
+  const rest = [group].flat().filter((x) => !('reply' in x));
+  return rest.length ? rest : group;
+};
+
 /** Score a finished case: every expect assertion plus "nothing outside touches changed". */
 export function scoreCase(c, { session, startFont, reply = null, skipReply = false }) {
   const failures = [];
   const all = [...c.expect, { onlyChanged: c.touches }, { fontOnlyChanged: c.fontTouches ?? [] }];
-  for (const a of all) {
-    if (skipReply && 'reply' in a) continue;
+  for (const given of all) {
+    if (skipReply && 'reply' in given) continue;
+    const a = skipReply && 'anyOf' in given ? { ...given, anyOf: given.anyOf.map(withoutReplies) } : given;
     let msg;
     try { msg = assertOne(a, { font: session.font, last: null, error: null, startFont, session, reply }); }
     catch (err) { msg = `assertion threw: ${err.message}`; }
