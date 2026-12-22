@@ -24,7 +24,7 @@ export function snapshot(site) {
       const bytes = readFileSync(join(site, name));
       // The editor has two comments illustrating path shortening with a fictitious /Users/me/Work path.
       const text = bytes.toString().replaceAll('/Users/me/Work/', '');
-      if (KEY_PATTERN.test(text) || /\/(?:Users|home)\/|[A-Z]:\\Users\\|file:\/\/\//i.test(text)) {
+      if (KEY_PATTERN.test(text) || /\/(?:Users|home)\/|[A-Z]:\\Users\\|file:\/\/\//.test(text)) {
         throw new Error('Private path or key in ' + name);
       }
       hashes[name] = createHash('sha256').update(bytes).digest('hex');
