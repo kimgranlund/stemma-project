@@ -11,6 +11,9 @@
   <link rel="stylesheet" href="../src/app.css">
   <link rel="stylesheet" href="guide.css">
   <link rel="stylesheet" href="inspect.css">
+  <link rel="stylesheet" href="coordinates.css">
+  <link rel="stylesheet" href="inventory.css">
+  <link rel="stylesheet" href="trace.css">
   <script type="module" src="guide.js"></script>
 </head>
 <body id="top">
@@ -19,7 +22,7 @@
       <a class="name" href="#top">Stemma</a>
       <nav aria-label="On this page">
         <a href="#proposal">Proposal</a><a href="#colour">Colour</a><a href="#type">Type &amp; space</a>
-        <a href="#controls">Controls</a><a href="#origins">Origins</a>
+        <a href="#controls">Controls</a><a href="#coordinates">Coordinates</a><a href="#inventory">Inventory</a><a href="#origins">Origins</a>
       </nav>
       <label>Theme <select id="theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
       <a href="../">Open editor</a>
@@ -87,6 +90,7 @@
         <p class="lead">Blue shows your selection. Purple dashes trace the agent’s proposal. The line pattern still distinguishes a suggestion from the solid outline when the hues look alike.</p>
         <div id="palette"></div>
         <p>Switch the theme above to inspect each role. Higher contrast follows your system settings. In forced colours, system colours can replace these token values.</p>
+        <div id="trace"></div>
         <details><summary>All colour roles <span id="total"></span></summary>
           <label class="filter">Filter roles <input type="search" placeholder="Try agent or handle"></label>
           <div id="roles"></div>
@@ -140,13 +144,13 @@
           <div class="measurements">
             <div><span id="size-label">Part bounds</span><code id="size"></code></div>
             <div><span id="type-label"></span><code id="part-type"></code></div>
-            <div><span>Role</span><code id="part-token"></code></div>
+            <div><span>Role</span><code><a id="part-token" href="#inventory"></a></code></div>
           </div>
           <div class="guidance">
             <div><h4>What happens</h4><p id="outcome" role="status"></p></div>
             <div><h4>Keyboard</h4><p id="keys"></p></div>
           </div>
-          <div class="sources"><a id="try-part">Open live example</a><a id="owner">Source</a><a href="./inspect-check.mjs">Inspector checks</a></div>
+          <div class="sources"><a id="try-part">Open live example</a><a id="compare-fills" href="#trace">Compare fills</a><a id="owner">Source</a><a href="./inspect-check.mjs">Inspector checks</a></div>
         </div>
       </div>
       <p id="inspect-notice" role="status"></p>
@@ -155,8 +159,27 @@
       <div class="sources"><a href="../src/ui/controls.js">Keyboard</a><a href="../src/ui/uiMaterial.js">Materials</a><a href="../src/app.css">Control styles</a></div>
     </section>
 
+    <section id="coordinates" aria-labelledby="coordinates-title">
+      <div class="kicker">05 / Workflow</div>
+      <div class="heading">
+        <h2 id="coordinates-title">Edit a coordinate</h2>
+        <p>Selection and pinned Info start on the same point in independent sessions. Compare what each keeps when you leave Y blank.</p>
+      </div>
+      <div id="coordinate-demo"></div>
+      <div class="sources"><a href="../src/ui/inspector.js">Selection</a><a href="../src/ui/infoPanel.js">Pinned Info</a><a href="../src/app.css">Field styles</a><a href="./coordinate-check.mjs">Editing checks</a></div>
+    </section>
+
+    <section id="inventory" aria-labelledby="inventory-title">
+      <div class="kicker">06 / Reference</div>
+      <div class="heading">
+        <h2 id="inventory-title">Foundation inventory</h2>
+        <p>Find a value, see where the editor uses it and check which scenes and panes you can try here.</p>
+      </div>
+      <div id="inventory-guide"></div>
+    </section>
+
     <section id="origins" class="chapter">
-      <div><div class="kicker">05 / Evidence</div><h2>Origins</h2></div>
+      <div><div class="kicker">07 / Evidence</div><h2>Origins</h2></div>
       <div>
         <p class="lead">What the editor inherited, what changed and which parts of Stemma’s identity are still open.</p>
         <p class="download-note">The linked studies and decision records download as Markdown files.</p>

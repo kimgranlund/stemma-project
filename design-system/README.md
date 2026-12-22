@@ -10,6 +10,9 @@ Run `npm start` and open [the guide](http://localhost:5173/design-system/). The 
 | What distinguishes my selection? | [Colour](index.html#colour) | [Roles and pairs](../src/ui/uiColors.js), [material](../src/ui/uiMaterial.js) | Filter for `--selection`, compare with `--agent` on the canvas, change theme |
 | Why is a button taller than its text? | [Type and space](index.html#type) | [Geometry](../src/ui/uiGeometry.js), [type decision](../docs/design/ui-geometry.md) | Compare the measured lines with the slot and insets |
 | What happens after a reply? | [Controls](index.html#controls) | [Presence](../src/ui/presence.js), [cell styles](../src/app.css) | Simulate an edit, end the reply, undo |
+| How does Apply change under the pointer? | [Fill comparison](index.html#trace) | [Button styles](../src/app.css), [colour checks](../src/ui/uiColors.js) | Compare Rest, Hover and Held in all four appearances |
+| What gets stored after Tab? | [Coordinates](index.html#coordinates) | [Selection](../src/ui/inspector.js), [Info](../src/ui/infoPanel.js) | Compare blank, incomplete and explicit zero edits in independent sessions |
+| Where is a value used? | [Inventory](index.html#inventory) | [Manifest](../src/ui/uiManifest.js), [reference scan](inventory.js) | Search by token or use and inspect the source |
 | What can carry into an identity? | [Origins](index.html#origins) | [Layout](../docs/design/screen-layout.md), [colour](../docs/design/ui-colors.md), [Noise study](../docs/design/noise-ui-study.md) | Check original scope before reusing a visual choice |
 
 ## How to extend the record
@@ -40,6 +43,14 @@ Open [Controls](index.html#controls) and search for Undo. Chat Undo only acts on
 The [inspector](inspect.js) measures the actual part before enlarging an inert copy. Bounds refer to the button, message, outline or cell itself. Focus and presence can extend beyond the box. The inspector uses [local specimens](specimens.js) with their own sample histories. Its toolbar button follows the editor recipe. The master switch is guide navigation. The [two-cell grid](cell.js) uses the editor’s grid and a simulated reply. Press Tab to enter, arrows to move focus and Space to select.
 
 Copy control link records the selected control and state, including a reversed decision or selection of o. Search text, transient focus and pointer state stay out of the link. Wide pane samples scroll within the inspector on narrow screens. To add an entry, supply its search terms, owning source, states, keyboard route and selector, then exercise its real part and link in [the inspector check](inspect-check.mjs).
+
+## Trace a value
+
+Open the role beneath a specimen to find its inventory entry. [Compare fills](index.html#trace) keeps transient states visible. Its selector changes only the source samples. The [pointer check](trace-check.mjs) reads the button in the browser and temporarily overrides each colour to distinguish aliases. The colour distances compare the two marks in sRGB and Display P3. Both fall below the project minimum in dark higher contrast.
+
+[Coordinates](coordinates.js) reads the draft, stored values and history after each real edit. Try 525, Enter, clear the field, Tab, then Undo. Check [both hosts](coordinate-check.mjs) against the editor at the same pane width. A 160 px pane reproduces the editor’s tight fit. Use the internal scroller for wider examples on a narrow screen.
+
+The [inventory check](inventory-check.mjs) compares exact foundation IDs and scoped scene and pane IDs with their owners. The scan samples direct references in selected sources. Review gaps include four tokens without a match and one used only by the guide in this scan. Check further before removing anything. A surface link demonstrates just the named detail.
 
 ## Checks
 

@@ -179,7 +179,12 @@ function measure() {
   byId('size').textContent = +rect.width.toFixed(2) + ' × ' + +rect.height.toFixed(2) + ' px';
   byId('type-label').textContent = id === 'ghost' ? 'Stroke / dash' : 'Text / line';
   byId('part-type').textContent = id === 'ghost' ? style.strokeWidth + ' / ' + style.strokeDasharray : style.fontSize + ' / ' + style.lineHeight;
-  byId('part-token').textContent = message ? '--muted' : id === 'ring' && state === 'idle' ? (extra === 'o' ? '--raised-face' : '--accent') : c.role;
+  const solid = target.matches('button.primary');
+  byId('compare-fills').hidden = !solid;
+  const token = byId('part-token');
+  token.textContent = token.dataset.foundation = solid && target.matches(':active') ? '--solid-pressed-face'
+    : solid && target.matches(':hover') ? '--solid-hover-face'
+    : message ? '--muted' : id === 'ring' && state === 'idle' ? (extra === 'o' ? '--raised-face' : '--accent') : c.role;
 
   const detail = byId('detail-copy');
   const area = detail.parentElement;
@@ -229,7 +234,9 @@ export function mountInspector() {
   const changes = new MutationObserver(schedule);
   changes.observe(root, { attributes: true, childList: true, subtree: true });
   changes.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-  for (const type of ['focusin', 'focusout', 'pointerover', 'pointerout', 'pointerdown', 'pointerup']) root.addEventListener(type, schedule);
+  for (const type of ['focusin', 'focusout', 'pointerover', 'pointerout', 'pointerdown']) root.addEventListener(type, schedule);
+  // A press can end outside the specimen. Clear the held material there too.
+  for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, schedule);
   for (const query of ['(prefers-color-scheme: dark)', '(prefers-contrast: more)', '(forced-colors: active)']) {
     matchMedia(query).addEventListener('change', schedule);
   }

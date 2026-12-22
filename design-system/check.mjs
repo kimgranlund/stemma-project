@@ -4,6 +4,9 @@ import { chromium } from 'playwright';
 import { createAppServer } from '../scripts/serve.mjs';
 import { checkInspector } from './inspect-check.mjs';
 import { checkReview } from './review-check.mjs';
+import { checkCoordinates } from './coordinate-check.mjs';
+import { checkInventory } from './inventory-check.mjs';
+import { checkTrace } from './trace-check.mjs';
 import { checkHosts } from './host-check.mjs';
 import { COLORS } from '../src/ui/uiColors.js';
 
@@ -22,14 +25,14 @@ try {
   await page.goto(base + '/design-system/');
   const outline = () => page.locator('#outline .outline').first().getAttribute('d');
   const before = await outline();
-  const suggestion = await page.locator('.ghost').getAttribute('d');
+  const suggestion = await page.locator('#proposal .ghost').getAttribute('d');
   assert.notEqual(before, suggestion);
-  assert.equal(await page.locator('.node.selected').count(), 2);
+  assert.equal(await page.locator('#proposal .node.selected').count(), 2);
   await page.focus('#proposal [data-act=accept]');
   await page.keyboard.press('Enter');
   await page.waitForSelector('#proposal [data-act=undo]:focus');
   assert.equal(await outline(), suggestion);
-  assert.equal(await page.locator('.ghost').count(), 0);
+  assert.equal(await page.locator('#proposal .ghost').count(), 0);
   await page.keyboard.press('Space');
   await page.waitForSelector('#reset:focus');
   assert.equal(await outline(), before);
@@ -89,7 +92,7 @@ try {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width, 'horizontal overflow');
     // Give the renderer its ResizeObserver callback before measuring the transformed outline.
     await page.waitForFunction(() => {
-      const svg = document.querySelector('.stage');
+      const svg = document.querySelector('#proposal .stage');
       const r = svg.getBoundingClientRect();
       const box = svg.querySelector('.ghost').getBoundingClientRect();
       return box.width > 0 && box.left >= r.left && box.right <= r.right && box.top >= r.top && box.bottom <= r.bottom;
@@ -100,7 +103,7 @@ try {
   assert.equal(await outline(), before);
   await page.emulateMedia({ forcedColors: 'active' });
   await page.waitForSelector('#theme:disabled');
-  for (const link of await page.locator('a').evaluateAll(links => links.map(a => a.href))) {
+  for (const link of new Set(await page.locator('a').evaluateAll(links => links.map(a => a.href)))) {
     const url = new URL(link);
     if (url.hash) assert.equal(await page.locator(url.hash).count(), 1, link);
     else assert.equal((await page.request.get(link)).status(), 200, link);
@@ -109,6 +112,9 @@ try {
   await checkReview(browser, base);
   await checkInspector(browser, base);
   await checkHosts(browser, base);
+  await checkTrace(browser, base);
+  await checkCoordinates(browser, base);
+  await checkInventory(browser, base);
   console.log('Design system passed in Chromium ' + browser.version());
 } finally {
   await browser.close();
