@@ -26,7 +26,7 @@ import { inkOutline } from '../pathops/index.js';
 import { resolveLength } from './inkTrap.js';
 import { strokeOf, capsOf, endsStay, strokeStem, flowStrands, strandOutline, crossesOut, branchStrands, trimmed } from './flowLines.js';
 import { skeletonOf, signature } from './skeleton.js';
-import { firstLayer, layerName } from './firstMaster.js';
+import { firstLayer, layerName, movedPaths, oddFirst } from './firstMaster.js';
 import { hatchParts, hatchStem } from './hatchLines.js';
 
 /** @import { Vec } from '../core/types.js' */
@@ -79,8 +79,12 @@ function paramsFor(params) {
 function deps(params, env, layer) {
   if ((params.pattern ?? 'flow') !== 'flow') return [];
   const first = firstLayer(layer, env);
-  return first ? [first] : [];
+  if (!first) return [];
+  return comparedWithAll.has(layer) ? Object.values(env.glyphs[layer.glyph].layers).filter((l) => l !== layer) : [first];
 }
+
+/** The layers whose refusal says which master is the odd one out, which every master's drawing decides, so an edit in any of them reads it again. @type {WeakSet<any>} */
+const comparedWithAll = new WeakSet();
 
 /** The shape a target id names: '*' or a path id. */
 const shapeOf = (/** @type {string} */ target) => (target.startsWith('shape:') ? target.slice(6) : target);
@@ -183,7 +187,7 @@ function planHatch(parts, params, env, where, paths) {
  * The flow pattern: count strands along each stroke. A part that is one stroke with two ends
  * runs its strands between its walls (flowLines.js); any other part (a junction, a bowl, a
  * counter, a bend that turns a corner) is read as a skeleton and its strands run along each
- * branch (skeleton.js). Which way a part is read, and a single stroke's ends, come from the
+ * branch (skeleton.js). Which way a part is read, the order of the parts, and a single stroke's ends come from the
  * glyph's first master, so every master draws the same strands; a master whose skeleton differs
  * from the first master's is not drawn, and says why.
  * @param {any} layer
@@ -195,6 +199,17 @@ function planFlow(layer, parts, { count, params, env, where, paths, flat, overla
   const upm = unitsPerEmOf(env);
   const refLayer = firstLayer(layer, env);
   const shape = { spacing: upm / SKELETON_SPACING, reach: upm / 100 };
+  if (refLayer) {
+    const reason = elsewhere(layer, refLayer, env, paths);
+    if (reason) return { ok: false, reason };
+  }
+  // Strands pair by their order, so the parts, and the counters of each, go in the order the first master has their paths
+  // (by id) in every layer. By size, two bars of about one size can come one way in Light and the other in Bold (#727).
+  const at = new Map((refLayer ?? layer).paths.map((/** @type {any} */ p, /** @type {number} */ i) => [p.id, i]));
+  const rank = new Map(flat.map((poly, i) => [poly, at.get(paths[i].id) ?? at.size + i]));
+  const byRank = (/** @type {Vec[]} */ a, /** @type {Vec[]} */ b) => /** @type {number} */ (rank.get(a)) - /** @type {number} */ (rank.get(b));
+  parts.sort((a, b) => byRank(a.outer, b.outer));
+  for (const part of parts) part.counters.sort(byRank);
   /** @type {any[]} */
   const pieces = [];
   // A single stroke takes its ends from the first master by node id. Where this layer lacks one of them, or its nodes
@@ -220,7 +235,12 @@ function planFlow(layer, parts, { count, params, env, where, paths, flat, overla
     const turned = refLayer ? own.map((path, k) => pairedElsewhere(ref[k], path, single)) : [];
     const sk = single ? null : skeletonOf(own, shape);
     if (turned.some(Boolean) && (!sk || !readsAlike(ref, own, turned, sk, shape))) {
-      return { ok: false, reason: `the points of ${where} pair with the first master's ${turned.includes('reversed') ? 'the other way round' : turned.includes('start') ? 'from another start node' : 'by place but not by id'} in ${layerName(layer, env)}, so its strands may run between other ends; ${mendStart(layer, env, turned)}` };
+      const odd = compareAll(layer, env, (other) => own.every((path) => {
+        const q = other.paths.find((/** @type {any} */ x) => x.id === path.id);
+        return q?.points.length === path.points.length && !pairedElsewhere(q, path, single);
+      }));
+      const how = turned.includes('reversed') ? 'the other way round' : turned.includes('start') ? 'from another start node' : 'by place but not by id', name = layerName(layer, env);
+      return { ok: false, reason: `the points of ${where} pair with ${odd ? `those of ${name} and most other masters ${how} in ${odd}, the first master, so the strands of the others` : `the first master's ${how} in ${name}, so its strands`} may run between other ends; ${mendStart(layer, env, turned, odd)}` };
     }
     if (one && 'caps' in one) {
       const stroke = strokeOf(own[0]);
@@ -333,11 +353,49 @@ function readsAlike(ref, own, turned, now, shape) {
   });
 }
 
-/** What mends the pairing on that layer alone; landmarks shows where a master's path should start, and reads no intermediate layer. @param {any} layer @param {any} env @param {Turned[]} turned */
-function mendStart(layer, env, turned) {
-  const moved = turned.some((t) => t && t !== 'ids'), target = env.layer ?? layer.masterId;
+/** oddFirst, noting that the refusal then follows every master's drawing. @param {any} layer @param {any} env @param {(other: any) => boolean} alike */
+function compareAll(layer, env, alike) {
+  comparedWithAll.add(layer);
+  return oddFirst(layer, env, alike);
+}
+
+/**
+ * Why a later layer's strands would pair with another part's: its paths, paired with the first master's by id, lie where
+ * others of them do (movedPaths), or the shape's lines would take another place among the paths that are left. Null
+ * where neither is so. A layer whose paths only stand in another order, each with the first master's ids, still draws:
+ * the strands follow the ids.
+ * @param {any} layer @param {any} refLayer @param {any} env @param {any[]} covered the shape's paths
+ */
+function elsewhere(layer, refLayer, env, covered) {
+  const shut = (/** @type {any} */ l) => l.paths.filter((/** @type {any} */ p) => p.closed);
+  /** The closed paths two layers share, by id, in this layer's order. @param {any} other */
+  const shared = (other) => {
+    const byId = new Map(shut(other).map((/** @type {any} */ p) => [p.id, p])), own = shut(layer).filter((/** @type {any} */ p) => byId.has(p.id));
+    return { own, ref: own.map((/** @type {any} */ p) => byId.get(p.id)) };
+  };
+  const strays = (/** @type {any[]} */ ref, /** @type {any[]} */ own) => [...movedPaths(ref, own)].some((k) => covered.includes(own[k]));
+  const moved = (/** @type {any} */ other) => { const { own, ref } = shared(other); return strays(ref, own); };
+  const ids = new Set(covered.map((p) => p.id)), place = (/** @type {any} */ l) => l.paths.findIndex((/** @type {any} */ p) => ids.has(p.id));
+  const shifted = (/** @type {any} */ other) => place(layer) !== place(other) && layer.paths.length === other.paths.length && layer.paths.every((/** @type {any} */ p) => other.paths.some((/** @type {any} */ q) => q.id === p.id));
+  const byId = moved(refLayer);
+  if (!byId && !shifted(refLayer)) return null;
+  const odd = compareAll(layer, env, (other) => !moved(other) && !shifted(other)), name = layerName(layer, env);
+  // Where the order is right already, only the ids name other parts.
+  const own = shut(layer), ref = shut(refLayer), order = !byId || own.length !== ref.length || strays(ref, own);
+  const ops = [...(order ? ['setPathOrder'] : []), ...(byId ? ['renamePoints'] : [])].join(' and ');
+  const what = order ? 'come in another order' : 'have other ids', give = [...(order ? ['order'] : []), ...(byId ? ['ids'] : [])].join(' and ');
+  // landmarks reads no intermediate layer, and says nothing of ids alone.
+  const target = env.layer ?? layer.masterId, hint = order && masterOfTarget(target) === target;
+  return odd
+    ? `the paths of the glyph ${what} in ${odd}, the first master, than in ${name} and most other masters, so the strands of the others would pair with another part's; give the paths of ${odd} the ${give} they have in ${name}, with ${ops} on ${odd} alone (scope "this")${hint ? `; landmarks with ${name} as its reference shows the order` : ''}`
+    : `the paths of the glyph ${what} in ${name} than in the first master, so its strands would pair with another part's; give them the first master's ${give}, with ${ops} on that layer alone (scope "this")${hint ? '; landmarks shows the order' : ''}`;
+}
+
+/** What mends the pairing on one layer alone, this one or the first master when it is the odd one out; landmarks shows where a master's path should start, and reads no intermediate layer. @param {any} layer @param {any} env @param {Turned[]} turned @param {string | null} odd */
+function mendStart(layer, env, turned, odd) {
+  const moved = turned.some((t) => t && t !== 'ids'), target = env.layer ?? layer.masterId, name = layerName(layer, env);
   const ops = [...(turned.includes('reversed') ? ['reversePath'] : []), ...(moved ? ['setStartNode'] : []), 'renamePoints'];
-  return `give its path the first master's ${moved ? 'start node and point ids' : 'point ids'}, with ${ops.join(', ').replace(/, ([^,]*)$/, ' and $1')} on that layer alone (scope "this")${moved && masterOfTarget(target) === target ? '; landmarks shows where it should start' : ''}`;
+  return `give its path ${odd ? `${name}'s` : "the first master's"} ${moved ? 'start node and point ids' : 'point ids'}, with ${ops.join(', ').replace(/, ([^,]*)$/, ' and $1')} on ${odd ?? 'that layer'} alone (scope "this")${moved && masterOfTarget(target) === target ? `; landmarks${odd ? ` with ${name} as its reference` : ''} shows where it should start` : ''}`;
 }
 
 /** A path's points, by id and type, in order. @param {any} path */
