@@ -63,10 +63,14 @@ Eval cases. `geometric.json` holds requests with reference calls and assertions 
 | `numeral-screen.json` |  |
 | `numeral-sources.csv` |  |
 | `phrase-benchmark.mjs` | Audit the sealed phrases-v1/ benchmark (#819) before any mapper runs. |
+| `phrase-controls.mjs` | Mutation controls for #823. |
+| `phrase-host.mjs` | Exercise the production worker, in-memory project store and compact answer service. |
+| `phrase-proof.mjs` | Compare complete worker proofs and every page to the sealed phrase oracle (#823). |
 | `render-run.mjs` | Opt-in live comparison, or replay of an independent designer's proposals, outside CI. |
 | `render-score.mjs` | Fit each silhouette once, preserving width/height. |
 | `render-study.json` |  |
 | `render-study.mjs` | A paired experiment on the chat edit path. |
 | `render-study.png` |  |
+| `verify-phrases.mjs` | Offline integrated evaluation of phrases-v1 (#823). |
 
 <!-- end of generated part -->
