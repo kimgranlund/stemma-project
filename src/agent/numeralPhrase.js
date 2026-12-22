@@ -136,7 +136,8 @@ function details(tokens, intent, digits, choice) {
 /** @param {Token[]} tokens @param {string} choice */
 function parse(tokens, choice) {
   const words = tokens.map(t => t.word);
-  const verb = words[0];
+  // A complete label like “apply treatments” is a bare definition.
+  const verb = senses(label(tokens)).length ? '' : words[0];
   if (verb === 'find') {
     const i = article(words[1]) ? 2 : 1;
     if (!digit(words[i])) return reject('digit');

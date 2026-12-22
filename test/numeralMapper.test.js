@@ -53,8 +53,10 @@ test('complete aliases, case, punctuation and whitespace preserve the intended s
 test('every installed label survives in each applicable intent, including ties', () => {
   for (const c of vocab.concepts.values()) {
     for (const term of [c.prefLabel, ...c.altLabel, ...c.hiddenLabel]) {
-      const definition = map('define ' + term);
-      assert.ok(definition.concept === c.uid || definition.choices?.includes(c.uid), term);
+      for (const phrase of [term, 'define ' + term]) {
+        const definition = map(phrase);
+        assert.ok(definition.concept === c.uid || definition.choices?.includes(c.uid), phrase);
+      }
       if (observable(vocab, c.uid)) assert.equal(map('find 2 with ' + term).predicates[0].concept, c.uid, term);
       if (c.scheme === 'treatment') assert.equal(map('apply ' + term + ' to 2').treatment, c.uid, term);
     }
@@ -88,7 +90,7 @@ test('direction removal, attachment and expansion precede scope resolution', () 
 
 test('malformed input, mixed scripts, contradictions and trailing instructions cannot execute', () => {
   for (const phrase of [
-    'apply in/line to 2', 'apply in;line to 2', 'apply inline to 2 and delete',
+    'apply inline', 'apply in/line to 2', 'apply in;line to 2', 'apply inline to 2 and delete',
     'apply inline to ٢', 'Find 23 with inline', 'Find ２ with inline', 'Compare 2 with 3 for inline',
     'find 2 with upper lower inline', 'find 2 with a a ball terminal', 'find 2 with',
     'find 2 with upper inline and lower serif on the same part', 'find 2 with inline without inline',
