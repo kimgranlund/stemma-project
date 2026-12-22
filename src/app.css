@@ -197,7 +197,7 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 .glyph-cells { --rows: 0; --cols: 1; position: relative; gap: var(--gutter); block-size: calc(var(--rows) * (var(--cell-h) + var(--gutter)) - var(--gutter)); }
 .glyph-cells-pane { --cell-min: calc(var(--thumb-sm) + 2 * var(--inset)); --cell-h: calc(2 * var(--border) + 2 * var(--inset) + var(--thumb-sm) + var(--composite-edge) + var(--line-ui)); }
 .glyph-cells-grid { --cell-min: var(--thumb-lg); --cell-h: calc(2 * var(--border) + 2 * var(--inset) + var(--thumb-md) + 2 * var(--composite-edge) + 2 * var(--line-ui)); }
-.glyph-cells-list { --gutter: var(--gap-label); --cell-min: 100%; --cell-h: calc(2 * var(--border) + var(--control-h)); }
+.glyph-cells-list { --gutter: var(--gap-label); --mark-w: var(--focus-w); --cell-min: 100%; --cell-h: calc(2 * var(--border) + var(--control-h)); }
 .glyph-cells-probe { position: absolute; inset-block-start: 0; inset-inline-start: 0; inline-size: var(--cell-min); block-size: var(--cell-h); visibility: hidden; pointer-events: none; }
 .glyph-cells-row { --r: 0; position: absolute; inset-inline: 0; inset-block-start: calc(var(--r) * (var(--cell-h) + var(--gutter))); display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: var(--gutter); }
 .glyph-cell { display: flex; flex-direction: column; align-items: center; gap: var(--composite-edge); padding: var(--inset); block-size: var(--cell-h); min-inline-size: 0; border: var(--border) solid var(--button-edge, var(--raised-edge)); border-radius: var(--radius); background: var(--button-face, var(--raised-face)); cursor: pointer; }
@@ -215,17 +215,24 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
    so it reads beside the selected cell's accent and the focus ring inside it. While the answer runs the ring is
    solid; when it ends the solid ring fades over --dur-agent-fade (at once under reduced motion) to a dashed one, the
    agent's dash on the canvas, which stays until the next typed request. The ring stands off the border by no more than
-   half the gutter allows, so two rings side by side never touch at a small root size. In the list's narrow gutter it lies on the
-   row's own edge, which is clear there. Two pseudo-elements, so the fade is opacity alone
+   half the gutter allows, so two rings side by side never touch at a small root size, and it thins
+   where it would lie on the cell's border. In the list's narrow gutter it keeps its width (--mark-w) and lies on the row's
+   own edge, which is clear there. Two pseudo-elements, so the fade is opacity alone
    and a cell the list draws again starts as it ends, with nothing to replay. Adapted from noise's
    ui/patterns/presence.css (commit 255a03ea): its ring on a pseudo-element and its fade by a transition. */
 :is(.glyph-cell, .grid-cell)[data-agent-mark]::before, :is(.glyph-cell, .grid-cell)[data-agent-mark]::after {
-  content: ""; position: absolute; inset: calc(-1 * min(2 * var(--border) + var(--focus-w), (var(--gutter) + var(--border)) / 2)); pointer-events: none;
-  border: var(--focus-w) solid var(--agent); border-radius: calc(var(--radius) + var(--border) + var(--focus-w));
+  --mark-off: min(2 * var(--border) + var(--focus-w), (var(--gutter) + var(--border)) / 2); content: ""; position: absolute; inset: calc(-1 * var(--mark-off)); pointer-events: none;
+  border: var(--mark-w, min(var(--focus-w), var(--mark-off) - var(--border))) solid var(--agent); border-radius: calc(var(--radius) + var(--border) + var(--focus-w));
 }
 :is(.glyph-cell, .grid-cell)[data-agent-mark]::after { border-style: dashed; }
 :is(.glyph-cell, .grid-cell)[data-agent-mark]::before { opacity: 0; transition: opacity var(--dur-agent-fade) ease-out; }
 :is(.glyph-cell, .grid-cell)[data-agent-mark="running"]::before { opacity: 1; transition-duration: 0s; }
+/* A row for a glyph (the Table's, a find's match) has the same mark round its name: rows touch and their edge is the
+   focus ring's. An outline for the dashes and a shadow for the solid ring, in one band and not positioned, so a row that
+   scrolls under the Table's header stays under it. */
+[data-agent-mark] .row-name { padding-inline: var(--composite-edge); margin-inline: calc(-1 * var(--composite-edge)); border-radius: var(--radius-inner); outline: var(--focus-w) dashed var(--agent); box-shadow: 0 0 0 var(--focus-w) transparent; transition: box-shadow var(--dur-agent-fade) ease-out; }
+[data-agent-mark="running"] .row-name { box-shadow: 0 0 0 var(--focus-w) var(--agent); transition-duration: 0s; }
+.pane-row > [data-agent-mark] > .row-name { flex: 0 1 auto; margin-inline-end: auto; } /* the ring is round the name, not the space after it */
 /* The Glyphs pane as a list: the same cells in one column, each a quiet row of thumbnail, name and code point. */
 .glyph-cells-list .glyph-cell { --button-face: transparent; --button-edge: transparent; flex-direction: row; gap: var(--text-edge); padding: 0 var(--text-edge); }
 .glyph-cells-list .glyph-cell svg { flex: none; inline-size: calc(2 * var(--slot)); block-size: 100%; }
@@ -875,6 +882,9 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
   :is(.glyph-cell, .grid-cell)[aria-selected="true"] .cell-label { border-color: HighlightText; }
   /* The presence ring is outside the cell, on the page's Canvas, so it is CanvasText there, selected or not. */
   :is(.glyph-cell, .grid-cell)[data-agent-mark]::before, :is(.glyph-cell, .grid-cell)[data-agent-mark]::after { forced-color-adjust: none; border-color: CanvasText; }
+  /* Round a row's name it is the name's own colour, so HighlightText on a selected row; no shadow, so solid by its style. */
+  [data-agent-mark] .row-name { outline-color: currentColor; box-shadow: none; }
+  [data-agent-mark="running"] .row-name { outline-style: solid; }
   .menu-items button:hover, .rail button:hover, .ghost-btn:hover { outline: var(--border) solid ButtonText; outline-offset: calc(-1 * var(--border)); }
   /* A disabled solid is not chosen: it drops Highlight for the system's disabled text. */
   button.primary:disabled { forced-color-adjust: auto; background: ButtonFace; color: GrayText; border-color: GrayText; }

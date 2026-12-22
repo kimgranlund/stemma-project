@@ -21,7 +21,7 @@ import { masterById, layerShown, masterOfTarget } from '../core/model.js';
 import { escapeHtml } from '../core/html.js';
 import { LABEL_NAMES, labelCss } from '../core/glyphProperties.js';
 import { childController } from './redraw.js';
-import { turnMarks, MARK_NOTE } from './presence.js';
+import { turnMarks, showMark } from './presence.js';
 
 /** Cells and SVG strings built since the page loaded: the smoke reads them to hold the window to its count. */
 export const cellCounts = { cells: 0, svgs: 0 };
@@ -395,13 +395,7 @@ export function mountGlyphCells({ session, host, scroller, kind, label, select, 
     const says = (labelCss(g.label) ? `${name} (${LABEL_NAMES[g.label]} label)` : name) + (kind === 'grid' ? ': click to select, double-click or Enter to open' : '');
     // The cell carries the glyph's stable id beside its name, the address a presence mark and a script read.
     if (g.id && cell.dataset.id !== g.id) cell.dataset.id = g.id;
-    // Marked by id, so a glyph the answer renamed keeps its mark. The description holds the whole tooltip, the note
-    // after it, since a description replaces the title for a screen reader.
-    const mark = marks.of(g.id);
-    const tip = mark ? `${says}. ${MARK_NOTE}` : says;
-    if (cell.title !== tip) cell.title = tip;
-    if (cell.dataset.agentMark !== (mark ?? undefined)) { if (mark) cell.dataset.agentMark = mark; else delete cell.dataset.agentMark; }
-    if ((cell.getAttribute('aria-description') ?? '') !== (mark ? tip : '')) { if (mark) cell.setAttribute('aria-description', tip); else cell.removeAttribute('aria-description'); }
+    showMark(cell, marks.of(g.id), says); // by id, so a glyph the answer renamed keeps its mark
     if (/** @type {any} */ (cell).drawn !== html) { cell.innerHTML = html; /** @type {any} */ (cell).drawn = html; }
     const sel = String(name === s.glyph);
     if (cell.getAttribute('aria-selected') !== sel) cell.setAttribute('aria-selected', sel);
