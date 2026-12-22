@@ -136,6 +136,18 @@ test('a drag frame under live flow strands in a later master whose path starts e
   assert.ok(ms < RING_FLOW_MS, `live strands from another start took ${ms.toFixed(2)} ms a frame (median), over the ${RING_FLOW_MS} ms budget`);
 });
 
+test('a drag frame under live flow strands on many parts in a later master (#727), whose order is compared with the first\'s, redraws them inside the budget', async (t) => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  s.tools.edit([{ op: 'createGlyph', args: { glyph: 'g' } }, ...Array.from({ length: 36 }, (_, i) => ({ op: 'addPath', glyph: 'g', args: { points: [[0, 0], [30, 0], [30, 60], [0, 60]].map(([x, y]) => [x + (i % 6) * 80, y + Math.floor(i / 6) * 100]), closed: true }, allMasters: true }))], { why: 'Dashes' });
+  await runCommand(s, 'apply fillLines g --pattern flow --count 2 --weight 4');
+  const master = 'm-bold', layer = s.font.glyphs.g.layers[master];
+  assert.equal(s.live(layer, master).applied.length, 1, 'the dashes carry live strands');
+  const node = layer.paths[0].points[0].id;
+  const ms = frameMedian(layer, (i) => ({ op: 'moveNodes', args: { ids: [node], dx: i % 2 ? -1 : 1, dy: 0 } }), (l) => assert.equal(s.live(l, master).applied.length, 1));
+  t.diagnostic(`live flow strands on 36 parts of a later master: ${ms.toFixed(2)} ms a frame`);
+  assert.ok(ms < BUDGET_MS, `live strands on 36 parts took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
+});
+
 test('a drag frame on an o hatched with live lines (#499) redraws them inside the budget', async () => {
   const s = createSession({ font: createSampleFont(), glyph: 'o' });
   await runCommand(s, 'apply fillLines o --pattern hatch --angle 30');

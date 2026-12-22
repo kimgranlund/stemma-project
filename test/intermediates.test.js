@@ -899,3 +899,118 @@ test('intermediates: flow strands are refused where a layer\'s path starts at an
   land(s, [{ op: 'setStartNode', ...only, args: { id: pts[3] } }, { op: 'renamePoints', ...only, args: { path: s.font.glyphs.b.intermediates.i1.paths[0].id, map: Object.fromEntries(from(pts, 3).map((id, i) => [id, want[i]]).filter(([a, b]) => a !== b)) } }]);
   assert.deepEqual([why(s, 'Light~i1'), size(s, 'Light~i1')], [null, [6, 600]]);
 });
+
+/** A session on b, drawn as the loops given for Light, Bold and, when there are more, Black, with live flow strands on a shape of it. */
+function flowSession(/** @type {any[]} */ [light, bold, black], shapes = ['*'], /** @type {any} */ mid = undefined) {
+  const font = Object.assign(braceFont(), { settings: { font: {} } }); // kept from edit to edit, so a drawing is kept too
+  const drawn = (/** @type {string} */ m, /** @type {number[][][]} */ loops) => makeLayer('b', m, 600, loops.map((points) => ({ closed: true, points })));
+  if (black) font.masters.push({ id: 'Black', name: 'Black', location: { wght: 900 }, metrics: { ...metrics } });
+  font.glyphs = { b: { name: 'b', unicodes: [0x62], layers: { Light: drawn('Light', light), Bold: drawn('Bold', bold), ...(black ? { Black: drawn('Black', black) } : {}) }, ...(mid ? { intermediates: { i1: drawn('Light', mid) } } : {}) } };
+  const s = createSession({ font, glyph: 'b' });
+  s.tools.edit(shapes.map((shape, i) => ({ op: 'attachTreatment', glyph: 'b', args: { id: `t${i + 1}`, type: 'fillLines', target: { shape }, params: { pattern: 'flow', count: 1, weight: 6 } }, allMasters: true })), { why: 'Test' });
+  const at = (/** @type {string} */ m) => (m.includes('~') ? s.font.glyphs.b.intermediates.i1 : s.font.glyphs.b.layers[m]);
+  return {
+    s,
+    layer: at,
+    live: (/** @type {string} */ m) => s.live(at(m), m),
+    why: (/** @type {string} */ m) => s.live(at(m), m).skipped[0]?.reason ?? null,
+    /** Each strand's middle, in the order they are drawn, which is how they pair. @param {string} m */
+    middles: (m) => s.live(at(m), m).layer.paths.map((/** @type {any} */ p) => { const b = /** @type {any} */ (layerBounds({ paths: [p] })); return [Math.round((b.xMin + b.xMax) / 2), Math.round((b.yMin + b.yMax) / 2)]; }),
+    land: (/** @type {any[]} */ steps) => { const r = s.tools.edit(steps, { why: 'Mend' }); if (r.proposal) s.tools.commit(r.proposal); },
+  };
+}
+const boxAt = (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ w, /** @type {number} */ h) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+
+test('fill lines: flow strands pair part by part in the paths\' own order, whichever part is the larger in each master (#727)', async () => {
+  // An equals sign: the bars come lower first in both masters, but the lower one is the larger in Light and the smaller in Bold.
+  const equals = flowSession([[boxAt(50, 100, 402, 60), boxAt(50, 300, 400, 60)], [boxAt(50, 80, 400, 100), boxAt(50, 280, 402, 100)]]);
+  assert.deepEqual(equals.middles('Light'), [[251, 130], [250, 330]]);
+  assert.deepEqual(equals.middles('Bold'), [[250, 130], [251, 330]]);
+  const half = /** @type {any} */ (glyphAt(equals.s.font, 'b', { wght: 500 }, { axes: designAxes(equals.s.font), draw: (l, m) => equals.s.live(l, m).layer })).layer;
+  assert.deepEqual(half.paths.map((/** @type {any} */ p) => Math.round(/** @type {any} */ (layerBounds({ paths: [p] })).yMin)), [127, 327], 'each strand stays in its bar half way');
+  // Bold's paths put in another order, ids and all: the strands follow the ids, for two bars and for the two counters of a B.
+  equals.land([{ op: 'setPathOrder', glyph: 'b', master: 'Bold', scope: 'this', args: { order: equals.layer('Bold').paths.map((/** @type {any} */ p) => p.id).reverse() } }]);
+  assert.deepEqual([equals.why('Bold'), equals.middles('Bold')], [null, [[250, 130], [251, 330]]]);
+  const eight = (/** @type {number} */ w) => [boxAt(0, 0, 400, 700), [...boxAt(w, w, 400 - 2 * w, 300 - w)].reverse(), [...boxAt(w, 300 + w, 400 - 2 * w, 400 - 2 * w)].reverse()];
+  const plain = flowSession([eight(60), eight(70)]), turned = flowSession([eight(60), eight(70)]);
+  const [outer, low, high] = turned.layer('Bold').paths.map((/** @type {any} */ p) => p.id);
+  turned.land([{ op: 'setPathOrder', glyph: 'b', master: 'Bold', scope: 'this', args: { order: [outer, high, low] } }]);
+  assert.equal(plain.why('Bold'), null);
+  const drawnAt = (/** @type {any} */ b) => b.live('Bold').layer.paths.map((/** @type {any} */ p) => p.points.map((/** @type {any} */ q) => [q.x, q.y]));
+  assert.deepEqual(drawnAt(turned), drawnAt(plain));
+  // Filled bar by bar, the lines take each path's place, which then differs; the order alone mends it.
+  const each = flowSession([[boxAt(50, 100, 400, 60), boxAt(50, 300, 400, 60)], [boxAt(50, 80, 400, 100), boxAt(50, 280, 400, 100)]], equals.layer('Light').paths.map((/** @type {any} */ p) => p.id));
+  assert.equal(each.why('Bold'), null);
+  const order = each.layer('Bold').paths.map((/** @type {any} */ p) => p.id);
+  each.land([{ op: 'setPathOrder', glyph: 'b', master: 'Bold', scope: 'this', args: { order: [...order].reverse() } }]);
+  assert.match(each.why('Bold'), /^the paths of the glyph come in another order in Bold than in the first master, .*; give them the first master's order, with setPathOrder on that layer alone \(scope "this"\)/);
+  each.land([{ op: 'setPathOrder', glyph: 'b', master: 'Bold', scope: 'this', args: { order } }]);
+  assert.equal(each.why('Bold'), null);
+});
+
+test('fill lines: flow strands are refused where a layer\'s paths come in another order than the first master\'s, and the steps named mend it (#727)', async () => {
+  const dot = (/** @type {number} */ w) => boxAt(100 - w / 2, 600, w, 100), stem = (/** @type {number} */ w) => boxAt(100 - w / 2, 0, w, 500);
+  const told = /^the paths of the glyph come in another order in Bold than in the first master, so its strands would pair with another part's; give them the first master's order and ids, with setPathOrder and renamePoints on that layer alone \(scope "this"\); landmarks shows the order$/;
+  // The dot and stem of an i, two bars and a row of three, with the ids a file gives, by place.
+  const row = (/** @type {number} */ w) => [0, 200, 400].map((x) => boxAt(x, 0, w, 500));
+  const cases = { i: [[dot(120), stem(80)], [stem(120), dot(160)]], bars: [row(60).slice(1), row(100).slice(1).reverse()], row: [row(60), [row(100)[1], row(100)[2], row(100)[0]]] };
+  for (const [name, [light, bold]] of Object.entries(cases)) {
+    const b = flowSession([light, bold]);
+    assert.equal(b.why('Light'), null, name);
+    assert.match(b.why('Bold'), told, name);
+    const [finding] = /** @type {any} */ (await runCommand(b.s, 'landmarks b')).masters[0].findings;
+    b.land(finding.repair);
+    assert.equal(b.why('Bold'), null, `${name} mended`);
+    b.middles('Bold').forEach(([x, y], k) => { const [u, v] = b.middles('Light')[k]; assert.ok(Math.hypot(x - u, y - v) < 60, `${name}: strand ${k} stays with its part`); });
+  }
+  // The order put right without the ids: only the ids are left to mend. One path of it filled alone says the same.
+  const half = flowSession(cases.i);
+  half.land([{ op: 'setPathOrder', glyph: 'b', master: 'Bold', scope: 'this', args: { order: half.layer('Bold').paths.map((/** @type {any} */ p) => p.id).reverse() } }]);
+  assert.match(half.why('Bold'), /^the paths of the glyph have other ids in Bold than in the first master, .*; give them the first master's ids, with renamePoints on that layer alone \(scope "this"\)$/);
+  assert.match(flowSession(cases.i, [half.layer('Light').paths[0].id]).why('Bold'), told);
+  // A path that keeps its place is filled while two others change theirs.
+  const three = [boxAt(0, 0, 400, 60), boxAt(0, 200, 60, 400), boxAt(340, 200, 60, 400)];
+  const one = flowSession([three, [three[0], three[2], three[1]]], [half.layer('Light').paths[0].id]);
+  assert.equal(one.why('Bold'), null);
+  // An intermediate layer, which landmarks does not read.
+  const mid = flowSession([cases.i[0], [dot(160), stem(120)]], ['*'], cases.i[1]);
+  assert.equal(mid.why('Bold'), null);
+  assert.match(mid.why('Light~i1'), /in another order in Light~i1 \(\{500\}\) than .* with setPathOrder and renamePoints on that layer alone \(scope "this"\)$/);
+  // What a design does to its parts is not another order: resized, moved, slanted, or one laid nearer where the other was.
+  const lean = (/** @type {number[][]} */ loop) => loop.map(([x, y]) => [x + y * 0.4, y]);
+  for (const bold of [[dot(300), stem(60)], [boxAt(300, 600, 100, 100), stem(80)], [lean(dot(120)), lean(stem(80))], [boxAt(60, 420, 80, 100), boxAt(60, 0, 80, 400)]]) assert.equal(flowSession([cases.i[0], bold]).why('Bold'), null);
+  // One bar moved to where the other was, which moved on: no two change places.
+  const bars = (/** @type {number[]} */ xs) => xs.map((x) => boxAt(x, 0, 60, 500));
+  assert.equal(flowSession([bars([0, 200, 400, 1000]), bars([0, 350, 650, 1000])]).why('Bold'), null);
+  // Two that pass each other, though not so far that each is twice as near the other's place.
+  assert.equal(flowSession([bars([0, 400, 500, 1000]), bars([0, 460, 440, 1000])]).why('Bold'), null);
+});
+
+test('fill lines: a flow refusal names the first master when it is the odd one out, and is read again when another master changes (#727)', async () => {
+  const dot = (/** @type {number} */ w) => boxAt(100 - w / 2, 600, w, 100), stem = (/** @type {number} */ w) => boxAt(100 - w / 2, 0, w, 500);
+  const right = (/** @type {number} */ w) => [dot(w + 40), stem(w)], swapped = (/** @type {number} */ w) => [stem(w), dot(w + 40)];
+  const odd = flowSession([right(80), swapped(110), swapped(130)]);
+  for (const [m, other] of [['Bold', 'Black'], ['Black', 'Bold']]) {
+    assert.match(odd.why(m), new RegExp(`^the paths of the glyph come in another order in Light, the first master, than in ${m} and most other masters, so the strands of the others would pair with another part's; give the paths of Light the order and ids they have in ${m}, with setPathOrder and renamePoints on Light alone \\(scope "this"\\); landmarks with ${m} as its reference shows the order$`), other);
+  }
+  // Two masters against one: with Bold put right, Black is the odd one out, and its refusal says so though Black did not change.
+  const before = odd.layer('Black');
+  const fix = async (/** @type {any} */ b, /** @type {string} */ reference, /** @type {string} */ m) => b.land(/** @type {any} */ (await runCommand(b.s, `landmarks b --reference ${reference}`)).masters.find((/** @type {any} */ x) => x.master === m).findings[0].repair);
+  await fix(odd, 'Light', 'Bold');
+  assert.equal(odd.layer('Black'), before);
+  assert.match(odd.why('Black'), /in another order in Black than in the first master/);
+  // The step it names mends every master at once.
+  const mended = flowSession([right(80), swapped(110), swapped(130)]);
+  await fix(mended, 'Bold', 'Light');
+  assert.deepEqual(['Light', 'Bold', 'Black'].map(mended.why), [null, null, null]);
+  // One later master alone in its order is named itself; so is one of two that differ from the first in different ways.
+  const alone = flowSession([right(80), swapped(110), right(130)]);
+  assert.match(alone.why('Bold'), /in another order in Bold than in the first master/);
+  // The same for a path that starts at another node.
+  const from = (/** @type {number[][]} */ l, /** @type {number} */ k) => [...l.slice(k), ...l.slice(0, k)];
+  const start = flowSession([[from(stem(80), 1)], [stem(110)], [stem(130)]]);
+  assert.match(start.why('Black'), /^the points of the glyph pair with those of Black and most other masters from another start node in Light, the first master, so the strands of the others may run between other ends; give its path Black's start node and point ids, with setStartNode and renamePoints on Light alone \(scope "this"\); landmarks with Black as its reference shows where it should start$/);
+  await fix(start, 'Bold', 'Light');
+  assert.deepEqual(['Light', 'Bold', 'Black'].map(start.why), [null, null, null]);
+  assert.match(flowSession([[stem(80)], [from(stem(110), 1)], [from(stem(130), 2)]]).why('Bold'), /pair with the first master's from another start node in Bold/);
+});
