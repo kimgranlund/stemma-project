@@ -45,6 +45,7 @@ export { renderOutlines, PICTURE_SIZE, PICTURE_LONG_EDGE, CHANGE_LEGEND } from '
 export { RUBRIC, GRADE_ANCHORS } from './rubric.js';
 export { COLLECTION_LIMITS, buildCollection, validateCollection } from './collection.js';
 export { checkRecord, RECORD_SCHEMA };
+export { extractNumerals } from './numerals.js';
 export { OBSERVATION_SCHEMA, specimenLocators, checkObservations, confirmedDetail } from './observation.js';
 export { PANEL_KINDS } from './kinds.js';
 

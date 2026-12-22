@@ -6,6 +6,7 @@ Reference images: read a picture, calibrate it to font units, trace it to polygo
 
 | File | What it is |
 |---|---|
+| `ballSamples.js` | Two local cross-sections of an isolated terminal, in pixels. |
 | `base64.js` | Bytes as base64 text and back, for a picture sent as text: a Messages API or MCP image block, a report. |
 | `bitmap.js` | Bitmaps of a reference image: grey levels, the ink mask, connected parts and the distance transform. |
 | `brief.js` | The style brief: measurements of a reference's ink that describe its style rather than its exact shape, for "like this" requests. |
@@ -21,6 +22,7 @@ Reference images: read a picture, calibrate it to font units, trace it to polygo
 | `linefill.js` | Line-fill: a letterform drawn as lines that fill its shape (hatching, engraved display type), measured as an envelope plus a fill (docs/design/specimen-ingestion.md, issue #299). |
 | `matrix.js` | The scoring matrix (docs/design/reference-images.md): the reference's style brief beside the drawing's, one row per measurable facet, each named by its concept in the … |
 | `module.json` | The folder's manifest: tier L1, may import core, pathops; runs in page, worker, node. |
+| `numerals.js` | Project a labelled specimen-record/1 into numeral observations (#791). |
 | `observation.js` | A glyph-observation/1 is one occurrence, with independently reviewable readings. |
 | `picture.js` | A picture of an outline: closed paths filled by the nonzero rule, anti-aliased, as PNG bytes, for a reader with no screen (an MCP host; docs/design/agent-tool-api.md, "Doors"). |
 | `png.js` | PNG read and write in plain JS, for reference images (docs/design/reference-images.md). |
