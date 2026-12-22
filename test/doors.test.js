@@ -26,7 +26,7 @@ import { createMcpServer, MODERN_VERSIONS, LEGACY_VERSIONS, CACHE_HINTS, annotat
 import { createPictureTool } from '../src/doors/pictureTool.js';
 import { renderOutlines, PICTURE_LONG_EDGE } from '../src/reference/index.js';
 import { registerWebMcp, WEBMCP_OUTPUT, webAnnotationsOf } from '../src/doors/webmcp.js';
-import { createNodeFS, openHost } from '../bin/host.mjs';
+import { createNodeFS, openHost, problemLines } from '../bin/host.mjs';
 
 const BIN = new URL('../bin/stemma.mjs', import.meta.url).pathname;
 const tools = createModelTools(registry);
@@ -430,6 +430,45 @@ test('a missing folder is made from --new or --from, and refused with neither', 
   await assert.rejects(openHost({ folder: join(dir, 'None.stemma') }), /does not exist\. Make it with --new/);
   await assert.rejects(openHost({ folder: join(dir, 'Brisa.ufo') }), /give a \.stemma folder/);
   useSurface('node');
+});
+
+/** A sample project saved with ids, where o.glif was written over with n's id as an editor that copies a glyph leaves it. */
+async function twinProject() {
+  const dir = await mkdtemp(join(tmpdir(), 'stemma-twins-'));
+  const font = createSampleFont();
+  for (const [i, g] of Object.values(font.glyphs).entries()) /** @type {any} */ (g).id = `01MADJC70GSD1TRYG0AA8X000${i}`;
+  font.glyphs.o.id = font.glyphs.n.id;
+  await saveProject(createNodeFS(dir), font);
+  return join(dir, 'StemmaTest.stemma');
+}
+
+test('the binary prints the problems found on opening to stderr, in the app\'s words, and leaves stdout to the results (#731)', async () => {
+  const folder = await twinProject();
+  const said = /^stemma: 1 glyph had the Stemma glyph id of another glyph: o had n's$/gm;
+  const run = (/** @type {string[]} */ args, input = '') => spawnSync(process.execPath, [BIN, ...args], { encoding: 'utf8', input });
+  const plain = run([folder, '-e', 'glyph o']);
+  assert.equal(plain.status, 0, plain.stderr);
+  assert.equal(plain.stderr.match(said)?.length, 1, plain.stderr);
+  assert.doesNotMatch(plain.stdout, /glyph id/);
+  const json = run([folder, '--json', '-e', 'glyph o']);
+  assert.deepEqual(json.stdout.trim().split('\n').map((l) => JSON.parse(l).line), ['glyph o']);
+  assert.equal(json.stderr.match(said)?.length, 1, json.stderr);
+  const served = run(['mcp', folder], `${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'server/discover', params: META })}\n`);
+  assert.deepEqual(served.stdout.trim().split('\n').map((l) => JSON.parse(l).id), [1]);
+  assert.equal(served.stderr.match(said)?.length, 1, served.stderr);
+  // Saved, the ids are its own, and there is nothing to say.
+  assert.equal(run([folder, '-e', 'save']).status, 0);
+  assert.doesNotMatch(run([folder, '-e', 'glyph o']).stderr, /^stemma: /m);
+});
+
+test('the problems the binary prints are capped in number and length, one line each (#731)', () => {
+  assert.deepEqual(problemLines([]), []);
+  assert.deepEqual(problemLines([{ glyph: 'n', problem: 'node ids differ' }, { file: 'a.json', problem: 'not valid\nJSON' }, { file: 'skills/x.md', problem: 'skills/x.md: no name' }, { problem: 'two\u001b[2J' }]),
+    ['n node ids differ', 'a.json not valid JSON', 'skills/x.md: no name', 'two [2J']);
+  const many = problemLines(Array.from({ length: 131070 }, (_, i) => ({ glyph: `g${i}`, problem: 'x'.repeat(5000) })));
+  assert.equal(many.length, 6);
+  assert.ok(many.every((l) => l.length <= 300));
+  assert.match(many[5], /^and 131065 more problems/);
 });
 
 test('the binary runs -e lines as the shell, prints JSON lines, saves on --save and fails with status 1 on a bad line', async () => {

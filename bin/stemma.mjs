@@ -24,7 +24,7 @@
 import { parseArgs } from 'node:util';
 import { readFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
-import { openHost } from './host.mjs';
+import { openHost, problemLines } from './host.mjs';
 import { initCi, runProjectEvals, proofAgainst, WORKFLOW_PATH } from './ci.mjs';
 import { createMcpServer } from '../src/doors/mcp.js';
 import { createPictureTool } from '../src/doors/pictureTool.js';
@@ -148,6 +148,8 @@ try {
   process.exit(2);
 }
 if (!values.json && !mcp) process.stderr.write(`${host.opened.opened}: ${host.opened.glyphs} glyphs, masters ${host.opened.masters.join(', ')}${host.opened.created ? ` (made ${host.folder})` : ''}\n`);
+// Said in every mode, on stderr: stdout holds only results (--json) and protocol messages (mcp).
+for (const line of problemLines(host.opened.problems)) process.stderr.write(`stemma: ${line}\n`);
 
 if (mcp) {
   // One process, one session: $c and $p handles last as long as the server. An MCP host has no canvas, so

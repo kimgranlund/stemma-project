@@ -90,21 +90,41 @@ export function changeHelpers(s, { masterName, mintId = () => ulid(), useOps = (
 
   /**
    * The glyph pairs whose kerning an edit changes, per master: { pairs: n, masters: { Bold: [{ pair, before, after }] } },
-   * or null when no master's groups or pairs changed.
+   * or null when no master's groups or pairs changed. A master the edit adds is compared with itself as it was
+   * added (notingMasters), so the pairs it was given with its drawing are not changes and those set after it are.
+   * @param {any[]} beforeMasters @param {any[]} afterMasters @param {Map<string, any>} [added]
    */
-  function kerningPreview(beforeMasters, afterMasters) {
+  function kerningPreview(beforeMasters, afterMasters, added = new Map()) {
     if (beforeMasters === afterMasters) return null;
     const out = {};
     let pairs = 0, touched = false;
     for (const m of afterMasters) {
-      const was = beforeMasters.find((x) => x.id === m.id);
+      const old = beforeMasters.find((x) => x.id === m.id), was = old ?? added.get(m.id);
       if (!was || (was.groups === m.groups && was.kerning === m.kerning)) continue;
-      touched = true;
       const changes = kerningChanges(was, m);
+      if (old || changes.length) touched = true;
       if (changes.length) { out[m.name] = changes; pairs += changes.length; }
     }
     // A master added, moved or renamed changes no pair, and a count of 0 read as a font with no kerning (#747).
     return touched ? { pairs, masters: out } : null;
+  }
+
+  /**
+   * The registry to run the steps with, and the masters they add, by id, each as its addMaster left it: the one run
+   * notes them, so a report compares with them at no cost. Steps that add none get the registry itself.
+   * @param {any[]} steps
+   */
+  function notingMasters(steps) {
+    /** @type {Map<string, any>} */
+    const added = new Map();
+    if (!steps.some((st) => st.op === 'addMaster')) return { registry, added };
+    const def = registry.get('addMaster');
+    const fn = (/** @type {any} */ font, /** @type {any} */ args, /** @type {any} */ ctx) => {
+      const r = /** @type {any} */ (def.fn(font, args, ctx)), id = r.info.master.id;
+      added.set(id, r.font.masters.find((/** @type {any} */ m) => m.id === id));
+      return r;
+    };
+    return { registry: { ...registry, get: (/** @type {string} */ op) => (op === 'addMaster' ? { ...def, fn } : registry.get(op)) }, added };
   }
 
   /**
@@ -198,5 +218,5 @@ export function changeHelpers(s, { masterName, mintId = () => ulid(), useOps = (
     const fields = fieldChanges(a, b);
     return { fields, reads: Object.fromEntries(fields.map((f) => [f.key, fieldHash(f.before)])) };
   }
-  return { normalizeSteps, stepMasters, diffGlyphs, kerningPreview, applyGlyphChanges, newlyBrokenComponents, componentRefusal, metaDiff, metaStale, staleReads, fieldRecord };
+  return { normalizeSteps, stepMasters, diffGlyphs, kerningPreview, notingMasters, applyGlyphChanges, newlyBrokenComponents, componentRefusal, metaDiff, metaStale, staleReads, fieldRecord };
 }
