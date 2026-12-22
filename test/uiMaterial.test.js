@@ -102,3 +102,14 @@ test('the contrast and forced-colour rules in app.css change colours and rings, 
   const LENGTHS = /(?:^|[;{\s])(?:width|height|inline-size|block-size|min-[a-z-]+|max-[a-z-]+|padding[a-z-]*|margin[a-z-]*|border-width|border(?:-[a-z]+)?-width|gap|inset|top|left|right|bottom|font-size|line-height)\s*:/;
   for (const b of blocks) assert.doesNotMatch(b, LENGTHS);
 });
+
+test('every z-index in app.css is a name from its one order, and an open menu stands in front of a floating pane', () => {
+  const css = app.replace(/\/\*[\s\S]*?\*\//g, '');
+  const order = [...css.matchAll(/(--z-[a-z]+):\s*(\d+);/g)].map((m) => ({ name: m[1], at: Number(m[2]) }));
+  assert.deepEqual(order.map((o) => o.name), ['--z-sticky', '--z-canvas', '--z-focus', '--z-notice', '--z-pane', '--z-menu']);
+  order.forEach((o, i) => assert.ok(i === 0 || o.at > order[i - 1].at, `${o.name} stands in front of ${order[i - 1]?.name}`));
+  const used = [...css.matchAll(/z-index:\s*([^;}]+)/g)].map((m) => m[1].trim());
+  assert.ok(used.length > 0);
+  for (const u of used) assert.ok(order.some((o) => u === `var(${o.name})`), `z-index: ${u} is not one of the names in :root`);
+  for (const o of order) assert.ok(used.includes(`var(${o.name})`), `${o.name} is used`);
+});
