@@ -116,9 +116,13 @@ Freeze public synthetic fixtures before tuning. Keep expected parses and evidenc
 
 ## Delivery
 
+Follow the [CLI integration plan](cli-ideas.md#reference-lookup-across-the-cli). The proposed `interpret` action takes one phrase as JSON. The session resolves it for every caller. Scripts can continue to supply structured searches directly.
+
 The [workflow tracker](https://github.com/kimgranlund/stemma-project/issues/814) owns the live issue graph. Define the shared contract first. Freeze the corpus before implementing the parser. Build the worker binding against #795 and the compact projection against #794 in parallel once their inputs exist. Verify all three together before extending #796. This keeps structured lookup independently deliverable.
 
 ## Decisions
+
+- **2026-12-22.** Route English through the same read-only command as typed lookup (#824). Keep language out of the shell parser and verify the same evidence across callers.
 
 - **2026-12-22.** Reuse the vocabulary and require an explicit witness for each modifier (#814). This preserves the difference between a curl on one ending and a curl elsewhere on the same numeral.
 - **2026-12-22.** Define upper and lower by geometry in version 1. Reserve anatomical roles for reviewed evidence because an opaque id or a box cannot establish the role.

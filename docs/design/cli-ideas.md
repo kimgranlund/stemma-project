@@ -259,6 +259,32 @@ Three pieces sit under several specs and should land first, each as its own smal
 
 Every new agent-facing piece (pipes, `--plan`, `run`, `explain`) needs a geometric eval (X10) and must keep the tool list inside the prompt budget (X4).
 
+### Reference lookup across the CLI
+
+Proposed delivery for [numeral evidence](ornamental-numerals.md#agent-tools) and [verbal concept mapping](numeral-grammar.md). These examples are acceptance cases for future commands. The first searches structured evidence in #796. The second supplies language in #824.
+
+```sh
+stemma Font.stemma --json -e 'lookup-reference {"action":"search","characters":["2"],"all":["specimen:ball-terminal"],"limit":3}'
+stemma Font.stemma --json -e 'lookup-reference {"action":"interpret","phrase":"Find a 2 with a ball terminal curling inward"}'
+```
+
+**One read path.** Keep the seven existing `reference` actions and their scripts intact. The [command table](../../src/agent/commandSpecs.js) classifies that command as an edit and the [model tool](../../src/tools/modelTools.js) can change the font. The [outside doors](agent-tool-api.md#doors-the-binary-mcp-and-webmcp) derive safety hints for an entire tool. Register `lookup-reference` as a read and `lookupReference` as its read-only tool. Declare its input once. Both the CLI handler and model dispatch call the same validated session method. The shell, chat, MCP and WebMCP only adapt inputs and outputs. Apply existing caller policy, including CI, and surface checks before access.
+
+| Delivery | Responsibility | Proof before the next step |
+|---|---|---|
+| [#830](https://github.com/kimgranlund/stemma-project/issues/830) after #794 | Provision approved offline collections independently of project files. Connect the [Node host](../../bin/host.mjs) and [browser file service](../../src/ui/fileMenu.js) to trusted approvals. | Reopen the same pin after a process or browser restart. Reject substitutions, caller-supplied paths and missing approvals. Keep unrelated commands usable. |
+| #795 in parallel with #830 | Use one deterministic lookup function over validated snapshots. Run it in a web worker for the editor and directly on Node where the shell and MCP manifests declare `workers: false`. | Compare ordered ids and diagnostics after shuffling, reopening and switching projects. Discard stale responses. |
+| #796 after #793, #795 and #830 | Ship typed search, same-instance comparison and inspection. Return a durable citation with the exact pin and evidence ids. Revalidate the project, revision and rights on each inspection. | Search in one process and inspect the citation in another. Deny a revoked preview. A session cursor expires on restart. |
+| #818–#823, then #824 after #796 and #823 | Add `interpret` to that tool. Compile phrases locally. Only find and compare lower to the structured search. | Run all 48 grammar cases. Match normalized outcomes and ordered witnesses. Clarifications and edit previews perform zero searches and zero edits. |
+
+**Composition and discovery.** Provide the schema, examples, limits and how to inspect a citation through `help`, `describe` and `man` on demand. Preserve the prompt budget. Round-trip the tool's CLI spelling through the shared JSON reader. Keep quoted separators inside the phrase. Reject unknown fields, conflicting inputs and trailing commands inside the payload. A citation identifies external evidence. It cannot supply a glyph selection, a `$c` result set or a pipeline edit target. Only a separate existing edit command can change a drawing under the usual policy, plan and undo rules.
+
+**Results and recording.** Keep the [binary](../../bin/stemma.mjs) conventions for `-e`, stdin, `--script` and `--ci`. A valid empty search, clarification or unsupported language outcome is a result. A malformed call, unavailable installation or stale citation fails the line. In batch mode a failed line exits 1 and inhibits ordinary `--save`. Preserve one JSON object per line and keep diagnostics off protocol stdout except for the existing error field. Apply the grammar's 4,096-byte limit to the minified answer and measure wrapper bytes separately. Return metadata by default. Require an explicit inspection, a capable surface and current grants for any preview.
+
+Keep the printable spelling for explicit scripts. Automatically recorded lookups must use a fixed, non-replayed summary. Sanitize the echoed line, error text, tool logs and saved script before recording, including failures before dispatch. Never replay an inspection to reconstruct a drawing. Replay the separate edit from its recorded steps.
+
+**Release check.** Run one fixture table through the session, CLI, chat dispatch, stdio MCP and WebMCP. Include the 30 frozen retrieval cases in #796, then repeat them alongside the language cases in #824. Compare inner results for equivalent grants, check expected capability refusals separately, and verify read-only hints, unchanged font, selection, undo and project files. Seed private markers in a phrase, a caption and an invalid field. Check success, failure and replay for disclosure in transcripts, echoed lines and logs. Include a changed pin, a malformed pipeline and an attempted edit through lookup. Follow [agent evals](agent-evals.md) for each model-facing change.
+
 ## Build order
 
 The three in-page ideas don't need the binary, so they come first. Replay determinism blocks more than it looks, so it comes late.
@@ -279,6 +305,8 @@ The three in-page ideas don't need the binary, so they come first. Replay determ
 A Fable advisor read the first draft against main at `399e65a` and probed a sample-font session. It found claims that were wrong or overstated (the session script is never saved; node ids are per-layer counters, not global; `writeSkill` has no `--propose` flag; `help` and `describe` are one function). It also found syntax that would collide with what parses today (`--as` must end a line, `|` and `;` appear in whys and JSON, `-` in `a-z`), and that byte-for-byte replay can't work while glyph ids are random. Each section above was revised for those findings, and the build order was changed from binary-first to in-page-first.
 
 ## Decisions
+
+- **2026-12-22.** Use a dedicated read-only command for evidence lookup (#796, #824). Existing reference actions can edit the font and the outside doors classify an entire tool. Share the search implementation between the browser worker and Node.
 
 - **2026-12-14. Session scripts are committed to git with the request text stripped** (Kim, decision card). Blame and bisect work from the repository, and the designer's own words stay local, as `vocab/` already does.
 - **2026-12-19. Broken components are looked for on every layer (#659; accepted by Kim on 20 December 2026).** `check`, the accept of part of a proposal and the export's note read only the masters' layers, so a missing glyph or a loop on an intermediate or a smart layer was not reported. They now read every layer a glyph has (`everyLayer` in `src/core/model.js`) and name the one at fault, as in "Light {500}". A loop is followed as it is drawn at that layer: through a glyph's own layer at the same intermediate, else its masters. A plain placement on a smart layer is not drawn where the glyph is placed, so it can be missing its base but not loop; a smart one is drawn and can, and is reported where the way back runs through master layers (#664). `brokenComponent` and `outsideZone` are in the check vocabulary.
