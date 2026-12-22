@@ -53,11 +53,12 @@ function call(app, { method = 'GET', path = '/', headers = {}, body } = {}) {
   });
 }
 
-test('the config is checked and the endpoint can not be configured', () => {
+test('the config is checked and the endpoint can not be configured', (t) => {
   const cfg = loadConfig();
   assert.equal(cfg.model, 'claude-opus-5-6');
   assert.ok(!('temperature' in cfg.request), 'API version 2026-10-21 rejects sampling parameters');
   const dir = mkdtempSync(join(tmpdir(), 'gw-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
   writeFileSync(join(dir, 'system.md'), 'x');
   writeFileSync(join(dir, 'config.json'), JSON.stringify({ ...cfg, system: undefined, endpoint: 'https://evil.example/v1', request: { ...cfg.request, model: 'x' } }));
   assert.throws(() => loadConfig(join(dir, 'config.json')), /endpoint is not configurable.*|request may not set model/);
@@ -122,9 +123,10 @@ test('the page picks a model and an effort only from the allow-list in the confi
   } finally { app.server.close(); }
 });
 
-test('the config refuses choices that leave out the defaults or reach past the request rules', () => {
+test('the config refuses choices that leave out the defaults or reach past the request rules', (t) => {
   const cfg = loadConfig();
   const dir = mkdtempSync(join(tmpdir(), 'gw-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
   writeFileSync(join(dir, 'system.md'), 'x');
   const write = (patch) => { writeFileSync(join(dir, 'config.json'), JSON.stringify({ ...cfg, system: undefined, ...patch })); return join(dir, 'config.json'); };
   assert.throws(() => loadConfig(write({ choices: { models: [{ id: 'claude-sonnet-5-5', label: 'S' }], efforts: ['medium'] } })), /default model claude-opus-5-6 must be in choices.models/);
@@ -149,8 +151,9 @@ test('the page may send only a plain conversation', () => {
   assert.match(checkMessages([{ role: 'user', content: 'x'.repeat(lim.maxMessageChars + 1) }], lim), /limit is/);
 });
 
-test('the key is read from the environment, then from one line of .env, and no other name', () => {
+test('the key is read from the environment, then from one line of .env, and no other name', (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'env-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
   const env = join(dir, '.env');
   writeFileSync(env, 'OTHER=1\nexport ANTHROPIC_API_KEY="sk-from-file"\nANTHROPIC_WORKSPACE_ID=wrk\n');
   assert.equal(readKey(env, { ANTHROPIC_API_KEY: 'sk-env' }), 'sk-env');
@@ -160,8 +163,9 @@ test('the key is read from the environment, then from one line of .env, and no o
   assert.throws(() => readKey(env, {}, 'OTHER'), /does not read OTHER/);
 });
 
-test('the STEMMA_ names are read after the standard ones, environment first, and an empty value counts as unset', () => {
+test('the STEMMA_ names are read after the standard ones, environment first, and an empty value counts as unset', (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'env-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
   const env = join(dir, '.env');
   // A Claude Code cloud environment passes ANTHROPIC_API_KEY on empty.
   assert.equal(readKey(env, { ANTHROPIC_API_KEY: '', STEMMA_ANTHROPIC_API_KEY: 'sk-stemma' }), 'sk-stemma');

@@ -3692,12 +3692,14 @@
     {
      "point": "o/Light/n2",
      "type": "g2",
+     "x": 300,
      "y": -10
     },
     {
      "point": "o/Light/n5",
      "type": "g2",
-     "x": 510
+     "x": 510,
+     "y": 228
     },
     {
      "point": "o/Bold/n2",
