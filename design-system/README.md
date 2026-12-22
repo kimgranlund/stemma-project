@@ -41,6 +41,7 @@ The last command prints the commit and a command to serve the result. Run that c
 | Which letters still share an accent? | [Shared accents](./?shared=raised.bold#shared) | [Components](../src/ui/panels/components.js), [Info](../src/ui/infoPanel.js) | Turn one accent into outlines, move its source and compare ó with ń. |
 | How much ink does a curve carry? | [Tension](./?tension=80.bold#tension) | [Tension slider](../src/canvas/tensionControl.js), [setTension](../src/ops/handle.js), [inkRunsAlong](../src/measure/ink.js) | Compare masters, release or cancel a drag, then reproduce the edit from the CLI. |
 | Does a smooth join bend evenly? | [Continuity](./?continuity=80.g2.bold#continuity) | [Selection](../src/ui/inspector.js), [node type](../src/ops/node.js), [continuity](../src/measure/index.js) | Compare the constraint with the measured grade after grid rounding. |
+| What moves with a node? | [Node drag](./?drag=80.bold.release.scale#drag) | [Select](../src/canvas/selectTool.js), [moveNodes](../src/ops/node.js), [ink](../src/measure/ink.js) | Compare three handle choices at the same height, including the turns at neighboring nodes. |
 | Where is a value used? | [Inventory](index.html#inventory) | [Manifest](../src/ui/uiManifest.js), [reference scan](inventory.js) | Search by token or use and inspect the source |
 | How do I use the Stemma mark? | [Logo and wordmark](index.html#identity) | [Two peaks](identity.js), [decision](../docs/design/ui-components.md) | [Rendered sizes and SVG downloads](identity-check.mjs) |
 | What can carry into an identity? | [Origins](index.html#origins) | [Layout](../docs/design/screen-layout.md), [colour](../docs/design/ui-colors.md), [Noise study](../docs/design/noise-ui-study.md) | Check original scope before reusing a visual choice |
@@ -155,6 +156,14 @@ The plots sample the two cubic segments on the same axes. The percentage compare
 Starting over clears the temporary edit history. Copy proof link replays the preset, up to 64 inspector changes and the displayed master. The CLI and session examples reproduce the steps on the original sample and measure continuity, X and Y. The CLI uses the same [temporary sample helper](tension-sample.mjs) as Tension.
 
 [Guide checks](continuity-check.mjs) cover keyboard, layout, construction guides, proof links and command replay. [Editor checks](continuity-host-check.mjs) compare both drawings and the inspector at ten stages, including Undo and the rounding case.
+
+## Node drag
+
+[Compare three Select gestures](./?drag=80.bold.release.scale#drag). Each trial raises n8 on a fresh copy of Bold o. Drag a top square or enter a whole number from 1 to 120. The three drawings carry the top handles, leave them behind or scale and rotate adjoining handles. The last option is called `preserveCurvature` in the operation. Check the measured grade at the top and the turns at n11 and n5 before assuming that any join stayed smooth.
+
+Switch from [preview](./?drag=80.both.preview.scale#drag) to [release](./?drag=80.both.release.scale#drag) and expand Light. In this sample the side turns match within each weight. The ink widths measure the filled spans on rays at 135° and 45° from the center, from counter to outer contour. The buttons replay a single trial from the original. Undo reverts the release. Escape during a pointer drag restores the previous comparison.
+
+The proof link stores the amount, scope, stage and command choice. The CLI and session recipes reproduce one release on the original sample, even while inspecting a preview. [Guide checks](drag-check.mjs) replay the recipes, drag, cancel and inspect narrow layouts. [Editor checks](drag-host-check.mjs) drive Select with the real modifiers and compare both weights at each stage.
 
 ## Type tools
 
