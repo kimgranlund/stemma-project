@@ -725,6 +725,10 @@ svg.proof { display: block; margin: var(--text-edge) var(--page-inset) var(--pag
    and the scene label moves up out of its way. The main half's bar wraps the same way on a canvas narrower than
    the bar (about 620 px), as between two panes in a window under about 1280 px or in a slim fit. */
 .split-half > .axis-bar, .canvas-wrap > .axis-bar { max-width: calc(100% - 2 * var(--inset)); flex-wrap: wrap; justify-content: center; row-gap: var(--inset); }
+/* A group wider than the bar takes a second row of its own, or its end buttons would run past the bar and be cut: the tools
+   need about 300 px, more than a split half has in a window under about 1360 px with a pane on each side.
+   Its rows stand one control height apart, so stacked buttons keep the pointer target. */
+.axis-bar > .segmented { block-size: auto; max-inline-size: 100%; flex-wrap: wrap; justify-content: center; row-gap: calc(2 * var(--frame-pad)); }
 .split-half:has(> .axis-bar) > .split-label { bottom: auto; top: calc(var(--text-edge) + var(--line-ui) + var(--inset)); }
 .split-half:not([data-scene="letter"]):not([data-scene="line"]):not([data-scene="masters"]) > .stage { display: none; }
 .scene-area.split[data-focus="main"] > .canvas-wrap::after,

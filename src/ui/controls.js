@@ -9,6 +9,8 @@
 // Tabs keep their own APG keyboard in src/ui/layout.js, which uses `nextIndex` too. A group's arrows apply only when it
 // was reached by the keyboard: a designer who clicks a tool keeps the arrows for nudging on the canvas.
 
+import { childController } from './redraw.js';
+
 /** The keys that move focus, and where to: an index into the enabled items, or null for a key that does not move. */
 const MOVES = {
   horizontal: { ArrowRight: 1, ArrowLeft: -1 },
@@ -157,20 +159,34 @@ export function menuShift(menu, box) {
 }
 
 /**
- * Move an open menu that the canvas would cut back inside it, as `--menu-shift` (read by the axis bar's menus in
- * src/app.css). A menu that nothing cuts, as the File menu, is left where it is.
- * @param {HTMLElement | null} menu
+ * Move an open menu that its box would cut back inside it, as `--menu-shift` (read by the axis bar's menus in
+ * src/app.css).
+ * @param {HTMLElement} menu
+ * @param {Element} box
  */
-function keepInside(menu) {
-  if (!menu) return;
+function placeInside(menu, box) {
   menu.style.removeProperty('--menu-shift');
-  let box = menu.parentElement;
-  while (box && getComputedStyle(box).overflowX === 'visible') box = box.parentElement;
-  if (!box) return;
   const margin = parseFloat(getComputedStyle(menu).getPropertyValue('--inset')) || 0;
   const { left, right } = box.getBoundingClientRect();
   const by = menuShift(menu.getBoundingClientRect(), { left: left + margin, right: right - margin });
   if (by) menu.style.setProperty('--menu-shift', `${by}px`);
+}
+
+/**
+ * Keep an open menu inside the box that cuts it, now and whenever that box changes size (the window, a pane), until the
+ * signal aborts. A menu that nothing cuts, as the File menu, is left where it is and watches nothing.
+ * @param {HTMLElement | null} menu
+ * @param {AbortSignal} signal
+ */
+function keepInside(menu, signal) {
+  let box = menu?.parentElement;
+  while (box && getComputedStyle(box).overflowX === 'visible') box = box.parentElement;
+  if (!menu || !box) return;
+  const cuts = box;
+  placeInside(menu, cuts);
+  const sizes = new ResizeObserver(() => placeInside(menu, cuts));
+  sizes.observe(cuts);
+  signal.addEventListener('abort', () => sizes.disconnect(), { once: true });
 }
 
 /**
@@ -211,8 +227,17 @@ class UIMenuButton extends Base {
     let byKey = false;
     summary.addEventListener('keydown', (e) => { byKey = e.key === 'Enter' || e.key === ' '; }, { signal });
     summary.addEventListener('pointerdown', () => { byKey = false; }, { signal });
+    // While the menu is open it is kept inside its box; closing it, or taking the control off the page, stops that.
+    let opened = childController(signal);
+    const follow = () => {
+      opened.abort();
+      if (!details.open) return;
+      opened = childController(signal);
+      keepInside(details.querySelector('.menu-items'), opened.signal);
+    };
+    follow(); // the tool bar can move to the other half with its menu open, which fires no toggle
     details.addEventListener('toggle', () => {
-      if (details.open) keepInside(/** @type {HTMLElement | null} */ (details.querySelector('.menu-items')));
+      follow();
       if (details.open && byKey) items()[0]?.focus();
       byKey = false;
     }, { signal });

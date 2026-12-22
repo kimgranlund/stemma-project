@@ -8,7 +8,7 @@ import { createSession } from '../src/agent/session.js';
 import { createChat } from '../src/agent/chat.js';
 import { runCommand } from '../src/agent/cli.js';
 import { turnState } from '../src/agent/turnSteps.js';
-import { turnMarks } from '../src/ui/presence.js';
+import { turnMarks, showMark, MARK_NOTE } from '../src/ui/presence.js';
 import { createViewState, flush } from '../src/ui/viewState.js';
 import { GLYPHS, walk } from './support/answerWalk.js';
 import { turnEvents } from './support/sse.js';
@@ -387,4 +387,32 @@ test('a glyph that two steps changed keeps its mark until both are undone', asyn
   assert.deepEqual(marked(s), [idOf(s, 'o')]);
   s.tools.history('undo');
   assert.deepEqual(marked(s), []);
+});
+
+test('showMark writes the mark, the tooltip and the description, only what changed, and takes them off again', () => {
+  /** @type {Map<string, string>} */
+  const attrs = new Map();
+  let writes = 0;
+  const el = /** @type {any} */ ({
+    getAttribute: (/** @type {string} */ n) => attrs.get(n) ?? null,
+    setAttribute: (/** @type {string} */ n, /** @type {string} */ v) => { writes++; attrs.set(n, v); },
+    removeAttribute: (/** @type {string} */ n) => { writes++; attrs.delete(n); },
+  });
+  const now = () => { const n = writes; writes = 0; return [n, Object.fromEntries(attrs)]; };
+  const tip = `n, U+006E. ${MARK_NOTE}`;
+  showMark(el, null, 'n, U+006E');
+  assert.deepEqual(now(), [1, { title: 'n, U+006E' }]);
+  showMark(el, 'running', 'n, U+006E');
+  assert.deepEqual(now(), [3, { title: tip, 'data-agent-mark': 'running', 'aria-description': tip }]);
+  showMark(el, 'running', 'n, U+006E');
+  assert.equal(now()[0], 0, 'the same mark again writes nothing');
+  showMark(el, 'ended', 'n, U+006E');
+  assert.deepEqual(now(), [1, { title: tip, 'data-agent-mark': 'ended', 'aria-description': tip }]);
+  showMark(el, null, 'n, U+006E');
+  assert.deepEqual(now(), [3, { title: 'n, U+006E' }]);
+  // With no tooltip of its own, the note is all it says, and nothing is left when the mark goes.
+  showMark(el, 'ended', '');
+  assert.deepEqual(now()[1], { title: MARK_NOTE, 'data-agent-mark': 'ended', 'aria-description': MARK_NOTE });
+  showMark(el, null, '');
+  assert.deepEqual(now()[1], {});
 });

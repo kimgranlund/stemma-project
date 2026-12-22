@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { COLORS, PAIRS, DISTINCT, DIMMED, STATES, KNOWN, ENVIRONMENTS, FORCED, MODE_CLASSES, forcedOf, forcedLeaks, roleIn, modesOf, environmentsOf, rulesOf, cascade, p3Leaks, p3Patch, PATCH_MARK, resolve, apcaLc, deltaE, colorsCss, pairProblems } from '../src/ui/uiColors.js';
+import { TOKENS } from '../src/ui/uiMaterial.js';
 
 const css = readFileSync(new URL('../src/colors.css', import.meta.url), 'utf8');
 const hex = (/** @type {string} */ h) => /** @type {[number, number, number]} */ ([1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255));
@@ -47,6 +48,11 @@ test('every pair reaches its floor in every mode, but the accepted misses, which
   assert.equal(known.length, Object.keys(KNOWN).length);
   for (const { fg, bg, on } of PAIRS) for (const t of [fg, bg, ...(on ? [on] : [])]) assert.ok(COLORS.some(([c]) => c === t), `${t} is a token`);
   for (const [a, b] of DISTINCT) for (const t of [a, b]) assert.ok(COLORS.some(([c]) => c === t), `${t} is a token`);
+});
+
+test('a presence mark has a pair on the face of a row under the pointer, as fill and as line paint it', () => {
+  const [, fill, line] = /** @type {readonly string[]} */ (TOKENS.find(([t]) => t === '--row-hover-face'));
+  for (const face of [fill, line]) assert.ok(PAIRS.some(({ fg, bg, min }) => fg === '--agent' && `var(${bg})` === face && min >= 45), `--agent on ${face}`);
 });
 
 test('a selected row is measured as painted: the selection tint composited over the pane', () => {

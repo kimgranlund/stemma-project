@@ -17,7 +17,9 @@
 // shrinks to a link with an "1 open" chip when the person sends a message,
 // and reads "Decided … Undo" once applied. In light, dark and forced colours: an open
 // menu is in front of the floating panes, the problem notice and the canvas's edge, and
-// the File menu's last row can be reached in a short window.
+// the File menu's last row can be reached in a short window; a View menu that is open while the window narrows stays
+// inside the canvas, and is watched only while it is open; and in a narrow split half no group runs past the tool bar.
+// The one-row tool bar check prints "skipped" where the interface font is too wide for it to prove anything.
 
 const { chromium } = require('playwright');
 const path = require('node:path');
@@ -29,6 +31,7 @@ const shots = args.includes('--shots') ? args[args.indexOf('--shots') + 1] : nul
 const fail = (msg) => { console.error('FAIL', msg); process.exitCode = 1; };
 
 const { contrastReport } = require('./smoke-contrast.cjs');
+const { barVerdict } = require('./smoke-bar.cjs');
 
 async function run(browser, scheme) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: scheme });
@@ -201,8 +204,9 @@ async function run(browser, scheme) {
       room: Math.floor(el.parentElement.clientWidth - 2 * px('--inset')),
     };
   });
-  if (!bar.rows || (bar.rows !== 1 && bar.needs <= bar.room)) fail(`${scheme}: the tool bar takes ${bar.rows} rows at 1280 px, want 1: it needs ${bar.needs} px of ${bar.room}`);
-  else console.log(`ok ${scheme}: the tool bar takes ${bar.rows} row${bar.rows > 1 ? 's' : ''} at 1280 px (it needs ${bar.needs} px of ${bar.room})`);
+  const { verdict, says } = barVerdict(bar);
+  if (verdict === 'fail') fail(`${scheme} 1280 px: ${says}`);
+  else console.log(`${verdict === 'skip' ? 'skipped' : 'ok'} ${scheme} 1280 px: ${says}`);
 
   // Narrow windows: the panes float, and the right pane opens from the Agent button and closes with Escape.
   await page.setViewportSize({ width: 720, height: 800 });
@@ -323,6 +327,16 @@ const coveredBy = (page, menu) => page.evaluate((menu) => {
 async function menus(browser, name, options) {
   const context = await browser.newContext({ viewport: { width: 900, height: 800 }, ...options });
   const page = await context.newPage();
+  // How many observers watch each element's size, to see that a menu's goes when it closes.
+  await page.addInitScript(() => {
+    const seen = window.watching = new Map(), Native = window.ResizeObserver;
+    window.ResizeObserver = class extends Native {
+      #on = new Set();
+      observe(el, o) { if (!this.#on.has(el)) { this.#on.add(el); seen.set(el, (seen.get(el) ?? 0) + 1); } super.observe(el, o); }
+      unobserve(el) { if (this.#on.delete(el)) seen.set(el, seen.get(el) - 1); super.unobserve(el); }
+      disconnect() { for (const el of this.#on) seen.set(el, seen.get(el) - 1); this.#on.clear(); super.disconnect(); }
+    };
+  });
   await page.goto(url);
   await page.waitForFunction(() => window.stemma?.chat);
   // Two frames, so the toggle event that places a menu has run, and so has the pane fit after a resize.
@@ -357,17 +371,32 @@ async function menus(browser, name, options) {
   await page.keyboard.press('ArrowUp');
   const last = await page.evaluate(() => { const r = document.activeElement.getBoundingClientRect(); return { inMenu: !!document.activeElement.closest('[data-menu="app"] .menu-items'), bottom: Math.round(r.bottom), window: innerHeight }; });
   if (!last.inMenu || last.bottom > last.window) bad.push(`900 × 420, the File menu's last row is out of reach of the keyboard: ${JSON.stringify(last)}`);
-  // And of the wheel, which scrolls the menu and not the page.
+  // And of the wheel, which scrolls the menu and not the page. The menu grows when the project list arrives, up to half a
+  // second after it opens, so a wheel that came too soon is given again.
   await only('');
   await page.evaluate(() => { document.querySelector('[data-menu="app"] .menu-items').scrollTop = 0; scrollTo(0, 0); });
   await only('app');
   const box = await page.locator('[data-menu="app"] .menu-items').boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + 40);
-  await page.mouse.wheel(0, 2000);
   const wheeled = () => page.evaluate(() => { const rows = [...document.querySelectorAll('[data-menu="app"] .menu-items :is(button, label, a)')].filter((r) => r.getClientRects().length); return { page: Math.round(scrollY), bottom: Math.round(rows.at(-1).getBoundingClientRect().bottom), window: innerHeight }; });
-  let end = await wheeled();
-  for (let i = 0; i < 20 && end.bottom > end.window && end.page === 0; i++) { await page.waitForTimeout(50); end = await wheeled(); }
+  let end = { page: 0, bottom: Infinity, window: 0 };
+  for (let i = 0; i < 20 && end.bottom > end.window && end.page === 0; i++) { await page.mouse.wheel(0, 2000); await page.waitForTimeout(100); end = await wheeled(); }
   if (end.page !== 0 || end.bottom > end.window) bad.push(`900 × 420, the wheel over the File menu does not bring its last row into the window, or moves the page: ${JSON.stringify(end)}`);
+  // Open while the window narrows, and never opened again: the View menu follows, and nothing watches once it closes.
+  await only('');
+  await size(1600, 800, 'full');
+  const watched = () => page.evaluate(() => window.watching.get(document.getElementById('canvas-wrap')) ?? 0);
+  const before = await watched();
+  await only('view');
+  const during = await watched();
+  for (const width of [1280, 1140]) {
+    await size(width, 800, 'full');
+    const by = await coveredBy(page, 'view');
+    if (by.length) bad.push(`narrowed from 1600 to ${width} px with the View menu open, it is behind or cut by ${by.join(', ')}`);
+  }
+  await only('');
+  const after = await watched();
+  if (during !== before + 1 || after !== before) bad.push(`the canvas's size should be watched once more only while the View menu is open: ${before} before, ${during} open, ${after} closed`);
   // Beside the canvas: the View menu's far end stays inside it, in either half.
   await only('');
   await size(1280, 800, 'full');
@@ -376,8 +405,29 @@ async function menus(browser, name, options) {
   await page.evaluate(() => { stemma.run('scene proof'); stemma.run('scene split letter'); });
   await settle();
   await look('view', '1280 px in the split half');
+  // The bar moves to the other half with its menu open (no toggle fires): the menu is placed again there.
+  await only('');
+  await page.evaluate(() => { stemma.run('scene split off'); stemma.run('scene letter'); });
+  await size(1600, 800, 'full');
+  await only('view');
+  await page.evaluate(() => { stemma.run('scene proof'); stemma.run('scene split letter'); });
+  await size(1280, 800, 'full');
+  const moved = await page.evaluate(() => ({ open: document.querySelector('[data-menu="view"]').open, half: document.querySelector('.axis-bar').parentElement.id }));
+  const cutBy = await coveredBy(page, 'view');
+  if (!moved.open || moved.half !== 'split-half' || cutBy.length) bad.push(`the View menu, open as the tool bar moved to the split half, is behind or cut by ${cutBy.join(', ')} (${JSON.stringify(moved)})`);
+  // No group of the bar runs past its sides where the half is narrower than the tools.
+  await only('');
+  for (const width of [1280, 1048]) {
+    await size(width, 800, 'full');
+    const past = await page.evaluate(() => {
+      const bar = document.querySelector('.axis-bar'), b = bar.getBoundingClientRect();
+      const parts = [...bar.querySelectorAll('button, summary, .segmented, label')].filter((e) => e.getClientRects().length && !e.closest('.menu-items'));
+      return { half: bar.parentElement.id, count: parts.length, px: Math.round(Math.max(...parts.map((e) => { const r = e.getBoundingClientRect(); return Math.max(b.left - r.left, r.right - b.right); }))) };
+    });
+    if (past.half !== 'split-half' || !past.count || past.px > 0) bad.push(`${width} px, a part of the tool bar runs ${past.px} px past its side in ${past.half}`);
+  }
   if (bad.length) fail(`${name}: ${bad.join('; ')}`);
-  else console.log(`ok ${name}: the File and View menus stand in front of the floating panes, the notice and the canvas's edge, and the File menu scrolls to its last row at 420 px high`);
+  else console.log(`ok ${name}: the File and View menus stand in front of the floating panes, the notice and the canvas's edge, the File menu scrolls to its last row at 420 px high, an open View menu follows its canvas, and no part runs past the tool bar in a narrow half`);
   await context.close();
 }
 
