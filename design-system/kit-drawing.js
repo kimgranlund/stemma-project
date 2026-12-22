@@ -135,8 +135,8 @@ export const drawing = {
     states: [
       ['smooth', 'Smooth', 'The circle sits at the top of the arch. Its handles share a horizontal line.'],
       ['corner', 'Corner', 'The square marks the join between the stem and the curve.'],
-      ['handle', 'Handle', 'The smaller circle controls the incoming curve on the left of the high point.'],
-      ['tangent', 'Tangent', 'A straight stem meets the curve here. Look for the half circle on the inner edge.'],
+      ['handle', 'Handle', 'The smaller circle controls the curve leaving the high point toward the left stem.'],
+      ['tangent', 'Tangent', 'A straight stem meets the curve here. Look for the half circle on the outside of the right stem.'],
       ['crowded', 'Crowded', 'Two corners and a handle sit close together. Turn off Whole glyph to separate them.'],
     ],
     mount: marks,
