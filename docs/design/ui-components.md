@@ -100,6 +100,8 @@ The skill's other patterns (listbox, combobox, slider, dialog, tooltip…) have 
 
 ## Decisions
 
+- **2026-12-22. The design system guide uses a disposable editor session.** The example in `design-system/index.html` mounts the canvas renderer, chat card and Decisions panel on one sample font. A second sample demonstrates presence independently. Both use production styles. The guide owns the surrounding layout, simulated input and explanatory copy. Its theme has no storage and its examples have no gateway. A difference between the two action labels stays visible until a product decision changes it. Kim chose to use the editor as evidence and leave the identity open. The File menu is an observed use of the name.
+
 - **2026-12-21. Which answers a presence mark shows (#744, Kim's answers).** Kim took the recommended option on all three questions of #744.
   - **The dashed ring stays** after the answer ends, until the next typed request, as built.
   - **An accepted proposal is the answer's change.** A proposal carries the number of the answer that made it (`proposedIn`), and so does the undo step an accept of it lands, whole or in part. Its accepted glyphs are marked. The step has no `turn` from that, so it stays the person's: undoing the answer leaves it (`undo-authors.md`). A proposal accepted after the next typed request marks nothing, and one reopened from a file has no answer.
