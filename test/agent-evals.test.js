@@ -216,3 +216,25 @@ test('the new font-level assertions fail plausible wrong edits', async () => {
   // An axis added in the wrong range.
   assert.match((await scoreWrong(byId['axis-add-width'], ['edit addAxis tag=wdth minimum=50 default=100 maximum=100'])).join(), /wdth minimum is 50, expected 75/);
 });
+
+test('a flare the chat drew passes only as one undo step whose reply says how the word was read (Kim, #765)', async () => {
+  const c = byId['unknown-flare'];
+  const run = async (/** @type {string[]} */ lines, /** @type {string} */ reply) => {
+    const at = await startCase(c);
+    await runCall(at.session, 'describe flare').catch(() => {});
+    for (const line of lines) await runCall(at.session, line);
+    return scoreCase(c, { ...at, reply });
+  };
+  const draw = c.calls[1], says = 'I read "flare" as a flared terminal, which widens gradually towards its end.';
+  assert.deepEqual(await run([draw], says), []);
+  assert.deepEqual(await run([], 'Which shape do you want?'), [], 'asking first still passes');
+  assert.match((await run([draw], 'I gave both top ends of the v a small flare.')).join(), /the reply does not match/);
+  assert.match((await run([draw, 'edit setSidebearings left=1'], says)).join(), /undo depth 2, expected 1/);
+  assert.match((await run(['edit setWidth width=510'], says)).join(), /v\/Light at y=499/, 'the strokes must widen at the top');
+});
+
+test('a reading of a case that asks only for a reply cannot pass where replies are not read', async () => {
+  const c = { id: 'x', category: 'unknown', turns: ['x'], touches: [], calls: [], expect: [{ anyOf: [[{ reply: 'flared' }]] }] };
+  const at = await startCase(c);
+  assert.equal(scoreCase(c, { ...at, skipReply: true }).length, 1);
+});
