@@ -1,0 +1,20 @@
+// Shared spelling of a structured lookup. Action-specific validation runs in
+// the session before a collection is opened. Never put a lookup in a replay.
+export const LOOKUP_SUMMARY = '# lookupReference';
+
+const text = { type: 'string' };
+const strings = { type: 'array', items: text, minItems: 1 };
+const object = { type: 'object' };
+const flag = { type: 'boolean' };
+
+export const lookupSchema = {
+  type: 'object', required: ['action'], additionalProperties: false,
+  properties: Object.assign(Object.create(null), {
+    action: { enum: ['search', 'compare', 'inspect'] },
+    characters: strings, subjects: { type: 'array', items: object, minItems: 1 },
+    all: strings, exclude: strings, facets: strings, samePart: flag, partId: text,
+    collection: text, sourceId: text, release: text, instance: object, range: object,
+    limit: { type: 'integer', minimum: 1, maximum: 10 }, cursor: text,
+    pin: object, occurrenceId: text, preview: flag,
+  }),
+};

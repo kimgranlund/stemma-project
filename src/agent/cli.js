@@ -29,6 +29,7 @@
 //   interpolate n wght=550         interpolate n instances --outline      (a glyph at designspace places, read-only)
 //   interpolate --text IIII wdth=62.5 Condensed                           (a line of text at each place, read-only)
 //   landmarks n --reference Light   (which point pairs with which across masters, and one-master repairs; read-only)
+//   lookupReference {"action":"search","characters":["2"]}   (read a pinned collection, one JSON request on its own line)
 //   reference {"action":"trace","mode":"polygon"}   (a reference image: calibrate, trace, compare, brief, letter; the model tool's input as JSON)
 //   uses o --master Light          (the glyphs that draw o through components, direct and nested)
 //   undo [--turn]  redo [--turn]  history  status  check  help [name]  man [name]  define <word>  select <selector>
@@ -66,8 +67,9 @@
 import { registry } from '../kernel/index.js';
 import { vocab } from '../vocab/index.js';
 import { COMMANDS } from '../tools/commands.js';
+import { LOOKUP_SUMMARY } from '../tools/lookupSchema.js';
 import { commandSpec, unknownFlags, unknownFlagError, takeFlags } from './commandSpecs.js';
-import { commandParts, runPipeline, expandSetAlgebra, splitWhy } from './pipeline.js';
+import { commandParts, splitTop, runPipeline, expandSetAlgebra, splitWhy } from './pipeline.js';
 import { explainLine } from './explain.js';
 import { VIEW_FLAGS } from '../tools/modelTools.js';
 import { SurfaceRefusal } from '../core/registry.js';
@@ -581,6 +583,13 @@ export const COMMAND_TABLE = {
   },
   sample: ({ session, rest }) => runSample(session, rest),
   derive: ({ session, rest }) => runDerive(session, rest),
+  lookupreference({ t, rest }) {
+    let input;
+    try { input = JSON.parse(rest); } catch {
+      throw new Error('lookupReference takes one JSON object on its own line. See man lookupReference.');
+    }
+    return t.lookupReference(input);
+  },
   reference({ t, rest }) {
     // reference {json}: the model tool's input, as edit takes its steps.
     let input;
@@ -746,6 +755,23 @@ function notReplayed(session, cmd, rest) {
 /** A command line without what may stand before its command: "/", ">" or "stemma". @param {string} line */
 const bareLine = (line) => line.trim().replace(/^[/>]\s*/, '').replace(/^stemma\s+/, '');
 
+/**
+ * The shell, Find and chat use the same echo even when a malformed stage never
+ * reaches a handler. Look outside quoted values before checking stage names.
+ * @param {string} line
+ */
+export function commandEcho(line) {
+  if (!/lookupreference/i.test(line)) return line;
+  // Use the same splitter as dispatch first. An apostrophe inside a name
+  // (Kim's) does not open a quote and must not hide the stage that follows.
+  const isLookup = (/** @type {string} */ stage) => /^(?:explain\s+)?lookupreference\b/i.test(bareLine(stage));
+  if (splitTop(line, ';').some(part => splitTop(part, '|').some(isLookup))) return LOOKUP_SUMMARY;
+  // Also catch a missing space or broken bracket that the normal splitter
+  // treats as argument text. Leave command names inside JSON values alone.
+  const visible = line.replace(/"(?:\\.|[^"\\])*"|(?<!\S)'[^']*'/g, '…');
+  return visible.split(/[|;]/).some(isLookup) ? LOOKUP_SUMMARY : line;
+}
+
 /** A line that is one find and nothing else, as it can be run again; null for any other, such as a find piped on or followed by an edit. @param {string} line */
 export function findLine(line) {
   const text = bareLine(line);
@@ -797,6 +823,14 @@ export async function runCommand(session, line, { record = true, inner = false }
  * @param {any} session @param {string} text @param {boolean} record
  */
 async function runAct(session, text, record) {
+  // Read the entire JSON argument before flag, pipeline or set parsing. Neither
+  // a failed lookup nor an attempted pipe may leave its arguments in the script.
+  if (commandEcho(text) === LOOKUP_SUMMARY) {
+    if (record) session.noteLine?.(LOOKUP_SUMMARY);
+    const lookup = text.match(/^lookupreference\s+([^]*)$/i);
+    if (!lookup) throw new Error('Run lookupReference with one JSON object on its own line, outside pipelines.');
+    return COMMAND_TABLE.lookupreference({ session, t: session.tools, cmd: 'lookupreference', rest: lookup[1] });
+  }
   // a ; b runs each part as its own line; a | b is one pipeline, recorded as one act (pipeline.js).
   const sequence = commandParts(text, ';');
   if (sequence) {

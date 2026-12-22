@@ -30,7 +30,7 @@ Chat skills: the built-in Markdown files in `builtin/`, their generated `registr
 | `make-condensed.md` | Start a Condensed or Extended master by scaling glyphs horizontally while the vertical stems keep the Regular's weight, then list the rounds and diagonals that need the eye. |
 | `make-skill.md` | Write, change or delete a project skill, from what was just done or from a description; it is saved only when the designer accepts the proposal. |
 | `outline-review.md` | Review a glyph's outlines without changing them - direction, compatibility, open paths, handles and missing extremes. |
-| `read-specimen.md` | Read a type specimen page (a Behance or foundry page, a long screenshot) into a reference record - panels, every example glyph, traits and rubric scores - then label the glyphs … |
+| `read-specimen.md` | Search and compare approved glyph references, or read a specimen page into panels, example glyphs, traits and rubric scores. |
 | `spacing-from-sides.md` | Set a glyph's sidebearings from the font's straight and round sides, one master at a time. |
 | `stylistic-set.md` | Collect alternate glyphs into a numbered stylistic set (ss01 to ss20) by renaming them with the .ssNN suffix, and turn on the feature the export writes from those names. |
 | `vertical-metrics.md` | Set the line metrics (typo, hhea and win) from the font's own tallest and deepest glyphs, with Use Typo Metrics on, so lines space the same in every app and nothing is clipped. |

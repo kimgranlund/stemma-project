@@ -35,6 +35,7 @@ import { backgroundImageHashes } from '../src/core/backgroundImage.js';
 import { createMemoryFS } from '../src/store/fs.js';
 import { createProjectStore } from '../src/store/store.js';
 import { createFileService } from '../src/store/files.js';
+import { setupLookup } from './lookupFixture.mjs';
 import { PANELS } from '../src/ui/panels/index.js';
 import { uiManifest } from '../src/ui/uiManifest.js';
 
@@ -51,7 +52,7 @@ const SONNET = { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 };
 const HAIKU = { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 };
 export const PRICES = { 'claude-opus-5-6': OPUS, 'claude-sonnet-5-6': SONNET, 'claude-opus-5-5': OPUS, 'claude-sonnet-5-5': SONNET, 'claude-haiku-5-5': HAIKU };
 
-const CASE_KEYS = new Set(['id', 'category', 'glyph', 'master', 'turns', 'followUp', 'shouldAsk', 'mayAsk', 'changesNothing', 'touches', 'fontTouches', 'selection', 'setup', 'calls', 'expect', 'images', 'view']);
+const CASE_KEYS = new Set(['id', 'category', 'glyph', 'master', 'turns', 'followUp', 'shouldAsk', 'mayAsk', 'changesNothing', 'touches', 'fontTouches', 'selection', 'setup', 'calls', 'expect', 'images', 'view', 'lookupFixture']);
 
 /**
  * A case's image (images: PNG paths relative to evals/), as the chat sends it with the first turn.
@@ -66,7 +67,7 @@ export async function loadCaseImage(path) {
 // Ids and selector syntax have no place in a designer's words.
 const NOT_PLAIN = /\b[nhsp]\d+\b|>>|\$c\d|\[[a-zA-Z]+[<>=]/;
 // Assertions that read state the agent's words or calls can't fake.
-const STATE_ONLY = ['anyOf', 'edgeOffset', 'ink', 'point', 'nodeNear', 'same', 'handleCount', 'nodeCount', 'pathCount', 'path', 'measure', 'metrics', 'backgroundImage', 'matchesImage', 'glyph', 'compatible', 'checks', 'treatment', 'queued', 'ticket', 'onlyChanged', 'undoDepth', 'openProposals', 'reply', 'skillProposal', 'skill',
+const STATE_ONLY = ['anyOf', 'ballStudy', 'edgeOffset', 'ink', 'point', 'nodeNear', 'same', 'handleCount', 'nodeCount', 'pathCount', 'path', 'measure', 'metrics', 'backgroundImage', 'matchesImage', 'glyph', 'compatible', 'checks', 'treatment', 'queued', 'ticket', 'onlyChanged', 'undoDepth', 'openProposals', 'reply', 'skillProposal', 'skill',
   'kerning', 'metricsKey', 'designAxis', 'derived', 'redoDepth', 'fontOnlyChanged', 'anchor', 'component', 'master', 'instance', 'family', 'shape', 'screen', 'reference', 'fontInfo', 'featuresFromNames'];
 
 export function loadAgentCases(file = here('./agent.json')) {
@@ -99,7 +100,9 @@ export function checkCases(cases) {
 export async function startCase(c) {
   const session = createSession({ font: createSampleFont(), glyph: c.glyph ?? 'n' });
   // A project store in memory, as the page has, so derive, sample and project run as they do there.
-  createFileService({ store: createProjectStore(createMemoryFS()), session, download: () => {} });
+  const store = createProjectStore(createMemoryFS());
+  createFileService({ store, session, download: () => {} });
+  if (c.lookupFixture === true) await setupLookup(session, store);
   // The case's images are held as the composer holds a message's images while its first turn runs
   // (issue #276), so a step can place only those (addImage) and the same-turn case is exercised.
   const shelf = createImageShelf();
