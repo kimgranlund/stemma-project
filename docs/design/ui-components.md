@@ -100,6 +100,8 @@ The skill's other patterns (listbox, combobox, slider, dialog, tooltip…) have 
 
 ## Decisions
 
+- **2026-12-22. Follow the chosen drawing into the kerning lookup.** The [alternates guide](../../design-system/alternates.js) uses [equal advances](../../design-system/alternate-sample.js) so the line changes length only when the first pair changes. Keep the [Alternates pane](../../src/ui/panels/alternates.js) in Bold and compare the selected origin before and after kerning in both masters. The pane’s own Trace text can differ from the fixed proof. [Compare the editor and guide](../../design-system/alternates-host-check.mjs) through draft, rule, preview and Undo changes.
+
 - **2026-12-22. Show the winning pair alongside the adjustment drawn in Proof.** An explicit zero and a hidden adjustment can give Bold the same advance while Light differs. The [kerning guide](../../design-system/kerning.js) mounts the [Kerning pane](../../src/ui/panels/kerning.js) and uses [Proof layout](../../src/ui/sceneViews.js) at one scale for both masters. Pick either v o gap to edit its master. Seed a disposable font before starting Undo, then [compare seven states with the editor](../../design-system/kerning-host-check.mjs), including the two Undo steps.
 
 - **2026-12-22. Compare a nudge and a typed value across masters.** The [spacing guide](../../design-system/spacing.js) mounts two copies of the editor’s Spacing pane because the same Bold value can leave Light with different sidebearings. Each copy has its own font and Undo history. Hold the edit target at Bold and switch only the proof, keeping scale and origin aligned. [Check against the editor](../../design-system/spacing-host-check.mjs) in both scopes, including drafts, stored values and paths.

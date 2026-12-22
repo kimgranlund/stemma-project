@@ -26,6 +26,7 @@
   <link rel="stylesheet" href="keys.css">
   <link rel="stylesheet" href="spacing.css">
   <link rel="stylesheet" href="kerning.css">
+  <link rel="stylesheet" href="alternates.css">
   <link rel="stylesheet" href="materials.css">
   <link rel="stylesheet" href="ownership.css">
   <link rel="stylesheet" href="surfaces.css">
@@ -38,7 +39,7 @@
       <a class="name" href="#top">Stemma</a>
       <nav aria-label="On this page">
         <a href="#proposal">Proposal</a><a href="#type-tools">Type tools</a><a href="#colour">Colour</a><a href="#ownership">Ownership</a><a href="#surfaces">Surfaces</a><a href="#type">Type &amp; space</a>
-        <a href="#kit">Library</a><a href="#states">States</a><a href="#keys">Keys</a><a href="#spacing">Spacing</a><a href="#kerning">Kerning</a><a href="#controls">Controls</a><a href="#coordinates">Coordinates</a><a href="#inventory">Inventory</a><a href="#evidence">Evidence</a><a href="#identity">Identity</a><a href="#materials">Materials</a><a href="#origins">Origins</a>
+        <a href="#kit">Library</a><a href="#states">States</a><a href="#keys">Keys</a><a href="#spacing">Spacing</a><a href="#kerning">Kerning</a><a href="#alternates">Alternates</a><a href="#controls">Controls</a><a href="#coordinates">Coordinates</a><a href="#inventory">Inventory</a><a href="#evidence">Evidence</a><a href="#identity">Identity</a><a href="#materials">Materials</a><a href="#origins">Origins</a>
       </nav>
       <label>Theme <select id="theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
       <a href="../">Open editor</a>
@@ -195,7 +196,7 @@
         <p>Pick a family and try a control on a sample font. Switch starting states or copy a link to the example.</p>
       </div>
       <div id="kit-demo"></div>
-      <div class="sources"><a href="#states">Compare states</a><a href="#spacing">Try All masters</a><a href="#kerning">Edit a pair</a><a href="#controls">Control inspector</a><a href="#coordinates">Coordinate tests</a><a href="kit.js">Sheet source</a><a href="kit-check.mjs">Library checks</a></div>
+      <div class="sources"><a href="#states">Compare states</a><a href="#spacing">Try All masters</a><a href="#kerning">Edit a pair</a><a href="#alternates">Trace alternates</a><a href="#controls">Control inspector</a><a href="#coordinates">Coordinate tests</a><a href="kit.js">Sheet source</a><a href="kit-check.mjs">Library checks</a></div>
     </section>
 
     <section id="states" aria-labelledby="states-title">
@@ -292,7 +293,53 @@
       </div>
       <p class="kr-note">This temporary font starts with a group pair of −40 in Light and −80 in Bold, plus one Bold exception of −30. Loading an example replaces any edits. Links reopen the chosen example.</p>
       <p class="kr-notice" role="status"></p>
-      <div class="sources"><a href="#spacing">Spacing fields</a><a href="../src/ui/panels/kerning.js">Kerning pane</a><a href="../src/core/kerning.js">Pair priority</a><a href="../src/ui/sceneViews.js">Proof layout</a><a href="kerning-host-check.mjs">Editor comparison</a></div>
+      <div class="sources"><a href="#spacing">Spacing fields</a><a href="#alternates">Contextual alternates</a><a href="../src/ui/panels/kerning.js">Kerning pane</a><a href="../src/core/kerning.js">Pair priority</a><a href="../src/ui/sceneViews.js">Proof layout</a><a href="kerning-host-check.mjs">Editor comparison</a></div>
+    </section>
+
+    <section id="alternates" aria-labelledby="alternates-title">
+      <div class="kicker">04 / Contextual alternates</div>
+      <div class="heading">
+        <h2 id="alternates-title">Which o changes?</h2>
+        <p>In <b>voov</b>, change Applies to <b>After the same one</b> and choose <b>Set rule</b>. The square moves to the second o. Why does Bold get 80 units shorter?</p>
+      </div>
+      <div class="state-bar">
+        <label>Load example
+          <select data-alt-preset>
+            <option value="start">No rule</option>
+            <option value="class">After any default</option>
+            <option value="repeat">After the same one</option>
+          </select>
+        </label>
+        <button class="split-toggle" data-alt-preview aria-pressed="true">calt</button>
+        <button class="split-toggle" data-alt-kern aria-pressed="true">Kerning</button>
+        <span><b data-alt-edits>0</b> <span data-alt-unit>edits</span></span>
+        <button data-alt-undo disabled>Undo</button>
+        <button data-alt-reset>Reset</button>
+        <button data-alt-copy>Copy example link</button>
+      </div>
+      <div class="at-board">
+        <div class="at-proof">
+          <div class="at-mode"><span>Stored rule</span><b data-alt-rule></b><span data-alt-changes></span></div>
+          <div data-alt-master="m-bold"></div>
+          <div class="at-letters" role="group" aria-label="Inspect a position in voov"></div>
+          <div data-alt-master="m-light"></div>
+          <div class="at-info">
+            <p class="at-result" role="status"></p>
+            <table aria-label="Selected glyph origin in font units">
+              <thead><tr><th>Origin</th><th>Before kerning</th><th>In Proof</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="at-editor" data-subpane="alternates"></div>
+      </div>
+      <div class="at-help">
+        <p><b>Follow the previous letter.</b> Choose a position to see the glyph that came before it. Each rule reads the previous output, including any substitution. The dashed line marks the selected origin. Blue letters show substitutions.</p>
+        <p><b>Check the first gap.</b> The two o drawings have the same advance. Only <b>v o</b> has a kerning pair, with −80 in Bold and −40 in Light. When Proof draws <b>v o.ss01</b> instead, that gap opens.</p>
+      </div>
+      <p class="at-note">This temporary font includes a curved v and a square o. From No rule, enter <b>v o</b> in Defaults, choose <b>Fill from suffix</b>, then <b>Set rule</b>. Trace uses Bold. Typing in its Text field changes the trace alone. Reset clears the sample rule and any pending review.</p>
+      <p class="at-notice" role="status"></p>
+      <div class="sources"><a href="#kerning">Kerning</a><a href="../src/ui/panels/alternates.js">Alternates pane</a><a href="../src/core/alternates.js">Rule and trace</a><a href="../src/ui/sceneViews.js">Proof layout</a><a href="alternate-sample.js">Sample drawings</a><a href="alternates-host-check.mjs">Editor comparison</a></div>
     </section>
 
     <section id="controls" aria-labelledby="controls-title">
