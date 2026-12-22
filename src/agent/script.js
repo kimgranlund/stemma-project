@@ -23,6 +23,7 @@
 import { settingsOf } from '../core/model.js';
 import { ulid } from '../core/ids.js';
 import { quoteWord } from '../core/words.js';
+import { listWord } from '../tools/modelTools.js';
 import { modelDigest } from '../core/digest.js';
 import { scriptHeader } from './scriptFile.js';
 import { committedLine } from './scriptCommitted.js';
@@ -105,7 +106,7 @@ export function scriptRecorder(s, { masterName }) {
       glyph: s.glyph,
       master: masterName(s.master),
       allMasters: !!s.allMasters,
-      selection: [...s.selection].join(','),
+      selection: s.selection.size ? listWord([...s.selection]) : '',
     };
   }
 

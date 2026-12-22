@@ -71,7 +71,7 @@ import { LOOKUP_SUMMARY } from '../tools/lookupSchema.js';
 import { commandSpec, unknownFlags, unknownFlagError, takeFlags } from './commandSpecs.js';
 import { commandParts, splitTop, runPipeline, expandSetAlgebra, splitWhy } from './pipeline.js';
 import { explainLine } from './explain.js';
-import { VIEW_FLAGS } from '../tools/modelTools.js';
+import { VIEW_FLAGS, readList, readParam } from '../tools/modelTools.js';
 import { SurfaceRefusal } from '../core/registry.js';
 import { CALLER_KINDS, noLooser } from '../core/policy.js';
 import { SCENES, sceneById } from '../core/scenes.js';
@@ -122,6 +122,31 @@ export function parseArgs(op, tokens) {
 /** A line's words as text (src/core/words.js). Where a word that starts with -- may be a value, read wordsOf() and isFlag. @param {string} s */
 const tokenize = (s) => wordsOf(s).map((w) => w.text);
 
+/** The text after a command when it is several words (a selector, a list of names): the value when the whole of it is one quoted word, else as typed. @param {string} rest */
+function phraseOf(rest) {
+  const words = wordsOf(rest);
+  return words.length === 1 && words[0].quoted ? words[0].text : rest;
+}
+
+/** Glyph names, each a word: a bare word may be several joined with commas, a quoted one is one name. @param {string} rest @returns {string[]} */
+const glyphWords = (rest) => wordsOf(rest).flatMap((w) => (w.quoted ? [w.text] : readList(w.text).map((x) => x.trim()).filter(Boolean)));
+
+/**
+ * A line's words and its why, which stands after a lone -- or, where it would not read back there, as --why "…".
+ * @param {string} rest @returns {{ body: string, why: string | undefined }}
+ */
+function bodyAndWhy(rest) {
+  const [head = '', why] = ` ${rest}`.split(/\s+--\s+/);
+  const said = takeOption(head.trim(), 'why');
+  return { body: said.rest, why: said.value ?? why };
+}
+
+/** A treatment's parameter as typed: "20" in quotes of its own is text, 20 a number. @param {string} text */
+function paramOf(text) {
+  const p = readParam(text);
+  return p.literal ? p.text : coerce(text);
+}
+
 /** takeOption for a master's name: one given as "" is refused, since a tool reads no name as the default. @param {string} rest @param {string} name */
 function namedOption(rest, name) {
   const option = takeOption(rest, name);
@@ -135,31 +160,33 @@ const APPLY_OPTIONS = new Set(['mode', 'why']);
 export function parseApply(rest) {
   // The words after a lone -- (outside quotes) are the why, as for edit: never a parameter.
   const { body, why } = splitWhy(rest);
-  const toks = tokenize(body);
+  const words = wordsOf(body), toks = words.map((w) => w.text);
   if (!toks.length) throw new Error("apply: name a treatment, such as apply inkTrap $c1 --depth 0.5stem");
   // The treatment may be several words ("ink traps"): take the longest run of leading words the lexicon knows.
   let take = 1;
   for (let k = Math.min(4, toks.length); k > 1; k--) {
-    if (toks.slice(0, k).some((t) => t.startsWith('-') || t.startsWith('$') || t.includes('='))) continue;
+    if (words.slice(0, k).some((w) => w.quoted) || toks.slice(0, k).some((t) => t.startsWith('-') || t.startsWith('$') || t.includes('='))) continue;
     if (vocab.resolve(toks.slice(0, k).join(' '))) { take = k; break; }
   }
   const treatment = toks.splice(0, take).join(' ');
+  words.splice(0, take);
   const params = {}, options = {}, target = [];
+  /** @type {string[] | null} */
   let ids = null;
   for (let i = 0; i < toks.length; i++) {
     const tok = toks[i];
     let key, value;
-    if (tok.startsWith('--')) {
+    if (isFlag(words[i])) {
       key = tok.slice(2);
       if (key === 'bake' || key === 'live') { options.mode = key; continue; }
       if (key === 'propose') { options.propose = true; continue; }
-      if (key === 'ids') { if (toks[i + 1] === undefined) throw new Error('apply: --ids needs ids, as in apply inkTrap --ids n4,n7'); ids = toks[++i].split(','); continue; }
+      if (key === 'ids') { if (toks[i + 1] === undefined) throw new Error('apply: --ids needs ids, as in apply inkTrap --ids n4,n7'); ids = readList(toks[++i]); continue; }
       value = toks[++i];
-    } else if (/^\w+=/.test(tok)) {
+    } else if (!words[i].quoted && /^\w+=/.test(tok)) {
       [key, value] = [tok.slice(0, tok.indexOf('=')), tok.slice(tok.indexOf('=') + 1)];
     } else { target.push(tok); continue; }
     if (value === undefined) throw new Error(`apply: --${key} needs a value`);
-    (APPLY_OPTIONS.has(key) ? options : params)[key] = coerce(value);
+    (APPLY_OPTIONS.has(key) ? options : params)[key] = key === 'why' ? value : paramOf(value);
   }
   if (why && options.why === undefined) options.why = why;
   return [treatment, ids ?? (target.length ? target.join(' ') : undefined), params, options];
@@ -188,17 +215,18 @@ export const COMMAND_TABLE = {
   context: (c) => COMMAND_TABLE.status(c),
   find({ t, rest }) {
     // find <selector> --as $name stores the set under that name, as the model's find({ name }) does.
-    const m = rest.match(/^(.*?)\s+--as\s+(\S+)$/);
+    const m = rest.match(/^(.*?)\s+--as\s+("[^"]*"|'[^']*'|\S+)$/);
     // A selector typed in quotes, as a shell would want it, is the selector inside them.
-    if (m && /^\$_/.test(m[2])) throw new Error(`find: ${m[2]} starts with $_, which a pipeline keeps for its own sets for the line; name the set another way, as in --as $sharp.`);
-    return m ? t.find(unquote(m[1].trim()), { name: m[2] }) : t.find(unquote(rest.trim()));
+    const name = m ? unquote(m[2]) : undefined;
+    if (name && /^\$_/.test(name)) throw new Error(`find: ${name} starts with $_, which a pipeline keeps for its own sets for the line; name the set another way, as in --as $sharp.`);
+    return m ? t.find(unquote(m[1].trim()), { name }) : t.find(unquote(rest.trim()));
   },
   async select({ session, t, rest }) {
     // select --ids n2,n4 | select --none: the selection by id, as the script writes it before an act that reads it.
     if (rest.trim() === '--none') { session.canvas.setSelection([]); return { selected: 0 }; }
-    const byIds = rest.match(/^--ids\s+(\S+)$/);
+    const byIds = rest.match(/^--ids\s+("[^"]*"|'[^']*'|\S+)$/);
     if (byIds) {
-      const ids = byIds[1].split(',');
+      const ids = readList(unquote(byIds[1]));
       const layer = session.layer;
       const have = new Set([...(layer?.paths ?? []).flatMap((/** @type {any} */ p) => p.points.map((/** @type {any} */ q) => q.id)), ...[...(layer?.anchors ?? []), ...(layer?.components ?? [])].map((/** @type {any} */ a) => a.id)]);
       const missing = ids.filter((id) => !have.has(id));
@@ -214,7 +242,7 @@ export const COMMAND_TABLE = {
     const left = set.ids.length - ids.length;
     return { selected: ids.length, reading: r.reading, ...(left ? { junctionsNotSelected: left, note: `${left} junction${left === 1 ? '' : 's'} where paths overlap matched too; they are not drawn points, so they are not selected. apply ${r.handle} or cuts reaches them.` } : {}) };
   },
-  inspect: ({ t, rest }) => t.inspect(rest.replace(/(^|\s)--full(?=\s|$)/, '').trim() || '@selection', { full: /(^|\s)--full(\s|$)/.test(rest) }),
+  inspect: ({ t, rest }) => t.inspect(phraseOf(rest.replace(/(^|\s)--full(?=\s|$)/, '').trim()) || '@selection', { full: /(^|\s)--full(\s|$)/.test(rest) }),
   measure({ t, rest }) {
     const [prop, ref] = tokenize(rest);
     return t.measure(prop, ref ?? '@selection');
@@ -222,25 +250,25 @@ export const COMMAND_TABLE = {
   uses({ t, rest }) {
     // uses [glyph] [--master Bold]: the glyphs that draw this one through components, direct and nested
     const { value: master, rest: name } = namedOption(rest, 'master');
-    return t.uses(name || undefined, master ? { master } : {});
+    return t.uses(name ? phraseOf(name) : undefined, master ? { master } : {});
   },
   metrics({ t, rest }) {
     // metrics [o,n|all] [--master Bold]: advance width, sidebearings and bounds of any glyph
     const { value: master, rest: names } = namedOption(rest, 'master');
-    return t.metrics(names || undefined, master ? { master } : {});
+    return t.metrics(names ? glyphWords(names) : undefined, master ? { master } : {});
   },
   kerning({ t, rest }) {
     // kerning [T odieresis | W] [--master Bold]: why a pair has its value, a glyph's groups, or every group
     const { value: master, rest: names } = namedOption(rest, 'master');
-    return t.kerning(names ? names.split(/\s+/) : [], master ? { master } : {});
+    return t.kerning(tokenize(names), master ? { master } : {});
   },
   spacing({ t, rest }) {
     // spacing [refresh] [O,W] [--master Bold] [-- why]
-    const [head = '', why] = (' ' + rest).split(/\s+--\s+/);
-    const { value: master, rest: names } = namedOption(head, 'master');
-    const list = names.split(/\s+/).filter(Boolean);
-    const action = list[0] === 'refresh' || list[0] === 'status' ? list.shift() : 'status';
-    return t.spacing({ action, glyphs: list.join(',') || undefined, master, why });
+    const { body, why } = bodyAndWhy(rest);
+    const { value: master, rest: names } = namedOption(body, 'master');
+    const first = /^(refresh|status)(?=\s|$)/.exec(names)?.[1];
+    const list = glyphWords(first ? names.slice(first.length) : names);
+    return t.spacing({ action: first ?? 'status', glyphs: list.length ? list : undefined, master, why });
   },
   interpolate({ session, t, rest }) {
     // interpolate [glyph] [place ...] [--design] [--outline]: a glyph at designspace places, read-only.
@@ -268,7 +296,7 @@ export const COMMAND_TABLE = {
   anatomy({ t, rest }) {
     // anatomy [glyph] [--horizontal] [--taper 6] [--flat-tol 6]: counters, stems and endings in every master
     // anatomy [glyph] --tag [-- why]: propose the inferred endings as the glyph's tags (the designer accepts)
-    let [body, why] = rest.split(/\s+--\s+/);
+    let { body, why } = bodyAndWhy(rest);
     const flag = (f) => { const on = new RegExp(`(^|\\s)--${f}(\\s|$)`).test(body); body = body.replace(new RegExp(`(^|\\s)--${f}(?=\\s|$)`), ''); return on; };
     const horizontal = flag('horizontal'), tag = flag('tag');
     // --taper 6 or --taper=6; a bare flag or a word that is not a number is refused, never read as the glyph.
@@ -285,7 +313,7 @@ export const COMMAND_TABLE = {
     return t.anatomy(glyph ?? undefined, { horizontal, tag, ...(taper === undefined ? {} : { taper }), ...(flatTol === undefined ? {} : { flatTol }), ...(why ? { why } : {}) });
   },
   edit({ session, t, rest, cmd, plan }) {
-    let [body, why] = rest.split(/\s+--\s+/);
+    let { body, why } = bodyAndWhy(rest);
     const opts = /** @type {Record<string, any>} */ ({ why, propose: cmd === 'propose', ...(plan ? { plan } : {}) });
     body = body.replace(/(^|\s)--propose(?=\s|$)/, () => { opts.propose = true; return ' '; });
     body = body.replace(/(^|\s)--all-masters(?=\s|$)/, () => { opts.allMasters = true; return ' '; });
@@ -347,20 +375,21 @@ export const COMMAND_TABLE = {
   },
   accept({ session, t, rest, cmd }) {
     const read = wordsOf(rest);
-    const id = read[0]?.text.startsWith('$') ? read.shift()?.text : undefined;
+    // A quoted first word names a proposal too, whatever it holds, so one that is none is refused and never read as "the newest".
+    const id = read[0]?.text.startsWith('$') || read[0]?.quoted ? read.shift()?.text : undefined;
     // An export is accepted by the person, here ("accept", never the model's "commit" spelling) or with the
     // Accept button: the file is written. "commit $p3" on an export is refused, so a replayed transcript never exports.
     if (cmd === 'accept' && id && session.state.exports.has(id)) return session.tools.project({ action: 'accept', id }, PERSON);
     const opts = {};
-    for (let i = 0; i < read.length; i++) if (read[i].text === '--glyphs') opts.glyphs = valueAfter(cmd, read, i++).split(',');
-    else if (read[i].text === '--except') opts.exceptGlyphs = valueAfter(cmd, read, i++).split(',');
+    for (let i = 0; i < read.length; i++) if (read[i].text === '--glyphs') opts.glyphs = readList(valueAfter(cmd, read, i++));
+    else if (read[i].text === '--except') opts.exceptGlyphs = readList(valueAfter(cmd, read, i++));
     // "accept" is the person's spelling: it can confirm anatomy tags. The model's "commit" cannot,
     // so a replayed transcript never confirms tags on the designer's behalf.
     if (cmd === 'accept') opts.byPerson = true;
     return t.commit(id, opts);
   },
   commit: (c) => COMMAND_TABLE.accept(c),
-  reject: ({ t, rest }) => t.commit(rest || undefined, { reject: true }),
+  reject: ({ t, rest }) => t.commit(rest ? phraseOf(rest) : undefined, { reject: true }),
   // undo --turn: every step of the agent's last answer, or none (turnSteps.js).
   undo: ({ t, rest, cmd }) => {
     const flags = takeFlags(rest, ['turn']);
@@ -373,7 +402,7 @@ export const COMMAND_TABLE = {
   async check({ t, rest }) {
     // check [glyphs | all | $p1] [--strict]: --strict makes every warning a failure, so a CI run stops on one.
     const strict = takeFlags(rest, ['strict']);
-    const r = await t.check(strict.rest || undefined);
+    const r = await t.check(strict.rest ? phraseOf(strict.rest) : undefined);
     if (!strict.found.has('strict')) return r;
     /** @type {{ glyph: string, master?: string, code: string, message: string }[]} */
     const warnings = Array.isArray(r) ? r : r.warnings;
@@ -383,7 +412,7 @@ export const COMMAND_TABLE = {
     throw new Error(`check --strict: ${warnings.length} ${warnings.length === 1 ? 'warning' : 'warnings'}, and --strict fails on any. Fix ${warnings.length === 1 ? 'it' : 'them'}, or run check without --strict to list them without failing.\n${[...shown, ...more].join('\n')}`);
   },
   render: ({ t, rest }) => ({ svg: t.render(rest || undefined) }),
-  help: ({ t, rest }) => t.describe(rest || undefined),
+  help: ({ t, rest }) => t.describe(phraseOf(rest) || undefined),
   describe: (c) => COMMAND_TABLE.help(c),
   man: (c) => COMMAND_TABLE.help(c),
   explain: ({ session, rest }) => explainLine(session, rest, (scratch, line) => runCommand(scratch, line, { record: false }), parseApply),
@@ -398,7 +427,8 @@ export const COMMAND_TABLE = {
     const opts = {};
     let glyph;
     for (let i = 0; i < toks.length; i++) {
-      if (toks[i] === '--master') opts.master = valueAfter('cuts', read, i++);
+      if (!isFlag(read[i])) glyph ??= toks[i];
+      else if (toks[i] === '--master') opts.master = valueAfter('cuts', read, i++);
       else if (toks[i] === '--r') opts.r = Number(valueAfter('cuts', read, i++));
       else if (toks[i] === '--at') { const [x, y] = valueAfter('cuts', read, i++).split(',').map(Number); opts.at = { x, y }; }
       else glyph ??= toks[i];
@@ -407,28 +437,30 @@ export const COMMAND_TABLE = {
   },
   tune({ t, rest }) {
     // tune t1,t2 [--glyph T] --depth 40 [--clear aperture] [--preview] [-- why]
-    const [body, why] = rest.split(/\s+--\s+/);
-    const read = wordsOf(body ?? ''), toks = read.map((w) => w.text);
+    const { body, why } = bodyAndWhy(rest);
+    const read = wordsOf(body), toks = read.map((w) => w.text);
     const set = {}, opts = why ? { why } : {};
     let clear = [], refs = [];
     for (let i = 0; i < toks.length; i++) {
       const tok = toks[i];
       if (tok === '--preview') opts.preview = true;
       else if (tok === '--glyph') opts.glyph = valueAfter('tune', read, i++);
-      else if (tok === '--clear') clear = valueAfter('tune', read, i++).split(',');
-      else if (tok.startsWith('--')) { if (toks[i + 1] === undefined) throw new Error(`tune: ${tok} needs a value`); set[tok.slice(2)] = coerce(toks[++i]); }
+      else if (tok === '--clear') clear = readList(valueAfter('tune', read, i++));
+      else if (tok.startsWith('--')) { if (toks[i + 1] === undefined) throw new Error(`tune: ${tok} needs a value`); set[tok.slice(2)] = paramOf(toks[++i]); }
       else if (/^\w+=/.test(tok)) set[tok.slice(0, tok.indexOf('='))] = coerce(tok.slice(tok.indexOf('=') + 1));
-      else refs.push(...tok.split(','));
+      else refs.push(...readList(tok));
     }
     return t.tune(refs, { ...opts, set, clear });
   },
   recipes({ t, rest, plan }) {
     // recipes U+dieresiscomb=Udieresis U+dieresiscomb+acutecomb=Udieresisacute [--build] [--replace] [--propose] [--plan] [-- why]
-    const [body, why] = rest.split(/\s+--\s+/);
+    const { body, why } = bodyAndWhy(rest);
     const opts = /** @type {Record<string, any>} */ ({ ...(why ? { why } : {}), ...(plan ? { plan } : {}) });
     const lines = [];
-    for (const tok of tokenize(body ?? '')) {
-      if (tok === '--build') opts.build = true;
+    for (const w of wordsOf(body)) {
+      const tok = w.text;
+      if (w.quoted) lines.push(tok);
+      else if (tok === '--build') opts.build = true;
       else if (tok === '--replace') opts.replace = true;
       else if (tok === '--propose') opts.propose = true;
       else lines.push(tok);
@@ -437,12 +469,13 @@ export const COMMAND_TABLE = {
   },
   draw({ t, rest, plan }) {
     // draw K [--replace] [--propose] [--plan] [--skeleton '{...}'] [-- why]
-    let [body, why] = rest.split(/\s+--\s+/);
+    const { body, why } = bodyAndWhy(rest);
     const opts = /** @type {Record<string, any>} */ ({ ...(why ? { why } : {}), ...(plan ? { plan } : {}) });
-    const read = wordsOf(body ?? ''), toks = read.map((w) => w.text);
+    const read = wordsOf(body), toks = read.map((w) => w.text);
     let target;
     for (let i = 0; i < toks.length; i++) {
-      if (toks[i] === '--replace') opts.replace = true;
+      if (!isFlag(read[i])) target ??= toks[i];
+      else if (toks[i] === '--replace') opts.replace = true;
       else if (toks[i] === '--propose') opts.propose = true;
       else if (toks[i] === '--skeleton') opts.skeleton = valueAfter('draw', read, i++);
       else target ??= toks[i];
@@ -498,20 +531,21 @@ export const COMMAND_TABLE = {
   projects: ({ t }) => t.project({ action: 'list' }, PERSON),
   new({ t, rest }) {
     // new "Brisa" [--master Regular] [--upm 1000] [--chars A-Z] [--discard]
-    const toks = tokenize(rest);
+    const read = wordsOf(rest), toks = read.map((w) => w.text);
     const opts = { discard: false }, words = [];
     const FLAGS = { '--master': 'master', '--upm': 'unitsPerEm', '--chars': 'chars' };
     for (let i = 0; i < toks.length; i++) {
-      if (toks[i] === '--discard') opts.discard = true;
+      if (!isFlag(read[i])) words.push(toks[i]);
+      else if (toks[i] === '--discard') opts.discard = true;
       else if (FLAGS[toks[i]]) { if (toks[i + 1] === undefined) throw new Error(`new: ${toks[i]} needs a value`); opts[FLAGS[toks[i]]] = toks[++i]; }
       else words.push(toks[i]);
     }
     return t.project({ action: 'new', name: words.join(' '), ...opts }, PERSON);
   },
   open({ t, rest }) {
-    const toks = tokenize(rest);
-    const discard = toks.includes('--discard');
-    return t.project({ action: 'open', project: toks.filter((x) => x !== '--discard').join(' ') || undefined, discard }, PERSON);
+    const isDiscard = (/** @type {ReturnType<typeof wordsOf>[number]} */ w) => isFlag(w) && w.text === '--discard';
+    const words = wordsOf(rest), discard = words.some(isDiscard);
+    return t.project({ action: 'open', project: words.filter((w) => !isDiscard(w)).map((w) => w.text).join(' ') || undefined, discard }, PERSON);
   },
   delete({ t, rest }) {
     // delete Atlas [--permanently]: the person's step; the agent's project tool has no delete
@@ -526,8 +560,8 @@ export const COMMAND_TABLE = {
     return t.project({ action: 'storage' }, PERSON);
   },
   checkpoint({ t, rest }) {
-    const [name, why] = rest.split(/\s+--\s+|^--\s+/);
-    return t.project({ action: 'checkpoint', name: tokenize(name ?? '').join(' ') || undefined, why }, PERSON);
+    const { body: name, why } = bodyAndWhy(rest);
+    return t.project({ action: 'checkpoint', name: tokenize(name).join(' ') || undefined, why }, PERSON);
   },
   checkpoints: ({ t }) => t.project({ action: 'checkpoints' }, PERSON),
   restore: ({ t, rest }) => t.project({ action: 'restore', name: tokenize(rest).join(' ') || undefined }, PERSON),
@@ -551,11 +585,11 @@ export const COMMAND_TABLE = {
     if (!rest) return t.skill();
     return t.skill(tokenize(rest)[0]);
   },
-  skills: ({ t, rest }) => t.skill(undefined, rest ? { query: rest } : {}),
+  skills: ({ t, rest }) => t.skill(undefined, rest ? { query: phraseOf(rest) } : {}),
   writeskill({ t, rest }) {
     // writeSkill draft [name] | writeSkill {"action":"create","text":"...","why":"..."}: always a proposal.
     const r = rest.trim();
-    if (!r || r.startsWith('draft')) return t.writeSkill('draft', { name: r.slice(5).trim() || undefined });
+    if (!r || r.startsWith('draft')) return t.writeSkill('draft', { name: phraseOf(r.slice(5).trim()) || undefined });
     let i;
     try { i = JSON.parse(r); } catch { throw new Error('writeSkill: give draft [name], or one JSON object such as {"action":"delete","name":"slab-serifs","why":"Not needed"}'); }
     if (!i || typeof i !== 'object') throw new Error('writeSkill: the argument must be a JSON object');
@@ -650,7 +684,7 @@ export const COMMAND_TABLE = {
       const v = toks[++i];
       if (v === undefined) throw new Error(`view: ${toks[i - 1]} needs a value`);
       if (BOOL.has(key)) { if (v !== 'on' && v !== 'off') throw new Error(`view: ${toks[i - 1]} takes on or off, not ${v}`); req[key] = v === 'on'; }
-      else if (key === 'select') req[key] = v === 'none' ? [] : v.split(',');
+      else if (key === 'select') req[key] = v === 'none' ? [] : readList(v);
       else if (key === 'at') req[key] = Number(v);
       else if (key === 'gap') req[key] = v === 'off' ? 'off' : Number(v);
       else if (key === 'zoom') req[key] = v === 'fit' ? 'fit' : Number(v);
@@ -749,7 +783,8 @@ export const COMMAND_TABLE = {
  * @param {any} session @param {string} cmd @param {string} rest @returns {string | null}
  */
 function notReplayed(session, cmd, rest) {
-  return commandSpec(cmd).once?.(tokenize(rest), session, cmd) ?? null;
+  // A quoted word is a name, never one of the flags a command's once looks for.
+  return commandSpec(cmd).once?.(wordsOf(rest).map((w) => (w.quoted && w.text.startsWith('--') ? `"${w.text}"` : w.text)), session, cmd) ?? null;
 }
 
 /** A command line without what may stand before its command: "/", ">" or "stemma". @param {string} line */
@@ -1009,7 +1044,7 @@ function runDerive(session, rest) {
   }
   const [action = 'list', ...target] = words;
   const { style, ps, swap, ...other } = opts;
-  return session.tools.derive({ action, target: target.join(' ') || undefined, ...other, ...(style ? { styleName: style } : {}), ...(ps ? { postscriptFontName: ps } : {}), ...(swap != null ? { swaps: swap === 'none' ? [] : swap.split(',') } : {}) });
+  return session.tools.derive({ action, target: target.length ? target.join(' ') : undefined, ...other, ...(style != null ? { styleName: style } : {}), ...(ps ? { postscriptFontName: ps } : {}), ...(swap != null ? { swaps: swap === 'none' ? [] : readList(swap) } : {}) });
 }
 
 /** The name of the master in view, for commands that answer for one master. */

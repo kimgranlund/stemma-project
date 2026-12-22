@@ -138,6 +138,19 @@ export function commandParts(text, ch) {
   return parts.every((x) => Object.hasOwn(COMMAND_SPECS, (x.split(/\s/)[0] ?? '').toLowerCase())) ? parts : null;
 }
 
+/**
+ * Whether a line runs as one command and nothing else, for a line that spells one tool call: not two lines, a
+ * comment, a sequence, a pipeline or words with set algebra in them.
+ * @param {string} line
+ */
+export function runsAsOne(line) {
+  if (/[\r\n]/.test(line) || line.trimStart().startsWith('#') || commandParts(line, ';') || commandParts(line, '|')) return false;
+  const { body } = splitWhy(line);
+  let bare = '', from = 0;
+  walk(body, () => false, (open, close) => { bare += `${body.slice(from, open)} '' `; from = close + 1; });
+  return !new RegExp(ALGEBRA.source).test(bare + body.slice(from));
+}
+
 /** Whether words name a set handle ($_ or any other), outside quotes and the why. @param {string} rest */
 const namesSet = (rest) => splitWhy(rest).body.split(/"[^"]*"|'[^']*'/).some((x) => /(^|[\s=,])\$[A-Za-z_]\w*/.test(x));
 

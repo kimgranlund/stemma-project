@@ -2,6 +2,7 @@
 // tools. Split from session.js; it reads the state and helpers the tool families share.
 
 import { plainLines } from './turnSteps.js';
+import { runsAsOne } from './pipeline.js';
 import { SurfaceRefusal } from '../core/registry.js';
 import { registry } from '../kernel/index.js';
 import { parseAddress, masterById, findPoint, settingsOf, layerInView, defaultMasterOf, glyphNamed } from '../core/model.js';
@@ -182,6 +183,8 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
      * gestures write to it; nothing else needs to.
      */
     scriptBegin: () => script.begin(),
+    /** Whether a line runs as one command, which the line of a tool call must (modelTools.js asks before it runs the call). @param {string} line */
+    runsAsOne: (line) => runsAsOne(line),
     /** @param {string | null | undefined} line @param {{ by?: import('../core/policy.js').CallerKind, before?: any, error?: string, stopped?: boolean, step?: 'file', held?: boolean }} [opts] */
     recordLine: (line, opts) => {
       // A caller that changes nothing (a CI run) has its acts marked, whoever's spelling the line used: "# by ci"
