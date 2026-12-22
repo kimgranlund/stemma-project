@@ -635,7 +635,10 @@ test('intermediates: flow strands on an intermediate layer of the first master m
   const ids = gone.font.glyphs.b.layers.Light.paths[0].points.map((/** @type {any} */ p) => p.id);
   const i1 = gone.font.glyphs.b.intermediates.i1;
   gone.state.font = { ...gone.font, glyphs: { b: { ...gone.font.glyphs.b, intermediates: { i1: { ...i1, paths: [{ ...i1.paths[0], points: i1.paths[0].points.map((/** @type {any} */ p, /** @type {number} */ k) => ({ ...p, id: k ? ids[k] : 'nX' })) }] } } } } };
-  assert.match(/** @type {any} */ (await runCommand(gone, 'apply fillLines b --count 2 --weight 6')).skipped[0].reason, /does not have the end nodes the glyph has in the first master/);
+  // A reason that opens with the layer's name is not given it again, in the answer or in the plan's text (#727).
+  const named = /** @type {any} */ (await runCommand(gone, 'apply fillLines b --count 2 --weight 6')).skipped[0].reason;
+  assert.match(named, /^Light~i1 \(\{500\}\) does not have the end nodes the glyph has in the first master/);
+  assert.match(String(await runCommand(gone, 'apply fillLines b --count 2 --weight 6 --plan')), /^skipped: b shape:\S+ \(Light~i1 \(\{500\}\) does not have the end nodes/m);
 });
 
 test('intermediates: a flow refusal on an intermediate layer says when its nodes are not the first master\'s, per stroke, and the ends it cannot find (#727)', async () => {

@@ -238,6 +238,23 @@ function linkingStore(store, mem, link) {
 /** A short list for a message: the first few, then how many more. @param {string[]} items @param {number} [most] */
 const some = (items, most = 8) => (items.length > most ? `${items.slice(0, most).join(', ')} and ${items.length - most} more` : items.join(', '));
 
+/**
+ * The problems found on opening a font, a line each in the words the app's status line has (openedMsg in
+ * src/ui/fileMenu.js): the first few, each cut to a length, then how many more. A name or a word from a file
+ * may hold a line break or a terminal code, so control characters become a space.
+ * @param {{ glyph?: string, file?: string, problem: string }[]} problems @param {number} [most]
+ */
+export function problemLines(problems, most = 5) {
+  const lines = problems.slice(0, most).map((p) => {
+    // A skill's problem opens with its file already.
+    const where = p.glyph ?? p.file ?? '';
+    const line = (p.problem.startsWith(`${where}:`) ? p.problem : `${where} ${p.problem}`).replace(/[\s\p{Cc}]+/gu, ' ').trim();
+    return line.length > 300 ? `${line.slice(0, 299)}…` : line;
+  });
+  const more = problems.length - lines.length;
+  return more > 0 ? [...lines, `and ${more} more problem${more === 1 ? '' : 's'} found on opening`] : lines;
+}
+
 /** The lines that say what a reload made of the open proposals. @param {Reloaded} r */
 function proposalLines(r) {
   const out = [];

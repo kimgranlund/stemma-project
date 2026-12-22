@@ -97,7 +97,7 @@ function unionPreview(steps, before, after, defaultGlyph, nameOf = (mid) => mid,
 
 /** shared: the session's state and helpers, built by createSession in session.js. */
 export function editTools(shared) {
-  const { s, whileCurrent, emit, parseQueued, masterName, normalizeSteps, diffGlyphs, kerningPreview, stepMasters, metaDiff, summarizeWarnings, inferredEndings, fieldRecord } = shared;
+  const { s, whileCurrent, emit, parseQueued, masterName, normalizeSteps, diffGlyphs, kerningPreview, addedMaster, stepMasters, metaDiff, summarizeWarnings, inferredEndings, fieldRecord } = shared;
 
   /**
    * The glyph a corner component draws from, by name or id: one open path in every master,
@@ -310,7 +310,8 @@ export function editTools(shared) {
       if (!glyphNamed(s.font, defaultGlyph) && !normalized.some((st) => registry.get(st.op).scope === 'font')) throw noGlyph(s.font, defaultGlyph);
       const m = master ? resolveTarget(s.font, master) ?? master : s.master;
       const viewDefault = !master; // no master named: the layer in view, or the master for glyphs without it
-      const r = runStepsOnFont(registry, s.font, m, normalized, { allMasters, defaultGlyph, viewDefault });
+      const run = (/** @type {any[]} */ list) => runStepsOnFont(registry, s.font, m, list, { allMasters, defaultGlyph, viewDefault });
+      const r = run(normalized);
       const { before, after } = diffGlyphs(s.font, r.font);
       // Compatibility is judged on the result, not between steps: a glyph drawn one master at a time is incompatible halfway.
       const warnings = [...renames, ...r.warnings.filter((w) => w.code !== 'incompatible').map((w) => ({ ...w, glyph: w.glyph ?? null }))];
@@ -334,7 +335,7 @@ export function editTools(shared) {
         argGlyphIds: argGlyphIdsOf(s.font, normalized),
         // Kerning groups and pairs live on the masters: the edit carries the masters before and after.
         masters: r.font.masters !== s.font.masters ? { before: s.font.masters, after: r.font.masters } : null,
-        kerning: kerningPreview(s.font.masters, r.font.masters),
+        kerning: kerningPreview(s.font.masters, r.font.masters, addedMaster(normalized, r.results, (list) => run(list).font)),
       };
       proposal.groups = atomicGroups(proposal);
       const agent = settingsOf(s.font).agent;
@@ -492,7 +493,9 @@ export function editTools(shared) {
         // A glyph deleted while the targets were found has no dry run and gets no steps.
         if (!freshByGlyph[gname] || !failsOf.has(gname)) continue;
         const fails = failsOf.get(gname);
-        for (const [id, mid, reason] of fails) skipped.push({ glyph: gname, target: targetId(freshByGlyph[gname].find((f) => f.id === id).target), reason: `${masterName(mid)}: ${reason}` });
+        // A reason that opens with the layer's name (layerName in src/treatments/firstMaster.js) is not given it twice (#727).
+        const inLayer = (/** @type {string} */ mid, /** @type {string} */ reason) => (reason.startsWith(`${masterName(mid)} `) ? reason : `${masterName(mid)}: ${reason}`);
+        for (const [id, mid, reason] of fails) skipped.push({ glyph: gname, target: targetId(freshByGlyph[gname].find((f) => f.id === id).target), reason: inLayer(mid, reason) });
         const dropped = new Set(fails.map(([id]) => id));
         const fresh = freshByGlyph[gname].filter((f) => !dropped.has(f.id));
         if (!fresh.length) continue;

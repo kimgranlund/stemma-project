@@ -158,3 +158,50 @@ test('an edit that adds a master with its kerning carries no count of changed pa
   assert.ok(!('kerning' in added) || added.kerning == null, JSON.stringify(added.kerning));
   assert.deepEqual(edit([{ op: 'transformKerning', args: { factor: 0.8, masters: ['Condensed'] } }]).kerning.masters, { Condensed: ['T m: -50 → -40'] });
 });
+
+/** Light and Bold with kerning of their own, a width axis, and the steps that add a Condensed master as copy says. */
+const condensed = (/** @type {string} */ copy) => {
+  const f = font({ T: { m: -50 }, 'public.kern1.T': { 'public.kern2.n': -20 } });
+  f.masters[1].kerning = { T: { m: -90 } };
+  return { s: createSession({ font: f }), add: [{ op: 'addAxis', args: { tag: 'wdth', minimum: 80, default: 100, maximum: 100 } }, { op: 'addMaster', args: { name: 'Condensed', location: { wdth: 80, wght: 550 }, from: 'Light', copy } }] };
+};
+const scale = { op: 'transformKerning', args: { factor: 0.8, masters: ['Condensed'] } };
+
+test('an edit that adds a master and changes its kerning counts the pairs against the master as it was added (#747)', () => {
+  /** What an edit reports of kerning, held or not. @param {string} copy @param {any[]} steps */
+  const reported = (copy, steps) => { const { s, add } = condensed(copy); return s.tools.edit([...add, ...steps], { why: 'Condensed' }).kerning; };
+  for (const copy of ['outlines', 'interpolate', 'empty']) {
+    assert.equal(reported(copy, []), undefined, `${copy}: a master added alone changes no pair`);
+    assert.equal(reported(copy, [{ op: 'setFamilyName', args: { familyName: 'Other' } }]), undefined, `${copy}: nor with another step after it`);
+  }
+  assert.equal(reported('outlines', [{ ...scale, args: { ...scale.args, factor: 1 } }]), undefined, 'scaled by 1, no pair differs, and no count of 0 is given');
+  const copied = reported('outlines', [scale]);
+  assert.deepEqual(Object.keys(copied.masters), ['Condensed']);
+  assert.ok(copied.masters.Condensed.includes('T m: -50 → -40'), JSON.stringify(copied));
+  assert.equal(copied.pairs, 6, 'T and Tcaron with n, m and ncaron');
+  // Bold has -90 where Light has -50: a blended master is compared with its blend, not with Light.
+  const { s, add } = condensed('interpolate');
+  const alone = s.tools.edit(add, { why: 'Blend' });
+  if (alone.proposal) s.tools.commit(alone.proposal);
+  const blended = s.font.masters.find((/** @type {any} */ m) => m.name === 'Condensed').kerning.T.m;
+  assert.notEqual(blended, -50);
+  assert.ok(reported('interpolate', [scale]).masters.Condensed.some((/** @type {string} */ l) => l.startsWith(`T m: ${blended} → `)));
+  const pasted = reported('empty', [{ op: 'transformKerning', args: { factor: 1, from: 'Light', masters: ['Condensed'] } }]);
+  assert.deepEqual(pasted.masters, { Condensed: ['T m: 0 → -50'] }, 'an empty master starts with no pair');
+});
+
+test('the pairs an added master changes count against the review threshold, and the ones it only copied do not (#747)', () => {
+  const run = (/** @type {any[]} */ steps) => {
+    const { s, add } = condensed('outlines');
+    s.tools.edit([['n', 'o'], ['o', 'n']].map(([first, second]) => ({ op: 'setKerningPair', args: { first, second, value: -30 } })), { why: 'Two pairs more' });
+    // As many glyphs as the new master draws, and one fewer than the pairs it has.
+    const glyphs = Object.keys(s.font.glyphs).length;
+    assert.equal(glyphs, 7);
+    s.state.font = { ...s.font, settings: { ...s.font.settings, agent: { reviewThreshold: { glyphs } } } };
+    return s.asCaller('agent', () => s.tools.edit([...add, ...steps], { why: 'Condensed' }));
+  };
+  assert.equal(run([]).applied, true, 'copied pairs are not counted');
+  const held = run([scale]);
+  assert.equal(held.kerning.pairs, 8);
+  assert.match(held.reason ?? 'applied', /8 kerning pairs/);
+});

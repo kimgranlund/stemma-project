@@ -90,22 +90,37 @@ export function changeHelpers(s, { masterName, mintId = () => ulid(), useOps = (
 
   /**
    * The glyph pairs whose kerning an edit changes, per master: { pairs: n, masters: { Bold: [{ pair, before, after }] } },
-   * or null when no master's groups or pairs changed.
+   * or null when no master's groups or pairs changed. A master the edit adds is compared with itself as it was
+   * added (addedMaster), so the pairs it was given with its drawing are not changes and those set after it are.
+   * @param {any[]} beforeMasters @param {any[]} afterMasters @param {(id: string) => any} [added]
    */
-  function kerningPreview(beforeMasters, afterMasters) {
+  function kerningPreview(beforeMasters, afterMasters, added = () => undefined) {
     if (beforeMasters === afterMasters) return null;
     const out = {};
     let pairs = 0, touched = false;
     for (const m of afterMasters) {
-      const was = beforeMasters.find((x) => x.id === m.id);
+      const old = beforeMasters.find((x) => x.id === m.id), was = old ?? added(m.id);
       if (!was || (was.groups === m.groups && was.kerning === m.kerning)) continue;
-      touched = true;
       const changes = kerningChanges(was, m);
+      if (old || changes.length) touched = true;
       if (changes.length) { out[m.name] = changes; pairs += changes.length; }
     }
     // A master added, moved or renamed changes no pair, and a count of 0 read as a font with no kerning (#747).
     return touched ? { pairs, masters: out } : null;
   }
+
+  /**
+   * A master the steps add, by id, as its addMaster left it; undefined when no font step after it could change its
+   * kerning. The steps up to it run again, which only an edit that adds a master and goes on pays for.
+   * @param {any[]} steps @param {any[]} results the font steps' results, in order (runStepsOnFont)
+   * @param {(steps: any[]) => any} run runs steps on the font as it was, and returns the font after them
+   */
+  const addedMaster = (steps, results, run) => (/** @type {string} */ id) => {
+    const at = results.findLastIndex((x) => x.op === 'addMaster' && x.master?.id === id);
+    if (at < 0 || at === results.length - 1) return undefined;
+    const fontSteps = steps.flatMap((st, i) => (registry.get(st.op).scope === 'font' ? [i] : []));
+    return run(steps.slice(0, fontSteps[at] + 1)).masters.find((/** @type {any} */ x) => x.id === id);
+  };
 
   /**
    * Set, add or (with undefined) remove glyphs as one font revision; order sets the glyph order,
@@ -198,5 +213,5 @@ export function changeHelpers(s, { masterName, mintId = () => ulid(), useOps = (
     const fields = fieldChanges(a, b);
     return { fields, reads: Object.fromEntries(fields.map((f) => [f.key, fieldHash(f.before)])) };
   }
-  return { normalizeSteps, stepMasters, diffGlyphs, kerningPreview, applyGlyphChanges, newlyBrokenComponents, componentRefusal, metaDiff, metaStale, staleReads, fieldRecord };
+  return { normalizeSteps, stepMasters, diffGlyphs, kerningPreview, addedMaster, applyGlyphChanges, newlyBrokenComponents, componentRefusal, metaDiff, metaStale, staleReads, fieldRecord };
 }
