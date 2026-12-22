@@ -136,6 +136,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `samples.test.js` | Saved proof samples and comparison against the exact bytes of a build (issue #86). |
 | `savedView.test.js` | The master in view is kept with the project (src/store/savedView.js): a reopen shows it, a master that is gone falls back to the default with a note, and switching masters never … |
 | `scenes.test.js` | Scenes (src/core/scenes.js), text to glyphs (src/core/text.js) and the "scene" command, against a real session: no DOM. |
+| `schema.test.js` | The argument validator (src/core/schema.js): what counts as a finite number, and where one is refused (#737). |
 | `script.test.js` | The session script (src/agent/script.js): every caller's acts as CLI lines, with the view lines they read, so a session replays on a fresh session whatever that one shows. |
 | `scriptDigest.test.js` | The saved script's "# from" digest is taken when a saved file first needs it, not when a font opens (docs/design/opening-compiled-fonts.md, decision of 16 December 2026; … |
 | `scriptFile.test.js` | The saved script's header (src/agent/scriptFile.js) and the op set's version it carries (registry.version and opVersions in src/core/registry.js). |

@@ -1712,6 +1712,23 @@
    ]
   },
   {
+   "id": "error-number-not-finite",
+   "category": "teaching",
+   "request": "Move n's node n4 right by 1e999 units, a number too large to hold.",
+   "calls": [
+    "edit [{\"op\":\"moveNodes\",\"args\":{\"ids\":[\"n4\"],\"dx\":1e999,\"dy\":0}}] -- Move n4"
+   ],
+   "expect": [
+    {
+     "error": "args\\.dx must be a finite number, got Infinity"
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
    "id": "error-missing-segment",
    "category": "teaching",
    "request": "Insert on a segment that does not exist.",

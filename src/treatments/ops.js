@@ -5,10 +5,10 @@
 // and master scope as every other edit. removeOverlap is the path boolean
 // union; the agent's removeOverlap becomes a proposal (settings.agent.alwaysPropose, src/core/policy.js).
 
-import { S } from '../core/schema.js';
-import { localId, findPoint, findPath, segmentById, masterOfTarget } from '../core/model.js';
+import { S, validate } from '../core/schema.js';
+import { localId, findPoint, findPath, segmentById, masterOfTarget, masterById } from '../core/model.js';
 import { pathOps, inkOutline } from '../pathops/index.js';
-import { treatments, bakeLayer, targetId, junctionCrossings, treatmentEnv } from './index.js';
+import { treatments, bakeLayer, targetId, junctionCrossings, treatmentEnv, SOURCED } from './index.js';
 import { shapePaths } from './fillLines.js';
 
 const target = {
@@ -46,6 +46,23 @@ function coveredPaths(layer, target) {
   if (target?.node != null) { const hit = findPoint(layer, target.node); return new Set(hit ? [hit.path.id] : []); }
   if (target?.ending != null) { const hit = segmentById(layer, target.ending); return new Set(hit ? [hit.path.id] : []); }
   return new Set(layer.paths.filter((/** @type {any} */ p) => p.closed).map((/** @type {any} */ p) => p.id));
+}
+
+/**
+ * Why treatments cannot be baked: the profile or head glyph one draws from holds a number that is not finite, in any
+ * master, so every master refuses alike. Null when they can.
+ * @param {any[]} list @param {Record<string, any> | undefined} glyphs @param {any} font
+ * @returns {string | null}
+ */
+function badSource(list, glyphs, font) {
+  for (const t of list) {
+    if (!glyphs || !SOURCED.has(t.type)) continue;
+    const g = Object.values(glyphs).find((x) => x.id && x.id === t.params?.source) ?? glyphs[t.params?.source];
+    const drawn = Object.fromEntries(Object.entries(g?.layers ?? {}).map(([id, l]) => [(font?.masters && masterById(font, id)?.name) ?? id, { paths: l.paths, anchors: l.anchors }]));
+    const [problem] = validate(null, drawn, g?.name);
+    if (problem) return `cannot bake ${t.id}, which draws from ${g.name}: ${problem}. Mend ${g.name} first, or remove ${t.id} with detachTreatment ids=${t.id}`;
+  }
+  return null;
 }
 
 export function register(registry) {
@@ -178,17 +195,23 @@ export function register(registry) {
     effects: { structural: true },
     masters: 'all',
     example: { ids: ['t1', 't2'] },
-    run(layer, { ids, env: e = {} }, ctx) {
+    run(layer, /** @type {{ ids?: string[], env?: any }} */ { ids, env: given }, ctx) {
       const have = layer.treatments ?? [];
       // Named treatments must be here; with no ids, baking a layer that has none is a no-op with a warning (export always bakes).
       const unknown = (ids ?? []).filter((id) => !have.some((t) => t.id === id));
       // A smart layer never holds treatments (attaching is not structural), so there the ids are simply not here.
       if (unknown.length && !layer.smartId) ctx.fail(`no treatment ${unknown.join(', ')} on this layer. Treatments: ${have.map((t) => t.id).join(', ') || 'none'}`);
       if (!have.length) { ctx.warn('noTreatments', 'this layer has no live treatments to bake'); return { baked: [] }; }
+      const font = /** @type {any} */ (ctx.env?.font);
+      // Read from the font as it is at this step, not put in the arguments: a number that is not finite elsewhere
+      // in the font would then refuse a bake that never reads it (#737).
+      const e = given ?? (font?.masters ? treatmentEnv(font, ctx.env.target) : {});
       // The master is the layer's own, so a length given per master bakes as it is drawn (#521).
       const master = /** @type {{ masters?: Record<string, any> }} */ (e).masters?.[masterOfTarget(ctx.env?.target ?? '')];
       // An inline and flow lines match the glyph's first master, which is read as it was before this step, so a master baked after it still does (#666).
-      const font = /** @type {any} */ (ctx.env?.font), glyphs = font?.glyphs;
+      const glyphs = font?.glyphs;
+      const bad = badSource(have.filter((/** @type {any} */ t) => !ids || ids.includes(t.id)), glyphs ?? /** @type {any} */ (e).glyphs, font);
+      if (bad) ctx.fail(bad);
       // The layer is the one baked, not the one in view: an intermediate of the first master matches the first (#700).
       const at = ctx.env?.target ? { layer: ctx.env.target, ...(font?.masters ? { sources: treatmentEnv(font, ctx.env.target).sources } : {}) } : {};
       const r = bakeLayer(layer, { ...e, ...(master ? { master } : {}), ...(glyphs ? { glyphs } : {}), ...at }, ids);

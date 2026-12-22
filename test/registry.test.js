@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { registry } from '../src/kernel/index.js';
 import { createRegistry, OperationError } from '../src/core/registry.js';
 import { pipe, withConstraint, forAllMasters, runOnGlyph } from '../src/core/compose.js';
+import { findPoint } from '../src/core/model.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { squareLayer, pt } from './helpers.js';
 
@@ -176,4 +177,56 @@ test('an alias cannot take a name another op already has', () => {
   const r = createRegistry();
   r.define({ name: 'moveThing', run() {} });
   assert.throws(() => r.define({ name: 'shiftThing', aliases: ['moveThing'], run() {} }), /already taken/);
+});
+
+// #737. Nothing is skipped: an op whose example holds no number is counted, and so is every number tried.
+test('every number in every op\'s example is refused by its path when it is not finite', () => {
+  // Its slot is an integer or null, and NaN is neither, so the type message stands.
+  const typed = new Set(['setGlyphProperties args.label']);
+  let tried = 0, without = 0;
+  /** @type {string[]} */
+  const kept = [];
+  for (const name of registry.names()) {
+    const { example, fn } = registry.get(name);
+    assert.ok(example, `${name} has an example`);
+    /** Every number in v, as its path and the example with NaN there. @param {any} v @param {string} path @param {(x: any) => any} put @returns {[string, any][]} */
+    const numbers = (v, path, put) => {
+      if (typeof v === 'number') return [[path, put(NaN)]];
+      if (Array.isArray(v)) return v.flatMap((x, i) => numbers(x, `${path}[${i}]`, (y) => put(v.with(i, y))));
+      if (v && typeof v === 'object') return Object.entries(v).flatMap(([k, x]) => numbers(x, `${path}.${k}`, (y) => put({ ...v, [k]: y })));
+      return [];
+    };
+    const found = numbers(example, 'args', (x) => x);
+    if (!found.length) without++;
+    for (const [path, args] of found) {
+      tried++;
+      // The arguments are checked before the target is read, so an empty one will do.
+      assert.throws(() => fn(/** @type {any} */ ({}), args), (/** @type {any} */ err) => {
+        assert.ok(err instanceof OperationError, `${name} ${path}: ${err.message}`);
+        if (typed.has(`${name} ${path}`)) { kept.push(`${name} ${path}`); assert.deepEqual(err.problems, [`${path} must be integer or null, got number`]); }
+        else assert.deepEqual(err.problems, [`${path} must be a finite number, got NaN`], name);
+        return true;
+      }, `${name} ${path}`);
+    }
+  }
+  assert.deepEqual(kept, [...typed]);
+  assert.ok(tried > 100, `${tried} numbers tried`);
+  assert.ok(without < registry.names().length, `${without} of ${registry.names().length} examples hold no number`);
+});
+
+// A font can hold such a number already, from a file or an edit made before #737: these mend it.
+test('a layer that already holds a number that is not finite can still be mended', () => {
+  for (const bad of [Infinity, NaN]) {
+    const font = structuredClone(createSampleFont());
+    const n = font.glyphs.n, sound = structuredClone(n), layer = n.layers['m-light'], path = layer.paths[0];
+    /** @type {any} */ (findPoint(layer, 'n2')).point.x = bad;
+    const holds = (/** @type {any} */ l) => l.paths.some((/** @type {any} */ p) => p.points.some((/** @type {any} */ q) => !Number.isFinite(q.x)));
+    assert.ok(holds(layer));
+    assert.ok(!holds(registry.apply(layer, { op: 'deleteNodes', args: { ids: ['n2'] } }).layer), 'deleteNodes, between two straight segments');
+    assert.ok(!holds(registry.apply(layer, { op: 'deletePath', args: { path: path.id } }).layer), 'deletePath');
+    const back = registry.apply(font, { op: 'restoreGlyphs', args: { glyphs: { n: sound } } }).font;
+    assert.deepEqual(back.glyphs.n.layers['m-light'].paths, sound.layers['m-light'].paths, 'restoreGlyphs with a sound record');
+    // The record of the glyph as it is now is not one it takes.
+    assert.throws(() => registry.apply(font, { op: 'restoreGlyphs', args: { glyphs: { n } } }), /args\.glyphs\.n\.layers\.m-light\.paths\[0\]\.points\[\d+\]\.x must be a finite number/);
+  }
 });

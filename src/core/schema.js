@@ -2,6 +2,8 @@
 // Supports: type, enum, const, required, properties, additionalProperties:false,
 // items, minimum, maximum, minItems, anyOf, description, examples.
 // Errors teach: they name the argument, the valid values and show an example.
+// validate also refuses NaN and Infinity anywhere in the value, described by the schema or not:
+// JSON.parse('1e999') is Infinity, and one in the font leaves a glyph that cannot be measured or drawn.
 
 /**
  * The subset of JSON Schema this validator reads.
@@ -32,43 +34,74 @@ function typeMatches(type, v) {
  * @returns {string[]}
  */
 export function validate(schema, value, path = 'args') {
-  /** @type {string[]} */
+  /** @type {Problem[]} */
   const errors = [];
   walk(schema, value, path, errors);
-  return errors;
+  // Almost every value is sound, so a path's text is built only once a bad number is known to be there.
+  if (!allFinite(value)) nameNotFinite(value, path, new Set(errors.map((e) => e.path)), errors);
+  return errors.map((e) => e.message);
 }
 
-/** @param {Schema | null | undefined} s @param {any} v @param {string} path @param {string[]} errors */
+/** What is wrong, and the path of the value it is wrong with. @typedef {{ path: string, message: string }} Problem */
+
+/** @param {any} v @returns {boolean} */
+function allFinite(v) {
+  if (typeof v === 'number') return Number.isFinite(v);
+  if (v === null || typeof v !== 'object') return true;
+  if (Array.isArray(v)) return v.every(allFinite);
+  for (const key of Object.keys(v)) if (!allFinite(v[key])) return false;
+  return true;
+}
+
+/**
+ * An error for each number that is not finite, except in a value that already has one.
+ * @param {any} v @param {string} path @param {Set<string>} reported @param {Problem[]} errors
+ */
+function nameNotFinite(v, path, reported, errors) {
+  if (reported.has(path)) return;
+  if (typeof v === 'number') { if (!Number.isFinite(v)) errors.push({ path, message: `${path} must be a finite number, got ${v}` }); }
+  else if (Array.isArray(v)) v.forEach((item, i) => nameNotFinite(item, `${path}[${i}]`, reported, errors));
+  else if (v && typeof v === 'object') for (const [key, item] of Object.entries(v)) nameNotFinite(item, `${path}.${key}`, reported, errors);
+}
+
+/** @param {Schema | null | undefined} s @param {any} v @param {string} path @param {Problem[]} errors */
 function walk(s, v, path, errors) {
   if (!s) return;
+  /** @param {string} message @param {string} [at] */
+  const fail = (message, at = path) => { errors.push({ path: at, message }); };
   if (s.anyOf) {
-    const results = s.anyOf.map((alt) => validate(alt, v, path));
+    const results = s.anyOf.map((alt) => {
+      /** @type {Problem[]} */
+      const found = [];
+      walk(alt, v, path, found);
+      return found;
+    });
     if (results.some((r) => r.length === 0)) return;
     // Report the alternative the caller evidently meant (its required keys are present), else list the shapes.
     const meant = s.anyOf.findIndex((alt) => typeOf(v) === 'object' && (alt.required ?? []).every((k) => v[k] !== undefined));
     if (meant >= 0) errors.push(...results[meant]);
-    else errors.push(`${path} must match one of: ${s.anyOf.map(describeShape).join(' | ')}`);
+    else fail(`${path} must match one of: ${s.anyOf.map(describeShape).join(' | ')}`);
     return;
   }
   if (s.type && !typeMatches(s.type, v)) {
-    errors.push(`${path} must be ${Array.isArray(s.type) ? s.type.join(' or ') : s.type}, got ${typeOf(v)}`);
+    fail(`${path} must be ${Array.isArray(s.type) ? s.type.join(' or ') : s.type}, got ${typeOf(v)}`);
     return;
   }
-  if (s.const !== undefined && v !== s.const) errors.push(`${path} must be ${JSON.stringify(s.const)}`);
-  if (s.enum && !s.enum.includes(v)) errors.push(`${path} must be one of ${s.enum.map((x) => JSON.stringify(x)).join(', ')}; got ${JSON.stringify(v)}`);
+  if (s.const !== undefined && v !== s.const) fail(`${path} must be ${JSON.stringify(s.const)}`);
+  if (s.enum && !s.enum.includes(v)) fail(`${path} must be one of ${s.enum.map((x) => JSON.stringify(x)).join(', ')}; got ${JSON.stringify(v)}`);
   if (typeof v === 'number') {
-    if (s.minimum !== undefined && v < s.minimum) errors.push(`${path}=${v} is below the minimum ${s.minimum}`);
-    if (s.maximum !== undefined && v > s.maximum) errors.push(`${path}=${v} is above the maximum ${s.maximum}`);
+    if (s.minimum !== undefined && v < s.minimum) fail(`${path}=${v} is below the minimum ${s.minimum}`);
+    if (s.maximum !== undefined && v > s.maximum) fail(`${path}=${v} is above the maximum ${s.maximum}`);
   }
   if (Array.isArray(v)) {
-    if (s.minItems !== undefined && v.length < s.minItems) errors.push(`${path} needs at least ${s.minItems} item(s)`);
+    if (s.minItems !== undefined && v.length < s.minItems) fail(`${path} needs at least ${s.minItems} item(s)`);
     if (s.items) v.forEach((item, i) => walk(s.items, item, `${path}[${i}]`, errors));
   }
   if (typeOf(v) === 'object') {
-    for (const key of s.required ?? []) if (v[key] === undefined) errors.push(`${path}.${key} is required`);
+    for (const key of s.required ?? []) if (v[key] === undefined) fail(`${path}.${key} is required`, `${path}.${key}`);
     for (const [key, sub] of Object.entries(s.properties ?? {})) if (v[key] !== undefined) walk(sub, v[key], `${path}.${key}`, errors);
     if (s.additionalProperties === false) {
-      for (const key of Object.keys(v)) if (!(key in (s.properties ?? {}))) errors.push(`${path}.${key} is not a known argument (known: ${Object.keys(s.properties ?? {}).join(', ')})`);
+      for (const key of Object.keys(v)) if (!(key in (s.properties ?? {}))) fail(`${path}.${key} is not a known argument (known: ${Object.keys(s.properties ?? {}).join(', ')})`, `${path}.${key}`);
     }
   }
 }
