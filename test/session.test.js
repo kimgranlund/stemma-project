@@ -1055,7 +1055,7 @@ test('an accept that leaves out every glyph the proposal shows is refused, and l
   assert.match((await refused(pair, (s, p) => s.tools.commit(p, { glyphs: ['v'] }), [rename('n', 'en')])).message, /pick at least one \(n \(now en\)\)/);
   for (const steps of [[width('n', 700)], [width('n', 700), kern('v', 'o')], [drop('n')]]) {
     const { s, p, message } = await refused(steps, (s, p) => s.tools.commit(p, { glyphs: ['v'] }), [drop('n')]);
-    assert.match(message, /they are gone from the font, so reject it and make the edit again\. Nothing changed/);
+    assert.match(message, /they are gone from the font, so accept the whole proposal or reject it\. Nothing changed/);
     // It can still be closed: a whole accept goes stale, and so does a pick of the gone glyph; a reject rejects.
     assert.deepEqual([s.tools.commit(p, { reject: true }), s.state.proposals.size], [{ rejected: p }, 0]);
     for (const part of [{}, { glyphs: ['n'] }]) {
@@ -1064,6 +1064,10 @@ test('an accept that leaves out every glyph the proposal shows is refused, and l
       assert.deepEqual([r.accepted, r.stale.includes('n'), s.font === was, s.state.proposals.size], [[], true, true, 0]);
     }
   }
+  // Where the edit makes the glyph again, the whole accept it names lands.
+  const { s: again, p: back, message: gone } = await refused([heldSteps.restore({ n: { ...structuredClone(fresh().font.glyphs.o), id: 'r1', unicodes: [] } }), kern('v', 'o')], (s, p) => s.tools.commit(p, { exceptGlyphs: ['n'] }), [drop('n')]);
+  assert.match(gone, /they are gone from the font, so accept the whole proposal or reject it/);
+  assert.deepEqual([again.tools.commit(back).accepted, again.font.masters[0].kerning], [['n'], { v: { o: -33 } }]);
   // One that shows no glyph has none to leave out: it lands whole, with or without a pick.
   for (const part of [{}, { exceptGlyphs: ['n'] }, { glyphs: ['nn'] }]) {
     const s = fresh(), p = s.tools.edit([sort('v', 'n', 'o'), kern('n', 'o')], { propose: true }).proposal;

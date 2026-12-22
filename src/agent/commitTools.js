@@ -471,7 +471,7 @@ export function commitTools(shared) {
       const shown = Object.keys(p.after);
       if (shown.length && !shown.some(wanted)) {
         const left = shown.filter((n) => !gone.has(n)), kerns = p.masters && kerningDiffers(p.masters.before, p.masters.after);
-        throw refuse(`${kerns ? 'also changes kerning, and' : 'was not accepted, because'} this selection leaves out every glyph it shows: ${left.length ? `pick at least one (${someNames(left.map((n) => both(n, follow(n))))}), accept the whole proposal, or reject it` : 'they are gone from the font, so reject it and make the edit again'}.`);
+        throw refuse(`${kerns ? 'also changes kerning, and' : 'was not accepted, because'} this selection leaves out every glyph it shows: ${left.length ? `pick at least one (${someNames(left.map((n) => both(n, follow(n))))}), accept the whole proposal, or reject it` : 'they are gone from the font, so accept the whole proposal or reject it'}.`);
       }
       // A glyph gone since, with its name free, is back only where the edit, run again, makes it.
       const missing = (/** @type {string} */ name) => gone.has(name) && !glyphNamed(s.font, name) && !(rerun && after[name]);
