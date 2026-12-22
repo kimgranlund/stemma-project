@@ -109,6 +109,14 @@ export async function checkReview(browser, base) {
   await page.reload();
   await metric(515);
   assert.match(await page.innerText('#card'), /Undone/);
+  // A longer explanation beside the drawing must not change its magnification.
+  await page.setViewportSize({ width: 810, height: 900 });
+  await press('[data-master=m-bold]');
+  await press('[data-id=simple]');
+  const stageHeight = () => page.locator('.sheet').evaluate(sheet => sheet.clientHeight);
+  const height = await stageHeight();
+  await press('[data-id=moved]');
+  assert.equal(await stageHeight(), height);
   await page.goto(url + '?example=gone.bold.dark.chat.undone');
   assert.ok(await page.innerText('#notice'));
   await page.waitForSelector('[data-act=accept]');

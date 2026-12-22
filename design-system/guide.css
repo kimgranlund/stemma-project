@@ -28,7 +28,7 @@ section { scroll-margin-top: var(--page-inset); }
 .strip { gap: var(--gap-grouped); }
 .strip > :last-child { margin-inline-start: auto; }
 .strip strong { font-size: var(--line-ui); }
-.sheet { position: relative; min-height: clamp(var(--scroll-sm),28vw,var(--scroll-lg)); }
+.sheet { position: relative; align-self: center; height: clamp(var(--scroll-sm),28vw,var(--scroll-lg)); }
 .sheet .stage { touch-action: auto; }
 .legend { flex-wrap: wrap; min-height: var(--header-h); }
 .legend span[hidden] { display: none; }
