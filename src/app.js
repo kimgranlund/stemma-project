@@ -673,7 +673,7 @@ requestAnimationFrame(() => fitAll());
 const chatOptions = await previewChat();
 const chat = mountChat({ session, root: $('chat'), onSubmit: () => decisions.userSent(), diagnostics, images: chatImages, ...chatOptions });
 mountChatImages({
-  draft: chatImages.draft, row: $('chat').querySelector('[data-chat-images]'), input: $('chat').querySelector('textarea'),
+  session, draft: chatImages.draft, row: $('chat').querySelector('[data-chat-images]'), input: $('chat').querySelector('textarea'),
   form: $('chat').querySelector('form'), pick: $('chat').querySelector('[data-chat-image]'),
   onError(msg) { statusMsg = msg; updateStatus(); },
 });

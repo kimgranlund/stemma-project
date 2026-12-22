@@ -34,16 +34,32 @@ export function chipTitle(att) {
 /**
  * Mount the chip row into row, and listen for pastes on input and drops on the composer form.
  * pick: the Image button, which opens a file picker. onError(message): a file that could not be added.
- * @param {{ draft: ReturnType<typeof import('../agent/images.js').createImageDraft>, row: HTMLElement, input: HTMLTextAreaElement,
+ * @param {{ session: any, draft: ReturnType<typeof import('../agent/images.js').createImageDraft>, row: HTMLElement, input: HTMLTextAreaElement,
  *   form: HTMLFormElement, pick?: HTMLButtonElement | null, onError?: (message: string) => void, prepare?: typeof prepareImage }} opts
  * @returns {{ dispose: () => void, addFiles: (files: File[]) => Promise<void> }}
  */
-export function mountChatImages({ draft, row, input, form, pick = null, onError = () => {}, prepare = prepareImage }) {
+export function mountChatImages({ session, draft, row, input, form, pick = null, onError = () => {}, prepare = prepareImage }) {
   return createRoot((disposeRoot) => {
     const ac = new AbortController();
     const on = { signal: ac.signal };
     const [items, setItems] = createSignal(draft.list());
     const [busy, setBusy] = createSignal(0);
+    // Project skills can replace a built-in while an image is waiting. Offer
+    // the shortcut only for the built-in and never reinterpret a command.
+    const canOffer = () => draft.size > 0 && !session.state.turnRunning
+      && session.skills.get('draw-companion')?.source === 'built-in' && !/^\s*[/>]/.test(input.value);
+    const [offer, setOffer] = createSignal(canOffer());
+    const refreshOffer = () => setOffer(canOffer());
+    ac.signal.addEventListener('abort', session.subscribe(refreshOffer), { once: true });
+    input.addEventListener('input', refreshOffer, on);
+    function drawCompanion() {
+      if (!canOffer() || busy()) return;
+      const prompt = '/draw-companion Propose the current blank glyph in this style.';
+      input.value = input.value ? prompt + '\n' + input.value : prompt;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.focus();
+      input.scrollTop = 0; // Keep the command visible above a longer draft.
+    }
     const urls = new Map(); // hash -> object URL of the thumbnail
     const url = (att) => {
       if (!urls.has(att.hash)) urls.set(att.hash, URL.createObjectURL(new Blob([att.bytes], { type: att.mediaType })));
@@ -51,6 +67,7 @@ export function mountChatImages({ draft, row, input, form, pick = null, onError 
     };
     const stopDraft = draft.subscribe((list) => {
       setItems(list);
+      refreshOffer();
       // A thumbnail no longer waiting lets its URL go.
       for (const [hash, u] of urls) if (!list.some((a) => a.hash === hash)) { URL.revokeObjectURL(u); urls.delete(hash); }
       row.hidden = !list.length && !busy();
@@ -110,7 +127,10 @@ export function mountChatImages({ draft, row, input, form, pick = null, onError 
         <span class="context-label">${chipLabel(att)}</span>
         <button type="button" class="context-remove" aria-label=${`Remove ${chipLabel(att)} from the message`} title="Leave this image out of the message"
           onClick=${() => { draft.remove(att.hash); input.focus(); }}><span class="icon icon-x" aria-hidden="true"></span></button>
-      </span>`}</${For}>${() => (busy() ? tpl`<span class="muted small image-busy">Preparing image…</span>` : null)}`, row);
+      </span>`}</${For}>
+      ${() => offer() && !busy() ? tpl`<button type="button" class="chip" title="Draft a proposal for the current blank glyph using the attached images"
+        onClick=${drawCompanion}>Draw companion</button>` : null}
+      ${() => (busy() ? tpl`<span class="muted small image-busy">Preparing image…</span>` : null)}`, row);
 
     return {
       addFiles,

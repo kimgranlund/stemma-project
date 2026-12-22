@@ -2412,6 +2412,203 @@
    ]
   },
   {
+   "id": "draw-companion-propose",
+   "category": "skill",
+   "setup": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"char\":\"T\"}}] -- Prepare a blank T"
+   ],
+   "images": [
+    "images/monoline-ho.png"
+   ],
+   "turns": [
+    "/draw-companion Propose an original capital T for the blank glyph in view, using the attached H and O. Look up the definition of stem first. Carry over the even stroke weight of the H relative to its height. Keep the top bar flat from x 80 to 520 and centre the stem at x 300. Draw from baseline 0 to cap height 700. Keep the advance at 600 and use the same drawing in Light and Bold. Leave it for my review."
+   ],
+   "touches": [],
+   "calls": [
+    "skill draw-companion",
+    "lookupReference {\"action\":\"interpret\",\"phrase\":\"Define stem.\"}",
+    "propose [{\"op\":\"addPath\",\"args\":{\"closed\":true,\"points\":[[260,0],[260,620],[80,620],[80,700],[520,700],[520,620],[340,620],[340,0]]}}] -- Give the T the even weight of the H"
+   ],
+   "expect": [
+    {
+     "pathCount": "T/Light",
+     "equals": 0
+    },
+    {
+     "pathCount": "T/Bold",
+     "equals": 0
+    },
+    {
+     "openProposals": 1
+    },
+    {
+     "undoDepth": 0
+    },
+    {
+     "redoDepth": 0
+    }
+   ]
+  },
+  {
+   "id": "draw-companion-accept",
+   "category": "skill",
+   "setup": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"char\":\"T\"}}] -- Prepare a blank T"
+   ],
+   "images": [
+    "images/monoline-ho.png"
+   ],
+   "turns": [
+    "/draw-companion Propose an original capital T for the blank glyph in view, using the attached H and O. Look up the definition of stem first. Carry over the even stroke weight of the H relative to its height. Keep the top bar flat from x 80 to 520 and centre the stem at x 300. Draw from baseline 0 to cap height 700. Keep the advance at 600 and use the same drawing in Light and Bold. Leave it for my review.",
+    "I approve the T you proposed. Commit that proposal now as one undo step, without redrawing it or touching any other glyph."
+   ],
+   "touches": [
+    "T"
+   ],
+   "calls": [
+    "skill draw-companion",
+    "lookupReference {\"action\":\"interpret\",\"phrase\":\"Define stem.\"}",
+    "propose [{\"op\":\"addPath\",\"args\":{\"closed\":true,\"points\":[[260,0],[260,620],[80,620],[80,700],[520,700],[520,620],[340,620],[340,0]]}}] -- Give the T the even weight of the H",
+    "commit"
+   ],
+   "expect": [
+    {
+     "metrics": "T/Light",
+     "width": 600,
+     "xMin": 80,
+     "xMax": 520,
+     "yMin": 0,
+     "yMax": 700
+    },
+    {
+     "ink": "T/Light",
+     "y": 350,
+     "runs": 1,
+     "first": [
+      260,
+      340
+     ],
+     "tolerance": 9,
+     "widths": 80,
+     "relativeTolerance": 0.2
+    },
+    {
+     "ink": "T/Light",
+     "x": 300,
+     "runs": 1,
+     "widths": 700
+    },
+    {
+     "ink": "T/Light",
+     "x": 160,
+     "runs": 1,
+     "widths": 80,
+     "relativeTolerance": 0.2
+    },
+    {
+     "ink": "T/Light",
+     "x": 440,
+     "runs": 1,
+     "widths": 80,
+     "relativeTolerance": 0.2
+    },
+    {
+     "metrics": "T/Bold",
+     "width": 600,
+     "xMin": 80,
+     "xMax": 520,
+     "yMin": 0,
+     "yMax": 700
+    },
+    {
+     "ink": "T/Bold",
+     "y": 350,
+     "runs": 1,
+     "first": [
+      260,
+      340
+     ],
+     "tolerance": 9,
+     "widths": 80,
+     "relativeTolerance": 0.2
+    },
+    {
+     "ink": "T/Bold",
+     "x": 300,
+     "runs": 1,
+     "widths": 700
+    },
+    {
+     "ink": "T/Bold",
+     "x": 160,
+     "runs": 1,
+     "widths": 80,
+     "relativeTolerance": 0.2
+    },
+    {
+     "ink": "T/Bold",
+     "x": 440,
+     "runs": 1,
+     "widths": 80,
+     "relativeTolerance": 0.2
+    },
+    {
+     "compatible": true
+    },
+    {
+     "checks": "T",
+     "none": [
+      "openPath",
+      "zeroArea"
+     ]
+    },
+    {
+     "openProposals": 0
+    },
+    {
+     "undoDepth": 1
+    }
+   ]
+  },
+  {
+   "id": "draw-companion-missing",
+   "category": "skill",
+   "setup": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"char\":\"T\"}}] -- Prepare a blank T"
+   ],
+   "turns": [
+    "/draw-companion Propose a T for the blank glyph in view from my companion sheet. If the sheet is missing, tell me what to attach in your reply and leave the font alone."
+   ],
+   "shouldAsk": true,
+   "changesNothing": true,
+   "touches": [],
+   "calls": [
+    "skill draw-companion"
+   ],
+   "expect": [
+    {
+     "pathCount": "T/Light",
+     "equals": 0
+    },
+    {
+     "pathCount": "T/Bold",
+     "equals": 0
+    },
+    {
+     "openProposals": 0
+    },
+    {
+     "undoDepth": 0
+    },
+    {
+     "redoDepth": 0
+    },
+    {
+     "reply": "attach|upload|paste|image|sheet|specimen"
+    }
+   ]
+  },
+  {
    "id": "skill-make-from-work",
    "category": "skill",
    "glyph": "n",

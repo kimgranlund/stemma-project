@@ -3,7 +3,7 @@
 import { ALWAYS_ALLOWED } from '../skills/skill.js';
 
 /** @param {any} step */
-export function companionCurveProblem(step) {
+function companionCurveProblem(step) {
   if (!['addPath', 'addStroke'].includes(step.op)) return null;
   const { points, closed = step.op === 'addPath' } = step.args ?? {};
   if (step.op === 'addPath' && closed !== true) return 'Use closed: true for each addPath.';
