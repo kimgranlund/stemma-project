@@ -39,6 +39,7 @@ The last command prints the commit and a command to serve the result. Run that c
 | Which o changed the first gap? | [Alternates](./?alternates=class.2#alternates) | [Trace](../src/core/alternates.js), [Proof](../src/ui/sceneViews.js) | Change Applies, set the rule and compare origins with kerning off |
 | Does the accent follow its base? | [Accents](./?accents=moved.bold#accents) | [Components pane](../src/ui/panels/components.js), [placement](../src/ops/component.js) | Compare top and _top in both masters and undo one move |
 | Which letters still share an accent? | [Shared accents](./?shared=raised.bold#shared) | [Components](../src/ui/panels/components.js), [Info](../src/ui/infoPanel.js) | Turn one accent into outlines, move its source and compare ó with ń. |
+| How much ink does a curve carry? | [Tension](./?tension=80.bold#tension) | [Tension slider](../src/canvas/tensionControl.js), [setTension](../src/ops/handle.js), [inkRunsAlong](../src/measure/ink.js) | Compare masters, release or cancel a drag, then reproduce the edit from the CLI. |
 | Where is a value used? | [Inventory](index.html#inventory) | [Manifest](../src/ui/uiManifest.js), [reference scan](inventory.js) | Search by token or use and inspect the source |
 | How do I use the Stemma mark? | [Logo and wordmark](index.html#identity) | [Two peaks](identity.js), [decision](../docs/design/ui-components.md) | [Rendered sizes and SVG downloads](identity-check.mjs) |
 | What can carry into an identity? | [Origins](index.html#origins) | [Layout](../docs/design/screen-layout.md), [colour](../docs/design/ui-colors.md), [Noise study](../docs/design/noise-ui-study.md) | Check original scope before reusing a visual choice |
@@ -124,6 +125,25 @@ The [guide checks](alternates-check.mjs) exercise selection, drafts, links and f
 The sample exposes Decompose on the accents and leaves both bases as components. Decompose always affects both masters. [Repeat with All masters](./?shared=both.light#shared) to see the same delta in Light, or [keep both linked](./?shared=shared.bold#shared). The proof switch leaves editing in Bold. Undo unwinds the point move and decomposition separately. Example links carry the preset and proof master only.
 
 [Guide checks](shared-check.mjs) cover keyboard focus, layout, overlays, examples and links. [Editor checks](shared-host-check.mjs) compare actual paths, peak heights, tip coordinates, Used in, Back and Undo across 13 stages in a disposable session.
+
+## Curve tension
+
+[Begin with the original](./?tension=start.bold#tension), [flatten the curve](./?tension=40.bold#tension) or [compare both masters at 0.80](./?tension=80.both#tension). The live range edits segment s8 of the sample o by selecting its handle h7. The two readings show the fraction of the way each handle reaches toward the intersection of the tangents. The proof reads the upper right ink run at 45° from each center. These are distances along the line. The small proofs always show the three Bold references.
+
+The local session keeps the unrounded preview separate from the committed glyph until release. Escape drops a preview, Undo reverses one edit and Original clears this exercise. Links store the two committed settings and the next edit’s scope. A link reconstructs the drawing in at most two operations. It omits earlier edits and any drag in progress.
+
+### Reproduce the result
+
+The CLI and function examples in the page follow the committed settings. This example creates a temporary copy of the sample, changes Bold in memory and measures both masters. Add `--save` to the last line to persist it. Replace `--master Bold` with `--all-masters` for both.
+
+```sh
+sample=$(node design-system/tension-sample.mjs) &&
+node bin/stemma.mjs "$sample" -e 'edit setTension segments=s8 tension=0.8 --glyph o --master Bold' -e 'measure tension o/Bold/p1/s8'
+```
+
+The target is specific to this font. To inspect another, use `find o / Bold >> segment --as $curves` followed by `measure tension $curves`. The [session tools](../src/tools/modelTools.js) expose the edit and measurement. An MCP edit goes through proposal review. The ink run in the guide comes from the JavaScript function, separate from the CLI tension ratios.
+
+[Guide checks](tension-check.mjs) cover keyboard and pointer input, links, recipes and layout. [Editor comparison](tension-host-check.mjs) reads both masters, the saved Bold path, handles, slider values, 45° ink span and Undo across eleven stages.
 
 ## Type tools
 

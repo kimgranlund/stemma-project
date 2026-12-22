@@ -100,6 +100,8 @@ The skill's other patterns (listbox, combobox, slider, dialog, tooltip…) have 
 
 ## Decisions
 
+- **2026-12-22. Show the ink change beside the Tension control.** The [curve exercise](../../design-system/tension.js) mounts the editor’s slider on a temporary Bold o. Compare the complete letter with its upper right segment and Light so changing the handle ratio has a visible consequence. Read the diagonal ink run from the preview and derive the CLI and session examples from the committed edits. A link restores the two drawings and master scope without replaying every gesture.
+
 - **2026-12-22. Keep the source and both letters visible during decomposition.** The [shared accent exercise](../../design-system/shared.js) uses one temporary session for Components and Info. Decomposing the accent in ó leaves its shape intact, so the proof keeps ń linked as a comparison and traces the original outlines when the source changes. Show the two letters at the same scale, enlarge the source separately and keep proof weight independent of the Bold edit target. The example limits decomposition to accents so both base letters stay components.
 
 - **2026-12-22. Compare live and one-time accent placement.** The [accent guide](../../design-system/accents.js) starts two independent copies of the [same drawing](../../design-system/accent-sample.js) with only the attachment mode changed. Keep both proofs on the composite and at the same scale while the [Components pane](../../src/ui/panels/components.js) visits a source. Read the placed paths and transformed anchors from each master. [Compare with the editor](../../design-system/accents-host-check.mjs) through offset edits, source navigation, All masters and Undo.
