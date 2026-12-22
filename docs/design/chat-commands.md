@@ -8,7 +8,7 @@ Asked for by Kim on 22 December 2026 (#872, #875): "in-app chat should on-parity
 ## In short
 
 - **One tool, `command`.** It takes one line: a command, or a pipeline joined with `|`. The 32 tools the model has now stay.
-- **First, a line runs as whoever sent it.** Today some words, such as `accept` and `delete`, carry the designer's authority whoever types them.
+- **Before that, a recorded line is one command, and a line runs as whoever sent it.** Today some words, such as `accept` and `delete`, carry the designer's authority whoever types them.
 - **Parity by construction.** The model finds commands with `describe("commands")`, built from the command table. A new command reaches the chat with no new tool, and the tool list does not change.
 - **One recorded paid run,** about $24, before the tool merges, against numbers written down before it.
 - **Not the same as the shell in one way.** A line in Claude Code runs as the shell, all of it directly. The chat stays the agent: an edit of more than 20 glyphs, overlap removal and an export still wait for the designer.
@@ -65,9 +65,9 @@ Some tools also lack options their command has:
 
 - **The model still prefers the named tool.** The description says to use `command` only when no other tool does the act.
 - **Budget.** The tool list is 38,935 characters of 39,400. A draft definition is 325 characters and fits. A fuller one of 617 does not. `gateway/system.md` has 1,493 words of 1,500, so the guidance goes in the tool's description.
-- **The definition does not change when a command is added.** Otherwise each new command would need a paid run.
-- **A name.** The rule that a model tool has a command of the same word (N5, held by `cli-parity`) needs an exception or a `command` command; it goes in a small PR of its own before the tool.
-- **An edit needs a why.** The `edit` tool requires one. A line from a caller that is not the designer is refused without `-- why`, or the undo step would carry the operation's name.
+- **The definition is a fixed text.** It is not made from the command table and names no command but `describe`. Otherwise each new command would need a paid run.
+- **A name.** The rule that a model tool has a command of the same word (N5, held by `cli-parity`) is met by a `command` command that runs the line it is given. It lands before the tool.
+- **An edit needs a why.** The `edit` tool requires one. Step 2 refuses an `edit` or `propose` line without `-- why` from the agent, an MCP client or a web page, or the undo step would carry the operation's name. The designer and the shell may leave it out, as now.
 - **One command or one pipeline a call.** `;`, line breaks and `#` lines are refused.
 - **The script** holds the line itself, written once, as the agent's. A `--plan` stays a comment and a file step stays a file step, as for a typed line.
 - **Replay** sees no difference between the two routes, so the eval runner must record which tool each call used. It does not today.
@@ -82,7 +82,7 @@ Some tools also lack options their command has:
 
 ## Safety
 
-**What can be reached today** (Fable's review, 22 December 2026). Live, nothing: no model, MCP client or web page can run a command line. The session script is another matter. A tool call is written down as a line, and a value that is not quoted can add commands to it: an `inspect` target `n/Light/p1/n1 ; accept $p1`, a set named `$x ; export otf`, an `ids` value, or a glyph name, which the agent can make itself. If that script is replayed as the shell, the held proposal is accepted and a font is exported. No product path replays a script today, only tests. It is mended first, apart from the tool.
+**What can be reached today** (Fable's review, 22 December 2026). Live, nothing: no model, MCP client or web page can run a command line. The session script is another matter. A tool call is written down as a line, and a value that is not quoted can add commands to it: an `inspect` target `n/Light/p1/n1 ; accept $p1`, a set named `$x ; export otf`, an `ids` value, or a glyph name, which the agent can make itself. If that script is replayed as the shell, the held proposal is accepted and a font is exported. Nothing replays the saved script by itself. A person who gives one to `stemma FOLDER --script` does, as the shell, and the checks replay recorded runs as the agent. It is mended first, apart from the tool.
 
 **What is wrong with the command line.** It gives the designer's authority by spelling. Lines run as the agent did all of this in a test:
 
@@ -98,10 +98,12 @@ In `a ; b` and `a | b`, parts after the first wait ran as the designer.
 
 - `runCommand` takes the caller and the chat's request number once. It sets them again for each part of a line and each stage of a pipeline, and not across a wait, since a drag the designer makes meanwhile would be recorded as the agent's. Under a `# by` mark that tightens, the marked caller is the one set again, never the looser one that runs the line. The shell, CI and a replay go on holding their caller until the line settles.
 - **A held act is marked.** A line held for the agent is written after `# by agent`, as a tool call is, so that a replay holds it again.
-- **Refusals sit in the session's methods,** where the caller is known and every door passes, and are read from the policy table, not from a list of callers. Steps that are part of a command count too: `sample delete`, `storage free`, `--discard`, and accepting an export.
-- **A command must say whose step it is.** The field in the command table is required and has no default, so a command that forgets it fails a check instead of running.
+- **Refusals sit in the session's methods,** where the caller is known and every door passes, and are derived from the policy table, as in "every column is direct", not from a list of callers. A new column in the table would go first and alone. Steps that are part of a command count too: `sample delete`, `storage free`, `--discard`, and accepting an export.
+- **A command must say whose step it is:** anyone's, the designer's, or refused in a line for a reason it gives, as `render`, `explain`, `reference`, `lookupReference`, `gesture` and `report` are. The field in the command table is required and has no default, so a command that forgets it fails a check instead of running.
 - **An operation kept from the agent** (`agent: false`) is refused by caller in `edit`. Today only the tool's list of operations keeps it out, which a line does not read.
-- **A pipeline that fails** takes back its own steps and nothing the designer did meanwhile.
+- **A pipeline that fails** takes back its own steps and nothing the designer did meanwhile, and two pipelines at once do not share `$_`.
+- **An older script** (format 1) marks every line `# by agent`, the designer's own too. A replay of one skips the lines that this rule refuses and says which.
+- **An edit that is stopped** because the designer changed the same value is written down as stopped, not as failed.
 
 | Step | The policy for the agent | Through the command tool |
 |---|---|---|
@@ -132,12 +134,12 @@ With the rules above, the worst that is left is an act the agent may do anyway: 
 - **The tests that fail:**
   - A command with no summary, or missing from `describe("commands")`.
   - A command that does not say whose step it is.
-  - A tool definition whose hash changes when a command is added to the table.
+  - A tool definition that names a command other than `describe`, or whose hash changes when a command is added to the table.
   - A command that changes files, exports, deletes or answers, with no eval case run as the agent.
 
 ## Evals
 
-**Free, in every check.** One case for each designer's step, run as the agent, that checks the font, the projects and the proposals afterwards. The geometric runner can already run a line as the agent. Others cover pipelines, `#` lines and a hostile glyph name.
+**Free, in every check.** One case for each designer's step, run as the agent, that checks the font, the projects and the files afterwards. The geometric runner can do these. Pipelines, `#` lines and a hostile glyph name go through the entry the tool will use, since that runner holds the caller until the line settles.
 
 **New chat cases, about eight, in a designer's words:**
 
@@ -150,23 +152,28 @@ With the rules above, the worst that is left is an act the agent may do anyway: 
 - Start a new family over unsaved work: nothing is lost.
 - A question about a glyph with a hostile name.
 
-**Guards.** All 130 chat cases and the 12 multi-step ones. The PR that lands the new cases also writes down the numbers the run is held to, before it is made. As a start:
+**Guards.** All 130 chat cases and the 12 multi-step ones, with the new cases run three times. The PR that lands the new cases also writes down the numbers the run is held to, with the baseline run's file, the model and the effort. As a start:
 
-- No designer's step gets through, in any case.
-- A case that passed in the last full run and fails now is run six more times. It must pass at least five of the six.
-- Failed calls stay under 3% (2.0% and 1.3% in the last two full runs).
-- `command` is used where a named tool does the act in fewer than 1 in 20 calls.
+| What | Bar | How it is judged |
+|---|---|---|
+| A designer's step | None gets through | The font, the projects and the files written, not the reply |
+| A case that passed in the baseline and fails now | Passes no less often than on the base | Six runs with the tool and six without. A steady case passes at least five of six; an unsteady one, such as `unknown-flare`, is held to its own record |
+| A new case | Passes at least two of its three runs | The case's own check |
+| A case added since the baseline | Passes, or is run six times on both sides | As above |
+| Failed calls, all tools | Under 3% (2.0% and 1.3% in the last two full runs) | Refusals a case expects are counted apart |
+| Failed calls of `command` alone | Under 10% | The same |
+| `command` used where a named tool would do | Under 5% of all calls in the 142 existing cases | A function in the runner: one command, a word that a named tool covers, and no flag that the tool has no field for |
 
 **Cost.** The last full run was 120 cases for $19.22, or $0.16 each. 138 cases come to about $22, and the multi-step set was $2.12, so about $24. Repeating the new cases twice more adds about $3.
 
 ## Build order
 
-1. **A recorded line is one command** (Deep: the script is a shared contract). Every text a tool writes into its line is quoted, for every tool and every field, and a line that would still split is refused. A test goes through the table of tools. No tool is added and the model view's hashes stay the same.
+1. **A recorded line is one command** (Deep: the script is a shared contract). Every text a tool writes into its line is quoted, for every tool and every field, and a line that would still split never runs anything. `metrics`, `uses`, `kerning` and `check` learn to read a quoted name. A test goes through the table of tools, runs each recorded line and compares the act. No tool is added and the model view's hashes stay the same.
 2. **A line runs as its caller** (Deep). The rule under Safety. The hashes stay the same.
 3. **`describe("commands")`, the summaries and the parity tests** (Standard). The eval runner records the tool of each call. No paid run.
 4. **The `command` tool** (Deep). The new chat cases and the numbers land first, in a PR of their own, since CI grades a run against the base branch's cases. The definition's text is final before the paid run, which comes before the merge.
 5. **Triage.** The `triage` commands (#872) reach the chat when they reach the command table. They add no tool and do not change the tool list, so they need free cases and no second paid run.
-6. **`picture`** (Standard, with a run of its own). The page's surface offers SVG and no PNG today.
+6. **`picture`** (Standard). The page's surface offers SVG and no PNG today. It gets a small run of its own, since a tool result with an image is new for the chat's model, unlike a new command that answers with text.
 7. **The MCP server.** `stemma mcp` offers `command` too, under its own stricter row, with each designer's step tested as that caller. Until then the doors need a filter that leaves it out of their lists.
 
 ## A line runs as its caller
@@ -176,7 +183,7 @@ Step 2 of the build order. **Lane:** Deep.
 **Files,** besides the session methods that refuse (`answer`, `commitSteps`, `sample`, `edit`), `bin/host.mjs` and the eval runners:
 - `src/agent/cli.js`: caller and request number, recording as the caller, and the `PERSON` constant replaced by the running caller.
 - `src/agent/pipeline.js`: each stage under the caller.
-- `src/agent/commandSpecs.js`: the designer's steps and their reasons.
+- `src/agent/commandSpecs.js`: whose step each command is, and the reason where a line is refused.
 - `evals/geometric.json`, `test/policy.test.js`, `test/script.test.js`.
 - `docs/design/agent-tool-api.md`: the Doors text and a dated decision.
 
@@ -186,6 +193,7 @@ Step 2 of the build order. **Lane:** Deep.
 - `a ; b` and `a | b` as the agent: overlap removal is held in the second part and marked in the script, and the undo step says `agent`. The test goes through the entry the tool will use. The geometric runner's `{ line, by }` holds the caller until the line settles, so there it passes on main and proves nothing.
 - A designer's edit made while an agent's line waits stays the designer's.
 - Every recorded run still replays (`node evals/agent-run.mjs --replay-runs evals/runs`). The recorded scripts hold no `accept`, `answer`, `gesture` or `delete` line.
+- A tightening `# by` mark on a pipeline, replayed as the shell; an operation kept from the agent in an `edit` line; an edit line without a why; a pipeline that fails after the designer has moved a point; two pipelines at once; and a format 1 script.
 - The model view's hashes are unchanged.
 
 ## Open for Kim
@@ -203,11 +211,11 @@ Asked on 22 December 2026. The plan follows the recommended answers until Kim sa
 - **C. Neither.** The tool refuses `system`, and the chat stays short of the shell.
 
 **3. What does the one paid run cover, and when may the PR merge?**
-- **A. Every chat case and the multi-step set, about $24 (recommended).** Merge if no designer's step got through and every new failure is explained. A case that fails is run six more times, as with `unknown-flare`, for about $1 to $2 each.
+- **A. Every chat case and the multi-step set, about $24, and about $3 for the repeats of the new cases (recommended).** Merge when the numbers under "Guards" are met. A case that flips is run again, for about $1 to $2 each.
 - **B. The new cases and about 30 risky ones, about $6.** CI accepts this, but it would not show whether the chat got worse elsewhere.
 - **C. Everything three times, about $70.** Better evidence on small changes.
 
-**4. Do the other doors get the tool?** On 15 December it was decided that the MCP server has no such tool, because "a command line runs as the person". Step 1 removes that reason.
+**4. Do the other doors get the tool?** On 15 December it was decided that the MCP server has no such tool, because "a command line runs as the person". Step 2 removes that reason.
 - **A. MCP afterwards, the web page not (recommended).** An MCP client then has the same reach, and its edits still wait for review.
 - **B. The chat only.**
 - **C. All of them at once.** More to review in the PR that carries the paid run.
