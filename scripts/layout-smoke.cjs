@@ -18,13 +18,21 @@
 // and reads "Decided … Undo" once applied. In light, dark and forced colours: an open
 // menu is in front of the floating panes, the problem notice and the canvas's edge, and
 // the File menu's last row can be reached in a short window; a View menu that is open while the window narrows stays
-// inside the canvas, and is watched only while it is open; and in a narrow split half no group runs past the tool bar.
+// inside the canvas, and is watched only while it is open; and in a narrow split half no group runs past the tool bar, which keeps 4 px inside the half.
 // At 900 px, in both themes: the left pane starts closed and keeps the saved pane for a docked window; Escape on a control
 // a floating pane hides folds that pane and keeps focus; and an open menu, ⌘K, a Pen draft, the
-// right pane's own Escape, the Width field, a pane's fields (at 560 px) and deselecting on the canvas keep theirs.
+// right pane's own Escape, the Width field, a pane's fields (at 560 px) and deselecting on the canvas keep theirs, and one pressed while composing text changes no field.
+// Between 1440 and 900 px, in both themes: a view that is still the fitted one follows a window resize, a rail toggle and
+// a pane's width, and one that was zoomed or panned stays; a double click or Delete on a pane's edge gives it its automatic
+// width again; and a very long family name is cut, with Undo and Redo in the window. At the browser's own zoom of 90% and
+// 110%, where a window is a fraction of a px wide, the pane fit keeps its edges (skipped without Chromium's full build,
+// the only one that takes a zoom; with CI set, a skip fails). A gesture on the canvas holds the view until it ends, and
+// after a click on an edge the arrow keys still move the selected points.
 // The one-row tool bar check prints "skipped" where the interface font is too wide for it to prove anything.
 
 const { chromium } = require('playwright');
+const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 
 const args = process.argv.slice(2);
@@ -190,8 +198,7 @@ async function run(browser, scheme) {
   else if (right6.fit === 'float' || right6.now !== '336' || !right6.focus || right6.canvas !== 400) fail(`${scheme}: six steps wider on the right edge at 1000 px: ${JSON.stringify(right6)}`);
   else console.log(`ok ${scheme}: at 1000 px End and a long drag stop at 232 px and the right pane at 336, each beside a 400 px canvas, and the edge keeps focus`);
   // The tool bar is one row between the panes at their start widths in a 1280 px window, while its parts fit there on one
-  // (a machine whose interface font is as wide as Verdana needs two). A page with no saved layout has those widths;
-  // nothing in the app puts a width that was set back.
+  // (a machine whose interface font is as wide as Verdana needs two). A page with no saved layout has those widths.
   await page.evaluate(() => localStorage.removeItem('stemma.layout.v1'));
   await page.reload();
   await page.waitForFunction(() => window.stemma?.chat);
@@ -429,6 +436,9 @@ async function menus(browser, name, options) {
       const parts = [...bar.querySelectorAll('button, summary, .segmented, label')].filter((e) => e.getClientRects().length && !e.closest('.menu-items'));
       return { half: bar.parentElement.id, count: parts.length, px: Math.round(Math.max(...parts.map((e) => { const r = e.getBoundingClientRect(); return Math.max(b.left - r.left, r.right - b.right); }))) };
     });
+    // And the bar keeps its margin inside the half (--inset, 4 px), as it does inside the canvas.
+    const margin = await page.evaluate(() => { const b = document.querySelector('.axis-bar'), r = b.getBoundingClientRect(), h = b.parentElement.getBoundingClientRect(); return Math.min(r.left - h.left, h.right - r.right); });
+    if (margin < 3.5) bad.push(`${width} px, the tool bar should stand 4 px inside the split half, not ${margin}`);
     if (past.half !== 'split-half' || !past.count || past.px > 0) bad.push(`${width} px, a part of the tool bar runs ${past.px} px past its side in ${past.half}`);
   }
   if (bad.length) fail(`${name}: ${bad.join('; ')}`);
@@ -614,6 +624,12 @@ async function coveredControls(browser, scheme) {
     f = await focused();
     const typed = await page.inputValue(field);
     check(hiddenBy('right-pane')(f) && typed !== value, `${pane}: ${field} should start hidden under the right pane, with a typed value`, { f, value, typed });
+    // An Escape that belongs to a text composition is the input method's: the typed text and the panes stay (#754).
+    {
+      const composing = await page.evaluate(() => { const e = new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true, cancelable: true }); window.watchedControl.dispatchEvent(e); return { taken: e.defaultPrevented, value: window.watchedControl.value }; });
+      p = await panes();
+      check(!composing.taken && composing.value === typed && p.right && p.left, `${pane}: Escape while composing in ${field} should change nothing`, { composing, typed, p });
+    }
     await page.keyboard.press('Escape');
     p = await panes();
     check(p.right && p.left && await page.inputValue(field) === value && (await focused()).same, `${pane}: the first Escape in ${field} should put its value back alone`, { p, value, now: await page.inputValue(field) });
@@ -670,10 +686,318 @@ async function coveredControls(browser, scheme) {
   await context.close();
 }
 
+/** The view through a change of the canvas's size, the automatic width of a pane, and a long family name (#749). */
+async function viewAndWidths(browser, scheme) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 800 }, colorScheme: scheme });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const bad = [];
+  const check = (ok, what, got) => { if (!ok) bad.push(`${what}: ${JSON.stringify(got)}`); };
+  const settle = () => page.evaluate(() => new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done))); }));
+  const size = async (width) => { await page.setViewportSize({ width, height: 800 }); await page.waitForFunction((w) => innerWidth === w, width); await settle(); };
+  const views = () => page.evaluate(() => ['main', 'split'].map((h) => { const v = stemma.halves[h].view; return [v.zoom, v.tx, v.ty].map((n) => Math.round(n * 1e6) / 1e6).join(' '); }));
+  const view = async () => (await views())[0];
+  /** What Fit gives now. It fits the view, so ask only where that is what is wanted. */
+  const fit = async () => { await page.click('#fit'); await settle(); return view(); };
+  const rail = async (name) => { await page.click(`[data-rail="${name}"]`); await settle(); };
+  const shot = async (name) => { if (shots) await page.screenshot({ path: path.join(shots, `${scheme}-${name}.png`) }); };
+  await page.goto(url);
+  await page.waitForFunction(() => window.stemma?.chat);
+  await settle();
+
+  // Still fitted: a narrower window, a rail toggle and a key step on a pane's edge each fit the scene again.
+  let before = await view(), now;
+  const follows = async (what) => { now = await view(); check(now !== before && now === await fit(), `${what} should fit a fitted view again`, { before, now, fit: await view() }); before = now; };
+  for (const width of [1040, 976]) {
+    await size(width);
+    await follows(`a window ${width} px wide`);
+    const out = await page.evaluate(() => { const v = stemma.view; return Math.max(-v.toScreen(0, 0).x, v.toScreen(stemma.session.layer.width, 0).x - document.getElementById('canvas-wrap').clientWidth); });
+    check(out <= 0, `the letter should stand inside the canvas at ${width} px`, out);
+    await shot(`fitted-${width}`);
+  }
+  await rail('glyphs');
+  await follows('closing the rail at 976 px');
+  await rail('glyphs');
+  await follows('opening the rail at 976 px');
+  await size(1440);
+  await follows('a window 1440 px wide');
+  await page.focus('[data-resize="left"]');
+  await page.keyboard.press('Shift+ArrowRight');
+  await settle();
+  await follows('a wider left pane');
+  // A floating pane takes nothing from the canvas, so closing and opening one moves nothing.
+  await size(900);
+  await follows('a window 900 px wide');
+  await rail('glyphs');
+  const alone = await view();
+  await rail('glyphs');
+  check(alone === before && await view() === before, 'a floating pane should move no view', { before, alone, now: await view() });
+  await size(1440);
+
+  // Zoomed or panned, by the wheel, the keys or the Hand: the view is the person's until Fit.
+  const stage = await page.locator('#stage').boundingBox();
+  const over = () => page.mouse.move(stage.x + 300, stage.y + 300);
+  const moves = {
+    'a wheel zoom': async () => { await over(); await page.keyboard.down('Control'); await page.mouse.wheel(0, -20); await page.keyboard.up('Control'); },
+    'a wheel pan': async () => { await over(); await page.mouse.wheel(0, 30); },
+    'a zoom key': async () => { await page.keyboard.press(process.platform === 'darwin' ? 'Meta+=' : 'Control+='); },
+    'a Hand drag': async () => { await page.keyboard.press('h'); await over(); await page.mouse.down(); await page.mouse.move(stage.x + 340, stage.y + 310, { steps: 3 }); await page.mouse.up(); await page.keyboard.press('v'); },
+  };
+  for (const [what, move] of Object.entries(moves)) {
+    const fitted = await fit();
+    await page.evaluate(() => /** @type {HTMLElement} */ (document.activeElement)?.blur());
+    await move();
+    await settle();
+    const moved = await view();
+    await size(1000);
+    const narrow = await view();
+    await rail('glyphs');
+    const toggled = await view();
+    await rail('glyphs');
+    await size(1440);
+    const back = await view();
+    check(moved !== fitted && [narrow, toggled, back].every((v) => v === moved), `after ${what} the view should stay`, { fitted, moved, narrow, toggled, back });
+  }
+  // A gesture on the canvas holds the view still while the window or a pane changes, and the scene is fitted when it ends.
+  const point = (id) => page.evaluate((id) => { const r = document.getElementById('stage').getBoundingClientRect(); for (const p of stemma.session.layer.paths) for (const q of p.points) if (q.id === id) { const at = stemma.view.toScreen(q.x, q.y); return { x: r.left + at.x, y: r.top + at.y, unit: q.x }; } return null; }, id);
+  const press = async (from) => { await page.mouse.move(from.x, from.y); await page.mouse.down(); await page.mouse.move(from.x + 20, from.y + 10, { steps: 2 }); };
+  const empty = { x: stage.x + 20, y: stage.y + 40 };
+  const ends = {
+    'let go': () => page.mouse.up(),
+    // The canvas's own Escape drops the drag; the view waits for the pointer.
+    'dropped with Escape': async () => { await page.keyboard.press('Escape'); await page.mouse.up(); },
+    'cancelled by the browser': async () => { await page.evaluate(() => document.getElementById('input').dispatchEvent(new PointerEvent('pointercancel', { pointerId: window.pressedId, bubbles: true }))); },
+  };
+  await page.evaluate(() => { document.getElementById('input').addEventListener('pointerdown', (e) => { window.pressedId = e.pointerId; }); });
+  const gestures = [['v', 'a point drag', 'let go'], ['v', 'a point drag', 'dropped with Escape'], ['v', 'a point drag', 'cancelled by the browser'], ['v', 'a marquee', 'let go'], ['p', 'a Pen press', 'let go'], ['p', 'a Pen press', 'cancelled by the browser'], ['l', 'a Measure press', 'let go'], ['z', 'a Zoom press', 'cancelled by the browser']];
+  for (const [key, what, end] of gestures) {
+    await page.evaluate(() => { /** @type {HTMLElement} */ (document.activeElement)?.blur(); stemma.session.canvas.setSelection([]); });
+    await page.keyboard.press(key);
+    const fitted = await fit();
+    const start = what === 'a point drag' ? await point('n2') : empty;
+    await press(start);
+    await size(1100);
+    const narrow = await view();
+    await page.evaluate(() => stemma.layout.openPane(null));
+    await settle();
+    const closed = await view();
+    await page.evaluate(() => stemma.layout.openPane('glyphs'));
+    await settle();
+    await page.mouse.move(start.x + 40, start.y + 10, { steps: 2 });
+    await ends[end]();
+    await settle();
+    const after = await view();
+    if (end === 'cancelled by the browser') await page.mouse.up();
+    check(narrow === fitted && closed === fitted, `${what} should hold the view still`, { fitted, narrow, closed });
+    check(after !== fitted && after === await fit(), `${what}, ${end}, should let the scene be fitted`, { fitted, after, fit: await view() });
+    if (what === 'a point drag' && end === 'let go') {
+      const landed = await point('n2'), want = start.unit + Math.round(40 / Number(fitted.split(' ')[0]));
+      check(Math.abs(landed.unit - want) <= 1, 'a point dragged through a resize should land under the pointer', { from: start.unit, landed: landed.unit, want });
+    }
+    if (end !== 'dropped with Escape' && what === 'a point drag') await page.evaluate(() => stemma.run('undo'));
+    if (key === 'p') await page.keyboard.press('Escape');
+    if (key === 'l') await page.mouse.click(empty.x, empty.y);
+    await page.keyboard.press('v');
+    await size(1440);
+  }
+  await fit();
+
+  // A scene left fitted is fitted when it comes back to another size; one left zoomed is as it was.
+  before = await fit();
+  await page.evaluate(() => stemma.run('scene proof'));
+  await size(1000);
+  await page.evaluate(() => stemma.run('scene letter'));
+  await settle();
+  await follows('Letter, left fitted and shown again in a narrower window,');
+  await page.evaluate(() => { stemma.view.zoomAt(1.5, 200, 200); stemma.requestRender(); });
+  const zoomed = await view();
+  await page.evaluate(() => stemma.run('scene proof'));
+  await size(1440);
+  await page.evaluate(() => stemma.run('scene letter'));
+  await settle();
+  check(await view() === zoomed, 'Letter, left zoomed, should come back as it was', { zoomed, now: await view() });
+  // Letter left fitted, another scene fitted in between, and back at the same size: Letter still follows the window.
+  await fit();
+  await page.evaluate(async () => { await stemma.run('scene line nov'); });
+  await settle();
+  await page.evaluate(() => stemma.run('scene letter'));
+  await settle();
+  before = await view();
+  await size(1000);
+  await follows('Letter, left fitted and shown again after Line,');
+  await size(1440);
+  // In a line, a click on another glyph holds the view still, and it is still the fitted one.
+  await page.evaluate(async () => { await stemma.run('scene line nov'); });
+  await settle();
+  await fit();
+  const other = await page.evaluate(() => { const r = document.getElementById('stage').getBoundingClientRect(), g = document.querySelector('#stage .context').getBoundingClientRect(); return { x: g.left + g.width / 2, y: r.top + 40, glyph: stemma.session.state.glyph }; });
+  const row = await page.evaluate(() => { const r = document.getElementById('stage').getBoundingClientRect(); return r.top + stemma.view.toScreen(0, 250).y; });
+  await page.mouse.click(other.x, row);
+  await settle();
+  before = await view();
+  const picked = await page.evaluate(() => stemma.session.state.glyph);
+  await size(1000);
+  now = await view();
+  check(picked !== other.glyph && now !== before && now === await fit(), 'after a click on another glyph of the line the view should still follow the window', { from: other.glyph, picked, before, now, fit: await view() });
+  // Two editing halves: each follows by itself.
+  await size(1440);
+  await page.evaluate(async () => { await stemma.run('scene letter'); await stemma.run('scene split masters'); });
+  await settle(); await settle();
+  await page.evaluate(() => { stemma.halves.main.view.pan(10, 0); stemma.requestRender(); });
+  const pair = await views();
+  await size(1100);
+  const pairNow = await views();
+  check(pairNow[0] === pair[0] && pairNow[1] !== pair[1], 'with two halves, the panned one should stay and the fitted one follow', { pair, pairNow });
+  await page.evaluate(() => stemma.run('scene split off'));
+
+  // The automatic width: a double click on the edge, or Delete (Backspace on a Mac) with the edge in focus.
+  const edge = (side) => page.evaluate((side) => {
+    const s = stemma.layout.state, e = document.querySelector(`[data-resize="${side}"]`), shows = (id) => document.getElementById(id).getClientRects().length > 0;
+    return { fit: s.fit, px: s[side], set: s.sized[side], drawn: Math.round(document.getElementById(`${side}-pane`).getBoundingClientRect().width), saved: JSON.parse(localStorage.getItem('stemma.layout.v1')).sized[side], focus: document.activeElement === e, left: shows('left-pane'), right: shows('right-pane') };
+  }, side);
+  const isAuto = (e, fit, drawn, start) => e.fit === fit && e.px === start && !e.set && !e.saved && e.drawn === drawn;
+  await size(1440);
+  const grip = await page.locator('[data-resize="left"]').boundingBox();
+  await page.mouse.move(grip.x + 3, grip.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + 43, grip.y + 200, { steps: 3 });
+  await page.mouse.up();
+  const dragged = await edge('left');
+  const end = await page.locator('[data-resize="left"]').boundingBox();
+  await page.mouse.dblclick(end.x + 3, end.y + 300);
+  let e = await edge('left');
+  check(dragged.set && dragged.px !== 240 && isAuto(e, 'full', 240, 240), 'a double click on the left edge at 1440 px', { dragged, e });
+  await page.evaluate(() => stemma.session.canvas.setSelection(['n2']));
+  const drawing = () => page.evaluate(() => ({ rev: stemma.session.font.rev, selected: stemma.session.state.selection.size }));
+  const drawn = await drawing();
+  for (const [key, width, fit, px] of [['Delete', 1440, 'full', 360], ['Backspace', 1000, 'slim', 320]]) {
+    await size(width);
+    await page.focus('[data-resize="right"]');
+    await page.keyboard.press('ArrowRight');
+    const stepped = await edge('right');
+    await page.keyboard.press(key);
+    e = await edge('right');
+    check(stepped.set && isAuto(e, fit, px, 360) && e.focus, `${key} on the right edge at ${width} px`, { stepped, e });
+  }
+  check(JSON.stringify(await drawing()) === JSON.stringify(drawn), 'Delete on an edge should leave the drawing and the selection alone', { drawn, now: await drawing() });
+  // No room for the automatic width beside the other pane: both float, and neither goes away.
+  for (const [side, left, right] of [['right', 272, 280], ['left', 160, 392]]) {
+    await page.evaluate(([l, r]) => { stemma.layout.setWidth('left', l); stemma.layout.setWidth('right', r); }, [left, right]);
+    const beside = await edge(side);
+    await page.focus(`[data-resize="${side}"]`);
+    await page.keyboard.press('Delete');
+    await settle();
+    e = await edge(side);
+    check(beside.fit === 'full' && isAuto(e, 'float', PANE_START[side], PANE_START[side]) && e.focus && e.left && e.right, `Delete on the ${side} edge at 1000 px where the panes then float`, { beside, e });
+    await size(1440);
+    for (const s of ['left', 'right']) { await page.focus(`[data-resize="${s}"]`); await page.keyboard.press('Delete'); }
+    await size(1000);
+  }
+  // The tooltip is for the mouse, which gives the edge no focus, so it must not name a key: Delete there deletes points.
+  const named = await page.evaluate(() => ['left', 'right'].map((s) => { const e = document.querySelector(`[data-resize="${s}"]`); return [e.title, e.getAttribute('aria-description')]; }));
+  check(named.every(([title, keys]) => /double-click/.test(title) && !/Delete/.test(title) && /Delete/.test(keys)), 'each edge should tell the mouse of the double click and the keyboard of Delete', named);
+  // After a drag and a click on an edge the keys are still the canvas's: an arrow moves the selected point, not the pane.
+  await size(1440);
+  await page.evaluate(() => { /** @type {HTMLElement} */ (document.activeElement)?.blur(); stemma.session.canvas.setSelection(['n2']); });
+  const g2 = await page.locator('[data-resize="left"]').boundingBox();
+  await page.mouse.move(g2.x + 3, g2.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(g2.x + 43, g2.y + 200, { steps: 3 });
+  await page.mouse.up();
+  await page.mouse.click(g2.x + 43, g2.y + 300);
+  const wide = await edge('left'), from2 = await point('n2');
+  await page.keyboard.press('ArrowRight');
+  const nudged = await point('n2'), kept2 = await edge('left');
+  check(wide.set && !wide.focus && nudged?.unit === from2.unit + 1 && kept2.px === wide.px, 'an arrow after a click on the edge should move the point and not the pane', { wide, kept2, from: from2.unit, to: nudged?.unit });
+  // Reached by the keyboard, Delete sets the width and deletes no point.
+  await page.keyboard.press('Shift');
+  await page.focus('[data-resize="left"]');
+  await page.keyboard.press('Delete');
+  e = await edge('left');
+  check(isAuto(e, 'full', 240, 240) && (await point('n2'))?.unit === nudged?.unit, 'Delete on the edge in focus should set its width and delete no point', { e, point: await point('n2') });
+  await page.evaluate(() => stemma.run('undo'));
+
+  // A very long family name gives way before anything else in the header, and its tooltip has it whole.
+  const header = () => page.evaluate(() => { const n = document.getElementById('project-name'), b = document.querySelector('header.bar'), redo = document.getElementById('redo').getBoundingClientRect(); return { title: n.title, text: n.textContent, cut: n.scrollWidth - n.clientWidth, over: b.scrollWidth - b.clientWidth, redo: Math.round(redo.right), window: innerWidth }; });
+  await size(976);
+  const short = await header();
+  const long = 'A Family Name Far Longer Than Any Header Has Room For, With Its Optical Size and Its Foundry';
+  await page.evaluate((familyName) => stemma.session.loadFont({ ...structuredClone(stemma.session.font), familyName }, { glyph: 'n' }), long);
+  await settle();
+  const cut = await header();
+  await shot('long-name-976');
+  check(short.cut <= 0 && short.title === short.text && short.over <= 0, 'a short family name should show whole', short);
+  check(cut.title === long && cut.text === long && cut.cut > 0 && cut.over <= 0 && cut.redo <= cut.window, 'a long family name at 976 px should be cut alone, with Redo in the window', cut);
+
+  if (errors.length) bad.push(`page errors: ${errors.join(' | ')}`);
+  if (bad.length) fail(`${scheme}, the view and the widths:\n  ${bad.join('\n  ')}`);
+  else console.log(`ok ${scheme}: a fitted view follows the window, the rail and a pane's width, and a zoomed or panned one stays; a double click, Delete or Backspace on an edge gives the pane its automatic width; a long family name is cut and Redo stays in the window`);
+  await context.close();
+}
+
+/** The panes' start widths (PANES in src/ui/layout.js). */
+const PANE_START = { left: 240, right: 360 };
+
+/**
+ * The pane fit at the browser's own zoom, where the window is a fraction of a CSS px wide (innerWidth is a whole number).
+ * Only Chromium's full build takes a zoom, from the profile's preferences: the headless shell ignored them, and builds
+ * 1259 (shell) and 1260 (full) were tried on macOS, 22 December 2026. Playwright's own viewport would undo the zoom.
+ */
+async function browserZoom() {
+  // Where CI is set a skip fails: there the full build is installed, and a check that quietly stops running proves nothing.
+  const skip = (why) => (process.env.CI ? fail : console.log)(`skipped the pane fit at the browser's zoom: ${why}`);
+  for (const zoom of [0.9, 1.1]) {
+    const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'stemma-zoom-'));
+    let context = null;
+    try {
+      fs.mkdirSync(path.join(profile, 'Default'));
+      // A zoom level is a power of 1.2: measured in build 1260, 22 December 2026, this gives a devicePixelRatio of 0.9 and 1.1.
+      fs.writeFileSync(path.join(profile, 'Default', 'Preferences'), JSON.stringify({ partition: { default_zoom_level: { x: Math.log(zoom) / Math.log(1.2) } } }));
+      try { context = await chromium.launchPersistentContext(profile, { channel: 'chromium', viewport: null, args: ['--window-size=1100,800'] }); }
+      catch (err) {
+        if (!/Executable doesn't exist/.test(err.message)) throw err;
+        skip("Chromium's full build is not installed");
+        return;
+      }
+      const page = context.pages()[0] ?? await context.newPage();
+      await page.goto(url);
+      await page.waitForFunction(() => window.stemma?.chat);
+      const ratio = await page.evaluate(() => devicePixelRatio);
+      if (Math.abs(ratio - zoom) > 0.01) { skip(`this Chromium did not take a zoom of ${zoom} (its pixel ratio is ${ratio})`); continue; }
+      const cdp = await context.newCDPSession(page);
+      const { windowId } = await cdp.send('Browser.getWindowForTarget');
+      const bad = [];
+      let fractions = 0;
+      for (const [css, fit] of [[974.5, 'float'], [976.4, 'slim'], [1046.4, 'slim'], [1048.4, 'full']]) {
+        const width = Math.round(css * zoom);
+        await cdp.send('Browser.setWindowBounds', { windowId, bounds: { width, height: 800 } });
+        await page.waitForFunction((w) => outerWidth === w && Math.abs(innerWidth - w / devicePixelRatio) < 1.5, width);
+        // innerWidth changes before the resize event that fits the panes, so wait for the fit; a wrong one is read below.
+        await page.waitForFunction((want) => document.getElementById('layout').dataset.paneFit === want, fit, { timeout: 3000 }).catch(() => {});
+        await page.evaluate(() => new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done))); }));
+        const got = await page.evaluate(() => {
+          const c = document.getElementById('canvas-wrap').getBoundingClientRect(), b = document.querySelector('#canvas-wrap > .axis-bar').getBoundingClientRect(), h = document.querySelector('header.bar');
+          return { fit: document.getElementById('layout').dataset.paneFit, inner: innerWidth, real: document.documentElement.getBoundingClientRect().width, canvas: c.width, margin: Math.min(b.left - c.left, c.right - b.right), head: h.scrollWidth - h.clientWidth };
+        });
+        if (Math.abs(got.real - Math.round(got.real)) > 0.05) fractions++;
+        if (got.fit !== fit || got.canvas < 399 || got.margin < 3.5 || got.head > 0) bad.push(`${(width / zoom).toFixed(2)} px, want ${fit}: ${JSON.stringify(got)}`);
+      }
+      if (!fractions) bad.push('no window was a fraction of a px wide, so this proves nothing');
+      if (bad.length) fail(`browser zoom ${zoom}:\n  ${bad.join('\n  ')}`);
+      else console.log(`ok browser zoom ${zoom}: in windows a fraction of a px wide the panes fit as at whole widths, the canvas keeps its 400 px and the tool bar its margin`);
+    } finally {
+      await context?.close();
+      fs.rmSync(profile, { recursive: true, force: true });
+    }
+  }
+}
+
 (async () => {
   const browser = await chromium.launch();
   try {
-    for (const scheme of ['light', 'dark']) { await run(browser, scheme); await coveredControls(browser, scheme); }
+    for (const scheme of ['light', 'dark']) { await run(browser, scheme); await coveredControls(browser, scheme); await viewAndWidths(browser, scheme); }
     for (const [name, options] of [['light', { colorScheme: 'light' }], ['dark', { colorScheme: 'dark' }], ['forced colours', { forcedColors: 'active' }]]) await menus(browser, name, options);
+    await browserZoom();
   } finally { await browser.close(); }
 })();

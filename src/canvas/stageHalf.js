@@ -17,6 +17,8 @@ import { sceneContext, sceneFitBox } from './sceneContext.js';
 import { markCloud } from '../core/markCloud.js';
 import { masterOfTarget } from '../core/model.js';
 
+/** @typedef {{ zoom: number, tx: number, ty: number, width: number, height: number }} FittedView the view a fit set, and the size of the half it was for */
+
 /**
  * @typedef {object} StageHalf
  * @property {'main' | 'split'} name which half of the scene area
@@ -28,19 +30,23 @@ import { masterOfTarget } from '../core/model.js';
  * @property {ReturnType<typeof createMeasureTool>} measure
  * @property {ReturnType<typeof createNavTool>} nav the Hand and Zoom tools
  * @property {() => string | null} scene the editing scene this half shows, or null when it shows Proof, Grid, Table or nothing
- * @property {Map<string, { zoom: number, tx: number, ty: number, glyph: string, master: string }>} kept each scene's own zoom and pan
+ * @property {Map<string, { zoom: number, tx: number, ty: number, glyph: string, master: string, fitted: FittedView | null }>} kept each scene's own zoom and pan
+ * @property {FittedView | null} fitted what the last fit set; the view is still fitted while it equals this (stillFitted)
+ * @property {boolean} held a pointer pressed on this stage is still down, so a gesture of one of its tools may be going on
  * @property {string | null} lastScene the scene the view was last set for
  * @property {number} frameMs the last frame's render time
+ * @property {() => void} dispose
  * @property {boolean} [waited] it waited out the last frame of a drag for the budget (app.js), so it draws in this one
  */
 
 /**
  * @param {{ name: 'main' | 'split', svg: SVGSVGElement, session: any, scene: () => string | null, focused: () => boolean,
  *   tool: () => string, requestRender: () => void, onStatus: (s: any) => void, onEmptyClick: (half: StageHalf, p: { x: number, y: number }) => void,
- *   onFit: (half: StageHalf) => void }} o
+ *   onFit: (half: StageHalf) => void, onRelease: (half: StageHalf) => void }} o  onRelease: the last pointer pressed on the stage was let go or cancelled
  * @returns {StageHalf}
  */
-export function createStageHalf({ name, svg, session, scene, focused, tool, requestRender, onStatus, onEmptyClick, onFit }) {
+export function createStageHalf({ name, svg, session, scene, focused, tool, requestRender, onStatus, onEmptyClick, onFit, onRelease }) {
+  const ac = new AbortController(); // P7: dispose() takes the half's listeners and its tools' with it
   const view = createView();
   const stage = createStage(svg, { idPrefix: name === 'main' ? '' : `${name}-` });
   const input = stage.input;
@@ -53,7 +59,7 @@ export function createStageHalf({ name, svg, session, scene, focused, tool, requ
     lasso: () => tool() === 'lasso',
     onZoom: (to) => zoomKey(to),
   });
-  const pen = createPenTool({ session, view, input, requestRender, onStatus, isActive: () => focused() && tool() === 'pen' && (!select.panning || pen.pressing) });
+  const pen = createPenTool({ session, view, input, requestRender, onStatus, isActive: () => focused() && tool() === 'pen' && (!select.panning || pen.pressing), signal: ac.signal });
   const measure = createMeasureTool({ session, view, input, requestRender, onStatus, isActive: () => focused() && tool() === 'measure' && !select.panning });
   const nav = createNavTool({ view, input, requestRender, tool, isActive: () => focused() && !select.panning });
   // The zoom keys (Glyphs 4 Handbook, "Zooming", read 2026-12-13): in and out by a step about the
@@ -65,9 +71,30 @@ export function createStageHalf({ name, svg, session, scene, focused, tool, requ
     view.zoomAt(factor, r.width / 2, r.height / 2);
     requestRender();
   }
+  const presses = holdPresses(input, window, () => onRelease(half), ac.signal);
   /** @type {StageHalf} */
-  const half = { name, svg, view, stage, select, pen, measure, nav, scene, kept: new Map(), lastScene: null, frameMs: 0 };
+  const half = { name, svg, view, stage, select, pen, measure, nav, scene, kept: new Map(), fitted: null, get held() { return presses.held; }, lastScene: null, frameMs: 0, dispose: () => { ac.abort(); for (const t of [select, measure, nav]) t.dispose(); } };
   return half;
+}
+
+/**
+ * Whether a pointer pressed on `input` is still down. Every canvas gesture is a press held on the stage, whichever tool
+ * has it, so this is asked instead of each tool. The end is heard on the page: the Pen and Measure do not capture the
+ * pointer, and there it comes after the tool's own listener, which has committed or dropped the gesture by then.
+ * @param {EventTarget} input
+ * @param {EventTarget} page
+ * @param {() => void} onRelease
+ * @param {AbortSignal} signal
+ */
+export function holdPresses(input, page, onRelease, signal) {
+  /** @type {Set<number>} */
+  const down = new Set();
+  const press = (/** @type {any} */ e) => { down.add(e.pointerId); };
+  const release = (/** @type {any} */ e) => { if (down.delete(e.pointerId) && !down.size) onRelease(); };
+  input.addEventListener('pointerdown', press, { signal });
+  page.addEventListener('pointerup', release, { signal });
+  page.addEventListener('pointercancel', release, { signal });
+  return { get held() { return down.size > 0; } };
 }
 
 /**
@@ -119,4 +146,37 @@ export function fitHalf(half, session, below = 0) {
   const r = half.svg.getBoundingClientRect();
   if (!r.width || !r.height) return;
   half.view.fit(sceneFitBox(session, scene), r.width, r.height - below);
+  const { zoom, tx, ty } = half.view;
+  half.fitted = { zoom, tx, ty, width: r.width, height: r.height };
+}
+
+/**
+ * Whether the half still shows what its last fit set. Every zoom and pan writes the view, so one the person (or the
+ * agent) moved differs from it, whichever tool or key moved it.
+ * @param {Pick<StageHalf, 'view' | 'fitted'>} half
+ */
+export function stillFitted({ view, fitted }) {
+  return !!fitted && view.zoom === fitted.zoom && view.tx === fitted.tx && view.ty === fitted.ty;
+}
+
+/**
+ * Fit the half again if its size changed since its last fit and nobody has zoomed or panned it since. While a pointer is
+ * held on it the view stays, or the drawing would move away from under the drag: ask again when it is let go (onRelease).
+ * @param {StageHalf} half @param {any} session @param {number} below pixels the bar covers at the foot
+ */
+export function refitHalf(half, session, below = 0) {
+  if (half.held || !half.fitted || !stillFitted(half)) return;
+  const r = half.svg.getBoundingClientRect();
+  if (r.width !== half.fitted.width || r.height !== half.fitted.height) fitHalf(half, session, below);
+}
+
+/**
+ * Move the view with the scene's origin, when another glyph or master of the scene becomes the one edited: what shows
+ * stays where it is, so a fitted view stays a fitted one.
+ * @param {StageHalf} half @param {number} dx in screen pixels
+ */
+export function followOrigin(half, dx) {
+  const fitted = stillFitted(half) ? half.fitted : null;
+  half.view.pan(dx, 0);
+  if (fitted) half.fitted = { ...fitted, tx: half.view.tx };
 }

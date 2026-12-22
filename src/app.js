@@ -13,7 +13,7 @@ import { createImageDraft, createImageShelf } from './agent/images.js';
 import { mountChatImages } from './ui/chatImages.js';
 import { createWorkerPool } from './workers/pool.js';
 import { movedPoints } from './canvas/render.js';
-import { createStageHalf, drawHalf, fitHalf } from './canvas/stageHalf.js';
+import { createStageHalf, drawHalf, fitHalf, followOrigin, refitHalf, stillFitted } from './canvas/stageHalf.js';
 import { sceneEntryAt } from './canvas/sceneContext.js';
 import { mountTensionControl } from './canvas/tensionControl.js';
 import { mountBoundsControl } from './canvas/boundsControl.js';
@@ -107,7 +107,7 @@ let activeTool = 'select';
 // the split half session.state.split, each on its own stage with its own zoom and tools. Both read and
 // edit the one session, so they share the font, the history, the glyph, the master and the selection.
 const editingScene = (id) => (sceneById(id)?.canvas ? sceneById(id).id : null);
-const halfOptions = { session, tool: () => activeTool, requestRender, onStatus, onEmptyClick: switchInScene, onFit: (half) => fit(half) };
+const halfOptions = { session, tool: () => activeTool, requestRender, onStatus, onEmptyClick: switchInScene, onFit: (half) => fit(half), onRelease: (half) => refit(half) };
 const halves = {
   main: createStageHalf({ ...halfOptions, name: 'main', svg: /** @type {SVGSVGElement} */ (/** @type {unknown} */ ($('stage'))), scene: () => editingScene(session.state.scene), focused: () => workHalf() === halves.main }),
   split: createStageHalf({ ...halfOptions, name: 'split', svg: /** @type {SVGSVGElement} */ (/** @type {unknown} */ ($('stage-split'))), scene: () => editingScene(session.state.split), focused: () => workHalf() === halves.split }),
@@ -181,7 +181,7 @@ function switchInScene(half, p) {
   const scene = half.scene();
   const hit = sceneEntryAt(session, scene, p);
   if (!hit) return;
-  half.view.pan(hit.offset * half.view.zoom, 0);
+  followOrigin(half, hit.offset * half.view.zoom);
   if (scene === 'masters') { session.canvas.setMaster(hit.master); return; }
   keepView = half;
   session.canvas.setOccurrence(hit.index);
@@ -317,12 +317,23 @@ function updateStatus() {
   el.title = el.textContent;
 }
 
-/** Fit one half's scene to its box; the floating bar covers the foot of the half it sits in. */
+/** How many px of a half's foot the floating bar covers: none in the half it does not sit in. */
+function barCovers(half) {
+  const bar = $(HALF_EL[half.name]).querySelector(':scope > .axis-bar')?.getBoundingClientRect();
+  return bar ? Math.max(0, half.svg.getBoundingClientRect().bottom - bar.top) : 0;
+}
+
+/** Fit one half's scene to its box, above the floating bar. */
 function fit(half = workHalf()) {
   if (!half.scene()) return;
-  const bar = $(HALF_EL[half.name]).querySelector(':scope > .axis-bar')?.getBoundingClientRect();
-  const r = half.svg.getBoundingClientRect();
-  fitHalf(half, session, bar ? Math.max(0, r.bottom - bar.top) : 0);
+  fitHalf(half, session, barCovers(half));
+  requestRender();
+}
+
+/** Fit a half's scene again where its box changed size; a view the person zoomed or panned stays, and one with a pointer held on it waits (refitHalf). */
+function refit(half) {
+  if (!half.scene()) return;
+  refitHalf(half, session, barCovers(half));
   requestRender();
 }
 
@@ -359,7 +370,7 @@ function fillPickers() {
     return `<button type="button" data-master="${escapeHtml(m.id)}" aria-pressed="${m.id === parent}"${sub ? ` title="${escapeHtml(`${m.name} ${sub} in view; click for ${m.name}`)}"` : ''}>${escapeHtml(m.name)}${sub ? ` <small data-intermediate>${escapeHtml(sub)}</small>` : ''}</button>`;
   }).join('');
   for (const b of /** @type {NodeListOf<HTMLElement>} */ ($('master-axis').querySelectorAll('[data-master]'))) b.onclick = () => session.canvas.setMaster(b.dataset.master);
-  $('project-name').textContent = session.font.familyName ?? '';
+  $('project-name').textContent = $('project-name').title = session.font.familyName ?? ''; // a long name is cut, and whole in its tooltip
   renderGlyphList();
 }
 
@@ -457,7 +468,7 @@ const EXAMPLES = [
 $field('glyph-filter').addEventListener('input', () => renderGlyphList());
 $('glyph-category').addEventListener('change', () => renderGlyphList());
 $('glyph-as-list').addEventListener('click', () => { layout.setGlyphList(!layout.state.glyphList); renderGlyphList(); });
-$field('glyph-filter').addEventListener('keydown', (e) => { if (e.key === 'Escape' && $field('glyph-filter').value) { e.stopPropagation(); $field('glyph-filter').value = ''; renderGlyphList(); } });
+$field('glyph-filter').addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.isComposing && $field('glyph-filter').value) { e.stopPropagation(); $field('glyph-filter').value = ''; renderGlyphList(); } });
 
 const findMatches = mountFindMatches({ session, box: $('find-matches'), signal: new AbortController().signal }); // the page's own signal
 
@@ -544,17 +555,23 @@ scenes = mountScenes({
     placeChrome();
     // Opening or closing the split changes the main half's width: fit its scene to its new box.
     if (resized && id === half.lastScene) { if (id) requestAnimationFrame(() => fit(half)); return; }
-    if (half.lastScene) half.kept.set(half.lastScene, { zoom: half.view.zoom, tx: half.view.tx, ty: half.view.ty, glyph: s.glyph, master: s.master });
+    if (half.lastScene) half.kept.set(half.lastScene, { zoom: half.view.zoom, tx: half.view.tx, ty: half.view.ty, glyph: s.glyph, master: s.master, fitted: stillFitted(half) ? half.fitted : null });
     half.lastScene = id;
     if (!id) return;
     const kept = half.kept.get(id);
-    if (kept && kept.glyph === s.glyph && kept.master === s.master) { half.view.set(kept); requestRender(); }
+    if (kept && kept.glyph === s.glyph && kept.master === s.master) {
+      half.view.set(kept);
+      half.fitted = kept.fitted;
+      requestRender();
+      requestAnimationFrame(() => refit(half)); // the window may have changed while another scene showed
+    }
     else requestAnimationFrame(() => fit(half));
   },
 });
 scenes.update();
-// The canvas follows its own box: a pane resize or a window resize redraws it.
-const resized = new ResizeObserver(() => { requestRender(); scenes?.render(); });
+// The canvas follows its own box: a pane resize, a rail toggle or a window resize fits a view that is still the fitted
+// one again (#749), and redraws.
+const resized = new ResizeObserver(() => { for (const h of editingHalves()) refit(h); requestRender(); scenes?.render(); });
 resized.observe($('canvas-wrap'));
 resized.observe($('split-half'));
 

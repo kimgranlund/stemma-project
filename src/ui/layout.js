@@ -284,6 +284,20 @@ export function mountLayout({ root = document, storage = pageStorage(), panels =
     state.sized[side] = true;
     showWidth(side);
   }
+  /**
+   * Set a pane's width back to automatic: its start width, which a slim fit may narrow again. Where the panes stood
+   * beside the canvas and no longer fit there, both float, and the right one is left open, so the pane whose edge was
+   * used never goes away.
+   */
+  function setAutomatic(side) {
+    const beside = !state.narrow;
+    state[side] = PANES[side].start;
+    state.sized[side] = false;
+    showWidth(side);
+    refit();
+    if (beside && state.narrow) setAgentOpen(true);
+    save(); onResize();
+  }
   /** Resize a pane by a drag or a key, as far as it can stand beside the canvas. The width it already has sets nothing. */
   function resizeTo(side, px) {
     const to = clampWidth(side, Math.min(px, widest(side)));
@@ -318,7 +332,12 @@ export function mountLayout({ root = document, storage = pageStorage(), panels =
       sep.addEventListener('pointerup', up, { signal: drag.signal });
       sep.addEventListener('pointercancel', up, { signal: drag.signal });
     }, { signal });
+    sep.addEventListener('dblclick', () => setAutomatic(side), { signal });
     sep.addEventListener('keydown', (e) => {
+      // Told in the edge's aria-description and not in its tooltip: a click gives the edge no focus, so that the keys stay
+      // the canvas's, and there Delete deletes the selected points. A Mac's Delete key is Backspace. Enter would be the
+      // splitter's own key for closing its pane (WAI-ARIA APG, Window Splitter, read 22 December 2026), so it is left free.
+      if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); setAutomatic(side); return; }
       const step = e.shiftKey ? 40 : 8;
       let w = null;
       if (e.key === 'ArrowRight') w = shown(side) + sign * step;
