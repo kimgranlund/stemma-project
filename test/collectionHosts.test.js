@@ -5,7 +5,7 @@ import { mkdtemp, rm, rename, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
-import { collectionApproval, collectionProvider, approvedCollection } from '../src/agent/collectionApprovals.js';
+import { writeCollectionApproval, collectionProvider, approvedCollection } from '../src/agent/collectionApprovals.js';
 import { createNumeralRegistry } from '../src/agent/numeralRegistry.js';
 import { hostCollection, projectWith, snapshot } from './fixtures/hostCollection.js';
 
@@ -132,7 +132,7 @@ test('approval is required before reading, after loading, and for every active r
   const scope = api.cursorScope;
   api.assertCursor(scope);
   context.previews.get(row.id).permissions.display = false;
-  text = collectionApproval(pin, context);
+  text = writeCollectionApproval(pin, context);
   for (const read of [() => api.observations(pin), () => api.exportCollection(pin),
     () => api.preview(pin, row.id), () => api.assertCursor(scope)]) assert.throws(read, /approval changed/);
   await assert.rejects(api.restore([pin]), /Changed or invalid/);
@@ -145,7 +145,7 @@ test('opaque identifiers and inventory metadata round-trip without widening nume
   const inventory = { scalars: ['A', 'Ω', '🌿', '\u0301', '\ue000', ' ', '\u00a0'], sequence: ['e', '\u0301'], glyph: 'opaque/Δ' };
   const source = context.pins.get(row.id);
   context.pins.set(row.id, { ...source, instance: { ...source.instance, inventory } });
-  const approval = collectionApproval(pin, context);
+  const approval = writeCollectionApproval(pin, context);
   const provider = collectionProvider(() => approval);
   assert.deepEqual(provider(pin).pins.get(row.id).instance.inventory, inventory);
   const { files: verified } = await approvedCollection({ pin, files }, approval);

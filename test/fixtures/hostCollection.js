@@ -2,7 +2,7 @@
 import { mkdir, writeFile, readFile, readdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { openHost } from '../../bin/host.mjs';
-import { collectionApproval } from '../../src/agent/collectionApprovals.js';
+import { writeCollectionApproval } from '../../src/agent/collectionApprovals.js';
 import { digestOf } from '../../src/core/digest.js';
 import { vocab } from '../../src/vocab/index.js';
 import { buildCollection, OBSERVATION_SCHEMA } from '../../src/reference/index.js';
@@ -27,7 +27,7 @@ export async function hostCollection(base, version = '1') {
       evidenceDigest: locator.fileDigest, permissions }]]),
   };
   const { pin, files } = await buildCollection({ id: 'Référence/🌿', version, observations: [row], previews: new Map([[id, rgba]]) }, context);
-  const approval = collectionApproval(pin, context);
+  const approval = writeCollectionApproval(pin, context);
   const root = join(base, 'library'), key = pin.digest.slice(7);
   const release = join(root, 'packages', key), record = join(root, 'approvals', key + '.json');
   for (const [path, data] of [...files].map(([slot, bytes]) => [join(release, slot), bytes]).concat([[record, approval]])) {

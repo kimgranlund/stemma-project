@@ -15,7 +15,7 @@ export function collectionKey(digest) {
 }
 
 /** Encode only the operator's inputs, never the runtime vocabulary. @param {Pin} pin @param {Context} context */
-export function collectionApproval({ id, version, digest }, { vocabularyVersion, pins, methods, sources, previews }) {
+export function writeCollectionApproval({ id, version, digest }, { vocabularyVersion, pins, methods, sources, previews }) {
   collectionKey(digest);
   return JSON.stringify({
     schema: 'collection-approval/1', pin: { id, version, digest }, vocabularyVersion, pins: [...pins],
@@ -26,7 +26,7 @@ export function collectionApproval({ id, version, digest }, { vocabularyVersion,
 }
 
 /** @param {string} text @param {Pin} pin @returns {Context} */
-function decode(text, pin) {
+export function readCollectionApproval(text, pin) {
   if (text.length > COLLECTION_LIMITS.bytes) throw new Error('Oversized approval');
   const record = JSON.parse(text);
   /** @type {Context} */
@@ -38,7 +38,7 @@ function decode(text, pin) {
   };
   // Require the operator format byte for byte. This also rejects duplicate keys, ambiguous map
   // entries, an approval for a different id or version, and extra top-level fields.
-  if (collectionApproval(pin, context) !== text) throw new Error('Mismatched approval');
+  if (writeCollectionApproval(pin, context) !== text) throw new Error('Mismatched approval');
   return context;
 }
 
@@ -63,7 +63,7 @@ export function collectionProvider(read) {
     const key = collectionKey(pin.digest);
     const text = current(key);
     try {
-      return { ...decode(text, pin), assertCurrent() {
+      return { ...readCollectionApproval(text, pin), assertCurrent() {
         if (current(key) !== text) throw new Error('Collection approval changed. Reopen the project.');
       } };
     } catch {

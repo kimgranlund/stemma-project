@@ -53,7 +53,17 @@ try {
   assert.deepEqual(expected, [row]);
   const first = await browser(async ({ pin, approval, slots, project }) => {
     const unpack = list => list.map(([path, bytes]) => [path, Uint8Array.from(bytes)]);
-    await operator.install({ pin, files: new Map(unpack(slots)) }, approval);
+    const pkg = { pin, files: new Map(unpack(slots)) };
+    const { browserCollections } = await import('/src/ui/browserCollections.js');
+    await operator.install(pkg, approval);
+    const pending = operator.install(pkg, approval);
+    browserCollections().revoke(pin.digest);
+    let revoked = false;
+    try { await pending; } catch (error) { revoked = /revoked/.test(error.message); }
+    if (!revoked) throw new Error('A revoked installation finished');
+    try { operator.collectionContext(pin); throw new Error('A stale grant returned'); }
+    catch (error) { if (!/No trusted approval/.test(error.message)) throw error; }
+    await operator.install(pkg, approval);
     const { problems } = await files.openFiles({ files: unpack(project), name: 'Fixture.stemma' });
     const rows = registry.observations(pin);
     const saved = await store.readFiles({ projectId: files.projectId, prefix: '', bytes: true });

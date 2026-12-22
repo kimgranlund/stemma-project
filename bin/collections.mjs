@@ -53,7 +53,8 @@ export function nodeCollections(project, root = process.env.STEMMA_COLLECTIONS) 
       /** @param {string} path */
       function add(path) {
         if (files.size >= 1 + 2 * COLLECTION_LIMITS.observations) throw new Error('Too many files');
-        const data = read(join(base, path), left);
+        const budget = path.startsWith('observations/') ? Math.min(left, COLLECTION_LIMITS.observationBytes) : left;
+        const data = read(join(base, path), budget);
         files.set(path, data);
         left -= data.length;
       }

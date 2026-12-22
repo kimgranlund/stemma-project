@@ -14,6 +14,8 @@ import { parseOpenStep, writeOpenStep } from '../src/store/glyphsApp/openstep.js
 import { parsePlist, writePlist } from '../src/formats/plist.js';
 import { unzipTree, zipTree } from '../src/store/zip.js';
 import { loadProject, saveProject } from '../src/store/project.js';
+import { readCollectionApproval, writeCollectionApproval } from '../src/agent/collectionApprovals.js';
+import { vocab } from '../src/vocab/index.js';
 import { createMemoryFS } from '../src/store/fs.js';
 
 /** A font as UFO files, opened again: the shape every reader below returns. */
@@ -117,6 +119,19 @@ const FORMATS = [
       const back = await unzipTree(await zipTree(files));
       assert.deepEqual([...back.keys()].sort(), [...files.keys()].sort());
       for (const [p, bytes] of files) assert.deepEqual(new Uint8Array(back.get(p)), bytes, p);
+    },
+  },
+  {
+    format: 'collection-approval/1',
+    read: readCollectionApproval, write: writeCollectionApproval,
+    roundTrip: () => {
+      const pin = { id: 'Ég/🌿', version: '1', digest: 'sha256:' + '1'.repeat(64) };
+      const context = { vocab, vocabularyVersion: 'terms-1', pins: new Map(), previews: new Map(),
+        methods: new Map([['inspect', new Set(['1'])]]),
+        sources: new Map([['Ω', { release: null, assets: new Map() }]]) };
+      const text = writeCollectionApproval(pin, context);
+      assert.deepEqual(readCollectionApproval(text, pin), context);
+      assert.equal(writeCollectionApproval(pin, readCollectionApproval(text, pin)), text);
     },
   },
   {
