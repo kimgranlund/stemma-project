@@ -76,7 +76,7 @@ function address(preserve = false) {
   url.searchParams.set('control', [id, state, extra].filter(Boolean).join('.'));
   if (preserve) {
     const params = new URL(location.href).searchParams;
-    for (const name of ['kit', 'plate', 'owner', 'surface', 'geometry', 'states', 'keys']) {
+    for (const name of ['kit', 'plate', 'owner', 'surface', 'geometry', 'states', 'keys', 'spacing']) {
       if (params.has(name)) url.searchParams.set(name, params.get(name));
     }
   }

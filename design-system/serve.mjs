@@ -15,6 +15,7 @@ export const runtime = [
   'inspect.js', 'inspect.css', 'trace.js', 'trace.css', 'inventory.js', 'inventory.css',
   'geometry.js', 'geometry.css', 'surfaces.js', 'surfaces.css', 'ownership.js', 'ownership.css',
   'materials.js', 'plates.js', 'materials.css', 'kit.js', 'kit.css', 'kit-index.js', 'kit-controls.js',
+  'spacing.js', 'spacing.css',
   'keys.js', 'keys.css', 'key-sample.html', 'key-sample.js',
   'states.js', 'states.css', 'key-routes.js', 'key-routes.css', 'state-proofs.js', 'state-matrix.js',
   'kit-inputs.js', 'kit-inputs.css', 'kit-shell.js', 'kit-shell.css', 'kit-drawing.js', 'kit-drawing.css',

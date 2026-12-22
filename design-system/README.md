@@ -81,6 +81,14 @@ The [routes](key-routes.js) mount the same controls as the kit. [Step details](s
 
 [Paired checks](keys-host-check.mjs) compare real pointer and keyboard entry with the editor, including the actual curve before and after Undo. [Guide checks](keys-check.mjs) cover isolation, panning, a number edit, leaving the toolbar, theme and URL handling at 320 px.
 
+## Spacing
+
+Open [the two edits](./?spacing=all.light.result#spacing) to compare Bold n after a ten-unit nudge and a typed value of 60. Both Bold left sidebearings read 60. Light starts at 80, so it ends at 90 and 60. The proof shares a scale and origin across the samples. Each table also tracks the X coordinate of point n16.
+
+[Start on the original outlines](./?spacing=all.light.start#spacing) and try the L fields, or [replay with All masters off](./?spacing=single.light.result#spacing). Each sample mounts the editor’s Spacing pane with its own temporary font and Undo history. Changing scope affects future edits. Replay both resets both histories and applies the two edits in that scope. The exercise link records scope, proof master and starting preset. Manual edits stay local.
+
+[Guide checks](spacing-check.mjs) cover layout, links and independent edits. [Editor checks](spacing-host-check.mjs) compare the fields, stored metrics, outlines, repeated advances and Undo with the running editor.
+
 ## Type tools
 
 Use the [directory](index.html#tool-index) for an editor gesture, command, limited capability or proposal. Copy an entry link to reopen that entry. A study link opens its starting example. Both use fresh sample data. Shortcuts and example commands refer to Stemma in this revision.
