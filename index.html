@@ -32,13 +32,14 @@
   </header>
   <main class="layout" id="layout">
     <nav class="rail" aria-label="Panes">
-      <!-- The rail's groups (layout.js RAIL_GROUPS): the panels from src/ui/panels/ join theirs by railGroup. -->
+      <!-- The rail's groups (layout.js RAIL_GROUPS): the panels from src/ui/panels/ join theirs by railGroup.
+           Find's is one button, so it is no labelled group: a screen reader would say Find twice. -->
       <div role="group" aria-label="Glyph work" data-rail-group="glyph">
         <button type="button" data-rail="glyphs" aria-controls="left-pane" aria-expanded="false" title="Glyphs"><span class="icon icon-text-aa" aria-hidden="true"></span><span class="visually-hidden">Glyphs</span></button>
         <button type="button" data-rail="selection" aria-controls="left-pane" aria-expanded="false" title="Selection: the selected points' values"><span class="icon icon-bezier-curve" aria-hidden="true"></span><span class="visually-hidden">Selection</span></button>
       </div>
       <div role="group" aria-label="Font-wide work" data-rail-group="font"></div>
-      <div role="group" aria-label="Find" data-rail-group="find">
+      <div data-rail-group="find">
         <button type="button" data-rail="find" aria-controls="left-pane" aria-expanded="false" title="Find: selectors and commands"><span class="icon icon-magnifying-glass" aria-hidden="true"></span><span class="visually-hidden">Find</span></button>
       </div>
     </nav>
