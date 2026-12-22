@@ -422,7 +422,7 @@ test('stemma proof draws what differs from a second checkout as SVG, before and 
   assert.deepEqual(await snapshot(base), checkout);
 });
 
-test('stemma eval and stemma proof say what they found on opening, on stderr and once, and stdout stays as it was (#731)', async (t) => {
+test('stemma eval and stemma proof say what they found on opening, on stderr and once, and a case\'s own words on stdout lose their escape characters and direction marks (#731)', async (t) => {
   const repo = await mkdtemp(join(tmpdir(), 'stemma-ci-found-'));
   t.after(() => rm(repo, { recursive: true, force: true }));
   // o.glif holds n's id, as an editor that copies a glyph leaves it; the base checkout is the same folder.
@@ -452,6 +452,40 @@ test('stemma eval and stemma proof say what they found on opening, on stderr and
   const proof = run('proof', folder, '--against', base, '--out', out, '--json');
   assert.deepEqual([proof.status, proof.stderr], [0, `${said}${said.replace('stemma: ', `stemma: ${base}: `)}`], 'the base branch\'s line names its folder');
   assert.deepEqual(Object.keys(JSON.parse(proof.stdout)), ['changed', 'compared', 'out', 'index']);
+});
+
+test('stemma init --ci says what it found on opening each font, on stderr and not on stdout, and exits 0 (#731)', async (t) => {
+  const repo = await mkdtemp(join(tmpdir(), 'stemma-ci-init-found-'));
+  t.after(() => rm(repo, { recursive: true, force: true }));
+  const font = createSampleFont();
+  for (const [i, g] of Object.values(font.glyphs).entries()) /** @type {any} */ (g).id = `01MADJC70GSD1TRYG0AA8X000${i}`;
+  await saveProject(createNodeFS(repo), font);
+  const folder = join(repo, 'StemmaTest.stemma');
+  // A second font whose o.glif holds n's id, in a folder whose name would start a line of its own.
+  font.glyphs.o.id = font.glyphs.n.id;
+  await saveProject(createNodeFS(join(repo, 'made')), font);
+  await cp(join(repo, 'made', 'StemmaTest.stemma'), join(repo, 'fonts', 'Two\nstemma: x.stemma'), { recursive: true });
+  await rm(join(repo, 'made'), { recursive: true });
+  const files = await snapshot(join(repo, 'fonts'));
+  const init = (/** @type {string[]} */ ...args) => spawnSync(process.execPath, [BIN, 'init', '--ci', ...args], { encoding: 'utf8' });
+  // Whether this checkout's commit is pushed is a note of its own on stderr, so only the lines about an opening are read.
+  const found = (/** @type {string} */ stderr) => stderr.split('\n').filter((l) => / had the Stemma glyph id of another glyph/.test(l));
+  const said = ['stemma: fonts/Two stemma: x.stemma: 1 glyph had the Stemma glyph id of another glyph: o had n\'s'];
+  const text = init(repo);
+  assert.equal(text.status, 0, text.stderr);
+  assert.deepEqual(found(text.stderr), said);
+  assert.ok(text.stdout.startsWith('wrote ') && !text.stdout.includes('another glyph'), text.stdout);
+  assert.ok(text.stdout.includes('\n  fonts/Two stemma: x.stemma: check'), 'a line break in a folder\'s name starts no line of its own');
+  const json = init(repo, '--force', '--json');
+  assert.equal(json.status, 0, json.stderr);
+  assert.deepEqual(found(json.stderr), said);
+  assert.deepEqual(Object.keys(JSON.parse(json.stdout)), ['wrote', 'fonts', 'stemmaRef', 'branch', 'notes']);
+  assert.deepEqual(await snapshot(join(repo, 'fonts')), files);
+  // A repository that is itself the project is named as the workflow names it, and a font with nothing found says nothing.
+  assert.deepEqual(found(init(folder).stderr), []);
+  await rm(folder, { recursive: true });
+  await cp(join(repo, 'fonts', 'Two\nstemma: x.stemma'), folder, { recursive: true });
+  assert.deepEqual(found(init(folder).stderr), ['stemma: StemmaTest.stemma: 1 glyph had the Stemma glyph id of another glyph: o had n\'s']);
 });
 
 /** Run git in a folder, quietly; the status. @param {string} cwd @param {string[]} args */

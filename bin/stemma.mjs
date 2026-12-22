@@ -55,8 +55,8 @@ What an eval case exports goes into --out, or a temporary folder without it.`;
 const say = (text) => process.stdout.write(`${printable(text)}\n`);
 /** The same on stderr, which holds everything that is not a result. @param {string} text */
 const tell = (text) => process.stderr.write(`${printable(text)}\n`);
-/** Say on stderr what opening a folder found; where names the folder when a command opens two. @param {import('../src/store/openingReport.js').OpeningProblem[]} problems @param {string} [where] */
-const tellFound = (problems, where = '') => { for (const line of problemLines(problems)) tell(`stemma: ${where && `${where}: `}${line}`); };
+/** Say on stderr what opening a folder found; where names the folder when a command can open several. @param {import('../src/store/openingReport.js').OpeningProblem[]} problems @param {string} [where] */
+const tellFound = (problems, where = '') => { for (const line of problemLines(problems)) tell(`stemma: ${where && `${oneLine(where)}: `}${line}`); };
 
 /** Print why, then the usage, and exit 2. @param {string} why @returns {never} */
 function usageError(why) {
@@ -105,9 +105,9 @@ async function runVerb() {
   try {
     if (verb === 'init') {
       if (!values.ci) usageError('init writes a CI workflow; say stemma init --ci [DIR]');
-      const r = await initCi(folder ?? '.', { force: !!values.force });
+      const r = await initCi(folder ?? '.', { force: !!values.force, onOpened: (problems, path) => tellFound(problems, path) });
       if (values.json) process.stdout.write(`${JSON.stringify(r)}\n`);
-      else say(`wrote ${r.wrote}\n${r.fonts.map((f) => `  ${f.path}: check --strict, evals, export otf ttf${f.variable ? ' variable' : ''}, proof`).join('\n')}\nStemma pinned to ${r.stemmaRef}; pushes to ${r.branch} run it.\nRead it, change what you like, and commit it.`);
+      else say(`wrote ${r.wrote}\n${r.fonts.map((f) => `  ${oneLine(f.path)}: check --strict, evals, export otf ttf${f.variable ? ' variable' : ''}, proof`).join('\n')}\nStemma pinned to ${r.stemmaRef}; pushes to ${r.branch} run it.\nRead it, change what you like, and commit it.`);
       for (const note of r.notes) tell(`stemma: ${note}`);
       process.exit(0);
     }

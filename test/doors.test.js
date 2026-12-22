@@ -504,6 +504,36 @@ test('text for a terminal loses controls, direction marks and marks that show no
   assert.equal(printableJson({ a: 'é\t' }), JSON.stringify({ a: 'é\t' }, null, 2));
 });
 
+test('broken surrogate halves around a dropped mark do not join into a character that would be dropped (#731)', () => {
+  // The halves of a tag character, a shorthand control and a musical control, each with a zero-width space between.
+  for (const dropped of ['\u{e0041}', '\u{1bca0}', '\u{1d173}']) {
+    const broken = `a${dropped[0]}\u200b${dropped[1]}b`;
+    assert.equal(oneLine(broken), 'a\ufffd\ufffdb');
+    assert.equal(printable(broken), 'a\ufffd\ufffdb');
+    // JSON keeps each half as its code, so what a program reads back is the text as it was, broken halves included.
+    const json = printableJson({ [broken]: broken });
+    assert.ok(json.isWellFormed());
+    assert.doesNotMatch(json, UNSAFE);
+    assert.deepEqual(JSON.parse(json), { [broken]: broken });
+  }
+});
+
+test('one line keeps a narrow no-break space that stands alone, and makes any other run of spaces one space (#731)', () => {
+  // A Mongolian word and its suffix, as written before Unicode 16.0.
+  const name = '\u182e\u1823\u1829\u182d\u1823\u182f\u202f\u1824\u1828';
+  assert.equal(oneLine(name), name);
+  assert.equal(printable(name), name);
+  for (const run of ['\u202f\u202f', ' \u202f', '\u202f\n', '\u00a0', '\u3000', '\u1680']) assert.equal(oneLine(`a${run}b`), 'a b');
+  assert.equal(oneLine('\u202fa\u202f'), 'a');
+});
+
+test('Hangul fillers and unassigned code points stay, though they show nothing (#731)', () => {
+  for (const c of ['\u115f', '\u1160', '\u3164', '\uffa0', '\u2065', '\ufff0', '\u{e0080}']) {
+    assert.equal(oneLine(`a${c}b`), `a${c}b`, c.codePointAt(0)?.toString(16));
+    assert.equal(printable(`a${c}b`), `a${c}b`, c.codePointAt(0)?.toString(16));
+  }
+});
+
 test('the binary prints a font folder\'s own names safe for a terminal, and leaves --json exact (#731)', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'stemma-names-'));
   t.after(() => rm(dir, { recursive: true, force: true }));

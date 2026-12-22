@@ -9,6 +9,6 @@ The outside doors that run in Node: the `stemma` binary (the shell caller on a .
 | `ci.mjs` | What a font repo's CI runs beside the binary's command lines (docs/design/cli-ideas.md, section 5): the workflow file `stemma init --ci` writes, the project's own eval cases … |
 | `host.mjs` | The Node host for the outside doors: a Stemma session on a .stemma folder on disk, for the stemma binary and the MCP server (docs/design/agent-tool-api.md, "Doors"). |
 | `stemma.mjs` | The stemma binary: the shell door and the MCP door to one Stemma session on a .stemma folder (docs/design/agent-tool-api.md, "Doors"). |
-| `terminal.mjs` | What the stemma binary prints for a person, made safe for a terminal. |
+| `terminal.mjs` | What the stemma binary prints for a person, without escape characters and direction marks. |
 
 <!-- end of generated part -->

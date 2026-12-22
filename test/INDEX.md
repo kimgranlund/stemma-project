@@ -49,6 +49,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `extrude.test.js` | convertPathsToShadow (src/ops/extrude.js): Glyphs' Extrude, checked against the sweep worked out point by point. |
 | `faces.test.js` | The faces measure: which white space each segment looks onto (counter or outside), and the tools that surface it to the agent (anatomy, inspect, find), metrics for any glyph, … |
 | `features.test.js` | The feature compiler (src/formats/fea.js, src/export/feaBuild.js, src/export/layout.js): features.fea compiled into the fonts Stemma exports, merged with its own kern, mark, mkmk … |
+| `fileMenu.test.js` | The File menu's own opening message (src/ui/fileMenu.js): a file chosen in the menu is opened by the store, and what the open found reaches the page's status line. |
 | `files.test.js` | The files service and its commands: save, projects, open, export, accept. |
 | `findMatches.test.js` | The Find pane's match rows (src/ui/findMatches.js): what a find's rows say after the font has changed since (#576). |
 | `fontImport.test.js` | Opening a compiled font without the glif round trip (docs/design/opening-compiled-fonts.md, decision of 16 December 2026): the import builds the model straight from the reader, … |
