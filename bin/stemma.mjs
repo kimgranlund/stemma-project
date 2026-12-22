@@ -107,7 +107,7 @@ async function runVerb() {
       if (!values.ci) usageError('init writes a CI workflow; say stemma init --ci [DIR]');
       const r = await initCi(folder ?? '.', { force: !!values.force, onOpened: (problems, path) => tellFound(problems, path) });
       if (values.json) process.stdout.write(`${JSON.stringify(r)}\n`);
-      else say(`wrote ${r.wrote}\n${r.fonts.map((f) => `  ${oneLine(f.path)}: check --strict, evals, export otf ttf${f.variable ? ' variable' : ''}, proof`).join('\n')}\nStemma pinned to ${r.stemmaRef}; pushes to ${r.branch} run it.\nRead it, change what you like, and commit it.`);
+      else say(`wrote ${oneLine(r.wrote)}\n${r.fonts.map((f) => `  ${oneLine(f.path)}: check --strict, evals, export otf ttf${f.variable ? ' variable' : ''}, proof`).join('\n')}\nStemma pinned to ${r.stemmaRef}; pushes to ${r.branch} run it.\nRead it, change what you like, and commit it.`);
       for (const note of r.notes) tell(`stemma: ${note}`);
       process.exit(0);
     }
@@ -115,7 +115,8 @@ async function runVerb() {
       const r = await runProjectEvals(folder, { out: values.out ?? null, onOpened: (problems) => tellFound(problems) });
       if (values.json) for (const x of r.results) process.stdout.write(`${JSON.stringify(x)}\n`);
       else {
-        for (const x of r.results) if (!x.pass) say(`FAIL ${oneLine(x.id)} (${oneLine(x.file)})\n  ${x.failures.join('\n  ')}`);
+        // A failure can run over several lines; each stays indented, so a case's own words never stand where the summary does.
+        for (const x of r.results) if (!x.pass) say([`FAIL ${oneLine(x.id)} (${oneLine(x.file)})`, ...x.failures.map((f) => printable(f).replaceAll('\n', '\n    '))].join('\n  '));
         say(r.cases ? `Project evals: ${r.cases - r.failed}/${r.cases} pass` : `Project evals: no cases in ${folder}/eval/cases; add one as eval/cases/NAME.json`);
       }
       for (const p of r.exported) tell(`wrote ${p}`);
