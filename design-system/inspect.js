@@ -8,7 +8,7 @@ const notice = byId('inspect-notice');
 const widths = [['360', '360 px'], ['280', '280 px'], ['480', '480 px']];
 const controls = {
   undo: {
-    name: 'Undo', host: 'Chat card', terms: 'reverse proposal restore change history later edits',
+    name: 'Undo', host: 'Chat card', terms: 'reverse proposal restore change history later edits undo later move replay edit',
     purpose: 'The card can reverse its own proposal only while it is the newest edit. Compare the same shoulder at 585 after two different sequences.',
     keys: 'Press Enter or Space on Undo. If another edit came later, undo that edit first.',
     source: 'ui/decisions.js', role: '--accent-text', part: '[data-act=undo]',
@@ -29,7 +29,7 @@ const controls = {
     states: [['edited', 'After move', 'Undo reverses one move of the outer point.'], ['empty', 'Empty history', 'The icon looks the same when no edit remains.']],
   },
   apply: {
-    name: 'Apply', host: 'Chat card', terms: 'accept proposal decision reject button raise shoulder',
+    name: 'Apply', host: 'Chat card', terms: 'accept proposal decision reject button raise shoulder in decisions',
     purpose: 'Compare the proposed glyphs before applying an edit. Apply here and Accept in Decisions commit the same proposal.',
     keys: 'Tab through Apply, Reject and In Decisions. Enter or Space activates the focused action.',
     source: 'ui/decisionCards.js', role: '--solid-face', part: '[data-act=accept]', states: widths,
@@ -58,7 +58,7 @@ const controls = {
     states: [['bold', 'Bold', 'The outer point starts at 515 units.'], ['light', 'Light', 'The outer point starts at 505 units.']],
   },
   ring: {
-    name: 'Changed glyph', host: 'Glyphs', terms: 'selection selected focus keyboard ring agent mark reply dashed edit',
+    name: 'Changed glyph', host: 'Glyphs', terms: 'selection selected focus keyboard ring agent mark reply dashed simulate edit end reply',
     purpose: 'The selected edge, inner keyboard focus and outer agent ring are separate. Select o while the agent edits n to see all three.',
     keys: 'Tab into the grid. Use Left and Right to move focus, then Space or Enter to select. Advance the simulated reply below the cells.',
     source: 'ui/glyphCells.js', role: '--agent', part: '[data-glyph=n]',

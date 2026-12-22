@@ -20,7 +20,7 @@ export async function checkInspector(browser, base) {
     await page.goto(url + '?example=moved.bold.light.chat.applied#controls');
     for (const [text, ids] of [
       ['Undo', ['toolbar', 'undo']], ['Apply', ['accept', 'apply']], ['accept', ['accept', 'apply']],
-      ['ring', ['ring']], ['unmatched phrase', []],
+      ['In Decisions', ['apply']], ['Simulate edit', ['ring']], ['ring', ['ring']], ['unmatched phrase', []],
     ]) {
       await query.fill(text);
       const matches = page.locator('#matches button:visible');
