@@ -22,13 +22,14 @@
 
 import { settingsOf } from '../core/model.js';
 import { ulid } from '../core/ids.js';
-import { quoteWord } from '../core/words.js';
+import { quoteWord, spellSeparators, unquote, LINE_END } from '../core/words.js';
+import { listWord } from '../tools/modelTools.js';
 import { modelDigest } from '../core/digest.js';
 import { scriptHeader } from './scriptFile.js';
 import { committedLine } from './scriptCommitted.js';
 
-/** A line as one line: an act's text (a why the model wrote) can hold a newline, and a replay must never run what follows it. @param {string} line */
-const oneLine = (line) => line.replace(/\s*[\r\n]+\s*/g, ' ');
+/** A line as one line: an act's text (a why the model wrote) can hold a newline, and a replay must never run what follows it. In quotes U+2028 and U+2029 keep their value, by their code. @param {string} line */
+const oneLine = (line) => line.replace(/"[^"]*"|'[^']*'/g, spellSeparators).replace(/\s*[\r\n\u2028\u2029]+\s*/g, ' ');
 
 /**
  * The digest of the font a saved file starts from, without its project record (folder and manifest,
@@ -62,7 +63,12 @@ export function digestLater(font) {
 }
 
 /** One "name=ULID" piece of a "# ids" line: the name runs up to the last "=", and the ULID is Crockford base 32. */
-const ID_PAIR = /^\s*(.+)=\s*([0-9A-HJKMNP-TV-Z]{26})\s*$/i;
+const ID_PAIR = /^(.+)=\s*([0-9A-HJKMNP-TV-Z]{26})\s*$/i;
+
+/** A glyph's name in a "# ids" line: as it is, or in quotes with its line ends by their code when it holds any. @param {string} name */
+const idName = (name) => (LINE_END.test(name) ? quoteWord(name) : name);
+/** idName read back: quotes are taken off only where they were put on, since a name may have its own. @param {string} text */
+const nameOfId = (text) => (LINE_END.test(unquote(text)) ? unquote(text) : text);
 
 /** @typedef {{ line: string, by: import('../core/policy.js').CallerKind | 'view', error?: string, stopped?: boolean, step?: 'file' }} ScriptEntry */
 
@@ -105,7 +111,7 @@ export function scriptRecorder(s, { masterName }) {
       glyph: s.glyph,
       master: masterName(s.master),
       allMasters: !!s.allMasters,
-      selection: [...s.selection].join(','),
+      selection: s.selection.size ? listWord([...s.selection]) : '',
     };
   }
 
@@ -160,7 +166,7 @@ export function scriptRecorder(s, { masterName }) {
       queued.clear();
       if (!line) return;
       line = oneLine(line);
-      const idsLine = ids.length ? { line: `# ids ${ids.map(([name, id]) => `${name}=${id}`).join(', ')}`, by } : null;
+      const idsLine = ids.length ? { line: oneLine(`# ids ${ids.map(([name, id]) => `${idName(name)}=${id}`).join(', ')}`), by } : null;
       // An edit stopped before it ran made nothing, so it has no ids for the next act to take.
       if (stopped) { s.script.push({ line, by, error, stopped }); return; }
       // A failed act that still created a glyph keeps its ids, so the replayed failure mints the same.
@@ -215,7 +221,7 @@ export function scriptRecorder(s, { masterName }) {
       let name = '';
       for (const piece of pairs.split(',')) {
         const m = piece.match(ID_PAIR);
-        if (m) { queued.set((name + m[1]).trim(), m[2].toUpperCase()); name = ''; }
+        if (m) { queued.set(nameOfId((name + m[1]).trim()), m[2].toUpperCase()); name = ''; }
         else if (piece.includes('=')) name = '';
         else name += `${piece},`;
       }

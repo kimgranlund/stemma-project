@@ -21,6 +21,12 @@ import { glyphIdOf } from '../core/ids.js';
 import { EXAMPLES, SERIF_TARGETS, round, noGlyph } from './toolOutput.js';
 import { COMMAND_SPECS, commandPage } from './commandSpecs.js';
 
+/** A name find keeps a set under: one word, with or without its $. */
+const SET_NAME = /^\$?[\p{L}\p{N}_][\p{L}\p{N}\p{M}_.-]*$/u;
+
+/** What no target holds, but a second command or a flag after one does: a lone ; or |, a line break, a --. */
+const MORE_THAN_A_TARGET = /(?:^|\s)(?:[;|](?:\s|$)|--)|[\n\r\u2028\u2029]/;
+
 /** shared: the session's state and helpers, built by createSession in session.js. */
 export function readTools(shared) {
   const { s, whileCurrent, emit, highlightSet, currentGlyph, glyphsInView, occurrenceInView, referents, parseQueued, masterName, resolveIds, designspaceContext, liveOf, inkOf, proofGapNow, screenNow, screenManifest } = shared;
@@ -55,6 +61,16 @@ export function readTools(shared) {
   }
 
   let toolDocs = null;
+
+  /** Whether such a text names something inspect can read: a set, or an address in a glyph that has it (a glyph, a master and an id from another editor may hold spaces). @param {string} ref */
+  function isTarget(ref) {
+    if (s.sets.has(ref)) return true;
+    const a = parseAddress(ref), g = glyphNamed(s.font, a.glyph ?? s.glyph), id = a.id ?? a.path;
+    return !!g && sourceTargets(g).some((t) => {
+      const layer = layerInView(g, t), m = measureLayer(layer);
+      return [m.nodes, m.handles, m.segments, m.paths].some((x) => x.has(id)) || [...(layer.anchors ?? []), ...(layer.components ?? [])].some((x) => x.id === id);
+    });
+  }
 
   return {
     /** Current font, glyph, master, selection, the view around the canvas and open proposals. Read-only. */
@@ -100,6 +116,9 @@ export function readTools(shared) {
      * @param {{ name?: string, inPool?: boolean }} [opts]
      */
     async find(selector, { name, inPool = true } = {}) {
+      // A name with a space, a quote or a separator in it could not be given to the next tool or line as a set.
+      if (name != null && !SET_NAME.test(name)) throw new Error(`find: ${JSON.stringify(name)} is no name for a set; give one word of letters, digits, _, - or ., such as $traps.`);
+      if (name?.startsWith('$_')) throw new Error(`find: ${name} starts with $_, which a pipeline keeps for its own sets for the line; name the set another way, such as $sharp.`);
       const ctx = { glyph: s.glyph, master: s.master };
       const sel = parseQueued(selector, 'find');
       const fontWide = !sel.glyphs.current;
@@ -119,6 +138,8 @@ export function readTools(shared) {
     },
     /** Details for ids or a set handle: coordinates, types, angles, tensions. Read-only. */
     inspect(ref = '@selection', { full = false } = {}) {
+      // A selector or several ids still answer with an empty record, as in runs recorded before, which must replay the same.
+      if (typeof ref === 'string' && MORE_THAN_A_TARGET.test(ref) && !isTarget(ref)) throw new Error(`inspect: ${JSON.stringify(ref)} is no target. Give one id (n4), one address (n/Light/p1/n4), a set from find ($c1) or @selection, and nothing after it.`);
       const out = [];
       // Junctions in a found set are corners of the ink outline, not drawn points: cuts describes them.
       const addrs = typeof ref === 'string' && ref.startsWith('$') ? (s.sets.get(ref)?.ids ?? []).filter((a) => !isInkAddress(a)) : null;
@@ -303,7 +324,8 @@ export function readTools(shared) {
       }));
       const names = p || ref === undefined ? null
         : ref === 'all' ? Object.keys(s.font.glyphs)
-          : (Array.isArray(ref) ? ref : String(ref).split(/[\s,]+/)).filter(Boolean);
+          // A text that is one glyph's whole name is that glyph, spaces and all.
+          : (Array.isArray(ref) ? ref : glyphNamed(s.font, ref) ? [ref] : String(ref).split(/[\s,]+/)).filter(Boolean);
       if (names) {
         // Many glyphs: the geometry checks run in the worker pool (inline with none); the skipped
         // treatments need the whole font, so they are read here, only for glyphs that have treatments.

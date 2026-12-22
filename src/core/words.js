@@ -10,14 +10,19 @@
 //
 // A quoted run never holds its own quote character, so everything that steps over runs without reading
 // them (the pipeline's split, the flag checks) finds where one ends. The escapes are JSON's, and only these
-// six are read; any other backslash is a backslash.
+// eight are read; any other backslash is a backslash.
 
 /** A word as typed: quoted runs may sit inside one, and a quote with no partner is an ordinary character. */
 const WORD = /(?:"[^"]*"|'[^']*'|[^\s"']+|["'])+/g;
 
 /** The characters a quoted word may spell, by their code. @type {Record<string, string>} */
-const SPELLED = { '0022': '"', '0027': "'", '002d': '-', '005c': '\\', '000a': '\n', '000d': '\r' };
-const ESCAPE = /\\u(0022|0027|002d|005c|000a|000d)/g;
+const SPELLED = { '0022': '"', '0027': "'", '002d': '-', '005c': '\\', '000a': '\n', '000d': '\r', 2028: '\u2028', 2029: '\u2029' };
+const ESCAPE = /\\u(0022|0027|002d|005c|000a|000d|2028|2029)/g;
+
+/** A character some reader of lines ends a line at: node:readline splits on all four, so none may stand in a line. */
+export const LINE_END = /[\n\r\u2028\u2029]/;
+/** U+2028 and U+2029 by their code, which JSON and a quoted word both read. @param {string} s */
+export const spellSeparators = (s) => s.replace(/[\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16)}`);
 
 const decode = (/** @type {string} */ s) => s.replace(ESCAPE, (_, code) => SPELLED[code]);
 
@@ -25,7 +30,7 @@ const decode = (/** @type {string} */ s) => s.replace(ESCAPE, (_, code) => SPELL
 const hideDashes = (s) => s.replace(/(\s)-(?=-)/g, '$1\\u002d');
 
 /** What a value is inside its quotes, its quote characters aside. @param {string} s */
-const encode = (s) => hideDashes(s.replace(ESCAPE, (m) => `\\u005c${m.slice(1)}`).replace(/\n/g, '\\u000a').replace(/\r/g, '\\u000d'));
+const encode = (s) => hideDashes(spellSeparators(s.replace(ESCAPE, (m) => `\\u005c${m.slice(1)}`)).replace(/\n/g, '\\u000a').replace(/\r/g, '\\u000d'));
 
 /** A word without its outer quotes, its escapes read; any other word as it is. @param {string} word */
 export function unquote(word) {
@@ -79,7 +84,7 @@ export function quoteWord(value) {
  * reads as set algebra ($a & $b), which the line would work out before the body is parsed.
  * @param {any} value
  */
-export const jsonWord = (value) => hideDashes(JSON.stringify(value)).replace(/\$(?=[A-Za-z_]\w*\s+[&+-]\s+\$)/g, '\\u0024');
+export const jsonWord = (value) => hideDashes(spellSeparators(JSON.stringify(value))).replace(/\$(?=[A-Za-z_]\w*\s+[&+-]\s+\$)/g, '\\u0024');
 
 /**
  * The value of --name in a line, and the line without the two: for commands that read the rest themselves.
