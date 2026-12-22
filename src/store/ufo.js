@@ -37,6 +37,7 @@ import { userToDesign, axesOf, DESIGNSPACE_LIB_KEY } from '../core/designspace.j
 import { fromElement, toPlistLines } from '../formats/plist.js';
 import { readInstance } from '../formats/designspace.js';
 import { drain } from '../core/slices.js';
+import { soundEntries, unreadableProblem } from './unreadable.js';
 
 export const MASTER_ID_KEY = 'com.stemma.masterId';
 /** UFO layer names that hold smart layers: com.stemma.smart.1, .2 ... */
@@ -345,7 +346,7 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null } = {})
   const usedIds = new Set();
   for (const s of sources) {
     const ufo = join(dsDir, s.filename);
-    const r = yield* readUFO(tree, ufo, report, parsed);
+    const r = yield* readUFO(tree, ufo, report, parsed, s.styleName);
     let id = r.lib[MASTER_ID_KEY] ?? s.name ?? r.info.styleName ?? basename(ufo);
     while (usedIds.has(id)) id += '*';
     usedIds.add(id);
@@ -385,7 +386,7 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null } = {})
     const id = ids.intermediateIds?.[intermediates.length] ?? `i${intermediates.length + 1}`;
     p.master.ufo.layers = p.master.ufo.layers.filter((l) => l !== entry);
     intermediates.push({ id, name: s.layer, master: p.master.id, location: s.location, layer: entry[1], ...(s.name ? { sourceName: s.name } : {}), ...(s.extra.length ? { extra: s.extra } : {}) });
-    intermediateGlyphs.set(id, readLayerGlyphs(tree, p.ufo, entry[1], report, parsed));
+    intermediateGlyphs.set(id, readLayerGlyphs(tree, p.ufo, entry[1], report, parsed, `${p.master.name} ${s.layer}`));
   }
   font.designspace = { file: basename(designspacePath), axes: axes.map(({ designDefault, ...a }) => a), instances, extra, extraSources, ...(intermediates.length ? { intermediates } : {}) };
   for (const inst of instances) if (inst.linkedMaster && !font.masters.some((m) => m.id === inst.linkedMaster)) delete inst.linkedMaster;
@@ -440,19 +441,21 @@ function glifAt(tree, path, parsed) {
   return t == null ? null : readGlifAt(path, t);
 }
 
-/** The glyphs of one UFO layer folder: name -> readGlif result. */
-function readLayerGlyphs(tree, ufo, dir, report, parsed) {
+/** The glyphs of one UFO layer folder: name -> readGlif result. where: what the report calls the layer. */
+function readLayerGlyphs(tree, ufo, dir, report, parsed, where) {
   const t = toText(tree.get(join(ufo, dir, 'contents.plist')));
   const glyphs = new Map();
   for (const [name, file] of Object.entries(t == null ? {} : parsePlist(t))) {
     const g = glifAt(tree, join(ufo, dir, file), parsed);
     if (g == null) { report.problems.push({ file: join(ufo, dir, file), problem: `layer ${dir} lists ${name} but the file is missing`, fix: 'Restore the file or remove it from that layer\'s contents.plist.' }); continue; }
+    if (g.unreadable) report.problems.push(unreadableProblem(name, where, g.unreadable));
     glyphs.set(name, g);
   }
   return glyphs;
 }
 
-function* readUFO(tree, ufo, report, parsed) {
+/** styleName: the master's name in the designspace, when it gives one. */
+function* readUFO(tree, ufo, report, parsed, styleName) {
   const plist = (p, fallback) => {
     if (parsed?.has(join(ufo, p))) return parsed.get(join(ufo, p));
     const t = toText(tree.get(join(ufo, p)));
@@ -461,8 +464,12 @@ function* readUFO(tree, ufo, report, parsed) {
   if (!tree.has(join(ufo, 'metainfo.plist'))) throw new Error(`The UFO ${ufo} is missing or has no metainfo.plist.`);
   const meta = plist('metainfo.plist', {});
   if (num(meta.formatVersion) !== 3) report.problems.push({ file: ufo, problem: `UFO format ${num(meta.formatVersion)}; Stemma reads UFO 3`, fix: 'Convert it with ufoLib or fontmake first.' });
-  const info = plist('fontinfo.plist', {});
-  const lib = plist('lib.plist', {});
+  const rawInfo = plist('fontinfo.plist', {});
+  const master = styleName ?? rawInfo.styleName ?? basename(ufo);
+  /** @param {any} record @param {string} what */
+  const sound = (record, what) => soundEntries(record, (key, value) => report.problems.push({ file: ufo, problem: `${master}: ${what}${key} was ${value}, which is not a number a font can hold, so it was left out. Set it again`, fix: 'The next save writes the file without it.' }));
+  const info = sound(rawInfo, 'the font info ');
+  const lib = sound(plist('lib.plist', {}), 'the lib entry ');
   const layerList = plist('layercontents.plist', [['public.default', 'glyphs']]);
   const defaultLayer = layerList.find(([n]) => n === 'public.default') ?? layerList[0];
   const isSmartLayer = ([n]) => n.startsWith(SMART_LAYER) && /^\d+$/.test(n.slice(SMART_LAYER.length));
@@ -473,6 +480,7 @@ function* readUFO(tree, ufo, report, parsed) {
     for (const [name, file] of Object.entries(plist(join(dir, 'contents.plist'), {}))) {
       const g = glifAt(tree, join(ufo, dir, file), parsed);
       if (g == null) { report.problems.push({ file: join(ufo, dir, file), problem: `smart layer ${n} of ${name} is listed but the file is missing`, fix: 'Restore the file or remove it from that layer\'s contents.plist.' }); continue; }
+      if (g.unreadable) report.problems.push(unreadableProblem(name, `${master} smart layer ${n.slice(SMART_LAYER.length)}`, g.unreadable));
       (smart.get(name) ?? smart.set(name, []).get(name)).push(g.layer);
     }
   }
@@ -483,13 +491,14 @@ function* readUFO(tree, ufo, report, parsed) {
     const g = glifAt(tree, join(glyphDir, file), parsed);
     if (g == null) { report.problems.push({ file: join(glyphDir, file), problem: `glyph ${name} is listed in contents.plist but the file is missing`, fix: 'Remove it from contents.plist or restore the file.' }); continue; }
     report.assignedIds += g.assignedIds;
+    if (g.unreadable) report.problems.push(unreadableProblem(name, master, g.unreadable));
     glyphs.set(name, g);
     yield;
   }
   // Kerning groups and pairs (groups.plist also holds any other groups, kept as they are).
   const groups = plist('groups.plist', undefined);
   const rawKerning = plist('kerning.plist', undefined);
-  const kerning = rawKerning && Object.fromEntries(Object.entries(rawKerning).map(([l, row]) => [l, Object.fromEntries(Object.entries(row ?? {}).map(([r, v]) => [r, num(v)]))]));
+  const kerning = rawKerning && Object.fromEntries(Object.entries(rawKerning).map(([l, row]) => [l, sound(Object.fromEntries(Object.entries(row ?? {}).map(([r, v]) => [r, num(v)])), `the kerning of ${l} and `)]));
   return { info, lib, layers, contents, glyphs, smart, groups, kerning };
 }
 

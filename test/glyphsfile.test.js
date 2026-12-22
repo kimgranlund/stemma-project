@@ -22,6 +22,7 @@ import { axisMap } from '../src/core/designspace.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { setup } from './support/files.js';
+import { problemLines } from '../bin/terminal.mjs';
 
 const FIX = (name) => fileURLToPath(new URL(`./fixtures/glyphs/${name}`, import.meta.url));
 const r5 = (v) => Math.round(v * 1e5) / 1e5;
@@ -478,4 +479,31 @@ test('glyphs 2 axes: a weight axis at 400 is dropped unless an instance moves it
   assert.deepEqual(tags('interpolationWeight = 400; interpolationWidth = 5;'), ['wdth']);
   // An instance with no interpolationWeight sits at design 100 with weight class 400: a map the master cannot give, so Weight stays.
   assert.deepEqual(tags('interpolationWidth = 5;'), ['wght', 'wdth']);
+});
+
+test('a Glyphs number that cannot be read is said by glyph and place, and the font opens without it (#737)', async () => {
+  const source = await readFile(FIX('GlyphsUnitTestSans3.glyphs'), 'utf8');
+  const open = async (/** @type {(t: string) => string} */ change) => {
+    const changed = change(source);
+    assert.notEqual(changed, source);
+    const r = await createProjectStore(createMemoryFS()).importGlyphs({ bytes: new TextEncoder().encode(changed), fileName: 'Test.glyphs' });
+    assert.ok(!JSON.stringify(r.font, (_k, v) => (typeof v === 'number' && !Number.isFinite(v) ? 'NOT FINITE' : v)).includes('NOT FINITE'));
+    return problemLines(r.report.problems, 50).join('\n'); // as the stemma binary prints them
+  };
+  assert.match(await open((t) => t.replace('\n(555,700,l)', '\n(1e999,700,l)')), /^A in \S.* had a number that cannot be read: the x of point n\d+ was Infinity and is now 0\. Set it again in A$/m);
+  assert.match(await open((t) => t.replace(/(glyphname = A;[\s\S]*?\nwidth = )\d+;/, '$11e999;')), /^A in \S.*: the width was Infinity and is now 0/m);
+  assert.match(await open((t) => t.replace(/(kerningLTR = \{[\s\S]*?= )-?\d+;/, '$11e999;')), /^Test\.glyphs Light: the kerning of the group A and the group J was Infinity, which is not a number a font can hold, so it was left out\. Set it again$/m);
+  assert.match(await open((t) => t.replace(/(metricValues = \(\n\{\n(?:over = -?\d+;\n)?pos = )-?\d+;/, '$11e999;')), /^Test\.glyphs Light: the ascender was Infinity, which is not a number a font can hold, so it was left out\. Set it again$/m);
+  assert.match(await open((t) => t.replace(/(topValue = )-?\d+;/, '$11e999;')), /^Test\.glyphs \S+: its smart component axes was Infinity.* left out\. Set it again$/m);
+});
+
+test('a Glyphs mark\'s width and a component\'s offset and scale that cannot be read are said, not taken for the default (#737)', async () => {
+  const source = `{ .formatVersion = 3; familyName = T; unitsPerEm = 1000; fontMaster = ({ id = m1; name = Regular; });
+glyphs = ({ glyphname = A; unicode = 65; layers = ({ layerId = m1; width = 500; shapes = ({ ref = acutecomb; pos = (abc,10); scale = (def,1); }); }); },
+{ glyphname = acutecomb; unicode = 769; layers = ({ layerId = m1; width = 1e999; }); }); }`;
+  const r = await createProjectStore(createMemoryFS()).importGlyphs({ bytes: new TextEncoder().encode(source), fileName: 'T.glyphs' });
+  const said = problemLines(r.report.problems, 50).join('\n');
+  assert.match(said, /^A in Regular had numbers that cannot be read: the xScale of component acutecomb was NaN and is now 1; .*the xOffset of component acutecomb was NaN and is now 0/m);
+  assert.match(said, /^acutecomb in Regular had a number that cannot be read: the width was Infinity and is now 0/m);
+  assert.deepEqual(r.font.glyphs.A.layers.m1.components[0].transform, [1, 0, 0, 1, 0, 10]);
 });

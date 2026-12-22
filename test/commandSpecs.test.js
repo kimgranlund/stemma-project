@@ -196,3 +196,24 @@ test('undo still works on a font that already holds a number that is not finite 
   await runCommand(s, 'redo');
   assert.deepEqual(x(), moved);
 });
+
+test('insertNode and splitPath refuse a place that is not finite in the words one master gets, on a curve and a line (#737)', async () => {
+  const s = fresh();
+  const { segmentsOf, segIdFor } = await import('../src/core/model.js');
+  const path = s.font.glyphs.n.layers['m-light'].paths[0];
+  const segments = ['cubic', 'line'].map((type) => segIdFor(path.points[/** @type {any} */ (segmentsOf(path).find((x) => x.type === type)).end].id));
+  const before = JSON.stringify(s.font);
+  const said = async (/** @type {string} */ op, /** @type {string} */ segment, /** @type {string} */ at, /** @type {string} */ more) => {
+    let message = 'not refused';
+    await assert.rejects(async () => runCommand(s, `edit [{"op":"${op}","args":{"segment":"${segment}","at":${at}}${more}}] -- Add`), (/** @type {any} */ err) => { message = err.message; return true; }, `${op} ${segment} ${at}`);
+    return message;
+  };
+  for (const op of ['insertNode', 'splitPath']) for (const segment of segments) {
+    for (const [at, words] of /** @type {[string, RegExp][]} */ ([['{"arc":1e999}', /args\.at\.arc=Infinity is above the maximum 1/], ['{"nearest":[1e999,0]}', /args\.at\.nearest\[0\] must be a finite number, got Infinity/]])) {
+      const all = await said(op, segment, at, '');
+      assert.match(all, words);
+      assert.equal(all, await said(op, segment, at, ',"allMasters":false'), 'as in one master');
+    }
+  }
+  assert.equal(JSON.stringify(s.font), before);
+});

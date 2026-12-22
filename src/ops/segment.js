@@ -1,6 +1,6 @@
 // segment namespace: lineToCurve, curveToLine, reshapeSegment, splitPath
 
-import { S } from '../core/schema.js';
+import { S, validate } from '../core/schema.js';
 import { segmentCubic, newId } from '../core/model.js';
 import { sub, add, scale, len, norm, dot, lerp } from '../core/geometry.js';
 import { mustPoint, mustSegment, resolveT } from './util.js';
@@ -96,7 +96,9 @@ export function register(registry) {
     effects: { structural: true },
     masters: 'all',
     example: { segment: 's7', at: { t: 0.5 } },
+    // As insertNode: an at with a number that is not finite stays as given, for the check to refuse (#737).
     resolveArgs(layer, args) {
+      if (validate(null, args.at).length) return args;
       const hit = (() => { try { return mustSegment(layer, args.segment, { fail: () => { throw new Error(); } }); } catch { return null; } })();
       if (!hit) return args;
       const t = resolveT(segmentCubic(hit.path, hit.seg), args.at, hit.seg.type === 'line');

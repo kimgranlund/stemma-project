@@ -707,3 +707,91 @@ test('an interrupted family rename recovers to one name in every UFO and the des
     assert.deepEqual(new Set(all), new Set([expected]), `${outcome}: one name everywhere`);
   }
 });
+
+// ---------------------------------------------------------------- numbers a font cannot hold (#737)
+
+/** The sample font as plain UFO sources, one file changed. @param {RegExp} file @param {(text: string) => string} change */
+async function sampleSources(file, change) {
+  const fs = createMemoryFS();
+  await saveProject(fs, createSampleFont());
+  const files = [...fs.files].filter(([p]) => p.includes('/sources/')).map(([p]) => /** @type {[string, string]} */ ([p.slice(p.indexOf('/sources/') + 1), text(fs, p)]));
+  const hit = files.find(([p]) => file.test(p));
+  assert.ok(hit, String(file));
+  const was = hit[1];
+  hit[1] = change(was);
+  assert.notEqual(hit[1], was, `${file} was changed`);
+  return files;
+}
+const notFinite = (/** @type {any} */ font) => JSON.stringify(font, (_k, v) => (typeof v === 'number' && !Number.isFinite(v) ? 'NOT FINITE' : v)).includes('NOT FINITE');
+const lightN = /Light\.ufo\/glyphs\/n\.glif$/;
+
+test('a UFO number that cannot be read is said by glyph and place, and the rest of the font opens as it was', async () => {
+  const sound = (await createProjectStore(createMemoryFS()).importFiles({ files: await sampleSources(lightN, (t) => t + '\n') })).font;
+  for (const [change, words] of /** @type {[(t: string) => string, RegExp][]} */ ([
+    [(t) => t.replace(/<point x="[^"]*"/, '<point x="1e999"'), /^in Light had a number that cannot be read: the x of point n\d+ was 1e999 and is now 0\. Set it again in n$/],
+    [(t) => t.replace(/<point x="[^"]*"/, '<point x="1OO"'), /the x of point n\d+ was 1OO and is now 0/],
+    [(t) => t.replace(/<point x="[^"]*"/, '<point'), /the x of point n\d+ was missing and is now 0/],
+    [(t) => t.replace(/<advance width="[^"]*"/, '<advance width="-1e999"'), /the width was -1e999 and is now 0/],
+    [(t) => t.replace('<outline>', '<anchor name="top" x="1" y="nan"/><outline>'), /the y of anchor top was nan and is now 0/],
+    [(t) => t.replace(/(<point x="[^"]*") y="[^"]*"/, '$1 y="1e999"'), /the y of point n\d+ was 1e999 and is now 0/],
+    [(t) => t.replace(/<advance /, '<advance height="1e999" '), /the height was 1e999 and is now 0/],
+    [(t) => t.replace('<outline>', '<anchor x="1e999" y="1" identifier="a90"/><outline>'), /the x of anchor a90 was 1e999 and is now 0/],
+    [(t) => t.replace(/<unicode hex="[^"]*"/, '<unicode hex=""'), /a code point was empty and was left out/],
+    [(t) => { let k = 0; return t.replace(/<point x="[^"]*"/g, (m) => (k++ < 5 ? '<point x="1e999"' : m)); }, /^in Light had numbers that cannot be read: (the x of point \w+ was 1e999 and is now 0; ){3}and 2 more\. Set them again in n$/],
+    [(t) => t.replace('<outline>', '<outline><component base="o" xScale="1e999"/>'), /the xScale of component o was 1e999 and is now 1/],
+    [(t) => t.replace(/<unicode hex="[^"]*"/, '<unicode hex="zz"'), /a code point was zz and was left out/],
+    [(t) => t.replace('</glyph>', '<lib><dict><key>com.stemma.treatments</key><array><dict><key>id</key><string>t1</string><key>params</key><dict><key>depth</key><real>1e999</real></dict></dict></array></dict></lib></glyph>'), /treatment t1 was Infinity and was left out/],
+  ])) {
+    const r = await createProjectStore(createMemoryFS()).importFiles({ files: await sampleSources(lightN, (t) => change(t.replace(/\t<lib>[\s\S]*<\/lib>\n/, ''))) });
+    const said = r.report.problems.filter((/** @type {any} */ p) => p.glyph === 'n' && /cannot be read/.test(p.problem));
+    assert.equal(said.length, 1, String(words));
+    assert.match(said[0].problem, words);
+    assert.ok(!notFinite(r.font), String(words));
+    assert.deepEqual(r.font.glyphs.o.layers, sound.glyphs.o.layers);
+    assert.deepEqual(r.font.glyphs.n.layers['m-bold'].paths, sound.glyphs.n.layers['m-bold'].paths);
+  }
+});
+
+test('a UFO font info value or kerning pair that cannot be read is left out and named', async () => {
+  const info = await createProjectStore(createMemoryFS()).importFiles({ files: await sampleSources(/Light\.ufo\/fontinfo\.plist$/, (t) => t.replace(/(<key>xHeight<\/key>\s*)<integer>\d+<\/integer>/, '$1<real>1e999</real>')) });
+  assert.ok(info.report.problems.some((/** @type {any} */ p) => /^Light: the font info xHeight was Infinity/.test(p.problem)));
+  assert.ok(!notFinite(info.font));
+  const files = await sampleSources(lightN, (t) => t + '\n');
+  files.push([files.map(([p]) => p).filter((p) => lightN.test(p))[0].replace('glyphs/n.glif', 'kerning.plist'), writePlist({ n: { o: -10, v: 5.5 } }).replace('5.5', '1e999')]);
+  const kern = await createProjectStore(createMemoryFS()).importFiles({ files });
+  assert.ok(kern.report.problems.some((/** @type {any} */ p) => /^Light: the kerning of n and v was Infinity/.test(p.problem)));
+  assert.deepEqual(kern.font.masters[0].kerning, { n: { o: -10 } });
+});
+
+test('a project saved with such a number opens again, says so, and is sound once saved', async () => {
+  const fs = createMemoryFS(), font = createSampleFont();
+  ensureGlyphIds(font);
+  font.glyphs.n.layers['m-light'].paths[0].points[0].x = Infinity;
+  await saveProject(fs, font);
+  const { font: opened, report } = await loadProject(fs);
+  assert.match(report.problems.map((/** @type {any} */ p) => p.problem).join('\n'), /the x of point n\d+ was Infinity and is now 0/);
+  await saveProject(fs, opened);
+  assert.deepEqual((await loadProject(fs)).report.problems, []);
+});
+
+test('a number that cannot be read in the UFO lib, a smart layer or an intermediate layer is said with its place', async () => {
+  const open = async (/** @type {RegExp} */ file, /** @type {(t: string) => string} */ change) => {
+    const fs = createMemoryFS(), font = createSampleFont(), { n } = font.glyphs, light = n.layers['m-light'];
+    ensureGlyphIds(font);
+    font.designspace = { axes: [{ id: 'axis1', tag: 'wght', name: 'Weight', minimum: 300, default: 300, maximum: 700, inner: '' }], instances: [], intermediates: [{ id: 'i1', name: '{500}', master: 'm-light', location: { wght: 500 } }] };
+    font.glyphs.n = { ...n, axes: [{ name: 'Height', min: 0, max: 100 }], smartLayers: { 'm-light': [{ ...structuredClone(light), smartId: 's1', location: { Height: 0 } }] }, intermediates: { i1: { ...structuredClone(light), masterId: 'm-light' } } };
+    await saveProject(fs, font);
+    const path = [...fs.files.keys()].find((p) => file.test(p));
+    assert.ok(path, `${file}: ${[...fs.files.keys()].join(' ')}`);
+    const was = text(fs, path), now = change(was);
+    assert.notEqual(now, was);
+    fs.files.set(path, new TextEncoder().encode(now));
+    const r = await loadProject(fs);
+    assert.ok(!notFinite(r.font));
+    return r.report.problems.map((/** @type {any} */ p) => p.problem);
+  };
+  const x = (/** @type {string} */ t) => t.replace(/<point x="[^"]*"/, '<point x="1e999"');
+  assert.match((await open(/smart\.1\/n\.glif$/, x)).join('\n'), /^in Light smart layer 1 had a number that cannot be read: the x of point n\d+ was 1e999 and is now 0\. Set it again in n$/m);
+  assert.match((await open(/\{500\}[^/]*\/n\.glif$/, x)).join('\n'), /^in Light \{500\} had a number that cannot be read: the x of point n\d+ was 1e999/m);
+  assert.deepEqual(await open(/Light\.ufo\/lib\.plist$/, (t) => t.replace('<dict>', '<dict><key>com.example.grid</key><array><integer>5</integer><real>-1e999</real></array>')), ['Light: the lib entry com.example.grid was -Infinity, which is not a number a font can hold, so it was left out. Set it again']);
+});
