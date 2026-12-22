@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { basename, join, resolve, relative, sep } from 'node:path';
 import { openHost } from './host.mjs';
+/** @import { OpeningProblem } from '../src/store/openingReport.js' */
 
 /** Where the workflow goes, under the repository it is written into. */
 export const WORKFLOW_PATH = '.github/workflows/stemma-font.yml';
@@ -322,12 +323,13 @@ export function projectAssertion(a, { last, error }) {
  * is an error, never a pass with no cases.
  * out: where a case's export writes its files. Left out, they go to a folder of their own under the
  * system's temporary folder, which is removed again when no case exported; never the current folder.
+ * onOpened: given the problems found on opening the folder, once, when the first case has opened it.
  * @param {string} folder the .stemma folder
- * @param {{ out?: string | null }} [opts]
+ * @param {{ out?: string | null, onOpened?: (problems: OpeningProblem[]) => void }} [opts]
  * @returns {Promise<{ cases: number, failed: number, results: { id: string, file: string, pass: boolean, failures: string[] }[], exported: string[] }>}
  *   exported: the files the cases' exports wrote, as absolute paths
  */
-export async function runProjectEvals(folder, { out = null } = {}) {
+export async function runProjectEvals(folder, { out = null, onOpened = () => {} } = {}) {
   const top = resolve(folder);
   if (!(await exists(top))) throw new Error(`eval: ${folder} does not exist; give the .stemma folder whose eval/cases/*.json to run, such as stemma eval Brisa.stemma`);
   if (!(await stat(top)).isDirectory() || !top.endsWith('.stemma') || !(await exists(join(top, 'stemma.json')))) throw new Error(`eval: ${folder} is not a .stemma project (a folder ending in .stemma that holds a stemma.json); give one, such as stemma eval Brisa.stemma`);
@@ -338,6 +340,7 @@ export async function runProjectEvals(folder, { out = null } = {}) {
   const exported = [];
   /** @type {string | null} */
   let temp = null;
+  let told = false;
   /** The folder the cases export into: the one given, else a temporary one made when the first case opens. */
   const outDir = async () => (out != null ? resolve(out) : (temp ??= await mkdtemp(join(tmpdir(), 'stemma-eval-'))));
   for (const file of files) {
@@ -354,6 +357,8 @@ export async function runProjectEvals(folder, { out = null } = {}) {
         continue;
       }
       const host = await openHost({ folder, caller: 'ci', out: await outDir() });
+      if (!told) onOpened(host.opened.problems);
+      told = true;
       let last = null, error = null;
       for (const line of c.calls) {
         try { last = await host.run(line); } catch (err) { error = /** @type {Error} */ (err); break; }
@@ -378,10 +383,12 @@ const fileWord = (name) => name.replace(/[^A-Za-z0-9._-]+/g, '_');
  * Every glyph of a folder's font drawn in every master, as SVG, keyed "glyph\nmaster". The drawing is
  * the render command's: the live outline, components and treatments included.
  * @param {string} folder
+ * @param {(problems: OpeningProblem[], folder: string) => void} onOpened
  * @returns {Promise<{ family: string, svgs: Map<string, string> }>}
  */
-async function specimens(folder) {
+async function specimens(folder, onOpened) {
   const host = await openHost({ folder, caller: 'ci' });
+  onOpened(host.opened.problems, folder);
   const { session } = host;
   const svgs = new Map();
   for (const m of session.font.masters) {
@@ -398,13 +405,14 @@ async function specimens(folder) {
  * one in against (a second checkout, of the base branch), written into out as SVG, with an index.md
  * that lists them. A glyph or master only one side has is listed as added or removed. against may be
  * missing (the font is new on this branch): everything is then added. Neither folder is written.
- * @param {{ folder: string, against: string, out: string }} opts
+ * onOpened: given the problems found on opening each folder, and that folder, as it opens.
+ * @param {{ folder: string, against: string, out: string, onOpened?: (problems: OpeningProblem[], folder: string) => void }} opts
  * @returns {Promise<{ changed: { glyph: string, master: string, kind: 'changed' | 'added' | 'removed', before: string | null, after: string | null }[], compared: number, out: string, index: string }>}
  */
-export async function proofAgainst({ folder, against, out }) {
-  const after = await specimens(folder);
+export async function proofAgainst({ folder, against, out, onOpened = () => {} }) {
+  const after = await specimens(folder, onOpened);
   const hasBase = await exists(join(resolve(against), 'stemma.json'));
-  const before = hasBase ? await specimens(against) : { family: null, svgs: new Map() };
+  const before = hasBase ? await specimens(against, onOpened) : { family: null, svgs: new Map() };
   const dir = resolve(out);
   await mkdir(dir, { recursive: true });
   const changed = [];
