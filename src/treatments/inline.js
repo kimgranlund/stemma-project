@@ -495,8 +495,14 @@ const norm = (/** @type {number} */ x, /** @type {number} */ y) => Math.sqrt(x *
 
 /** The readings of the last few outlines, the latest last. @type {Map<string, any>} */
 const readings = new Map();
-/** Each outline's skeletons, by part, whatever limits it is read with. @type {Map<string, Map<string, any>>} */
-const skeletons = new Map();
+/**
+ * What every reading of one outline shares, whatever limits it is read with: its own copy of the paths, flattened, its
+ * parts (null where its paths overlap), and its skeletons by part. A layer read again for the first master's jogs reads
+ * these once (#737).
+ * @typedef {{ paths: any[], flat: P[][], parts: { outer: P[], counters: P[][] }[] | null, sks: Map<string, any> }} Shape
+ * @type {Map<string, Shape>}
+ */
+const shapes = new Map();
 const KEPT = 12; // readings kept, and drawings kept on a reading of the first master: a glyph in a few masters, and the widths just tried
 
 /** Keep a value as the latest of a map, and drop the oldest past KEPT. @template T @param {Map<string, T>} map @param {string} key @param {T} value @returns {T} */
@@ -518,22 +524,26 @@ function readShape(layer, shape, where, env, jog = JOG) {
   if ('reason' in covered) return { reason: covered.reason };
   const upm = unitsPerEmOf(env), outline = JSON.stringify([where, upm, covered.paths]), key = `${JSON.stringify(jog)} ${outline}`;
   // A master read again with other limits shares the skeletons, which take most of a reading.
-  const sks = keep(skeletons, outline, skeletons.get(outline) ?? new Map());
-  const read = keep(readings, key, readings.get(key) ?? readOutlines(structuredClone(covered.paths), where, upm, jog, sks));
+  const read = keep(readings, key, readings.get(key) ?? readOutlines(keep(shapes, outline, shapes.get(outline) ?? shapeOf(structuredClone(covered.paths))), where, upm, jog));
   if ('reason' in read) return read;
   return { ...read, keys: [...read.keys], parts: read.parts.map((/** @type {any} */ part) => ({ ...part, strokes: part.strokes.map((/** @type {Stroke} */ st) => ({ ...st, events: [...st.events] })) })) };
 }
 
-/**
- * The parts of some paths, each read as joined strokes with their events, and the key every master must
- * share. A part with no two walls (a dot) is skipped and named.
- * @param {any[]} paths @param {string} where @param {number} upm @param {typeof JOG | null} jog @param {Map<string, any>} [sks] skeletons already read, by part
- */
-function readOutlines(paths, where, upm, jog, sks = new Map()) {
+/** An outline's paths flattened and split into parts, with no skeleton read yet. @param {any[]} paths @returns {Shape} */
+function shapeOf(paths) {
   const flat = paths.map((/** @type {any} */ p) => flattenPath(p, STEPS));
-  if (flat.some((a, i) => flat.some((b, j) => j > i && polygonsCross(a, b)))) return { reason: `the paths of ${where} overlap; run removeOverlap first` };
+  if (flat.some((a, i) => flat.some((b, j) => j > i && polygonsCross(a, b)))) return { paths, flat, parts: null, sks: new Map() };
   // Parts in the order of their outer paths, which is the same in every master.
-  const parts0 = partsOfShape(flat).sort((a, b) => flat.indexOf(a.outer) - flat.indexOf(b.outer));
+  return { paths, flat, parts: partsOfShape(flat).sort((a, b) => flat.indexOf(a.outer) - flat.indexOf(b.outer)), sks: new Map() };
+}
+
+/**
+ * The parts of an outline, each read as joined strokes with their events, and the key every master must
+ * share. A part with no two walls (a dot) is skipped and named.
+ * @param {Shape} shape @param {string} where @param {number} upm @param {typeof JOG | null} jog
+ */
+function readOutlines({ paths, flat, parts: parts0, sks }, where, upm, jog) {
+  if (!parts0) return { reason: `the paths of ${where} overlap; run removeOverlap first` };
   if (!parts0.length) return { reason: `${where} draws nothing` };
   const parts = [], skipped = [], keys = [], ids = [];
   for (const part of parts0) {
@@ -595,17 +605,27 @@ function readPart(paths, upm, where, jog = JOG, sks = new Map()) {
     const sk = skeletonOf(paths, { spacing: upm / SKELETON_SPACING, reach: upm / SKELETON_REACH, blunt: true });
     sks.set(id, 'reason' in sk ? { sk } : { sk, j: joinedSkeleton(sk, paths) });
   }
-  const { sk, j } = /** @type {{ sk: ReturnType<typeof skeletonOf>, j: ReturnType<typeof joinedSkeleton> }} */ (sks.get(id));
+  const kept = /** @type {{ sk: ReturnType<typeof skeletonOf>, j: ReturnType<typeof joinedSkeleton>, strokes?: { st: Stroke, sharp: Sharp }[] }} */ (sks.get(id));
+  const { sk, j } = kept;
   if ('reason' in sk) return /no two walls/.test(sk.reason) ? { skip: true } : { reason: `${sk.reason} in ${where}` };
   if ('reason' in j) return { reason: `${j.reason} in ${where}` };
-  /** @type {Stroke[]} */
-  const strokes = j.strokes.map((read, k) => {
+  // Each stroke as joined, and with its corners made sharp, is the same whatever the jogs: kept with the skeleton, so a
+  // reading for the first master's jogs starts from them (#737). No reading writes into them; each takes its own copy.
+  kept.strokes ??= j.strokes.map((read, k) => {
     const twice = read.closed ? j.joins.filter((J, ji) => passesTwice(sk.junctions[ji], J) && J.through[0] === k) : [];
-    const st = twice.length ? upward(read, twice) : read;
-    const cum = cumulative(st.points, st.closed), sorted = [...st.widths].sort((a, b) => a - b), median = sorted[sorted.length >> 1];
-    return { ...st, cum, length: cum[cum.length - 1], median, usable: st.widths.map((w) => Math.min(w, CAP * median)), events: [], origin: 0, meets: [] };
+    const ring = twice.length ? upward(read, twice) : read;
+    const cum = cumulative(ring.points, ring.closed), sorted = [...ring.widths].sort((a, b) => a - b), median = sorted[sorted.length >> 1];
+    /** @type {Stroke} */
+    const st = { ...ring, cum, length: cum[cum.length - 1], median, usable: ring.widths.map((w) => Math.min(w, CAP * median)), events: [], origin: 0, meets: [] };
+    const sharp = { ...st, events: [] }, events = cornersOf(sharp);
+    return { st, sharp: { events, points: sharp.points, widths: sharp.widths, usable: sharp.usable, cum: sharp.cum, length: sharp.length } };
   });
-  for (const st of strokes) st.events.push(...(jog ? cornersPastJogs(st, paths, jog) : cornersOf(st)));
+  /** @type {Stroke[]} */
+  const strokes = kept.strokes.map(({ st }) => ({ ...st, events: [], meets: [] }));
+  for (const [k, st] of strokes.entries()) {
+    const { sharp } = kept.strokes[k];
+    st.events.push(...(jog ? cornersPastJogs(st, paths, jog, sharp) : sharpened(st, sharp)));
+  }
   const form = (/** @type {string} */ what, /** @type {Vec} */ at) => ({ reason: `the strokes of ${where} join in a way the inline cannot draw yet (${what}) near ${Math.round(at.x)}, ${Math.round(at.y)}` });
   for (const [ji, J] of j.joins.entries()) {
     const paired = sk.junctions[ji].ends.length - J.meet.length;
@@ -759,10 +779,11 @@ function originOf(st, hint) {
  * A stroke's corners, once each jog is straightened. Where an outline steps aside, as at the notch between a b's foot
  * and its bowl, the centre line steps with it: two sharp corners one way and back, close together. The samples round
  * such a pair move onto one straight piece, and their widths are read again from the outline (#683).
- * @param {Stroke} st @param {any[]} paths the part's paths @param {typeof JOG} jog the limits @returns {Event[]}
+ * @param {Stroke} st @param {any[]} paths the part's paths @param {typeof JOG} jog the limits
+ * @param {Sharp} sharp the stroke with its corners made sharp, as cornersOf leaves it @returns {Event[]}
  */
-function cornersPastJogs(st, paths, jog) {
-  const { points: P, widths } = st, s = st.cum, events = cornersOf(st);
+function cornersPastJogs(st, paths, jog, sharp) {
+  const { points: P, widths } = st, s = st.cum, events = sharp.events;
   const where = events.map((e) => P.indexOf(e.at)); // a corner that was sharpened has a new point: -1
   /** @type {{ points: P[], widths: number[] } | null} */ let moved = null;
   /** @type {((p: P) => number) | null} */ let dist = null;
@@ -791,10 +812,21 @@ function cornersPastJogs(st, paths, jog) {
     moved ??= { points: [...P], widths: [...widths] };
     for (const [k, q] of line.entries()) { moved.points[lo + k] = q.point; moved.widths[lo + k] = across[k]; }
   }
-  if (!moved) return events;
+  if (!moved) return sharpened(st, sharp);
   const cum = cumulative(moved.points, st.closed);
   Object.assign(st, { jogged: true, ...moved, usable: moved.widths.map((w) => Math.min(w, CAP * st.median)), cum, length: cum[cum.length - 1] });
   return cornersOf(st);
+}
+
+/**
+ * A stroke as cornersOf leaves it, its corners made sharp, and the corner events it returned.
+ * @typedef {Pick<Stroke, 'points' | 'widths' | 'usable' | 'cum' | 'length'> & { events: Event[] }} Sharp
+ */
+
+/** The stroke given the sharp corners cornersOf found on it, as cornersOf itself would leave it; returns their events. @param {Stroke} st @param {Sharp} sharp */
+function sharpened(st, { events, ...fields }) {
+  Object.assign(st, fields);
+  return events;
 }
 
 /** The turn at b on the way from a to c, in degrees. @param {P} a @param {P} b @param {P} c */
@@ -1386,14 +1418,16 @@ function traceLoops(built, opens) {
  * @returns {P | null}
  */
 function uncovered(balls, strokes, margin, cell) {
-  /** @type {number[]} */
-  const seg = [];
+  let m = 0;
+  for (const st of strokes) m += st.closed ? st.points.length : Math.max(0, st.points.length - 1);
+  if (!m) return null;
+  // Each segment's ends and the half width at each, six numbers a segment, in typed arrays (#737).
+  const seg = new Float64Array(6 * m);
+  let o = 0;
   for (const st of strokes) {
     const P = st.points, n = P.length;
-    for (let i = 0; i < (st.closed ? n : n - 1); i++) { const j = (i + 1) % n; seg.push(P[i].x, P[i].y, P[j].x, P[j].y, st.usable[i] / 2, st.usable[j] / 2); }
+    for (let i = 0; i < (st.closed ? n : n - 1); i++) { const j = (i + 1) % n; seg[o] = P[i].x; seg[o + 1] = P[i].y; seg[o + 2] = P[j].x; seg[o + 3] = P[j].y; seg[o + 4] = st.usable[i] / 2; seg[o + 5] = st.usable[j] / 2; o += 6; }
   }
-  const m = seg.length / 6;
-  if (!m) return null;
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, hmax = 0;
   for (let i = 0; i < m; i++) {
     const k = i * 6;
@@ -1407,26 +1441,32 @@ function uncovered(balls, strokes, margin, cell) {
   const cy = (/** @type {number} */ v) => Math.min(G - 1, Math.max(0, Math.floor((v - y0) / size)));
   // Each segment sits in the cells its box, grown by its half width and a cell, covers: counted,
   // then filled into one flat list (start offsets per cell), so a query reads one cell's run.
+  const lo = new Int32Array(4 * m);
+  for (let i = 0; i < m; i++) {
+    const k = i * 6, h = Math.max(seg[k + 4], seg[k + 5]) + cell;
+    lo[4 * i] = cx(Math.min(seg[k], seg[k + 2]) - h); lo[4 * i + 1] = cx(Math.max(seg[k], seg[k + 2]) + h);
+    lo[4 * i + 2] = cy(Math.min(seg[k + 1], seg[k + 3]) - h); lo[4 * i + 3] = cy(Math.max(seg[k + 1], seg[k + 3]) + h);
+  }
   const start = new Int32Array(G * G + 1);
-  const each = (/** @type {(c: number, i: number) => void} */ f) => {
-    for (let i = 0; i < m; i++) {
-      const k = i * 6, h = Math.max(seg[k + 4], seg[k + 5]) + cell;
-      const a1 = cx(Math.max(seg[k], seg[k + 2]) + h), b0 = cy(Math.min(seg[k + 1], seg[k + 3]) - h), b1 = cy(Math.max(seg[k + 1], seg[k + 3]) + h);
-      for (let a = cx(Math.min(seg[k], seg[k + 2]) - h); a <= a1; a++) for (let b = b0; b <= b1; b++) f(b * G + a, i);
-    }
-  };
-  each((c) => { start[c + 1]++; });
+  for (let i = 0; i < m; i++) for (let a = lo[4 * i]; a <= lo[4 * i + 1]; a++) for (let b = lo[4 * i + 2]; b <= lo[4 * i + 3]; b++) start[b * G + a + 1]++;
   for (let c = 0; c < G * G; c++) start[c + 1] += start[c];
   const list = new Int32Array(start[G * G]), fill = start.slice(0, G * G);
-  each((c, i) => { list[fill[c]++] = i; });
+  for (let i = 0; i < m; i++) for (let a = lo[4 * i]; a <= lo[4 * i + 1]; a++) for (let b = lo[4 * i + 2]; b <= lo[4 * i + 3]; b++) list[fill[b * G + a]++] = i;
+  /** Whether segment i's ribbon disc holds a disc of radius rho at (x, y), within cell. */
+  const holds = (/** @type {number} */ i, /** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ rho) => {
+    const k = i * 6, dx = seg[k + 2] - seg[k], dy = seg[k + 3] - seg[k + 1], l2 = dx * dx + dy * dy;
+    const t = l2 ? Math.max(0, Math.min(1, ((x - seg[k]) * dx + (y - seg[k + 1]) * dy) / l2)) : 0;
+    return norm(x - seg[k] - t * dx, y - seg[k + 1] - t * dy) + rho - (seg[k + 4] + (seg[k + 5] - seg[k + 4]) * t) <= cell;
+  };
+  // The segment that last held a point, tried first: the next ball lies beside the last. Any segment that holds a point
+  // lies in its cell's list (its box, grown by its widest half width and a cell, reaches the point), so which one is
+  // found first changes nothing.
+  let last = -1;
   /** Whether a disc of radius rho at (x, y) lies within cell of one ribbon's disc. */
   const held = (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ rho) => {
+    if (last >= 0 && holds(last, x, y, rho)) return true;
     const c = cy(y) * G + cx(x);
-    for (let q = start[c]; q < start[c + 1]; q++) {
-      const i = list[q], k = i * 6, dx = seg[k + 2] - seg[k], dy = seg[k + 3] - seg[k + 1], l2 = dx * dx + dy * dy;
-      const t = l2 ? Math.max(0, Math.min(1, ((x - seg[k]) * dx + (y - seg[k + 1]) * dy) / l2)) : 0;
-      if (norm(x - seg[k] - t * dx, y - seg[k + 1] - t * dy) + rho - (seg[k + 4] + (seg[k + 5] - seg[k + 4]) * t) <= cell) return true;
-    }
+    for (let q = start[c]; q < start[c + 1]; q++) if (holds(list[q], x, y, rho)) { last = list[q]; return true; }
     return false;
   };
   for (let i = 0; i < balls.r.length; i++) {

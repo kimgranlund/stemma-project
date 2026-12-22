@@ -522,9 +522,11 @@ function balls(S) {
   const nearest = (/** @type {number} */ qx, /** @type {number} */ qy, /** @type {number} */ px, /** @type {number} */ py, /** @type {number} */ within) => {
     let best = within * within * (1 + 1e-9), at = -1;
     const gx = cx(qx), gy = cy(qy);
-    // Cells r rings out are at least (r - 1) cells away; stop once nothing there can be nearer.
+    // Cells r rings out are at least (r - 1) cells away, and as far again as the query lies inside its own cell from
+    // its nearest edge (none when it lies outside the grid); stop once nothing there can be nearer.
+    const inset = Math.max(0, Math.min(qx - x0 - gx * size, x0 + (gx + 1) * size - qx, qy - y0 - gy * size, y0 + (gy + 1) * size - qy) - slack);
     for (let r = 0; r < Math.max(W, H); r++) {
-      if (r > 0 && best <= ((r - 1) * size) ** 2) break;
+      if (r > 0 && best <= ((r - 1) * size + inset) ** 2) break;
       // Only the ring's own cells, in the same order as a scan of its square (so ties fall the same way).
       for (let i = Math.max(0, gx - r); i <= Math.min(W - 1, gx + r); i++) {
         const ax = Math.max(x0 + i * size - qx, qx - x0 - (i + 1) * size, 0) - slack;
