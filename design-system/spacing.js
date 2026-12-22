@@ -122,7 +122,7 @@ export function mountSpacing(root) {
     const [a, b] = runs.map(r => r.now);
     const difference = Math.abs(a.width - b.width);
     get('.sp-difference').textContent = names[key] + ' · ' + (difference
-      ? difference + ' units apart in width. Across three letters the difference is ' + (3 * difference) + ' units.'
+      ? difference + (difference === 1 ? ' unit' : ' units') + ' apart in width. Across three letters the difference is ' + (3 * difference) + ' units.'
       : a.lsb === b.lsb ? 'Both copies have the same spacing.' : 'Same width, different sidebearings.');
   }
   function code() {
