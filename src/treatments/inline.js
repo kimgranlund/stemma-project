@@ -45,7 +45,7 @@ const CELL = 250; // em / this: deep ink farther than this from a ribbon is miss
 const CAP = 1.25; // the usable width is a stroke's width capped at this many times its median
 const DEEP = 0.35; // deep ink lies at least this many stems from the outline
 /** A missed arm: corners past this many degrees, an end at least this many stems wide, sides at least this many long, of which this part is bare of any stroke. */
-const ARM = { corner: 40, wide: 0.5, deep: 0.2, bare: 0.75 };
+const ARM = { corner: 40, wide: 0.5, deep: 0.2, bare: 0.55 };
 const CORNER = 30; // degrees: a centre line that turns more within CORNER_SPAN samples has a corner
 const CORNER_SPAN = 3;
 /** A jog: two corners within this many stems, that together turn under this many degrees, so one way and back; the stems either side it is straightened over; the part of its least width the straight piece keeps; and how many stems away the next corner, or the stroke's end, is at least. */
@@ -1574,7 +1574,8 @@ function project(st, p, from = 0, to = st.closed ? st.points.length : st.points.
  */
 function projectFrom(st, p, end, gap) {
   if (end == null) return project(st, p);
-  // Lengths only grow along a stroke, so what is left is one stretch of it, read in place (#737).
+  // Lengths only grow along a stroke, so what is left is one stretch of it, read in place (#737). It is for open strokes,
+  // the only ones with an end to meet at: it never reads the closing segment of a ring.
   let from = 0, to = st.points.length - 1;
   if (end) while (to >= 0 && !(st.length - st.cum[to] > gap)) to--;
   else while (from <= to && !(st.cum[from] > gap)) from++;

@@ -1096,6 +1096,31 @@ test('fill lines: concentric lines go part by part in the first master\'s path o
   assert.deepEqual([joined.middles('Light'), joined.middles('Bold')].map((l) => l.map(([, y]) => y > 200)), [[false, false, true, true], [false, false, true, true]]);
 });
 
+test('fill lines: concentric lines are refused where the parts\' sizes say that two changed places though their places do not, and not where a part only takes another\'s size (#727)', async () => {
+  const rings = (/** @type {any[]} */ loops) => flowSession(loops, ['*'], undefined, 'concentric');
+  // An i whose dot moved both ways, so that it lies nearest to neither place, with the stem drawn first in Bold.
+  const light = [boxAt(40, 600, 120, 100), boxAt(60, 0, 80, 500)], stem = boxAt(40, 0, 120, 500), dot = boxAt(330, 300, 160, 100);
+  const b = rings([light, [stem, dot]]);
+  assert.equal(b.why('Light'), null);
+  assert.equal(movedPaths(b.layer('Light').paths, b.layer('Bold').paths).size, 0, 'the places alone do not show it');
+  // landmarks goes by place too, so it may not see such an order; here it does.
+  assert.equal(b.why('Bold'), 'the paths of the glyph come in another order in Bold than in the first master, so its lines would pair with another part\'s; give them the first master\'s order and ids, with setPathOrder and renamePoints on that layer alone (scope "this"); landmarks with Light as its reference may show the order');
+  b.land(/** @type {any} */ (await runCommand(b.s, 'landmarks b --reference Light')).masters[0].findings[0].repair);
+  assert.deepEqual([b.why('Bold'), b.middles('Bold')], [null, [[410, 350], [410, 350], [100, 250], [100, 250]]]);
+  // With two masters against the first, the first is named.
+  assert.match(rings([light, [stem, dot], [boxAt(30, 0, 140, 500), boxAt(340, 310, 170, 110)]]).why('Bold'), /^the paths of the glyph come in another order in Light, the first master, than in Bold and most other masters, /);
+  // In step: the same with its paths in order; a small part over a large one that take each other's sizes where they
+  // stand; two bars that differ by two units and trade that, one of them also moved past the other; and three parts that the
+  // other order would put in others' places.
+  for (const [first, bold] of [
+    [light, [dot, stem]],
+    [[boxAt(0, 300, 60, 60), boxAt(0, 0, 300, 200)], [boxAt(0, 300, 300, 200), boxAt(0, 0, 60, 60)]],
+    [[boxAt(50, 100, 402, 60), boxAt(50, 300, 400, 60)], [boxAt(50, 80, 400, 60), boxAt(50, 280, 402, 60)]],
+    [[boxAt(0, 0, 402, 60), boxAt(0, 100, 400, 60)], [boxAt(0, 60, 440, 100), boxAt(450, 0, 442, 100)]],
+    [[boxAt(140, 240, 150, 390), boxAt(80, 230, 50, 60), boxAt(360, 270, 150, 370)], [boxAt(230, 570, 140, 200), boxAt(100, 360, 90, 500), boxAt(230, 230, 120, 180)]],
+  ]) assert.equal(rings([first, bold]).why('Bold'), null, JSON.stringify(bold));
+});
+
 test('fill lines: a refusal for the order of the paths names the first master, says so first where the layers have other numbers of paths, and counts masters alone (#727)', async () => {
   const dot = (/** @type {number} */ w) => boxAt(100 - w / 2, 600, w, 100), stem = (/** @type {number} */ w) => boxAt(100 - w / 2, 0, w, 500);
   const right = (/** @type {number} */ w) => [dot(w + 40), stem(w)], swapped = (/** @type {number} */ w) => [stem(w), dot(w + 40)];
@@ -1124,16 +1149,38 @@ test('fill lines: a refusal that names the odd one out is read again when anothe
   // A stored file can hold both, though attachTreatment refuses the pair: plan then reads the ink outline, not the stored layer.
   const cross = (/** @type {number} */ w) => [boxAt(300, 200, 300, w), boxAt(420, 0, w, 500)];
   const right = (/** @type {number} */ w) => [boxAt(0, 600, w + 40, 100), boxAt(0, 0, w, 500), ...cross(w)], swapped = (/** @type {number} */ w) => { const [a, b, ...rest] = right(w); return [b, a, ...rest]; };
-  const layers = (/** @type {number[][][]} */ bold) => Object.fromEntries(Object.entries({ Light: right(80), Bold: bold, Black: swapped(100) }).map(([m, loops]) => {
-    const layer = /** @type {any} */ (makeLayer('b', m, 700, loops.map((points) => ({ closed: true, points }))));
-    const junction = [...inkOutline(layer).source.keys()].find((id) => id.startsWith('nx'));
-    layer.treatments = [{ id: 't1', type: 'inkTrap', target: { junction }, params: { depth: 10, aperture: 5 } }, { id: 't2', type: 'fillLines', target: { shape: layer.paths[0].id }, params: { pattern: 'flow', count: 1, weight: 6 } }];
-    return [m, layer];
-  }));
-  const before = layers(swapped(90)), black = before.Black;
-  const env = { unitsPerEm: 1000, layer: 'Black', master: { id: 'Black', name: 'Black' }, glyphs: { b: { name: 'b', layers: before } } };
-  const why = () => liveLayer(black, env).skipped.find((/** @type {any} */ x) => x.id === 't2')?.reason;
-  assert.match(why(), /in another order in Light, the first master, than in Black/);
-  env.glyphs = { b: { name: 'b', layers: { ...before, Bold: layers(right(90)).Bold } } };
-  assert.match(why(), /in another order in Black than in the first master/);
+  const started = (/** @type {number} */ w) => { const [[p, ...rest], ...others] = right(w); return [[...rest, p], ...others]; };
+  // What is refused: the order of the paths, or where the first of them starts. Black is right in neither, and Bold agrees with it, then with Light.
+  for (const [other, before, after] of /** @type {const} */ ([
+    [swapped, /in another order in Light, the first master, than in Black/, /in another order in Black than in the first master/],
+    [started, /pair with those of Black and most other masters from another start node in Light, the first master/, /pair with the first master's from another start node in Black/],
+  ])) for (const joined of [true, false]) {
+    const layers = (/** @type {number[][][]} */ bold) => Object.fromEntries(Object.entries({ Light: right(80), Bold: bold, Black: other(100) }).map(([m, loops]) => {
+      const layer = /** @type {any} */ (makeLayer('b', m, 700, loops.map((points) => ({ closed: true, points }))));
+      const junction = [...inkOutline(layer).source.keys()].find((id) => id.startsWith('nx'));
+      layer.treatments = [...(joined ? [{ id: 't1', type: 'inkTrap', target: { junction }, params: { depth: 10, aperture: 5 } }] : []), { id: 't2', type: 'fillLines', target: { shape: layer.paths[0].id }, params: { pattern: 'flow', count: 1, weight: 6 } }];
+      return [m, layer];
+    }));
+    const drawn = layers(other(90)), black = drawn.Black;
+    const env = { unitsPerEm: 1000, layer: 'Black', master: { id: 'Black', name: 'Black' }, glyphs: { b: { name: 'b', layers: drawn } } };
+    const why = () => liveLayer(black, env).skipped.find((/** @type {any} */ x) => x.id === 't2')?.reason;
+    assert.match(why(), before, `${other.name}, ${joined ? 'with' : 'without'} a junction treatment`);
+    env.glyphs = { b: { name: 'b', layers: { ...drawn, Bold: layers(right(90)).Bold } } };
+    assert.match(why(), after, `${other.name}, ${joined ? 'with' : 'without'} a junction treatment`);
+  }
+});
+
+test('fill lines: concentric lines go by place where the first master lacks a path\'s id, and landmarks is named only where the layers have as many paths (#727)', () => {
+  // An equals sign whose lower bar is the smaller in Light and the larger in Bold, where one id, or both, are Bold's own.
+  for (const own of [[0], [1], [0, 1]]) {
+    const b = flowSession([[boxAt(50, 100, 400, 60), boxAt(50, 300, 402, 60)], [boxAt(50, 80, 402, 100), boxAt(50, 280, 400, 100)]], ['*'], undefined, 'concentric');
+    b.land([{ op: 'renamePoints', glyph: 'b', master: 'Bold', scope: 'this', args: { map: {}, paths: Object.fromEntries(own.map((k) => b.layer('Bold').paths[k].id).map((id) => [id, `${id}9`])) } }]);
+    assert.deepEqual([b.why('Bold'), b.middles('Bold').map(([, y]) => y)], [null, [130, 130, 330, 330]], `ids ${own}`);
+  }
+  // An i in another order: with an open path more in Bold, its closed paths can still be put in order, but landmarks pairs none.
+  const i = flowSession([[boxAt(40, 600, 120, 100), boxAt(60, 0, 80, 500)], [boxAt(40, 0, 120, 500), boxAt(20, 600, 160, 100)]]);
+  assert.match(i.why('Bold'), /on that layer alone \(scope "this"\); landmarks with Light as its reference shows the order$/);
+  i.land([{ op: 'addPath', glyph: 'b', master: 'Bold', scope: 'this', args: { points: [[300, 0], [300, 500]], closed: false } }]);
+  assert.equal(i.layer('Bold').paths.length, 3);
+  assert.match(i.why('Bold'), /in another order in Bold .* on that layer alone \(scope "this"\)$/);
 });

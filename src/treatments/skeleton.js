@@ -31,7 +31,7 @@
 // outline samples.
 
 import { segmentsOf, segmentCubic, flattenPath } from '../core/model.js';
-import { cubicAt, polygonArea, lineIntersection, lineNearest, pointInPolygon, JOIN_TURN } from '../core/geometry.js';
+import { cubicAt, polygonArea, EPS, JOIN_TURN } from '../core/geometry.js';
 
 /** @import { Vec } from '../core/types.js' */
 
@@ -188,11 +188,30 @@ export function signature(sk, kind = (end) => end) {
  */
 export function joinedSkeleton(sk, paths) {
   const loops = paths.map((p) => flattenPath(p, STEPS));
-  const inInk = (/** @type {Vec} */ p) => loops.filter((l) => pointInPolygon(p, l)).length % 2 === 1;
-  /** A straight piece stays in the ink: sampled every 2 units, its ends excepted (they sit on the centre line). */
+  /**
+   * A straight piece stays in the ink: sampled every 2 units, its ends excepted (they sit on the centre line). Each sample is
+   * in the ink when an odd number of loops hold it, by pointInPolygon's rule, which only counts the edges the sample's level
+   * meets: so the edges at the piece's own levels are picked out once, not all of them read for every sample (#737).
+   */
   const staysIn = (/** @type {Vec} */ a, /** @type {Vec} */ b) => {
     const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 2));
-    for (let i = 1; i < n; i++) if (!inInk({ x: a.x + ((b.x - a.x) * i) / n, y: a.y + ((b.y - a.y) * i) / n })) return false;
+    if (n < 2) return true;
+    // A sample's level can pass the piece's ends by a rounding error.
+    const slack = 1e-9 * (1 + Math.abs(a.y) + Math.abs(b.y)), low = Math.min(a.y, b.y) - slack, high = Math.max(a.y, b.y) + slack;
+    const near = loops.map((l) => l.flatMap((p, i) => { const q = l[(i + 1) % l.length]; return Math.min(p.y, q.y) <= high && Math.max(p.y, q.y) >= low ? [p, q] : []; }));
+    for (let i = 1; i < n; i++) {
+      const x = a.x + ((b.x - a.x) * i) / n, y = a.y + ((b.y - a.y) * i) / n;
+      let held = 0;
+      for (const edges of near) {
+        let w = 0;
+        for (let e = 0; e < edges.length; e += 2) {
+          const p = edges[e], q = edges[e + 1];
+          if (p.y <= y) { if (q.y > y && (q.x - p.x) * (y - p.y) - (q.y - p.y) * (x - p.x) > 0) w++; } else if (q.y <= y && (q.x - p.x) * (y - p.y) - (q.y - p.y) * (x - p.x) < 0) w--;
+        }
+        if (w !== 0) held++;
+      }
+      if (held % 2 !== 1) return false;
+    }
     return true;
   };
   const centres = sk.branches.map((b) => b.a.map((p, i) => ({ x: (p.x + b.b[i].x) / 2, y: (p.y + b.b[i].y) / 2 })));
@@ -360,16 +379,23 @@ const BEND = 30; // degrees: an added piece may turn this much off its stroke
 function meetOn(line, closed, own, at, dir, J) {
   /** @type {{ p: Vec, d: number } | null} */
   let hit = null, near = null;
-  const n = closed ? line.length : line.length - 1;
+  const n = closed ? line.length : line.length - 1, reach = 2 * J.r;
+  // lineIntersection and lineNearest in plain numbers, since this reads every segment of a stroke for each end (#737).
   for (let i = 0; i < n; i++) {
     const a = line[i], b = line[(i + 1) % line.length];
     if (a === at || b === at) continue;
-    const x = lineIntersection(at, dir, a, { x: b.x - a.x, y: b.y - a.y });
-    const close = x && (x.s <= 2 * J.r || Math.hypot(x.point.x - J.at.x, x.point.y - J.at.y) <= 2 * J.r);
-    if (x && close && x.s > 1e-6 && x.u >= 0 && x.u <= 1 && (!hit || x.s < hit.d)) hit = { p: x.point, d: x.s };
+    const dx = b.x - a.x, dy = b.y - a.y, den = dir.x * dy - dir.y * dx;
+    if (!(Math.abs(den) < EPS)) {
+      const ox = a.x - at.x, oy = a.y - at.y, s = (ox * dy - oy * dx) / den, u = (ox * dir.y - oy * dir.x) / den;
+      if (s > 1e-6 && u >= 0 && u <= 1 && (!hit || s < hit.d)) {
+        const p = { x: at.x + dir.x * s, y: at.y + dir.y * s };
+        if (s <= reach || Math.hypot(p.x - J.at.x, p.y - J.at.y) <= reach) hit = { p, d: s };
+      }
+    }
     if (own) continue;
-    const q = lineNearest(a, b, at);
-    if (q.distance <= 2 * J.r && (!near || q.distance < near.d)) near = { p: q.point, d: q.distance };
+    const l2 = dx * dx + dy * dy, t = l2 < EPS ? 0 : Math.min(1, Math.max(0, ((at.x - a.x) * dx + (at.y - a.y) * dy) / l2));
+    const px = a.x + dx * t, py = a.y + dy * t, distance = Math.hypot(px - at.x, py - at.y);
+    if (distance <= reach && (!near || distance < near.d)) near = { p: { x: px, y: py }, d: distance };
   }
   // A crossing ahead beats any nearest point, on this stroke or another through the junction.
   return hit ?? (near && { p: near.p, d: 1e6 + near.d });

@@ -81,8 +81,12 @@ const clearlyCloser = (than, asIs) => than * PAIRING_MARGIN ** 2 < asIs;
  *    clearly closer, so a part that a design moves or resizes is not taken for another.
  * 2. Both at one scale. In a narrow stacked glyph a part that moves far sideways widens the glyph's box, and the first
  *    reading then says little. Here two of the paths must pass each other as they are paired now, their sizes must fit no
- *    worse the other way, and either their places or their sizes must be clearly closer so. So parts that keep their sides
- *    are never refused by this reading, nor is a part that passes another and keeps its own size.
+ *    worse the other way, and either their places or their sizes must be clearly closer so. So where two parts are read,
+ *    ones that keep a side are not refused by this reading, nor is a part that passes another and keeps its own size, unless
+ *    the other is of that size too: then only the places tell, and it can be refused. In a round of three or more, a pair
+ *    that keeps a side can be refused with one that passes.
+ *
+ * Many swaps are still not seen, mostly where a part moves both ways: swappedBySize finds some of those.
  *
  * Lists of one length.
  * @param {any[]} ref @param {any[]} own @returns {Map<number, number>}
@@ -101,6 +105,29 @@ export function movedPaths(ref, own) {
     if (sizeSwapped <= size && (clearlyCloser(swapped, asIs) || clearlyCloser(sizeSwapped, size))) for (const [j, at] of round) moved.set(j, at);
   }
   return moved;
+}
+
+/**
+ * The paths, by their place in the lists, that two layers' sizes clearly say are swapped, each with the place of its pair:
+ * two whose sizes are at least PAIRING_MARGIN times closer the other way, and whose middles are nearer so too. For a swap
+ * that movedPaths does not see, as where a part also moves both ways and lies nearest to neither place. Size alone is no
+ * sign: a design may make the larger of two parts the smaller one where it stands. Nothing where the paths put so would be
+ * refused by their places, since then no order would do. Parts of about one size are not told apart, and of three parts that
+ * go round only a pair that shows so is found. Lists of one length.
+ * @param {any[]} ref @param {any[]} own @returns {Map<number, number>}
+ */
+export function swappedBySize(ref, own) {
+  /** @type {Map<number, number>} */
+  const swapped = new Map();
+  const A = boxesOf(ref), B = boxesOf(own), [P, Q] = atOneScale(A, B);
+  const middlesApart = (/** @type {number[]} */ a, /** @type {number[]} */ b) => (a[0] + a[2] - b[0] - b[2]) ** 2 + (a[1] + a[3] - b[1] - b[3]) ** 2;
+  for (let i = 0; i < own.length; i++) for (let j = i + 1; j < own.length && !swapped.has(i); j++) {
+    if (swapped.has(j) || !clearlyCloser(sizesApart(A[i], B[j]) + sizesApart(A[j], B[i]), sizesApart(A[i], B[i]) + sizesApart(A[j], B[j]))) continue;
+    if (middlesApart(P[i], Q[j]) + middlesApart(P[j], Q[i]) >= middlesApart(P[i], Q[i]) + middlesApart(P[j], Q[j])) continue;
+    swapped.set(i, j).set(j, i);
+  }
+  if (swapped.size && movedPaths(ref, own.map((path, k) => own[swapped.get(k) ?? k])).size) swapped.clear();
+  return swapped;
 }
 
 /**
