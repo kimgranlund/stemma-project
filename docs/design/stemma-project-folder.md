@@ -36,6 +36,7 @@ Atlas.stemma/
 │   └── Atlas-Black.ufo/
 ├── settings/
 │   ├── font.json               editing settings: rounding, sharp corner angle, masters mode
+│   ├── collections.json        optional ordered numeral collection pins
 │   ├── agent.json              autonomy, review threshold, auto-accept list
 │   └── treatments.json         per-font treatment defaults
 ├── recipes/                    saved treatment + params + selector, re-runnable
@@ -98,6 +99,7 @@ Existing UFO repositories can be opened in linked mode. There, `stemma.json` poi
 | Data | Where | Format |
 |---|---|---|
 | Editing settings | `settings/font.json` | JSON |
+| [Numeral collections](ornamental-numerals.md#offline-registry) | `settings/collections.json` | Optional JSON array of `{id, version, digest}`, one pin per collection id. Missing installations leave the pins intact and report a problem. |
 | Agent settings | `settings/agent.json` | JSON |
 | Treatment defaults | `settings/treatments.json`, keyed by treatment id (`treatment:ink-trap`) | JSON |
 | Saved recipes | `recipes/*.json` | JSON |
@@ -308,6 +310,8 @@ Not done yet: no shaping engine runs, so the comparison is a sequence of advance
 - **Open runs a check.** It checks that the designspace and every UFO it names exist, that every glyph has a glyph id, and that node ids match across compatible masters. It also finishes or rolls back any unfinished journal. Problems appear in one list, with a fix for each.
 
 ## Decisions
+
+- **2026-12-22.** Save [numeral collection pins](ornamental-numerals.md#offline-registry) with project work under SD1 (#794). Store packages outside the project so old projects need no change and a copy carries only the pins.
 
 - **2026-12-21. No two glyphs of a font share a glyph id (#731).** Sets, proposals, history and the view hold ids, and an id two glyphs had named the last of them. Two routes led there: `restoreGlyphs` given a record whose id another glyph holds (a copy under a new name, a record put over another glyph, an old record put back after a rename), and a folder with a `.glif` copied outside Stemma, id and all.
   - **An edit:** `restoreGlyphs` leaves out an id that a glyph it does not restore, or an earlier record of the same step, holds; the session then gives the glyph an id of its own as it does any new one. The op mints nothing, undo and redo need nothing more, and one edit and two give the same answer. A glyph written over does not keep its old id: a set held on it would have named the other glyph's points.

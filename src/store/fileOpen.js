@@ -17,6 +17,10 @@ import { backgroundImageHashes, attachmentCandidates } from '../core/backgroundI
  */
 export function openingTools({ store, session, now, newSessionId, attachments, hooks, saved, proof, projectId }) {
   const { dirty, pendingHistory } = saved;
+  let requested = 0;
+  function requireLatest(ticket) {
+    if (ticket !== requested) throw new Error('Another project open superseded this one');
+  }
 
   /**
    * Save as a new project (#88: a Height experiment made from a Width family). The open font, with
@@ -32,7 +36,9 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
     if (!name) throw new Error('save --as: give the copy a family name, such as save --as "Brisa Height"');
     if (name === session.font.familyName) throw new Error(`save --as: the copy needs a name other than ${name}, so its folder and exports are its own`);
     if (session.font.project?.readOnly) throw new Error('save --as: this project is open read-only.');
+    const ticket = ++requested;
     const taken = (await store.list()).find((p) => p.name === name);
+    requireLatest(ticket);
     if (taken) throw new Error(`save --as: a project called ${name} is already saved here (${taken.id}); pick another name, or open that one`);
     const from = projectId();
     ensureGlyphIds(session.font);
@@ -50,14 +56,17 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
     let copy = null;
     try {
       if (from) copy = await store.copy({ projectId: from, familyName: name, now: now() });
+      requireLatest(ticket);
       const font = { ...renamed, project: copy ? { dir: copy.root, manifest: copy.manifest } : null };
       const extra = { extraFiles: {}, removeFiles: [], newProject: true };
       for (const fn of hooks.beforeSave) await fn(extra);
+      requireLatest(ticket);
       // Images not yet on disk go with the copy: those sent while this project was open, and those its layers trace over.
       Object.assign(extra.extraFiles, attachments?.pending(backgroundImageHashes(font)) ?? {});
       const words = session.words;
       const r = await store.save({ font, history: [...pending.map((x) => x.line), { why: `Save as ${name}`, glyphs: [], masters: [], fields: ['familyName'], outcome: 'applied' }], sessionId: newSessionId(), now: now(), ...extra, ...(words ? { unknownWords: words.toJSON(), unknownWordsBase: words.base() } : {}) });
       const loaded = await store.load({ projectId: r.projectId });
+      requireLatest(ticket);
       const out = await opened(loaded, from ? `a copy of ${session.font.familyName}` : 'a new project');
       return { ...out, saved: r.root, copiedFrom: from, familyName: name, note: from ? 'The copy is open now; the original is unchanged.' : 'Saved as a new project.' };
     } catch (err) {
@@ -125,6 +134,7 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
     // The script's digest of the font is taken by the store worker, which holds the same font as base,
     // unless an id is filled here, which changes the font from the one the worker holds. It hashes the whole
     // font, and the worker answers in turn, so it is asked for after what the opening reads, or sooner by a save.
+    const ticket = ++requested;
     const sameAsHeld = !!base && !!store.digest && Object.values(font.glyphs).every((g) => g.id);
     ensureGlyphIds(font);
     /** @type {Promise<string | null> | null} */
@@ -158,7 +168,13 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
       });
       const problems = [...report.problems, ...ofSkills];
       const out = { opened: font.familyName, projectId: id, from: how, glyphs: Object.keys(font.glyphs).length, masters: font.masters.map((m) => m.name), notes, problems };
-      for (const fn of hooks.afterOpen) await fn(out, { font, report, projectId: id, closedProposals });
+      const generation = session.numerals?.project;
+      const references = session.state.references;
+      for (const fn of hooks.afterOpen) {
+        requireLatest(ticket);
+        await fn(out, { font, report, projectId: id, closedProposals, generation, references });
+      }
+      requireLatest(ticket);
       return out;
     } finally {
       for (const fn of hooks.openEnded) fn(opening); // also when a step above failed
@@ -171,9 +187,13 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
    * @param {{ project?: string, discard?: boolean }} [options]
    */
   async function open({ project, discard = false } = {}) {
+    const ticket = ++requested;
     const hit = await findProject(project, 'open');
+    requireLatest(ticket);
     refuseUnsaved(discard, `open ${project}`);
-    return opened(await store.load({ projectId: hit.id }), 'this browser');
+    const loaded = await store.load({ projectId: hit.id });
+    requireLatest(ticket);
+    return opened(loaded, 'this browser');
   }
 
   /**
@@ -185,7 +205,9 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
   async function openFiles({ files, handle = null, name = null, discard = false, keepHandles = false, closedProposals = [] }) {
     refuseUnsaved(discard, 'open');
     const isProject = !!handle && files.some(([p]) => p === 'stemma.json');
+    const ticket = ++requested;
     const r = await store.importFiles({ files, linked: isProject });
+    requireLatest(ticket);
     const linkedTo = isProject ? { handle, name: name ?? handle.name } : null;
     return opened(r, `${name ?? 'a folder'}${linkedTo ? ' (linked)' : ' (copied into a new project)'}`, { linkedTo, keepHandles, closedProposals });
   }
@@ -193,19 +215,27 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
   /** A Glyphs 2 or 3 .glyphs file, converted into a new project. A .glyphspackage comes in as a folder (openFiles) or a zip (openZip). */
   async function openGlyphs({ bytes, name = 'Font.glyphs', discard = false }) {
     refuseUnsaved(discard, 'open');
-    const r = await opened(await store.importGlyphs({ bytes, fileName: name }), name);
-    return r;
+    const ticket = ++requested;
+    const imported = await store.importGlyphs({ bytes, fileName: name });
+    requireLatest(ticket);
+    return opened(imported, name);
   }
 
   /** A compiled font (.otf), read into a new project (docs/design/opening-compiled-fonts.md). */
   async function openFont({ bytes, name = 'Font.otf', discard = false }) {
     refuseUnsaved(discard, 'open');
-    return opened(await store.importFont({ bytes, fileName: name }), name);
+    const ticket = ++requested;
+    const imported = await store.importFont({ bytes, fileName: name });
+    requireLatest(ticket);
+    return opened(imported, name);
   }
 
   async function openZip({ bytes, name = 'a zip', discard = false }) {
     refuseUnsaved(discard, 'open');
-    return opened(await store.importZip({ bytes }), name);
+    const ticket = ++requested;
+    const imported = await store.importZip({ bytes });
+    requireLatest(ticket);
+    return opened(imported, name);
   }
 
   /**

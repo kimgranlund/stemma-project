@@ -51,6 +51,10 @@ export function saveState({ store, session, now, newSessionId, attachments, hook
   /** Save to the browser store, then sync the linked folder. extra: { extraFiles, removeFiles } from parts B and C. */
   async function save({ extraFiles = {}, removeFiles = [] } = {}) {
     // A save that changes the font (an edit, an undo) rewrites the script; a save with nothing new does not.
+    const generation = session.numerals?.project;
+    const checkProject = () => {
+      if (session.numerals?.project !== generation) throw new Error('The project changed during save');
+    };
     const changed = fontDirty();
     ensureGlyphIds(session.font);
     // The revision being written: an edit that lands while the save awaits stays unsaved.
@@ -72,7 +76,9 @@ export function saveState({ store, session, now, newSessionId, attachments, hook
     Object.assign(extra.extraFiles, attached);
     const words = session.words;
     const full = fullNext;
+    checkProject();
     const r = await store.save({ font: session.font, history: pending.map((p) => p.line), sessionId, now: now(), extraFiles: extra.extraFiles, removeFiles: extra.removeFiles, ...(full ? { full } : {}), ...(words ? { unknownWords: words.toJSON(), unknownWordsBase: words.base() } : {}) });
+    checkProject();
     if (full) fullNext = false;
     words?.markSaved(r.unknownWords);
     for (const fn of hooks.afterSave ?? []) fn(extra);

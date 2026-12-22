@@ -10,6 +10,7 @@ import { createWordQueue } from '../vocab/queue.js';
 import { ensureGlyphIds } from '../core/ids.js';
 import { skillsFor } from '../skills/index.js';
 import { createModelTools } from '../tools/modelTools.js';
+import { createNumeralRegistry } from './numeralRegistry.js';
 import { checkRecord } from '../reference/index.js';
 import { changesNothing } from './commitTools.js';
 
@@ -22,7 +23,9 @@ const modelTools = createModelTools(registry);
  */
 export function sessionApi(shared, { listeners, canvas, selectionSummary, selectionCounts }) {
   const { s, tools, emit, nextId, currentGlyph, inkOf, glyphsInView, staleReads, occurrenceInView, proofRuns, masterName, screenNote, script } = shared;
+  const numerals = createNumeralRegistry(s, emit);
   const api = {
+    numerals,
     state: s,
     tools,
     /** Why the surface cannot run these tools, or null; asked before an act that runs several (src/surfaces/). */
@@ -134,6 +137,8 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
      * @param {{ glyph?: string, unknownWords?: any, skills?: { path: string, text: string }[], keepHandles?: boolean, digest?: (() => Promise<string | null>) | null }} [opts]
      */
     loadFont(font, { glyph, unknownWords = null, skills = [], keepHandles = false, digest = null } = {}) {
+      numerals.reset();
+      api.loadReferences([]);
       s.font = font;
       ensureGlyphIds(s.font);
       s.words = createWordQueue(unknownWords, { vocab });

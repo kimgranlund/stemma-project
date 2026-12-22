@@ -177,6 +177,8 @@ export function createStoreClient({ scope = null, factory = () => new Worker(sto
     exportZip: (args) => call('exportZip', args),
     exportFile: (args) => call('exportFile', args),
     compareSample: (args) => call('compareSample', args),
+    readCollection: (args) => call('readCollection', args),
+    writeCollection: (args) => call('writeCollection', args),
     readFiles: (args) => call('readFiles', args),
     importZip: async (args) => holds(await call('importZip', args)),
     importGlyphs: async (args) => holds(await call('importGlyphs', args)),

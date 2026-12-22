@@ -86,6 +86,14 @@ Keep shared collections read-only and local to the installation. Store project p
 
 Build disposable indexes in a worker by concept, digit, part, source and comparable measurement. Key caches by collection, vocabulary, method and project revision. Resolve terms, filter, then rank by exactness, comparable distance from a requested measure and stable id. Prefer one match per family before repeats. Explicit exclusions require reviewed absence. A requested conjunction applies to one occurrence unless the request explicitly compares a set.
 
+### Offline registry
+
+The host passes `collectionContext(pin)` to the file service. Supply independent approval records from local trusted data for that exact release. Missing approval disables the package. A project cannot supply its own approval. The [session registry](../../src/agent/numeralRegistry.js) exposes these operations to the host.
+
+- Call `install({files, pin})` with a shared package. Validate, write under the local store's `collections/<digest hex>/` with the manifest last, then read back and validate again. Only then change the active pin. A project save records that choice. Older releases remain installed.
+- Request `observations(pin)`, `preview(pin, occurrenceId)` or `exportCollection(pin)` by exact pin. Preview bytes require original and derivative approval at packaging and at use. Export also returns readable pixels and requires redistribution rights in addition to display rights. Deny the whole export on refusal to preserve the pinned digest. No network fallback.
+- Use `derive(recordId, options)` for a private project reference with the extraction options above. Discard results if the project or record changes before completion. Nothing from this step is cached or staged for collection export. The [lifecycle tests](../../test/numeralRegistry.test.js) use only synthetic data.
+
 ### Collection format version 1
 
 Use [buildCollection and validateCollection](../../src/reference/collection.js) with the [synthetic package examples](../../test/collection.test.js). Each returns a complete map of files and a pin with the collection id, version and SHA-256 digest of the canonical UTF-8 manifest. A change to any byte requires a new pin. Treat the returned bytes as read-only and revalidate them at installation.
@@ -130,6 +138,8 @@ Every agent-facing change ships its geometry case and fresh run records under [a
 Checked 2026-12-22. The [record implementation](../../src/reference/record.js), [saved records](../../src/store/savedReferences.js) and [agent actions](../../src/agent/referenceTools.js) define the starting point. [Bungee](https://djr.com/bungee) illustrates separate inline, outline and shade layers. [Fraunces](https://github.com/undercasetype/Fraunces/blob/master/DESCRIPTION.en_us.html) illustrates condition-dependent substitutions on letters. Both are research leads. Neither citation establishes a particular numeral or grants asset permissions.
 
 ## Decisions
+
+- **2026-12-22.** Revalidate installed bytes before switching a pin and consult live permissions before returning pixels (#794). Keep derived project observations transient so a shared package never becomes a private crop cache.
 
 - **2026-12-22.** Rebuild the complete collection from independent source and derivative approvals before accepting a pin (#790). Keep originals external and limit optional previews to raw RGBA so the byte and pixel costs are known before decoding.
 - **2026-12-22.** Begin with Latin digits and the 2/3/5 comparison (#785). Track positive and negative evidence at the smallest relevant part because a family or even one glyph can mix unrelated details.

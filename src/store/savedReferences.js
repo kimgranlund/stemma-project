@@ -6,6 +6,7 @@
 // when they are saved or loaded.
 
 const DIR = 'references/';
+const PINS = 'settings/collections.json';
 const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 /** @typedef {{ beforeSave: Array<(extra: any) => Promise<void>>, afterSave: Array<(extra: any) => void>, afterOpen: Array<(out: any, opened: any) => Promise<void>>, dirty: Array<() => boolean> }} SaveHooks */
@@ -18,7 +19,31 @@ const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
  */
 export function keepReferences({ session, store, hooks }) {
   const unsaved = () => (session.state.referencesRev ?? 0) !== (session.state.referencesSavedRev ?? 0);
+  const registry = session.numerals;
   hooks.dirty.push(unsaved);
+  if (registry) {
+    hooks.dirty.push(() => registry.dirty);
+    hooks.beforeSave.push(async extra => {
+      if (!registry.dirty) return;
+      extra.extraFiles[PINS] = JSON.stringify(registry.pins, null, 1) + '\n';
+      extra.collectionsRev = registry.revision;
+    });
+    hooks.afterSave.push(extra => {
+      if (extra.collectionsRev != null) registry.saved(extra.collectionsRev);
+    });
+    hooks.afterOpen.push(async (out, { projectId, generation }) => {
+      if (!projectId || !store.readFiles || generation !== registry.project) return;
+      const before = registry.revision;
+      try {
+        const [entry] = await store.readFiles({ projectId, paths: [PINS] });
+        if (!entry || before !== registry.revision || registry.dirty) return;
+        await registry.restore(JSON.parse(entry[1]));
+      } catch (err) {
+        if (generation === registry.project) out.problems.push({ file: PINS, problem: String(err),
+          fix: 'Check the collection pins and install the exact approved releases.' });
+      }
+    });
+  }
   hooks.beforeSave.push(async (extra) => {
     const records = session.state.references;
     if (!unsaved() || !records) return;
@@ -36,13 +61,15 @@ export function keepReferences({ session, store, hooks }) {
     if (extra.referencesRev != null && extra.referencesProject === (session.font.project?.manifest?.id ?? null)) session.referencesSaved(extra.referencesRev);
   });
 
-  hooks.afterOpen.push(async (out, { projectId: id }) => {
+  hooks.afterOpen.push(async (out, { projectId: id, generation, references }) => {
+    const current = () => generation === registry?.project && references === session.state.references && !session.state.referencesRev;
+    if (!current()) return;
     /** @type {Array<[string, any]>} */
     const entries = [];
     const problem = (/** @type {string} */ name, /** @type {string} */ why) => out.problems.push({ file: `${DIR}${name}.json`, problem: why, fix: 'Fix or delete the file; the reference record is not loaded.' });
     if (id && store.readFiles) {
       const saved = await store.readFiles({ projectId: id, prefix: DIR });
-      if ((session.font.project?.manifest?.id ?? null) !== id) return; // another project opened meanwhile
+      if (!current() || (session.font.project?.manifest?.id ?? null) !== id) return; // another project opened meanwhile
       for (const [path, text] of saved.filter(([p]) => p.endsWith('.json')).sort()) {
         const name = path.slice(DIR.length, -'.json'.length);
         try { entries.push([name, JSON.parse(text)]); } catch { problem(name, 'not valid JSON'); }
