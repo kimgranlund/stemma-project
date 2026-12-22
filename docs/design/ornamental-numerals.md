@@ -106,7 +106,7 @@ Use [buildCollection and validateCollection](../../src/reference/collection.js) 
 
 ## Agent tools
 
-Add read-only actions to the existing [reference tool](agent-tool-api.md) with the same command line behaviour. Proposed example, with an illustrative part predicate expressed in words below.
+Use the read-only `lookupReference` tool and command from the [CLI plan](cli-ideas.md#reference-lookup-across-the-cli). The existing `reference` tool retains its editing actions. A proposed structured search follows.
 
 ```json
 {"action":"search","characters":["2"],"all":["specimen:ball-terminal"],"limit":3}
@@ -138,6 +138,8 @@ Every agent-facing change ships its geometry case and fresh run records under [a
 Checked 2026-12-22. The [record implementation](../../src/reference/record.js), [saved records](../../src/store/savedReferences.js) and [agent actions](../../src/agent/referenceTools.js) define the starting point. [Bungee](https://djr.com/bungee) illustrates separate inline, outline and shade layers. [Fraunces](https://github.com/undercasetype/Fraunces/blob/master/DESCRIPTION.en_us.html) illustrates condition-dependent substitutions on letters. Both are research leads. Neither citation establishes a particular numeral or grants asset permissions.
 
 ## Decisions
+
+- **2026-12-22.** Follow the [shared CLI delivery plan](cli-ideas.md#reference-lookup-across-the-cli) for the host and search work. Resolve trusted installations before exposing search (#830, #796).
 
 - **2026-12-22.** Revalidate installed bytes before switching a pin and consult live permissions before returning pixels (#794). Keep derived project observations transient so a shared package never becomes a private crop cache.
 
