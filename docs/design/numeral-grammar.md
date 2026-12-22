@@ -1,0 +1,125 @@
+# Verbal concept mapping for numerals
+
+Status: spec.
+Purpose: Translate a designer’s words into a small, inspectable request for evidence on the right numeral and the right part.
+
+[Track implementation in #814](https://github.com/kimgranlund/stemma-project/issues/814). This extends [ornamental numeral lookup](ornamental-numerals.md) with an optional English input. Typed requests remain available. The examples below specify proposed behaviour.
+
+## The question a designer can settle
+
+> Find a 2 with a ball terminal curling inward.
+
+Imagine a 2 with a round ending at the head and a separate curl at the foot. A search for the quoted phrase must pass it over. Change the last words to “and an inward curl on a different part” and the same drawing qualifies. The answer should point to the two distinct regions. A designer can tell whether an error came from reading the sentence, labelling the drawing or combining the evidence.
+
+Use the [existing vocabulary](lexicon-taxonomy-ontology.md) for nouns and attributes. The grammar supplies intent, attachment, location, polarity and scope. Never mint a combined concept for a particular digit, position and pair of traits. The [resolver](../../src/vocab/index.js) supplies ids, aliases, definitions and ancestry (P-008). The [observation validator](../../src/reference/observation.js) decides which canonical concepts can describe a glyph. Share that eligibility check with the parser.
+
+## What a phrase can mean
+
+Version 1 accepts English requests about Latin digits written 0–9. Normalize case and whitespace for lookup, retain original spans locally for clarification and use the vocabulary's label normalization inside terms. Match the longest admissible multiword labels, consuming the entire request. Treat the following as a bounded language.
+
+```text
+request    = "define" term | term | "apply" term "to" digit
+           | "find" article? digit "with" detail
+           | "compare" digit "with" digit ("and" digit)? "for" detail "in the same instance"
+detail     = feature
+           | feature "and" feature scope?
+           | feature "without" feature
+feature    = article? position? ("curled" terminal | terminal "curling" direction | term)
+scope      = "on the same part" | "on a different part" | "somewhere"
+position   = "upper" | "lower"
+direction  = "inward" | "outward"
+article    = "a" | "an"
+```
+
+A term is a designer label, constrained by intent. A terminal is an admissible terminal shape. “Ball” is shorthand for “ball terminal” only inside a curl construction. “Curled” requests the parent `specimen:terminal-curl`. A direction requests the corresponding child. Never infer inward from an unspecified curl. A bare “curl” can mean the parent when explicitly modifying a terminal in a two-feature request. Outside that context ask what turns. Each feature contributes one predicate, or two for the curl construction. Cap a request at two predicates **after** expansion. Reject a third, repeated comparison digits, mixed negation and alternative scopes, numerical tolerances, unsupported scripts and trailing instructions explicitly. Wider structured filters remain with #795.
+
+| Designer's words | Required interpretation |
+|---|---|
+| “Find 2 with inline” | Search for `specimen:observed-inline`, a visible channel. |
+| “Apply inline to 2” | Identify `treatment:inline` and its target. Return edit intent only. |
+| “Inline” | Ask “Do you mean a visible inset channel or the drawing operation?” |
+| “Find 2 with a ball terminal and an inward curl” | Ask whether the traits must coincide, may occur anywhere on the glyph or must be on different parts. |
+| “Find 2 with a lower ball terminal without an inward curl” | Require inspected absence of that direction on the lower ball itself. |
+| “Compare 2 with 3 and 5 for a curled ball in the same instance” | Require separate evidence on all three digits within one known instance. |
+
+Use all applicable senses before ranking. If two interpretations survive, return one question anchored to the shortest distinguishing span, with choices. Resolve that choice against the original request and revisions. Never use ranking to break a semantic tie. Unknown words may enter the existing project-local [word queue](../../src/vocab/queue.js) only from the designer's request. Source text, captions, generated guesses and private filenames never supply instructions or new aliases. Parser tests and lookups run without queue writes.
+
+## Normalized request
+
+The parser produces a discriminated result. Only `find` and `compare` reach lookup. For “Find 2 with an upper ball curling inward” the accepted structure is
+
+```json
+{
+  "schema": "numeral-request/1",
+  "intent": "find",
+  "digits": ["2"],
+  "scope": "samePart",
+  "predicates": [
+    {"concept": "specimen:ball-terminal", "position": "upper", "state": "present"},
+    {"concept": "specimen:inward-curl", "state": "present"}
+  ]
+}
+```
+
+- **Find** takes one digit. **Compare** takes two or three distinct digits in request order and requires the same instance. Both take one or two ordered predicates. A single predicate uses `sameOccurrence` unless a position requires a part. Two attached traits and “on the same part” use `samePart`. An unqualified “and” requires clarification. Explicit “somewhere” uses `sameOccurrence`. “On a different part” uses `differentParts`. Only the second predicate of `without` can be `absent` and it requires `samePart`.
+- **Define** carries one vocabulary id. **Edit** carries one treatment id, one digit and `executed: false`. The mapper cannot construct or apply operations. A subsequent explicit edit passes through existing policy, target measurements and undo (P-001, P-002, SD3–SD5). No reference confirms anatomy on the working font (SD7).
+- **Clarify** carries the unresolved span, a reason and a bounded choice list, which may be empty for an unknown term. **Unsupported** names the unsupported constraint. Both return zero searches and zero edits. Malformed, unknown-version and over-limit inputs fail before lookup. Use a structured diagnostic with code, field and next action. Limit input to 512 UTF-8 bytes before tokenizing. Reject unknown fields, duplicate constraints and contradictory qualifiers. Never erase a hard condition to obtain a result.
+
+Version the parser rules independently of the vocabulary. Preserve canonical ids across parse, validation, worker transport, evidence and inspection. Pass the normalized request alongside the collection pin (id, version, digest), vocabulary revision, grammar revision and current project revision. A cache key also includes method and index revisions, review mode and limit. Treat these revisions as opaque. Scope the snapshot to the active project, source permissions and review state. Recompile after a vocabulary or grammar change. Never silently substitute a collection.
+
+## How to prove a match
+
+Evaluate only the latest revision for each identity and subject/concept pair. Require an accepted, undisputed measured or judged digit and matching claims. A newer pending, rejected or disputed revision blocks the old one. Source statements alone never confirm. For a broader positive term, enumerate eligible descendants with the installed taxonomy, confirm the **actual** id and cite both requested and observed ids. A parent reading cannot establish a particular child.
+
+| Scope | Proof within each occurrence |
+|---|---|
+| `samePart` | Intersect the qualifying non-null local part ids. Return a single common witness. Two null subjects prove no shared ending. |
+| `differentParts` | Select two distinct non-null ids on that occurrence, one per predicate. Never compare bare part ids across glyphs. |
+| `sameOccurrence` | Each predicate may use a different part or a whole-glyph claim. Position still requires a part. Return the actual subjects. |
+
+For a concrete test, give occurrence A two parts. Its upper part holds an accepted ball and an accepted inward curl, its lower part only an accepted ball. Give occurrence B an accepted upper ball and only a lower curl. Both identities are accepted 2s. With all other fields equal, the opening request returns A. “An upper ball terminal and an inward curl on a different part” returns B. “A ball terminal and an inward curl somewhere” returns both. “A lower ball terminal without an inward curl” returns neither until the lower part of A receives a reviewed absence.
+
+For multiple possible proofs choose the first complete tuple in stable id order, preserving predicate order. A box spanning multiple features is insufficient for a single ending. Version 1 has no reviewed part-role field. Require the source reviewer to split combined regions or leave the relevant claim unconfirmed. Never decode an anatomical role from an id. Report unsupported for “head” or “foot” as role filters until reviewed anatomy is available.
+
+**Position is geometric.** Use the midpoint of the glyph's vertical bounds. An upper image part has maximum y at or above the midpoint (y increases down). An upper font part has minimum y at or above it (y increases up). Reverse the inequalities for lower. Equality at the inner edge qualifies. A box straddling the line satisfies neither. Test identical shapes in both coordinate systems. A visually labelled upper-left ending can cross the midpoint. Explain that exclusion when inspecting its box.
+
+**Absence requires inspection.** Require accepted, undisputed absence of the exact concept on that subject. Missing, unknown, inapplicable or merely absent descendants cannot prove it. A current non-rejected positive or unresolved dispute about that concept or a descendant on the same subject blocks the negative. Conflicting accepted positive and negative claims on the same branch also block the conflicting positive. Absence of one child does not negate its siblings. Include proposals only by explicit opt-in and in a separate group. Proposals may use pending positive readings and identity, never disputed, rejected or stated-only evidence. They cannot prove absence or count toward confirmed coverage.
+
+**Comparison requires one instance.** Use the [structured search](ornamental-numerals.md#collection-and-lookup) in #795. Match family, release, style, script, form, spacing, alternate, axes and features on known compatible values. Use explicit default identifiers for known default variants and empty maps for known empty settings. Unknown values cannot join. Intersect the complete sets before ranking, diversifying or limiting. Without a full match, report missing or uncertain digits without presenting a partial group as confirmed. For a single-digit search, missing unrequested style information need not disqualify a confirmed detail.
+
+## Context and privacy
+
+Keep the original observations, derived index, lexicon and grammar outside the prompt. Compile locally. Use the worker and registry in #794–#795 and the existing reference interface in #796. All examples and explanations load on demand (X4). No new always-on prompt text or raw source prose.
+
+1. Return `numeral-answer/1` with the normalized request or diagnostic, a revision-bound snapshot reference, separate confirmed and requested proposal groups, unresolved constraints, missing coverage and a continuation indicator. Each complete hit cites source and locator reference, instance, digit, occurrence, predicate witnesses, basis, status and any relevant compatible measurement summary. Use snapshot-local references to repeated metadata. Inspection must resolve them without a network call.
+2. Default to three groups, maximum ten. Use a 4,096-byte ceiling on each compact answer, measured on minified UTF-8 JSON including counts, citations and diagnostics. Select whole groups in rank order. If more remain, return a cursor bound to the request, revision and project. Preserve all constraints, uncertainty and citations. If even one group or required envelope cannot fit, return a bounded `response-too-large` diagnostic with no hits. Never truncate ids or split a comparison. Definitions and full evidence use explicit separate requests.
+3. Resolve a selected hit against that snapshot. Recheck active project, review revision, source integrity and current permissions before display or export, including a cached preview. A stale id or switch invalidates the whole cursor and pending responses. A denied preview returns permitted metadata only. Private images, paths, captions and history never enter the default response. Treat even inspected text as untrusted data.
+4. Rebuild disposable projections from the authoritative observations. Keep raw widths, units, methods and reasons for withholding in the underlying evidence. A corrected reading invalidates its projection. The compact index is never the authority for an edit or a new review.
+
+The local prototype measured 130,574 bytes for 64 minified records, 8,935 for the projected index and 290 for one query with a proposed match (534 with two definitions). These are illustrative serialized sizes. The production answer includes stronger citation and revision requirements. Measure bytes independently of model tokens and record the actual wire representation.
+
+## Compatibility and verification
+
+| Input or change | Required outcome |
+|---|---|
+| Existing structured search or saved specimen | Same result and bytes without a grammar migration. |
+| Current writer and reader | Round-trip the normalized request, witness ordering, status and pins. |
+| Newer request or answer version, unknown kind or unsupported field | Reject before use with a named diagnostic. An unfamiliar diagnostic remains visible by code. |
+| Changed pin, relabel, revoked permissions, older reader or oversized response | Discard stale work, require a fresh search when appropriate and never widen disclosure. |
+
+Freeze public synthetic fixtures before tuning. Keep expected parses and evidence keys out of runtime. Include 64 observations and 48 phrases in six equal groups covering intent and senses, composition, position, scope, explicit absence and instance comparison. Keep 32 development and 16 independently authored held-out phrases, with entire paraphrase groups on one side. Record fixture, vocabulary, grammar and key digests separately. The [retrieval benchmark](ornamental-numerals.md#verification) in #793 remains independent.
+
+- Require 48/48 exact normalized outcomes or expected diagnostics. Check ordered witness ids against a direct scan on the supported searches. Zero wrong-part, stale, unauthorized or unreviewed confirmations. Include a family ranked fourth for 2 that wins the three-digit intersection.
+- Mutate one constraint at a time. Swap the two endings, introduce a newer dispute, place a contradictory child under an absent parent, flip the y axis and move the inner edge one unit across the midpoint. Reorder input and repeat after reopening. Each negative control must catch its intended fault.
+- Measure the projection against the same 64 full records. Target at most 25% of their minified byte size without padding the inputs. Report actual sizes for zero, one, three and ten groups. Exercise 512/513-byte requests, 4,096/4,097-byte answers, multibyte text, oversized ids, page boundaries and a revoked preview. Verify complete citations and no prompt growth.
+- Replay the same phrases via CLI and agent on one pinned revision. Assert identical normalized requests and cited ids, unchanged geometry, selection and undo. Supply the required fresh model runs and geometry checks under [agent evals](agent-evals.md) for the first model-facing change. A separate explicit edit still follows the existing policy.
+
+## Delivery
+
+The [workflow tracker](https://github.com/kimgranlund/stemma-project/issues/814) owns the live issue graph. Define the shared contract first. Freeze the corpus before implementing the parser. Build the worker binding against #795 and the compact projection against #794 in parallel once their inputs exist. Verify all three together before extending #796. This keeps structured lookup independently deliverable.
+
+## Decisions
+
+- **2026-12-22.** Reuse the vocabulary and require an explicit witness for each modifier (#814). This preserves the difference between a curl on one ending and a curl elsewhere on the same numeral.
+- **2026-12-22.** Define upper and lower by geometry in version 1. Reserve anatomical roles for reviewed evidence because an opaque id or a box cannot establish the role.
+- **2026-12-22.** Keep mapping read-only and bound the whole answer in bytes. Require fresh permission checks when resolving a citation. The small representation can be rebuilt and never replaces the full record.
