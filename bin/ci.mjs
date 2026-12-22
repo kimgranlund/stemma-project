@@ -230,11 +230,12 @@ ${pinned
  * whether it has the two masters a variable font needs; nothing in it is written.
  * The Stemma checkout is pinned to the commit this runs from (stemmaCommit), and the push trigger names
  * the repository's default branch (defaultBranch); notes says what the designer should know about either.
+ * onOpened: given the problems found on opening each project, and its path as the workflow names it, as it opens.
  * @param {string} dir the repository's top folder
- * @param {{ force?: boolean }} [opts] force: replace a workflow that is already there
+ * @param {{ force?: boolean, onOpened?: (problems: OpeningProblem[], path: string) => void }} [opts] force: replace a workflow that is already there
  * @returns {Promise<{ wrote: string, fonts: { path: string, variable: boolean }[], stemmaRef: string, branch: string, notes: string[] }>}
  */
-export async function initCi(dir, { force = false } = {}) {
+export async function initCi(dir, { force = false, onOpened = () => {} } = {}) {
   const top = resolve(dir);
   if (!(await exists(top)) || !(await stat(top)).isDirectory()) throw new Error(`init --ci: ${dir} is not a folder; give the font repository's top folder, or leave it out for the current one`);
   const target = join(top, ...WORKFLOW_PATH.split('/'));
@@ -247,6 +248,7 @@ export async function initCi(dir, { force = false } = {}) {
   const fonts = [];
   for (const path of paths) {
     const host = await openHost({ folder: join(top, ...path.split('/')), caller: 'ci' });
+    onOpened(host.opened.problems, root ?? path);
     fonts.push({ path: root ?? path, variable: host.session.font.masters.length > 1 });
   }
   const commit = await stemmaCommit();

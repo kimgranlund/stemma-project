@@ -1,0 +1,67 @@
+// The File menu's own opening message (src/ui/fileMenu.js): a file chosen in the menu is opened by the store, and
+// what the open found reaches the page's status line. The words themselves are test/skills.test.js's.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createSampleFont } from '../src/data/sampleFont.js';
+import { createSession } from '../src/agent/session.js';
+import { createMemoryFS } from '../src/store/fs.js';
+import { createProjectStore } from '../src/store/store.js';
+import { saveProject } from '../src/store/project.js';
+import { zipTree } from '../src/store/zip.js';
+import { mountFileControls } from '../src/ui/fileMenu.js';
+
+/** Just enough of an element for the menu: a selector finds the same bare element each time, and nothing is parsed or drawn. */
+function fakeElement() {
+  /** @type {Map<string, any>} */
+  const found = new Map();
+  return /** @type {any} */ ({
+    dataset: {}, innerHTML: '', textContent: '', addEventListener() {}, contains: () => false, hasAttribute: () => false, querySelectorAll: () => [],
+    querySelector(/** @type {string} */ selector) { if (!found.has(selector)) found.set(selector, fakeElement()); return found.get(selector); },
+  });
+}
+
+/** Set globals for one test, and put back what was there. @param {import('node:test').TestContext} t @param {Record<string, any>} values */
+function globals(t, values) {
+  for (const [name, value] of Object.entries(values)) {
+    const was = Object.getOwnPropertyDescriptor(globalThis, name);
+    Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+    t.after(() => { if (was) Object.defineProperty(globalThis, name, was); else delete (/** @type {any} */ (globalThis)[name]); });
+  }
+}
+
+test('a zip opened from the File menu puts what the open found in the status line (#731)', async (t) => {
+  const store = createProjectStore(createMemoryFS());
+  /** The store worker the menu starts, in this thread. */
+  class StoreWorker {
+    async postMessage(/** @type {any} */ msg) {
+      const { id, method, args } = structuredClone(msg);
+      const data = await store.request(method, args).then((/** @type {any} */ result) => ({ id, ok: true, result }), (/** @type {any} */ error) => ({ id, ok: false, error: { message: error.message, name: error.name } }));
+      /** @type {any} */ (this).onmessage({ data: structuredClone(data) });
+    }
+  }
+  globals(t, { window: new EventTarget(), document: Object.assign(new EventTarget(), { documentElement: fakeElement() }), Worker: StoreWorker });
+  t.mock.method(console, 'info', () => {}); // the menu logs each open's report
+
+  // A project whose o.glif holds n's id, as an editor that copies a glyph leaves it.
+  const font = createSampleFont();
+  for (const [i, g] of Object.values(font.glyphs).entries()) /** @type {any} */ (g).id = `01MADJC70GSD1TRYG0AA8X000${i}`;
+  font.glyphs.o.id = font.glyphs.n.id;
+  const fs = createMemoryFS();
+  await saveProject(fs, font);
+  const files = new Map();
+  for (const path of await fs.list()) files.set(path, await fs.read(path));
+  const bytes = await zipTree(files);
+
+  const el = fakeElement();
+  /** @type {string[]} */
+  const said = [];
+  /** @type {any[]} */
+  const failed = [];
+  const menu = mountFileControls({ session: createSession({ font: createSampleFont(), glyph: 'n' }), el, onStatus: (m) => said.push(m), onFailed: (f) => failed.push(f) });
+  t.after(() => menu.dispose());
+  const target = { files: [{ name: 'Copied.stemma.zip', arrayBuffer: async () => bytes.slice().buffer }], value: 'Copied.stemma.zip' };
+  await el.querySelector('[data-act="zip-input"]').onchange({ target });
+  assert.deepEqual(failed, []);
+  assert.deepEqual(said, ['Opened Stemma Test from Copied.stemma.zip · 1 glyph had the Stemma glyph id of another glyph: o had n\'s']);
+});
