@@ -1,42 +1,11 @@
 // The guide hosts the product's renderer and both decision surfaces. No project store or gateway.
 import '../src/ui/controls.js';
-import { cellHtml, cellSvg } from '../src/ui/glyphCells.js';
-import { turnMarks } from '../src/ui/presence.js';
+import { mountInspector } from './inspect.js';
 import { mountTheme } from '../src/ui/theme.js';
 import { COLORS } from '../src/ui/uiColors.js';
-import { createSession } from '../src/agent/session.js';
-import { createSampleFont } from '../src/data/sampleFont.js';
-import { mountReview, raiseShoulder } from './review.js';
+import { mountReview } from './review.js';
 
 const el = (selector) => document.querySelector(selector);
-
-// Simulate the start and end of a reply, using the real undo stack to decide which mark to draw.
-function mountMotion() {
-  const session = createSession({ font: createSampleFont(), glyph: 'n', master: 'm-bold' });
-  const cell = el('#mark .glyph-cell');
-  const button = el('#reply');
-  function render() {
-    const glyph = session.font.glyphs.n;
-    const svg = cellSvg(session, glyph, session.state.master, true);
-    cell.innerHTML = cellHtml({ name: 'n', glyph, svg, as: 'cell' });
-    const mark = turnMarks(session.state).of(glyph.id);
-    if (mark) cell.dataset.agentMark = mark;
-    else delete cell.dataset.agentMark;
-    const [action, phase] = mark === 'running' ? ['End reply', 'Editing · solid ring']
-      : mark === 'ended' ? ['Undo edit', 'Reply finished · dashed ring'] : ['Simulate edit', 'Selected glyph'];
-    el('#phase').textContent = phase;
-    el('#mark').setAttribute('aria-label', 'Selected n. ' + phase);
-    button.textContent = action;
-  }
-  button.onclick = () => {
-    if (session.state.turnRunning) session.endTurn();
-    else if (session.tools.history().undo.length) session.tools.history('undo');
-    else raiseShoulder(session, { caller: 'agent', turn: session.beginTurn() });
-    render();
-  };
-  render();
-}
-mountMotion();
 
 const theme = mountTheme({ storage: null, events: null, onChange: refresh });
 
@@ -81,3 +50,4 @@ for (const query of ['(prefers-color-scheme: dark)', '(prefers-contrast: more)',
 }
 refresh();
 mountReview(theme);
+mountInspector();

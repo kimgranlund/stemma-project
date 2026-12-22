@@ -7,9 +7,9 @@ import { createViewState } from '../src/ui/viewState.js';
 import { mountDecisionCards } from '../src/ui/decisionCards.js';
 import { mountProposals } from '../src/ui/proposalsPanel.js';
 
-const el = selector => document.querySelector(selector);
-const cases = document.querySelectorAll('[data-id]');
-const masters = document.querySelectorAll('[data-master]');
+const el = selector => document.querySelector(selector === '#theme' ? selector : '#proposal ' + selector);
+const cases = document.querySelectorAll('#proposal [data-id]');
+const masters = document.querySelectorAll('#proposal [data-master]');
 const initial = { id: 'simple', weight: 'bold', theme: 'system', surface: 'chat', step: 'open' };
 
 function parse(value) {
@@ -20,6 +20,11 @@ function parse(value) {
     || (surface === 'decisions' && step !== 'open') || (step === 'later' && id !== 'later')
     || (step === 'undone' && id === 'gone')) return null;
   return { id, weight, theme, surface, step };
+}
+
+export function reviewParam() {
+  const value = new URL(location.href).searchParams.get('example');
+  return value && parse(value) ? value : null;
 }
 
 function link({ id, weight, theme, surface, step }) {
@@ -37,6 +42,8 @@ export function mountReview(theme) {
     current = { ...current, ...change };
     notice.textContent = '';
     const url = link(current);
+    const control = new URL(location.href).searchParams.get('control');
+    if (control) url.searchParams.set('control', control);
     if (change.theme) url.hash = location.hash;
     if (url.href !== location.href) history.pushState(null, '', url);
   }
@@ -83,10 +90,22 @@ export function mountReview(theme) {
 
 const move = (ids, dy) => ({ op: 'moveNodes', args: { ids, dx: 0, dy, keepHandles: true } });
 export function raiseShoulder(session, options, width) {
-  const steps = [move(['n7', 'n16'], 60)];
+  const steps = [{ ...move(['n7', 'n16'], 60), glyph: 'n' }];
   if (width) steps.push({ op: 'setWidth', glyph: 'o', args: { width: width + 90 } });
   const why = 'Raise the shoulder by 60 units.' + (width ? ' Widen o by 90 units.' : '');
   return session.tools.edit(steps, { why, ...options });
+}
+
+export const movePoint = session => session.canvas.commitSteps([move(['n16'], 10)], 'Move the outer point');
+
+export function prepareProposal(session, cards, id, master) {
+  const width = id === 'partial' ? session.font.glyphs.o.layers[master].width : undefined;
+  const { proposal } = raiseShoulder(session, { propose: true }, width);
+  cards?.refresh();
+  const target = heightOf(session.state.proposals.get(proposal).after.n.layers[master]);
+  if (id === 'partial' || id === 'gone') session.canvas.commitSteps([{ op: 'deleteNodes', args: { ids: ['n7'] } }], 'Remove the inner point');
+  if (id === 'moved') movePoint(session);
+  return { proposal, target };
 }
 
 const heightOf = layer => layer.paths.flatMap(path => path.points).find(point => point.id === 'n16').y;
@@ -100,7 +119,6 @@ function sample(stage, { id, weight, step, surface }, save) {
   const removed = partial || id === 'gone';
   const measure = () => partial ? layer('o').width : heightOf(layer('n'));
   const before = measure();
-  const movePoint = () => session.canvas.commitSteps([move(['n16'], 10)], 'Move the outer point');
   let ready = false;
 
   function show(decisions) {
@@ -132,11 +150,7 @@ function sample(stage, { id, weight, step, surface }, save) {
     },
   });
   const unmount = mountProposals({ ...actions, root: el('#proposals'), badge() {} });
-  const { proposal } = raiseShoulder(session, { propose: true }, partial ? before : undefined);
-  cards.refresh();
-  const target = heightOf(session.state.proposals.get(proposal).after.n.layers[master]);
-  if (removed) session.canvas.commitSteps([{ op: 'deleteNodes', args: { ids: ['n7'] } }], 'Remove the inner point');
-  if (id === 'moved') movePoint();
+  const { proposal, target } = prepareProposal(session, cards, id, master);
   const prior = measure();
 
   // Register the open card before replaying a decision so it binds to its own undo entry.
@@ -145,7 +159,7 @@ function sample(stage, { id, weight, step, surface }, save) {
     cards.refresh();
   }
   let applied = measure();
-  if (step === 'later') movePoint();
+  if (step === 'later') movePoint(session);
   if (step === 'undone') cards.tracker.undo(proposal);
   cards.refresh();
 
@@ -171,7 +185,7 @@ function sample(stage, { id, weight, step, surface }, save) {
     draw();
   }
   el('#later').onclick = () => {
-    movePoint();
+    movePoint(session);
     cards.refresh();
     display('later');
     el('#rewind').focus();
