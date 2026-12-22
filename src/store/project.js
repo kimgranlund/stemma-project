@@ -174,23 +174,39 @@ export async function loadProject(fs, { seen = null, listed = null, parsed = nul
     font.project = { dir: null, sourcesDir: dsPath === '__stemma__.designspace' ? '' : dsDir, imported: true };
   }
 
-  const missing = await (drive ?? drain)(assignGlyphIds(font, mint ?? (() => ulid())));
+  const { missing, repeated } = await (drive ?? drain)(assignGlyphIds(font, mint ?? (() => ulid())));
   if (missing) {
     report.problems.push({ problem: `${missing} glyph${missing === 1 ? '' : 's'} had no Stemma glyph id`, fix: 'Ids were assigned and are written on the next save.' });
+  }
+  if (repeated.length) {
+    const some = repeated.slice(0, 5).map(([name, first]) => `${name} had ${first}'s`).join(', ');
+    report.problems.push({
+      problem: `${repeated.length} glyph${repeated.length === 1 ? '' : 's'} had the Stemma glyph id of another glyph: ${some}${repeated.length > 5 ? ` and ${repeated.length - 5} more` : ''}`,
+      fix: 'Each got an id of its own, written on the next save. Spacing links, history and proposals saved with the shared id now mean the glyph that kept it, and a checkpoint made before this holds only one of the glyphs that shared it.',
+    });
   }
   return { font, report, unknownWords, skills };
 }
 
 export { ensureGlyphIds };
 
-/** ensureGlyphIds, yielding after each glyph (src/core/slices.js); how many ids it gave. */
+/**
+ * ensureGlyphIds for a font just read, yielding after each glyph (src/core/slices.js). A .glif copied outside
+ * Stemma brings its glyph's id with it, so an id read twice stays with the first glyph in order and the others
+ * get their own. Returns how many had none, and each repeat as [name, the glyph that kept the id].
+ */
 function* assignGlyphIds(font, mint) {
-  let n = 0;
-  for (const g of Object.values(font.glyphs)) {
-    if (!g.id) { g.id = mint(g.name); n++; }
+  let missing = 0;
+  const repeated = [], holder = new Map();
+  for (const [name, g] of Object.entries(font.glyphs)) {
+    const first = holder.get(g.id);
+    if (!g.id) missing++;
+    else if (first !== undefined) repeated.push([name, first]);
+    if (!g.id || first !== undefined) g.id = mint(name);
+    holder.set(g.id, name);
     yield;
   }
-  return n;
+  return { missing, repeated };
 }
 
 /**

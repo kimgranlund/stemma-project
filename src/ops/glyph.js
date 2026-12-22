@@ -350,6 +350,15 @@ export function register(registry) {
         font.glyphs[name] = { ...g, name, layers };
         restored.push(name);
       }
+      // An id names one glyph: a record restored beside the glyph that holds its id is a new glyph, and the
+      // session gives it an id of its own as it does any other (ensureGlyphIds).
+      const put = new Set(restored);
+      const held = new Set(Object.entries(font.glyphs).flatMap(([name, g]) => (g.id && !put.has(name) ? [g.id] : [])));
+      for (const name of restored) {
+        const g = font.glyphs[name];
+        if (g.id && held.has(g.id)) delete g.id;
+        else if (g.id) held.add(g.id);
+      }
       if (order) {
         const out = /** @type {Record<string, any>} */ ({});
         for (const n of order) if (glyphNamed(font, n)) out[n] = font.glyphs[n];

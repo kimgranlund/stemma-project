@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
+import { runCommand } from '../src/agent/cli.js';
 import { ensureGlyphIds, glyphIdOf, glyphNameOf, ulid } from '../src/core/ids.js';
 
 const session = () => createSession({ font: createSampleFont(), glyph: 'n' });
@@ -153,4 +154,51 @@ test('a proposal that names a glyph in its arguments follows a rename made while
   assert.deepEqual(c2.stale, []);
   assert.deepEqual(s.font.glyphs['n.alt'].unicodes, [0xE000]);
   assert.equal(s.font.glyphs.n, undefined, 'the old name is not brought back');
+});
+
+test('no edit leaves two glyphs with one id: a restored copy gets its own (#731)', () => {
+  const ids = (/** @type {any} */ s) => Object.fromEntries(Object.values(s.font.glyphs).map((/** @type {any} */ g) => [g.name, g.id]));
+  const restore = (/** @type {Record<string, any>} */ glyphs) => ({ op: 'restoreGlyphs', args: { glyphs: structuredClone(glyphs) } });
+  const name = (/** @type {string} */ glyph, /** @type {string} */ to) => ({ op: 'renameGlyph', args: { glyph, to } });
+  const n = (/** @type {any} */ s) => s.font.glyphs.n;
+  /** @type {Record<string, [(s: any) => any[][], Record<string, string>]>} each: the edits, and whose id from before each name has after them */
+  const cases = {
+    'a copy under a new name': [(s) => [[restore({ zz: n(s) })]], { n: 'n', o: 'o', v: 'v', zz: 'new' }],
+    'over another glyph': [(s) => [[restore({ o: n(s) })]], { n: 'n', o: 'new', v: 'v' }],
+    'two copies in one step': [(s) => [[restore({ y: n(s), zz: n(s) })]], { n: 'n', o: 'o', v: 'v', y: 'new', zz: 'new' }],
+    'two copies of a glyph deleted since': [(s) => [[{ op: 'deleteGlyph', args: { glyph: 'n' } }], [restore({ y: n(s), zz: n(s) })]], { o: 'o', v: 'v', y: 'n', zz: 'new' }],
+    'the old record after a rename, in two edits': [(s) => [[name('n', 'en')], [restore({ n: n(s) })]], { en: 'n', o: 'o', v: 'v', n: 'new' }],
+    'the old record after a rename, in one edit': [(s) => [[name('n', 'en'), restore({ n: n(s) })]], { en: 'n', o: 'o', v: 'v', n: 'new' }],
+    'over itself': [(s) => [[restore({ n: n(s) })]], { n: 'n', o: 'o', v: 'v' }],
+    'back from a rename, as a checkpoint does': [(s) => [[name('n', 'en')], [restore({ n: n(s), en: null })]], { n: 'n', o: 'o', v: 'v' }],
+    'the same, deleted first': [(s) => [[name('n', 'en')], [restore({ en: null, n: n(s) })]], { n: 'n', o: 'o', v: 'v' }],
+    'a deleted glyph': [(s) => [[{ op: 'deleteGlyph', args: { glyph: 'n' } }], [restore({ n: n(s) })]], { n: 'n', o: 'o', v: 'v' }],
+    'two glyphs changing places': [(s) => [[restore({ n: s.font.glyphs.o, o: n(s) })]], { n: 'o', o: 'n', v: 'v' }],
+  };
+  for (const [what, [edits, want]] of Object.entries(cases)) {
+    const s = session(), was = ids(s), steps = [was];
+    const given = edits(s), record = JSON.stringify(given);
+    for (const e of given) {
+      const r = s.tools.edit(e, { why: 'Edit' });
+      if (r.proposal) s.tools.commit(r.proposal);
+      steps.push(ids(s));
+    }
+    const now = ids(s);
+    assert.equal(new Set(Object.values(now)).size, Object.keys(now).length, `${what}: each id once`);
+    assert.deepEqual(Object.fromEntries(Object.entries(now).map(([g, id]) => [g, Object.keys(was).find((k) => was[k] === id) ?? 'new'])), want, what);
+    assert.equal(JSON.stringify(given), record, `${what}: the records given are not written to`);
+    for (let i = given.length - 1; i >= 0; i--) { s.tools.history('undo'); assert.deepEqual(ids(s), steps[i], `${what}: undo ${i}`); }
+    for (let i = 1; i <= given.length; i++) { s.tools.history('redo'); assert.deepEqual(ids(s), steps[i], `${what}: redo ${i}`); }
+  }
+});
+
+test('a set held on a glyph does not follow a record restored over it, and one on the source stays with the source (#731)', async () => {
+  const s = session();
+  await runCommand(s, "find 'o/Light >> node' --as $o");
+  await runCommand(s, "find 'n/Light >> node' --as $n");
+  s.tools.edit([{ op: 'restoreGlyphs', args: { glyphs: { o: structuredClone(s.font.glyphs.n) } } }], { why: 'Over o' });
+  const n = await runCommand(s, 'inspect $n --full');
+  assert.ok(n.matches?.length || n.count, JSON.stringify(n).slice(0, 200));
+  assert.ok(!JSON.stringify(n).includes('o/Light'), 'the set on n still names n');
+  assert.ok(!JSON.stringify(await runCommand(s, 'inspect $o --full').catch((/** @type {any} */ e) => e.message)).includes('o/Light/p'), 'the set on o names none of the new points');
 });
