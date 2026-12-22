@@ -83,8 +83,8 @@ export async function regrade(c, rec) {
   if (rec.infra || !Array.isArray(rec.script)) return null;
   // The same replay as npm run check's --replay-runs (evals/agent-run.mjs), then the case's score,
   // on every reply joined, as the live run scored it.
-  const { session, startFont, failures: replay } = await replayRecord(c, rec);
-  const failures = [...replay, ...scoreCase(c, { session, startFont, reply: (rec.replies ?? []).join('\n') })];
+  const { session, startFont, interpretation, failures: replay } = await replayRecord(c, rec);
+  const failures = [...replay, ...scoreCase(c, { session, startFont, interpretation, reply: (rec.replies ?? []).join('\n') })];
   // A chat that stopped fails live whatever the font shows, so it fails here too. The record can
   // only lower its own grade this way, never raise it.
   const stopped = (rec.failures ?? []).find((f) => typeof f === 'string' && f.startsWith('the chat stopped'));

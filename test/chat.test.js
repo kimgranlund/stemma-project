@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { createChat, httpTransport, EMPTY_TURN } from '../src/agent/chat.js';
+import { runCommand } from '../src/agent/cli.js';
+import { replayScript } from '../src/agent/scriptFile.js';
+import { registry } from '../src/kernel/index.js';
 import { checkMessages, loadConfig } from '../gateway/gateway.mjs';
 import { SSEParser, StreamError, Turn, echo } from '../src/agent/stream.js';
 import { turnEvents, toSSE } from './support/sse.js';
@@ -360,4 +363,57 @@ test('lookup arguments and results stay out of transcripts, tool traces and reco
   assert.equal(live[1].is_error, true);
   assert.deepEqual(chat.transcript.map(t => t.cli), ['# lookupReference', '# lookupReference']);
   assert.equal(JSON.stringify([events, chat.transcript, chat.script(), session.state.log]).includes(tag), false);
+});
+
+test('discovery before an interrupted lookup cannot leave the private request in a script', async () => {
+  const phrase = 'Find 2 with sémaphore';
+  const { chat, events } = run([
+    turnEvents([{ type: 'tool_use', id: 'doc', name: 'describe', input: { name: 'lookupReference' } }], { stopReason: 'tool_use' }),
+    // The stream closes after the lookup input, before the stop reason arrives.
+    turnEvents([{ type: 'tool_use', id: 'a', name: 'lookupReference', input: { action: 'interpret', phrase } }]).slice(0, -2),
+  ]);
+  assert.equal(await chat.send(phrase), false);
+  assert.equal(events.at(-1).code, 'stream');
+  assert.match(chat.script(), /help lookupReference/);
+  assert.doesNotMatch(chat.script(), /sémaphore/);
+});
+
+test("a private phrase in the designer's own message stays out of the request comment and replay", async (t) => {
+  const phrase = 'Find 2 with sémaphore';
+  for (const invalid of [false, true]) {
+    const input = { action: 'interpret', phrase, ...(invalid && { characters: ['2'] }) };
+    const { chat, session, requests, events } = run([
+      turnEvents([{ type: 'tool_use', id: 'a', name: 'lookupReference', input }], { stopReason: 'tool_use' }),
+      turnEvents([{ type: 'text', text: 'Checked.' }]),
+    ]);
+    const before = session.font;
+    assert.equal(await chat.send(phrase), true);
+    // Only the live exchange needs the original text. Even a rejected call records a comment.
+    assert.deepEqual(requests[1][1].content[0].input, input);
+    const result = requests[1].at(-1).content[0];
+    assert.equal(!!result.is_error, invalid);
+    if (!invalid) assert.equal(JSON.parse(result.content).request.reason, 'unknown');
+    assert.deepEqual(chat.transcript.map(t => t.cli), ['# lookupReference']);
+    assert.doesNotMatch(JSON.stringify([result, events, chat.transcript, chat.script(), session.state.log]), /sémaphore/);
+    assert.equal(session.font, before);
+    assert.equal(session.tools.history().undo.length, 0);
+    assert.equal(session.words.size, 0);
+
+    // Force a save. Both script variants must replay the later edit exactly once, with no read.
+    await runCommand(session, 'edit setWidth width=621 -- Separate edit');
+    const saved = await session.scriptFile();
+    for (const text of [saved.text, saved.committed]) {
+      assert.doesNotMatch(text, /sémaphore/);
+      assert.match(text, /^# lookupReference$/m);
+      const copy = fresh();
+      const read = t.mock.method(copy.tools, 'lookupReference');
+      const run = line => runCommand(copy, line, { record: false });
+      const replay = await replayScript(text, { registry, run });
+      assert.deepEqual(replay.failures, []);
+      assert.equal(read.mock.callCount(), 0);
+      assert.equal(copy.tools.history().undo.length, 1);
+      assert.equal(copy.font.glyphs.n.layers['m-light'].width, 621);
+      assert.equal(copy.words.size, 0);
+    }
+  }
 });

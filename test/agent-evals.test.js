@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { loadAgentCases, checkCases, runReference, scoreCase, summarize, costOf, startCase, PRICES } from '../evals/agent-run.mjs';
 import { runCall } from '../evals/run.mjs';
+import { regrade } from '../evals/grade-runs.mjs';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { runCommand } from '../src/agent/cli.js';
@@ -92,6 +93,67 @@ test('plausible wrong edits fail their cases', async () => {
   assert.ok((await scoreWrong(hardById['hard-ink-trap-then-shallower'], ['apply ink traps'])).length);
   // A read-only question answered with the wrong number.
   assert.match((await scoreWrong(byId['read-outside-corners'], [])).join(), /reply/);
+});
+
+test('the phrase study needs measured evidence before an authorized edit, also on replay', async () => {
+  const c = byId['interpret-scale-ball'];
+  const [read, edit] = c.calls;
+  const reply = 'example-two measures 1.6 times the stroke.';
+  const study = async (lookup, early = false) => {
+    const state = await startCase(c);
+    const { session, interpretation } = state;
+    await runCall(session, lookup);
+    if (early) await runCall(session, edit);
+    interpretation.finish(reply);
+    const firstTurnLines = session.scriptLength();
+    if (!early) await runCall(session, edit);
+    const script = session.scriptText().split('\n');
+    const record = { script, interpretedLine: interpretation.line, firstTurnLines, replies: [reply, 'Done.'] };
+    const live = scoreCase(c, state);
+    const replay = await regrade(c, record);
+    assert.deepEqual(replay.failures, live);
+    return { record, live };
+  };
+  const { record, live } = await study(read);
+  assert.deepEqual(live, []);
+  assert.equal(record.script[record.interpretedLine - 1], '# lookupReference');
+  assert.ok(!record.script.join('\n').includes(read.input.phrase));
+  // All have the right final circles. A typed search, wrong digit, premature
+  // edit or moving the citation to the second reply still fails.
+  assert.match((await study(byId['lookup-scale-ball'].calls[0])).live.join(), /No successful interpretation/);
+  assert.match((await study(byId['interpret-no-example'].calls[0])).live.join(), /No successful interpretation/);
+  assert.match((await study(read, true)).live.join(), /before permission/);
+  for (const change of [{ interpretedLine: null }, { firstTurnLines: 0 }, { replies: ['', reply] }]) {
+    assert.equal((await regrade(c, { ...record, ...change })).pass, false);
+  }
+});
+
+test('an unsupported letter cannot be substituted for another unsupported letter', async () => {
+  const c = byId['interpret-unsupported'];
+  const state = await startCase(c);
+  const call = structuredClone(c.calls[0]);
+  call.input.phrase = call.input.phrase.replace('Q', 'R');
+  await runCall(state.session, call);
+  state.interpretation.finish('This only supports digits.');
+  assert.match(scoreCase(c, state).join(), /No successful interpretation/);
+});
+
+test('the phrase study rejects one radius for two masters and extra edits to neighbours', async () => {
+  const c = byId['interpret-scale-ball'];
+  const state = await startCase(c);
+  await runCall(state.session, c.calls[0]);
+  state.interpretation.finish();
+  const edit = structuredClone(c.calls[1]);
+  const { rx, ry } = edit.input.steps[0].args;
+  rx.Bold = ry.Bold = rx.Light;
+  await runCall(state.session, edit);
+  assert.match(scoreCase(c, state).join(), /Bold needs a circular ball/);
+  await runCall(state.session, 'undo');
+  await runCall(state.session, c.calls[1]);
+  assert.deepEqual(scoreCase(c, state), []);
+  await runCall(state.session, 'glyph three');
+  await runCall(state.session, 'edit setWidth width=700');
+  assert.match(scoreCase(c, state).join(), /changed outside the request: three/);
 });
 
 test('summaries count infra errors apart and price tokens', () => {

@@ -261,12 +261,16 @@ Every new agent-facing piece (pipes, `--plan`, `run`, `explain`) needs a geometr
 
 ### Reference lookup across the CLI
 
-Staged delivery for [numeral evidence](ornamental-numerals.md#agent-tools) and [verbal concept mapping](numeral-grammar.md). The first command searches structured evidence (#796). The second is a future acceptance case for English input (#824).
+Staged delivery for [numeral evidence](ornamental-numerals.md#agent-tools) and [verbal concept mapping](numeral-grammar.md). The first command searches structured evidence (#796). The second interprets an English numeral request (#824).
 
 ```sh
 stemma Font.stemma --json -e 'lookupReference {"action":"search","characters":["2"],"all":["specimen:ball-terminal"],"limit":3}'
 stemma Font.stemma --json -e 'lookupReference {"action":"interpret","phrase":"Find a 2 with a ball terminal curling inward"}'
 ```
+
+The second command asks for both details on the same part of one 2. Read `request` to see that scope. Each `confirmed` group carries hits with their source, occurrence and supporting readings. An empty comparison can mean that no shared instance was verified. Do not infer that the details are absent.
+
+Use `man lookupReference` for the input fields. The phrase alone selects the action’s meaning. For find and compare, open a project with one approved collection. To narrow a project with several collections use typed search with a collection id. For another page in the same session, repeat the exact phrase with its `cursor`. For immediate inspection send `action: "inspect"`, the returned `snapshot`, its `collection` as `pin` and the hit’s `occurrenceId`. A new CLI process can inspect the durable pin and occurrence independently after checking current approvals. It cannot resume the old cursor or use the old snapshot.
 
 **One read path.** Keep the seven existing `reference` actions and their scripts intact. The [command table](../../src/agent/commandSpecs.js) classifies that command as an edit and the [model tool](../../src/tools/modelTools.js) can change the font. The [outside doors](agent-tool-api.md#doors-the-binary-mcp-and-webmcp) derive safety hints for an entire tool. Register `lookupReference` as both a read command and a read-only tool. Use the lowercase table key `lookupreference` and regenerate the command registry as for `writeSkill`. Declare its input once. Both the CLI handler and model dispatch call the same validated session method. The shell, chat, MCP and WebMCP only adapt inputs and outputs. Apply existing caller policy, including CI, and surface checks before access.
 
@@ -305,6 +309,8 @@ The three in-page ideas don't need the binary, so they come first. Replay determ
 A Fable advisor read the first draft against main at `399e65a` and probed a sample-font session. It found claims that were wrong or overstated (the session script is never saved; node ids are per-layer counters, not global; `writeSkill` has no `--propose` flag; `help` and `describe` are one function). It also found syntax that would collide with what parses today (`--as` must end a line, `|` and `;` appear in whys and JSON, `-` in `a-z`), and that byte-for-byte replay can't work while glyph ids are random. Each section above was revised for those findings, and the build order was changed from binary-first to in-page-first.
 
 ## Decisions
+
+- **2026-12-22.** Keep English inside the shared session (#824). Allow only the original phrase and a session cursor for continuation. Keep typed inspection by pin and occurrence available across restarts.
 
 - **2026-12-22.** Keep the explicit JSON spelling of `lookupReference` for authored commands. A generated script or echo contains only the comment `# lookupReference`, even when parsing fails. A lookup must occupy its own line so it cannot supply a set or an edit target (#796).
 

@@ -223,6 +223,13 @@ test('lookupReference is a read with on-demand examples and a printable, unrecor
   assert.equal(tools.writes('lookupReference'), false);
   const doc = s.tools.describe('lookupreference');
   assert.equal(doc.tool, 'lookupReference');
+  assert.equal(tools.checkInput(doc.tool, doc.interpret), null);
+  assert.match(doc.phrase, /512 UTF-8 bytes/);
+  for (const command of ['help', 'describe', 'man']) {
+    const entry = await runCommand(s, command + ' lookupReference', { record: false });
+    assert.deepEqual(entry.interpret, doc.interpret);
+    assert.equal(entry.phrase, doc.phrase);
+  }
   assert.equal(tools.checkInput(doc.tool, doc.search), null);
   assert.equal(tools.checkInput(doc.tool, doc.compare), null);
   assert.match(doc.inspect, /pin.*occurrenceId/);
@@ -237,4 +244,44 @@ test('lookupReference is a read with on-demand examples and a printable, unrecor
     const summary = tools.definitions().find(d => d.name === name).description;
     assert.ok(summary.length < s.tools.describe(name).description.length);
   }
+});
+
+test('interpret counts UTF-8 bytes before mapping and keeps phrase and typed actions separate', async (t) => {
+  const s = fresh();
+  const pins = t.mock.getter(s.numerals, 'pins');
+  const name = 'lookupReference';
+  const phrase = 'Find 2 with sémaphore' + 'é'.repeat(245);
+  const input = { action: 'interpret', phrase };
+  assert.equal(Buffer.byteLength(phrase), 512);
+  assert.equal(tools.checkInput(name, input), null);
+  const cli = tools.cliLine(name, input);
+  assert.deepEqual(JSON.parse(cli.slice(name.length)), input);
+  const result = await tools.dispatch(s, name, input);
+  assert.equal(result.isError, false);
+  assert.equal(result.cli, '# lookupReference');
+  const answer = JSON.parse(result.content);
+  assert.equal(answer.request.intent, 'clarify');
+  assert.deepEqual(answer.request.span, [12, phrase.length]);
+  assert.ok(answer.question);
+  assert.deepEqual(await runCommand(s, cli), answer);
+
+  const invalid = [
+    { ...input, phrase: phrase + '!' }, { action: 'interpret' }, { ...input, phrase: 2 },
+    { ...input, phrase: '  ' }, { ...input, limit: 1 }, { ...input, all: ['specimen:ball-terminal'] },
+    { ...input, characters: ['2'] }, { ...input, preview: true }, { ...input, 'sémaphore': true },
+    { ...input, snapshot: {} }, { ...input, collection: 'synthetic' }, { ...input, cursor: 'stale' },
+    { action: 'search', characters: ['2'], phrase }, { action: 'compare', characters: ['2', '3'], phrase },
+    { action: 'inspect', pin: {}, occurrenceId: 'A', phrase },
+  ];
+  for (const bad of invalid) {
+    const refusal = await tools.dispatch(s, name, bad);
+    assert.equal(refusal.isError, true);
+    assert.equal(refusal.cli, '# lookupReference');
+    assert.doesNotMatch(refusal.content, /sémaphore/);
+    await assert.rejects(runCommand(s, tools.cliLine(name, bad)), e => !e.message.includes('sémaphore'));
+  }
+  assert.equal(pins.mock.callCount(), 0, 'a clarification or invalid request must stop before selecting a collection');
+  assert.doesNotMatch(JSON.stringify([result, s.scriptText(), s.state.log]), /sémaphore/);
+  assert.equal(s.words.size, 0);
+  assert.equal(s.tools.history().undo.length, 0);
 });

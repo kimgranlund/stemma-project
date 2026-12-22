@@ -24,6 +24,7 @@ The session and everything that talks to the model: the session tools, the CLI a
 | `glyphThumbs.js` | Glyphs drawn small in the chat: the agent trace's before and after for each step that changed a glyph, and a proposal card's glyphs (docs/design/screen-layout.md, Decisions of 18 … |
 | `history.js` | Keeping the chat's history valid for the thinking blocks in it. |
 | `images.js` | Images in the chat: a picture pasted, dropped or picked in the composer goes with the next message as a Messages API image block (docs/design/chat-images.md). |
+| `interpretLookup.js` | Read-only English lookup (#824). |
 | `lookupEvidence.js` | External evidence has no edit addresses. |
 | `lookupTools.js` | Structured, read-only search and inspection (#796). |
 | `markdown.js` | A small, safe reader for the Markdown the model writes in chat replies: the GitHub-flavoured subset a reply uses. |

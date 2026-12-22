@@ -74,6 +74,7 @@ Eval cases. `geometric.json` holds requests with reference calls and assertions 
 | `render-study.json` |  |
 | `render-study.mjs` | A paired experiment on the chat edit path. |
 | `render-study.png` |  |
+| `verify-interpret.mjs` | Read-only phrase parity (#824). |
 | `verify-lookup.mjs` | Explicit offline lookupReference parity run (#796). |
 | `verify-phrases.mjs` | Offline integrated evaluation of phrases-v1 (#823). |
 

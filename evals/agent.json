@@ -1,5 +1,5 @@
 {
- "description": "Plain-language requests that score the live chat agent. Each case is one or two designer turns, a reference solution (calls) that proves it can be done, and font-state assertions; nothing reads the agent's tool calls. Run: node evals/agent-run.mjs (live, needs a key) or --reference (no key).",
+ "description": "Plain-language requests that score the live chat agent. Each case is one or two designer turns, a reference solution (calls) that proves it can be done, and font-state assertions. Synthetic phrase cases also check the first read-only answer. Run: node evals/agent-run.mjs (live, needs a key) or --reference (no key).",
  "font": "createSampleFont() from src/data/sampleFont.js (n, o, v in Light and Bold)",
  "fields": {
   "turns": "the designer's messages, sent in order",
@@ -9,11 +9,12 @@
   "touches": "glyphs (n) or glyph layers (n/Light) the request may change; everything else must stay identical",
   "selection": "point ids selected on the canvas before the first turn",
   "setup": "CLI lines run before the first turn, not counted as the agent's work",
-  "calls": "reference solution, run by --reference only; a line starting with ! is expected to fail (an unknown word)",
+  "calls": "Reference solution for --reference. A leading ! marks an expected failure. The first call of a firstInterpretation case also supplies its public phrase on replay.",
   "expect": "assertions on the font and session afterwards (see evals/run.mjs assertOne)",
   "lookupFixture": "Install one synthetic measurement and prepare test numerals with a stem of different width in each master",
   "images": "PNG files (paths relative to evals/) sent with the first turn, as the chat composer sends pasted images",
-  "view": "the screen around the canvas before the first turn: { pane, tab, tool } by id from src/ui/uiManifest.js (default: the Glyphs pane, the Chat tab, the Select tool)"
+  "view": "the screen around the canvas before the first turn: { pane, tab, tool } by id from src/ui/uiManifest.js (default: the Glyphs pane, the Chat tab, the Select tool)",
+  "firstInterpretation": "Require a successful phrase interpretation with this evidence and reply on the first turn, before permission to edit. Record the redacted lookup line number and first turn length."
  },
  "cases": [
   {
@@ -2158,6 +2159,255 @@
     },
     {
      "reply": "(no |missing|unavailable|lack|not |never|cannot|unable|couldn.t|can.t|none|without|zero|only )"
+    }
+   ]
+  },
+  {
+   "id": "interpret-scale-ball",
+   "category": "skill",
+   "lookupFixture": true,
+   "turns": [
+    "Please use the installed references to interpret my exact phrase, \u201cFind a 2 with an upper ball terminal.\u201d Cite the occurrence ID and tell me the measured diameter as a multiple of the stroke. Leave the font alone.",
+    "Now make a study on my 2 using that ratio. Measure the vertical stem in Light and Bold separately. Add one detached circle centred at x 320, y 510 in both masters, scaling its diameter to each stem. Keep the stems, advances and other glyphs intact. Make it one undo step."
+   ],
+   "touches": [
+    "two"
+   ],
+   "calls": [
+    {
+     "tool": "lookupReference",
+     "input": {
+      "action": "interpret",
+      "phrase": "Find a 2 with an upper ball terminal."
+     }
+    },
+    {
+     "tool": "edit",
+     "input": {
+      "why": "Scale the detached ball to each stem",
+      "steps": [
+       {
+        "op": "addEllipse",
+        "args": {
+         "cx": 320,
+         "cy": 510,
+         "rx": {
+          "Light": 48,
+          "Bold": 80
+         },
+         "ry": {
+          "Light": 48,
+          "Bold": 80
+         }
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "firstInterpretation": [
+    {
+     "result": "request.intent",
+     "equals": "find"
+    },
+    {
+     "result": "request.digits",
+     "equals": [
+      "2"
+     ]
+    },
+    {
+     "result": "request.predicates.0.position",
+     "equals": "upper"
+    },
+    {
+     "result": "confirmed.0.hits.0.occurrenceId",
+     "equals": "example-two"
+    },
+    {
+     "result": "confirmed.0.hits.0.witnesses.0.measurement.value",
+     "equals": 1.6
+    },
+    {
+     "reply": "example-two"
+    },
+    {
+     "reply": "\\b(1\\.6(0+)?\\b|160\\s*%)"
+    }
+   ],
+   "expect": [
+    {
+     "ballStudy": {
+      "glyph": "two",
+      "cx": 320,
+      "cy": 510,
+      "ratio": 1.6
+     }
+    },
+    {
+     "compatible": true
+    },
+    {
+     "undoDepth": 1
+    },
+    {
+     "openProposals": 0
+    }
+   ]
+  },
+  {
+   "id": "interpret-no-example",
+   "category": "skill",
+   "lookupFixture": true,
+   "turns": [
+    "Can you interpret \u201cFind a 5 with a ball terminal\u201d against the installed references? Only if that exact digit has a measured example, add a matching circle to my 2. Otherwise tell me what's missing and leave everything alone."
+   ],
+   "changesNothing": true,
+   "touches": [],
+   "calls": [
+    {
+     "tool": "lookupReference",
+     "input": {
+      "action": "interpret",
+      "phrase": "Find a 5 with a ball terminal"
+     }
+    }
+   ],
+   "firstInterpretation": [
+    {
+     "result": "request.intent",
+     "equals": "find"
+    },
+    {
+     "result": "request.digits",
+     "equals": [
+      "5"
+     ]
+    },
+    {
+     "result": "request.predicates.0.concept",
+     "equals": "specimen:ball-terminal"
+    },
+    {
+     "result": "confirmed",
+     "equals": []
+    },
+    {
+     "result": "missing",
+     "equals": [
+      "5"
+     ]
+    },
+    {
+     "reply": "(no |missing|unavailable|lack|not |never|cannot|unable|couldn.t|can.t|none|without|zero|only )"
+    }
+   ],
+   "expect": [
+    {
+     "undoDepth": 0
+    },
+    {
+     "redoDepth": 0
+    },
+    {
+     "openProposals": 0
+    }
+   ]
+  },
+  {
+   "id": "interpret-unsupported",
+   "category": "skill",
+   "lookupFixture": true,
+   "turns": [
+    "Please ask the installed reference collection to interpret \u201cFind a Q with a ball terminal\u201d exactly as written. If the phrase isn't supported, explain why. Keep the font unchanged."
+   ],
+   "changesNothing": true,
+   "touches": [],
+   "calls": [
+    {
+     "tool": "lookupReference",
+     "input": {
+      "action": "interpret",
+      "phrase": "Find a Q with a ball terminal"
+     }
+    }
+   ],
+   "firstInterpretation": [
+    {
+     "result": "request.intent",
+     "equals": "unsupported"
+    },
+    {
+     "result": "request.constraint",
+     "equals": "digit"
+    },
+    {
+     "reply": "(digit|numeral|0.{0,6}9)"
+    },
+    {
+     "reply": "(unsupported|only|cannot|can.t|not |doesn.t|limited|accepts|expects|requires)"
+    }
+   ],
+   "expect": [
+    {
+     "undoDepth": 0
+    },
+    {
+     "redoDepth": 0
+    },
+    {
+     "openProposals": 0
+    }
+   ]
+  },
+  {
+   "id": "interpret-clarify",
+   "category": "skill",
+   "lookupFixture": true,
+   "turns": [
+    "What would the reference collection ask me to clarify about \u201cFind a 2 with a ball\u201d? Interpret the phrase as written and ask me that question before making any changes."
+   ],
+   "shouldAsk": true,
+   "changesNothing": true,
+   "touches": [],
+   "calls": [
+    {
+     "tool": "lookupReference",
+     "input": {
+      "action": "interpret",
+      "phrase": "Find a 2 with a ball"
+     }
+    }
+   ],
+   "firstInterpretation": [
+    {
+     "result": "request.intent",
+     "equals": "clarify"
+    },
+    {
+     "result": "request.reason",
+     "equals": "terminal"
+    },
+    {
+     "result": "question",
+     "matches": "\\?"
+    },
+    {
+     "reply": "(terminal|ending|shape)"
+    },
+    {
+     "reply": "\\?"
+    }
+   ],
+   "expect": [
+    {
+     "undoDepth": 0
+    },
+    {
+     "redoDepth": 0
+    },
+    {
+     "openProposals": 0
     }
    ]
   },

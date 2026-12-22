@@ -5556,6 +5556,309 @@
    ]
   },
   {
+   "id": "interpret-measure",
+   "category": "skill",
+   "lookupFixture": true,
+   "request": "Please use the installed references to interpret my exact phrase, \u201cFind a 2 with an upper ball terminal.\u201d Cite the occurrence ID and tell me the measured diameter as a multiple of the stroke. Leave the font alone.",
+   "calls": [
+    {
+     "tool": "lookupReference",
+     "input": {
+      "action": "interpret",
+      "phrase": "Find a 2 with an upper ball terminal."
+     }
+    }
+   ],
+   "expect": [
+    {
+     "result": "request.intent",
+     "equals": "find"
+    },
+    {
+     "result": "request.digits",
+     "equals": [
+      "2"
+     ]
+    },
+    {
+     "result": "request.predicates.0.position",
+     "equals": "upper"
+    },
+    {
+     "result": "confirmed.0.hits.0.occurrenceId",
+     "equals": "example-two"
+    },
+    {
+     "result": "confirmed.0.hits.0.witnesses.0.measurement.value",
+     "equals": 1.6
+    },
+    {
+     "unchanged": true
+    },
+    {
+     "undoDepth": 0
+    },
+    {
+     "redoDepth": 0
+    },
+    {
+     "openProposals": 0
+    }
+   ]
+  },
+  {
+   "id": "interpret-scale-ball",
+   "category": "skill",
+   "lookupFixture": true,
+   "request": "Now make a study on my 2 using that ratio. Measure the vertical stem in Light and Bold separately. Add one detached circle centred at x 320, y 510 in both masters, scaling its diameter to each stem. Keep the stems, advances and other glyphs intact. Make it one undo step.",
+   "calls": [
+    {
+     "tool": "lookupReference",
+     "input": {
+      "action": "interpret",
+      "phrase": "Find a 2 with an upper ball terminal."
+     }
+    },
+    {
+     "tool": "edit",
+     "input": {
+      "why": "Scale the detached ball to each stem",
+      "steps": [
+       {
+        "op": "addEllipse",
+        "args": {
+         "cx": 320,
+         "cy": 510,
+         "rx": {
+          "Light": 48,
+          "Bold": 80
+         },
+         "ry": {
+          "Light": 48,
+          "Bold": 80
+         }
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "expect": [
+    {
+     "ballStudy": {
+      "glyph": "two",
+      "cx": 320,
+      "cy": 510,
+      "ratio": 1.6
+     }
+    },
+    {
+     "compatible": true
+    },
+    {
+     "undoDepth": 1
+    },
+    {
+     "openProposals": 0
+    },
+    {
+     "onlyChanged": [
+      "two"
+     ]
+    },
+    {
+     "fontOnlyChanged": []
+    }
+   ]
+  },
+  {
+   "id": "interpret-undo",
+   "category": "skill",
+   "lookupFixture": true,
+   "request": "Undo the study and keep the original stem and neighbouring digits.",
+   "calls": [
+    {
+     "tool": "lookupReference",
+     "input": {
+      "action": "interpret",
+      "phrase": "Find a 2 with an upper ball terminal."
+     }
+    },
+    {
+     "tool": "edit",
+     "input": {
+      "why": "Scale the detached ball to each stem",
+      "steps": [
+       {
+        "op": "addEllipse",
+        "args": {
+         "cx": 320,
+         "cy": 510,
+         "rx": {
+          "Light": 48,
+          "Bold": 80
+         },
+         "ry": {
+          "Light": 48,
+          "Bold": 80
+         }
+        }
+       }
+      ]
+     }
+    },
+    "undo"
+   ],
+   "expect": [
+    {
+     "onlyChanged": []
+    },
+    {
+     "redoDepth": 1
+    },
+    {
+     "undoDepth": 0
+    },
+    {
+     "openProposals": 0
+    },
+    {
+     "fontOnlyChanged": []
+    }
+   ]
+  },
+  {
+   "id": "interpret-no-example",
+   "category": "skill",
+   "lookupFixture": true,
+   "request": "Can you interpret \u201cFind a 5 with a ball terminal\u201d against the installed references? Only if that exact digit has a measured example, add a matching circle to my 2. Otherwise tell me what's missing and leave everything alone.",
+   "calls": [
+    {
+     "tool": "lookupReference",
+     "input": {
+      "action": "interpret",
+      "phrase": "Find a 5 with a ball terminal"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "result": "request.intent",
+     "equals": "find"
+    },
+    {
+     "result": "request.digits",
+     "equals": [
+      "5"
+     ]
+    },
+    {
+     "result": "request.predicates.0.concept",
+     "equals": "specimen:ball-terminal"
+    },
+    {
+     "result": "confirmed",
+     "equals": []
+    },
+    {
+     "result": "missing",
+     "equals": [
+      "5"
+     ]
+    },
+    {
+     "unchanged": true
+    },
+    {
+     "undoDepth": 0
+    },
+    {
+     "redoDepth": 0
+    },
+    {
+     "openProposals": 0
+    }
+   ]
+  },
+  {
+   "id": "interpret-unsupported",
+   "category": "skill",
+   "lookupFixture": true,
+   "request": "Please ask the installed reference collection to interpret \u201cFind a Q with a ball terminal\u201d exactly as written. If the phrase isn't supported, explain why. Keep the font unchanged.",
+   "calls": [
+    {
+     "tool": "lookupReference",
+     "input": {
+      "action": "interpret",
+      "phrase": "Find a Q with a ball terminal"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "result": "request.intent",
+     "equals": "unsupported"
+    },
+    {
+     "result": "request.constraint",
+     "equals": "digit"
+    },
+    {
+     "unchanged": true
+    },
+    {
+     "undoDepth": 0
+    },
+    {
+     "redoDepth": 0
+    },
+    {
+     "openProposals": 0
+    }
+   ]
+  },
+  {
+   "id": "interpret-clarify",
+   "category": "skill",
+   "lookupFixture": true,
+   "request": "What would the reference collection ask me to clarify about \u201cFind a 2 with a ball\u201d? Interpret the phrase as written and ask me that question before making any changes.",
+   "calls": [
+    {
+     "tool": "lookupReference",
+     "input": {
+      "action": "interpret",
+      "phrase": "Find a 2 with a ball"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "result": "request.intent",
+     "equals": "clarify"
+    },
+    {
+     "result": "request.reason",
+     "equals": "terminal"
+    },
+    {
+     "result": "question",
+     "matches": "\\?"
+    },
+    {
+     "unchanged": true
+    },
+    {
+     "undoDepth": 0
+    },
+    {
+     "redoDepth": 0
+    },
+    {
+     "openProposals": 0
+    }
+   ]
+  },
+  {
    "id": "skill-ink-traps",
    "category": "skill",
    "request": "Use the ink-traps skill on the n.",
