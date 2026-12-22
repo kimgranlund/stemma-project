@@ -62,6 +62,7 @@ Eval cases. `geometric.json` holds requests with reference calls and assertions 
 | `numeral-reviews.json` |  |
 | `numeral-screen.json` |  |
 | `numeral-sources.csv` |  |
+| `phrase-benchmark.mjs` | Audit the sealed phrases-v1/ benchmark (#819) before any mapper runs. |
 | `render-run.mjs` | Opt-in live comparison, or replay of an independent designer's proposals, outside CI. |
 | `render-score.mjs` | Fit each silhouette once, preserving width/height. |
 | `render-study.json` |  |

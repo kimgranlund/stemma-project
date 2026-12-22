@@ -148,6 +148,11 @@ Freeze public synthetic fixtures before tuning. Keep expected parses and evidenc
 - Measure the projection against the same 64 full records. Target at most 25% of their minified byte size without padding the inputs. Report actual sizes for zero, one, three and ten groups. Exercise 512/513-byte requests, 4,096/4,097-byte answers, multibyte text, oversized ids, page boundaries and a revoked preview. Verify complete citations and no prompt growth.
 - Replay the same phrases via CLI and agent on one pinned revision. Assert identical normalized requests and cited ids, unchanged geometry, selection and undo. Supply the required fresh model runs and geometry checks under [agent evals](agent-evals.md) for the first model-facing change. A separate explicit edit still follows the existing policy.
 
+The [edition 1 audit and review](../../evals/references/phrases-v1/review.md) records the
+synthetic grants, case splits, witness format and independent inspection. Run
+`node evals/references/phrase-benchmark.mjs` before comparing any mapper. A successful
+audit establishes a consistent key. Mapper accuracy requires a separate evaluation.
+
 ## Delivery
 
 Follow the [CLI integration plan](cli-ideas.md#reference-lookup-across-the-cli). The proposed `interpret` action takes one phrase as JSON. The session resolves it for every caller. Scripts can continue to supply structured searches directly.
@@ -163,3 +168,5 @@ The [workflow tracker](https://github.com/kimgranlund/stemma-project/issues/814)
 - **2026-12-22.** Reuse the vocabulary and require an explicit witness for each modifier (#814). This preserves the difference between a curl on one ending and a curl elsewhere on the same numeral.
 - **2026-12-22.** Define upper and lower by geometry in version 1. Reserve anatomical roles for reviewed evidence because an opaque id or a box cannot establish the role.
 - **2026-12-22.** Keep mapping read-only and bound the whole answer in bytes. Require fresh permission checks when resolving a citation. The small representation can be rebuilt and never replaces the full record.
+
+- **2026-12-22.** Freeze synthetic English requests and confirmed evidence separately from the installed collection (#819). Keep paraphrases of each normalized request together. Publish corrections as a new evaluation version.

@@ -109,6 +109,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `parts.test.js` | Named parts in skeletons (src/core/parts.js, docs/design/glyph-creation.md "Parts"): a skeleton refers to a stem, a bar with its spur, an arch, a bowl, a diagonal leg, a diagonal, … |
 | `pathOrder.test.js` | Masters beyond two: a one-master path-order repair (setPathOrder, a layer-wide renamePoints and the landmarks report that proposes them), on a three-master font whose default sits … |
 | `pathops.test.js` | Tests `src/core/model.js`, `src/core/geometry.js`, `src/core/checks.js`. |
+| `phraseSuite.test.js` | Sealed numeral phrases (#819). |
 | `pipeline.test.js` | Pipes, sequences and set algebra on the command line (src/agent/pipeline.js, docs/design/cli-ideas.md section 2). |
 | `plan.test.js` | --plan and the diff format (docs/design/cli-ideas.md, section 3): a plan runs the line, prints what it would change by stable id and keeps nothing: no $p number, no undo step, no … |
 | `policy.test.js` | The caller policy table (src/core/policy.js): what each kind of caller gets for each kind of act. |
