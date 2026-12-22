@@ -255,7 +255,7 @@ export const COMMAND_TABLE = {
   metrics({ t, rest }) {
     // metrics [o,n|all] [--master Bold]: advance width, sidebearings and bounds of any glyph
     const { value: master, rest: names } = namedOption(rest, 'master');
-    return t.metrics(names ? glyphWords(names) : undefined, master ? { master } : {});
+    return t.metrics(!names ? undefined : wordsOf(names).some((w) => w.quoted) ? glyphWords(names) : names, master ? { master } : {});
   },
   kerning({ t, rest }) {
     // kerning [T odieresis | W] [--master Bold]: why a pair has its value, a glyph's groups, or every group

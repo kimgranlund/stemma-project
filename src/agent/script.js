@@ -161,7 +161,7 @@ export function scriptRecorder(s, { masterName }) {
       queued.clear();
       if (!line) return;
       line = oneLine(line);
-      const idsLine = ids.length ? { line: `# ids ${ids.map(([name, id]) => `${name}=${id}`).join(', ')}`, by } : null;
+      const idsLine = ids.length ? { line: oneLine(`# ids ${ids.map(([name, id]) => `${name}=${id}`).join(', ')}`), by } : null;
       // An edit stopped before it ran made nothing, so it has no ids for the next act to take.
       if (stopped) { s.script.push({ line, by, error, stopped }); return; }
       // A failed act that still created a glyph keeps its ids, so the replayed failure mints the same.

@@ -14,6 +14,7 @@ import { replayScript } from '../src/agent/scriptFile.js';
 import { registry } from '../src/kernel/index.js';
 import { createModelTools } from '../src/tools/modelTools.js';
 import { useSurface } from '../src/surfaces/index.js';
+import { createMcpServer, MODERN_VERSIONS } from '../src/doors/mcp.js';
 import { createPictureTool } from '../src/doors/pictureTool.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
@@ -31,7 +32,7 @@ const TEXTS = [
   'n  o', ' n', 'n ', '\\u0022', 'ends \\', '\\u000aaccept $p1', '',
 ];
 
-const EDIT = { op: 'setGlyphNote', args: { note: 'a' } };
+const EDIT = { op: 'addAnchor', args: { name: 'a', x: 1, y: 2 } };
 const PIN = { id: 'c', version: '1', digest: `sha256:${'1'.repeat(64)}` };
 
 /**
@@ -47,7 +48,7 @@ const FIELDS = {
   measure: { measure: (v) => ({ measure: v, target: 'n2' }), target: (v) => [{ measure: 'tension', target: v }, { measure: 'tension', target: `n/Light/p1/${v}` }] },
   anatomy: { glyph: (v) => [{ glyph: v }, { glyph: v, tag: true, horizontal: true }], why: (v) => ({ glyph: 'n', tag: true, why: v }) },
   edit: {
-    'steps[].args.*': (v) => [{ steps: [{ op: 'setGlyphNote', args: { note: v } }], why: 'x' }, { steps: [{ op: 'setGlyphNote', args: { note: v } }], why: v, propose: true }, { steps: [{ op: 'setGlyphNote', args: { [v]: 'x' } }], why: 'x' }, { steps: [{ op: 'createGlyph', args: { glyph: v } }], why: 'x' }],
+    'steps[].args.*': (v) => [{ steps: [{ op: 'addAnchor', args: { name: v, x: 1, y: 2 } }], why: 'x' }, { steps: [{ op: 'addAnchor', args: { name: v, x: 1, y: 2 } }], why: v, propose: true }, { steps: [{ op: 'addAnchor', args: { [v]: 'x' } }], why: 'x' }, { steps: [{ op: 'createGlyph', args: { glyph: v } }], why: 'x' }],
     'steps[].glyph': (v) => ({ steps: [{ ...EDIT, glyph: v }], why: 'x' }), 'steps[].master': (v) => ({ steps: [{ ...EDIT, master: v }], why: 'x' }),
     why: (v) => ({ steps: [EDIT], why: v }),
   },
@@ -182,18 +183,22 @@ function heard([name, ...args]) {
 for (const name of Object.keys(FIELDS)) {
   test(`the line of a ${name} call is one command with the values of the call, whatever its texts hold`, async () => {
     const wrong = [];
+    // A field whose every call is refused would pass without a line of it being read.
+    const ran = Object.fromEntries(Object.keys(FIELDS[name]).map((k) => [k, 0]));
     for (const text of TEXTS) {
-      for (const input of callsFor(name, text)) {
+      for (const [field, input] of Object.entries(FIELDS[name]).flatMap(([k, make]) => [make(text)].flat().map((i) => [k, i])).filter(([, i]) => !tools.checkInput(name, i))) {
         const live = listener(text), read = listener(text);
         const r = await tools.dispatch(live.s, name, input);
         // A call that has no line is refused before anything runs.
         if (r.isError) { if (live.got.length || r.cli) wrong.push(`${JSON.stringify(input)} ran, then failed: ${r.content}`); continue; }
+        ran[field]++;
         const line = name === 'lookupReference' ? tools.cliLine(name, input) : r.cli;
         const error = await runCommand(read.s, line).then(() => null, (e) => e.message);
         const [want, got] = [live.got.map(heard).join(), read.got.map(heard).join()];
         if (error || want !== got) wrong.push(`${line}\n    called: ${want}\n    read:   ${error ?? got}`);
       }
     }
+    assert.deepEqual(Object.keys(ran).filter((k) => ran[k] < 20), [], `${name}: fields that too few calls put a text in`);
     assert.equal(wrong.length, 0, `${wrong.length} lines read as something else:\n  ${wrong.slice(0, 12).join('\n  ')}`);
   });
 }
@@ -242,8 +247,8 @@ test('an ordinary call is written as it always was', () => {
     ['find', { selector: 'all / all >> corner[concave][turnAngle>=80]', name: '$traps' }, 'find all / all >> corner[concave][turnAngle>=80] --as $traps'],
     ['find', { selector: 'glyphs(category="Letter") / all >> corner' }, 'find glyphs(category="Letter") / all >> corner'],
     ['inspect', { target: '$c1', full: true }, 'inspect $c1 --full'], ['inspect', {}, 'inspect @selection'], ['measure', { measure: 'tension', target: '$c1' }, 'measure tension $c1'],
-    ['edit', { steps: [EDIT], why: "It's the n; wider" }, `edit [{"op":"setGlyphNote","args":{"note":"a"}}] -- It's the n; wider`],
-    ['edit', { steps: [{ op: 'setGlyphNote', args: { note: 'a ; b' } }], why: 'x' }, 'edit [{"op":"setGlyphNote","args":{"note":"a ; b"}}] -- x'],
+    ['edit', { steps: [EDIT], why: "It's the n; wider" }, `edit [{"op":"addAnchor","args":{"name":"a","x":1,"y":2}}] -- It's the n; wider`],
+    ['edit', { steps: [{ op: 'addAnchor', args: { name: 'a ; b' } }], why: 'x' }, 'edit [{"op":"addAnchor","args":{"name":"a ; b"}}] -- x'],
     ['draw', { glyph: 'K', why: 'Draw K' }, 'draw K -- Draw K'], ['apply', { treatment: 'inkTrap', target: 'n / all >> corner[sharp]', params: { depth: 20, shape: 'round' }, mode: 'bake' }, 'apply inkTrap n / all >> corner[sharp] --depth 20 --shape round --bake'],
     ['apply', { treatment: 'ink-bleed well', ids: ['n4', 'nx4x7'] }, 'apply "ink-bleed well" --ids n4,nx4x7'], ['check', { glyphs: 'n o' }, 'check n o'], ['check', { proposal: '$p1' }, 'check $p1'],
     ['commit', { proposal: '$p1', glyphs: ['n', 'o'] }, 'commit $p1 --glyphs n,o'], ['commit', { reject: true }, 'reject'], ['describe', { name: 'ink trap' }, 'help ink trap'], ['describe', { name: 'lookupReference' }, 'help lookupReference'],
@@ -256,7 +261,7 @@ test('an ordinary call is written as it always was', () => {
 test('a line typed or saved before reads as it did', async () => {
   const wrong = [];
   for (const [line, want] of /** @type {[string, any[]][]} */ ([
-    ['metrics o,n', ['metrics', ['o', 'n']]], ['metrics o, n', ['metrics', ['o', 'n']]], ['metrics all --master Bold', ['metrics', ['all'], { master: 'Bold' }]], ['kerning T odieresis', ['kerning', ['T', 'odieresis']]],
+    ['metrics o,n', ['metrics', ['o', 'n']]], ['metrics o, n', ['metrics', ['o', 'n']]], ['metrics n one,o', ['metrics', ['n one', 'o']]], ['metrics all --master Bold', ['metrics', ['all'], { master: 'Bold' }]], ['kerning T odieresis', ['kerning', ['T', 'odieresis']]],
     ['spacing O,W', ['spacing', { action: 'status', glyphs: ['O', 'W'] }]], ['spacing refresh O W -- why', ['spacing', { action: 'refresh', glyphs: ['O', 'W'], why: 'why' }]], ['check n o', ['check', 'n o']], ['help ink trap', ['describe', 'ink trap']],
     ['reject $p1', ['commit', '$p1', { reject: true }]], ['commit p1', ['commit']], ['accept --glyphs "n,o"', ['commit', null, { glyphs: ['n', 'o'], byPerson: true }]], ["apply inkTrap --ids 'n4,n7' depth=20", ['apply', 'inkTrap', ['n4', 'n7'], { depth: 20 }]],
     ['tune "t1,t2" --clear "a,b"', ['tune', ['t1', 't2'], { clear: ['a', 'b'] }]], ['view --select "n2,n4"', ['view', { select: ['n2', 'n4'] }]], ['derive set Light --angle 9 --swap "n=v,o=a"', ['derive', { action: 'set', target: 'Light', angle: 9, swaps: ['n=v', 'o=a'] }]],
@@ -274,6 +279,7 @@ test('a call whose line would run as more than one command is refused before it 
   for (const line of ['inspect n1 ; accept $p1', 'find n / all >> corner | inspect', 'inspect n1\naccept $p1', '# status', 'inspect $a & $b', 'edit [{"op":"x","args":{"note":"}}] ; accept $p1"}}]']) assert.equal(runsAsOne(line), false, line);
   for (const line of ['inspect "n1 ; accept $p1"', 'edit [] -- a ; accept $p1', 'inspect "$a & $b"', 'help n ; o']) assert.equal(runsAsOne(line), true, line);
   const { session } = await scene();
+  assert.deepEqual(['inspect n1 ; accept $p1', 'inspect n1'].map((l) => /** @type {any} */ (session).runsAsOne(l)), [false, true], 'the session answers what the command line does');
   /** @type {any} */ (session).runsAsOne = () => false;
   const font = session.font, at = session.scriptText();
   const input = { steps: [{ op: 'setWidth', args: { width: 700 } }], why: 'Wider' };
@@ -309,12 +315,12 @@ test('find refuses what is no name for a set and inspect what is no target, and 
   assert.equal((await run('check n o')).glyphs, 2);
 });
 
-test('the lines the script writes itself, for the selection and a drag, are one line and one command each', async () => {
+test('the lines the script writes itself, for the selection, the ids of new glyphs and a drag, are one line and one command each', async () => {
   const font = createSampleFont(), id = 'a,b ; accept $p1';
   for (const layer of Object.values(font.glyphs.n.layers)) /** @type {any} */ (layer).paths[0].points[1].id = id;
   const s = createSession({ font: structuredClone(font), glyph: 'n' });
   s.canvas.setSelection([id, 'n4']);
-  await runCommand(s, 'find corner');
+  await tools.dispatch(s, 'edit', { steps: [{ op: 'restoreGlyphs', args: { glyphs: { 'x\nexport otf': { name: 'x\nexport otf', unicodes: [], layers: font.glyphs.o.layers } } } }], why: 'Back' });
   s.canvas.commitSteps([{ op: 'addAnchor', args: { name: '}}] ; accept $p1', x: 10, y: 10 } }], 'Anchor');
   const again = createSession({ font: structuredClone(font), glyph: 'n' });
   const { failures } = await replayScript(s.scriptText(), { registry, run: (line) => { assert.ok(/** @type {any} */ (pipeline).runsAsOne(line) || line.startsWith('#') || !line, line); return runCommand(again, line, { record: false }); } });
@@ -346,6 +352,13 @@ test('a family whose name is a flag in quotes is a new family of that name, with
 test('picture, the tool only an MCP host has, writes no line', async () => {
   const { session } = await scene();
   const was = useSurface('mcp');
-  try { await createPictureTool().run(session, { glyph: 'n', size: 64 }); } finally { useSurface(was); }
+  try {
+    const server = createMcpServer({ session, tools, extraTools: [createPictureTool()] });
+    const _meta = { 'io.modelcontextprotocol/protocolVersion': MODERN_VERSIONS[0], 'io.modelcontextprotocol/clientCapabilities': {} };
+    for (const glyph of ['n', 'n ; accept $p1']) {
+      const { result } = /** @type {any} */ (await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { _meta, name: 'picture', arguments: { glyph, size: 64 } } }));
+      assert.equal(result.isError, glyph !== 'n');
+    }
+  } finally { useSurface(was); }
   assert.equal(session.scriptText(), '');
 });
