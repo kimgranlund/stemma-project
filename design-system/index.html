@@ -29,6 +29,7 @@
   <link rel="stylesheet" href="alternates.css">
   <link rel="stylesheet" href="accents.css">
   <link rel="stylesheet" href="shared.css">
+  <link rel="stylesheet" href="tension.css">
   <link rel="stylesheet" href="materials.css">
   <link rel="stylesheet" href="ownership.css">
   <link rel="stylesheet" href="surfaces.css">
@@ -41,7 +42,7 @@
       <a class="name" href="#top">Stemma</a>
       <nav aria-label="On this page">
         <a href="#proposal">Proposal</a><a href="#type-tools">Type tools</a><a href="#colour">Colour</a><a href="#ownership">Ownership</a><a href="#surfaces">Surfaces</a><a href="#type">Type &amp; space</a>
-        <a href="#kit">Library</a><a href="#states">States</a><a href="#keys">Keys</a><a href="#spacing">Spacing</a><a href="#kerning">Kerning</a><a href="#alternates">Alternates</a><a href="#accents">Accents</a><a href="#shared">Shared accents</a><a href="#controls">Controls</a><a href="#coordinates">Coordinates</a><a href="#inventory">Inventory</a><a href="#evidence">Evidence</a><a href="#identity">Identity</a><a href="#materials">Materials</a><a href="#origins">Origins</a>
+        <a href="#kit">Library</a><a href="#states">States</a><a href="#keys">Keys</a><a href="#spacing">Spacing</a><a href="#kerning">Kerning</a><a href="#alternates">Alternates</a><a href="#accents">Accents</a><a href="#shared">Shared accents</a><a href="#tension">Tension</a><a href="#controls">Controls</a><a href="#coordinates">Coordinates</a><a href="#inventory">Inventory</a><a href="#evidence">Evidence</a><a href="#identity">Identity</a><a href="#materials">Materials</a><a href="#origins">Origins</a>
       </nav>
       <label>Theme <select id="theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
       <a href="../">Open editor</a>
@@ -198,7 +199,7 @@
         <p>Pick a family and try a control on a sample font. Switch starting states or copy a link to the example.</p>
       </div>
       <div id="kit-demo"></div>
-      <div class="sources"><a href="#states">Compare states</a><a href="#spacing">Try All masters</a><a href="#kerning">Edit a pair</a><a href="#alternates">Trace alternates</a><a href="#accents">Move a component</a><a href="#shared">Trace an accent</a><a href="#controls">Control inspector</a><a href="#coordinates">Coordinate tests</a><a href="kit.js">Sheet source</a><a href="kit-check.mjs">Library checks</a></div>
+      <div class="sources"><a href="#states">Compare states</a><a href="#spacing">Try All masters</a><a href="#kerning">Edit a pair</a><a href="#alternates">Trace alternates</a><a href="#accents">Move a component</a><a href="#shared">Trace an accent</a><a href="#tension">Tune a curve</a><a href="#controls">Control inspector</a><a href="#coordinates">Coordinate tests</a><a href="kit.js">Sheet source</a><a href="kit-check.mjs">Library checks</a></div>
     </section>
 
     <section id="states" aria-labelledby="states-title">
@@ -437,6 +438,69 @@
       <p class="sh-note">The dashed line traces the original accent. Fields edit Bold. All masters applies the same change to Light. Decompose always affects both masters and is available here only on accents. Loading an example replaces your temporary edits.</p>
       <p class="sh-notice" role="status"></p>
       <div class="sources"><a href="#accents">Component anchors</a><a href="#coordinates">Coordinate tests</a><a href="../src/ui/panels/components.js">Components pane</a><a href="../src/ui/infoPanel.js">Info panel</a><a href="../src/ops/component.js">Decompose</a><a href="shared-host-check.mjs">Editor comparison</a></div>
+    </section>
+
+    <section id="tension" aria-labelledby="tn-title">
+      <div class="kicker">04 / Curve tension</div>
+      <div class="heading">
+        <h2 id="tn-title">How heavy is the curve?</h2>
+        <p>Adjust the two handles at the top right of a Bold <b>o</b>. The endpoints and inner contour stay put. Watch how much ink the diagonal crosses.</p>
+      </div>
+      <div class="state-bar">
+        <div class="tension-control" data-tn-slider></div>
+        <label><input type="checkbox" data-tn-all> All masters</label>
+        <label><input type="checkbox" data-tn-guides checked> Show construction</label>
+        <span>Edits <b data-tn-edits></b></span>
+        <button data-tn-undo>Undo</button>
+        <button data-tn-link>Copy proof link</button>
+      </div>
+      <div class="tn-art">
+        <div data-tn-glyph="bold">
+          <div class="tn-line"><h3>Bold</h3><span data-tn-status></span></div>
+          <svg viewBox="-20 -555 640 610" role="img"></svg>
+          <dl><div><dt>Ink at 45°</dt><dd data-tn-span></dd></div><div><dt>Change</dt><dd data-tn-delta></dd></div></dl>
+        </div>
+        <div class="tn-detail">
+          <div class="tn-line"><h3>Upper right</h3><span>Segment s8</span></div>
+          <svg viewBox="236 -557 386 350" role="img"></svg>
+          <dl><div><dt>Vertical handle</dt><dd data-tn-v></dd></div><div><dt>Horizontal handle</dt><dd data-tn-h></dd></div></dl>
+        </div>
+      </div>
+      <p class="tn-result" role="status"></p>
+      <div class="tn-compare">
+        <div>
+          <h3>One letter, three weights</h3>
+          <div class="tn-samples"></div>
+          <p>Try either ratio or choose <b>Original</b> to reset. The dashed curve traces the starting outline. The diagonal measures the ink between contours in font units.</p>
+        </div>
+        <div>
+          <h3>Compare masters</h3>
+          <div data-tn-glyph="light">
+            <svg viewBox="-20 -555 600 610" role="img"></svg>
+            <div><b>Light</b><p data-tn-light></p><p data-tn-scope></p></div>
+          </div>
+          <p>Drag to preview. Release to commit or press Escape while focused to cancel. Turn on <b>All masters</b> before editing to apply the same ratio in Light.</p>
+        </div>
+      </div>
+      <details class="tn-code">
+        <summary>Use this curve from the CLI or a function</summary>
+        <p data-tn-caption></p>
+        <div class="tn-line"><h3>CLI</h3><button data-tn-copy="cli">Copy command</button></div>
+        <pre><code data-tn-cli></code></pre>
+        <p>Run from the repository root. The first line creates a fresh sample in a temporary folder. The second edits and measures it in memory. Add <b>--save</b> to write the edit to that sample.</p>
+        <div class="tn-line"><h3>Session function</h3><button data-tn-copy="js">Copy function call</button></div>
+        <pre><code data-tn-js></code></pre>
+        <p>Use a local editing session on the sample. In another font, find the segment ID first. MCP submits the edit for review. The slider covers 0.30 to 1.00. The operation accepts 0.05 to 1.00.</p>
+        <div class="tn-line"><h3>Measure the Bold diagonal in JavaScript</h3><button data-tn-copy="measure">Copy measurement</button></div>
+        <pre><code data-tn-measure>const { inkRunsAlong } = await import('./src/measure/ink.js');
+const layer = session.font.glyphs.o.layers['m-bold'];
+const runs = inkRunsAlong(layer, { angle: 45, through: [300, 250] });
+const [from, to] = runs.find(([start]) => start >= 0);
+console.log((to - from).toFixed(1));</code></pre>
+        <p>The CLI reads handle tension. This function measures ink along a line through the center of the sample. It reads the committed outline.</p>
+      </details>
+      <p class="tn-notice" role="status"></p>
+      <div class="sources"><a href="#shared">Shared accents</a><a href="#coordinates">Coordinate tests</a><a href="../src/canvas/tensionControl.js">Tension control</a><a href="../src/ops/handle.js">Handle operations</a><a href="../src/measure/ink.js">Ink measurement</a><a href="tension-sample.mjs">CLI sample</a><a href="tension-host-check.mjs">Editor comparison</a></div>
     </section>
 
     <section id="controls" aria-labelledby="controls-title">

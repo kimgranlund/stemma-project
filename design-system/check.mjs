@@ -10,6 +10,8 @@ import { checkInputs } from './kit-inputs-check.mjs';
 import { checkShell } from './kit-shell-check.mjs';
 import { checkDrawing } from './kit-drawing-check.mjs';
 import { checkKeyHosts } from './keys-host-check.mjs';
+import { checkTension } from './tension-check.mjs';
+import { checkTensionHosts } from './tension-host-check.mjs';
 import { checkShared } from './shared-check.mjs';
 import { checkSharedHosts } from './shared-host-check.mjs';
 import { checkAccents } from './accents-check.mjs';
@@ -158,7 +160,8 @@ try {
   await checkAlternatesHosts(browser, base);
   await checkAccentsHosts(browser, base);
   await checkSharedHosts(browser, base);
-  for (const check of [checkInputs, checkShell, checkDrawing, checkStates, checkRoutes, checkKeys, checkSpacing, checkKerning, checkAlternates, checkAccents, checkShared]) {
+  await checkTensionHosts(browser, base);
+  for (const check of [checkInputs, checkShell, checkDrawing, checkStates, checkRoutes, checkKeys, checkSpacing, checkKerning, checkAlternates, checkAccents, checkShared, checkTension]) {
     const page = await browser.newPage();
     await check(page, base);
     await page.close();

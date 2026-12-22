@@ -18,6 +18,7 @@ export const runtime = [
   'spacing.js', 'spacing.css', 'kerning.js', 'kerning.css',
   'alternate-sample.js', 'alternates.js', 'alternates.css',
   'accent-sample.js', 'accents.js', 'accents.css', 'shared.js', 'shared.css',
+  'tension.js', 'tension.css', 'tension-proof.js',
   'keys.js', 'keys.css', 'key-sample.html', 'key-sample.js',
   'states.js', 'states.css', 'key-routes.js', 'key-routes.css', 'state-proofs.js', 'state-matrix.js',
   'kit-inputs.js', 'kit-inputs.css', 'kit-shell.js', 'kit-shell.css', 'kit-drawing.js', 'kit-drawing.css',
