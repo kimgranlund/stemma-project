@@ -100,6 +100,8 @@ The skill's other patterns (listbox, combobox, slider, dialog, tooltip…) have 
 
 ## Decisions
 
+- **2026-12-22. Guide links replay edit order.** Two moves can produce identical outlines while leaving different edits available to undo. The five cases in `design-system/review.js` start from a sample font and replay known steps. The card tracker supplies the outcome and the drawing supplies the measurements. The guide shows Decisions inline beside the letter, then returns to Chat for recovery. The editor keeps its tab behaviour. The guide compares the same controls in both hosts at three pane widths.
+
 - **2026-12-22. The design system guide uses a disposable editor session.** The example in `design-system/index.html` mounts the canvas renderer, chat card and Decisions panel on one sample font. A second sample demonstrates presence independently. Both use production styles. The guide owns the surrounding layout, simulated input and explanatory copy. Its theme has no storage and its examples have no gateway. A difference between the two action labels stays visible until a product decision changes it. Kim chose to use the editor as evidence and leave the identity open. The File menu is an observed use of the name.
 
 - **2026-12-21. Which answers a presence mark shows (#744, Kim's answers).** Kim took the recommended option on all three questions of #744.
