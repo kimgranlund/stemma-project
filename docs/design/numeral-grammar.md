@@ -67,6 +67,40 @@ The parser produces a discriminated result. Only `find` and `compare` reach look
 
 Version the parser rules independently of the vocabulary. Preserve canonical ids across parse, validation, worker transport, evidence and inspection. Pass the normalized request alongside the collection pin (id, version, digest), vocabulary revision, grammar revision and current project revision. A cache key also includes method and index revisions, review mode and limit. Treat these revisions as opaque. Scope the snapshot to the active project, source permissions and review state. Recompile after a vocabulary or grammar change. Never silently substitute a collection.
 
+## Validated wire formats
+
+The [reference module](../../src/reference/index.js) exports synchronous checks for decoded JSON. Each returns true or throws an error carrying `code`, `field` and `next`. They never search, interpret a phrase, enqueue words or edit. Run `checkReferencePhrase(text)` on the original input before parsing. Run `checkReferenceRequest(value, vocab)` on the resulting object. Fields are closed for each intent. In addition to `schema` and `intent`, numeral requests carry the following fields.
+
+| Intent | Fields |
+|---|---|
+| find, compare | `digits`, `scope`, `predicates` as above |
+| define | `concept` |
+| edit | `treatment`, `digit`, `executed` |
+| clarify | `span` as a half-open pair of offsets into the original JS string, `reason`, `choices` as zero to eight distinct strings |
+| unsupported | `constraint` as a nonempty string |
+
+The parser checks span boundaries against the original phrase locally. Offset units are UTF-16 code units. Keep the original text outside the normalized request.
+
+Pass `checkReferenceAnswer(answer, expected, vocab)` a separate, trusted binding. It contains `request`, `mode` (`confirmed` or `includeProposals`), `limit` (1–10) and `snapshot`. The snapshot contains a `collection` pin with `id`, `version` and `digest`, plus opaque strings for `project`, `projectRevision`, `vocabulary`, `grammar`, `permissions`, `review`, `method` and `index`. An answer repeats these four binding fields and adds the following.
+
+- `schema` selects the matching answer version. `confirmed` and `proposals` are arrays of complete groups. `unresolved` and `missing` are arrays of short constraint or coverage references. `cursor` is null at the end.
+- A group carries one snapshot-local `instance` reference and one ordered `hits` entry per target. Each detail hit carries `digit`, `sourceId`, `locatorId`, `occurrenceId`, identity `basis` and `status`, plus ordered `witnesses`. Each witness carries `requested`, `actual`, `state`, `partId`, `basis`, `status` and any requested `position`. A null part names the whole occurrence.
+- The only admissible bases are judged and measured. Proposals must contain a pending reading. All other readings must be accepted. Only an accepted group can claim absence. The producer resolves current revisions, disputes, geometry, source permissions and instance compatibility before projecting these ids. The validator can check the internal consistency of these claims. It cannot establish that a locator proves them.
+- An optional measured witness summary carries `kind`, positive `value`, `unit`, `method` and `version`. Use `ballToStroke` in `ratio` for a ball terminal or `linePitch` in `px` or `fontUnit` for line fill. Keep the original samples at the cited part.
+- For a failed call return only `schema` and `diagnostic` with `code`, `field` and `next`. Pass null for the expected binding if no request could be formed. A known version can carry a new diagnostic code. Both branches count every byte of minified JSON. Measure a CLI or MCP wrapper separately.
+
+For continuation the host stores an immutable copy of the binding plus `session` and the opaque `cursor`. Resolve that token locally and run `checkReferenceCursor(token, stored, current, vocab)` against the active binding plus session. Session tokens never belong in a durable citation. The [contract tests](../../test/referenceContracts.test.js) exercise these records across serialization.
+
+### Character subjects
+
+Typed `character-request/2` and `character-answer/2` replace `digits` with `subjects` and `digit` with `subject`. Use `checkReferenceSubject(value)` for any of the following.
+
+- `{"kind":"scalar","value":"A"}` preserves one Unicode scalar, including space or a supplementary character.
+- `{"kind":"sequence","value":"A\u0301"}` preserves two or more scalars in order, without folding case or normalizing. Detail evidence must also carry `shaping` with script, language, direction, feature settings and ordered output `glyphs` from a single file, face and axis setting.
+- A `glyph` carries `fileDigest`, `faceIndex`, `glyphId` and explicit `axes`. Glyph zero is reserved for inventory. Each glyph id and any private-use meaning stays local to its source.
+
+The additional `coverage` intent takes one scalar or scoped glyph in `subjects`. Its hits carry only `subject`, `sourceId`, `locatorId`, a scoped glyph `mapping` and an `empty` flag. Aliases retain separate subjects even if they share a mapping. Neither a mapping nor an empty outline proves a visible detail. Runtime shaping, observation versioning and character lookup remain in [#836](https://github.com/kimgranlund/stemma-project/issues/836). The current observation format and English grammar still cover digits.
+
 ## How to prove a match
 
 Evaluate only the latest revision for each identity and subject/concept pair. Require an accepted, undisputed measured or judged digit and matching claims. A newer pending, rejected or disputed revision blocks the old one. Source statements alone never confirm. For a broader positive term, enumerate eligible descendants with the installed taxonomy, confirm the **actual** id and cite both requested and observed ids. A parent reading cannot establish a particular child.
@@ -121,6 +155,8 @@ Follow the [CLI integration plan](cli-ideas.md#reference-lookup-across-the-cli).
 The [workflow tracker](https://github.com/kimgranlund/stemma-project/issues/814) owns the live issue graph. Define the shared contract first. Freeze the corpus before implementing the parser. Build the worker binding against #795 and the compact projection against #794 in parallel once their inputs exist. Verify all three together before extending #796. This keeps structured lookup independently deliverable.
 
 ## Decisions
+
+- **2026-12-22.** Validate the transport-independent envelopes and session bindings in #818. Keep numeral version 1 readable and define a separate typed character version so coverage, shaping provenance and reviewed details stay distinct.
 
 - **2026-12-22.** Route English through the same read-only command as typed lookup (#824). Keep language out of the shell parser and verify the same evidence across callers.
 

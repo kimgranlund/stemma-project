@@ -29,10 +29,14 @@ Reference images: read a picture, calibrate it to font units, trace it to polygo
 | `pool.js` | Several copies of each letter in a lettering piece, pooled and scored against the drawing (docs/design/lettering-seeds.md, "Score and fit"). |
 | `raster.js` | Rasterizing an outline onto a reference image's pixel grid, so the two can be compared pixel for pixel. |
 | `record.js` | The reference record, specimen-record/1 (docs/design/specimen-ingestion.md): what a specimen page shows, as data with its provenance. |
+| `referenceAnswer.js` | Compact evidence on the wire (#818). |
+| `referenceFields.js` | Closed records for the mapper's wire values. |
+| `referenceRequest.js` | Validate normalized inputs for #818. |
 | `rubric.js` | Rubric scoring for a specimen (docs/design/specimen-ingestion.md): each category gives a position on its scale (what the design is) and a quality grade from 0 to 4 (how well it is … |
 | `search.js` | Search checked observations for reviewed details (#795). |
 | `specimen.js` | Specimen pages: split a page (a Behance or foundry specimen, a long screenshot or a single sheet) into its panels, read each panel's ink against its own background, and isolate … |
 | `strokes.js` | The stroke reader (docs/design/reference-images.md, issue #339): a reference's ink read as the strokes a letterer drew, not as its edge. |
+| `subjects.js` | Exact subjects for reference lookup. |
 | `traits.js` | Traits of isolated glyphs: what each one measures (size, proportion, strokes, contrast) and the details that set a design apart: the shape of its detached parts (the dot of an i … |
 
 <!-- end of generated part -->
