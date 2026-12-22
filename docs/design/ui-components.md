@@ -100,6 +100,10 @@ The skill's other patterns (listbox, combobox, slider, dialog, tooltip…) have 
 
 ## Decisions
 
+- **2026-12-22. Compare a component across its hosts.** The [library](../../design-system/kit.js) follows Noise’s arrangement by host and state. Reuse the editor field mounts, decision cards and guide toolbar specimen. A link names a starting example because a typed draft can contain arbitrary project data. Preserve the observed difference between clearing Y in Selection and in pinned Info. The [checks](../../design-system/kit-check.mjs) compare the stored coordinate and the next Undo in both places.
+
+- **2026-12-22. Make the proposal printable as a study.** [Sixty units](../../design-system/materials.js) runs the same edit as the proposal chapter in its own sample session. Match the applied points by ID and verify Undo before drawing. The [six treatments](../../design-system/plates.js) share one timeline so changes of crop and stock keep the chosen frame. The guide labels them as studies. Editor surfaces and the approved signature retain their own rules.
+
 - **2026-12-22. Bring the name closer to Two peaks.** Kim asked for a tighter gap after seeing the SemiBold pairing. Move the name left by 7 units in the full [logo](../../design-system/identity.js) and 1.25 px in the compact version. Trim the same amount from the right edge of each SVG to preserve the outer margins. Keep the symbol and letterforms unchanged.
 
 - **2026-12-22. Increase the Stemma wordmark to Inter SemiBold.** Kim asked for a bolder name. The [guide](../../design-system/index.html#identity) steps from weight 500 to 600 in the header, proofs and downloads. Keep the Two peaks symbol, type sizes, placement and pair adjustments. Both settings use the new weight’s own letter widths.

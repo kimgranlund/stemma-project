@@ -42,13 +42,13 @@ export function mountCoordinates(root) {
   let dispose = [];
   function reset() {
     for (const stop of dispose) stop();
-    dispose = Array.from(root.querySelectorAll('[data-coordinate]'), mountPane);
+    dispose = Array.from(root.querySelectorAll('[data-coordinate]'), host => mountPane(host));
   }
   root.querySelector('[data-reset-coordinates]').onclick = reset;
   reset();
 }
 
-function mountPane(host) {
+export function mountPane(host, prefix = 'coordinate') {
   const kind = host.dataset.coordinate;
   const selection = kind === 'selection';
   const title = selection ? 'Selection inspector' : 'Pinned Info footer';
@@ -81,7 +81,7 @@ function mountPane(host) {
   const panel = get('[data-panel]');
   const mount = selection ? mountInspector : mountInfo;
   const unmount = mount({ root: panel, ui, session, measure: measureLayer });
-  const stage = createStage(get('svg'), { idPrefix: 'coordinate-' + kind + '-' });
+  const stage = createStage(get('svg'), { idPrefix: prefix + '-' + kind + '-' });
   const view = createView({ zoom: 0.22, tx: 25, ty: 143 });
   const undo = get('[data-undo]');
   undo.onclick = () => session.tools.history('undo');

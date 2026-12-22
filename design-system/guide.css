@@ -6,7 +6,7 @@ body { height: auto; display: block; background: var(--ground-face); }
   display: flex; align-items: center; gap: var(--gap-groups);
 }
 .mast .wrap { min-height: calc(var(--header-h) + var(--gap-groups)); font-size: var(--text-read); }
-nav { margin-inline-end: auto; gap: var(--page-inset); }
+nav { margin-inline-end: auto; gap: var(--gap-grouped) var(--gap-groups); }
 .mast label, .legend span, .icons > span { gap: var(--gap-grouped); }
 a { color: inherit; text-underline-offset: .24em; text-decoration-color: var(--line-strong); }
 a:hover, a:focus-visible { color: var(--accent-text); text-decoration: underline; }

@@ -17,6 +17,8 @@
   <link rel="stylesheet" href="evidence.css">
   <link rel="stylesheet" href="type-tools.css">
   <link rel="stylesheet" href="identity.css">
+  <link rel="stylesheet" href="kit.css">
+  <link rel="stylesheet" href="materials.css">
   <script type="module" src="guide.js"></script>
 </head>
 <body id="top">
@@ -25,7 +27,7 @@
       <a class="name" href="#top">Stemma</a>
       <nav aria-label="On this page">
         <a href="#proposal">Proposal</a><a href="#type-tools">Type tools</a><a href="#colour">Colour</a><a href="#type">Type &amp; space</a>
-        <a href="#controls">Controls</a><a href="#coordinates">Coordinates</a><a href="#inventory">Inventory</a><a href="#evidence">Evidence</a><a href="#identity">Identity</a><a href="#origins">Origins</a>
+        <a href="#kit">Library</a><a href="#controls">Controls</a><a href="#coordinates">Coordinates</a><a href="#inventory">Inventory</a><a href="#evidence">Evidence</a><a href="#identity">Identity</a><a href="#materials">Materials</a><a href="#origins">Origins</a>
       </nav>
       <label>Theme <select id="theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
       <a href="../">Open editor</a>
@@ -155,8 +157,18 @@
       </div>
     </section>
 
-    <section id="controls" aria-labelledby="controls-title">
+    <section id="kit" aria-labelledby="kit-title">
       <div class="kicker">04 / Components</div>
+      <div class="heading">
+        <h2 id="kit-title">Component library</h2>
+        <p>Compare the same control in different places. Follow a Y value from the field to the outline, then undo the change.</p>
+      </div>
+      <div id="kit-demo"></div>
+      <div class="sources"><a href="#controls">Control inspector</a><a href="#coordinates">Coordinate tests</a><a href="kit.js">Sheet source</a><a href="kit-check.mjs">Library checks</a></div>
+    </section>
+
+    <section id="controls" aria-labelledby="controls-title">
+      <div class="kicker">04.1 / Components</div>
       <div class="heading">
         <h2 id="controls-title">Inspect a control</h2>
         <p>Find an action by name or task. Try it here without changing the proposal above.</p>
@@ -280,7 +292,7 @@
         <p class="identity-story">Two peaks</p>
         <p>Each peak is a point that pulls the S into shape. Turn the upper bow halfway around the centre ring and it becomes the lower bow.</p>
         <p>The wordmark sets Stemma in Inter SemiBold. Its capital S sits beside the drawn S. The closer spacing between the two m’s keeps the six stems together.</p>
-        <div class="sources"><a href="identity.js">Drawing source</a><a href="../docs/design/ui-components.md">Decision</a></div>
+        <div class="sources"><a href="#materials">Explore materials</a><a href="identity.js">Drawing source</a><a href="../docs/design/ui-components.md">Decision</a></div>
       </div>
       <div>
         <div class="identity-bar">
@@ -319,8 +331,18 @@
       </div>
     </section>
 
+    <section id="materials" aria-labelledby="materials-title">
+      <div class="kicker">09 / Materials &amp; motion · Study</div>
+      <div class="heading">
+        <h2 id="materials-title">Sixty units</h2>
+        <p>Raise the shoulder of a Bold n. The same two points and four handles leave six different impressions.</p>
+      </div>
+      <div id="press"></div>
+      <div class="sources"><a href="#proposal">Try the proposal</a><a href="#kit">Inspect Y</a><a href="review.js">Sample edit</a><a href="plates.js">Drawing source</a><a href="materials-check.mjs">Proof checks</a></div>
+    </section>
+
     <section id="origins" class="chapter">
-      <div><div class="kicker">09 / History</div><h2>Origins</h2></div>
+      <div><div class="kicker">10 / History</div><h2>Origins</h2></div>
       <div>
         <p class="lead">How the editor’s interface and Stemma’s identity took shape.</p>
         <p class="download-note">Open the dated studies and decisions for the original context.</p>

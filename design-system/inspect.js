@@ -6,7 +6,7 @@ const root = byId('specimen');
 const search = byId('find-control');
 const notice = byId('inspect-notice');
 const widths = [['360', '360 px'], ['280', '280 px'], ['480', '480 px']];
-const controls = {
+export const controls = {
   undo: {
     name: 'Undo', host: 'Chat card', terms: 'reverse proposal restore change history later edits undo later move replay edit',
     purpose: 'The card can reverse its own proposal only while it is the newest edit. Compare the same shoulder at 585 after two different sequences.',
@@ -69,11 +69,17 @@ const controls = {
 };
 
 let id, state, extra, dispose, frame;
-function address() {
+function address(preserve = false) {
   const url = new URL(location.pathname, location.origin);
   const review = reviewParam();
   if (review) url.searchParams.set('example', review);
   url.searchParams.set('control', [id, state, extra].filter(Boolean).join('.'));
+  if (preserve) {
+    const params = new URL(location.href).searchParams;
+    for (const name of ['kit', 'plate']) {
+      if (params.has(name)) url.searchParams.set(name, params.get(name));
+    }
+  }
   url.hash = 'controls';
   return url;
 }
@@ -111,7 +117,7 @@ function choose(key, variant = controls[key].states[0][0], { keep = false, save 
       if (!preserve) (root.querySelector(controls[next].part) ?? root.querySelector('button') ?? byId('variants').querySelector('[aria-pressed=true]')).focus();
     });
   }
-  if (save && address().href !== location.href) history.pushState(null, '', address());
+  if (save && address(true).href !== location.href) history.pushState(null, '', address(true));
   updateLink();
   schedule();
 }
@@ -144,7 +150,7 @@ function filter() {
   byId('inspection').hidden = !matches.length;
   if (id && matches.length && !matches.includes(id)) {
     choose(matches[0], undefined, { save: false });
-    history.replaceState(null, '', address());
+    history.replaceState(null, '', address(true));
   }
 }
 
@@ -232,10 +238,10 @@ export function mountInspector() {
   document.addEventListener('click', event => {
     const link = event.target.closest('a[href^="?control="]');
     if (!link || link.closest('#evidence') || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-    const [key, variant] = new URL(link.href).searchParams.get('control').split('.');
+    const [key, variant, detail] = new URL(link.href).searchParams.get('control').split('.');
     event.preventDefault();
     clear();
-    choose(key, variant);
+    choose(key, variant, { detail });
     byId('matches').querySelector('[aria-pressed=true]').focus({ preventScroll: true });
     byId('controls').scrollIntoView();
   });
