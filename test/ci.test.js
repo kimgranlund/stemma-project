@@ -4,7 +4,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, readdir, writeFile, mkdir, cp } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, writeFile, mkdir, cp, rm } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
@@ -420,6 +420,38 @@ test('stemma proof draws what differs from a second checkout as SVG, before and 
   assert.equal(spawnSync(process.execPath, [BIN, 'proof', folder], { encoding: 'utf8' }).status, 2, 'proof needs --against');
   assert.deepEqual(await snapshot(folder), branch);
   assert.deepEqual(await snapshot(base), checkout);
+});
+
+test('stemma eval and stemma proof say what they found on opening, on stderr and once, and stdout stays as it was (#731)', async (t) => {
+  const repo = await mkdtemp(join(tmpdir(), 'stemma-ci-found-'));
+  t.after(() => rm(repo, { recursive: true, force: true }));
+  // o.glif holds n's id, as an editor that copies a glyph leaves it; the base checkout is the same folder.
+  const font = createSampleFont();
+  for (const [i, g] of Object.values(font.glyphs).entries()) /** @type {any} */ (g).id = `01MADJC70GSD1TRYG0AA8X000${i}`;
+  font.glyphs.o.id = font.glyphs.n.id;
+  await saveProject(createNodeFS(repo), font);
+  const folder = join(repo, 'StemmaTest.stemma'), base = join(repo, 'base', 'StemmaTest.stemma');
+  await cp(folder, base, { recursive: true });
+  await mkdir(join(folder, 'eval', 'cases'), { recursive: true });
+  const run = (/** @type {string[]} */ ...args) => spawnSync(process.execPath, [BIN, ...args], { encoding: 'utf8' });
+  const said = 'stemma: 1 glyph had the Stemma glyph id of another glyph: o had n\'s\n';
+  // With no case nothing opens, so nothing was found.
+  assert.equal(run('eval', folder).stderr, '');
+  await writeFile(join(folder, 'eval', 'cases', 'a.json'), JSON.stringify([
+    { id: 'good', calls: ['check all'], expect: [{ result: 'glyphs', atLeast: 1 }] },
+    { id: 'bad\x1b[2J', calls: ['check all'], expect: [{ result: 'glyphs', equals: -1 }, { error: 'zz\x1b[2J\u202e' }] },
+  ]));
+  const evals = run('eval', folder);
+  assert.deepEqual([evals.status, evals.stderr], [1, said], 'two cases open the folder twice and say it once');
+  // The case's own words, its id and the text it expects, are safe for a terminal.
+  assert.equal(evals.stdout, 'FAIL bad [2J (a.json)\n  result.glyphs is 3, expected -1\n  expected an error matching /zz [2J/, but the lines ran\nProject evals: 1/2 pass\n');
+  const json = run('eval', folder, '--json');
+  assert.deepEqual([json.status, json.stderr], [1, said]);
+  assert.deepEqual(json.stdout.trim().split('\n').map((l) => Object.keys(JSON.parse(l))), [['id', 'file', 'pass', 'failures'], ['id', 'file', 'pass', 'failures']]);
+  const out = join(repo, 'proof');
+  const proof = run('proof', folder, '--against', base, '--out', out, '--json');
+  assert.deepEqual([proof.status, proof.stderr], [0, `${said}${said.replace('stemma: ', `stemma: ${base}: `)}`], 'the base branch\'s line names its folder');
+  assert.deepEqual(Object.keys(JSON.parse(proof.stdout)), ['changed', 'compared', 'out', 'index']);
 });
 
 /** Run git in a folder, quietly; the status. @param {string} cwd @param {string[]} args */

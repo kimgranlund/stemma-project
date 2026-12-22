@@ -19,6 +19,7 @@ Saving and opening: UFO 3 and the designspace, the .stemma project folder, zip, 
 | `glif.js` | .glif (UFO 3 glyph format 2) <-> one Stemma layer. |
 | `glyphImages.js` | Glyphs as SVG images, as Glyphs' File > Export writes the current, selected or all glyphs as images (Glyphs 4 announcement, "Icon sets and images", read 10 December 2026). |
 | `module.json` | The folder's manifest: tier io, may import core, vocab, export, formats, vendor; runs in page, worker, node. |
+| `openingReport.js` | What an open found, in words: the line for one problem, and the app's whole message. |
 | `project.js` | The .stemma project folder: save and load a font with its settings and history, on any adapter from fs.js. |
 | `proofSamples.js` | Saved proof samples and the receipts of built fonts, in the files service: the sample book (samples.js) of the open project, the bytes of the last build kept in memory, the sample … |
 | `reopenCache.js` | The reopen cache of a large project: the files under its sources folder, end to end in a few part files, so an open reads those instead of every .glif … |

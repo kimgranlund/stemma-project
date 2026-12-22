@@ -10,6 +10,7 @@ import { runCommand } from '../src/agent/cli.js';
 import { parseSkillText, readSkill, createSkillSet, skillText, SkillError, LIMITS, BUILTIN_SKILLS } from '../src/skills/index.js';
 import { createMemoryFS } from '../src/store/fs.js';
 import { saveProject, loadProject } from '../src/store/project.js';
+import { openedMessage, problemLine } from '../src/store/openingReport.js';
 import { setup } from './support/files.js';
 import { turnEvents } from './support/sse.js';
 
@@ -318,6 +319,32 @@ test('opening a project reports its skills and their problems', async () => {
   const o = await a.files.open({ project: saved.projectId });
   assert.ok(o.notes.includes('1 project skill: tidy-n'), JSON.stringify(o.notes));
   assert.ok(o.problems.some((p) => /bad\.md: a skill starts with a --- line/.test(p.problem)));
+});
+
+test('a problem of the whole skill set names no file, so the opening report says it once (#731)', async () => {
+  const a = setup();
+  const saved = await a.files.save();
+  const at = `projects/${saved.projectId}/${saved.saved}/skills`;
+  for (let i = 0; i <= LIMITS.skills; i++) await a.rootFS.write(`${at}/tidy-${i}.md`, new TextEncoder().encode(skill({ name: `tidy-${i}` })));
+  // A file name may hold a colon, and it is still the file the message is about.
+  await a.rootFS.write(`${at}/a:b.md`, new TextEncoder().encode('oops'));
+  const o = await a.files.open({ project: saved.projectId });
+  const many = `There are ${LIMITS.skills + 1 + BUILTIN_SKILLS.length} skills; only the first ${LIMITS.skills} by name are offered.`;
+  assert.deepEqual(o.problems.find((p) => p.problem === many), { problem: many });
+  const bad = o.problems.find((p) => /a skill starts with/.test(p.problem));
+  assert.equal(bad.file, 'skills/a:b.md');
+  assert.equal(problemLine(bad), bad.problem, 'the file is said once');
+  assert.equal(openedMessage(o).split('There are').length, 2, 'the app says it once too');
+});
+
+test('the app\'s message and the binary\'s lines are built by one function (#731)', () => {
+  assert.equal(problemLine({ glyph: 'n', problem: 'node ids differ' }), 'n node ids differ');
+  assert.equal(problemLine({ file: 'skills/x.md', problem: 'skills/x.md: no name' }), 'skills/x.md: no name');
+  assert.equal(problemLine({ file: 'skills/x.md', problem: 'skills/x.md:2: a list must close' }), 'skills/x.md:2: a list must close');
+  assert.equal(problemLine({ problem: '1 glyph had no Stemma glyph id' }), '1 glyph had no Stemma glyph id');
+  assert.equal(openedMessage({ opened: 'Brisa', from: 'a zip', notes: [], problems: [] }), 'Opened Brisa from a zip');
+  assert.equal(openedMessage({ opened: 'Brisa', from: 'a zip', notes: ['read-only'], problems: [{ file: 'skills/x.md', problem: 'skills/x.md: no name' }, { glyph: 'n', problem: 'node ids differ' }] }),
+    'Opened Brisa from a zip · read-only · skills/x.md: no name · n node ids differ');
 });
 
 test('COMMANDS lists every command the CLI answers, so no skill can take a command name', async () => {

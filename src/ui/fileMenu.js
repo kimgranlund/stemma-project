@@ -18,6 +18,7 @@
 
 import { createStoreClient, readDirectoryHandle, readFileList } from '../store/client.js';
 import { createFileService } from '../store/files.js';
+import { openedMessage } from '../store/openingReport.js';
 import { escapeHtml } from '../core/html.js';
 import { masterById, masterOfTarget } from '../core/model.js';
 import { quoteWord } from '../core/words.js';
@@ -196,9 +197,8 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
     r.notice,
   ].filter(Boolean).join(' · ');
   const openedMsg = (r) => {
-    const notes = [...r.notes, ...r.problems.map((p) => `${p.glyph ?? p.file ?? ''} ${p.problem}`.trim())];
     console.info('[stemma] open report', r);
-    return `Opened ${r.opened} from ${r.from}${notes.length ? ` · ${notes.join(' · ')}` : ''}`;
+    return openedMessage(r);
   };
 
   const deletedMsg = (r) => `Deleted ${r.deleted}${r.permanently ? '' : ' (in the trash until Free storage)'}`;

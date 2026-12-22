@@ -24,7 +24,8 @@
 import { parseArgs } from 'node:util';
 import { readFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
-import { openHost, problemLines } from './host.mjs';
+import { openHost } from './host.mjs';
+import { oneLine, printable, printableJson, problemLines } from './terminal.mjs';
 import { initCi, runProjectEvals, proofAgainst, WORKFLOW_PATH } from './ci.mjs';
 import { createMcpServer } from '../src/doors/mcp.js';
 import { createPictureTool } from '../src/doors/pictureTool.js';
@@ -50,9 +51,16 @@ An export that builds only some of its fonts fails under --ci and writes none.
 eval and proof run as CI too; none of the three writes the .stemma folder.
 What an eval case exports goes into --out, or a temporary folder without it.`;
 
+/** Print a text for a person on stdout, safe for a terminal. @param {string} text */
+const say = (text) => process.stdout.write(`${printable(text)}\n`);
+/** The same on stderr, which holds everything that is not a result. @param {string} text */
+const tell = (text) => process.stderr.write(`${printable(text)}\n`);
+/** Say on stderr what opening a folder found; where names the folder when a command opens two. @param {import('../src/store/openingReport.js').OpeningProblem[]} problems @param {string} [where] */
+const tellFound = (problems, where = '') => { for (const line of problemLines(problems)) tell(`stemma: ${where && `${where}: `}${line}`); };
+
 /** Print why, then the usage, and exit 2. @param {string} why @returns {never} */
 function usageError(why) {
-  process.stderr.write(`stemma: ${why}\n${USAGE}\n`);
+  tell(`stemma: ${why}\n${USAGE}`);
   process.exit(2);
 }
 
@@ -99,27 +107,27 @@ async function runVerb() {
       if (!values.ci) usageError('init writes a CI workflow; say stemma init --ci [DIR]');
       const r = await initCi(folder ?? '.', { force: !!values.force });
       if (values.json) process.stdout.write(`${JSON.stringify(r)}\n`);
-      else process.stdout.write(`wrote ${r.wrote}\n${r.fonts.map((f) => `  ${f.path}: check --strict, evals, export otf ttf${f.variable ? ' variable' : ''}, proof`).join('\n')}\nStemma pinned to ${r.stemmaRef}; pushes to ${r.branch} run it.\nRead it, change what you like, and commit it.\n`);
-      for (const note of r.notes) process.stderr.write(`stemma: ${note}\n`);
+      else say(`wrote ${r.wrote}\n${r.fonts.map((f) => `  ${f.path}: check --strict, evals, export otf ttf${f.variable ? ' variable' : ''}, proof`).join('\n')}\nStemma pinned to ${r.stemmaRef}; pushes to ${r.branch} run it.\nRead it, change what you like, and commit it.`);
+      for (const note of r.notes) tell(`stemma: ${note}`);
       process.exit(0);
     }
     if (verb === 'eval') {
-      const r = await runProjectEvals(folder, { out: values.out ?? null });
+      const r = await runProjectEvals(folder, { out: values.out ?? null, onOpened: (problems) => tellFound(problems) });
       if (values.json) for (const x of r.results) process.stdout.write(`${JSON.stringify(x)}\n`);
       else {
-        for (const x of r.results) if (!x.pass) process.stdout.write(`FAIL ${x.id} (${x.file})\n  ${x.failures.join('\n  ')}\n`);
-        process.stdout.write(r.cases ? `Project evals: ${r.cases - r.failed}/${r.cases} pass\n` : `Project evals: no cases in ${folder}/eval/cases; add one as eval/cases/NAME.json\n`);
+        for (const x of r.results) if (!x.pass) say(`FAIL ${oneLine(x.id)} (${oneLine(x.file)})\n  ${x.failures.join('\n  ')}`);
+        say(r.cases ? `Project evals: ${r.cases - r.failed}/${r.cases} pass` : `Project evals: no cases in ${folder}/eval/cases; add one as eval/cases/NAME.json`);
       }
-      for (const p of r.exported) process.stderr.write(`wrote ${p}\n`);
+      for (const p of r.exported) tell(`wrote ${p}`);
       process.exit(r.failed ? 1 : 0);
     }
     if (!values.against) usageError('proof needs the folder to compare with: --against BASE.stemma (a second checkout, of the base branch)');
-    const r = await proofAgainst({ folder, against: values.against, out: values.out ?? 'proof' });
+    const r = await proofAgainst({ folder, against: values.against, out: values.out ?? 'proof', onOpened: (problems, opened) => tellFound(problems, opened === folder ? '' : opened) });
     if (values.json) process.stdout.write(`${JSON.stringify(r)}\n`);
-    else process.stdout.write(`${r.changed.length} of ${r.compared} glyph drawings differ from ${values.against}; see ${r.index}\n`);
+    else say(`${r.changed.length} of ${r.compared} glyph drawings differ from ${values.against}; see ${r.index}`);
     process.exit(0);
   } catch (err) {
-    process.stderr.write(`stemma: ${/** @type {any} */ (err).message}\n`);
+    tell(`stemma: ${/** @type {any} */ (err).message}`);
     process.exit(2);
   }
 }
@@ -128,9 +136,10 @@ if (verb && !mcp) await runVerb();
 /** Print a result as the app's command box does, or as one JSON line. @param {string} line @param {any} r @param {string | null} error */
 function show(line, r, error) {
   if (values.json) { process.stdout.write(`${JSON.stringify(error ? { line, error } : { line, result: r ?? null })}\n`); return; }
-  if (error) { process.stderr.write(`✗ ${line}\n  ${error}\n`); return; }
+  if (error) { tell(`✗ ${line}\n  ${error}`); return; }
   if (r == null) return;
-  process.stdout.write(`${typeof r === 'string' ? r : JSON.stringify(r, null, 2)}\n`);
+  if (typeof r === 'string') say(r);
+  else process.stdout.write(`${printableJson(r)}\n`);
 }
 
 // The script is read before the folder is opened, so a missing one is a usage error that touches nothing.
@@ -144,24 +153,24 @@ let host;
 try {
   host = await openHost({ folder, from: values.from ?? null, family: values.new ?? null, surface: mcp ? 'mcp' : 'claude-code', caller: mcp ? 'mcp' : ci ? 'ci' : 'shell', out: values.out ?? process.cwd() });
 } catch (err) {
-  process.stderr.write(`stemma: ${/** @type {any} */ (err).message}\n`);
+  tell(`stemma: ${/** @type {any} */ (err).message}`);
   process.exit(2);
 }
-if (!values.json && !mcp) process.stderr.write(`${host.opened.opened}: ${host.opened.glyphs} glyphs, masters ${host.opened.masters.join(', ')}${host.opened.created ? ` (made ${host.folder})` : ''}\n`);
+if (!values.json && !mcp) tell(`${oneLine(host.opened.opened)}: ${host.opened.glyphs} glyphs, masters ${host.opened.masters.map(oneLine).join(', ')}${host.opened.created ? ` (made ${host.folder})` : ''}`);
 // Said in every mode, on stderr: stdout holds only results (--json) and protocol messages (mcp).
-for (const line of problemLines(host.opened.problems)) process.stderr.write(`stemma: ${line}\n`);
+tellFound(host.opened.problems);
 
 if (mcp) {
   // One process, one session: $c and $p handles last as long as the server. An MCP host has no canvas, so
   // it also gets picture, a PNG of a glyph (src/doors/pictureTool.js); the chat's tool list does not.
-  const server = createMcpServer({ session: host.session, tools: createModelTools(registry), extraTools: [createPictureTool()], log: (l) => process.stderr.write(`${l}\n`) });
+  const server = createMcpServer({ session: host.session, tools: createModelTools(registry), extraTools: [createPictureTool()], log: tell });
   const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
   rl.on('line', async (line) => {
     const out = await server.handleLine(line);
     if (out) process.stdout.write(`${out}\n`);
   });
   rl.on('close', () => {
-    if (host.files.dirty()) process.stderr.write('stemma mcp: unsaved changes were dropped; an MCP client saves with project action save.\n');
+    if (host.files.dirty()) tell('stemma mcp: unsaved changes were dropped; an MCP client saves with project action save.');
   });
 } else {
   let failed = false;
@@ -184,8 +193,8 @@ if (mcp) {
   }
   const skipped = values.save && !values['save-anyway'] && failed;
   if (values['save-anyway'] || (values.save && !failed)) await one('save');
-  if (skipped) process.stderr.write(`stemma: --save skipped because a line failed, so nothing in ${host.folder} was written; fix it and run again, or use --save-anyway.\n`);
-  else if (!ci && host.files.dirty()) process.stderr.write(`stemma: unsaved changes in ${host.folder} were not written; add a save line or --save.\n`);
-  for (const p of host.exported) process.stderr.write(`wrote ${p}\n`);
+  if (skipped) tell(`stemma: --save skipped because a line failed, so nothing in ${host.folder} was written; fix it and run again, or use --save-anyway.`);
+  else if (!ci && host.files.dirty()) tell(`stemma: unsaved changes in ${host.folder} were not written; add a save line or --save.`);
+  for (const p of host.exported) tell(`wrote ${p}`);
   process.exit(failed ? 1 : 0);
 }

@@ -18,6 +18,7 @@
     "client.js",
     "files.js",
     "glyphImages.js",
+    "openingReport.js",
     "ufo.js"
   ]
 }

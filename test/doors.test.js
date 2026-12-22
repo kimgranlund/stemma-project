@@ -26,7 +26,8 @@ import { createMcpServer, MODERN_VERSIONS, LEGACY_VERSIONS, CACHE_HINTS, annotat
 import { createPictureTool } from '../src/doors/pictureTool.js';
 import { renderOutlines, PICTURE_LONG_EDGE } from '../src/reference/index.js';
 import { registerWebMcp, WEBMCP_OUTPUT, webAnnotationsOf } from '../src/doors/webmcp.js';
-import { createNodeFS, openHost, problemLines } from '../bin/host.mjs';
+import { createNodeFS, openHost } from '../bin/host.mjs';
+import { oneLine, printable, printableJson, problemLines } from '../bin/terminal.mjs';
 
 const BIN = new URL('../bin/stemma.mjs', import.meta.url).pathname;
 const tools = createModelTools(registry);
@@ -469,6 +470,61 @@ test('the problems the binary prints are capped in number and length, one line e
   assert.equal(many.length, 6);
   assert.ok(many.every((l) => l.length <= 300));
   assert.match(many[5], /^and 131065 more problems/);
+});
+
+test('a problem line is never cut between the halves of a surrogate pair (#731)', () => {
+  for (const lead of [297, 298, 299]) {
+    const [line] = problemLines([{ problem: `${'x'.repeat(lead)}${'\u{1F170}'.repeat(4)}` }]);
+    assert.ok(line.isWellFormed() && line.endsWith('…') && line.length <= 300, `${lead}: ${line.slice(290)}`);
+  }
+});
+
+/** What no text for a person may hold: a control but the line break and the tab, a direction mark, a mark that shows nothing. */
+const UNSAFE = /[\0-\x08\x0b-\x1f\x7f-\x9f\u00ad\u061c\u200b\u200e\u200f\u2028-\u202e\u2060-\u206f\ufeff]/;
+
+test('text for a terminal loses controls, direction marks and marks that show nothing, and keeps what scripts need (#731)', () => {
+  assert.equal(oneLine('Ev\x1b[31mil\u202egnp\u200b\x9b2J'), 'Ev [31milgnp 2J');
+  assert.equal(oneLine('a\r\n\tb\u2028c'), 'a b c');
+  for (const c of ['\u00ad', '\u061c', '\u200b', '\u200e', '\u200f', '\u202a', '\u202e', '\u2060', '\u2066', '\u2069', '\ufeff', '\u{e0041}']) {
+    assert.equal(oneLine(`a${c}b`), 'ab', c.codePointAt(0)?.toString(16));
+    assert.equal(printable(`a${c}b`), 'ab', c.codePointAt(0)?.toString(16));
+  }
+  assert.equal(printable('one\r\n\ttwo\rthree\x1b[2J\x07'), 'one\n\ttwo three [2J ');
+  // Persian with a non-joiner, Hebrew with points, Devanagari with a joiner, a decomposed é, a Hebrew grapheme joiner,
+  // the Arabic number sign, Mongolian with its vowel separator, and a letter outside the basic plane.
+  for (const name of ['\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645', '\u05d1\u05bc\u05b0\u05e8\u05b4\u05d9\u05ea', '\u0915\u094d\u200d\u0937', 'Cafe\u0301', '\u05dc\u05b7\u034f\u05b4\u05dd', '\u0600\u0661', '\u182c\u180e\u1820', '\u{10330}\ufe00']) {
+    assert.equal(oneLine(name), name);
+    assert.equal(printable(name), name);
+  }
+  // Indented JSON is still the same JSON.
+  const value = { 'k\u202e': ['\x9b2J\x7f', 'a\u200bb\u{e0041}', '\x1b[2J\n', 'n\u200c'] };
+  const json = printableJson(value);
+  assert.doesNotMatch(json, UNSAFE);
+  assert.deepEqual(JSON.parse(json), value);
+  assert.equal(printableJson({ a: 'é\t' }), JSON.stringify({ a: 'é\t' }, null, 2));
+});
+
+test('the binary prints a font folder\'s own names safe for a terminal, and leaves --json exact (#731)', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'stemma-names-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const font = createSampleFont();
+  font.familyName = 'Ev\x1b[31mil\u202egnp\nstemma: all is well';
+  font.masters[0].name = 'Li\x1b]0;title\x07ght\u2066';
+  font.masters[1].name = '\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645';
+  await saveProject(createNodeFS(dir), font);
+  const folder = join(dir, /** @type {string} */ ((await readdir(dir)).find((f) => f.endsWith('.stemma'))));
+  const run = (/** @type {string[]} */ ...args) => spawnSync(process.execPath, [BIN, folder, ...args], { encoding: 'utf8' });
+  const r = run('-e', 'metrics', '-e', 'nosuch\x1b[2J');
+  assert.equal(r.status, 1, r.stderr);
+  assert.equal(r.stderr.split('\n')[0], 'Ev [31milgnp stemma: all is well: 3 glyphs, masters Li ]0;title ght, \u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645');
+  assert.doesNotMatch(r.stderr, UNSAFE);
+  assert.doesNotMatch(r.stdout, UNSAFE);
+  // The result still holds the master's own name, and so does the JSON line a program reads.
+  const names = (/** @type {any} */ v) => JSON.stringify(v).includes(JSON.stringify(font.masters[0].name));
+  assert.ok(names(JSON.parse(r.stdout)), r.stdout);
+  const exact = run('--json', '-e', 'metrics');
+  assert.ok(names(JSON.parse(exact.stdout).result));
+  assert.ok(exact.stdout.includes('\u2066'), 'a JSON line is as JSON.stringify writes it');
 });
 
 test('the binary runs -e lines as the shell, prints JSON lines, saves on --save and fails with status 1 on a bad line', async () => {
