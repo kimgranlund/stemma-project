@@ -21,7 +21,7 @@
 // cannot be read against the base answers { stale: true } and the page sends the whole font.
 
 import { collectionFiles } from './collectionFiles.js';
-import { subFS, eachFile } from './fs.js';
+import { subFS, eachFile, holdsFile } from './fs.js';
 import { loadProject, saveProject, exportTree, findProjectRoot, cutSaveRoot, manifestText, ensureGlyphIds, savedState, SAVE_TOKEN } from './project.js';
 import { modelDigest } from '../core/digest.js';
 import { join, dirname, basename, toText, safeName } from '../formats/filePaths.js';
@@ -50,8 +50,15 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
 
   /** @type {{ id: string, base: string, font: any, known: ReturnType<typeof savedState> } | null} the project this store holds (remember) */
   let held = null;
-  /** Each project's font.project.ufoDirs as last saved here, since it was opened. @type {Map<string, Record<string, Record<string, string>>>} */
+  /**
+   * Each project's font.project.ufoDirs as last saved here, and the opening it belongs to: each load and import marks
+   * the font it answers with (font.project.opening), and a record is used only for saves of the font it was made for,
+   * whatever has been opened, imported or deleted under that id since (#883). A new family has no mark.
+   * @type {Map<string, { opening: string | undefined, dirs: Record<string, Record<string, string>> }>}
+   */
   const ufoDirs = new Map();
+  /** @param {any} font */
+  const markOpening = (font) => { font.project.opening = ulid(); };
   /** Hold a project's font as the page now holds it; returns the new base token, or undefined without remember. */
   function keep(id, font, known) {
     if (!remember) return undefined;
@@ -67,7 +74,7 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
    * again whole and forgotten (request), so what the import save wrote is what is on disk.
    */
   /** @param {any} r */
-  const imported = ({ known = null, ...r }) => ({ ...r, base: keep(r.projectId, r.font, known ?? savedState()) });
+  const imported = ({ known = null, ...r }) => (markOpening(r.font), { ...r, base: keep(r.projectId, r.font, known ?? savedState()) });
   const lockName = (id) => `${lockPrefix}:${id}`;
 
   /** Run fn holding the lock on a project folder (or on 'trash'). The locks are not re-entrant: never nest the same name. */
@@ -86,14 +93,7 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
   }
 
 
-  /** Whether a folder holds a file at any depth: the first one found ends the look, so a large project is not listed. */
-  async function holdsFile(/** @type {string} */ dir) {
-    const names = await rootFS.children(dir);
-    if (names.some((n) => !n.endsWith('/'))) return true;
-    for (const n of names) if (await holdsFile(`${dir}/${n.slice(0, -1)}`)) return true;
-    return false;
-  }
-  const exists = (/** @type {string} */ id) => holdsFile(`projects/${id}`);
+  const exists = (/** @type {string} */ id) => holdsFile(rootFS, `projects/${id}`);
 
   const importer = createImporter({ rootFS, projectFS, deferCopy, holding, hold, exists, trash });
 
@@ -231,10 +231,10 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
       if (full && known) { known.disk = null; known.listing = null; }
       // The masters' folders by the saves this store has made of the project, one that failed late or has not been
       // answered yet included: the page's font may not say them (#883).
-      const kept = ufoDirs.get(id);
-      if (kept) {
+      const opening = font.project?.opening, kept = ufoDirs.get(id);
+      if (kept && kept.opening === opening) {
         const said = font.project?.ufoDirs ?? {};
-        font = { ...font, project: { ...font.project, ufoDirs: { ...said, ...Object.fromEntries(Object.entries(kept).map(([m, dirs]) => [m, { ...said[m], ...dirs }])) } } };
+        font = { ...font, project: { ...font.project, ufoDirs: { ...said, ...Object.fromEntries(Object.entries(kept.dirs).map(([m, dirs]) => [m, { ...said[m], ...dirs }])) } } };
       }
       /** @type {{ landed: boolean, ufoDirs?: Record<string, Record<string, string>> }} */
       const batch = { landed: false };
@@ -242,10 +242,10 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
       try {
         // Held while saving: a safe write replaces stemma.json by a rename, so for a moment it is not there.
         r = await holding(id, () => saveProject(projectFS(id), font, { history, sessionId, now, extraFiles, removeFiles, unknownWords, unknownWordsBase, known, batch }));
-        ufoDirs.set(id, r.ufoDirs);
+        ufoDirs.set(id, { opening, dirs: r.ufoDirs });
         base = keep(id, font, known);
       } catch (err) {
-        if (batch.landed && batch.ufoDirs) ufoDirs.set(id, batch.ufoDirs);
+        if (batch.landed && batch.ufoDirs) ufoDirs.set(id, { opening, dirs: batch.ufoDirs });
         if (batch.landed) throw Object.assign(err instanceof Error ? err : new Error(String(err)), { landed: true });
         throw err;
       }
@@ -260,10 +260,9 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
     async load({ projectId }) {
       if (!(await exists(projectId))) throw new Error(`No project ${projectId} in this browser.`);
       const fs = projectFS(projectId);
-      ufoDirs.delete(projectId); // the font opened says them
-      if (!remember) return { projectId, ...(await holding(projectId, () => loadProject(fs))) };
       const known = savedState();
       const r = await holding(projectId, async () => {
+        if (!remember) return loadProject(fs);
         // The token is read before the files and again after: where there are no Web Locks, a save
         // that ran in between changed it, and then nothing read is remembered.
         const tokenAt = async (dir) => (dir == null ? null : toText(await fs.read(join(dir, SAVE_TOKEN))));
@@ -277,6 +276,7 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
         known.token = after;
         return loaded;
       });
+      markOpening(r.font);
       return { projectId, ...r, base: keep(projectId, r.font, known) };
     },
 

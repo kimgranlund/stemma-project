@@ -6,7 +6,7 @@
 import { defaultMasterOf } from '../core/model.js';
 import { feaDefinesCalt } from '../core/alternates.js';
 import { ensureGlyphIds } from './project.js';
-import { ownUfoDir, writeSources } from './ufo.js';
+import { donorDir, ownUfoDir, writeSources } from './ufo.js';
 import { runStepsOnFont } from '../core/compose.js';
 import { join, dirname } from '../formats/filePaths.js';
 import { backgroundImageHashes, attachmentCandidates } from '../core/backgroundImage.js';
@@ -49,7 +49,7 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
     const own = Object.fromEntries(session.font.masters.filter((/** @type {any} */ m) => ownUfoDir(session.font, m)).map((/** @type {any} */ m) => { const dir = /** @type {string} */ (ufoDirs.get(m.id)); return [m.id, { [dir.toLowerCase()]: dir }]; }));
     const pinned = {
       ...session.font,
-      masters: session.font.masters.map((m) => ({ ...m, ufo: { ...(m.ufo ?? {}), dir: ufoDirs.get(m.id) } })),
+      masters: session.font.masters.map((m) => ({ ...m, ufo: { ...(m.ufo ?? {}), dir: ufoDirs.get(m.id), ...(m.ufo?.copyFrom ? { copyFrom: donorDir(session.font, m, ufoDirs) } : {}) } })),
       designspace: { ...(session.font.designspace ?? {}), file: designspace },
     };
     // The rename runs on the copy only, outside the undo history and never as a proposal.

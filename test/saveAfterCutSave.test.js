@@ -154,7 +154,7 @@ test('a save whose recovery fails writes nothing of its own and keeps the first 
     const journal = () => text(q.fs.files.get(left(q.fs).find((f) => f.endsWith('journal.jsonl')) ?? ''));
     const was = journal(), steps = q.stop.steps.length;
     q.stop.at = 1; // one step of the recovery, then no more
-    await assert.rejects(q.files.save(), /^Error: an earlier save that was cut short could not be finished \(stopped\), so nothing of this one was written\. Your changes are still open here\. Save again;/);
+    await assert.rejects(q.files.save(), /^Error: an earlier save that was cut short could not be finished \(stopped\), so nothing of this one was written\. Your changes are still open here\. Save again; if it fails again, make room where the project is kept first \(in the browser, Browser storage in the Stemma menu\)$/);
     q.stop.at = Infinity;
     assert.equal(journal(), was);
     assert.ok(!q.stop.steps.slice(steps).some((s) => s.startsWith('write')), 'nothing written');

@@ -54,11 +54,11 @@ const INSTANCES_SLOT = '<!-- stemma:instances -->';
 
 // ---------------------------------------------------------------- write
 
-/** The UFO folder a master asks for: the one it was read from or made with, or one named after it. @param {any} font @param {any} m @returns {string} */
-const wishedDir = (font, m) => m.ufo?.dir ?? `${safeName(font.familyName, 'Font')}-${safeName(m.name, m.id)}.ufo`;
+/** A UFO folder named after a master. @param {any} font @param {any} m @returns {string} */
+const namedDir = (font, m) => `${safeName(font.familyName, 'Font')}-${safeName(m.name, m.id)}.ufo`;
 
-/** A UFO folder's name without its number: Font-Black-2.ufo and Font-Black.ufo are one. @param {string} dir */
-const unnumbered = (dir) => dir.toLowerCase().replace(/(-\d+)?\.ufo$/, '');
+/** The UFO folder a master asks for: the one it was read from or made with, or one named after it. @param {any} font @param {any} m @returns {string} */
+const wishedDir = (font, m) => m.ufo?.dir ?? namedDir(font, m);
 
 /**
  * The folder that is this master's already, or null. font.project.ufoDirs, { master id: { the folder it asked for, in lower
@@ -68,15 +68,30 @@ const unnumbered = (dir) => dir.toLowerCase().replace(/(-\d+)?\.ufo$/, '');
  * @param {any} font @param {any} m @returns {string | null}
  */
 export function ownUfoDir(font, m) {
-  const all = font.project?.ufoDirs, wish = wishedDir(font, m);
+  const all = font.project?.ufoDirs, wish = wishedDir(font, m).toLowerCase();
   if (!all) return m.ufo?.dir ?? null;
-  const mine = Object.hasOwn(all, m.id) ? all[m.id] : {};
-  return mine[wish.toLowerCase()] ?? (m.ufo?.dir ? Object.values(mine).find((dir) => unnumbered(dir) === unnumbered(wish)) : null) ?? null;
+  const mine = Object.hasOwn(all, m.id) ? all[m.id] : {}, stem = wish.replace(/\.ufo$/, '');
+  return mine[wish] ?? Object.values(mine).find((dir) => dir.toLowerCase().startsWith(stem) && /^-\d+\.ufo$/i.test(dir.slice(stem.length))) ?? null;
 }
 
 /**
- * The UFO folder of each master, by id: its own (ownUfoDir), else the one it asks for, or the next free number when
- * another master has that or it is taken. Names are compared without case.
+ * The names a master's folder may have, in turn: the one it asks for, then numbered ones. A number at the end of the name
+ * asked for goes on counting only when it is not the master's own: Font-Black-2 is followed by Font-Black-3, and the
+ * folder of a master called 55, Font-55, by Font-55-2.
+ * @param {any} font @param {any} m @returns {Generator<string, never, unknown>}
+ */
+function* namesFor(font, m) {
+  const wish = wishedDir(font, m);
+  yield wish;
+  let stem = wish.replace(/\.ufo$/i, ''), k = 2;
+  const numbered = /^(.*)-(\d+)$/.exec(stem);
+  if (numbered && numbered[1].toLowerCase() === namedDir(font, m).slice(0, -'.ufo'.length).toLowerCase()) { stem = numbered[1]; k = Number(numbered[2]) + 1; }
+  for (;;) yield `${stem}-${k++}.ufo`;
+}
+
+/**
+ * The UFO folder of each master, by id: its own (ownUfoDir), else the first of its names (namesFor) that no other master
+ * has and that is not taken. Names are compared without case.
  * @param {any} font @param {(dir: string) => boolean} [taken] whether something is on disk under that name
  * @returns {Map<string, string>}
  */
@@ -84,20 +99,33 @@ export function ufoDirsOf(font, taken = () => false) {
   const used = new Set(), found = new Map();
   if (font.project?.ufoDirs) for (const m of font.masters) {
     const own = ownUfoDir(font, m);
-    if (own == null || used.has(own.toLowerCase())) continue;
+    if (own == null || used.has(own.toLowerCase())) continue; // a designspace can name one UFO for two masters
     used.add(own.toLowerCase());
     found.set(m.id, own);
   }
   return new Map(font.masters.map((m) => {
     let d = found.get(m.id);
     if (d == null) {
-      d = wishedDir(font, m);
       const own = ownUfoDir(font, m)?.toLowerCase();
-      while (used.has(d.toLowerCase()) || (d.toLowerCase() !== own && taken(d))) d = d.replace(/(-\d+)?\.ufo$/, (_, k) => `-${k ? Number(k.slice(1)) + 1 : 2}.ufo`);
+      for (d of namesFor(font, m)) if (!used.has(d.toLowerCase()) && (d.toLowerCase() === own || !taken(d))) break;
       used.add(d.toLowerCase());
     }
     return [m.id, d];
   }));
+}
+
+/**
+ * The folder of the master this one was made from (ufo.copyFrom, which names the folder that one asked for), or null
+ * when it is not known to be this font's. A master of the font comes before one that is gone.
+ * @param {any} font @param {any} m @param {Map<string, string>} ufoDirs @returns {string | null}
+ */
+export function donorDir(font, m, ufoDirs) {
+  const asked = m.ufo?.copyFrom?.toLowerCase();
+  if (!asked) return null;
+  const donor = font.masters.find((/** @type {any} */ x) => x !== m && wishedDir(font, x).toLowerCase() === asked);
+  if (donor) return ufoDirs.get(donor.id) ?? null;
+  const all = font.project?.ufoDirs;
+  return all ? Object.values(all).map((had) => had[asked]).find(Boolean) ?? null : m.ufo.copyFrom;
 }
 
 /** font.project.ufoDirs once the masters have these folders. @param {any} font @param {Map<string, string>} ufoDirs @returns {Record<string, Record<string, string>>} */
@@ -657,7 +685,7 @@ function reportSharedFiles(font, report, ufos) {
     const rest = others.length > 1 ? `${others.slice(0, -1).join(', ')} and ${others.at(-1)}` : others[0];
     report.problems.push({
       file, problem: `lists one file, ${glif}, for ${others.length > 1 ? `${first}, ${rest}` : `${first} and ${rest}`}${more ? `, as ${more === 1 ? 'one other UFO does' : `${more} other UFOs do`}` : ''}. ${first} keeps it, and ${rest} ${others.length > 1 ? 'each get' : 'gets'} a copy with a file and a glyph id of its own`,
-      fix: 'The next save writes the copy. Look at both glyphs, since one of them may have had another drawing once.', altered: true,
+      fix: `The next save writes the ${others.length > 1 ? 'copies. Look at all of these glyphs' : 'copy. Look at both glyphs'}, since one of them may have had another drawing once.`, altered: true,
     });
   }
 }
