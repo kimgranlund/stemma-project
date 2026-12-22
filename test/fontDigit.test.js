@@ -103,6 +103,14 @@ test('two independently rasterized sizes preserve the fixture’s 200:80 ball ra
   }
 });
 
+test('neither a locally flat row in the flare nor an off-centre probe can supply a stroke width', async () => {
+  for (const patch of [{ stemY: 140 }, { stemY: 150 }, { x: 332 }]) {
+    const result = await capture({ ...alternate, ball: { ...ball, ...patch } });
+    assert.deepEqual(result.observation.claims, [], JSON.stringify(patch));
+    assert.ok(result.withheld);
+  }
+});
+
 test('no substitution, absent digits, wrong face or fallback cannot stand in for the requested selection', async () => {
   await assert.rejects(capture({ digit: '3' }), /missing/);
   await assert.rejects(capture({ features: { ss02: 1 } }), /did not substitute/);

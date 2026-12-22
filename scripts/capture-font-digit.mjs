@@ -108,7 +108,7 @@ function measureBall({ mask, width, height, x0, y0, scale }, { box, x, bulbY, st
   const start = Math.ceil(box[1] * scale - 0.5) - y0, end = Math.ceil(box[3] * scale - 0.5) - y0;
   if (start < 0 || end > height || Math.min(bulb, stem) < start || Math.max(bulb, stem) >= end
       || col < 1 || col >= width - 1 || x < box[0] || x >= box[2] || Math.abs(stem - bulb) < 4 * samples) return null;
-  const spans = [];
+  const spans = [], centres = [];
   for (let row = start; row < end; row++) {
     const ink = i => mask[row * width + i];
     if (!ink(col)) {
@@ -120,13 +120,20 @@ function measureBall({ mask, width, height, x0, y0, scale }, { box, x, bulbY, st
     while (b < width && ink(b)) b++;
     if (!a || b === width || a + x0 + 0.5 < box[0] * scale || b + x0 - 0.5 >= box[2] * scale) return null;
     spans[row] = b - a;
+    centres[row] = (a + b) / 2;
   }
   const d = spans[bulb], s = spans[stem];
   if (s < 4 * samples || d <= s || spans.some(w => w > d)) return null;
   const step = Math.sign(bulb - stem);
-  // The incoming stroke should be straight at the sample. The bulb must end
-  // in the annotated box, without a cut through ink on its far side.
-  if (spans[stem + step] !== s || spans[stem - step] !== s) return null;
+  // Three adjacent raster rows can be identical even on a flare. Check a
+  // half-stroke length outside the bulb radius, with one sample of rounding.
+  const radius = Math.ceil(s / 4);
+  const centred = row => Math.abs(centres[row] - (col + 0.5)) <= 1;
+  if (Math.abs(stem - bulb) < d / 2 + radius || !centred(bulb)) return null;
+  for (let row = stem - radius; row <= stem + radius; row++) {
+    if (!centred(row) || Math.abs(spans[row] - s) > 1) return null;
+  }
+  // The bulb must end inside the annotation, without a cut through ink on its far side.
   let tip = bulb;
   while (spans[tip + step]) tip += step;
   if (Math.abs(tip - bulb) < d / 4 || mask[(tip + step) * width + col]) return null;
