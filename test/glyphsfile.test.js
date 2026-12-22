@@ -497,6 +497,38 @@ test('a Glyphs number that cannot be read is said by glyph and place, and the fo
   assert.match(await open((t) => t.replace(/(topValue = )-?\d+;/, '$11e999;')), /^Test\.glyphs \S+: its smart component axes was Infinity.* left out\. Set it again$/m);
 });
 
+test('export glyphs before a save leaves out what the open left out (#872)', async () => {
+  const { files, run, rootFS, downloads } = setup();
+  await run('save');
+  const id = /** @type {string} */ (files.projectId);
+  const info = (await rootFS.list()).find((/** @type {string} */ p) => p.includes(id) && p.endsWith('Light.ufo/fontinfo.plist')) ?? '';
+  for (const [name, body] of [['kerning', '<key>n</key><dict><key>o</key><real>1OO</real><key>v</key><integer>-10</integer></dict>'], ['groups', '<key>public.kern1.x</key><array><integer>1OO</integer></array>']]) {
+    await rootFS.write(info.replace('fontinfo', name), `<plist version="1.0"><dict>${body}</dict></plist>`);
+  }
+  await run('new Other --discard');
+  assert.equal((await run(`open ${id} --discard`)).problems.length, 2);
+  await run('export glyphs');
+  const doc = parseOpenStep(new TextDecoder().decode(downloads[0].bytes));
+  assert.deepEqual(Object.values(doc.kerningLTR), [{ n: { v: '-10' } }]);
+});
+
+test('a Glyphs code point that is no number is left out and said with its text, in both formats (#872)', async () => {
+  const open = async (/** @type {string} */ version, /** @type {string} */ unicode) => {
+    const source = `{ ${version} familyName = T; unitsPerEm = 1000; fontMaster = ({ id = m1; }); glyphs = ({ glyphname = A; unicode = ${unicode}; layers = ({ layerId = m1; width = 500; }); }); }`;
+    const store = createProjectStore(createMemoryFS());
+    const { font, report, projectId } = await store.importGlyphs({ bytes: new TextEncoder().encode(source), fileName: 'T.glyphs' });
+    const said = report.problems.filter((/** @type {any} */ p) => /code point/.test(p.problem));
+    assert.ok(said.every((/** @type {any} */ p) => p.altered));
+    assert.deepEqual((await store.load({ projectId })).font.glyphs.A.unicodes, font.glyphs.A.unicodes, 'as the project holds it');
+    return [font.glyphs.A.unicodes, said.map((/** @type {any} */ p) => p.problem.replace(/, which.*/, ''))];
+  };
+  const three = '.formatVersion = 3;';
+  assert.deepEqual(await open('', '"0041,00G1,4l,110000,00e9"'), [[0x41, 0xe9], ['A: a code point was 00G1', 'A: a code point was 4l', 'A: a code point was 110000']]);
+  assert.deepEqual(await open('', '0041'), [[0x41], []]);
+  assert.deepEqual(await open(three, '(65,"6S",1114112,233)'), [[65, 233], ['A: a code point was 6S', 'A: a code point was 1114112']]);
+  assert.deepEqual(await open(three, '65'), [[65], []]);
+});
+
 test('a Glyphs mark\'s width and a component\'s offset and scale that cannot be read are said, not taken for the default (#737)', async () => {
   const source = `{ .formatVersion = 3; familyName = T; unitsPerEm = 1000; fontMaster = ({ id = m1; name = Regular; });
 glyphs = ({ glyphname = A; unicode = 65; layers = ({ layerId = m1; width = 500; shapes = ({ ref = acutecomb; pos = (abc,10); scale = (def,1); }); }); },

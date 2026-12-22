@@ -2,9 +2,9 @@
 // The readers put the value a missing one has in its place, or leave the entry out, and say so with these words, so
 // none gets into the font and one bad number does not keep the rest of the font shut (docs/design/stemma-project-folder.md).
 //
-// Exports: soundEntries, unreadableText, unreadableProblem.
+// Exports: soundEntries, hexCodePoint, unreadableText, unreadableProblem.
 
-import { validate } from '../core/schema.js';
+import { UnreadNumber } from '../formats/plist.js';
 
 /**
  * A number that could not be read: what it is, as the file has it, and what the reader put there (undefined: nothing, it was left out).
@@ -14,11 +14,11 @@ import { validate } from '../core/schema.js';
 /**
  * A record without the entries that hold a number that is not finite, at any depth; the same record when there are none.
  * @template {Record<string, any>} T
- * @param {T} record @param {(key: string, value: string) => void} leftOut told each key left out and the number it held
+ * @param {T} record @param {(key: string, value: string) => void} leftOut told each key left out and the number it held, as the file has it when the plist was read with keepText
  * @returns {T}
  */
 export function soundEntries(record, leftOut) {
-  if (!validate(null, record).length) return record;
+  if (firstNotFinite(record) === undefined) return record;
   return /** @type {T} */ (Object.fromEntries(Object.entries(record).filter(([k, v]) => {
     const bad = firstNotFinite(v);
     if (bad !== undefined) leftOut(k, String(bad));
@@ -26,10 +26,22 @@ export function soundEntries(record, leftOut) {
   })));
 }
 
-/** The first number in a value that is not finite, or undefined when every one is. @param {any} v @returns {number | undefined} */
+/** The first number in a value that is not finite, or undefined when every one is. @param {any} v @returns {number | UnreadNumber | undefined} */
 function firstNotFinite(v) {
   if (typeof v === 'number') return Number.isFinite(v) ? undefined : v;
+  if (v instanceof UnreadNumber) return v;
   return v && typeof v === 'object' ? Object.values(v).map(firstNotFinite).find((x) => x !== undefined) : undefined;
+}
+
+/**
+ * A code point written in hexadecimal, or null when the text is not one: 00G1, or past U+10FFFF, which no text can hold.
+ * A prefix is no part of the .glif format, but 0x0041 was always read, so it still is.
+ * @param {string | undefined} text
+ */
+export function hexCodePoint(text) {
+  const m = /^\+?(?:0x)?([0-9a-f]+)$/i.exec(text?.trim() ?? '');
+  const cp = m ? parseInt(m[1], 16) : NaN;
+  return cp <= 0x10ffff ? cp : null;
 }
 
 /** @param {Unreadable[]} list */

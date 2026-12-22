@@ -276,6 +276,9 @@ test('#252: the single variable font takes the root <lib>\'s font info, and a <l
   assert.equal(nameRecords(r.font.bytes)[9], 'Root');
   const bad = mutatorLike(MUTATOR_VFS.replace('<axis-subsets><axis-subset name="weight"/><axis-subset name="width"/></axis-subsets>', '<axis-subsets><axis-subset name="weight"/><axis-subset name="width"/></axis-subsets><lib><dict><key>public.fontInfo</key><string>x</string></dict></lib>'));
   assert.equal(variableFontPlan(bad.font).fonts[0].problem, 'its public.fontInfo is not a dictionary');
+  const text = mutatorLike(VF_INFO.replace('<integer>900</integer>', '<integer>9OO</integer>'));
+  assert.ok(variableFontPlan(text.font).fonts.some((/** @type {any} */ f) => f.problem === 'the openTypeOS2TypoAscender in its public.fontInfo is not a number a font can hold'), 'said, not built with the 9 it starts with (#872)');
+  assert.ok(writeGlyphs(text.font, text.tree, 'src').notes.includes('The variable font All loses its own font info: the openTypeOS2TypoAscender in its public.fontInfo is not a number a font can hold.'));
 });
 
 test('#252: a sub-font is named after its default master\'s family, which a master in another family keeps through save and rename', async () => {

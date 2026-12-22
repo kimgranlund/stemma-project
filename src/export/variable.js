@@ -33,6 +33,7 @@ import { makeFvar, makeAvar, makeSTAT, makeGvar, makeHvar, makeMvar, makeVarStor
 import { optimizeTuple } from './iup.js';
 import { writeSfnt } from './sfnt.js';
 import { defaultMasterOf, unitsPerEmOf } from '../core/model.js';
+import { validate } from '../core/schema.js';
 import { featuresFromNamesOf, unicodesByName } from '../core/nameFeatures.js';
 import { variableScalars } from './feaScalars.js';
 import { variableItalicRecipe, derivedTarget, italicStyleName, italicSuffix, swapLayers, shearLayers, italicAngleOf } from './derive.js';
@@ -625,6 +626,8 @@ export function libFontInfo(libXML) {
     const info = v['public.fontInfo'];
     if (info == null) return { info: null };
     if (typeof info !== 'object' || Array.isArray(info)) return { info: null, problem: 'its public.fontInfo is not a dictionary' };
+    const bad = Object.keys(info).find((k) => validate(null, info[k]).length);
+    if (bad) return { info: null, problem: `the ${bad} in its public.fontInfo is not a number a font can hold` };
     return { info };
   } catch (err) {
     return { info: null, problem: `its <lib> could not be read (${String(/** @type {any} */ (err)?.message ?? err)})` };

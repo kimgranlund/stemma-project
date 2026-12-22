@@ -40,7 +40,7 @@ import { isGlyphs2, upgradeGlyphs2, numberOr } from './glyphs2.js';
 import { infoFromParams, GLYPHS_DEFAULT_INFO } from './customParams.js';
 import { convertVariableFeatures } from './variableFeatures.js';
 import glyphData from '../../vendor/glyphdata/nonspacing-marks.json' with { type: 'json' };
-import { writePlist, toPlistLines } from '../../formats/plist.js';
+import { writePlist, toPlistLines, UnreadNumber } from '../../formats/plist.js';
 import { escapeAttr, escapeText, formatNumber } from '../../formats/xml.js';
 import { LABEL_COLORS, labelOfGlyphsColor, markColorOfRgba } from '../../core/glyphProperties.js';
 import { glyphFileName } from '../glif.js';
@@ -62,6 +62,14 @@ const SETTING_WORDS = { 'com.stemma.glyphAxes': 'its smart component axes', 'com
 const kernWord = (/** @type {string} */ side) => side.replace(/^public\.kern[12]\.(.*)$/, 'the group $1');
 const KNOWN_LAYER_KEYS = new Set(['layerId', 'associatedMasterId', 'width', 'shapes', 'anchors', 'name', 'partSelection']);
 
+
+/** A glyph's code points, without those that are none, each told to unread. @param {any} g @param {(what: string, value: string) => void} unread @returns {number[]} */
+const codePointsOf = (g, unread) => [g.unicode].flat().flatMap((u) => {
+  const cp = u instanceof UnreadNumber || String(u).trim() === '' ? NaN : Number(u); // glyphs2.js marks what was no hexadecimal
+  if (Number.isInteger(cp) && cp >= 0 && cp <= 0x10ffff) return [cp];
+  unread(`${g.glyphname}: a code point`, String(u) || 'empty');
+  return [];
+});
 
 /**
  * Convert .glyphs text (Glyphs 2 or 3). Returns { tree: Map(path -> text), designspace: path,
@@ -150,12 +158,12 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs' } = {}) {
   const masterLayers = new Map(); // glyph -> master id -> master layer, for implicit bracket layers
   const glyphLibs = new Map();
   const braces = new Map(); // master id + layer name -> { master, name, coordinates, glifs }
-  const codePoints = new Map((src.glyphs ?? []).filter((g) => g.unicode !== undefined).map((g) => [String(g.glyphname), [g.unicode].flat().map(Number)]));
+  const codePoints = new Map((src.glyphs ?? []).filter((g) => g.unicode !== undefined).map((g) => [String(g.glyphname), codePointsOf(g, unread)]));
   for (const g of pre.glyphs) {
     const name = String(g.glyphname);
     order.push(name);
     for (const k of Object.keys(g)) if (!KNOWN_GLYPH_KEYS.has(k)) skip(`glyph ${k}`);
-    const unicodes = g.unicode === undefined ? [] : [g.unicode].flat().map((u) => Number(u));
+    const unicodes = codePoints.get(name) ?? [];
     if (String(g.export) === '0') skipExport.push(name);
     if (g.kernRight) (groups[`public.kern1.${g.kernRight}`] ??= []).push(name);
     if (g.kernLeft) (groups[`public.kern2.${g.kernLeft}`] ??= []).push(name);

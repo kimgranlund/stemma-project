@@ -236,7 +236,7 @@ function writeDesignspace(font, ufoDirs) {
 /** The designspace <lib> with Stemma's ids set under com.stemma.designspace; other keys kept. */
 function withStemmaLib(raw, ids) {
   const dictEl = firstElement(parseXML(raw), 'dict');
-  const dict = dictEl ? fromElement(dictEl) : {};
+  const dict = dictEl ? fromElement(dictEl, { keepText: true }) : {};
   const plainIntermediates = ids.intermediateIds.every((id, i) => id === `i${i + 1}`);
   const value = { axisIds: ids.axisIds, instanceIds: ids.instanceIds, ...(Object.keys(ids.links).length ? { links: ids.links } : {}), ...(plainIntermediates ? {} : { intermediateIds: ids.intermediateIds }) };
   const lines = toPlistLines({ ...dict, [DESIGNSPACE_LIB_KEY]: value }, 0).map((l) => '    ' + l.replace(/\t/g, '  '));
@@ -470,20 +470,21 @@ function readLayerGlyphs(tree, ufo, dir, report, parsed, where) {
 
 /** styleName: the master's name in the designspace, when it gives one. */
 function* readUFO(tree, ufo, report, parsed, styleName) {
-  const plist = (p, fallback) => {
+  // keepText: a number that cannot be read comes with its text, for sound below to say and take out.
+  const plist = (p, fallback, keepText = false) => {
     if (parsed?.has(join(ufo, p))) return parsed.get(join(ufo, p));
     const t = toText(tree.get(join(ufo, p)));
-    return t == null ? fallback : parsePlist(t);
+    return t == null ? fallback : parsePlist(t, { keepText });
   };
   if (!tree.has(join(ufo, 'metainfo.plist'))) throw new Error(`The UFO ${ufo} is missing or has no metainfo.plist.`);
-  const meta = plist('metainfo.plist', {});
+  const meta = plist('metainfo.plist', {}, true);
   if (num(meta.formatVersion) !== 3) report.problems.push({ file: ufo, problem: `UFO format ${num(meta.formatVersion)}; Stemma reads UFO 3`, fix: 'Convert it with ufoLib or fontmake first.', altered: true });
-  const rawInfo = plist('fontinfo.plist', {});
+  const rawInfo = plist('fontinfo.plist', {}, true);
   const master = styleName ?? rawInfo.styleName ?? basename(ufo);
   /** @param {any} record @param {string} what */
   const sound = (record, what) => soundEntries(record, (key, value) => report.problems.push({ file: ufo, problem: `${master}: ${what}${key} was ${value}, which is not a number a font can hold, so it was left out. Set it again`, fix: 'The next save writes the file without it.', altered: true }));
   const info = sound(rawInfo, 'the font info ');
-  const lib = sound(plist('lib.plist', {}), 'the lib entry ');
+  const lib = sound(plist('lib.plist', {}, true), 'the lib entry ');
   const layerList = plist('layercontents.plist', [['public.default', 'glyphs']]);
   const defaultLayer = layerList.find(([n]) => n === 'public.default') ?? layerList[0];
   const isSmartLayer = ([n]) => n.startsWith(SMART_LAYER) && /^\d+$/.test(n.slice(SMART_LAYER.length));
@@ -510,8 +511,9 @@ function* readUFO(tree, ufo, report, parsed, styleName) {
     yield;
   }
   // Kerning groups and pairs (groups.plist also holds any other groups, kept as they are).
-  const groups = plist('groups.plist', undefined);
-  const rawKerning = plist('kerning.plist', undefined);
+  const rawGroups = plist('groups.plist', undefined, true);
+  const groups = rawGroups && sound(rawGroups, 'the group ');
+  const rawKerning = plist('kerning.plist', undefined, true);
   const kerning = rawKerning && Object.fromEntries(Object.entries(rawKerning).map(([l, row]) => [l, sound(Object.fromEntries(Object.entries(row ?? {}).map(([r, v]) => [r, num(v)])), `the kerning of ${l} and `)]));
   return { info, lib, layers, contents, glyphs, smart, groups, kerning };
 }
