@@ -52,8 +52,9 @@ const JUMP = 4; // wall samples a partner may move between neighbours and still 
 const MIN_RUN = 2; // a run of fewer wall samples is noise at a junction
 const SOFT = 10; // degrees: a sample this much under CORNER may have a corner beside it
 const SHOULDER = 0.85; // of half the width: a blunter corner pairs with a sharp one when both lie at least this far to their own side of the axis
-const STRAY = 4; // times as far from the middle as most points lie: a point that has strayed
+const STRAY = { times: 4, most: 3 }; // a point has strayed this many times as far from the middle as most lie, with no more than this many so far out: a node and its handles
 const MOST = 12500; // samples along an outline, 100 times the units per em: 1.5 times the longest of 6 million glyphs in 1,351 faces
+const FAR = 1e12; // units from 0, 0 along x or y: up to here rounding makes a flattened curve at most about 0.001 of a unit a segment too long, and at 1e15 it can be 1.7 times as long as its handles
 const CORNER = 40; // degrees: a cap's corners turn this much, measured over reach (as flowLines.js does)
 
 /**
@@ -61,8 +62,8 @@ const CORNER = 40; // degrees: a cap's corners turn this much, measured over rea
  * together. The work of a frame grows with that length, for a disc with its square, and one far point is enough to make
  * it endless; so it is measured first (#737, Kim's decision of 22 December 2026). Concentric lines, flow strands and the
  * inline ask this of the paths they cover, and skeletonOf of the paths it is given, which can be the first master's.
- * The length is measured round the nodes and handles. A curve is no longer than that, but for rounding: one that stands
- * very far from 0, 0 comes out as noise many times as long, so sampleLoops holds what it walks to the bound too.
+ * The length is measured round the nodes and handles. A curve is no longer than that, but for rounding, which grows with
+ * the distance from 0, 0 until the curve is noise without end; so an outline that stands beyond FAR is refused as well.
  * @param {any[]} paths @param {number} spacing the length between two samples @param {string} [where]
  */
 export function tooLarge(paths, spacing, where) {
@@ -71,18 +72,23 @@ export function tooLarge(paths, spacing, where) {
   if (bad) return `a node or handle has ${bad}, so there is no stroke to follow${where ? ` in ${where}` : ''}`;
   let length = 0;
   for (const { points: P } of paths) for (let i = 0; i < P.length; i++) { const q = P[(i + 1) % P.length]; length += Math.hypot(q.x - P[i].x, q.y - P[i].y); }
-  return length <= MOST * spacing ? null : largeReason(paths, length, MOST * spacing, where);
+  const beyond = (/** @type {Vec} */ p) => Math.abs(p.x) > FAR || Math.abs(p.y) > FAR, outline = `the outline${where ? ` of ${where}` : ''}`;
+  // The length of a path that stands out there whole is rounding too, so its place is what to mend.
+  const out = paths.find((path) => path.points.length && path.points.every(beyond));
+  if (length > MOST * spacing && !out) return `${outline} is too large to draw lines in: its paths together are ${Number.isFinite(length) ? `${say(length)} units long` : 'too long to measure'}, and lines can follow ${Math.round(MOST * spacing)} at most; ${mendOf(paths.flatMap((path) => path.points))}`;
+  const far = (out ? [out] : paths).flatMap((path) => path.points).find(beyond);
+  return far ? `${outline} stands too far from 0, 0 to draw lines in, near ${say(far.x)}, ${say(far.y)}; move it back` : null;
 }
 
-/** What an outline over the bound says: its length, and what to mend. @param {any[]} paths @param {number} length @param {number} most @param {string} [where] */
-function largeReason(paths, length, most, where) {
-  const points = paths.flatMap((path) => path.points), middle = (/** @type {number[]} */ list) => list.sort((a, b) => a - b)[list.length >> 1];
-  const x = middle(points.map((p) => p.x)), y = middle(points.map((p) => p.y)), away = points.map((p) => Math.hypot(p.x - x, p.y - y)), reach = away.reduce((a, b) => Math.max(a, b), 0);
-  const say = (/** @type {number} */ v) => (Math.abs(v) < 1e15 ? Math.round(v) : v.toPrecision(3)), near = (/** @type {number} */ px, /** @type {number} */ py) => `near ${say(px)}, ${say(py)}`, far = points[away.indexOf(reach)];
-  // A point has strayed where it lies many times as far from the middle ones as most do, and by more than rounding.
-  const mend = reach > STRAY * middle([...away]) && reach > 1e-6 * Math.hypot(x, y) ? `bring back the node or handle ${near(far.x, far.y)}, far from the others, or draw a smaller shape`
-    : Math.hypot(x, y) > most ? `move the shape back towards 0, 0 (it stands ${near(x, y)}), or draw a smaller one` : 'draw a smaller shape';
-  return `the outline${where ? ` of ${where}` : ''} is too large to draw lines in: its paths together are ${Number.isFinite(length) ? `${say(length)} units long` : 'too long to measure'}, and lines can follow ${Math.round(most)} at most; ${mend}`;
+/** A length or a place in whole units, short where it is huge. @param {number} v */
+const say = (v) => (Math.abs(v) < 1e15 ? Math.round(v) : v.toPrecision(3));
+
+/** What to do about an outline that is too long: bring back the point that strayed, if one stands out. @param {Vec[]} points */
+function mendOf(points) {
+  const middle = (/** @type {number[]} */ list) => [...list].sort((a, b) => a - b)[list.length >> 1];
+  const x = middle(points.map((p) => p.x)), y = middle(points.map((p) => p.y)), away = points.map((p) => Math.hypot(p.x - x, p.y - y));
+  const strayed = away.filter((d) => d > STRAY.times * middle(away)).length, far = points[away.reduce((a, d, i) => (d > away[a] ? i : a), 0)];
+  return strayed && strayed <= STRAY.most ? `bring back the node or handle near ${say(far.x)}, ${say(far.y)}, far from the others, or draw a smaller shape` : 'draw a smaller shape';
 }
 
 /**
@@ -91,14 +97,13 @@ function largeReason(paths, length, most, where) {
  * @param {{ spacing: number, reach: number, blunt?: boolean }} o sample spacing, the length a corner's turn is measured over, and
  *   whether a blunter corner may pair with a clear one at a cap: for an inline, which follows the middle of the ends; strands
  *   run into a cap's corners, and one cut more steeply than its stem holds no room for them
- * @returns {{ branches: Branch[], junctions: Junction[], balls: Balls } | { reason: string, large?: boolean }} large: refused by the bound of tooLarge, in whole sentences; balls: the inscribed ball at
+ * @returns {{ branches: Branch[], junctions: Junction[], balls: Balls } | { reason: string }} balls: the inscribed ball at
  *   every outline sample (centres cx, cy and radii r), whose union is the ink, for a caller that checks what its strokes cover
  */
 export function skeletonOf(paths, { spacing, reach, blunt = false }) {
   const beyond = tooLarge(paths, spacing);
-  if (beyond) return { reason: beyond, large: true };
+  if (beyond) return { reason: beyond };
   const S = sampleLoops(paths, spacing);
-  if (typeof S === 'number') return { reason: largeReason(paths, S, MOST * spacing), large: true };
   if (S.n < 8) return { reason: 'the shape is too small to follow' };
   const B = balls(S);
   const local = localPairs(S, B);
@@ -438,7 +443,7 @@ function meetOn(line, closed, own, at, dir, J) {
  * counterclockwise and counters clockwise, so the inside is always on the left. A corner sharper
  * than SHARP° is a sample of its own; a concave one gets a fan of samples whose normals turn
  * from one side's to the other's, so the balls sweep round it. Sampling starts at each path's
- * first node. An outline whose flattened loops are longer than the bound gives that length instead.
+ * first node.
  * @param {any[]} paths @param {number} spacing
  */
 function sampleLoops(paths, spacing) {
@@ -452,7 +457,6 @@ function sampleLoops(paths, spacing) {
     x[n] = px; y[n] = py; nx[n] = qx; ny[n] = qy; loop[n] = l; s[n] = sv; u[n] = uv; n++;
   };
   /** @type {number[]} */ const first = [], count = [], total = [];
-  let walked = 0;
   /** @type {{ pts: Vec[], cum: number[] }[]} each loop's whole polyline, with its length to each point */ const flat = [];
   for (const [L, path] of paths.entries()) {
     /** @type {Vec[]} */ let pts = [];
@@ -470,9 +474,6 @@ function sampleLoops(paths, spacing) {
     }
     while (pts.length > 1 && Math.hypot(pts[0].x - pts[pts.length - 1].x, pts[0].y - pts[pts.length - 1].y) < 1e-6) { pts.pop(); us.pop(); }
     if (pts.length < 3) continue;
-    for (let i = 0; i < pts.length; i++) { const q = pts[(i + 1) % pts.length]; walked += Math.hypot(q.x - pts[i].x, q.y - pts[i].y); }
-    // Over the bound by more than the sum's own rounding: given up before this loop is sampled.
-    if (!(walked <= 1.001 * MOST * spacing)) return walked;
     const want = L === 0 ? 1 : -1;
     // Positions along the path run from 0 at its first node round to segs.length back at it;
     // reversed, they run down from segs.length, so they still change steadily along the loop.
@@ -535,7 +536,7 @@ function sampleLoops(paths, spacing) {
   return { x: x.slice(0, n), y: y.slice(0, n), nx: nx.slice(0, n), ny: ny.slice(0, n), loop: loop.slice(0, n), s: s.slice(0, n), u: u.slice(0, n), first, count, total, flat, n };
 }
 
-/** @typedef {Exclude<ReturnType<typeof sampleLoops>, number>} Samples */
+/** @typedef {ReturnType<typeof sampleLoops>} Samples */
 /** @typedef {ReturnType<typeof balls>} Balls */
 
 /**

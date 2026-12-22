@@ -262,7 +262,7 @@ function planFlow(layer, parts, { count, params, env, where, paths, flat, overla
     }
     if (!sk) continue;
     // A stroke with no counter that is neither one stroke nor a skeleton: its ends say more.
-    if ('reason' in sk) return { ok: false, reason: sk.large ? sk.reason : `${one && 'reason' in one ? one.reason : sk.reason} in ${where}` };
+    if ('reason' in sk) return { ok: false, reason: `${one && 'reason' in one ? one.reason : sk.reason} in ${where}` };
     if (refLayer) {
       const want = refSignature(refLayer, ref, shape);
       if (want.reason) return { ok: false, reason: `the first master's skeleton of ${where} cannot be read (${want.reason}), so the strands of ${layerName(layer, env)} have nothing to match` };

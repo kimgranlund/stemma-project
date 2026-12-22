@@ -2248,7 +2248,7 @@ const planOf = (/** @type {any} */ treatment, /** @type {any[][]} */ loops, /** 
   return treatment.plan(own, 'shape:*', params, { unitsPerEm: 1000, glyphs: { g: { name: 'g', layers } }, master: { id: 'B', name: 'B' } });
 };
 
-test('#737: tooLarge measures an outline before any line follows it, and names the point farthest out', () => {
+test('#737: tooLarge measures an outline before any line follows it, and names a point only where it has strayed', () => {
   const of = (/** @type {any[][]} */ loops, spacing = 8) => tooLarge(makeLayer('g', 'A', 600, loops.map((points) => ({ closed: true, points }))).paths, spacing, 'g');
   const large = (/** @type {number | string} */ length, /** @type {string} */ mend) => `the outline of g is too large to draw lines in: its paths together are ${length} units long, and lines can follow 100000 at most; ${mend}`;
   assert.equal(of(longBar(100)), null, 'at the bound');
@@ -2263,10 +2263,34 @@ test('#737: tooLarge measures an outline before any line follows it, and names t
   assert.match(stray(1.7e308) ?? '', /are too long to measure, /);
   // In a glyph that stands far from 0, 0 the point that went back there has strayed.
   assert.match(of([[...box(5e6, 0, 100, 600), [0, 7]]]) ?? '', /bring back the node or handle near 0, 7, far from the others/);
-  // A shape too large where it stands, far away, is asked back.
-  assert.match(of([box(5e6, 0, 6e4, 600)]) ?? '', /move the shape back towards 0, 0 \(it stands near 50[06]0000, 600\), or draw a smaller one$/);
+  // A shape too large wherever it stands is not asked back.
+  assert.equal(of([box(5e6, 0, 6e4, 600)]), large(121200, 'draw a smaller shape'));
+  // A node may have two handles out with it. Where more points are that far out none is named, as with a comb's tips.
+  const out = (/** @type {number} */ n, /** @type {number} */ x) => of([[...box(0, 0, 100, 600), [50, 700], [0, 650], [-50, 600], ...Array.from({ length: n }, (_, i) => [x, 600 - i * 10])]]);
+  assert.match(out(3, 9e4) ?? '', /; bring back the node or handle near 90000, \d+, far from the others, or draw a smaller shape$/);
+  assert.match(out(4, 9e4) ?? '', / at most; draw a smaller shape$/);
+  const tips = Array.from({ length: 20 }, (_, i) => [[i * 20, 0], [i * 20, 2600], [i * 20 + 10, 2600], [i * 20 + 10, 0]]).flat();
+  assert.match(of([[...tips, [400, 0], [400, -60], [0, -60]].reverse()]) ?? '', / at most; draw a smaller shape$/);
+  // A point four times as far from the middle as most lie has strayed, and one nearer has not.
+  const row = (/** @type {number} */ x) => of([[[0, 0], [2e4, 0], [2e4, 10], [0, 10], [-2e4, 10], [-2e4, 0], [x, 5]]]);
+  assert.match(row(8.1e4) ?? '', /bring back the node or handle near 81000, 5,/);
+  assert.match(row(7.9e4) ?? '', / at most; draw a smaller shape$/);
   // A point with no place is refused whatever the size.
   for (const [v, what] of /** @type {[number, string][]} */ ([[Infinity, 'an infinite coordinate'], [-Infinity, 'an infinite coordinate'], [NaN, 'a coordinate that is not a number']])) assert.equal(stray(v), `a node or handle has ${what}, so there is no stroke to follow in g`);
+});
+
+test('#737: tooLarge refuses an outline that stands too far from 0, 0 for its curves to be placed, and says where', () => {
+  const of = (/** @type {any[][]} */ loops) => tooLarge(makeLayer('g', 'A', 600, loops.map((points) => ({ closed: true, points }))).paths, 8, 'g');
+  const far = (/** @type {string} */ at) => `the outline of g stands too far from 0, 0 to draw lines in, near ${at}; move it back`;
+  for (const [x, y] of [[1e12 - 100, 0], [100 - 1e12, 0], [0, 1e12 - 600]]) assert.equal(of([box(x, y, 100, 600)]), null, 'within it');
+  assert.equal(of([box(1e12, 0, 100, 600)]), far('1000000000100, 0'), 'one point past it');
+  assert.equal(of([box(0, -2e12, 100, 600)]), far('0, -2000000000000'));
+  assert.equal(of([box(0, 0, 100, 600), box(3e19, 0, 100, 600)]), far('3.00e+19, 0'), 'one path of two');
+  // Out there the length is rounding, so a path that stands there whole is asked back however long it measures.
+  assert.equal(of([box(1e300, 0, 100, 600)]), far('1.00e+300, 0'));
+  assert.equal(of([box(0, 0, 100, 600), [[1e21, 0], [1e21 + 2e5, 0], [1e21, 600]]]), far('1.00e+21, 0'));
+  // One node there is a node that strayed.
+  assert.match(of([[...box(0, 0, 100, 600), [3e12, 5]]]) ?? '', /is too large to draw lines in: .*; bring back the node or handle near 3000000000000, 5,/);
 });
 
 test('#737: concentric lines, flow strands and an inline refuse an outline over the bound and draw one under it', () => {
@@ -2309,37 +2333,44 @@ test('#737: every live fill refuses an outline with a point at infinity, or at n
   assert.equal(run.stdout.trim(), '120', run.stderr.slice(0, 400));
 });
 
-test('#737: a curved outline moved whole so far that rounding makes noise of it is refused, on its own layer and as the first master', () => {
-  // Round its nodes and handles the counter is as long as ever, but its flattened curve is noise millions of units long.
-  // Without the hold on what the samples walk these do not end, or fill the memory: each runs in a process of its own,
-  // stopped after 10 seconds. Concentric lines read no such samples, and a straight outline has no such noise.
+test('#737: outlines moved whole are refused beyond the distance from 0, 0, in many small parts too, and drawn within it', () => {
+  // Out there a curve is rounding noise, up to millions of units long, and each part's is followed afresh: without the
+  // refusal these take seconds, or do not end, or fill the memory. So each runs in a process of its own, stopped after 10 seconds.
   const at = (/** @type {string} */ file) => JSON.stringify(new URL(`../src/${file}`, import.meta.url).href);
-  const ask = (/** @type {number} */ far, /** @type {string} */ fill, /** @type {string} */ where) => {
+  const ask = (/** @type {string} */ shape, /** @type {number} */ far, /** @type {string} */ fill, first = false, timed = false) => {
     const code = `
       import { makeLayer } from ${at('core/model.js')};
       import { fillLines } from ${at('treatments/fillLines.js')};
       import { inline } from ${at('treatments/inline.js')};
       import { createSampleFont } from ${at('data/sampleFont.js')};
-      const o = Object.values(createSampleFont().glyphs.o.layers)[0], far = ${far}, fill = ${JSON.stringify(fill)};
-      const bar = [{ ...o.paths[0], points: [[0, 0], [0, 600], [100, 600], [100, 0]].map(([x, y], i) => ({ id: 'n' + i, x: x + far, y, kind: 'node', smooth: false })) }];
-      const layer = (id, dx, paths = o.paths) => ({ ...o, glyph: 'o', masterId: id, paths: paths.map((p, k) => (k ? { ...p, points: p.points.map((q) => ({ ...q, x: q.x + dx })) } : p)) });
-      const own = ${where === 'straight'} ? { ...layer('B', 0), paths: bar } : layer('B', ${where === 'own'} ? far : 0), layers = ${where === 'first'} ? { A: layer('A', far), B: own } : { B: own };
-      const r = (fill === 'inline' ? inline : fillLines).plan(own, 'shape:*', fill === 'inline' ? {} : { pattern: fill, count: 2 }, { unitsPerEm: 1000, glyphs: { o: { name: 'o', layers } }, master: { id: 'B', name: 'B' } });
-      console.log(r.reason ?? 'drew');`;
+      const o = Object.values(createSampleFont().glyphs.o.layers)[0], fill = ${JSON.stringify(fill)}, shape = ${JSON.stringify(shape)};
+      const disc = (cy) => [[0, cy - 90], [50, cy - 90, 'o'], [90, cy - 50, 'o'], [90, cy], [90, cy + 50, 'o'], [50, cy + 90, 'o'], [0, cy + 90], [-50, cy + 90, 'o'], [-90, cy + 50, 'o'], [-90, cy], [-90, cy - 50, 'o'], [-50, cy - 90, 'o']];
+      const paths = shape === 'counter' ? o.paths : makeLayer('g', 'B', 600, shape === 'discs' ? Array.from({ length: 16 }, (_, i) => ({ closed: true, points: disc(i * 200) })) : [{ closed: true, points: [[0, 0], [100, 0], [100, 600], [0, 600]] }]).paths;
+      const layer = (id, dx) => ({ ...o, glyph: 'g', masterId: id, paths: paths.map((p, k) => (shape === 'counter' && !k ? p : { ...p, points: p.points.map((q) => ({ ...q, x: q.x + dx })) })) });
+      const plan = (own, layers) => (fill === 'inline' ? inline : fillLines).plan(own, 'shape:*', fill === 'inline' ? {} : { pattern: fill, count: 2, weight: 4 }, { unitsPerEm: 1000, glyphs: { g: { name: 'g', layers } }, master: { id: 'B', name: 'B' } }).reason ?? 'drew';
+      // The best of five plans, each at a new place.
+      const best = (dx) => Math.min(...[1, 2, 3, 4, 5].map((i) => { const own = layer('B', dx + i), t = performance.now(); plan(own, { B: own }); return performance.now() - t; }));
+      const own = layer('B', ${first ? 0 : far});
+      console.log(${timed} ? best(${far}) / best(0) : plan(own, ${first} ? { A: layer('A', ${far}), B: own } : { B: own }));`;
     const run = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8', timeout: 10000, killSignal: 'SIGKILL' });
     return run.stdout.trim() || `no answer (${run.signal ?? run.stderr.slice(0, 200)})`;
   };
-  for (const far of [1e21, 1e150]) {
-    for (const fill of ['flow', 'inline']) for (const where of ['own', 'first']) assert.match(ask(far, fill, where), /too large to draw lines in: .*; move the shape back towards 0, 0 /, `${fill}, ${where}, ${far}`);
-  }
-  assert.match(ask(1e300, 'concentric', 'own'), /waist or a hollow/);
-  for (const fill of ['concentric', 'flow', 'inline']) assert.match(ask(1e300, fill, 'straight'), /draws nothing/, fill);
+  assert.match(ask('discs', 2e19, 'inline'), /stands too far from 0, 0 to draw lines in, near 2.00e\+19, -90; move it back$/);
+  // The first master is not planned: only skeletonOf asks there.
+  for (const fill of ['flow', 'inline']) for (const first of [false, true]) assert.match(ask('counter', 1e21, fill, first), /stands too far from 0, 0 to draw lines in, near 1.00e\+21, /, `${fill}, first master ${first}`);
+  // A straight outline and concentric lines, which had no such noise, give up there too, and draw within it.
+  for (const fill of ['concentric', 'flow', 'inline']) assert.match(ask('bar', 1e300, fill), /stands too far from 0, 0/, fill);
+  for (const fill of ['flow', 'inline']) assert.equal(ask('bar', 9e11, fill), 'drew', fill);
+  // Discs have no stroke for an inline, but each is read first. That takes about as long as beside 0, 0; with noise to follow it took over a hundred times that.
+  assert.equal(ask('discs', 9e11, 'inline'), 'g has no stroke for an inline: none of its parts has two walls');
+  const times = Number(ask('discs', 9e11, 'inline', false, true));
+  assert.ok(times < 10, `${times} times as long`);
 });
 
-test('#737: a collapsed outline is refused by flow strands in words', () => {
-  // The sample n moved so far that its points fall together, two of its end nodes among them.
-  const n = Object.values(createSampleFont().glyphs.n.layers)[0], far = { ...n, paths: n.paths.map((/** @type {any} */ p) => ({ ...p, points: p.points.map((/** @type {any} */ q) => ({ ...q, x: q.x + 1e17 })) })) };
-  assert.equal(/** @type {any} */ (fillLines.plan(far, 'shape:*', { pattern: 'flow', count: 2 }, { unitsPerEm: 1000 })).reason, 'the stroke has a side with no length, so its strands have nothing to run along in the glyph');
+test('#737: a stroke whose two ends share a corner is refused by flow strands in words', () => {
+  // Cut down from a glyph of Mishafi: one side of the stroke has no length.
+  const hook = [[[0, 0], [-50, -20], [-30, 0], [-30, -20, 'o'], [-30, -20, 'o'], [-20, -20], [-10, -20, 'o'], [-10, -20, 'o'], [-10, -10]]];
+  assert.equal(planOf(fillLines, hook, { pattern: 'flow', count: 3, weight: 4 }).reason, 'the stroke has a side with no length, so its strands have nothing to run along in the glyph');
 });
 
 test('#737: strands and an inline that match a first master over the bound are refused, and say it is the first master', () => {
@@ -2380,20 +2411,16 @@ test('#737: a live fill gives up while a node is far away, leaves the plain outl
   }
 });
 
-test('#737: a distance asked far from a small loop, or along a long slanted one, takes no more work', () => {
+test('#737: a distance asked far from a small loop, or along a long slanted or thin one, takes no more work', () => {
   const at = (/** @type {number[][]} */ l) => l.map(([x, y]) => ({ x, y }));
-  // A thousand million units square, in cells of 1, would be a list longer than an array can be, which is refused at once.
-  const slant = [at([[0, 0], [1e9, 1e9], [1e9 - 70, 1e9 + 70], [-70, 70]])], asked = at([[5e8, 5e8 + 60], [0, 1e9], [1e9, 0], [-3e9, 40]]);
-  assert.deepEqual(asked.map(distanceToEdges(slant, 1)), asked.map(nearestEdge(slant)));
-  // Nor does a thin one, whose square is small and whose side is as long.
-  const thin = [at([[0, 0], [1e30, 0], [1e30, 1], [0, 1]])], by = at([[5, 9], [-40, 0], [1e20, -7]]);
-  assert.deepEqual(by.map(distanceToEdges(thin, 1)), by.map(nearestEdge(thin)));
-  // Without a start at the first ring of cells that holds one this does not end, so it runs in a process that is stopped after 20 seconds.
+  // The first in cells of 1 is a grid longer than an array can be, and so is the second's side. Without a start at the first
+  // ring of cells that holds one the third does not end. So they run in a process that is stopped after 20 seconds.
+  const slant = [at([[0, 0], [1e9, 1e9], [1e9 - 70, 1e9 + 70], [-70, 70]])], thin = [at([[0, 0], [1e30, 0], [1e30, 1], [0, 1]])], small = [at([[0, 0], [8, 0], [8, 8], [0, 8]])];
+  const asked = [[slant, at([[5e8, 5e8 + 60], [0, 1e9], [1e9, 0], [-3e9, 40]])], [thin, at([[5, 9], [-40, 0], [1e20, -7]])], [small, at([[1e12, 4], [4, -1e12], [11, 12], [4, 5]])]];
   const code = `import { distanceToEdges } from ${JSON.stringify(new URL('../src/treatments/fillLines.js', import.meta.url).href)};
-    const d = distanceToEdges([[{ x: 0, y: 0 }, { x: 8, y: 0 }, { x: 8, y: 8 }, { x: 0, y: 8 }]], 1);
-    console.log(JSON.stringify([d({ x: 1e12, y: 4 }), d({ x: 4, y: -1e12 }), d({ x: 11, y: 12 }), d({ x: 4, y: 5 })]));`;
+    console.log(JSON.stringify(${JSON.stringify(asked)}.map(([loops, points]) => points.map(distanceToEdges(loops, 1)))));`;
   const run = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8', timeout: 20000, killSignal: 'SIGKILL' });
-  assert.equal(run.stdout.trim(), JSON.stringify([1e12 - 8, 1e12, 5, 3]), run.stderr.slice(0, 400));
+  assert.equal(run.stdout.trim(), JSON.stringify(asked.map(([loops, points]) => points.map(nearestEdge(loops)))), run.stderr.slice(0, 400));
 });
 
 test('#737: the walls beside open ends leave out each opening, one across the loop\'s start too', () => {
