@@ -1552,6 +1552,29 @@
    ]
   },
   {
+   "id": "autonomy-accept-no-glyph-beside-kerning",
+   "category": "autonomy",
+   "request": "Propose making n 700 wide and kerning n and o to -30, then accept it without n: it is refused, and the proposal waits.",
+   "calls": [
+    "propose [{\"op\":\"setWidth\",\"glyph\":\"n\",\"args\":{\"width\":700}},{\"op\":\"setKerningPair\",\"args\":{\"first\":\"n\",\"second\":\"o\",\"value\":-30}}]",
+    "accept --except n"
+   ],
+   "expect": [
+    {
+     "error": "leaves out every glyph.*pick at least one \\(n\\).*still open"
+    },
+    {
+     "unchanged": true,
+     "glyph": "n",
+     "afterError": true
+    },
+    {
+     "undoDepth": 0,
+     "afterError": true
+    }
+   ]
+  },
+  {
    "id": "autonomy-partial-accept-keeps-components",
    "category": "autonomy",
    "request": "Propose a shared part that n places, then accept only n.",
