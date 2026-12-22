@@ -41,8 +41,24 @@ Eval cases. `geometric.json` holds requests with reference calls and assertions 
 | File | What it is |
 |---|---|
 | `fab-figures.json` |  |
+| `numeral-F001.png` |  |
+| `numeral-F010.png` |  |
+| `numeral-F022.png` |  |
+| `numeral-F026.png` |  |
+| `numeral-F047.png` |  |
+| `numeral-F054.png` |  |
+| `numeral-benchmark.md` | The 22 December 2026 pilot contains 720 reviewed digit identities, 660 shaped occurrences and 60 rendered crops. |
+| `numeral-benchmark.mjs` | Offline audit of the frozen #793 keys. |
+| `numeral-calibration.mjs` | Independent analytical controls for the image sampler (#793). |
+| `numeral-captures.json` |  |
+| `numeral-crops.json` |  |
+| `numeral-isolation.mjs` | Replay the held-out sheets and score isolation separately from blinded crop reading (#793). |
+| `numeral-keys.json` |  |
+| `numeral-pilot.mjs` | Rebuild the permitted #793 pilot offline. |
 | `numeral-plates.svg` |  |
 | `numeral-review.md` | Fifty numeral readings with their visual evidence, candidate sources and open classification questions. |
+| `numeral-reviews.json` |  |
+| `numeral-screen.json` |  |
 | `numeral-sources.csv` |  |
 
 <!-- end of generated part -->
