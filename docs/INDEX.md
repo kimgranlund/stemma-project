@@ -61,6 +61,7 @@ Kim's settled decisions, from the project instructions; reopen one only if Kim a
 | `smart-components.md` | (spec) Live smart components: the model, operations, rendering and .glyphs mapping of components whose base glyph has its own axes. |
 | `specimen-ingestion.md` | (spec) Ingesting a type specimen page: panels, isolated glyphs, distinctive traits and rubric scores with provenance. |
 | `stemma-project-folder.md` | (spec) The .stemma project folder: what goes in the UFO sources and what in .stemma, by one rule. |
+| `triage.md` | (spec) List what opening a font found, also after a save, keep the text a save would replace, and give a model the steps that mend it. |
 | `ui-colors.md` | (spec) The chrome's colours: one generated colour system of roles, its modes and the contrast floors it is held to. |
 | `ui-components.md` | (spec) Every control's states and keyboard: recipes on native elements, two patterns with their own behaviour, and their tests. |
 | `ui-geometry.md` | (spec) The chrome's lengths: every padding, height, radius, gap and type size as a line in one root font size. |
