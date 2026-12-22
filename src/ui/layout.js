@@ -2,7 +2,8 @@
 // resizers, and the right pane's tabs (docs/design/screen-layout.md). No
 // geometry lives here; it only shows, hides and sizes parts of the page.
 //
-// The pure helpers (clampWidth, readLayout, writeLayout, paneFit, shownWidth, widestBeside) run in Node tests.
+// The pure helpers (clampWidth, readLayout, writeLayout, paneFit, shownWidth, widestBeside, coveringPane) run in Node
+// tests.
 
 import { childController } from './redraw.js';
 import { nextIndex, modified } from './controls.js';
@@ -109,6 +110,34 @@ export function widestBeside(side, width, panes) {
   if (width > NARROW_MAX || paneFit(width, panes) === 'float') return max;
   const other = side === 'left' ? 'right' : 'left';
   return Math.min(max, width - RAIL_W - CANVAS_MIN - shownWidth(other, panes[other], 'slim', panes.sized?.[other]));
+}
+
+/**
+ * The pane that hides a whole control from sight, or null while any of it shows. It asks the page what is in front at
+ * the control's ends, its middle and the gap between the two panes, so a menu or a dialog in front of a pane is not
+ * taken for hidden, and a wide field that shows only in that gap is seen. Nothing else can show: a pane is as tall as
+ * the canvas. The strip a pane is resized by counts as the pane, though it reaches a few px past its edge. Where two
+ * panes hide the control between them, it is the one over its middle. A point outside the window says nothing.
+ * @param {Element} control
+ * @param {ReadonlyArray<Element>} panes
+ * @returns {Element | null}
+ */
+export function coveringPane(control, panes) {
+  const r = control.getBoundingClientRect();
+  if (!r.width || !r.height) return null;
+  const boxes = panes.map((p) => p.getBoundingClientRect());
+  const from = Math.max(r.left, Math.min(...boxes.map((b) => b.right))), to = Math.min(r.right, Math.max(...boxes.map((b) => b.left)));
+  const gap = from < to ? [(from + to) / 2] : [];
+  const points = [r.left + 1, r.right - 1, ...gap, (r.left + r.right) / 2].flatMap((x) => [r.top + 1, r.bottom - 1, (r.top + r.bottom) / 2].map((y) => [x, y]));
+  let over = null;
+  for (const [x, y] of points) {
+    const front = control.ownerDocument.elementFromPoint(x, y);
+    if (!front) continue;
+    const pane = panes.find((p) => p.contains(front));
+    if (!pane || pane.contains(control)) return null;
+    over = pane;
+  }
+  return over;
 }
 
 /**
@@ -228,7 +257,12 @@ export function mountLayout({ root = document, storage = pageStorage(), panels =
     stopPanel = stop;
   }
   // The fit is the window's, not the person's: it is worked out again on every load, never kept.
-  const save = () => { const { fit, narrow, ...kept } = state; writeLayout(storage, kept); };
+  const save = () => { const { fit, narrow, ...kept } = state; writeLayout(storage, { ...kept, rail: waiting ?? state.rail }); };
+  /**
+   * The saved pane that a floating start left closed. It stays the saved choice, and opens if the window grows until the
+   * panes stand beside the canvas, unless a pane was opened or closed before that.
+   */
+  let waiting = /** @type {string | null} */ (null);
 
   // ---------------------------------------------------------------- widths
   /** The width a pane is drawn at: its own, or its slim width in a slim fit. The kept width never changes for a fit. */
@@ -298,8 +332,13 @@ export function mountLayout({ root = document, storage = pageStorage(), panels =
   }
 
   // ---------------------------------------------------------------- rail
-  /** Open a pane by its id or a subpane's (which opens its group there); null closes the left pane. */
-  function openPane(target) {
+  /**
+   * Open a pane by its id or a subpane's (which opens its group there); null closes the left pane.
+   * @param {string | null} target
+   * @param {string | null} [wait] the saved pane to keep for a docked window (waiting)
+   */
+  function openPane(target, wait = null) {
+    waiting = wait;
     const sub = target != null && homes.has(target) ? target : null;
     const name = sub ? /** @type {string} */ (homes.get(sub)) : target;
     state.rail = name;
@@ -385,6 +424,18 @@ export function mountLayout({ root = document, storage = pageStorage(), panels =
   }
   agentBtn?.addEventListener('click', () => setAgentOpen(!agentOpen), { signal });
   right?.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.narrow && agentOpen) { setAgentOpen(false); agentBtn.focus(); } }, { signal });
+  // Escape on a control that a floating pane hides folds the pane and leaves focus on the control (WCAG 2.2, 2.4.11,
+  // docs/design/screen-layout.md, 22 December 2026). Heard as the key leaves the layout: after a menu or a field that
+  // used it, and before the canvas's own Escape on the window, which would deselect as well. Two panes that hide it
+  // between them fold until some of it shows.
+  layout.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || !state.narrow) return;
+    const control = /** @type {Element} */ (e.target);
+    for (let pane = coveringPane(control, [left, right]); pane; pane = coveringPane(control, [left, right])) {
+      e.preventDefault();
+      if (pane === left) openPane(null); else setAgentOpen(false);
+    }
+  }, { signal });
   // With the right pane folded away, a new chat line marks the Agent button.
   if (log && typeof MutationObserver === 'function') {
     const lines = new MutationObserver(() => { if (state.narrow && !agentOpen) badge('agent', true); });
@@ -401,12 +452,15 @@ export function mountLayout({ root = document, storage = pageStorage(), panels =
     layout.dataset.paneFit = fit;
     showWidth('left'); showWidth('right');
     if (state.narrow === undefined || wasFloat !== (fit === 'float')) setNarrow(fit === 'float');
+    if (waiting && !state.narrow) openPane(waiting);
     onResize();
   }
   refit();
   view?.addEventListener('resize', refit, { signal });
 
-  openPane(state.rail);
+  // Where the panes float, the left one starts closed whatever was saved: it would hide the canvas's controls before
+  // the person asked for it.
+  if (state.narrow) openPane(null, state.rail); else openPane(state.rail);
   selectTab(state.tab);
   /** Show the right pane on a narrow window (a no-op when it is docked). */
   function showAgent() { if (state.narrow) setAgentOpen(true); }

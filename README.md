@@ -28,7 +28,7 @@ node bin/stemma.mjs Font.stemma -e 'check all'   # the stemma binary on a .stemm
 
 `scripts/scenes-smoke.cjs` checks the six scenes in both themes: which surface each shows, editing inside a typed line, the linked Masters scene, the proof, opening a glyph from Grid and Table, each scene's own zoom, split view and its focus edge, the split half as a second editing canvas (a drag there moves the point in both halves as one undo step, a key acts once, each half zooms on its own, a two-stage drag frame inside 4 ms), and contrast.
 
-`scripts/layout-smoke.cjs` checks the screen layout in the light and the dark theme: the rail and its pane, the pane resizers by pointer and keyboard, canvas sizes at four window widths, a decision card from arrival to Undo, 4.5:1 contrast for every visible piece of text, and that nothing covers an open File or View menu.
+`scripts/layout-smoke.cjs` checks the screen layout in the light and the dark theme: the rail and its pane, the pane resizers by pointer and keyboard, canvas sizes at four window widths, a decision card from arrival to Undo, 4.5:1 contrast for every visible piece of text, that nothing covers an open File or View menu, and that Escape shows a focused control hidden under a floating pane.
 
 `scripts/questions-smoke.cjs` checks questions and canvas threads in both themes: a question card, the thread pinned beside its numbered mark, a variant shown as the ghost, tagging with the words typed in the card, "Use B" accepting one variant and sending the answer into the chat, one click on a plain question's choice answering it, and words alone answering in your own words.
 

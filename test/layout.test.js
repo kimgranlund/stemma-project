@@ -1,9 +1,10 @@
 // The pane fit and the saved widths (src/ui/layout.js; docs/design/screen-layout.md, 21 December 2026): a window holds
-// the panes full, slim or floating, a width the person dragged is never changed for a fit, and the rail's groups.
+// the panes full, slim or floating, a width the person dragged is never changed for a fit, which pane hides a control,
+// and the rail's groups.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { paneFit, shownWidth, widestBeside, readLayout, writeLayout, PANES, NARROW_MAX, RAIL_GROUPS, RAIL_ITEMS } from '../src/ui/layout.js';
+import { paneFit, shownWidth, widestBeside, coveringPane, readLayout, writeLayout, PANES, NARROW_MAX, RAIL_GROUPS, RAIL_ITEMS } from '../src/ui/layout.js';
 import { PANELS } from '../src/ui/panels/index.js';
 
 const start = { left: PANES.left.start, right: PANES.right.start };
@@ -58,6 +59,39 @@ test('a resize stops where the canvas reaches 400 px, so it never floats the pan
   assert.equal(widestBeside('left', 1048, start), PANES.left.max, 'a wide window sets no limit');
   assert.equal(widestBeside('right', 900, start), PANES.right.max, 'nor do floating panes');
   assert.equal(shownWidth('left', 180, 'slim'), 180, 'a slim fit never widens a pane');
+});
+
+test('a pane covers a control only when none of the control shows, and the front one is named', () => {
+  // Boxes as [left, right] in a window 900 px wide, front to back; every one is as tall as the window.
+  const box = (left, right) => {
+    const el = { box: [left, right], contains: (x) => x === el || x.inside === el, getBoundingClientRect: () => ({ left: el.box[0], right: el.box[1] }) };
+    return el;
+  };
+  const left = box(48, 288), right = box(540, 900);
+  const over = (from, to, front, { inside = null } = {}) => {
+    const control = {
+      inside,
+      getBoundingClientRect: () => ({ left: from, right: to, top: 10, bottom: 38, width: to - from, height: 28 }),
+      ownerDocument: { elementFromPoint: (x) => (x < 0 || x > 900 ? null : front.find((e) => x >= e.box[0] && x < e.box[1]) ?? control) },
+    };
+    return coveringPane(control, [left, right]);
+  };
+  assert.equal(over(580, 643, [right, left]), right);
+  assert.equal(over(172, 223, [right, left]), left);
+  assert.equal(over(400, 450, [right, left]), null, 'in the open');
+  assert.equal(over(530, 580, [right, left]), null, 'part of it shows');
+  assert.equal(over(270, 300, [right, left]), null, 'part of it shows on the other side');
+  assert.equal(over(580, 643, [box(560, 700), right, left]), null, 'a menu or a dialog in front of the pane, not the pane');
+  assert.equal(over(580, 643, [right, left], { inside: right }), null, 'a control of the pane itself');
+  assert.equal(over(880, 940, [right, left]), right, 'what is past the window says nothing');
+  assert.equal(over(0, 0, [right, left]), null, 'a control that is not drawn');
+  assert.equal(over(280, 700, [right, left]), null, 'a wide field that shows only between the panes');
+  // A narrower window, where the panes overlap or meet.
+  left.box = [48, 408]; right.box = [240, 720];
+  assert.equal(over(260, 320, [right, left]), right, 'both over it: the front one');
+  left.box = [48, 300]; right.box = [300, 720];
+  assert.equal(over(280, 340, [right, left]), right, 'hidden between the two: the one over its middle');
+  assert.equal(over(270, 315, [right, left]), left);
 });
 
 test('the saved layout keeps which widths the person dragged; an older layout counts a width off its start as dragged', () => {
