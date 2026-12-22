@@ -27,7 +27,10 @@
 // width again; and a very long family name is cut, with Undo and Redo in the window. At the browser's own zoom of 90% and
 // 110%, where a window is a fraction of a px wide, the pane fit keeps its edges (skipped without Chromium's full build,
 // the only one that takes a zoom; with CI set, a skip fails). A gesture on the canvas holds the view until it ends, and
-// after a click on an edge the arrow keys still move the selected points.
+// after a click on an edge the arrow keys still move the selected points. A pane the agent opens or closes during a gesture
+// waits for its end, with every tool in both halves; a Zoom box let go through a resize shows what was drawn; a release over
+// a pane is heard, and one never reported ends at the next move with no button down; and Components' Back brings a zoomed
+// view back as it was left.
 // The one-row tool bar check prints "skipped" where the interface font is too wide for it to prove anything.
 
 const { chromium } = require('playwright');
@@ -606,6 +609,9 @@ async function coveredControls(browser, scheme) {
   check(await selected() === 0 && (await panes()).right, 'Escape on a rail button that shows should deselect and fold nothing', { selected: await selected(), p: await panes() });
   // In the right pane it closes the pane and goes to Agent.
   await page.focus('#tab-chat');
+  await page.evaluate(() => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true, cancelable: true })));
+  p = await panes();
+  check(p.right, 'Escape while composing in the right pane should change nothing', p);
   await page.keyboard.press('Escape');
   p = await panes();
   check(!p.right && await page.evaluate(() => document.activeElement.id) === 'agent-toggle', 'Escape in the right pane should close it and go to Agent', p);
@@ -993,11 +999,172 @@ async function browserZoom() {
   }
 }
 
+/**
+ * A pane the agent opens or closes while a pointer is held on the canvas (issue #754): a docked one would move the canvas's
+ * left edge under the gesture, so it waits for the release. Every tool, in both halves; then a Zoom box and a release over a
+ * pane while the window changes, a release that is never reported, and Components' Back.
+ */
+async function panesInGestures(browser) {
+  const context = await browser.newContext({ viewport: { width: 1100, height: 800 } });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const bad = [];
+  const check = (ok, what, got) => { if (!ok) bad.push(`${what}: ${JSON.stringify(got)}`); };
+  const settle = () => page.evaluate(() => new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done))); }));
+  const size = async (width) => { await page.setViewportSize({ width, height: 800 }); await page.waitForFunction((w) => innerWidth === w, width); await settle(); };
+  const agent = async (line) => { const r = await page.evaluate((l) => stemma.run(l), line); await settle(); return r; };
+  const state = (half) => page.evaluate((h) => {
+    const { svg, view } = stemma.halves[h], r = svg.getBoundingClientRect();
+    const q = stemma.session.layer.paths.flatMap((p) => p.points).find((p) => p.id === 'n2'), at = q && view.toScreen(q.x, q.y);
+    return { pane: document.getElementById('left-pane').hidden ? null : stemma.layout.state.rail, left: r.left, width: r.width, height: r.height, zoom: view.zoom, view: [view.zoom, view.tx, view.ty].map((n) => Math.round(n * 1e6) / 1e6).join(' '), x: at && r.left + at.x, y: at && r.top + at.y, unit: q?.x };
+  }, half);
+  /** What a fit of that half gives now, asked for as the agent does: a press on Fit would move the focus to the half its bar is in. */
+  const fitted = async (half) => { await page.evaluate((h) => { stemma.session.canvas.setFocus(h); return stemma.run('view --zoom fit'); }, half); await settle(); return (await state(half)).view; };
+  await page.goto(url);
+  await page.waitForFunction(() => window.stemma?.chat);
+  await page.evaluate(() => { document.getElementById('input').addEventListener('pointerdown', (e) => { window.pressedId = e.pointerId; }); });
+  await agent('view --pane closed');
+
+  for (const half of ['main', 'split']) {
+    if (half === 'split') { await agent('view --split letter'); await agent('view --pane closed'); }
+    for (const [key, tool, what] of [['v', 'select', 'a point drag'], ['v', 'select', 'a marquee'], ['Shift+V', 'lasso', 'a Lasso'], ['p', 'pen', 'a Pen press'], ['l', 'measure', 'a Measure press'], ['h', 'hand', 'a Hand drag'], ['z', 'zoom', 'a Zoom box']]) {
+      // Opening and closing in turn: closing is a request too, and it moves the canvas as far.
+      const shown = (await state(half)).pane, want = shown ? null : 'glyphs', name = `${half}, ${what}, the agent ${want ? 'opens' : 'closes'} the pane`;
+      await page.evaluate(() => { /** @type {HTMLElement} */ (document.activeElement)?.blur(); stemma.session.canvas.setSelection([]); });
+      await fitted(half);
+      await page.evaluate(() => /** @type {HTMLElement} */ (document.activeElement)?.blur());
+      await page.keyboard.press(key);
+      const before = await state(half), from = what === 'a point drag' ? before : { x: before.left + 24, y: 150 };
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      await page.mouse.move(from.x + 20, from.y + 10, { steps: 2 });
+      const inHand = await page.evaluate(() => ({ tool: stemma.session.state.ui.tool, focus: stemma.session.state.focus, drawing: stemma.halves.split.pen.drawing || stemma.halves.main.pen.drawing, at: document.activeElement?.id }));
+      check(inHand.tool === tool, `${name}: the tool in hand should be ${tool}`, inHand);
+      const mid = await state(half);
+      const answer = await agent(`view --pane ${want ?? 'closed'}`);
+      const held = await state(half);
+      check(held.left === before.left && held.width === before.width && held.pane === shown && held.view === mid.view, `${name}: nothing should move under the pointer`, { before, held });
+      check((answer.view?.pane ?? null) === want, `${name}: the agent's answer should name the pane it asked for`, answer.view);
+      await page.mouse.move(from.x + 40, from.y + 10, { steps: 2 });
+      await page.mouse.up();
+      await settle();
+      const after = await state(half);
+      check(after.pane === want && after.left !== before.left, `${name}: it should ${want ? 'open' : 'close'} once the pointer is let go`, { before, after });
+      if (what === 'a point drag') {
+        const land = before.unit + Math.round(40 / before.zoom);
+        check(Math.abs(after.unit - land) <= 1, `${name}: the point should land under the pointer`, { from: before.unit, landed: after.unit, want: land });
+        await page.evaluate(() => stemma.run('undo'));
+      }
+      if (what !== 'a Hand drag' && what !== 'a Zoom box') check(after.view === await fitted(half), `${name}: the scene should be fitted beside it`, { after: after.view, fit: (await state(half)).view });
+      if (key === 'p') await page.keyboard.press('Escape');
+      if (key === 'l') { await page.mouse.move(before.left + before.width / 2, 200); await page.mouse.down(); await page.mouse.up(); }
+      await page.keyboard.press('v');
+    }
+  }
+  await agent('view --split off');
+
+  // A pane opened while the agent's waits is the last one asked for.
+  await agent('view --pane closed');
+  let at = await state('main');
+  await page.mouse.move(at.left + 24, 150);
+  await page.mouse.down();
+  await agent('view --pane glyphs');
+  await page.evaluate(() => stemma.layout.openPane('find'));
+  await page.mouse.up();
+  await settle();
+  check((await state('main')).pane === 'find', 'a pane opened meanwhile should stay', await state('main'));
+
+  // The fit comes after the tool's own release: a Zoom box let go through a resize shows what was drawn, and is not fitted away.
+  await fitted('main');
+  await page.evaluate(() => /** @type {HTMLElement} */ (document.activeElement)?.blur());
+  await page.keyboard.press('z');
+  at = await state('main');
+  const model = (x, y) => page.evaluate(([x, y]) => { const v = stemma.view, r = document.getElementById('stage').getBoundingClientRect(), o = v.toScreen(0, 0); return { x: (x - r.left - o.x) / v.zoom, y: (o.y - (y - r.top)) / v.zoom }; }, [x, y]);
+  const corner = { x: at.left + 60, y: 150 }, end = { x: at.left + 220, y: 330 };
+  await page.mouse.move(corner.x, corner.y);
+  const a = await model(corner.x, corner.y);
+  await page.mouse.down();
+  await page.mouse.move(end.x, end.y, { steps: 3 });
+  await size(1060);
+  const b = await model(end.x, end.y);
+  await page.mouse.up();
+  await settle();
+  let now = await state('main');
+  const zoom = Math.min(now.width / (b.x - a.x), now.height / (a.y - b.y));
+  check(now.width !== at.width && Math.abs(now.zoom - zoom) < 1e-6 * zoom, 'a Zoom box let go through a resize should fill the canvas', { zoom: now.zoom, want: zoom });
+  await page.keyboard.press('v');
+
+  // A release over a pane is heard on the canvas, and so is one the browser never reported, once the mouse moves with no button down.
+  const press = async (key) => { await page.keyboard.press(key); await fitted('main'); await page.evaluate(() => /** @type {HTMLElement} */ (document.activeElement)?.blur()); at = await state('main'); await page.mouse.move(at.left + 24, 150); await page.mouse.down(); await page.mouse.move(at.left + 30, 160); };
+  for (const [key, tool, width] of [['l', 'Measure', 1100], ['p', 'the Pen', 1060]]) {
+    await press(key);
+    await size(width);
+    // The Select tool captures the pointer for every tool; without the capture the release lands on the pane itself.
+    await page.evaluate(() => { const input = document.getElementById('input'); input.releasePointerCapture(window.pressedId); window.addEventListener('pointerup', (e) => { window.releasedOver = !!(/** @type {Element} */ (e.target)).closest('#left-pane'); }, { capture: true, once: true }); });
+    await page.mouse.move(at.left - 100, 300, { steps: 2 });
+    await page.mouse.up();
+    check(await page.evaluate(() => window.releasedOver), `${tool}: the release should land on the pane`, false);
+    await settle();
+    now = await state('main');
+    check(now.view !== at.view && now.view === await fitted('main'), `${tool} let go over a pane should let the scene be fitted`, { at: at.view, now: now.view });
+    if (key === 'p') await page.keyboard.press('Escape');
+    if (key === 'l') await page.mouse.click(at.left + 24, 150);
+  }
+  // The release is kept from the page, as a system menu keeps it. No real menu can be opened in this browser.
+  await press('l');
+  await page.evaluate(() => { window.keepRelease = (e) => { e.stopImmediatePropagation(); window.kept = true; }; window.addEventListener('pointerup', window.keepRelease, { capture: true, once: true }); });
+  await size(1100);
+  await page.mouse.up();
+  await settle();
+  const stuck = await state('main');
+  await page.mouse.move(at.left + 50, 170);
+  await settle();
+  now = await state('main');
+  check(await page.evaluate(() => window.kept) && stuck.view === at.view && now.view !== at.view && now.view === await fitted('main'), 'a release never reported should end the hold at the next move with no button down', { at: at.view, stuck: stuck.view, now: now.view });
+  await page.keyboard.press('v');
+
+  // Components' Back: a zoomed view comes back as it was left, and a fitted one fitted, to the window as it is now.
+  const go = async () => { await page.click('[data-subpane="components"] [data-source="n"]'); await page.waitForFunction(() => stemma.session.state.glyph === 'n'); await settle(); };
+  const back = async () => { await page.click('[data-components-back]'); await page.waitForFunction(() => stemma.session.state.glyph === 'o'); await settle(); return (await state('main')).view; };
+  await page.evaluate(() => { const s = stemma.session; s.canvas.setGlyph('o'); s.tools.edit([{ op: 'addComponent', args: { base: 'n' } }]); });
+  await agent('view --pane components');
+  await page.waitForSelector('[data-subpane="components"] [data-source="n"]');
+  await fitted('main');
+  await page.evaluate(() => { stemma.view.zoomAt(1.5, 200, 200); stemma.requestRender(); });
+  const zoomed = (await state('main')).view;
+  await go();
+  const there = (await state('main')).view;
+  const returned = await back();
+  check(there !== zoomed && returned === zoomed, 'Back should bring a zoomed view back as it was left', { zoomed, there, returned });
+  await fitted('main');
+  await go();
+  await size(1060);
+  now = await back();
+  check(now === await fitted('main'), 'Back to a view left fitted should fit it to the window as it is', { now, fit: (await state('main')).view });
+  // Back to the glyph already in view changes no glyph, so nothing may be left waiting for the next one.
+  await page.evaluate(() => { stemma.view.zoomAt(1.5, 200, 200); });
+  await go();
+  await page.evaluate(() => { stemma.session.canvas.setGlyph('o'); });
+  await settle();
+  await back();
+  await page.evaluate(() => { stemma.view.zoomAt(1.5, 200, 200); stemma.session.canvas.setGlyph('n'); });
+  await settle();
+  now = (await state('main')).view;
+  check(now === await fitted('main'), 'a glyph picked after such a Back should be fitted', { now, fit: (await state('main')).view });
+
+  check(!errors.length, 'page errors', errors);
+  if (bad.length) fail(`panes in gestures:\n  ${bad.join('\n  ')}`);
+  else console.log("ok panes in gestures: a pane the agent opens or closes waits for the release with every tool in both halves; a Zoom box, a release over a pane and one never reported end as they should; and Components' Back brings a view back as it was left");
+  await context.close();
+}
+
 (async () => {
   const browser = await chromium.launch();
   try {
     for (const scheme of ['light', 'dark']) { await run(browser, scheme); await coveredControls(browser, scheme); await viewAndWidths(browser, scheme); }
     for (const [name, options] of [['light', { colorScheme: 'light' }], ['dark', { colorScheme: 'dark' }], ['forced colours', { forcedColors: 'active' }]]) await menus(browser, name, options);
+    await panesInGestures(browser);
     await browserZoom();
   } finally { await browser.close(); }
 })();

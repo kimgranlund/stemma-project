@@ -183,6 +183,32 @@ test('a half is held from the first press on it to the last release anywhere, an
   assert.equal(presses.held, false, 'its listeners go with the signal');
 });
 
+test('a press whose release was never heard ends with proof that the pointer is up, and with nothing less', () => {
+  const input = new EventTarget(), page = new EventTarget();
+  const send = (to, type, pointerId, more = {}) => to.dispatchEvent(Object.assign(new Event(type), { pointerId, pointerType: 'mouse', isPrimary: true, buttons: 1, ...more }));
+  let releases = 0;
+  const presses = holdPresses(input, page, () => { releases++; }, new AbortController().signal);
+  const state = () => [presses.held, releases];
+  send(input, 'pointerdown', 1);
+  // A drag that goes on: moves with the button down, a menu or another window in front, a pen or a second finger elsewhere.
+  send(page, 'pointermove', 1);
+  send(page, 'contextmenu', 1);
+  send(page, 'blur', 1);
+  send(page, 'pointermove', 7, { pointerType: 'pen', buttons: 0 });
+  send(page, 'pointerdown', 8, { pointerType: 'touch' });
+  assert.deepEqual(state(), [true, 0]);
+  send(page, 'pointermove', 1, { buttons: 0 });
+  assert.deepEqual(state(), [false, 1], 'the mouse moves with no button down');
+  send(page, 'pointermove', 1, { buttons: 0 });
+  assert.deepEqual(state(), [false, 1], 'told once');
+  // A finger or a pen comes back under another id.
+  send(input, 'pointerdown', 20, { pointerType: 'touch' });
+  send(page, 'pointerdown', 21, { pointerType: 'touch', isPrimary: false });
+  assert.deepEqual(state(), [true, 1], 'a second finger is not the first one coming back');
+  send(page, 'pointerdown', 22, { pointerType: 'touch' });
+  assert.deepEqual(state(), [false, 2], 'a first finger is down again, so the lost one is up');
+});
+
 test('a drag frame that redraws two editing halves stays inside the frame budget', () => {
   const s = createSession({ font: createSampleFont(), glyph: 'n' });
   s.canvas.setSplit('masters');
