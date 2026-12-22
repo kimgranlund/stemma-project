@@ -168,11 +168,11 @@ export function createGridBar({ session, signal: parent }) {
       if (st.busy) return;
       st.busy = true;
       try {
-        if (save) await service().save();
+        const saved = save ? await service().save() : null;
         const r = await service().newFamily({ familyName: st.form.family, master: st.form.master, unitsPerEm: st.form.upm, chars: st.form.chars, discard });
         st.form = null;
         st.preview = null;
-        st.message = `${r.opened}: ${r.created} glyph${r.created === 1 ? '' : 's'} in ${r.masters.join(', ')}. ${r.note}`;
+        st.message = `${r.opened}: ${r.created} glyph${r.created === 1 ? '' : 's'} in ${r.masters.join(', ')}. ${r.note}${saved?.notice ? ` ${saved.notice}` : ''}`;
       } catch (err) {
         st.message = err.message;
       } finally {

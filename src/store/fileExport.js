@@ -148,7 +148,7 @@ export function exportTools({ store, session, download, now, saved, proof, proje
    * @param {{ keep?: boolean, onSave?: (r: any, before: boolean) => void }} [opts]
    */
   async function writeExport(format, options = {}, { keep = true, onSave = () => {} } = {}) {
-    if (keep && (!projectId() || dirty())) onSave(await save(), true);
+    if (keep && (!projectId() || dirty())) onSave(await save({ quiet: true }), true);
     else if (!keep && (!projectId() || dirty())) throw new Error('export: CI builds from the project as it is saved, and this session has none saved to build from. Run it on a .stemma folder: stemma Font.stemma --ci -e "export otf".');
     const { bytes, fileName, files, notes, fonts, failed, builds } = await store.exportFile({ projectId: projectId(), format, options });
     if (!keep && failed?.length) {
@@ -162,7 +162,7 @@ export function exportTools({ store, session, download, now, saved, proof, proje
     else if (builds?.length) {
       // The digest of each font handed over, and its bytes until the next build replaces them.
       receipts = proof.addBuilds(builds, { rev: session.font.rev, at: new Date(now()).toISOString() });
-      onSave(await save(), false);
+      onSave(await save({ quiet: true }), false);
     }
     return {
       exported: fileName, format, bytes: bytes.length, ...(files != null ? { files } : {}), ...(fonts ? { fonts } : {}),
@@ -221,7 +221,7 @@ export function exportTools({ store, session, download, now, saved, proof, proje
     let r;
     p.settling = true;
     try {
-      r = await save(p.text == null ? { removeFiles: [p.path] } : { extraFiles: { [p.path]: p.text } });
+      r = await save({ quiet: true, ...(p.text == null ? { removeFiles: [p.path] } : { extraFiles: { [p.path]: p.text } }) });
     } finally {
       delete p.settling;
     }

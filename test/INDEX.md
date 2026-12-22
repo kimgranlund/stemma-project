@@ -144,6 +144,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `rowFocus.test.js` | Focus kept through a moved row where the browser has no Element.moveBefore (src/ui/rowFocus.js, #638). |
 | `rubric.test.js` | Rubric rules that only a run can check (docs/design/code-rubric.md, decision of 13 December 2026): A2, the one step envelope, and A5, a treatment's plan() only reads and its bake … |
 | `samples.test.js` | Saved proof samples and comparison against the exact bytes of a build (issue #86). |
+| `savedAsRead.test.js` | The first save after an open that found problems says so and goes ahead (docs/design/stemma-project-folder.md, decision of 22 December 2026, #737): once for that open, from the … |
 | `savedView.test.js` | The master in view is kept with the project (src/store/savedView.js): a reopen shows it, a master that is gone falls back to the default with a note, and switching masters never … |
 | `scenes.test.js` | Scenes (src/core/scenes.js), text to glyphs (src/core/text.js) and the "scene" command, against a real session: no DOM. |
 | `schema.test.js` | The argument validator (src/core/schema.js): what counts as a finite number, and where one is refused (#737). |
