@@ -145,6 +145,7 @@ export const PAIRS = [
   { fg: '--agent', bg: '--bg', min: 45, why: 'the agent’s ghost outline (1.5 px, dashed)' },
   { fg: '--agent', bg: '--panel', min: 45, why: 'a presence mark: the ring round a glyph cell, or a row’s name, that the agent’s last answer changed (2 px)' },
   { fg: '--agent', bg: '--row-selected', on: '--panel', min: 45, why: 'a presence mark round the name of the selected row in the Table (2 px)' },
+  { fg: '--agent', bg: '--row-selected', on: '--bg', min: 45, why: 'the same mark where a card has the page’s face (high contrast)' },
   { fg: '--highlight', bg: '--bg', min: 30, why: 'zones and cuts (2 px marks)' },
   { fg: '--anchor', bg: '--bg', min: 60, why: 'an anchor’s name (11 px)' },
   { fg: '--segment-line', bg: '--bg', min: 30, why: 'a line segment in the inspector (3 px)' },

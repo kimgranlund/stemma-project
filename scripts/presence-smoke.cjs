@@ -215,7 +215,7 @@ async function open(browser, options = {}) {
       const cells = [...document.querySelectorAll(`${scope} [data-glyph]`)], a = cells[0];
       const b = cells.find((c) => c.getBoundingClientRect().top > a.getBoundingClientRect().bottom && c.getBoundingClientRect().left === a.getBoundingClientRect().left);
       const past = (c) => { const r = getComputedStyle(c, '::after'); return -parseFloat(r.top) - parseFloat(getComputedStyle(c).borderTopWidth); }; // the offsets count from inside the border
-      return { marked: [a, b].every((c) => c.dataset.agentMark === 'ended'), gutter: b.getBoundingClientRect().top - a.getBoundingClientRect().bottom, space: b.getBoundingClientRect().top - a.getBoundingClientRect().bottom - past(a) - past(b) };
+      return { marked: [a, b].every((c) => c.dataset.agentMark === 'ended'), gutter: b.getBoundingClientRect().top - a.getBoundingClientRect().bottom, space: b.getBoundingClientRect().top - a.getBoundingClientRect().bottom - past(a) - past(b), offBorder: past(a) - parseFloat(getComputedStyle(a, '::after').borderTopWidth) };
     }, scope);
     await page.click('#glyph-as-list');
     const names = await page.evaluate(() => Object.keys(window.stemma.session.font.glyphs));
@@ -227,7 +227,7 @@ async function open(browser, options = {}) {
     await page.evaluate(() => /** @type {HTMLElement} */ (document.querySelector('#scene-view .glyph-cells')).style.setProperty('--gutter', '4px'));
     await page.waitForTimeout(100);
     const inGrid = await between('#scene-view');
-    check(inGrid.marked && inGrid.gutter === 4 && inGrid.space > 0, `in a Grid with a 4 px gutter they do too (${JSON.stringify(inGrid)})`);
+    check(inGrid.marked && inGrid.gutter === 4 && inGrid.space > 0 && inGrid.offBorder >= 0, `in a Grid with a 4 px gutter they do too, and clear the cell's own border (${JSON.stringify(inGrid)})`);
     await context.close();
   }
 
@@ -269,12 +269,12 @@ async function open(browser, options = {}) {
 
     // Rows for other things carry no mark.
     let strays = 0;
-    for (const pane of ['structure', 'designspace']) {
+    for (const pane of ['structure', 'designspace', 'metrics']) {
       await page.click(`[data-rail="${pane}"]`);
-      await page.waitForSelector('.left-pane .pane-row:visible');
+      await page.waitForSelector(pane === 'metrics' ? '.left-pane [data-subpane]:visible' : '.left-pane .pane-row:visible');
       strays += await page.evaluate(() => [...document.querySelectorAll('[data-agent-mark]')].filter((e) => !e.matches('[data-glyph], [data-find-glyph]')).length);
     }
-    check(strays === 0, 'no row for a master or a layer is marked');
+    check(strays === 0, 'no row for a master, a layer or kerning is marked');
 
     // A marked row under the Table's header: the header looks the same with the mark and without it.
     await page.evaluate((sel) => {
@@ -330,7 +330,7 @@ async function open(browser, options = {}) {
     await count(page);
     await page.evaluate(() => window.stemma.session.canvas.setSplit('table'));
     const split = await counted(page);
-    check(split.split >= 1, `a split that opens draws its half (${split.split})`);
+    check(split.split >= 1 && split.split <= 2, `a split that opens draws its half once, and once more for its new width (${split.split})`);
     await context.close();
   }
 
