@@ -3640,7 +3640,7 @@
    "glyph": "o",
    "master": "Light",
    "setup": [
-    "edit [{\"op\":\"moveHandle\",\"glyph\":\"o\",\"master\":\"Light\",\"args\":{\"id\":\"h3\",\"dx\":40,\"dy\":0}}] -- Uneven curve (setup)"
+    "edit [{\"op\":\"moveHandle\",\"glyph\":\"o\",\"master\":\"Light\",\"args\":{\"id\":\"h3\",\"dx\":4,\"dy\":0}}] -- Uneven curve (setup)"
    ],
    "turns": [
     "/harmonize-curves on the o"
