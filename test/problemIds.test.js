@@ -30,21 +30,21 @@ test('131,070 places have as many ids, made in batches', async () => {
   const { subtle } = globalThis.crypto, own = subtle.digest;
   const digest = async (/** @type {any[]} */ ...args) => { most = Math.max(most, ++running); try { return await own.apply(subtle, /** @type {any} */ (args)); } finally { running--; } };
   Object.defineProperty(subtle, 'digest', { value: digest, configurable: true });
-  let ids, batched;
+  let ids;
   try {
-    const from = performance.now();
     ids = await problemIds(places);
-    batched = performance.now() - from;
   } finally { delete /** @type {any} */ (subtle).digest; }
   assert.equal(new Set(ids).size, 131070);
+  // How many run at once is what makes it fast, and the same on any machine; a time is not, with every test file running.
   assert.ok(most > 100 && most <= 5000, `${most} digests at once: one by one is slow, and all at once holds every one in memory`);
-  // Against the same work on the same machine, so a slow one does not fail it.
-  const some = places.slice(0, 3000), from = performance.now();
-  for (const p of some) await problemIds([p]);
-  const single = (performance.now() - from) * (places.length / some.length);
-  assert.ok(batched < single, `${Math.round(batched)} ms in batches, ${Math.round(single)} ms one by one`);
   const shown = shownProblemIds(ids);
   assert.equal(new Set(shown).size, 131070);
+});
+
+test('a file has one id whether its name is composed or not, and a text that was there stays as it was', async () => {
+  const [one, two] = ['é', 'e\u0301'];
+  assert.equal(await idOf({ file: `sources/${one}.glif` }), await idOf({ file: `sources/${two}.glif` }));
+  assert.notEqual(await idOf({ was: one }), await idOf({ was: two }));
 });
 
 test('the shown form is the shortest unique beginning, of eight digits or more', () => {

@@ -1,4 +1,4 @@
-// The places of a problem an open found, and the id of each (docs/design/triage.md, "Places and ids").
+// The places of a problem an open found, and the id of each (docs/design/triage.md, "How a problem is named").
 // An open makes places and no ids: hashing 131,070 of them has no place in it. An id is made when a
 // problem is listed or recorded.
 //
@@ -38,8 +38,11 @@ import { digestOf } from './digest.js';
 /** One at a time, 131,070 digests took over a minute; all at once, they would all be in memory. */
 const BATCH = 2000;
 
-/** The JSON of the four parts, so a separator inside a part cannot make two places one. @param {ProblemPlace} place */
-const problemId = async ({ kind, file, at, was }) => `x${(await digestOf(new TextEncoder().encode(JSON.stringify([kind, file, at, was ?? null])))).slice('sha256:'.length)}`;
+/**
+ * The JSON of the four parts, so a separator inside a part cannot make two places one. The file's name in one Unicode
+ * form, since one disk can list a name composed and another decomposed. @param {ProblemPlace} place
+ */
+const problemId = async ({ kind, file, at, was }) => `x${(await digestOf(new TextEncoder().encode(JSON.stringify([kind, file.normalize('NFC'), at, was ?? null])))).slice('sha256:'.length)}`;
 
 /** The id of each place, in order. @param {ProblemPlace[]} places @returns {Promise<string[]>} */
 export async function problemIds(places) {
