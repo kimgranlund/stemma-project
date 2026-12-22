@@ -61,27 +61,20 @@ const namedDir = (font, m) => `${safeName(font.familyName, 'Font')}-${safeName(m
 const wishedDir = (font, m) => m.ufo?.dir ?? namedDir(font, m);
 
 /**
- * What the numbered names of a master's folder count on from: the name it asks for, without its number unless that is
- * the master's own, as in Font-55; and the next number.
- * @param {any} font @param {any} m @returns {{ stem: string, next: number }}
- */
-function counted(font, m) {
-  const stem = wishedDir(font, m).replace(/\.ufo$/i, ''), numbered = /^(.*)-(\d+)$/.exec(stem);
-  return numbered && numbered[1].toLowerCase() === namedDir(font, m).slice(0, -'.ufo'.length).toLowerCase() ? { stem: numbered[1], next: Number(numbered[2]) + 1 } : { stem, next: 2 };
-}
-
-/**
  * The folder that is this master's already, or null. font.project.ufoDirs, { master id: { the folder it asked for, in lower
  * case: the folder it has } }, holds the folders the font was read from and those it has been saved to, so a folder that
  * is not in it is somebody else's (#883). A master a checkpoint brings back asks for the name it was made with, and
- * finds the numbered folder it has since been read from. With no record, a folder a master names is its own.
+ * finds the numbered folder it has since been read from: one that namesFor could have given it, whatever it is called
+ * now. A master with no folder read or made asks by its name, so a rename moves it. With no record, a folder a master
+ * names is its own.
  * @param {any} font @param {any} m @returns {string | null}
  */
 export function ownUfoDir(font, m) {
   const all = font.project?.ufoDirs, wish = wishedDir(font, m).toLowerCase();
   if (!all) return m.ufo?.dir ?? null;
-  const mine = Object.hasOwn(all, m.id) ? all[m.id] : {}, stem = counted(font, m).stem.toLowerCase();
-  return mine[wish] ?? Object.values(mine).find((dir) => dir.toLowerCase().startsWith(stem) && /^-\d+\.ufo$/i.test(dir.slice(stem.length))) ?? null;
+  const mine = Object.hasOwn(all, m.id) ? all[m.id] : {}, stem = wish.replace(/\.ufo$/, '');
+  const numbered = (/** @type {string} */ from) => Object.values(mine).find((dir) => dir.toLowerCase().startsWith(from) && /^-\d+\.ufo$/i.test(dir.slice(from.length)));
+  return mine[wish] ?? numbered(stem) ?? (m.ufo?.dir && /-\d+$/.test(stem) ? numbered(stem.replace(/-\d+$/, '')) : null) ?? null;
 }
 
 /**
@@ -91,9 +84,12 @@ export function ownUfoDir(font, m) {
  * @param {any} font @param {any} m @returns {Generator<string, never, unknown>}
  */
 function* namesFor(font, m) {
-  yield wishedDir(font, m);
-  const { stem, next } = counted(font, m);
-  for (let k = next; ; k++) yield `${stem}-${k}.ufo`;
+  const wish = wishedDir(font, m);
+  yield wish;
+  let stem = wish.replace(/\.ufo$/i, ''), k = 2;
+  const numbered = /^(.*)-(\d+)$/.exec(stem);
+  if (numbered && numbered[1].toLowerCase() === namedDir(font, m).slice(0, -'.ufo'.length).toLowerCase()) { stem = numbered[1]; k = Number(numbered[2]) + 1; }
+  for (;;) yield `${stem}-${k++}.ufo`;
 }
 
 /**

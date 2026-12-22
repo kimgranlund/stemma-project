@@ -211,22 +211,72 @@ const picked = (p, at = (f) => f) => [...p.fs.files].flatMap(([f, d]) => {
   return to == null ? [] : [/** @type {[string, any]} */ ([to, d])];
 });
 
-test('a master that asked for a numbered folder and got the next one is in it again after a checkpoint is brought back', async () => {
-  const p = await project();
-  add(p);
-  add(p, 'Bl ack', 950);
-  await p.files.save();
-  assert.deepEqual(p.ufos(), ['Black-2', 'Black-3', 'Bold', 'Light']);
-  await p.files.checkpoint({ name: 'Both' });
-  await p.open();
-  const features = `${p.sources}StemmaTest-Black-3.ufo/features.fea`;
-  p.fs.files.set(features, bytes('# of Bl ack'));
-  await p.files.restore({ checkpoint: 'Both', caller: 'person' });
-  widen(p, 'n', 951, 'Bl ack');
-  await p.files.save();
-  assert.deepEqual(p.ufos(), ['Black-2', 'Black-3', 'Bold', 'Light'], 'no fourth folder');
-  assert.equal(widths(await p.reopened(), 'Bl ack').n, 951);
-  assert.equal(text(p.fs.files.get(features)), '# of Bl ack');
+const named = (/** @type {any} */ p, /** @type {string} */ id, /** @type {string} */ name) => p.session.tools.edit([{ op: 'setMaster', args: { master: id, name } }], { why: `Name it ${name}` });
+const family = (/** @type {any} */ p, /** @type {string} */ familyName) => p.session.tools.edit([{ op: 'setFamilyName', args: { familyName } }], { why: `Name the family ${familyName}` });
+/** The folder of each master as saved, by master id. */
+const folders = async (/** @type {any} */ p) => Object.fromEntries((await p.reopened()).masters.map((/** @type {any} */ m) => [m.id, m.ufo.dir]));
+
+test('a master that asked for a numbered folder and got another keeps it when a checkpoint is brought back, whatever it is called by then', async () => {
+  /** @type {Record<string, (p: any, id: string) => Promise<void>>} */
+  const between = {
+    'no rename': async (p) => { await p.files.save(); },
+    'renamed after a save': async (p, id) => { await p.files.save(); named(p, id, 'Heavy'); await p.files.save(); },
+    'the family renamed': async (p) => { await p.files.save(); family(p, 'Other'); await p.files.save(); },
+    'renamed before a save, and back': async (p, id) => { named(p, id, 'Heavy'); await p.files.save(); named(p, id, 'Bl ack'); await p.files.save(); },
+  };
+  for (const [what, rename] of Object.entries(between)) {
+    const p = await project();
+    add(p);
+    add(p, 'Bl ack', 950);
+    const id = p.session.font.masters.at(-1).id;
+    await rename(p, id);
+    const was = await folders(p);
+    await p.files.checkpoint({ name: 'Both' });
+    await p.open();
+    const features = `${p.sources}${was[id]}/features.fea`;
+    p.fs.files.set(features, bytes('# of Bl ack'));
+    await p.files.restore({ checkpoint: 'Both', caller: 'person' });
+    p.session.tools.edit([{ op: 'setWidth', args: { width: 951 } }], { glyph: 'n', master: id, why: 'Set n' });
+    await p.files.save();
+    assert.deepEqual(await folders(p), was, what);
+    assert.equal(p.ufos().length, 4, `${what}: no other folder is made`);
+    assert.equal(text(p.fs.files.get(features)), '# of Bl ack', what);
+  }
+});
+
+test('a master keeps its folder through any order of names, saves, opens and checkpoints brought back', async () => {
+  let seed = 883;
+  const pick = (/** @type {any[]} */ list) => list[(seed = (seed * 48271) % 2147483647) % list.length];
+  let restored = 0, numberedOn = 0;
+  for (let run = 0; run < 40; run++) {
+    const p = await project({ foreign: pick(['StemmaTest-Black.ufo', 'StemmaTest-55.ufo', 'StemmaTest-Black-2.ufo']) });
+    /** @type {string[]} */
+    const did = [], points = [];
+    /** @type {Record<string, string>} */
+    let had = await folders(p);
+    const save = async () => {
+      await p.files.save();
+      const now = await folders(p);
+      for (const [id, dir] of Object.entries(now)) if (had[id]) assert.equal(dir, had[id], `run ${run}, ${id}: ${did.join('; ')}`);
+      had = { ...had, ...now };
+      p.ufos(); // somebody else's is as it was
+    };
+    for (const name of ['Black', pick(['Bl ack', '55', 'Black-2']), pick(['5 5', 'BLACK', 'Heavy'])]) { did.push(`add ${name}`); add(p, name, 900 + p.session.font.masters.length * 7); }
+    for (let step = 0; step < 9; step++) {
+      const act = pick(['name', 'name', 'family', 'save', 'checkpoint', 'open', 'restore', 'restore']);
+      const m = pick(p.session.font.masters), name = pick(['Heavy', 'Black', 'Bl ack', '55', 'Black-2', 'Black-3']);
+      did.push(act === 'name' ? `name ${m.id} ${name}` : act);
+      if (act === 'name' && !p.session.font.masters.some((/** @type {any} */ x) => x.name.toLowerCase() === name.toLowerCase())) named(p, m.id, name);
+      if (act === 'family') family(p, pick(['Other', 'Stemma Test', 'StemmaTest-Black']));
+      if (act === 'save') await save();
+      if (act === 'checkpoint') { await save(); points.push(`At ${step}`); await p.files.checkpoint({ name: `At ${step}` }); }
+      if (act === 'open') { await save(); await p.open(); }
+      if (act === 'restore' && points.length) { await save(); await p.files.restore({ checkpoint: pick(points), caller: 'person' }); restored++; await save(); }
+    }
+    await save();
+    numberedOn += Object.values(had).filter((dir) => /-\d+\.ufo$/.test(dir)).length;
+  }
+  assert.ok(restored > 20 && numberedOn > 40, `${restored} brought back, ${numberedOn} numbered folders`);
 });
 
 test('which folders are the masters\' own is asked anew when the project comes in again, as a folder or a zip', async () => {
