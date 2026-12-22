@@ -52,6 +52,7 @@ Kim's settled decisions, from the project instructions; reopen one only if Kim a
 | `masters-and-axes.md` | (spec) Masters, axes and named instances: the model, the operations and the designspace mapping. |
 | `model-gateway.md` | (spec) The local model gateway: how a chat turn flows, who owns the key, safety rules, and the live, replay and test modes. |
 | `noise-ui-study.md` | (study) Compares five parts of the noise project's UI design system with Stemma's and puts what moving each would cost to Kim as decision cards. |
+| `numeral-grammar.md` | (spec) Translate a designer’s words into a small, inspectable request for evidence on the right numeral and the right part. |
 | `opening-compiled-fonts.md` | (spec) How Stemma opens an OTF or TTF as a new project, what comes across, what is lost, and the order to build it in. |
 | `ornamental-numerals.md` | (spec) Find a detail on a specific numeral, compare its construction across designs and test what a reference adds to an original drawing. |
 | `problems-and-diagnostics.md` | (spec) The Problems tab, the bell, the canvas notice and the report form: how Stemma collects and reports every error. |
