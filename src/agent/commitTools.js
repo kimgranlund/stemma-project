@@ -299,6 +299,21 @@ export function changesNothing(caller) {
   return POLICY[caller]?.edit === 'refuse';
 }
 
+/**
+ * Whether the designer's own steps are refused to a caller (docs/design/agent-tool-api.md, "What only the person
+ * does"): its row does not make every act direct. Read from the table, so a caller added later is refused them until
+ * its row says otherwise. One that changes nothing (a CI run) has refusals of its own (changesNothing).
+ * @param {import('../core/policy.js').CallerKind} caller
+ */
+export function asksDesigner(caller) {
+  return !changesNothing(caller) && !Object.values(POLICY[caller] ?? { read: 'refuse' }).every((verdict) => verdict === 'direct');
+}
+
+/** Refuse one of the designer's own steps to a caller that asks the designer. @param {import('../core/policy.js').CallerKind} caller @param {string} tool @param {string} what the step @param {string} instead what the caller does */
+export function refuseDesignersStep(caller, tool, what, instead) {
+  if (asksDesigner(caller)) throw new Error(`${tool}: ${callerLabel(caller)} may not ${what}: that is the designer's step. ${instead}`);
+}
+
 /** The refusal a caller that changes nothing gets for a step that would: what it tried, and what to do. @param {string} tool @param {import('../core/policy.js').CallerKind} caller @param {string} what */
 export function readOnlyRefusal(tool, caller, what) {
   return new Error(`${tool}: ${callerLabel(caller)} may not ${what}: it reads, checks and exports, and never changes the font or its folder. Make the change in Stemma, or with the stemma binary without --ci, and commit the result.`);
@@ -390,7 +405,8 @@ export function commitTools(shared) {
   return {
     /**
      * Accept a proposal (whole or by glyph), or reject it. Changes the font.
-     * byPerson: the person's own accept (a button or the CLI's accept), which anatomy tags need.
+     * byPerson: the person's own accept (a button or the CLI's accept), which anatomy tags need. It counts only for a
+     * caller that has the designer's steps (asksDesigner), so the word "accept" gives no other caller anything.
      * caller: who asks, as edit takes it (a tool that waited passes the caller it took first); else the
      * running caller; turn goes with it. A caller that may not land changes (landsChanges) may not accept, and may reject
      * only the proposals it made.
@@ -401,6 +417,7 @@ export function commitTools(shared) {
       const { caller: who, turn } = caller ? { caller, turn: givenTurn } : shared.whoNow();
       // A caller that changes nothing is refused whatever the spelling: the person's "accept" typed in a CI run is still CI's.
       if (changesNothing(who)) throw readOnlyRefusal('commit', who, `${reject ? 'reject' : 'accept'} a proposal`);
+      if (asksDesigner(who)) byPerson = false;
       const guest = !byPerson && !landsChanges(who);
       if (guest && !reject) {
         throw new Error(`commit: ${callerLabel(who)} proposes; the designer accepts. Leave ${id ?? 'the proposal'} open (save the project to keep it) and ask them to accept it in Stemma.`);

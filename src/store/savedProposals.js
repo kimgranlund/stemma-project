@@ -72,7 +72,7 @@ export function keepProposals({ session, store, now, hooks, exportFont }) {
 
   /** Run a saved edit proposal's steps again, held, on the font as it is now. @param {any} rec @param {string} id the file's id */
   async function reopenEdit(rec, id) {
-    const r = session.tools.edit(rec.steps, { why: rec.why, propose: true, proposeReason: 'saved proposal', caller: callerOf(rec), master: rec.master, allMasters: rec.allMasters, glyph: rec.defaultGlyph });
+    const r = session.tools.edit(rec.steps, { toolSteps: true, why: rec.why, propose: true, proposeReason: 'saved proposal', caller: callerOf(rec), master: rec.master, allMasters: rec.allMasters, glyph: rec.defaultGlyph });
     const p = session.state.proposals.get(r.proposal);
     p.fileId = id; p.createdAt = rec.created;
     // Its undo step names who made it, whichever caller it reopens as (docs/design/undo-authors.md).

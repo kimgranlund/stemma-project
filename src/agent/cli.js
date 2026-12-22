@@ -76,7 +76,8 @@ import { SurfaceRefusal } from '../core/registry.js';
 import { CALLER_KINDS, noLooser } from '../core/policy.js';
 import { SCENES, sceneById } from '../core/scenes.js';
 import { namesForText } from '../core/text.js';
-import { wordsOf, isFlag, unquote, takeOption } from '../core/words.js';
+import { wordsOf, isFlag, unquote, takeOption, LINE_END } from '../core/words.js';
+import { asksDesigner, changesNothing } from './commitTools.js';
 import { inspectionInView } from '../core/inspection.js';
 import { isInkAddress, masterOfTarget, glyphNamed } from '../core/model.js';
 import { parseSystemValues, parseSystemNames } from './systemTools.js';
@@ -147,19 +148,22 @@ const isName = (w, first) => !w.text.startsWith('--') || (w.quoted && first);
 /**
  * A line's words and its why, which stands after a lone -- or, where it would not read back there, as --why "…".
  * --why is read as a word of its own, never inside a quoted value. Quotes inside a JSON body do not pair as words do,
- * so after one only a quoted --why at the very end counts, which is where a tool's line has it.
+ * so after one only a --why at the very end counts, which is where a tool's line has it. A line with both is refused.
  * @param {string} cmd @param {string} rest @param {{ bare?: boolean }} [o] bare: the line may be a why and nothing else
  * @returns {{ body: string, why: string | undefined }}
  */
 function bodyAndWhy(cmd, rest, { bare = false } = {}) {
   const [head = '', why] = `${bare ? ' ' : ''}${rest}`.split(/\s+--\s+/);
   const body = head.trim();
-  if (/^[[{]/.test(body)) {
-    const m = /^([^]*\S)\s+--why\s+("[^"]*"|'[^']*')$/.exec(body);
+  const once = () => { if (why !== undefined) throw new Error(`${cmd}: give one why, after --why or after --, not both`); };
+  if (/^(edit|propose)$/.test(cmd) && /^[[{]/.test(body)) {
+    const m = /^([^]*\S)\s+--why\s+("[^"]*"|'[^']*'|[^\s"'\]}]+)$/.exec(body);
+    if (m) once();
     return m ? { body: m[1], why: unquote(m[2]) } : { body, why };
   }
   const read = wordsOf(body), at = read.findIndex((w) => isFlag(w) && w.text === '--why');
   if (at < 0) return { body, why };
+  once();
   const said = valueAfter(cmd, read, at);
   return { body: (body.slice(0, read[at].from) + body.slice(read[at + 1].to)).trim(), why: said };
 }
@@ -220,7 +224,10 @@ export function parseApply(rest) {
 /** How many warnings a failed check --strict prints before it counts the rest. */
 const STRICT_SHOWN = 40;
 
-/** A typed line is the person's: the one file method, tools.project (rubric S4), lets them do what the agent may not. */
+/**
+ * How a line asks the one file method, tools.project (rubric S4): as typed, which has the designer's steps when the
+ * caller that runs the line has them. The method reads that caller itself, so the word on the line gives nothing.
+ */
 const PERSON = /** @type {const} */ ({ by: 'person' });
 
 /**
@@ -339,6 +346,8 @@ export const COMMAND_TABLE = {
   },
   edit({ session, t, rest, cmd, plan }) {
     let { body, why } = bodyAndWhy(cmd, rest);
+    // The designer may leave the why out; for anyone else the undo step would carry the operation's name. A plan makes none.
+    if (!plan && !why?.trim() && asksDesigner(callerOf(session).by)) throw new Error(`${cmd}: say why in a few words, as in ${cmd} setWidth width=640 -- Wider n; the undo step carries them.`);
     const opts = /** @type {Record<string, any>} */ ({ why, propose: cmd === 'propose', ...(plan ? { plan } : {}) });
     body = body.replace(/(^|\s)--propose(?=\s|$)/, () => { opts.propose = true; return ' '; });
     body = body.replace(/(^|\s)--all-masters(?=\s|$)/, () => { opts.allMasters = true; return ' '; });
@@ -841,13 +850,17 @@ export function findLine(line) {
 
 /**
  * Run one command line against a session. Returns a result object. The line goes in the session
- * script (src/agent/script.js) as the person's, after the view lines it reads; record: false runs it
+ * script (src/agent/script.js) as its caller's, after the view lines it reads; record: false runs it
  * unwritten (a command that runs another, such as project, or a replay). inner: the line is part of
  * another act (a pipeline stage, project's command), so the glyph ids it mints and the ids a "# ids"
  * line queued stay for that act; any other line spends them when it ends, recorded or not.
- * @param {any} session @param {string} line @param {{ record?: boolean, inner?: boolean }} [opts]
+ * by, turn: who runs the line, and the chat request it answers; the running call's when not given. They are taken
+ * once and set again for each part of the line and each stage of a pipeline, and not across a wait, so what the
+ * designer does meanwhile is theirs. A caller that holds its row until the line settles (the shell, CI, a replay)
+ * goes on doing so.
+ * @param {any} session @param {string} line @param {{ record?: boolean, inner?: boolean } & Partial<LineCaller>} [opts]
  */
-export async function runCommand(session, line, { record = true, inner = false } = {}) {
+export async function runCommand(session, line, { record = true, inner = false, by, turn = null } = {}) {
   const text = bareLine(line);
   // "# …" is a comment: a script's notes, such as the image a request carried ("# image sha256:…").
   // "# request: …" and "# end of request" bracket a chat turn: unknown words queue only from the request's words.
@@ -860,8 +873,8 @@ export async function runCommand(session, line, { record = true, inner = false }
   // "# by agent" (or mcp, web): the next act was that caller's and the caller policy held it live, so it
   // runs under that caller's row and is held again; the person's own line would apply directly (src/core/policy.js).
   // "# by ci" marks every act of a CI run, so what it was refused is refused again.
-  const by = text.match(/^#\s*by (\w+)$/)?.[1];
-  if (by && /** @type {readonly string[]} */ (CALLER_KINDS).includes(by)) { session.queueHeld?.(by); return null; }
+  const marked = text.match(/^#\s*by (\w+)$/)?.[1];
+  if (marked && /** @type {readonly string[]} */ (CALLER_KINDS).includes(marked)) { session.queueHeld?.(marked); return null; }
   if (!text) return null;
   // Any other comment stands between the mark and an act (a project file step written as a comment), so it ends the mark.
   if (text.startsWith('#')) { session.takeHeld?.(); return null; }
@@ -870,45 +883,104 @@ export async function runCommand(session, line, { record = true, inner = false }
   // A CI run, an MCP client or a web page that reads "# by shell" is no shell; the designer's and the
   // shell's own rows are the loosest, so their replays take every mark as before.
   const mark = !inner && typeof session.asCaller === 'function' ? session.takeHeld?.() ?? null : null;
-  const held = mark && noLooser(mark, session.callerNow?.() ?? 'person') ? mark : null;
+  const running = by ? { by, turn } : callerOf(session);
+  const held = mark && noLooser(mark, running.by) ? mark : null;
   try {
     // A replayed held act runs under its caller's row until it settles; nothing else runs during a replay.
-    return await (held ? session.asCaller(held, () => runAct(session, text, record), { untilSettled: true }) : runAct(session, text, record));
+    return await (held ? session.asCaller(held, () => runAct(session, text, record, { by: held, turn: null }), { untilSettled: true }) : runAct(session, text, record, running));
   } finally {
     if (!inner) session.spendIds?.();
   }
 }
 
 /**
- * One act line, comments already handled: a sequence, a pipeline or one command.
- * @param {any} session @param {string} text @param {boolean} record
+ * Run a line a tool was given (docs/design/chat-commands.md, "The tool"): one command or one pipeline, as the
+ * tool's caller. What a line can hold beside those is refused, and so is a command whose declaration says it is not
+ * for a tool's line; a stage is read as runCommand reads it. A refused line ran nothing, so it writes no line.
+ * @param {any} session @param {string} line @param {{ record?: boolean } & Partial<LineCaller>} [opts] by: the agent when not given
  */
-async function runAct(session, text, record) {
+export async function runToolLine(session, line, { record = true, by = 'agent', turn = null } = {}) {
+  const text = bareLine(line);
+  if (LINE_END.test(text) || commandParts(text, ';')) throw new Error('Give one command, or one pipeline joined with |. Run the next one in a call of its own.');
+  if (!text || text.startsWith('#')) throw new Error('Give a command, such as check n. A # line is a note for the session script and runs nothing.');
+  const words = commandEcho(text) === LOOKUP_SUMMARY ? ['lookupreference'] : (commandParts(text, '|') ?? [text]).map((stage) => stage.split(/\s/)[0].toLowerCase());
+  for (const cmd of words) {
+    const whose = Object.hasOwn(COMMAND_TABLE, cmd) ? commandSpec(cmd).whose : 'anyone'; // a word that is no command gets runCommand's error
+    if (!whose) throw new Error(`${cmd}: its declaration does not say whose step it is, so it does not run here (src/agent/commandSpecs.js)`);
+    if (typeof whose === 'object') throw new Error(`${cmd} does not run in this tool: ${whose.refused}.`);
+  }
+  return runCommand(session, line, { record, by, turn });
+}
+
+/** Who runs a line. @typedef {{ by: import('../core/policy.js').CallerKind, turn: number | null }} LineCaller */
+
+/** The running call's caller, as a line takes it before it waits. @param {any} session @returns {LineCaller} */
+function callerOf(session) {
+  const { caller = 'person', turn = null } = session.whoNow?.() ?? {};
+  return { by: caller, turn };
+}
+
+/** Start fn as the line's caller; it holds until fn first waits (sessionApi asCaller). @template T @param {any} session @param {LineCaller} who @param {() => T} fn @returns {T} */
+const startAs = (session, { by, turn }, fn) => (session.asCaller ? session.asCaller(by, fn, { turn }) : fn());
+
+/**
+ * What writes an act in the script when it ends, as its caller's: the shell's typed lines are the person's, as in the
+ * app. An act the caller policy held gets a "# by" line, as a tool call's does, and so does one that failed, since a
+ * replay as the designer would run what this caller was refused.
+ * @param {any} session @param {string} text @param {LineCaller} who
+ */
+function lineRecorder(session, text, { by }) {
+  const before = session.scriptBegin?.();
+  /** What this caller has waiting for the designer: its edits, and its exports, which a replay as the designer would write. */
+  const waiting = () => [...(session.state?.proposals?.values() ?? [])].filter((p) => p.by === by).concat([...(session.state?.exports?.values() ?? [])].filter((p) => p.kind === 'export' && p.caller === by));
+  const own = asksDesigner(by), open = new Set(own ? waiting() : []);
+  const author = own || changesNothing(by) ? by : 'person';
+  return {
+    /** @param {string[]} [lines] @param {{ step?: 'file' }} [opts] */
+    done(lines = [text], opts = {}) {
+      const held = changesNothing(by) || (own && waiting().some((p) => !open.has(p)));
+      // The view from before goes with the first line only: a later one would put it back, as the act never did.
+      for (const [i, line] of lines.entries()) session.recordLine?.(line, { by: author, held, ...(i ? {} : { before }), ...opts });
+    },
+    /** @param {any} err */
+    failed(err) {
+      // A surface refusal ran nothing, so it writes no line: a replay where the surface serves it runs it.
+      if (err instanceof SurfaceRefusal) return;
+      // stopped: it would have written over a change the agent had not been told of, so it never ran (unseen.js).
+      session.recordLine?.(text, { by: author, held: author !== 'person', before, error: String(err?.message ?? err), ...(err?.name === 'UnseenChange' ? { stopped: true } : {}) });
+    },
+  };
+}
+
+/**
+ * One act line, comments already handled: a sequence, a pipeline or one command.
+ * @param {any} session @param {string} text @param {boolean} record @param {LineCaller} who
+ */
+async function runAct(session, text, record, who) {
   // Read the entire JSON argument before flag, pipeline or set parsing. Neither
   // a failed lookup nor an attempted pipe may leave its arguments in the script.
   if (commandEcho(text) === LOOKUP_SUMMARY) {
     if (record) session.noteLine?.(LOOKUP_SUMMARY);
     const lookup = text.match(/^lookupreference\s+([^]*)$/i);
     if (!lookup) throw new Error('Run lookupReference with one JSON object on its own line, outside pipelines.');
-    return COMMAND_TABLE.lookupreference({ session, t: session.tools, cmd: 'lookupreference', rest: lookup[1] });
+    return startAs(session, who, () => COMMAND_TABLE.lookupreference({ session, t: session.tools, cmd: 'lookupreference', rest: lookup[1] }));
   }
   // a ; b runs each part as its own line; a | b is one pipeline, recorded as one act (pipeline.js).
   const sequence = commandParts(text, ';');
   if (sequence) {
     const out = [];
-    for (const part of sequence) out.push(await runCommand(session, part, { record }));
+    for (const part of sequence) out.push(await runCommand(session, part, { record, ...who }));
     return out;
   }
   const stages = commandParts(text, '|');
   if (stages) {
-    const before = record ? session.scriptBegin?.() : undefined;
+    const write = record ? lineRecorder(session, text, who) : null;
     try {
-      const r = await runPipeline(session, stages, (stage) => runCommand(session, stage, { record: false, inner: true }));
-      if (record) session.recordLine?.(text, { by: 'person', before });
+      const r = await runPipeline(session, stages, (stage) => runCommand(session, stage, { record: false, inner: true, ...who }), { by: who.by, changedName: `$_${++lineSets}` });
+      write?.done();
       return r;
     } catch (err) {
-      // A stage the surface refused ran nothing, so the pipeline writes no line.
-      if (record && !(err instanceof SurfaceRefusal)) session.recordLine?.(text, { by: 'person', before, error: String(/** @type {any} */ (err)?.message ?? err) });
+      write?.failed(err);
       throw err;
     }
   }
@@ -922,12 +994,12 @@ async function runAct(session, text, record) {
     try {
       algebra = sets ? expandSetAlgebra(sets, rest, () => `$_${++lineSets}`) : { rest, made: [] };
     } catch (err) {
-      if (record) session.recordLine?.(text, { by: 'person', before: session.scriptBegin?.(), error: String(/** @type {any} */ (err)?.message ?? err) });
+      if (record) lineRecorder(session, text, who).failed(err);
       throw err;
     }
     rest = algebra.rest;
     try {
-      return await runOne(session, text, cmd, rest, record);
+      return await runOne(session, text, cmd, rest, record, who);
     } finally {
       for (const h of algebra.made) sets.delete(h);
     }
@@ -942,21 +1014,22 @@ let lineSets = 0;
 
 /**
  * One command, known to the table, with its words as typed (text) and after set algebra (rest).
- * @param {any} session @param {string} text @param {string} cmd @param {string} rest @param {boolean} record
+ * @param {any} session @param {string} text @param {string} cmd @param {string} rest @param {boolean} record @param {LineCaller} who
  */
-async function runOne(session, text, cmd, rest, record) {
+async function runOne(session, text, cmd, rest, record, who) {
+  const run = (/** @type {{ rest?: string, plan?: boolean }} */ more = {}) => startAs(session, who, () => COMMAND_TABLE[cmd]({ session, t: session.tools, rest, cmd, ...more }));
   // A flag the command doesn't take is refused before anything runs, never read as a glyph name or a parameter.
   const bad = unknownFlags(cmd, rest);
   if (bad.length) {
     const err = unknownFlagError(cmd, bad);
-    if (record) session.recordLine?.(text, { by: 'person', before: session.scriptBegin?.(), error: err.message });
+    if (record) lineRecorder(session, text, who).failed(err);
     throw err;
   }
   // --plan runs the line as a dry run: its diff, nothing kept, and a comment in the script, since replaying it changes nothing.
   if (Object.hasOwn(commandSpec(cmd).flags ?? {}, 'plan')) {
     const taken = takeFlags(rest, ['plan', 'json']);
     const refuse = (/** @type {string} */ message) => {
-      if (record) session.recordLine?.(text, { by: 'person', before: session.scriptBegin?.(), error: message });
+      if (record) lineRecorder(session, text, who).failed(message);
       throw new Error(message);
     };
     // Words after a lone -- are the why; a --plan there would be read as words and the edit would run for real.
@@ -969,7 +1042,7 @@ async function runOne(session, text, cmd, rest, record) {
     if (taken.found.has('plan')) {
       let r;
       try {
-        r = await COMMAND_TABLE[cmd]({ session, t: session.tools, rest: taken.rest, cmd, plan: true });
+        r = await run({ rest: taken.rest, plan: true });
       } catch (err) {
         if (err instanceof SurfaceRefusal) throw err; // ran nothing, so no line
         refuse(String(/** @type {any} */ (err)?.message ?? err));
@@ -981,7 +1054,7 @@ async function runOne(session, text, cmd, rest, record) {
   }
   // A browser step (a form, a download) is a note in the script, so a replay does not repeat it.
   if (commandSpec(cmd).effect === 'browser') {
-    const r = await COMMAND_TABLE[cmd]({ session, t: session.tools, rest, cmd });
+    const r = await run();
     if (record) session.noteLine?.(`# ${text} (a browser step, not replayed)`);
     return r;
   }
@@ -991,21 +1064,19 @@ async function runOne(session, text, cmd, rest, record) {
     // The note goes where the act began, so a step that opens a font (new --discard) stays in the old font's script.
     const at = session.scriptLength?.();
     const before = record ? session.scriptBegin?.() : undefined;
-    const r = await COMMAND_TABLE[cmd]({ session, t: session.tools, rest, cmd });
+    const r = await run();
     if (record) session.noteLine?.(`# ${text} (${once}; not replayed)`, at, before);
     return r;
   }
-  const before = record ? session.scriptBegin?.() : undefined;
+  const write = record ? lineRecorder(session, text, who) : null;
   try {
-    const r = await COMMAND_TABLE[cmd]({ session, t: session.tools, rest, cmd });
+    const r = await run();
     // An act on the project store is a comment in the saved file: a replay has no store to act on.
     const lines = commandSpec(cmd).writes?.(r, text) ?? [text];
-    // The view from before goes with the first line only: a later one would put it back, as the act never did.
-    if (record) for (const [i, l] of lines.entries()) session.recordLine?.(l, { by: 'person', ...(i ? {} : { before }), ...(commandSpec(cmd).effect === 'file' ? { step: 'file' } : {}) });
+    write?.done(lines, commandSpec(cmd).effect === 'file' ? { step: 'file' } : {});
     return r;
   } catch (err) {
-    // A surface refusal ran nothing, so it writes no line: a replay where the surface serves it runs it.
-    if (record && !(err instanceof SurfaceRefusal)) session.recordLine?.(text, { by: 'person', before, error: String(/** @type {any} */ (err)?.message ?? err) });
+    write?.failed(err);
     throw err;
   }
 }

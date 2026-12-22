@@ -11,9 +11,10 @@
 // A pipeline is one transaction, staged as a proposal is: an edit stage followed by a check stage is
 // built as a proposal, checked, and committed as one undo step only when the check is clean and the
 // edit would have applied directly without the pipe (the review threshold holds for the whole line).
-// One edit stage per line, and a stage that fails after it takes it back (undo, or reject its proposal).
-// `$_` and the sets algebra makes live for the line only; a find stage keeps its own $c handle, so its
-// highlight stays. `|` and `;` separate stages only with a space on each side.
+// One edit stage per line, and a stage that fails after it takes it back (undo, or reject its proposal),
+// and nothing anyone else did meanwhile: an edit with a later step on top of it stays, and the error says so.
+// `$_` and the sets algebra makes live for the line only, so two lines at once never read each other's; a
+// find stage keeps its own $c handle, so its highlight stays. `|` and `;` separate stages only with a space on each side.
 //
 // Splitting happens only outside quotes and brackets and before the first lone -- (the why), so whys,
 // proof text and JSON keep their pipes and semicolons.
@@ -159,11 +160,12 @@ const namesSet = (rest) => splitWhy(rest).body.split(/"[^"]*"|'[^']*'/).some((x)
  * or reject its proposal), so a failed line leaves the font as it was and is recorded as failed.
  * @param {any} session
  * @param {string[]} stages
- * @param {(line: string) => Promise<any>} run
+ * @param {(line: string) => Promise<any>} run runs a stage as the line's caller, reading its set before it first waits
+ * @param {{ by?: string, changedName?: string }} [opts] by: the line's caller, whose step a failed line takes back; changedName: a set name no other line has
  * @returns {Promise<Record<string, any>>}
  */
-export async function runPipeline(session, stages, run) {
-  const sets = session.state.sets;
+export async function runPipeline(session, stages, run, { by = 'person', changedName = '$_changed' } = {}) {
+  const { sets } = session.state;
   // The line's why is written once, at its end; it labels the edit, wherever the edit stands.
   const last = splitWhy(stages[stages.length - 1]);
   const why = last.why;
@@ -211,14 +213,17 @@ export async function runPipeline(session, stages, run) {
   const out = /** @type {Record<string, any>} */ ({ stages: [] });
   let prev = /** @type {string | null} */ (null); // the handle the next stage reads as $_
   let proposal = /** @type {string | null} */ (null);
-  let applied = false;
+  let landed = /** @type {any} */ (null); // the undo step the edit landed
   let plan = /** @type {any} */ (null);
-  sets.delete('$_');
+  // $_ is there only while a stage starts, which is when it reads it: another pipeline has a $_ of its own.
+  const start = (/** @type {string} */ line) => {
+    if (prev) sets.set('$_', sets.get(prev));
+    try { return run(line); } finally { sets.delete('$_'); }
+  };
   try {
     for (let i = 0; i < parsed.length; i++) {
       const { cmd, spec } = parsed[i];
       let rest = parsed[i].rest;
-      if (prev) sets.set('$_', sets.get(prev));
       if (i > 0 && i !== checkAt && !namesSet(rest)) {
         if (!prev) throw new Error(`${cmd}: the stage before it passes no set. Start the pipeline with find, as in find n / all >> corner | ${cmd}.`);
         rest = spec.takesSet === 'first' ? `$_ ${rest}`.trim() : withFlags(rest, '$_');
@@ -232,16 +237,17 @@ export async function runPipeline(session, stages, run) {
         if (why) rest = `${rest} -- ${why}`;
         if (checkAt > 0) {
           // The plan first: whether the edit would apply directly without the pipe, and every target it skips.
-          plan = await run(`${cmd} ${withFlags(rest, '--plan --json')}`);
+          plan = await start(`${cmd} ${withFlags(rest, '--plan --json')}`);
           rest = withFlags(rest, '--propose');
         }
       }
-      const result = await run(`${cmd} ${rest}`);
+      const had = spec.effect === 'edit' ? new Set(session.state.undoStack) : null;
+      const result = await start(`${cmd} ${rest}`);
       out.stages.push({ command: `${cmd} ${rest}`.trim(), result });
       if (result && typeof result === 'object' && typeof result.handle === 'string') prev = result.handle;
       if (spec.effect === 'edit') {
         proposal = result?.proposal ?? null;
-        applied = !!result?.applied;
+        landed = result?.applied && result.undoLabel ? session.state.undoStack.findLast((/** @type {any} */ e) => !had?.has(e) && e.by === by && e.label === result.undoLabel) : null;
         // After an edit, $_ is the targets it changed: the set it read, less the targets it skipped.
         const read = prev ? sets.get(prev) : null;
         const skippedList = plan?.diff?.skipped ?? result?.skipped;
@@ -250,8 +256,8 @@ export async function runPipeline(session, stages, run) {
           const key = (/** @type {string} */ g, /** @type {string} */ m, /** @type {string} */ t) => `${g}|${m}|${t}`;
           const skipped = new Set(skippedList.map((/** @type {any} */ x) => key(x.glyph, String(x.reason ?? '').match(/^([^:]+):/)?.[1] ?? '*', x.target)));
           const ids = read.ids.filter((/** @type {string} */ a) => { const w = a.split('/'); return !skipped.has(key(w[0], w[1], w[w.length - 1])) && !skipped.has(key(w[0], '*', w[w.length - 1])); });
-          sets.set('$_changed', { ids, count: ids.length, glyphCount: new Set(ids.map((x) => x.split('/')[0])).size, selector: `${read.selector ?? prev}, changed by ${cmd}` });
-          prev = '$_changed';
+          sets.set(changedName, { ids, count: ids.length, glyphCount: new Set(ids.map((x) => x.split('/')[0])).size, selector: `${read.selector ?? prev}, changed by ${cmd}` });
+          prev = changedName;
         }
       }
       if (i === checkAt) {
@@ -263,17 +269,19 @@ export async function runPipeline(session, stages, run) {
           Object.assign(out, { committed: false, proposal, open: true, reason: warnings.length ? `check found ${warnings.length} warning${warnings.length === 1 ? '' : 's'}: ${warnings.slice(0, 3).map((/** @type {any} */ w) => `${w.glyph} ${w.code}`).join(', ')}` : plan?.wouldPropose, warnings });
         }
         proposal = null;
-        applied = false;
+        landed = null;
       }
     }
   } catch (err) {
-    // One transaction: a later stage that fails takes the edit back, so the failed line changed nothing.
-    if (proposal) await run(`reject ${proposal}`);
-    else if (applied) await run('undo');
+    // One transaction: a later stage that fails takes the edit back, so the failed line changed nothing. A proposal
+    // decided or a step undone meanwhile is settled; one with another step on top cannot go without that step.
+    const steps = session.state.undoStack;
+    if (proposal && session.state.proposals.has(proposal)) await run(`reject ${proposal}`);
+    else if (landed && steps[steps.length - 1] === landed) await run('undo');
+    else if (landed && steps.includes(landed) && err instanceof Error) err.message += ` The edit "${landed.label}" stays, since another step was made after it: undo that step first to take it back.`;
     throw err;
   } finally {
-    sets.delete('$_');
-    sets.delete('$_changed');
+    sets.delete(changedName);
   }
   const final = out.stages[out.stages.length - 1]?.result;
   if (out.committed === undefined && final && typeof final === 'object' && !Array.isArray(final)) Object.assign(out, final, { stages: out.stages });

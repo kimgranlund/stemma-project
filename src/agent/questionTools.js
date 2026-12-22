@@ -2,7 +2,7 @@
 // choices or variants, and only the person answers.
 
 import { parseAddress, masterById, findPoint, resolveTarget, layerInView, glyphNamed } from '../core/model.js';
-import { landsChanges } from './commitTools.js';
+import { landsChanges, refuseDesignersStep } from './commitTools.js';
 
 /** shared: the session's state and helpers, built by createSession in session.js. */
 export function questionTools(shared) {
@@ -79,6 +79,7 @@ export function questionTools(shared) {
      * @param {{ choice?: number | string, fields?: Record<string, string | number>, comment?: string }} [input]
      */
     answer(id, { choice, fields = {}, comment } = {}) {
+      refuseDesignersStep(shared.callerNow(), 'answer', 'answer a question', 'Ask it and end your turn; the answer comes as their next message.');
       const q = s.questions.get(id ?? [...s.questions.keys()].pop());
       if (!q) {
         const open = [...s.questions.values()].filter((x) => x.status === 'open').map((x) => x.id);

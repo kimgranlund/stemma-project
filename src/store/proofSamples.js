@@ -70,7 +70,7 @@ export function proofSamples({ session, store, projectId, dirty }) {
       if (back) session.canvas.setProofText(back.proofText ?? null);
       return { showing: back?.sample ?? null, occurrence: back?.occurrence ?? null, text: session.state.proofText };
     }
-    if (action === 'delete') notHeld('delete a saved sample', 'the designer does it in Stemma');
+    if (action === 'delete') session.refuseDesignersStep?.('sample', 'delete a saved sample', 'Ask them to do it in Stemma.');
     if (action === 'delete') return { deleted: samples.delete(name).name };
     throw new Error(`sample: the actions are save, list, recall, step, cancel and delete, not ${action}`);
   }
