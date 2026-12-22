@@ -11,7 +11,8 @@
 //   Intermediate         { id, name, master, location, layer, sourceName?, extra? } a sparse layer source (a Glyphs brace
 //                        layer): a UFO layer named `name` in its master's UFO at `layer` (its folder), placed at a full
 //                        design `location`; glyph.intermediates[id] holds a glyph's drawing there (docs/design/masters-and-axes.md)
-//   master.ufo           { dir, fontinfo, lib, layers: [[name, dir]], contents: { glyph: file }, sourceExtra: [xml], copyFrom? }
+//   master.ufo           { dir, fontinfo, lib, layers: [[name, dir]], contents: { glyph: file }, sourceExtra: [xml], copyFrom?,
+//                          styleName? } { own, readAs }: the UFO's own styleName, when the designspace names the master otherwise (readAs)
 //   master.zones         { metric: overshoot } signed alignment-zone sizes at the metrics, from and to
 //                        postscriptBlueValues / postscriptOtherBlues when every zone sits on a metric
 // Axes and instances are editable records (src/core/designspace.js); their ids live in the
@@ -23,7 +24,7 @@
 // non-default UFO layers (backgrounds), whose folders are kept as they are.
 
 import { parseXML, elements, firstElement, sourceOf, attrString, formatNumber } from '../formats/xml.js';
-import { parsePlist, writePlist, num } from '../formats/plist.js';
+import { parsePlist, writePlist, num, UnreadNumber } from '../formats/plist.js';
 import { readGlif, writeGlif, glyphFileName, sortKeys, glyphSourceMaster, dropGlyphOwned } from './glif.js';
 import { join, dirname, basename, safeName, toText } from '../formats/filePaths.js';
 import { mapToDesign } from '../formats/designspace.js';
@@ -39,6 +40,8 @@ import { readInstance } from '../formats/designspace.js';
 import { drain } from '../core/slices.js';
 import { soundEntries, unreadableProblem } from './unreadable.js';
 import { unlistedGlyphFiles } from './glyphFiles.js';
+
+/** @import { Master } from '../core/types.js' */
 
 export const MASTER_ID_KEY = 'com.stemma.masterId';
 /** UFO layer names that hold smart layers: com.stemma.smart.1, .2 ... */
@@ -66,6 +69,16 @@ export function ufoDirsOf(font) {
 }
 
 /**
+ * A master's styleName in its UFO: its own, until the master gets another name than it was read with. The two differ when
+ * the designspace names the master otherwise.
+ * @param {Master} m
+ */
+function styleNameOf(m) {
+  const kept = m.ufo?.styleName;
+  return kept && kept.readAs === m.name ? kept.own : m.name;
+}
+
+/**
  * Files for the designspace and its UFOs. `dir` is the sources folder; the
  * designspace keeps the file name it was read with, or gets Family.designspace.
  * glif writes one layer's .glif (writeGlif's signature); a save passes one that remembers what it
@@ -88,7 +101,7 @@ export function writeSources(font, dir, { glif = writeGlif, takenIn = () => [], 
   for (const m of font.masters) {
     const ufo = join(dir, ufoDirs.get(m.id));
     files.set(join(ufo, 'metainfo.plist'), writePlist({ creator: 'app.stemma', formatVersion: 3 }));
-    const info = { ...(m.ufo?.fontinfo ?? {}), familyName: m.ufo?.fontinfo?.familyName ?? font.familyName, styleName: m.name, unitsPerEm: font.unitsPerEm };
+    const info = { ...(m.ufo?.fontinfo ?? {}), familyName: m.ufo?.fontinfo?.familyName ?? font.familyName, styleName: styleNameOf(m), unitsPerEm: font.unitsPerEm };
     for (const k of METRIC_KEYS) if (m.metrics?.[k] != null) info[k] = m.metrics[k];
     if (m.zones) Object.assign(info, zonesToBlues(m));
     files.set(join(ufo, 'fontinfo.plist'), writePlist(sortKeys(info)));
@@ -353,6 +366,7 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null } = {})
 
   const font = { familyName: null, unitsPerEm: 1000, masters: [], glyphs: {}, rev: 0 };
   const sourceFamilies = new Map(); // master id -> its UFO's familyName
+  const sourceUnits = new Map(); // master id -> { file: its UFO, value: its unitsPerEm as read }
   const perMaster = [];
   let defaultId = null;
   const usedIds = new Set();
@@ -363,16 +377,17 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null } = {})
     while (usedIds.has(id)) id += '*';
     usedIds.add(id);
     const { [MASTER_ID_KEY]: _ignored, 'public.glyphOrder': order, ...libRest } = r.lib;
-    const { familyName, styleName, unitsPerEm, ...infoRest } = r.info;
+    const { familyName, styleName, ...infoRest } = r.info;
     const metrics = { baseline: 0 };
     for (const k of METRIC_KEYS) { if (infoRest[k] != null) metrics[k] = num(infoRest[k]); delete infoRest[k]; }
     const zones = bluesToZones(infoRest, metrics);
     if (zones) { delete infoRest.postscriptBlueValues; delete infoRest.postscriptOtherBlues; }
     if (familyName != null) sourceFamilies.set(id, familyName);
-    if (unitsPerEm != null) font.unitsPerEm = num(unitsPerEm);
+    if (r.unitsPerEm != null) sourceUnits.set(id, { file: ufo, value: r.unitsPerEm });
+    const name = s.styleName ?? styleName ?? s.name ?? id;
     const master = {
-      id, name: s.styleName ?? styleName ?? s.name ?? id, location: s.location, metrics, ...(zones ? { zones } : {}),
-      ufo: { dir: s.filename, fontinfo: infoRest, lib: libRest, layers: r.layers, contents: r.contents, ...(s.extra.length ? { sourceExtra: s.extra } : {}) },
+      id, name, location: s.location, metrics, ...(zones ? { zones } : {}),
+      ufo: { dir: s.filename, fontinfo: infoRest, lib: libRest, layers: r.layers, contents: r.contents, ...(s.extra.length ? { sourceExtra: s.extra } : {}), ...(styleName != null && styleName !== name ? { styleName: { own: styleName, readAs: name } } : {}) },
       ...(r.groups ? { groups: r.groups } : {}),
       ...(r.kerning ? { kerning: r.kerning } : {}),
     };
@@ -388,6 +403,9 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null } = {})
     const own = sourceFamilies.get(m.id);
     if (own != null && own !== font.familyName) m.ufo.fontinfo.familyName = own;
   }
+  const units = settleUnits(font.masters, font.defaultMaster, sourceUnits);
+  font.unitsPerEm = units.value;
+  for (const p of units.problems) report.problems.push(p);
   // Intermediates: each sparse layer source whose UFO is a master's; one in any other UFO is kept as written.
   const intermediates = [];
   const intermediateGlyphs = new Map();
@@ -430,6 +448,56 @@ export function* readSourcesSteps(tree, designspacePath, { parsed = null } = {})
   const layerDirs = intermediates.map((im) => join(dsDir, font.masters.find((m) => m.id === im.master).ufo.dir, im.layer));
   for (const p of unlistedGlyphFiles(tree, { masters: perMaster.map((p) => p.ufo), layers: layerDirs })) report.problems.push(p);
   return { font, report };
+}
+
+/**
+ * The font's one units per em, from what each master's UFO gives, and what the opening report says of it. It is the
+ * default master's, as fontTools' varLib starts a variable font from the default master (varLib/__init__.py, build,
+ * 4.69.1, read 22 December 2026); when that gives none, the first master's that does; else 1000. Only a number above
+ * zero counts. The UFO 3 spec allows "non-negative integer or float" (fontinfo.plist, read 22 December 2026), but
+ * nothing can be drawn to an em of 0 units.
+ * @param {Master[]} masters @param {string} defaultMaster @param {Map<string, { file: string, value: any }>} read master id -> its UFO and the value there
+ * @returns {{ value: number, problems: import('./openingReport.js').OpeningProblem[] }}
+ */
+function settleUnits(masters, defaultMaster, read) {
+  const isSound = (v) => typeof v === 'number' && Number.isFinite(v) && v > 0;
+  /** @type {Map<string, number>} */
+  const units = new Map();
+  for (const [id, { value }] of read) if (isSound(num(value))) units.set(id, num(value));
+  const from = units.has(defaultMaster) ? defaultMaster : [...units.keys()][0];
+  const used = units.get(from) ?? 1000;
+  // Two masters of one name are told apart by their UFOs.
+  const nameOf = (id) => {
+    const m = masters.find((x) => x.id === id);
+    return masters.some((x) => x !== m && x.name === m.name) ? m.ufo.dir : m.name;
+  };
+  const problems = [];
+  for (const [id, { file, value }] of read) {
+    if (units.has(id)) continue;
+    const now = from == null ? `No master has one that can be used, so the font now uses ${used}` : `The font now uses ${used} (${nameOf(from)})`;
+    problems.push({
+      file, problem: `${masters.find((m) => m.id === id).name}: the font info unitsPerEm was ${valueText(value)}, which is not a number a font can hold, so it was left out. ${now}, and a save writes it here. To use another, set it in the file and open the font again`,
+      fix: `The next save writes ${used} in the file.`, altered: true,
+    });
+  }
+  const values = [...new Set([used, ...units.values()])];
+  if (values.length > 1) {
+    const some = (list) => (list.length > 2 ? `${list.slice(0, 2).join(', ')} and ${list.length - 2} more` : list.join(', '));
+    const each = values.slice(0, 3).map((v) => `${v} in ${some([...units.keys()].filter((id) => units.get(id) === v).map(nameOf))}`).join('; ');
+    problems.push({
+      problem: `The masters differ in units per em: ${each}${values.length > 3 ? `; and ${values.length - 3} more` : ''}. The font now uses ${used} (${nameOf(from)}), and a save writes it in every master. Nothing was scaled: scale a master drawn to another size in its own app, and open the font again`,
+      fix: `The next save writes ${used} in every master.`, altered: true,
+    });
+  }
+  return { value: used, problems };
+}
+
+/** A plist value where a number belongs, as a report says it. @param {any} v */
+function valueText(v) {
+  if (typeof v === 'string') return v === '' ? 'an empty text' : `the text "${v}"`;
+  if (Array.isArray(v)) return 'a list';
+  if (v && typeof v === 'object' && !(v instanceof UnreadNumber) && !('$real' in v)) return '$date' in v ? 'a date' : '$data' in v ? 'data' : 'a dictionary';
+  return String(num(v));
 }
 
 /**
@@ -479,7 +547,8 @@ function* readUFO(tree, ufo, report, parsed, styleName) {
   if (!tree.has(join(ufo, 'metainfo.plist'))) throw new Error(`The UFO ${ufo} is missing or has no metainfo.plist.`);
   const meta = plist('metainfo.plist', {}, true);
   if (num(meta.formatVersion) !== 3) report.problems.push({ file: ufo, problem: `UFO format ${num(meta.formatVersion)}; Stemma reads UFO 3`, fix: 'Convert it with ufoLib or fontmake first.', altered: true });
-  const rawInfo = plist('fontinfo.plist', {}, true);
+  // The units per em are the font's, so they are settled, and said, once every master is read (settleUnits).
+  const { unitsPerEm, ...rawInfo } = plist('fontinfo.plist', {}, true);
   const master = styleName ?? rawInfo.styleName ?? basename(ufo);
   /** @param {any} record @param {string} what */
   const sound = (record, what) => soundEntries(record, (key, value) => report.problems.push({ file: ufo, problem: `${master}: ${what}${key} was ${value}, which is not a number a font can hold, so it was left out. Set it again`, fix: 'The next save writes the file without it.', altered: true }));
@@ -515,7 +584,7 @@ function* readUFO(tree, ufo, report, parsed, styleName) {
   const groups = rawGroups && sound(rawGroups, 'the group ');
   const rawKerning = plist('kerning.plist', undefined, true);
   const kerning = rawKerning && Object.fromEntries(Object.entries(rawKerning).map(([l, row]) => [l, sound(Object.fromEntries(Object.entries(row ?? {}).map(([r, v]) => [r, num(v)])), `the kerning of ${l} and `)]));
-  return { info, lib, layers, contents, glyphs, smart, groups, kerning };
+  return { info, unitsPerEm, lib, layers, contents, glyphs, smart, groups, kerning };
 }
 
 /** Compatible masters must carry the same path and point ids in the same order. */
