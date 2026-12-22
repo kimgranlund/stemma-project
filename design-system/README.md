@@ -38,6 +38,7 @@ The last command prints the commit and a command to serve the result. Run that c
 | What happens if I delete a zero pair? | [Kerning](./?kerning=zero#kerning) | [Kerning pane](../src/ui/panels/kerning.js), [Proof](../src/ui/sceneViews.js) | Delete v o, hide kerning and undo the deletion |
 | Which o changed the first gap? | [Alternates](./?alternates=class.2#alternates) | [Trace](../src/core/alternates.js), [Proof](../src/ui/sceneViews.js) | Change Applies, set the rule and compare origins with kerning off |
 | Does the accent follow its base? | [Accents](./?accents=moved.bold#accents) | [Components pane](../src/ui/panels/components.js), [placement](../src/ops/component.js) | Compare top and _top in both masters and undo one move |
+| Which letters still share an accent? | [Shared accents](./?shared=raised.bold#shared) | [Components](../src/ui/panels/components.js), [Info](../src/ui/infoPanel.js) | Turn one accent into outlines, move its source and compare ó with ń. |
 | Where is a value used? | [Inventory](index.html#inventory) | [Manifest](../src/ui/uiManifest.js), [reference scan](inventory.js) | Search by token or use and inspect the source |
 | How do I use the Stemma mark? | [Logo and wordmark](index.html#identity) | [Two peaks](identity.js), [decision](../docs/design/ui-components.md) | [Rendered sizes and SVG downloads](identity-check.mjs) |
 | What can carry into an identity? | [Origins](index.html#origins) | [Layout](../docs/design/screen-layout.md), [colour](../docs/design/ui-colors.md), [Noise study](../docs/design/noise-ui-study.md) | Check original scope before reusing a visual choice |
@@ -115,6 +116,14 @@ The [guide checks](alternates-check.mjs) exercise selection, drafts, links and f
 [Move the base in Bold](./?accents=moved.bold#accents) or [move it in both masters and inspect Light](./?accents=both.light#accents). The proof shows the composite even when a pane visits a source. Fields target Bold. All masters extends the next offset edit by the same amount in each master. Decompose converts the selected placement to outlines in every master. Undo can restore its anchor. Links carry the loaded preset and proof master. Reset both clears the samples.
 
 [Guide checks](accents-check.mjs) cover focus, guides, independent edits, decomposition, narrow layouts and links. [Editor checks](accents-host-check.mjs) compare both bindings with the editor, including offset drafts, source visits, placement geometry and the refusal to move a live accent directly.
+
+## Shared components
+
+[Start with both letters linked](./?shared=start.bold#shared). Follow Used in to oacute, decompose acutecomb and go back. Only nacute remains in the list. Both drawings still look the same. Select the source tip, set Y to 300 and press Enter. [Compare the Bold result](./?shared=raised.bold#shared). The source rises 115 units. The peak of ń moves from 735 to 850, while ó stays at 735. The source is enlarged and both letters share one scale.
+
+The sample exposes Decompose on the accents and leaves both bases as components. Decompose always affects both masters. [Repeat with All masters](./?shared=both.light#shared) to see the same delta in Light, or [keep both linked](./?shared=shared.bold#shared). The proof switch leaves editing in Bold. Undo unwinds the point move and decomposition separately. Example links carry the preset and proof master only.
+
+[Guide checks](shared-check.mjs) cover keyboard focus, layout, overlays, examples and links. [Editor checks](shared-host-check.mjs) compare actual paths, peak heights, tip coordinates, Used in, Back and Undo across 13 stages in a disposable session.
 
 ## Type tools
 

@@ -1,0 +1,62 @@
+#shared { container-type: inline-size; }
+#shared .state-bar, .sh-note, .sh-help, .sh-notice { font-size: var(--text-read); }
+.sh-line { display: flex; align-items: center; flex-wrap: wrap; gap: var(--gap-grouped); }
+.sh-proof, .sh-panes, .sh-tools {
+  font: var(--text-ui)/var(--line-ui) system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.sh-proof, .sh-panes {
+  display: grid;
+  grid-template-columns: .9fr 1fr 1fr;
+  border: var(--border) solid var(--ground-edge);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+}
+.sh-proof > div, .sh-panes > div { min-width: 0; overflow-wrap: anywhere; }
+.sh-proof > div + div, .sh-panes > div + div { border-left: var(--border) solid var(--ground-edge); }
+.sh-label, .sh-proof dl { justify-content: space-between; margin: 0; padding: var(--gap-fields) var(--panel-inset); }
+.sh-label h3 { font-size: 1.55rem; letter-spacing: -.025em; }
+.sh-proof { background: var(--bg); }
+.sh-proof [data-sh-glyph] { --mark: var(--accent-text); }
+.sh-proof [data-sh-glyph]:not([data-sh-glyph=acutecomb])[data-linked=false] { --mark: var(--anchor); }
+.sh-proof[data-guides=true] [data-sh-glyph=acutecomb] { background: var(--accent-subtle); }
+.sh-proof .sh-label span { color: var(--mark); }
+.sh-proof svg { display: block; width: 100%; height: clamp(205px, 29cqi, 328px); fill: var(--ink); }
+.sh-proof[data-guides=true] :is([data-sh-mark], [data-sh-source]) { fill: var(--mark); }
+.sh-proof :is(.sh-grid, .sh-before, .sh-guide, rect) { vector-effect: non-scaling-stroke; fill: none; stroke: var(--line-strong); }
+.sh-proof .sh-before { stroke: var(--muted); stroke-dasharray: 3 3; stroke-width: 1.5; }
+.sh-proof .sh-guide { stroke: var(--mark); stroke-dasharray: 3 3; }
+.sh-proof [data-sh-point] { stroke: var(--mark); stroke-width: 2; fill: var(--bg); cursor: pointer; }
+.sh-proof dl { background: var(--ground-face); border-top: var(--border) solid var(--ground-edge); }
+.sh-proof dd { margin: var(--inset) 0 0; font-size: var(--line-body); font-weight: 550; }
+.sh-proof dt, .sh-note, .sh-help, .sh-notice { color: var(--muted); }
+.sh-result { margin-block: var(--gap-groups); font-weight: 550; }
+.sh-tools { gap: var(--gap-fields); margin-bottom: var(--gap-fields); }
+.sh-tools strong, .sh-panes b { font-size: var(--text-read); }
+.sh-tools strong { margin-right: auto; }
+.sh-panes { grid-template-columns: 1fr 1fr; }
+.sh-panes > div { padding: var(--gap-fields) var(--panel-inset); }
+.sh-panes .sh-label { padding: 0 0 var(--gap-fields); min-height: var(--title-bar); }
+.sh-components .placement-list { margin-block: 0; }
+/* Keep the two base drawings as components. This lesson only edits existing parts. */
+.sh-components [data-placement-row]:has([data-source=o], [data-source=n]) [data-decompose],
+.sh-components .section-head:has(+ * + [data-components-status]),
+.sh-components :is(.empty-state, .extract-row):has(+ [data-components-status]) { display: none; }
+.sh-help { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap-fields); margin-top: var(--gap-groups); }
+.sh-help b { color: var(--ink); }
+.sh-note, .sh-notice:not(:empty) { margin-top: var(--gap-fields); }
+@container (width < 610px) {
+  .sh-proof { grid-template-columns: 1fr 1fr; }
+  .sh-proof > div:first-child { grid-column: 1/-1; border-bottom: var(--border) solid var(--ground-edge); }
+  .sh-proof > div:nth-child(2), .sh-panes > div + div { border-left: none; }
+  .sh-proof svg { height: 175px; }
+  .sh-proof .sh-label, .sh-proof dl, .sh-panes > div { padding-inline: var(--gap-grouped); }
+  .sh-help, .sh-panes { grid-template-columns: 1fr; }
+  .sh-panes > div + div { border-top: var(--border) solid var(--ground-edge); }
+}
+@media (forced-colors: active) {
+  .sh-proof svg { fill: CanvasText; }
+  .sh-proof[data-guides=true] :is([data-sh-mark], [data-sh-source]) { fill: LinkText; }
+  .sh-proof :is(.sh-grid, .sh-before, .sh-guide, rect) { stroke: CanvasText; }
+  .sh-proof rect { fill: Canvas; }
+}
