@@ -9,7 +9,7 @@ Purpose: Find a detail on a specific numeral, compare its construction across de
 
 Show up to three distinct families, with a source and the matching detail for each. For each family, check 3 and 5 in the **same style and instance**. Say which are missing or uncertain. Follow with “Use the second example's ball-to-stroke ratio on my 2” to test a separate, reversible edit.
 
-Cover Latin digits 0–9 (U+0030 through U+0039), concentrating on 2, 3 and 5. Preserve lining, oldstyle, proportional, tabular and alternate forms where known. Defer other scripts, crawling, embeddings, new drawing operations and a gallery UI. No live web search is needed to use an installed collection.
+For the pilot, cover Latin digits 0–9 (U+0030 through U+0039), concentrating on 2, 3 and 5. Preserve lining, oldstyle, proportional, tabular and alternate forms where known. The [full character sets](#full-character-sets) are available for reference discovery. Defer classifying other scripts, crawling, embeddings, new drawing operations and a gallery UI. No live web search is needed to use an installed collection.
 
 ## Vocabulary
 
@@ -68,6 +68,47 @@ Maintain a matrix of digit × characteristic × form, counting distinct families
 2. **Specimens.** Run `reference specimen` and `reference label` on permitted images. Preserve measured and corrected readings, isolate repeated digits and mark cropped, fused or illegible examples. Resolve the label against a specific crop. A caption, price, page number or fused string cannot supply a single-digit match.
 3. **Fonts.** Use permitted, versioned font inputs and record the actual glyph selected for each configured digit. Capture default and alternate output separately. Verify the rendered glyph against its claimed mapping. Unsupported features, missing glyphs and fallback fonts cannot become examples.
 4. Review the glyph and part evidence. A second reviewer checks every held-out example independently. Adjudicate disagreements before scoring, retain both readings and report exclusions. Keep private assets outside distributable fixtures.
+
+### Full character sets
+
+The [offline inventory](../../evals/references/character-sets.json) covers the default instance of every file in the [approved ledger](../../evals/references/numeral-sources.csv). Use it to find candidates for a drawing. The numeral pilot still owns the reviewed digit observations. A mapped letter alone says nothing about its ornaments.
+
+Run the [curator script](../../evals/references/character-sets.mjs) at the repository root. These queries need no font files or network.
+
+```sh
+node evals/references/character-sets.mjs find Ω
+node evals/references/character-sets.mjs find U+1F33F
+node evals/references/character-sets.mjs glyph F010 1
+node evals/references/character-sets.mjs unmapped F001
+```
+
+The first query finds 25 sources. The second identifies Miltonian (F041), glyph 257. Bungee Inline (F010) maps space and nonbreaking space to the same empty glyph 1. The last command lists the nonzero glyphs of Abril Fatface with no direct mapping. Supply one such id to `glyph` to see the default outline status. Preserve the source id, release, digest, axes and glyph id together.
+
+| Inventory at 22 December 2026 | Count |
+|---|---:|
+| Pinned files | 66 |
+| Distinct Unicode scalars across all sources | 9,684 |
+| Source and scalar pairs | 43,327 |
+| Glyphs with a nominal mapping | 42,754 |
+| Glyphs with no nominal mapping, excluding glyph 0 | 14,312 |
+| Reserved glyph 0 slots | 66 |
+| Total glyph slots | 57,132 |
+
+Of the mapped glyphs, 563 have multiple characters, accounting for 573 additional mappings. Across all glyph slots, 579 have no drawing commands at the default coordinates, including 432 nominal glyphs. `empty` reports that fact only. A valid query with no mapping returns zero hits. Preserve nonspacing marks as individual scalars. Check placement separately. Treat private-use meanings as source-specific. Unmapped glyphs can include alternates, components and contextual forms. This inventory does not establish their triggers or cover multi-character shaping, variation sequences or other axis positions.
+
+**Reproduce the snapshot.** Prepare the approved cache as in the [pilot](../../evals/references/numeral-benchmark.md#reproduce). Rebuild in a separate file and compare bytes before replacing any data.
+
+```sh
+node evals/references/character-sets.mjs rebuild "$FONT_CACHE" > "$TMPDIR/character-sets-check.json"
+cmp "$TMPDIR/character-sets-check.json" evals/references/character-sets.json
+node --test test/characterSets.test.js test/numeralBenchmark.test.js
+```
+
+The header binds the ledger, the [capture pins](../../evals/references/numeral-captures.json) and an independent mapping digest. Each source stores a glyph count, a list of empty ids and ordered runs. A run starts with the first scalar as an integer, followed by one nominal glyph id per consecutive scalar. The [checks](../../test/characterSets.test.js) also compare the 660 default digit mappings with the pilot's shaped ids.
+
+For an independent transcription, read each verified file with fontTools 4.69.1 in ledger order. For each source id record `{"count":N,"pairs":[[scalar,gid],...]}` with the face's glyph count and the sorted integer results of `getBestCmap()` and `getGlyphID()`. Hash that source-keyed object as compact UTF-8 JSON without a final newline. Its SHA-256 is `07e374e324ea4bcd5686375cd8536d39db5900fb531089ae34ce47bb0d3b167a`. HarfBuzz 15.0.0 reproduced every pair. A separate check resolved composite outlines before testing emptiness. For the table definitions see [cmap](https://learn.microsoft.com/en-us/typography/opentype/spec/cmap) and [maxp](https://learn.microsoft.com/en-us/typography/opentype/spec/maxp), checked 22 December 2026.
+
+**Runtime path.** Keep this evaluator outside the agent prompt and frozen benchmark. Before extending the [planned read-only lookup](cli-ideas.md#reference-lookup-across-the-cli) beyond digits, version the observation contract to distinguish scalar, sequence and glyph-only subjects. Verify shaped evidence with script, language, direction, features and instance, then require the same review, pin and permission checks as the pilot. Route typed and verbal requests to that shared lookup. The existing digit grammar stays unchanged.
 
 ### Capturing a verified font digit
 
@@ -138,6 +179,8 @@ Every agent-facing change ships its geometry case and fresh run records under [a
 Checked 2026-12-22. The [record implementation](../../src/reference/record.js), [saved records](../../src/store/savedReferences.js) and [agent actions](../../src/agent/referenceTools.js) define the starting point. [Bungee](https://djr.com/bungee) illustrates separate inline, outline and shade layers. [Fraunces](https://github.com/undercasetype/Fraunces/blob/master/DESCRIPTION.en_us.html) illustrates condition-dependent substitutions on letters. Both are research leads. Neither citation establishes a particular numeral or grants asset permissions.
 
 ## Decisions
+
+- **2026-12-22.** Inventory every nominal mapping and unmapped glyph at the pinned defaults (#834). Keep aliases and empty glyphs visible. Require independent shaping and review before treating a candidate as evidence for a detail.
 
 - **2026-12-22.** Follow the [shared CLI delivery plan](cli-ideas.md#reference-lookup-across-the-cli) for the host and search work. Resolve trusted installations before exposing search (#830, #796).
 
