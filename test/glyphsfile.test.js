@@ -479,3 +479,18 @@ test('glyphs 2 axes: a weight axis at 400 is dropped unless an instance moves it
   // An instance with no interpolationWeight sits at design 100 with weight class 400: a map the master cannot give, so Weight stays.
   assert.deepEqual(tags('interpolationWidth = 5;'), ['wght', 'wdth']);
 });
+
+test('a Glyphs number that cannot be read is said by glyph and place, and the font opens without it (#737)', async () => {
+  const source = await readFile(FIX('GlyphsUnitTestSans3.glyphs'), 'utf8');
+  const open = async (/** @type {(t: string) => string} */ change) => {
+    const changed = change(source);
+    assert.notEqual(changed, source);
+    const r = await createProjectStore(createMemoryFS()).importGlyphs({ bytes: new TextEncoder().encode(changed), fileName: 'Test.glyphs' });
+    assert.ok(!JSON.stringify(r.font.glyphs, (_k, v) => (typeof v === 'number' && !Number.isFinite(v) ? 'NOT FINITE' : v)).includes('NOT FINITE'));
+    return r.report.problems.map((/** @type {any} */ p) => `${p.glyph ?? ''} ${p.problem}`).join('\n');
+  };
+  assert.match(await open((t) => t.replace('\n(555,700,l)', '\n(1e999,700,l)')), /^A in \S.* had a number that cannot be read: the x of point n\d+ was Infinity and is now 0\. Set it again in A$/m);
+  assert.match(await open((t) => t.replace(/(glyphname = A;[\s\S]*?\nwidth = )\d+;/, '$11e999;')), /^A in \S.*: the width was Infinity and is now 0/m);
+  assert.match(await open((t) => t.replace(/(kerningLTR = \{[\s\S]*?= )-?\d+;/, '$11e999;')), /not imported from Glyphs: .*the kerning of \S+ and \S+ in [^,]+, which is Infinity/);
+  assert.match(await open((t) => t.replace(/(metricValues = \(\n\{\n(?:over = -?\d+;\n)?pos = )-?\d+;/, '$11e999;')), /not imported from Glyphs: .*ascender in [^,]+, which is Infinity/);
+});

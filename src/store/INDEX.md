@@ -35,6 +35,7 @@ Saving and opening: UFO 3 and the designspace, the .stemma project folder, zip, 
 | `storeWorker.js` | The store worker: the only code that writes to OPFS. |
 | `storedIds.js` | Vocabulary names in saved fonts: the model and the code use code names (inkTrap, serifPart), and files store the concept's id (treatment:ink-trap, anatomy:serif-part). |
 | `ufo.js` | UFO 3 masters and the designspace <-> the Stemma font model. |
+| `unreadable.js` | Numbers a file holds that a font cannot: 1e999 (JavaScript reads it as Infinity), "nan" or any text that is no number. |
 | `zip.js` | .stemma.zip: the project tree as one file, for sharing and for saving in browsers that cannot write a folder (Firefox, Safari). |
 
 ### `glyphsApp/`

@@ -26,6 +26,7 @@ import { defaultMasterOf } from '../core/model.js';
 import { sha256Hex } from '../formats/filePaths.js';
 import { ulid } from '../core/ids.js';
 import { shortPaths } from '../core/shortPaths.js';
+import { unreadableText } from './unreadable.js';
 import { guessCategory } from '../core/unicode.js';
 import { FIELD_HASH, PROJECT_FIELDS } from '../core/projectFields.js';
 
@@ -95,14 +96,18 @@ export async function makeCheckpoint(font, { name, why = '', now = Date.now(), i
   return { checkpoint, files };
 }
 
-/** Rebuild a glyph from its objects: texts = { [masterId]: glif text }. */
-function glyphFromObjects(texts, defaultMasterId) {
+/**
+ * Rebuild a glyph from its objects: texts = { [masterId]: glif text }.
+ * unreadable(masterId, list) is told of each layer with numbers readGlif could not read.
+ */
+function glyphFromObjects(texts, defaultMasterId, unreadable) {
   let glyph = null;
   const layers = {};
   const order = [defaultMasterId, ...Object.keys(texts).filter((m) => m !== defaultMasterId)];
   for (const mid of order) {
     if (texts[mid] == null) continue;
     const r = readGlif(texts[mid], mid);
+    if (r.unreadable) unreadable(mid, r.unreadable);
     const source = !glyph;
     glyph ??= { name: r.name, unicodes: r.unicodes, ...r.glyphFields };
     layers[mid] = source ? dropGlyphOwned({ ...r.layer, masterId: mid }) : { ...r.layer, masterId: mid };
@@ -120,7 +125,8 @@ export const checkpointScope = (c) => ((c.version ?? 1) >= 2 && c.project ? 'gly
  * checkpoint holds the project fields and they differ (run first, in the same edit).
  * readObjects(paths) -> Promise<Map(path -> text)>. Glyphs are matched by glyph id,
  * so a glyph renamed since takes back its old name; glyphs made since are deleted.
- * A glyph-only checkpoint is refused (code master-set-changed) when a master it has was deleted since.
+ * A glyph-only checkpoint is refused (code master-set-changed) when a master it has was deleted since, and any
+ * checkpoint when a glyph it would put back holds a number that cannot be read (code unreadable-numbers).
  * Returns { args: { glyphs, order }, project, scope, changed, deleted, created, renamed, notes }.
  */
 export async function planRestore(font, checkpoint, readObjects) {
@@ -160,6 +166,8 @@ export async function planRestore(font, checkpoint, readObjects) {
     need.push([gid, rec]);
   }
   const objects = await readObjects([...new Set(need.flatMap(([, rec]) => Object.values(rec.masters).map(objectPath)))]);
+  /** @type {string[]} */
+  const broken = [];
   for (const [gid, rec] of need) {
     const texts = {};
     for (const [m, h] of Object.entries(rec.masters)) {
@@ -167,7 +175,9 @@ export async function planRestore(font, checkpoint, readObjects) {
       if (t == null) throw new Error(`restore: the checkpoint's copy of ${rec.name} (${m}) is missing from objects/`);
       texts[m] = t;
     }
-    const g = glyphFromObjects(texts, checkpoint.defaultMaster);
+    const g = glyphFromObjects(texts, checkpoint.defaultMaster, (/** @type {string} */ m, /** @type {any[]} */ list) => {
+      broken.push(`${rec.name} in ${(project?.masters ?? font.masters).find((/** @type {any} */ x) => x.id === m)?.name ?? m}: ${unreadableText(list)}`);
+    });
     g.id = gid;
     const now = byId.get(gid);
     if (now && now.name !== rec.name) {
@@ -177,6 +187,9 @@ export async function planRestore(font, checkpoint, readObjects) {
     }
     glyphs[rec.name] = g;
     (now ? changed : created).push(rec.name);
+  }
+  if (broken.length) {
+    throw Object.assign(new Error(`restore: ${checkpoint.name} was saved with numbers that cannot be drawn, so none of it was put back and your font is as it was. ${broken.slice(0, 3).join('; ')}${broken.length > 3 ? `; and ${broken.length - 3} more` : ''}. Restore another checkpoint, one made before ${broken.length > 1 ? 'those glyphs' : 'that glyph'} went wrong.`), { code: 'unreadable-numbers' });
   }
   for (const g of Object.values(font.glyphs)) {
     if (g.id && checkpoint.glyphs[g.id]) continue;

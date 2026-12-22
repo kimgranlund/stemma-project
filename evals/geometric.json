@@ -1814,6 +1814,23 @@
    ]
   },
   {
+   "id": "error-arc-not-finite",
+   "category": "teaching",
+   "request": "Put a node on n's segment s13 at 1e999 of its length, a number too large to hold.",
+   "calls": [
+    "edit [{\"op\":\"insertNode\",\"args\":{\"segment\":\"s13\",\"at\":{\"arc\":1e999}}}] -- Add a node"
+   ],
+   "expect": [
+    {
+     "error": "args\\.at\\.arc=Infinity is above the maximum 1"
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
    "id": "error-missing-segment",
    "category": "teaching",
    "request": "Insert on a segment that does not exist.",

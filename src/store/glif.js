@@ -27,6 +27,7 @@ import { parseXML, elements, firstElement, sourceOf, textOf, attrString, formatN
 import { LABEL_COLORS, labelOfColor } from '../core/glyphProperties.js';
 import { checkedPlacement } from '../core/backgroundImage.js';
 import { fromElement, toPlistLines } from '../formats/plist.js';
+import { soundEntries } from './unreadable.js';
 import { storedId, codeName, mapAnatomy, mapTreatments, upgradeTreatments } from './storedIds.js';
 
 /** Glyph lib keys Stemma owns. Glyph-level keys are written to the default master's .glif only. */
@@ -67,6 +68,8 @@ export const glifReadCount = () => glifsRead;
 /**
  * Parse a .glif. Returns { name, unicodes, glyphFields, layer } where glyphFields
  * holds the glyph-level values found in this glif's lib (id, anatomy, ...).
+ * A number that cannot be read (1e999, or no number at all) is never in the result: unreadable, there only
+ * when there is one, lists each with what stands in its place, for the caller to report or refuse.
  */
 export function readGlif(text, masterId) {
   glifsRead++;
@@ -74,9 +77,22 @@ export function readGlif(text, masterId) {
   if (root.name !== 'glyph') throw new Error(`glif: root is <${root.name}>, expected <glyph>`);
   const name = root.attrs.name;
   const advance = firstElement(root, 'advance');
-  const unicodes = elements(root, 'unicode').map((u) => parseInt(u.attrs.hex, 16));
+  /** @type {Array<{ what: () => string, value: string, used?: number }>} what: said at the end, once every point has its id */
+  const unreadable = [];
+  /** @param {string | undefined} raw @param {number} used @param {() => string} what */
+  const number = (raw, used, what) => {
+    const v = Number(raw);
+    if (Number.isFinite(v)) return v;
+    unreadable.push({ what, value: raw ?? 'missing', used });
+    return used;
+  };
+  const unicodes = elements(root, 'unicode').map((u) => parseInt(u.attrs.hex, 16)).filter((u, i) => {
+    if (!Number.isNaN(u)) return true;
+    unreadable.push({ what: () => 'a code point', value: elements(root, 'unicode')[i].attrs.hex ?? 'missing' });
+    return false;
+  });
   const libEl = firstElement(root, 'lib');
-  const lib = libEl && elements(libEl)[0] ? fromElement(elements(libEl)[0]) : {};
+  const lib = libEl && elements(libEl)[0] ? soundLib(fromElement(elements(libEl)[0]), (what, value) => unreadable.push({ what: () => what, value })) : {};
 
   const glyphFields = {};
   const extraLib = {};
@@ -104,8 +120,8 @@ export function readGlif(text, masterId) {
     else extraLib[k] = v;
   }
 
-  const layer = { glyph: name, masterId, width: Number(advance?.attrs.width ?? 0), paths: [], seq: 0 };
-  if (advance?.attrs.height != null) layer.height = Number(advance.attrs.height);
+  const layer = { glyph: name, masterId, width: number(advance?.attrs.width ?? '0', 0, () => 'the width'), paths: [], seq: 0 };
+  if (advance?.attrs.height != null) layer.height = number(advance.attrs.height, 0, () => 'the height');
   const extra = { top: [], outline: [] };
   const anchorEls = [];
   for (const el of elements(root)) {
@@ -132,7 +148,7 @@ export function readGlif(text, masterId) {
       const comp = {
         id: claim(el.attrs.identifier, 'component'),
         base: el.attrs.base,
-        transform: TRANSFORM_KEYS.map((k, i) => (el.attrs[k] != null ? Number(el.attrs[k]) : TRANSFORM_DEFAULTS[i])),
+        transform: TRANSFORM_KEYS.map((k, i) => (el.attrs[k] != null ? number(el.attrs[k], TRANSFORM_DEFAULTS[i], () => `the ${k} of component ${el.attrs.base}`) : TRANSFORM_DEFAULTS[i])),
       };
       if (!comp.id) pending.push([comp, 'c']);
       (layer.components ??= []).push(comp);
@@ -148,7 +164,7 @@ export function readGlif(text, masterId) {
       const type = pe.attrs.type;
       const isNode = NODE_TYPES.has(type);
       const kind = isNode ? 'node' : 'handle';
-      const p = { id: claim(pe.attrs.identifier, kind), x: Number(pe.attrs.x), y: Number(pe.attrs.y), kind };
+      const p = { id: claim(pe.attrs.identifier, kind), x: number(pe.attrs.x, 0, () => `the x of point ${p.id}`), y: number(pe.attrs.y, 0, () => `the y of point ${p.id}`), kind };
       if (isNode) {
         const id = p.id;
         p.nodeType = (id && nodeTypes[id]) || (pe.attrs.smooth === 'yes' ? 'smooth' : 'corner');
@@ -163,7 +179,7 @@ export function readGlif(text, masterId) {
   // Anchors without an id get theirs after the outline's, so point ids do not
   // depend on whether a master has anchors.
   for (const el of anchorEls) {
-    const a = { id: claim(el.attrs.identifier, 'anchor'), name: el.attrs.name ?? '', x: Number(el.attrs.x ?? 0), y: Number(el.attrs.y ?? 0) };
+    const a = { id: claim(el.attrs.identifier, 'anchor'), name: el.attrs.name ?? '', x: number(el.attrs.x ?? '0', 0, () => `the x of anchor ${el.attrs.name ?? ''}`), y: number(el.attrs.y ?? '0', 0, () => `the y of anchor ${el.attrs.name ?? ''}`) };
     const attrs = Object.fromEntries(Object.entries(el.attrs).filter(([k]) => !ANCHOR_KNOWN.has(k)));
     if (Object.keys(attrs).length) a.attrs = attrs;
     if (!a.id) pending.push([a, 'a']);
@@ -183,7 +199,20 @@ export function readGlif(text, masterId) {
   if (componentBindings) for (const c of layer.components ?? []) if (componentBindings[c.id]) c.bind = componentBindings[c.id];
   if (Object.keys(extraLib).length) layer.lib = extraLib;
   if (extra.top.length || extra.outline.length) layer.ufoExtra = extra;
-  return { name, unicodes, glyphFields, layer, assignedIds: pending.length };
+  return { name, unicodes, glyphFields, layer, assignedIds: pending.length, ...(unreadable.length ? { unreadable: unreadable.map((u) => ({ ...u, what: u.what() })) } : {}) };
+}
+
+/**
+ * A glif's lib without what holds a number that cannot be read: a treatment on its own, any other entry whole.
+ * @param {Record<string, any>} lib @param {(what: string, value: string) => void} leftOut
+ */
+function soundLib(lib, leftOut) {
+  const stack = lib[LIB.treatments];
+  if (Array.isArray(stack)) {
+    const kept = Object.values(soundEntries({ ...stack }, (i, value) => leftOut(`treatment ${stack[Number(i)]?.id ?? Number(i) + 1}`, value)));
+    if (kept.length < stack.length) lib = { ...lib, [LIB.treatments]: kept };
+  }
+  return soundEntries(lib, (key, value) => leftOut(`the lib entry ${key}`, value));
 }
 
 /**

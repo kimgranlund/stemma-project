@@ -1,6 +1,6 @@
 // node namespace: insertNode, insertNodeAtExtremum, deleteNodes, moveNodes, nudgeNodes, setNodeType, alignPoints
 
-import { S } from '../core/schema.js';
+import { S, validate } from '../core/schema.js';
 import { segmentsOf, segmentsAtNode, segmentCubic, findPoint, pointIndex, segIdFor } from '../core/model.js';
 import { sub, add, scale, len, norm, dist, cubicAt, cubicExtrema, extremumSide, insideMargin, fitTwoCubics, angleOf, signedTurn } from '../core/geometry.js';
 import {
@@ -22,7 +22,9 @@ export function register(registry) {
     masters: 'all',
     example: { segment: 's7', at: { arc: 0.5 } },
     // In all masters, the node goes in at the same t as in the master the person is editing.
+    // An at with a number that is not finite stays as given, so the check names it as the person wrote it (#737).
     resolveArgs(layer, args) {
+      if (validate(null, args.at).length) return args;
       const { path, seg } = segmentLookup(layer, args.segment);
       if (!seg) return args;
       const t = resolveT(segmentCubic(path, seg), args.at, seg.type === 'line');

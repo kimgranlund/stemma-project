@@ -977,3 +977,23 @@ test('image export: one glyph is one SVG; several are a zip of one SVG each, nam
   assert.deepEqual([...tree.keys()].sort(), ['A_.svg', 'a.svg', 'n.svg']);
   assert.equal(await glyphImagesFile([]), null, 'nothing to draw is nothing to hand over');
 });
+
+test('a checkpoint that holds a number that cannot be drawn is refused by glyph and master, before anything is saved, and another one restores (#737)', async () => {
+  const { session, run } = setup();
+  await run('checkpoint sound');
+  const n = session.font.glyphs.n, light = n.layers['m-light'];
+  const bad = { ...light, paths: light.paths.map((/** @type {any} */ p, /** @type {number} */ i) => (i ? p : { ...p, points: p.points.map((/** @type {any} */ q, /** @type {number} */ k) => (k ? q : { ...q, x: Infinity })) })) };
+  const sound = session.font;
+  session.state.font = { ...sound, glyphs: { ...sound.glyphs, n: { ...n, layers: { ...n.layers, 'm-light': bad } } } };
+  await run('checkpoint broken');
+  session.state.font = sound;
+  await run('edit moveNodes ids=n4 dx=10 dy=0 -- Nudge');
+  const before = JSON.stringify(session.font);
+  await assert.rejects(run('restore broken'), (/** @type {any} */ err) => {
+    assert.match(err.message, /^restore: broken was saved with numbers that cannot be drawn, so none of it was put back and your font is as it was\. n in Light: the x of point n\d+ \(Infinity\)\. Restore another checkpoint, one made before that glyph went wrong\.$/);
+    return true;
+  });
+  assert.equal(JSON.stringify(session.font), before);
+  assert.deepEqual((await run('checkpoints')).map((/** @type {any} */ c) => c.name), ['sound', 'broken'], 'no safety checkpoint for a restore that cannot run');
+  assert.equal((await run('restore sound')).applied, true);
+});

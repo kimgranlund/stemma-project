@@ -44,6 +44,7 @@ import { writePlist, toPlistLines } from '../../formats/plist.js';
 import { escapeAttr, escapeText, formatNumber } from '../../formats/xml.js';
 import { LABEL_COLORS, labelOfGlyphsColor, markColorOfRgba } from '../../core/glyphProperties.js';
 import { glyphFileName } from '../glif.js';
+import { soundEntries } from '../unreadable.js';
 import { safeName } from '../../formats/filePaths.js';
 import { MASTER_ID_KEY, SMART_LAYER } from '../ufo.js';
 
@@ -205,7 +206,7 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs' } = {}) {
   }
 
   // Bracket glyphs: written to each master, kerned as their parent, swapped in by the rules.
-  const kerns = new Map(masters.map((m) => [m.id, convertKerning(src.kerningLTR?.[m.id])]));
+  const kerns = new Map(masters.map((m) => [m.id, convertKerning(src.kerningLTR?.[m.id], m.name, skip)]));
   const extraNames = [];
   const { glyphs: bracketed, rules } = brackets.length ? bracketGlyphs(brackets, dsAxes, masters.map((m) => m.id), masterLayers) : { glyphs: [], rules: [] };
   let nonExportBracket = false;
@@ -259,7 +260,7 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs' } = {}) {
   for (const m of masters) {
     const ufo = m.dir;
     tree.set(`${ufo}/metainfo.plist`, writePlist({ creator: 'app.stemma', formatVersion: 3 }));
-    tree.set(`${ufo}/fontinfo.plist`, writePlist({ ...info, ...m.info, styleName: m.name, ...m.metrics }));
+    tree.set(`${ufo}/fontinfo.plist`, writePlist(soundEntries({ ...info, ...m.info, styleName: m.name, ...m.metrics }, (key, v) => skip(`${key} in ${m.name}, which is ${v} and not a number a font can hold`))));
     const lib = { 'public.glyphOrder': order, [MASTER_ID_KEY]: m.id };
     if (skipExport.length) lib['public.skipExportGlyphs'] = skipExport;
     tree.set(`${ufo}/lib.plist`, writePlist(lib));
@@ -341,14 +342,15 @@ export function regularMaster(params, masters) {
 
 const commentIf = (disabled, code) => (String(disabled) === '1' ? code.split('\n').map((l) => `# ${l}`).join('\n') : code);
 
-function convertKerning(k) {
+/** @param {any} k @param {string} master its name @param {(what: string) => void} skip */
+function convertKerning(k, master, skip) {
   if (!k) return null;
   const side = (key, first) => String(key).replace(first ? /^@MMK_L_/ : /^@MMK_R_/, first ? 'public.kern1.' : 'public.kern2.');
   const out = {};
   for (const [a, row] of Object.entries(k)) {
     const r = {};
     for (const [b, v] of Object.entries(row)) r[side(b, false)] = numberOr(v);
-    out[side(a, true)] = r;
+    out[side(a, true)] = soundEntries(r, (b, v) => skip(`the kerning of ${side(a, true)} and ${b} in ${master}, which is ${v} and not a number a font can hold`));
   }
   return out;
 }
@@ -446,7 +448,7 @@ function nonspacingMark(name, g, codePoints) {
 /** A nonspacing mark's layer as glyphsLib writes it: no width, its width from Glyphs kept in the glyph lib. */
 function markLayer(layer, lib) {
   const width = numberOr(layer.width, 0);
-  if (width <= 0) return layer;
+  if (!(width > 0 && Number.isFinite(width))) return layer; // one that cannot be read is written as it is, for readGlif to report
   lib[ORIGINAL_WIDTH_KEY] = width;
   return { ...layer, width: 0 };
 }
@@ -479,6 +481,7 @@ function layerGlif(name, unicodes, layer, withNote, skip, parts = new Set()) {
   if (outline.length) out.push('\t<outline>', ...outline, '\t</outline>');
   if (Object.keys(ids.nodeTypes).length) glyphLib = { ...glyphLib, 'com.stemma.nodeTypes': ids.nodeTypes };
   if (Object.keys(values).length) glyphLib = { ...glyphLib, 'com.stemma.componentValues': values };
+  glyphLib = soundEntries(glyphLib, (key, v) => skip(`${key} of ${name}, which holds ${v} and not a number a font can hold`));
   if (Object.keys(glyphLib).length) out.push('\t<lib>', ...toPlistLines(glyphLib, 2), '\t</lib>');
   out.push('</glyph>', '');
   return out.join('\n');
@@ -533,6 +536,6 @@ function component(c, skip, id) {
     if (c.slant) skip('slanted components (imported without the slant)');
     m = { xScale: sx * cos, xyScale: sx * sin, yxScale: -sy * sin, yScale: sy * cos, xOffset: dx, yOffset: dy };
   }
-  const attrs = Object.entries(m).filter(([k, v]) => (k === 'xScale' || k === 'yScale' ? Math.abs(v - 1) > 1e-9 : Math.abs(v) > 1e-9)).map(([k, v]) => ` ${k}="${formatNumber(Math.round(v * 1e6) / 1e6)}"`).join('');
+  const attrs = Object.entries(m).filter(([k, v]) => (k === 'xScale' || k === 'yScale' ? !(Math.abs(v - 1) <= 1e-9) : !(Math.abs(v) <= 1e-9))).map(([k, v]) => ` ${k}="${formatNumber(Math.round(v * 1e6) / 1e6)}"`).join('');
   return `\t\t<component base="${escapeAttr(String(c.ref))}"${attrs} identifier="${id}"/>`;
 }
