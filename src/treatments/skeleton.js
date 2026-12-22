@@ -52,7 +52,45 @@ const JUMP = 4; // wall samples a partner may move between neighbours and still 
 const MIN_RUN = 2; // a run of fewer wall samples is noise at a junction
 const SOFT = 10; // degrees: a sample this much under CORNER may have a corner beside it
 const SHOULDER = 0.85; // of half the width: a blunter corner pairs with a sharp one when both lie at least this far to their own side of the axis
+const STRAY = { times: 4, most: 3 }; // a point has strayed this many times as far from the middle as most lie, with no more than this many so far out: a node and its handles
+const MOST = 12500; // samples along an outline, 100 times the units per em: 1.5 times the longest of 6 million glyphs in 1,351 faces
+const FAR = 1e9; // units from 0, 0 along x or y, a million em: out to here n, o and v draw as they do beside 0, 0, and at 1e10 along both not all do
 const CORNER = 40; // degrees: a cap's corners turn this much, measured over reach (as flowLines.js does)
+
+/**
+ * Why live lines cannot follow an outline, or null: a point with no place, or paths that take more than MOST samples, all
+ * together. The work of a frame grows with that length, for a disc with its square, and one far point is enough to make
+ * it endless; so it is measured first (#737, Kim's decision of 22 December 2026). Concentric lines, flow strands and the
+ * inline ask this of the paths they cover, and the last two of those paths in the first master, each time all together
+ * and before a part is read. skeletonOf asks it again of one part, for a reader that has not.
+ * The length is measured round the nodes and handles. A curve is no longer than that, but for rounding, which grows with
+ * the distance from 0, 0 until the curve is noise without end; so an outline that stands beyond FAR is refused as well.
+ * @param {any[]} paths @param {number} spacing the length between two samples @param {string} [where]
+ */
+export function tooLarge(paths, spacing, where) {
+  const all = paths.flatMap((path) => path.points.flatMap((/** @type {Vec} */ p) => [p.x, p.y]));
+  const bad = all.some((v) => Math.abs(v) === Infinity) ? 'an infinite coordinate' : all.some((v) => !Number.isFinite(v)) ? 'a coordinate that is not a number' : null;
+  if (bad) return `a node or handle has ${bad}, so there is no stroke to follow${where ? ` in ${where}` : ''}`;
+  let length = 0;
+  for (const { points: P } of paths) for (let i = 0; i < P.length; i++) { const q = P[(i + 1) % P.length]; length += Math.hypot(q.x - P[i].x, q.y - P[i].y); }
+  const beyond = (/** @type {Vec} */ p) => Math.abs(p.x) > FAR || Math.abs(p.y) > FAR, outline = `the outline${where ? ` of ${where}` : ''}`;
+  // The length of a path that stands out there, all or most of it, says little: its place is what to mend.
+  const out = paths.find((path) => path.points.filter(beyond).length * 2 > path.points.length);
+  if (length > MOST * spacing && !out) return `${outline} is too large to draw lines in: its paths together are ${Number.isFinite(length) ? `${say(length)} units long` : 'too long to measure'}, and lines can follow ${Math.round(MOST * spacing)} at most; ${mendOf(paths.flatMap((path) => path.points))}`;
+  const far = (out ? [out] : paths).flatMap((path) => path.points).find(beyond);
+  return far ? `${outline} stands too far from 0, 0 to draw lines in, near ${say(far.x)}, ${say(far.y)}; move it back` : null;
+}
+
+/** A length or a place in whole units, short where it is huge. @param {number} v */
+const say = (v) => (Math.abs(v) < 1e15 ? Math.round(v) : v.toPrecision(3));
+
+/** What to do about an outline that is too long: bring back the point that strayed, if one stands out. @param {Vec[]} points */
+function mendOf(points) {
+  const middle = (/** @type {number[]} */ list) => [...list].sort((a, b) => a - b)[list.length >> 1];
+  const x = middle(points.map((p) => p.x)), y = middle(points.map((p) => p.y)), away = points.map((p) => Math.hypot(p.x - x, p.y - y));
+  const most = middle(away), strayed = away.filter((d) => d > STRAY.times * most).length, far = points[away.reduce((a, d, i) => (d > away[a] ? i : a), 0)];
+  return strayed && strayed <= STRAY.most ? `bring back the node or handle near ${say(far.x)}, ${say(far.y)}, far from the others, or draw a smaller shape` : 'draw a smaller shape';
+}
 
 /**
  * The skeleton of one part: an outer path and the counters inside it.
@@ -64,8 +102,8 @@ const CORNER = 40; // degrees: a cap's corners turn this much, measured over rea
  *   every outline sample (centres cx, cy and radii r), whose union is the ink, for a caller that checks what its strokes cover
  */
 export function skeletonOf(paths, { spacing, reach, blunt = false }) {
-  // A point at infinity has no end of samples on the way to it (#737). One that is not a number gives none, and is passed over.
-  if (paths.some((path) => path.points.some((/** @type {Vec} */ p) => Math.abs(p.x) === Infinity || Math.abs(p.y) === Infinity))) return { reason: 'a node or handle has an infinite coordinate, so there is no stroke to follow' };
+  const beyond = tooLarge(paths, spacing);
+  if (beyond) return { reason: beyond };
   const S = sampleLoops(paths, spacing);
   if (S.n < 8) return { reason: 'the shape is too small to follow' };
   const B = balls(S);
@@ -519,15 +557,10 @@ function balls(S) {
   // Each cell's samples side by side, latest first (#737): the order a list built by pushing each onto its cell's head
   // reads them in, so ties fall as they did.
   const cellOf = new Int32Array(n), start = new Int32Array(W * H + 1);
-  // A sample with no place (a coordinate that is not a number) is in no cell, and never found, as before.
-  for (let i = 0; i < n; i++) {
-    const c = cy(y[i]) * W + cx(x[i]);
-    cellOf[i] = c >= 0 ? c : -1;
-    if (c >= 0) start[c + 1]++;
-  }
+  for (let i = 0; i < n; i++) start[(cellOf[i] = cy(y[i]) * W + cx(x[i])) + 1]++;
   for (let c = 0; c < W * H; c++) start[c + 1] += start[c];
   const fill = start.slice(0, W * H), id = new Int32Array(n), gxs = new Float64Array(n), gys = new Float64Array(n);
-  for (let i = n - 1; i >= 0; i--) { if (cellOf[i] < 0) continue; const e = fill[cellOf[i]]++; id[e] = i; gxs[e] = x[i]; gys[e] = y[i]; }
+  for (let i = n - 1; i >= 0; i--) { const e = fill[cellOf[i]]++; id[e] = i; gxs[e] = x[i]; gys[e] = y[i]; }
   // And the box round each cell's own samples, which lie along the outline and fill few cells' width: no sample in a
   // cell is nearer than that box, worked out from the same coordinates, so a cell whose box is no nearer than the
   // nearest so far holds nothing to find.

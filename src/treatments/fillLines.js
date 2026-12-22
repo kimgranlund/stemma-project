@@ -26,7 +26,7 @@ import { polygonArea, pointInPolygon, polygonsCross, segmentsCross, round2 as ro
 import { inkOutline } from '../pathops/index.js';
 import { resolveLength } from './inkTrap.js';
 import { strokeOf, capsOf, endsStay, strokeStem, flowStrands, strandOutline, crossesOut, branchStrands, trimmed } from './flowLines.js';
-import { skeletonOf, signature } from './skeleton.js';
+import { skeletonOf, signature, tooLarge } from './skeleton.js';
 import { firstLayer, firstName, layerName, movedPaths, oddFirst, swappedBySize } from './firstMaster.js';
 import { hatchParts, hatchStem } from './hatchLines.js';
 
@@ -37,6 +37,7 @@ const POINTS = 64; // points per line edge, the same in every master
 const STEPS = 12; // line pieces per curve when measuring distances
 const SAMPLES = 9; // exact distance samples along each spoke
 const LOOP_REACH = 12; // edges ahead each edge of a line is checked against for a small loop
+const MOST_CELLS = 2 ** 18; // about, in the grid that answers how far a point is from the outline: along a side, and in all (three times this and one at the very most)
 const SKELETON_SPACING = 125; // a skeleton samples the outline every em / this many units
 
 export const fillLines = {
@@ -101,6 +102,9 @@ function plan(layer, target, params, env = {}, stored = layer) {
   if ('reason' in covered) return { ok: false, reason: covered.reason };
   /** @type {any[]} */
   const paths = covered.paths;
+  // Hatching has its own limit, on its lines.
+  const beyond = pattern === 'hatch' ? null : tooLarge(paths, unitsPerEmOf(env) / SKELETON_SPACING, shape === '*' ? 'the glyph' : shape);
+  if (beyond) return { ok: false, reason: beyond };
   // The whole glyph is its ink outline, so overlapping paths are one shape with one boundary.
   // Overlapping paths are one shape, so their boundary is the ink outline; paths that do not
   // cross (an o's outer path and counter) are their own boundary, which skips the union.
@@ -212,9 +216,13 @@ function planFlow(layer, parts, { count, params, env, where, paths, flat, overla
   const upm = unitsPerEmOf(env);
   const refLayer = firstLayer(layer, env);
   const shape = { spacing: upm / SKELETON_SPACING, reach: upm / 100 };
+  const unread = (/** @type {string} */ why) => ({ ok: false, reason: `the first master's skeleton of ${where} cannot be read (${why}), so the strands of ${layerName(layer, env)} have nothing to match` });
   if (refLayer) {
     const refused = elsewhere(layer, refLayer, env, paths, stored, 'strands');
     if (refused) return refused;
+    // All the paths the strands will match, together, since each part's is read by itself below (#737).
+    const beyond = tooLarge(paths.map((p) => refLayer.paths.find((/** @type {any} */ q) => q.id === p.id)).filter(Boolean), shape.spacing);
+    if (beyond) return unread(beyond);
   }
   inPathOrder(parts, layer, refLayer, paths, new Map(flat.map((poly, i) => [poly, [i]])));
   /** @type {any[]} */
@@ -261,7 +269,7 @@ function planFlow(layer, parts, { count, params, env, where, paths, flat, overla
     if ('reason' in sk) return { ok: false, reason: `${one && 'reason' in one ? one.reason : sk.reason} in ${where}` };
     if (refLayer) {
       const want = refSignature(refLayer, ref, shape);
-      if (want.reason) return { ok: false, reason: `the first master's skeleton of ${where} cannot be read (${want.reason}), so the strands of ${layerName(layer, env)} have nothing to match` };
+      if (want.reason) return unread(want.reason);
       const have = signature(sk);
       if (want.sig !== have) return { ok: false, reason: `the skeleton of ${where} has ${branchCount(have)} in ${layerName(layer, env)} but ${branchCount(want.sig)} in the first master, so their strands would not match; make the strokes meet the same way in every master` };
     }
@@ -525,7 +533,9 @@ export function shapePaths(layer, shape) {
   const biggest = closed.reduce((a, b) => (Math.abs(/** @type {number} */ (area.get(b.id))) > Math.abs(/** @type {number} */ (area.get(a.id))) ? b : a));
   const sign = Math.sign(/** @type {number} */ (area.get(biggest.id)));
   const inside = (/** @type {any} */ p, /** @type {any} */ q) => pointInPolygon(/** @type {Vec[]} */ (polys.get(p.id))[0], /** @type {Vec[]} */ (polys.get(q.id)));
-  if (Math.sign(/** @type {number} */ (area.get(shape))) !== sign) return { reason: `${shape} is a counter (it runs the other way); fill the path round it, or the whole glyph with *` };
+  // A path with a point that has no place runs neither way: the fills say so themselves.
+  const way = Math.sign(/** @type {number} */ (area.get(shape)));
+  if (!Number.isNaN(way) && way !== sign) return { reason: `${shape} is a counter (it runs the other way); fill the path round it, or the whole glyph with *` };
   // Counters inside this path and not inside a smaller outer path that is itself inside it.
   const outers = closed.filter((p) => p !== own && Math.sign(/** @type {number} */ (area.get(p.id))) === sign && inside(p, own));
   const counters = closed.filter((p) => Math.sign(/** @type {number} */ (area.get(p.id))) !== sign && inside(p, own) && !outers.some((o) => inside(p, o)));
@@ -731,12 +741,12 @@ function edgesOf(poly) {
 
 /**
  * Distance from a point to the nearest edge of any of the loops, from one grid over all their
- * edges (cells size wide, each listing the edges its box meets), searched ring by ring outward.
+ * edges (cells cell wide, each listing the edges its box meets), searched ring by ring outward.
  * Infinity when the loops have no edge.
- * @param {Vec[][]} loops @param {number} size
+ * @param {Vec[][]} loops @param {number} cell a cell's width, or more where the grid would have over MOST_CELLS
  * @returns {(p: Vec) => number}
  */
-export function distanceToEdges(loops, size) {
+export function distanceToEdges(loops, cell) {
   /** @type {number[]} */
   const e = [];
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -746,6 +756,8 @@ export function distanceToEdges(loops, size) {
     x0 = Math.min(x0, a.x); x1 = Math.max(x1, a.x); y0 = Math.min(y0, a.y); y1 = Math.max(y1, a.y);
   }
   if (!e.length) return () => Infinity;
+  // The answer is the same whatever the cells, but a long slanted stroke would have a grid as large as its square (#737).
+  const wide = x1 - x0, tall = y1 - y0, size = Math.max(cell, Math.sqrt(wide / MOST_CELLS) * Math.sqrt(tall), Math.max(wide, tall) / MOST_CELLS);
   const m = e.length / 4, W = Math.floor((x1 - x0) / size) + 1, H = Math.floor((y1 - y0) / size) + 1;
   const cx = (/** @type {number} */ v) => Math.min(W - 1, Math.max(0, Math.floor((v - x0) / size)));
   const cy = (/** @type {number} */ v) => Math.min(H - 1, Math.max(0, Math.floor((v - y0) / size)));
@@ -769,10 +781,11 @@ export function distanceToEdges(loops, size) {
     const gx = Math.floor((p.x - x0) / size), gy = Math.floor((p.y - y0) / size);
     // Cells r rings out are at least (r - 1) cells away; stop once nothing there can be nearer.
     // A point outside the grid starts from its nearest cell and searches until every cell is seen.
-    const reach = Math.max(W, H) + Math.max(0, -gx, -gy, gx - W + 1, gy - H + 1);
-    for (let r = 0; r <= reach; r++) {
+    // No ring nearer than that cell holds one, so the search starts there: a small counter's grid is far from a large outline (#737).
+    const away = Math.max(0, -gx, -gy, gx - W + 1, gy - H + 1), reach = Math.max(W, H) + away;
+    for (let r = away; r <= reach; r++) {
       if (r > 0 && best <= ((r - 1) * size) ** 2) break;
-      for (let i = Math.max(0, gx - r); i <= Math.min(W - 1, gx + r); i++) for (let j = gy - r, step = i === gx - r || i === gx + r ? 1 : 2 * r; j <= gy + r; j += step) {
+      for (let i = Math.max(0, gx - r); i <= Math.min(W - 1, gx + r); i++) for (let side = i === gx - r || i === gx + r, j = side ? Math.max(0, gy - r) : gy - r, last = side ? Math.min(H - 1, gy + r) : gy + r, step = side ? 1 : 2 * r; j <= last; j += step) {
         if (j < 0 || j >= H) continue;
         const c = j * W + i;
         for (let q = start[c]; q < start[c + 1]; q++) {

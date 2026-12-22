@@ -31,7 +31,7 @@ import { clone, newId, unitsPerEmOf, flattenPath, splitTarget } from '../core/mo
 import { polygonArea, pointInPolygon, lineIntersection, lineNearest, round2 as round, polygonsCross, segmentsCross, sideOf } from '../core/geometry.js';
 import { resolveLength } from './inkTrap.js';
 import { shapePaths, partsOfShape, distanceToEdges } from './fillLines.js';
-import { skeletonOf, joinedSkeleton, signature } from './skeleton.js';
+import { skeletonOf, joinedSkeleton, signature, tooLarge } from './skeleton.js';
 import { outlineOf, openEnds, openingsKey, wallsBeside, joinArcs } from './inlineThrough.js';
 
 /** @import { Vec } from '../core/types.js' */
@@ -522,7 +522,9 @@ function keep(map, key, value) {
 function readShape(layer, shape, where, env, jog = JOG) {
   const covered = shapePaths(layer, shape);
   if ('reason' in covered) return { reason: covered.reason };
-  const upm = unitsPerEmOf(env), outline = JSON.stringify([where, upm, covered.paths]), key = `${JSON.stringify(jog)} ${outline}`;
+  const upm = unitsPerEmOf(env), beyond = tooLarge(covered.paths, upm / SKELETON_SPACING, where);
+  if (beyond) return { reason: beyond };
+  const outline = JSON.stringify([where, upm, covered.paths]), key = `${JSON.stringify(jog)} ${outline}`;
   // A master read again with other limits shares the skeletons, which take most of a reading.
   const read = keep(readings, key, readings.get(key) ?? readOutlines(keep(shapes, outline, shapes.get(outline) ?? shapeOf(clone(covered.paths))), where, upm, jog));
   if ('reason' in read) return read;
@@ -571,7 +573,10 @@ function referenceOf(refLayer, ids, where, env) {
     const paths = ids.map((part) => part.map((id) => refLayer.paths.find((/** @type {any} */ p) => p.id === id)));
     /** @type {any} */
     let out;
-    if (paths.some((part) => part.some((p) => !p))) out = { reason: 'its paths are not the same as this master\'s; make the masters compatible first' };
+    // All its paths together, since each part is read by itself below (#737).
+    const missing = paths.some((part) => part.some((p) => !p)), beyond = missing ? null : tooLarge(paths.flat(), unitsPerEmOf(env) / SKELETON_SPACING);
+    if (missing) out = { reason: 'its paths are not the same as this master\'s; make the masters compatible first' };
+    else if (beyond) out = { reason: beyond };
     else {
       const parts = [], keys = [];
       for (const part of paths) {
