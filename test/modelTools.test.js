@@ -206,3 +206,13 @@ test('a missing proposal or question names the open ones, or how to make one (C2
   assert.throws(() => s.tools.commit('$p9'), new RegExp(`Open proposals: \\${p.proposal}\\.$`));
   assert.throws(() => s.tools.answer('$q9'), /No question is open: ask makes one\.$/);
 });
+
+test('the model\'s edit is told where a number that is not finite is, by its input\'s own path (#737)', async () => {
+  const s = fresh();
+  const before = JSON.stringify(s.font);
+  const input = JSON.parse('{"steps":[{"op":"moveNodes","args":{"ids":["n4"],"dx":1e999,"dy":0}}],"why":"Move n4"}');
+  const r = await tools.dispatch(s, 'edit', input);
+  assert.equal(r.isError, true);
+  assert.match(r.content, /^edit: input\.steps\[0\]\.args\.dx must be a finite number, got Infinity/);
+  assert.equal(JSON.stringify(s.font), before);
+});
