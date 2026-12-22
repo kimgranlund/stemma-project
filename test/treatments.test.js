@@ -11,7 +11,7 @@ import { strandOutline, trimmed } from '../src/treatments/flowLines.js';
 import { wallsBeside } from '../src/treatments/inlineThrough.js';
 import { fillLines, distanceToEdges, selfCrosses } from '../src/treatments/fillLines.js';
 import { inline, nearestEdge, wallCheck, betweenMasters } from '../src/treatments/inline.js';
-import { skeletonOf, joinedSkeleton } from '../src/treatments/skeleton.js';
+import { skeletonOf, joinedSkeleton, tooLarge } from '../src/treatments/skeleton.js';
 import { measureLayer } from '../src/measure/index.js';
 import { registry } from '../src/kernel/index.js';
 import { inkTrap, resolveLength } from '../src/treatments/inkTrap.js';
@@ -2096,18 +2096,13 @@ test('#737: the skeleton\'s ball at each sample shrinks to the same partner, tie
   assert.deepEqual(Array.from(long.balls.partner).slice(40, 46), [51, 45, 44, 42, 42, 41]);
 });
 
-test('#737: the skeleton keeps every sample of a long outline, and passes over one with no place', () => {
+test('#737: the skeleton keeps every sample of a long outline', () => {
   // A bar 40 by 3000 read every 4 units has 1520 samples, more than the arrays first hold: each ball along its middle
   // is 20 across, centred on the bar's axis.
   const bar = /** @type {any} */ (skeletonOf(makeLayer('g', 'A', 600, [{ closed: true, points: [[0, 0], [40, 0], [40, 3000], [0, 3000]] }]).paths, { spacing: 4, reach: 20 }));
   assert.equal(bar.balls.r.length, 1520);
   const middle = Array.from(bar.balls.r).map((r, i) => ({ r, x: bar.balls.cx[i], y: bar.balls.cy[i] })).filter((b) => b.y > 100 && b.y < 2900);
   assert.ok(middle.length > 1300 && middle.every((b) => Math.abs(b.r - 20) < 1e-9 && Math.abs(b.x - 20) < 1e-9));
-  // A counter whose first point is not a number gives a sample with no place: it is in no cell, so no ball finds it,
-  // and the samples beside it in the grid are all still read.
-  const odd = /** @type {any} */ (skeletonOf(makeLayer('g', 'A', 600, [[[0, 0], [300, 0], [300, 400], [0, 400]], [[NaN, 60], [60, 340], [240, 340], [240, 60]]].map((points) => ({ closed: true, points }))).paths, { spacing: 8, reach: 30 }));
-  const partner = Array.from(odd.balls.partner), r = Array.from(odd.balls.r);
-  assert.deepEqual([partner.length, partner.reduce((a, b) => a + b, 0), Math.round(r.reduce((a, b) => a + b, 0) * 1000) / 1000], [178, 19009, 14231.161]);
 });
 
 test('#737: the nearest-sample search stops a ring, or passes over a cell, only where nothing in it can be nearer', () => {
@@ -2119,11 +2114,6 @@ test('#737: the nearest-sample search stops a ring, or passes over a cell, only 
   assert.equal(partner.length, 795);
   assert.deepEqual(partner.slice(377, 384), [365, 364, 363, 362, 361, 360, 336]);
   assert.deepEqual([482, 589, 597, 604].map((i) => partner[i]), [597, 489, 482, 475]);
-  // A counter whose second point has no height, not its first: every sample still has a place, but one ball's centre
-  // has none, so the search is asked for the nearest to a point that is not a number, and the rest are read as before.
-  const odd = /** @type {any} */ (skeletonOf(makeLayer('g', 'A', 600, [[[0, 0], [300, 0], [300, 400], [0, 400]], [[60, 60], [60, NaN], [240, 340], [240, 60]]].map((points) => ({ closed: true, points }))).paths, { spacing: 8, reach: 30 }));
-  const r = Array.from(odd.balls.r), unplaced = Array.from(odd.balls.cx).filter((x) => Number.isNaN(x)).length;
-  assert.deepEqual([r.length, unplaced, Array.from(odd.balls.partner).reduce((a, b) => a + b, 0), Math.round(r.reduce((a, b) => a + b, 0) * 1000) / 1000], [200, 1, 26418, 14394.67]);
   // A ring 200 by 3000 read every 4 units: its outer loop alone has more samples than the arrays first hold, so the
   // counter's are all written after they grow, and the one branch still runs between loop 0 and loop 1.
   const tall = /** @type {any} */ (skeletonOf(makeLayer('g', 'A', 600, [[[0, 0], [200, 0], [200, 3000], [0, 3000]], [[40, 40], [40, 2960], [160, 2960], [160, 40]]].map((points) => ({ closed: true, points }))).paths, { spacing: 4, reach: 20 }));
@@ -2247,32 +2237,119 @@ test('#737: a single stroke\'s ends, kept with the first master\'s path, are rea
   assert.equal(coarse, plan(layers(), 4000));
 });
 
-test('#737: a part with a node or handle at infinity is refused at once by the skeleton, so flow strands and an inline are too', () => {
-  // Without the check the outline is sampled for ever, so each runs in a process of its own that is stopped after 20 seconds.
-  const code = `
-    import { makeLayer } from ${JSON.stringify(new URL('../src/core/model.js', import.meta.url).href)};
-    import { skeletonOf } from ${JSON.stringify(new URL('../src/treatments/skeleton.js', import.meta.url).href)};
-    import { fillLines } from ${JSON.stringify(new URL('../src/treatments/fillLines.js', import.meta.url).href)};
-    import { inline } from ${JSON.stringify(new URL('../src/treatments/inline.js', import.meta.url).href)};
-    const out = [];
-    for (const bad of [[Infinity, 50], [300, -Infinity]]) {
-      const layer = makeLayer('g', 'A', 600, [[[0, -100], bad, [0, 400], [-50, 150]], [[60, 60], [60, 140], [140, 140], [140, 60]]].map((points) => ({ closed: true, points })));
-      const env = { unitsPerEm: 1000, glyphs: { g: { name: 'g', layers: { A: layer } } }, master: { id: 'A', name: 'A' } };
-      out.push(skeletonOf(layer.paths, { spacing: 8, reach: 10 }).reason);
-      if (bad[0] === Infinity) out.push(fillLines.plan(layer, 'shape:*', { pattern: 'flow' }, env).ok, inline.plan(layer, 'shape:*', {}, env).ok);
-    }
-    console.log(JSON.stringify(out));`;
-  const run = spawnSync(process.execPath, ['--max-old-space-size=256', '--input-type=module', '-e', code], { encoding: 'utf8', timeout: 20000, killSignal: 'SIGKILL' });
-  const why = 'a node or handle has an infinite coordinate, so there is no stroke to follow';
-  assert.equal(run.stdout.trim(), JSON.stringify([why, false, false, why]), run.stderr.slice(0, 400));
+// #737: outlines whose paths are em units per em long together, for the bound that live lines have. None is so long that a
+// plan without the bound would not end: these tests fail then, and do not hang.
+const box = (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ w, /** @type {number} */ h, cw = false) => { const p = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]]; return cw ? p.reverse() : p; };
+const longBar = (/** @type {number} */ em) => [box(0, 0, 100, em * 500 - 100)];
+const bigRing = (/** @type {number} */ em) => { const w = (em * 1000) / 6; return [box(0, 0, w, w), box(w / 4, w / 4, w / 2, w / 2, true)]; };
+const planOf = (/** @type {any} */ treatment, /** @type {any[][]} */ loops, /** @type {any} */ params, /** @type {any[][] | null} */ first = null) => {
+  const layer = (/** @type {string} */ id, /** @type {any[][]} */ l) => makeLayer('g', id, 600, l.map((points) => ({ closed: true, points })));
+  const own = layer('B', loops), layers = first ? { A: layer('A', first), B: own } : { B: own };
+  return treatment.plan(own, 'shape:*', params, { unitsPerEm: 1000, glyphs: { g: { name: 'g', layers } }, master: { id: 'B', name: 'B' } });
+};
+
+test('#737: tooLarge measures an outline before any line follows it, and names the point farthest out', () => {
+  const of = (/** @type {any[][]} */ loops, spacing = 8) => tooLarge(makeLayer('g', 'A', 600, loops.map((points) => ({ closed: true, points }))).paths, spacing, 'g');
+  const most = 'and lines can follow 160000 at most; bring back the node or handle near';
+  assert.equal(of(longBar(160)), null, 'at the bound');
+  assert.equal(of(longBar(160.01)), `the outline of g is too large to draw lines in: its paths together are 160010 units long, ${most} 100, 79905, the farthest out, or draw a smaller shape`);
+  assert.equal(of([...longBar(81), ...longBar(81)])?.slice(0, 50), 'the outline of g is too large to draw lines in: it', 'all its paths together');
+  // In a font of 16,384 units per em the bound is as many times longer.
+  assert.equal(of([box(0, 0, 100, 1e6)], 16384 / 125), null);
+  // One node or one handle far away is enough, however far.
+  const stray = (/** @type {number} */ v) => of([[[0, 0], [100, 0], [v, 200, 'o'], [100, 400, 'o'], [100, 600], [0, 600]]]);
+  assert.match(stray(1e9) ?? '', /are \d{10} units long, .* bring back the node or handle near 1000000000, 200, the farthest out/);
+  assert.match(of([[...box(0, 0, 100, 600), [-1e12, 5]]]) ?? '', /bring back the node or handle near -1000000000000, 5,/);
+  assert.match(stray(1.7e308) ?? '', /are too long to measure, /);
+  // A point with no place is refused whatever the size.
+  for (const [v, what] of /** @type {[number, string][]} */ ([[Infinity, 'an infinite coordinate'], [-Infinity, 'an infinite coordinate'], [NaN, 'a coordinate that is not a number']])) assert.equal(stray(v), `a node or handle has ${what}, so there is no stroke to follow in g`);
 });
 
-test('#737: a sample with a place across but none up, first of its path, is in no cell and never found', () => {
-  // The counter starts at a node whose height is not a number, away from the corner of the grid: the sample there has a
-  // place one way only. The numbers are from before.
-  const odd = /** @type {any} */ (skeletonOf(makeLayer('g', 'A', 600, [[[0, 0], [300, 0], [300, 400], [0, 400]], [[240, NaN], [60, 60], [60, 340], [240, 340]]].map((points) => ({ closed: true, points }))).paths, { spacing: 8, reach: 30 }));
-  const r = Array.from(odd.balls.r), partner = Array.from(odd.balls.partner);
-  assert.deepEqual([r.length, partner.reduce((a, b) => a + b, 0), Math.round(r.filter(Number.isFinite).reduce((a, b) => a + b, 0) * 1000) / 1000], [178, 18019, 14231.161]);
+test('#737: concentric lines, flow strands and an inline refuse an outline over the bound and draw one under it', () => {
+  for (const [name, treatment, params, shape] of /** @type {[string, any, any, (em: number) => number[][][]][]} */ ([
+    ['concentric', fillLines, { pattern: 'concentric', count: 3 }, bigRing],
+    ['flow', fillLines, { pattern: 'flow', count: 3 }, longBar],
+    ['flow, by its skeleton', fillLines, { pattern: 'flow', count: 3 }, bigRing],
+    ['inline', inline, {}, longBar],
+    ['through', inline, { end: 'through' }, longBar],
+  ])) {
+    assert.equal(planOf(treatment, shape(159), params).reason, undefined, name);
+    assert.match(planOf(treatment, shape(161), params).reason ?? 'drew', /^the outline of (g|the glyph) is too large to draw lines in: its paths together are 161000 units long/, name);
+  }
+  // Hatching has a limit on its lines instead.
+  assert.equal(planOf(fillLines, longBar(161), { pattern: 'hatch', angle: 90, step: 20, weight: 5 }).ok, true);
+});
+
+test('#737: every live fill refuses an outline with a point at infinity, or at no number, or far too far away', () => {
+  // Such points can be in a file. Without the check many of these never end and fill the memory, so they run in a process
+  // of their own, which stops at the first answer that is not the refusal, or after 20 seconds.
+  const at = (/** @type {string} */ file) => JSON.stringify(new URL(`../src/${file}`, import.meta.url).href);
+  const code = `
+    import { makeLayer } from ${at('core/model.js')};
+    import { fillLines } from ${at('treatments/fillLines.js')};
+    import { inline } from ${at('treatments/inline.js')};
+    const lost = ' coordinate, so there is no stroke to follow in ', large = ' is too large to draw lines in: its paths together are ';
+    let asked = 0;
+    for (const [v, why] of [[NaN, 'a node or handle has a coordinate that is not a number, so'], [Infinity, 'a node or handle has an infinite' + lost], [-Infinity, 'a node or handle has an infinite' + lost], [1e9, large], [1e300, large]]) {
+      for (const points of [[[0, 0], [100, 0], [100, 600], [v, 600]], [[0, 0], [100, 0], [100, v], [0, 600]], [[0, 0], [100, 0], [v, 200, 'o'], [100, 400, 'o'], [100, 600], [0, 600]]]) {
+        const layer = makeLayer('g', 'A', 600, [{ closed: true, points }]);
+        for (const target of ['shape:*', 'shape:' + layer.paths[0].id]) for (const [t, params] of [[fillLines, { pattern: 'concentric' }], [fillLines, { pattern: 'flow' }], [inline, {}], [inline, { end: 'through' }]]) {
+          const r = t.plan(layer, target, params, { unitsPerEm: 1000 });
+          if (r.ok || !r.reason.includes(why)) { console.log(v, target, JSON.stringify(params), r.reason ?? 'drew'); process.exit(); }
+          asked++;
+        }
+      }
+    }
+    console.log(asked);`;
+  const run = spawnSync(process.execPath, ['--max-old-space-size=256', '--input-type=module', '-e', code], { encoding: 'utf8', timeout: 20000, killSignal: 'SIGKILL' });
+  assert.equal(run.stdout.trim(), '120', run.stderr.slice(0, 400));
+});
+
+test('#737: strands and an inline that match a first master over the bound are refused, and say it is the first master', () => {
+  // The first master is read by skeletonOf, not planned, so the bound must hold there too.
+  const H = (/** @type {number} */ k) => [[[0, 0], [100, 0], [100, 300], [300, 300], [300, 0], [400, 0], [400, 700], [300, 700], [300, 400], [100, 400], [100, 700], [0, 700]].map(([x, y]) => [x * k, y * k])];
+  for (const [treatment, params] of /** @type {[any, any][]} */ ([[fillLines, { pattern: 'flow', count: 2, weight: 4 }], [inline, {}]])) {
+    assert.equal(planOf(treatment, H(1), params, H(1.1)).reason, undefined);
+    assert.match(planOf(treatment, H(1), params, H(60)).reason ?? 'drew', /^the first master's (skeleton|strokes) of (g|the glyph) cannot be read \(the outline is too large to draw lines in/);
+  }
+});
+
+test('#737: a live fill gives up while a node is far away, leaves the plain outline drawn, and draws again', async () => {
+  for (const command of ['apply fillLines o --pattern concentric', 'apply fillLines o --pattern flow --count 3 --weight 4', 'apply inline o']) {
+    const s = fresh('o');
+    await runCommand(s, command);
+    const live = () => s.live(s.layer, s.state.master), before = live();
+    assert.equal(before.applied.length, 1, command);
+    const drawn = JSON.stringify(before.layer.paths), id = s.layer.paths[0].points.find((/** @type {any} */ p) => p.kind === 'node').id;
+    const move = async (/** @type {number} */ dx) => { await runCommand(s, `edit ${JSON.stringify([{ op: 'moveNodes', args: { ids: [id], dx, dy: 0 } }])} -- Move a node`); };
+    await move(90000);
+    const far = live();
+    assert.equal(far.applied.length, 0, command);
+    assert.match(far.skipped[0].reason, /^the outline of (o|the glyph) is too large to draw lines in: .* bring back the node or handle near 90\d{3}, /);
+    assert.deepEqual(far.layer.paths, s.layer.paths, 'the plain outline is drawn');
+    assert.equal(s.layer.treatments.length, 1, 'the treatment stays');
+    // An apply on the outline as it is now says the same.
+    const again = /** @type {any} */ (await runCommand(fresh('o'), command));
+    assert.equal(again.applied, true);
+    await move(-90000);
+    assert.equal(JSON.stringify(live().layer.paths), drawn, 'back to size, it draws as it did');
+    await move(90000);
+    await runCommand(s, 'undo');
+    assert.equal(JSON.stringify(live().layer.paths), drawn, 'undo draws it again');
+  }
+});
+
+test('#737: a distance asked far from a small loop, or along a long slanted one, takes no more work', () => {
+  const at = (/** @type {number[][]} */ l) => l.map(([x, y]) => ({ x, y }));
+  // A thousand million units square, in cells of 1, would be a list longer than an array can be, which is refused at once.
+  const slant = [at([[0, 0], [1e9, 1e9], [1e9 - 70, 1e9 + 70], [-70, 70]])], asked = at([[5e8, 5e8 + 60], [0, 1e9], [1e9, 0], [-3e9, 40]]);
+  assert.deepEqual(asked.map(distanceToEdges(slant, 1)), asked.map(nearestEdge(slant)));
+  // Without a start at the first ring of cells that holds one this does not end, so it runs in a process that is stopped after 20 seconds.
+  const code = `import { distanceToEdges } from ${JSON.stringify(new URL('../src/treatments/fillLines.js', import.meta.url).href)};
+    const d = distanceToEdges([[{ x: 0, y: 0 }, { x: 8, y: 0 }, { x: 8, y: 8 }, { x: 0, y: 8 }]], 1);
+    console.log(JSON.stringify([d({ x: 1e12, y: 4 }), d({ x: 4, y: -1e12 }), d({ x: 11, y: 12 }), d({ x: 4, y: 5 })]));`;
+  const run = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8', timeout: 20000, killSignal: 'SIGKILL' });
+  assert.equal(run.stdout.trim(), JSON.stringify([1e12 - 8, 1e12, 5, 3]), run.stderr.slice(0, 400));
 });
 
 test('#737: the walls beside open ends leave out each opening, one across the loop\'s start too', () => {

@@ -7193,6 +7193,64 @@
    ]
   },
   {
+   "id": "check-inline-node-far-away",
+   "category": "check",
+   "request": "Inline the n, then a node of it is dragged 90,000 units away: check it.",
+   "glyph": "n",
+   "calls": [
+    "apply inline n",
+    "edit [{\"op\":\"moveNodes\",\"args\":{\"ids\":[\"n/Bold/n2\"],\"dx\":90000,\"dy\":0}}] -- Drag a node far away",
+    "check"
+   ],
+   "expect": [
+    {
+     "result": "1.master",
+     "equals": "Bold"
+    },
+    {
+     "result": "1.code",
+     "equals": "treatmentSkipped"
+    },
+    {
+     "result": "1.message",
+     "matches": "is not drawn: the outline of n is too large to draw lines in: .*bring back the node or handle near 90\\d{3}, "
+    },
+    {
+     "result": "length",
+     "equals": 2
+    }
+   ]
+  },
+  {
+   "id": "check-concentric-node-far-away",
+   "category": "check",
+   "request": "Fill the o with concentric lines, then a node of it is dragged 90,000 units away: check it.",
+   "glyph": "o",
+   "calls": [
+    "apply fillLines o --pattern concentric",
+    "edit [{\"op\":\"moveNodes\",\"args\":{\"ids\":[\"o/Bold/n2\"],\"dx\":90000,\"dy\":0}}] -- Drag a node far away",
+    "check"
+   ],
+   "expect": [
+    {
+     "result": "1.master",
+     "equals": "Bold"
+    },
+    {
+     "result": "1.code",
+     "equals": "treatmentSkipped"
+    },
+    {
+     "result": "1.message",
+     "matches": "is not drawn: the outline of the glyph is too large to draw lines in: .*bring back the node or handle near 90\\d{3}, "
+    },
+    {
+     "result": "length",
+     "equals": 2
+    }
+   ]
+  },
+  {
    "id": "check-flow-on-intermediate",
    "category": "check",
    "request": "Fill the n with lines, give it its own drawing at weight 450 between Light and Bold, bake the lines in Light alone, then check it.",
