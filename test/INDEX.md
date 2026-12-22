@@ -53,6 +53,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `fileMenu.test.js` | The File menu's own opening message (src/ui/fileMenu.js): a file chosen in the menu is opened by the store, and what the open found reaches the page's status line. |
 | `files.test.js` | The files service and its commands: save, projects, open, export, accept. |
 | `findMatches.test.js` | The Find pane's match rows (src/ui/findMatches.js): what a find's rows say after the font has changed since (#576). |
+| `fontDigit.test.js` | Offline font capture (#792). |
 | `fontImport.test.js` | Opening a compiled font without the glif round trip (docs/design/opening-compiled-fonts.md, decision of 16 December 2026): the import builds the model straight from the reader, … |
 | `fsDirectory.test.js` | createDirectoryFS over a stand-in for a FileSystemDirectoryHandle (OPFS). |
 | `gateway.test.js` | Tests `src/agent/session.js`, `src/agent/chat.js`, `src/agent/cli.js`. |
