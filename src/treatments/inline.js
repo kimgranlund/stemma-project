@@ -44,8 +44,8 @@ const POINT_SPACING = 62.5; // a piece between events gets a point every em / th
 const CELL = 250; // em / this: deep ink farther than this from a ribbon is missed, and the wall check samples this often
 const CAP = 1.25; // the usable width is a stroke's width capped at this many times its median
 const DEEP = 0.35; // deep ink lies at least this many stems from the outline
-/** A missed arm: corners past this many degrees, an end at least this many stems wide, sides at least this many long, of which this part is bare of any stroke. */
-const ARM = { corner: 40, wide: 0.5, deep: 0.2, bare: 0.55 };
+/** A missed arm: corners past this many degrees, an end at least this many stems wide, sides at least this many long, of which this part is bare of any stroke. An arm across the stem from it is short too under this many times its thickness (both). */
+const ARM = { corner: 40, wide: 0.5, deep: 0.2, bare: 0.55, both: 0.7 };
 const CORNER = 30; // degrees: a centre line that turns more within CORNER_SPAN samples has a corner
 const CORNER_SPAN = 3;
 /** A jog: two corners within this many stems, that together turn under this many degrees, so one way and back; the stems either side it is straightened over; the part of its least width the straight piece keeps; and how many stems away the next corner, or the stroke's end, is at least. */
@@ -1011,7 +1011,7 @@ function buildPart(part, params, { env, where, stem, upm, counts, flips, through
   const missed = uncovered(part.sk.balls, strokes, DEEP * Math.max(...strokes.map((st) => st.median)), cell);
   if (missed) return { reason: `part of ${where} near ${at(missed)} has no stroke; the inline would miss it. Apply it to the other paths only, or draw that part as a stroke` };
   const arm = missedArm(part.loops, strokes, part.outerSign);
-  if (arm) return { reason: `the arm of ${where} near ${at(arm)} is too short to have a stroke of its own, so the inline would miss it; make the arm at least 0.6 times as long as it is thick` };
+  if (arm) return { reason: `the arm of ${where} near ${at(arm.end)} is too short to have a stroke of its own, so the inline would miss it; ${arm.across ? `the arm across from it, near ${at(arm.across)}, is short too: make both at least ${ARM.both} times as long as they are thick` : 'make the arm at least 0.6 times as long as it is thick'}` };
   return { loops, opened: joined.opened, w, off, endWall, ink };
 }
 
@@ -1492,8 +1492,10 @@ function uncovered(balls, strokes, margin, cell) {
  * The middle of the first flat arm end that no stroke runs toward, or null: the outline leaves a stroke at an inside
  * corner, goes round an end at least half a stem wide, and comes back at another. Most serifs are thinner, a slab
  * has no inside corner on its flat side, and a tip that a stroke runs to has its ribbon in it, so none is one (#683).
+ * With it the middle of the arm across the stem from it, where that one is short too: with only the first made longer,
+ * the crossbar still has no stroke, and the next refusal is about the other (#727).
  * @param {P[][]} loops @param {Stroke[]} strokes @param {number} sign the outer contour's winding
- * @returns {P | null}
+ * @returns {{ end: P, across: P | null } | null}
  */
 function missedArm(loops, strokes, sign) {
   const stem = Math.max(...strokes.map((st) => st.median));
@@ -1503,12 +1505,22 @@ function missedArm(loops, strokes, sign) {
       const turn = sign * turnAt(L[(i + n - 1) % n], p, L[(i + 1) % n]);
       return Math.abs(turn) > ARM.corner ? [{ p, out: turn > 0 }] : [];
     });
-    for (let i = 0; corners.length >= 4 && i < corners.length; i++) {
-      const [a, b, c, d] = [0, 1, 2, 3].map((k) => corners[(i + k) % corners.length]);
-      if (a.out || !b.out || !c.out || d.out || norm(c.p.x - b.p.x, c.p.y - b.p.y) < ARM.wide * stem) continue;
-      const deep = Math.min(norm(b.p.x - a.p.x, b.p.y - a.p.y), norm(d.p.x - c.p.x, d.p.y - c.p.y)), mid = { x: (b.p.x + c.p.x) / 2, y: (b.p.y + c.p.y) / 2 };
-      if (deep >= ARM.deep * stem && beyond(mid, strokes) >= ARM.bare * deep) return mid;
-    }
+    if (corners.length < 4) continue;
+    const arms = corners.flatMap((_, i) => {
+      const [a, b, c, d] = [0, 1, 2, 3].map((k) => corners[(i + k) % corners.length]), thick = norm(c.p.x - b.p.x, c.p.y - b.p.y);
+      if (a.out || !b.out || !c.out || d.out || thick < ARM.wide * stem) return [];
+      const deep = Math.min(norm(b.p.x - a.p.x, b.p.y - a.p.y), norm(d.p.x - c.p.x, d.p.y - c.p.y));
+      return deep >= ARM.deep * stem ? [{ mid: { x: (b.p.x + c.p.x) / 2, y: (b.p.y + c.p.y) / 2 }, a: a.p, b: b.p, c: c.p, thick, deep }] : [];
+    });
+    const missed = arms.find((arm) => beyond(arm.mid, strokes) >= ARM.bare * arm.deep);
+    if (!missed) continue;
+    // Across the stem from it: behind its end, on the far side of ink about a stem wide, and level with it.
+    const { mid, a, b, c, thick, deep } = missed, along = (/** @type {number} */ x, /** @type {number} */ y) => (x * (c.x - b.x) + y * (c.y - b.y)) / thick;
+    const across = arms.find((arm) => {
+      const x = arm.mid.x - mid.x, y = arm.mid.y - mid.y, back = x * (b.x - a.x) + y * (b.y - a.y) < 0;
+      return arm.deep < ARM.both * arm.thick && back && Math.abs(along(x, y)) < thick / 2 && norm(x, y) - deep - arm.deep < CAP * stem;
+    });
+    return { end: missed.mid, across: across?.mid ?? null };
   }
   return null;
 }

@@ -7957,6 +7957,24 @@
    ]
   },
   {
+   "id": "treatment-concentric-boxes-coincide",
+   "category": "treatment",
+   "request": "Draw one ring inside each of two wedges that face each other across a diagonal, and show it halfway in weight, at 500.",
+   "glyph": "g",
+   "calls": [
+    "edit createGlyph glyph=g width=300 -- New g",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"g\",\"master\":\"Light\",\"args\":{\"points\":[[-40,30],[210,20],[96,124],[-20,300]],\"closed\":true}},{\"op\":\"addPath\",\"glyph\":\"g\",\"master\":\"Light\",\"args\":{\"points\":[[270,300],[-10,310],[144,186],[230,-10]],\"closed\":true}},{\"op\":\"addPath\",\"glyph\":\"g\",\"master\":\"Bold\",\"args\":{\"points\":[[20,-10],[260,10],[96,124],[-30,300]],\"closed\":true}},{\"op\":\"addPath\",\"glyph\":\"g\",\"master\":\"Bold\",\"args\":{\"points\":[[210,340],[-10,360],[144,186],[240,60]],\"closed\":true}}] -- Two wedges whose boxes nearly coincide",
+    "apply fillLines g --pattern concentric --count 1 --weight 6",
+    "interpolate g wght=500"
+   ],
+   "expect": [
+    {
+     "result": "places.0.paths.length",
+     "equals": 4
+    }
+   ]
+  },
+  {
    "id": "check-inline-node-far-away",
    "category": "check",
    "request": "Inline the n, then a node of it is dragged 90,000 units away: check it.",
@@ -11177,6 +11195,31 @@
     {
      "result": "skipped.0.reason",
      "matches": "the arm of g near 3, 582 is too short to have a stroke of its own"
+    }
+   ]
+  },
+  {
+   "id": "treat-inline-longer-crossbar",
+   "category": "treatment",
+   "request": "The t was refused for its two short arms; both are now 0.7 times as long as they are thick. Run the inline 16 wide.",
+   "glyph": "g",
+   "calls": [
+    "edit createGlyph glyph=g width=350 -- New g",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"g\",\"args\":{\"points\":[[45,60],[105,0],[305,0],[305,104],[243,104],[243,532],[313,532],[313,632],[243,632],[243,734],[45,734],[45,632],[-25,632],[-25,532],[45,532]],\"closed\":true},\"allMasters\":true}] -- A heavy t with longer arms",
+    "apply inline g --width 16"
+   ],
+   "expect": [
+    {
+     "result": "applied",
+     "equals": true
+    },
+    {
+     "ink": "g/Light",
+     "y": 582,
+     "live": true,
+     "runs": 2,
+     "widths": [42, 42],
+     "tolerance": 1
     }
    ]
   },
