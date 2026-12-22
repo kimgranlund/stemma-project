@@ -34,6 +34,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `cornerComponent.test.js` | Corner components (#84): one designer-drawn open profile fitted live to corners of several glyphs. |
 | `correlate.test.js` | Comparing rings from every start at once (src/core/correlate.js) against trying each start in turn (#525). |
 | `correspondence.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/kernel/index.js`. |
+| `cutSave.test.js` | A save stopped at any of its steps, and the project opened again (src/store/project.js, loadProject and recoverJournal, #879): the open works from the folder as the recovery left … |
 | `cuts.test.js` | Live cuts on the canvas (#83): pick a treatment target, change one param, see every master. |
 | `decisions.test.js` | The decision cards' state (src/ui/decisions.js) and the layout helpers (src/ui/layout.js), against a real session: no DOM. |
 | `derive.test.js` | A derived italic sibling, sheared at export from the same source (issue #85). |
