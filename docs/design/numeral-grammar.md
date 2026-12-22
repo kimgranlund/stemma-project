@@ -183,6 +183,24 @@ synthetic grants, case splits, witness format and independent inspection. Run
 `node evals/references/phrase-benchmark.mjs` before comparing any mapper. A successful
 audit establishes a consistent key. Mapper accuracy requires a separate evaluation.
 
+Run `node evals/references/verify-phrases.mjs` on a clean commit to produce the
+[offline evaluation](../../evals/references/verify-phrases.mjs). It verifies the
+edition seal before invoking the mapper. Each of two runs uses a fresh worker
+and store. It restores the same collection in a new registry and then rebuilds
+from reversed observations. Each phase reports development and held-out counts
+by group, including every failed case. The comparison preserves page order
+and cursor presence while ignoring the session-specific token. Byte ranges
+are for minified answers including the actual tokens. The separate ten-group
+probe uses a broad single-detail request.
+
+The [proof check](../../evals/references/phrase-proof.mjs) compares full ranked
+worker citations to the keyed groups as sets, preserving subject and witness
+order within each group. It resolves each compact hit locally. For positive
+requests in proposal mode, a second direct scan of copies with pending readings
+admitted supplies the additional expected groups. The original edition keys
+cover only confirmed groups. Keep this synthetic verification separate from
+model evaluation and live traffic.
+
 ## Mapping designer English locally
 
 [mapNumeralPhrase](../../src/agent/numeralPhrase.js) parses one bounded phrase under
@@ -216,6 +234,8 @@ Follow the [CLI integration plan](cli-ideas.md#reference-lookup-across-the-cli).
 The [workflow tracker](https://github.com/kimgranlund/stemma-project/issues/814) owns the live issue graph. Define the shared contract first. Freeze the corpus before implementing the parser. Build the worker binding against #795 and the compact projection against #794 in parallel once their inputs exist. Verify all three together before extending #796. This keeps structured lookup independently deliverable.
 
 ## Decisions
+
+- **2026-12-22.** Score #823 only on an explicit clean revision after verifying the frozen edition. Check both proposal modes on a worker and resolve every page against the approved store. Leave repeat scoring out of routine development checks.
 
 - **2026-12-22.** Keep English mapping pure and bind each clarification to the original designer text and current revisions in the host (#820). Limit queue writes to an explicit action on the verified unknown span. The caller integration belongs to #824.
 
