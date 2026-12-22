@@ -1,4 +1,4 @@
-#controls, #inventory, #coordinates, #kit, #materials, #ownership, #surfaces { border-top: var(--border) solid var(--ground-edge); padding-block: var(--thumb-sm); font-size: 1.25rem; line-height: 1.5; }
+#controls, #inventory, #coordinates, #kit, #states, #materials, #ownership, #surfaces { border-top: var(--border) solid var(--ground-edge); padding-block: var(--thumb-sm); font-size: 1.25rem; line-height: 1.5; }
 .heading, .variants, .variants label, .measurements, .viewport, .detail-area, #specimen {
   display: flex; align-items: center; gap: var(--gap-groups);
 }

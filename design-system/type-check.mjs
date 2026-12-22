@@ -143,9 +143,12 @@ export async function checkTypeTools(browser, base) {
     assert.equal(new URL(url).searchParams.get('tool'), 'operation/openPathAtNode');
     assert.equal(new URL(url).hash, '#tool-index');
     await page.goto(url);
+    // The guide awaits the editor’s dynamic imports. The static tool-info host can still be empty at load.
+    await page.waitForSelector('#tool-info button');
     assert.match(await details(), /openPathAtNode/);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
     await page.goto(guide + '?tool=missing&study=constructor#tool-index');
+    await page.waitForSelector('#tool-info button');
     assert.match(await page.innerText('#tool-count'), /Unknown/);
     assert.equal(await read(), before);
     assert.deepEqual(errors, []);

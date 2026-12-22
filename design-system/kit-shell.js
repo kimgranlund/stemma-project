@@ -15,7 +15,7 @@ function drawing(font) {
   </svg>`;
 }
 
-function commands(root, state, changed) {
+function commands(root, state, changed, prefix = '') {
   const font = createSampleFont();
   root.innerHTML = `
     <div class="kit-shell ks-commands">
@@ -35,8 +35,8 @@ function commands(root, state, changed) {
       <div class="ks-line" role="status">Bold n · Sample view</div>
       <dialog class="cmdk" data-palette="cmdk" aria-label="Sample command palette">
         <input data-palette="cmdk-input" role="combobox" aria-expanded="true" aria-label="Find a sample command"
-          aria-controls="kit-shell-options" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Try Proof or Balance handles">
-        <ul id="kit-shell-options" data-palette="cmdk-list" class="cmdk-list" role="listbox" aria-label="Choices"></ul>
+          aria-controls="${prefix}kit-shell-options" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Try Proof or Balance handles">
+        <ul id="${prefix}kit-shell-options" data-palette="cmdk-list" class="cmdk-list" role="listbox" aria-label="Choices"></ul>
         <pre data-palette="cmdk-out" class="out small cmdk-out" hidden></pre>
         <div class="ks-bar"><span>Preview only · Enter to choose</span><button data-dismiss>Close</button></div>
       </dialog>
@@ -56,6 +56,15 @@ function commands(root, state, changed) {
   // Bind the editor dialog to this sample alone. A query without a local match
   // still offers Ask. The only effect of any choice is a local receipt.
   const query = { proof: 'Proof', unmatched: 'zzz' }[state];
+  // Two examples may have searched at different times. A closed palette retains its options.
+  // Give the second copy its own active descendant each time the editor rebuilds the list.
+  const field = get('[role=combobox]');
+  const options = get('[role=listbox]');
+  function scopeOptions() {
+    if (!prefix) return;
+    for (const option of options.children) option.id = prefix + option.id;
+    field.setAttribute('aria-activedescendant', options.querySelector('[aria-selected=true]')?.id ?? '');
+  }
   const palette = mountCmdk({
     root: {
       getElementById: id => get('[data-palette="' + id + '"]'),
@@ -64,18 +73,26 @@ function commands(root, state, changed) {
     font: () => font, scenes: SCENES,
     onOpen() {
       get('details').open = false;
-      if (!query) return;
-      const input = get('[role=combobox]');
-      input.value = query;
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-      input.select();
+      if (!query) { scopeOptions(); return; }
+      field.value = query;
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      field.select();
     },
     run(item) { output.textContent = 'Preview only · ' + item.label; changed(); },
   });
+  if (prefix) {
+    field.addEventListener('input', scopeOptions);
+    field.addEventListener('keydown', e => {
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') scopeOptions();
+    });
+  }
   const open = get('.cmdk-open');
   if (query) output.textContent = 'Open the palette to search for “' + query + '”.';
   get('[data-dismiss]').onclick = palette.close;
-  get('dialog').onclose = () => open.focus();
+  // A delayed close event can arrive after the next Tab. Only recover lost focus.
+  get('dialog').onclose = () => {
+    if (document.activeElement === document.body && !get('dialog').open) open.focus();
+  };
   return () => { palette.close(); palette.dispose(); };
 }
 
