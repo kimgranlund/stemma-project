@@ -17,6 +17,7 @@ export const runtime = [
   'materials.js', 'plates.js', 'materials.css', 'kit.js', 'kit.css', 'kit-index.js', 'kit-controls.js',
   'spacing.js', 'spacing.css', 'kerning.js', 'kerning.css',
   'alternate-sample.js', 'alternates.js', 'alternates.css',
+  'accent-sample.js', 'accents.js', 'accents.css',
   'keys.js', 'keys.css', 'key-sample.html', 'key-sample.js',
   'states.js', 'states.css', 'key-routes.js', 'key-routes.css', 'state-proofs.js', 'state-matrix.js',
   'kit-inputs.js', 'kit-inputs.css', 'kit-shell.js', 'kit-shell.css', 'kit-drawing.js', 'kit-drawing.css',
