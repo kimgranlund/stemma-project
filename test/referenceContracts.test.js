@@ -135,6 +135,10 @@ test('pending evidence requires opt-in and a separate group, absence requires ex
   const result = answer(context);
   result.proposals = [group(find)];
   assert.throws(() => checkReferenceAnswer(result, context, vocab), /pending/);
+  result.proposals[0].hits[0].status = 'pending';
+  const conflict = { ...result, confirmed: [group(find)] };
+  assert.throws(() => checkReferenceAnswer(conflict, context, vocab), /consistent identity/);
+  result.proposals[0].hits[0].status = 'accepted';
   result.proposals[0].hits[0].witnesses[0].status = 'pending';
   roundTrip(result, context);
   assert.throws(() => checkReferenceAnswer({ ...result, mode: 'confirmed' }, binding(find), vocab), { field: 'proposals' });
@@ -203,6 +207,8 @@ test('empty results, unknown diagnostic codes and unsupported reader versions st
   assert.throws(() => checkReferenceAnswer({ ...empty, schema: 'character-answer/2' }, context, vocab), { field: 'answer.schema' });
   const failure = { schema: 'numeral-answer/1', diagnostic: { code: 'future-code', field: 'answer', next: 'Inspect "é".' } };
   roundTrip(failure, null);
+  roundTrip(failure, context);
+  assert.throws(() => checkReferenceAnswer(failure, binding(character(scalar('A'))), vocab), { field: 'answer.schema' });
   assert.throws(() => checkReferenceAnswer({ ...failure, schema: 'numeral-answer/9' }, null, vocab), { code: 'unknown-version' });
   assert.throws(() => checkReferenceAnswer({ ...failure, confirmed: [] }, null, vocab), { field: 'answer.confirmed' });
   failure.diagnostic.code = 'response-too-large';
@@ -268,4 +274,25 @@ test('pinned #834 mappings include aliases, spaces, supplementary and glyph-only
     result.confirmed[0].hits[0].witnesses = [];
     assert.throws(() => checkReferenceAnswer(result, context, vocab), /unknown field/);
   }
+});
+
+test('a comparison cannot claim a shared instance across incompatible glyphs or shaping runs', () => {
+  for (const change of [{ faceIndex: 1 }, { axes: { wght: 900 } }, { fileDigest: 'sha256:' + 'a'.repeat(64) }]) {
+    const request = character(glyph, { ...glyph, ...change });
+    const context = binding(request);
+    roundTrip(answer(context), context);
+    assert.throws(() => checkReferenceAnswer(answer(context, [group(request)]), context, vocab), { field: Object.keys(change)[0] });
+  }
+  const request = character(glyph, sequence('fi'), sequence('ff'));
+  const context = binding(request), result = answer(context, [group(request)]);
+  const [, fi, ff] = result.confirmed[0].hits;
+  fi.shaping = { script: 'Latn', language: 'en', direction: 'ltr', features: { liga: 1 },
+    glyphs: [{ ...glyph, glyphId: 30 }] };
+  ff.shaping = { ...fi.shaping, glyphs: [{ ...glyph, glyphId: 31 }] };
+  roundTrip(result, context);
+  ff.shaping.features = { liga: 0 };
+  assert.throws(() => checkReferenceAnswer(result, context, vocab), { field: 'features' });
+  ff.shaping.features = fi.shaping.features;
+  fi.shaping.glyphs[0].faceIndex = 1;
+  assert.throws(() => checkReferenceAnswer(result, context, vocab), { field: 'faceIndex' });
 });

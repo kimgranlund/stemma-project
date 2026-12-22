@@ -25,10 +25,11 @@ function binding(context, vocab) {
   if (!Number.isInteger(limit) || limit < 1 || limit > 10) rejectField('limit', 'Choose 1 through 10. The default is 3.');
 }
 
-/** @param {any} found @param {any} expected @param {string} fields */
-function compareBinding(found, expected, fields) {
+/** @param {any} found @param {any} expected @param {string} fields @param {boolean} [snapshot] */
+function matchFields(found, expected, fields, snapshot = false) {
   for (const name of fields.split(' ')) {
     if (canonicalJSON(found[name]) !== canonicalJSON(expected[name])) {
+      if (!snapshot) rejectField(name, 'Cite a single instance with compatible shaping settings.');
       rejectField(name, 'Start a fresh search in the current project.', 'stale-reference');
     }
   }
@@ -48,7 +49,7 @@ export function checkReferenceCursor(cursor, stored, current, vocab) {
   refText(active.session, 'session');
   refText(saved.session, 'stored.session');
   if (refText(cursor, 'cursor') !== saved.cursor) rejectField('cursor', 'Start a fresh search.', 'stale-reference');
-  compareBinding(saved, active, keys);
+  matchFields(saved, active, keys, true);
   return true;
 }
 
@@ -122,21 +123,22 @@ function shaping(input, path) {
   for (const glyph of refList(s.glyphs, path + '.glyphs', 1, 512)) {
     checkReferenceSubject(glyph, path + '.glyphs');
     if (glyph.kind !== 'glyph' || !glyph.glyphId) rejectField(path + '.glyphs', 'Cite non-reserved output glyphs.');
-    if (first) compareBinding(glyph, first, 'fileDigest faceIndex axes');
+    if (first) matchFields(glyph, first, 'fileDigest faceIndex axes');
     first = glyph;
   }
+  return first;
 }
 
 /**
  * @param {unknown} input @param {string} path @param {any} request
- * @param {typeof referenceVersions[number]} version @param {Vocabulary} vocab
+ * @param {typeof referenceVersions[number]} version @param {Vocabulary} vocab @param {Map<string,string>} identities
  */
-function group(input, path, request, version, vocab) {
+function group(input, path, request, version, vocab, identities) {
   const { instance, hits } = refFields(input, path, 'instance hits');
   refText(instance, path + '.instance');
   const targets = request[version.key], ids = new Set();
   const coverage = request.intent === 'coverage';
-  let pending = false;
+  let pending = false, face, run;
   for (const [i, item] of refList(hits, path + '.hits', targets.length, targets.length).entries()) {
     const at = path + '.hits[' + i + ']', target = targets[i];
     const shape = target.kind === 'sequence';
@@ -157,7 +159,21 @@ function group(input, path, request, version, vocab) {
       const occurrence = refText(h.occurrenceId, at + '.occurrenceId');
       if (ids.has(occurrence)) rejectField(at, 'Cite a separate occurrence for each subject.');
       ids.add(occurrence);
-      if (shape) shaping(h.shaping, at + '.shaping');
+      const key = canonicalJSON([instance, h.sourceId, h.locatorId, target, h.status, h.basis]);
+      if (identities.has(occurrence) && identities.get(occurrence) !== key) {
+        rejectField(at + '.occurrenceId', 'Use a consistent identity for this occurrence across all groups.');
+      }
+      identities.set(occurrence, key);
+      let output = target.kind === 'glyph' ? target : null;
+      if (shape) {
+        output = shaping(h.shaping, at + '.shaping');
+        if (run) matchFields(h.shaping, run, 'script language direction features');
+        run = h.shaping;
+      }
+      if (output) {
+        if (face) matchFields(output, face, 'fileDigest faceIndex axes');
+        face = output;
+      }
       pending = proof(h, at, request, vocab) || pending;
     }
   }
@@ -181,6 +197,11 @@ export function checkReferenceAnswer(input, expected, vocab) {
   }
   if (Object.hasOwn(a, 'diagnostic')) {
     refFields(a, 'answer', 'schema diagnostic');
+    if (expected !== null) {
+      const current = refFields(expected, 'expected', bound);
+      binding(current, vocab);
+      if (version.request !== current.request.schema) rejectField('answer.schema', 'Use the matching request and answer version.');
+    }
     const d = refFields(a.diagnostic, 'diagnostic', 'code field next');
     for (const key of ['code', 'field', 'next']) refText(d[key], 'diagnostic.' + key);
     return true;
@@ -189,7 +210,7 @@ export function checkReferenceAnswer(input, expected, vocab) {
   const current = refFields(expected, 'expected', bound);
   binding(current, vocab);
   binding(a, vocab);
-  compareBinding(a, current, bound);
+  matchFields(a, current, bound, true);
   if (version.request !== a.request.schema) rejectField('answer.schema', 'Use the matching request and answer version.');
   const confirmed = refList(a.confirmed, 'confirmed', 0, a.limit);
   const proposals = refList(a.proposals, 'proposals', 0, a.mode === 'confirmed' ? 0 : a.limit - confirmed.length);
@@ -203,10 +224,11 @@ export function checkReferenceAnswer(input, expected, vocab) {
   for (const key of ['unresolved', 'missing']) {
     for (const code of refList(a[key], key, 0, 512)) refText(code, key);
   }
+  const identities = new Map();
   for (const key of ['confirmed', 'proposals']) {
     for (const [i, row] of a[key].entries()) {
       const path = key + '[' + i + ']';
-      if (group(row, path, a.request, version, vocab) !== (key === 'proposals')) rejectField(path, 'Separate confirmed and pending evidence.');
+      if (group(row, path, a.request, version, vocab, identities) !== (key === 'proposals')) rejectField(path, 'Separate confirmed and pending evidence.');
     }
   }
   return true;
