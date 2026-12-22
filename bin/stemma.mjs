@@ -40,7 +40,7 @@ const USAGE = `Usage:
   stemma FOLDER.stemma --ci [-e LINE]... [--script FILE] [--json] [--out DIR]
   stemma init --ci [DIR] [--force]                          (write ${WORKFLOW_PATH})
   stemma eval FOLDER.stemma [--out DIR] [--json]            (the cases in eval/cases/*.json)
-  stemma proof FOLDER.stemma --against BASE.stemma [--out DIR] [--json]
+  stemma proof FOLDER.stemma --against BASE.stemma [--allow-missing] [--out DIR] [--json]
 
 Lines come from -e, then --script, then stdin; with none and a terminal, a prompt.
 A line is a Stemma command: help lists them, man <op or command> explains one.
@@ -50,6 +50,8 @@ when a line failed, and --save-anyway saves regardless.
 warning) and exports into --out, and is refused whatever would change the font.
 An export that builds only some of its fonts fails under --ci and writes none.
 eval and proof run as CI too; none of the three writes the .stemma folder.
+proof fails when BASE is missing or holds no project; with --allow-missing the
+font is taken as new and every drawing as added.
 What an eval case exports goes into --out, or a temporary folder without it.`;
 
 // A write to a pipe can wait in this process until its reader catches up, and process.exit drops what waits. So
@@ -106,6 +108,7 @@ try {
       from: { type: 'string' },
       ci: { type: 'boolean' },
       against: { type: 'string' },
+      'allow-missing': { type: 'boolean' },
       force: { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
     },
@@ -150,9 +153,10 @@ async function runVerb() {
       await finish(r.failed ? 1 : 0);
     }
     if (!values.against) await usageError('proof needs the folder to compare with: --against BASE.stemma (a second checkout, of the base branch)');
-    const r = await proofAgainst({ folder, against: values.against, out: values.out ?? 'proof', onOpened: (problems, opened) => tellFound(problems, opened === folder ? '' : opened) });
+    const r = await proofAgainst({ folder, against: values.against, out: values.out ?? 'proof', allowMissing: !!values['allow-missing'], onOpened: (problems, opened) => tellFound(problems, opened === folder ? '' : opened) });
     if (values.json) write(process.stdout, `${JSON.stringify(r)}\n`);
-    else say(`${r.changed.length} of ${r.compared} glyph drawings differ from ${values.against}; see ${r.index}`);
+    else if (r.hasBase) say(`${r.changed.length} of ${r.compared} glyph drawings differ from ${values.against}; see ${r.index}`);
+    else say(`no project at ${values.against}, so the font is taken as new: ${r.changed.length} glyph drawings added; see ${r.index}`);
     await finish(0);
   } catch (err) {
     tell(`stemma: ${/** @type {any} */ (err).message}`);
