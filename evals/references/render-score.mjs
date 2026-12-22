@@ -31,7 +31,14 @@ export async function reference(bytes) {
 export function drawing(paths) {
   const polygons = polygonsOf(paths, 32);
   if (polygons.length !== paths.length) throw Error('Open or degenerate path');
-  for (const poly of polygons) frame(poly);
+  // A diagonal retrace can still light individual pixels through rounding at crossings.
+  // Require a non-collinear triple, without cancelling the lobes of a self-intersection.
+  for (const poly of polygons) {
+    const a = poly[0], b = poly.find(p => p.x !== a.x || p.y !== a.y);
+    if (!b || !poly.some(p => Math.abs((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) > 1e-7)) {
+      throw Error('Degenerate outline');
+    }
+  }
   const { cx, cy, scale, l, r, b, t } = frame(polygons.flat());
   if (l < 0 || r > 600 || b < -180 || t > 760) throw Error('Outside drawing bounds');
   const mapped = polygons.map(poly => poly.map(({ x, y }) => ({

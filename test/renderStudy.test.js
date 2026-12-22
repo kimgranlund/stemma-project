@@ -78,10 +78,14 @@ test('uniform fit preserves proportions and catches a missing ornament', async (
 test('a degenerate point or an invisible pair cannot change the fit of a visible ellipse', async () => {
   const path = points => ({ op: 'addPath', args: { points, closed: true } });
   const box = [[550, 600], [580, 600], [580, 660], [550, 660]];
-  for (const extra of [[path([[0, 0], [0, 0], [0, 0]])], [path(box), path([...box].reverse())]]) {
+  for (const extra of [
+    [path([[0, 0], [0, 0], [0, 0]])],
+    [path([[0, 0], [5, 5], [12, 12]])],
+    [path(box), path([...box].reverse())],
+  ]) {
     const input = { ...edit, steps: [step, ...extra] };
     const row = await attempt(t, 'text', pics[0], simulate(input));
-    assert.match(row.errors.join(), /invalid silhouette|Invisible outline extent/);
+    assert.match(row.errors.join(), /Degenerate outline|Invisible outline extent/);
     assert.equal(row.score, 0);
   }
 });
