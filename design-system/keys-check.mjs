@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict';
+
+export async function checkKeys(page, base) {
+  page.setDefaultTimeout(5500);
+  const errors = [];
+  page.on('pageerror', err => errors.push(err.message));
+  await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: { writeText(url) { window.copied = url; } } }));
+  await page.setViewportSize({ width: 320, height: 840 });
+  const url = base + '/design-system/?keys=';
+  await page.goto(url + 'field#keys');
+  const root = page.locator('#keys');
+  const a = root.frameLocator('[data-via=tab]'), b = root.frameLocator('[data-via=click]');
+  const values = async f => (await f.locator('dd').allTextContents()).slice(-3);
+  const initial = ['n16', '320', '0'];
+  const ready = async f => {
+    await f.locator('body[data-ready]').waitFor();
+    assert.equal(await f.locator('body').evaluate(el => el.scrollWidth <= innerWidth), true);
+    assert.deepEqual(await values(f), initial);
+  };
+  await ready(a);
+  await ready(b);
+  const x = a.locator('input[data-axis=x]');
+  await x.click();
+  await page.keyboard.press('ArrowRight');
+  assert.deepEqual(await values(a), initial);
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('Tab');
+  assert.deepEqual(await values(a), ['n16', '321', '1']);
+  assert.deepEqual(await values(b), initial);
+  await a.locator('#undo').click();
+  assert.equal(await x.inputValue(), '320');
+
+  await b.locator('#enter').press('Enter');
+  await page.keyboard.press('Shift+ArrowRight');
+  assert.deepEqual(await values(b), ['n16', '330', '1']);
+  assert.deepEqual(await values(a), initial);
+  await page.keyboard.press('Escape');
+  await b.locator('#cmdk-open:focus').waitFor();
+  await page.selectOption('#theme', 'dark');
+  await b.locator('html.dark').waitFor();
+  assert.deepEqual(await values(b), ['n16', '330', '1']);
+  await root.locator('[data-key-copy]').press('Enter');
+  assert.equal(await page.evaluate(() => window.copied), url + 'field#keys');
+  await root.locator('[data-key-reset]').press('Enter');
+  await ready(b);
+  await root.locator('[data-exercise=space]').press('Enter');
+  await b.locator('body[data-ready]').waitFor();
+  await b.locator('[data-tool=select]').click();
+  await page.keyboard.down('Space');
+  const svg = b.locator('svg.stage.panning');
+  await svg.scrollIntoViewIfNeeded();
+  const box = await svg.boundingBox();
+  await page.mouse.move(box.x + 65, box.y + 64);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 105, box.y + 84, { steps: 3 });
+  await page.mouse.up();
+  await page.keyboard.up('Space');
+  assert.equal(await b.locator('#pan').innerText(), 'Pan 40, 20 px');
+  assert.equal(await svg.count(), 0);
+  assert.deepEqual(await values(b), initial);
+  assert.deepEqual(await values(a), initial);
+
+  await page.goBack();
+  await root.locator('[data-exercise=field][aria-pressed=true]').waitFor();
+  await ready(a);
+  assert.equal(await a.locator('#pan').textContent(), '');
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+  await page.goto(url + 'constructor#keys');
+  await root.locator('[data-exercise=right][aria-pressed=true]').waitFor();
+  assert.match(await root.locator('.key-message').innerText(), /Unknown/);
+  assert.deepEqual(errors, []);
+}
