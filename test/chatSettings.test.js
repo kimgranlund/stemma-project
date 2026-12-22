@@ -31,6 +31,27 @@ test('a pick is saved in this browser and comes back on the next load', () => {
   assert.deepEqual(b.useStatus(status), { model: 'claude-sonnet-5-5', effort: 'high' });
 });
 
+test('a 5.6 model that is not the default is kept, chosen or saved', () => {
+  const storage = memoryStorage();
+  const a = createChatSettings({ storage });
+  a.useStatus(status);
+  assert.deepEqual(a.set({ model: 'claude-sonnet-5-6' }), { model: 'claude-sonnet-5-6', effort: 'medium' });
+  const b = createChatSettings({ storage });
+  assert.deepEqual(b.useStatus(status), { model: 'claude-sonnet-5-6', effort: 'medium' });
+  assert.deepEqual(b.pick(), { model: 'claude-sonnet-5-6', effort: 'medium' });
+});
+
+test('a browser that saved Opus 5.5 keeps it, also when only the effort changes, until Opus 5.6 is picked', () => {
+  const storage = memoryStorage({ [STORAGE_KEY]: JSON.stringify({ model: 'claude-opus-5-5', effort: 'medium' }) });
+  const s = createChatSettings({ storage });
+  assert.deepEqual(s.useStatus(status), { model: 'claude-opus-5-5', effort: 'medium' });
+  s.set({ effort: 'high' });
+  assert.deepEqual(s.pick(), { model: 'claude-opus-5-5', effort: 'high' });
+  assert.deepEqual(JSON.parse(storage.map.get(STORAGE_KEY)), { model: 'claude-opus-5-5', effort: 'high' });
+  s.set({ model: 'claude-opus-5-6' });
+  assert.deepEqual(createChatSettings({ storage }).useStatus(status), { model: 'claude-opus-5-6', effort: 'high' });
+});
+
 test('a saved pick the gateway no longer lists falls back to its default, and junk is ignored', () => {
   assert.deepEqual(reconcile({ model: 'claude-mythos-5-2', effort: 'max' }, status), { model: 'claude-opus-5-6', effort: 'medium' });
   assert.deepEqual(reconcile({ model: 'claude-haiku-5-5', effort: 'turbo' }, status), { model: 'claude-haiku-5-5', effort: 'medium' });
