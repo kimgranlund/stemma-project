@@ -16,7 +16,7 @@ async function drawings(images) {
   return sources;
 }
 
-// Fingerprints from the approved Inter Medium SVGs, independent of the renderer.
+// Fingerprints from the reference Inter SemiBold SVGs, independent of the renderer.
 async function checkArtwork(image, digest) {
   const source = await (await fetch(image.src)).text();
   assert.equal(createHash('sha256').update(source).digest('hex'), digest, image.alt);
@@ -41,13 +41,13 @@ export async function checkIdentity(browser, base) {
     const poster = await drawings(art);
     assert.equal(poster.length, 4);
     assert.ok(poster.every(image => image.alt.trim()), 'Describe each drawing');
-    await checkArtwork(poster[0], '1983c08413064b7c9644d130ccb1829a84b1871ded8ad8e6a2b04a917eec0f6c');
-    await checkArtwork(poster[3], '31eed61674203eba1cda1b4cf17b272e939db7325c7d5dd3205c7b18815bce60');
+    await checkArtwork(poster[0], 'a7fe657bc89f6efe03f296b35984ed78edcd0871fc30bdf9de01fe3a7ea02363');
+    await checkArtwork(poster[3], '2c5811f891de8dffefaba23052d58c8499e332266efd555a3a67c0dfd554f696');
     const [compact, ...sizes] = await drawings(page.locator('#identity .identity-sizes img'));
     assert.deepEqual(sizes.map(image => image.width).sort(), [16, 16, 24, 24, 32, 32]);
     assert.ok(sizes.every(image => image.width === image.height &&
       image.width === image.nativeWidth && image.height === image.nativeHeight));
-    await checkArtwork(compact, 'cbaef70623ee6ebba1d407340fae0584b51c3407b4a7bfc191c64950c808ae4b');
+    await checkArtwork(compact, 'f9ff498c814ba07f772555f5ffca6f7275848801f98eb640db4d0b90d33d2298');
     assert.equal(compact.height, 20);
     const header = page.getByRole('link', { name: 'Stemma', exact: true }).locator('svg');
     assert.equal(await header.getAttribute('viewBox'), '0 0 387 128');
