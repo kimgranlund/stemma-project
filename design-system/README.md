@@ -35,6 +35,7 @@ The last command prints the commit and a command to serve the result. Run that c
 | What happens after a reply? | [Controls](index.html#controls) | [Presence](../src/ui/presence.js), [cell styles](../src/app.css) | Simulate an edit, end the reply, undo |
 | How does Apply change under the pointer? | [Fill comparison](index.html#trace) | [Button styles](../src/app.css), [colour checks](../src/ui/uiColors.js) | Compare Rest, Hover and Held in all four appearances |
 | What gets stored after Tab? | [Coordinates](index.html#coordinates) | [Selection](../src/ui/inspector.js), [Info](../src/ui/infoPanel.js) | Compare blank, incomplete and explicit zero edits in independent sessions |
+| What happens if I delete a zero pair? | [Kerning](./?kerning=zero#kerning) | [Kerning pane](../src/ui/panels/kerning.js), [Proof](../src/ui/sceneViews.js) | Delete v o, hide kerning and undo the deletion |
 | Where is a value used? | [Inventory](index.html#inventory) | [Manifest](../src/ui/uiManifest.js), [reference scan](inventory.js) | Search by token or use and inspect the source |
 | How do I use the Stemma mark? | [Logo and wordmark](index.html#identity) | [Two peaks](identity.js), [decision](../docs/design/ui-components.md) | [Rendered sizes and SVG downloads](identity-check.mjs) |
 | What can carry into an identity? | [Origins](index.html#origins) | [Layout](../docs/design/screen-layout.md), [colour](../docs/design/ui-colors.md), [Noise study](../docs/design/noise-ui-study.md) | Check original scope before reusing a visual choice |
@@ -88,6 +89,14 @@ Open [the two edits](./?spacing=all.light.result#spacing) to compare Bold n afte
 [Start on the original outlines](./?spacing=all.light.start#spacing) and try the L fields, or [replay with All masters off](./?spacing=single.light.result#spacing). Each sample mounts the editor’s Spacing pane with its own temporary font and Undo history. Changing scope affects future edits. Replay both resets both histories and applies the two edits in that scope. The exercise link records scope, proof master and starting preset. Manual edits stay local.
 
 [Guide checks](spacing-check.mjs) cover layout, links and independent edits. [Editor checks](spacing-host-check.mjs) compare the fields, stored metrics, outlines, repeated advances and Undo with the running editor.
+
+## Kerning
+
+Open [the original pair](./?kerning=start#kerning) and choose either numbered v o gap to inspect the winning row. Choose the same gap again to clear it. Each line targets its own master. The two occurrences share one record. The [sample](kerning.js) creates groups and pairs before opening an independent editor session, so Undo stops at the starting font.
+
+Compare [zero](./?kerning=zero#kerning), [deleted](./?kerning=delete#kerning) and [Proof off](./?kerning=off#kerning). Loading a preset replays the steps up to that point, including the zero before deletion. Reset returns to the original pair. Copy example link shares the preset, without local edits or a project.
+
+[Guide checks](kerning-check.mjs) exercise both masters, presets, selection, focus and reset. [Editor checks](kerning-host-check.mjs) compare the winning records, drawn paths and origins, total advances and edit counts against the real Proof scene.
 
 ## Type tools
 

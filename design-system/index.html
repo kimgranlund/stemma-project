@@ -25,6 +25,7 @@
   <link rel="stylesheet" href="states.css">
   <link rel="stylesheet" href="keys.css">
   <link rel="stylesheet" href="spacing.css">
+  <link rel="stylesheet" href="kerning.css">
   <link rel="stylesheet" href="materials.css">
   <link rel="stylesheet" href="ownership.css">
   <link rel="stylesheet" href="surfaces.css">
@@ -37,7 +38,7 @@
       <a class="name" href="#top">Stemma</a>
       <nav aria-label="On this page">
         <a href="#proposal">Proposal</a><a href="#type-tools">Type tools</a><a href="#colour">Colour</a><a href="#ownership">Ownership</a><a href="#surfaces">Surfaces</a><a href="#type">Type &amp; space</a>
-        <a href="#kit">Library</a><a href="#states">States</a><a href="#keys">Keys</a><a href="#spacing">Spacing</a><a href="#controls">Controls</a><a href="#coordinates">Coordinates</a><a href="#inventory">Inventory</a><a href="#evidence">Evidence</a><a href="#identity">Identity</a><a href="#materials">Materials</a><a href="#origins">Origins</a>
+        <a href="#kit">Library</a><a href="#states">States</a><a href="#keys">Keys</a><a href="#spacing">Spacing</a><a href="#kerning">Kerning</a><a href="#controls">Controls</a><a href="#coordinates">Coordinates</a><a href="#inventory">Inventory</a><a href="#evidence">Evidence</a><a href="#identity">Identity</a><a href="#materials">Materials</a><a href="#origins">Origins</a>
       </nav>
       <label>Theme <select id="theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
       <a href="../">Open editor</a>
@@ -194,7 +195,7 @@
         <p>Pick a family and try a control on a sample font. Switch starting states or copy a link to the example.</p>
       </div>
       <div id="kit-demo"></div>
-      <div class="sources"><a href="#states">Compare states</a><a href="#spacing">Try All masters</a><a href="#controls">Control inspector</a><a href="#coordinates">Coordinate tests</a><a href="kit.js">Sheet source</a><a href="kit-check.mjs">Library checks</a></div>
+      <div class="sources"><a href="#states">Compare states</a><a href="#spacing">Try All masters</a><a href="#kerning">Edit a pair</a><a href="#controls">Control inspector</a><a href="#coordinates">Coordinate tests</a><a href="kit.js">Sheet source</a><a href="kit-check.mjs">Library checks</a></div>
     </section>
 
     <section id="states" aria-labelledby="states-title">
@@ -253,7 +254,45 @@
         <p><b>Try the fields.</b> Reset both, then follow each heading in the L field. Up and Down nudge by one unit. Shift makes it ten. Enter sets a value. Escape or leaving the field cancels a draft.</p>
       </div>
       <p data-sp-message role="status"></p>
-      <div class="sources"><a href="#keys">Keyboard examples</a><a href="#coordinates">Coordinate fields</a><a href="../src/ui/panels/spacing.js">Spacing pane</a><a href="../src/ui/panels/spacingModel.js">Master values</a><a href="spacing-host-check.mjs">Editor comparison</a></div>
+      <div class="sources"><a href="#kerning">Edit a pair</a><a href="#keys">Keyboard examples</a><a href="#coordinates">Coordinate fields</a><a href="../src/ui/panels/spacing.js">Spacing pane</a><a href="../src/ui/panels/spacingModel.js">Master values</a><a href="spacing-host-check.mjs">Editor comparison</a></div>
+    </section>
+
+    <section id="kerning" aria-labelledby="kerning-title">
+      <div class="kicker">04 / Kerning</div>
+      <div class="heading">
+        <h2 id="kerning-title">What does zero mean?</h2>
+        <p>Set the Bold <b>v o</b> pair to 0 and press Enter. Then delete that row. Each gap closes by 80 units as the group value takes over.</p>
+      </div>
+      <div class="state-bar">
+        <label>Load example
+          <select data-kr-preset>
+            <option value="start">Start at −30</option>
+            <option value="zero">Enter 0</option>
+            <option value="delete">Delete pair</option>
+            <option value="off">Proof off</option>
+          </select>
+        </label>
+        <button class="split-toggle" data-kr-toggle aria-pressed="true">Proof kerning</button>
+        <span><b data-kr-edits>0</b> <span data-kr-unit>edits</span></span>
+        <button data-kr-undo disabled>Undo</button>
+        <button data-kr-reset>Reset</button>
+        <button data-kr-copy>Copy example link</button>
+      </div>
+      <div class="kr-board">
+        <div class="kr-proofs"></div>
+        <div class="kr-editor">
+          <h3 data-kr-title></h3>
+          <div class="kr-pane"></div>
+        </div>
+      </div>
+      <p class="kr-result" role="status"></p>
+      <div class="kr-help">
+        <p><b>Pick a gap.</b> Choose 1 or 2 beneath either line to edit that master. Both gaps use the same pair. The grey rule marks the unkerned advance. The blue rule marks the current advance.</p>
+        <p><b>Compare with Proof off.</b> Turn off Proof kerning to hide the adjustments in both lines. The winning rows stay in the font. Undo steps through edits only.</p>
+      </div>
+      <p class="kr-note">This temporary font starts with a group pair of −40 in Light and −80 in Bold, plus one Bold exception of −30. Loading an example replaces any edits. Links reopen the chosen example.</p>
+      <p class="kr-notice" role="status"></p>
+      <div class="sources"><a href="#spacing">Spacing fields</a><a href="../src/ui/panels/kerning.js">Kerning pane</a><a href="../src/core/kerning.js">Pair priority</a><a href="../src/ui/sceneViews.js">Proof layout</a><a href="kerning-host-check.mjs">Editor comparison</a></div>
     </section>
 
     <section id="controls" aria-labelledby="controls-title">
