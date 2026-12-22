@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { registry } from '../src/kernel/index.js';
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -169,6 +170,20 @@ test('a checkpoint recorded before format 2.0 still matches an unchanged glyph',
   rec.masters['m-light'] = 'f'.repeat(64);
   legacy[objectPath('f'.repeat(64))] = legacy[objectPath(snap['m-light'].legacyHash)];
   assert.deepEqual((await planRestore(font, checkpoint, read)).changed, ['n'], 'a hash that matches neither spelling still counts as changed');
+});
+
+test('restoring a checkpoint puts back glyphs that have taken each other\'s names since, and loses none', async () => {
+  for (const to of [{ n: 'o', o: 'n' }, { n: 'o', o: 'v', v: 'n' }, { n: 'v', v: 'o', o: 'n' }, { n: 'o', o: 'x' }]) {
+    const font = createSampleFont();
+    ensureGlyphIds(font);
+    const { checkpoint, files } = await makeCheckpoint(font, { name: 'before' });
+    const was = Object.fromEntries(Object.values(font.glyphs).map((g) => [g.name, g.id]));
+    const now = { ...font, glyphs: Object.fromEntries(Object.values(font.glyphs).map((g) => { const name = /** @type {Record<string, string>} */ (to)[g.name] ?? g.name; return [name, { ...g, name }]; })) };
+    const plan = await planRestore(now, checkpoint, async (/** @type {string[]} */ paths) => new Map(paths.map((p) => [p, files[p]])));
+    assert.deepEqual(plan.renamed, Object.fromEntries(Object.entries(to).map(([a, b]) => [b, a])));
+    const { font: back } = registry.apply(now, { op: 'restoreGlyphs', args: plan.args });
+    assert.deepEqual(Object.fromEntries(Object.values(back.glyphs).map((g) => [g.name, g.id])), was, JSON.stringify(to));
+  }
 });
 
 test('restoring a checkpoint brings the system spec back, and clears one set since', async () => {

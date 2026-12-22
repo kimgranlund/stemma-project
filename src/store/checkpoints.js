@@ -170,7 +170,11 @@ export async function planRestore(font, checkpoint, readObjects) {
     const g = glyphFromObjects(texts, checkpoint.defaultMaster);
     g.id = gid;
     const now = byId.get(gid);
-    if (now && now.name !== rec.name) { glyphs[now.name] = null; renamed[now.name] = rec.name; }
+    if (now && now.name !== rec.name) {
+      // Names may have changed places since: the name it leaves can be one another glyph takes back.
+      if (!Object.hasOwn(glyphs, now.name)) glyphs[now.name] = null;
+      renamed[now.name] = rec.name;
+    }
     glyphs[rec.name] = g;
     (now ? changed : created).push(rec.name);
   }
