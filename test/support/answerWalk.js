@@ -55,11 +55,13 @@ export function walk(seed, { session: s, turnMarks, names }) {
       if (ring) { said.push(`${name} ${ring}`); asked.ringed++; }
       const applied = s.state.undoStack.includes(step);
       const since = moves.filter((m) => m.turn >= from);
-      const first = since[0]?.action, last = since.at(-1)?.action;
+      const last = since.at(-1)?.action;
+      // The first answer to move it, leaving out one that ended its own moves the other way than it began them.
+      const first = [...new Set(since.map((m) => m.turn))].map((t) => since.filter((m) => m.turn === t)).find((of) => of[0].action === of.at(-1)?.action)?.[0].action;
       let must = null; // whether the ring must be there, or null where only one side of the rule speaks
       if (!from) must = false;
       else if (made >= from) must = applied; // an answer's own edit is its change while it is applied, whoever put it back
-      else if (!since.length || first !== last) { must = false; asked.nothing++; } // the answers together left it as they found it
+      else if (!first || first !== last) { must = false; asked.nothing++; } // the answers together left it as they found it
       else if (applied !== (last === 'redo')) must = false; // the person has moved it away
       else {
         const lately = since.filter((m) => m.turn === since.at(-1)?.turn);

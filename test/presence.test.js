@@ -290,7 +290,24 @@ test("the person's own undo or redo marks nothing where the answers together cha
   assert.deepEqual([marked(b), lines(b)], [[], []], 'made in between, undone, redone, then undone by the person');
 });
 
-test('nor where the person moves a step while an answer runs', async () => {
+test('an answer that put a step back itself is not the first to move it (Kim, #751)', async () => {
+  const s = fresh();
+  await runCommand(s, 'edit setWidth width=590 -- Mine');
+  await chatOf(s, [[undo], [redo], []]).send('take it back, no, keep it, and ask');
+  assert.deepEqual(marked(s), [], 'undone and redone by one answer');
+  s.tools.history('undo');
+  await chatOf(s, [[redo], []]).send('Answer to $q1: 1. Keep it', card);
+  assert.deepEqual(marked(s), [idOf(s, 'n')], 'the person undid it, and the next answer brought it back');
+  const r = fresh();
+  await runCommand(r, 'edit setWidth width=590 -- Mine');
+  r.tools.history('undo');
+  await chatOf(r, [[redo], [undo], []]).send('bring it back, no, leave it, and ask');
+  r.tools.history('redo');
+  await chatOf(r, [[undo], []]).send('Answer to $q1: 1. Without', card);
+  assert.deepEqual(marked(r), [idOf(r, 'n')], 'the reverse');
+});
+
+test('no mark where the person moves a step while an answer runs', async () => {
   const s = fresh();
   await runCommand(s, 'edit setWidth width=590 -- Mine');
   await chatOf(s, [[undo], []]).send('take it back, and ask');

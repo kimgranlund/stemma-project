@@ -64,7 +64,8 @@ export function answerSteps(state, turn) {
 /**
  * The steps that hold what the answers from one to the newest changed together, by answer: answerSteps' without those
  * the first of these answers to move them found as they are now. A step one answer undid and a later one redid is no
- * change, nor is one that an answer made and a later one undid.
+ * change, nor is one that an answer made and a later one undid. An answer that moved a step and put it back itself is
+ * not the first to move it.
  * @template {TurnStep} T
  * @param {TurnStacks<T> & { turns?: number }} state
  * @param {number} from the first answer's number
@@ -72,9 +73,21 @@ export function answerSteps(state, turn) {
  */
 export function stepsSince(state, from) {
   const turns = Array.from({ length: (state.turns ?? 0) - from + 1 }, (_, i) => from + i);
-  /** @type {Map<T, 'undo' | 'redo'>} each moved step's first move: undone by it, the step was applied before it */
+  /** @type {{ entry: T, turn: number, first: 'undo' | 'redo', last: 'undo' | 'redo' }[]} what each answer did to each step, in order */
+  const moves = [];
+  /** @type {Map<T, typeof moves[number]>} */
+  const latest = new Map();
+  for (const { turn, entry, action } of state.turnMoved ?? []) {
+    if (turn < from) continue;
+    const move = latest.get(entry);
+    if (move?.turn === turn) { move.last = action; continue; }
+    const next = { entry, turn, first: action, last: action };
+    latest.set(entry, next);
+    moves.push(next);
+  }
+  /** @type {Map<T, 'undo' | 'redo'>} each step's first move by an answer that did not put it back itself: undone by it, the step was applied before it */
   const first = new Map();
-  for (const m of state.turnMoved ?? []) if (m.turn >= from && !first.has(m.entry)) first.set(m.entry, m.action);
+  for (const m of moves) if (m.first === m.last && !first.has(m.entry)) first.set(m.entry, m.first);
   const madeSince = (/** @type {T} */ e) => (e.turn ?? e.proposedIn ?? 0) >= from;
   return new Map(turns.map((turn) => {
     const { own, accepted, undid, redid } = answerSteps(state, turn);
