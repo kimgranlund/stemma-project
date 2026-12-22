@@ -64,6 +64,8 @@ const CORNER = 40; // degrees: a cap's corners turn this much, measured over rea
  *   every outline sample (centres cx, cy and radii r), whose union is the ink, for a caller that checks what its strokes cover
  */
 export function skeletonOf(paths, { spacing, reach, blunt = false }) {
+  // A point at infinity has no end of samples on the way to it (#737). One that is not a number gives none, and is passed over.
+  if (paths.some((path) => path.points.some((/** @type {Vec} */ p) => Math.abs(p.x) === Infinity || Math.abs(p.y) === Infinity))) return { reason: 'a node or handle has an infinite coordinate, so there is no stroke to follow' };
   const S = sampleLoops(paths, spacing);
   if (S.n < 8) return { reason: 'the shape is too small to follow' };
   const B = balls(S);

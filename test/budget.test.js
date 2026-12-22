@@ -25,24 +25,33 @@ const BUDGET_MS = 4;
 const RING_FLOW_MS = 6;
 const median = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
 
-test('a drag frame on a glyph with live ink traps redraws the treated outline inside the budget', async () => {
+/**
+ * Hold a frame to its limit, and print its time whether or not it passes, so that CI's log shows how close each comes (#737).
+ * @param {{ diagnostic: (message: string) => void }} t @param {string} what @param {number} ms the median @param {number} [budget]
+ */
+function inside(t, what, ms, budget = BUDGET_MS) {
+  t.diagnostic(`${what} took ${ms.toFixed(2)} ms a frame, held to ${budget} ms`);
+  assert.ok(ms < budget, `${what} took ${ms.toFixed(2)} ms a frame (median), over the ${budget} ms budget`);
+}
+
+test('a drag frame on a glyph with live ink traps redraws the treated outline inside the budget', async (t) => {
   const s = createSession({ font: createSampleFont(), glyph: 'n' });
   await s.tools.apply('inkTrap', 'n / all >> corner[concave][turnAngle>=80]', { depth: '0.5stem' });
   const master = s.state.master;
   assert.ok(s.layer.treatments?.length, 'the n carries live traps');
   // What a drag does each frame: one op on the layer, then the live outline of the result.
   const ms = frameMedian(s.layer, (i) => ({ op: 'moveNodes', args: { ids: ['n2'], dx: i % 2 ? -1 : 1, dy: 0 } }), (layer) => assert.ok(s.live(layer, master).layer.paths.length));
-  assert.ok(ms < BUDGET_MS, `live ink traps took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
+  inside(t, 'live ink traps', ms);
 });
 
-test('a drag frame on a glyph with live round corners and chamfers redraws the treated outline inside the budget', async () => {
+test('a drag frame on a glyph with live round corners and chamfers redraws the treated outline inside the budget', async (t) => {
   const s = createSession({ font: createSampleFont(), glyph: 'n' });
   await s.tools.apply('roundCorner', 'n / all >> corner[convex]', { radius: '0.25stem' });
   await s.tools.apply('chamfer', 'n / all >> corner[concave]', { length: 5 });
   const master = s.state.master;
   assert.equal(s.layer.treatments?.length, 8, 'the n carries six round corners and two chamfers');
   const ms = frameMedian(s.layer, (i) => ({ op: 'moveNodes', args: { ids: ['n2'], dx: i % 2 ? -1 : 1, dy: 0 } }), (layer) => assert.equal(s.live(layer, master).applied.length, 8));
-  assert.ok(ms < BUDGET_MS, `live round corners and chamfers took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
+  inside(t, 'live round corners and chamfers', ms);
 });
 
 /**
@@ -66,7 +75,7 @@ function frameMedian(layer, op, redraw) {
   return medianFrame((i) => (layer = registry.apply(layer, typeof op === 'function' ? op(i) : op).layer), redraw);
 }
 
-test('a drag frame on a glyph with live serifs redraws the treated outline inside the budget', async () => {
+test('a drag frame on a glyph with live serifs redraws the treated outline inside the budget', async (t) => {
   const s = createSession({ font: createSampleFont(), glyph: 'n' });
   await s.tools.apply('serif');
   await runCommand(s, 'accept'); // the first serifs on an untagged glyph come as a proposal with its ending tags
@@ -75,10 +84,10 @@ test('a drag frame on a glyph with live serifs redraws the treated outline insid
   // Back and forth, so the stem never collapses and both serifs stay placed on every frame.
   const ms = frameMedian(s.layer, (i) => ({ op: 'moveNodes', args: { ids: ['n2'], dx: i % 2 ? -1 : 1, dy: 0 } }), (layer) => s.live(layer, master));
   assert.equal(s.live(registry.apply(s.layer, { op: 'moveNodes', args: { ids: ['n2'], dx: 1, dy: 0 } }).layer, master).applied.length, 2, 'both serifs are drawn on a moved frame');
-  assert.ok(ms < BUDGET_MS, `live serifs took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
+  inside(t, 'live serifs', ms);
 });
 
-test('a drag frame on a glyph with live rounded endings redraws the treated outline inside the budget', async () => {
+test('a drag frame on a glyph with live rounded endings redraws the treated outline inside the budget', async (t) => {
   const s = createSession({ font: createSampleFont(), glyph: 'n' });
   await s.tools.apply('roundEnding');
   await runCommand(s, 'accept'); // the first endings on an untagged glyph come as a proposal with their ending tags
@@ -86,20 +95,20 @@ test('a drag frame on a glyph with live rounded endings redraws the treated outl
   assert.ok(s.layer.treatments?.some((t) => t.type === 'roundEnding'), 'the n carries live rounded endings');
   // Back and forth, so the stem never collapses and both endings stay rounded on every frame.
   const ms = frameMedian(s.layer, (i) => ({ op: 'moveNodes', args: { ids: ['n2'], dx: i % 2 ? -1 : 1, dy: 0 } }), (layer) => assert.equal(s.live(layer, master).applied.length, 2));
-  assert.ok(ms < BUDGET_MS, `live rounded endings took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
+  inside(t, 'live rounded endings', ms);
 });
 
-test('a drag frame on an o filled with live lines redraws the lines inside the budget', async () => {
+test('a drag frame on an o filled with live lines redraws the lines inside the budget', async (t) => {
   const s = createSession({ font: createSampleFont(), glyph: 'o' });
   await runCommand(s, 'apply fillLines * --count 8');
   const master = s.state.master;
   assert.ok(s.layer.treatments?.some((t) => t.type === 'fillLines'), 'the o carries live lines');
   const node = s.layer.paths[0].points.find((p) => p.kind === 'node').id;
   const ms = frameMedian(s.layer, (i) => ({ op: 'moveNodes', args: { ids: [node], dx: i % 2 ? -1 : 1, dy: 0 } }), (layer) => assert.equal(s.live(layer, master).applied.length, 1));
-  assert.ok(ms < BUDGET_MS, `live lines took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
+  inside(t, 'live lines', ms);
 });
 
-test('a drag frame under live flow strands (#295) redraws them inside the budget', async () => {
+test('a drag frame under live flow strands (#295) redraws them inside the budget', async (t) => {
   const s = createSession({ font: createSampleFont(), glyph: 'n' });
   await runCommand(s, 'edit createGlyph glyph=I width=300 -- New I');
   await runCommand(s, 'edit [{"op":"addPath","glyph":"I","args":{"points":[[50,0],[250,0],[190,700],[110,700]],"closed":true},"allMasters":true}] -- Stem');
@@ -109,10 +118,10 @@ test('a drag frame under live flow strands (#295) redraws them inside the budget
   assert.ok(layer.treatments?.some((t) => t.type === 'fillLines'), 'the I carries live strands');
   const node = layer.paths[0].points.find((p) => p.kind === 'node').id;
   const ms = frameMedian(layer, (i) => ({ op: 'moveNodes', args: { ids: [node], dx: i % 2 ? -1 : 1, dy: 0 } }), (l) => assert.equal(s.live(l, master).applied.length, 1));
-  assert.ok(ms < BUDGET_MS, `live strands took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
+  inside(t, 'live strands', ms);
 });
 
-test('a drag frame under live flow strands through the n\'s junction (#295, slice 3) redraws them inside the budget', async () => {
+test('a drag frame under live flow strands through the n\'s junction (#295, slice 3) redraws them inside the budget', async (t) => {
   const s = createSession({ font: createSampleFont(), glyph: 'n' });
   await runCommand(s, 'apply fillLines n --pattern flow --count 6 --weight 4');
   const master = s.state.master;
@@ -120,7 +129,7 @@ test('a drag frame under live flow strands through the n\'s junction (#295, slic
   assert.equal(s.live(layer, master).applied.length, 1, 'the n carries live strands');
   const node = layer.paths[0].points.find((p) => p.kind === 'node').id;
   const ms = frameMedian(layer, (i) => ({ op: 'moveNodes', args: { ids: [node], dx: i % 2 ? -1 : 1, dy: 0 } }), (l) => assert.equal(s.live(l, master).applied.length, 1));
-  assert.ok(ms < BUDGET_MS, `live strands through a junction took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
+  inside(t, 'live strands through a junction', ms);
 });
 
 test('a drag frame under live flow strands in a later master whose path starts elsewhere (#727) redraws them inside the budget', async (t) => {
@@ -133,8 +142,7 @@ test('a drag frame under live flow strands in a later master whose path starts e
   assert.equal(layer.paths[0].points[0].id, 'n3');
   assert.equal(s.live(layer, master).applied.length, 1, 'the n carries live strands');
   const ms = frameMedian(layer, (i) => ({ op: 'moveNodes', args: { ids: ['n3'], dx: i % 2 ? -1 : 1, dy: 0 } }), (l) => assert.equal(s.live(l, master).applied.length, 1));
-  t.diagnostic(`live flow strands from another start: ${ms.toFixed(2)} ms a frame`);
-  assert.ok(ms < RING_FLOW_MS, `live strands from another start took ${ms.toFixed(2)} ms a frame (median), over the ${RING_FLOW_MS} ms budget`);
+  inside(t, 'live strands from another start', ms, RING_FLOW_MS);
 });
 
 test('a drag frame under live flow strands on many parts in a later master (#727), whose order is compared with the first\'s, redraws them inside the budget', async (t) => {
@@ -145,8 +153,7 @@ test('a drag frame under live flow strands on many parts in a later master (#727
   assert.equal(s.live(layer, master).applied.length, 1, 'the dashes carry live strands');
   const node = layer.paths[0].points[0].id;
   const ms = frameMedian(layer, (i) => ({ op: 'moveNodes', args: { ids: [node], dx: i % 2 ? -1 : 1, dy: 0 } }), (l) => assert.equal(s.live(l, master).applied.length, 1));
-  t.diagnostic(`live flow strands on 36 parts of a later master: ${ms.toFixed(2)} ms a frame`);
-  assert.ok(ms < BUDGET_MS, `live strands on 36 parts took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
+  inside(t, 'live strands on 36 parts', ms);
 });
 
 test('a drag frame under live concentric lines in a later master (#727), whose order is compared with the first\'s, redraws them inside the budget', async (t) => {
@@ -158,18 +165,17 @@ test('a drag frame under live concentric lines in a later master (#727), whose o
   assert.equal(s.live(layer, master).applied[0]?.contours, 24, 'the three parts carry four rings each');
   const node = layer.paths[0].points.find((/** @type {any} */ p) => p.kind === 'node').id;
   const ms = frameMedian(layer, (i) => ({ op: 'moveNodes', args: { ids: [node], dx: i % 2 ? -1 : 1, dy: 0 } }), (l) => assert.equal(s.live(l, master).applied.length, 1));
-  t.diagnostic(`live concentric lines on three parts of a later master: ${ms.toFixed(2)} ms a frame`);
-  assert.ok(ms < BUDGET_MS, `live concentric lines took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
+  inside(t, 'live concentric lines', ms);
 });
 
-test('a drag frame on an o hatched with live lines (#499) redraws them inside the budget', async () => {
+test('a drag frame on an o hatched with live lines (#499) redraws them inside the budget', async (t) => {
   const s = createSession({ font: createSampleFont(), glyph: 'o' });
   await runCommand(s, 'apply fillLines o --pattern hatch --angle 30');
   const master = s.state.master;
   assert.equal(s.live(s.layer, master).applied[0].pattern, 'hatch', 'the o carries a live hatch');
   const node = s.layer.paths[0].points.find((p) => p.kind === 'node').id;
   const ms = frameMedian(s.layer, (i) => ({ op: 'moveNodes', args: { ids: [node], dx: i % 2 ? -1 : 1, dy: 0 } }), (layer) => assert.equal(s.live(layer, master).applied.length, 1));
-  assert.ok(ms < BUDGET_MS, `a live hatch took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
+  inside(t, 'a live hatch', ms);
 });
 
 /**
@@ -190,7 +196,7 @@ async function hatchedTracedZero(args, mode = 'curves') {
   return s;
 }
 
-test('a drag frame on a traced zero with a live hatch (#499), its stem measured every frame, redraws inside the budget', async () => {
+test('a drag frame on a traced zero with a live hatch (#499), its stem measured every frame, redraws inside the budget', async (t) => {
   const s = await hatchedTracedZero('--angle 30');
   const master = s.state.master;
   const layer = s.font.glyphs.zero.layers[master];
@@ -198,10 +204,10 @@ test('a drag frame on a traced zero with a live hatch (#499), its stem measured 
   assert.ok(facts.stem > 0 && facts.lineCount > 20, `the zero is hatched by its stem (${JSON.stringify(facts)})`);
   const node = layer.paths[0].points.find((p) => p.kind === 'node').id;
   const ms = frameMedian(layer, (i) => ({ op: 'moveNodes', args: { ids: [node], dx: i % 2 ? -1 : 1, dy: 0 } }), (l) => assert.equal(s.live(l, master).applied.length, 1));
-  assert.ok(ms < BUDGET_MS, `a live hatch on a traced zero took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
+  inside(t, 'a live hatch on a traced zero', ms);
 });
 
-test('a drag frame on a traced zero hatched near the 120-line cap (#499), in stems, redraws inside the budget', async () => {
+test('a drag frame on a traced zero hatched near the 120-line cap (#499), in stems, redraws inside the budget', async (t) => {
   const s = await hatchedTracedZero('--angle 30 --step 0.055stem --weight 0.014stem');
   const master = s.state.master;
   const layer = s.font.glyphs.zero.layers[master];
@@ -209,10 +215,10 @@ test('a drag frame on a traced zero hatched near the 120-line cap (#499), in ste
   assert.ok(facts.lineCount > 100 && facts.lineCount <= 120, `${facts.lineCount} lines`);
   const node = layer.paths[0].points.find((p) => p.kind === 'node').id;
   const ms = frameMedian(layer, (i) => ({ op: 'moveNodes', args: { ids: [node], dx: i % 2 ? -1 : 1, dy: 0 } }), (l) => assert.equal(s.live(l, master).applied.length, 1));
-  assert.ok(ms < BUDGET_MS, `${facts.lineCount} live hatch lines on a traced zero took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
+  inside(t, `${facts.lineCount} live hatch lines on a traced zero`, ms);
 });
 
-test('a drag frame under a live inline on the n (#461) redraws it, its coverage and wall checks included, inside the budget', async () => {
+test('a drag frame under a live inline on the n (#461) redraws it, its coverage and wall checks included, inside the budget', async (t) => {
   const s = createSession({ font: createSampleFont(), glyph: 'n' });
   await runCommand(s, 'apply inline n');
   const master = s.state.master;
@@ -220,7 +226,7 @@ test('a drag frame under a live inline on the n (#461) redraws it, its coverage 
   assert.equal(s.live(layer, master).applied.length, 1, 'the n carries a live inline');
   const node = layer.paths[0].points.find((p) => p.kind === 'node').id;
   const ms = frameMedian(layer, (i) => ({ op: 'moveNodes', args: { ids: [node], dx: i % 2 ? -1 : 1, dy: 0 } }), (l) => assert.equal(s.live(l, master).applied.length, 1));
-  assert.ok(ms < BUDGET_MS, `a live inline took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
+  inside(t, 'a live inline', ms);
 });
 
 test('a drag frame on a large ring with two bars, under a live inline or flow strands (#529), redraws inside the budget', async (t) => {
@@ -246,9 +252,8 @@ test('a drag frame on a large ring with two bars, under a live inline or flow st
     assert.equal(s.live(layer, master).applied.length, 1, `the ring carries ${name}`);
     const node = layer.paths[0].points.find((/** @type {any} */ p) => p.kind === 'node').id;
     const ms = frameMedian(layer, (i) => ({ op: 'moveNodes', args: { ids: [node], dx: i % 2 ? -1 : 1, dy: 0 } }), (l) => assert.equal(s.live(l, master).applied.length, 1));
-    t.diagnostic(`${name}: ${ms.toFixed(2)} ms a frame`);
     const budget = command.includes('flow') ? RING_FLOW_MS : BUDGET_MS;
-    assert.ok(ms < budget, `${name} on a ring with two bars took ${ms.toFixed(2)} ms a frame (median), over the ${budget} ms budget`);
+    inside(t, `${name} on a ring with two bars`, ms, budget);
   }
 });
 
@@ -262,8 +267,7 @@ test('a drag frame on a ring that crosses itself, like an 8, under a live inline
   assert.equal(s.live(layer, master).applied.length, 1, 'the hourglass carries a live inline');
   const node = layer.paths[0].points[0].id;
   const ms = frameMedian(layer, (i) => ({ op: 'moveNodes', args: { ids: [node], dx: i % 2 ? -1 : 1, dy: 0 } }), (l) => assert.equal(s.live(l, master).applied.length, 1));
-  t.diagnostic(`a live inline on a ring that crosses itself: ${ms.toFixed(2)} ms a frame`);
-  assert.ok(ms < BUDGET_MS, `a live inline on a ring that crosses itself took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
+  inside(t, 'a live inline on a ring that crosses itself', ms);
 });
 
 test('a drag frame under a live inline run through its ends (#519), on the n and on a ring with a tab, in either master, redraws inside the budget', async (t) => {
@@ -276,8 +280,7 @@ test('a drag frame under a live inline run through its ends (#519), on the n and
     for (const m of s.font.masters) {
       const layer = s.font.glyphs[g].layers[m.id], node = layer.paths[0].points.find((p) => p.kind === 'node').id;
       const ms = frameMedian(layer, (i) => ({ op: 'moveNodes', args: { ids: [node], dx: i % 2 ? -1 : 1, dy: 0 } }), (l) => assert.equal(s.live(l, m.id).applied.length, 1));
-      t.diagnostic(`${g} ${m.name}: ${ms.toFixed(2)} ms`);
-      assert.ok(ms < BUDGET_MS, `an inline through the ends of the ${g} in ${m.name} took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
+      inside(t, `an inline through the ends of the ${g} in ${m.name}`, ms);
     }
   }
 });
@@ -290,8 +293,7 @@ test('a frame of a later master whose inline is read again to follow the first, 
     const layers = { Light: layer(first, 'Light'), Bold: layer(second, 'Bold') };
     const frame = (/** @type {number} */ i) => { const l = structuredClone(layers.Bold); l.paths[0].points[0].x -= i / 100; return l; };
     const ms = medianFrame(frame, (l) => assert.equal(!inline.plan(l, 'shape:*', { width: 12 }, { unitsPerEm: 1000, glyphs: { g: { name: 'b', layers: { ...layers, Bold: l } } }, master: { id: 'Bold', name: 'Bold' } }).reason, drawn, what));
-    t.diagnostic(`${what}: ${ms.toFixed(2)} ms`);
-    assert.ok(ms < BUDGET_MS, `a later master that ${what} took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
+    inside(t, `a later master that ${what}`, ms);
   }
 });
 
@@ -305,8 +307,7 @@ test('a frame of a width scrub under a live inline (#700), in the first master a
       // Every frame has a new width, so the first master's drawing is never one already kept.
       const frame = (/** @type {number} */ i) => { const l = structuredClone(layer); l.treatments[0].params.width = `${(0.1 + i * 0.0005).toFixed(4)}stem`; return l; };
       const ms = medianFrame(frame, (l) => assert.equal(s.live(l, m.id).applied.length, 1));
-      t.diagnostic(`${end}, ${m.name}: ${ms.toFixed(2)} ms`);
-      assert.ok(ms < BUDGET_MS, `a width scrub in ${m.name}, end ${end}, took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
+      inside(t, `a width scrub in ${m.name}, end ${end},`, ms);
     }
     s.tools.history('undo');
   }
@@ -324,22 +325,21 @@ test('a frame of a width scrub at the far corner of a 2×2 grid, and in the fart
     const m = s.font.masters.at(-1), layer = s.font.glyphs.n.layers[m.id];
     const frame = (/** @type {number} */ i) => { const l = structuredClone(layer); l.treatments[0].params.width = `${(0.1 + i * 0.0005).toFixed(4)}stem`; return l; };
     const ms = medianFrame(frame, (l) => assert.equal(s.live(l, m.id).applied.length, 1));
-    t.diagnostic(`${m.name}: ${ms.toFixed(2)} ms`);
-    assert.ok(ms < BUDGET_MS, `a width scrub in ${m.name} took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
+    inside(t, `a width scrub in ${m.name}`, ms);
   }
 });
 
-test('a drag frame on a glyph with a live corner component redraws the fitted profile inside the budget', async () => {
+test('a drag frame on a glyph with a live corner component redraws the fitted profile inside the budget', async (t) => {
   const s = createSession({ font: profileFont(), glyph: 'F' });
   const r = await s.tools.apply('cornerComponent', ['F/Light/p1/n2'], { source: '_corner.round', scaleX: 1.5, scaleY: 1 });
   assert.equal(r.corners, 1);
   const master = 'm-light';
   const layer = s.font.glyphs.F.layers[master];
   const ms = frameMedian(layer, (i) => ({ op: 'moveNodes', args: { ids: ['n2'], dx: i % 2 ? -1 : 1, dy: 0 } }), (l) => assert.equal(s.live(l, master).applied.length, 1));
-  assert.ok(ms < BUDGET_MS, `a live corner component took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
+  inside(t, 'a live corner component', ms);
 });
 
-test('a frame that drags a smart component redraws its placements and hit-tests them inside the budget', async () => {
+test('a frame that drags a smart component redraws its placements and hit-tests them inside the budget', async (t) => {
   const store = createProjectStore(createMemoryFS());
   const r = await store.importGlyphs({ bytes: await readFile(fileURLToPath(new URL('fixtures/glyphs/GlyphsUnitTestSans3.glyphs', import.meta.url))), fileName: 'GlyphsUnitTestSans3.glyphs' });
   const s = createSession({ font: r.font, glyph: 'm' });
@@ -349,10 +349,10 @@ test('a frame that drags a smart component redraws its placements and hit-tests 
   // hit test the next press reads; the m has three smart placements.
   const ms = frameMedian(s.font.glyphs.m.layers[master], (i) => ({ op: 'moveComponent', args: { id: 'c1', dx: i % 2 ? -1 : 1, dy: 0 } }),
     (layer) => { const drawn = s.live(layer, master).layer; assert.ok(drawn.paths.length); hitComponent(drawn, { x: 100, y: 200 }, 4); });
-  assert.ok(ms < BUDGET_MS, `a component drag took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
+  inside(t, 'a component drag', ms);
 });
 
-test('a frame that slides a smart component\'s value redraws the interpolated part inside the budget', async () => {
+test('a frame that slides a smart component\'s value redraws the interpolated part inside the budget', async (t) => {
   const store = createProjectStore(createMemoryFS());
   const r = await store.importGlyphs({ bytes: await readFile(fileURLToPath(new URL('fixtures/glyphs/GlyphsUnitTestSans3.glyphs', import.meta.url))), fileName: 'GlyphsUnitTestSans3.glyphs' });
   const s = createSession({ font: r.font, glyph: 'h' });
@@ -363,10 +363,10 @@ test('a frame that slides a smart component\'s value redraws the interpolated pa
     s.tools.edit([{ op: 'setComponentValues', args: { id: stem.id, values: { height: 40 + (i % 40) } } }], { glyph: 'h', why: 'slide' });
     return s.font.glyphs.h.layers[master];
   }, (layer) => assert.ok(componentPaths(layer, s.font).length));
-  assert.ok(ms < BUDGET_MS, `a smart component took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
+  inside(t, 'a smart component', ms);
 });
 
-test('checking that masters of 3,000 corners pair up (#525) fits the budget: four in step, or one from another start', () => {
+test('checking that masters of 3,000 corners pair up (#525) fits the budget: four in step, or one from another start', (t) => {
   // A structural edit checks the glyph in view; corners alone give a search nothing to reject a start by.
   const corners = (wide) => Array.from({ length: 3000 }, (_, i) => {
     const a = (2 * Math.PI * i) / 3000, d = 200 + 60 * Math.sin(5 * a) + ((i * 7919) % 13);
@@ -378,6 +378,6 @@ test('checking that masters of 3,000 corners pair up (#525) fits the budget: fou
   const inStep = { light, regular: layer(corners(1.05)), bold: layer(bold), black: layer(corners(1.2)) };
   for (const [name, layers, found] of /** @type {const} */ ([['four in step', inStep, 0], ['one from another start', moved, 1]])) {
     const ms = medianFrame(() => layers, (l) => assert.equal(checkCompatibility(l).length, found));
-    assert.ok(ms < BUDGET_MS, `${name}: ${ms.toFixed(2)} ms (median), over the ${BUDGET_MS} ms budget`);
+    inside(t, `checking masters of 3,000 corners, ${name},`, ms);
   }
 });

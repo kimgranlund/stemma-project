@@ -193,3 +193,11 @@ test('strokeWidthOf reads the upper quartile, not the median, and caps its grid 
   assert.ok(Math.abs(w - 2) < 0.05, `the 128 grid reads the hairline: ${w}`);
   assert.equal(g.strokeWidthOf([[{ x: 0, y: 0 }, { x: 10, y: 0 }]]), 0, 'a shape with no area');
 });
+
+test('#737: a point\'s side of a line is positive on its left, negative on its right, and nought on it', () => {
+  // The fold sweep asks for a strict change of side; a shared end is on the line, so it is never a crossing.
+  assert.ok(g.sideOf(0, 0, 10, 0, 3, 2) > 0);
+  assert.ok(g.sideOf(0, 0, 10, 0, 3, -2) < 0);
+  assert.equal(g.sideOf(0, 0, 10, 0, 10, 0), 0);
+  assert.equal(g.sideOf(0, 0, 10, 0, 3, 2), -g.sideOf(10, 0, 0, 0, 3, 2));
+});

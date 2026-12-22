@@ -20,7 +20,7 @@
 // instead (skeleton.js), and branchStrands spreads strands along each of its branches the same
 // way, from that branch's lines across (slice 3).
 
-import { polygonArea, pointInPolygon, cubicAt, lineIntersection, round2 as round } from '../core/geometry.js';
+import { polygonArea, pointInPolygon, cubicAt, lineIntersection, segmentsCross, round2 as round } from '../core/geometry.js';
 import { segmentsOf, segmentCubic } from '../core/model.js';
 
 /** @import { Vec } from '../core/types.js' */
@@ -411,11 +411,7 @@ function leaves(a, b, poly) {
   const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
   if (!pointInPolygon(mid, poly)) return true;
   const e = 1e-3, p = { x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e }, q = { x: b.x + (a.x - b.x) * e, y: b.y + (a.y - b.y) * e };
-  const side = (/** @type {Vec} */ u, /** @type {Vec} */ v, /** @type {Vec} */ w) => (v.x - u.x) * (w.y - u.y) - (v.y - u.y) * (w.x - u.x);
-  for (let i = 0, n = poly.length; i < n; i++) {
-    const c = poly[i], d = poly[(i + 1) % n];
-    if (side(p, q, c) * side(p, q, d) < 0 && side(c, d, p) * side(c, d, q) < 0) return true;
-  }
+  for (let i = 0, n = poly.length; i < n; i++) if (segmentsCross(p, q, poly[i], poly[(i + 1) % n])) return true;
   return false;
 }
 

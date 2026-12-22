@@ -1353,7 +1353,7 @@ function planTrims(masters, sign, kinds, free, closed = false) {
 function applyTrims(segs, sign, half, ends, ranges, kinds, dropped, closed, count) {
   const n = segs.length, kept = segs.map((_, k) => k).filter((k) => !dropped.has(k));
   count.dropped += dropped.size;
-  const sideOf = (/** @type {number} */ k) => exactSide(segs[k], sign, half[segs[k].a], half[segs[k].b]);
+  const exactOf = (/** @type {number} */ k) => exactSide(segs[k], sign, half[segs[k].a], half[segs[k].b]);
   /** @type {StrokeRegion | null} */
   let region = null;
   for (let i = 0; i < (closed ? kept.length : kept.length - 1); i++) {
@@ -1361,7 +1361,7 @@ function applyTrims(segs, sign, half, ends, ranges, kinds, dropped, closed, coun
     if (kinds[a] !== 'trim') continue;
     ends[a].aim = ends[b].aim = undefined; // a tip is the whole piece's
     const across = b !== (a + 1) % n, smooth = !across && Math.abs(signedTurn(tangent(segs[a].c, 1), tangent(segs[b].c, 0))) < SMOOTH_TURN;
-    const A = sideOf(a), B = sideOf(b);
+    const A = exactOf(a), B = exactOf(b);
     /** The pieces dropped between a and b, in order. @type {number[]} */
     const between = [];
     for (let k = (a + 1) % n; k !== b; k = (k + 1) % n) between.push(k);
@@ -1369,7 +1369,7 @@ function applyTrims(segs, sign, half, ends, ranges, kinds, dropped, closed, coun
     const bound = () => {
       region ??= strokeRegion(segs, half);
       const h = Math.max(half[segs[a].b], ...between.map((k) => half[segs[k].b]));
-      return { reach: CUT_REACH * h, ink: region.ink, mid: between.flatMap((k) => sideSamples(sideOf(k), 0, 1)) };
+      return { reach: CUT_REACH * h, ink: region.ink, mid: between.flatMap((k) => sideSamples(exactOf(k), 0, 1)) };
     };
     const cut = (!across && offsetCrossing(A, ranges[a], B, ranges[b], 'fold')) || (smooth ? null : offsetCrossing(A, ranges[a], B, ranges[b], 'any', bound()));
     if (cut) {
@@ -1457,7 +1457,7 @@ export function expandStroke(skeleton, { widths, cap = ['butt', 'butt'], join = 
   /** Joins trimmed at a fold, pieces dropped, trims drawn without a crossing in this master, and trimmed pieces kept shorter than DROP. */
   const folds = { trimmed: 0, dropped: 0, missed: 0, short: 0 };
   /** @param {number} sign @param {'left' | 'right'} side */
-  const sideOf = (sign, side) => {
+  const piecesOf = (sign, side) => {
     const ends = segs.map((seg, k) => offsetEnds(seg, sign, half[seg.a], half[seg.b], freeOf(thePlan.free?.[side], k)));
     // Each piece's part of its skeleton segment, from ta to tb. An eased cap junction (easeAt): the side stops at A, short
     // of the cap, and a cubic carries the turn on to the extreme. The piece is the offset of the part of its skeleton
@@ -1511,7 +1511,7 @@ export function expandStroke(skeleton, { widths, cap = ['butt', 'butt'], join = 
       return [{ ...offsetSegment(subSegment(seg, ta, tb), sign, ha + (hb - ha) * ta, ha + (hb - ha) * tb, ends[k], clamps), seg, side, index: k }];
     });
   };
-  const L = sideOf(1, 'left'), R = sideOf(-1, 'right');
+  const L = piecesOf(1, 'left'), R = piecesOf(-1, 'right');
 
   /**
    * Points of one side: [[x, y, type]], joins applied; closed sides wrap.
