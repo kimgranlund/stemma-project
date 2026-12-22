@@ -92,12 +92,13 @@ export function namingOf(results) {
 
 /**
  * The steps with the glyphs they name followed to the names they have now, step by step. A name is followed until a step
- * of the proposal gives it to another glyph: from there on it means that glyph (#731).
+ * of the proposal gives it to another glyph: from there on it means that glyph (#731). Throws where two glyphs the
+ * proposal showed apart would land under one name.
  * @param {{ steps: readonly any[], naming: ReturnType<typeof namingOf> }} p
  * @param {ReadonlyMap<string, { now: string, id: string }>} renamedSince the glyphs renamed since the proposal was made, by the name it knows them by
  */
 function followSteps(p, renamedSince) {
-  const names = new Map(renamedSince);
+  const names = new Map(renamedSince), given = new Map(); // given: each name a step so far gave a glyph, and the name the proposal knows that glyph by
   const follow = (/** @type {string} */ name) => names.get(name)?.now ?? name;
   let fontStep = 0;
   return p.steps.flatMap((st) => {
@@ -110,15 +111,40 @@ function followSteps(p, renamedSince) {
     else if (st.op === 'createGlyph') next = [st];
     else if (st.op === 'restoreGlyphs') {
       // A record of the renamed glyph, or null to delete it, goes to its new name; another glyph's record takes the name as it is.
-      const glyphs = Object.fromEntries(Object.entries(st.args.glyphs ?? {}).map(([name, g]) => {
+      const put = new Map();
+      for (const [name, g] of Object.entries(st.args.glyphs ?? {})) {
         const at = names.get(name), same = at && (g === null || !g.id || g.id === at.id);
         if (!same) names.delete(name);
-        return [same ? at.now : name, g];
-      }));
-      next = [followStep({ ...st, args: { ...st.args, glyphs } }, follow)];
+        const target = same ? at.now : name;
+        if (put.get(target) ? g : (given.get(target) ?? name) !== name) throw taken(target);
+        if (g) given.set(target, name);
+        put.set(target, put.get(target) ?? g); // a record and a delete that come to one name: the record takes it
+      }
+      next = [followStep({ ...st, args: { ...st.args, glyphs: Object.fromEntries(put) } }, follow)];
     }
-    for (const name of [...created, ...moves.map(([, to]) => to)]) names.delete(name);
+    for (const name of [...created, ...moves.map(([, to]) => to)]) { names.delete(name); given.set(name, name); }
     return next;
+  });
+}
+
+/** Why an edit that waited no longer lands: the name means another glyph now. @param {string} name */
+const taken = (name) => new Error(`${name} is another glyph now`);
+
+/**
+ * A name among those to land where the edit, run again, would do to the glyph there what the proposal never showed: take
+ * it from the font or move it, or draw one of its own over a glyph it left alone. The designer has given that glyph the
+ * name since (#731).
+ * @param {{ before: Record<string, any>, after: Record<string, any> }} p @param {any} now the font @param {any} next the font after the edit @param {string[]} names
+ */
+function unshownLoss(p, now, next, names) {
+  const at = (/** @type {Record<string, any>} */ glyphs) => new Map(Object.entries(glyphs).filter(([, g]) => g?.id).map(([n, g]) => [g.id, n]));
+  const was = at(p.before), shown = at(p.after);
+  return names.find((n) => {
+    const id = glyphIdOf(now, n);
+    if (!id || (was.has(id) && !shown.has(id))) return false; // no glyph, or one it showed going
+    // It kept its place: drawn over where it changed and the glyph the proposal showed there is nowhere else, as one renamed since would be.
+    if (glyphIdOf(next, n) === id) return p.after[n] && !glyphNameOf(now, p.after[n].id) && next.glyphs[n] !== now.glyphs[n];
+    return !was.has(id) || glyphIdOf(next, /** @type {string} */ (shown.get(id))) !== id;
   });
 }
 
@@ -335,13 +361,15 @@ export function commitTools(shared) {
       if (rerun) {
         // The font changed while the proposal was open: run the whole edit again on it,
         // with the glyphs it names followed to their current names.
-        const steps = renamed ? followSteps(p, renamedSince) : p.steps;
         try {
+          const steps = renamed ? followSteps(p, renamedSince) : p.steps;
           const r = runStepsOnFont(registry, s.font, p.master, steps, { allMasters: p.allMasters, defaultGlyph: follow(p.defaultGlyph), viewDefault: p.viewDefault });
           after = diffGlyphs(s.font, r.font).after;
           // Whole: what it does to every glyph the font has now lands too, under the name it gives it, such as a composite
           // made meanwhile whose base it renames. Only a glyph it makes now and did not show is left out.
           if (!glyphs && !exceptGlyphs) names = [...new Set([...names, ...Object.keys(after).filter((n) => glyphNamed(s.font, n) || (after[n]?.id && glyphNameOf(s.font, after[n].id)))])];
+          const lost = unshownLoss(p, s.font, r.font, names);
+          if (lost) throw taken(lost);
           order = Object.keys(r.font.glyphs);
           mastersAfter = r.font.masters !== s.font.masters ? r.font.masters : null;
           meta = metaDiff(s.font, r.font);
