@@ -215,5 +215,6 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `prototype.js` | Reads the prototype snapshots in test/fixtures/prototype (written by scripts/export-prototype-fixtures.py) and turns their contours into our layers. |
 | `random.js` | Seeded random layers for property tests. |
 | `sse.js` | Build Messages API event streams by hand for tests: blocks in, SSE text or event objects out. |
+| `tempDirs.js` | Temporary folders that a test removes when it ends, also when it fails: `const dir = await tempDir('stemma-ci-')`. |
 
 <!-- end of generated part -->
