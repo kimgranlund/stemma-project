@@ -104,6 +104,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `modelTools.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/agent/toolOutput.js`. |
 | `move-speed.test.js` | Tests `src/kernel/index.js`, `src/core/compose.js`, `src/core/model.js`. |
 | `nameFeatures.test.js` | Features written from glyph names (src/core/nameFeatures.js): off by default, turned on with setFeaturesFromNames, compiled into the exported fonts and shaped by HarfBuzz, so each … |
+| `noOverwrite.test.js` | A save never writes one drawing over another's (#883, docs/design/stemma-project-folder.md, decision of 22 December 2026): a new or renamed master takes a UFO folder that nobody … |
 | `numeralBenchmark.test.js` | Offline pilot and frozen evaluation keys (#793). |
 | `numeralMapper.test.js` | English mapping in isolation (#820). |
 | `numeralRegistry.test.js` | Offline collection lifecycle (#794) through real session, save, open, label and extraction paths. |

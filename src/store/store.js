@@ -50,6 +50,8 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
 
   /** @type {{ id: string, base: string, font: any, known: ReturnType<typeof savedState> } | null} the project this store holds (remember) */
   let held = null;
+  /** Each project's font.project.ufoDirs as last saved here, since it was opened. @type {Map<string, Record<string, Record<string, string>>>} */
+  const ufoDirs = new Map();
   /** Hold a project's font as the page now holds it; returns the new base token, or undefined without remember. */
   function keep(id, font, known) {
     if (!remember) return undefined;
@@ -204,7 +206,7 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
      * glyph is the held one. Answers { stale: true } when this store does not hold that base.
      * full: compare every file on disk, whatever this store remembers of them.
      * Returns { projectId, root, written, removed, unchanged, manifest, glyphIds, unknownWords,
-     * compared, full, listed, base }: compared, full and listed as saveProject says; base names the font as saved.
+     * compared, full, listed, ufoDirs, base }: compared, full, listed and ufoDirs as saveProject says; base names the font as saved.
      * An error carries landed: true when what this save was writing is on disk, or will be once the project is
      * next opened or saved: it stopped after its journal was ready, or after the last file (#886).
      */
@@ -227,17 +229,27 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
       }
       const known = remember ? (held?.id === id ? held.known : savedState()) : null;
       if (full && known) { known.disk = null; known.listing = null; }
-      // Held while saving: a safe write replaces stemma.json by a rename, so for a moment it is not there.
+      // The masters' folders by the saves this store has made of the project, one that failed late or has not been
+      // answered yet included: the page's font may not say them (#883).
+      const kept = ufoDirs.get(id);
+      if (kept) {
+        const said = font.project?.ufoDirs ?? {};
+        font = { ...font, project: { ...font.project, ufoDirs: { ...said, ...Object.fromEntries(Object.entries(kept).map(([m, dirs]) => [m, { ...said[m], ...dirs }])) } } };
+      }
+      /** @type {{ landed: boolean, ufoDirs?: Record<string, Record<string, string>> }} */
       const batch = { landed: false };
       let r, base;
       try {
+        // Held while saving: a safe write replaces stemma.json by a rename, so for a moment it is not there.
         r = await holding(id, () => saveProject(projectFS(id), font, { history, sessionId, now, extraFiles, removeFiles, unknownWords, unknownWordsBase, known, batch }));
+        ufoDirs.set(id, r.ufoDirs);
         base = keep(id, font, known);
       } catch (err) {
+        if (batch.landed && batch.ufoDirs) ufoDirs.set(id, batch.ufoDirs);
         if (batch.landed) throw Object.assign(err instanceof Error ? err : new Error(String(err)), { landed: true });
         throw err;
       }
-      return { projectId: id, root: r.root, written: r.written, removed: r.removed, unchanged: r.unchanged, manifest: r.manifest, glyphIds: r.glyphIds, unknownWords: r.unknownWords, compared: r.compared, full: r.full, listed: r.listed, base };
+      return { projectId: id, root: r.root, written: r.written, removed: r.removed, unchanged: r.unchanged, manifest: r.manifest, glyphIds: r.glyphIds, unknownWords: r.unknownWords, compared: r.compared, full: r.full, listed: r.listed, ufoDirs: r.ufoDirs, base };
     },
 
     /**
@@ -248,6 +260,7 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
     async load({ projectId }) {
       if (!(await exists(projectId))) throw new Error(`No project ${projectId} in this browser.`);
       const fs = projectFS(projectId);
+      ufoDirs.delete(projectId); // the font opened says them
       if (!remember) return { projectId, ...(await holding(projectId, () => loadProject(fs))) };
       const known = savedState();
       const r = await holding(projectId, async () => {

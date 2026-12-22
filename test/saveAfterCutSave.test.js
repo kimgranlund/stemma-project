@@ -135,6 +135,15 @@ test('a save tried again after a stop at any step adds each history line and eac
   assert.deepEqual([bad.length, bad.slice(0, 5)], [0, []]);
 });
 
+test('a word used while a save that fails late is under way is still to be counted', async () => {
+  const p = await edited();
+  p.stop.fail = (s) => { if (!/^remove .*journal\.jsonl$/.test(s)) return false; p.word(1); return true; };
+  await assert.rejects(p.files.save(), /stopped/);
+  p.stop.fail = () => false;
+  await p.files.save();
+  assert.equal(p.onDisk().count, 8);
+});
+
 test('a save whose recovery fails writes nothing of its own and keeps the first journal; the one after it puts all right', async () => {
   const p = await edited();
   assert.ok(await until(p.stop, Infinity, () => p.files.save()));
@@ -145,7 +154,7 @@ test('a save whose recovery fails writes nothing of its own and keeps the first 
     const journal = () => text(q.fs.files.get(left(q.fs).find((f) => f.endsWith('journal.jsonl')) ?? ''));
     const was = journal(), steps = q.stop.steps.length;
     q.stop.at = 1; // one step of the recovery, then no more
-    await assert.rejects(q.files.save(), /stopped/);
+    await assert.rejects(q.files.save(), /^Error: an earlier save that was cut short could not be finished \(stopped\), so nothing of this one was written\. Your changes are still open here\. Save again;/);
     q.stop.at = Infinity;
     assert.equal(journal(), was);
     assert.ok(!q.stop.steps.slice(steps).some((s) => s.startsWith('write')), 'nothing written');
