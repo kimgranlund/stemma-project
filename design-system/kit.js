@@ -1,4 +1,9 @@
 // A component sheet pairs a named starting state with an independent, disposable editor sample.
+import { basics } from './kit-controls.js';
+import { mountFamilies } from './kit-index.js';
+import { inputs } from './kit-inputs.js';
+import { drawing } from './kit-drawing.js';
+import { shell } from './kit-shell.js';
 import { flush } from '../src/ui/viewState.js';
 import { mountPane } from './coordinates.js';
 import { controls } from './inspect.js';
@@ -20,6 +25,7 @@ const field = {
   ],
 };
 const sheets = {
+  ...basics, ...inputs, ...drawing, ...shell,
   selection: {
     ...field, host: 'Selection', source: 'ui/inspector.js',
     parts: 'The Y prefix and number form one label. Clicking the label enters the field. The ring encloses both.',
@@ -77,11 +83,12 @@ function coordinate(root, id, state, changed) {
 export function mountKit(root) {
   root.innerHTML = `
     <div class="kit-find">
-      <label>Find a component <input type="search" placeholder="Y, height, Apply, Undo"></label>
+      <label>Find a component <input type="search" placeholder="Try slider, handle or Undo"></label>
       <span role="status"></span><button class="link-btn">Show all</button>
     </div>
-    <div class="kit-index" role="group" aria-label="Components and hosts"></div>
+    <div class="kit-index" role="group" aria-label="Component families"></div>
     <div class="kit-body">
+      <div class="kit-hosts cases" role="group" aria-label="Examples"></div>
       <div class="kit-tools">
         <div role="group" aria-label="Starting state" class="cases"></div>
         <button data-copy-kit>Copy preset link</button>
@@ -111,7 +118,11 @@ export function mountKit(root) {
     </div>`;
   const get = selector => root.querySelector(selector);
   const input = get('input'), live = get('.kit-live'), status = get('.kit-status');
-  const index = get('.kit-index'), states = get('.cases');
+  const states = get('.kit-tools .cases');
+  const index = mountFamilies(root, sheets, key => {
+    const next = sheets[key];
+    choose(key, next.states === sheets[id].states ? state : next.states[0][0]);
+  });
   let id, state, detail, dispose;
   const link = (isolated = false) => {
     const url = new URL(location.href);
@@ -138,7 +149,7 @@ export function mountKit(root) {
     id = key;
     state = next;
     detail = extra;
-    for (const b of index.children) b.setAttribute('aria-pressed', String(b.dataset.sheet === id));
+    index.select(id);
     for (const b of states.children) b.setAttribute('aria-pressed', String(b.dataset.preset === state));
     const isField = sheet.kind === 'field';
     get('.kit-guide table').hidden = !isField;
@@ -153,49 +164,44 @@ export function mountKit(root) {
     get('[data-file]').textContent = sheet.source.split('/').at(-1);
     const compare = get('[data-compare]');
     compare.textContent = isField ? 'Edit both hosts side by side' : 'Measure in the inspector';
-    compare.href = isField ? '#coordinates' : '?control=' + [id, state, detail].filter(Boolean).join('.') + '#controls';
+    compare.hidden = !!sheet.mount;
+    if (sheet.mount) compare.removeAttribute('href');
+    else compare.href = isField ? '#coordinates' : '?control=' + [id, state, detail].filter(Boolean).join('.') + '#controls';
     const outcome = detail ? 'The card reversed its edit. Replay it to try again.' : sheet.note ?? sheet.states.find(s => s[0] === state)[2];
     status.textContent = outcome;
     if (!keep) {
       dispose?.();
       live.classList.toggle('kit-field', isField);
-      if (isField) {
-        dispose = coordinate(live, id, state, () => {
-          status.textContent = 'Local edits. The link opens the selected starting state. Choose it again to reset.';
-        });
+      live.replaceChildren();
+      live.classList.toggle('kit-example', !!sheet.mount);
+      live.dataset.example = id;
+      const changed = () => {
+        status.textContent = 'Local edits. The link opens the selected starting state. Choose it again to reset.';
+      };
+      if (sheet.mount) {
+        dispose = sheet.mount(live, state, changed);
+      } else if (isField) {
+        dispose = coordinate(live, id, state, changed);
       } else {
         dispose = specimen(live, id, state, detail, (key, value, preserve, extra) => {
           if (get('[data-sheet=' + key + ']').hidden) clear();
           choose(key, value, { keep: preserve, extra });
-          if (!preserve) (live.querySelector(sheets[key].part) ?? live.querySelector('button') ?? get('.cases [aria-pressed=true]')).focus();
+          if (!preserve) (live.querySelector(sheets[key].part) ?? live.querySelector('button') ?? states.querySelector('[aria-pressed=true]')).focus();
         });
       }
     }
     if (save && location.href !== link().href) history.pushState(null, '', link());
   }
 
-  for (const [key, sheet] of Object.entries(sheets)) {
-    const button = document.createElement('button');
-    button.dataset.sheet = key;
-    button.innerHTML = `<b>${sheet.name}</b> <span>${sheet.host}</span>`;
-    button.onclick = () => choose(key, sheet.states === sheets[id].states ? state : sheet.states[0][0]);
-    index.append(button);
-  }
   function filter() {
-    const words = input.value.trim().toLowerCase().split(/\s+/);
-    for (const b of index.children) {
-      const s = sheets[b.dataset.sheet];
-      const terms = [s.name, s.host, s.terms].join(' ').toLowerCase();
-      b.hidden = !words.every(word => word === 'y' ? s.kind === 'field' : terms.includes(word));
-    }
-    const matches = [...index.children].filter(b => !b.hidden);
-    get('.kit-find span').textContent = matches.length ? matches.length + ' of ' + index.childElementCount + ' entries' : 'No match. Try Y or Apply.';
+    const matches = index.filter(input.value);
     get('.kit-body').hidden = !matches.length;
-    if (matches.length && id && get('[data-sheet=' + id + ']').hidden) {
-      const key = matches[0].dataset.sheet;
-      choose(key, sheets[key].states[0][0], { save: false });
+    const key = matches.includes(id) ? id : matches[0];
+    const exact = key && sheets[key].states.find(([, label]) => label.toLowerCase() === input.value.trim().toLowerCase());
+    if (id && key && (id !== key || (exact && exact[0] !== state))) {
+      choose(key, exact?.[0] ?? sheets[key].states[0][0], { save: false });
       history.replaceState(null, '', link());
-    }
+    } else index.select(id);
   }
   function clear() {
     input.value = '';
@@ -203,7 +209,7 @@ export function mountKit(root) {
   }
   function restore() {
     const param = new URL(location.href).searchParams.get('kit');
-    const [key, value, extra, rest] = (param ?? 'selection.start').split('.');
+    const [key, value, extra, rest] = (param ?? 'buttons.ready').split('.');
     const valid = Object.hasOwn(sheets, key) && sheets[key].states.some(row => row[0] === value)
       && (extra === undefined || (key === 'undo' && extra === 'undone' && !['later', 'rejected'].includes(value)))
       && rest === undefined;

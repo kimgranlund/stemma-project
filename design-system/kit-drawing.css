@@ -1,0 +1,42 @@
+.kit-marks, .kit-glyphs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap-fields);
+  inline-size: 100%;
+  font: var(--text-ui)/var(--line-ui) system-ui, sans-serif;
+}
+.kit-marks svg { display: block; width: 100%; height: var(--scroll-sm); background: var(--bg); }
+.kit-mark-tools, .kit-mark-tools label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: var(--gap-grouped) var(--gap-groups);
+}
+.kit-mark-tools label { gap: var(--inset); }
+.kit-glyphs output, .kit-marks output {
+  text-align: center;
+  font: var(--text-code)/var(--line-code) ui-monospace, monospace;
+  overflow-wrap: anywhere;
+}
+.kit-glyph-window {
+  width: min(100%, calc(3 * var(--cell-min) + 4 * var(--gutter)));
+  justify-self: center;
+  overflow: auto;
+  padding: var(--gutter);
+  background: var(--ground-face);
+}
+/* Reserve rows before the editor measures its viewport. Otherwise drawing the first
+   cells resizes the observed scroller during its own ResizeObserver callback. */
+.kit-glyph-window > .glyph-cells {
+  --visible-rows: 1;
+  block-size: calc(var(--visible-rows) * (var(--cell-h) + var(--gutter)) - var(--gutter));
+}
+.kit-glyph-window > .glyph-cells-list { --visible-rows: 3; }
+@container (width < 320px) {
+  .kit-glyph-window > .glyph-cells-grid { --visible-rows: 2; }
+}
+@container (width < 216px) {
+  .kit-glyph-window > .glyph-cells-grid { --visible-rows: 3; }
+  .kit-glyph-window > .glyph-cells-pane:not(.glyph-cells-list) { --visible-rows: 2; }
+}

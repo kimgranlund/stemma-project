@@ -47,7 +47,21 @@ Choose a treatment, set the view and format, then press Play or scrub with the a
 
 ## Component library
 
-Search for Y, height, Apply or Undo. [Pinned Info after clearing](index.html?kit=info.blank#kit) and [Selection after clearing](index.html?kit=selection.blank#kit) start with the same point and first move. Changing hosts keeps the chosen field preset. Copy preset link records a named starting state. Values typed into the live field stay in the disposable session. A frozen draft illustrates the moment before commit. Try the original preset to enter a different value.
+Choose a family or search for a visible label such as Slider, Handle or Undo. The twelve drawings distinguish the families at a glance. Use the working examples below them to inspect the editor styles. Each link opens a starting state. Local drafts, slider values and command queries stay out of the URL.
+
+| Task | Try in the library | Where to look |
+|---|---|---|
+| Decide and reverse | [Actions](index.html?kit=buttons.ready#kit) and [Agent decisions](index.html?kit=undo.later#kit) | [Button row](kit-controls.js), [card and toolbar](specimens.js), [checks](kit-check.mjs) |
+| Compare edit scope | [Coordinates](index.html?kit=selection.blank#kit), [Segments](index.html?kit=segments.masters#kit), [Choices](index.html?kit=choices.split#kit) | [Host fields](coordinates.js), [keyboard groups](../src/ui/controls.js), [scope simulation](kit-inputs.js) |
+| Set and read type | [Text entry](index.html?kit=entry.line#kit) and [Adjustments](index.html?kit=adjust.middle#kit) | [Proofs](kit-inputs.js), [endpoint checks](kit-inputs-check.mjs) |
+| Follow a point | [Glyph cells](index.html?kit=glyphs.tiles#kit) and [Drawing marks](index.html?kit=drawing.handle#kit) | [Canvas and grid](kit-drawing.js), [owner and geometry checks](kit-drawing-check.mjs) |
+| Navigate and recover | [Commands](index.html?kit=commands.proof#kit), [Navigation](index.html?kit=navigation.floating#kit), [Feedback](index.html?kit=feedback.failed#kit) | [Sample hosts](kit-shell.js), [keyboard checks](kit-shell-check.mjs) |
+
+The palette matches real commands and only previews the choice. Pane placement, a failed preview and a reply are local simulations. Grid opens a width readout here. In the editor it opens the glyph. The drawing example explicitly redraws ownership on every change. See [Ownership](index.html#ownership) for the limitation on same-point changes in the editor.
+
+[Pinned Info after clearing](index.html?kit=info.blank#kit) and [Selection after clearing](index.html?kit=selection.blank#kit) start with the same point and first move. Changing hosts keeps the chosen field preset. Copy preset link records a named starting state. Values typed into the live field stay in the disposable session. A frozen draft illustrates the moment before commit. Try the original preset to enter a different value.
+
+Add a family to the [visual index](kit-index.js) and its examples to [the library](kit.js). Reuse editor controls and geometry. Include new runtime files in [the snapshot list](serve.mjs) and wire the checks into [the browser run](check.mjs).
 
 The [Noise catalogue](https://github.com/kimgranlund/noise/blob/61f75e87f86f69adf4f31bb077a0f5b1b5be02cb/design-system/components.json) informed the arrangement by family, host, state, anatomy and keyboard route. The guide uses Stemma’s control implementations, tokens and specimens. No Noise runtime, font or stylesheet is required. Extend the [sheet](kit.js) from the inspector’s definitions and add a live replay and a failure or reversal to the [checks](kit-check.mjs).
 

@@ -1,0 +1,45 @@
+/* The specimen supplies the host. app.css paints its controls and layers. */
+.kit-shell {
+  width: min(100%, var(--pane-right));
+  min-width: 0;
+  background: var(--ground-face);
+  border: var(--border) solid var(--ground-edge);
+  border-radius: var(--radius-card);
+  overflow-wrap: anywhere;
+}
+.kit-shell .ks-bar, .kit-shell .ks-line { padding: var(--panel-inset); }
+.kit-shell .ks-bar { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: var(--gap-grouped); }
+.kit-shell .ks-line { min-height: var(--header-h); }
+.kit-shell details { margin: 0; font: inherit; }
+.kit-shell summary { font: inherit; }
+.kit-shell .menu-items { min-width: min(var(--panel-w), 75cqi); }
+.kit-shell .ks-letter {
+  display: block;
+  width: 100%;
+  height: calc(var(--thumb-lg) + var(--thumb-md));
+  background: var(--recessed-face);
+}
+.kit-shell .ks-metrics, .kit-shell .ks-ink { stroke: currentColor; stroke-width: var(--border); vector-effect: non-scaling-stroke; }
+.kit-shell .ks-ink { fill: currentColor; }
+.kit-shell .ks-metrics { stroke: var(--muted); }
+.kit-shell .ks-layout { position: relative; display: flex; border-radius: var(--radius-card) var(--radius-card) 0 0; overflow: clip; }
+.kit-shell .rail { width: var(--rail-w); flex: none; }
+.kit-shell .ks-pane {
+  flex: none;
+  width: min(44%, var(--thumb-lg) + var(--title-bar));
+  border-right: var(--border) solid var(--ground-edge);
+  background: var(--ground-face);
+}
+.kit-shell .ks-pane summary { padding: var(--text-edge); font-weight: 600; }
+.kit-shell .ks-pane .ks-line { padding: 0 var(--text-edge); font-variant-numeric: tabular-nums; }
+.kit-shell [data-mode=floating] .ks-pane {
+  position: absolute;
+  inset: 0 auto 0 var(--rail-w);
+  border-color: var(--overlay-edge);
+  background: var(--overlay-face);
+  box-shadow: var(--overlay-shadow-floating);
+}
+.kit-shell .tabs { flex-wrap: wrap; }
+.kit-shell .problem-notice { position: static; transform: none; max-width: none; margin-inline: var(--panel-inset); justify-content: space-between; }
+.kit-shell .problem { margin-inline: var(--panel-inset); }
+.kit-shell .problem-row { grid-template-columns: auto auto minmax(0, 1fr); white-space: normal; }
