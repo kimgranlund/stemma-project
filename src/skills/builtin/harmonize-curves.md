@@ -38,5 +38,8 @@ curvature on each side differs (G1). Harmonizing slides the node along its handl
 ## Rules
 
 - Never harmonize a node the designer typed as a corner.
+- The designer who calls this skill on a glyph wants its jumps harmonized: do it. If something else would also help, such
+  as one handle longer than its siblings, do not stop to ask; name it in the report. That it runs
+  in every master is no reason to stop either.
 - Run per-master steps in every master only when the designer asks.
 - Never balance handles the designer did not ask to balance.

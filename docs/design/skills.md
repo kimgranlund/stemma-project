@@ -93,7 +93,7 @@ tools directly and are not limited.
 | `outline-review` | A read-only review: direction, compatibility, open paths, handles, extremes. | context, check, find, inspect, measure |
 | `make-skill` | Writes, changes or deletes a project skill, from what was just done or from a description, as a proposal. | writeSkill, find, inspect |
 | `add-weight-axis` | Adds a wght axis, a second master copied with the same point ids, named instances, and checks compatibility. | context, metrics, anatomy, edit, check, interpolate |
-| `make-condensed` | Starts a Condensed or Extended master at wdth 100 k: a horizontal-only offset that the x scale cancels, so stems keep their weight; anchors, components and kerning scale too. | context, metrics, anatomy, edit, check, interpolate |
+| `make-condensed` | Starts a Condensed or Extended master at wdth 100 k: a horizontal-only offset that the x scale cancels, so stems keep their weight; anchors, components and kerning scale too. | context, metrics, anatomy, kerning, edit, check, interpolate |
 | `change-contrast` | Thins horizontals or thickens stems with a one-direction offset, putting heights back with a y scale. | context, metrics, anatomy, edit, check, interpolate |
 | `fix-overshoots` | Sets overshoot zones if missing and moves rounds that stop on a line into their zone, per master. | context, metrics, find, inspect, edit, check |
 | `harmonize-curves` | Lines up kinked smooth nodes, harmonizes G1 nodes to G2 (`setNodeType g2`), balances uneven handles. | context, find, measure, inspect, edit, check |

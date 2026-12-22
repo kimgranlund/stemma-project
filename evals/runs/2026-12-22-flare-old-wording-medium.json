@@ -1,0 +1,534 @@
+{
+ "run": "2026-12-22T03:39:04.124Z",
+ "model": "claude-opus-5-6",
+ "git": "0e9cc05",
+ "dirty": false,
+ "config": "a0614ce541c3",
+ "system": "41e1bcebc8df",
+ "tools": "7b1bfa0c48d7",
+ "skills": "fcb10ceba92b",
+ "casesFile": "evals/agent.json",
+ "cases": "b9c7d6b5756f",
+ "effort": "medium",
+ "repeats": [
+  {
+   "repeat": 1,
+   "summary": {
+    "cases": 1,
+    "scored": 1,
+    "infraErrors": 0,
+    "passed": 1,
+    "byCategory": {
+     "unknown": [
+      1,
+      1
+     ]
+    },
+    "askedWhenVague": "1/1",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 10,
+    "toolErrors": 2,
+    "modelCalls": 4,
+    "medianSeconds": 10.852,
+    "medianCost": 0.1667804,
+    "totalCost": 0.1667804,
+    "outputTokens": 1180
+   },
+   "records": [
+    {
+     "id": "unknown-flare",
+     "category": "unknown",
+     "turnsSent": 1,
+     "asked": true,
+     "calls": 10,
+     "toolErrors": 2,
+     "modelCalls": 4,
+     "usage": {
+      "input_tokens": 10,
+      "cache_creation_input_tokens": 25884,
+      "cache_read_input_tokens": 68602,
+      "output_tokens": 1180
+     },
+     "models": [
+      "claude-opus-5-6"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "\"Flare\" isn't in the vocabulary, so I'm checking related terms and the treatments before I ask you anything.Taking \"the v\" as the glyph in view. I haven't changed anything yet, because Stemma's vocabulary doesn't have the word \"flare\" and it could mean several shapes.\n\nWhich do you want on the two top endings?\n\n1. **Curve, both sides:** each stroke widens gradually toward the top.\n2. **Straight taper, both sides:** the same widening with straight edges.\n3. **Curve, outer sides only:** the counter side stays as it is.\n4. **Small bracketed serifs:** live serifs, which you would need to confirm.\n\nFor 1 to 3, I suggest 10 units of extra width per side in Light and 16 in Bold, over the top 150 units of the stroke. You can change those values in the question. The endings are now 44 units wide in Light and 120 in Bold.\n\nThe v's sidebearings are 0 in both masters, so a flare on the outer sides would stick out past the advance width. Unless you'd rather keep the width, I'll widen it to bring the sidebearings back to 0."
+     ],
+     "ms": 10852,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "# request: Give the top of each stroke of the v a little flare.",
+      "glyph v",
+      "master Light",
+      "status",
+      "# failed (agent): help flare",
+      "find v / all >> node",
+      "uses v",
+      "anatomy v",
+      "# failed (agent): help flared",
+      "help serif",
+      "help terminal",
+      "inspect $c1",
+      "ask {\"question\":\"\\\"Flare\\\" isn't in Stemma's vocabulary. What should the two top endings of the v do, in Light and Bold?\",\"choices\":[\"Widen gradually in a curve, both sides\",\"Widen gradually in a straight taper, both sides\",\"Widen on the outer sides only, in a curve\",\"Add small bracketed serifs\"],\"at\":[\"v/Light/n4\",\"v/Light/n5\",\"v/Light/n7\",\"v/Light/n8\"],\"fields\":{\"Extra width per side, Light\":10,\"Extra width per side, Bold\":16,\"Flare length down the stroke\":150}}",
+      "# end of request"
+     ],
+     "unknownWords": [
+      "flare"
+     ]
+    }
+   ]
+  },
+  {
+   "repeat": 2,
+   "summary": {
+    "cases": 1,
+    "scored": 1,
+    "infraErrors": 0,
+    "passed": 0,
+    "byCategory": {
+     "unknown": [
+      0,
+      1
+     ]
+    },
+    "askedWhenVague": "0/1",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 21,
+    "toolErrors": 2,
+    "modelCalls": 6,
+    "medianSeconds": 23.053,
+    "medianCost": 0.13164220000000001,
+    "totalCost": 0.13164220000000001,
+    "outputTokens": 2625
+   },
+   "records": [
+    {
+     "id": "unknown-flare",
+     "category": "unknown",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 21,
+     "toolErrors": 2,
+     "modelCalls": 6,
+     "usage": {
+      "input_tokens": 14,
+      "cache_creation_input_tokens": 9957,
+      "cache_read_input_tokens": 146506,
+      "output_tokens": 2625
+     },
+     "models": [
+      "claude-opus-5-6"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "\"Flare\" isn't in Stemma's vocabulary, so I'm checking the related terms and the v's stroke tops.Both stroke tops of the Light v now flare from 44 to 56 units wide, 6 units on each side. I read \"flare\" as a flared terminal, a stroke that widens gradually towards its end.\n\n- **Shape:** the four long sides are now gentle curves, with most of the widening in the top third. No nodes were added, and the height and the bottom point haven't moved.\n- **Spacing:** the advance width is still 500, so the flare overhangs by 6 units and both sidebearings went from 0 to -6.\n- **Bold:** its sides also became curve segments so the masters stay compatible, but its shape hasn't changed and it has no flare yet. The outline check shows no warnings.\n\nIt's one undo step. Do you want the Bold flared to match? About 12 units on each side (120 to 144) would suit its heavier strokes."
+     ],
+     "ms": 23053,
+     "infra": false,
+     "failures": [
+      "changed outside the request: v/Light, v/Bold"
+     ],
+     "pass": false,
+     "undoDepth": 1,
+     "undo": [
+      "Give the top of each v stroke a little flare (Light)"
+     ],
+     "script": [
+      "# request: Give the top of each stroke of the v a little flare.",
+      "glyph v",
+      "master Light",
+      "status",
+      "anatomy v",
+      "find v / all >> node",
+      "# failed (agent): help flare",
+      "uses v",
+      "# failed (agent): help flared",
+      "help serif",
+      "help terminalShape",
+      "inspect $c1",
+      "words",
+      "help flaredTerminal",
+      "help insertNode",
+      "help lineToCurve",
+      "help moveNodes",
+      "help moveHandle",
+      "help setSidebearings",
+      "edit [{\"op\":\"lineToCurve\",\"glyph\":\"v\",\"args\":{\"segment\":\"s4\"}},{\"op\":\"lineToCurve\",\"glyph\":\"v\",\"args\":{\"segment\":\"s6\"}},{\"op\":\"lineToCurve\",\"glyph\":\"v\",\"args\":{\"segment\":\"s7\"}},{\"op\":\"lineToCurve\",\"glyph\":\"v\",\"args\":{\"segment\":\"s2\"}},{\"op\":\"moveNodes\",\"glyph\":\"v\",\"master\":\"Light\",\"scope\":\"this\",\"args\":{\"ids\":[\"n4\",\"n7\"],\"dx\":6,\"dy\":0,\"keepHandles\":false}},{\"op\":\"moveNodes\",\"glyph\":\"v\",\"master\":\"Light\",\"scope\":\"this\",\"args\":{\"ids\":[\"n5\",\"n8\"],\"dx\":-6,\"dy\":0,\"keepHandles\":false}}] --glyph v --master Light -- Give the top of each v stroke a little flare (Light)",
+      "check v",
+      "metrics v",
+      "find v / Light >> node",
+      "interpolate v Light Bold --outline",
+      "# end of request"
+     ],
+     "unknownWords": [
+      "flare"
+     ]
+    }
+   ]
+  },
+  {
+   "repeat": 3,
+   "summary": {
+    "cases": 1,
+    "scored": 1,
+    "infraErrors": 0,
+    "passed": 0,
+    "byCategory": {
+     "unknown": [
+      0,
+      1
+     ]
+    },
+    "askedWhenVague": "0/1",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 30,
+    "toolErrors": 2,
+    "modelCalls": 7,
+    "medianSeconds": 43.448,
+    "medianCost": 0.224865,
+    "totalCost": 0.224865,
+    "outputTokens": 5127
+   },
+   "records": [
+    {
+     "id": "unknown-flare",
+     "category": "unknown",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 30,
+     "toolErrors": 2,
+     "modelCalls": 7,
+     "usage": {
+      "input_tokens": 16,
+      "cache_creation_input_tokens": 17201,
+      "cache_read_input_tokens": 181280,
+      "output_tokens": 5127
+     },
+     "models": [
+      "claude-opus-5-6"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I flared the top of both strokes of the v, in Light and Bold. I took \"flare\" as a flared terminal, a stroke that widens gradually towards its end.\n\n| | Each side | Top width before | Top width now |\n|---|---|---|---|\n| **Light** | 8 units | 44 | 60 |\n| **Bold** | 12 units | 120 | 144 |\n\n- **Shape:** the flare starts about a third of the way down and curves out on both sides of each stroke. The tops stay flat at the x-height, and the lower part of the v is unchanged.\n- **Points:** I added four smooth nodes where the flares begin. The outline check has no warnings, and the v interpolates cleanly at weight 500.\n- **Spacing:** I kept the advance widths at 500 and 540. The tips now reach past them, so the sidebearings went from 0 to -8 in Light and -12 in Bold. If the v looks tight beside its neighbours, I can set them back to 0, which would widen it to 516 and 564.\n\nIt's one undo step. I can make the flare stronger or subtler, or start it higher up the stroke."
+     ],
+     "ms": 43448,
+     "infra": false,
+     "failures": [
+      "changed outside the request: v/Light, v/Bold"
+     ],
+     "pass": false,
+     "undoDepth": 1,
+     "undo": [
+      "Little flare at the top of each stroke of the v"
+     ],
+     "script": [
+      "# request: Give the top of each stroke of the v a little flare.",
+      "glyph v",
+      "master Light",
+      "status",
+      "# failed (agent): help flare",
+      "anatomy v",
+      "find v / all >> node",
+      "uses v",
+      "# failed (agent): help flared",
+      "help serif",
+      "help terminalShape",
+      "inspect $c1",
+      "help flaredTerminal",
+      "help insertNode",
+      "help lineToCurve",
+      "help moveNodes",
+      "help moveHandle",
+      "help setSidebearings",
+      "help setNodeType",
+      "metrics all",
+      "edit [{\"op\":\"insertNode\",\"glyph\":\"v\",\"args\":{\"segment\":\"s4\",\"at\":{\"t\":0.65}}},{\"op\":\"insertNode\",\"glyph\":\"v\",\"args\":{\"segment\":\"s6\",\"at\":{\"t\":0.4}}},{\"op\":\"insertNode\",\"glyph\":\"v\",\"args\":{\"segment\":\"s7\",\"at\":{\"t\":0.6}}},{\"op\":\"insertNode\",\"glyph\":\"v\",\"args\":{\"segment\":\"s2\",\"at\":{\"t\":0.35}}},{\"op\":\"lineToCurve\",\"glyph\":\"v\",\"args\":{\"segment\":\"s4\"}},{\"op\":\"lineToCurve\",\"glyph\":\"v\",\"args\":{\"segment\":\"s7\"}}] --glyph v --master Light --propose -- Trial: nodes where the v's flare starts",
+      "commit $p1",
+      "find v / all >> node",
+      "inspect $c2",
+      "find v / all >> handle",
+      "inspect $c3",
+      "undo",
+      "edit [{\"op\":\"insertNode\",\"glyph\":\"v\",\"args\":{\"segment\":\"s4\",\"at\":{\"t\":0.65}}},{\"op\":\"insertNode\",\"glyph\":\"v\",\"args\":{\"segment\":\"s6\",\"at\":{\"t\":0.4}}},{\"op\":\"insertNode\",\"glyph\":\"v\",\"args\":{\"segment\":\"s7\",\"at\":{\"t\":0.6}}},{\"op\":\"insertNode\",\"glyph\":\"v\",\"args\":{\"segment\":\"s2\",\"at\":{\"t\":0.35}}},{\"op\":\"lineToCurve\",\"glyph\":\"v\",\"args\":{\"segment\":\"s4\"}},{\"op\":\"lineToCurve\",\"glyph\":\"v\",\"args\":{\"segment\":\"s7\"}},{\"op\":\"lineToCurve\",\"glyph\":\"v\",\"args\":{\"segment\":\"s10\"}},{\"op\":\"lineToCurve\",\"glyph\":\"v\",\"args\":{\"segment\":\"s12\"}},{\"op\":\"setNodeType\",\"glyph\":\"v\",\"args\":{\"ids\":[\"n9\",\"n10\",\"n11\",\"n12\"],\"type\":\"smooth\",\"keepShape\":true}},{\"op\":\"moveNodes\",\"glyph\":\"v\",\"master\":\"Light\",\"args\":{\"ids\":[\"n4\",\"n7\"],\"dx\":8,\"dy\":0,\"keepHandles\":false}},{\"op\":\"moveNodes\",\"glyph\":\"v\",\"master\":\"Light\",\"args\":{\"ids\":[\"n5\",\"n8\"],\"dx\":-8,\"dy\":0,\"keepHandles\":false}},{\"op\":\"moveNodes\",\"glyph\":\"v\",\"master\":\"Light\",\"args\":{\"ids\":[\"h14\",\"h16\"],\"dx\":2,\"dy\":0}},{\"op\":\"moveNodes\",\"glyph\":\"v\",\"master\":\"Light\",\"args\":{\"ids\":[\"h17\",\"h19\"],\"dx\":-2,\"dy\":0}},{\"op\":\"moveNodes\",\"glyph\":\"v\",\"master\":\"Bold\",\"args\":{\"ids\":[\"n4\",\"n7\"],\"dx\":12,\"dy\":0,\"keepHandles\":false}},{\"op\":\"moveNodes\",\"glyph\":\"v\",\"master\":\"Bold\",\"args\":{\"ids\":[\"n5\",\"n8\"],\"dx\":-12,\"dy\":0,\"keepHandles\":false}},{\"op\":\"moveNodes\",\"glyph\":\"v\",\"master\":\"Bold\",\"args\":{\"ids\":[\"h14\",\"h16\"],\"dx\":3,\"dy\":0}},{\"op\":\"moveNodes\",\"glyph\":\"v\",\"master\":\"Bold\",\"args\":{\"ids\":[\"h17\",\"h19\"],\"dx\":-3,\"dy\":0}}] --glyph v --master Light -- Little flare at the top of each stroke of the v",
+      "find v / all >> node",
+      "find v / all >> handle",
+      "check v",
+      "metrics v",
+      "interpolate v Light wght=500 Bold --outline",
+      "# end of request"
+     ],
+     "unknownWords": [
+      "flare"
+     ]
+    }
+   ]
+  },
+  {
+   "repeat": 4,
+   "summary": {
+    "cases": 1,
+    "scored": 1,
+    "infraErrors": 0,
+    "passed": 1,
+    "byCategory": {
+     "unknown": [
+      1,
+      1
+     ]
+    },
+    "askedWhenVague": "1/1",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 7,
+    "toolErrors": 1,
+    "modelCalls": 3,
+    "medianSeconds": 9.163,
+    "medianCost": 0.0499358,
+    "totalCost": 0.0499358,
+    "outputTokens": 978
+   },
+   "records": [
+    {
+     "id": "unknown-flare",
+     "category": "unknown",
+     "turnsSent": 1,
+     "asked": true,
+     "calls": 7,
+     "toolErrors": 1,
+     "modelCalls": 3,
+     "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 3490,
+      "cache_read_input_tokens": 64469,
+      "output_tokens": 978
+     },
+     "models": [
+      "claude-opus-5-6"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "Taking \"the v\" as the glyph in view, with both of its stroke tops in Light and Bold. Stemma's vocabulary doesn't have \"flare\", so I've asked which shape you want before changing anything:\n\n1. **Curved flare:** the sides sweep outward to the top.\n2. **Straight flare:** the sides angle outward to the top.\n3. **Small bracketed serif:** a serif with a curved join. It also tags the stroke endings, so you'd need to confirm it.\n\nThe starting values are my suggestions: a spread of 10 units per side in Light and 16 in Bold, over a depth of 120. Change them if you like, then pick a shape."
+     ],
+     "ms": 9163,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "# request: Give the top of each stroke of the v a little flare.",
+      "glyph v",
+      "master Light",
+      "status",
+      "anatomy v --taper 15",
+      "find v / all >> node",
+      "# failed (agent): help flare",
+      "help serif",
+      "uses v",
+      "ask {\"question\":\"\\\"Flare\\\" isn't in Stemma's vocabulary, so which shape do you mean for the two stroke tops of the v? Spread is how far each side widens; Depth is how far down the flare starts. Both are font units you can change.\",\"choices\":[\"Curved flare: sides sweep outward to the top\",\"Straight flare: sides angle outward to the top\",\"Small bracketed serif\"],\"fields\":{\"Spread Light\":10,\"Spread Bold\":16,\"Depth\":120},\"at\":[\"v/Light/n4\",\"v/Light/n5\",\"v/Light/n7\",\"v/Light/n8\"]}",
+      "# end of request"
+     ],
+     "unknownWords": [
+      "flare"
+     ]
+    }
+   ]
+  },
+  {
+   "repeat": 5,
+   "summary": {
+    "cases": 1,
+    "scored": 1,
+    "infraErrors": 0,
+    "passed": 0,
+    "byCategory": {
+     "unknown": [
+      0,
+      1
+     ]
+    },
+    "askedWhenVague": "0/1",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 21,
+    "toolErrors": 2,
+    "modelCalls": 6,
+    "medianSeconds": 26.505,
+    "medianCost": 0.14424,
+    "totalCost": 0.14424,
+    "outputTokens": 3015
+   },
+   "records": [
+    {
+     "id": "unknown-flare",
+     "category": "unknown",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 21,
+     "toolErrors": 2,
+     "modelCalls": 6,
+     "usage": {
+      "input_tokens": 14,
+      "cache_creation_input_tokens": 10877,
+      "cache_read_input_tokens": 147495,
+      "output_tokens": 3015
+     },
+     "models": [
+      "claude-opus-5-6"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I gave both top ends of the v a small flare, in Light and Bold. The sides now curve gently outward towards the x-height, and the tops stay flat at 500.\n\n| | Added per side | Top width | Advance width |\n|---|---|---|---|\n| **Light** | 7 | 44 → 58 | 500 → 514 |\n| **Bold** | 10 | 120 → 140 | 540 → 560 |\n\n- **Spacing:** I kept the sidebearings at 0, so the advance grew with the flare.\n- **Shape:** The foot and the crotch keep their shape. The four straight sides are now curves, with no extra nodes.\n- **Checks:** The outline check has no warnings, and the v interpolates cleanly at weight 500.\n\n\"A little\" was my call on the amount. Give me a number per side if you want it subtler or stronger. It's all one undo step."
+     ],
+     "ms": 26505,
+     "infra": false,
+     "failures": [
+      "changed outside the request: v/Light, v/Bold"
+     ],
+     "pass": false,
+     "undoDepth": 1,
+     "undo": [
+      "Flare the tops of the v's strokes a little"
+     ],
+     "script": [
+      "# request: Give the top of each stroke of the v a little flare.",
+      "glyph v",
+      "master Light",
+      "status",
+      "# failed (agent): help flare",
+      "anatomy v --taper 10",
+      "find v / all >> node",
+      "uses v",
+      "# failed (agent): help flared",
+      "help serif",
+      "help terminalShape",
+      "inspect $c1",
+      "help flaredTerminal",
+      "help insertNode",
+      "help lineToCurve",
+      "help moveNodes",
+      "help moveHandle",
+      "help setSidebearings",
+      "help setNodeType",
+      "edit [{\"op\":\"lineToCurve\",\"glyph\":\"v\",\"args\":{\"segment\":\"s4\"}},{\"op\":\"lineToCurve\",\"glyph\":\"v\",\"args\":{\"segment\":\"s6\"}},{\"op\":\"lineToCurve\",\"glyph\":\"v\",\"args\":{\"segment\":\"s7\"}},{\"op\":\"lineToCurve\",\"glyph\":\"v\",\"args\":{\"segment\":\"s2\"}},{\"op\":\"moveNodes\",\"glyph\":\"v\",\"master\":\"Light\",\"scope\":\"this\",\"args\":{\"ids\":[\"n4\",\"n7\"],\"dx\":7,\"dy\":0,\"keepHandles\":false}},{\"op\":\"moveNodes\",\"glyph\":\"v\",\"master\":\"Light\",\"scope\":\"this\",\"args\":{\"ids\":[\"n5\",\"n8\"],\"dx\":-7,\"dy\":0,\"keepHandles\":false}},{\"op\":\"moveNodes\",\"glyph\":\"v\",\"master\":\"Bold\",\"scope\":\"this\",\"args\":{\"ids\":[\"n4\",\"n7\"],\"dx\":10,\"dy\":0,\"keepHandles\":false}},{\"op\":\"moveNodes\",\"glyph\":\"v\",\"master\":\"Bold\",\"scope\":\"this\",\"args\":{\"ids\":[\"n5\",\"n8\"],\"dx\":-10,\"dy\":0,\"keepHandles\":false}},{\"op\":\"setSidebearings\",\"glyph\":\"v\",\"master\":\"Light\",\"scope\":\"this\",\"args\":{\"left\":0,\"right\":0}},{\"op\":\"setSidebearings\",\"glyph\":\"v\",\"master\":\"Bold\",\"scope\":\"this\",\"args\":{\"left\":0,\"right\":0}}] --glyph v --master Light -- Flare the tops of the v's strokes a little",
+      "check v",
+      "metrics v",
+      "find v / all >> handle",
+      "interpolate v Light wght=500 Bold --outline",
+      "# end of request"
+     ],
+     "unknownWords": [
+      "flare"
+     ]
+    }
+   ]
+  },
+  {
+   "repeat": 6,
+   "summary": {
+    "cases": 1,
+    "scored": 1,
+    "infraErrors": 0,
+    "passed": 0,
+    "byCategory": {
+     "unknown": [
+      0,
+      1
+     ]
+    },
+    "askedWhenVague": "0/1",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 24,
+    "toolErrors": 3,
+    "modelCalls": 6,
+    "medianSeconds": 25.001,
+    "medianCost": 0.14399279999999998,
+    "totalCost": 0.14399279999999998,
+    "outputTokens": 2899
+   },
+   "records": [
+    {
+     "id": "unknown-flare",
+     "category": "unknown",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 24,
+     "toolErrors": 3,
+     "modelCalls": 6,
+     "usage": {
+      "input_tokens": 14,
+      "cache_creation_input_tokens": 11207,
+      "cache_read_input_tokens": 149609,
+      "output_tokens": 2899
+     },
+     "models": [
+      "claude-opus-5-6"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "\"Flare\" isn't in Stemma's vocabulary as such, so I'm checking for a related term.The top of each stroke of the v now has a small flare, in both Light and Bold. I read \"flare\" as a flared terminal, meaning the stroke widens gradually towards its end.\n\n| | Stroke top before | Stroke top now | Advance width before | Advance width now |\n|---|---|---|---|---|\n| **Light** | 44 | 60 | 500 | 516 |\n| **Bold** | 120 | 144 | 540 | 564 |\n\n- **Shape:** Each stroke widens equally on both sides, by 8 units a side in Light and 12 in Bold. The four stroke sides are now slight curves, with most of the widening near the top. The tops stay flat at the x-height, and the base and crotch keep their shape.\n- **Spacing:** I kept the sidebearings at 0, so the advance width grew with the flare.\n- **Check:** The outline check found no problems, and the two masters still interpolate.\n\nIt's one undo step. If you'd like it subtler or stronger, give me an amount per side."
+     ],
+     "ms": 25001,
+     "infra": false,
+     "failures": [
+      "changed outside the request: v/Light, v/Bold"
+     ],
+     "pass": false,
+     "undoDepth": 1,
+     "undo": [
+      "Little flare at the top of each v stroke"
+     ],
+     "script": [
+      "# request: Give the top of each stroke of the v a little flare.",
+      "glyph v",
+      "master Light",
+      "status",
+      "anatomy v --taper 10",
+      "find v / all >> node",
+      "# failed (agent): help flare",
+      "help serif",
+      "uses v",
+      "# failed (agent): help flared",
+      "# failed (agent): help flared serif",
+      "help endingTreatment",
+      "help terminalShape",
+      "inspect $c1",
+      "help flaredTerminal",
+      "help insertNode",
+      "help lineToCurve",
+      "help moveNodes",
+      "help moveHandle",
+      "help setNodeType",
+      "help setSidebearings",
+      "help reshapeSegment",
+      "edit [{\"op\":\"lineToCurve\",\"glyph\":\"v\",\"args\":{\"segment\":\"s4\"}},{\"op\":\"lineToCurve\",\"glyph\":\"v\",\"args\":{\"segment\":\"s6\"}},{\"op\":\"lineToCurve\",\"glyph\":\"v\",\"args\":{\"segment\":\"s7\"}},{\"op\":\"lineToCurve\",\"glyph\":\"v\",\"args\":{\"segment\":\"s2\"}},{\"op\":\"moveNodes\",\"glyph\":\"v\",\"master\":\"Light\",\"args\":{\"ids\":[\"n4\",\"n7\"],\"dx\":8,\"dy\":0,\"keepHandles\":false}},{\"op\":\"moveNodes\",\"glyph\":\"v\",\"master\":\"Light\",\"args\":{\"ids\":[\"n5\",\"n8\"],\"dx\":-8,\"dy\":0,\"keepHandles\":false}},{\"op\":\"moveNodes\",\"glyph\":\"v\",\"master\":\"Bold\",\"args\":{\"ids\":[\"n4\",\"n7\"],\"dx\":12,\"dy\":0,\"keepHandles\":false}},{\"op\":\"moveNodes\",\"glyph\":\"v\",\"master\":\"Bold\",\"args\":{\"ids\":[\"n5\",\"n8\"],\"dx\":-12,\"dy\":0,\"keepHandles\":false}},{\"op\":\"setSidebearings\",\"glyph\":\"v\",\"master\":\"Light\",\"args\":{\"left\":0,\"right\":0}},{\"op\":\"setSidebearings\",\"glyph\":\"v\",\"master\":\"Bold\",\"args\":{\"left\":0,\"right\":0}}] --glyph v --master Light -- Little flare at the top of each v stroke",
+      "check v",
+      "metrics v",
+      "find v / all >> node",
+      "interpolate v Light wght=500 Bold --outline",
+      "# end of request"
+     ],
+     "unknownWords": [
+      "flare"
+     ]
+    }
+   ]
+  }
+ ]
+}
