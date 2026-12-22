@@ -4,11 +4,11 @@ import assert from 'node:assert/strict';
 import { Worker } from 'node:worker_threads';
 import { readFileSync } from 'node:fs';
 import { createNumeralRegistry } from '../src/agent/numeralRegistry.js';
-import { buildCollection, checkObservations, checkRecord, OBSERVATION_SCHEMA, searchObservations } from '../src/reference/index.js';
+import { buildCollection, checkObservations, checkRecord, OBSERVATION_SCHEMA, searchBoundObservations, searchObservations } from '../src/reference/index.js';
 import { createMemoryFS } from '../src/store/fs.js';
 import { createProjectStore } from '../src/store/store.js';
 import { vocab } from '../src/vocab/index.js';
-import { searchReferences } from '../src/workers/jobs.js';
+import { searchPredicates, searchReferences } from '../src/workers/jobs.js';
 import { createWorkerPool } from '../src/workers/pool.js';
 
 const digest = 'sha256:' + 'a'.repeat(64);
@@ -168,10 +168,7 @@ function scan(rows, value) {
     diagnostics: hits.length ? [] : ['no-confirmed-match'] };
 }
 
-test('worker and Node match the scan across shuffle, revision change and offline reopen, dropping superseded replies', async t => {
-  const pool = createWorkerPool({ size: 1, factory: worker });
-  t.after(() => pool.terminate());
-  const rows = [occurrence('k'), occurrence('i'), occurrence('j'), occurrence('m'), occurrence('l', '2', 'l', [[ball, 'b']])];
+function storedSearch() {
   const context = { pins, vocab, vocabularyVersion: '1', methods: new Map([['inspection', new Set(['1'])]]),
     sources: new Map([['test', { release: '1', assets: new Map([[digest, { store: true, process: true, display: false, redistribute: false }]]) }]]) };
   const store = createProjectStore(createMemoryFS());
@@ -180,6 +177,14 @@ test('worker and Node match the scan across shuffle, revision change and offline
     registry.connect(store, () => context);
     return registry;
   }
+  return { open, context, store };
+}
+
+test('worker and Node match the scan across shuffle, revision change and offline reopen, dropping superseded replies', async t => {
+  const pool = createWorkerPool({ size: 1, factory: worker });
+  t.after(() => pool.terminate());
+  const rows = [occurrence('k'), occurrence('i'), occurrence('j'), occurrence('m'), occurrence('l', '2', 'l', [[ball, 'b']])];
+  const { open, context, store } = storedSearch();
   const registry = open();
   const release = version => buildCollection({ id: 'search', version, observations: rows }, context);
   let pin = await registry.install(await release('1'));
@@ -225,4 +230,233 @@ test('worker and Node match the scan across shuffle, revision change and offline
   await assert.rejects(registry.restore([pin]), /trusted approval/);
   finish();
   await assert.rejects(late, /Stale/);
+});
+
+// #821. Synthetic examples from the grammar and variants that distinguish
+// sorting the first two results from finding an actual, complete witness.
+const parent = 'specimen:terminal-curl';
+const positive = (concept, position) => ({ concept, state: 'present', ...(position ? { position } : {}) });
+const negative = concept => ({ concept, state: 'absent' });
+const requestFor = (scope, ...predicates) => ({ schema: 'numeral-request/1', intent: 'find', digits: ['2'], scope, predicates });
+const upper = positive(ball, 'upper'), lower = positive(ball, 'lower'), inward = positive(curl);
+const attached = requestFor('samePart', upper, inward);
+const separate = requestFor('differentParts', upper, inward);
+const anywhere = requestFor('sameOccurrence', positive(ball), inward);
+const without = requestFor('samePart', lower, negative(curl));
+const optIn = 'includeProposals';
+const comparison = { ...attached, intent: 'compare', digits: ['2', '3', '5'] };
+const tuples = groups => groups.map(group => group.map(hit => [hit.occurrenceId, ...hit.witnesses.map(w => w.partId)]));
+const bound = (rows, request, mode = 'confirmed') => {
+  assert.deepEqual(checkObservations(rows, { pins, vocab }), []);
+  return searchBoundObservations(rows, request, vocab, mode);
+};
+
+test('the opening pair changes answer with scope and only reviewed lower absence proves without', () => {
+  const a = occurrence('A', '2', 'A', [[ball], [curl], [ball, 'b']]);
+  const b = occurrence('B', '2', 'B', [[ball], [curl, 'b']]);
+  const rows = [b, a];
+  assert.deepEqual(tuples(bound(rows, attached).confirmed), [[['A', 'a', 'a']]]);
+  assert.deepEqual(tuples(bound(rows, separate).confirmed), [[['B', 'a', 'b']]]);
+  assert.deepEqual(tuples(bound(rows, anywhere).confirmed), [[['A', 'a', 'a']], [['B', 'a', 'b']]]);
+  assert.deepEqual(bound(rows, without).confirmed, []);
+  a.claims.push({ concept: curl, partId: 'b', history: [reading('A', 'b', { state: 'absent' })] });
+  assert.deepEqual(tuples(bound(rows, without).confirmed), [[['A', 'b', 'b']]]);
+  const reverse = bound([b], requestFor('differentParts', positive(parent, 'lower'), upper));
+  assert.deepEqual(reverse.confirmed[0][0].witnesses, [
+    { requested: parent, concept: curl, state: 'present', partId: 'b', revision: 1, position: 'lower' },
+    { requested: ball, concept: ball, state: 'present', partId: 'a', revision: 1, position: 'upper' },
+  ]);
+  const many = occurrence('choices', '2', 'mixed', [[curl, 'b'], [ball, 'b'], [curl], [ball]]);
+  const both = requestFor('differentParts', positive(ball), inward);
+  assert.deepEqual(tuples(bound([many], both).confirmed), [[['choices', 'a', 'b']]]);
+  many.claims.reverse();
+  assert.deepEqual(tuples(bound([many], both).confirmed), [[['choices', 'a', 'b']]]);
+  many.claims = many.claims.filter(c => c.concept !== curl || c.partId === 'a');
+  assert.deepEqual(tuples(bound([many], both).confirmed), [[['choices', 'b', 'a']]]);
+  const whole = occurrence('whole-glyph', '2', 'one', [[ball, null], [curl, null]]);
+  for (const scope of ['samePart', 'differentParts']) assert.deepEqual(bound([whole], { ...anywhere, scope }).confirmed, []);
+  assert.deepEqual(tuples(bound([whole], anywhere).confirmed), [[['whole-glyph', null, null]]]);
+  assert.deepEqual(bound([whole], requestFor('sameOccurrence', upper, inward)).confirmed, []);
+});
+
+test('geometric position accepts a touching inner edge, rejects a crossing and ignores part names on both axes', () => {
+  for (const down of [false, true]) {
+    const id = down ? 'pixels' : 'font';
+    const row = occurrence(id, '2', id, [[ball, 'lower-foot']]);
+    const box = [10, 40, 70, 140];
+    if (down) row.locator = { kind: 'image', recordId: 'page', recordDigest: digest, imageHash: digest, page: 0, panelId: 'panel', glyphId: 'g1', box };
+    else row.locator.box = box;
+    pins.get(id).locator = structuredClone(row.locator);
+    for (const [y, y2, pos] of [[90, 100, 'upper'], [80, 90, 'lower'], [89, 100, null], [80, 91, null]]) {
+      row.parts = [{ id: 'lower-foot', box: [10, down ? 180 - y2 : y, 70, down ? 180 - y : y2] }];
+      for (const position of ['upper', 'lower']) {
+        const result = bound([row], requestFor('samePart', positive(ball, position)));
+        assert.equal(result.confirmed.length, Number(position === pos));
+      }
+    }
+  }
+});
+
+test('latest review, conflicting ancestors, explicit pending positives and identity, never pending absence', () => {
+  const mix = (x, claims) => occurrence('review-' + x, '2', x, [[ball], ...claims]);
+  const pos = requestFor('samePart', positive(ball), inward);
+  const neg = requestFor('samePart', positive(ball), negative(parent));
+  const conflict = mix('conflict', [[parent, 'a', 'absent'], [curl]]);
+  assert.deepEqual(bound([conflict], pos, optIn).confirmed, []);
+  assert.deepEqual(bound([conflict], neg, optIn).confirmed, []);
+  assert.deepEqual(bound([mix('child', [[curl, 'a', 'absent']])], neg).confirmed, []);
+  const row = mix('later', [[parent, 'a', 'absent'], [curl, 'a', 'unknown']]);
+  const last = row.claims[2].history[0];
+  assert.equal(bound([row], neg).confirmed.length, 1);
+  last.review.disputed = true;
+  assert.deepEqual(bound([row], neg).confirmed, []);
+  last.review.disputed = false;
+  last.state = 'present';
+  last.review.status = 'pending';
+  assert.deepEqual(bound([row], neg).confirmed, []);
+  assert.deepEqual(bound([row], pos, optIn).proposals, []);
+  last.review.status = 'rejected';
+  assert.equal(bound([row], neg).confirmed.length, 1);
+  row.claims.pop();
+  row.claims[1].history[0].review.status = 'pending';
+  assert.deepEqual(bound([row], neg, optIn).proposals, []);
+
+  for (const field of ['identity', 'trait']) {
+    const pending = mix(field, [[curl]]);
+    const history = field === 'identity' ? pending.identity : pending.claims[1].history;
+    const next = structuredClone(history[0]);
+    history.push(next);
+    next.revision++;
+    next.review.status = 'pending';
+    const closed = bound([pending], pos);
+    assert.deepEqual([closed.confirmed, closed.proposals], [[], []]);
+    const open = bound([pending], pos, optIn);
+    assert.deepEqual(open.missing, [scalar('2')]);
+    assert.deepEqual(open.confirmed, []);
+    assert.deepEqual(tuples(open.proposals), [[[pending.id, 'a', 'a']]]);
+    next.review.disputed = true;
+    assert.deepEqual(bound([pending], pos, optIn).proposals, []);
+    next.review.status = 'accepted';
+    assert.deepEqual(bound([pending], pos, optIn).confirmed, []);
+    next.review.disputed = false;
+    next.basis = 'stated';
+    assert.deepEqual(bound([pending], pos, optIn).confirmed, []);
+    next.review.status = 'pending';
+    assert.deepEqual(bound([pending], pos, optIn).proposals, []);
+  }
+});
+
+test('join before limiting, require all known variants and separate proposed comparisons', () => {
+  const two = (digit, family, fields) => occurrence(family + digit, digit, family, [[ball], [curl]], fields);
+  const rows = [...'ijkm'].map(name => two('2', name));
+  rows.push(two('3', 'm'), two('5', 'm'));
+  for (const [key, value] of Object.entries({ alternate: 'alt', axes: { wght: 500 }, features: { salt: 1 }, form: 'oldstyle', styleId: 'bold', spacing: null })) {
+    for (const d of '235') rows.push(two(d, 'z' + key, d === '3' || value === null ? { [key]: value } : {}));
+  }
+  const one = [[['m2', 'a', 'a'], ['m3', 'a', 'a'], ['m5', 'a', 'a']]];
+  assert.deepEqual(tuples(bound(rows, comparison).confirmed), one);
+  assert.ok(bound(rows, attached).confirmed.length > 3);
+  rows[5].identity[0].review.status = 'pending';
+  const only = rows.slice(0, 6);
+  assert.deepEqual(bound(only, comparison).missing, [scalar('5')]);
+  const answer = bound(only, comparison, optIn);
+  assert.deepEqual([answer.confirmed, answer.missing, answer.diagnostics], [[], [scalar('5')], ['no-shared-instance']]);
+  assert.deepEqual(tuples(answer.proposals), one);
+  assert.deepEqual(bound(rows, comparison).confirmed, []);
+});
+
+test('character requests retain scoped identity and cannot repeat an occurrence or confirm inventory', () => {
+  const a = occurrence('aliasA', '2', 'alias'), b = occurrence('aliasB', '2', 'alias');
+  const glyph = { kind: 'glyph', fileDigest: digest, faceIndex: 0, axes: {}, glyphId: a.locator.glyphId };
+  const fields = { schema: 'character-request/2', predicates: [positive(ball)], scope: 'sameOccurrence' };
+  const query = { ...fields, intent: 'compare', subjects: [scalar('2'), glyph] };
+  assert.deepEqual(bound([a], query).confirmed, []);
+  assert.deepEqual(tuples(bound([a, b], query).confirmed), [[['aliasB', 'a'], ['aliasA', 'a']]]);
+  for (const subject of [scalar('A'), scalar('𝟚'), { kind: 'sequence', value: '2\ufe0f' }]) {
+    const r = bound([a], { ...fields, intent: 'find', subjects: [subject] });
+    assert.deepEqual([r.missing, r.unresolved], [[subject], ['unsupported-subject']]);
+  }
+});
+
+test('non-search outcomes and invalid predicates never load observations or dispatch to a worker', async () => {
+  let calls = 0;
+  const pool = { run() { calls++; } }, pin = { id: 'abc', digest, version: '1' };
+  const registry = { pins: [pin], observations() { calls++; return []; } };
+  const schema = attached.schema;
+  for (const request of [
+    { schema, intent: 'define', concept: ball },
+    { schema, intent: 'edit', digit: '2', treatment: 'treatment:inline', executed: false },
+    { schema, intent: 'clarify', span: [0, 1], reason: 'uncertain', choices: [] },
+    { schema, intent: 'unsupported', constraint: 'angle' },
+    { schema: 'character-request/2', intent: 'coverage', subjects: [scalar('2')] },
+  ]) await assert.rejects(searchPredicates(pool, registry, pin, request), { code: 'unsupported-intent' });
+  for (const p of [positive('treatment:inline'), positive(ball, 'head'), { ...inward, role: 'foot' }]) {
+    await assert.rejects(searchPredicates(pool, registry, pin, requestFor('samePart', p)), { code: p.role ? 'unknown-field' : 'invalid-field' });
+  }
+  await assert.rejects(searchPredicates(pool, registry, pin, attached, 'all'), { field: 'mode' });
+  assert.equal(calls, 0);
+});
+
+// Independent scan of the upper attached pair over checked font rows with
+// distinct families and exact claims. Do not use the worker's proof helpers.
+function attachedScan(rows) {
+  const confirmed = [], proposals = [];
+  for (const row of [...rows].sort((a, b) => a.id.localeCompare(b.id))) {
+    const identity = row.identity.at(-1);
+    if (identity.character !== '2') continue;
+    for (const part of row.parts) {
+      if (part.box[1] * 2 < row.locator.box[1] + row.locator.box[3]) continue;
+      const readings = [ball, curl].map(concept => row.claims.find(c => c.partId === part.id && c.concept === concept)?.history.at(-1));
+      if (readings.some(v => v?.state !== 'present' || v.review.disputed || v.review.status === 'rejected')) continue;
+      const pending = readings.some(v => v.review.status === 'pending');
+      const witnesses = attached.predicates.map((p, j) => ({
+        requested: p.concept, concept: p.concept, partId: part.id, revision: readings[j].revision,
+        state: 'present', ...(j ? {} : { position: 'upper' }),
+      }));
+      (pending ? proposals : confirmed).push([{ occurrenceId: row.id, sourceId: row.sourceId, identityRevision: identity.revision,
+        subject: scalar('2'), witnesses }]);
+      break;
+    }
+  }
+  return { confirmed, proposals, missing: [], unresolved: [], diagnostics: [] };
+}
+
+test('worker and direct ordered proofs match the scan across shuffling, changed reviews and offline reopen', async t => {
+  const pool = createWorkerPool({ size: 1, factory: worker });
+  t.after(() => pool.terminate());
+  const rows = Array.from({ length: 15 }, (_, i) => occurrence('scan-' + i, '2', 'family-' + i, [[ball], [curl]]));
+  rows.push(occurrence('decoy', '2', 'other', [[ball], [curl, 'b']]));
+  rows[2].claims[0].history[0].review.disputed = true;
+  rows[1].claims[1].history[0].review.status = 'pending';
+  const { open, context } = storedSearch();
+  const registry = open();
+  const install = async version => registry.install(await buildCollection({ id: 'binding', version, observations: rows }, context));
+  let pin = await install('1');
+  async function parity(api) {
+    const expected = attachedScan(rows);
+    assert.ok(expected.confirmed.length > 10);
+    for (const host of [null, pool]) for (const reverse of [false, true]) {
+      const shuffled = { project: api.project, revision: api.revision, pins: api.pins, observations: p => api.observations(p).reverse() };
+      const result = await searchPredicates(host, reverse ? shuffled : api, pin, attached, optIn);
+      assert.deepEqual(result, { ...expected, pin, project: api.project, revision: api.revision, ranIn: host ? 'workers' : 'main thread' });
+    }
+  }
+  await parity(registry);
+  const history = rows[1].claims[1].history;
+  history.push({ ...history[0], revision: 2, review: { ...history[0].review, status: 'accepted' } });
+  pin = await install('2');
+  await parity(registry);
+  const offline = open();
+  await offline.restore([pin]);
+  await parity(offline);
+  let release;
+  const queued = { run: task => new Promise(resolve => { release = () => resolve(pool.run(task)); }) };
+  const input = structuredClone(attached);
+  const snapshot = searchPredicates(queued, offline, pin, input);
+  input.scope = 'differentParts';
+  release();
+  assert.deepEqual((await snapshot).confirmed, attachedScan(rows).confirmed);
+  const pending = searchPredicates(pool, offline, pin, attached);
+  offline.reset();
+  await assert.rejects(pending, /Stale/);
 });

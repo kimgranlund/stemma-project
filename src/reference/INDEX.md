@@ -8,6 +8,7 @@ Reference images: read a picture, calibrate it to font units, trace it to polygo
 |---|---|
 | `ballSamples.js` | Two local cross-sections of an isolated terminal, in pixels. |
 | `base64.js` | Bytes as base64 text and back, for a picture sent as text: a Messages API or MCP image block, a report. |
+| `bindPredicates.js` | Compile only the two lookup intents into ordered tests. |
 | `bitmap.js` | Bitmaps of a reference image: grey levels, the ink mask, connected parts and the distance transform. |
 | `brief.js` | The style brief: measurements of a reference's ink that describe its style rather than its exact shape, for "like this" requests. |
 | `calibrate.js` | Calibration: how a reference image's pixels map to font units. |

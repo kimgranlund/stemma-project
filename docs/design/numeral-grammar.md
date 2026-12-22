@@ -121,6 +121,26 @@ For multiple possible proofs choose the first complete tuple in stable id order,
 
 **Comparison requires one instance.** Use the [structured search](ornamental-numerals.md#collection-and-lookup) in #795. Match family, release, style, script, form, spacing, alternate, axes and features on known compatible values. Use explicit default identifiers for known default variants and empty maps for known empty settings. Unknown values cannot join. Intersect the complete sets before ranking, diversifying or limiting. Without a full match, report missing or uncertain digits without presenting a partial group as confirmed. For a single-digit search, missing unrequested style information need not disqualify a confirmed detail.
 
+### Searching checked observations
+
+Call `searchPredicates(pool, registry, pin, request, mode)` in [the worker coordinator](../../src/workers/jobs.js).
+A null pool runs the same task directly. Only validated find and compare requests load
+observations. The default mode is `confirmed`. With `includeProposals`, a pending positive
+or pending identity may support a separate proposal when no complete confirmed proof
+is available for the same occurrence or comparison instance. A request for absence
+cannot return proposals.
+
+The [structured search](../../src/reference/search.js) orders complete citation groups
+before the caller pages them. Each hit keeps the requested subject, source, occurrence,
+identity revision and ordered witnesses with requested and observed concept ids,
+part, state, claim revision and requested position. Numeral subjects use exact scalars.
+`missing` reports subjects that lack a confirmed eligible hit. `no-shared-instance`
+reports an empty comparison even when all the subjects have individual hits.
+The current collection has no observations for non-digit scalars or sequences.
+These produce `unsupported-subject`, never inferred detail from a mapping.
+A scalar and a scoped glyph can address the same occurrence. Comparison requires a
+distinct occurrence for each and tries the next eligible tuple before discarding an instance.
+
 ## Context and privacy
 
 Keep the original observations, derived index, lexicon and grammar outside the prompt. Compile locally. Use the worker and registry in #794–#795 and the existing reference interface in #796. All examples and explanations load on demand (X4). No new always-on prompt text or raw source prose.
@@ -159,6 +179,8 @@ The [workflow tracker](https://github.com/kimgranlund/stemma-project/issues/814)
 - **2026-12-22.** Validate the transport-independent envelopes and session bindings in #818. Keep numeral version 1 readable and define a separate typed character version so coverage, shaping provenance and reviewed details stay distinct.
 
 - **2026-12-22.** Route English through the same read-only command as typed lookup (#824). Keep language out of the shell parser and verify the same evidence across callers.
+
+- **2026-12-22.** Bind complete predicate tuples in the structured search (#821). Use part geometry in the locator’s coordinates. Keep full ranked groups inside the host for paging and keep pending evidence out of confirmed coverage.
 
 - **2026-12-22.** Reuse the vocabulary and require an explicit witness for each modifier (#814). This preserves the difference between a curl on one ending and a curl elsewhere on the same numeral.
 - **2026-12-22.** Define upper and lower by geometry in version 1. Reserve anatomical roles for reviewed evidence because an opaque id or a box cannot establish the role.
