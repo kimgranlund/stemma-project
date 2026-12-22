@@ -27,7 +27,7 @@ import { parseXML, elements, firstElement, sourceOf, textOf, attrString, formatN
 import { LABEL_COLORS, labelOfColor } from '../core/glyphProperties.js';
 import { checkedPlacement } from '../core/backgroundImage.js';
 import { fromElement, toPlistLines } from '../formats/plist.js';
-import { soundEntries } from './unreadable.js';
+import { soundEntries, hexCodePoint } from './unreadable.js';
 import { storedId, codeName, mapAnatomy, mapTreatments, upgradeTreatments } from './storedIds.js';
 
 /** Glyph lib keys Stemma owns. Glyph-level keys are written to the default master's .glif only. */
@@ -81,18 +81,19 @@ export function readGlif(text, masterId) {
   const unreadable = [];
   /** @param {string | undefined} raw @param {number} used @param {() => string} what */
   const number = (raw, used, what) => {
-    const v = Number(raw);
+    const v = raw?.trim() === '' ? NaN : Number(raw); // Number('') is 0
     if (Number.isFinite(v)) return v;
     unreadable.push({ what, value: raw ?? 'missing', used });
     return used;
   };
-  const unicodes = elements(root, 'unicode').map((u) => parseInt(u.attrs.hex, 16)).filter((u, i) => {
-    if (!Number.isNaN(u)) return true;
-    unreadable.push({ what: () => 'a code point', value: elements(root, 'unicode')[i].attrs.hex ?? 'missing' });
-    return false;
+  const unicodes = elements(root, 'unicode').flatMap((u) => {
+    const cp = hexCodePoint(u.attrs.hex);
+    if (cp !== null) return [cp];
+    unreadable.push({ what: () => 'a code point', value: u.attrs.hex ?? 'missing' });
+    return [];
   });
   const libEl = firstElement(root, 'lib');
-  const lib = libEl && elements(libEl)[0] ? soundLib(fromElement(elements(libEl)[0]), (what, value) => unreadable.push({ what: () => what, value })) : {};
+  const lib = libEl && elements(libEl)[0] ? soundLib(fromElement(elements(libEl)[0], { keepText: true }), (what, value) => unreadable.push({ what: () => what, value })) : {};
 
   const glyphFields = {};
   const extraLib = {};

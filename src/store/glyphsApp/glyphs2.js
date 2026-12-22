@@ -14,6 +14,8 @@
 //   UFO public.kern2), rightKerningGroup its right side (kernRight, public.kern1).
 
 import { parseOpenStep } from './openstep.js';
+import { UnreadNumber } from '../../formats/plist.js';
+import { hexCodePoint } from '../unreadable.js';
 
 const AXIS_KEYS = ['weightValue', 'widthValue', 'customValue', 'customValue1', 'customValue2', 'customValue3'];
 // An instance's design location in a Glyphs 2 file (glyphsLib classes.py GSInstance, 6.17.2, read 12 December 2026).
@@ -126,7 +128,7 @@ function upgradeGlyph(g) {
   const out = { ...rest };
   if (leftKerningGroup) out.kernLeft = leftKerningGroup;
   if (rightKerningGroup) out.kernRight = rightKerningGroup;
-  if (unicode !== undefined && unicode !== '') out.unicode = String(unicode).split(',').map((h) => parseInt(h.trim(), 16));
+  if (unicode !== undefined && unicode !== '') out.unicode = String(unicode).split(',').map((h) => hexCodePoint(h) ?? new UnreadNumber(h.trim())); // readGlyphs.js says which it leaves out
   out.layers = (layers ?? []).map(upgradeLayer);
   return out;
 }

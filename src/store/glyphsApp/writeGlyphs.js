@@ -22,6 +22,7 @@
 
 import { writeOpenStep } from './openstep.js';
 import { parsePlist } from '../../formats/plist.js';
+import { soundEntries } from '../unreadable.js';
 import { parseXML, elements } from '../../formats/xml.js';
 import { toText, join } from '../../formats/filePaths.js';
 import { defaultMasterOf, settingsOf } from '../../core/model.js';
@@ -158,8 +159,10 @@ export function writeGlyphs(font, tree, sourcesDir, { now = Date.now(), omitSkip
     const k = plistAt(join(ufoDir(m), 'kerning.plist'));
     if (!k) continue;
     const side = (key, first) => String(key).replace(first ? /^public\.kern1\./ : /^public\.kern2\./, first ? '@MMK_L_' : '@MMK_R_');
+    // The file as it is on disk, before a save: a pair the open left out is left out here too.
+    const sound = (/** @type {Record<string, any>} */ row) => soundEntries(row, () => {});
     // Pairs a bracket glyph inherited from its glyph on import are left out (glyphsLib's to_glyphs_kerning).
-    kerningLTR[m.id] = Object.fromEntries(Object.entries(k).filter(([a]) => !isBracket(a)).map(([a, row]) => [side(a, true), Object.fromEntries(Object.entries(row).filter(([b]) => !isBracket(b)).map(([b, v]) => [side(b, false), v]))]));
+    kerningLTR[m.id] = Object.fromEntries(Object.entries(k).filter(([a]) => !isBracket(a)).map(([a, row]) => [side(a, true), Object.fromEntries(Object.entries(sound(row)).filter(([b]) => !isBracket(b)).map(([b, v]) => [side(b, false), v]))]));
   }
 
   const info = def.ufo?.fontinfo ?? {};
@@ -343,7 +346,8 @@ function variableSettings(font, axes, notes) {
     const full = subsets.length === axes.length && axes.every((a) => subsets.some((s) => s.attrs.name === a.name && Object.keys(s.attrs).length === 1));
     if (!full) { notes.add(`The variable font ${name} spans part of the axes, which a Glyphs variable font setting cannot say, so it is left out.`); continue; }
     const lib = firstElement(vf, 'lib');
-    const { info } = libFontInfo(lib ? sourceOf(xml, lib) : null);
+    const { info, problem } = libFontInfo(lib ? sourceOf(xml, lib) : null);
+    if (problem) notes.add(`The variable font ${name} loses its own font info: ${problem}.`);
     const { properties, customParameters, left } = variableSettingFromInfo(info ?? {});
     if (left.length) notes.add(`The variable font ${name} loses font info Glyphs has no field for: ${left.join(', ')}.`);
     const glyphsName = `${font.familyName}${name !== 'Regular' ? `-${name}` : ''}VF`.replace(/ /g, '');

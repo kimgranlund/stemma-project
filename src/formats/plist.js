@@ -6,20 +6,46 @@
 // <date> and <data> become { $date: '...' } and { $data: 'base64' }, and a
 // whole number read from <real> becomes { $real: 3 }, so all three survive a
 // round trip and a structured clone to a worker.
+//
+// A number is read whole or not at all: 1OO is NaN, not the 1 it starts with. With { keepText: true } a number that
+// is not finite comes as an UnreadNumber, which has the file's text: for a reader that takes each one out and says so
+// (src/store/unreadable.js), or a writer that puts the text back as it was.
 
 import { parseXML, elements, textOf, escapeText } from './xml.js';
 
 const HEADER = '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n';
 
-export function parsePlist(text) {
+/** A number as the file has it, where the text is no number, or one past what a number holds (1e999). */
+export class UnreadNumber {
+  #text; #tag;
+  /** @param {string} text @param {string} [tag] real or integer */
+  constructor(text, tag = 'real') { this.#text = text; this.#tag = tag; }
+  /** What a report says it was. */
+  toString() { return this.#text || 'empty'; }
+  toXML() { return `<${this.#tag}>${escapeText(this.#text)}</${this.#tag}>`; }
+}
+
+/** The DTD's real (https://www.apple.com/DTDs/PropertyList-1.0.dtd, checked 22 December 2026), and also .5 and an exponent with no sign. */
+// \d+(\.\d*)? and not \d+\.?\d*, which tries every split of a long run of digits: 150,000 of them took 10 s.
+const NUMBER = /^[+-]?(\d+(\.\d*)?|\.\d+)(e[+-]?\d+)?$/i;
+
+/** @param {any} el @param {boolean} keepText @returns {any} a number, or an UnreadNumber */
+function numberOf(el, keepText) {
+  const text = textOf(el).trim();
+  const v = NUMBER.test(text) ? Number(text) : NaN;
+  return keepText && !Number.isFinite(v) ? new UnreadNumber(text, el.name) : v;
+}
+
+/** @param {any} text the plist's text, or its root element @param {{ keepText?: boolean }} [opts] @returns {any} */
+export function parsePlist(text, { keepText = false } = {}) {
   const root = typeof text === 'string' ? parseXML(text) : text;
   if (root.name !== 'plist') throw new Error(`plist: root is <${root.name}>, expected <plist>`);
   const [v] = elements(root);
-  return v ? fromElement(v) : null;
+  return v ? fromElement(v, { keepText }) : null;
 }
 
 /** Read a plist value element (dict, array, string ...) that sits inside another document, such as a .glif <lib>. */
-export function fromElement(el) {
+export function fromElement(/** @type {any} */ el, { keepText = false } = {}) {
   switch (el.name) {
     case 'dict': {
       const out = /** @type {Record<string, any>} */ ({});
@@ -27,14 +53,14 @@ export function fromElement(el) {
       for (let k = 0; k < kids.length; k += 2) {
         if (kids[k].name !== 'key') throw new Error(`plist: expected <key> in <dict>, found <${kids[k].name}>`);
         if (!kids[k + 1]) throw new Error(`plist: key ${textOf(kids[k])} has no value`);
-        out[textOf(kids[k])] = fromElement(kids[k + 1]);
+        out[textOf(kids[k])] = fromElement(kids[k + 1], { keepText });
       }
       return out;
     }
-    case 'array': return elements(el).map(fromElement);
+    case 'array': return elements(el).map((x) => fromElement(x, { keepText }));
     case 'string': return textOf(el);
-    case 'integer': return parseInt(textOf(el).trim(), 10);
-    case 'real': { const v = parseFloat(textOf(el).trim()); return Number.isInteger(v) ? { $real: v } : v; }
+    case 'integer': { const v = numberOf(el, keepText); return typeof v === 'number' ? Math.trunc(v) : v; }
+    case 'real': { const v = numberOf(el, keepText); return Number.isInteger(v) ? { $real: v } : v; }
     case 'true': return true;
     case 'false': return false;
     case 'date': return { $date: textOf(el).trim() };
@@ -56,6 +82,7 @@ export function toPlistLines(v, depth = 0) {
     if (!v.length) return [`${t}<array/>`];
     return [`${t}<array>`, ...v.filter((x) => x != null).flatMap((x) => toPlistLines(x, depth + 1)), `${t}</array>`];
   }
+  if (v instanceof UnreadNumber) return [`${t}${v.toXML()}`];
   if (v && typeof v === 'object') {
     if ('$real' in v) return [`${t}<real>${formatReal(v.$real)}</real>`];
     if ('$date' in v) return [`${t}<date>${escapeText(v.$date)}</date>`];
