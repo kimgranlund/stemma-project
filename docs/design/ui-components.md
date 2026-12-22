@@ -100,6 +100,8 @@ The skill's other patterns (listbox, combobox, slider, dialog, tooltip…) have 
 
 ## Decisions
 
+- **2026-12-22. Inspect controls in their hosts.** A visible name can have two scopes (Undo), and one proposal action can have two names (Apply and Accept). The guide searches by task and offers each host separately. It measures the live part before magnifying a non-interactive copy. A separate sample keeps keyboard and history experiments clear of the proposal above. The Glyphs example uses the editor grid so selection, focus and reply marks can coexist.
+
 - **2026-12-22. Guide links replay edit order.** Two moves can produce identical outlines while leaving different edits available to undo. The five cases in `design-system/review.js` start from a sample font and replay known steps. The card tracker supplies the outcome and the drawing supplies the measurements. The guide shows Decisions inline beside the letter, then returns to Chat for recovery. The editor keeps its tab behaviour. The guide compares the same controls in both hosts at three pane widths.
 
 - **2026-12-22. The design system guide uses a disposable editor session.** The example in `design-system/index.html` mounts the canvas renderer, chat card and Decisions panel on one sample font. A second sample demonstrates presence independently. Both use production styles. The guide owns the surrounding layout, simulated input and explanatory copy. Its theme has no storage and its examples have no gateway. A difference between the two action labels stays visible until a product decision changes it. Kim chose to use the editor as evidence and leave the identity open. The File menu is an observed use of the name.

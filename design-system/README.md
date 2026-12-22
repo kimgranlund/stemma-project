@@ -33,6 +33,14 @@ Copy link records the case, master, theme choice, surface and step. The guide re
 
 The guide hosts the real chat card and Decisions list inline. It returns to Chat after a decision so you can inspect the outcome. The editor stays on the Decisions tab. The case picker, master switch, history strip and buttons to add and undo a later move belong to the guide. The example deliberately asks for review of a small edit, which the agent could normally apply directly. The command is a type sample. The guide makes no claims about compiled fonts, the shell, MCP, or identity assets outside the tracked editor.
 
+## Inspect a control
+
+Open [Controls](index.html#controls) and search for Undo. Chat Undo only acts on the card’s own step. Toolbar Undo takes back the newest edit. Apply and Accept find both decision surfaces. The palette search remains specific to colour roles.
+
+The [inspector](inspect.js) measures the actual part before enlarging an inert copy. Bounds refer to the button, message, outline or cell itself. Focus and presence can extend beyond the box. The inspector uses [local specimens](specimens.js) with their own sample histories. Its toolbar button follows the editor recipe. The master switch is guide navigation. The [two-cell grid](cell.js) uses the editor’s grid and a simulated reply. Press Tab to enter, arrows to move focus and Space to select.
+
+Copy control link records the selected control and state, including a reversed decision or selection of o. Search text, transient focus and pointer state stay out of the link. Wide pane samples scroll within the inspector on narrow screens. To add an entry, supply its search terms, owning source, states, keyboard route and selector, then exercise its real part and link in [the inspector check](inspect-check.mjs).
+
 ## Checks
 
 Run `node design-system/check.mjs` with the repo's Playwright and Chromium installed. It starts a loopback server on a free port with replay enabled. It exercises the sample, checks [replay and recovery](review-check.mjs), compares [matching controls](host-check.mjs) in 280, 360 and 480 px panes and verifies local links. Run `npm run check` for the repository checks.

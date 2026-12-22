@@ -17,7 +17,7 @@ export async function checkReview(browser, base) {
   const path = p => p.locator('#outline .outline').first().getAttribute('d');
   const metric = async y => assert.equal(await page.innerText('#metric'), 'y = ' + y, page.url());
   const trace = async () => (await page.locator('#sequence b').allTextContents()).map(Number);
-  const undo = '[data-act=undo]';
+  const undo = '#proposal [data-act=undo]';
   const width = async () => assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320, page.url());
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'clipboard', { value: { async writeText(link) { window.copied = link; } } });
@@ -39,11 +39,11 @@ export async function checkReview(browser, base) {
         if (id === 'simple') original = before;
         if (id === 'gone' || id === 'partial') assert.notEqual(before, original, 'a point was deleted');
         if (decisions) {
-          await press('[data-act=show]');
+          await press('#proposal [data-act=show]');
           await focus('[data-accept]');
         }
         await width();
-        await press(decisions ? '[data-accept]' : '[data-act=accept]');
+        await press(decisions ? '[data-accept]' : '#proposal [data-act=accept]');
         await focus(id === 'gone' ? '#reset' : undo);
         if (id === 'gone') {
           assert.match(await page.innerText('#card'), /Not applied/);
@@ -78,8 +78,8 @@ export async function checkReview(browser, base) {
         if (id === 'partial') assert.deepEqual(await trace(), [advance, advance, advance + 90, advance]);
       }
       await press('#reset');
-      if (decisions) await press('[data-act=show]');
-      await press(decisions ? '[data-reject]' : '[data-act=reject]');
+      if (decisions) await press('#proposal [data-act=show]');
+      await press(decisions ? '[data-reject]' : '#proposal [data-act=reject]');
       await focus('#reset');
       await page.reload();
       assert.match(await page.innerText('#card'), /Rejected/);
@@ -88,7 +88,7 @@ export async function checkReview(browser, base) {
 
   // Restore a copied URL in a separate browser context, without the original session's history.
   await press('[data-id=moved]');
-  await press('[data-act=show]');
+  await press('#proposal [data-act=show]');
   await press('#copy');
   const link = await page.evaluate(() => window.copied);
   assert.equal(new URL(link).search, '?example=moved.light.dark.decisions.open');
@@ -119,7 +119,7 @@ export async function checkReview(browser, base) {
   assert.equal(await stageHeight(), height);
   await page.goto(url + '?example=gone.bold.dark.chat.undone');
   assert.ok(await page.innerText('#notice'));
-  await page.waitForSelector('[data-act=accept]');
+  await page.waitForSelector('#proposal [data-act=accept]');
   assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
   assert.deepEqual(errors, []);
   await page.close();

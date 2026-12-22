@@ -7,10 +7,13 @@ async function measure(host, selector, name) {
   return button.evaluate(node => {
     const css = getComputedStyle(node);
     const rect = node.getBoundingClientRect();
-    const container = node.closest('.decision, .proposal');
+    const container = node.closest('.decision, .proposal') ?? node;
+    const icon = node.querySelector('.icon');
+    const mask = icon && getComputedStyle(icon);
     const card = container.getBoundingClientRect();
     return {
       text: container.innerText, cardWidth: card.width,
+      icon: mask && [mask.maskImage, mask.width, mask.height],
       width: rect.width, height: rect.height, left: rect.left - card.left, top: rect.top - card.top,
       padding: css.padding, font: css.font, radius: css.borderRadius, face: css.backgroundColor,
       ink: css.color, outline: css.outline, focus: node.matches(':focus-visible'), disabled: node.disabled,
@@ -40,6 +43,12 @@ export async function checkHosts(browser, base) {
       assert.deepEqual(sample, product, label + ' differs from the editor');
       assert.ok(sample.focus && !sample.disabled, label + ' needs keyboard focus');
     };
+    const specimen = guide.locator('#specimen');
+    async function inspect(control, state, target, selector, label) {
+      await guide.locator('#matches [data-control=' + control + ']').press('Enter');
+      await guide.locator('#variants [data-state="' + state + '"]').press('Enter');
+      await compare([specimen, target], selector, label);
+    }
     async function widths(check) {
       for (const width of [280, 360, 480]) {
         await guide.locator('.demo').evaluate((grid, px) => grid.style.gridTemplateColumns = '1fr ' + px + 'px', width);
@@ -48,12 +57,14 @@ export async function checkHosts(browser, base) {
           assert.equal((await pane.boundingBox()).width, width);
           assert.ok(await pane.evaluate(el => el.scrollWidth <= el.clientWidth), 'overflow at ' + width);
         }
-        await check();
+        await check(width);
       }
     }
 
-    const apply = () => compare(chat, '.decision.full.open [data-act=accept]', 'Apply');
-    await widths(async () => {
+    const applySelector = '.decision.full.open [data-act=accept]';
+    const apply = () => compare(chat, applySelector, 'Apply');
+    await widths(async width => {
+      await inspect('apply', width, chat[1], applySelector, 'Apply');
       await apply();
       await compare(chat, '.decision.full.open [data-act=reject]', 'Reject');
       await compare(chat, '.decision.full.open [data-act=show]', 'In Decisions');
@@ -63,11 +74,10 @@ export async function checkHosts(browser, base) {
     await assert.rejects(apply, /Apply differs from the editor/);
     await drift.evaluate(style => style.remove());
 
-    for (const p of pages) {
-      await p.press('[data-act=show]', 'Enter');
-      await p.waitForSelector('#proposals [data-accept]:focus');
-    }
-    await widths(async () => {
+    for (const host of chat) await host.locator('[data-act=show]').press('Enter');
+    for (const host of decisions) await host.locator('[data-accept]:focus').waitFor();
+    await widths(async width => {
+      await inspect('accept', width, decisions[1], '[data-accept]', 'Accept');
       await compare(decisions, '[data-reject]', 'Reject');
       await compare(decisions, '[data-accept]', 'Accept');
     });
@@ -77,7 +87,12 @@ export async function checkHosts(browser, base) {
     for (const p of pages) await p.keyboard.up('Space');
     // The editor stays in Decisions. The guide returns to the chat card.
     await editor.press('#tab-chat', 'Enter');
-    await widths(() => compare(chat, '.decision.link.decided [data-act=undo]', 'Undo'));
+    await widths(async width => {
+      const undo = '.decision.link.decided [data-act=undo]';
+      if (width === 360) await inspect('undo', 'applied', chat[1], undo, 'Undo');
+      await compare(chat, undo, 'Undo');
+    });
+    await inspect('toolbar', 'edited', editor.locator('header.bar'), '.icon-btn', 'Undo');
     for (const host of chat) {
       await host.locator('[data-act=undo]').press('Space');
       await host.locator('.decision.undone').waitFor();

@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="../src/tokens.css">
   <link rel="stylesheet" href="../src/app.css">
   <link rel="stylesheet" href="guide.css">
+  <link rel="stylesheet" href="inspect.css">
   <script type="module" src="guide.js"></script>
 </head>
 <body id="top">
@@ -106,23 +107,52 @@
       </div>
     </section>
 
-    <section id="controls" class="chapter">
-      <div><div class="kicker">04 / Components</div><h2>Controls</h2></div>
-      <div>
-        <p class="lead">The same edit has two entry points. Try both on the <a href="#proposal">sample letter</a>.</p>
-        <div class="rule"><h3>Apply or Accept</h3><p>Chat says “Apply”. Choose “In Decisions” and the panel says “Accept”. Both try the same edit. A missing point can leave a glyph out. “Reject” closes the proposal and leaves the drawing alone. The wording differs today.</p></div>
-        <div class="rule"><h3>Which Undo?</h3><p>Try “Move before Apply” and “Move after Apply”. Both reach the same outline. The chat card can undo its proposal only while it is the newest edit. Toolbar Undo reverses the newest edit by anyone.</p></div>
-        <div class="rule"><h3>Master switch</h3><p>Tab to the pressed master. Left and Right move focus. Space or Enter chooses the new master. The recessed group fits the same height as a standalone button.</p></div>
-        <div class="rule"><h3>Flat surfaces</h3><p>Stemma keeps the canvas recessed and panels flat so shadows stay clear of the outline. Higher contrast replaces surface tints with stronger edges and removes shadows.</p></div>
-        <div class="rule"><h3>Icons</h3><div class="icons" id="icons"></div><p>Phosphor icons inherit the label colour. In the editor an icon-only button also names its action for screen readers.</p></div>
-        <div class="rule"><h3>Motion</h3><p>After an agent reply, the solid ring around each changed glyph cell fades to a dashed ring. Reduced motion skips the fade. The dashes last until the next typed request, unless you undo the edit first.</p>
-          <div class="motion glyph-cells-pane">
-            <div role="img" aria-label="Selected n" id="mark"><div class="glyph-cell" aria-selected="true"></div></div>
-            <div><button id="reply">Simulate edit</button><p role="status" id="phase">Selected glyph</p></div>
-          </div>
-        </div>
-        <div class="sources"><a href="../src/ui/controls.js">Keyboard</a><a href="../src/ui/uiMaterial.js">Materials</a><a href="../src/app.css">Control styles</a><a href="../src/ui/presence.js">Presence</a></div>
+    <section id="controls" aria-labelledby="controls-title">
+      <div class="kicker">04 / Components</div>
+      <div class="heading">
+        <h2 id="controls-title">Inspect a control</h2>
+        <p>Find an action by name or task. Try it here without changing the proposal above.</p>
       </div>
+      <div class="catalogue">
+        <div class="lookup">
+          <input type="search" id="find-control" aria-label="Find a control or task" placeholder="Try Undo, Apply or ring">
+          <div class="strip"><span id="match-count" role="status"></span><button id="clear-search" class="link-btn">Show all</button></div>
+          <div id="matches" role="group" aria-label="Matching controls"></div>
+        </div>
+        <div id="inspection">
+          <div class="strip"><span class="kicker" id="host"></span><button id="control-link">Copy control link</button></div>
+          <h3 id="part-name"></h3>
+          <p id="purpose"></p>
+          <div class="variants">
+            <div id="variants" class="cases" role="group" aria-label="Sample state"></div>
+            <label><input type="checkbox" id="bounds" checked> Bounds</label>
+          </div>
+          <div class="board">
+            <div class="sample-area">
+              <span id="mode"></span>
+              <div class="viewport"><div id="specimen"></div><div id="measure-box" aria-hidden="true"></div></div>
+            </div>
+            <div class="detail-area">
+              <span id="factor"></span>
+              <div id="detail-copy" inert aria-hidden="true"></div>
+            </div>
+          </div>
+          <div class="measurements">
+            <div><span id="size-label">Part bounds</span><code id="size"></code></div>
+            <div><span id="type-label"></span><code id="part-type"></code></div>
+            <div><span>Role</span><code id="part-token"></code></div>
+          </div>
+          <div class="guidance">
+            <div><h4>What happens</h4><p id="outcome" role="status"></p></div>
+            <div><h4>Keyboard</h4><p id="keys"></p></div>
+          </div>
+          <div class="sources"><a id="try-part">Open live example</a><a id="owner">Source</a><a href="./inspect-check.mjs">Inspector checks</a></div>
+        </div>
+      </div>
+      <p id="inspect-notice" role="status"></p>
+      <div class="rule"><h3>Flat surfaces</h3><p>Stemma keeps the canvas recessed and panels flat so shadows stay clear of the outline. Higher contrast replaces surface tints with stronger edges and removes shadows.</p></div>
+      <div class="rule"><h3>Icons</h3><div class="icons" id="icons"></div><p>Phosphor icons inherit the label colour. In the editor an icon-only button also names its action for screen readers.</p></div>
+      <div class="sources"><a href="../src/ui/controls.js">Keyboard</a><a href="../src/ui/uiMaterial.js">Materials</a><a href="../src/app.css">Control styles</a></div>
     </section>
 
     <section id="origins" class="chapter">
