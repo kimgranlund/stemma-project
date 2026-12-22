@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Glyphs and Find panes smoke test (docs/design/screen-layout.md, the rail panes).
-// Needs Playwright's Chromium and a running server; npm run smoke:timing starts one, replaying so no key is
-// needed, and runs this, as CI does.
+// Needs Playwright with Chromium (not a dependency of this repo). Start the
+// server first, replaying so no key is needed: npm start -- --replay gateway/replay
 //   node scripts/glyphs-find-smoke.cjs [url]
 // In the light and the dark theme it checks: the Glyphs header counts the glyphs; the filter narrows the cells by
 // part of a name, by a character and by U+ code point, the header says how many it leaves, a filter that matches

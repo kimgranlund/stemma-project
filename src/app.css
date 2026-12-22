@@ -235,10 +235,10 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 .glyph-cells-list { container: glyph-list / inline-size; }
 .glyph-cells-list .glyph-cell .grid-name { flex: 1 1 0; min-inline-size: 0; color: var(--ink); }
 .glyph-cells-list .glyph-cell .grid-code { flex: 0 0 100%; }
-/* The width is a number here because browsers do not yet read a custom property in a size query. The draft allows it (CSS
-   Conditional 5, section 6.1, https://www.w3.org/TR/css-conditional-5/#size-container, checked 22 December 2026), but
-   Chromium 160 and WebKit 27.2 never match such a query (tried the same day). */
-@container glyph-list (min-inline-size: 163px) { .glyph-cells-list .glyph-cell .grid-code { flex-basis: auto; } } /* raw px: a size query cannot read a token yet */
+/* The width is a number here because not every browser reads a custom property in a size query. The draft allows it (CSS
+   Conditional 5, section 6.1, https://www.w3.org/TR/css-conditional-5/#size-container, checked 22 December 2026) and
+   Firefox 157 matches such a query, but Chromium 160 and WebKit 27.2 never do (tried the same day). */
+@container glyph-list (min-inline-size: 163px) { .glyph-cells-list .glyph-cell .grid-code { flex-basis: auto; } } /* raw px: a size query cannot read a token in every browser */
 .glyph-cells-list .cell-label { inset-block-start: calc(50% - var(--mark) / 4); }
 /* The Grid scene's own cells: in this layer with the shared cell states above, so their hover, held and selected faces still win. */
 .grid-cell { display: grid; grid-template-rows: 1fr auto auto; justify-items: center; gap: var(--composite-edge); padding: var(--inset); block-size: var(--cell-h); min-inline-size: 0; border: var(--border) solid var(--button-edge, var(--raised-edge)); border-radius: var(--radius); background: var(--button-face, var(--raised-face)); cursor: pointer; }
@@ -572,7 +572,7 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 /* The canvas bar sits at the foot of the canvas, so its menu opens upward. The canvas cuts what runs past its sides, so
    src/ui/controls.js says how far to move the menu to stay inside. */
 .axis-bar .menu-items { --menu-shift: 0; top: auto; bottom: calc(100% + var(--frame-pad)); left: var(--menu-shift); }
-/* The File menu is long: in a short window it scrolls instead of running past the foot of the page, which does not. */
+/* The File menu is long: in a short window it scrolls by itself, or the wheel would move the whole page to reach its last rows. */
 .file-controls .menu-items { max-block-size: calc(100vh - var(--header-h) - var(--inset)); overflow-y: auto; }
 
 /* The Proof bar's Samples popover (src/ui/samplesPopover.js): in the top layer, placed under the button that opened it. */

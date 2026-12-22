@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Screen layout smoke test (docs/design/screen-layout.md). Needs Playwright's
-// Chromium and a running server; npm run smoke:timing starts one and runs this, as CI does.
+// Screen layout smoke test (docs/design/screen-layout.md). Needs Playwright
+// with Chromium (not a dependency of this repo). Start the server first: npm start
 //   node scripts/layout-smoke.cjs [url] [--shots DIR]
 // Checks, in the light and the dark theme: the page loads without errors; every
 // visible piece of text has 4.5:1 contrast with what is behind it; the rail
@@ -356,7 +356,18 @@ async function menus(browser, name, options) {
   await page.focus('[data-menu="app"] > summary');
   await page.keyboard.press('ArrowUp');
   const last = await page.evaluate(() => { const r = document.activeElement.getBoundingClientRect(); return { inMenu: !!document.activeElement.closest('[data-menu="app"] .menu-items'), bottom: Math.round(r.bottom), window: innerHeight }; });
-  if (!last.inMenu || last.bottom > last.window) bad.push(`900 × 420, the File menu's last row is out of reach: ${JSON.stringify(last)}`);
+  if (!last.inMenu || last.bottom > last.window) bad.push(`900 × 420, the File menu's last row is out of reach of the keyboard: ${JSON.stringify(last)}`);
+  // And of the wheel, which scrolls the menu and not the page.
+  await only('');
+  await page.evaluate(() => { document.querySelector('[data-menu="app"] .menu-items').scrollTop = 0; scrollTo(0, 0); });
+  await only('app');
+  const box = await page.locator('[data-menu="app"] .menu-items').boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + 40);
+  await page.mouse.wheel(0, 2000);
+  const wheeled = () => page.evaluate(() => { const rows = [...document.querySelectorAll('[data-menu="app"] .menu-items :is(button, label, a)')].filter((r) => r.getClientRects().length); return { page: Math.round(scrollY), bottom: Math.round(rows.at(-1).getBoundingClientRect().bottom), window: innerHeight }; });
+  let end = await wheeled();
+  for (let i = 0; i < 20 && end.bottom > end.window && end.page === 0; i++) { await page.waitForTimeout(50); end = await wheeled(); }
+  if (end.page !== 0 || end.bottom > end.window) bad.push(`900 × 420, the wheel over the File menu does not bring its last row into the window, or moves the page: ${JSON.stringify(end)}`);
   // Beside the canvas: the View menu's far end stays inside it, in either half.
   await only('');
   await size(1280, 800, 'full');
