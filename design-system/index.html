@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="coordinates.css">
   <link rel="stylesheet" href="inventory.css">
   <link rel="stylesheet" href="trace.css">
+  <link rel="stylesheet" href="evidence.css">
   <script type="module" src="guide.js"></script>
 </head>
 <body id="top">
@@ -22,7 +23,7 @@
       <a class="name" href="#top">Stemma</a>
       <nav aria-label="On this page">
         <a href="#proposal">Proposal</a><a href="#colour">Colour</a><a href="#type">Type &amp; space</a>
-        <a href="#controls">Controls</a><a href="#coordinates">Coordinates</a><a href="#inventory">Inventory</a><a href="#origins">Origins</a>
+        <a href="#controls">Controls</a><a href="#coordinates">Coordinates</a><a href="#inventory">Inventory</a><a href="#evidence">Evidence</a><a href="#origins">Origins</a>
       </nav>
       <label>Theme <select id="theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
       <a href="../">Open editor</a>
@@ -30,7 +31,9 @@
   </header>
   <main class="wrap">
     <div class="intro">
-      <h1>Design system</h1>
+      <div><h1>Design system</h1>
+        <a id="review-stamp" href="#evidence">Review evidence</a>
+      </div>
       <p>Stemma is a type editor for designers working with an agent. A single letter shows how the two share a canvas.</p>
     </div>
 
@@ -82,6 +85,7 @@
         <ol id="sequence"></ol>
       </div>
       <div class="caption"><span>01 &nbsp; Proposal review</span><a href="../src/canvas/render.js">Canvas</a><a href="../src/ui/decisionCards.js">Chat card</a><a href="../src/ui/proposalsPanel.js">Decisions panel</a></div>
+      <p class="decision-note"><a href="../docs/design/ui-components.md">22 Dec 2026</a> · Two edits can leave the same shape. Stemma replays the moves in order so Undo can tell whose edit came last. <a href="#evidence">Check the replay</a></p>
     </section>
 
     <section id="colour" class="chapter">
@@ -150,6 +154,7 @@
             <div><h4>What happens</h4><p id="outcome" role="status"></p></div>
             <div><h4>Keyboard</h4><p id="keys"></p></div>
           </div>
+          <p class="decision-note" id="ring-decision" hidden><a href="../docs/design/ui-components.md">21 Dec 2026</a> · Stemma keeps the agent’s mark as dashes after the reply. Move focus to o to see how the mark stays with n. <a href="#evidence">Check the replay</a></p>
           <div class="sources"><a id="try-part">Open live example</a><a id="compare-fills" href="#trace">Compare fills</a><a id="owner">Source</a><a href="./inspect-check.mjs">Inspector checks</a></div>
         </div>
       </div>
@@ -178,11 +183,61 @@
       <div id="inventory-guide"></div>
     </section>
 
+    <section id="evidence" class="chapter" aria-labelledby="evidence-title">
+      <div>
+        <div class="kicker">07 / Evidence</div><h2 id="evidence-title">Review record</h2>
+        <div class="record-info">
+          <strong id="review-result">Unverified</strong>
+          <div id="revision">Local checkout</div>
+          <div id="checked-at"></div>
+          <div id="engines"></div>
+          <a href="./replay-check.mjs">Browser checks</a>
+        </div>
+      </div>
+      <div>
+        <p class="lead" id="review-scope">Open the same edit in a fresh session and check what Undo preserves.</p>
+        <p id="review-detail"></p>
+        <div class="strip">
+          <h3>Examples and gaps</h3>
+          <label>Show <select id="review-filter"><option value="all">All entries</option><option value="replay">Replay checks</option><option value="simulated">Simulated</option><option value="gap">Known gaps</option></select></label>
+        </div>
+        <article data-scope="replay">
+          <div>Live panel<small data-result></small></div>
+          <div><h3><a href="?example=moved.light.dark.decisions.open#proposal">Move before Apply</a></h3>
+            <p>In Light, the designer moved the point from 505 to 515. Accept adds 60 to reach 575. Undo returns to 515 and keeps the designer’s move.</p>
+            <a href="./review-check.mjs">Proposal checks</a></div>
+        </article>
+        <article data-scope="replay simulated">
+          <div>Simulated reply<small data-result></small></div>
+          <div><h3><a href="?control=ring.ended#controls">Changed glyph</a></h3>
+            <p>The editor grid draws the ring. The guide supplies a finished reply. Focus can move to o while the dashed outline stays on n.</p>
+            <a href="./cell.js">Reply fixture</a></div>
+        </article>
+        <article data-scope="gap">
+          <div>Live fields<small>Different outcomes</small></div>
+          <div><h3><a href="#coordinates">Blank Y</a></h3>
+            <p>Selection restores the previous value. Pinned Info stores zero. Treating a blank as a cancelled edit in both places is a proposal.</p>
+            <a href="./coordinate-check.mjs">Editor comparison</a></div>
+        </article>
+        <article data-scope="gap">
+          <div>Colour<small>Known exception</small></div>
+          <div><h3><a href="#trace">Selection and proposal marks</a></h3>
+            <p>In dark higher contrast, the two colours fall below the project’s minimum distance in both gamuts. The dashed line also distinguishes the proposal.</p>
+            <a href="../src/ui/uiColors.js">Colour rules</a></div>
+        </article>
+        <article data-scope="gap">
+          <div>Coverage<small>Missing examples</small></div>
+          <div><h3><a href="#inventory">Scenes and panes</a></h3><p id="surface-count"></p>
+            <a href="../src/ui/uiManifest.js">Surface definitions</a></div>
+        </article>
+      </div>
+    </section>
+
     <section id="origins" class="chapter">
-      <div><div class="kicker">07 / Evidence</div><h2>Origins</h2></div>
+      <div><div class="kicker">08 / History</div><h2>Origins</h2></div>
       <div>
         <p class="lead">What the editor inherited, what changed and which parts of Stemma’s identity are still open.</p>
-        <p class="download-note">The linked studies and decision records download as Markdown files.</p>
+        <p class="download-note">Open the dated studies and decisions for the original context.</p>
         <article><time datetime="2026-12-11">11 Dec 2026</time><div><h3>The name opens the File menu</h3><p>Three rounds of layout studies led to a rail, a canvas and a conversation pane. The editor sets “Stemma” in bold system type and uses it to open file commands.</p><a href="../docs/design/screen-layout.md">Layout decisions</a> · <a href="../src/ui/fileMenu.js">File menu</a></div></article>
         <article><time datetime="2026-12-15">15 Dec 2026</time><div><h3>A common control height</h3><p>Buttons measured 26.84 px beside 24 px icon buttons. The Affine geometry preset brought them onto one grid. On 18 December the text scale changed independently.</p><a href="../docs/design/ui-geometry.md">Measurements and decisions</a></div></article>
         <article><time datetime="2026-12-18">18 Dec 2026</time><div><h3>Where the blue came from</h3><p>The team sampled a dark Figma screenshot and deepened its blue to keep button labels legible. The light neutrals were estimates. These are interface roles. Using them in a brand palette is a separate choice.</p><a href="../docs/design/ui-colors.md">Colour study</a></div></article>
@@ -190,7 +245,7 @@
         <article><span class="kicker">Open</span><div><h3>Identity outside the editor</h3><p>The File menu gives us a name treatment. The sample n gives us a teaching example. Neither establishes a standalone mark, wordmark or app icon. Kim left the identity open on 22 December 2026. <a href="../docs/design/ui-components.md">Guide decision</a></p></div></article>
       </div>
     </section>
-    <footer><a href="#top">Back to top</a><a href="README.md">Download guide sources and checks (Markdown)</a></footer>
+    <footer><a href="#top">Back to top</a><a href="README.md">Guide sources and checks</a></footer>
   </main>
 </body>
 </html>

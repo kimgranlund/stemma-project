@@ -7,6 +7,7 @@ import { checkReview } from './review-check.mjs';
 import { checkCoordinates } from './coordinate-check.mjs';
 import { checkInventory } from './inventory-check.mjs';
 import { checkTrace } from './trace-check.mjs';
+import { checkLinks } from './replay-check.mjs';
 import { checkHosts } from './host-check.mjs';
 import { COLORS } from '../src/ui/uiColors.js';
 
@@ -103,11 +104,11 @@ try {
   assert.equal(await outline(), before);
   await page.emulateMedia({ forcedColors: 'active' });
   await page.waitForSelector('#theme:disabled');
-  for (const link of new Set(await page.locator('a').evaluateAll(links => links.map(a => a.href)))) {
-    const url = new URL(link);
-    if (url.hash) assert.equal(await page.locator(url.hash).count(), 1, link);
-    else assert.equal((await page.request.get(link)).status(), 200, link);
-  }
+  await page.waitForSelector('#evidence[data-review-state="unverified"]');
+  await page.selectOption('#review-filter', 'gap');
+  assert.equal(await page.locator('#evidence article:visible').count(), 3);
+  await page.selectOption('#review-filter', 'all');
+  await checkLinks(page, base + '/');
   assert.deepEqual(errors, []);
   await checkReview(browser, base);
   await checkInspector(browser, base);

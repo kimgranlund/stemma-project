@@ -1,0 +1,23 @@
+#review-stamp, .decision-note, .record-info, #review-detail, #evidence label {
+  color: var(--muted); font-size: var(--text-read); line-height: 1.5;
+}
+#review-stamp { display: inline-block; margin-top: var(--gap-fields); }
+#proposal .caption { margin-bottom: var(--gap-fields); }
+.decision-note { max-width: 76ch; text-wrap: pretty; margin: var(--gap-fields) 0 var(--thumb-sm); }
+#ring-decision { margin-bottom: 0; }
+#review-result { color: var(--ink); font-size: 1.25rem; }
+#evidence[data-review-state=checked] #review-result { color: var(--accent-text); }
+#evidence .strip { margin: var(--page-inset) 0 var(--gap-fields); flex-wrap: wrap; }
+#evidence .lead { margin-bottom: var(--gap-fields); }
+#evidence small { display: block; margin-top: var(--gap-label); color: var(--muted); font-size: var(--text-code); }
+#evidence article[hidden] { display: none; }
+#evidence article > div { min-width: 0; overflow-wrap: anywhere; }
+.record-info { display: grid; justify-items: start; gap: var(--gap-grouped); margin-top: var(--page-inset); }
+.record-info div:empty { display: none; }
+#engines { white-space: pre-line; }
+@media (max-width: 56rem) {
+  .record-info { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--gap-fields); }
+}
+@media (max-width: 38rem) {
+  #evidence small { display: inline; margin-left: var(--gap-fields); }
+}
