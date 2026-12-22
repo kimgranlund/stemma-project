@@ -181,6 +181,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | File | What it is |
 |---|---|
 | `alternates.js` | The contextual-alternates fixture fonts, built the same way by the tests (which shape them live with HarfBuzz) and by scripts/make-alternates-fixture.mjs (which records what it … |
+| `answerWalk.js` | A seeded walk of answers and a person over the undo stack, each step on a glyph of its own, with the presence marks read after every act (test/presence.test.js). |
 | `contracts.js` | Checkers for the invariant and effect kinds of the prototype's operation contracts (kimgranlund/stemma-prototype ontology/schemes/operation.json; the kinds are listed in its … |
 | `features.js` | The feature-compiler fixture fonts, built the same way by the tests and by scripts/make-features-fixture.py (which builds the same UFOs with fontmake and shapes both with … |
 | `files.js` | A session with a files service on a project store in memory, for the files and .glyphs tests. |

@@ -5,30 +5,37 @@
 //   turnMarks(state)   which glyphs, by id, the last answer changed, and whether the answer that changed each still runs
 //
 // The last answer is the one to the newest typed request, with the answers to the card messages sent since (a question
-// answered, a proposal decided): state.marksFrom to state.turns. What each answer changed is answerSteps' to say
+// answered, a proposal decided): state.marksFrom to state.turns. What they changed is stepsSince's to say
 // (src/agent/turnSteps.js). An undo of a step clears its marks; the next typed request clears them all.
 
-import { answerSteps } from '../agent/turnSteps.js';
+import { stepsSince } from '../agent/turnSteps.js';
 
 /** @typedef {{ label: string, turn?: number, proposedIn?: number, glyphs?: Record<string, { before?: { id?: string } | null, after?: { id?: string } | null }> }} MarkStep an undo step, as far as this file reads it */
-
-/** @type {WeakMap<MarkStep, ReadonlySet<string>>} */
-const stepIds = new WeakMap();
-/**
- * The ids of the glyphs an undo step changed: its after record's, or its before record's for a glyph it deleted. Kept
- * per step, which never changes once it is made, so a new step costs its own glyphs and not the whole answer's.
- * @param {MarkStep} step
- */
-function idsOf(step) {
-  let ids = stepIds.get(step);
-  if (!ids) stepIds.set(step, ids = new Set(Object.values(step.glyphs ?? {}).flatMap(({ before, after }) => after?.id ?? before?.id ?? [])));
-  return ids;
-}
 
 /** @typedef {'running' | 'ended'} Mark */
 /** @typedef {{ of: (id: string | undefined) => Mark | null, ids: () => Set<string> }} TurnMarks of: a glyph's mark; ids: every marked glyph's id */
 
-/** @type {WeakMap<object, { key: any[], marks: TurnMarks }>} */
+/** What one answer changed: its steps, and for each glyph id how many of them changed it. @typedef {{ steps: Set<MarkStep>, count: Map<string, number> }} Changed */
+
+/** The ids of the glyphs an undo step changed: its after record's, or its before record's for a glyph it deleted. @param {MarkStep} step */
+const idsOf = (step) => Object.values(step.glyphs ?? {}).flatMap(({ before, after }) => after?.id ?? before?.id ?? []);
+
+/** Make an answer's record hold these steps, at the cost of the glyphs of the steps that came or went. @param {Changed} changed @param {MarkStep[]} list */
+function update({ steps, count }, list) {
+  const next = new Set(list);
+  for (const step of steps) {
+    if (next.has(step)) continue;
+    steps.delete(step);
+    for (const id of idsOf(step)) { const n = (count.get(id) ?? 0) - 1; if (n > 0) count.set(id, n); else count.delete(id); }
+  }
+  for (const step of next) {
+    if (steps.has(step)) continue;
+    steps.add(step);
+    for (const id of idsOf(step)) count.set(id, (count.get(id) ?? 0) + 1);
+  }
+}
+
+/** @type {WeakMap<object, { key: any[], marks: TurnMarks, answers: Map<number, Changed> }>} */
 const cache = new WeakMap();
 /** @type {TurnMarks} */
 const NONE = Object.freeze({ of: () => null, ids: () => new Set() });
@@ -36,26 +43,33 @@ const NONE = Object.freeze({ of: () => null, ids: () => new Set() });
 /**
  * What the last answer changed. Read on every draw of the cells, so it is kept per state object while the stacks'
  * lengths and newest steps, the turns and whether one runs are the same (the undo stack is pushed to, never replaced
- * but by a font that opens; the two lists of steps the answers moved are read by identity and length).
- * @param {{ turns?: number, marksFrom?: number, turnRunning?: boolean, undoStack?: readonly MarkStep[],
- *   turnUndid?: readonly { turn: number, entry: MarkStep }[], turnRedid?: readonly { turn: number, entry: MarkStep }[] }} state
+ * but by a font that opens; the list of what the answers moved is only added to). When one of them changed, the record
+ * of each answer is brought up to date, not made again, so read the marks and let them go: a later call moves what an
+ * earlier result says.
+ * @param {import('../agent/turnSteps.js').TurnStacks<MarkStep> & { turns?: number, marksFrom?: number, turnRunning?: boolean }} state
  * @returns {TurnMarks}
  */
 export function turnMarks(state) {
   const last = state.turns ?? 0;
   if (!last) return NONE;
-  const { marksFrom = last, undoStack = [], turnUndid = [], turnRedid = [] } = state;
-  const key = [last, marksFrom, !!state.turnRunning, undoStack, undoStack.length, undoStack.at(-1), turnUndid, turnUndid.length, turnUndid.at(-1), turnRedid, turnRedid.length, turnRedid.at(-1)];
+  const { marksFrom = last, turnRunning = false } = state;
+  const key = [last, marksFrom, turnRunning, ...[state.undoStack, state.turnMoved].flatMap((l) => [l, l?.length, l?.at(-1)])];
   const hit = cache.get(state);
   if (hit && hit.key.every((v, i) => v === key[i])) return hit.marks;
-  const setsOf = (/** @type {number} */ turn) => Object.values(answerSteps({ undoStack, turnUndid, turnRedid }, turn)).flat().map(idsOf);
-  const now = state.turnRunning ? setsOf(last) : [], before = [];
-  for (let turn = marksFrom; turn < last + (state.turnRunning ? 0 : 1); turn++) before.push(...setsOf(turn));
+  /** @type {Map<number, Changed>} */
+  const answers = new Map();
+  for (const [turn, steps] of stepsSince(state, marksFrom)) {
+    const changed = hit?.answers.get(turn) ?? { steps: new Set(), count: new Map() };
+    update(changed, steps);
+    answers.set(turn, changed);
+  }
+  const now = turnRunning ? answers.get(last)?.count : undefined;
+  const before = [...answers.values()].map((a) => a.count).filter((c) => c !== now);
   const marks = Object.freeze({
-    of: (/** @type {string | undefined} */ id) => (id == null ? null : now.some((s) => s.has(id)) ? 'running' : before.some((s) => s.has(id)) ? 'ended' : null),
-    ids: () => new Set([...now, ...before].flatMap((s) => [...s])),
+    of: (/** @type {string | undefined} */ id) => (id == null ? null : now?.has(id) ? 'running' : before.some((c) => c.has(id)) ? 'ended' : null),
+    ids: () => new Set([...answers.values()].flatMap((a) => [...a.count.keys()])),
   });
-  cache.set(state, { key, marks });
+  cache.set(state, { key, marks, answers });
   return marks;
 }
 

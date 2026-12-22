@@ -9,22 +9,77 @@
 /** A step the agent undid in an answer: the answer's number, and the step. @typedef {{ turn: number, entry: TurnStep }} Undid */
 
 /**
- * The steps that hold what one answer changed, as the font is now: its own that are applied, those the person accepted
- * from its proposals, the person's earlier ones it undid, and the undone ones it redid. A step it took back itself is
- * no change. This is the one place that says which steps are an answer's (the chat's line and the presence marks read it).
+ * The session's undo state, as far as the marks and the line under an answer read it. turnMoved is every undo and redo
+ * the answers made of a step not their own, in order (session.js keeps it); what the person moves is not in it.
  * @template {TurnStep} T
- * @param {{ undoStack: readonly T[], turnUndid: readonly { turn: number, entry: T }[], turnRedid: readonly { turn: number, entry: T }[] }} state
+ * @typedef {{ undoStack?: readonly T[], turnMoved?: readonly { turn: number, entry: T, action: 'undo' | 'redo' }[] }} TurnStacks
+ */
+
+/**
+ * The others' steps that are now as one answer left them, and what it did to each. An answer that put a
+ * step back as it found it did nothing to it, so the answer before it still counts; a step a later answer left the
+ * other way, or one the person has moved since, is not here, until they put it back as the answers left it.
+ * @template {TurnStep} T
+ * @param {TurnStacks<T>} state
+ * @param {number} turn
+ * @returns {{ entry: T, action: 'undo' | 'redo' }[]}
+ */
+function heldMoves({ undoStack = [], turnMoved = [] }, turn) {
+  /** @type {Map<T, { turn: number, first: string, last: string, before: any, held: any }>} */
+  const steps = new Map();
+  for (const m of turnMoved) {
+    const was = steps.get(m.entry);
+    const now = was?.turn === m.turn ? was : { turn: m.turn, first: m.action, last: m.action, before: was?.held ?? null, held: null };
+    now.last = m.action;
+    now.held = m.action === now.first ? m : now.before;
+    steps.set(m.entry, now);
+  }
+  const left = [...steps.values()].flatMap(({ last, held }) => (held?.turn === turn && held.action === last ? [held] : []));
+  const applied = new Set(left.length ? undoStack : []); // read only when asked: the chat has a line for each answer
+  return left.filter((m) => applied.has(m.entry) === (m.action === 'redo'));
+}
+
+/**
+ * The steps that hold what one answer changed, as the font is now: its own that are applied, those the person accepted
+ * from its proposals, and others' that it undid or redid and that are as it left them (heldMoves). A step it took back
+ * itself is no change. This is the one place that says which steps are an answer's (the chat and the presence marks
+ * read it).
+ * @template {TurnStep} T
+ * @param {TurnStacks<T>} state
  * @param {number} turn
  * @returns {{ own: T[], accepted: T[], undid: T[], redid: T[] }}
  */
-export function answerSteps({ undoStack, turnUndid, turnRedid }, turn) {
-  const others = (/** @type {readonly { turn: number, entry: T }[]} */ list) => [...new Set(list.filter((u) => u.turn === turn && u.entry.turn !== turn).map((u) => u.entry))];
+export function answerSteps(state, turn) {
+  const { undoStack = [] } = state;
+  const held = heldMoves(state, turn);
+  const did = (/** @type {'undo' | 'redo'} */ action) => held.filter((m) => m.action === action).map((m) => m.entry);
   return {
     own: undoStack.filter((e) => e.turn === turn),
     accepted: undoStack.filter((e) => e.turn !== turn && e.proposedIn === turn),
-    undid: others(turnUndid),
-    redid: others(turnRedid),
+    undid: did('undo'),
+    redid: did('redo'),
   };
+}
+
+/**
+ * The steps that hold what the answers from one to the newest changed together, by answer: answerSteps' without those
+ * the first of these answers to move them found as they are now. A step one answer undid and a later one redid is no
+ * change, nor is one that an answer made and a later one undid.
+ * @template {TurnStep} T
+ * @param {TurnStacks<T> & { turns?: number }} state
+ * @param {number} from the first answer's number
+ * @returns {Map<number, T[]>}
+ */
+export function stepsSince(state, from) {
+  const turns = Array.from({ length: (state.turns ?? 0) - from + 1 }, (_, i) => from + i);
+  /** @type {Map<T, 'undo' | 'redo'>} each moved step's first move: undone by it, the step was applied before it */
+  const first = new Map();
+  for (const m of state.turnMoved ?? []) if (m.turn >= from && !first.has(m.entry)) first.set(m.entry, m.action);
+  const madeSince = (/** @type {T} */ e) => (e.turn ?? e.proposedIn ?? 0) >= from;
+  return new Map(turns.map((turn) => {
+    const { own, accepted, undid, redid } = answerSteps(state, turn);
+    return [turn, [...own, ...accepted, ...undid.filter((e) => first.get(e) === 'undo' && !madeSince(e)), ...redid.filter((e) => first.get(e) === 'redo' || madeSince(e))]];
+  }));
 }
 
 /** The answer's own steps that it took back itself: undoing and redoing the answer leaves those undone. @param {readonly Undid[]} turnUndid @param {number} turn */
@@ -61,15 +116,17 @@ export const plainLines = ({ undo, redo }) => (undo ?? redo).map(() => (undo ? '
 
 /**
  * Where one answer's steps are now: how many are applied, how many are undone and can be redone, and the
- * steps from before it that the agent undid in it and that are still undone (undoing the answer leaves those).
- * @param {{ undoStack: readonly TurnStep[], redoStack: readonly TurnStep[], turnUndid: readonly Undid[], turnRedid: readonly Undid[] }} state
+ * others' steps that the agent undid in it and that are still undone, or redid and that are still applied
+ * (undoing the answer leaves those).
+ * @param {TurnStacks<TurnStep> & { redoStack: readonly TurnStep[], turnUndid: readonly Undid[] }} state
  * @param {number} turn
  */
 export function turnState(state, turn) {
   const slips = ownSlips(state.turnUndid, turn);
-  const { own, undid } = answerSteps(state, turn);
+  const { own, undid, redid } = answerSteps(state, turn);
+  const labels = (/** @type {TurnStep[]} */ steps) => [...new Set(steps.map((e) => e.label))];
   const undone = state.redoStack.filter((e) => e.turn === turn && !slips.has(e)).length;
-  return { applied: own.length, undone, undid: [...new Set(undid.map((e) => e.label))] };
+  return { applied: own.length, undone, undid: labels(undid), redid: labels(redid) };
 }
 
 /**
@@ -77,11 +134,13 @@ export function turnState(state, turn) {
  * @param {ReturnType<typeof turnState>} now
  * @returns {{ text: string, action: 'undo' | 'redo' | null, button: string, note: string }}
  */
-export function turnLine({ applied, undone, undid }) {
+export function turnLine({ applied, undone, undid, redid }) {
   const edits = (/** @type {number} */ n) => `${n} edit${n === 1 ? '' : 's'}`;
   const all = (/** @type {string} */ verb, /** @type {number} */ n) => (n === 1 ? verb : `${verb} all`);
-  const names = undid.map((l) => `"${l}"`).join(', ');
-  if (applied) return { text: edits(applied), action: 'undo', button: all('Undo', applied), note: names && `The agent also undid ${names}, which stays undone.` };
+  const list = (/** @type {string[]} */ labels) => labels.map((l, i) => `${i ? (i === labels.length - 1 ? ' and ' : ', ') : ''}"${l}"`).join('');
+  const did = [{ verb: 'undid', labels: undid, as: 'undone' }, { verb: 'redid', labels: redid, as: 'applied' }].filter((d) => d.labels.length);
+  const says = (/** @type {string} */ also, /** @type {(d: typeof did[number]) => string} */ stays) => (did.length ? `The agent ${also}${did.map((d) => `${d.verb} ${list(d.labels)}${stays(d)}`).join(', and ')}` : '');
+  if (applied) return { text: edits(applied), action: 'undo', button: all('Undo', applied), note: did.length ? `${says('also ', (d) => `, which ${d.labels.length === 1 ? 'stays' : 'stay'} ${d.as}`)}.` : '' };
   if (undone) return { text: `${edits(undone)} undone`, action: 'redo', button: all('Redo', undone), note: '' };
-  return { text: names ? `The agent undid ${names}` : 'No edits left to undo', action: null, button: '', note: '' };
+  return { text: says('', () => '') || 'No edits left to undo', action: null, button: '', note: '' };
 }

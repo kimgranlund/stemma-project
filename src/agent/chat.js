@@ -36,6 +36,7 @@ import { isCommand } from '../tools/commands.js';
 import { ALWAYS_ALLOWED, skillText } from '../skills/skill.js';
 import { IMAGE_LIMITS, countImages, imageChars, imageBlock, imageInfo, imageLabel, imageLine, trimToolImages, capToolImages, toolResultText } from './images.js';
 import { boundBlock, stripThinkingFrom } from './history.js';
+import { answerSteps } from './turnSteps.js';
 
 /** What the history keeps for a model turn that ended with no content. */
 export const EMPTY_TURN = '(Ended the turn without a reply.)';
@@ -352,7 +353,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
         // Both stops keep the turn, closed with a note, as the edits already made stay in the font
         // and in undo: the next request then knows what happened.
         const stopWith = (why) => {
-          const labels = (session.state?.undoStack ?? []).filter((e) => turnNo != null && e.turn === turnNo).map((e) => e.label);
+          const labels = (turnNo == null ? [] : answerSteps(session.state ?? {}, turnNo).own).map((e) => e.label);
           const done = labels.length ? `${labels.length} edit${labels.length === 1 ? '' : 's'} applied and kept in undo: ${labels.join('; ')}.` : 'No edits were applied.';
           const note = `${why} ${done}`;
           chat.messages = [...pending, { role: 'assistant', content: [{ type: 'text', text: `(${note})` }] }];

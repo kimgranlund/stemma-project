@@ -163,6 +163,17 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
   const dropId = (/** @type {keyof typeof counters} */ prefix) => { counters[prefix]--; };
   /** A font opened: handles count from 1 again, as on the fresh session a saved script replays on. */
   const resetIds = () => { for (const k of Object.keys(counters)) counters[/** @type {keyof typeof counters} */ (k)] = 0; };
+  const unseen = createUnseen({ font: () => s.font });
+  /**
+   * A step landed or moved. Beside the list for the chat's agent, what an answer moves that is not its own is kept for
+   * the presence marks and the line under it (turnSteps.js); its own steps carry its number themselves.
+   * @type {typeof unseen.moved}
+   */
+  const stepMoved = (step, action, own) => {
+    const turn = s.actorTurn;
+    if (own && turn != null && /** @type {{ turn?: number }} */ (step).turn !== turn) s.turnMoved.push({ turn, entry: step, action });
+    unseen.moved(step, action, own);
+  };
   // What the tool families and the canvas side share. tools and api are set below.
   const shared = {
     whileCurrent, occurrenceInView, notingMasters, applyGlyphChanges, componentRefusal, currentGlyph, designspaceContext, diffGlyphs, emit, ensureView, finish, glyphsInView, viewIdEpoch, highlightSet, proofRuns, proofGapNow, inferredEndings, inkOf, keepMasterInView, kerningPreview, liveOf, masterName, metaDiff, metaStale, staleReads, fieldRecord, newlyBrokenComponents, normalizeSteps, parseQueued, pruneSelection, referents, replaceGlyph, resolveIds, s, stepMasters, summarizeWarnings,
@@ -178,7 +189,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     // for a proposal that waited; turn, the chat request whose call landed it.
     stepAuthor: (by, { acceptedBy = null, turn = null } = {}) => ({ by, ...(acceptedBy ? { acceptedBy } : {}), ...(turn != null ? { turn } : {}) }),
     // What the chat's agent has not been told of the changes others made (unseen.js).
-    unseen: createUnseen({ font: () => s.font }),
+    unseen: { ...unseen, moved: stepMoved },
     nextId, dropId, resetIds, tools: null, api: null, toolRefusal: /** @type {any} */ (null), toolNeeds: /** @type {Record<string, string[]>} */ ({}),
   };
   const families = { ...readTools(shared), ...outlineTools(shared), ...textTools(shared), ...editTools(shared), ...commitTools(shared), ...tuneTools(shared), ...projectTools(shared), ...questionTools(shared), ...ticketTools(shared), ...viewTools(shared), ...referenceTools(shared), ...systemTools(shared) };

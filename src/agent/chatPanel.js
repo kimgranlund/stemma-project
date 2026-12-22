@@ -253,13 +253,13 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
   /** @type {{ turn: number, el: HTMLElement, text: HTMLElement, button: HTMLButtonElement, note: HTMLElement, hadEdits: boolean, action: 'undo' | 'redo' | null }[]} */
   const turnRows = [];
   function drawTurnRow(row) {
-    const now = turnLine(turnState(session.state, row.turn));
+    const state = turnState(session.state, row.turn), now = turnLine(state);
     // Only what changed is written, so a screen reader, which the log tells of changes, hears each once.
     const say = (/** @type {HTMLElement} */ el, /** @type {string} */ text) => { if (el.textContent !== text) el.textContent = text; };
     const focused = document.activeElement === row.button;
     row.action = now.action;
     row.hadEdits ||= !!now.action;
-    row.el.hidden = !row.hadEdits && !turnState(session.state, row.turn).undid.length;
+    row.el.hidden = !row.hadEdits && !state.undid.length && !state.redid.length;
     say(row.text, now.text);
     say(row.button, now.button);
     row.button.hidden = !now.action;
@@ -277,7 +277,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
   }
   function addTurnRow(turn) {
     const now = turn == null ? null : turnState(session.state, turn);
-    if (!now?.applied && !now?.undid.length) return;
+    if (!now?.applied && !now?.undid.length && !now?.redid.length) return;
     const el = line('attached turn-line', '');
     const part = (/** @type {string} */ tag) => document.createElement(tag);
     const text = part('span'), note = part('span'), button = /** @type {HTMLButtonElement} */ (part('button'));
