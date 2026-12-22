@@ -100,7 +100,10 @@ export function createImporter({ rootFS, projectFS, deferCopy, holding, hold, ex
     await saveProject(mem, font);
     await writeProject(id, (await mem.list()).map((p) => [p, () => mem.read(p)]));
     const loaded = await loadProject(mem);
-    loaded.report.problems = [...report.problems, ...loaded.report.problems]; // not unshift(...): a spread of one argument per problem overflows a worker's stack (issue #481)
+    // What the copy still has is said once, with the copy's path.
+    const said = (/** @type {import('./openingReport.js').OpeningProblem} */ p) => JSON.stringify([p.glyph, p.file && basename(p.file), p.problem]);
+    const again = new Set(loaded.report.problems.map(said));
+    loaded.report.problems = [...report.problems.filter((p) => !again.has(said(p))), ...loaded.report.problems]; // not unshift(...): a spread of one argument per problem overflows a worker's stack (issue #481)
     loaded.report.imported = true;
     loaded.report.assignedIds = report.assignedIds;
     return { projectId: id, ...loaded };

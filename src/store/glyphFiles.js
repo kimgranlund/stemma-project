@@ -1,0 +1,139 @@
+// Which .glif files of a UFO are Stemma's to replace or remove, and which it only found there (#872,
+// docs/design/stemma-project-folder.md, decision of 22 December 2026). A file its folder's contents.plist
+// does not list is somebody else's: a save leaves it as it is, and an open says it is there.
+//
+// Exports: glyphFilesOnDisk (what a save asks), unlistedGlyphFiles (what an open says).
+
+import { join, dirname, basename, toText } from '../formats/filePaths.js';
+import { parsePlist } from '../formats/plist.js';
+
+const SMART_FOLDER = /\.ufo\/glyphs\.com\.stemma\.smart\.\d+$/;
+
+/** contents.plist bytes -> what they list. The store never changes a bytes object in place, and a save keeps the one of a file it did not change. @type {WeakMap<Uint8Array, Map<string, string>>} */
+const listings = new WeakMap();
+
+/** What a contents.plist lists: glyph name -> file name. One that is missing or cannot be read lists nothing. @param {Uint8Array | string | null | undefined} data */
+function listingOf(data) {
+  if (!data) return new Map();
+  const known = typeof data === 'string' ? undefined : listings.get(data);
+  if (known) return known;
+  let dict = {};
+  try { dict = parsePlist(toText(data)) ?? {}; } catch { /* lists nothing, so every file beside it is kept */ }
+  const listing = new Map(Object.entries(dict).map(([name, file]) => [name, String(file)]));
+  if (typeof data !== 'string') listings.set(data, listing);
+  return listing;
+}
+
+/** The .glif files of a tree by folder. @param {Iterable<string>} paths @returns {Map<string, string[]>} */
+function glifsByFolder(paths) {
+  const folders = new Map();
+  for (const p of paths) {
+    if (!p.endsWith('.glif') || !p.includes('.ufo/')) continue;
+    const dir = dirname(p);
+    (folders.get(dir) ?? folders.set(dir, []).get(dir)).push(basename(p));
+  }
+  return folders;
+}
+
+/**
+ * The glyph files on disk before a save. A file is Stemma's when its folder's contents.plist lists it for a
+ * glyph whose own drawing one of the font's masters has there too: without that drawing the glyph was never read, so nobody deleted it
+ * here and its smart and intermediate layers are kept. So is one that an unfinished save was writing or
+ * removing, since its contents.plist may be on disk already.
+ * @param {{ read: (path: string) => Promise<Uint8Array | null> }} fs
+ * @param {Set<string>} existing every path in the project
+ * @param {{ sourcesDir: string, masterDirs: Iterable<string>, disk: Map<string, Uint8Array> | null, journaled: Iterable<string> }} at masterDirs: the masters' UFO folders, in sourcesDir; disk: bytes known to be on disk
+ */
+export async function glyphFilesOnDisk(fs, existing, { sourcesDir, masterDirs, disk, journaled }) {
+  const ofSave = new Set(journaled);
+  /** @type {string[]} */
+  const inSources = [], lists = [];
+  for (const p of existing) {
+    if (!p.startsWith(`${sourcesDir}/`)) continue;
+    inSources.push(p);
+    if (p.endsWith('/contents.plist')) lists.push(p);
+  }
+  const folders = glifsByFolder(inSources);
+  /** @type {Map<string, Uint8Array | null>} */
+  const contents = new Map();
+  for (const p of lists) {
+    const known = disk?.get(p);
+    contents.set(dirname(p), known?.length ? known : await fs.read(p)); // bytes posted away look empty
+  }
+  const defaults = [...masterDirs].map((dir) => join(sourcesDir, dir, 'glyphs'));
+  const wasRead = (/** @type {string} */ name) => defaults.some((dir) => {
+    const file = listingOf(contents.get(dir)).get(name);
+    return file !== undefined && existing.has(join(dir, file));
+  });
+  /** Folder -> its files that are not Stemma's. @type {Map<string, Set<string>>} */
+  const kept = new Map();
+  const keptIn = (/** @type {string} */ dir) => {
+    let files = kept.get(dir);
+    if (!files) {
+      files = new Set(folders.get(dir));
+      if (files.size) for (const [name, file] of listingOf(contents.get(dir))) if (files.has(file) && wasRead(name)) files.delete(file);
+      for (const file of [...files]) if (ofSave.has(join(dir, file))) files.delete(file);
+      kept.set(dir, files);
+    }
+    return files;
+  };
+  return {
+    /** The names a new glyph file in this folder may not take, in lower case. @param {string} dir */
+    takenIn: (dir) => [...keptIn(dir)].map((file) => file.toLowerCase()),
+    /**
+     * Whether a glyph may keep the file name it was read with: its own file is there, or nobody else's is under
+     * that name in any case. Two files Stemma read may differ in case alone, and both keep their names.
+     * @param {string} dir @param {string} file
+     */
+    mayKeepName(dir, file) {
+      const kept = keptIn(dir);
+      if (!kept.size || (!kept.has(file) && existing.has(join(dir, file)))) return true;
+      return ![...kept].some((other) => other.toLowerCase() === file.toLowerCase());
+    },
+    /**
+     * What a save that writes these files leaves without a use: files of glyphs since deleted or renamed, and
+     * what is Stemma's of a smart layer no longer used. A layer the save does not write is left alone.
+     * @param {Map<string, any>} files
+     */
+    unused(files) {
+      const out = [];
+      const ufos = new Set([...files.keys()].filter((p) => p.endsWith('.ufo/metainfo.plist')).map(dirname));
+      for (const dir of new Set([...folders.keys(), ...contents.keys()])) {
+        const smartUnused = SMART_FOLDER.test(dir) && ufos.has(dirname(dir)) && !files.has(join(dir, 'contents.plist'));
+        if (!smartUnused && !files.has(join(dir, 'contents.plist'))) continue;
+        const kept = keptIn(dir);
+        for (const file of folders.get(dir) ?? []) if (!kept.has(file) && !files.has(join(dir, file))) out.push(join(dir, file));
+        if (smartUnused) for (const file of ['contents.plist', 'layerinfo.plist']) if (existing.has(join(dir, file))) out.push(join(dir, file));
+      }
+      return out;
+    },
+  };
+}
+
+/**
+ * The glyph files an open finds that no contents.plist lists: one line for each folder it reads (the glyphs,
+ * smart layers and intermediate layers; a background layer is not read at all).
+ * @param {Map<string, any>} tree every file read
+ * @param {{ masters: string[], layers: string[] }} folders the masters' UFOs, and the intermediate layers' folders
+ * @returns {import('./openingReport.js').OpeningProblem[]}
+ */
+export function unlistedGlyphFiles(tree, { masters, layers }) {
+  const problems = [];
+  for (const [dir, files] of glifsByFolder(tree.keys())) {
+    if (!masters.includes(dirname(dir)) || (basename(dir) !== 'glyphs' && !SMART_FOLDER.test(dir) && !layers.includes(dir))) continue;
+    const listed = new Set(listingOf(tree.get(join(dir, 'contents.plist'))).values());
+    const extra = files.filter((file) => !listed.has(file));
+    if (!extra.length) continue;
+    const one = extra.length === 1, them = one ? 'it' : 'them';
+    // A smart or intermediate drawing is read only for a glyph the font has, in a layer the UFO names.
+    const use = basename(dir) === 'glyphs'
+      ? `List ${them} in a contents.plist in that folder to use ${them}`
+      : `To use ${them}, list ${them} in a contents.plist in that folder, for ${one ? 'a glyph' : 'glyphs'} also drawn in the glyphs folder, and the folder in layercontents.plist`;
+    problems.push({
+      file: one ? join(dir, extra[0]) : dir,
+      problem: `${one ? 'is not listed in a contents.plist in its folder' : `holds ${extra.length} glyph files that no contents.plist in it lists`}, so Stemma does not read ${them}${one ? '' : `: ${extra.slice(0, 5).join(', ')}${extra.length > 5 ? ` and ${extra.length - 5} more` : ''}`}. ${use}, or delete ${them}`,
+      fix: 'A save leaves such a file as it is.',
+    });
+  }
+  return problems;
+}

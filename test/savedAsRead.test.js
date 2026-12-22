@@ -91,6 +91,7 @@ const KINDS = [
   ['an id two glyphs hold', true, { [`${LIGHT}glyphs/o.glif`]: (t, all) => t.replace(ID, `$1${ID.exec(all(`${LIGHT}glyphs/n.glif`))?.[2]}$3`) }],
   ['a treatment listed twice', true, { 'settings/treatments.json': () => '{"treatment:ink-trap":{"depth":4},"inkTrap":{"depth":2}}' }],
   ['proof samples that are not JSON', true, { 'proof/samples.json': () => '{bad' }],
+  ['a glyph file nobody lists', false, { [`${LIGHT}glyphs/mine.glif`]: () => '<?xml version="1.0"?><glyph name="mine" format="2"/>' }],
   ['a glyph with no id', false, { [`${LIGHT}glyphs/o.glif`]: (t) => t.replace(ID, '') }],
   ['masters whose nodes differ', false, { [`${LIGHT}glyphs/o.glif`]: (t) => t.replace(/<point[^>]*\/>\s*(?=<\/contour>)/, '') }],
   ['build receipts that are not JSON', false, { 'proof/builds.json': () => '{bad' }],
