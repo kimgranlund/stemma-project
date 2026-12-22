@@ -31,11 +31,22 @@
     </div>
 
     <section id="proposal" aria-labelledby="proposal-title">
+      <div class="examples">
+        <div role="group" aria-label="Proposal example" class="cases">
+          <button data-id="simple">Original proposal</button>
+          <button data-id="moved">Move before Apply</button>
+          <button data-id="later">Move after Apply</button>
+          <button data-id="gone">Point deleted</button>
+          <button data-id="partial">Two glyphs</button>
+        </div>
+        <button id="copy">Copy link</button>
+      </div>
+      <p id="notice" role="status"></p>
       <div class="demo">
         <div class="drawing">
           <div class="strip">
             <span class="icon icon-bezier-curve" aria-hidden="true"></span>
-            <strong>n</strong><span class="muted">U+006E</span>
+            <strong>n</strong><span class="muted">U+006E</span><code id="metric"></code>
             <ui-segmented role="group" aria-label="Sample master" class="segmented">
               <button data-master="m-light" aria-pressed="false">Light</button>
               <button data-master="m-bold" aria-pressed="true">Bold</button>
@@ -45,21 +56,27 @@
           <div class="legend">
             <span><i class="point"></i>Selection</span>
             <span><i class="stroke"></i>Outline</span>
-            <span id="ghost-key"><i class="dash"></i>Proposal</span>
+            <span id="ghost-key"><i class="dash"></i>Original proposal</span>
           </div>
         </div>
         <div class="inspector">
-          <div class="strip"><span class="kicker">Live example</span><button id="reset">Reset example</button></div>
+          <div class="strip"><span class="kicker" id="surface">Chat</span><button id="reset">Reset example</button></div>
           <h2 id="proposal-title">Raise the shoulder</h2>
           <p id="readout" role="status"></p>
           <div id="card"><div data-open-chips></div><div class="chat-log" data-chat-log></div></div>
-          <p class="note">Each master starts a fresh sample. Your projects and chat stay untouched.</p>
+          <div id="decisions" hidden>
+            <div id="proposals"></div>
+            <button id="back">Return to Chat</button>
+          </div>
+          <button id="later" hidden>Move point up 10 units</button>
+          <button id="rewind" hidden>Undo later move</button>
+          <p class="note">This sample asks for review. Small edits usually apply directly. Your projects stay untouched.</p>
         </div>
       </div>
-      <dialog aria-labelledby="dialog-title">
-        <div class="strip"><h3 id="dialog-title">Decisions</h3><form method="dialog"><button>Close</button></form></div>
-        <div id="proposals"></div>
-      </dialog>
+      <div class="trail">
+        <div><strong id="measure"></strong><span>Font units</span></div>
+        <ol id="sequence"></ol>
+      </div>
       <div class="caption"><span>01 &nbsp; Proposal review</span><a href="../src/canvas/render.js">Canvas</a><a href="../src/ui/decisionCards.js">Chat card</a><a href="../src/ui/proposalsPanel.js">Decisions panel</a></div>
     </section>
 
@@ -93,7 +110,8 @@
       <div><div class="kicker">04 / Components</div><h2>Controls</h2></div>
       <div>
         <p class="lead">The same edit has two entry points. Try both on the <a href="#proposal">sample letter</a>.</p>
-        <div class="rule"><h3>Apply or Accept</h3><p>Chat says “Apply”. Choose “In Decisions” and the panel says “Accept”. Both commit one undo step. “Reject” closes the proposal and leaves the drawing alone. The wording differs today.</p></div>
+        <div class="rule"><h3>Apply or Accept</h3><p>Chat says “Apply”. Choose “In Decisions” and the panel says “Accept”. Both try the same edit. A missing point can leave a glyph out. “Reject” closes the proposal and leaves the drawing alone. The wording differs today.</p></div>
+        <div class="rule"><h3>Which Undo?</h3><p>Try “Move before Apply” and “Move after Apply”. Both reach the same outline. The chat card can undo its proposal only while it is the newest edit. Toolbar Undo reverses the newest edit by anyone.</p></div>
         <div class="rule"><h3>Master switch</h3><p>Tab to the pressed master. Left and Right move focus. Space or Enter chooses the new master. The recessed group fits the same height as a standalone button.</p></div>
         <div class="rule"><h3>Flat surfaces</h3><p>Stemma keeps the canvas recessed and panels flat so shadows stay clear of the outline. Higher contrast replaces surface tints with stronger edges and removes shadows.</p></div>
         <div class="rule"><h3>Icons</h3><div class="icons" id="icons"></div><p>Phosphor icons inherit the label colour. In the editor an icon-only button also names its action for screen readers.</p></div>

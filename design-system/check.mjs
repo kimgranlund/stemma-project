@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { createAppServer } from '../scripts/serve.mjs';
+import { checkReview } from './review-check.mjs';
+import { checkHosts } from './host-check.mjs';
 import { COLORS } from '../src/ui/uiColors.js';
 
 const app = createAppServer({ port: 0, replay: 'gateway/replay' });
@@ -37,7 +39,7 @@ try {
   assert.equal(await page.locator('.ghost, [data-act=undo]').count(), 0);
   await page.click('#reset');
   await page.click('[data-act=show]');
-  await page.waitForSelector('dialog[open] [data-accept]:focus');
+  await page.waitForSelector('#proposals [data-accept]:focus');
   await page.keyboard.press('Escape');
   await page.waitForSelector('[data-act=show]:focus');
   await page.keyboard.press('Enter');
@@ -66,7 +68,6 @@ try {
       assert.equal(await style(page, 'html', token), await style(editor, 'html', token), scheme + ' ' + token);
     }
     assert.equal(await style(page, '.outline', 'stroke'), await style(editor, '.outline', 'stroke'));
-    assert.equal(await style(page, '[data-act=accept]', 'height'), await style(editor, '#undo', 'height'));
     assert.equal(await style(page, '.chat-log', 'font-size'), await style(editor, '.chat-log', 'font-size'));
   }
   await editor.close();
@@ -116,6 +117,8 @@ try {
     else assert.equal((await page.request.get(link)).status(), 200, link);
   }
   assert.deepEqual(errors, []);
+  await checkReview(browser, base);
+  await checkHosts(browser, base);
   console.log('Design system passed in Chromium ' + browser.version());
 } finally {
   await browser.close();

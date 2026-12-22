@@ -19,8 +19,20 @@ Run `npm start` and open [the guide](http://localhost:5173/design-system/). The 
 3. Use the editor implementation and read its values. Label simulated input. Keep each sample session disposable. Never open a project or write an editor preference here.
 4. Check the corresponding product surface, the narrow page, the keyboard route and a relevant failure or reversal. Add a source link and a repeatable check.
 
-The first pass covers a proposal on the web canvas, the chat and Decisions controls, and one simulated reply. The master switch and dialog are guide navigation. The example deliberately asks for review of a small edit, which the agent could normally apply directly. The command is a type sample. The guide makes no claims about compiled fonts, the shell, MCP, or identity assets outside the tracked editor.
+## Replay a review
+
+Copy link records the case, master, theme choice, surface and step. The guide reconstructs the sequence in [review.js](review.js) from a fresh sample. A new case, master or reset opens the pending proposal in Chat. Back and Forward restore the previous examples. An unsupported link explains the fallback. A System theme follows the viewer’s settings.
+
+| Case | What to check in Bold |
+|---|---|
+| Original proposal | Apply moves the outer point from 515 to 575. Undo restores 515. Reject leaves 515. |
+| Move before Apply | The dashes still show 575. The relative move applies from 525 to 585. Card Undo keeps the first move. |
+| Move after Apply | Add 10 to reach the same outline. Undo the later move to 575 before card Undo can restore 515. |
+| Point deleted | The required inner point is gone. No edit applies and the deletion remains. |
+| Two glyphs | Only the advance width of o changes from 600 to 690. Undo restores 600 and keeps the deletion in n. |
+
+The guide hosts the real chat card and Decisions list inline. It returns to Chat after a decision so you can inspect the outcome. The editor stays on the Decisions tab. The case picker, master switch, history strip and buttons to add and undo a later move belong to the guide. The example deliberately asks for review of a small edit, which the agent could normally apply directly. The command is a type sample. The guide makes no claims about compiled fonts, the shell, MCP, or identity assets outside the tracked editor.
 
 ## Checks
 
-Run `node design-system/check.mjs` with the repo's Playwright and Chromium installed. It starts a loopback server on a free port with replay enabled. It exercises the sample, checks the guide against the editor and verifies local links. Run `npm run check` for the repository checks.
+Run `node design-system/check.mjs` with the repo's Playwright and Chromium installed. It starts a loopback server on a free port with replay enabled. It exercises the sample, checks [replay and recovery](review-check.mjs), compares [matching controls](host-check.mjs) in 280, 360 and 480 px panes and verifies local links. Run `npm run check` for the repository checks.
