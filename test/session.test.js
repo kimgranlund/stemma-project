@@ -615,9 +615,10 @@ test('a held restore goes stale rather than replace or delete a glyph that has t
   for (const flip of [false, true]) {
     const both = (/** @type {Record<string, any>} */ glyphs) => [restore(flip ? Object.fromEntries(Object.entries(glyphs).reverse()) : glyphs)];
     assert.equal(land((r, g) => both({ v: wide(g.v), w: r }), [rename('v', 'w')]), 'w: as left');
-    assert.equal(land((r, g) => both({ x: structuredClone(g.v), v: null }), [rename('v', 'x')]), 'x: as left');
+    assert.equal(land((r, g) => both({ x: structuredClone(g.v), v: null }), [rename('v', 'x')]), ': n=n o=o x=v'); // the rename it showed
     assert.equal(land((r, g) => [{ op: 'deleteGlyph', args: { glyph: 'v' } }, ...both({ v: structuredClone(g.v), w: r })], [rename('v', 'w')]), 'kerning w: as left');
   }
+  assert.equal(land((r, g) => [restore({ w: r }), restore({ v: wide(g.v) })], [rename('v', 'w')]), 'w: as left');
   // A range keeps a glyph the designer made meanwhile, so it did not give the name.
   assert.equal(land((r) => [{ op: 'createGlyphs', args: { chars: 'A-C' } }, restore({ B: r })], [make('B')]), 'A B C: as left');
   // It lands where the name is free, where the edit itself frees it, and over the glyph it was shown with.
@@ -627,8 +628,24 @@ test('a held restore goes stale rather than replace or delete a glyph that has t
   assert.equal(land((r) => [restore({ v: null }), restore({ zz: r })], [rename('v', 'zz')]), ': n=n o=o zz=record');
   assert.equal(land((r) => [{ op: 'createGlyphs', args: { chars: 'A-C' } }, restore({ B: r })], [rename('v', 'w')]), ': A=new B=record C=new n=n o=o w=v');
   assert.equal(land((r, g) => [restore({ v: r }), restore({ v: g.v }), restore({ n: wide(g.n) })], [rename('o', 'w')]), ': n=n v=v w=o');
-  // A part accept runs the whole edit again, so it is stale too, as with a held createGlyph.
-  assert.equal(land((r, g) => [restore({ zz: r, n: wide(g.n) })], [rename('v', 'zz')], { glyphs: ['n'] }), 'n zz: as left');
+  // A glyph the edit itself moved or made is not taken either, by a record or a delete of the name it freed.
+  for (const none of [false, true]) {
+    const back = (/** @type {any} */ g) => restore({ v: none ? null : structuredClone(g.v) }), since = [rename('v', 'zz')];
+    assert.equal(land((r, g) => [rename('v', 'x'), rename('o', 'zz'), back(g)], since), 'kerning o v x zz: as left'.replace('v ', none ? '' : 'v '));
+    assert.match(land((r, g) => [rename('v', 'x'), { op: 'createGlyph', args: { glyph: 'zz' } }, back(g)], since), /zz: as left$/);
+  }
+  // A waiting delete does not take a glyph that has the name since its own went.
+  assert.equal(land(() => [{ op: 'deleteGlyph', args: { glyph: 'v' } }], [{ op: 'deleteGlyph', args: { glyph: 'v' } }, rename('o', 'v')]), 'kerning v: as left');
+  // Names put back by hand meanwhile, one or two swapped, are where the records go. A part that leaves the taken name out lands.
+  const plan = (/** @type {any[]} */ first, /** @type {(g: any) => any} */ records, /** @type {any[]} */ since) => {
+    const s = fresh(), g = s.font.glyphs; for (const m of first) s.tools.edit([m]);
+    const p = s.tools.edit([restore(records(g))], { propose: true }).proposal; for (const m of since) s.tools.edit([m]);
+    const r = s.tools.commit(p); return [r.stale, ...['n', 'o', 'v'].map((n) => s.font.glyphs[n]?.id === g[n].id)];
+  };
+  assert.deepEqual(plan([rename('o', 'x1')], (g) => ({ x1: null, o: wide(g.o) }), [rename('x1', 'o')]), [[], true, true, true]);
+  const swap = [rename('n', 't'), rename('o', 'n'), rename('t', 'o')];
+  assert.deepEqual(plan(swap, (g) => ({ o: wide(g.o), n: wide(g.n) }), swap), [[], true, true, true]);
+  assert.equal(land((r, g) => [restore({ zz: r, n: wide(g.n) })], [rename('v', 'zz')], { glyphs: ['n'] }), ': n=n o=o zz=v');
 });
 
 test('a refused part of a long rename names at most 2,000 characters of names (#731)', () => {
