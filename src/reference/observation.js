@@ -189,7 +189,7 @@ const traitRoots = ['specimen:detached-part', 'specimen:part-shape', 'specimen:t
   'specimen:terminal-curl', 'specimen:swash', 'specimen:observed-inline', 'specimen:line-fill',
   'specimen:envelope', 'specimen:line-pitch'];
 /** @param {Vocabulary} vocab @param {string} id */
-function observable(vocab, id) {
+export function observable(vocab, id) {
   return vocab.get(id)?.uid === id && (/^(anatomy|design-quality|geometric-detail):/.test(id)
     || traitRoots.some(root => vocab.isA(id, root)));
 }

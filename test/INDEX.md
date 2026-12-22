@@ -120,6 +120,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `recipes.test.js` | Anchored composites: recipes classified before building, and marks bound to anchors that follow a moved anchor live (src/agent/recipes.js, src/core/bindings.js). |
 | `redraw.test.js` | Tests `src/ui/redraw.js`. |
 | `reference.test.js` | Reference images (src/reference/, docs/design/reference-images.md, issue #270): PNG read and write, the ink and its threshold, calibration, tracing to polygons and cubics, compare … |
+| `referenceContracts.test.js` | Wire contracts (#818). |
 | `referenceDiagonals.test.js` | Diagonals in reference letter (src/reference/diagonals.js, docs/design/reference-images.md item 10): N, V, W and Z read their diagonals' lean, width and travel, an O, C, G or S … |
 | `referenceLetter.test.js` | reference letter (src/reference/letter.js, docs/design/reference-images.md): a letter measured in pens, on the piece and on the drawing, and the drawing scored against the piece … |
 | `referenceStrokes.test.js` | reference strokes (src/reference/strokes.js, src/agent/referenceTools.js, issue #339): the reader rebuilds lettering as the strokes a letterer drew, one addStroke per stroke, with … |
