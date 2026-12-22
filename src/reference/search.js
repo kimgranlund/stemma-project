@@ -8,7 +8,7 @@ import { facets } from './collection.js';
  * @typedef {Parameters<typeof observable>[0]} Vocabulary
  * @typedef {{kind: 'scalar'|'sequence', value: string} | {kind: 'glyph', fileDigest: string, faceIndex: number, glyphId: number, axes: Record<string, number>}} Subject
  * @typedef {{quantity: 'ballRatio'|'pitch', unit: 'fontUnit'|'px', method: string, methodVersion: string,
- *   digest?: string, min: number, max: number, target?: number}} Range
+ *   digest?: string, faceIndex?: number, recordDigest?: string, panelId?: string, min: number, max: number, target?: number}} Range
  * @typedef {{intent: 'find'|'compare', subjects: Subject[], all?: string[], exclude?: string[],
  *   facets?: (keyof typeof facets)[], samePart?: boolean, partId?: string, sourceId?: string,
  *   release?: string, instance?: Record<string, unknown>, range?: Range, limit?: number}} Query
@@ -39,8 +39,9 @@ function predicates(q, vocab) {
   ];
   if (range !== undefined) {
     const { quantity, unit, method, methodVersion, min, max, target, digest } = range;
+    const scaled = unit === 'fontUnit' ? Number.isSafeInteger(range.faceIndex) : range.recordDigest && range.panelId;
     if (!['ballRatio', 'pitch'].includes(quantity) || !['fontUnit', 'px'].includes(unit)
-      || !method || !methodVersion || (quantity === 'pitch' && !digest)
+      || !method || !methodVersion || (quantity === 'pitch' && (!digest || !scaled))
       || !Number.isFinite(min) || !Number.isFinite(max) || min > max || (target !== undefined && !Number.isFinite(target))) {
       throw new Error('Expected a comparable measurement range');
     }
@@ -66,6 +67,9 @@ function consistent(row, claim, vocab) {
 function measured(reading, locator, range) {
   const m = reading.measurement;
   if (m?.unit !== range.unit || reading.method !== range.method || reading.methodVersion !== range.methodVersion
+    || (range.faceIndex !== undefined && range.faceIndex !== locator.faceIndex)
+    || (range.panelId !== undefined && range.panelId !== locator.panelId)
+    || (range.recordDigest !== undefined && range.recordDigest !== locator.recordDigest)
     || (range.digest !== undefined && range.digest !== (locator.imageHash ?? locator.fileDigest))) return;
   const value = range.quantity === 'pitch' ? m.pitch : m.diameter / m.stroke;
   return Number.isFinite(value) && value >= range.min && value <= range.max ? value : undefined;

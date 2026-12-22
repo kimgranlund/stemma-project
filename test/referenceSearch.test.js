@@ -23,8 +23,8 @@ function reading(id, partId, values) {
     evidence: { occurrenceId: id, partId, digest },
     review: { status: 'accepted', disputed: false, by: 'tester', at: '2026-12-22T00:00:00Z', reason: 'fixture' }, ...values };
 }
-function occurrence(id, character = '2', familyId = id, traits = [[ball]], instanceFields = {}) {
-  const locator = { kind: 'font', fileDigest: digest, faceIndex: 0, glyphId: pins.size + 1, box: [0, 0, 60, 100],
+function occurrence(id, character = '2', familyId = id, traits = [[ball]], instanceFields = {}, faceIndex = 0) {
+  const locator = { kind: 'font', fileDigest: digest, faceIndex, glyphId: pins.size + 1, box: [0, 0, 60, 100],
     render: { engine: 'test', version: '1', ppem: 100, hinting: false } };
   const instance = { familyId, styleId: 'regular', script: 'Latn', form: 'lining', spacing: 'tabular',
     alternate: 'default', axes: {}, features: {}, ...instanceFields };
@@ -100,13 +100,16 @@ test('compatible numeric ranges, exact concepts, family diversification, ties an
 });
 
 test('raw line pitch also requires a shared source scale', () => {
-  const row = occurrence('pitch', '2', 'lines', [[fill, 'a', 'present', {
+  const line = [[fill, 'a', 'present', {
     basis: 'measured', measurement: { unit: 'fontUnit', axis: 'y-up', pitch: 5, pitchAt: [6, 60] },
-  }]]);
+  }]];
+  const rows = [occurrence('pitch', '2', 'lines', line), occurrence('other', '2', 'lines', line, {}, 1)];
   const range = { quantity: 'pitch', method: 'inspection', methodVersion: '1', unit: 'fontUnit', min: 4, max: 6 };
-  assert.throws(() => search([row], { all: [], range }), /comparable/);
-  assert.deepEqual(ids(search([row], { all: [], range: { ...range, digest } })), ['pitch']);
-  assert.deepEqual(ids(search([row], { all: [], range: { ...range, digest: 'sha256:' + 'b'.repeat(64) } })), []);
+  assert.throws(() => search(rows, { all: [], range }), /comparable/);
+  assert.throws(() => search(rows, { all: [], range: { ...range, digest } }), /comparable/);
+  assert.deepEqual(ids(search(rows, { all: [], range: { ...range, digest, faceIndex: 0 } })), ['pitch']);
+  assert.deepEqual(ids(search(rows, { all: [], range: { ...range, digest, faceIndex: 1 } })), ['other']);
+  assert.deepEqual(ids(search(rows, { all: [], range: { ...range, faceIndex: 0, digest: 'sha256:' + 'b'.repeat(64) } })), []);
 });
 
 test('intersect before limiting and refuse unknown defaults and split variants', () => {
@@ -211,6 +214,12 @@ test('worker and Node match the scan across shuffle, revision change and offline
 
   let finish;
   const delayed = { run: task => new Promise(resolve => { finish = () => resolve(pool.run(task)); }) };
+  const duplicate = searchReferences(delayed, registry, pin, query);
+  await assert.rejects(registry.restore([pin, pin]), /Duplicate/);
+  assert.throws(() => registry.observations(pin), /unavailable/);
+  finish();
+  await assert.rejects(duplicate, /unavailable/);
+  await registry.restore([pin]);
   const late = searchReferences(delayed, registry, pin, query);
   registry.connect(store, () => null);
   await assert.rejects(registry.restore([pin]), /trusted approval/);

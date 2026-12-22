@@ -160,8 +160,8 @@ export function latestOnly(run) {
 
 /**
  * Pin the validated registry snapshot for a complete reference search. Restore
- * can clear active installations without advancing revision, but replaces the
- * pin objects even for a failed restore of the same release.
+ * can clear active installations without advancing the revision or changing
+ * the requested pins, so check availability again after a worker yields.
  * @param {{run: (task: any) => Promise<any>} | null} pool
  * @param {{project: number, revision: number, pins: Pin[], observations: (pin: Pin) => any[]}} registry
  * @param {Pin} pin
@@ -177,6 +177,7 @@ export async function searchReferences(pool, registry, pin, query) {
   if (registry.project !== project || registry.revision !== revision || !registry.pins.includes(current)) {
     throw new Error('Stale reference search');
   }
+  if (pool) registry.observations(current);
   return { ...result, pin: current, project, revision, ranIn: pool ? 'workers' : 'main thread' };
 }
 
