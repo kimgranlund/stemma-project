@@ -268,6 +268,9 @@ test('the page\'s slices end on time, also through dense glyphs, not after a cou
   const sliced = await inSlices(readFontSteps(bytes), { onSlice: (ms) => slices.push(ms) });
   assert.deepEqual(sliced.fingerprint, whole.fingerprint, 'the same reading');
   const longest = Math.max(...slices);
-  assert.ok(slices.length >= 5, `${slices.length} slices`);
+  // A clock that gains 2 ms at each reading ends a slice after a few steps, on any computer. Slices by count would be three.
+  let clock = 0, ticks = 0;
+  await inSlices(readFontSteps(bytes), { sliceMs: 8, now: () => (clock += 2), pause: async () => {}, onSlice: () => ticks++ });
+  assert.ok(ticks > 100, `${ticks} slices by the clock`);
   assert.ok(longest < Math.max(25, 75 * perGlyph), `the longest slice took ${longest.toFixed(1)} ms; a glyph takes ${perGlyph.toFixed(2)} ms`);
 });
