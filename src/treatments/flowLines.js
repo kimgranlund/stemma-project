@@ -428,9 +428,17 @@ function leaves(a, b, poly) {
 export function trimmed(edge, c, closed = true) {
   const n = edge.length, at = (/** @type {number} */ i) => ((i % n) + n) % n;
   const dot = (/** @type {Vec} */ p, /** @type {Vec} */ q, /** @type {number} */ i) => (q.x - p.x) * (c[at(i + 1)].x - c[at(i)].x) + (q.y - p.y) * (c[at(i + 1)].y - c[at(i)].y);
-  const out = [...edge], done = new Uint8Array(n);
+  const out = [...edge], last = closed ? n : n - 1;
+  // Most edges have no backward run: they are passed as they are (#737).
+  let first = 0;
+  for (; first < last; first++) {
+    const j = first + 1 < n ? first + 1 : 0, p = edge[first], q = edge[j], a = c[first], b = c[j];
+    if (!((q.x - p.x) * (b.x - a.x) + (q.y - p.y) * (b.y - a.y) > 0)) break;
+  }
+  if (first === last) return out;
+  const done = new Uint8Array(n);
   let lost = 0;
-  for (let i = 0; i < (closed ? n : n - 1); i++) {
+  for (let i = first; i < last; i++) {
     if (done[i] || dot(edge[i], edge[at(i + 1)], i) > 0) continue;
     // Points lo..hi (counted on from i, so hi may pass n) collapse to one meeting point.
     let lo = i, hi = i + 1;
@@ -465,28 +473,25 @@ export function trimmed(edge, c, closed = true) {
  */
 export function strandOutline(c, half, sign, ends) {
   const n = c.length;
-  /** Left normal of the piece from c[i] to c[i + 1]. @param {number} i */
-  const normal = (i) => {
-    const a = c[i], b = c[i + 1], tx = b.x - a.x, ty = b.y - a.y, l = Math.hypot(tx, ty) || 1;
-    return { x: -ty / l, y: tx / l };
-  };
   const left = [], right = [];
-  // Each piece's normal once: the bend at i reads the pieces before and after it (#737).
-  const normals = [];
-  for (let i = 0; i < n - 1; i++) normals.push(normal(i));
+  // The left normal of the piece before c[i] and of the one after it, each worked out once (#737).
+  let px = 0, py = 0, qx = 0, qy = 0;
   for (let i = 0; i < n; i++) {
+    px = qx; py = qy;
+    if (i < n - 1) {
+      const a = c[i], b = c[i + 1], tx = b.x - a.x, ty = b.y - a.y, l = Math.hypot(tx, ty) || 1;
+      qx = -ty / l; qy = tx / l;
+    }
     let mx, my;
     if (i === 0 || i === n - 1) {
       // Along the cap line, far enough that the edge sits half the weight from the strand.
-      const nn = normals[i === 0 ? 0 : n - 2], u = ends[i === 0 ? 0 : 1];
-      const s = u.x * nn.x + u.y * nn.y;
+      const u = ends[i === 0 ? 0 : 1], s = u.x * qx + u.y * qy;
       if (Math.abs(s) < 0.3) return null;
       mx = u.x / s; my = u.y / s;
     } else {
-      const n1 = normals[i - 1], n2 = normals[i];
-      const k = 1 + n1.x * n2.x + n1.y * n2.y;
+      const k = 1 + px * qx + py * qy;
       if (k < 0.1) return null;
-      mx = (n1.x + n2.x) / k; my = (n1.y + n2.y) / k;
+      mx = (px + qx) / k; my = (py + qy) / k;
     }
     left.push({ x: round(c[i].x + mx * half), y: round(c[i].y + my * half) });
     right.push({ x: round(c[i].x - mx * half), y: round(c[i].y - my * half) });

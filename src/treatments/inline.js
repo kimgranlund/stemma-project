@@ -27,7 +27,7 @@
 // layer and each source it blends from, the channel must still not fold, and keep half a wall (#722).
 
 import { firstLayer, layerName } from './firstMaster.js';
-import { newId, unitsPerEmOf, flattenPath, splitTarget } from '../core/model.js';
+import { clone, newId, unitsPerEmOf, flattenPath, splitTarget } from '../core/model.js';
 import { polygonArea, pointInPolygon, lineIntersection, lineNearest, round2 as round, polygonsCross, segmentsCross, sideOf } from '../core/geometry.js';
 import { resolveLength } from './inkTrap.js';
 import { shapePaths, partsOfShape, distanceToEdges } from './fillLines.js';
@@ -524,7 +524,7 @@ function readShape(layer, shape, where, env, jog = JOG) {
   if ('reason' in covered) return { reason: covered.reason };
   const upm = unitsPerEmOf(env), outline = JSON.stringify([where, upm, covered.paths]), key = `${JSON.stringify(jog)} ${outline}`;
   // A master read again with other limits shares the skeletons, which take most of a reading.
-  const read = keep(readings, key, readings.get(key) ?? readOutlines(keep(shapes, outline, shapes.get(outline) ?? shapeOf(structuredClone(covered.paths))), where, upm, jog));
+  const read = keep(readings, key, readings.get(key) ?? readOutlines(keep(shapes, outline, shapes.get(outline) ?? shapeOf(clone(covered.paths))), where, upm, jog));
   if ('reason' in read) return read;
   return { ...read, keys: [...read.keys], parts: read.parts.map((/** @type {any} */ part) => ({ ...part, strokes: part.strokes.map((/** @type {Stroke} */ st) => ({ ...st, events: [...st.events] })) })) };
 }
@@ -1554,11 +1554,11 @@ function tangentAt(st, s) {
   return { x: (b.x - a.x) / l, y: (b.y - a.y) / l };
 }
 
-/** The arc position of the centre line's point nearest p. @param {Stroke} st @param {Vec} p */
-function project(st, p) {
+/** The arc position of the centre line's point nearest p, among its segments from one to another (all of them). @param {Stroke} st @param {Vec} p @param {number} [from] @param {number} [to] */
+function project(st, p, from = 0, to = st.closed ? st.points.length : st.points.length - 1) {
   const P = st.points, n = P.length;
   let best = Infinity, s = 0;
-  for (let i = 0; i < (st.closed ? n : n - 1); i++) {
+  for (let i = from; i < to; i++) {
     const a = P[i], b = P[(i + 1) % n], dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
     const t = l2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2)) : 0;
     const d2 = (a.x + dx * t - p.x) ** 2 + (a.y + dy * t - p.y) ** 2;
@@ -1574,9 +1574,11 @@ function project(st, p) {
  */
 function projectFrom(st, p, end, gap) {
   if (end == null) return project(st, p);
-  const keep = st.points.map((_, i) => i).filter((i) => (end ? st.length - st.cum[i] : st.cum[i]) > gap);
-  const part = /** @type {Stroke} */ ({ ...st, points: keep.map((i) => st.points[i]), cum: keep.map((i) => st.cum[i]) });
-  return keep.length < 2 ? project(st, p) : project(part, p);
+  // Lengths only grow along a stroke, so what is left is one stretch of it, read in place (#737).
+  let from = 0, to = st.points.length - 1;
+  if (end) while (to >= 0 && !(st.length - st.cum[to] > gap)) to--;
+  else while (from <= to && !(st.cum[from] > gap)) from++;
+  return to - from < 1 ? project(st, p) : project(st, p, from, to);
 }
 
 /**

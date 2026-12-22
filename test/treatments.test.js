@@ -2203,6 +2203,25 @@ test('#737: one outline read at two sizes of em is read afresh at each, its skel
   assert.equal(at(inline, 500), at(fresh, 500));
 });
 
+test('#737: a stroke that meets itself is cut where it lies on itself, not at its own end', () => {
+  // A 6: its bowl comes round to meet its own stem. The points and a weighted sum of each line, from before the search
+  // for the nearest place was made in the stroke's own points.
+  const { layer, env } = alone737([[[0, 0], [400, 0], [400, 400], [80, 400], [80, 620], [300, 620], [300, 700], [0, 700]], [[80, 80], [80, 320], [320, 320], [320, 80]]]);
+  const p = /** @type {any} */ (inline.plan(layer, 'shape:*', { width: 12 }, env));
+  assert.deepEqual(sums737(p), [[80, 2310746], [154, 12466379]]);
+});
+
+test('#737: a single stroke\'s ends, kept with the first master\'s path, are read again at another size of em', () => {
+  // A bar with its corners cut by 14: at 1,000 units per em a corner is read over 10, so the cut
+  // corners are read one by one; at 4,000, over 40, each cut is one corner.
+  const bar = [[14, 0], [66, 0], [80, 14], [80, 586], [66, 600], [14, 600], [0, 586], [0, 14]];
+  const layers = () => ({ A: makeLayer('g', 'A', 500, [{ closed: true, points: bar }]), B: makeLayer('g', 'B', 500, [{ closed: true, points: bar.map(([x, y]) => [x * 1.2, y]) }]) });
+  const plan = (/** @type {any} */ l, /** @type {number} */ unitsPerEm) => JSON.stringify(fillLines.plan(l.B, 'shape:*', { pattern: 'flow', count: 3, weight: 4 }, { unitsPerEm, glyphs: { g: { name: 'g', layers: l } }, master: { id: 'B', name: 'B' } }));
+  const kept = layers(), fine = plan(kept, 1000), coarse = plan(kept, 4000);
+  assert.notEqual(fine, coarse);
+  assert.equal(coarse, plan(layers(), 4000));
+});
+
 test('#737: a part with a node or handle at infinity is refused at once by the skeleton, so flow strands and an inline are too', () => {
   // Without the check the outline is sampled for ever, so each runs in a process of its own that is stopped after 20 seconds.
   const code = `

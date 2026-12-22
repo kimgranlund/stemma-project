@@ -430,13 +430,14 @@ export function polygonArea(pts) {
 
 /** @param {Vec} p @param {Vec[]} pts */
 export function pointInPolygon(p, pts) {
-  // Nonzero winding.
+  // Nonzero winding. In plain numbers, since a drag frame asks it hundreds of times (#737).
   let w = 0;
+  const { x, y } = p;
   for (let i = 0, n = pts.length; i < n; i++) {
     const a = pts[i], b = pts[(i + 1) % n];
-    if (a.y <= p.y) {
-      if (b.y > p.y && cross(sub(b, a), sub(p, a)) > 0) w++;
-    } else if (b.y <= p.y && cross(sub(b, a), sub(p, a)) < 0) w--;
+    if (a.y <= y) {
+      if (b.y > y && sideOf(a.x, a.y, b.x, b.y, x, y) > 0) w++;
+    } else if (b.y <= y && sideOf(a.x, a.y, b.x, b.y, x, y) < 0) w--;
   }
   return w !== 0;
 }

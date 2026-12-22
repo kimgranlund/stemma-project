@@ -92,7 +92,7 @@ export function skeletonOf(paths, { spacing, reach, blunt = false }) {
   const paired = new Set(pairs.flat());
   // Wall A is the run that comes first along the paths; the branch runs forward along it.
   const ordered = pairs.map(([p, q]) => (before(runs[p], runs[q]) ? [p, q] : [q, p])).sort((x, y) => (before(runs[x[0]], runs[y[0]]) ? -1 : 1));
-  const raw = ordered.map(([p, q]) => branchOf(S, B, runs, runOf, paired, p, q, reach, blunt));
+  const raw = ordered.map(([p, q]) => branchOf(S, B, local, runs, runOf, paired, p, q, reach, blunt));
   // Ends that meet at a junction: their end lines lie within each other's balls.
   const ends = raw.flatMap((b, k) => b.endBalls.map((ball, side) => ({ k, side, ball }))).filter((e) => e.ball);
   /** @type {number[]} */
@@ -697,10 +697,10 @@ const before = (p, q) => p.key < q.key;
 /**
  * One branch from its two walls: the lines across it, the kind of each end, and the ball at each
  * end that is a junction.
- * @param {Samples} S @param {Balls} B @param {Run[]} runs @param {Int32Array} runOf @param {Set<number>} paired
+ * @param {Samples} S @param {Balls} B @param {Uint8Array} local @param {Run[]} runs @param {Int32Array} runOf @param {Set<number>} paired
  * @param {number} pa @param {number} pb @param {number} reach @param {boolean} blunt
  */
-function branchOf(S, B, runs, runOf, paired, pa, pb, reach, blunt) {
+function branchOf(S, B, local, runs, runOf, paired, pa, pb, reach, blunt) {
   const A = runs[pa], Bw = runs[pb];
   const pos = (/** @type {number} */ i) => ({ x: S.x[i], y: S.y[i] });
   const closed = A.cyclic && Bw.cyclic;
@@ -721,28 +721,28 @@ function branchOf(S, B, runs, runOf, paired, pa, pb, reach, blunt) {
   // From each wall's samples to their partners on the other, filling corners and caps inside a
   // wall by interpolating the partners either side.
   const side = (/** @type {Run} */ own, /** @type {number} */ other, /** @type {boolean} */ isA) => {
-    const core = new Set(own.core);
-    /** @type {({ p: Vec, q: Vec, t: number } | null)[]} */
-    const found = own.all.map((i) => {
-      const j = B.partner[i];
-      if (j < 0 || runOf[j] !== other || !core.has(i)) return null;
-      const q = { x: B.tx[i], y: B.ty[i] };
-      return { p: pos(i), q, t: isA ? tBs(B.ts[i]) : tAs(B.ts[i]) };
-    });
     const ts = own.all.map((i) => (isA ? tA(i) : tB(i)));
+    const line = (/** @type {number} */ k, /** @type {Vec} */ q, /** @type {number} */ t) => { const p = pos(own.all[k]); return isA ? { a: p, b: q, ta: ts[k], tb: t } : { a: q, b: p, ta: t, tb: ts[k] }; };
+    const found = own.all.map((i, k) => {
+      const j = B.partner[i];
+      if (j < 0 || runOf[j] !== other || local[i]) return null; // a sample between a run's first and last is a wall sample of it, or local
+      return line(k, { x: B.tx[i], y: B.ty[i] }, isA ? tBs(B.ts[i]) : tAs(B.ts[i]));
+    });
     let prev = -1;
     for (let k = 0; k < found.length; k++) {
-      if (!found[k]) continue;
-      if (prev >= 0 && k - prev > 1) {
-        const f0 = /** @type {{ p: Vec, q: Vec, t: number }} */ (found[prev]), f1 = /** @type {{ p: Vec, q: Vec, t: number }} */ (found[k]);
+      const f1 = found[k], f0 = found[prev];
+      if (!f1) continue;
+      if (f0 && k - prev > 1) {
+        // The partner's side of each, and how far along its wall.
+        const [p0, t0, p1, t1] = isA ? [f0.b, f0.tb, f1.b, f1.tb] : [f0.a, f0.ta, f1.a, f1.ta];
         for (let m = prev + 1; m < k; m++) {
           const w = (ts[m] - ts[prev]) / (ts[k] - ts[prev] || 1);
-          found[m] = { p: pos(own.all[m]), q: { x: f0.q.x + (f1.q.x - f0.q.x) * w, y: f0.q.y + (f1.q.y - f0.q.y) * w }, t: f0.t + (f1.t - f0.t) * w };
+          found[m] = line(m, { x: p0.x + (p1.x - p0.x) * w, y: p0.y + (p1.y - p0.y) * w }, t0 + (t1 - t0) * w);
         }
       }
       prev = k;
     }
-    for (const [k, f] of found.entries()) if (f) lines.push(isA ? { a: f.p, b: f.q, ta: ts[k], tb: f.t } : { a: f.q, b: f.p, ta: f.t, tb: ts[k] });
+    for (const f of found) if (f) lines.push(f);
   };
   side(A, pb, true);
   if (!closed) side(Bw, pa, false);
