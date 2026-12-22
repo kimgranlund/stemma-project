@@ -75,6 +75,9 @@ function frameMedian(layer, op, redraw) {
   return medianFrame((i) => (layer = registry.apply(layer, typeof op === 'function' ? op(i) : op).layer), redraw);
 }
 
+/** One step of a drag that never comes back to a place it was at, for an inline, which keeps its last twelve readings (#737). @param {string} id */
+const onward = (id) => ({ op: 'moveNodes', args: { ids: [id], dx: 0.25, dy: 0 } });
+
 test('a drag frame on a glyph with live serifs redraws the treated outline inside the budget', async (t) => {
   const s = createSession({ font: createSampleFont(), glyph: 'n' });
   await s.tools.apply('serif');
@@ -225,7 +228,7 @@ test('a drag frame under a live inline on the n (#461) redraws it, its coverage 
   const layer = s.font.glyphs.n.layers[master];
   assert.equal(s.live(layer, master).applied.length, 1, 'the n carries a live inline');
   const node = layer.paths[0].points.find((p) => p.kind === 'node').id;
-  const ms = frameMedian(layer, (i) => ({ op: 'moveNodes', args: { ids: [node], dx: i % 2 ? -1 : 1, dy: 0 } }), (l) => assert.equal(s.live(l, master).applied.length, 1));
+  const ms = frameMedian(layer, onward(node), (l) => assert.equal(s.live(l, master).applied.length, 1));
   inside(t, 'a live inline', ms);
 });
 
@@ -251,7 +254,7 @@ test('a drag frame on a large ring with two bars, under a live inline or flow st
     assert.equal(layer.paths.length, 4, 'the ring and its three counters');
     assert.equal(s.live(layer, master).applied.length, 1, `the ring carries ${name}`);
     const node = layer.paths[0].points.find((/** @type {any} */ p) => p.kind === 'node').id;
-    const ms = frameMedian(layer, (i) => ({ op: 'moveNodes', args: { ids: [node], dx: i % 2 ? -1 : 1, dy: 0 } }), (l) => assert.equal(s.live(l, master).applied.length, 1));
+    const ms = frameMedian(layer, onward(node), (l) => assert.equal(s.live(l, master).applied.length, 1));
     const budget = command.includes('flow') ? RING_FLOW_MS : BUDGET_MS;
     inside(t, `${name} on a ring with two bars`, ms, budget);
   }
@@ -266,7 +269,7 @@ test('a drag frame on a ring that crosses itself, like an 8, under a live inline
   const master = s.state.master, layer = s.font.glyphs.g.layers[master];
   assert.equal(s.live(layer, master).applied.length, 1, 'the hourglass carries a live inline');
   const node = layer.paths[0].points[0].id;
-  const ms = frameMedian(layer, (i) => ({ op: 'moveNodes', args: { ids: [node], dx: i % 2 ? -1 : 1, dy: 0 } }), (l) => assert.equal(s.live(l, master).applied.length, 1));
+  const ms = frameMedian(layer, onward(node), (l) => assert.equal(s.live(l, master).applied.length, 1));
   inside(t, 'a live inline on a ring that crosses itself', ms);
 });
 
@@ -279,7 +282,7 @@ test('a drag frame under a live inline run through its ends (#519), on the n and
     assert.equal(r.applied, true, JSON.stringify(r.skipped));
     for (const m of s.font.masters) {
       const layer = s.font.glyphs[g].layers[m.id], node = layer.paths[0].points.find((p) => p.kind === 'node').id;
-      const ms = frameMedian(layer, (i) => ({ op: 'moveNodes', args: { ids: [node], dx: i % 2 ? -1 : 1, dy: 0 } }), (l) => assert.equal(s.live(l, m.id).applied.length, 1));
+      const ms = frameMedian(layer, onward(node), (l) => assert.equal(s.live(l, m.id).applied.length, 1));
       inside(t, `an inline through the ends of the ${g} in ${m.name}`, ms);
     }
   }
