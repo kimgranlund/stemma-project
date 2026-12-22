@@ -41,11 +41,15 @@ import { uiManifest } from '../src/ui/uiManifest.js';
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 
 // Published per-token prices, in US dollars per million tokens, used only for the cost estimate.
-// Source: platform.claude.com/docs/en/about-claude/pricing (checked 21 December 2026): cache reads at
-// 0.05x input, cache writes (5-minute) at 1.25x. Opus 5.5 and Sonnet 5.5 cost the same as their 5.6 versions.
+// Source: platform.claude.com/docs/en/about-claude/pricing (checked 22 December 2026): cache writes
+// (5-minute) at 1.25x input; cache reads at 0.05x, and 0.1x on Haiku 5.5. Opus 5.5 and Sonnet 5.5 cost the same
+// as their 5.6 versions. Haiku 5.5 costs five times as much for a request whose prompt is over 100,000 tokens. A
+// record sums its requests, so it can't tell which were; they are priced as under it (in the run of 22 December
+// 2026 no case averaged over 32,000 a request).
 const OPUS = { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 };
 const SONNET = { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 };
-export const PRICES = { 'claude-opus-5-6': OPUS, 'claude-sonnet-5-6': SONNET, 'claude-opus-5-5': OPUS, 'claude-sonnet-5-5': SONNET };
+const HAIKU = { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 };
+export const PRICES = { 'claude-opus-5-6': OPUS, 'claude-sonnet-5-6': SONNET, 'claude-opus-5-5': OPUS, 'claude-sonnet-5-5': SONNET, 'claude-haiku-5-5': HAIKU };
 
 const CASE_KEYS = new Set(['id', 'category', 'glyph', 'master', 'turns', 'followUp', 'shouldAsk', 'changesNothing', 'touches', 'fontTouches', 'selection', 'setup', 'calls', 'expect', 'images', 'view']);
 
@@ -275,17 +279,23 @@ export async function runReplays(dir, casesByFile) {
   return out;
 }
 
-/** Cost of one record's usage at published prices, in dollars. */
-export function costOf(usage, model = 'claude-opus-5-6') {
-  const p = PRICES[model] ?? PRICES['claude-opus-5-6'];
+/** Cost of one record's usage at the model's published prices, in dollars; null for a model with no price here. */
+export function costOf(usage, model) {
+  const p = PRICES[model];
+  if (!p) return null;
   return ((usage.input_tokens ?? 0) * p.input + (usage.output_tokens ?? 0) * p.output
     + (usage.cache_read_input_tokens ?? 0) * p.cacheRead + (usage.cache_creation_input_tokens ?? 0) * p.cacheWrite) / 1e6;
 }
 
 const median = (xs) => { const s = [...xs].sort((a, b) => a - b); return s.length ? (s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : null; };
 
-/** Summary of one run (one repeat): pass rate by category, asking, tokens, cost, time. */
-export function summarize(records, cases) {
+/**
+ * Summary of one run (one repeat): pass rate by category, asking, tokens, cost, time. Every record is
+ * priced as the run's model, also one where a fallback model answered part of it. The costs are null
+ * for a model with no price.
+ */
+export function summarize(records, cases, model) {
+  const priced = model in PRICES;
   const scored = records.filter((r) => !r.infra);
   const byCat = {};
   for (const r of scored) { byCat[r.category] ??= [0, 0]; byCat[r.category][0] += r.pass; byCat[r.category][1]++; }
@@ -306,8 +316,8 @@ export function summarize(records, cases) {
     toolErrors: scored.reduce((k, r) => k + r.toolErrors, 0),
     modelCalls: records.reduce((k, r) => k + r.modelCalls, 0),
     medianSeconds: median(scored.map((r) => r.ms / 1000)),
-    medianCost: median(scored.map((r) => costOf(r.usage))),
-    totalCost: records.reduce((k, r) => k + costOf(r.usage), 0),
+    medianCost: priced ? median(scored.map((r) => costOf(r.usage, model))) : null,
+    totalCost: priced ? records.reduce((k, r) => k + costOf(r.usage, model), 0) : null,
     outputTokens: records.reduce((k, r) => k + (r.usage.output_tokens ?? 0), 0),
   };
 }
@@ -375,6 +385,7 @@ async function main() {
   const k = values.record || values.replay ? 1 : Number(values.concurrency);
   const maxCalls = values['max-calls'] ? Number(values['max-calls']) : Infinity;
   const repeats = Number(values.repeat);
+  const model = app.gateway.status().model;
   const runs = [];
   let calls = 0;
   try {
@@ -387,9 +398,9 @@ async function main() {
         console.log(`${r.pass ? 'pass' : r.infra ? 'INFRA' : 'FAIL'} ${c.id}${r.asked ? ' (asked)' : ''} · ${r.modelCalls} calls · ${(r.ms / 1000).toFixed(0)} s${r.pass ? '' : `\n  ${(r.failures ?? r.errors).join('\n  ')}`}`);
         return r;
       });
-      const summary = summarize(records, cases);
+      const summary = summarize(records, cases, model);
       runs.push({ repeat: rep, summary, records });
-      console.log(`\nRun ${rep}: ${summary.passed}/${summary.scored} pass · asked when vague ${summary.askedWhenVague} · asked when clear ${summary.askedWhenClear} · ${summary.modelCalls} model calls · median ${summary.medianSeconds?.toFixed(0)} s and $${summary.medianCost?.toFixed(3)} per case · $${summary.totalCost.toFixed(2)} total`);
+      console.log(`\nRun ${rep}: ${summary.passed}/${summary.scored} pass · asked when vague ${summary.askedWhenVague} · asked when clear ${summary.askedWhenClear} · ${summary.modelCalls} model calls · median ${summary.medianSeconds?.toFixed(0)} s per case · ${summary.totalCost === null ? `no price for ${model}` : `median $${summary.medianCost?.toFixed(3)} per case · $${summary.totalCost.toFixed(2)} total`}`);
       console.log(Object.entries(summary.byCategory).map(([c, [p, n]]) => `${c} ${p}/${n}`).join(' · '));
     }
   } finally {
@@ -397,7 +408,7 @@ async function main() {
   }
   if (values.json) {
     mkdirSync(dirname(values.json), { recursive: true });
-    writeFileSync(values.json, JSON.stringify({ run: new Date().toISOString(), model: app.gateway.status().model, ...(await provenance(values.effort, casesFile)), repeats: runs }, null, 1) + '\n');
+    writeFileSync(values.json, JSON.stringify({ run: new Date().toISOString(), model, ...(await provenance(values.effort, casesFile)), repeats: runs }, null, 1) + '\n');
   }
 }
 

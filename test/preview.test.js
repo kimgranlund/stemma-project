@@ -99,7 +99,7 @@ test('buildPreview copies the page, src and recordings only, and adds the meta t
     const { turns, manifest } = await buildPreview({ src, out, scope: 'pr-7', label: 'PR #7 · <b>"x"</b>', href: 'https://github.com/o/r/pull/7' });
     assert.deepEqual((await readdir(out)).sort(), ['index.html', 'preview.json', 'replay', 'src']);
     assert.equal(turns.length, 16);
-    assert.equal(manifest.model, 'claude-opus-5-6');
+    assert.equal(manifest.model, 'claude-opus-5-5', 'the model that was recorded, not the one the config names now');
     const html = await readFile(join(out, 'index.html'), 'utf8');
     assert.equal(html.match(/name="stemma-preview"/g).length, 1);
     assert.match(html, /<meta name="stemma-storage-scope" content="pr-7">/);

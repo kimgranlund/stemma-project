@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadAgentCases, checkCases, runReference, scoreCase, summarize, costOf } from '../evals/agent-run.mjs';
+import { readFileSync } from 'node:fs';
+import { loadAgentCases, checkCases, runReference, scoreCase, summarize, costOf, startCase, PRICES } from '../evals/agent-run.mjs';
 import { runCall } from '../evals/run.mjs';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
@@ -85,13 +86,41 @@ test('summaries count infra errors apart and price tokens', () => {
     { id: 'b', category: 'vague', pass: false, infra: false, asked: true, calls: 1, toolErrors: 1, modelCalls: 3, usage: {}, ms: 8000 },
     { id: 'c', category: 'node', pass: false, infra: true, asked: null, calls: 0, toolErrors: 0, modelCalls: 0, usage: {}, ms: 0 },
   ];
-  const s = summarize(recs, [{ id: 'a' }, { id: 'b', shouldAsk: true }, { id: 'c' }]);
+  const s = summarize(recs, [{ id: 'a' }, { id: 'b', shouldAsk: true }, { id: 'c' }], 'claude-opus-5-6');
   assert.equal(s.scored, 2);
   assert.equal(s.infraErrors, 1);
   assert.equal(s.passed, 1);
   assert.equal(s.askedWhenVague, '1/1');
   assert.deepEqual(s.byCategory, { node: [1, 1], vague: [0, 1] });
-  assert.equal(costOf({ input_tokens: 1e6, output_tokens: 1e6, cache_read_input_tokens: 1e6, cache_creation_input_tokens: 1e6 }), 4 + 20 + 0.2 + 5);
+  const million = { input_tokens: 1e6, output_tokens: 1e6, cache_read_input_tokens: 1e6, cache_creation_input_tokens: 1e6 };
+  assert.equal(costOf(million, 'claude-opus-5-6'), 4 + 20 + 0.2 + 5);
+  assert.equal(costOf(million, 'claude-haiku-5-5'), (0.1 * 1e6 + 0.5 * 1e6 + 0.01 * 1e6 + 0.125 * 1e6) / 1e6);
+  // A run is priced as its own model, and one with no price has no cost rather than Opus's.
+  const cost = (model) => { const { medianCost, totalCost } = summarize([recs[0]], [{ id: 'a' }], model); return [medianCost, totalCost]; };
+  assert.deepEqual(cost('claude-opus-5-6'), [0.014, 0.014]);
+  assert.deepEqual(cost('claude-sonnet-5-6'), [0.007, 0.007]);
+  assert.deepEqual(cost('claude-haiku-5-5'), [0.00035, 0.00035]);
+  assert.deepEqual(cost('recorded'), [null, null]);
+});
+
+test('every model the chat can pick has a price', () => {
+  const { model, choices } = JSON.parse(readFileSync(new URL('../gateway/config.json', import.meta.url), 'utf8'));
+  assert.deepEqual([model, ...choices.models.map((m) => m.id)].filter((id) => !PRICES[id]), []);
+});
+
+test('skill-harmonize-o starts with a jump at n2 and n5, and harmonizing moves each only a few units', async () => {
+  const c = byId['skill-harmonize-o'];
+  const { session } = await startCase(c);
+  const nodes = async () => [await runCommand(session, 'inspect o/Light/p1/n2'), await runCommand(session, 'inspect o/Light/p1/n5')].flatMap((r) => r.items ?? r);
+  const before = await nodes();
+  assert.deepEqual(before.map((n) => [n.id, n.continuity]), [['n2', 'G1'], ['n5', 'G1']]);
+  for (const line of c.calls) await runCall(session, line);
+  const after = await nodes();
+  assert.deepEqual(after.map((n) => [n.id, n.continuity]), [['n2', 'G2'], ['n5', 'G2']]);
+  after.forEach((n, i) => {
+    const moved = Math.hypot(n.x - before[i].x, n.y - before[i].y);
+    assert.ok(moved > 0 && moved <= 5, `${n.id} moved ${moved}`);
+  });
 });
 
 // ---------------------------------------------------------------- the unknown-word queue

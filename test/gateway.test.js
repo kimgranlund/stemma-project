@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createAppServer, servable } from '../scripts/serve.mjs';
 import { loadConfig, checkMessages, createGateway } from '../gateway/gateway.mjs';
-import { readKey, open } from '../gateway/upstream.mjs';
+import { readKey, open, recordedModel } from '../gateway/upstream.mjs';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { createChat, httpTransport } from '../src/agent/chat.js';
@@ -259,10 +259,19 @@ test('live: retryable statuses are retried before the stream starts; errors neve
   await assert.rejects(open({}, KEY, { version: 'v', fetchImpl: async () => new Response('', { status: 307, headers: { location: 'https://evil.example' } }) }), /does not follow redirects/);
 });
 
+test('a recording with no readable model names none, and an empty replay folder says "recorded"', () => {
+  assert.equal(recordedModel(toSSE(turnEvents([{ type: 'text', text: 'hi' }], { model: 'claude-sonnet-5-6' }))), 'claude-sonnet-5-6');
+  assert.equal(recordedModel('event: message_start\ndata: {"type":"message_start","mess'), null, 'cut short');
+  assert.equal(recordedModel('data: {"type":"message_start","message":{"model":"<b>x</b>"}}\n'), null, 'not a model id');
+  const empty = createGateway(loadConfig(), { replay: mkdtempSync(join(tmpdir(), 'gw-')) });
+  assert.equal(empty.status().model, 'recorded');
+});
+
 test('replay: the live recording of 11 December 2026 drives the real chat loop with no key and no network', async () => {
   const app = await start({ replay: 'gateway/replay' });
   const nodes = (s) => ['m-light', 'm-bold'].map((m) => s.font.glyphs.n.layers[m].paths[0].points.filter((p) => p.kind === 'node').length);
   try {
+    assert.equal(app.gateway.status().model, 'claude-opus-5-5', 'the status names the recorded model, not the one the config names now');
     const session = createSession({ font: createSampleFont(), glyph: 'n' });
     const events = [];
     const chat = createChat({ session, transport: httpTransport(`http://127.0.0.1:${app.port}/api/messages`), onEvent: (e) => events.push(e) });
