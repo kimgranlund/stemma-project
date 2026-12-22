@@ -14,7 +14,7 @@ export async function checkKeys(page, base) {
   const initial = ['n16', '320', '0'];
   const ready = async f => {
     await f.locator('body[data-ready]').waitFor();
-    assert.equal(await f.locator('body').evaluate(el => el.scrollWidth <= innerWidth), true);
+    assert.ok(await f.locator('body').evaluate(el => el.scrollWidth <= innerWidth && el.scrollHeight <= innerHeight));
     assert.deepEqual(await values(f), initial);
   };
   await ready(a);
@@ -46,8 +46,16 @@ export async function checkKeys(page, base) {
   await root.locator('[data-exercise=space]').press('Enter');
   await b.locator('body[data-ready]').waitFor();
   await b.locator('[data-tool=select]').click();
-  await page.keyboard.down('Space');
   const svg = b.locator('svg.stage.panning');
+  // Space can be released in a different window. Re-enter and test both edges.
+  await page.keyboard.down('Space');
+  await svg.waitFor();
+  await a.locator('#enter').click();
+  await page.keyboard.up('Space');
+  assert.equal(await svg.count(), 0);
+  assert.doesNotMatch(await b.locator('#change').innerText(), /Drag/);
+  await b.locator('[data-tool=select]').click();
+  await page.keyboard.down('Space');
   await svg.scrollIntoViewIfNeeded();
   const box = await svg.boundingBox();
   await page.mouse.move(box.x + 65, box.y + 64);

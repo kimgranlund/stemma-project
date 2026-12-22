@@ -18,12 +18,6 @@ export function mountKeys(root) {
   const get = q => root.querySelector(q);
   const group = get('.cases'), pair = get('.key-pair'), notice = get('.key-message');
   let current;
-  const sizes = new ResizeObserver(entries => {
-    for (const { target } of entries) {
-      const frame = target.ownerDocument.defaultView?.frameElement;
-      if (frame?.isConnected) frame.style.height = Math.ceil(target.getBoundingClientRect().height) + 'px';
-    }
-  });
   function theme(frame) {
     const el = frame.contentDocument?.documentElement;
     if (!el) return;
@@ -34,7 +28,6 @@ export function mountKeys(root) {
   new MutationObserver(() => Array.from(pair.children).forEach(theme))
     .observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
   function reset() {
-    sizes.disconnect();
     pair.replaceChildren(...['tab', 'click'].map(via => {
       const frame = document.createElement('iframe');
       frame.dataset.via = via;
@@ -44,7 +37,6 @@ export function mountKeys(root) {
       frame.onload = () => {
         if (!frame.isConnected) return;
         theme(frame);
-        sizes.observe(frame.contentDocument.body);
       };
       return frame;
     }));

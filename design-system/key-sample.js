@@ -131,7 +131,11 @@ stage.input.addEventListener('pointerdown', e => {
   if (!tool.panning) e.stopImmediatePropagation();
 });
 function attach() {
-  return createSelectTool({ session, view, input: stage.input, requestRender: render, lasso: () => active.dataset.tool === 'lasso' });
+  const tool = createSelectTool({ session, view, input: stage.input, requestRender: render, lasso: () => active.dataset.tool === 'lasso' });
+  // Install readouts after the tool, including when returning from another window.
+  window.addEventListener('keydown', afterKeyDown);
+  window.addEventListener('keyup', afterKeyUp);
+  return tool;
 }
 let tool = attach();
 function panState() {
@@ -139,12 +143,15 @@ function panState() {
 }
 window.addEventListener('blur', () => {
   if (tool.panning) {
+    window.removeEventListener('keydown', afterKeyDown);
+    window.removeEventListener('keyup', afterKeyUp);
     tool.dispose();
+    message.textContent = 'Pan released';
     tool = attach();
     panState();
   }
 });
-window.addEventListener('keydown', e => {
+function afterKeyDown(e) {
   if (e.key === ' ' && tool.panning) message.textContent = 'Pan · Drag the letter';
   else if (e.key === 'Tab' && e.defaultPrevented) message.textContent = 'Point · ' + selected().id;
   else if (e.defaultPrevented && !get('#cmdk').open) {
@@ -152,10 +159,10 @@ window.addEventListener('keydown', e => {
     if (document.activeElement === e.target) message.textContent = p.id + ' · X ' + p.x + ', Y ' + p.y;
   }
   panState();
-});
-window.addEventListener('keyup', e => {
+}
+function afterKeyUp(e) {
   if (e.key === ' ' && svg.classList.contains('panning')) message.textContent = 'Pan released';
   panState();
-});
+}
 window.addEventListener('pointerup', panState);
 document.body.dataset.ready = 'true';

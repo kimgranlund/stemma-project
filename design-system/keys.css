@@ -7,7 +7,9 @@
 .key-pair iframe {
   display: block;
   width: 100%;
-  height: 440px;
+  /* Reserve the final footprint before lazy loading. A jump here moves
+     the inspector out from under the pointer on direct links to controls. */
+  height: calc(34rem + var(--thumb-lg));
   border: none;
   border-radius: var(--radius);
   outline: var(--border) solid var(--ground-edge);
@@ -16,7 +18,7 @@
 .key-result { margin-top: var(--gap-groups); }
 .key-help, .key-message { color: var(--muted); font-size: var(--text-read); }
 
-.key-sample { display: block; height: auto; background: var(--ground-face); }
+.key-sample { background: var(--ground-face); }
 .key-sample :is(header, footer), .key-tools {
   display: flex;
   flex-wrap: wrap;
@@ -29,7 +31,8 @@
 .key-sample #origin, .key-sample dt { color: var(--muted); }
 .key-stage {
   position: relative;
-  height: clamp(188px, 42vw, 248px);
+  min-height: 148px;
+  flex: 1;
   background: var(--bg);
   border-block-start: var(--border) solid var(--ground-edge);
 }
