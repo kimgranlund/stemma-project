@@ -20,8 +20,8 @@
 // the File menu's last row can be reached in a short window; a View menu that is open while the window narrows stays
 // inside the canvas, and is watched only while it is open; and in a narrow split half no group runs past the tool bar.
 // At 900 px, in both themes: the left pane starts closed and keeps the saved pane for a docked window; Escape on a control
-// a floating pane hides folds that pane and keeps focus; and an open menu, ⌘K, the Glyphs filter, a Pen draft, the
-// right pane's own Escape and deselecting on the canvas keep theirs.
+// a floating pane hides folds that pane and keeps focus; and an open menu, ⌘K, a Pen draft, the
+// right pane's own Escape, the Width field, a pane's fields and deselecting on the canvas keep theirs.
 // The one-row tool bar check prints "skipped" where the interface font is too wide for it to prove anything.
 
 const { chromium } = require('playwright');
@@ -537,6 +537,21 @@ async function coveredControls(browser, scheme) {
   await page.keyboard.press('Escape');
   f = await focused(); p = await panes();
   check(shows(f) && !p.left && p.rail === null && p.saved === null && await selected() === 1, 'Escape on the tool under the left pane', { f, p, selected: await selected() });
+  // The canvas's Width field, under the right pane: Escape puts the width back and leaves the field, and the pane stays. It
+  // says the pane listens after the field, not before it.
+  await page.evaluate(() => stemma.session.canvas.setSelection(['n1', 'n2', 'n3']));
+  await agent(true);
+  const widthField = '#bounds-control [data-axis="width"]';
+  await page.waitForSelector(widthField, { state: 'visible' });
+  const width = await page.inputValue(widthField);
+  await page.focus(widthField);
+  await page.keyboard.type('7');
+  f = await focused();
+  check(hiddenBy('right-pane')(f), 'the Width field should start hidden under the right pane', f);
+  await page.keyboard.press('Escape');
+  p = await panes();
+  check(p.right && await page.inputValue(widthField) === width && await selected() === 3, 'Escape in the Width field should put the width back alone', { p, width, now: await page.inputValue(widthField), selected: await selected() });
+  await select();
   // The problem notice's Report button.
   await page.evaluate(() => { const n = document.getElementById('problem-notice'); n.querySelector('[data-text]').textContent = 'A problem to read about here, long enough to fill the notice'; n.hidden = false; });
   await agent(true);
@@ -584,12 +599,29 @@ async function coveredControls(browser, scheme) {
   await page.keyboard.press('Escape');
   p = await panes();
   check(!p.right && await page.evaluate(() => document.activeElement.id) === 'agent-toggle', 'Escape in the right pane should close it and go to Agent', p);
-  // In the Glyphs filter it clears the filter.
+  // A field of the left pane, under the right one in a window 560 px wide: the first Escape puts its value back or clears
+  // it, and the next folds the right pane. (With no pane over it a field cannot fail this: it is in its own pane.)
+  await size(560, 'float');
+  await page.evaluate(() => { stemma.layout.setWidth('right', 480); stemma.session.tools.edit([{ op: 'addComponent', args: { base: 'o' } }]); });
+  for (const [pane, field] of [['glyphs', '#glyph-filter'], ['spacing', '[data-spacing="width"] input'], ['components', '[data-offset="x"]'], ['kerning', '.kern-find input']]) {
+    await rail(pane);
+    await agent(true);
+    await page.waitForSelector(field, { state: 'visible' });
+    const value = await page.inputValue(field);
+    await page.evaluate((s) => { window.watchedControl = document.querySelector(s); window.watchedControl.focus(); }, field);
+    await page.keyboard.type('7');
+    f = await focused();
+    const typed = await page.inputValue(field);
+    check(hiddenBy('right-pane')(f) && typed !== value, `${pane}: ${field} should start hidden under the right pane, with a typed value`, { f, value, typed });
+    await page.keyboard.press('Escape');
+    p = await panes();
+    check(p.right && p.left && await page.inputValue(field) === value && (await focused()).same, `${pane}: the first Escape in ${field} should put its value back alone`, { p, value, now: await page.inputValue(field) });
+    await page.keyboard.press('Escape');
+    f = await focused(); p = await panes();
+    check(f.same && f.by.includes('itself') && !f.by.includes('right-pane') && !p.right && p.left, `${pane}: the next Escape in ${field} should fold the right pane`, { f, p });
+  }
+  await page.evaluate(() => { stemma.layout.setWidth('right', 360); stemma.run('undo'); });
   await rail('glyphs');
-  await page.fill('#glyph-filter', 'ad');
-  await page.keyboard.press('Escape');
-  const filter = await page.inputValue('#glyph-filter');
-  check(filter === '' && (await panes()).left, 'Escape in the Glyphs filter should clear it alone', { filter, p: await panes() });
 
   // A control under both panes: one press folds both, or it would still be hidden.
   await size(720, 'float');
@@ -632,7 +664,7 @@ async function coveredControls(browser, scheme) {
 
   if (errors.length) bad.push(`page errors: ${errors.join(' | ')}`);
   if (bad.length) fail(`${scheme}, controls under a floating pane:\n  ${bad.join('\n  ')}`);
-  else console.log(`ok ${scheme}: at 900 px the left pane starts closed and keeps its saved choice for a docked window; Escape on a control hidden under a floating pane folds that pane and keeps focus; menus, ⌘K, the filter, a Pen draft and deselecting keep their Escape`);
+  else console.log(`ok ${scheme}: at 900 px the left pane starts closed and keeps its saved choice for a docked window; Escape on a control hidden under a floating pane folds that pane and keeps focus; menus, ⌘K, fields, a Pen draft and deselecting keep their Escape`);
   await context.close();
 }
 

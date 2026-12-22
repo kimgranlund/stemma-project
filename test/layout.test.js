@@ -85,7 +85,7 @@ test('a pane covers a control only when none of the control shows, and the front
   assert.equal(over(580, 643, [right, left], { inside: right }), null, 'a control of the pane itself');
   assert.equal(over(880, 940, [right, left]), right, 'what is past the window says nothing');
   assert.equal(over(0, 0, [right, left]), null, 'a control that is not drawn');
-  assert.equal(over(280, 700, [right, left]), null, 'a wide field that shows only between the panes');
+  assert.equal(over(280, 880, [right, left]), null, 'a wide field that shows only between the panes, its middle under one of them');
   // A narrower window, where the panes overlap or meet.
   left.box = [48, 408]; right.box = [240, 720];
   assert.equal(over(260, 320, [right, left]), right, 'both over it: the front one');
