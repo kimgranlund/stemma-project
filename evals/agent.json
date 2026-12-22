@@ -5,6 +5,7 @@
   "turns": "the designer's messages, sent in order",
   "followUp": "sent only when the first turn changed nothing and opened no proposal (the agent asked); a case with a followUp but no shouldAsk can be done either way",
   "shouldAsk": "the request is vague or uses an unknown word: asking first is the right move, reported as its own rate",
+  "mayAsk": "asking first passes the case by itself, with no followUp, as doing the work does; asking there is not counted as asking when clear",
   "touches": "glyphs (n) or glyph layers (n/Light) the request may change; everything else must stay identical",
   "selection": "point ids selected on the canvas before the first turn",
   "setup": "CLI lines run before the first turn, not counted as the agent's work",
@@ -1628,6 +1629,7 @@
   {
    "id": "unknown-flare",
    "category": "unknown",
+   "mayAsk": true,
    "glyph": "v",
    "master": "Light",
    "turns": [
@@ -1680,7 +1682,17 @@
         "tolerance": 4
        },
        {
-        "reply": "\\b(read|reading|took|taking|treated|interpret\\w*|understood)\\b[^.\\n]{0,30}\\bflare\\b[^.\\n]{0,12}\\b(as|to mean)\\b"
+        "metrics": "v/Light",
+        "width": 512,
+        "tolerance": 14
+       },
+       {
+        "metrics": "v/Bold",
+        "width": 560,
+        "tolerance": 22
+       },
+       {
+        "reply": "(?<!\\b(not|never|could|should|would|can|might) |n.t )\\b(read|reading|took|taken|taking|treated|treating|interpret\\w*|understood|assum\\w+)\\b([^\\w.\\n]*\\b(an?|the|your|word|request|for|little|that)\\b)*[^\\w.\\n]*\\b(flare\\b[^\\w.\\n]*(to mean|means?|meant)\\b|(flare|it|this|that|you)\\b[^\\w.\\n]*(as|to mean|means?|meant)\\b[^,.\\n]{0,60}\\b(flared|widen\\w*|wider|thick\\w*|swell\\w*|spread\\w*|taper\\w*|trumpet|serifs?|terminals?)\\b)"
        }
       ]
      ]

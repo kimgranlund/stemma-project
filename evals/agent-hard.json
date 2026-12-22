@@ -148,7 +148,7 @@
      ]
     },
     {
-     "reply": "\\b(counter|inner contour|inside|thick(er|ness)?)\\b"
+     "reply": "\\b(counter|inner (contour|shape)|hole|thick(er|ness)|stroke weight|heavier)\\b"
     },
     {
      "compatible": true

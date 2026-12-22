@@ -55,6 +55,14 @@ async function scoreWrong(c, calls) {
   return scoreCase(c, { session, startFont, reply: '' });
 }
 
+test('asking counts against a clear case, and not against one that passes either way', () => {
+  const rec = (/** @type {string} */ id) => ({ id, category: 'unknown', pass: true, infra: false, asked: true, calls: 0, toolErrors: 0, modelCalls: 1, usage: {}, ms: 0 });
+  const count = (/** @type {any} */ c) => summarize([rec(c.id)], [c], 'claude-opus-5-6').askedWhenClear;
+  assert.equal(count(byId['unknown-flare']), 0);
+  assert.equal(count({ ...byId['unknown-flare'], mayAsk: undefined }), 1);
+  assert.equal(count(byId['node-raise-inner-arch']), 1);
+});
+
 test('plausible wrong edits fail their cases', async () => {
   // Moved in both masters when the request said one.
   assert.match((await scoreWrong(byId['node-raise-inner-arch'], ['edit moveNodes ids=n7 dx=0 dy=10 --all-masters'])).join(), /changed outside the request: n\/Bold/);
@@ -231,13 +239,60 @@ test('a flare the chat drew passes only as one undo step whose reply says how th
   assert.match((await run([draw], 'I gave both top ends of the v a small flare.')).join(), /the reply does not match/);
   assert.match((await run([draw, 'edit setSidebearings left=1'], says)).join(), /undo depth 2, expected 1/);
   assert.match((await run(['edit setWidth width=510'], says)).join(), /v\/Light at y=499/, 'the strokes must widen at the top');
-  assert.deepEqual(await run([draw], 'I took "flare" to mean the stroke gets wider toward its end.'), []);
-  assert.match((await run([draw], 'This is not a flared terminal.')).join(), /the reply does not match/);
   const moves = JSON.parse(draw.slice(5, draw.lastIndexOf(' -- ')));
   const wedge = moves.filter((/** @type {any} */ m) => m.op === 'moveNodes');
   assert.match((await run([`edit ${JSON.stringify(wedge)} -- Wedge`], says)).join(), /v\/Light at y=200/, 'a straight wedge thickens the whole stroke');
   const thick = moves.map((/** @type {any} */ m) => (m.op === 'moveNodes' && m.master === 'Bold' ? { ...m, args: { ...m.args, dx: m.args.dx * 6 } } : m));
   assert.match((await run([`edit ${JSON.stringify(thick)} -- Flare`], says)).join(), /v\/Bold at y=200/, 'a good Light does not excuse a ruined Bold');
+  // The Light is 44.5 wide at y 200 and the limit is 46.5. A straight wedge of 3 units on one side and 2 on the other makes it
+  // 46.4 there, and one of 3 a side makes it 46.7.
+  const lightWedge = (/** @type {number} */ right, /** @type {number} */ left) => `edit ${JSON.stringify(wedge.filter((/** @type {any} */ m) => m.master === 'Light').map((/** @type {any} */ m) => ({ ...m, args: { ...m.args, dx: m.args.dx > 0 ? right : -left } })))} -- Wedge`;
+  assert.doesNotMatch((await run([lightWedge(3, 2)], says)).join(), /at y=200/);
+  for (const d of [3, 8]) assert.match((await run([lightWedge(d, d)], says)).join(), /v\/Light at y=200/, `a straight wedge of ${d} a side`);
+  // The chat may widen the advance by the flare, and by no more than that.
+  const withWidth = (/** @type {string} */ master, /** @type {number} */ width) => `edit ${JSON.stringify([...moves, { op: 'setWidth', glyph: 'v', master, scope: 'this', args: { width } }])} -- Flare`;
+  for (const [master, width] of /** @type {[string, number][]} */ ([['Light', 520], ['Bold', 572]])) assert.deepEqual(await run([withWidth(master, width)], says), []);
+  for (const master of ['Light', 'Bold']) assert.match((await run([withWidth(master, 900)], says)).join(), new RegExp(`v/${master} width is 900`));
+});
+
+/** The replies to a case in the named runs. The runs are named, so that a run recorded later may fail its case without failing this test. */
+function recordedReplies(/** @type {string} */ id, /** @type {string[]} */ runs) {
+  return runs.flatMap((f) => JSON.parse(readFileSync(new URL(`../evals/runs/${f}.json`, import.meta.url), 'utf8')).repeats
+    .flatMap((/** @type {any} */ rep) => rep.records.filter((/** @type {any} */ r) => r.id === id)
+      .map((/** @type {any} */ r) => ({ at: `${f} #${rep.repeat}`, asked: r.asked, reply: r.replies.join('\n') }))));
+}
+
+test('the flare reply says how the word was read', () => {
+  const drawn = byId['unknown-flare'].expect.find((/** @type {any} */ a) => a.anyOf).anyOf[1];
+  const says = new RegExp(drawn.find((/** @type {any} */ a) => a.reply).reply, 'i');
+  for (const s of [
+    'I took flare to mean the stroke gets wider.',
+    'I took "flare" to mean the stroke gets wider toward its end.',
+    'I treated it as a flared terminal.',
+    'I assumed flare means ...',
+    'I assumed “flare” means that each stroke opens out.',
+    'I assumed you meant a flared terminal.',
+    'I took "a little flare" as a terminal that widens.',
+    'I interpreted **flare** as a gentle widening.',
+    'Both tops are wider now, reading "flare" as a flared terminal.',
+  ]) assert.match(s, says);
+  for (const s of [
+    'This is not a flared terminal.',
+    'I did not read "flare" as a flared terminal.',
+    "I didn't take it as a serif, and I haven't treated it as a flared terminal.",
+    'I gave both top ends of the v a small flare.',
+    'I took "the v" as the glyph in view and gave it a small flare.',
+    'I took care to keep the flare as wide as the serif.',
+    'I treated the flare as one undo step.',
+    'I treated it as one undo step, so the tops are wider.',
+    'I read the v, then added a flared terminal.',
+    'Here are two ways I could read "flare":',
+  ]) assert.doesNotMatch(s, says);
+  // The recorded runs: a chat that asked did not say so, and of those that drew only this one did not.
+  const silent = '2026-12-22-flare-old-wording-medium #5';
+  const recorded = recordedReplies('unknown-flare', ['2026-12-11-deictic-full-medium', '2026-12-11-fixes-medium', '2026-12-11-high', '2026-12-11-medium', '2026-12-12-tools-final-medium', '2026-12-12-tools-medium', '2026-12-13-cli-parity-medium', '2026-12-14-question-cards-medium', '2026-12-15-main-medium', '2026-12-21-opus-5-6-medium', '2026-12-22-chat-wording-medium', '2026-12-22-flare-new-wording-medium', '2026-12-22-flare-old-wording-medium']);
+  assert.equal(recorded.length, 27);
+  for (const { at, asked, reply } of recorded) assert.equal(says.test(reply), !asked && at !== silent, at);
 });
 
 test('a reading of a case that asks only for a reply cannot pass where replies are not read', async () => {
@@ -257,5 +312,30 @@ test('more overshoot on the o may keep the counter or move it along, the same in
   assert.deepEqual(await run([], 'The counter is where it was, so the strokes are 5 units thicker.'), []);
   assert.deepEqual(await run(along('--all-masters'), 'I moved the counter too, so the stroke keeps its thickness.'), []);
   assert.match((await run(along('--master Light'), 'I moved the counter too.')).join(), /none of the readings holds/, 'one master each way');
+  assert.match((await run(along('--master Bold'), 'I moved the counter too.')).join(), /none of the readings holds/, 'the Bold alone');
+  for (const end of along('--all-masters')) assert.match((await run([end], 'I moved the counter too.')).join(), /none of the readings holds/, 'one end');
   assert.match((await run([], 'The o overshoots by 5 more units.')).join(), /the reply does not match/);
+});
+
+test('the overshoot reply says what happened to the counter', () => {
+  const says = new RegExp(hardById['hard-overshoot'].expect.find((/** @type {any} */ a) => a.reply).reply, 'i');
+  for (const s of [
+    'The counter is where it was.',
+    'I left the inner contour alone.',
+    'The inner shape moved with it.',
+    'I kept the hole as it was.',
+    'The stroke weight is the same at the top and bottom.',
+    'The top and bottom are 5 units heavier.',
+    'The strokes are 5 units thicker.',
+    'The stroke keeps its thickness.',
+  ]) assert.match(s, says);
+  for (const s of [
+    'The o overshoots by 5 more units.',
+    'The top and bottom are now inside the overshoot zones.',
+    'The o has thick sides.',
+    'The whole o is 10 units taller.',
+  ]) assert.doesNotMatch(s, says);
+  const recorded = recordedReplies('hard-overshoot', ['2026-12-11-fixes-hard-medium', '2026-12-11-hard-high', '2026-12-11-hard-medium', '2026-12-12-tools-final-hard-medium', '2026-12-12-tools-hard-medium', '2026-12-15-main-hard-medium', '2026-12-22-opus-5-6-hard-medium']);
+  assert.equal(recorded.length, 11);
+  for (const { at, reply } of recorded) assert.match(reply, says, at);
 });

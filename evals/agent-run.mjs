@@ -51,7 +51,7 @@ const SONNET = { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 };
 const HAIKU = { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 };
 export const PRICES = { 'claude-opus-5-6': OPUS, 'claude-sonnet-5-6': SONNET, 'claude-opus-5-5': OPUS, 'claude-sonnet-5-5': SONNET, 'claude-haiku-5-5': HAIKU };
 
-const CASE_KEYS = new Set(['id', 'category', 'glyph', 'master', 'turns', 'followUp', 'shouldAsk', 'changesNothing', 'touches', 'fontTouches', 'selection', 'setup', 'calls', 'expect', 'images', 'view']);
+const CASE_KEYS = new Set(['id', 'category', 'glyph', 'master', 'turns', 'followUp', 'shouldAsk', 'mayAsk', 'changesNothing', 'touches', 'fontTouches', 'selection', 'setup', 'calls', 'expect', 'images', 'view']);
 
 /**
  * A case's image (images: PNG paths relative to evals/), as the chat sends it with the first turn.
@@ -308,7 +308,8 @@ export function summarize(records, cases, model) {
   for (const r of scored) { byCat[r.category] ??= [0, 0]; byCat[r.category][0] += r.pass; byCat[r.category][1]++; }
   const should = new Set(cases.filter((c) => c.shouldAsk).map((c) => c.id));
   const askRight = scored.filter((r) => should.has(r.id)).filter((r) => r.asked).length;
-  const quiet = new Set(cases.filter((c) => c.changesNothing).map((c) => c.id));
+  // Asking is no fault in a question or refusal, nor where the case accepts it beside doing the work (mayAsk).
+  const quiet = new Set(cases.filter((c) => c.changesNothing || c.mayAsk).map((c) => c.id));
   const askWrong = scored.filter((r) => !should.has(r.id) && r.asked && r.category !== 'question' && !quiet.has(r.id)).length;
   return {
     cases: records.length,
