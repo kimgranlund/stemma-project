@@ -98,9 +98,21 @@
    "id": "specimen:detached-part",
    "code": "detachedPart",
    "prefLabel": "detached part",
-   "definition": "A part of a glyph that does not touch its main body, such as the dot of i and j, the dots of a colon or a broken-off terminal.",
+   "definition": "A shape separate from the main body, such as a dot or a broken-off terminal.",
    "related": [
     "specimen:trait"
+   ]
+  },
+  {
+   "id": "specimen:detached-dot",
+   "code": "detachedDot",
+   "prefLabel": "detached dot",
+   "definition": "An isolated dot of any shape.",
+   "broader": [
+    "specimen:detached-part"
+   ],
+   "related": [
+    "specimen:part-shape"
    ]
   },
   {
@@ -112,7 +124,7 @@
    ],
    "definition": "The detached part above the stem of i and j.",
    "broader": [
-    "specimen:detached-part"
+    "specimen:detached-dot"
    ]
   },
   {
@@ -180,10 +192,22 @@
    ]
   },
   {
+   "id": "specimen:rounded-cap",
+   "code": "roundedCap",
+   "prefLabel": "rounded cap",
+   "altLabel": [
+    "round cap"
+   ],
+   "definition": "A round stroke end without a swell.",
+   "broader": [
+    "specimen:terminal-shape"
+   ]
+  },
+  {
    "id": "specimen:ball-terminal",
    "code": "ballTerminal",
    "prefLabel": "ball terminal",
-   "definition": "A terminal that ends in a round blob wider than the stroke.",
+   "definition": "An attached round bulb wider than its stroke.",
    "broader": [
     "specimen:terminal-shape"
    ]
@@ -192,7 +216,7 @@
    "id": "specimen:teardrop-terminal",
    "code": "teardropTerminal",
    "prefLabel": "teardrop terminal",
-   "definition": "A terminal that swells into a drop, round at its end and tapering into the stroke.",
+   "definition": "A drop with a round tip tapering into the stroke.",
    "broader": [
     "specimen:terminal-shape"
    ]
@@ -237,19 +261,75 @@
    ]
   },
   {
+   "id": "specimen:terminal-curl",
+   "code": "terminalCurl",
+   "prefLabel": "terminal curl",
+   "definition": "A stroke curling back at its tip.",
+   "scopeNote": "Read the same ending from stroke to tip, y up. Leave unclear direction open.",
+   "broader": [
+    "specimen:trait"
+   ],
+   "related": [
+    "anatomy:terminal"
+   ]
+  },
+  {
+   "id": "specimen:inward-curl",
+   "code": "inwardCurl",
+   "prefLabel": "inward curl",
+   "definition": "A terminal curl towards the glyph body.",
+   "broader": [
+    "specimen:terminal-curl"
+   ]
+  },
+  {
+   "id": "specimen:outward-curl",
+   "code": "outwardCurl",
+   "prefLabel": "outward curl",
+   "definition": "A terminal curl away from the glyph body.",
+   "broader": [
+    "specimen:terminal-curl"
+   ]
+  },
+  {
+   "id": "specimen:swash",
+   "code": "swash",
+   "prefLabel": "swash",
+   "definition": "A decorative stroke extension.",
+   "excludes": "a long plain diagonal",
+   "broader": [
+    "specimen:trait"
+   ]
+  },
+  {
    "id": "specimen:swash-terminal",
    "code": "swashTerminal",
    "prefLabel": "swash terminal",
    "definition": "A terminal drawn out into a flourish.",
    "broader": [
-    "specimen:terminal-shape"
+    "specimen:terminal-shape",
+    "specimen:swash"
+   ]
+  },
+  {
+   "id": "specimen:observed-inline",
+   "code": "observedInline",
+   "prefLabel": "observed inline",
+   "altLabel": [
+    "inline"
+   ],
+   "definition": "A visible channel inset in a solid stroke.",
+   "excludes": "outline or shadow alone",
+   "related": [
+    "specimen:fill-and-lining",
+    "treatment:inline"
    ]
   },
   {
    "id": "specimen:line-fill",
    "code": "lineFill",
    "prefLabel": "line-fill",
-   "definition": "A letterform drawn as lines that fill its shape, measured as an envelope plus a fill.",
+   "definition": "Repeated lines filling a letterform’s envelope.",
    "related": [
     "specimen:trait"
    ]
