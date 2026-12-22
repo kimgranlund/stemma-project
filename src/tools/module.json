@@ -14,6 +14,7 @@
   "dom": false,
   "public": [
     "commands.js",
+    "lookupSchema.js",
     "modelTools.js"
   ],
   "note": "The model-facing tool list and the CLI command table."

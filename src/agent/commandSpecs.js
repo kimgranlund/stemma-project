@@ -114,6 +114,7 @@ export const COMMAND_SPECS = {
   answer: { tools: ['answer'], effect: 'view', freeText: true },
   sample: { tools: ['sample'], effect: 'view', freeText: true, flags: { rtl: 'bool', size: 'value', group: 'value', lang: 'value', features: 'value', build: 'value', target: 'value', at: 'value', text: 'value' } },
   derive: { tools: ['derive'], effect: 'edit', flags: { on: 'bool', off: 'bool', angle: 'value', style: 'value', styleMapStyleName: 'value', ps: 'value', swap: 'value', overlap: 'value', glyph: 'value' } },
+  lookupreference: { tools: ['lookupReference'], effect: 'read' },
   reference: { tools: ['reference'], effect: 'edit' },
   gap: { tools: ['kerning'], effect: 'view' },
   report: { effect: 'browser' },

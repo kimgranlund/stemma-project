@@ -56,6 +56,7 @@ const CASES = {
   reference: [{ input: { action: 'calibrate', image: `sha256:${'1'.repeat(64)}`, glyph: 'n' } }], // refused: these sessions hold no image; test/referenceTool.test.js replays a real one
   view: [{ input: { scene: 'proof', proofText: 'nov', glyph: 'o', master: 'Bold', select: ['n2'], kerning: false } }],
   words: [{ input: {} }, { input: { all: true } }],
+  lookupReference: [{ input: { action: 'search', characters: ['2'] } }], // no installed collection
   ticket: [{ input: { kind: 'feature', title: 'Line-fill treatment', fields: { problem: 'Strands are drawn by hand.', proposal: 'Fill a glyph with lines that follow the stroke.' }, labels: ['enhancement', 'area:treatments'] } }],
 };
 
@@ -70,7 +71,9 @@ test('every model call replays from its CLI line to the same answer and the same
     for (const { input, same = 'result' } of CASES[name]) {
       const r = await tools.dispatch(a.session, name, input);
       assert.ok(r.cli, `${name} has a CLI line`);
-      const replayed = await runCommand(b.session, r.cli).then((x) => ({ ok: typeof x === 'string' ? x : JSON.stringify(x ?? null) }), (e) => ({ err: String(e.message) }));
+      const line = name === 'lookupReference' ? tools.cliLine(name, input) : r.cli;
+      if (name === 'lookupReference') assert.equal(r.cli, '# lookupReference');
+      const replayed = await runCommand(b.session, line).then((x) => ({ ok: typeof x === 'string' ? x : JSON.stringify(x ?? null) }), (e) => ({ err: String(e.message) }));
       if (r.isError) assert.equal(replayed.err, r.content, `${r.cli} fails the same way`);
       else if (same === 'result') assert.equal(masked(replayed.ok), masked(r.content), `${r.cli} gives the same result`);
       else assert.ok(replayed.ok !== undefined, `${r.cli} replays: ${replayed.err}`);

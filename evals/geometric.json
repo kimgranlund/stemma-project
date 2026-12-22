@@ -5357,6 +5357,205 @@
    ]
   },
   {
+   "id": "lookup-measure",
+   "category": "skill",
+   "lookupFixture": true,
+   "request": "Use the read-specimen skill to look up the measured ball terminal on 2 in the installed collection. Tell me its diameter relative to the stroke and cite the occurrence ID. Leave the font alone.",
+   "calls": [
+    {
+     "tool": "lookupReference",
+     "input": {
+      "action": "search",
+      "characters": [
+       "2"
+      ],
+      "all": [
+       "specimen:ball-terminal"
+      ]
+     }
+    }
+   ],
+   "expect": [
+    {
+     "result": "matches.0.hits.0.witnesses.0.measurement.value",
+     "equals": 1.6
+    },
+    {
+     "result": "matches.0.hits.0.occurrenceId",
+     "equals": "example-two"
+    },
+    {
+     "unchanged": true
+    },
+    {
+     "undoDepth": 0
+    },
+    {
+     "openProposals": 0
+    }
+   ]
+  },
+  {
+   "id": "lookup-scale-ball",
+   "category": "skill",
+   "lookupFixture": true,
+   "request": "Now apply that ratio to my 2 as a study. Measure the vertical stem width separately in Light and Bold. In both masters add a single detached circle centred at x 300, y 500, using that master's stem width to scale its diameter. Keep the stems, advances and other glyphs intact. Make the edit in one undo step.",
+   "calls": [
+    {
+     "tool": "lookupReference",
+     "input": {
+      "action": "search",
+      "characters": [
+       "2"
+      ],
+      "all": [
+       "specimen:ball-terminal"
+      ]
+     }
+    },
+    {
+     "tool": "edit",
+     "input": {
+      "why": "Scale the detached ball to each stem",
+      "steps": [
+       {
+        "op": "addEllipse",
+        "args": {
+         "cx": 300,
+         "cy": 500,
+         "rx": {
+          "Light": 48,
+          "Bold": 80
+         },
+         "ry": {
+          "Light": 48,
+          "Bold": 80
+         }
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "expect": [
+    {
+     "ballStudy": {
+      "glyph": "two",
+      "cx": 300,
+      "cy": 500,
+      "ratio": 1.6
+     }
+    },
+    {
+     "compatible": true
+    },
+    {
+     "undoDepth": 1
+    },
+    {
+     "openProposals": 0
+    },
+    {
+     "onlyChanged": [
+      "two"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "lookup-undo",
+   "category": "skill",
+   "lookupFixture": true,
+   "request": "Undo the detached ball. Keep the original stem and neighbouring digits.",
+   "calls": [
+    {
+     "tool": "lookupReference",
+     "input": {
+      "action": "search",
+      "characters": [
+       "2"
+      ],
+      "all": [
+       "specimen:ball-terminal"
+      ]
+     }
+    },
+    {
+     "tool": "edit",
+     "input": {
+      "why": "Scale the detached ball to each stem",
+      "steps": [
+       {
+        "op": "addEllipse",
+        "args": {
+         "cx": 300,
+         "cy": 500,
+         "rx": {
+          "Light": 48,
+          "Bold": 80
+         },
+         "ry": {
+          "Light": 48,
+          "Bold": 80
+         }
+        }
+       }
+      ]
+     }
+    },
+    "undo"
+   ],
+   "expect": [
+    {
+     "onlyChanged": []
+    },
+    {
+     "redoDepth": 1
+    },
+    {
+     "undoDepth": 0
+    },
+    {
+     "openProposals": 0
+    }
+   ]
+  },
+  {
+   "id": "lookup-no-example",
+   "category": "skill",
+   "lookupFixture": true,
+   "request": "Use the read-specimen skill to look up a measured ball on 5 in the installed references. Only if that exact digit has a measured example, draw its ball above the stem of my 2. Otherwise explain what is missing and leave everything unchanged.",
+   "calls": [
+    {
+     "tool": "lookupReference",
+     "input": {
+      "action": "search",
+      "characters": [
+       "5"
+      ],
+      "all": [
+       "specimen:ball-terminal"
+      ]
+     }
+    }
+   ],
+   "expect": [
+    {
+     "result": "matches",
+     "equals": []
+    },
+    {
+     "unchanged": true
+    },
+    {
+     "undoDepth": 0
+    },
+    {
+     "openProposals": 0
+    }
+   ]
+  },
+  {
    "id": "skill-ink-traps",
    "category": "skill",
    "request": "Use the ink-traps skill on the n.",

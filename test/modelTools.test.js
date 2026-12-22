@@ -13,7 +13,7 @@ const fresh = () => createSession({ font: createSampleFont(), glyph: 'n' });
 
 test('the tool list comes from the session tools and the registry', () => {
   const defs = tools.definitions();
-  assert.deepEqual(defs.map((d) => d.name), ['context', 'metrics', 'uses', 'find', 'inspect', 'measure', 'anatomy', 'edit', 'draw', 'apply', 'check', 'commit', 'history', 'describe', 'project', 'skill', 'writeSkill', 'ask', 'cuts', 'tune', 'interpolate', 'recipes', 'sample', 'kerning', 'spacing', 'landmarks', 'derive', 'reference', 'view', 'words', 'ticket']);
+  assert.deepEqual(defs.map((d) => d.name), ['context', 'metrics', 'uses', 'find', 'inspect', 'measure', 'anatomy', 'edit', 'draw', 'apply', 'check', 'commit', 'history', 'describe', 'project', 'skill', 'writeSkill', 'ask', 'cuts', 'tune', 'interpolate', 'recipes', 'sample', 'kerning', 'spacing', 'landmarks', 'derive', 'reference', 'view', 'words', 'ticket', 'lookupReference']);
   const s = fresh();
   for (const d of defs) {
     assert.ok(typeof s.tools[d.name] === 'function', `${d.name} is a session tool`);
@@ -215,4 +215,26 @@ test('the model\'s edit is told where a number that is not finite is, by its inp
   assert.equal(r.isError, true);
   assert.match(r.content, /^edit: input\.steps\[0\]\.args\.dx must be a finite number, got Infinity/);
   assert.equal(JSON.stringify(s.font), before);
+});
+
+test('lookupReference is a read with on-demand examples and a printable, unrecorded spelling', async () => {
+  const s = fresh();
+  assert.equal(tools.effect('lookupReference'), 'read-only');
+  assert.equal(tools.writes('lookupReference'), false);
+  const doc = s.tools.describe('lookupreference');
+  assert.equal(doc.tool, 'lookupReference');
+  assert.equal(tools.checkInput(doc.tool, doc.search), null);
+  assert.equal(tools.checkInput(doc.tool, doc.compare), null);
+  assert.match(doc.inspect, /pin.*occurrenceId/);
+  assert.match(doc.limits, /3.*10.*4096/);
+  assert.deepEqual(JSON.parse(tools.cliLine(doc.tool, doc.search).slice('lookupReference '.length)), doc.search);
+  const bad = await tools.dispatch(s, doc.tool, { ...doc.search, PRIVATE_MARKER: 'PRIVATE_MARKER' });
+  assert.ok(bad.isError);
+  assert.equal(bad.cli, '# lookupReference');
+  assert.doesNotMatch(JSON.stringify(bad), /PRIVATE_MARKER/);
+  assert.equal(s.scriptText().trim(), '# lookupReference');
+  for (const name of ['project', 'view']) {
+    const summary = tools.definitions().find(d => d.name === name).description;
+    assert.ok(summary.length < s.tools.describe(name).description.length);
+  }
 });

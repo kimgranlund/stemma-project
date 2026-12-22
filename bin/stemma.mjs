@@ -24,6 +24,7 @@
 import { parseArgs } from 'node:util';
 import { readFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
+import { commandEcho } from '../src/agent/cli.js';
 import { openHost } from './host.mjs';
 import { oneLine, printable, printableJson, problemLines } from './terminal.mjs';
 import { initCi, runProjectEvals, proofAgainst, WORKFLOW_PATH } from './ci.mjs';
@@ -136,6 +137,7 @@ if (verb && !mcp) await runVerb();
 
 /** Print a result as the app's command box does, or as one JSON line. @param {string} line @param {any} r @param {string | null} error */
 function show(line, r, error) {
+  line = commandEcho(line);
   if (values.json) { process.stdout.write(`${JSON.stringify(error ? { line, error } : { line, result: r ?? null })}\n`); return; }
   if (error) { tell(`✗ ${line}\n  ${error}`); return; }
   if (r == null) return;

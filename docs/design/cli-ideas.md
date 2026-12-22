@@ -261,7 +261,7 @@ Every new agent-facing piece (pipes, `--plan`, `run`, `explain`) needs a geometr
 
 ### Reference lookup across the CLI
 
-Proposed delivery for [numeral evidence](ornamental-numerals.md#agent-tools) and [verbal concept mapping](numeral-grammar.md). These examples are acceptance cases for future commands. The first searches structured evidence in #796. The second supplies language in #824.
+Staged delivery for [numeral evidence](ornamental-numerals.md#agent-tools) and [verbal concept mapping](numeral-grammar.md). The first command searches structured evidence (#796). The second is a future acceptance case for English input (#824).
 
 ```sh
 stemma Font.stemma --json -e 'lookupReference {"action":"search","characters":["2"],"all":["specimen:ball-terminal"],"limit":3}'
@@ -305,6 +305,8 @@ The three in-page ideas don't need the binary, so they come first. Replay determ
 A Fable advisor read the first draft against main at `399e65a` and probed a sample-font session. It found claims that were wrong or overstated (the session script is never saved; node ids are per-layer counters, not global; `writeSkill` has no `--propose` flag; `help` and `describe` are one function). It also found syntax that would collide with what parses today (`--as` must end a line, `|` and `;` appear in whys and JSON, `-` in `a-z`), and that byte-for-byte replay can't work while glyph ids are random. Each section above was revised for those findings, and the build order was changed from binary-first to in-page-first.
 
 ## Decisions
+
+- **2026-12-22.** Keep the explicit JSON spelling of `lookupReference` for authored commands. A generated script or echo contains only the comment `# lookupReference`, even when parsing fails. A lookup must occupy its own line so it cannot supply a set or an edit target (#796).
 
 - **2026-12-22.** Use a dedicated read-only command for evidence lookup (#796, #824). Existing reference actions can edit the font and the outside doors classify an entire tool. Share the search implementation between the browser worker and Node.
 

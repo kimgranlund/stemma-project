@@ -5,7 +5,7 @@
 
 import { createChat, httpTransport } from './chat.js';
 import { createChatSettings, mountPickers, modelLabel, effortLabel } from './chatSettings.js';
-import { runCommand } from './cli.js';
+import { runCommand, commandEcho } from './cli.js';
 import { isCommand } from '../tools/commands.js';
 import { renderInto } from './markdown.js';
 import { imageInfo } from './images.js';
@@ -337,12 +337,13 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     const sent = command || delivered ? [] : images?.draft.take() ?? [];
     if (!text && !sent.length) return;
     if (!delivered) input.value = '';
-    if (!quiet) onSubmit(text);
-    if (text) line('user', text);
+    const echo = command ? commandEcho(text) : text;
+    if (!quiet) onSubmit(echo);
+    if (text) line('user', echo);
     if (sent.length) imageLine(sent);
-    diagnostics?.chat.user(text, sent.map(imageInfo));
+    diagnostics?.chat.user(echo, sent.map(imageInfo));
     if (command) {
-      const cli = text.replace(/^[/>]\s*/, '');
+      const cli = echo.replace(/^[/>]\s*/, '');
       try {
         const r = await runCommand(session, text);
         line('tool', typeof r === 'string' ? r : JSON.stringify(r, null, 2));

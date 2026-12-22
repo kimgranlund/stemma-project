@@ -23,6 +23,7 @@ import { measures } from '../src/measure/index.js';
 import { createMemoryFS } from '../src/store/fs.js';
 import { createProjectStore } from '../src/store/store.js';
 import { createFileService } from '../src/store/files.js';
+import { checkBallStudy, setupLookup } from './lookupFixture.mjs';
 import { inkRuns, inkRunsAlong } from '../src/measure/ink.js';
 import { liveLayer, treatmentEnv } from '../src/treatments/index.js';
 import { checkContract } from '../test/support/contracts.js';
@@ -109,6 +110,7 @@ export function assertOne(a, ctx) {
   }
   // afterError: checked on the font a refused call left behind (nothing moved, nothing on the undo stack).
   if (error && !a.afterError) return `call failed: ${error.message}`;
+  if ('ballStudy' in a) return checkBallStudy(a.ballStudy, ctx);
   if ('result' in a) {
     const v = dig(last, a.result);
     if ('equals' in a && JSON.stringify(v) !== JSON.stringify(a.equals)) return `result.${a.result} is ${JSON.stringify(v)}, expected ${JSON.stringify(a.equals)}`;
@@ -671,7 +673,9 @@ export async function runCase(c, { beforeCall, afterCall, afterCase } = {}) {
     for (const f of c.images) shelf.keep(await makeAttachment({ bytes: new Uint8Array(readFileSync(here(`./${f}`))), width: 0, height: 0, name: f }));
   }
   // Save, checkpoint, restore and export run on a project store in memory; exported files are dropped.
-  createFileService({ store: createProjectStore(createMemoryFS()), session, download: () => {} });
+  const store = createProjectStore(createMemoryFS());
+  createFileService({ store, session, download: () => {} });
+  if (c.lookupFixture === true) await setupLookup(session, store);
   // Setup the request assumes has happened (an intermediate layer to put in view), run before the master is set and not scored.
   for (const line of c.setup ?? []) await runCall(session, line);
   // The layer in view: a master's name, or an intermediate layer of one ('Light~i1', #251).

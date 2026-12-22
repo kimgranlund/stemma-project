@@ -4,7 +4,7 @@
 
 import { createSampleFont } from './data/sampleFont.js';
 import { createSession } from './agent/session.js';
-import { runCommand, findLine } from './agent/cli.js';
+import { runCommand, findLine, commandEcho } from './agent/cli.js';
 import { registerWebMcp } from './doors/webmcp.js';
 import { createModelTools } from './tools/modelTools.js';
 import { registry } from './kernel/index.js';
@@ -476,11 +476,11 @@ function setupCli() {
     let result = null;
     try {
       result = await runCommand(session, line);
-      $('cli-out').textContent = `> ${line}\n${typeof result === 'string' ? result : JSON.stringify(result, null, 2)}`;
+      $('cli-out').textContent = `> ${commandEcho(line)}\n${typeof result === 'string' ? result : JSON.stringify(result, null, 2)}`;
       const found = findLine(line);
       if (found && session.state.sets.opened() === at) session.canvas.addRecentFinds([found]); // not another project's, opened while it ran
     } catch (err) {
-      $('cli-out').textContent = `> ${line}\n${err.message}`;
+      $('cli-out').textContent = `> ${commandEcho(line)}\n${err.message}`;
     }
     findMatches.show(result);
   });
@@ -696,7 +696,7 @@ const cmdk = mountCmdk({
     }
     if (it.kind === 'run') {
       const r = await runCommand(session, it.value);
-      return `> ${it.value}\n${typeof r === 'string' ? r : JSON.stringify(r, null, 2)}`;
+      return `> ${commandEcho(it.value)}\n${typeof r === 'string' ? r : JSON.stringify(r, null, 2)}`;
     }
     // Ask: the question goes through the chat's own composer, as if typed there.
     sendToChat(it.value, { typed: true });

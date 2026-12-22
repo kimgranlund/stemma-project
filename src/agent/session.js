@@ -54,6 +54,7 @@ import { projectTools } from './projectTools.js';
 import { questionTools } from './questionTools.js';
 import { ticketTools } from './ticketTools.js';
 import { viewTools } from './viewTools.js';
+import { lookupTools } from './lookupTools.js';
 import { referenceTools } from './referenceTools.js';
 import { systemTools } from './systemTools.js';
 import { canvasSide } from './canvasSide.js';
@@ -193,7 +194,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     unseen: { ...unseen, moved: stepMoved },
     nextId, dropId, resetIds, tools: null, api: null, toolRefusal: /** @type {any} */ (null), toolNeeds: /** @type {Record<string, string[]>} */ ({}),
   };
-  const families = { ...readTools(shared), ...outlineTools(shared), ...textTools(shared), ...editTools(shared), ...commitTools(shared), ...tuneTools(shared), ...projectTools(shared), ...questionTools(shared), ...ticketTools(shared), ...viewTools(shared), ...referenceTools(shared), ...systemTools(shared) };
+  const families = { ...readTools(shared), ...outlineTools(shared), ...textTools(shared), ...editTools(shared), ...commitTools(shared), ...tuneTools(shared), ...projectTools(shared), ...questionTools(shared), ...ticketTools(shared), ...viewTools(shared), ...referenceTools(shared), ...lookupTools(shared), ...systemTools(shared) };
   // A tool that declares needs asks the surface each time it is called, whoever calls it (a command line
   // under any spelling, a pane, the agent, a replay), and is refused before it runs (src/surfaces/).
   // toolRefusal(names) asks the same question up front, so an act that runs several tools (a pipeline,
@@ -227,7 +228,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       return fn(...args);
     };
   };
-  const tools = Object.fromEntries(['context', 'find', 'inspect', 'measure', 'metrics', 'uses', 'spacing', 'kerning', 'interpolate', 'landmarks', 'anatomy', 'edit', 'apply', 'cuts', 'tune', 'recipes', 'draw', 'render', 'check', 'commit', 'history', 'project', 'derive', 'sample', 'skill', 'writeSkill', 'ask', 'answer', 'describe', 'view', 'words', 'reference', 'ticket', 'system'].map((name) => [name, gated(name, families[name])]));
+  const tools = Object.fromEntries(['context', 'find', 'inspect', 'measure', 'metrics', 'uses', 'spacing', 'kerning', 'interpolate', 'landmarks', 'anatomy', 'edit', 'apply', 'cuts', 'tune', 'recipes', 'draw', 'render', 'check', 'commit', 'history', 'project', 'derive', 'sample', 'skill', 'writeSkill', 'ask', 'answer', 'describe', 'view', 'words', 'reference', 'ticket', 'system', 'lookupReference'].map((name) => [name, gated(name, families[name])]));
   shared.tools = tools;
   shared.toolRefusal = toolRefusal;
   shared.toolNeeds = toolNeeds;

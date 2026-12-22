@@ -30,6 +30,7 @@
 // ("# image sha256:… attachments/….png 1200x800"), since an image changes no geometry.
 
 import { registry } from '../kernel/index.js';
+import { LOOKUP_SUMMARY } from '../tools/lookupSchema.js';
 import { createModelTools } from '../tools/modelTools.js';
 import { SSEParser, StreamError, Turn, echo } from './stream.js';
 import { isCommand } from '../tools/commands.js';
@@ -225,8 +226,11 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
       // A refused call has no CLI line: it changed nothing, and a replayed script must not run it.
       /** @type {{ isError: boolean, content: any, cli: string | null, refused?: boolean, surface?: boolean, stopped?: boolean }} */
       const r = why ? { isError: true, content: why, cli: null, refused: true } : await tools.dispatch(session, b.name, b.input, { turn: chat.turn });
-      chat.transcript.push({ tool: b.name, input: b.input, cli: r.stopped ? null : r.cli, isError: r.isError, ...(r.refused ? { refused: true } : {}) });
-      emit({ type: 'tool', name: b.name, input: b.input, cli: r.cli, isError: r.isError, result: toolResultText(r.content), ...(r.refused ? { refused: true } : {}) });
+      // Keep the live model exchange intact. Omit lookup payloads from every recorded trace.
+      const lookup = b.name === 'lookupReference';
+      const input = lookup ? {} : b.input;
+      chat.transcript.push({ tool: b.name, input, cli: r.stopped ? null : r.cli, isError: r.isError, ...(r.refused ? { refused: true } : {}) });
+      emit({ type: 'tool', name: b.name, input, cli: r.cli, isError: r.isError, result: lookup && !r.isError ? LOOKUP_SUMMARY : toolResultText(r.content), ...(r.refused ? { refused: true } : {}) });
       if (b.name === 'skill' && b.input?.name && !r.isError) activate(session.skills.get(b.input.name));
       // stopped: the edit met a change the agent had not been told of; its next try applies, so it counts as neither too.
       // surface: the surface lacks what the tool needs (src/surfaces/); counted neither as malformed nor as a skill refusal.

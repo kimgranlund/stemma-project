@@ -342,3 +342,22 @@ test('a turn that ends with no content after ask keeps a note, so the answer tha
   assert.ok(requests[2].every((m) => typeof m.content === 'string' || m.content.length > 0));
   assert.equal(checkMessages(requests[2], loadConfig().limits), null);
 });
+
+test('lookup arguments and results stay out of transcripts, tool traces and recorded scripts', async () => {
+  const session = fresh();
+  const tag = 'PRIVATE_MARKER';
+  const tools = { ...session.tools, lookupReference: () => ({ sourceId: tag }) };
+  const { chat, events, requests } = run([
+    turnEvents([
+      { type: 'tool_use', id: 'a', name: 'lookupReference', input: { action: 'search', characters: ['2'], sourceId: tag } },
+      { type: 'tool_use', id: 'b', name: 'lookupReference', input: { action: 'search', [tag]: tag } },
+    ], { stopReason: 'tool_use' }),
+    turnEvents([{ type: 'text', text: 'Checked.' }]),
+  ], { ...session, tools });
+  await chat.send('Look up the 2.');
+  const live = requests[1].at(-1).content;
+  assert.equal(JSON.parse(live[0].content).sourceId, tag);
+  assert.equal(live[1].is_error, true);
+  assert.deepEqual(chat.transcript.map(t => t.cli), ['# lookupReference', '# lookupReference']);
+  assert.equal(JSON.stringify([events, chat.transcript, chat.script(), session.state.log]).includes(tag), false);
+});

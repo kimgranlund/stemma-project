@@ -50,7 +50,7 @@ export function readTools(shared) {
 
   /** The model's tool definitions, for describe(<tool>). */
   function modelToolDocs() {
-    toolDocs ??= createModelTools(registry).definitions({ eagerInputStreaming: false });
+    toolDocs ??= createModelTools(registry).definitions({ eagerInputStreaming: false, detailed: true });
     return toolDocs;
   }
 
@@ -341,7 +341,15 @@ export function readTools(shared) {
       if (!name) return describeAll();
       if (registry.has(name)) return opPage(registry.canonical(name));
       // The agent's own tools (draw, find, metrics ...) and the skeleton format that draw takes.
+      if (/^lookupreference$/i.test(name)) name = 'lookupReference';
       const tool = modelToolDocs().find((d) => d.name === name || (name === 'help' && d.name === 'describe') || (name === 'status' && d.name === 'context'));
+      if (tool?.name === 'lookupReference') return {
+        tool: tool.name, description: tool.description, input: tool.input_schema.properties,
+        search: { action: 'search', characters: ['2'], all: ['specimen:ball-terminal'] },
+        compare: { action: 'compare', characters: ['2', '3', '5'], all: ['specimen:ball-terminal'] },
+        inspect: 'Use action inspect with the returned pin and a hit’s occurrenceId. Add preview true only to request an approved image.',
+        limits: 'Default 3 matches, maximum 10 per page. Metadata is limited to 4096 bytes. A cursor lasts only in this session. Keep the pin and occurrenceId for later inspection.',
+      };
       if (tool) return { tool: tool.name, description: tool.description, input: tool.input_schema.properties ?? {}, ...(tool.name === 'draw' ? { skeletons: Object.keys(SKELETONS), skeletonFormat: SKELETON_FORMAT } : {}) };
       if (/^(ui|screen|view)$/i.test(name)) return screenManifest();
       if (/^surfaces?$/i.test(name)) return surfacePage();

@@ -12,6 +12,7 @@ Eval cases. `geometric.json` holds requests with reference calls and assertions 
 | `geometric.json` | Geometric eval set for the Stemma prototype. |
 | `grade-runs.mjs` | Grade recorded live agent runs (evals/runs/*.json) independently of the session that recorded them (rule X10, docs/design/agent-evals.md, decision of 13 December 2026). |
 | `live-ci.mjs` | Record the agent runs a change claims, again, live, by hand with a key (rule X10, docs/design/agent-evals.md). |
+| `lookupFixture.mjs` | The same isolated synthetic digit and approved measurement for both #796 runners. |
 | `modelView.mjs` | What the model sees, as hashes: the system prompt (the file gateway/config.json names), the gateway config, the tool list (names, descriptions and input schemas, as the chat sends … |
 | `replay-drift.json` | Recorded runs (evals/runs) whose transcripts no longer replay because the code changed on purpose after they were recorded. |
 | `run.mjs` | Geometric eval runner. |
@@ -43,6 +44,8 @@ Eval cases. `geometric.json` holds requests with reference calls and assertions 
 | `character-sets.json` |  |
 | `character-sets.mjs` | Offline character and glyph inventory of the approved releases (#834). |
 | `fab-figures.json` |  |
+| `lookup-browser.mjs` | Offline WebMCP parity (#796). |
+| `lookup-process.mjs` | Reopen the same approved pilot in fresh processes for each CLI input form and stdio MCP. |
 | `numeral-F001.png` |  |
 | `numeral-F010.png` |  |
 | `numeral-F022.png` |  |
@@ -71,6 +74,7 @@ Eval cases. `geometric.json` holds requests with reference calls and assertions 
 | `render-study.json` |  |
 | `render-study.mjs` | A paired experiment on the chat edit path. |
 | `render-study.png` |  |
+| `verify-lookup.mjs` | Explicit offline lookupReference parity run (#796). |
 | `verify-phrases.mjs` | Offline integrated evaluation of phrases-v1 (#823). |
 
 <!-- end of generated part -->
