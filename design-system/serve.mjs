@@ -14,7 +14,8 @@ export const runtime = [
   'font-entries.js', 'outline-entries.js', 'balance-entries.js',
   'inspect.js', 'inspect.css', 'trace.js', 'trace.css', 'inventory.js', 'inventory.css',
   'geometry.js', 'geometry.css', 'surfaces.js', 'surfaces.css', 'ownership.js', 'ownership.css',
-  'materials.js', 'plates.js', 'materials.css', 'kit.js', 'kit.css',
+  'materials.js', 'plates.js', 'materials.css', 'kit.js', 'kit.css', 'kit-index.js', 'kit-controls.js',
+  'kit-inputs.js', 'kit-inputs.css', 'kit-shell.js', 'kit-shell.css', 'kit-drawing.js', 'kit-drawing.css',
   'coordinates.js', 'coordinates.css', 'evidence.js', 'evidence.css',
 ];
 const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.mjs': 'text/javascript',

@@ -11,20 +11,45 @@
 .kit-find label { gap: var(--gap-fields); min-width: 0; flex: auto; }
 .kit-find input { min-width: 0; width: min(18em, 100%); height: var(--header-h); }
 .kit-find span { color: var(--muted); }
-.kit-index { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--gap-fields); }
+.kit-index {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  border-block: var(--border) solid var(--ground-edge);
+  background: var(--ground-edge);
+  gap: var(--border);
+}
 .kit-index button:not([hidden]) {
   display: grid;
-  text-align: start;
-  height: auto;
+  justify-items: center;
+  align-content: center;
+  gap: var(--gap-fields);
+  padding: var(--panel-inset) var(--inset);
+  font-size: var(--text-read);
+  border: 0;
+  border-radius: 0;
+  background: var(--ground-face);
   white-space: normal;
-  padding: var(--gap-fields) var(--panel-inset);
-  font-size: 1.1rem;
-  gap: var(--gap-grouped);
 }
-.kit-index button[aria-pressed=true] { border-color: var(--accent); background: var(--recessed-face); color: var(--accent-text); }
-.kit-index button[aria-pressed=true] b { text-decoration: underline; text-underline-offset: .17em; }
-.kit-index span, .kit-guide dt { color: var(--muted); font-size: var(--text-read); }
-.kit-tools { justify-content: space-between; margin-top: var(--page-inset); }
+.kit-index button:hover { background: var(--row-hover-face); }
+.kit-index button:focus-visible { z-index: 1; }
+.kit-index b { font-weight: 500; }
+.kit-index button[aria-pressed=true] {
+  background: var(--recessed-face);
+  box-shadow: inset 0 calc(-1 * var(--composite-edge)) var(--accent);
+  color: var(--accent-text);
+}
+.kit-index button[aria-pressed=true] b { font-weight: 650; }
+.kit-index svg { width: 68px; height: 32px; fill: none; stroke: var(--muted); stroke-width: 1.25; stroke-linecap: round; }
+.kit-index text { stroke: none; fill: var(--ink); font: var(--text-code) ui-monospace, monospace; }
+.kit-index .letter { font: bold var(--line-body) system-ui; }
+.kit-index .solid { fill: var(--accent); stroke: none; }
+.kit-index .strong { fill: var(--accent-text); }
+.kit-index .count { fill: var(--on-solid); }
+.kit-index .knockout { stroke: var(--on-solid); }
+.kit-index .tint { stroke: var(--accent); }
+.kit-guide dt { color: var(--muted); font-size: var(--text-read); }
+.kit-hosts:has(button:not([hidden])) { margin-block-start: var(--gap-groups); }
+.kit-tools { justify-content: space-between; margin-top: var(--gap-groups); }
 .kit-status { margin-block: var(--gap-fields) var(--gap-groups); }
 .kit-sheet { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: var(--page-inset); }
 .kit-live { min-width: 0; container-type: inline-size; --left-pane: var(--pane-left); }
@@ -55,8 +80,9 @@
   .kit-sheet { grid-template-columns: minmax(0, 1fr); }
 }
 @container (width < 480px) {
-  .kit-index { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .kit-index button:not([hidden]) { padding-inline: var(--gap-fields); }
+  .kit-index svg { display: none; }
+  .kit-index button { min-height: var(--header-h); }
+  .kit-index button:not([hidden]) { padding: var(--inset); font-size: var(--text-ui); }
   .kit-guide dl { grid-template-columns: 1fr; row-gap: var(--gap-grouped); }
 }
 .kit-guide table { width: 100%; border-collapse: collapse; font-size: var(--text-read); text-align: end; margin-bottom: var(--gap-groups); }
@@ -65,3 +91,28 @@
 .kit-guide td, .kit-guide th { padding: var(--gap-grouped); font-weight: 400; border-bottom: var(--border) solid var(--ground-edge); }
 .kit-guide td { font-variant-numeric: tabular-nums; }
 .kit-guide .kit-current > * { font-weight: 600; color: var(--accent-text); }
+.kit-live.kit-example {
+  grid-template-columns: minmax(0, 1fr);
+  padding: var(--panel-inset);
+  gap: var(--gap-groups);
+}
+.kit-letter { width: min(100%, var(--preview-h)); color: var(--ink); }
+.kit-commands, .kit-example[data-example=segments] .segmented {
+  display: flex;
+  max-width: 100%;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  row-gap: var(--gap-fields);
+  block-size: auto;
+}
+.kit-commands { gap: var(--gap-fields); }
+.kit-example > output { font-size: var(--text-read); color: var(--muted); text-align: center; }
+@media (forced-colors: active) {
+  .kit-index button[aria-pressed=true] { outline: var(--border) solid Highlight; text-decoration: underline; }
+  .kit-index svg { forced-color-adjust: none; stroke: ButtonText; }
+  .kit-index .solid, .kit-index text { fill: ButtonText; }
+  .kit-index .count { fill: Canvas; }
+  .kit-index .knockout { stroke: Canvas; }
+  .kit-index .tint { stroke: Highlight; }
+}

@@ -6,6 +6,9 @@ import { checkTypeTools } from './type-check.mjs';
 import { checkInspector } from './inspect-check.mjs';
 import { checkReview } from './review-check.mjs';
 import { checkCoordinates } from './coordinate-check.mjs';
+import { checkInputs } from './kit-inputs-check.mjs';
+import { checkShell } from './kit-shell-check.mjs';
+import { checkDrawing } from './kit-drawing-check.mjs';
 import { checkKit } from './kit-check.mjs';
 import { checkOwnership } from './ownership-check.mjs';
 import { checkGeometry } from './geometry-check.mjs';
@@ -133,6 +136,11 @@ try {
   await kit.goto(base + '/design-system/');
   await checkKit(kit, base);
   await kit.close();
+  for (const check of [checkInputs, checkShell, checkDrawing]) {
+    const page = await browser.newPage();
+    await check(page, base);
+    await page.close();
+  }
   console.log('Design system passed in Chromium ' + browser.version());
 } finally {
   await browser.close();

@@ -1,0 +1,26 @@
+/* The examples inherit fields, toggle faces and the Masters axis row from the editor. */
+.kit-inputs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap-fields);
+  width: min(100%, var(--pane-right));
+  min-width: 0;
+  padding: var(--panel-inset);
+  color: var(--ink);
+  background: var(--ground-face);
+  border: var(--border) solid var(--ground-edge);
+  border-radius: var(--radius-card);
+  font-variant-numeric: tabular-nums;
+}
+.kit-inputs :is(input[type=text], textarea) { display: block; min-width: 0; width: 100%; margin-top: var(--gap-label); }
+.kit-inputs textarea { resize: vertical; }
+.kit-input-row, .kit-input-pair { display: flex; align-items: center; justify-content: space-between; gap: var(--gap-grouped); }
+.kit-input-row { flex-wrap: wrap; }
+.kit-input-row[role=radiogroup] { justify-content: start; }
+.kit-input-pair figure { flex: 1; margin: 0; min-width: 0; text-align: center; }
+.kit-input-art svg { display: block; width: 100%; height: var(--preview-h); }
+.kit-inputs :is([role=status], [data-advance]) {
+  color: var(--muted);
+  padding-top: var(--gap-grouped);
+  border-top: var(--border) solid var(--ground-edge);
+}
