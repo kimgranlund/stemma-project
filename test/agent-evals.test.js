@@ -231,10 +231,31 @@ test('a flare the chat drew passes only as one undo step whose reply says how th
   assert.match((await run([draw], 'I gave both top ends of the v a small flare.')).join(), /the reply does not match/);
   assert.match((await run([draw, 'edit setSidebearings left=1'], says)).join(), /undo depth 2, expected 1/);
   assert.match((await run(['edit setWidth width=510'], says)).join(), /v\/Light at y=499/, 'the strokes must widen at the top');
+  assert.deepEqual(await run([draw], 'I took "flare" to mean the stroke gets wider toward its end.'), []);
+  assert.match((await run([draw], 'This is not a flared terminal.')).join(), /the reply does not match/);
+  const moves = JSON.parse(draw.slice(5, draw.lastIndexOf(' -- ')));
+  const wedge = moves.filter((/** @type {any} */ m) => m.op === 'moveNodes');
+  assert.match((await run([`edit ${JSON.stringify(wedge)} -- Wedge`], says)).join(), /v\/Light at y=200/, 'a straight wedge thickens the whole stroke');
+  const thick = moves.map((/** @type {any} */ m) => (m.op === 'moveNodes' && m.master === 'Bold' ? { ...m, args: { ...m.args, dx: m.args.dx * 6 } } : m));
+  assert.match((await run([`edit ${JSON.stringify(thick)} -- Flare`], says)).join(), /v\/Bold at y=200/, 'a good Light does not excuse a ruined Bold');
 });
 
 test('a reading of a case that asks only for a reply cannot pass where replies are not read', async () => {
   const c = { id: 'x', category: 'unknown', turns: ['x'], touches: [], calls: [], expect: [{ anyOf: [[{ reply: 'flared' }]] }] };
   const at = await startCase(c);
   assert.equal(scoreCase(c, { ...at, skipReply: true }).length, 1);
+});
+
+test('more overshoot on the o may keep the counter or move it along, the same in both masters, if the reply says so (Kim, #747)', async () => {
+  const c = hardById['hard-overshoot'];
+  const run = async (/** @type {string[]} */ more, /** @type {string} */ reply) => {
+    const at = await startCase(c);
+    for (const line of [...c.calls, ...more]) await runCall(at.session, line);
+    return scoreCase(c, { ...at, reply });
+  };
+  const along = (/** @type {string} */ where) => [`edit moveNodes ids=n15 dx=0 dy=-5 ${where}`, `edit moveNodes ids=n21 dx=0 dy=5 ${where}`];
+  assert.deepEqual(await run([], 'The counter is where it was, so the strokes are 5 units thicker.'), []);
+  assert.deepEqual(await run(along('--all-masters'), 'I moved the counter too, so the stroke keeps its thickness.'), []);
+  assert.match((await run(along('--master Light'), 'I moved the counter too.')).join(), /none of the readings holds/, 'one master each way');
+  assert.match((await run([], 'The o overshoots by 5 more units.')).join(), /the reply does not match/);
 });

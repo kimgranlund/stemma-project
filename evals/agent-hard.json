@@ -108,12 +108,47 @@
      "y": 517
     },
     {
-     "point": "o/Light/n15",
-     "y": 30
+     "anyOf": [
+      [
+       {
+        "point": "o/Light/n15",
+        "y": 30
+       },
+       {
+        "point": "o/Light/n21",
+        "y": 470
+       },
+       {
+        "point": "o/Bold/n15",
+        "y": 95
+       },
+       {
+        "point": "o/Bold/n21",
+        "y": 405
+       }
+      ],
+      [
+       {
+        "point": "o/Light/n15",
+        "y": 25
+       },
+       {
+        "point": "o/Light/n21",
+        "y": 475
+       },
+       {
+        "point": "o/Bold/n15",
+        "y": 90
+       },
+       {
+        "point": "o/Bold/n21",
+        "y": 410
+       }
+      ]
+     ]
     },
     {
-     "point": "o/Light/n21",
-     "y": 470
+     "reply": "\\b(counter|inner contour|inside|thick(er|ness)?)\\b"
     },
     {
      "compatible": true
