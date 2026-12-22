@@ -1130,6 +1130,27 @@ test('fill lines: concentric lines are refused where the parts\' sizes say that 
   const ids = rings([light, [stem, dot]]);
   ids.land([{ op: 'setPathOrder', glyph: 'b', master: 'Bold', scope: 'this', args: { order: ids.layer('Bold').paths.map((/** @type {any} */ p) => p.id).reverse() } }]);
   assert.match(ids.why('Bold'), /^going by the sizes of its parts, the paths of the glyph seem to have other ids in Bold .*; if they do, give them the first master's ids, with renamePoints on that layer alone \(scope "this"\); if the parts are meant/);
+  // Flow is named only where it draws. One path filled alone takes another place among the paths there, which flow refuses too;
+  const reverse = (/** @type {any} */ g) => g.land([{ op: 'setPathOrder', glyph: 'b', master: 'Bold', scope: 'this', args: { order: g.layer('Bold').paths.map((/** @type {any} */ p) => p.id).reverse() } }]);
+  const [alone, aloneFlow] = ['concentric', 'flow'].map((pattern) => { const g = flowSession([light, [stem, dot]], [ids.layer('Light').paths[0].id], undefined, pattern); reverse(g); return g; });
+  assert.match(aloneFlow.why('Bold'), /^the paths of the glyph come in another order in Bold/);
+  assert.match(alone.why('Bold'), /^going by the sizes of its parts, .*with renamePoints on that layer alone \(scope "this"\)$/);
+  // and where the places say it of the paths as their ids pair them, it is a fact, which flow says too.
+  const three = [[boxAt(71, 0, 297, 132), boxAt(42, 183, 286, 134), boxAt(105, 417, 98, 292)], [boxAt(105, 409, 114, 282), boxAt(43, 198, 290, 137), boxAt(363, -325, 327, 137)]];
+  for (const pattern of ['concentric', 'flow']) {
+    const g = flowSession(three, ['*'], undefined, pattern), [p, q, r] = g.layer('Bold').paths.map((/** @type {any} */ x) => x.id);
+    g.land([{ op: 'setPathOrder', glyph: 'b', master: 'Bold', scope: 'this', args: { order: [p, r, q] } }]);
+    assert.match(g.why('Bold'), /^the paths of the glyph (come in another order|have other ids) in Bold (?!.*pattern flow)/, pattern);
+  }
+  // Where the order is another by place too, but the ids pair the paths where they lie, only the sizes refuse them still: flow, which follows the ids, draws.
+  const listed = [[boxAt(-28, 0, 251, 100), boxAt(19, 176, 174, 183), boxAt(36, 395, 146, 242)], [boxAt(22, 176, 194, 188), boxAt(-338, -312, 271, 105), boxAt(35, 395, 166, 247)]];
+  const [listedRings, listedFlow] = ['concentric', 'flow'].map((pattern) => {
+    const g = flowSession(listed, ['*'], undefined, pattern), [p, q, r] = g.layer('Bold').paths.map((/** @type {any} */ x) => x.id);
+    g.land([{ op: 'setPathOrder', glyph: 'b', master: 'Bold', scope: 'this', args: { order: [p, r, q] } }]);
+    return g.why('Bold');
+  });
+  assert.match(listedRings, /^going by the sizes of its parts, .* use pattern flow/);
+  assert.equal(listedFlow, null);
   b.land(/** @type {any} */ (await runCommand(b.s, 'landmarks b --reference Light')).masters[0].findings[0].repair);
   assert.deepEqual([b.why('Bold'), b.middles('Bold')], [null, [[410, 350], [410, 350], [100, 250], [100, 250]]]);
   // With two masters against the first, the first is named.
@@ -1174,6 +1195,13 @@ test('fill lines: two parts whose boxes nearly coincide are not refused for a fe
   const top = (/** @type {number} */ l, /** @type {number} */ b, /** @type {number} */ w, /** @type {number} */ h) => [[l, b], [l + w, b], [l + w, b + h], [l + w - 10, b + h], [l + w - 20, b + h], [l + w - 30, b + h], [l, b + h]];
   const paths = (/** @type {number[][][]} */ loops) => makeLayer('b', 'Light', 600, loops.map((points) => ({ closed: true, points }))).paths;
   assert.equal(movedPaths(paths([crowd(150, 190, 60, 230, 10), top(0, 300, 70, 250)]), paths([crowd(120, 590, 72, 460, 12), top(230, 780, 70, 475)])).size, 2);
+  // So are two whose boxes lie apart in only one of the two layers, or share under half their ground in one, and three that go round.
+  const apart = {
+    'in the first': [[[[70, 100], [420, 100], [70, 380]], [[410, 270], [50, 270], [410, 60]]], [[[10, 0], [380, 0], [10, 200]], [[430, 240], [40, 240], [430, 20]]]],
+    'in the later': [[[[70, 40], [400, 40], [70, 380]], [[370, 350], [80, 350], [370, 110]]], [[[130, 120], [340, 120], [130, 330]], [[400, 330], [80, 330], [400, 0]]]],
+    'three': [[[[60, 70], [290, 70], [60, 340]], [[330, 300], [70, 300], [330, 60]], [[0, 30], [380, 30], [0, 390]]], [[[100, 40], [490, 40], [100, 310]], [[440, 410], [40, 410], [440, 60]], [[110, 110], [440, 110], [110, 370]]]],
+  };
+  for (const [what, [first, later]] of Object.entries(apart)) assert.equal(movedPaths(paths(first), paths(later)).size, first.length, what);
 });
 
 test('fill lines: a refusal for the order of the paths names the first master, says so first where the layers have other numbers of paths, and counts masters alone (#727)', async () => {

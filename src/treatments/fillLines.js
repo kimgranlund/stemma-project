@@ -431,10 +431,11 @@ function elsewhere(layer, refLayer, env, covered, stored, lines, onePart) {
   const odd = oddFirst(layer, env, (other) => !moved(other) && !shifted(other));
   // Where the order is right already, only the ids name other parts.
   const told = !byId || own.length !== ref.length, order = told || strays(ref, own);
-  // Rings are also refused where only the parts' sizes say so. That is a sign, not a fact (ids are one), and flow strands, which go by place, still draw.
-  const like = paired(refLayer), sized = order && !told ? !byPlace(ref, own) : byId && !byPlace(like.ref, like.own);
+  // Rings are also refused where only the parts' sizes say so, however the paths are paired. That is a sign, not a fact.
+  const like = paired(refLayer), sized = byId && !byPlace(like.ref, like.own);
   const paths = `${sized ? 'going by the sizes of its parts, ' : ''}the paths of the glyph ${sized ? 'seem to ' : ''}`, mend = sized ? 'if they do, give' : 'give';
-  const meant = sized ? '; if the parts are meant to trade sizes, keep them as they are and use pattern flow, which goes by place alone' : '';
+  // Flow strands go by place alone, so this does not refuse them, unless the shape's lines would take another place among the paths.
+  const meant = sized && !shifted(refLayer) ? '; if the parts are meant to trade sizes, keep them as they are and use pattern flow, which goes by place alone' : '';
   const ops = [...(order ? ['setPathOrder'] : []), ...(byId ? ['renamePoints'] : [])].join(' and ');
   const what = order ? 'come in another order' : 'have other ids', give = [...(order ? ['order'] : []), ...(byId ? ['ids'] : [])].join(' and ');
   // landmarks reads no intermediate layer and no layers with other numbers of paths, says nothing of ids alone, and
