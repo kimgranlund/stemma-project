@@ -138,6 +138,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `skills.test.js` | Tests `src/agent/session.js`, `src/agent/chat.js`, `src/agent/cli.js`. |
 | `slantedPiece.test.js` | A slanted lettering piece is read upright before system fit compares it (#427, docs/design/lettering-seeds.md): its lean is read from the straight strokes its letters share, each … |
 | `smart-ops.test.js` | Editing live smart components: axes, smart layers, placement values and smart-layer addressing. |
+| `smokeBar.test.js` | The layout smoke's verdict on the tool bar's rows (scripts/smoke-bar.cjs): it says so when it could prove nothing. |
 | `smokeFrames.test.js` | The glyph cells smoke's verdict on a font read (scripts/smoke-frames.cjs): one slow moment of the machine passes, a page that blocks on every read fails. |
 | `specimen.test.js` | Specimen ingestion (src/reference/specimen.js, linefill.js, traits.js, kinds.js, rubric.js, record.js; docs/design/specimen-ingestion.md): a synthetic specimen page split into … |
 | `specimenTool.test.js` | The reference tool's specimen and label actions (src/agent/referenceTools.js, docs/design/specimen-ingestion.md): a specimen page read into a record with panel crops for the … |
