@@ -100,6 +100,8 @@ The skill's other patterns (listbox, combobox, slider, dialog, tooltip…) have 
 
 ## Decisions
 
+- **2026-12-22. Compare drags at the same displacement.** The [node drag exercise](../../design-system/drag.js) runs three separate sample sessions with the [Select tool’s](../../src/canvas/selectTool.js) moveNodes arguments. One vertical control keeps the endpoint fixed across modes. Measure [ink and turns](../../design-system/drag-proof.js) on the actual outlines, including the two side joins where scaling adjacent handles can introduce a turn. Compare preview, rounded release and Undo in [both masters against the editor](../../design-system/drag-host-check.mjs). The command examples replay a release from the original sample.
+
 - **2026-12-22. Compare the selected constraint with measured continuity.** In the [continuity exercise](../../design-system/continuity.js), show the previous and current drawing on one scale and label the stored node type separately from the measured grade. Grid rounding can leave a G2 node measuring G1. Keep the Selection inspector editing Bold while either master is visible. Reuse the actual operations for proof links and CLI replay.
 
 - **2026-12-22. Show the ink change beside the Tension control.** The [curve exercise](../../design-system/tension.js) mounts the editor’s slider on a temporary Bold o. Compare the complete letter with its upper right segment and Light so changing the handle ratio has a visible consequence. Read the diagonal ink run from the preview and derive the CLI and session examples from the committed edits. A link restores the two drawings and master scope without replaying every gesture.

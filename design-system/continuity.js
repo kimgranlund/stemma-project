@@ -11,7 +11,7 @@ const initial = '80.g2.bold';
 
 function label(step) {
   if (!step) return 'Original';
-  if (step.op === 'setTension') return 'Bold at ' + step.args.tension.toFixed(2);
+  if (step.op === 'setTension') return 'After tuning Bold to ' + step.args.tension.toFixed(2);
   if (step.op === 'moveNodes') return 'After move';
   return 'After ' + ({ g2: 'G2', smooth: 'Smooth', corner: 'Corner' })[step.args.type];
 }
