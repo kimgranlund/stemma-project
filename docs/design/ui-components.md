@@ -100,6 +100,8 @@ The skill's other patterns (listbox, combobox, slider, dialog, tooltip…) have 
 
 ## Decisions
 
+- **2026-12-22. Bring the name closer to Two peaks.** Kim asked for a tighter gap after seeing the SemiBold pairing. Move the name left by 7 units in the full [logo](../../design-system/identity.js) and 1.25 px in the compact version. Trim the same amount from the right edge of each SVG to preserve the outer margins. Keep the symbol and letterforms unchanged.
+
 - **2026-12-22. Increase the Stemma wordmark to Inter SemiBold.** Kim asked for a bolder name. The [guide](../../design-system/index.html#identity) steps from weight 500 to 600 in the header, proofs and downloads. Keep the Two peaks symbol, type sizes, placement and pair adjustments. Both settings use the new weight’s own letter widths.
 
 - **2026-12-22. Pair Two peaks with Inter Medium in the guide.** Kim chose the smaller, closer setting after comparing drawn letters, Paper Mono and Inter. This replaces the provisional lowercase lettering below. The [guide](../../design-system/index.html#identity) uses the full logo in its header and offers the symbol, icon, title-case wordmark and combined logo separately. The [handoff](../../design-system/README.md) records the spacing and the fitted 16 px version. The editor stays unchanged.
