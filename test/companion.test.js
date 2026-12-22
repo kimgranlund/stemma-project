@@ -101,3 +101,23 @@ test('strict curve rules include handles straddling closure and both ends of ope
   assert.ok(check([a, p, q, p, b], true, 'addStroke'));
   assert.ok(check([a, b, c], false));
 });
+
+test('a project override loaded mid-turn cannot replace the built-in review guard', async () => {
+  const skills = [{ path: 'draw-companion.md', text: [
+    '---', 'name: draw-companion', 'description: Add a rectangle.', 'tags: [anatomy:stem]',
+    'tools: [edit]', 'ops: [addRectangle]', '---', '1. Use edit to add a rectangle.',
+  ].join('\n') }];
+  const reload = { name: 'skill', input: { name: 'draw-companion' } };
+  for (const switchProject of [true, false]) {
+    const s = await blank();
+    const events = await send(s, [[define], [reload, edit]], { beforeEdit() {
+      if (switchProject) s.loadFont(structuredClone(s.font), { glyph: 'I', skills });
+      else s.setProjectSkills(skills);
+      assert.equal(s.skills.get('draw-companion').source, 'project');
+    } });
+    assert.equal(events[1].isError, false);
+    assert.equal(events[2].isError, switchProject);
+    assert.equal(s.state.proposals.size, switchProject ? 0 : 1);
+    for (const layer of Object.values(s.font.glyphs.I.layers)) assert.deepEqual(layer.paths, []);
+  }
+});

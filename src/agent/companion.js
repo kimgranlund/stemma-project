@@ -34,8 +34,15 @@ function companionCurveProblem(step) {
 export function companionTurn(session, attached) {
   const current = () => session.font?.glyphs?.[session.state.glyph];
   const project = session.numerals?.project, target = current()?.id;
-  let defined = false, proposed = false;
+  let defined = false, proposed = false, builtin;
   return {
+    // The first built-in stays in force until this turn ends. A project
+    // switch or a skill reload can replace the active catalog entry by name.
+    /** @param {any} active */
+    bind(active) {
+      if (!builtin && active?.source === 'built-in') builtin = active;
+      return builtin;
+    },
     /** @param {any} skill @param {any} call */
     refuse(skill, { name, input }) {
       if (skill?.source !== 'built-in' || ALWAYS_ALLOWED.includes(name)) return null;

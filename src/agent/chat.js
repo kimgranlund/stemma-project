@@ -227,10 +227,10 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     const readings = [];
     const results = [];
     for (const b of blocks) {
-      const skill = chat.active.get('draw-companion');
+      const skill = companion.bind(chat.active.get('draw-companion'));
       const why = companion.refuse(skill, b) ?? refusal(b);
       // Even a direct edit request in this study opens a reviewable proposal.
-      const proposal = skill?.source === 'built-in' && b.name === 'edit';
+      const proposal = skill && b.name === 'edit';
       const args = proposal ? { ...b.input, propose: true } : b.input;
       // A refused call has no CLI line: it changed nothing, and a replayed script must not run it.
       /** @type {{ isError: boolean, content: any, cli: string | null, refused?: boolean, surface?: boolean, stopped?: boolean }} */
@@ -238,7 +238,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
       if (proposal && !r.isError) companion.proposed();
       // Keep the live model exchange intact. Omit lookup payloads from every recorded trace.
       const lookup = b.name === 'lookupReference';
-      if (lookup && b.input?.action === 'interpret' && skill?.source === 'built-in') readings.push(r);
+      if (skill && lookup && b.input?.action === 'interpret') readings.push(r);
       const input = lookup ? {} : args;
       chat.transcript.push({ tool: b.name, input, cli: r.stopped ? null : r.cli, isError: r.isError, ...(r.refused ? { refused: true } : {}) });
       emit({ type: 'tool', name: b.name, input, cli: r.cli, isError: r.isError, result: lookup && !r.isError ? LOOKUP_SUMMARY : toolResultText(r.content), ...(r.refused ? { refused: true } : {}) });
