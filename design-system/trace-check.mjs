@@ -58,6 +58,18 @@ export async function checkTrace(browser, base) {
     await trace.locator('[data-foundation="--accent-hover"]').click();
     assert.equal(await search.inputValue(), '--accent-hover');
     assert.equal(await page.locator('#inventory-guide [data-foundation="--accent-hover"]:visible').count(), 1);
+    await page.selectOption('#theme', 'dark');
+    await trace.getByRole('link', { name: 'Try Apply' }).press('Enter');
+    assert.equal(await page.inputValue('#theme'), 'dark');
+    assert.equal(new URL(page.url()).hash, '#controls');
+    await apply.focus();
+    await page.keyboard.down('Space');
+    await page.waitForFunction(() => {
+      const button = document.querySelector('#specimen [data-act=accept]');
+      return button.matches(':active') && document.querySelector('#part-token').textContent === '--solid-pressed-face';
+    });
+    await page.keyboard.up('Space');
+    await page.waitForSelector('#specimen [data-act=undo]');
   } finally {
     await page.close();
   }

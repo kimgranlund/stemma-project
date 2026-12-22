@@ -227,6 +227,17 @@ export function mountInspector() {
       window.prompt('Copy the control link', address().href);
     }
   };
+  // Keep the chosen theme, proposal and draft coordinates on in-page specimen links.
+  document.addEventListener('click', event => {
+    const link = event.target.closest('a[href^="?control="]');
+    if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    const [key, variant] = new URL(link.href).searchParams.get('control').split('.');
+    event.preventDefault();
+    clear();
+    choose(key, variant);
+    byId('matches').querySelector('[aria-pressed=true]').focus({ preventScroll: true });
+    byId('controls').scrollIntoView();
+  });
   window.addEventListener('popstate', restore);
   byId('theme').addEventListener('change', updateLink);
   const observer = new ResizeObserver(schedule);
@@ -234,7 +245,7 @@ export function mountInspector() {
   const changes = new MutationObserver(schedule);
   changes.observe(root, { attributes: true, childList: true, subtree: true });
   changes.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-  for (const type of ['focusin', 'focusout', 'pointerover', 'pointerout', 'pointerdown']) root.addEventListener(type, schedule);
+  for (const type of ['focusin', 'focusout', 'pointerover', 'pointerout', 'pointerdown', 'keydown', 'keyup']) root.addEventListener(type, schedule);
   // A press can end outside the specimen. Clear the held material there too.
   for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, schedule);
   for (const query of ['(prefers-color-scheme: dark)', '(prefers-contrast: more)', '(forced-colors: active)']) {
