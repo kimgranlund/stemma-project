@@ -181,11 +181,24 @@ function checkHistory(history, row, claim, region, path, bad) {
   });
 }
 
+/** @typedef {{get: (id: string) => {uid: string} | null | undefined, isA: (id: string, ancestor: string) => boolean}} Vocabulary */
+
+// A visible channel does not establish which operation produced it. Panel kinds
+// and set-level rubric categories also belong to the page, not a single glyph.
+const traitRoots = ['specimen:detached-part', 'specimen:part-shape', 'specimen:terminal-shape',
+  'specimen:terminal-curl', 'specimen:swash', 'specimen:observed-inline', 'specimen:line-fill',
+  'specimen:envelope', 'specimen:line-pitch'];
+/** @param {Vocabulary} vocab @param {string} id */
+function observable(vocab, id) {
+  return vocab.get(id)?.uid === id && (/^(anatomy|design-quality|geometric-detail):/.test(id)
+    || traitRoots.some(root => vocab.isA(id, root)));
+}
+
 /**
  * Validate a batch of JSON observations. Resolve pins independently, using specimenLocators
  * for pages or the actual face, glyph count and render settings for fonts.
  * @param {unknown} rows
- * @param {{ pins: ReadonlyMap<string, OccurrencePin>, vocab: {get: (id: string) => {uid: string} | null | undefined} }} sources
+ * @param {{ pins: ReadonlyMap<string, OccurrencePin>, vocab: Vocabulary }} sources
  * @returns {string[]} empty on success
  */
 export function checkObservations(rows, { pins, vocab }) {
@@ -214,7 +227,7 @@ export function checkObservations(rows, { pins, vocab }) {
     for (const [j, claim] of row.claims.entries()) {
       const at = `${path}.claims[${j}]`;
       const { concept, partId } = claim;
-      if (vocab.get(concept)?.uid !== concept) bad.push(`${at}.concept needs a canonical vocabulary id`);
+      if (!observable(vocab, concept)) bad.push(`${at}.concept needs an observed trait id such as specimen:observed-inline`);
       if (partId !== null && !parts.has(partId)) bad.push(`${at}.partId must name a part on ${row.id}`);
       const key = JSON.stringify([partId, concept]);
       if (seen.has(key)) bad.push(`${at} duplicates a subject and concept; append a revision to its history`);

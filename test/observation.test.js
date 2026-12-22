@@ -217,3 +217,13 @@ test('unhinted outlines have no pixel size, hinted renders require one', () => {
   row.locator.render.hinting = true;
   assert.match(checkObservations([row], { pins: sources, vocab }).join(), /render.ppem/);
 });
+
+test('observed inline is accepted and drawing operations and panel kinds are rejected', () => {
+  const row = example();
+  row.claims[1].concept = 'specimen:observed-inline';
+  assert.deepEqual(check(row), []);
+  assert.ok(confirmedDetail(row, '2', 'foot', ['specimen:observed-inline']));
+  for (const id of ['treatment:inline', 'specimen:detail-panel', 'specimen:family-structure', 'observedInline']) {
+    reject('concept', r => { r.claims[1].concept = id; });
+  }
+});
