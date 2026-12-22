@@ -88,7 +88,7 @@ const say = (v) => (Math.abs(v) < 1e15 ? Math.round(v) : v.toPrecision(3));
 function mendOf(points) {
   const middle = (/** @type {number[]} */ list) => [...list].sort((a, b) => a - b)[list.length >> 1];
   const x = middle(points.map((p) => p.x)), y = middle(points.map((p) => p.y)), away = points.map((p) => Math.hypot(p.x - x, p.y - y));
-  const strayed = away.filter((d) => d > STRAY.times * middle(away)).length, far = points[away.reduce((a, d, i) => (d > away[a] ? i : a), 0)];
+  const most = middle(away), strayed = away.filter((d) => d > STRAY.times * most).length, far = points[away.reduce((a, d, i) => (d > away[a] ? i : a), 0)];
   return strayed && strayed <= STRAY.most ? `bring back the node or handle near ${say(far.x)}, ${say(far.y)}, far from the others, or draw a smaller shape` : 'draw a smaller shape';
 }
 

@@ -2275,6 +2275,11 @@ test('#737: tooLarge measures an outline before any line follows it, and names a
   const row = (/** @type {number} */ x) => of([[[0, 0], [2e4, 0], [2e4, 10], [0, 10], [-2e4, 10], [-2e4, 0], [x, 5]]]);
   assert.match(row(8.1e4) ?? '', /bring back the node or handle near 81000, 5,/);
   assert.match(row(7.9e4) ?? '', / at most; draw a smaller shape$/);
+  // An outline of very many points is refused at once: 6,144 took 5.7 s where the middle was looked for at every point.
+  const rings = Array.from({ length: 512 }, (_, i) => Array.from({ length: 12 }, (__, k) => [i * 200 + 50 * Math.cos(k * Math.PI / 6), 50 * Math.sin(k * Math.PI / 6)]));
+  const t0 = performance.now();
+  assert.match(of(rings) ?? '', / at most; draw a smaller shape$/);
+  assert.ok(performance.now() - t0 < 1000, `${Math.round(performance.now() - t0)} ms for 6,144 points`);
   // A point with no place is refused whatever the size.
   for (const [v, what] of /** @type {[number, string][]} */ ([[Infinity, 'an infinite coordinate'], [-Infinity, 'an infinite coordinate'], [NaN, 'a coordinate that is not a number']])) assert.equal(stray(v), `a node or handle has ${what}, so there is no stroke to follow in g`);
 });
@@ -2290,6 +2295,7 @@ test('#737: tooLarge refuses an outline that stands too far from 0, 0 for its cu
   assert.equal(of([box(1e300, 0, 100, 600)]), far('1.00e+300, 0'));
   assert.equal(of([box(0, 0, 100, 600), [[1e21, 0], [1e21 + 2e5, 0], [1e21, 600]]]), far('1.00e+21, 0'));
   assert.equal(of([[[0, 0], [2e9, 0], [2e9, 600], [2e9 - 100, 600]]]), far('2000000000, 0'), 'three corners of four: the one left at 0, 0 has not strayed');
+  assert.match(of([box(0, 0, 2e9, 600)]) ?? '', /is too large to draw lines in: .* at most; draw a smaller shape$/, 'half of its corners');
   // One node there is a node that strayed; where another path stands there too, that path is named and not the node.
   const strayed = [...box(0, 0, 100, 600), [3e9, 5]];
   assert.match(of([strayed]) ?? '', /is too large to draw lines in: .*; bring back the node or handle near 3000000000, 5,/);
