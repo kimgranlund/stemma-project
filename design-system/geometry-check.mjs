@@ -70,7 +70,13 @@ export async function checkGeometry(browser, base) {
       await editor.setViewportSize({ width, height: 860 });
       await editor.waitForSelector('.layout[data-pane-fit=' + fit + ']');
       await press('window', width);
-      assert.equal(await root.locator('.geo-window').getAttribute('data-fit'), fit);
+      const bar = root.locator('.geo-window');
+      assert.equal(await bar.getAttribute('data-fit'), fit);
+      const [canvas, right] = await bar.evaluate(el => Array.from(el.children, child =>
+        child.getBoundingClientRect().width / el.getBoundingClientRect().width).slice(2));
+      const expected = (await editor.locator('#canvas-wrap').boundingBox()).width;
+      assert.ok(Math.abs(canvas * width - expected) < 1, 'canvas proportion at ' + width);
+      if (fit === 'float') assert.equal(right, 0, 'closed right pane');
     }
     await guide.setViewportSize({ width: 320, height: 820 });
     await press('measure', 160);
