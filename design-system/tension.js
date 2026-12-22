@@ -106,7 +106,7 @@ export function mountTension(root) {
     // WebKit can start a pointer drag without giving the range Escape events.
     input.oninput = () => input.focus({ preventScroll: true });
     input.onkeydown = event => {
-      if (!event.key.startsWith('Arrow')) return;
+      if (!event.key.startsWith('Arrow') && !['Home', 'End', 'PageUp', 'PageDown'].includes(event.key)) return;
       requestAnimationFrame(() => {
         if (input.isConnected && document.activeElement === document.body) input.focus({ preventScroll: true });
       });

@@ -77,6 +77,12 @@ export async function checkTension(page, base) {
   assert.equal(await read('[data-tn-edits]'), '1');
   await enter('[data-tn-undo]');
   assert.ok(await input.evaluate(n => document.activeElement === n));
+  for (const [key, value] of [['Home', '0.3'], ['End', '1']]) {
+    await input.press(key);
+    await get('[data-tn-slider] input:focus').waitFor();
+    assert.equal(await input.inputValue(), value);
+    await enter('[data-tn-undo]');
+  }
   await input.scrollIntoViewIfNeeded();
   const box = await input.boundingBox();
   const y = box.y + box.height / 2;
