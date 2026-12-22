@@ -45,6 +45,7 @@ Third-party code, vendored as is. Never edit; replace the whole file and note th
 | `magnifying-glass.svg` |  |
 | `puzzle-piece.svg` |  |
 | `quotes.svg` |  |
+| `rows.svg` |  |
 | `scissors.svg` |  |
 | `sliders-horizontal.svg` |  |
 | `stack.svg` |  |
