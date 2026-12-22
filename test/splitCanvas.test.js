@@ -11,7 +11,7 @@ import { runCommand } from '../src/agent/cli.js';
 import { registry } from '../src/kernel/index.js';
 import { createView } from '../src/canvas/view.js';
 import { createStage } from '../src/canvas/render.js';
-import { drawHalf } from '../src/canvas/stageHalf.js';
+import { drawHalf, fitHalf, followOrigin, holdPresses, refitHalf, stillFitted } from '../src/canvas/stageHalf.js';
 import { sceneContext, sceneEntryAt, sceneFitBox } from '../src/canvas/sceneContext.js';
 import { masterById, findPoint } from '../src/core/model.js';
 import { readFileSync } from 'node:fs';
@@ -117,6 +117,70 @@ test('each half fits its own scene, and a click on another master in the Masters
   const hit = sceneEntryAt(s, 'masters', { x: other.offset + other.width / 2, y: 100 });
   assert.equal(hit.master, other.master);
   assert.equal(sceneEntryAt(s, 'letter', { x: 10, y: 10 }), null, 'Letter has nothing to switch to');
+});
+
+test('a view that is still the fitted one follows its half; one that was zoomed or panned stays (#749)', () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  const half = fakeHalf('main', () => 'letter');
+  let size = { width: 800, height: 700 };
+  half.svg.getBoundingClientRect = () => size;
+  const at = () => [half.view.zoom, half.view.tx, half.view.ty];
+  refitHalf(half, s, 40);
+  assert.deepEqual(at(), [0.6, 100, 600], 'a view never fitted stays');
+  fitHalf(half, s, 40);
+  const wide = at();
+  assert.ok(stillFitted(half));
+  refitHalf(half, s, 90);
+  assert.deepEqual(at(), wide, 'the same size fits nothing again');
+  size = { width: 400, height: 700 };
+  refitHalf(half, s, 40);
+  const slim = at();
+  assert.notDeepEqual(slim, wide);
+  fitHalf(half, s, 40);
+  assert.deepEqual(at(), slim, 'it is what Fit gives at the new size');
+  size = { width: 400, height: 500 };
+  refitHalf(half, s, 40);
+  const low = at();
+  assert.notDeepEqual(low, slim, 'a change of height alone fits it too');
+  size = { width: 400, height: 700 };
+  half.held = true;
+  refitHalf(half, s, 40);
+  assert.deepEqual(at(), low, 'a gesture on it holds the view');
+  half.held = false;
+  refitHalf(half, s, 40);
+  assert.deepEqual(at(), slim);
+  // The origin moves to another glyph of the line: the view is still the fitted one.
+  followOrigin(half, 120);
+  assert.equal(half.view.tx, slim[1] + 120);
+  assert.ok(stillFitted(half));
+  for (const move of [() => half.view.pan(0, 1), () => half.view.pan(7, 0), () => half.view.zoomAt(1.25, 200, 300), () => half.view.fit({ xMin: 0, xMax: 100, yMin: 0, yMax: 100 }, 400, 700, 0)]) {
+    fitHalf(half, s, 40);
+    move();
+    const moved = at();
+    followOrigin(half, 0);
+    size = { width: size.width + 100, height: 700 };
+    refitHalf(half, s, 40);
+    assert.deepEqual(at(), moved, `${move} is the person's`);
+  }
+});
+
+test('a half is held from the first press on it to the last release anywhere, and told once', () => {
+  const input = new EventTarget(), page = new EventTarget();
+  const send = (to, type, pointerId) => to.dispatchEvent(Object.assign(new Event(type), { pointerId }));
+  const ac = new AbortController();
+  let releases = 0;
+  const presses = holdPresses(input, page, () => { releases++; }, ac.signal);
+  send(page, 'pointerup', 1);
+  assert.deepEqual([presses.held, releases], [false, 0], 'a press elsewhere is no gesture here');
+  send(input, 'pointerdown', 1);
+  send(input, 'pointerdown', 2);
+  send(page, 'pointerup', 1);
+  assert.deepEqual([presses.held, releases], [true, 0], 'a second finger still holds it');
+  send(page, 'pointercancel', 2);
+  assert.deepEqual([presses.held, releases], [false, 1]);
+  ac.abort();
+  send(input, 'pointerdown', 3);
+  assert.equal(presses.held, false, 'its listeners go with the signal');
 });
 
 test('a drag frame that redraws two editing halves stays inside the frame budget', () => {
