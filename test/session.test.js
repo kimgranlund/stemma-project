@@ -811,6 +811,11 @@ test('a record left out of a part touches no glyph the designer has renamed to i
   // Nor does a delete left out, and what the edit does later with the record's glyph stays with it.
   assert.equal(heldThenLanded((g) => [restore({ zz: structuredClone(g.v) }), restore({ zz: null }), width('n', 690)], [rename('v', 'zz')], { glyphs: ['n'] }).glyphs, 'n=n:690 o=o:560 zz=v:500');
   assert.equal(heldThenLanded((g) => [restore({ zz: { ...structuredClone(g.o), id: 'r1' } }), width('zz', 900), width('v', 690)], [rename('v', 'zz')], { glyphs: ['v'] }).glyphs, 'n=n:560 o=o:560 zz=v:690');
+  // With the name free the record takes it, and a later one takes it from that; one a later step gives a name that is picked lands there alone.
+  const rec = (/** @type {any} */ g, /** @type {string} */ id) => ({ ...structuredClone(g.o), id, unicodes: [] });
+  assert.equal(heldThenLanded((g) => [rename('v', 'x'), restore({ x: rec(g, 'r1') })], [rename('n', 'en')], { glyphs: ['v'] }).glyphs, 'en=n:560 o=o:560');
+  assert.equal(heldThenLanded((g) => [restore({ x: structuredClone(g.o), o: rec(g, 'r1') }), restore({ x: rec(g, 'r2') })], [width('v', 700)], { exceptGlyphs: ['x'] }).glyphs, 'n=n:560 o=new:560 v=v:700');
+  assert.equal(heldThenLanded((g) => [restore({ n: rec(g, 'r1') }), rename('n', 'x')], [rename('v', 't'), rename('n', 'v'), rename('t', 'n')], { glyphs: ['x'] }).glyphs, 'v=n:560 o=o:560 n=v:500 x=new:560');
   assert.equal(heldThenLanded([restore({ v: null }), make('v'), width('n', 690)], [rename('o', 'w')], { glyphs: ['n'] }).glyphs, 'n=n:690 w=o:560 v=v:500', 'one still there is made again');
   // A glyph the range made in the proposal, and the designer since, is drawn on by no step, one left out included.
   assert.equal(heldThenLanded([range, { op: 'addAnchor', glyph: 'B', args: { name: 'top', x: 1, y: 2 } }, width('o', 690)], [rename('o', 'B'), { op: 'setUnicodes', args: { glyph: 'B', unicodes: ['0042'] } }], { glyphs: ['o'] }).same, true);

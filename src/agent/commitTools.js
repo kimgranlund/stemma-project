@@ -183,8 +183,9 @@ function followSteps(p, font, renamedSince, gone, wanted) {
       const at = names.get(name), same = at && (g === null || !g.id || g.id === at.id);
       if (!same) names.delete(name);
       let target = same ? at.now : name;
-      // Left out, and the name has not the glyph the proposal showed there: whichever has it is not the record's to replace or delete.
-      if (!same && !wanted(name) && glyphIdOf(font, name) !== p.before[name]?.id) {
+      // Left out, and since the proposal the name is another glyph's: that one is not the record's to replace or delete.
+      const holder = glyphIdOf(font, name);
+      if (!same && !wanted(name) && holder && holder !== p.before[name]?.id) {
         if (g === null) continue;
         target = aside(name);
         stood.set(target, name);
@@ -433,8 +434,8 @@ export function commitTools(shared) {
         const [n = name] = shownAs(name), now = !stood.has(name) && n !== name ? name : exceptGlyphs?.includes(follow(n)) ? follow(n) : n; // the last: left out by the name its glyph has now
         return now === n ? n : `${n} (now ${now})`;
       };
-      // Of a glyph gone since, with its name free: no pick brings it back.
-      const missing = (/** @type {string} */ name) => gone.has(name) && !glyphNamed(s.font, name);
+      // A glyph gone since, with its name free, is back only where the edit, run again, makes it.
+      const missing = (/** @type {string} */ name) => gone.has(name) && !glyphNamed(s.font, name) && !(rerun && after[name]);
       const toPick = (/** @type {string} */ name) => (missing(name) ? undefined : shownAs(name).find((n) => !wanted(n)));
       const stale = [];
       // Only a font op makes, renames, deletes or orders glyphs. Any other edit leaves the order as it is now, whatever it was when it was proposed.
