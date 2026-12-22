@@ -1554,6 +1554,11 @@ test('an arm too short to have a stroke is refused, named; a thin stub, a shallo
   // A tab on a square ring's inner side, 80 thick and 28 into the counter.
   const ring = [[0, 0], [500, 0], [500, 500], [0, 500]];
   assert.match(read([ring, [[100, 100], [100, 210], [128, 210], [128, 290], [100, 290], [100, 400], [400, 400], [400, 100]]]), /^the arm of g near 128, 250/);
+  // A heavy t as Impact's: its left stub is half a stem thick and leaves 0.6 of its depth bare. Without that stub it draws: the
+  // right one, which a stroke leans toward, leaves 0.2 bare, as the nearest arms in the Mac's fonts do (Kim's choice, #683).
+  const t = (/** @type {number} */ left) => [[45, 60], [105, 0], [305, 0], [305, 104], [243, 104], [243, 532], [293, 532], [293, 632], [243, 632], [243, 734], [45, 734], ...(left ? [[45, 632], [45 - left, 632], [45 - left, 532], [45, 532]] : [])];
+  assert.match(read([t(42)]), /^the arm of g near 3, 582 is too short to have a stroke of its own/);
+  assert.equal(read([t(0)]), 'drew', 'the t without its left stub');
   // The mouth of a U has an outside corner on either side, so it is no arm's end, level or not.
   const half = (/** @type {number} */ r) => Array.from({ length: 17 }, (_, i) => [200 - r * Math.cos((i * Math.PI) / 16), 200 - r * Math.sin((i * Math.PI) / 16)]);
   for (const [left, right] of [[0, 0], [20, 0], [0, 20]]) {
