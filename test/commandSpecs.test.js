@@ -9,6 +9,7 @@ import { runCommand, COMMAND_TABLE } from '../src/agent/cli.js';
 import { COMMAND_SPECS, commandSpec, unknownFlags } from '../src/agent/commandSpecs.js';
 import { parseSelector, SelectorError, scopeGlyphs } from '../src/select/selector.js';
 import { measures } from '../src/measure/index.js';
+import { teeFont } from './helpers.js';
 
 const fresh = () => createSession({ font: createSampleFont(), glyph: 'n' });
 const EFFECTS = new Set(['read', 'view', 'edit', 'file', 'browser', 'help']);
@@ -159,4 +160,39 @@ test('a flag whose value is missing is named, and nothing happens', async () => 
   assert.equal(s.font, before);
   assert.equal(s.state.proposals.size, 1, 'the proposal is still open');
   assert.deepEqual((await runCommand(s, 'accept $p1 --glyphs n')).accepted, ['n']);
+});
+
+// #737. JSON has no Infinity, but JSON.parse('1e999') is one, so a line's JSON can hold it.
+test('draw, apply, tune and edit refuse a number that is not finite by its path, and change nothing', async () => {
+  const s = createSession({ font: teeFont(), glyph: 'T' });
+  await s.tools.apply('inkTrap', ['nx4x8'], { depth: 15, aperture: 20 });
+  const before = JSON.stringify(s.font), undo = s.tools.history().undo.length;
+  const refused = async (/** @type {() => any} */ run, /** @type {RegExp} */ message) => {
+    await assert.rejects(async () => run(), message);
+    assert.equal(JSON.stringify(s.font), before, `${message}: the font is as it was`);
+    assert.equal(s.tools.history().undo.length, undo);
+  };
+  const Q = (/** @type {string} */ x) => `{"case":"upper","width":0.7,"sides":["straight","straight"],"strokes":[{"points":[["stem/2",0],[${x},"H"]],"width":"stem","cap":"butt"}]}`;
+  await refused(() => runCommand(s, `draw Q --skeleton '${Q('1e999')}'`), /addStroke: args\.points\[1\]\[0\]\S* must be a finite number, got Infinity/);
+  await refused(() => s.tools.apply('inkTrap', ['nx2x8'], { depth: Infinity }), /params\.depth must be a finite number, got Infinity/);
+  await refused(() => runCommand(s, `apply inkTrap 'T / all >> corner[concave]' --depth '{"Light":30,"Bold":1e999}'`), /params\.depth\.Bold must be a finite number, got Infinity/);
+  await refused(() => s.tools.tune(['t1'], { set: { depth: Infinity } }), /set\.depth must be a finite number, got Infinity/);
+  await refused(() => runCommand(s, `tune t1 --depth '{"Light":30,"Bold":1e999}'`), /set\.depth\.Bold must be a finite number, got Infinity/);
+  await refused(() => runCommand(s, 'edit [{"op":"addAnchor","args":{"name":"top","x":{"Light":0,"Bold":1e999},"y":700}}] -- Anchor'), /addAnchor: args\.x\.Bold must be a finite number, got Infinity/);
+});
+
+test('undo still works on a font that already holds a number that is not finite (#737)', async () => {
+  const font = structuredClone(createSampleFont());
+  const point = font.glyphs.n.layers['m-light'].paths[0].points[0];
+  point.x = NaN;
+  const s = createSession({ font, glyph: 'n' });
+  const x = () => s.font.glyphs.n.layers['m-light'].paths[0].points.map((/** @type {any} */ p) => p.x);
+  const before = x();
+  await runCommand(s, 'edit moveNodes ids=n4 dx=10 dy=0 -- Nudge');
+  const moved = x();
+  assert.notDeepEqual(moved, before);
+  await runCommand(s, 'undo');
+  assert.deepEqual(x(), before);
+  await runCommand(s, 'redo');
+  assert.deepEqual(x(), moved);
 });
