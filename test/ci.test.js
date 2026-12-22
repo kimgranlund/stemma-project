@@ -445,6 +445,10 @@ test('stemma eval and stemma proof say what they found on opening, on stderr and
   assert.deepEqual([evals.status, evals.stderr], [1, said], 'two cases open the folder twice and say it once');
   // The case's own words, its id and the text it expects, are safe for a terminal.
   assert.equal(evals.stdout, 'FAIL bad [2J (a.json)\n  result.glyphs is 3, expected -1\n  expected an error matching /zz [2J/, but the lines ran\nProject evals: 1/2 pass\n');
+  // Nor can they stand where the summary does: a failure's later lines are indented under its case.
+  await writeFile(join(folder, 'eval', 'cases', 'b.json'), JSON.stringify([{ id: 'forged', calls: ['check all'], expect: [{ error: 'x\nProject evals: 9/9 pass\r\nProject evals: 8/8 pass' }] }]));
+  assert.deepEqual(run('eval', folder).stdout.split('\n').filter((l) => /^\s*Project evals/.test(l)), ['    Project evals: 9/9 pass', '    Project evals: 8/8 pass/, but the lines ran', 'Project evals: 1/3 pass']);
+  await rm(join(folder, 'eval', 'cases', 'b.json'));
   const json = run('eval', folder, '--json');
   assert.deepEqual([json.status, json.stderr], [1, said]);
   assert.deepEqual(json.stdout.trim().split('\n').map((l) => Object.keys(JSON.parse(l))), [['id', 'file', 'pass', 'failures'], ['id', 'file', 'pass', 'failures']]);
