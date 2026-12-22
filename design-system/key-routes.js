@@ -73,7 +73,19 @@ export function mountRoutes(root, key) {
   const release = route.sheet.mount(live, route.preset, read, 'route-');
   // The grid may draw after measuring its host. Dismissal and disclosure also
   // change state without performing an action in the specimen.
-  const observer = new MutationObserver(read);
+  // Keep the first Tab after Reset in the grid even before its first ResizeObserver callback.
+  const grid = live.querySelector('[role=grid]');
+  if (grid && !grid.querySelector('[data-glyph]')) grid.tabIndex = 0;
+  const observer = new MutationObserver(() => {
+    if (grid?.tabIndex === 0) {
+      const cell = grid.querySelector('[data-glyph][tabindex="0"]');
+      if (cell) {
+        if (document.activeElement === grid) cell.focus();
+        grid.removeAttribute('tabindex');
+      }
+    }
+    read();
+  });
   observer.observe(live, {
     subtree: true, childList: true,
     attributeFilter: ['open', 'hidden', 'aria-pressed', 'aria-selected', 'data-agent-mark'],

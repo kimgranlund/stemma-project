@@ -5,7 +5,7 @@ async function appearance(locator) {
     const css = getComputedStyle(node);
     return {
       width: node.offsetWidth, height: node.offsetHeight, face: css.backgroundColor, ink: css.color,
-      edge: css.border, outline: css.outline, offset: css.outlineOffset, shadow: css.boxShadow,
+      edge: css.border, bottom: css.borderBottom, outline: css.outline, offset: css.outlineOffset, shadow: css.boxShadow,
       ...(node.dataset.glyph && {
         mark: getComputedStyle(node, '::after').border, selected: node.getAttribute('aria-selected'),
         glyph: node.querySelector('path').getAttribute('d'),
@@ -57,6 +57,16 @@ export async function checkStates(page, base) {
   await route('segments');
   await live.locator('[value=m-bold]').press('ArrowLeft');
   assert.deepEqual(await appearance(shown('light').locator('button')), await appearance(live.locator('button')));
+  await route('commands');
+  await steps.nth(5).press('Enter');
+  await live.locator('.cmdk-open').press('Enter');
+  // The frozen detail shows one palette result in a narrower column.
+  const palette = async host => (await appearance(host.locator('.cmdk > input, .cmdk-list [aria-selected=true]')))
+    .map(({ width, ...rest }) => rest);
+  const expected = await palette(live);
+  assert.equal(expected.length, 2);
+  assert.deepEqual(await palette(shown('light')), expected);
+  await page.keyboard.press('Escape');
   await route('buttons');
   const apply = live.locator('.primary');
   const matrix = root.locator('.state-cells figure');

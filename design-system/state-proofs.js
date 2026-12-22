@@ -43,7 +43,7 @@ function sheetFor(mode) {
     .proof-root input[type=range] { width: 8em; }
     .proof-root .problem-notice { position: static; transform: none; max-width: none; }
     .proof-root details { margin: 0; }
-    .proof-root .cmdk-list { background: var(--overlay-face); }
+    .proof-root .cmdk { margin: 0; width: 100%; min-width: 0; box-shadow: none; }
     .proof-root [data-column] { display: grid; gap: var(--inset); justify-items: start; }
   `);
   styles.set(mode, sheet);

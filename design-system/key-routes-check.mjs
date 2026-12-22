@@ -27,8 +27,10 @@ export async function checkRoutes(page, base) {
   await page.goto(base + '/design-system/?kit=commands.proof&states=glyphs.3#states');
   await live.locator('[data-glyph=n]').waitFor();
   assert.equal(await values.first().textContent(), 'Outside');
-  await reset.press('Tab');
   const n = '[data-glyph=n]', o = '[data-glyph=o]';
+  await reset.press('Enter');
+  await page.keyboard.press('Tab');
+  await live.locator(n + ':focus').waitFor();
   assert.deepEqual(await values.allTextContents(), ['n', 'n', 'n']);
   await step('ArrowRight', o, ['o', 'n', 'n']);
   await step('Space', o, ['o', 'o', 'n']);

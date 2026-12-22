@@ -56,7 +56,9 @@ const examples = {
     ],
     proof(focus, menu, palette) {
       if (menu === 'Open') return '<div class="menu-items"><label class="menu-check" data-focus-within><input type="checkbox" checked data-focus-visible>Metrics</label><label class="menu-check"><input type="checkbox" checked>Fill</label></div>';
-      if (palette === 'Open') return '<div data-column><input type="text" value="Proof" data-focus-visible><ul class="cmdk-list"><li aria-selected="true">Show Proof</li></ul></div>';
+      if (palette === 'Open') return `<div class="cmdk"><input role="combobox" value="Proof" data-focus-visible>
+        <ul class="cmdk-list"><li role="option" aria-selected="true"><span class="cmdk-kind cmdk-scene">scene</span>
+          <span class="cmdk-label">Show Proof</span></li></ul></div>`;
       return `<details class="menu"><summary ${focus === 'View' ? 'data-focus-visible' : ''}>View</summary></details>
         <button class="cmdk-open" ${focus === 'Go, do or ask' ? 'data-focus-visible' : ''}><kbd>⌘K</kbd>Go, do or ask</button>`;
     },
