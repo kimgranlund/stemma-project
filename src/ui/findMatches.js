@@ -2,7 +2,7 @@
 // glyph and selects its matches in the master in view.
 //
 //   createMatchRows(o)      pure: the rows of a find's result set as the font is now, each read again only when its glyph changes
-//   mountFindMatches(o)     the section: show(result) after a command, draw() when the font or the master changes
+//   mountFindMatches(o)     the section: show(result) after a command, draw() when the font, the master or the agent's answer changes
 //
 // The section keeps the find's matches by stable ids (matches in src/agent/resultSets.js), so they follow a renamed glyph
 // or master, drop renumbered points, and stay this find's when its handle is given to another. A point deleted from a
@@ -11,6 +11,7 @@
 
 import { layerInView, segmentsOf, targetSpelling } from '../core/model.js';
 import { glyphNameOf } from '../core/ids.js';
+import { turnMarks, showMark } from './presence.js';
 
 /** @typedef {{ glyphIds: string[], of: (glyphId: string) => { target: string, id: string, ink: boolean }[], current: () => boolean }} Matches */
 /** A row: the glyph, its matches left in every layer searched, and the ids a click selects in the layer in view. @typedef {{ glyphId: string, glyph: string, count: number, here: string[] }} MatchRow */
@@ -102,7 +103,7 @@ export function mountFindMatches({ session, box, signal }) {
     at.says = says;
     const button = /** @type {HTMLElement} */ (at.li.firstElementChild);
     button.dataset.findGlyph = glyph;
-    button.title = `Open ${glyph} and select its ${here.length} match${here.length === 1 ? '' : 'es'} in ${layer} (${count} in every layer searched)`;
+    button.dataset.id = glyphId;
     /** @type {HTMLElement} */ (button.firstElementChild).textContent = glyph;
     /** @type {HTMLElement} */ (button.lastElementChild).textContent = value;
     return at.li;
@@ -119,7 +120,13 @@ export function mountFindMatches({ session, box, signal }) {
     if (total.textContent !== says) total.textContent = says;
     const keep = new Set(rows.map((r) => r.glyphId));
     for (const [id, { li }] of drawn) if (!keep.has(id)) { li.remove(); drawn.delete(id); }
-    rows.forEach((row, i) => { const li = drawRow(row, layer); if (list.children[i] !== li) list.insertBefore(li, list.children[i] ?? null); });
+    const marks = turnMarks(session.state);
+    rows.forEach((row, i) => {
+      const li = drawRow(row, layer);
+      const { glyphId, glyph, count, here } = row;
+      showMark(/** @type {HTMLElement} */ (li.firstElementChild), marks.of(glyphId), `Open ${glyph} and select its ${here.length} match${here.length === 1 ? '' : 'es'} in ${layer} (${count} in every layer searched)`);
+      if (list.children[i] !== li) list.insertBefore(li, list.children[i] ?? null);
+    });
   }
 
   list.addEventListener('click', (e) => {

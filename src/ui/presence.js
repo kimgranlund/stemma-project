@@ -1,8 +1,9 @@
 // Presence marks (docs/design/ui-components.md, "Glyph cells", decisions of 21 December 2026; Kim's option A on card
 // 3 of docs/design/noise-ui-study.md): what the chat's last answer changed, read from the session's undo state, so a
-// cell the list draws again keeps its mark. Pure, so tests read it without a DOM.
+// cell or a row the list draws again keeps its mark.
 //
-//   turnMarks(state)   which glyphs, by id, the last answer changed, and whether the answer that changed each still runs
+//   turnMarks(state)            pure: which glyphs, by id, the last answer changed, and whether the answer that changed each still runs
+//   showMark(el, mark, says)    write a glyph's mark on its cell or its row (the Table's, a find's), with its tooltip and description
 //
 // The last answer is the one to the newest typed request, with the answers to the card messages sent since (a question
 // answered, a proposal decided): state.marksFrom to state.turns. What they changed is stepsSince's to say
@@ -73,5 +74,20 @@ export function turnMarks(state) {
   return marks;
 }
 
-/** What a marked cell says to a screen reader and in its tooltip, after what it says already. */
+/** What a marked cell or row says to a screen reader and in its tooltip, after what it says already. */
 export const MARK_NOTE = "Changed in the agent's last answer.";
+
+/**
+ * Write a mark on a glyph's cell or row, attributes only and only those that change, so a live region says nothing. The
+ * description holds the whole tooltip, the note after it, since a description replaces the title for a screen reader.
+ * @param {HTMLElement} el
+ * @param {Mark | null} mark
+ * @param {string} says  what its tooltip says without the mark, or ''
+ */
+export function showMark(el, mark, says) {
+  const tip = !mark ? says : says ? `${says}. ${MARK_NOTE}` : MARK_NOTE;
+  const set = (/** @type {string} */ name, /** @type {string} */ v) => { if ((el.getAttribute(name) ?? '') !== v) { if (v) el.setAttribute(name, v); else el.removeAttribute(name); } };
+  set('title', tip);
+  set('data-agent-mark', mark ?? '');
+  set('aria-description', mark ? tip : '');
+}

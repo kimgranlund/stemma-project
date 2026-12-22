@@ -220,6 +220,19 @@ test("the other way round, and an answer's own step that a card's answer undoes,
   assert.deepEqual(marked(s), [idOf(s, 'o')]);
 });
 
+test("a card's answer that puts a step back as it found it leaves the ring, and the line, of the answer that undid it", async () => {
+  const s = fresh();
+  const line = (/** @type {number} */ turn) => { const { undid, redid } = turnState(s.state, turn); return { undid, redid }; };
+  await runCommand(s, 'edit setWidth width=590 -- Mine');
+  await chatOf(s, [[undo], []]).send('take it back, and ask');
+  /** @type {any[]} */
+  const during = [];
+  await chatOf(s, [[redo], [undo], []], (i) => { during[i] = turnMarks(s.state).of(idOf(s, 'n')); }).send('Answer to $q1: 1. Show me both', card);
+  assert.deepEqual(during, ['ended', null, 'ended'], 'as the card is answered, once it is redone, and once it is undone again');
+  assert.deepEqual(marked(s), [idOf(s, 'n')]);
+  assert.deepEqual([line(1), line(2)], [{ undid: ['Mine'], redid: [] }, { undid: [], redid: [] }], "the first answer's line names it, the card's does not");
+});
+
 test("a card's answer is measured from where the person left the step, not from the request", async () => {
   const s = fresh();
   await runCommand(s, 'edit setWidth width=590 -- Mine');

@@ -18,6 +18,7 @@ import { flush } from './viewState.js';
 import { createGridBar } from './gridPrepare.js';
 import { redrawScope } from './redraw.js';
 import { mountGlyphCells } from './glyphCells.js';
+import { turnMarks, showMark } from './presence.js';
 import { SAMPLES_POPOVER } from './samplesPopover.js';
 import { pageStorage } from '../core/pageStorage.js';
 
@@ -141,11 +142,26 @@ export function mountScenes({ session, root = document, storage = pageStorage(),
       if (sc === 'grid') renderGrid(view);
       if (sc === 'table') renderTable(view);
     } else if (sc === 'grid' && fontChanged) gridBars.get(view)?.(view.querySelector('[data-grid-bar]'));
-    if (sc === 'grid') gridCells.get(view)?.draw();
+    drawMarks(view, sc);
     for (const el of view.querySelectorAll('[data-glyph][aria-pressed], tr[data-glyph]')) {
       const on = el.dataset.glyph === s.glyph;
       if (el.tagName === 'TR') el.setAttribute('aria-selected', String(on)); else el.setAttribute('aria-pressed', String(on));
     }
+  }
+
+  /** The agent's answer started or ended: draw the presence marks (src/ui/presence.js) again where they show, and nothing else. */
+  function answerChanged() {
+    const s = session.state;
+    drawMarks(panes.main.el, s.scene);
+    if (s.split) drawMarks(panes.split.el, s.split);
+  }
+
+  /** Draw a view's presence marks: the Grid's cells draw their own, and a Table's row is marked by its glyph's id. */
+  function drawMarks(/** @type {HTMLElement} */ view, /** @type {string} */ sc) {
+    if (sc === 'grid') gridCells.get(view)?.draw();
+    if (sc !== 'table') return;
+    const marks = turnMarks(session.state);
+    for (const tr of /** @type {NodeListOf<HTMLElement>} */ (view.querySelectorAll('tr[data-id]'))) showMark(tr, marks.of(tr.dataset.id), '');
   }
 
   // ------------------------------------------------------------ Proof
@@ -306,8 +322,8 @@ export function mountScenes({ session, root = document, storage = pageStorage(),
     const masters = session.font.masters;
     const rows = tableRows(session.font);
     const head = `<tr><th scope="col">Glyph</th><th scope="col">Unicode</th><th scope="col">Width ${masters.map((m) => escapeHtml(m.name)).join(' / ')}</th><th scope="col">Nodes</th><th scope="col">Compatible</th><th scope="col">Components</th><th scope="col">Live treatments</th></tr>`;
-    const body = rows.map((r) => `<tr data-glyph="${escapeHtml(r.name)}" tabindex="0" aria-selected="false"${r.empty ? ' class="empty"' : ''}>
-      <th scope="row">${escapeHtml(r.name)}</th><td class="num">${escapeHtml(r.unicodes.join(' ')) || '—'}</td>
+    const body = rows.map((r) => `<tr data-glyph="${escapeHtml(r.name)}" data-id="${escapeHtml(session.font.glyphs[r.name].id ?? '')}" tabindex="0" aria-selected="false"${r.empty ? ' class="empty"' : ''}>
+      <th scope="row"><span class="row-name">${escapeHtml(r.name)}</span></th><td class="num">${escapeHtml(r.unicodes.join(' ')) || '—'}</td>
       <td class="num">${r.widths.map((x) => (x == null ? '—' : Math.round(x))).join(' / ')}</td>
       <td class="num">${r.empty ? 'empty' : r.nodes.join(' / ')}</td>
       <td>${r.compatible ? '<span class="ok">✓ yes</span>' : `<span class="warn" title="${escapeHtml(r.problem ?? '')}">✕ no</span>`}</td>
@@ -344,7 +360,7 @@ export function mountScenes({ session, root = document, storage = pageStorage(),
     session.canvas.setScene('letter');
   }
 
-  return { update, render, get lineText() { return lineText; }, dispose: () => ac.abort() };
+  return { update, render, answerChanged, get lineText() { return lineText; }, dispose: () => ac.abort() };
 }
 
 const r1 = (n) => Math.round(n * 10) / 10;

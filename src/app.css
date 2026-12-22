@@ -213,6 +213,12 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 :is(.glyph-cell, .grid-cell)[data-agent-mark]::after { border-style: dashed; }
 :is(.glyph-cell, .grid-cell)[data-agent-mark]::before { opacity: 0; transition: opacity var(--dur-agent-fade) ease-out; }
 :is(.glyph-cell, .grid-cell)[data-agent-mark="running"]::before { opacity: 1; transition-duration: 0s; }
+/* A row for a glyph (the Table's, a find's match) has the same mark round its name: rows touch and their edge is the
+   focus ring's. An outline for the dashes and a shadow for the solid ring, in one band and not positioned, so a row that
+   scrolls under the Table's header stays under it. */
+[data-agent-mark] .row-name { padding-inline: var(--composite-edge); margin-inline: calc(-1 * var(--composite-edge)); border-radius: var(--radius-inner); outline: var(--focus-w) dashed var(--agent); box-shadow: 0 0 0 var(--focus-w) transparent; transition: box-shadow var(--dur-agent-fade) ease-out; }
+[data-agent-mark="running"] .row-name { box-shadow: 0 0 0 var(--focus-w) var(--agent); transition-duration: 0s; }
+.pane-row > [data-agent-mark] > .row-name { flex: 0 1 auto; margin-inline-end: auto; } /* the ring is round the name, not the space after it */
 /* The Glyphs pane as a list: the same cells in one column, each a quiet row of thumbnail, name and code point. */
 .glyph-cells-list .glyph-cell { --button-face: transparent; --button-edge: transparent; flex-direction: row; gap: var(--text-edge); padding: 0 var(--text-edge); }
 .glyph-cells-list .glyph-cell svg { flex: none; inline-size: calc(2 * var(--slot)); block-size: 100%; }
@@ -857,6 +863,9 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
   :is(.glyph-cell, .grid-cell)[aria-selected="true"] .cell-label { border-color: HighlightText; }
   /* The presence ring is outside the cell, on the page's Canvas, so it is CanvasText there, selected or not. */
   :is(.glyph-cell, .grid-cell)[data-agent-mark]::before, :is(.glyph-cell, .grid-cell)[data-agent-mark]::after { forced-color-adjust: none; border-color: CanvasText; }
+  /* Round a row's name it is the name's own colour, so HighlightText on a selected row; no shadow, so solid by its style. */
+  [data-agent-mark] .row-name { outline-color: currentColor; box-shadow: none; }
+  [data-agent-mark="running"] .row-name { outline-style: solid; }
   .menu-items button:hover, .rail button:hover, .ghost-btn:hover { outline: var(--border) solid ButtonText; outline-offset: calc(-1 * var(--border)); }
   /* A disabled solid is not chosen: it drops Highlight for the system's disabled text. */
   button.primary:disabled { forced-color-adjust: auto; background: ButtonFace; color: GrayText; border-color: GrayText; }
