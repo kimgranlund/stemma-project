@@ -53,6 +53,7 @@ Kim's settled decisions, from the project instructions; reopen one only if Kim a
 | `model-gateway.md` | (spec) The local model gateway: how a chat turn flows, who owns the key, safety rules, and the live, replay and test modes. |
 | `noise-ui-study.md` | (study) Compares five parts of the noise project's UI design system with Stemma's and puts what moving each would cost to Kim as decision cards. |
 | `opening-compiled-fonts.md` | (spec) How Stemma opens an OTF or TTF as a new project, what comes across, what is lost, and the order to build it in. |
+| `ornamental-numerals.md` | (spec) Find a detail on a specific numeral, compare its construction across designs and test what a reference adds to an original drawing. |
 | `problems-and-diagnostics.md` | (spec) The Problems tab, the bell, the canvas notice and the report form: how Stemma collects and reports every error. |
 | `reference-images.md` | (spec) Drawing from a reference image: calibrate, trace, compare and fix, with a score that says when the drawing matches. |
 | `screen-layout.md` | (spec) The editor window: the rail and its pane, the header, the canvas and its scenes, and the right pane. |
