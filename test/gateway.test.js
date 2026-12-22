@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import { glyphsJSON } from './helpers.js';
 import assert from 'node:assert/strict';
 import { request } from 'node:http';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createAppServer, servable } from '../scripts/serve.mjs';
@@ -263,8 +263,10 @@ test('a recording with no readable model names none, and an empty replay folder 
   assert.equal(recordedModel(toSSE(turnEvents([{ type: 'text', text: 'hi' }], { model: 'claude-sonnet-5-6' }))), 'claude-sonnet-5-6');
   assert.equal(recordedModel('event: message_start\ndata: {"type":"message_start","mess'), null, 'cut short');
   assert.equal(recordedModel('data: {"type":"message_start","message":{"model":"<b>x</b>"}}\n'), null, 'not a model id');
-  const empty = createGateway(loadConfig(), { replay: mkdtempSync(join(tmpdir(), 'gw-')) });
-  assert.equal(empty.status().model, 'recorded');
+  const dir = mkdtempSync(join(tmpdir(), 'gw-'));
+  try {
+    assert.equal(createGateway(loadConfig(), { replay: dir }).status().model, 'recorded');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('replay: the live recording of 11 December 2026 drives the real chat loop with no key and no network', async () => {
