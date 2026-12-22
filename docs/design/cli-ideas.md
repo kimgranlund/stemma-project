@@ -310,6 +310,8 @@ A Fable advisor read the first draft against main at `399e65a` and probed a samp
 
 ## Decisions
 
+- **2026-12-22. `stemma proof` fails on a base folder that is missing, unless told the font may be new (#873).** This changes the entry of 15 December, by which a missing base folder made every drawing "added" and `proof` always exited 0: a mistyped `--against` passed the same way. Now a base that does not exist, is a file or holds no `stemma.json` ends with status 2, names the path and writes nothing. `--allow-missing` keeps the old behaviour for a base that does not exist or holds no project, and the output says that the font is taken as new. The workflow `init --ci` writes passes the flag, so the pull request that adds a font still gets its proof, also where the repository is itself the project and its base checkout is a folder with no `stemma.json`. In that step a wrong base path would still pass as a new font. A workflow written earlier runs the Stemma it is pinned to; one that follows `main`, or is moved to a newer commit by hand, needs the flag added for such a pull request. Differences still exit 0, and so does a folder compared with itself.
+
 - **2026-12-22.** Keep English inside the shared session (#824). Allow only the original phrase and a session cursor for continuation. Keep typed inspection by pin and occurrence available across restarts.
 
 - **2026-12-22.** Keep the explicit JSON spelling of `lookupReference` for authored commands. A generated script or echo contains only the comment `# lookupReference`, even when parsing fails. A lookup must occupy its own line so it cannot supply a set or an edit target (#796).

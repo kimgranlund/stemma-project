@@ -211,9 +211,11 @@ ${pinned
           if-no-files-found: error
 
       # Before and after, as SVG, for each glyph and master that draws differently from the base branch.
+      # --allow-missing: a font that is new in the pull request is not in the base branch. The step then says
+      # so and draws every glyph as added; without it, a base folder that is missing fails the step.
       - name: Proof against the base branch
         if: github.event_name == 'pull_request'
-        run: node .stemma-tool/bin/stemma.mjs proof "$FONT" --against ".stemma-base/$FONT" --out proof
+        run: node .stemma-tool/bin/stemma.mjs proof "$FONT" --against ".stemma-base/$FONT" --allow-missing --out proof
 
       - name: Keep the proof
         if: github.event_name == 'pull_request'
@@ -405,15 +407,22 @@ async function specimens(folder, onOpened) {
 /**
  * Before-and-after specimens: each glyph and master of folder that draws differently from the same
  * one in against (a second checkout, of the base branch), written into out as SVG, with an index.md
- * that lists them. A glyph or master only one side has is listed as added or removed. against may be
- * missing (the font is new on this branch): everything is then added. Neither folder is written.
+ * that lists them. A glyph or master only one side has is listed as added or removed. Neither folder is
+ * written. An against that does not exist or holds no project is an error before anything is opened or
+ * written, or a mistyped path would pass as a new font.
+ * allowMissing: take such an against as a font that is new on this branch: every drawing is then added.
  * onOpened: given the problems found on opening each folder, and that folder, as it opens.
- * @param {{ folder: string, against: string, out: string, onOpened?: (problems: OpeningProblem[], folder: string) => void }} opts
- * @returns {Promise<{ changed: { glyph: string, master: string, kind: 'changed' | 'added' | 'removed', before: string | null, after: string | null }[], compared: number, out: string, index: string }>}
+ * @param {{ folder: string, against: string, out: string, allowMissing?: boolean, onOpened?: (problems: OpeningProblem[], folder: string) => void }} opts
+ * @returns {Promise<{ hasBase: boolean, changed: { glyph: string, master: string, kind: 'changed' | 'added' | 'removed', before: string | null, after: string | null }[], compared: number, out: string, index: string }>}
+ *   hasBase: whether against held a project to compare with
  */
-export async function proofAgainst({ folder, against, out, onOpened = () => {} }) {
+export async function proofAgainst({ folder, against, out, allowMissing = false, onOpened = () => {} }) {
+  const base = resolve(against);
+  const there = await exists(base);
+  if (there && !(await stat(base)).isDirectory()) throw new Error(`proof: --against ${against} is a file; give the .stemma folder to compare with`);
+  const hasBase = there && await exists(join(base, 'stemma.json'));
+  if (!hasBase && !allowMissing) throw new Error(`proof: --against ${against} ${there ? 'holds no project (no stemma.json)' : 'does not exist'}, so there is nothing to compare with; give the .stemma folder in a checkout of the base branch, or add --allow-missing if the font is new on this branch`);
   const after = await specimens(folder, onOpened);
-  const hasBase = await exists(join(resolve(against), 'stemma.json'));
   const before = hasBase ? await specimens(against, onOpened) : { family: null, svgs: new Map() };
   const dir = resolve(out);
   await mkdir(dir, { recursive: true });
@@ -440,5 +449,5 @@ export async function proofAgainst({ folder, against, out, onOpened = () => {} }
     '',
   ].join('\n');
   await writeFile(join(dir, 'index.md'), index);
-  return { changed, compared: keys.length, out: dir, index: join(dir, 'index.md') };
+  return { hasBase, changed, compared: keys.length, out: dir, index: join(dir, 'index.md') };
 }

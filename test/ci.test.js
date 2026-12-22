@@ -322,7 +322,7 @@ test('stemma init --ci writes a workflow with the check, eval, export and proof 
     'stemma.mjs "$FONT" --ci -e \'check all --strict\'',
     'stemma.mjs eval "$FONT"',
     'stemma.mjs "$FONT" --ci --out dist -e "export $format"',
-    'stemma.mjs proof "$FONT" --against ".stemma-base/$FONT" --out proof',
+    'stemma.mjs proof "$FONT" --against ".stemma-base/$FONT" --allow-missing --out proof',
   ]) assert.ok(yaml.includes(command), command);
   assert.ok(yaml.includes('- { path: "StemmaTest.stemma", formats: "otf ttf variable" }'));
   assert.ok(yaml.includes('ref: ${{ github.event.pull_request.base.sha }}'));
@@ -414,12 +414,64 @@ test('stemma proof draws what differs from a second checkout as SVG, before and 
   const index = await readFile(join(out, 'index.md'), 'utf8');
   assert.ok(index.includes(`| n | ${masters[0]} | changed | ![](${changed[0].before}) | ![](${changed[0].after}) |`));
   // A base with no project (the font is new on this branch): every drawing is added, with no "before".
-  const fresh = await proofAgainst({ folder, against: join(repo, 'base', 'Missing.stemma'), out: join(repo, 'proof-new') });
+  const fresh = await proofAgainst({ folder, against: join(repo, 'base', 'Missing.stemma'), out: join(repo, 'proof-new'), allowMissing: true });
   assert.equal(fresh.changed.length, fresh.compared);
   assert.ok(fresh.changed.every((c) => c.kind === 'added' && c.before === null));
   assert.equal(spawnSync(process.execPath, [BIN, 'proof', folder], { encoding: 'utf8' }).status, 2, 'proof needs --against');
   assert.deepEqual(await snapshot(folder), branch);
   assert.deepEqual(await snapshot(base), checkout);
+});
+
+test('stemma proof ends with status 2, names the folder and writes nothing when --against is missing or holds no project (#873)', async () => {
+  const { repo, folder } = await sampleRepo();
+  await mkdir(join(repo, 'Empty.stemma'));
+  await mkdir(join(repo, 'Notes.stemma'));
+  await writeFile(join(repo, 'Notes.stemma', 'README.md'), 'no font here\n');
+  await writeFile(join(repo, 'File.stemma'), 'a file\n');
+  const files = await snapshot(repo), top = (await readdir(repo)).sort();
+  const failures = [];
+  for (const [base, why, flags] of /** @type {[string, string, string[]][]} */ ([
+    ['Missing.stemma', 'does not exist', []],
+    ['Empty.stemma', 'holds no project', []],
+    ['Notes.stemma', 'holds no project', []],
+    ['File.stemma', 'is a file', []],
+    ['File.stemma', 'is a file', ['--allow-missing']],
+  ])) {
+    // Without --out, proof writes proof/ into the current folder, which is the repository here.
+    const r = spawnSync(process.execPath, [BIN, 'proof', folder, '--against', base, ...flags], { encoding: 'utf8', cwd: repo });
+    const wrote = (await readdir(repo)).filter((name) => !top.includes(name));
+    if (r.status !== 2 || r.stdout || wrote.length || !r.stderr.startsWith(`stemma: proof: --against ${base} ${why}`)) failures.push({ base, flags, status: r.status, stdout: r.stdout, stderr: r.stderr, wrote });
+    await rm(join(repo, 'proof'), { recursive: true, force: true });
+  }
+  assert.deepEqual(failures, []);
+  assert.deepEqual(await snapshot(repo), files);
+});
+
+test('the workflow\'s proof step passes on the pull request that adds a font, and says the font is taken as new (#873)', async () => {
+  const { repo, folder } = await sampleRepo();
+  const masters = createSampleFont().masters.length, glyphs = Object.keys(createSampleFont().glyphs).length;
+  const step = (/** @type {string | null} */ root) => {
+    const yaml = workflowText({ fonts: [{ path: 'StemmaTest.stemma', variable: true }], root });
+    const line = /stemma\.mjs (proof .*)$/m.exec(yaml)?.[1] ?? '';
+    return (line.match(/"[^"]*"|\S+/g) ?? []).map((w) => w.replaceAll('"', '').replace('$FONT', 'StemmaTest.stemma'));
+  };
+  // The base branch's checkout: without the font's folder, then, for a repository that is itself the project, a folder with other files.
+  await mkdir(join(repo, '.stemma-base'));
+  for (const root of [null, 'StemmaTest.stemma']) {
+    if (root) {
+      await mkdir(join(repo, '.stemma-base', root));
+      await writeFile(join(repo, '.stemma-base', root, 'README.md'), 'a font to come\n');
+    }
+    const r = spawnSync(process.execPath, [BIN, ...step(root)], { encoding: 'utf8', cwd: repo });
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(r.stdout.startsWith(`no project at .stemma-base/StemmaTest.stemma, so the font is taken as new: ${masters * glyphs} glyph drawings added; see `), r.stdout);
+    assert.match(await readFile(join(repo, 'proof', 'index.md'), 'utf8'), /holds no project, so every drawing is new/);
+  }
+  // Once the base branch has the font, the same step compares.
+  await cp(folder, join(repo, '.stemma-base', 'StemmaTest.stemma'), { recursive: true });
+  const same = spawnSync(process.execPath, [BIN, ...step(null)], { encoding: 'utf8', cwd: repo });
+  assert.equal(same.status, 0, same.stderr);
+  assert.ok(same.stdout.startsWith(`0 of ${masters * glyphs} glyph drawings differ from .stemma-base/StemmaTest.stemma; see `), same.stdout);
 });
 
 test('stemma eval and stemma proof say what they found on opening, on stderr and once, and a case\'s own words on stdout lose their escape characters and direction marks (#731)', async (t) => {
@@ -455,7 +507,7 @@ test('stemma eval and stemma proof say what they found on opening, on stderr and
   const out = join(repo, 'proof');
   const proof = run('proof', folder, '--against', base, '--out', out, '--json');
   assert.deepEqual([proof.status, proof.stderr], [0, `${said}${said.replaceAll('stemma: ', `stemma: ${base}: `)}`], 'the base branch\'s lines name its folder');
-  assert.deepEqual(Object.keys(JSON.parse(proof.stdout)), ['changed', 'compared', 'out', 'index']);
+  assert.deepEqual(Object.keys(JSON.parse(proof.stdout)), ['hasBase', 'changed', 'compared', 'out', 'index']);
 });
 
 test('stemma init --ci says what it found on opening each font, on stderr and not on stdout, and exits 0 (#731)', async (t) => {
