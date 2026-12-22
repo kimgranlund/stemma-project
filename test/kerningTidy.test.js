@@ -190,6 +190,20 @@ test('an edit that adds a master and changes its kerning counts the pairs agains
   assert.deepEqual(pasted.masters, { Condensed: ['T m: 0 → -50'] }, 'an empty master starts with no pair');
 });
 
+test('an edit runs each addMaster once, however many it adds, and compares each master with itself (#747)', () => {
+  const { s, add } = condensed('outlines');
+  const [axis, first] = add;
+  const more = [90, 85].map((wdth) => ({ op: 'addMaster', args: { ...first.args, name: `W${wdth}`, location: { wdth, wght: 550 } } }));
+  const def = s.registry.get('addMaster'), was = def.fn;
+  let runs = 0;
+  def.fn = (/** @type {any[]} */ ...args) => { runs++; return was(...args); };
+  const r = s.tools.edit([axis, first, ...more, scale, { op: 'transformKerning', args: { factor: 0.5, masters: ['W85'] } }], { why: 'Widths', plan: true });
+  def.fn = was;
+  assert.equal(runs, 3);
+  assert.deepEqual(Object.keys(r.kerning.masters).sort(), ['Condensed', 'W85']);
+  assert.ok(r.kerning.masters.Condensed.includes('T m: -50 → -40') && r.kerning.masters.W85.includes('T m: -50 → -25'), JSON.stringify(r.kerning));
+});
+
 test('the pairs an added master changes count against the review threshold, and the ones it only copied do not (#747)', () => {
   const run = (/** @type {any[]} */ steps) => {
     const { s, add } = condensed('outlines');
