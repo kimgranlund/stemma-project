@@ -86,6 +86,7 @@ export const PARTS = [
   { selector: '.bar', layer: 'base', relief: 'ground', face: 'neutral', what: 'the top bar' },
   { selector: '.rail', layer: 'base', relief: 'ground', face: 'neutral', what: 'the rail' },
   { selector: '.left-pane', layer: 'base', relief: 'ground', face: 'neutral', what: 'the left pane' },
+  { selector: '[data-pane="glyphs"] > .pane-head', layer: 'base', relief: 'ground', face: 'neutral', what: 'the Glyphs pane’s header, which its cells scroll under' },
   { selector: '.right-pane', layer: 'base', relief: 'ground', face: 'neutral', what: 'the right pane' },
   { selector: '.scene-view', layer: 'base', relief: 'recessed', face: 'neutral', what: 'a scene view over the canvas (Proof, Grid, Table)' },
   { selector: '.out', layer: 'base', relief: 'recessed', face: 'neutral', what: 'a command’s output' },

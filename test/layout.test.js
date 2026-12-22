@@ -73,8 +73,10 @@ test('the saved layout keeps which widths the person dragged; an older layout co
 test('the rail groups glyph work, font-wide work and find, in the order the keyboard already went', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const nav = html.slice(html.indexOf('<nav class="rail"'), html.indexOf('</nav>'));
-  const groups = [...nav.matchAll(/<div role="group" aria-label="([^"]+)" data-rail-group="([^"]+)">/g)].map((m) => m[2]);
-  assert.deepEqual(groups, RAIL_GROUPS);
+  const groups = [...nav.matchAll(/<div (?:role="group" aria-label="([^"]+)" )?data-rail-group="([^"]+)">/g)];
+  assert.deepEqual(groups.map((m) => m[2]), RAIL_GROUPS);
+  // Find's group holds one button of the same name, so it has no label for a screen reader to say twice (#749).
+  assert.deepEqual(groups.map((m) => m[1]), ['Glyph work', 'Font-wide work', undefined]);
   for (const p of PANELS) assert.ok(RAIL_GROUPS.includes(p.railGroup ?? 'glyph'), `${p.id}: rail group ${p.railGroup}`);
   // Where each button lands: the HTML items in their groups, each panel appended to its own.
   const order = Object.fromEntries(RAIL_GROUPS.map((g) => [g, []]));
