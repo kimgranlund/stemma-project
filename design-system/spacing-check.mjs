@@ -40,6 +40,13 @@ export async function checkSpacing(page, base) {
     const boxes = await root.locator(query).evaluateAll(nodes => nodes.map(n => n.getAttribute('viewBox')));
     assert.equal(boxes[0], boxes[1]);
   }
+  // A very negative right bearing can push the third origin behind the first.
+  const right = nudge.locator('[data-spacing=right] input');
+  await right.fill('-900');
+  await right.press('Enter');
+  const advance = Number(await nudge.locator('[data-weight=light] [data-width]').textContent());
+  assert.ok(advance < 0);
+  assert.ok(await nudge.locator('.sp-line svg').evaluate(svg => svg.viewBox.baseVal.x) < 3 * advance);
   await root.locator('[data-all]').uncheck();
   assert.deepEqual(await light(), ['-15', '60']);
   await root.locator('[data-sp-replay]').click();

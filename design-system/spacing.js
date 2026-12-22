@@ -86,8 +86,9 @@ function sample(host, run, all, update) {
 function proofs(runs, key) {
   // Choose one scale and one origin across the pair. Allow negative bearings and overhangs.
   const layers = runs.flatMap(r => [r.now, r.before]);
-  const start = Math.min(0, ...layers.map(m => m.lsb)) - 60;
+  const start = Math.min(0, ...layers.flatMap(m => [m.lsb, m.width])) - 60;
   const end = Math.max(...layers.flatMap(m => [m.width, m.width - m.rsb])) + 60;
+  const lineStart = start + Math.min(0, ...layers.map(m => 2 * m.width));
   const lineEnd = Math.max(...layers.map(m => 2 * m.width)) + end;
   for (const { host, now, before } of runs) {
     const { lsb, width, d } = now;
@@ -101,9 +102,9 @@ function proofs(runs, key) {
       <g transform="scale(1 -1)"><path data-ink d="${d}"/><path class="sp-original" d="${before.d}"/></g>
       <path class="sp-rule" d="M0 34H${lsb} M${lsb} 20V48"/>`;
     const line = host.querySelector('.sp-line svg');
-    line.setAttribute('viewBox', [start, -565, lineEnd - start, 610].join(' '));
+    line.setAttribute('viewBox', [lineStart, -565, lineEnd - lineStart, 610].join(' '));
     line.setAttribute('aria-label', 'Three ' + names[key] + ' n glyphs, total advance ' + 3 * width + ' units.');
-    line.innerHTML = `<path class="sp-guides" d="M${start} 0H${lineEnd}"/>
+    line.innerHTML = `<path class="sp-guides" d="M${lineStart} 0H${lineEnd}"/>
       ${[0, 1, 2].map(i => `<path d="${d}" transform="translate(${i * width} 0) scale(1 -1)"/>`).join('')}
       <path class="sp-edge" d="M0 -550V40 M${3 * width} -550V40"/>`;
     host.querySelector('.sp-line span').textContent = 3 * width + ' u';
