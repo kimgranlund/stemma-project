@@ -40,10 +40,11 @@ function keptMoves(turnMoved) {
  * @template {TurnStep} T
  * @param {TurnStacks<T>} state
  * @param {number} turn
+ * @param {ReturnType<typeof keptMoves<T>>} moves keptMoves of the state's turnMoved
  * @returns {{ entry: T, action: 'undo' | 'redo' }[]}
  */
-function heldMoves({ undoStack = [], turnMoved = [] }, turn) {
-  const left = keptMoves(turnMoved).flatMap((kept) => kept.filter((m, i) => i === kept.length - 1 && m.turn === turn));
+function heldMoves({ undoStack = [] }, turn, moves) {
+  const left = moves.flatMap((kept) => kept.filter((m, i) => i === kept.length - 1 && m.turn === turn));
   const applied = new Set(left.length ? undoStack : []); // read only when asked: the chat has a line for each answer
   return left.filter((m) => applied.has(m.entry) === (m.action === 'redo'));
 }
@@ -56,11 +57,12 @@ function heldMoves({ undoStack = [], turnMoved = [] }, turn) {
  * @template {TurnStep} T
  * @param {TurnStacks<T>} state
  * @param {number} turn
+ * @param {ReturnType<typeof keptMoves<T>>} [moves] keptMoves of the state's turnMoved, for a caller that asks for many answers
  * @returns {{ own: T[], accepted: T[], undid: T[], redid: T[] }}
  */
-export function answerSteps(state, turn) {
+export function answerSteps(state, turn, moves = keptMoves(state.turnMoved ?? [])) {
   const { undoStack = [] } = state;
-  const held = heldMoves(state, turn);
+  const held = heldMoves(state, turn, moves);
   const did = (/** @type {'undo' | 'redo'} */ action) => held.filter((m) => m.action === action).map((m) => m.entry);
   return {
     own: undoStack.filter((e) => e.turn === turn),
@@ -85,8 +87,9 @@ export function stepsSince(state, from) {
   /** @type {Map<T, 'undo' | 'redo'>} each step's first kept move: undone by it, the step was applied before it */
   const first = new Map(keptMoves((state.turnMoved ?? []).filter((m) => m.turn >= from)).map(([m]) => [m.entry, m.action]));
   const madeSince = (/** @type {T} */ e) => (e.turn ?? e.proposedIn ?? 0) >= from;
+  const moves = keptMoves(state.turnMoved ?? []); // read once, not for each answer
   return new Map(turns.map((turn) => {
-    const { own, accepted, undid, redid } = answerSteps(state, turn);
+    const { own, accepted, undid, redid } = answerSteps(state, turn, moves);
     return [turn, [...own, ...accepted, ...undid.filter((e) => first.get(e) === 'undo' && !madeSince(e)), ...redid.filter((e) => first.get(e) === 'redo' || madeSince(e))]];
   }));
 }

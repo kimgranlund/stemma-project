@@ -335,32 +335,42 @@ test('an answer that put a step back twice did not move it, so the next answer t
 
 test('an undo and redo in a row by one hand changes no ring and no line, in every history of one step up to 10 moves', () => {
   // A history is whether the step is applied at first and who made each move: 0 for the person, else the answer's number.
-  const says = (/** @type {boolean} */ applied, /** @type {readonly number[]} */ hands, /** @type {number} */ turns) => {
+  // Up to 8 moves it is also read from the second and the third answer on, and with the last answer still going.
+  const says = (/** @type {boolean} */ applied, /** @type {readonly number[]} */ hands, marksFrom = 1, turnRunning = false) => {
     const entry = { label: 'Mine', glyphs: { n: { before: { id: 'n' }, after: { id: 'n' } } } };
     const turnMoved = [];
     for (const turn of hands) {
       if (turn) turnMoved.push({ turn, entry, action: applied ? 'undo' : 'redo' });
       applied = !applied;
     }
-    const state = /** @type {any} */ ({ turns, marksFrom: 1, turnRunning: false, undoStack: applied ? [entry] : [], redoStack: applied ? [] : [entry], turnUndid: [], turnMoved });
-    const lines = Array.from({ length: turns }, (_, i) => { const { undid, redid } = turnState(state, i + 1); return `${undid.length}${redid.length}`; });
+    const state = /** @type {any} */ ({ turns: 3, marksFrom, turnRunning, undoStack: applied ? [entry] : [], redoStack: applied ? [] : [entry], turnUndid: [], turnMoved });
+    const lines = [1, 2, 3].map((turn) => { const { undid, redid } = turnState(state, turn); return `${undid.length}${redid.length}`; });
     return { ring: turnMarks(state).of('n') ?? null, lines: lines.join(' ') };
   };
-  let histories = 0, rings = 0;
+  let histories = 0;
+  const rings = [0, 0, 0];
   const every = (/** @type {number[]} */ hands, /** @type {number} */ last) => {
+    const pair = hands.findIndex((h, k) => k > 0 && h === hands[k - 1]);
     for (const applied of [true, false]) {
-      const whole = says(applied, hands, 3);
       histories++;
-      if (whole.ring) rings++;
-      // Within one answer, the ring and the line under it say the same.
-      if (last === 1) assert.equal(!!whole.ring, whole.lines !== '00 00 00', `${applied} ${hands}`);
-      const i = hands.findIndex((h, k) => k > 0 && h === hands[k - 1]);
-      if (i > 0) assert.deepEqual(whole, says(applied, hands.toSpliced(i - 1, 2), 3), `applied at first: ${applied}, moved by ${hands}`);
+      for (const from of hands.length > 8 ? [1] : [1, 2, 3]) {
+        const whole = says(applied, hands, from), at = `applied at first: ${applied}, moved by ${hands}, from answer ${from}`;
+        if (whole.ring) rings[from - 1]++;
+        if (pair > 0) assert.deepEqual(whole, says(applied, hands.toSpliced(pair - 1, 2), from), at);
+        // Within one answer, the ring and the line under it say the same.
+        if (from === 1 && last === 1) assert.equal(!!whole.ring, whole.lines !== '00 00 00', at);
+        if (hands.length > 8) continue;
+        // What an answer before the first one read moved counts as the person's move.
+        if (from > 1) assert.equal(whole.ring, says(applied, hands.map((h) => (h < from ? 0 : h)), from).ring, at);
+        // While the last answer goes on, the ring is there all the same, solid where the change is that answer's.
+        const running = whole.ring && !whole.lines.endsWith('00') ? 'running' : whole.ring;
+        assert.deepEqual(says(applied, hands, from, true), { ...whole, ring: running }, `${at}, still going`);
+      }
     }
     if (hands.length < 10) for (const h of [0, 1, 2, 3]) if (h === 0 || h === last || h === last + 1) every([...hands, h], Math.max(last, h));
   };
   every([], 0);
-  assert.ok(histories > 40000 && rings > 10000, `${histories} histories, ${rings} with a ring`);
+  assert.ok(histories > 40000 && rings[0] > 10000 && rings[1] > 500 && rings[2] > 100, `${histories} histories, ${rings} with a ring, from each answer`);
 });
 
 test('no mark where the person moves a step while an answer runs', async () => {
