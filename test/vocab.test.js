@@ -80,6 +80,46 @@ test('a word has one sense per scheme and context picks it; ids always resolve t
   assert.equal(vocab.resolve('serif', { expect: 'unit' }), null);
 });
 
+test('a detached dot and three stroke endings keep separate identities', () => {
+  for (const [term, uid] of Object.entries({
+    'detached dot': 'specimen:detached-dot',
+    'rounded cap': 'specimen:rounded-cap',
+    'ball terminal': 'specimen:ball-terminal',
+    'teardrop terminal': 'specimen:teardrop-terminal',
+  })) assert.equal(vocab.uid(vocab.resolve(term)), uid, term);
+  assert.ok(vocab.isA('detachedDot', 'detachedPart'));
+  assert.ok(vocab.isA('iDot', 'detachedPart'));
+  assert.ok(!vocab.isA('detachedDot', 'terminalShape'));
+  assert.ok(!vocab.isA('detachedDot', 'roundPart'));
+  assert.ok(vocab.isA('roundedCap', 'terminalShape'));
+});
+
+test('a curl qualifies the same ending independently of its shape', () => {
+  const v = buildVocabulary(files);
+  assert.deepEqual(v.scan('inward curl on a ball terminal').terms.map((t) => t.id), ['inwardCurl', 'ballTerminal']);
+  for (const id of ['inwardCurl', 'outwardCurl']) {
+    assert.ok(v.isA(id, 'terminalCurl'));
+    assert.ok(!v.isA(id, 'terminalShape'));
+  }
+  assert.equal(v.resolve('terminal curl'), 'terminalCurl');
+  assert.equal(v.resolve('outward curl'), 'outwardCurl');
+  for (const term of ['curl', 'splorch curl']) assert.equal(v.resolve(term), null);
+  assert.deepEqual(v.unknown, ['curl', 'splorch curl']);
+  assert.ok(v.isA('swashTerminal', 'swash'));
+  assert.ok(v.isA('swashTerminal', 'terminalShape'));
+  assert.ok(!v.isA('swash', 'terminalShape'));
+});
+
+test('inline names an appearance in a specimen and keeps its treatment id by default', () => {
+  assert.equal(vocab.resolve('inline'), 'inline');
+  assert.equal(vocab.resolve('inline stroke'), 'inline');
+  assert.equal(vocab.uid(vocab.resolve('inline', { expect: 'treatment' })), 'treatment:inline');
+  assert.equal(vocab.uid(vocab.resolve('inline', { expect: 'specimen' })), 'specimen:observed-inline');
+  assert.equal(vocab.resolve('observed inline'), 'observedInline');
+  assert.equal(vocab.resolve('line-fill', { expect: 'specimen' }), 'lineFill');
+  assert.ok(!vocab.isA('observedInline', 'lineFill'));
+});
+
 test('two equally good senses are never guessed', () => {
   const v = buildVocabulary([
     { id: 'a', prefLabel: 'a', concepts: [{ id: 'x1', prefLabel: 'thing', definition: 'd' }] },

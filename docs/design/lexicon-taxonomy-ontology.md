@@ -389,12 +389,28 @@ Added 14 December 2026, for drawing from a reference image (`reference-images.md
 1. ~~Persist the unknown-word queue with the request it came from.~~ Done (11 December 2026): each session keeps a queue (`src/vocab/queue.js`) fed by `describe`, `find` and `apply` misses, holding only words that occur in the designer's request, and it is saved in the project as `vocab/unknown.json`. The CLI lists it with `words`. The agent eval set found the first real gap: "super-smooth" (Glyphs' plain word for a G2 node) is not a label of `g2`.
 1. Add `script`, `glyphSubcategory` and `gdefClass`, generated from Glyphs glyph data, and replace match strings with structured targets when the UFO importer starts.
 
+## Comparing numeral details
+
+In the [ornamental numeral pilot](ornamental-numerals.md), identify the part first, then describe its shape and any curl separately. “Upper” identifies an ending on that occurrence. For a curled ball, both readings must belong to that ending. The digit's other terminal cannot supply the curl.
+
+Read the stroke towards its tip with y increasing upwards. Trace the bend where the stroke begins to turn back. **Inward** bends towards the main body of the digit, **outward** away from it. Record clockwise or counterclockwise rotation separately. Mirroring the drawing reverses rotation but keeps an inward bend inward. Use `terminal curl` alone if the bend is clear but its direction is uncertain. Bare “curl” leaves even the location open and goes to the unknown-word queue.
+
+These are visual judgements on Regular samples from [Google Fonts](https://github.com/google/fonts/tree/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl), checked 2026-12-22 for [#787](https://github.com/kimgranlund/stemma-project/issues/787).
+
+| Sample | How to read the evidence |
+|---|---|
+| Codystar 2 and Pacifico 2 | Each isolated dot in Codystar can be marked as a detached dot. Record its shape separately. Pacifico's upper end is a rounded cap, continuous with the stroke and without a bulb. |
+| Bonbon 2 and 5 | On the 2 the upper stroke curls inward. On the 5 the top stroke turns outward above the digit and the lower ending curls inward. Each is a terminal curl regardless of the tip shape. |
+| Bilbo Swash Caps 4 | The extended sweep on the crossbar illustrates a swash. Use the more specific swash terminal only when the flourish forms an ending. Length alone is insufficient. See [Ilene Strizver's examples of swash locations](https://creativepro.com/typetalk-choosing-and-using-swash-characters/). |
+| Bungee Inline 2 and Monoton 2 | One inset channel in a broad stroke gives an observed inline. Several lines building up the stroke give line-fill. [Bungee's designer](https://djr.com/bungee) shows the separate inline, outline and shade layers. Appearance alone cannot identify the operation. |
+
 ## Decisions
 
 - **2026-12-14. The decisions this doc shaped are recorded where they are enforced.** The vocabulary's shape and governance ("Files, governance and next steps" above) is decided in code and checks: `npm run validate` runs `scripts/validate-vocab.mjs`, and unknown words are queued, never guessed. New decisions about the vocabulary go here, dated.
 - **2026-12-14. A `specimen` scheme for ingesting type specimens.** Panel kinds, detached parts and their shapes, terminal shapes, line-fill and the rubric's categories; its words take fuller names where a bare word already means something in Stemma (panel, card, position, detail, setting, mark). Reasons and the rest of the design are in `specimen-ingestion.md`.
 - **2026-12-15. The code's own words get a glossary, outside the runtime vocabulary (issue #416).** The context review found surface, layer and part each used in several senses in code and docs, and door, caller, font job and intent defined nowhere. `docs/glossary.md` holds them, one meaning each; it is a doc and not a scheme in `src/vocab/schemes/`, because every scheme there is loaded at run time and the agent's resolver would read engineering words as design terms. Second senses were renamed in prose: a module's rank is a tier, `src/tools/` is the tool table, a painted area of the chrome is a chrome part, base and overlay are material layers. Code keys that would cost a migration (`layer` in `module.json` and `PARTS`) stay as aliases. The `terms` lint check (rule N9) holds one row per term, a designer word homed at its scheme, and no retired phrase anywhere an agent reads.
 - **2026-12-19. Only a length may leave its default out (#520; accepted by Kim on 20 December 2026).** The validator let any treatment param with a unit go without a default, though only a length can be derived by its treatment (an inline's end wall matches its side walls). `defaultProblem` in `scripts/vocab-params.mjs` now asks every other unit for a default of its own type, and `test/vocab.test.js` shows it refuse each wrong kind.
+- **2026-12-22. Resolve numeral observations in the specimen scheme (#787).** Keep a dot independent of its shape and a terminal curl independent of the ending shape. A swash may extend a stroke away from an ending. “Inline” with `expect: 'specimen'` selects the observed channel. Without context the existing treatment id still wins.
 
 ## Sources
 
