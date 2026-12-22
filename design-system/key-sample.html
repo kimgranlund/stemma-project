@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Stemma · Tool and canvas</title>
+  <link rel="stylesheet" href="../src/colors.css">
+  <link rel="stylesheet" href="../src/tokens.css">
+  <link rel="stylesheet" href="../src/app.css">
+  <link rel="stylesheet" href="keys.css">
+</head>
+<body class="key-sample">
+  <header><h3></h3><span id="origin"></span></header>
+  <div class="key-stage">
+    <svg class="stage" role="img" aria-label="Bold n"></svg>
+    <span id="pan"></span>
+  </div>
+  <div class="key-ruler" aria-hidden="true"><span>310</span><span>320</span><span>330</span><i></i></div>
+  <div class="key-tools">
+    <button id="enter">Tab from here</button>
+    <ui-segmented class="segmented" role="group" aria-label="Tool" id="tool-palette">
+      <button data-tool="select" aria-pressed="true">Select</button>
+      <button data-tool="lasso" aria-pressed="false">Lasso</button>
+    </ui-segmented>
+    <ui-segmented class="segmented" role="group" aria-label="Master" id="masters">
+      <button data-master="m-light" aria-pressed="false">Light</button>
+      <button data-master="m-bold" aria-pressed="true">Bold</button>
+    </ui-segmented>
+    <div id="field" hidden></div>
+  </div>
+  <dl>
+    <div><dt>Last focus</dt><dd data-value="focus">—</dd></div>
+    <div><dt>Tool</dt><dd data-value="tool"></dd></div>
+    <div><dt>Point</dt><dd data-value="point"></dd></div>
+    <div><dt>Stored X</dt><dd data-value="x"></dd></div>
+    <div><dt>Edits</dt><dd data-value="edits"></dd></div>
+  </dl>
+  <footer>
+    <span id="change" role="status"></span>
+    <button id="cmdk-open" aria-haspopup="dialog">Palette</button>
+    <button id="undo" disabled>Undo</button>
+  </footer>
+  <dialog class="cmdk" id="cmdk" aria-label="Sample palette">
+    <input role="combobox" id="cmdk-input" aria-label="Find a command" aria-controls="cmdk-list" aria-expanded="true" aria-autocomplete="list" placeholder="Try Proof">
+    <ul class="cmdk-list" id="cmdk-list" role="listbox" aria-label="Commands"></ul>
+    <pre id="cmdk-out" class="out small cmdk-out" hidden></pre>
+    <footer>Preview only<button id="dismiss">Close</button></footer>
+  </dialog>
+  <script type="module" src="key-sample.js"></script>
+</body>
+</html>

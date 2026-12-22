@@ -9,6 +9,8 @@ import { checkCoordinates } from './coordinate-check.mjs';
 import { checkInputs } from './kit-inputs-check.mjs';
 import { checkShell } from './kit-shell-check.mjs';
 import { checkDrawing } from './kit-drawing-check.mjs';
+import { checkKeyHosts } from './keys-host-check.mjs';
+import { checkKeys } from './keys-check.mjs';
 import { checkRoutes } from './key-routes-check.mjs';
 import { checkStates } from './states-check.mjs';
 import { checkStateHosts } from './state-host-check.mjs';
@@ -140,7 +142,8 @@ try {
   await checkKit(kit, base);
   await kit.close();
   await checkStateHosts(browser, base);
-  for (const check of [checkInputs, checkShell, checkDrawing, checkStates, checkRoutes]) {
+  await checkKeyHosts(browser, base);
+  for (const check of [checkInputs, checkShell, checkDrawing, checkStates, checkRoutes, checkKeys]) {
     const page = await browser.newPage();
     await check(page, base);
     await page.close();

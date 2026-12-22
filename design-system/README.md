@@ -73,6 +73,14 @@ The [routes](key-routes.js) mount the same controls as the kit. [Step details](s
 
 [Keyboard checks](key-routes-check.mjs) follow focus after each action. [State checks](states-check.mjs) compare frozen and live faces, edges and geometry. [Editor checks](state-host-check.mjs) match the available grid width and compare the cells with a simulated completed reply, switch masters, dismiss View and the palette and check history. The guide places both command triggers together. The editor has them in separate bars. Button recovery and the problem log are local examples. The packaged review badge still covers only the two published replay scenarios.
 
+## Keys and canvas
+
+[Where does Right go?](index.html?keys=right#keys) compares two fresh copies of Bold n. Tab into Select on one and click Select on the other. Press Right. Compare the last focused control, the active tool, point ID, stored X and undo history. Try [Shift](index.html?keys=shift#keys), [returning from the palette](index.html?keys=palette#keys), [Space and pan](index.html?keys=space#keys), [Tab through points](index.html?keys=tab#keys) and [a number field](index.html?keys=field#keys). Copy exercise link saves the exercise. Reset both replaces both histories.
+
+[The guide](keys.js) gives each [sample](key-sample.js) its own window for the editor’s [Select tool](../src/canvas/selectTool.js), [segmented controls](../src/ui/controls.js), [Info X input](../src/ui/infoPanel.js) and [command palette](../src/ui/cmdk.js). The samples limit canvas interaction to the listed keys and Space-drag. Palette choices only preview commands. Use click path simulates pointer entry for keyboard users. Escape outside the dialog leaves the sample toolbar for the palette button. Switching master selects n16 again.
+
+[Paired checks](keys-host-check.mjs) compare real pointer and keyboard entry with the editor, including the actual curve before and after Undo. [Guide checks](keys-check.mjs) cover isolation, panning, a number edit, leaving the toolbar, theme and URL handling at 320 px.
+
 ## Type tools
 
 Use the [directory](index.html#tool-index) for an editor gesture, command, limited capability or proposal. Copy an entry link to reopen that entry. A study link opens its starting example. Both use fresh sample data. Shortcuts and example commands refer to Stemma in this revision.

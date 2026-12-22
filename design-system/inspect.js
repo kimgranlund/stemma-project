@@ -76,7 +76,7 @@ function address(preserve = false) {
   url.searchParams.set('control', [id, state, extra].filter(Boolean).join('.'));
   if (preserve) {
     const params = new URL(location.href).searchParams;
-    for (const name of ['kit', 'plate', 'owner', 'surface', 'geometry', 'states']) {
+    for (const name of ['kit', 'plate', 'owner', 'surface', 'geometry', 'states', 'keys']) {
       if (params.has(name)) url.searchParams.set(name, params.get(name));
     }
   }
@@ -104,7 +104,7 @@ function choose(key, variant = controls[key].states[0][0], { keep = false, save 
   byId('ring-decision').hidden = id !== 'ring';
   byId('host').textContent = c.host;
   byId('purpose').textContent = c.purpose;
-  byId('keys').textContent = c.keys;
+  byId('inspect-keys').textContent = c.keys;
   byId('outcome').textContent = extra === 'undone' ? 'The card reversed its own edit. Replay the sample to try again.' : c.note ?? c.states.find(row => row[0] === state)[2];
   byId('mode').textContent = ({ ring: 'Simulated reply', toolbar: 'Sample toolbar', master: 'Guide switch', ghost: 'Canvas preview' })[id] ?? 'Live sample';
   byId('owner').href = '../src/' + c.source;
