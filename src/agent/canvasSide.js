@@ -9,7 +9,7 @@ import { SCENES, sceneById, VIEW_PARTS } from '../core/scenes.js';
 import { glyphIdOf } from '../core/ids.js';
 import { kerningGaps } from '../core/kerning.js';
 import { PAGE_ACTIONS, jsonBody } from '../tools/modelTools.js';
-import { changesNothing, readOnlyRefusal } from './commitTools.js';
+import { changesNothing, readOnlyRefusal, refuseDesignersStep } from './commitTools.js';
 
 /** How many find lines the Find pane remembers. */
 const RECENT_FINDS = 8;
@@ -37,6 +37,7 @@ export function canvasSide(shared) {
     commitSteps(steps, label, { allMasters = s.allMasters || undefined, record = true } = {}) {
       // A gesture writes the glyph directly, so a caller that changes nothing (a CI run replaying one) is refused here.
       if (changesNothing(shared.callerNow())) throw readOnlyRefusal('gesture', shared.callerNow(), 'run a canvas gesture');
+      refuseDesignersStep(shared.callerNow(), 'gesture', 'run a canvas gesture', 'Make the change with edit, which takes the same steps.');
       const before = shared.script.begin();
       const given = label;
       const g = currentGlyph();

@@ -19,9 +19,9 @@ import { glyphNameFor, codePointForName } from '../core/unicode.js';
 import { labelledFields } from '../core/projectFields.js';
 import { EXAMPLES, fmtLength, kerningSummary, describeSteps, noGlyph } from './toolOutput.js';
 import { pathOps } from '../pathops/index.js';
-import { idEpochsOf, argGlyphIdsOf, namingOf } from './commitTools.js';
+import { asksDesigner, idEpochsOf, argGlyphIdsOf, namingOf } from './commitTools.js';
 import { UnseenChange } from './unseen.js';
-import { decide } from '../core/policy.js';
+import { callerLabel, decide } from '../core/policy.js';
 import { designspacePreview } from './designspacePreview.js';
 import { editDiff, diffText } from './diffFormat.js';
 
@@ -278,15 +278,19 @@ export function editTools(shared) {
      * With plan: true it runs the steps, returns the diff (diffFormat.js) and drops the result: no
      * $p number, no history, no checkpoint, nothing changed; propose then only says the real run would propose.
      * impliedOps: ops the steps amount to without naming them (a bake at a junction removes overlap), judged by the caller policy as if they ran.
-     * @param {{ why?: string, glyph?: string, master?: string, allMasters?: boolean, propose?: boolean, proposeReason?: string, impliedOps?: string[], plan?: boolean, skipped?: any[], caller?: import('../core/policy.js').CallerKind, turn?: number | null }} [opts]
+     * toolSteps: a tool made the steps (draw, system, a reopened proposal), so they may hold the operations that a
+     * caller other than the designer is not offered by name (agent: false in the registry).
+     * @param {{ why?: string, toolSteps?: boolean, glyph?: string, master?: string, allMasters?: boolean, propose?: boolean, proposeReason?: string, impliedOps?: string[], plan?: boolean, skipped?: any[], caller?: import('../core/policy.js').CallerKind, turn?: number | null }} [opts]
      */
-    edit(steps, { why = '', glyph, master, allMasters, propose = false, proposeReason, impliedOps = [], plan = false, skipped, caller: given, turn: givenTurn = null } = {}) {
+    edit(steps, { why = '', glyph, master, allMasters, propose = false, proposeReason, impliedOps = [], plan = false, skipped, toolSteps = false, caller: given, turn: givenTurn = null } = {}) {
       // Who asks: the caller a tool passes (one that waits on workers takes it before it waits), else the
       // caller whose call is running now (asCaller), else the person. turn, the chat request answered, goes with it.
       const { caller, turn } = given ? { caller: given, turn: givenTurn } : shared.whoNow();
       if (!Array.isArray(steps)) steps = [steps];
       for (const st of steps) checkStep(st); // one envelope (A2), before anything reads a step
       for (const st of steps) registry.get(st.op); // an unknown operation fails before anything runs
+      const kept = !toolSteps && asksDesigner(caller) ? steps.find((st) => registry.get(st.op).agent === false) : null;
+      if (kept) throw new Error(`edit: ${callerLabel(caller)} may not run ${kept.op} as a step of its own. describe() lists the operations edit takes; draw keeps the skeleton of the letter it draws.`);
       // An image is placed by its hash: one the chat was never sent, or the project does not hold, would draw nothing.
       for (const st of steps) {
         const ref = st.op === 'addImage' ? st.args?.image : null;
@@ -577,7 +581,7 @@ export function editTools(shared) {
       const { steps, compiled } = drawSteps(s.font, name, sk, { master: s.master, codePoint: cp });
       const list = (k) => s.font.masters.map((m) => compiled.report[m.name][k]).join('/');
       const label = why ?? `Draw ${name} from ${skeleton ? 'a given skeleton' : source === 'recipe' ? 'its recipe' : 'its skeleton'}: stem ${list('stem')}, diagonal ${list('diagonal')}, thin ${list('thin')}`;
-      const r = shared.tools.edit(steps, { why: label, glyph: name, propose, plan });
+      const r = shared.tools.edit(steps, { toolSteps: true, why: label, glyph: name, propose, plan });
       if (!plan) s.log.push({ tool: 'draw', glyph: name, skeleton: source });
       return { ...r, glyph: name, skeleton: source, ...(compiled.parts.length ? { parts: compiled.parts } : {}), measurements: compiled.report, measuredOn: compiled.from, assumed: compiled.assumed };
     },

@@ -127,7 +127,7 @@ export function systemTools(shared) {
         if (values && Object.keys(values).length) args.values = values;
         if (curve !== undefined) args.curve = curve;
         if (terminal !== undefined) args.terminal = terminal;
-        return shared.tools.edit([{ op: 'setSystem', args }], { ...(why ? { why } : {}), propose, plan });
+        return shared.tools.edit([{ op: 'setSystem', args }], { toolSteps: true, ...(why ? { why } : {}), propose, plan });
       }
       if (action === 'redraw') {
         if (propose) throw new Error('system redraw has no --propose: accepted later, it would draw over a hand edit made meanwhile. Use --plan to see what it would change.');
@@ -150,7 +150,7 @@ export function systemTools(shared) {
             try { namedValuesIn(trial, m.id, c); } catch (err) { throw new Error(`system name: in ${m.name}, ${c}case: ${/** @type {Error} */ (err).message}`); }
           }
         }
-        return shared.tools.edit([{ op: 'setSystem', args: { ...(kase !== undefined ? { case: kase } : {}), names } }], { ...(why ? { why } : {}), propose, plan });
+        return shared.tools.edit([{ op: 'setSystem', args: { ...(kase !== undefined ? { case: kase } : {}), names } }], { toolSteps: true, ...(why ? { why } : {}), propose, plan });
       }
       throw new Error(`system: no action ${action}. Actions: show, set, name, redraw, score, fit`);
     },
@@ -307,7 +307,7 @@ export function systemTools(shared) {
       throw new Error(`system redraw: ${policy.reason}, so it would be ${policy.verdict === 'refuse' ? 'refused' : 'held as a proposal, which could draw over a hand edit made before it is accepted'}.${held}`);
     }
     const label = why ?? `Redraw ${redrawn.join(' ')} from the system spec`;
-    const r = shared.tools.edit(steps, { why: label, glyph: redrawn[0], plan });
+    const r = shared.tools.edit(steps, { toolSteps: true, why: label, glyph: redrawn[0], plan });
     if (plan) return { ...r, redrawn, skipped, ...(note ? { note } : {}) };
     if (!r.applied) {
       // Held for any other reason: take it back rather than leave a redraw open.

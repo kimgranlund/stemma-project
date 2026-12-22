@@ -13,7 +13,7 @@ import { skillsFor } from '../skills/index.js';
 import { createModelTools } from '../tools/modelTools.js';
 import { createNumeralRegistry } from './numeralRegistry.js';
 import { checkRecord } from '../reference/index.js';
-import { changesNothing } from './commitTools.js';
+import { changesNothing, refuseDesignersStep } from './commitTools.js';
 
 const modelTools = createModelTools(registry);
 
@@ -192,6 +192,10 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
       const who = shared.callerNow();
       return script.record(line, changesNothing(who) ? { ...opts, by: who, held: true } : opts);
     },
+    /** Refuse one of the designer's own steps to the running caller, for a service that has no caller of its own (proofSamples.js). @param {string} tool @param {string} what @param {string} instead */
+    refuseDesignersStep: (tool, what, instead) => refuseDesignersStep(shared.callerNow(), tool, what, instead),
+    /** The running call's caller and the chat request it answers, for a line to take before it waits (runCommand). @returns {{ caller: import('../core/policy.js').CallerKind, turn: number | null }} */
+    whoNow: () => shared.whoNow(),
     /** The caller whose call is running now (asCaller), else the person. @returns {import('../core/policy.js').CallerKind} */
     callerNow: () => shared.callerNow(),
     /** @param {string | null | undefined} line a comment line (# …) @param {number} [at] where it goes; scriptLength() taken earlier @param {any} [before] scriptBegin() taken before the act it stands for */

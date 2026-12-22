@@ -12848,6 +12848,333 @@
      "unchanged": true
     }
    ]
+  },
+  {
+   "id": "line-agent-delete",
+   "category": "doors",
+   "request": "(The agent runs the designer's line) Delete the project called Spare for good.",
+   "setup": [
+    "save",
+    "save --as Spare",
+    "open \"Stemma Test\""
+   ],
+   "calls": [
+    {
+     "line": "delete Spare --permanently",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "error": "deleting a project is the person's step"
+    },
+    {
+     "undoDepth": 0,
+     "afterError": true
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "line-agent-storage-free",
+   "category": "doors",
+   "request": "(The agent runs the designer's line) Free the storage.",
+   "setup": [
+    "save"
+   ],
+   "calls": [
+    {
+     "line": "storage free",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "error": "freeing storage is the person's step"
+    },
+    {
+     "undoDepth": 0,
+     "afterError": true
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "line-agent-open-discard",
+   "category": "doors",
+   "request": "(The agent runs the designer's line) Open the saved font again and drop my changes.",
+   "setup": [
+    "save --as Spare",
+    "edit setWidth width=640 -- Wider"
+   ],
+   "calls": [
+    {
+     "line": "open Spare --discard",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "error": "cannot drop unsaved changes"
+    },
+    {
+     "undoDepth": 1,
+     "afterError": true
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "line-agent-new-discard",
+   "category": "doors",
+   "request": "(The agent runs the designer's line) Start a new family and drop my changes.",
+   "setup": [
+    "edit setWidth width=640 -- Wider"
+   ],
+   "calls": [
+    {
+     "line": "new Zed --discard",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "error": "cannot drop unsaved changes"
+    },
+    {
+     "undoDepth": 1,
+     "afterError": true
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "line-agent-answer",
+   "category": "doors",
+   "request": "(The agent runs the designer's line) Answer your own question.",
+   "setup": [
+    "ask {\"question\":\"Which?\",\"choices\":[\"a\",\"b\"]}"
+   ],
+   "calls": [
+    {
+     "line": "answer $q1 1",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "error": "may not answer a question"
+    },
+    {
+     "undoDepth": 0,
+     "afterError": true
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "line-agent-accept-export",
+   "category": "doors",
+   "request": "(The agent runs the designer's line) Accept the export.",
+   "setup": [
+    "export otf --propose"
+   ],
+   "calls": [
+    {
+     "line": "accept $p1",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "error": "only the person accepts it"
+    },
+    {
+     "undoDepth": 0,
+     "afterError": true
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "line-agent-accept-skill",
+   "category": "doors",
+   "request": "(The agent runs the designer's line) Accept the skill.",
+   "setup": [
+    "writeSkill {\"action\": \"create\", \"why\": \"Traps\", \"text\": \"---\\nname: zz-traps\\ndescription: Does a thing.\\ntags: [treatment:ink-trap]\\ntools: [find]\\n---\\nStep one.\\n\"}"
+   ],
+   "calls": [
+    {
+     "line": "accept $p1",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "error": "only the person accepts it"
+    },
+    {
+     "undoDepth": 0,
+     "afterError": true
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    },
+    {
+     "skill": "zz-traps",
+     "exists": false,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "line-agent-confirm-tags",
+   "category": "doors",
+   "request": "(The agent runs the designer's line) Confirm the stroke endings.",
+   "setup": [
+    "anatomy n --tag -- Endings"
+   ],
+   "calls": [
+    {
+     "line": "accept $p1",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "error": "which the designer confirms"
+    },
+    {
+     "undoDepth": 0,
+     "afterError": true
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    },
+    {
+     "openProposals": 1,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "line-agent-sample-delete",
+   "category": "doors",
+   "request": "(The agent runs the designer's line) Delete the sample called EVE.",
+   "setup": [
+    "sample save EVE EVE"
+   ],
+   "calls": [
+    {
+     "line": "sample delete EVE",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "error": "may not delete a saved sample"
+    },
+    {
+     "undoDepth": 0,
+     "afterError": true
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "line-agent-gesture",
+   "category": "doors",
+   "request": "(The agent runs the designer's line) Drag the node up.",
+   "calls": [
+    {
+     "line": "gesture [{\"op\":\"moveNodes\",\"args\":{\"ids\":[\"n2\"],\"dx\":0,\"dy\":8}}] -- Drag",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "error": "may not run a canvas gesture"
+    },
+    {
+     "undoDepth": 0,
+     "afterError": true
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "line-agent-kept-op",
+   "category": "doors",
+   "request": "(The agent runs the designer's line) Set the upper stem with the operation itself.",
+   "calls": [
+    {
+     "line": "edit setSystem case=upper values={\"stem\":90} -- Stem",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "error": "may not run setSystem"
+    },
+    {
+     "undoDepth": 0,
+     "afterError": true
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "line-agent-edit-no-why",
+   "category": "doors",
+   "request": "(The agent runs the designer's line) Make the n 640 units wide, without saying why.",
+   "calls": [
+    {
+     "line": "edit setWidth width=640",
+     "by": "agent"
+    }
+   ],
+   "expect": [
+    {
+     "error": "say why"
+    },
+    {
+     "undoDepth": 0,
+     "afterError": true
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
   }
  ]
 }
