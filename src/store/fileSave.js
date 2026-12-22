@@ -8,8 +8,13 @@ import { backgroundImageHashes } from '../core/backgroundImage.js';
 /** Whether a write reached the project's sources: a designspace, or a file in a UFO. @param {{ written: string[], removed?: string[] }} r */
 const touchesSources = ({ written, removed = [] }) => [...written, ...removed].some((p) => /\.ufo\/|\.designspace$/.test(p));
 
-/** What the first save after an open that found problems says. @param {number} n */
-const savedAsRead = (n) => `${n} problem${n === 1 ? '' : 's'} found on opening ${n === 1 ? 'is' : 'are'} now saved as read.`;
+/** @typedef {import('./openingReport.js').OpeningProblem} OpeningProblem */
+
+/** How many of the problems an open found are something it changed or left out. @param {OpeningProblem[]} problems */
+const alteredIn = (problems) => problems.filter((p) => p.altered).length;
+
+/** What the first save after such an open says. @param {number} n */
+const savedThatWay = (n) => `${n} thing${n === 1 ? '' : 's'} changed or left out on opening ${n === 1 ? 'is' : 'are'} now saved that way.`;
 
 /**
  * save, link, dirty and pendingHistory over a file service's store and session. hooks.beforeSave
@@ -27,8 +32,8 @@ export function saveState({ store, session, now, newSessionId, attachments, hook
   let freshFamily = false; // the open family was started with newFamily and has not been saved
   let fullNext = false; // the next save compares every file on disk (forceFull)
   // What the open found, and whether a save has written the sources since: the first that does says so (#737).
-  // The list is the open's own, so the count is the opening report's.
-  /** @typedef {{ problems: unknown[], written: boolean, told: boolean }} Found */
+  // The list is the open's own, which its later steps still add to, so it is counted when a save says it.
+  /** @typedef {{ problems: OpeningProblem[], written: boolean, told: boolean }} Found */
   /** @type {Found} */
   let found = { problems: [], written: false, told: false };
   /** What a quiet save wrote and no save has said yet. @type {Found[]} */
@@ -123,7 +128,7 @@ export function saveState({ store, session, now, newSessionId, attachments, hook
     if (wrote && !opened.written) { opened.written = true; due.push(opened); }
     if (!quiet) owed = owed.filter((f) => !due.includes(f));
     else if (found === opened || reloaded) owed = [...new Set([...owed, ...due])]; // not when another project opened meanwhile
-    const notices = quiet ? [] : due.filter((f) => f.problems.length && !f.told).map((f) => { f.told = true; return savedAsRead(f.problems.length); });
+    const notices = quiet ? [] : due.filter((f) => alteredIn(f.problems) && !f.told).map((f) => { f.told = true; return savedThatWay(alteredIn(f.problems)); });
     if (store.persisted && !(await store.persisted())) notices.push('The browser has not agreed to keep this data; download a zip to be safe.');
     if (notices.length) out.notice = notices.join(' ');
     return out;
@@ -146,7 +151,7 @@ export function saveState({ store, session, now, newSessionId, attachments, hook
     startOpen(fresh) { freshFamily = fresh; },
     /** After it loaded: its revision is the saved one, a new session id comes with the next save. @param {{ handle: any, name: string } | null} linkedTo */
     finishOpen(linkedTo) { savedRev = session.font.rev; linked = linkedTo; sessionId = null; found = { problems: [], written: false, told: false }; owed = []; },
-    /** What the open found, as its report lists it. @param {unknown[]} problems */
+    /** What the open found, as its report lists it. @param {OpeningProblem[]} problems */
     openFound(problems) { found.problems = problems; },
     /** Mark the current revision as saved (a font loaded from elsewhere). */
     markSaved() { savedRev = session.font.rev; },

@@ -167,14 +167,19 @@ export function createGridBar({ session, signal: parent }) {
       read();
       if (st.busy) return;
       st.busy = true;
+      let ofSave = ''; // what the save says is of the family it saved, and stands whether or not the new one is made
       try {
-        const saved = save ? await service().save() : null;
+        if (save) {
+          const family = session.font.familyName;
+          const { notice } = await service().save();
+          if (notice) ofSave = ` · ${family}: ${notice}`;
+        }
         const r = await service().newFamily({ familyName: st.form.family, master: st.form.master, unitsPerEm: st.form.upm, chars: st.form.chars, discard });
         st.form = null;
         st.preview = null;
-        st.message = `${r.opened}: ${r.created} glyph${r.created === 1 ? '' : 's'} in ${r.masters.join(', ')}. ${r.note}${saved?.notice ? ` ${saved.notice}` : ''}`;
+        st.message = `${r.opened}: ${r.created} glyph${r.created === 1 ? '' : 's'} in ${r.masters.join(', ')}. ${r.note}${ofSave}`;
       } catch (err) {
-        st.message = err.message;
+        st.message = `${err.message}${ofSave}`;
       } finally {
         st.busy = false;
       }
