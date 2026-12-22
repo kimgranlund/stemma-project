@@ -3,13 +3,18 @@
 
 import { CALLER_KINDS } from '../core/policy.js';
 import { ensureGlyphIds } from './project.js';
-import { makeCheckpoint, planRestore, checkpointScope } from './checkpoints.js';
+import { makeCheckpoint, planRestore, checkpointPath, checkpointScope } from './checkpoints.js';
 import { ulid } from '../core/ids.js';
 
 /** checkpoint, checkpoints and restore over a file service's store, session and save. */
 export function checkpointTools({ session, store, now, save, projectId, forceFull = () => {} }) {
   /** The last checkpoint a restore took, and the font it holds: every change makes a new font object. @type {{ font: any, name: string, taken: { checkpoint: string } } | null} */
   let safety = null;
+  /**
+   * The checkpoints whose save failed, by what was asked for and what they hold: the id each was given. One can be there
+   * all the same, or come with the next recovery, so the same one asked for again goes by its id (#889). @type {Map<string, string>}
+   */
+  const failed = new Map();
   const requireStore = (what) => { if (!store.readFiles) throw new Error(`${what}: this store cannot read project files.`); };
 
   async function readCheckpoints() {
@@ -26,10 +31,18 @@ export function checkpointTools({ session, store, now, save, projectId, forceFul
   async function checkpoint({ name, why = '' } = {}) {
     requireStore('checkpoint');
     ensureGlyphIds(session.font);
-    const { checkpoint: c, files } = await makeCheckpoint(session.font, { name, why, now: now(), id: ulid(now()) });
-    const r = await save({ extraFiles: files, quiet: true });
+    const { font } = session, asked = { name, why, now: now(), id: ulid(now()) };
+    let { checkpoint: c, files } = await makeCheckpoint(font, asked);
+    const key = JSON.stringify([projectId(), name, { ...c, id: null, name: null, t: null }]);
+    const before = failed.get(key);
+    if (before) ({ checkpoint: c, files } = await makeCheckpoint(font, { ...asked, id: before }));
+    const r = await save({ extraFiles: files, quiet: true }).catch((/** @type {any} */ err) => { failed.set(key, c.id); throw err; });
+    failed.delete(key);
+    // The save leaves a checkpoint file that is there as it is (project.js), so the answer is the one on disk.
+    const there = before ? (await store.readFiles({ projectId: projectId(), paths: [checkpointPath(before)] }).catch(() => []))[0]?.[1] : null;
+    if (there) c = JSON.parse(there);
     session.record({ tool: 'checkpoint', name: c.name });
-    return { checkpoint: c.name, id: c.id, glyphs: Object.keys(c.glyphs).length, saved: r.saved };
+    return { checkpoint: c.name, id: c.id, ...(before ? { t: c.t } : {}), glyphs: Object.keys(c.glyphs).length, saved: r.saved };
   }
 
   /** The project's checkpoints, oldest first. */

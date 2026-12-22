@@ -123,11 +123,15 @@ function bufferedFS(disk) {
   const pending = new Map();
   /** @type {Map<string, string | null>} */
   const seen = new Map();
+  /** @type {Array<[string, string | null]>} */
+  const done = [];
   const bytesOf = (/** @type {string | Uint8Array} */ d) => (typeof d === 'string' ? new TextEncoder().encode(d) : d);
   return {
     list: disk.list, rename: disk.rename, removeTree: disk.removeTree,
     /** Each file the sync read from disk, with its hash as read then (null: not there). */
     seen,
+    /** Each path flush has written or removed, also when it then failed, with the hash of what was written (null: removed). */
+    done,
     /** @param {string} p */
     async read(p) {
       if (pending.has(p)) { const d = pending.get(p); return d == null ? null : bytesOf(d); }
@@ -140,14 +144,11 @@ function bufferedFS(disk) {
     /** @param {string} p */
     async remove(p) { pending.set(p, null); },
     /**
-     * Write what was held, except the paths skip names; returns each path written or removed, with the hash
-     * of what was written (null: removed).
+     * Write what was held, except the paths skip names; returns done.
      * @param {(p: string) => boolean} [skip]
      * @returns {Promise<Array<[string, string | null]>>}
      */
     async flush(skip = () => false) {
-      /** @type {Array<[string, string | null]>} */
-      const done = [];
       for (const [p, d] of pending) { if (skip(p)) continue; await (d == null ? disk.remove(p) : disk.write(p, d)); done.push([p, d == null ? null : hashBytes(bytesOf(d))]); }
       pending.clear();
       return done;
@@ -169,7 +170,7 @@ function bufferedFS(disk) {
  * the last is a conflict. With none, the files Stemma changed are written; with any, nothing is. Then
  * link.reload reads the folder again, so the session, the store's copy and the baseline are the folder as
  * it is: a later save can never write this session's older copy of a file over a newer one.
- * A save that is refused, or whose reload fails, leaves the baseline saying what is in the folder: as it
+ * A save that is refused, that stops part way in the folder, or whose reload fails, leaves the baseline saying what is in the folder: as it
  * was, plus the files this save did write. The store's sync alone would record every file it meant to write.
  * @param {any} store
  * @param {{ list: (prefix?: string) => Promise<string[]>, write: (path: string, data: string) => Promise<void> }} mem the file system the store keeps its projects in
@@ -190,18 +191,26 @@ function linkingStore(store, mem, link) {
       const onDisk = new Map((await readFolder(handle)).map(([p, d]) => [p, hashBytes(d)]));
       const buffer = bufferedFS(handle);
       const r = await store.syncLinked({ projectId, linkedFS: buffer });
+      /** The baseline with what this save has written to the folder. */
+      const written = () => {
+        const state = { ...baseline };
+        for (const [p, h] of buffer.done) { if (h == null) delete state[p]; else state[p] = h; }
+        return state;
+      };
+      // A write that fails leaves the rest of the files for the next save, which would else take them for deleted there (#889).
+      const flush = (/** @type {((p: string) => boolean) | undefined} */ skip) => buffer.flush(skip).catch(async (err) => { await setBaseline(projectId, written()); throw err; });
       // The sync read each file it compares after the folder was read above. Where one changed in that
       // moment, the later reading is the one that counts, so such a file is compared like any other.
       for (const [p, h] of buffer.seen) { if (h == null) onDisk.delete(p); else onDisk.set(p, h); }
       const changed = [...new Set([...Object.keys(baseline), ...onDisk.keys()])].filter((p) => (onDisk.get(p) ?? null) !== (baseline[p] ?? null)).sort();
-      if (!link.reload) { await buffer.flush(); link.synced(); return r; } // the folder as openHost just made it
+      if (!link.reload) { await flush(); link.synced(); return r; } // the folder as openHost just made it
       // A folder without its manifest is not a project: reading it again would open it as a font to copy,
       // unlinked, so it is refused before anything is written, and the baseline stays as it was.
       if (!onDisk.has('stemma.json')) { await setBaseline(projectId, baseline); throw new Error(noProjectText(handle.root)); }
       if (!changed.length) {
         // The folder is as this session left it; a sync conflict then cannot be, and is refused all the same.
         if (r.conflicts.length) { await setBaseline(projectId, baseline); throw new Error(`Not saved to ${handle.root}: ${r.conflicts.join(', ')} changed on disk while this save ran, so nothing was written. Save again.`); }
-        await buffer.flush();
+        await flush();
         link.synced();
         return r;
       }
@@ -212,10 +221,8 @@ function linkingStore(store, mem, link) {
       const conflicts = [...new Set([...differs, ...r.conflicts.filter((/** @type {string} */ p) => !changed.includes(p))])].sort();
       // With no conflict, Stemma's own changes are written; a file changed on disk alone is left as it is there
       // (the sync would write the store's older copy back where the designer deleted a file).
-      const flushed = conflicts.length ? [] : await buffer.flush((p) => changed.includes(p));
-      const written = flushed.map(([p]) => p);
-      const state = { ...baseline };
-      for (const [p, h] of flushed) { if (h == null) delete state[p]; else state[p] = h; }
+      const flushed = conflicts.length ? [] : await flush((p) => changed.includes(p));
+      const state = written();
       await setBaseline(projectId, state);
       if (!conflicts.length) link.synced();
       let reloaded;
@@ -225,13 +232,13 @@ function linkingStore(store, mem, link) {
         // The store took the folder's files before one failed to parse, and lost its baseline with them.
         await setBaseline(projectId, state);
         await store.freeStorage().catch(() => {});
-        throw new Error(unreadText(handle.root, { changed, conflicts, written }, /** @type {Error} */ (err)));
+        throw new Error(unreadText(handle.root, { changed, conflicts, written: flushed.map(([p]) => p) }, /** @type {Error} */ (err)));
       }
       // Reading the folder again moved the store's older copy of the project to its trash (importFiles):
       // empty it, so a server that runs for days does not keep one copy per reload.
       await store.freeStorage().catch(() => {});
       if (conflicts.length) throw new Error(conflictText(handle.root, conflicts, reloaded));
-      return { ...r, written, conflicts: [], reloaded };
+      return { ...r, written: flushed.map(([p]) => p), conflicts: [], reloaded };
     },
   };
 }

@@ -31,7 +31,7 @@ import { guessCategory } from '../core/unicode.js';
 import { FIELD_HASH, PROJECT_FIELDS } from '../core/projectFields.js';
 
 export const objectPath = (hash) => `objects/${hash.slice(0, 2)}/${hash.slice(2)}.glif`;
-const checkpointPath = (id) => `history/checkpoints/${id}.json`;
+export const checkpointPath = (id) => `history/checkpoints/${id}.json`;
 const projectObjectPath = (hash) => `objects/${hash.slice(0, 2)}/${hash.slice(2)}.json`;
 
 /** The checkpoint format this Stemma writes; 1 (no version field) held glyphs only. */
