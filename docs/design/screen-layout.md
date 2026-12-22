@@ -154,7 +154,7 @@ The agent asks with its `ask` tool (CLI `ask {json}`): a question, 2 to 6 choice
 ## Decisions
 
 - **2026-12-22. An open menu is in front of everything on the page but a dialog or a popover (#754).** In a window about 900 px wide the File menu opened under the floating left pane: the menu had 10 and the panes 20, numbers set in different places. They are now names in one order ("What stands in front").
-  - **The View menu had the same fault for another reason.** The tool bar was centred with a `transform`, which kept its menu's place inside the bar, so the problem notice covered the menu's lower rows at any width, and so did a floating pane. The bar is now centred by its margins.
+  - **The View menu had the same fault for another reason.** The tool bar was centred with a `transform`, which kept its menu's place inside the bar, so the problem notice covered the menu's lower rows at any width, and so did a floating pane. The bar is now centred by its margins. In the split half that also lets it use the half's whole width before it wraps: in a 1600 px window it takes two rows there, where it took three.
   - **The View menu moves sideways to stay inside the canvas,** which cut its far end at 1280 px beside the right pane, and more in the split half.
   - **The File menu scrolls in a window too short for it.** The page does not scroll, so its last rows, the theme among them, could not be reached with a pointer at 420 px high.
   - **The notice stays behind a floating pane.** In front, it would cover the chat's message box. The bell in the header still counts the problem.
