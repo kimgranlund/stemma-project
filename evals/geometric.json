@@ -6972,6 +6972,27 @@
    ]
   },
   {
+   "id": "treatment-flow-start-node",
+   "category": "treatment",
+   "request": "Start the outer path of o at the next node in Bold alone, then fill the o with flowing lines.",
+   "glyph": "o",
+   "calls": [
+    "propose [{\"op\":\"setStartNode\",\"glyph\":\"o\",\"master\":\"Bold\",\"scope\":\"this\",\"args\":{\"id\":\"n5\"}}]",
+    "accept",
+    "apply fillLines o --count 2 --weight 6"
+   ],
+   "expect": [
+    {
+     "result": "applied",
+     "equals": false
+    },
+    {
+     "result": "skipped.0.reason",
+     "matches": "pair with the first master's from another start node in Bold, .*with setStartNode and renamePoints on that layer alone"
+    }
+   ]
+  },
+  {
    "id": "check-flow-on-intermediate",
    "category": "check",
    "request": "Fill the n with lines, give it its own drawing at weight 450 between Light and Bold, bake the lines in Light alone, then check it.",

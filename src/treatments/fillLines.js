@@ -19,7 +19,8 @@
 // The flow pattern (strands along a stroke) is in flowLines.js. The parameter is pattern, not
 // mode, because apply's --mode already says live or bake.
 
-import { newId, unitsPerEmOf, flattenPath } from '../core/model.js';
+import { newId, unitsPerEmOf, flattenPath, masterOfTarget } from '../core/model.js';
+import { pairingMismatch } from '../core/checks.js';
 import { polygonArea, pointInPolygon, polygonsCross, segmentsCross, round2 as round, sideOf } from '../core/geometry.js';
 import { inkOutline } from '../pathops/index.js';
 import { resolveLength } from './inkTrap.js';
@@ -214,6 +215,13 @@ function planFlow(layer, parts, { count, params, env, where, paths, flat, overla
     const ref = refLayer ? own.map((p) => refLayer.paths.find((/** @type {any} */ q) => q.id === p.id)) : own;
     if (ref.some((p) => !p)) return { ok: false, reason: `${layerName(layer, env)} does not have the paths ${where} has in the first master; make the layers compatible first` };
     const one = part.counters.length ? null : singleStroke(ref[0], upm);
+    // Strands that would run between other ends than the first master's, or blend into the far side, are refused (#727).
+    const single = !!one && 'caps' in one;
+    const turned = refLayer ? own.map((path, k) => pairedElsewhere(ref[k], path, single)) : [];
+    const sk = single ? null : skeletonOf(own, shape);
+    if (turned.some(Boolean) && (!sk || !readsAlike(ref, own, turned, sk, shape))) {
+      return { ok: false, reason: `the points of ${where} pair with the first master's ${turned.includes('reversed') ? 'the other way round' : turned.includes('start') ? 'from another start node' : 'by place but not by id'} in ${layerName(layer, env)}, so its strands may run between other ends; ${mendStart(layer, env, turned)}` };
+    }
     if (one && 'caps' in one) {
       const stroke = strokeOf(own[0]);
       const stem = strokeStem(stroke, one.caps);
@@ -221,7 +229,7 @@ function planFlow(layer, parts, { count, params, env, where, paths, flat, overla
       pieces.push({ stroke, caps: one.caps, stem: stem.stem, sign: part.sign, own: own[0], ref: ref[0] });
       continue;
     }
-    const sk = skeletonOf(own, shape);
+    if (!sk) continue;
     // A stroke with no counter that is neither one stroke nor a skeleton: its ends say more.
     if ('reason' in sk) return { ok: false, reason: `${one && 'reason' in one ? one.reason : sk.reason} in ${where}` };
     if (refLayer) {
@@ -266,6 +274,70 @@ function planFlow(layer, parts, { count, params, env, where, paths, flat, overla
   }
   const contours = lines.reduce((n, l) => n + l.length, 0);
   return { ok: true, pattern: 'flow', count, weight: round(w), inset: round(gap), stem: round(stem), contours, lines, replace: paths.map((/** @type {any} */ p) => p.id) };
+}
+
+/** @typedef {'start' | 'reversed' | 'ids' | null} Turned how a later layer's path pairs with the first master's: from another start, backwards, or as it is but for its ids */
+
+/**
+ * How a later layer's path pairs with the first master's, as its strands read it: a single stroke takes its ends by node
+ * id, so its points are put in the first master's id order; a skeleton reads the paths from their start, so there, and
+ * where the layer lacks an id, they pair by place. Null where they pair as they are, the points differ in number, or no
+ * start pairs their nodes and handles.
+ * @param {any} ref @param {any} path @param {boolean} single @returns {Turned}
+ */
+function pairedElsewhere(ref, path, single) {
+  if (path.points.length !== ref.points.length) return null;
+  const byPlace = pairing(ref, path);
+  if (!single) return byPlace;
+  const at = new Map(path.points.map((/** @type {any} */ p) => [p.id, p]));
+  const points = ref.points.map((/** @type {any} */ p) => at.get(p.id));
+  if (points.some((/** @type {any} */ p) => !p)) return byPlace;
+  return pairing(ref, { ...path, points }) ? byPlace ?? 'ids' : null;
+}
+
+/** pairingMismatch for paths whose nodes and handles may stand in another order, which only another start or the other way round pairs. @param {any} ref @param {any} path @returns {'start' | 'reversed' | null} */
+function pairing(ref, path) {
+  const kinds = (/** @type {any[]} */ list) => list.map((p) => (p.kind === 'node' ? 'n' : 'h')).join('');
+  const want = kinds(ref.points), have = kinds(path.points);
+  if (have === want) return pairingMismatch(ref, path);
+  const k = (have + have).indexOf(want);
+  if (k < 0) return [...have].reverse().join('').repeat(2).includes(want) ? 'reversed' : null;
+  // Turned so that they line up, the path may still fit better backwards.
+  return pairingMismatch(ref, startedAt(path, k)) === 'reversed' ? 'reversed' : 'start';
+}
+
+/** The path with its points from the k-th on. @param {any} path @param {number} k */
+const startedAt = (path, k) => ({ ...path, points: [...path.points.slice(k), ...path.points.slice(0, k)] });
+
+/**
+ * Whether a part's skeleton reads the same strokes, in the same order and direction, from the starts that pair with the
+ * first master's as from the ones its paths have: then the start changes nothing the strands follow, and they match.
+ * A counter's start counts too: it says which end of a wall a stroke's lines begin at where the wall goes round the counter (a P's bowl).
+ * @param {any[]} ref @param {any[]} own @param {Turned[]} turned
+ * @param {ReturnType<typeof skeletonOf>} now the part as it is read from its own starts @param {{ spacing: number, reach: number }} shape
+ */
+function readsAlike(ref, own, turned, now, shape) {
+  if ('reason' in now || turned.includes('reversed')) return false;
+  const right = own.map((path, k) => {
+    if (!turned[k]) return path;
+    const at = path.points.findIndex((/** @type {any} */ p, /** @type {number} */ i) => p.kind === 'node' && !pairing(ref[k], startedAt(path, i)));
+    return at < 0 ? null : startedAt(path, at);
+  });
+  if (right.some((path) => !path)) return false;
+  const then = skeletonOf(right, shape);
+  if ('reason' in then || signature(now) !== signature(then)) return false;
+  const near = (/** @type {Vec} */ p, /** @type {Vec} */ q) => Math.hypot(p.x - q.x, p.y - q.y) <= shape.reach;
+  return now.branches.every((/** @type {any} */ b, /** @type {number} */ i) => {
+    const c = then.branches[i];
+    return near(b.a[0], c.a[0]) && near(b.b[0], c.b[0]) && near(b.a[b.a.length - 1], c.a[c.a.length - 1]) && near(b.b[b.b.length - 1], c.b[c.b.length - 1]);
+  });
+}
+
+/** What mends the pairing on that layer alone; landmarks shows where a master's path should start, and reads no intermediate layer. @param {any} layer @param {any} env @param {Turned[]} turned */
+function mendStart(layer, env, turned) {
+  const moved = turned.some((t) => t && t !== 'ids'), target = env.layer ?? layer.masterId;
+  const ops = [...(turned.includes('reversed') ? ['reversePath'] : []), ...(moved ? ['setStartNode'] : []), 'renamePoints'];
+  return `give its path the first master's ${moved ? 'start node and point ids' : 'point ids'}, with ${ops.join(', ').replace(/, ([^,]*)$/, ' and $1')} on that layer alone (scope "this")${moved && masterOfTarget(target) === target ? '; landmarks shows where it should start' : ''}`;
 }
 
 /** A path's points, by id and type, in order. @param {any} path */
