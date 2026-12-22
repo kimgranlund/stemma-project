@@ -20,7 +20,9 @@ async function read(path) {
 function references(app, editorial) {
   const uses = new Map();
   function record(id, path, label, line) {
-    if (!uses.has(id)) uses.set(id, [{ path, label, line }]);
+    if (!uses.has(id)) uses.set(id, []);
+    const refs = uses.get(id);
+    if (!refs.some(r => r.path === path && r.line === line && r.label === label)) refs.push({ path, label, line });
   }
   function scan(sheet, path) {
     let selector = '';
@@ -121,12 +123,20 @@ function render({ group, id, owner, about, refs }) {
   description.firstChild.textContent = about;
   if (!refs.length) use.textContent = 'No direct use found';
   if (!refs.length || refs[0].path === guide) row.dataset.gap = '';
-  for (const { path, line, label } of refs) {
-    const file = path === guide ? 'Guide only' : path.split('/').at(-1);
+  let target = use;
+  for (const [i, { path, line, label }] of refs.entries()) {
+    if (i === 1 && group !== 'Icon') {
+      target = document.createElement('details');
+      const summary = document.createElement('summary');
+      summary.textContent = (refs.length - 1) + ' more ' + (refs.length === 2 ? 'reference' : 'references');
+      target.append(summary);
+      use.append(target);
+    }
+    const file = path === guide && refs[0].path === guide ? 'Guide only' : path.split('/').at(-1);
     const a = link('../' + path, file + (line ? ' · ' + line : ''));
     const detail = document.createElement('small');
     detail.textContent = label;
-    use.append(a, detail);
+    target.append(a, detail);
   }
   return row;
 }
@@ -167,7 +177,7 @@ export async function mountInventory(root) {
     </div>
     <div class="inventory-head" aria-hidden="true"><span>Name and source</span><span>Use and current value</span><span>Reference</span></div>
     <ul id="inventory-list" tabindex="0" aria-label="Foundation results"></ul>
-    <p class="note">Names link to their source. References come from editor styles, material aliases, selected markup, panel definitions and guide styles. Check gaps in the editor before removing anything.</p>
+    <p class="note">Names link to their source. Expand a reference for other uses in app.css, material aliases and guide.css. Icon uses come from selected markup and panel definitions. Check gaps in the editor before removing anything.</p>
     <h3>Scenes and panes</h3>
     <p>Each link opens a sample of one detail from that surface. The <a href="../src/ui/uiManifest.js">UI manifest</a> lists scenes and panes separately, even when their names match.</p>`;
   const search = root.querySelector('input');

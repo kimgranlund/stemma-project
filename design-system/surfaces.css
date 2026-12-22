@@ -1,0 +1,45 @@
+#surfaces .surface-columns {
+  display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: var(--page-inset); margin-top: var(--gap-groups); font-size: var(--text-read);
+}
+#surfaces .surface-scene {
+  --left-pane: min(41%, var(--pane-left));
+  display: block; isolation: isolate; overflow: hidden; height: var(--scroll-md); min-height: 280px;
+  border: var(--border) solid var(--ground-edge); background: var(--bg); font: var(--text-ui)/var(--line-ui) system-ui, sans-serif;
+}
+#surfaces .surface-scene [hidden] { display: none; }
+#surfaces .stage { touch-action: auto; }
+#surfaces .left-pane {
+  left: 0; height: 100%; padding: var(--gap-groups) var(--text-edge); gap: var(--gap-fields);
+}
+#surfaces .left-pane .pane-row { flex-wrap: wrap; }
+#surfaces .decision {
+  position: absolute; bottom: var(--gap-groups); right: var(--gap-groups); margin: 0;
+  max-width: 52%; border-radius: var(--radius-card); font-size: var(--text-read);
+}
+#surfaces .decision button {
+  margin-top: var(--gap-fields);
+  --button-face: var(--button-face-active); --button-edge: var(--button-edge-active);
+}
+#surfaces .menu-items { left: auto; top: var(--gap-groups); right: var(--gap-groups); }
+#surfaces .surface-scrim { position: absolute; inset: 0; z-index: var(--z-menu); background: var(--overlay-backdrop); }
+#surfaces .cmdk {
+  position: absolute; z-index: var(--z-menu); top: 50%; left: 50%; transform: translate(-50%, -50%);
+  width: min(var(--palette-w), 84%); margin: 0; overflow: hidden;
+}
+#surfaces .surface-actions, #surfaces .surface-actions label {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-fields);
+}
+#surfaces .surface-actions { margin-block: var(--gap-groups); }
+#surfaces [data-copy-layer] { margin-inline-start: auto; }
+#surfaces h3 { font-size: 2rem; line-height: 1.1; letter-spacing: -.035em; margin-block: var(--gap-fields); }
+#surfaces .surface-note { max-width: 56ch; font-size: 1.2rem; }
+#surfaces dl { margin-block: var(--gap-groups); border-bottom: var(--border) solid var(--ground-edge); }
+#surfaces dl > div { display: grid; grid-template-columns: 5ch 1fr; gap: var(--gap-fields); border-top: var(--border) solid var(--ground-edge); padding-block: var(--gap-fields); }
+#surfaces dd { min-width: 0; margin: 0; }
+#surfaces dd code { display: block; }
+#surfaces dd code:last-child, #surfaces dt { color: var(--muted); }
+#surfaces details { margin: 0; }
+@media (max-width: 60rem) {
+  #surfaces .surface-columns { grid-template-columns: minmax(0, 1fr); }
+}

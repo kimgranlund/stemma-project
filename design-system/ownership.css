@@ -1,0 +1,47 @@
+#owner-demo { container-type: inline-size; }
+.owner-tools, .owner-tools label, .owner-scene > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--gap-grouped) var(--gap-groups);
+  font-size: var(--text-read);
+}
+.owner-tools { padding-block: var(--gap-fields); border-top: var(--border) solid var(--ground-edge); }
+.owner-tools label { gap: var(--gap-grouped); }
+.owner-tools button:last-child, #owner-status { margin-inline-start: auto; }
+.owner-tools .cases button { margin: 0; }
+.owner-pair, .owner-story, .owner-numbers, .owner-bindings > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gap-fields);
+}
+.owner-scene { background: var(--bg); color: var(--ink); }
+.owner-scene > div { padding: var(--panel-inset); }
+.owner-scene span, .owner-scene b { font-weight: 600; }
+.owner-scene b { margin-inline-start: auto; }
+.owner-scene svg { display: block; width: 100%; }
+.owner-mono svg { filter: grayscale(1); }
+.owner-rings { pointer-events: none; fill: none; stroke: var(--ink); stroke-width: 1.5; }
+.owner-numbers {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding-block: var(--gap-groups);
+  border-block: var(--border) solid var(--ground-edge);
+}
+.owner-numbers span { font-size: var(--text-read); color: var(--muted); }
+.owner-numbers strong { display: block; font-weight: 550; font-size: clamp(1.7rem, 2.7cqi, 2.5rem); letter-spacing: -.04em; line-height: 1.25; }
+.owner-story { margin-top: var(--page-inset); gap: var(--page-inset); }
+.owner-story h3 { font-size: 1.55rem; }
+.owner-story p, .owner-bindings p { margin-top: var(--gap-grouped); max-width: 64ch; }
+.owner-bindings > div { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: var(--gap-fields); }
+.owner-bindings > div > div { display: grid; gap: var(--gap-grouped); border-left: var(--composite-edge) solid var(--ground-edge); padding-left: var(--gap-fields); }
+.owner-bindings a { color: var(--accent-text); }
+@container (max-width: 60rem) {
+  .owner-tools button:last-child { margin-inline-start: 0; }
+  .owner-numbers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .owner-story, .owner-bindings > div { grid-template-columns: minmax(0, 1fr); }
+}
+@container (max-width: 46rem) {
+  .owner-pair { grid-template-columns: minmax(0, 1fr); }
+  .owner-scene > div { padding: var(--gap-fields); gap: var(--gap-grouped); }
+  .owner-tools .cases { gap: var(--gap-fields); }
+}

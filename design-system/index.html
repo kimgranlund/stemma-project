@@ -19,6 +19,9 @@
   <link rel="stylesheet" href="identity.css">
   <link rel="stylesheet" href="kit.css">
   <link rel="stylesheet" href="materials.css">
+  <link rel="stylesheet" href="ownership.css">
+  <link rel="stylesheet" href="surfaces.css">
+  <link rel="stylesheet" href="geometry.css">
   <script type="module" src="guide.js"></script>
 </head>
 <body id="top">
@@ -26,7 +29,7 @@
     <div class="wrap">
       <a class="name" href="#top">Stemma</a>
       <nav aria-label="On this page">
-        <a href="#proposal">Proposal</a><a href="#type-tools">Type tools</a><a href="#colour">Colour</a><a href="#type">Type &amp; space</a>
+        <a href="#proposal">Proposal</a><a href="#type-tools">Type tools</a><a href="#colour">Colour</a><a href="#ownership">Ownership</a><a href="#surfaces">Surfaces</a><a href="#type">Type &amp; space</a>
         <a href="#kit">Library</a><a href="#controls">Controls</a><a href="#coordinates">Coordinates</a><a href="#inventory">Inventory</a><a href="#evidence">Evidence</a><a href="#identity">Identity</a><a href="#materials">Materials</a><a href="#origins">Origins</a>
       </nav>
       <label>Theme <select id="theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
@@ -145,6 +148,26 @@
       </div>
     </section>
 
+    <section id="ownership" aria-labelledby="ownership-title">
+      <div class="kicker">02.1 / Foundations</div>
+      <div class="heading">
+        <h2 id="ownership-title">Who selected the point?</h2>
+        <p>Compare the same Bold n in two sessions. Can you tell who selected the point when the colour disappears?</p>
+      </div>
+      <div id="owner-demo"></div>
+      <div class="sources"><a href="#trace">Contrast on canvas</a><a href="#surfaces">Inspect the layers</a><a href="#geometry">Measure the field</a><a href="../src/canvas/render.js">Renderer</a><a href="../src/app.css">Mark styles</a><a href="../src/ui/uiColors.js">Colour rules</a><a href="ownership-check.mjs">Proof checks</a></div>
+    </section>
+
+    <section id="surfaces" aria-labelledby="surfaces-title">
+      <div class="kicker">02.2 / Foundations</div>
+      <div class="heading">
+        <h2 id="surfaces-title">Inspect the layers</h2>
+        <p>Follow the shoulder from the canvas to the command palette. Look at the edge that separates each surface from the one below.</p>
+      </div>
+      <div id="surface-demo"></div>
+      <div class="sources"><a href="#geometry">Field geometry</a><a href="../src/ui/uiMaterial.js">Material roles</a><a href="surfaces-check.mjs">Layer checks</a></div>
+    </section>
+
     <section id="type" class="chapter">
       <div><div class="kicker">03 / Foundations</div><h2>Type &amp; space</h2></div>
       <div>
@@ -153,7 +176,7 @@
         <div class="spec"><span>Chat</span><span class="sample" id="reading">Raise the shoulder by 60 units.</span><code></code></div>
         <div class="spec"><span>Command</span><code class="sample" id="command">check all</code><code></code></div>
         <p>The <b data-token="--n"></b> root sets the proportions. The <b data-token="--slot"></b> slot with <b data-token="--inset"></b> above and below gives the standard control its <b data-token="--control-h"></b> height. A change in text size can leave the button’s footprint intact.</p>
-        <div class="sources"><a href="../src/ui/uiGeometry.js">Geometry</a><a href="../src/tokens.css">Generated values</a></div>
+        <div class="sources"><a href="#geometry">Measure a field</a><a href="../src/ui/uiGeometry.js">Geometry</a><a href="../src/tokens.css">Generated values</a></div>
       </div>
     </section>
 
@@ -223,7 +246,8 @@
         <p>Selection and pinned Info start on the same point in independent sessions. Compare what each keeps when you leave Y blank.</p>
       </div>
       <div id="coordinate-demo"></div>
-      <div class="sources"><a href="../src/ui/inspector.js">Selection</a><a href="../src/ui/infoPanel.js">Pinned Info</a><a href="../src/app.css">Field styles</a><a href="./coordinate-check.mjs">Editing checks</a></div>
+      <div id="geometry"></div>
+      <div class="sources"><a href="../src/ui/inspector.js">Selection</a><a href="../src/ui/infoPanel.js">Pinned Info</a><a href="../src/app.css">Field styles</a><a href="./coordinate-check.mjs">Editing checks</a><a href="geometry-check.mjs">Geometry checks</a></div>
     </section>
 
     <section id="inventory" aria-labelledby="inventory-title">

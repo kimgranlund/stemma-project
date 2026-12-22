@@ -1,0 +1,60 @@
+#geometry {
+  container-type: inline-size;
+  margin-top: var(--page-inset);
+  padding-block-start: var(--gap-groups);
+  border-top: var(--border) solid var(--ground-edge);
+  font-size: var(--text-read);
+  scroll-margin-top: var(--page-inset);
+}
+#geometry h4 { font-size: 1.18rem; margin: 0 0 var(--gap-fields); }
+#geometry h3 { font-size: 1.65rem; }
+.geo-top, .geo-top label, .geo-diagram > div, .geo-icon {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-fields) var(--gap-groups);
+  flex-wrap: wrap;
+}
+.geo-top { margin-block: var(--gap-groups); }
+.geo-top h3, .geo-top label + label { margin-inline-end: auto; }
+.geo-top label { gap: var(--gap-grouped); }
+.geo-top .cases { gap: var(--gap-grouped) var(--gap-fields); }
+#geometry p { max-width: 80ch; }
+.geo-pair { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--gap-groups); }
+.geo-pair > div { padding: var(--panel-inset); border: var(--border) solid var(--ground-edge); border-radius: var(--radius-card); }
+.geo-diagram svg {
+  display: block;
+  width: 100%;
+  background: var(--recessed-face);
+  font: var(--text-ui) system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.geo-text { fill: var(--ink); }
+.geo-dim { font: 7px ui-monospace, monospace; fill: var(--ink); }
+.geo-diagram > div { margin-block: var(--gap-fields); font: var(--text-code)/var(--line-code) ui-monospace, monospace; }
+.geo-diagram p, .geo-help { color: var(--muted); margin-bottom: var(--gap-fields); }
+#geometry .geo-help { margin-block: var(--gap-groups) var(--page-inset); }
+.geo-window {
+  display: grid;
+  position: relative;
+  height: var(--thumb-md);
+  margin-bottom: var(--gap-fields);
+  outline: var(--border) solid var(--ground-edge);
+}
+.geo-window i { background: var(--ground-face); }
+.geo-window i:first-child { background: var(--line-strong); }
+.geo-window i:nth-child(3) { background: var(--recessed-face); border-inline: var(--border) solid var(--ground-edge); }
+.geo-window[data-fit="float"] i:nth-child(2) {
+  position: absolute;
+  inset-block: var(--gap-grouped);
+  inset-inline-start: var(--geo-start);
+  width: var(--geo-left);
+  background: var(--overlay-face);
+  border: var(--border) solid var(--overlay-edge);
+  box-shadow: var(--overlay-shadow-floating);
+}
+.geo-icon { flex-wrap: nowrap; margin-block: var(--gap-fields); }
+.geo-icon span { flex-shrink: 0; }
+@container (max-width: 660px) {
+  .geo-pair { grid-template-columns: minmax(0,1fr); }
+  .geo-pair > div { padding: var(--gap-fields); }
+}

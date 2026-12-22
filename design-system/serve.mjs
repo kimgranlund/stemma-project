@@ -13,6 +13,7 @@ export const runtime = [
   'type-tools.js', 'type-tools.css', 'tool-catalog.js', 'tool-studies.js',
   'font-entries.js', 'outline-entries.js', 'balance-entries.js',
   'inspect.js', 'inspect.css', 'trace.js', 'trace.css', 'inventory.js', 'inventory.css',
+  'geometry.js', 'geometry.css', 'surfaces.js', 'surfaces.css', 'ownership.js', 'ownership.css',
   'materials.js', 'plates.js', 'materials.css', 'kit.js', 'kit.css',
   'coordinates.js', 'coordinates.css', 'evidence.js', 'evidence.css',
 ];

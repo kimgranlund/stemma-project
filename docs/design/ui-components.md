@@ -100,6 +100,8 @@ The skill's other patterns (listbox, combobox, slider, dialog, tooltip…) have 
 
 ## Decisions
 
+- **2026-12-22. Follow one point across the foundations.** Draw the same selection in two sample sessions in the [ownership study](../../design-system/ownership.js). Show the proposed move independently because its dashes describe an edit. Keep owner labels and rings experimental, especially at small scales where rings collide. Use the editor’s accepted distance exceptions. Compare [frozen surfaces](../../design-system/surfaces.js) with live editor styles and derive [field drawings](../../design-system/geometry.js) from the mounted controls. Keep the palette, hit tests and selection behaviour unchanged.
+
 - **2026-12-22. Compare a component across its hosts.** The [library](../../design-system/kit.js) follows Noise’s arrangement by host and state. Reuse the editor field mounts, decision cards and guide toolbar specimen. A link names a starting example because a typed draft can contain arbitrary project data. Preserve the observed difference between clearing Y in Selection and in pinned Info. The [checks](../../design-system/kit-check.mjs) compare the stored coordinate and the next Undo in both places.
 
 - **2026-12-22. Make the proposal printable as a study.** [Sixty units](../../design-system/materials.js) runs the same edit as the proposal chapter in its own sample session. Match the applied points by ID and verify Undo before drawing. The [six treatments](../../design-system/plates.js) share one timeline so changes of crop and stock keep the chosen frame. The guide labels them as studies. Editor surfaces and the approved signature retain their own rules.
