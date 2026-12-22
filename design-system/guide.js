@@ -2,6 +2,7 @@
 import { mountSurfaces } from './surfaces.js';
 import { mountGeometry } from './geometry.js';
 import { mountOwnership } from './ownership.js';
+import { mountAccents } from './accents.js';
 import { mountAlternates } from './alternates.js';
 import { mountKerning } from './kerning.js';
 import { mountSpacing } from './spacing.js';
@@ -83,6 +84,7 @@ mountKeys(el('#keys'));
 mountSpacing(el('#spacing'));
 mountKerning(el('#kerning'));
 mountAlternates(el('#alternates'));
+mountAccents(el('#accents'));
 mountMaterials(el('#press'));
 // Reloading can cancel one source read. Keep the other examples usable if a source is missing.
 async function loadSource(selector, mount) {

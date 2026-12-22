@@ -37,6 +37,7 @@ The last command prints the commit and a command to serve the result. Run that c
 | What gets stored after Tab? | [Coordinates](index.html#coordinates) | [Selection](../src/ui/inspector.js), [Info](../src/ui/infoPanel.js) | Compare blank, incomplete and explicit zero edits in independent sessions |
 | What happens if I delete a zero pair? | [Kerning](./?kerning=zero#kerning) | [Kerning pane](../src/ui/panels/kerning.js), [Proof](../src/ui/sceneViews.js) | Delete v o, hide kerning and undo the deletion |
 | Which o changed the first gap? | [Alternates](./?alternates=class.2#alternates) | [Trace](../src/core/alternates.js), [Proof](../src/ui/sceneViews.js) | Change Applies, set the rule and compare origins with kerning off |
+| Does the accent follow its base? | [Accents](./?accents=moved.bold#accents) | [Components pane](../src/ui/panels/components.js), [placement](../src/ops/component.js) | Compare top and _top in both masters and undo one move |
 | Where is a value used? | [Inventory](index.html#inventory) | [Manifest](../src/ui/uiManifest.js), [reference scan](inventory.js) | Search by token or use and inspect the source |
 | How do I use the Stemma mark? | [Logo and wordmark](index.html#identity) | [Two peaks](identity.js), [decision](../docs/design/ui-components.md) | [Rendered sizes and SVG downloads](identity-check.mjs) |
 | What can carry into an identity? | [Origins](index.html#origins) | [Layout](../docs/design/screen-layout.md), [colour](../docs/design/ui-colors.md), [Noise study](../docs/design/noise-ui-study.md) | Check original scope before reusing a visual choice |
@@ -106,6 +107,14 @@ Compare [zero](./?kerning=zero#kerning), [deleted](./?kerning=delete#kerning) an
 [Start without a rule](./?alternates=start.2#alternates) to build the mapping. Enter v o, fill from the .ss01 suffix and set the rule. The Trace text field is local to the pane. Clear it to follow the proof again. Loading an example replaces local edits. Links carry the loaded example and position. Undo in the repeat example restores the first rule and then removes it.
 
 The [guide checks](alternates-check.mjs) exercise selection, drafts, links and focus. The [editor comparison](alternates-host-check.mjs) follows eleven states through the actual Alternates pane and Proof scene. This covers the editor’s simulation. Exported fonts need their own verification.
+
+## Component anchors
+
+[Start with aligned accents](./?accents=start.bold#accents). In both copies of ó, acutecomb starts at the top anchor of o. One binding stays live, the other uses that position once. The [sample](accent-sample.js) creates two temporary fonts before starting their separate histories.
+
+[Move the base in Bold](./?accents=moved.bold#accents) or [move it in both masters and inspect Light](./?accents=both.light#accents). The proof shows the composite even when a pane visits a source. Fields target Bold. All masters extends the next offset edit by the same amount in each master. Decompose converts the selected placement to outlines in every master. Undo can restore its anchor. Links carry the loaded preset and proof master. Reset both clears the samples.
+
+[Guide checks](accents-check.mjs) cover focus, guides, independent edits, decomposition, narrow layouts and links. [Editor checks](accents-host-check.mjs) compare both bindings with the editor, including offset drafts, source visits, placement geometry and the refusal to move a live accent directly.
 
 ## Type tools
 
