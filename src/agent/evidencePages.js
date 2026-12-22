@@ -83,7 +83,11 @@ export function createEvidencePages(registry, collection, { revisions, produce }
       if (!['find', 'compare'].includes(request.intent)) {
         return problem(schema, 'unsupported-intent', 'request.intent', 'Choose find or compare for observed details.');
       }
-      for (const s of request.subjects ?? []) if (s.kind === 'sequence') evidenceName(s.value);
+      // Subject sequences come from the caller rather than source metadata.
+      // Preserve script controls and whitespace without admitting pasted paths.
+      for (const s of request.subjects ?? []) if (s.kind === 'sequence' && /[\\/]/.test(s.value)) {
+        return problem(schema, 'invalid-request', 'request.subjects', 'Choose an individual character or a shaped sequence.');
+      }
     } catch {
       return problem(schema, 'invalid-request', 'request', 'Supply a valid normalized reference request.');
     }

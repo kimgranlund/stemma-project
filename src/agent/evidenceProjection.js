@@ -17,11 +17,25 @@ function requireEvidence(value) {
   if (!value) throw new Error('Unresolved citation. Repeat the search.');
 }
 
-// IDs come from the approved manifest. Never copy a path into the default answer.
+// Manifest ids can contain arbitrary text. Only public, opaque tokens
+// belong in a compact answer. Keep the original values for inspection.
 /** @param {string} value */
 export function evidenceName(value) {
-  requireEvidence(typeof value === 'string' && !/(?:^|[\s:])(?:~?\/|\.\.?\/)|\\|[\r\n]/.test(value));
+  requireEvidence(typeof value === 'string' && value !== '.' && value !== '..' && /^[\p{L}\p{M}\p{N}\p{S}._:-]+$/u.test(value));
   return value;
+}
+
+// The specimen extractor's record/panel-N/gN format is an address, not
+// three free-text fields. Match all three against the pinned locator.
+/** @param {any} row */
+function occurrence(row) {
+  const { id, locator } = row;
+  if (locator.kind === 'image' && id === locator.recordId + '/' + locator.glyphId &&
+      /^panel-\d+\/g\d+$/.test(locator.glyphId) && locator.glyphId.startsWith(locator.panelId + '/')) {
+    evidenceName(locator.recordId);
+    return id;
+  }
+  return evidenceName(id);
 }
 
 /** @param {any[]} rows */
@@ -52,7 +66,7 @@ function witness(row, w) {
     ...(position === undefined ? {} : { position }) };
   const m = r.measurement;
   if (!m) return result;
-  const method = evidenceName(r.method), version = evidenceName(r.methodVersion);
+  const method = r.method.split(' ').map(evidenceName).join(' '), version = evidenceName(r.methodVersion);
   const measurement = concept === 'specimen:ball-terminal'
     ? { kind: 'ballToStroke', value: m.diameter / m.stroke, unit: 'ratio', method, version }
     : { kind: 'linePitch', value: m.pitch, unit: m.unit, method, version };
@@ -81,7 +95,7 @@ export function evidenceGroup(citations, rows, index, characters) {
     requireEvidence(row.id === occurrenceId && row.sourceId === sourceId);
     checkIdentity(row, subject);
     return { ...(characters ? { subject } : { digit: subject.value }),
-      sourceId: evidenceName(sourceId), occurrenceId: evidenceName(occurrenceId), locatorId: slot.locatorId,
+      sourceId: evidenceName(sourceId), occurrenceId: occurrence(row), locatorId: slot.locatorId,
       ...status(row.identity.at(-1), identityRevision),
       witnesses: witnesses.map((/** @type {any} */ w) => witness(row, w)) };
   });

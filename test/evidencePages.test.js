@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createEvidencePages } from '../src/agent/evidencePages.js';
+import { evidenceGroup, evidenceIndex } from '../src/agent/evidenceProjection.js';
 import { createNumeralRegistry } from '../src/agent/numeralRegistry.js';
 import { createProjectStore } from '../src/store/store.js';
 import { createMemoryFS } from '../src/store/fs.js';
@@ -280,7 +281,26 @@ test('reject stale witness pointers, invalid bindings, raw host errors and path-
   host.produce = async () => { throw new Error(sensitive); };
   const failed = await service().page(find);
   assert.ok(failed.diagnostic && !JSON.stringify(failed).includes(sensitive));
-  const { service: hidden } = await setup([makeRow(1, { id: sensitive })]);
-  const ans = await hidden().page(find);
-  assert.ok(ans.diagnostic && !JSON.stringify(ans).includes(sensitive));
+  for (const id of [sensitive, 'private/fixture.png', 'source=/private/hidden.png', 'This is only a private note.']) {
+    const { service: hidden } = await setup([makeRow(1, { id })]);
+    const ans = await hidden().page(find);
+    assert.ok(ans.diagnostic && !JSON.stringify(ans).includes(id));
+  }
+});
+
+test('a structured specimen address must agree with its approved image locator', () => {
+  const row = makeRow(0, { id: 'sheet-a/panel-1/g2' });
+  row.locator = { kind: 'image', recordId: 'sheet-a', panelId: 'panel-1', glyphId: 'panel-1/g2' };
+  const project = () => evidenceGroup([citation(row)], [row], evidenceIndex([row]), false);
+  assert.equal(project().hits[0].occurrenceId, row.id);
+  row.locator.glyphId = 'panel-1/g1';
+  assert.throws(project);
+  row.locator.glyphId = 'panel-1/g2';
+  row.sourceId = 'source/path';
+  assert.throws(project);
+  row.sourceId = 's';
+  row.claims[0].partId = 'private prose';
+  const c = citation(row);
+  c.witnesses[0].partId = row.claims[0].partId;
+  assert.throws(() => evidenceGroup([c], [row], evidenceIndex([row]), false));
 });

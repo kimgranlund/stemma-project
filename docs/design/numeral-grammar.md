@@ -138,6 +138,8 @@ The host creates [a local page service](../../src/agent/evidencePages.js) for on
 
 Call `page(request, { mode, limit, cursor })` for a compact answer. The service rechecks the registry's generation after asynchronous work and validates the whole envelope before delivery. Each page reconstructs a disposable [occurrence index](../../src/agent/evidenceProjection.js) from the pinned row order. A cursor holds a local binding, offset and digest of the ordered proof. Presentation and session ids stay out of permanent citations. A successful continuation consumes the token. The oldest of 64 outstanding tokens expires first. On expiry or a changed result, repeat the original search.
 
+Supply public opaque identifiers. The projection refuses paths or prose in id fields. The extractor’s structured record, panel and glyph address is allowed only when it matches the pinned image locator.
+
 Resolve an occurrence using `inspect(snapshot, occurrenceId)`. The locator and instance references link the hit to the complete row under that snapshot. Request preview pixels explicitly with `{ preview: true }`. A denied preview leaves the metadata available while the underlying approval remains current. `exportCollection(snapshot)` separately checks redistribution. `define(concept)` reads one canonical id. None of these local calls adds a model tool or modifies the project.
 
 ## Compatibility and verification
