@@ -231,7 +231,7 @@ export function mountInspector() {
   // Keep the chosen theme, proposal and draft coordinates on in-page specimen links.
   document.addEventListener('click', event => {
     const link = event.target.closest('a[href^="?control="]');
-    if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    if (!link || link.closest('#evidence') || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     const [key, variant] = new URL(link.href).searchParams.get('control').split('.');
     event.preventDefault();
     clear();

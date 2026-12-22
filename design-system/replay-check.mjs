@@ -106,6 +106,11 @@ export async function checkReplay(browser, base, sha) {
     await page.press('#variants [data-state=ended]', 'Enter');
     await page.press('#control-link', 'Enter');
     const link = await page.evaluate(() => window.copied);
+    // A different valid example would load successfully but contradict the review record.
+    const entries = page.locator('#evidence [data-scope~=replay]');
+    assert.equal(await entries.getByRole('link', { name: 'Move before Apply' }).evaluate(a => a.href), proposal);
+    const simulated = entries.filter({ hasText: 'Simulated reply' });
+    assert.equal(await simulated.getByRole('link', { name: 'Changed glyph' }).evaluate(a => a.href), link);
     await checkLinks(page, base, sha);
     return link;
   });

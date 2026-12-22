@@ -5,13 +5,8 @@ import { tmpdir } from 'node:os';
 import { join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildPreview } from '../scripts/build-preview.mjs';
-import { snapshot } from './serve.mjs';
+import { runtime, snapshot } from './serve.mjs';
 
-const runtime = [
-  'index.html', 'guide.js', 'guide.css', 'cell.js', 'specimens.js', 'review.js',
-  'inspect.js', 'inspect.css', 'trace.js', 'trace.css', 'inventory.js', 'inventory.css',
-  'coordinates.js', 'coordinates.css', 'evidence.js', 'evidence.css',
-];
 const git = (...args) => execFileSync('git', args, { maxBuffer: 64 * 1024 * 1024 });
 
 function pinSources(text, tree, sha) {

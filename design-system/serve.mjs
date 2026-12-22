@@ -8,6 +8,11 @@ import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { KEY_PATTERN } from '../scripts/build-preview.mjs';
 
+export const runtime = [
+  'index.html', 'guide.js', 'guide.css', 'cell.js', 'specimens.js', 'review.js',
+  'inspect.js', 'inspect.css', 'trace.js', 'trace.css', 'inventory.js', 'inventory.css',
+  'coordinates.js', 'coordinates.css', 'evidence.js', 'evidence.css',
+];
 const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.mjs': 'text/javascript',
   '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png' };
 
@@ -18,12 +23,15 @@ export function snapshot(site) {
     for (const entry of readdirSync(join(site, folder), { withFileTypes: true })) {
       const name = folder + entry.name;
       if (entry.isDirectory()) { collect(name + '/'); continue; }
-      if (!entry.isFile() || !/^(?:src\/|design-system\/[\w-]+\.(?:html|js|css)$|index\.html$|preview\.json$|replay\/[\w-]+\.sse$)/.test(name)) {
+      const guide = name.startsWith('design-system/') && runtime.includes(name.slice('design-system/'.length));
+      const editor = /^(?:src\/(?:[\w.-]+\/)*(?:[\w.-]+\.(?:js|mjs|css|json|svg)|LICENSE)|index\.html|preview\.json|replay\/[\w-]+\.sse)$/.test(name);
+      if (!entry.isFile() || (!guide && !editor)) {
         throw new Error('Unexpected review file ' + name);
       }
       const bytes = readFileSync(join(site, name));
       // The editor has two comments illustrating path shortening with a fictitious /Users/me/Work path.
-      const text = bytes.toString().replaceAll('/Users/me/Work/', '');
+      const sample = name === 'src/agent/scriptCommitted.js' || name === 'src/core/shortPaths.js';
+      const text = sample ? bytes.toString().replaceAll('/Users/me/Work/', '') : bytes.toString();
       if (KEY_PATTERN.test(text) || /\/(?:Users|home)\/|[A-Z]:\\Users\\|file:\/\/\//.test(text)) {
         throw new Error('Private path or key in ' + name);
       }
@@ -40,7 +48,10 @@ export async function serve(dir, port = 0) {
   const { sha, builtAt } = JSON.parse(files.get('preview.json'));
   if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error('Invalid preview revision');
   const path = join(dir, 'checked.json');
-  const record = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : null;
+  let record;
+  if (existsSync(path)) {
+    try { record = JSON.parse(readFileSync(path, 'utf8')); } catch { /* An unreadable result gives no evidence. */ }
+  }
   let status = { state: 'unverified', sha, builtAt };
   if (record) {
     const same = sha === record.sha && builtAt === record.builtAt && isDeepStrictEqual(hashes, record.hashes);

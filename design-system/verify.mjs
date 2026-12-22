@@ -1,5 +1,6 @@
 // Check the exact snapshot before recording either engine. No checkout or previous result is served.
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium, webkit } from 'playwright';
@@ -7,6 +8,8 @@ import { build } from './build.mjs';
 import { serve, snapshot } from './serve.mjs';
 import { checkReplay } from './replay-check.mjs';
 
+// The runner and its assertions should describe the same commit as the archived guide.
+execFileSync('git', ['diff', '--exit-code', 'HEAD', '--', 'design-system', 'scripts/build-preview.mjs']);
 const { dir, sha, builtAt, hashes } = await build();
 const record = { sha, builtAt, hashes, browsers: {} };
 const engines = { Chromium: chromium, WebKit: webkit };
@@ -59,6 +62,9 @@ try {
   writeFileSync(extra, 'Unintended source');
   assert.throws(() => snapshot(site), /Unexpected review file/);
   unlinkSync(extra);
+  writeFileSync(asset, '/* /home/reviewer/private */');
+  assert.throws(() => snapshot(site), /Private path/);
+  writeFileSync(asset, original);
   await run(async (browser, name, base) => {
     const page = await browser.newPage({ viewport: { width: 320, height: 840 } });
     page.setDefaultTimeout(8000);
@@ -69,6 +75,7 @@ try {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
     await page.selectOption('#review-filter', 'simulated');
     assert.equal(await page.locator('#evidence article:visible').count(), 1);
+    await page.selectOption('#theme', 'dark');
     await page.click('#evidence article:visible h3 a');
     await page.waitForSelector('#specimen [data-agent-mark=ended]');
     assert.equal(await page.innerText('#mode'), 'Simulated reply');
