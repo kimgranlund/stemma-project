@@ -63,6 +63,8 @@ export async function checkTrace(browser, base) {
     assert.equal(await page.inputValue('#theme'), 'dark');
     assert.equal(new URL(page.url()).hash, '#controls');
     await apply.focus();
+    // Let the focus measurement finish so only the key press can report the held state.
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     await page.keyboard.down('Space');
     await page.waitForFunction(() => {
       const button = document.querySelector('#specimen [data-act=accept]');
