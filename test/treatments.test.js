@@ -2121,9 +2121,8 @@ test('#737: the nearest-sample search stops a ring, or passes over a cell, only 
   assert.equal(partner.length, 795);
   assert.deepEqual(partner.slice(377, 384), [365, 364, 363, 362, 361, 360, 336]);
   assert.deepEqual([482, 589, 597, 604].map((i) => partner[i]), [597, 489, 482, 475]);
-  // A counter whose second point has no height, not its first: the skeleton still reads it, one ball's centre has no
-  // place, and the rest are read as before. (Filing the unplaced samples in a cell changes nothing here either: a
-  // distance that is not a number is never the nearest.)
+  // A counter whose second point has no height, not its first: every sample still has a place, but one ball's centre
+  // has none, so the search is asked for the nearest to a point that is not a number, and the rest are read as before.
   const odd = /** @type {any} */ (skeletonOf(makeLayer('g', 'A', 600, [[[0, 0], [300, 0], [300, 400], [0, 400]], [[60, 60], [60, NaN], [240, 340], [240, 60]]].map((points) => ({ closed: true, points }))).paths, { spacing: 8, reach: 30 }));
   const r = Array.from(odd.balls.r), unplaced = Array.from(odd.balls.cx).filter((x) => Number.isNaN(x)).length;
   assert.deepEqual([r.length, unplaced, Array.from(odd.balls.partner).reduce((a, b) => a + b, 0), Math.round(r.reduce((a, b) => a + b, 0) * 1000) / 1000], [200, 1, 26418, 14394.67]);
@@ -2162,10 +2161,22 @@ test('#737: a later master read again for the first master\'s jogs draws what a 
       const { inline: cold } = await import(new URL(`../src/treatments/inline.js?fresh=${fresh++}`, import.meta.url).href);
       assert.equal(full(warm), full(cold.plan(layers.Bold, 'shape:*', params, env)), what);
       if (what === 'as drawn') assert.equal(!warm.reason, drawn, what);
-      // As main draws it: a reading that wrote into what is kept would move the bowl's right side, warm and fresh alike.
+      // The point before #737: a jog written into the kept points would move the bowl's right side, warm and fresh alike.
+      // A jog written into the kept widths is not seen here: it changed none of 540 plans of such b's.
       if (what === 'as drawn' && drawn) assert.deepEqual(warm.loops[0][50], { x: 289, y: 223.69 }, what);
     }
   }
+});
+
+test('#737: a stroke with no jog to run past draws from the sharp corners kept for it, as before', () => {
+  // The points and a weighted sum of each line, from before a reading was kept. A ring whose kept corners were not
+  // given back to its stroke draws 93 points a side, with its corners cut.
+  const ring = [[[0, 0], [400, 0], [400, 500], [0, 500]], [[80, 80], [80, 420], [320, 420], [320, 80]]];
+  const layer = makeLayer('g', 'A', 500, ring.map((points) => ({ closed: true, points })));
+  const env = { unitsPerEm: 1000, glyphs: { g: { name: 'g', layers: { A: layer } } }, master: { id: 'A', name: 'A' } };
+  const sums = (/** @type {any} */ p) => p.loops.map((/** @type {{ x: number, y: number }[]} */ q) => [q.length, Math.round(q.reduce((a, v, i) => a + (i + 1) * (v.x + 2 * v.y), 0))]);
+  // Twice: the second plan is drawn from what the first one kept.
+  for (const width of [12, 12]) assert.deepEqual(sums(inline.plan(layer, 'shape:*', { width }, env)), [[94, 2958180], [94, 3287180]]);
 });
 
 test('#737: the walls beside open ends leave out each opening, one across the loop\'s start too', () => {
