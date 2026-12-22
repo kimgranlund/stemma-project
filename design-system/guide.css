@@ -35,8 +35,8 @@ section { scroll-margin-top: var(--page-inset); }
 .legend i { width: var(--slot); border-top: var(--composite-edge) solid var(--outline-stroke); }
 .legend .point { width: var(--text-edge); height: var(--text-edge); border: none; border-radius: 50%; background: var(--selection); }
 .legend .dash { border-top: var(--composite-edge) dashed var(--agent); }
-.inspector { border-inline-start: var(--border) solid var(--ground-edge); display: flex; flex-direction: column; align-items: stretch; padding: var(--panel-inset); gap: var(--gap-fields); }
-.inspector h2 { font-size: 2.2rem; margin-top: var(--gap-groups); }
+#proposal .inspector { border-inline-start: var(--border) solid var(--ground-edge); display: flex; flex-direction: column; align-items: stretch; padding: var(--panel-inset); gap: var(--gap-fields); }
+#proposal .inspector h2 { font-size: 2.2rem; margin-top: var(--gap-groups); }
 #readout, .note { font-size: var(--text-read); line-height: var(--line-body); }
 .note { margin-top: auto; padding-top: var(--gap-grouped); }
 #card .chat-log { overflow: visible; }
@@ -91,14 +91,16 @@ summary { cursor: pointer; font-weight: 600; }
 article { grid-template-columns: 1fr 3fr; font-size: var(--text-read); }
 article p { margin-block: var(--gap-grouped); font-size: 1.25rem; }
 footer { justify-content: space-between; font-size: var(--text-read); }
-@media (max-width: 56rem) {
+@media (max-width: 72rem) {
   .mast .wrap { flex-wrap: wrap; padding-block: var(--gap-fields); }
   .mast .name { margin-right: auto; }
   nav { order: 1; width: 100%; flex-wrap: wrap; gap: var(--gap-grouped) var(--gap-fields); }
+}
+@media (max-width: 56rem) {
   .intro { align-items: start; flex-direction: column; }
   .demo, .chapter { grid-template-columns: minmax(0,1fr); }
-  .inspector { border: none; border-top: var(--border) solid var(--ground-edge); padding: var(--gap-fields); }
-  .inspector h2 { margin: 0; }
+  #proposal .inspector { border: none; border-top: var(--border) solid var(--ground-edge); padding: var(--gap-fields); }
+  #proposal .inspector h2 { margin: 0; }
   #card, #decisions { max-width: var(--pane-right); }
   .caption span { width: 100%; }
 }

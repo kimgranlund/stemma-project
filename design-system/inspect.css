@@ -1,4 +1,4 @@
-#controls { border-top: var(--border) solid var(--ground-edge); padding-block: var(--thumb-sm); font-size: 1.25rem; line-height: 1.5; }
+#controls, #inventory, #coordinates { border-top: var(--border) solid var(--ground-edge); padding-block: var(--thumb-sm); font-size: 1.25rem; line-height: 1.5; }
 .heading, .variants, .variants label, .measurements, .viewport, .detail-area, #specimen {
   display: flex; align-items: center; gap: var(--gap-groups);
 }
@@ -45,7 +45,7 @@
 .measurements code { display: block; font-size: 1.1rem; }
 .guidance { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap-groups); padding-top: var(--gap-fields); border-top: var(--border) solid var(--ground-edge); font-size: 1.1rem; }
 .guidance h4 { margin: 0 0 var(--gap-grouped); }
-#controls .sources { margin-top: var(--gap-groups); }
+#controls .sources, #coordinates .sources { margin-top: var(--gap-groups); }
 #inspect-notice:not(:empty) { padding-block: var(--gap-fields); }
 #controls .rule { border-top: none; border-bottom: var(--border) solid var(--ground-edge); }
 @media (max-width: 72rem) {

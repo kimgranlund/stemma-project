@@ -100,6 +100,8 @@ The skill's other patterns (listbox, combobox, slider, dialog, tooltip…) have 
 
 ## Decisions
 
+- **2026-12-22. Compare values in their actual hosts.** The design system guide mounts Selection and pinned Info on separate disposable copies of the same point. Each keeps its own input handling and undo history so clearing Y exposes the difference between them. The colour comparison uses the editor’s palette and contrast checks, with pointer states measured on real controls. Its samples show authored sRGB values. The inventory counts definitions and links to individual uses. A missing example or reference records the limit of the guide’s coverage. Changing the editor’s blank input behaviour or colour thresholds needs a separate decision.
+
 - **2026-12-22. Inspect controls in their hosts.** A visible name can have two scopes (Undo), and one proposal action can have two names (Apply and Accept). The guide searches by task and offers each host separately. It measures the live part before magnifying a non-interactive copy. A separate sample keeps keyboard and history experiments clear of the proposal above. The Glyphs example uses the editor grid so selection, focus and reply marks can coexist.
 
 - **2026-12-22. Guide links replay edit order.** Two moves can produce identical outlines while leaving different edits available to undo. The five cases in `design-system/review.js` start from a sample font and replay known steps. The card tracker supplies the outcome and the drawing supplies the measurements. The guide shows Decisions inline beside the letter, then returns to Chat for recovery. The editor keeps its tab behaviour. The guide compares the same controls in both hosts at three pane widths.

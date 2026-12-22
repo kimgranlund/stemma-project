@@ -1,5 +1,8 @@
 // The guide hosts the product's renderer and both decision surfaces. No project store or gateway.
 import '../src/ui/controls.js';
+import { mountCoordinates } from './coordinates.js';
+import { mountInventory } from './inventory.js';
+import { mountTrace } from './trace.js';
 import { mountInspector } from './inspect.js';
 import { mountTheme } from '../src/ui/theme.js';
 import { COLORS } from '../src/ui/uiColors.js';
@@ -7,6 +10,7 @@ import { mountReview } from './review.js';
 
 const el = (selector) => document.querySelector(selector);
 
+let showInventory, drawTrace;
 const theme = mountTheme({ storage: null, events: null, onChange: refresh });
 
 const css = getComputedStyle(document.documentElement);
@@ -14,6 +18,8 @@ function refresh() {
   el('#theme').disabled = theme.forced();
   for (const node of document.querySelectorAll('[data-token]')) node.textContent = css.getPropertyValue(node.dataset.token).trim();
   filterRoles();
+  showInventory?.refresh();
+  drawTrace?.();
 }
 
 const featured = [
@@ -51,3 +57,24 @@ for (const query of ['(prefers-color-scheme: dark)', '(prefers-contrast: more)',
 refresh();
 mountReview(theme);
 mountInspector();
+mountCoordinates(el('#coordinate-demo'));
+// Reloading can cancel one source read. Keep the other examples usable if a source is missing.
+async function loadSource(selector, mount) {
+  const root = el(selector);
+  try {
+    return await mount(root, theme);
+  } catch (error) {
+    root.textContent = 'Source unavailable. Reload the guide to try again. ' + error.message;
+  }
+}
+const target = el(':target');
+[showInventory, drawTrace] = await Promise.all([
+  loadSource('#inventory-guide', mountInventory), loadSource('#trace', mountTrace),
+]);
+refresh();
+// The new samples above the destination change its position after the initial fragment scroll.
+if (target && target === el(':target') && document.activeElement === document.body) target.scrollIntoView();
+document.addEventListener('click', event => {
+  const link = event.target.closest('a[data-foundation]');
+  if (link && !event.ctrlKey && !event.metaKey && !event.shiftKey) showInventory?.(link.dataset.foundation);
+});
