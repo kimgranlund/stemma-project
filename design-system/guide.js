@@ -134,6 +134,7 @@ const css = getComputedStyle(document.documentElement);
 function refresh() {
   el('#theme').disabled = theme.forced();
   for (const node of document.querySelectorAll('[data-token]')) node.textContent = css.getPropertyValue(node.dataset.token).trim();
+  filterRoles();
 }
 
 const featured = [
@@ -142,22 +143,22 @@ const featured = [
 ];
 el('#palette').innerHTML = featured.map(([token, label]) =>
   `<div><i style="background:var(${token})"></i><strong>${label}</strong><code>${token}</code><code data-token="${token}"></code></div>`).join('');
-el('#total').textContent = '(' + COLORS.length + ')';
 for (const [token, , usage] of COLORS) {
   const row = document.createElement('div');
   row.innerHTML = `<i style="background:var(${token})"></i><code>${token}</code><span></span><code data-token="${token}"></code>`;
   row.querySelector('span').textContent = usage;
   el('#roles').append(row);
 }
-el('.filter input').oninput = e => {
-  const query = e.target.value.trim().toLowerCase();
+el('.filter input').oninput = filterRoles;
+function filterRoles() {
+  const query = el('.filter input').value.trim().toLowerCase();
   let count = 0;
   for (const row of el('#roles').children) {
     row.hidden = !row.textContent.toLowerCase().includes(query);
     if (!row.hidden) count++;
   }
-  el('#total').textContent = '(' + count + ' of ' + COLORS.length + ')';
-};
+  el('#total').textContent = query ? '(' + count + ' of ' + COLORS.length + ')' : '(' + COLORS.length + ')';
+}
 for (const node of document.querySelectorAll('.sample')) {
   const style = getComputedStyle(node);
   node.nextElementSibling.textContent = style.fontSize + ' / ' + style.lineHeight;

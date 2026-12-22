@@ -59,6 +59,7 @@ try {
   await editor.waitForSelector('.node');
   for (const scheme of ['light', 'dark']) {
     await page.selectOption('#theme', scheme);
+    assert.equal(await page.evaluate(() => localStorage.getItem('stemma.theme.v1')), 'dark');
     await editor.emulateMedia({ colorScheme: scheme });
     await editor.waitForFunction(value => matchMedia('(prefers-color-scheme: dark)').matches === (value === 'dark'), scheme);
     for (const token of ['--agent', '--selection', '--text-ui', '--text-read', '--control-h']) {
@@ -69,11 +70,17 @@ try {
     assert.equal(await style(page, '.chat-log', 'font-size'), await style(editor, '.chat-log', 'font-size'));
   }
   await editor.close();
-  assert.equal(await page.evaluate(() => localStorage.getItem('stemma.theme.v1')), 'dark');
   await page.click('summary');
   assert.equal(await page.locator('#roles > div:visible').count(), COLORS.length);
   await page.fill('input[type=search]', '--agent');
   assert.equal(await page.locator('#roles > div:visible').count(), COLORS.filter(([t]) => t.startsWith('--agent')).length);
+  await page.selectOption('#theme', 'light');
+  const agent = page.locator('#roles [data-token="--agent"]');
+  await page.fill('input[type=search]', await agent.textContent());
+  assert.equal(await agent.isVisible(), true);
+  await page.selectOption('#theme', 'dark');
+  assert.equal(await agent.isVisible(), false, 'an exact light value must stop matching the dark role');
+  assert.equal(await page.locator('#total').innerText(), '(' + await page.locator('#roles > div:visible').count() + ' of ' + COLORS.length + ')');
   await page.fill('input[type=search]', '');
   for (const width of [1440, 900, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 840 });
