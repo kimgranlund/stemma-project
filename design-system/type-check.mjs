@@ -140,7 +140,8 @@ export async function checkTypeTools(browser, base) {
     assert.match(await details(), /openPathAtNode/);
     await page.click('#tool-info button');
     const url = await page.evaluate(() => window.copied);
-    assert.equal(url, guide + '?tool=operation%2FopenPathAtNode#tool-index');
+    assert.equal(new URL(url).searchParams.get('tool'), 'operation/openPathAtNode');
+    assert.equal(new URL(url).hash, '#tool-index');
     await page.goto(url);
     assert.match(await details(), /openPathAtNode/);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);

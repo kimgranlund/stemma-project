@@ -80,13 +80,28 @@ export async function checkReplay(browser, base, sha) {
     }
   }
 
-  await visit(guide + '?tool=autohint&study=Counters#type-tools', async page => {
+  const context = '?example=partial.bold.dark.chat.open&control=ring.ended';
+  await visit(guide + context + '&tool=autohint&study=Counters#type-tools', async page => {
     assert.match(await page.innerText('#tool-info'), /Autohint a static OTF/);
     await page.selectOption('[data-param=letter]', 'n');
     assert.match(await page.innerText('.study-read'), /142,614/);
     await page.click('.study-picker button:text("Overlap")');
     await page.selectOption('[data-param=operation]', 'Exclude');
     assert.match(await page.innerText('.study-read'), /3 contours/);
+    await page.click('#tool-info a:text("Hints study")');
+    assert.match(await page.innerText('.study-read'), /Horizontal/);
+    assert.ok(page.url().includes(context));
+    await page.click('nav a[href="#proposal"]');
+    assert.equal(await page.inputValue('#theme'), 'dark');
+    assert.equal(await page.getAttribute('[data-id=partial]', 'aria-pressed'), 'true');
+    await page.click('#clear-tools');
+    await page.locator('#tool-list').evaluate(list => {
+      list.querySelector('[tabindex="0"]').focus();
+      for (let i = 0; i < 115; i++) {
+        document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+      }
+    });
+    assert.equal(await page.locator('#tool-list button:nth-child(116):focus[aria-pressed=true]').count(), 1);
   });
 
   const proposal = await visit(guide, async page => {

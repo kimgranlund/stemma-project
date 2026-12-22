@@ -23,7 +23,7 @@ function node(tag, text, key = '') {
   return n;
 }
 function link(key, id) {
-  const url = new URL(location.pathname, location.origin);
+  const url = new URL(location.href);
   url.searchParams.set(key, id);
   url.hash = key === 'tool' ? 'tool-index' : 'type-tools';
   return url;
@@ -110,6 +110,14 @@ export function mountTypeTools() {
     info.append(strip);
   }
 
+  // A held arrow can cross hundreds of entries. Retire an old deep link once,
+  // then let Copy entry link address the selection without rewriting history per key.
+  function clearEntryLink() {
+    const url = new URL(location.href);
+    if (!url.searchParams.has('tool')) return;
+    url.searchParams.delete('tool');
+    history.replaceState(null, '', url);
+  }
   function render(wanted) {
     for (const b of shortcuts.children) {
       const active = b.textContent === group.value || b.textContent === status.value;
@@ -133,7 +141,7 @@ export function mountTypeTools() {
     list.replaceChildren();
     list.scrollTop = 0;
     if (!results.length) {
-      history.replaceState(null, '', new URL(location.pathname + '#tool-index', location.origin));
+      clearEntryLink();
       info.textContent = 'No matches. Clear the filters or try another term.';
       return;
     }
@@ -151,7 +159,7 @@ export function mountTypeTools() {
       if (delta < 0 || delta + selected.offsetHeight > list.clientHeight) list.scrollTop += delta;
       const entry = results[i].entry;
       describe(entry);
-      if (focus || !wanted) history.replaceState(null, '', link('tool', entry.id));
+      if (focus || !wanted) clearEntryLink();
     }
     results.forEach(({ entry }, i) => {
       const button = node('button', entry.name);
