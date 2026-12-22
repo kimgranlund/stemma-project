@@ -10,6 +10,8 @@ import { KEY_PATTERN } from '../scripts/build-preview.mjs';
 
 export const runtime = [
   'index.html', 'guide.js', 'guide.css', 'cell.js', 'specimens.js', 'review.js',
+  'type-tools.js', 'type-tools.css', 'tool-catalog.js', 'tool-studies.js',
+  'font-entries.js', 'outline-entries.js', 'balance-entries.js',
   'inspect.js', 'inspect.css', 'trace.js', 'trace.css', 'inventory.js', 'inventory.css',
   'coordinates.js', 'coordinates.css', 'evidence.js', 'evidence.css',
 ];

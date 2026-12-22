@@ -24,6 +24,7 @@ The last command prints the commit and a command to serve the result. Run that c
 | Question | Live guide | Owner | Check |
 |---|---|---|---|
 | What changes before I accept? | [Proposal](index.html#proposal) | [Renderer](../src/canvas/render.js), [card](../src/ui/decisionCards.js), [panel](../src/ui/proposalsPanel.js) | Apply and undo, then compare Accept and Reject |
+| How do I shape a letter or compare its white space? | [Type tools](index.html#type-tools) and [directory](index.html#tool-index) | [Studies](tool-studies.js), [catalogue](tool-catalog.js) | Drag the handle, switch the Boolean operation and compare counters in o and n |
 | What distinguishes my selection? | [Colour](index.html#colour) | [Roles and pairs](../src/ui/uiColors.js), [material](../src/ui/uiMaterial.js) | Filter for `--selection`, compare with `--agent` on the canvas, change theme |
 | Why is a button taller than its text? | [Type and space](index.html#type) | [Geometry](../src/ui/uiGeometry.js), [type decision](../docs/design/ui-geometry.md) | Compare the measured lines with the slot and insets |
 | What happens after a reply? | [Controls](index.html#controls) | [Presence](../src/ui/presence.js), [cell styles](../src/app.css) | Simulate an edit, end the reply, undo |
@@ -31,6 +32,12 @@ The last command prints the commit and a command to serve the result. Run that c
 | What gets stored after Tab? | [Coordinates](index.html#coordinates) | [Selection](../src/ui/inspector.js), [Info](../src/ui/infoPanel.js) | Compare blank, incomplete and explicit zero edits in independent sessions |
 | Where is a value used? | [Inventory](index.html#inventory) | [Manifest](../src/ui/uiManifest.js), [reference scan](inventory.js) | Search by token or use and inspect the source |
 | What can carry into an identity? | [Origins](index.html#origins) | [Layout](../docs/design/screen-layout.md), [colour](../docs/design/ui-colors.md), [Noise study](../docs/design/noise-ui-study.md) | Check original scope before reusing a visual choice |
+
+## Type tools
+
+Use the [directory](index.html#tool-index) for an editor gesture, command, limited capability or proposal. Copy an entry link to reopen that entry. A study link opens its starting example. Both use fresh sample data. Shortcuts and example commands refer to Stemma in this revision.
+
+Edit the [outline](outline-entries.js), [measurement](balance-entries.js) or [font](font-entries.js) guides for a new task. Give each a stable ID, a route, an action and an observable result. Confirm the source before promoting a proposal. The reference reads the screen manifest, view parts, operation registry, measures, treatments and export formats directly. Its operation examples describe the data shape and never execute from a URL. The [checks](type-check.mjs) compare the diagrams with the sample and with compiled CFF hints.
 
 ## How to extend the record
 

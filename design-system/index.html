@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="inventory.css">
   <link rel="stylesheet" href="trace.css">
   <link rel="stylesheet" href="evidence.css">
+  <link rel="stylesheet" href="type-tools.css">
   <script type="module" src="guide.js"></script>
 </head>
 <body id="top">
@@ -22,7 +23,7 @@
     <div class="wrap">
       <a class="name" href="#top">Stemma</a>
       <nav aria-label="On this page">
-        <a href="#proposal">Proposal</a><a href="#colour">Colour</a><a href="#type">Type &amp; space</a>
+        <a href="#proposal">Proposal</a><a href="#type-tools">Type tools</a><a href="#colour">Colour</a><a href="#type">Type &amp; space</a>
         <a href="#controls">Controls</a><a href="#coordinates">Coordinates</a><a href="#inventory">Inventory</a><a href="#evidence">Evidence</a><a href="#origins">Origins</a>
       </nav>
       <label>Theme <select id="theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
@@ -86,6 +87,44 @@
       </div>
       <div class="caption"><span>01 &nbsp; Proposal review</span><a href="../src/canvas/render.js">Canvas</a><a href="../src/ui/decisionCards.js">Chat card</a><a href="../src/ui/proposalsPanel.js">Decisions panel</a></div>
       <p class="decision-note"><a href="../docs/design/ui-components.md">22 Dec 2026</a> · Two edits can leave the same shape. Stemma replays the moves in order so Undo can tell whose edit came last. <a href="#evidence">Check the replay</a></p>
+    </section>
+
+    <section id="type-tools" aria-labelledby="type-tools-title">
+      <div class="kicker">01 / Type design</div>
+      <div class="heading">
+        <h2 id="type-tools-title">Type tools</h2>
+        <p>Try six studies on a copy of the sample font. <a href="#tool-index">Find a tool</a> to see what works in Stemma and what’s proposed.</p>
+      </div>
+      <div class="studies">
+        <div class="study-picker cases" role="group" aria-label="Type design studies"></div>
+        <div class="study-board">
+          <div class="study-sheet">
+            <svg role="img"></svg>
+            <div class="study-read" role="status"></div>
+          </div>
+          <div class="study-panel">
+            <h3></h3>
+            <div class="study-fields"></div>
+            <p class="study-detail"></p>
+            <div class="strip"><a>Source</a><button id="study-related">Related entries</button><button data-reset-study>Reset study</button></div>
+          </div>
+        </div>
+      </div>
+      <div id="tool-index" role="region" aria-labelledby="directory-title">
+        <div class="strip"><h3 id="directory-title">Tool directory</h3><span id="tool-count" role="status"></span></div>
+        <div class="tool-shortcuts cases" role="group" aria-label="Browse type tools"></div>
+        <div class="tool-filters">
+          <input type="search" id="tool-search" aria-label="Search type tools" placeholder="Try handles, knife, negative space…">
+          <select id="tool-group" aria-label="Type design area"></select>
+          <select id="tool-status" aria-label="Availability or reference"></select>
+          <button id="clear-tools">Clear</button>
+        </div>
+        <div class="tool-browser">
+          <div id="tool-list" role="group" aria-label="Results. Use the up and down arrows to explore."></div>
+          <div id="tool-info"></div>
+        </div>
+        <p class="note">Commands use sample glyphs and IDs. Shortcuts use Mac names (Option / Alt, Cmd / Ctrl). Reference entries come from the editor’s own lists. An operation can exist without a dedicated control.</p>
+      </div>
     </section>
 
     <section id="colour" class="chapter">
