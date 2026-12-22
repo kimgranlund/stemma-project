@@ -40,6 +40,8 @@ Eval cases. `geometric.json` holds requests with reference calls and assertions 
 
 | File | What it is |
 |---|---|
+| `character-sets.json` |  |
+| `character-sets.mjs` | Offline character and glyph inventory of the approved releases (#834). |
 | `fab-figures.json` |  |
 | `numeral-F001.png` |  |
 | `numeral-F010.png` |  |
