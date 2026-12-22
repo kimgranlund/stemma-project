@@ -98,7 +98,7 @@ export function namingOf(results) {
  * @param {ReadonlyMap<string, { now: string, id: string }>} renamedSince the glyphs renamed since the proposal was made, by the name it knows them by
  */
 function followSteps(p, renamedSince) {
-  const names = new Map(renamedSince), given = new Set(); // given: the names a step so far gave a glyph
+  const names = new Map(renamedSince), given = new Map(); // given: each name a step so far gave a glyph, and the name the proposal knows that glyph by
   const follow = (/** @type {string} */ name) => names.get(name)?.now ?? name;
   let fontStep = 0;
   return p.steps.flatMap((st) => {
@@ -116,13 +116,13 @@ function followSteps(p, renamedSince) {
         const at = names.get(name), same = at && (g === null || !g.id || g.id === at.id);
         if (!same) names.delete(name);
         const target = same ? at.now : name;
-        if (put.get(target) ? g : same && given.has(target)) throw taken(target);
+        if (put.get(target) ? g : (given.get(target) ?? name) !== name) throw taken(target);
+        if (g) given.set(target, name);
         put.set(target, put.get(target) ?? g); // a record and a delete that come to one name: the record takes it
       }
-      for (const [name, g] of put) if (g) given.add(name);
       next = [followStep({ ...st, args: { ...st.args, glyphs: Object.fromEntries(put) } }, follow)];
     }
-    for (const name of [...created, ...moves.map(([, to]) => to)]) { names.delete(name); given.add(name); }
+    for (const name of [...created, ...moves.map(([, to]) => to)]) { names.delete(name); given.set(name, name); }
     return next;
   });
 }
@@ -131,14 +131,20 @@ function followSteps(p, renamedSince) {
 const taken = (name) => new Error(`${name} is another glyph now`);
 
 /**
- * A name among those to land whose glyph the edit, run again, would take from the font though the proposal never showed
- * that glyph going: the designer has given it the name since (#731).
+ * A name among those to land where the edit, run again, would do to the glyph there what the proposal never showed: take
+ * it from the font or move it, or draw one of its own over a glyph it left alone. The designer has given that glyph the
+ * name since (#731).
  * @param {{ before: Record<string, any>, after: Record<string, any> }} p @param {any} now the font @param {any} next the font after the edit @param {string[]} names
  */
 function unshownLoss(p, now, next, names) {
-  const ids = (/** @type {Record<string, any>} */ glyphs) => new Set(Object.values(glyphs).map((g) => g?.id));
-  const stays = ids(p.after), left = ids(next.glyphs), shown = new Set([...ids(p.before)].filter((id) => !stays.has(id)));
-  return names.find((n) => { const id = glyphIdOf(now, n); return id && !left.has(id) && !shown.has(id); });
+  const at = (/** @type {Record<string, any>} */ glyphs) => new Map(Object.entries(glyphs).filter(([, g]) => g?.id).map(([n, g]) => [g.id, n]));
+  const was = at(p.before), shown = at(p.after);
+  return names.find((n) => {
+    const id = glyphIdOf(now, n);
+    if (!id || (was.has(id) && !shown.has(id))) return false; // no glyph, or one it showed going
+    if (glyphIdOf(next, n) === id) return p.after[n] && p.after[n].id !== id && next.glyphs[n] !== now.glyphs[n];
+    return !was.has(id) || glyphIdOf(next, /** @type {string} */ (shown.get(id))) !== id;
+  });
 }
 
 /** Per glyph, each layer's id epoch (renamePoints and setLayerFrom set it), for glyphs that exist. */

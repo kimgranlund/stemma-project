@@ -611,16 +611,30 @@ test('a held restore goes stale rather than replace or delete a glyph that has t
   assert.equal(land((r) => [restore({ zz: r })], [rename('v', 'zz')]), 'zz: as left');
   assert.equal(land(() => [restore({ zz: null })], [rename('v', 'zz')]), 'zz: as left');
   assert.equal(land((r) => [restore({ v: r })], [rename('v', 'w'), rename('o', 'v')]), 'v w: as left');
-  // Two records that now mean one name, whichever comes first; and a copy of v beside v, whose new name v has now.
+  // Two records that now mean one name, whichever comes first; a record and a delete that do are the rename it showed.
   for (const flip of [false, true]) {
     const both = (/** @type {Record<string, any>} */ glyphs) => [restore(flip ? Object.fromEntries(Object.entries(glyphs).reverse()) : glyphs)];
     assert.equal(land((r, g) => both({ v: wide(g.v), w: r }), [rename('v', 'w')]), 'w: as left');
-    assert.equal(land((r, g) => both({ x: structuredClone(g.v), v: null }), [rename('v', 'x')]), ': n=n o=o x=v'); // the rename it showed
+    assert.equal(land((r, g) => both({ x: structuredClone(g.v), v: null }), [rename('v', 'x')]), ': n=n o=o x=v');
     assert.equal(land((r, g) => [{ op: 'deleteGlyph', args: { glyph: 'v' } }, ...both({ v: structuredClone(g.v), w: r })], [rename('v', 'w')]), 'kerning w: as left');
   }
   assert.equal(land((r, g) => [restore({ w: r }), restore({ v: wide(g.v) })], [rename('v', 'w')]), 'w: as left');
+  // A copy of v shown beside it: v is neither replaced under its new name, nor moved to the copy's, nor drawn over.
+  const wider = { op: 'setWidth', glyph: 'v', args: { width: 700 } };
+  assert.equal(land((r, g) => [restore({ zz: r, q: structuredClone(g.v) })], [wider, rename('v', 'zz')]), 'q zz: as left');
+  assert.equal(land((r, g) => [restore({ zz: null, q: structuredClone(g.v) })], [rename('v', 'zz')]), 'q zz: as left');
+  assert.equal(land((r, g) => [restore({ zz: structuredClone(g.v) })], [wider, rename('v', 'zz')]), 'zz: as left');
+  assert.equal(land((r) => [restore({ x: r }), wider], [rename('v', 'x')]), 'x: as left');
+  // The same record, put back by hand under a name the edit gives another glyph.
+  assert.equal(land((r, g) => [restore({ q: structuredClone(g.v), zz: r })], [restore({ q: { ...structuredClone(fresh().font.glyphs.o), id: 'gid-other', unicodes: [] } })]), 'q zz: as left');
+  // One glyph put back by two steps is one glyph, and a name the edit gave and then restored is its own.
+  assert.equal(land((r, g) => [restore({ v: wide(g.v) }), wider, restore({ v: g.v })], [rename('v', 'w')]), ': n=n o=o w=v');
+  assert.equal(land((r, g) => [restore({ v: wide(g.v) }), restore({ v: null })], [rename('v', 'w')]), ': n=n o=o');
+  assert.equal(land((r) => [{ op: 'createGlyph', args: { glyph: 'zz' } }, restore({ zz: r }), wider], [rename('v', 'w')]), ': n=n o=o w=v zz=record');
   // A range keeps a glyph the designer made meanwhile, so it did not give the name.
   assert.equal(land((r) => [{ op: 'createGlyphs', args: { chars: 'A-C' } }, restore({ B: r })], [make('B')]), 'A B C: as left');
+  assert.equal(land(() => [{ op: 'createGlyphs', args: { chars: 'A-C' } }], [make('B')]), ': A=new B=new C=new n=n o=o v=v');
+  assert.equal(land((r, g) => [restore({ zz: structuredClone(g.v) }), wider], [rename('v', 'zz')]), 'zz: as left');
   // It lands where the name is free, where the edit itself frees it, and over the glyph it was shown with.
   assert.equal(land((r) => [restore({ zz: r })], [rename('v', 'w')]), ': n=n o=o w=v zz=record');
   assert.equal(land((r) => [{ op: 'deleteGlyph', args: { glyph: 'v' } }, restore({ zz: r })], [rename('v', 'zz')]), ': n=n o=o zz=record');
