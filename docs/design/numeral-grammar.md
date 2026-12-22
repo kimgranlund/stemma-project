@@ -183,6 +183,31 @@ synthetic grants, case splits, witness format and independent inspection. Run
 `node evals/references/phrase-benchmark.mjs` before comparing any mapper. A successful
 audit establishes a consistent key. Mapper accuracy requires a separate evaluation.
 
+## Mapping designer English locally
+
+[mapNumeralPhrase](../../src/agent/numeralPhrase.js) parses one bounded phrase under
+`numeral-english/1`. Whitespace separates tokens and a final question mark, period
+or exclamation point is optional. Check syntax before label normalization so a
+path or broken word cannot become a valid label. Resolve the complete label in
+each slot through all applicable vocabulary senses. For example, “round cap”
+can fill the terminal slot in “upper round cap curling outward”. Missing direction
+after “curling” leaves the construction incomplete. “Curled round cap” explicitly
+asks for the parent. No phrase triggers a search or changes a drawing here.
+
+Create [one mapper](../../src/agent/numeralMapper.js) per project session with
+the local word queue and a callback for the current project id and project,
+grammar and vocabulary revisions. The host determines provenance before calling
+`start(text, origin)`. Only designer input may begin a request. Keep the returned
+question and one-use token in the session. `answer(text, token, choice)` rechecks
+the original text and revisions, reparses the phrase and validates the selected
+choice. A question with no choices needs a new phrase. After an explicit designer
+action, `recordUnknown(text, token)` can consume the same token to queue a single
+unrecognized word from that phrase. Keep multiword guesses out of the queue.
+
+Run `node --test test/numeralMapper.test.js` to compare the 32 development
+requests and exercise the installed labels and session guards. Reserve the
+independent 16 cases and evidence scoring for #823.
+
 ## Delivery
 
 Follow the [CLI integration plan](cli-ideas.md#reference-lookup-across-the-cli). The proposed `interpret` action takes one phrase as JSON. The session resolves it for every caller. Scripts can continue to supply structured searches directly.
@@ -190,6 +215,8 @@ Follow the [CLI integration plan](cli-ideas.md#reference-lookup-across-the-cli).
 The [workflow tracker](https://github.com/kimgranlund/stemma-project/issues/814) owns the live issue graph. Define the shared contract first. Freeze the corpus before implementing the parser. Build the worker binding against #795 and the compact projection against #794 in parallel once their inputs exist. Verify all three together before extending #796. This keeps structured lookup independently deliverable.
 
 ## Decisions
+
+- **2026-12-22.** Keep English mapping pure and bind each clarification to the original designer text and current revisions in the host (#820). Limit queue writes to an explicit action on the verified unknown span. The caller integration belongs to #824.
 
 - **2026-12-22.** Validate the transport-independent envelopes and session bindings in #818. Keep numeral version 1 readable and define a separate typed character version so coverage, shaping provenance and reviewed details stay distinct.
 
