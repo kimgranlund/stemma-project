@@ -1433,9 +1433,10 @@
   {
    "id": "autonomy-partial-accept-sort-and-rename",
    "category": "autonomy",
-   "request": "Propose sorting v first, renaming o to oh and widening n, then accept only n.",
+   "request": "Propose sorting v first, renaming o to oh and widening n. Rename v to vee, then accept only n.",
    "calls": [
     "propose [{\"op\":\"restoreGlyphs\",\"args\":{\"glyphs\":{},\"order\":[\"v\",\"n\",\"o\"]}},{\"op\":\"renameGlyph\",\"args\":{\"glyph\":\"o\",\"to\":\"oh\"}},{\"op\":\"setWidth\",\"glyph\":\"n\",\"args\":{\"width\":640}}]",
+    "edit renameGlyph glyph=v to=vee",
     "accept --glyphs n"
    ],
    "expect": [
@@ -1458,8 +1459,36 @@
      "exists": false
     },
     {
-     "glyph": "v",
+     "glyph": "vee",
      "before": "n"
+    }
+   ]
+  },
+  {
+   "id": "autonomy-accept-gives-a-freed-name",
+   "category": "autonomy",
+   "request": "Propose deleting o, giving n its name and sorting it first. Rename the old o to zero, then accept.",
+   "calls": [
+    "propose [{\"op\":\"deleteGlyph\",\"args\":{\"glyph\":\"o\"}},{\"op\":\"renameGlyph\",\"args\":{\"glyph\":\"n\",\"to\":\"o\"}},{\"op\":\"setWidth\",\"glyph\":\"o\",\"args\":{\"width\":640}},{\"op\":\"restoreGlyphs\",\"args\":{\"glyphs\":{},\"order\":[\"o\",\"v\"]}}]",
+    "edit renameGlyph glyph=o to=zero",
+    "accept"
+   ],
+   "expect": [
+    {
+     "metrics": "o/Light",
+     "width": 640
+    },
+    {
+     "glyph": "n",
+     "exists": false
+    },
+    {
+     "glyph": "zero",
+     "exists": false
+    },
+    {
+     "glyph": "o",
+     "before": "v"
     }
    ]
   },

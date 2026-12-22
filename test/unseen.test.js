@@ -5,7 +5,7 @@ import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { createChat } from '../src/agent/chat.js';
 import { runCommand } from '../src/agent/cli.js';
-import { createUnseen } from '../src/agent/unseen.js';
+import { createUnseen, nameList } from '../src/agent/unseen.js';
 import { replayScript } from '../src/agent/scriptFile.js';
 import { registry } from '../src/kernel/index.js';
 import { turnEvents } from './support/sse.js';
@@ -656,4 +656,24 @@ test('an accept is stopped by the policy table, not always: the agent once, a ca
   };
   assert.equal(accept('agent'), 'stopped');
   assert.equal(accept('shell'), 640, 'the shell writes over it, as its column says');
+});
+
+test('a list of names is capped in number and in length, and counts what it leaves out (#731)', () => {
+  assert.equal(nameList(['a', 'b'], 2), 'a, b');
+  assert.equal(nameList(['a', 'b', 'c'], 2), 'a, b and 1 more');
+  const long = Array.from({ length: 300 }, (_, i) => `${'x'.repeat(60)}${i}`), said = nameList(long, 110);
+  assert.ok(said.length < 2100, `${said.length} characters`);
+  assert.equal(said.split(', ').length + Number(/ and (\d+) more$/.exec(said)?.[1]), 300);
+  assert.equal(nameList(['y'.repeat(3000), 'z'], 5), `${'y'.repeat(3000)} and 1 more`, 'the first is always named');
+});
+
+test('the caller policy says who is stopped at an untold change: the agent is, the designer in the same answer is not (#714)', () => {
+  const s = fresh(), turn = s.beginTurn();
+  s.unseen.begin();
+  const wide = (/** @type {number} */ width) => [{ op: 'setWidth', glyph: 'n', args: { width } }];
+  s.tools.edit(wide(640), { why: 'Mine' });
+  assert.throws(() => s.tools.edit(wide(650), { caller: 'agent', turn }), /changed/);
+  assert.equal(s.font.glyphs.n.layers['m-light'].width, 640);
+  assert.equal(s.tools.edit(wide(660), { caller: 'person', turn }).applied, true);
+  assert.equal(s.font.glyphs.n.layers['m-light'].width, 660);
 });

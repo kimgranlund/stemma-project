@@ -27,6 +27,20 @@ const MANY = 20;
 const WORDS = 60;
 /** How many glyphs a step that changed many names, and how many a stop names past its lines. */
 const GLYPHS = 100;
+
+/** The most characters a list of names takes in a message to the model: names can be long, so a count alone is no cap. */
+const LIST_CHARS = 2000;
+
+/**
+ * Names joined by commas, the first most of them and no more than LIST_CHARS characters, then how many are left out.
+ * @param {readonly string[]} list @param {number} most @returns {string}
+ */
+export function nameList(list, most) {
+  let n = 0, length = 0;
+  while (n < list.length && n < most && (!n || length + list[n].length + 2 <= LIST_CHARS)) length += list[n++].length + 2;
+  return `${list.slice(0, n).join(', ')}${n < list.length ? ` and ${list.length - n} more` : ''}`;
+}
+
 const SEP = '\u0000';
 const key = (/** @type {string[]} */ ...parts) => parts.join(SEP);
 
@@ -289,7 +303,7 @@ export function createUnseen({ font }) {
       for (const [k, { now }] of said) named.set(k, now);
       const lines = unseenLines(said, font());
       const rest = lines.slice(LINES);
-      return [...lines.slice(0, LINES).map((l) => l.text), ...(rest.length ? [`and in ${rest.length} more: ${rest.slice(0, GLYPHS).map((l) => l.head).join(', ')}${rest.length > GLYPHS ? ` and ${rest.length - GLYPHS} more` : ''}`] : [])];
+      return [...lines.slice(0, LINES).map((l) => l.text), ...(rest.length ? [`and in ${rest.length} more: ${nameList(rest.map((l) => l.head), GLYPHS)}`] : [])];
     },
     /** The answer ended. kept: the chat keeps it. A dropped one's words are gone, so what it told, and what it changed, is untold again. @param {boolean} kept */
     end(kept) {
