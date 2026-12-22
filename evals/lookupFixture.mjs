@@ -1,4 +1,5 @@
 // The same isolated synthetic digit and approved measurement for both #796 runners.
+import { lineNearest } from '../src/core/geometry.js';
 import { polygonsOf } from '../src/reference/raster.js';
 import { buildCollection, OBSERVATION_SCHEMA } from '../src/reference/index.js';
 import { vocab } from '../src/vocab/index.js';
@@ -57,6 +58,20 @@ export function checkBallStudy({ glyph, cx, cy, ratio }, { startFont, font }) {
     const [outline] = polygonsOf([ball], 32);
     if (!outline || outline.some(p => Math.abs(Math.hypot(p.x - cx, p.y - cy) - radius) > 1)) {
       return name + ' needs a circular ball of radius ' + radius;
+    }
+    // Four extrema alone also describe a diamond. Check the inside of
+    // every edge and require one circuit with no backtracking.
+    let angle = 0, travel = 0;
+    for (const [i, a] of outline.entries()) {
+      const b = outline[(i + 1) % outline.length];
+      if (lineNearest(a, b, { x: cx, y: cy }).distance < radius - 1) return name + ' cuts inside the ball';
+      const start = Math.atan2(a.y - cy, a.x - cx), end = Math.atan2(b.y - cy, b.x - cx);
+      const turn = Math.atan2(Math.sin(end - start), Math.cos(end - start));
+      angle += turn;
+      travel += Math.abs(turn);
+    }
+    if (Math.abs(Math.abs(angle) - Math.PI * 2) > 1e-6 || travel - Math.abs(angle) > 1e-6) {
+      return name + ' must trace the ball exactly once';
     }
     for (const [x, y] of [[cx - radius, cy], [cx + radius, cy], [cx, cy - radius], [cx, cy + radius]]) {
       if (!outline.some(p => Math.hypot(p.x - x, p.y - y) <= 1)) return name + ' missing ball extreme at ' + [x, y];

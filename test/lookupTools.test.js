@@ -164,3 +164,16 @@ test('pages fit 4096 bytes, keep whole witnesses, and cannot be resumed for anot
   await assert.rejects(lookup({ ...request, cursor: old.cursor }), /cursor/i);
   assert.equal((await lookup(inspect)).occurrenceId, 'A');
 });
+
+test('the transfer grader rejects a diamond, crossed extrema and a twice-traced ball', async () => {
+  const { checkBallStudy } = await import('../evals/lookupFixture.mjs');
+  const glyph = 'two', id = 'light', stem = { id: 'p1', points: [{ x: 0 }, { x: 60 }] };
+  const font = paths => ({ masters: [{ id, name: 'Light' }], glyphs: { two: { layers: { light: { width: 600, paths } } } } });
+  const check = points => checkBallStudy({ glyph, cx: 0, cy: 0, ratio: 1.6 }, {
+    startFont: font([stem]), font: font([stem, { id: 'p2', closed: true, points }]),
+  });
+  const circle = Array.from({ length: 64 }, (_, i) => ({ x: 48 * Math.cos(i * Math.PI / 32), y: 48 * Math.sin(i * Math.PI / 32) }));
+  assert.equal(check(circle), null);
+  for (const order of [[0, 16, 32, 48], [0, 32, 16, 48]]) assert.ok(check(order.map(i => circle[i])));
+  assert.ok(check([...circle, ...circle]));
+});
