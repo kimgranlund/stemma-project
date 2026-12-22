@@ -1082,6 +1082,11 @@ test('fill lines: concentric lines go part by part in the first master\'s path o
   assert.equal(rings([o(60), o(90).reverse()]).why('Bold'), null);
   const beam = (/** @type {number} */ w) => [boxAt(0, 0, 300, w), boxAt(200, 8, 300, w)];
   assert.equal(rings([beam(80), beam(100).reverse()]).why('Bold'), null, 'two strokes that overlap');
+  // So does a path and its counter that change places round another part: the part keeps its place by either of them.
+  const around = (/** @type {number} */ w, /** @type {number[]} */ order) => { const [outer, counter] = o(w), all = [outer, boxAt(150, 600, 100, 100), counter]; return order.map((k) => all[k]); };
+  const ring = rings([around(60, [0, 1, 2]), around(90, [2, 1, 0])]);
+  assert.equal(ring.why('Bold'), null);
+  assert.deepEqual([ring.middles('Light'), ring.middles('Bold')].map((l) => l.map(([, y]) => y > 500)), [[false, false, true, true], [false, false, true, true]]);
   // Two parts, one of them drawn from two strokes that overlap: each outline takes the first of the paths it is drawn from.
   const between = (/** @type {number} */ w) => { const [left, right] = beam(w); return [left, boxAt(0, 300, 490, w), right]; };
   const joined = rings([between(80), between(100)]);

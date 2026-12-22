@@ -117,10 +117,12 @@ function plan(layer, target, params, env = {}, stored = layer) {
   const refLayer = firstLayer(layer, env);
   const from = ink ? sourcesOf(drawn, ink.source, paths) : paths.map((/** @type {any} */ _, /** @type {number} */ i) => [i]);
   const fromOf = new Map(polys.map((/** @type {Vec[]} */ poly, /** @type {number} */ i) => [poly, from[i]]));
+  // A part goes by its counter's path as well as its own, since the two may change places (below).
+  for (const part of parts) fromOf.set(part.outer, [part.outer, ...part.counters].flatMap((poly) => /** @type {number[]} */ (fromOf.get(poly))));
   if (refLayer) {
     // Rings read no ids and start at the bottom, so paths that change places within one part (a path and its counter, or
     // two that overlap) change nothing: only a path that lies in another part does.
-    const partOf = new Map(parts.flatMap((part) => [part.outer, ...part.counters].flatMap((poly) => (fromOf.get(poly) ?? []).map((/** @type {number} */ i) => [paths[i], part]))));
+    const partOf = new Map(parts.flatMap((part) => /** @type {number[]} */ (fromOf.get(part.outer)).map((i) => [paths[i], part])));
     const refused = elsewhere(layer, refLayer, env, paths, stored, 'lines', (a, b) => partOf.has(a) && partOf.get(a) === partOf.get(b));
     if (refused) return refused;
   }
