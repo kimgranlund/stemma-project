@@ -107,7 +107,7 @@ export function findSources(paths) {
  * Open a project from an fs. Works on a .stemma folder, or on a folder that
  * only holds a designspace or UFOs (which then becomes a new project on save).
  * seen: a Map filled with path -> bytes of every file read (a store's savedState().disk).
- * listed: a Set filled with every path list() gave (a store's savedState().listing).
+ * listed: a Set filled with every path in the folder, as it is once a save cut short is recovered (a store's savedState().listing).
  * parsed: .glif and plist paths whose content is already known (readSources); those files are not read.
  * mint: makes the id of each glyph that has none, in glyph order (ensureGlyphIds; default a new ULID each).
  * drive: runs the build's generators (src/core/slices.js): drain by default, inSlices on the page.
@@ -117,15 +117,17 @@ export function findSources(paths) {
  * for each skills/*.md (checked later, by the session's skill set).
  */
 export async function loadProject(fs, { seen = null, listed = null, parsed = null, mint = undefined, drive = null } = {}) {
-  const paths = await fs.list();
+  let paths = await fs.list();
+  const root = findProjectRoot(paths) ?? await cutSaveRoot(fs, paths);
+  const recovered = root == null ? null : await recoverJournal(fs, root);
+  // The recovery puts files in place and takes others away, so what was listed before it is out of date.
+  if (recovered || (root != null && paths.includes(join(root, JOURNAL)))) paths = await fs.list();
   if (listed) for (const p of paths) listed.add(p);
-  const root = findProjectRoot(paths);
-  const report = { assignedIds: 0, recovered: null, problems: [], readOnly: false, imported: root == null };
+  const report = { assignedIds: 0, recovered, problems: [], readOnly: false, imported: root == null };
   let manifest = null, dsPath, unknownWords = null;
   const skills = [];
 
   if (root != null) {
-    report.recovered = await recoverJournal(fs, root);
     manifest = JSON.parse(toText(await fs.read(join(root, 'stemma.json'))));
     if (manifest.format !== FORMAT) report.problems.push({ file: 'stemma.json', problem: `format is "${manifest.format}"`, fix: `Expected "${FORMAT}".` });
     const major = Number(String(manifest.formatVersion ?? '1.0').split('.')[0]);
@@ -468,6 +470,27 @@ async function readJournal(fs, root) {
   if (text == null) return null;
   const lines = text.trim().split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } });
   return { begin: lines.find((l) => l?.begin), ready: lines.some((l) => l?.ready) };
+}
+
+/**
+ * The project folder of a save cut short while it put stemma.json in place: a rename can take the old file away
+ * first (fs.js), so for that moment only the temp file is there. Null where none is, where the save had not
+ * written every temp file, since then stemma.json was not touched, or where the journal names another folder's.
+ * @param {any} fs @param {string[]} paths every path that may be such a temp file
+ */
+export async function cutSaveRoot(fs, paths) {
+  for (const p of paths) {
+    if (basename(p) !== `stemma.json${TMP}`) continue;
+    const left = await readJournal(fs, dirname(p));
+    if (left?.ready && left.begin?.files.includes(join(dirname(p), 'stemma.json'))) return dirname(p);
+  }
+  return null;
+}
+
+/** The text of a project's stemma.json, or of the one a save cut short was putting in place (cutSaveRoot). @param {any} fs @param {string} root */
+export async function manifestText(fs, root) {
+  const path = join(root, 'stemma.json');
+  return toText((await fs.read(path)) ?? (await fs.read(path + TMP)));
 }
 
 /** Finish or roll back a save that was interrupted. Returns 'finished', 'rolled back' or null. */

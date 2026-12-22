@@ -22,7 +22,7 @@
 
 import { collectionFiles } from './collectionFiles.js';
 import { subFS, eachFile } from './fs.js';
-import { loadProject, saveProject, exportTree, findProjectRoot, ensureGlyphIds, savedState, SAVE_TOKEN } from './project.js';
+import { loadProject, saveProject, exportTree, findProjectRoot, cutSaveRoot, manifestText, ensureGlyphIds, savedState, SAVE_TOKEN } from './project.js';
 import { modelDigest } from '../core/digest.js';
 import { join, dirname, basename, toText, safeName } from '../formats/filePaths.js';
 import { ulid } from '../core/ids.js';
@@ -103,6 +103,9 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
     await rootFS.removeTree(`projects/${id}`);
   }
 
+  /** Whether a project folder has no stemma.json, not even one that a save cut short was putting in place. @param {string} id @param {string[]} paths its files */
+  const noProject = async (id, paths) => findProjectRoot(paths) == null && (await cutSaveRoot(projectFS(id), paths)) == null;
+
   /** Project folders with no stemma.json: an import cut short (a closed tab), or one being written now. */
   async function unfinished() {
     const all = await rootFS.list('projects');
@@ -110,7 +113,7 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
     for (const p of all) { const id = p.split('/')[1]; byId.set(id, (byId.get(id) ?? 0) + 1); }
     const out = [];
     for (const [id, files] of byId) {
-      if (findProjectRoot(all.filter((p) => p.startsWith(`projects/${id}/`)).map((p) => p.slice(`projects/${id}/`.length))) != null) continue;
+      if (!(await noProject(id, all.filter((p) => p.startsWith(`projects/${id}/`)).map((p) => p.slice(`projects/${id}/`.length))))) continue;
       out.push({ id, files, own: importer.unwrittenId() === id });
     }
     return out;
@@ -167,7 +170,7 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
         const done = await locks.request(lockName(u.id), { ifAvailable: true }, async (lock) => {
           if (!lock) return false;
           // Looked at again under the lock: a writer may have finished it since the list was read.
-          if (findProjectRoot(await projectFS(u.id).list()) != null) return false;
+          if (!(await noProject(u.id, await projectFS(u.id).list()))) return false;
           await rootFS.removeTree(`projects/${u.id}`);
           return true;
         });
@@ -187,7 +190,7 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
         // worker, so it is not removed here), not a project.
         if (root == null) continue;
         let name = id;
-        try { name = JSON.parse(toText(await fs.read(join(root, 'stemma.json')))).name ?? id; } catch { /* unreadable manifest */ }
+        try { name = JSON.parse(await manifestText(fs, root)).name ?? id; } catch { /* unreadable manifest */ }
         out.push({ id, name, root });
       }
       return out;
@@ -403,21 +406,24 @@ async function readEach(fs, pairs, bytes) {
 /**
  * findProjectRoot of a project folder, found level by level with fs.children, so the thousands of
  * .glif files below the manifest are never listed: the shallowest stemma.json, and of several at that
- * depth the one whose path sorts first, as findProjectRoot picks from a sorted list.
+ * depth the one whose path sorts first, as findProjectRoot picks from a sorted list. With none, the folder
+ * of a save cut short while it put stemma.json in place (cutSaveRoot).
  * @param {any} fs @returns {Promise<string | null>}
  */
 async function shallowRoot(fs) {
   let level = [''];
+  const cut = [];
   while (level.length) {
     const hits = [], next = [];
     for (const dir of level) {
       for (const name of await fs.children(dir)) {
         if (name === 'stemma.json') hits.push(join(dir, name));
+        else if (name.startsWith('stemma.json.')) cut.push(join(dir, name));
         else if (name.endsWith('/')) next.push(join(dir, name.slice(0, -1)));
       }
     }
     if (hits.length) return dirname(hits.sort()[0]);
     level = next;
   }
-  return null;
+  return cutSaveRoot(fs, cut);
 }
