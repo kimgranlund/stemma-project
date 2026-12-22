@@ -27,7 +27,7 @@ import { inkOutline } from '../pathops/index.js';
 import { resolveLength } from './inkTrap.js';
 import { strokeOf, capsOf, endsStay, strokeStem, flowStrands, strandOutline, crossesOut, branchStrands, trimmed } from './flowLines.js';
 import { skeletonOf, signature } from './skeleton.js';
-import { firstLayer, firstName, layerName, movedPaths, oddFirst } from './firstMaster.js';
+import { firstLayer, firstName, layerName, movedPaths, oddFirst, swappedBySize } from './firstMaster.js';
 import { hatchParts, hatchStem } from './hatchLines.js';
 
 /** @import { Vec } from '../core/types.js' */
@@ -392,15 +392,15 @@ function sourcesOf(drawn, source, paths) {
 
 /**
  * Why a later layer's lines would pair with another part's, as a refused plan: its paths, paired with the first master's by
- * id (by place where the first master lacks one of the shape's), lie where others of them do (movedPaths), or the shape's
- * lines would take another place among the paths that are left. Null where neither is so. A layer whose paths only stand
- * in another order, each with the first master's ids, still draws: the lines follow the ids.
+ * id (by place where the first master lacks one of the shape's), lie where others of them do (movedPaths; for rings
+ * swappedBySize too), or the shape's lines would take another place among the paths that are left. Null where neither is
+ * so. A layer whose paths only stand in another order, each with the first master's ids, still draws: the lines follow the ids.
  * @param {any} layer @param {any} refLayer @param {any} env @param {any[]} covered the shape's paths
  * @param {any} stored the layer as it is stored @param {string} lines what the pattern draws, in a word
- * @param {(a: any, b: any) => boolean} [onePart] whether two of the shape's paths may change places and leave the lines as they are
+ * @param {(a: any, b: any) => boolean} [onePart] given for rings, which are refused by the parts' sizes too: whether two of the shape's paths may change places and leave the lines as they are
  * @returns {{ ok: false, reason: string, comparedAll?: true } | null}
  */
-function elsewhere(layer, refLayer, env, covered, stored, lines, onePart = () => false) {
+function elsewhere(layer, refLayer, env, covered, stored, lines, onePart) {
   const shut = (/** @type {any} */ l) => l.paths.filter((/** @type {any} */ p) => p.closed);
   /** The closed paths of this layer, in its order, and those of another they pair with. @param {any} other */
   const paired = (other) => {
@@ -409,7 +409,9 @@ function elsewhere(layer, refLayer, env, covered, stored, lines, onePart = () =>
     const both = own.filter((/** @type {any} */ p) => byId.has(p.id));
     return { own: both, ref: both.map((/** @type {any} */ p) => byId.get(p.id)) };
   };
-  const strays = (/** @type {any[]} */ ref, /** @type {any[]} */ own) => [...movedPaths(ref, own)].some(([k, at]) => covered.includes(own[k]) && !onePart(own[k], own[at]));
+  const lost = (/** @type {any[]} */ own, /** @type {Map<number, number>} */ found) => [...found].some(([k, at]) => covered.includes(own[k]) && !onePart?.(own[k], own[at]));
+  const byPlace = (/** @type {any[]} */ ref, /** @type {any[]} */ own) => lost(own, movedPaths(ref, own));
+  const strays = (/** @type {any[]} */ ref, /** @type {any[]} */ own) => byPlace(ref, own) || (!!onePart && lost(own, swappedBySize(ref, own)));
   const moved = (/** @type {any} */ other) => { const { own, ref } = paired(other); return strays(ref, own); };
   const ids = new Set(covered.map((p) => p.id)), place = (/** @type {any} */ l) => l.paths.findIndex((/** @type {any} */ p) => ids.has(p.id));
   const shifted = (/** @type {any} */ other) => place(layer) !== place(other) && layer.paths.length === other.paths.length && layer.paths.every((/** @type {any} */ p) => other.paths.some((/** @type {any} */ q) => q.id === p.id));
@@ -420,12 +422,12 @@ function elsewhere(layer, refLayer, env, covered, stored, lines, onePart = () =>
   if (has !== ref.length) return { ok: false, reason: `${name} has ${has} closed path${has === 1 ? '' : 's'} and ${first}, the first master, has ${ref.length}, so the layers are incompatible, and the paths they share lie in other places, so its ${lines} would pair with another part's; give the layers the same paths first, then the same order` };
   const odd = oddFirst(layer, env, (other) => !moved(other) && !shifted(other));
   // Where the order is right already, only the ids name other parts.
-  const order = !byId || own.length !== ref.length || strays(ref, own);
+  const told = !byId || own.length !== ref.length, order = told || strays(ref, own);
   const ops = [...(order ? ['setPathOrder'] : []), ...(byId ? ['renamePoints'] : [])].join(' and ');
   const what = order ? 'come in another order' : 'have other ids', give = [...(order ? ['order'] : []), ...(byId ? ['ids'] : [])].join(' and ');
   // landmarks reads no intermediate layer and no layers with other numbers of paths, says nothing of ids alone, and
-  // compares with the font's default master unless told.
-  const target = env.layer ?? layer.masterId, hint = order && masterOfTarget(target) === target && stored.paths.length === refLayer.paths.length ? `; landmarks with ${odd ? name : first} as its reference shows the order` : '';
+  // compares with the font's default master unless told. It goes by place, so of an order only the sizes tell it may say nothing.
+  const target = env.layer ?? layer.masterId, hint = order && masterOfTarget(target) === target && stored.paths.length === refLayer.paths.length ? `; landmarks with ${odd ? name : first} as its reference ${told || byPlace(ref, own) ? 'shows' : 'may show'} the order` : '';
   return { ok: false, comparedAll: true, reason: odd
     ? `the paths of the glyph ${what} in ${odd}, the first master, than in ${name} and most other masters, so the ${lines} of the others would pair with another part's; give the paths of ${odd} the ${give} they have in ${name}, with ${ops} on ${odd} alone (scope "this")${hint}`
     : `the paths of the glyph ${what} in ${name} than in the first master, so its ${lines} would pair with another part's; give them the first master's ${give}, with ${ops} on that layer alone (scope "this")${hint}` };

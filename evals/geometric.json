@@ -7155,6 +7155,27 @@
    ]
   },
   {
+   "id": "treatment-concentric-size-order",
+   "category": "treatment",
+   "request": "Fill with concentric lines an i whose stem is drawn first in Bold, where its dot also moves far to the right and down.",
+   "glyph": "i",
+   "calls": [
+    "edit createGlyph glyph=i width=500 -- New i",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"i\",\"master\":\"Light\",\"args\":{\"points\":[[40,600],[160,600],[160,700],[40,700]],\"closed\":true}},{\"op\":\"addPath\",\"glyph\":\"i\",\"master\":\"Light\",\"args\":{\"points\":[[60,0],[140,0],[140,500],[60,500]],\"closed\":true}},{\"op\":\"addPath\",\"glyph\":\"i\",\"master\":\"Bold\",\"args\":{\"points\":[[40,0],[160,0],[160,500],[40,500]],\"closed\":true}},{\"op\":\"addPath\",\"glyph\":\"i\",\"master\":\"Bold\",\"args\":{\"points\":[[330,300],[490,300],[490,400],[330,400]],\"closed\":true}}] -- A dot and a stem, the other way round in Bold",
+    "apply fillLines i --pattern concentric --count 1 --weight 6"
+   ],
+   "expect": [
+    {
+     "result": "applied",
+     "equals": false
+    },
+    {
+     "result": "skipped.0.reason",
+     "matches": "come in another order in Bold than in the first master, so its lines .*with setPathOrder and renamePoints on that layer alone"
+    }
+   ]
+  },
+  {
    "id": "check-flow-on-intermediate",
    "category": "check",
    "request": "Fill the n with lines, give it its own drawing at weight 450 between Light and Bold, bake the lines in Light alone, then check it.",

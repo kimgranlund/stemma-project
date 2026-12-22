@@ -7,7 +7,7 @@ import { parseApply, runCommand } from '../src/agent/cli.js';
 import { checkCompatibility } from '../src/core/checks.js';
 import { findPoint, makeLayer, layerBounds, flattenPath } from '../src/core/model.js';
 import { polygonArea, lineNearest, pointInPolygon as pointInPolygonOf, segmentsCross } from '../src/core/geometry.js';
-import { strandOutline } from '../src/treatments/flowLines.js';
+import { strandOutline, trimmed } from '../src/treatments/flowLines.js';
 import { wallsBeside } from '../src/treatments/inlineThrough.js';
 import { fillLines, distanceToEdges, selfCrosses } from '../src/treatments/fillLines.js';
 import { inline, nearestEdge, wallCheck, betweenMasters } from '../src/treatments/inline.js';
@@ -2209,6 +2209,26 @@ test('#737: a stroke that meets itself is cut where it lies on itself, not at it
   const { layer, env } = alone737([[[0, 0], [400, 0], [400, 400], [80, 400], [80, 620], [300, 620], [300, 700], [0, 700]], [[80, 80], [80, 320], [320, 320], [320, 80]]]);
   const p = /** @type {any} */ (inline.plan(layer, 'shape:*', { width: 12 }, env));
   assert.deepEqual(sums737(p), [[80, 2310746], [154, 12466379]]);
+});
+
+test('#737: a stroke that meets itself beside its other end, or on its first piece, is read over the whole of the stretch left', () => {
+  // Two 6s whose bowl comes back next to the stem's end. Read a segment short at its far end, the first meets itself
+  // three units away, near 226, 466; at its near end, the second is refused for two joins near 35, 359.
+  const why = (/** @type {number[][][]} */ loops) => { const { layer, env } = alone737(loops); return /** @type {any} */ (inline.plan(layer, 'shape:*', { width: 12 }, env)).reason; };
+  assert.match(why([[[0, 0], [270, 30], [270, 400], [120, 380], [130, 430], [230, 390], [230, 540], [0, 540]], [[110, 110], [130, 300], [180, 320], [190, 120]]]), /^the stroke near 229, 465 in g is too short/);
+  assert.match(why([[[0, 0], [360, 30], [370, 440], [140, 430], [150, 490], [190, 530], [190, 600], [0, 600]], [[110, 110], [70, 350], [240, 360], [280, 90]]]), /^the stroke near 55, 55 in g is too short/);
+});
+
+test('#737: an offset edge is trimmed where a piece runs at right angles to its centre line, and where only the last piece of a ring runs back', () => {
+  const xy = (/** @type {number[][]} */ list) => list.map(([x, y]) => ({ x, y }));
+  // Right, then up, with the inside edge 6 away: its piece at the corner runs straight up, at right angles to the centre line's.
+  const bend = xy([[0, 0], [10, 0], [20, 0], [30, 0], [40, 0], [40, 10], [40, 20], [40, 30], [40, 40], [40, 50], [40, 60]]);
+  const inside = [[0, 6], [10, 6], [20, 6], [33, 6], [33, 12], [34, 13], [34, 20], [34, 30], [34, 40], [34, 50], [34, 60]];
+  assert.deepEqual(trimmed(xy(inside), bend, false), xy(inside.with(3, [34, 6]).with(4, [34, 6])));
+  // A square 40 a side, its inside edge 3 away: only the piece from its last point to its first runs back.
+  const square = xy([[0, 0], [10, 0], [20, 0], [30, 0], [40, 0], [40, 10], [40, 20], [40, 30], [40, 40], [30, 40], [20, 40], [10, 40], [0, 40], [0, 30], [0, 20], [0, 10]]);
+  const ring = [[4, 3], [10, 3], [20, 3], [30, 3], [37, 3], [37, 10], [37, 20], [37, 30], [37, 37], [30, 37], [20, 37], [10, 37], [3, 37], [3, 30], [3, 20], [3, 2]];
+  assert.deepEqual(trimmed(xy(ring), square), xy(ring.with(0, [3, 3]).with(15, [3, 3])));
 });
 
 test('#737: a single stroke\'s ends, kept with the first master\'s path, are read again at another size of em', () => {

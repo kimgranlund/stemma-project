@@ -1574,7 +1574,8 @@ function project(st, p, from = 0, to = st.closed ? st.points.length : st.points.
  */
 function projectFrom(st, p, end, gap) {
   if (end == null) return project(st, p);
-  // Lengths only grow along a stroke, so what is left is one stretch of it, read in place (#737).
+  // Lengths only grow along a stroke, so what is left is one stretch of it, read in place (#737). It is for open strokes,
+  // the only ones with an end to meet at: it never reads the closing segment of a ring.
   let from = 0, to = st.points.length - 1;
   if (end) while (to >= 0 && !(st.length - st.cum[to] > gap)) to--;
   else while (from <= to && !(st.cum[from] > gap)) from++;
