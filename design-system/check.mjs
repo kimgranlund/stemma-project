@@ -6,6 +6,7 @@ import { checkTypeTools } from './type-check.mjs';
 import { checkInspector } from './inspect-check.mjs';
 import { checkReview } from './review-check.mjs';
 import { checkCoordinates } from './coordinate-check.mjs';
+import { checkIdentity } from './identity-check.mjs';
 import { checkInventory } from './inventory-check.mjs';
 import { checkTrace } from './trace-check.mjs';
 import { checkLinks } from './replay-check.mjs';
@@ -118,6 +119,7 @@ try {
   await checkCoordinates(browser, base);
   await checkInventory(browser, base);
   await checkTypeTools(browser, base);
+  await checkIdentity(browser, base);
   console.log('Design system passed in Chromium ' + browser.version());
 } finally {
   await browser.close();

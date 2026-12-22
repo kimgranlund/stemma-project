@@ -16,15 +16,16 @@
   <link rel="stylesheet" href="trace.css">
   <link rel="stylesheet" href="evidence.css">
   <link rel="stylesheet" href="type-tools.css">
+  <link rel="stylesheet" href="identity.css">
   <script type="module" src="guide.js"></script>
 </head>
 <body id="top">
   <header class="mast">
     <div class="wrap">
-      <a class="name" href="#top">Stemma</a>
+      <a class="name" href="#top"><img width="24" height="24" alt="">Stemma</a>
       <nav aria-label="On this page">
         <a href="#proposal">Proposal</a><a href="#type-tools">Type tools</a><a href="#colour">Colour</a><a href="#type">Type &amp; space</a>
-        <a href="#controls">Controls</a><a href="#coordinates">Coordinates</a><a href="#inventory">Inventory</a><a href="#evidence">Evidence</a><a href="#origins">Origins</a>
+        <a href="#controls">Controls</a><a href="#coordinates">Coordinates</a><a href="#inventory">Inventory</a><a href="#evidence">Evidence</a><a href="#identity">Identity</a><a href="#origins">Origins</a>
       </nav>
       <label>Theme <select id="theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
       <a href="../">Open editor</a>
@@ -272,16 +273,58 @@
       </div>
     </section>
 
-    <section id="origins" class="chapter">
-      <div><div class="kicker">08 / History</div><h2>Origins</h2></div>
+    <section id="identity" class="chapter" aria-labelledby="identity-title">
       <div>
-        <p class="lead">What the editor inherited, what changed and which parts of Stemma’s identity are still open.</p>
+        <div class="kicker">08 / Identity</div>
+        <h2 id="identity-title">Logo and wordmark</h2>
+        <p class="identity-story">Two peaks</p>
+        <p>Each peak is a point that pulls the S into shape. Turn the upper bow halfway around the centre ring and it becomes the lower bow.</p>
+        <p>The lowercase s follows the same path. Its narrower proportions and plain ends let it sit beside the t.</p>
+        <div class="sources"><a href="identity.js">Drawing source</a><a href="../docs/design/ui-components.md">Decision</a></div>
+      </div>
+      <div>
+        <div class="identity-bar">
+          <span class="kicker">06 A · Two peaks</span>
+          <label>Proof <select id="identity-proof">
+            <option value="poster">Poster</option>
+            <option value="ink">One ink</option>
+            <option value="reverse">Reverse</option>
+            <option value="drawing">Construction</option>
+          </select></label>
+        </div>
+        <div class="identity-art">
+          <img width="640" height="640" alt="Stemma mark, an S with two pointed handles">
+          <img width="640" height="640" alt="Stemma icon in a squircle">
+          <img width="1132" height="236" alt="Stemma">
+        </div>
+        <div class="identity-files" role="group" aria-label="Download SVG">
+          <span>Download SVG</span>
+          <button>Mark</button><button>Icon</button><button>Wordmark</button>
+        </div>
+        <p class="note">Downloads follow the proof above. Construction shows the control points on the mark and icon. The wordmark omits the handles.</p>
+        <h3>At actual size</h3>
+        <p class="note">Small sizes have thicker handles. Choose a mark or icon to download its fitted colour SVG.</p>
+        <div class="identity-sizes"></div>
+        <details>
+          <summary>Colour, placement and small sizes</summary>
+          <p>Use the mark on paper, the framed icon in a square slot and the wordmark where the name needs to be read. The guide uses the 24 px icon in its header and the 16 px drawing in its tab.</p>
+          <p>Poster uses <strong>vermilion</strong> <code>#EB4719</code>, <strong>ink</strong> <code>#161815</code> and <strong>paper</strong> <code>#F8F2E4</code>. Use One ink on white and Reverse on ink. The ring has a painted centre. Match its fill to the background if you change the paper colour.</p>
+          <p>The S sits on a 32-unit square. At 16 px the two triangles can close up. Use the fitted icon and keep the name nearby when space allows. The construction view is for studying the curves.</p>
+          <p>Round 06 selected Two peaks at variation 62. The colours, squircle and lowercase lettering are starting choices. The editor keeps its existing File menu and interface colours.</p>
+        </details>
+      </div>
+    </section>
+
+    <section id="origins" class="chapter">
+      <div><div class="kicker">09 / History</div><h2>Origins</h2></div>
+      <div>
+        <p class="lead">How the editor’s interface and Stemma’s identity took shape.</p>
         <p class="download-note">Open the dated studies and decisions for the original context.</p>
         <article><time datetime="2026-12-11">11 Dec 2026</time><div><h3>The name opens the File menu</h3><p>Three rounds of layout studies led to a rail, a canvas and a conversation pane. The editor sets “Stemma” in bold system type and uses it to open file commands.</p><a href="../docs/design/screen-layout.md">Layout decisions</a> · <a href="../src/ui/fileMenu.js">File menu</a></div></article>
         <article><time datetime="2026-12-15">15 Dec 2026</time><div><h3>A common control height</h3><p>Buttons measured 26.84 px beside 24 px icon buttons. The Affine geometry preset brought them onto one grid. On 18 December the text scale changed independently.</p><a href="../docs/design/ui-geometry.md">Measurements and decisions</a></div></article>
         <article><time datetime="2026-12-18">18 Dec 2026</time><div><h3>Where the blue came from</h3><p>The team sampled a dark Figma screenshot and deepened its blue to keep button labels legible. The light neutrals were estimates. These are interface roles. Using them in a brand palette is a separate choice.</p><a href="../docs/design/ui-colors.md">Colour study</a></div></article>
         <article><time datetime="2026-12-21">21 Dec 2026</time><div><h3>A trace of the last reply</h3><p>Stemma adapted the ring around a changed item from Noise. Here the ring leaves a dashed outline so you can still find the agent’s edits after reading its reply.</p><a href="../docs/design/noise-ui-study.md">Noise study</a> · <a href="../docs/design/ui-components.md">Component decisions</a></div></article>
-        <article><span class="kicker">Open</span><div><h3>Identity outside the editor</h3><p>The File menu gives us a name treatment. The sample n gives us a teaching example. Neither establishes a standalone mark, wordmark or app icon. Kim left the identity open on 22 December 2026. <a href="../docs/design/ui-components.md">Guide decision</a></p></div></article>
+        <article><time datetime="2026-12-22">22 Dec 2026</time><div><h3>Two peaks</h3><p>The first guide recorded the File menu and left the logo open. Kim chose the S from the sixth study. It keeps the two equal bows, makes the letter readable and fits it into a squircle.</p><a href="#identity">Logo and wordmark</a></div></article>
       </div>
     </section>
     <footer><a href="#top">Back to top</a><a href="README.md">Guide sources and checks</a></footer>

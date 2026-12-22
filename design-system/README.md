@@ -31,6 +31,7 @@ The last command prints the commit and a command to serve the result. Run that c
 | How does Apply change under the pointer? | [Fill comparison](index.html#trace) | [Button styles](../src/app.css), [colour checks](../src/ui/uiColors.js) | Compare Rest, Hover and Held in all four appearances |
 | What gets stored after Tab? | [Coordinates](index.html#coordinates) | [Selection](../src/ui/inspector.js), [Info](../src/ui/infoPanel.js) | Compare blank, incomplete and explicit zero edits in independent sessions |
 | Where is a value used? | [Inventory](index.html#inventory) | [Manifest](../src/ui/uiManifest.js), [reference scan](inventory.js) | Search by token or use and inspect the source |
+| How do I use the Stemma mark? | [Logo and wordmark](index.html#identity) | [Two peaks](identity.js), [decision](../docs/design/ui-components.md) | [Rendered sizes and SVG downloads](identity-check.mjs) |
 | What can carry into an identity? | [Origins](index.html#origins) | [Layout](../docs/design/screen-layout.md), [colour](../docs/design/ui-colors.md), [Noise study](../docs/design/noise-ui-study.md) | Check original scope before reusing a visual choice |
 
 ## Type tools
@@ -79,3 +80,13 @@ The [inventory check](inventory-check.mjs) compares exact foundation IDs and sco
 ## Checks
 
 Run `node design-system/check.mjs` with the repo's Playwright and Chromium installed. It starts a loopback server on a free port with replay enabled. It exercises the sample, checks [replay and recovery](review-check.mjs), compares [matching controls](host-check.mjs) in 280, 360 and 480 px panes and verifies local links. Run `npm run check` for the repository checks.
+
+## Two peaks handoff
+
+Kim selected **06 A · Two peaks** for Build on 22 December 2026. The reference is the Poster proof at variation 62, revision `dt86tv`. It carries forward Two arcs and Equal bows, the recognisable S from Open turns and the frame from White curve. The eight other round-six drawings were unjudged. The guide uses A alone.
+
+- **Construction.** Rotate one bow 180° about (16, 16) on a 32-unit grid. Keep the two visible points, black terminals and open centre ring in the colour drawing. The wordmark uses the same four quadratics, narrowed and scaled to the lowercase letters. Keep the spelling Stemma in prose.
+- **Starting values.** The poster colours, exponent-four squircle and lowercase lettering have no separate approval. The guide header uses the fitted 24 px icon, the tab uses 16 px. The editor, OS icon and interface palette are outside this decision.
+- **Proofs.** Use Poster on paper, One ink on white and Reverse on ink. Construction exposes the controls for study. Download buttons save the displayed drawings. The six actual-size buttons always save the colour artwork. The ring is a painted fill. Check it against its intended ground.
+- **Small sizes.** The triangles lose definition first. Use the fitted file at its named size and pair it with the name when recognition matters. No minimum size below 16 px has been established.
+- **Check.** In [the guide](index.html#identity) switch through all four proofs and back. Check the two bows and centre at actual size on both themes. The [browser check](identity-check.mjs) checks the fitted sizes, header, tab and reverse downloads. It does not establish recognition or print performance.
