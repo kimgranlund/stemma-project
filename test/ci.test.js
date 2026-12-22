@@ -475,6 +475,7 @@ test('stemma init --ci says what it found on opening each font, on stderr and no
   assert.equal(text.status, 0, text.stderr);
   assert.deepEqual(found(text.stderr), said);
   assert.ok(text.stdout.startsWith('wrote ') && !text.stdout.includes('another glyph'), text.stdout);
+  assert.ok(text.stdout.includes('\n  fonts/Two stemma: x.stemma: check'), 'a line break in a folder\'s name starts no line of its own');
   const json = init(repo, '--force', '--json');
   assert.equal(json.status, 0, json.stderr);
   assert.deepEqual(found(json.stderr), said);
