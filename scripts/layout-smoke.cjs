@@ -19,6 +19,9 @@
 // menu is in front of the floating panes, the problem notice and the canvas's edge, and
 // the File menu's last row can be reached in a short window; a View menu that is open while the window narrows stays
 // inside the canvas, and is watched only while it is open; and in a narrow split half no group runs past the tool bar.
+// At 900 px, in both themes: the left pane starts closed and keeps the saved pane for a docked window; Escape on a control
+// a floating pane hides folds that pane and keeps focus; and an open menu, ⌘K, the Glyphs filter, a Pen draft, the
+// right pane's own Escape and deselecting on the canvas keep theirs.
 // The one-row tool bar check prints "skipped" where the interface font is too wide for it to prove anything.
 
 const { chromium } = require('playwright');
@@ -353,7 +356,9 @@ async function menus(browser, name, options) {
   const bad = [];
   const look = async (menu, where) => { await only(menu); const by = await coveredBy(page, menu); if (by.length) bad.push(`${where}, the ${menu} menu is behind or cut by ${by.join(', ')}`); };
   const notice = (shown) => page.evaluate((shown) => { const n = document.getElementById('problem-notice'); n.querySelector('[data-text]').textContent = 'A problem to read about here'; n.hidden = !shown; }, shown);
-  // The left pane floats at 900 px, then the right one over the View menu too (it is opened there by the keyboard).
+  // The left pane floats at 900 px, where it starts closed, then the right one over the View menu too (it is opened there
+  // by the keyboard).
+  await page.evaluate(() => stemma.layout.openPane('glyphs'));
   await look('app', '900 px');
   if (shots) await page.screenshot({ path: path.join(shots, `${name}-file-menu.png`) });
   await notice(true);
@@ -431,10 +436,210 @@ async function menus(browser, name, options) {
   await context.close();
 }
 
+/**
+ * A control hidden under a floating pane (WCAG 2.2, 2.4.11; docs/design/screen-layout.md, 22 December 2026), and how the
+ * left pane starts where it floats.
+ */
+async function coveredControls(browser, scheme) {
+  const context = await browser.newContext({ viewport: { width: 900, height: 800 }, colorScheme: scheme });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const bad = [];
+  const check = (ok, what, got) => { if (!ok) bad.push(`${what}: ${JSON.stringify(got)}`); };
+  const ready = () => page.waitForFunction(() => window.stemma?.chat);
+  const size = async (width, fit) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.waitForFunction(([width, fit]) => innerWidth === width && document.getElementById('layout').dataset.paneFit === fit, [width, fit]);
+  };
+  const panes = () => page.evaluate(() => ({
+    left: !document.getElementById('left-pane').hidden,
+    rail: document.querySelector('[data-rail][aria-expanded="true"]')?.dataset.rail ?? null,
+    right: getComputedStyle(document.getElementById('right-pane')).display !== 'none',
+    agent: document.getElementById('agent-toggle').getAttribute('aria-expanded') === 'true',
+    saved: JSON.parse(localStorage.getItem('stemma.layout.v1')).rail,
+  }));
+  /** The parts in front of the focused control, over a grid of points: only itself when it shows whole. */
+  const focused = () => page.evaluate(() => {
+    const e = document.activeElement, r = e.getBoundingClientRect(), by = new Set();
+    for (let i = 0; i <= 8; i++) for (let j = 0; j <= 4; j++) {
+      const hit = document.elementFromPoint(r.left + 2 + (r.width - 4) * i / 8, r.top + 2 + (r.height - 4) * j / 4);
+      by.add(e.contains(hit) ? 'itself' : hit?.closest('#left-pane, #right-pane')?.id ?? 'other');
+    }
+    return { same: e === window.watchedControl, by: [...by].sort() };
+  });
+  /** Reach a control with Tab, from the start of the canvas's chrome, and remember it. */
+  const tabTo = async (selector) => {
+    await page.keyboard.press('Shift'); // the focus is the keyboard's, so Tab moves it (src/ui/controls.js)
+    await page.focus('[data-rail="find"]');
+    for (let i = 0; i < 40; i++) {
+      await page.keyboard.press('Tab');
+      if (await page.evaluate((s) => { window.watchedControl = document.activeElement; return document.activeElement.matches(s); }, selector)) return;
+    }
+    bad.push(`Tab never reached ${selector}`);
+  };
+  const select = () => page.evaluate(() => stemma.session.canvas.setSelection(['n2']));
+  const selected = () => page.evaluate(() => stemma.session.state.selection.size);
+  const agent = async (on) => { if ((await panes()).agent !== on) await page.click('#agent-toggle'); };
+  const rail = (name) => page.evaluate((name) => stemma.layout.openPane(name), name);
+  const hiddenBy = (id) => (f) => f.by.length === 1 && f.by[0] === id;
+  const shows = (f) => f.same && f.by.includes('itself') && !f.by.some((id) => /pane/.test(id));
+
+  // The left pane starts closed where it floats, and open where it is docked, whatever was saved.
+  await page.goto(url);
+  await ready();
+  let p = await panes();
+  check(!p.left && p.rail === null && p.saved === 'glyphs', 'first load at 900 px, the left pane should start closed and Glyphs stay the saved pane', p);
+  await size(1280, 'full');
+  p = await panes();
+  check(p.left && p.rail === 'glyphs', 'widened to 1280 px untouched, the saved pane should open', p);
+  await size(900, 'float');
+  p = await panes();
+  check(p.left && p.rail === 'glyphs', 'narrowed to 900 px, an open pane should stay open', p);
+  await page.reload();
+  await ready();
+  p = await panes();
+  check(!p.left && p.saved === 'glyphs', 'loaded again at 900 px', p);
+  await size(1280, 'full');
+  await page.reload();
+  await ready();
+  p = await panes();
+  check(p.left && p.rail === 'glyphs', 'loaded at 1280 px after 900', p);
+  await size(900, 'float');
+  await page.reload();
+  await ready();
+  await page.click('[data-rail="selection"]');
+  await page.click('[data-rail="selection"]');
+  await size(1280, 'full');
+  p = await panes();
+  check(!p.left && p.saved === null, 'closed by the person at 900 px, the pane should stay closed at 1280', p);
+  await size(900, 'float');
+
+  // Escape on a control the right pane hides: that pane folds, the left one stays, focus and the selection stay.
+  await rail('glyphs');
+  await agent(true);
+  await select();
+  const view = '[data-menu="view"] > summary';
+  await tabTo(view);
+  let f = await focused();
+  check(hiddenBy('right-pane')(f), 'View should start hidden under the right pane', f);
+  await page.keyboard.press('Escape');
+  f = await focused(); p = await panes();
+  check(shows(f) && !p.right && !p.agent && p.left && await selected() === 1, 'Escape on View under the right pane', { f, p, selected: await selected() });
+  await page.keyboard.press('Escape');
+  check(await selected() === 0 && (await panes()).left, 'the next Escape on View should deselect, and fold nothing', { selected: await selected(), p: await panes() });
+  // The left pane, over the pressed tool.
+  const tool = '.axis-bar [aria-label="Tool"] button';
+  await select();
+  await tabTo(tool);
+  f = await focused();
+  check(hiddenBy('left-pane')(f), 'the pressed tool should start hidden under the left pane', f);
+  await page.keyboard.press('Escape');
+  f = await focused(); p = await panes();
+  check(shows(f) && !p.left && p.rail === null && p.saved === null && await selected() === 1, 'Escape on the tool under the left pane', { f, p, selected: await selected() });
+  // The problem notice's Report button.
+  await page.evaluate(() => { const n = document.getElementById('problem-notice'); n.querySelector('[data-text]').textContent = 'A problem to read about here, long enough to fill the notice'; n.hidden = false; });
+  await agent(true);
+  await tabTo('#problem-notice button');
+  f = await focused();
+  check(hiddenBy('right-pane')(f), "the notice's button should start hidden under the right pane", f);
+  await page.keyboard.press('Escape');
+  f = await focused();
+  check(shows(f) && !(await panes()).right, "Escape on the notice's button", f);
+  await page.evaluate(() => { document.getElementById('problem-notice').hidden = true; });
+
+  // Escape's other meanings, each with a floating pane open. An open menu closes first, over a hidden View button.
+  await agent(true);
+  await tabTo(view);
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.activeElement.closest('[data-menu="view"] .menu-items'));
+  await page.keyboard.press('Escape');
+  const menu = await page.evaluate(() => document.querySelector('[data-menu="view"]').open);
+  check(!menu && (await panes()).right && (await focused()).same, 'Escape in the View menu should close it alone', { menu, p: await panes() });
+  // ⌘K, opened from the hidden button.
+  await page.keyboard.press('Control+k');
+  await page.waitForFunction(() => document.getElementById('cmdk').open);
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.getElementById('cmdk').open);
+  check((await panes()).right, 'Escape in ⌘K should fold no pane', await panes());
+  // A Pen draft, with a hidden control focused.
+  await page.evaluate(() => stemma.run('view --tool pen'));
+  await page.waitForFunction(() => /Pen/.test(document.querySelector('#tool-palette [aria-pressed="true"]')?.title ?? ''));
+  const spot = await page.evaluate(() => { const r = document.getElementById('stage').getBoundingClientRect(); return { x: r.left + 300, y: r.top + 60 }; });
+  await page.mouse.click(spot.x, spot.y);
+  await tabTo(view);
+  await page.keyboard.press('Escape');
+  check((await panes()).right, 'Escape with a Pen draft should cancel the draft and fold no pane', await panes());
+  await page.keyboard.press('Escape');
+  check(!(await panes()).right, 'the Escape after the draft should fold the pane', await panes());
+  await page.evaluate(() => stemma.run('view --tool select'));
+  // On a control that shows, and on the page, Escape deselects.
+  await agent(true);
+  await select();
+  await page.focus('[data-rail="find"]');
+  await page.keyboard.press('Escape');
+  check(await selected() === 0 && (await panes()).right, 'Escape on a rail button that shows should deselect and fold nothing', { selected: await selected(), p: await panes() });
+  // In the right pane it closes the pane and goes to Agent.
+  await page.focus('#tab-chat');
+  await page.keyboard.press('Escape');
+  p = await panes();
+  check(!p.right && await page.evaluate(() => document.activeElement.id) === 'agent-toggle', 'Escape in the right pane should close it and go to Agent', p);
+  // In the Glyphs filter it clears the filter.
+  await rail('glyphs');
+  await page.fill('#glyph-filter', 'ad');
+  await page.keyboard.press('Escape');
+  const filter = await page.inputValue('#glyph-filter');
+  check(filter === '' && (await panes()).left, 'Escape in the Glyphs filter should clear it alone', { filter, p: await panes() });
+
+  // A control under both panes: one press folds both, or it would still be hidden.
+  await size(720, 'float');
+  // But not where part of it shows, as the Line scene's field does between the panes at their start widths.
+  await page.evaluate(() => stemma.run('scene line'));
+  await page.waitForSelector('#line-text', { state: 'visible' });
+  await agent(true);
+  await page.evaluate(() => { window.watchedControl = document.getElementById('line-text'); window.watchedControl.focus(); });
+  f = await focused();
+  check(f.same && ['itself', 'left-pane', 'right-pane'].every((id) => f.by.includes(id)), "the Line scene's field should show only between the panes at 720 px", f);
+  await page.keyboard.press('Escape');
+  p = await panes();
+  check(p.left && p.right, 'Escape on a field that shows between the panes should fold nothing', p);
+  await page.evaluate(() => stemma.run('scene letter'));
+  await page.waitForSelector('#line-text', { state: 'hidden' });
+  await page.evaluate(() => { stemma.layout.setWidth('left', 360); stemma.layout.setWidth('right', 480); });
+  await agent(true);
+  await page.keyboard.press('Shift'); // the focus below is the keyboard's (src/ui/controls.js)
+  const both = await page.evaluate(() => {
+    const l = document.getElementById('left-pane').getBoundingClientRect(), r = document.getElementById('right-pane').getBoundingClientRect();
+    const under = [...document.querySelectorAll('.axis-bar :is(button, summary, input)')].find((e) => { const b = e.getBoundingClientRect(); return b.width && !e.closest('.menu-items') && b.left >= r.left && b.right <= l.right; });
+    window.watchedControl = under;
+    under?.focus();
+    return !!under;
+  });
+  check(both, 'a tool bar control should lie under both panes at 720 px', both);
+  await page.keyboard.press('Escape');
+  f = await focused(); p = await panes();
+  check(shows(f) && !p.left && !p.right, 'one Escape on a control under both panes', { f, p });
+  await page.evaluate(() => { stemma.layout.setWidth('left', 240); stemma.layout.setWidth('right', 360); });
+
+  // Docked, Escape on the same control deselects and folds nothing.
+  await size(1280, 'full');
+  await rail('glyphs');
+  await select();
+  await tabTo(view);
+  await page.keyboard.press('Escape');
+  p = await panes();
+  check(p.left && p.right && await selected() === 0, 'Escape on View at 1280 px should deselect and fold nothing', { p, selected: await selected() });
+
+  if (errors.length) bad.push(`page errors: ${errors.join(' | ')}`);
+  if (bad.length) fail(`${scheme}, controls under a floating pane:\n  ${bad.join('\n  ')}`);
+  else console.log(`ok ${scheme}: at 900 px the left pane starts closed and keeps its saved choice for a docked window; Escape on a control hidden under a floating pane folds that pane and keeps focus; menus, ⌘K, the filter, a Pen draft and deselecting keep their Escape`);
+  await context.close();
+}
+
 (async () => {
   const browser = await chromium.launch();
   try {
-    for (const scheme of ['light', 'dark']) await run(browser, scheme);
+    for (const scheme of ['light', 'dark']) { await run(browser, scheme); await coveredControls(browser, scheme); }
     for (const [name, options] of [['light', { colorScheme: 'light' }], ['dark', { colorScheme: 'dark' }], ['forced colours', { forcedColors: 'active' }]]) await menus(browser, name, options);
   } finally { await browser.close(); }
 })();
