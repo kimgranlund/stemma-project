@@ -2,6 +2,8 @@
 // inside a Web Worker, in tests, or inline on the main thread as a fallback.
 
 import { decodeLayer } from './snapshot.js';
+import { searchObservations } from '../reference/index.js';
+import { vocab } from '../vocab/index.js';
 import { selectInLayer } from '../select/selector.js';
 import { measures } from '../measure/index.js';
 import { checkGlyph } from '../core/checks.js';
@@ -15,6 +17,8 @@ const INK_ELEMENTS = new Set(['corner', 'node']);
 
 export function handleTask(task) {
   switch (task.type) {
+    case 'searchReferences':
+      return searchObservations(task.rows, task.query, vocab);
     case 'ping':
       return { pong: true };
     case 'find':

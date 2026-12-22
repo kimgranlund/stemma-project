@@ -554,3 +554,5 @@ export function letterOverlap(r, region, paths, slant = 0) {
   }
   return either ? Math.round((both / either) * 1000) / 1000 : null;
 }
+
+export { searchObservations } from './search.js';

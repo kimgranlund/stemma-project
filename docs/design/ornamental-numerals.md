@@ -127,6 +127,20 @@ Keep shared collections read-only and local to the installation. Store project p
 
 Build disposable indexes in a worker by concept, digit, part, source and comparable measurement. Key caches by collection, vocabulary, method and project revision. Resolve terms, filter, then rank by exactness, comparable distance from a requested measure and stable id. Prefer one match per family before repeats. Explicit exclusions require reviewed absence. A requested conjunction applies to one occurrence unless the request explicitly compares a set.
 
+### Search within a pin
+
+The internal [searchReferences job](../../src/workers/jobs.js) takes the worker pool (null in Node), session numeral registry, exact pin and a resolved request. For example, to require a ball and an inward curl on one part of a 2, pass the following request.
+
+```json
+{"intent":"find","subjects":[{"kind":"scalar","value":"2"}],"all":["specimen:ball-terminal","specimen:inward-curl"],"samePart":true,"limit":3}
+```
+
+- Use exact subjects. A scalar is one character. A sequence preserves the typed order. A glyph needs the file digest, face index, glyph id and exact axis coordinates. The version 1 adapter indexes confirmed digit identities and their known font glyphs. Other characters and sequences have no reviewed rows in that format. They stay missing until a versioned observation supplies them (#836). Inventory coverage alone cannot contribute a hit.
+- Use canonical ids in `all` and `exclude`. A positive may cite a descendant. A negative requires reviewed absence of the exact concept on its subject, without a conflicting positive or open dispute. Use `facets` for collection categories, `partId` for a known local id, or `samePart` for one common non-null witness. With neither, separate parts of one occurrence can contribute. Filter by `sourceId`, `release` and exact known fields of `instance`.
+- A `range` specifies `quantity` (ballRatio or pitch), method, methodVersion, unit, inclusive min and max, and optionally a target. Compare a ball diameter to the local stroke in the same sample. Raw pitch also requires the original file or image digest in `digest`.
+- The [search engine](../../src/reference/search.js) builds a disposable subject index on every request. Find interleaves ranked subject lists. Compare intersects all lists by known instance, release, source and font face before ranking. Every predicate applies to every subject. Prefer exact evidence, then smaller total distance, then stable occurrence ids. Show one per family before repeats. Default to three groups with a maximum of ten.
+- Each group returns ordered citations keyed by pin, source, occurrence, subject, identity revision and claim witnesses. Resolve these ids against the same installed pin after reopening. `missing` identifies subjects lacking candidates, `omitted` counts groups beyond the limit and `no-shared-instance` reports an empty comparison. The job drops results if the project, registry revision or active pin changes while it runs. The [verification suite](../../test/referenceSearch.test.js) exercises Node and the worker entry offline.
+
 ### Offline registry
 
 The host passes `collectionContext(pin)` to the file service. Supply independent approval records from local trusted data for that exact release. Missing approval disables the package. A project cannot supply its own approval. The [session registry](../../src/agent/numeralRegistry.js) exposes these operations to the host.
@@ -179,6 +193,8 @@ Every agent-facing change ships its geometry case and fresh run records under [a
 Checked 2026-12-22. The [record implementation](../../src/reference/record.js), [saved records](../../src/store/savedReferences.js) and [agent actions](../../src/agent/referenceTools.js) define the starting point. [Bungee](https://djr.com/bungee) illustrates separate inline, outline and shade layers. [Fraunces](https://github.com/undercasetype/Fraunces/blob/master/DESCRIPTION.en_us.html) illustrates condition-dependent substitutions on letters. Both are research leads. Neither citation establishes a particular numeral or grants asset permissions.
 
 ## Decisions
+
+- **2026-12-22.** Index typed subjects and reviewed evidence inside a single pinned search job (#795). Rebuild for each request at pilot scale so a project or review change cannot reuse a previous index. Keep answer keys, pixels and model tools outside the job.
 
 - **2026-12-22.** Inventory every nominal mapping and unmapped glyph at the pinned defaults (#834). Keep aliases and empty glyphs visible. Require independent shaping and review before treating a candidate as evidence for a detail.
 

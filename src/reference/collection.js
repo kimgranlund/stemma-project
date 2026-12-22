@@ -66,7 +66,7 @@ function checkPreview(row, rgba, grant, pixels) {
 }
 
 // The four pilot facets overlap. A swash terminal counts as both ending and extension.
-const facets = {
+export const facets = {
   ending: ['anatomy:terminal', 'specimen:terminal-shape'],
   curl: ['specimen:terminal-curl'],
   extension: ['specimen:swash'],

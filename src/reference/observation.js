@@ -189,7 +189,7 @@ const traitRoots = ['specimen:detached-part', 'specimen:part-shape', 'specimen:t
   'specimen:terminal-curl', 'specimen:swash', 'specimen:observed-inline', 'specimen:line-fill',
   'specimen:envelope', 'specimen:line-pitch'];
 /** @param {Vocabulary} vocab @param {string} id */
-function observable(vocab, id) {
+export function observable(vocab, id) {
   return vocab.get(id)?.uid === id && (/^(anatomy|design-quality|geometric-detail):/.test(id)
     || traitRoots.some(root => vocab.isA(id, root)));
 }
@@ -240,7 +240,7 @@ export function checkObservations(rows, { pins, vocab }) {
 
 /** @typedef {{ basis: string, review: {status: string, disputed: boolean}, state?: string, character?: string | null }} Reading */
 /** @param {Reading[]} history */
-function accepted(history) {
+export function accepted(history) {
   const last = history.at(-1);
   return last?.review.status === 'accepted' && last.review.disputed === false && last.basis !== 'stated' ? last : null;
 }

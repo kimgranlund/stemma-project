@@ -157,3 +157,27 @@ export function latestOnly(run) {
     return id === latest ? result : { stale: true, request: id };
   };
 }
+
+/**
+ * Pin the validated registry snapshot for a complete reference search. Restore
+ * can clear active installations without advancing revision, but replaces the
+ * pin objects even for a failed restore of the same release.
+ * @param {{run: (task: any) => Promise<any>} | null} pool
+ * @param {{project: number, revision: number, pins: Pin[], observations: (pin: Pin) => any[]}} registry
+ * @param {Pin} pin
+ * @param {Parameters<typeof import('../reference/index.js').searchObservations>[1]} query
+ */
+export async function searchReferences(pool, registry, pin, query) {
+  const { project, revision } = registry;
+  const current = registry.pins.find(p => p.id === pin.id && p.digest === pin.digest && p.version === pin.version);
+  if (!current) throw new Error('Collection pin is unavailable or stale');
+  const task = { type: 'searchReferences', rows: registry.observations(current), query };
+  /** @type {ReturnType<typeof import('../reference/index.js').searchObservations>} */
+  const result = pool ? await pool.run(task) : handleTask(task);
+  if (registry.project !== project || registry.revision !== revision || !registry.pins.includes(current)) {
+    throw new Error('Stale reference search');
+  }
+  return { ...result, pin: current, project, revision, ranIn: pool ? 'workers' : 'main thread' };
+}
+
+/** @typedef {Parameters<typeof import('../reference/index.js').validateCollection>[1]} Pin */

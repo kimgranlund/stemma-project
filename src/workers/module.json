@@ -3,6 +3,7 @@
   "layer": "L3",
   "mayImport": [
     "core",
+    "reference",
     "measure",
     "pathops",
     "select",
