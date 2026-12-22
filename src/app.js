@@ -385,7 +385,9 @@ function renderGlyphList() {
   drawCategories();
   // The header counts the glyphs, or the ones the filter and the category leave of them.
   const shown = glyphCells.draw(), total = Object.keys(session.font.glyphs).length;
-  /** @type {HTMLElement} */ (document.querySelector('[data-pane="glyphs"] .pane-count')).textContent = shown === total ? String(total) : `${shown} of ${total}`;
+  const count = /** @type {HTMLElement} */ (document.querySelector('[data-pane="glyphs"] .pane-count'));
+  count.textContent = shown === total ? String(total) : `${shown} of ${total}`;
+  count.title = count.textContent; // a narrow pane cuts a long one
   /** @type {HTMLElement} */ (document.querySelector('.glyph-filter-empty')).hidden = shown > 0;
 }
 

@@ -93,7 +93,7 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 /* The rail's groups (glyph work, font-wide work, find): the same gap inside a group, a line and the gap again between two. */
 .rail [role="group"] { display: flex; flex-direction: column; gap: var(--gap-hosted); }
 .rail [role="group"]:empty { display: none; }
-.rail [role="group"]:not(:empty) ~ [role="group"]:not(:empty) { padding-block-start: var(--gap-hosted); border-block-start: var(--border) solid var(--ground-edge); }
+.rail [role="group"]:not(:empty) ~ [data-rail-group]:not(:empty) { padding-block-start: var(--gap-hosted); border-block-start: var(--border) solid var(--ground-edge); }
 .rail button { position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--composite-edge); border: 0; border-radius: var(--radius); padding: var(--inset) 0; color: var(--muted); }
 .rail button .icon { inline-size: var(--icon-lg); block-size: var(--icon-lg); }
 /* Icons only, as Figma's rail: the word stays for assistive tech (.visually-hidden) and shows as the button's title on hover. */
@@ -123,6 +123,12 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 :is(.pane-head-actions, .section-actions) button { --button-face: transparent; --button-edge: transparent; --button-face-disabled: transparent; --button-edge-disabled: transparent; inline-size: var(--control-h); padding: 0; display: inline-grid; place-items: center; }
 :is(.pane-head-actions, .section-actions) button[hidden] { display: none; }
 :is(.pane-head-actions, .section-actions) button[aria-pressed="true"] { --button-face: var(--pressed-face); --button-face-hover: var(--pressed-face); }
+/* The Glyphs pane's header stays in place while its cells scroll under it, so the button between cells and a list is
+   always in reach. The scroller keeps the same height clear when a cell takes focus or is scrolled to, which
+   src/ui/glyphCells.js reads too. A sticky box stops at the scroller's padding, so the header goes back over it. */
+[data-pane="glyphs"] > .pane-head { position: sticky; inset-block-start: calc(-1 * var(--text-edge)); z-index: 1; background: var(--ground-face); }
+.layout.narrow [data-pane="glyphs"] > .pane-head { background: var(--overlay-face); }
+.pane-body:has(> [data-pane="glyphs"]:not([hidden])) { scroll-padding-block-start: calc(var(--control-h) + 2 * var(--inset)); } /* .pane-head's height */
 /* The scope bar: what the pane acts on (the glyph, the master) once, under the header. */
 .pane-scope { display: flex; align-items: center; gap: var(--inset); min-block-size: var(--control-h); margin: calc(-1 * var(--text-edge)) calc(-1 * var(--panel-inset)) var(--text-edge); padding: 0 var(--panel-inset); border-bottom: var(--border) solid var(--line); color: var(--muted); }
 .scope-chip { display: inline-flex; align-items: center; gap: var(--composite-edge); min-block-size: var(--control-h-inline); padding: 0 var(--inset); border-radius: var(--radius-inner); background: var(--raised-face); color: var(--ink); }
@@ -210,11 +216,13 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 /* The Glyphs pane as a list: the same cells in one column, each a quiet row of thumbnail, name and code point. */
 .glyph-cells-list .glyph-cell { --button-face: transparent; --button-edge: transparent; flex-direction: row; gap: var(--text-edge); padding: 0 var(--text-edge); }
 .glyph-cells-list .glyph-cell svg { flex: none; inline-size: calc(2 * var(--slot)); block-size: 100%; }
-/* The name keeps two slots at least. Where the code point does not fit beside that, it wraps to a second line, which is
-   cut: a narrow pane drops it whole rather than the name. */
+/* The code point asks for the whole line, so it wraps to a second one, which is cut: a narrow pane drops it whole rather
+   than the name. From a 200 px pane (a list of 163 px) it stands beside the name, in every row at once. */
 .glyph-cells-list .glyph-row-text { flex: 1; min-inline-size: 0; display: flex; flex-wrap: wrap; column-gap: var(--text-edge); block-size: var(--line-ui); }
-.glyph-cells-list .glyph-cell .grid-name { flex: 1 1 calc(2 * var(--slot)); min-inline-size: 0; color: var(--ink); }
-.glyph-cells-list .glyph-cell .grid-code { flex: none; }
+.glyph-cells-list { container: glyph-list / inline-size; }
+.glyph-cells-list .glyph-cell .grid-name { flex: 1 1 0; min-inline-size: 0; color: var(--ink); }
+.glyph-cells-list .glyph-cell .grid-code { flex: 0 0 100%; }
+@container glyph-list (min-inline-size: 163px) { .glyph-cells-list .glyph-cell .grid-code { flex-basis: auto; } } /* raw px: a container query cannot read a token */
 .glyph-cells-list .cell-label { inset-block-start: calc(50% - var(--mark) / 4); }
 /* The Grid scene's own cells: in this layer with the shared cell states above, so their hover, held and selected faces still win. */
 .grid-cell { display: grid; grid-template-rows: 1fr auto auto; justify-items: center; gap: var(--composite-edge); padding: var(--inset); block-size: var(--cell-h); min-inline-size: 0; border: var(--border) solid var(--button-edge, var(--raised-edge)); border-radius: var(--radius); background: var(--button-face, var(--raised-face)); cursor: pointer; }

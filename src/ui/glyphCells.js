@@ -13,7 +13,8 @@
 //
 // Nothing here reads layout while a font opens or an edit lands: the column count, the row height and the grid's
 // offset in its scroller are measured in a ResizeObserver callback (after the browser's own layout), and the scroll
-// position is kept from scroll events. A draw then only does arithmetic and writes the rows that changed.
+// position is kept from scroll events. A draw then only does arithmetic and writes the rows that changed, but for the
+// one after a switch between cells and a list, which measures the other shape first.
 
 import { layerToSVG } from '../core/svgpath.js';
 import { masterById, layerShown, masterOfTarget } from '../core/model.js';
@@ -179,7 +180,8 @@ export function mountGlyphCells({ session, host, scroller, kind, label, select, 
   host.append(probe);
 
   // Measured after layout (ResizeObserver), and the scroll position from scroll events: a draw reads neither.
-  const m = { cols: 0, rowH: 0, offset: 0, viewH: 0, scrollTop: 0 };
+  // covered: how much of the scroller's top a header that stays in place hides, its scroll-padding (src/app.css).
+  const m = { cols: 0, rowH: 0, offset: 0, viewH: 0, scrollTop: 0, covered: 0 };
   /** @type {Map<number, HTMLElement>} */
   const rows = new Map();
   /** @type {Map<string, HTMLElement>} */
@@ -202,6 +204,7 @@ export function mountGlyphCells({ session, host, scroller, kind, label, select, 
     m.rowH = probe.offsetHeight + gap;
     m.offset = host.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
     m.viewH = scroller.clientHeight;
+    m.covered = parseFloat(getComputedStyle(scroller).scrollPaddingTop) || 0; // 'auto' where nothing covers it
     m.scrollTop = scroller.scrollTop;
   }
   const ro = new ResizeObserver(() => { measure(); draw(); });
@@ -252,7 +255,7 @@ export function mountGlyphCells({ session, host, scroller, kind, label, select, 
     if (e.altKey || e.shiftKey) return null;
     if (ctrl) return e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : null;
     const row = Math.floor(i / cols), lastRow = Math.floor((n - 1) / cols);
-    const page = Math.max(1, Math.floor(m.viewH / (m.rowH || 1)));
+    const page = Math.max(1, Math.floor((m.viewH - m.covered) / (m.rowH || 1)));
     const down = (k) => (row + k <= lastRow ? Math.min(n - 1, i + k * cols) : Math.min(n - 1, lastRow * cols + (i % cols)));
     switch (e.key) {
       case 'ArrowRight': return Math.min(n - 1, i + 1);
@@ -280,7 +283,7 @@ export function mountGlyphCells({ session, host, scroller, kind, label, select, 
   function reveal(i) {
     if (i < 0 || !m.cols || !m.rowH) return null;
     const y = m.offset + Math.floor(i / m.cols) * m.rowH;
-    if (y < m.scrollTop) return y;
+    if (y < m.scrollTop + m.covered) return Math.max(0, y - m.covered);
     if (y + m.rowH > m.scrollTop + m.viewH) return Math.max(0, y + m.rowH - m.viewH);
     return null;
   }

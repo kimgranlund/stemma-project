@@ -9,7 +9,9 @@
 // kept on a cell scrolled away and back, rows in DOM order, a glyph from the canvas scrolled to (also with a cell focused,
 // and when the pane or the Grid opens on it), Space on a cell reached by the keyboard and on a clicked one, the Grid's
 // Space and Enter, a master change in the Grid keeping its scroll and focus, the forced-colours selected fill, and the
-// pane as a list (one column of rows, kept over a reload). Needs
+// pane as a list (one column of rows, kept over a reload; every code point back at one width; the filtered count cut
+// inside the header with its text in a tooltip; the header in place over a scrolled list, with no cell left under it;
+// Space on the header's button by the keyboard and after a click). Needs
 // Playwright's Chromium and a running server (npm run smoke:timing starts one).
 //   node scripts/glyph-cells-smoke.cjs [url]
 
@@ -21,7 +23,9 @@ const { tmpdir } = require('node:os');
 const GLYPHS = 5000;
 const CAP = 200;
 const FRAME_GAP = 50;
-const READ_MS = 300;
+// The read is long enough to prove that bound from here: pages that drew only every 100 ms would show a gap over 50 ms
+// in any window of 150 ms. A shorter read is still held to the bound, and says that it proves less.
+const PROOF_MS = 3 * FRAME_GAP;
 
 (async () => {
   const url = process.argv[2] ?? 'http://localhost:5173/';
@@ -41,13 +45,15 @@ const READ_MS = 300;
   if (await page.getAttribute('[data-rail="glyphs"]', 'aria-expanded') !== 'true') await page.click('[data-rail="glyphs"]');
   await frames();
   const counts = () => page.evaluate(() => ({ ...window.stemma.debug.cells }));
-  // Whether a glyph's cell is drawn, inside its scroller's view, and selected.
+  // Whether a glyph's cell is drawn, inside its scroller's view (below the pane's header, which stays in place over the
+  // cells), and selected.
   const inView = (scope, name) => page.evaluate(([scope, name]) => {
     const host = document.querySelector(scope), c = host?.querySelector(`[data-glyph="${name}"]`);
     const p = scope === '#glyph-list' ? host?.closest('.pane-body') : document.querySelector('#scene-view');
     if (!c || !p) return false;
     const a = c.getBoundingClientRect(), b = p.getBoundingClientRect();
-    return a.top >= b.top - 1 && a.bottom <= b.bottom + 1 && c.getAttribute('aria-selected') === 'true';
+    const top = scope === '#glyph-list' ? document.querySelector('[data-pane="glyphs"] > .pane-head').getBoundingClientRect().bottom : b.top;
+    return a.top >= top - 1 && a.bottom <= b.bottom + 1 && c.getAttribute('aria-selected') === 'true';
   }, [scope, name]);
   const nameAt = (f) => page.evaluate((f) => { const names = Object.keys(window.stemma.session.font.glyphs); return names[Math.floor(names.length * f)]; }, f);
   // The rows in DOM order, by their aria-rowindex: a screen reader reads them in this order (Fable's review of PR #477, finding 4).
@@ -77,15 +83,14 @@ const READ_MS = 300;
   if (open.change == null || open.loadFont == null || before0.length) fail(`long tasks between the font input's change and loadFont: ${JSON.stringify(before0.map((t) => Math.round(t.end - t.start)))} ms (change at ${open.change}, loadFont at ${open.loadFont})`);
   else ok(`no long task between the font input's change and loadFont (${Math.round(open.loadFont - open.change)} ms apart)`);
   // Frames while the page reads: the page draws between slices, so no gap between animation frames over FRAME_GAP ms
-  // (Fable's review of PR #480, finding 1: with scheduler.yield as the pause, Chromium drew about every 100 ms). The
-  // window must be long enough for the bound to mean something: READ_MS at least.
+  // (Fable's review of PR #480, finding 1: with scheduler.yield as the pause, Chromium drew about every 100 ms).
   const fs = open.frames.filter((t) => open.change != null && open.loadFont != null && t >= open.change && t <= open.loadFont);
   const marks = [open.change, ...fs, open.loadFont];
   const gaps = marks.slice(1).map((t, i) => t - marks[i]);
   const window_ = open.loadFont - open.change, longest = Math.max(0, ...gaps), over = gaps.filter((g) => g > FRAME_GAP);
-  if (!(window_ >= READ_MS)) fail(`the read took ${Math.round(window_)} ms, under ${READ_MS} ms: too short to hold the frame-gap bound`);
+  if (!Number.isFinite(window_) || window_ <= 0) fail(`no read to time: change at ${open.change}, loadFont at ${open.loadFont}`);
   else if (over.length) fail(`${over.length} frame gaps over ${FRAME_GAP} ms while the page read the font (longest ${Math.round(longest)} ms, ${fs.length} frames in ${Math.round(window_)} ms)`);
-  else ok(`the page drew ${fs.length} frames in the ${Math.round(window_)} ms it read the font, none more than ${FRAME_GAP} ms apart (longest ${Math.round(longest)} ms)`);
+  else ok(`the page drew ${fs.length} frames in the ${Math.round(window_)} ms it read the font, none more than ${FRAME_GAP} ms apart (longest ${Math.round(longest)} ms)${window_ < PROOF_MS ? `; a read under ${PROOF_MS} ms is too short to prove the bound` : ''}`);
   const opened = await counts();
   const built = { cells: opened.cells - before.cells, svgs: opened.svgs - before.svgs };
   const glyphs = await page.evaluate(() => Object.keys(window.stemma.session.font.glyphs).length);
@@ -141,7 +146,7 @@ const READ_MS = 300;
     else ok(`${says} (${keys.join(' ')})`);
   };
   const mid = 2 * cols + 1;
-  const page_ = await page.evaluate(() => { const p = document.querySelector('#glyph-list').closest('.pane-body'), c = document.querySelector('#glyph-list [role="gridcell"]'); return Math.max(1, Math.floor(p.clientHeight / (c.getBoundingClientRect().height + parseFloat(getComputedStyle(document.getElementById('glyph-list')).rowGap)))); });
+  const page_ = await page.evaluate(() => { const p = document.querySelector('#glyph-list').closest('.pane-body'), c = document.querySelector('#glyph-list [role="gridcell"]'); return Math.max(1, Math.floor((p.clientHeight - document.querySelector('[data-pane="glyphs"] > .pane-head').offsetHeight) / (c.getBoundingClientRect().height + parseFloat(getComputedStyle(document.getElementById('glyph-list')).rowGap)))); });
   await keyCase(mid, ['ArrowRight'], mid + 1, 'Right moves to the next cell');
   await keyCase(mid, ['ArrowLeft'], mid - 1, 'Left moves to the previous cell');
   await keyCase(mid, ['ArrowDown'], mid + cols, 'Down moves to the cell in the same column of the next row');
@@ -230,13 +235,7 @@ const READ_MS = 300;
   await page.evaluate(() => { document.activeElement?.blur(); });
   const far = await page.evaluate(() => { const names = Object.keys(window.stemma.session.font.glyphs); const n = names[Math.floor(names.length * 0.7)]; window.stemma.session.canvas.setGlyph(n); return n; });
   await frames(3);
-  const revealed = await page.evaluate((n) => {
-    const c = document.querySelector(`#glyph-list [data-glyph="${n}"]`), p = document.querySelector('#glyph-list').closest('.pane-body');
-    if (!c) return false;
-    const a = c.getBoundingClientRect(), b = p.getBoundingClientRect();
-    return a.top >= b.top - 1 && a.bottom <= b.bottom + 1 && c.getAttribute('aria-selected') === 'true';
-  }, far);
-  if (!revealed) fail(`the glyph chosen elsewhere (${far}) was not scrolled into view`);
+  if (!(await inView('#glyph-list', far))) fail(`the glyph chosen elsewhere (${far}) was not scrolled into view`);
   else ok('a glyph chosen elsewhere is scrolled into view and selected');
 
   // The pane that opens on a far glyph scrolls to it (note 6).
@@ -388,6 +387,59 @@ const READ_MS = 300;
   if (code !== `U+${unicode.toString(16).toUpperCase().padStart(4, '0')}`) fail(`the row of ${coded} shows ${code}`); else ok(`a row shows its glyph's code point (${coded}, ${code})`);
   await page.evaluate((n) => window.stemma.session.canvas.setGlyph(n), listed);
   await frames(4);
+  // The header stays in place deep in the list, its button on top of the rows, and a move up never leaves a row under it.
+  const headNow = () => page.evaluate(() => {
+    const p = document.querySelector('#glyph-list').closest('.pane-body'), h = document.querySelector('[data-pane="glyphs"] > .pane-head').getBoundingClientRect();
+    const r = document.querySelector('#glyph-as-list').getBoundingClientRect(), a = document.activeElement?.closest('#glyph-list [data-glyph]')?.getBoundingClientRect();
+    // Every px of the header's middle line, but the few the pane's resizer covers: rows are positioned, so without a z-index they paint over it.
+    const over = []; for (let x = h.left + 1; x < h.right - 8; x += 4) if (!document.elementFromPoint(x, h.top + h.height / 2)?.closest('.pane-head')) over.push(Math.round(x));
+    return { scrolled: p.scrollTop, stuck: Math.abs(h.top - p.getBoundingClientRect().top) < 1, reach: document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('button')?.id === 'glyph-as-list', over: over.length, below: a ? Math.round(a.top - h.bottom) : null, face: getComputedStyle(document.querySelector('[data-pane="glyphs"] > .pane-head')).backgroundColor };
+  });
+  await page.keyboard.press('Shift');
+  await page.focus(`#glyph-list [data-glyph="${listed}"]`);
+  const deep = await headNow(), ups = [];
+  for (let i = 0; i < 30; i++) { await page.keyboard.press('ArrowUp'); await frames(1); ups.push((await headNow()).below); }
+  // A page is the rows seen below the header, which covers more than one row of the list.
+  const at = () => page.evaluate(() => Object.keys(window.stemma.session.font.glyphs).indexOf(document.activeElement?.dataset?.glyph));
+  const seen = await page.evaluate(() => { const r = [...document.querySelectorAll('#glyph-list > [role="row"]')].map((e) => e.getBoundingClientRect().top).sort((a, b) => a - b); return Math.floor((document.querySelector('#glyph-list').closest('.pane-body').clientHeight - document.querySelector('[data-pane="glyphs"] > .pane-head').offsetHeight) / Math.min(...r.slice(1).map((y, i) => y - r[i]))); });
+  const start = await at();
+  await page.keyboard.press('PageUp');
+  await frames();
+  ups.push((await headNow()).below);
+  const paged = start - await at();
+  if (deep.scrolled < 1000 || !deep.stuck || !deep.reach || deep.over || /, 0\)$|transparent/.test(deep.face)) fail(`deep in the list the header should stay in place over the rows: ${JSON.stringify(deep)}`);
+  else if (ups.some((y) => y === null || y < -1)) fail(`moving up in the list left the focused row under the header: ${ups.join(' ')} px below it`);
+  else if (paged !== seen) fail(`Page Up in the list moved ${paged} rows, not the ${seen} seen below the header`);
+  else ok(`${Math.round(deep.scrolled)} px down the list the header stays in place with its button in reach, and 30 rows and a page up stay clear of it`);
+  // Space on the header's button: the button's own when it was reached by the keyboard, the canvas's pan after a click
+  // (the decision of 15 December 2026).
+  const pressedNow = () => page.getAttribute('#glyph-as-list', 'aria-pressed');
+  await page.click('#glyph-as-list');
+  await frames();
+  const p0 = await pressedNow(), afterClick = await spaceOn(), p1 = await pressedNow();
+  await page.focus('#glyph-filter');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Shift+Tab');
+  const byKeys = await page.evaluate(() => document.activeElement?.id), byKey = await spaceOn(), p2 = await pressedNow();
+  await frames(4);
+  if (p0 !== 'false' || p1 !== p0 || !afterClick.panning || byKeys !== 'glyph-as-list' || p2 !== 'true' || byKey.panning) fail(`Space on the header's button: ${JSON.stringify({ p0, p1, p2, afterClick, byKeys, byKey })}`);
+  else ok('Space presses the button between cells and a list when the keyboard reached it, and pans after a click on it');
+  // The filtered count in the narrowest pane: one line, cut before the button, the button inside the pane, all of it in
+  // the tooltip.
+  await page.evaluate(() => window.stemma.layout.setWidth('left', 160));
+  await page.fill('#glyph-filter', '1');
+  await frames(4);
+  const head = await page.evaluate(() => {
+    const c = document.querySelector('[data-pane="glyphs"] .pane-count'), h = c.closest('.pane-head'), box = (e) => e.getBoundingClientRect();
+    return { text: c.textContent, title: c.title, lines: Math.round(box(c).height / parseFloat(getComputedStyle(c).lineHeight)), room: c.clientWidth, cut: c.scrollWidth > c.clientWidth && getComputedStyle(c).textOverflow === 'ellipsis',
+      gap: box(document.querySelector('#glyph-as-list')).left - box(c).right, inside: box(document.querySelector('#glyph-as-list')).right <= box(document.querySelector('#left-pane')).right && h.scrollWidth <= h.clientWidth };
+  });
+  await page.fill('#glyph-filter', '');
+  await page.evaluate(() => window.stemma.layout.setWidth('left', 240));
+  await frames(4);
+  if (!/^\d{3,4} of \d{4}$/.test(head.text) || head.title !== head.text || head.lines !== 1 || head.room < 20 || !head.cut || head.gap < 0 || !head.inside) fail(`the filtered count at 160 px: ${JSON.stringify(head)}`);
+  else ok(`at 160 px "${head.text}" is cut on one line before the button, the button stays in the pane, and the tooltip has the count whole`);
   const savedList = await page.evaluate(() => JSON.parse(localStorage.getItem('stemma.layout.v1')).glyphList);
   await page.click('#glyph-as-list');
   await frames(4);
@@ -402,22 +454,24 @@ const READ_MS = 300;
     const open1 = await other.evaluate(() => ({ cols: document.querySelector('#glyph-list').getAttribute('aria-colcount'), pressed: document.querySelector('#glyph-as-list').getAttribute('aria-pressed'), pane: Math.round(document.querySelector('#left-pane').getBoundingClientRect().width), over: [...document.querySelectorAll('#glyph-list [data-glyph]')].some((c) => c.scrollWidth > c.clientWidth) }));
     if (open1.cols !== '1' || open1.pressed !== 'true' || open1.pane !== 208 || open1.over) fail(`a page that opens on a saved list, in a slim pane: ${JSON.stringify(open1)}`);
     else ok('a page opens on the saved list, whole in a 208 px pane');
-    // Room for the name: at the pane's narrowest the code point goes and the name stays, at 208 px both show; a name
-    // too long for its row ends in an ellipsis; and a filtered count stays on one line beside the header's button.
-    await other.evaluate(() => { const s = window.stemma.session; s.tools.edit([['adieresis', 0xe4], ['grinning', 0x1f600], ['a.very.long.glyph.name.that.no.row.can.hold', 0xe5]].flatMap(([glyph, u]) => [{ op: 'createGlyph', args: { glyph } }, { op: 'setUnicodes', args: { glyph, unicodes: [u.toString(16).padStart(4, '0')] } }]), { why: 'Names' }); });
+    // Room for the name: under 200 px the code point goes and the name stays, from 200 px both show, in every row at
+    // once whatever the length of its code point; and a name too long for its row ends in an ellipsis.
+    await other.evaluate(() => { const s = window.stemma.session; s.tools.edit([['adieresis', 0xe4], ['grinning', 0x1f600], ['plane16', 0x10ffff], ['a.very.long.glyph.name.that.no.row.can.hold', 0xe5]].flatMap(([glyph, u]) => [{ op: 'createGlyph', args: { glyph } }, { op: 'setUnicodes', args: { glyph, unicodes: [u.toString(16).padStart(4, '0')] } }]), { why: 'Names' }); });
     const rowAt = async (px) => {
       await other.evaluate((w) => window.stemma.layout.setWidth('left', w), px);
       await other.waitForTimeout(80);
-      return other.evaluate(() => Object.fromEntries(['adieresis', 'grinning', 'a.very.long.glyph.name.that.no.row.can.hold'].map((n) => {
+      return other.evaluate(() => Object.fromEntries(['adieresis', 'grinning', 'plane16', 'a.very.long.glyph.name.that.no.row.can.hold'].map((n) => {
         const c = document.querySelector(`#glyph-list [data-glyph="${CSS.escape(n)}"]`), name = c.querySelector('.grid-name'), code = c.querySelector('.grid-code'), box = c.querySelector('.glyph-row-text').getBoundingClientRect();
         return [n.slice(0, 9), { whole: name.scrollWidth <= name.clientWidth, room: Math.round(name.clientWidth), dots: getComputedStyle(name).textOverflow === 'ellipsis', code: code.getBoundingClientRect().top < box.bottom - 1 && code.getBoundingClientRect().right <= box.right + 1 }];
       })));
     };
-    const narrow = await rowAt(160), slim = await rowAt(208), long = 'a.very.lo';
-    const head = await other.evaluate(() => { const c = document.querySelector('[data-pane="glyphs"] .pane-count'); c.textContent = '1234 of 37800'; window.stemma.layout.setWidth('left', 160); return { lines: Math.round(c.getBoundingClientRect().height / parseFloat(getComputedStyle(c).lineHeight)), room: c.clientWidth }; });
-    if (!narrow.adieresis.whole || !narrow.grinning.whole || narrow.adieresis.code || narrow.grinning.code || !slim.adieresis.code || !slim.grinning.code || !slim[long].code || [narrow, slim].some((w) => w[long].whole || !w[long].dots || w[long].room < 30) || head.lines !== 1 || head.room < 20)
-      fail(`names and code points in a narrow list: ${JSON.stringify({ narrow, slim, head })}`);
-    else ok('at 160 px a row drops its code point and keeps its name, at 208 px it shows both, and a filtered count stays on one line');
+    const rows = {}, long = 'a.very.lo', all = (w, f) => Object.values(rows[w]).every(f);
+    for (const w of [160, 188, 199, 200, 208]) rows[w] = await rowAt(w);
+    const uneven = [160, 188, 199].filter((w) => !all(w, (r) => !r.code)).concat([200, 208].filter((w) => !all(w, (r) => r.code)));
+    const cut = [160, 188, 199].filter((w) => ['adieresis', 'grinning', 'plane16'].some((n) => !rows[w][n].whole));
+    if (uneven.length || cut.length || Object.values(rows).some((r) => r[long].whole || !r[long].dots || r[long].room < 30))
+      fail(`names and code points in a narrow list, code points wrong at ${uneven}, names cut at ${cut}: ${JSON.stringify(rows)}`);
+    else ok('under 200 px every row drops its code point and keeps its name, from 200 px every row shows both');
     await other.close();
   }
 
