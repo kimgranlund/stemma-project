@@ -100,6 +100,8 @@ The skill's other patterns (listbox, combobox, slider, dialog, tooltip…) have 
 
 ## Decisions
 
+- **2026-12-22. Compare the selected constraint with measured continuity.** In the [continuity exercise](../../design-system/continuity.js), show the previous and current drawing on one scale and label the stored node type separately from the measured grade. Grid rounding can leave a G2 node measuring G1. Keep the Selection inspector editing Bold while either master is visible. Reuse the actual operations for proof links and CLI replay.
+
 - **2026-12-22. Show the ink change beside the Tension control.** The [curve exercise](../../design-system/tension.js) mounts the editor’s slider on a temporary Bold o. Compare the complete letter with its upper right segment and Light so changing the handle ratio has a visible consequence. Read the diagonal ink run from the preview and derive the CLI and session examples from the committed edits. A link restores the two drawings and master scope without replaying every gesture.
 
 - **2026-12-22. Keep the source and both letters visible during decomposition.** The [shared accent exercise](../../design-system/shared.js) uses one temporary session for Components and Info. Decomposing the accent in ó leaves its shape intact, so the proof keeps ń linked as a comparison and traces the original outlines when the source changes. Show the two letters at the same scale, enlarge the source separately and keep proof weight independent of the Bold edit target. The example limits decomposition to accents so both base letters stay components.

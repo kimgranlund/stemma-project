@@ -40,6 +40,7 @@ The last command prints the commit and a command to serve the result. Run that c
 | Does the accent follow its base? | [Accents](./?accents=moved.bold#accents) | [Components pane](../src/ui/panels/components.js), [placement](../src/ops/component.js) | Compare top and _top in both masters and undo one move |
 | Which letters still share an accent? | [Shared accents](./?shared=raised.bold#shared) | [Components](../src/ui/panels/components.js), [Info](../src/ui/infoPanel.js) | Turn one accent into outlines, move its source and compare ó with ń. |
 | How much ink does a curve carry? | [Tension](./?tension=80.bold#tension) | [Tension slider](../src/canvas/tensionControl.js), [setTension](../src/ops/handle.js), [inkRunsAlong](../src/measure/ink.js) | Compare masters, release or cancel a drag, then reproduce the edit from the CLI. |
+| Does a smooth join bend evenly? | [Continuity](./?continuity=80.g2.bold#continuity) | [Selection](../src/ui/inspector.js), [node type](../src/ops/node.js), [continuity](../src/measure/index.js) | Compare the constraint with the measured grade after grid rounding. |
 | Where is a value used? | [Inventory](index.html#inventory) | [Manifest](../src/ui/uiManifest.js), [reference scan](inventory.js) | Search by token or use and inspect the source |
 | How do I use the Stemma mark? | [Logo and wordmark](index.html#identity) | [Two peaks](identity.js), [decision](../docs/design/ui-components.md) | [Rendered sizes and SVG downloads](identity-check.mjs) |
 | What can carry into an identity? | [Origins](index.html#origins) | [Layout](../docs/design/screen-layout.md), [colour](../docs/design/ui-colors.md), [Noise study](../docs/design/noise-ui-study.md) | Check original scope before reusing a visual choice |
@@ -144,6 +145,16 @@ node bin/stemma.mjs "$sample" -e 'edit setTension segments=s8 tension=0.8 --glyp
 The target is specific to this font. To inspect another, use `find o / Bold >> segment --as $curves` followed by `measure tension $curves`. The [session tools](../src/tools/modelTools.js) expose the edit and measurement. An MCP edit goes through proposal review. The ink run in the guide comes from the JavaScript function, separate from the CLI tension ratios.
 
 [Guide checks](tension-check.mjs) cover keyboard and pointer input, links, recipes and layout. [Editor comparison](tension-host-check.mjs) reads both masters, the saved Bold path, handles, slider values, 45° ink span and Undo across eleven stages.
+
+## Curve continuity
+
+[Start with the sample o](./?continuity=start.bold#continuity). Setting segment s8 to [0.80 tension](./?continuity=80.bold#continuity) changes the two curvatures at the top node n8 without changing its horizontal tangent. Choose G2 in the actual Selection inspector. [Compare the result](./?continuity=80.g2.bold#continuity) with [0.75 after G2](./?continuity=75.g2.bold#continuity). The constraint applies to both masters. Position and tension edits target Bold. Switching to [Light](./?continuity=80.g2.light#continuity) changes only the proof.
+
+The plots sample the two cubic segments on the same axes. The percentage compares their endpoint curvatures relative to the larger absolute curvature. The editor’s [measurement](../src/measure/index.js) grades a smooth join G2 below 1%. At 0.75 the solver places n8 near X 341.4963. After rounding to 341 the measured mismatch is 1.13%, so a G2 node reads G1. At 0.80 it rounds to 359 and reads G2.
+
+Starting over clears the temporary edit history. Copy proof link replays the preset, up to 64 inspector changes and the displayed master. The CLI and session examples reproduce the steps on the original sample and measure continuity, X and Y. The CLI uses the same [temporary sample helper](tension-sample.mjs) as Tension.
+
+[Guide checks](continuity-check.mjs) cover keyboard, layout, construction guides, proof links and command replay. [Editor checks](continuity-host-check.mjs) compare both drawings and the inspector at ten stages, including Undo and the rounding case.
 
 ## Type tools
 

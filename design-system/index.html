@@ -30,6 +30,7 @@
   <link rel="stylesheet" href="accents.css">
   <link rel="stylesheet" href="shared.css">
   <link rel="stylesheet" href="tension.css">
+  <link rel="stylesheet" href="continuity.css">
   <link rel="stylesheet" href="materials.css">
   <link rel="stylesheet" href="ownership.css">
   <link rel="stylesheet" href="surfaces.css">
@@ -42,7 +43,7 @@
       <a class="name" href="#top">Stemma</a>
       <nav aria-label="On this page">
         <a href="#proposal">Proposal</a><a href="#type-tools">Type tools</a><a href="#colour">Colour</a><a href="#ownership">Ownership</a><a href="#surfaces">Surfaces</a><a href="#type">Type &amp; space</a>
-        <a href="#kit">Library</a><a href="#states">States</a><a href="#keys">Keys</a><a href="#spacing">Spacing</a><a href="#kerning">Kerning</a><a href="#alternates">Alternates</a><a href="#accents">Accents</a><a href="#shared">Shared accents</a><a href="#tension">Tension</a><a href="#controls">Controls</a><a href="#coordinates">Coordinates</a><a href="#inventory">Inventory</a><a href="#evidence">Evidence</a><a href="#identity">Identity</a><a href="#materials">Materials</a><a href="#origins">Origins</a>
+        <a href="#kit">Library</a><a href="#states">States</a><a href="#keys">Keys</a><a href="#spacing">Spacing</a><a href="#kerning">Kerning</a><a href="#alternates">Alternates</a><a href="#accents">Accents</a><a href="#shared">Shared accents</a><a href="#tension">Tension</a><a href="#continuity">Continuity</a><a href="#controls">Controls</a><a href="#coordinates">Coordinates</a><a href="#inventory">Inventory</a><a href="#evidence">Evidence</a><a href="#identity">Identity</a><a href="#materials">Materials</a><a href="#origins">Origins</a>
       </nav>
       <label>Theme <select id="theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
       <a href="../">Open editor</a>
@@ -199,7 +200,7 @@
         <p>Pick a family and try a control on a sample font. Switch starting states or copy a link to the example.</p>
       </div>
       <div id="kit-demo"></div>
-      <div class="sources"><a href="#states">Compare states</a><a href="#spacing">Try All masters</a><a href="#kerning">Edit a pair</a><a href="#alternates">Trace alternates</a><a href="#accents">Move a component</a><a href="#shared">Trace an accent</a><a href="#tension">Tune a curve</a><a href="#controls">Control inspector</a><a href="#coordinates">Coordinate tests</a><a href="kit.js">Sheet source</a><a href="kit-check.mjs">Library checks</a></div>
+      <div class="sources"><a href="#states">Compare states</a><a href="#spacing">Try All masters</a><a href="#kerning">Edit a pair</a><a href="#alternates">Trace alternates</a><a href="#accents">Move a component</a><a href="#shared">Trace an accent</a><a href="#tension">Tune a curve</a><a href="#continuity">Compare joins</a><a href="#controls">Control inspector</a><a href="#coordinates">Coordinate tests</a><a href="kit.js">Sheet source</a><a href="kit-check.mjs">Library checks</a></div>
     </section>
 
     <section id="states" aria-labelledby="states-title">
@@ -500,7 +501,58 @@ console.log((to - from).toFixed(1));</code></pre>
         <p>The CLI reads handle tension. This function measures ink along a line through the center of the sample. It reads the committed outline.</p>
       </details>
       <p class="tn-notice" role="status"></p>
-      <div class="sources"><a href="#shared">Shared accents</a><a href="#coordinates">Coordinate tests</a><a href="../src/canvas/tensionControl.js">Tension control</a><a href="../src/ops/handle.js">Handle operations</a><a href="../src/measure/ink.js">Ink measurement</a><a href="tension-sample.mjs">CLI sample</a><a href="tension-host-check.mjs">Editor comparison</a></div>
+      <div class="sources"><a href="#shared">Shared accents</a><a href="#continuity">Compare joins</a><a href="#coordinates">Coordinate tests</a><a href="../src/canvas/tensionControl.js">Tension control</a><a href="../src/ops/handle.js">Handle operations</a><a href="../src/measure/ink.js">Ink measurement</a><a href="tension-sample.mjs">CLI sample</a><a href="tension-host-check.mjs">Editor comparison</a></div>
+    </section>
+
+    <section id="continuity" aria-labelledby="cj-title">
+      <div class="kicker">04 / Curve continuity</div>
+      <div class="heading">
+        <h2 id="cj-title">Does a smooth join bend evenly?</h2>
+        <p>A <b>G1</b> join matches direction. <b>G2</b> also matches curvature. Look for a jump in the plot where the two sides of the <b>o</b> meet.</p>
+      </div>
+      <div class="state-bar">
+        <div class="cj-group">Start in Bold
+          <button data-cj-tune="start">Original</button>
+          <button data-cj-tune="80">0.80</button>
+          <button data-cj-tune="75">0.75</button>
+        </div>
+        <div class="cj-group">Proof
+          <ui-segmented class="segmented" role="group" aria-label="Continuity proof master">
+            <button data-cj-weight="bold" aria-pressed="true">Bold</button>
+            <button data-cj-weight="light" aria-pressed="false">Light</button>
+          </ui-segmented>
+        </div>
+        <label><input type="checkbox" checked data-cj-guides> Show construction</label>
+        <button data-cj-link>Copy proof link</button>
+      </div>
+      <div class="cj-pair">
+        <div data-cj-before></div><div data-cj-current></div>
+      </div>
+      <p class="cj-key">The two plots share a scale. Higher means more curvature. The vertical guide follows the top node. The dashed outline shows the previous shape.</p>
+      <p class="cj-result" role="status"></p>
+      <div class="cj-work">
+        <div class="cj-panel">
+          <div class="cj-bar"><b>Selection · Bold</b><span>Edits <b data-cj-edits></b></span><button data-cj-undo>Undo</button></div>
+          <div class="inspector"></div>
+        </div>
+        <div class="cj-help">
+          <h3>Compare the button with the measurement</h3>
+          <p>Start at <b>0.80</b>, then choose <b>G2</b> in Selection. Watch the top node slide between its handles. Choose <b>Smooth</b> again. The node keeps its new position.</p>
+          <p>Repeat at <b>0.75</b>. Rounding the position to the grid can leave a mismatch above Stemma’s 1% cutoff. The button shows the constraint you chose. Continuity measures the actual join.</p>
+          <p>Starting over clears these edits. Tension and coordinates edit Bold. Changing node type affects both masters. Switch the proof to Light to compare.</p>
+        </div>
+      </div>
+      <details class="cj-code">
+        <summary>Reproduce this join from the CLI or a function</summary>
+        <div class="cj-bar"><h3>CLI</h3><button data-cj-copy="cli">Copy command</button></div>
+        <pre><code data-cj-cli></code></pre>
+        <p>Run from the repository root. The command creates a fresh sample, replays the edits in memory and reads continuity and position in both masters.</p>
+        <div class="cj-bar"><h3>Session function</h3><button data-cj-copy="js">Copy function call</button></div>
+        <pre><code data-cj-js></code></pre>
+        <p>Use a local editing session on the original sample. Check the segment and node IDs before using another font. The mismatch compares the two curvatures relative to the larger absolute value.</p>
+      </details>
+      <p class="cj-notice" role="status"></p>
+      <div class="sources"><a href="#tension">Curve tension</a><a href="../src/ui/inspector.js">Selection inspector</a><a href="../src/ops/node.js">Node type</a><a href="../src/ops/util.js">G2 solver</a><a href="../src/measure/index.js">Continuity measure</a><a href="continuity-proof.js">Curvature plots</a><a href="continuity-host-check.mjs">Editor comparison</a></div>
     </section>
 
     <section id="controls" aria-labelledby="controls-title">
