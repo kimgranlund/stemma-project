@@ -3,7 +3,7 @@
 // found" for everything under it, as OPFS does, and the adapter must look again from the root (#214).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createDirectoryFS } from '../src/store/fs.js';
+import { createDirectoryFS, eachFile } from '../src/store/fs.js';
 
 const notFound = () => Object.assign(new Error('not found'), { name: 'NotFoundError' });
 
@@ -82,4 +82,27 @@ test('remove and rename reach a file under a folder another tab made again', asy
   assert.deepEqual(await b.list('projects/p1'), ['projects/p1/c.txt']);
   await a.remove('projects/p1/c.txt');
   assert.deepEqual(await b.list('projects/p1'), []);
+});
+
+test('eachFile starts nothing after an error, ends what is under way, then throws the first error (#886)', async () => {
+  const turn = () => new Promise((done) => setImmediate(done));
+  const unhandled = [];
+  const note = (/** @type {unknown} */ err) => unhandled.push(err);
+  process.on('unhandledRejection', note);
+  try {
+    let started = 0, ended = 0;
+    const work = eachFile(Array.from({ length: 500 }, (_, k) => k), async (k) => {
+      started++;
+      try {
+        // 3 fails first, then 1; the rest of the first four take longer.
+        for (let t = 0; t < (k === 3 ? 1 : k === 1 ? 2 : 5); t++) await turn();
+        if (k === 3 || k === 1) throw new Error(`file ${k}`);
+      } finally { ended++; }
+    }, 4);
+    await assert.rejects(work, /^Error: file 3$/);
+    assert.deepEqual([started, ended], [4, 4], 'only the four under way ran, and all had ended');
+    for (let t = 0; t < 20; t++) await turn();
+    assert.equal(started, 4, 'and nothing started after the caller had its error');
+    assert.deepEqual(unhandled, [], 'the second error is not left unhandled');
+  } finally { process.off('unhandledRejection', note); }
 });

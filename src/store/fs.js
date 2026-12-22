@@ -16,6 +16,8 @@ import { toBytes, normalize } from '../formats/filePaths.js';
 /**
  * Run fn on every item, at most `limit` at a time, and wait for all. The store reads and writes
  * thousands of files on open and export; one at a time, each OPFS call waits on the last (issue #190).
+ * After an error no more items are started, and the first error is thrown once those under way have
+ * ended, so a caller that then gives up its lock leaves nothing still writing (#886).
  * @template T
  * @param {Iterable<T>} items
  * @param {(item: T) => Promise<unknown>} fn
@@ -25,8 +27,15 @@ import { toBytes, normalize } from '../formats/filePaths.js';
 export async function eachFile(items, fn, limit = 32) {
   const list = [...items];
   let next = 0;
-  const run = async () => { while (next < list.length) await fn(list[next++]); };
+  /** @type {unknown[]} */
+  const errors = [];
+  const run = async () => {
+    while (next < list.length && !errors.length) {
+      try { await fn(list[next++]); } catch (err) { errors.push(err); }
+    }
+  };
   await Promise.all(Array.from({ length: Math.min(limit, list.length) }, run));
+  if (errors.length) throw errors[0];
 }
 
 /**
