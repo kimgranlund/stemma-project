@@ -297,9 +297,10 @@ async function readFolder(fs, prefix = '') {
  *   A CI run (caller 'ci') keeps the shell's surface: it is the same host with the same capabilities, and
  *   only the caller differs, whose row of the caller policy refuses what would change the font.
  *   out: where an export writes its files (default the current folder).
- * @param {{ folder: string, from?: string | null, family?: string | null, surface?: string, caller?: import('../src/core/policy.js').CallerKind, out?: string }} options
+ *   onReread: given the problems found each time a save reads the folder again; the first open's are in opened.problems.
+ * @param {{ folder: string, from?: string | null, family?: string | null, surface?: string, caller?: import('../src/core/policy.js').CallerKind, out?: string, onReread?: (problems: import('../src/store/openingReport.js').OpeningProblem[]) => void }} options
  */
-export async function openHost({ folder, from = null, family = null, surface = 'claude-code', caller = 'shell', out = process.cwd() }) {
+export async function openHost({ folder, from = null, family = null, surface = 'claude-code', caller = 'shell', out = process.cwd(), onReread = () => {} }) {
   useSurface(surface);
   const target = resolve(folder);
   if (!target.endsWith('.stemma')) throw new Error(`${folder}: give a .stemma folder, such as Brisa.stemma; to bring in a UFO or a .glyphs file, give it with --from`);
@@ -373,6 +374,7 @@ export async function openHost({ folder, from = null, family = null, surface = '
     noteFiles();
     const rejected = state.log.filter((/** @type {any} */ e) => e.tool === 'commit' && e.rejected && fileOf.has(e.proposal)).map((/** @type {any} */ e) => `proposals/${fileOf.get(e.proposal)}.json`);
     const again = await openFolder({ files: folderFiles, handle: disk, name: disk.name, discard: true, keepHandles: true, closedProposals: rejected.filter((p) => there.has(p)) });
+    onReread(again.problems);
     // Proposals this session had not written to the folder: lost with a refused save, so rebuilt here.
     const unsaved = await files.reopenProposals(records.filter(([p]) => !there.has(p) && !(p in baseline)));
     const now = new Map([...state.proposals.values(), ...state.exports.values()].map((/** @type {any} */ p) => [p.fileId, p]));

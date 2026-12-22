@@ -434,7 +434,7 @@ test('stemma eval and stemma proof say what they found on opening, on stderr and
   await cp(folder, base, { recursive: true });
   await mkdir(join(folder, 'eval', 'cases'), { recursive: true });
   const run = (/** @type {string[]} */ ...args) => spawnSync(process.execPath, [BIN, ...args], { encoding: 'utf8' });
-  const said = 'stemma: 1 glyph had the Stemma glyph id of another glyph: o had n\'s\n';
+  const said = 'stemma: opening the font found 1 problem:\nstemma: 1 glyph had the Stemma glyph id of another glyph: o had n\'s\n';
   // With no case nothing opens, so nothing was found.
   assert.equal(run('eval', folder).stderr, '');
   await writeFile(join(folder, 'eval', 'cases', 'a.json'), JSON.stringify([
@@ -454,7 +454,7 @@ test('stemma eval and stemma proof say what they found on opening, on stderr and
   assert.deepEqual(json.stdout.trim().split('\n').map((l) => Object.keys(JSON.parse(l))), [['id', 'file', 'pass', 'failures'], ['id', 'file', 'pass', 'failures']]);
   const out = join(repo, 'proof');
   const proof = run('proof', folder, '--against', base, '--out', out, '--json');
-  assert.deepEqual([proof.status, proof.stderr], [0, `${said}${said.replace('stemma: ', `stemma: ${base}: `)}`], 'the base branch\'s line names its folder');
+  assert.deepEqual([proof.status, proof.stderr], [0, `${said}${said.replaceAll('stemma: ', `stemma: ${base}: `)}`], 'the base branch\'s lines name its folder');
   assert.deepEqual(Object.keys(JSON.parse(proof.stdout)), ['changed', 'compared', 'out', 'index']);
 });
 
@@ -473,8 +473,8 @@ test('stemma init --ci says what it found on opening each font, on stderr and no
   const files = await snapshot(join(repo, 'fonts'));
   const init = (/** @type {string[]} */ ...args) => spawnSync(process.execPath, [BIN, 'init', '--ci', ...args], { encoding: 'utf8' });
   // Whether this checkout's commit is pushed is a note of its own on stderr, so only the lines about an opening are read.
-  const found = (/** @type {string} */ stderr) => stderr.split('\n').filter((l) => / had the Stemma glyph id of another glyph/.test(l));
-  const said = ['stemma: fonts/Two stemma: x.stemma: 1 glyph had the Stemma glyph id of another glyph: o had n\'s'];
+  const found = (/** @type {string} */ stderr) => stderr.split('\n').filter((l) => /opening the font found| had the Stemma glyph id of another glyph/.test(l));
+  const said = ['stemma: fonts/Two stemma: x.stemma: opening the font found 1 problem:', 'stemma: fonts/Two stemma: x.stemma: 1 glyph had the Stemma glyph id of another glyph: o had n\'s'];
   const text = init(repo);
   assert.equal(text.status, 0, text.stderr);
   assert.deepEqual(found(text.stderr), said);
@@ -489,7 +489,7 @@ test('stemma init --ci says what it found on opening each font, on stderr and no
   assert.deepEqual(found(init(folder).stderr), []);
   await rm(folder, { recursive: true });
   await cp(join(repo, 'fonts', 'Two\nstemma: x.stemma'), folder, { recursive: true });
-  assert.deepEqual(found(init(folder).stderr), ['stemma: StemmaTest.stemma: 1 glyph had the Stemma glyph id of another glyph: o had n\'s']);
+  assert.deepEqual(found(init(folder).stderr), ['stemma: StemmaTest.stemma: opening the font found 1 problem:', 'stemma: StemmaTest.stemma: 1 glyph had the Stemma glyph id of another glyph: o had n\'s']);
 });
 
 /** Run git in a folder, quietly; the status. @param {string} cwd @param {string[]} args */
