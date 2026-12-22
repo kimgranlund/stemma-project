@@ -1485,6 +1485,45 @@
    ]
   },
   {
+   "id": "autonomy-accept-gone-glyph-name-taken",
+   "category": "autonomy",
+   "request": "Propose making v 700 wide. Delete v and rename o to v, then accept: the glyph now called v keeps its width.",
+   "calls": [
+    "propose [{\"op\":\"setWidth\",\"glyph\":\"v\",\"args\":{\"width\":700}}]",
+    "edit deleteGlyph glyph=v",
+    "edit renameGlyph glyph=o to=v",
+    "accept"
+   ],
+   "expect": [
+    {
+     "metrics": "v/Light",
+     "width": 560
+    }
+   ]
+  },
+  {
+   "id": "autonomy-accept-part-after-a-swap",
+   "category": "autonomy",
+   "request": "Propose making n 700 and o 710 wide. Swap their names, then accept n: the glyph the proposal showed as n, now called o, is 700 wide, and the other keeps its width.",
+   "calls": [
+    "propose [{\"op\":\"setWidth\",\"glyph\":\"n\",\"args\":{\"width\":700}},{\"op\":\"setWidth\",\"glyph\":\"o\",\"args\":{\"width\":710}}]",
+    "edit renameGlyph glyph=n to=t",
+    "edit renameGlyph glyph=o to=n",
+    "edit renameGlyph glyph=t to=o",
+    "accept --glyphs n"
+   ],
+   "expect": [
+    {
+     "metrics": "o/Light",
+     "width": 700
+    },
+    {
+     "metrics": "n/Light",
+     "width": 560
+    }
+   ]
+  },
+  {
    "id": "autonomy-accept-gives-a-freed-name",
    "category": "autonomy",
    "request": "Propose deleting o, giving n its name and sorting it first. Rename the old o to zero, then accept.",
