@@ -1,4 +1,5 @@
 // The guide hosts the product's renderer and both decision surfaces. No project store or gateway.
+import { mountIdentity } from './identity.js';
 import '../src/ui/controls.js';
 import { mountTypeTools } from './type-tools.js';
 import { mountCoordinates } from './coordinates.js';
@@ -61,6 +62,7 @@ mountReview(theme);
 mountInspector();
 mountCoordinates(el('#coordinate-demo'));
 mountTypeTools();
+mountIdentity();
 // Reloading can cancel one source read. Keep the other examples usable if a source is missing.
 async function loadSource(selector, mount) {
   const root = el(selector);
