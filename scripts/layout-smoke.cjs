@@ -21,7 +21,7 @@
 // inside the canvas, and is watched only while it is open; and in a narrow split half no group runs past the tool bar.
 // At 900 px, in both themes: the left pane starts closed and keeps the saved pane for a docked window; Escape on a control
 // a floating pane hides folds that pane and keeps focus; and an open menu, ⌘K, a Pen draft, the
-// right pane's own Escape, the Width field, a pane's fields and deselecting on the canvas keep theirs.
+// right pane's own Escape, the Width field, a pane's fields (at 560 px) and deselecting on the canvas keep theirs.
 // The one-row tool bar check prints "skipped" where the interface font is too wide for it to prove anything.
 
 const { chromium } = require('playwright');
@@ -602,13 +602,14 @@ async function coveredControls(browser, scheme) {
   // A field of the left pane, under the right one in a window 560 px wide: the first Escape puts its value back or clears
   // it, and the next folds the right pane. (With no pane over it a field cannot fail this: it is in its own pane.)
   await size(560, 'float');
-  await page.evaluate(() => { stemma.layout.setWidth('right', 480); stemma.session.tools.edit([{ op: 'addComponent', args: { base: 'o' } }]); });
+  await page.evaluate(() => { stemma.layout.setWidth('right', 480); stemma.session.tools.edit([{ op: 'addComponent', args: { base: 'o' } }, { op: 'setKerningPair', args: { first: 'n', second: 'o', value: -20 } }]); });
   for (const [pane, field] of [['glyphs', '#glyph-filter'], ['spacing', '[data-spacing="width"] input'], ['components', '[data-offset="x"]'], ['kerning', '.kern-find input']]) {
     await rail(pane);
     await agent(true);
     await page.waitForSelector(field, { state: 'visible' });
     const value = await page.inputValue(field);
     await page.evaluate((s) => { window.watchedControl = document.querySelector(s); window.watchedControl.focus(); }, field);
+    const pairs = () => page.locator('.kern-list tr[data-kern-key]').count(), listed = await pairs();
     await page.keyboard.type('7');
     f = await focused();
     const typed = await page.inputValue(field);
@@ -616,11 +617,12 @@ async function coveredControls(browser, scheme) {
     await page.keyboard.press('Escape');
     p = await panes();
     check(p.right && p.left && await page.inputValue(field) === value && (await focused()).same, `${pane}: the first Escape in ${field} should put its value back alone`, { p, value, now: await page.inputValue(field) });
+    if (pane === 'kerning') check(listed > 0 && await pairs() === listed, 'kerning: clearing Find should list the pairs again', { listed, now: await pairs() });
     await page.keyboard.press('Escape');
     f = await focused(); p = await panes();
     check(f.same && f.by.includes('itself') && !f.by.includes('right-pane') && !p.right && p.left, `${pane}: the next Escape in ${field} should fold the right pane`, { f, p });
   }
-  await page.evaluate(() => { stemma.layout.setWidth('right', 360); stemma.run('undo'); });
+  await page.evaluate(async () => { stemma.layout.setWidth('right', 360); await stemma.run('undo'); });
   await rail('glyphs');
 
   // A control under both panes: one press folds both, or it would still be hidden.
