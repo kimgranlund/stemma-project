@@ -57,6 +57,21 @@ export function readKey(envPath, env, name = KEY_NAME) {
   return null;
 }
 
+/**
+ * The model that answered a recorded stream (.sse text), from its message_start event, or null.
+ * A recording may come from a pull request's tree, so only a plain model id is taken.
+ * @param {string} sse
+ */
+export function recordedModel(sse) {
+  for (const line of sse.split('\n')) {
+    if (!line.startsWith('data:') || !line.includes('"message_start"')) continue;
+    let model;
+    try { model = JSON.parse(line.slice(5)).message?.model; } catch { return null; } // a cut recording names no model
+    return typeof model === 'string' && /^[\w.:-]{1,80}$/.test(model) ? model : null;
+  }
+  return null;
+}
+
 export function redact(text, secrets) {
   let out = String(text);
   for (const s of secrets) if (s) out = out.split(s).join('[redacted]');

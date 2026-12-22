@@ -171,6 +171,8 @@ export function createGateway(cfg, {
 } = {}) {
   const tools = createModelTools(registry).definitions();
   const replayFiles = replay ? readdirSync(replay).filter((f) => f.endsWith('.sse')).sort().map((f) => join(replay, f)) : null;
+  // A replay answers with its recording's model, whatever the config names now.
+  const statusModel = replayFiles ? (replayFiles.length ? upstream.recordedModel(readFileSync(replayFiles[0], 'utf8')) : null) ?? 'recorded' : cfg.model;
   if (record) mkdirSync(record, { recursive: true });
   let replayed = 0, calls = 0;
   const mode = replayFiles ? 'replay' : key ? 'live' : 'no-key';
@@ -201,7 +203,7 @@ export function createGateway(cfg, {
   }
 
   function status() {
-    return { mode, model: cfg.model, effort: defaultEffort, choices, tools: tools.map((t) => t.name), ...(replayFiles ? { turnsLeft: replayFiles.length - replayed } : {}) };
+    return { mode, model: statusModel, effort: defaultEffort, choices, tools: tools.map((t) => t.name), ...(replayFiles ? { turnsLeft: replayFiles.length - replayed } : {}) };
   }
 
   /**

@@ -19,6 +19,7 @@ import { lstat, mkdir, readdir, readFile, writeFile, copyFile } from 'node:fs/pr
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { recordedModel } from '../gateway/upstream.mjs';
 
 export const KEY_PATTERN = /sk-ant-[A-Za-z0-9_-]{8,}/;
 const SCOPE_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -73,6 +74,7 @@ export async function buildPreview({ src, out, scope, label = '', href = '', ref
 
   // The recorded run: data only.
   const turns = [];
+  let model = null; // the first turn's; without one the page says "recorded"
   const replayDir = join(src, 'gateway', 'replay');
   let names = [];
   try { names = (await readdir(replayDir)).filter((f) => /^[\w-]+\.sse$/.test(f)).sort(); } catch { /* no recording: commands only */ }
@@ -82,15 +84,8 @@ export async function buildPreview({ src, out, scope, label = '', href = '', ref
     await copyFile(join(replayDir, f), join(out, 'replay', f));
     files.push(join(out, 'replay', f));
     turns.push(`replay/${f}`);
+    if (turns.length === 1) model = recordedModel(await readFile(join(replayDir, f), 'utf8'));
   }
-
-  let model = null;
-  try {
-    if (await regularFile(join(src, 'gateway', 'config.json'), src)) {
-      const m = JSON.parse(await readFile(join(src, 'gateway', 'config.json'), 'utf8')).model;
-      if (typeof m === 'string' && /^[\w.:-]{1,80}$/.test(m)) model = m;
-    }
-  } catch { /* the label falls back to "recorded" */ }
 
   const manifest = { label, href, ref, sha, scope, model, builtAt, turns };
   await writeFile(join(out, 'preview.json'), JSON.stringify(manifest, null, 2) + '\n');
