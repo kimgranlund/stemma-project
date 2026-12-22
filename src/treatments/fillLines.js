@@ -236,7 +236,7 @@ function planFlow(layer, parts, { count, params, env, where, paths, flat, overla
     // The same paths in the first master, or this one when it is the first.
     const ref = refLayer ? own.map((p) => refLayer.paths.find((/** @type {any} */ q) => q.id === p.id)) : own;
     if (ref.some((p) => !p)) return { ok: false, reason: `${layerName(layer, env)} does not have the paths ${where} has in the first master; make the layers compatible first` };
-    const one = part.counters.length ? null : singleStroke(ref[0], upm);
+    const one = part.counters.length ? null : refLayer ? refStroke(ref[0], upm) : singleStroke(ref[0], upm);
     // Strands that would run between other ends than the first master's, or blend into the far side, are refused (#727).
     const single = !!one && 'caps' in one;
     const turned = refLayer ? own.map((path, k) => pairedElsewhere(ref[k], path, single)) : [];
@@ -347,7 +347,8 @@ function readsAlike(ref, own, turned, now, shape) {
   if ('reason' in now || turned.includes('reversed')) return false;
   const right = own.map((path, k) => {
     if (!turned[k]) return path;
-    const at = path.points.findIndex((/** @type {any} */ p, /** @type {number} */ i) => p.kind === 'node' && !pairing(ref[k], startedAt(path, i)));
+    // Not from its first point, the start that turned found wanting (#737).
+    const at = path.points.findIndex((/** @type {any} */ p, /** @type {number} */ i) => i > 0 && p.kind === 'node' && !pairing(ref[k], startedAt(path, i)));
     return at < 0 ? null : startedAt(path, at);
   });
   if (right.some((path) => !path)) return false;
@@ -454,6 +455,17 @@ function singleStroke(path, upm) {
   const caps = capsOf(stroke, upm / 100);
   if ('reason' in caps) return caps;
   return crossesOut(stroke, caps) ? null : { caps };
+}
+
+/** singleStroke's answer for each path of a first master, by its units per em, so a frame of another master does not read it again (#737). @type {WeakMap<any, Map<number, ReturnType<typeof singleStroke>>>} */
+const refStrokes = new WeakMap();
+
+/** singleStroke for a path of the first master, kept with the path, which no edit writes into. @param {any} path @param {number} upm */
+function refStroke(path, upm) {
+  let byUpm = refStrokes.get(path);
+  if (!byUpm) { byUpm = new Map(); refStrokes.set(path, byUpm); }
+  if (!byUpm.has(upm)) byUpm.set(upm, singleStroke(path, upm));
+  return /** @type {ReturnType<typeof singleStroke>} */ (byUpm.get(upm));
 }
 
 /** The first master's skeleton signatures, per layer and paths, so other masters compare without reading it every frame. */
@@ -671,11 +683,21 @@ export function selfCrosses(poly) {
   // on one line as a crossing: so they are passed over, and such a strand is no longer refused.
   const X = new Float64Array(n), Y = new Float64Array(n);
   for (let i = 0; i < n; i++) { X[i] = poly[i].x; Y[i] = poly[i].y; }
+  // Where the points run on one way, all rising, say, no two edges of the run that share no point can meet: their boxes
+  // are apart. So each edge starts its search at the first edge past the longest such run it lies in.
+  const past = new Int32Array(n);
+  for (const V of [X, Y]) for (let from = 0; from < n - 1;) {
+    let to = from + 1;
+    if (V[to] > V[from]) while (to < n - 1 && V[to + 1] > V[to]) to++;
+    else if (V[to] < V[from]) while (to < n - 1 && V[to + 1] < V[to]) to++;
+    for (let i = from; i < to; i++) if (to > past[i]) past[i] = to;
+    from = to;
+  }
   for (let i = 0; i < n; i++) {
     const i2 = (i + 1) % n, ax = X[i], ay = Y[i], bx = X[i2], by = Y[i2];
     const lx = Math.min(ax, bx), hx = Math.max(ax, bx), ly = Math.min(ay, by), hy = Math.max(ay, by);
     // The next edge shares a point with this one, so the search starts one further on.
-    for (let k = 2; k <= LOOP_REACH && k < n - 1; k++) {
+    for (let k = Math.max(2, past[i] - i); k <= LOOP_REACH && k < n - 1; k++) {
       const j = (i + k) % n, j2 = (j + 1) % n, cx = X[j], cy = Y[j], dx = X[j2], dy = Y[j2];
       if ((cx < lx && dx < lx) || (cx > hx && dx > hx) || (cy < ly && dy < ly) || (cy > hy && dy > hy)) continue;
       if (sideOf(ax, ay, bx, by, cx, cy) * sideOf(ax, ay, bx, by, dx, dy) < 0 && sideOf(cx, cy, dx, dy, ax, ay) * sideOf(cx, cy, dx, dy, bx, by) < 0) return true;

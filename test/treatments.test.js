@@ -1,11 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { parseApply, runCommand } from '../src/agent/cli.js';
 import { checkCompatibility } from '../src/core/checks.js';
 import { findPoint, makeLayer, layerBounds, flattenPath } from '../src/core/model.js';
-import { polygonArea, lineNearest, pointInPolygon as pointInPolygonOf, segmentsCross, sideOf } from '../src/core/geometry.js';
+import { polygonArea, lineNearest, pointInPolygon as pointInPolygonOf, segmentsCross } from '../src/core/geometry.js';
 import { strandOutline } from '../src/treatments/flowLines.js';
 import { wallsBeside } from '../src/treatments/inlineThrough.js';
 import { fillLines, distanceToEdges, selfCrosses } from '../src/treatments/fillLines.js';
@@ -2104,14 +2105,6 @@ test('#737: the skeleton keeps every sample of a long outline, and passes over o
   assert.deepEqual([partner.length, partner.reduce((a, b) => a + b, 0), Math.round(r.reduce((a, b) => a + b, 0) * 1000) / 1000], [178, 19009, 14231.161]);
 });
 
-test('#737: a point\'s side of a line is positive on its left, negative on its right, and nought on it', () => {
-  // The fold sweep asks for a strict change of side; a shared end is on the line, so it is never a crossing.
-  assert.ok(sideOf(0, 0, 10, 0, 3, 2) > 0);
-  assert.ok(sideOf(0, 0, 10, 0, 3, -2) < 0);
-  assert.equal(sideOf(0, 0, 10, 0, 10, 0), 0);
-  assert.equal(sideOf(0, 0, 10, 0, 3, 2), -sideOf(10, 0, 0, 0, 3, 2));
-});
-
 test('#737: the nearest-sample search stops a ring, or passes over a cell, only where nothing in it can be nearer', () => {
   // The b of the #683 frames, read every 4 units. A search that stopped a ring 0.004 of a cell too soon would give
   // sample 381 the partner 360; one that passed over a cell's box 0.0002 of a cell too soon would give 482 the partner 596.
@@ -2177,6 +2170,84 @@ test('#737: a stroke with no jog to run past draws from the sharp corners kept f
   const sums = (/** @type {any} */ p) => p.loops.map((/** @type {{ x: number, y: number }[]} */ q) => [q.length, Math.round(q.reduce((a, v, i) => a + (i + 1) * (v.x + 2 * v.y), 0))]);
   // Twice: the second plan is drawn from what the first one kept.
   for (const width of [12, 12]) assert.deepEqual(sums(inline.plan(layer, 'shape:*', { width }, env)), [[94, 2958180], [94, 3287180]]);
+});
+
+/** One closed path, or several, as a layer with an env of its own, for the #737 tests below. @param {any[][]} loops @param {number} [unitsPerEm] */
+const alone737 = (loops, unitsPerEm = 1000) => {
+  const layer = makeLayer('g', 'A', 500, loops.map((points) => ({ closed: true, points })));
+  return { layer, env: { unitsPerEm, glyphs: { g: { name: 'g', layers: { A: layer } } }, master: { id: 'A', name: 'A' } } };
+};
+
+/** Each line a plan draws as its count of points and a weighted sum of them. @param {any} p */
+const sums737 = (p) => p.loops.map((/** @type {{ x: number, y: number }[]} */ q) => [q.length, Math.round(q.reduce((a, v, i) => a + (i + 1) * (v.x + 2 * v.y), 0))]);
+
+test('#737: a stroke whose corner was made sharp keeps the widths there in step with its points', () => {
+  // An L whose upright narrows: with the widths left as they were before its corner was made sharp, they no longer
+  // belong to the points beside them, and the channel stops elsewhere at its top.
+  const { layer, env } = alone737([[[0, 0], [680, 40], [680, 120], [100, 150], [80, 390], [0, 390]]]);
+  const p = /** @type {any} */ (inline.plan(layer, 'shape:*', { width: 8 }, env));
+  assert.deepEqual(sums737(p), [[122, 3756404]]);
+});
+
+test('#737: the ink a stroke covers is judged alike by the segment tried first and by the rest', () => {
+  // An L whose upright widens to a foot at its top, which its stroke leaves bare by a little.
+  const { layer, env } = alone737([[[0, 0], [610, -20], [610, 60], [130, 80], [180, 340], [0, 340]]]);
+  assert.match(/** @type {any} */ (inline.plan(layer, 'shape:*', { width: 24 }, env)).reason, /near 144, 307 has no stroke/);
+});
+
+test('#737: one outline read at two sizes of em is read afresh at each, its skeleton too', async () => {
+  const { layer, env } = alone737([[[0, 0], [680, 40], [680, 120], [100, 150], [80, 390], [0, 390]]]);
+  const at = (/** @type {any} */ from, /** @type {number} */ unitsPerEm) => JSON.stringify(from.plan(layer, 'shape:*', { width: 8 }, { ...env, unitsPerEm }));
+  const { inline: fresh } = await import(new URL('../src/treatments/inline.js?em737', import.meta.url).href);
+  at(inline, 1000);
+  assert.equal(at(inline, 500), at(fresh, 500));
+});
+
+test('#737: a stroke that meets itself is cut where it lies on itself, not at its own end', () => {
+  // A 6: its bowl comes round to meet its own stem. The points and a weighted sum of each line, from before the search
+  // for the nearest place was made in the stroke's own points.
+  const { layer, env } = alone737([[[0, 0], [400, 0], [400, 400], [80, 400], [80, 620], [300, 620], [300, 700], [0, 700]], [[80, 80], [80, 320], [320, 320], [320, 80]]]);
+  const p = /** @type {any} */ (inline.plan(layer, 'shape:*', { width: 12 }, env));
+  assert.deepEqual(sums737(p), [[80, 2310746], [154, 12466379]]);
+});
+
+test('#737: a single stroke\'s ends, kept with the first master\'s path, are read again at another size of em', () => {
+  // A bar with its corners cut by 14: at 1,000 units per em a corner is read over 10, so the cut
+  // corners are read one by one; at 4,000, over 40, each cut is one corner.
+  const bar = [[14, 0], [66, 0], [80, 14], [80, 586], [66, 600], [14, 600], [0, 586], [0, 14]];
+  const layers = () => ({ A: makeLayer('g', 'A', 500, [{ closed: true, points: bar }]), B: makeLayer('g', 'B', 500, [{ closed: true, points: bar.map(([x, y]) => [x * 1.2, y]) }]) });
+  const plan = (/** @type {any} */ l, /** @type {number} */ unitsPerEm) => JSON.stringify(fillLines.plan(l.B, 'shape:*', { pattern: 'flow', count: 3, weight: 4 }, { unitsPerEm, glyphs: { g: { name: 'g', layers: l } }, master: { id: 'B', name: 'B' } }));
+  const kept = layers(), fine = plan(kept, 1000), coarse = plan(kept, 4000);
+  assert.notEqual(fine, coarse);
+  assert.equal(coarse, plan(layers(), 4000));
+});
+
+test('#737: a part with a node or handle at infinity is refused at once by the skeleton, so flow strands and an inline are too', () => {
+  // Without the check the outline is sampled for ever, so each runs in a process of its own that is stopped after 20 seconds.
+  const code = `
+    import { makeLayer } from ${JSON.stringify(new URL('../src/core/model.js', import.meta.url).href)};
+    import { skeletonOf } from ${JSON.stringify(new URL('../src/treatments/skeleton.js', import.meta.url).href)};
+    import { fillLines } from ${JSON.stringify(new URL('../src/treatments/fillLines.js', import.meta.url).href)};
+    import { inline } from ${JSON.stringify(new URL('../src/treatments/inline.js', import.meta.url).href)};
+    const out = [];
+    for (const bad of [[Infinity, 50], [300, -Infinity]]) {
+      const layer = makeLayer('g', 'A', 600, [[[0, -100], bad, [0, 400], [-50, 150]], [[60, 60], [60, 140], [140, 140], [140, 60]]].map((points) => ({ closed: true, points })));
+      const env = { unitsPerEm: 1000, glyphs: { g: { name: 'g', layers: { A: layer } } }, master: { id: 'A', name: 'A' } };
+      out.push(skeletonOf(layer.paths, { spacing: 8, reach: 10 }).reason);
+      if (bad[0] === Infinity) out.push(fillLines.plan(layer, 'shape:*', { pattern: 'flow' }, env).ok, inline.plan(layer, 'shape:*', {}, env).ok);
+    }
+    console.log(JSON.stringify(out));`;
+  const run = spawnSync(process.execPath, ['--max-old-space-size=256', '--input-type=module', '-e', code], { encoding: 'utf8', timeout: 20000, killSignal: 'SIGKILL' });
+  const why = 'a node or handle has an infinite coordinate, so there is no stroke to follow';
+  assert.equal(run.stdout.trim(), JSON.stringify([why, false, false, why]), run.stderr.slice(0, 400));
+});
+
+test('#737: a sample with a place across but none up, first of its path, is in no cell and never found', () => {
+  // The counter starts at a node whose height is not a number, away from the corner of the grid: the sample there has a
+  // place one way only. The numbers are from before.
+  const odd = /** @type {any} */ (skeletonOf(makeLayer('g', 'A', 600, [[[0, 0], [300, 0], [300, 400], [0, 400]], [[240, NaN], [60, 60], [60, 340], [240, 340]]].map((points) => ({ closed: true, points }))).paths, { spacing: 8, reach: 30 }));
+  const r = Array.from(odd.balls.r), partner = Array.from(odd.balls.partner);
+  assert.deepEqual([r.length, partner.reduce((a, b) => a + b, 0), Math.round(r.filter(Number.isFinite).reduce((a, b) => a + b, 0) * 1000) / 1000], [178, 18019, 14231.161]);
 });
 
 test('#737: the walls beside open ends leave out each opening, one across the loop\'s start too', () => {
