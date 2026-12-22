@@ -110,7 +110,7 @@ export async function checkReview(browser, base) {
   await metric(515);
   assert.match(await page.innerText('#card'), /Undone/);
   // A longer explanation beside the drawing must not change its magnification.
-  await page.setViewportSize({ width: 810, height: 900 });
+  await page.setViewportSize({ width: 970, height: 900 });
   await press('[data-master=m-bold]');
   await press('[data-id=simple]');
   const stageHeight = () => page.locator('.sheet').evaluate(sheet => sheet.clientHeight);
