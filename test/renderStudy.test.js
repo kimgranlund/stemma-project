@@ -75,17 +75,30 @@ test('uniform fit preserves proportions and catches a missing ornament', async (
   assert.ok(overlap(dotted, without) < 0.95);
 });
 
+test('a degenerate point or an invisible pair cannot change the fit of a visible ellipse', async () => {
+  const path = points => ({ op: 'addPath', args: { points, closed: true } });
+  const box = [[550, 600], [580, 600], [580, 660], [550, 660]];
+  for (const extra of [[path([[0, 0], [0, 0], [0, 0]])], [path(box), path([...box].reverse())]]) {
+    const input = { ...edit, steps: [step, ...extra] };
+    const row = await attempt(t, 'text', pics[0], simulate(input));
+    assert.match(row.errors.join(), /invalid silhouette|Invisible outline extent/);
+    assert.equal(row.score, 0);
+  }
+});
+
 test('the paired margin and win count must both hold against each baseline', () => {
   const rows = study.tasks.flatMap(({ id }) => arms.map(arm => ({
     id, arm, input: edit, errors: [], undone: true, score: arm === 'notes' ? 0.85 : 0.6,
   })));
   const grade = () => summarize(rows, study.tasks);
   assert.ok(grade().material);
+  rows.forEach(row => { row.score = row.arm === 'notes' ? 0.8 : 0.75; });
+  assert.ok(grade().material);
   rows[0].spill = true;
   assert.ok(!grade().material);
   rows[0].spill = false;
   const images = rows.filter(row => row.arm === 'image');
-  images.forEach(row => { row.score = 0.84; });
+  images.forEach(row => { row.score = 0.79; });
   assert.ok(!grade().material);
   images.forEach((row, i) => { row.score = i < 7 ? 0.1 : 0.9; });
   assert.ok(!grade().material);

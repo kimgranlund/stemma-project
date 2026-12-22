@@ -31,6 +31,7 @@ export async function reference(bytes) {
 export function drawing(paths) {
   const polygons = polygonsOf(paths, 32);
   if (polygons.length !== paths.length) throw Error('Open or degenerate path');
+  for (const poly of polygons) frame(poly);
   const { cx, cy, scale, l, r, b, t } = frame(polygons.flat());
   if (l < 0 || r > 600 || b < -180 || t > 760) throw Error('Outside drawing bounds');
   const mapped = polygons.map(poly => poly.map(({ x, y }) => ({
@@ -38,6 +39,19 @@ export function drawing(paths) {
   })));
   const mask = fillPolygons(mapped, side, side);
   if (!mask.some(Boolean)) throw Error('No visible ink');
+  // Nonzero fill can cancel opposite contours. An invisible extremum must not shrink
+  // or translate the sketch. Allow one pixel for sampling a thin tip at pixel centres.
+  const zoom = 4, size = side * zoom;
+  const detail = fillPolygons(mapped.map(poly => poly.map(p => ({ x: p.x * zoom, y: p.y * zoom }))), size, size);
+  const edges = [];
+  for (let y = 0; y < size; y++) {
+    const row = detail.subarray(y * size, (y + 1) * size);
+    if (row.includes(1)) for (const x of [row.indexOf(1), row.lastIndexOf(1)]) {
+      edges.push({ x: (x + 0.5) / zoom, y: (y + 0.5) / zoom });
+    }
+  }
+  const actual = frame(edges), expected = frame(mapped.flat());
+  if (['l', 'r', 'b', 't'].some(k => Math.abs(actual[k] - expected[k]) > 1)) throw Error('Invisible outline extent');
   return mask;
 }
 
@@ -72,7 +86,7 @@ export function summarize(rows, tasks) {
   const compare = (a, b) => {
     const gain = mean(a) - mean(b);
     const wins = a.filter((x, i) => x > b[i]).length;
-    return { gain, wins, n, wilson95: wilson(wins, n), meetsThreshold: gain >= 0.05 && wins >= 8 && !failures };
+    return { gain, wins, n, wilson95: wilson(wins, n), meetsThreshold: gain + 1e-12 >= 0.05 && wins >= 8 && !failures };
   };
   const vsText = compare(notes, text), vsImage = compare(notes, image);
   return {
