@@ -62,5 +62,10 @@ Eval cases. `geometric.json` holds requests with reference calls and assertions 
 | `numeral-reviews.json` |  |
 | `numeral-screen.json` |  |
 | `numeral-sources.csv` |  |
+| `render-run.mjs` | Opt-in live comparison, or replay of an independent designer's proposals, outside CI. |
+| `render-score.mjs` | Fit each silhouette once, preserving width/height. |
+| `render-study.json` |  |
+| `render-study.mjs` | A paired experiment on the chat edit path. |
+| `render-study.png` |  |
 
 <!-- end of generated part -->

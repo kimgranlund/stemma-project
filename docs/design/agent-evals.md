@@ -109,7 +109,44 @@ Words the vocabulary doesn't know are now queued with the request they came from
 - **Saving.** The file is merged with what is on disk, so another tab's words and counts survive. A word the vocabulary has since learned opens as `resolved`.
 - **Reading it.** The `words` command lists the open queue; `words all` lists every entry.
 
+## Does specimen evidence improve a drawing?
+
+This pilot measures what a supplied reference adds to a single edit. It bypasses retrieval
+and does not replace the ten numeral briefs or the release gate in #797. Its twelve public
+cells come from the approved #834 inventory at default axes. The rows in
+`evals/references/render-study.json` point into `evals/references/render-study.png` in reading order.
+Three numeral readings come from the pilot. The other nine are proposals for this experiment,
+including Cyrillic, kanji and hiragana. A nominal mapping alone supplies no ornament evidence.
+
+- Run `node --test test/renderStudy.test.js` offline. The inputs and sheet are pinned.
+- To replay proposals, run `node evals/references/render-run.mjs --proxy OUT PROPOSALS.json`.
+  Use a fresh output directory and one JSON array of 36 objects with `id`, `arm` and `input`
+  (the edit tool input, or null for abstention). Keep each designer blind to other arms.
+  `packet` in `evals/references/render-study.mjs` captures the first gateway body and separate
+  operation help for simulation. Supplying the help changes the information available to the proxy.
+- With a key, `node evals/references/render-run.mjs --live OUT` makes up to 72 billed model rounds
+  on a clean checkout. The gateway receives an explicit Sonnet 5.6 medium pick on every request.
+  Inspect actual model IDs and errors in the attempt log. A fallback or missing receipt invalidates
+  a Sonnet comparison. The experiment changes no production prompt or tools.
+- Each blank glyph starts at 600 units in two masters. The same family, style, character and part
+  appear in all briefs. The arms are text alone, text with one cell, and that pair plus the reading.
+  Keep the shuffled order in the attempt log hidden from readers. Give them only the blind plates
+  (reference, A, B, C) and the desired features. Score recognition, feature fidelity and preference
+  separately before opening the log.
+- Score both masters by ink intersection over union after centering the ink and fitting the longer
+  dimension to 120 pixels on a 128-pixel square. The reference uses a dark-pixel threshold of 128.
+  Preserve aspect ratio. This omits spacing and absolute size, rewards close imitation and is sensitive
+  to small shifts of fine strokes. It cannot measure originality, typographic quality or export fitness.
+  Check replay and one undo. Failed attempts stay in the denominator at zero and prevent a positive result.
+- Require the classified arm to gain at least 0.05 mean overlap and win at least eight pairs against
+  **each** control. Report Wilson intervals on wins as descriptive only. One attempt per cell, related
+  sketches and a small selected sample do not establish generality. Separately report image versus text.
+
 ## Decisions and open questions
+
+- **2026-12-22. Measure drawing separately from lookup.** Freeze a small cross-script comparison before
+  running models. Treat simulated edits and blind model preferences only as exploratory evidence.
+  The existing live agent grades and #797 criteria remain unchanged.
 
 Made on 11 December 2026, open to Kim's review in the pull request.
 
