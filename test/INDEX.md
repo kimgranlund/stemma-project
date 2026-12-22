@@ -94,6 +94,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `modelTools.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/agent/toolOutput.js`. |
 | `move-speed.test.js` | Tests `src/kernel/index.js`, `src/core/compose.js`, `src/core/model.js`. |
 | `nameFeatures.test.js` | Features written from glyph names (src/core/nameFeatures.js): off by default, turned on with setFeaturesFromNames, compiled into the exported fonts and shaped by HarfBuzz, so each … |
+| `numerals.test.js` | Labelled numeral extraction (#791), from measured pages to revision-bound observations. |
 | `observation.test.js` | Observation contract (#789): real page and font pins, synthetic readings and corruptions. |
 | `openFont.test.js` | Opening a compiled font (docs/design/opening-compiled-fonts.md, slice 1: a static CFF .otf). |
 | `ops.test.js` | Tests `src/kernel/index.js`, `src/core/model.js`, `src/core/geometry.js`. |

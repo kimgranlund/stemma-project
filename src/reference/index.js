@@ -44,6 +44,7 @@ export { toBase64, fromBase64 } from './base64.js';
 export { renderOutlines, PICTURE_SIZE, PICTURE_LONG_EDGE, CHANGE_LEGEND } from './picture.js';
 export { RUBRIC, GRADE_ANCHORS } from './rubric.js';
 export { checkRecord, RECORD_SCHEMA };
+export { extractNumerals } from './numerals.js';
 export { OBSERVATION_SCHEMA, specimenLocators, checkObservations, confirmedDetail } from './observation.js';
 export { PANEL_KINDS } from './kinds.js';
 
