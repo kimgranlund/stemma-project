@@ -139,7 +139,10 @@ test('a save whose batch fails leaves nothing remembered: the next one compares 
   fail = false;
   const r = await store.save({ font: wider(font, 'n') });
   assert.equal(r.full, true);
-  assert.ok(r.written.some((f) => f.endsWith('glyphs/n.glif')));
+  // The save finished the failed batch first, so n.glif is there already, and nothing of the batch is left.
+  assert.deepEqual(r.written.filter((f) => f.endsWith('.glif')), []);
+  assert.deepEqual((await root.list()).filter((f) => /journal\.jsonl$|\.stemma-tmp$/.test(f)), []);
+  assert.equal((await onDisk(root, projectId)).glyphs.n.layers['m-light'].width, font.glyphs.n.layers['m-light'].width + 10);
 });
 
 test('a linked sync, a checkpoint restore, a retried import copy and a dead worker each make the next save compare every file', async () => {
@@ -338,7 +341,7 @@ test('saves run one after another: a later save is never followed by an earlier 
   assert.equal(back.font.glyphs.n.layers['m-light'].width, f3.glyphs.n.layers['m-light'].width, 'the last save is what is on disk');
 });
 
-test('a save that writes nothing while another writer\'s batch is unfinished remembers nothing', async () => {
+test('a save with no edit finishes a dead tab\'s batch, then writes its own font over it', async () => {
   const root = createMemoryFS();
   const a = createProjectStore(root, { remember: true, locks: null });
   const b = createProjectStore(root, { remember: true, locks: null });
@@ -353,16 +356,16 @@ test('a save that writes nothing while another writer\'s batch is unfinished rem
   await new Promise((r) => setTimeout(r, 20));
   root.rename = rename;
   assert.ok((await root.list(`projects/${projectId}`)).some((f) => f.endsWith('cache/journal.jsonl')));
-  // A saves with no edit: every file compared, nothing to write, so B's journal stays.
+  // A saves with no edit: B's batch is finished, every file compared, and B's n and o written over.
   const r1 = await a.save({ font: mine });
   assert.equal(r1.full, true);
-  assert.deepEqual(r1.written, []);
-  // B's tab reloads: opening finishes B's batch, which puts B's n and o in place under B's token.
+  assert.deepEqual(r1.written.map((f) => f.split('/').pop()), ['n.glif', 'o.glif']);
+  // B's tab reloads: nothing is left to finish.
   const reopened = await createProjectStore(root, { locks: null }).load({ projectId });
-  assert.equal(reopened.report.recovered, 'finished');
-  // A's next save must not trust what it remembered before the recovery.
+  assert.equal(reopened.report.recovered, null);
+  // No batch was left when A saved, so A may trust what it remembers.
   const r2 = await a.save({ font: wider(mine, 'v', 5) });
-  assert.equal(r2.full, true);
+  assert.equal(r2.full, false);
   const back = await createProjectStore(root, { locks: null }).load({ projectId });
   assert.equal(back.font.glyphs.n.layers['m-light'].width, mine.glyphs.n.layers['m-light'].width, 'disk holds A\'s n after A saved');
   assert.equal(back.font.glyphs.o.layers['m-light'].width, mine.glyphs.o.layers['m-light'].width);
@@ -704,7 +707,7 @@ test('a null token never counts as one the store saw: the folder is listed, and 
   assert.equal(w.n.lists, 1);
 });
 
-test('a save journal means list, compare every file, and remember nothing', async () => {
+test('a save journal means finish the batch, list and compare every file; the next save trusts what this one wrote', async () => {
   const root = createMemoryFS();
   const store = createProjectStore(root, { remember: true, locks: null });
   const { projectId, root: dir } = await store.save({ font: createSampleFont() });
@@ -722,8 +725,8 @@ test('a save journal means list, compare every file, and remember nothing', asyn
   const r1 = await store.save({ font });
   assert.deepEqual([r1.listed, r1.full], [true, true]);
   const r2 = await store.save({ font });
-  assert.deepEqual([r2.listed, r2.full], [true, true], 'nothing was remembered while the journal was there');
-  assert.ok(w.n.lists >= 2);
+  assert.deepEqual([r2.listed, r2.full], [false, false], 'the journal is gone, so there is nothing to distrust');
+  assert.equal(w.n.lists, 2, 'listed when the journal was found, and again after the batch was finished');
 });
 
 test('readFiles by path lists nothing only for the project the store holds, while its token is the one it saw, and reads what a listing reads', async () => {

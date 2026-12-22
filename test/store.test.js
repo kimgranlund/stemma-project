@@ -253,6 +253,21 @@ test('a one-master font still gets a designspace', async () => {
   assert.equal(back.masters.length, 1);
 });
 
+test('a delete that fails at any file leaves the project in the list, and deleting it again finishes the job (#886)', async () => {
+  const seed = createMemoryFS();
+  const { projectId } = await createProjectStore(seed, { locks: null }).save({ font: createSampleFont() });
+  const files = [...seed.files.keys()];
+  for (const bad of files) {
+    const fs = createMemoryFS(seed.files), store = createProjectStore(fs, { locks: null }), { rename } = fs;
+    fs.rename = async (a, b) => { if (a === bad) throw new Error('disk'); return rename(a, b); };
+    await assert.rejects(store.remove({ projectId }), /disk/);
+    assert.deepEqual((await store.list()).map((p) => p.id), [projectId], bad);
+    fs.rename = rename;
+    await store.remove({ projectId });
+    assert.deepEqual([await store.list(), await fs.list('projects'), (await fs.list('trash')).length], [[], [], files.length]);
+  }
+});
+
 test('history: one index line per change, detail in the session file, old sessions dropped', async () => {
   const fs = createMemoryFS([['F.stemma/history/sessions/2026-01-01T0000Z_old.jsonl', '{}\n']]);
   const font = { ...createSampleFont(), familyName: 'F' };

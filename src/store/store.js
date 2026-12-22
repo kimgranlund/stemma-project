@@ -95,11 +95,12 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
 
   const importer = createImporter({ rootFS, projectFS, deferCopy, holding, hold, exists, trash });
 
-  /** Move a project to trash/. The trash is kept until freeStorage() empties it. */
+  /** Move a project to trash/, its stemma.json last, so one that fails part way stays in the list to be deleted again. The trash is kept until freeStorage() empties it. */
   async function trash(id) {
     const files = await rootFS.list(`projects/${id}`);
     const dest = `trash/${id}-${Date.now()}`;
-    await holding('trash', () => eachFile(files, (p) => rootFS.rename(p, dest + p.slice(`projects/${id}`.length))));
+    const move = (/** @type {boolean} */ manifest) => eachFile(files.filter((p) => (basename(p) === 'stemma.json') === manifest), (p) => rootFS.rename(p, dest + p.slice(`projects/${id}`.length)));
+    await holding('trash', async () => { await move(false); await move(true); });
     await rootFS.removeTree(`projects/${id}`);
   }
 
@@ -204,6 +205,8 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
      * full: compare every file on disk, whatever this store remembers of them.
      * Returns { projectId, root, written, removed, unchanged, manifest, glyphIds, unknownWords,
      * compared, full, listed, base }: compared, full and listed as saveProject says; base names the font as saved.
+     * An error carries landed: true when what this save was writing is on disk, or will be once the project is
+     * next opened or saved: it stopped after its journal was ready, or after the last file (#886).
      */
     async save({ font, delta = null, full = false, history = [], sessionId = null, now = Date.now(), extraFiles, removeFiles, unknownWords = null, unknownWordsBase = null }) {
       if (delta) {
@@ -225,8 +228,15 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
       const known = remember ? (held?.id === id ? held.known : savedState()) : null;
       if (full && known) { known.disk = null; known.listing = null; }
       // Held while saving: a safe write replaces stemma.json by a rename, so for a moment it is not there.
-      const r = await holding(id, () => saveProject(projectFS(id), font, { history, sessionId, now, extraFiles, removeFiles, unknownWords, unknownWordsBase, known }));
-      const base = keep(id, font, known);
+      const batch = { landed: false };
+      let r, base;
+      try {
+        r = await holding(id, () => saveProject(projectFS(id), font, { history, sessionId, now, extraFiles, removeFiles, unknownWords, unknownWordsBase, known, batch }));
+        base = keep(id, font, known);
+      } catch (err) {
+        if (batch.landed) throw Object.assign(err instanceof Error ? err : new Error(String(err)), { landed: true });
+        throw err;
+      }
       return { projectId: id, root: r.root, written: r.written, removed: r.removed, unchanged: r.unchanged, manifest: r.manifest, glyphIds: r.glyphIds, unknownWords: r.unknownWords, compared: r.compared, full: r.full, listed: r.listed, base };
     },
 

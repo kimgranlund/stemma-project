@@ -35,14 +35,16 @@ const sameFingerprint = (a, b) => !!a && !!b && ['glyphs', 'points', 'operations
 /**
  * The error a store worker's refusal becomes on the page: its name and stack kept, and `side: 'worker'` so a
  * failed open or save says which side refused (fileFailureEntry in src/diag/capture.js, docs/design/problems-and-diagnostics.md, decision of 16
- * December 2026). A worker that crashed carries only its message.
- * @param {{ message?: string, name?: string, stack?: string }} [info]
+ * December 2026). A worker that crashed carries only its message. landed: a save that failed will still be
+ * on disk (store.js save).
+ * @param {{ message?: string, name?: string, stack?: string, landed?: boolean }} [info]
  */
-function refusedByWorker({ message, name, stack } = {}) {
-  const err = /** @type {Error & { side?: string }} */ (new Error(message));
+function refusedByWorker({ message, name, stack, landed } = {}) {
+  const err = /** @type {Error & { side?: string, landed?: boolean }} */ (new Error(message));
   if (name && name !== 'Error') err.name = name;
   if (stack) err.stack = stack;
   err.side = 'worker';
+  if (landed) err.landed = true;
   return err;
 }
 
