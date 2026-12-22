@@ -206,3 +206,46 @@ test('a relabel during an outstanding reference read wins over the saved label',
   await pending;
   assert.equal((await numerals.derive(record.id, options)).observations[0].identity[0].character, '7');
 });
+
+test('the exact verified package can repair an empty manifest or missing preview', async () => {
+  const { root, numerals } = setup();
+  await root.write(folder(first) + '/manifest.json', new Uint8Array());
+  await numerals.install(first);
+  await root.remove(folder(first) + '/previews/0.rgba');
+  await numerals.install(first);
+  assert.deepEqual(numerals.preview(first.pin, row.id).rgba, rgba);
+});
+
+test('a failed second open cannot discard a completed Save As copy', async () => {
+  const { files, store } = setup();
+  await files.save();
+  const gate = Promise.withResolvers(), start = Promise.withResolvers();
+  const read = store.readFiles;
+  store.readFiles = async args => {
+    if (args.prefix === 'references/') {
+      start.resolve();
+      await gate.promise;
+    }
+    return read(args);
+  };
+  const pending = files.saveAs({ familyName: 'Other' });
+  await start.promise;
+  await assert.rejects(files.open({ project: 'Missing' }), /no project/);
+  gate.resolve();
+  const { projectId } = await pending;
+  assert.equal(files.projectId, projectId);
+  assert.ok((await files.list()).some(p => p.id === projectId));
+});
+
+test('a pending specimen decode cannot write or hand back crops in a different project', async () => {
+  const { files, session } = setup();
+  const attachment = { bytes: page };
+  session.useImages({ get: () => attachment });
+  const pending = tools.dispatch(session, 'reference', { action: 'specimen', image: hash, id: record.id });
+  await files.newFamily({ familyName: 'Other' });
+  session.loadReferences([[record.id, structuredClone(record)]]);
+  const result = await pending;
+  assert.equal(result.isError, true);
+  assert.match(JSON.stringify(result.content), /Stale specimen/);
+  assert.deepEqual(session.state.references.get(record.id), record);
+});

@@ -65,6 +65,7 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
       Object.assign(extra.extraFiles, attachments?.pending(backgroundImageHashes(font)) ?? {});
       const words = session.words;
       const r = await store.save({ font, history: [...pending.map((x) => x.line), { why: `Save as ${name}`, glyphs: [], masters: [], fields: ['familyName'], outcome: 'applied' }], sessionId: newSessionId(), now: now(), ...extra, ...(words ? { unknownWords: words.toJSON(), unknownWordsBase: words.base() } : {}) });
+      copy = null; // durable now, never trash a completed copy if a later open supersedes it
       const loaded = await store.load({ projectId: r.projectId });
       requireLatest(ticket);
       const out = await opened(loaded, from ? `a copy of ${session.font.familyName}` : 'a new project');
@@ -134,7 +135,7 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
     // The script's digest of the font is taken by the store worker, which holds the same font as base,
     // unless an id is filled here, which changes the font from the one the worker holds. It hashes the whole
     // font, and the worker answers in turn, so it is asked for after what the opening reads, or sooner by a save.
-    const ticket = ++requested;
+    requested++;
     const sameAsHeld = !!base && !!store.digest && Object.values(font.glyphs).every((g) => g.id);
     ensureGlyphIds(font);
     /** @type {Promise<string | null> | null} */
@@ -170,11 +171,16 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
       const out = { opened: font.familyName, projectId: id, from: how, glyphs: Object.keys(font.glyphs).length, masters: font.masters.map((m) => m.name), notes, problems };
       const generation = session.numerals?.project;
       const references = session.state.references;
+      // Only a committed project switch supersedes the remaining reads. An attempt that
+      // fails before loadFont must leave the current session fully usable.
+      const stillOpen = () => {
+        if (generation !== session.numerals?.project) throw new Error('Another project open superseded this one');
+      };
       for (const fn of hooks.afterOpen) {
-        requireLatest(ticket);
+        stillOpen();
         await fn(out, { font, report, projectId: id, closedProposals, generation, references });
       }
-      requireLatest(ticket);
+      stillOpen();
       return out;
     } finally {
       for (const fn of hooks.openEnded) fn(opening); // also when a step above failed
