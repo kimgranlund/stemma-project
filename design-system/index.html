@@ -28,6 +28,7 @@
   <link rel="stylesheet" href="kerning.css">
   <link rel="stylesheet" href="alternates.css">
   <link rel="stylesheet" href="accents.css">
+  <link rel="stylesheet" href="shared.css">
   <link rel="stylesheet" href="materials.css">
   <link rel="stylesheet" href="ownership.css">
   <link rel="stylesheet" href="surfaces.css">
@@ -40,7 +41,7 @@
       <a class="name" href="#top">Stemma</a>
       <nav aria-label="On this page">
         <a href="#proposal">Proposal</a><a href="#type-tools">Type tools</a><a href="#colour">Colour</a><a href="#ownership">Ownership</a><a href="#surfaces">Surfaces</a><a href="#type">Type &amp; space</a>
-        <a href="#kit">Library</a><a href="#states">States</a><a href="#keys">Keys</a><a href="#spacing">Spacing</a><a href="#kerning">Kerning</a><a href="#alternates">Alternates</a><a href="#accents">Accents</a><a href="#controls">Controls</a><a href="#coordinates">Coordinates</a><a href="#inventory">Inventory</a><a href="#evidence">Evidence</a><a href="#identity">Identity</a><a href="#materials">Materials</a><a href="#origins">Origins</a>
+        <a href="#kit">Library</a><a href="#states">States</a><a href="#keys">Keys</a><a href="#spacing">Spacing</a><a href="#kerning">Kerning</a><a href="#alternates">Alternates</a><a href="#accents">Accents</a><a href="#shared">Shared accents</a><a href="#controls">Controls</a><a href="#coordinates">Coordinates</a><a href="#inventory">Inventory</a><a href="#evidence">Evidence</a><a href="#identity">Identity</a><a href="#materials">Materials</a><a href="#origins">Origins</a>
       </nav>
       <label>Theme <select id="theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
       <a href="../">Open editor</a>
@@ -197,7 +198,7 @@
         <p>Pick a family and try a control on a sample font. Switch starting states or copy a link to the example.</p>
       </div>
       <div id="kit-demo"></div>
-      <div class="sources"><a href="#states">Compare states</a><a href="#spacing">Try All masters</a><a href="#kerning">Edit a pair</a><a href="#alternates">Trace alternates</a><a href="#accents">Move a component</a><a href="#controls">Control inspector</a><a href="#coordinates">Coordinate tests</a><a href="kit.js">Sheet source</a><a href="kit-check.mjs">Library checks</a></div>
+      <div class="sources"><a href="#states">Compare states</a><a href="#spacing">Try All masters</a><a href="#kerning">Edit a pair</a><a href="#alternates">Trace alternates</a><a href="#accents">Move a component</a><a href="#shared">Trace an accent</a><a href="#controls">Control inspector</a><a href="#coordinates">Coordinate tests</a><a href="kit.js">Sheet source</a><a href="kit-check.mjs">Library checks</a></div>
     </section>
 
     <section id="states" aria-labelledby="states-title">
@@ -382,7 +383,60 @@
       </div>
       <p class="ac-note">These two samples use temporary letters. Loading an example replaces local edits. Each pane has its own Undo history. Decompose converts a placement to outlines in both masters.</p>
       <p class="ac-notice" role="status"></p>
-      <div class="sources"><a href="#alternates">Alternates</a><a href="../src/ui/panels/components.js">Components pane</a><a href="../src/ui/panels/componentsModel.js">Placement and navigation</a><a href="../src/ops/component.js">Attachment rules</a><a href="accent-sample.js">Sample drawings</a><a href="accents-host-check.mjs">Editor comparison</a></div>
+      <div class="sources"><a href="#alternates">Alternates</a><a href="#shared">Shared accents</a><a href="../src/ui/panels/components.js">Components pane</a><a href="../src/ui/panels/componentsModel.js">Placement and navigation</a><a href="../src/ops/component.js">Attachment rules</a><a href="accent-sample.js">Sample drawings</a><a href="accents-host-check.mjs">Editor comparison</a></div>
+    </section>
+
+    <section id="shared" aria-labelledby="shared-title">
+      <div class="kicker">04 / Shared components</div>
+      <div class="heading">
+        <h2 id="shared-title">Which letters still share the accent?</h2>
+        <p>Start with one acute accent for <b>ó</b> and <b>ń</b>. Decompose the accent in ó. Nothing moves until you edit the source. Then only ń changes.</p>
+      </div>
+      <div class="state-bar">
+        <label>Load example
+          <select data-sh-preset>
+            <option value="start">Both linked</option>
+            <option value="detached">Detach in ó</option>
+            <option value="raised">Raise in Bold</option>
+            <option value="both">Raise in both masters</option>
+            <option value="shared">Raise with both linked</option>
+          </select>
+        </label>
+        <div class="sh-line">Proof
+          <ui-segmented class="segmented" role="group" aria-label="Shared accent proof master">
+            <button data-sh-weight="bold" aria-pressed="true">Bold</button>
+            <button data-sh-weight="light" aria-pressed="false">Light</button>
+          </ui-segmented>
+        </div>
+        <label><input type="checkbox" data-sh-guides checked> Show original and links</label>
+        <button data-sh-reset>Reset</button>
+        <button data-sh-copy>Copy example link</button>
+      </div>
+      <div class="sh-proof"></div>
+      <p class="sh-result" role="status"></p>
+      <div class="sh-line sh-tools">
+        <strong data-sh-current></strong>
+        <label><input type="checkbox" data-sh-all> All masters</label>
+        <span>Edits <b data-sh-edits></b></span>
+        <button data-sh-undo>Undo</button>
+      </div>
+      <div class="sh-panes">
+        <div data-subpane="components">
+          <div class="sh-line sh-label"><b>Components</b><span class="section-actions"></span></div>
+          <div class="sh-components"></div>
+        </div>
+        <div>
+          <div class="sh-line sh-label"><b>Info</b><button data-sh-pick>Select source tip</button></div>
+          <div class="sh-info"></div>
+        </div>
+      </div>
+      <div class="sh-help">
+        <p><b>1. Break one link.</b> Reset, then choose <b>oacute</b> under Used in. Decompose <b>acutecomb</b>. Use the Back arrow to see which letter still uses the accent.</p>
+        <p><b>2. Raise the tip.</b> Select the source tip and enter <b>300</b> in Y. Press Enter. Compare Light and Bold, then undo twice and try again with both letters linked.</p>
+      </div>
+      <p class="sh-note">The dashed line traces the original accent. Fields edit Bold. All masters applies the same change to Light. Decompose always affects both masters and is available here only on accents. Loading an example replaces your temporary edits.</p>
+      <p class="sh-notice" role="status"></p>
+      <div class="sources"><a href="#accents">Component anchors</a><a href="#coordinates">Coordinate tests</a><a href="../src/ui/panels/components.js">Components pane</a><a href="../src/ui/infoPanel.js">Info panel</a><a href="../src/ops/component.js">Decompose</a><a href="shared-host-check.mjs">Editor comparison</a></div>
     </section>
 
     <section id="controls" aria-labelledby="controls-title">
