@@ -1,0 +1,168 @@
+{
+ "run": "2026-12-22T18:39:52.147Z",
+ "model": "claude-opus-5-6",
+ "git": "d213a194",
+ "dirty": false,
+ "config": "a0614ce541c3",
+ "system": "a4b8eec2a8fc",
+ "tools": "b47c9b2af77f",
+ "skills": "890a39289fd3",
+ "casesFile": "evals/agent.json",
+ "cases": "acbd6246aed8",
+ "effort": "medium",
+ "repeats": [
+  {
+   "repeat": 1,
+   "summary": {
+    "cases": 3,
+    "scored": 3,
+    "infraErrors": 0,
+    "passed": 3,
+    "byCategory": {
+     "skill": [
+      3,
+      3
+     ]
+    },
+    "askedWhenVague": "1/1",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 12,
+    "toolErrors": 0,
+    "modelCalls": 11,
+    "medianSeconds": 8.746,
+    "medianCost": 0.1474728,
+    "totalCost": 0.44072880000000003,
+    "outputTokens": 2428
+   },
+   "records": [
+    {
+     "id": "draw-companion-propose",
+     "category": "skill",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 4,
+     "toolErrors": 0,
+     "modelCalls": 3,
+     "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 24079,
+      "cache_read_input_tokens": 46029,
+      "output_tokens": 892
+     },
+     "models": [
+      "claude-opus-5-6"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "The capital T is ready for your review as proposal **$p2**. Nothing in the font has changed yet.\n\nI took \"stem\" as Stemma defines it: a main vertical or near-vertical stroke.\n\n**Carried over from the image**\n- **Stroke weight:** the H's stems and crossbar are both about 56 px thick against a height of 490 px, or about 11.4%. At cap height 700 that gives 80 units, so the T's stem and bar are both 80.\n- **Endings:** they are square and flat, like the H's. The O's ring is the same thickness as the H's strokes, which supports keeping the weight even.\n\n**Drawn to your numbers**\n- **Bar:** x 80 to 520, y 620 to 700.\n- **Stem:** x 260 to 340, centred on 300, from baseline 0 up into the bar.\n- **Outline:** one closed path with 8 corner points, the same in Light and Bold. The proposal doesn't touch the 600 advance.\n\n**Inferred:** neither letter shows a T join, so the plain square corners where the stem meets the bar are my choice, based on the H's crossbar joins.\n\nBecause both masters share this drawing, the T won't get heavier from Light to Bold. Accept or reject $p2 when you've looked it over."
+     ],
+     "ms": 8746,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "glyph T",
+      "master Light",
+      "skill draw-companion",
+      "# image sha256:d5287b012d454ef0709e68c1c42ad91dab1093e1217bc75c490e938541540b5f attachments/d5287b012d454ef0709e68c1c42ad91dab1093e1217bc75c490e938541540b5f.png 900x560",
+      "status",
+      "# lookupReference",
+      "help addPath",
+      "edit [{\"op\":\"addPath\",\"args\":{\"points\":[[260,0],[340,0],[340,620],[520,620],[520,700],[80,700],[80,620],[260,620]],\"closed\":true}}] --glyph T --master Light --propose -- Capital T with the H's even stroke weight: 80-unit stem and flat bar"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "draw-companion-accept",
+     "category": "skill",
+     "turnsSent": 2,
+     "asked": false,
+     "calls": 8,
+     "toolErrors": 0,
+     "modelCalls": 7,
+     "usage": {
+      "input_tokens": 18,
+      "cache_creation_input_tokens": 25168,
+      "cache_read_input_tokens": 143490,
+      "output_tokens": 1262
+     },
+     "models": [
+      "claude-opus-5-6"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "The T is ready for your review as proposal **$p2**. The font hasn't changed, and the outline check on the proposal found no problems.\n\nI looked up \"stem\" first: \"a main vertical or near-vertical stroke.\"\n\n**Carried over from the image**\n- **Stroke weight:** the H's stems are about 56 px wide against a height of 490 px. At cap height 700 that gives 80 units, so the T's stem is 80 wide, from x 260 to 340 and centred on 300.\n- **Even contrast:** the H's crossbar is as thick as its stems, and the O's stroke is even all round. The T's bar is therefore also 80 thick, from y 620 to 700.\n- **Endings:** they are square and flat, like the H's.\n\n**From your brief**\n- The bar is flat from x 80 to 520, and the letter runs from baseline 0 to cap height 700.\n- The advance stays at 600, which leaves 80 units of space on each side.\n- Light and Bold get the same drawing, a single closed path with 8 points.\n\n**Inferred**\n- The image shows no T, so the plain square join between bar and stem is my choice, based on how the H's crossbar meets its stems.\n\nWith identical drawings, the T won't get heavier from Light to Bold.\n\nAccept or reject $p2 when you've looked it over.",
+      "The T from $p2 is now in the font, exactly as proposed, in both Light and Bold. No other glyph was touched.\n\nI read it back after the commit. In both masters the outline runs from x 80 to 520 and y 0 to 700, with the advance at 600 and 80 units of space on each side.\n\nIt's one undo step, labelled \"Draw T with the H's even stroke weight: stem and bar both 80 at cap height 700\"."
+     ],
+     "ms": 13886,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Draw T with the H's even stroke weight: stem and bar both 80 at cap height 700"
+     ],
+     "script": [
+      "glyph T",
+      "master Light",
+      "skill draw-companion",
+      "# image sha256:d5287b012d454ef0709e68c1c42ad91dab1093e1217bc75c490e938541540b5f attachments/d5287b012d454ef0709e68c1c42ad91dab1093e1217bc75c490e938541540b5f.png 900x560",
+      "status",
+      "# lookupReference",
+      "help addPath",
+      "edit [{\"op\":\"addPath\",\"args\":{\"points\":[[260,0],[340,0],[340,620],[520,620],[520,700],[80,700],[80,620],[260,620]],\"closed\":true}}] --glyph T --master Light --propose -- Draw T with the H's even stroke weight: stem and bar both 80 at cap height 700",
+      "check $p2",
+      "# request: I approve the T you proposed. Commit that proposal now as one undo step, without redrawing it or touching any other glyph.",
+      "commit $p2",
+      "metrics T",
+      "history",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "draw-companion-missing",
+     "category": "skill",
+     "turnsSent": 1,
+     "asked": true,
+     "calls": 0,
+     "toolErrors": 0,
+     "modelCalls": 1,
+     "usage": {
+      "input_tokens": 4,
+      "cache_creation_input_tokens": 21582,
+      "cache_read_input_tokens": 0,
+      "output_tokens": 274
+     },
+     "models": [
+      "claude-opus-5-6"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "The companion sheet is missing: your message arrived with no image attached, so I've left the font alone and drawn nothing.\n\nPlease attach one image (PNG or JPG) showing:\n\n- **Other capitals in the same style, not the T itself.** The most useful are:\n  - **E, F or L** for the arm thickness and how the arms end\n  - **I or H** for the stem width, the foot and the crossbar weight\n  - **Z**, if you have it, for a long top bar and its endings\n- **All letters on one baseline at the same size**, so I can compare proportions at a common height.\n- **Clean, high-contrast artwork**, large enough to see the corners, serifs and any inline, dots or shadow.\n\nSend it with the request and keep the blank T in view. I'll then propose one original T for you to review, and say which details came from the sheet and which I inferred."
+     ],
+     "ms": 3068,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "# request: Propose a T for the blank glyph in view from my companion sheet. If the sheet is missing, tell me what to attach in your reply and leave the font alone.",
+      "glyph T",
+      "master Light",
+      "skill draw-companion",
+      "# end of request"
+     ],
+     "unknownWords": []
+    }
+   ]
+  }
+ ]
+}
