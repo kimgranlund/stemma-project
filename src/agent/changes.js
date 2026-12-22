@@ -95,14 +95,16 @@ export function changeHelpers(s, { masterName, mintId = () => ulid(), useOps = (
   function kerningPreview(beforeMasters, afterMasters) {
     if (beforeMasters === afterMasters) return null;
     const out = {};
-    let pairs = 0;
+    let pairs = 0, touched = false;
     for (const m of afterMasters) {
       const was = beforeMasters.find((x) => x.id === m.id);
       if (!was || (was.groups === m.groups && was.kerning === m.kerning)) continue;
+      touched = true;
       const changes = kerningChanges(was, m);
       if (changes.length) { out[m.name] = changes; pairs += changes.length; }
     }
-    return { pairs, masters: out };
+    // A master added, moved or renamed changes no pair, and a count of 0 read as a font with no kerning (#747).
+    return touched ? { pairs, masters: out } : null;
   }
 
   /**

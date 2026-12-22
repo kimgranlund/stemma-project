@@ -27,8 +27,9 @@ the Regular's width and the horizontals stay as they were.
    - `transformPoints {matrix: [k, 0, 0, 1, 0, 0]}` with no ids, so the whole layer scales from x = 0; its anchors and
      component offsets scale with it (components that follow an anchor stay on it);
    - `setSidebearings {left: k L, right: k R}` with the source's L and R, rounded.
-   Always end with `transformKerning {factor: k, masters: [<new master>]}` so the pairs narrow with the letters. The
-   other tools do not show kerning, so say the font has none only if this step warns that there is none to scale.
+   Always end with `transformKerning {factor: k, masters: [<new master>]}` so the pairs narrow with the letters. An
+   edit's kerning count is the pairs that edit changed, not the pairs a master has (`kerning` counts those), so say
+   the font has none only if this step warns that there is none to scale.
    Scale a composite (an accented letter) in the same edit as the glyphs it uses: its offsets and anchors scale
    with the transform, and its ink comes from them.
    A font with more than 20 glyphs comes back as a proposal: say so and let the designer accept it.

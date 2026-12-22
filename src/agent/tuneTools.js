@@ -80,9 +80,9 @@ export function tuneTools(shared) {
     /**
      * Change some params of placed treatments and keep everything else (set merges into their
      * overrides; clear removes overrides so the font default applies again). refs: treatment
-     * ids (t1), target ids (nx4x7) or addresses (T/Light/nx4x7) in the glyph. Every master is
-     * evaluated first: if a placement would not be drawn in any master, nothing changes and the
-     * answer names the master and the reason. preview: true returns the same report with an
+     * ids (t1), target ids (nx4x7) or addresses (T/Light/nx4x7) in the glyph. Every master and
+     * intermediate layer is evaluated first: if a placement would not be drawn in one, nothing
+     * changes and the answer names it and the reason. preview: true returns the same report with an
      * open proposal (the canvas shows its ghost) to accept or reject. Otherwise one undo step.
      * With no set and no clear it changes nothing and reports the current values (inspect: true).
      * @param {string | string[]} refs

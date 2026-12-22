@@ -149,3 +149,12 @@ test('tidyKerning compress writes a moved -0 as 0', () => {
   assert.deepEqual(light(s).kerning, { 'public.kern1.T': { m: 0 } }, 'T m 0 is an exception with no fallback, so it moves to its group');
   assert.ok(Object.is(light(s).kerning['public.kern1.T'].m, 0), 'written as 0, not -0');
 });
+
+test('an edit that adds a master with its kerning carries no count of changed pairs, and scaling them counts them (#747)', () => {
+  const s = createSession({ font: font({ T: { m: -50 } }) });
+  const edit = (/** @type {any[]} */ steps) => { const r = s.tools.edit(steps, { why: 'Condensed' }); return r.proposal ? s.tools.commit(r.proposal) : r; };
+  const added = edit([{ op: 'addAxis', args: { tag: 'wdth', minimum: 80, default: 100, maximum: 100 } }, { op: 'addMaster', args: { name: 'Condensed', location: { wdth: 80 }, from: 'Light' } }]);
+  assert.deepEqual(s.font.masters.find((/** @type {any} */ m) => m.name === 'Condensed').kerning, { T: { m: -50 } });
+  assert.ok(!('kerning' in added) || added.kerning == null, JSON.stringify(added.kerning));
+  assert.deepEqual(edit([{ op: 'transformKerning', args: { factor: 0.8, masters: ['Condensed'] } }]).kerning.masters, { Condensed: ['T m: -50 → -40'] });
+});
