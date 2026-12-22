@@ -58,13 +58,17 @@ A line of the opening report stays as it is, and the save's notice still counts 
 | Problem | `file` | `at` |
 |---|---|---|
 | A bad number, code point or lib entry in a glyph | the `.glif` | the element and its attribute or key |
-| A bad number in font info, kerning or the UFO's lib | that plist | the key; for kerning, both sides |
+| A bad number in font info, kerning, the groups or the UFO's lib | that plist | the key; for kerning, both sides |
 | A listed file is missing, or a file is not listed | the `.glif` | none |
 | Two glyphs share an id | the `.glif` of the glyph that got a new one | the glyph id key |
-| Point ids, smart layers or counts that differ between masters | the `.glif` in the first master that differs from the default one | the kind of difference |
-| Export names that clash | the default master's `lib.plist` | the glyph's id |
-| Settings, samples, a skill, a proposal, a reference or the manifest | that file | the key, or none when it is not JSON |
-| What a Glyphs file or a compiled font leaves out | the name of the file that was brought in | what was left out |
+| A glyph had no id | its `.glif` | the glyph id key |
+| One file is listed for two glyphs | the `contents.plist`, one place for each that lists it so | the glyph that gets a copy |
+| Masters differ in units per em, or one has none a font can use | the `fontinfo.plist` of each master whose value changes | the key |
+| A UFO of another format | its `metainfo.plist` | the key |
+| Point ids or counts that differ between masters, or smart layers that do not match | the `.glif` in each master that differs from the first one, one place for each, so mending one leaves the others' ids | the kind of difference |
+| Export names that clash, or that no disk can hold | the designspace | the targets that clash, or the instance |
+| Settings, samples, a skill, a proposal, a reference or the manifest | that file | the key, or none when it is not JSON or the app gives only a sentence |
+| What a Glyphs file or a compiled font leaves out or changes | the name of the file that was brought in | what was left out or changed |
 | Content that a save drops and no reader reports | the file | none: one for each file |
 
 - **The id** is a SHA-256 of kind, file, `at` and the old text. It is made when a problem is listed or recorded, never while a font opens, since the digest is asynchronous and an open must stay fast. It is stored whole, and a saved script holds it whole. It is shown as `x` and the shortest beginning that is unique in the list, eight digits or more; a command takes any beginning that is unique. Its maker and its parser are in `src/core/`, as for every other id.
@@ -149,3 +153,9 @@ repair    edit [{"op":"moveNodes","glyph":"n","master":"Light","args":{"ids":["n
 - **2026-12-22. A save keeps the original whenever opening changed or left something out (Kim's choice, #872).** The other choices were only when a repair runs, which is often too late, and every file a save rewrites. Fable's review then showed that comments and unknown data are left out without a word, so they count. Changed layout does not: keeping every file a save rewrites is what Kim turned down.
 - **2026-12-22. When nothing shows the right value, the model asks, also in the running app (Kim's choice, #872).** The other choices were to propose every repair, or to guess and say so.
 - **2026-12-22. The chat gets this now and not after the other doors, by being able to run every command (Kim's choice, #872, #875).** Kim wants the chat on a par with any other harness.
+- **2026-12-22. A problem has places, and a place has an id (step 1, #872).** Every maker of a problem gives them, from the open on, with the ids of the glyph, the master and the point, anchor or component. The id's maker and parser are in `src/core/problemIds.js`; an open makes none.
+  - What an open answers does not show places. They are on each problem, where JSON, a copy and a comparison do not see them, so no line, count or command output changed. This was compared with the base on every kind of problem, from the app, the binary, its JSON, MCP and a folder read again, and for folders, Glyphs files and a compiled font.
+  - A difference between masters is one place for each master that differs from the first. The first differing master alone, as this doc had it, would have given a new id when that one was mended.
+  - An element without an id in its file goes by its place in the file. A save gives it an id, so a place found again after a save can have another id.
+  - Two glyphs that list one missing file have one id between them, and so have two complaints about one skill: neither gives more to tell them apart.
+  - On 3,000 glyphs in two masters, an open with nothing wrong took as long as before and held as much. With 48,000 bad numbers it took about a tenth longer, and each place took about 250 bytes.

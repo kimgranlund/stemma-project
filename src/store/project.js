@@ -36,6 +36,7 @@ import { writeGlifBytes } from './glif.js';
 import { eachFile, holdsFile } from './fs.js';
 import { glyphFilesOnDisk } from './glyphFiles.js';
 import { parseCheckpoint } from './checkpoints.js';
+import { settlePlaces } from './places.js';
 import { drain } from '../core/slices.js';
 import { shortPaths } from '../core/shortPaths.js';
 
@@ -124,17 +125,19 @@ export async function loadProject(fs, { seen = null, listed = null, parsed = nul
   // The recovery puts files in place and takes others away, so what was listed before it is out of date.
   if (recovered || (root != null && paths.includes(join(root, JOURNAL)))) paths = await fs.list();
   if (listed) for (const p of paths) listed.add(p);
+  /** @type {{ assignedIds: number, recovered: any, problems: import('./openingReport.js').OpeningProblem[], readOnly: boolean, imported: boolean, migratedFrom?: string }} */
   const report = { assignedIds: 0, recovered, problems: [], readOnly: false, imported: root == null };
+  const inManifest = (/** @type {string} */ key) => [{ kind: /** @type {const} */ ('format'), file: 'stemma.json', at: [key], ...(manifest[key] === undefined ? {} : { was: String(manifest[key]) }) }];
   let manifest = null, dsPath, unknownWords = null;
   const skills = [];
 
   if (root != null) {
     manifest = JSON.parse(toText(await fs.read(join(root, 'stemma.json'))));
-    if (manifest.format !== FORMAT) report.problems.push({ file: 'stemma.json', problem: `format is "${manifest.format}"`, fix: `Expected "${FORMAT}".` });
+    if (manifest.format !== FORMAT) report.problems.push({ file: 'stemma.json', problem: `format is "${manifest.format}"`, fix: `Expected "${FORMAT}".`, places: inManifest('format') });
     const major = Number(String(manifest.formatVersion ?? '1.0').split('.')[0]);
     if (major > Number(FORMAT_VERSION.split('.')[0])) {
       report.readOnly = true;
-      report.problems.push({ file: 'stemma.json', problem: `made by a newer Stemma (format ${manifest.formatVersion})`, fix: 'Opened read-only. Update Stemma to edit it.' });
+      report.problems.push({ file: 'stemma.json', problem: `made by a newer Stemma (format ${manifest.formatVersion})`, fix: 'Opened read-only. Update Stemma to edit it.', places: inManifest('formatVersion') });
     } else if (major < Number(FORMAT_VERSION.split('.')[0])) {
       // Older majors read as they are (storedIds.js accepts code names); the next save writes FORMAT_VERSION.
       report.migratedFrom = String(manifest.formatVersion || '1.0');
@@ -165,7 +168,9 @@ export async function loadProject(fs, { seen = null, listed = null, parsed = nul
     const read = async (p) => { const t = toText(await fs.read(join(root, p))); return t == null ? undefined : JSON.parse(t); };
     const storedDefaults = (await read('settings/treatments.json')) ?? {};
     const treatmentDefaults = mapTreatmentKeys(storedDefaults, codeName);
-    if (Object.keys(treatmentDefaults).length < Object.keys(storedDefaults).length) report.problems.push({ file: 'settings/treatments.json', problem: 'a treatment is listed twice, once by its id and once by its code name', fix: 'The id spelling was kept; delete the other key.', altered: true });
+    // The code names left out: the same treatment is there by its id.
+    const twice = Object.keys(storedDefaults).filter((k) => !k.includes(':') && Object.keys(storedDefaults).some((o) => o !== k && o.includes(':') && codeName('treatment', o) === codeName('treatment', k)));
+    if (Object.keys(treatmentDefaults).length < Object.keys(storedDefaults).length) report.problems.push({ file: 'settings/treatments.json', problem: 'a treatment is listed twice, once by its id and once by its code name', fix: 'The id spelling was kept; delete the other key.', altered: true, places: twice.map((k) => ({ kind: 'listed-twice', file: 'settings/treatments.json', at: [k] })) });
     font.settings = { font: { ...((await read('settings/font.json')) ?? {}), ...(Object.keys(treatmentDefaults).length ? { treatments: treatmentDefaults } : {}) }, agent: (await read('settings/agent.json')) ?? {} };
     unknownWords = (await read('vocab/unknown.json')) ?? null;
     for (const p of paths.filter((x) => x.startsWith(join(root, 'skills') + '/') && /^[^/]+\.md$/i.test(x.slice(join(root, 'skills').length + 1))).sort()) {
@@ -180,32 +185,38 @@ export async function loadProject(fs, { seen = null, listed = null, parsed = nul
 
   const { missing, repeated: all } = await (drive ?? drain)(assignGlyphIds(font, mint ?? (() => ulid())));
   const repeated = all.filter(([name]) => !r.sharing.has(name)); // the line about the file they share says it
-  if (missing) {
-    report.problems.push({ problem: `${missing} glyph${missing === 1 ? '' : 's'} had no Stemma glyph id`, fix: 'Ids were assigned and are written on the next save.' });
+  if (missing.length) {
+    report.problems.push({ problem: `${missing.length} glyph${missing.length === 1 ? '' : 's'} had no Stemma glyph id`, fix: 'Ids were assigned and are written on the next save.', places: missing.filter((name) => !r.sharing.has(name)).map((name) => ({ kind: 'no-glyph-id', ...idPlace(font, name) })) });
   }
   if (repeated.length) {
     const some = repeated.slice(0, 5).map(([name, first]) => `${name} had ${first}'s`).join(', ');
     report.problems.push({
       problem: `${repeated.length} glyph${repeated.length === 1 ? '' : 's'} had the Stemma glyph id of another glyph: ${some}${repeated.length > 5 ? ` and ${repeated.length - 5} more` : ''}`,
       fix: 'Each got an id of its own, written on the next save. Spacing links, history and proposals saved with the shared id now mean the glyph that kept it, and a checkpoint made before this holds only one of the glyphs that shared it.', altered: true,
+      places: repeated.map(([name, first]) => ({ kind: 'repeated-glyph-id', ...idPlace(font, name), was: font.glyphs[first].id, used: font.glyphs[name].id })),
     });
   }
+  settlePlaces(report.problems, font, { designspace: dsPath, root });
   return { font, report, unknownWords, skills };
 }
+
+/** Where a glyph's id is: the lib of the .glif its fields were read from (readSources). One list for all, since every glyph of a font from another app is one. */
+const GLYPH_ID_AT = ['lib', 'com.stemma.glyphId'];
+/** @param {any} font @param {string} name */
+const idPlace = (font, name) => ({ file: '', at: GLYPH_ID_AT, glyph: name, master: font.glyphs[name].layers[font.defaultMaster] ? font.defaultMaster : Object.keys(font.glyphs[name].layers)[0] });
 
 export { ensureGlyphIds };
 
 /**
  * ensureGlyphIds for a font just read, yielding after each glyph (src/core/slices.js). A .glif copied outside
  * Stemma brings its glyph's id with it, so an id read twice stays with the first glyph in order and the others
- * get their own. Returns how many had none, and each repeat as [name, the glyph that kept the id].
+ * get their own. Returns the names that had none, and each repeat as [name, the glyph that kept the id].
  */
 function* assignGlyphIds(font, mint) {
-  let missing = 0;
-  const repeated = [], holder = new Map();
+  const missing = [], repeated = [], holder = new Map();
   for (const [name, g] of Object.entries(font.glyphs)) {
     const first = holder.get(g.id);
-    if (!g.id) missing++;
+    if (!g.id) missing.push(name);
     else if (first !== undefined) repeated.push([name, first]);
     if (!g.id || first !== undefined) g.id = mint(name);
     holder.set(g.id, name);

@@ -158,7 +158,7 @@ export function createStoreClient({ scope = null, factory = () => new Worker(sto
     if (sameFingerprint(r.fingerprint, here.fingerprint)) return holds({ projectId, base: r.base, font, report }, font);
     // The two readings differ: the font shown is the page's, so it is saved whole, compared file by
     // file, and becomes the base the next save is read against.
-    report.problems.push({ problem: 'the page and the store worker read this font differently, so the page\'s reading was saved again whole', fix: 'Nothing to do; if it happens again with this font, report it with the font attached.' });
+    report.problems.push({ problem: 'the page and the store worker read this font differently, so the page\'s reading was saved again whole', fix: 'Nothing to do; if it happens again with this font, report it with the font attached.', places: [{ kind: 'read-twice', file: fileName, at: [] }] });
     sent = null;
     const s = await save({ font, full: true });
     return { projectId, font, report, base: s.base };

@@ -6,6 +6,7 @@
 import { defaultMasterOf } from '../core/model.js';
 import { feaDefinesCalt } from '../core/alternates.js';
 import { ensureGlyphIds } from './project.js';
+import { hidePlaces } from './places.js';
 import { donorDir, ownUfoDir, writeSources } from './ufo.js';
 import { runStepsOnFont } from '../core/compose.js';
 import { join, dirname } from '../formats/filePaths.js';
@@ -167,7 +168,7 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
       // A message about one skill opens with its file's path and a colon; one about the whole set, such as too many skills, names no file.
       const ofSkills = (set ? [...set.problems, ...set.warnings] : []).map((problem) => {
         const file = skills.find((k) => problem.startsWith(`${k.path}:`))?.path;
-        return { ...(file ? { file } : {}), problem };
+        return { ...(file ? { file } : {}), problem, places: [{ kind: /** @type {const} */ ('refused'), file: file ?? 'skills', at: [] }] };
       });
       const problems = [...report.problems, ...ofSkills];
       const out = { opened: font.familyName, projectId: id, from: how, glyphs: Object.keys(font.glyphs).length, masters: font.masters.map((m) => m.name), notes, problems };
@@ -184,6 +185,7 @@ export function openingTools({ store, session, now, newSessionId, attachments, h
         await fn(out, { font, report, projectId: id, closedProposals, generation, references });
       }
       stillOpen();
+      hidePlaces(problems);
       return out;
     } finally {
       for (const fn of hooks.openEnded) fn(opening); // also when a step above failed

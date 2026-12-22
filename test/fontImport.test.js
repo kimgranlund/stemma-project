@@ -18,6 +18,7 @@ import { readSfnt, writeSfnt } from '../src/export/sfnt.js';
 import { readCff, writeCff } from '../src/export/cff.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { readFontFile } from '../src/store/fontFile.js';
+import { settlePlaces } from '../src/store/places.js';
 import { createMemoryFS } from '../src/store/fs.js';
 import { createProjectStore } from '../src/store/store.js';
 import { glifReadCount } from '../src/store/glif.js';
@@ -78,8 +79,8 @@ async function snapshot(fs, r) {
     const text = new TextDecoder().decode(await fs.read(p));
     files[plain(p)] = p.endsWith('cache/saved.json') ? '<token>' : plain(text);
   }
-  const font = JSON.parse(JSON.stringify(r.font, (k, v) => (k === 'created' ? '<time>' : typeof v === 'string' && names.has(v) ? names.get(v) : v)));
-  return { files, font, report: r.report };
+  const named = (/** @type {any} */ o) => JSON.parse(JSON.stringify(o, (k, v) => (k === 'created' ? '<time>' : typeof v === 'string' && names.has(v) ? names.get(v) : v)));
+  return { files, font: named(r.font), report: named(r.report) };
 }
 
 test('a compiled font opens to the font, report and files that its UFO text opened to, for every font the open tests build', async () => {
@@ -89,6 +90,7 @@ test('a compiled font opens to the font, report and files that its UFO text open
     const before = await createProjectStore(was, { locks: null }).importFiles({ files: [...tree] });
     const after = await createProjectStore(now, { locks: null, remember: true }).importFont({ bytes });
     // importFont adds what the font file's reading found; the UFO text path is given the same.
+    settlePlaces(report.problems, before.font);
     for (const p of report.problems) before.report.problems.push(p);
     before.report.fontFile = { flavor: report.flavor, names: report.names, ...(report.cid ? { cid: true } : {}), notRead: report.notRead, glyphs: report.glyphs };
     const a = await snapshot(was, before), b = await snapshot(now, after);
@@ -171,7 +173,7 @@ function glyphRecords(v, seen = new Set()) {
 
 test('the store worker answers a compiled font with no glyph record and under 64 KB, and the page\'s font digests as the one the worker holds, report and point ids too, for every font the open tests build', async () => {
   for (const [what, bytes] of await fonts()) {
-    const { client, replies, store } = pageOn();
+    const { client, replies, requests, store } = pageOn();
     const r = await client.importFont({ bytes, fileName: 'Font.otf' });
     const answer = replies.find((x) => x.method === 'importFont').reply;
     assert.equal(glyphRecords(answer), 0, `${what}: glyph records posted`);
@@ -186,7 +188,7 @@ test('the store worker answers a compiled font with no glyph record and under 64
     assert.ok(opening);
     assert.deepEqual(r.font.project, project, `${what}: the page's project record is the saved one`);
     assert.equal(r.font.project.manifest.id, r.projectId);
-    const alone = await createProjectStore(createMemoryFS(), { locks: null, remember: true }).importFont({ bytes });
+    const alone = await createProjectStore(createMemoryFS(), { locks: null, remember: true }).importFont({ ...requests.find((q) => q.method === 'importFont').args, bytes, lean: false }); // the same ids
     assert.deepEqual(r.report, alone.report, `${what}: the report the store gives, assignedIds included`);
     assert.equal(r.report.assignedIds, alone.report.assignedIds);
   }

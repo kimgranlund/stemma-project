@@ -34,16 +34,18 @@ export function keepReferences({ session, store, hooks }) {
     hooks.afterOpen.push(async (out, { projectId, generation }) => {
       if (!projectId || !store.readFiles || generation !== registry.project) return;
       const before = registry.revision;
+      let parsed = false;
       try {
         const [entry] = await store.readFiles({ projectId, paths: [PINS] });
         if (!entry || before !== registry.revision || registry.dirty) return;
         let pins;
         try { pins = JSON.parse(entry[1]); }
         catch { throw new Error('Invalid collection pins. Supply a JSON array of exact releases.'); }
+        parsed = true;
         await registry.restore(pins);
       } catch (err) {
         if (generation === registry.project) out.problems.push({ file: PINS, problem: String(err),
-          fix: 'Check the collection pins and install the exact approved releases.' });
+          fix: 'Check the collection pins and install the exact approved releases.', places: [{ kind: parsed ? 'refused' : 'not-json', file: PINS, at: [] }] });
       }
     });
   }
@@ -69,13 +71,13 @@ export function keepReferences({ session, store, hooks }) {
     if (!current()) return;
     /** @type {Array<[string, any]>} */
     const entries = [];
-    const problem = (/** @type {string} */ name, /** @type {string} */ why) => out.problems.push({ file: `${DIR}${name}.json`, problem: why, fix: 'Fix or delete the file; the reference record is not loaded.' });
+    const problem = (/** @type {string} */ name, /** @type {string} */ why, /** @type {import('../core/problemIds.js').ProblemKind} */ kind = 'refused') => out.problems.push({ file: `${DIR}${name}.json`, problem: why, fix: 'Fix or delete the file; the reference record is not loaded.', places: [{ kind, file: `${DIR}${name}.json`, at: [] }] });
     if (id && store.readFiles) {
       const saved = await store.readFiles({ projectId: id, prefix: DIR });
       if (!current() || (session.font.project?.manifest?.id ?? null) !== id) return; // another project opened meanwhile
       for (const [path, text] of saved.filter(([p]) => p.endsWith('.json')).sort()) {
         const name = path.slice(DIR.length, -'.json'.length);
-        try { entries.push([name, JSON.parse(text)]); } catch { problem(name, 'not valid JSON'); }
+        try { entries.push([name, JSON.parse(text)]); } catch { problem(name, 'not valid JSON', 'not-json'); }
       }
     }
     // The session checks each record and keeps the sound ones (P1).

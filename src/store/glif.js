@@ -77,23 +77,23 @@ export function readGlif(text, masterId) {
   if (root.name !== 'glyph') throw new Error(`glif: root is <${root.name}>, expected <glyph>`);
   const name = root.attrs.name;
   const advance = firstElement(root, 'advance');
-  /** @type {Array<{ what: () => string, value: string, used?: number }>} what: said at the end, once every point has its id */
+  /** @type {Array<{ say: () => { what: string, at: string[], on?: 'point' | 'anchor' | 'component', id?: string }, value: string, was?: string, used?: number }>} say: called at the end, once every point has its id */
   const unreadable = [];
-  /** @param {string | undefined} raw @param {number} used @param {() => string} what */
-  const number = (raw, used, what) => {
+  /** @param {string | undefined} raw @param {number} used @param {typeof unreadable[number]['say']} say */
+  const number = (raw, used, say) => {
     const v = raw?.trim() === '' ? NaN : Number(raw); // Number('') is 0
     if (Number.isFinite(v)) return v;
-    unreadable.push({ what, value: raw ?? 'missing', used });
+    unreadable.push({ say, value: raw ?? 'missing', was: raw, used });
     return used;
   };
-  const unicodes = elements(root, 'unicode').flatMap((u) => {
+  const unicodes = elements(root, 'unicode').flatMap((u, i) => {
     const cp = hexCodePoint(u.attrs.hex);
     if (cp !== null) return [cp];
-    unreadable.push({ what: () => 'a code point', value: u.attrs.hex ?? 'missing' });
+    unreadable.push({ say: () => ({ what: 'a code point', at: ['unicode', 'place', String(i + 1), 'hex'] }), value: u.attrs.hex ?? 'missing', was: u.attrs.hex });
     return [];
   });
   const libEl = firstElement(root, 'lib');
-  const lib = libEl && elements(libEl)[0] ? soundLib(fromElement(elements(libEl)[0], { keepText: true }), (what, value) => unreadable.push({ what: () => what, value })) : {};
+  const lib = libEl && elements(libEl)[0] ? soundLib(fromElement(elements(libEl)[0], { keepText: true }), (what, value, at) => unreadable.push({ say: () => ({ what, at }), value, was: value })) : {};
 
   const glyphFields = {};
   const extraLib = {};
@@ -121,8 +121,8 @@ export function readGlif(text, masterId) {
     else extraLib[k] = v;
   }
 
-  const layer = { glyph: name, masterId, width: number(advance?.attrs.width ?? '0', 0, () => 'the width'), paths: [], seq: 0 };
-  if (advance?.attrs.height != null) layer.height = number(advance.attrs.height, 0, () => 'the height');
+  const layer = { glyph: name, masterId, width: number(advance?.attrs.width ?? '0', 0, () => ({ what: 'the width', at: ['advance', 'width'] })), paths: [], seq: 0 };
+  if (advance?.attrs.height != null) layer.height = number(advance.attrs.height, 0, () => ({ what: 'the height', at: ['advance', 'height'] }));
   const extra = { top: [], outline: [] };
   const anchorEls = [];
   for (const el of elements(root)) {
@@ -143,13 +143,15 @@ export function readGlif(text, masterId) {
     max = Math.max(max, Number(m[1]));
     return id;
   };
+  let points = 0;
   const outline = firstElement(root, 'outline');
   for (const el of outline ? elements(outline) : []) {
     if (el.name === 'component') {
+      const own = claim(el.attrs.identifier, 'component'), nth = (layer.components?.length ?? 0) + 1;
       const comp = {
-        id: claim(el.attrs.identifier, 'component'),
+        id: own,
         base: el.attrs.base,
-        transform: TRANSFORM_KEYS.map((k, i) => (el.attrs[k] != null ? number(el.attrs[k], TRANSFORM_DEFAULTS[i], () => `the ${k} of component ${el.attrs.base}`) : TRANSFORM_DEFAULTS[i])),
+        transform: TRANSFORM_KEYS.map((k, i) => (el.attrs[k] != null ? number(el.attrs[k], TRANSFORM_DEFAULTS[i], () => placeOf('component', el.attrs.base, comp.id, own, nth, k)) : TRANSFORM_DEFAULTS[i])),
       };
       if (!comp.id) pending.push([comp, 'c']);
       (layer.components ??= []).push(comp);
@@ -165,7 +167,8 @@ export function readGlif(text, masterId) {
       const type = pe.attrs.type;
       const isNode = NODE_TYPES.has(type);
       const kind = isNode ? 'node' : 'handle';
-      const p = { id: claim(pe.attrs.identifier, kind), x: number(pe.attrs.x, 0, () => `the x of point ${p.id}`), y: number(pe.attrs.y, 0, () => `the y of point ${p.id}`), kind };
+      const own = claim(pe.attrs.identifier, kind), nth = ++points;
+      const p = { id: own, x: number(pe.attrs.x, 0, () => placeOf('point', p.id, p.id, own, nth, 'x')), y: number(pe.attrs.y, 0, () => placeOf('point', p.id, p.id, own, nth, 'y')), kind };
       if (isNode) {
         const id = p.id;
         p.nodeType = (id && nodeTypes[id]) || (pe.attrs.smooth === 'yes' ? 'smooth' : 'corner');
@@ -180,7 +183,8 @@ export function readGlif(text, masterId) {
   // Anchors without an id get theirs after the outline's, so point ids do not
   // depend on whether a master has anchors.
   for (const el of anchorEls) {
-    const a = { id: claim(el.attrs.identifier, 'anchor'), name: el.attrs.name ?? '', x: number(el.attrs.x ?? '0', 0, () => `the x of anchor ${a.name || a.id}`), y: number(el.attrs.y ?? '0', 0, () => `the y of anchor ${a.name || a.id}`) };
+    const own = claim(el.attrs.identifier, 'anchor'), nth = (layer.anchors?.length ?? 0) + 1;
+    const a = { id: own, name: el.attrs.name ?? '', x: number(el.attrs.x ?? '0', 0, () => placeOf('anchor', a.name || a.id, a.id, own, nth, 'x')), y: number(el.attrs.y ?? '0', 0, () => placeOf('anchor', a.name || a.id, a.id, own, nth, 'y')) };
     const attrs = Object.fromEntries(Object.entries(el.attrs).filter(([k]) => !ANCHOR_KNOWN.has(k)));
     if (Object.keys(attrs).length) a.attrs = attrs;
     if (!a.id) pending.push([a, 'a']);
@@ -200,20 +204,27 @@ export function readGlif(text, masterId) {
   if (componentBindings) for (const c of layer.components ?? []) if (componentBindings[c.id]) c.bind = componentBindings[c.id];
   if (Object.keys(extraLib).length) layer.lib = extraLib;
   if (extra.top.length || extra.outline.length) layer.ufoExtra = extra;
-  return { name, unicodes, glyphFields, layer, assignedIds: pending.length, ...(unreadable.length ? { unreadable: unreadable.map((u) => ({ ...u, what: u.what() })) } : {}) };
+  return { name, unicodes, glyphFields, layer, assignedIds: pending.length, ...(unreadable.length ? { unreadable: unreadable.map(({ say, value, was, used }) => { const { what, at, on, id } = say(); return { what, value, used, at, was, on, id }; }) } : {}) };
 }
 
 /**
+ * What a bad attribute of an element is, and where: by the id the file gives the element, otherwise by its place among
+ * its kind in the file. @param {'point' | 'anchor' | 'component'} kind @param {string} called @param {string} id the one it has now
+ * @param {string | null} own the one in the file, when it could be kept @param {number} nth @param {string} key
+ */
+const placeOf = (kind, called, id, own, nth, key) => ({ what: `the ${key} of ${kind} ${called}`, at: own ? [kind, 'id', own, key] : [kind, 'place', String(nth), key], on: kind, id });
+
+/**
  * A glif's lib without what holds a number that cannot be read: a treatment on its own, any other entry whole.
- * @param {Record<string, any>} lib @param {(what: string, value: string) => void} leftOut
+ * @param {Record<string, any>} lib @param {(what: string, value: string, at: string[]) => void} leftOut
  */
 function soundLib(lib, leftOut) {
   const stack = lib[LIB.treatments];
   if (Array.isArray(stack)) {
-    const kept = Object.values(soundEntries({ ...stack }, (i, value) => leftOut(`treatment ${stack[Number(i)]?.id ?? Number(i) + 1}`, value)));
+    const kept = Object.values(soundEntries({ ...stack }, (i, value) => leftOut(`treatment ${stack[Number(i)]?.id ?? Number(i) + 1}`, value, ['lib', LIB.treatments, ...(typeof stack[Number(i)]?.id === 'string' && stack.filter((t) => t?.id === stack[Number(i)].id).length === 1 ? ['id', stack[Number(i)].id] : ['place', String(Number(i) + 1)])])));
     if (kept.length < stack.length) lib = { ...lib, [LIB.treatments]: kept };
   }
-  return soundEntries(lib, (key, value) => leftOut(`the lib entry ${key}`, value));
+  return soundEntries(lib, (key, value) => leftOut(`the lib entry ${key}`, value, ['lib', key]));
 }
 
 /**
