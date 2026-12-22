@@ -41,5 +41,8 @@ Eval cases. `geometric.json` holds requests with reference calls and assertions 
 | File | What it is |
 |---|---|
 | `fab-figures.json` |  |
+| `numeral-plates.svg` |  |
+| `numeral-review.md` | Fifty numeral readings with their visual evidence, candidate sources and open classification questions. |
+| `numeral-sources.csv` |  |
 
 <!-- end of generated part -->
