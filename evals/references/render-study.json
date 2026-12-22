@@ -1,0 +1,254 @@
+{
+ "version": 1,
+ "sheet": "f06121e821f2a85869ff198b88d18fe1dff82b9d65980a79a17aac906384a5b5",
+ "tasks": [
+  {
+   "id": "study-01",
+   "character": "2",
+   "source": "F001",
+   "gid": 21,
+   "family": "Abril Fatface",
+   "style": "Regular",
+   "fileDigest": "sha256:5971d4a3758a922a9fedc7f6fb825a96341a2e718c45a4b2c9a6b417c8c4dbe9",
+   "part": "upper left",
+   "review": "pilot",
+   "traits": [
+    {
+     "concept": "specimen:ball-terminal",
+     "label": "ball terminal",
+     "state": "present"
+    },
+    {
+     "concept": "specimen:inward-curl",
+     "label": "inward curl",
+     "state": "present"
+    }
+   ],
+   "reason": "An attached bulb widens after the inward turn."
+  },
+  {
+   "id": "study-02",
+   "character": "3",
+   "source": "F026",
+   "gid": 41,
+   "family": "Emilys Candy",
+   "style": "Regular",
+   "fileDigest": "sha256:0cf3ca9dbe71b33596e8a1eb12b40deac2e6414fe5616dda50c554580b6e0c68",
+   "part": "lower left",
+   "review": "pilot",
+   "traits": [
+    {
+     "concept": "specimen:inward-curl",
+     "label": "inward curl",
+     "state": "present"
+    },
+    {
+     "concept": "specimen:ball-terminal",
+     "label": "ball terminal",
+     "state": "absent"
+    },
+    {
+     "concept": "specimen:swash-terminal",
+     "label": "swash terminal",
+     "state": "absent"
+    }
+   ],
+   "reason": "The fine tip spirals back within the bowl without swelling or extending."
+  },
+  {
+   "id": "study-03",
+   "character": "5",
+   "source": "F010",
+   "gid": 188,
+   "family": "Bungee Inline",
+   "style": "Regular",
+   "fileDigest": "sha256:5a07361627376971fa195e8500ec0fc5e0daf7df2f94ba8eb30d1b10ed7e0375",
+   "part": "body",
+   "review": "pilot",
+   "traits": [
+    {
+     "concept": "specimen:observed-inline",
+     "label": "observed inline",
+     "state": "present"
+    },
+    {
+     "concept": "specimen:line-fill",
+     "label": "line-fill",
+     "state": "absent"
+    }
+   ],
+   "reason": "A single light channel follows a solid dark stroke."
+  },
+  {
+   "id": "study-04",
+   "character": "Q",
+   "source": "F022",
+   "gid": 52,
+   "family": "Elsie",
+   "style": "Black",
+   "fileDigest": "sha256:69339fcd10a5d5c12b72cf5127b44be5a0147d2531baf494004c7adad4af6338",
+   "part": "tail",
+   "review": "proposed",
+   "traits": [
+    {
+     "concept": "specimen:inward-curl",
+     "label": "inward curl",
+     "state": "present"
+    }
+   ],
+   "reason": "The right end of the tail curls up and back over the sweep beneath the bowl."
+  },
+  {
+   "id": "study-05",
+   "character": "R",
+   "source": "F006",
+   "gid": 18,
+   "family": "Berkshire Swash",
+   "style": "Regular",
+   "fileDigest": "sha256:f0c80837dc6f32b89b10894a7e39295db4a00ab697cada682a3f5942c342fe00",
+   "part": "upper left",
+   "review": "proposed",
+   "traits": [
+    {
+     "concept": "specimen:inward-curl",
+     "label": "inward curl",
+     "state": "present"
+    }
+   ],
+   "reason": "The stroke at the upper left coils back toward the upright."
+  },
+  {
+   "id": "study-06",
+   "character": "g",
+   "source": "F008",
+   "gid": 169,
+   "family": "Bodoni Moda",
+   "style": "Italic",
+   "fileDigest": "sha256:dfff1619f8f6871c6372f8855b67211f9a73b4e93d45aca868cd8f46a48622de",
+   "part": "ear",
+   "review": "proposed",
+   "traits": [
+    {
+     "concept": "specimen:ball-terminal",
+     "label": "ball terminal",
+     "state": "present"
+    }
+   ],
+   "reason": "A narrow arched connector links the top bowl to a small round bulb on the right."
+  },
+  {
+   "id": "study-07",
+   "character": "i",
+   "source": "F003",
+   "gid": 76,
+   "family": "Almendra",
+   "style": "Regular",
+   "fileDigest": "sha256:b127a6121209353b53da9ce73bf9d350f74190d8384c28ede179e4fb9440f946",
+   "part": "dot",
+   "review": "proposed",
+   "traits": [
+    {
+     "concept": "specimen:diamond-part",
+     "label": "diamond part",
+     "state": "present"
+    }
+   ],
+   "reason": "Four straight edges meet at the top, bottom and sides of the detached dot."
+  },
+  {
+   "id": "study-08",
+   "character": "é",
+   "source": "F015",
+   "gid": 131,
+   "family": "Codystar",
+   "style": "Regular",
+   "fileDigest": "sha256:99f059a3e31afdaf3fea53d39bc62b15df38a5d882104ae1d1a5ca2df547c10a",
+   "part": "acute accent",
+   "review": "proposed",
+   "traits": [
+    {
+     "concept": "specimen:detached-dot",
+     "label": "detached dot",
+     "state": "present"
+    }
+   ],
+   "reason": "The slanted accent is built from three separate dots rising to the right."
+  },
+  {
+   "id": "study-09",
+   "character": "%",
+   "source": "F042",
+   "gid": 11,
+   "family": "Monoton",
+   "style": "Regular",
+   "fileDigest": "sha256:951c4cea65ffede784a7c9672feec5d329a7e1e12216c42d53ecf36c90d04dea",
+   "part": "diagonal",
+   "review": "proposed",
+   "traits": [
+    {
+     "concept": "specimen:line-fill",
+     "label": "line-fill",
+     "state": "present"
+    }
+   ],
+   "reason": "Three parallel slashes run between two groups of concentric rings."
+  },
+  {
+   "id": "study-10",
+   "character": "Ж",
+   "source": "F038",
+   "gid": 559,
+   "family": "Lobster",
+   "style": "Regular",
+   "fileDigest": "sha256:d6568e697fd50cedc0be04d8aae4127fe95add607e7bff954ca88604be80c205",
+   "part": "upper left",
+   "review": "proposed",
+   "traits": [
+    {
+     "concept": "specimen:ball-terminal",
+     "label": "ball terminal",
+     "state": "present"
+    }
+   ],
+   "reason": "The upper-left arm narrows before ending in a distinct round bulb."
+  },
+  {
+   "id": "study-11",
+   "character": "日",
+   "source": "F053",
+   "gid": 3284,
+   "family": "Rampart One",
+   "style": "Regular",
+   "fileDigest": "sha256:a4c60ee835175fa147eb483fac0dd8ff9007c37884ef77af86b0a868fa554d49",
+   "part": "body",
+   "review": "proposed",
+   "traits": [
+    {
+     "concept": "anatomy:counter",
+     "label": "counter",
+     "state": "present"
+    }
+   ],
+   "reason": "Two enclosed rectangular openings sit one above the other inside the shaded form."
+  },
+  {
+   "id": "study-12",
+   "character": "し",
+   "source": "F062",
+   "gid": 864,
+   "family": "Train One",
+   "style": "Regular",
+   "fileDigest": "sha256:07d67ad14231a4a41f0ee501b14bd6f9c7a9beada5ee6af2924114863a034623",
+   "part": "main curve",
+   "review": "proposed",
+   "traits": [
+    {
+     "concept": "specimen:line-fill",
+     "label": "line-fill",
+     "state": "present"
+    }
+   ],
+   "reason": "Two parallel strokes bend together from the upright into the rising rightward sweep."
+  }
+ ]
+}
