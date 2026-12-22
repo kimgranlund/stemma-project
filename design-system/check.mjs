@@ -10,6 +10,8 @@ import { checkInputs } from './kit-inputs-check.mjs';
 import { checkShell } from './kit-shell-check.mjs';
 import { checkDrawing } from './kit-drawing-check.mjs';
 import { checkKeyHosts } from './keys-host-check.mjs';
+import { checkKerning } from './kerning-check.mjs';
+import { checkKerningHosts } from './kerning-host-check.mjs';
 import { checkSpacingHosts } from './spacing-host-check.mjs';
 import { checkSpacing } from './spacing-check.mjs';
 import { checkKeys } from './keys-check.mjs';
@@ -146,7 +148,8 @@ try {
   await checkStateHosts(browser, base);
   await checkKeyHosts(browser, base);
   await checkSpacingHosts(browser, base);
-  for (const check of [checkInputs, checkShell, checkDrawing, checkStates, checkRoutes, checkKeys, checkSpacing]) {
+  await checkKerningHosts(browser, base);
+  for (const check of [checkInputs, checkShell, checkDrawing, checkStates, checkRoutes, checkKeys, checkSpacing, checkKerning]) {
     const page = await browser.newPage();
     await check(page, base);
     await page.close();
