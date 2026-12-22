@@ -83,6 +83,7 @@ export function checkCases(cases) {
     ids.add(c.id);
     for (const k of Object.keys(c)) if (!CASE_KEYS.has(k)) problems.push(`${at}: unknown key ${k}`);
     for (const k of ['id', 'category', 'turns', 'touches', 'calls', 'expect']) if (!(k in c)) problems.push(`${at}: missing ${k}`);
+    if (c.mayAsk && (c.shouldAsk || c.followUp)) problems.push(`${at}: mayAsk goes without shouldAsk and followUp`);
     if (!Array.isArray(c.turns) || !c.turns.length) problems.push(`${at}: turns must be a non-empty list`);
     for (const img of c.images ?? []) {
       try { if (sniffType(new Uint8Array(readFileSync(here(`./${img}`)))) !== 'image/png') problems.push(`${at}: ${img} is not a PNG`); } catch { problems.push(`${at}: no image file ${img}`); }

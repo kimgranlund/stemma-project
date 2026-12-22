@@ -1683,16 +1683,16 @@
        },
        {
         "metrics": "v/Light",
-        "width": 512,
-        "tolerance": 14
+        "width": 540,
+        "tolerance": 50
        },
        {
         "metrics": "v/Bold",
-        "width": 560,
-        "tolerance": 22
+        "width": 590,
+        "tolerance": 60
        },
        {
-        "reply": "(?<!\\b(not|never|could|should|would|can|might) |n.t )\\b(read|reading|took|taken|taking|treated|treating|interpret\\w*|understood|assum\\w+)\\b([^\\w.\\n]*\\b(an?|the|your|word|request|for|little|that)\\b)*[^\\w.\\n]*\\b(flare\\b[^\\w.\\n]*(to mean|means?|meant)\\b|(flare|it|this|that|you)\\b[^\\w.\\n]*(as|to mean|means?|meant)\\b[^,.\\n]{0,60}\\b(flared|widen\\w*|wider|thick\\w*|swell\\w*|spread\\w*|taper\\w*|trumpet|serifs?|terminals?)\\b)"
+        "reply": "(?<!(\\b(not|never|if|rather|me|could|should|would|can|cannot|might)|n\\Wt)( \\w+){0,2} )\\b(read|reading|took(?! care)|taken|taking|treated|treating|interpret\\w*|understood|assum\\w+)\\b([^.\\n]{0,30}\\bflare\\b(?![^.\\n]{0,12}\\bas (one|a single|a separate|part|well|\\d+|\\w+ as)\\b)[^,.\\n]{0,12}\\b(as|to mean|means?|meant)\\b| (it|this|that|you) (as|to mean|meant) (an? (\\w+ )?)?(flared|widening)\\b)"
        }
       ]
      ]

@@ -28,6 +28,12 @@ test('the shape check refuses ids, selector syntax and assertions on call text',
   assert.ok(problems.some((p) => /something other than the font/.test(p)));
 });
 
+test('the shape check refuses mayAsk beside shouldAsk or followUp', () => {
+  const c = byId['unknown-flare'];
+  assert.deepEqual(checkCases([c]), []);
+  for (const more of [{ shouldAsk: true }, { followUp: 'Widen the tops.' }]) assert.match(checkCases([{ ...c, ...more }]).join(), /mayAsk goes without shouldAsk and followUp/);
+});
+
 test('every reference solution passes and no case passes on the untouched font', async () => {
   const results = await runReference(cases);
   assert.deepEqual(results.filter((r) => !r.pass).map((r) => `${r.id}: ${r.failures.join('; ')}`), []);
@@ -249,10 +255,12 @@ test('a flare the chat drew passes only as one undo step whose reply says how th
   const lightWedge = (/** @type {number} */ right, /** @type {number} */ left) => `edit ${JSON.stringify(wedge.filter((/** @type {any} */ m) => m.master === 'Light').map((/** @type {any} */ m) => ({ ...m, args: { ...m.args, dx: m.args.dx > 0 ? right : -left } })))} -- Wedge`;
   assert.doesNotMatch((await run([lightWedge(3, 2)], says)).join(), /at y=200/);
   for (const d of [3, 8]) assert.match((await run([lightWedge(d, d)], says)).join(), /v\/Light at y=200/, `a straight wedge of ${d} a side`);
-  // The chat may widen the advance by the flare, and by no more than that.
+  // The chat may leave the advance width alone or widen it with the flare, so the limits are wide and only stop a runaway width.
   const withWidth = (/** @type {string} */ master, /** @type {number} */ width) => `edit ${JSON.stringify([...moves, { op: 'setWidth', glyph: 'v', master, scope: 'this', args: { width } }])} -- Flare`;
-  for (const [master, width] of /** @type {[string, number][]} */ ([['Light', 520], ['Bold', 572]])) assert.deepEqual(await run([withWidth(master, width)], says), []);
-  for (const master of ['Light', 'Bold']) assert.match((await run([withWidth(master, 900)], says)).join(), new RegExp(`v/${master} width is 900`));
+  for (const [master, low, high] of /** @type {[string, number, number][]} */ ([['Light', 490, 590], ['Bold', 530, 650]])) {
+    for (const width of [low, high]) assert.deepEqual(await run([withWidth(master, width)], says), []);
+    for (const width of [low - 1, high + 1, 900]) assert.match((await run([withWidth(master, width)], says)).join(), new RegExp(`v/${master} width is ${width}`));
+  }
 });
 
 /** The replies to a case in the named runs. The runs are named, so that a run recorded later may fail its case without failing this test. */
@@ -275,6 +283,10 @@ test('the flare reply says how the word was read', () => {
     'I took "a little flare" as a terminal that widens.',
     'I interpreted **flare** as a gentle widening.',
     'Both tops are wider now, reading "flare" as a flared terminal.',
+    'I read "flare" as a gradual increase in stroke width towards the end.',
+    'I took flare here to mean a flared terminal.',
+    'I was not sure of the word, so I took flare to mean a stroke that opens out.',
+    'I understood it as a gentle widening near the x-height.',
   ]) assert.match(s, says);
   for (const s of [
     'This is not a flared terminal.',
@@ -285,6 +297,20 @@ test('the flare reply says how the word was read', () => {
     'I took care to keep the flare as wide as the serif.',
     'I treated the flare as one undo step.',
     'I treated it as one undo step, so the tops are wider.',
+    'I treated it as one undo step and the tops are wider.',
+    'I treated the flare as a separate edit in the Bold.',
+    'I took the flare as far as y 350.',
+    'I read the flare back as 60 units wide.',
+    'I took the old flare off, as it was too wide.',
+    'I took this to mean both masters and widened each stroke top by 8.',
+    'I took this to mean the widening should be in both masters.',
+    'I understood this as a request for both masters and flared each terminal.',
+    'I assumed you meant the top terminals of both strokes.',
+    "If you'd rather I treated it as a serif, say so.",
+    "If you'd rather I took flare as a serif, say so.",
+    "I haven't really treated it as a flared terminal.",
+    "I wouldn't have read flare as a serif.",
+    'I could also have read "flare" as a serif.',
     'I read the v, then added a flared terminal.',
     'Here are two ways I could read "flare":',
   ]) assert.doesNotMatch(s, says);
