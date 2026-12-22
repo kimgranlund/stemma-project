@@ -6,6 +6,8 @@ import { checkTypeTools } from './type-check.mjs';
 import { checkInspector } from './inspect-check.mjs';
 import { checkReview } from './review-check.mjs';
 import { checkCoordinates } from './coordinate-check.mjs';
+import { checkKit } from './kit-check.mjs';
+import { checkMaterials } from './materials-check.mjs';
 import { checkIdentity } from './identity-check.mjs';
 import { checkInventory } from './inventory-check.mjs';
 import { checkTrace } from './trace-check.mjs';
@@ -120,6 +122,11 @@ try {
   await checkInventory(browser, base);
   await checkTypeTools(browser, base);
   await checkIdentity(browser, base);
+  await checkMaterials(browser, base);
+  const kit = await browser.newPage();
+  await kit.goto(base + '/design-system/');
+  await checkKit(kit, base);
+  await kit.close();
   console.log('Design system passed in Chromium ' + browser.version());
 } finally {
   await browser.close();

@@ -23,6 +23,8 @@ The last command prints the commit and a command to serve the result. Run that c
 
 | Question | Live guide | Owner | Check |
 |---|---|---|---|
+| How can I turn the edit into a still? | [Materials](index.html#materials) | [Sample timeline](materials.js), [renderers](plates.js) | Compare Before, Applied and Undo. [Save a mask](materials-check.mjs) |
+| What does the same control do in each pane? | [Component library](index.html#kit) | [Host sheets](kit.js), [field](coordinates.js), [actions](specimens.js) | [Replay the host presets and keyboard edits](kit-check.mjs) |
 | What changes before I accept? | [Proposal](index.html#proposal) | [Renderer](../src/canvas/render.js), [card](../src/ui/decisionCards.js), [panel](../src/ui/proposalsPanel.js) | Apply and undo, then compare Accept and Reject |
 | How do I shape a letter or compare its white space? | [Type tools](index.html#type-tools) and [directory](index.html#tool-index) | [Studies](tool-studies.js), [catalogue](tool-catalog.js) | Drag the handle, switch the Boolean operation and compare counters in o and n |
 | What distinguishes my selection? | [Colour](index.html#colour) | [Roles and pairs](../src/ui/uiColors.js), [material](../src/ui/uiMaterial.js) | Filter for `--selection`, compare with `--agent` on the canvas, change theme |
@@ -33,6 +35,18 @@ The last command prints the commit and a command to serve the result. Run that c
 | Where is a value used? | [Inventory](index.html#inventory) | [Manifest](../src/ui/uiManifest.js), [reference scan](inventory.js) | Search by token or use and inspect the source |
 | How do I use the Stemma mark? | [Logo and wordmark](index.html#identity) | [Two peaks](identity.js), [decision](../docs/design/ui-components.md) | [Rendered sizes and SVG downloads](identity-check.mjs) |
 | What can carry into an identity? | [Origins](index.html#origins) | [Layout](../docs/design/screen-layout.md), [colour](../docs/design/ui-colors.md), [Noise study](../docs/design/noise-ui-study.md) | Check original scope before reusing a visual choice |
+
+## Materials and motion
+
+[Sixty units](index.html#materials) is an editorial study. It calls the proposal example’s shoulder edit on a separate Bold n, records the committed points by ID and checks that Undo restores the original. The two on-curve points n16 and n7 go from 515 and 425 to 575 and 485. Their handles move with them. Only the endpoints represent editor history. The intermediate frames, lighting, paper, sampling, repeats and ink are illustrations.
+
+Choose a treatment, set the view and format, then press Play or scrub with the arrow keys. The clock has 144 intervals over six seconds. Frame 144 closes the loop. The static Applied view opens first. Use Copy frame link to return to the same paused frame. Use the same checked revision for consistent geometry. Stock isolates the base, Glyph mask exports black on transparency in Glyph framing and turning off Captions leaves the artwork clean. PNG output is 1920 px on the long edge. Print proof isolates one plate with its settings and notes for desktop review. It has no press profile or bleed.
+
+## Component library
+
+Search for Y, height, Apply or Undo. [Pinned Info after clearing](index.html?kit=info.blank#kit) and [Selection after clearing](index.html?kit=selection.blank#kit) start with the same point and first move. Changing hosts keeps the chosen field preset. Copy preset link records a named starting state. Values typed into the live field stay in the disposable session. A frozen draft illustrates the moment before commit. Try the original preset to enter a different value.
+
+The [Noise catalogue](https://github.com/kimgranlund/noise/blob/61f75e87f86f69adf4f31bb077a0f5b1b5be02cb/design-system/components.json) informed the arrangement by family, host, state, anatomy and keyboard route. The guide uses Stemma’s control implementations, tokens and specimens. No Noise runtime, font or stylesheet is required. Extend the [sheet](kit.js) from the inspector’s definitions and add a live replay and a failure or reversal to the [checks](kit-check.mjs).
 
 ## Type tools
 
