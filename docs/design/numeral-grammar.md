@@ -229,11 +229,17 @@ independent 16 cases and evidence scoring for #823.
 
 ## Delivery
 
-Follow the [CLI integration plan](cli-ideas.md#reference-lookup-across-the-cli). The proposed `interpret` action takes one phrase as JSON. The session resolves it for every caller. Scripts can continue to supply structured searches directly.
+Follow the [CLI integration plan](cli-ideas.md#reference-lookup-across-the-cli). The [session](../../src/agent/lookupTools.js) accepts `lookupReference {"action":"interpret","phrase":"Find a 2 with a ball terminal curling inward."}` through every caller. The [interpreter](../../src/agent/interpretLookup.js) returns the normalized request. A definition adds the vocabulary record. A clarification adds a question. Ask again with a clearer phrase. Unsupported constraints and edit previews stop here. These paths never open a collection or queue unknown words.
+
+Find and compare use the predicate worker and the confirmed pages of `numeral-answer/1`. The first page and each continuation include the normalized request. Bind the cursor to the spelling as well as the plan and the snapshot. Keep only a digest of that spelling in memory. A project switch, reopened collection, changed approval or font edit invalidates the previous answer. The collection digest pins the reviews, methods and index together. Check the current grant again before returning an image.
+
+Run `node evals/references/verify-interpret.mjs --dev` while developing. Omit `--dev` only on a clean integrated revision to include the held-out cases. This verifier opens the frozen keys outside the session. Live model evaluations use independent synthetic measurements.
 
 The [workflow tracker](https://github.com/kimgranlund/stemma-project/issues/814) owns the live issue graph. Define the shared contract first. Freeze the corpus before implementing the parser. Build the worker binding against #795 and the compact projection against #794 in parallel once their inputs exist. Verify all three together before extending #796. This keeps structured lookup independently deliverable.
 
 ## Decisions
+
+- **2026-12-22.** Return one focused question without storing a pending answer in the public lookup command (#824). A fresh phrase goes through the same validation and access checks.
 
 - **2026-12-22.** Score #823 only on an explicit clean revision after verifying the frozen edition. Check both proposal modes on a worker and resolve every page against the approved store. Leave repeat scoring out of routine development checks.
 

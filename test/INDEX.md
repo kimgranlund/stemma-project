@@ -18,7 +18,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `canvas.test.js` | Tests `src/canvas/hittest.js`, `src/canvas/view.js`, `src/core/svgpath.js`. |
 | `cffWrite.test.js` | The CFF writer of the .otf export (src/export/cffWrite.js, issue #487). |
 | `characterSets.test.js` | Full character inventory (#834). |
-| `chat.test.js` | Tests `src/agent/session.js`, `src/agent/chat.js`, `src/agent/stream.js`. |
+| `chat.test.js` | Tests `src/agent/session.js`, `src/agent/chat.js`, `src/agent/cli.js`. |
 | `chatSettings.test.js` | Tests `src/agent/chatSettings.js`, `src/agent/chat.js`. |
 | `ci.test.js` | The ci caller (docs/design/cli-ideas.md, section 5): a font repo's CI run reads, checks and exports into a folder, and is refused whatever would change the font or its folder. |
 | `cmdk.test.js` | ⌘K's choices (src/ui/cmdk.js): no DOM. |

@@ -13,7 +13,7 @@ import { evidenceBytes, evidenceGroup, evidenceIndex, evidenceName, sameEvidence
  *   permissions:string, review:string, method:string, index:string}} Revisions
  * @typedef {{confirmed:any[][], proposals:any[][], missing:any[], diagnostics:string[], unresolved:string[],
  *   pin:Pin, project:number, revision:number}} Ranked
- * @typedef {{mode?:'confirmed'|'includeProposals', limit?:number, cursor?:string|null}} Options
+ * @typedef {{mode?:'confirmed'|'includeProposals', limit?:number, cursor?:string|null, phrase?:string}} Options
  * @typedef {{schema:string, diagnostic:{code:string, field:string, next:string}}} Problem
  */
 
@@ -54,7 +54,7 @@ function constraints(result, request) {
 export function createEvidencePages(registry, collection, { revisions, produce }) {
   const pin = Object.freeze(structuredClone(collection));
   const project = registry.project;
-  /** @type {Map<string,{binding:any, offset:number, digest:string}>} */
+  /** @type {Map<string,{binding:any, offset:number, digest:string, phraseDigest?:string}>} */
   const cursors = new Map();
 
   function snapshot() {
@@ -72,7 +72,7 @@ export function createEvidencePages(registry, collection, { revisions, produce }
   }
 
   /** @param {any} input @param {Options} [options] */
-  async function page(input, { mode = 'confirmed', limit = 3, cursor = null } = {}) {
+  async function page(input, { mode = 'confirmed', limit = 3, cursor = null, phrase } = {}) {
     const characters = input?.schema === 'character-request/2';
     const schema = characters ? 'character-answer/2' : 'numeral-answer/1';
     const stale = problem(schema, 'stale-reference', 'snapshot', 'Check the approved collection and repeat the search.');
@@ -100,9 +100,12 @@ export function createEvidencePages(registry, collection, { revisions, produce }
     try {
       const bound = { request, mode, limit, snapshot: snapshot() };
       const binding = { ...bound, session };
+      // Different spellings can map to the same request. Bind the original
+      // spelling for continuation without retaining it or publishing its digest.
+      const phraseDigest = phrase === undefined ? undefined : await digestOf(new TextEncoder().encode(JSON.stringify(phrase)));
       const prior = cursor === null ? undefined : cursors.get(cursor);
       if (cursor !== null) {
-        if (!prior) return stale;
+        if (!prior || prior.phraseDigest !== phraseDigest) return stale;
         checkReferenceCursor(cursor, prior.binding, binding, vocab);
       }
       const answer = { schema, ...bound, confirmed: /** @type {any[]} */ ([]), proposals: /** @type {any[]} */ ([]),
@@ -140,7 +143,7 @@ export function createEvidencePages(registry, collection, { revisions, produce }
       if (cursor !== null) cursors.delete(cursor);
       if (answer.cursor !== null) {
         if (cursors.size >= 64) cursors.delete([...cursors.keys()][0]);
-        cursors.set(token, { binding: structuredClone({ ...binding, cursor: token }), offset: i, digest });
+        cursors.set(token, { binding: structuredClone({ ...binding, cursor: token }), offset: i, digest, phraseDigest });
       }
       return structuredClone(answer);
     } catch {

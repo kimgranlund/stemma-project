@@ -6,7 +6,7 @@ import { mapNumeralPhrase } from './numeralPhrase.js';
 /** @typedef {ReturnType<typeof import('../vocab/queue.js').createWordQueue>} Queue */
 /** @typedef {{project:string, projectRevision:string, vocabulary:string, grammar:string}} Revisions */
 
-function question(request) {
+export function numeralQuestion(request) {
   switch (request.reason) {
     case 'scope': return request.choices.includes('samePart')
       ? 'Must both traits occur on the same part, anywhere on the digit, or on different parts?'
@@ -44,7 +44,7 @@ export function createNumeralMapper({ words, revisions }) {
     if (request.intent !== 'clarify') return { request };
     const token = ulid();
     pending = { token, text, revision: snapshot(), original: JSON.stringify(request) };
-    return { request, token, question: question(request) };
+    return { request, token, question: numeralQuestion(request) };
   }
 
   // Consume once, even if the answer is stale. A returned request is mutable,

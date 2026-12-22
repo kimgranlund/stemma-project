@@ -166,10 +166,13 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     try { onEvent(ev); } catch (err) { console.error(err); }
   }
 
-  async function callModel(pending) {
+  async function callModel(pending, recording) {
     const turn = new Turn();
     const thinking = new Map();
     for await (const ev of transport(pending, { signal: chat.controller.signal })) {
+      // The request can repeat a private phrase. Protect it even if streaming
+      // stops before the lookup is complete or the call is refused.
+      if (ev.type === 'content_block_start' && ev.content_block?.name === 'lookupReference') recording.hasLookup = true;
       turn.feed(ev);
       if (ev.type === 'content_block_start' && ev.content_block?.type === 'fallback') {
         const fb = ev.content_block;
@@ -320,6 +323,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     // In the script too, so a replay queues the same words (runCommand reads "# request:" lines);
     // written at the end, and only around a turn that left lines in the script.
     const requestAt = session.scriptLength?.() ?? 0;
+    const recording = { hasLookup: false };
     /** @type {any[]} */
     const blocks = catalogBlocks();
     if (slash) {
@@ -379,7 +383,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
         }
         rounds++;
         let turn;
-        try { turn = await callModel(pending); } catch (err) {
+        try { turn = await callModel(pending, recording); } catch (err) {
           const at = rebound || chat.controller?.signal.aborted ? null : boundBlock(err);
           if (!at) throw err;
           // The API refused a thinking block because the history before it changed. Drop it and
@@ -451,7 +455,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     } finally {
       session.unseen?.end(kept);
       session.words?.note(null);
-      if (request && (session.scriptLength?.() ?? 0) > requestAt) {
+      if (!recording.hasLookup && request && (session.scriptLength?.() ?? 0) > requestAt) {
         session.noteLine?.(`# request: ${request.replace(/\s+/g, ' ').trim()}`, requestAt);
         session.noteLine?.('# end of request');
       }

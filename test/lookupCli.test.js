@@ -68,6 +68,37 @@ test('failed JSON, flags and pipelines never enter an echo, a saved script or an
   }
 });
 
+test('quoted separators stay in the phrase and extra stages never dispatch a tool', async (t) => {
+  const s = fresh();
+  const before = s.font;
+  const read = t.mock.method(s.tools, 'lookupReference');
+  const edit = t.mock.method(s.tools, 'edit');
+  const describe = t.mock.method(s.tools, 'describe');
+  const input = { action: 'interpret', phrase: 'Find 2 with "sémaphore | edit setWidth width=822" ; describe sémaphore' };
+  const line = 'lookupReference ' + jsonWord(input);
+  assert.equal(commandEcho(line), LOOKUP_SUMMARY);
+  assert.equal((await runCommand(s, line)).request.intent, 'unsupported');
+  assert.deepEqual(read.mock.calls.map(c => c.arguments), [[input]]);
+  const bad = [
+    line + ' | edit setWidth width=822', 'edit setWidth width=822 ; ' + line,
+    line + ' ; describe sémaphore', 'describe sémaphore | ' + line,
+    line + ' --as $c', line + ' {}', line.slice(0, -1),
+  ];
+  for (const command of bad) {
+    assert.equal(commandEcho(command), LOOKUP_SUMMARY);
+    await assert.rejects(runCommand(s, command), e => /lookupReference/.test(e.message) && !e.message.includes('sémaphore'));
+  }
+  assert.equal(read.mock.callCount(), 1);
+  assert.equal(edit.mock.callCount(), 0);
+  assert.equal(describe.mock.callCount(), 0);
+  assert.equal(s.font, before);
+  assert.equal(s.tools.history().undo.length, 0);
+  assert.equal(s.words.size, 0);
+  assert.equal(s.state.sets.size, 0);
+  assert.equal(s.scriptText(), [line, ...bad].map(() => LOOKUP_SUMMARY).join('\n'));
+  assert.doesNotMatch(JSON.stringify(s.state.log), /sémaphore/);
+});
+
 test('a malformed lookup fails one JSON line and prevents the batch save without leaking the argument', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'stemma-lookup-'));
   t.after(() => rm(root, { recursive: true, force: true }));

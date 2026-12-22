@@ -10,7 +10,7 @@ const flag = { type: 'boolean' };
 export const lookupSchema = {
   type: 'object', required: ['action'], additionalProperties: false,
   properties: Object.assign(Object.create(null), {
-    action: { enum: ['search', 'compare', 'inspect'] },
+    action: { enum: ['search', 'compare', 'inspect', 'interpret'] }, phrase: text, snapshot: object,
     characters: strings, subjects: { type: 'array', items: object, minItems: 1 },
     all: strings, exclude: strings, facets: strings, samePart: flag, partId: text,
     collection: text, sourceId: text, release: text, instance: object, range: object,

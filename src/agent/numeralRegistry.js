@@ -7,7 +7,7 @@ import { COLLECTION_LIMITS, validateCollection, extractNumerals } from '../refer
  * @typedef {Parameters<typeof validateCollection>[1]} Pin
  * @typedef {Parameters<typeof validateCollection>[2]} Context
  * @typedef {Awaited<ReturnType<typeof validateCollection>>} Package
- * @typedef {{ observations: any[], sources: any[] }} Manifest
+ * @typedef {{ observations: any[], sources: any[], vocabularyVersion: string }} Manifest
  * @typedef {Package & { manifest: Manifest, assertCurrent?: () => void }} Release
  * @typedef {(pin: Pin) => (Context & { assertCurrent?: () => void }) | null | undefined} Provider
  */
@@ -161,6 +161,8 @@ export function createNumeralRegistry(state, emit) {
       return pin;
     },
 
+    /** @param {Pin} pin */
+    vocabularyVersion(pin) { return resolve(pin).manifest.vocabularyVersion; },
     /** @param {Pin} pin */
     observations(pin) {
       const pkg = resolve(pin);

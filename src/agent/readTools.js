@@ -345,9 +345,11 @@ export function readTools(shared) {
       const tool = modelToolDocs().find((d) => d.name === name || (name === 'help' && d.name === 'describe') || (name === 'status' && d.name === 'context'));
       if (tool?.name === 'lookupReference') return {
         tool: tool.name, description: tool.description, input: tool.input_schema.properties,
+        interpret: { action: 'interpret', phrase: 'Find a 2 with a ball terminal curling inward.' },
+        phrase: 'Use only a phrase up to 512 UTF-8 bytes. Repeat it unchanged with a cursor for another page. Answer a question with a clearer phrase. An edit intent never edits.',
         search: { action: 'search', characters: ['2'], all: ['specimen:ball-terminal'] },
         compare: { action: 'compare', characters: ['2', '3', '5'], all: ['specimen:ball-terminal'] },
-        inspect: 'Use action inspect with the returned pin and a hit’s occurrenceId. Add preview true only to request an approved image.',
+        inspect: 'Use action inspect with the returned pin and a hit’s occurrenceId. For interpret pass snapshot and its collection as pin. Add preview true only to request an approved image.',
         limits: 'Default 3 matches, maximum 10 per page. Metadata is limited to 4096 bytes. A cursor lasts only in this session. Keep the pin and occurrenceId for later inspection.',
       };
       if (tool) return { tool: tool.name, description: tool.description, input: tool.input_schema.properties ?? {}, ...(tool.name === 'draw' ? { skeletons: Object.keys(SKELETONS), skeletonFormat: SKELETON_FORMAT } : {}) };

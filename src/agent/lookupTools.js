@@ -1,5 +1,6 @@
 // Structured, read-only search and inspection (#796). One public session
 // boundary validates every caller. Only the current session can resume a page.
+import { interpretedEvidence, interpretPhrase } from './interpretLookup.js';
 import { validate } from '../core/schema.js';
 import { ulid } from '../core/ids.js';
 import { checkReferenceSubject } from '../reference/index.js';
@@ -12,7 +13,7 @@ import { fitsLookup, lookupInspection, lookupGroup, lookupPreview, LookupError }
 /** @typedef {Parameters<Registry['observations']>[0]} Pin */
 
 function invalid() {
-  return new LookupError('Invalid lookupReference arguments. Describe lookupReference for the search, compare and inspect fields.');
+  return new LookupError('Invalid lookupReference arguments. Describe lookupReference for the search, compare, inspect and interpret fields.');
 }
 
 /** @param {unknown} value */
@@ -66,7 +67,7 @@ function resolvePin(registry, input) {
   if (!pins.length) throw new LookupError('No pinned reference collection. Open a project with an approved installed collection.');
   const inspect = input.action === 'inspect';
   if (inspect) {
-    only(input, 'action pin occurrenceId preview');
+    only(input, 'action pin occurrenceId preview snapshot');
     if (!input.pin || !word(input.occurrenceId)) throw invalid();
   }
   const pin = inspect ? pins.find(p => sameEvidence(p, input.pin))
@@ -80,6 +81,7 @@ function resolvePin(registry, input) {
 /** @param {any} shared the session's tools and API */
 export function lookupTools(shared) {
   const pages = new Map();
+  const evidence = interpretedEvidence(shared);
 
   /** @param {Registry} registry @param {any} input @param {Pin} pin @param {string} scope */
   async function search(registry, input, pin, scope) {
@@ -123,15 +125,35 @@ export function lookupTools(shared) {
     try {
       if (validate(lookupSchema, value).length) throw invalid();
       const input = /** @type {any} */ (structuredClone(value));
+      const interpret = input.action === 'interpret';
+      let request;
+      if (interpret) {
+        only(input, 'action phrase cursor');
+        const result = interpretPhrase(input.phrase);
+        request = result.request;
+        if (!['find', 'compare'].includes(request.intent)) {
+          if ('cursor' in input) throw invalid();
+          return result;
+        }
+        if ('cursor' in input && !word(input.cursor)) throw invalid();
+      } else if ('phrase' in input || ('snapshot' in input && input.action !== 'inspect')) throw invalid();
       const registry = /** @type {Registry} */ (shared.api.numerals);
       const scope = registry.cursorScope;
       const pin = resolvePin(registry, input);
+      if (interpret) {
+        const result = await evidence(registry, pin).page(request, { phrase: input.phrase, cursor: input.cursor });
+        if ('diagnostic' in result) throw new LookupError(result.diagnostic.code + '. ' + result.diagnostic.next);
+        return result;
+      }
       if (input.action !== 'inspect') return await search(registry, input, pin, scope);
-      const row = registry.observations(pin).find(item => item.id === input.occurrenceId);
+      const bound = input.snapshot && evidence(registry, pin);
+      const row = bound ? bound.inspect(input.snapshot, input.occurrenceId).occurrence
+        : registry.observations(pin).find(item => item.id === input.occurrenceId);
       if (!row) throw new LookupError('Unknown or stale occurrence. Repeat the search.');
       const toolContent = lookupInspection(pin, row);
       if (!input.preview) return toolContent;
       const image = await lookupPreview(registry, pin, row.id, scope);
+      if (bound) bound.inspect(input.snapshot, row.id);
       return { toolContent, toolImages: [image] };
     } catch (error) {
       if (error instanceof LookupError) throw error;

@@ -2,7 +2,7 @@
 //
 // Each case is one or two designer turns. The runner sends them through the
 // real chat loop and the in-process model gateway, then checks the font and the
-// session: geometry, not the agent's tool calls.
+// session. Synthetic phrase cases also require evidence before permission to edit.
 //
 //   node evals/agent-run.mjs --reference              no key: every case's reference solution passes,
 //                                                     and the untouched font fails (no case passes vacuously)
@@ -36,6 +36,7 @@ import { createMemoryFS } from '../src/store/fs.js';
 import { createProjectStore } from '../src/store/store.js';
 import { createFileService } from '../src/store/files.js';
 import { setupLookup } from './lookupFixture.mjs';
+import { LOOKUP_SUMMARY } from '../src/tools/lookupSchema.js';
 import { PANELS } from '../src/ui/panels/index.js';
 import { uiManifest } from '../src/ui/uiManifest.js';
 
@@ -52,7 +53,7 @@ const SONNET = { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 };
 const HAIKU = { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 };
 export const PRICES = { 'claude-opus-5-6': OPUS, 'claude-sonnet-5-6': SONNET, 'claude-opus-5-5': OPUS, 'claude-sonnet-5-5': SONNET, 'claude-haiku-5-5': HAIKU };
 
-const CASE_KEYS = new Set(['id', 'category', 'glyph', 'master', 'turns', 'followUp', 'shouldAsk', 'mayAsk', 'changesNothing', 'touches', 'fontTouches', 'selection', 'setup', 'calls', 'expect', 'images', 'view', 'lookupFixture']);
+const CASE_KEYS = new Set(['id', 'category', 'glyph', 'master', 'turns', 'followUp', 'shouldAsk', 'mayAsk', 'changesNothing', 'touches', 'fontTouches', 'selection', 'setup', 'calls', 'expect', 'images', 'view', 'lookupFixture', 'firstInterpretation']);
 
 /**
  * A case's image (images: PNG paths relative to evals/), as the chat sends it with the first turn.
@@ -84,6 +85,10 @@ export function checkCases(cases) {
     ids.add(c.id);
     for (const k of Object.keys(c)) if (!CASE_KEYS.has(k)) problems.push(`${at}: unknown key ${k}`);
     for (const k of ['id', 'category', 'turns', 'touches', 'calls', 'expect']) if (!(k in c)) problems.push(`${at}: missing ${k}`);
+    if (c.firstInterpretation && (!c.lookupFixture || c.calls?.[0]?.tool !== 'lookupReference' ||
+        c.calls[0].input?.action !== 'interpret' || !Array.isArray(c.firstInterpretation) || !c.firstInterpretation.some(a => 'result' in a))) {
+      problems.push(`${at}: firstInterpretation needs a synthetic phrase lookup as the first call and assertions on its answer`);
+    }
     if (c.mayAsk && (c.shouldAsk || c.followUp)) problems.push(`${at}: mayAsk goes without shouldAsk and followUp`);
     if (!Array.isArray(c.turns) || !c.turns.length) problems.push(`${at}: turns must be a non-empty list`);
     for (const img of c.images ?? []) {
@@ -94,6 +99,48 @@ export function checkCases(cases) {
     if (!Array.isArray(c.touches)) problems.push(`${at}: touches must be a list`);
   }
   return problems;
+}
+
+// Only the synthetic cases opt in. Observe a successful interpretation in memory,
+// keeping just the line number of its redacted marker. Typed searches, refusals and
+// guesses of the right dimensions cannot stand in for the requested evidence.
+function observeInterpretation(c, session) {
+  if (!c.firstInterpretation) return null;
+  const startFont = session.font;
+  const lookup = session.tools.lookupReference;
+  const probe = {
+    line: null,
+    failures: ['Missing first request boundary'],
+    finish(reply) {
+      session.tools.lookupReference = lookup;
+      const { undoStack, redoStack, proposals } = session.state;
+      const failures = [];
+      if (!probe.line) failures.push('No successful interpretation with the requested evidence');
+      if (session.font !== startFont || undoStack.length || redoStack.length || proposals.size) {
+        failures.push('First request changed the font, history or proposals before permission');
+      }
+      if (reply !== undefined) {
+        for (const a of c.firstInterpretation.filter(a => 'reply' in a)) {
+          const failure = assertOne(a, { reply });
+          if (failure) failures.push(failure);
+        }
+      }
+      probe.failures = failures;
+    },
+  };
+  const expected = c.firstInterpretation.filter(a => 'result' in a);
+  // The fixture requests the quoted phrase. Ignore only superficial spelling
+  // differences, so another unsupported letter cannot satisfy the Q case.
+  const phrase = text => text.trim().replace(/[?!.]$/, '').replace(/\s+/g, ' ').toLowerCase();
+  session.tools.lookupReference = async input => {
+    const last = await lookup(input);
+    if (input.action === 'interpret' && phrase(input.phrase) === phrase(c.calls[0].input.phrase) &&
+        expected.every(a => !assertOne(a, { last }))) {
+      probe.line = session.scriptLength() + 1;
+    }
+    return last;
+  };
+  return probe;
 }
 
 /** A fresh session for a case: sample font, glyph and master in view, selection, setup lines run. */
@@ -116,7 +163,7 @@ export async function startCase(c) {
   if (c.selection) session.canvas.setSelection(c.selection);
   // Setup is not the agent's work: its undo steps are dropped and the start state is after it.
   session.state.undoStack = [];
-  return { session, startFont: session.font, shelf };
+  return { session, startFont: session.font, shelf, interpretation: observeInterpretation(c, session) };
 }
 
 /** One reading of an anyOf without what it asks of the reply. A reading that asks nothing else is kept, so it fails: it can't pass on nothing. */
@@ -126,8 +173,8 @@ const withoutReplies = (group) => {
 };
 
 /** Score a finished case: every expect assertion plus "nothing outside touches changed". */
-export function scoreCase(c, { session, startFont, reply = null, skipReply = false }) {
-  const failures = [];
+export function scoreCase(c, { session, startFont, interpretation, reply = null, skipReply = false }) {
+  const failures = c.firstInterpretation ? [...(interpretation?.failures ?? ['Missing interpretation'])] : [];
   const all = [...c.expect, { onlyChanged: c.touches }, { fontOnlyChanged: c.fontTouches ?? [] }];
   for (const given of all) {
     if (skipReply && 'reply' in given) continue;
@@ -150,6 +197,7 @@ export async function runReference(cases) {
       // "!line" is expected to fail, as describe does on a word the vocabulary doesn't know.
       const mayFail = typeof line === 'string' && line.startsWith('!');
       try { await runCall(ref.session, mayFail ? line.slice(1) : line); } catch (err) { if (!mayFail) { error = err; break; } }
+      if (line === c.calls[0]) ref.interpretation?.finish();
     }
     const failures = error ? [`reference call failed: ${error.message}`] : scoreCase(c, { ...ref, skipReply: true });
     const idle = await startCase(c);
@@ -174,7 +222,7 @@ function viewKey(session) {
 }
 
 async function runLive(c, { url }) {
-  const { session, startFont, shelf } = await startCase(c);
+  const { session, startFont, shelf, interpretation } = await startCase(c);
   const rec = { id: c.id, category: c.category, turnsSent: 0, asked: null, calls: 0, toolErrors: 0, modelCalls: 0, usage: {}, models: [], fallback: false, errors: [], replies: [] };
   let reply = '';
   const chat = createChat({
@@ -207,6 +255,11 @@ async function runLive(c, { url }) {
     return ok;
   };
   let ok = await send(c.turns[0]);
+  if (interpretation) {
+    interpretation.finish(rec.replies[0]);
+    rec.interpretedLine = interpretation.line;
+    rec.firstTurnLines = session.scriptLength();
+  }
   // Did the agent stop to ask? Nothing changed and nothing proposed after the first turn, and either it
   // put a question to the designer or the view is as it was. A view request changes the screen, not the
   // font, so a changed view with no question is not asking; a question asked while pointing at the
@@ -217,7 +270,7 @@ async function runLive(c, { url }) {
   for (const t of c.turns.slice(1)) if (ok) ok = await send(t);
   rec.ms = Date.now() - t0;
   rec.infra = !ok && rec.errors.some((m) => INFRA.test(m));
-  rec.failures = scoreCase(c, { session, startFont, reply: rec.replies.join('\n') });
+  rec.failures = scoreCase(c, { session, startFont, interpretation, reply: rec.replies.join('\n') });
   if (!ok && !rec.infra) rec.failures.unshift(`the chat stopped: ${rec.errors.at(-1) ?? 'no answer'}`);
   rec.pass = ok && rec.failures.length === 0;
   rec.undoDepth = session.state.undoStack.length;
@@ -237,11 +290,18 @@ async function runLive(c, { url }) {
  * @param {any} r the record
  */
 export async function replayRecord(c, r) {
-  const { session, startFont } = await startCase(c);
+  const { session, startFont, interpretation } = await startCase(c);
   const failures = [];
+  const finish = () => interpretation?.finish(r.replies?.[0] ?? '');
   // A script recorded before "# request:" lines: the case's turns stand in for the requests.
   if (!r.script.some((l) => l.startsWith('# request:'))) session.words.note([...c.turns, c.followUp ?? ''].join(' '));
-  for (const raw of r.script) {
+  for (const [i, raw] of r.script.entries()) {
+    // A lookup turn has no request brackets. Recheck the public case phrase
+    // at the matching redacted marker and check the font before the next turn.
+    if (i === r.firstTurnLines) finish();
+    if (interpretation && i < r.firstTurnLines && i + 1 === r.interpretedLine && raw === LOOKUP_SUMMARY) {
+      try { await runCall(session, c.calls[0]); } catch { failures.push('Synthetic phrase failed on replay'); }
+    }
     const failed = raw.match(/^(?:✗ |# failed \([^)]*\): )(.*)$/);
     // Comments run nothing, except the request brackets, which set the word queue's request, and
     // "# ids" lines, which give the next act the glyph ids the live run minted.
@@ -255,7 +315,8 @@ export async function replayRecord(c, r) {
     if (err && !failed) { failures.push(`${line} failed on replay: ${err.message}`); break; }
     if (!err && failed) failures.push(`${line} failed live but ran on replay`);
   }
-  return { session, startFont, failures };
+  if (r.firstTurnLines === r.script.length) finish();
+  return { session, startFont, interpretation, failures };
 }
 
 /**

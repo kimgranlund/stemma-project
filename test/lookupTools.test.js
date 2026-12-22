@@ -177,3 +177,72 @@ test('the transfer grader rejects a diamond, crossed extrema and a twice-traced 
   for (const order of [[0, 16, 32, 48], [0, 32, 16, 48]]) assert.ok(check(order.map(i => circle[i])));
   assert.ok(check([...circle, ...circle]));
 });
+
+const phrase2 = { action: 'interpret', phrase: 'Find a 2 with a ball terminal.' };
+
+test('interpret binds the spelling, cursor and inspection to the current session and project', async () => {
+  const { lookup, pin, inspect, session, revoke } = await setup();
+  const { snapshot, cursor, confirmed, request } = await lookup(phrase2);
+  assert.deepEqual(snapshot.collection, pin);
+  assert.deepEqual(request.predicates, [{ concept: ball, state: 'present' }]);
+  assert.equal(confirmed[0].hits[0].occurrenceId, inspect.occurrenceId);
+  assert.ok(cursor);
+  const citation = { ...inspect, snapshot };
+  assert.deepEqual(await lookup(citation), await lookup(inspect));
+  const next = { ...phrase2, cursor };
+  await assert.rejects(lookup({ ...next, phrase: phrase2.phrase.toLowerCase() }), /stale/i);
+  assert.deepEqual((await lookup(next)).confirmed.map(g => g.hits[0].occurrenceId), ['D', 'E']);
+  await assert.rejects(lookup(next), /stale/i);
+  const more = { ...phrase2, cursor: (await lookup(phrase2)).cursor };
+  const other = await setup();
+  assert.deepEqual(other.pin, pin);
+  assert.equal(other.session.numerals.revision, session.numerals.revision);
+  for (const input of [citation, more]) await assert.rejects(other.lookup(input), /stale/i);
+  await session.numerals.restore([pin]);
+  for (const input of [citation, more]) await assert.rejects(lookup(input), /stale/i);
+  assert.equal((await lookup(inspect)).occurrenceId, inspect.occurrenceId);
+  const fresh = await lookup(phrase2);
+  revoke();
+  for (const input of [phrase2, { ...inspect, snapshot: fresh.snapshot }]) {
+    await assert.rejects(lookup(input), e => /stale/i.test(e.message) && !e.message.includes(marker));
+  }
+});
+
+test('a change while interpreting or preparing a preview invalidates the answer', async t => {
+  const started = Promise.withResolvers(), resume = Promise.withResolvers();
+  const pool = { run: async task => { started.resolve(); await resume.promise; return handleTask(task); } };
+  const { lookup, session, inspect } = await setup(pool);
+  const edit = () => session.tools.edit([{ op: 'addRectangle', args: { x: 100, y: 80, width: 50, height: 300 } }], { why: 'Advance the font revision' });
+  const pending = lookup(phrase2);
+  await started.promise;
+  edit();
+  resume.resolve();
+  await assert.rejects(pending, /stale/i);
+  const previous = useSurface('mcp');
+  t.after(() => useSurface(previous));
+  const { snapshot } = await lookup(phrase2);
+  const preview = lookup({ ...inspect, snapshot, preview: true });
+  edit();
+  await assert.rejects(preview, /stale/i);
+  await assert.rejects(lookup({ ...inspect, snapshot }), /stale/i);
+});
+
+test('interpret stops before collection access for questions, definitions, unsupported constraints and edits', async t => {
+  const { session, lookup } = await setup();
+  const pins = t.mock.getter(session.numerals, 'pins');
+  const before = structuredClone(drawing(session));
+  for (const [phrase, intent] of [
+    ['Define ball terminal.', 'define'], ['Find a 2 with a ball terminal and an inward curl.', 'clarify'],
+    ['Find a Q with a ball terminal.', 'unsupported'], ['Apply inline to 2.', 'edit'],
+  ]) {
+    const answer = await lookup({ action: 'interpret', phrase });
+    assert.equal(answer.request.intent, intent);
+    if (intent === 'edit') assert.equal(answer.request.executed, false);
+    if (intent === 'define') assert.equal(answer.definition.uid, ball);
+    if (intent === 'clarify') assert.match(answer.question, /same part/);
+    await assert.rejects(lookup({ action: 'interpret', phrase, cursor: 'extra' }), /invalid/i);
+    assert.deepEqual(drawing(session), before);
+  }
+  assert.equal(pins.mock.callCount(), 0);
+  assert.equal(session.words.size, 0);
+});

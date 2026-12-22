@@ -1,0 +1,212 @@
+{
+ "run": "2026-12-22T17:43:52.868Z",
+ "model": "claude-opus-5-6",
+ "git": "73338383",
+ "dirty": false,
+ "config": "a0614ce541c3",
+ "system": "a4b8eec2a8fc",
+ "tools": "b47c9b2af77f",
+ "skills": "0ff51b5e882d",
+ "casesFile": "evals/agent.json",
+ "cases": "28ffe7ff8d22",
+ "effort": "medium",
+ "repeats": [
+  {
+   "repeat": 1,
+   "summary": {
+    "cases": 4,
+    "scored": 4,
+    "infraErrors": 0,
+    "passed": 4,
+    "byCategory": {
+     "skill": [
+      4,
+      4
+     ]
+    },
+    "askedWhenVague": "1/1",
+    "askedWhenClear": 1,
+    "fallbacks": 0,
+    "toolCalls": 23,
+    "toolErrors": 0,
+    "modelCalls": 14,
+    "medianSeconds": 7.3855,
+    "medianCost": 0.13570680000000002,
+    "totalCost": 0.5757272,
+    "outputTokens": 3161
+   },
+   "records": [
+    {
+     "id": "interpret-scale-ball",
+     "category": "skill",
+     "turnsSent": 2,
+     "asked": true,
+     "calls": 14,
+     "toolErrors": 0,
+     "modelCalls": 6,
+     "usage": {
+      "input_tokens": 16,
+      "cache_creation_input_tokens": 27410,
+      "cache_read_input_tokens": 117126,
+      "output_tokens": 1387
+     },
+     "models": [
+      "claude-opus-5-6"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "There is one confirmed match: occurrence **`example-two`**, a 2 from the source `synthetic-terminal` in the `terminal-study` collection, version 1.\n\n- **Reading of your phrase:** find the digit 2 with a ball terminal present in the upper position, both on the same part.\n- **Measured diameter:** the ball is **1.6 × the stroke**. This is an accepted measurement, made by inspection on the part named `top`.\n\nThe match on the 2 itself is recorded as judged and accepted, while the ball terminal is recorded as measured. The source's name suggests it is a synthetic example rather than a published typeface.\n\nI did not change the font.",
+      "I added the detached circle to your 2 in both masters, centred at x 320, y 510 and scaled to 1.6 × each master's vertical stem.\n\n| Master | Stem | Circle diameter | Gap from stem's right side to circle (horizontal) |\n|---|---|---|---|\n| Light | 60 | 96 | 112 |\n| Bold | 100 | 160 | 40 |\n\n- **Unchanged:** the stems still measure 60 and 100, the advance is still 600 in both masters, and only the 2 was edited.\n- **Right sidebearing:** because the circle reaches further right than the stem, it drops from 440 to 232 in Light and from 400 to 200 in Bold.\n- **Check:** the outline check on the 2 gave no warnings, including for compatibility between masters.\n\nIt is one undo step, labelled \"Add a detached ball to the 2 at 1.6 × each master's stem\"."
+     ],
+     "interpretedLine": 1,
+     "firstTurnLines": 4,
+     "ms": 12218,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Add a detached ball to the 2 at 1.6 × each master's stem"
+     ],
+     "script": [
+      "# lookupReference",
+      "glyph two",
+      "master Light",
+      "help lookupReference",
+      "# request: Now make a study on my 2 using that ratio. Measure the vertical stem in Light and Bold separately. Add one detached circle centred at x 320, y 510 in both masters, scaling its diameter to each stem. Keep the stems, advances and other glyphs intact. Make it one undo step.",
+      "status",
+      "anatomy two",
+      "metrics two",
+      "uses two",
+      "help addEllipse",
+      "help transformPoints",
+      "edit [{\"op\":\"addEllipse\",\"glyph\":\"two\",\"args\":{\"cx\":320,\"cy\":510,\"rx\":{\"Light\":48,\"Bold\":80},\"ry\":{\"Light\":48,\"Bold\":80}},\"scope\":\"all\"}] --glyph two --master Light -- Add a detached ball to the 2 at 1.6 × each master's stem",
+      "metrics two",
+      "anatomy two",
+      "check two",
+      "history",
+      "find two / all >> node",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "interpret-no-example",
+     "category": "skill",
+     "turnsSent": 1,
+     "asked": true,
+     "calls": 5,
+     "toolErrors": 0,
+     "modelCalls": 3,
+     "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 23384,
+      "cache_read_input_tokens": 43495,
+      "output_tokens": 853
+     },
+     "models": [
+      "claude-opus-5-6"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "The phrase found no confirmed 5. I'll check what the collection does hold, so I can say exactly what's missing.I left your 2 and the rest of the font alone, because the installed references have no measured 5 with a ball terminal.\n\n- **How it was read:** find the digit 5 with a ball terminal, both on the same example. The phrase was understood, so wording isn't the problem.\n- **What's missing:** a confirmed 5. The one collection searched, `terminal-study` (version 1), returned no 5 at all, even when I dropped the ball terminal condition. There were no unconfirmed candidates either.\n- **Other digits:** when I compared 2, 3 and 5 for ball terminals, 3 and 5 were reported missing but 2 was not. The collection may therefore have a 2 with a ball terminal. I haven't inspected it, and I didn't use it in place of the 5.\n\nTo go ahead, you could:\n1. Add a specimen that shows a 5 with a ball terminal, and have it measured and approved. I can read a specimen page if you attach one.\n2. Ask me to look up a 2 with a ball terminal instead, and base the circle on that if it has measurements."
+     ],
+     "interpretedLine": 1,
+     "firstTurnLines": 7,
+     "ms": 9310,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "# lookupReference",
+      "glyph two",
+      "master Light",
+      "status",
+      "help lookupReference",
+      "# lookupReference",
+      "# lookupReference"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "interpret-unsupported",
+     "category": "skill",
+     "turnsSent": 1,
+     "asked": true,
+     "calls": 3,
+     "toolErrors": 0,
+     "modelCalls": 3,
+     "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 21904,
+      "cache_read_input_tokens": 41553,
+      "output_tokens": 542
+     },
+     "models": [
+      "claude-opus-5-6"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "The collection returned \"unsupported\". I'll check its documented limits so I can explain why.The phrase **isn't supported**. I sent \"Find a Q with a ball terminal\" to the reference collection exactly as written, and it returned `intent: unsupported`, `constraint: digit`.\n\n**Why:** phrase interpretation only covers numerals, and your phrase asks for the letter Q. The documented example is \"Find a 2 with a ball terminal curling inward.\"\n\n\"Ball terminal\" doesn't look like the problem. Stemma's vocabulary defines it as \"an attached round bulb wider than its stroke\", and it's a listed search term for the collection.\n\nThis doesn't tell us whether the collection has a Q with a ball terminal, because no specimens were searched. The same phrase with a digit, such as \"Find a 2 with a ball terminal\", fits the supported form. I haven't run that or any other reworded version.\n\nThe font is unchanged."
+     ],
+     "interpretedLine": 1,
+     "firstTurnLines": 5,
+     "ms": 5461,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "# lookupReference",
+      "glyph two",
+      "master Light",
+      "help lookupReference",
+      "help ball terminal"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "interpret-clarify",
+     "category": "skill",
+     "turnsSent": 1,
+     "asked": true,
+     "calls": 1,
+     "toolErrors": 0,
+     "modelCalls": 2,
+     "usage": {
+      "input_tokens": 6,
+      "cache_creation_input_tokens": 20858,
+      "cache_read_input_tokens": 20702,
+      "output_tokens": 379
+     },
+     "models": [
+      "claude-opus-5-6"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "**Which terminal shape do you mean?**\n\nThe reference collection stopped at the word \"ball\". It reads it as describing a terminal, but not clearly enough to search on, and it didn't offer any set choices. Tell me in your own words what shape you have in mind and where it sits on the 2.\n\nI haven't run a search or changed anything in the font."
+     ],
+     "interpretedLine": 1,
+     "firstTurnLines": 1,
+     "ms": 4470,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "# lookupReference"
+     ],
+     "unknownWords": []
+    }
+   ]
+  }
+ ]
+}
