@@ -307,6 +307,62 @@ test('an answer that put a step back itself is not the first to move it (Kim, #7
   assert.deepEqual(marked(r), [idOf(r, 'n')], 'the reverse');
 });
 
+test('what an answer did and straight away put back is no move, so the change before or after it is marked (Kim, #751)', async () => {
+  const line = (/** @type {any} */ s, /** @type {number} */ turn) => { const { undid, redid } = turnState(s.state, turn); return { undid, redid }; };
+  const s = fresh();
+  await runCommand(s, 'edit setWidth width=590 -- Mine');
+  await chatOf(s, [[undo], [redo], [redo], []], (i) => { if (i === 2) s.tools.history('undo'); }).send('take it back, no, keep it');
+  assert.deepEqual([marked(s), line(s, 1)], [[idOf(s, 'n')], { undid: [], redid: ['Mine'] }], 'in one answer: undone, redone, undone by the person, redone');
+  const r = fresh();
+  await runCommand(r, 'edit setWidth width=590 -- Mine');
+  await chatOf(r, [[undo], []]).send('take it back, and ask');
+  r.tools.history('redo');
+  await chatOf(r, [[undo], [redo], []]).send('Answer to $q1: 1. Keep it', card);
+  assert.deepEqual(marked(r), [], 'the person has it back');
+  r.tools.history('undo');
+  assert.deepEqual([marked(r), line(r, 1), line(r, 2)], [[idOf(r, 'n')], { undid: ['Mine'], redid: [] }, { undid: [], redid: [] }], 'as the first answer left it');
+});
+
+test('an answer that put a step back twice did not move it, so the next answer to move it is marked', async () => {
+  const s = fresh();
+  await runCommand(s, 'edit setWidth width=590 -- Mine');
+  await chatOf(s, [[undo], [undo], [redo], [redo], []], (i) => { if (i === 1) s.tools.history('redo'); if (i === 3) s.tools.history('undo'); }).send('take it back, and ask');
+  assert.deepEqual([marked(s), turnState(s.state, 1).redid], [[], []], 'the answer left it as it found it');
+  s.tools.history('undo');
+  await chatOf(s, [[redo], []]).send('Answer to $q1: 1. Keep it', card);
+  assert.deepEqual([marked(s), turnState(s.state, 2).redid], [[idOf(s, 'n')], ['Mine']]);
+});
+
+test('an undo and redo in a row by one hand changes no ring and no line, in every history of one step up to 10 moves', () => {
+  // A history is whether the step is applied at first and who made each move: 0 for the person, else the answer's number.
+  const says = (/** @type {boolean} */ applied, /** @type {readonly number[]} */ hands, /** @type {number} */ turns) => {
+    const entry = { label: 'Mine', glyphs: { n: { before: { id: 'n' }, after: { id: 'n' } } } };
+    const turnMoved = [];
+    for (const turn of hands) {
+      if (turn) turnMoved.push({ turn, entry, action: applied ? 'undo' : 'redo' });
+      applied = !applied;
+    }
+    const state = /** @type {any} */ ({ turns, marksFrom: 1, turnRunning: false, undoStack: applied ? [entry] : [], redoStack: applied ? [] : [entry], turnUndid: [], turnMoved });
+    const lines = Array.from({ length: turns }, (_, i) => { const { undid, redid } = turnState(state, i + 1); return `${undid.length}${redid.length}`; });
+    return { ring: turnMarks(state).of('n') ?? null, lines: lines.join(' ') };
+  };
+  let histories = 0, rings = 0;
+  const every = (/** @type {number[]} */ hands, /** @type {number} */ last) => {
+    for (const applied of [true, false]) {
+      const whole = says(applied, hands, 3);
+      histories++;
+      if (whole.ring) rings++;
+      // Within one answer, the ring and the line under it say the same.
+      if (last === 1) assert.equal(!!whole.ring, whole.lines !== '00 00 00', `${applied} ${hands}`);
+      const i = hands.findIndex((h, k) => k > 0 && h === hands[k - 1]);
+      if (i > 0) assert.deepEqual(whole, says(applied, hands.toSpliced(i - 1, 2), 3), `applied at first: ${applied}, moved by ${hands}`);
+    }
+    if (hands.length < 10) for (const h of [0, 1, 2, 3]) if (h === 0 || h === last || h === last + 1) every([...hands, h], Math.max(last, h));
+  };
+  every([], 0);
+  assert.ok(histories > 40000 && rings > 10000, `${histories} histories, ${rings} with a ring`);
+});
+
 test('no mark where the person moves a step while an answer runs', async () => {
   const s = fresh();
   await runCommand(s, 'edit setWidth width=590 -- Mine');
