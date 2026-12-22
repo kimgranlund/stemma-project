@@ -176,10 +176,16 @@ export function changeHelpers(s, { masterName, mintId = () => ulid(), useOps = (
     return brokenComponents(candidate, [...hosts]).filter((b) => !before.has(key(candidate, b)));
   }
 
-  /** The error commit throws for a partial accept that would break components. */
-  function componentRefusal(p, broken, inProposal, changes) {
-    const required = [...new Set(broken.flatMap((b) => [b.base, b.host]))]
-      .filter((n) => inProposal.has(n) && !Object.hasOwn(changes, n));
+  /**
+   * The error commit throws for a partial accept that would break components. required: the names to pick as well, as the
+   * proposal has them, which is how a pick is read; the message says the name a glyph has now beside it where they differ.
+   * @param {any} p @param {any[]} broken @param {Set<string>} inProposal @param {Record<string, any>} changes
+   * @param {{ toPick: (name: string) => string | undefined, say: (name: string) => string, missing: (name: string) => boolean }} names for one of the font's names, the proposal's to pick as well and both for a message; missing: whether the font lost that glyph since
+   */
+  function componentRefusal(p, broken, inProposal, changes, { toPick, say, missing }) {
+    const needed = [...new Set(broken.flatMap((b) => [b.base, b.host]))]
+      .filter((n) => inProposal.has(n) && !Object.hasOwn(changes, n) && toPick(n) !== undefined);
+    const required = [...new Set(needed.map(toPick))];
     const byPlacement = new Map();
     for (const b of broken) {
       const k = `${b.host}|${b.placement}|${b.base}|${b.reason}`;
@@ -188,9 +194,9 @@ export function changeHelpers(s, { masterName, mintId = () => ulid(), useOps = (
     }
     const list = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}` : xs[0]);
     const lines = [...byPlacement.values()].map((b) => (b.reason === 'cycle'
-      ? `${b.host} would place ${b.base} (${b.placement}) in a loop in ${list(b.masters)}.`
-      : `${b.host} uses ${b.base} (${b.placement}) in ${list(b.masters)}, which this selection leaves out.`));
-    const fix = required.length ? ` Include ${list(required)} to keep the new component, or revise your selection.` : ' Revise your selection.';
+      ? `${say(b.host)} would place ${say(b.base)} (${b.placement}) in a loop in ${list(b.masters)}.`
+      : `${say(b.host)} uses ${say(b.base)} (${b.placement}) in ${list(b.masters)}, which ${missing(b.base) ? 'is not in the font any more' : `this selection ${Object.hasOwn(changes, b.base) ? 'renames or deletes' : 'leaves out'}`}.`));
+    const fix = required.length ? ` Include ${list(needed.map(say))} to keep the new component, or revise your selection.` : ' Revise your selection.';
     const err = new Error(`${p.id} was not accepted. ${lines.join(' ')}${fix} ${p.id} is still open.`);
     Object.assign(err, { code: 'component-broken', proposal: p.id, broken: [...byPlacement.values()], required });
     return err;

@@ -5,6 +5,8 @@ import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { runCommand } from '../src/agent/cli.js';
 import { ensureGlyphIds, glyphIdOf, glyphNameOf, ulid } from '../src/core/ids.js';
+import { registry } from '../src/kernel/index.js';
+import { argGlyphIdsOf } from '../src/agent/commitTools.js';
 
 const session = () => createSession({ font: createSampleFont(), glyph: 'n' });
 const rename = (t, name, to) => t.edit([{ op: 'renameGlyph', args: { glyph: name, to } }], { why: `Rename ${name}` });
@@ -201,4 +203,92 @@ test('a set held on a glyph does not follow a record restored over it, and one o
   assert.ok(n.matches?.length || n.count, JSON.stringify(n).slice(0, 200));
   assert.ok(!JSON.stringify(n).includes('o/Light'), 'the set on n still names n');
   assert.ok(!JSON.stringify(await runCommand(s, 'inspect $o --full').catch((/** @type {any} */ e) => e.message)).includes('o/Light/p'), 'the set on o names none of the new points');
+});
+
+// Arguments that may hold any text, by name, and the operations where they name no glyph there is.
+const NO_GLYPH = {
+  segment: 'insertNode insertNodeAtExtremum lineToCurve curveToLine reshapeSegment splitPath',
+  ids: 'deleteNodes moveNodes nudgeNodes setNodeType alignPoints deleteHandles transformPoints joinCorner detachTreatment bakeTreatments decomposeComponents',
+  id: 'moveHandle addHandle openPathAtNode setStartNode addPathPoints splitCorner attachTreatment setTreatmentParams moveComponent setComponentTransform setComponentBinding deleteComponent setSmartLayerLocation deleteSmartLayer setComponentValues moveAnchor setAnchor renameAnchor deleteAnchor addMaster setIntermediate deleteIntermediate',
+  segments: 'balanceHandles setTension',
+  path: 'closePath reversePath deletePath renamePoints',
+  a: 'connectEnds',
+  b: 'connectEnds',
+  order: 'setPathOrder',
+  paths: 'addExtremes tidyPaths offsetPaths renamePoints convertPathsToShadow deleteHatchMark removeOverlap convertPathsToComponent',
+  plan: 'addExtremes addStroke',
+  points: 'addPath addPathPoints addStroke',
+  map: 'renamePoints',
+  from: 'setLayerFrom transformKerning addMaster',
+  to: 'setLayerFrom',
+  target: 'attachTreatment setDerivedStyle',
+  clear: 'setTreatmentParams',
+  env: 'bakeTreatments',
+  char: 'createGlyph',
+  unicodes: 'createGlyph setUnicodes convertPathsToComponent',
+  category: 'createGlyph',
+  chars: 'createGlyphs',
+  find: 'renameGlyphs',
+  replace: 'renameGlyphs',
+  tags: 'setGlyphProperties setFeaturesFromNames',
+  note: 'setGlyphProperties',
+  skeleton: 'setSkeleton',
+  values: 'setSkeleton',
+  master: 'setMetricsKey deleteMaster setMaster setDefaultMaster addIntermediate setSystem',
+  x: 'addRectangle addComponent addAnchor',
+  y: 'addRectangle addComponent addAnchor',
+  width: 'addRectangle addStroke',
+  height: 'addRectangle',
+  cx: 'addEllipse',
+  cy: 'addEllipse',
+  rx: 'addEllipse',
+  ry: 'addEllipse',
+  widths: 'addStroke',
+  anchor: 'addComponent setComponentBinding',
+  name: 'addGlyphAxis setGlyphAxis deleteGlyphAxis addAnchor renameAnchor addMaster setMaster setIntermediate addAxis setAxis',
+  rename: 'setGlyphAxis',
+  endings: 'tagEndings',
+  masters: 'setKerningPair deleteKerningPair transformKerning tidyKerning',
+  group: 'setKerningGroup',
+  image: 'addImage',
+  defaultMaster: 'setLocations restoreProject',
+  tag: 'addAxis setAxis',
+  axis: 'setAxis deleteAxis',
+  styleName: 'addInstance setInstance',
+  familyName: 'addInstance setInstance setFamilyName restoreProject',
+  linkedMaster: 'addInstance setInstance',
+  instance: 'setInstance deleteInstance',
+  designspace: 'restoreProject',
+  names: 'setSystem',
+  parts: 'setSystem',
+};
+// Those that do name glyphs with no 'glyph-name' format to say so. An accept follows the first, each here naming the glyph n.
+const NAMES_GLYPHS = {
+  'restoreGlyphs.order': ['n'], 'setKerningGroup.glyphs': ['n'], 'setAlternates.defaults': ['n'], 'setAlternates.alternates': ['n'], 'setMetricsKey.key': { glyph: 'n' },
+  'setDerivedStyle.recipe': { angle: 9, swaps: [['n', 'n']] }, 'attachTreatment.params': { source: 'n' }, 'setTreatmentParams.set': { source: 'n' },
+};
+// An accept gives a restore's records their new names another way (followSteps), takes a new glyph's name as it is, and leaves the names in a system spec or a checkpoint's masters (undo-authors.md, Left).
+const NOT_FOLLOWED = ['restoreGlyphs.glyphs', 'convertPathsToComponent.name', 'setSystem.letters', 'restoreProject.masters', 'restoreProject.derivedStyles', 'restoreProject.system'];
+
+test('every argument that may hold a glyph name says whether it does, so an accept follows it (#731)', () => {
+  const font = createSampleFont();
+  ensureGlyphIds(font);
+  const { id } = font.glyphs.n;
+  /** Whether some text in the argument has no format, enum or number to say what it is. @param {any} s @returns {boolean} */
+  const free = (s) => {
+    if (!s || typeof s !== 'object' || s.format === 'glyph-name' || s.enum) return false;
+    const types = [s.type].flat();
+    if (types.includes('string') || (!s.type && !s.anyOf)) return true;
+    if (types.includes('object') && !s.properties && typeof s.additionalProperties !== 'object') return true;
+    if (types.includes('array') && !s.items) return true;
+    return [...Object.values(s.properties ?? {}), s.items, s.additionalProperties, ...(s.anyOf ?? [])].some(free);
+  };
+  const found = registry.list().flatMap(({ name }) => Object.entries(registry.get(name).args?.properties ?? {}).filter(([, s]) => free(s)).map(([key]) => `${registry.get(name).name}.${key}`));
+  const said = [...Object.entries(NO_GLYPH).flatMap(([key, ops]) => ops.split(' ').map((op) => `${op}.${key}`)), ...Object.keys(NAMES_GLYPHS), ...NOT_FOLLOWED];
+  assert.deepEqual(found.filter((a) => !said.includes(a)), [], 'does it name glyphs? If so add it to NAMING_ARGS in src/agent/commitTools.js and to NAMES_GLYPHS here; if not, to NO_GLYPH');
+  assert.deepEqual(said.filter((a) => !found.includes(a)), [], 'no such argument any more');
+  for (const [a, value] of Object.entries(NAMES_GLYPHS)) {
+    const [op, key] = a.split('.');
+    assert.deepEqual(argGlyphIdsOf(font, [{ op, args: { [key]: value } }]), { n: id }, a);
+  }
 });
