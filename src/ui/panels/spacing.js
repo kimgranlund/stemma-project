@@ -89,7 +89,8 @@ function Pane({ session, ui, head }) {
               if (text && Number.isFinite(v)) change(r.side, { value: v });
               e.currentTarget.value = value();
             }
-            if (e.key === 'Escape') e.currentTarget.value = value();
+            // Escape is the field's only while it has a typed value to put back; the next one is the page's (layout.js folds a pane over the field).
+            if (e.key === 'Escape' && e.currentTarget.value !== value()) { e.preventDefault(); e.currentTarget.value = value(); }
           }}
           onBlur=${(/** @type {FocusEvent & { currentTarget: HTMLInputElement }} */ e) => { e.currentTarget.value = value(); }} /></label>`;
   }

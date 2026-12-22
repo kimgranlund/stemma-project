@@ -83,7 +83,8 @@ function Pane(ctx) {
       aria-label=${() => `${p().id} ${axis} offset in font units`}
       onKeyDown=${(e) => {
         if (e.key === 'Enter') { offset(p().id, axis, e.currentTarget.value); e.currentTarget.value = String(p()[axis]); }
-        if (e.key === 'Escape') e.currentTarget.value = String(p()[axis]);
+        // Escape is the field's only while it has a typed value to put back, as in Spacing.
+        if (e.key === 'Escape' && e.currentTarget.value !== String(p()[axis])) { e.preventDefault(); e.currentTarget.value = String(p()[axis]); }
       }}
       onBlur=${(e) => { e.currentTarget.value = String(p()[axis]); }} /></label>`;
   /** @param {any} name @param {any} [count] */
