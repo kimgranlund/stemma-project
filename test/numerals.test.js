@@ -198,3 +198,21 @@ test('a second page keeps its own hash and page index through a JSON round trip'
   assert.equal(observations[0].locator.imageHash, record.images[1].hash);
   assert.equal(observations[0].claims[0].history[0].measurement.stroke, 10);
 });
+
+test('a gradual flare is not a local stroke, even when adjacent cuts look alike', async () => {
+  for (const scale of [1, 2]) for (const slope of [0, 4, 6]) {
+    const width = 200 * scale, height = 160 * scale, rgba = new Uint8ClampedArray(width * height * 4);
+    for (let j = 0; j < height; j++) for (let i = 0; i < width; i++) {
+      const x = (i + 0.5) / scale - 50, y = (j + 0.5) / scale - 50;
+      const half = slope ? Math.max(3, 11 - (x - 20) / slope) : 3;
+      const on = Math.hypot(x, y) <= 20 || (x >= 0 && x < 95 && Math.abs(y) < half) || (x >= 82 && x < 97 && y > -3 && y < 80);
+      const v = on ? 0 : 255;
+      rgba.set([v, v, v, 255], 4 * (i + j * width));
+    }
+    const { record, options } = await fixture({ width, height, rgba });
+    record.glyphs[0].character = '2';
+    const { observations } = await extractNumerals(record, options);
+    const claim = observations[0].claims.find(c => c.concept === 'specimen:ball-terminal');
+    assert.equal(claim.history[0].measurement?.stroke, slope ? undefined : 6 * scale, `scale ${scale}, taper 1/${slope}`);
+  }
+});

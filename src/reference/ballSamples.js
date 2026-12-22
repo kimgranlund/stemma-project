@@ -66,10 +66,16 @@ export function ballSampler({ mask, width, height }, box) {
     const bulb = [-0.15 * r, 0, 0.15 * r].map(section).sort((a, b) => (b?.width ?? 0) - (a?.width ?? 0))[0];
     const neck = section(1.6 * r);
     if (!bulb || !neck || bulb.width < 1.65 * r || bulb.width > 2.35 * r || neck.width < 3 || neck.width >= 0.75 * bulb.width) return null;
-    for (const t of [1.4 * r, 1.8 * r]) {
-      const cut = section(t);
-      if (!cut || Math.abs(cut.width - neck.width) > Math.max(1, 0.15 * neck.width)) return null;
+    // Adjacent cuts can agree inside a gradual flare. Require a plateau over
+    // the entire interval, allowing one raster pixel of edge variation.
+    let narrow = neck.width, wide = neck.width;
+    for (let k = 13; k <= 20; k++) {
+      const cut = section(k * r / 10);
+      if (!cut) return null;
+      narrow = Math.min(narrow, cut.width);
+      wide = Math.max(wide, cut.width);
     }
+    if (wide - narrow > 1) return null;
     return { unit: 'px', axis: 'y-down', diameter: bulb.width, diameterAt: bulb.at, stroke: neck.width, strokeAt: neck.at };
   };
 }

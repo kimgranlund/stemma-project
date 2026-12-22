@@ -58,7 +58,7 @@ Call [extractNumerals](../../src/reference/numerals.js) on a saved page after sp
 
 To confirm a label, key a review by glyph id and repeat its glyph id, exact character and current record digest in the review. Include the role, decision, dispute flag, reviewer, UTC time and reason. Use the review to supply known instance fields, including alternate and style. A label alone stays pending. Mark captions, prices, page numbers, fragments and fused strings at review. Currency labels also exclude the line. A panel edge within one pixel or a degraded reading withholds the digit and widths. Reviewers still need to catch unmarked joins and determine whether a label is a page number.
 
-The [local sampler](../../src/reference/ballSamples.js) requires a single stable arm on rings 1.4 and 1.8 bulb radii out. It takes the widest of three perpendicular cuts near the centre and checks the stroke at 1.6 radii against its neighbours. Tiny bulbs, disconnected marks and unstable cuts have no ratio. All extracted traits await inspection. The [tests](../../test/numerals.test.js) exercise offset panels, multiple pages, repeated labels, corrections and polarity.
+The [local sampler](../../src/reference/ballSamples.js) requires a single stable arm on rings 1.4 and 1.8 bulb radii out. It takes the widest of three perpendicular cuts near the centre and requires a stable stroke width across cuts from 1.3 through 2 radii before reporting the width at 1.6. Tiny bulbs, disconnected marks and unstable cuts have no ratio. All extracted traits await inspection. The [tests](../../test/numerals.test.js) exercise offset panels, multiple pages, repeated labels, corrections and polarity.
 
 ## Acquisition
 
