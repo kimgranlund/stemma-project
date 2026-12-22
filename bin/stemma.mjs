@@ -129,6 +129,10 @@ if (values.help || (!folder && verb !== 'init') || positionals.length > (verb ? 
 const ci = !!values.ci || verb === 'eval' || verb === 'proof';
 if (values.ci && mcp) await usageError('--ci goes with command lines, not with mcp: an MCP client already only proposes');
 if (ci) for (const flag of ['save', 'save-anyway', 'new', 'from']) if (values[flag]) await usageError(`--${flag} writes the folder, which ${verb ?? '--ci'} never does; leave it out`);
+// A flag of one command, given to another, would change nothing and look as if it had.
+for (const [flag, owner] of [['against', 'proof'], ['allow-missing', 'proof'], ['force', 'init']]) {
+  if (values[flag] !== undefined && verb !== owner) await usageError(`--${flag} belongs to stemma ${owner === 'init' ? 'init --ci' : owner}, and ${verb ? `stemma ${verb}` : 'a run of command lines'} does not use it; leave it out`);
+}
 
 /** Run one of the CI verbs and exit: 0, 1 when an eval case failed, 2 for a usage error (a folder that is missing or no project included). */
 async function runVerb() {

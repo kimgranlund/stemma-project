@@ -29,6 +29,7 @@ import { renderOutlines, PICTURE_LONG_EDGE } from '../src/reference/index.js';
 import { registerWebMcp, WEBMCP_OUTPUT, webAnnotationsOf } from '../src/doors/webmcp.js';
 import { createNodeFS, openHost } from '../bin/host.mjs';
 import { oneLine, printable, printableJson, problemLines, problemsForClient } from '../bin/terminal.mjs';
+import { tempDir } from './support/tempDirs.js';
 
 const BIN = new URL('../bin/stemma.mjs', import.meta.url).pathname;
 const tools = createModelTools(registry);
@@ -37,7 +38,7 @@ const WIDEN = { steps: [{ op: 'setWidth', args: { width: 640 }, glyph: 'n' }], w
 
 /** A folder holding the sample font as a .stemma project; returns the project folder's path. */
 async function sampleProject() {
-  const dir = await mkdtemp(join(tmpdir(), 'stemma-doors-'));
+  const dir = await tempDir('stemma-doors-');
   await saveProject(createNodeFS(dir), createSampleFont());
   return join(dir, 'StemmaTest.stemma');
 }
@@ -51,7 +52,7 @@ test('the policy table says who may land changes: the designer, the agent and th
 });
 
 test('the folder adapter reads, writes, lists and renames inside its folder, and refuses a path or a link that leaves it', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'stemma-fs-'));
+  const dir = await tempDir('stemma-fs-');
   const fs = createNodeFS(join(dir, 'A.stemma'));
   await fs.write('sources/a.txt', 'one');
   await fs.write('b.bin', new Uint8Array([1, 2]));
@@ -215,7 +216,7 @@ test('a save that would overwrite a file changed on disk is refused whole, and t
 
 test('an MCP client\'s export proposal is saved with the project, and the designer accepts it from a fresh shell (#365)', async () => {
   const folder = await sampleProject();
-  const out = await mkdtemp(join(tmpdir(), 'stemma-out-'));
+  const out = await tempDir('stemma-out-');
   const { call } = await serverOn(folder, out);
   const held = await call('project', { action: 'export', format: 'ufo' });
   assert.match(held.text, /"proposal":"\$p1"/);
@@ -332,7 +333,7 @@ test('a proposal the client rejected stays rejected after a refused save (#364 r
 
 test('accepting an export settles it when its save reads a changed folder again, and says so (#365 review)', async () => {
   const folder = await sampleProject();
-  const out = await mkdtemp(join(tmpdir(), 'stemma-out-'));
+  const out = await tempDir('stemma-out-');
   const mcp = await serverOn(folder, out);
   await mcp.call('project', { action: 'export', format: 'otf' });
   await mcp.call('project', { action: 'save' });
@@ -390,7 +391,7 @@ test('accepting a skill across a reload saves it once and does not report it dro
 
 test('a saved proposal is known by its file name, whatever id its record claims (#365 review)', async () => {
   const folder = await sampleProject();
-  const out = await mkdtemp(join(tmpdir(), 'stemma-out-'));
+  const out = await tempDir('stemma-out-');
   await mkdir(join(folder, 'proposals'));
   await writeFile(join(folder, 'proposals/forged.json'), JSON.stringify({ id: '../stemma', kind: 'export', by: 'mcp', format: 'zip' }));
   await writeFile(join(folder, 'proposals/noid.json'), JSON.stringify({ kind: 'export', by: 'shell', format: 'ufo' }));
@@ -422,7 +423,7 @@ test('a folder that cannot be read again names the file and says what was writte
 });
 
 test('a missing folder is made from --new or --from, and refused with neither', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'stemma-new-'));
+  const dir = await tempDir('stemma-new-');
   const made = await openHost({ folder: join(dir, 'Brisa.stemma'), family: 'Brisa' });
   assert.equal(made.opened.opened, 'Brisa');
   assert.ok((await readdir(join(dir, 'Brisa.stemma'))).includes('stemma.json'));
@@ -436,7 +437,7 @@ test('a missing folder is made from --new or --from, and refused with neither', 
 
 /** A sample project saved with ids, where o.glif was written over with n's id as an editor that copies a glyph leaves it. */
 async function twinProject() {
-  const dir = await mkdtemp(join(tmpdir(), 'stemma-twins-'));
+  const dir = await tempDir('stemma-twins-');
   const font = createSampleFont();
   for (const [i, g] of Object.values(font.glyphs).entries()) /** @type {any} */ (g).id = `01MADJC70GSD1TRYG0AA8X000${i}`;
   font.glyphs.o.id = font.glyphs.n.id;
@@ -943,7 +944,7 @@ test('an MCP client\'s edit is a proposal: the font is unchanged, it cannot acce
 });
 
 test('an MCP client may not open, start or copy a project, and may reject its own export', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'stemma-mcp-'));
+  const dir = await tempDir('stemma-mcp-');
   const host = await openHost({ folder: join(dir, 'M.stemma'), family: 'M', surface: 'mcp', caller: 'mcp', out: dir });
   for (const action of ['open', 'new', 'copy']) {
     const r = await tools.dispatch(host.session, 'project', { action, project: 'Other', name: 'Other' }, { by: 'mcp' });
@@ -1013,7 +1014,7 @@ test('WebMCP registers every model tool on the page\'s manager; a web page propo
 });
 
 test('a web page\'s export is refused by the caller policy, not held', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'stemma-web-'));
+  const dir = await tempDir('stemma-web-');
   const host = await openHost({ folder: join(dir, 'Web.stemma'), family: 'Web', surface: 'webmcp', caller: 'shell', out: dir });
   const r = await tools.dispatch(host.session, 'project', { action: 'export', format: 'otf' }, { by: 'web' });
   assert.equal(r.isError, true);
@@ -1264,7 +1265,7 @@ test('picture with a proposal draws before, after and the difference, so an MCP 
 }));
 
 test('picture says an export proposal changes no glyph, named with or without its $', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'stemma-mcp-'));
+  const dir = await tempDir('stemma-mcp-');
   const host = await openHost({ folder: join(dir, 'M.stemma'), family: 'M', surface: 'mcp', caller: 'mcp', out: dir });
   try {
     const exp = await tools.dispatch(host.session, 'project', { action: 'export', format: 'otf' }, { by: 'mcp' });

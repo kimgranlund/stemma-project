@@ -10,11 +10,11 @@
 //
 // Node only (node:fs), like the host.
 
-import { readFile, writeFile, mkdir, mkdtemp, readdir, rmdir, stat } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, mkdtemp, readdir, realpath, rmdir, stat } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { basename, join, resolve, relative, sep } from 'node:path';
+import { basename, dirname, join, resolve, relative, sep } from 'node:path';
 import { openHost } from './host.mjs';
 /** @import { OpeningProblem } from '../src/store/openingReport.js' */
 
@@ -405,12 +405,38 @@ async function specimens(folder, onOpened) {
 }
 
 /**
+ * Why the folder to compare with could not be read, and what to do about it, in place of Node's text or a parser's.
+ * @param {string} against the folder as it was given @param {any} err @returns {Promise<Error>}
+ */
+async function baseUnreadable(against, err) {
+  const at = err.path && err.path !== resolve(against) ? ` (at ${err.path})` : '';
+  const why = {
+    EACCES: `may not be read${at}: permission denied; give yourself read access to the folder and everything in it`,
+    ELOOP: `runs into a loop of symbolic links${at}; give the .stemma folder itself, or mend the link`,
+    ENOTDIR: 'runs through a file as if it were a folder; check the path and give the .stemma folder to compare with',
+  }[/** @type {string} */ (err.code)];
+  if (why) return new Error(`proof: --against ${against} ${why}`, { cause: err });
+  if (err.message.startsWith(`${against}: `)) return err; // openHost's own words: not a .stemma folder
+  // The parser does not say which file it read, so the manifest is named only when it is the broken one.
+  const manifest = await readFile(join(resolve(against), 'stemma.json'), 'utf8').catch(() => null);
+  let broken = false;
+  if (manifest != null) try { JSON.parse(manifest); } catch { broken = true; } // the error in hand says why
+  return new Error(`proof: --against ${against} ${broken ? 'has a broken stemma.json' : 'could not be opened'}: ${err.message.replace(/\.$/, '')}; mend that folder, or check it out again from the base branch`, { cause: err });
+}
+
+/** A path with every link in it followed, as far as it exists. @param {string} path an absolute path @returns {Promise<string>} */
+async function realOf(path) {
+  try { return await realpath(path); } catch { return dirname(path) === path ? path : join(await realOf(dirname(path)), basename(path)); } // missing: the part above it may be there
+}
+
+/**
  * Before-and-after specimens: each glyph and master of folder that draws differently from the same
  * one in against (a second checkout, of the base branch), written into out as SVG, with an index.md
  * that lists them. A glyph or master only one side has is listed as added or removed. Neither folder is
  * written. An against that does not exist or holds no project is an error before anything is opened or
- * written, or a mistyped path would pass as a new font.
+ * written, or a mistyped path would pass as a new font. One that cannot be read is an error that names it.
  * allowMissing: take such an against as a font that is new on this branch: every drawing is then added.
+ *   An out inside an against that does not exist is refused, since writing it would make that folder.
  * onOpened: given the problems found on opening each folder, and that folder, as it opens.
  * @param {{ folder: string, against: string, out: string, allowMissing?: boolean, onOpened?: (problems: OpeningProblem[], folder: string) => void }} opts
  * @returns {Promise<{ hasBase: boolean, changed: { glyph: string, master: string, kind: 'changed' | 'added' | 'removed', before: string | null, after: string | null }[], compared: number, out: string, index: string }>}
@@ -418,13 +444,15 @@ async function specimens(folder, onOpened) {
  */
 export async function proofAgainst({ folder, against, out, allowMissing = false, onOpened = () => {} }) {
   const base = resolve(against);
-  const there = await exists(base);
+  const unreadable = async (/** @type {unknown} */ err) => { throw await baseUnreadable(against, err); };
+  const there = await exists(base).catch(unreadable);
   if (there && !(await stat(base)).isDirectory()) throw new Error(`proof: --against ${against} is a file; give the .stemma folder to compare with`);
-  const hasBase = there && await exists(join(base, 'stemma.json'));
+  const hasBase = there && await exists(join(base, 'stemma.json')).catch(unreadable);
   if (!hasBase && !allowMissing) throw new Error(`proof: --against ${against} ${there ? 'holds no project (no stemma.json)' : 'does not exist'}, so there is nothing to compare with; give the .stemma folder in a checkout of the base branch, or add --allow-missing if the font is new on this branch`);
-  const after = await specimens(folder, onOpened);
-  const before = hasBase ? await specimens(against, onOpened) : { family: null, svgs: new Map() };
   const dir = resolve(out);
+  if (!there && `${await realOf(dir)}${sep}`.startsWith(`${await realOf(base)}${sep}`)) throw new Error(`proof: --out ${out} is inside --against ${against}, which does not exist, so writing there would make that folder; give an --out outside it, such as --out proof`);
+  const after = await specimens(folder, onOpened);
+  const before = hasBase ? await specimens(against, onOpened).catch(unreadable) : { family: null, svgs: new Map() };
   await mkdir(dir, { recursive: true });
   const changed = [];
   const keys = [...new Set([...after.svgs.keys(), ...before.svgs.keys()])];

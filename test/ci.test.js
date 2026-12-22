@@ -4,7 +4,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, readdir, writeFile, mkdir, cp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, writeFile, mkdir, chmod, cp, rm, symlink } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
@@ -22,13 +22,14 @@ import { landsChanges, changesNothing } from '../src/agent/commitTools.js';
 import { replayScript, SCRIPT_FORMAT } from '../src/agent/scriptFile.js';
 import { createNodeFS, openHost } from '../bin/host.mjs';
 import { initCi, findFonts, workflowText, runProjectEvals, projectAssertion, proofAgainst, stemmaCommit, defaultBranch, WORKFLOW_PATH } from '../bin/ci.mjs';
+import { tempDir } from './support/tempDirs.js';
 
 const BIN = new URL('../bin/stemma.mjs', import.meta.url).pathname;
 const tools = createModelTools(registry);
 
 /** A repository folder holding the sample font as a .stemma project; returns the repository and the project folder. */
 async function sampleRepo() {
-  const repo = await mkdtemp(join(tmpdir(), 'stemma-ci-'));
+  const repo = await tempDir('stemma-ci-');
   await saveProject(createNodeFS(repo), createSampleFont());
   return { repo, folder: join(repo, 'StemmaTest.stemma') };
 }
@@ -336,7 +337,7 @@ test('stemma init --ci writes a workflow with the check, eval, export and proof 
   // Every command the workflow runs is one the binary takes: no line of it is a usage error.
   for (const m of yaml.matchAll(/stemma\.mjs (.*)$/gm)) {
     const words = m[1].replace(/"\$FONT"/g, folder).replace('".stemma-base/$FONT"', folder).replace('$format', 'otf').match(/'[^']*'|"[^"]*"|\S+/g)?.map((w) => w.replace(/^['"]|['"]$/g, '')) ?? [];
-    const ran = spawnSync(process.execPath, [BIN, ...words], { encoding: 'utf8', cwd: await mkdtemp(join(tmpdir(), 'stemma-ci-run-')) });
+    const ran = spawnSync(process.execPath, [BIN, ...words], { encoding: 'utf8', cwd: await tempDir('stemma-ci-run-') });
     assert.equal(ran.status, 0, `${m[1]}\n${ran.stderr}`);
   }
   // A second run leaves the designer's file alone unless forced; a folder with no font is refused.
@@ -345,7 +346,7 @@ test('stemma init --ci writes a workflow with the check, eval, export and proof 
   assert.equal(await readFile(join(repo, WORKFLOW_PATH), 'utf8'), '# mine\n');
   await initCi(repo, { force: true });
   assert.equal(await readFile(join(repo, WORKFLOW_PATH), 'utf8'), yaml);
-  await assert.rejects(initCi(await mkdtemp(join(tmpdir(), 'stemma-none-'))), /no \.stemma project/);
+  await assert.rejects(initCi(await tempDir('stemma-none-')), /no \.stemma project/);
   assert.equal(spawnSync(process.execPath, [BIN, 'init', repo], { encoding: 'utf8' }).status, 2);
   assert.throws(() => workflowText({ fonts: [] }), /at least one font/);
   // A font with one master is not asked for a variable font.
@@ -402,7 +403,8 @@ test('stemma proof draws what differs from a second checkout as SVG, before and 
   const out = join(repo, 'proof');
   const r = spawnSync(process.execPath, [BIN, 'proof', folder, '--against', base, '--out', out, '--json'], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
-  const { changed } = JSON.parse(r.stdout);
+  const { changed, hasBase } = JSON.parse(r.stdout);
+  assert.equal(hasBase, true);
   const masters = createSampleFont().masters.map((m) => m.name);
   assert.deepEqual(changed.map((/** @type {any} */ c) => [c.glyph, c.master, c.kind]), masters.map((m) => ['n', m, 'changed']));
   for (const c of changed) {
@@ -417,6 +419,8 @@ test('stemma proof draws what differs from a second checkout as SVG, before and 
   const fresh = await proofAgainst({ folder, against: join(repo, 'base', 'Missing.stemma'), out: join(repo, 'proof-new'), allowMissing: true });
   assert.equal(fresh.changed.length, fresh.compared);
   assert.ok(fresh.changed.every((c) => c.kind === 'added' && c.before === null));
+  const said = spawnSync(process.execPath, [BIN, 'proof', folder, '--against', join(repo, 'base', 'Missing.stemma'), '--allow-missing', '--out', join(repo, 'proof-new'), '--json'], { encoding: 'utf8' });
+  assert.equal(JSON.parse(said.stdout).hasBase, false, 'the font is taken as new');
   assert.equal(spawnSync(process.execPath, [BIN, 'proof', folder], { encoding: 'utf8' }).status, 2, 'proof needs --against');
   assert.deepEqual(await snapshot(folder), branch);
   assert.deepEqual(await snapshot(base), checkout);
@@ -444,6 +448,73 @@ test('stemma proof ends with status 2, names the folder and writes nothing when 
     await rm(join(repo, 'proof'), { recursive: true, force: true });
   }
   assert.deepEqual(failures, []);
+  assert.deepEqual(await snapshot(repo), files);
+});
+
+test('stemma proof names a base folder it cannot read and says what to do, with status 2 and nothing written (#881)', async (t) => {
+  const { repo, folder } = await sampleRepo();
+  const copy = async (/** @type {string} */ name) => { await cp(folder, join(repo, name), { recursive: true }); return join(repo, name); };
+  await writeFile(join(await copy('Broken.stemma'), 'stemma.json'), '{ nope');
+  await writeFile(join(await copy('Settings.stemma'), 'settings', 'font.json'), '{ nope');
+  await symlink('Loop2.stemma', join(repo, 'Loop.stemma'));
+  await symlink('Loop.stemma', join(repo, 'Loop2.stemma'));
+  await writeFile(join(repo, 'File.stemma'), 'a file\n');
+  /** @type {[string, string][]} */
+  const cases = [
+    ['Broken.stemma', 'has a broken stemma.json: .*; mend that folder, or check it out again'],
+    ['Settings.stemma', 'could not be opened: .*; mend that folder, or check it out again'],
+    ['Loop.stemma', 'runs into a loop of symbolic links; give the \\.stemma folder itself'],
+    ['File.stemma/Base.stemma', 'runs through a file as if it were a folder; check the path'],
+  ];
+  // Two ways to have no permission: the folder itself, and one inside it. The administrator reads both all the same, so there is nothing to see then.
+  const locked = [await copy('Locked.stemma'), join(await copy('Inside.stemma'), 'sources')];
+  // Opened again here: a folder that cannot be read cannot be removed either.
+  try {
+    for (const dir of locked) await chmod(dir, 0);
+    if (await readdir(locked[0]).then(() => false, () => true)) cases.push(...['Locked.stemma', 'Inside.stemma'].map((name) => /** @type {[string, string]} */ ([name, `may not be read \\(at .*${name}/.*\\): permission denied; give yourself read access`])));
+    else t.diagnostic('this user reads every folder, so the two cases without permission were left out');
+    const top = (await readdir(repo)).sort();
+    for (const [base, why] of cases) {
+      for (const flags of [[], ['--allow-missing']]) {
+        const r = spawnSync(process.execPath, [BIN, 'proof', folder, '--against', base, ...flags], { encoding: 'utf8', cwd: repo });
+        assert.match(r.stderr, new RegExp(`^stemma: proof: --against ${base} ${why}.*\n$`), flags.join());
+        assert.deepEqual([r.status, r.stdout], [2, '']);
+        assert.deepEqual((await readdir(repo)).sort(), top, `${base}: nothing was written`);
+      }
+    }
+  } finally { for (const dir of locked) await chmod(dir, 0o755); }
+});
+
+test('stemma proof --allow-missing refuses an --out inside the base that does not exist, so no run makes that folder (#881)', async () => {
+  const { repo, folder } = await sampleRepo();
+  await symlink(repo, join(repo, 'link'));
+  const proof = (/** @type {string} */ out) => spawnSync(process.execPath, [BIN, 'proof', folder, '--against', 'New.stemma', '--allow-missing', '--out', out], { encoding: 'utf8', cwd: repo });
+  for (const out of ['New.stemma', 'New.stemma/proof', 'link/New.stemma/proof']) {
+    const r = proof(out);
+    assert.ok(r.stderr.startsWith(`stemma: proof: --out ${out} is inside --against New.stemma, which does not exist`), r.stderr);
+    assert.deepEqual([r.status, r.stdout, existsSync(join(repo, 'New.stemma'))], [2, '', false]);
+  }
+  // A folder beside it whose name begins the same is another folder.
+  const beside = proof('New.stemma-proof');
+  assert.equal(beside.status, 0, beside.stderr);
+  assert.ok(existsSync(join(repo, 'New.stemma-proof', 'index.md')) && !existsSync(join(repo, 'New.stemma')));
+});
+
+test('--against, --allow-missing and --force are refused by a command that does not use them, which names the one that does (#881)', async () => {
+  const { repo, folder } = await sampleRepo();
+  const files = await snapshot(repo);
+  for (const [args, said] of /** @type {[string[], string][]} */ ([
+    [[folder, '-e', 'check all', '--force'], '--force belongs to stemma init --ci, and a run of command lines does not use it'],
+    [[folder, '--ci', '-e', 'check all', '--against', folder], '--against belongs to stemma proof, and a run of command lines does not use it'],
+    [['mcp', folder, '--allow-missing'], '--allow-missing belongs to stemma proof, and stemma mcp does not use it'],
+    [['eval', folder, '--against', folder], '--against belongs to stemma proof, and stemma eval does not use it'],
+    [['proof', folder, '--against', folder, '--force'], '--force belongs to stemma init --ci, and stemma proof does not use it'],
+    [['init', '--ci', repo, '--allow-missing'], '--allow-missing belongs to stemma proof, and stemma init does not use it'],
+  ])) {
+    const r = spawnSync(process.execPath, [BIN, ...args], { encoding: 'utf8', cwd: repo, input: '' });
+    assert.ok(r.stderr.startsWith(`stemma: ${said}; leave it out\n`), `${args.join(' ')}: ${r.stderr}`);
+    assert.deepEqual([r.status, r.stdout], [2, '']);
+  }
   assert.deepEqual(await snapshot(repo), files);
 });
 
@@ -602,7 +673,7 @@ test('init --ci finds a repository whose top folder is itself the .stemma projec
   assert.ok(yaml.includes('- { path: "StemmaTest.stemma", formats: "otf ttf variable" }'));
   for (const line of yaml.split('\n')) assert.equal(line.match(/^ */)?.[0].length % 2, 0, line);
   // The workflow's own commands run on that layout: the repository checked out as a folder of a workspace.
-  const work = await mkdtemp(join(tmpdir(), 'stemma-ci-root-'));
+  const work = await tempDir('stemma-ci-root-');
   await cp(folder, join(work, 'StemmaTest.stemma'), { recursive: true });
   await cp(folder, join(work, '.stemma-base', 'StemmaTest.stemma'), { recursive: true });
   for (const m of yaml.matchAll(/stemma\.mjs (.*)$/gm)) {
@@ -701,12 +772,13 @@ test('stemma eval --out: a case\'s export goes into --out, or a temporary folder
   await writeFile(join(folder, 'eval', 'cases', 'build.json'), JSON.stringify({ id: 'builds', calls: ['export otf'], expect: [{ result: 'fonts.length', equals: 2 }, { result: 'proposal', exists: false }] }));
   const files = await snapshot(folder);
   // Without --out: the current folder stays empty, and the files are in a folder of their own under the temporary one.
-  const cwd = await mkdtemp(join(tmpdir(), 'stemma-ci-cwd-'));
-  const bare = spawnSync(process.execPath, [BIN, 'eval', folder], { encoding: 'utf8', cwd });
+  const cwd = await tempDir('stemma-ci-cwd-');
+  const own = await tempDir('stemma-ci-own-'); // the binary leaves what it exported, so its temporary folder is one this test removes
+  const bare = spawnSync(process.execPath, [BIN, 'eval', folder], { encoding: 'utf8', cwd, env: { ...process.env, TMPDIR: own } });
   assert.equal(bare.status, 0, bare.stdout + bare.stderr);
   assert.deepEqual(await readdir(cwd), [], 'nothing lands in the current folder');
   const wrote = bare.stderr.match(/^wrote (.*)$/m)?.[1] ?? '';
-  assert.ok(wrote.startsWith(join(tmpdir(), 'stemma-eval-')) && existsSync(wrote), bare.stderr);
+  assert.ok(wrote.startsWith(join(own, 'stemma-eval-')) && existsSync(wrote), bare.stderr);
   // With --out: there.
   const out = join(repo, 'eval-out');
   const given = spawnSync(process.execPath, [BIN, 'eval', folder, '--out', out], { encoding: 'utf8', cwd });
@@ -717,7 +789,7 @@ test('stemma eval --out: a case\'s export goes into --out, or a temporary folder
   // Cases that export nothing leave no temporary folder behind.
   await writeFile(join(folder, 'eval', 'cases', 'build.json'), JSON.stringify({ id: 'reads', calls: ['check all'], expect: [{ result: 'glyphs', atLeast: 1 }] }));
   // The run gets a temporary folder of its own: another test run on this computer makes such folders in the shared one (#688).
-  const temp = await mkdtemp(join(tmpdir(), 'stemma-ci-tmp-')), { TMPDIR } = process.env;
+  const temp = await tempDir('stemma-ci-tmp-'), { TMPDIR } = process.env;
   process.env.TMPDIR = temp;
   try {
     const read = await runProjectEvals(folder);
@@ -731,7 +803,7 @@ test('stemma eval --out: a case\'s export goes into --out, or a temporary folder
 
 test('an export that builds only some of its fonts fails a CI run and writes none; the shell still gets the ones that built', async () => {
   // The Light master's derived italic swaps in a glyph the font does not have, so that one font cannot be built.
-  const repo = await mkdtemp(join(tmpdir(), 'stemma-ci-partial-'));
+  const repo = await tempDir('stemma-ci-partial-');
   const font = createSampleFont();
   font.settings = { ...font.settings, font: { ...font.settings.font, derivedStyles: { [font.masters[0].id]: { angle: 9, swaps: [['n', 'zero.slash']] } } } };
   await saveProject(createNodeFS(repo), font);

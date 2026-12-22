@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, readFile, readdir, symlink, cp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, writeFile, readFile, readdir, symlink, cp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
@@ -10,6 +9,7 @@ import { previewConfig, loadPreview } from '../src/preview.js';
 import { opfsRoot } from '../src/store/fs.js';
 import { storeWorkerUrl } from '../src/store/client.js';
 import { buildPreview, BuildError } from '../scripts/build-preview.mjs';
+import { tempDir } from './support/tempDirs.js';
 
 const REPO = new URL('..', import.meta.url).pathname;
 
@@ -83,7 +83,7 @@ test('opfsRoot keeps a preview under previews/<scope>/ and the plain app at the 
 });
 
 async function tree() {
-  const src = await mkdtemp(join(tmpdir(), 'stemma-tree-'));
+  const src = await tempDir('stemma-tree-');
   await cp(join(REPO, 'index.html'), join(src, 'index.html'));
   await cp(join(REPO, 'src'), join(src, 'src'), { recursive: true });
   await cp(join(REPO, 'gateway'), join(src, 'gateway'), { recursive: true });
@@ -94,7 +94,7 @@ async function tree() {
 
 test('buildPreview copies the page, src and recordings only, and adds the meta tags once', async () => {
   const src = await tree();
-  const out = await mkdtemp(join(tmpdir(), 'stemma-out-'));
+  const out = await tempDir('stemma-out-');
   try {
     const { turns, manifest } = await buildPreview({ src, out, scope: 'pr-7', label: 'PR #7 · <b>"x"</b>', href: 'https://github.com/o/r/pull/7' });
     assert.deepEqual((await readdir(out)).sort(), ['index.html', 'preview.json', 'replay', 'src']);
@@ -110,7 +110,7 @@ test('buildPreview copies the page, src and recordings only, and adds the meta t
 
 test('buildPreview refuses symlinks, key-like strings, a missing page and a bad scope', async () => {
   const src = await tree();
-  const out = () => mkdtemp(join(tmpdir(), 'stemma-out-'));
+  const out = () => tempDir('stemma-out-');
   try {
     await assert.rejects(buildPreview({ src, out: await out(), scope: 'Bad/Scope' }), BuildError);
     await symlink(join(REPO, 'package.json'), join(src, 'src', 'leak.json'));
