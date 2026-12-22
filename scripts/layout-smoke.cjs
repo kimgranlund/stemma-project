@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Screen layout smoke test (docs/design/screen-layout.md). Needs Playwright
-// with Chromium (not a dependency of this repo). Start the server first: npm start
+// Screen layout smoke test (docs/design/screen-layout.md). Needs Playwright's
+// Chromium and a running server; npm run smoke:timing starts one and runs this, as CI does.
 //   node scripts/layout-smoke.cjs [url] [--shots DIR]
 // Checks, in the light and the dark theme: the page loads without errors; every
 // visible piece of text has 4.5:1 contrast with what is behind it; the rail
