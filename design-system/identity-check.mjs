@@ -41,17 +41,17 @@ export async function checkIdentity(browser, base) {
     const poster = await drawings(art);
     assert.equal(poster.length, 4);
     assert.ok(poster.every(image => image.alt.trim()), 'Describe each drawing');
-    await checkArtwork(poster[0], 'a7fe657bc89f6efe03f296b35984ed78edcd0871fc30bdf9de01fe3a7ea02363');
+    await checkArtwork(poster[0], '2726f6a1cb44bce9778f01791d80ad9da80e9d691a09b117f207d7b5c4f49067');
     await checkArtwork(poster[3], '2c5811f891de8dffefaba23052d58c8499e332266efd555a3a67c0dfd554f696');
     const [compact, ...sizes] = await drawings(page.locator('#identity .identity-sizes img'));
     assert.deepEqual(sizes.map(image => image.width).sort(), [16, 16, 24, 24, 32, 32]);
     assert.ok(sizes.every(image => image.width === image.height &&
       image.width === image.nativeWidth && image.height === image.nativeHeight));
-    await checkArtwork(compact, 'f9ff498c814ba07f772555f5ffca6f7275848801f98eb640db4d0b90d33d2298');
+    await checkArtwork(compact, 'c600477d3ab87818f0949b09602ddf107cb43e76f1c40d57c39d6002fc113c51');
     assert.equal(compact.height, 20);
     const header = page.getByRole('link', { name: 'Stemma', exact: true }).locator('svg');
-    assert.equal(await header.getAttribute('viewBox'), '0 0 387 128');
-    assert.equal(await header.locator('g[transform^="translate(140 87.2)"] path').count(), 6);
+    assert.equal(await header.getAttribute('viewBox'), '0 0 380 128');
+    assert.equal(await header.locator('g[transform^="translate(133 87.2)"] path').count(), 6);
     const icon = size => page.getByRole('button', { name: 'Download ' + size + ' px icon SVG' })
       .locator('img').getAttribute('src');
     assert.equal(await page.getAttribute('link[rel=icon]', 'href'), await icon(16));

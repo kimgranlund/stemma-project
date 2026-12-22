@@ -1,5 +1,5 @@
 .mast .name { display: inline-flex; flex: none; }
-.mast .name svg { width: 109px; height: 36px; }
+.mast .name svg { width: auto; height: 36px; }
 .mast nav { flex-wrap: wrap; }
 #identity .identity-story, #identity h3 { margin-top: var(--page-inset); font-size: 1.34rem; font-weight: 600; }
 #identity p + p, #identity h3 + p, #identity details p { margin-top: var(--gap-fields); }

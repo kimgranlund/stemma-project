@@ -116,12 +116,12 @@ function lettering(proof, x, y, size, origins) {
 
 function logo(proof) {
   const symbol = `<g transform="scale(4)">${markArt(false, proof)}</g>`;
-  return svg('Stemma', 387, 128, '0 0 387 128', symbol + lettering(proof, 140, 87.2, 64, display));
+  return svg('Stemma', 380, 128, '0 0 380 128', symbol + lettering(proof, 133, 87.2, 64, display));
 }
 
 function smallLogo() {
   const symbol = `<g transform="translate(0 2) scale(.5)">${markArt(false, 'poster', 16)}</g>`;
-  return svg('Stemma', 55.5, 20, '0 0 55.5 20', symbol + lettering('poster', 19.5, 13.26, 8.96, small));
+  return svg('Stemma', 54.25, 20, '0 0 54.25 20', symbol + lettering('poster', 18.25, 13.26, 8.96, small));
 }
 
 function wordmark(proof) {
