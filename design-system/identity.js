@@ -69,7 +69,7 @@ const optics = {
   16: [3.45, 1.4, 1.58], 24: [2.95, 1, 1.25], 32: [2.45, .78, 1.13], 640: [2.45, .42, .96],
 };
 
-function mark(icon, proof, size = 640) {
+function markArt(icon, proof, size = 640) {
   const [width, handle, radius] = optics[size];
   const drawing = proof === 'drawing';
   const ground = { poster: paper, ink: 'white', reverse: ink, drawing: '#f1f2f2' }[proof];
@@ -85,23 +85,47 @@ function mark(icon, proof, size = 640) {
   const scale = icon ? (size === 16 ? .82 : .785) : (drawing ? .86 : .93);
   const offset = 16 * (1 - scale);
   const tile = icon ? `<path fill="${field}" d="${frame}"/>` : '';
-  const art = tile + `<g transform="translate(${offset} ${offset}) scale(${scale})">${strokes}</g>`;
+  return tile + `<g transform="translate(${offset} ${offset}) scale(${scale})">${strokes}</g>`;
+}
+
+function mark(icon, proof, size = 640) {
+  const art = markArt(icon, proof, size);
   return svg(icon ? 'Stemma icon' : 'Stemma Two peaks', size, size, '0 0 32 32', art);
 }
 
-function wordmark(proof) {
+// Inter Medium 3.12 outlines, 2816 units per em. All artwork remains independent of installed fonts.
+const outlines = {
+  S: 'M1342 1510H1640C1631 1838 1341 2076 925 2076C514 2076 199 1841 199 1488C199 1203 403 1036 732 947L974 881C1193 823 1362 751 1362 569C1362 369 1171 237 908 237C670 237 472 343 454 566H144C164 195 451 -34 910 -34C1391 -34 1668 219 1668 566C1668 935 1339 1078 1079 1142L879 1194C719 1235 506 1310 507 1506C507 1680 666 1809 918 1809C1153 1809 1320 1699 1342 1510Z',
+  t: 'M918 1536H603V1904H304V1536H79V1296H304V389C303 110 516 -25 752 -20C847 -19 911 -1 946 12L892 259C872 255 835 246 787 246C690 246 603 278 603 451V1296H918Z',
+  e: 'M863 -31C1198 -31 1435 134 1503 384L1220 435C1166 290 1036 216 866 216C610 216 438 382 430 678H1522V784C1522 1339 1190 1556 842 1556C414 1556 132 1230 132 758C132 281 410 -31 863 -31ZM431 902C443 1120 601 1309 844 1309C1076 1309 1228 1137 1229 902Z',
+  m: 'M201 0H500V947C500 1154 645 1298 815 1298C981 1298 1096 1188 1096 1021V0H1394V979C1394 1164 1507 1298 1702 1298C1860 1298 1990 1210 1990 1002V0H2289V1030C2289 1381 2093 1556 1815 1556C1594 1556 1428 1450 1354 1286H1338C1271 1454 1130 1556 925 1556C722 1556 571 1455 507 1286H488V1536H201Z',
+  a: 'M648 -34C902 -34 1045 95 1102 210H1114V0H1406V1020C1406 1467 1054 1556 810 1556C532 1556 276 1444 176 1164L457 1100C501 1209 613 1314 814 1314C1007 1314 1106 1213 1106 1039V1032C1106 923 994 925 718 893C427 859 129 783 129 434C129 132 356 -34 648 -34ZM713 206C544 206 422 282 422 430C422 590 564 647 737 670C834 683 1064 709 1107 752V554C1107 372 962 206 713 206Z',
+};
+
+// Origins after kerning. Only the larger setting has the five pair adjustments.
+const display = [0, 1750.048, 2719.096, 4282.984, 6672.424, 9090.024];
+const small = [0, 1812, 2843, 4497, 6985, 9473];
+
+function lettering(proof, x, y, size, origins) {
+  const scale = size / 2816;
   const colour = proof === 'reverse' ? paper : ink;
-  const m = 'M6 95.5V56C6 39 16 29 31 29C46 29 56 39 56 56V95.5M56 56C56 39 66 29 81 29C96 29 106 39 106 56V95.5';
-  const letters = `<g transform="translate(-11.16 13.08) scale(2.76 3.12)">${stroke(spine, 2.86, colour)}</g>
-    <g stroke="${colour}" fill="none" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
-      <path transform="translate(79)" d="M14 12.5V74Q14 95.5 35 95.5H42"/>
-      <path transform="translate(79)" d="M0 33H43"/>
-      <path transform="translate(134)" stroke-linecap="butt" d="M66 82C60 93 51 97 37 97C18 97 5 83 5 63C5 43 18 29 37 29C56 29 68 43 68 61H6"/>
-      <path transform="translate(220)" d="${m}"/>
-      <path transform="translate(348)" d="${m}"/>
-      <path transform="translate(473)" d="M68 63C68 42 55 29 37 29C18 29 5 44 5 63C5 82 18 97 37 97C55 97 68 84 68 63V95.5"/>
-    </g>`;
-  return svg('Stemma', 1132, 236, '-8 -8 566 118', letters);
+  const paths = [...'Stemma'].map((letter, i) =>
+    `<path transform="translate(${origins[i].toFixed(4)} 0)" d="${outlines[letter]}"/>`).join('');
+  return `<g transform="translate(${x} ${y}) scale(${scale} ${-scale})" fill="${colour}">${paths}</g>`;
+}
+
+function logo(proof) {
+  const symbol = `<g transform="scale(4)">${markArt(false, proof)}</g>`;
+  return svg('Stemma', 387, 128, '0 0 387 128', symbol + lettering(proof, 140, 87.2, 64, display));
+}
+
+function smallLogo() {
+  const symbol = `<g transform="translate(0 2) scale(.5)">${markArt(false, 'poster', 16)}</g>`;
+  return svg('Stemma', 55.5, 20, '0 0 55.5 20', symbol + lettering('poster', 19.5, 13.26, 8.96, small));
+}
+
+function wordmark(proof) {
+  return svg('Stemma', 247, 54, '0 0 247 54', lettering(proof, 0, 50, 64, display));
 }
 
 function image(source) {
@@ -119,12 +143,12 @@ export function mountIdentity() {
   const root = document.querySelector('#identity');
   const select = root.querySelector('#identity-proof');
   const art = root.querySelector('.identity-art');
-  const names = ['mark', 'icon', 'wordmark'];
+  const names = ['logo', 'mark', 'icon', 'wordmark'];
   const images = art.querySelectorAll('img');
   const refresh = () => {
     const proof = select.value;
     art.dataset.proof = proof;
-    const sources = [mark(false, proof), mark(true, proof), wordmark(proof)];
+    const sources = [logo(proof), mark(false, proof), mark(true, proof), wordmark(proof)];
     images.forEach((img, i) => { img.src = image(sources[i]); });
   };
   root.querySelectorAll('.identity-files button').forEach((button, i) => {
@@ -150,6 +174,12 @@ export function mountIdentity() {
     }
     sizes.append(group);
   }
-  document.querySelector('.mast .name img').src = image(mark(true, 'poster', 24));
+  const compact = root.querySelector('.compact-logo');
+  compact.querySelector('img').src = image(smallLogo());
+  compact.onclick = () => save(compact.querySelector('img').src, 'logo-16');
+
+  // The header sits on the interface ground and follows the guide theme independently of the proof.
+  document.querySelector('.mast .name').innerHTML = logo('poster')
+    .replaceAll(ink, 'currentColor').replaceAll(paper, 'var(--ground-face)');
   document.querySelector('link[rel=icon]').href = image(mark(true, 'poster', 16));
 }
