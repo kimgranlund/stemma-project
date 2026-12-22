@@ -20,6 +20,7 @@
 // base (delta), and the digest of that font is taken here, off the page's main thread. A save that
 // cannot be read against the base answers { stale: true } and the page sends the whole font.
 
+import { collectionFiles } from './collectionFiles.js';
 import { subFS, eachFile } from './fs.js';
 import { loadProject, saveProject, exportTree, findProjectRoot, ensureGlyphIds, savedState, SAVE_TOKEN } from './project.js';
 import { modelDigest } from '../core/digest.js';
@@ -121,6 +122,7 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
   }
 
   return {
+    ...collectionFiles(rootFS, holding),
     settle: importer.settle,
     retryCopy: importer.retryCopy,
 

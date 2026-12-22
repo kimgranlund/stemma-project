@@ -23,6 +23,7 @@ The session and everything that talks to the model: the session tools, the CLI a
 | `images.js` | Images in the chat: a picture pasted, dropped or picked in the composer goes with the next message as a Messages API image block (docs/design/chat-images.md). |
 | `markdown.js` | A small, safe reader for the Markdown the model writes in chat replies: the GitHub-flavoured subset a reply uses. |
 | `module.json` | The folder's manifest: tier L4, may import core, measure, select, treatments, kernel, draw, workers, store, vocab, skills, pathops, diag, tools, reference, surfaces; runs in page, node; touches the DOM. |
+| `numeralRegistry.js` | Session access to pinned numeral collections (#794). |
 | `outlineTools.js` | The session's read-only tools about one glyph's outline across its masters: anatomy (its stems, endings and sides; the tag option goes through edit), cuts (what a cut through it … |
 | `pipeline.js` | Pipes, sequences and set algebra on the command line (docs/design/cli-ideas.md, section 2). |
 | `projectTools.js` | The session's project and skill tools: project, derive, skill and writeSkill. |

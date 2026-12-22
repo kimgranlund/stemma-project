@@ -44,9 +44,9 @@ export { plannedExportFiles } from './fileExport.js';
  * is told which were written, opened() that another project was opened, and loaded([[path, bytes]])
  * gets the images the opened project's layers trace over and returns the hashes it took. The chat's
  * images use it (src/agent/images.js, createImageShelf).
- * @param {{ store: any, session: any, download?: (bytes: Uint8Array, fileName: string) => unknown, now?: () => number, newSessionId?: () => string, attachments?: any }} services
+ * @param {{ store: any, session: any, download?: (bytes: Uint8Array, fileName: string) => unknown, now?: () => number, newSessionId?: () => string, attachments?: any, collectionContext?: (pin: { id: string, version: string, digest: string }) => any }} services
  */
-export function createFileService({ store, session, download = () => {}, now = () => Date.now(), newSessionId = () => globalThis.crypto.randomUUID().slice(0, 8), attachments = null }) {
+export function createFileService({ store, session, download = () => {}, now = () => Date.now(), newSessionId = () => globalThis.crypto.randomUUID().slice(0, 8), attachments = null, collectionContext }) {
   const hooks = { beforeSave: [], afterSave: [], beforeOpen: [], afterOpen: [], openEnded: [], dirty: [] }; // the parts below extend save, open and dirty, in this order
   const projectId = () => session.font.project?.manifest?.id ?? null;
   const saved = saveState({ store, session, now, newSessionId, attachments, hooks });
@@ -55,6 +55,7 @@ export function createFileService({ store, session, download = () => {}, now = (
   // Hook order matters: saved proposals, then feature code and traced images, then proof samples.
   // A saved export proposal is rebuilt by asking for the export again (exporting is made below, and called only on open).
   const kept = keepProposals({ session, store, now, hooks, exportFont: (req) => exporting.exportFont(req) });
+  session.numerals?.connect(store, collectionContext);
   keepReferences({ session, store, hooks });
   keepView({ session, store, hooks });
   const opening = openingTools({ store, session, now, newSessionId, attachments, hooks, saved, proof, projectId });

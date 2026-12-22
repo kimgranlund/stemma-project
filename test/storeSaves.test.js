@@ -579,6 +579,8 @@ test('a save that fails does not stop or fail the saves queued behind it', async
  */
 const LOCKED = ['save', 'load', 'readFiles', 'remove', 'copy', 'exportZip', 'syncLinked', 'importZip', 'importFiles'];
 const UNLOCKED = {
+  readCollection: 'holds the package digest lock outside projects/',
+  writeCollection: 'holds the same digest lock outside projects/',
   list: 'reads each stemma.json only; remembers nothing',
   storage: 'counts files; remembers nothing',
   freeStorage: 'takes each unfinished folder\'s lock itself, ifAvailable',
@@ -833,6 +835,7 @@ const FORGETS = {
   settle: 'awaits the import copy, whose files are the ones the import saved and remembers',
 };
 const WRITES_NONE = {
+  readCollection: 'reads outside projects/', writeCollection: 'writes only to collections/',
   freeStorage: 'removes only folders with no stemma.json, which no store holds',
   list: 'reads', storage: 'reads', digest: 'memory', readFiles: 'reads', exportZip: 'reads', exportFile: 'reads',
   compareSample: 'reads', ensureGlyphIds: 'memory', request: 'runs the others',

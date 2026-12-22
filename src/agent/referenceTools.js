@@ -164,16 +164,21 @@ function judgeFlow(layer, env, ref) {
 /** shared: the session's state and helpers, built by createSession in session.js. */
 export function referenceTools(shared) {
   const { s, inkOf, masterName } = shared;
-  /** @type {Map<string, any>} */
-  const cache = new Map();
+  // Each loaded set of project records owns its decoded images.
+  const caches = new WeakMap();
 
   async function referenceFor(hash, { invert = null, threshold = null } = {}) {
     const key = `${hash}|${invert}|${threshold}`;
-    if (cache.has(key)) return cache.get(key);
     const att = s.images?.get(hash);
     if (!att) throw new Error(`reference: no image sha256:${hash} in this chat or this project. Send it in the chat first.`);
+    const project = records();
+    const cache = caches.get(project) ?? new Map();
+    caches.set(project, cache);
+    const hit = cache.get(key);
+    if (hit?.att === att) return hit.value;
     const r = readReference(await decodeImage(att.bytes), { invert, threshold });
-    cache.set(key, r);
+    if (records() !== project || s.images?.get(hash) !== att) throw new Error('Stale reference image');
+    cache.set(key, { att, value: r });
     if (cache.size > CACHE_SIZE) cache.delete(cache.keys().next().value);
     return r;
   }
@@ -518,14 +523,13 @@ export function referenceTools(shared) {
     const att = s.images?.get(hash);
     if (!att) throw new Error(`reference specimen: no image sha256:${hash} in this chat or this project. Send it in the chat first.`);
     const id = input.id ?? `specimen-${hash.slice(0, 8)}`;
-    if (records().has(id) && input.replace !== true) throw new Error(`reference specimen: ${id} is already a record, with its labels and judgements; label it, pick another id, or pass replace: true to read it again from scratch`);
+    const project = records(), prior = project.get(id);
+    if (prior && input.replace !== true) throw new Error(`reference specimen: ${id} is already a record, with its labels and judgements; label it, pick another id, or pass replace: true to read it again from scratch`);
     const today = new Date().toISOString().slice(0, 10);
     const given = input.source ?? {};
     const source = { url: null, title: id, captured: today, how: 'image sent in the chat', licence: 'not stated', ...(given.url ? {} : { note: 'source not given; ask the person for the page address, designer and licence' }), ...given };
     const img = await decodeImage(att.bytes);
     const rec = ingestSpecimen(img, { id, source, hash: `sha256:${hash}` });
-    records().set(id, rec);
-    changed();
     // A lettering composition is a setting, but its shapes are what there is to label: shown too, after detail panels.
     const rank = (/** @type {any} */ p) => (p.tags.includes('lettering') ? 1.5 : SHOWN_KINDS.indexOf(p.kind));
     const eligible = rec.panels.filter((p) => SHOWN_KINDS.includes(p.kind) || p.tags.includes('lettering')).sort((a, b) => rank(a) - rank(b));
@@ -546,6 +550,10 @@ export function referenceTools(shared) {
       ...(rec.glyphs.some((g) => g.fused) ? { fused: rec.glyphs.filter((g) => g.fused).map((g) => g.id), fusedLabels: 'a fused glyph is one connected shape that may hold several letters (joined by swashes, or a word drawn in one stroke): label it with every character it holds, in reading order (up to 32)' } : {}),
       next: 'label: name each glyph shown (labels, by id; the lines list ids left to right), confirm or correct panel kinds, and give the judged scores (with their set) and any trait code cannot measure',
     };
+    // Publish the record and crops together, only while they still belong to this project.
+    if (records() !== project || project.get(id) !== prior || s.images?.get(hash) !== att) throw new Error('Stale specimen');
+    project.set(id, rec);
+    changed();
     return { toolContent: text, toolImages: crops.map((c) => ({ media_type: 'image/png', data: toBase64(c.png) })) };
   }
 
