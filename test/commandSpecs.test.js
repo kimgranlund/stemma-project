@@ -146,3 +146,17 @@ test('every CLI line the model tools spell, and every line derive records, uses 
   const full = 'derive set m-light --angle 9 --style "Light Italic" --swap n=v --overlap keep --off --styleMapStyleName italic --ps Sample-LightItalic';
   assert.deepEqual(unknownFlags('derive', full.slice('derive '.length)), []);
 });
+
+test('a flag whose value is missing is named, and nothing happens', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  await runCommand(s, 'edit setWidth width=590 --propose -- Wider');
+  const before = s.font;
+  for (const [line, flag] of [
+    ['accept $p1 --glyphs', '--glyphs'], ['accept $p1 --glyphs --except o', '--glyphs'], ['commit $p1 --except', '--except'],
+    ['cuts --at', '--at'], ['cuts --r --master Bold', '--r'], ['cuts n --master', '--master'],
+    ['tune t1 --glyph', '--glyph'], ['tune t1 --clear --depth 40', '--clear'], ['draw K --skeleton', '--skeleton'],
+  ]) await assert.rejects(runCommand(s, line), (/** @type {any} */ e) => e.message.endsWith(`${flag} needs a value`), line);
+  assert.equal(s.font, before);
+  assert.equal(s.state.proposals.size, 1, 'the proposal is still open');
+  assert.deepEqual((await runCommand(s, 'accept $p1 --glyphs n')).accepted, ['n']);
+});

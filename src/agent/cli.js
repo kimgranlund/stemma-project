@@ -90,6 +90,13 @@ function coerce(v) {
   return v;
 }
 
+/** The word after the flag at i, which must be a value: the line ending there, or another flag, is an error that names the flag. @param {string} cmd @param {ReturnType<typeof wordsOf>} read @param {number} i @returns {string} */
+function valueAfter(cmd, read, i) {
+  const value = read[i + 1];
+  if (!value || isFlag(value)) throw new Error(`${cmd}: ${read[i].text} needs a value`);
+  return value.text;
+}
+
 /** Parse "key=value key.sub=value" pairs, with comma lists for array arguments. */
 export function parseArgs(op, tokens) {
   const def = registry.get(op);
@@ -337,15 +344,14 @@ export const COMMAND_TABLE = {
     return { allMasters: session.state.allMasters };
   },
   accept({ session, t, rest, cmd }) {
-    const tokens = tokenize(rest);
-    const id = tokens[0]?.startsWith('$') ? tokens.shift() : undefined;
+    const read = wordsOf(rest);
+    const id = read[0]?.text.startsWith('$') ? read.shift()?.text : undefined;
     // An export is accepted by the person, here ("accept", never the model's "commit" spelling) or with the
     // Accept button: the file is written. "commit $p3" on an export is refused, so a replayed transcript never exports.
     if (cmd === 'accept' && id && session.state.exports.has(id)) return session.tools.project({ action: 'accept', id }, PERSON);
-    const flags = tokens;
     const opts = {};
-    for (let i = 0; i < flags.length; i++) if (flags[i] === '--glyphs') opts.glyphs = flags[++i].split(',');
-    else if (flags[i] === '--except') opts.exceptGlyphs = flags[++i].split(',');
+    for (let i = 0; i < read.length; i++) if (read[i].text === '--glyphs') opts.glyphs = valueAfter(cmd, read, i++).split(',');
+    else if (read[i].text === '--except') opts.exceptGlyphs = valueAfter(cmd, read, i++).split(',');
     // "accept" is the person's spelling: it can confirm anatomy tags. The model's "commit" cannot,
     // so a replayed transcript never confirms tags on the designer's behalf.
     if (cmd === 'accept') opts.byPerson = true;
@@ -386,13 +392,13 @@ export const COMMAND_TABLE = {
   },
   cuts({ t, rest }) {
     // cuts [glyph] [--master Bold] [--at 210,600] [--r 12]
-    const toks = tokenize(rest);
+    const read = wordsOf(rest), toks = read.map((w) => w.text);
     const opts = {};
     let glyph;
     for (let i = 0; i < toks.length; i++) {
-      if (toks[i] === '--master') opts.master = toks[++i];
-      else if (toks[i] === '--r') opts.r = Number(toks[++i]);
-      else if (toks[i] === '--at') { const [x, y] = toks[++i].split(',').map(Number); opts.at = { x, y }; }
+      if (toks[i] === '--master') opts.master = valueAfter('cuts', read, i++);
+      else if (toks[i] === '--r') opts.r = Number(valueAfter('cuts', read, i++));
+      else if (toks[i] === '--at') { const [x, y] = valueAfter('cuts', read, i++).split(',').map(Number); opts.at = { x, y }; }
       else glyph ??= toks[i];
     }
     return t.cuts(glyph, opts);
@@ -400,14 +406,14 @@ export const COMMAND_TABLE = {
   tune({ t, rest }) {
     // tune t1,t2 [--glyph T] --depth 40 [--clear aperture] [--preview] [-- why]
     const [body, why] = rest.split(/\s+--\s+/);
-    const toks = tokenize(body ?? '');
+    const read = wordsOf(body ?? ''), toks = read.map((w) => w.text);
     const set = {}, opts = why ? { why } : {};
     let clear = [], refs = [];
     for (let i = 0; i < toks.length; i++) {
       const tok = toks[i];
       if (tok === '--preview') opts.preview = true;
-      else if (tok === '--glyph') opts.glyph = toks[++i];
-      else if (tok === '--clear') clear = toks[++i].split(',');
+      else if (tok === '--glyph') opts.glyph = valueAfter('tune', read, i++);
+      else if (tok === '--clear') clear = valueAfter('tune', read, i++).split(',');
       else if (tok.startsWith('--')) { if (toks[i + 1] === undefined) throw new Error(`tune: ${tok} needs a value`); set[tok.slice(2)] = coerce(toks[++i]); }
       else if (/^\w+=/.test(tok)) set[tok.slice(0, tok.indexOf('='))] = coerce(tok.slice(tok.indexOf('=') + 1));
       else refs.push(...tok.split(','));
@@ -431,12 +437,12 @@ export const COMMAND_TABLE = {
     // draw K [--replace] [--propose] [--plan] [--skeleton '{...}'] [-- why]
     let [body, why] = rest.split(/\s+--\s+/);
     const opts = /** @type {Record<string, any>} */ ({ ...(why ? { why } : {}), ...(plan ? { plan } : {}) });
-    const toks = tokenize(body ?? '');
+    const read = wordsOf(body ?? ''), toks = read.map((w) => w.text);
     let target;
     for (let i = 0; i < toks.length; i++) {
       if (toks[i] === '--replace') opts.replace = true;
       else if (toks[i] === '--propose') opts.propose = true;
-      else if (toks[i] === '--skeleton') opts.skeleton = toks[++i];
+      else if (toks[i] === '--skeleton') opts.skeleton = valueAfter('draw', read, i++);
       else target ??= toks[i];
     }
     return t.draw(target, opts);
