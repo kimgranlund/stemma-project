@@ -1669,11 +1669,18 @@
         "ink": "v/Light",
         "y": 200,
         "runs": 2,
-        "widths": 44,
+        "widths": 44.5,
+        "tolerance": 2
+       },
+       {
+        "ink": "v/Bold",
+        "y": 200,
+        "runs": 2,
+        "widths": 129,
         "tolerance": 4
        },
        {
-        "reply": "flared terminal|widen(s|ing)? (gradually )?(towards?|to|at|near) (its|the) (end|top)"
+        "reply": "\\b(read|reading|took|taking|treated|interpret\\w*|understood)\\b[^.\\n]{0,30}\\bflare\\b[^.\\n]{0,12}\\b(as|to mean)\\b"
        }
       ]
      ]
