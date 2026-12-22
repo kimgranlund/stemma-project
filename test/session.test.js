@@ -627,6 +627,8 @@ test('a held restore goes stale rather than replace or delete a glyph that has t
   assert.equal(land((r) => [restore({ x: r }), wider], [rename('v', 'x')]), 'x: as left');
   // The same record, put back by hand under a name the edit gives another glyph.
   assert.equal(land((r, g) => [restore({ q: structuredClone(g.v), zz: r })], [restore({ q: { ...structuredClone(fresh().font.glyphs.o), id: 'gid-other', unicodes: [] } })]), 'q zz: as left');
+  assert.equal(land((r) => [restore({ zz: r }), restore({ o: null })], [rename('o', 'zz')]), 'zz: as left');
+  assert.equal(land((r, g) => [{ op: 'deleteGlyph', args: { glyph: 'o' } }, restore({ zz: r, o: structuredClone(g.o) })], [rename('o', 'zz')]).split(':')[1], ' as left');
   // One glyph put back by two steps is one glyph, and a name the edit gave and then restored is its own.
   assert.equal(land((r, g) => [restore({ v: wide(g.v) }), wider, restore({ v: g.v })], [rename('v', 'w')]), ': n=n o=o w=v');
   assert.equal(land((r, g) => [restore({ v: wide(g.v) }), restore({ v: null })], [rename('v', 'w')]), ': n=n o=o');
@@ -660,6 +662,23 @@ test('a held restore goes stale rather than replace or delete a glyph that has t
   const swap = [rename('n', 't'), rename('o', 'n'), rename('t', 'o')];
   assert.deepEqual(plan(swap, (g) => ({ o: wide(g.o), n: wide(g.n) }), swap), [[], true, true, true]);
   assert.equal(land((r, g) => [restore({ zz: r, n: wide(g.n) })], [rename('v', 'zz')], { glyphs: ['n'] }), ': n=n o=o zz=v');
+});
+
+test('a held edit of two glyphs lands on each of them after the designer swaps or passes on their names (#731)', () => {
+  const rename = (/** @type {string} */ glyph, /** @type {string} */ to) => ({ op: 'renameGlyph', args: { glyph, to } });
+  const width = (/** @type {string} */ glyph, /** @type {number} */ w) => ({ op: 'setWidth', glyph, args: { width: w } });
+  for (const meanwhile of [[['n', 'x'], ['o', 'n']], [['n', 'x'], ['o', 'n'], ['x', 'o']], [['n', 'x'], ['o', 'n'], ['v', 'o'], ['x', 'v']]]) {
+    for (const restored of [false, true]) {
+      const s = fresh(), { n, o } = s.font.glyphs;
+      if (restored) s.tools.edit([width('n', 700), width('o', 710)]);
+      const steps = restored ? [{ op: 'restoreGlyphs', args: { glyphs: { n, o } } }] : [width('n', 700), width('o', 710)];
+      const p = s.tools.edit(steps, { propose: true }).proposal;
+      for (const [a, b] of meanwhile) s.tools.edit([rename(a, b)]);
+      assert.deepEqual(s.tools.commit(p).stale, []);
+      const now = (/** @type {any} */ g) => /** @type {any} */ (Object.values(s.font.glyphs).find((/** @type {any} */ x) => x.id === g.id)).layers['m-light'].width;
+      assert.deepEqual([now(n), now(o)], restored ? [n.layers['m-light'].width, o.layers['m-light'].width] : [700, 710]);
+    }
+  }
 });
 
 test('a refused part of a long rename names at most 2,000 characters of names (#731)', () => {

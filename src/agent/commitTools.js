@@ -142,7 +142,8 @@ function unshownLoss(p, now, next, names) {
   return names.find((n) => {
     const id = glyphIdOf(now, n);
     if (!id || (was.has(id) && !shown.has(id))) return false; // no glyph, or one it showed going
-    if (glyphIdOf(next, n) === id) return p.after[n] && p.after[n].id !== id && next.glyphs[n] !== now.glyphs[n];
+    // It kept its place: drawn over where it changed and the glyph the proposal showed there is nowhere else, as one renamed since would be.
+    if (glyphIdOf(next, n) === id) return p.after[n] && !glyphNameOf(now, p.after[n].id) && next.glyphs[n] !== now.glyphs[n];
     return !was.has(id) || glyphIdOf(next, /** @type {string} */ (shown.get(id))) !== id;
   });
 }
