@@ -179,3 +179,17 @@ test('a bake is refused only when what it bakes draws from a profile that holds 
     assert.ok((/** @type {any} */ (await runCommand(s, 'edit bakeTreatments --glyph L -- Bake L'))).proposal);
   }
 });
+
+test('a held corner component follows its profile through a rename, and goes stale where another glyph has its name (#731)', () => {
+  const profile = '_corner.round', rename = (/** @type {string} */ glyph, /** @type {string} */ to) => ({ op: 'renameGlyph', args: { glyph, to } });
+  const attach = { op: 'attachTreatment', glyph: 'L', args: { type: 'cornerComponent', target: { node: 'n2' }, params: { source: profile } } };
+  const landed = (/** @type {any[]} */ since) => {
+    const s = session(), { id } = s.font.glyphs[profile], p = s.tools.edit([attach], { propose: true }).proposal;
+    for (const e of since) s.tools.edit([e], { why: 'Meanwhile' });
+    const { stale } = s.tools.commit(p), t = s.font.glyphs.L.layers['m-light'].treatments?.[0];
+    return [stale, t ? (s.font.glyphs[t.params.source]?.id ?? t.params.source) === id : null];
+  };
+  assert.deepEqual(landed([rename(profile, '_corner.x')]), [[], true]);
+  assert.deepEqual(landed([rename(profile, '_t'), rename('_corner.copy', profile), rename('_t', '_corner.copy')]), [[], true]);
+  assert.deepEqual(landed([{ op: 'deleteGlyph', args: { glyph: profile } }, rename('_corner.copy', profile)]), [['L'], null]);
+});
