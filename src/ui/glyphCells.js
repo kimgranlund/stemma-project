@@ -107,8 +107,7 @@ export function labelMark(label) {
 
 /**
  * A cell's markup. In the pane a cell is the drawing over the name; in the pane's list, and in the Grid, the code point
- * is shown too; a list's row holds the two in one line, which drops the code point where the name needs the room
- * (src/app.css). Pure: svg is the cell's own drawing (cellSvg).
+ * is shown too; a list's row holds the two in one line, which drops the code point in a narrow pane (src/app.css). Pure: svg is the cell's own drawing (cellSvg).
  * @param {{ name: string, glyph: { unicodes?: number[], label?: number }, svg: string, as: 'cell' | 'row' | 'grid' }} o @returns {string}
  */
 export function cellHtml({ name, glyph, svg, as }) {
