@@ -1,5 +1,7 @@
 # Ornamental numeral review 01
 
+Fifty numeral readings with their visual evidence, candidate sources and open classification questions.
+
 [Acquisition issue #788](https://github.com/kimgranlund/stemma-project/issues/788) · [Design spec](../../docs/design/ornamental-numerals.md) · [Source ledger](numeral-sources.csv) · [Full-size plate](numeral-plates.svg)
 
 On 22 December 2026 we selected 50 examples from 20 families to test the vocabulary in #787. Every mapping below is a proposed visual judgement. The underlying digit identity comes from the font. No reviewed benchmark labels, customer files or private screenshots are included.

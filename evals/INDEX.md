@@ -42,7 +42,7 @@ Eval cases. `geometric.json` holds requests with reference calls and assertions 
 |---|---|
 | `fab-figures.json` |  |
 | `numeral-plates.svg` |  |
-| `numeral-review.md` | [Acquisition issue #788](https://github.com/kimgranlund/stemma-project/issues/788) · [Design spec](../../docs/design/ornamental-numerals.md) · [Source ledger](numeral-sources.csv) … |
+| `numeral-review.md` | Fifty numeral readings with their visual evidence, candidate sources and open classification questions. |
 | `numeral-sources.csv` |  |
 
 <!-- end of generated part -->
