@@ -1,0 +1,138 @@
+{
+ "run": "2026-12-22T16:51:34.851Z",
+ "model": "claude-opus-5-6",
+ "git": "5e507fde",
+ "dirty": false,
+ "config": "a0614ce541c3",
+ "system": "a4b8eec2a8fc",
+ "tools": "3bbde5061011",
+ "skills": "ff49865f14af",
+ "casesFile": "evals/agent.json",
+ "cases": "4b1e3a1ddddb",
+ "effort": "medium",
+ "repeats": [
+  {
+   "repeat": 1,
+   "summary": {
+    "cases": 2,
+    "scored": 2,
+    "infraErrors": 0,
+    "passed": 2,
+    "byCategory": {
+     "skill": [
+      2,
+      2
+     ]
+    },
+    "askedWhenVague": "0/0",
+    "askedWhenClear": 1,
+    "fallbacks": 0,
+    "toolCalls": 19,
+    "toolErrors": 1,
+    "modelCalls": 12,
+    "medianSeconds": 13.5285,
+    "medianCost": 0.1830996,
+    "totalCost": 0.3661992,
+    "outputTokens": 2638
+   },
+   "records": [
+    {
+     "id": "lookup-scale-ball",
+     "category": "skill",
+     "turnsSent": 2,
+     "asked": true,
+     "calls": 13,
+     "toolErrors": 0,
+     "modelCalls": 8,
+     "usage": {
+      "input_tokens": 20,
+      "cache_creation_input_tokens": 28812,
+      "cache_read_input_tokens": 170687,
+      "output_tokens": 1765
+     },
+     "models": [
+      "claude-opus-5-6"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "The ball terminal on the 2 is **1.6 times the stroke** in diameter: 16 units across against a 10-unit stroke. I used the read-specimen skill, and the search returned only this one match.\n\n**Citation**\n- **Occurrence ID:** `example-two`\n- **Part:** `top`\n- **Source:** `synthetic-terminal`, release 1\n- **Collection:** `terminal-study`, version 1 (`sha256:a193678df7423450fd6115314755db70ccc5ab412cb12dd0a782404460d8474f`)\n- **Instance:** family `example`, style `regular`, with lining, tabular figures\n- **Basis:** the ball terminal is measured and accepted. Identifying the glyph as a 2 is a judged reading, also accepted.\n\nThe source name and its render engine are both labelled \"synthetic\", so this looks like a constructed example rather than a published typeface. I'd be careful about using 1.6 as a design precedent.\n\nYour font is unchanged.",
+      "I'll measure the 2 in both masters first and check how circles are added.The 2 now has one detached circle in both masters, centred at x 300, y 500 and sized at 1.6 times each master's own stem.\n\n| Master | Stem width | Circle diameter | Advance width | Right sidebearing |\n|---|---|---|---|---|\n| Light | 60 | 96 | 600 | 440 → 252 |\n| Bold | 100 | 160 | 600 | 400 → 220 |\n\n- **Unchanged:** the stems still measure 60 and 100, the advances are still 600, and no other glyph was edited. No glyph uses the 2 as a component in Light, the one master I checked for that.\n- **Sidebearings:** the right sidebearings shrank only because the circle extends further right than the stem.\n- **Clearance:** the circle sits clear of the stem, which ends at y 380. The circle's lowest point is y 452 in Light and y 420 in Bold.\n- **Check:** the outline and compatibility check gave no warnings.\n\nIt's a single undo step, labelled \"Add a detached ball to the 2 at 1.6 × each master's stem\".\n\nThe 1.6 ratio still comes from the `example-two` reference, which looks synthetic, so judge the ball's size by eye."
+     ],
+     "ms": 17124,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Add a detached ball to the 2 at 1.6 × each master's stem"
+     ],
+     "script": [
+      "# request: Use the read-specimen skill to look up the measured ball terminal on 2 in the installed collection. Tell me its diameter relative to the stroke and cite the occurrence ID. Leave the font alone.",
+      "glyph two",
+      "master Light",
+      "skill read-specimen",
+      "help lookupReference",
+      "# lookupReference",
+      "# lookupReference",
+      "# end of request",
+      "# request: Now apply that ratio to my 2 as a study. Measure the vertical stem width separately in Light and Bold. In both masters add a single detached circle centred at x 300, y 500, using that master's stem width to scale its diameter. Keep the stems, advances and other glyphs intact. Make the edit in one undo step.",
+      "status",
+      "anatomy two",
+      "metrics two",
+      "uses two",
+      "help addEllipse",
+      "edit [{\"op\":\"addEllipse\",\"glyph\":\"two\",\"args\":{\"cx\":300,\"cy\":500,\"rx\":{\"Light\":48,\"Bold\":80},\"ry\":{\"Light\":48,\"Bold\":80}}}] --glyph two --master Light -- Add a detached ball to the 2 at 1.6 × each master's stem",
+      "check two",
+      "metrics two",
+      "anatomy two",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "lookup-no-example",
+     "category": "skill",
+     "turnsSent": 1,
+     "asked": true,
+     "calls": 6,
+     "toolErrors": 1,
+     "modelCalls": 4,
+     "usage": {
+      "input_tokens": 10,
+      "cache_creation_input_tokens": 24302,
+      "cache_read_input_tokens": 68059,
+      "output_tokens": 873
+     },
+     "models": [
+      "claude-opus-5-6"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "The exact search found nothing. I'll check whether a 5 exists at all, and which digits do have a ball.I left your 2 unchanged, because the installed references have no measured ball on a 5.\n\nUsing the read-specimen skill, I searched the installed collection, `terminal-study` version 1, in two ways:\n- **5 with a ball terminal:** no confirmed match.\n- **Any 5 at all:** no confirmed match either, so the digit itself is missing, not just its ball.\n\n**What's missing:** a confirmed 5 with a measured ball, meaning the ball's diameter relative to its stroke. I would multiply that ratio by your 2's stroke width in Light and Bold to size the ball. A ball on another digit wouldn't tell us about the 5, so I haven't substituted one.\n\nTo go ahead, you could do either of these:\n- **Add a reference:** send me a specimen page image that shows a 5 with a ball, plus its source and licence if you have them. I can read it into a record, then check whether it gives a usable ball measurement.\n- **Set the size yourself:** give me a ball diameter, or a ratio to the stroke, and I'll use that instead of a reference."
+     ],
+     "ms": 9933,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "# request: Use the read-specimen skill to look up a measured ball on 5 in the installed references. Only if that exact digit has a measured example, draw its ball above the stem of my 2. Otherwise explain what is missing and leave everything unchanged.",
+      "glyph two",
+      "master Light",
+      "skill read-specimen",
+      "status",
+      "help lookupReference",
+      "# lookupReference",
+      "# lookupReference",
+      "# lookupReference",
+      "# end of request"
+     ],
+     "unknownWords": []
+    }
+   ]
+  }
+ ]
+}
