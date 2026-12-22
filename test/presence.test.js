@@ -186,6 +186,70 @@ test("an undone step of the person's that the answer redoes is marked; one it pu
   assert.deepEqual(marked(s), [], 'undone and redone again');
 });
 
+const undo = ['history', { action: 'undo' }], redo = ['history', { action: 'redo' }];
+const card = { fromCard: true };
+
+test("a step of the person's that one answer undid and a card's answer redid is not marked: the glyph is back where it began", async () => {
+  const s = fresh();
+  await runCommand(s, 'edit setWidth width=590 -- Mine');
+  await chatOf(s, [[undo], []]).send('take it back, and ask');
+  assert.deepEqual(marked(s), [idOf(s, 'n')]);
+  await chatOf(s, [[redo], []]).send('Answer to $q1: 1. Keep it', card);
+  assert.deepEqual(marked(s), []);
+  await chatOf(s, [[undo], []]).send('Answer to $q2: 1. No, without', card);
+  assert.deepEqual(marked(s), [idOf(s, 'n')], 'undone once more, it is changed again');
+});
+
+test("the other way round, and an answer's own step that a card's answer undoes, leave no mark either", async () => {
+  const s = fresh();
+  await runCommand(s, 'edit setWidth width=590 -- Mine');
+  s.tools.history('undo');
+  await chatOf(s, [[redo], []]).send('bring it back, and ask');
+  await chatOf(s, [[undo], []]).send('Answer to $q1: 1. Without', card);
+  assert.deepEqual(marked(s), [], 'redone, then undone');
+  await chatOf(s, [[edit('o', 610, 'B')], []]).send('widen, and ask');
+  await chatOf(s, [[undo], []]).send('Answer to $q2: 1. No', card);
+  assert.deepEqual(marked(s), [], 'made, then undone');
+  /** @type {any} */
+  let during = null;
+  await chatOf(s, [[redo], []], (i) => { if (i === 1) during = turnMarks(s.state).of(idOf(s, 'o')); }).send('Answer to $q3: 1. Yes after all', card);
+  assert.equal(during, 'running', 'made, undone, then redone: by the answer that runs');
+  assert.deepEqual(marked(s), [idOf(s, 'o')]);
+});
+
+test("a card's answer is measured from where the person left the step, not from the request", async () => {
+  const s = fresh();
+  await runCommand(s, 'edit setWidth width=590 -- Mine');
+  await chatOf(s, [[]]).send('look, and ask');
+  s.tools.history('undo');
+  await chatOf(s, [[redo], []]).send('Answer to $q1: 1. Keep it', card);
+  assert.deepEqual(marked(s), [idOf(s, 'n')], 'the person undid it since, and the answer put it back');
+  await chatOf(s, [[]]).send('look again, and ask');
+  s.tools.edit([{ op: 'setWidth', glyph: 'o', args: { width: 640 } }], { why: 'Mine too' });
+  await chatOf(s, [[undo], []]).send('Answer to $q2: 1. No', card);
+  assert.deepEqual(marked(s), [idOf(s, 'o')], 'the person made it since, and the answer undid it');
+});
+
+test('a step the answer redid, or undid, is marked again once the person has moved it away and back', async () => {
+  const s = fresh();
+  await runCommand(s, 'edit setWidth width=590 -- Mine');
+  s.tools.history('undo');
+  await chatOf(s, [[redo], []]).send('bring it back');
+  s.tools.history('undo');
+  assert.deepEqual(marked(s), []);
+  s.tools.history('redo');
+  assert.deepEqual(marked(s), [idOf(s, 'n')], 'redone by the answer');
+  await chatOf(s, [[undo], []]).send('take it back');
+  s.tools.history('redo');
+  assert.deepEqual(marked(s), []);
+  s.tools.history('undo');
+  assert.deepEqual(marked(s), [idOf(s, 'n')], 'undone by the answer');
+  await chatOf(s, [[]]).send('next');
+  s.tools.history('redo');
+  s.tools.history('undo');
+  assert.deepEqual(marked(s), [], 'not after the next request');
+});
+
 test("a listener that throws as the answer ends does not leave the chat busy", async () => {
   const s = fresh();
   s.subscribe((/** @type {string} */ why) => { if (why === 'turn' && !s.state.turnRunning) throw new Error('listener'); });
@@ -215,7 +279,7 @@ test('a font that opens drops the steps the last answer redid', async () => {
   await chatOf(s, [[['history', { action: 'redo' }]], []]).send('bring it back');
   assert.equal(s.state.turnRedid.length, 1);
   s.loadFont(structuredClone(s.font));
-  assert.deepEqual(s.state.turnRedid, []);
+  assert.deepEqual([s.state.turnRedid, s.state.turnMoved], [[], []]);
   assert.deepEqual(marked(s), []);
 });
 
@@ -233,4 +297,30 @@ test('a new step costs its own glyphs, not those of the answer before it, at 50,
   }
   const ms = times.sort((a, b) => a - b)[20];
   assert.ok(ms < 1, `${ms.toFixed(2)} ms after a small step`);
+});
+
+test('asking for a cell\'s mark costs the same after 50 steps as after 5,000', () => {
+  const reads = (/** @type {number} */ steps) => {
+    let asked = 0;
+    // Every lookup a mark makes is a Map's or a Set's has: counted, so a slow machine does not fail this.
+    const state = { turns: 1, marksFrom: 1, undoStack: Array.from({ length: steps }, (_, i) => ({ label: 's', turn: 1, glyphs: { a: { before: null, after: { id: `i${i}` } } } })) };
+    const m = turnMarks(state);
+    const was = [Set.prototype.has, Map.prototype.has];
+    Set.prototype.has = function (v) { asked++; return was[0].call(this, v); };
+    Map.prototype.has = function (v) { asked++; return was[1].call(this, v); };
+    try { m.of('no such glyph'); } finally { [Set.prototype.has, Map.prototype.has] = was; }
+    return asked;
+  };
+  assert.ok(reads(50) > 0, 'the lookups are counted');
+  assert.equal(reads(5000), reads(50));
+});
+
+test('a glyph that two steps changed keeps its mark until both are undone', async () => {
+  const s = fresh();
+  await chatOf(s, [[edit('o', 610, 'A'), edit('o', 620, 'B')], []]).send('widen');
+  assert.deepEqual(marked(s), [idOf(s, 'o')]);
+  s.tools.history('undo');
+  assert.deepEqual(marked(s), [idOf(s, 'o')]);
+  s.tools.history('undo');
+  assert.deepEqual(marked(s), []);
 });

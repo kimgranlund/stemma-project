@@ -104,6 +104,8 @@ async function turnLine(browser, scheme) {
     turnEvents([{ type: 'text', text: 'Nothing to change.' }]),
     turnEvents([{ type: 'tool_use', id: 't3', name: 'history', input: { action: 'undo' } }], { stopReason: 'tool_use' }),
     turnEvents([{ type: 'text', text: 'Taken back.' }]),
+    turnEvents([{ type: 'tool_use', id: 't4', name: 'history', input: { action: 'redo' } }], { stopReason: 'tool_use' }),
+    turnEvents([{ type: 'text', text: 'Brought back.' }]),
   ];
   await page.route('**/api/messages', (r) => r.fulfill({ contentType: 'text/event-stream', body: toSSE(answers.shift()) }));
   await page.goto(url);
@@ -141,6 +143,10 @@ async function turnLine(browser, scheme) {
   check(/^The agent undid "/.test(await last.innerText()), `${scheme}: an answer that only undid a step says so (${await last.innerText()})`);
   await page.evaluate(() => stemma.run('redo'));
   check(await last.isHidden(), `${scheme}: once that step is redone the line goes`);
+  await page.evaluate(() => stemma.run('undo'));
+  check(await last.isVisible(), `${scheme}: undone again, the line is back`);
+  await send('bring that back', 'Brought back.');
+  check(await row.count() === 3 && /^The agent redid "/.test(await row.last().innerText()), `${scheme}: an answer that only redid a step says so (${await row.last().innerText()})`);
   check(!errors.length, `${scheme}: no page errors ${errors.join('; ')}`);
   await context.close();
 }

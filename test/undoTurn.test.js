@@ -228,7 +228,28 @@ test('a step the agent undid and redid in the same answer is not called undone',
   const s = fresh();
   await runCommand(s, 'edit setWidth width=590 -- Mine');
   await chatOf(s, [[['history', { action: 'undo' }], ['history', { action: 'redo' }], edit(610, 'A')], []]).send('look');
-  assert.deepEqual(turnState(s.state, 1), { applied: 1, undone: 0, undid: [] });
+  assert.deepEqual(turnState(s.state, 1), { applied: 1, undone: 0, undid: [], redid: [] });
+});
+
+test("the chat's line names a step the agent redid, for as long as it is applied", async () => {
+  const says = (/** @type {any} */ s, turn = 1) => { const l = turnLine(turnState(s.state, turn)); return [l.text, l.button, l.note]; };
+  const redo = ['history', { action: 'redo' }];
+  const s = fresh();
+  await runCommand(s, 'edit setWidth width=590 -- Mine');
+  await runCommand(s, 'undo');
+  await chatOf(s, [[redo, edit(610, 'A')], []]).send('bring it back, and tighten');
+  assert.deepEqual(says(s), ['1 edit', 'Undo', 'The agent also redid "Mine", which stays applied.']);
+  s.undoTurn('undo', 1);
+  assert.equal(widthOf(s), 590, 'undoing the answer leaves it, as the line said');
+  const only = fresh();
+  await runCommand(only, 'edit setWidth width=590 -- Mine');
+  await runCommand(only, 'undo');
+  await chatOf(only, [[redo], []]).send('bring it back');
+  assert.deepEqual(says(only), ['The agent redid "Mine"', '', '']);
+  await runCommand(only, 'undo');
+  assert.deepEqual(says(only), ['No edits left to undo', '', '']);
+  await runCommand(only, 'redo');
+  assert.deepEqual(says(only), ['The agent redid "Mine"', '', ''], 'back as the answer left it');
 });
 
 test('undo and redo with nothing to take, and what they tell the app', async () => {
