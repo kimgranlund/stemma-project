@@ -571,6 +571,11 @@ test('a held step means the glyphs it was shown with, whichever operation gave o
   assert.equal(land([restore({ o: null }, ['v'])], [['o', 'zero']]), 'v=v n=n');
   const other = fresh(), mine = { ...structuredClone(other.font.glyphs.o), id: 'gid-other' };
   assert.equal(land([restore({ o: mine }, ['v', 'o'])], [['o', 'zero']], other), 'v=v o=new n=n zero=o');
+  assert.equal(land([restore({ n: null }), restore({}, ['n', 'o'])], [['n', 'zero'], ['v', 'n']]), 'o=o n=v');
+  // No glyph is lost: one renamed there and back, and one in a batch whose find matches only the name given since.
+  assert.equal(land([rename('o', 'oh'), rename('oh', 'o')], [['o', 'zero']]), 'n=n o=o v=v');
+  assert.equal(land([batch(['n', 'o'], 'o', 'x')], [['n', 'no']]), 'no=n x=o v=v');
+  assert.equal(land([batch(['n'], 'o', 'x')], [['n', 'no']]), 'no=n o=o v=v');
   // The glyph in view, not the font's first, is kept in view through a batch rename and a chain of renames.
   for (const steps of [[batch(['o'], 'o', 'oh')], [rename('o', 'x'), rename('x', 'oh')]]) {
     const s = createSession({ font: createSampleFont(), glyph: 'o' });
@@ -593,4 +598,17 @@ test('a refused part of a long rename names at most 2,000 characters of names (#
   s.state.font = { ...s.font, glyphs: { ...s.font.glyphs, ...Object.fromEntries(names.map((g, i) => [g, { ...n, id: `gid${i}`, name: g, unicodes: [] }])) } };
   const p = s.tools.edit([{ op: 'renameGlyphs', args: { glyphs: names, find: '', replace: '.alt' } }], { propose: true }).proposal;
   assert.throws(() => s.tools.commit(p, { glyphs: names }), (/** @type {any} */ e) => /renames g.* and \d+ more: accept both names/.test(e.message) && e.message.length < 2300);
+});
+
+test('two glyphs with one id: an edit leaves the one in view in view, and a rename is rounded against itself (#731)', () => {
+  const s = fresh(), n = s.font.glyphs.n;
+  s.state.font = { ...s.font, glyphs: { ...s.font.glyphs, zz: { ...structuredClone(n), name: 'zz', unicodes: [] } } };
+  s.tools.edit([{ op: 'setWidth', glyph: 'v', args: { width: 640 } }], { why: 'Wide' });
+  assert.equal(s.state.glyph, 'n');
+  // Rounding leaves a coordinate the edit did not change: n's 10.4 is kept, though zz has 10 there.
+  const off = structuredClone(n);
+  off.layers['m-light'].paths[0].points[0].x = 10.4;
+  s.state.font = { ...s.font, glyphs: { ...s.font.glyphs, n: off } };
+  s.tools.edit([{ op: 'renameGlyph', args: { glyph: 'n', to: 'en' } }], { why: 'Name' });
+  assert.deepEqual([s.state.glyph, s.font.glyphs.en.layers['m-light'].paths[0].points[0].x], ['en', 10.4]);
 });
