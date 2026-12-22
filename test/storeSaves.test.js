@@ -933,3 +933,24 @@ test('a copy that fails part way is taken away under its own folder\'s lock (sto
   assert.deepEqual((await root.list('projects')).filter((p) => !p.includes(projectId)), [], 'the half-made copy is gone');
   assert.deepEqual(unheld, [], 'and it was taken away under its lock');
 });
+
+test('a folder where two glyphs have one glyph id opens with two, says so, and keeps them from the next save on (#731)', async () => {
+  const root = createMemoryFS();
+  const font = createSampleFont();
+  for (const g of Object.values(font.glyphs)) g.id = `01MADJC70GSD1TRYG0AA8X000${Object.keys(font.glyphs).indexOf(g.name)}`;
+  // As a .glif copied in another editor: zz has n's lib, id and all.
+  font.glyphs.zz = { ...structuredClone(font.glyphs.n), name: 'zz', unicodes: [] };
+  const { projectId } = await createProjectStore(root, { locks: null }).save({ font });
+  const ids = (/** @type {any} */ f) => Object.fromEntries(Object.values(f.glyphs).map((/** @type {any} */ g) => [g.name, g.id]));
+  const p = page(root);
+  const opened = await p.client.load({ projectId });
+  const first = ids(opened.font);
+  assert.equal(first.n, font.glyphs.n.id, 'the first in glyph order keeps it');
+  assert.equal(new Set(Object.values(first)).size, 4);
+  assert.match(opened.report.problems.map((/** @type {any} */ q) => q.problem).join('\n'), /^1 glyph had the Stemma glyph id of another glyph: zz had n's$/m);
+  // An edit of another glyph: the save writes the new id too, though zz itself did not change.
+  await p.client.save({ font: wider(opened.font, 'o') });
+  const back = await createProjectStore(root, { locks: null }).load({ projectId });
+  assert.deepEqual(ids(back.font), first, 'the folder holds the ids the page has');
+  assert.deepEqual(back.report.problems.filter((/** @type {any} */ q) => /glyph id/.test(q.problem)), []);
+});

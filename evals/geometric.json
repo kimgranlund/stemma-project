@@ -3067,6 +3067,33 @@
    ]
   },
   {
+   "id": "glyph-restore-gives-copies-their-own-id",
+   "category": "glyph",
+   "request": "Put one glyph record back twice, as bar.a and bar.b, find the points of bar.a in Light, then delete bar.a: the set is empty, and does not go over to bar.b.",
+   "glyph": "n",
+   "calls": [
+    "propose [{\"op\":\"restoreGlyphs\",\"args\":{\"glyphs\":{\"bar.a\":{\"id\":\"01MADJC70GSD1TRYG0AA8X0001\",\"unicodes\":[],\"layers\":{\"m-light\":{\"width\":180,\"paths\":[{\"id\":\"p1\",\"closed\":true,\"points\":[{\"id\":\"n1\",\"kind\":\"node\",\"type\":\"corner\",\"x\":50,\"y\":0},{\"id\":\"n2\",\"kind\":\"node\",\"type\":\"corner\",\"x\":130,\"y\":0},{\"id\":\"n3\",\"kind\":\"node\",\"type\":\"corner\",\"x\":130,\"y\":500},{\"id\":\"n4\",\"kind\":\"node\",\"type\":\"corner\",\"x\":50,\"y\":500}]}]},\"m-bold\":{\"width\":180,\"paths\":[{\"id\":\"p1\",\"closed\":true,\"points\":[{\"id\":\"n1\",\"kind\":\"node\",\"type\":\"corner\",\"x\":50,\"y\":0},{\"id\":\"n2\",\"kind\":\"node\",\"type\":\"corner\",\"x\":130,\"y\":0},{\"id\":\"n3\",\"kind\":\"node\",\"type\":\"corner\",\"x\":130,\"y\":500},{\"id\":\"n4\",\"kind\":\"node\",\"type\":\"corner\",\"x\":50,\"y\":500}]}]}}},\"bar.b\":{\"id\":\"01MADJC70GSD1TRYG0AA8X0001\",\"unicodes\":[],\"layers\":{\"m-light\":{\"width\":180,\"paths\":[{\"id\":\"p1\",\"closed\":true,\"points\":[{\"id\":\"n1\",\"kind\":\"node\",\"type\":\"corner\",\"x\":50,\"y\":0},{\"id\":\"n2\",\"kind\":\"node\",\"type\":\"corner\",\"x\":130,\"y\":0},{\"id\":\"n3\",\"kind\":\"node\",\"type\":\"corner\",\"x\":130,\"y\":500},{\"id\":\"n4\",\"kind\":\"node\",\"type\":\"corner\",\"x\":50,\"y\":500}]}]},\"m-bold\":{\"width\":180,\"paths\":[{\"id\":\"p1\",\"closed\":true,\"points\":[{\"id\":\"n1\",\"kind\":\"node\",\"type\":\"corner\",\"x\":50,\"y\":0},{\"id\":\"n2\",\"kind\":\"node\",\"type\":\"corner\",\"x\":130,\"y\":0},{\"id\":\"n3\",\"kind\":\"node\",\"type\":\"corner\",\"x\":130,\"y\":500},{\"id\":\"n4\",\"kind\":\"node\",\"type\":\"corner\",\"x\":50,\"y\":500}]}]}}}}}}]",
+    "accept",
+    "find 'bar.a/Light >> node' --as $a",
+    "edit deleteGlyph glyph=bar.a -- Delete the first copy",
+    "inspect $a"
+   ],
+   "expect": [
+    {
+     "glyph": "bar.a",
+     "exists": false
+    },
+    {
+     "pathCount": "bar.b/Light",
+     "equals": 1
+    },
+    {
+     "result": "count",
+     "equals": 0
+    }
+   ]
+  },
+  {
    "id": "glyph-set-unicodes",
    "category": "glyph",
    "request": "Give the n the code points U+006E and U+0272.",
