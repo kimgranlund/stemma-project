@@ -148,7 +148,7 @@ function followSteps(p, font, renamedSince, gone, wanted) {
       if (absent.length) {
         // One the edit takes away again is asked for only where what it shows still names it.
         // Without a kerning step on a record that takes a glyph's name, what an earlier one did to that glyph would stay.
-        const at = absent.find((n) => (kerning ? p.argGlyphIds?.[n] || kernedNames(p.masters?.after ?? []).has(last(n)) : by && p.after[last(by)] && (p.after[last(n)] || st.op === 'addComponent')));
+        const at = absent.find((n) => (kerning ? kernedNames(p.masters?.after ?? []).has(last(n)) : by && p.after[last(by)] && (p.after[last(n)] || st.op === 'addComponent')));
         if (at) throw Object.assign(taken(at), { needs: { name: last(at), at, by: kerning ? null : by } });
         const others = st.args.glyphs?.filter((/** @type {string} */ n) => !absent.includes(n)); // a kerning group's
         if (!others?.length) return drop(gets);
@@ -364,9 +364,12 @@ const NAMES = 110;
 /** A list of names, capped in number and in length. @param {string[]} list */
 const someNames = (list) => nameList(list, NAMES);
 
-/** What the masters' kerning and groups say of one glyph by name: its pairs with their values, and the groups it is in. @param {any[]} masters @param {string} name @returns {string} */
-const kerningOf = (masters, name) => JSON.stringify(masters.map((m) => [
-  Object.entries(m.kerning ?? {}).flatMap(([a, row]) => Object.entries(row).filter(([b]) => a === name || b === name).map(([b, v]) => `${a} ${b} ${v}`)).sort(),
+/** The kerning groups one glyph is in by name, each with its master. @param {any[]} masters @param {string} name @returns {string[]} */
+const groupsOf = (masters, name) => masters.flatMap((m) => Object.keys(m.groups ?? {}).filter((k) => m.groups[k].includes(name)).map((k) => `${m.id} ${k}`));
+
+/** What the masters' kerning and groups say of one glyph by name: its pairs with their values, and the groups it is in. @param {any[]} masters @param {string} name @param {(glyph: string) => string | undefined} [as] the name to give each glyph of a pair, or none to pass the pair over @returns {string} */
+const kerningOf = (masters, name, as = (n) => n) => JSON.stringify(masters.map((m) => [
+  Object.entries(m.kerning ?? {}).flatMap(([a, row]) => Object.entries(row).filter(([b]) => (a === name || b === name) && as(a) && as(b)).map(([b, v]) => `${as(a)} ${as(b)} ${v}`)).sort(),
   Object.keys(m.groups ?? {}).filter((k) => m.groups[k].includes(name)).sort(),
 ]));
 
@@ -518,6 +521,28 @@ export function commitTools(shared) {
           // It names every glyph as it was, so one left out that has another name now would give its kerning away too.
           const away = byName ? Object.keys(p.after).filter((n) => !left.has(n) && !wanted(n) && glyphNamed(s.font, n) && glyphIdOf(s.font, n) !== p.before[n]?.id) : [];
           const at = mastersAfter && [...left, ...away].find((n) => differs(s.font.masters, mastersAfter, n) && (byName || differs(p.masters.before, p.masters.after, n)));
+          // The kerning goes with a glyph renamed since, and with the name of one drawn over another, so it has to be what the proposal showed for
+          // that glyph: none where it showed it gone. It is not where a later step that drew over it, or took the kerning off again, does not reach it now.
+          const unkerned = (/** @type {string} */ n) => kerningOf(mastersAfter, n) === kerningOf(mastersAfter, '');
+          // A pair takes the names the edit gives its glyphs, stays under a name drawn over, and goes with either of its glyphs.
+          const moves = namingOf(r.results);
+          const landsAs = (/** @type {string} */ n) => { const to = moves.reduce((k, { renamed }) => renamed[k] ?? k, n); return glyphNamed(s.font, n) && !glyphNamed(r.font, to) ? undefined : to; };
+          const wrong = (/** @type {string} */ now, /** @type {string} */ was, /** @type {string | undefined} */ to) => {
+            if (kerningOf(s.font.masters, now, landsAs) === kerningOf(mastersAfter, now)) return false;
+            if (!to) return !unkerned(now);
+            if (!p.masters || !differs(p.masters.before, p.masters.after, was) && was === to) return true;
+            const showed = groupsOf(p.masters.after, to), had = groupsOf(s.font.masters, now);
+            return groupsOf(mastersAfter, now).some((k) => !had.includes(k) && !showed.includes(k));
+          };
+          const drawnTo = (/** @type {string} */ n, /** @type {string} */ id) => (p.before[n] ? Object.keys(p.after).find((k) => p.after[k]?.id === id) : n);
+          // One left out as well, whose name is asked for with it (at), is that refusal's.
+          const strayed = mastersAfter && [...renamedSince].find(([n, { now, id }]) => now !== at && glyphNameOf(r.font, id) === now && wrong(now, n, drawnTo(n, id)))?.[0];
+          const took = mastersAfter && Object.keys(p.after).find((n) => {
+            const was = glyphIdOf(s.font, n);
+            return was && glyphNamed(r.font, n) && glyphIdOf(r.font, n) !== was && was !== p.before[n]?.id && !unkerned(n) && wrong(n, n, n);
+          });
+          const stray = strayed || took;
+          if (stray) throw Object.assign(taken(stray), glyphs || exceptGlyphs ? { needs: { name: stray, at: stray, again: true } } : {});
           if (at) throw Object.assign(taken(at), { needs: { name: at, at, again: away.includes(at) } });
           meta = metaDiff(s.font, r.font);
           // A designspace preview the person saw no longer says what would land (#88): not accepted silently.
@@ -531,7 +556,9 @@ export function commitTools(shared) {
           // Where its name is another glyph's now, picking it too would go stale until that one has another name. One of a range can be left out with another's name taken.
           const { name, at, by, again } = err.needs ?? {}, free = `and ${at} is another glyph's name now.`, inUse = at && glyphNamed(s.font, at);
           if (by) throw refuse(`was not accepted: ${both(by, follow(by))} uses ${both(name)}, which this selection leaves out${inUse ? `, ${free} Leave ${by} out, or rename that glyph and pick ${name} too` : `. Include ${both(name)}, or revise your selection`}.`, { code: 'component-broken' });
-          if (name) throw refuse(`also changes the kerning of ${again ? both(name, follow(name)) : both(name)}, which you left out${!inUse ? ': accept it too, or reject the proposal' : `, ${free} ${again ? 'Reject the proposal and make the edit again' : `Rename that glyph and accept ${name} too, or reject the proposal`}`}.`);
+          const whose = name && `also changes the kerning of ${again ? both(name, follow(name)) : both(name)}${wanted(name) ? '' : ', which you left out'}`;
+          if (again) throw refuse(`${whose}${inUse ? `, ${free} Reject` : ': reject'} the proposal and make the edit again.`);
+          if (name) throw refuse(`${whose}${inUse ? `, ${free} Rename that glyph and accept ${name} too, or reject the proposal` : ': accept it too, or reject the proposal'}.`);
           stale.push(...names, ...(p.masters ? [p.meta ? '(masters)' : 'kerning'] : []), ...(p.meta ? p.meta.keys.map((k) => `(${k})`) : []));
           names = []; order = null; mastersAfter = null; meta = null;
         }

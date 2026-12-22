@@ -835,7 +835,7 @@ test('a record left out of a part touches no glyph the designer has renamed to i
 });
 
 test('a part never lands, or says, a name that neither the font nor the held edit has (#731)', () => {
-  const { width, rename, drop, kern, group, place, restore, range, make } = heldSteps;
+  const { width, rename, drop, kern, group, place, batch, restore, range, make } = heldSteps;
   const rec = (/** @type {any} */ g) => ({ ...structuredClone(g), id: `r-${g.name}`, unicodes: [] });
   const link = { op: 'setMetricsKey', args: { glyph: 'n', side: 'left', key: { glyph: 'x' } } }, rule = { op: 'setAlternates', args: { defaults: ['n'], alternates: ['x'] } };
   const { n, o, v } = fresh().font.glyphs, on = width('n', 610);
@@ -892,15 +892,51 @@ test('a part never lands, or says, a name that neither the font nor the held edi
   assert.equal(tried([restore({ x: rec(o) }), place('n', 'x'), drop('n'), width('v', 510)], [make('x')], { glyphs: ['n', 'v'] }), 'n,v|');
   // A kerning step before the record that is left out: refused where it is about the glyph the record replaces, now called o, and not where it is about the one that has its name.
   const traded = [rename('v', 't'), rename('o', 'v'), rename('t', 'o')];
-  assert.match(tried([group('v', 'o'), restore({ v: rec(o) }), on], traded, { glyphs: ['n'] }), /also changes the kerning of v, which you left out, and v is another/);
+  assert.match(tried([group('v', 'o'), restore({ v: rec(o) }), on], traded, { glyphs: ['n'] }), /also changes the kerning of v \(now o\), which you left out, and v is another/);
   assert.equal(heldThenLanded([kern('n', 'o'), restore({ v: rec(o) }), on], traded, { glyphs: ['n'] }).kerning.n.v, -33);
-  // A kerning step dropped with the record that is left out would leave what an earlier one did to the glyph the record replaced.
+  // A later step that is dropped with the record left out would have taken the kerning of the glyph under it away: whatever that step is, the
+  // kerning would stay on that glyph, which has another name now.
   const ungroup = { op: 'setKerningGroup', args: { glyphs: ['o'], side: 'left', group: null } }, unpair = { op: 'deleteKerningPair', args: { first: 'o', second: 'v' } };
-  for (const [first, back] of [[group('o'), ungroup], [group('o'), { ...ungroup, args: { ...ungroup.args, glyphs: ['o', 'v'] } }], [kern('o', 'v'), unpair]]) {
-    for (const since of [[rename('n', 't'), rename('o', 'n'), rename('t', 'o')], [rename('o', 'q'), rename('n', 'o')]]) {
-      assert.match(tried([first, restore({ o: rec(n) }), back, width('v', 700)], since, { glyphs: ['v'] }), /also changes the kerning of o, which you left out, and o is another/);
+  for (const first of [group('o'), kern('o', 'v')]) {
+    for (const back of [drop('o'), rename('o', 'B'), batch('o'), restore({ o: null }), first.op === 'setKerningGroup' ? ungroup : unpair]) {
+      for (const since of [[rename('n', 't'), rename('o', 'n'), rename('t', 'o')], [rename('o', 'q'), rename('n', 'o')]]) {
+        const says = tried([first, restore({ o: rec(n) }), back, width('v', 700)], since, { glyphs: ['v'] });
+        assert.match(says, /also changes the kerning of o \(now [nq]\), which you left out, and o is another glyph's name now\. Reject the proposal and make the edit again/, JSON.stringify([first, back, since]));
+      }
     }
+    // The same with the name free: a part is refused, one with the record too, and the whole is stale.
+    const held = [first, restore({ o: rec(n) }), width('v', 700)], renamed = [rename('o', 'q')];
+    assert.match(tried(held, renamed, { glyphs: ['v'] }), /also changes the kerning of o \(now q\), which you left out: reject the proposal and make the edit again/);
+    assert.match(tried(held, renamed, { glyphs: ['v', 'o'] }), /also changes the kerning of o \(now q\): reject the proposal and make the edit again/);
+    assert.equal(tried(held, renamed, undefined), '|q,o,v,kerning');
   }
+  // The kerning follows v to the name n, where the edit draws another glyph: that one was not shown with it, or with the group s beside its pair.
+  const swapped = [rename('n', 't'), rename('v', 'n'), rename('t', 'v')], inS = { op: 'setKerningGroup', args: { glyphs: ['v'], side: 'left', group: 's' } };
+  for (const steps of [[group('v'), restore({ v: rec(o), n: rec(o) })], [inS, restore({ v: rec(o), n: rec(o) }), group('v'), kern('v', 'n')]]) {
+    assert.match(tried([...steps, width('o', 640)], swapped, { glyphs: ['n', 'v', 'o'] }), /also changes the kerning of n \(now v\), and n is another glyph's name now\. Reject the proposal and make the edit again/);
+    assert.match(tried([...steps, width('o', 640)], swapped, undefined), /^\|.*kerning$/);
+  }
+  // A pair goes with either of its glyphs, so one lost with a glyph the edit deletes is no change to the other. One the designer added included.
+  assert.equal(tried([width('o', 700), drop('v')], [rename('v', 't'), rename('o', 'v'), rename('t', 'o'), kern('v', 'o')], undefined), 'v,o|');
+  assert.equal(tried([drop('o'), restore({ v: rec(n), o: rec(o) })], [kern('n', 'o'), rename('v', 't'), rename('o', 'v'), rename('t', 'o')], undefined), 'v,o|');
+  // So is a pair the designer made with a glyph the edit renames.
+  assert.equal(tried([rename('v', 'x'), heldSteps.sort('n', 'o')], [rename('v', 't'), rename('o', 'v'), rename('t', 'o'), kern('v', 'o')], undefined), 'o,x|');
+  // And so is one with a glyph the edit draws over: the pair stays under that name.
+  assert.equal(tried((/** @type {any} */ g) => [restore({ v: structuredClone(g.o), o: rec(n) }), kern('v', 'v'), { op: 'setGlyphProperties', args: { glyph: 'n', note: 'k' } }], [kern('n', 'o'), rename('n', 'q')], undefined), 'q,o,v|');
+  // The designer's kerning goes with its glyph through the edit's own renames, and a group the designer put a renamed glyph in is no change of the edit's.
+  assert.equal(tried([rename('o', 'x'), rename('n', 'o')], [kern('v', 'n')], undefined), 'n,o,x|');
+  assert.equal(tried([kern('o', 'v'), width('n', 700)], [rename('o', 'q'), { op: 'setKerningGroup', args: { glyphs: ['q'], side: 'right', group: 'h' } }], { glyphs: ['n'] }), 'n|');
+  // The record is drawn over by the glyph's own again, which it shows changed but not kerned.
+  assert.match(tried((/** @type {any} */ g) => [kern('o', 'v'), restore({ o: rec(n) }), unpair, restore({ o: { ...structuredClone(g.o), note: 'own' } }), width('v', 700)], [rename('o', 'q'), rename('n', 'o')], { glyphs: ['v'] }), /kerning of o \(now q\), which you left out/);
+  // A restore that puts the kerning back whole takes that of a glyph it draws again away, as it showed.
+  const cleared = { op: 'restoreProject', args: { masters: createSampleFont().masters } }, had = fresh();
+  had.tools.edit([kern('n', 'v')]);
+  const p = had.tools.edit([cleared, restore({ x: rec(o), n: rec(o) }), width('o', 640)], { propose: true }).proposal;
+  had.tools.edit([rename('n', 'q')]);
+  assert.deepEqual([had.tools.commit(p, { glyphs: ['o', 'x'] }).stale, !!had.font.glyphs.q, had.font.masters[0].kerning], [[], true, undefined]);
+  // Kerning the proposal showed on the glyph goes with it to its new name, and a kerning step that is dropped with nothing left behind asks for nothing.
+  assert.equal(tried([group('o'), width('v', 700)], [rename('o', 'q')], { glyphs: ['v'] }), 'v|');
+  assert.equal(tried([restore({ o: rec(n) }), kern('o', 'v'), drop('o'), width('v', 700)], [rename('n', 't'), rename('o', 'n'), rename('t', 'o')], { glyphs: ['v'] }), 'v|');
   // B is left out because the range's A is the designer's now, and no glyph has the name B: picking it too lands.
   for (const [by, says] of /** @type {[any, RegExp][]} */ ([[kern('B', 'n'), /also changes the kerning of B, which you left out: accept it too, or reject/], [place('n', 'B'), /n uses B, which this selection leaves out\. Include B, or revise/]])) {
     const range = [{ op: 'createGlyphs', args: { chars: 'A-B' } }, by, on];
