@@ -1,0 +1,59 @@
+#state-demo { container-type: inline-size; font-size: var(--text-read); }
+.state-bar, .state-bar label, .state-result, .state-steps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap-grouped) var(--gap-groups);
+}
+.state-bar {
+  padding-block: var(--gap-fields);
+  border-top: var(--border) solid var(--ground-edge);
+}
+.state-bar > :first-child, .state-result > :first-child { margin-inline-end: auto; }
+.state-bar label { gap: var(--inset); min-width: 0; }
+.state-bar select { max-width: 100%; }
+.state-bar .cases button { font-size: 1.1rem; }
+#state-live { margin-bottom: var(--page-inset); }
+.state-steps { gap: var(--gap-grouped); margin-bottom: var(--gap-fields); }
+.state-steps button {
+  flex: 1 0 auto;
+  min-height: var(--title-bar);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--text-edge);
+}
+.state-steps span { font: var(--text-code) ui-monospace, monospace; color: var(--muted); }
+.state-steps [aria-pressed=true] { color: var(--accent-text); border-color: currentColor; font-weight: 600; }
+.state-steps [aria-pressed=true] span { color: inherit; }
+.state-proofs, .state-cells {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: var(--gap-grouped);
+  --preview-min: calc(2 * var(--thumb-sm) + var(--gap-groups));
+}
+.state-cells { grid-template-columns: repeat(auto-fit, minmax(min(100%, 138px), 1fr)); }
+#state-demo figure {
+  margin: 0;
+  min-width: 0;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  text-align: center;
+  border: var(--border) solid var(--ground-edge);
+  border-radius: var(--radius);
+  overflow: auto;
+}
+#state-demo figcaption { padding: var(--text-edge) var(--inset); border-top: var(--border) solid var(--ground-edge); }
+.state-result { margin-block: var(--gap-fields) var(--gap-grouped); font-size: 1.1rem; }
+.state-result b { margin-inline-start: var(--inset); font-variant-numeric: tabular-nums; }
+.state-note { color: var(--muted); }
+.state-message:not(:empty) { padding-block-start: var(--gap-fields); }
+#state-matrix { margin-top: var(--page-inset); }
+@container (width < 680px) {
+  .state-bar select { max-width: 58cqi; }
+  .state-result > :first-child { flex-basis: 100%; }
+  .state-cells { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (forced-colors: active) {
+  .state-steps [aria-pressed=true] { text-decoration: underline; }
+}

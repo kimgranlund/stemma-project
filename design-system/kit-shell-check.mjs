@@ -5,7 +5,7 @@ export async function checkShell(page, base) {
   page.on('pageerror', error => errors.push(error.message));
   page.setDefaultTimeout(5000);
   await page.setViewportSize({ width: 320, height: 740 });
-  const sample = page.locator('.kit-live .kit-shell');
+  const sample = page.locator('#kit-demo .kit-live .kit-shell');
   const get = selector => sample.locator(selector);
   const focused = locator => locator.evaluate(el => el.matches(':focus'));
   await page.goto(base + '/design-system/?kit=commands.open#kit');

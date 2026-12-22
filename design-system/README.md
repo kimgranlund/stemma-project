@@ -65,6 +65,14 @@ Add a family to the [visual index](kit-index.js) and its examples to [the librar
 
 The [Noise catalogue](https://github.com/kimgranlund/noise/blob/61f75e87f86f69adf4f31bb077a0f5b1b5be02cb/design-system/components.json) informed the arrangement by family, host, state, anatomy and keyboard route. The guide uses Stemma’s control implementations, tokens and specimens. No Noise runtime, font or stylesheet is required. Extend the [sheet](kit.js) from the inspector’s definitions and add a live replay and a failure or reversal to the [checks](kit-check.mjs).
 
+## Interaction states
+
+[Follow the focus](index.html?states=glyphs.3#states) pairs a working specimen with an independent sequence of frozen details. Choose Reset live example, then follow the keys beside the sample. The readout names the actual focus and two persistent states. The numbered strip shows the expected result after each step. Try [a master switch](index.html?states=segments.3#states), [Undo after Apply](index.html?states=buttons.3#states), [Escape from the palette](index.html?states=commands.7#states) and [retrying a failed preview](index.html?states=feedback.7#states). Copy step link opens the named step with a fresh live sample. It omits drafts, previous actions and the answer mask.
+
+The [routes](key-routes.js) mount the same controls as the kit. [Step details](states.js) and [control states](state-matrix.js) illustrate individual parts. [Frozen previews](state-proofs.js) use the editor sheets in isolated roots. Attributes stand in for pointer and focus selectors. The higher contrast comparisons include the line material. The forced colour column previews authored overrides using the current system colours. Actual forced colours take precedence across the page.
+
+[Keyboard checks](key-routes-check.mjs) follow focus after each action. [State checks](states-check.mjs) compare frozen and live faces, edges and geometry. [Editor checks](state-host-check.mjs) match the available grid width and compare the cells with a simulated completed reply, switch masters, dismiss View and the palette and check history. The guide places both command triggers together. The editor has them in separate bars. Button recovery and the problem log are local examples. The packaged review badge still covers only the two published replay scenarios.
+
 ## Type tools
 
 Use the [directory](index.html#tool-index) for an editor gesture, command, limited capability or proposal. Copy an entry link to reopen that entry. A study link opens its starting example. Both use fresh sample data. Shortcuts and example commands refer to Stemma in this revision.

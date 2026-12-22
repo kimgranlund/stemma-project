@@ -9,6 +9,9 @@ import { checkCoordinates } from './coordinate-check.mjs';
 import { checkInputs } from './kit-inputs-check.mjs';
 import { checkShell } from './kit-shell-check.mjs';
 import { checkDrawing } from './kit-drawing-check.mjs';
+import { checkRoutes } from './key-routes-check.mjs';
+import { checkStates } from './states-check.mjs';
+import { checkStateHosts } from './state-host-check.mjs';
 import { checkKit } from './kit-check.mjs';
 import { checkOwnership } from './ownership-check.mjs';
 import { checkGeometry } from './geometry-check.mjs';
@@ -136,7 +139,8 @@ try {
   await kit.goto(base + '/design-system/');
   await checkKit(kit, base);
   await kit.close();
-  for (const check of [checkInputs, checkShell, checkDrawing]) {
+  await checkStateHosts(browser, base);
+  for (const check of [checkInputs, checkShell, checkDrawing, checkStates, checkRoutes]) {
     const page = await browser.newPage();
     await check(page, base);
     await page.close();
