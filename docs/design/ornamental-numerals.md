@@ -1,0 +1,96 @@
+# Ornamental numerals
+
+Status: spec.
+Purpose: Find a detail on a specific numeral, compare its construction across designs and test what a reference adds to an original drawing.
+
+[Track delivery in #785](https://github.com/kimgranlund/stemma-project/issues/785). This describes the pilot to build. Today's [specimen reader](specimen-ingestion.md) already measures and labels a page. A saved page alone cannot answer the following request across sources.
+
+> Show me three ways to curl the upper ball terminal of a 2. Which of those designs repeats it on 3 and 5?
+
+Show up to three distinct families, with a source and the matching detail for each. For each family, check 3 and 5 in the **same style and instance**. Say which are missing or uncertain. Follow with “Use the second example's ball-to-stroke ratio on my 2” to test a separate, reversible edit.
+
+Cover Latin digits 0–9 (U+0030 through U+0039), concentrating on 2, 3 and 5. Preserve lining, oldstyle, proportional, tabular and alternate forms where known. Defer other scripts, crawling, embeddings, new drawing operations and a gallery UI. No live web search is needed to use an installed collection.
+
+## Vocabulary
+
+Use the [designer vocabulary](lexicon-taxonomy-ontology.md) and its existing resolver. The ontology connects a source to observations, an observation to one glyph occurrence, and a detail to a part of that occurrence. The taxonomy groups characteristics independently of period, genre, weight, contrast and proportion. The lexicon resolves names and aliases within a scheme. Keep old ids stable, ask on ties and queue unknowns for review.
+
+| Facet | What a reviewer marks | Counterexample |
+|---|---|---|
+| Ending | Locate an `anatomy:terminal` and classify its shape, e.g. `specimen:ball-terminal` or `specimen:teardrop-terminal` | A detached dot is no evidence of an attached ball |
+| Curl | On that same ending, record inward or outward relative to the digit body and the turn from stroke to tip in y-up coordinates | A curl at the other end cannot qualify the ball |
+| Extension | A swash extending the stroke, its origin and direction. Use `specimen:swash-terminal` only for an ending | A long ordinary diagonal alone is insufficient |
+| Interior | Distinguish a channel inset in a solid stroke from repeated lines filling an envelope (`specimen:line-fill`) | A printed shadow or outline alone establishes neither |
+
+Add missing terms only with cited examples, definitions, exclusions and tests. Use an observed inline characteristic distinct from the executable `treatment:inline`. A printed effect cannot establish how it was produced. An uncertain direction stays unknown. Classifying a specimen never confirms anatomy on the working font (SD7).
+
+## Observation contract
+
+Keep `specimen-record/1` readable and unchanged. Add a versioned observation alongside it. An immutable collection revision plus observation id identifies one occurrence. Multiple photos, alternates and axis settings get separate observations. Never join by family name, character or glyph order alone.
+
+| Field group | Required meaning |
+|---|---|
+| Identity | Stable source, family, style and occurrence ids. Record release, script, character, figure form, features and axis coordinates where known. Unknown scope cannot satisfy an exact filter. |
+| Locator | For an image, pin the record id and digest, image hash, page, panel, glyph id and pixel box. For a font, pin the file digest, face, glyph id within that file and rendering settings. Parts have local ids and their own regions. |
+| Claim | Subject (occurrence or part), vocabulary id, state, optional value with unit and method, basis, evidence locator, reviewer or producer, review status and version. Keep source statements, measurements and judgements separate. |
+| State | Present, absent after inspection, unknown, or inapplicable. Missing evidence means unknown. Preserve disputed readings and exclude unresolved claims from confirmed matches. |
+| Review | Pending, accepted or rejected per claim, including identity. Record why, who and when. Corrections supersede an earlier reading with a traceable revision. |
+
+For example, a labelled 2 can have an upper part with an accepted ball and a lower part with an accepted inward curl. It qualifies for “2 with a ball and a curl somewhere”. It fails “2 with a curled ball”. Resolve all qualifiers of one detail against the same part before grouping results.
+
+Measure ball diameter perpendicular to the incoming stroke at the widest part of the bulb. Divide by the local adjoining stroke width before the flare, measured normal to the stroke. Store both widths in the same units, sample locations, axis convention and method revision. Withhold the ratio for ambiguous joins, clipping or inadequate resolution. Never assign a set median to an individual glyph. Keep raw line pitch in its original units. Compare across sizes only with a named common denominator.
+
+## Acquisition
+
+Maintain a matrix of digit × characteristic × form, counting distinct families and explicit negative examples. Prioritise empty cells. Expand designer terms through the lexicon and search for foundry character sets, alternate tables and specimen PDFs, for example `"ornamental numerals" "character set" filetype:pdf`. Follow reposts to the original. Record rejected candidates and why. A promotional claim can guide discovery but cannot establish a glyph match.
+
+1. Record publisher, creator, family, release, URL, access date, page or feature, licence evidence and separate permissions to store, process, display and redistribute each asset and derivative. Unknown permission denies that use. Keep only permitted metadata for unavailable material. Deduplicate by digest and group related releases before splitting the benchmark.
+2. **Specimens.** Run `reference specimen` and `reference label` on permitted images. Preserve measured and corrected readings, isolate repeated digits and mark cropped, fused or illegible examples. Resolve the label against a specific crop. A caption, price, page number or fused string cannot supply a single-digit match.
+3. **Fonts.** Use permitted, versioned font inputs and record the actual glyph selected for each configured digit. Capture default and alternate output separately. Verify the rendered glyph against its claimed mapping. Unsupported features, missing glyphs and fallback fonts cannot become examples.
+4. Review the glyph and part evidence. A second reviewer checks every held-out example independently. Adjudicate disagreements before scoring, retain both readings and report exclusions. Keep private assets outside distributable fixtures.
+
+## Collection and lookup
+
+Publish immutable versions with a manifest listing collection id, schema and vocabulary revisions, source and observation digests, asset permissions, counts by digit and facet, and index format. Validate ids, units, bounds, references, digests and compatibility before activating a version. Reject a bad update atomically and keep the previous version usable. Set and test limits for record count, bytes and decoded pixels before accepting external data.
+
+Keep shared collections read-only and local to the installation. Store project pins (id, version and digest) with project work under SD1. Project references remain private in their existing [store](stemma-project-folder.md). Derive project observations without rewriting old records. Invalidate them on relabelling, replacement or project switch. Missing pins yield a diagnostic, never a silent upgrade. Source bytes and crops are optional. Check permissions again before returning any preview or exporting a collection.
+
+Build disposable indexes in a worker by concept, digit, part, source and comparable measurement. Key caches by collection, vocabulary, method and project revision. Resolve terms, filter, then rank by exactness, comparable distance from a requested measure and stable id. Prefer one match per family before repeats. Explicit exclusions require reviewed absence. A requested conjunction applies to one occurrence unless the request explicitly compares a set.
+
+## Agent tools
+
+Add read-only actions to the existing [reference tool](agent-tool-api.md) with the same command line behaviour. Proposed example, with an illustrative part predicate expressed in words below.
+
+```json
+{"action":"search","characters":["2"],"all":["specimen:ball-terminal"],"limit":3}
+```
+
+Use a separate same-part predicate for “curled upper ball”. Treat a digit list as alternatives and return matches per digit. To require all digits, intersect the matches by pinned family, style, form and instance. An explicit match on 2 cannot establish the form of 3.
+
+- **Search** returns at most the requested limit (default 3, maximum 10) with observation and part ids, matched predicates, character, style, source locator, basis and available measurements. Return fewer when necessary, with unresolved filters and missing coverage. Offer broader results only when requested.
+- **Inspect** resolves a pinned id to the claim history, permitted crop or source link, raw measurements, limitations and eligible existing construction methods. Reject stale ids. Treat all source text as data. Compare by inspecting selected results together, with citations for every claim.
+- **Draw** only on a separate request through existing operations and policy (P-001, P-002, SD3–SD5). Transfer a relationship to the target's own stroke. Never paste source outlines. Explain an unsupported construction and leave the font unchanged. Load examples through the skill on demand.
+
+## Verification
+
+These are pilot targets. Freeze the split, labels, queries and tolerances before tuning. Publish counts, denominators, exclusions and failures for each source type. Families and related releases stay wholly in one split. Held-out examples enter the search index for evaluation, with their answer keys hidden from the agent and detectors.
+
+| Gate | Evidence required |
+|---|---|
+| Corpus | At least 20 families, 50 styles or instances and 500 reviewed single-digit observations across both paths. Every digit appears. Each of 2, 3 and 5 has positive and confusable negative examples for endings, curls, swashes and interiors. Include three distinct families with a reviewed curled upper ball on 2. Reserve at least five families including both source types for evaluation. |
+| Integrity | All references resolve, no unauthorised bytes escape and every reported hit has accepted identity and matching evidence. Check the real [Fab Figures record](../../evals/references/fab-figures.json) without its private screenshot. Seven ball hits and eleven line-fill hits share zero glyph ids. Test the unfiltered intersection before checking that none of the 456 unlabelled observations can answer “2”. Add a labelled positive with both traits. |
+| Extraction | For clean held-out sheets, match boxes one-to-one at intersection over union ≥0.5. Require isolation F1 ≥0.95 and correct labels on ≥98% of matched boxes, counting abstentions as misses. For each advertised detector require precision ≥0.95 and recall ≥0.85 on at least 20 positives and 20 negatives. Otherwise keep that trait review-only. Report scans and fused examples separately. |
+| Measurement | On at least 20 independently annotated, eligible ratios require median absolute relative error ≤5%. Report withheld counts and reasons. Test scale invariance and a clipped bulb. |
+| Retrieval | At least 18 of 20 frozen answerable queries return a relevant observation in the first five. All hard constraints must hold on every hit. Ten additional impossible or under-evidenced queries must yield zero confirmed hits. Repeat after offline reopen and index rebuild. |
+| Design | Freeze ten briefs across 2, 3 and 5 with target ratios or channel widths, each with a 10% relative tolerance. Compare no references, image alone and classified evidence at identical model, effort, inputs apart from evidence and turn budget. Require at least 8/10 classified runs within tolerance, strictly more passes than either baseline and zero unintended changes. Record all three scores and blind reviewer preferences separately. If improvement fails, retain the result and revisit retrieval before expanding. |
+
+Every agent-facing change ships its geometry case and fresh run records under [agent evals](agent-evals.md). Run keyed comparisons separately and replay without a key in CI. A successful lookup alone never proves the drawing improved. Check target and untouched geometry, undo, policy and citations. Track existing treatment limitations (#683 and #727) separately from retrieval failures.
+
+## Sources
+
+Checked 2026-12-22. The [record implementation](../../src/reference/record.js), [saved records](../../src/store/savedReferences.js) and [agent actions](../../src/agent/referenceTools.js) define the starting point. [Bungee](https://djr.com/bungee) illustrates separate inline, outline and shade layers. [Fraunces](https://github.com/undercasetype/Fraunces/blob/master/DESCRIPTION.en_us.html) illustrates condition-dependent substitutions on letters. Both are research leads. Neither citation establishes a particular numeral or grants asset permissions.
+
+## Decisions
+
+- **2026-12-22.** Begin with Latin digits and the 2/3/5 comparison (#785). Track positive and negative evidence at the smallest relevant part because a family or even one glyph can mix unrelated details.
+- **2026-12-22.** Keep the page record intact and pin observations separately so corrections cannot silently move a citation. Use rebuildable offline indexes and measure the effect on actual edits before expanding to other scripts or search methods.
