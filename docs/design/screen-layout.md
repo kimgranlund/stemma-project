@@ -96,6 +96,21 @@ The fit counts the left pane whether the rail is open or not, so opening the rai
 
 Measured in Chromium at 800 px high, at the start widths: with the rail open the canvas is 400 px wide at 1048 (full), 400 at 976 and 448 at 1024 (slim), and 672 px at 720 (float, whether the rail is open or not).
 
+## What stands in front
+
+Where two parts overlap, one order decides which is in front, back to front. The names are in `:root` in `src/app.css`, and every `z-index` there is one of them.
+
+| Name | What takes it |
+|---|---|
+| `--z-sticky` | A header its own list scrolls under: the Glyphs pane's, the Proof bar |
+| `--z-canvas` | A card or a label on the canvas: a pinned thread, the split half's label |
+| `--z-focus` | The accent edge of the split half in focus |
+| `--z-notice` | The problem notice, and the edge a pane is resized by |
+| `--z-pane` | The left and the right pane when they float |
+| `--z-menu` | An open menu: File, View |
+
+⌘K, the report form, the shortcuts sheet and Samples are in the browser's top layer, in front of all of these. A part that holds a menu has no `transform` and no `z-index` of its own, or the menu's place would count only inside that part.
+
 ## Decision cards
 
 A decision is anything that waits for the person: a proposal (an agent edit over the review threshold, an operation in `agent.alwaysPropose` such as overlap removal or export run by the agent, or an edit made with `--propose`; `src/core/policy.js`) or an export. In the chat:
@@ -134,10 +149,15 @@ The agent asks with its `ask` tool (CLI `ask {json}`): a question, 2 to 6 choice
 
 `test/questions.test.js` runs `ask` and `answer` against a real session: refusals (an address read back part by part), answering by number or label with fields and a comment, answering in the person's own words, variants accepted and rejected, the canvas marks and the tag context; `test/decisions.test.js` checks what the agent is told when the person settles its proposal. `scripts/questions-smoke.cjs` checks the cards, the pinned thread, the marks, the ghost, tagging, a one-click answer and an answer in words in Chromium in both themes.
 
-`test/decisions.test.js` runs the card states against a real session: arrive, shrink, expand, apply, partial accept, stale, reject from the CLI and the agent, exports, another project opening, Undo binding and undo and redo, and the pane width limits and saved layout. `scripts/layout-smoke.cjs` drives the page in Chromium in the light and the dark theme: the rail, the resizers by pointer and keyboard, canvas sizes at 1440, 1280, 1024 and 720 px, the pane fit at 1048, 1047, 1000, 976 and 975 px with a width the person set kept, the resize limits and a drag that changes no fit until it ends, the rail's groups and their Tab order, the decision flow, and 4.5:1 contrast for every visible piece of text in every tab and pane.
+`test/decisions.test.js` runs the card states against a real session: arrive, shrink, expand, apply, partial accept, stale, reject from the CLI and the agent, exports, another project opening, Undo binding and undo and redo, and the pane width limits and saved layout. `scripts/layout-smoke.cjs` drives the page in Chromium in the light and the dark theme: the rail, the resizers by pointer and keyboard, canvas sizes at 1440, 1280, 1024 and 720 px, the pane fit at 1048, 1047, 1000, 976 and 975 px with a width the person set kept, the resize limits and a drag that changes no fit until it ends, the rail's groups and their Tab order, the decision flow, and 4.5:1 contrast for every visible piece of text in every tab and pane. In light, dark and forced colours it also checks that nothing covers or cuts an open File or View menu, at 900 and 1280 px and in a window 420 px high; `test/uiMaterial.test.js` holds every `z-index` to the order. CI runs it, and `scripts/glyphs-find-smoke.cjs`, with the timing smokes.
 
 ## Decisions
 
+- **2026-12-22. An open menu is in front of everything on the page but a dialog or a popover (#754).** In a window about 900 px wide the File menu opened under the floating left pane: the menu had 10 and the panes 20, numbers set in different places. They are now names in one order ("What stands in front").
+  - **The View menu had the same fault for another reason.** The tool bar was centred with a `transform`, which kept its menu's place inside the bar, so the problem notice covered the menu's lower rows at any width, and so did a floating pane. The bar is now centred by its margins.
+  - **The View menu moves sideways to stay inside the canvas,** which cut its far end at 1280 px beside the right pane, and more in the split half.
+  - **The File menu scrolls in a window too short for it.** The page does not scroll, so its last rows, the theme among them, could not be reached with a pointer at 420 px high.
+  - **The notice stays behind a floating pane.** In front, it would cover the chat's message box. The bell in the header still counts the problem.
 - **2026-12-22. The Glyphs pane's header stays in place, and its list shows every code point from one width (#754).** Follow-ups from the review of the list view.
   - **The header stays at the top of the pane while the cells or rows scroll under it,** so the button between cells and a list is in reach anywhere in a long font. The filter and the category menu still scroll away. Only this pane's header stays: it is the one whose action matters deep in a long list. The scroller's `scroll-padding` says how much the header covers, and the grid keeps a cell it moves to below that.
   - **The code point shows beside the name from a pane 200 px wide, in every row at once;** at 199 px and under no row shows it. This replaces the 208 px of the decision of 21 December. Before, each row gave its code point a place as soon as 36 px were left for the name, so four digits came back at 186 px, five at 193 and six at 198, and "adieresis", whole at 184, was cut. From 160 to 199 px a name now has the whole row. Measured in Chromium on macOS, where the scroll bar takes no room: at 200 px a name keeps 50 px beside four digits, 43 beside five and 38 beside six, and "adieresis" (47 px) is whole. Where the scroll bar takes room, the pane is wider by that much when the code points come back.

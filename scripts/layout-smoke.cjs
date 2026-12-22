@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Screen layout smoke test (docs/design/screen-layout.md). Needs Playwright
-// with Chromium (not a dependency of this repo). Start the server first: npm start
+// Screen layout smoke test (docs/design/screen-layout.md). Needs Playwright's
+// Chromium and a running server; npm run smoke:timing starts one and runs this, as CI does.
 //   node scripts/layout-smoke.cjs [url] [--shots DIR]
 // Checks, in the light and the dark theme: the page loads without errors; every
 // visible piece of text has 4.5:1 contrast with what is behind it; the rail
@@ -15,7 +15,9 @@
 // window the right pane folds behind the Agent button; ⌘K goes to a glyph and
 // runs a command; and a decision arrives as a full card,
 // shrinks to a link with an "1 open" chip when the person sends a message,
-// and reads "Decided … Undo" once applied.
+// and reads "Decided … Undo" once applied. In light, dark and forced colours: an open
+// menu is in front of the floating panes, the problem notice and the canvas's edge, and
+// the File menu's last row can be reached in a short window.
 
 const { chromium } = require('playwright');
 const path = require('node:path');
@@ -181,14 +183,26 @@ async function run(browser, scheme) {
   else if (byDrag.fit === 'float' || byDrag.now !== '232') fail(`${scheme}: a long drag at 1000 px: ${JSON.stringify(byDrag)}`);
   else if (right6.fit === 'float' || right6.now !== '336' || !right6.focus || right6.canvas !== 400) fail(`${scheme}: six steps wider on the right edge at 1000 px: ${JSON.stringify(right6)}`);
   else console.log(`ok ${scheme}: at 1000 px End and a long drag stop at 232 px and the right pane at 336, each beside a 400 px canvas, and the edge keeps focus`);
-  // The tool bar is one row between the panes at their start widths in a 1280 px window. A page with no saved layout has
-  // them; nothing in the app puts a width that was set back.
+  // The tool bar is one row between the panes at their start widths in a 1280 px window, while its parts fit there on one
+  // (a machine whose interface font is as wide as Verdana needs two). A page with no saved layout has those widths;
+  // nothing in the app puts a width that was set back.
   await page.evaluate(() => localStorage.removeItem('stemma.layout.v1'));
   await page.reload();
   await page.waitForFunction(() => window.stemma?.chat);
   await fitAt(1280);
-  const rows = await page.evaluate(() => { const bar = document.querySelector('#canvas-wrap > .axis-bar'); return bar ? new Set([...bar.children].filter((e) => e.getClientRects().length).map((e) => { const r = e.getBoundingClientRect(); return Math.round((r.top + r.bottom) / 20); })).size : 0; });
-  if (rows !== 1) fail(`${scheme}: the tool bar takes ${rows} rows at 1280 px, want 1`); else console.log(`ok ${scheme}: the tool bar is one row at 1280 px`);
+  const bar = await page.evaluate(() => {
+    const el = document.querySelector('#canvas-wrap > .axis-bar'), css = getComputedStyle(el);
+    // The View menu's element is display: contents, so its button is the part.
+    const parts = [...el.children].flatMap((e) => (getComputedStyle(e).display === 'contents' ? [...e.children] : [e])).filter((e) => e.getClientRects().length).map((e) => e.getBoundingClientRect());
+    const px = (name) => parseFloat(css.getPropertyValue(name)) || 0;
+    return {
+      rows: new Set(parts.map((r) => Math.round((r.top + r.bottom) / 20))).size,
+      needs: Math.ceil(parts.reduce((sum, r) => sum + r.width, 0) + (parts.length - 1) * px('column-gap') + 2 * (px('padding-left') + px('border-left-width'))),
+      room: Math.floor(el.parentElement.clientWidth - 2 * px('--inset')),
+    };
+  });
+  if (!bar.rows || (bar.rows !== 1 && bar.needs <= bar.room)) fail(`${scheme}: the tool bar takes ${bar.rows} rows at 1280 px, want 1: it needs ${bar.needs} px of ${bar.room}`);
+  else console.log(`ok ${scheme}: the tool bar takes ${bar.rows} row${bar.rows > 1 ? 's' : ''} at 1280 px (it needs ${bar.needs} px of ${bar.room})`);
 
   // Narrow windows: the panes float, and the right pane opens from the Agent button and closes with Escape.
   await page.setViewportSize({ width: 720, height: 800 });
@@ -290,7 +304,76 @@ async function run(browser, scheme) {
   await context.close();
 }
 
+/**
+ * What stands in front (docs/design/screen-layout.md): in a grid of points over an open menu, what is hit there that is
+ * not the menu. Empty when the whole menu shows and takes the pointer.
+ */
+const coveredBy = (page, menu) => page.evaluate((menu) => {
+  const list = document.querySelector(`[data-menu="${menu}"] .menu-items`), r = list.getBoundingClientRect();
+  if (!r.width || !r.height) return ['the menu does not show'];
+  const by = new Set();
+  for (let i = 0; i <= 10; i++) for (let j = 0; j <= 10; j++) {
+    const hit = document.elementFromPoint(r.left + 3 + (r.width - 6) * i / 10, r.top + 3 + (r.height - 6) * j / 10);
+    if (!hit) by.add('the edge of the window');
+    else if (!list.contains(hit)) by.add(hit.closest('[id]')?.id || hit.className || hit.localName);
+  }
+  return [...by];
+}, menu);
+
+async function menus(browser, name, options) {
+  const context = await browser.newContext({ viewport: { width: 900, height: 800 }, ...options });
+  const page = await context.newPage();
+  await page.goto(url);
+  await page.waitForFunction(() => window.stemma?.chat);
+  // Two frames, so the toggle event that places a menu has run, and so has the pane fit after a resize.
+  const settle = () => page.evaluate(() => new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done))); }));
+  const size = async (width, height, fit) => {
+    await page.setViewportSize({ width, height });
+    await page.waitForFunction((fit) => document.getElementById('layout').dataset.paneFit === fit, fit);
+    await settle();
+  };
+  const only = async (menu) => {
+    await page.evaluate((menu) => { for (const d of document.querySelectorAll('details.menu')) d.open = d.dataset.menu === menu; }, menu);
+    await settle();
+  };
+  const bad = [];
+  const look = async (menu, where) => { await only(menu); const by = await coveredBy(page, menu); if (by.length) bad.push(`${where}, the ${menu} menu is behind or cut by ${by.join(', ')}`); };
+  const notice = (shown) => page.evaluate((shown) => { const n = document.getElementById('problem-notice'); n.querySelector('[data-text]').textContent = 'A problem to read about here'; n.hidden = !shown; }, shown);
+  // The left pane floats at 900 px, then the right one over the View menu too (it is opened there by the keyboard).
+  await look('app', '900 px');
+  if (shots) await page.screenshot({ path: path.join(shots, `${name}-file-menu.png`) });
+  await notice(true);
+  await look('view', '900 px with a notice');
+  await notice(false);
+  await only('');
+  await page.click('#agent-toggle');
+  await look('view', '900 px with the agent open');
+  await only('');
+  await page.click('#agent-toggle');
+  // A short window: the File menu ends inside it, and its last row comes into view when the keyboard reaches it.
+  await size(900, 420, 'float');
+  await look('app', '900 × 420');
+  await page.focus('[data-menu="app"] > summary');
+  await page.keyboard.press('ArrowUp');
+  const last = await page.evaluate(() => { const r = document.activeElement.getBoundingClientRect(); return { inMenu: !!document.activeElement.closest('[data-menu="app"] .menu-items'), bottom: Math.round(r.bottom), window: innerHeight }; });
+  if (!last.inMenu || last.bottom > last.window) bad.push(`900 × 420, the File menu's last row is out of reach: ${JSON.stringify(last)}`);
+  // Beside the canvas: the View menu's far end stays inside it, in either half.
+  await only('');
+  await size(1280, 800, 'full');
+  await look('view', '1280 px');
+  await only('');
+  await page.evaluate(() => { stemma.run('scene proof'); stemma.run('scene split letter'); });
+  await settle();
+  await look('view', '1280 px in the split half');
+  if (bad.length) fail(`${name}: ${bad.join('; ')}`);
+  else console.log(`ok ${name}: the File and View menus stand in front of the floating panes, the notice and the canvas's edge, and the File menu scrolls to its last row at 420 px high`);
+  await context.close();
+}
+
 (async () => {
   const browser = await chromium.launch();
-  try { for (const scheme of ['light', 'dark']) await run(browser, scheme); } finally { await browser.close(); }
+  try {
+    for (const scheme of ['light', 'dark']) await run(browser, scheme);
+    for (const [name, options] of [['light', { colorScheme: 'light' }], ['dark', { colorScheme: 'dark' }], ['forced colours', { forcedColors: 'active' }]]) await menus(browser, name, options);
+  } finally { await browser.close(); }
 })();

@@ -14,6 +14,16 @@
   /* The chrome's one duration token: a presence mark's solid ring fades over it once the agent's answer ends (the glyph
      cells, in panes). A time, not a length, so it is not in src/ui/uiGeometry.js. Under reduced motion it is 0. */
   --dur-agent-fade: 2400ms;
+  /* What stands in front of what, back to front, in one order for the whole page (docs/design/screen-layout.md,
+     "What stands in front"): every z-index in this file is one of these. A dialog or a popover is in the browser's
+     top layer, in front of them all. A part that holds a menu must not be a stacking context of its own (no transform,
+     no z-index), or the menu's place counts only inside it. */
+  --z-sticky: 1;  /* a header its own list scrolls under */
+  --z-canvas: 2;  /* a card or a label on the canvas */
+  --z-focus: 3;   /* the edge of the split half in focus */
+  --z-notice: 4;  /* the problem notice, and a pane's resize edge */
+  --z-pane: 5;    /* a pane floating over the canvas in a narrow window */
+  --z-menu: 6;    /* an open menu */
 }
 @media (prefers-reduced-motion: reduce) { :root { --dur-agent-fade: 0ms; } }
 * { box-sizing: border-box; }
@@ -125,8 +135,11 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 :is(.pane-head-actions, .section-actions) button[aria-pressed="true"] { --button-face: var(--pressed-face); --button-face-hover: var(--pressed-face); }
 /* The Glyphs pane's header stays in place while its cells scroll under it, so the button between cells and a list is
    always in reach. The scroller keeps the same height clear when a cell takes focus or is scrolled to, which
-   src/ui/glyphCells.js reads too. A sticky box stops at the scroller's padding, so the header goes back over it. */
-[data-pane="glyphs"] > .pane-head { position: sticky; inset-block-start: calc(-1 * var(--text-edge)); z-index: 1; background: var(--ground-face); }
+   src/ui/glyphCells.js reads too: scroll-padding is for the part of a scroller that other content covers. The
+   specification's examples are fixed toolbars; a sticky header covers its scroller the same way (CSS Scroll Snap 1,
+   section 4.2, https://www.w3.org/TR/css-scroll-snap-1/#scroll-padding, checked 22 December 2026). A sticky box stops
+   at the scroller's padding, so the header goes back over it. */
+[data-pane="glyphs"] > .pane-head { position: sticky; inset-block-start: calc(-1 * var(--text-edge)); z-index: var(--z-sticky); background: var(--ground-face); }
 .layout.narrow [data-pane="glyphs"] > .pane-head { background: var(--overlay-face); }
 .pane-body:has(> [data-pane="glyphs"]:not([hidden])) { scroll-padding-block-start: calc(var(--control-h) + 2 * var(--inset)); } /* .pane-head's height */
 /* The scope bar: what the pane acts on (the glyph, the master) once, under the header. */
@@ -222,7 +235,10 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 .glyph-cells-list { container: glyph-list / inline-size; }
 .glyph-cells-list .glyph-cell .grid-name { flex: 1 1 0; min-inline-size: 0; color: var(--ink); }
 .glyph-cells-list .glyph-cell .grid-code { flex: 0 0 100%; }
-@container glyph-list (min-inline-size: 163px) { .glyph-cells-list .glyph-cell .grid-code { flex-basis: auto; } } /* raw px: a container query cannot read a token */
+/* The width is a number here because browsers do not yet read a custom property in a size query. The draft allows it (CSS
+   Conditional 5, section 6.1, https://www.w3.org/TR/css-conditional-5/#size-container, checked 22 December 2026), but
+   Chromium 160 and WebKit 27.2 never match such a query (tried the same day). */
+@container glyph-list (min-inline-size: 163px) { .glyph-cells-list .glyph-cell .grid-code { flex-basis: auto; } } /* raw px: a size query cannot read a token yet */
 .glyph-cells-list .cell-label { inset-block-start: calc(50% - var(--mark) / 4); }
 /* The Grid scene's own cells: in this layer with the shared cell states above, so their hover, held and selected faces still win. */
 .grid-cell { display: grid; grid-template-rows: 1fr auto auto; justify-items: center; gap: var(--composite-edge); padding: var(--inset); block-size: var(--cell-h); min-inline-size: 0; border: var(--border) solid var(--button-edge, var(--raised-edge)); border-radius: var(--radius); background: var(--button-face, var(--raised-face)); cursor: pointer; }
@@ -230,13 +246,13 @@ select:where(:hover:not(:disabled)) { background: var(--raised-hover-face); bord
 .grid-name { max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-ui); line-height: var(--line-ui); }
 .grid-code { font-size: var(--text-ui); line-height: var(--line-ui); color: var(--muted); font-variant-numeric: tabular-nums; }
 
-.resizer { position: absolute; top: 0; bottom: 0; width: var(--text-edge); z-index: 5; cursor: col-resize; touch-action: none; }
+.resizer { position: absolute; top: 0; bottom: 0; width: var(--text-edge); z-index: var(--z-notice); cursor: col-resize; touch-action: none; }
 .left-pane > .resizer { right: calc(-1 * var(--inset)); }
 .right-pane > .resizer { left: calc(-1 * var(--inset)); }
 .resizer:hover, .resizer:focus-visible { background: var(--selection); outline: none; }
 
 /* A floating bar hosts whole controls, so it pads d_c and its corner is r + d_c, concentric with theirs. */
-.axis-bar { position: absolute; left: 50%; bottom: var(--text-edge); transform: translateX(-50%); display: flex; gap: var(--gap-grouped); align-items: center; padding: calc(var(--frame-pad) - var(--border)); background: var(--overlay-face); border: var(--border) solid var(--overlay-edge); border-radius: calc(var(--radius) + var(--frame-pad)); box-shadow: var(--overlay-shadow-floating); white-space: nowrap; }
+.axis-bar { position: absolute; inset-inline: 0; margin-inline: auto; inline-size: max-content; bottom: var(--text-edge); display: flex; gap: var(--gap-grouped); align-items: center; padding: calc(var(--frame-pad) - var(--border)); background: var(--overlay-face); border: var(--border) solid var(--overlay-edge); border-radius: calc(var(--radius) + var(--frame-pad)); box-shadow: var(--overlay-shadow-floating); white-space: nowrap; }
 .axis-bar label { display: flex; gap: var(--inset); align-items: center; color: var(--muted); }
 /* A segmented control is one control height: segments of h − 2d_c inside a d_c inset, each corner r_row = r − d_c.
    A segment is a button, so its text keeps the button end from the host edge. */
@@ -397,7 +413,7 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 .variant-thumb { width: 100%; height: var(--thumb-sm); }
 .variant-thumb path { fill: currentColor; }
 /* The pinned thread is a decision card lifted over the canvas: an overlay, so its card border takes the overlay edge. */
-.decision.full.thread-pin { position: absolute; z-index: 3; width: var(--panel-w); border-color: var(--overlay-edge); background: var(--overlay-face); box-shadow: var(--overlay-shadow-floating); }
+.decision.full.thread-pin { position: absolute; z-index: var(--z-canvas); width: var(--panel-w); border-color: var(--overlay-edge); background: var(--overlay-face); box-shadow: var(--overlay-shadow-floating); }
 .thread-pin .variant-thumb { height: var(--thumb-sm); }
 .note-mark circle { fill: var(--agent); }
 .note-mark text { fill: var(--bg); font-size: var(--text-ui); text-anchor: middle; font-weight: 600; }
@@ -546,15 +562,18 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 .menu[open] > summary, .menu > summary:active { background: var(--pressed-face); border-color: var(--field-hover-edge); }
 /* A menu pads d_c, its rows are h − 2d_c, so one row and its padding is one control height, and a row's
    corner r_row sits concentric inside the menu's r_frame. Text in a row starts at T from the menu's edge. */
-.menu-items { position: absolute; z-index: 10; top: calc(100% + var(--frame-pad)); left: 0; min-width: var(--panel-w); display: flex; flex-direction: column; gap: 0; padding: calc(var(--frame-pad) - var(--border)); background: var(--overlay-face); border: var(--border) solid var(--overlay-edge); border-radius: var(--radius-frame); box-shadow: var(--overlay-shadow-popup); }
+.menu-items { position: absolute; z-index: var(--z-menu); top: calc(100% + var(--frame-pad)); left: 0; min-width: var(--panel-w); display: flex; flex-direction: column; gap: 0; padding: calc(var(--frame-pad) - var(--border)); background: var(--overlay-face); border: var(--border) solid var(--overlay-edge); border-radius: var(--radius-frame); box-shadow: var(--overlay-shadow-popup); }
 .menu-items button { min-block-size: var(--control-h); border: 0; text-align: left; padding: 0 calc(var(--text-edge) - var(--frame-pad)); border-radius: var(--radius-row); background: transparent; }
 .menu-items button:hover, .menu-items button:focus-visible { background: var(--row-hover-face); box-shadow: inset 0 0 0 var(--border) var(--row-hover-edge); }
 .menu-items button:focus-visible { outline-offset: calc(-1 * var(--focus-w)); }
 /* A checkbox row in a menu (the View menu): the native box shows its state. */
 .menu-check { display: flex; align-items: center; gap: var(--gap-label); min-block-size: var(--control-h); padding: 0 calc(var(--text-edge) - var(--frame-pad)); border-radius: var(--radius-row); cursor: pointer; }
 .menu-check:hover, .menu-check:focus-within { background: var(--row-hover-face); box-shadow: inset 0 0 0 var(--border) var(--row-hover-edge); }
-/* The canvas bar sits at the foot of the canvas, so its menu opens upward. */
-.axis-bar .menu-items { top: auto; bottom: calc(100% + var(--frame-pad)); }
+/* The canvas bar sits at the foot of the canvas, so its menu opens upward. The canvas cuts what runs past its sides, so
+   src/ui/controls.js says how far to move the menu to stay inside. */
+.axis-bar .menu-items { --menu-shift: 0; top: auto; bottom: calc(100% + var(--frame-pad)); left: var(--menu-shift); }
+/* The File menu is long: in a short window it scrolls instead of running past the foot of the page, which does not. */
+.file-controls .menu-items { max-block-size: calc(100vh - var(--header-h) - var(--inset)); overflow-y: auto; }
 
 /* The Proof bar's Samples popover (src/ui/samplesPopover.js): in the top layer, placed under the button that opened it. */
 .samples-popover { --popover-x: var(--page-inset); --popover-y: var(--page-inset); position: fixed; inset: auto; left: var(--popover-x); top: var(--popover-y); margin: 0; inline-size: var(--popover-w); max-block-size: calc(100vh - var(--popover-y) - var(--page-inset)); overflow: auto; padding: var(--text-edge) var(--panel-inset); color: var(--ink); background: var(--overlay-face); border: var(--border) solid var(--overlay-edge); border-radius: var(--radius-frame); box-shadow: var(--overlay-shadow-popup); }
@@ -585,7 +604,7 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 .bell:hover { color: var(--ink); }
 .bell .badge { position: absolute; top: calc(-1 * var(--inset)); right: calc(-1 * var(--inset)); font-size: var(--text-ui); line-height: var(--mark); min-width: var(--mark); padding: 0 var(--composite-edge); }
 /* The notice floats one gap above the axis bar (its edge, its padded control height). */
-.problem-notice { position: absolute; left: 50%; bottom: calc(2 * var(--text-edge) + var(--control-h) + 2 * var(--frame-pad)); transform: translateX(-50%); z-index: 5; display: flex; align-items: center; gap: var(--gap-hosted);
+.problem-notice { position: absolute; left: 50%; bottom: calc(2 * var(--text-edge) + var(--control-h) + 2 * var(--frame-pad)); transform: translateX(-50%); z-index: var(--z-notice); display: flex; align-items: center; gap: var(--gap-hosted);
   max-width: calc(100% - 2 * var(--page-inset)); padding: var(--frame-pad) var(--frame-pad) var(--frame-pad) var(--text-edge); border-radius: calc(var(--radius) + var(--frame-pad)); background: var(--toast-face); color: var(--toast-ink); outline: var(--border) solid var(--toast-edge); outline-offset: calc(-1 * var(--border)); box-shadow: var(--overlay-shadow-floating); white-space: nowrap; }
 .problem-notice[hidden] { display: none; }
 .problem-notice [data-text] { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
@@ -642,7 +661,7 @@ body:has(#samples-popover[data-half="split-view"]:popover-open) #split-view [dat
 .line-bar input:invalid { border-color: var(--warn); }
 .scene-view { position: absolute; inset: 0; overflow: auto; background: var(--recessed-face); }
 .scene-view[hidden] { display: none; }
-.proof-bar { position: sticky; top: 0; z-index: 1; display: flex; gap: var(--gap-grouped); align-items: center; padding: var(--text-edge) var(--page-inset); background: var(--recessed-face); border-bottom: var(--border) solid var(--recessed-edge); }
+.proof-bar { position: sticky; top: 0; z-index: var(--z-sticky); display: flex; gap: var(--gap-grouped); align-items: center; padding: var(--text-edge) var(--page-inset); background: var(--recessed-face); border-bottom: var(--border) solid var(--recessed-edge); }
 .proof-bar input { flex: 0 1 var(--popover-w); min-width: 0; min-block-size: var(--control-h); padding: calc(var(--inset) - var(--border)) calc(var(--text-edge) - var(--border)); border: var(--border) solid var(--field-edge); border-radius: var(--radius); background: var(--field-face); color: var(--ink); }
 .proof-bar span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 svg.proof { display: block; margin: var(--text-edge) var(--page-inset) var(--page-inset); overflow: visible; }
@@ -699,12 +718,11 @@ svg.proof { display: block; margin: var(--text-edge) var(--page-inset) var(--pag
    and the scene label moves up out of its way. The main half's bar wraps the same way on a canvas narrower than
    the bar (about 620 px), as between two panes in a window under about 1280 px or in a slim fit. */
 .split-half > .axis-bar, .canvas-wrap > .axis-bar { max-width: calc(100% - 2 * var(--inset)); flex-wrap: wrap; justify-content: center; row-gap: var(--inset); }
-.canvas-wrap > .axis-bar { width: max-content; } /* one row while it fits: centred by a 50% left, its own width would otherwise stop at half the canvas */
 .split-half:has(> .axis-bar) > .split-label { bottom: auto; top: calc(var(--text-edge) + var(--line-ui) + var(--inset)); }
 .split-half:not([data-scene="letter"]):not([data-scene="line"]):not([data-scene="masters"]) > .stage { display: none; }
 .scene-area.split[data-focus="main"] > .canvas-wrap::after,
-.scene-area.split[data-focus="split"] > .split-half::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 var(--composite-edge) var(--accent); pointer-events: none; z-index: 4; }
-.split-label { position: absolute; left: var(--text-edge); bottom: var(--text-edge); z-index: 3; padding: var(--composite-edge) var(--text-edge); font-size: var(--text-ui); line-height: var(--line-ui); color: var(--muted); background: var(--overlay-face); border: var(--border) solid var(--overlay-edge); border-radius: var(--radius-inner); pointer-events: none;  box-shadow: var(--overlay-shadow-floating); }
+.scene-area.split[data-focus="split"] > .split-half::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 var(--composite-edge) var(--accent); pointer-events: none; z-index: var(--z-focus); }
+.split-label { position: absolute; left: var(--text-edge); bottom: var(--text-edge); z-index: var(--z-canvas); padding: var(--composite-edge) var(--text-edge); font-size: var(--text-ui); line-height: var(--line-ui); color: var(--muted); background: var(--overlay-face); border: var(--border) solid var(--overlay-edge); border-radius: var(--radius-inner); pointer-events: none;  box-shadow: var(--overlay-shadow-floating); }
 
 /* ⌘K (docs/design/screen-layout.md): small in the header, a dialog when open. */
 .cmdk-open { display: inline-flex; gap: var(--inset); align-items: center; color: var(--muted); }
@@ -739,8 +757,8 @@ svg.proof { display: block; margin: var(--text-edge) var(--page-inset) var(--pag
 .agent-toggle[aria-expanded="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .layout.narrow { grid-template-columns: var(--rail-w) 0 minmax(0, 1fr) 0; }
 .layout.narrow > .left-pane, .layout.narrow > .right-pane { grid-column: auto; } /* an absolute grid item placed in a column would size to that 0 px column */
-.layout.narrow > .left-pane { position: absolute; top: 0; bottom: 0; left: var(--rail-w); z-index: 20; background: var(--overlay-face); border-color: var(--overlay-edge); box-shadow: var(--overlay-shadow-floating); }
-.layout.narrow > .right-pane { position: absolute; top: 0; bottom: 0; right: 0; width: min(var(--right-pane), calc(100% - var(--rail-w))); z-index: 20; background: var(--overlay-face); border-color: var(--overlay-edge); box-shadow: var(--overlay-shadow-floating); }
+.layout.narrow > .left-pane { position: absolute; top: 0; bottom: 0; left: var(--rail-w); z-index: var(--z-pane); background: var(--overlay-face); border-color: var(--overlay-edge); box-shadow: var(--overlay-shadow-floating); }
+.layout.narrow > .right-pane { position: absolute; top: 0; bottom: 0; right: 0; width: min(var(--right-pane), calc(100% - var(--rail-w))); z-index: var(--z-pane); background: var(--overlay-face); border-color: var(--overlay-edge); box-shadow: var(--overlay-shadow-floating); }
 .layout.narrow:not(.agent-open) > .right-pane { display: none; }
 body:has(.layout.narrow) .agent-toggle { display: inline-flex; gap: var(--inset); align-items: center; }
 body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-label { display: none; }

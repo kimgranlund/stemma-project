@@ -2,7 +2,7 @@
 // or End moves focus among a group's items. The elements themselves are driven in a browser by scripts/controls-smoke.cjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { nextIndex, modified, restoresMark } from '../src/ui/controls.js';
+import { nextIndex, modified, restoresMark, menuShift } from '../src/ui/controls.js';
 
 test('arrow keys move one item and wrap; Home and End go to the ends', () => {
   assert.equal(nextIndex('ArrowRight', 0, 3), 1);
@@ -43,4 +43,13 @@ test('focus handed back after a key that moves no focus keeps its pointer mark; 
   for (const lastKey of ['Tab', 'ArrowRight', 'ArrowDown', 'Home', 'End']) assert.equal(restoresMark({ returning: true, lastInput: 'keyboard', lastKey }), false, lastKey);
   assert.equal(restoresMark({ returning: true, lastInput: 'pointer', lastKey: 'Escape' }), false);
   assert.equal(restoresMark({ returning: false, lastInput: 'keyboard', lastKey: 'Escape' }), false);
+});
+
+test('a menu moves only as far as keeps it inside the box that cuts it, its start edge first', () => {
+  const box = { left: 100, right: 500 };
+  assert.equal(menuShift({ left: 200, right: 424 }, box), 0);
+  assert.equal(menuShift({ left: 300, right: 524 }, box), -24);
+  assert.equal(menuShift({ left: 80, right: 304 }, box), 20);
+  // Wider than the box: the rows start inside it and the far end is what is cut.
+  assert.equal(menuShift({ left: 110, right: 610 }, box), -10);
 });

@@ -2,8 +2,8 @@
 // stay the app's own native buttons and details, styled by the recipes in src/app.css, and the element adds only the
 // keyboard the WAI-ARIA Authoring Practices give the pattern (APG, https://www.w3.org/WAI/ARIA/apg/patterns/, checked
 // 2026-12-15). Exports `nextIndex` (where an arrow key, Home or End moves focus), `modified` (a key with Alt, Ctrl
-// or Meta, which no pattern here moves focus on) and `restoresMark` (whether a focus keeps the mark it left with),
-// and defines `<ui-segmented>` (a group
+// or Meta, which no pattern here moves focus on), `restoresMark` (whether a focus keeps the mark it left with) and
+// `menuShift` (how far a menu moves to stay inside the canvas), and defines `<ui-segmented>` (a group
 // of toggle buttons, the APG toolbar's keyboard, one tab stop) and `<ui-menu-button>` (a details menu with the APG menu
 // button's keyboard).
 // Tabs keep their own APG keyboard in src/ui/layout.js, which uses `nextIndex` too. A group's arrows apply only when it
@@ -145,6 +145,35 @@ class UISegmented extends Base {
 }
 
 /**
+ * How far a menu moves sideways to stay inside the box that cuts it: 0 while it fits, and its start edge first when the
+ * box is narrower than the menu.
+ * @param {{ left: number, right: number }} menu
+ * @param {{ left: number, right: number }} box
+ * @returns {number}
+ */
+export function menuShift(menu, box) {
+  const back = Math.min(0, box.right - menu.right);
+  return Math.max(back, box.left - menu.left);
+}
+
+/**
+ * Move an open menu that the canvas would cut back inside it, as `--menu-shift` (read by the axis bar's menus in
+ * src/app.css). A menu that nothing cuts, as the File menu, is left where it is.
+ * @param {HTMLElement | null} menu
+ */
+function keepInside(menu) {
+  if (!menu) return;
+  menu.style.removeProperty('--menu-shift');
+  let box = menu.parentElement;
+  while (box && getComputedStyle(box).overflowX === 'visible') box = box.parentElement;
+  if (!box) return;
+  const margin = parseFloat(getComputedStyle(menu).getPropertyValue('--inset')) || 0;
+  const { left, right } = box.getBoundingClientRect();
+  const by = menuShift(menu.getBoundingClientRect(), { left: left + margin, right: right - margin });
+  if (by) menu.style.setProperty('--menu-shift', `${by}px`);
+}
+
+/**
  * A menu button over a `<details>` whose `<summary>` opens a `[role="menu"]` of `[role="menuitem"]` buttons
  * (APG menu button): Enter, Space or Down on the trigger opens the menu on its first item, Up on its last; in the menu
  * Up and Down move and wrap, Home and End go to the ends, Escape closes and returns focus to the trigger, and choosing an
@@ -182,7 +211,11 @@ class UIMenuButton extends Base {
     let byKey = false;
     summary.addEventListener('keydown', (e) => { byKey = e.key === 'Enter' || e.key === ' '; }, { signal });
     summary.addEventListener('pointerdown', () => { byKey = false; }, { signal });
-    details.addEventListener('toggle', () => { if (details.open && byKey) items()[0]?.focus(); byKey = false; }, { signal });
+    details.addEventListener('toggle', () => {
+      if (details.open) keepInside(/** @type {HTMLElement | null} */ (details.querySelector('.menu-items')));
+      if (details.open && byKey) items()[0]?.focus();
+      byKey = false;
+    }, { signal });
     details.addEventListener('keydown', (e) => {
       if (e.target === summary || !details.open) return;
       if (e.key === 'Escape') { e.preventDefault(); close(true); return; }
