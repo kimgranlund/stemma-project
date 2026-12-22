@@ -54,7 +54,11 @@ function glyphArgs(st) {
 export function argGlyphIdsOf(font, steps) {
   /** @type {Record<string, string>} */
   const ids = {};
-  for (const st of steps) for (const [, names] of glyphArgs(st)) for (const n of names) if (glyphNamed(font, n)?.id) ids[n] = font.glyphs[n].id;
+  for (const st of steps) {
+    // A restore names the glyphs it puts back or deletes by the keys of its records.
+    const names = [...glyphArgs(st).flatMap(([, list]) => list), ...(st.op === 'restoreGlyphs' ? Object.keys(st.args?.glyphs ?? {}) : [])];
+    for (const n of names) if (glyphNamed(font, n)?.id) ids[n] = font.glyphs[n].id;
+  }
   return ids;
 }
 
@@ -92,18 +96,22 @@ export function namingOf(results) {
 
 /**
  * The steps with the glyphs they name followed to the names they have now, step by step. A name is followed until a step
- * of the proposal gives it to another glyph: from there on it means that glyph (#731).
- * @param {{ steps: readonly any[], naming: ReturnType<typeof namingOf> }} p
+ * of the proposal gives it to another glyph: from there on it means that glyph (#731). Throws where a restore would
+ * replace or delete a glyph that has taken the name since: the proposal never showed that.
+ * @param {any} font the font as it is now
+ * @param {{ steps: readonly any[], naming: ReturnType<typeof namingOf>, argGlyphIds?: Record<string, string> }} p
  * @param {ReadonlyMap<string, { now: string, id: string }>} renamedSince the glyphs renamed since the proposal was made, by the name it knows them by
  */
-function followSteps(p, renamedSince) {
+function followSteps(font, p, renamedSince) {
   const names = new Map(renamedSince);
+  const settled = new Set(); // the names, as they are now, that a step so far has freed or given: what is there is the proposal's own
   const follow = (/** @type {string} */ name) => names.get(name)?.now ?? name;
   let fontStep = 0;
   return p.steps.flatMap((st) => {
     if (registry.get(st.op).scope !== 'font') return [followStep(st, follow)];
     const { created, renamed } = p.naming[fontStep++], moves = Object.entries(renamed);
     let next = [followStep(st, follow)];
+    for (const name of [...moves.map(([from]) => from), ...(st.op === 'deleteGlyph' ? [st.args.glyph] : [])]) settled.add(follow(name));
     if (st.op === 'renameGlyph') next = [{ ...st, args: { ...st.args, glyph: follow(st.args.glyph) } }]; // to is a new name
     // Find and replace would run on a name the designer gave since: each glyph takes the name it was shown with, and one shown with none keeps its own.
     else if (st.op === 'renameGlyphs' && st.args.glyphs.some((/** @type {string} */ n) => names.has(n))) next = moves.map(([from, to]) => ({ ...st, op: 'renameGlyph', args: { glyph: follow(from), to } }));
@@ -113,11 +121,14 @@ function followSteps(p, renamedSince) {
       const glyphs = Object.fromEntries(Object.entries(st.args.glyphs ?? {}).map(([name, g]) => {
         const at = names.get(name), same = at && (g === null || !g.id || g.id === at.id);
         if (!same) names.delete(name);
-        return [same ? at.now : name, g];
+        const target = same ? at.now : name, there = glyphIdOf(font, target);
+        if (there && !settled.has(target) && there !== p.argGlyphIds?.[name] && there !== g?.id) throw new Error(`${target} is another glyph now`);
+        settled.add(target);
+        return [target, g];
       }));
       next = [followStep({ ...st, args: { ...st.args, glyphs } }, follow)];
     }
-    for (const name of [...created, ...moves.map(([, to]) => to)]) names.delete(name);
+    for (const name of [...created, ...moves.map(([, to]) => to)]) { names.delete(name); settled.add(name); }
     return next;
   });
 }
@@ -335,8 +346,8 @@ export function commitTools(shared) {
       if (rerun) {
         // The font changed while the proposal was open: run the whole edit again on it,
         // with the glyphs it names followed to their current names.
-        const steps = renamed ? followSteps(p, renamedSince) : p.steps;
         try {
+          const steps = followSteps(s.font, p, renamedSince);
           const r = runStepsOnFont(registry, s.font, p.master, steps, { allMasters: p.allMasters, defaultGlyph: follow(p.defaultGlyph), viewDefault: p.viewDefault });
           after = diffGlyphs(s.font, r.font).after;
           // Whole: what it does to every glyph the font has now lands too, under the name it gives it, such as a composite

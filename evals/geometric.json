@@ -1465,6 +1465,26 @@
    ]
   },
   {
+   "id": "autonomy-accept-restore-name-taken",
+   "category": "autonomy",
+   "request": "Propose putting back a glyph called zz. Rename v to zz, then accept: v's drawing stays.",
+   "calls": [
+    "propose [{\"op\":\"restoreGlyphs\",\"args\":{\"glyphs\":{\"zz\":{\"id\":\"01MADJC70GSD1TRYG0AA8X0009\",\"unicodes\":[],\"layers\":{\"m-light\":{\"width\":300,\"paths\":[]},\"m-bold\":{\"width\":300,\"paths\":[]}}}}}}]",
+    "edit renameGlyph glyph=v to=zz",
+    "accept"
+   ],
+   "expect": [
+    {
+     "metrics": "zz/Light",
+     "width": 500
+    },
+    {
+     "glyph": "v",
+     "exists": false
+    }
+   ]
+  },
+  {
    "id": "autonomy-accept-gives-a-freed-name",
    "category": "autonomy",
    "request": "Propose deleting o, giving n its name and sorting it first. Rename the old o to zero, then accept.",
