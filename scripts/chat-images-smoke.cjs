@@ -66,6 +66,47 @@ async function run(browser, scheme, schemaCheck) {
   await shot('chips');
   for (const r of await page.evaluate(contrastReport)) if (r.ratio < 4.5) fail(`${scheme}: text under 4.5:1: ${r.sel} "${r.text}" ${r.ratio}:1`);
 
+  // The companion action drafts a request only. Keep typed words and leave commands alone.
+  const draft = page.locator('#chat textarea');
+  const companion = page.getByRole('button', { name: 'Draw companion', exact: true });
+  const pane = page.locator('[data-resize="right"]');
+  await pane.press('Home');
+  if (await companion.evaluate(el => el.getBoundingClientRect().right > el.closest('form').getBoundingClientRect().right)) {
+    fail(`${scheme}: companion shortcut overflows the narrow composer`);
+  }
+  await shot('companion-narrow');
+  const detail = 'Keep the round terminals.';
+  await draft.fill(detail);
+  await companion.press('Enter');
+  const request = await draft.inputValue();
+  if (!request.startsWith('/draw-companion Propose ') || !request.endsWith(detail) || await companion.isVisible() ||
+      !await draft.evaluate(el => el === document.activeElement) || await page.evaluate(() => stemma.chat.script() || stemma.chat.busy)) {
+    fail(`${scheme}: companion keyboard draft ${request}`);
+  } else ok(`${scheme}: Draw companion leaves a single editable request, without sending`);
+  await shot('companion');
+  if (await draft.evaluate(el => el.scrollTop !== 0)) fail(`${scheme}: companion command scrolled out of view`);
+  for (const line of ['> status', '/help', '/$q1']) {
+    await draft.fill(line);
+    if (await companion.isVisible()) fail(`${scheme}: offered to replace ${line}`);
+  }
+  await draft.fill('');
+  await companion.waitFor();
+  await page.evaluate(() => stemma.session.beginTurn());
+  await companion.waitFor({ state: 'hidden' });
+  await page.evaluate(() => stemma.session.endTurn());
+  await companion.waitFor();
+  await page.evaluate(() => stemma.session.setProjectSkills([{
+    path: 'draw-companion.md',
+    text: '---\nname: draw-companion\ndescription: Read the context.\ntags: [anatomy:stem]\ntools: [context]\n---\n1. Read context.',
+  }]));
+  await companion.waitFor({ state: 'hidden' });
+  await page.evaluate(() => stemma.session.setProjectSkills([]));
+  await companion.click();
+  if (!(await draft.inputValue()).startsWith('/draw-companion Propose ')) fail(`${scheme}: missing companion proposal`);
+  await draft.fill('');
+  await pane.press('Shift+ArrowLeft');
+  await pane.press('Shift+ArrowLeft');
+
   // × removes the dropped one.
   await page.click('[data-chat-images] .image-chip:nth-child(2) .context-remove');
   const left = await page.$$eval('[data-chat-images] .image-chip', (els) => els.length);
@@ -91,6 +132,7 @@ async function run(browser, scheme, schemaCheck) {
   else ok(`${scheme}: Send posts the image as a base64 ${img.source.media_type} block, named by its hash, ahead of the words (${Math.round(img.source.data.length * 3 / 4 / 1024)} KB)`);
   await page.waitForFunction(() => !stemma.chat.busy);
   const chipsAfter = await page.$$eval('[data-chat-images] .image-chip', (els) => els.length);
+  if (await companion.isVisible()) fail(`${scheme}: companion action without an image`);
   if (chipsAfter) fail(`${scheme}: ${chipsAfter} chips stayed after sending`);
   const logThumb = await page.$$eval('#chat .msg.images .image-thumb', (els) => els.length);
   // Two: the failed send's message stays in the log as it was typed, then the one that went.

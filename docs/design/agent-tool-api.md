@@ -351,6 +351,8 @@ Each source was opened again on 11 December 2026. "Checked" means the page loade
 
 ## Decisions
 
+- **2026-12-22.** Reuse `lookupReference` and `edit` in the [companion skill](skills.md#drawing-a-companion). Require a successfully returned definition before a sketch. Route it to review even when the model omits the proposal flag. The general drawing operations retain their existing point formats.
+
 - **2026-12-22.** Add read-only phrase interpretation to `lookupReference` (#824). Suppress the request comment as soon as a lookup starts streaming. Keep separately recorded edits replayable even if the lookup is interrupted.
 
 - **2026-12-22.** Separate read-only `lookupReference` from the seven existing `reference` actions (#796). Put its examples in the read-specimen skill and keep the longer project and view descriptions available through describe to preserve the tool budget.

@@ -167,7 +167,17 @@ Claude Code's skills were the model (Claude Code docs, "Extend Claude with skill
   type studio can replace a built-in with its own house rules.
 - Tags are required and come from Stemma's vocabulary.
 
+## Drawing a companion
+
+Open a blank glyph and attach an image of other characters in the same design. The [image tray](chat-images.md#draw-a-companion) offers **Draw companion**. For example, open a blank S and attach C, O and 3. Ask for the endings of C, weight of O and waist of 3. The [built-in skill](../../src/skills/builtin/draw-companion.md) asks the model to name an observed trait and check its meaning with `lookupReference`. A definition explains a word. The image supplies the evidence. A separate approved numeral search can supply reviewed observations when the designer requests it.
+
+The [chat guard](../../src/agent/companion.js) binds this turn to the original project and glyph. It requires a companion image in this message, a definition returned in an earlier round, and an empty drawing in every master. It accepts a single proposal of up to 24 drawing steps. Each has only `op` and `args`. The ordinary editor checks the operation's arguments and applies its normal review policy. The designer can apply, reject or undo the proposal in the existing cards.
+
+For this skill each segment must have zero or two handles, including across the end of a closed path. Anchors are finite numeric pairs. A handle adds the marker `"o"`. Do not duplicate the first anchor to close the path. Open strokes start and end on anchors. This is a construction check. It cannot assess style, spacing or whether an inferred join belongs in the family.
+
 ## Decisions
+
+- **2026-12-22.** Make companion drawing opt-in from an attached image. Keep its one-proposal limit, target, vocabulary and curve checks in chat even if another skill loads. The CLI replays the resulting proposal and the person's separate decision through existing operations.
 
 Made on 11 December 2026, open to Kim's review in the pull request.
 

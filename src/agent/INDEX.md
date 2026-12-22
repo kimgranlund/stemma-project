@@ -15,6 +15,7 @@ The session and everything that talks to the model: the session tools, the CLI a
 | `collectionApprovals.js` | Independent operator decisions for an exact collection release (#830). |
 | `commandSpecs.js` | The command table's declarations: for each CLI command, what kind of act it is, the flags it takes, whether a replay runs it again, and whether it returns a result set. |
 | `commitTools.js` | The session's tools that settle changes: commit (accept or reject a proposal, whole or by glyph) and history (undo, redo, list). |
+| `companion.js` | Guard the built-in companion study before chat can dispatch a drawing. |
 | `designspacePreview.js` | The preview an edit to the designspace carries (#88): each axis's tag and name, each master's and named instance's place before and after (in user coordinates, as the Masters pane … |
 | `diffFormat.js` | One diff format for what an edit changes (docs/design/cli-ideas.md, section 3): per glyph and master, the nodes moved (dx, dy in font units, keyed by stable id), the points, … |
 | `editTools.js` | The session's tools that change the font: edit, apply and draw. |

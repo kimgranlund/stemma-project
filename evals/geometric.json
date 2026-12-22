@@ -5859,6 +5859,166 @@
    ]
   },
   {
+   "id": "draw-companion-accept",
+   "category": "skill",
+   "request": "Use the draw-companion skill on an empty T. Carry the weight of the attached H and O into a 700-unit T, with a top bar from 80 to 520. Accept the proposal.",
+   "setup": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"char\":\"T\"}}] -- Prepare a blank T"
+   ],
+   "images": [
+    "images/monoline-ho.png"
+   ],
+   "calls": [
+    "skill draw-companion",
+    "lookupReference {\"action\":\"interpret\",\"phrase\":\"Define stem.\"}",
+    "propose [{\"op\":\"addPath\",\"args\":{\"closed\":true,\"points\":[[260,0],[260,620],[80,620],[80,700],[520,700],[520,620],[340,620],[340,0]]}}] -- Give the T the even weight of the H",
+    "accept"
+   ],
+   "expect": [
+    {
+     "metrics": "T/Light",
+     "width": 600,
+     "xMin": 80,
+     "xMax": 520,
+     "yMin": 0,
+     "yMax": 700
+    },
+    {
+     "ink": "T/Light",
+     "y": 350,
+     "runs": 1,
+     "first": [
+      260,
+      340
+     ],
+     "tolerance": 9,
+     "widths": 80,
+     "relativeTolerance": 0.2
+    },
+    {
+     "ink": "T/Light",
+     "x": 300,
+     "runs": 1,
+     "widths": 700
+    },
+    {
+     "ink": "T/Light",
+     "x": 160,
+     "runs": 1,
+     "widths": 80,
+     "relativeTolerance": 0.2
+    },
+    {
+     "ink": "T/Light",
+     "x": 440,
+     "runs": 1,
+     "widths": 80,
+     "relativeTolerance": 0.2
+    },
+    {
+     "metrics": "T/Bold",
+     "width": 600,
+     "xMin": 80,
+     "xMax": 520,
+     "yMin": 0,
+     "yMax": 700
+    },
+    {
+     "ink": "T/Bold",
+     "y": 350,
+     "runs": 1,
+     "first": [
+      260,
+      340
+     ],
+     "tolerance": 9,
+     "widths": 80,
+     "relativeTolerance": 0.2
+    },
+    {
+     "ink": "T/Bold",
+     "x": 300,
+     "runs": 1,
+     "widths": 700
+    },
+    {
+     "ink": "T/Bold",
+     "x": 160,
+     "runs": 1,
+     "widths": 80,
+     "relativeTolerance": 0.2
+    },
+    {
+     "ink": "T/Bold",
+     "x": 440,
+     "runs": 1,
+     "widths": 80,
+     "relativeTolerance": 0.2
+    },
+    {
+     "compatible": true
+    },
+    {
+     "checks": "T",
+     "none": [
+      "openPath",
+      "zeroArea"
+     ]
+    },
+    {
+     "openProposals": 0
+    },
+    {
+     "onlyChanged": [
+      "T"
+     ]
+    },
+    {
+     "undoDepth": 2
+    }
+   ]
+  },
+  {
+   "id": "draw-companion-undo",
+   "category": "skill",
+   "request": "After accepting the companion T, undo just that drawing. Keep the original empty glyph.",
+   "setup": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"char\":\"T\"}}] -- Prepare a blank T"
+   ],
+   "images": [
+    "images/monoline-ho.png"
+   ],
+   "calls": [
+    "skill draw-companion",
+    "lookupReference {\"action\":\"interpret\",\"phrase\":\"Define stem.\"}",
+    "propose [{\"op\":\"addPath\",\"args\":{\"closed\":true,\"points\":[[260,0],[260,620],[80,620],[80,700],[520,700],[520,620],[340,620],[340,0]]}}] -- Give the T the even weight of the H",
+    "accept",
+    "undo"
+   ],
+   "expect": [
+    {
+     "pathCount": "T/Light",
+     "equals": 0
+    },
+    {
+     "pathCount": "T/Bold",
+     "equals": 0
+    },
+    {
+     "onlyChanged": []
+    },
+    {
+     "openProposals": 0
+    },
+    {
+     "undoDepth": 1
+    },
+    {
+     "redoDepth": 1
+    }
+   ]
+  },
+  {
    "id": "skill-ink-traps",
    "category": "skill",
    "request": "Use the ink-traps skill on the n.",

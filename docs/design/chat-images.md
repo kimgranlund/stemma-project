@@ -9,6 +9,10 @@ You can paste an image into the chat's message box, drop one on the composer, or
 
 Kim asked for it on 12 December 2026 ("would it be possible to support pasting an image into the chat?").
 
+## Draw a companion
+
+Open a blank glyph and attach an image showing other characters from the same design. Choose **Draw companion** to draft a `/draw-companion` request for a proposal. The draft keeps any plain text you wrote. Name the details you want to carry over, then choose **Send** when ready. For example, to draw an S you could attach C, O and 3 and ask for the open terminals of C and the weight of O.
+
 ## How it works
 
 1. **On the device.** `prepareImage` (`src/agent/images.js`) decodes the file, shrinks it so its long edge is at most 1,568 px, and encodes it as PNG and as JPEG at quality 0.9, keeping the smaller. A flat sketch or screenshot usually stays PNG, and a photo becomes JPEG. The original bytes are never sent, so a photo's metadata (camera, GPS) stays on the device, and a GIF is sent as its first frame, which is all the API reads. The type comes from the file's first bytes, not its name or the browser's claim, so an SVG, HEIC or BMP, or a renamed text file, is refused. A file over 40 MB is refused before it is decoded, and one still over 3 MB after shrinking is refused with a message.
@@ -59,6 +63,8 @@ Added on 12 December 2026, after Kim said "proceed" to the list that named it. A
 Not yet: dragging or scaling the image on the canvas with the pointer (the ops do it), cropping, a lock, and writing UFO's own `<image>` element (see Decisions).
 
 ## Decisions
+
+- **2026-12-22.** Keep **Draw companion** in the attachment row. The button only fills the composer and returns focus to the message. Hide it for commands, slash requests, a running turn and projects that override the built-in skill.
 
 - **2026-12-12. Images are sent as base64, not through the Files API.** The Files API would keep requests small, but it needs the key to upload, so the page couldn't do it without another gateway route, and a file id would tie the chat to one API account. Base64 keeps the gateway stateless; the 20-image cap and on-device shrinking keep each request well under the limits.
 - **2026-12-12. The page shrinks images to 1,568 px on the long edge.** That is the standard tier's limit, so no model resizes them again, and it caps an image at 3,136 visual tokens. Every model in `gateway/config.json` reads up to 2,576 px; that would cost up to 4,784 tokens per image for detail a sketch rarely needs.

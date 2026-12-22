@@ -29,6 +29,7 @@
 // ahead of the text, and the script gets a comment line naming it by hash
 // ("# image sha256:… attachments/….png 1200x800"), since an image changes no geometry.
 
+import { companionTurn } from './companion.js';
 import { registry } from '../kernel/index.js';
 import { LOOKUP_SUMMARY } from '../tools/lookupSchema.js';
 import { createModelTools } from '../tools/modelTools.js';
@@ -222,16 +223,23 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     return null;
   }
 
-  async function runTools(blocks) {
+  async function runTools(blocks, companion) {
+    const readings = [];
     const results = [];
     for (const b of blocks) {
-      const why = refusal(b);
+      const skill = companion.bind(chat.active.get('draw-companion'));
+      const why = companion.refuse(skill, b) ?? refusal(b);
+      // Even a direct edit request in this study opens a reviewable proposal.
+      const proposal = skill && b.name === 'edit';
+      const args = proposal ? { ...b.input, propose: true } : b.input;
       // A refused call has no CLI line: it changed nothing, and a replayed script must not run it.
       /** @type {{ isError: boolean, content: any, cli: string | null, refused?: boolean, surface?: boolean, stopped?: boolean }} */
-      const r = why ? { isError: true, content: why, cli: null, refused: true } : await tools.dispatch(session, b.name, b.input, { turn: chat.turn });
+      const r = why ? { isError: true, content: why, cli: null, refused: true } : await tools.dispatch(session, b.name, args, { turn: chat.turn });
+      if (proposal && !r.isError) companion.proposed();
       // Keep the live model exchange intact. Omit lookup payloads from every recorded trace.
       const lookup = b.name === 'lookupReference';
-      const input = lookup ? {} : b.input;
+      if (skill && lookup && b.input?.action === 'interpret') readings.push(r);
+      const input = lookup ? {} : args;
       chat.transcript.push({ tool: b.name, input, cli: r.stopped ? null : r.cli, isError: r.isError, ...(r.refused ? { refused: true } : {}) });
       emit({ type: 'tool', name: b.name, input, cli: r.cli, isError: r.isError, result: lookup && !r.isError ? LOOKUP_SUMMARY : toolResultText(r.content), ...(r.refused ? { refused: true } : {}) });
       if (b.name === 'skill' && b.input?.name && !r.isError) activate(session.skills.get(b.input.name));
@@ -239,6 +247,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
       // surface: the surface lacks what the tool needs (src/surfaces/); counted neither as malformed nor as a skill refusal.
       results.push({ type: 'tool_result', tool_use_id: b.id, content: r.content, ...(r.isError ? { is_error: true } : {}), ...(r.refused ? { refused: true } : {}), ...(r.surface ? { surface: true } : {}), ...(r.stopped ? { stopped: true } : {}) });
     }
+    companion.read(readings);
     return results;
   }
 
@@ -324,6 +333,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     // written at the end, and only around a turn that left lines in the script.
     const requestAt = session.scriptLength?.() ?? 0;
     const recording = { hasLookup: false };
+    const companion = companionTurn(session, images.length > 0);
     /** @type {any[]} */
     const blocks = catalogBlocks();
     if (slash) {
@@ -425,7 +435,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
             emit({ type: 'step', status: 'failed', label: 'Malformed tool call; asking again' });
             continue;
           }
-          const results = await runTools(calls);
+          const results = await runTools(calls, companion);
           // Skill refusals are counted apart from malformed calls, with their own limit and message.
           // A surface refusal is the surface's, not the skill's: it leaves the skill count where it was
           // and has its own, so a model that keeps asking for what the surface lacks is stopped too.
